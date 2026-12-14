@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#101522">
+<title>Slipstream | Pacific Highway</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ff641c' d='M2 32 14 8h7L9 32zm10 0L24 8h7L19 32zm10 0L34 8h6L29 32z'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="assets/pacific.webp">
+<link rel="preload" as="image" href="assets/veloce.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="loading">
+<svg class="defs" xmlns="http://www.w3.org/2000/svg"><defs>
+  <symbol id="mark" viewBox="0 0 49 32"><path d="M1 30 15 2h9L10 30zm13 0L28 2h9L23 30zm13 0L41 2h8L36 30z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a5.8 5.8 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zm8 0h4v16h-4z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21z"/></symbol>
+  <symbol id="trophy" viewBox="0 0 24 24"><path d="M7 4h10v6q0 6-5 6t-5-6Zm-1 2H3v2q0 5 4.8 5M18 6h3v2q0 5-4.8 5M12 16v4m-4 1h8"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="M4.4 10a8 8 0 1 1 .6 6M4 4v6h6"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="pedal" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6v12m4-12v12"/></symbol>
+  <symbol id="brakes" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 10v4m4-4v4m4-4v4m4-4v4"/></symbol>
+</defs></svg>
+<main id="game" aria-label="Slipstream driving simulator">
+  <canvas id="road" aria-label="Pacific Highway driving game. Use W to accelerate, A and D to steer, and S to brake."></canvas>
+  <div class="shade"></div>
+  <div id="badge"><svg><use href="#mark"/></svg><span>SLIPSTREAM</span></div>
+  <div class="tools">
+    <button id="audio" class="tool" aria-label="Mute sound" title="Mute sound (M)"><svg><use href="#sound"/></svg></button>
+    <button id="view" class="tool" aria-label="Change camera" title="Change camera (C)"><svg><use href="#camera"/></svg></button>
+    <button id="pauseBtn" class="tool" aria-label="Pause" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
+  </div>
+  <div id="scoreboard">
+    <div class="label scoreLabel"><span class="check"></span>Score</div>
+    <div class="numbers"><span id="score">000000</span><span id="multiplier">x1.0</span></div>
+    <div class="progress"><div id="combo"></div></div>
+    <div class="best label"><svg><use href="#trophy"/></svg>Best <b id="record">000000</b></div>
+  </div>
+  <div id="meter">
+    <canvas id="dial" width="600" height="600"></canvas>
+    <div id="readout"><span id="speed">84</span><span id="units">MPH</span></div>
+    <div id="gear">4</div>
+    <div id="auto" hidden>AUTO GAS</div>
+  </div>
+  <div id="guide">
+    <span><kbd>W</kbd>Accelerate</span>
+    <span><kbd>A</kbd><kbd>D</kbd>Steer</span>
+    <span><kbd>S</kbd>Brake</span>
+  </div>
+  <div id="touch">
+    <div><button data-control="KeyA" aria-label="Turn left"><svg><use href="#left"/></svg></button><button data-control="KeyD" aria-label="Turn right"><svg><use href="#right"/></svg></button></div>
+    <div><button data-control="KeyS" aria-label="Brake"><svg><use href="#brakes"/></svg></button><button data-control="KeyW" aria-label="Accelerate"><svg><use href="#pedal"/></svg></button></div>
+  </div>
+  <div id="bonus" aria-live="polite"></div>
+  <div id="notice" hidden></div>
+  <div class="warn" id="warnL"></div><div class="warn" id="warnR"></div>
+  <div id="load"><span id="spinner"></span></div>
+</main>
+<dialog id="menu">
+  <div class="menuTop"><span class="label" id="zone">Bay Bridge</span><button id="fullBtn" aria-label="Toggle fullscreen" title="Fullscreen (F)"><svg><use href="#full"/></svg></button></div>
+  <h1>PAUSED</h1>
+  <div class="stats">
+    <div><strong id="miles">0.00 mi</strong><span>Distance</span></div>
+    <div><strong id="topSpeed">84 mph</strong><span>Top speed</span></div>
+    <div><strong id="misses">0</strong><span>Near misses</span></div>
+  </div>
+  <div class="setting"><label>Traffic</label><div id="density" class="choices"><button>Light</button><button>Busy</button><button>Rush hour</button></div></div>
+  <div class="setting"><label>Speed</label><div id="metric" class="choices"><button>MPH</button><button>KM/H</button></div></div>
+  <p id="resetInfo" hidden>Changing traffic starts a fresh run.</p>
+  <p class="hint">Pass within 1.2 m to build a combo. Chain close passes within 5.5 seconds to keep it going.</p>
+  <div class="keys">
+    <span><kbd>W</kbd>Accelerate</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span>
+    <span><kbd>S</kbd>Brake</span><span><kbd>E</kbd>Auto throttle</span>
+    <span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Sound</span>
+  </div>
+  <div class="actions">
+    <button id="resume" class="primary"><svg><use href="#play"/></svg><span>Resume</span></button>
+    <button id="retry"><svg><use href="#redo"/></svg>Restart</button>
+  </div>
+<a href="./" style="color:white;display:block;text-align:center;margin-top:1rem">Play Getaway</a></dialog>
+<script type="module" src="./main.js"></script>
+</body></html>

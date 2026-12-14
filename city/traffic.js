@@ -1,0 +1,148 @@
+import {car,clamp,distance,rng,units} from './physics.js'
+import {nearest,B} from './world.js'
+const node=(x,y)=>({x:nearest(x),y:nearest(y)})
+const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
+const colors=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
+export const costs=[1,2,2,3,5,3],budget=[0,2,5,9,15,21,29],caps=[0,2,3,5,7,9,11],levels=[0,0,33,88,170,300,476]
+export const pace={Classic:1,Relaxed:.64,Hardcore:1.55,Mayhem:3.7,Cruise:0}
+export function valid(w,cars,c){
+ return w.at(c.x,c.y)&&['road','bridge'].includes(w.surface(c.x,c.y))&&!cars.some(a=>distance(a,c)<9)&&
+ !w.near(c.x,c.y,4).some(o=>o.block&&Math.abs(o.x-c.x)<o.w/2+2.8&&Math.abs(o.y-c.y)<o.l/2+2.8)
+}
+const tip=(a,n,dir=0)=>({x:a.x+Math.sin(a.a+dir)*n,y:a.y+Math.cos(a.a+dir)*n})
+export class Traffic{
+ constructor(g){
+  this.g=g;this.r=rng(g.seed+724);this.id=this.failed=this.approved=this.cool=0
+  if(g.level){this.add('patrol',1.45,-20.7,.145,12);this.add('patrol',-2.84,-27.2,.054,13)}
+  for(let [k,x,y,d,v,col] of [['mini',-14.5,-2.72,1,7.8,'#3cb8f2'],['sedan',-2.7,12,2,9,'#ffd33c'],['van',19.2,2.72,-1,7.1,'#f9f2db'],['pickup',-26,2.72,-1,12,'#e34c41'],['sedan',2.72,35,0,9,'#8a83db'],['mini',-2.72,-36,2,13,'#f46862']])this.add(k,x,y,d*Math.PI*.5,v,col)
+  this.fill()
+ }
+ get cops(){return this.g.cars.filter(a=>a.who==='police'&&a.hp>0)}
+ add(k,x,y,d,v,col,check=false){
+  let cop=units.includes(k),a=car(++this.id,cop?'police':'traffic',k,x,y,d,v,col),g=this.g,r=this.r
+  if(check&&!valid(g.world,g.cars,a)){this.failed++;return false}
+  a.nerve=.77+r()*.22;a.react=.066+r()*.078;a.think=a.react*r();a.preferred=10+6*r()
+  a.role=cop?roles.find(role=>!this.cops.some(b=>b.role===role))||roles[a.id%5]:'Traffic'
+  a.seen=g.t;a.last=node(g.p.x,g.p.y);a.attempts=0
+  if(!cop)this.route(a)
+  a.ctrl.gas=.72;g.cars.push(a);if(check)this.approved++
+  return a
+ }
+ fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<[9,16,23][this.g.density];i++)if(!this.spawn())break}
+ spawn(kind){
+  const {p,cars}=this.g,r=this.r
+  if(cars.length>=39)return false
+  for(let j=0;j<16;j++){
+   let a=p.a+(kind&&j<7?(r()-.5)*1.8:r()*6.283),rad=65+r()*24
+   let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
+   let dir=across?(x>p.x?3:1):(y>p.y?2:0)
+   if(!kind&&r()<.28)dir=(dir+2)%4
+   const [dx,dy]=dirs[dir]
+   if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
+   const d=Math.hypot(x-p.x,y-p.y)
+   if(d<64||d>96){this.failed++;continue}
+   const k=kind||['mini','pickup','sedan','van','sport'][~~(r()*5)]
+   let v=this.add(k,x,y,dir*Math.PI*.5,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
+   if(v)return v
+  }
+  return false
+ }
+ route(a){
+  a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
+  const [dx,dy]=dirs[a.dir];a.node=node(a.x,a.y)
+  if(dx*(a.node.x-a.x)+dy*(a.node.y-a.y)<2.5){a.node.x+=dx*B;a.node.y+=dy*B}
+  a.next=a.dir;a.planned=false
+ }
+ civil(a){
+  const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y
+  if(dist<8&&!a.planned){let u=this.r();a.next=(a.dir+(u<.18?1:u<.32?3:0))%4;a.planned=true}
+  if(dist<(a.dir===a.next?1:(a.next-a.dir+4)%4===1?5.2:1.8)){
+   a.dir=a.next;let [u,v]=dirs[a.dir];a.node={x:n.x+u*B,y:n.y+v*B};a.planned=false
+  }
+  const [dx,dy]=dirs[a.dir]
+  a.state='Cruising'
+  return {x:a.node.x+dy*2.7,y:a.node.y-dx*2.7,speed:a.next!==a.dir?8:a.preferred}
+ }
+ chase(a){
+  const {p,t,world,chopper}=this.g,d=distance(a,p),sight=d<9||d<89&&world.clear(a,p,a.r*.7)
+  const lead=a.role==='Lead'?.14:a.role==='Flank'?.68:.38
+  if(sight){a.seen=t;a.last={x:p.x+p.vx*lead,y:p.y+p.vy*lead}}
+  else if(t-a.seen>1.6){
+   const relay=this.cops.find(b=>b!==a&&t-b.seen<.45)
+   if(chopper)a.last={x:chopper.tx,y:chopper.ty}
+   else if(relay)a.last={...relay.last}
+   else if(t-(a.report||0)>3.5){a.report=t;a.last=node(p.x,p.y)}
+  }
+  let target={...a.last},side=a.role==='Lead'?0:(a.id%2?1:-1)*Math.min(d*.16,4)
+  target.x+=side*Math.cos(p.a);target.y-=side*Math.sin(p.a)
+  a.state=sight?'Pursuing':'Searching'
+  if(!sight){
+   const n=node(a.x,a.y),goals=dirs.map(([x,y])=>({x:n.x+B*x,y:n.y+B*y})).concat(n)
+   let best=Infinity,q
+   for(let b of goals){
+    let dist=distance(a,b),value=distance(target,b)+dist*.72
+    if(dist>5&&value<best&&world.clear(a,b,.75)){q=b;best=value}
+   }
+   if(q)target=q
+  }
+  return {...target,speed:a.role==='Reserve'&&d<16?Math.max(6,p.v*.84):a.p.speed*a.nerve}
+ }
+ decide(a){
+  if(a.hp<=0)return
+  if(a.stuck>1.25){
+   a.stuck=0;a.attempts++;a.reverse=.76+this.r()*.5;a.escape=this.r()<.5?-1:1
+   if(a.who==='traffic')this.route(a);else a.role=roles[(a.id+a.attempts)%5]
+  }
+  if(a.reverse>0){a.state='Reversing';a.ctrl={turn:a.escape,gas:0,brake:1};return}
+  const cop=a.who==='police',goal=a.goal=cop?this.chase(a):this.civil(a),w=this.g.world
+  const angle=Math.atan2(goal.x-a.x,goal.y-a.y)-a.a,delta=Math.atan2(Math.sin(angle),Math.cos(angle))
+  let speed=Math.min(goal.speed,Math.max(6,a.p.speed/(1+2.1*Math.abs(delta)))),turn=clamp(delta*1.8-a.omega*.21,-1,1)
+  const scan=4.5+a.v*.56
+  if(!w.clear(a,tip(a,scan),a.r*.6)){
+   outer:for(let offset of [.65,1.23,1.82])for(let direction of turn>=0?[1,-1]:[-1,1]){
+    if(w.clear(a,tip(a,scan,direction*offset),a.r*.5)){turn=direction;break outer}
+   }
+   speed=Math.min(speed,8);a.state='Avoiding'
+  }
+  let s=Math.sin(a.a),c=Math.cos(a.a)
+  for(let b of this.g.cars){
+   if(a===b||cop&&b.who==='player')continue
+   let x=(b.x-a.x)*s+(b.y-a.y)*c,y=(b.x-a.x)*c-(b.y-a.y)*s
+   if(x<.6||x>scan+2||Math.abs(y)>a.r+b.r+.44)continue
+   let rel=a.v-b.vx*s-b.vy*c
+   if(rel<0&&x>5)continue
+   if(cop||b.v<2||a.stuck>.36){
+    let dir=Math.abs(y)>.25?-Math.sign(y):a.id%2?1:-1
+    if(w.clear(a,tip(a,8,dir*.64),1))turn=dir*.94
+   }else{speed=Math.min(speed,Math.max(0,b.v+(x-8)*1.6));a.state='Yielding'}
+   if(x<5&&rel>5)speed=Math.min(speed,4)
+  }
+  a.ctrl={turn,gas:clamp((speed-a.forward)*.47,0,1),brake:clamp((a.forward-speed)*.24,0,1),lock:true,hand:cop&&Math.abs(delta)>1.55&&a.v>12}
+ }
+ step(h){
+  const g=this.g
+  if((this.cool-=h)<=0){
+   this.cool=.44;g.cars=g.cars.filter(a=>a===g.p||distance(a,g.p)<(a.hp<=0||a.attempts>5?68:108)&&a.wet<1.5)
+   this.fill()
+  }
+  for(let i=1;i<g.cars.length;i++){
+   let a=g.cars[i];a.reverse-=h;a.think-=h
+   if(a.v<1.85&&a.reverse<=0&&a.hp>0)a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
+   if(a.think<=0){this.decide(a);a.think=a.react}
+  }
+ }
+}
+export function gate(g){
+ const p=g.p,w=g.world,q=tip(p,94),dx=Math.abs(q.x-nearest(q.x)),dy=Math.abs(q.y-nearest(q.y)),vert=dx<dy
+ if(g.level<3||g.barrier||p.v<11||g.pressure>.7||Math.min(dx,dy)>5.7||Math.max(dx,dy)<11)return false
+ const tile=w.at(q.x,q.y)
+ if(!tile||tile.coast)return false
+ let parts=[]
+ for(let j=0;j<2;j++){
+  const x=vert?nearest(q.x)+2.75:q.x+j*2.4,y=vert?q.y+j*2.4:nearest(q.y)-2.75
+  if(g.cars.some(a=>Math.hypot(x-a.x,y-a.y)<9)||w.near(x,y,3).some(o=>Math.abs(x-o.x)<3&&Math.abs(y-o.y)<3))return false
+  parts.push({id:'gate'+g.round+'-'+j,type:'rail',mat:'wood',block:true,x,y,w:vert?4.1:.44,l:vert?.44:4.1,h:1.1,owner:tile.id})
+ }
+ for(let o of parts){tile.items.push(o);w.place(o)}
+ g.barrier={parts,tile,at:g.t};g.round++;g.emit('block');return true
+}

@@ -1,0 +1,68 @@
+// Synthesized engine harmonics, road noise, gear changes and passing cars.
+export class AudioRig{
+  init(){
+    if(this.ctx){if(this.ctx.state!=='running')this.ctx.resume().catch(()=>{});return}
+    if(!window.AudioContext)return;
+    let ac=this.ctx=new AudioContext(),master=this.master=ac.createGain();
+    master.gain.value=0;
+    let limit=ac.createDynamicsCompressor();
+    limit.threshold.value=-14;limit.knee.value=17;limit.ratio.value=5;
+    master.connect(limit).connect(ac.destination);
+    const noise=this.noise=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),channel=noise.getChannelData(0);
+    for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1;
+    this.motor=ac.createGain();this.motor.gain.value=.18;
+    this.lp=ac.createBiquadFilter();this.lp.type='lowpass';this.lp.Q.value=.45;
+    this.motor.connect(this.lp).connect(master);
+    this.os=[];
+    // Fundamental and uneven firing harmonics with paired, detuned resonances.
+    for(let [m,volume,type] of [[.5,.27,'triangle'],[1,.5,'sawtooth'],[1.49,.13,'sine'],[2,.33,'triangle'],[2.012,.23,'sawtooth'],[3,.15,'triangle'],[4,.34,'sawtooth'],[4.021,.17,'sine'],[5.998,.091,'triangle'],[8,.058,'sine']]){
+      let o=ac.createOscillator(),v=ac.createGain();v.gain.value=volume;o.type=type;o.frequency.value=m*68;
+      o.connect(v).connect(this.motor);o.start();this.os.push([o,m])
+    }
+    const road=(filter,hz,q)=>{
+      let src=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain();
+      src.buffer=noise;src.loop=true;f.type=filter;f.frequency.value=hz;f.Q.value=q;v.gain.value=0;
+      src.connect(f).connect(v).connect(master);src.start(0,Math.random()*2);return {src,f,v}
+    };
+    this.wind=road('lowpass',980,.66);
+    this.tires=road('bandpass',335,.84);
+    this.skid=road('bandpass',1510,2.54);
+  }
+  volume(active){
+    this.live=active;
+    if(this.ctx)this.master.gain.setTargetAtTime(active?.74:0,this.ctx.currentTime,.043)
+  }
+  update(g){
+    if(!this.live||!this.ctx)return;
+    const time=this.ctx.currentTime,target=(p,v,k=.04)=>p.setTargetAtTime(v,time,k),speed=g.v/87,gas=g.gas;
+    for(let [o,m] of this.os)target(o.frequency,g.rpm/60*m*(1+.003*Math.sin(35*g.t)),.03);
+    target(this.motor.gain,(.113+.154*gas)*(g.shift>.07?.47:1));
+    target(this.lp.frequency,310+g.rpm*.072+gas*966);
+    target(this.tires.v.gain,.18*speed+.043*gas);
+    target(this.tires.f.frequency,255+210*speed);
+    target(this.wind.v.gain,.59*speed**2+.041*speed);
+    target(this.wind.f.frequency,595+850*speed);
+    target(this.skid.v.gain,Math.max(0,Math.abs(g.lean)-.5)*.315*speed+g.brake*.133*Math.min(1,speed*3));
+  }
+  fx(kind,o){
+    const ac=this.ctx;if(!ac||!this.live)return;
+    const now=ac.currentTime,src=ac.createBufferSource(),filter=ac.createBiquadFilter(),v=ac.createGain(),pan=ac.createStereoPanner();
+    src.buffer=this.noise;src.connect(filter).connect(v).connect(pan).connect(this.master);
+    let len=.4,vol=.3;
+    if(kind==='flyby'){
+      if(o.gap>4||o.v<2)return;
+      pan.pan.value=Math.sign(o.dx)*.77;
+      filter.type='bandpass';filter.frequency.setValueAtTime(930,now);filter.frequency.exponentialRampToValueAtTime(193,now+.42);
+      vol=Math.min(.88,(o.close?.54:.23)*o.v/18);
+      len=.57
+    }else if(kind==='hit'){
+      filter.type='lowpass';filter.frequency.setValueAtTime(o.side?1500:930,now);filter.frequency.exponentialRampToValueAtTime(100,now+.19);vol=.72+o.force*1.05;len=.41
+    }else if(kind==='shift'){
+      filter.type='lowpass';filter.frequency.value=o.up?168:113;vol=.39;len=.16
+    }else return;
+    v.gain.setValueAtTime(.0001,now);
+    v.gain.exponentialRampToValueAtTime(Math.max(.01,vol),now+(kind==='flyby'?.062:.009));
+    v.gain.exponentialRampToValueAtTime(.0001,now+len);
+    src.start(now,Math.random()*1.4);src.stop(now+len+.01)
+  }
+}
