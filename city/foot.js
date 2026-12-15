@@ -8,7 +8,7 @@
 // crew; drawn by third.js (and scene.js in the classic view).
 import {deckFloor} from './roads.js'
 import {ground as groundAt} from './terrain.js'
-import {roomAt,via} from './inside.js'
+import {roomAt,via,build,floorsOf} from './inside.js'
 const COP=8.6,DOG=13.8
 let ids=0
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -28,17 +28,17 @@ function quarry(g,f){
 // a step toward (x, y) round what's in the way (outside: like the traffic's look-ahead; inside, the rooms do it)
 function steer(g,f,x,y,speed,h){
  let ang=Math.atan2(x-f.x,y-f.y)
- if(!f.inside){
-  const look=2.6
-  for(const off of [0,.45,-.45,.9,-.9,1.5,-1.5]){const b={x:f.x+Math.sin(ang+off)*look,y:f.y+Math.cos(ang+off)*look};if(g.world.clear(f,b,f.r)){ang+=off;break}}
- }
+ // (inside: a shorter look - furniture, doorways)
+ const look=Math.min(f.inside?1.5:2.6,Math.hypot(x-f.x,y-f.y))
+ if(look>.3)for(const off of [0,.45,-.45,.9,-.9,1.5,-1.5]){const b={x:f.x+Math.sin(ang+off)*look,y:f.y+Math.cos(ang+off)*look};if(g.world.clear(f,b,f.r)){ang+=off;break}}
  const tx=Math.sin(ang)*speed,ty=Math.cos(ang)*speed,k=Math.min(1,h*9)
  f.vx+=(tx-f.vx)*k;f.vy+=(ty-f.vy)*k
 }
 // walls, posts, furniture at their own height: step round them (as the crew do: walker.js)
 function slide(g,f){
  for(const o of g.world.near(f.x,f.y,2.5)){
-  if(!o.block||f.z>o.h||f.z+1.6<(o.z0||0))continue
+  const dz=o.g!=null&&f.G!=null?o.g-f.G:0
+  if(!o.block||f.z>o.h+dz||f.z+1.6<(o.z0||0)+dz)continue
   const dx=f.x-Math.max(o.x-o.w/2,Math.min(o.x+o.w/2,f.x)),dy=f.y-Math.max(o.y-o.l/2,Math.min(o.y+o.l/2,f.y)),d=Math.hypot(dx,dy)
   if(d<f.r){if(d>1e-4){f.x+=dx/d*(f.r-d);f.y+=dy/d*(f.r-d)}else{const ex=o.w/2-Math.abs(f.x-o.x),ey=o.l/2-Math.abs(f.y-o.y);if(ex<ey)f.x+=Math.sign(f.x-o.x||1)*(ex+f.r);else f.y+=Math.sign(f.y-o.y||1)*(ey+f.r)}}
  }
@@ -65,23 +65,9 @@ export function footStep(g,h){
   f.cool=Math.max(0,f.cool-h);f.scared=Math.max(0,f.scared-h)
   if(f.down>0){f.down-=h;f.vx*=1-h*5;f.vy*=1-h*5;if(f.down<=0)f.hp=60}
   else{
-   // where to: you, through the door you went in by, out by the way out, or room to room to you
+   // where to: you, through the door you went in by, out by the way out, room to room, floor to floor (inside.js)
    let gx=p.x,gy=p.y,speed=f.kind==='dog'?DOG:COP
-   const pin=p.inside||null
-   if(pin&&f.inside!==pin){
-    const d=f.inside?f.inside.exit:(p.door||{x:pin.o.x,y:pin.o.y-pin.o.l/2-1.2})
-    gx=d.x;gy=d.y
-    if(near(f,d)<1.7){
-     if(f.inside){leave(g,f)}
-     else if((f.wait+=h)>.5){f.wait=0;f.door={x:d.x,y:d.y};f.inside=pin;Object.assign(f,{x:pin.entry.x+(Math.random()-.5),y:pin.entry.y,vx:0,vy:0,vz:0,gx:undefined});f.z=f.floor=pin.FA-groundAt(g.world.seed,f.x,f.y)}
-    }
-   }else if(!pin&&f.inside){
-    const d=f.inside.exit;gx=d.x;gy=d.y
-    if(near(f,d)<1.5)leave(g,f)
-   }else if(pin){
-    const ra=roomAt(pin,f.x,f.y),rb=roomAt(pin,p.x,p.y),k=via(pin,ra,rb)
-    if(k){gx=k.x;gy=k.y;const r=pin.rooms[rb];if(near(f,k)<.9){gx=(r.x0+r.x1)/2;gy=(r.y0+r.y1)/2}}
-   }
+   const goal=route(g,f,p,h);if(goal){gx=goal.x;gy=goal.y}
    const d=near(f,{x:gx,y:gy})
    if(f.kind==='dog'&&f.scared>0){gx=f.x*2-p.x;gy=f.y*2-p.y;speed=12}
    else if(d<2.2&&gx===p.x)speed*=Math.max(.25,d/2.2)
@@ -103,7 +89,7 @@ export function footStep(g,h){
    if(f.kind==='cop'&&f.down<=0){f.down=6;f.vx=a.vx*.6;f.vy=a.vy*.6;g.spray(f.x,f.y,'#ffcb3c',6,.2)}
    const push=(a.p.w/2+f.r-Math.abs(lx))*Math.sign(lx||1);f.x+=c*push*1.1;f.y-=s*push*1.1
   }
-  f.x+=f.vx*h;f.y+=f.vy*h
+  f.x+=f.vx*h;f.y+=f.vy*h;f.G=groundAt(g.world.seed,f.x,f.y)
   // (beside you, not on top of you; and not on top of each other)
   for(const o of [p,...foot]){
    if(o===f||(o.inside||null)!==(f.inside||null)||Math.abs((o.z||0)-f.z)>1.5)continue
@@ -112,11 +98,49 @@ export function footStep(g,h){
   }
   slide(g,f)
   // what's underfoot: a deck, an inside's floor, or the ground
-  const G=groundAt(g.world.seed,f.x,f.y);[f.floor,f.deck]=deckFloor(g.world.near(f.x,f.y,1),f,G,.6)
+  const G=f.G=groundAt(g.world.seed,f.x,f.y);[f.floor,f.deck]=deckFloor(g.world.near(f.x,f.y,1),f,G,.6)
   f.vz-=20*h;f.z+=f.vz*h;if(f.z<=f.floor||f.deck&&f.z<=f.floor+.3&&f.vz<.5){f.z=f.floor;f.vz=0}
   g.terrain(f,h,true)
   f.v=Math.hypot(f.vx,f.vy);f.moving=f.v>.8;if(f.moving)f.a=Math.atan2(f.vx,f.vy);f.phase+=h*f.v*(f.kind==='dog'?1.1:1.6)
  }
+}
+// the way to p for one of them: a point to make for (null: straight at p); and through the doors when it's at them
+function route(g,f,p,h){
+ const pin=p.inside||null,fin=f.inside||null,seed=g.world.seed
+ const at=(r,pt)=>{f.inside=r;Object.assign(f,{x:pt.x+(Math.random()-.5)*.6,y:pt.y-1,vx:0,vy:0,vz:0,gx:undefined,deck:null});f.G=groundAt(seed,f.x,f.y);f.z=f.floor=r.FA-f.G}
+ // (a point inside: by way of the doorways between the rooms, if it's in another room)
+ const toward=(r,pt)=>{const ra=roomAt(r,f.x,f.y),rb=roomAt(r,pt.x,pt.y),k=via(r,ra,rb);return k&&near(f,k)>.9?k:pt}
+ const door=(d,go)=>{if(near(f,d)<1.7){if((f.wait+=h)>.6){f.wait=0;go()}}return fin?toward(fin,d):d}
+ // (up on a skyscraper's roof: its tower)
+ const roof=!pin&&p.deck?.roof?g.world.at(p.x,p.y)?.items.find(k=>k.id===p.deck.roof):null
+ const tower=pin?.tower?.o||roof
+ // in the same tower as you (or yours, you on its roof): floor to floor - the lift if it's the whole way, else the stairs
+ if(fin?.tower&&tower&&fin.tower.o===tower){
+  const {level,top}=fin.tower,want=pin?pin.tower.level:top+1
+  if(want!==level){
+   const lift=want>=top&&level===0||want===0&&level===top,k=lift?'lift':want>level?'up':'down',d=fin[k]
+   return door(d,()=>{
+    if(k==='up'&&level===top){const hut=g.world.at(tower.x,tower.y)?.items.find(o=>o.type==='roofdoor'&&o.tower===tower.id);if(hut){const x=hut.x,y=hut.y-hut.l/2-1.3;f.inside=null;Object.assign(f,{x,y,vx:0,vy:0,vz:0,gx:undefined});f.G=groundAt(seed,x,y);f.z=f.floor=hut.g+tower.h+.1-f.G}return}
+    const n=lift?(level<top?top:0):k==='up'?level+1:level-1,r=build(g.world,tower,n);if(r)at(r,lift?r.lift:k==='up'?r.down:r.up)
+   })
+  }
+ }
+ if(pin&&fin===pin){
+  const ra=roomAt(pin,f.x,f.y),rb=roomAt(pin,p.x,p.y),k=via(pin,ra,rb)
+  if(k){const r=pin.rooms[rb];return near(f,k)<.9?{x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2}:k}
+  return null
+ }
+ // inside somewhere else: out (from a tower's upper floor, down to the lobby first)
+ if(fin&&!(fin.tower&&tower&&fin.tower.o===tower)){
+  if(fin.exit)return door(fin.exit,()=>leave(g,f))
+  const d=fin.lift;return door(d,()=>{const r=build(g.world,fin.tower.o,0);if(r)at(r,r.lift)})
+ }
+ // outside, you inside (or up on a roof): in at its door - a tower's lobby
+ if(!fin&&(pin||roof)&&Math.abs(p.z-f.z)>3||!fin&&pin){
+  const o=tower||pin.o,d=pin&&!pin.tower?(p.door||{x:o.x,y:o.y-o.l/2-1.2}):{x:o.x,y:o.y-o.l/2-1.2}
+  return door(d,()=>{const r=tower?build(g.world,tower,0):pin;if(r){f.door={x:d.x,y:d.y};at(r,r.entry)}})
+ }
+ return null
 }
 function leave(g,f){
  const r=f.inside,d=f.door||{x:r.o.x,y:r.o.y-r.o.l/2-1.5}

@@ -4,7 +4,7 @@ import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
 import {deckFloor} from './roads.js'
-import {doorNear,exitNear,build as buildInside} from './inside.js'
+import {doorNear,exitNear,towerNear,floorsOf,build as buildInside} from './inside.js'
 import {footStep} from './foot.js'
 import {ground as groundAt,slope as slopeAt} from './terrain.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
@@ -37,6 +37,7 @@ export class Getaway{
    if(o.type!=='vehicle'||this.spawned.has(o.id))continue
    this.spawned.add(o.id)
    const a=car(5000+(++this.vid),'parked',o.model,o.x,o.y,o.dir||0,0)
+   a.z=o.z||0     // (a helicopter on a skyscraper's roof: up there - inside.js roofOf)
    if(units.includes(o.model))a.cop=true     // (a police car parked at the station: still a police car)
    Object.assign(a,{parked:true,home:o.id,ctrl:{turn:0,gas:0,brake:1,lock:true}});this.cars.push(a)
   }
@@ -49,17 +50,41 @@ export class Getaway{
    const w=q.walker,a=carNear(this,w)
    if(a)this.board(q,a)
    else if(exitNear(this,w))this.leave(q)
+   else if(towerNear(this,w))this.climb(q,...towerNear(this,w))
    else{const o=doorNear(this,w);if(o)this.enter(q,o)}
   }
  }
  // in through a building's door (inside.js: its inside is built the first time): you're just inside the door,
  // facing in; out again where you went in
  enter(q,o){
+  // (a skyscraper's roof door: down into its top floor, by the stairs)
+  if(o.type==='roofdoor'){const t=this.world.at(o.x,o.y)?.items.find(k=>k.id===o.tower);if(t){const r=buildInside(this.world,t,floorsOf(t));if(r)this.place(q.walker,r,r.up);this.emit('door',{q,inside:r})}return}
   const w=q.walker,r=buildInside(this.world,o);if(!r)return
   w.door={x:w.x,y:w.y};w.inside=r
   Object.assign(w,{x:r.entry.x,y:r.entry.y,vx:0,vy:0,vz:0,a:0,gx:undefined,deck:null})
   w.z=w.floor=r.FA-groundAt(this.world.seed,w.x,w.y)
   this.emit('door',{q,inside:r})
+ }
+ // you, somewhere in an inside (at a point of it)
+ place(w,r,p){
+  w.inside=r;Object.assign(w,{x:p.x+(p===r.up?-1.2:p===r.down?1.2:0),y:p.y-1.2,vx:0,vy:0,vz:0,gx:undefined,deck:null})
+  w.G=groundAt(this.world.seed,w.x,w.y);w.z=w.floor=r.FA-w.G
+ }
+ // in a skyscraper (inside.js): the lift - up to the top floor, or (from the top) down to the lobby; the stairs, a
+ // floor up or down - and from the top floor up onto the roof
+ climb(q,how,r){
+  const w=q.walker,{o,level,top}=r.tower
+  if(how==='lift'){const n=level<top?top:0,r2=buildInside(this.world,o,n);if(r2)this.place(w,r2,r2.lift)}
+  else if(how==='down'){const r2=buildInside(this.world,o,level-1);if(r2)this.place(w,r2,r2.up)}
+  else if(level<top){const r2=buildInside(this.world,o,level+1);if(r2)this.place(w,r2,r2.down)}
+  else{
+   // out onto the roof, by the stair hut's door
+   const hut=this.world.at(o.x,o.y)?.items.find(k=>k.type==='roofdoor'&&k.tower===o.id);if(!hut)return
+   const x=hut.x,y=hut.y-hut.l/2-1.3,G=groundAt(this.world.seed,x,y)
+   w.inside=null;w.door=null;Object.assign(w,{x,y,vx:0,vy:0,vz:0,gx:undefined,deck:null,a:Math.PI})
+   w.z=w.floor=hut.g+o.h+.1-G;w.G=G
+  }
+  this.emit('door',{q,inside:w.inside})
  }
  leave(q){
   const w=q.walker,r=w.inside;if(!r)return
@@ -332,7 +357,8 @@ export class Getaway{
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    const cls=a.p.cls
-   if(cls==='heli'||cls==='plane'){a.floor=0;a.deck=null}else[a.floor,a.deck]=deckFloor(w.near(a.x,a.y,1),a,groundAt(w.seed,a.x,a.y))
+   a.G=groundAt(w.seed,a.x,a.y)
+   if(cls==='plane'){a.floor=0;a.deck=null}else[a.floor,a.deck]=deckFloor(w.near(a.x,a.y,1),a,a.G)
    const ground=a.deck&&a.z-a.floor<.3?'road':w.surface(a.x,a.y)
    // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)
    let land=cls==='heli'?heli(a,a.ctrl,h):cls==='plane'?plane(a,a.ctrl,h):
@@ -349,7 +375,7 @@ export class Getaway{
    if(!a.z&&a.surface==='lava'&&a.hp>0){a.hp=Math.max(0,a.hp-h*42);a.hit=.1;if(Math.random()<h*24)this.spray(a.x,a.y,Math.random()<.5?'#ff7a2a':'#ffc04a',1,.45,true,.8)}
    for(let o of w.near(a.x,a.y,3.7)){
     // (a boat goes under a bridge: its railings are up on the deck)
-    if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;if(a.z<o.h&&a.z+1.5>(o.z0||0)&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
+    if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;const dz=o.g!=null&&a.G!=null?o.g-a.G:0;if(a.z<o.h+dz&&a.z+1.5>(o.z0||0)+dz&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
     if(Math.abs(a.x-o.x)>o.w/2+a.r||Math.abs(a.y-o.y)>o.l/2+a.r)continue
     if(o.type==='ramp'){if(cls==='car'||cls==='bike')this.ramp(a,o);continue}
     const mine=this.mine(a),q=mine&&this.players.find(q=>q.car===a)
@@ -379,7 +405,7 @@ export class Getaway{
   }
   // the crew on foot
   for(const q of this.players)if(!q.out&&q.walker){
-   const p=q.walker;[p.floor,p.deck]=deckFloor(w.near(p.x,p.y,1),p,groundAt(w.seed,p.x,p.y),.6)
+   const p=q.walker;p.G=groundAt(w.seed,p.x,p.y);[p.floor,p.deck]=deckFloor(w.near(p.x,p.y,1),p,p.G,.6)
    walk(this,p,q.cmd,h);this.terrain(p,h,true)
    // a hospital's beds (inside.js): stand by one and you mend
    const r=p.inside;if(r?.kind==='hospital'&&p.hp<p.maxHp&&r.beds.some(b=>Math.hypot(b.x-p.x,b.y-p.y)<2)){p.hp=Math.min(p.maxHp,p.hp+h*22);if((p.healed||0)<=0)this.healed(p,q)}

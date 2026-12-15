@@ -58,6 +58,7 @@ export function step(g,w,cmd,h){
  if(cmd.hand&&w.perk.hop&&w.z<=fl+.01&&!w.down){w.vz=7.2;w.z=fl+.01}
  w.x+=w.vx*h;w.y+=w.vy*h;w.vz-=20*h
  // a parachute (out of an aircraft up high: city/game.js eject): down at 3.5 m/s at most, and no hard landing
+ if(!w.chute&&!w.inside&&w.vz<-6&&w.z-fl>9)w.chute=true
  if(w.chute)w.vz=Math.max(w.vz,-3.5)
  w.z+=w.vz*h
  if(w.chute&&w.z<=fl){w.chute=false;g.spray(w.x,w.y,'#d9c7a6',6,.25)}
@@ -72,7 +73,8 @@ export function step(g,w,cmd,h){
  w.v=Math.hypot(w.vx,w.vy);w.forward=w.v
  // walls, trees, posts: step round them
  for(let o of g.world.near(w.x,w.y,2.5)){
-  if(!o.block||w.z>o.h||w.z+1.7<(o.z0||0))continue
+  const dz=o.g!=null&&w.G!=null?o.g-w.G:0
+  if(!o.block||w.z>o.h+dz||w.z+1.7<(o.z0||0)+dz)continue
   const dx=w.x-clamp(w.x,o.x-o.w/2,o.x+o.w/2),dy=w.y-clamp(w.y,o.y-o.l/2,o.y+o.l/2),d=Math.hypot(dx,dy)
   if(d<w.r){
    if(d>1e-4){w.x+=dx/d*(w.r-d);w.y+=dy/d*(w.r-d)}

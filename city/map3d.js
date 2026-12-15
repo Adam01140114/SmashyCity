@@ -51,7 +51,7 @@ export class Map3D{
   for(let i=i0;i<i0+n;i++)for(let j=j0;j<j0+n;j++){
    const b=maps.chunk(seed,i,j)
    for(const o of b.items){
-    if(!o.block||o.h<3||o.w*o.l<8)continue
+    if(!o.block||o.h<3||o.w*o.l<8||o.z0)continue
     const cone=['pyramid','minipyramid','volcano','obelisk','turret','skyscraper','crane'].includes(o.type)&&o.type!=='skyscraper'&&o.type!=='crane'
     const tall=o.type==='skyscraper'||o.type==='crane',col=PAINT[o.type]||'#d9d3c5'
     P.set(o.x,this.at(o.x,o.y),-o.y);S.set(o.w,o.h*(tall?1:1.4),o.l);M.compose(P,Q,S);C.set(col).convertSRGBToLinear()

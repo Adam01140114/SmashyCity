@@ -80,11 +80,13 @@ export function heli(a,cmd,h){
  // (shot down - city/air.js - it spins down at about 7 m/s: time to jump; otherwise it drops)
  if(a.hp<=0){a.alt=0;if(a.shot){a.vz=smooth(a.vz,-7,h*1.5);a.a+=2.2*h}else a.vz-=18*h}
  else{
-  if(cmd.gas>.1)a.alt=CRUISE;else if(cmd.brake>.1&&a.v<5)a.alt=0
+  // (a.floor: a roof or a deck it's over - it takes off from there, and lands back on it)
+  if(cmd.gas>.1)a.alt=Math.max(CRUISE,(a.floor||0)+8);else if(cmd.brake>.1&&a.v<5)a.alt=0
   a.vz=smooth(a.vz,clamp(((a.alt||0)-a.z)*1.3,-6,6),h*3)
  }
- a.z+=a.vz*h;if(a.z<=0){a.z=0;if(a.vz<-9&&a.hp>0)a.hp=0;a.vz=Math.max(0,a.vz)}
- const air=a.z>1.2,s=Math.sin(a.a),c=Math.cos(a.a)
+ const fl=a.floor||0
+ a.z+=a.vz*h;if(a.z<=fl){a.z=fl;if(a.vz<-9&&a.hp>0)a.hp=0;a.vz=Math.max(0,a.vz)}
+ const air=a.z>fl+1.2,s=Math.sin(a.a),c=Math.cos(a.a)
  a.omega=smooth(a.omega,cmd.turn*p.yaw*(air?1:.35),h*5);a.a+=a.omega*h
  const thrust=air&&a.hp>0?cmd.gas*p.accel-cmd.brake*p.accel*.9:0
  a.vx+=s*thrust*h;a.vy+=c*thrust*h
@@ -92,7 +94,7 @@ export function heli(a,cmd,h){
  a.v=Math.hypot(a.vx,a.vy);if(a.v>p.speed){a.vx*=p.speed/a.v;a.vy*=p.speed/a.v;a.v=p.speed}
  a.forward=a.vx*s+a.vy*c;a.gas=cmd.gas;a.brake=cmd.brake;a.drift=0
  a.lean=smooth(a.lean,clamp(-a.omega*.06,-.2,.2),h*5);a.pitch=smooth(a.pitch,clamp(thrust*.006,-.1,.12),h*4)
- a.rotor=(a.rotor||0)+h*(a.z>0||cmd.gas>.1?32:a.rotor>0?6:0)
+ a.rotor=(a.rotor||0)+h*(a.z>fl+.05||cmd.gas>.1?32:a.rotor>0?6:0)
  a.x+=a.vx*h;a.y+=a.vy*h
  return 0
 }

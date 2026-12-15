@@ -9,7 +9,7 @@ import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {Nav,MapScreen,dist} from './nav.js'
 import {Map3D} from './map3d.js'
-import {doorNear,exitNear,roomAt} from './inside.js'
+import {doorNear,exitNear,towerNear,roomAt} from './inside.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
@@ -600,7 +600,13 @@ function phud(el,q,v){
  // on foot: sprinting, out of breath, or (the first few seconds out of a car, till you've tried it) how to sprint
  const w=walking&&!q.out&&!q.down?q.walker:null
  // (by a building's door: in; inside, by the way out: out - inside.js)
- if(w&&!tip){const r=exitNear(g,w);if(r)tip='Press '+actKey(q.idx)+' to go out';else if(!carNear(g,w)&&doorNear(g,w))tip='Press '+actKey(q.idx)+' to go in'}
+ if(w&&!tip){
+  const r=exitNear(g,w),tn=!r&&towerNear(g,w),d=!r&&!tn&&!carNear(g,w)&&doorNear(g,w),E='Press '+actKey(q.idx)
+  if(r)tip=E+' to go out'
+  // (a skyscraper: the lift, the stairs, the roof - inside.js)
+  else if(tn){const [k,t]=tn,{level,top}=t.tower;tip=E+(k==='lift'?(level<top?' to take the lift to the top floor':' to take the lift down to the lobby'):k==='up'?(level<top?' to go up the stairs':' to go up onto the roof'):' to go down the stairs')}
+  else if(d)tip=E+(d.type==='roofdoor'?' to go back inside':' to go in')
+ }
  if(w&&!tip){
   if(w!==q.hintW){q.hintW=w;q.hintT=g.t}
   if(w.chute&&w.z>0)tip='Parachute open · steer it down'

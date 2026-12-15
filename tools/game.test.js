@@ -386,7 +386,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     console.log('Going inside');
     {
       const find = (kind) => ev(async (kind) => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
-        for (let r = 0; r < 40; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const o = W.generate(s, i, j).items.find((o) => o.type === kind); if (o) return { x: o.x, y: o.y, w: o.w, l: o.l, id: o.id }; }
+        for (let r = 0; r < 40; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const o = W.generate(s, i, j).items.find((o) => o.type === kind); if (o) return { x: o.x, y: o.y, w: o.w, l: o.l, h: o.h, id: o.id }; }
         return null; }, kind);
       // on foot by a house's wall
       const house = await find('house');
@@ -454,6 +454,40 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       check('...shoot an officer and he goes down a while; a shot by a dog and it runs off scared', shot.down > 5 && shot.scared > 4, shot);
       await ev(() => { clearInterval(window.__nb); const g = window.SC.g; g.level = 0; g.heat = 0; g.foot = []; for (const q of g.players) q.capture = 0; for (const c of g.cars) if (c.who === 'police') c.remove = true; g.leave(g.players[0]); });
       await H.sleep(400);
+      // a skyscraper: the lift to the top floor, the stairs up onto the roof, a helicopter waiting there
+      const sky = await find('skyscraper');
+      if (sky) {
+        await ev((b) => { const g = window.SC.g, w = g.players[0].walker; Object.assign(w, { x: b.x, y: b.y - b.l / 2 - .8, vx: 0, vy: 0, z: 0, gx: undefined }); w.hp = w.maxHp; }, sky); await H.sleep(1500);
+        await page.keyboard.press('KeyE'); await H.sleep(500);
+        await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside; Object.assign(w, { x: r.lift.x, y: r.lift.y - .4, vx: 0, vy: 0 }); }); await H.sleep(400);
+        const tipLift = await ev(() => [...document.querySelectorAll('small')].map((e) => e.textContent).join('|'));
+        await page.keyboard.press('KeyE'); await H.sleep(500);
+        const lv = await ev(() => { const r = window.SC.g.players[0].walker.inside; return r?.tower && { level: r.tower.level, top: r.tower.top }; });
+        check('a skyscraper downtown: in its lobby, "take the lift to the top floor" - and up you go', /lift to the top floor/.test(tipLift) && lv && lv.level === lv.top && lv.top >= 4, { lv });
+        await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside; Object.assign(w, { x: r.up.x - .6, y: r.up.y - .5, vx: 0, vy: 0 }); }); await H.sleep(400);
+        await page.keyboard.press('KeyE'); await H.sleep(800);
+        const roof = await ev((b) => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.filter((c) => c.p.cls === 'heli').sort((p, q) => Math.hypot(p.x - w.x, p.y - w.y) - Math.hypot(q.x - w.x, q.y - w.y))[0];
+          return { inside: !!w.inside, z: +w.z.toFixed(1), floor: +w.floor.toFixed(1), h: b.h, heli: a && { d: +Math.hypot(a.x - w.x, a.y - w.y).toFixed(1), z: +a.z.toFixed(1) } }; }, sky);
+        await H.shot(page, 'test-roof');
+        check('...the stairs up from the top floor: out on the roof, a helicopter on its helipad', !roof.inside && Math.abs(roof.z - roof.h) < 1 && Math.abs(roof.floor - roof.h) < 1 && roof.heli && roof.heli.d < 12 && Math.abs(roof.heli.z - roof.h) < 1, roof);
+        // an officer below comes in and up after you (lobby, lift, stairs)
+        await ev((b) => { window.__nb = setInterval(() => { const g = window.SC.g; for (const q of g.players) q.capture = 0; }, 50); const g = window.SC.g; g.level = 2; g.heat = 60;
+          g.foot = [{ id: 999, kind: 'cop', x: b.x - 3, y: b.y - b.l / 2 - 4, z: 0, vx: 0, vy: 0, vz: 0, a: 0, hp: 100, down: 0, inside: null, door: null, phase: 0, moving: false, cool: 0, scared: 0, wait: 0, r: .42, floor: 0, deck: null, born: g.t }]; }, sky);
+        let up = null; for (let k = 0; k < 40; k++) { await H.sleep(500); up = await ev(() => { const g = window.SC.g, f = g.foot.find((f) => f.id === 999), w = g.players[0].walker; return f && { inside: !!f.inside, z: +f.z.toFixed(1), d: +Math.hypot(f.x - w.x, f.y - w.y).toFixed(1) }; }); if (up && !up.inside && up.z > roof.h - 2) break; }
+        check('...an officer comes in after you and up (the lift, the stairs) onto the roof', up && !up.inside && up.z > roof.h - 2 && up.d < 8, up);
+        await ev(() => { clearInterval(window.__nb); const g = window.SC.g; g.level = 0; g.heat = 0; g.foot = []; for (const q of g.players) q.capture = 0; });
+        // the helicopter: in, and up off the roof
+        await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.filter((c) => c.p.cls === 'heli').sort((p, q) => Math.hypot(p.x - w.x, p.y - w.y) - Math.hypot(q.x - w.x, q.y - w.y))[0]; Object.assign(w, { x: a.x + 2.5, y: a.y, vx: 0, vy: 0 }); }); await H.sleep(300);
+        await page.keyboard.press('KeyE'); await H.sleep(300);
+        await page.keyboard.down('KeyW'); await H.sleep(1500); await page.keyboard.up('KeyW');
+        const lift = await ev(() => { const a = window.SC.g.players[0].car; return a && { cls: a.p.cls, z: +a.z.toFixed(1) }; });
+        check('...take the helicopter off the roof', lift?.cls === 'heli' && lift.z > roof.h + 2, lift);
+        // (out of it, back over the roof, and off the edge: the parachute opens by itself)
+        await ev((b) => { const g = window.SC.g, q = g.players[0]; g.eject(q, false); const w = q.walker; Object.assign(w, { x: b.x - b.w * .31 - 1, y: b.y, z: b.h + 2, vx: -3, vy: 0, vz: 0, gx: undefined }); }, sky);
+        let chute = false; for (let k = 0; k < 20 && !chute; k++) { await H.sleep(100); chute = await ev(() => !!window.SC.g.players[0].walker?.chute); }
+        check('...off the edge of the roof on foot: your parachute opens', chute, chute);
+        let landed = false; for (let k = 0; k < 40 && !landed; k++) { await H.sleep(500); landed = await ev(() => { const w = window.SC.g.players[0].walker; return !!w && w.z < .2; }); }
+      }
       // (back by the start for what comes next)
       await ev(() => { const g = window.SC.g, q = g.players[0], b = q.walker || q.car; Object.assign(b, { x: 10, y: -20, z: 0, vx: 0, vy: 0, v: 0, gx: undefined }); if (b.walker) b.hp = b.maxHp; });
       await H.sleep(1200);

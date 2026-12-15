@@ -12,27 +12,44 @@ import {ground} from './terrain.js'
 // what's inside each kind of building
 export const ENTER={pyramid:'tomb',minipyramid:'tomb',house:'home',cabin:'home',tudor:'home',farmhouse:'home',gable:'home',
  ginger:'home',barn:'barn',shop:'shop',mart:'shop',diner:'diner',saloon:'saloon',office:'office',school:'office',
- firehall:'office',barracks:'office',policehq:'police',hospital:'hospital',haunted:'haunted',keep:'hall'}
+ firehall:'office',barracks:'office',policehq:'police',hospital:'hospital',haunted:'haunted',keep:'hall',skyscraper:'tower',roofdoor:'tower'}
 const H=4.2
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0}
 // the building beside a walker that has a way in (within 1.4 m of its walls, outside them), or null
 export function doorNear(g,w){
- if(w.inside||w.z>1||w.z<-1)return null
+ if(w.inside)return null
  let best=null,bd=1.4
  for(const o of g.world.near(w.x,w.y,4)){
-  if(o.gone||!o.block||!ENTER[o.type])continue
+  // (at its foot - or a skyscraper's roof door, up on its roof)
+  if(o.gone||!o.block||!ENTER[o.type]||Math.abs(w.z-(o.z0||0))>1.2)continue
   const dx=Math.max(0,Math.abs(w.x-o.x)-o.w/2),dy=Math.max(0,Math.abs(w.y-o.y)-o.l/2),d=Math.hypot(dx,dy)
   if(d<bd){bd=d;best=o}
  }
  return best
 }
 // inside, by the way out?
-export function exitNear(g,w){const r=w.inside;return r&&Math.hypot(w.x-r.exit.x,w.y-r.exit.y)<2.3?r:null}
+export function exitNear(g,w){const r=w.inside;return r&&r.exit&&Math.hypot(w.x-r.exit.x,w.y-r.exit.y)<2.3?r:null}
+// in a tower (a skyscraper): by the lifts, or the stairs up or down? ['lift'|'up'|'down', rec] or null
+export function towerNear(g,w){
+ const r=w.inside;if(!r?.tower)return null
+ for(const k of ['lift','up','down'])if(r[k]&&Math.hypot(w.x-r[k].x,w.y-r[k].y)<1.8)return [k,r]
+ return null
+}
+// a skyscraper's roof (and its items: the roof's floor, the stair hut with its door down, a helicopter on the helipad)
+export function roofOf(seed,o){
+ const G=ground(seed,o.x,o.y),top=o.h+.1,rw=o.w*.62,id=o.id
+ o.g=G     // (its height from the ground at its middle, as the roof's: roads.js deckFloor, game.js collisions)
+ return [
+  {id:id+'/roof',owner:o.owner,type:'span',x:o.x,y:o.y,w:rw-.4,l:rw-.4,ax:'y',a0:G+top,a1:G+top,g:G,h:top,floor:'#5d6476',roof:o.id,block:false},
+  {id:id+'/hut',owner:o.owner,type:'roofdoor',x:o.x+rw/2-2.2,y:o.y+rw/2-2.2,w:3,l:3,g:G,z0:o.h,h:o.h+2.6,block:true,mat:'stone',tower:o.id},
+  {id:id+'/heli',owner:o.owner,type:'vehicle',model:'heli',x:o.x-1,y:o.y-1.2,z:top,dir:.6,w:3,l:8,h:3,block:false}
+ ]
+}
 // ---------------------------------------------------------------- the layouts (metres, round the building's middle)
 // rooms [x0,y0,x1,y1,floor,wall,name]; links: doorways between rooms [room a, room b, x, y]; the way in on room 0's
 // south wall at x; furniture boxes; cash; beds that heal
 const P={wood:'#a8764a',dark:'#6b4a33',white:'#f2efe6',red:'#d8473d',blue:'#3f6fb0',green:'#4f9a5a',gold:'#e8b93a',steel:'#9aa3ad',black:'#2a2a33'}
-function layout(kind,o,r){
+function layout(kind,o,level=0,top=0){
  const L={rooms:[],links:[],door:0,furn:[],cash:[],beds:[],glow:[]}
  const room=(x0,y0,x1,y1,floor,wall,name)=>{L.rooms.push([x0,y0,x1,y1,floor,wall,name]);return L.rooms.length-1}
  // a piece of furniture: boxes [x,y,z,w,l,h,col] round its own middle; solid ones you bump into
@@ -88,6 +105,19 @@ function layout(kind,o,r){
   F(5.8,6.2,.8,.5,2.2,[[0,0,0,.8,.5,2,'#e6e9f2'],[0,-.27,1.6,.4,.02,.18,'#1a1a1a']],false);L.glow.push([5.8,6,1.8,'#cfe6ff'])
   for(let n=0;n<6;n++)F(-6.6+(n%2)*13.2,-4+n*2,.1,.9,.9,[[0,0,2.4,.04,.9,.9,'#d9d9e6']],false)
   L.cash.push([3.5,4],[-6.2,6.2],[6.3,-1])
+ }else if(kind==='tower'){
+  // a skyscraper's floor: the lobby (level 0: reception, the way out) or offices; the lift lobby; the stairwell
+  const lobby=level===0
+  const a=room(-9,-9,9,3,lobby?'#d9d4c8':'#b9c3cf',lobby?'#ece6da':'#e9eef2',lobby?'Lobby':'Floor '+level),b=room(-9,3,3,9,'#c9ccd2','#dfe3e8','Lifts'),c=room(3,3,9,9,'#9aa0a8','#cfd3d8',level===top?'Stairs (up to the roof)':'Stairs')
+  L.links.push([a,b,-3,3],[a,c,6,3],[b,c,3,6]);L.door=lobby?0:-1
+  for(const x of [-7.2,-4.2,-1.2])F(x,8.75,2,.3,2.6,[[0,0,0,2,.3,2.6,'#8d949c'],[0,-.16,0,1.7,.02,2.4,'#b9c0c8'],[0,-.17,.05,.03,.02,2.3,'#6b7380'],[.95,-.17,1.3,.12,.02,.25,'#ffd23f']])
+  F(-4.2,4.2,1.2,.5,1,[[0,0,0,1.2,.5,1,'#6b7380']],false)
+  for(let k=0;k<6;k++)F(8.4,4.4+k*.75,1.2,.75,.25*(k+1),[[0,0,0,1.2,.75,.25*(k+1),'#b5b0a4']],false)
+  F(6,8.85,2.6,.1,.5,[[0,0,2.2,1,.06,.4,'#2f9e44'],[-.2,-.04,2.3,.5,.02,.2,'#ffffff'],[1.2,0,2.2,1,.06,.4,level?'#d8473d':'#2f9e44']],false)
+  if(lobby){F(0,-3.5,6,1.2,1.15,[[0,0,0,6,1.2,1.1,'#2f3a4f'],[0,0,1.1,6.1,1.3,.08,'#e8e2d4']]);for(const x of [-7,7])F(x,-7,2.6,1,1,[[0,0,0,2.6,1,.45,'#3d6b8a'],[0,.4,.45,2.6,.2,.5,'#3d6b8a']]);plant(-8.2,2);plant(8.2,-8.2);F(0,2.7,8,.2,3,[[0,0,.6,8,.2,2.2,'#c9a86a']],false)}
+  else{for(const x of [-6,-2,2,6])for(const y of [-6.5,-2.5]){table(x,y,2.4,1.2,'#e8e2d4');F(x,y,.7,.4,1.3,[[0,0,.8,.65,.1,.45,P.black]],false);chair(x,y-1)}plant(8.2,-8.2);L.cash.push([level%2?-8:8,1.6])}
+  lamp(-8.3,-8.3)
+  L.lift=[-4.2,7.2];L.up=level<top?[7.8,8]:level===top?[7.8,8]:null;L.down=level>0?[4.2,8]:null
  }else if(kind==='hall'){
   const a=room(-9,-7,9,6,'#8f8a80','#b9b2a4','Great hall');L.door=0
   for(const x of [-6,-2,2,6])for(const y of [-3,2])F(x,y,.9,.9,H,[[0,0,0,.9,.9,H,'#a39b8c']])
@@ -111,26 +141,28 @@ function layout(kind,o,r){
  }
  // (roomier than the buildings look from outside - there's a camera in here too: everything spread out by S, the
  //  furniture itself the same size)
- const S=kind==='tomb'?1:kind==='hall'?1.15:1.35
+ const S=kind==='tomb'||kind==='tower'?1:kind==='hall'?1.15:1.35
  for(const r of L.rooms)for(let k=0;k<4;k++)r[k]*=S
  for(const k of L.links){k[2]*=S;k[3]*=S}
  for(const f of L.furn){f.x*=S;f.y*=S}
  for(const list of [L.cash,L.beds,L.glow])for(const p of list){p[0]*=S;p[1]*=S}
- L.doorX=(L.rooms[L.door][0]+L.rooms[L.door][2])/2
+ L.doorX=L.door<0?0:(L.rooms[L.door][0]+L.rooms[L.door][2])/2
  return L
 }
 const shade=c=>{const n=parseInt(c.slice(1),16),k=.75;return '#'+[16,8,0].map(s=>Math.round(((n>>s)&255)*k).toString(16).padStart(2,'0')).join('')}
 // ---------------------------------------------------------------- built into the world
 // the inside of building o (made the first time anyone goes in): its items, put in its chunk; where you come in,
 // where the way out is, where outside you come back out
-export function build(world,o){
- const have=world.insides||(world.insides=new Map)
- if(have.has(o.id))return have.get(o.id)
+ // (a skyscraper has floors: level 0 its lobby, up to `top`, each its own inside, 9 m apart down there)
+export const floorsOf=o=>Math.max(4,Math.min(10,Math.round(o.h/6)))
+export function build(world,o,level=0){
+ const have=world.insides||(world.insides=new Map),key=o.id+(level?'#'+level:'')
+ if(have.has(key))return have.get(key)
  const b=world.chunks.get(o.owner);if(!b)return null
- const seed=world.seed,kind=ENTER[o.type],L=layout(kind,o)
- const FA=ground(seed,o.x,o.y)-300-(hash(o.id)%6)*9,items=[];let n=0
+ const seed=world.seed,kind=ENTER[o.type],top=kind==='tower'?floorsOf(o):0,L=layout(kind,o,level,top)
+ const FA=ground(seed,o.x,o.y)-300-(hash(o.id)%6)*9-level*9,items=[];let n=0
  const G=(x,y)=>ground(seed,x,y)
- const put=it=>{it.id=o.id+'/in'+(n++);it.owner=o.owner;it.inner=true;items.push(it);return it}
+ const put=it=>{it.id=o.id+'/in'+(level?level+'.':'')+(n++);it.owner=o.owner;it.inner=true;items.push(it);return it}
  // (a block from the floor up to h, as the walls and furniture are: z0/h above the ground at its middle)
  const solid=(x,y,w,l,z0,z1,type,extra)=>{const g=G(x,y);return put({type,x,y,w,l,g,z0:FA+z0-g,h:FA+z1-g,base:FA-g,block:true,mat:'stone',...extra})}
  const X=x=>o.x+x,Y=y=>o.y+y
@@ -155,17 +187,18 @@ export function build(world,o){
    }
   }
  })
- // the door you came in by (shut behind you: press E by it to go out)
- const r0=L.rooms[L.door],ex=X(L.doorX),ey=Y(r0[1])
- solid(ex,ey-.15,1.9,.2,0,2.6,'idoor')
+ // the door you came in by (shut behind you: press E by it to go out) - a tower's upper floors have none
+ const r0=L.rooms[Math.max(0,L.door)],ex=X(L.doorX),ey=Y(r0[1])
+ if(L.door>=0)solid(ex,ey-.15,1.9,.2,0,2.6,'idoor')
  for(const f of L.furn){const g=G(X(f.x),Y(f.y));put({type:'ifurn',x:X(f.x),y:Y(f.y),w:f.w,l:f.l,g,base:FA-g,z0:FA-g,h:FA-g+f.h,parts:f.parts,block:f.solid,mat:f.solid?'stone':undefined})}
  for(const [x,y,z,col] of L.glow){const g=G(X(x),Y(y));put({type:'iglow',x:X(x),y:Y(y),w:.1,l:.1,g,base:FA-g,z,col,h:FA-g+z,block:false})}
  for(const [x,y] of L.cash){const g=G(X(x),Y(y));put({type:'coin',x:X(x),y:Y(y),w:1.2,l:1.2,h:.6,g,z:FA-g,block:false})}
  // (cash already picked up stays picked up: the world's changes, as for everything else)
  for(const it of items){Object.assign(it,world.changes.get(it.id));b.items.push(it);if(!it.gone)world.place(it)}
  const rec={o,kind,FA,items,rooms:L.rooms.map(([x0,y0,x1,y1,,,name])=>({x0:X(x0),y0:Y(y0),x1:X(x1),y1:Y(y1),name})),links:L.links.map(([a,c,x,y])=>({a,b:c,x:X(x),y:Y(y)})),
-  entry:{x:ex,y:ey+1.4},exit:{x:ex,y:ey+.6},beds:L.beds.map(([x,y])=>({x:X(x),y:Y(y)})),title:L.rooms[0][6]}
- have.set(o.id,rec);b.insides=(b.insides||0)+1
+  entry:{x:ex,y:ey+1.4},exit:L.door>=0?{x:ex,y:ey+.6}:null,beds:L.beds.map(([x,y])=>({x:X(x),y:Y(y)})),title:L.rooms[0][6]}
+ if(kind==='tower'){rec.tower={o,level,top};for(const k of ['lift','up','down'])rec[k]=L[k]?{x:X(L[k][0]),y:Y(L[k][1])}:null}
+ have.set(key,rec);b.insides=(b.insides||0)+1
  return rec
 }
 // which room of an inside a point is in (-1: none)

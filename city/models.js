@@ -366,8 +366,13 @@ export function prop(m,o){
  }else if(t==='skyscraper'){
   // a downtown tower: glass in floor bands, setbacks near the top, a crown and a beacon; four kinds (style)
   const k=s%4,glass=['#4f8fc0','#3d8a7a','#2f3a4f','#c9a86a'][k],frame=['#dfe6ee','#c8d6d0','#1c2230','#8a6a3a'][k]
-  let z=0;for(const [f,hh] of [[1,.62],[.82,.22],[.62,.12]]){const tw=w*f,tl=l*f,th=h*hh;B(0,0,z,tw,tl,th,glass);for(let q=1;q<th/3.2;q++)ring(m,tw,tl,z+q*3.2,.25,frame,.03);z+=th}
-  B(0,0,z,w*.3,l*.3,2.6,frame);B(0,0,z+2.6,.3,.3,4.4,'#c9ccd2');B(0,0,z+7,.6,.6,.6,'#ff3b3b')
+  let z=0;for(const [f,hh] of [[1,.62],[.82,.24],[.62,.14]]){const tw=w*f,tl=l*f,th=h*hh;B(0,0,z,tw,tl,th,glass);for(let q=1;q<th/3.2;q++)ring(m,tw,tl,z+q*3.2,.25,frame,.03);z+=th}
+  // the roof (you can go up there - inside.js): a low ledge, a helipad (the helicopter and the stair hut are their
+  //  own things: world.js roofOf)
+  const rw=w*.62,rl=l*.62
+  for(const [x,y,ww,ll] of [[0,rl/2-.15,rw,.3],[0,-rl/2+.15,rw,.3],[rw/2-.15,0,.3,rl],[-rw/2+.15,0,.3,rl]])B(x,y,h,ww,ll,.5,frame)
+  for(let k=0;k<20;k++){const a=k/20*Math.PI*2,b=(k+1)/20*Math.PI*2,r0=3.7,r1=4.1;m.poly('#ffd23f',Math.cos(a)*r0-1,Math.sin(a)*r0-1.2,h+.05,Math.cos(b)*r0-1,Math.sin(b)*r0-1.2,h+.05,Math.cos(b)*r1-1,Math.sin(b)*r1-1.2,h+.05,Math.cos(a)*r1-1,Math.sin(a)*r1-1.2,h+.05)}
+  B(-2.2,-1.2,h+.04,.45,2.6,.03,white);B(.2,-1.2,h+.04,.45,2.6,.03,white);B(-1,-1.2,h+.04,2.4,.45,.03,white)
  }else if(t==='haunted'){
   // a dark mansion: two storeys, a steep roof, a corner tower with a pointed cap, boarded-up and glowing windows
   const wall='#4a3f55',trim='#2a2433',hw=w/2+.4,hl=l/2+.5,wh=h*.6
@@ -534,6 +539,11 @@ export function prop(m,o){
   // an inside's floor (inside.js): boards or tiles in its colour
   const t0=o.a0-o.g
   B(0,0,t0-.25,w,l,.25,o.floor);for(let k=1;k<Math.floor(w/1.2);k++)B(-w/2+k*1.2,0,t0,.03,l,.004,shade(o.floor,.88))
+ }else if(t==='roofdoor'){
+  // a skyscraper's stair hut on its roof: the door down, a red beacon on a mast
+  const z0=o.z0||0
+  B(0,0,z0,w,l,2.6,'#c9ccd2');B(0,0,z0+2.6,w+.2,l+.2,.15,'#9aa3ad');B(0,-l/2-.03,z0,1.2,.06,2.15,'#3a4052');B(0,-l/2-.06,z0+2.25,.9,.04,.26,'#2f9e44')
+  B(w/2-.4,l/2-.4,z0+2.75,.2,.2,4,'#c9ccd2');B(w/2-.4,l/2-.4,z0+6.75,.5,.5,.5,'#ff3b3b')
  }else if(t==='iwall'||t==='idoor'||t==='iceil'){
   // an inside's walls, its door out (an EXIT sign over it), its ceilings: from the bottom (z0) up
   const z0=o.z0||0,col=t==='idoor'?'#6b4a33':o.col||'#eeeeee'

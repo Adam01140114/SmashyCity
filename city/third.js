@@ -62,7 +62,7 @@ function glowOf(key){
 }
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
 const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
-const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon']
+const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
@@ -155,6 +155,7 @@ export class Third{
   for(const o of b.items){
    if(o.gone||o.inner||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type)||o.type==='col'&&o.h<2)continue
    // (a deck up in the air - roads.js: its own shape on the ground, off toward the sun's far side by its height)
+   if(o.type==='span'&&o.roof)continue
    if(o.type==='span'){const H=(o.a0+o.a1)/2-o.g,dx=H*.66,dy=-H*.31,x=o.w/2,y=o.l/2;add([at(o.x-x+dx,o.y-y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x+x+dx,o.y+y+dy),at(o.x-x+dx,o.y+y+dy)]);continue}
    if(o.type==='coin'||o.type==='repair'){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+.26+Math.cos(a)*.79,o.y+.22+Math.sin(a)*.39))}add(e);continue}
    const x=o.w/2,y=o.l/2,dx=o.h*.66,dy=-o.h*.31

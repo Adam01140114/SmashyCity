@@ -1,5 +1,6 @@
 import {rng} from './physics.js'
 import {roadsIn,overAt} from './roads.js'
+import {roofOf} from './inside.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
@@ -406,7 +407,7 @@ function make(seed,i,j){
   else if(lm==='gas'){add('canopy',20,18);for(const u of [15,20,25])add('pump',u,18);add('mart',33,32);add('pricesign',37,12)}
   else if(lm==='construction'){add('crane',35,14);add('scaffold',20,30);add('girders',34,33);add('ramp',17,15);for(let k=0;k<3;k++)add('cone',10+k*1.6,22)}
   else if(lm==='parkade')add('parkade',24,24)
-  else if(lm==='skyscraper')add('skyscraper',24,24,Math.floor(r()*4))
+  else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));items.push(...roofOf(seed,o))}
   else for(let k=0;k<2;k++)for(let m=0;m<2;m++){
    const u=16.35+k*15.7,v=16+m*16,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
    let type=first?'diner':second?'shop':z==='Freight yards'?'depot':z==='Downtown'&&r()<.69?'office':z==='Old town'?'house':'shop'
@@ -548,7 +549,7 @@ export class World{
   const dx=b.x-a.x,dy=b.y-a.y,n=Math.min(40,Math.ceil(Math.hypot(dx,dy)/1.6)),z=a.z||0
   for(let i=1;i<=n;i++){
    let x=a.x+dx*i/n,y=a.y+dy*i/n
-   if(z<2&&this.surface(x,y)==='water')return false
+   if(z<2&&!a.inside&&this.surface(x,y)==='water')return false
    for(let o of this.near(x,y,r))if(o.block&&(o.mat==='stone'||o.mat==='metal')&&z<o.h&&z+1.5>(o.z0||0)&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(y-o.y)<o.l/2+r)return false
   }
   return true
