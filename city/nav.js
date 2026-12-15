@@ -111,20 +111,12 @@ export class MapScreen{
  toScreen(x,y){const u=x-this.cx,v=y-this.cy;return [this.el.width/2+(U*u+V*v)*this.s,this.el.height/2+(V*u-U*v)*this.s]}
  chunk(seed,i,j){
   const k=seed+'|'+i+','+j;let b=this.cache.get(k)
-  if(!b){b=generate(seed,i,j);this.cache.set(k,b);if(this.cache.size>3000)this.cache.delete(this.cache.keys().next().value)}
+  if(!b){b=generate(seed,i,j);this.cache.set(k,b);if(this.cache.size>6000)this.cache.delete(this.cache.keys().next().value)}
   return b
  }
- draw(g,nav,me){
-  const el=this.el,W=el.clientWidth||800,H=el.clientHeight||500,ratio=Math.min(devicePixelRatio||1,2)
-  if(el.width!==round(W*ratio)||el.height!==round(H*ratio)){el.width=round(W*ratio);el.height=round(H*ratio)}
-  const c=this.c,s=this.s
-  c.resetTransform();c.fillStyle='#2b3a4a';c.fillRect(0,0,el.width,el.height)
-  c.setTransform(U*s,V*s,V*s,-U*s,el.width/2,el.height/2);c.translate(-this.cx,-this.cy)
-  // which chunks are on screen
-  const cs=[[0,0],[el.width,0],[0,el.height],[el.width,el.height]].map(([X,Y])=>this.toWorld(X,Y))
-  const i0=Math.floor(Math.min(...cs.map(p=>p[0]))/B)-1,i1=Math.floor(Math.max(...cs.map(p=>p[0]))/B)+1
-  const j0=Math.floor(Math.min(...cs.map(p=>p[1]))/B)-1,j1=Math.floor(Math.max(...cs.map(p=>p[1]))/B)+1
-  if((i1-i0)*(j1-j0)>4000)return
+ // the map's drawing of chunks i0..i1 x j0..j1 (world units, through whatever transform c has): ground colours,
+ // water, buildings and landmarks (from zoom s > .8), the road lines (lw wide) - the 2D map and the 3D map's painting
+ paintChunks(c,g,i0,i1,j0,j1,s,lw){
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
    const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
    c.fillStyle='#4a4e5e';c.fillRect(x,y,B,B)
@@ -142,10 +134,28 @@ export class MapScreen{
    }
   }
   // the road lines, every chunk edge
-  c.strokeStyle='#f2d27a';c.lineWidth=1.2;c.globalAlpha=.55;c.beginPath()
+  c.strokeStyle='#f2d27a';c.lineWidth=lw;c.globalAlpha=.55;c.beginPath()
   for(let i=i0;i<=i1+1;i++){c.moveTo(i*B,j0*B);c.lineTo(i*B,(j1+1)*B)}
   for(let j=j0;j<=j1+1;j++){c.moveTo(i0*B,j*B);c.lineTo((i1+1)*B,j*B)}
   c.stroke();c.globalAlpha=1
+ }
+ // the same over a world rectangle, with the route (the 3D map: map3d.js)
+ paintArea(c,g,nav,xa,ya,xb,yb,lw){
+  const i0=Math.floor(xa/B),i1=Math.floor((xb-1)/B),j0=Math.floor(ya/B),j1=Math.floor((yb-1)/B)
+  this.paintChunks(c,g,i0,i1,j0,j1,2,lw);drawRoute(c,nav,1.2)
+ }
+ draw(g,nav,me){
+  const el=this.el,W=el.clientWidth||800,H=el.clientHeight||500,ratio=Math.min(devicePixelRatio||1,2)
+  if(el.width!==round(W*ratio)||el.height!==round(H*ratio)){el.width=round(W*ratio);el.height=round(H*ratio)}
+  const c=this.c,s=this.s
+  c.resetTransform();c.fillStyle='#2b3a4a';c.fillRect(0,0,el.width,el.height)
+  c.setTransform(U*s,V*s,V*s,-U*s,el.width/2,el.height/2);c.translate(-this.cx,-this.cy)
+  // which chunks are on screen
+  const cs=[[0,0],[el.width,0],[0,el.height],[el.width,el.height]].map(([X,Y])=>this.toWorld(X,Y))
+  const i0=Math.floor(Math.min(...cs.map(p=>p[0]))/B)-1,i1=Math.floor(Math.max(...cs.map(p=>p[0]))/B)+1
+  const j0=Math.floor(Math.min(...cs.map(p=>p[1]))/B)-1,j1=Math.floor(Math.max(...cs.map(p=>p[1]))/B)+1
+  if((i1-i0)*(j1-j0)>4000)return
+  this.paintChunks(c,g,i0,i1,j0,j1,s,1.2)
   drawRoute(c,nav,s)
   // the crew, and the cops nearby
   c.resetTransform()

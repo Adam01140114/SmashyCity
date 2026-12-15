@@ -18,9 +18,9 @@ import {B,REG,biome,zone} from './world.js'
 // (units: metres. amp = how high the road-carrying hills go either way; wave = how far between hilltops, which sets
 //  how steep the roads get - roughly amp*3/wave, kept under ~12%; detail = extra bumps off the road)
 export const TERRAIN={
- city:{amp:4,wave:460,detail:.6},desert:{amp:24,wave:480,detail:3,dunes:true},snow:{amp:46,wave:900,detail:2},
- windmill:{amp:.8,wave:600,detail:.25},volcano:{amp:34,wave:620,detail:2.4},candy:{amp:20,wave:420,detail:1.2},
- military:{amp:8,wave:560,detail:.7},medieval:{amp:27,wave:500,detail:1.6},
+ city:{amp:5,wave:520,detail:.6},desert:{amp:38,wave:500,detail:3,dunes:true},snow:{amp:78,wave:900,detail:2},
+ windmill:{amp:1.4,wave:600,detail:.25},volcano:{amp:36,wave:700,detail:2.4},candy:{amp:28,wave:440,detail:1.2},
+ military:{amp:9,wave:600,detail:.7},medieval:{amp:38,wave:540,detail:1.6},
  shore:[3,8,6],    // the land comes down to the water over amp/6 chunks, at least 3, at most 8
  cells:12,         // samples per chunk side - 1 (4 m cells)
  roadEdge:6.6,     // the road's half width, from the chunk edge
@@ -43,7 +43,8 @@ const mod=(x,n)=>(x%n+n)%n
 function shape(seed,bio,x,y){
  const P=TERRAIN[bio]||TERRAIN.city,s=seed^0x7e44,f=1/P.wave
  const hilly=.55+.9*(vnoise(s^0x1111,x/1700,y/1700)*.5+.5)
- const macro=(vnoise(s,x*f,y*f)*.75+vnoise(s+77,x*f*2.03,y*f*2.03)*.25)*P.amp*hilly
+ // (0..amp: the land rises from sea level - valleys don't sink below the water and look flooded)
+ const macro=((vnoise(s,x*f,y*f)*.75+vnoise(s+77,x*f*2.03,y*f*2.03)*.25)*.5+.5)*P.amp*hilly
  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
  if(!off)return macro
  let d=(vnoise(s+3,x/55,y/55)*.7+vnoise(s+5,x/23,y/23)*.3)*P.detail

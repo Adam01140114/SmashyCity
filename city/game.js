@@ -110,14 +110,15 @@ export class Getaway{
  // on it, you leave the ground - a jump - with the vertical speed you had; in the air, the ground passing under you
  // changes z. (Walkers: just the last.) tpitch/troll: how it sits on the slope, for drawing (third.js).
  terrain(a,h,walker=false){
-  const sd=this.world.seed,G=groundAt(sd,a.x,a.y),dG=G-(a.gh??G);a.gh=G
-  if(Math.abs(dG)>3){a.gv=0;return}     // (moved there in one go - a test, a respawn - not driven)
+  const sd=this.world.seed,G=groundAt(sd,a.x,a.y),dG=G-(a.gh??G),jump=Math.hypot(a.x-(a.gx??a.x),a.y-(a.gy??a.y));a.gh=G;a.gx=a.x;a.gy=a.y
+  // (moved there in one go - a test, a respawn, a teleport - not driven: no slope speed to carry, no launch)
+  if(Math.abs(dG)>3||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
   const [sx,sy]=slopeAt(sd,a.x,a.y),s=Math.sin(a.a),c=Math.cos(a.a)
   a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s)
   if(a.z>.02||a.vz>.01){a.z=Math.max(0,a.z-dG);a.gv=0;return}
   if(walker)return
   const gv=dG/h,pg=a.gv??gv;a.gv=gv
-  if(pg-gv>1&&a.v>9){a.vz=pg-gv;a.z=.03;a.air=0;return}
+  if(pg-gv>1&&a.v>9){a.vz=Math.min(pg-gv,a.v*.6);a.z=.03;a.air=0;return}
   a.vx-=sx*9*h;a.vy-=sy*9*h
  }
  award(points,label){
@@ -301,6 +302,8 @@ export class Getaway{
     move(a,a.ctrl,cls==='boat'?(ground==='water'||ground==='bridge'?'road':'mud'):ground,h)
    if(cls!=='heli'&&cls!=='plane')this.terrain(a,h)
    if(cls==='boat'){a.surface=ground;if(ground!=='water'&&ground!=='bridge'){const k=Math.exp(-3.2*h);a.vx*=k;a.vy*=k}}
+   // (landing from a jump: a puff of dust, or spray off water)
+   if(land&&a.p.cls!=='boat'){const wet=w.surface(a.x,a.y)==='water';this.spray(a.x,a.y,wet?'#eafcff':a.surface==='snow'?'#ffffff':'#d9c7a6',Math.min(12,4+Math.round(land*8)),.45,true)}
    if(land&&this.mine(a)){this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})}
    if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
    else a.wet=Math.max(0,a.wet-h*3)

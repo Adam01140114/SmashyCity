@@ -8,6 +8,7 @@ import {carNear,screenDir,SPRINT} from './walker.js'
 import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {Nav,MapScreen,dist} from './nav.js'
+import {Map3D} from './map3d.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
@@ -32,6 +33,9 @@ const looks=[{yaw:0,pitch:-.12,blend:1},{yaw:0,pitch:-.12,blend:1}]
 let dtNow=1/60
 // each player's sat-nav (city/nav.js) and the map screen
 const navs=[new Nav,new Nav],maps=new MapScreen($('mapCanvas')),mapDlg=$('mapDlg');let mapFor=0
+// (the map as a 3D landscape over the 2D one - city/map3d.js; the 2D map's pan, zoom and taps drive it; "2D map" in
+//  the map's buttons switches back: prefs.map2d)
+const map3d=new Map3D($('mapCanvas'))
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
 let last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
@@ -241,8 +245,15 @@ function openMap(i=0,pad=null){
  mapDlg.showModal();drawMap()
 }
 function closeMap(){if(mapDlg.open){mapDlg.close();last=performance.now();dirty=true}}
-function drawMap(){if(mapDlg.open){navs[mapFor].update(g,focus(g.players[mapFor]),1);maps.draw(g,navs[mapFor],mapFor)}}
+function drawMap(){
+ if(!mapDlg.open)return
+ navs[mapFor].update(g,focus(g.players[mapFor]),1);maps.draw(g,navs[mapFor],mapFor)
+ map3d.canvas.hidden=!!prefs.map2d;$('map3dBtn').textContent=prefs.map2d?'3D map':'2D map'
+ if(!prefs.map2d)map3d.render(g,maps,navs[mapFor],mapFor)
+}
 maps.on={tap(x,y,X,Y){
+ // (on the 3D map: the spot on the ground under the tap)
+ if(!prefs.map2d){const p=map3d.pick(X,Y);if(p)[x,y]=p}
  const nav=navs[mapFor],near=nav.pins.find(p=>{const [px,py]=maps.toScreen(p.x,p.y);return Math.hypot(px-X,py-Y-12*Math.min(devicePixelRatio||1,2))<22*Math.min(devicePixelRatio||1,2)})
  if(near)nav.remove(near);else nav.add(x,y);nav.t=0;drawMap()
 }}
@@ -285,6 +296,7 @@ function setup(){
  $('mapIn').onclick=()=>{maps.zoom(1.4);drawMap()};$('mapOut').onclick=()=>{maps.zoom(1/1.4);drawMap()}
  $('mapMe').onclick=()=>{const b=focus(g.players[mapFor]);maps.cx=b.x;maps.cy=b.y;drawMap()}
  $('mapClear').onclick=()=>{navs[mapFor].clear();drawMap()}
+ $('map3dBtn').onclick=()=>{prefs.map2d=!prefs.map2d;save();drawMap()}
  $('mapFriend').onclick=()=>{const f=g.players.find(q=>q.idx!==mapFor&&!q.out);if(f){navs[mapFor].follow(g,f.idx,'P'+(f.idx+1));drawMap()}}
  // the car each player starts in (the garage's, drawn small)
  seats.forEach((st,i)=>{
@@ -704,7 +716,7 @@ function frame(now){
 }
 setup()
 // (for tests and the console: the game, the renderer, the settings, the network)
-window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov}
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov,map3d}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()

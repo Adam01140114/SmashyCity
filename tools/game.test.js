@@ -227,6 +227,11 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     const zout = await ev(() => window.SC.maps.s);
     check('...the right stick zooms: up in, down out', zin > tp.s * 1.3 && zout < zin / 1.3, { s: tp.s, zin, zout });
     await tap(17); check('...the touchpad closes it', await ev(() => !document.getElementById('mapDlg').open));
+    // the map is a 3D landscape (city/map3d.js): the ground's hills, the map's drawing over it, buildings standing up
+    await page.keyboard.press('Tab'); await H.sleep(900);
+    const m3 = await ev(() => ({ shown: !window.SC.map3d.canvas.hidden, built: !!window.SC.map3d.built, blocks: window.SC.map3d.blocks.count, A: window.SC.map3d.built?.A }));
+    await H.shot(page, 'test-map3d'); await page.keyboard.press('Tab'); await H.sleep(200);
+    check('...and it is a 3D map of the area: the ground in hills, the buildings standing up', m3.shown && m3.built && m3.blocks > 50, m3);
     await page.keyboard.press('Tab'); await H.sleep(150);
     const kh = await ev(() => document.getElementById('mapHint').textContent); await page.keyboard.press('Tab'); await H.sleep(150);
     check('...opened from the keyboard it gives the mouse hint again', /^Tap the map/.test(kh), kh);

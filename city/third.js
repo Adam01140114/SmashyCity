@@ -188,7 +188,7 @@ export class Third{
   const H=(a,k)=>hg[Math.max(0,Math.min(n,a))*N+Math.max(0,Math.min(n,k))]
   for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
    pos.push(b.x+k*c,H(a,k),-(b.y+a*c));uv.push(k/n,1-a/n)
-   const sx=(H(a,k+1)-H(a,k-1))/(2*c),sy=(H(a+1,k)-H(a-1,k))/(2*c),lit=Math.min(1.12,Math.max(.72,(.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)/.81))
+   const sx=(H(a,k+1)-H(a,k-1))/(2*c),sy=(H(a+1,k)-H(a-1,k))/(2*c),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    cl.push(lit,lit,lit)
   }
   for(let a=0;a<n;a++)for(let k=0;k<n;k++){const i=a*N+k;idx.push(i,i+1,i+N+1,i,i+N+1,i+N)}

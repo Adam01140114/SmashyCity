@@ -57,3 +57,35 @@ side by side in screenshots.
   gravity along the slope speeds you downhill / slows you uphill; pitch/roll for drawing from the ground gradient.
   Walkers, props (trees at their base height; buildings on a foundation block from the lowest corner), shadows,
   particles, coins all at h. Cameras follow h + z. The classic 2D view stays flat (physics still uses h).
+- Iteration 3: b028e3b pushed (3D default, ALL OK). Terrain v1 (city/terrain.js): TERRAIN profiles (amp/wave/detail,
+  dunes), region blending, water mask scaled by hill size (shore [3,8] chunks = amp/6), hilly biomes' rivers every 18
+  chunks (world.js zone fns), dry washes not water. Measured (seed 413, 40k road samples): road grade p99 <= ~12%,
+  max ~15%; heights +-10..20 m in hilly biomes. 3D: ground = chunk height grid (same triangles as ground()), hill-
+  shaded; items on ground (solid wide ones level on the highest corner + stone foundation); shadows/glows/cars/
+  fighters/particles/tracers/booms/loose/chopper/pin/project at ground+z; camera follows ground (view.ground).
+  Physics: game.terrain(a,h): slope gravity 9*slope, crest launch when the ground's vertical speed drops > 1 m/s in
+  a step at v>9, airborne z tracks the ground, teleports (|dG|>3) reset; tpitch/troll for drawing. Aircraft keep
+  relative altitude (terrain following). Next: stronger hill shading in the drive view, dust on landing, then the 3D map.
+- Iteration 4: 80e8657 pushed (terrain v1, ALL OK). Then: land rises from sea level (macro 0..amp*hilly, amps
+  raised: heights 0..~30 m in hilly biomes; volcano roads p99 ~17% near lava rivers - the road overhaul should route
+  mountain roads properly), stronger hill shading, landing dust. The 3D MAP (city/map3d.js): heightfield of the area
+  (EX=2.5) under the 2D map's own painting (nav.js paintChunks/paintArea, north up), lit instanced blocks for
+  buildings/landmarks, cones for pyramids/volcanoes/turrets, arrows/cop dots/pin posts; MapScreen's cx/cy/s (drag,
+  wheel, sticks) drive it, taps pick the ground (map3d.pick); "2D map" button = prefs.map2d. r128 trap hit again:
+  setColorAt before count=0.
+
+## Next: stage 2 design (going inside, cops on foot, dogs)
+- Doors: each enterable building type knows its door (front face middle at ground: pyramid south foot, saloon,
+  cabin, tudor, ginger, shop/diner/house (city building), policehq, hospital, school, haunted, mart; skyscraper lobby
+  in stage 3). On foot within ~2.5 m: "Press [act] to go in" (the enterTip system).
+- Inside = a mode, not a place in the world: q.inside = {o (the building), room} - an interior built by
+  city/inside.js per building type (rooms, walls as rects, furniture, a way out at the door): pyramid = torch-lit
+  corridors to a treasure chamber (cash stacks, a sarcophagus); shop/saloon/store = counter, shelves, tables;
+  police station = desks + cells; hospital = beds (heals); haunted = dark hall, cobwebs, a ghostly glow; house/
+  cabin = rooms. The walker moves in room coordinates against the room's wall rects (walker.js step gets the room's
+  blocks instead of g.world.near); third.js renders the room's own scene (camera over the shoulder, same as outside).
+- Cops: when you go in during a chase, the nearest police cars pull up at the door; officers (city/officer.js:
+  walker-like, chase, bust you if beside you while you're still, can be shot down) get out and come in after a few
+  seconds, following you room to room. Dogs: K9 police cars let a dog out - fast, follows your trail (in through the
+  door too), knocks you down when it reaches you; shoot near it to scare it off.
+- Leave by the door (or a back door where there is one); cops left outside surround the door.
