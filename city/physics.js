@@ -76,7 +76,8 @@ export function move(a,cmd,ground,h=step){
 export const CRUISE=14
 export function heli(a,cmd,h){
  a.age+=h;a.hit=Math.max(0,a.hit-h);const p=a.p
- if(a.hp<=0){a.alt=0;a.vz-=18*h}
+ // (shot down - city/air.js - it spins down at about 7 m/s: time to jump; otherwise it drops)
+ if(a.hp<=0){a.alt=0;if(a.shot){a.vz=smooth(a.vz,-7,h*1.5);a.a+=2.2*h}else a.vz-=18*h}
  else{
   if(cmd.gas>.1)a.alt=CRUISE;else if(cmd.brake>.1&&a.v<5)a.alt=0
   a.vz=smooth(a.vz,clamp(((a.alt||0)-a.z)*1.3,-6,6),h*3)
@@ -105,7 +106,7 @@ export function plane(a,cmd,h){
  if(ground&&cmd.brake>.1)f-=p.brake*cmd.brake*h
  f=Math.max(0,f)
  // (throttle back and it comes down at a gentle 3 m/s or so, whatever its speed: land it with S held)
- if(a.hp<=0){a.vz-=18*h}
+ if(a.hp<=0){if(a.shot)a.vz=smooth(a.vz,-7,h*1.5);else a.vz-=18*h}     // (shot down: it glides down, city/air.js)
  else if(f>26&&a.thr>.4)a.vz=smooth(a.vz,clamp((f-26)*.5,0,7)-(a.z>22?(a.z-22)*.8:0),h*2)
  else if(!ground)a.vz=smooth(a.vz,f>26?-(.4-a.thr)*8:-(26-f)*.55-1.5,h*2)
  else a.vz=0

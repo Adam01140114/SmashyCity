@@ -16,8 +16,10 @@ for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26'
 }
 export class City{
  constructor(el){this.el=el;this.c=el.getContext('2d',{alpha:false});this.cache=new Map;this.tiles=new Map;this.cams=[{},{}];this.resize()}
+ // (quality: 1 = as sharp as the screen allows (up to 1.6x and ~1930 x 1320); the frame-rate governor in main.js
+ // lowers it in steps to 0.6 when frames take too long, and raises it again when there's room)
  resize(){
-  let ratio=min(devicePixelRatio||1,1.6,1930/innerWidth,1320/innerHeight)
+  let ratio=min(devicePixelRatio||1,1.6,1930/innerWidth,1320/innerHeight)*(this.quality??1)
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
  }
  sprite(o){
@@ -57,16 +59,30 @@ export class City{
   const shake=prefs.reduce?0:g.shake*.38,look=w/h<.8?.23:.345
   if(g.t===0||cam.x==null||this.x===null){cam.x=p.x;cam.y=p.y+2.7;cam.s=scale;this.x=0}
   else{
-   cam.x=smooth(cam.x,p.x+p.vx*look,dt*8.4);cam.y=smooth(cam.y,p.y+p.vy*look,dt*8.4);cam.s=smooth(cam.s,scale,dt*4.4)
+   // (looking ahead of where it goes - an aircraft at most 8 m ahead: a plane at 50 m/s would be off the edge)
+   const fly=p.p&&(p.p.cls==='plane'||p.p.cls==='heli'),la=fly?look*Math.min(1,8/Math.max(.01,Math.hypot(p.vx,p.vy)*look)):look
+   cam.x=smooth(cam.x,p.x+p.vx*la,dt*8.4);cam.y=smooth(cam.y,p.y+p.vy*la,dt*8.4);cam.s=smooth(cam.s,scale,dt*4.4)
   }
   this.x=cam.x;this.y=cam.y;this.s=cam.s
   const s=this.s
   this.ox=vx+w*.5+s*shake*sin(t*175);this.oy=vy+h*(w/h<.8?.479:.523)+s*shake*cos(t*138)
+  // up in the air (a plane, a helicopter): the view follows it up, so it stays in the middle of the screen and the
+  // ground drops away below it (it used to look at the ground under it: a plane 20 m up was off the top)
+  cam.z=cam.z==null||g.t===0?p.z||0:smooth(cam.z,p.z||0,dt*5);this.oy+=cam.z*m.lift*s
   cam.ox=this.ox;cam.oy=this.oy;cam.k=k     // (for the mouse: city/main.js aims through it)
   const plane=(x,y)=>c.setTransform(U*s,V*k*s,V*s,-U*k*s,...this.map(x,y))
   const local=(x,y,z=0)=>c.setTransform(s,0,0,s,...this.map(x,y,z))
   const visible=(x,y,a,b=a)=>{let [u,v]=this.map(x,y);return u>vx-a*s&&u<vx+w+a*s&&v>vy-a*s&&v<vy+h+b*s}
   const glow=(key,x,y,w,l,alpha)=>{c.save();c.globalAlpha*=alpha;c.drawImage(lights[key],x-w/2,y-l/2,w,l);c.restore()}
+  // just healed (a repair kit, a friend picking you up): a green glow that swells and fades, and plus signs rising
+  // off it - about a second (o.healed counts down from 1, city/game.js healed)
+  const healed=(o,size,up)=>{
+   const k=clamp(o.healed,0,1);c.save();local(o.x,o.y,o.z||0)
+   glow('green',0,-up,size*(1.5-k*.5),size*(1.1-k*.35),k*.9)
+   c.font='800 1.15px Mont,Arial';c.textAlign='center';c.globalAlpha=Math.min(1,k*1.6);c.fillStyle='#7dffa0';c.strokeStyle='#0d4a22';c.lineWidth=.12
+   for(const [dx,d0] of [[-1.1,0],[1.05,.35],[0,.7]]){const y=-up-1.2-d0-(1-k)*2.4;c.strokeText('+',dx,y);c.fillText('+',dx,y)}
+   c.restore()
+  }
   c.resetTransform();c.save();c.beginPath();c.rect(vx,vy,w,h);c.clip();c.fillStyle='#66697a';c.fillRect(vx,vy,w,h)
   let list=[]
   for(let b of g.world.chunks.values()){
@@ -124,7 +140,15 @@ export class City{
     if((o.hit>0||o.inv>0&&!o.downed)&&sin(t*40)>0)c.globalAlpha=o.inv>0?.3:.55
     c.drawImage(sp.atlas,col*CELL,row*CELL,CELL,CELL,-FRAME/2,-sp.anchor-FRAME/2,FRAME,FRAME);c.globalAlpha=1
     if(o.swim)c.restore()
+    // a parachute (out of an aircraft up high): its canopy over them, lines down to their shoulders
+    if(o.chute&&o.z>0){
+     const top=-sp.anchor-FRAME*.5-2.5,sh=-sp.anchor-FRAME*.12;c.strokeStyle='#f4f1ea';c.lineWidth=.06
+     for(const x of [-1.55,-.55,.55,1.55]){c.beginPath();c.moveTo(x,top+.05);c.lineTo(x*.16,sh);c.stroke()}
+     c.fillStyle='#ff5a4a';c.beginPath();c.ellipse(0,top,1.8,1.05,0,PI,0);c.closePath();c.fill()
+     c.fillStyle='#fff3e4';for(const x of [-.62,.62]){c.beginPath();c.ellipse(x,top,.24,1.02,0,PI,0);c.closePath();c.fill()}
+    }
     if((g.players||[]).length>1){c.font='700 .62px Mont,Arial';c.textAlign='center';c.fillStyle=o.pal?'#6fb7ff':'#ffb62d';c.fillText('P'+(o.pal+1),0,-sp.anchor-FRAME*.46)}
+    if(o.healed>0)healed(o,2.6,sp.anchor*.6)
     continue
    }
    if(type===1){
@@ -139,10 +163,19 @@ export class City{
      let red=sin(t*16+o.id)>0,ny=(o.p.kind==='van'?2.88:o.p.kind==='truck'?2.41:1.98)*m.lift,sx=red?-.49:.49
      for(let [w,h] of [[2.04,1.59],[3.24,.31]])glow(red?'red':'blue',m.u*sx+m.v*.22,m.ax*sx+m.ay*.22-ny,w,h,.99)
     }
+    if(o.healed>0)healed(o,o.p.w*2.6,1.6*m.lift)
    }else if(type===3&&o.tracer){
-    const [ax,ay]=this.map(o.x,o.y,o.z),[bx,by]=this.map(o.x1,o.y1,o.z)
+    const [ax,ay]=this.map(o.x,o.y,o.z),[bx,by]=this.map(o.x1,o.y1,o.z1??o.z)
     c.resetTransform();c.globalAlpha=max(0,1-o.age/o.dur);c.strokeStyle=o.col;c.lineWidth=max(1.5,s*.12);c.lineCap='round'
     c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();c.globalAlpha=1
+   }else if(type===3&&o.boom){
+    // an explosion (city/air.js boom): a fireball that swells and fades, its glow, and a shock ring along the ground
+    const k=o.age/o.dur,r=o.r*(.35+k*.9),y=-r*.45
+    c.globalAlpha=max(0,1-k);glow('gold',0,y,r*3.4,r*2.6,1);glow('red',0,y,r*2.3,r*1.7,.8)
+    const grd=c.createRadialGradient(0,y,0,0,y,r);grd.addColorStop(0,'#fff6c8');grd.addColorStop(.35,'#ffb23d');grd.addColorStop(.72,'#ff5a2a');grd.addColorStop(1,'#ff3a2a00')
+    c.fillStyle=grd;c.beginPath();c.arc(0,y,r,0,PI*2);c.fill()
+    const ring=o.r*(.4+k*2.4);c.globalAlpha=max(0,.85-k);c.strokeStyle='#fff4d0';c.lineWidth=.4;c.beginPath();c.ellipse(0,0,ring,ring*this.k,0,0,PI*2);c.stroke()
+    c.globalAlpha=1
    }else if(type===3){
     c.globalAlpha=max(0,1-o.age/o.dur)
     if(o.smoke){m.pose(0);let a=o.size*(1+o.age*2.25);m.box(0,0,0,a,a,a,o.col)}

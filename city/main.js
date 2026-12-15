@@ -69,6 +69,11 @@ function events(kind,d){
  if(kind==='enter'&&d.q){city.cams[d.q.idx]={};if(document.pointerLockElement)document.exitPointerLock()}
  // a friend down: everyone else gets the way to them on their minimap
  if(kind==='down'&&d.q){for(const o of g.players)if(o!==d.q)navs[o.idx].follow(g,d.q.idx,'P'+(d.q.idx+1)+' (down)');notice('P'+(d.q.idx+1)+' is down! Get to them and stay beside them')}
+ // healed: the edges of that player's view flash green for a moment (their car or runner glows: scene.js)
+ // (online: only your own player's; split screen: whichever player's view)
+ if(kind==='heal'&&d.q&&(!net.role||d.q.idx===(net.role==='guest'?1:0))){const i=d.q.idx,v=views().find(v=>v.q.idx===i)||views()[0],el=$('heal'+(net.role?0:i));if(el&&v){
+  Object.assign(el.style,{left:v.x0/city.w*100+'%',top:v.y0/city.h*100+'%',width:v.w/city.w*100+'%',height:v.h/city.h*100+'%'})
+  el.hidden=false;el.style.animation='none';void el.offsetWidth;el.style.animation='';clearTimeout(el.t);el.t=setTimeout(()=>el.hidden=true,950)}}
  if(kind==='revive'&&d.q){for(const n of navs)for(const p of n.pins.slice())if(p.follow===d.q.idx)n.remove(p);notice('P'+(d.q.idx+1)+' is back up!')}
  if(kind==='award'){
   const el=$('bonus'),label=document.createElement('span'),value=document.createElement('b')
@@ -84,10 +89,13 @@ function events(kind,d){
  if(kind==='enter'&&d.was==='police')notice(who+'You stole a police car!')
  else if(kind==='enter'&&d.cls==='heli')notice(who+'Helicopter: W takes off and flies · hold S when slow to land')
  else if(kind==='enter'&&d.cls==='plane')notice(who+'Plane: hold W down the strip to take off · land gently')
+ // the air war (city/air.js)
+ if(kind==='air')notice('Police helicopter! Shoot it down: '+fireKey(0))
+ if(kind==='engine'&&d.q)notice(who+'Engine gone! Jump out before it hits the ground')
  else if(kind==='enter'&&d.cls==='boat')notice(who+(d.q?.car?.p.kind==='jetski'?'Jet ski: fast and nimble, stay on the water':'Boat: stay on the water (it goes under the bridges)'))
  const pad=pads[d?.who&&g.players.length>1?Math.max(0,g.players.findIndex(q=>q.car===d.who||q.walker===d.who)):0]
- if(kind==='hit'&&pad?.vibrationActuator&&!prefs.reduce){
-  try{pad.vibrationActuator.playEffect('dual-rumble',{duration:110,weakMagnitude:d.force,strongMagnitude:d.force*.63}).catch(()=>{})}catch{}
+ if((kind==='hit'||kind==='boom')&&pad?.vibrationActuator&&!prefs.reduce){
+  try{pad.vibrationActuator.playEffect('dual-rumble',{duration:kind==='boom'?420:110,weakMagnitude:d.force,strongMagnitude:d.force*.63}).catch(()=>{})}catch{}
  }
  if(!audio.live||!audio.ctx)return
  try{
@@ -97,6 +105,10 @@ function events(kind,d){
   if(kind==='jump')note(180,.4,.08,0,'triangle',850)
   if(kind==='break'){note(165,.21,.21,0,'triangle',70);audio.fx('shift',{up:false})}
   if(kind==='shot'){note(520,.07,.07,0,'square',180);note(90,.09,.09,0,'triangle',50)}
+  // a police helicopter's gun (quieter, further off); an explosion: a deep boom falling away, and a crackle
+  if(kind==='airshot'){note(330,.05,.035,0,'square',140)}
+  if(kind==='boom'){const k=.35+.65*(d.force||.5);note(70,1.1,.34*k,0,'sawtooth',24);note(120,.6,.22*k,0,'square',30);note(1900,.35,.05*k,.05,'square',300);audio.fx('hit',{force:k})}
+  if(kind==='engine'){note(220,.5,.12,0,'sawtooth',60)}
   if(kind==='exit'||kind==='enter'){note(240,.08,.08,0,'square',300);note(160,.1,.07,.07,'square',140)}
  }catch{}
 }
@@ -426,6 +438,8 @@ function control(i,split,pi=i){
   return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
  sprintOn[pi]=false
+ // (in a vehicle, R1 / RB fires too: the guns of a plane or a helicopter - city/air.js)
+ fire=fire||btn(5)>.5
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
  return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:gas?1:throttle,brake,hand,act,fire,aim:null}
 }
@@ -441,6 +455,12 @@ function actKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
  if(pad&&lastUsed[pi]==='pad')return {ps:'△',nin:'X',xbox:'Y'}[padKind(pad.id)]
  return local===0?'E':'Enter'
+}
+// ...and the one for shooting from a plane or a helicopter
+function fireKey(pi){
+ const local=net.role==='guest'?0:pi,pad=pads[local]
+ if(pad&&lastUsed[pi]==='pad')return {ps:'R1',nin:'R',xbox:'RB'}[padKind(pad.id)]
+ return local===0?'Q (or click)':'/'
 }
 // ...and the one for sprinting
 function sprintKey(pi){
@@ -527,7 +547,7 @@ function stats(){
  put('debug',[
   'Seed '+g.seed+'   '+g.mode+'   '+g.model+'   '+g.t.toFixed(1)+' s'+(net.role?'   online: '+net.role:''),
   'p50 / p95 ms   '+pct(frames)+'   sim '+pct(times),
-  'Draw '+pct(draws)+'  '+city.w+'x'+city.h+'   '+frames.length+' samples',
+  'Draw '+pct(draws)+'  '+city.w+'x'+city.h+' (quality '+Math.round((city.quality??1)*100)+'%)   '+frames.length+' samples',
   'Surface '+(p.surface||g.world.surface(p.x,p.y))+'   pos '+[p.x,p.y,p.z].map(v=>v.toFixed(1)).join(', '),
   'Speed '+p.forward.toFixed(2)+'   slide '+(p.drift||0).toFixed(2)+'   HP '+p.hp.toFixed(1)+(p.walker?' (on foot)':''),
   'Chunks '+w.chunks.size+'   generated '+w.generated+'   changes '+w.changes.size,
@@ -552,6 +572,10 @@ function phud(el,q,v){
  let tip=''
  // in a vehicle: the button to get out (at speed or in the air, you jump)
  if(!q.out&&!walking&&g.t>1)tip='Press '+actKey(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
+ // flying: how to shoot (once there's something to shoot at); shot down: get out!
+ const flies=!walking&&(b.p?.cls==='plane'||b.p?.cls==='heli')
+ if(flies&&!q.out&&b.shot&&b.z>.3)tip='Engine gone! Press '+actKey(q.idx)+' to jump out'
+ else if(flies&&!q.out&&b.z>2&&g.cars.some(a=>a.who==='air'&&a.hp>0))tip=fireKey(q.idx)+' shoots · '+actKey(q.idx)+' jumps out'
  // downed, or picking a friend up
  if(q.down)tip='Down! '+(q.down.rev>.05?'Getting back up… '+Math.round(q.down.rev/2.5*100)+'%':'A friend can revive you · '+Math.ceil(q.down.left)+' s')
  const low=g.players.find(o=>o.down&&o!==q)
@@ -560,7 +584,8 @@ function phud(el,q,v){
  const w=walking&&!q.out&&!q.down?q.walker:null
  if(w&&!tip){
   if(w!==q.hintW){q.hintW=w;q.hintT=g.t}
-  if(w.sprint){tip='Sprinting · '+Math.ceil(w.stam)+' s left';q.sprinted=true}
+  if(w.chute&&w.z>0)tip='Parachute open · steer it down'
+  else if(w.sprint){tip='Sprinting · '+Math.ceil(w.stam)+' s left';q.sprinted=true}
   else if(w.tired)tip='Out of breath…'
   else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip='Press '+sprintKey(q.idx)+' to sprint'
  }
@@ -610,8 +635,20 @@ setInterval(()=>{
  const now=performance.now()
  if(!document.hidden&&!menu.open&&running&&now-last>=29)frame(now)
 },16)
+// the frame-rate governor: when frames take too long for a while (a slower computer, a big screen, something else
+// busy), draw fewer pixels - in steps of 10%, down to 60% - and go back up once it's been smooth for 5 s
+const gov={sum:0,n:0,good:0}
+function governor(diff){
+ if(diff>100||!running||menu.open||crew.open||mapDlg.open||document.hidden)return
+ gov.sum+=diff;gov.n++;if(gov.sum<1000)return
+ const avg=gov.sum/gov.n;gov.sum=gov.n=0;city.quality??=1
+ if(avg>24&&city.quality>.6){city.quality=Math.round((city.quality-.1)*10)/10;city.resize();dirty=true;gov.good=0}
+ else if(avg<17.5){if(++gov.good>=5&&city.quality<1){city.quality=Math.round((city.quality+.1)*10)/10;city.resize();dirty=true;gov.good=0}}
+ else gov.good=0
+}
 function frame(now){
  const diff=Math.max(0,now-last),elapsed=Math.min(.1,diff*.001);last=now
+ governor(diff)
  dtNow=elapsed
  const input=controls()
  if(!menu.open)age+=elapsed

@@ -35,7 +35,7 @@ export class Nav{
   let pts=onV?[[sx,sy],[vx,sy],[vx,ty],[tx,ty],[T.x,T.y]]:[[sx,sy],[sx,hy],[tx,hy],[tx,ty],[T.x,T.y]]
   const road=(x,y)=>{const k=g.world.surface(x,y);return k==='road'||k==='bridge'},clear=(a,b)=>{for(let t=.1;t<1;t+=.2)if(!road(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))return false;return true}
   const legs=pts.slice(1,4)
-  if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const way=grid(road,[vx,hy],[tx,ty]);if(way)pts=[[sx,sy],...way,[T.x,T.y]]}
+  if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const gk=vx+','+hy+','+tx+','+ty;if(this.gk!==gk){this.gk=gk;this.gway=grid(road,[vx,hy],[tx,ty])||grid(road,[vx,hy],[tx,ty],20)};const way=this.gway;if(way)pts=[[sx,sy],...way,[T.x,T.y]]}
   const out=[pts[0]]
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
   this.route=out
@@ -55,11 +55,11 @@ export class Nav{
  }
 }
 // the road grid's corners (every 48 m): a breadth-first search from a to b, through roads only, kept to a box round
-// the two (with room to go round a lake); the corners on the way, or null
-function grid(road,a,b){
- const ai=round(a[0]/B),aj=round(a[1]/B),bi=round(b[0]/B),bj=round(b[1]/B),m=5
+// the two (with room to go round a lake - or, m = 20, all the way round an ocean); the corners on the way, or null
+function grid(road,a,b,m=5){
+ const ai=round(a[0]/B),aj=round(a[1]/B),bi=round(b[0]/B),bj=round(b[1]/B)
  const i0=Math.min(ai,bi)-m,i1=Math.max(ai,bi)+m,j0=Math.min(aj,bj)-m,j1=Math.max(aj,bj)+m
- if((i1-i0)*(j1-j0)>4000)return null
+ if((i1-i0)*(j1-j0)>12000)return null
  const key=(i,j)=>i+','+j,prev=new Map([[key(ai,aj),null]]),q=[[ai,aj]]
  while(q.length){
   const [i,j]=q.shift();if(i===bi&&j===bj)break

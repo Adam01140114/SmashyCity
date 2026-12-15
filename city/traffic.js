@@ -132,14 +132,15 @@ export class Traffic{
   const g=this.g
   if((this.cool-=h)<=0){
    // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
-   const keep=a=>g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
+   // (police helicopters come and go by themselves: city/air.js sets a.remove)
+   const keep=a=>a.who==='air'?!a.remove:g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()
   }
   for(let i=0;i<g.cars.length;i++){
    let a=g.cars[i]
-   if(a.who==='player'||a.parked)continue
+   if(a.who==='player'||a.parked||a.who==='air')continue     // (police helicopters: city/air.js)
    a.reverse-=h;a.think-=h
    if(a.v<1.85&&a.reverse<=0&&a.hp>0)a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
    if(a.think<=0){this.decide(a);a.think=a.react}

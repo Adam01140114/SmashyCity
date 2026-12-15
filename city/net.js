@@ -61,7 +61,7 @@ export class Net{
   this.post({t:'s',s:{
    t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
    cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz),R(a.glass||0),a.cop?1:0]),
-   pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0,q.walker.swim?1:0,R(q.walker.stam??60),q.walker.sprint?1:0,q.walker.tired?1:0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
+   pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0,q.walker.swim?1:0,R(q.walker.stam??60),q.walker.sprint?1:0,q.walker.tired?1:0,q.walker.chute?1:0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
    ch:g.chopper?[R(g.chopper.x),R(g.chopper.y)]:0,
    fx:g.fx.filter(f=>f.tracer&&f.age<.06).map(f=>[R(f.x),R(f.y),R(f.x1),R(f.y1)]),
    wc:changes
@@ -99,7 +99,7 @@ export class Net{
     const r=s.pl[i];if(!r)return
     const [ch,carId,w,out,cap,pal,dn]=r;Object.assign(q,{ch,out,capture:cap,pal,down:dn?{left:dn[0],rev:dn[1],why:dn[2],helper:dn[3]}:null})
     q.car=carId?this.cars.get(carId)||null:null
-    if(w){q.walker??=walker(2000+i,w[0],w[1],w[3],ch,pal);Object.assign(q.walker,{tx:w[0],ty:w[1],z:w[2],ta:w[3],phase:w[4],moving:!!w[5],hp:w[6],maxHp:w[7],down:w[8],hit:w[9],wet:w[10],inv:w[11]||0,downed:!!w[12],swim:!!w[13],stam:w[14]??60,sprint:!!w[15],tired:!!w[16],ch,pal})}
+    if(w){q.walker??=walker(2000+i,w[0],w[1],w[3],ch,pal);Object.assign(q.walker,{tx:w[0],ty:w[1],z:w[2],ta:w[3],phase:w[4],moving:!!w[5],hp:w[6],maxHp:w[7],down:w[8],hit:w[9],wet:w[10],inv:w[11]||0,downed:!!w[12],swim:!!w[13],stam:w[14]??60,sprint:!!w[15],tired:!!w[16],chute:!!w[17],ch,pal})}
     else q.walker=null
    })
    g.chopper=s.ch?{x:s.ch[0],y:s.ch[1],tx:s.ch[0],ty:s.ch[1]}:null

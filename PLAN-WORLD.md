@@ -1,0 +1,50 @@
+# The big world: every kind of place, and going inside (plan, Dec 14 2026)
+
+What the owner asked: every kind of place the Smashy Road games have, in SmashyCity's own style and in full detail
+(for example, deserts with pyramids); and a bigger on-foot world: open doors and go inside buildings and pyramids,
+police dogs that follow you, cities with skyscrapers where you take an elevator or the stairs, and the cops follow you.
+SmashyCity's art stays its own: the same chunky boxes and colors (models.js), nothing copied from those games.
+
+## What the series has (from the Smashy Road wiki, read Dec 14)
+- **Wanted:** rural (houses, rocks; sometimes a military base, a construction site, a race track or an airport),
+  city (schools, parking lots, police and fire stations, hospitals, restaurants, a post office, garages), desert
+  (pyramids and mystery structures); rivers.
+- **Wanted 2:** that world plus a western town in the desert, a haunted house, airports, race tracks, the sea with
+  boats, a full map with biomes on it.
+- **Arena maps:** modern city, desert, snow village, Holland, lava land (lava lakes, volcanoes), candy land (chocolate
+  rivers), military base (soldiers, solar panel fields, military trains, wooden bridges), medieval, the old map.
+
+## What SmashyCity has (Dec 14)
+Downtown, Old town, Sunset Strip, The Heights, Freight yards, Orchards, Pine forest, Dry lake (cactus, airstrip),
+Bluewater Bay, lakes, oceans.
+
+## Stage 1: biomes - each a big region (about a kilometre or more), driving and on foot, 2D and 3D, map colors
+1. **Desert:** dunes and sand, pyramids (big, enterable in stage 2), an oasis with palms, canyons and mesas, a western
+   town (saloon, water tower, wooden boardwalks, hitching posts), cacti, sandstorms now and then.
+2. **Snow:** snow on the ground and roofs, snowy pines, a frozen lake (ice is slippery), cabins, a ski lift, snowmen,
+   snow falling.
+3. **Windmill country:** tulip fields in colored stripes, canals with little bridges, turning windmills, farmhouses.
+4. **Volcano land:** dark rock, lava rivers and lakes (deadly like deep water), smoking volcanoes, ash.
+5. **Candy land:** pastel ground, candy-cane posts, lollipop trees, gingerbread houses, chocolate rivers.
+6. **Military base:** fences and gates, barracks, hangars, solar panel fields, watchtowers, parked tanks and jeeps.
+7. **Medieval:** a castle with walls and a gate, stone houses, market stalls.
+8. **City landmarks** in the existing city: police station (where patrols come from), fire station, hospital (heals
+   you), school, gas station, construction site, race track, parking garages, a skyscraper district downtown.
+9. **A haunted house** on a hill.
+
+## Stage 2: going inside (on foot)
+- Doors: walk up to one and "Press △ to go in": the inside, in 3D (shops, houses, the police station's cells, a
+  hospital that heals, a pyramid's tomb corridors with treasure).
+- Police on foot: officers get out of their cars and chase you on foot, follow you in through doors, bust you if they
+  catch you; shoot to slow them.
+- Police dogs: K9 cars let a dog out; dogs are fast, follow your trail (through doors too), knock you down; scare them
+  off or outrun them in a car.
+
+## Stage 3: skyscrapers
+- Tall buildings downtown with lobbies; an elevator (call it, pick a floor or the roof) and stairs floor by floor.
+- Cops follow by the stairs or the next elevator; a rooftop helipad with a helicopter to escape, or a parachute off
+  the roof.
+
+## How each piece ships
+World generation + 2D tiles + 3D + map colors, tests in tools/game.test.js, screenshots looked at, pushed to main
+one piece at a time (then tools/refresh-live.sh and the Adam Arcade copy).

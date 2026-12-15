@@ -201,7 +201,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     const dive = await ev(() => { const g = window.SC.g, q = g.players[0], left = g.cars.find((c) => c.who === 'parked' && c.v > 5); return { foot: !!q.walker, carGoes: !!left }; });
     check('...and triangle at full speed dives out (the car rolls on)', dive.foot && dive.carGoes, dive);
     await H.sleep(1800);
-    // a helicopter in the air: triangle jumps out - you fall, the landing hurts but you live; it comes down by itself
+    // a helicopter in the air: triangle jumps out - your parachute opens and you float down unhurt; it comes down by itself
     const heli = await ev(() => { const g = window.SC.g, q = g.players[0], w = q.walker, h = g.cars.find((c) => c.p.cls === 'heli');
       if (!h) return null; Object.assign(h, { x: w.x + 2, y: w.y, z: 14, vz: 0, alt: 14, vx: 0, vy: 0, v: 0, hp: 100 }); g.board(q, h); h.z = 14; h.alt = 14; w.hp = w.maxHp; return h.id; });
     let jump = null;
@@ -209,12 +209,12 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await H.sleep(300);
       const hp0 = await ev(() => document.querySelector('#phud0 small').textContent);
       await tap(3); await H.sleep(150);
-      const mid = await ev(() => { const w = window.SC.g.players[0].walker; return w ? +w.z.toFixed(1) : -1; });
-      await H.sleep(2600);
+      const mid = await ev(() => { const w = window.SC.g.players[0].walker; return w ? +w.z.toFixed(1) + (w.chute ? 1000 : 0) : -1; });
+      for (let k = 0; k < 80; k++) { await H.sleep(100); if (await ev(() => { const w = window.SC.g.players[0].walker; return !w || w.z <= 0; })) break; }
       jump = await ev((id) => { const g = window.SC.g, w = g.players[0].walker, h = g.cars.find((c) => c.id === id); return { hp: w && Math.round(w.hp), max: w && w.maxHp, z: w && w.z, heliZ: h && +h.z.toFixed(1), out: g.players[0].out || '' }; }, heli);
       jump.mid = mid; jump.tip = hp0;
     }
-    check('...in a helicopter in the air: triangle jumps out, you fall and the landing hurts (you live)', jump && /jump out/.test(jump.tip) && jump.mid > 8 && jump.z === 0 && jump.hp > 0 && jump.hp < jump.max && !jump.out, jump);
+    check('...in a helicopter in the air: triangle jumps out, a parachute opens, you land unhurt', jump && /jump out/.test(jump.tip) && jump.mid > 1008 && jump.z === 0 && jump.hp === jump.max && !jump.out, jump);
     // the touchpad (the big middle button: Chrome's button 17 on a PlayStation controller) opens the map, and there
     // the right stick zooms
     await ev(() => { const b = window.__pads[0].buttons; while (b.length < 18) b.push({ pressed: false, value: 0 }); window.SC.maps.s = 1.6; });
@@ -294,6 +294,79 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id), w = window.SC.g.players[0].walker; if (a && w) { w.x = a.x + 2.5; w.y = a.y; } }, sh.id);
     await H.sleep(300); await page.keyboard.press('KeyE'); await H.sleep(500);
     check('...and you can take it', await ev((id) => window.SC.g.players[0].car?.id === id, sh.id));
+
+    console.log('Oceans, the air war, parachutes, healing');
+    // oceans: huge open water (an 18 x 18 area, ~770 m), a road and a beach round it, boats out on the water
+    const oc = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let o = null;
+      for (let r = 1; r < 6 && !o; r++) for (let oi = -r; oi <= r && !o; oi++) for (let oj = -r; oj <= r && !o; oj++) if (W.ocean(s, oi, oj)) o = { oi, oj };
+      if (!o) return null; const x0 = o.oi * W.OCEAN, y0 = o.oj * W.OCEAN, M = W.OCEAN / 2; let open = 0, n = 0, boats = 0;
+      for (let k = 0; k < 400; k++) { n++; if (g.world.surface(x0 + 14 + Math.random() * (W.OCEAN - 28), y0 + 14 + Math.random() * (W.OCEAN - 28)) === 'water') open++; }
+      for (let i = 1; i < W.OC - 1; i++) for (let j = 1; j < W.OC - 1; j++) boats += W.generate(s, o.oi * W.OC + i, o.oj * W.OC + j).items.filter((it) => it.type === 'vehicle' && (it.model === 'boat' || it.model === 'jetski')).length;
+      return { ...o, size: W.OCEAN, water: +(open / n).toFixed(2), shore: g.world.surface(x0 + M, y0 + 3), beach: g.world.surface(x0 + M, y0 + 10), boats }; });
+    check('oceans: areas of open sea ~770 m across (nearly all water), a road and a beach round them, boats scattered out on it', oc && oc.size > 700 && oc.water > .9 && oc.shore === 'road' && oc.beach === 'sand' && oc.boats >= 20, oc);
+    const nr = oc && await ev(async (O) => { const N = new (await import('./city/nav.js')).Nav(), W = await import('./city/world.js'), g = window.SC.g, x0 = O.oi * W.OCEAN, y0 = O.oj * W.OCEAN, M = W.OCEAN / 2;
+      N.add(x0 + M, y0 + W.OCEAN - 3); N.update(g, { x: x0 + M, y: y0 + 3, a: 0, v: 0 }, 1); const r = N.route; let len = 0; for (let i = 1; i < r.length; i++) len += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
+      return { pts: r.length, len: Math.round(len), straight: Math.round(W.OCEAN - 6) }; }, oc);
+    check('...the sat-nav takes you round an ocean on the roads, not across it', nr && nr.pts > 3 && nr.len > nr.straight * 1.4, nr);
+    // flying: the view follows a plane up, so it stays in the middle (it used to look at the ground under it)
+    const pid = await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0], b = q.car || q.walker;
+      const a = P.car(9990, 'parked', 'plane', b.x + 3, b.y, 0, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a);
+      Object.assign(a, { z: 20, vz: 0, a: 0, vx: 0, vy: 42, v: 42, forward: 42, thr: 1 }); window.SC.city.cams[0] = {}; g.level = 2; g.heat = Math.max(g.heat, 30); g.airT = 1; return a.id; });
+    await page.keyboard.down('KeyW'); await H.sleep(1200);
+    const ps = await ev(() => { const g = window.SC.g, a = g.players[0].car, c = window.SC.city, [X, Y] = c.map(a.x, a.y, a.z); return { X: Math.round(X), Y: Math.round(Y), w: c.w, h: c.h, z: +a.z.toFixed(1) }; });
+    check('a plane up in the air stays in the middle of the screen', ps.z > 10 && Math.abs(ps.X - ps.w / 2) < ps.w * .2 && Math.abs(ps.Y - ps.h / 2) < ps.h * .22, ps);
+    // the air war: a police helicopter comes, closes in and shoots
+    let air = null; for (let k = 0; k < 40 && !air; k++) { await H.sleep(150); air = await ev(() => { const g = window.SC.g, h = g.cars.find((c) => c.who === 'air'); return h ? { hp: h.hp, notice: document.getElementById('notice')?.textContent || '' } : null; }); }
+    check('...police helicopters come after you when you fly (a notice says so)', air && /Police helicopter/.test(air.notice), air);
+    let att = null; for (let k = 0; k < 75 && !(att && att.hit); k++) { await H.sleep(200); att = await ev(() => { const g = window.SC.g, a = g.players[0].car, h = g.cars.find((c) => c.who === 'air'); return { d: h ? Math.round(Math.hypot(h.x - a.x, h.y - a.y)) : -1, hit: a.hp < 100, hp: +a.hp.toFixed(1) }; }); }
+    check('...it closes in and shoots at you: hits dent your plane', att && att.d >= 0 && att.d < 90 && att.hit, att);
+    // shoot back: Q (R1 on a controller) - a helicopter in front of you goes down and explodes where it hits
+    const sc0 = await ev(() => window.SC.g.score);
+    await page.keyboard.down('KeyQ'); let down = false;
+    for (let k = 0; k < 40 && !down; k++) {
+      await ev(() => { const g = window.SC.g, a = g.players[0].car, h = g.cars.find((c) => c.who === 'air' && c.hp > 0); a.hp = 100; if (h) Object.assign(h, { x: a.x + Math.sin(a.a) * 30, y: a.y + Math.cos(a.a) * 30, z: a.z + 2, vx: a.vx, vy: a.vy }); });
+      await H.sleep(100); down = await ev(() => window.SC.g.cars.some((c) => c.who === 'air' && c.hp <= 0));
+    }
+    await page.keyboard.up('KeyQ');
+    let crashed = null; for (let k = 0; k < 70 && !crashed; k++) { await H.sleep(100); crashed = await ev(() => { const g = window.SC.g, h = g.cars.find((c) => c.who === 'air' && c.hp <= 0); return h && h.boomed ? { z: h.z, boom: g.fx.some((f) => f.boom) } : null; }); }
+    const sc1 = await ev(() => window.SC.g.score);
+    check('...shoot back (Q / R1): the helicopter goes down and explodes where it hits (+500)', down && crashed && crashed.boom && sc1 - sc0 >= 500, { down, crashed, points: Math.round(sc1 - sc0) });
+    await H.shot(page, 'test-air-boom');
+    // your plane shot to nothing: the engine dies and it glides down; jump: a parachute
+    // (no police from here on: standing about after the landing, they'd bust you and end the run)
+    await ev(async () => { const A = await import('./city/air.js'), g = window.SC.g, a = g.players[0].car; for (const h of g.cars) if (h.who === 'air') h.remove = true; g.airT = 99; g.level = 0; g.heat = 0; g.cars = g.cars.filter((c) => c.who !== 'police'); Object.assign(a, { z: 22, hp: 100 }); A.hurt(g, a, 200); });
+    await H.sleep(900);
+    const eng = await ev(() => { const a = window.SC.g.players[0].car; return { shot: !!a.shot, z: +a.z.toFixed(1), vz: +a.vz.toFixed(1), tip: document.querySelector('#phud0 small').textContent }; });
+    check('your plane shot to nothing: the engine dies, it glides down (time to jump), the corner says jump', eng.shot && eng.z > 12 && eng.vz < -2 && eng.vz > -9 && /Engine gone! Press E to jump out/.test(eng.tip), eng);
+    await page.keyboard.up('KeyW'); await page.keyboard.press('KeyE'); await H.sleep(600);
+    const ch = await ev(() => { const w = window.SC.g.players[0].walker; return w ? { chute: !!w.chute, z: +w.z.toFixed(1), vz: +w.vz.toFixed(1) } : null; });
+    let land = null; for (let k = 0; k < 120 && !land; k++) { await H.sleep(100); land = await ev(() => { const w = window.SC.g.players[0].walker; return w && w.z <= 0 ? { hp: Math.round(w.hp), max: w.maxHp, chute: !!w.chute } : null; }); }
+    check('...jump out: a parachute opens, you float down at 3.5 m/s and land unhurt', ch && ch.chute && ch.z > 8 && ch.vz >= -3.6 && land && land.hp === land.max && !land.chute, { ch, land });
+    let wreck = null; for (let k = 0; k < 60 && !wreck; k++) { await H.sleep(100); wreck = await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id); return a && a.boomed ? { hp: a.hp, who: a.who } : null; }, pid); }
+    check('...and the empty plane goes down and explodes', wreck && wreck.hp === 0, wreck);
+    // healed: a green glow on you for a second, the edges of your view flash green
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker; w.hp = 40; g.healed(w); });
+    await H.sleep(100);
+    const hl = await ev(() => ({ healed: +window.SC.g.players[0].walker.healed.toFixed(2), flash: !document.getElementById('heal0').hidden }));
+    await H.sleep(1200);
+    const hl2 = await ev(() => ({ healed: +window.SC.g.players[0].walker.healed.toFixed(2), flash: !document.getElementById('heal0').hidden }));
+    check('healed: your runner (or car) glows green for a second and the edges of your view flash', hl.healed > .7 && hl.flash && hl2.healed <= 0 && !hl2.flash, { hl, hl2 });
+    const rk = await ev(() => { const g = window.SC.g, w = g.players[0].walker; let it = null; for (let r = 30; r <= 240 && !it; r += 30) it = g.world.near(w.x, w.y, r).find((o) => o.type === 'repair' && !o.gone); if (!it) return null; Object.assign(w, { x: it.x, y: it.y, vx: 0, vy: 0, hp: 40, healed: 0 }); return { x: Math.round(it.x), y: Math.round(it.y) }; });
+    await H.sleep(300);
+    const rk2 = await ev(() => { const w = window.SC.g.players[0].walker; return { hp: Math.round(w.hp), healed: w.healed > 0 }; });
+    check('...a repair kit heals you and shows it', !rk || rk2.healed && rk2.hp >= 80, { rk, rk2 });
+    // the frame-rate governor: slow frames (here: 30 ms of busy work in every frame) and it draws fewer pixels; smooth
+    // again, and it goes back up
+    const q0 = await ev(() => ({ q: window.SC.city.quality ?? 1, w: window.SC.city.w }));
+    await ev(() => { window.__slow = true; const burn = () => { if (!window.__slow) return; const t0 = performance.now(); while (performance.now() - t0 < 30); requestAnimationFrame(burn); }; requestAnimationFrame(burn); });
+    await H.sleep(3500); const q1 = await ev(() => ({ q: window.SC.city.quality, w: window.SC.city.w })); await ev(() => { window.__slow = false; });
+    await H.sleep(7000); const q2 = await ev(() => ({ q: window.SC.city.quality, w: window.SC.city.w }));
+    check('the frame-rate governor: slow frames and it draws fewer pixels, smooth again and it goes back up', q1.q < q0.q && q1.w < q0.w && q2.q > q1.q, { q0, q1, q2 });
+    // stay in a plane that's shot down and you go down with it
+    await ev(async () => { const P = await import('./city/physics.js'), A = await import('./city/air.js'), g = window.SC.g, q = g.players[0], b = q.walker || q.car;
+      const a = P.car(9991, 'parked', 'plane', b.x + 3, b.y, 0, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a); Object.assign(a, { z: 8, vz: 0, vx: 0, vy: 30, v: 30, forward: 30 }); A.hurt(g, a, 200); });
+    let out = ''; for (let k = 0; k < 60 && !out; k++) { await H.sleep(100); out = await ev(() => window.SC.g.players[0].out || ''); }
+    check('...stay in it and you go down with it (Shot down)', out === 'Shot down', out);
 
     console.log('Split screen');
     await ev(() => window.SC.pick()); await H.sleep(300);

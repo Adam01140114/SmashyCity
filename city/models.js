@@ -10,7 +10,8 @@ function shade(col,k){
 export const big=['house','shop','diner','office','depot','barn']
 // a police car's lights flash while it's driven - by the police, or by you after you steal it (a.cop: it was
 // built a police car, whoever has it now); parked and empty, they're off
-export const siren=(a,hp=0)=>a.hp>hp&&(a.who==='police'||!!a.cop&&a.who==='player'&&!a.parked)
+// (and a police helicopter's - city/air.js - while it flies)
+export const siren=(a,hp=0)=>a.hp>hp&&(a.who==='police'||a.who==='air'||!!a.cop&&a.who==='player'&&!a.parked)
 export class Model{
  constructor(c,k=.666){this.c=c;this.k=k;this.lift=Math.sqrt(1-k*k);this.pose(0)}
  pose(a,pitch=0,lean=0){

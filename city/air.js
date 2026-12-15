@@ -1,0 +1,145 @@
+// The air war (city/game.js runs air() every tick, after the vehicles move).
+// When you fly - a plane, or a helicopter - police helicopters come after you (who:'air': they fly themselves, here,
+// not with physics.js). They keep near you, a little above you, and shoot in bursts: tracers, and each hit dents what
+// you fly. Shoot back with the fire button (Q / J / the mouse / R1): your guns fire ahead and find a helicopter in front
+// of you whatever its height. A helicopter shot down smokes, spins, falls and goes up in a big explosion where it hits
+// (it hurts what's near). More come: one 6 s after you take off, then one every 20-35 s, two at a time from 3 stars.
+// Your aircraft shot to nothing: the engine dies and it glides down smoking - jump out (your parachute opens,
+// city/walker.js) or go down with it; hit it more on the way down and it blows up in the air.
+import {car,clamp,smooth,distance} from './physics.js'
+const TAU=Math.PI*2
+export const AIR={speed:64,range:72,burst:.65,pause:1.6,rate:.13,dmg:5,gun:115,gunRate:.085,gunDmg:7,first:6}
+export const aircraft=a=>a.p.cls==='plane'||a.p.cls==='heli'
+// (one of you up in the air, still flying)
+const flying=q=>!q.out&&q.car&&aircraft(q.car)&&q.car.z>2.5&&q.car.hp>0
+export function air(g,h){
+ const up=g.players.filter(flying)
+ // more helicopters while you're up (none in Cruise: no police there); land and they give up
+ if(up.length&&g.level>0){
+  g.airT=(g.airT??AIR.first)-h
+  const max=g.level>=3?2:1,alive=g.cars.filter(a=>a.who==='air'&&a.hp>0).length
+  if(g.airT<=0&&alive<max){spawn(g,up[Math.floor(Math.random()*up.length)].car);g.airT=20+Math.random()*15}
+ }else g.airT=Math.max(g.airT??AIR.first,AIR.first)
+ for(const a of g.cars)if(a.who==='air')fly(g,a,up,h)
+ // your guns, and the smoke off anything flying that's hurt
+ for(const q of g.players)if(!q.out&&q.car&&aircraft(q.car))guns(g,q,q.car,h)
+ for(const a of g.cars)if(aircraft(a)&&a.z>.5&&a.hp<45&&Math.random()<h*(a.hp<=0?32:12)){
+  const s=Math.sin(a.a),c=Math.cos(a.a);g.spray(a.x-s*1.8,a.y-c*1.8,a.hp<=0?'#3b3842':'#67646f',1,.75,true,a.z+.4)
+ }
+ // shot down: it hits the ground - a big explosion, and whoever was still in it is gone; or it blew up in the air
+ for(const a of g.cars){
+  if(!a.shot||a.boomed||a.who==='air')continue
+  if(a.blown||a.z<.3){
+   a.boomed=true;boom(g,a.x,a.y,a.blown?a.z:0,a.blown?1.1:1.25)
+   const q=g.players.find(q=>q.car===a)
+   if(a.blown)a.remove=true;else Object.assign(a,{hp:0,vx:0,vy:0,v:0,forward:0,who:q?a.who:'parked',parked:!q})
+   if(q&&!q.out)g.lose(q,a.blown?'Blown out of the sky':'Shot down')
+  }
+ }
+ if(g.cars.some(a=>a.remove))g.cars=g.cars.filter(a=>!a.remove)
+}
+function spawn(g,t){
+ // (from ahead of you, somewhere off to one side, ~140 m out: it comes at you, rather than chasing a fast plane)
+ const ang=t.a+(Math.random()-.5)*2.2,id=90000+(g.airId=(g.airId||0)+1)
+ const a=car(id,'air','heli',t.x+Math.sin(ang)*140,t.y+Math.cos(ang)*140,ang+Math.PI,0)
+ Object.assign(a,{z:Math.max(9,t.z+5),cop:true,cool:1.5,burst:0,shotT:0,rotor:0})
+ g.cars.push(a);g.emit('air',{})
+}
+function fly(g,a,up,h){
+ a.age+=h;a.hit=Math.max(0,(a.hit||0)-h);a.rotor=(a.rotor||0)+h*(a.boomed?0:32)
+ if(a.hp<=0)return fall(g,a,h)
+ // its target: the nearest of you in the air; nobody up any more, it climbs away and is gone once out of sight
+ let t=null,bd=1e9;for(const q of up){const d=distance(q.car,a);if(d<bd){bd=d;t=q.car}}
+ let gx,gy,gz
+ if(t){
+  // about 30 m off you, slowly circling, a few metres up; a little ahead of a fast plane
+  const k=g.t*.33+a.id*1.7;gx=t.x+t.vx*.7+Math.sin(k)*30;gy=t.y+t.vy*.7+Math.cos(k)*30;gz=Math.max(8,t.z+3);a.gone=0
+  a.tv=Math.hypot(t.vx,t.vy)
+ }else{
+  const p=g.nearest(a),d=distance(a,p)||1;gx=a.x+(a.x-p.x)/d*80;gy=a.y+(a.y-p.y)/d*80;gz=30;a.gone=(a.gone||0)+h
+  if(a.gone>10&&d>170){a.remove=true;return}
+ }
+ // (as fast as it needs: faster than any plane when it's far behind, your speed once it's with you)
+ const dx=gx-a.x,dy=gy-a.y,d=Math.hypot(dx,dy)||1,sp=Math.min(AIR.speed,(a.tv||0)+d*1.3)
+ a.vx=smooth(a.vx,dx/d*sp,h*1.5);a.vy=smooth(a.vy,dy/d*sp,h*1.5);a.vz=clamp((gz-a.z)*1.1,-8,8)
+ a.x+=a.vx*h;a.y+=a.vy*h;a.z+=a.vz*h;a.v=Math.hypot(a.vx,a.vy);a.forward=a.v
+ // its nose: toward you when it has you (to shoot), else the way it goes
+ const face=t?Math.atan2(t.x-a.x,t.y-a.y):Math.atan2(a.vx,a.vy),da=((face-a.a+Math.PI)%TAU+TAU)%TAU-Math.PI
+ a.omega=clamp(da*3,-2.6,2.6);a.a+=a.omega*h
+ a.lean=smooth(a.lean||0,clamp(-a.omega*.08,-.25,.25),h*4);a.pitch=smooth(a.pitch||0,clamp(a.v/AIR.speed*.12,0,.14),h*3)
+ // bursts at you while you're in range and in front of its nose
+ a.cool-=h
+ if(t&&bd<AIR.range&&Math.abs(da)<.6){
+  if(a.cool<=0){a.burst=AIR.burst;a.cool=AIR.burst+AIR.pause+Math.random()*.8}
+  if(a.burst>0){a.burst-=h;a.shotT-=h;if(a.shotT<=0){a.shotT=AIR.rate;fire(g,a,t,bd)}}
+ }
+}
+// one round at you: a hit more often the closer it is and the slower you go
+function fire(g,a,t,d){
+ const lead=d/260,hit=Math.random()<clamp(.72-d/170-t.v/230,.16,.6),sp=hit?1.1:9
+ const x1=t.x+t.vx*lead+(Math.random()-.5)*sp,y1=t.y+t.vy*lead+(Math.random()-.5)*sp,z1=t.z+(Math.random()-.5)*(hit?.6:4)
+ const s=Math.sin(a.a),c=Math.cos(a.a)
+ g.fx.push({x:a.x+s*1.6,y:a.y+c*1.6,z:a.z-.3,x1,y1,z1,tracer:true,air:true,age:0,dur:.12,col:'#ff9a52'})
+ g.emit('airshot',{})
+ if(hit)hurt(g,t,AIR.dmg)
+}
+// a hit on something flying: down to nothing and the engine dies (it glides down smoking, physics.js); hit more on the
+// way down and it blows up in the air
+export function hurt(g,a,dmg){
+ a.hit=.15;g.spray(a.x,a.y,'#ffcb3c',2,.12,false,a.z)
+ if(a.hp>0){
+  a.hp=Math.max(0,a.hp-dmg)
+  if(a.hp<=0){a.shot=true;const q=g.players.find(q=>q.car===a);g.emit('engine',{q})}
+ }else if(a.z>1.2){a.over=(a.over||0)+dmg;if(a.over>=26)a.blown=true}
+}
+// your guns: two, firing in turn, straight ahead - aimed up or down at a helicopter in front of you for you
+export function guns(g,q,a,h){
+ a.gunT=(a.gunT||0)-h
+ if(!q.cmd.fire||a.gunT>0||a.hp<=0||a.z<1)return
+ a.gunT=AIR.gunRate;a.gunSide=-(a.gunSide||1)
+ const s=Math.sin(a.a),c=Math.cos(a.a),side=a.gunSide*a.p.w*.45,x0=a.x+s*2+c*side,y0=a.y+c*2-s*side
+ let best=null,bd=AIR.gun
+ for(const o of g.cars){
+  if(o.who!=='air'||o.hp<=0)continue
+  const dx=o.x-x0,dy=o.y-y0,along=dx*s+dy*c
+  if(along<2||along>bd||Math.abs(dx*c-dy*s)>3.5+along*.07||Math.abs(o.z-a.z)>6+along*.1)continue
+  best=o;bd=along
+ }
+ const x1=best?best.x:x0+s*AIR.gun*.8,y1=best?best.y:y0+c*AIR.gun*.8,z1=best?best.z+.6:a.z-2
+ g.fx.push({x:x0,y:y0,z:a.z,x1,y1,z1,tracer:true,air:true,age:0,dur:.08,col:'#fff2a8'})
+ g.emit('shot',{who:a})
+ if(best&&Math.random()<.82){best.hp=Math.max(0,best.hp-AIR.gunDmg);best.hit=.15;g.spray(best.x,best.y,'#ffcb3c',3,.12,false,best.z);if(best.hp<=0)downed(g,best)}
+}
+// a police helicopter shot down: points, and the next one takes a while
+function downed(g,a){
+ a.spin=(Math.random()<.5?-1:1)*(4+Math.random()*2);a.vz=Math.min(a.vz,0)
+ g.award(500,'Chopper down');g.airT=Math.max(g.airT??0,18+Math.random()*14);g.emit('chopper',{})
+}
+// going down: spinning, smoking, faster and faster - then the explosion where it hits; the wreck stays a while
+function fall(g,a,h){
+ if(a.boomed){if(distance(a,g.nearest(a))>220)a.remove=true;return}
+ a.vz-=13*h;a.z+=a.vz*h;a.a+=(a.spin||5)*h;a.vx*=1-h*.6;a.vy*=1-h*.6;a.x+=a.vx*h;a.y+=a.vy*h;a.v=Math.hypot(a.vx,a.vy)
+ a.lean=smooth(a.lean||0,.4,h*2)
+ if(a.z<=0){a.z=0;a.boomed=true;a.vx=a.vy=a.v=a.vz=0;a.lean=.25;boom(g,a.x,a.y,0,1.4)}
+}
+// a big explosion: a fireball and a shock ring (scene.js / third.js draw o.boom), fire and smoke, the screen shakes;
+// it dents and shoves cars near it and knocks anyone on foot flat
+export function boom(g,x,y,z=0,big=1){
+ g.fx.push({boom:true,x,y,z,age:0,dur:1.15,r:6.5*big})
+ for(const col of ['#ffd34a','#ff7a2f','#fff1a8','#ff4b2b'])g.spray(x,y,col,10,.55,false,z+.3)
+ g.spray(x,y,'#3d3a46',14,1.2,true,z+.5)
+ const near=g.players.map(q=>q.car||q.walker).filter(Boolean).reduce((m,b)=>Math.min(m,Math.hypot(b.x-x,b.y-y)),1e9)
+ g.shake=Math.max(g.shake,.75*big*clamp(1-near/140,.12,1))
+ g.emit('boom',{force:clamp(1-near/90,.15,1)})
+ const R=9*big
+ for(const a of g.cars){
+  if(a.who==='air')continue
+  const d=Math.hypot(a.x-x,a.y-y);if(d>R||Math.abs((a.z||0)-z)>6)continue
+  const k=1-d/R;a.hp=Math.max(0,a.hp-k*60);a.hit=.3;a.vx+=(a.x-x)/(d||1)*k*12;a.vy+=(a.y-y)/(d||1)*k*12
+ }
+ for(const q of g.players){
+  const w=q.walker;if(!w||q.out||w.downed||w.inv>0)continue
+  const d=Math.hypot(w.x-x,w.y-y);if(d>R*.9||Math.abs(w.z-z)>6)continue
+  const k=1-d/(R*.9);w.hp=Math.max(0,w.hp-k*40);w.hit=.6;w.down=1;w.inv=2;w.vx=(w.x-x)/(d||1)*9*k;w.vy=(w.y-y)/(d||1)*9*k;w.vz=4+5*k;w.z=.05
+ }
+}

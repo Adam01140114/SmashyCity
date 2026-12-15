@@ -2,6 +2,7 @@ import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance
 import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
+import {air} from './air.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
 export class Getaway{
  constructor(emit=()=>{},opts={}){this.emit=emit;this.reset(opts)}
@@ -52,6 +53,8 @@ export class Getaway{
    // speed; the landing hurts by how far you fell (walker.js; water breaks your fall). It flies on without you.
    w.z=a.z;w.vx=a.vx*.6;w.vy=a.vy*.6;w.vz=Math.max(1.5,(a.vz||0)*.5)
    if(a.p.cls==='car'||a.p.cls==='bike'){a.coast=2.5;a.coastTurn=a.coastGas=0}
+   // out of a plane or a helicopter high enough up: your parachute opens (city/walker.js) - you float down
+   if((a.p.cls==='plane'||a.p.cls==='heli')&&a.z>=5){w.chute=true;w.vz=Math.min(w.vz,0)}
   }
   else if(a.v>9.5){
    // a dive out at speed: you go tumbling with some of its speed (and some scrapes); it rolls on without you
@@ -91,12 +94,15 @@ export class Getaway{
    q.down.left-=h
    if(q.down.rev>=2.5){
     Object.assign(w,{downed:false,down:0,inv:2.5,hp:Math.round(w.maxHp*.5)});q.down=null
-    this.award(300,'Revived!');this.emit('revive',{q,by:helper})
+    this.award(300,'Revived!');this.emit('revive',{q,by:helper});this.healed(w,q)
    }else if(q.down.left<=0){const why=q.down.why;q.down=null;q.out=why;this.emit('out',{q,why})}
   }
   // everyone still in it down at once: that's the end of it
   if(this.players.some(q=>q.down)&&!this.players.some(q=>!q.out&&!q.down))for(const q of this.players)if(q.down){q.out=q.down.why;q.down=null}
  }
+ // healed (a repair kit, a friend picking you up): a quick green glow on you (b.healed, scene.js) and your view's
+ // edges flash green (main.js)
+ healed(b,q){b.healed=1;this.spray(b.x,b.y,'#6dff95',10,.16);this.emit('heal',{q:q||this.players.find(o=>o.car===b||o.walker===b)})}
  award(points,label){
   this.combo=this.chain>0?Math.min(5,this.combo+.25):1;this.chain=3.5
   const value=Math.round(points*this.combo);this.score+=value
@@ -151,12 +157,12 @@ export class Getaway{
   }
   this.capture=Math.max(0,...this.players.filter(q=>!q.out).map(q=>q.capture))
  }
- spray(x,y,col,count,size=.2,smoke=false){
+ spray(x,y,col,count,size=.2,smoke=false,z=.37){
   const r=this.decoration
   for(let i=0;i<count;i++){
    if(this.fx.length>=196)this.fx.shift()
    const s=smoke?1:13
-   this.fx.push({x,y,z:.37,col,size,smoke,age:0,dur:.45+r()*.87,vx:(r()-.5)*s,vy:(r()-.5)*s,vz:1+r()*(smoke?1.7:6)})
+   this.fx.push({x,y,z,col,size,smoke,age:0,dur:.45+r()*.87,vx:(r()-.5)*s,vy:(r()-.5)*s,vz:1+r()*(smoke?1.7:6)})
   }
  }
  damage(a,v,n){
@@ -211,7 +217,7 @@ export class Getaway{
  animate(h){
   for(const list of [this.fx,this.loose])for(let i=list.length-1;i>=0;i--){
    let o=list[i];o.age+=h
-   if(o.tracer){if(o.age>o.dur)list.splice(i,1);continue}
+   if(o.tracer||o.boom){if(o.age>o.dur)list.splice(i,1);continue}
    o.x+=o.vx*h;o.y+=o.vy*h;o.z+=o.vz*h
    if(!o.smoke){o.vz-=18*h;if(o.z<0){o.z=0;o.vz*=-.35}}
    if(o.base){
@@ -252,6 +258,8 @@ export class Getaway{
   if(!Array.isArray(cmds))cmds=[cmds]
   let w=this.world
   this.t+=h;this.shake*=Math.exp(-h*6);this.chain-=h
+  for(const a of this.cars)if(a.healed>0)a.healed-=h
+  for(const q of this.players)if(q.walker&&q.walker.healed>0)q.walker.healed-=h
   if(this.chain<=0)this.combo=1
   const near=this.players.filter(q=>!q.out).map(q=>q.car||q.walker)
   w.stream(near.length?near:[this.p]);let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
@@ -266,6 +274,7 @@ export class Getaway{
    if(q.car)q.car.ctrl=cmd
   }
   for(let a of this.cars){
+   if(a.who==='air')continue     // (police helicopters fly themselves: city/air.js)
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    const cls=a.p.cls,ground=w.surface(a.x,a.y)
@@ -287,7 +296,7 @@ export class Getaway{
      const n=q?perks(q.ch).coins:1
      w.break(o);this.coins+=n;this.score+=50*n;this.spray(o.x,o.y,'#8dff9e',7,.14);this.emit('coin')
     }else if(mine&&a.z<2&&o.type==='repair'&&a.hp<99){
-     w.break(o);a.hp=Math.min(100,a.hp+36);this.award(50,'Repaired');this.emit('repair')
+     w.break(o);a.hp=Math.min(100,a.hp+36);this.award(50,'Repaired');this.emit('repair');this.healed(a,q)
     }
    }
   }
@@ -296,11 +305,13 @@ export class Getaway{
    a.vz=clamp(a.vz,3,10.2);a.ramped=null;a.nextJump=a.age+.4
    if(this.mine(a))this.emit('jump')
   }
+  // the air war: police helicopters after anyone flying, your guns, things shot down (city/air.js)
+  air(this,h)
   // the crew on foot
   for(const q of this.players)if(!q.out&&q.walker)walk(this,q.walker,q.cmd,h)
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
-   if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42)continue
+   if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air')continue
    // (boats and jet skis meet only each other: a car up on a bridge is over the one going under it)
    if((a.p.cls==='boat')!==(b.p.cls==='boat'))continue
    this.collide(a,b)

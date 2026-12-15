@@ -34,9 +34,10 @@ export function step(g,w,cmd,h){
  const n=Math.hypot(mx,my);if(n>1){mx/=n;my/=n}
  // sprinting: while you run (not swimming, not knocked down), as long as there's breath left
  if(w.stam==null)w.stam=SPRINT
- if(cmd.sprint&&n>.15&&!w.down&&!w.swim&&!w.tired&&w.stam>0){w.sprint=true;w.stam=Math.max(0,w.stam-h);if(w.stam<=0)w.tired=true}
+ if(cmd.sprint&&n>.15&&!w.down&&!w.swim&&!w.tired&&!w.chute&&w.stam>0){w.sprint=true;w.stam=Math.max(0,w.stam-h);if(w.stam<=0)w.tired=true}
  else{w.sprint=false;w.stam=Math.min(SPRINT,w.stam+h*.5);if(w.tired&&w.stam>=SPRINT/4)w.tired=false}
- const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'?.8:1)*(w.sprint?2:1)
+ // (under a parachute you steer it gently, at half a run)
+ const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'?.8:1)*(w.sprint?2:1)*(w.chute&&w.z>0?.5:1)
  const grip=w.z>0?.6:14
  w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
  w.moving=n>.15&&!w.down
@@ -48,7 +49,11 @@ export function step(g,w,cmd,h){
  w.phase+=h*Math.hypot(w.vx,w.vy)*1.6
  // the duck hops (Space)
  if(cmd.hand&&w.perk.hop&&w.z===0&&!w.down){w.vz=7.2;w.z=.01}
- w.x+=w.vx*h;w.y+=w.vy*h;w.vz-=20*h;w.z+=w.vz*h
+ w.x+=w.vx*h;w.y+=w.vy*h;w.vz-=20*h
+ // a parachute (out of an aircraft up high: city/game.js eject): down at 3.5 m/s at most, and no hard landing
+ if(w.chute)w.vz=Math.max(w.vz,-3.5)
+ w.z+=w.vz*h
+ if(w.chute&&w.z<=0){w.chute=false;g.spray(w.x,w.y,'#d9c7a6',6,.25)}
  // landing: a long fall hurts (from about 6 m up), a very long one can kill you; deep water breaks the fall
  if(w.z<=0){
   if(w.vz<-14&&ground!=='water'&&!w.downed){
@@ -72,7 +77,7 @@ export function step(g,w,cmd,h){
  if(w.swim&&w.moving&&Math.random()<h*6)g.spray(w.x-Math.sin(w.a)*.6,w.y-Math.cos(w.a)*.6,'#eafcff',1,.3,true)
  // cars: a slow one pushes you aside, a fast one runs you over
  // (invulnerable after a hit: cars - parked or moving - pass straight through you)
- if(w.inv<=0)for(let a of g.cars){
+ if(w.inv<=0&&w.z<1.5)for(let a of g.cars){     // (up in the air - a parachute, a jump - cars pass under you)
   if(a.hp<=0&&a.v<1)continue
   if(Math.abs(a.x-w.x)>4||Math.abs(a.y-w.y)>4||a.z>1.2)continue
   const s=Math.sin(a.a),c=Math.cos(a.a),lx=(w.x-a.x)*c-(w.y-a.y)*s,ly=(w.x-a.x)*s+(w.y-a.y)*c
@@ -95,7 +100,7 @@ export function step(g,w,cmd,h){
  // coins and repair kits
  for(let o of g.world.near(w.x,w.y,1.6)){
   if(o.type==='coin'&&w.z<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#8dff9e',7,.14);g.emit('coin')}
-  else if(o.type==='repair'&&w.hp<w.maxHp){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair')}
+  else if(o.type==='repair'&&w.hp<w.maxHp){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair');g.healed?.(w)}
  }
  // the Acorn Blaster
  if(cmd.fire&&w.cool<=0&&!w.down&&!w.swim){

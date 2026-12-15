@@ -66,6 +66,8 @@ export class Third{
   this.m=new Mesher;this.cams=[new T.PerspectiveCamera(66,1,.1,300),new T.PerspectiveCamera(66,1,.1,300)]
   this.tracers=new T.Group;this.scene.add(this.tracers);this.loose=new T.Group;this.scene.add(this.loose);this.heli=null
   this.shotMat=new T.MeshBasicMaterial({color:0xfff2a8});this.shotGeo=new T.CylinderGeometry(.045,.045,1,5);this.shotGeo.rotateX(Math.PI/2)
+  // explosions (city/air.js boom): a few fireballs, kept and reused - an inner hot core and an outer glow each
+  this.booms=[];this.boomGeo=new T.SphereGeometry(1,16,10)
  }
  resize(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.gl.setSize(w,h,false)}}
  clear(){this.gl.setScissorTest(false);this.gl.clear(true,true,true)}
@@ -164,16 +166,41 @@ export class Third{
    f.group.position.set(b.x,(b.z||0)+(bike?.55:0)-(w&&w.swim?.95-.05*Math.sin(t*4):0),-b.y);f.group.rotation.set(0,-b.a,0)
    if(w&&w.down>0)f.group.rotation.z=1.2*Math.sin(Math.min(1,w.down*2)*Math.PI/2)
    pose(f,w?w.phase:0,!!w&&w.moving)
+   // a parachute over them (out of an aircraft up high: city/walker.js)
+   const chute=!!(w&&w.chute&&w.z>0)
+   if(chute&&!f.chute){
+    // the canopy in red and white panels, and its lines down to the shoulders
+    const c=new T.Group,n=10
+    for(let k=0;k<n;k++){const p=new T.Mesh(new T.SphereGeometry(1.55,3,6,k*Math.PI*2/n,Math.PI*2/n,0,Math.PI/2.2),new T.MeshBasicMaterial({color:k%2?0xfff3e4:0xff4a3a,side:T.DoubleSide}));p.scale.set(1,.62,1);c.add(p)}
+    const lm=new T.LineBasicMaterial({color:0xf4f1ea}),pts=[]
+    for(let k=0;k<6;k++){const a=k*Math.PI/3;pts.push(new T.Vector3(Math.cos(a)*1.45,.2,Math.sin(a)*1.45),new T.Vector3(Math.cos(a)*.18,-1.75,Math.sin(a)*.12))}
+    c.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts),lm));c.position.y=3.3;f.group.add(c);f.chute=c
+   }
+   if(f.chute)f.chute.visible=chute
    if(f.tailMats)for(const m of f.tailMats){m.transparent=true;m.opacity=.38;m.depthWrite=false}
    f.group.visible=!(w&&w.inv>0&&!w.downed&&Math.sin(t*40)>0)
   }
   for(const [k,f] of this.fighters)if(!crew.has(k)){this.scene.remove(f.group);this.fighters.delete(k)}
   // shots: tracers from the gun to what they hit
-  this.tracers.clear()
-  for(const f of g.fx)if(f.tracer){
-   const a=new T.Vector3(f.x,1.25,-f.y),b=new T.Vector3(f.x1,1.25,-f.y1),m=new T.Mesh(this.shotGeo,this.shotMat)
-   m.position.copy(a).add(b).multiplyScalar(.5);m.scale.set(1,1,a.distanceTo(b));m.lookAt(b);this.tracers.add(m)
+  // (kept and reused, not made new every frame: a gunfight is a lot of them)
+  this.pool??=[];this.va??=new T.Vector3;this.vb??=new T.Vector3;let nt=0
+  for(const f of g.fx)if(f.tracer&&nt<80){
+   const a=this.va.set(f.x,f.air?f.z:1.25,-f.y),b=this.vb.set(f.x1,f.air?f.z1:1.25,-f.y1)
+   let m=this.pool[nt];if(!m){m=this.pool[nt]=new T.Mesh(this.shotGeo,this.shotMat);this.tracers.add(m)}
+   m.visible=true;m.position.copy(a).add(b).multiplyScalar(.5);m.scale.set(1,1,a.distanceTo(b));m.lookAt(b);nt++
   }
+  for(let i=nt;i<this.pool.length;i++)this.pool[i].visible=false
+  let nb=0
+  for(const f of g.fx)if(f.boom&&nb<6){
+   let b=this.booms[nb]
+   if(!b){const core=new T.Mesh(this.boomGeo,new T.MeshBasicMaterial({color:0xffd46a,transparent:true,depthWrite:false})),glow=new T.Mesh(this.boomGeo,new T.MeshBasicMaterial({color:0xff6a2a,transparent:true,depthWrite:false}))
+    b=this.booms[nb]={core,glow};this.scene.add(core,glow)}
+   const k=f.age/f.dur,r=f.r*(.35+k*.9)
+   b.core.position.set(f.x,f.z+r*.45,-f.y);b.core.scale.setScalar(r*.62);b.core.material.opacity=Math.max(0,1-k*1.25)
+   b.glow.position.copy(b.core.position);b.glow.scale.setScalar(r);b.glow.material.opacity=Math.max(0,.75-k*.8)
+   b.core.visible=b.glow.visible=true;nb++
+  }
+  for(let i=nb;i<this.booms.length;i++)this.booms[i].core.visible=this.booms[i].glow.visible=false
   // the police helicopter, if it's up
   if(g.chopper){
    if(!this.heli){const m=this.m;m.ox=m.oy=m.oz=0;m.heli({a:0,pitch:0,lean:0,hp:100,who:'police',paint:'#26354d',p:{},rotor:0,z:1,v:0},0);this.heli=new T.Mesh(m.geometry(),this.flat);this.scene.add(this.heli)}
@@ -198,8 +225,10 @@ export class Third{
   const cam=this.cams[view.i||0],yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
   const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw))
-  const pivot=new T.Vector3(w.x,(w.z||0)+1.9+(w.down>0?.8:0),-w.y)
-  const dist=w.down>0?5.5:4.4,side=w.down>0?0:1.25
+  // (under a parachute: further back and a little higher, to see the canopy over you and the ground coming up)
+  const chute=!!(w.chute&&w.z>0)
+  const pivot=new T.Vector3(w.x,(w.z||0)+1.9+(w.down>0?.8:chute?1.6:0),-w.y)
+  const dist=w.down>0?5.5:chute?9:4.4,side=w.down>0||chute?0:1.25
   const want=pivot.clone().addScaledVector(dir,-dist).addScaledVector(right,side)
   // keep the camera out of the buildings: pull it in toward the pivot
   const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)

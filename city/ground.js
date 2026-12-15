@@ -2,10 +2,15 @@ import {rng} from './physics.js'
 // a lake chunk: open water, and on the lake's outer sides the road round it, a curb, the beach, the shallows
 function lakeGround(c,lot,detail,rect,r){
  const {ci,cj,island}=lot.lake
- rect(-.12,-.12,48.24,48.24,'#1aaecb')
- // a little deeper toward the middle of the lake
- const g=c.createRadialGradient((1-ci)*48+24,(1-cj)*48+24,10,(1-ci)*48+24,(1-cj)*48+24,90);g.addColorStop(0,'#1592b8');g.addColorStop(1,'#1592b800')
- c.fillStyle=g;c.fillRect(0,0,48,48)
+ rect(-.12,-.12,48.24,48.24,lot.lake.ocean?'#1384ad':'#1aaecb')
+ // a little deeper toward the middle of the lake (the ocean: deep blue all over, lighter only in the shallows)
+ if(lot.lake.ocean){
+  for(const [on,x0,y0,x1,y1] of [[ci===0,0,0,30,0],[ci===2,48,0,18,0],[cj===0,0,0,0,30],[cj===2,0,48,0,18]])if(on){
+   const g=c.createLinearGradient(x0,y0,x1||x0,y1||y0);g.addColorStop(.3,'#1aaecb');g.addColorStop(1,'#1aaecb00');c.fillStyle=g;c.fillRect(0,0,48,48)}
+ }else{
+  const g=c.createRadialGradient((1-ci)*48+24,(1-cj)*48+24,10,(1-ci)*48+24,(1-cj)*48+24,90);g.addColorStop(0,'#1592b8');g.addColorStop(1,'#1592b800')
+  c.fillStyle=g;c.fillRect(0,0,48,48)
+ }
  const sides=[[ci===0,'w'],[ci===2,'e'],[cj===0,'s'],[cj===2,'n']].filter(s=>s[0]).map(s=>s[1])
  // (along the side: -.12 to 48.12, over the overlap with the next tile, or the water shows through at the seam)
  const band=(s,a,b,col)=>s==='w'?rect(a,-.12,b-a,48.24,col):s==='e'?rect(48-b,-.12,b-a,48.24,col):s==='s'?rect(-.12,a,48.24,b-a,col):rect(-.12,48-b,48.24,b-a,col)
@@ -16,7 +21,7 @@ function lakeGround(c,lot,detail,rect,r){
  for(const s of sides)for(let k=0;k<9;k++){const t=8.7+k*3.565;if(s==='w')rect(-.05,t,.22,2.08,'#ffd35c');else if(s==='e')rect(47.83,t,.22,2.08,'#ffd35c');else if(s==='s')rect(t,-.05,2.08,.22,'#ffd35c');else rect(t,47.83,2.08,.22,'#ffd35c')}
  if(island){c.fillStyle='#52dacc';c.beginPath();c.arc(24,24,17,0,Math.PI*2);c.fill();c.fillStyle='#ffdf9b';c.beginPath();c.arc(24,24,15,0,Math.PI*2);c.fill();c.fillStyle='#96d966';c.beginPath();c.arc(24,24,9,0,Math.PI*2);c.fill()}
  // ripples on the open water
- if(detail)for(let k=0;k<26;k++){const x=r()*48,y=r()*48;if(island&&Math.hypot(x-24,y-24)<18)continue;rect(x,y,.9+r()*1.4,.13,'#8ce7db')}
+ if(detail)for(let k=0;k<26;k++){const x=r()*48,y=r()*48;if(island&&Math.hypot(x-24,y-24)<18)continue;rect(x,y,.9+r()*1.4,.13,lot.lake.ocean?'#7fd3e6':'#8ce7db')}
 }
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)

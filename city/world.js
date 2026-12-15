@@ -3,6 +3,7 @@ export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
+ if(ocean(seed,Math.floor(i/OC),Math.floor(j/OC)))return 'Open ocean'
  if(mod(i,9)===0)return 'Bluewater Bay'
  if(i===-1&&j>=-2&&j<=1)return 'Sunset Strip'
  if(i===-1&&j>=2&&j<6)return 'Downtown'
@@ -17,6 +18,24 @@ export function lake(seed,bi,bj){
  return mod(hash(seed^0x51ed,bi,bj)>>>7,9)===0
 }
 export const island=(seed,bi,bj)=>mod(hash(seed^0x1a7d,bi,bj)>>>9,2)===0
+// Oceans: about one 18 x 18 area in three (never where you start: the four areas round the start are always land) is
+// open sea, ~770 m across - a road and a beach all round its edge like a lake's, little islands here and there, and
+// boats and jet skis scattered out over the water (swim to one, or sail out from a dock on the shore)
+export const OC=18,OCEAN=OC*B
+export function ocean(seed,oi,oj){
+ if(oi>=-1&&oi<=0&&oj>=-1&&oj<=0)return false
+ return mod(hash(seed^0x0cea,oi,oj)>>>11,3)===0
+}
+// (an island: one chunk in fourteen out on the water, two chunks or more from the shore - sand 15 m round its middle)
+export const oceanIsland=(seed,i,j)=>{const ci=mod(i,OC),cj=mod(j,OC);return ci>1&&ci<OC-2&&cj>1&&cj<OC-2&&mod(hash(seed^0x15e7,i,j)>>>9,14)===0}
+export function oceanSurface(seed,x,y){
+ const oi=Math.floor(x/OCEAN),oj=Math.floor(y/OCEAN),lx=x-oi*OCEAN,ly=y-oj*OCEAN,d=Math.min(lx,ly,OCEAN-lx,OCEAN-ly)
+ if(d<6.6)return 'road'
+ if(d<13)return 'sand'
+ const i=Math.floor(x/B),j=Math.floor(y/B)
+ if(oceanIsland(seed,i,j)&&Math.hypot(x-i*B-24,y-j*B-24)<15)return 'sand'
+ return 'water'
+}
 // what's underfoot at (x, y) in a lake area (block-local: the road round it, the beach, the island, the water)
 export function lakeSurface(seed,x,y){
  const bi=Math.floor(x/LAKE),bj=Math.floor(y/LAKE),lx=x-bi*LAKE,ly=y-bj*LAKE,d=Math.min(lx,ly,LAKE-lx,LAKE-ly)
@@ -55,7 +74,26 @@ export function generate(seed,i,j){
    park(r()<.5?'boat':'jetski',bu,bv,dir);if(r()<.7)park('jetski',ju,jv,dir)
   }
   if(isl&&ci===1&&cj===1){for(let n=0;n<5;n++){const a=n*1.26+r()*.4;add(n%2?'palm':'umbrella',24+Math.cos(a)*7.5,24+Math.sin(a)*7.5,n)}add('palm',24,24)}
-  return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl},key:'Lake'+ci+cj+(isl&&ci===1&&cj===1?'i':'')}
+  return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl&&ci===1&&cj===1},key:'Lake'+ci+cj+(isl&&ci===1&&cj===1?'i':'')}
+ }
+ if(z==='Open ocean'){
+  // the shore round the edge (like a lake's: ground.js draws both), or open water
+  const oi=mod(i,OC),oj=mod(j,OC),ci=oi===0?0:oi===OC-1?2:1,cj=oj===0?0:oj===OC-1?2:1,isl=oceanIsland(seed,i,j),sides=[]
+  if(ci===0)sides.push('w');if(ci===2)sides.push('e');if(cj===0)sides.push('s');if(cj===2)sides.push('n')
+  const at=(side,t,d)=>side==='w'?[d,t]:side==='e'?[48-d,t]:side==='s'?[t,d]:[t,48-d]
+  for(const side of sides)for(let n=0;n<4;n++){const [u,v]=at(side,8+n*10.5+r()*2.5,9.6+r()*1.6);add(r()<.6?'palm':'umbrella',u,v,n%4)}
+  if(sides.length===1&&r()<.4){
+   const s=sides[0],[du,dv]=at(s,24,15.4),[bu,bv]=at(s,24,23.5),dir={w:Math.PI/2,e:-Math.PI/2,s:0,n:Math.PI}[s]
+   const d=add('dock',du,dv);if(s==='s'||s==='n'){d.w=2.6;d.l=6.4}
+   park(r()<.6?'boat':'jetski',bu,bv,dir)
+  }
+  // out on the water: about one chunk in four has a boat or a jet ski drifting at anchor, any way round
+  if(!sides.length&&!isl&&r()<.27)park(r()<.62?'boat':'jetski',9+r()*30,9+r()*30,r()*Math.PI*2)
+  if(isl){
+   for(let n=0;n<5;n++){const a=n*1.26+r()*.4;add(n%2?'palm':'umbrella',24+Math.cos(a)*7.5,24+Math.sin(a)*7.5,n)}
+   add('palm',24,24);if(r()<.6)park('boat',24+19.5,24,Math.PI/2)
+  }
+  return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl,ocean:true},key:'Ocean'+ci+cj+(isl?'i':'')}
  }
  if(coast){
   for(let n=0;n<4;n++){
@@ -151,6 +189,7 @@ export class World{
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
   const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),z=this.at(x,y)?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  if(z==='Open ocean')return oceanSurface(this.seed,x,y)
   if(z==='Lake')return lakeSurface(this.seed,x,y)
   if(e<6.6)return z==='Bluewater Bay'&&u>17&&u<31?'bridge':'road'
   if(z==='Bluewater Bay'&&u>12&&u<36)return u>18.5&&u<29.5?'water':'sand'
