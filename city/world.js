@@ -14,13 +14,17 @@ const sizes={
  lamp:[.4,.4,4.7,'metal'],bin:[.79,.79,1.06,'plastic',1],crate:[1.38,1.38,1.3,'wood'],cone:[.62,.62,.87,'plastic',1],
  sign:[.58,.58,2.7,'wood'],hydrant:[.56,.56,1,'metal'],fence:[3,.22,1.24,'wood'],dumpster:[2.2,1.54,1.6,'metal',1],
  glass:[2.55,.28,2.2,'glass'],umbrella:[.32,.32,2.85,'wood'],cactus:[1,.8,2.84,'leaves'],boulder:[2.7,2.34,1.9,'stone'],hay:[2,1.58,1.65,'wood',1],
- ramp:[4.2,5.9,1.55],coin:[1,1,1],repair:[1,1,1],rail:[4.6,.36,1.08,'metal']}
+ ramp:[4.2,5.9,1.55],coin:[1,1,1],repair:[1,1,1],rail:[4.6,.36,1.08,'metal'],
+ // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
+ vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 export function generate(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',rural=['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
+  return items[items.length-1]
  }
+ const park=(model,u,v,dir=0)=>Object.assign(add('vehicle',u,v),{model,dir})
  if(coast){
   for(let n=0;n<4;n++){
    add('palm',10.1+n%2*1.1,10+n*8.74);add('shrub',11+n%2,11.6+n*8.74);add('palm',37.4,12+n*7.3)
@@ -28,16 +32,21 @@ export function generate(seed,i,j){
   }
   for(let n=0;n<3;n++){add('umbrella',15+r()*1.8,12+n*10,(n+Math.abs(j))%4);add('umbrella',32-r(),16+n*9.4)}
   add('bin',8.18,20)
+  if(r()<.6){add('dock',16.6,27);park('boat',23.2,27,r()<.5?0:Math.PI)}
  }else if(z==='Orchards'){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}
   for(let k=0;k<3;k++)for(let m=0;m<2;m++)add('oak',12+k*5,31+m*5)
  }else if(rural){
+  // (the dry lake keeps a strip down the middle clear: its airstrip, a plane parked on it now and then)
+  const strip=z==='Dry lake',pad=!strip&&r()<.3
   for(let k=0;k<4;k++)for(let m=0;m<4;m++){
-   if(r()<.35||k===2&&m===2)continue
+   if(r()<.35||k===2&&m===2||strip&&k===2||pad&&(k===2||k===1)&&(m===2||m===1))continue
    add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',11+k*7.8+r()*2.8,10+m*7.9+r()*3)
   }
-  add('ramp',26,25)
+  if(strip){add('strip',26,24);if(r()<.5)park('plane',26,12,0)}
+  else if(pad){add('helipad',24,24);park('heli',24,24,r()*6.283)}
+  else add('ramp',26,25)
  }else{
   for(let k=0;k<2;k++)for(let m=0;m<2;m++){
    const u=16.35+k*15.7,v=16+m*16,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
@@ -49,6 +58,7 @@ export function generate(seed,i,j){
   }
   for(let [u,v] of [[9,10],[39,11],[10,38],[39,37.7]])add(z==='Sunset Strip'?'palm':'oak',u,v)
   add('bin',7.84,29);add('hydrant',39.9,31.6);add('lamp',23.6,8.07);add('lamp',39.77,21.1);add('crate',12.8,24.1)
+  if(r()<.3)park('moto',5.5,33,0)
   if(i===-1&&j===-1)for(let k=0;k<3;k++)add('cone',40.85,26.4+k*1.4)
   if(i===-1&&j===0)for(let k=0;k<3;k++)add('crate',39.5,14.8+k*1.52)
  }

@@ -1,4 +1,4 @@
-import {step,move,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
+import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
 import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks} from './walker.js'
@@ -10,7 +10,7 @@ export class Getaway{
   Object.assign(this,{seed,mode,model,density,t:0,s:0,peak:0,score:0,coins:0,smashed:0,jumps:0,near:0,level:mode==='Cruise'?0:1,
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
-  this.world=new World(seed);this.cars=[];this.players=[];this.crew=crew
+  this.world=new World(seed);this.cars=[];this.players=[];this.crew=crew;this.spawned=new Set;this.vid=0;this.gen=-1
   crew.forEach((c,i)=>{
    // player 1 in the right-hand lane, player 2 in the car beside them
    const a=car(1000+i,'player',c.model||model,i?-2.72:2.72,-12,0,11,i?'#31a5ee':undefined)
@@ -24,6 +24,16 @@ export class Getaway{
  get bodies(){const out=[];for(const q of this.players)if(!q.out)out.push(q.car||q.walker);return out}
  nearest(o){let b=null,bd=Infinity;for(const x of this.bodies){const d=distance(x,o);if(d<bd){bd=d;b=x}}return b||this.p}
  mine(a){return a.who==='player'&&!a.parked}
+ // the vehicles waiting round the world (world.js 'vehicle' spots: boats, helicopters, planes, motorcycles)
+ parkTick(){
+  const w=this.world;if(this.gen===w.generated)return;this.gen=w.generated
+  for(const b of w.chunks.values())for(const o of b.items){
+   if(o.type!=='vehicle'||this.spawned.has(o.id))continue
+   this.spawned.add(o.id)
+   const a=car(5000+(++this.vid),'parked',o.model,o.x,o.y,o.dir||0,0)
+   Object.assign(a,{parked:true,home:o.id,ctrl:{turn:0,gas:0,brake:1,lock:true}});this.cars.push(a)
+  }
+ }
  // E: out of the car (not at speed), or into the nearest one (whoever was driving it)
  act(q){
   if(q.car){if(q.car.v<9.5&&q.car.z<.3)this.eject(q,false)}
@@ -33,7 +43,7 @@ export class Getaway{
   const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
   const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal)
   if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=.05;w.vz=4.2;w.down=.8}
-  a.who='parked';a.parked=true;a.ctrl={turn:0,gas:0,brake:1,lock:true}
+  a.who='parked';a.parked=true;a.ctrl={turn:0,gas:0,brake:1,lock:true};a.rider=null
   q.car=null;q.walker=w;q.capture=0
   this.emit(wreck?'bail':'exit',{q})
  }
@@ -42,8 +52,8 @@ export class Getaway{
   if(was==='traffic'){this.award(60,'Carjacked');if(this.level)this.heat+=2}
   else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
   Object.assign(a,{who:'player',parked:false,goal:null,reverse:0,stuck:0,ctrl:{turn:0,gas:0,brake:0}})
-  q.car=a;q.walker=null;q.capture=0
-  this.emit('enter',{q,was})
+  q.car=a;q.walker=null;q.capture=0;a.rider={ch:q.ch,pal:q.pal}
+  this.emit('enter',{q,was,cls:a.p.cls})
  }
  lose(q,why){
   if(why==='Busted'&&q.lives>0){q.lives--;q.capture=0;this.award(100,'Broke free');for(const a of this.traffic.cops)if(distance(a,this.nearest(a))<9)a.reverse=1.2;return}
@@ -190,6 +200,8 @@ export class Getaway{
      this.tracks.push({x:a.x,y:a.y,a:a.a,t:this.t,w:a.p.w*.41,l:a.v*.06})
      if(this.tracks.length>260)this.tracks.shift()
     }
+    if(a.p.cls==='boat'){if(a.v>3&&a.surface==='water'){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*2.6,a.y-c*2.6,'#eafcff',1,.5,true)}continue}
+    if(a.p.cls==='heli'||a.p.cls==='plane')continue
     if(a.hp<41||a.drift>4||a.v>7&&['grass','sand','water','mud'].includes(a.surface))
      this.spray(a.x,a.y,a.hp<41?'#626478':a.surface==='water'?'#bffaff':'#f2dfbf',1,.38,true)
    }
@@ -204,6 +216,7 @@ export class Getaway{
   this.t+=h;this.shake*=Math.exp(-h*6);this.chain-=h
   if(this.chain<=0)this.combo=1
   w.stream(this.bodies.length?this.bodies:[this.p]);let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
+  this.parkTick()
   this.traffic.step(h)
   for(const q of this.players){
    // (always numbers: an online guest's controls may not have arrived yet)
@@ -215,15 +228,20 @@ export class Getaway{
   }
   for(let a of this.cars){
    if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
-   let land=move(a,a.ctrl,w.surface(a.x,a.y),h)
+   const cls=a.p.cls,ground=w.surface(a.x,a.y)
+   // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)
+   let land=cls==='heli'?heli(a,a.ctrl,h):cls==='plane'?plane(a,a.ctrl,h):
+    move(a,a.ctrl,cls==='boat'?(ground==='water'||ground==='bridge'?'road':'mud'):ground,h)
+   if(cls==='boat'){a.surface=ground;if(ground!=='water'&&ground!=='bridge'){const k=Math.exp(-3.2*h);a.vx*=k;a.vy*=k}}
    if(land&&this.mine(a)){this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})}
-   if(!a.z&&a.surface==='water'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
+   if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
    else a.wet=Math.max(0,a.wet-h*3)
    if(!this.mine(a)&&a.wet>1)a.hp=0
    for(let o of w.near(a.x,a.y,3.7)){
-    if(o.block){if(a.z<o.h&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
+    // (a boat goes under a bridge: its railings are up on the deck)
+    if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;if(a.z<o.h&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
     if(Math.abs(a.x-o.x)>o.w/2+a.r||Math.abs(a.y-o.y)>o.l/2+a.r)continue
-    if(o.type==='ramp'){this.ramp(a,o);continue}
+    if(o.type==='ramp'){if(cls==='car'||cls==='bike')this.ramp(a,o);continue}
     const mine=this.mine(a),q=mine&&this.players.find(q=>q.car===a)
     if(mine&&a.z<1.9&&o.type==='coin'){
      const n=q?perks(q.ch).coins:1
@@ -251,7 +269,7 @@ export class Getaway{
    }
   }
   // a wrecked car: you climb out of it, hurt; a car sinking in deep water: you swim for it
-  for(const q of this.players)if(!q.out&&q.car&&(q.car.hp<=0||q.car.wet>1.12))this.eject(q,true)
+  for(const q of this.players)if(!q.out&&q.car&&(q.car.hp<=0&&q.car.z<.3||q.car.wet>1.12))this.eject(q,true)
   this.animate(h);this.pursuit(h)
   p=this.p
   this.s+=p.v*h;this.peak=Math.max(this.peak,p.v);this.score+=h*(p.v*.64+(this.level?1.3:0))

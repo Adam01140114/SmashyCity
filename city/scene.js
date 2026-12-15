@@ -7,7 +7,7 @@ import {sprites,cell,CELL,FRAME} from './crew.js'
 export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{name:'Wide',k:.747,zoom:.773},{name:'Overhead',k:.93,zoom:.92}]
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}
-const lights={}
+const lights={},FLAT=['ramp','dock','helipad','strip']
 for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439'})){
  let e=surface(96,96),c=e.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48)
  r.addColorStop(0,col+'ee');r.addColorStop(.28,col+'8a');r.addColorStop(1,col+'00')
@@ -52,7 +52,7 @@ export class City{
   if(this.k!==k){this.k=k;this.cache.clear();this.tiles.clear();this.m=new Model(c,k)}
   let m=this.m
   this.detail=prefs.detail
-  const scale=min(max(w/58,h/45),h/30)*pov.zoom*(p.walker?1.3:1)*(prefs.reduce?1:clamp(1-(p.v-11)*.0061,.84,1.035))
+  const scale=min(max(w/58,h/45),h/30)*pov.zoom*(p.walker?1.3:1)*clamp(1-(p.z||0)*.022,.66,1)*(prefs.reduce?1:clamp(1-(p.v-11)*.0061,.84,1.035))
   const shake=prefs.reduce?0:g.shake*.38,look=w/h<.8?.23:.345
   if(g.t===0||cam.x==null||this.x===null){cam.x=p.x;cam.y=p.y+2.7;cam.s=scale;this.x=0}
   else{
@@ -71,16 +71,17 @@ export class City{
   for(let b of g.world.chunks.values()){
    if(!visible(b.x+24,b.y+24,34,47))continue
    this.street(b)
-   for(let o of b.items)if(!o.gone&&visible(o.x,o.y,big.includes(o.type)?11:5,o.h+10))
-    // (a ramp goes down first, at its farthest corner: anything on it or near it is drawn over it, never under)
-    list.push([o.type==='ramp'?dep(o.x,o.y)-V*o.w/2-U*o.l/2:dep(o.x,o.y)+min(o.w,o.l)*.5,o,0])
+   for(let o of b.items)if(!o.gone&&o.type!=='vehicle'&&visible(o.x,o.y,big.includes(o.type)?11:o.type==='strip'?24:5,o.h+10))
+    // (a ramp, a dock, a helipad, an airstrip go down first, at their farthest corner: whatever is on them is drawn
+    //  over them, never under)
+    list.push([FLAT.includes(o.type)?dep(o.x,o.y)-V*o.w/2-U*o.l/2-(o.type==='ramp'?0:40):dep(o.x,o.y)+min(o.w,o.l)*.5,o,0])
   }
   for(let [,o] of list){
    plane(o.x,o.y)
    const x=o.w/2,y=o.l/2,dx=o.h*.66,dy=-o.h*.31
    c.fillStyle='#322b4337'
    if(['coin','repair'].includes(o.type)){c.beginPath();c.ellipse(.26,-.22,.79,.39,0,0,2*PI);c.fill()}
-   else if(o.type!=='ramp'){
+   else if(!FLAT.includes(o.type)){
     c.beginPath();c.moveTo(-x,y);c.lineTo(x,y);c.lineTo(x+dx,y+dy);c.lineTo(x+dx,-y+dy);c.lineTo(-x+dx,-y+dy);c.lineTo(-x,-y);c.fill()
     if(['palm','oak','pine','umbrella'].includes(o.type)){c.beginPath();c.ellipse(dx,dy,2.17,1.94,0,0,2*PI);c.fill()}
     if(this.detail&&big.includes(o.type))glow('black',.1,0,o.w*1.22,o.l*1.28,.39)
@@ -92,10 +93,12 @@ export class City{
    for(let n of [-1,1])c.fillRect(o.w*n-.098,-1.36,.196,o.l)
   }
   for(let a of g.cars){
-   if(!visible(a.x,a.y,6,12))continue
-   list.push([dep(a.x,a.y)+.67,a,1]);plane(a.x,a.y);c.rotate(-a.a)
+   if(!visible(a.x,a.y,a.p.cls==='plane'?9:6,12+a.z))continue
+   // (in the air: drawn over everything; its shadow down on the ground, cast by the sun)
+   list.push([dep(a.x,a.y)+.67+(a.z>1.6?1e4:0),a,1]);plane(a.x,a.y);c.rotate(-a.a)
    let {w,l}=a.p;c.fillStyle='#24203959';c.fillRect(-w*.5+.53+a.z*.57,-l*.5-.29-a.z*.3,w+.26,l)
-   glow('black',0,0,w*2.18,l*1.52,.72)
+   if(a.z<1)glow('black',0,0,w*2.18,l*1.52,.72)
+   if(a.p.cls==='plane')c.fillRect(-4.9+.53+a.z*.57,-.29-a.z*.3,9.8,1.5)
    if(a.who==='police'&&a.hp>0)glow(sin(t*16+a.id)>0?'red':'blue',0,0,w*3.1,l*1.95,.61)
    if(a.brake>.2)glow('red',0,-l/2-.28,w*1.46,2.38,.53)
    if(debug&&a.goal){c.resetTransform();c.strokeStyle='#00ffff';c.lineWidth=1.6;c.beginPath();c.moveTo(...this.map(a.x,a.y));c.lineTo(...this.map(a.goal.x,a.goal.y));c.stroke()}
@@ -122,7 +125,11 @@ export class City{
    }
    if(type===1){
     if(o.flip){c.translate(0,-.8);c.rotate(o.flip);c.translate(0,.8)}
-    m.auto(o,t,this.detail)
+    // (a boat under a bridge: the deck is over it, so it shows faintly through)
+    if(o.p.cls==='boat'&&g.world.surface(o.x,o.y)==='bridge')c.globalAlpha=.32
+    m.auto(o,t,this.detail);c.globalAlpha=1
+    const rq=o.p.cls==='bike'&&(g.players||[]).find(q=>q.car===o)
+    if(rq){const sp=sprites(rq.ch,k,rq.pal),[,row]=cell(o.a,0,false);c.drawImage(sp.atlas,0,row*CELL,CELL,CELL,-FRAME/2,-sp.anchor-FRAME/2-.55*m.lift,FRAME,FRAME)}
     if(o.who==='player'&&!o.parked&&(g.players||[]).length>1){const q=g.players.find(q=>q.car===o);if(q){c.font='700 .8px Mont,Arial';c.textAlign='center';c.fillStyle=q.pal?'#6fb7ff':'#ffb62d';c.fillText('P'+(q.pal+1),0,-3.4)}}
     if(o.who==='police'&&o.hp>20){
      let red=sin(t*16+o.id)>0,ny=(o.p.kind==='van'?2.88:o.p.kind==='truck'?2.41:1.98)*m.lift,sx=red?-.49:.49
@@ -182,6 +189,10 @@ export class City{
    c.fillStyle=b.rural?'#43685b':'#5b6270';c.fillRect(b.x+5,b.y+5,38,38)
    if(b.coast){c.fillStyle='#3996bd';c.fillRect(b.x+17,b.y+5,14,38)}
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}
+  }
+  for(let a of g.cars){
+   const cl=a.p.cls;if(cl==='car'||cl==='bike'||g.players?.some(q=>q.car===a))continue
+   c.fillStyle=cl==='boat'?'#7fe6ff':cl==='heli'?'#c79bff':'#ffffff';c.fillRect(a.x-3.2,a.y-3.2,6.4,6.4)
   }
   for(let a of g.traffic.cops){
    c.beginPath();c.arc(a.x,a.y,3.63,0,PI*2);c.fillStyle=white;c.fill()

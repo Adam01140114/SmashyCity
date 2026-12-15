@@ -14,10 +14,17 @@ ranger:['Ranger',2.38,4.94,2.3,34,11.6,18,2.34,8,.96,1.27,'#244063','suv'],
 chase:['Interceptor',2.15,4.56,1.36,42,14,23,2.75,10,.16,1,'#193665','sport'],
 armor:['Sentinel',2.54,5.54,3.32,30,9.6,17,2,8,.8,1.8,'#465573','van'],
 titan:['Titan',2.78,5.22,3.92,31,11.5,16,2.17,7.5,.99,1.68,'#354564','truck'],
-disco:['Disco',1.91,3.4,.9,40,15,23,3.35,11,.68,1,'#db3ec6','mini']}
-export const garage=Object.keys(types).slice(0,6), units=Object.keys(types).slice(6), autos={}
+disco:['Disco',1.91,3.4,.9,40,15,23,3.35,11,.68,1,'#db3ec6','mini'],
+// the rest of the city's vehicles - all of them stealable (city/game.js board): a motorcycle (in traffic, parked at
+// the kerb, and in the garage), boats at the bay's docks, helicopters on helipads, planes on the dry lake's airstrip
+moto:['Zipper',.86,2.25,.3,45,17,26,3.6,12,.42,.62,'#ff3b5c','Motorcycle'],
+boat:['Sea Ray',2.3,5.6,1.6,31,9.5,9,1.7,3.2,0,1.2,'#f4f1ea','Boat'],
+heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
+plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
+export const garage=['sport','mini','pickup','sedan','van','truck','moto'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
+const classes={moto:'bike',boat:'boat',heli:'heli',plane:'plane'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
-  autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,kind:garage.includes(id)?id:label}
+  autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:classes[id]||(garage.includes(id)?id:label)}
 export function car(id,who,model,x,y,a=0,v=0,paint){
  const p=autos[model],r=p.w*.49
  return {id,who,model,p,x,y,a,v,r,ext:p.l*.5-r,paint:paint||p.paint,vx:v*Math.sin(a),vy:v*Math.cos(a),z:0,vz:0,
@@ -61,6 +68,56 @@ export function move(a,cmd,ground,h=step){
  if(a.flip>0&&(a.flip+=h*6.8)>=tau)a.flip=0
  if(a.z<=0){a.z=a.vz=0;let t=a.air;a.air=0;return t>.1?t:0}
  a.air+=h;return 0
+}
+// ---------------------------------------------------------------- flight
+// A helicopter: W lifts off and flies it forward (it climbs to 14 m, over every roof); S slows it, and held when
+// slow it comes down to land. A/D turn it. Wrecked, it falls.
+export const CRUISE=14
+export function heli(a,cmd,h){
+ a.age+=h;a.hit=Math.max(0,a.hit-h);const p=a.p
+ if(a.hp<=0){a.alt=0;a.vz-=18*h}
+ else{
+  if(cmd.gas>.1)a.alt=CRUISE;else if(cmd.brake>.1&&a.v<5)a.alt=0
+  a.vz=smooth(a.vz,clamp(((a.alt||0)-a.z)*1.3,-6,6),h*3)
+ }
+ a.z+=a.vz*h;if(a.z<=0){a.z=0;if(a.vz<-9&&a.hp>0)a.hp=0;a.vz=Math.max(0,a.vz)}
+ const air=a.z>1.2,s=Math.sin(a.a),c=Math.cos(a.a)
+ a.omega=smooth(a.omega,cmd.turn*p.yaw*(air?1:.35),h*5);a.a+=a.omega*h
+ const thrust=air&&a.hp>0?cmd.gas*p.accel-cmd.brake*p.accel*.9:0
+ a.vx+=s*thrust*h;a.vy+=c*thrust*h
+ const k=Math.exp(-(air?.55:5)*h);a.vx*=k;a.vy*=k
+ a.v=Math.hypot(a.vx,a.vy);if(a.v>p.speed){a.vx*=p.speed/a.v;a.vy*=p.speed/a.v;a.v=p.speed}
+ a.forward=a.vx*s+a.vy*c;a.gas=cmd.gas;a.brake=cmd.brake;a.drift=0
+ a.lean=smooth(a.lean,clamp(-a.omega*.06,-.2,.2),h*5);a.pitch=smooth(a.pitch,clamp(thrust*.006,-.1,.12),h*4)
+ a.rotor=(a.rotor||0)+h*(a.z>0||cmd.gas>.1?32:a.rotor>0?6:0)
+ a.x+=a.vx*h;a.y+=a.vy*h
+ return 0
+}
+// A plane: W opens the throttle, S closes it (and brakes on the ground). Past 26 m/s it lifts and climbs to 22 m;
+// below 18 it sinks. A/D bank it round. Touch down gently or it's a wreck.
+export function plane(a,cmd,h){
+ a.age+=h;a.hit=Math.max(0,a.hit-h);const p=a.p
+ a.thr=a.hp>0?clamp((a.thr||0)+(cmd.gas-cmd.brake*1.2)*.9*h,0,1):0
+ const ground=a.z<=.02
+ let f=a.forward||0
+ f+=(a.thr*p.accel*(1-(f/p.speed)**2)-(.4+.0011*f*f))*h
+ if(ground&&cmd.brake>.1)f-=p.brake*cmd.brake*h
+ f=Math.max(0,f)
+ // (throttle back and it comes down at a gentle 3 m/s or so, whatever its speed: land it with S held)
+ if(a.hp<=0){a.vz-=18*h}
+ else if(f>26&&a.thr>.4)a.vz=smooth(a.vz,clamp((f-26)*.5,0,7)-(a.z>22?(a.z-22)*.8:0),h*2)
+ else if(!ground)a.vz=smooth(a.vz,f>26?-(.4-a.thr)*8:-(26-f)*.55-1.5,h*2)
+ else a.vz=0
+ if(!ground&&cmd.brake>.1)f-=3*cmd.brake*h
+ a.z+=a.vz*h
+ if(a.z<=0){if(a.vz<-7||a.hp<=0&&!ground){a.hp=0;f*=.3}a.z=0;a.vz=0}
+ const air=a.z>.6
+ a.omega=smooth(a.omega,cmd.turn*(air?p.yaw:p.yaw*.7*clamp(f/6,0,1)),h*(air?2.5:6));a.a+=a.omega*h
+ a.forward=f;a.vx=f*Math.sin(a.a);a.vy=f*Math.cos(a.a);a.v=f;a.gas=a.thr;a.brake=cmd.brake;a.drift=0
+ a.lean=smooth(a.lean,air?clamp(-a.omega*.35,-.5,.5):0,h*3);a.pitch=smooth(a.pitch,air?clamp(a.vz*.03,-.15,.2):0,h*3)
+ a.prop=(a.prop||0)+h*(4+a.thr*40)
+ a.x+=a.vx*h;a.y+=a.vy*h
+ return 0
 }
 // Three overlapping discs per body, resolved against vehicles or solid footprints.
 export function resolve(a,b){

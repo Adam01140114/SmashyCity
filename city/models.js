@@ -45,6 +45,11 @@ export class Model{
   c.fillStyle=col;c.font='700 60px Mont,Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,0,0,width/r);c.restore()
  }
  auto(a,t,detail=true){
+  const cls=a.p.cls
+  if(cls==='bike')return this.moto(a,t,detail)
+  if(cls==='boat')return this.boat(a,t)
+  if(cls==='heli')return this.heli(a,t)
+  if(cls==='plane')return this.plane(a,t)
   this.pose(a.a,a.pitch*.77+(a.z?a.vz*.014:0),a.lean*.72)
   let B=this.box.bind(this),{w,l,kind}=a.p,tall=kind==='van',pickup=kind==='pickup'||kind==='truck',sport=kind==='sport',cop=a.who==='police'
   const col=a.hp<=0?'#514854':a.hp<28?shade(a.paint,.72):a.paint
@@ -90,6 +95,47 @@ export class Model{
   for(let j of [-1,1])B(w*.327*j,end+back*.095,base+.39,w*.264,.072,.176,back<0?(a.brake>.2?'#ff9883':'#fc344d'):'#fff5ad')
   if(a.hp>49)B(side*w*.54,cy+.58,top,.276,.196,.168,ink)
   if(a.hp<66)for(let i=0;i<3;i++)B(side*w*.507,-.5+i*.19,base+.4+.05*i,.093,.146,.21,'#6c5150')
+ }
+ // ---- the other vehicles (physics.js: moto, boat, heli, plane)
+ moto(a,t,detail){
+  this.pose(a.a,a.pitch*.5,a.lean*2.6)
+  const B=this.box.bind(this),{l}=a.p,col=a.hp<=0?'#514854':a.paint
+  for(const j of [-1,1]){B(0,j*l*.33,0,.22,.66,.66,'#242335');B(0,j*l*.33,.2,.24,.3,.26,'#9096a3')}
+  B(0,0,.36,.34,l*.62,.34,ink);B(0,.1,.5,.42,l*.42,.34,col);B(0,.3,.82,.4,.5,.16,col)
+  B(0,-.35,.84,.36,.62,.12,'#2b2a3a');B(0,l*.36,.62,.12,.12,.58,'#9096a3');B(0,l*.36,1.16,.84,.1,.08,ink)
+  B(0,l*.45,.86,.18,.06,.16,'#fff5ad');B(0,-l*.47,.62,.16,.06,.12,a.brake>.2?'#ff9883':'#fc344d')
+  // traffic riders: a jacket and a helmet (the crew ride as themselves: city/scene.js draws their fighter)
+  if(a.who==='traffic'){B(0,-.15,.94,.5,.46,.72,['#3a6fd8','#d8342a','#2f9e44','#6a3ac8'][a.id%4]);B(0,-.05,1.66,.42,.44,.38,white);B(0,.12,1.7,.36,.08,.2,glass)}
+ }
+ boat(a,t){
+  this.pose(a.a,a.pitch*.5+Math.sin(t*2.1+a.id)*.025,a.lean*.6+Math.sin(t*1.7+a.id)*.03)
+  const B=this.box.bind(this),{w,l}=a.p,col=a.hp<=0?'#514854':a.paint
+  B(0,-l*.06,0,w*.92,l*.8,.62,col);B(0,l*.36,.05,w*.6,l*.2,.56,col);B(0,l*.47,.1,w*.26,l*.07,.48,col)
+  B(0,-l*.06,.62,w*.98,l*.8,.1,'#1f6fb0');B(0,l*.36,.6,w*.64,l*.2,.08,'#1f6fb0')
+  B(0,-.3,.72,w*.74,1.5,.18,'#c9b38a');B(0,.55,.72,w*.7,.12,.62,glass)
+  for(const j of [-1,1])B(j*w*.28,-.9,.72,.5,.5,.36,white)
+  B(0,-l*.47,.2,.46,.42,1.05,ink);B(0,-l*.5,1.1,.5,.5,.25,'#e8473d')
+ }
+ heli(a,t){
+  this.pose(a.a,a.pitch,a.lean)
+  const B=this.box.bind(this),col=a.hp<=0?'#514854':a.who==='police'?'#26354d':a.paint
+  for(const j of [-1,1]){B(j*.92,0,0,.12,3.4,.1,ink);for(const k of [-1,1])B(j*.92,k*1.1,.06,.1,.1,.32,ink)}
+  B(0,-2.9,.86,.384,4,.46,shade(col,.8));B(0,-4.54,.77,.245,.893,1.23,'#fe6045')
+  B(0,0,.51,2.36,3.75,1.49,col);B(0,.93,1.04,2.45,2.74,.84,'#588ba2')
+  B(0,0,1.97,1.89,2.9,.36,white);B(0,0,2.3,.24,.23,.59,'#232440')
+  const spin=a.rotor??((a.z>.2||a.v>.5)?t*32:0)
+  this.pose(a.a+spin,a.pitch,a.lean);B(0,0,2.89,9.78,.288,.054,'#33304a');B(0,0,2.9,.274,9.78,.053,'#343049')
+  this.pose(a.a,a.pitch,a.lean);B(.22,-4.6,1.2,.05,1.2,.05,'#33304a')
+ }
+ plane(a,t){
+  this.pose(a.a,a.pitch,a.lean*.4)
+  const B=this.box.bind(this),{l}=a.p,col=a.hp<=0?'#514854':a.paint
+  for(const [x,y] of [[-1,.6],[1,.6],[0,-l*.42]]){B(x*1.1,y,0,.14,.14,.5,ink);B(x*1.1,y,0,.18,.4,.28,'#242335')}
+  B(0,0,.5,1.05,l*.86,1.05,col);B(0,l*.45,.6,.8,.5,.8,white);B(0,.95,1.38,.86,1.5,.5,glass)
+  B(0,.2,1.0,9.8,1.55,.14,col);for(const j of [-1,1])B(j*4.75,.2,1.02,.3,1.6,.14,'#e8473d')
+  B(0,-l*.42,.95,3.5,.9,.1,col);B(0,-l*.44,1.05,.12,1,1.35,'#e8473d')
+  const spin=a.prop??t*(a.v>.5?40:0),c=Math.abs(Math.cos(spin)),s2=Math.abs(Math.sin(spin))
+  B(0,l*.5+.08,1.02-c*.95,.16,.05,c*1.9+.1,ink);B(0,l*.5+.08,.97,s2*1.9+.1,.05,.14,ink)
  }
  building(o){
   const {w,l,h,type:t,style:s}=o,B=this.box.bind(this),shop=['diner','shop'].includes(t),home=t==='house'||t==='barn'
@@ -173,6 +219,14 @@ export function prop(m,o){
    L('#f45721',.3,j*2.03,-2.95,.03,j*2.03,2.95,h+.03)
    for(let i of [0,1])L(white,.31,j*1.4,-1.7+i*1.94,.354+i*.518,0,-.8+i*1.94,.59+i*.518)
   }
+ }else if(t==='dock'){
+  for(const j of [-1,1])for(let i=0;i<4;i++)B(-w/2+.4+i*(w-.8)/3,j*(l/2-.25),-.6,.28,.28,.92,'#6b4a33')
+  B(0,0,.12,w,l,.2,'#a77b52');for(let i=0;i<8;i++)B(-w/2+.4+i*(w-.8)/7,0,.32,.06,l,.02,'#8a603c')
+ }else if(t==='helipad'){
+  B(0,0,0,w,l,.05,'#4b5161');B(0,0,.05,w-.6,l-.6,.02,'#5d6476')
+  for(const x of [-1.2,1.2])B(x,0,.07,.5,3.4,.02,white);B(0,0,.07,2.4,.5,.02,white)
+ }else if(t==='strip'){
+  B(0,0,0,w,l,.02,'#cdb98f');for(let i=0;i<8;i++)B(0,-l/2+2.5+i*5,.03,.3,2.4,.01,white)
  }else if(t==='rail'){
   for(let j of [-1,1])B(w*.39*j,l*.39*j,0,.24,.27,.87,ink)
   B(0,0,.54,w,l,.57,white)

@@ -69,6 +69,9 @@ function events(kind,d){
  if(kind==='bail')notice(who+'Wrecked! Run for it, or grab another car')
  if(kind==='out'&&g.players.length>1&&!g.end)notice(who+d.why)
  if(kind==='enter'&&d.was==='police')notice(who+'You stole a police car!')
+ else if(kind==='enter'&&d.cls==='heli')notice(who+'Helicopter: W takes off and flies · hold S when slow to land')
+ else if(kind==='enter'&&d.cls==='plane')notice(who+'Plane: hold W down the strip to take off · land gently')
+ else if(kind==='enter'&&d.cls==='boat')notice(who+'Boat: stay on the water (it goes under the bridges)')
  const pad=pads[d?.who&&g.players.length>1?Math.max(0,g.players.findIndex(q=>q.car===d.who||q.walker===d.who)):0]
  if(kind==='hit'&&pad?.vibrationActuator&&!prefs.reduce){
   try{pad.vibrationActuator.playEffect('dual-rumble',{duration:110,weakMagnitude:d.force,strongMagnitude:d.force*.63}).catch(()=>{})}catch{}
@@ -391,15 +394,16 @@ function phud(el,q,v){
  el.querySelector('i').style.background=hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442'
  // what E does here
  let tip=''
- if(!q.out&&walking){const a=carNear(g,b);tip=a?(q.idx||net.role==='guest'?'Enter / B':'E')+': '+(a.who==='police'?'steal the police car':a.who==='parked'?'get in':'carjack'):''}
- else if(!q.out&&b.v<1.5&&g.t>2)tip=(q.idx&&!net.role?'Enter / B':'E')+': get out'
+ if(!q.out&&walking){const a=carNear(g,b),cl=a?.p.cls,what=cl==='car'?'car':a?.p.label.toLowerCase()
+  tip=a?(q.idx||net.role==='guest'?'Enter / B':'E')+': '+(a.who==='police'?'steal the police car':a.who==='parked'?'take the '+what:cl==='car'?'carjack':'steal the '+what):''}
+ else if(!q.out&&b.v<1.5&&b.z<.3&&g.t>2)tip=(q.idx&&!net.role?'Enter / B':'E')+': get out'
  set('small',tip)
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'
 }
 function hud(){
  const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=g.players.length>1&&!net.role
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
- put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
+ put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  put('region',g.region);$('auto').hidden=!gas||walking
  $('status').hidden=split
  if($('stars').dataset.level!==String(g.level)){

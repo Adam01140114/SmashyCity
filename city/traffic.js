@@ -43,7 +43,7 @@ export class Traffic{
    if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<64||d>96){this.failed++;continue}
-   const k=kind||['mini','pickup','sedan','van','sport'][~~(r()*5)]
+   const k=kind||['mini','pickup','sedan','van','sport','moto'][~~(r()*6)]
    let v=this.add(k,x,y,dir*Math.PI*.5,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v
   }
@@ -126,7 +126,10 @@ export class Traffic{
  step(h){
   const g=this.g
   if((this.cool-=h)<=0){
-   this.cool=.44;g.cars=g.cars.filter(a=>g.mine(a)||distance(a,g.nearest(a))<(a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5)
+   // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
+   const keep=a=>g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
+   for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
+   this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()
   }
   for(let i=0;i<g.cars.length;i++){

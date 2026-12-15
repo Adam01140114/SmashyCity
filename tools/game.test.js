@@ -43,6 +43,31 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => { window.SC.g.players[0].car.hp = 0; }); await H.sleep(400);
     check('a wreck: you climb out, hurt, and the run goes on', await ev(() => { const q = window.SC.g.players[0]; return !!q.walker && q.walker.hp < q.walker.maxHp && !window.SC.g.end; }));
 
+    console.log('Motorcycles, boats, helicopters, planes');
+    await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; });
+    const spots = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, out = {};
+      for (let r = 0; r < 40; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        for (const o of W.generate(g.seed, i, j).items) if (o.type === 'vehicle' && !out[o.model]) out[o.model] = { x: o.x, y: o.y }; }
+      return out; });
+    check('the world has somewhere each of them waits (kerbs, docks, helipads, the airstrip)', ['moto', 'boat', 'heli', 'plane'].every((m) => spots[m]), spots);
+    for (const [model, hold, goal] of [['moto', 2000, (s) => s.v > 15], ['boat', 2500, (s) => s.v > 10], ['heli', 2500, (s) => s.z > 8], ['plane', 6000, (s) => s.z > 3]]) {
+      const s = spots[model]; if (!s) continue;
+      await ev((s) => { const q = window.SC.g.players[0]; if (q.walker) { q.walker.x = s.x + 3; q.walker.y = s.y; } }, s); await H.sleep(900);
+      const id = await ev((m) => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.model === m && c.parked); if (!a || !w) return null; w.x = a.x - 2.8; w.y = a.y; return a.id; }, model);
+      await page.keyboard.press('KeyE'); await H.sleep(300);
+      const inIt = await ev((id) => window.SC.g.players[0].car?.id === id, id);
+      await page.keyboard.down('KeyW'); await H.sleep(hold);
+      const st = await ev(() => { const a = window.SC.g.players[0].car; return a ? { v: a.v, z: a.z } : { v: 0, z: 0 }; });
+      await page.keyboard.up('KeyW'); await H.shot(page, 'test-' + model);
+      check(`${model}: stolen (E), and it ${model === 'heli' || model === 'plane' ? 'flies' : 'goes'}`, !!id && inIt && goal(st), { id, inIt, st });
+      await page.keyboard.down('KeyS'); await H.sleep(model === 'heli' ? 7000 : model === 'plane' ? 12000 : 2500); await page.keyboard.up('KeyS');
+      const down = await ev(() => { const a = window.SC.g.players[0].car; return a ? { z: a.z, v: a.v, hp: a.hp } : null; });
+      if (model === 'heli' || model === 'plane') check(`${model}: S brings it down to land`, down && down.z < .1 && down.hp > 0, down);
+      await ev(() => { const a = window.SC.g.players[0].car; if (a && a.v > 9) { a.vx = a.vy = 0; a.v = a.forward = 0; } });
+      await page.keyboard.press('KeyE'); await H.sleep(300);
+      if (!(await ev(() => !!window.SC.g.players[0].walker))) { check(`${model}: and E gets you out`, false); break; }
+    }
+
     console.log('Split screen');
     await ev(() => window.SC.pick()); await H.sleep(300);
     await ev(() => document.querySelectorAll('#who button')[1].click());
