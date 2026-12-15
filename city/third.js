@@ -6,6 +6,12 @@
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
 import {Model,U,V,big,prop} from './models.js'
+// a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
+let crackTex=null
+const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canvas');el.width=el.height=128;const c=el.getContext('2d');c.strokeStyle='rgba(240,250,255,.95)';c.lineWidth=2.2
+ for(let k=0;k<11;k++){const a=k*.57+Math.sin(k)*.3,r=40+(k%3)*18;c.beginPath();c.moveTo(64,64);c.lineTo(64+Math.cos(a)*r*.5,64+Math.sin(a)*r*.5+3);c.lineTo(64+Math.cos(a)*r,64+Math.sin(a)*r);c.stroke()}
+ for(const r of [14,30]){c.beginPath();for(let k=0;k<=12;k++){const a=k/12*6.283;c.lineTo(64+Math.cos(a)*r*(1+.2*Math.sin(k*3)),64+Math.sin(a)*r)}c.stroke()}
+ return new window.THREE.CanvasTexture(el)})())
 import {ground} from './ground.js'
 import {fighter,pose} from './crew.js'
 import {B as CHUNK} from './world.js'
@@ -131,6 +137,11 @@ export class Third{
    const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who;seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    m.position.set(a.x,a.z||0,-a.y);m.rotation.set(0,-a.a,0);m.rotation.z=a.flip||0
+   if(a.glass>0&&a.p.cls==='car'){
+    if(!m.userData.crack){const G=Model.glass(a),d=new T.Mesh(new T.PlaneGeometry(G.w*.96,G.cab*.94),new T.MeshBasicMaterial({map:cracks(),transparent:true,depthWrite:false,side:T.DoubleSide}))
+     d.position.set(0,G.top+G.cab/2,-(G.front+.03));m.add(d);m.userData.crack=d}
+    m.userData.crack.material.opacity=Math.min(1,.35+a.glass*.75)
+   }
    m.visible=true
   }
   for(const [k,m] of this.cars)if(!seen.has(k)){this.scene.remove(m);this.cars.delete(k)}
@@ -162,8 +173,15 @@ export class Third{
   }else if(this.heli)this.heli.visible=false
  }
  // one view: the camera over that player's shoulder (or swooping down to it), drawn into its part of the canvas
+ // where a point of the world shows in view i (canvas pixels), or null when it's behind the camera
+ project(i,x,y,z){
+  const cam=this.cams[i],v=this.rects?.[i];if(!cam||!v)return null
+  const p=new T.Vector3(x,z,-y).project(cam);if(p.z>1||Math.abs(p.x)>1.2||Math.abs(p.y)>1.2)return null
+  return [v.x0+(p.x+1)/2*v.w,v.y0+(1-p.y)/2*v.h]
+ }
  render(g,view,q,look,t,dt){
   const w=q.walker;if(!w)return
+  ;(this.rects||(this.rects=[]))[view.i||0]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   this.sync(g,t)
   // the pin you're heading for: a tall blue beam
   const pin=view.nav?.target

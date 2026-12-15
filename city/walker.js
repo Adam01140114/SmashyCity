@@ -109,6 +109,16 @@ export function shoot(g,w,aim,gun=0){
  g.emit('shot',{who:w})
  if(kind==='car'){
   const a=hit;g.spray(x1,y1,'#ffcb3c',4,.12)
+  // through the glass: a car's cabin (near the middle of it, as the shot sees it) - the windscreen cracks, and the
+  // driver may be hit: twice, and they're down (the car swerves off and rolls to a stop, empty: easy to take)
+  if(a.p.cls==='car'&&a.hp>0){
+   const off=Math.abs((a.x-x0)*sy-(a.y-y0)*sx),front=(Math.sin(a.a)*(x0-a.x)+Math.cos(a.a)*(y0-a.y))/(Math.hypot(x0-a.x,y0-a.y)||1)
+   if(off<a.p.w*.36){
+    const face=front>.45?'front':front<-.45?'back':'side'
+    a.glass=Math.min(1,(a.glass||0)+(face==='front'?.34:.22));g.spray(x1,y1,'#d8f4ff',6,.12)
+    if((a.who==='traffic'||a.who==='police')&&Math.random()<(face==='front'?.6:face==='side'?.4:.15)){a.driver=(a.driver??100)-55;if(a.driver<=0)driverDown(g,a)}
+   }
+  }
   if(a.hp>0){
    a.hp=Math.max(0,a.hp-DAMAGE*(a.who==='police'?1:1.4));a.hit=.2
    if(a.who==='traffic'){a.scared=g.t;a.preferred=24}
@@ -124,6 +134,13 @@ export function shoot(g,w,aim,gun=0){
    g.world.break(o);g.spray(o.x,o.y,'#cb844f',8,.22);g.smashed++;g.award(10,'Shot it')
   }else{g.spray(x1,y1,'#d8d0bc',3,.1);if(o.mat&&o.mat!=='stone')g.world.update(o,{hp:(o.hp??30)-6})}
  }
+}
+// a driver shot: the car's theirs no more - it swerves off (a dead foot on the gas a moment), then rolls to a stop
+export function driverDown(g,a){
+ const was=a.who
+ Object.assign(a,{driver:100,who:'parked',parked:true,coast:2.4,coastTurn:(Math.random()<.5?-1:1)*(.35+Math.random()*.4),coastGas:a.v>4?.3:0,goal:null})
+ g.award(was==='police'?150:40,was==='police'?'Cop down':'Driver down');if(g.level)g.heat+=was==='police'?1.2:.6
+ g.emit('driverdown',{was})
 }
 // the nearest car a crew member on foot could get into (and its driver kicked out)
 export function carNear(g,w){

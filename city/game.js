@@ -48,7 +48,7 @@ export class Getaway{
   else if(a.v>9.5){
    // a dive out at speed: you go tumbling with some of its speed (and some scrapes); it rolls on without you
    w.vx=a.vx*.5;w.vy=a.vy*.5;w.z=.05;w.vz=2.5+a.v*.05;w.down=.5+Math.min(.9,a.v*.025);w.inv=1.5
-   w.hp=Math.max(1,w.hp-Math.max(0,(a.v-12)*1.2));a.coast=2.5
+   w.hp=Math.max(1,w.hp-Math.max(0,(a.v-12)*1.2));a.coast=2.5;a.coastTurn=a.coastGas=0
   }
   a.who='parked';a.parked=true;a.ctrl={turn:0,gas:0,brake:1,lock:true};a.rider=null
   q.car=null;q.walker=w;q.capture=0
@@ -257,7 +257,7 @@ export class Getaway{
    if(q.car)q.car.ctrl=cmd
   }
   for(let a of this.cars){
-   if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:0,gas:0,brake:0}}
+   if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    const cls=a.p.cls,ground=w.surface(a.x,a.y)
    // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)

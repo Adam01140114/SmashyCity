@@ -312,7 +312,9 @@ addEventListener('keydown',e=>{
  }
  if(['Space','Enter'].includes(code)&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyQ','KeyJ','Enter','ShiftRight','Slash','ControlRight'].includes(code)){
-  e.preventDefault();keys.add(code);if(!e.repeat){taps.add(code);init();if(code!=='Enter'||!running)launch()}return
+  e.preventDefault();keys.add(code);if(!e.repeat){taps.add(code);init();if(code!=='Enter'||!running)launch()}
+  // (keys: player 2's own keys in split screen; otherwise this computer's player)
+  lastUsed[net.role==='guest'?1:!net.role&&g.players.length>1&&Object.values(KEYMAP[1]).flat().includes(code)?1:0]='key';return
  }
  if(e.repeat)return
  if(code==='Tab'){e.preventDefault();if(mapDlg.open)closeMap();else openMap(0);return}
@@ -387,7 +389,6 @@ function control(i,split,pi=i){
  if(pad){
   if(menu.open||crew.open||mapDlg.open)padMenu(i,pad,press,btn)
   else if(press(9))pause()
-  else if(press(3)&&net.role!=='guest')play(true)
   else if(press(2))view()
   else if(press(8))openMap(pi)
   previous[i]=pad.buttons.map(b=>b.pressed)
@@ -401,7 +402,9 @@ function control(i,split,pi=i){
  const q=g.players[pi],walking=!!q?.walker,LK=looks[pi]
  let steer=Number(R)-Number(L)+sx+btn(15)-btn(14)
  let brake=Dn?1:btn(6),throttle=Up?1:btn(7),hand=any(K.hand)||solo&&on('ShiftRight')||btn(0)>.5
- const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(1)>.5
+ // (get in and out: E (Enter for player 2), or the top face button - triangle, Y, or X on a Nintendo controller)
+ const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(3)>.5
+ if(pad&&(pad.buttons.some(b=>b.pressed)||pad.axes.some(v=>Math.abs(v)>.45)))lastUsed[pi]='pad'
  let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire)
  if(walking){
   // on foot, behind your shoulder: the mouse (or the right stick) turns your head and aims; WASD (the left stick)
@@ -422,6 +425,13 @@ function control(i,split,pi=i){
 // on the others the bottom one. The d-pad or the stick moves; Start starts (or resumes).
 const nintendo=id=>/057e|nintendo|pro controller|joy-?con/i.test(id||'')
 const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
+// the button to show a player for getting in and out: their gamepad's top button if that's what they last used
+const lastUsed=['key','key']
+function actKey(pi){
+ const local=net.role==='guest'?0:pi,pad=pads[local]
+ if(pad&&lastUsed[pi]==='pad')return /054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(pad.id)&&!/xbox|xinput/i.test(pad.id)?'△':nintendo(pad.id)?'X':'Y'
+ return local===0?'E':'Enter'
+}
 function padMenu(i,pad,press,btn){
  const nin=nintendo(pad.id),e={ok:press(nin?1:0),back:press(nin?0:1),start:press(9),x:press(nin?3:2),y:press(nin?2:3),dx:(press(15)?1:0)-(press(14)?1:0),dy:(press(13)?1:0)-(press(12)?1:0)}
  const ax=pad.axes[0]||0,ay=pad.axes[1]||0,sx=Math.abs(ax)>.6?Math.sign(ax):0,sy=Math.abs(ay)>.6?Math.sign(ay):0,st=stickRep[i]||(stickRep[i]={t:0,dir:''})
@@ -522,9 +532,7 @@ function phud(el,q,v){
  el.querySelector('i').style.background=hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442'
  // what E does here
  let tip=''
- if(!q.out&&walking){const a=carNear(g,b),cl=a?.p.cls,what=cl==='car'?'car':a?.p.label.toLowerCase()
-  tip=a?(q.idx||net.role==='guest'?'Enter / B':'E')+': '+(a.who==='police'?'steal the police car':a.who==='parked'?'take the '+what:cl==='car'?'carjack':'steal the '+what):''}
- else if(!q.out&&b.v<1.5&&b.z<.3&&g.t>2)tip=(q.idx&&!net.role?'Enter / B':'E')+': get out'
+ if(!q.out&&!walking&&b.v<1.5&&b.z<.3&&g.t>2)tip='Press '+actKey(q.idx)+' to get out'
  // downed, or picking a friend up
  if(q.down)tip='Down! '+(q.down.rev>.05?'Getting back up… '+Math.round(q.down.rev/2.5*100)+'%':'A friend can revive you · '+Math.ceil(q.down.left)+' s')
  const low=g.players.find(o=>o.down&&o!==q)
@@ -601,6 +609,16 @@ function frame(now){
  if(solid.length){
   third.resize(city.w,city.h);third.clear()
   for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,{...v,nav:navs[v.q.idx]},v.q,LK,age,elapsed)}
+ }
+ for(let i=0;i<2;i++){
+  const v=solid.find(v=>v.i===i),el=$('enter'+i),q=v?.q,a=q&&!q.down&&carNear(g,q.walker),at=a&&(looks[q.idx]?.blend??1)>.9&&third.project(i,a.x,a.y,(a.z||0)+(a.p.cls==='heli'?3.6:a.p.cls==='plane'?2.6:2.3))
+  el.hidden=!at
+  if(at){
+   const what=a.who==='police'?'steal the police car':a.p.cls==='car'?'enter':a.p.cls==='bike'?'ride':a.p.cls==='boat'?'board':'fly'
+   const txt='Press <kbd>'+actKey(q.idx)+'</kbd> to '+what;if(el.innerHTML!==txt)el.innerHTML=txt
+   // over the car, but kept inside this player's view (a car at the edge of the screen)
+   const half=el.offsetWidth/2/(el.parentElement.clientWidth||1)*100,x0=v.x0/city.w*100,x1=(v.x0+v.w)/city.w*100,y0=v.y0/city.h*100
+   el.style.left=clamp(at[0]/city.w*100,x0+half+.8,x1-half-.8)+'%';el.style.top=Math.max(y0+14,at[1]/city.h*100)+'%'}
  }
  for(let i=0;i<2;i++){
   const v=solid.find(v=>v.i===i),el=$('cross'+i);el.hidden=!v||(looks[v?.q.idx]?.blend??1)<.9

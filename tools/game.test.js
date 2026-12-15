@@ -173,7 +173,49 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => { window.__pads[0].id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'; });
     await tap(9); await tap(0);
     check('a Nintendo controller: buttons by their letters (B, the bottom one, goes back)', await ev(() => !document.getElementById('menu').open));
+    // triangle (the top button) gets in and out - it used to restart the run. (On a plain road inland, away from the bay.)
+    const spot = await ev(() => { const g = window.SC.g, w = g.world;
+      for (let i = 2; i < 40; i++) { if (i % 9 === 0) continue; const x = i * 48; for (let y = 60; y < 400; y += 48) { let ok = true; for (let d = -8; d < 40; d += 2) if (w.surface(x, y + d) !== 'road') ok = false; if (ok) return { x, y }; } } return null; });
+    await ev((S) => { const g = window.SC.g, q = g.players[0], b = q.car || q.walker; b.x = S.x; b.y = S.y; if (q.car) { b.a = 0; b.vx = b.vy = b.v = b.forward = 0; }
+      window.SC.looks[0].yaw = 0; g.cars = g.cars.filter((c) => c.who !== 'police' && (c === q.car || Math.hypot(c.x - S.x, c.y - S.y) > 40)); g.level = 0;
+      window.__pads[0].id = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'; }, spot);
+    await H.sleep(300);
+    if (await ev(() => !!window.SC.g.players[0].car)) await tap(3);
+    const run0 = await ev(() => window.SC.g.t); await H.sleep(500);
+    check('triangle gets out of the car (and doesn\'t restart the run)', await ev((t0) => !!window.SC.g.players[0].walker && window.SC.g.t > t0, run0), spot);
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.who === 'parked' && c.p.cls === 'car') || g.cars.find((c) => c.p.cls === 'car' && c.who === 'traffic'); window.SC.looks[0].yaw = 0; Object.assign(a, { x: w.x, y: w.y + 3.2, a: 0, vx: 0, vy: 0, v: 0, who: 'parked', parked: true }); });
+    await H.sleep(600);
+    const tip = await ev(() => { const e = document.getElementById('enter0'); return e.hidden ? '' : e.textContent; });
+    check('...a car near you says "Press △ to enter" over it (the button of what you\'re playing with)', /^Press △ to enter$/.test(tip), tip);
+    await tap(3); await H.sleep(300);
+    check('...triangle gets in', await ev(() => !!window.SC.g.players[0].car && document.getElementById('enter0').hidden));
     await ev(() => { window.SC.navs[0].clear(); delete window.__pads; navigator.getGamepads = Navigator.prototype.getGamepads.bind(navigator); });
+
+    console.log('Shooting the driver');
+    await ev((S) => { const g = window.SC.g, q = g.players[0], b = q.car || q.walker; b.x = S.x; b.y = S.y; if (q.car) { b.a = 0; b.vx = b.vy = b.v = b.forward = 0; }
+      window.SC.looks[0].yaw = 0; g.cars = g.cars.filter((c) => c.who !== 'police' && (c === q.car || Math.hypot(c.x - S.x, c.y - S.y) > 40)); g.level = 0; }, spot);
+    await H.sleep(300);
+    if (await ev(() => !!window.SC.g.players[0].car)) { await page.keyboard.press('KeyE'); await H.sleep(500); }
+    await page.keyboard.down('KeyW'); await page.keyboard.up('KeyW'); await H.sleep(300);
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.who === 'parked' && c.p.cls === 'car') || g.cars.find((c) => c.p.cls === 'car' && c.who === 'traffic'); window.SC.looks[0].yaw = 0; Object.assign(a, { x: w.x, y: w.y + 3.2, a: 0, vx: 0, vy: 0, v: 0, who: 'parked', parked: true }); });
+    await H.sleep(600);
+    const kt = await ev(() => { const e = document.getElementById('enter0'); return e.hidden ? '' : e.textContent; });
+    check('...on the keyboard the car says "Press E to ..."', /Press E to/.test(kt), kt);
+    const sh = await ev(async () => {
+      const W = await import('./city/walker.js'), g = window.SC.g, w = g.players[0].walker, yaw = -window.SC.looks[0].yaw, sx = Math.sin(yaw), sy = Math.cos(yaw);
+      const a = g.cars.find((c) => c.who === 'traffic' && c.p.cls === 'car');
+      for (const c of g.cars) if (c !== a && c !== g.players[0].car && Math.hypot(c.x - w.x, c.y - w.y) < 30) c.x += 200;
+      Object.assign(a, { x: w.x + sx * 14, y: w.y + sy * 14, a: yaw + Math.PI, vx: -sx * 6, vy: -sy * 6, v: 6, who: 'traffic', parked: false });
+      let shots = 0; while (a.who === 'traffic' && shots < 25) { W.shoot(g, w, yaw); shots++; }
+      return { id: a.id, who: a.who, shots, glass: a.glass, coast: a.coast };
+    });
+    check('shooting through the windscreen cracks it and can kill the driver (the car\'s anyone\'s then)', sh.who === 'parked' && sh.glass > .5 && sh.coast > 0, sh);
+    await H.sleep(3500);
+    const st = await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id); return a ? { v: +a.v.toFixed(2), who: a.who } : null; }, sh.id);
+    check('...it swerves off and rolls to a stop, empty', st && st.v < 1 && st.who === 'parked', st);
+    await ev(() => { const a = window.SC.g.cars.find((c) => c.who === 'parked' && c.p.cls === 'car'), w = window.SC.g.players[0].walker; if (a && w) { w.x = a.x + 2.5; w.y = a.y; } });
+    await H.sleep(300); await page.keyboard.press('KeyE'); await H.sleep(500);
+    check('...and you can take it', await ev(() => !!window.SC.g.players[0].car));
 
     console.log('Split screen');
     await ev(() => window.SC.pick()); await H.sleep(300);

@@ -44,6 +44,13 @@ export class Model{
   c.transform(this.u*r,this.ax*r,flat?-this.v*r:0,(flat?-this.ay:this.lift)*r,this.u*x+this.v*y,this.ax*x+this.ay*y-z*this.lift)
   c.fillStyle=col;c.font='700 60px Mont,Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,0,0,width/r);c.restore()
  }
+ // where a car's glass is (the same numbers as auto's cabin): for the cracks, here and in city/third.js
+ static glass(a){
+  const {w,l,kind}=a.p,tall=kind==='van',pickup=kind==='pickup'||kind==='truck',sport=kind==='sport'
+  const r=kind==='truck'?.61:tall?.48:.42,top=r-.16+(tall?1.05:pickup||kind==='suv'?.93:sport?.69:.79),cab=tall?1.23:pickup?.82:sport?.59:.73
+  const length=l*(tall?.898:pickup?.41:kind==='suv'?.726:sport?.51:.59),cy=l*(tall?-.025:pickup?.18:sport?-.046:-.025)
+  return {w:w*.93,top,cab,front:cy+length/2,back:cy-length/2,cy,length}
+ }
  auto(a,t,detail=true){
   const cls=a.p.cls
   if(cls==='bike')return this.moto(a,t,detail)
@@ -70,7 +77,12 @@ export class Model{
   for(let j of [-1,1])wheel(j,side)
   if(pickup){B(0,-l*.284,top,w*.83,l*.383,.071,ink);for(let i=-2;i<=2;i++)B(i*.34,-l*.284,top+.076,.18,l*.33,.052,'#44516a')}
   const roof=cop&&a.model!=='disco'?white:col
-  B(0,cy,top,w*.93,length,cab,glass)
+  B(0,cy,top,w*.93,length,cab,a.glass>.3?'#6f93ab':glass)
+  if(a.glass>0){
+   // the cracks: lines out from where the shots went in, more of them the more it's been hit
+   const f=cy+length*.5+.02,n=2+Math.round(a.glass*5),zc=top+cab*.5
+   for(let k=0;k<n;k++){const ang=k*2.4+(parseInt(a.id)||0),rr=.25+(k%3)*.12;this.line('#eef9ff',.045,Math.cos(ang)*.12,f,zc,Math.cos(ang)*w*rr*1.4,f,zc+Math.sin(ang)*cab*rr*1.5)}
+  }
   if(tall){B(0,cy-l*.13,top,w*.95,length*.72,cab,roof)}
   B(0,cy,top+cab,w*.95,length,.133,roof)
   if(!tall)for(let j of [-1,1])B(side*w*.465,cy+j*length*.47,top,.068,.125,cab,roof)
