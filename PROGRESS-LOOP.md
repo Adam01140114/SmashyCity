@@ -9,7 +9,7 @@ looked at), pushes to main, runs `sh tools/refresh-live.sh`, rebuilds the Adam A
 2. [x] 3D driving view (0dadd88, default b028e3b) - the foundation for real elevation (see the decision below)
 3. [~] Terrain overhaul - PLAN-TERRAIN.md (v1 80e8657, sea level f35ad3a; mountains/cliffs/tunnels later)
 4. [x] (f35ad3a) The map menu as a real 3D geographic map of the area; move about / zoom with the sticks (owner, Dec 15)
-5. [ ] Road network overhaul - PLAN-ROADS.md
+5. [~] Road network overhaul - PLAN-ROADS.md (R1 expressways + ocean bridges 5ec40d9; R2 roundabouts/avenues/crescents next commit; R3 mountain roads + tunnels and R4 signage/lanes later)
 6. [ ] PLAN-WORLD stage 2: go inside buildings and pyramids, cops on foot follow you in, police dogs
 7. [ ] PLAN-WORLD stage 3: skyscrapers with elevators and stairs, cops follow you up
 
@@ -101,3 +101,12 @@ side by side in screenshots.
   (polylines per chunk; items clear of them; triangular lots), traffic keeps to the grid for now.
 - R3 mountain roads: switchbacks/tunnels in the snow + volcano biomes; cuts/embankments.
 - R4 highway traffic + police that use the ramps; signage and markings.
+
+- Iteration 5: f35ad3a pushed (3D map). R1 stacked roads pushed 5ec40d9 (roads.js: span decks with absolute heights,
+  a.floor in physics.js/walker.js, guards with z0, deckFloor, expressway corridors i=4 mod 18 in city regions, ocean
+  bridges on row 9 of each ocean, traffic/police onDeck spawns + hw lanes, cops off-level >5 s removed, clear() z-aware,
+  cutaway focus at gnd+z). R2 street patterns (roads.js overlays: roundabouts 1 in 10 town crossroads with an island
+  + 2 col blocks, traffic circulates anticlockwise (traffic.js civil a.rb); diagonal avenues i-j=0 / i+j=8 mod 16;
+  crescents/cul-de-sacs in suburbs; painted by paintOver into ground tiles (key += sig), surface via overAt, maps
+  draw them; the start blocks i -2..1, j -3..1 stay plain). Next: PLAN-WORLD stage 2 (the owner's own words: open
+  doors, go inside buildings/pyramids, cop dogs follow) before more road/terrain refinement.

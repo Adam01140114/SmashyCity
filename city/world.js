@@ -465,6 +465,7 @@ export class World{
   for(let [k,b] of this.chunks)if(cells.every(([i,j])=>Math.abs(b.i-i)>3||Math.abs(b.j-j)>3)){
    for(let o of b.items)if(!o.gone)this.place(o,true)
    this.chunks.delete(k)
+   if(b.insides)for(const [id,r] of this.insides)if(r.o.owner===b.id)this.insides.delete(id)
   }
   for(const [i,j] of cells)for(let u=i-3;u<=i+3;u++)for(let v=j-3;v<=j+3;v++){
    if(this.chunks.has(u+','+v))continue

@@ -13,7 +13,7 @@ const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canv
  for(const r of [14,30]){c.beginPath();for(let k=0;k<=12;k++){const a=k/12*6.283;c.lineTo(64+Math.cos(a)*r*(1+.2*Math.sin(k*3)),64+Math.sin(a)*r)}c.stroke()}
  return new window.THREE.CanvasTexture(el)})())
 import {ground} from './ground.js'
-import {fighter,pose} from './crew.js'
+import {fighter,pose,officer,k9,k9pose} from './crew.js'
 import {B as CHUNK} from './world.js'
 import {grid,ground as groundAt,TERRAIN} from './terrain.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
@@ -53,7 +53,7 @@ class Mesher extends Model{
  }
 }
 // the 2D view's glows (scene.js lights): a soft round spot in a colour, as a texture
-const GLOWS={red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439',green:'#2bff6a'},glowTex={}
+const GLOWS={lamp:'#ffc46a',red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439',green:'#2bff6a'},glowTex={}
 function glowOf(key){
  if(glowTex[key])return glowTex[key]
  const el=document.createElement('canvas');el.width=el.height=96;const c=el.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48),k=GLOWS[key]
@@ -124,7 +124,7 @@ export class Third{
    // (on the ground at its middle; something solid and wide stands level on its highest corner, a stone foundation
    //  under it down to the lowest - terrain.js)
    let z=this.gnd(o.x,o.y)
-   if(o.block&&o.w*o.l>6&&!FLATS.includes(o.type)){
+   if(o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
     const hs=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>this.gnd(o.x+a*o.w/2,o.y+c*o.l/2)),hi=Math.max(...hs),lo=Math.min(...hs)
     if(hi-lo>.15){m.ox=o.x;m.oy=o.y;m.oz=lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,hi-lo+.1,'#9b9486')}
     z=hi
@@ -138,7 +138,12 @@ export class Third{
   for(const o of b.items)if(!o.gone&&(o.type==='coin'||o.type==='repair')){
    if(o.type==='coin'&&!this.cashGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.cash(0);this.cashGeo=m.geometry()}
    const g=o.type==='coin'?new T.Mesh(this.cashGeo,this.flat):new T.Mesh(new T.BoxGeometry(1.4,.9,1.2),new T.MeshBasicMaterial({color:0xee4341}))
-   g.position.set(o.x,this.gnd(o.x,o.y)+(o.type==='coin'?.45:1),-o.y);g.userData.spin=o.type==='coin';g.userData.base=g.position.y-(o.type==='coin'?.45:1);group.add(g)
+   g.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+(o.type==='coin'?.45:1),-o.y);g.userData.spin=o.type==='coin';g.userData.base=g.position.y-(o.type==='coin'?.45:1);group.add(g)
+  }
+  // the lamps and torches inside buildings (inside.js): a soft glow round each
+  for(const o of b.items)if(o.type==='iglow'&&!o.gone){
+   const s=new T.Sprite(this.lampMat||(this.lampMat=new T.SpriteMaterial({map:glowOf('lamp'),transparent:true,depthWrite:false,opacity:.75})))
+   s.scale.set(2.6,2.6,1);s.position.set(o.x,this.gnd(o.x,o.y)+o.base+o.z,-o.y);group.add(s)
   }
   this.scene.add(group)
   e={group,items,ver};this.chunks.set(b.id,e);return e
@@ -148,7 +153,7 @@ export class Third{
  shadowsOf(b){
   const P=[],add=pts=>{for(let i=1;i+1<pts.length;i++)P.push(...pts[0],...pts[i],...pts[i+1])},at=(x,y)=>[x,this.gnd(x,y)+.06,-y],group=new T.Group
   for(const o of b.items){
-   if(o.gone||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type)||o.type==='col'&&o.h<2)continue
+   if(o.gone||o.inner||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type)||o.type==='col'&&o.h<2)continue
    // (a deck up in the air - roads.js: its own shape on the ground, off toward the sun's far side by its height)
    if(o.type==='span'){const H=(o.a0+o.a1)/2-o.g,dx=H*.66,dy=-H*.31,x=o.w/2,y=o.l/2;add([at(o.x-x+dx,o.y-y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x+x+dx,o.y+y+dy),at(o.x-x+dx,o.y+y+dy)]);continue}
    if(o.type==='coin'||o.type==='repair'){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+.26+Math.cos(a)*.79,o.y+.22+Math.sin(a)*.39))}add(e);continue}
@@ -175,7 +180,7 @@ export class Third{
   return m
  }
  // what changed on a chunk since it was built: things broken, things knocked somewhere else
- ver(b){let n=0;for(const o of b.items)n+=(o.gone?1:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
+ ver(b){let n=b.items.length*100003;for(const o of b.items)n+=(o.gone?1:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
  groundOf(b){
   const key=(b.key||b.zone)+(b.coast?'c':'')+(b.rural?'r':'')
   let tex=this.grounds.get(key)
@@ -296,6 +301,15 @@ export class Third{
    f.group.visible=!(w&&w.inv>0&&!w.downed&&Math.sin(t*40)>0)
   }
   for(const [k,f] of this.fighters)if(!crew.has(k)){this.scene.remove(f.group);this.fighters.delete(k)}
+  // the police on foot (foot.js): officers and their dogs
+  const fm=this.footM||(this.footM=new Map),onFoot=new Set
+  for(const f of g.foot||[]){
+   onFoot.add(f.id);let m=fm.get(f.id)
+   if(!m){m=f.kind==='dog'?k9():officer();m.group.scale.setScalar(f.kind==='dog'?1.15:1.12);fm.set(f.id,m);this.scene.add(m.group)}
+   m.group.position.set(f.x,this.gnd(f.x,f.y)+f.z,-f.y);m.group.rotation.set(0,-f.a,f.down>0?1.3:0)
+   if(f.kind==='dog')k9pose(m,f.phase,f.moving);else pose(m,f.phase,f.moving)
+  }
+  for(const [id,m] of fm)if(!onFoot.has(id)){this.scene.remove(m.group);fm.delete(id)}
   // shots: tracers from the gun to what they hit
   // the 2D view's particles (game.js spray: sparks, dust, smoke, embers): little boxes in one instanced mesh, shrinking
   // as they fade (three r128: colour every slot once while count is the whole capacity, then change count)
@@ -392,15 +406,18 @@ export class Third{
   // (under a parachute: further back and a little higher, to see the canopy over you and the ground coming up)
   const chute=!!(w.chute&&w.z>0)
   const pivot=new T.Vector3(w.x,this.gnd(w.x,w.y)+(w.z||0)+1.9+(w.down>0?.8:chute?1.6:0),-w.y)
-  const dist=w.down>0?5.5:chute?9:4.4,side=w.down>0||chute?0:1.25
+  // (inside a building - inside.js: a bit closer in, a bit over the shoulder)
+  const dist=w.down>0?5.5:chute?9:w.inside?3.3:4.4,side=w.down>0||chute?0:w.inside?.75:1.25
   const want=pivot.clone().addScaledVector(dir,-dist).addScaledVector(right,side)
   // keep the camera out of the buildings: pull it in toward the pivot
   const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)
   for(let d=.4;d<len;d+=.3){
    const x=pivot.x+step.x*d,y=-(pivot.z+step.z*d),z=pivot.y+step.y*d
-   if(g.world.near(x,y,.6).some(o=>o.block&&z<o.h&&Math.abs(x-o.x)<o.w/2+.25&&Math.abs(y-o.y)<o.l/2+.25)){want.copy(pivot).addScaledVector(step,Math.max(.4,d-.35));break}
+   const zr=z-this.gnd(x,y)
+   const pad=w.inside?.5:.25
+   if(g.world.near(x,y,.9).some(o=>o.block&&zr<o.h+.2&&zr>(o.z0||0)-.2&&Math.abs(x-o.x)<o.w/2+pad&&Math.abs(y-o.y)<o.l/2+pad)){want.copy(pivot).addScaledVector(step,Math.max(.4,d-.35));break}
   }
-  if(want.y<.4)want.y=.4
+  const fy=this.gnd(w.x,w.y)+(w.floor||0)+.4;if(want.y<fy)want.y=fy
   // the swoop from the car view down behind your shoulder (look.blend: 0 high above, 1 behind you)
   const b=look.blend??1,e=b*b*(3-2*b)
   if(e<1){
@@ -415,6 +432,10 @@ export class Third{
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
+  // (the camera pushed right up behind you by a wall: you'd fill the view - hidden for this view while it is)
+  const f=this.fighters.get(q.idx+'|'+q.ch+'|'+q.pal),was=f?.group.visible
+  if(f&&cam.position.distanceTo(pivot)<1.25)f.group.visible=false
   gl.render(this.scene,cam)
+  if(f)f.group.visible=was
  }
 }

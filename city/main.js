@@ -9,6 +9,7 @@ import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {Nav,MapScreen,dist} from './nav.js'
 import {Map3D} from './map3d.js'
+import {doorNear,exitNear,roomAt} from './inside.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
@@ -71,6 +72,8 @@ function mix(){
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
 function events(kind,d){
  net.event(kind,d)
+ // (through a door: facing the way you went - in, or away from the building)
+ if(kind==='door'&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12}}
  if((kind==='exit'||kind==='bail')&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12;LK.blend=0}}
  if(kind==='enter'&&d.q){city.cams[d.q.idx]={};if(document.pointerLockElement)document.exitPointerLock()}
  // a friend down: everyone else gets the way to them on their minimap
@@ -596,12 +599,15 @@ function phud(el,q,v){
  if(!q.down&&low&&!q.out){const lb=low.walker,d=lb?Math.hypot(lb.x-b.x,lb.y-b.y):0;tip=low.down.helper===q.idx?'Reviving P'+(low.idx+1)+'… '+Math.round(low.down.rev/2.5*100)+'%':'P'+(low.idx+1)+' is down '+dist(d)+' away: stay beside them to revive'}
  // on foot: sprinting, out of breath, or (the first few seconds out of a car, till you've tried it) how to sprint
  const w=walking&&!q.out&&!q.down?q.walker:null
+ // (by a building's door: in; inside, by the way out: out - inside.js)
+ if(w&&!tip){const r=exitNear(g,w);if(r)tip='Press '+actKey(q.idx)+' to go out';else if(!carNear(g,w)&&doorNear(g,w))tip='Press '+actKey(q.idx)+' to go in'}
  if(w&&!tip){
   if(w!==q.hintW){q.hintW=w;q.hintT=g.t}
   if(w.chute&&w.z>0)tip='Parachute open · steer it down'
   else if(w.sprint){tip='Sprinting · '+Math.ceil(w.stam)+' s left';q.sprinted=true}
   else if(w.tired)tip='Out of breath…'
   else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip='Press '+sprintKey(q.idx)+' to sprint'
+  else if(w.inside)tip=w.inside.rooms[roomAt(w.inside,w.x,w.y)]?.name||''
  }
  const bar=el.querySelector('u'),show=!!w&&(w.sprint||(w.stam??SPRINT)<SPRINT-.05);if(bar.hidden===show)bar.hidden=!show
  if(show){const i=bar.firstChild;i.style.transform='scaleX('+clamp((w.stam??SPRINT)/SPRINT,0,1).toFixed(3)+')';i.style.background=w.tired?'#ff7a45':'#ffd23a'}

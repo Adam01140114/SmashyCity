@@ -46,13 +46,14 @@ export const deckAt=(o,x,y)=>o.a0+(o.a1-o.a0)*Math.min(1,Math.max(0,o.ax==='x'?(
 // the floor under a body (cars, walkers): the highest deck surface at most `step` above it (z: height above the
 // ground G), as a height above the ground - 0 when it's on no deck. Also its slope, for how a car sits on it.
 export function deckFloor(near,a,G,step=.7){
- let f=0,deck=null
+ let f=-Infinity,deck=null;const z=a.z||0
  for(const o of near){
   if(o.type!=='span'||o.gone||Math.abs(a.x-o.x)>o.w/2||Math.abs(a.y-o.y)>o.l/2)continue
   const s=deckAt(o,a.x,a.y)-G
-  if(s<=(a.z||0)+step&&s>f){f=s;deck=o}
+  if(s<=z+step&&s>=z-3&&s>f){f=s;deck=o}
  }
- return [f,deck]
+ // (no deck: the ground - unless it's one of the decks in the ground's place, an inside's floor: inside.js)
+ return deck&&(f>0||deck.floor)?[f,deck]:[0,null]
 }
 // the decks, railings, piers, ramps and signs in chunk (i, j) (appended to what the chunk already has; whatever stood
 // where they go is cleared away)

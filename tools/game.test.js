@@ -383,6 +383,82 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       check('...and in the suburbs, crescents and cul-de-sacs off the streets', cr.lines > 0, { at: pat.cr, ...cr });
     }
 
+    console.log('Going inside');
+    {
+      const find = (kind) => ev(async (kind) => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
+        for (let r = 0; r < 40; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const o = W.generate(s, i, j).items.find((o) => o.type === kind); if (o) return { x: o.x, y: o.y, w: o.w, l: o.l, id: o.id }; }
+        return null; }, kind);
+      // on foot by a house's wall
+      const house = await find('house');
+      await ev(async (b) => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; g.level = 0; g.heat = 0; for (const c of g.cars) if (c.who === 'police') c.remove = true;
+        if (!q.car) { const a = P.car(9977, 'parked', 'sedan', b.x + 6, b.y - b.l / 2 - 6, 0, 0); g.cars.push(a); g.board(q, a); }
+        Object.assign(q.car, { x: b.x + 6, y: b.y - b.l / 2 - 6, vx: 0, vy: 0, v: 0, z: 0, gx: undefined }); }, house);
+      await H.sleep(1200); await page.keyboard.press('KeyE'); await H.sleep(700);
+      await ev((b) => { const w = window.SC.g.players[0].walker; Object.assign(w, { x: b.x, y: b.y - b.l / 2 - .8, vx: 0, vy: 0, gx: undefined }); }, house); await H.sleep(500);
+      const tipIn = await ev(() => [...document.querySelectorAll('small')].map((e) => e.textContent).join('|'));
+      await page.keyboard.press('KeyE'); await H.sleep(900);
+      const inn = await ev(() => { const w = window.SC.g.players[0].walker; return w && { inside: w.inside?.kind, z: Math.round(w.z), floor: Math.round(w.floor), rooms: w.inside?.rooms.map((r) => r.name) }; });
+      await H.shot(page, 'test-inside-house');
+      check('by a building on foot: "Press E to go in" - and in you go (its rooms, built under it)', /to go in/.test(tipIn) && inn?.inside === 'home' && inn.z < -200 && inn.z === inn.floor && inn.rooms.length === 3, { tipIn, ...inn });
+      // its walls hold you in: run at the north wall of the living room for a while
+      await page.keyboard.down('KeyW'); await H.sleep(2200); await page.keyboard.up('KeyW');
+      const held = await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside; return { inside: !!r, y: +w.y.toFixed(1), z: Math.round(w.z), floor: Math.round(w.floor), maxY: Math.max(...r.rooms.map((k) => k.y1)) }; });
+      check('...inside, you stay on its floor and its walls hold you in', held.inside && held.y < held.maxY + .1 && held.z === held.floor, held);
+      // cash inside: pick it up
+      const cash = await ev(() => new Promise((res) => { const g = window.SC.g, w = g.players[0].walker, c0 = g.coins, o = w.inside.items.find((o) => o.type === 'coin' && !o.gone);
+        Object.assign(w, { x: o.x, y: o.y + .4, vx: 0, vy: 0 }); setTimeout(() => res({ before: c0, after: g.coins, z: +(o.z).toFixed(0) }), 500); }));
+      check('...there is cash to find inside', cash.after > cash.before, cash);
+      // and out by the door you came in
+      await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside; Object.assign(w, { x: r.exit.x, y: r.exit.y + .3, vx: 0, vy: 0 }); }); await H.sleep(400);
+      const tipOut = await ev(() => [...document.querySelectorAll('small')].map((e) => e.textContent).join('|'));
+      await page.keyboard.press('KeyE'); await H.sleep(700);
+      const out = await ev((b) => { const w = window.SC.g.players[0].walker; return { inside: !!w.inside, z: +w.z.toFixed(2), d: +Math.hypot(w.x - b.x, w.y - (b.y - b.l / 2 - .8)).toFixed(1) }; }, house);
+      check('...and "Press E to go out" by its door: back outside where you went in', /to go out/.test(tipOut) && !out.inside && out.z < .2 && out.d < 1.5, { tipOut, ...out });
+      // a pyramid: corridors down to a treasure chamber
+      const pyr = await find('pyramid');
+      if (pyr) {
+        await ev((b) => { const g = window.SC.g, w = g.players[0].walker; Object.assign(w, { x: b.x, y: b.y - b.l / 2 - .8, vx: 0, vy: 0, z: 0, gx: undefined }); }, pyr); await H.sleep(1500);
+        await page.keyboard.press('KeyE'); await H.sleep(900);
+        const tomb = await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside; return r && { kind: r.kind, rooms: r.rooms.map((k) => k.name), cash: r.items.filter((o) => o.type === 'coin').length, torches: r.items.filter((o) => o.type === 'iglow').length }; });
+        await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside, t = r.rooms[r.rooms.length - 1]; Object.assign(w, { x: (t.x0 + t.x1) / 2 - 3, y: (t.y0 + t.y1) / 2 + 2, vx: 0, vy: 0 }); window.SC.looks[0].yaw = -Math.PI / 2; }); await H.sleep(700);
+        await H.shot(page, 'test-inside-pyramid');
+        check('...a pyramid: torch-lit passages down to a treasure chamber full of gold and cash', tomb?.kind === 'tomb' && tomb.rooms.includes('Treasure chamber') && tomb.cash >= 5 && tomb.torches >= 6, tomb);
+        await ev(() => { const g = window.SC.g; g.leave(g.players[0]); }); await H.sleep(300);
+      }
+      // a hospital's beds mend you
+      const hos = await find('hospital');
+      if (hos) {
+        await ev((b) => { const g = window.SC.g, w = g.players[0].walker; Object.assign(w, { x: b.x, y: b.y - b.l / 2 - .8, vx: 0, vy: 0, z: 0, gx: undefined }); }, hos); await H.sleep(1500);
+        await page.keyboard.press('KeyE'); await H.sleep(800);
+        const mend = await ev(() => new Promise((res) => { const w = window.SC.g.players[0].walker, r = w.inside, bed = r.beds[0]; w.hp = w.maxHp * .4; const h0 = w.hp;
+          Object.assign(w, { x: bed.x, y: bed.y - 1.6, vx: 0, vy: 0 }); setTimeout(() => res({ kind: r.kind, h0: Math.round(h0), h1: Math.round(w.hp) }), 1500); }));
+        check('...a hospital: stand by a bed and you mend', mend.kind === 'hospital' && mend.h1 > mend.h0 + 15, mend);
+        await ev(() => { const g = window.SC.g; g.leave(g.players[0]); }); await H.sleep(300);
+      }
+      // the police on foot: wanted, on foot, a K9 police car pulls up - an officer and a dog get out and come for you
+      await ev((b) => { const g = window.SC.g, w = g.players[0].walker; Object.assign(w, { x: b.x + 2, y: b.y - b.l / 2 - 9, vx: 0, vy: 0, z: 0, down: 0, gx: undefined }); w.hp = w.maxHp; g.foot = []; }, house);
+      await H.sleep(1200);
+      await ev(() => { window.__nb = setInterval(() => { const g = window.SC.g; for (const q of g.players) q.capture = Math.min(q.capture, .5); }, 50);
+        const g = window.SC.g, w = g.players[0].walker; g.level = 3; g.heat = 120; const a = g.traffic.add('patrol', w.x + 15, w.y - 5, -Math.PI / 2, 3); if (a) { a.k9 = true; a.v = 2; a.vx = -2; a.vy = 0; } });
+      let pol = null; for (let k = 0; k < 20; k++) { await H.sleep(250); pol = await ev(() => { const g = window.SC.g, w = g.players[0].walker; return { cops: g.foot.filter((f) => f.kind === 'cop').length, dogs: g.foot.filter((f) => f.kind === 'dog').length, near: Math.min(99, ...g.foot.map((f) => Math.hypot(f.x - w.x, f.y - w.y))), cap: g.players[0].capture, down: w.down > 0 || w.hp < w.maxHp }; }); if (pol.cops && pol.dogs && pol.near < 1.6) break; }
+      await H.shot(page, 'test-police-on-foot');
+      check('the police on foot: out of a K9 car an officer and a dog run you down (the dog knocks you over, the officer holds you)', pol.cops >= 1 && pol.dogs >= 1 && pol.near < 1.6 && (pol.cap > 0 || pol.down), pol);
+      // into the house: they come in after you, room to room
+      await ev((b) => { const g = window.SC.g, w = g.players[0].walker; Object.assign(w, { x: b.x, y: b.y - b.l / 2 - .8, vx: 0, vy: 0, down: 0, gx: undefined }); }, house); await H.sleep(200);
+      await page.keyboard.press('KeyE'); await H.sleep(300);
+      let follow = 0; for (let k = 0; k < 30 && follow < 1; k++) { await H.sleep(300); follow = await ev(() => { const g = window.SC.g, r = g.players[0].walker.inside; return r ? g.foot.filter((f) => f.inside === r).length : -1; }); }
+      check('...go into a building and they follow you in', follow >= 1, follow);
+      // shoot: an officer goes down for a while; a shot by a dog sends it running
+      const shot = await ev(async () => { const F = await import('./city/foot.js'), g = window.SC.g, c = g.foot.find((f) => f.kind === 'cop'), d = g.foot.find((f) => f.kind === 'dog');
+        if (c) for (let k = 0; k < 3; k++) F.hurtFoot(g, c); if (d) F.scareDogs(g, d.x, d.y, d.z); return { down: c ? +c.down.toFixed(1) : null, scared: d ? +d.scared.toFixed(1) : null }; });
+      check('...shoot an officer and he goes down a while; a shot by a dog and it runs off scared', shot.down > 5 && shot.scared > 4, shot);
+      await ev(() => { clearInterval(window.__nb); const g = window.SC.g; g.level = 0; g.heat = 0; g.foot = []; for (const q of g.players) q.capture = 0; for (const c of g.cars) if (c.who === 'police') c.remove = true; g.leave(g.players[0]); });
+      await H.sleep(400);
+      // (back by the start for what comes next)
+      await ev(() => { const g = window.SC.g, q = g.players[0], b = q.walker || q.car; Object.assign(b, { x: 10, y: -20, z: 0, vx: 0, vy: 0, v: 0, gx: undefined }); if (b.walker) b.hp = b.maxHp; });
+      await H.sleep(1200);
+    }
+
     console.log('Oceans, the air war, parachutes, healing');
     // oceans: huge open water (an 18 x 18 area, ~770 m), a road and a beach round it, boats out on the water
     const oc = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let o = null;

@@ -3,6 +3,7 @@
 // dents a car (a police car wrecks at 0, its crew bails), breaks light things, scares traffic. Cars hurt them
 // (a hit at speed knocks them flying); deep water drowns them; coins and repair kits work on foot too.
 import {clamp,distance,smooth} from './physics.js'
+import {shotFoot,hurtFoot,scareDogs} from './foot.js'
 import {U,V} from './models.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
@@ -23,7 +24,8 @@ export const screenDir=(right,up)=>({x:U*right-V*up,y:V*right+U*up})
 export function step(g,w,cmd,h){
  w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h);w.inv=Math.max(0,w.inv-h)
  if(w.downed){cmd={};w.down=Math.max(w.down,1);w.inv=Math.max(w.inv,1)}     // (downed: lying there, nothing touches you)
- const ground=g.world.surface(w.x,w.y);w.surface=ground
+ // (inside a building: a floor - inside.js)
+ const ground=w.inside?'road':g.world.surface(w.x,w.y);w.surface=ground
  // in deep water you swim: slower, head and shoulders above it, the gun kept dry (no drowning: swim to the shore,
  // or to a boat or a jet ski and climb aboard)
  w.swim=ground==='water'&&w.z<.3
@@ -104,8 +106,8 @@ export function step(g,w,cmd,h){
  }
  // coins and repair kits
  for(let o of g.world.near(w.x,w.y,1.6)){
-  if(o.type==='coin'&&w.z<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#8dff9e',7,.14);g.emit('coin')}
-  else if(o.type==='repair'&&w.hp<w.maxHp){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair');g.healed?.(w)}
+  if(o.type==='coin'&&Math.abs(w.z-(o.z||0))<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#8dff9e',7,.14);g.emit('coin')}
+  else if(o.type==='repair'&&w.hp<w.maxHp&&Math.abs(w.z-(o.z||0))<1.9){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair');g.healed?.(w)}
  }
  // the Acorn Blaster
  if(cmd.fire&&w.cool<=0&&!w.down&&!w.swim){
@@ -122,16 +124,20 @@ export function shoot(g,w,aim,gun=0){
   if(a.who==='player'&&!a.parked)continue
   const dx=a.x-x0,dy=a.y-y0,along=dx*sx+dy*sy
   if(along<0||along>best)continue
-  const off=Math.abs(dx*sy-dy*sx);if(off<a.p.w*.55+.3&&a.z<2.5){best=along;hit=a;kind='car'}
+  const off=Math.abs(dx*sy-dy*sx);if(off<a.p.w*.55+.3&&Math.abs(a.z-w.z)<2.5){best=along;hit=a;kind='car'}
  }
+ // (the police on foot: foot.js)
+ {const [b,f]=shotFoot(g,x0,y0,sx,sy,w.z,best);if(f){best=b;hit=f;kind='foot'}}
  for(let d=1;d<best;d+=.6){
   const x=x0+sx*d,y=y0+sy*d
-  const o=g.world.near(x,y,.8).find(o=>o.block&&o.type!=='ramp'&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(y-o.y)<o.l/2+.15&&o.h>.6)
+  const o=g.world.near(x,y,.8).find(o=>o.block&&o.type!=='ramp'&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(y-o.y)<o.l/2+.15&&o.h>w.z+.6&&(o.z0||0)<w.z+1.6)
   if(o){best=d;hit=o;kind='thing';break}
  }
  const x1=x0+sx*best,y1=y0+sy*best
  g.fx.push({x:x0,y:y0,z:1.05,x1,y1,tracer:true,age:0,dur:.09,col:'#fff2a8'})
  g.emit('shot',{who:w})
+ scareDogs(g,x1,y1,w.z)
+ if(kind==='foot'){hurtFoot(g,hit);g.spray(x1,y1,'#ffcb3c',4,.12)}
  if(kind==='car'){
   const a=hit;g.spray(x1,y1,'#ffcb3c',4,.12)
   // through the glass: a car's cabin (near the middle of it, as the shot sees it) - the windscreen cracks, and the

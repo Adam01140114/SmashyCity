@@ -25,6 +25,8 @@ export class Traffic{
   if(check&&!valid(g.world,g.cars,a)){this.failed++;return false}
   a.nerve=.77+r()*.22;a.react=.066+r()*.078;a.think=a.react*r();a.preferred=10+6*r()
   a.role=cop?roles.find(role=>!this.cops.some(b=>b.role===role))||roles[a.id%5]:'Traffic'
+  // (from two stars, some police cars carry a dog - foot.js lets it out when you're on foot)
+  if(cop&&g.level>=2&&r()<.35)a.k9=true
   a.seen=g.t;a.last=node(g.p.x,g.p.y);a.attempts=0
   if(!cop)this.route(a)
   a.ctrl.gas=.72;g.cars.push(a);if(check)this.approved++

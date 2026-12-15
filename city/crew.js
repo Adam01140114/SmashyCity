@@ -90,3 +90,36 @@ export function cell(a,phase,moving){
  const d=((Math.round(a/TAU*DIRS)%DIRS)+DIRS)%DIRS
  return [moving?1+(Math.floor(phase/(TAU/4))%4+4)%4:0,d]
 }
+// ---------------------------------------------------------------- the police on foot (city/foot.js)
+const mats=new Map,mat=hex=>{let m=mats.get(hex);if(!m){m=new T.MeshStandardMaterial({color:new T.Color(hex).convertSRGBToLinear(),roughness:.85,flatShading:true});mats.set(hex,m)}return m}
+// an officer: a German Shepherd in a navy vest with a gold badge and a peaked cap, the Acorn Blaster in hand
+export function officer(){
+ const m=buildCritter('shepherd',{name:'Police',fur:0xc48a48,light:0xe0a060,dark:0x2a2420,cream:0xe8c48e,band:0x1f3a7a,css:'#1f3a7a'})
+ if(m.guns)holdGun(m,0)
+ const add=(geo,hex,x,y,z,p)=>{const k=new T.Mesh(geo,mat(hex));k.position.set(x,y,z);p.add(k);return k}
+ add(new T.CylinderGeometry(.47,.5,.46,10),0x1f3a7a,0,.74,0,m.body)
+ add(new T.BoxGeometry(.13,.15,.05),0xe8b93a,.16,.86,-.47,m.body)
+ const cap=new T.Group;m.head.add(cap)
+ add(new T.CylinderGeometry(.25,.23,.17,12),0x1f3a7a,0,.3,0,cap);add(new T.CylinderGeometry(.255,.255,.05,12),0x111a33,0,.23,0,cap)
+ add(new T.BoxGeometry(.36,.03,.2),0x111a33,0,.22,-.26,cap);add(new T.BoxGeometry(.08,.08,.02),0xe8b93a,0,.32,-.25,cap)
+ m.base=(m.feet||[]).map(f=>f.position.z)
+ return m
+}
+// a police dog: a German Shepherd on all fours in a K9 vest (navy, a yellow stripe)
+export function k9(){
+ const group=new T.Group,body=new T.Group;group.add(body)
+ const box=(w,h,l,hex,x,y,z,p=body)=>{const k=new T.Mesh(new T.BoxGeometry(w,h,l),mat(hex));k.position.set(x,y,z);p.add(k);return k}
+ box(.38,.34,.95,0xc48a48,0,.62,0);box(.4,.16,.62,0x2a2420,0,.8,.06)
+ box(.43,.22,.5,0x1f3a7a,0,.67,-.06);box(.44,.05,.12,0xffd23f,0,.72,-.06)
+ const head=new T.Group;head.position.set(0,.88,-.54);body.add(head)
+ box(.3,.28,.3,0xc48a48,0,0,0,head);box(.18,.14,.26,0xc48a48,0,-.05,-.24,head);box(.1,.08,.07,0x1a120c,0,-.01,-.38,head)
+ for(const s of [-1,1]){const e=box(.08,.18,.06,0x2a2420,s*.1,.21,.05,head);e.rotation.z=-.2*s}
+ const legs=[[-.13,-.36],[.13,-.36],[-.13,.36],[.13,.36]].map(([x,z])=>{const l=new T.Group;l.position.set(x,.5,z);box(.1,.5,.1,0xc48a48,0,-.25,0,l);body.add(l);return l})
+ const tail=new T.Group;tail.position.set(0,.74,.47);box(.08,.08,.42,0xc48a48,0,0,.19,tail);tail.rotation.x=.5;body.add(tail)
+ return {group,body,head,legs,tail}
+}
+export function k9pose(m,phase,moving){
+ const s=Math.sin(phase)
+ m.legs.forEach((l,i)=>{l.rotation.x=moving?(i===0||i===3?s:-s)*.65:0})
+ m.body.position.y=moving?Math.abs(Math.cos(phase))*.05:0;m.tail.rotation.y=Math.sin(phase*(moving?1:3))*.4;m.head.rotation.x=moving?-.1:0
+}

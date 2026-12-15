@@ -95,7 +95,7 @@ export class City{
    if(!visible(b.x+24,b.y+24,34,47))continue
    this.street(b)
    // (how far off screen something can be and still show: its size - a pyramid's middle can be well off the edge)
-   for(let o of b.items)if(!o.gone&&o.type!=='vehicle'&&visible(o.x,o.y,max(big.includes(o.type)?11:o.type==='strip'?24:5,(o.w+o.l)*.45),o.h+10)){
+   for(let o of b.items)if(!o.gone&&!o.inner&&o.type!=='vehicle'&&visible(o.x,o.y,max(big.includes(o.type)?11:o.type==='strip'?24:5,(o.w+o.l)*.45),o.h+10)){
     // (a ramp, a dock, a helipad, an airstrip go down first, at their farthest corner: whatever is on them is drawn
     //  over them, never under)
     list.push([FLAT.includes(o.type)?dep(o.x,o.y)-V*o.w/2-U*o.l/2-(o.type==='ramp'?0:40):dep(o.x,o.y)+min(o.w,o.l)*.5,o,0])
@@ -137,6 +137,8 @@ export class City{
   }
   for(let a of g.loose)list.push([dep(a.x,a.y),a,2])
   for(let a of g.fx)list.push([dep(a.x,a.y)+.79,a,3])
+  // the police on foot (foot.js), outside
+  for(const f of g.foot||[])if(!f.inside&&visible(f.x,f.y,3,4))list.push([dep(f.x,f.y)+.3,f,7])
   list.sort((a,b)=>a[0]-b[0])
   const [px,py]=this.map(p.x,p.y,p.z)
   for(let [d,o,type] of list){
@@ -162,6 +164,14 @@ export class City{
     continue
    }
    if(type===6){m.pose(0);sails(m,o,t*.9+o.style);continue}
+   if(type===7){
+    // an officer (navy, a tan face, a cap) or a police dog (tan, its navy vest), simply
+    m.pose(o.a);const B=m.box.bind(m),bob=o.moving?Math.abs(sin(o.phase))*.08:0
+    if(o.down>0)B(0,0,0,.6,1.3,.4,'#1f3a7a')
+    else if(o.kind==='dog'){B(0,0,.32+bob,.38,.95,.34,'#c48a48');B(0,-.05,.5+bob,.4,.5,.16,'#1f3a7a');B(0,-.55,.62+bob,.3,.34,.28,'#c48a48')}
+    else{B(0,0,0,.5,.36,.62,'#2a2f44');B(0,0,.62+bob,.62,.42,.5,'#1f3a7a');B(0,0,1.12+bob,.44,.4,.38,'#c48a48');B(0,0,1.5+bob,.48,.46,.14,'#1f3a7a');B(.15,-.22,.9+bob,.1,.04,.1,'#e8b93a')}
+    continue
+   }
    if(type===1){
     if(o.flip){c.translate(0,-.8);c.rotate(o.flip);c.translate(0,.8)}
     // (a boat under a bridge: the deck is over it, so it shows faintly through)

@@ -530,6 +530,21 @@ export function prop(m,o){
    {c:[hw,0,h/3],draw(){m.poly(shade(c1,.92),hw,hl,0,hw,-hl,0,hw,0,h)}}])
  }else if(t==='tumbleweed'){
   B(0,0,.1,w,l,h*.8,'#b08a52');B(.12,.1,.25,w*.72,l*.72,h*.62,'#c9a466');B(-.15,-.1,.35,w*.5,l*.5,h*.55,'#9c7642')
+ }else if(t==='span'&&o.floor){
+  // an inside's floor (inside.js): boards or tiles in its colour
+  const t0=o.a0-o.g
+  B(0,0,t0-.25,w,l,.25,o.floor);for(let k=1;k<Math.floor(w/1.2);k++)B(-w/2+k*1.2,0,t0,.03,l,.004,shade(o.floor,.88))
+ }else if(t==='iwall'||t==='idoor'||t==='iceil'){
+  // an inside's walls, its door out (an EXIT sign over it), its ceilings: from the bottom (z0) up
+  const z0=o.z0||0,col=t==='idoor'?'#6b4a33':o.col||'#eeeeee'
+  B(0,0,z0,w,l,h-z0,col)
+  if(t==='iwall')B(0,0,z0,w+.02,l+.02,.14,shade(col,.7))
+  if(t==='idoor'){B(0,.12,z0+1.2,.12,.06,.12,'#e2b13c');B(0,.14,z0+2.75,.9,.08,.32,'#2f9e44');m.text('EXIT',0,.2,z0+2.91,.26,white,.8)}
+ }else if(t==='ifurn'){
+  // furniture (inside.js): its boxes, from the floor
+  for(const p of o.parts)B(p[0],p[1],o.base+p[2],p[3],p[4],p[5],p[6])
+ }else if(t==='iglow'){
+  // (a lamp's or a torch's light: third.js glows it)
  }else if(t==='span'){
   // a stretch of elevated road (roads.js): its slab (sloping from one end's height to the other's), concrete sides,
   // lane markings - drawn along its axis (ax), heights above the ground under its middle (o.g)

@@ -4,6 +4,8 @@ import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
 import {deckFloor} from './roads.js'
+import {doorNear,exitNear,build as buildInside} from './inside.js'
+import {footStep} from './foot.js'
 import {ground as groundAt,slope as slopeAt} from './terrain.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
 export class Getaway{
@@ -43,7 +45,28 @@ export class Getaway{
  act(q){
   if(q.down)return
   if(q.car)this.eject(q,false)     // (at any speed, even in the air: you dive, or jump and fall - see eject)
-  else if(q.walker){const a=carNear(this,q.walker);if(a)this.board(q,a)}
+  else if(q.walker){
+   const w=q.walker,a=carNear(this,w)
+   if(a)this.board(q,a)
+   else if(exitNear(this,w))this.leave(q)
+   else{const o=doorNear(this,w);if(o)this.enter(q,o)}
+  }
+ }
+ // in through a building's door (inside.js: its inside is built the first time): you're just inside the door,
+ // facing in; out again where you went in
+ enter(q,o){
+  const w=q.walker,r=buildInside(this.world,o);if(!r)return
+  w.door={x:w.x,y:w.y};w.inside=r
+  Object.assign(w,{x:r.entry.x,y:r.entry.y,vx:0,vy:0,vz:0,a:0,gx:undefined,deck:null})
+  w.z=w.floor=r.FA-groundAt(this.world.seed,w.x,w.y)
+  this.emit('door',{q,inside:r})
+ }
+ leave(q){
+  const w=q.walker,r=w.inside;if(!r)return
+  const p=w.door||{x:r.o.x,y:r.o.y-r.o.l/2-1.5}
+  w.inside=null;w.door=null
+  Object.assign(w,{x:p.x,y:p.y,z:0,vx:0,vy:0,vz:0,floor:0,deck:null,gx:undefined,a:Math.atan2(p.x-r.o.x,p.y-r.o.y)})
+  this.emit('door',{q,inside:null})
  }
  eject(q,wreck){
   const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
@@ -114,6 +137,7 @@ export class Getaway{
   const sd=this.world.seed,G=groundAt(sd,a.x,a.y),dG=G-(a.gh??G),jump=Math.hypot(a.x-(a.gx??a.x),a.y-(a.gy??a.y));a.gh=G;a.gx=a.x;a.gy=a.y
   // (moved there in one go - a test, a respawn, a teleport - not driven: no slope speed to carry, no launch)
   if(Math.abs(dG)>3||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
+  if(a.inside){a.z-=dG;a.gv=0;a.tpitch=a.troll=0;return}
   const s=Math.sin(a.a),c=Math.cos(a.a)
   // (on a deck - roads.js: it sits on the deck's slope, rolls down it; the ground passing under changes z)
   if(a.deck&&a.z-a.floor<.3){
@@ -178,7 +202,9 @@ export class Getaway{
   for(const q of this.players){
    if(q.out||q.down)continue
    const b=q.car||q.walker;let c=0
-   for(const a of cops)if(distance(a,b)<5.6)c++
+   for(const a of cops)if(distance(a,b)<5.6&&Math.abs((a.z||0)-(b.z||0))<2.5)c++
+   // (an officer holding you, on foot - foot.js)
+   if(q.walker)for(const f of this.foot||[])if(f.kind==='cop'&&f.grab&&f.down<=0)c++
    const pinned=c&&b.v<(q.walker?1.2:3.2)&&b.z<.05&&this.t>3.5,rate=(c>1?.48:.35)*(q.walker?1.6:1)*perks(q.ch).bust
    q.capture=clamp(q.capture+(pinned?h*rate:-h*.86),0,1)
   }
@@ -327,10 +353,10 @@ export class Getaway{
     if(Math.abs(a.x-o.x)>o.w/2+a.r||Math.abs(a.y-o.y)>o.l/2+a.r)continue
     if(o.type==='ramp'){if(cls==='car'||cls==='bike')this.ramp(a,o);continue}
     const mine=this.mine(a),q=mine&&this.players.find(q=>q.car===a)
-    if(mine&&a.z<1.9&&o.type==='coin'){
+    if(mine&&Math.abs(a.z-(o.z||0))<1.9&&o.type==='coin'){
      const n=q?perks(q.ch).coins:1
      w.break(o);this.coins+=n;this.score+=50*n;this.spray(o.x,o.y,'#8dff9e',7,.14);this.emit('coin')
-    }else if(mine&&a.z<2&&o.type==='repair'&&a.hp<99){
+    }else if(mine&&Math.abs(a.z-(o.z||0))<2&&o.type==='repair'&&a.hp<99){
      w.break(o);a.hp=Math.min(100,a.hp+36);this.award(50,'Repaired');this.emit('repair');this.healed(a,q)
     }
    }
@@ -355,7 +381,11 @@ export class Getaway{
   for(const q of this.players)if(!q.out&&q.walker){
    const p=q.walker;[p.floor,p.deck]=deckFloor(w.near(p.x,p.y,1),p,groundAt(w.seed,p.x,p.y),.6)
    walk(this,p,q.cmd,h);this.terrain(p,h,true)
+   // a hospital's beds (inside.js): stand by one and you mend
+   const r=p.inside;if(r?.kind==='hospital'&&p.hp<p.maxHp&&r.beds.some(b=>Math.hypot(b.x-p.x,b.y-p.y)<2)){p.hp=Math.min(p.maxHp,p.hp+h*22);if((p.healed||0)<=0)this.healed(p,q)}
   }
+  // the police on foot: officers and dogs out of the police cars (foot.js)
+  footStep(this,h)
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
    if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air')continue

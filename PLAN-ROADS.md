@@ -26,8 +26,8 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
 - [ ] City archetypes: traditional downtown, historic irregular, modern curved suburb, hillside city, waterfront,
       industrial, radial (plaza + rings). Mix inside one city. Vary spacing, sizes, orientation, curves, widths;
       no identical roundabouts/ramps every few blocks.
-- [ ] Diagonal roads -> triangular blocks with fitting buildings/parks/parking (polygon lots).
-- [ ] Residential: curved entrances, loops, cul-de-sacs, crescents, S-curves, parks, driveways; enough connections.
+- [~] (R2: diagonal avenues) Diagonal roads -> triangular blocks with fitting buildings/parks/parking (polygon lots).
+- [~] (R2: crescents, cul-de-sacs) Residential: curved entrances, loops, cul-de-sacs, crescents, S-curves, parks, driveways; enough connections.
 - [ ] Density rhythm by region; loops and alternate routes; no accidental isolated networks; deterministic from the
       seed regardless of load order; stable ids.
 
@@ -38,7 +38,7 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
       curbs, markings, banking, normals, materials; seamless joins; indexed geometry, shared materials.
 - [ ] Categories that drive differently: interstate highways, urban expressways, boulevards, downtown streets,
       residential, rural, mountain, coastal, industrial, dirt/trails, alleys.
-- [ ] Roundabouts (small/medium/large/decorative) with real circular surfaces, entries/exits, islands, markings,
+- [~] (R2: town roundabouts, traffic goes round) Roundabouts (small/medium/large/decorative) with real circular surfaces, entries/exits, islands, markings,
       traffic and police navigation.
 - [ ] Intersections: 4-way, T, Y, diagonal, offset, 5-way, merges/diverges, slip lanes, grade-separated; dedicated
       intersection meshes (trimmed approaches, curved corners, sidewalks, lane links), no z-fighting/gaps.
@@ -47,14 +47,14 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
       act as walls).
 
 ## 3D infrastructure (17-28)
-- [ ] Multi-lane highways (medians, shoulders, barriers, overhead signs, long sweeping curves, real destinations).
-- [ ] Working entrance/exit ramps (straight, curved, loop, elevated connector, acceleration lanes).
+- [~] (5ec40d9: 4-lane elevated expressways, median, railings, green signs) Multi-lane highways (medians, shoulders, barriers, overhead signs, long sweeping curves, real destinations).
+- [~] (5ec40d9: end ramps + on/off ramps with tapered merges) Working entrance/exit ramps (straight, curved, loop, elevated connector, acceleration lanes).
 - [ ] Interchanges: diamond, partial/full cloverleaf, trumpet, directional, rare multi-level stack - only where they
       fit, always functional.
-- [ ] True 3D: stacked roads; vehicles find the actual surface beneath them (not one height function); consistent
+- [x] (5ec40d9) True 3D: stacked roads; vehicles find the actual surface beneath them (not one height function); consistent
       across render, physics, navigation, minimap.
 - [ ] Elevation-aware navigation (3D nodes, gradients, level metadata) - under/over never confused.
-- [ ] Bridges/viaducts (wood, concrete, truss, suspension, stone, viaduct, coastal) with supports out of lanes.
+- [~] (5ec40d9: ocean bridges with towers/cables, expressway viaducts) Bridges/viaducts (wood, concrete, truss, suspension, stone, viaduct, coastal) with supports out of lanes.
 - [ ] Underpasses / depressed roads with retaining walls and clearance; tunnels that really connect.
 - [ ] Terrain-conforming grading (cuts, embankments, retaining walls); elevation profiles with gradient limits
       (highways 0-6%, arterials 0-8%, residential 0-12%, mountain 4-12%, rare 15-20%, trails steeper).
