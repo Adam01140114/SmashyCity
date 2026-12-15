@@ -158,7 +158,8 @@ export class Model{
   B(0,0,.51,2.36,3.75,1.49,col);B(0,.93,1.04,2.45,2.74,.84,'#588ba2')
   B(0,0,1.97,1.89,2.9,.36,white);B(0,0,2.3,.24,.23,.59,'#232440')
   const spin=a.rotor??((a.z>.2||a.v>.5)?t*32:0)
-  this.pose(a.a+spin,a.pitch,a.lean);B(0,0,2.89,9.78,.288,.054,'#33304a');B(0,0,2.9,.274,9.78,.053,'#343049')
+  // (the 3D view builds the body without its blades - a.bare - and turns them itself: third.js)
+  if(!a.bare){this.pose(a.a+spin,a.pitch,a.lean);B(0,0,2.89,9.78,.288,.054,'#33304a');B(0,0,2.9,.274,9.78,.053,'#343049')}
   this.pose(a.a,a.pitch,a.lean);B(.22,-4.6,1.2,.05,1.2,.05,'#33304a')
  }
  plane(a,t){
@@ -169,7 +170,7 @@ export class Model{
   B(0,.2,1.0,9.8,1.55,.14,col);for(const j of [-1,1])B(j*4.75,.2,1.02,.3,1.6,.14,'#e8473d')
   B(0,-l*.42,.95,3.5,.9,.1,col);B(0,-l*.44,1.05,.12,1,1.35,'#e8473d')
   const spin=a.prop??t*(a.v>.5?40:0),c=Math.abs(Math.cos(spin)),s2=Math.abs(Math.sin(spin))
-  B(0,l*.5+.08,1.02-c*.95,.16,.05,c*1.9+.1,ink);B(0,l*.5+.08,.97,s2*1.9+.1,.05,.14,ink)
+  if(!a.bare){B(0,l*.5+.08,1.02-c*.95,.16,.05,c*1.9+.1,ink);B(0,l*.5+.08,.97,s2*1.9+.1,.05,.14,ink)}
  }
  building(o){
   const {w,l,h,type:t,style:s}=o,B=this.box.bind(this),shop=['diner','shop'].includes(t),home=t==='house'||t==='barn'

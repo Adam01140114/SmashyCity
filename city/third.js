@@ -67,6 +67,8 @@ export class Third{
  constructor(host){
   // (right after the 2D canvas: the HUD, the crosshair and the radar stay on top of it)
   this.canvas=document.createElement('canvas');this.canvas.id='road3d';(host.querySelector('#road')||host).after(this.canvas)
+  // (and over it, for the driving view: the 2D view's screen effects - falling snow, the red flash of a hit)
+  this.over=document.createElement('canvas');this.over.id='over3d';this.canvas.after(this.over);this.overC=this.over.getContext('2d')
   this.gl=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true});this.gl.outputEncoding=T.sRGBEncoding
   this.gl.setClearColor(0,0);this.gl.autoClear=false
   this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,70,150)
@@ -92,8 +94,19 @@ export class Third{
   // explosions (city/air.js boom): a few fireballs, kept and reused - an inner hot core and an outer glow each
   this.booms=[];this.boomGeo=new T.SphereGeometry(1,16,10)
  }
- resize(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.gl.setSize(w,h,false)}}
- clear(){this.gl.setScissorTest(false);this.gl.clear(true,true,true)}
+ resize(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.gl.setSize(w,h,false)}if(this.over.width!==w||this.over.height!==h){this.over.width=w;this.over.height=h}}
+ clear(){this.gl.setScissorTest(false);this.gl.clear(true,true,true);this.overC.clearRect(0,0,this.over.width,this.over.height)}
+ // the driving view's screen effects, over its part of the screen (as scene.js draws them in 2D): snow falling in the
+ // snow, the red flash round the edge when you're hit
+ effects(g,view,b,t,reduce){
+  const c=this.overC,x0=view.x0||0,y0=view.y0||0,w=view.w,h=view.h
+  if(!b||reduce)return
+  if(g.world.at?.(b.x,b.y)?.snow){
+   const u=Math.max(w,h)/1000;c.fillStyle='#ffffffd0'
+   for(let k=0;k<150;k++){const sp=.5+(k%7)/7,x=x0+(((k*137.5+t*16*sp+Math.sin(t*.7+k)*14*u)%w)+w)%w,y=y0+(((k*71.3+t*60*sp)%h)+h)%h,r=(1+k%3)*u*1.3;c.fillRect(x,y,r,r)}
+  }
+  if(b.hit>0){const gr=c.createRadialGradient(x0+w/2,y0+h/2,h*.2,x0+w/2,y0+h/2,Math.max(w,h)*.59);gr.addColorStop(0,'#ff3f2400');gr.addColorStop(1,'rgba(255,61,34,'+(b.hit*.86)+')');c.fillStyle=gr;c.fillRect(x0,y0,w,h)}
+ }
  // a chunk: its ground (the same drawing as the 2D tiles, seen from straight above) and everything on it
  chunk(b){
   let e=this.chunks.get(b.id)
@@ -169,11 +182,20 @@ export class Third{
   let geo=this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
-   m.pose(0);m.auto({...a,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0},0,true)
+   m.pose(0);m.auto({...a,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
    geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];this.carGeo.set(key,geo)
   }
   const mesh=new T.Mesh(geo,this.flat)
   for(const t of geo.userData.texts)mesh.add(this.textMesh(t))
+  // a helicopter's rotor and a plane's propeller: their own parts, turned every frame (sync)
+  if(a.p.cls==='heli'){
+   if(!this.rotorGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.box(0,0,-.03,9.78,.288,.054,'#33304a');m.box(0,0,-.02,.274,9.78,.053,'#343049');this.rotorGeo=m.geometry()}
+   const r=new T.Mesh(this.rotorGeo,this.flat);r.position.y=2.92;mesh.add(r);mesh.userData.rotor=r
+  }
+  if(a.p.cls==='plane'){
+   if(!this.propGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.box(0,0,-.95,.16,.05,1.9,'#242335');m.box(0,0,-.07,1.9,.05,.14,'#242335');this.propGeo=m.geometry()}
+   const r=new T.Mesh(this.propGeo,this.flat);r.position.set(0,.97,-(a.p.l*.5+.08));mesh.add(r);mesh.userData.prop=r
+  }
   return mesh
  }
  sync(g,t){
@@ -195,7 +217,10 @@ export class Third{
   for(const a of g.cars){
    const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
-   m.position.set(a.x,a.z||0,-a.y);m.rotation.set(0,-a.a,0);m.rotation.z=a.flip||0
+   // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
+   m.rotation.order='YXZ';m.position.set(a.x,a.z||0,-a.y);m.rotation.set(a.pitch||0,-a.a,(a.flip||0)-(a.lean||0)*.8)
+   if(m.userData.rotor)m.userData.rotor.rotation.y=-(a.rotor??((a.z>.2||a.v>.5)?t*32:0))
+   if(m.userData.prop)m.userData.prop.rotation.z=a.prop??t*(a.v>.5?40:0)
    if(a.glass>0&&a.p.cls==='car'){
     if(!m.userData.crack){const G=Model.glass(a),d=new T.Mesh(new T.PlaneGeometry(G.w*.96,G.cab*.94),new T.MeshBasicMaterial({map:cracks(),transparent:true,depthWrite:false,side:T.DoubleSide}))
      d.position.set(0,G.top+G.cab/2,-(G.front+.03));m.add(d);m.userData.crack=d}
@@ -326,6 +351,7 @@ export class Third{
   gl.setScissorTest(true);gl.setViewport(x0,H-y0-view.h,view.w,view.h);gl.setScissor(x0,H-y0-view.h,view.w,view.h)
   gl.setClearColor(this.road||(this.road=new T.Color(0x66697a).convertSRGBToLinear()),1);gl.clear(true,true,true);gl.setClearColor(0,0)
   gl.render(this.scene,cam);this.scene.fog=fog
+  this.effects(g,view,b,t,view.reduce)
  }
  // the pin you're heading for: a tall blue beam
  pinBeam(pin){
