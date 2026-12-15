@@ -18,13 +18,15 @@ function raised(s){
   return (1-cos(k))*(1.7+3.6*sin(k*3.13))
 }
 const tunnelAt=s=>mod(s)>=2304&&mod(s)<2752;
+// how far ahead the road, the city and the traffic are drawn (metres; a multiple of 8) - far, with the distance
+// hazing them over rather than things popping in close (it used to stop at ~535 m)
+const VIEW=1400;
 export const region=s=>{const r=mod(s);return r<710?'Bay Bridge':r<1550?'Harbor Drive':r<2304?'Financial District':r<2752?'Summit Tunnel':r<3830?'Ocean Parkway':'Westport'};
 export class Scene{
-  constructor(canvas,sky,car){
+  constructor(canvas,sky){
     this.c=canvas.getContext('2d',{alpha:false});this.canvas=canvas;
     // Keep the decoded textures resident. Avoid decoding a sprite atlas mid-corner.
     this.sky=surface(sky.width,sky.height,c=>c.drawImage(sky,0,0));
-    this.car=Array.from({length:23},(_,i)=>surface(576,384,c=>c.drawImage(car,i%4*576,floor(i/4)*384,576,384,0,0,576,384)));
     this.lights={sun:glow('255,175,90',.7),red:glow('255,24,9',.95),bulb:glow('255,225,176',.76)};
     this.shadow=shadow();this.road=roadTexture();
     this.trees=[palm(12),palm(712),palm(262)];
@@ -121,8 +123,8 @@ export class Scene{
   }
   geometry(g){
     const {c,H,W,cz}=this;
-    const draw=[],add=(s,fn)=>{if(s>cz+.17&&s<cz+535)draw.push({s,fn})};
-    let z0=floor(cz/8)*8,far=z0+536;
+    const draw=[],add=(s,fn)=>{if(s>cz+.17&&s<cz+VIEW)draw.push({s,fn})};
+    let z0=floor(cz/8)*8,far=z0+VIEW;
     // Structures on the shoreline behind the crash barriers
     for(let s=far;s>=z0;s-=8){
       const z=mod(s);
@@ -133,7 +135,7 @@ export class Scene{
           if(s%24===0&&((z>1290&&z<2304)||(z>3800&&z<4370)||n<0)){
             const width=12+t*19,h=16+u*(z>1370&&z<2304?83:30),b=this.point(n*(38+26*t),s,-6);
             if(b.x+width*b.f<0||b.x-width*b.f>W)continue;
-            c.globalAlpha=clamp(1-(s-cz-100)*.00142,.45,1);
+            c.globalAlpha=clamp(1-(s-cz-260)*.00072,.36,1)*clamp((VIEW-(s-cz))/90,0,1);
             c.drawImage(this.blocks[floor(t*6)],b.x-width*b.f/2,b.y-h*b.f,width*b.f,h*b.f);
             c.globalAlpha=1;
           }
@@ -220,7 +222,7 @@ export class Scene{
     // Shared road coordinates are used for occlusion of traffic and roadside structures.
     for(let a of g.cars){
       const back=a.s-a.l*.5,front=a.s+a.l*.5;
-      if(front<cz+.44||back>cz+460)continue;
+      if(front<cz+.44||back>cz+VIEW-60)continue;
       // Prevent the chase camera from clipping into a vehicle following the player.
       if(a.s<g.s-2.12&&abs(g.x-a.x)<2.07)continue;
       add(max(cz+.2,a.s),()=>{
@@ -235,7 +237,7 @@ export class Scene{
           }
           if(a.s-cz>1)c.drawImage(this.shadow,cen.x-len*1.08,cen.y-len*.31,len*1.98,len*.67)
         }
-        c.globalAlpha=clamp(1-(a.s-cz-125)/388,.24,1)*clamp((front-cz-.44)*.7,0,1);
+        c.globalAlpha=clamp(1-(a.s-cz-420)/(VIEW-420),.34,1)*clamp((VIEW-60-(a.s-cz))/90,0,1)*clamp((front-cz-.44)*.7,0,1);
         vehicle(c,a,p,q,this.lights,g.t,this.night);
         c.globalAlpha=1
       })
@@ -380,31 +382,21 @@ export class Scene{
       c.drawImage(this.lights.sun,p.x-2*p.f,p.y-1.45*p.f,4*p.f,2.9*p.f)
     }
   }
+  // your car: an orange coupe, drawn as the traffic is (vehicles.js) at its place on the road - its nose swung the way
+  // you're steering, leaning into the bends, its brake lights on as you brake. (It used to be a sprite sheet,
+  // assets/veloce.webp, but that file was cut short when it was uploaded - it never showed, only its shadow.)
   player(g,high){
-    const {c,F}=this;
-    let p=this.point(g.x,g.s),factor=high?.737:1,scale=F*factor;
-    const a=clamp(Math.atan2(g.vx,max(g.v,20))*-.85+this.sway*.002,-.191,.191);
-    let frame=clamp(round(a*180/Math.PI)+11,0,22);
-    let x=p.x,y=this.line+scale*(high?.507:.301);
-    c.save();c.translate(x,y);c.rotate(-g.lean*.027);
-    c.drawImage(this.shadow,-.393*scale,.001*scale,.779*scale,.228*scale);
-    c.drawImage(this.shadow,-.362*scale,.041*scale,.723*scale,.18*scale);
-    if(g.brake>.12||this.night){
-      c.save();c.globalAlpha=.22+g.brake*.38;
-      for(let j of [-1,1])c.drawImage(this.lights.red,(j*.158-.147)*scale,.104*scale,.294*scale,.12*scale);
-      c.restore()
-    }
-    c.drawImage(this.car[frame],-.31*scale,-.206667*scale,.62*scale,.413333*scale);
-    if(this.night){
-      c.globalCompositeOperation='source-atop';c.globalAlpha=.19;
-      this.rect('#0b1034',-this.W,-this.H,this.W*2,this.H*2);c.globalAlpha=1
-    }
-    c.globalCompositeOperation='lighter';
-    for(let j of [-1,1]){
-      let sx=(j*.151+a*.42)*scale,sy=(.012+j*a*.07)*scale;
-      c.globalAlpha=.18+.69*g.brake;
-      c.drawImage(this.lights.red,sx-.112*scale,sy-.042*scale,.224*scale,.084*scale)
-    }
+    const {c}=this;
+    const a=this.me||(this.me={w:1.92,l:4.49,h:1.31,type:2,color:8,braking:false});
+    const yaw=clamp(g.vx/max(g.v,8),-.2,.2)*a.l*.5;a.braking=g.brake>.12;
+    const back=g.s-a.l*.5,front=g.s+a.l*.5;
+    const p=this.point(g.x-yaw,back),q=this.point(g.x+yaw,front);
+    const contact=this.point(g.x-yaw,back+.18),w=contact.f*a.w,cen=this.point(g.x,g.s),len=cen.f*a.w;
+    this.path('#10101b9c',[{x:contact.x-w*.49,y:contact.y},{x:contact.x+w*.49,y:contact.y},{x:q.x+q.f*a.w*.46,y:q.y},{x:q.x-q.f*a.w*.46,y:q.y}]);
+    c.drawImage(this.shadow,contact.x-w*1.04,contact.y-w*.227,w*1.96,w*.48);
+    c.drawImage(this.shadow,cen.x-len*1.08,cen.y-len*.31,len*1.98,len*.67);
+    c.save();c.translate(p.x,p.y);c.rotate(-g.lean*.02);c.translate(-p.x,-p.y);
+    vehicle(c,a,p,q,this.lights,g.t,this.night);
     c.restore()
   }
   hood(g){

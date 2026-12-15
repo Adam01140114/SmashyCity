@@ -114,10 +114,12 @@ export class Drive{
     }
     if((this.cooldown-=dt)<0){
       this.cooldown=.4;
-      this.cars=cars.filter(a=>a.s>this.s-156&&a.s<this.s+565);
+      // (traffic as far ahead as the road's drawn - scene.js VIEW: kept to 1,330 m, filled out to 1,150 m, several a
+      //  lane at a time so the far road's never empty)
+      this.cars=cars.filter(a=>a.s>this.s-156&&a.s<this.s+1330);
       for(let l=0;l<5;l++){
         let line=lines[l],f=line.at(-1)?.s??this.s,b=line[0]?.s??this.s;
-        if(f<this.s+420-this.spacing*.6)this.add(l,f+this.spacing*(.68+Math.random()*.64));
+        for(let k=0;k<6&&f<this.s+1150-this.spacing*.6;k++){const at=f+this.spacing*(.68+Math.random()*.64);this.add(l,at);f=at}
         if(b>this.s-52&&this.v<34)this.add(l,Math.min(this.s-104,b-50-Math.random()*40));
       }
     }

@@ -1081,6 +1081,19 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     check('player 2 can be the computer: one screen, it keeps with you, gets out and comes to you on foot, picks you up when you\'re down', cpuCK.shown && /computer/.test(cpuCK.h3) && cpuC1.one && cpuC1.cpu && cpuC1.d < 45 && cpuC2 && cpuC2.d < 5 && cpuC3 === 'up', { cpuCK, cpuC1, cpuC2, cpuC3 });
     await ev(() => { window.SC.prefs.players = 1; window.SC.prefs.p2cpu = false; });
 
+    console.log('The original highway mode');
+    // your car's there (it was a sprite sheet cut short when uploaded: only its shadow showed), and the road, the
+    // city and the traffic are drawn far ahead - not popping in close
+    {
+      const hw = await t.open({ query: 'highway.html' }); await H.sleep(2500);
+      await hw.keyboard.down('KeyW'); await H.sleep(2500);
+      const hv = await hw.evaluate(() => { const c = document.getElementById('road'), x = c.getContext('2d'), W = c.width, Hh = c.height; let orange = 0;
+        const d = x.getImageData(Math.round(W * .38), Math.round(Hh * .6), Math.round(W * .24), Math.round(Hh * .25)).data; for (let k = 0; k < d.length; k += 4) if (d[k] > 190 && d[k + 1] > 60 && d[k + 1] < 150 && d[k + 2] < 70) orange++;
+        const g = window.HW.game; return { orange, far: Math.round(Math.max(...g.cars.map((a) => a.s - g.s))), cars: g.cars.length }; });
+      await hw.keyboard.up('KeyW'); await hw.close();
+      check('the original highway mode: your car shows (not just its shadow), and the traffic\'s there far up the road', hv.orange > 3000 && hv.far > 900, hv);
+    }
+
     console.log('Online');
     const A = await t.open({ own: true });
     await H.sleep(800);

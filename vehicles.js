@@ -7,7 +7,9 @@ const paints=[
  ['#0b314b','#1478b0','#10223c','#73b1d3','#112137'],
  ['#25232d','#454452','#181621','#706e7b','#171625'],
  ['#594b3c','#bc986d','#3e312d','#e6b588','#493735'],
- ['#373f47','#5a716b','#182729','#9da397','#243236']
+ ['#373f47','#5a716b','#182729','#9da397','#243236'],
+ // (8: yours - Smashy City orange: scene.js player)
+ ['#8a2c06','#ff641c','#5e1d05','#ffb27a','#4a1704']
 ]
 export function vehicle(ctx,a,back,front,lights,t,night){
   let {x:x0,y:y0,f:f0}=back,{x:x1,y:y1,f:f1}=front;

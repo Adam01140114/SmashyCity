@@ -179,9 +179,11 @@ function frame(t){
   requestAnimationFrame(frame)
 }
 async function load(){
-  let sky=new Image(),car=new Image();sky.src='assets/pacific.webp';car.src='assets/veloce.webp';
-  await Promise.all([car.decode(),sky.decode(),document.fonts.load('700 20px Mont')]);
-  scene=new Scene($('road'),sky,car);
+  // (your car's drawn, not a picture: scene.js player)
+  let sky=new Image();sky.src='assets/pacific.webp';
+  await Promise.all([sky.decode(),document.fonts.load('700 20px Mont')]);
+  scene=new Scene($('road'),sky);
+  window.HW={game,scene};      // (for the tests: tools/game.test.js)
   ready=true;setSound();frame(performance.now());
   document.body.classList.remove('loading')
 }
