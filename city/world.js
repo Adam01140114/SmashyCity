@@ -4,7 +4,14 @@ const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
  if(ocean(seed,Math.floor(i/OC),Math.floor(j/OC)))return 'Open ocean'
- if(biomeAt(seed,i,j)==='desert')return desertZone(seed,i,j)
+ const bio=biomeAt(seed,i,j)
+ if(bio==='desert')return desertZone(seed,i,j)
+ if(bio==='snow')return snowZone(seed,i,j)
+ if(bio==='windmill')return windZone(seed,i,j)
+ if(bio==='volcano')return volcZone(seed,i,j)
+ if(bio==='candy')return candyZone(seed,i,j)
+ if(bio==='military')return milZone(seed,i,j)
+ if(bio==='medieval')return medZone(seed,i,j)
  if(mod(i,9)===0)return 'Bluewater Bay'
  if(i===-1&&j>=-2&&j<=1)return 'Sunset Strip'
  if(i===-1&&j>=2&&j<6)return 'Downtown'
@@ -15,11 +22,13 @@ export function zone(seed,i,j){
 // start is always the city; the regions round it take turns with the other biomes, so they're close; further out, the
 // seed picks. (A biome not built yet is city for now: READY lists the ones that are.)
 export const REG=24
-const BIOMES=['city','city','desert','snow','windmill','volcano','candy','military','medieval'],READY=['city','desert']
+const RING=[];for(let a=-2;a<=1;a++)for(let b=-2;b<=1;b++)if(!(a>=-1&&a<=0&&b>=-1&&b<=0))RING.push(a+','+b)
+const BIOMES=['city','city','desert','snow','windmill','volcano','candy','military','medieval'],READY=['city','desert','snow','windmill','volcano','candy','military','medieval']
 export function biome(seed,ri,rj){
  if(ri>=-1&&ri<=0&&rj>=-1&&rj<=0)return 'city'
  const others=READY.filter(b=>b!=='city')
- if(ri>=-2&&ri<=1&&rj>=-2&&rj<=1)return [...others,'city'][mod(ri*5+rj*3+(seed&7),others.length+1)]
+ // (the 12 regions round the start, in order, each the next biome: every one of them is close by)
+ const k=RING.indexOf(ri+','+rj);if(k>=0)return [...others,'city'][mod(k+(seed&7),others.length+1)]
  const b=BIOMES[mod(hash(seed^0xb10e,ri,rj)>>>13,BIOMES.length)]
  return READY.includes(b)?b:'city'
 }
@@ -32,6 +41,60 @@ export const DESERTS=[...DESERT,'Dry wash']
 function desertZone(seed,i,j){
  if(mod(i,9)===0)return 'Dry wash'
  return DESERT[mod(hash(seed^0xde5e,Math.floor(i/3),Math.floor(j/3))>>>12,DESERT.length)]
+}
+// Snow: a snow village (log cabins, snowmen, woodpiles), snowy pine forest, a frozen lake (ice you can drive on - it's
+// slippery - with ice-fishing huts), a ski hill (lift towers, ski-jump ramps); the bay's channel is a frozen river.
+// Off the roads it's snow (slower) or ice (slides).
+const SNOW=['Snow village','Snow village','Snowy pines','Snowy pines','Frozen lake','Ski hill']
+export const SNOWS=[...SNOW,'Frozen river']
+function snowZone(seed,i,j){
+ if(mod(i,9)===0)return 'Frozen river'
+ return SNOW[mod(hash(seed^0x5a0e,Math.floor(i/3),Math.floor(j/3))>>>12,SNOW.length)]
+}
+// Windmill country: tulip fields in colored stripes, windmills (their sails turn), canal towns (narrow brick houses
+// with stepped gables both sides of a canal, footbridges over it), polder farms (farmhouses, haystacks, cows); the
+// bay's channel is a grand canal with brick quays.
+const WIND=['Tulip fields','Tulip fields','Windmills','Canal town','Canal town','Polder farm']
+export const WINDS=[...WIND,'Grand canal']
+function windZone(seed,i,j){
+ if(mod(i,9)===0)return 'Grand canal'
+ return WIND[mod(hash(seed^0x3d11,Math.floor(i/3),Math.floor(j/3))>>>12,WIND.length)]
+}
+// Volcano land: a volcano (a big smoking cone with a glowing crater, in the middle chunk of its area, ash and rocks
+// round it), lava fields (black basalt with glowing cracks, lava pools), ash plains (dead trees, steam vents), an
+// obsidian field (black glass spikes); the bay's channel is a river of lava. Lava burns: cars catch fire, people die.
+const VOLC=['Volcano','Lava fields','Lava fields','Ash plains','Ash plains','Obsidian field']
+export const VOLCS=[...VOLC,'Lava river']
+function volcZone(seed,i,j){
+ if(mod(i,9)===0)return 'Lava river'
+ return VOLC[mod(hash(seed^0x7a1a,Math.floor(i/3),Math.floor(j/3))>>>12,VOLC.length)]
+}
+// Candy land: gingerbread towns (icing-trimmed houses, gumdrops), lollipop forests (lollipops, candy canes,
+// cotton-candy trees), cupcake hills (giant frosted cupcakes), an ice cream park; the bay's channel is a chocolate
+// river (it's water to swim and sail in - just brown).
+const CANDY=['Gingerbread town','Gingerbread town','Lollipop forest','Lollipop forest','Cupcake hills','Ice cream park']
+export const CANDIES=[...CANDY,'Chocolate river']
+function candyZone(seed,i,j){
+ if(mod(i,9)===0)return 'Chocolate river'
+ return CANDY[mod(hash(seed^0xca4d,Math.floor(i/3),Math.floor(j/3))>>>12,CANDY.length)]
+}
+// The military: army bases (barracks, hangars, watchtowers, chain-link fences, parked tanks), solar farms (rows of
+// panels you can smash), training grounds (sandbag walls, target boards); the bay's channel is a rail line with a
+// military train standing on it.
+const MIL=['Army base','Army base','Solar farm','Training ground','Training ground','Army base']
+export const MILS=[...MIL,'Rail line']
+function milZone(seed,i,j){
+ if(mod(i,9)===0)return 'Rail line'
+ return MIL[mod(hash(seed^0x4a7f,Math.floor(i/3),Math.floor(j/3))>>>12,MIL.length)]
+}
+// Medieval: a castle (a keep with battlements and corner turrets in the middle chunk, curtain walls and turrets round
+// it), villages (half-timbered houses, market stalls, a well, banners), farm fields, oak woods; the bay's channel is a
+// moat-like river.
+const MED=['Castle','Village','Village','Fields','Oak wood','Fields']
+export const MEDS=[...MED,'River']
+function medZone(seed,i,j){
+ if(mod(i,9)===0)return 'River'
+ return MED[mod(hash(seed^0x3ed1,Math.floor(i/3),Math.floor(j/3))>>>12,MED.length)]
 }
 // Lakes: about one 3 x 3 area in nine (never by the start, never across the bay) is open water ~120 m across:
 // a road all the way round its edge, a beach inside that, docks with boats and jet skis, sometimes an island.
@@ -78,10 +141,22 @@ const sizes={
  pyramid:[33,33,22,'stone'],minipyramid:[17,17,11,'stone'],obelisk:[1.7,1.7,9.5,'stone'],column:[1.3,1.3,5.2,'stone'],ruin:[3.2,1.6,1.2,'stone'],
  mesa:[16,13,9.5,'stone'],butte:[7,7,13,'stone'],saloon:[14,10,7.5,'stone'],watertower:[4.2,4.2,10,'wood'],barrel:[.9,.9,1.1,'wood',1],
  tent:[4.6,3.6,2.7,'leaves'],tumbleweed:[1.1,1.1,1,'leaves',1],deck:[14,2.6,.3],hitch:[3,.3,1,'wood'],well:[2.4,2.4,1.6,'stone'],
+ // the military's
+ barracks:[15,8,4.4,'stone'],hangar:[18,14,8,'stone'],watchtower:[3.2,3.2,8,'wood'],tank:[7.4,3.8,2.8,'metal'],solar:[6.4,2.4,1.5,'glass'],sandbag:[3.2,1.1,1.1,'leaves'],target:[1.6,.4,2.2,'wood'],mesh:[3,.15,2.3,'metal'],loco:[3.6,14,4.4,'metal'],flatcar:[3.2,12,2.4,'metal'],
+ // the medieval's
+ keep:[16,16,15,'stone'],turret:[5,5,12,'stone'],wall:[12,2.4,6.5,'stone'],tudor:[8,7,7.5,'stone'],stall:[3.6,2.6,2.8,'wood'],banner:[.3,.3,5.4,'wood'],
+ // candy land's
+ ginger:[10,8,6.5,'stone'],lollipop:[.5,.5,5.2,'plastic'],candycane:[.5,.5,3.8,'plastic'],gumdrop:[1.5,1.5,1.3,'leaves',1],cupcake:[7,7,5.6,'stone'],icecream:[1.7,1.7,4.2,'plastic'],cotton:[.5,.5,4.6,'leaves'],
+ // volcano land's
+ volcano:[32,32,20,'stone'],basalt:[2.7,2.34,1.9,'stone'],deadtree:[.6,.6,4.6,'wood'],vent:[1.4,1.4,.35],spike:[1.8,1.8,4.2,'stone'],
+ // windmill country's
+ windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,7,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],
+ // the snow's
+ cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,2.5,'wood'],sled:[1.7,.8,.5,'wood',1],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 export function generate(seed,i,j){
- const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),rural=desert||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
+ const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
@@ -122,8 +197,126 @@ export function generate(seed,i,j){
   }
   return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl,ocean:true},key:'Ocean'+ci+cj+(isl?'i':'')}
  }
- let pond=false
- if(desert&&z!=='Dry lake'){
+ let pond=false,canal=false
+ if(mil){
+  const spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Army base'){
+   if(r()<.4){add('hangar',22,24,0);add('tank',36,13).dir=0}
+   else{add('barracks',16,14);add('barracks',16,34);add('tank',34,22+r()*4);if(r()<.5)add('tank',34,34)}
+   add('watchtower',38,38);for(let k=0;k<4;k++)add('mesh',9.5+k*3.05,8.6)
+   if(r()<.3)park('heli',24,40,0)
+  }else if(z==='Solar farm'){
+   for(let row=0;row<6;row++)for(let col=0;col<4;col++)add('solar',11+col*8.6,10.5+row*5.4)
+  }else if(z==='Training ground'){
+   for(let k=0;k<5;k++)add('sandbag',...spot());for(let k=0;k<3;k++)add('target',36+r()*3,10+k*8)
+   if(r()<.5)add('ramp',20,30)
+  }else{
+   // the rail line down the middle: a train standing on it, now and then
+   if(r()<.4){add('loco',24,13);add('flatcar',24,28);}
+  }
+ }else if(med){
+  const ci=mod(i,3),cj=mod(j,3),mid=ci===1&&cj===1,spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Castle'){
+   if(mid){add('keep',24,24);for(const [u,v] of [[13,13],[35,13],[13,35],[35,35]])add('turret',u,v);add('banner',24,9.5,Math.floor(r()*4))}
+   else{
+    // the curtain wall along the area's outside, two lengths a side (the roads go through its gaps), a turret at
+    // each outer corner; a wall running north-south is the same wall turned (its footprint too)
+    const vw=u=>{for(const v of [16,32]){const o=add('wall',u,v);o.w=2.4;o.l=12}},hw=v=>{for(const u of [16,32])add('wall',u,v)}
+    if(ci===0)vw(10);if(ci===2)vw(38);if(cj===0)hw(10);if(cj===2)hw(38)
+    if(ci!==1&&cj!==1)add('turret',ci===0?10:38,cj===0?10:38)
+    if(r()<.5)add('banner',24+(r()-.5)*10,24+(r()-.5)*10,Math.floor(r()*4))
+   }
+  }else if(z==='Village'){
+   for(let k=0;k<2;k++)add('tudor',14+k*20,15,Math.floor(r()*4)).dir=0
+   add('tudor',33,33,Math.floor(r()*4)).dir=1
+   for(let k=0;k<2;k++)add('stall',12+k*5,31,Math.floor(r()*4));add('well',20,38);add('banner',9,24,Math.floor(r()*4))
+  }else if(z==='Fields'){
+   for(let k=0;k<3;k++)if(r()<.6)add('hay',...spot());for(let n=0;n<5;n++)add('fence',10+n*3.1,40)
+  }else if(z==='Oak wood'){
+   for(let k=0;k<9;k++)add(r()<.12?'boulder':'oak',...spot())
+  }else{
+   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI)
+  }
+ }else if(candy){
+  const spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Gingerbread town'){
+   for(let k=0;k<2;k++)add('ginger',15+k*18,16,Math.floor(r()*4)).dir=0
+   add('ginger',24,33,Math.floor(r()*4)).dir=1
+   for(let k=0;k<3;k++)add('gumdrop',...spot(),Math.floor(r()*5));add('candycane',8.6,24);add('candycane',39.4,24)
+  }else if(z==='Lollipop forest'){
+   for(let k=0;k<8;k++){const t=r();add(t<.45?'lollipop':t<.75?'cotton':'candycane',...spot(),Math.floor(r()*5))}
+   if(r()<.5)add('gumdrop',...spot(),Math.floor(r()*5))
+  }else if(z==='Cupcake hills'){
+   add('cupcake',20+r()*6,20+r()*6,Math.floor(r()*4));if(r()<.5)add('cupcake',35,35,Math.floor(r()*4))
+   for(let k=0;k<2;k++)add('gumdrop',...spot(),Math.floor(r()*5));if(r()<.3)add('ramp',10,32)
+  }else if(z==='Ice cream park'){
+   for(let k=0;k<4;k++)add('icecream',...spot(),Math.floor(r()*5));for(let k=0;k<2;k++)add('lollipop',...spot(),Math.floor(r()*5))
+  }else{
+   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI)
+   for(let k=0;k<2;k++){const [u,v]=spot();if(u>12&&u<36)continue;add('candycane',u,v)}
+  }
+ }else if(volc){
+  const ci=mod(i,3),cj=mod(j,3),mid=ci===1&&cj===1,spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Volcano'){
+   if(mid)add('volcano',24,24,0)
+   else{for(let k=0;k<3;k++)add(r()<.5?'basalt':'spike',...spot());if(r()<.5)add('vent',...spot())}
+  }else if(z==='Lava fields'){
+   pond=r()<.45
+   for(let k=0;k<3;k++){const [u,v]=spot();if(pond&&Math.hypot(u-24,v-24)<12)continue;add(r()<.6?'basalt':'spike',u,v)}
+   if(r()<.6)add('vent',...spot())
+  }else if(z==='Ash plains'){
+   for(let k=0;k<4;k++)add(r()<.7?'deadtree':'basalt',...spot(),Math.floor(r()*4))
+   for(let k=0;k<2;k++)if(r()<.6)add('vent',...spot())
+   if(r()<.25)add('ramp',26,25)
+  }else if(z==='Obsidian field'){
+   for(let k=0;k<6;k++)add('spike',...spot(),Math.floor(r()*4))
+  }else{
+   for(let k=0;k<2;k++){const [u,v]=spot();if(u>11&&u<37)continue;add('basalt',u,v)}
+  }
+ }else if(wind){
+  const spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Canal town'){
+   // a canal across the middle (east-west), a footbridge over it, narrow gabled houses both sides facing the water
+   canal=true;add('footbridge',24,24)
+   for(let k=0;k<5;k++){if(k===2)continue;const u=10+k*7;add('gable',u,14.5,Math.floor(r()*6)).dir=1;add('gable',u,33.5,Math.floor(r()*6)).dir=0}
+   if(r()<.5)park('boat',13,24,Math.PI/2)
+  }else if(z==='Windmills'){
+   add('windmill',18+r()*4,18+r()*4,Math.floor(r()*4));if(r()<.45)add('windmill',34,34,Math.floor(r()*4))
+   for(let k=0;k<2;k++)if(r()<.6)add('cow',...spot(),Math.floor(r()*4))
+  }else if(z==='Polder farm'){
+   add('farmhouse',20,17,Math.floor(r()*4)).dir=0
+   for(let n=0;n<4;n++)add('hay',33+n%2*3,30+n*1.9);for(let n=0;n<6;n++)add('fence',9.5+n*3.1,28)
+   for(let k=0;k<3;k++)add('cow',10+r()*14,31+r()*8,Math.floor(r()*4))
+  }else if(z==='Tulip fields'){
+   if(r()<.25)add('windmill',36,12,Math.floor(r()*4))
+  }else{
+   // the grand canal: boats moored along it
+   if(r()<.6)park(r()<.7?'boat':'jetski',24,12+r()*24,r()<.5?0:Math.PI)
+  }
+ }else if(snow){
+  const spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Snow village'){
+   // two or three log cabins facing the roads, snowmen, a woodpile, a lamp
+   const n=r()<.5?2:3
+   for(let k=0;k<n;k++){const u=k===2?24:15+k*18,v=k===2?33:16;add('cabin',u,v,Math.floor(r()*4)).dir=k===2?1:0}
+   add('snowman',...spot(),Math.floor(r()*4));if(r()<.6)add('snowman',...spot(),Math.floor(r()*4))
+   add('woodpile',38,26);add('lamp',23.6,8.07);if(r()<.4)add('sled',...spot())
+  }else if(z==='Frozen lake'){
+   // ice in the middle of each chunk (a snowy bank round it), huts out on it, a snowman on the shore
+   for(let k=0;k<1+Math.floor(r()*2);k++)add('hut',14+r()*20,14+r()*20,Math.floor(r()*4))
+   if(r()<.5)add('snowman',8.5,8.5+r()*30,Math.floor(r()*4))
+  }else if(z==='Ski hill'){
+   // a ski lift up the middle, snowy pines either side, a ski jump
+   for(const v of [10,24,38])add('skilift',24,v)
+   for(let k=0;k<4;k++)add('snowpine',r()<.5?10+r()*6:32+r()*6,9+r()*30)
+   add('ramp',36,22)
+  }else{
+   // snowy pines (and the frozen river's banks)
+   const n=z==='Frozen river'?3:9
+   for(let k=0;k<n;k++){const [u,v]=spot();if(z==='Frozen river'&&u>11&&u<37)continue;add(r()<.12?'boulder':'snowpine',u,v)}
+   if(r()<.3)add('snowman',...spot(),Math.floor(r()*4))
+  }
+ }else if(desert&&z!=='Dry lake'){
   const ci=mod(i,3),cj=mod(j,3),mid=ci===1&&cj===1,spot=()=>[9+r()*30,9+r()*30]
   if(z==='Pyramids'){
    // the great pyramid in the middle; round it smaller ones, or obelisks in pairs, columns and fallen blocks
@@ -208,6 +401,12 @@ export function generate(seed,i,j){
  if(i===0&&j===1||r()<.12)for(let k=0;k<3;k++)add('cone',5.64,17+k*1.8)
  // (desert chunks: their own ground tile - ground.js desertGround - and map colors)
  if(desert&&z!=='Dry lake')return {x,y,i,j,id,coast,rural,zone:z,items,desert:true,pond,key:z+(pond?'-pond':''),map:z==='Canyon'?'#c98b5a':'#d9b878',radar:z==='Canyon'?'#9a6a48':'#a98d5c'}
+ if(mil)return {x,y,i,j,id,coast,rural,zone:z,items,mil:true,key:z,map:z==='Rail line'?'#8d8270':z==='Solar farm'?'#5d7896':'#9a9a6a',radar:z==='Rail line'?'#6e6658':'#707550'}
+ if(med)return {x,y,i,j,id,coast,rural,zone:z,items,med:true,key:z+(z==='Fields'?mod(i+j,2):z==='Castle'&&mod(i,3)===1&&mod(j,3)===1?'m':''),map:z==='River'?'#2fa8cc':z==='Fields'?'#b8a35a':z==='Castle'?'#9c9686':'#6fa84e',radar:z==='River'?'#3996bd':'#5a7a48'}
+ if(candy)return {x,y,i,j,id,coast,rural,zone:z,items,candy:true,key:z+mod(i*3+j,3),map:z==='Chocolate river'?'#7a4a2a':'#ffb8d2',radar:z==='Chocolate river'?'#6b3f24':'#d98fb0'}
+ if(volc)return {x,y,i,j,id,coast,rural,zone:z,items,volc:true,pond,key:z+(pond?'-pool':''),map:z==='Lava river'?'#ff7a2a':z==='Ash plains'?'#8a8686':'#4a4040',radar:z==='Lava river'?'#d8622a':z==='Ash plains'?'#6e6a6a':'#3b3232'}
+ if(wind)return {x,y,i,j,id,coast,rural,zone:z,items,wind:true,canal,key:z+(z==='Tulip fields'?mod(i+j,2):''),map:z==='Grand canal'?'#2fa8cc':z==='Tulip fields'?'#d65a7e':'#7fb35b',radar:z==='Grand canal'?'#3996bd':z==='Tulip fields'?'#a8506c':'#4d7a52'}
+ if(snow)return {x,y,i,j,id,coast,rural,zone:z,items,snow:true,key:z,map:z==='Frozen lake'||z==='Frozen river'?'#b9dcef':'#eef2f7',radar:z==='Frozen lake'||z==='Frozen river'?'#8fb7cc':'#c9d3de'}
  return {x,y,i,j,id,coast,rural,zone:z,items}
 }
 const floor=Math.floor
@@ -252,6 +451,41 @@ export class World{
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
   const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),z=this.at(x,y)?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  // the military: roads, dry dirt (gravel), the rail line's ballast
+  if(MILS.includes(z))return e<6.6?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'
+  // medieval: roads (the river's bridged), grass, farm fields (mud), the river
+  if(MEDS.includes(z)){
+   if(e<6.6)return z==='River'&&u>15&&u<33?'bridge':'road'
+   if(z==='River'&&u>15&&u<33)return 'water'
+   return z==='Fields'?'mud':'grass'
+  }
+  // candy land: roads (the chocolate river's bridged), soft candy ground (grass), the chocolate river (water)
+  if(CANDIES.includes(z)){
+   if(e<6.6)return z==='Chocolate river'&&u>15&&u<33?'bridge':'road'
+   if(z==='Chocolate river'&&u>15&&u<33)return 'water'
+   return 'grass'
+  }
+  // volcano land: roads (the lava river's bridged), basalt (stone), ash (gravel), lava
+  if(VOLCS.includes(z)){
+   if(e<6.6)return 'road'
+   if(z==='Lava river'&&u>15&&u<33)return 'lava'
+   if(z==='Lava fields'){const c=this.at(x,y);if((c?c.pond:generate(this.seed,floor(x/B),floor(y/B)).pond)&&Math.hypot(u-24,v-24)<9)return 'lava'}
+   return z==='Ash plains'?'gravel':'stone'
+  }
+  // windmill country: roads, grass (the tulips grow on it), the canals' water
+  if(WINDS.includes(z)){
+   if(e<6.6)return z==='Grand canal'&&u>15&&u<33?'bridge':'road'
+   if(z==='Canal town'&&v>21&&v<27&&Math.abs(u-24)<1.5)return 'bridge'
+   if(z==='Grand canal'&&u>15&&u<33)return 'water'
+   if(z==='Canal town'&&v>21&&v<27)return 'water'
+   return 'grass'
+  }
+  // the snow: roads (ploughed), snow, ice on the frozen lake and river
+  if(SNOWS.includes(z)){
+   if(e<6.6)return 'road'
+   if(z==='Frozen river'&&u>12&&u<36||z==='Frozen lake'&&e>8.6)return 'ice'
+   return 'snow'
+  }
   // the desert: roads, sand (and the oasis pond)
   if(z!=='Dry lake'&&DESERTS.includes(z)){
    if(e<6.6)return 'road'

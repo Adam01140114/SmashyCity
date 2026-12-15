@@ -246,8 +246,8 @@ export class Getaway{
     }
     if(a.p.cls==='boat'){if(a.v>3&&a.surface==='water'){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*2.6,a.y-c*2.6,'#eafcff',1,.5,true)}continue}
     if(a.p.cls==='heli'||a.p.cls==='plane')continue
-    if(a.hp<41||a.drift>4||a.v>7&&['grass','sand','water','mud'].includes(a.surface))
-     this.spray(a.x,a.y,a.hp<41?'#626478':a.surface==='water'?'#bffaff':'#f2dfbf',1,.38,true)
+    if(a.hp<41||a.drift>4||a.v>7&&['grass','sand','water','mud','snow'].includes(a.surface))
+     this.spray(a.x,a.y,a.hp<41?'#626478':a.surface==='water'?'#bffaff':a.surface==='snow'?'#ffffff':'#f2dfbf',1,.38,true)
    }
    while(this.tracks.length&&this.t-this.tracks[0].t>5)this.tracks.shift()
   }
@@ -286,6 +286,8 @@ export class Getaway{
    if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
    else a.wet=Math.max(0,a.wet-h*3)
    if(!this.mine(a)&&a.wet>1)a.hp=0
+   // lava (volcano land): it burns - a car on it catches fire and is soon a wreck
+   if(!a.z&&a.surface==='lava'&&a.hp>0){a.hp=Math.max(0,a.hp-h*42);a.hit=.1;if(Math.random()<h*24)this.spray(a.x,a.y,Math.random()<.5?'#ff7a2a':'#ffc04a',1,.45,true,.8)}
    for(let o of w.near(a.x,a.y,3.7)){
     // (a boat goes under a bridge: its railings are up on the deck)
     if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;if(a.z<o.h&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
@@ -307,6 +309,15 @@ export class Getaway{
   }
   // the air war: police helicopters after anyone flying, your guns, things shot down (city/air.js)
   air(this,h)
+  // volcano land: smoke off the volcanoes' craters, steam off the vents, embers rising off the lava near you
+  if((this.smokeT=(this.smokeT??0)-h)<=0){
+   this.smokeT=.12;const p=this.p,rnd=Math.random
+   if(w.at(p.x,p.y)?.volc){
+    for(const o of w.near(p.x,p.y,90))if(o.type==='volcano')this.spray(o.x+(rnd()-.5)*5,o.y+(rnd()-.5)*5,rnd()<.25?'#ff9a3a':'#4b4652',1,1.7,true,o.h-.4)
+     else if(o.type==='vent'&&rnd()<.5)this.spray(o.x,o.y,'#e8eef2',1,.75,true,.3)
+    for(let k=0;k<3;k++){const x=p.x+(rnd()-.5)*60,y=p.y+(rnd()-.5)*60;if(w.surface(x,y)==='lava')this.spray(x,y,'#ffb03a',1,.16,true,.2)}
+   }
+  }
   // the crew on foot
   for(const q of this.players)if(!q.out&&q.walker)walk(this,q.walker,q.cmd,h)
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){

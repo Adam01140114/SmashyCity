@@ -50,11 +50,110 @@ function desertGround(c,lot,detail,rect,r){
   if(detail)for(let k=0;k<10;k++){const a=r()*6.28,d=r()*8;rect(24+Math.cos(a)*d,24+Math.sin(a)*d,.9+r(),.12,'#8ce7db')}
  }
 }
+// a snow chunk (world.js): ploughed asphalt with snowbanks along it, snow in soft blue-shadowed drifts; the frozen
+// lake's ice (from 8.6 m in: all the way across, one sheet with the next chunk's) and the frozen river's
+function snowGround(c,lot,detail,rect,r){
+ const z=lot.zone
+ rect(-.12,-.12,48.24,48.24,'#5f6371')
+ for(let k=0;k<4;k++){
+  c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
+  for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffe08a')
+  c.fillStyle='#e8eef5';for(let i=0;i<8;i++){c.beginPath();c.ellipse(8+i*4.6+r()*1.5,6.35,2.2+r()*.8,.75,0,0,Math.PI*2);c.fill()}
+  if(detail)for(let i=0;i<10;i++)rect(r()*44+2,4.5+r()*1.5,.8+r(),.2,'#cfd8e3')
+  c.restore()
+ }
+ c.fillStyle='#f6f9fc';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ for(let k=0;k<6;k++){c.fillStyle='#dfe8f2';c.beginPath();c.ellipse(10+r()*28,10+r()*28,3+r()*3,1.2+r(),r()*3,0,Math.PI*2);c.fill()}
+ if(detail)for(let k=0;k<26;k++)rect(7+r()*34,7+r()*34,.2,.2,'#ffffff')
+ const ice=(x,y,w,h,rad)=>{
+  c.fillStyle='#bfe3f2';c.beginPath();c.roundRect(x,y,w,h,rad);c.fill()
+  for(let k=0;k<6;k++)rect(x+r()*w*.8,y+r()*h*.85,3+r()*5,.25,'#e2f4fb')
+  c.strokeStyle='#9fcbe0';c.lineWidth=.12;for(let k=0;k<9;k++){const a=x+r()*w,b=y+r()*h;c.beginPath();c.moveTo(a,b);c.lineTo(a+r()*4-2,b+r()*4-2);c.lineTo(a+r()*4-2,b+r()*4-2);c.stroke()}
+ }
+ if(z==='Frozen lake')ice(8.6,8.6,30.8,30.8,1)
+ if(z==='Frozen river')ice(12,6.6,24,34.8,.5)
+}
+// windmill country (world.js): roads, grass; tulip fields in colored stripes (rows one way or the other, chunk by
+// chunk); canals with brick quays - a canal town's across the middle, the grand canal down it (the road bridges it)
+function windGround(c,lot,detail,rect,r){
+ const z=lot.zone
+ rect(-.12,-.12,48.24,48.24,'#6a6e7c')
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffd35c');c.restore()}
+ c.fillStyle='#8fcf5e';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ if(z==='Tulip fields'){
+  const cols=['#e8434f','#ffd23f','#f78fb3','#8e5bd6','#ffffff','#ff8c42'],across=lot.key.endsWith('1')
+  for(let k=0;k<12;k++){const a=8.2+k*2.7,col=cols[k%6];if(across)rect(a,8.2,1.85,31.6,col);else rect(8.2,a,31.6,1.85,col)
+   if(detail)for(let n=0;n<16;n++){const b=8.6+n*1.95;if(across)rect(a+.3,b,1.2,.5,shade2(col));else rect(b,a+.3,.5,1.2,shade2(col))}}
+ }
+ if(z==='Grand canal'){rect(13,6.6,22,34.8,'#a0584a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
+ if(lot.canal){rect(6.6,19,34.8,10,'#a0584a');rect(6.6,21,34.8,6,'#3b8fb0');if(detail)for(let k=0;k<6;k++)rect(8+r()*31,21.6+r()*4.6,1.2+r(),.14,'#7cc4dc')}
+ if(z==='Polder farm'||z==='Windmills')for(const a of [16,32])rect(6.6,a,34.8,.5,'#5aa0b8')
+}
+const shade2=col=>col==='#ffffff'?'#f2e6ff':col+'cc'
+// volcano land (world.js): roads, black basalt with glowing cracks, grey ash plains, the lava river (bridged by the
+// road), a lava field's pool, an obsidian field's glassy patches
+function volcGround(c,lot,detail,rect,r){
+ const z=lot.zone,ash=z==='Ash plains'
+ rect(-.12,-.12,48.24,48.24,'#55545e')
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffcf5c');c.restore()}
+ c.fillStyle=ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ if(ash){for(let k=0;k<8;k++){c.fillStyle=k%2?'#b3aeae':'#7d7878';c.beginPath();c.ellipse(9+r()*30,9+r()*30,2+r()*3,1+r(),r()*3,0,Math.PI*2);c.fill()}}
+ else{
+  // glowing cracks: a wide orange line with a bright core
+  for(let k=0;k<(z==='Lava fields'?11:6);k++){
+   let x=8+r()*32,y=8+r()*32;const pts=[[x,y]];for(let n=0;n<4;n++){x+=r()*6-3;y+=r()*6-3;pts.push([Math.min(41,Math.max(7,x)),Math.min(41,Math.max(7,y))])}
+   for(const [col,wd] of [['#ff5a1a',.34],['#ffc04a',.12]]){c.strokeStyle=col;c.lineWidth=wd;c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.stroke()}
+  }
+ }
+ if(z==='Obsidian field')for(let k=0;k<7;k++){c.fillStyle='#1d1a22';c.beginPath();c.ellipse(9+r()*30,9+r()*30,1.5+r()*2,.8+r(),r()*3,0,Math.PI*2);c.fill()}
+ if(z==='Lava river'){rect(13,6.6,22,34.8,'#2e2a2c');rect(15,6.6,18,34.8,'#ff6a1a');rect(19,6.6,10,34.8,'#ffa53a');if(detail)for(let k=0;k<12;k++)rect(15.5+r()*16,8+r()*31,1+r()*1.5,.5+r()*.6,'#5a2a1a')}
+ if(lot.pond){for(const [rad,col] of [[10.5,'#2e2a2c'],[9,'#ff6a1a'],[6,'#ffa53a'],[3,'#ffd36a']]){c.fillStyle=col;c.beginPath();c.arc(24,24,rad,0,Math.PI*2);c.fill()}
+  if(detail)for(let k=0;k<6;k++){const a=r()*6.28,d=r()*7;rect(24+Math.cos(a)*d,24+Math.sin(a)*d,.9+r(),.5,'#5a2a1a')}}
+}
+// candy land (world.js): roads with candy-stripe kerbs, pastel ground (pink, mint or lilac) with sprinkles, the
+// chocolate river (bridged by the road)
+function candyGround(c,lot,detail,rect,r){
+ const z=lot.zone,tint=['#ffc9de','#c4f5dd','#e2d2ff'][+lot.key.slice(-1)||0]
+ rect(-.12,-.12,48.24,48.24,'#7d7290')
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#fff7f0')
+  for(let i=0;i<17;i++)rect(6.6+i*2.05,5.95,2.05,.65,i%2?'#fff7f0':'#ff3b4e');c.restore()}
+ c.fillStyle=tint;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ if(detail)for(let k=0;k<60;k++){c.save();c.translate(7.5+r()*33,7.5+r()*33);c.rotate(r()*3.14);rect(-.25,-.06,.5,.12,['#ff4d6d','#4dd9ff','#ffd23f','#7cff6b','#9b5de5','#ffffff'][k%6]);c.restore()}
+ if(z==='Chocolate river'){rect(13,6.6,22,34.8,'#fff0f6');rect(15,6.6,18,34.8,'#6b3f24');rect(19,6.6,10,34.8,'#7d4a2a');if(detail)for(let k=0;k<10;k++)rect(16+r()*15,8+r()*31,1.4+r(),.18,'#a0643a')}
+}
+// the military (world.js): concrete roads, dry dirt with tyre tracks, dry grass under the solar farm, the rail line's
+// ballast, sleepers and rails
+function milGround(c,lot,detail,rect,r){
+ const z=lot.zone
+ rect(-.12,-.12,48.24,48.24,'#80838a')
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#f2f2ea');for(let i=0;i<8;i++)rect(i*6,0,.08,6.6,'#6c6f76');c.restore()}
+ c.fillStyle=z==='Solar farm'?'#a7ad6c':'#b5a77a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.2);c.fill()
+ if(z!=='Solar farm')for(let k=0;k<4;k++){c.strokeStyle='#9c8f64';c.lineWidth=.35;const y=10+r()*28;c.beginPath();c.moveTo(7,y);c.bezierCurveTo(18,y+r()*8-4,30,y+r()*8-4,41,y+r()*6-3);c.stroke()}
+ if(z==='Rail line'){rect(16,6.6,16,34.8,'#8d8270');for(let k=0;k<24;k++)rect(19,7+k*1.45,10,.45,'#6b5236');for(const u of [22.4,25.6])rect(u,6.6,.25,34.8,'#c9ccd2')}
+}
+// medieval (world.js): roads, meadow grass; farm fields in strips of wheat and green; the castle's paved courtyard;
+// the river with grassy banks (the road bridges it)
+function medGround(c,lot,detail,rect,r){
+ const z=lot.zone
+ rect(-.12,-.12,48.24,48.24,'#7e7a72')
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#e8dcc0');c.restore()}
+ c.fillStyle='#8bc45a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.4);c.fill()
+ if(detail)for(let k=0;k<30;k++)rect(7+r()*34,7+r()*34,.5,.18,'#6fa846')
+ if(z==='Fields'){const across=lot.key.endsWith('1');for(let k=0;k<8;k++){const a=7.4+k*4.2,col=k%2?'#c9a94a':'#7a9a3a';if(across)rect(a,7.4,3.9,33.2,col);else rect(7.4,a,33.2,3.9,col)}}
+ if(lot.key.endsWith('m')){rect(9,9,30,30,'#b8b0a0');for(let k=0;k<10;k++)rect(9,9+k*3,30,.1,'#a39b8c')}
+ if(z==='River'){rect(13,6.6,22,34.8,'#7fb85a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
+}
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
  if(lot.lake)return lakeGround(c,lot,detail,rect,r)
  if(lot.desert)return desertGround(c,lot,detail,rect,r)
+ if(lot.snow)return snowGround(c,lot,detail,rect,r)
+ if(lot.wind)return windGround(c,lot,detail,rect,r)
+ if(lot.volc)return volcGround(c,lot,detail,rect,r)
+ if(lot.candy)return candyGround(c,lot,detail,rect,r)
+ if(lot.mil)return milGround(c,lot,detail,rect,r)
+ if(lot.med)return medGround(c,lot,detail,rect,r)
  rect(-.12,-.12,48.24,48.24,'#66697a')
  for(let k=0;k<4;k++){
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)

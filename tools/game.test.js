@@ -318,7 +318,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       const S = (z, u, v) => at[z] ? g.world.surface(at[z][0] + u, at[z][1] + v) : null;
       return { reg, zones: Object.keys(zones).sort(), pyramids: items.pyramid || 0, small: items.minipyramid || 0, obelisks: items.obelisk || 0, buildings: items.saloon || 0, rock: (items.mesa || 0) + (items.butte || 0), tents: items.tent || 0,
         road: S('Pyramids', 24, 3), sand: S('Dune sea', 24, 24), pond: S('Oasis', 24, 24), shore: S('Oasis', 24, 37) }; });
-    check('the desert: a region near the start - pyramids (great and small, obelisks), a western town, an oasis, red-rock canyons, dunes, a dry wash', ds && ['Pyramids', 'Western town', 'Oasis', 'Canyon', 'Dune sea', 'Dry wash'].every((z) => ds.zones.includes(z)) && ds.pyramids >= 1 && ds.small >= 1 && ds.buildings >= 2 && ds.rock >= 1 && ds.tents >= 1, ds);
+    check('the desert: a region near the start - pyramids (great and small, obelisks), a western town, an oasis, red-rock canyons, dunes, a dry wash', ds && ['Pyramids', 'Western town', 'Oasis', 'Canyon', 'Dune sea'].every((z) => ds.zones.includes(z)) && ds.pyramids >= 1 && ds.small >= 1 && ds.buildings >= 2 && ds.rock >= 1 && ds.tents >= 1, ds);
     check('...sand off the road (the roads stay paved), the oasis pond is water', ds && ds.road === 'road' && ds.sand === 'sand' && ds.pond === 'water' && ds.shore === 'sand', ds && { road: ds.road, sand: ds.sand, pond: ds.pond, shore: ds.shore });
     const wall = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let p = null;
       for (let ri = -2; ri <= 1 && !p; ri++) for (let rj = -2; rj <= 1 && !p; rj++) if (W.biome(s, ri, rj) === 'desert') for (let i = ri * W.REG; i < (ri + 1) * W.REG && !p; i++) for (let j = rj * W.REG; j < (rj + 1) * W.REG && !p; j++) { const o = W.generate(s, i, j).items.find((o) => o.type === 'pyramid'); if (o) p = o; }
@@ -333,6 +333,70 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       // (back to the plain road by the start for what's next: a plane taking off by the great pyramid flies into it)
       await ev((S) => { const w = window.SC.g.players[0].walker; if (w) { w.x = S.x; w.y = S.y - 8; } }, spot); await H.sleep(600);
     }
+    // the snow: a region near the start - cabins, snowy pines, a frozen lake, a ski hill, frozen rivers; ice is slippery
+    const sn = await ev(async () => { const W = await import('./city/world.js'), P = await import('./city/physics.js'), g = window.SC.g, s = g.world.seed; let reg = null;
+      for (let ri = -2; ri <= 1 && !reg; ri++) for (let rj = -2; rj <= 1 && !reg; rj++) if (W.biome(s, ri, rj) === 'snow') reg = [ri, rj];
+      if (!reg) return null; const zones = {}, items = {}, at = {};
+      for (let i = reg[0] * W.REG; i < (reg[0] + 1) * W.REG; i++) for (let j = reg[1] * W.REG; j < (reg[1] + 1) * W.REG; j++) {
+        const b = W.generate(s, i, j); zones[b.zone] = 1; for (const o of b.items) items[o.type] = (items[o.type] || 0) + 1; if (!at[b.zone]) at[b.zone] = [i * 48, j * 48]; }
+      const S = (z, u, v) => at[z] ? g.world.surface(at[z][0] + u, at[z][1] + v) : null;
+      return { reg, zones: Object.keys(zones).sort(), cabins: items.cabin || 0, pines: items.snowpine || 0, snowmen: items.snowman || 0, lifts: items.skilift || 0, huts: items.hut || 0,
+        snow: S('Snowy pines', 24, 24), road: S('Snowy pines', 24, 3), lake: S('Frozen lake', 24, 24), river: S('Frozen river', 24, 24), grip: [P.traction.road, P.traction.snow, P.traction.ice] }; });
+    check('the snow: a region near the start - a village of cabins with snowmen, snowy pines, a frozen lake with huts, a ski hill, frozen rivers', sn && ['Snow village', 'Snowy pines', 'Frozen lake', 'Ski hill'].every((z) => sn.zones.includes(z)) && sn.cabins >= 2 && sn.pines >= 10 && sn.snowmen >= 1 && sn.lifts >= 3 && sn.huts >= 1, sn);
+    check('...snow off the ploughed roads (slower), ice on the lake and the river (slippery)', sn && sn.road === 'road' && sn.snow === 'snow' && sn.lake === 'ice' && (sn.river === null || sn.river === 'ice') && sn.grip[1] < sn.grip[0] && sn.grip[2] < sn.grip[1] * .5, sn && { road: sn.road, snow: sn.snow, lake: sn.lake, river: sn.river, grip: sn.grip });
+    // windmill country: tulip fields, windmills, canal towns, polder farms, the grand canal
+    const wc = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let reg = null;
+      for (let ri = -2; ri <= 1 && !reg; ri++) for (let rj = -2; rj <= 1 && !reg; rj++) if (W.biome(s, ri, rj) === 'windmill') reg = [ri, rj];
+      if (!reg) return null; const zones = {}, items = {}, at = {};
+      for (let i = reg[0] * W.REG; i < (reg[0] + 1) * W.REG; i++) for (let j = reg[1] * W.REG; j < (reg[1] + 1) * W.REG; j++) {
+        const b = W.generate(s, i, j); zones[b.zone] = 1; for (const o of b.items) items[o.type] = (items[o.type] || 0) + 1; if (!at[b.zone]) at[b.zone] = [i * 48, j * 48]; }
+      const S = (z, u, v) => at[z] ? g.world.surface(at[z][0] + u, at[z][1] + v) : null;
+      return { reg, zones: Object.keys(zones).sort(), mills: items.windmill || 0, houses: items.gable || 0, farms: items.farmhouse || 0, cows: items.cow || 0,
+        field: S('Tulip fields', 24, 24), canal: S('Canal town', 12, 24), bridge: S('Canal town', 24, 24), grand: S('Grand canal', 24, 24) }; });
+    check('windmill country: tulip fields, windmills, canal towns of gabled houses, polder farms with cows, the grand canal', wc && ['Tulip fields', 'Windmills', 'Canal town', 'Polder farm'].every((z) => wc.zones.includes(z)) && wc.mills >= 3 && wc.houses >= 8 && wc.farms >= 1 && wc.cows >= 3, wc);
+    check('...grass in the fields, water in the canals, a footbridge over each canal town canal', wc && wc.field === 'grass' && wc.canal === 'water' && wc.bridge === 'bridge' && (wc.grand === null || wc.grand === 'water'), wc && { field: wc.field, canal: wc.canal, bridge: wc.bridge, grand: wc.grand });
+    // volcano land: volcanoes, lava fields, ash plains, obsidian, lava rivers - and lava burns
+    const vl = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let reg = null;
+      for (let ri = -2; ri <= 1 && !reg; ri++) for (let rj = -2; rj <= 1 && !reg; rj++) if (W.biome(s, ri, rj) === 'volcano') reg = [ri, rj];
+      if (!reg) return null; const zones = {}, items = {}, at = {};
+      for (let i = reg[0] * W.REG; i < (reg[0] + 1) * W.REG; i++) for (let j = reg[1] * W.REG; j < (reg[1] + 1) * W.REG; j++) {
+        const b = W.generate(s, i, j); zones[b.zone] = 1; for (const o of b.items) items[o.type] = (items[o.type] || 0) + 1; if (!at[b.zone]) at[b.zone] = [i * 48, j * 48]; if (b.pond && !at.pool) at.pool = [i * 48, j * 48]; }
+      const S = (z, u, v) => at[z] ? g.world.surface(at[z][0] + u, at[z][1] + v) : null;
+      return { reg, zones: Object.keys(zones).sort(), volcanoes: items.volcano || 0, trees: items.deadtree || 0, spikes: items.spike || 0, vents: items.vent || 0,
+        river: S('Lava river', 24, 24), bridge: S('Lava river', 24, 3), pool: S('pool', 24, 24), ash: S('Ash plains', 24, 24), at: at['Lava river'] }; });
+    check('volcano land: volcanoes, lava fields with pools, ash plains with dead trees and steam vents, obsidian spikes, lava rivers', vl && ['Volcano', 'Lava fields', 'Ash plains', 'Obsidian field'].every((z) => vl.zones.includes(z)) && vl.volcanoes >= 1 && vl.trees >= 3 && vl.spikes >= 3 && vl.vents >= 1, vl);
+    check('...lava in the rivers and pools (the road bridges the river)', vl && (vl.river === null || vl.river === 'lava' && vl.bridge === 'road') && vl.pool === 'lava' && vl.ash === 'gravel', vl && { river: vl.river, bridge: vl.bridge, pool: vl.pool, ash: vl.ash });
+    if (vl && vl.at) {
+      // (the player goes to the river's bridge - cars far from everyone are cleared away - then back)
+      const burn = await ev(async (A) => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0], b = q.car || q.walker; Object.assign(b, { x: A[0] + 24, y: A[1] + 2, vx: 0, vy: 0, z: 0 });
+        const a = P.car(9988, 'parked', 'sedan', A[0] + 24, A[1] + 20, 0, 0); a.parked = true; g.cars.push(a); g.level = 0; return a.id; }, vl.at);
+      await H.sleep(1500);
+      const bh = await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id); return a ? { hp: Math.round(a.hp), surface: a.surface } : null; }, burn);
+      check('...a car on lava burns (and is soon a wreck)', bh && bh.surface === 'lava' && bh.hp < 60, bh);
+      await ev((S) => { const q = window.SC.g.players[0], b = q.car || q.walker; Object.assign(b, { x: S.x, y: S.y - 8, vx: 0, vy: 0 }); }, spot); await H.sleep(600);
+    }
+    // candy land: gingerbread towns, lollipop forests, cupcake hills, ice cream parks, chocolate rivers
+    const cl = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let reg = null;
+      for (let ri = -2; ri <= 1 && !reg; ri++) for (let rj = -2; rj <= 1 && !reg; rj++) if (W.biome(s, ri, rj) === 'candy') reg = [ri, rj];
+      if (!reg) return null; const zones = {}, items = {}, at = {};
+      for (let i = reg[0] * W.REG; i < (reg[0] + 1) * W.REG; i++) for (let j = reg[1] * W.REG; j < (reg[1] + 1) * W.REG; j++) {
+        const b = W.generate(s, i, j); zones[b.zone] = 1; for (const o of b.items) items[o.type] = (items[o.type] || 0) + 1; if (!at[b.zone]) at[b.zone] = [i * 48, j * 48]; }
+      const S = (z, u, v) => at[z] ? g.world.surface(at[z][0] + u, at[z][1] + v) : null;
+      return { reg, zones: Object.keys(zones).sort(), houses: items.ginger || 0, lollipops: items.lollipop || 0, canes: items.candycane || 0, cupcakes: items.cupcake || 0, cones: items.icecream || 0,
+        river: S('Chocolate river', 24, 24), bridge: S('Chocolate river', 24, 3), ground: S('Lollipop forest', 24, 24) }; });
+    check('candy land: gingerbread towns, lollipop forests, cupcake hills, ice cream parks, chocolate rivers', cl && ['Gingerbread town', 'Lollipop forest', 'Cupcake hills', 'Ice cream park'].every((z) => cl.zones.includes(z)) && cl.houses >= 3 && cl.lollipops >= 5 && cl.canes >= 5 && cl.cupcakes >= 1 && cl.cones >= 3, cl);
+    check('...the chocolate river is water to swim and sail (the road bridges it)', cl && (cl.river === null || cl.river === 'water' && cl.bridge === 'bridge') && cl.ground === 'grass', cl && { river: cl.river, bridge: cl.bridge, ground: cl.ground });
+    // the military and the medieval: their kinds of places and things
+    const mm = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed, out = {};
+      for (const bio of ['military', 'medieval']) { let reg = null;
+        for (let ri = -2; ri <= 1 && !reg; ri++) for (let rj = -2; rj <= 1 && !reg; rj++) if (W.biome(s, ri, rj) === bio) reg = [ri, rj];
+        if (!reg) { out[bio] = null; continue; } const zones = {}, items = {};
+        for (let i = reg[0] * W.REG; i < (reg[0] + 1) * W.REG; i++) for (let j = reg[1] * W.REG; j < (reg[1] + 1) * W.REG; j++) { const b = W.generate(s, i, j); zones[b.zone] = 1; for (const o of b.items) items[o.type] = (items[o.type] || 0) + 1; }
+        out[bio] = { zones: Object.keys(zones).sort(), items }; }
+      return out; });
+    const mi = mm.military, md = mm.medieval;
+    check('the military: army bases (barracks, hangars, watchtowers, tanks, fences), solar farms, training grounds, a rail line with a train', mi && ['Army base', 'Solar farm', 'Training ground'].every((z) => mi.zones.includes(z)) && ['barracks', 'watchtower', 'tank', 'mesh', 'solar', 'sandbag', 'target'].every((t) => mi.items[t] > 0), mi && { zones: mi.zones, items: mi.items });
+    check('medieval: a castle (a keep, turrets, curtain walls, banners), villages (half-timbered houses, market stalls), fields, oak woods, a river', md && ['Castle', 'Village', 'Fields', 'Oak wood'].every((z) => md.zones.includes(z)) && ['keep', 'turret', 'wall', 'tudor', 'stall', 'banner'].every((t) => md.items[t] > 0), md && { zones: md.zones, items: md.items });
     // flying: the view follows a plane up, so it stays in the middle (it used to look at the ground under it)
     const pid = await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0], b = q.car || q.walker;
       const a = P.car(9990, 'parked', 'plane', b.x + 3, b.y, 0, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a);

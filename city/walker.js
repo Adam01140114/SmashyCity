@@ -27,6 +27,8 @@ export function step(g,w,cmd,h){
  // in deep water you swim: slower, head and shoulders above it, the gun kept dry (no drowning: swim to the shore,
  // or to a boat or a jet ski and climb aboard)
  w.swim=ground==='water'&&w.z<.3
+ // lava burns: you don't last long in it
+ if(ground==='lava'&&w.z<.3&&!w.downed){w.hp=Math.max(0,w.hp-h*70);w.hit=.3;if(Math.random()<h*25)g.spray(w.x,w.y,'#ff7a2a',1,.35,true,.6)}
  // moving: the stick (or keys) in screen terms; knocked down, you lie there a moment
  // (the 3D view sends where to go on the ground already - mx, my - relative to its camera; the 2D one, screen terms)
  let mx=0,my=0
@@ -37,8 +39,9 @@ export function step(g,w,cmd,h){
  if(cmd.sprint&&n>.15&&!w.down&&!w.swim&&!w.tired&&!w.chute&&w.stam>0){w.sprint=true;w.stam=Math.max(0,w.stam-h);if(w.stam<=0)w.tired=true}
  else{w.sprint=false;w.stam=Math.min(SPRINT,w.stam+h*.5);if(w.tired&&w.stam>=SPRINT/4)w.tired=false}
  // (under a parachute you steer it gently, at half a run)
- const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'?.8:1)*(w.sprint?2:1)*(w.chute&&w.z>0?.5:1)
- const grip=w.z>0?.6:14
+ const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?2:1)*(w.chute&&w.z>0?.5:1)
+ // (on ice your feet slide: slow to get going, slow to stop)
+ const grip=w.z>0?.6:ground==='ice'?2.2:14
  w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
  w.moving=n>.15&&!w.down
  if(cmd.face&&cmd.aim!=null&&!w.down)w.a=cmd.aim

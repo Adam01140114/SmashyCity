@@ -32,7 +32,7 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
  forward:v,gas:0,brake:0,steer:0,omega:0,spin:0,lean:0,pitch:0,drift:0,hp:100,hit:0,flip:0,wet:0,air:0,
  stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'}
 }
-export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mud:.41,water:.27}
+export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mud:.41,water:.27,snow:.56,ice:.19,lava:.45}
 export function move(a,cmd,ground,h=step){
  a.age+=h;a.hit=Math.max(0,a.hit-h)
  let {p}=a,s=Math.sin(a.a),c=Math.cos(a.a),f=a.vx*s+a.vy*c,l=a.vx*c-a.vy*s

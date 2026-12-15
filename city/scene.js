@@ -1,4 +1,4 @@
-import {U,V,Model,big,prop,white,siren} from './models.js'
+import {U,V,Model,big,prop,white,siren,sails} from './models.js'
 import {smooth,clamp} from './physics.js'
 import {ground} from './ground.js'
 import {sprites,cell,CELL,FRAME} from './crew.js'
@@ -8,7 +8,9 @@ import {drawRoute} from './nav.js'
 export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{name:'Wide',k:.747,zoom:.773},{name:'Overhead',k:.93,zoom:.92}]
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}
-const lights={},FLAT=['ramp','dock','helipad','strip']
+// (props whose look depends on their style - how many kinds - and which way they face: each kind its own sprite)
+const STYLED={umbrella:4,tent:4,hut:4,snowman:4,windmill:4,farmhouse:4,cow:2,saloon:4,cabin:4,gable:6,ginger:4,lollipop:5,gumdrop:5,cupcake:4,icecream:5,cotton:5,tudor:4,stall:4,banner:4}
+const lights={},FLAT=['ramp','dock','helipad','strip','deck','footbridge']
 for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439',green:'#2bff6a'})){
  let e=surface(96,96),c=e.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48)
  r.addColorStop(0,col+'ee');r.addColorStop(.28,col+'8a');r.addColorStop(1,col+'00')
@@ -23,7 +25,7 @@ export class City{
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
  }
  sprite(o){
-  const large=big.includes(o.type),key=[o.type,large?o.style:o.type==='palm'?o.style%3:o.type==='umbrella'||o.type==='tent'?o.style%4:o.type==='saloon'?o.style%4+'d'+(o.dir||0):0,o.w>o.l].join('-')
+  const large=big.includes(o.type),n=STYLED[o.type],key=[o.type,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l].join('-')
   if(this.cache.has(key))return this.cache.get(key)
   const r=large?19:23,ww=large?22:o.type==='palm'?10:max(6,(o.w+o.l)*.86+1.45,o.h+1.2)
   const up=ww*this.k*.54+o.h*this.m.lift+4,hh=up+ww*this.k*.61
@@ -88,10 +90,14 @@ export class City{
   for(let b of g.world.chunks.values()){
    if(!visible(b.x+24,b.y+24,34,47))continue
    this.street(b)
-   for(let o of b.items)if(!o.gone&&o.type!=='vehicle'&&visible(o.x,o.y,big.includes(o.type)?11:o.type==='strip'?24:5,o.h+10))
+   // (how far off screen something can be and still show: its size - a pyramid's middle can be well off the edge)
+   for(let o of b.items)if(!o.gone&&o.type!=='vehicle'&&visible(o.x,o.y,max(big.includes(o.type)?11:o.type==='strip'?24:5,(o.w+o.l)*.45),o.h+10)){
     // (a ramp, a dock, a helipad, an airstrip go down first, at their farthest corner: whatever is on them is drawn
     //  over them, never under)
     list.push([FLAT.includes(o.type)?dep(o.x,o.y)-V*o.w/2-U*o.l/2-(o.type==='ramp'?0:40):dep(o.x,o.y)+min(o.w,o.l)*.5,o,0])
+    // (a windmill's sails turn: drawn each frame, just after its tower - models.js sails)
+    if(o.type==='windmill')list.push([dep(o.x,o.y)+min(o.w,o.l)*.5+.01,o,6])
+   }
   }
   for(let [,o] of list){
    plane(o.x,o.y)
@@ -151,6 +157,7 @@ export class City{
     if(o.healed>0)healed(o,2.6,sp.anchor*.6)
     continue
    }
+   if(type===6){m.pose(0);sails(m,o,t*.9+o.style);continue}
    if(type===1){
     if(o.flip){c.translate(0,-.8);c.rotate(o.flip);c.translate(0,.8)}
     // (a boat under a bridge: the deck is over it, so it shows faintly through)
@@ -217,6 +224,11 @@ export class City{
    c.lineWidth=max(1.5,s*.16);c.strokeStyle='#fff';c.stroke()
   }
   c.resetTransform()
+  // snow falling in the snow (world.js snow chunks): flakes drifting down the view, nearer ones bigger and faster
+  if(g.world.at?.(p.x,p.y)?.snow&&!prefs.reduce){
+   const u=max(w,h)/1000;c.fillStyle='#ffffffd0'
+   for(let k=0;k<150;k++){const sp=.5+(k%7)/7,x=vx+(((k*137.5+t*16*sp+sin(t*.7+k)*14*u)%w)+w)%w,y=vy+(((k*71.3+t*60*sp)%h)+h)%h,r=(1+k%3)*u*1.3;c.fillRect(x,y,r,r)}
+  }
   if(p.hit>0&&!prefs.reduce){
    let grad=c.createRadialGradient(vx+w/2,vy+h/2,h*.2,vx+w/2,vy+h/2,max(w,h)*.59)
    grad.addColorStop(0,'#ff3f2400');grad.addColorStop(1,'rgba(255,61,34,'+(p.hit*.86)+')');c.fillStyle=grad;c.fillRect(vx,vy,w,h)
@@ -229,7 +241,7 @@ export class City{
   c.setTransform(U*s,V*s,V*s,-U*s,sz/2,sz/2);c.translate(-p.x,-p.y)
   for(let b of g.world.chunks.values()){
    c.fillStyle=b.radar||(b.rural?'#43685b':'#5b6270');c.fillRect(b.x+5,b.y+5,38,38)
-   if(b.pond){c.fillStyle='#3996bd';c.beginPath();c.arc(b.x+24,b.y+24,11,0,PI*2);c.fill()}
+   if(b.pond){c.fillStyle=b.volc?'#e86a2a':'#3996bd';c.beginPath();c.arc(b.x+24,b.y+24,11,0,PI*2);c.fill()}
    for(const o of b.items)if(o.type==='pyramid'||o.type==='minipyramid'){c.fillStyle='#d8b26a';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
    if(b.coast){c.fillStyle='#3996bd';c.fillRect(b.x+17,b.y+5,14,38)}
    if(b.lake){const L=b.lake;c.fillStyle='#3996bd';c.fillRect(b.x+(L.ci===0?13:0),b.y+(L.cj===0?13:0),48-(L.ci===0?13:0)-(L.ci===2?13:0),48-(L.cj===0?13:0)-(L.cj===2?13:0))}
