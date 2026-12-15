@@ -38,13 +38,19 @@ export class Getaway{
  // E: out of the car (at any speed on the ground - you tumble out and it rolls on), or into the nearest one
  act(q){
   if(q.down)return
-  if(q.car){if(q.car.z<.3)this.eject(q,false)}
+  if(q.car)this.eject(q,false)     // (at any speed, even in the air: you dive, or jump and fall - see eject)
   else if(q.walker){const a=carNear(this,q.walker);if(a)this.board(q,a)}
  }
  eject(q,wreck){
   const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
   const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal)
   if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=.05;w.vz=4.2;w.down=.8}
+  else if(a.z>=.3){
+   // a jump from the air (a helicopter, a plane, a car off a ramp): you fall from where it was, with some of its
+   // speed; the landing hurts by how far you fell (walker.js; water breaks your fall). It flies on without you.
+   w.z=a.z;w.vx=a.vx*.6;w.vy=a.vy*.6;w.vz=Math.max(1.5,(a.vz||0)*.5)
+   if(a.p.cls==='car'||a.p.cls==='bike'){a.coast=2.5;a.coastTurn=a.coastGas=0}
+  }
   else if(a.v>9.5){
    // a dive out at speed: you go tumbling with some of its speed (and some scrapes); it rolls on without you
    w.vx=a.vx*.5;w.vy=a.vy*.5;w.z=.05;w.vz=2.5+a.v*.05;w.down=.5+Math.min(.9,a.v*.025);w.inv=1.5

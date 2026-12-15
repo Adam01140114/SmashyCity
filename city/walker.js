@@ -42,7 +42,14 @@ export function step(g,w,cmd,h){
  // the duck hops (Space)
  if(cmd.hand&&w.perk.hop&&w.z===0&&!w.down){w.vz=7.2;w.z=.01}
  w.x+=w.vx*h;w.y+=w.vy*h;w.vz-=20*h;w.z+=w.vz*h
- if(w.z<=0){w.z=0;w.vz=0}
+ // landing: a long fall hurts (from about 6 m up), a very long one can kill you; deep water breaks the fall
+ if(w.z<=0){
+  if(w.vz<-14&&ground!=='water'&&!w.downed){
+   const dmg=(-w.vz-14)*6.5;w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=Math.max(w.down,.6+Math.min(1,dmg*.012));w.inv=Math.max(w.inv,1.5)
+   w.vx*=.3;w.vy*=.3;g.spray(w.x,w.y,'#c9b18c',10,.3);g.emit('hit',{force:clamp(dmg*.02,.2,.8),who:w})
+  }
+  w.z=0;w.vz=0
+ }
  w.v=Math.hypot(w.vx,w.vy);w.forward=w.v
  // walls, trees, posts: step round them
  for(let o of g.world.near(w.x,w.y,2.5)){

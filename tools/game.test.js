@@ -189,6 +189,30 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     check('...a car near you says "Press △ to enter" over it (the button of what you\'re playing with)', /^Press △ to enter$/.test(tip), tip);
     await tap(3); await H.sleep(300);
     check('...triangle gets in', await ev(() => !!window.SC.g.players[0].car && document.getElementById('enter0').hidden));
+    // driving: triangle is still the way out - the corner says so the whole time, and at speed you dive out
+    await ev(() => { const a = window.SC.g.players[0].car; a.a = 0; a.vx = 0; a.vy = 20; a.v = a.forward = 20; });
+    await H.sleep(150);
+    const drv = await ev(() => document.querySelector('#phud0 small').textContent);
+    check('...while driving the corner says "Press △ to jump out"', /Press △ to jump out/.test(drv), drv);
+    await ev(() => { const a = window.SC.g.players[0].car; a.vx = 0; a.vy = 20; a.v = a.forward = 20; });
+    await tap(3); await H.sleep(200);
+    const dive = await ev(() => { const g = window.SC.g, q = g.players[0], left = g.cars.find((c) => c.who === 'parked' && c.v > 5); return { foot: !!q.walker, carGoes: !!left }; });
+    check('...and triangle at full speed dives out (the car rolls on)', dive.foot && dive.carGoes, dive);
+    await H.sleep(1800);
+    // a helicopter in the air: triangle jumps out - you fall, the landing hurts but you live; it comes down by itself
+    const heli = await ev(() => { const g = window.SC.g, q = g.players[0], w = q.walker, h = g.cars.find((c) => c.p.cls === 'heli');
+      if (!h) return null; Object.assign(h, { x: w.x + 2, y: w.y, z: 14, vz: 0, alt: 14, vx: 0, vy: 0, v: 0, hp: 100 }); g.board(q, h); h.z = 14; h.alt = 14; w.hp = w.maxHp; return h.id; });
+    let jump = null;
+    if (heli != null) {
+      await H.sleep(300);
+      const hp0 = await ev(() => document.querySelector('#phud0 small').textContent);
+      await tap(3); await H.sleep(150);
+      const mid = await ev(() => { const w = window.SC.g.players[0].walker; return w ? +w.z.toFixed(1) : -1; });
+      await H.sleep(2600);
+      jump = await ev((id) => { const g = window.SC.g, w = g.players[0].walker, h = g.cars.find((c) => c.id === id); return { hp: w && Math.round(w.hp), max: w && w.maxHp, z: w && w.z, heliZ: h && +h.z.toFixed(1), out: g.players[0].out || '' }; }, heli);
+      jump.mid = mid; jump.tip = hp0;
+    }
+    check('...in a helicopter in the air: triangle jumps out, you fall and the landing hurts (you live)', jump && /jump out/.test(jump.tip) && jump.mid > 8 && jump.z === 0 && jump.hp > 0 && jump.hp < jump.max && !jump.out, jump);
     await ev(() => { window.SC.navs[0].clear(); delete window.__pads; navigator.getGamepads = Navigator.prototype.getGamepads.bind(navigator); });
 
     console.log('Shooting the driver');

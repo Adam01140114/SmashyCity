@@ -532,7 +532,8 @@ function phud(el,q,v){
  el.querySelector('i').style.background=hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442'
  // what E does here
  let tip=''
- if(!q.out&&!walking&&b.v<1.5&&b.z<.3&&g.t>2)tip='Press '+actKey(q.idx)+' to get out'
+ // in a vehicle: the button to get out (at speed or in the air, you jump)
+ if(!q.out&&!walking&&g.t>1)tip='Press '+actKey(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
  // downed, or picking a friend up
  if(q.down)tip='Down! '+(q.down.rev>.05?'Getting back up… '+Math.round(q.down.rev/2.5*100)+'%':'A friend can revive you · '+Math.ceil(q.down.left)+' s')
  const low=g.players.find(o=>o.down&&o!==q)
