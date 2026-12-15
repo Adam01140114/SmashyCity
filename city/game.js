@@ -1,7 +1,7 @@
 import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
 import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
-import {walker,step as walk,carNear,perks} from './walker.js'
+import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
 export class Getaway{
  constructor(emit=()=>{},opts={}){this.emit=emit;this.reset(opts)}
@@ -44,6 +44,8 @@ export class Getaway{
  eject(q,wreck){
   const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
   const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal)
+  // (your sprint left from last time on foot, filled up some while you drove: getting in and out doesn't refill it)
+  const br=q.breath;if(br){w.stam=Math.min(SPRINT,br.stam+(this.t-br.t)*.5);w.tired=br.tired&&w.stam<SPRINT/4}
   if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=.05;w.vz=4.2;w.down=.8}
   else if(a.z>=.3){
    // a jump from the air (a helicopter, a plane, a car off a ramp): you fall from where it was, with some of its
@@ -65,6 +67,7 @@ export class Getaway{
   if(was==='traffic'){this.award(60,'Carjacked');if(this.level)this.heat+=2}
   else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
   Object.assign(a,{who:'player',parked:false,goal:null,reverse:0,stuck:0,ctrl:{turn:0,gas:0,brake:0}})
+  if(q.walker)q.breath={stam:q.walker.stam,tired:q.walker.tired,t:this.t}
   q.car=a;q.walker=null;q.capture=0;a.rider={ch:q.ch,pal:q.pal}
   this.emit('enter',{q,was,cls:a.p.cls})
  }
@@ -256,7 +259,7 @@ export class Getaway{
   this.traffic.step(h)
   for(const q of this.players){
    // (always numbers: an online guest's controls may not have arrived yet)
-   const c=cmds[q.idx]||{},num=v=>v==null||!isFinite(v)?null:+v,cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:num(c.aim),lock:!!c.lock,mx:num(c.mx),my:num(c.my),face:!!c.face}
+   const c=cmds[q.idx]||{},num=v=>v==null||!isFinite(v)?null:+v,cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:num(c.aim),lock:!!c.lock,mx:num(c.mx),my:num(c.my),face:!!c.face,sprint:!!c.sprint}
    if(q.out)continue
    if(cmd.act&&!q.act)this.act(q)
    q.act=!!cmd.act
@@ -282,7 +285,7 @@ export class Getaway{
     const mine=this.mine(a),q=mine&&this.players.find(q=>q.car===a)
     if(mine&&a.z<1.9&&o.type==='coin'){
      const n=q?perks(q.ch).coins:1
-     w.break(o);this.coins+=n;this.score+=50*n;this.spray(o.x,o.y,'#ffdc29',7,.14);this.emit('coin')
+     w.break(o);this.coins+=n;this.score+=50*n;this.spray(o.x,o.y,'#8dff9e',7,.14);this.emit('coin')
     }else if(mine&&a.z<2&&o.type==='repair'&&a.hp<99){
      w.break(o);a.hp=Math.min(100,a.hp+36);this.award(50,'Repaired');this.emit('repair')
     }

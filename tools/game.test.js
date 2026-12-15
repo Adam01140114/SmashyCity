@@ -230,6 +230,39 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await page.keyboard.press('Tab'); await H.sleep(150);
     const kh = await ev(() => document.getElementById('mapHint').textContent); await page.keyboard.press('Tab'); await H.sleep(150);
     check('...opened from the keyboard it gives the mouse hint again', /^Tap the map/.test(kh), kh);
+    // sprint: click the left stick (L3) - twice as fast, a minute of it, then you're out of breath till it fills a bit
+    // (at the plain inland road from before, running along it: road for 40 m ahead)
+    await ev((S) => { const q = window.SC.g.players[0]; window.SC.looks[0].yaw = 0; if (q.walker) Object.assign(q.walker, { x: S.x, y: S.y - 8, z: 0, vx: 0, vy: 0, stam: 60, tired: false, hp: q.walker.maxHp, inv: 3, down: 0 }); q.sprinted = false;
+      const g = window.SC.g; g.cars = g.cars.filter((c) => Math.hypot(c.x - S.x, c.y - S.y - 15) > 30); }, spot);
+    await ev(() => { window.__pads[0].axes[1] = -1; }); await H.sleep(500);
+    const run1 = await ev(() => { const w = window.SC.g.players[0].walker; return w ? +w.v.toFixed(1) : -1; });
+    // (held till the game sees it: on a busy computer a quick tap can fall between frames)
+    await ev(() => { const x = window.__pads[0].buttons[10]; x.pressed = true; x.value = 1; });
+    for (let k = 0; k < 20 && !(await ev(() => window.SC.g.players[0].walker?.sprint)); k++) await H.sleep(100);
+    await ev(() => { const x = window.__pads[0].buttons[10]; x.pressed = false; x.value = 0; }); await H.sleep(400);
+    const spr = await ev(() => { const w = window.SC.g.players[0].walker; return { v: +w.v.toFixed(1), sprint: w.sprint, stam: +w.stam.toFixed(1), tip: document.querySelector('#phud0 small').textContent, bar: !document.querySelector('#phud0 u').hidden }; });
+    check('on foot you run at 12 m/s, and L3 sprints at twice that (the corner counts down a minute)', run1 > 11 && spr.sprint && spr.v > run1 * 1.8 && spr.stam < 60 && /Sprinting · \d+ s left/.test(spr.tip) && spr.bar, { run1, ...spr });
+    await ev(() => { window.SC.g.players[0].walker.stam = .2; }); await H.sleep(500);
+    const tired = await ev(() => { const w = window.SC.g.players[0].walker; return { v: +w.v.toFixed(1), sprint: w.sprint, tired: w.tired, tip: document.querySelector('#phud0 small').textContent }; });
+    check('...after the minute you\'re out of breath: back to a run till it fills up again', !tired.sprint && tired.tired && tired.v < run1 * 1.2 && /Out of breath/.test(tired.tip), tired);
+    await tap(10); await H.sleep(300);
+    check('...and L3 does nothing till then', await ev(() => !window.SC.g.players[0].walker.sprint));
+    await ev(() => { window.__pads[0].axes[1] = 0; const w = window.SC.g.players[0].walker; w.stam = 60; w.tired = false; });
+    // police cars hit hard, but you can take a few: at most 18 a hit (it used to be two hits and you were dead)
+    const hits = await ev(async () => { const P = await import('./city/physics.js'), W = await import('./city/walker.js'), g = window.SC.g, w = g.players[0].walker;
+      const hp0 = w.hp = w.maxHp, out = [], cop = P.car(9999, 'police', 'patrol', 0, 0, 0, 30), G = Object.create(g); G.cars = [cop];
+      for (let k = 0; k < 6 && w.hp > 0; k++) { Object.assign(w, { inv: 0, down: 0, z: 0, vz: 0, vx: 0, vy: 0 }); Object.assign(cop, { x: w.x, y: w.y - 1.6, a: 0, vx: 0, vy: 30, v: 30, z: 0 }); const b = w.hp; W.step(G, w, {}, 1 / 60); out.push(Math.round(b - w.hp)); }
+      const left = Math.round(w.hp); Object.assign(w, { hp: hp0, inv: 2, down: 0 }); return { hits: out, left }; });
+    check('...a police car at full speed: about 18 a hit, so five hits and you\'re still standing', hits.hits.length >= 5 && hits.hits.slice(0, 5).every((d) => d > 0 && d <= 18) && hits.hits.slice(0, 5).reduce((a, b) => a + b, 0) < 100, hits);
+    // a stolen police car is still a police car: its colors, its light bar, and its lights going while you drive it
+    const stolen = await ev(async () => { const M = await import('./city/models.js'), P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0], w = q.walker;
+      // (the police were cleared off this road earlier: one of our own)
+      const a = P.car(9998, 'police', 'patrol', 0, 0, 0, 0); g.cars.push(a);
+      if (!w) return null; Object.assign(a, { x: w.x + 2.5, y: w.y, vx: 0, vy: 0, v: 0, z: 0 }); g.board(q, a);
+      const r = { who: a.who, cop: a.cop, lit: M.siren(a, 20) }; g.eject(q, false); r.parkedLit = M.siren(a, 20); r.parkedCop = a.cop; return r; });
+    check('a stolen police car keeps its police look, lights flashing while you drive it (off once you leave it)', stolen && stolen.who === 'player' && stolen.cop && stolen.lit && !stolen.parkedLit && stolen.parkedCop, stolen);
+    // the coins are stacks of cash now (the counter's icon too)
+    check('...the coin counter is a stack of cash', await ev(() => { const i = document.querySelector('.coins i'), s = getComputedStyle(i); return s.backgroundColor === 'rgb(76, 184, 94)' && parseFloat(s.width) > parseFloat(s.height); }));
     await ev(() => { window.SC.navs[0].clear(); delete window.__pads; navigator.getGamepads = Navigator.prototype.getGamepads.bind(navigator); });
 
     console.log('Shooting the driver');
@@ -296,8 +329,10 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       const B = await t.open({ query: '?room=' + code, own: true });
       let here = false; for (let k = 0; k < 40 && !here; k++) { await H.sleep(500); here = await A.evaluate(() => window.SC.net.peerHere); }
       check('the link joins it', here);
-      await B.evaluate(() => document.querySelectorAll('#seat1 .roster button')[4].click()); await H.sleep(800);
-      check("the host sees the guest's pick", await A.evaluate(() => window.SC.prefs.chars[1] === 4));
+      await B.evaluate(() => document.querySelectorAll('#seat1 .roster button')[4].click());
+      // (it comes over the network: up to 8 s on a busy computer)
+      let pick = false; for (let k = 0; k < 32 && !pick; k++) { await H.sleep(250); pick = await A.evaluate(() => window.SC.prefs.chars[1] === 4); }
+      check("the host sees the guest's pick", pick);
       await A.evaluate(() => document.getElementById('crewGo').click()); await H.sleep(2000);
       await B.keyboard.down('KeyW'); await H.sleep(1800); await B.keyboard.up('KeyW');
       const h = await A.evaluate(() => { const b = window.SC.g.players[1].car || window.SC.g.players[1].walker; return { x: b.x, y: b.y }; });

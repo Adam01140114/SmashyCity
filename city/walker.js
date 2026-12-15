@@ -6,14 +6,17 @@ import {clamp,distance,smooth} from './physics.js'
 import {U,V} from './models.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
-export const RUN=9.6,SHOT=.17,RANGE=34,DAMAGE=9
+export const RUN=12.5,SHOT=.17,RANGE=34,DAMAGE=9
+// sprint: twice as fast, for up to a minute (SPRINT seconds), then you catch your breath - it fills back up at half
+// speed while you don't, and once it's run dry you can sprint again when it's a quarter full
+export const SPRINT=60
 // what each fighter is good at (characters.js CHARS[].power)
 export const perks=ch=>({hp:ch===1?250:100,run:ch===3?1.5:1,guns:ch===2?2:1,coins:ch===0?2:1,bust:ch===4?.5:1,lives:ch===5?1:0,hop:ch===6})
 export function walker(id,x,y,a,ch,pal=0){
  const k=perks(ch)
  return {id,who:'player',walker:true,ch,pal,x,y,z:0,vx:0,vy:0,vz:0,a,aim:a,v:0,forward:0,r:.42,ext:0,hp:k.hp,maxHp:k.hp,hit:0,
   p:{mass:85,w:.8,l:.8,armor:1,name:CHARS[ch]?.name||'On foot',speed:RUN*k.run},phase:0,moving:false,cool:0,surface:'road',wet:0,inv:0,
-  drift:0,age:0,flip:0,down:0,ctrl:{},perk:k}
+  drift:0,age:0,flip:0,down:0,ctrl:{},perk:k,stam:SPRINT,sprint:false,tired:false}
 }
 // the screen's directions on the ground: right is (U, V), up the screen is (-V, U) (models.js)
 export const screenDir=(right,up)=>({x:U*right-V*up,y:V*right+U*up})
@@ -29,7 +32,11 @@ export function step(g,w,cmd,h){
  let mx=0,my=0
  if(!w.down){if(cmd.mx!=null){mx=cmd.mx;my=cmd.my}else{const d=screenDir(cmd.turn||0,(cmd.gas||0)-(cmd.brake||0));mx=d.x;my=d.y}}
  const n=Math.hypot(mx,my);if(n>1){mx/=n;my/=n}
- const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'?.8:1)
+ // sprinting: while you run (not swimming, not knocked down), as long as there's breath left
+ if(w.stam==null)w.stam=SPRINT
+ if(cmd.sprint&&n>.15&&!w.down&&!w.swim&&!w.tired&&w.stam>0){w.sprint=true;w.stam=Math.max(0,w.stam-h);if(w.stam<=0)w.tired=true}
+ else{w.sprint=false;w.stam=Math.min(SPRINT,w.stam+h*.5);if(w.tired&&w.stam>=SPRINT/4)w.tired=false}
+ const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'?.8:1)*(w.sprint?2:1)
  const grip=w.z>0?.6:14
  w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
  w.moving=n>.15&&!w.down
@@ -75,7 +82,8 @@ export function step(g,w,cmd,h){
   const dd=Math.hypot(w.x-a.x,w.y-a.y)||1,closing=(a.vx*(w.x-a.x)+a.vy*(w.y-a.y))/dd,rel=Math.max(0,closing)+a.v*.25
   // (after a hit you can't be hit again for a while - 2.5 s, flickering: time to get up and get away)
   if(a.v>5.5&&closing>3&&!w.down&&w.inv<=0){
-   const dmg=(rel-4)*2.6;w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=.9;w.inv=2.5
+   // (it hurts, but you can take several: at most 18 a hit - five or six from police cars at full speed)
+   const dmg=clamp((rel-4)*1.1,2,18);w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=.9;w.inv=2.5
    w.vx=a.vx*.8+(w.x-a.x)*2;w.vy=a.vy*.8+(w.y-a.y)*2;w.vz=4+rel*.12;w.z=.05
    g.spray(w.x,w.y,'#ffcb3c',10);g.emit('hit',{force:clamp(dmg*.02,.2,.8),who:w})
    if(a.who==='police'&&g.level)g.heat+=.4
@@ -86,7 +94,7 @@ export function step(g,w,cmd,h){
  }
  // coins and repair kits
  for(let o of g.world.near(w.x,w.y,1.6)){
-  if(o.type==='coin'&&w.z<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#ffdc29',7,.14);g.emit('coin')}
+  if(o.type==='coin'&&w.z<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#8dff9e',7,.14);g.emit('coin')}
   else if(o.type==='repair'&&w.hp<w.maxHp){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair')}
  }
  // the Acorn Blaster

@@ -363,7 +363,7 @@ function holdGun(m, i){
 
 // the fighters, and what each one is good at in SmashyCity (city/walker.js applies these)
 export const CHARS=[
- {id:'squirrel',name:'Bogo',kind:'Squirrel',sw:'linear-gradient(135deg,#c8692a 55%,#f6e2bf 55%)',power:'Every coin counts twice'},
+ {id:'squirrel',name:'Bogo',kind:'Squirrel',sw:'linear-gradient(135deg,#c8692a 55%,#f6e2bf 55%)',power:'Every stack of cash counts twice'},
  {id:'panda',name:'Panda',kind:'Panda',sw:'linear-gradient(135deg,#f4f4f0 55%,#222326 55%)',power:'2.5 times the health on foot'},
  {id:'shepherd',name:'Jojo',kind:'German Shepherd',sw:'linear-gradient(135deg,#c48a48 55%,#2a2420 55%)',power:'Two guns at once: every shot is two'},
  {id:'jack',name:'Soto',kind:'Jack Russell',sw:'linear-gradient(135deg,#f6f3ee 55%,#c8803c 55%)',power:'The fastest runner: half again as fast on foot'},

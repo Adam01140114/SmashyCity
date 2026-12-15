@@ -5,7 +5,7 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
-import {Model,U,V,big,prop} from './models.js'
+import {Model,U,V,big,prop,siren} from './models.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
 let crackTex=null
 const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canvas');el.width=el.height=128;const c=el.getContext('2d');c.strokeStyle='rgba(240,250,255,.95)';c.lineWidth=2.2
@@ -83,10 +83,11 @@ export class Third{
    m.ox=o.x;m.oy=o.y;m.oz=0;m.pose(0);prop(m,o)
   }
   const items=new T.Mesh(m.geometry(),this.flat);group.add(items)
-  // coins and repair kits: spinning above the road
+  // stacks of cash and repair kits: turning above the road (the cash's shape is models.js cash, built once)
   for(const o of b.items)if(!o.gone&&(o.type==='coin'||o.type==='repair')){
-   const g=o.type==='coin'?new T.Mesh(new T.CylinderGeometry(.62,.62,.16,18),new T.MeshBasicMaterial({color:0xffcf36})):new T.Mesh(new T.BoxGeometry(1.4,.9,1.2),new T.MeshBasicMaterial({color:0xee4341}))
-   if(o.type==='coin')g.rotation.x=Math.PI/2;g.position.set(o.x,1,-o.y);g.userData.spin=o.type==='coin';group.add(g)
+   if(o.type==='coin'&&!this.cashGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.cash(0);this.cashGeo=m.geometry()}
+   const g=o.type==='coin'?new T.Mesh(this.cashGeo,this.flat):new T.Mesh(new T.BoxGeometry(1.4,.9,1.2),new T.MeshBasicMaterial({color:0xee4341}))
+   g.position.set(o.x,o.type==='coin'?.45:1,-o.y);g.userData.spin=o.type==='coin';group.add(g)
   }
   this.scene.add(group)
   e={group,items,ver};this.chunks.set(b.id,e);return e
@@ -108,7 +109,7 @@ export class Third{
  }
  // a car's shape, built once per look (model, paint, police or not), then moved about
  carMesh(a){
-  const key=a.model+'|'+a.paint+'|'+a.who
+  const key=a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')
   let geo=this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
@@ -125,7 +126,7 @@ export class Third{
    const d=Math.hypot(b.x+CHUNK/2-f.x,b.y+CHUNK/2-f.y);if(d>150)continue
    want.add(b.id)
    const e=this.chunks.get(b.id)
-   if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin)ch.rotation.z=t*3;continue}
+   if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=.45+Math.sin(t*3+ch.position.x)*.12}continue}
    if(e&&d>70&&built>=3)continue
    if(!e&&d>70&&built>=3)continue
    this.chunk(b);built++
@@ -134,13 +135,20 @@ export class Third{
   // the cars
   const seen=new Set
   for(const a of g.cars){
-   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who;seen.add(key)
+   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    m.position.set(a.x,a.z||0,-a.y);m.rotation.set(0,-a.a,0);m.rotation.z=a.flip||0
    if(a.glass>0&&a.p.cls==='car'){
     if(!m.userData.crack){const G=Model.glass(a),d=new T.Mesh(new T.PlaneGeometry(G.w*.96,G.cab*.94),new T.MeshBasicMaterial({map:cracks(),transparent:true,depthWrite:false,side:T.DoubleSide}))
      d.position.set(0,G.top+G.cab/2,-(G.front+.03));m.add(d);m.userData.crack=d}
     m.userData.crack.material.opacity=Math.min(1,.35+a.glass*.75)
+   }
+   // a police car's lights: red and blue in turn while it's driven (yours too, once you've stolen it)
+   if(a.cop&&a.p.cls==='car'){
+    if(!m.userData.beacon){const G=Model.glass(a),y=G.top+G.cab+.36,z=-(G.cy+.27),bx=new T.BoxGeometry(a.p.w*.38,.25,.42)
+     const red=new T.Mesh(bx,new T.MeshBasicMaterial({color:0xff4a5c})),blue=new T.Mesh(bx,new T.MeshBasicMaterial({color:0x4aa8ff}))
+     red.position.set(-a.p.w*.193,y,z);blue.position.set(a.p.w*.193,y,z);m.add(red,blue);m.userData.beacon=[red,blue]}
+    const on=siren(a,20),ph=Math.sin(t*16+a.id)>0;m.userData.beacon[0].visible=on&&ph;m.userData.beacon[1].visible=on&&!ph
    }
    m.visible=true
   }

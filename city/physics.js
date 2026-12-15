@@ -30,7 +30,7 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
  const p=autos[model],r=p.w*.49
  return {id,who,model,p,x,y,a,v,r,ext:p.l*.5-r,paint:paint||p.paint,vx:v*Math.sin(a),vy:v*Math.cos(a),z:0,vz:0,
  forward:v,gas:0,brake:0,steer:0,omega:0,spin:0,lean:0,pitch:0,drift:0,hp:100,hit:0,flip:0,wet:0,air:0,
- stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving'}
+ stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'}
 }
 export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mud:.41,water:.27}
 export function move(a,cmd,ground,h=step){

@@ -8,6 +8,9 @@ function shade(col,k){
  return shades.get(col+k)
 }
 export const big=['house','shop','diner','office','depot','barn']
+// a police car's lights flash while it's driven - by the police, or by you after you steal it (a.cop: it was
+// built a police car, whoever has it now); parked and empty, they're off
+export const siren=(a,hp=0)=>a.hp>hp&&(a.who==='police'||!!a.cop&&a.who==='player'&&!a.parked)
 export class Model{
  constructor(c,k=.666){this.c=c;this.k=k;this.lift=Math.sqrt(1-k*k);this.pose(0)}
  pose(a,pitch=0,lean=0){
@@ -39,6 +42,16 @@ export class Model{
   }
   c.fillStyle=col;c.beginPath();c.moveTo(a,b-hz);c.lineTo(d,e-hz);c.lineTo(f,g-hz);c.lineTo(i,j-hz);c.closePath();c.fill()
  }
+ // a stack of cash (what you pick up): three bundles of notes, each with its paper band, a little askew
+ cash(z=0){
+  const B=this.box.bind(this)
+  for(let k=0;k<3;k++){
+   const x=[0,.07,-.05][k],y=[0,-.06,.05][k],zz=z+k*.25
+   B(x,y,zz,1.46,.74,.24,k%2?'#3b9a4c':'#4cb85e')
+   B(x,y,zz,.3,.77,.245,'#efe5bd')
+  }
+  for(const j of [-1,1])B(-.05+j*.44,.05,z+.745,.26,.4,.012,'#2f7d3d')
+ }
  text(txt,x,y,z,size,col,width,flat=false){
   const c=this.c,r=size/60;c.save()
   c.transform(this.u*r,this.ax*r,flat?-this.v*r:0,(flat?-this.ay:this.lift)*r,this.u*x+this.v*y,this.ax*x+this.ay*y-z*this.lift)
@@ -59,7 +72,7 @@ export class Model{
   if(cls==='heli')return this.heli(a,t)
   if(cls==='plane')return this.plane(a,t)
   this.pose(a.a,a.pitch*.77+(a.z?a.vz*.014:0),a.lean*.72)
-  let B=this.box.bind(this),{w,l,kind}=a.p,tall=kind==='van',pickup=kind==='pickup'||kind==='truck',sport=kind==='sport',cop=a.who==='police'
+  let B=this.box.bind(this),{w,l,kind}=a.p,tall=kind==='van',pickup=kind==='pickup'||kind==='truck',sport=kind==='sport',cop=a.cop||a.who==='police'
   const col=a.hp<=0?'#514854':a.hp<28?shade(a.paint,.72):a.paint
   const side=this.v>=0?1:-1,back=this.u>=0?-1:1,r=kind==='truck'?.61:tall?.48:.42
   const base=r-.16,top=base+(tall?1.05:pickup||kind==='suv'?.93:sport?.69:.79),cab=tall?1.23:pickup?.82:sport?.59:.73
@@ -138,7 +151,7 @@ export class Model{
  }
  heli(a,t){
   this.pose(a.a,a.pitch,a.lean)
-  const B=this.box.bind(this),col=a.hp<=0?'#514854':a.who==='police'?'#26354d':a.paint
+  const B=this.box.bind(this),col=a.hp<=0?'#514854':a.cop||a.who==='police'?'#26354d':a.paint
   for(const j of [-1,1]){B(j*.92,0,0,.12,3.4,.1,ink);for(const k of [-1,1])B(j*.92,k*1.1,.06,.1,.1,.32,ink)}
   B(0,-2.9,.86,.384,4,.46,shade(col,.8));B(0,-4.54,.77,.245,.893,1.23,'#fe6045')
   B(0,0,.51,2.36,3.75,1.49,col);B(0,.93,1.04,2.45,2.74,.84,'#588ba2')

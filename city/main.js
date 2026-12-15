@@ -4,7 +4,7 @@ import {Getaway} from './game.js'
 import {autos,garage,car,step,clamp,distance} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
 import {Turntable,CHARS} from './crew.js'
-import {carNear,screenDir} from './walker.js'
+import {carNear,screenDir,SPRINT} from './walker.js'
 import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {Nav,MapScreen,dist} from './nav.js'
@@ -130,15 +130,15 @@ function update(){
  put('hint',({Cruise:'Explore without police. Jump ramps and smash fences. Watch your car’s condition and stay out of deep water.',
  Hardcore:'Heat builds quickly. Use side streets and red repair kits to stay ahead of the pack.',
  Mayhem:'Race through all six wanted levels at nearly four times the usual pace.',
- Relaxed:'Longer breaks between wanted levels give you time to learn the streets and collect coins.',
- Classic:'Keep moving to avoid getting busted. Collect gold coins and find red repair kits to fix your car.'})[prefs.mode])
+ Relaxed:'Longer breaks between wanted levels give you time to learn the streets and grab cash.',
+ Classic:'Keep moving to avoid getting busted. Grab stacks of cash and find red repair kits to fix your car.'})[prefs.mode])
  put('miles',(g.s/(prefs.metric?1000:1609.344)).toFixed(2)+(prefs.metric?' km':' mi'))
  put('record',Math.floor(prefs.best[prefs.mode]||0).toLocaleString('en-US'))
 }
 function panel(show=false){
  fleet=show;put('title',fleet?'GARAGE':g.end?g.end.toUpperCase():'PAUSED')
  $('choices').hidden=fleet;$('fleet').hidden=!fleet;$('results').hidden=!g.end||fleet
- put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' coins'+(g.level?'  ·  '+g.level+' ★':''))
+ put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' cash'+(g.level?'  ·  '+g.level+' ★':''))
  put('wrecks',g.smashed);put('jumps',g.jumps);update();menu.scrollTop=0
 }
 function pause(show=false){
@@ -384,8 +384,8 @@ function aimAt(v,b){
 }
 // one player's controls: keys (theirs: WASD and E/Q/Space, or arrows and Enter / slash / right shift), their gamepad,
 // the touch buttons and the mouse (player 1)
-const KEYMAP=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],hand:['Space'],act:['KeyE'],fire:['KeyQ','KeyJ']},
- {l:['ArrowLeft'],r:['ArrowRight'],u:['ArrowUp'],d:['ArrowDown'],hand:['ShiftRight'],act:['Enter'],fire:['Slash','ControlRight']}]
+const KEYMAP=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],hand:['Space'],act:['KeyE'],fire:['KeyQ','KeyJ'],sprint:['ShiftLeft']},
+ {l:['ArrowLeft'],r:['ArrowRight'],u:['ArrowUp'],d:['ArrowDown'],hand:['ShiftRight'],act:['Enter'],fire:['Slash','ControlRight'],sprint:['Period']}]
 // i: whose keys and gamepad (this computer's 1st or 2nd); pi: which player they steer (online, the joiner is player 2)
 function control(i,split,pi=i){
  const pad=pads[i],prev=previous[i]||[],btn=k=>pad?.buttons[k]?.value||0,press=k=>btn(k)>.5&&!prev[k]
@@ -417,9 +417,15 @@ function control(i,split,pi=i){
   LK.yaw-=ax*3*dtNow;LK.pitch=clamp(LK.pitch-ay*1.8*dtNow,PMIN,PMAX)
   const a=-LK.yaw,n=Math.hypot(f,r)||1,k=Math.min(1,Math.hypot(f,r))
   fire=fire||btn(7)>.4
+  // sprint: click the left stick - it stays on while you run, until you stop or you're out of breath (walker.js
+  // SPRINT); on the keyboard, hold left Shift (player 2: the full stop)
+  if(press(10))sprintOn[pi]=!sprintOn[pi]
+  if(k<.12||q.walker.tired)sprintOn[pi]=false
+  const sprint=sprintOn[pi]||any(K.sprint)
   if(!running&&(Math.abs(f)>.12||Math.abs(r)>.12||hand)){init();launch()}
-  return {turn:0,gas:0,brake:0,hand,act,fire,aim:a,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
+  return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
+ sprintOn[pi]=false
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
  return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:gas?1:throttle,brake,hand,act,fire,aim:null}
 }
@@ -429,12 +435,18 @@ function control(i,split,pi=i){
 const nintendo=id=>/057e|nintendo|pro controller|joy-?con/i.test(id||'')
 const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
 // the button to show a player for getting in and out: their gamepad's top button if that's what they last used
-const lastUsed=['key','key']
+const lastUsed=['key','key'],sprintOn=[false,false]
 const padKind=id=>/054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(id||'')&&!/xbox|xinput/i.test(id||'')?'ps':nintendo(id)?'nin':'xbox'
 function actKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
  if(pad&&lastUsed[pi]==='pad')return {ps:'△',nin:'X',xbox:'Y'}[padKind(pad.id)]
  return local===0?'E':'Enter'
+}
+// ...and the one for sprinting
+function sprintKey(pi){
+ const local=net.role==='guest'?0:pi,pad=pads[local]
+ if(pad&&lastUsed[pi]==='pad')return {ps:'L3',nin:'the left stick',xbox:'LS'}[padKind(pad.id)]
+ return local===0?'left Shift':'.'
 }
 function padMenu(i,pad,press,btn){
  const nin=nintendo(pad.id),e={ok:press(nin?1:0),back:press(nin?0:1),start:press(9),x:press(nin?3:2),y:press(nin?2:3),dx:(press(15)?1:0)-(press(14)?1:0),dy:(press(13)?1:0)-(press(12)?1:0)}
@@ -544,6 +556,16 @@ function phud(el,q,v){
  if(q.down)tip='Down! '+(q.down.rev>.05?'Getting back up… '+Math.round(q.down.rev/2.5*100)+'%':'A friend can revive you · '+Math.ceil(q.down.left)+' s')
  const low=g.players.find(o=>o.down&&o!==q)
  if(!q.down&&low&&!q.out){const lb=low.walker,d=lb?Math.hypot(lb.x-b.x,lb.y-b.y):0;tip=low.down.helper===q.idx?'Reviving P'+(low.idx+1)+'… '+Math.round(low.down.rev/2.5*100)+'%':'P'+(low.idx+1)+' is down '+dist(d)+' away: stay beside them to revive'}
+ // on foot: sprinting, out of breath, or (the first few seconds out of a car, till you've tried it) how to sprint
+ const w=walking&&!q.out&&!q.down?q.walker:null
+ if(w&&!tip){
+  if(w!==q.hintW){q.hintW=w;q.hintT=g.t}
+  if(w.sprint){tip='Sprinting · '+Math.ceil(w.stam)+' s left';q.sprinted=true}
+  else if(w.tired)tip='Out of breath…'
+  else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip='Press '+sprintKey(q.idx)+' to sprint'
+ }
+ const bar=el.querySelector('u'),show=!!w&&(w.sprint||(w.stam??SPRINT)<SPRINT-.05);if(bar.hidden===show)bar.hidden=!show
+ if(show){const i=bar.firstChild;i.style.transform='scaleX('+clamp((w.stam??SPRINT)/SPRINT,0,1).toFixed(3)+')';i.style.background=w.tired?'#ff7a45':'#ffd23a'}
  set('small',tip);el.classList.toggle('down',!!q.down)
  const nv=navs[q.idx];set('strong',nv.target&&!q.out&&!q.down?(nv.next||'')+(nv.left>30?' · '+dist(nv.left):''):'')
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'

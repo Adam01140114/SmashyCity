@@ -1,4 +1,4 @@
-import {U,V,Model,big,prop,white} from './models.js'
+import {U,V,Model,big,prop,white,siren} from './models.js'
 import {smooth,clamp} from './physics.js'
 import {ground} from './ground.js'
 import {sprites,cell,CELL,FRAME} from './crew.js'
@@ -9,7 +9,7 @@ export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{n
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}
 const lights={},FLAT=['ramp','dock','helipad','strip']
-for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439'})){
+for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439',green:'#2bff6a'})){
  let e=surface(96,96),c=e.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48)
  r.addColorStop(0,col+'ee');r.addColorStop(.28,col+'8a');r.addColorStop(1,col+'00')
  c.fillStyle=r;c.fillRect(0,0,96,96);lights[key]=e
@@ -100,7 +100,7 @@ export class City{
    let {w,l}=a.p;c.fillStyle='#24203959';c.fillRect(-w*.5+.53+a.z*.57,-l*.5-.29-a.z*.3,w+.26,l)
    if(a.z<1)glow('black',0,0,w*2.18,l*1.52,.72)
    if(a.p.cls==='plane')c.fillRect(-4.9+.53+a.z*.57,-.29-a.z*.3,9.8,1.5)
-   if(a.who==='police'&&a.hp>0)glow(sin(t*16+a.id)>0?'red':'blue',0,0,w*3.1,l*1.95,.61)
+   if(siren(a,0))glow(sin(t*16+a.id)>0?'red':'blue',0,0,w*3.1,l*1.95,.61)
    if(a.brake>.2)glow('red',0,-l/2-.28,w*1.46,2.38,.53)
    if(debug&&a.goal){c.resetTransform();c.strokeStyle='#00ffff';c.lineWidth=1.6;c.beginPath();c.moveTo(...this.map(a.x,a.y));c.lineTo(...this.map(a.goal.x,a.goal.y));c.stroke()}
   }
@@ -135,7 +135,7 @@ export class City{
     const rq=(o.p.cls==='bike'||o.p.kind==='jetski')&&(g.players||[]).find(q=>q.car===o)
     if(rq){const sp=sprites(rq.ch,k,rq.pal),[,row]=cell(o.a,0,false);c.drawImage(sp.atlas,0,row*CELL,CELL,CELL,-FRAME/2,-sp.anchor-FRAME/2-.55*m.lift,FRAME,FRAME)}
     if(o.who==='player'&&!o.parked&&(g.players||[]).length>1){const q=g.players.find(q=>q.car===o);if(q){c.font='700 .8px Mont,Arial';c.textAlign='center';c.fillStyle=q.pal?'#6fb7ff':'#ffb62d';c.fillText('P'+(q.pal+1),0,-3.4)}}
-    if(o.who==='police'&&o.hp>20){
+    if(siren(o,20)){
      let red=sin(t*16+o.id)>0,ny=(o.p.kind==='van'?2.88:o.p.kind==='truck'?2.41:1.98)*m.lift,sx=red?-.49:.49
      for(let [w,h] of [[2.04,1.59],[3.24,.31]])glow(red?'red':'blue',m.u*sx+m.v*.22,m.ax*sx+m.ay*.22-ny,w,h,.99)
     }
@@ -149,13 +149,10 @@ export class City{
     else{c.rotate(o.age*7);c.fillStyle=o.col;c.fillRect(0,0,o.size*1.68,o.size)}
     c.globalAlpha=1
    }else if(o.type==='coin'){
-    c.translate(0,-1.02+sin(t*3+o.x)*.106);glow('gold',0,0,2.84,2.84,.57)
-    c.scale(.73+.21*cos(t*3+o.style),1)
-    for(let [y,r,col] of [[.089,.718,'#b36314'],[0,.702,'#ffef82'],[0,.591,'#e39115'],[.042,.497,'#ffca21']]){
-     c.beginPath();c.arc(0,y,r,0,PI*2);c.fillStyle=col;c.fill()
-    }
-    c.fillStyle='#fff6a0';c.fillRect(-.105,-.297,.22,.588)
-    if(sin(t*3+o.style)>.46){c.fillStyle=white;c.fillRect(.23,-.71,.416,.092);c.fillRect(.394,-.891,.084,.42)}
+    // a stack of cash, bobbing and turning (models.js cash)
+    const f=.3+sin(t*3+o.x)*.12;glow('green',0,-f*m.lift-.5,3.2,2.6,.5)
+    m.pose(t*1.6+o.style);m.cash(f)
+    if(sin(t*3+o.style)>.6){const y=-(f+1.05)*m.lift;c.fillStyle=white;c.fillRect(.25,y,.416,.092);c.fillRect(.414,y-.164,.084,.42)}
    }else if(o.type==='repair'){
     m.pose(0);let f=.4+sin(t*3)*.16;m.box(0,0,f,1.59,1.35,.95,'#ee4341')
     for(let j of [-1,1])m.box(0,0,f+.95,j===1?.86:.295,j===1?.295:.85,.04,white)

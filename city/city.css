@@ -8,8 +8,8 @@
 #points svg{color:#ff691c;width:2.68em;height:2em;filter:drop-shadow(1px 0 0 #182339) drop-shadow(0 -1px 0 #182339)}
 #score{font:italic 700 3.04em/1 Barlow,sans-serif;letter-spacing:.026em;transform:scaleX(1.12);margin:0 .15em;paint-order:stroke fill;-webkit-text-stroke:.135em var(--shadow)}
 .coins{gap:.5em;width:max-content;padding:.25em .77em .25em .32em;margin-top:.45em;min-width:4.23em;background:var(--glass);border-radius:1.4em}
-.coins i{border-radius:50%;background:#ffcf36;border:2px solid #ffed80;width:1.52em;height:1.52em;box-shadow:0 0 7px #ffad25,inset 0 0 0 2px #eea126}
-.coins i:before{content:"";display:block;background:#b5751e;width:.24em;height:.73em;margin:.269em auto}
+.coins i{border-radius:.22em;background:#4cb85e;border:2px solid #a6eeb1;width:1.95em;height:1.2em;box-shadow:0 0 7px #2fd35a,inset 0 0 0 2px #2f8a40}
+.coins i:before{content:"";display:block;background:#efe5bd;width:.36em;height:100%;margin:0 auto}
 #heat{top:var(--vert);left:50%;transform:translateX(-50%);text-align:center}
 #stars{display:flex;gap:.24em;filter:drop-shadow(0 3px 0 #101a3099)}
 #stars svg{width:2.55em;height:2.55em;fill:#26374fc9;stroke:#141e32;overflow:visible}
@@ -116,6 +116,7 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 .phud b{background:var(--glass);padding:.3em .8em;border-radius:.6em;font-size:.95em;white-space:nowrap}
 .phud span{width:9em;height:.5em;background:#455066;border-radius:.3em;overflow:hidden}.phud span i{display:block;height:100%;transform-origin:left;background:#52eda2}
 .phud small{color:#fff;background:#1b283ee0;padding:.2em .6em;border-radius:.5em;font-size:.8em;white-space:nowrap}.phud small:empty{display:none}
+.phud u{display:block;width:9em;height:.42em;background:#455066;border-radius:.3em;overflow:hidden}.phud u[hidden]{display:none}.phud u i{display:block;height:100%;transform-origin:left;background:#ffd23a}
 .phud em{display:block;width:9em;height:.45em;background:#fe6351;border-radius:.3em;transform-origin:left}
 .phud.solo b,.phud.solo span{display:none}
 #road.aiming{cursor:crosshair}

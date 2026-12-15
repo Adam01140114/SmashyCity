@@ -30,6 +30,13 @@ async function start(opts = {}){
   t.open = async (o = {}) => {
     const b = o.own ? await launch(opts) : browser; if (o.own) more.push(b);
     const page = await b.newPage(); await page.setViewport({ width: o.w || opts.w || 1280, height: o.h || opts.h || 720 });
+    // (the game pauses when its window loses focus or is hidden; a headless window can "lose" it on a busy computer -
+    // when Chrome's graphics process restarts - and then every test after waits on a paused game. Nothing here
+    // tests that pause, so the page never hears of it.)
+    await page.evaluateOnNewDocument(() => {
+      addEventListener('blur', (e) => e.stopImmediatePropagation(), true);
+      document.addEventListener('visibilitychange', (e) => e.stopImmediatePropagation(), true);
+    });
     page.on('pageerror', (e) => t.errors.push('PAGEERR ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') t.errors.push('console ' + m.text()); });
     page.on('response', (r) => { if (r.status() >= 400) t.errors.push('HTTP ' + r.status() + ' ' + r.url().replace(t.base, '')); });
