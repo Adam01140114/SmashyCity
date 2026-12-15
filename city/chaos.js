@@ -22,7 +22,7 @@ export function chaos(g,h){
  // mines ahead of you
  if(lvl>=CHAOS.mine.from){
   g.mineT=(g.mineT??3)-h
-  if(g.mineT<=0){const M=CHAOS.mine;g.mineT=M.every[0]+Math.random()*(M.every[1]-M.every[0]);if(layMines(g,bodies[Math.floor(Math.random()*bodies.length)])&&!g.minesSeen){g.minesSeen=true;g.emit('chaos',{what:'mines'})}}
+  if(g.mineT<=0){const M=CHAOS.mine;g.mineT=M.every[0]+Math.random()*(M.every[1]-M.every[0]);if(layMines(g,bodies[Math.floor(Math.random()*bodies.length)])){g.emit('chaos',{what:g.minesSeen?'minefield':'mines'});g.minesSeen=true}}
  }
  for(const m of g.mines){
   m.age+=h

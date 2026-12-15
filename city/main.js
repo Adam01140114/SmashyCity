@@ -153,7 +153,7 @@ function events(kind,d){
  if(kind==='air')notice('Police helicopter! Shoot it down: '+fireKey(0))
  if(kind==='sea')notice('Police boat! Outrun it, or ram it')
  // the last wanted levels (city/chaos.js)
- if(kind==='chaos')notice({mines:'Mines on the road! Watch where you drive',tanks:'Tanks! Stay out of their line of fire',ufo:'Is that... a UFO?! Shoot it down from the air'}[d.what]||'')
+ if(kind==='chaos')notice({mines:'Mines on the road! Watch where you drive',minefield:'Mines ahead!',tanks:'Tanks! Stay out of their line of fire',ufo:'Is that... a UFO?! Shoot it down from the air'}[d.what]||'')
  if(kind==='storm')notice('Sandstorm!')
  if(kind==='engine'&&d.q)notice(who+'Engine gone! Jump out before it hits the ground')
  else if(kind==='enter'&&d.cls==='boat')notice(who+(d.q?.car?.p.kind==='jetski'?'Jet ski: fast and nimble, stay on the water':'Boat: stay on the water (it goes under the bridges)'))

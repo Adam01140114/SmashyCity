@@ -458,10 +458,22 @@ void main(){
    f.group.visible=!(w&&w.inv>0&&!w.downed&&Math.sin(t*40)>0)
   }
   for(const [k,f] of this.fighters)if(!crew.has(k)){this.scene.remove(f.group);this.fighters.delete(k)}
-  // the last wanted levels (chaos.js): the mines on the road - a red light blinking on each - and tanks' shells
+  // the last wanted levels (chaos.js): the mines on the road - plain to see, from well off: a dark mine in a yellow
+  // hazard ring, a red light blinking on top, and a red danger ring pulsing on the road round it - and tanks' shells
   const mp=this.minePool||(this.minePool=[]);let nm=0
-  for(const mi of g.mines||[]){let o=mp[nm++];if(!o){o=new T.Group;const d=new T.Mesh(new T.CylinderGeometry(.45,.5,.16,10),new T.MeshBasicMaterial({color:0x3a3d44}));d.position.y=.08;const l=new T.Mesh(new T.SphereGeometry(.14,8,6),new T.MeshBasicMaterial({color:0xff2a2a}));l.position.y=.2;o.add(d,l);o.userData.light=l;this.scene.add(o);mp.push(o)}
-   o.visible=true;o.position.set(mi.x,this.gnd(mi.x,mi.y),-mi.y);o.userData.light.visible=Math.sin(t*9+mi.id)>0}
+  for(const mi of g.mines||[]){let o=mp[nm++];if(!o){
+    o=new T.Group;const M=c=>new T.MeshBasicMaterial({color:c})
+    const ring=new T.Mesh(new T.CylinderGeometry(.82,.86,.12,16),M(0xffd23f));ring.position.y=.06
+    const hz=new T.Mesh(new T.CylinderGeometry(.84,.88,.04,16,1,true),M(0x1b1b22));hz.position.y=.13;hz.scale.set(1,1,1)
+    const body=new T.Mesh(new T.CylinderGeometry(.62,.7,.26,16),M(0x2f3a26));body.position.y=.15
+    const cap=new T.Mesh(new T.CylinderGeometry(.26,.3,.12,12),M(0xa8b0ba));cap.position.y=.34
+    const l=new T.Mesh(new T.SphereGeometry(.2,10,8),M(0xff1a1a));l.position.y=.46
+    const glow=new T.Mesh(new T.RingGeometry(1.25,1.75,32).rotateX(-Math.PI/2),keepAlpha(new T.MeshBasicMaterial({color:0xff2a2a,transparent:true,opacity:.7,depthWrite:false,side:T.DoubleSide})));glow.position.y=.05
+    const halo=new T.Mesh(new T.CircleGeometry(1.25,32).rotateX(-Math.PI/2),keepAlpha(new T.MeshBasicMaterial({color:0xff2a2a,transparent:true,opacity:.22,depthWrite:false})));halo.position.y=.04
+    o.add(halo,glow,ring,hz,body,cap,l);o.userData={light:l,glow,halo};this.scene.add(o);mp.push(o)}
+   const k=(Math.sin(t*6+mi.id)+1)/2
+   o.visible=true;o.position.set(mi.x,this.gnd(mi.x,mi.y),-mi.y);o.userData.light.visible=Math.sin(t*9+mi.id)>-.3
+   o.userData.glow.scale.setScalar(1+k*.35);o.userData.glow.material.opacity=.45+k*.45;o.userData.halo.material.opacity=.12+k*.18}
   for(let i=nm;i<mp.length;i++)mp[i].visible=false
   const sp=this.shellPool||(this.shellPool=[]);let ns=0
   for(const s of g.shells||[]){let o=sp[ns++];if(!o){o=new T.Mesh(new T.SphereGeometry(.28,8,6),new T.MeshBasicMaterial({color:0x2a2830}));this.scene.add(o);sp.push(o)}o.visible=true;o.position.set(s.x,this.gnd(s.x,s.y)+s.z,-s.y)}

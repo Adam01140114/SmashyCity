@@ -416,7 +416,8 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       const W = await import('./city/walker.js'), g = window.SC.g, w = g.players[0].walker, yaw = -window.SC.looks[0].yaw, sx = Math.sin(yaw), sy = Math.cos(yaw);
       const a = g.cars.find((c) => c.who === 'traffic' && c.p.cls === 'car');
       for (const c of g.cars) if (c !== a && c !== g.players[0].car && Math.hypot(c.x - w.x, c.y - w.y) < 30) c.x += 200;
-      Object.assign(a, { x: w.x + sx * 14, y: w.y + sy * 14, a: yaw + Math.PI, vx: -sx * 6, vy: -sy * 6, v: 6, who: 'traffic', parked: false });
+      // (a car in one piece: one already knocked about can be shot to nothing before its driver's hit twice)
+      Object.assign(a, { x: w.x + sx * 14, y: w.y + sy * 14, a: yaw + Math.PI, vx: -sx * 6, vy: -sy * 6, v: 6, who: 'traffic', parked: false, hp: 100, driver: 100, glass: 0 });
       let shots = 0; while (a.who === 'traffic' && shots < 25) { W.shoot(g, w, yaw); shots++; }
       return { id: a.id, who: a.who, shots, glass: a.glass, coast: a.coast };
     });
@@ -975,10 +976,12 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; if (q.walker) { const a = P.car(9970, 'parked', 'sedan', q.walker.x + 2, q.walker.y, 0, 0); g.cars.push(a); g.board(q, a); } const a = q.car; Object.assign(a, { x: 2.7, y: 200, a: 0, vx: 0, vy: 12, v: 12, forward: 12, hp: 100, gx: undefined }); g.mines = []; g.shells = []; g.level = 4; g.heat = 170; g.mineT = 0; window.__hp = setInterval(() => { const c = g.players[0].car; if (c) c.hp = Math.max(c.hp, 60); g.players[0].capture = 0; }, 50); });
       let mines = 0; for (let k = 0; k < 20 && !mines; k++) { await H.sleep(200); mines = await ev(() => (window.SC.g.mines || []).length); }
       const onRoad = await ev(() => (window.SC.g.mines || []).every((m) => window.SC.g.world.surface(m.x, m.y) === 'road'));
+      await H.sleep(200);
+      const seen = await ev(() => { const th = window.SC.third, v = (th.minePool || []).filter((o) => o.visible); return { shown: v.length, ring: v.every((o) => o.userData.glow && o.userData.glow.visible && o.userData.glow.material.opacity > .3), notice: document.getElementById('notice').textContent }; });
       const went = await ev(() => { const g = window.SC.g, m = g.mines[0], a = g.cars.find((c) => c.who === 'traffic' && c.hp > 0); if (!m || !a) return null; Object.assign(a, { x: m.x, y: m.y, vx: 0, vy: 0, v: 0, z: 0, gx: undefined }); m.age = 1; return { id: a.id, hp: a.hp }; });
       await H.sleep(400);
       const blown = await ev((w) => { const g = window.SC.g, a = g.cars.find((c) => c.id === w?.id); return { hp: a ? Math.round(a.hp) : -1, boom: g.fx.some((f) => f.boom) }; }, went);
-      check('4 stars: mines on the road ahead of you - one under a car goes up', mines >= 3 && onRoad && went && blown.hp < went.hp - 20 && blown.boom, { mines, onRoad, went, blown });
+      check('4 stars: mines on the road ahead of you - plain to see (a red ring pulsing round each, a warning) - and one under a car goes up', mines >= 3 && onRoad && seen.shown >= mines && seen.ring && /Mines/.test(seen.notice) && went && blown.hp < went.hp - 20 && blown.boom, { mines, onRoad, seen, went, blown });
       await ev(() => { const g = window.SC.g; g.mines = []; g.mineT = 1e9; g.level = 5; g.heat = 300; g.tankT = 0; });
       let tank = null; for (let k = 0; k < 20 && !tank; k++) { await H.sleep(200); tank = await ev(() => { const t = window.SC.g.cars.find((c) => c.model === 'tank'); return t ? { who: t.who, id: t.id } : null; }); }
       await ev(() => { const g = window.SC.g, p = g.players[0].car, t = g.cars.find((c) => c.model === 'tank'); if (t && p) { Object.assign(t, { x: p.x, y: p.y - 40, a: 0, vx: 0, vy: 0, v: 0, gx: undefined, reload: 0 }); Object.assign(p, { vx: 0, vy: 0, v: 0, forward: 0 }); } });

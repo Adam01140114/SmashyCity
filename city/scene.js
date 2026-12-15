@@ -203,7 +203,8 @@ export class City{
     const ring=o.r*(.4+k*2.4);c.globalAlpha=max(0,.85-k);c.strokeStyle='#fff4d0';c.lineWidth=.4;c.beginPath();c.ellipse(0,0,ring,ring*this.k,0,0,PI*2);c.stroke()
     c.globalAlpha=1
    }else if(type===8){
-    m.pose(0);m.box(0,0,0,.9,.9,.16,'#3a3d44');if(sin(t*9+o.id)>0)m.box(0,0,.16,.26,.26,.1,'#ff2a2a')
+    m.pose(0);const k=(sin(t*6+o.id)+1)/2;glow('red',0,0,3.4+k,2.8+k,.4+k*.4)
+    m.box(0,0,0,1.6,1.6,.12,'#ffd23f');m.box(0,0,.12,1.3,1.3,.2,'#2f3a26');m.box(0,0,.32,.5,.5,.1,'#a8b0ba');if(sin(t*9+o.id)>-.3)m.box(0,0,.42,.36,.36,.16,'#ff1a1a')
    }else if(type===9){
     m.pose(0);m.box(0,0,o.z,.5,.5,.5,'#2a2830')
    }else if(type===3){
@@ -278,6 +279,8 @@ export class City{
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}
   }
   if(nav)drawRoute(c,nav,s)
+  // (mines on the road - chaos.js: blinking red on the minimap too)
+  for(const m of g.mines||[]){c.beginPath();c.arc(m.x,m.y,3.2,0,PI*2);c.fillStyle=sin(t*10+m.id)>0?'#ff2a2a':'#ffd23f';c.fill()}
   for(let a of g.cars){
    const cl=a.p.cls;if(cl==='car'||cl==='bike'||g.players?.some(q=>q.car===a))continue
    c.fillStyle=cl==='boat'?'#7fe6ff':cl==='heli'?'#c79bff':'#ffffff';c.fillRect(a.x-3.2,a.y-3.2,6.4,6.4)
