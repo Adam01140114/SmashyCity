@@ -18,11 +18,13 @@ const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const VIEW3D=new URLSearchParams(location.search).get('view3d')
 const key='slipstream.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
  assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{},
- chars:[0,3],players:1,models:['sport','sedan']}
+ chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1]}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
 if(!Object.hasOwn(pace,prefs.mode))prefs.mode='Classic'
 prefs.view=prefs.view%POVS.length;prefs.players=prefs.players===2?2:1
+// each player's own zoom on the driving camera (the right stick in a vehicle, the mouse wheel; R3 puts it back)
+const ZOOM=[.45,1.8];if(!Array.isArray(prefs.zoom))prefs.zoom=[1,1];prefs.zoom=[0,1].map(k=>Math.min(ZOOM[1],Math.max(ZOOM[0],+prefs.zoom[k]||1)))
 if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
 const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{}}
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
@@ -77,7 +79,7 @@ function events(kind,d){
  if((kind==='exit'||kind==='bail')&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12;LK.blend=0}}
  if(kind==='enter'&&d.q){city.cams[d.q.idx]={};if(document.pointerLockElement)document.exitPointerLock()}
  // a friend down: everyone else gets the way to them on their minimap
- if(kind==='down'&&d.q){for(const o of g.players)if(o!==d.q)navs[o.idx].follow(g,d.q.idx,'P'+(d.q.idx+1)+' (down)');notice('P'+(d.q.idx+1)+' is down! Get to them and stay beside them')}
+ if(kind==='down'&&d.q){for(const o of g.players)if(o!==d.q)navs[o.idx].follow(g,d.q.idx,'P'+(d.q.idx+1)+' (down)',true);notice('P'+(d.q.idx+1)+' is down! Get to them and stay beside them')}
  // healed: the edges of that player's view flash green for a moment (their car or runner glows: scene.js)
  // (online: only your own player's; split screen: whichever player's view)
  if(kind==='heal'&&d.q&&(!net.role||d.q.idx===(net.role==='guest'?1:0))){const i=d.q.idx,v=views().find(v=>v.q.idx===i)||views()[0],el=$('heal'+(net.role?0:i));if(el&&v){
@@ -245,7 +247,7 @@ function openMap(i=0,pad=null){
  put('mapFor',g.players.length>1?'P'+(mapFor+1)+"'s map":'Your map')
  // (opened with a controller: its buttons, by the marks on them)
  const k=pad&&padKind(pad.id),[ok,no]=k==='ps'?['✕','○']:k==='nin'?['A','B']:['A','B']
- put('mapHint',pad?'Left stick looks about · right stick zooms · '+ok+' drops a pin · '+no+(k==='ps'?', the touchpad':'')+' or the map button closes':'Tap the map to drop a pin · tap a pin to remove it · drag to look about')
+ put('mapHint',pad?'Left stick looks about · right stick zooms · '+ok+' drops a pin · '+no+(k==='ps'?', the touchpad':'')+' or the map button closes':'Tap the map to drop a pin where you\'re going (a new one moves it) · tap the pin to remove it · drag to look about')
  mapDlg.showModal();drawMap()
 }
 function closeMap(){if(mapDlg.open){mapDlg.close();last=performance.now();dirty=true}}
@@ -385,6 +387,9 @@ addEventListener('mousemove',e=>{
 })
 addEventListener('pointerup',e=>{if(e.button===0)mouse.fire=false})
 road.addEventListener('contextmenu',e=>{e.preventDefault();if(running)view()})
+// the mouse wheel zooms the camera (yours: online, the joiner's is player 2's)
+road.addEventListener('wheel',e=>{if(menu.open||crew.open||mapDlg.open)return;e.preventDefault();const pi=net.role==='guest'?1:0;zoomCam(pi,Math.exp(-Math.sign(e.deltaY)*Math.min(Math.abs(e.deltaY),120)/120*.12));clearTimeout(wheelSave);wheelSave=setTimeout(()=>{zoomed[pi]=false;save()},400)},{passive:false})
+let wheelSave=0
 for(let b of document.querySelectorAll('[data-control]')){
  b.onpointerdown=e=>{
   e.preventDefault();b.setPointerCapture(e.pointerId)
@@ -456,6 +461,13 @@ function control(i,split,pi=i){
   return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
  sprintOn[pi]=false
+ // the camera's zoom: the right stick - up closer, down further out (as on the map), about 2.5x a second at full
+ // tilt; click it (R3) to put it back
+ if(pad){
+  if(ay)zoomCam(pi,Math.exp(-ay*.9*Math.min(dtNow,.1)))
+  else if(zoomed[pi]){zoomed[pi]=false;save()}
+  if(press(11)&&prefs.zoom[pi]!==1){prefs.zoom[pi]=1;save();notice('Camera zoom reset')}
+ }
  // (in a vehicle, R1 / RB fires too: the guns of a plane or a helicopter - city/air.js)
  fire=fire||btn(5)>.5
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
@@ -467,7 +479,8 @@ function control(i,split,pi=i){
 const nintendo=id=>/057e|nintendo|pro controller|joy-?con/i.test(id||'')
 const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
 // the button to show a player for getting in and out: their gamepad's top button if that's what they last used
-const lastUsed=['key','key'],sprintOn=[false,false]
+const lastUsed=['key','key'],sprintOn=[false,false],zoomed=[false,false]
+function zoomCam(pi,f){const z=Math.min(ZOOM[1],Math.max(ZOOM[0],prefs.zoom[pi]*f));if(z!==prefs.zoom[pi]){prefs.zoom[pi]=z;zoomed[pi]=true;dirty=true}}
 const padKind=id=>/054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(id||'')&&!/xbox|xinput/i.test(id||'')?'ps':nintendo(id)?'nin':'xbox'
 function actKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
@@ -535,7 +548,8 @@ function menuPad(e){
  if(e.back)dismiss()
 }
 // the map: the left stick looks about, the right stick (or the shoulder buttons) zooms, A drops a pin in the middle
-// (or takes one away), Y pins your friend, X clears them, B, Back or the touchpad (PlayStation) closes it
+// (or takes it away; one at a time - a new one moves it), Y pins your friend instead, X clears it, B, Back or the
+// touchpad (PlayStation) closes it
 function mapPad(i,pad,e,press,btn){
  const ax=pad.axes[0]||0,ay=pad.axes[1]||0,dz=v=>Math.abs(v)>.18?v:0,vx=dz(ax)+btn(15)-btn(14),vy=dz(ay)+btn(13)-btn(12)
  if(vx||vy){const k=900*dtNow*maps.ratio(),[u,v]=maps.toWorldDelta(vx*k,vy*k);maps.cx+=u;maps.cy+=v;maps.dirty=true}
@@ -700,7 +714,7 @@ function frame(now){
  // city/third.js
  const r3=VIEW3D==='1'||VIEW3D!=='0'&&!prefs.classic2d
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
- for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
+ for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=third.over.hidden=!solid.length&&!r3
  if(solid.length){

@@ -99,6 +99,14 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     const box = await ev(() => { const r = document.getElementById('mapCanvas').getBoundingClientRect(); return { x: r.left + r.width * .8, y: r.top + r.height * .25 }; });
     await page.mouse.click(box.x, box.y); await H.sleep(300);
     check('...a tap drops a pin there', await ev(() => window.SC.navs[0].pins.length === 1));
+    // one destination at a time: a second tap somewhere else moves it there (the first pin goes)
+    const pin1 = await ev(() => ({ x: window.SC.navs[0].pins[0].x, y: window.SC.navs[0].pins[0].y }));
+    await page.mouse.click(box.x - 160, box.y + 110); await H.sleep(300);
+    const pin2 = await ev(() => { const n = window.SC.navs[0], p = n.pins[0]; return { n: n.pins.length, x: p && p.x, y: p && p.y, target: n.target === p }; });
+    check('...one destination at a time: a second tap moves the pin there (the old one goes)', pin2.n === 1 && pin2.target && Math.hypot(pin2.x - pin1.x, pin2.y - pin1.y) > 5, { pin1, pin2 });
+    // (a friend going down takes its place on the minimap - and when they're back up, your pin comes back)
+    const back = await ev(() => { const n = new (window.SC.navs[0].constructor)(), g = window.SC.g; const mine = n.add(10, 20); n.follow(g, 0, 'P1 (down)', true); const during = n.pins.length === 1 && n.target.follow === 0; n.remove(n.pins[0]); return { during, after: n.pins.length === 1 && n.target === mine }; });
+    check('...a friend down takes its place till they\'re back up, then your pin comes back', back.during && back.after, back);
     await H.shot(page, 'test-map');
     await page.keyboard.press('Tab'); await H.sleep(600);
     const way = await ev(() => ({ route: window.SC.navs[0].route.length, next: window.SC.navs[0].next, shown: document.querySelector('#phud0 strong').textContent }));
@@ -193,6 +201,15 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     check('...a car near you says "Press △ to enter" over it (the button of what you\'re playing with)', /^Press △ to enter$/.test(tip), tip);
     await tap(3); await H.sleep(300);
     check('...triangle gets in', await ev(() => !!window.SC.g.players[0].car && document.getElementById('enter0').hidden));
+    // in a vehicle the right stick zooms the camera: down further out, up closer; it's kept; R3 puts it back
+    await ev(() => { window.SC.prefs.zoom[0] = 1; }); await H.sleep(600);
+    const z0 = await ev(() => ({ z: window.SC.prefs.zoom[0], s: window.SC.city.cams[0].s }));
+    await ev(() => { window.__pads[0].axes[3] = 1; }); await H.sleep(700); await ev(() => { window.__pads[0].axes[3] = 0; }); await H.sleep(700);
+    const zOut = await ev(() => ({ z: window.SC.prefs.zoom[0], s: window.SC.city.cams[0].s, kept: JSON.parse(localStorage.getItem('slipstream.getaway.v2')).zoom[0] }));
+    await ev(() => { window.__pads[0].axes[3] = -1; }); await H.sleep(500); await ev(() => { window.__pads[0].axes[3] = 0; }); await H.sleep(100);
+    const zIn = await ev(() => window.SC.prefs.zoom[0]);
+    await tap(11); const zBack = await ev(() => window.SC.prefs.zoom[0]);
+    check('...in a car the right stick zooms the camera out (down) and in (up), kept for next time; R3 puts it back', z0.z === 1 && zOut.z < .75 && zOut.s < z0.s * .8 && zOut.kept === zOut.z && zIn > zOut.z * 1.2 && zBack === 1, { z0, zOut, zIn, zBack });
     // driving: triangle is still the way out - the corner says so the whole time, and at speed you dive out
     await ev(() => { const a = window.SC.g.players[0].car; a.a = 0; a.vx = 0; a.vy = 20; a.v = a.forward = 20; });
     await H.sleep(150);
@@ -554,10 +571,27 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       // The Heights: a hill of its own, its streets steep as San Francisco's
       const hill = await ev(async () => { const W = await import('./city/world.js'), T = await import('./city/terrain.js'), s = window.SC.g.world.seed; let f = null;
         // (one with its hill: not one an expressway runs through)
-        for (let r = 0; r < 40 && !f; r++) for (let i = -r; i <= r && !f; i++) for (let j = -r; j <= r && !f; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && W.zone(s, i, j) === 'The Heights') { const c = [Math.floor(i / 3) * 144, Math.floor(j / 3) * 144]; if (T.height(s, c[0] + 72, c[1] + 72) - T.height(s, c[0] + 2, c[1] + 72) > 5) f = c; }
+        // (a whole block's: two columns of one make a smaller hill, the third column the bay's or the Strip's)
+        for (let r = 0; r < 40 && !f; r++) for (let i = -r; i <= r && !f; i++) for (let j = -r; j <= r && !f; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && W.zone(s, i, j) === 'The Heights') { const h = T.hillAt(s, i, j); if (h && h.rx === 72) f = [h.x - 72, h.y - 72]; }
         let g = 0; for (const lx of [48, 96]) for (let ly = 0; ly < 144; ly += 2) g = Math.max(g, Math.abs(T.ground(s, f[0] + lx, f[1] + ly + 2) - T.ground(s, f[0] + lx, f[1] + ly)) / 2);
         return { rise: +(T.height(s, f[0] + 72, f[1] + 72) - T.height(s, f[0] + 2, f[1] + 72)).toFixed(1), steepest: +(g * 100).toFixed(1) }; });
       check('The Heights: a hilltop neighbourhood, its streets steep (San Francisco steep: crests to fly off)', hill.rise > 10 && hill.steepest > 15 && hill.steepest < 33, hill);
+      // no walls on the roads: nowhere does a street step up or tip over - the Heights' hills stop short of the bay's
+      // column, a cliff coast comes down to the other water near it, a mountain keeps off the streets round its foot,
+      // a canyon off the streets beside it (the Heights' own steep streets are under 45%; the serpentine's measured
+      // above; the ground under a deck's end doesn't count). Four seeds, 1.7 km round the start.
+      const walls = await ev(async () => { const W = await import('./city/world.js'), T = await import('./city/terrain.js'), out = [];
+        for (const s of [window.SC.g.world.seed, 1, 7, 2024]) { const w = new W.World(s);
+          for (let i = -36; i <= 36; i++) for (let j = -36; j <= 36; j++) for (let t = 8; t <= 40; t += 4) for (const [x, y, dx, dy] of [[i * 48, j * 48 + t, 0, 1], [i * 48 + t, j * 48, 1, 0]]) {
+            const along = Math.abs(T.ground(s, x + dx, y + dy) - T.ground(s, x - dx, y - dy)) / 2, across = Math.abs(T.ground(s, x + 5 * dy, y + 5 * dx) - T.ground(s, x - 5 * dy, y - 5 * dx)) / 10;
+            if (along < .45 && across < .45) continue;
+            const z = W.zone(s, i, j); if (z === 'Mountain') continue;
+            w.stream(x, y); if (w.surface(x, y) !== 'road') continue;
+            if (w.near(x, y, 12).some((o) => o.type === 'span' && Math.abs(x - o.x) <= o.w / 2 + 2 && Math.abs(y - o.y) <= o.l / 2 + 2)) continue;
+            out.push([s, x, y, z, Math.round(along * 100), Math.round(across * 100)]);
+          } }
+        return out; });
+      check('...no walls on the roads: no street steps up or tips over (bay edges, hills, cliff coasts, mountain feet, canyon rims)', walls.length === 0, walls.slice(0, 6));
       // a desert canyon: a gorge ~20 m deep, the streets over it on bridges
       const C = await ev(async () => { const Cn = await import('./city/canyon.js'), T = await import('./city/terrain.js'), s = window.SC.g.world.seed; let G = null;
         for (let r = 0; r < 60 && !G; r++) for (let ai = -r; ai <= r && !G; ai++) for (let aj = -r; aj <= r && !G; aj++) { if (Math.max(Math.abs(ai), Math.abs(aj)) !== r) continue; G = Cn.gorge(s, ai * 3 + 1, aj * 3 + 1); }

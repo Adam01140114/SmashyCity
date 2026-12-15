@@ -4,7 +4,7 @@
 //    along the road you're on to the target's street, then along that (or the other way round if you're on a
 //    cross street), recomputed as you go.
 //  - MapScreen: the whole map (the world generated ahead of time, pure: world.js generate), drag to look about,
-//    wheel or the buttons to zoom, tap to drop a pin, tap a pin to take it away; your friend's pin follows them.
+//    wheel or the buttons to zoom, tap to drop a pin, tap it to take it away - one at a time (a new pin moves it); your friend's pin follows them.
 import {generate,B} from './world.js'
 import {U,V} from './models.js'
 const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
@@ -13,14 +13,21 @@ const LMC={policehq:'#2f5fb3',firehall:'#c0392b',hospital:'#f4f6f8',school:'#c26
 const COLORS=['#ff4d4d','#ffb62d','#52eda2','#6fb7ff','#d48cff']
 export class Nav{
  constructor(){this.pins=[];this.target=null;this.route=[];this.left=0;this.next='';this.t=0;this.id=0}
- add(x,y,label){const p={id:++this.id,x,y,label:label||'Pin '+(this.pins.length+1),col:COLORS[this.id%COLORS.length]};this.pins.push(p);this.target=p;this.t=0;return p}
- follow(g,idx,label){
-  // a friend's place: the pin goes where they go
-  let p=this.pins.find(p=>p.follow===idx);if(!p){p=this.add(0,0,label);p.follow=idx;p.col='#6fb7ff'}
+ // one destination at a time: a new pin takes the old one's place (a friend you were following too)
+ add(x,y,label){this.pins=[];this.back=null;const p={id:++this.id,x,y,label:label||'Pin',col:COLORS[this.id%COLORS.length]};this.pins.push(p);this.target=p;this.route=[];this.t=0;return p}
+ follow(g,idx,label,keep=false){
+  // a friend's place: the pin goes where they go (keep: just till they're back up - the game's own pin when a friend
+  // goes down; then the pin you had comes back)
+  let p=this.pins.find(p=>p.follow===idx)
+  if(!p){const was=this.pins.find(q=>q.follow==null);p=this.add(0,0,label);p.follow=idx;p.col='#6fb7ff';if(keep&&was)this.back=was}
   this.target=p;this.place(g);this.t=0;return p
  }
- remove(p){this.pins=this.pins.filter(q=>q!==p);if(this.target===p){this.target=this.pins[this.pins.length-1]||null;this.route=[]}}
- clear(){this.pins=[];this.target=null;this.route=[]}
+ remove(p){
+  this.pins=this.pins.filter(q=>q!==p);if(this.target===p){this.target=this.pins[this.pins.length-1]||null;this.route=[]}
+  if(!this.pins.length&&this.back&&p.follow!=null){this.pins=[this.back];this.target=this.back;this.t=0}
+  if(p.follow!=null||!this.pins.length)this.back=null
+ }
+ clear(){this.pins=[];this.target=null;this.route=[];this.back=null}
  place(g){for(const p of this.pins)if(p.follow!=null){const q=g.players[p.follow],b=q&&(q.car||q.walker);if(b){p.x=b.x;p.y=b.y}}}
  // the way from body to the target, along the roads, and what to do next
  update(g,body,dt){

@@ -57,7 +57,7 @@ export class City{
   if(this.k!==k){this.k=k;this.cache.clear();this.tiles.clear();this.m=new Model(c,k)}
   let m=this.m
   this.detail=prefs.detail
-  const scale=min(max(w/58,h/45),h/30)*pov.zoom*(p.walker?1.3:1)*clamp(1-(p.z||0)*.022,.66,1)*(prefs.reduce?1:clamp(1-(p.v-11)*.0061,.84,1.035))
+  const scale=min(max(w/58,h/45),h/30)*pov.zoom*(view.zoom||1)*(p.walker?1.3:1)*clamp(1-(p.z||0)*.022,.66,1)*(prefs.reduce?1:clamp(1-(p.v-11)*.0061,.84,1.035))
   const shake=prefs.reduce?0:g.shake*.38,look=w/h<.8?.23:.345
   if(g.t===0||cam.x==null||this.x===null){cam.x=p.x;cam.y=p.y+2.7;cam.s=scale;this.x=0}
   else{

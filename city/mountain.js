@@ -22,9 +22,11 @@ export function massif(seed,i,j){
   // the serpentine: from the south street up the east flank, arcs swinging north and south, hairpins between,
   // spiralling in to the summit; heights rising evenly along it from the street's to the summit's
   const pts=[[xc+12,y0+5]],add=(x,y)=>pts.push([x,y])
-  const rs=[62,47,33,20]
+  // (the outer arc keeps 17 m in from the area's edge: its bench - 4 m of road, 5.5 of slope back - stays off the
+  //  streets round the foot, which keep level)
+  const rs=[55,42,30,19]
   rs.forEach((r,k)=>{
-   const r1=rs[k+1]??11,dir=k%2?-1:1,a0=-1.35*dir,a1=1.35*dir
+   const r1=rs[k+1]??11,dir=k%2?-1:1,a0=-1.5*dir,a1=1.5*dir
    for(let n=0;n<=18;n++){const t=n/18,a=a0+(a1-a0)*t,rr=r+(r1+7-r)*t*.35;add(xc+Math.cos(a)*rr,yc+Math.sin(a)*rr)}
    // (the hairpin: round outside the end, in to the next arc's radius)
    if(k<rs.length-1){const a=a1,c=(rs[k+1]+r)/2+2;for(let n=1;n<=6;n++){const t=n/6,ang=a+dir*Math.sin(t*Math.PI)*.22,rr=r-(r-rs[k+1])*t;add(xc+Math.cos(ang)*rr,yc+Math.sin(ang)*rr)}}
@@ -49,7 +51,9 @@ function onRoad(M,x,y){
 const peak=(M,x,y)=>{const dx=x-M.xc,dy=y-M.yc,d=Math.hypot(dx,dy)/R;return d<1?M.Hm*(1-d*d)**2*(1+.1*Math.sin(dx*.11+dy*.07)*Math.cos(dy*.09-dx*.05)):0}
 // terrain.js: the height with the mountain (base: the ground's height without it)
 export function mtnHeight(M,x,y,base){
- let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))
+ // (nothing of it on the streets round its foot: they keep level, no step where the area ends)
+ const edge=Math.min(x-M.x0,M.x0+3*B-x,y-M.y0,M.y0+3*B-y)
+ let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))*sm((edge-6.6)/4)
  // the tunnel's cutting: down to the street all along its line (the roof pieces cover the deep part)
  const tx=Math.abs(x-M.xt);if(tx<10.5)m*=sm((tx-6.8)/3.7)
  // the serpentine's bench: the road at its own height, the slope blended back over 5 m

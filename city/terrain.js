@@ -15,8 +15,8 @@
 //    slopes down to it.
 import {massif,mtnHeight} from './mountain.js'
 import {gorge,gorgeDepth} from './canyon.js'
-import {cliffHeight} from './coast.js'
-import {B,REG,biome,zone} from './world.js'
+import {cliffHeight,cliffs} from './coast.js'
+import {B,REG,OC,biome,zone} from './world.js'
 
 // (units: metres. amp = how high the road-carrying hills go either way; wave = how far between hilltops, which sets
 //  how steep the roads get - roughly amp*3/wave, kept under ~12%; detail = extra bumps off the road)
@@ -58,17 +58,37 @@ function shape(seed,bio,x,y){
 }
 // the water mask at a chunk corner: how many chunks out the nearest water is (0 when a chunk touching the corner has
 // some), over TERRAIN.shore, 0..1 (cached; the chunks' zones are cached too)
-const corners=new Map,wet=new Map
+const corners=new Map,wet=new Map,corners2=new Map,wet2=new Map
 const watery=(seed,i,j)=>{const k=seed+':'+i+','+j;let v=wet.get(k);if(v===undefined){v=WATERY.has(zone(seed,i,j));if(wet.size>60000)wet.clear();wet.set(k,v)}return v}
-function dry(seed,ci,cj){
- const k=seed+':'+ci+','+cj;let v=corners.get(k)
+// (...and the same for the water the cliffs must come down to: any but a cliff coast's own ocean - coast.js)
+const low=(seed,i,j)=>{const k=seed+':'+i+','+j;let v=wet2.get(k);if(v===undefined){v=watery(seed,i,j)&&!(zone(seed,i,j)==='Open ocean'&&cliffs(seed,Math.floor(i/OC),Math.floor(j/OC)));if(wet2.size>60000)wet2.clear();wet2.set(k,v)}return v}
+function rings(seed,ci,cj,S,wetAt,cache){
+ const k=seed+':'+ci+','+cj;let v=cache.get(k)
  if(v===undefined){
-  const S=TERRAIN.shore[1];v=S
-  for(let r=0;r<S&&v===S;r++)for(let a=-1-r;a<=r&&v===S;a++)for(let b=-1-r;b<=r;b++)if((Math.max(-1-a,a)===r||Math.max(-1-b,b)===r)&&watery(seed,ci+a,cj+b)){v=r;break}
-  if(corners.size>40000)corners.clear();corners.set(k,v)
+  v=S
+  for(let r=0;r<S&&v===S;r++)for(let a=-1-r;a<=r&&v===S;a++)for(let b=-1-r;b<=r;b++)if((Math.max(-1-a,a)===r||Math.max(-1-b,b)===r)&&wetAt(seed,ci+a,cj+b)){v=r;break}
+  if(cache.size>40000)cache.clear();cache.set(k,v)
  }
- return v     // (chunks to the nearest water, 0..8)
+ return v
 }
+const dry=(seed,ci,cj)=>rings(seed,ci,cj,TERRAIN.shore[1],watery,corners)     // (chunks to the nearest water, 0..8)
+const CLIFF_OFF=3                                                               // (cliffs: gone this many chunks from other water)
+const dry2=(seed,ci,cj)=>rings(seed,ci,cj,CLIFF_OFF,low,corners2)
+// The Heights' hill in block (bx, by) (3 x 3 chunks), or null: the whole block when it's all The Heights; two of its
+// columns when the third isn't (the bay's column, the Strip's) - a smaller hill, as steep; none where an expressway
+// runs through (its deck keeps level - roads.js). The hill never reaches past the Heights chunks: nothing steps up to it.
+const hills=new Map
+function hillOf(seed,bx,by){
+ const k=seed+':'+bx+','+by;if(hills.has(k))return hills.get(k)
+ const hx=bx*3,hy=by*3;let h=null
+ if(![0,1,2].some(k=>mod(hx+k,18)===4||mod(hy+k,18)===13)){
+  const c=[0,1,2].map(a=>[0,1,2].every(b=>zone(seed,hx+a,hy+b)==='The Heights'))
+  if(c[0]&&c[1]&&c[2])h={x:(hx+1.5)*B,y:(hy+1.5)*B,rx:72,ry:72,top:HILL}
+  else if(c[1]&&(c[0]||c[2]))h={x:(hx+(c[0]?1:2))*B,y:(hy+1.5)*B,rx:48,ry:72,top:HILL*48/72}
+ }
+ if(hills.size>20000)hills.clear();hills.set(k,h);return h
+}
+export const hillAt=(seed,ci,cj)=>hillOf(seed,Math.floor(ci/3),Math.floor(cj/3))
 export function height(seed,x,y){
  // the four nearest region centres' biomes, blended
  const R=REG*B,fx=x/R-.5,fy=y/R-.5,i=Math.floor(fx),j=Math.floor(fy)
@@ -83,15 +103,17 @@ export function height(seed,x,y){
  // water: the land comes down to it - over more ground the bigger the hills (shore), so banks stay drivable
  const ci=Math.floor(x/B),cj=Math.floor(y/B),u=x/B-ci,v=y/B-cj,[s0,s1,per]=TERRAIN.shore,S=Math.min(s1,Math.max(s0,A/per))
  const d=dry(seed,ci,cj)*(1-u)*(1-v)+dry(seed,ci+1,cj)*u*(1-v)+dry(seed,ci,cj+1)*(1-u)*v+dry(seed,ci+1,cj+1)*u*v
- // (and cliff coasts - coast.js - up from the water after it)
- const m=Math.min(1,d/S),out=h*m*m*(3-2*m)+cliffHeight(seed,x,y)
+ // (and cliff coasts - coast.js - up from the water after it; they come down again to any other water near them -
+ //  a beach ocean, the bay, a lake, a canal - over CLIFF_OFF chunks, so that stays at sea level with no wall up to it)
+ let cl=cliffHeight(seed,x,y)
+ if(cl>0){const e=dry2(seed,ci,cj)*(1-u)*(1-v)+dry2(seed,ci+1,cj)*u*(1-v)+dry2(seed,ci,cj+1)*(1-u)*v+dry2(seed,ci+1,cj+1)*u*v,f=Math.min(1,e/CLIFF_OFF);cl*=f*f*(3-2*f)}
+ const m=Math.min(1,d/S),out=h*m*m*(3-2*m)+cl
  // a mountain (mountain.js): the peak, its tunnel's cutting, its road's bench
  const M=massif(seed,ci,cj)
  if(M)return mtnHeight(M,x,y,out)
- // (The Heights - a hill of its own, its streets steep as San Francisco's, a crest to fly off at the top)
- // (not where an expressway runs through: its deck keeps level - roads.js)
- const hx=Math.floor(ci/3)*3,hy=Math.floor(cj/3)*3
- if(zone(seed,ci,cj)==='The Heights'&&![0,1,2].some(k=>((hx+k)%18+18)%18===4||((hy+k)%18+18)%18===13)){const ax=(Math.floor(ci/3)*3+1.5)*B,ay=(Math.floor(cj/3)*3+1.5)*B,d=Math.hypot(x-ax,y-ay)/72;if(d<1)return out+HILL*(1-d*d)**2}
+ // (The Heights - a hill of its own, its streets steep as San Francisco's, a crest to fly off at the top: hillOf)
+ const hl=hillOf(seed,Math.floor(ci/3),Math.floor(cj/3))
+ if(hl){const d=Math.hypot((x-hl.x)/hl.rx,(y-hl.y)/hl.ry);if(d<1)return out+hl.top*(1-d*d)**2}
  // a canyon's gorge (canyon.js)
  const Gz=gorge(seed,ci,cj)
  return Gz?out-gorgeDepth(Gz,x,y):out

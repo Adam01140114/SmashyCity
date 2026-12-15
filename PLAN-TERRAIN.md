@@ -95,6 +95,20 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
       seeds validated; no regressions. Measure before claiming.
 - [ ] Deliver: system, screenshots before/after, performance numbers, regression results, limitations documented.
 
+## Fixed after play-testing (Dec 15)
+- [x] "The road geometry looks funky": walls on the roads, found by a scan of every street on several seeds (now a
+      test - "no walls on the roads", 4 seeds, 1.7 km round the start; the old code had 2,326 such spots):
+      - The Heights' hill was cut off sharp where its 3 x 3 block met the bay's column (or the Strip's): half a street
+        climbed a 12 m ramp in 4 m (seed 413, x = 48). Now the hill is the whole block's, or a smaller one (as steep)
+        over the two Heights columns - never past them (terrain.js hillOf).
+      - Cliff coasts raised the land next to a beach ocean, the bay, a lake or a canal and stopped dead at its water:
+        8-16 m walls. Now the cliffs come down to any other water over 3 chunks (terrain.js dry2), so it stays at sea
+        level.
+      - A mountain's serpentine bench spilled onto the streets round its foot (they tipped 55-65% sideways, then
+        stepped where the area ended): the serpentine keeps 17 m in, and the mountain fades out before the streets.
+      - A canyon's gorge wandered into the streets beside it (they fell away sideways at 200%): it wanders less and
+        never goes under them; its painting stops at their kerbs.
+
 ## Deliberately not done (and why)
 - A full rewrite of how the world is built (per-wheel suspension, LOD tiers, quality presets that re-mesh terrain,
   the 28 scripted scenario tests as written): the game's driving, streaming and co-op all sit on the chunk grid and

@@ -16,15 +16,17 @@ export function gorge(seed,i,j){
  let G=null
  if(zone(seed,ai*3+1,aj*3+1)==='Canyon'){
   const x0=ai*3*B,y0=aj*3*B,ph=hh(seed^0xca7,ai,aj)%628/100
-  G={x0,y0,x1:x0+3*B,ph,mid:x=>y0+72+9*Math.sin((x-x0)/31+ph)+5*Math.sin((x-x0)/13+ph*2)}
+  // (it wanders 7.5 m either way at most: its rims keep off the streets along it - the area's inner east-west ones)
+  G={x0,y0,x1:x0+3*B,ph,mid:x=>y0+72+5*Math.sin((x-x0)/31+ph)+2.5*Math.sin((x-x0)/13+ph*2)}
  }
  if(cache.size>4000)cache.clear()
  cache.set(key,G);return G
 }
-// how deep the gorge is at (x, y): 0 outside it; D on its floor; steep walls; coming up to nothing at the ends
+// how deep the gorge is at (x, y): 0 outside it; D on its floor; steep walls; coming up to nothing at the ends; never
+// under the streets along it (their railings stand on the rim: the road keeps level)
 export function gorgeDepth(G,x,y){
- const d=Math.abs(y-G.mid(x)),ends=sm((x-G.x0-4)/36)*sm((G.x1-4-x)/36)
- return D*ends*(1-sm((d-(W/2-6))/6))
+ const d=Math.abs(y-G.mid(x)),ends=sm((x-G.x0-4)/36)*sm((G.x1-4-x)/36),r=Math.min(Math.abs(y-G.y0-48),Math.abs(y-G.y0-96))
+ return D*ends*(1-sm((d-(W/2-6))/6))*sm((r-7.4)/3)
 }
 // the streets crossing it (the area's inner north-south ones): their bridges' ends - [x, y0, y1, top]
 export function crossings(G){
@@ -33,6 +35,8 @@ export function crossings(G){
 // the gorge as this chunk's ground drawing would show it (ground.js): rock walls, the sandy floor
 export function paintGorge(c,G,x,y,detail){
  c.save()
+ // (between the streets along it: their asphalt stays painted)
+ c.beginPath();c.rect(-1,G.y0+54.6-y,50,34.8);c.clip()
  for(const [w,col] of [[W+2,'#a8613a'],[W-4,'#c27a4c'],[W-12,'#d9a46c']]){
   c.strokeStyle=col;c.lineWidth=w;c.lineCap='butt';c.beginPath()
   for(let u=-8;u<=56;u+=4){const v=G.mid(x+u)-y;if(u===-8)c.moveTo(u,v);else c.lineTo(u,v)}
