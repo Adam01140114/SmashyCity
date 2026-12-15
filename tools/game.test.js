@@ -128,6 +128,21 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       if (!(await ev(() => !!window.SC.g.players[0].walker))) { check(`${model}: and E gets you out`, false); break; }
     }
 
+    console.log('Lakes');
+    const lk = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g; let n = 0, best = null;
+      for (let bi = -12; bi <= 12; bi++) for (let bj = -12; bj <= 12; bj++) if (W.lake(g.seed, bi, bj)) { n++; const d = Math.hypot(bi, bj); if (!best || d < best.d) best = { bi, bj, d }; }
+      if (!best) return { n };
+      const x = (best.bi * 3 + 1.5) * 48, y = (best.bj * 3 + 1.5) * 48, S = 144; let water = 0, cells = 0;
+      for (let u = 20; u < S - 20; u += 8) for (let v = 20; v < S - 20; v += 8) { cells++; if (W.lakeSurface(g.seed, x - 72 + u, y - 72 + v) === 'water') water++; }
+      const items = []; for (let i = best.bi * 3; i < best.bi * 3 + 3; i++) for (let j = best.bj * 3; j < best.bj * 3 + 3; j++) items.push(...W.generate(g.seed, i, j).items);
+      return { n, x, y, open: water / cells, boats: items.filter((o) => o.type === 'vehicle').length, docks: items.filter((o) => o.type === 'dock').length }; });
+    check('lakes: wide open water (about one area in ten, ~120 m across), docks with boats and jet skis round them', lk.n >= 20 && lk.open > .75 && lk.docks >= 2 && lk.boats >= 3, lk);
+    const round = await ev((L) => { const g = window.SC.g, n = window.SC.navs[0], b = g.players[0].car || g.players[0].walker; const keep = { x: b.x, y: b.y }; b.x = L.x - 30; b.y = L.y - 72 + 2.7;
+      n.add(L.x + 10, L.y + 72 + 2); n.t = 0; n.update(g, b, 1); let wet = 0;
+      for (let k = 1; k < n.route.length - 1; k++) { const a = n.route[k - 1], c = n.route[k]; for (let t = .2; t < 1; t += .2) if (g.world.surface(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t) === 'water') wet++; }
+      const out = { pts: n.route.length, wet }; n.clear(); b.x = keep.x; b.y = keep.y; return out; }, lk);
+    check('...the sat-nav goes round a lake, not across it', round.pts > 2 && round.wet === 0, round);
+
     console.log('Swimming and jet skis');
     await ev(() => { const g = window.SC.g, q = g.players[0]; if (!q.walker && q.car) { q.car.vx = q.car.vy = 0; q.car.v = q.car.forward = 0; } });
     if (!(await ev(() => !!window.SC.g.players[0].walker))) { await page.keyboard.press('KeyE'); await H.sleep(300); }

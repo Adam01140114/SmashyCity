@@ -57,7 +57,12 @@ export class Traffic{
  }
  civil(a){
   const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y
-  if(dist<8&&!a.planned){let u=this.r();a.next=(a.dir+(u<.18?1:u<.32?3:0))%4;a.planned=true}
+  if(dist<8&&!a.planned){
+   // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
+   const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))
+   let u=this.r(),want=(a.dir+(u<.18?1:u<.32?3:0))%4
+   a.next=ok(want)?want:[a.dir,(a.dir+1)%4,(a.dir+3)%4].find(ok)??(a.dir+2)%4;a.planned=true
+  }
   if(dist<(a.dir===a.next?1:(a.next-a.dir+4)%4===1?5.2:1.8)){
    a.dir=a.next;let [u,v]=dirs[a.dir];a.node={x:n.x+u*B,y:n.y+v*B};a.planned=false
   }

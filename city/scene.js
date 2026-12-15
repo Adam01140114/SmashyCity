@@ -33,7 +33,7 @@ export class City{
  }
  map(x,y,z=0){let u=x-this.x,v=y-this.y;return [this.ox+(U*u+V*v)*this.s,this.oy+(dep(u,v)*this.k-z*this.m.lift)*this.s]}
  street(lot){
-  let c=this.c,k=this.k,s=this.s,key=lot.zone+this.detail,extent=(U+V)*48,tile=this.tiles.get(key)
+  let c=this.c,k=this.k,s=this.s,key=(lot.key||lot.zone)+this.detail,extent=(U+V)*48,tile=this.tiles.get(key)
   if(!tile){
    let r=this.detail?20:13
    tile=surface(extent*r,extent*k*r)
@@ -200,6 +200,7 @@ export class City{
   for(let b of g.world.chunks.values()){
    c.fillStyle=b.rural?'#43685b':'#5b6270';c.fillRect(b.x+5,b.y+5,38,38)
    if(b.coast){c.fillStyle='#3996bd';c.fillRect(b.x+17,b.y+5,14,38)}
+   if(b.lake){const L=b.lake;c.fillStyle='#3996bd';c.fillRect(b.x+(L.ci===0?13:0),b.y+(L.cj===0?13:0),48-(L.ci===0?13:0)-(L.ci===2?13:0),48-(L.cj===0?13:0)-(L.cj===2?13:0))}
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}
   }
   if(nav)drawRoute(c,nav,s)

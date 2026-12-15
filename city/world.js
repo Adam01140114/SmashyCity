@@ -6,7 +6,24 @@ export function zone(seed,i,j){
  if(mod(i,9)===0)return 'Bluewater Bay'
  if(i===-1&&j>=-2&&j<=1)return 'Sunset Strip'
  if(i===-1&&j>=2&&j<6)return 'Downtown'
+ if(lake(seed,Math.floor(i/3),Math.floor(j/3)))return 'Lake'
  return areas[mod(hash(seed,Math.floor(i/3),Math.floor(j/3))>>>12,8)]
+}
+// Lakes: about one 3 x 3 area in nine (never by the start, never across the bay) is open water ~120 m across:
+// a road all the way round its edge, a beach inside that, docks with boats and jet skis, sometimes an island.
+export const LAKE=3*B
+export function lake(seed,bi,bj){
+ if(mod(bi,3)===0||Math.max(Math.abs(bi),Math.abs(bj))<=1)return false
+ return mod(hash(seed^0x51ed,bi,bj)>>>7,9)===0
+}
+export const island=(seed,bi,bj)=>mod(hash(seed^0x1a7d,bi,bj)>>>9,2)===0
+// what's underfoot at (x, y) in a lake area (block-local: the road round it, the beach, the island, the water)
+export function lakeSurface(seed,x,y){
+ const bi=Math.floor(x/LAKE),bj=Math.floor(y/LAKE),lx=x-bi*LAKE,ly=y-bj*LAKE,d=Math.min(lx,ly,LAKE-lx,LAKE-ly)
+ if(d<6.6)return 'road'
+ if(d<13)return 'sand'
+ if(island(seed,bi,bj)&&Math.hypot(lx-LAKE/2,ly-LAKE/2)<15)return 'sand'
+ return 'water'
 }
 const sizes={
  house:[11,10,5.1,'stone'],shop:[12,11,5.7,'stone'],diner:[13.2,10.8,5.4,'stone'],office:[12,11,11,'stone'],barn:[13,11,7,'stone'],depot:[14,12,7.2,'stone'],tower:[5,5,12,'stone'],
@@ -25,6 +42,21 @@ export function generate(seed,i,j){
   return items[items.length-1]
  }
  const park=(model,u,v,dir=0)=>Object.assign(add('vehicle',u,v),{model,dir})
+ if(z==='Lake'){
+  // which part of the lake this chunk is: its outer sides have the shore (road, beach); the rest is water
+  const ci=mod(i,3),cj=mod(j,3),bi=Math.floor(i/3),bj=Math.floor(j/3),isl=island(seed,bi,bj),sides=[]
+  if(ci===0)sides.push('w');if(ci===2)sides.push('e');if(cj===0)sides.push('s');if(cj===2)sides.push('n')
+  const at=(side,t,d)=>side==='w'?[d,t]:side==='e'?[48-d,t]:side==='s'?[t,d]:[t,48-d]
+  for(const side of sides)for(let n=0;n<4;n++){const [u,v]=at(side,8+n*10.5+r()*2.5,9.6+r()*1.6);add(r()<.55?'palm':'umbrella',u,v,n%4)}
+  // the middle of each shore: a dock out into the water, a boat at it, a jet ski or two
+  if(sides.length===1){
+   const s=sides[0],[du,dv]=at(s,24,15.4),[bu,bv]=at(s,24,23.5),[ju,jv]=at(s,30,18.5),dir={w:Math.PI/2,e:-Math.PI/2,s:0,n:Math.PI}[s]
+   const d=add('dock',du,dv);if(s==='s'||s==='n'){d.w=2.6;d.l=6.4}
+   park(r()<.5?'boat':'jetski',bu,bv,dir);if(r()<.7)park('jetski',ju,jv,dir)
+  }
+  if(isl&&ci===1&&cj===1){for(let n=0;n<5;n++){const a=n*1.26+r()*.4;add(n%2?'palm':'umbrella',24+Math.cos(a)*7.5,24+Math.sin(a)*7.5,n)}add('palm',24,24)}
+  return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl},key:'Lake'+ci+cj+(isl&&ci===1&&cj===1?'i':'')}
+ }
  if(coast){
   for(let n=0;n<4;n++){
    add('palm',10.1+n%2*1.1,10+n*8.74);add('shrub',11+n%2,11.6+n*8.74);add('palm',37.4,12+n*7.3)
@@ -118,7 +150,8 @@ export class World{
  }
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
-  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),z=this.at(x,y)?.zone
+  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),z=this.at(x,y)?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  if(z==='Lake')return lakeSurface(this.seed,x,y)
   if(e<6.6)return z==='Bluewater Bay'&&u>17&&u<31?'bridge':'road'
   if(z==='Bluewater Bay'&&u>12&&u<36)return u>18.5&&u<29.5?'water':'sand'
   if(e<9)return 'stone'

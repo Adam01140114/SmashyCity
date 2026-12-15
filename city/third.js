@@ -88,7 +88,7 @@ export class Third{
  // what changed on a chunk since it was built: things broken, things knocked somewhere else
  ver(b){let n=0;for(const o of b.items)n+=(o.gone?1:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
  groundOf(b){
-  const key=b.zone+(b.coast?'c':'')+(b.rural?'r':'')
+  const key=(b.key||b.zone)+(b.coast?'c':'')+(b.rural?'r':'')
   let tex=this.grounds.get(key)
   if(!tex){
    const el=document.createElement('canvas'),r=14;el.width=el.height=48*r

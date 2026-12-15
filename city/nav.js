@@ -30,8 +30,12 @@ export class Nav{
   if(d<16&&T.follow==null){const p=T;this.remove(p);return 'arrived'}
   const sx=body.x,sy=body.y,vx=round(sx/B)*B,hy=round(sy/B)*B,tx=round(T.x/B)*B,ty=round(T.y/B)*B
   const onV=abs(sx-vx)<=abs(sy-hy)
-  // along the road you're on to the target's cross street, then along it; then off the road to the pin itself
-  const pts=onV?[[sx,sy],[vx,sy],[vx,ty],[tx,ty],[T.x,T.y]]:[[sx,sy],[sx,hy],[tx,hy],[tx,ty],[T.x,T.y]]
+  // along the road you're on to the target's cross street, then along it; then off the road to the pin itself -
+  // unless a lake is in the way: then the shortest way round it on the road grid (corners every 48 m)
+  let pts=onV?[[sx,sy],[vx,sy],[vx,ty],[tx,ty],[T.x,T.y]]:[[sx,sy],[sx,hy],[tx,hy],[tx,ty],[T.x,T.y]]
+  const road=(x,y)=>{const k=g.world.surface(x,y);return k==='road'||k==='bridge'},clear=(a,b)=>{for(let t=.1;t<1;t+=.2)if(!road(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))return false;return true}
+  const legs=pts.slice(1,4)
+  if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const way=grid(road,[vx,hy],[tx,ty]);if(way)pts=[[sx,sy],...way,[T.x,T.y]]}
   const out=[pts[0]]
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
   this.route=out
@@ -49,6 +53,26 @@ export class Nav{
   }else this.next=(T.follow!=null?'They are ':'Your stop is ')+dist(d)+' ahead'
   return null
  }
+}
+// the road grid's corners (every 48 m): a breadth-first search from a to b, through roads only, kept to a box round
+// the two (with room to go round a lake); the corners on the way, or null
+function grid(road,a,b){
+ const ai=round(a[0]/B),aj=round(a[1]/B),bi=round(b[0]/B),bj=round(b[1]/B),m=5
+ const i0=Math.min(ai,bi)-m,i1=Math.max(ai,bi)+m,j0=Math.min(aj,bj)-m,j1=Math.max(aj,bj)+m
+ if((i1-i0)*(j1-j0)>4000)return null
+ const key=(i,j)=>i+','+j,prev=new Map([[key(ai,aj),null]]),q=[[ai,aj]]
+ while(q.length){
+  const [i,j]=q.shift();if(i===bi&&j===bj)break
+  for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const ni=i+di,nj=j+dj,k=key(ni,nj);if(ni<i0||ni>i1||nj<j0||nj>j1||prev.has(k))continue
+   if(!road((i+di*.5)*B,(j+dj*.5)*B))continue
+   prev.set(k,[i,j]);q.push([ni,nj])
+  }
+ }
+ if(!prev.has(key(bi,bj)))return null
+ const out=[];for(let c=[bi,bj];c;c=prev.get(key(c[0],c[1])))out.unshift([c[0]*B,c[1]*B])
+ // only the corners where it turns
+ return out.filter((p,k)=>k===0||k===out.length-1||(out[k-1][0]===p[0])!==(p[0]===out[k+1][0]))
 }
 export const dist=m=>m<1000?round(m/10)*10+' m':(m/1000).toFixed(1)+' km'
 // the route and the pins, on a canvas already set up in world units (k: pixels a world unit, so they stay this wide)
@@ -105,6 +129,8 @@ export class MapScreen{
    c.fillStyle=b.zone==='Dry lake'?'#d8c08a':b.zone==='Freight yards'?'#7d7a74':b.rural?'#5e8f52':b.coast?'#6fae5a':'#6b7080'
    c.fillRect(x+6.6,y+6.6,B-13.2,B-13.2)
    if(b.coast){c.fillStyle='#e8d29a';c.fillRect(x+12,y+6.6,24,B-13.2);c.fillStyle='#2fa8cc';c.fillRect(x+18.5,y,11,B)}
+   if(b.lake){const L=b.lake,x0=x+(L.ci===0?13:0),y0=y+(L.cj===0?13:0),x1=x+B-(L.ci===2?13:0),y1=y+B-(L.cj===2?13:0);c.fillStyle='#2fa8cc';c.fillRect(x0,y0,x1-x0,y1-y0)
+    if(L.island){c.fillStyle='#e8d29a';c.beginPath();c.arc(x+24,y+24,15,0,2*PI);c.fill()}}
    if(s>.8)for(const o of b.items){
     if(['house','shop','diner','office','depot','barn'].includes(o.type)){c.fillStyle=o.type==='office'?'#9aa3b5':'#c9c2b2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
     else if(o.type==='helipad'||o.type==='dock'||o.type==='strip'){c.fillStyle=o.type==='helipad'?'#c79bff':o.type==='dock'?'#a77b52':'#f4efe2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
