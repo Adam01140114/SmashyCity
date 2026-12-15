@@ -37,7 +37,8 @@ export class Turntable{
   this.cam=new T.PerspectiveCamera(30,1,.1,50);this.cam.position.set(0,1.5,4.4);this.cam.lookAt(0,.8,0)
   const disc=new T.Mesh(new T.CylinderGeometry(1.05,1.12,.12,40),new T.MeshStandardMaterial({color:0x2a3a55,roughness:.9}))
   disc.position.y=-.06;this.scene.add(disc)
-  this.yaw=.5;this.spin=.55;this.drag=null;this.m=null;this.ch=-1
+  // (yaw PI: the fighter faces the camera; every new pick starts from the front)
+  this.yaw=Math.PI;this.spin=.35;this.drag=null;this.m=null;this.ch=-1
   el.addEventListener('pointerdown',e=>{this.drag={x:e.clientX,yaw:this.yaw};el.setPointerCapture(e.pointerId)})
   el.addEventListener('pointermove',e=>{if(this.drag)this.yaw=this.drag.yaw+(e.clientX-this.drag.x)*.012})
   const up=()=>{this.drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)
@@ -45,7 +46,7 @@ export class Turntable{
  show(ch,pal){
   if(ch===this.ch&&pal===this.pal)return
   if(this.m)this.scene.remove(this.m.group)
-  this.m=fighter(ch,pal);this.scene.add(this.m.group);this.ch=ch;this.pal=pal
+  this.m=fighter(ch,pal);this.scene.add(this.m.group);this.ch=ch;this.pal=pal;this.yaw=Math.PI;this.drag=null
  }
  draw(dt,t){
   if(!this.m)return

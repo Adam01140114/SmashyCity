@@ -13,7 +13,11 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     console.log('The crew screen');
     check('it opens first, with seven fighters turning on a turntable', await ev(() => document.getElementById('crew').open && document.querySelectorAll('#seat0 .roster button').length === 7 && document.querySelector('#seat0 canvas').width > 0));
     await ev(() => document.querySelectorAll('#seat0 .roster button')[3].click());
-    check('picking a fighter shows its name and what it is good at', await ev(() => /Soto/.test(document.querySelector('#seat0 .cname').textContent) && /twice as fast/.test(document.querySelector('#seat0 .cpower').textContent)));
+    check('picking a fighter shows its name and what it is good at', await ev(() => /Soto/.test(document.querySelector('#seat0 .cname').textContent) && /fastest runner/.test(document.querySelector('#seat0 .cpower').textContent)));
+    await H.sleep(1200);
+    await ev(() => document.querySelectorAll('#seat0 .roster button')[0].click());
+    check('...and every new pick turns to face you first', await ev(() => { const sp = window.SC.seats?.[0]?.spin; return !sp || Math.abs(sp.yaw - Math.PI) < .05; }));
+    await ev(() => document.querySelectorAll('#seat0 .roster button')[3].click());
     await ev(() => document.getElementById('crewGo').click()); await H.sleep(500);
 
     console.log('Ramps');
@@ -28,11 +32,32 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await page.keyboard.down('KeyS'); await H.sleep(2200); await page.keyboard.up('KeyS');
     await page.keyboard.press('KeyE'); await H.sleep(400);
     check('E when stopped: out of the car, on foot beside it', await ev(() => !!window.SC.g.players[0].walker && window.SC.g.players[0].car === null));
+    await H.sleep(800);
+    check('...the view drops down behind your shoulder (the 3D view), crosshair in the middle', await ev(() => !window.SC.third.canvas.hidden && !document.getElementById('cross0').hidden && window.SC.third.chunks.size > 10));
     // (no police for this part: one knocking you down would stop you walking)
     const w0 = await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; g.p.down = 0; g.p.hp = g.p.maxHp; return { x: g.p.x, y: g.p.y }; });
-    await page.keyboard.down('KeyD'); await H.sleep(600); await page.keyboard.up('KeyD');
+    // (A: a step to your left - you got out on the car's left, so it's on your right)
+    await page.keyboard.down('KeyA'); await H.sleep(600); await page.keyboard.up('KeyA');
     const w1 = await ev(() => { const g = window.SC.g, p = g.p; return { x: p.x, y: p.y, walker: !!p.walker, down: p.down, menu: document.getElementById('menu').open, crew: document.getElementById('crew').open, end: g.end, t: g.t, surface: p.surface }; });
-    check('...WASD runs (D: to the right of the screen)', Math.hypot(w1.x - w0.x, w1.y - w0.y) > 2, { w0, w1 });
+    check('...WASD runs (A: a step to your left)', Math.hypot(w1.x - w0.x, w1.y - w0.y) > 2, { w0, w1 });
+    // W goes where you look: turn the head (the mouse's job), W again
+    const runs = [];
+    for (const turn of [0, Math.PI / 2]) {
+      const a = await ev((turn) => { window.SC.looks[0].yaw -= turn; const p = window.SC.g.p; return { x: p.x, y: p.y, aim: -window.SC.looks[0].yaw }; }, turn);
+      await page.keyboard.down('KeyW'); await H.sleep(700); await page.keyboard.up('KeyW');
+      const b = await ev(() => ({ x: window.SC.g.p.x, y: window.SC.g.p.y }));
+      runs.push({ dir: Math.atan2(b.x - a.x, b.y - a.y), aim: a.aim, speed: Math.hypot(b.x - a.x, b.y - a.y) / .7 });
+    }
+    const off = (r) => Math.abs(Math.atan2(Math.sin(r.dir - r.aim), Math.cos(r.dir - r.aim)));
+    check('...W runs the way you look, whichever way that is (turned 90 degrees, it follows)', runs.every((r) => off(r) < .35), runs);
+    check('...at a run (over 7.5 m/s)', runs.every((r) => r.speed > 7.5), runs.map((r) => +r.speed.toFixed(1)));
+    // hit by a car: hurt, then a moment when nothing touches you
+    const hit = await ev(() => new Promise((res) => { const g = window.SC.g, w = g.p, c = g.cars.find((x) => x.who === 'traffic' && x.hp > 0);
+      const hp0 = w.hp; c.x = w.x; c.y = w.y - 6; c.a = 0; c.vx = 0; c.vy = 18; c.v = 18;
+      setTimeout(() => { const hp1 = w.hp, inv = w.inv; c.x = w.x; c.y = w.y - 5; c.vx = 0; c.vy = 18; c.v = 18; const x0 = w.x, y0 = w.y;
+        setTimeout(() => res({ hp0: Math.round(hp0), hp1: Math.round(hp1), inv: +inv.toFixed(2), hp2: Math.round(w.hp), pushed: +Math.hypot(w.x - x0, w.y - y0).toFixed(2) }), 400); }, 600); }));
+    check('a car hits you: it hurts, then for a couple of seconds you flicker and cars pass straight through', hit.hp1 < hit.hp0 && hit.inv > 1 && hit.hp2 === hit.hp1, hit);
+    await ev(() => { const p = window.SC.g.p; p.hp = p.maxHp; p.inv = 0; });
     await page.mouse.move(900, 280); await page.mouse.down();
     // (a tracer lasts a tenth of a second, a shot every sixth: watch for one while the button is held)
     check('...the mouse aims and a click shoots (tracers)', await ev(() => new Promise((res) => { const t0 = Date.now(), iv = setInterval(() => { if (window.SC.g.fx.some((f) => f.tracer)) { clearInterval(iv); res(true); } else if (Date.now() - t0 > 1500) { clearInterval(iv); res(false); } }, 10); })));

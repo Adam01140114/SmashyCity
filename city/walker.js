@@ -6,29 +6,31 @@ import {clamp,distance,smooth} from './physics.js'
 import {U,V} from './models.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
-export const RUN=6.4,SHOT=.17,RANGE=34,DAMAGE=9
+export const RUN=9.6,SHOT=.17,RANGE=34,DAMAGE=9
 // what each fighter is good at (characters.js CHARS[].power)
-export const perks=ch=>({hp:ch===1?250:100,run:ch===3?2:1,guns:ch===2?2:1,coins:ch===0?2:1,bust:ch===4?.5:1,lives:ch===5?1:0,hop:ch===6})
+export const perks=ch=>({hp:ch===1?250:100,run:ch===3?1.5:1,guns:ch===2?2:1,coins:ch===0?2:1,bust:ch===4?.5:1,lives:ch===5?1:0,hop:ch===6})
 export function walker(id,x,y,a,ch,pal=0){
  const k=perks(ch)
  return {id,who:'player',walker:true,ch,pal,x,y,z:0,vx:0,vy:0,vz:0,a,aim:a,v:0,forward:0,r:.42,ext:0,hp:k.hp,maxHp:k.hp,hit:0,
-  p:{mass:85,w:.8,l:.8,armor:1,name:CHARS[ch]?.name||'On foot',speed:RUN*k.run},phase:0,moving:false,cool:0,surface:'road',wet:0,
+  p:{mass:85,w:.8,l:.8,armor:1,name:CHARS[ch]?.name||'On foot',speed:RUN*k.run},phase:0,moving:false,cool:0,surface:'road',wet:0,inv:0,
   drift:0,age:0,flip:0,down:0,ctrl:{},perk:k}
 }
 // the screen's directions on the ground: right is (U, V), up the screen is (-V, U) (models.js)
 export const screenDir=(right,up)=>({x:U*right-V*up,y:V*right+U*up})
 export function step(g,w,cmd,h){
- w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h)
+ w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h);w.inv=Math.max(0,w.inv-h)
  const ground=g.world.surface(w.x,w.y);w.surface=ground
  // moving: the stick (or keys) in screen terms; knocked down, you lie there a moment
+ // (the 3D view sends where to go on the ground already - mx, my - relative to its camera; the 2D one, screen terms)
  let mx=0,my=0
- if(!w.down){const d=screenDir(cmd.turn||0,(cmd.gas||0)-(cmd.brake||0));mx=d.x;my=d.y}
+ if(!w.down){if(cmd.mx!=null){mx=cmd.mx;my=cmd.my}else{const d=screenDir(cmd.turn||0,(cmd.gas||0)-(cmd.brake||0));mx=d.x;my=d.y}}
  const n=Math.hypot(mx,my);if(n>1){mx/=n;my/=n}
  const speed=w.p.speed*(ground==='water'?.45:ground==='sand'||ground==='mud'?.8:1)
  const grip=w.z>0?.6:14
  w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
  w.moving=n>.15&&!w.down
- if(w.moving)w.a=Math.atan2(mx,my)
+ if(cmd.face&&cmd.aim!=null&&!w.down)w.a=cmd.aim
+ else if(w.moving)w.a=Math.atan2(mx,my)
  // facing: where you aim if you are aiming, else where you run
  w.aim=cmd.aim!=null?cmd.aim:w.a
  if(cmd.aim!=null&&!w.moving)w.a=cmd.aim
@@ -50,7 +52,8 @@ export function step(g,w,cmd,h){
  // deep water: you can swim a little, not for long
  if(ground==='water'&&!w.z)w.wet+=h;else w.wet=Math.max(0,w.wet-h*2)
  // cars: a slow one pushes you aside, a fast one runs you over
- for(let a of g.cars){
+ // (invulnerable after a hit: cars - parked or moving - pass straight through you)
+ if(w.inv<=0)for(let a of g.cars){
   if(a.hp<=0&&a.v<1)continue
   if(Math.abs(a.x-w.x)>4||Math.abs(a.y-w.y)>4||a.z>1.2)continue
   const s=Math.sin(a.a),c=Math.cos(a.a),lx=(w.x-a.x)*c-(w.y-a.y)*s,ly=(w.x-a.x)*s+(w.y-a.y)*c
@@ -58,8 +61,9 @@ export function step(g,w,cmd,h){
   if(Math.abs(lx)>=hx||Math.abs(ly)>=hy)continue
   // (run over: only by a car that is itself moving, toward you - walking into a parked car doesn't knock you down)
   const dd=Math.hypot(w.x-a.x,w.y-a.y)||1,closing=(a.vx*(w.x-a.x)+a.vy*(w.y-a.y))/dd,rel=Math.max(0,closing)+a.v*.25
-  if(a.v>5.5&&closing>3&&!w.down&&w.hit<=0){
-   const dmg=(rel-4)*2.6;w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=.9
+  // (after a hit you can't be hit again for a while - 2.5 s, flickering: time to get up and get away)
+  if(a.v>5.5&&closing>3&&!w.down&&w.inv<=0){
+   const dmg=(rel-4)*2.6;w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=.9;w.inv=2.5
    w.vx=a.vx*.8+(w.x-a.x)*2;w.vy=a.vy*.8+(w.y-a.y)*2;w.vz=4+rel*.12;w.z=.05
    g.spray(w.x,w.y,'#ffcb3c',10);g.emit('hit',{force:clamp(dmg*.02,.2,.8),who:w})
    if(a.who==='police'&&g.level)g.heat+=.4

@@ -220,7 +220,7 @@ export class Getaway{
   this.traffic.step(h)
   for(const q of this.players){
    // (always numbers: an online guest's controls may not have arrived yet)
-   const c=cmds[q.idx]||{},cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:c.aim==null||!isFinite(c.aim)?null:+c.aim,lock:!!c.lock}
+   const c=cmds[q.idx]||{},num=v=>v==null||!isFinite(v)?null:+v,cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:num(c.aim),lock:!!c.lock,mx:num(c.mx),my:num(c.my),face:!!c.face}
    if(q.out)continue
    if(cmd.act&&!q.act)this.act(q)
    q.act=!!cmd.act

@@ -6,6 +6,7 @@ import {pace,levels,budget} from './traffic.js'
 import {Turntable,CHARS} from './crew.js'
 import {carNear,screenDir} from './walker.js'
 import {Net} from './net.js'
+import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
@@ -21,7 +22,10 @@ const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.s
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
 const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
-const net=new Net(netEvent)
+const net=new Net(netEvent),third=new Third($('game'))
+// each player's on-foot camera: where they look (yaw, pitch) and how far the swoop down behind them has got (blend)
+const looks=[{yaw:0,pitch:-.12,blend:1},{yaw:0,pitch:-.12,blend:1}]
+let dtNow=1/60
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
 let last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
@@ -57,6 +61,8 @@ function mix(){
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
 function events(kind,d){
  net.event(kind,d)
+ if((kind==='exit'||kind==='bail')&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12;LK.blend=0}}
+ if(kind==='enter'&&d.q){city.cams[d.q.idx]={};if(document.pointerLockElement)document.exitPointerLock()}
  if(kind==='award'){
   const el=$('bonus'),label=document.createElement('span'),value=document.createElement('b')
   label.textContent=d.label;value.textContent='+'+d.value+(g.combo>1?'  ×'+g.combo:'')
@@ -131,7 +137,7 @@ function panel(show=false){
 function pause(show=false){
  if(menu.open||crew.open)return
  if(net.role==='guest'&&!g.end&&!show){}
- clear();$('options').open=false
+ clear();$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
 }
@@ -290,7 +296,17 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>keys.delete(e.code))
 const road=$('road')
 road.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.on=true;mouse.t=age})
-road.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;mouse.x=e.clientX;mouse.y=e.clientY;mouse.t=age;if(e.button===0){mouse.fire=true;init();launch()}})
+road.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='mouse')return;mouse.x=e.clientX;mouse.y=e.clientY;mouse.t=age
+ // on foot (3D): the mouse is your head - take it (pointer lock), then click to shoot
+ if(e.button===0&&mine().walker&&!document.pointerLockElement&&running){try{road.requestPointerLock()}catch{}}
+ if(e.button===0){mouse.fire=true;init();launch()}
+})
+addEventListener('mousemove',e=>{
+ const q=mine();if(!q.walker||!running||menu.open||crew.open)return
+ if(document.pointerLockElement!==road&&!(e.buttons&1))return
+ const LK=looks[q.idx];LK.yaw-=(e.movementX||0)*LOOK;LK.pitch=clamp(LK.pitch-(e.movementY||0)*LOOK,PMIN,PMAX)
+})
 addEventListener('pointerup',e=>{if(e.button===0)mouse.fire=false})
 road.addEventListener('contextmenu',e=>{e.preventDefault();if(running)view()})
 for(let b of document.querySelectorAll('[data-control]')){
@@ -340,21 +356,24 @@ function control(i,split,pi=i){
  const L=any(K.l)||solo&&any(KEYMAP[1].l),R=any(K.r)||solo&&any(KEYMAP[1].r),Up=any(K.u)||solo&&any(KEYMAP[1].u),Dn=any(K.d)||solo&&any(KEYMAP[1].d)
  const dz=v=>Math.sign(v)*clamp((Math.abs(v)-prefs.dead)/(1-prefs.dead),0,1)
  let sx=dz(pad?.axes[0]||0),sy=dz(pad?.axes[1]||0),ax=dz(pad?.axes[2]||0),ay=dz(pad?.axes[3]||0)
- const q=g.players[pi],walking=!!q?.walker
+ const q=g.players[pi],walking=!!q?.walker,LK=looks[pi]
  let steer=Number(R)-Number(L)+sx+btn(15)-btn(14)
  let brake=Dn?1:btn(6),throttle=Up?1:btn(7),hand=any(K.hand)||solo&&on('ShiftRight')||btn(0)>.5
  const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(1)>.5
  let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire)
- let aim=null
  if(walking){
-  // on foot: the stick moves you (in screen directions), the right stick or the mouse aims, the trigger shoots
-  throttle=Math.max(Up?1:0,-sy,btn(12));brake=Math.max(Dn?1:0,sy,btn(13));steer=Number(R)-Number(L)+sx+btn(15)-btn(14)
+  // on foot, behind your shoulder: the mouse (or the right stick) turns your head and aims; WASD (the left stick)
+  // moves you the way you face, strafing sideways; the second player on the keyboard turns with left and right
+  let f=(Up?1:0)-(Dn?1:0)-sy+btn(12)-btn(13),r=sx+btn(15)-btn(14)
+  if(i===0)r+=Number(R)-Number(L);else LK.yaw-=(Number(R)-Number(L))*2.6*dtNow
+  LK.yaw-=ax*3*dtNow;LK.pitch=clamp(LK.pitch-ay*1.8*dtNow,PMIN,PMAX)
+  const a=-LK.yaw,n=Math.hypot(f,r)||1,k=Math.min(1,Math.hypot(f,r))
   fire=fire||btn(7)>.4
-  if(Math.hypot(ax,ay)>.3){const d=screenDir(ax,-ay);aim=Math.atan2(d.x,d.y)}
-  else if(i===0&&mouse.on&&age-mouse.t<4){const v=views().find(v=>v.q===q);if(v)aim=aimAt(v,q.walker)}
+  if(!running&&(Math.abs(f)>.12||Math.abs(r)>.12||hand)){init();launch()}
+  return {turn:0,gas:0,brake:0,hand,act,fire,aim:a,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
- return {turn:clamp(steer*(walking?1:prefs.sensitivity),-1,1),gas:gas&&!walking?1:throttle,brake,hand,act,fire,aim}
+ return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:gas?1:throttle,brake,hand,act,fire,aim:null}
 }
 function controls(){
  try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected)}catch{pads=[]}
@@ -425,7 +444,7 @@ function hud(){
  const vs=views()
  for(let i=0;i<2;i++){const el=$('phud'+i),v=vs.find(v=>v.q===g.players[i]);if(split&&v)phud(el,g.players[i],v);else if(!split&&i===0)phud(el,q,vs[0]);else el.hidden=true}
  $('phud0').classList.toggle('solo',!split)
- road.classList.toggle('aiming',walking&&!split||split&&!!g.players[0]?.walker)
+ road.classList.toggle('aiming',false)
  if(age>=noticeUntil)$('notice').hidden=true
  if(age>=bonusUntil&&$('bonus').firstChild)$('bonus').replaceChildren()
  if(debug&&age-lastProfile>.3){stats();lastProfile=age}
@@ -442,6 +461,7 @@ setInterval(()=>{
 },16)
 function frame(now){
  const diff=Math.max(0,now-last),elapsed=Math.min(.1,diff*.001);last=now
+ dtNow=elapsed
  const input=controls()
  if(!menu.open)age+=elapsed
  net.tick(elapsed,input)
@@ -456,8 +476,18 @@ function frame(now){
   net.send(g)
  }
  const begin=performance.now()
- const vs=views()
- for(const v of vs)city.draw(g,prefs,age,debug,{...v,focus:focus(v.q)})
+ const vs=views(),solid=vs.filter(v=>v.q.walker&&!v.q.out)
+ for(const v of vs)if(!solid.includes(v))city.draw(g,prefs,age,debug,{...v,focus:focus(v.q)})
+ // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
+ third.canvas.hidden=!solid.length
+ if(solid.length){
+  third.resize(city.w,city.h);third.clear()
+  for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,v,v.q,LK,age,elapsed)}
+ }
+ for(let i=0;i<2;i++){
+  const v=solid.find(v=>v.i===i),el=$('cross'+i);el.hidden=!v||(looks[v?.q.idx]?.blend??1)<.9
+  if(v){el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h/2)/city.h*100+'%'}
+ }
  if(vs.length>1){const c=city.c;c.resetTransform();c.fillStyle='#101522';if(vs[1].x0)c.fillRect(vs[1].x0-2,0,4,city.h);else c.fillRect(0,vs[1].y0-2,city.w,4)}
  if(age-lastRadar>.062||dirty){city.radar($('radar'),g,age,focus(vs[0].q));lastRadar=age}
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
@@ -466,7 +496,7 @@ function frame(now){
 }
 setup()
 // (for tests and the console: the game, the renderer, the settings, the network)
-window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls}
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()

@@ -118,7 +118,7 @@ export class City{
     // a crew member on foot: their fighter, drawn from this camera's angle (city/crew.js)
     const sp=sprites(o.ch,k,o.pal),[col,row]=cell(o.a,o.phase,o.moving)
     if(o.down>0){c.translate(0,-.2);c.rotate(1.25*sin(min(1,o.down*2)*PI/2))}
-    if(o.hit>0&&sin(t*40)>0)c.globalAlpha=.55
+    if((o.hit>0||o.inv>0)&&sin(t*40)>0)c.globalAlpha=o.inv>0?.3:.55
     c.drawImage(sp.atlas,col*CELL,row*CELL,CELL,CELL,-FRAME/2,-sp.anchor-FRAME/2,FRAME,FRAME);c.globalAlpha=1
     if((g.players||[]).length>1){c.font='700 .62px Mont,Arial';c.textAlign='center';c.fillStyle=o.pal?'#6fb7ff':'#ffb62d';c.fillText('P'+(o.pal+1),0,-sp.anchor-FRAME*.46)}
     continue
