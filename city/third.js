@@ -83,12 +83,14 @@ export class Third{
   this.cut={uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
   this.itemMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   // (the ground too: a hillside, a mountain over a tunnel - mountain.js - between you and the camera)
-  this.cutaway=mat=>{mat.onBeforeCompile=this.itemMat.onBeforeCompile;mat.customProgramCacheKey=()=>'cut';return mat}
-  this.itemMat.onBeforeCompile=sh=>{
-   Object.assign(sh.uniforms,this.cut)
+  // (the ground only where it rises well over you - uLift 2.5 m - not the ground you're driving on or just over)
+  this.cutaway=mat=>{mat.onBeforeCompile=sh=>this.cutShader(sh,2.5);mat.customProgramCacheKey=()=>'cut-ground';return mat}
+  this.itemMat.onBeforeCompile=sh=>this.cutShader(sh,-.4)
+  this.cutShader=(sh,lift)=>{
+   Object.assign(sh.uniforms,this.cut,{uLift:{value:lift}})
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y-.4&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;')
+    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
   }
   this.sky=new T.Color(0xbfe3f2).convertSRGBToLinear()
   this.sigMat=Object.fromEntries([['red','red'],['amber','gold'],['green','green']].map(([k,c])=>[k,new T.SpriteMaterial({map:glowOf(c),transparent:true,depthWrite:false})]))

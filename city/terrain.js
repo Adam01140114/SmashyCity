@@ -20,6 +20,7 @@ import {B,REG,biome,zone} from './world.js'
 
 // (units: metres. amp = how high the road-carrying hills go either way; wave = how far between hilltops, which sets
 //  how steep the roads get - roughly amp*3/wave, kept under ~12%; detail = extra bumps off the road)
+const HILL=15
 export const TERRAIN={
  city:{amp:5,wave:520,detail:.6},desert:{amp:38,wave:500,detail:3,dunes:true},snow:{amp:78,wave:900,detail:2},
  windmill:{amp:1.4,wave:600,detail:.25},volcano:{amp:36,wave:700,detail:2.4},candy:{amp:28,wave:440,detail:1.2},
@@ -87,6 +88,10 @@ export function height(seed,x,y){
  // a mountain (mountain.js): the peak, its tunnel's cutting, its road's bench
  const M=massif(seed,ci,cj)
  if(M)return mtnHeight(M,x,y,out)
+ // (The Heights - a hill of its own, its streets steep as San Francisco's, a crest to fly off at the top)
+ // (not where an expressway runs through: its deck keeps level - roads.js)
+ const hx=Math.floor(ci/3)*3,hy=Math.floor(cj/3)*3
+ if(zone(seed,ci,cj)==='The Heights'&&![0,1,2].some(k=>((hx+k)%18+18)%18===4||((hy+k)%18+18)%18===13)){const ax=(Math.floor(ci/3)*3+1.5)*B,ay=(Math.floor(cj/3)*3+1.5)*B,d=Math.hypot(x-ax,y-ay)/72;if(d<1)return out+HILL*(1-d*d)**2}
  // a canyon's gorge (canyon.js)
  const Gz=gorge(seed,ci,cj)
  return Gz?out-gorgeDepth(Gz,x,y):out

@@ -551,6 +551,13 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       for (let k = 0; k < 24; k++) { await H.sleep(250); const r = await ev(() => { const p = window.SC.g.players[0].car; return p && { y: p.y, z: p.z }; }); if (!r) break; y1 = r.y; if (r.y < M.y0 + 140) maxZ = Math.max(maxZ, r.z); if (k === 8) await H.shot(page, 'test-tunnel'); if (r.y > M.y0 + 150) break; }
       await page.keyboard.up('KeyW');
       check('...and you drive through it, end to end, on the road (not over the top)', y1 > M.y0 + 140 && y1 < M.y0 + 400 && maxZ < .6, { through: Math.round(y1 - M.y0), maxZ: +maxZ.toFixed(2) });
+      // The Heights: a hill of its own, its streets steep as San Francisco's
+      const hill = await ev(async () => { const W = await import('./city/world.js'), T = await import('./city/terrain.js'), s = window.SC.g.world.seed; let f = null;
+        // (one with its hill: not one an expressway runs through)
+        for (let r = 0; r < 40 && !f; r++) for (let i = -r; i <= r && !f; i++) for (let j = -r; j <= r && !f; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && W.zone(s, i, j) === 'The Heights') { const c = [Math.floor(i / 3) * 144, Math.floor(j / 3) * 144]; if (T.height(s, c[0] + 72, c[1] + 72) - T.height(s, c[0] + 2, c[1] + 72) > 5) f = c; }
+        let g = 0; for (const lx of [48, 96]) for (let ly = 0; ly < 144; ly += 2) g = Math.max(g, Math.abs(T.ground(s, f[0] + lx, f[1] + ly + 2) - T.ground(s, f[0] + lx, f[1] + ly)) / 2);
+        return { rise: +(T.height(s, f[0] + 72, f[1] + 72) - T.height(s, f[0] + 2, f[1] + 72)).toFixed(1), steepest: +(g * 100).toFixed(1) }; });
+      check('The Heights: a hilltop neighbourhood, its streets steep (San Francisco steep: crests to fly off)', hill.rise > 10 && hill.steepest > 15 && hill.steepest < 33, hill);
       // a desert canyon: a gorge ~20 m deep, the streets over it on bridges
       const C = await ev(async () => { const Cn = await import('./city/canyon.js'), T = await import('./city/terrain.js'), s = window.SC.g.world.seed; let G = null;
         for (let r = 0; r < 60 && !G; r++) for (let ai = -r; ai <= r && !G; ai++) for (let aj = -r; aj <= r && !G; aj++) { if (Math.max(Math.abs(ai), Math.abs(aj)) !== r) continue; G = Cn.gorge(s, ai * 3 + 1, aj * 3 + 1); }
