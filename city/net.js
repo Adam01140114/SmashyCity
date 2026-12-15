@@ -63,7 +63,7 @@ export class Net{
    t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
    cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz),R(a.glass||0),a.cop?1:0]),
    pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0,q.walker.swim?1:0,R(q.walker.stam??60),q.walker.sprint?1:0,q.walker.tired?1:0,q.walker.chute?1:0,q.walker.inside?.o.id||0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
-   ch:g.chopper?[R(g.chopper.x),R(g.chopper.y)]:0,
+   ch:g.chopper?[R(g.chopper.x),R(g.chopper.y)]:0,sk:R(g.stormK||0),wa:R(g.windA||0),
    // (the police on foot - foot.js)
    ft:(g.foot||[]).map(f=>[f.id,f.kind==='dog'?1:0,R(f.x),R(f.y),R(f.z),R(f.a),R(f.phase),f.moving?1:0,R(f.down)]),
    fx:g.fx.filter(f=>f.tracer&&f.age<.06).map(f=>[R(f.x),R(f.y),R(f.x1),R(f.y1)]),
@@ -110,6 +110,7 @@ export class Net{
     else q.walker=null
    })
    g.chopper=s.ch?{x:s.ch[0],y:s.ch[1],tx:s.ch[0],ty:s.ch[1]}:null
+   g.stormK=s.sk||0;g.windA=s.wa||0     // (a sandstorm where the host is: game.js)
    g.foot=(s.ft||[]).map(([id,dog,x,y,z,a,phase,moving,down])=>({id,kind:dog?'dog':'cop',x,y,z,a,phase,moving:!!moving,down}))
    for(const f of s.fx||[])g.fx.push({x:f[0],y:f[1],z:1.05,x1:f[2],y1:f[3],tracer:true,age:0,dur:.09,col:'#fff2a8'})
   }

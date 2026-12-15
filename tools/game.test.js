@@ -347,6 +347,13 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       for (let k = 0; k < 8; k++) { await H.sleep(150); const f = await ev((c) => { const p = window.SC.g.players[0].car; return p.x > c[0] * 48 + 14 && p.x < c[0] * 48 + 34 ? p.floor : 99; }, st.c); lo = Math.min(lo, f); }
       await page.keyboard.up('KeyW'); await H.shot(page, 'test-stacked');
       check('...and east-west ones cross over them a level up (decks stacked: you drive over the other one)', st.ew - st.ns > 5.5 && lo > st.ns + 5 && lo < 99, { ...st, lo: +lo.toFixed(1) });
+      // ...joined: a connector ramp from the upper deck down onto the lower one (an interchange)
+      await ev((c) => { const p = window.SC.g.players[0].car; Object.assign(p, { x: c[0] * 48 + 24 + 11.25, y: c[1] * 48 + 34, a: 0, vx: 0, vy: 10, v: 10, z: 13, vz: 0, gx: undefined }); }, st.c);
+      await H.sleep(700); await page.keyboard.down('KeyW'); let path = [];
+      for (let k = 0; k < 14; k++) { await H.sleep(200); path.push(await ev(() => { const p = window.SC.g.players[0].car; return [Math.round(p.y), +(p.floor || 0).toFixed(1)]; })); }
+      await page.keyboard.up('KeyW');
+      const fl = path.map((r) => r[1]);
+      check('...and joined: a connector ramp leads from the upper deck down onto the lower one', fl[0] > 9 && Math.min(...fl.slice(-4)) > 4.5 && Math.max(...fl.slice(-4)) < 7.5, path.filter((_, k) => k % 3 === 0));
       // an ocean bridge: high over the water, a road on it (not the sea)
       const br = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
         for (let r = 1; r < 12; r++) for (let oi = -r; oi <= r; oi++) for (let oj = -r; oj <= r; oj++) if (W.ocean(s, oi, oj)) return { x: oi * 864 + 300, y: (oj * 18 + 9) * 48 + 24 + 2.5 };

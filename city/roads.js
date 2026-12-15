@@ -27,7 +27,8 @@ export function expressway(seed,i,j){
  if(runs.size>20000)runs.clear()
  return r
 }
-const inter=(r,j)=>mod(j,6)===3&&j>=r.j0+2&&j<=r.j1-2
+// (not within two chunks of a row an east-west expressway could cross on: its connectors are there instead)
+const inter=(r,j)=>mod(j,6)===3&&j>=r.j0+2&&j<=r.j1-2&&![-2,-1,0,1,2].some(d=>mod(j+d,18)===13)
 // ... and east-west ones along chunk rows (j = 13 mod 18), up a level (6.6 m higher) where they cross a north-south
 // one - the decks stack, the lower one passing under
 const rowRuns=new Map
@@ -43,7 +44,7 @@ export function expresswayEW(seed,i,j){
  return r
 }
 // (a chunk where the two cross; the edge x = e*B raised if a crossing chunk is either side of it)
-const crossing=(seed,i,j)=>mod(i,18)===4&&!!expressway(seed,i,j)
+const crossing=(seed,i,j)=>mod(i,18)===4&&mod(j,18)===13&&!!expressway(seed,i,j)&&!!expresswayEW(seed,i,j)
 const raised=(seed,e,j)=>crossing(seed,e,j)||crossing(seed,e-1,j)
 // the ocean bridges: across the middle row of every ocean, shore to shore
 export function bridgeRow(seed,i,j){
@@ -53,6 +54,16 @@ export function bridgeRow(seed,i,j){
 }
 // the expressway's deck height at the chunk edge y = j*B (CLEAR above the ground there)
 const edge=(seed,cx,j)=>ground(seed,cx,j*B)+CLEAR
+// a connector of the interchange at crossing chunk (i, jc): side 1 from the upper deck's north edge down north to the
+// lower deck's east side (merging at y = (jc+1)B + 38); side -1 from its south edge down south to the west side
+// (merging at (jc-1)B + 10). H(y): its height along it
+function connector(seed,i,jc,side){
+ const cx=i*B+24,cy=jc*B+24,x=cx+side*11.25,u=x-i*B
+ const E=e=>ground(seed,e*B,cy)+CLEAR+(raised(seed,e,jc)?6.6:0),top=E(i)+(E(i+1)-E(i))*u/48
+ const ns=(k,v)=>edge(seed,cx,k)+(edge(seed,cx,k+1)-edge(seed,cx,k))*v/48
+ const ya=side>0?cy+7.5:cy-7.5,yb=side>0?(jc+1)*B+38:(jc-1)*B+10,T=side>0?ns(jc+1,38):ns(jc-1,10)
+ return {H:yy=>top+(T-top)*(yy-ya)/(yb-ya)}
+}
 // the bridge's height along x (it climbs 8.5% off each shore to 15.5 m over the water)
 function span(seed,br,x){
  const gw=ground(seed,br.x0,br.y),ge=ground(seed,br.x1,br.y)
@@ -110,6 +121,18 @@ export function roadsIn(seed,i,j,b){
   // (the lane runs on 28 m; its last 8 its railing steps in to the deck's edge - a taper you merge along)
   if(inter(r,j-1)){deck(cx+11.25,y+14,6.5,28,'y',S(0),S(28));merge.push({side:1,from:0,to:20,end:28})}
   if(inter(r,j+1)){deck(cx-11.25,y+34,6.5,28,'y',S(20),S(48));merge.push({side:-1,from:28,to:48,end:20})}
+  // an interchange where an east-west expressway crosses over (interchange()): its connectors come down to merge
+  // here - in the chunk north of it on the east side, south of it on the west
+  const link=[]
+  if(crossing(seed,i,j-1)){const c=connector(seed,i,j-1,1);deck(cx+11.25,y+19,6.5,38,'y',c.H(y),c.H(y+38));deck(cx+11.25,y+43,6.5,10,'y',S(38),S(48));merge.push({side:1,from:30,to:48,end:48,link:true});link.push({side:1,from:0,to:30,H:c.H})}
+  if(crossing(seed,i,j+1)){const c=connector(seed,i,j+1,-1);deck(cx-11.25,y+29,6.5,38,'y',c.H(y+10),c.H(y+48));deck(cx-11.25,y+5,6.5,10,'y',S(0),S(10));merge.push({side:-1,from:0,to:18,end:0,link:true});link.push({side:-1,from:18,to:48,H:c.H})}
+  if(crossing(seed,i,j)){
+   const e=connector(seed,i,j,1),wv=connector(seed,i,j,-1)
+   deck(cx+11.25,y+39.75,6.5,16.5,'y',e.H(y+31.5),e.H(y+48));link.push({side:1,from:31.5,to:48,H:e.H})
+   deck(cx-11.25,y+8.25,6.5,16.5,'y',wv.H(y),wv.H(y+16.5));link.push({side:-1,from:0,to:16.5,H:wv.H})
+  }
+  for(const q of link)for(let v=q.from;v<q.to-.01;v+=4){const e=Math.min(q.to,v+4),m=(v+e)/2;for(const x of [8.05,14.75])guard(cx+q.side*x,y+m,.4,e-v,q.H(y+m))}
+  for(const q of merge)if(q.link)for(let k=0;k<4;k++){const v=q.side>0?41+k*2:7-k*2;guard(cx+q.side*(14.75-1.75*(k+1)),y+v,2.2,2,S(v))}
   for(let v=v0;v<v1-.01;v+=6){
    const len=Math.min(6,v1-v),m=v+len/2,top=S(m)
    for(const side of [-1,1]){
@@ -121,7 +144,7 @@ export function roadsIn(seed,i,j,b){
    guard(cx,y+m,.6,len,top,top,.8)                                  // (the median)
   }
   // a merge lane's taper: four short railings stepping in from its outer edge to the deck's
-  for(const q of merge)for(let k=0;k<4;k++){const v=q.side>0?21+k*2:27-k*2;guard(cx+q.side*(14.75-1.75*(k+1)),y+v,2.2,2,S(v))}
+  for(const q of merge)if(!q.link)for(let k=0;k<4;k++){const v=q.side>0?21+k*2:27-k*2;guard(cx+q.side*(14.75-1.75*(k+1)),y+v,2.2,2,S(v))}
   // piers mid-span (two columns and a cap beam), where there's room under the deck
   const mid=S(24)-ground(seed,cx,y+24)
   if(mid>4.6&&!(j===r.j0||j===r.j1)){
@@ -129,7 +152,7 @@ export function roadsIn(seed,i,j,b){
    for(const s of [-1,1])put({type:'col',x:cx+s*4.6,y:y+24,w:1.5,l:1.5,h:mid-.9,block:true,mat:'stone',g:ground(seed,cx+s*4.6,y+24)})
   }
   // a green sign over the deck: the next district north (on its south face) and south (on its north face)
-  if(mod(j,4)===1&&j>r.j0&&j<r.j1&&!inter(r,j)&&!expresswayEW(seed,i,j)){
+  if(mod(j,4)===1&&j>r.j0&&j<r.j1&&!inter(r,j)&&!expresswayEW(seed,i,j)&&!crossing(seed,i,j-1)&&!crossing(seed,i,j+1)){
    const ahead=zone(seed,i+1,Math.min(r.j1,j+5)),back=zone(seed,i+1,Math.max(r.j0,j-5)),g=ground(seed,cx,y+24)
    put({type:'gantry',x:cx,y:y+24,w:16.4,l:.7,h:S(24)-g+7.2,top:S(24)-g,g,txt:[ahead,back],block:false})
   }
@@ -147,7 +170,11 @@ export function roadsIn(seed,i,j,b){
   b.hw2={ax:'x',y:cy,a:x+u0,b:x+u1}
   for(let u=u0;u<u1-.01;u+=6){
    const len=Math.min(6,u1-u),m=u+len/2,top=S(m)
-   for(const side of [-1,1])guard(x+m,cy+side*7.75,len,.5,top)
+   for(const side of [-1,1]){
+    // (at a crossing the connectors leave from its north side east of the lower deck, its south side west of it)
+    if(crossing(seed,i,j)&&(side>0?x+m>x+24+8&&x+m<x+24+14.6:x+m>x+24-14.6&&x+m<x+24-8))continue
+    guard(x+m,cy+side*7.75,len,.5,top)
+   }
    guard(x+m,cy,len,.6,top,top,.8)
   }
   const mid=S(24)-ground(seed,x+24,cy)
