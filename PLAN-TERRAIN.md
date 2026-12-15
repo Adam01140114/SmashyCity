@@ -28,7 +28,7 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
       overpasses/underpasses, mountain bridges, cliffside roads, hilltop neighbourhoods, natural jumps, overlooks.
 - [ ] Terrain as gameplay (emergent, not scripted): cars launching off crests, heavy trucks struggling uphill, cops
       sliding downhill, wrecks rolling down slopes, debris tumbling, off-road shortcuts, light vs heavy vehicles.
-- [ ] Biome-aware elevation profiles (city flat; countryside rolling; mountains steep ridges; desert dunes + mesas;
+- [x] (80e8657, f35ad3a) Biome-aware elevation profiles (city flat; countryside rolling; mountains steep ridges; desert dunes + mesas;
       coast cliffs to beaches; forest uneven) from central archetype configs; SMOOTH transitions (no seams/steps at
       biome boundaries) - continuous fields.
 - [ ] Scenic composition: layered silhouettes, distant hills, overlooks, negative space, horizons; points of interest
@@ -38,12 +38,12 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
       rotations) without exploits.
 
 ## Physics (9-14, 26)
-- [ ] Ground height + normal sampling; pitch, roll, suspension, slope-dependent acceleration (uphill slower, heavy
+- [x] (80e8657) Ground height + normal sampling; pitch, roll, suspension, slope-dependent acceleration (uphill slower, heavy
       feels heavy, off-road advantages), downhill momentum, braking matters, gravity, airborne flight, landing
       reactions, tipping/rollover, terrain braking. No snapping z each frame.
 - [ ] Per-wheel ground contact (simplified contact points OK): elevation, normal, compression, contact, material,
       traction -> orientation from combined contacts (climb, uneven ground, rocks, curbs, uneven landings, lean).
-- [ ] Natural jumps from crests/embankments/dunes preserving momentum (linear + angular), gravity, mass; no
+- [x] (80e8657 crests launch; stunts scored 793081c) Natural jumps from crests/embankments/dunes preserving momentum (linear + angular), gravity, mass; no
       arbitrary impulses. Landings: suspension, dust, sound, small camera kick, bounce, damage only for extreme
       impacts - forgiving for normal jumps.
 - [ ] Surfaces in ONE traction model: asphalt, dirt (dust, slide), grass, sand (resistance), gravel, rock (rough),
@@ -53,11 +53,11 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
 
 ## Roads, bridges, tunnels, water (15-22) - see also PLAN-ROADS.md
 - [ ] Roads graded to terrain (cuts, fills, smooth profiles, drivable gradients, seamless with terrain).
-- [ ] Mountain roads: gradual climbs, switchbacks, cliff sections, passes, overlooks, tunnels, bridges, guardrails.
+- [~] (793081c: snow mountains, serpentine with hairpins, summit lookout) Mountain roads: gradual climbs, switchbacks, cliff sections, passes, overlooks, tunnels, bridges, guardrails.
 - [ ] Hillside neighbourhoods on terraces with level foundations, retaining walls, stairs, driveways.
-- [ ] Bridges (wood, concrete, truss, suspension, stone, viaduct) with surfaces, collision, supports, connections,
+- [~] (5ec40d9 ocean suspension bridges + viaducts; canyon arch bridges) Bridges (wood, concrete, truss, suspension, stone, viaduct) with surfaces, collision, supports, connections,
       navigation; drive beneath them; never confuse upper and lower roads.
-- [ ] Tunnels you can really drive through (entrances, walls, lights, markings, exits, collision, navigation).
+- [x] (793081c) Tunnels you can really drive through (entrances, walls, lights, markings, exits, collision, navigation).
 - [ ] Rivers/streams/lakes/ponds/coast/waterfalls following elevation, banks, bridges; stylized animated water.
 - [ ] Cliffs as readable boundaries (guardrails, shoulders, signs); never invisible drops.
 

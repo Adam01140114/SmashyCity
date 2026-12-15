@@ -28,6 +28,8 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => { delete window.__pads; navigator.getGamepads = Navigator.prototype.getGamepads.bind(navigator); });
     await ev(() => document.getElementById('crewGo').click()); await H.sleep(500);
 
+    // (no sandstorms starting by themselves in the tests - one is tested on purpose, below)
+    await ev(() => { window.SC.g.stormIn = 1e9; });
     console.log('Ramps');
     await page.keyboard.down('KeyW');
     const ramp = await ev(() => new Promise((res) => { const g = window.SC.g, p = g.p, seen = []; const iv = setInterval(() => { seen.push([p.y, p.z]); if (p.y > 36) { clearInterval(iv); res(seen); } }, 8); setTimeout(() => { clearInterval(iv); res(seen); }, 6000); }));
@@ -532,6 +534,46 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       for (let k = 0; k < 24; k++) { await H.sleep(250); const r = await ev(() => { const p = window.SC.g.players[0].car; return p && { y: p.y, z: p.z }; }); if (!r) break; y1 = r.y; if (r.y < M.y0 + 140) maxZ = Math.max(maxZ, r.z); if (k === 8) await H.shot(page, 'test-tunnel'); if (r.y > M.y0 + 150) break; }
       await page.keyboard.up('KeyW');
       check('...and you drive through it, end to end, on the road (not over the top)', y1 > M.y0 + 140 && y1 < M.y0 + 400 && maxZ < .6, { through: Math.round(y1 - M.y0), maxZ: +maxZ.toFixed(2) });
+      // a desert canyon: a gorge ~20 m deep, the streets over it on bridges
+      const C = await ev(async () => { const Cn = await import('./city/canyon.js'), T = await import('./city/terrain.js'), s = window.SC.g.world.seed; let G = null;
+        for (let r = 0; r < 60 && !G; r++) for (let ai = -r; ai <= r && !G; ai++) for (let aj = -r; aj <= r && !G; aj++) { if (Math.max(Math.abs(ai), Math.abs(aj)) !== r) continue; G = Cn.gorge(s, ai * 3 + 1, aj * 3 + 1); }
+        const x = G.x0 + 72, m = G.mid(x); return { cr: Cn.crossings(G), depth: +(T.height(s, x, m - 22) - T.height(s, x, m)).toFixed(1) }; });
+      const [bx, ya] = C.cr[0];
+      await ev((x, y) => { const p = window.SC.g.players[0].car; Object.assign(p, { x: x + 2.7, y: y - 18, a: 0, vx: 0, vy: 14, v: 14, z: 0, vz: 0, gx: undefined, hp: 100 }); }, bx, ya);
+      await H.sleep(1200); await page.keyboard.down('KeyW'); let top = 0, held = true;
+      // (held: your real height - the ground's plus yours above it - is the deck's, all the way over)
+      for (let k = 0; k < 12; k++) { await H.sleep(200); const r = await ev(async () => { const T = await import('./city/terrain.js'), R = await import('./city/roads.js'), g = window.SC.g, p = g.players[0].car; return { f: p.floor || 0, off: p.deck ? T.ground(g.world.seed, p.x, p.y) + p.z - R.deckAt(p.deck, p.x, p.y) : 0 }; }); top = Math.max(top, r.f); if (r.f > 3 && Math.abs(r.off) > .3) held = false; if (k === 5) await H.shot(page, 'test-canyon'); }
+      await page.keyboard.up('KeyW');
+      check('a canyon in the desert: a gorge ~20 m deep, and the streets cross it on bridges you drive over', C.depth > 16 && top > 15 && held, { depth: C.depth, top: +top.toFixed(1), held });
+      // a parking garage you can drive up: in at the south, up the east ramp to the first deck
+      const PG = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
+        for (let r = 0; r < 40; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const o = W.generate(s, i, j).items.find((o) => o.type === 'garage'); if (o) return { x: o.x, y: o.y }; }
+        return null; });
+      await ev((P) => { const p = window.SC.g.players[0].car; Object.assign(p, { x: P.x + 12, y: P.y - 22, a: 0, vx: 0, vy: 8, v: 8, z: 0, vz: 0, gx: undefined, hp: 100 }); }, PG);
+      await H.sleep(1200); await page.keyboard.down('KeyW'); await H.sleep(1700); await page.keyboard.up('KeyW');
+      const up1 = await ev(() => { const p = window.SC.g.players[0].car; return { z: +p.z.toFixed(2), floor: +(p.floor || 0).toFixed(2), deck: !!p.deck }; });
+      await H.shot(page, 'test-garage');
+      check('parking garages you can drive: in at the ground, up the ramp to the next deck', up1.deck && up1.z > 3 && Math.abs(up1.z - up1.floor) < .1, up1);
+      // a kart race track out on a dry lake: once round it, timed and scored
+      const RT = await ev(async () => { const W = await import('./city/world.js'), s = window.SC.g.world.seed;
+        for (let r = 0; r < 60; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && W.landmark(s, i, j, W.zone(s, i, j)) === 'racetrack') return [i * 48, j * 48];
+        return null; });
+      const lap = await ev((o) => new Promise(async (res) => { const R = await import('./city/roads.js'), g = window.SC.g, p = g.players[0].car, pts = R.raceTrack(0), got = [], emit = g.emit;
+        g.emit = function (k, d) { if (k === 'award') got.push(d.label); return emit.apply(this, arguments); };
+        let k = 0; Object.assign(p, { x: o[0] + pts[0][0], y: o[1] + pts[0][1], z: 0, vx: 0, vy: 0, v: 0, gx: undefined });
+        const route = []; for (let n = 0; n < pts.length - 1; n++) for (let s = 0; s < 3; s++) { const a = pts[n], b = pts[n + 1]; route.push([a[0] + (b[0] - a[0]) * s / 3, a[1] + (b[1] - a[1]) * s / 3]); }
+        route.push(...route.slice(0, 8));
+        const iv = setInterval(() => { const q = route[k++]; if (!q) { clearInterval(iv); g.emit = emit; res(got); return; } p.x = o[0] + q[0]; p.y = o[1] + q[1]; p.vx = p.vy = 0; p.z = 0; }, 40); }), RT);
+      check('a kart race track out on a dry lake: a lap round it is timed and scored', lap.some((l) => /^Lap \d/.test(l)), lap);
+      // a sandstorm in the desert: the air thick with sand, a notice, a wind
+      const storm = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
+        let d = null; for (let r = 0; r < 60 && !d; r++) for (let i = -r; i <= r && !d; i++) for (let j = -r; j <= r && !d; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && W.zone(s, i, j) === 'Dune sea') d = [i * 48 + 24, j * 48 + 3];
+        const p = g.players[0].car; Object.assign(p, { x: d[0], y: d[1], z: 0, vx: 0, vy: 0, v: 0, gx: undefined }); g.stormIn = 0; g.storm = 0; return d; });
+      await H.sleep(3500);
+      const st = await ev(() => { const g = window.SC.g; return { k: +g.stormK.toFixed(2), left: +(g.storm || 0).toFixed(1), notice: [...document.querySelectorAll('.notice,#notice')].map((e) => e.textContent).join('|') }; });
+      await H.shot(page, 'test-sandstorm');
+      check('...and now and then out in the desert, a sandstorm (a notice, the air orange with blowing sand, a wind)', st.k > .5 && st.left > 10, st);
+      await ev(() => { const g = window.SC.g; g.storm = 0; g.stormIn = 1e9; });
       // stunts: a long jump with a spin in the air - its length and the 360 are scored, as well as the air
       const aw = await ev(() => new Promise((res) => { const g = window.SC.g, p = g.players[0].car, got = [], emit = g.emit; g.level = 0;
         g.emit = function (k, d) { if (k === 'award') got.push(d.label); return emit.apply(this, arguments); };

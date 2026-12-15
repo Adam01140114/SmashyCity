@@ -239,6 +239,14 @@ export class City{
   }
   c.resetTransform()
   // snow falling in the snow (world.js snow chunks): flakes drifting down the view, nearer ones bigger and faster
+  // a sandstorm (game.js): the air orange with it, sand streaking past
+  if(g.stormK>0&&!prefs.reduce){
+   const k=g.stormK,u=max(w,h)/1000,dir=sin(g.windA||0)>=0?1:-1
+   c.fillStyle='rgba(214,158,88,'+(.42*k).toFixed(3)+')';c.fillRect(vx,vy,w,h)
+   c.strokeStyle='rgba(246,214,160,'+(.6*k).toFixed(3)+')';c.lineWidth=1.4*u;c.beginPath()
+   for(let n=0;n<160;n++){const sp=.6+(n%5)/5,x=vx+(((n*157.3+dir*t*420*sp)%w)+w)%w,y=vy+(((n*83.1+t*30*sp+sin(t+n)*20*u)%h)+h)%h,l=(18+n%4*10)*u;c.moveTo(x,y);c.lineTo(x-dir*l,y+l*.12)}
+   c.stroke()
+  }
   if(g.world.at?.(p.x,p.y)?.snow&&!prefs.reduce){
    const u=max(w,h)/1000;c.fillStyle='#ffffffd0'
    for(let k=0;k<150;k++){const sp=.5+(k%7)/7,x=vx+(((k*137.5+t*16*sp+sin(t*.7+k)*14*u)%w)+w)%w,y=vy+(((k*71.3+t*60*sp)%h)+h)%h,r=(1+k%3)*u*1.3;c.fillRect(x,y,r,r)}

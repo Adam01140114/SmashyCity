@@ -188,6 +188,16 @@ export function overAt(ov,u,v,pad=0){
  }
  return null
 }
+// a race track's oval (world.js racetrack): a stadium shape round the lot's middle - straights 14 m, ends of 7 m radius
+// - as points along it; `inset` metres in from its centre line (the tyre walls round the infield)
+export function raceTrack(inset=0){
+ const pts=[],r=7-inset
+ for(let k=0;k<=6;k++)pts.push([17+k*14/6,17+inset])
+ for(let k=1;k<=10;k++){const a=-Math.PI/2+k*Math.PI/10;pts.push([31+Math.cos(a)*r,24+Math.sin(a)*r])}
+ for(let k=1;k<=6;k++)pts.push([31-k*14/6,31-inset])
+ for(let k=1;k<=10;k++){const a=Math.PI/2+k*Math.PI/10;pts.push([17+Math.cos(a)*r,24+Math.sin(a)*r])}
+ return pts
+}
 // a chunk's patterns: clear what was in their way, the roundabout's island (the chunk to its north-east has it)
 export function patternsIn(seed,i,j,b){
  const ov=overlays(seed,i,j);if(!ov)return
@@ -207,8 +217,8 @@ export function paintOver(c,ov,detail){
  c.save();c.lineJoin='round'
  // (the pavements beside them, only within the block - not over the crossroads)
  c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip()
- for(const L of ov.lines){c.strokeStyle=walk;c.lineWidth=L.w+3.4;c.lineCap='butt';path(L);c.stroke();if(L.bulb){c.fillStyle=walk;c.beginPath();c.arc(L.bulb[0],L.bulb[1],8.9,0,Math.PI*2);c.fill()}}
- for(const L of ov.lines){c.strokeStyle='#c7bdab';c.lineWidth=L.w+.5;path(L);c.stroke();if(L.bulb){c.fillStyle='#c7bdab';c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.45,0,Math.PI*2);c.fill()}}
+ for(const L of ov.lines){if(L.runway||L.apron||ov.sig?.startsWith('|apt'))continue;c.strokeStyle=walk;c.lineWidth=L.w+3.4;c.lineCap='butt';path(L);c.stroke();if(L.bulb){c.fillStyle=walk;c.beginPath();c.arc(L.bulb[0],L.bulb[1],8.9,0,Math.PI*2);c.fill()}}
+ for(const L of ov.lines){if(ov.sig?.startsWith('|apt'))continue;c.strokeStyle='#c7bdab';c.lineWidth=L.w+.5;path(L);c.stroke();if(L.bulb){c.fillStyle='#c7bdab';c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.45,0,Math.PI*2);c.fill()}}
  c.restore()
  for(const L of ov.lines){c.strokeStyle=asphalt;c.lineWidth=L.w;c.lineCap=L.avenue?'square':'butt';path(L);c.stroke();if(L.bulb){c.fillStyle=asphalt;c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.2,0,Math.PI*2);c.fill()}}
  for(const r of ov.rb){c.fillStyle=asphalt;c.beginPath();c.arc(r[0],r[1],14,0,Math.PI*2);c.fill()}
@@ -220,9 +230,25 @@ export function paintOver(c,ov,detail){
    for(const [off,col,wd,dash] of [[.2,'#f2c94c',.14,null],[-.2,'#f2c94c',.14,null],[2.75,'#f4efdd',.13,[2,2.4]],[-2.75,'#f4efdd',.13,[2,2.4]],[5.1,'#f4efdd',.12,null],[-5.1,'#f4efdd',.12,null]]){
     c.setLineDash(dash||[]);c.strokeStyle=col;c.lineWidth=wd;c.beginPath();c.moveTo(ax+nx*off,ay+ny*off);c.lineTo(bx+nx*off,by+ny*off);c.stroke()
    }
-  }else{c.setLineDash([1.4,1.6]);c.strokeStyle='#ffd35c';c.lineWidth=.14;path(L);c.stroke()}
+  }else if(L.runway){
+   // a runway: white centre dashes, the threshold bars at each end, its numbers
+   c.setLineDash([3,3]);c.strokeStyle='#f4efdd';c.lineWidth=.35;path(L);c.stroke();c.setLineDash([])
+   const [[ax,ay],[bx,by]]=L.pts;c.fillStyle='#f4efdd'
+   for(const [ex,s] of [[ax,1],[bx,-1]])for(let k=0;k<6;k++)c.fillRect(ex+s*1.5-(s<0?3.2:0),ay-6.6+k*2.6,3.2,1.2)
+   c.save();c.font='700 3.4px Arial';c.textAlign='center';c.textBaseline='middle';c.translate(ax+8,ay);c.rotate(Math.PI/2);c.fillText('09',0,0);c.restore()
+   c.save();c.font='700 3.4px Arial';c.textAlign='center';c.textBaseline='middle';c.translate(bx-8,by);c.rotate(-Math.PI/2);c.fillText('27',0,0);c.restore()
+  }else if(!L.apron){c.setLineDash([1.4,1.6]);c.strokeStyle='#ffd35c';c.lineWidth=.14;path(L);c.stroke()}
  }
  c.restore();c.setLineDash([])
+ // (a race track: red and white kerbs both sides, the asphalt between, the chequered start line)
+ for(const L of ov.lines)if(L.track){
+  c.save();c.lineJoin='round';c.lineCap='butt'
+  c.strokeStyle='#ffffff';c.lineWidth=L.w+.8;path(L);c.stroke()
+  c.setLineDash([1.1,1.1]);c.strokeStyle='#e8473d';path(L);c.stroke();c.setLineDash([])
+  c.strokeStyle=asphalt;c.lineWidth=L.w-.6;path(L);c.stroke()
+  for(let k=0;k<6;k++)for(let m=0;m<2;m++){c.fillStyle=(k+m)%2?'#ffffff':'#1b1b22';c.fillRect(23.4+m*.6,13.9+k*1.03,.6,1.03)}
+  c.restore()
+ }
  for(const r of ov.rb){
   c.setLineDash([1.9,1.93]);c.strokeStyle='#f4efdd';c.lineWidth=.16;c.beginPath();c.arc(r[0],r[1],9.8,0,Math.PI*2);c.stroke();c.setLineDash([])
   c.fillStyle='#d5cbbc';c.beginPath();c.arc(r[0],r[1],6.1,0,Math.PI*2);c.fill()

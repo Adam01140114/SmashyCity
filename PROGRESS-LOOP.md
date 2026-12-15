@@ -11,7 +11,7 @@ looked at), pushes to main, runs `sh tools/refresh-live.sh`, rebuilds the Adam A
 4. [x] (f35ad3a) The map menu as a real 3D geographic map of the area; move about / zoom with the sticks (owner, Dec 15)
 5. [~] Road network overhaul - PLAN-ROADS.md (R1 expressways + ocean bridges 5ec40d9; R2 roundabouts/avenues/crescents next commit; R3 mountain roads + tunnels and R4 signage/lanes later)
 6. [x] (8095b57) PLAN-WORLD stage 2: go inside buildings and pyramids, cops on foot follow you in, police dogs
-7. [~] PLAN-WORLD stage 3: skyscrapers with elevators and stairs, cops follow you up (next commit)
+7. [x] (4430169) PLAN-WORLD stage 3: skyscrapers with elevators and stairs, cops follow you up
 
 ## Decision: the driving view moves to three.js (city/third.js)
 The driving view is a 2D canvas painter (city/scene.js): everything stands on one flat ground plane, drawn back to
@@ -123,3 +123,10 @@ side by side in screenshots.
   (inside.js kind 'tower', build(world,o,level), lift/up/down points, climb in game.js), helis use deck floors
   (physics.heli fl), auto parachute when falling >9 m, officers route lobby->lift->stairs->roof (foot.js route()).
   Collisions now compare real heights where items know their ground (o.g vs body.G: game/walker/foot) - fixes roofs.
+- Iteration 7: stage 3 pushed 4430169. Mountains (mountain.js: 'Mountain' zone = half the Snowy pines 3x3 areas;
+  peak via terrain height; tunnel = carved trench + troof items, the cut-away now also on ground materials;
+  serpentine = overlay + carved bench; summit lookout), traffic lights + street signs (roads.js signal/light,
+  traffic.js stops at red, 'Waiting' doesn't count as stuck), stunt scoring (game.js a.jump) pushed 793081c.
+  Canyons (canyon.js: gorge through Canyon areas, bridges = spans + guards + arch) and 3D touches (turning sails,
+  cash glow, heal glow, P1/P2 sprites: third.js marks) in test. Next: drivable parking garages, coastal cliffs,
+  then perf check in the heaviest places.

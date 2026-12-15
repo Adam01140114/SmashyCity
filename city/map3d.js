@@ -51,7 +51,7 @@ export class Map3D{
   for(let i=i0;i<i0+n;i++)for(let j=j0;j<j0+n;j++){
    const b=maps.chunk(seed,i,j)
    for(const o of b.items){
-    if(!o.block||o.h<3||o.w*o.l<8||o.z0)continue
+    if(!o.block&&o.type!=='garage'||o.h<3||o.w*o.l<8||o.z0)continue
     const cone=['pyramid','minipyramid','volcano','obelisk','turret','skyscraper','crane'].includes(o.type)&&o.type!=='skyscraper'&&o.type!=='crane'
     const tall=o.type==='skyscraper'||o.type==='crane',col=PAINT[o.type]||'#d9d3c5'
     P.set(o.x,this.at(o.x,o.y),-o.y);S.set(o.w,o.h*(tall?1:1.4),o.l);M.compose(P,Q,S);C.set(col).convertSRGBToLinear()
@@ -109,6 +109,6 @@ export class Map3D{
 }
 // the blocks' colours (the 2D map's)
 const PAINT={house:'#e8dcc5',shop:'#efe2c9',diner:'#f2d9c2',office:'#aab3c4',depot:'#b9b2a2',barn:'#c96a52',policehq:'#4a72c4',firehall:'#c84a3c',hospital:'#f4f6f8',
- school:'#c97d5c',mart:'#f2efe6',parkade:'#bdb8ad',skyscraper:'#5f9bcb',haunted:'#6a4f80',scaffold:'#f2b705',crane:'#f2b705',pyramid:'#e0b872',minipyramid:'#e0b872',
+ school:'#c97d5c',mart:'#f2efe6',parkade:'#bdb8ad',garage:'#bdb8ad',skyscraper:'#5f9bcb',haunted:'#6a4f80',scaffold:'#f2b705',crane:'#f2b705',pyramid:'#e0b872',minipyramid:'#e0b872',
  volcano:'#4a3f3f',obelisk:'#e4c487',turret:'#a39b8c',keep:'#a8a091',wall:'#a8a091',saloon:'#b8743f',cabin:'#8b5a3c',gable:'#9b4a3a',windmill:'#3f6b8f',farmhouse:'#c9b79a',
  ginger:'#b8763a',cupcake:'#ff8fb8',barracks:'#6f7752',hangar:'#8f98a3',tudor:'#f2ece0',mesa:'#c96a3d',butte:'#b55a34',watertower:'#9b6a42'}

@@ -159,9 +159,10 @@ export class Getaway{
  // on it, you leave the ground - a jump - with the vertical speed you had; in the air, the ground passing under you
  // changes z. (Walkers: just the last.) tpitch/troll: how it sits on the slope, for drawing (third.js).
  terrain(a,h,walker=false){
-  const sd=this.world.seed,G=groundAt(sd,a.x,a.y),dG=G-(a.gh??G),jump=Math.hypot(a.x-(a.gx??a.x),a.y-(a.gy??a.y));a.gh=G;a.gx=a.x;a.gy=a.y
-  // (moved there in one go - a test, a respawn, a teleport - not driven: no slope speed to carry, no launch)
-  if(Math.abs(dG)>3||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
+  // (moved there in one go - a test, a respawn, a door - not driven: no slope speed to carry, no launch. Whoever moves
+  //  a body that way clears its gx; a steep drop under a deck or off a cliff is real, and followed)
+  const sd=this.world.seed,G=groundAt(sd,a.x,a.y),fresh=a.gx===undefined,dG=fresh?0:G-(a.gh??G),jump=fresh?0:Math.hypot(a.x-a.gx,a.y-a.gy);a.gh=G;a.gx=a.x;a.gy=a.y
+  if(fresh||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
   if(a.inside){a.z-=dG;a.gv=0;a.tpitch=a.troll=0;return}
   const s=Math.sin(a.a),c=Math.cos(a.a)
   // (on a deck - roads.js: it sits on the deck's slope, rolls down it; the ground passing under changes z)
@@ -299,6 +300,8 @@ export class Getaway{
    if(o.tracer||o.boom){if(o.age>o.dur)list.splice(i,1);continue}
    o.x+=o.vx*h;o.y+=o.vy*h;o.z+=o.vz*h
    if(!o.smoke){o.vz-=18*h;if(o.z<0){o.z=0;o.vz*=-.35}}
+   // (debris on a slope rolls and slides down it - terrain.js; a car's parts down a hillside)
+   if(o.base&&o.z<=.02){const [sx,sy]=slopeAt(this.world.seed,o.x,o.y);if(Math.abs(sx)+Math.abs(sy)>.06){o.vx-=sx*7*h;o.vy-=sy*7*h}}
    if(o.base){
     o.vx*=1-h*2.8;o.vy*=1-h*2.8
     if(o.age<.6&&Math.hypot(o.vx,o.vy)>7)for(let b of this.world.near(o.x,o.y,2)){
@@ -398,6 +401,17 @@ export class Getaway{
     }
    }
   }
+  // a race track (world.js): a lap round its oval, timed - each one scored, the quicker the more
+  for(const q of this.players){
+   const a=q.car;if(!a||q.out)continue
+   const b=w.at(a.x,a.y),u=a.x-(b?.x||0),v=a.y-(b?.y||0)
+   if(b?.landmark==='racetrack'&&a.z<.5&&Math.hypot(u-24,v-24)<22){
+    const ang=Math.atan2(v-24,u-24)
+    if(!a.lap)a.lap={ang,sum:0,t0:this.t}
+    else{let d=ang-a.lap.ang;d=Math.atan2(Math.sin(d),Math.cos(d));a.lap.sum+=d;a.lap.ang=ang
+     if(Math.abs(a.lap.sum)>=Math.PI*2){const t=this.t-a.lap.t0;this.award(Math.max(100,Math.round(1600-t*70)),'Lap '+t.toFixed(1)+' s');if(!this.bestLap||t<this.bestLap)this.bestLap=t;a.lap={ang,sum:0,t0:this.t}}}
+   }else a.lap=null
+  }
   // off the top of a ramp: the lift the slope gave it (the same air as before, now from the lip, not the middle)
   for(let a of this.cars)if(a.ramped&&a.y-a.ramped.y>a.ramped.l/2){
    a.vz=clamp(a.vz,3,10.2);a.ramped=null;a.nextJump=a.age+.4
@@ -406,6 +420,17 @@ export class Getaway{
   // the air war: police helicopters after anyone flying, your guns, things shot down (city/air.js)
   air(this,h)
   // volcano land: smoke off the volcanoes' craters, steam off the vents, embers rising off the lava near you
+  // sandstorms (PLAN-WORLD desert): now and then, out in the desert, ~20 s of blowing sand - the air thick with it
+  // (scene.js / third.js), a wind shoving cars and people along
+  const desert=near.some(b=>w.at(b.x,b.y)?.desert)
+  if(desert&&!(this.storm>0)&&(this.stormIn=(this.stormIn??50+Math.random()*40)-h)<=0){this.storm=20;this.windA=Math.random()*Math.PI*2;this.emit('storm')}
+  this.stormK=0
+  if(this.storm>0){
+   this.storm-=h;if(this.storm<=0){this.storm=0;this.stormIn=80+Math.random()*100}
+   const k=this.stormK=desert?Math.min(1,this.storm/2.5,(20-this.storm)/2.5):0,wx=Math.sin(this.windA)*k,wy=Math.cos(this.windA)*k
+   for(const a of this.cars)if((a.z||0)<2&&a.p.cls!=='boat'){a.vx+=wx*2.4*h;a.vy+=wy*2.4*h}
+   for(const q of this.players)if(q.walker&&!q.walker.inside){q.walker.x+=wx*1.6*h;q.walker.y+=wy*1.6*h}
+  }
   if((this.smokeT=(this.smokeT??0)-h)<=0){
    this.smokeT=.12;const p=this.p,rnd=Math.random
    if(w.at(p.x,p.y)?.volc){

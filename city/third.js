@@ -5,7 +5,7 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
-import {Model,U,V,big,prop,siren} from './models.js'
+import {Model,U,V,big,prop,siren,sails} from './models.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
 let crackTex=null
 const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canvas');el.width=el.height=128;const c=el.getContext('2d');c.strokeStyle='rgba(240,250,255,.95)';c.lineWidth=2.2
@@ -19,7 +19,7 @@ import {light} from './roads.js'
 import {grid,ground as groundAt,TERRAIN} from './terrain.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
-const lin=new Map
+const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')==='debug'
 function col(hex){let c=lin.get(hex);if(!c){const k=new T.Color();k.setStyle(hex.length>7?hex.slice(0,7):hex);k.convertSRGBToLinear();c=[k.r,k.g,k.b];lin.set(hex,c)}return c}
 const shadeOf=(c,k)=>[c[0]*k,c[1]*k,c[2]*k]
 // ---------------------------------------------------------------- Model's calls, into triangles
@@ -63,7 +63,7 @@ function glowOf(key){
 }
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
 const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
-const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal']
+const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
@@ -108,6 +108,14 @@ export class Third{
  effects(g,view,b,t,reduce){
   const c=this.overC,x0=view.x0||0,y0=view.y0||0,w=view.w,h=view.h
   if(!b||reduce)return
+  // a sandstorm (game.js): the air orange with it, sand streaking past on the wind
+  if(g.stormK>0){
+   const k=g.stormK,u=Math.max(w,h)/1000,wx=Math.sin(g.windA||0),dir=wx>=0?1:-1
+   c.fillStyle='rgba(214,158,88,'+(.42*k).toFixed(3)+')';c.fillRect(x0,y0,w,h)
+   c.strokeStyle='rgba(246,214,160,'+(.6*k).toFixed(3)+')';c.lineWidth=1.4*u;c.beginPath()
+   for(let n=0;n<160;n++){const sp=.6+(n%5)/5,x=x0+(((n*157.3+dir*t*420*sp)%w)+w)%w,y=y0+(((n*83.1+t*30*sp+Math.sin(t+n)*20*u)%h)+h)%h,l=(18+n%4*10)*u;c.moveTo(x,y);c.lineTo(x-dir*l,y+l*.12)}
+   c.stroke()
+  }
   if(g.world.at?.(b.x,b.y)?.snow){
    const u=Math.max(w,h)/1000;c.fillStyle='#ffffffd0'
    for(let k=0;k<150;k++){const sp=.5+(k%7)/7,x=x0+(((k*137.5+t*16*sp+Math.sin(t*.7+k)*14*u)%w)+w)%w,y=y0+(((k*71.3+t*60*sp)%h)+h)%h,r=(1+k%3)*u*1.3;c.fillRect(x,y,r,r)}
@@ -122,7 +130,7 @@ export class Third{
   if(e){this.scene.remove(e.group);e.items?.geometry.dispose();e.group.traverse(o=>{if(o!==e.items&&o.geometry&&o.geometry!==this.cashGeo)o.geometry.dispose()})}
   const group=new T.Group
   group.add(this.groundOf(b))
-  const m=this.m
+  const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
   for(const o of b.items){
    if(o.gone||o.type==='vehicle'||o.type==='coin'||o.type==='repair')continue
    // (on the ground at its middle; something solid and wide stands level on its highest corner, a stone foundation
@@ -144,6 +152,15 @@ export class Third{
    const g=o.type==='coin'?new T.Mesh(this.cashGeo,this.flat):new T.Mesh(new T.BoxGeometry(1.4,.9,1.2),new T.MeshBasicMaterial({color:0xee4341}))
    g.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+(o.type==='coin'?.45:1),-o.y);g.userData.spin=o.type==='coin';g.userData.base=g.position.y-(o.type==='coin'?.45:1);group.add(g)
   }
+  // windmills' sails: built once round their hub, turned every frame (sync)
+  const turning=[]
+  for(const o of b.items)if(o.type==='windmill'&&!o.gone){
+   const sm=this.sailM||(this.sailM=new Mesher),y=-o.l/2-.45,hz=o.h*.79;sm.ox=sm.oy=sm.oz=0;sm.pose(0);sails(sm,o,0)
+   const geo=sm.geometry();geo.translate(0,-hz,y);const s=new T.Mesh(geo,this.itemMat)
+   s.position.set(o.x,this.gnd(o.x,o.y)+hz,-(o.y+y));s.userData.spin=o.style||0;group.add(s);turning.push(s)
+  }
+  // a stack of cash glows green on the ground under it (as in the 2D view)
+  for(const o of b.items)if(o.type==='coin'&&!o.gone){const q=flatGlow('green',.45);q.scale.set(3.2,1,2.6);q.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+.08,-o.y);group.add(q)}
   // traffic lights (roads.js): the lit lamp of each, a glow - changed as the lights change (drive)
   const signals=[]
   for(const o of b.items)if(o.type==='signal'){
@@ -156,7 +173,7 @@ export class Third{
    s.scale.set(2.6,2.6,1);s.position.set(o.x,this.gnd(o.x,o.y)+o.base+o.z,-o.y);group.add(s)
   }
   this.scene.add(group)
-  e={group,items,ver,signals};this.chunks.set(b.id,e);return e
+  e={group,items,ver,signals,turning};this.chunks.set(b.id,e);return e
  }
  // the shadows of a chunk's things, as the 2D view casts them (scene.js): each footprint stretched away from the sun by
  // its height, a round shadow under a tree's crown, a soft dark spot under a big building, an oval under cash
@@ -207,7 +224,8 @@ export class Third{
   for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
    pos.push(b.x+k*c,H(a,k),-(b.y+a*c));uv.push(k/n,1-a/n)
    const sx=(H(a,k+1)-H(a,k-1))/(2*c),sy=(H(a+1,k)-H(a-1,k))/(2*c),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
-   cl.push(lit,lit,lit)
+   // (?terrain=debug: steepness tinted - green gentle, yellow 10%, red 20% and up)
+   if(DEBUG_T){const q=Math.min(1,Math.hypot(sx,sy)/.2);cl.push(.4+q*1.2,1.4-q*.9,.4)}else cl.push(lit,lit,lit)
   }
   for(let a=0;a<n;a++)for(let k=0;k<n;k++){const i=a*N+k;idx.push(i,i+1,i+N+1,i,i+N+1,i+N)}
   const g=new T.BufferGeometry();g.setIndex(idx)
@@ -237,6 +255,8 @@ export class Third{
   return mesh
  }
  sync(g,t){
+  for(const e of this.chunks.values())for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.spin
+  this.marks(g,t)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
   // (the ones within ~70 m straight away, farther ones three a frame; past 150 m the fog hides them anyway)
   const want=new Set,f=g.p;let built=0
@@ -403,6 +423,22 @@ export class Third{
   this.effects(g,view,b,t,view.reduce)
  }
  // the pin you're heading for: a tall blue beam
+ // over the crew: just healed, a green glow swelling and fading (o.healed counts down from 1); in co-op, P1 / P2
+ // over each of you (as the 2D view does)
+ marks(g,t){
+  const pool=this.markPool||(this.markPool=[]),coop=(g.players||[]).length>1;let n=0
+  const sprite=(mat,x,y,z,sc)=>{let s=pool[n++];if(!s){s=new T.Sprite();this.scene.add(s);pool.push(s)}s.material=mat;s.position.set(x,z,-y);s.scale.set(sc[0],sc[1],1);s.visible=true}
+  for(const q of g.players||[]){
+   const b=q.car||q.walker;if(!b||q.out)continue
+   const base=this.gnd(b.x,b.y)+(b.z||0)
+   if(b.healed>0){const k=Math.min(1,b.healed),r=(q.car?q.car.p.w*1.6:1.6)*(1.5-k*.5);sprite(this.healMat||(this.healMat=new T.SpriteMaterial({map:glowOf('green'),transparent:true,depthWrite:false})),b.x,b.y,base+(q.car?1:1.1),[r,r]);pool[n-1].material.opacity=k*.9}
+   if(coop){
+    const key='P'+(q.pal+1),mat=(this.tags||(this.tags={}))[key]||(this.tags[key]=(()=>{const el=document.createElement('canvas');el.width=128;el.height=64;const c=el.getContext('2d');c.font='800 46px Mont,Arial';c.textAlign='center';c.textBaseline='middle';c.lineWidth=8;c.strokeStyle='#1b2840';c.strokeText(key,64,34);c.fillStyle=q.pal?'#6fb7ff':'#ffb62d';c.fillText(key,64,34);const tx=new T.CanvasTexture(el);tx.encoding=T.sRGBEncoding;return new T.SpriteMaterial({map:tx,transparent:true,depthTest:false})})())
+    sprite(mat,b.x,b.y,base+(q.car?3.4:2.9),[1.8,.9])
+   }
+  }
+  for(let k=n;k<pool.length;k++)pool[k].visible=false
+ }
  pinBeam(pin){
   if(!this.beam){this.beam=new T.Mesh(new T.CylinderGeometry(.6,.6,60,10,1,true),new T.MeshBasicMaterial({color:0x2f86ff,transparent:true,opacity:.35,depthWrite:false}));this.scene.add(this.beam)}
   this.beam.visible=!!pin;if(pin)this.beam.position.set(pin.x,30,-pin.y)

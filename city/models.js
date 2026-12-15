@@ -294,7 +294,7 @@ export function prop(m,o){
   B(0,0,0,w,l,2.4,shade(body,.85));B(0,0,2.4,w*.86,l*.86,3.2,body);B(0,0,5.4,w*1.06,l*1.06,.25,'#f2efe6');B(0,0,5.65,w*.74,l*.74,2.95,body);B(0,0,8.6,w*.62,l*.62,2.4,body)
   if(facing(m,0,-1)){B(0,-w*.43-.03,0,1.4,.06,2.2,'#4a2e1d');B(0,-w*.37-.03,6.4,.8,.06,1,'#f6e7b8')}
   point(m,w*.38,l*.42,11,h,['#3a3f4a','#30343e','#282b33','#343842'])
-  if(!m.c)sails(m,o,.4)
+  if(!m.c&&!m.noSails)sails(m,o,.4)
  }else if(t==='gable'){
   // a narrow brick canal house: a stepped gable with white trim on the canal side, tall windows, the door
   const f=o.dir?-1:1,brick=['#9b4a3a','#7a3b30','#b5653f','#5e4a3f','#8a5a44','#a8503a'][s%6],fy=-f*l/2,wh=h-3.4
@@ -555,6 +555,40 @@ export function prop(m,o){
   // a street-name sign at the corner: the avenue's blade along it, the street's across
   B(0,0,0,.1,.1,3.2,'#4a5060');B(0,0,2.75,2.3,.06,.38,'#1f7a4a');B(0,0,3.05,.06,2.3,.38,'#1f7a4a')
   m.text(o.txt[0],0,-.05,2.94,.24,white,2.1);m.pose(Math.PI/2);m.text(o.txt[1],0,-.05,3.24,.24,white,2.1);m.pose(0)
+ }else if(t==='arch'){
+  // a steel arch under a canyon bridge (canyon.js): two ribs springing from the walls, posts up to the deck
+  const top=o.top,hl=l/2,rib=(y)=>top-1.2-11*(2*y/l)**2
+  for(const x of [-4.6,4.6]){
+   for(let k=0;k<12;k++){const y0=-hl+k*l/12,y1=y0+l/12;m.poly('#c0532e',x-.3,y0,rib(y0),x+.3,y0,rib(y0),x+.3,y1,rib(y1),x-.3,y1,rib(y1));m.poly('#a3452a',x+.3,y0,rib(y0)-.6,x+.3,y1,rib(y1)-.6,x+.3,y1,rib(y1),x+.3,y0,rib(y0))}
+   for(let k=1;k<6;k++){const y=-hl+k*l/6;B(x,y,rib(y),.25,.25,top-1-rib(y),'#c0532e')}
+  }
+  for(let k=0;k<=6;k++)B(0,-hl+k*l/6,rib(-hl+k*l/6)+.2,9.8,.25,.25,'#a3452a')
+ }else if(t==='garage'){
+  // a parking garage's sign (its decks, ramps and walls are their own things: garage.js) - a tall blue P on a post
+  B(w/2+1.2,-l/2-1.2,0,.3,.3,h+2,'#4a5060');B(w/2+1.2,-l/2-1.2,h+.4,2.2,.3,2.2,'#2f6fd0');m.text('P',w/2+1.2,-l/2-1.37,h+1.5,1.9,white,2)
+ }else if(t==='grandstand'){
+  // a grandstand: tiers of seats with the crowd in, a roof on posts
+  for(let k=0;k<4;k++){B(0,-l/2+.5+k*.9,k*.85,w,1,.85,'#9aa3ad');for(let n=0;n<24;n++)if((n*7+k*3)%5)B(-w/2+.5+n*(w-1)/23,-l/2+.5+k*.9,k*.85+.85,.4,.35,.45,['#e8473d','#f2c94c','#3f6fb0','#f2efe6','#4f9a5a'][(n+k)%5])}
+  for(const x of [-w/2+.3,w/2-.3])B(x,l/2-.3,0,.25,.25,h+.6,'#5a6472');B(0,.2,h+.6,w+.6,l+.8,.2,'#e8473d')
+ }else if(t==='tires'){
+  // a stack of tyres (a track's wall)
+  for(let k=0;k<3;k++){B(0,0,k*.27,w,l,.22,'#1f2026');B(0,0,k*.27+.22,w*.55,l*.55,.05,'#3a3b44')}
+ }else if(t==='startline'){
+  // the start gantry over the track: two posts, a chequered banner
+  for(const y of [-4.6,4.6])B(0,y,0,.3,.3,4.6,'#c9ccd2')
+  for(let k=0;k<12;k++)B(0,-4.4+k*.8,4,.2,.8,.6,k%2?'#1b1b22':'#ffffff');m.text('START',0,-.1,4.95,.5,white,3)
+ }else if(t==='terminal'){
+  // an airport terminal: a long glass hall under a white roof, AIRPORT along its front
+  B(0,0,0,w,l,h*.75,'#8fc3d6');ring(m,w,l,h*.38,.3,'#eef2f5');B(0,0,h*.75,w+1,l+1,.5,'#eef2f5');B(0,0,h*.75+.5,w*.6,l*.7,h*.2,'#d9dde2')
+  for(let k=0;k<8;k++)B(-w/2+2+k*(w-4)/7,-l/2-.05,0,.3,.06,h*.75,'#eef2f5')
+  m.text('AIRPORT',0,-l/2-.2,h*.75+1.4,1.6,'#2f6fd0',w*.5)
+ }else if(t==='atctower'){
+  // a control tower: a shaft, the glass cab, a mast
+  B(0,0,0,w*.5,l*.5,h-4,'#d9dde2');B(0,0,h-4,w,l,.4,'#eef2f5');B(0,0,h-3.6,w*.94,l*.94,2.6,'#5fa8cf');B(0,0,h-1,w*1.04,l*1.04,.5,'#eef2f5');B(0,0,h-.5,.15,.15,3,'#c9ccd2');B(0,0,h+2.5,.3,.3,.3,red)
+ }else if(t==='windsock'){
+  B(0,0,0,.12,.12,h,'#c9ccd2');for(let k=0;k<4;k++)B(.35+k*.5,0,h-.5-k*.05,.5,.5-k*.07,.5-k*.07,k%2?white:'#ff7a2a')
+ }else if(t==='rlight'){
+  B(0,0,0,.25,.25,.3,'#5a6472');B(0,0,.3,.3,.3,.12,'#ffd78a')
  }else if(t==='troof'){
   // a tunnel's roof (mountain.js): the mountain over the cutting - rock and snow on top, a concrete ceiling with
   // lights under it (the 3D view sees through it round you)

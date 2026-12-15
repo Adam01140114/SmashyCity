@@ -1,7 +1,11 @@
 import {rng} from './physics.js'
-import {roadsIn,overAt} from './roads.js'
+import {roadsIn,overAt,raceTrack} from './roads.js'
 import {roofOf} from './inside.js'
 import {mountainIn,massif,mtnRoad} from './mountain.js'
+import {canyonIn} from './canyon.js'
+import {garageIn} from './garage.js'
+import {coastIn} from './coast.js'
+import {airportIn,aptRoad} from './airport.js'
 import {ground as groundAt} from './terrain.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
@@ -20,7 +24,10 @@ export function zone(seed,i,j){
  if(i===-1&&j>=-2&&j<=1)return 'Sunset Strip'
  if(i===-1&&j>=2&&j<6)return 'Downtown'
  if(lake(seed,Math.floor(i/3),Math.floor(j/3)))return 'Lake'
- return areas[mod(hash(seed,Math.floor(i/3),Math.floor(j/3))>>>12,8)]
+ const a=areas[mod(hash(seed,Math.floor(i/3),Math.floor(j/3))>>>12,8)]
+ // (half the dry lakes are an airport - airport.js)
+ if(a==='Dry lake'&&mod(hash(seed^0xa1a7,Math.floor(i/3),Math.floor(j/3))>>>9,2)===0)return 'Airport'
+ return a
 }
 // Biomes (PLAN-WORLD.md): the world is cut into regions 24 x 24 chunks (~1.15 km), each one kind of place. Where you
 // start is always the city; the regions round it take turns with the other biomes, so they're close; further out, the
@@ -114,6 +121,8 @@ export function landmark(seed,i,j,z){
  const h=hash(seed^0x1a4d,i,j)>>>8
  if(z==='Downtown'&&mod(h,3)===0)return 'skyscraper'
  if((z==='The Heights'||z==='Pine forest')&&mod(h,13)===0)return 'haunted'
+ // (out on a dry lake, now and then, a kart race track)
+ if(z==='Dry lake'&&mod(h,7)===0)return 'racetrack'
  if(z==='The Heights'||z==='Pine forest'||z==='Orchards'||z==='Dry lake'||mod(h,9)!==0)return null
  return LANDMARKS[mod(h>>>5,LANDMARKS.length)]
 }
@@ -152,6 +161,8 @@ export function lakeSurface(seed,x,y){
  return 'water'
 }
 const sizes={
+ terminal:[40,13,7,'stone'],atctower:[5,5,17,'stone'],windsock:[.4,.4,5,null],rlight:[.3,.3,.4,null],
+ grandstand:[20,4,4.2,'stone'],tires:[.9,.9,.8,'metal'],startline:[1,10,5,null],
  house:[11,10,5.1,'stone'],shop:[12,11,5.7,'stone'],diner:[13.2,10.8,5.4,'stone'],office:[12,11,11,'stone'],barn:[13,11,7,'stone'],depot:[14,12,7.2,'stone'],tower:[5,5,12,'stone'],
  palm:[.6,.6,6,'wood'],oak:[.86,.86,5.5,'wood'],pine:[.65,.65,6,'wood'],shrub:[1.25,1.05,1.1,'leaves'],
  lamp:[.4,.4,4.7,'metal'],bin:[.79,.79,1.06,'plastic',1],crate:[1.38,1.38,1.3,'wood'],cone:[.62,.62,.87,'plastic',1],
@@ -181,7 +192,7 @@ const sizes={
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);roadsIn(seed,i,j,b);return b}
+export function generate(seed,i,j){const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);roadsIn(seed,i,j,b);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
@@ -189,6 +200,8 @@ function make(seed,i,j){
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
   return items[items.length-1]
  }
+ // an airport (airport.js): its pavements, terminal, tower, hangars, planes - and nothing else
+ if(z==='Airport'){const b={x,y,i,j,id,coast:false,rural:true,zone:z,items,map:'#9fc07a',radar:'#7d9a5f'};airportIn(i,j,b,add);return b}
  const park=(model,u,v,dir=0)=>Object.assign(add('vehicle',u,v),{model,dir})
  if(z==='Lake'){
   // which part of the lake this chunk is: its outer sides have the shore (road, beach); the rest is water
@@ -389,6 +402,12 @@ function make(seed,i,j){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}
   for(let k=0;k<3;k++)for(let m=0;m<2;m++)add('oak',12+k*5,31+m*5)
+ }else if(rural&&landmark(seed,i,j,z)==='racetrack'){
+  // a kart track (roads.js raceTrack: the oval as a road): tyre walls round its infield, a grandstand along the far
+  // straight, the start gantry over the near one, flags (game.js times your laps)
+  for(const [u,v] of raceTrack(3.9).filter((p,k)=>k%2===0))add('tires',u,v,0)
+  const gs=add('grandstand',24,38.9,0);gs.dir=0
+  add('startline',24,17,0);for(const u of [9,39])add('flag',u,37,Math.floor(r()*4))
  }else if(rural&&landmark(seed,i,j,z)==='haunted'){
   // the haunted house: the dark mansion, a graveyard out front behind an iron fence, dead trees
   add('haunted',24,28);for(let k=0;k<5;k++)add('grave',11+k*2.3,15.5+(k%2)*1.5);for(let k=0;k<3;k++)add('grave',31+k*2.4,15+(k%2)*1.4)
@@ -449,6 +468,7 @@ function make(seed,i,j){
  if(snow)return {x,y,i,j,id,coast,rural,zone:z,items,snow:true,key:z,map:z==='Frozen lake'||z==='Frozen river'?'#b9dcef':'#eef2f7',radar:z==='Frozen lake'||z==='Frozen river'?'#8fb7cc':'#c9d3de'}
  // (a landmark's block: its own ground - ground.js - and its own tile)
  const lmk=!coast&&landmark(seed,i,j,z)
+ if(lmk==='racetrack')return {x,y,i,j,id,coast,rural,zone:z,items,landmark:lmk,key:z+'-'+lmk,over:{lines:[{pts:raceTrack(0),w:6.5,track:true}],rb:[],sig:'|rt'}}
  if(lmk&&(!rural||lmk==='haunted'))return {x,y,i,j,id,coast,rural,zone:z,items,landmark:lmk,key:z+'-'+lmk}
  return {x,y,i,j,id,coast,rural,zone:z,items}
 }
@@ -542,6 +562,7 @@ export class World{
   }
   if(z==='Open ocean')return oceanSurface(this.seed,x,y)
   if(z==='Lake')return lakeSurface(this.seed,x,y)
+  if(z==='Airport')return aptRoad(floor(x/B),floor(y/B),u,v)?'road':'grass'
   if(e<6.6)return z==='Bluewater Bay'&&u>17&&u<31?'bridge':'road'
   if(z==='Bluewater Bay'&&u>12&&u<36)return u>18.5&&u<29.5?'water':'sand'
   if(e<9)return 'stone'

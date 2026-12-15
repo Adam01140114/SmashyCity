@@ -53,20 +53,20 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
       fit, always functional.
 - [x] (5ec40d9) True 3D: stacked roads; vehicles find the actual surface beneath them (not one height function); consistent
       across render, physics, navigation, minimap.
-- [ ] Elevation-aware navigation (3D nodes, gradients, level metadata) - under/over never confused.
+- [~] (5ec40d9: police/traffic on decks, off-level swap) Elevation-aware navigation (3D nodes, gradients, level metadata) - under/over never confused.
 - [~] (5ec40d9: ocean bridges with towers/cables, expressway viaducts) Bridges/viaducts (wood, concrete, truss, suspension, stone, viaduct, coastal) with supports out of lanes.
-- [ ] Underpasses / depressed roads with retaining walls and clearance; tunnels that really connect.
+- [~] (793081c mountain tunnels; expressway underpasses 5ec40d9) Underpasses / depressed roads with retaining walls and clearance; tunnels that really connect.
 - [ ] Terrain-conforming grading (cuts, embankments, retaining walls); elevation profiles with gradient limits
       (highways 0-6%, arterials 0-8%, residential 0-12%, mountain 4-12%, rare 15-20%, trails steeper).
-- [ ] Mountain switchbacks, steep San-Francisco-style streets (crests = jumps), coastal/scenic roads with reveals.
+- [~] (793081c serpentine; canyon bridges) Mountain switchbacks, steep San-Francisco-style streets (crests = jumps), coastal/scenic roads with reveals.
 
 ## World around roads (29-33, 36-37, 42-45)
 - [ ] Off-road connections and hidden routes; natural stunt spots (not ramps everywhere).
-- [ ] Parking lots/structures with entrances, aisles, markings, parked cars, (drivable multi-level garages).
+- [~] (drivable multi-level garages: garage.js) Parking lots/structures with entrances, aisles, markings, parked cars, (drivable multi-level garages).
 - [ ] Alleys/service roads with dumpsters, pallets, crates, fences, utility boxes (destructible).
-- [ ] Original signage: route numbers, exits, street + district names, speed/stop/yield/curve/bridge/tunnel signs;
+- [~] (expressway district signs 5ec40d9, street-name signs 793081c) Original signage: route numbers, exits, street + district names, speed/stop/yield/curve/bridge/tunnel signs;
       signs only name real connected places.
-- [ ] Traffic infrastructure: signals, stops, yields, crossings, turn lanes, merges, one-ways, roundabout rules.
+- [~] (793081c traffic lights downtown/old town, traffic stops on red) Traffic infrastructure: signals, stops, yields, crossings, turn lanes, merges, one-ways, roundabout rules.
 - [ ] Destructible roadside props update collision; structural bridges stay up.
 - [ ] Buildings placed along roads (facing, setbacks, irregular lots, terraces), landscaping by road type/region,
       points of interest along roads (gas, motels, diners, overlooks, farms, truck stops, parks, beaches, airports,

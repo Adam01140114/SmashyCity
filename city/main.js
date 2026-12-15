@@ -100,6 +100,7 @@ function events(kind,d){
  else if(kind==='enter'&&d.cls==='plane')notice(who+'Plane: hold W down the strip to take off · land gently')
  // the air war (city/air.js)
  if(kind==='air')notice('Police helicopter! Shoot it down: '+fireKey(0))
+ if(kind==='storm')notice('Sandstorm!')
  if(kind==='engine'&&d.q)notice(who+'Engine gone! Jump out before it hits the ground')
  else if(kind==='enter'&&d.cls==='boat')notice(who+(d.q?.car?.p.kind==='jetski'?'Jet ski: fast and nimble, stay on the water':'Boat: stay on the water (it goes under the bridges)'))
  const pad=pads[d?.who&&g.players.length>1?Math.max(0,g.players.findIndex(q=>q.car===d.who||q.walker===d.who)):0]

@@ -1,4 +1,5 @@
 import {paintOver} from './roads.js'
+import {paintGorge} from './canyon.js'
 import {rng} from './physics.js'
 // a lake chunk: open water, and on the lake's outer sides the road round it, a curb, the beach, the shallows
 function lakeGround(c,lot,detail,rect,r){
@@ -15,14 +16,27 @@ function lakeGround(c,lot,detail,rect,r){
  const sides=[[ci===0,'w'],[ci===2,'e'],[cj===0,'s'],[cj===2,'n']].filter(s=>s[0]).map(s=>s[1])
  // (along the side: -.12 to 48.12, over the overlap with the next tile, or the water shows through at the seam)
  const band=(s,a,b,col)=>s==='w'?rect(a,-.12,b-a,48.24,col):s==='e'?rect(48-b,-.12,b-a,48.24,col):s==='s'?rect(-.12,a,48.24,b-a,col):rect(-.12,48-b,48.24,b-a,col)
- for(const s of sides){band(s,12.6,15.4,'#52dacc');band(s,12.4,13.1,'#d3fff4')}
- for(const s of sides)band(s,6.6,12.6,'#ffdf9b')
+ // (a cliff coast - coast.js: rock face down to surf instead of a beach)
+ if(lot.cliffs){for(const s of sides){band(s,11.8,15.6,'#cfeff5');band(s,6.6,12.6,'#8d8072');band(s,6.6,8.2,'#a89c8c');band(s,10.4,11,'#766b5f')}}
+ else{for(const s of sides){band(s,12.6,15.4,'#52dacc');band(s,12.4,13.1,'#d3fff4')}
+ for(const s of sides)band(s,6.6,12.6,'#ffdf9b')}
  for(const s of sides){band(s,-.12,6.6,'#66697a');band(s,6.47,6.85,'#d5cbbc')}     // (from -.12 across too, for the same reason)
  // the road's yellow dashes along the lake's edge (the neighbouring chunk has the other half of the road)
  for(const s of sides)for(let k=0;k<9;k++){const t=8.7+k*3.565;if(s==='w')rect(-.05,t,.22,2.08,'#ffd35c');else if(s==='e')rect(47.83,t,.22,2.08,'#ffd35c');else if(s==='s')rect(t,-.05,2.08,.22,'#ffd35c');else rect(t,47.83,2.08,.22,'#ffd35c')}
  if(island){c.fillStyle='#52dacc';c.beginPath();c.arc(24,24,17,0,Math.PI*2);c.fill();c.fillStyle='#ffdf9b';c.beginPath();c.arc(24,24,15,0,Math.PI*2);c.fill();c.fillStyle='#96d966';c.beginPath();c.arc(24,24,9,0,Math.PI*2);c.fill()}
  // ripples on the open water
  if(detail)for(let k=0;k<26;k++){const x=r()*48,y=r()*48;if(island&&Math.hypot(x-24,y-24)<18)continue;rect(x,y,.9+r()*1.4,.13,lot.lake.ocean?'#7fd3e6':'#8ce7db')}
+}
+// an airport (airport.js): mown grass in stripes, streets only round its edge, its runway and taxiways (paintOver)
+function aptGround(c,lot,detail,rect,r){
+ rect(-.12,-.12,48.24,48.24,'#8fc46a');for(let k=0;k<8;k++)rect(k*6,-.12,3,48.24,'#99cc72')
+ for(let k=0;k<4;k++){
+  if(!lot.apt.edges.includes('senw'[k]))continue
+  c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
+  rect(-.12,-.12,48.24,6.72,'#66697a');for(let i=0;i<13;i++)rect(-1.5+i*3.9,-.05,2.08,.22,'#ffd35c');rect(-.12,6.47,48.24,.4,'#d5cbbc')
+  c.restore()
+ }
+ if(lot.over)paintOver(c,lot.over,detail)
 }
 // a desert chunk (world.js): asphalt roads round the edge with sand blown onto them, then sand in soft dune ridges and
 // pebbles; a canyon's is redder; a dry wash's channel down the middle; the oasis pond with grass and shallows round it
@@ -50,6 +64,8 @@ function desertGround(c,lot,detail,rect,r){
   for(const [rad,col] of [[14.2,'#a6cf63'],[12.3,'#e8d29a'],[11.6,'#7fd6c4'],[11,'#2bb0c8'],[7,'#2299b8']]){c.fillStyle=col;c.beginPath();c.arc(24,24,rad,0,Math.PI*2);c.fill()}
   if(detail)for(let k=0;k<10;k++){const a=r()*6.28,d=r()*8;rect(24+Math.cos(a)*d,24+Math.sin(a)*d,.9+r(),.12,'#8ce7db')}
  }
+ // a canyon's gorge (canyon.js)
+ if(lot.gorge)paintGorge(c,lot.gorge,lot.x,lot.y,detail)
 }
 // a snow chunk (world.js): ploughed asphalt with snowbanks along it, snow in soft blue-shadowed drifts; the frozen
 // lake's ice (from 8.6 m in: all the way across, one sheet with the next chunk's) and the frozen river's
@@ -152,6 +168,7 @@ export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
  if(lot.lake)return lakeGround(c,lot,detail,rect,r)
+ if(lot.apt)return aptGround(c,lot,detail,rect,r)
  if(lot.desert)return desertGround(c,lot,detail,rect,r)
  if(lot.snow)return snowGround(c,lot,detail,rect,r)
  if(lot.wind)return windGround(c,lot,detail,rect,r)
