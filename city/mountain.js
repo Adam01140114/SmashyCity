@@ -100,6 +100,13 @@ export function mountainIn(seed,i,j,b,ground){
    }
   }
  }
+ // posts along the serpentine's downhill side (its outer edge, away from the peak): no invisible drops
+ for(let k=4;k<M.pts.length-3;k++){
+  const [ax,ay]=M.pts[k-1],[bx,by]=M.pts[k],L=Math.hypot(bx-ax,by-ay);if(L<.5)continue
+  let nx=-(by-ay)/L,ny=(bx-ax)/L;if(nx*(bx-M.xc)+ny*(by-M.yc)<0){nx=-nx;ny=-ny}
+  for(let t=0;t<L;t+=2.6){const px=ax+(bx-ax)*t/L+nx*4.3,py=ay+(by-ay)*t/L+ny*4.3;if(px<x||px>=x+B||py<y||py>=y+B)continue
+   put({type:'post',x:px,y:py,w:.45,l:.45,h:.95,block:true,mat:'stone'})}
+ }
  // the summit: a lookout (a radio mast, viewers, a bench, a flag) and cash for the climb
  if(b.mtn.summit){
   const g=G(M.xc,M.yc),put2=(type,dx,dy,w,l,h,extra)=>put({type,x:M.xc+dx,y:M.yc+dy,w,l,h,g,mat:extra?.mat,block:!!extra?.mat,...extra})

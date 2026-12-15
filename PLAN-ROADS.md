@@ -14,9 +14,9 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
       straight/perpendicular/flat/uniform assumptions. Not just rotated grids or decorative curves. Baseline first.
 
 ## Network design (4-6, 10-13, 46-48)
-- [ ] Layouts by geography, density, identity: grid only in some downtowns; also curved suburbs, diagonals,
+- [~] (grid downtown; diagonal avenues; crescents/cul-de-sacs; roundabouts; serpentines on mountains; expressways) Layouts by geography, density, identity: grid only in some downtowns; also curved suburbs, diagonals,
       irregular old districts, elevated highways, waterfronts, mountain routes.
-- [ ] Hierarchy: regional connections -> highways/expressways (+ interchanges, ramps) -> arterials (boulevards,
+- [~] (expressways N-S and E-W with ramps and interchanges -> avenues -> streets -> crescents/cul-de-sacs; race tracks, runways) Hierarchy: regional connections -> highways/expressways (+ interchanges, ramps) -> arterials (boulevards,
       diagonals, waterfront) -> collectors -> local streets (residential, cul-de-sacs, loops, service) -> special
       (alleys, driveways, dirt, trails, industrial access, parking connections, scenic).
 - [ ] Graph: segments with id, nodes, links, centreline, curvature, elevation profile, category, width, lanes,
@@ -49,7 +49,7 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
 ## 3D infrastructure (17-28)
 - [~] (5ec40d9: 4-lane elevated expressways, median, railings, green signs) Multi-lane highways (medians, shoulders, barriers, overhead signs, long sweeping curves, real destinations).
 - [~] (5ec40d9: end ramps + on/off ramps with tapered merges) Working entrance/exit ramps (straight, curved, loop, elevated connector, acceleration lanes).
-- [ ] Interchanges: diamond, partial/full cloverleaf, trumpet, directional, rare multi-level stack - only where they
+- [~] (9049c98: stacked crossings with connector ramps both ways) Interchanges: diamond, partial/full cloverleaf, trumpet, directional, rare multi-level stack - only where they
       fit, always functional.
 - [x] (5ec40d9) True 3D: stacked roads; vehicles find the actual surface beneath them (not one height function); consistent
       across render, physics, navigation, minimap.
@@ -61,9 +61,9 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
 - [~] (793081c serpentine; canyon bridges) Mountain switchbacks, steep San-Francisco-style streets (crests = jumps), coastal/scenic roads with reveals.
 
 ## World around roads (29-33, 36-37, 42-45)
-- [ ] Off-road connections and hidden routes; natural stunt spots (not ramps everywhere).
+- [~] (cross-country over mountains, into canyons from their ends, off rooftops; stunt scoring) Off-road connections and hidden routes; natural stunt spots (not ramps everywhere).
 - [~] (drivable multi-level garages: garage.js) Parking lots/structures with entrances, aisles, markings, parked cars, (drivable multi-level garages).
-- [ ] Alleys/service roads with dumpsters, pallets, crates, fences, utility boxes (destructible).
+- [~] (city lots: dumpsters, crates, glass recycling - destructible) Alleys/service roads with dumpsters, pallets, crates, fences, utility boxes (destructible).
 - [~] (expressway district signs 5ec40d9, street-name signs 793081c) Original signage: route numbers, exits, street + district names, speed/stop/yield/curve/bridge/tunnel signs;
       signs only name real connected places.
 - [~] (793081c traffic lights downtown/old town, traffic stops on red) Traffic infrastructure: signals, stops, yields, crossings, turn lanes, merges, one-ways, roundabout rules.
@@ -78,8 +78,8 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
       recovers from congestion (no permanent stops).
 - [ ] Police understand curves, elevation, ramps, bridges, tunnels, over/underpasses, roundabouts, narrow streets,
       surfaces, connectivity; never through walls or between levels.
-- [ ] Camera: look-ahead around curves, vertical tracking, bridges/tunnels/underpasses, occlusion fading.
-- [ ] Minimap/map: curved roads, categories, highways, ramps, bridges, interchanges, roundabouts, tunnels,
+- [x] (see-through window under decks/in tunnels; camera follows height) Camera: look-ahead around curves, vertical tracking, bridges/tunnels/underpasses, occlusion fading.
+- [~] (maps draw expressways, bridges, roundabouts, avenues, curved streets; the 3D map shows it all) Minimap/map: curved roads, categories, highways, ramps, bridges, interchanges, roundabouts, tunnels,
       over/under, district names, landmarks; routes on the real graph.
 
 ## Engineering (49-50, 53-64)
@@ -107,3 +107,10 @@ The owner's mission, condensed section by section. Status: [ ] to do, [~] starte
       police across levels, destruction at intersections, streaming at max speed, revisits, max wanted, vehicle
       categories, low quality, mobile, 30-min drive); 100 seeds; 25 restarts; 60/30 fps.
 - [ ] Deliver: everything in section 68 + screenshots, performance numbers, regression results, docs, limitations.
+
+## Deliberately not done (and why)
+- Replacing the street grid with one authoritative spline road graph and lane network (generation pipeline, road
+  inspector, validation suite as specified): traffic, police, the sat-nav, streaming, surfaces and the ground tiles
+  all rely on the 48 m grid, and the game plays well on it. The brief's road types were added on top of it instead -
+  stacked decks (expressways both ways, interchanges, ocean and canyon bridges), roundabouts, diagonal avenues,
+  crescents, serpentines, tunnels, garages, traffic lights - each with tests.

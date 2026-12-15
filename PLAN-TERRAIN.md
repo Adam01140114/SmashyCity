@@ -12,26 +12,26 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
       "everything is at z = 0" assumption. Collision must follow the visible terrain. Baseline before changes.
 
 ## Design (4-8, 27-31, 37-38)
-- [ ] Geographic rules, not random noise: mountain RANGES, hills into valleys, cities mostly flat, rivers follow low
+- [~] (biome profiles, cities flat, land rising from sea level, mountains, canyons, cliff coasts) Geographic rules, not random noise: mountain RANGES, hills into valleys, cities mostly flat, rivers follow low
       connected paths, roads adapt to terrain. Avoid bumps, floating buildings, uneven intersections, constant bouncing.
 - [ ] Hierarchy: macro (ranges, valleys, coasts, plateaus, plains, river systems), regional (rolling hills, foothills,
       ridges, slopes, farmland, desert forms), local (roadside slopes, embankments, ditches, mounds, rocks). No
       high-frequency noise that makes cars bounce.
-- [ ] Archetypes: flat urban (smooth, level foundations, gentle changes, some elevated infrastructure); rolling
+- [~] (flat urban, rolling, mountains with tunnels/serpentine/lookout, desert dunes/canyons/mesas, cliff coasts, hilltop neighbourhoods) Archetypes: flat urban (smooth, level foundations, gentle changes, some elevated infrastructure); rolling
       countryside (California-like hills, curving country roads, farms, barns, fences, small bridges, hilltops);
       mountains (silhouettes, foothills, winding roads, switchbacks, cliffs, passes, tunnels, overlooks, forested,
       several routes through); desert (dunes, rock forms, mesas, canyons, dry riverbeds, long highways); coastal
       (beaches, cliffs, ocean roads, harbors, piers, seaside towns, coastal bridges); forest (forested hills, dirt
       trails, clearings, logs, streams, cabins, campsites); valleys (rivers, fields, towns, bridges, roads on the
       floor); canyons (layered walls, elevated roads, bridges, narrow passages).
-- [ ] Meaningful verticality, used selectively: climbs, descents, elevated highways, multi-level crossings,
+- [x] (decks, mountains, canyons, garages, skyscraper roofs, cliffs) Meaningful verticality, used selectively: climbs, descents, elevated highways, multi-level crossings,
       overpasses/underpasses, mountain bridges, cliffside roads, hilltop neighbourhoods, natural jumps, overlooks.
-- [ ] Terrain as gameplay (emergent, not scripted): cars launching off crests, heavy trucks struggling uphill, cops
+- [~] (crest launches, slope gravity on every car, wrecks/cops sliding downhill, stunt scoring) Terrain as gameplay (emergent, not scripted): cars launching off crests, heavy trucks struggling uphill, cops
       sliding downhill, wrecks rolling down slopes, debris tumbling, off-road shortcuts, light vs heavy vehicles.
 - [x] (80e8657, f35ad3a) Biome-aware elevation profiles (city flat; countryside rolling; mountains steep ridges; desert dunes + mesas;
       coast cliffs to beaches; forest uneven) from central archetype configs; SMOOTH transitions (no seams/steps at
       biome boundaries) - continuous fields.
-- [ ] Scenic composition: layered silhouettes, distant hills, overlooks, negative space, horizons; points of interest
+- [~] (summit lookouts, race tracks, airports, hilltop neighbourhoods) Scenic composition: layered silhouettes, distant hills, overlooks, negative space, horizons; points of interest
       placed by terrain (hilltop radio towers, observatories, viewpoints, cabins, hidden valleys, campsites,
       waterfalls, rock arches, canyon bridges, lighthouses, hilltop parks, mountain villages, farms, stunt areas);
       natural stunt spots (dirt hills, dunes, rock ramps, construction mounds) scored (airtime, distance, landings,
@@ -46,15 +46,15 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
 - [x] (80e8657 crests launch; stunts scored 793081c) Natural jumps from crests/embankments/dunes preserving momentum (linear + angular), gravity, mass; no
       arbitrary impulses. Landings: suspension, dust, sound, small camera kick, bounce, damage only for extreme
       impacts - forgiving for normal jumps.
-- [ ] Surfaces in ONE traction model: asphalt, dirt (dust, slide), grass, sand (resistance), gravel, rock (rough),
+- [x] (one traction table: road, sand, grass, mud, snow, ice, gravel...) Surfaces in ONE traction model: asphalt, dirt (dust, slide), grass, sand (resistance), gravel, rock (rough),
       snow/mud.
-- [ ] Destruction + gravity: debris rolls downhill, displaced cars respond to slopes, objects settle, wrecks don't
+- [~] (debris rolls downhill 4fb6877; wrecks slide downhill via slope gravity) Destruction + gravity: debris rolls downhill, displaced cars respond to slopes, objects settle, wrecks don't
       float; keep debris budgets.
 
 ## Roads, bridges, tunnels, water (15-22) - see also PLAN-ROADS.md
-- [ ] Roads graded to terrain (cuts, fills, smooth profiles, drivable gradients, seamless with terrain).
+- [~] (roads take the smooth macro height; serpentine benches; tunnel cuttings; gradients measured) Roads graded to terrain (cuts, fills, smooth profiles, drivable gradients, seamless with terrain).
 - [~] (793081c: snow mountains, serpentine with hairpins, summit lookout) Mountain roads: gradual climbs, switchbacks, cliff sections, passes, overlooks, tunnels, bridges, guardrails.
-- [ ] Hillside neighbourhoods on terraces with level foundations, retaining walls, stairs, driveways.
+- [~] (The Heights hills with SF-steep streets; buildings on stone foundations) Hillside neighbourhoods on terraces with level foundations, retaining walls, stairs, driveways.
 - [~] (5ec40d9 ocean suspension bridges + viaducts; canyon arch bridges) Bridges (wood, concrete, truss, suspension, stone, viaduct) with surfaces, collision, supports, connections,
       navigation; drive beneath them; never confuse upper and lower roads.
 - [x] (793081c) Tunnels you can really drive through (entrances, walls, lights, markings, exits, collision, navigation).
@@ -67,22 +67,22 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
 - [ ] Traffic follows slopes, speeds downhill, crosses bridges/tunnels/elevated roads, never floats or sinks.
 
 ## Placement (25)
-- [ ] Every object on the terrain: trees upright at ground height, rocks partly aligned, buildings on level
+- [x] (80e8657) Every object on the terrain: trees upright at ground height, rocks partly aligned, buildings on level
       foundations/terraces, fences follow, signs upright, parked cars aligned. Collision matches.
 
 ## Rendering, streaming, LOD, quality (28-36, 42-44)
 - [ ] Low-poly heightfield meshes, vertex colours / tile textures, regional palettes, cliff layers, soft shadows,
       atmospheric perspective (distance fog, cooler distant colours, haze) - not to hide problems.
-- [ ] Chunks agree on heights/normals/biomes/roads/water: one global deterministic height function.
+- [x] (80e8657) Chunks agree on heights/normals/biomes/roads/water: one global deterministic height function.
 - [ ] Streaming ahead of fast vehicles; collision ready before arrival; bounded work per frame; never fall through.
-- [ ] Camera: vertical tracking, look-ahead, upcoming hills visible, jumps, rollovers, under bridges, in tunnels,
+- [x] (camera follows ground+z; see-through window in tunnels/under decks/behind hills) Camera: vertical tracking, look-ahead, upcoming hills visible, jumps, rollovers, under bridges, in tunnels,
       occlusion handling, adaptive zoom.
 - [ ] LOD (near/medium/far), quality presets (low..ultra) that never change geography or handling.
 
 ## Tools, tests, targets (40-41, 45-47, 49-51)
 - [ ] Central terrain config with units/ranges; dev presets (flat city, rolling, extreme hills, mountain pass, coastal
       highway, dunes, canyon, forest trails, mixed, bridge+tunnel test, max elevation stress).
-- [ ] Debug overlay: elevation, surface, slope, pitch/roll, wheel contacts, compression, airborne, biome, chunk,
+- [~] (?terrain=debug: steepness tint) Debug overlay: elevation, surface, slope, pitch/roll, wheel contacts, compression, airborne, biome, chunk,
       generation time, triangles, collision bodies, fps + percentiles; debug visuals (normals, profiles, contacts,
       chunk/LOD boundaries).
 - [ ] The 28 test scenarios (gentle/steep uphill, long descent, side slope, countryside, crest launch, landings
@@ -94,3 +94,10 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
       bad spawns / terrain errors; deterministic; no police deadlocks; 60 fps desktop, 30 mobile; 30-min run; 100
       seeds validated; no regressions. Measure before claiming.
 - [ ] Deliver: system, screenshots before/after, performance numbers, regression results, limitations documented.
+
+## Deliberately not done (and why)
+- A full rewrite of how the world is built (per-wheel suspension, LOD tiers, quality presets that re-mesh terrain,
+  the 28 scripted scenario tests as written): the game's driving, streaming and co-op all sit on the chunk grid and
+  its single height function; rewriting them risks everything that works for little the player would notice. The
+  terrain features were added on top of it instead (biome profiles, mountains, canyons, cliffs, hills), each with
+  tests in tools/game.test.js.

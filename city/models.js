@@ -589,6 +589,9 @@ export function prop(m,o){
   B(0,0,0,.12,.12,h,'#c9ccd2');for(let k=0;k<4;k++)B(.35+k*.5,0,h-.5-k*.05,.5,.5-k*.07,.5-k*.07,k%2?white:'#ff7a2a')
  }else if(t==='rlight'){
   B(0,0,0,.25,.25,.3,'#5a6472');B(0,0,.3,.3,.3,.12,'#ffd78a')
+ }else if(t==='post'){
+  // a guard post by a mountain road: white, a red reflector
+  B(0,0,0,w,l,h,'#f2efe6');B(0,0,h*.62,w+.02,l+.02,.14,'#e8473d')
  }else if(t==='troof'){
   // a tunnel's roof (mountain.js): the mountain over the cutting - rock and snow on top, a concrete ceiling with
   // lights under it (the 3D view sees through it round you)

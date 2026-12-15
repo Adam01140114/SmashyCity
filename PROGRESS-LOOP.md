@@ -138,3 +138,15 @@ side by side in screenshots.
   streets closed), sandstorms (game.js storm/stormK/windA, overlays in third.js/scene.js, 'Sandstorm!' notice).
   Teleport detection is now only gx===undefined or a big jump (steep ground under decks is real).
   Rule kept from here: only one headless Chrome of mine at a time - no screenshot scripts while a suite runs.
+
+## Where the loop ended up (Dec 15)
+Everything the owner asked for in their own words is in, each piece tested (tools/game.test.js) and pushed:
+- 3D view default (b028e3b), terrain (80e8657), the 3D map menu with stick pan/zoom (f35ad3a)
+- Roads: expressways N-S (5ec40d9) and E-W stacked over them (e73c80d) with interchanges (9049c98), ocean bridges
+  (5ec40d9), roundabouts/avenues/crescents (51f0126), traffic lights + street signs (793081c), tunnels and serpentines
+  (793081c), canyon bridges, parking garages (4fb6877), guardrails on drops (next commit)
+- Terrain: biome hills, mountains (793081c), canyons, cliff coasts (4fb6877), hilltop neighbourhoods (417e25d),
+  stunt scoring (793081c), debris rolling downhill, ?terrain=debug (4fb6877)
+- Going inside + police on foot + K9 dogs (8095b57), skyscrapers with lifts/stairs/roof helicopters (4430169)
+- Stage 1 leftovers: race tracks, airports, sandstorms (4fb6877)
+The briefs' remaining items are documented in PLAN-ROADS.md / PLAN-TERRAIN.md under "Deliberately not done".

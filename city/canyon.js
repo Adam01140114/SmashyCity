@@ -49,6 +49,11 @@ export function canyonIn(seed,i,j,b,ground){
  b.items=b.items.filter(o=>gorgeDepth(G,o.x,o.y)<1.5&&gorgeDepth(G,o.x+o.w/2,o.y)<1.5&&gorgeDepth(G,o.x-o.w/2,o.y)<1.5)
  const put=o=>{o.id=id+'/g'+(n++);o.owner=id;b.items.push(o);return o}
  for(let k=0;k<3;k++){const u=x+6+((hh(seed,i*7+k,j)>>>3)%36),v=G.mid(u)+((hh(seed,i,j*7+k)>>>5)%9)-4;if(gorgeDepth(G,u,v)>D*.8)put({type:'boulder',x:u,y:v,w:1.6,l:1.6,h:1.3,mat:'stone',block:true,style:k})}
+ // the streets along the gorge (its inner east-west ones): a railing on the gorge side where the rim comes close
+ for(const sy of [G.y0+48,G.y0+96]){
+  if(sy<y||sy>=y+B)continue
+  for(let u=0;u<B;u+=6){const cx=x+u+3,side=G.mid(cx)>sy?1:-1,ry=sy+side*7.1;if(gorgeDepth(G,cx,ry+side*3)>1)put({type:'guard',x:cx,y:ry,w:6,l:.4,z0:0,h:1,top:0,block:true,mat:'stone'})}
+ }
  // the bridges: deck at the rim's height, railings, a steel arch under (the chunk with the street's west side has it)
  for(const [bx,ya,yb] of crossings(G)){
   if(!(x<bx&&bx<=x+B))continue
