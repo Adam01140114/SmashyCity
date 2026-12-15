@@ -7,25 +7,29 @@ import {Turntable,CHARS} from './crew.js'
 import {carNear,screenDir} from './walker.js'
 import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
+import {Nav,MapScreen,dist} from './nav.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const key='slipstream.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
  assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{},
- chars:[0,3],players:1}
+ chars:[0,3],players:1,models:['sport','sedan']}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
 if(!Object.hasOwn(pace,prefs.mode))prefs.mode='Classic'
 prefs.view=prefs.view%POVS.length;prefs.players=prefs.players===2?2:1
+if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
 const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{}}
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
-const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.model}))
+const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
 const net=new Net(netEvent),third=new Third($('game'))
 // each player's on-foot camera: where they look (yaw, pitch) and how far the swoop down behind them has got (blend)
 const looks=[{yaw:0,pitch:-.12,blend:1},{yaw:0,pitch:-.12,blend:1}]
 let dtNow=1/60
+// each player's sat-nav (city/nav.js) and the map screen
+const navs=[new Nav,new Nav],maps=new MapScreen($('mapCanvas')),mapDlg=$('mapDlg');let mapFor=0
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
 let last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
@@ -63,6 +67,9 @@ function events(kind,d){
  net.event(kind,d)
  if((kind==='exit'||kind==='bail')&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12;LK.blend=0}}
  if(kind==='enter'&&d.q){city.cams[d.q.idx]={};if(document.pointerLockElement)document.exitPointerLock()}
+ // a friend down: everyone else gets the way to them on their minimap
+ if(kind==='down'&&d.q){for(const o of g.players)if(o!==d.q)navs[o.idx].follow(g,d.q.idx,'P'+(d.q.idx+1)+' (down)');notice('P'+(d.q.idx+1)+' is down! Get to them and stay beside them')}
+ if(kind==='revive'&&d.q){for(const n of navs)for(const p of n.pins.slice())if(p.follow===d.q.idx)n.remove(p);notice('P'+(d.q.idx+1)+' is back up!')}
  if(kind==='award'){
   const el=$('bonus'),label=document.createElement('span'),value=document.createElement('b')
   label.textContent=d.label;value.textContent='+'+d.value+(g.combo>1?'  ×'+g.combo:'')
@@ -182,6 +189,7 @@ function crewPaint(){
   s.el.querySelector('.cpower').textContent=CHARS[ch].power
   s.el.querySelector('.keys').textContent=prefs.online?'':who>1?(i?'Arrows / gamepad 2 · Enter: in or out · / or Right Ctrl: shoot':'WASD / gamepad 1 · E: in or out · Q or mouse: shoot'):'WASD or arrows · E: get in or out · mouse or Q: shoot'
   Array.from(s.roster.children).forEach((b,k)=>{b.setAttribute('aria-pressed',k===ch);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
+  Array.from(s.el.querySelector('.rides').children).forEach((b,k)=>{b.setAttribute('aria-pressed',garage[k]===prefs.models[i]);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
   s.spin.show(ch,i)
  })
  $('online').hidden=!prefs.online
@@ -204,6 +212,22 @@ function crewSpin(now){
  const dt=Math.min(.05,(now-(spinT||now))/1000);spinT=now
  seats.forEach((s,i)=>{if(!s.el.hidden)s.spin.draw(dt,now/1000)})
 }
+// ---------------------------------------------------------------- the map: pins and the way there
+function openMap(i=0){
+ if(mapDlg.open||crew.open||menu.open)return
+ mapFor=g.players[i]?i:0;clear();if(document.pointerLockElement)document.exitPointerLock()
+ const b=focus(g.players[mapFor]);maps.cx=b.x;maps.cy=b.y
+ const friend=g.players.find(q=>q.idx!==mapFor&&!q.out)
+ $('mapFriend').hidden=!friend;if(friend)$('mapFriend').textContent='Pin P'+(friend.idx+1)+(friend.down?' (down)':'')
+ put('mapFor',g.players.length>1?'P'+(mapFor+1)+"'s map":'Your map')
+ mapDlg.showModal();drawMap()
+}
+function closeMap(){if(mapDlg.open){mapDlg.close();last=performance.now();dirty=true}}
+function drawMap(){if(mapDlg.open){navs[mapFor].update(g,focus(g.players[mapFor]),1);maps.draw(g,navs[mapFor],mapFor)}}
+maps.on={tap(x,y,X,Y){
+ const nav=navs[mapFor],near=nav.pins.find(p=>{const [px,py]=maps.toScreen(p.x,p.y);return Math.hypot(px-X,py-Y-12*Math.min(devicePixelRatio||1,2))<22*Math.min(devicePixelRatio||1,2)})
+ if(near)nav.remove(near);else nav.add(x,y);nav.t=0;drawMap()
+}}
 function setup(){
  $('stars').innerHTML='<svg><use href="#star"/></svg>'.repeat(6)
  $('health').innerHTML='<i></i>'.repeat(8)
@@ -239,6 +263,20 @@ function setup(){
   save();crewPaint()
  })
  $('crewGo').onclick=crewGo
+ $('mapBtn').onclick=()=>openMap(0);$('mapClose').onclick=closeMap;mapDlg.oncancel=e=>{e.preventDefault();closeMap()}
+ $('mapIn').onclick=()=>{maps.zoom(1.4);drawMap()};$('mapOut').onclick=()=>{maps.zoom(1/1.4);drawMap()}
+ $('mapMe').onclick=()=>{const b=focus(g.players[mapFor]);maps.cx=b.x;maps.cy=b.y;drawMap()}
+ $('mapClear').onclick=()=>{navs[mapFor].clear();drawMap()}
+ $('mapFriend').onclick=()=>{const f=g.players.find(q=>q.idx!==mapFor&&!q.out);if(f){navs[mapFor].follow(g,f.idx,'P'+(f.idx+1));drawMap()}}
+ // the car each player starts in (the garage's, drawn small)
+ seats.forEach((st,i)=>{
+  const row=st.el.querySelector('.rides')
+  for(const k of garage){
+   const b=document.createElement('button'),img=document.createElement('canvas');b.type='button';b.title=autos[k].name+' · '+autos[k].label
+   img.width=140;img.height=96;const c=img.getContext('2d');c.setTransform(19,0,0,19,70,60);new Model(c).auto(car(0,'player',k,0,0,0,0,i?'#31a5ee':undefined),0)
+   b.append(img,autos[k].name);b.onclick=()=>{prefs.models[i]=k;if(!i){prefs.model=k;$('model').value=k}save();crewPaint();net.pick()};row.append(b)
+  }
+ })
  $('netHost').onclick=()=>{net.host();crewPaint()}
  $('netJoinForm').onsubmit=e=>{e.preventDefault();net.join($('netCode').value);crewPaint()}
  $('netShare').onclick=()=>{try{navigator.clipboard.writeText(net.link())}catch{};notice('Link copied')}
@@ -255,6 +293,7 @@ function netEvent(kind,d){
 // ---------------------------------------------------------------- input
 addEventListener('keydown',e=>{
  const code=e.code
+ if(mapDlg.open){if(code==='Tab'||code==='KeyM'&&false){e.preventDefault();closeMap()}return}
  if(e.ctrlKey&&code!=='ControlRight'||e.altKey||e.metaKey)return
  if(crew.open){
   if(['INPUT'].includes(e.target.tagName))return
@@ -275,6 +314,7 @@ addEventListener('keydown',e=>{
   e.preventDefault();keys.add(code);if(!e.repeat){taps.add(code);init();if(code!=='Enter'||!running)launch()}return
  }
  if(e.repeat)return
+ if(code==='Tab'){e.preventDefault();if(mapDlg.open)closeMap();else openMap(0);return}
  if(code==='KeyT'){init();gas=running?!gas:true;launch()}
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
@@ -348,9 +388,10 @@ function control(i,split,pi=i){
   else if(menu.open&&press(0))play()
   else if(press(3)&&net.role!=='guest')play(true)
   else if(press(2)&&!menu.open)view()
+  else if(press(8))mapDlg.open?closeMap():openMap(pi)
   previous[i]=pad.buttons.map(b=>b.pressed)
  }
- if(menu.open||crew.open)return null
+ if(menu.open||crew.open||mapDlg.open)return null
  const K=KEYMAP[i],solo=!split
  const on=k=>keys.has(k)||[...touches.values()].includes(k),any=list=>list.some(on)
  const L=any(K.l)||solo&&any(KEYMAP[1].l),R=any(K.r)||solo&&any(KEYMAP[1].r),Up=any(K.u)||solo&&any(KEYMAP[1].u),Dn=any(K.d)||solo&&any(KEYMAP[1].d)
@@ -407,7 +448,7 @@ function phud(el,q,v){
  const b=focus(q),walking=!!q.walker,hp=walking?b.hp/b.maxHp*100:b.hp
  el.hidden=false
  el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h)/city.h*100+'%'
- const txt=(g.players.length>1?'P'+(q.idx+1)+' · ':'')+(q.out?q.out:walking?CHARS[q.ch].name+' on foot':Math.round(b.v*(prefs.metric?3.6:2.23694))+(prefs.metric?' km/h':' mph'))
+ const txt=(g.players.length>1?'P'+(q.idx+1)+' · ':'')+(q.out?q.out:q.down?'DOWN · '+Math.ceil(q.down.left)+' s':walking?CHARS[q.ch].name+' on foot':Math.round(b.v*(prefs.metric?3.6:2.23694))+(prefs.metric?' km/h':' mph'))
  const set=(sel,val,prop='textContent')=>{const n=el.querySelector(sel);if(n[prop]!==val)n[prop]=val}
  set('b',txt);el.querySelector('i').style.transform='scaleX('+clamp(hp/100,0,1).toFixed(3)+')'
  el.querySelector('i').style.background=hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442'
@@ -416,7 +457,12 @@ function phud(el,q,v){
  if(!q.out&&walking){const a=carNear(g,b),cl=a?.p.cls,what=cl==='car'?'car':a?.p.label.toLowerCase()
   tip=a?(q.idx||net.role==='guest'?'Enter / B':'E')+': '+(a.who==='police'?'steal the police car':a.who==='parked'?'take the '+what:cl==='car'?'carjack':'steal the '+what):''}
  else if(!q.out&&b.v<1.5&&b.z<.3&&g.t>2)tip=(q.idx&&!net.role?'Enter / B':'E')+': get out'
- set('small',tip)
+ // downed, or picking a friend up
+ if(q.down)tip='Down! '+(q.down.rev>.05?'Getting back up… '+Math.round(q.down.rev/2.5*100)+'%':'A friend can revive you · '+Math.ceil(q.down.left)+' s')
+ const low=g.players.find(o=>o.down&&o!==q)
+ if(!q.down&&low&&!q.out){const lb=low.walker,d=lb?Math.hypot(lb.x-b.x,lb.y-b.y):0;tip=low.down.helper===q.idx?'Reviving P'+(low.idx+1)+'… '+Math.round(low.down.rev/2.5*100)+'%':'P'+(low.idx+1)+' is down '+dist(d)+' away: stay beside them to revive'}
+ set('small',tip);el.classList.toggle('down',!!q.down)
+ const nv=navs[q.idx];set('strong',nv.target&&!q.out&&!q.down?(nv.next||'')+(nv.left>30?' · '+dist(nv.left):''):'')
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'
 }
 function hud(){
@@ -465,6 +511,9 @@ function frame(now){
  const input=controls()
  if(!menu.open)age+=elapsed
  net.tick(elapsed,input)
+ // (the map: drawn again when it's moved or a pin changes; online the game goes on, so now and then too)
+ if(mapDlg.open&&(maps.dirty||net.role&&age-(maps.at||0)>.3)){maps.dirty=false;maps.at=age;drawMap()}
+ if(mapDlg.open&&!net.role)return
  if((menu.open||crew.open||!running&&now-lastDraw<60)&&!dirty)return
  const start=performance.now()
  if(net.role==='guest'){net.mirror(g,elapsed)}
@@ -475,28 +524,29 @@ function frame(now){
   try{mix()}catch{}
   net.send(g)
  }
+ for(const q of g.players){const r=navs[q.idx].update(g,focus(q),elapsed);if(r==='arrived'&&(q===mine()||g.players.length>1&&!net.role))notice((g.players.length>1?'P'+(q.idx+1)+': ':'')+"You've arrived")}
  const begin=performance.now()
  const vs=views(),solid=vs.filter(v=>v.q.walker&&!v.q.out)
- for(const v of vs)if(!solid.includes(v))city.draw(g,prefs,age,debug,{...v,focus:focus(v.q)})
+ for(const v of vs)if(!solid.includes(v))city.draw(g,prefs,age,debug,{...v,focus:focus(v.q),nav:navs[v.q.idx]})
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=!solid.length
  if(solid.length){
   third.resize(city.w,city.h);third.clear()
-  for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,v,v.q,LK,age,elapsed)}
+  for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,{...v,nav:navs[v.q.idx]},v.q,LK,age,elapsed)}
  }
  for(let i=0;i<2;i++){
   const v=solid.find(v=>v.i===i),el=$('cross'+i);el.hidden=!v||(looks[v?.q.idx]?.blend??1)<.9
   if(v){el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h/2)/city.h*100+'%'}
  }
  if(vs.length>1){const c=city.c;c.resetTransform();c.fillStyle='#101522';if(vs[1].x0)c.fillRect(vs[1].x0-2,0,4,city.h);else c.fillRect(0,vs[1].y0-2,city.w,4)}
- if(age-lastRadar>.062||dirty){city.radar($('radar'),g,age,focus(vs[0].q));lastRadar=age}
+ if(age-lastRadar>.062||dirty){city.radar($('radar'),g,age,focus(vs[0].q),navs[vs[0].q.idx]);lastRadar=age}
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
  lastDraw=now;dirty=false;hud()
  if(g.end&&!menu.open)pause()
 }
 setup()
 // (for tests and the console: the game, the renderer, the settings, the network)
-window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats}
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()

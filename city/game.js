@@ -21,7 +21,8 @@ export class Getaway{
  }
  // the crew's bodies: a car, or a fighter on foot
  get p(){const q=this.players.find(q=>!q.out)||this.players[0];return q.car||q.walker}
- get bodies(){const out=[];for(const q of this.players)if(!q.out)out.push(q.car||q.walker);return out}
+ // (who the police and traffic care about: not anyone lying downed, waiting for their friend)
+ get bodies(){const out=[];for(const q of this.players)if(!q.out&&!q.down)out.push(q.car||q.walker);return out}
  nearest(o){let b=null,bd=Infinity;for(const x of this.bodies){const d=distance(x,o);if(d<bd){bd=d;b=x}}return b||this.p}
  mine(a){return a.who==='player'&&!a.parked}
  // the vehicles waiting round the world (world.js 'vehicle' spots: boats, helicopters, planes, motorcycles)
@@ -34,15 +35,21 @@ export class Getaway{
    Object.assign(a,{parked:true,home:o.id,ctrl:{turn:0,gas:0,brake:1,lock:true}});this.cars.push(a)
   }
  }
- // E: out of the car (not at speed), or into the nearest one (whoever was driving it)
+ // E: out of the car (at any speed on the ground - you tumble out and it rolls on), or into the nearest one
  act(q){
-  if(q.car){if(q.car.v<9.5&&q.car.z<.3)this.eject(q,false)}
+  if(q.down)return
+  if(q.car){if(q.car.z<.3)this.eject(q,false)}
   else if(q.walker){const a=carNear(this,q.walker);if(a)this.board(q,a)}
  }
  eject(q,wreck){
   const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
   const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal)
   if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=.05;w.vz=4.2;w.down=.8}
+  else if(a.v>9.5){
+   // a dive out at speed: you go tumbling with some of its speed (and some scrapes); it rolls on without you
+   w.vx=a.vx*.5;w.vy=a.vy*.5;w.z=.05;w.vz=2.5+a.v*.05;w.down=.5+Math.min(.9,a.v*.025);w.inv=1.5
+   w.hp=Math.max(1,w.hp-Math.max(0,(a.v-12)*1.2));a.coast=2.5
+  }
   a.who='parked';a.parked=true;a.ctrl={turn:0,gas:0,brake:1,lock:true};a.rider=null
   q.car=null;q.walker=w;q.capture=0
   this.emit(wreck?'bail':'exit',{q})
@@ -57,7 +64,29 @@ export class Getaway{
  }
  lose(q,why){
   if(why==='Busted'&&q.lives>0){q.lives--;q.capture=0;this.award(100,'Broke free');for(const a of this.traffic.cops)if(distance(a,this.nearest(a))<9)a.reverse=1.2;return}
-  q.out=why;this.emit('out',{q,why})
+  // with a friend still up: downed, not out - they have 45 s to reach you and pick you up (hold still beside you)
+  if(this.players.some(o=>o!==q&&!o.out&&!o.down)){
+   if(q.car)this.eject(q,true)
+   const w=q.walker;Object.assign(w,{downed:true,down:99,inv:99,vx:w.vx*.3,vy:w.vy*.3,wet:0})
+   q.down={why,left:45,rev:0};q.capture=0;this.emit('down',{q,why});return
+  }
+  q.out=why;q.down=null;this.emit('out',{q,why})
+ }
+ // a friend beside a downed player (on foot, or stopped in a car right by them) picks them up
+ revive(h){
+  for(const q of this.players){
+   if(!q.down)continue
+   const w=q.walker
+   const helper=this.players.find(o=>o!==q&&!o.out&&!o.down&&(o.walker?distance(o.walker,w)<3.4:o.car&&o.car.v<3&&distance(o.car,w)<4.8))
+   q.down.rev=helper?q.down.rev+h:Math.max(0,q.down.rev-h*2);q.down.helper=helper?helper.idx:-1
+   q.down.left-=h
+   if(q.down.rev>=2.5){
+    Object.assign(w,{downed:false,down:0,inv:2.5,hp:Math.round(w.maxHp*.5)});q.down=null
+    this.award(300,'Revived!');this.emit('revive',{q,by:helper})
+   }else if(q.down.left<=0){const why=q.down.why;q.down=null;q.out=why;this.emit('out',{q,why})}
+  }
+  // everyone still in it down at once: that's the end of it
+  if(this.players.some(q=>q.down)&&!this.players.some(q=>!q.out&&!q.down))for(const q of this.players)if(q.down){q.out=q.down.why;q.down=null}
  }
  award(points,label){
   this.combo=this.chain>0?Math.min(5,this.combo+.25):1;this.chain=3.5
@@ -105,7 +134,7 @@ export class Getaway{
   }
   // busted, one by one: a police car right there while you're stopped (on foot: standing still) fills the bar
   for(const q of this.players){
-   if(q.out)continue
+   if(q.out||q.down)continue
    const b=q.car||q.walker;let c=0
    for(const a of cops)if(distance(a,b)<5.6)c++
    const pinned=c&&b.v<(q.walker?1.2:3.2)&&b.z<.05&&this.t>3.5,rate=(c>1?.48:.35)*(q.walker?1.6:1)*perks(q.ch).bust
@@ -215,7 +244,8 @@ export class Getaway{
   let w=this.world
   this.t+=h;this.shake*=Math.exp(-h*6);this.chain-=h
   if(this.chain<=0)this.combo=1
-  w.stream(this.bodies.length?this.bodies:[this.p]);let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
+  const near=this.players.filter(q=>!q.out).map(q=>q.car||q.walker)
+  w.stream(near.length?near:[this.p]);let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
   this.parkTick()
   this.traffic.step(h)
   for(const q of this.players){
@@ -227,7 +257,8 @@ export class Getaway{
    if(q.car)q.car.ctrl=cmd
   }
   for(let a of this.cars){
-   if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
+   if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:0,gas:0,brake:0}}
+   else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    const cls=a.p.cls,ground=w.surface(a.x,a.y)
    // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)
    let land=cls==='heli'?heli(a,a.ctrl,h):cls==='plane'?plane(a,a.ctrl,h):
@@ -277,8 +308,9 @@ export class Getaway{
   let gear=clamp(1+Math.floor(p.v/8),1,5)
   if(this.gear!==gear&&this.shift<0){this.gear=gear;this.shift=.16;this.emit('shift',{up:true})}
   this.rpm=smooth(this.rpm,clamp(1120+Math.abs(p.forward)*140+p.v%8*270+p.gas*360,850,8700),h*12)
+  this.revive(h)
   for(const q of this.players){
-   if(q.out)continue
+   if(q.out||q.down)continue
    const b=q.car||q.walker
    if(q.walker&&b.hp<=0)this.lose(q,'Wasted')
    else if(q.walker&&b.wet>2.6)this.lose(q,'Splashdown')

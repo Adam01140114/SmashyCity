@@ -2,6 +2,7 @@ import {U,V,Model,big,prop,white} from './models.js'
 import {smooth,clamp} from './physics.js'
 import {ground} from './ground.js'
 import {sprites,cell,CELL,FRAME} from './crew.js'
+import {drawRoute} from './nav.js'
 // the camera's points of view (C, right-click or the camera button): how high it looks down from (k: models.js),
 // how close; on foot it comes in a little closer
 export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{name:'Wide',k:.747,zoom:.773},{name:'Overhead',k:.93,zoom:.92}]
@@ -118,7 +119,7 @@ export class City{
     // a crew member on foot: their fighter, drawn from this camera's angle (city/crew.js)
     const sp=sprites(o.ch,k,o.pal),[col,row]=cell(o.a,o.phase,o.moving)
     if(o.down>0){c.translate(0,-.2);c.rotate(1.25*sin(min(1,o.down*2)*PI/2))}
-    if((o.hit>0||o.inv>0)&&sin(t*40)>0)c.globalAlpha=o.inv>0?.3:.55
+    if((o.hit>0||o.inv>0&&!o.downed)&&sin(t*40)>0)c.globalAlpha=o.inv>0?.3:.55
     c.drawImage(sp.atlas,col*CELL,row*CELL,CELL,CELL,-FRAME/2,-sp.anchor-FRAME/2,FRAME,FRAME);c.globalAlpha=1
     if((g.players||[]).length>1){c.font='700 .62px Mont,Arial';c.textAlign='center';c.fillStyle=o.pal?'#6fb7ff':'#ffb62d';c.fillText('P'+(o.pal+1),0,-sp.anchor-FRAME*.46)}
     continue
@@ -174,6 +175,14 @@ export class City{
    m.box(0,0,1.67,1.89,2.9,.36,white);m.box(0,0,2,.24,.23,.59,'#232440')
    m.pose(t*19);m.box(0,0,2.59,9.78,.288,.054,'#33304a');m.box(0,0,2.6,.274,9.78,.053,'#343049');c.restore()
   }
+  const T=view.nav?.target
+  if(T&&visible(T.x,T.y,4,30)){
+   const [X,Y]=this.map(T.x,T.y,0);c.resetTransform()
+   const grd=c.createLinearGradient(0,Y-s*14,0,Y);grd.addColorStop(0,'rgba(47,134,255,0)');grd.addColorStop(1,'rgba(47,134,255,.55)')
+   c.fillStyle=grd;c.fillRect(X-s*.45,Y-s*14,s*.9,s*14)
+   c.fillStyle=T.col||'#ff4d4d';c.beginPath();c.arc(X,Y-s*2.1,s*.95,PI*.85,PI*.15);c.lineTo(X,Y);c.closePath();c.fill()
+   c.lineWidth=max(1.5,s*.16);c.strokeStyle='#fff';c.stroke()
+  }
   c.resetTransform()
   if(p.hit>0&&!prefs.reduce){
    let grad=c.createRadialGradient(vx+w/2,vy+h/2,h*.2,vx+w/2,vy+h/2,max(w,h)*.59)
@@ -181,7 +190,7 @@ export class City{
   }
   c.restore()
  }
- radar(el,g,t,focus){
+ radar(el,g,t,focus,nav){
   const c=el.getContext('2d'),sz=el.width,s=sz/138,p=focus||g.p
   c.resetTransform();c.fillStyle='#364350';c.fillRect(0,0,sz,sz)
   c.setTransform(U*s,V*s,V*s,-U*s,sz/2,sz/2);c.translate(-p.x,-p.y)
@@ -190,6 +199,7 @@ export class City{
    if(b.coast){c.fillStyle='#3996bd';c.fillRect(b.x+17,b.y+5,14,38)}
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}
   }
+  if(nav)drawRoute(c,nav,s)
   for(let a of g.cars){
    const cl=a.p.cls;if(cl==='car'||cl==='bike'||g.players?.some(q=>q.car===a))continue
    c.fillStyle=cl==='boat'?'#7fe6ff':cl==='heli'?'#c79bff':'#ffffff';c.fillRect(a.x-3.2,a.y-3.2,6.4,6.4)
@@ -198,7 +208,7 @@ export class City{
    c.beginPath();c.arc(a.x,a.y,3.63,0,PI*2);c.fillStyle=white;c.fill()
    c.beginPath();c.arc(a.x,a.y,2.6,0,PI*2);c.fillStyle=sin(t*8+a.id)>0?'#ff3642':'#378aff';c.fill()
   }
-  for(const q of g.players||[]){const b=q.car||q.walker;if(!b||q.out||b===p)continue;c.beginPath();c.arc(b.x,b.y,4.2,0,PI*2);c.fillStyle=q.pal?'#6fb7ff':'#ffb62d';c.fill()}
+  for(const q of g.players||[]){const b=q.car||q.walker;if(!b||q.out||b===p)continue;c.beginPath();c.arc(b.x,b.y,q.down?5.4:4.2,0,PI*2);c.fillStyle=q.down&&Math.sin(t*8)>0?'#ff5442':q.pal?'#6fb7ff':'#ffb62d';c.fill()}
   c.translate(p.x,p.y);c.rotate(-p.a)
   c.beginPath();c.moveTo(0,8.8);c.lineTo(-5.95,-6.7);c.lineTo(0,-3.6);c.lineTo(5.95,-6.7);c.closePath()
   c.strokeStyle='#302e41';c.lineWidth=2.94;c.stroke();c.fillStyle='#ffdc44';c.fill()

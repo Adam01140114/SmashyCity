@@ -1,0 +1,138 @@
+// Getting places: pins on a map, and the way there on the minimap, like a sat-nav.
+//  - Nav (one per player): their pins, which one they're heading for (or a friend to follow), the route there and
+//    the next turn. The city's roads are a grid - every chunk edge is a road, bridges over the bay - so the way is
+//    along the road you're on to the target's street, then along that (or the other way round if you're on a
+//    cross street), recomputed as you go.
+//  - MapScreen: the whole map (the world generated ahead of time, pure: world.js generate), drag to look about,
+//    wheel or the buttons to zoom, tap to drop a pin, tap a pin to take it away; your friend's pin follows them.
+import {generate,B} from './world.js'
+import {U,V} from './models.js'
+const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
+const COLORS=['#ff4d4d','#ffb62d','#52eda2','#6fb7ff','#d48cff']
+export class Nav{
+ constructor(){this.pins=[];this.target=null;this.route=[];this.left=0;this.next='';this.t=0;this.id=0}
+ add(x,y,label){const p={id:++this.id,x,y,label:label||'Pin '+(this.pins.length+1),col:COLORS[this.id%COLORS.length]};this.pins.push(p);this.target=p;this.t=0;return p}
+ follow(g,idx,label){
+  // a friend's place: the pin goes where they go
+  let p=this.pins.find(p=>p.follow===idx);if(!p){p=this.add(0,0,label);p.follow=idx;p.col='#6fb7ff'}
+  this.target=p;this.place(g);this.t=0;return p
+ }
+ remove(p){this.pins=this.pins.filter(q=>q!==p);if(this.target===p){this.target=this.pins[this.pins.length-1]||null;this.route=[]}}
+ clear(){this.pins=[];this.target=null;this.route=[]}
+ place(g){for(const p of this.pins)if(p.follow!=null){const q=g.players[p.follow],b=q&&(q.car||q.walker);if(b){p.x=b.x;p.y=b.y}}}
+ // the way from body to the target, along the roads, and what to do next
+ update(g,body,dt){
+  this.place(g)
+  if(!this.target||!body){this.route=[];this.next='';return null}
+  this.t-=dt;if(this.t>0)return null
+  this.t=.35
+  const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
+  if(d<16&&T.follow==null){const p=T;this.remove(p);return 'arrived'}
+  const sx=body.x,sy=body.y,vx=round(sx/B)*B,hy=round(sy/B)*B,tx=round(T.x/B)*B,ty=round(T.y/B)*B
+  const onV=abs(sx-vx)<=abs(sy-hy)
+  // along the road you're on to the target's cross street, then along it; then off the road to the pin itself
+  const pts=onV?[[sx,sy],[vx,sy],[vx,ty],[tx,ty],[T.x,T.y]]:[[sx,sy],[sx,hy],[tx,hy],[tx,ty],[T.x,T.y]]
+  const out=[pts[0]]
+  for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
+  this.route=out
+  let len=0;for(let i=1;i<out.length;i++)len+=hypot(out[i][0]-out[i-1][0],out[i][1]-out[i-1][1])
+  this.left=len
+  // the next turn: after the first leg (or two, if the first is just getting onto the road)
+  let i=1,run=hypot(out[1][0]-out[0][0],out[1][1]-out[0][1])
+  if(run<8&&out.length>2){i=2;run+=hypot(out[2][0]-out[1][0],out[2][1]-out[1][1])}
+  const head=[sin(body.a),cos(body.a)],leg=[out[i][0]-out[i-1][0],out[i][1]-out[i-1][1]],ll=hypot(...leg)||1
+  const ahead=(head[0]*leg[0]+head[1]*leg[1])/ll
+  if(ahead<-.5&&body.v>3)this.next='Turn around'
+  else if(i+1<out.length){
+   const n=[out[i+1][0]-out[i][0],out[i+1][1]-out[i][1]],cross=leg[0]*n[1]-leg[1]*n[0]
+   this.next=(cross>0?'Turn left':'Turn right')+' in '+dist(run)
+  }else this.next=(T.follow!=null?'They are ':'Your stop is ')+dist(d)+' ahead'
+  return null
+ }
+}
+export const dist=m=>m<1000?round(m/10)*10+' m':(m/1000).toFixed(1)+' km'
+// the route and the pins, on a canvas already set up in world units (k: pixels a world unit, so they stay this wide)
+export function drawRoute(c,nav,k){
+ if(nav.route.length>1){
+  c.lineCap='round';c.lineJoin='round'
+  for(const [w,col] of [[7/k,'#ffffff'],[4.2/k,'#2f86ff']]){
+   c.strokeStyle=col;c.lineWidth=w;c.beginPath();nav.route.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()
+  }
+ }
+ for(const p of nav.pins){c.beginPath();c.arc(p.x,p.y,6/k,0,2*PI);c.fillStyle=p.col;c.fill();c.lineWidth=2/k;c.strokeStyle='#fff';c.stroke()}
+}
+// ---------------------------------------------------------------- the map screen
+export class MapScreen{
+ constructor(el){
+  this.el=el;this.c=el.getContext('2d');this.cache=new Map;this.cx=0;this.cy=0;this.s=1.6;this.drag=null;this.on=null
+  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);this.drag={x:e.clientX,y:e.clientY,cx:this.cx,cy:this.cy,moved:0}})
+  el.addEventListener('pointermove',e=>{
+   if(!this.drag)return
+   const r=this.ratio(),dx=(e.clientX-this.drag.x)*r,dy=(e.clientY-this.drag.y)*r;this.drag.moved=Math.max(this.drag.moved,hypot(dx,dy))
+   const [u,v]=this.toWorldDelta(dx,dy);this.cx=this.drag.cx-u;this.cy=this.drag.cy-v;this.dirty=true
+  })
+  el.addEventListener('pointerup',e=>{
+   const d=this.drag;this.drag=null;if(!d||d.moved>8)return
+   const r=el.getBoundingClientRect(),X=(e.clientX-r.left)*this.ratio(),Y=(e.clientY-r.top)*this.ratio()
+   this.on?.tap(...this.toWorld(X,Y),X,Y)
+  })
+  el.addEventListener('wheel',e=>{e.preventDefault();this.zoom(e.deltaY<0?1.25:.8)},{passive:false})
+ }
+ ratio(){return this.el.width/(this.el.clientWidth||1)}
+ zoom(k){this.s=Math.min(6,Math.max(.35,this.s*k));this.dirty=true}
+ toWorldDelta(dx,dy){return [(U*dx+V*dy)/this.s,(V*dx-U*dy)/this.s]}
+ toWorld(X,Y){const [u,v]=this.toWorldDelta(X-this.el.width/2,Y-this.el.height/2);return [this.cx+u,this.cy+v]}
+ toScreen(x,y){const u=x-this.cx,v=y-this.cy;return [this.el.width/2+(U*u+V*v)*this.s,this.el.height/2+(V*u-U*v)*this.s]}
+ chunk(seed,i,j){
+  const k=seed+'|'+i+','+j;let b=this.cache.get(k)
+  if(!b){b=generate(seed,i,j);this.cache.set(k,b);if(this.cache.size>3000)this.cache.delete(this.cache.keys().next().value)}
+  return b
+ }
+ draw(g,nav,me){
+  const el=this.el,W=el.clientWidth||800,H=el.clientHeight||500,ratio=Math.min(devicePixelRatio||1,2)
+  if(el.width!==round(W*ratio)||el.height!==round(H*ratio)){el.width=round(W*ratio);el.height=round(H*ratio)}
+  const c=this.c,s=this.s
+  c.resetTransform();c.fillStyle='#2b3a4a';c.fillRect(0,0,el.width,el.height)
+  c.setTransform(U*s,V*s,V*s,-U*s,el.width/2,el.height/2);c.translate(-this.cx,-this.cy)
+  // which chunks are on screen
+  const cs=[[0,0],[el.width,0],[0,el.height],[el.width,el.height]].map(([X,Y])=>this.toWorld(X,Y))
+  const i0=Math.floor(Math.min(...cs.map(p=>p[0]))/B)-1,i1=Math.floor(Math.max(...cs.map(p=>p[0]))/B)+1
+  const j0=Math.floor(Math.min(...cs.map(p=>p[1]))/B)-1,j1=Math.floor(Math.max(...cs.map(p=>p[1]))/B)+1
+  if((i1-i0)*(j1-j0)>4000)return
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+   const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
+   c.fillStyle='#4a4e5e';c.fillRect(x,y,B,B)
+   c.fillStyle=b.zone==='Dry lake'?'#d8c08a':b.zone==='Freight yards'?'#7d7a74':b.rural?'#5e8f52':b.coast?'#6fae5a':'#6b7080'
+   c.fillRect(x+6.6,y+6.6,B-13.2,B-13.2)
+   if(b.coast){c.fillStyle='#e8d29a';c.fillRect(x+12,y+6.6,24,B-13.2);c.fillStyle='#2fa8cc';c.fillRect(x+18.5,y,11,B)}
+   if(s>.8)for(const o of b.items){
+    if(['house','shop','diner','office','depot','barn'].includes(o.type)){c.fillStyle=o.type==='office'?'#9aa3b5':'#c9c2b2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
+    else if(o.type==='helipad'||o.type==='dock'||o.type==='strip'){c.fillStyle=o.type==='helipad'?'#c79bff':o.type==='dock'?'#a77b52':'#f4efe2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
+   }
+  }
+  // the road lines, every chunk edge
+  c.strokeStyle='#f2d27a';c.lineWidth=1.2;c.globalAlpha=.55;c.beginPath()
+  for(let i=i0;i<=i1+1;i++){c.moveTo(i*B,j0*B);c.lineTo(i*B,(j1+1)*B)}
+  for(let j=j0;j<=j1+1;j++){c.moveTo(i0*B,j*B);c.lineTo((i1+1)*B,j*B)}
+  c.stroke();c.globalAlpha=1
+  drawRoute(c,nav,s)
+  // the crew, and the cops nearby
+  c.resetTransform()
+  for(const a of g.traffic?.cops||[]){const [X,Y]=this.toScreen(a.x,a.y);c.fillStyle='#ff3642';c.beginPath();c.arc(X,Y,4*ratio,0,2*PI);c.fill()}
+  for(const q of g.players||[]){
+   const b=q.car||q.walker;if(!b||q.out)continue
+   const [X,Y]=this.toScreen(b.x,b.y)
+   const dx=sin(b.a),dy=cos(b.a);c.save();c.translate(X,Y);c.rotate(atan2(V*dx-U*dy,U*dx+V*dy)+PI/2)
+   c.beginPath();c.moveTo(0,-11*ratio);c.lineTo(-7*ratio,8*ratio);c.lineTo(0,4*ratio);c.lineTo(7*ratio,8*ratio);c.closePath()
+   c.fillStyle=q.down?'#ff5442':q.idx===me?'#ffdc44':'#6fb7ff';c.fill();c.lineWidth=2*ratio;c.strokeStyle='#1b2638';c.stroke();c.restore()
+   if(q.down){c.font='700 '+12*ratio+'px Mont,Arial';c.textAlign='center';c.fillStyle='#ff5442';c.fillText('DOWN',X,Y-16*ratio)}
+  }
+  // the pins, upright, with their names
+  for(const p of nav.pins){
+   const [X,Y]=this.toScreen(p.x,p.y),r=ratio
+   c.fillStyle=p.col;c.beginPath();c.arc(X,Y-18*r,9*r,PI*.85,PI*.15);c.lineTo(X,Y);c.closePath();c.fill()
+   c.lineWidth=2*r;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(X,Y-18*r,3.4*r,0,2*PI);c.fillStyle='#fff';c.fill()
+   c.font='700 '+11*r+'px Mont,Arial';c.textAlign='center';c.fillStyle='#fff';c.fillText(p.label+(p===nav.target?' ★':''),X,Y-32*r)
+  }
+ }
+}

@@ -68,6 +68,26 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => { window.SC.g.players[0].car.hp = 0; }); await H.sleep(400);
     check('a wreck: you climb out, hurt, and the run goes on', await ev(() => { const q = window.SC.g.players[0]; return !!q.walker && q.walker.hp < q.walker.maxHp && !window.SC.g.end; }));
 
+    console.log('Bailing out, the map and the way there');
+    await ev(() => { const g = window.SC.g, w = g.p, a = g.cars.find((c) => c.who === 'traffic' && c.hp > 0); a.x = w.x + 2.6; a.y = w.y; a.vx = a.vy = 0; a.v = 0; });
+    await page.keyboard.press('KeyE'); await H.sleep(300);
+    // (at 20 m/s, whatever car the test grabbed: a slow one, or one up against a wall, never gets there)
+    const fast = await ev(() => { const a = window.SC.g.players[0].car; if (!a) return 0; const v = 20; a.vx = Math.sin(a.a) * v; a.vy = Math.cos(a.a) * v; a.v = a.forward = v; return v; });
+    await page.keyboard.press('KeyE'); await H.sleep(150);
+    const bail = await ev(() => { const g = window.SC.g, q = g.players[0], w = q.walker, a = g.cars.find((c) => c.parked && c.coast > 0); return w ? { v: Math.hypot(w.vx, w.vy), down: w.down > 0, rolling: a ? a.v : 0 } : null; });
+    check('E at speed: you dive out, tumbling, and the car rolls on', fast > 12 && bail && bail.down && bail.rolling > 8, { fast, bail });
+    await H.sleep(1200);
+    await page.keyboard.press('Tab'); await H.sleep(400);
+    check('Tab opens the map', await ev(() => document.getElementById('mapDlg').open));
+    const box = await ev(() => { const r = document.getElementById('mapCanvas').getBoundingClientRect(); return { x: r.left + r.width * .8, y: r.top + r.height * .25 }; });
+    await page.mouse.click(box.x, box.y); await H.sleep(300);
+    check('...a tap drops a pin there', await ev(() => window.SC.navs[0].pins.length === 1));
+    await H.shot(page, 'test-map');
+    await page.keyboard.press('Tab'); await H.sleep(600);
+    const way = await ev(() => ({ route: window.SC.navs[0].route.length, next: window.SC.navs[0].next, shown: document.querySelector('#phud0 strong').textContent }));
+    check('...and the way there: a route on the minimap, the next turn on screen', way.route >= 2 && /m/.test(way.shown), way);
+    await ev(() => window.SC.navs[0].clear());
+
     console.log('Motorcycles, boats, helicopters, planes');
     await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; });
     const spots = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, out = {};
@@ -102,6 +122,16 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     const sp = await ev(() => ({ n: window.SC.g.players.length, moved: window.SC.g.players[1].car.y > -11, hud: !document.getElementById('phud1').hidden }));
     check('two players, player 2 drives with the arrows, each has a HUD', sp.n === 2 && sp.moved && sp.hud, sp);
     await H.shot(page, 'test-split');
+    // player 2 goes down: player 1 is shown the way, stands beside them, picks them up
+    await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; });
+    await page.keyboard.down('KeyS'); await page.keyboard.down('ArrowDown'); await H.sleep(2200); await page.keyboard.up('KeyS'); await page.keyboard.up('ArrowDown');
+    await page.keyboard.press('KeyE'); await page.keyboard.press('Enter'); await H.sleep(400);
+    await ev(() => { const w = window.SC.g.players[1].walker; if (w) { w.x += 30; w.hp = 0; } }); await H.sleep(300);
+    const dn = await ev(() => ({ down: !!window.SC.g.players[1].down, out: window.SC.g.players[1].out, route: window.SC.navs[0].route.length }));
+    check('co-op: player 2 goes down (not out), and player 1 gets the way to them', dn.down && !dn.out && dn.route >= 2, dn);
+    await ev(() => { const g = window.SC.g, a = g.players[0].walker, b = g.players[1].walker; if (a && b) { a.x = b.x + 1.5; a.y = b.y; a.vx = a.vy = 0; } });
+    await H.sleep(3000);
+    check('...staying beside them picks them up', await ev(() => { const q = window.SC.g.players[1]; return !q.down && !q.out && q.walker.hp > 0; }));
     await ev(() => { window.SC.prefs.players = 1; });
 
     console.log('Online');

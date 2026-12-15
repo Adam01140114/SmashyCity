@@ -9,7 +9,7 @@ import {Model,U,V,big,prop} from './models.js'
 import {ground} from './ground.js'
 import {fighter,pose} from './crew.js'
 import {B as CHUNK} from './world.js'
-const T=window.THREE,TAU=Math.PI*2
+const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
 const lin=new Map
 function col(hex){let c=lin.get(hex);if(!c){const k=new T.Color();k.setStyle(hex.length>7?hex.slice(0,7):hex);k.convertSRGBToLinear();c=[k.r,k.g,k.b];lin.set(hex,c)}return c}
@@ -145,7 +145,7 @@ export class Third{
    if(w&&w.down>0)f.group.rotation.z=1.2*Math.sin(Math.min(1,w.down*2)*Math.PI/2)
    pose(f,w?w.phase:0,!!w&&w.moving)
    if(f.tailMats)for(const m of f.tailMats){m.transparent=true;m.opacity=.38;m.depthWrite=false}
-   f.group.visible=!(w&&w.inv>0&&Math.sin(t*40)>0)
+   f.group.visible=!(w&&w.inv>0&&!w.downed&&Math.sin(t*40)>0)
   }
   for(const [k,f] of this.fighters)if(!crew.has(k)){this.scene.remove(f.group);this.fighters.delete(k)}
   // shots: tracers from the gun to what they hit
@@ -164,6 +164,10 @@ export class Third{
  render(g,view,q,look,t,dt){
   const w=q.walker;if(!w)return
   this.sync(g,t)
+  // the pin you're heading for: a tall blue beam
+  const pin=view.nav?.target
+  if(!this.beam){this.beam=new T.Mesh(new T.CylinderGeometry(.6,.6,60,10,1,true),new T.MeshBasicMaterial({color:0x2f86ff,transparent:true,opacity:.35,depthWrite:false}));this.scene.add(this.beam)}
+  this.beam.visible=!!pin;if(pin)this.beam.position.set(pin.x,30,-pin.y)
   const cam=this.cams[view.i||0],yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
   const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw))

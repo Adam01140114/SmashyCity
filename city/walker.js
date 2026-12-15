@@ -19,6 +19,7 @@ export function walker(id,x,y,a,ch,pal=0){
 export const screenDir=(right,up)=>({x:U*right-V*up,y:V*right+U*up})
 export function step(g,w,cmd,h){
  w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h);w.inv=Math.max(0,w.inv-h)
+ if(w.downed){cmd={};w.down=Math.max(w.down,1);w.inv=Math.max(w.inv,1)}     // (downed: lying there, nothing touches you)
  const ground=g.world.surface(w.x,w.y);w.surface=ground
  // moving: the stick (or keys) in screen terms; knocked down, you lie there a moment
  // (the 3D view sends where to go on the ground already - mx, my - relative to its camera; the 2D one, screen terms)
@@ -50,7 +51,7 @@ export function step(g,w,cmd,h){
   }
  }
  // deep water: you can swim a little, not for long
- if(ground==='water'&&!w.z)w.wet+=h;else w.wet=Math.max(0,w.wet-h*2)
+ if(ground==='water'&&!w.z&&!w.downed)w.wet+=h;else w.wet=Math.max(0,w.wet-h*2)
  // cars: a slow one pushes you aside, a fast one runs you over
  // (invulnerable after a hit: cars - parked or moving - pass straight through you)
  if(w.inv<=0)for(let a of g.cars){

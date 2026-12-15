@@ -40,11 +40,11 @@ export class Net{
  leave(){try{this.conn?.close()}catch{}try{this.peer?.destroy()}catch{}Object.assign(this,{role:'',conn:null,peer:null,peerHere:false,code:'',snap:null});this.cars.clear();this.say('')}
  post(m){if(this.conn?.open)try{this.conn.send(m)}catch{}}
  // ---- the crew screen
- pick(){const P=window.SC?.prefs;if(!P||!this.role)return;this.post({t:'pick',i:this.role==='guest'?1:0,ch:P.chars[this.role==='guest'?1:0]})}
+ pick(){const P=window.SC?.prefs;if(!P||!this.role)return;const i=this.role==='guest'?1:0;this.post({t:'pick',i,ch:P.chars[i],model:P.models[i]})}
  restart(){
   if(this.role!=='host')return
   const P=window.SC.prefs,g=window.SC.g
-  this.post({t:'start',cfg:{seed:g.seed,mode:g.mode,model:g.model,density:g.density,chars:[P.chars[0],P.chars[1]]}})
+  this.post({t:'start',cfg:{seed:g.seed,mode:g.mode,model:g.model,density:g.density,chars:[P.chars[0],P.chars[1]],models:[P.models[0],P.models[1]]}})
  }
  // ---- the game
  input(){return this.cmd}
@@ -61,7 +61,7 @@ export class Net{
   this.post({t:'s',s:{
    t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
    cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz)]),
-   pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet)]:0,q.out,R(q.capture),q.pal]),
+   pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
    ch:g.chopper?[R(g.chopper.x),R(g.chopper.y)]:0,
    fx:g.fx.filter(f=>f.tracer&&f.age<.06).map(f=>[R(f.x),R(f.y),R(f.x1),R(f.y1)]),
    wc:changes
@@ -70,11 +70,12 @@ export class Net{
  got(m){
   if(!m||typeof m!=='object')return
   const P=window.SC?.prefs
-  if(m.t==='pick'&&P){P.chars[m.i]=m.ch;this.on('pick')}
+  if(m.t==='pick'&&P){P.chars[m.i]=m.ch;if(m.model)P.models[m.i]=m.model;this.on('pick')}
   else if(m.t==='in'&&this.role==='host')this.cmd=m.c||{}
   else if(m.t==='start'&&this.role==='guest'){
-   const g=window.SC.g,c=m.cfg;P.chars=c.chars
-   g.reset({seed:c.seed,mode:c.mode,model:c.model,density:c.density,crew:[{ch:c.chars[0],model:c.model},{ch:c.chars[1],model:c.model}]})
+   const g=window.SC.g,c=m.cfg;P.chars=c.chars;if(c.models)P.models=c.models
+   const ms=c.models||[c.model,c.model]
+   g.reset({seed:c.seed,mode:c.mode,model:c.model,density:c.density,crew:[{ch:c.chars[0],model:ms[0]},{ch:c.chars[1],model:ms[1]}]})
    g.cars.length=0;this.cars.clear();this.snap=null;this.on('start')
   }
   else if(m.t==='s'&&this.role==='guest'){this.snap=m.s;this.ver++;if(m.e?.length)this.on('events',m.e)}
@@ -96,9 +97,9 @@ export class Net{
    g.cars=[...this.cars.values()]
    g.players.forEach((q,i)=>{
     const r=s.pl[i];if(!r)return
-    const [ch,carId,w,out,cap,pal]=r;Object.assign(q,{ch,out,capture:cap,pal})
+    const [ch,carId,w,out,cap,pal,dn]=r;Object.assign(q,{ch,out,capture:cap,pal,down:dn?{left:dn[0],rev:dn[1],why:dn[2],helper:dn[3]}:null})
     q.car=carId?this.cars.get(carId)||null:null
-    if(w){q.walker??=walker(2000+i,w[0],w[1],w[3],ch,pal);Object.assign(q.walker,{tx:w[0],ty:w[1],z:w[2],ta:w[3],phase:w[4],moving:!!w[5],hp:w[6],maxHp:w[7],down:w[8],hit:w[9],wet:w[10],ch,pal})}
+    if(w){q.walker??=walker(2000+i,w[0],w[1],w[3],ch,pal);Object.assign(q.walker,{tx:w[0],ty:w[1],z:w[2],ta:w[3],phase:w[4],moving:!!w[5],hp:w[6],maxHp:w[7],down:w[8],hit:w[9],wet:w[10],inv:w[11]||0,downed:!!w[12],ch,pal})}
     else q.walker=null
    })
    g.chopper=s.ch?{x:s.ch[0],y:s.ch[1],tx:s.ch[0],ty:s.ch[1]}:null
