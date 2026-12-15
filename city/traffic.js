@@ -4,6 +4,7 @@ import {exits} from './routes.js'
 import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
+import {inner,bwRoad,X0,X1,Y0,Y1} from './breakwater.js'
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
 const colors=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
@@ -14,6 +15,13 @@ export function valid(w,cars,c){
  !w.near(c.x,c.y,4).some(o=>o.block&&Math.abs(o.x-c.x)<o.w/2+2.8&&Math.abs(o.y-c.y)<o.l/2+2.8)
 }
 const tip=(a,n,dir=0)=>({x:a.x+Math.sin(a.a+dir)*n,y:a.y+Math.cos(a.a+dir)*n})
+// a curved road's points (routes.js: an avenue's, the coast road's) moved into the lane on the right, 2.7 m off the
+// middle (both ways used to share the middle and meet head on); from: where it starts (the junction)
+export function laneOf(path,from){
+ return path.map((p,k)=>{const a=k?path[k-1]:from,b=path[Math.min(path.length-1,k+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return [p[0]+dy/l*2.7,p[1]-dx/l*2.7]})
+}
+// how fast round what's coming on a curve: slower the more it bends over the next stretch
+const bendSpeed=(path,fast)=>{if(path.length<8)return 10;const a=path[0],b=path[3],c=path[4],d=path[7],t=Math.abs(((Math.atan2(d[0]-c[0],d[1]-c[1])-Math.atan2(b[0]-a[0],b[1]-a[1]))%6.283+9.425)%6.283-3.1416);return Math.max(7,fast-t*14)}
 export class Traffic{
  constructor(g){
   this.nextStop=10;this.delivery=true
@@ -44,6 +52,8 @@ export class Traffic{
   // up on an expressway or a bridge (roads.js): the police come along it; some traffic drives it too
   if(kind&&p.deck&&p.floor>2)return this.onDeck(p,kind)
   if(!kind&&r()<.3){const v=this.onDeck(p);if(v)return v}
+  // (down on the coast - breakwater.js: on its road, there being no others)
+  if(!kind&&p.x>X0-60&&p.x<X1+60&&p.y>Y0&&p.y<Y1+60&&r()<.75){const v=this.onCoast(p);if(v)return v}
   for(let j=0;j<16;j++){
    let a=p.a+(kind&&j<7?(r()-.5)*1.8:r()*6.283),rad=g.t===0?65+r()*24:kind?96+r()*36:125+r()*46
    let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
@@ -76,6 +86,20 @@ export class Traffic{
   }
   return false
  }
+ // a car on the coast road 100-170 m from p, either way along it, in its lane (breakwater.js bwRoad)
+ onCoast(p){
+  const g=this.g,r=this.r,pts=this.coast??=bwRoad(g.seed)
+  for(let n=0;n<8;n++){
+   const k=4+Math.floor(r()*(pts.length-8)),[x0,y0]=pts[k],d=Math.hypot(x0-p.x,y0-p.y)
+   if(d<100||d>170||g.bodies.some(b=>Math.hypot(x0-b.x,y0-b.y)<88)||g.cars.some(a=>Math.hypot(a.x-x0,a.y-y0)<14))continue
+   const fwd=r()<.5,rest=fwd?pts.slice(k+1):pts.slice(0,k).reverse(),lane=laneOf(rest.map(q=>[q[0],q[1]]),[x0,y0])
+   const [x,y]=lane[0],[nx,ny]=lane[Math.min(3,lane.length-1)]
+   const a=this.add(['van','sedan','mini','pickup','truck','van'][Math.floor(r()*6)],x,y,Math.atan2(nx-x,ny-y),9,colors[Math.floor(r()*colors.length)])
+   a.curve=lane.slice(1);a.coast=true
+   return a
+  }
+  return false
+ }
  route(a){
   a.curve=null
   a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
@@ -87,7 +111,7 @@ export class Traffic{
   if(a.curve){
    const path=a.curve
    while(path.length&&Math.hypot(a.x-path[0][0],a.y-path[0][1])<6)path.shift()
-   if(path.length)return {x:path[0][0],y:path[0][1],speed:10}
+   if(path.length)return {x:path[0][0],y:path[0][1],speed:bendSpeed(path,a.coast?15:11)}
    this.route(a)
   }
   // on a deck: along its lane, quicker than in town; off its end (down a ramp, onto the shore), back to the streets
@@ -100,7 +124,7 @@ export class Traffic{
   const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))
   if(dist<(rb?18:8)&&!a.planned){
    // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
-   const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))
+   const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))&&!inner(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)
    const options=exits(w,n.x,n.y)
    if(!a.destination||distance(n,a.destination)<30||a.attempts!==a.tripAttempt){
     const lots=[...w.chunks.values()].filter(b=>!b.lake&&distance(a,b)>75&&(b.landmark||b.zone==='Freight yards'||b.zone==='Downtown'))
@@ -115,7 +139,7 @@ export class Traffic{
    }
    const best=options.filter(o=>o.dir!==(a.dir+2)%4).sort((a,b)=>cost(a)-cost(b))[0]
    if(best?.curve&&!rb&&dist<8){
-    a.curve=best.path.slice()
+    a.curve=laneOf(best.path,[n.x,n.y]);a.coast=best.path.length>60
     return {x:a.curve[0][0],y:a.curve[0][1],speed:9}
    }
    let u=this.r(),want=(a.dir+(u<.18?1:u<.32?3:0))%4

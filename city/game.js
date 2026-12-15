@@ -1,3 +1,4 @@
+import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
 import {challenge,streetStep} from './streets.js'
 import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
@@ -375,7 +376,7 @@ export class Getaway{
   if(this.chain<=0)this.combo=1
   const near=this.players.filter(q=>!q.out).map(q=>q.car||q.walker)
   // (as far out as the views see: viewReach, metres - third.js; 3 chunks at least, 7 at most)
-  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region
+  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region;if(this.region==='Breakwater')this.region=stretch(w.seed,p.x,p.y)||this.region
   this.parkTick()
   this.traffic.step(h)
   for(const q of this.players){

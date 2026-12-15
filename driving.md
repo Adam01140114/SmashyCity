@@ -21,6 +21,29 @@ Keep the original starter ramp and simple controls. Build this sequence from int
 | Fish market | Thread through delivery traffic or use the upper bypass | Market stalls, forklifts, refrigerated vans, dock machinery |
 | Return | Rejoin the bay or continue inland | The same lighthouse appears from the opposite side |
 
+**Built (Dec 15).** Breakwater Run is in the game: `city/breakwater.js`, south of the start in every world.
+
+- **Where:** the coast is chunks i -8..8, j -21..-10 (x -384..432, y -1008..-432). The sound south of it is open water down to j -42.
+- **Seed variation:** the seed picks the headland's side, mirrored about x = 24. It also moves the cove, the tunnel's line, the shores and the breakwater.
+- **Streets:** the coast's west, north and east edges are ordinary streets, and town streets end at them in T-junctions. Inside the coast there is no grid.
+- **The main road:** about 1.3 km of two-lane scenic curve from the north edge's corner (x -288) to the east edge's corner (y -960). The return north along the east edge street makes a loop of about 2.5 km.
+  - Waterfront: shops, lamps, palms, bollards and a promenade at the quay.
+  - The cove, with a wooden pier across its mouth (the shortcut).
+  - The headland tunnel: roofed, with portals and an engine echo inside.
+  - The clifftop: guard rails, the lookout turnout and the ridge road rejoining.
+  - Two hairpins with reflector posts, and a gravel track straight down.
+  - The fish market on the quay: stalls, crates, containers, a crane, vans, forklifts and boats.
+- **Branches:** the ridge road over the headland, the gravel descent, the pier, and the road out along the breakwater to the lighthouse, whose beam sweeps.
+- **Life:** a ferry crosses the harbour every minute and sounds its horn, and gulls circle.
+- **Traffic:** keeps right on curves (`traffic.js` laneOf) and spawns along the coast road. Traffic and the sat-nav reach the road through `routes.js` exits, from `roads.js` overlays.
+- **Timed run:** drive in at either end and out at the other. Your best time pays $40.
+- **Places to discover:** the lighthouse, the lookout, the market and the tunnel.
+- **Maps:** the minimap shows each stretch's name, the coast's water and its roads.
+- **Checks:**
+  - `node tools/breakwater.mjs` covers 100 seeds: the road unbroken corner to corner, under 12%, ground at the road's height, nothing solid on any road, the tunnel roofed, water under the cliffs, and the junctions working.
+  - `tools/game.test.js` has a "Breakwater Run" block.
+- **Not built yet:** the market's upper bypass, three variations per stretch, and rotating the stretches' order.
+
 **Implementation order**
 
 1. In region.js choose a loop, elevation profile and sight lines from the seed before filling individual blocks. Reserve approach lanes, tunnel mouths, bridges and building setbacks. Keep the tutorial block intact.

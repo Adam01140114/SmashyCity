@@ -65,9 +65,11 @@ function drive(g,a,afloat,h,wet){
  a.pick-=h
  if(a.pick<=0){
   a.pick=.22;const want=Math.atan2(gx-a.x,gy-a.y);a.course=null
+  // (round other boats in the way, and a bridge's piers - an expressway's column in the bay's channel stopped it dead)
+  const boats=g.cars.filter(b=>b!==a&&b.p.cls==='boat'&&b.hp>0&&!g.players.some(q=>q.car===b)&&Math.hypot(b.x-a.x,b.y-a.y)<40),open=(x,y)=>wet(x,y)&&!boats.some(b=>Math.hypot(b.x-x,b.y-y)<3.4)&&!g.world.near(x,y,3).some(o=>o.block&&!o.gone&&o.type!=='rail'&&(o.z0||0)<1.5&&Math.abs(o.x-x)<o.w/2+1.8&&Math.abs(o.y-y)<o.l/2+1.8)
   for(let k=0;k<19&&a.course==null;k++){
    const ang=want+(k%2?1:-1)*Math.ceil(k/2)*.33
-   if(SEA.look.every(r=>wet(a.x+Math.sin(ang)*r,a.y+Math.cos(ang)*r)))a.course=ang
+   if(SEA.look.every(r=>open(a.x+Math.sin(ang)*r,a.y+Math.cos(ang)*r)))a.course=ang
   }
  }
  if(a.course==null){a.ctrl={turn:1,gas:0,brake:1};return}

@@ -658,8 +658,14 @@ export function prop(m,o){
  }else if(t==='rlight'){
   B(0,0,0,.25,.25,.3,'#5a6472');B(0,0,.3,.3,.3,.12,'#ffd78a')
  }else if(t==='post'){
-  // a guard post by a mountain road: white, a red reflector
+  // a guard post by a mountain road: white, a red reflector; a bollard on a quay (breakwater.js): iron, a rounded cap
+  if(o.bollard){B(0,0,0,w,l,h,'#3b3f4a');B(0,0,h,w+.12,l+.12,.12,'#4c5160');return}
   B(0,0,0,w,l,h,'#f2efe6');B(0,0,h*.62,w+.02,l+.02,.14,'#e8473d')
+ }else if(t==='crail'){
+  // a guard rail between two posts along a curving road (breakwater.js): a steel beam from one to the next
+  const ax=-o.ex/2,ay=-o.ey/2,bx=o.ex/2,by=o.ey/2
+  m.poly('#c9ccd2',ax,ay,.5,bx,by,.5,bx,by,.82,ax,ay,.82)
+  m.poly('#e9ebef',ax,ay,.82,bx,by,.82,bx,by+.001,.86,ax,ay+.001,.86)
  }else if(t==='troof'){
   // a tunnel's roof (mountain.js): the mountain over the cutting - rock and snow on top, a concrete ceiling with
   // lights under it (the 3D view sees through it round you)
@@ -700,6 +706,14 @@ export function prop(m,o){
   const X=o.ax==='x',len=X?w:l,wd=X?l:w,t0=o.a0-o.g,t1=o.a1-o.g,T=q=>t0+(t1-t0)*(q/len+.5)
   const P=(c,...q)=>{const r=[];for(let i=0;i<q.length;i+=3)r.push(...(X?[q[i+1],q[i],q[i+2]]:[q[i]+(o.shear||0)*q[i+1]/len,q[i+1],q[i+2]]));m.poly(c,...r)}
   const a=-len/2,e=len/2
+  // (a pier's deck - breakwater.js: planks on piles over the water)
+  if(o.pier){
+   P('#8a5f38',-wd/2,a,T(a)-.35,-wd/2,e,T(e)-.35,-wd/2,e,T(e),-wd/2,a,T(a));P('#8a5f38',wd/2,a,T(a),wd/2,e,T(e),wd/2,e,T(e)-.35,wd/2,a,T(a)-.35)
+   P('#a5774a',-wd/2,a,T(a),wd/2,a,T(a),wd/2,e,T(e),-wd/2,e,T(e))
+   for(let q=a+.5;q<e;q+=1)P('#8c6140',-wd/2,q,T(q)+.01,wd/2,q,T(q)+.01,wd/2,q+.07,T(q)+.01,-wd/2,q+.07,T(q)+.01)
+   for(const q of [a+.4,e-.4])for(const sd of [-1,1]){const x=sd*(wd/2-.3);P('#5e4129',x-.18,q,0,x+.18,q,0,x+.18,q,T(q)-.3,x-.18,q,T(q)-.3)}
+   return
+  }
   P('#a7a296',-wd/2,a,T(a)-.9,-wd/2,e,T(e)-.9,-wd/2,e,T(e),-wd/2,a,T(a))
   P('#a7a296',wd/2,a,T(a),wd/2,e,T(e),wd/2,e,T(e)-.9,wd/2,a,T(a)-.9)
   P('#8f8a7f',-wd/2,a,T(a)-.9,wd/2,a,T(a)-.9,wd/2,a,T(a),-wd/2,a,T(a))

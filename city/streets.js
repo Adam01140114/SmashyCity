@@ -1,6 +1,7 @@
 import {skyHeight} from './skyway.js'
 import {skyColumn,skyX,mix,region} from './region.js'
 import {ground} from './terrain.js'
+import {bwStep,bwLife} from './breakwater.js'
 
 // Time trials are public streets. Anyone can enter by driving through the first gate.
 export function challenge(seed){
@@ -38,6 +39,7 @@ function sprint(g,q){
 }
 export function streetStep(g,h){
   if(g.end)return
+  bwStep(g)
   const race=g.race
   for(const q of g.players){
     sprint(g,q)
@@ -169,6 +171,7 @@ export class Streets {
       }
       if(b.coast)for(let k=0;k<2;k++)this.person(g,b.x+8.9,y+Math.sin(time*.13+k*2)*12,time*.13+k*2,n+k)
     }
+    bwLife(this,g,focus)
     this.mesh.count=this.count
     this.mesh.instanceMatrix.needsUpdate=true
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true

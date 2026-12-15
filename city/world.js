@@ -8,10 +8,14 @@ import {garageIn} from './garage.js'
 import {coastIn} from './coast.js'
 import {airportIn,aptRoad} from './airport.js'
 import {ground as groundAt} from './terrain.js'
+import {coastChunk,soundChunk,bwIn,bwSurface,SEA} from './breakwater.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
+ // (the coast south of the start, and the sound beyond it - breakwater.js)
+ if(soundChunk(i,j))return 'The Sound'
+ if(coastChunk(i,j))return 'Breakwater'
  if(ocean(seed,Math.floor(i/OC),Math.floor(j/OC)))return 'Open ocean'
  const bio=biomeAt(seed,i,j)
  if(bio==='desert')return desertZone(seed,i,j)
@@ -137,6 +141,8 @@ export function landmark(seed,i,j,z){
 export const LAKE=3*B
 export function lake(seed,bi,bj){
  if(mod(bi,3)===0||bi>=-3&&bi<3&&bj>=-3&&bj<3)return false
+ // (none where the coast south of the start and its sound are - breakwater.js)
+ if(bi*3+2>=SEA.i0&&bi*3<=SEA.i1&&bj*3+2>=SEA.j0&&bj*3<=-10)return false
  return mod(hash(seed^0x51ed,bi,bj)>>>7,9)===0
 }
 export const island=(seed,bi,bj)=>mod(hash(seed^0x1a7d,bi,bj)>>>9,2)===0
@@ -145,7 +151,8 @@ export const island=(seed,bi,bj)=>mod(hash(seed^0x1a7d,bi,bj)>>>9,2)===0
 // boats and jet skis scattered out over the water (swim to one, or sail out from a dock on the shore)
 export const OC=18,OCEAN=OC*B
 export function ocean(seed,oi,oj){
- if(oi>=-1&&oi<=0&&oj>=-1&&oj<=0)return false
+ // (nor where the coast south of the start and its sound are - breakwater.js: that's the sea there)
+ if(oi>=-1&&oi<=0&&oj>=-3&&oj<=0)return false
  return mod(hash(seed^0x0cea,oi,oj)>>>11,3)===0
 }
 // (an island: one chunk in fourteen out on the water, two chunks or more from the shore - sand 15 m round its middle)
@@ -199,7 +206,7 @@ const sizes={
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);roadsIn(seed,i,j,b);return b}
+export function generate(seed,i,j){if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);roadsIn(seed,i,j,b);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
@@ -224,6 +231,20 @@ function make(seed,i,j){
   }
   if(isl&&ci===1&&cj===1){for(let n=0;n<5;n++){const a=n*1.26+r()*.4;add(n%2?'palm':'umbrella',24+Math.cos(a)*7.5,24+Math.sin(a)*7.5,n)}add('palm',24,24)}
   return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl&&ci===1&&cj===1},key:'Lake'+ci+cj+(isl&&ci===1&&cj===1?'i':'')}
+ }
+ // the coast south of the start (breakwater.js): all its own - its roads, its shore, its things
+ if(z==='Breakwater'){
+  const b={x,y,i,j,id,seed,coast:false,rural:true,zone:z,items,bw:true,key:'BW'+seed+'/'+id,map:'#8fbf6a',radar:'#6d9455'}
+  bwIn(seed,i,j,b,(px,py)=>groundAt(seed,px,py));return b
+ }
+ // the sound beyond it: open water, a road and a beach round its other three sides (like an ocean's)
+ if(z==='The Sound'){
+  const ci=i===SEA.i0?0:i===SEA.i1?2:1,cj=j===SEA.j0?0:1,sides=[]
+  if(ci===0)sides.push('w');if(ci===2)sides.push('e');if(cj===0)sides.push('s')
+  const at=(side,t,d)=>side==='w'?[d,t]:side==='e'?[48-d,t]:[t,d]
+  for(const side of sides)for(let n=0;n<4;n++){const [u,v]=at(side,8+n*10.5+r()*2.5,9.6+r()*1.6);add(r()<.6?'palm':'umbrella',u,v,n%4)}
+  if(!sides.length&&r()<.3)park(r()<.7?'boat':'jetski',9+r()*30,9+r()*30,r()*Math.PI*2)
+  return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,ocean:true},key:'Ocean'+ci+cj}
  }
  if(z==='Open ocean'){
   // the shore round the edge (like a lake's: ground.js draws both), or open water
@@ -450,7 +471,9 @@ function make(seed,i,j){
    const tree=add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',11+k*7.8+r()*2.8,10+m*7.9+r()*3)
    if(tree.type==='pine')tree.h=5.4+tree.style*(z==='Pine forest'?.78:.36)
   }
-  if(strip){add('strip',26,24);if(r()<.5)park('plane',26,12,0)}
+  // (a plane only where it can take off: the strip faces north, so two more chunks of the dry lake ahead of it - one
+  //  parked by the lake's top edge flew into whatever stood beyond, a haunted house, the forest)
+  if(strip){add('strip',26,24);if(r()<.5&&zone(seed,i,j+1)==='Dry lake'&&zone(seed,i,j+2)==='Dry lake')park('plane',26,12,0)}
   else if(pad){add('helipad',24,24);park('heli',24,24,r()*6.283)}
   else add('ramp',26,25)
  }else{
@@ -565,6 +588,9 @@ export class World{
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
   const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),ch=this.at(x,y),z=ch?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  // (the coast - breakwater.js; the sound: its shore road and beach on three sides, water)
+  if(z==='Breakwater')return bwSurface(this.seed,x,y,groundAt(this.seed,x,y))
+  if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<6.6?'road':d<13?'sand':'water'}
   // (a town's roundabouts, avenues, crescents - roads.js)
   if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast

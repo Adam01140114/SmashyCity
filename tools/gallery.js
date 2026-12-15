@@ -8,7 +8,7 @@ const OUT = path.join(H.ROOT, 'gallery', 'shots'), W = 1600, Hh = 900;
 fs.mkdirSync(OUT, { recursive: true });
 const shots = [];
 (async () => {
-  const t = await H.start({ w: W, h: Hh }); const page = t.page, ev = (f, ...a) => page.evaluate(f, ...a);
+  const t = await H.start({ w: W, h: Hh, query: '?seed=413' }); const page = t.page, ev = (f, ...a) => page.evaluate(f, ...a);
   const snap = async (file, title, cam, note) => { await page.screenshot({ path: path.join(OUT, file + '.jpg'), type: 'jpeg', quality: 82 }); shots.push({ file: file + '.jpg', title, cam, note }); console.log('  ' + file); };
   const cam = (v) => ev((v) => { window.SC.prefs.view = v; window.SC.prefs.zoom[0] = 1; }, v);
   // somewhere to be: the nearest chunk of a zone (or a biome region) - its middle, or a street at its edge
@@ -72,8 +72,15 @@ const shots = [];
     await cam(4); await H.sleep(1500); await snap('17-mines-behind', 'Five stars', 'behind', 'Mines on the road and a tank ahead');
     await cam(0); await H.sleep(800); await snap('18-mines-chase', 'Five stars', 'chase', 'The minefield from above - steer round the red rings');
     await ev(() => { clearInterval(window.__mines); window.SC.g.mines = []; window.__level = 0; });
-    // 19. the car shop
-    await ev(() => { window.SC.prefs.bank = 1250; window.SC.pause(true); }); await H.sleep(600); await snap('19-car-shop', 'The car shop', 'menu', 'Spend the cash you bank on new cars');
+    // 19-24. Breakwater Run, the coast road south of the start (city/breakwater.js)
+    const along = (name, f) => ev(async (name, f) => { const B = await import('./city/breakwater.js'), p = B.bwRoad(window.SC.g.seed, name), k = Math.min(p.length - 5, Math.round(f * (p.length - 1))), q = p[k + 4]; return [p[k][0], p[k][1], Math.atan2(q[0] - p[k][0], q[1] - p[k][1])]; }, name, f);
+    for (const [file, title, road, f, v, note] of [['20-coast-waterfront', 'Breakwater Run', 'main', .12, 4, 'The waterfront: shops, palms and the promenade along the harbour'],
+      ['21-coast-cliff', 'Breakwater Run', 'main', .64, 4, 'The clifftop road out of the tunnel, the lookout ahead'], ['22-coast-hairpins', 'Breakwater Run', 'main', .79, 0, 'Two hairpins down the headland - or the gravel track straight down'],
+      ['23-coast-lighthouse', 'Breakwater Run', 'jetty', .55, 4, 'Out along the breakwater to the lighthouse'], ['24-coast-market', 'Breakwater Run', 'main', .92, 4, 'The fish market on the quay at the headland\'s tip']]) {
+      const [x, y, a] = await along(road, f); await drive(x, y, a, 10); await cam(v); await go(1200); await snap(file, title, v ? 'behind' : 'chase', note);
+    }
+    // 25. the car shop
+    await ev(() => { window.SC.prefs.bank = 1250; window.SC.pause(true); }); await H.sleep(600); await snap('25-car-shop', 'The car shop', 'menu', 'Spend the cash you bank on new cars');
     fs.writeFileSync(path.join(H.ROOT, 'gallery', 'shots.json'), JSON.stringify({ taken: new Date().toISOString().slice(0, 10), shots }, null, 1));
     console.log(shots.length + ' shots', 'errors', JSON.stringify(t.errors.slice(0, 4)));
   } catch (e) { console.log('THREW', e.message, JSON.stringify(t.errors.slice(0, 3))); } finally { await t.close(); process.exit(0); }

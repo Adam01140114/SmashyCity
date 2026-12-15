@@ -12,6 +12,7 @@ const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
 const LMC={policehq:'#2f5fb3',firehall:'#c0392b',hospital:'#f4f6f8',school:'#c26b4a',canopy:'#e03a3a',mart:'#f2efe6',parkade:'#b8b4aa',skyscraper:'#4f8fc0',haunted:'#6a4f80',scaffold:'#f2b705'}
 const COLORS=['#ff4d4d','#ffb62d','#52eda2','#6fb7ff','#d48cff']
 import {itinerary} from './routes.js'
+import {inner,AREA,X0,X1,Y0,Y1,bwWater,bwLines,BW_INNER} from './breakwater.js'
 export class Nav{
  constructor(){this.pins=[];this.target=null;this.route=[];this.left=0;this.next='';this.t=0;this.id=0}
  // one destination at a time: a new pin takes the old one's place (a friend you were following too)
@@ -77,7 +78,7 @@ function grid(road,a,b,m=5){
   const [i,j]=q.shift();if(i===bi&&j===bj)break
   for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const ni=i+di,nj=j+dj,k=key(ni,nj);if(ni<i0||ni>i1||nj<j0||nj>j1||prev.has(k))continue
-   if(!road((i+di*.5)*B,(j+dj*.5)*B))continue
+   if(!road((i+di*.5)*B,(j+dj*.5)*B)||inner((i+di*.5)*B,(j+dj*.5)*B))continue
    prev.set(k,[i,j]);q.push([ni,nj])
   }
  }
@@ -127,9 +128,12 @@ export class MapScreen{
  // the map's drawing of chunks i0..i1 x j0..j1 (world units, through whatever transform c has): ground colours,
  // water, buildings and landmarks (from zoom s > .8), the road lines (lw wide) - the 2D map and the 3D map's painting
  paintChunks(c,g,i0,i1,j0,j1,s,lw){
+  let bwSeen=false
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
    const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
    c.fillStyle='#4a4e5e';c.fillRect(x,y,B,B)
+   // (the coast south of the start - breakwater.js: all its own land, its water and roads drawn after)
+   if(b.bw){const e=AREA;c.fillStyle=b.map;c.fillRect(x+(i===e.i0?6.6:-.3),y-.3,B+.6-(i===e.i0?6.9:0)-(i===e.i1?6.9:0),B+.6-(j===e.j1?6.9:0));bwSeen=true;continue}
    c.fillStyle=b.map||(b.zone==='Dry lake'?'#d8c08a':b.zone==='Freight yards'?'#7d7a74':b.rural?'#5e8f52':b.coast?'#6fae5a':'#6b7080')
    c.fillRect(x+6.6,y+6.6,B-13.2,B-13.2)
    if(b.pond){c.fillStyle=b.volc?'#ff7a2a':'#2fa8cc';c.beginPath();c.arc(x+24,y+24,11,0,2*PI);c.fill()}
@@ -143,11 +147,14 @@ export class MapScreen{
     else if(o.type==='helipad'||o.type==='dock'||o.type==='strip'){c.fillStyle=o.type==='helipad'?'#c79bff':o.type==='dock'?'#a77b52':'#f4efe2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
    }
   }
-  // the road lines, every chunk edge
+  if(bwSeen)c.drawImage(bwWater(g.seed,'#2fa8cc'),X0,Y0,X1-X0,Y1-Y0)
+  // the road lines, every chunk edge (none across the coast and its sound: their own, after)
+  c.save();c.beginPath();c.rect(i0*B-B,j0*B-B,(i1-i0+3)*B,(j1-j0+3)*B);c.rect(...BW_INNER);c.clip('evenodd')
   c.strokeStyle='#f2d27a';c.lineWidth=lw;c.globalAlpha=.55;c.beginPath()
   for(let i=i0;i<=i1+1;i++){c.moveTo(i*B,j0*B);c.lineTo(i*B,(j1+1)*B)}
   for(let j=j0;j<=j1+1;j++){c.moveTo(i0*B,j*B);c.lineTo((i1+1)*B,j*B)}
-  c.stroke();c.globalAlpha=1
+  c.stroke();c.globalAlpha=1;c.restore()
+  if(bwSeen){c.globalAlpha=.55;c.lineJoin='round';for(const L of bwLines(g.seed)){c.strokeStyle=L.deck?'#c9a27a':L.gravel?'#d8c49a':'#f2d27a';c.lineWidth=lw*(L.main?1.6:.9);c.beginPath();L.pts.forEach(([x,y],k)=>k?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}c.globalAlpha=1}
   // the expressways and the ocean bridges (roads.js): thick orange lines
   c.strokeStyle='#ff9a3c';c.lineWidth=lw*3.2;c.lineCap='round';c.beginPath()
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const b=this.chunk(g.seed,i,j);for(const h of [b.hw,b.hw2]){if(!h)continue

@@ -110,7 +110,37 @@
    "note": "The minefield from above - steer round the red rings"
   },
   {
-   "file": "19-car-shop.jpg",
+   "file": "20-coast-waterfront.jpg",
+   "title": "Breakwater Run",
+   "cam": "behind",
+   "note": "The waterfront: shops, palms and the promenade along the harbour"
+  },
+  {
+   "file": "21-coast-cliff.jpg",
+   "title": "Breakwater Run",
+   "cam": "behind",
+   "note": "The clifftop road out of the tunnel, the lookout ahead"
+  },
+  {
+   "file": "22-coast-hairpins.jpg",
+   "title": "Breakwater Run",
+   "cam": "chase",
+   "note": "Two hairpins down the headland - or the gravel track straight down"
+  },
+  {
+   "file": "23-coast-lighthouse.jpg",
+   "title": "Breakwater Run",
+   "cam": "behind",
+   "note": "Out along the breakwater to the lighthouse"
+  },
+  {
+   "file": "24-coast-market.jpg",
+   "title": "Breakwater Run",
+   "cam": "behind",
+   "note": "The fish market on the quay at the headland's tip"
+  },
+  {
+   "file": "25-car-shop.jpg",
    "title": "The car shop",
    "cam": "menu",
    "note": "Spend the cash you bank on new cars"

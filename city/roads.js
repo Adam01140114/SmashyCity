@@ -12,11 +12,15 @@ import {skyway} from './skyway.js'
 import {bypass,mix,skyBlock} from './region.js'
 import {B,mod,biomeAt,zone,ocean,OC,OCEAN,landmark} from './world.js'
 import {ground} from './terrain.js'
+import {coastChunk,soundChunk,bwOverlay} from './breakwater.js'
 const W=15,CLEAR=5.8,RAMP0=8
+// (no pier stands in the water: the deck spans the bay's channel, a canal, a river - boats pass under it)
+const WET=new Set(['Bluewater Bay','Grand canal','Canal town','River','Frozen river','Lava river','Chocolate river'])
 // Expressways: a chunk column (i = 4 mod 18) through the cities, two chunks clear of any other biome or the sea;
 // ramps down to the streets at both ends, on/off ramps every six chunks, a green sign every four.
 const runs=new Map
-function city(seed,i,j){return biomeAt(seed,i,j)==='city'&&zone(seed,i,j)!=='Open ocean'}
+// (not over a lake or an airport either: its corridor's cleared, and they lost their docks, their terminal and tower)
+function city(seed,i,j){if(biomeAt(seed,i,j)!=='city'||coastChunk(i,j)||soundChunk(i,j))return false;const z=zone(seed,i,j);return z!=='Open ocean'&&z!=='Lake'&&z!=='Airport'}
 export function expressway(seed,i,j){
  if(mod(i,18)!==4)return null
  const ok=k=>city(seed,i,k)&&city(seed,i,k-2)&&city(seed,i,k+2)
@@ -150,7 +154,7 @@ export function roadsIn(seed,i,j,b){
   for(const q of merge)if(!q.link)for(let k=0;k<4;k++){const v=q.side>0?21+k*2:27-k*2;guard(cx+q.side*(14.75-1.75*(k+1)),y+v,2.2,2,S(v))}
   // piers mid-span (two columns and a cap beam), where there's room under the deck
   const mid=S(24)-ground(seed,cx,y+24)
-  if(mid>4.6&&!(j===r.j0||j===r.j1)){
+  if(mid>4.6&&!(j===r.j0||j===r.j1)&&!WET.has(zone(seed,i,j))){
    put({type:'pier',x:cx,y:y+24,w:12,l:1.5,h:mid-.9,g:ground(seed,cx,y+24),block:false})
    for(const s of [-1,1])put({type:'col',x:cx+s*4.6,y:y+24,w:1.5,l:1.5,h:mid-.9,block:true,mat:'stone',g:ground(seed,cx+s*4.6,y+24)})
   }
@@ -181,7 +185,7 @@ export function roadsIn(seed,i,j,b){
    guard(x+m,cy,len,.6,top,top,.8)
   }
   const mid=S(24)-ground(seed,x+24,cy)
-  if(mid>4.6&&i!==re.i0&&i!==re.i1&&!crossing(seed,i,j)){
+  if(mid>4.6&&i!==re.i0&&i!==re.i1&&!crossing(seed,i,j)&&!WET.has(zone(seed,i,j))){
    put({type:'pier',x:x+24,y:cy,w:1.5,l:12,h:mid-.9,g:ground(seed,x+24,cy),block:false,ax:'x'})
    for(const s of [-1,1])put({type:'col',x:x+24,y:cy+s*4.6,w:1.5,l:1.5,h:mid-.9,block:true,mat:'stone',g:ground(seed,x+24,cy+s*4.6)})
   }
@@ -237,6 +241,9 @@ const bez=(p,n)=>{const o=[];for(let k=0;k<=n;k++){const t=k/n,s=1-t;o.push([0,1
 // the patterns in chunk (i, j), in its own coordinates (0-48): {lines:[{pts, w, bulb}], rb:[corners]} or null
 export function overlays(seed,i,j){
  if(skyBlock(seed,i,j))return null
+ // (the coast south of the start: only its road, from the chunks at its ends - breakwater.js)
+ if(coastChunk(i,j))return bwOverlay(seed,i,j)
+ if(soundChunk(i,j))return null
  const lines=[],d=diag(seed,i,j),c=crescent(seed,i,j),rb=[]
  // A seeded pass through a three-block district. The middle bend returns
  // to the ridge, connecting at the same junction as the next section.

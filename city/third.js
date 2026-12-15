@@ -71,9 +71,10 @@ const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.
 // 2D one: an alpha under 1 lets that show through - waterOf)
 const keepAlpha=m=>Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
 // the far relief's colours (far): water, then each kind of place, the streets round a chunk's edge darker
-const FAR_WATER=new Set(['Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
+const FAR_WATER=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
 function farColour(seed,z,i,j,edge){
- if(z==='Open ocean')return edge?'#e8d29a':'#2fa0cf'
+ if(z==='Open ocean'||z==='The Sound')return edge?'#e8d29a':'#2fa0cf'
+ if(z==='Breakwater')return edge?'#6c6e7b':'#86b664'
  if(z==='Lava river')return '#ff6a2a'
  if(z==='Chocolate river')return '#7a4a2a'
  if(z==='Frozen lake'||z==='Frozen river')return '#cfe8f2'
@@ -82,7 +83,7 @@ function farColour(seed,z,i,j,edge){
  const bio=biomeAt(seed,i,j)
  return {desert:'#e9c98f',snow:'#eef3f7',volcano:'#5a4646',candy:'#f2b2cf',military:'#8a9070',medieval:'#7fae5f',windmill:'#9ccf6a'}[bio]||(['Orchards','Pine forest','The Heights','Fields'].includes(z)?'#6fae5a':z==='Dry lake'||z==='Airport'?'#d8c08a':'#9aa0ab')
 }
-const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch']
+const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
@@ -216,7 +217,17 @@ export class Third{
    s.scale.set(2.6,2.6,1);s.position.set(o.x,this.gnd(o.x,o.y)+o.base+o.z,-o.y);group.add(s)
   }
   this.scene.add(group)
-  e={group,items,ver,signals,turning};this.chunks.set(b.id,e);return e
+  // a lighthouse's beam (breakwater.js): two long faint fans of light from its lantern, sweeping round (sync)
+  const beams=[]
+  for(const o of b.items)if(o.type==='beacon'&&o.beam&&!o.gone){
+   if(!this.beamGeo){const g=new T.BufferGeometry(),p=[];for(const s of [0,Math.PI]){const a=s-.07,c=s+.07;p.push(0,0,0,Math.sin(a)*170,-7,Math.cos(a)*170,Math.sin(c)*170,-7,Math.cos(c)*170, 0,0,0,Math.sin(s)*170,-7.6,Math.cos(s)*170,Math.sin(s)*170,-5.4,Math.cos(s)*170)}
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));this.beamGeo=g
+    this.beamMat=new T.MeshBasicMaterial({color:0xfff0b0,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide,fog:true});keepAlpha(this.beamMat)}
+   const s=new T.Mesh(this.beamGeo,this.beamMat);s.position.set(o.x,this.gnd(o.x,o.y)+14.85,-o.y);group.add(s);beams.push(s)
+   const lamp=new T.Sprite(this.lampMat||(this.lampMat=new T.SpriteMaterial({map:glowOf('lamp'),transparent:true,depthWrite:false,opacity:.75})));lamp.scale.set(7,7,1);lamp.position.copy(s.position);group.add(lamp)
+  }
+  if(b.bw)this.bwUsed(b)
+  e={group,items,ver,signals,turning,beams,gkey:b.bw?b.key:null};this.chunks.set(b.id,e);return e
  }
  // the shadows of a chunk's things, as the 2D view casts them (scene.js): each footprint stretched away from the sun by
  // its height, a round shadow under a tree's crown, a soft dark spot under a big building, an oval under cash
@@ -252,6 +263,15 @@ export class Third{
  }
  // what changed on a chunk since it was built: things broken, things knocked somewhere else
  ver(b){let n=b.items.length*100003;for(const o of b.items)n+=(o.gone?1:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
+ // (the coast's ground tiles are each its own - breakwater.js: the oldest not in use let go past 60 of them)
+ bwUsed(b){
+  const q=this.bwKeys??=[];const k=b.key,at=q.indexOf(k);if(at>=0)q.splice(at,1);q.push(k)
+  while(q.length>60){
+   const live=new Set([...this.chunks.values()].map(e=>e.gkey).filter(Boolean));live.add(k)
+   const old=q.find(x=>!live.has(x));if(!old)break
+   q.splice(q.indexOf(old),1);const tex=this.grounds.get(old);if(tex){tex.dispose();this.grounds.delete(old)}
+  }
+ }
  groundOf(b){
   const key=(b.key||b.zone)+(b.coast?'c':'')+(b.rural?'r':'')
   let tex=this.grounds.get(key)
@@ -384,7 +404,7 @@ void main(){
  }
  sync(g,t,f=g.p,reach=150){
   this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
-  for(const e of this.chunks.values())for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail
+  for(const e of this.chunks.values()){for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail;for(const s of e.beams||[])s.rotation.y=t*.75}
   this.streets??=new Streets(this.scene)
   this.streets.draw(g,f)
   this.marks(g,t)

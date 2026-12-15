@@ -2,6 +2,7 @@ import {skyX} from './region.js'
 import {B} from './world.js'
 import {overlays,expressway,expresswayEW} from './roads.js'
 import {ground} from './terrain.js'
+import {inner} from './breakwater.js'
 
 const directions=[[0,1],[1,0],[0,-1],[-1,0]]
 const key=([x,y])=>x+','+y
@@ -13,7 +14,7 @@ export function exits(world,x,y) {
   const edges=[]
   for(const [dir,[dx,dy]] of directions.entries()){
     const surface=world.surface(x+24*dx,y+24*dy)
-    if(surface!=='road'&&surface!=='bridge')continue
+    if(surface!=='road'&&surface!=='bridge'||inner(x+24*dx,y+24*dy))continue
     const end=[x+dx*B,y+dy*B]
     edges.push({dir,end,path:[end],cost:B})
   }

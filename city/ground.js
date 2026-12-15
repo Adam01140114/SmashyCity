@@ -1,6 +1,8 @@
 import {paintOver} from './roads.js'
 import {paintGorge} from './canyon.js'
 import {rng} from './physics.js'
+import {plan,AREA} from './breakwater.js'
+import {ground as groundH} from './terrain.js'
 // a lake chunk: open water, and on the lake's outer sides the road round it, a curb, the beach, the shallows
 function lakeGround(c,lot,detail,rect,r){
  const {ci,cj,island}=lot.lake
@@ -173,9 +175,66 @@ function medGround(c,lot,detail,rect,r){
  if(lot.key.endsWith('m')){rect(9,9,30,30,'#b8b0a0');for(let k=0;k<10;k++)rect(9,9+k*3,30,.1,'#a39b8c')}
  if(z==='River'){rect(13,6.6,22,34.8,'#7fb85a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
 }
+// the coast south of the start (breakwater.js): its land worked out cell by cell (0.67 m) from the same shores and
+// heights it's built from - the harbour's water, the foam at its edge, the beach, the quay and the promenade, the
+// breakwater's stones, the cliffs' rock, grass - then its roads drawn over that, and the edge streets round it
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]
+const BWC={deep:hex('#1384ad'),mid:hex('#1aaecb'),shallow:hex('#36c3cf'),foam:hex('#d3fff4'),sand:hex('#ffdf9b'),wet:hex('#e9c98c'),quay:hex('#b9b2a4'),walk:hex('#d9d1c2'),
+ stone:hex('#9c9486'),rock:hex('#8d8072'),grass:hex('#88bd66'),dry:hex('#a3b86a'),dark:hex('#6f9e52')}
+let bwCell=null
+function bwGround(c,lot,detail,rect,r){
+ const seed=lot.seed,P=plan(seed),N=72,cs=48/N,img=new ImageData(N,N),d=img.data,M=P.market
+ for(let py=0;py<N;py++)for(let px=0;px<N;px++){
+  const x=lot.x+(px+.5)*cs,y=lot.y+(py+.5)*cs,dx=P.side>0?x:48-x,s=P.sea(dx,y),h=groundH(seed,x,y)
+  let col
+  if(s>-.5&&h<.32)col=s<.8?BWC.foam:s<4?BWC.shallow:s<14?BWC.mid:BWC.deep
+  else if(P.onJetty(dx,y))col=BWC.stone
+  else{
+   const quay=y>-600&&y>P.yN(dx)-4||dx>M.x0-30&&y<-930
+   const sl=Math.hypot(groundH(seed,x+.7,y)-groundH(seed,x-.7,y),groundH(seed,x,y+.7)-groundH(seed,x,y-.7))/1.4
+   if(quay&&s>-2.2)col=BWC.quay
+   else if(quay&&s>-8.5)col=BWC.walk
+   else if(h<2.7&&s>-14&&!quay)col=s>-3?BWC.wet:BWC.sand
+   else if(sl>.55)col=BWC.rock
+   else{const n=Math.sin(x*.31+y*.17)*Math.cos(y*.23-x*.11);col=h>12?BWC.dry:n>.55?BWC.dark:BWC.grass}
+  }
+  const k=(py*N+px)*4;d[k]=col[0];d[k+1]=col[1];d[k+2]=col[2];d[k+3]=255
+ }
+ const el=bwCell||(bwCell=document.createElement('canvas'));el.width=el.height=N;el.getContext('2d').putImageData(img,0,0)
+ c.save();c.imageSmoothingEnabled=true;c.drawImage(el,-.25,-.25,48.5,48.5);c.restore()
+ // the market's paving
+ const wx=q=>P.world(q)-lot.x
+ {const a=wx(M.x0),b=wx(M.x1),u0=Math.min(a,b),u1=Math.max(a,b);if(u1>-1&&u0<49){rect(u0,M.y0-lot.y,u1-u0,M.y1-M.y0,'#b8b0a0');for(let k=0;k<8;k++)rect(u0,M.y0-lot.y+k*4,u1-u0,.08,'#a39b8c')}}
+ // the roads: kerbs, then the asphalt (or the gravel), then the lines - only the stretch of each near this chunk
+ const near=new Map
+ for(const [rd,k] of P.buckets.get((P.side>0?lot.i:-lot.i)+','+lot.j)||[]){if(rd.deck)continue;const m=near.get(rd)||[1e9,-1];near.set(rd,[Math.min(m[0],k),Math.max(m[1],k)])}
+ const path=(pts,off=0)=>{c.beginPath();pts.forEach((p,k)=>{let [x,y]=p;if(off){const a=pts[Math.max(0,k-1)],b=pts[Math.min(pts.length-1,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;x+=-(b[1]-a[1])/l*off;y+=(b[0]-a[0])/l*off}k?c.lineTo(x,y):c.moveTo(x,y)})}
+ c.save();c.lineJoin='round';c.lineCap='round'
+ const segs=[...near].map(([rd,[k0,k1]])=>[rd,rd.pts.slice(Math.max(0,k0-3),k1+5).map(([x,y])=>[P.world(x)-lot.x,y-lot.y])])
+ for(const [rd,pts] of segs){c.strokeStyle=rd.kind==='gravel'?'#9c8a66':'#d5cbbc';c.lineWidth=rd.w+(rd.kind==='gravel'?.6:1.1);path(pts);c.stroke()}
+ for(const [rd,pts] of segs){c.strokeStyle=rd.kind==='gravel'?'#b9a57c':'#5e6170';c.lineWidth=rd.w;path(pts);c.stroke()}
+ c.lineCap='butt'
+ for(const [rd,pts] of segs){
+  if(rd.kind==='gravel'){c.strokeStyle='#a8946c';c.lineWidth=.5;for(const o of [-1.1,1.1]){path(pts,o);c.stroke()};continue}
+  if(rd.name==='lookout'){c.strokeStyle='#f4efdd';c.lineWidth=.12;c.setLineDash([.6,1.6]);path(pts,-1.4);c.stroke();c.setLineDash([]);continue}
+  c.strokeStyle='#f4efdd';c.lineWidth=.14;for(const o of [-(rd.w/2-.45),rd.w/2-.45]){path(pts,o);c.stroke()}
+  c.strokeStyle='#ffd568';c.lineWidth=.17;if(rd.name==='main'){for(const o of [-.14,.14]){path(pts,o);c.stroke()}}else{c.setLineDash([2.8,1.8]);path(pts);c.stroke();c.setLineDash([])}
+ }
+ c.restore()
+ // the edge streets round the coast (the town's streets end at them)
+ const {i0,i1,j1}=AREA,band=[]
+ if(lot.j===j1)band.push('n');if(lot.i===i0)band.push('w');if(lot.i===i1)band.push('e')
+ for(const sd of band){
+  if(sd==='n'){rect(-.12,41.4,48.24,6.72,'#66697a');rect(-.12,41.27,48.24,.4,'#d5cbbc');for(let k=0;k<9;k++)rect(8.7+k*3.565,47.83,2.08,.22,'#ffd35c')}
+  if(sd==='w'){rect(-.12,-.12,6.72,48.24,'#66697a');rect(6.33,-.12,.4,48.24,'#d5cbbc');for(let k=0;k<9;k++)rect(-.05,8.7+k*3.565,.22,2.08,'#ffd35c')}
+  if(sd==='e'){rect(41.4,-.12,6.72,48.24,'#66697a');rect(41.27,-.12,.4,48.24,'#d5cbbc');for(let k=0;k<9;k++)rect(47.83,8.7+k*3.565,.22,2.08,'#ffd35c')}
+ }
+ if(detail)for(let k=0;k<70;k++){const x=r()*48,y=r()*48,dx=P.side>0?lot.x+x:48-lot.x-x;if(P.sea(dx,lot.y+y)>-1)continue;rect(x,y,.14+r()*.28,.1+r()*.1,r()<.4?'#fffbbd55':'#52494920')}
+}
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ if(lot.bw)return bwGround(c,lot,detail,rect,r)
  if(lot.lake)return lakeGround(c,lot,detail,rect,r)
  if(lot.apt)return aptGround(c,lot,detail,rect,r)
  if(lot.desert)return desertGround(c,lot,detail,rect,r)

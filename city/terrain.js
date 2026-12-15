@@ -31,7 +31,7 @@ export const TERRAIN={
  detailFrom:14,    // off-road detail fully in by this far from the chunk edge
  blend:[.3,.7],    // profiles blend over this part of the way between two region centres
 }
-const WATERY=new Set(['Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','Lava river','Chocolate river','River','Frozen river','Frozen lake','Oasis'])
+const WATERY=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','Lava river','Chocolate river','River','Frozen river','Frozen lake','Oasis'])
 
 // value noise: smooth, -1..1, one random value per whole-number lattice point
 const rnd=(s,i,j)=>{let h=Math.imul(s^Math.imul(i,374761393)^Math.imul(j,668265263),1274126177);h^=h>>>13;h=Math.imul(h,1103515245);return((h^h>>>16)>>>0)/4294967296}
@@ -105,7 +105,18 @@ function hillOf(seed,bx,by){
 }
 export const hillAt=(seed,ci,cj)=>hillOf(seed,Math.floor(ci/3),Math.floor(cj/3))
 import {relief} from './region.js'
+import {coastChunk,soundChunk,bwHeight,useBase} from './breakwater.js'
+// the height at (x, y): the coast south of the start (breakwater.js) works its own out from the town's round it; the
+// sound beyond it is all water
 export function height(seed,x,y){
+ const ci=Math.floor(x/B),cj=Math.floor(y/B)
+ if(soundChunk(ci,cj))return 0
+ const h=baseHeight(seed,x,y)
+ return coastChunk(ci,cj)?bwHeight(seed,x,y,h):h
+}
+useBase((seed,x,y)=>baseHeight(seed,x,y))
+// the ground before any mountain, hill or gorge on it (mountain.js lays its road on this: under)
+export function under(seed,x,y){
  // the four nearest region centres' biomes, blended
  const R=REG*B,fx=x/R-.5,fy=y/R-.5,i=Math.floor(fx),j=Math.floor(fy)
  const tx=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fx-i),ty=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fy-j)
@@ -123,10 +134,14 @@ export function height(seed,x,y){
  //  a beach ocean, the bay, a lake, a canal - over CLIFF_OFF chunks, so that stays at sea level with no wall up to it)
  let cl=cliffHeight(seed,x,y)
  if(cl>0){const e=dry2(seed,ci,cj)*(1-u)*(1-v)+dry2(seed,ci+1,cj)*u*(1-v)+dry2(seed,ci,cj+1)*(1-u)*v+dry2(seed,ci+1,cj+1)*u*v,f=Math.min(1,e/CLIFF_OFF);cl*=f*f*(3-2*f)}
- const m=Math.min(1,d/S),out=(h+relief(seed,x,y))*m*m*(3-2*m)+cl
+ const m=Math.min(1,d/S)
+ return (h+relief(seed,x,y))*m*m*(3-2*m)+cl
+}
+function baseHeight(seed,x,y){
+ const out=under(seed,x,y),ci=Math.floor(x/B),cj=Math.floor(y/B)
  // a mountain (mountain.js): the peak, its tunnel's cutting, its road's bench
  const M=massif(seed,ci,cj)
- if(M)return mtnHeight(M,x,y,out)
+ if(M)return mtnHeight(M,x,y,out,seed)
  // (The Heights - a hill of its own, its streets steep as San Francisco's, a crest to fly off at the top: hillOf)
  const hl=hillOf(seed,Math.floor(ci/3),Math.floor(cj/3))
  if(hl){const d=Math.hypot((x-hl.x)/hl.rx,(y-hl.y)/hl.ry);if(d<1)return out+hl.top*(1-d*d)**2}

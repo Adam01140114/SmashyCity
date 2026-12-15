@@ -1,3 +1,4 @@
+import {AREA,X0,X1,Y0,Y1,bwWater,bwLines} from './breakwater.js'
 import {locator} from './locator.js'
 import {U,V,Model,big,prop,white,siren,sails} from './models.js'
 import {smooth,clamp} from './physics.js'
@@ -275,7 +276,11 @@ export class City{
   const c=el.getContext('2d'),sz=el.width,s=sz/138,p=focus||g.p
   c.resetTransform();c.fillStyle='#364350';c.fillRect(0,0,sz,sz)
   c.setTransform(U*s,V*s,V*s,-U*s,sz/2,sz/2);c.translate(-p.x,-p.y)
+  let bw=false
   for(let b of g.world.chunks.values()){
+   // (the coast south of the start - breakwater.js: no grid of streets, only its edge ones; its water and its
+   //  roads drawn over it all, below)
+   if(b.bw){bw=true;const e=AREA;c.fillStyle=b.radar;c.fillRect(b.x+(b.i===e.i0?5:-.5),b.y-.5,49-(b.i===e.i0?5.5:0)-(b.i===e.i1?5.5:0),49-(b.j===e.j1?5.5:0));continue}
    c.fillStyle=b.radar||(b.rural?'#43685b':'#5b6270');c.fillRect(b.x+5,b.y+5,38,38)
    if(b.pond){c.fillStyle=b.volc?'#e86a2a':'#3996bd';c.beginPath();c.arc(b.x+24,b.y+24,11,0,PI*2);c.fill()}
    for(const o of b.items)if(o.type==='pyramid'||o.type==='minipyramid'){c.fillStyle='#d8b26a';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
@@ -283,8 +288,12 @@ export class City{
    if(b.lake){const L=b.lake;c.fillStyle='#3996bd';c.fillRect(b.x+(L.ci===0?13:0),b.y+(L.cj===0?13:0),48-(L.ci===0?13:0)-(L.ci===2?13:0),48-(L.cj===0?13:0)-(L.cj===2?13:0))}
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}
   }
+  if(bw){
+   c.drawImage(bwWater(g.seed),X0,Y0,X1-X0,Y1-Y0);c.lineJoin='round'
+   for(const L of bwLines(g.seed)){c.strokeStyle=L.deck?'#7a5a3a':'#364350';c.lineWidth=L.w;c.beginPath();L.pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}
+  }
   for(const b of g.world.chunks.values())for(const line of b.over?.lines||[]){
-   if(!line.scenic&&!line.avenue)continue
+   if(!line.scenic&&!line.avenue||line.bw)continue
    c.strokeStyle='#364350';c.lineWidth=8;c.beginPath()
    line.pts.forEach(([x,y],i)=>i?c.lineTo(b.x+x,b.y+y):c.moveTo(b.x+x,b.y+y))
    c.stroke()

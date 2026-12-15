@@ -1,3 +1,4 @@
+import {clock} from './breakwater.js'
 import {City,POVS} from './scene.js'
 import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
@@ -18,6 +19,8 @@ const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 // the driving view: 3D (city/third.js drive - PROGRESS-LOOP.md), or the classic 2D painter (Settings, or ?view3d=0)
 const VIEW3D=new URLSearchParams(location.search).get('view3d')
+// (?seed=N: that world every run, not a new one each time - for sharing a world, and for the tests)
+const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
@@ -114,7 +117,7 @@ function mix(){
   if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
   if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
  }
- audio.update({v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?Math.min(p.drift/4,1.95):0})
+ audio.update({v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?Math.min(p.drift/4,1.95):0,echo:g.region==='Headland tunnel'})
  siren??=voice('sine',600)
  let d=g.traffic.cops.reduce((d,a)=>Math.min(d,distance(a,p)),68)
  siren.vol.setTargetAtTime(.063*clamp(1-d/62,0,1),now,.13)
@@ -183,6 +186,8 @@ function events(kind,d){
   if(kind==='tankfire'){note(60,.55,.22,0,'sawtooth',28);note(150,.2,.12,0,'square',50)}
   if(kind==='boom'){const k=.35+.65*(d.force||.5);note(70,1.1,.34*k,0,'sawtooth',24);note(120,.6,.22*k,0,'square',30);note(1900,.35,.05*k,.05,'square',300);audio.fx('hit',{force:k})}
   if(kind==='engine'){note(220,.5,.12,0,'sawtooth',60)}
+  // (the ferry leaving - breakwater.js: two deep notes, long)
+  if(kind==='horn'){note(98,1.6,.07,0,'sawtooth',96);note(131,1.6,.05,0,'sawtooth',128)}
   if(kind==='exit'||kind==='enter'){note(240,.08,.08,0,'square',300);note(160,.1,.07,.07,'square',140)}
  }catch{}
 }
@@ -246,6 +251,7 @@ function newWorld(){
  const draw=crypto.getRandomValues(new Uint32Array(1))[0]
  prefs.seed=1+((g.seed+draw%9999998)%9999999)
  if(prefs.seed===g.seed)prefs.seed=g.seed%9999999+1
+ if(PIN)prefs.seed=PIN
  $('seed').value=prefs.seed
  save()
  play(true)
@@ -788,9 +794,11 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- const sprint=g.skyRun
- card.hidden=(!sprint.index&&(!race.index||race.done))||!!g.end||!!mine().walker
- if(!card.hidden&&sprint.index){
+ const sprint=g.skyRun,coast=g.bwRun
+ card.hidden=(!sprint.index&&!coast?.on&&(!race.index||race.done))||!!g.end||!!mine().walker
+ if(!card.hidden&&coast?.on&&!sprint.index){
+  put('circuit','Breakwater Run  ·  '+clock(g.t-coast.t0)+(coast.best?'  ·  Best '+clock(coast.best):''))
+ }else if(!card.hidden&&sprint.index){
   put('circuit','Skyway  ·  '+sprint.index+'/5  ·  '+Math.max(0,sprint.until-g.t).toFixed(1)+'s'+(sprint.best?'  ·  Best '+sprint.best.toFixed(2)+'s':''))
  }else if(!card.hidden){
   const [x,y]=race.gates[race.index],body=focus(mine())

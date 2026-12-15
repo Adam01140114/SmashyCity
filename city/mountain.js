@@ -9,6 +9,7 @@
 // summit); world.js calls it a 'Mountain' zone; this file makes its items, its road (an overlay, roads.js) and which
 // of its chunk's edges are still streets.
 import {B,mod,zone} from './world.js'
+import {under} from './terrain.js'
 const R=72,cache=new Map
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
 const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
@@ -47,17 +48,38 @@ function onRoad(M,x,y){
  }
  return [bd,bh]
 }
+// the serpentine's own heights (absolute), worked out once: up from the street to the summit evenly - over the ground
+// it's on, which may itself fall away (toward water: terrain.js), so kept to 15% a metre at most; ends where they are
+function climb(M,seed){
+ if(M.H)return M.H
+ const n=M.pts.length,H=M.pts.map(([x,y],k)=>under(seed,x,y)+M.L[k]/M.len*M.top),d=k=>M.L[k]-M.L[k-1]||.01
+ for(let it=0;it<80;it++){let ch=0
+  for(let k=1;k<n-1;k++){const v=Math.min(H[k-1]+.15*d(k),Math.max(H[k-1]-.15*d(k),H[k]));ch+=Math.abs(v-H[k]);H[k]=v}
+  for(let k=n-2;k>0;k--){const v=Math.min(H[k+1]+.15*d(k+1),Math.max(H[k+1]-.15*d(k+1),H[k]));ch+=Math.abs(v-H[k]);H[k]=v}
+  if(ch<.005)break}
+ return M.H=H
+}
+// the road's nearest point to (x, y), and its height there (absolute: climb)
+function onRoadAt(M,seed,x,y){
+ const H=climb(M,seed);let bd=1e9,bh=0
+ for(let k=1;k<M.pts.length;k++){
+  const [ax,ay]=M.pts[k-1],[bx,by]=M.pts[k],dx=bx-ax,dy=by-ay,q=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/q)),d=Math.hypot(x-ax-t*dx,y-ay-t*dy)
+  if(d<bd){bd=d;bh=H[k-1]+t*(H[k]-H[k-1])}
+ }
+ return [bd,bh]
+}
 // the mountain's own height at (x, y) above the ground it stands on (before the cuttings)
 const peak=(M,x,y)=>{const dx=x-M.xc,dy=y-M.yc,d=Math.hypot(dx,dy)/R;return d<1?M.Hm*(1-d*d)**2*(1+.1*Math.sin(dx*.11+dy*.07)*Math.cos(dy*.09-dx*.05)):0}
 // terrain.js: the height with the mountain (base: the ground's height without it)
-export function mtnHeight(M,x,y,base){
+export function mtnHeight(M,x,y,base,seed){
  // (nothing of it on the streets round its foot: they keep level, no step where the area ends)
  const edge=Math.min(x-M.x0,M.x0+3*B-x,y-M.y0,M.y0+3*B-y)
  let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))*sm((edge-6.6)/4)
  // the tunnel's cutting: down to the street all along its line (the roof pieces cover the deep part)
  const tx=Math.abs(x-M.xt);if(tx<10.5)m*=sm((tx-6.8)/3.7)
  // the serpentine's bench: the road at its own height, the slope blended back over 5 m
- const [d,h]=onRoad(M,x,y);if(d<10){const t=sm((d-4.2)/5.5);m=h*(1-t)+m*t}
+ if(seed==null){const [d,h]=onRoad(M,x,y);if(d<10){const t=sm((d-4.2)/5.5);m=h*(1-t)+m*t}}
+ else{const [d,h]=onRoadAt(M,seed,x,y);if(d<10){const t=sm((d-4.2)/5.5);m=(h-base)*(1-t)+m*t}}
  return base+m
 }
 // which of chunk (i, j)'s edges are still streets (s, e, n, w): the area's outside edges and the tunnel's line

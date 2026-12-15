@@ -7,7 +7,8 @@ const H = require('./harness');
 let fails = 0;
 const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + name + (info !== undefined ? ' ' + JSON.stringify(info) : '')); if (!ok) fails++; };
 (async () => {
-  const t = await H.start(); const page = t.page, ev = (f, ...a) => page.evaluate(f, ...a);
+  // (one world every run - the game makes a new one each time you play from the crew screen: ?seed pins it)
+  const t = await H.start({ query: '?seed=413' }); const page = t.page, ev = (f, ...a) => page.evaluate(f, ...a);
   try {
     await H.sleep(1000);
     console.log('The crew screen');
@@ -120,15 +121,18 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; });
     const spots = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, out = {};
       for (let r = 0; r < 40; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        if (['Breakwater', 'The Sound'].includes(W.zone(g.seed, i, j))) continue;
         for (const o of W.generate(g.seed, i, j).items) if (o.type === 'vehicle' && !out[o.model]) out[o.model] = { x: o.x, y: o.y }; }
       return out; });
     check('the world has somewhere each of them waits (kerbs, docks, helipads, the airstrip)', ['moto', 'boat', 'heli', 'plane'].every((m) => spots[m]), spots);
     for (const [model, hold, goal] of [['moto', 2000, (s) => s.v > 15], ['boat', 2500, (s) => s.v > 10], ['heli', 2500, (s) => s.z > 8], ['plane', 6000, (s) => s.z > 3]]) {
       const s = spots[model]; if (!s) continue;
       await ev((s) => { const q = window.SC.g.players[0]; if (q.walker) { q.walker.x = s.x + 3; q.walker.y = s.y; } }, s); await H.sleep(900);
-      const id = await ev((m) => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.model === m && c.parked); if (!a || !w) return null; w.x = a.x - 2.8; w.y = a.y; return a.id; }, model);
+      const id = await ev((m) => { const g = window.SC.g, w = g.players[0].walker, a = w && g.cars.filter((c) => c.model === m && c.parked).sort((p, q) => Math.hypot(p.x - w.x, p.y - w.y) - Math.hypot(q.x - w.x, q.y - w.y))[0]; if (!a || !w) return null; w.x = a.x - 2.8; w.y = a.y; return a.id; }, model);
       await page.keyboard.press('KeyE'); await H.sleep(300);
       const inIt = await ev((id) => window.SC.g.players[0].car?.id === id, id);
+      // (the way ahead clear of traffic: one pulling out in front stopped the motorbike short)
+      await ev(() => { const g = window.SC.g, a = g.players[0].car; if (a) g.cars = g.cars.filter((c) => c.who !== 'traffic' || Math.hypot(c.x - a.x, c.y - a.y) > 70); });
       await page.keyboard.down('KeyW'); await H.sleep(hold);
       const st = await ev(() => { const a = window.SC.g.players[0].car; return a ? { v: a.v, z: a.z } : { v: 0, z: 0 }; });
       await page.keyboard.up('KeyW'); await H.shot(page, 'test-' + model);
@@ -150,7 +154,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     // in a boat with the police after you: police boats come out on the water, keep to it, close in and shoot your boat
     if (spots.boat) {
       await ev((s) => { const q = window.SC.g.players[0]; if (q.walker) { q.walker.x = s.x + 3; q.walker.y = s.y; q.walker.gx = undefined; } }, spots.boat); await H.sleep(900);
-      await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.model === 'boat' && c.parked); if (a && w) { w.x = a.x - 2.8; w.y = a.y; } });
+      await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = w && g.cars.filter((c) => c.model === 'boat' && c.parked).sort((p, q) => Math.hypot(p.x - w.x, p.y - w.y) - Math.hypot(q.x - w.x, q.y - w.y))[0]; if (a && w) { w.x = a.x - 2.8; w.y = a.y; } });
       await page.keyboard.press('KeyE'); await H.sleep(400);
       const pb0 = await ev(() => { const g = window.SC.g, a = g.players[0].car; if (!a || a.model !== 'boat') return null;
         // (out in the middle of the water, still; three stars; a police boat due now)
@@ -257,9 +261,9 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await page.keyboard.up('KeyW');
     check('...swimming: the front crawl (lying forward in the water, the arms windmilling, the gun put away)', swp.lie < -.8 && swp.arms && swp.stroke && !swp.gun && swp.water, swp);
     const skiAt = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g;
-      for (let r = 0; r < 20; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for (const o of W.generate(g.seed, i, j).items) if (o.type === 'vehicle' && o.model === 'jetski') return { x: o.x, y: o.y }; } return null; });
+      for (let r = 0; r < 20; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r || ['Breakwater', 'The Sound'].includes(W.zone(g.seed, i, j))) continue; for (const o of W.generate(g.seed, i, j).items) if (o.type === 'vehicle' && o.model === 'jetski') return { x: o.x, y: o.y }; } return null; });
     await ev((s) => { const w = window.SC.g.players[0].walker; if (w && s) { w.x = s.x + 2.5; w.y = s.y; } }, skiAt); await H.sleep(900);
-    await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.model === 'jetski' && c.parked); if (a && w) { w.x = a.x - 2; w.y = a.y; } });
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = w && g.cars.filter((c) => c.model === 'jetski' && c.parked).sort((p, q) => Math.hypot(p.x - w.x, p.y - w.y) - Math.hypot(q.x - w.x, q.y - w.y))[0]; if (a && w) { w.x = a.x - 2; w.y = a.y; } });
     await page.keyboard.press('KeyE'); await H.sleep(300); await page.keyboard.down('KeyW'); await H.sleep(1800); await page.keyboard.up('KeyW');
     const ski = await ev(() => { const a = window.SC.g.players[0].car; return a ? { model: a.model, v: a.v, surf: a.surface } : null; });
     check('a jet ski: swim or walk up to one, E, and away across the water', ski && ski.model === 'jetski' && ski.v > 12, ski);
@@ -364,7 +368,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await ev(() => { const x = window.__pads[0].buttons[10]; x.pressed = false; x.value = 0; }); };
     await holdL3(); await H.sleep(400);
     const spr = await ev(() => { const w = window.SC.g.players[0].walker; return { v: +w.v.toFixed(1), sprint: w.sprint, stam: +w.stam.toFixed(1), tip: document.querySelector('#phud0 small').textContent, bar: !document.querySelector('#phud0 u').hidden, k: +document.querySelector('#phud0 u i').style.transform.replace(/[^0-9.]/g, '') }; });
-    check('on foot you run at 8.5 m/s (Soto 1.3x), and L3 sprints at 1.7 times that, off a stamina bar always on screen', run1 > 10 && run1 < 12 && full.shown && /STAMINA/.test(full.label) && spr.sprint && spr.v > run1 * 1.55 && spr.v < run1 * 1.9 && spr.stam < 30 && spr.k < 1 && /^Sprinting$/.test(spr.tip) && spr.bar, { run1, full, ...spr });
+    check('on foot you run at 12.75 m/s (Soto 1.3x), and L3 sprints at 1.7 times that, off a stamina bar always on screen', run1 > 15.5 && run1 < 17.7 && full.shown && /STAMINA/.test(full.label) && spr.sprint && spr.v > run1 * 1.55 && spr.v < run1 * 1.9 && spr.stam < 30 && spr.k < 1 && /^Sprinting$/.test(spr.tip) && spr.bar, { run1, full, ...spr });
     await ev(() => { window.SC.g.players[0].walker.stam = 20; }); await H.sleep(200);
     await tap(10); const s0 = await ev(() => window.SC.g.players[0].walker.stam); await H.sleep(800);
     const fill = await ev(() => { const w = window.SC.g.players[0].walker; return { sprint: w.sprint, stam: +w.stam.toFixed(2), v: +w.v.toFixed(1) }; });
@@ -425,7 +429,8 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await H.sleep(3500);
     const st = await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id); return a ? { v: +a.v.toFixed(2), who: a.who } : null; }, sh.id);
     check('...it swerves off and rolls to a stop, empty', st && st.v < 1 && st.who === 'parked', st);
-    await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id), w = window.SC.g.players[0].walker; if (a && w) { w.x = a.x + 2.5; w.y = a.y; } }, sh.id);
+    // (nothing else by it to get into instead: E takes the nearest)
+    await ev((id) => { const g = window.SC.g, a = g.cars.find((c) => c.id === id), w = g.players[0].walker; if (a && w) { w.x = a.x + 2.5; w.y = a.y; g.cars = g.cars.filter((c) => c === a || Math.hypot(c.x - a.x, c.y - a.y) > 12); } }, sh.id);
     await H.sleep(300); await page.keyboard.press('KeyE'); await H.sleep(500);
     check('...and you can take it', await ev((id) => window.SC.g.players[0].car?.id === id, sh.id));
 
@@ -460,7 +465,8 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
         setTimeout(() => { clearInterval(iv); c.think = 0; res({ x: Math.round(c.x), z: +c.z.toFixed(2), hit: g.cars.indexOf(c) >= 0 && c.hp }); }, 2700); }));
       check('...and a car on the cross street drives on under it', under.x > 226 && under.z < .2, under);
       // wanted, up there: the police come along the deck after you
-      await ev(() => { const g = window.SC.g, p = g.players[0].car; Object.assign(p, { x: 218, y: 390, a: 0, vx: 0, vy: 0, v: 0, z: 7, vz: 0, gx: undefined }); g.level = 3; g.heat = 120; });
+      // (far enough from its north end to stay up there - it ends short of a lake: roads.js)
+      await ev((r) => { const g = window.SC.g, p = g.players[0].car; Object.assign(p, { x: 218, y: Math.min(390, (r.j1 - 6) * 48), a: 0, vx: 0, vy: 0, v: 0, z: 7, vz: 0, gx: undefined }); g.level = 3; g.heat = 120; }, gen.run);
       await page.keyboard.down('KeyW');
       let cops = 0; for (let k = 0; k < 20 && !cops; k++) { await H.sleep(400); cops = await ev(() => window.SC.g.cars.filter((c) => c.who === 'police' && c.hp > 0 && c.z > 3 && c.deck).length); }
       await page.keyboard.up('KeyW');
@@ -627,12 +633,13 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       if (sky) {
         await ev((b) => { const g = window.SC.g, w = g.players[0].walker; Object.assign(w, { x: b.x, y: b.y - b.l / 2 - .8, vx: 0, vy: 0, z: 0, gx: undefined }); w.hp = w.maxHp; }, sky); await H.sleep(1500);
         await page.keyboard.press('KeyE'); await H.sleep(500);
-        await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside; Object.assign(w, { x: r.lift.x, y: r.lift.y - .4, vx: 0, vy: 0 }); }); await H.sleep(400);
+        // (put by the lift on the floor's own height there - the ground under a tower isn't always level)
+        await ev(async () => { const T = await import('./city/terrain.js'), g = window.SC.g, w = g.players[0].walker, r = w.inside, x = r.lift.x, y = r.lift.y - .4; Object.assign(w, { x, y, vx: 0, vy: 0, gx: undefined }); w.z = w.floor = r.FA - T.ground(g.seed, x, y); }); await H.sleep(400);
         const tipLift = await ev(() => [...document.querySelectorAll('small')].map((e) => e.textContent).join('|'));
         await page.keyboard.press('KeyE'); await H.sleep(500);
         const lv = await ev(() => { const r = window.SC.g.players[0].walker.inside; return r?.tower && { level: r.tower.level, top: r.tower.top }; });
         check('a skyscraper downtown: in its lobby, "take the lift to the top floor" - and up you go', /lift to the top floor/.test(tipLift) && lv && lv.level === lv.top && lv.top >= 4, { lv });
-        await ev(() => { const w = window.SC.g.players[0].walker, r = w.inside; Object.assign(w, { x: r.up.x - .6, y: r.up.y - .5, vx: 0, vy: 0 }); }); await H.sleep(400);
+        await ev(async () => { const T = await import('./city/terrain.js'), g = window.SC.g, w = g.players[0].walker, r = w.inside, x = r.up.x - .6, y = r.up.y - .5; Object.assign(w, { x, y, vx: 0, vy: 0, gx: undefined }); w.z = w.floor = r.FA - T.ground(g.seed, x, y); }); await H.sleep(400);
         await page.keyboard.press('KeyE'); await H.sleep(800);
         const roof = await ev((b) => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.filter((c) => c.p.cls === 'heli').sort((p, q) => Math.hypot(p.x - w.x, p.y - w.y) - Math.hypot(q.x - w.x, q.y - w.y))[0];
           return { inside: !!w.inside, z: +w.z.toFixed(1), floor: +w.floor.toFixed(1), h: b.h, heli: a && { d: +Math.hypot(a.x - w.x, a.y - w.y).toFixed(1), z: +a.z.toFixed(1) } }; }, sky);
@@ -694,12 +701,12 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       // column, a cliff coast comes down to the other water near it, a mountain keeps off the streets round its foot,
       // a canyon off the streets beside it (the Heights' own steep streets are under 45%; the serpentine's measured
       // above; the ground under a deck's end doesn't count). Four seeds, 1.7 km round the start.
-      const walls = await ev(async () => { const W = await import('./city/world.js'), T = await import('./city/terrain.js'), out = [];
+      const walls = await ev(async () => { const W = await import('./city/world.js'), T = await import('./city/terrain.js'), BW = await import('./city/breakwater.js'), out = [];
         for (const s of [window.SC.g.world.seed, 1, 7, 2024]) { const w = new W.World(s);
           for (let i = -36; i <= 36; i++) for (let j = -36; j <= 36; j++) for (let t = 8; t <= 40; t += 4) for (const [x, y, dx, dy] of [[i * 48, j * 48 + t, 0, 1], [i * 48 + t, j * 48, 1, 0]]) {
             const along = Math.abs(T.ground(s, x + dx, y + dy) - T.ground(s, x - dx, y - dy)) / 2, across = Math.abs(T.ground(s, x + 5 * dy, y + 5 * dx) - T.ground(s, x - 5 * dy, y - 5 * dx)) / 10;
             if (along < .45 && across < .45) continue;
-            const z = W.zone(s, i, j); if (z === 'Mountain') continue;
+            const z = W.zone(s, i, j); if (z === 'Mountain' || BW.inner(x, y)) continue;
             w.stream(x, y); if (w.surface(x, y) !== 'road') continue;
             if (w.near(x, y, 12).some((o) => o.type === 'span' && Math.abs(x - o.x) <= o.w / 2 + 2 && Math.abs(y - o.y) <= o.l / 2 + 2)) continue;
             out.push([s, x, y, z, Math.round(along * 100), Math.round(across * 100)]);
@@ -1080,6 +1087,37 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => clearInterval(window.__calm2));
     check('player 2 can be the computer: one screen, it keeps with you, gets out and comes to you on foot, picks you up when you\'re down', cpuCK.shown && /computer/.test(cpuCK.h3) && cpuC1.one && cpuC1.cpu && cpuC1.d < 45 && cpuC2 && cpuC2.d < 5 && cpuC3 === 'up', { cpuCK, cpuC1, cpuC2, cpuC3 });
     await ev(() => { window.SC.prefs.players = 1; window.SC.prefs.p2cpu = false; });
+
+    console.log('Breakwater Run');
+    // (the coast south of the start - breakwater.js; its shapes over 100 seeds are tools/breakwater.mjs's)
+    {
+      const put = (x, y, a, v, z = 0) => ev((x, y, a, v, z) => { const g = window.SC.g, q = g.players[0]; if (!q.car) { const b = q.walker; const c = g.cars.find((c) => c.parked && c.p.cls === 'car' && Math.hypot(c.x - b.x, c.y - b.y) < 30); if (c) g.board(q, c); }
+        const c = q.car; Object.assign(c, { x, y, a, vx: Math.sin(a) * v, vy: Math.cos(a) * v, v, forward: v, z, floor: z, vz: 0, hp: 100, gx: undefined }); g.level = 0; g.heat = 0; g.cars = g.cars.filter((k) => k.who !== 'police'); }, x, y, a, v, z);
+      const road = await ev(async () => { const B = await import('./city/breakwater.js'); return B.bwRoad(window.SC.g.seed).map((p) => [p[0], p[1]]); });
+      const head = (k, d = 1) => Math.atan2(road[k + 3 * d][0] - road[k][0], road[k + 3 * d][1] - road[k][1]);
+      await ev(() => { const g = window.SC.g; g.bwRun = null; });
+      await put(road[3][0], road[3][1] + 7, head(3), 12); await H.sleep(700);
+      const started = await ev(() => ({ on: !!window.SC.g.bwRun?.on, card: !document.getElementById('circuit').hidden && /Breakwater Run/.test(document.getElementById('circuit').textContent) }));
+      check('Breakwater Run: drive in off the edge street and the clock starts (on the card)', started.on && started.card, started);
+      const coins0 = await ev(() => { const g = window.SC.g; g.bwRun.t0 = g.t - 95; return g.coins; });
+      const n = road.length - 1; await put(road[n - 4][0], road[n - 4][1], head(n - 7), 12); await H.sleep(700);
+      const done = await ev((c0) => { const g = window.SC.g; return { on: g.bwRun.on, best: g.bwRun.best, cash: g.coins - c0 }; }, coins0);
+      check('...out at the far end: your time, your best kept, $40 for it', !done.on && done.best > 90 && done.best < 100 && done.cash >= 40, done);
+      // the waterfront: its name on the minimap, traffic on the coast road (keeping right), the pier a deck to drive
+      // (the town's traffic from before cleared: what comes now is the coast's)
+      const wf = Math.round(n * .14); await put(road[wf][0], road[wf][1], head(wf), 0); await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'traffic'); }); await H.sleep(2600);
+      const life = await ev(() => { const g = window.SC.g; const cs = g.cars.filter((c) => c.coast && c.curve); return { region: g.region, coast: cs.length, lane: cs.slice(0, 3).map((c) => +Math.min(...c.curve.slice(0, 8).map((p) => Math.hypot(p[0] - c.x, p[1] - c.y))).toFixed(1)) }; });
+      check('...the waterfront: its name on the minimap, traffic driving the coast road', life.region === 'Waterfront' && life.coast > 0, life);
+      const pier = await ev(async () => { const B = await import('./city/breakwater.js'), g = window.SC.g, P = B.plan(g.seed); return [P.world(P.cove), P.pierY]; });
+      await put(pier[0], pier[1], Math.PI / 2, 2, 2.2); await H.sleep(600);
+      const onPier = await ev(() => { const c = window.SC.g.p; return { deck: !!c.deck?.pier, z: +c.z.toFixed(2), wet: c.surface }; });
+      check('...the pier: a deck over the cove you drive on (not the water under it)', onPier.deck && onPier.z > 1.5 && onPier.wet !== 'water', onPier);
+      // the lighthouse found
+      const lh = await ev(async () => { const B = await import('./city/breakwater.js'), g = window.SC.g, P = B.plan(g.seed); return [P.world(P.lighthouse.x), P.lighthouse.y]; });
+      await put(lh[0] + 6, lh[1] + 14, Math.PI, 0); await H.sleep(500);
+      check('...out on the breakwater: you discover the lighthouse', await ev(() => window.SC.g.found.has('bw-lighthouse')));
+      await put(2.7, 30, 0, 0); await H.sleep(300);
+    }
 
     console.log('The original highway mode');
     // your car's there (it was a sprite sheet cut short when uploaded: only its shadow showed), and the road, the

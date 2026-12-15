@@ -24,6 +24,9 @@ export class AudioRig{
       src.buffer=noise;src.loop=true;f.type=filter;f.frequency.value=hz;f.Q.value=q;v.gain.value=0;
       src.connect(f).connect(v).connect(master);src.start(0,Math.random()*2);return {src,f,v}
     };
+    // (an echo for tunnels - Smashy City's Breakwater Run: the engine and the tyres coming back off the walls)
+    this.echo=ac.createDelay(.5);this.echo.delayTime.value=.085;this.fb=ac.createGain();this.fb.gain.value=.38;this.wet=ac.createGain();this.wet.gain.value=0
+    this.lp.connect(this.echo);this.echo.connect(this.fb).connect(this.echo);this.echo.connect(this.wet).connect(master)
     this.wind=road('lowpass',980,.66);
     this.tires=road('bandpass',335,.84);
     this.skid=road('bandpass',1510,2.54);
@@ -40,7 +43,8 @@ export class AudioRig{
     target(this.lp.frequency,310+g.rpm*.072+gas*966);
     target(this.tires.v.gain,.18*speed+.043*gas);
     target(this.tires.f.frequency,255+210*speed);
-    target(this.wind.v.gain,.59*speed**2+.041*speed);
+    target(this.wind.v.gain,(.59*speed**2+.041*speed)*(g.echo?.45:1));
+    target(this.wet.gain,g.echo?.62:0,.12);
     target(this.wind.f.frequency,595+850*speed);
     target(this.skid.v.gain,Math.max(0,Math.abs(g.lean)-.5)*.315*speed+g.brake*.133*Math.min(1,speed*3));
   }
