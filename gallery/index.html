@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101522">
+<title>Smashy City · Gameplay</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ff641c' d='M2 32 14 8h7L9 32zm10 0L24 8h7L19 32zm10 0L34 8h6L29 32z'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Barlow;src:url(../assets/barlow-condensed.woff) format('woff');font-style:italic;font-weight:700;font-display:swap}
+@font-face{font-family:Mont;src:url(../assets/montserrat.woff) format('woff');font-weight:700;font-display:swap}
+@font-face{font-family:Inter;src:url(../assets/inter.woff) format('woff');font-weight:400;font-display:swap}
+*{box-sizing:border-box}
+:root{--orange:#ff641c;--gold:#ffbf2d;--ink:#101421;--card:#1b2436;--line:#2a3650;--soft:#9fb0c8;color-scheme:dark}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#22304d 0,transparent 60%),var(--ink);color:#fff;font-family:Inter,Arial,sans-serif;line-height:1.45}
+header{max-width:1240px;margin:0 auto;padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px) 18px}
+.mark{display:flex;align-items:center;gap:.5em;font:700 .9rem Mont,Arial,sans-serif;letter-spacing:.14em;color:var(--gold);text-transform:uppercase}
+.mark svg{width:1.4em;height:1.4em}
+h1{font:italic 700 clamp(2.6rem,7vw,4.8rem)/.95 Barlow,Mont,Arial,sans-serif;margin:.25em 0 .2em;letter-spacing:.01em}
+.lead{max-width:46em;color:#c9d4e6;font-size:1.02rem;margin:0 0 1.2em}
+.bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem}
+.chips button{font:700 .82rem Mont,Arial,sans-serif;padding:.55em 1em;border-radius:2em;border:2px solid var(--line);background:#152036;color:#c9d4e6;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.play{font:700 .9rem Mont,Arial,sans-serif;padding:.7em 1.3em;border-radius:.8em;background:var(--orange);color:#fff;text-decoration:none;box-shadow:0 6px 18px #ff641c44}
+main{max-width:1240px;margin:0 auto;padding:10px clamp(18px,4vw,40px) 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:18px}
+figure{margin:0;background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line);cursor:zoom-in;transition:transform .15s,box-shadow .15s}
+figure:hover{transform:translateY(-3px);box-shadow:0 12px 28px #0008}
+figure[hidden]{display:none}
+figure img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#0b0f19}
+figcaption{padding:.7rem .9rem .85rem;display:grid;gap:.15rem}
+figcaption b{font:700 1rem Mont,Arial,sans-serif}
+figcaption span{color:var(--soft);font-size:.86rem}
+.cam{justify-self:start;font:700 .66rem Mont,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:.3em .7em;border-radius:1em;margin-bottom:.25rem;background:#26344f;color:#cfe0ff}
+.cam.behind{background:#3a2a1a;color:#ffcf8a}.cam.foot,.cam.menu{background:#1f3a2c;color:#9ff0c2}
+footer{max-width:1240px;margin:0 auto;padding:0 clamp(18px,4vw,40px) 40px;color:var(--soft);font-size:.8rem}
+dialog{padding:0;border:none;background:transparent;max-width:min(96vw,1600px);width:100%}
+dialog::backdrop{background:#05070ce8}
+dialog img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 20px 60px #000}
+dialog p{margin:.7rem .2rem 0;color:#dfe7f3;font-size:.95rem;display:flex;justify-content:space-between;gap:1rem}
+dialog .nav{position:fixed;top:50%;transform:translateY(-50%);font:700 2rem Mont,Arial,sans-serif;width:2.4rem;height:3.4rem;border-radius:.6rem;border:none;background:#ffffff1a;color:#fff;cursor:pointer}
+dialog .prev{left:1vw}dialog .next{right:1vw}
+dialog .close{position:fixed;top:1.2vh;right:1.2vw;font:700 1.4rem Mont,Arial,sans-serif;background:#ffffff1a;border:none;color:#fff;border-radius:.5rem;width:2.4rem;height:2.4rem;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+ <div class="mark"><svg viewBox="0 0 40 40"><path fill="#ff641c" d="M2 32 14 8h7L9 32zm10 0L24 8h7L19 32zm10 0L34 8h6L29 32z"/></svg>Smashy City</div>
+ <h1>Gameplay</h1>
+ <p class="lead">Screenshots straight from the game: the default Chase camera looking down on the city, and the Behind camera low over the bonnet. Outrun the police through the city, the desert, the snow and out on the ocean, until the tanks, the mines and the UFO turn up.</p>
+ <div class="bar">
+  <div class="chips" id="chips" role="group" aria-label="Show">
+   <button data-cam="all" aria-pressed="true">All</button><button data-cam="chase" aria-pressed="false">Default camera</button><button data-cam="behind" aria-pressed="false">Behind camera</button><button data-cam="other" aria-pressed="false">On foot &amp; menus</button>
+  </div>
+  <a class="play" href="../">Play Smashy City</a>
+ </div>
+</header>
+<main id="grid" aria-live="polite"></main>
+<footer id="foot"></footer>
+<dialog id="view"><button class="close" aria-label="Close">×</button><button class="nav prev" aria-label="Previous">‹</button><button class="nav next" aria-label="Next">›</button><img alt=""><p><b></b><span></span></p></dialog>
+<script>
+const CAM={chase:'Default camera',behind:'Behind camera',foot:'On foot',menu:'Menu'}
+let list=[],shown=[],at=0
+const grid=document.getElementById('grid'),view=document.getElementById('view')
+fetch('shots.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+ list=d.shots||[]
+ document.getElementById('foot').textContent='Taken '+d.taken+' · '+list.length+' screenshots, 1600 × 900'
+ for(const [i,s] of list.entries()){
+  const f=document.createElement('figure');f.dataset.cam=s.cam;f.tabIndex=0
+  f.innerHTML=`<img loading="lazy" src="shots/${s.file}" alt="${s.title}: ${s.note}"><figcaption><em class="cam ${s.cam}">${CAM[s.cam]||s.cam}</em><b>${s.title}</b><span>${s.note}</span></figcaption>`
+  f.onclick=()=>open(i);f.onkeydown=e=>{if(e.key==='Enter')open(i)}
+  grid.append(f)
+ }
+ filter('all')
+})
+function filter(c){
+ for(const b of document.querySelectorAll('#chips button'))b.setAttribute('aria-pressed',b.dataset.cam===c)
+ for(const f of grid.children)f.hidden=!(c==='all'||f.dataset.cam===c||c==='other'&&(f.dataset.cam==='foot'||f.dataset.cam==='menu'))
+ shown=[...grid.children].map((f,i)=>f.hidden?-1:i).filter(i=>i>=0)
+}
+document.getElementById('chips').onclick=e=>{const c=e.target.dataset?.cam;if(c)filter(c)}
+function open(i){at=i;show();if(!view.open)view.showModal()}
+function show(){const s=list[at];view.querySelector('img').src='shots/'+s.file;view.querySelector('b').textContent=s.title+' · '+(CAM[s.cam]||s.cam);view.querySelector('p span').textContent=s.note}
+function step(d){const k=shown.indexOf(at);at=shown[(k+d+shown.length)%shown.length];show()}
+view.querySelector('.prev').onclick=()=>step(-1);view.querySelector('.next').onclick=()=>step(1);view.querySelector('.close').onclick=()=>view.close()
+view.onclick=e=>{if(e.target===view)view.close()}
+addEventListener('keydown',e=>{if(!view.open)return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)})
+</script>
+</body>
+</html>

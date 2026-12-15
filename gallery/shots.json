@@ -1,0 +1,119 @@
+{
+ "taken": "2026-12-15",
+ "shots": [
+  {
+   "file": "01-bay-chase.jpg",
+   "title": "Bluewater Bay",
+   "cam": "chase",
+   "note": "Palm-lined streets along the bay, cash to grab"
+  },
+  {
+   "file": "02-bay-behind.jpg",
+   "title": "Bluewater Bay",
+   "cam": "behind",
+   "note": "The same street from behind the wheel"
+  },
+  {
+   "file": "03-downtown-chase.jpg",
+   "title": "Downtown",
+   "cam": "chase",
+   "note": "Skyscrapers with helicopters on their roofs"
+  },
+  {
+   "file": "04-downtown-behind.jpg",
+   "title": "Downtown",
+   "cam": "behind",
+   "note": "Racing between the towers"
+  },
+  {
+   "file": "05-chase-chase.jpg",
+   "title": "Three stars",
+   "cam": "chase",
+   "note": "The Viper from the car shop, the police closing in"
+  },
+  {
+   "file": "06-chase-behind.jpg",
+   "title": "Three stars",
+   "cam": "behind",
+   "note": "Police in the mirrors"
+  },
+  {
+   "file": "07-expressway-behind.jpg",
+   "title": "The expressway",
+   "cam": "behind",
+   "note": "Up on the elevated deck"
+  },
+  {
+   "file": "08-expressway-chase.jpg",
+   "title": "The expressway",
+   "cam": "chase",
+   "note": "Cross streets passing underneath"
+  },
+  {
+   "file": "09-ocean-chase.jpg",
+   "title": "The open ocean",
+   "cam": "chase",
+   "note": "Swells and whitecaps"
+  },
+  {
+   "file": "10-ocean-behind.jpg",
+   "title": "The open ocean",
+   "cam": "behind",
+   "note": "Riding the swell, islands and the ocean bridge ahead"
+  },
+  {
+   "file": "11-windmills-behind.jpg",
+   "title": "Windmill country",
+   "cam": "behind",
+   "note": "The Thunder muscle car among the windmills"
+  },
+  {
+   "file": "12-desert-chase.jpg",
+   "title": "The desert",
+   "cam": "chase",
+   "note": "The Sandhopper buggy past the pyramids"
+  },
+  {
+   "file": "13-snow-behind.jpg",
+   "title": "The snow",
+   "cam": "behind",
+   "note": "Ski hills and snowy pines"
+  },
+  {
+   "file": "14-volcano-chase.jpg",
+   "title": "Volcano land",
+   "cam": "chase",
+   "note": "A smoking volcano over the lava fields"
+  },
+  {
+   "file": "15-swim.jpg",
+   "title": "Swimming",
+   "cam": "foot",
+   "note": "On foot: the front crawl across the bay"
+  },
+  {
+   "file": "16-ufo-chase.jpg",
+   "title": "Six stars",
+   "cam": "chase",
+   "note": "A UFO lifting a car in its tractor beam"
+  },
+  {
+   "file": "17-mines-behind.jpg",
+   "title": "Five stars",
+   "cam": "behind",
+   "note": "Mines on the road and a tank ahead"
+  },
+  {
+   "file": "18-mines-chase.jpg",
+   "title": "Five stars",
+   "cam": "chase",
+   "note": "The minefield from above - steer round the red rings"
+  },
+  {
+   "file": "19-car-shop.jpg",
+   "title": "The car shop",
+   "cam": "menu",
+   "note": "Spend the cash you bank on new cars"
+  }
+ ]
+}
