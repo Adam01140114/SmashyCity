@@ -18,7 +18,7 @@ SmashyCity's art stays its own: the same chunky boxes and colors (models.js), no
 Downtown, Old town, Sunset Strip, The Heights, Freight yards, Orchards, Pine forest, Dry lake (cactus, airstrip),
 Bluewater Bay, lakes, oceans.
 
-## Stage 1: biomes - each a big region (about a kilometre or more), driving and on foot, 2D and 3D, map colors
+## Stage 1: biomes (DONE: f687e4d, 18bffe7, 1b9bc5b) - each a big region (about a kilometre or more), driving and on foot, 2D and 3D, map colors
 1. **Desert:** dunes and sand, pyramids (big, enterable in stage 2), an oasis with palms, canyons and mesas, a western
    town (saloon, water tower, wooden boardwalks, hitching posts), cacti, sandstorms now and then.
 2. **Snow:** snow on the ground and roofs, snowy pines, a frozen lake (ice is slippery), cabins, a ski lift, snowmen,
@@ -44,6 +44,10 @@ Bluewater Bay, lakes, oceans.
 - Tall buildings downtown with lobbies; an elevator (call it, pick a floor or the roof) and stairs floor by floor.
 - Cops follow by the stairs or the next elevator; a rooftop helipad with a helicopter to escape, or a parachute off
   the roof.
+
+## Also asked (Dec 15)
+- The map menu shows an actual geographic 3D map of the area; move about and zoom with the control sticks.
+- The terrain overhaul (PLAN-TERRAIN.md) and the road network overhaul (PLAN-ROADS.md). Order: PROGRESS-LOOP.md.
 
 ## How each piece ships
 World generation + 2D tiles + 3D + map colors, tests in tools/game.test.js, screenshots looked at, pushed to main
