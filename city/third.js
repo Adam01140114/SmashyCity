@@ -5,6 +5,8 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
+import {locator} from './locator.js'
+import {Rubber} from './rubber.js'
 import {Horizon} from './horizon.js'
 import {Streets} from './streets.js'
 import {Model,U,V,big,prop,siren,sails} from './models.js'
@@ -124,6 +126,17 @@ export class Third{
  clear(){this.reachV=[];this.gl.setScissorTest(false);this.gl.clear(true,true,true);this.overC.clearRect(0,0,this.over.width,this.over.height)}
  // the driving view's screen effects, over its part of the screen (as scene.js draws them in 2D): snow falling in the
  // snow, the red flash round the edge when you're hit
+ identify(g,view,cam){
+  const a=view.q?.car
+  if(!a)return
+  const z=this.gnd(a.x,a.y)+(a.z||0)+(a.p.cls==='heli'?3.8:a.p.l>5?3.3:2.35)
+  const p=new T.Vector3(a.x,z,-a.y).project(cam)
+  if(p.z>1||p.z< -1)return
+  const {x0=0,y0=0,w,h}=view,c=this.overC
+  c.save();c.beginPath();c.rect(x0,y0,w,h);c.clip()
+  locator(c,g,view.q,x0+(1+p.x)*w/2,y0+(1-p.y)*h/2,w,h)
+  c.restore()
+ }
  effects(g,view,b,t,reduce){
   const c=this.overC,x0=view.x0||0,y0=view.y0||0,w=view.w,h=view.h
   if(!b||reduce)return
@@ -142,11 +155,18 @@ export class Third{
   if(b.hit>0){const gr=c.createRadialGradient(x0+w/2,y0+h/2,h*.2,x0+w/2,y0+h/2,Math.max(w,h)*.59);gr.addColorStop(0,'#ff3f2400');gr.addColorStop(1,'rgba(255,61,34,'+(b.hit*.86)+')');c.fillStyle=gr;c.fillRect(x0,y0,w,h)}
  }
  // a chunk: its ground (the same drawing as the 2D tiles, seen from straight above) and everything on it
+ dropChunk(e){
+  this.scene.remove(e.group)
+  e.group.traverse(o=>{
+   if(o.isSprite||!o.geometry||o.geometry===this.cashGeo||o.geometry===this.kitGeo)return
+   o.geometry.dispose()
+  })
+ }
  chunk(b){
   let e=this.chunks.get(b.id)
   const ver=this.ver(b)
   if(e&&e.ver===ver)return e
-  if(e){this.scene.remove(e.group);e.items?.geometry.dispose();e.group.traverse(o=>{if(o!==e.items&&o.geometry&&o.geometry!==this.cashGeo)o.geometry.dispose()})}
+  if(e)this.dropChunk(e)
   const group=new T.Group
   group.add(this.groundOf(b))
   const wm=this.waterOf(b);if(wm)group.add(wm)
@@ -368,22 +388,37 @@ void main(){
   this.streets??=new Streets(this.scene)
   this.streets.draw(g,f)
   this.marks(g,t)
+  this.rubber??=new Rubber(this.scene)
+  this.rubber.draw(g)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
-  // (the ones within ~70 m straight away, farther ones four a frame; out to what the view takes in - reach: 150 m at
-  //  least, past that the fog hides them in the views that have it - and the far relief under it all: far)
-  const want=new Set,R=Math.max(150,reach);let built=0
-  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const [,e] of this.chunks)this.scene.remove(e.group);this.chunks.clear();if(this.farM){this.scene.remove(this.farM);this.farM=null}}
+  // Build the nearest 94 metres immediately, then favour the direction of travel.
+  const want=new Set,R=Math.max(150,reach),pending=[];let built=0
+  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){this.scene.remove(this.farM);this.farM.geometry.dispose();this.farM.material.dispose();this.farM=null}}
   this.far(g,f.x,f.y)
   for(const b of g.world.chunks.values()){
-   const d=Math.hypot(b.x+CHUNK/2-f.x,b.y+CHUNK/2-f.y);if(d>R)continue
+   const dx=b.x+24-f.x,dy=b.y+24-f.y,d=Math.hypot(dx,dy)
+   const front=f.a==null?0:Math.max(0,dx*Math.sin(f.a)+dy*Math.cos(f.a))
+   if(d>R+50*front/Math.max(1,d))continue
    want.add(b.id)
    const e=this.chunks.get(b.id)
    if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ch.position.x)*.12}continue}
-   if(e&&d>70&&built>=4)continue
-   if(!e&&d>70&&built>=4)continue
+   pending.push({b,d,priority:d-front*.38})
+  }
+  pending.sort((a,b)=>a.priority-b.priority)
+  for(const {b,d} of pending){
+   if(d>94&&built>=5)continue
    this.chunk(b);built++
   }
-  for(const [id,e] of this.chunks)if(!want.has(id)){this.scene.remove(e.group);e.items.geometry.dispose();this.chunks.delete(id)}
+  // Keep the other split-screen player's meshes and a margin behind turns.
+  for(const [id,e] of this.chunks)if(!want.has(id)){
+   const b=g.world.chunks.get(id)
+   if(b&&g.players.some(q=>{
+    const a=q.car||q.walker
+    return a&&Math.hypot(a.x-b.x-24,a.y-b.y-24)<Math.max(R,g.viewReach||0)+45
+   }))continue
+   this.dropChunk(e)
+   this.chunks.delete(id)
+  }
   // the cars
   const seen=new Set
   for(const a of g.cars){
@@ -586,6 +621,7 @@ void main(){
   gl.setClearColor(this.road||(this.road=new T.Color(0x66697a).convertSRGBToLinear()),1);gl.clear(true,true,true);gl.setClearColor(0,0)
   gl.render(this.scene,cam);this.scene.fog=fog
   this.effects(g,view,b,t,view.reduce)
+  this.identify(g,view,cam)
  }
  // the Behind camera (POVS - scene.js): low behind the car, looking up the road ahead of it; it swings round after
  // the car as it turns (a beat behind, so you feel the turn), sits further back and wider the faster you go, and
@@ -595,8 +631,8 @@ void main(){
  chase(g,view,q,t,zoom=1){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
-  ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,a,176);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
+  ;(this.reachV||(this.reachV=[]))[i]=264;g.viewReach=Math.max(...this.reachV.filter(Boolean))
+  this.sync(g,t,a,214);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
   const turnTo=(x,y)=>((y-x+Math.PI)%TAU+TAU)%TAU-Math.PI
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
@@ -632,8 +668,9 @@ void main(){
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
   this.horizon??=new Horizon(this.scene)
-  this.horizon.render(gl,cam,g.seed)
+  this.horizon.render(gl,cam,g.seed,this.chunks)
   this.effects(g,view,a,t,view.reduce)
+  this.identify(g,view,cam)
  }
  // the death camera (main.js wasted): low round where you died, swinging slowly round and drawing back and up,
  // looking down at you (k: seconds since). The page turns it black and white; the WASTED text is over it.
@@ -700,8 +737,8 @@ void main(){
  render(g,view,q,look,t,dt){
   const w=q.walker;if(!w)return
   ;(this.rects||(this.rects=[]))[view.i||0]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
-  ;(this.reachV||(this.reachV=[]))[view.i||0]=150;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t)
+  ;(this.reachV||(this.reachV=[]))[view.i||0]=240;g.viewReach=Math.max(...this.reachV.filter(Boolean))
+  this.sync(g,t,w,190)
   this.pinBeam(view.nav?.target);this.cut.uCut.value=0
   const cam=this.cams[view.i||0],yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
@@ -739,7 +776,9 @@ void main(){
   // (the camera pushed right up behind you by a wall: you'd fill the view - hidden for this view while it is)
   const f=this.fighters.get(q.idx+'|'+q.ch+'|'+q.pal),was=f?.group.visible
   if(f&&cam.position.distanceTo(pivot)<1.25)f.group.visible=false
-  gl.render(this.scene,cam)
+  cam.far=1100;cam.updateProjectionMatrix()
+  this.horizon??=new Horizon(this.scene)
+  this.horizon.render(gl,cam,g.seed,this.chunks)
   if(f)f.group.visible=was
  }
 }

@@ -1,3 +1,4 @@
+import {locator} from './locator.js'
 import {U,V,Model,big,prop,white,siren,sails} from './models.js'
 import {smooth,clamp} from './physics.js'
 import {ground} from './ground.js'
@@ -118,8 +119,11 @@ export class City{
    if(debug){c.strokeStyle='#fe5382';c.lineWidth=.07;c.strokeRect(-x,-y,x*2,y*2)}
   }
   for(let o of g.tracks){
-   plane(o.x,o.y);c.rotate(-o.a);c.fillStyle='rgba(34,30,48,'+(.4*(1-(g.t-o.t)/5))+')'
-   for(let n of [-1,1])c.fillRect(o.w*n-.098,-1.36,.196,o.l)
+   c.strokeStyle='rgba(25,22,35,'+(.7*clamp((16-g.t+o.t)/4,0,1))+')'
+   for(let i=0;i<o.to.length;i++){
+    const [x,y]=o.from[i],[u,v]=o.to[i]
+    plane(x,y);c.lineWidth=.24;c.beginPath();c.moveTo(0,0);c.lineTo(u-x,v-y);c.stroke()
+   }
   }
   for(let a of g.cars){
    if(!visible(a.x,a.y,a.p.cls==='plane'?9:6,12+a.z))continue
@@ -247,6 +251,7 @@ export class City{
    c.lineWidth=max(1.5,s*.16);c.strokeStyle='#fff';c.stroke()
   }
   c.resetTransform()
+  if(view.q?.car){const [x,y]=this.map(p.x,p.y,(p.z||0)+2.7);locator(c,g,view.q,x,y,w,h)}
   // snow falling in the snow (world.js snow chunks): flakes drifting down the view, nearer ones bigger and faster
   // a sandstorm (game.js): the air orange with it, sand streaking past
   if(g.stormK>0&&!prefs.reduce){

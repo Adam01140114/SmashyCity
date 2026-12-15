@@ -1,3 +1,4 @@
+import {record,life} from './rubber.js'
 import {challenge,streetStep} from './streets.js'
 import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
 import {World,B} from './world.js'
@@ -42,9 +43,14 @@ export class Getaway{
  mine(a){return a.who==='player'&&!a.parked}
  // the vehicles waiting round the world (world.js 'vehicle' spots: boats, helicopters, planes, motorcycles)
  parkTick(){
-  const w=this.world;if(this.gen===w.generated)return;this.gen=w.generated
+  // Check again as the car moves even inside a loaded chunk. Distant parked
+  // vehicles need no simulation until they enter the visible approach.
+  const w=this.world
+  if(this.gen===w.generated&&this.t<this.nextPark)return
+  this.gen=w.generated;this.nextPark=this.t+.5
   for(const b of w.chunks.values())for(const o of b.items){
    if(o.type!=='vehicle'||this.spawned.has(o.id))continue
+   if(distance(o,this.nearest(o))>211)continue
    this.spawned.add(o.id)
    const a=car(5000+(++this.vid),'parked',o.model,o.x,o.y,o.dir||0,0)
    a.z=o.z||0     // (a helicopter on a skyscraper's roof: up there - inside.js roofOf)
@@ -132,7 +138,7 @@ export class Getaway{
   else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
   Object.assign(a,{who:'player',parked:false,goal:null,reverse:0,stuck:0,ctrl:{turn:0,gas:0,brake:0}})
   if(q.walker)q.breath={stam:q.walker.stam,tired:q.walker.tired,t:this.t}
-  q.car=a;q.walker=null;q.capture=0;a.rider={ch:q.ch,pal:q.pal}
+  q.boarded=this.t;q.car=a;q.walker=null;q.capture=0;a.rider={ch:q.ch,pal:q.pal}
   this.emit('enter',{q,was,cls:a.p.cls})
  }
  lose(q,why){
@@ -348,16 +354,13 @@ export class Getaway{
    this.interval=.05
    for(let [key,t] of this.hits)if(t<this.t)this.hits.delete(key)
    for(let a of this.cars)if(distance(this.nearest(a),a)<50){
-    if(!a.z&&a.v>4&&a.drift>2.6){
-     this.tracks.push({x:a.x,y:a.y,a:a.a,t:this.t,w:a.p.w*.41,l:a.v*.06})
-     if(this.tracks.length>260)this.tracks.shift()
-    }
+    record(this,a)
     if(a.p.cls==='boat'){if(a.v>3&&a.surface==='water'){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*2.6,a.y-c*2.6,'#eafcff',1,.5,true)}continue}
     if(a.p.cls==='heli'||a.p.cls==='plane')continue
     if(a.hp<41||a.drift>4||a.v>7&&['grass','sand','water','mud','snow'].includes(a.surface))
      this.spray(a.x,a.y,a.hp<41?'#626478':a.surface==='water'?'#bffaff':a.surface==='snow'?'#ffffff':'#f2dfbf',1,.38,true)
    }
-   while(this.tracks.length&&this.t-this.tracks[0].t>5)this.tracks.shift()
+   while(this.tracks.length&&this.t-this.tracks[0].t>life)this.tracks.shift()
   }
  }
  // cmds: each player's controls, in order (one object for a solo game)

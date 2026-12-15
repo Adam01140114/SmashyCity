@@ -60,6 +60,7 @@ export class Net{
   const R=v=>Math.round(v*100)/100,w=g.world
   const changes=(w.dirty||[]).splice(0).map(id=>[id,w.changes.get(id)])
   this.post({t:'s',s:{
+   tracks:g.tracks.filter(o=>o.t>g.t-.13).map(o=>[o.t,o.from.map(w=>w.map(R)),o.to.map(w=>w.map(R))]),
    sky:g.skyRun,race:[g.race.index,g.race.until,g.race.done,g.race.driver],t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
    cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz),R(a.glass||0),a.cop?1:0]),
    pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0,q.walker.swim?1:0,R(q.walker.stam??30),q.walker.sprint?1:0,q.walker.tired?1:0,q.walker.chute?1:0,q.walker.inside?.o.id||0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
@@ -91,6 +92,9 @@ export class Net{
   Object.assign(g,{t:s.t,score:s.sc,coins:s.co,level:s.lv,heat:s.ht,end:s.end,shake:s.sh,region:s.rg,capture:s.cap,smashed:s.sm,jumps:s.ju,s:s.s})
   if(this.applied!==this.ver){
    this.applied=this.ver
+   const last=g.tracks.at(-1)?.t??-1
+   for(const [t,from,to] of s.tracks||[])if(t>last)g.tracks.push({t,from,to})
+   while(g.tracks.length&&(g.tracks.length>650||g.t-g.tracks[0].t>16))g.tracks.shift()
    for(const [id,patch] of s.wc||[]){const o=this.find(g,id);if(o){const was=o.gone;Object.assign(o,patch);if(patch?.gone&&!was)g.world.place(o,true)}else g.world.changes.set(id,patch)}
    const seen=new Set
    for(const r of s.cars){
@@ -103,6 +107,7 @@ export class Net{
    g.players.forEach((q,i)=>{
     const r=s.pl[i];if(!r)return
     const [ch,carId,w,out,cap,pal,dn]=r;Object.assign(q,{ch,out,capture:cap,pal,down:dn?{left:dn[0],rev:dn[1],why:dn[2],helper:dn[3]}:null})
+    if(carId&&q.car?.id!==carId)q.boarded=g.t
     q.car=carId?this.cars.get(carId)||null:null
     if(w){q.walker??=walker(2000+i,w[0],w[1],w[3],ch,pal);Object.assign(q.walker,{tx:w[0],ty:w[1],z:w[2],ta:w[3],phase:w[4],moving:!!w[5],hp:w[6],maxHp:w[7],down:w[8],hit:w[9],wet:w[10],inv:w[11]||0,downed:!!w[12],swim:!!w[13],stam:w[14]??30,sprint:!!w[15],tired:!!w[16],chute:!!w[17],ch,pal})
      // (inside a building: its inside built here too - inside.js)

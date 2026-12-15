@@ -91,6 +91,7 @@ const map3d=new Map3D($('mapCanvas'))
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
 let last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
+let lastForward=-Infinity,runKey=false,jumpUntil=0
 const keys=new Set(),taps=new Set(),touches=new Map(),mouse={x:0,y:0,on:false,fire:false,t:-9}
 function voice(type,hz){
  let ac=audio.ctx,src=ac.createOscillator(),v=ac.createGain()
@@ -203,6 +204,7 @@ function launch(){
  running=true;body.classList.add('driving');volume();last=performance.now()
 }
 function clear(){
+ lastForward=-Infinity;runKey=false;jumpUntil=0;taps.clear()
  keys.clear();touches.clear();mouse.fire=false
  for(const b of document.querySelectorAll('.pressed'))b.classList.remove('pressed')
 }
@@ -471,6 +473,11 @@ addEventListener('keydown',e=>{
  }
  if(['Space','Enter'].includes(code)&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyQ','KeyJ','Enter','ShiftRight','Slash','ControlRight','ShiftLeft','Period'].includes(code)){
+  if(!e.repeat&&mine()?.walker){
+   const now=performance.now()
+   if(code==='KeyW'){runKey=now-lastForward<=320;lastForward=now}
+   if(code==='Space')jumpUntil=now+90
+  }
   e.preventDefault();keys.add(code);if(!e.repeat){taps.add(code);init();if(code!=='Enter'||!running)launch()}
   // (keys: player 2's own keys in split screen; otherwise this computer's player)
   lastUsed[net.role==='guest'?1:!net.role&&g.players.length>1&&Object.values(KEYMAP[1]).flat().includes(code)?1:0]='key';return
@@ -495,7 +502,7 @@ addEventListener('keydown',e=>{
   modified=true
  }
 })
-addEventListener('keyup',e=>keys.delete(e.code))
+addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyW')runKey=false})
 const road=$('road')
 road.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.on=true;mouse.t=age})
 road.addEventListener('pointerdown',e=>{
@@ -580,10 +587,15 @@ function control(i,split,pi=i){
   // SPRINT); on the keyboard, hold left Shift (player 2: the full stop)
   if(press(10))sprintOn[pi]=!sprintOn[pi]
   if(k<.12||q.walker.tired)sprintOn[pi]=false
-  const sprint=sprintOn[pi]||any(K.sprint)
+  if(i===0){
+   if(q.walker.tired)runKey=false
+   hand=hand||tap(K.hand)||performance.now()<jumpUntil
+  }
+  const sprint=sprintOn[pi]||any(K.sprint)||(i===0&&runKey&&keys.has('KeyW'))
   if(!running&&(Math.abs(f)>.12||Math.abs(r)>.12||hand)){init();launch()}
   return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
+ if(i===0){runKey=false;lastForward=-Infinity;jumpUntil=0}
  sprintOn[pi]=false
  // the camera's zoom: the right stick - up closer, down further out (as on the map), about 2.5x a second at full
  // tilt; click it (R3) to put it back
@@ -757,7 +769,7 @@ function phud(el,q,v){
   if(w.chute&&w.z>0)tip='Parachute open · steer it down'
   else if(w.sprint){tip='Sprinting';q.sprinted=true}
   else if(w.tired)tip='Out of breath…'
-  else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip='Press '+sprintKey(q.idx)+' to sprint'
+  else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip=sprintKey(q.idx)==='left Shift'?'Double-tap W to sprint · Space to jump':'Press '+sprintKey(q.idx)+' to sprint'
   else if(w.inside)tip=w.inside.rooms[roomAt(w.inside,w.x,w.y)]?.name||''
  }
  // the stamina bar: always there on foot - draining while you sprint, filling the moment you stop (red when you're
@@ -774,6 +786,8 @@ function hud(){
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  const race=g.race
  const card=$('circuit')
+ const touchJump=document.querySelector('[data-control=Space]')
+ if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
  const sprint=g.skyRun
  card.hidden=(!sprint.index&&(!race.index||race.done))||!!g.end||!!mine().walker
  if(!card.hidden&&sprint.index){

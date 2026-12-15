@@ -69,7 +69,7 @@ export class Horizon{
   this.transform=new T.Matrix4()
   this.haze=new T.Fog(0xb1cad5,60,465)
  }
- prepare(seed,cam){
+ prepare(seed,cam,chunks){
   if(this.seed!==seed){
    if(this.sky){
     this.scene.remove(this.sky)
@@ -87,14 +87,15 @@ export class Horizon{
   let count=0
   for(let i=I-10;i<=I+10;i++)for(let j=J-10;j<=J+10;j++){
    const x=i*48+24,y=j*48+24,dist=Math.hypot(x-cx,y-cy)
-   if(dist>470||dist<155)continue
+   if(dist>470||dist<220)continue
    const id=i+','+j
+   if(chunks?.has(id))continue
    if(!this.cells.has(id)){
     if(this.cells.size>2200)this.cells.clear()
     this.cells.set(id,proxies(seed,i,j))
    }
    for(const [u,v,z,w,l,h,tint] of this.cells.get(id)){
-    const scale=Math.min(1,(dist-155)/44)
+    const scale=Math.min(1,(dist-220)/52)
     this.transform.makeScale(w,(h+5)*scale,l)
     this.transform.setPosition(u,z-5+(h+5)*scale/2,-v)
     this.lots.setMatrixAt(count,this.transform)
@@ -105,8 +106,8 @@ export class Horizon{
   this.lots.instanceMatrix.needsUpdate=true
   if(this.lots.instanceColor)this.lots.instanceColor.needsUpdate=true
  }
- render(gl,cam,seed){
-  this.prepare(seed,cam)
+ render(gl,cam,seed,chunks){
+  this.prepare(seed,cam,chunks)
   const fog=this.scene.fog
   this.scene.fog=this.haze
   gl.render(this.scene,cam)

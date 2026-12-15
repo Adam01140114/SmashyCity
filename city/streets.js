@@ -141,7 +141,7 @@ export class Streets {
     }
     for(const b of g.world.chunks.values()){
       const x=b.x+24,y=b.y+24
-      if(Math.hypot(focus.x-x,focus.y-y)>105||b.hw||b.hw2||b.lake)continue
+      if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       if(b.coast){
         const v=y+14*Math.sin(time*.32)
@@ -174,8 +174,9 @@ export class Streets {
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
   }
   person(g,x,y,phase,n){
-    const near=g.cars.some(a=>a.v>8&&Math.abs(a.x-x)<5&&Math.abs(a.y-y)<5)
-    if(near)y+=1.3
+    let gap=10
+    for(const a of g.cars)if(a.v>8&&a.z<2)gap=Math.min(gap,Math.hypot(a.x-x,a.y-y))
+    y+=1.3*Math.max(0,Math.min(1,(10-gap)/6))
     const z=ground(g.seed,x,y),step=Math.sin(phase*40)*.18
     const shirt=[0xe45061,0x39bbc2,0xefe4ca,0x7363ba,0xffaf2b][n%5]
     this.box(x+.15,y-.14,z+.036,.76,.5,.055,0x626572)

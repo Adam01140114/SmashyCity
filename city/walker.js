@@ -7,8 +7,8 @@ import {shotFoot,hurtFoot,scareDogs} from './foot.js'
 import {U,V} from './models.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
-// (a run: 8.5 m/s - a quick runner's pace; 12.5 was a car's)
-export const RUN=8.5,SHOT=.17,RANGE=34,DAMAGE=9
+// Base walking speed, before terrain and character modifiers.
+export const RUN=12.75,SHOT=.17,RANGE=34,DAMAGE=9
 // sprint: 1.7 times a run, off a stamina bar that holds SPRINT seconds of it; the moment you stop sprinting it
 // starts filling again (full in 12 s: REFILL a second); run it dry and you're out of breath till there's a little
 // back (BREATH seconds' worth)
@@ -45,7 +45,7 @@ export function step(g,w,cmd,h){
  // (under a parachute you steer it gently, at half a run)
  const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?SPRINT_X:1)*(w.chute&&w.z>0?.5:1)
  // (on ice your feet slide: slow to get going, slow to stop)
- const grip=w.z>0?.6:ground==='ice'?2.2:14
+ const grip=w.z>(w.floor||0)+.05?.6:ground==='ice'?2.2:14
  w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
  w.moving=n>.15&&!w.down
  if(cmd.face&&cmd.aim!=null&&!w.down)w.a=cmd.aim
@@ -54,10 +54,11 @@ export function step(g,w,cmd,h){
  w.aim=cmd.aim!=null?cmd.aim:w.a
  if(cmd.aim!=null&&!w.moving)w.a=cmd.aim
  w.phase+=h*Math.hypot(w.vx,w.vy)*1.6
- // the duck hops (Space)
+ // One jump per press. The duck keeps the higher leap.
  // (w.floor: a deck under you - roads.js - or 0, the ground)
  const fl=w.floor||0
- if(cmd.hand&&w.perk.hop&&w.z<=fl+.01&&!w.down){w.vz=7.2;w.z=fl+.01}
+ if(cmd.hand&&!w.jumpHeld&&w.z<=fl+.04&&!w.down&&!w.downed&&!w.swim&&!w.chute){w.vz=w.perk.hop?7.2:6;w.z=fl+.01}
+ w.jumpHeld=!!cmd.hand
  w.x+=w.vx*h;w.y+=w.vy*h;w.vz-=20*h
  // a parachute (out of an aircraft up high: city/game.js eject): down at 3.5 m/s at most, and no hard landing
  if(!w.chute&&!w.inside&&w.vz<-6&&w.z-fl>9)w.chute=true
