@@ -8,7 +8,7 @@
 // physics lands on that floor instead of the ground. Guards are solid blocks with a bottom (z0): a deck's railings,
 // up at the deck's level, so things under the deck pass beneath them. o.g is the ground under the item's middle
 // (models draw heights above it; third.js stands it there - the same ground() - so the absolute heights come out).
-import {B,mod,biomeAt,zone,ocean,OC,OCEAN} from './world.js'
+import {B,mod,biomeAt,zone,ocean,OC,OCEAN,landmark} from './world.js'
 import {ground} from './terrain.js'
 const W=15,CLEAR=5.8,RAMP0=8
 // Expressways: a chunk column (i = 4 mod 18) through the cities, two chunks clear of any other biome or the sea;
@@ -57,6 +57,7 @@ export function deckFloor(near,a,G,step=.7){
 // the decks, railings, piers, ramps and signs in chunk (i, j) (appended to what the chunk already has; whatever stood
 // where they go is cleared away)
 export function roadsIn(seed,i,j,b){
+ patternsIn(seed,i,j,b)
  const r=expressway(seed,i,j),br=bridgeRow(seed,i,j)
  if(!r&&!br)return
  const id=b.id,x=i*B,y=j*B,items=[];let n=0
@@ -133,4 +134,98 @@ export function roadsIn(seed,i,j,b){
   }
  }
  b.items.push(...items)
+}
+
+// Street patterns (PLAN-ROADS.md R2), drawn into the town's ground over the grid: roundabouts at some crossroads,
+// diagonal avenues cutting across the blocks (triangular lots either side), and in the suburbs curved streets -
+// crescents looping in off a road and back, cul-de-sacs ending in a turning circle. Everything that stood where they
+// go is cleared; the ground drawing (paintOver), what's underfoot (overAt) and the maps all know them; traffic goes
+// round the roundabouts (traffic.js).
+const TOWN=['Downtown','Orchards','Pine forest','The Heights','Old town','Sunset Strip'],SUBURB=['Orchards','Pine forest','The Heights']
+const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
+// (not the start's own blocks, the way they've always been: its first ramp, the strip)
+const town=(seed,i,j)=>{if(mod(i,18)===4||i>=-2&&i<=1&&j>=-3&&j<=1||biomeAt(seed,i,j)!=='city')return false;const z=zone(seed,i,j);return TOWN.includes(z)&&!landmark(seed,i,j,z)}
+// diagonal avenues: north-east through the chunks with i - j = 0 (mod 16), north-west where i + j = 8 (bits 1, 2)
+export const diag=(seed,i,j)=>town(seed,i,j)?(mod(i-j,16)===0?1:0)|(mod(i+j,16)===8?2:0):0
+const onDiag=(seed,I,J)=>!!(diag(seed,I,J)&1||diag(seed,I-1,J-1)&1||diag(seed,I-1,J)&2||diag(seed,I,J-1)&2)
+// a roundabout at the crossroads (I*B, J*B): one in ten of them in town, none where an avenue crosses
+const rbs=new Map
+export function roundabout(seed,I,J){
+ const k=seed+':'+I+':'+J;if(rbs.has(k))return rbs.get(k)
+ const ok=mod(I+J,2)===0&&hh(seed^0x70b,I,J)%5===0&&town(seed,I-1,J-1)&&town(seed,I,J-1)&&town(seed,I-1,J)&&town(seed,I,J)&&!onDiag(seed,I,J)
+ if(rbs.size>40000)rbs.clear()
+ rbs.set(k,ok);return ok
+}
+// a curved street in a suburban block: -1, or 0-3 a crescent (looping in off the road on side 0-3 and back), 4-7 a
+// cul-de-sac
+export function crescent(seed,i,j){
+ if(!town(seed,i,j)||!SUBURB.includes(zone(seed,i,j))||diag(seed,i,j))return -1
+ const v=hh(seed^0xc7e5,i,j);return v%5===0?(v>>>5)%8:-1
+}
+const rot=([u,v],k)=>{for(let n=0;n<k;n++)[u,v]=[48-v,u];return [u,v]}
+const bez=(p,n)=>{const o=[];for(let k=0;k<=n;k++){const t=k/n,s=1-t;o.push([0,1].map(d=>s*s*s*p[0][d]+3*s*s*t*p[1][d]+3*s*t*t*p[2][d]+t*t*t*p[3][d]))}return o}
+// the patterns in chunk (i, j), in its own coordinates (0-48): {lines:[{pts, w, bulb}], rb:[corners]} or null
+export function overlays(seed,i,j){
+ const lines=[],d=diag(seed,i,j),c=crescent(seed,i,j),rb=[]
+ if(d&1)lines.push({pts:[[0,0],[48,48]],w:11,avenue:true})
+ if(d&2)lines.push({pts:[[48,0],[0,48]],w:11,avenue:true})
+ if(c>=0){
+  const side=c&3
+  if(c<4)lines.push({pts:bez([[15,3],[15,36],[33,36],[33,3]],14).map(q=>rot(q,side)),w:6.4})
+  else lines.push({pts:[[24,3],[24,26]].map(q=>rot(q,side)),w:6.4,bulb:rot([24,30],side)})
+ }
+ for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]])if(roundabout(seed,i+a,j+b))rb.push([a*48,b*48])
+ return lines.length||rb.length?{lines,rb,sig:'|'+d+'.'+c+'.'+rb.map(q=>q.join('')).join('')}:null
+}
+const seg=(u,v,[ax,ay],[bx,by])=>{const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((u-ax)*dx+(v-ay)*dy)/(dx*dx+dy*dy)));return Math.hypot(u-ax-t*dx,v-ay-t*dy)}
+// what's underfoot at (u, v) in a chunk with patterns: 'road', a roundabout's middle ('grass'), or null (the rest)
+export function overAt(ov,u,v,pad=0){
+ for(const r of ov.rb){const d=Math.hypot(u-r[0],v-r[1]);if(d<14+pad)return d<5.6-pad?'grass':'road'}
+ for(const L of ov.lines){
+  if(L.bulb&&Math.hypot(u-L.bulb[0],v-L.bulb[1])<7.2+pad)return 'road'
+  for(let k=0;k+1<L.pts.length;k++)if(seg(u,v,L.pts[k],L.pts[k+1])<L.w/2+pad)return 'road'
+ }
+ return null
+}
+// a chunk's patterns: clear what was in their way, the roundabout's island (the chunk to its north-east has it)
+export function patternsIn(seed,i,j,b){
+ const ov=overlays(seed,i,j);if(!ov)return
+ b.over=ov;b.key=(b.key||b.zone)+ov.sig
+ const x=i*B,y=j*B
+ b.items=b.items.filter(o=>!overAt(ov,o.x-x,o.y-y,2.2+Math.max(o.w,o.l)/2))
+ if(roundabout(seed,i,j)){
+  const id=b.id
+  b.items.push({id:id+'/rb',owner:id,type:'island',x,y,w:11,l:11,h:1.2,g:ground(seed,x,y),block:false,style:hh(seed,i,j)%3})
+  for(const [w,l,k] of [[9.6,5.4,0],[5.4,9.6,1]])b.items.push({id:id+'/rb'+k,owner:id,type:'col',x,y,w,l,h:1.1,block:true,mat:'stone'})
+ }
+}
+// the patterns drawn into the chunk's ground (ground.js; c in the chunk's coordinates)
+export function paintOver(c,ov,detail){
+ const asphalt='#66697a',walk='#d9d1c2'
+ const path=L=>{c.beginPath();L.pts.forEach(([u,v],k)=>k?c.lineTo(u,v):c.moveTo(u,v))}
+ c.save();c.lineJoin='round'
+ // (the pavements beside them, only within the block - not over the crossroads)
+ c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip()
+ for(const L of ov.lines){c.strokeStyle=walk;c.lineWidth=L.w+3.4;c.lineCap='butt';path(L);c.stroke();if(L.bulb){c.fillStyle=walk;c.beginPath();c.arc(L.bulb[0],L.bulb[1],8.9,0,Math.PI*2);c.fill()}}
+ for(const L of ov.lines){c.strokeStyle='#c7bdab';c.lineWidth=L.w+.5;path(L);c.stroke();if(L.bulb){c.fillStyle='#c7bdab';c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.45,0,Math.PI*2);c.fill()}}
+ c.restore()
+ for(const L of ov.lines){c.strokeStyle=asphalt;c.lineWidth=L.w;c.lineCap=L.avenue?'square':'butt';path(L);c.stroke();if(L.bulb){c.fillStyle=asphalt;c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.2,0,Math.PI*2);c.fill()}}
+ for(const r of ov.rb){c.fillStyle=asphalt;c.beginPath();c.arc(r[0],r[1],14,0,Math.PI*2);c.fill()}
+ // markings: an avenue's double yellow and lane dashes, a little street's dashed middle, a roundabout's lane ring
+ c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip();c.lineCap='butt'
+ for(const L of ov.lines){
+  if(L.avenue){
+   const [[ax,ay],[bx,by]]=L.pts,n=Math.hypot(bx-ax,by-ay),nx=-(by-ay)/n,ny=(bx-ax)/n
+   for(const [off,col,wd,dash] of [[.2,'#f2c94c',.14,null],[-.2,'#f2c94c',.14,null],[2.75,'#f4efdd',.13,[2,2.4]],[-2.75,'#f4efdd',.13,[2,2.4]],[5.1,'#f4efdd',.12,null],[-5.1,'#f4efdd',.12,null]]){
+    c.setLineDash(dash||[]);c.strokeStyle=col;c.lineWidth=wd;c.beginPath();c.moveTo(ax+nx*off,ay+ny*off);c.lineTo(bx+nx*off,by+ny*off);c.stroke()
+   }
+  }else{c.setLineDash([1.4,1.6]);c.strokeStyle='#ffd35c';c.lineWidth=.14;path(L);c.stroke()}
+ }
+ c.restore();c.setLineDash([])
+ for(const r of ov.rb){
+  c.setLineDash([1.9,1.93]);c.strokeStyle='#f4efdd';c.lineWidth=.16;c.beginPath();c.arc(r[0],r[1],9.8,0,Math.PI*2);c.stroke();c.setLineDash([])
+  c.fillStyle='#d5cbbc';c.beginPath();c.arc(r[0],r[1],6.1,0,Math.PI*2);c.fill()
+  c.fillStyle='#8fcf5f';c.beginPath();c.arc(r[0],r[1],5.6,0,Math.PI*2);c.fill()
+ }
+ c.restore()
 }

@@ -349,6 +349,40 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await H.sleep(600);
     }
 
+    console.log('Roundabouts, avenues, curved streets');
+    {
+      const pat = await ev(async () => { const R = await import('./city/roads.js'), s = window.SC.g.world.seed, out = {};
+        for (let r = 2; r < 30 && !(out.rb && out.av && out.cr); r++) for (let I = -r; I <= r; I++) for (let J = -r; J <= r; J++) {
+          if (!out.rb && R.roundabout(s, I, J)) out.rb = [I, J]; if (!out.av && R.diag(s, I, J) & 1) out.av = [I, J]; if (!out.cr && R.crescent(s, I, J) >= 0) out.cr = [I, J, R.crescent(s, I, J)]; }
+        return out; });
+      const [I, J] = pat.rb, nx = I * 48, ny = J * 48;
+      await ev((x, y) => { const g = window.SC.g, p = g.players[0].car; g.level = 0; g.heat = 0; Object.assign(p, { x: x + 20, y: y - 20, a: 0, vx: 0, vy: 0, v: 0, z: 0, vz: 0, gx: undefined }); }, nx, ny);
+      await H.sleep(900);
+      const under = await ev((x, y) => { const w = window.SC.g.world; return { ring: w.surface(x + 9.5, y), island: w.surface(x + 1, y + 1), isle: w.near(x, y, 2).some((o) => o.type === 'island') }; }, nx, ny);
+      await H.shot(page, 'test-roundabout');
+      check('roundabouts at some crossroads in town: a ring of road round a planted island', under.ring === 'road' && under.island === 'grass' && under.isle, { at: pat.rb, ...under });
+      // a car coming up to it from the south goes round it (anticlockwise, never over the island) and on out
+      const went = await ev((x, y) => new Promise((res) => { const g = window.SC.g, c = g.cars.find((a) => a.who === 'traffic' && a.hp > 0 && !a.hw);
+        for (const a of g.cars) if (a !== c && a.who === 'traffic' && Math.hypot(a.x - x, a.y - y) < 40) a.remove = true;
+        Object.assign(c, { x: x + 2.7, y: y - 34, a: 0, vx: 0, vy: 10, v: 10, z: 0, gx: undefined, dir: 0, node: { x, y }, planned: false, rb: false, stuck: 0, reverse: 0 });
+        let round = false, minR = 99, n = 0; const iv = setInterval(() => { const r = Math.hypot(c.x - x, c.y - y); if (r < 16) minR = Math.min(minR, r); if (c.state === 'Roundabout') round = true;
+          if (++n > 90 || round && r > 20) { clearInterval(iv); res({ round, minR: +minR.toFixed(1), out: Math.round(r), hp: Math.round(c.hp) }); } }, 100); }), nx, ny);
+      check('...traffic drives round it and out the other side, clear of the island', went.round && went.minR > 5.9 && went.out > 18, went);
+      // an avenue cuts across the blocks corner to corner
+      const [ai, aj] = pat.av;
+      await ev((x, y) => { const p = window.SC.g.players[0].car; Object.assign(p, { x, y, vx: 0, vy: 0, v: 0, z: 0, gx: undefined }); }, ai * 48 + 30, aj * 48 + 18);
+      await H.sleep(900);
+      const av = await ev((x, y) => { const w = window.SC.g.world; return { mid: w.surface(x + 24, y + 24), off: w.surface(x + 34, y + 14), items: w.at(x + 1, y + 1).items.filter((o) => o.block && Math.abs((o.x - x) - (o.y - y)) < 8).length }; }, ai * 48, aj * 48);
+      await H.shot(page, 'test-avenue');
+      check('...diagonal avenues cut across the blocks (road down the diagonal, the lots either side of it)', av.mid === 'road' && av.off !== 'road' && av.items === 0, { at: pat.av, ...av });
+      const [ci, cj] = pat.cr;
+      await ev((x, y) => { const p = window.SC.g.players[0].car; Object.assign(p, { x, y, vx: 0, vy: 0, v: 0, z: 0, gx: undefined }); }, ci * 48 + 24, cj * 48 + 3);
+      await H.sleep(900);
+      const cr = await ev((x, y) => { const b = window.SC.g.world.at(x + 1, y + 1); return { lines: b?.over?.lines.length || 0, key: b?.key }; }, ci * 48, cj * 48);
+      await H.shot(page, 'test-crescent');
+      check('...and in the suburbs, crescents and cul-de-sacs off the streets', cr.lines > 0, { at: pat.cr, ...cr });
+    }
+
     console.log('Oceans, the air war, parachutes, healing');
     // oceans: huge open water (an 18 x 18 area, ~770 m), a road and a beach round it, boats out on the water
     const oc = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let o = null;

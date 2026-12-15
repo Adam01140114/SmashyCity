@@ -1,3 +1,4 @@
+import {paintOver} from './roads.js'
 import {rng} from './physics.js'
 // a lake chunk: open water, and on the lake's outer sides the road round it, a curb, the beach, the shallows
 function lakeGround(c,lot,detail,rect,r){
@@ -191,6 +192,8 @@ export function ground(c,lot,detail){
  if(['policehq','firehall','hospital','school','gas'].includes(lm)){rect(9,9,30,30,'#5d6170');for(let k=0;k<8;k++)rect(10.5+k*3.6,9.4,.15,5.2,'#f2efe6')}
  if(lm==='construction'){rect(9,9,30,30,'#a88a5e');for(let k=0;k<4;k++){c.strokeStyle='#8f7048';c.lineWidth=.5;const y=12+k*7;c.beginPath();c.moveTo(10,y);c.bezierCurveTo(20,y+4,28,y-4,38,y+2);c.stroke()}}
  if(lm==='parkade'||lm==='skyscraper'){rect(9,9,30,30,'#c9c2b2');for(let k=0;k<10;k++){rect(9,9+k*3,30,.08,'#b5ad9c');rect(9+k*3,9,.08,30,'#b5ad9c')}}
+ // the town's street patterns: roundabouts, avenues, crescents, cul-de-sacs (roads.js)
+ if(lot.over)paintOver(c,lot.over,detail)
  if(lm==='haunted'){rect(8,8,32,32,'#4f5a3e');for(let k=0;k<20;k++)rect(9+r()*29,9+r()*29,.8,.2,'#3d4630')}
  if(detail)for(let i=0;i<120;i++){
   let x=r()*48,y=r()*48

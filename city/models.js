@@ -551,6 +551,15 @@ export function prop(m,o){
   // two columns and a cap beam under a deck
   if(o.ax==='x'){for(const y of [-3.6,3.6])B(0,y,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,1.7,l,1.1,'#a19c90')}
   else{for(const x of [-4.6,4.6])B(x,0,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,w,1.7,1.1,'#a19c90')}
+ }else if(t==='island'){
+  // a roundabout's island: a kerb, grass, flowers, and in the middle a tree, a fountain or a statue
+  const ring=(r,z,col)=>{const p=[];for(let k=0;k<16;k++){const a=k/16*Math.PI*2;p.push(Math.cos(a)*r,Math.sin(a)*r,z)}m.poly(col,...p)}
+  for(let k=0;k<16;k++){const a=k/16*Math.PI*2,b=(k+1)/16*Math.PI*2;m.poly('#c7bdab',Math.cos(a)*5.9,Math.sin(a)*5.9,0,Math.cos(b)*5.9,Math.sin(b)*5.9,0,Math.cos(b)*5.9,Math.sin(b)*5.9,.32,Math.cos(a)*5.9,Math.sin(a)*5.9,.32)}
+  ring(5.9,.32,'#d5cbbc');ring(5.5,.34,'#7cc35a')
+  for(let k=0;k<10;k++){const a=k/10*Math.PI*2+.3;B(Math.cos(a)*4.3,Math.sin(a)*4.3,.34,.6,.6,.35,['#f45546','#ffd23f','#f78fb3','#ffffff'][k%4])}
+  if(s===0){B(0,0,.34,.5,.5,2.4,'#8b5a36');B(0,0,2.4,3.2,3.2,1.6,'#5fae48');B(0,0,3.6,2.2,2.2,1.2,'#73c257')}
+  else if(s===1){B(0,0,.34,3.6,3.6,.6,'#b9b2a4');B(0,0,.5,3,3,.42,'#5fc9e0');B(0,0,.34,.7,.7,2,'#b9b2a4');B(0,0,2.2,1.3,1.3,.3,'#5fc9e0')}
+  else{B(0,0,.34,1.8,1.8,1.4,'#b9b2a4');B(0,0,1.74,.8,.6,1.6,'#c9a24a');B(0,0,3.3,.5,.5,.5,'#c9a24a')}
  }else if(t==='col'){
   // (a pier's column, for collisions only: the pier draws it)
  }else if(t==='gantry'){

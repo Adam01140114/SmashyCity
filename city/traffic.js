@@ -1,6 +1,6 @@
 import {car,clamp,distance,rng,units} from './physics.js'
 import {nearest,B} from './world.js'
-import {deckAt} from './roads.js'
+import {deckAt,roundabout} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
@@ -84,12 +84,20 @@ export class Traffic{
    if(!a.deck&&a.z<.3){a.hw=null;this.route(a)}
    else{a.state='Cruising';return k.ax==='y'?{x:k.lane,y:a.y+k.d*40,speed:a.preferred*1.7}:{x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
   }
-  const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y
-  if(dist<8&&!a.planned){
+  const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))
+  if(dist<(rb?18:8)&&!a.planned){
    // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
    const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))
    let u=this.r(),want=(a.dir+(u<.18?1:u<.32?3:0))%4
    a.next=ok(want)?want:[a.dir,(a.dir+1)%4,(a.dir+3)%4].find(ok)??(a.dir+2)%4;a.planned=true
+  }
+  // a roundabout (roads.js): in to the right, round it anticlockwise, out where the road it wants leaves
+  if(rb&&a.planned&&(a.rb||Math.hypot(a.x-n.x,a.y-n.y)<17)){
+   const t=this.g.t,th=Math.atan2(a.y-n.y,a.x-n.x),[ex,ey]=dirs[a.next],left=((Math.atan2(ey,ex)-th)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)
+   if(!a.rb){a.rb=true;a.rbAt=t}
+   if(left>.5||t-a.rbAt<.8){a.state='Roundabout';return {x:n.x+Math.cos(th+.8)*9.6,y:n.y+Math.sin(th+.8)*9.6,speed:8}}
+   a.rb=false;a.dir=a.next;a.node={x:n.x+ex*B,y:n.y+ey*B};a.planned=false
+   return {x:a.node.x+ey*2.7,y:a.node.y-ex*2.7,speed:a.preferred}
   }
   if(dist<(a.dir===a.next?1:(a.next-a.dir+4)%4===1?5.2:1.8)){
    a.dir=a.next;let [u,v]=dirs[a.dir];a.node={x:n.x+u*B,y:n.y+v*B};a.planned=false

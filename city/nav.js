@@ -143,6 +143,13 @@ export class MapScreen{
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const h=this.chunk(g.seed,i,j).hw;if(!h)continue
    if(h.ax==='y'){c.moveTo(h.x,h.a);c.lineTo(h.x,h.b)}else{c.moveTo(h.a,h.y);c.lineTo(h.b,h.y)}}
   c.stroke();c.lineCap='butt'
+  // the town's roundabouts, avenues and curved streets (roads.js)
+  c.strokeStyle='#f2d27a';c.globalAlpha=.55
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const b=this.chunk(g.seed,i,j),ov=b.over;if(!ov)continue
+   for(const L of ov.lines){c.lineWidth=lw*(L.avenue?1.6:.9);c.beginPath();L.pts.forEach(([u,v],k)=>k?c.lineTo(b.x+u,b.y+v):c.moveTo(b.x+u,b.y+v));c.stroke();if(L.bulb){c.beginPath();c.arc(b.x+L.bulb[0],b.y+L.bulb[1],4,0,2*PI);c.stroke()}}
+   for(const r of ov.rb){if(r[0]||r[1])continue;c.lineWidth=lw*1.4;c.beginPath();c.arc(b.x+r[0],b.y+r[1],9.5,0,2*PI);c.stroke()}
+  }
+  c.globalAlpha=1
  }
  // the same over a world rectangle, with the route (the 3D map: map3d.js)
  paintArea(c,g,nav,xa,ya,xb,yb,lw){

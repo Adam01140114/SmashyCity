@@ -1,5 +1,5 @@
 import {rng} from './physics.js'
-import {roadsIn} from './roads.js'
+import {roadsIn,overAt} from './roads.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
@@ -487,7 +487,9 @@ export class World{
  }
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
-  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),z=this.at(x,y)?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),ch=this.at(x,y),z=ch?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  // (a town's roundabouts, avenues, crescents - roads.js)
+  if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast
   if(MILS.includes(z))return e<6.6?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'
   // medieval: roads (the river's bridged), grass, farm fields (mud), the river

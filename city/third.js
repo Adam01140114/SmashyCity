@@ -148,7 +148,7 @@ export class Third{
  shadowsOf(b){
   const P=[],add=pts=>{for(let i=1;i+1<pts.length;i++)P.push(...pts[0],...pts[i],...pts[i+1])},at=(x,y)=>[x,this.gnd(x,y)+.06,-y],group=new T.Group
   for(const o of b.items){
-   if(o.gone||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type))continue
+   if(o.gone||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type)||o.type==='col'&&o.h<2)continue
    // (a deck up in the air - roads.js: its own shape on the ground, off toward the sun's far side by its height)
    if(o.type==='span'){const H=(o.a0+o.a1)/2-o.g,dx=H*.66,dy=-H*.31,x=o.w/2,y=o.l/2;add([at(o.x-x+dx,o.y-y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x+x+dx,o.y+y+dy),at(o.x-x+dx,o.y+y+dy)]);continue}
    if(o.type==='coin'||o.type==='repair'){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+.26+Math.cos(a)*.79,o.y+.22+Math.sin(a)*.39))}add(e);continue}
