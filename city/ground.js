@@ -23,10 +23,38 @@ function lakeGround(c,lot,detail,rect,r){
  // ripples on the open water
  if(detail)for(let k=0;k<26;k++){const x=r()*48,y=r()*48;if(island&&Math.hypot(x-24,y-24)<18)continue;rect(x,y,.9+r()*1.4,.13,lot.lake.ocean?'#7fd3e6':'#8ce7db')}
 }
+// a desert chunk (world.js): asphalt roads round the edge with sand blown onto them, then sand in soft dune ridges and
+// pebbles; a canyon's is redder; a dry wash's channel down the middle; the oasis pond with grass and shallows round it
+function desertGround(c,lot,detail,rect,r){
+ const z=lot.zone,canyon=z==='Canyon',sand=canyon?'#e9b07a':'#f1d18f'
+ rect(-.12,-.12,48.24,48.24,'#6c6e7b')
+ for(let k=0;k<4;k++){
+  c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
+  for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffd35c')
+  if(detail)for(let i=0;i<6;i++){c.fillStyle=sand+'aa';c.beginPath();c.ellipse(9+i*6+r()*2,6.4,1.6+r()*1.8,.55+r()*.3,0,0,Math.PI*2);c.fill()}
+  c.restore()
+ }
+ c.fillStyle=sand;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ for(let k=0;k<5;k++){
+  const y=10.5+k*6.3+r()*2,a=r()*2.4
+  c.strokeStyle=canyon?'#d7965f':'#e2bb74';c.lineWidth=.6;c.beginPath();c.moveTo(7.6,y);c.bezierCurveTo(18,y-3-a,28,y+3+a,40.4,y-1);c.stroke()
+  c.strokeStyle=canyon?'#f6c592':'#fbe3a8';c.lineWidth=.32;c.beginPath();c.moveTo(7.6,y-.55);c.bezierCurveTo(18,y-3.55-a,28,y+2.45+a,40.4,y-1.55);c.stroke()
+ }
+ if(z==='Dry wash'){
+  rect(14,6.6,20,34.8,'#dcae6e');rect(14,6.6,.5,34.8,'#c99a5c');rect(33.5,6.6,.5,34.8,'#c99a5c')
+  for(let k=0;k<14;k++){c.strokeStyle='#c4925a';c.lineWidth=.12;const x=15+r()*18,y=8+r()*32;c.beginPath();c.moveTo(x,y);c.lineTo(x+r()*3-1.5,y+r()*2);c.lineTo(x+r()*3-1.5,y+r()*3);c.stroke()}
+ }
+ if(detail)for(let k=0;k<34;k++)rect(7+r()*34,7+r()*34,.22+r()*.2,.22,canyon?'#b8774a':'#d9b26c')
+ if(lot.pond){
+  for(const [rad,col] of [[14.2,'#a6cf63'],[12.3,'#e8d29a'],[11.6,'#7fd6c4'],[11,'#2bb0c8'],[7,'#2299b8']]){c.fillStyle=col;c.beginPath();c.arc(24,24,rad,0,Math.PI*2);c.fill()}
+  if(detail)for(let k=0;k<10;k++){const a=r()*6.28,d=r()*8;rect(24+Math.cos(a)*d,24+Math.sin(a)*d,.9+r(),.12,'#8ce7db')}
+ }
+}
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
  if(lot.lake)return lakeGround(c,lot,detail,rect,r)
+ if(lot.desert)return desertGround(c,lot,detail,rect,r)
  rect(-.12,-.12,48.24,48.24,'#66697a')
  for(let k=0;k<4;k++){
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)

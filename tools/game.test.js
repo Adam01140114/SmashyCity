@@ -308,6 +308,31 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       N.add(x0 + M, y0 + W.OCEAN - 3); N.update(g, { x: x0 + M, y: y0 + 3, a: 0, v: 0 }, 1); const r = N.route; let len = 0; for (let i = 1; i < r.length; i++) len += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
       return { pts: r.length, len: Math.round(len), straight: Math.round(W.OCEAN - 6) }; }, oc);
     check('...the sat-nav takes you round an ocean on the roads, not across it', nr && nr.pts > 3 && nr.len > nr.straight * 1.4, nr);
+    // biomes (PLAN-WORLD.md): the desert - a region of it near the start
+    const ds = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let reg = null;
+      for (let ri = -2; ri <= 1 && !reg; ri++) for (let rj = -2; rj <= 1 && !reg; rj++) if (W.biome(s, ri, rj) === 'desert') reg = [ri, rj];
+      if (!reg) return null; const zones = {}, items = {}, at = {};
+      for (let i = reg[0] * W.REG; i < (reg[0] + 1) * W.REG; i++) for (let j = reg[1] * W.REG; j < (reg[1] + 1) * W.REG; j++) {
+        const b = W.generate(s, i, j), mid = ((i % 3) + 3) % 3 === 1 && ((j % 3) + 3) % 3 === 1; zones[b.zone] = (zones[b.zone] || 0) + 1;
+        for (const o of b.items) items[o.type] = (items[o.type] || 0) + 1; if (mid && !at[b.zone]) at[b.zone] = [i * 48, j * 48]; }
+      const S = (z, u, v) => at[z] ? g.world.surface(at[z][0] + u, at[z][1] + v) : null;
+      return { reg, zones: Object.keys(zones).sort(), pyramids: items.pyramid || 0, small: items.minipyramid || 0, obelisks: items.obelisk || 0, buildings: items.saloon || 0, rock: (items.mesa || 0) + (items.butte || 0), tents: items.tent || 0,
+        road: S('Pyramids', 24, 3), sand: S('Dune sea', 24, 24), pond: S('Oasis', 24, 24), shore: S('Oasis', 24, 37) }; });
+    check('the desert: a region near the start - pyramids (great and small, obelisks), a western town, an oasis, red-rock canyons, dunes, a dry wash', ds && ['Pyramids', 'Western town', 'Oasis', 'Canyon', 'Dune sea', 'Dry wash'].every((z) => ds.zones.includes(z)) && ds.pyramids >= 1 && ds.small >= 1 && ds.buildings >= 2 && ds.rock >= 1 && ds.tents >= 1, ds);
+    check('...sand off the road (the roads stay paved), the oasis pond is water', ds && ds.road === 'road' && ds.sand === 'sand' && ds.pond === 'water' && ds.shore === 'sand', ds && { road: ds.road, sand: ds.sand, pond: ds.pond, shore: ds.shore });
+    const wall = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let p = null;
+      for (let ri = -2; ri <= 1 && !p; ri++) for (let rj = -2; rj <= 1 && !p; rj++) if (W.biome(s, ri, rj) === 'desert') for (let i = ri * W.REG; i < (ri + 1) * W.REG && !p; i++) for (let j = rj * W.REG; j < (rj + 1) * W.REG && !p; j++) { const o = W.generate(s, i, j).items.find((o) => o.type === 'pyramid'); if (o) p = o; }
+      return p && { x: p.x, y: p.y, w: p.w }; });
+    if (wall) {
+      // walk into the great pyramid's side: it stops you (its whole base blocks, not just its middle)
+      await ev((P) => { const g = window.SC.g, q = g.players[0], b = q.car || q.walker; b.x = P.x; b.y = P.y - P.w / 2 - 6; b.a = 0; if (q.car) { b.vx = b.vy = b.v = b.forward = 0; g.eject(q, false); } const w = q.walker; Object.assign(w, { x: P.x + 8, y: P.y - P.w / 2 - 4, vx: 0, vy: 0, z: 0 }); window.SC.looks[0].yaw = 0; g.level = 0; g.cars = g.cars.filter((c) => c.who !== 'police'); }, wall);
+      await H.sleep(800); await page.keyboard.down('KeyW'); await H.sleep(1600); await page.keyboard.up('KeyW');
+      const wy = await ev((P) => { const w = window.SC.g.players[0].walker; return w ? { y: +(w.y - (P.y - P.w / 2)).toFixed(2), x: +(w.x - P.x).toFixed(1) } : null; }, wall);
+      check('...a pyramid is solid: walking into its side stops you at the foot', wy && wy.y < .2 && wy.y > -1.5, wy);
+      await H.shot(page, 'test-desert-pyramid');
+      // (back to the plain road by the start for what's next: a plane taking off by the great pyramid flies into it)
+      await ev((S) => { const w = window.SC.g.players[0].walker; if (w) { w.x = S.x; w.y = S.y - 8; } }, spot); await H.sleep(600);
+    }
     // flying: the view follows a plane up, so it stays in the middle (it used to look at the ground under it)
     const pid = await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0], b = q.car || q.walker;
       const a = P.car(9990, 'parked', 'plane', b.x + 3, b.y, 0, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a);
@@ -357,10 +382,14 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     check('...a repair kit heals you and shows it', !rk || rk2.healed && rk2.hp >= 80, { rk, rk2 });
     // the frame-rate governor: slow frames (here: 30 ms of busy work in every frame) and it draws fewer pixels; smooth
     // again, and it goes back up
+    // (in a car, the 2D view: the 3D view on foot can sit in the band where it neither drops nor rises)
+    await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0], w = q.walker; if (w) { const a = P.car(9989, 'parked', 'sedan', w.x + 2, w.y, 0, 0); g.cars.push(a); g.board(q, a); } });
+    await H.sleep(1500);
     const q0 = await ev(() => ({ q: window.SC.city.quality ?? 1, w: window.SC.city.w }));
     await ev(() => { window.__slow = true; const burn = () => { if (!window.__slow) return; const t0 = performance.now(); while (performance.now() - t0 < 30); requestAnimationFrame(burn); }; requestAnimationFrame(burn); });
     await H.sleep(3500); const q1 = await ev(() => ({ q: window.SC.city.quality, w: window.SC.city.w })); await ev(() => { window.__slow = false; });
-    await H.sleep(7000); const q2 = await ev(() => ({ q: window.SC.city.quality, w: window.SC.city.w }));
+    // (it goes back up after 5 smooth seconds in a row - the first seconds after the slow ones aren't: up to 16 s)
+    let q2 = null; for (let k = 0; k < 16; k++) { await H.sleep(1000); q2 = await ev(() => ({ q: window.SC.city.quality, w: window.SC.city.w, gov: window.SC.gov })); if (q2.q > q1.q) break; }
     check('the frame-rate governor: slow frames and it draws fewer pixels, smooth again and it goes back up', q1.q < q0.q && q1.w < q0.w && q2.q > q1.q, { q0, q1, q2 });
     // stay in a plane that's shot down and you go down with it
     await ev(async () => { const P = await import('./city/physics.js'), A = await import('./city/air.js'), g = window.SC.g, q = g.players[0], b = q.walker || q.car;

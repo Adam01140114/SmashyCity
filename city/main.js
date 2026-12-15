@@ -641,9 +641,9 @@ const gov={sum:0,n:0,good:0}
 function governor(diff){
  if(diff>100||!running||menu.open||crew.open||mapDlg.open||document.hidden)return
  gov.sum+=diff;gov.n++;if(gov.sum<1000)return
- const avg=gov.sum/gov.n;gov.sum=gov.n=0;city.quality??=1
+ const avg=gov.sum/gov.n;gov.sum=gov.n=0;city.quality??=1;gov.avg=+avg.toFixed(1)
  if(avg>24&&city.quality>.6){city.quality=Math.round((city.quality-.1)*10)/10;city.resize();dirty=true;gov.good=0}
- else if(avg<17.5){if(++gov.good>=5&&city.quality<1){city.quality=Math.round((city.quality+.1)*10)/10;city.resize();dirty=true;gov.good=0}}
+ else if(avg<19.5){if(++gov.good>=5&&city.quality<1){city.quality=Math.round((city.quality+.1)*10)/10;city.resize();dirty=true;gov.good=0}}
  else gov.good=0
 }
 function frame(now){
@@ -698,7 +698,7 @@ function frame(now){
 }
 setup()
 // (for tests and the console: the game, the renderer, the settings, the network)
-window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap}
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()

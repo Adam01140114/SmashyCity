@@ -214,10 +214,71 @@ export class Model{
   }
  }
 }
+// (parts drawn far to near: by how far down the screen each part's middle is - for the sloped desert shapes, whose
+// faces box() can't order for us; in 3D the depth buffer sorts them anyway)
+const sorted=(m,parts)=>{const sy=p=>p[0]*m.ax+p[1]*m.ay-p[2]*m.lift;parts.sort((a,b)=>sy(a.c)-sy(b.c));for(const p of parts)p.draw()}
+// a four-sided point (pyramids, an obelisk's tip, a water tower's roof): base hw x hl at z0, apex at z1, a color a side
+const point=(m,hw,hl,z0,z1,cols,each)=>sorted(m,[[-hw,-hl,hw,-hl],[hw,-hl,hw,hl],[hw,hl,-hw,hl],[-hw,hl,-hw,-hl]].map(([ax,ay,bx,by],k)=>({c:[(ax+bx)/3,(ay+by)/3,z0+(z1-z0)/3],draw(){m.poly(cols[k],ax,ay,z0,bx,by,z0,0,0,z1);each?.(ax,ay,bx,by,cols[k],k)}})))
 export function prop(m,o){
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(big.includes(t))return m.building(o)
- if(t==='palm'){
+ if(t==='pyramid'||t==='minipyramid'){
+  // four sloping faces with courses of stone (thin darker bands, just proud of the face so they show in 3D too), a
+  // dark doorway at the foot of the south face (PLAN-WORLD stage 2: you'll go in), a gold cap on top
+  const step=t==='pyramid'?1.55:1.1,cap=h*.87,dh=t==='pyramid'?3.4:2.3,dw=t==='pyramid'?1.7:1.15
+  point(m,w/2,l/2,0,h,['#ecc982','#d9ae68','#c8995a','#e0b872'],(ax,ay,bx,by,col,k)=>{
+   const dark=shade(col,.84)
+   for(let z=step;z<cap;z+=step){const f=(1-z/h)*1.012,g=(1-(z+.13)/h)*1.012;m.poly(dark,ax*f,ay*f,z,bx*f,by*f,z,bx*g,by*g,z+.13,ax*g,ay*g,z+.13)}
+   if(k===0){const f=(1-dh/h)*1.006;m.poly('#3a2716',-dw,ay*1.006,0,dw,ay*1.006,0,dw,ay*f,dh,-dw,ay*f,dh);m.poly(shade(col,1.08),-dw*1.4,ay*f,dh,dw*1.4,ay*f,dh,dw*1.4,ay*f*.985,dh+.5,-dw*1.4,ay*f*.985,dh+.5)}
+  })
+  const k=(1-cap/h)*1.015;point(m,w/2*k,l/2*k,cap,h*1.004,['#ffd65e','#e9b93f','#d3a432','#f2c74c'])
+ }else if(t==='obelisk'){
+  B(0,0,0,w,l,.5,'#c9a46a');B(0,0,.5,w*.7,l*.7,h-1.9,'#e4c487')
+  for(let k=0;k<4;k++)B(0,-l*.35-.02,1.5+k*1.6,.48,.03,.62,'#b48f57')
+  point(m,w*.35,l*.35,h-1.4,h,['#ffd45a','#e6b93e','#d3a532','#f0c64a'])
+ }else if(t==='column'){
+  B(0,0,0,w*1.25,l*1.25,.4,'#d6bd88');B(0,0,.4,w*.8,l*.8,h-.9,'#ecd8a6');B(0,0,h-.5,w*1.3,l*1.3,.5,'#d6bd88')
+  for(let k=0;k<3;k++)B(0,0,.9+k*1.35,w*.85,l*.85,.08,'#cdb27e')
+ }else if(t==='ruin'){
+  B(-w*.24,0,0,w*.5,l,h*.8,'#d9be88');B(w*.3,.1,0,w*.42,l*.8,h*.55,'#c9aa75');B(-.15,0,h*.8,w*.45,l*.7,h*.35,'#e4cb95')
+ }else if(t==='mesa'||t==='butte'){
+  // red rock in bands, narrowing as it goes up; a flat top
+  const cols=['#b55a34','#cf7446','#a94f2f','#d98652','#bf6339'],bands=t==='mesa'?[.28,.12,.3,.1,.2]:[.3,.15,.25,.12,.18]
+  let z=0;bands.forEach((f,k)=>{const n=1-k*.055;B(0,0,z,w*n,l*n,h*f,cols[k]);z+=h*f})
+  B(0,0,h,w*.76,l*.76,.06,'#e39a63')
+ }else if(t==='saloon'){
+  // the western town's false fronts: the body, a tall flat front wall above the roof with its sign, a porch roof on
+  // posts over the boardwalk, swing doors and windows - a saloon, the sheriff's, the store or the bank (style)
+  const f=o.dir?-1:1,kind=s%4,wall=['#b8743f','#9c6a4a','#c48a52','#8f7d6b'][kind],trim=['#7a4524','#5d3d29','#80542f','#5c4f43'][kind],fy=-f*l/2
+  B(0,0,0,w,l,h-2.2,wall);B(0,0,h-2.2,w*.98,l*.96,.25,trim)
+  B(0,fy+f*.2,0,w,.4,h,wall);B(0,fy+f*.24,h-.25,w+.2,.5,.25,trim)
+  B(0,fy-f*.03,h-2,w*.64,.08,1.25,'#f1dcae');m.text(['SALOON','SHERIFF','STORE','BANK'][kind],0,fy-f*.09,h-1.38,.95,'#5a2c14',w*.58)
+  B(0,fy-f*1.3,3.1,w,2.6,.18,trim);for(const x of [-w/2+.3,-w/6,w/6,w/2-.3])B(x,fy-f*2.45,0,.22,.22,3.1,trim)
+  B(0,fy-f*.05,.35,1.7,.06,1.5,'#5a3418');for(const x of [-w/3,w/3]){B(x,fy-f*.05,1.2,1.7,.06,1.4,'#86c9d6');B(x,fy-f*.05,4.4,1.3,.06,1.2,'#86c9d6')}
+ }else if(t==='watertower'){
+  for(const x of [-1,1])for(const y of [-1,1])B(x*1.5,y*1.5,0,.3,.3,6.4,'#7a5232')
+  B(0,-1.5,2.6,3.3,.12,.12,'#7a5232');B(-1.5,0,4.5,.12,3.3,.12,'#7a5232')
+  B(0,0,6.4,w,l,2.6,'#9b6a42');for(const z of [6.8,7.8,8.7])B(0,0,z,w+.07,l+.07,.15,'#4f3a2a')
+  point(m,w/2+.2,l/2+.2,9,h,['#7d5a3c','#6c4d33','#5d422c','#735237'])
+ }else if(t==='barrel'){
+  B(0,0,0,w,l,h,'#8a5532');for(const z of [.18,.82])B(0,0,z,w+.04,l+.04,.09,'#4a3a2c')
+ }else if(t==='tent'){
+  // a canvas ridge tent: two striped slopes, the ends, a dark doorway
+  const hw=w/2,hl=l/2,c1=['#efe3c8','#e9cf9b','#f3e2c4','#e5d6b8'][s%4],c2=['#c4512f','#3c7ca8','#c69a2f','#7d5aa8'][s%4]
+  sorted(m,[{c:[0,-hl/2,h/2],draw(){m.poly(c1,-hw,-hl,0,hw,-hl,0,hw,0,h,-hw,0,h);for(let k=-1;k<=1;k+=2)m.poly(c2,k*hw*.5-.3,-hl*1.004,0,k*hw*.5+.3,-hl*1.004,0,k*hw*.5+.3,-.02,h*1.004,k*hw*.5-.3,-.02,h*1.004)}},
+   {c:[0,hl/2,h/2],draw(){m.poly(shade(c1,.86),hw,hl,0,-hw,hl,0,-hw,0,h,hw,0,h)}},
+   {c:[-hw,0,h/3],draw(){m.poly(shade(c1,.78),-hw,-hl,0,-hw,hl,0,-hw,0,h);m.poly('#3b2a1c',-hw*1.004,-.7,0,-hw*1.004,.7,0,-hw*1.004,0,h*.7)}},
+   {c:[hw,0,h/3],draw(){m.poly(shade(c1,.92),hw,hl,0,hw,-hl,0,hw,0,h)}}])
+ }else if(t==='tumbleweed'){
+  B(0,0,.1,w,l,h*.8,'#b08a52');B(.12,.1,.25,w*.72,l*.72,h*.62,'#c9a466');B(-.15,-.1,.35,w*.5,l*.5,h*.55,'#9c7642')
+ }else if(t==='deck'){
+  B(0,0,0,w,l,h,'#9b6b40');for(let i=0;i<10;i++)B(-w/2+.7+i*(w-1.4)/9,0,h,.05,l,.01,'#7c5130')
+ }else if(t==='hitch'){
+  for(const x of [-1.3,1.3])B(x,0,0,.2,.2,h,'#7a5232');B(0,0,h-.15,w,.16,.16,'#8b6040')
+ }else if(t==='well'){
+  B(0,0,0,w,l,.9,'#b9a58a');B(0,0,.9,w*.78,l*.78,.05,'#2e5a70')
+  for(const x of [-1,1])B(x*1.05,0,.9,.18,.18,1.6,'#7a5232');B(0,0,2.45,w*1.02,.7,.14,'#8b5a36');B(0,0,1.9,1.9,.1,.1,'#5d4030')
+ }else if(t==='palm'){
   let lean=(s%3-1)*.42
   for(let i=0;i<8;i++)B(lean*i*.12,0,i*.714,.49,.5,.77,i%2?'#986343':'#ad7751')
   for(let n=0;n<8;n++){

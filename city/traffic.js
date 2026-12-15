@@ -133,7 +133,8 @@ export class Traffic{
   if((this.cool-=h)<=0){
    // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
    // (police helicopters come and go by themselves: city/air.js sets a.remove)
-   const keep=a=>a.who==='air'?!a.remove:g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
+   // (and anything shot down that's still coming down: it crashes, it doesn't vanish in mid-air - city/air.js)
+   const keep=a=>a.who==='air'?!a.remove:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()

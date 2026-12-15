@@ -126,13 +126,15 @@ export class MapScreen{
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
    const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
    c.fillStyle='#4a4e5e';c.fillRect(x,y,B,B)
-   c.fillStyle=b.zone==='Dry lake'?'#d8c08a':b.zone==='Freight yards'?'#7d7a74':b.rural?'#5e8f52':b.coast?'#6fae5a':'#6b7080'
+   c.fillStyle=b.map||(b.zone==='Dry lake'?'#d8c08a':b.zone==='Freight yards'?'#7d7a74':b.rural?'#5e8f52':b.coast?'#6fae5a':'#6b7080')
    c.fillRect(x+6.6,y+6.6,B-13.2,B-13.2)
+   if(b.pond){c.fillStyle='#2fa8cc';c.beginPath();c.arc(x+24,y+24,11,0,2*PI);c.fill()}
    if(b.coast){c.fillStyle='#e8d29a';c.fillRect(x+12,y+6.6,24,B-13.2);c.fillStyle='#2fa8cc';c.fillRect(x+18.5,y,11,B)}
    if(b.lake){const L=b.lake,x0=x+(L.ci===0?13:0),y0=y+(L.cj===0?13:0),x1=x+B-(L.ci===2?13:0),y1=y+B-(L.cj===2?13:0);c.fillStyle='#2fa8cc';c.fillRect(x0,y0,x1-x0,y1-y0)
     if(L.island){c.fillStyle='#e8d29a';c.beginPath();c.arc(x+24,y+24,15,0,2*PI);c.fill()}}
    if(s>.8)for(const o of b.items){
     if(['house','shop','diner','office','depot','barn'].includes(o.type)){c.fillStyle=o.type==='office'?'#9aa3b5':'#c9c2b2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
+    else if(o.type==='pyramid'||o.type==='minipyramid'||o.type==='mesa'||o.type==='butte'||o.type==='saloon'){c.fillStyle=o.type==='saloon'?'#a4693d':o.type==='mesa'||o.type==='butte'?'#a65a36':'#b88f4f';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
     else if(o.type==='helipad'||o.type==='dock'||o.type==='strip'){c.fillStyle=o.type==='helipad'?'#c79bff':o.type==='dock'?'#a77b52':'#f4efe2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
    }
   }

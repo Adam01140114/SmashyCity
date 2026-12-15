@@ -23,7 +23,7 @@ export class City{
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
  }
  sprite(o){
-  const large=big.includes(o.type),key=[o.type,large?o.style:o.type==='palm'?o.style%3:o.type==='umbrella'?o.style%4:0,o.w>o.l].join('-')
+  const large=big.includes(o.type),key=[o.type,large?o.style:o.type==='palm'?o.style%3:o.type==='umbrella'||o.type==='tent'?o.style%4:o.type==='saloon'?o.style%4+'d'+(o.dir||0):0,o.w>o.l].join('-')
   if(this.cache.has(key))return this.cache.get(key)
   const r=large?19:23,ww=large?22:o.type==='palm'?10:max(6,(o.w+o.l)*.86+1.45,o.h+1.2)
   const up=ww*this.k*.54+o.h*this.m.lift+4,hh=up+ww*this.k*.61
@@ -228,7 +228,9 @@ export class City{
   c.resetTransform();c.fillStyle='#364350';c.fillRect(0,0,sz,sz)
   c.setTransform(U*s,V*s,V*s,-U*s,sz/2,sz/2);c.translate(-p.x,-p.y)
   for(let b of g.world.chunks.values()){
-   c.fillStyle=b.rural?'#43685b':'#5b6270';c.fillRect(b.x+5,b.y+5,38,38)
+   c.fillStyle=b.radar||(b.rural?'#43685b':'#5b6270');c.fillRect(b.x+5,b.y+5,38,38)
+   if(b.pond){c.fillStyle='#3996bd';c.beginPath();c.arc(b.x+24,b.y+24,11,0,PI*2);c.fill()}
+   for(const o of b.items)if(o.type==='pyramid'||o.type==='minipyramid'){c.fillStyle='#d8b26a';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
    if(b.coast){c.fillStyle='#3996bd';c.fillRect(b.x+17,b.y+5,14,38)}
    if(b.lake){const L=b.lake;c.fillStyle='#3996bd';c.fillRect(b.x+(L.ci===0?13:0),b.y+(L.cj===0?13:0),48-(L.ci===0?13:0)-(L.ci===2?13:0),48-(L.cj===0?13:0)-(L.cj===2?13:0))}
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}

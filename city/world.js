@@ -4,11 +4,34 @@ const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
  if(ocean(seed,Math.floor(i/OC),Math.floor(j/OC)))return 'Open ocean'
+ if(biomeAt(seed,i,j)==='desert')return desertZone(seed,i,j)
  if(mod(i,9)===0)return 'Bluewater Bay'
  if(i===-1&&j>=-2&&j<=1)return 'Sunset Strip'
  if(i===-1&&j>=2&&j<6)return 'Downtown'
  if(lake(seed,Math.floor(i/3),Math.floor(j/3)))return 'Lake'
  return areas[mod(hash(seed,Math.floor(i/3),Math.floor(j/3))>>>12,8)]
+}
+// Biomes (PLAN-WORLD.md): the world is cut into regions 24 x 24 chunks (~1.15 km), each one kind of place. Where you
+// start is always the city; the regions round it take turns with the other biomes, so they're close; further out, the
+// seed picks. (A biome not built yet is city for now: READY lists the ones that are.)
+export const REG=24
+const BIOMES=['city','city','desert','snow','windmill','volcano','candy','military','medieval'],READY=['city','desert']
+export function biome(seed,ri,rj){
+ if(ri>=-1&&ri<=0&&rj>=-1&&rj<=0)return 'city'
+ const others=READY.filter(b=>b!=='city')
+ if(ri>=-2&&ri<=1&&rj>=-2&&rj<=1)return [...others,'city'][mod(ri*5+rj*3+(seed&7),others.length+1)]
+ const b=BIOMES[mod(hash(seed^0xb10e,ri,rj)>>>13,BIOMES.length)]
+ return READY.includes(b)?b:'city'
+}
+export const biomeAt=(seed,i,j)=>biome(seed,Math.floor(i/REG),Math.floor(j/REG))
+// The desert: by 3 x 3 areas, dune sea, a pyramid field (the great pyramid in the middle chunk, smaller ones, obelisks
+// and ruins round it), a western town, an oasis (a pond in the middle chunk), canyons of red mesas, a dry lake with its
+// airstrip; where the city has the bay's channel, a dry wash. Off the roads it's all sand.
+const DESERT=['Dune sea','Dune sea','Pyramids','Western town','Oasis','Canyon','Dry lake']
+export const DESERTS=[...DESERT,'Dry wash']
+function desertZone(seed,i,j){
+ if(mod(i,9)===0)return 'Dry wash'
+ return DESERT[mod(hash(seed^0xde5e,Math.floor(i/3),Math.floor(j/3))>>>12,DESERT.length)]
 }
 // Lakes: about one 3 x 3 area in nine (never by the start, never across the bay) is open water ~120 m across:
 // a road all the way round its edge, a beach inside that, docks with boats and jet skis, sometimes an island.
@@ -51,10 +74,14 @@ const sizes={
  sign:[.58,.58,2.7,'wood'],hydrant:[.56,.56,1,'metal'],fence:[3,.22,1.24,'wood'],dumpster:[2.2,1.54,1.6,'metal',1],
  glass:[2.55,.28,2.2,'glass'],umbrella:[.32,.32,2.85,'wood'],cactus:[1,.8,2.84,'leaves'],boulder:[2.7,2.34,1.9,'stone'],hay:[2,1.58,1.65,'wood',1],
  ramp:[4.2,5.9,1.55],coin:[1,1,1],repair:[1,1,1],rail:[4.6,.36,1.08,'metal'],
+ // the desert's
+ pyramid:[33,33,22,'stone'],minipyramid:[17,17,11,'stone'],obelisk:[1.7,1.7,9.5,'stone'],column:[1.3,1.3,5.2,'stone'],ruin:[3.2,1.6,1.2,'stone'],
+ mesa:[16,13,9.5,'stone'],butte:[7,7,13,'stone'],saloon:[14,10,7.5,'stone'],watertower:[4.2,4.2,10,'wood'],barrel:[.9,.9,1.1,'wood',1],
+ tent:[4.6,3.6,2.7,'leaves'],tumbleweed:[1.1,1.1,1,'leaves',1],deck:[14,2.6,.3],hitch:[3,.3,1,'wood'],well:[2.4,2.4,1.6,'stone'],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 export function generate(seed,i,j){
- const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',rural=['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
+ const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),rural=desert||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
@@ -95,7 +122,41 @@ export function generate(seed,i,j){
   }
   return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl,ocean:true},key:'Ocean'+ci+cj+(isl?'i':'')}
  }
- if(coast){
+ let pond=false
+ if(desert&&z!=='Dry lake'){
+  const ci=mod(i,3),cj=mod(j,3),mid=ci===1&&cj===1,spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Pyramids'){
+   // the great pyramid in the middle; round it smaller ones, or obelisks in pairs, columns and fallen blocks
+   if(mid)add('pyramid',24,24,0)
+   else if(r()<.5){add('minipyramid',24+(r()-.5)*5,24+(r()-.5)*5,0);for(let n=0;n<2;n++)add('ruin',...spot())}
+   else{for(const s of [-1,1])add('obelisk',24+s*6,24);for(let n=0;n<4;n++)add(r()<.5?'column':'ruin',...spot())}
+   if(r()<.5)add('cactus',...spot())
+  }else if(z==='Western town'){
+   // a street of false-fronted buildings facing the road, boardwalks in front, a water tower, barrels, a well
+   const face=r()<.5
+   for(const k of [0,1]){
+    const u=16+k*16,v=face?15:33
+    add('saloon',u,v,Math.floor(r()*4)).dir=face?0:1;add('deck',u,face?v-6.2:v+6.2);add('hitch',u,face?v-7.9:v+7.9)
+   }
+   if(r()<.5)add('watertower',38,face?36:12);else add('well',38,face?36:12)
+   for(let n=0;n<3;n++)add('barrel',10+r()*3,face?33+n*1.2:12+n*1.2)
+   if(r()<.35)park('moto',30,face?38:9,Math.PI/2)
+  }else if(z==='Oasis'){
+   // the pond in the middle chunk, palms round it, tents and a well about
+   if(mid){pond=true;for(let n=0;n<9;n++){const a=n*.7+r()*.3;add('palm',24+Math.cos(a)*14.5,24+Math.sin(a)*14.5,n)}}
+   else{for(let n=0;n<4;n++)add('palm',...spot(),n);add('tent',...spot(),Math.floor(r()*4));if(r()<.5)add('tent',...spot(),Math.floor(r()*4));if(r()<.4)add('well',...spot())}
+  }else if(z==='Canyon'){
+   // red rock: a mesa or two, a tall butte, boulders
+   if(r()<.7)add('mesa',20+r()*6,19+r()*8);if(r()<.5)add('butte',35,34);else add('boulder',35,34)
+   for(let n=0;n<2;n++)add('boulder',...spot())
+  }else{
+   // dune sea and dry wash: cacti, rocks, tumbleweeds rolling about
+   const n=z==='Dry wash'?2:4
+   for(let k=0;k<n;k++)add(r()<.6?'cactus':'boulder',...spot())
+   for(let k=0;k<2;k++)if(r()<.6)add('tumbleweed',...spot())
+   if(z==='Dune sea'&&r()<.3)add('ramp',26,25)
+  }
+ }else if(coast){
   for(let n=0;n<4;n++){
    add('palm',10.1+n%2*1.1,10+n*8.74);add('shrub',11+n%2,11.6+n*8.74);add('palm',37.4,12+n*7.3)
    for(let yy of [6.44,41.56])add('rail',17.3+4.6*n,yy)
@@ -145,6 +206,8 @@ export function generate(seed,i,j){
  }
  if(i===-1&&j===0||r()<.29)add('repair',32,2.74)
  if(i===0&&j===1||r()<.12)for(let k=0;k<3;k++)add('cone',5.64,17+k*1.8)
+ // (desert chunks: their own ground tile - ground.js desertGround - and map colors)
+ if(desert&&z!=='Dry lake')return {x,y,i,j,id,coast,rural,zone:z,items,desert:true,pond,key:z+(pond?'-pond':''),map:z==='Canyon'?'#c98b5a':'#d9b878',radar:z==='Canyon'?'#9a6a48':'#a98d5c'}
  return {x,y,i,j,id,coast,rural,zone:z,items}
 }
 const floor=Math.floor
@@ -189,6 +252,12 @@ export class World{
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
   const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),z=this.at(x,y)?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  // the desert: roads, sand (and the oasis pond)
+  if(z!=='Dry lake'&&DESERTS.includes(z)){
+   if(e<6.6)return 'road'
+   if(z==='Oasis'&&mod(floor(x/B),3)===1&&mod(floor(y/B),3)===1&&Math.hypot(u-24,v-24)<11)return 'water'
+   return 'sand'
+  }
   if(z==='Open ocean')return oceanSurface(this.seed,x,y)
   if(z==='Lake')return lakeSurface(this.seed,x,y)
   if(e<6.6)return z==='Bluewater Bay'&&u>17&&u<31?'bridge':'road'
