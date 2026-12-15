@@ -5,6 +5,7 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
+import {Horizon} from './horizon.js'
 import {Streets} from './streets.js'
 import {Model,U,V,big,prop,siren,sails} from './models.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
@@ -155,7 +156,7 @@ export class Third{
    // (on the ground at its middle; something solid and wide stands level on its highest corner, a stone foundation
    //  under it down to the lowest - terrain.js)
    let z=this.gnd(o.x,o.y)
-   if(o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
+   if(o.type!=='crag'&&o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
     const hs=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>this.gnd(o.x+a*o.w/2,o.y+c*o.l/2)),hi=Math.max(...hs),lo=Math.min(...hs)
     if(hi-lo>.15){m.ox=o.x;m.oy=o.y;m.oz=lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,hi-lo+.1,'#9b9486')}
     z=hi
@@ -595,18 +596,18 @@ void main(){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
+  this.sync(g,t,a,176);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
   const turnTo=(x,y)=>((y-x+Math.PI)%TAU+TAU)%TAU-Math.PI
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
   const dt=Math.min(.1,Math.max(0,t-S.t));S.t=t
   // (a new car, or just got in: straight in behind it)
-  if(S.id!==a.id||dt===0&&S.y==null){S.yaw=a.a;S.y=null;S.id=a.id}
+  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.id=a.id}
   const v=Math.hypot(a.vx||0,a.vy||0);let head=a.a
   if(v>4&&(a.forward??v)>0)head+=turnTo(a.a,Math.atan2(a.vx,a.vy))*.4
   S.yaw+=turnTo(S.yaw,head)*Math.min(1,dt*(3+Math.min(v,40)*.05))
   const cls=a.p.cls,air=cls==='plane'||cls==='heli',boat=cls==='boat',k=1/Math.max(.45,zoom)
-  const dist=((air?14:boat?9.5:6.8)+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?3.2:2.5)*Math.sqrt(k)
+  const dist=((air?14:boat?10:8.7)+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?4.1:4.45+Math.min(v,40)*.023)*Math.sqrt(k)
   const base=this.gnd(a.x,a.y)+(a.z||0)
   S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*7)
   const fx=Math.sin(S.yaw),fy=Math.cos(S.yaw),pivot=new T.Vector3(a.x,base+1.3,-a.y)
@@ -620,12 +621,18 @@ void main(){
   const gy=this.gnd(want.x,-want.z)+.9;if(want.y<gy)want.y=gy
   const cam=this.cams[i];cam.position.copy(want)
   if(g.shake>.02&&!view.reduce){cam.position.x+=(Math.random()-.5)*g.shake*.6;cam.position.y+=(Math.random()-.5)*g.shake*.4}
-  cam.lookAt(a.x+fx*(air?9:6),S.y+(air?1.4:1.1)+(air?0:Math.min(1.2,v*.02)),-(a.y+fy*(air?9:6)))
+  // Read the slope before the front wheels reach it. Smooth the pitch over crests.
+  const ahead=this.gnd(a.x+fx*14,a.y+fy*14)-this.gnd(a.x,a.y)
+  const rise=air||boat||a.deck?0:Math.max(-1.45,Math.min(1.45,ahead*.68))
+  S.rise=(S.rise||0)+(rise-(S.rise||0))*Math.min(1,dt*4)
+  cam.lookAt(a.x+fx*9,S.y+(air?1.4:.9)+S.rise,-(a.y+fy*9))
+  cam.far=1100
   cam.aspect=view.w/view.h;cam.fov=Math.min(80,60+Math.min(v,45)*.3);cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
-  gl.render(this.scene,cam)
+  this.horizon??=new Horizon(this.scene)
+  this.horizon.render(gl,cam,g.seed)
   this.effects(g,view,a,t,view.reduce)
  }
  // the death camera (main.js wasted): low round where you died, swinging slowly round and drawing back and up,

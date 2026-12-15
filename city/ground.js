@@ -115,7 +115,14 @@ const shade2=col=>col==='#ffffff'?'#f2e6ff':col+'cc'
 // road), a lava field's pool, an obsidian field's glassy patches
 function volcGround(c,lot,detail,rect,r){
  const z=lot.zone,ash=z==='Ash plains'
- rect(-.12,-.12,48.24,48.24,'#55545e')
+ rect(-.12,-.12,48.24,48.24,'#4a4955')
+ for(let k=0;k<4;k++){
+  c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
+  rect(6,5.65,36,.18,'#efe3c5')
+  rect(6,6.06,36,.53,'#6d605f')
+  for(let n=0;n<7;n++)rect(8+n*5,5.2,1,.12,'#c49d75')
+  c.restore()
+ }
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffcf5c');c.restore()}
  c.fillStyle=ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  if(ash){for(let k=0;k<8;k++){c.fillStyle=k%2?'#b3aeae':'#7d7878';c.beginPath();c.ellipse(9+r()*30,9+r()*30,2+r()*3,1+r(),r()*3,0,Math.PI*2);c.fill()}}

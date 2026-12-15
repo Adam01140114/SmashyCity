@@ -191,7 +191,7 @@ const sizes={
  // candy land's
  ginger:[10,8,6.5,'stone'],lollipop:[.5,.5,5.2,'plastic'],candycane:[.5,.5,3.8,'plastic'],gumdrop:[1.5,1.5,1.3,'leaves',1],cupcake:[7,7,5.6,'stone'],icecream:[1.7,1.7,4.2,'plastic'],cotton:[.5,.5,4.6,'leaves'],
  // volcano land's
- volcano:[32,32,20,'stone'],basalt:[2.7,2.34,1.9,'stone'],deadtree:[.6,.6,4.6,'wood'],vent:[1.4,1.4,.35],spike:[1.8,1.8,4.2,'stone'],
+ crag:[5,5,10,'stone'],volcano:[32,32,26,'stone'],basalt:[2.7,2.34,1.9,'stone'],deadtree:[.6,.6,4.6,'wood'],vent:[1.4,1.4,.35],spike:[1.8,1.8,4.2,'stone'],
  // windmill country's
  windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,7,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],
  // the snow's
@@ -312,9 +312,24 @@ function make(seed,i,j){
    for(let k=0;k<3;k++){const [u,v]=spot();if(pond&&Math.hypot(u-24,v-24)<12)continue;add(r()<.6?'basalt':'spike',u,v)}
    if(r()<.6)add('vent',...spot())
   }else if(z==='Ash plains'){
-   for(let k=0;k<4;k++)add(r()<.7?'deadtree':'basalt',...spot(),Math.floor(r()*4))
+   // A weathered escarpment on one side, a driveable gap through the middle.
+   const layout=mix(seed,i,j),side=layout%2?1:-1
+   const ridge=7+mix(seed,Math.floor(i/2),Math.floor(j/2))%13
+   for(let k=0;k<5;k++){
+    if(k===2&&(layout&4)||k===0&&(layout&8)||k===4&&(layout&16))continue
+    const u=24+side*(7+r()*4),v=11+k*6.5
+    const rock=add('crag',u,v)
+    rock.h=ridge*(.38+.62*Math.sin(k*.74+r()*.5))*(.78+r()*.33)
+    rock.w=5+r()*2;rock.l=5.8
+   }
+   for(let k=0;k<6;k++){
+    const u=24-side*(6+r()*8),v=10+k*5.5
+    add(k%3?'basalt':'deadtree',u,v,Math.floor(r()*4))
+   }
+   if(layout%5===0)add('sign',24+side*15.6,11)
+   if(r()<.5)for(let k=0;k<4;k++)add('coin',23,12+k*5)
    for(let k=0;k<2;k++)if(r()<.6)add('vent',...spot())
-   if(r()<.25)add('ramp',26,25)
+   if(r()<.25)add('ramp',23,25)
   }else if(z==='Obsidian field'){
    for(let k=0;k<6;k++)add('spike',...spot(),Math.floor(r()*4))
   }else{
@@ -432,7 +447,8 @@ function make(seed,i,j){
   const strip=z==='Dry lake',pad=!strip&&r()<.3
   for(let k=0;k<4;k++)for(let m=0;m<4;m++){
    if(r()<.35||k===2&&m===2||strip&&k===2||pad&&(k===2||k===1)&&(m===2||m===1))continue
-   add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',11+k*7.8+r()*2.8,10+m*7.9+r()*3)
+   const tree=add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',11+k*7.8+r()*2.8,10+m*7.9+r()*3)
+   if(tree.type==='pine')tree.h=5.4+tree.style*(z==='Pine forest'?.78:.36)
   }
   if(strip){add('strip',26,24);if(r()<.5)park('plane',26,12,0)}
   else if(pad){add('helipad',24,24);park('heli',24,24,r()*6.283)}

@@ -48,12 +48,27 @@ function shape(seed,bio,x,y){
  const P=TERRAIN[bio]||TERRAIN.city,s=seed^0x7e44,f=1/P.wave
  const hilly=.55+.9*(vnoise(s^0x1111,x/1700,y/1700)*.5+.5)
  // (0..amp: the land rises from sea level - valleys don't sink below the water and look flooded)
- const macro=((vnoise(s,x*f,y*f)*.75+vnoise(s+77,x*f*2.03,y*f*2.03)*.25)*.5+.5)*P.amp*hilly
+ let macro=((vnoise(s,x*f,y*f)*.75+vnoise(s+77,x*f*2.03,y*f*2.03)*.25)*.5+.5)*P.amp*hilly
+ // Long grades between ridges, with steeper banks beyond the shoulders.
+ const wild=bio==='volcano'||bio==='desert'||bio==='snow'
+ if(bio==='city'){
+  const fade=smooth(75,280,Math.hypot(x,y)),phase=(s&255)*.037
+  macro+=fade*6*(1+Math.sin(x/82-phase)*Math.cos(y/86+phase))
+ }
+ if(wild){
+  const phase=(s&255)*.037
+  macro+=(bio==='volcano'?8:5)*(1+Math.sin(x/93+phase)*Math.cos(y/83-phase))
+ }
  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
  if(!off)return macro
  let d=(vnoise(s+3,x/55,y/55)*.7+vnoise(s+5,x/23,y/23)*.3)*P.detail
  // dunes: long ridges across the wind, crisp on top
  if(P.dunes){const r=1-Math.abs(vnoise(s+9,x/70+y/160,y/38));d+=(r*r-.4)*P.detail*1.6}
+ if(wild){
+  const knoll=smooth(7,22,e)
+  const mass=vnoise(s+811,x/72,y/72)
+  d+=knoll*Math.max(0,.32+mass)*(bio==='volcano'?7:3)
+ }
  return macro+d*off
 }
 // the water mask at a chunk corner: how many chunks out the nearest water is (0 when a chunk touching the corner has

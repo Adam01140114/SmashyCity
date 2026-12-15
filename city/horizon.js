@@ -1,0 +1,132 @@
+// Low-detail distant scenery for the perspective camera. Distant lots are keyed to
+// the same chunk coordinates as the streamed street, so the skyline has parallax.
+import {zone,landmark,mod} from './world.js'
+import {height} from './terrain.js'
+import {mix} from './region.js'
+const T=window.THREE
+const color=hex=>new T.Color(hex).convertSRGBToLinear()
+const tau=2*Math.PI
+function skyline(seed){
+ const group=new T.Group()
+ const dome=new T.Mesh(new T.SphereGeometry(960,48,24),new T.ShaderMaterial({
+  side:T.BackSide,depthWrite:false,
+  vertexShader:`varying vec3 ray;
+   void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec3 ray;
+   void main(){
+    vec3 d=normalize(ray);
+    float up=smoothstep(0.,.64,d.y);
+    vec3 sky=mix(vec3(.99,.86,.68),vec3(.12,.46,.77),pow(up,.42));
+    float sun=max(0.,dot(d,normalize(vec3(-.42,.32,-.9))));
+    sky+=vec3(.43,.33,.15)*pow(sun,30.)+vec3(1.,.94,.74)*smoothstep(.998,.9987,sun);
+    gl_FragColor=vec4(sky,1.);
+    #include <encodings_fragment>
+   }`
+ }))
+ dome.renderOrder=-100
+ group.add(dome)
+ for(let layer=0;layer<2;layer++){
+  const positions=[],colors=[],n=192,r=layer?660:830
+  const vertex=(i,d,h)=>[Math.sin(i*tau/n)*d,h,Math.cos(i*tau/n)*d]
+  const peak=i=>{
+   const angle=i*tau/n
+   const base=layer?48:96
+   return base+base*(.32*Math.sin(angle*7+seed)+.21*Math.cos(angle*19+layer)+.28*(mix(seed,i%n,layer)%100)/100)
+  }
+  const tri=(a,b,c,tint)=>{positions.push(...a,...b,...c);for(let k=0;k<3;k++)colors.push(tint.r,tint.g,tint.b)}
+  for(let i=0;i<n;i++){
+   const a=vertex(i,r,peak(i)),b=vertex(i+1,r,peak(i+1))
+   const c=vertex(i,r-95,-45),d=vertex(i+1,r-95,-45)
+   const light=peak(i)>peak(i+1)
+   tri(a,b,c,color(layer?(light?0x88a3b5:0x7894ab):(light?0xcad0cc:0xb5c4cd)))
+   tri(c,b,d,color(layer?0x94adbb:0xc9d2d6))
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  group.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false})))
+ }
+ const clouds=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({fog:false}),96)
+ const matrix=new T.Matrix4()
+ for(let i=0;i<96;i++){
+  const k=Math.floor(i/4),a=k*tau/24,n=mix(seed,k,i%4)
+  matrix.makeScale(30+n%41,5+n%12,32+n%28)
+  matrix.setPosition(Math.sin(a)*510+(i%4-2)*24,95+mix(seed,k,9)%96+n%14,Math.cos(a)*510+(n%44)-22)
+  clouds.setMatrixAt(i,matrix)
+  clouds.setColorAt(i,color(i%4===0?0xdae6eb:0xfff8ed))
+ }
+ group.add(clouds)
+ return group
+}
+
+export class Horizon{
+ constructor(scene){
+  this.scene=scene
+  this.lots=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),4200)
+  this.lots.frustumCulled=false
+  this.lots.visible=false
+  scene.add(this.lots)
+  this.transform=new T.Matrix4()
+  this.haze=new T.Fog(0xb1cad5,60,465)
+ }
+ prepare(seed,cam){
+  if(this.seed!==seed){
+   if(this.sky){
+    this.scene.remove(this.sky)
+    this.sky.traverse(o=>{o.dispose?.();o.geometry?.dispose();o.material?.dispose()})
+   }
+   this.sky=skyline(seed)
+   this.scene.add(this.sky)
+   this.seed=seed
+   this.cells=new Map()
+  }
+  this.sky.position.copy(cam.position)
+  this.sky.visible=this.lots.visible=true
+  const cx=cam.position.x,cy=-cam.position.z
+  const I=Math.floor(cx/48),J=Math.floor(cy/48)
+  let count=0
+  for(let i=I-10;i<=I+10;i++)for(let j=J-10;j<=J+10;j++){
+   const x=i*48+24,y=j*48+24,dist=Math.hypot(x-cx,y-cy)
+   if(dist>470||dist<155)continue
+   const id=i+','+j
+   if(!this.cells.has(id)){
+    if(this.cells.size>2200)this.cells.clear()
+    this.cells.set(id,proxies(seed,i,j))
+   }
+   for(const [u,v,z,w,l,h,tint] of this.cells.get(id)){
+    const scale=Math.min(1,(dist-155)/44)
+    this.transform.makeScale(w,(h+5)*scale,l)
+    this.transform.setPosition(u,z-5+(h+5)*scale/2,-v)
+    this.lots.setMatrixAt(count,this.transform)
+    this.lots.setColorAt(count++,tint)
+   }
+  }
+  this.lots.count=count
+  this.lots.instanceMatrix.needsUpdate=true
+  if(this.lots.instanceColor)this.lots.instanceColor.needsUpdate=true
+ }
+ render(gl,cam,seed){
+  this.prepare(seed,cam)
+  const fog=this.scene.fog
+  this.scene.fog=this.haze
+  gl.render(this.scene,cam)
+  this.scene.fog=fog
+  this.sky.visible=this.lots.visible=false
+ }
+}
+function proxies(seed,i,j){
+ const zoneName=zone(seed,i,j),n=mix(seed,i,j),lots=[]
+ const x=i*48+24,y=j*48+24,z=height(seed,x,y)
+ const box=(u,v,w,l,h,tint)=>lots.push([x+u,y+v,z,w,l,h,color(tint)])
+ if(zoneName==='Downtown'&&landmark(seed,i,j,zoneName)==='skyscraper')box(0,0,22,22,60,0x566c86)
+ else if(['Downtown','Freight yards','Sunset Strip','Old town'].includes(zoneName)){
+  for(const u of [-8,8])for(const v of [-8,8])box(u,v,12,12,zoneName==='Downtown'?11:6,0x988e88)
+ }else if(zoneName==='Volcano'&&mod(i,3)===1&&mod(j,3)===1){
+  for(let k=0;k<5;k++)box(0,0,32-k*5,32-k*5,6+k*5,0x563e41)
+ }else if(['Ash plains','Obsidian field','Canyon','Mountain','Lava fields'].includes(zoneName)){
+  for(let k=0;k<3;k++)box(k*7-7,n%15-7,8,10,6+mix(seed+i,j,k)%17,0x594951)
+ }else if(['Pine forest','Snowy pines','The Heights','Orchards'].includes(zoneName)){
+  for(let k=0;k<6;k++)box(k*5-12,mix(seed+i,j,k)%26-13,5,5,5+mix(seed+j,i,k)%6,0x43634f)
+ }
+ return lots
+}
