@@ -1,4 +1,5 @@
 import {car,clamp,distance,rng,units} from './physics.js'
+import {skyX} from './region.js'
 import {exits} from './routes.js'
 import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
@@ -66,11 +67,11 @@ export class Traffic{
    const o=spans[~~(r()*spans.length)],Y=o.ax==='y',along=(r()-.5)*(Y?o.l:o.w)*.8
    let d=r()<.5?1:-1
    if(kind)d=Y?Math.sign(p.y-(o.y+along))||1:Math.sign(p.x-(o.x+along))||1
-   const lane=Y?o.x+d*(r()<.5?2.1:5.7):o.y-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
+   const lane=o.sky?skyX(w.seed,o.y+along)+d*3.3:Y?o.x+d*(r()<.5?2.1:5.7):o.y-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
    const z=deckAt(o,x,y)-groundAt(w.seed,x,y),k=kind||['mini','pickup','sedan','van','sport'][~~(r()*5)]
    if(z<.5||Math.hypot(x-p.x,y-p.y)<60||g.cars.some(a=>Math.hypot(a.x-x,a.y-y)<10&&Math.abs(a.z-z)<2))continue
    const a=this.add(k,x,y,Y?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2),kind?18:14,kind?null:colors[~~(r()*colors.length)])
-   a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane}
+   a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane,sky:o.sky}
    return a
   }
   return false
@@ -93,6 +94,7 @@ export class Traffic{
   if(a.hw){
    const k=a.hw
    if(!a.deck&&a.z<.3){a.hw=null;this.route(a)}
+   else if(k.sky){const y=a.y+k.d*13;return {x:skyX(this.g.seed,y)+k.d*3.3,y,speed:18}}
    else{a.state='Cruising';return k.ax==='y'?{x:k.lane,y:a.y+k.d*40,speed:a.preferred*1.7}:{x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
   }
   const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))

@@ -774,8 +774,11 @@ function hud(){
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  const race=g.race
  const card=$('circuit')
- card.hidden=!race.index||race.done||!!g.end||!!mine().walker
- if(!card.hidden){
+ const sprint=g.skyRun
+ card.hidden=(!sprint.index&&(!race.index||race.done))||!!g.end||!!mine().walker
+ if(!card.hidden&&sprint.index){
+  put('circuit','Skyway  ·  '+sprint.index+'/5  ·  '+Math.max(0,sprint.until-g.t).toFixed(1)+'s'+(sprint.best?'  ·  Best '+sprint.best.toFixed(2)+'s':''))
+ }else if(!card.hidden){
   const [x,y]=race.gates[race.index],body=focus(mine())
   const meters=Math.round(Math.hypot(x-body.x,y-body.y))
   const bearing=Math.atan2(x-body.x,y-body.y)-body.a

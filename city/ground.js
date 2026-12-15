@@ -65,6 +65,7 @@ function desertGround(c,lot,detail,rect,r){
   if(detail)for(let k=0;k<10;k++){const a=r()*6.28,d=r()*8;rect(24+Math.cos(a)*d,24+Math.sin(a)*d,.9+r(),.12,'#8ce7db')}
  }
  // a canyon's gorge (canyon.js)
+ if(lot.over)paintOver(c,lot.over,detail)
  if(lot.gorge)paintGorge(c,lot.gorge,lot.x,lot.y,detail)
 }
 // a snow chunk (world.js): ploughed asphalt with snowbanks along it, snow in soft blue-shadowed drifts; the frozen
@@ -137,6 +138,7 @@ function volcGround(c,lot,detail,rect,r){
  if(z==='Lava river'){rect(13,6.6,22,34.8,'#2e2a2c');rect(15,6.6,18,34.8,'#ff6a1a');rect(19,6.6,10,34.8,'#ffa53a');if(detail)for(let k=0;k<12;k++)rect(15.5+r()*16,8+r()*31,1+r()*1.5,.5+r()*.6,'#5a2a1a')}
  if(lot.pond){for(const [rad,col] of [[10.5,'#2e2a2c'],[9,'#ff6a1a'],[6,'#ffa53a'],[3,'#ffd36a']]){c.fillStyle=col;c.beginPath();c.arc(24,24,rad,0,Math.PI*2);c.fill()}
   if(detail)for(let k=0;k<6;k++){const a=r()*6.28,d=r()*7;rect(24+Math.cos(a)*d,24+Math.sin(a)*d,.9+r(),.5,'#5a2a1a')}}
+ if(lot.over)paintOver(c,lot.over,detail)
 }
 // candy land (world.js): roads with candy-stripe kerbs, pastel ground (pink, mint or lilac) with sprinkles, the
 // chocolate river (bridged by the road)

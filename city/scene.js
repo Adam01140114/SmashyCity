@@ -284,7 +284,16 @@ export class City{
    line.pts.forEach(([x,y],i)=>i?c.lineTo(b.x+x,b.y+y):c.moveTo(b.x+x,b.y+y))
    c.stroke()
   }
-  if(g.race&&!g.race.done){
+  c.beginPath()
+  for(const b of g.world.chunks.values())for(const road of [b.hw,b.hw2]){
+   if(!road)continue
+   if(road.points)road.points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y))
+   else if(road.ax==='y'){c.moveTo(road.x,road.a);c.lineTo(road.x,road.b)}
+   else{c.moveTo(road.a,road.y);c.lineTo(road.b,road.y)}
+  }
+  c.strokeStyle='#f69339';c.lineWidth=10;c.stroke()
+  c.strokeStyle='#433c44';c.lineWidth=6;c.stroke()
+  if(g.race&&!g.race.done&&!g.skyRun?.index){
    const [x,y]=g.race.gates[g.race.index]
    const k=Math.min(1,57/Math.hypot(x-p.x,y-p.y))
    c.beginPath();c.arc(p.x+(x-p.x)*k,p.y+(y-p.y)*k,4,0,2*PI)

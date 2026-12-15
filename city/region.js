@@ -21,6 +21,7 @@ export function region(seed) {
 }
 export const tutorial = (i,j) => (i===-1||i===0)&&(j===-1||j===0)
 export function district(seed,i,j) {
+  if (skyBlock(seed,i,j))return "Pine forest"
   if (tutorial(i,j)) return i===0?'Bluewater Bay':'Sunset Strip'
   if (Math.max(Math.abs(i+.5),Math.abs(j+.5))>9) return null
   const {kind,side,phase}=region(seed)
@@ -53,4 +54,15 @@ export function bypass(seed,i,j) {
     if(row===j)return i===Math.min(column,column+dir)?dir:0
     column+=dir
   }
+}
+
+// Reserve the corridor opposite the winding starter avenue.
+export function skyColumn(seed){
+  const p=region(seed)
+  return p.kind===0||p.side<0?1:-2
+}
+export const skyBlock=(seed,i,j)=>j>=1&&j<=8&&(i===1||i===-2)&&i===skyColumn(seed)
+export function skyX(seed,y){
+  const t=Math.max(0,Math.min(1,(y-56)/368)),p=region(seed)
+  return skyColumn(seed)*48+24+p.side*(7+p.phase*.65)*Math.sin(Math.PI*t)**2*Math.sin(Math.PI*4*t+p.phase)
 }

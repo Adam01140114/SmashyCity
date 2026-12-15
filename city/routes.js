@@ -1,3 +1,4 @@
+import {skyX} from './region.js'
 import {B} from './world.js'
 import {overlays,expressway,expresswayEW} from './roads.js'
 import {ground} from './terrain.js'
@@ -44,6 +45,12 @@ function offRamp(world,body,target){
   const span=body.deck
   if(!span||span.type!=='span'||span.floor)return []
   const i=Math.floor(body.x/B),j=Math.floor(body.y/B)
+  if(span.sky){
+    const d=target.y>240?1:-1,end=d>0?432:48,points=[]
+    for(let y=body.y+d*12;(end-y)*d>0;y+=d*12)points.push([skyX(world.seed,y)+d*3,y])
+    points.push([skyX(world.seed,end)+d*3,end])
+    return points
+  }
   const vertical=span.ax==='y'
   const run=vertical?expressway(world.seed,i,j):expresswayEW(world.seed,i,j)
   if(!run)return []

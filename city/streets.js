@@ -1,4 +1,5 @@
-import {mix,region} from './region.js'
+import {skyHeight} from './skyway.js'
+import {skyColumn,skyX,mix,region} from './region.js'
 import {ground} from './terrain.js'
 
 // Time trials are public streets. Anyone can enter by driving through the first gate.
@@ -10,15 +11,45 @@ export function challenge(seed){
   return {name:plan.name, gates:[[0,84],[0,top],[width,top],[width,96],[0,96]],
     limit:Math.ceil((top*2+Math.abs(width)*2-180)/17)+6}
 }
+const checks=[68,168,240,312,412]
+export function skyGate(run){
+  return checks[run.dir<0?checks.length-1-run.index:run.index]
+}
+function sprint(g,q){
+  const run=g.skyRun,a=q.car
+  if(run.index&&run.driver!==q.idx)return
+  if(run.index&&(g.t>run.until||!a||q.out||!a.deck?.sky&&a.z<.3)){
+    run.index=0;run.driver=null
+    g.emit('dispatch',{text:'Skyway · Re-enter from either end'})
+    return
+  }
+  if(!a?.deck?.sky||a.v<3||q.out||!['car','bike'].includes(a.p.cls))return
+  if(!run.index)run.dir=a.vy>0?1:-1
+  if(a.vy*run.dir<1||Math.abs(a.y-skyGate(run))>3)return
+  if(!run.index){run.driver=q.idx;run.until=g.t+22}
+  run.index++
+  g.emit('coin')
+  if(run.index===checks.length){
+    const time=22+g.t-run.until,record=!run.best||time<run.best
+    if(record){run.best=time;g.coins+=45;g.award(1200,'Skyway · $45')}
+    g.emit('dispatch',{text:(record?'Skyway best':'Skyway')+' · '+time.toFixed(2)+'s'+(record?' · $45':'')})
+    run.index=0;run.driver=null
+  }
+}
 export function streetStep(g,h){
   if(g.end)return
   const race=g.race
   for(const q of g.players){
+    sprint(g,q)
     const a=q.car
+    if(!g.skyHint&&a&&a.y>10&&a.y<31&&Math.abs(a.x)<9&&a.vy>0){
+      g.skyHint=true
+      g.emit('dispatch',{text:'Skyway '+(skyColumn(g.seed)>0?'→ Right':'← Left')+' at first junction'})
+    }
     if(!a||q.out||a.deck||!['car','bike'].includes(a.p.cls))continue
     const b=g.world.at(a.x,a.y)
     if(!b)continue
-    if(!g.introduced&&Math.hypot(a.x,a.y)>52){
+    if(!g.introduced&&Math.abs(a.x)<20&&a.y>56&&a.y<85){
       g.introduced=true
       g.emit('dispatch',{text:race.name+' · Follow the cyan gates'})
     }
@@ -76,6 +107,17 @@ export class Streets {
   draw(g,focus){
     this.count=0
     const t=g.t,seed=g.seed,race=g.race
+    const run=g.skyRun
+    for(const y of run.index?[skyGate(run)]:[68,412]){
+      const x=skyX(seed,y)
+      if(Math.hypot(focus.x-x,focus.y-y)>155)continue
+      const z=skyHeight(seed,y)
+      for(const s of [-1,1]){
+        this.box(x+s*7.2,y,z+2.2,.34,.36,4.4,0x33253e)
+        for(let k=0;k<4;k++)this.box(x+s*7.2,y,z+.8+k,.42,.42,.68,0xffad26)
+        this.box(x+s*5.8,y,z+4.35,3.1,.38,.25,0xffbd32)
+      }
+    }
     if(!race.done){
       const [x,y]=race.gates[race.index]
       const [px,py]=race.gates[race.index-1]||[0,0]

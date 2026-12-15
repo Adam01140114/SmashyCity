@@ -1,4 +1,4 @@
-import {district,tutorial,bypass,region,mix} from './region.js'
+import {district,tutorial,skyBlock,bypass,region,mix} from './region.js'
 import {rng} from './physics.js'
 import {roadsIn,overAt,raceTrack} from './roads.js'
 import {roofOf} from './inside.js'
@@ -118,7 +118,7 @@ function medZone(seed,i,j){
 // pine forest, now and then, a haunted house. (Never right by the start.)
 const LANDMARKS=['policehq','firehall','hospital','school','gas','construction','parkade']
 export function landmark(seed,i,j,z){
- if(bypass(seed,i,j))return null
+ if(skyBlock(seed,i,j)||bypass(seed,i,j))return null
  if(j===2 && i===-1 && region(seed).kind===0)return 'lighthouse'
  if(j===2 && (i===0||i===-1)&&region(seed).kind===1)return 'market'
  if(z==='Freight yards'&&(j===1||mix(seed,i,j)%3!==0)&&mod(i,18)!==4&&mod(j,18)!==13)return 'terminal'

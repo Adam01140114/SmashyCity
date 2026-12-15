@@ -8,7 +8,8 @@
 // physics lands on that floor instead of the ground. Guards are solid blocks with a bottom (z0): a deck's railings,
 // up at the deck's level, so things under the deck pass beneath them. o.g is the ground under the item's middle
 // (models draw heights above it; third.js stands it there - the same ground() - so the absolute heights come out).
-import {bypass,mix} from './region.js'
+import {skyway} from './skyway.js'
+import {bypass,mix,skyBlock} from './region.js'
 import {B,mod,biomeAt,zone,ocean,OC,OCEAN,landmark} from './world.js'
 import {ground} from './terrain.js'
 const W=15,CLEAR=5.8,RAMP0=8
@@ -77,7 +78,7 @@ export const deckAt=(o,x,y)=>o.a0+(o.a1-o.a0)*Math.min(1,Math.max(0,o.ax==='x'?(
 export function deckFloor(near,a,G,step=.7){
  let f=-Infinity,deck=null;const z=a.z||0
  for(const o of near){
-  if(o.type!=='span'||o.gone||Math.abs(a.x-o.x)>o.w/2||Math.abs(a.y-o.y)>o.l/2)continue
+  if(o.type!=='span'||o.gone||Math.abs(a.x-o.x-(o.shear||0)*(a.y-o.y)/o.l)>o.w/2||Math.abs(a.y-o.y)>o.l/2)continue
   const s=deckAt(o,a.x,a.y)-G
   if(s<=z+step&&s>=z-3&&s>f){f=s;deck=o}
  }
@@ -87,6 +88,7 @@ export function deckFloor(near,a,G,step=.7){
 // the decks, railings, piers, ramps and signs in chunk (i, j) (appended to what the chunk already has; whatever stood
 // where they go is cleared away)
 export function roadsIn(seed,i,j,b){
+ if(skyBlock(seed,i,j))return skyway(seed,b)
  patternsIn(seed,i,j,b);signalsIn(seed,i,j,b)
  const r=expressway(seed,i,j),br=bridgeRow(seed,i,j)
  if(!r&&!br&&!expresswayEW(seed,i,j))return
@@ -212,7 +214,7 @@ export function roadsIn(seed,i,j,b){
 const TOWN=['Downtown','Orchards','Pine forest','The Heights','Old town','Sunset Strip'],SUBURB=['Orchards','Pine forest','The Heights']
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
 // (not the start's own blocks, the way they've always been: its first ramp, the strip)
-const town=(seed,i,j)=>{if(mod(i,18)===4||i>=-2&&i<=1&&j>=-3&&j<=1||biomeAt(seed,i,j)!=='city')return false;const z=zone(seed,i,j);return TOWN.includes(z)&&!landmark(seed,i,j,z)}
+const town=(seed,i,j)=>{if(skyBlock(seed,i,j)||mod(i,18)===4||i>=-2&&i<=1&&j>=-3&&j<=1||biomeAt(seed,i,j)!=='city')return false;const z=zone(seed,i,j);return TOWN.includes(z)&&!landmark(seed,i,j,z)}
 // diagonal avenues: north-east through the chunks with i - j = 0 (mod 16), north-west where i + j = 8 (bits 1, 2)
 export const diag=(seed,i,j)=>town(seed,i,j)?(mod(i-j,16)===0?1:0)|(mod(i+j,16)===8?2:0):0
 const onDiag=(seed,I,J)=>!!(bypass(seed,I,J)||bypass(seed,I-1,J)||bypass(seed,I,J-1)||bypass(seed,I-1,J-1)||diag(seed,I,J)&1||diag(seed,I-1,J-1)&1||diag(seed,I-1,J)&2||diag(seed,I,J-1)&2)
@@ -234,7 +236,21 @@ const rot=([u,v],k)=>{for(let n=0;n<k;n++)[u,v]=[48-v,u];return [u,v]}
 const bez=(p,n)=>{const o=[];for(let k=0;k<=n;k++){const t=k/n,s=1-t;o.push([0,1].map(d=>s*s*s*p[0][d]+3*s*s*t*p[1][d]+3*s*t*t*p[2][d]+t*t*t*p[3][d]))}return o}
 // the patterns in chunk (i, j), in its own coordinates (0-48): {lines:[{pts, w, bulb}], rb:[corners]} or null
 export function overlays(seed,i,j){
+ if(skyBlock(seed,i,j))return null
  const lines=[],d=diag(seed,i,j),c=crescent(seed,i,j),rb=[]
+ // A seeded pass through a three-block district. The middle bend returns
+ // to the ridge, connecting at the same junction as the next section.
+ const wild=zone(seed,i,j)
+ if(['Dune sea','Ash plains','Snowy pines','Obsidian field'].includes(wild)){
+  const n=mix(seed,Math.floor(i/3),Math.floor(j/3)),side=n&1?1:-1
+  const row=mod(j,3),dir=row===1?-side:side
+  if(mod(i,3)===(side>0?1:0)){
+   const skew=3+(n>>>4)%7
+   const pts=bez([[0,0],[skew,24],[48-skew,24],[48,48]],24)
+   if(dir<0)for(const p of pts)p[0]=48-p[0]
+   return {lines:[{pts,w:10.6,scenic:true,pass:true}],rb:[],sig:'|ridge'+dir+'-'+skew}
+  }
+ }
  const bend=bypass(seed,i,j)
  if(bend){
   const k=mix(seed,i,j)%4
@@ -278,6 +294,18 @@ export function patternsIn(seed,i,j,b){
  b.over=ov;b.key=(b.key||b.zone)+ov.sig
  const x=i*B,y=j*B
  b.items=b.items.filter(o=>!overAt(ov,o.x-x,o.y-y,2.2+Math.max(o.w,o.l)/2))
+ if(ov.lines[0]?.pass){
+  const pts=ov.lines[0].pts
+  for(const k of [6,10,14,18]){
+   const [u,v]=pts[k],[a,c]=pts[k+1],l=Math.hypot(a-u,c-v)
+   for(const side of [-1,1]){
+    const px=u+side*6.1*(c-v)/l,py=v-side*6.1*(a-u)/l
+    if(Math.min(px,py,48-px,48-py)<7)continue
+    b.items.push({type:'marker',x:x+px,y:y+py,h:1.3,w:.28,l:.28,id:b.id+'/pass'+k+'/'+side,owner:b.id,block:false})
+   }
+   b.items.push({type:'coin',x:x+u,y:y+v,w:.7,l:.7,h:.6,id:b.id+'/pass'+k,owner:b.id,block:false})
+  }
+ }
  if(roundabout(seed,i,j)){
   const id=b.id
   b.items.push({id:id+'/rb',owner:id,type:'island',x,y,w:11,l:11,h:1.2,g:ground(seed,x,y),block:false,style:hh(seed,i,j)%3})
@@ -294,7 +322,7 @@ export function paintOver(c,ov,detail){
  for(const L of ov.lines){if(L.runway||L.apron||ov.sig?.startsWith('|apt'))continue;c.strokeStyle=walk;c.lineWidth=L.w+3.4;c.lineCap='butt';path(L);c.stroke();if(L.bulb){c.fillStyle=walk;c.beginPath();c.arc(L.bulb[0],L.bulb[1],8.9,0,Math.PI*2);c.fill()}}
  for(const L of ov.lines){if(ov.sig?.startsWith('|apt'))continue;c.strokeStyle='#c7bdab';c.lineWidth=L.w+.5;path(L);c.stroke();if(L.bulb){c.fillStyle='#c7bdab';c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.45,0,Math.PI*2);c.fill()}}
  c.restore()
- for(const L of ov.lines){c.strokeStyle=asphalt;c.lineWidth=L.w;c.lineCap=L.avenue?'square':'butt';path(L);c.stroke();if(L.bulb){c.fillStyle=asphalt;c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.2,0,Math.PI*2);c.fill()}}
+ for(const L of ov.lines){if(L.pass){c.strokeStyle='#fff2cb';c.lineWidth=L.w+.52;path(L);c.stroke()}c.strokeStyle=asphalt;c.lineWidth=L.w;c.lineCap=L.avenue?'square':'butt';path(L);c.stroke();if(L.bulb){c.fillStyle=asphalt;c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.2,0,Math.PI*2);c.fill()}}
  for(const r of ov.rb){c.fillStyle=asphalt;c.beginPath();c.arc(r[0],r[1],14,0,Math.PI*2);c.fill()}
  // markings: an avenue's double yellow and lane dashes, a little street's dashed middle, a roundabout's lane ring
  c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip();c.lineCap='butt'

@@ -19,6 +19,8 @@ export class Getaway{
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
   this.race={...challenge(seed),index:0}
+  this.skyHint=false
+  this.skyRun={index:0,best:0,until:0,dir:0,driver:null}
   this.found=new Set()
   this.skills=new Map()
   this.introduced=false
@@ -370,7 +372,7 @@ export class Getaway{
   if(this.chain<=0)this.combo=1
   const near=this.players.filter(q=>!q.out).map(q=>q.car||q.walker)
   // (as far out as the views see: viewReach, metres - third.js; 3 chunks at least, 7 at most)
-  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
+  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region
   this.parkTick()
   this.traffic.step(h)
   for(const q of this.players){
