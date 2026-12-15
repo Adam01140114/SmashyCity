@@ -1,4 +1,5 @@
 import {rng} from './physics.js'
+import {roadsIn} from './roads.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
@@ -173,7 +174,9 @@ const sizes={
  cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,2.5,'wood'],sled:[1.7,.8,.5,'wood',1],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
-export function generate(seed,i,j){
+// a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
+export function generate(seed,i,j){const b=make(seed,i,j);roadsIn(seed,i,j,b);return b}
+function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
@@ -536,12 +539,14 @@ export class World{
   if(z==='Orchards'&&v<11.6)return 'mud'
   return 'grass'
  }
+ // (at a's height: up on a deck - roads.js - the water below doesn't matter, nor railings on the ground's level; down
+ //  on the ground, a deck's railings up over it don't)
  clear(a,b,r=.82){
-  const dx=b.x-a.x,dy=b.y-a.y,n=Math.min(40,Math.ceil(Math.hypot(dx,dy)/1.6))
+  const dx=b.x-a.x,dy=b.y-a.y,n=Math.min(40,Math.ceil(Math.hypot(dx,dy)/1.6)),z=a.z||0
   for(let i=1;i<=n;i++){
    let x=a.x+dx*i/n,y=a.y+dy*i/n
-   if(this.surface(x,y)==='water')return false
-   for(let o of this.near(x,y,r))if(o.block&&(o.mat==='stone'||o.mat==='metal')&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(y-o.y)<o.l/2+r)return false
+   if(z<2&&this.surface(x,y)==='water')return false
+   for(let o of this.near(x,y,r))if(o.block&&(o.mat==='stone'||o.mat==='metal')&&z<o.h&&z+1.5>(o.z0||0)&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(y-o.y)<o.l/2+r)return false
   }
   return true
  }

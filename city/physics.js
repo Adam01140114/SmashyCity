@@ -36,7 +36,8 @@ export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mu
 export function move(a,cmd,ground,h=step){
  a.age+=h;a.hit=Math.max(0,a.hit-h)
  let {p}=a,s=Math.sin(a.a),c=Math.cos(a.a),f=a.vx*s+a.vy*c,l=a.vx*c-a.vy*s
- const flat=a.z<.04,grip=traction[ground],k=grip+(1-grip)*p.offroad*.72
+ // (a.floor: the height of what's under it - a deck up in the air (roads.js, set by game.js) - or 0, the ground)
+ const fl=a.floor||0,flat=a.z-fl<.04,grip=traction[ground],k=grip+(1-grip)*p.offroad*.72
  a.surface=ground
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
@@ -67,7 +68,7 @@ export function move(a,cmd,ground,h=step){
  a.pitch=smooth(a.pitch,clamp(acc*.0048,-.12,.09),h*8)
  a.x+=a.vx*h;a.y+=a.vy*h;a.vz-=18*h;a.z+=a.vz*h
  if(a.flip>0&&(a.flip+=h*6.8)>=tau)a.flip=0
- if(a.z<=0){a.z=a.vz=0;let t=a.air;a.air=0;return t>.1?t:0}
+ if(a.z<=fl||a.deck&&a.z<=fl+.45&&a.vz<.5){a.z=fl;a.vz=0;let t=a.air;a.air=0;return t>.1?t:0}
  a.air+=h;return 0
 }
 // ---------------------------------------------------------------- flight

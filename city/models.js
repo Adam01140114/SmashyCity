@@ -530,6 +530,42 @@ export function prop(m,o){
    {c:[hw,0,h/3],draw(){m.poly(shade(c1,.92),hw,hl,0,hw,-hl,0,hw,0,h)}}])
  }else if(t==='tumbleweed'){
   B(0,0,.1,w,l,h*.8,'#b08a52');B(.12,.1,.25,w*.72,l*.72,h*.62,'#c9a466');B(-.15,-.1,.35,w*.5,l*.5,h*.55,'#9c7642')
+ }else if(t==='span'){
+  // a stretch of elevated road (roads.js): its slab (sloping from one end's height to the other's), concrete sides,
+  // lane markings - drawn along its axis (ax), heights above the ground under its middle (o.g)
+  const X=o.ax==='x',len=X?w:l,wd=X?l:w,t0=o.a0-o.g,t1=o.a1-o.g,T=q=>t0+(t1-t0)*(q/len+.5)
+  const P=(c,...q)=>{const r=[];for(let i=0;i<q.length;i+=3)r.push(...(X?[q[i+1],q[i],q[i+2]]:[q[i],q[i+1],q[i+2]]));m.poly(c,...r)}
+  const a=-len/2,e=len/2
+  P('#a7a296',-wd/2,a,T(a)-.9,-wd/2,e,T(e)-.9,-wd/2,e,T(e),-wd/2,a,T(a))
+  P('#a7a296',wd/2,a,T(a),wd/2,e,T(e),wd/2,e,T(e)-.9,wd/2,a,T(a)-.9)
+  P('#8f8a7f',-wd/2,a,T(a)-.9,wd/2,a,T(a)-.9,wd/2,a,T(a),-wd/2,a,T(a))
+  P('#4b5161',-wd/2,a,T(a),wd/2,a,T(a),wd/2,e,T(e),-wd/2,e,T(e))
+  const strip=(x,c,dash,lw=.16)=>{const st=dash?6:len;for(let q=a;q<e-.01;q+=st){const q1=Math.min(e,q+(dash?3:st));P(c,x-lw/2,q,T(q)+.03,x+lw/2,q,T(q)+.03,x+lw/2,q1,T(q1)+.03,x-lw/2,q1,T(q1)+.03)}}
+  for(const sd of [-1,1])strip(sd*(wd/2-.45),white,false)
+  if(wd>12){for(const sd of [-1,1]){strip(sd*.55,'#f2c94c',false);strip(sd*3.95,white,true)}}
+  else if(wd>9){strip(-.12,'#f2c94c',false);strip(.12,'#f2c94c',false)}
+ }else if(t==='guard'){
+  // a railing (or a ramp's side wall, down to the ground): concrete, a lighter top
+  const z0=o.z0||0;B(0,0,z0,w,l,h-z0-.12,'#c3beb2');B(0,0,h-.12,w+.04,l+.04,.12,'#e2ded4')
+ }else if(t==='pier'){
+  // two columns and a cap beam under a deck
+  if(o.ax==='x'){for(const y of [-3.6,3.6])B(0,y,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,1.7,l,1.1,'#a19c90')}
+  else{for(const x of [-4.6,4.6])B(x,0,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,w,1.7,1.1,'#a19c90')}
+ }else if(t==='col'){
+  // (a pier's column, for collisions only: the pier draws it)
+ }else if(t==='gantry'){
+  // a green sign across the expressway: where it goes north (south face), and south (north face)
+  const top=o.top
+  for(const x of [-7.75,7.75])B(x,0,top+.9,.34,.34,h-top-.9,'#8d949c')
+  B(0,0,top+5.1,15.9,.3,.32,'#8d949c');B(0,0,top+5.25,14.4,.42,1.9,'#1f7a4a');B(0,0,top+5.32,14.1,.44,1.76,'#24864f')
+  const [n,sth]=o.txt||['','']
+  m.text('\u2191 '+n,0,-.27,top+6.2,1.05,white,13.4);m.text('\u2193 '+sth,0,.27,top+6.2,1.05,white,13.4)
+ }else if(t==='pylon'){
+  // a bridge tower: two legs, beams under the deck and at the top, the cables fanning down to the deck's edges
+  const top=o.top
+  for(const y of [-7.2,7.2]){B(0,y,0,2.4,2.4,h,'#d4cfc4');B(0,y,h,2.7,2.7,.5,'#b3ada0')}
+  B(0,0,top-1.6,2,16.8,1.2,'#b3ada0');B(0,0,h-4,2,16.8,1.6,'#c9c3b7')
+  for(const y of [-7.2,7.2])for(let k=1;k<=6;k++)for(const sd of [-1,1])L('#eef0f2',.09,0,y*.98,h-1.2-k*.7,sd*k*7.5,y>0?5.6:-5.6,top+1)
  }else if(t==='deck'){
   B(0,0,0,w,l,h,'#9b6b40');for(let i=0;i<10;i++)B(-w/2+.7+i*(w-1.4)/9,0,h,.05,l,.01,'#7c5130')
  }else if(t==='hitch'){

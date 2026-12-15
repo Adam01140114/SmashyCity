@@ -62,7 +62,7 @@ function glowOf(key){
 }
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
 const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
-const FLATS=['ramp','dock','helipad','strip','deck','footbridge']
+const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
@@ -85,7 +85,7 @@ export class Third{
    Object.assign(sh.uniforms,this.cut)
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>.6&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
+    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y-.4&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
   }
   this.sky=new T.Color(0xbfe3f2).convertSRGBToLinear()
   this.chunks=new Map;this.cars=new Map;this.carGeo=new Map;this.fighters=new Map;this.grounds=new Map
@@ -148,7 +148,9 @@ export class Third{
  shadowsOf(b){
   const P=[],add=pts=>{for(let i=1;i+1<pts.length;i++)P.push(...pts[0],...pts[i],...pts[i+1])},at=(x,y)=>[x,this.gnd(x,y)+.06,-y],group=new T.Group
   for(const o of b.items){
-   if(o.gone||o.type==='vehicle'||FLATS.includes(o.type))continue
+   if(o.gone||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type))continue
+   // (a deck up in the air - roads.js: its own shape on the ground, off toward the sun's far side by its height)
+   if(o.type==='span'){const H=(o.a0+o.a1)/2-o.g,dx=H*.66,dy=-H*.31,x=o.w/2,y=o.l/2;add([at(o.x-x+dx,o.y-y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x+x+dx,o.y+y+dy),at(o.x-x+dx,o.y+y+dy)]);continue}
    if(o.type==='coin'||o.type==='repair'){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+.26+Math.cos(a)*.79,o.y+.22+Math.sin(a)*.39))}add(e);continue}
    const x=o.w/2,y=o.l/2,dx=o.h*.66,dy=-o.h*.31
    add([at(o.x-x,o.y+y),at(o.x+x,o.y+y),at(o.x+x+dx,o.y+y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x-x+dx,o.y-y+dy),at(o.x-x,o.y-y)])
@@ -365,7 +367,7 @@ export class Third{
   cam.position.set(P.x+V*Math.cos(el)*D,Math.sin(el)*D,P.z+U*Math.cos(el)*D);cam.up.set(0,1,0);cam.lookAt(P)
   cam.left=-(cam2.ox-x0)/s;cam.right=(x0+view.w-cam2.ox)/s;cam.top=(cam2.oy-y0)/s;cam.bottom=-(y0+view.h-cam2.oy)/s;cam.updateProjectionMatrix()
   const b=view.q&&(view.q.car||view.q.walker)
-  if(b){this.cut.uFocus.value.set(b.x,(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize();this.cut.uCut.value=7.5}else this.cut.uCut.value=0
+  if(b){this.cut.uFocus.value.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize();this.cut.uCut.value=7.5}else this.cut.uCut.value=0
   // the pin you're heading for: its tall blue beam (as on foot)
   this.pinBeam(view.nav?.target)
   const gl=this.gl,H=this.canvas.height,fog=this.scene.fog;this.scene.fog=null

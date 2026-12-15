@@ -300,6 +300,55 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await H.sleep(300); await page.keyboard.press('KeyE'); await H.sleep(500);
     check('...and you can take it', await ev((id) => window.SC.g.players[0].car?.id === id, sh.id));
 
+    console.log('Expressways and bridges (stacked roads)');
+    {
+      // (in a car of your own, no police about)
+      await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; g.level = 0; g.heat = 0; for (const c of g.cars) if (c.who === 'police') c.remove = true;
+        if (!q.car) { const w = q.walker, a = P.car(9979, 'parked', 'sedan', w.x + 2, w.y, 0, 0); g.cars.push(a); g.board(q, a); } q.car.hp = 100; });
+      const gen = await ev(async () => { const R = await import('./city/roads.js'), W = await import('./city/world.js'), s = window.SC.g.world.seed, r = R.expressway(s, 4, 3), b = W.generate(s, 4, 3);
+        return { run: r, spans: b.items.filter((o) => o.type === 'span').length, guards: b.items.filter((o) => o.type === 'guard').length }; });
+      check('an expressway runs through the city near the start, its deck on piers, with on and off ramps', !!gen.run && gen.run.j1 - gen.run.j0 > 10 && gen.spans >= 3 && gen.guards > 20, gen);
+      // up the east on-ramp at chunk (4,3) (its foot at y=152): onto the deck, ~6 m up
+      await ev(() => { const g = window.SC.g, p = g.players[0].car; Object.assign(p, { x: 227.25, y: 146, a: 0, vx: 0, vy: 16, v: 16, z: 0, vz: 0, gx: undefined }); });
+      await page.keyboard.down('KeyW'); await H.sleep(2300); await page.keyboard.up('KeyW');
+      const up = await ev(() => { const p = window.SC.g.players[0].car; return { y: Math.round(p.y), z: +p.z.toFixed(2), floor: +(p.floor || 0).toFixed(2), deck: !!p.deck }; });
+      await H.shot(page, 'test-expressway');
+      check('...drive up the on-ramp and you are up on the deck (it holds you, ~6 m over the street)', up.deck && up.z > 4.5 && Math.abs(up.z - up.floor) < .1, up);
+      // out of the car up there: you stand on the deck
+      await ev(() => { const p = window.SC.g.players[0].car; p.vx *= .2; p.vy *= .2; });
+      await page.keyboard.press('KeyE'); await H.sleep(700);
+      const foot = await ev(() => { const w = window.SC.g.players[0].walker; return w && { z: +w.z.toFixed(2), floor: +(w.floor || 0).toFixed(2) }; });
+      check('...get out up there and you stand on the deck', !!foot && foot.z > 4 && Math.abs(foot.z - foot.floor) < .15, foot);
+      await page.keyboard.press('KeyE'); await H.sleep(500);
+      await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; if (!q.car) { const w = q.walker, a = P.car(9978, 'parked', 'sedan', w.x, w.y + 3, 0, 0); g.cars.push(a); g.board(q, a); } });
+      // a car on the cross street at y=192 drives under it
+      const under = await ev(() => new Promise((res) => { const g = window.SC.g, c = g.cars.find((x) => x.who === 'traffic' && x.hp > 0 && !x.hw), p = g.players[0].car || g.players[0].walker;
+        Object.assign(p, { x: 232, y: 230, vx: 0, vy: 0, v: 0, z: 7, gx: undefined });
+        Object.assign(c, { x: 192, y: 189.3, a: Math.PI / 2, vx: 16, vy: 0, v: 16, z: 0, vz: 0, gx: undefined, stuck: 0 }); c.think = 99; c.ctrl = { turn: 0, gas: .8, brake: 0 };
+        const iv = setInterval(() => { c.ctrl = { turn: 0, gas: .8, brake: 0 }; c.think = 99; }, 30);
+        setTimeout(() => { clearInterval(iv); c.think = 0; res({ x: Math.round(c.x), z: +c.z.toFixed(2), hit: g.cars.indexOf(c) >= 0 && c.hp }); }, 2700); }));
+      check('...and a car on the cross street drives on under it', under.x > 226 && under.z < .2, under);
+      // wanted, up there: the police come along the deck after you
+      await ev(() => { const g = window.SC.g, p = g.players[0].car; Object.assign(p, { x: 218, y: 390, a: 0, vx: 0, vy: 0, v: 0, z: 7, vz: 0, gx: undefined }); g.level = 3; g.heat = 120; });
+      await page.keyboard.down('KeyW');
+      let cops = 0; for (let k = 0; k < 20 && !cops; k++) { await H.sleep(400); cops = await ev(() => window.SC.g.cars.filter((c) => c.who === 'police' && c.hp > 0 && c.z > 3 && c.deck).length); }
+      await page.keyboard.up('KeyW');
+      check('...wanted up there: police cars come along the deck after you', cops > 0, cops);
+      await ev(() => { const g = window.SC.g; g.level = 0; g.heat = 0; for (const c of g.cars) if (c.who === 'police') c.remove = true; });
+      // an ocean bridge: high over the water, a road on it (not the sea)
+      const br = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
+        for (let r = 1; r < 12; r++) for (let oi = -r; oi <= r; oi++) for (let oj = -r; oj <= r; oj++) if (W.ocean(s, oi, oj)) return { x: oi * 864 + 300, y: (oj * 18 + 9) * 48 + 24 + 2.5 };
+        return null; });
+      await ev((b) => { const p = window.SC.g.players[0].car; Object.assign(p, { x: b.x, y: b.y, a: Math.PI / 2, vx: 14, vy: 0, v: 14, z: 20, vz: 0, gx: undefined }); }, br);
+      await H.sleep(2200);
+      const on = await ev(() => { const g = window.SC.g, p = g.players[0].car; return { z: +p.z.toFixed(1), floor: +(p.floor || 0).toFixed(1), surface: p.surface, below: g.world.surface(p.x, p.y), wet: +p.wet.toFixed(2), hp: Math.round(p.hp) }; });
+      await H.shot(page, 'test-bridge');
+      check('a bridge across the ocean: high over the water, and you drive on it (dry)', on.floor > 10 && Math.abs(on.z - on.floor) < .2 && on.surface === 'road' && on.below === 'water' && on.wet === 0, on);
+      // the map draws them (orange)
+      await ev(() => { const g = window.SC.g, p = g.players[0].car; Object.assign(p, { x: 218, y: 100, z: 7, vx: 0, vy: 0, v: 0, gx: undefined }); });
+      await H.sleep(600);
+    }
+
     console.log('Oceans, the air war, parachutes, healing');
     // oceans: huge open water (an 18 x 18 area, ~770 m), a road and a beach round it, boats out on the water
     const oc = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let o = null;

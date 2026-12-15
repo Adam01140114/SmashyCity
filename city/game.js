@@ -3,6 +3,7 @@ import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
+import {deckFloor} from './roads.js'
 import {ground as groundAt,slope as slopeAt} from './terrain.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
 export class Getaway{
@@ -46,11 +47,11 @@ export class Getaway{
  }
  eject(q,wreck){
   const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
-  const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal)
+  const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal),fl=a.floor||0;w.z=fl
   // (your sprint left from last time on foot, filled up some while you drove: getting in and out doesn't refill it)
   const br=q.breath;if(br){w.stam=Math.min(SPRINT,br.stam+(this.t-br.t)*.5);w.tired=br.tired&&w.stam<SPRINT/4}
-  if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=.05;w.vz=4.2;w.down=.8}
-  else if(a.z>=.3){
+  if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=fl+.05;w.vz=4.2;w.down=.8}
+  else if(a.z-fl>=.3){
    // a jump from the air (a helicopter, a plane, a car off a ramp): you fall from where it was, with some of its
    // speed; the landing hurts by how far you fell (walker.js; water breaks your fall). It flies on without you.
    w.z=a.z;w.vx=a.vx*.6;w.vy=a.vy*.6;w.vz=Math.max(1.5,(a.vz||0)*.5)
@@ -60,7 +61,7 @@ export class Getaway{
   }
   else if(a.v>9.5){
    // a dive out at speed: you go tumbling with some of its speed (and some scrapes); it rolls on without you
-   w.vx=a.vx*.5;w.vy=a.vy*.5;w.z=.05;w.vz=2.5+a.v*.05;w.down=.5+Math.min(.9,a.v*.025);w.inv=1.5
+   w.vx=a.vx*.5;w.vy=a.vy*.5;w.z=fl+.05;w.vz=2.5+a.v*.05;w.down=.5+Math.min(.9,a.v*.025);w.inv=1.5
    w.hp=Math.max(1,w.hp-Math.max(0,(a.v-12)*1.2));a.coast=2.5;a.coastTurn=a.coastGas=0
   }
   a.who='parked';a.parked=true;a.ctrl={turn:0,gas:0,brake:1,lock:true};a.rider=null
@@ -113,7 +114,15 @@ export class Getaway{
   const sd=this.world.seed,G=groundAt(sd,a.x,a.y),dG=G-(a.gh??G),jump=Math.hypot(a.x-(a.gx??a.x),a.y-(a.gy??a.y));a.gh=G;a.gx=a.x;a.gy=a.y
   // (moved there in one go - a test, a respawn, a teleport - not driven: no slope speed to carry, no launch)
   if(Math.abs(dG)>3||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
-  const [sx,sy]=slopeAt(sd,a.x,a.y),s=Math.sin(a.a),c=Math.cos(a.a)
+  const s=Math.sin(a.a),c=Math.cos(a.a)
+  // (on a deck - roads.js: it sits on the deck's slope, rolls down it; the ground passing under changes z)
+  if(a.deck&&a.z-a.floor<.3){
+   const d=a.deck,k=(d.a1-d.a0)/(d.ax==='x'?d.w:d.l),sx=d.ax==='x'?k:0,sy=d.ax==='x'?0:k
+   a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s);a.z=Math.max(0,a.z-dG);a.gv=0
+   if(!walker){a.vx-=sx*9*h;a.vy-=sy*9*h}
+   return
+  }
+  const [sx,sy]=slopeAt(sd,a.x,a.y)
   a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s)
   if(a.z>.02||a.vz>.01){a.z=Math.max(0,a.z-dG);a.gv=0;return}
   if(walker)return
@@ -296,14 +305,16 @@ export class Getaway{
    if(a.who==='air')continue     // (police helicopters fly themselves: city/air.js)
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
-   const cls=a.p.cls,ground=w.surface(a.x,a.y)
+   const cls=a.p.cls
+   if(cls==='heli'||cls==='plane'){a.floor=0;a.deck=null}else[a.floor,a.deck]=deckFloor(w.near(a.x,a.y,1),a,groundAt(w.seed,a.x,a.y))
+   const ground=a.deck&&a.z-a.floor<.3?'road':w.surface(a.x,a.y)
    // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)
    let land=cls==='heli'?heli(a,a.ctrl,h):cls==='plane'?plane(a,a.ctrl,h):
     move(a,a.ctrl,cls==='boat'?(ground==='water'||ground==='bridge'?'road':'mud'):ground,h)
    if(cls!=='heli'&&cls!=='plane')this.terrain(a,h)
    if(cls==='boat'){a.surface=ground;if(ground!=='water'&&ground!=='bridge'){const k=Math.exp(-3.2*h);a.vx*=k;a.vy*=k}}
    // (landing from a jump: a puff of dust, or spray off water)
-   if(land&&a.p.cls!=='boat'){const wet=w.surface(a.x,a.y)==='water';this.spray(a.x,a.y,wet?'#eafcff':a.surface==='snow'?'#ffffff':'#d9c7a6',Math.min(12,4+Math.round(land*8)),.45,true)}
+   if(land&&a.p.cls!=='boat'){const wet=!a.deck&&w.surface(a.x,a.y)==='water';this.spray(a.x,a.y,wet?'#eafcff':a.surface==='snow'?'#ffffff':'#d9c7a6',Math.min(12,4+Math.round(land*8)),.45,true)}
    if(land&&this.mine(a)){this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})}
    if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
    else a.wet=Math.max(0,a.wet-h*3)
@@ -312,7 +323,7 @@ export class Getaway{
    if(!a.z&&a.surface==='lava'&&a.hp>0){a.hp=Math.max(0,a.hp-h*42);a.hit=.1;if(Math.random()<h*24)this.spray(a.x,a.y,Math.random()<.5?'#ff7a2a':'#ffc04a',1,.45,true,.8)}
    for(let o of w.near(a.x,a.y,3.7)){
     // (a boat goes under a bridge: its railings are up on the deck)
-    if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;if(a.z<o.h&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
+    if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;if(a.z<o.h&&a.z+1.5>(o.z0||0)&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
     if(Math.abs(a.x-o.x)>o.w/2+a.r||Math.abs(a.y-o.y)>o.l/2+a.r)continue
     if(o.type==='ramp'){if(cls==='car'||cls==='bike')this.ramp(a,o);continue}
     const mine=this.mine(a),q=mine&&this.players.find(q=>q.car===a)
@@ -341,7 +352,10 @@ export class Getaway{
    }
   }
   // the crew on foot
-  for(const q of this.players)if(!q.out&&q.walker){walk(this,q.walker,q.cmd,h);this.terrain(q.walker,h,true)}
+  for(const q of this.players)if(!q.out&&q.walker){
+   const p=q.walker;[p.floor,p.deck]=deckFloor(w.near(p.x,p.y,1),p,groundAt(w.seed,p.x,p.y),.6)
+   walk(this,p,q.cmd,h);this.terrain(p,h,true)
+  }
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
    if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air')continue

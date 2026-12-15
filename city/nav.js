@@ -138,6 +138,11 @@ export class MapScreen{
   for(let i=i0;i<=i1+1;i++){c.moveTo(i*B,j0*B);c.lineTo(i*B,(j1+1)*B)}
   for(let j=j0;j<=j1+1;j++){c.moveTo(i0*B,j*B);c.lineTo((i1+1)*B,j*B)}
   c.stroke();c.globalAlpha=1
+  // the expressways and the ocean bridges (roads.js): thick orange lines
+  c.strokeStyle='#ff9a3c';c.lineWidth=lw*3.2;c.lineCap='round';c.beginPath()
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const h=this.chunk(g.seed,i,j).hw;if(!h)continue
+   if(h.ax==='y'){c.moveTo(h.x,h.a);c.lineTo(h.x,h.b)}else{c.moveTo(h.a,h.y);c.lineTo(h.b,h.y)}}
+  c.stroke();c.lineCap='butt'
  }
  // the same over a world rectangle, with the route (the 3D map: map3d.js)
  paintArea(c,g,nav,xa,ya,xb,yb,lw){

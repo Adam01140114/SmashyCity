@@ -51,24 +51,26 @@ export function step(g,w,cmd,h){
  if(cmd.aim!=null&&!w.moving)w.a=cmd.aim
  w.phase+=h*Math.hypot(w.vx,w.vy)*1.6
  // the duck hops (Space)
- if(cmd.hand&&w.perk.hop&&w.z===0&&!w.down){w.vz=7.2;w.z=.01}
+ // (w.floor: a deck under you - roads.js - or 0, the ground)
+ const fl=w.floor||0
+ if(cmd.hand&&w.perk.hop&&w.z<=fl+.01&&!w.down){w.vz=7.2;w.z=fl+.01}
  w.x+=w.vx*h;w.y+=w.vy*h;w.vz-=20*h
  // a parachute (out of an aircraft up high: city/game.js eject): down at 3.5 m/s at most, and no hard landing
  if(w.chute)w.vz=Math.max(w.vz,-3.5)
  w.z+=w.vz*h
- if(w.chute&&w.z<=0){w.chute=false;g.spray(w.x,w.y,'#d9c7a6',6,.25)}
+ if(w.chute&&w.z<=fl){w.chute=false;g.spray(w.x,w.y,'#d9c7a6',6,.25)}
  // landing: a long fall hurts (from about 6 m up), a very long one can kill you; deep water breaks the fall
- if(w.z<=0){
-  if(w.vz<-14&&ground!=='water'&&!w.downed){
+ if(w.z<=fl||w.deck&&w.z<=fl+.3&&w.vz<.5){
+  if(w.vz<-14&&(ground!=='water'||fl>0)&&!w.downed){
    const dmg=(-w.vz-14)*6.5;w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=Math.max(w.down,.6+Math.min(1,dmg*.012));w.inv=Math.max(w.inv,1.5)
    w.vx*=.3;w.vy*=.3;g.spray(w.x,w.y,'#c9b18c',10,.3);g.emit('hit',{force:clamp(dmg*.02,.2,.8),who:w})
   }
-  w.z=0;w.vz=0
+  w.z=fl;w.vz=0
  }
  w.v=Math.hypot(w.vx,w.vy);w.forward=w.v
  // walls, trees, posts: step round them
  for(let o of g.world.near(w.x,w.y,2.5)){
-  if(!o.block||w.z>o.h)continue
+  if(!o.block||w.z>o.h||w.z+1.7<(o.z0||0))continue
   const dx=w.x-clamp(w.x,o.x-o.w/2,o.x+o.w/2),dy=w.y-clamp(w.y,o.y-o.l/2,o.y+o.l/2),d=Math.hypot(dx,dy)
   if(d<w.r){
    if(d>1e-4){w.x+=dx/d*(w.r-d);w.y+=dy/d*(w.r-d)}
@@ -80,9 +82,9 @@ export function step(g,w,cmd,h){
  if(w.swim&&w.moving&&Math.random()<h*6)g.spray(w.x-Math.sin(w.a)*.6,w.y-Math.cos(w.a)*.6,'#eafcff',1,.3,true)
  // cars: a slow one pushes you aside, a fast one runs you over
  // (invulnerable after a hit: cars - parked or moving - pass straight through you)
- if(w.inv<=0&&w.z<1.5)for(let a of g.cars){     // (up in the air - a parachute, a jump - cars pass under you)
+ if(w.inv<=0&&w.z-fl<1.5)for(let a of g.cars){     // (up in the air - a parachute, a jump - cars pass under you)
   if(a.hp<=0&&a.v<1)continue
-  if(Math.abs(a.x-w.x)>4||Math.abs(a.y-w.y)>4||a.z>1.2)continue
+  if(Math.abs(a.x-w.x)>4||Math.abs(a.y-w.y)>4||Math.abs(a.z-w.z)>1.2)continue
   const s=Math.sin(a.a),c=Math.cos(a.a),lx=(w.x-a.x)*c-(w.y-a.y)*s,ly=(w.x-a.x)*s+(w.y-a.y)*c
   const hx=a.p.w/2+w.r,hy=a.p.l/2+w.r
   if(Math.abs(lx)>=hx||Math.abs(ly)>=hy)continue
@@ -92,7 +94,7 @@ export function step(g,w,cmd,h){
   if(a.v>5.5&&closing>3&&!w.down&&w.inv<=0){
    // (it hurts, but you can take several: at most 18 a hit - five or six from police cars at full speed)
    const dmg=clamp((rel-4)*1.1,2,18);w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=.9;w.inv=2.5
-   w.vx=a.vx*.8+(w.x-a.x)*2;w.vy=a.vy*.8+(w.y-a.y)*2;w.vz=4+rel*.12;w.z=.05
+   w.vx=a.vx*.8+(w.x-a.x)*2;w.vy=a.vy*.8+(w.y-a.y)*2;w.vz=4+rel*.12;w.z=fl+.05
    g.spray(w.x,w.y,'#ffcb3c',10);g.emit('hit',{force:clamp(dmg*.02,.2,.8),who:w})
    if(a.who==='police'&&g.level)g.heat+=.4
   }
@@ -169,7 +171,7 @@ export function driverDown(g,a){
 export function carNear(g,w){
  let best=null,bd=1e9
  for(let a of g.cars){
-  if(a.hp<=0||(a.who==='player'&&!a.parked)||a.z>.5)continue
+  if(a.hp<=0||(a.who==='player'&&!a.parked)||Math.abs(a.z-w.z)>.9||a.z-(a.floor||0)>.5)continue
   const d=distance(a,w);if(d<a.p.l/2+1.9&&d<bd){bd=d;best=a}
  }
  return best

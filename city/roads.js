@@ -1,0 +1,136 @@
+// Stacked roads (PLAN-ROADS.md R1): drivable decks up in the air - elevated expressways through the cities and high
+// bridges across the oceans - with real ground underneath: you drive on top, or underneath, and they're different
+// places (cross streets pass under the expressway, boats sail under the bridges).
+//
+// A deck is an item {type:'span', ax:'y'|'x', a0, a1}: a flat road surface whose height (ABSOLUTE - terrain.js
+// metres, not above the ground under it) runs from a0 at its low-coordinate end to a1 at the other, along ax.
+// game.js gives every car and walker a floor (the highest deck surface at or just under it - deckFloor); the
+// physics lands on that floor instead of the ground. Guards are solid blocks with a bottom (z0): a deck's railings,
+// up at the deck's level, so things under the deck pass beneath them. o.g is the ground under the item's middle
+// (models draw heights above it; third.js stands it there - the same ground() - so the absolute heights come out).
+import {B,mod,biomeAt,zone,ocean,OC,OCEAN} from './world.js'
+import {ground} from './terrain.js'
+const W=15,CLEAR=5.8,RAMP0=8
+// Expressways: a chunk column (i = 4 mod 18) through the cities, two chunks clear of any other biome or the sea;
+// ramps down to the streets at both ends, on/off ramps every six chunks, a green sign every four.
+const runs=new Map
+function city(seed,i,j){return biomeAt(seed,i,j)==='city'&&zone(seed,i,j)!=='Open ocean'}
+export function expressway(seed,i,j){
+ if(mod(i,18)!==4)return null
+ const ok=k=>city(seed,i,k)&&city(seed,i,k-2)&&city(seed,i,k+2)
+ if(!ok(j))return null
+ // (its ends: walk up and down the column to where it stops - cached per run)
+ const key=seed+':'+i+':'+j;if(runs.has(key))return runs.get(key)
+ let j0=j,j1=j;while(ok(j0-1)&&j-j0<400)j0--;while(ok(j1+1)&&j1-j<400)j1++
+ if(j1-j0<3){for(let k=j0;k<=j1;k++)runs.set(seed+':'+i+':'+k,null);return null}
+ const r={i,j0,j1};for(let k=j0;k<=j1;k++)runs.set(seed+':'+i+':'+k,r)
+ if(runs.size>20000)runs.clear()
+ return r
+}
+const inter=(r,j)=>mod(j,6)===3&&j>=r.j0+2&&j<=r.j1-2
+// the ocean bridges: across the middle row of every ocean, shore to shore
+export function bridgeRow(seed,i,j){
+ const oi=Math.floor(i/OC),oj=Math.floor(j/OC)
+ if(mod(j,OC)!==9||!ocean(seed,oi,oj))return null
+ return {oi,oj,x0:oi*OCEAN+6.6,x1:(oi+1)*OCEAN-6.6,y:j*B+24}
+}
+// the expressway's deck height at the chunk edge y = j*B (CLEAR above the ground there)
+const edge=(seed,cx,j)=>ground(seed,cx,j*B)+CLEAR
+// the bridge's height along x (it climbs 8.5% off each shore to 15.5 m over the water)
+function span(seed,br,x){
+ const gw=ground(seed,br.x0,br.y),ge=ground(seed,br.x1,br.y)
+ return Math.min(gw+.085*(x-br.x0),ge+.085*(br.x1-x),15.5+Math.min(gw,ge))
+}
+// a deck's surface (absolute) at a point on it
+export const deckAt=(o,x,y)=>o.a0+(o.a1-o.a0)*Math.min(1,Math.max(0,o.ax==='x'?(x-o.x)/o.w+.5:(y-o.y)/o.l+.5))
+// the floor under a body (cars, walkers): the highest deck surface at most `step` above it (z: height above the
+// ground G), as a height above the ground - 0 when it's on no deck. Also its slope, for how a car sits on it.
+export function deckFloor(near,a,G,step=.7){
+ let f=0,deck=null
+ for(const o of near){
+  if(o.type!=='span'||o.gone||Math.abs(a.x-o.x)>o.w/2||Math.abs(a.y-o.y)>o.l/2)continue
+  const s=deckAt(o,a.x,a.y)-G
+  if(s<=(a.z||0)+step&&s>f){f=s;deck=o}
+ }
+ return [f,deck]
+}
+// the decks, railings, piers, ramps and signs in chunk (i, j) (appended to what the chunk already has; whatever stood
+// where they go is cleared away)
+export function roadsIn(seed,i,j,b){
+ const r=expressway(seed,i,j),br=bridgeRow(seed,i,j)
+ if(!r&&!br)return
+ const id=b.id,x=i*B,y=j*B,items=[];let n=0
+ const put=o=>{o.id=id+'/r'+(n++);o.owner=id;items.push(o);return o}
+ // a deck piece, with the ground under its middle
+ const deck=(cx,cy,w,l,ax,a0,a1)=>put({type:'span',x:cx,y:cy,w,l,ax,a0,a1,g:ground(seed,cx,cy),h:Math.max(a0,a1)-ground(seed,cx,cy),block:false})
+ // railings along a deck (pieces 6 m long, their bottoms up at the deck where there's room under it - else walls
+ // down to the ground: a ramp's sides), and an end wall across
+ const guard=(cx,cy,w,l,top,low=Infinity,ht=.95)=>{
+  const g=ground(seed,cx,cy),rel=top-g,lo=low-g
+  return put({type:'guard',x:cx,y:cy,w,l,g,z0:rel<4.6?0:Math.max(0,Math.min(rel-.7,lo-.5)),h:rel+ht,block:true,mat:'stone',top:rel})
+ }
+ if(r){
+  const cx=x+24,v0=j===r.j0?RAMP0:0,v1=j===r.j1?48-RAMP0:48
+  const A0=j===r.j0?ground(seed,cx,y+RAMP0)+.04:edge(seed,cx,j),A1=j===r.j1?ground(seed,cx,y+48-RAMP0)+.04:edge(seed,cx,j+1)
+  const S=v=>A0+(A1-A0)*(v-v0)/(v1-v0)
+  // clear the corridor (the interior: the cross streets at the chunk's ends stay)
+  const wide=inter(r,j)||inter(r,j-1)||inter(r,j+1)
+  b.items=b.items.filter(o=>!(o.y>y+7&&o.y<y+41&&Math.abs(o.x-cx)<o.w/2+(wide?17.4:9.5)))
+  deck(cx,y+(v0+v1)/2,W,v1-v0,'y',A0,A1)
+  b.hw={ax:'y',x:cx,a:y+v0,b:y+v1}
+  // on/off ramps: the east one climbs north from the street to the deck (merging in the next chunk), the west one
+  // climbs south (merging in the chunk before)
+  const ramps=[]
+  if(inter(r,j)){
+   const e=cx+11.25,wx=cx-11.25,Ae=ground(seed,e,y+RAMP0)+.04,Aw=ground(seed,wx,y+48-RAMP0)+.04
+   deck(e,y+(RAMP0+48)/2,6.5,48-RAMP0,'y',Ae,A1);ramps.push({side:1,from:RAMP0,to:48,S:v=>Ae+(A1-Ae)*(v-RAMP0)/(48-RAMP0)})
+   deck(wx,y+(48-RAMP0)/2,6.5,48-RAMP0,'y',A0,Aw);ramps.push({side:-1,from:0,to:48-RAMP0,S:v=>A0+(Aw-A0)*v/(48-RAMP0)})
+  }
+  // (the merge lanes: alongside the deck at its height, open to it)
+  const merge=[]
+  // (the lane runs on 28 m; its last 8 its railing steps in to the deck's edge - a taper you merge along)
+  if(inter(r,j-1)){deck(cx+11.25,y+14,6.5,28,'y',S(0),S(28));merge.push({side:1,from:0,to:20,end:28})}
+  if(inter(r,j+1)){deck(cx-11.25,y+34,6.5,28,'y',S(20),S(48));merge.push({side:-1,from:28,to:48,end:20})}
+  for(let v=v0;v<v1-.01;v+=6){
+   const len=Math.min(6,v1-v),m=v+len/2,top=S(m)
+   for(const side of [-1,1]){
+    const mg=merge.find(q=>q.side===side&&m>Math.min(q.from,q.end)&&m<Math.max(q.to,q.end)),rp=ramps.find(q=>q.side===side&&m>q.from&&m<q.to)
+    if(mg)guard(cx+side*14.75,y+m,.5,len,top)                       // (the merge lane's outer railing)
+    else if(rp){guard(cx+side*7.75,y+m,.5,len,top,rp.S(m));guard(cx+side*14.75,y+m,.5,len,rp.S(m))}
+    else guard(cx+side*7.75,y+m,.5,len,top)
+   }
+   guard(cx,y+m,.6,len,top,top,.8)                                  // (the median)
+  }
+  // a merge lane's taper: four short railings stepping in from its outer edge to the deck's
+  for(const q of merge)for(let k=0;k<4;k++){const v=q.side>0?21+k*2:27-k*2;guard(cx+q.side*(14.75-1.75*(k+1)),y+v,2.2,2,S(v))}
+  // piers mid-span (two columns and a cap beam), where there's room under the deck
+  const mid=S(24)-ground(seed,cx,y+24)
+  if(mid>4.6&&!(j===r.j0||j===r.j1)){
+   put({type:'pier',x:cx,y:y+24,w:12,l:1.5,h:mid-.9,g:ground(seed,cx,y+24),block:false})
+   for(const s of [-1,1])put({type:'col',x:cx+s*4.6,y:y+24,w:1.5,l:1.5,h:mid-.9,block:true,mat:'stone',g:ground(seed,cx+s*4.6,y+24)})
+  }
+  // a green sign over the deck: the next district north (on its south face) and south (on its north face)
+  if(mod(j,4)===1&&j>r.j0&&j<r.j1&&!inter(r,j)){
+   const ahead=zone(seed,i+1,Math.min(r.j1,j+5)),back=zone(seed,i+1,Math.max(r.j0,j-5)),g=ground(seed,cx,y+24)
+   put({type:'gantry',x:cx,y:y+24,w:16.4,l:.7,h:S(24)-g+7.2,top:S(24)-g,g,txt:[ahead,back],block:false})
+  }
+ }
+ if(br){
+  b.items=b.items.filter(o=>!(Math.abs(o.y-br.y)<9&&o.x>=br.x0-1&&o.x<=br.x1+1))
+  const a=Math.max(x,br.x0),e=Math.min(x+B,br.x1)
+  b.hw={ax:'x',y:br.y,a,b:e}
+  for(let u=a;u<e-.01;u+=16){
+   const len=Math.min(16,e-u)
+   deck(u+len/2,br.y,len,11,'x',span(seed,br,u),span(seed,br,u+len))
+   for(let k=0;k<len-.01;k+=8){const l2=Math.min(8,len-k),m=u+k+l2/2;for(const s of [-1,1])guard(m,br.y+s*5.75,l2,.5,span(seed,br,m))}
+  }
+  const m=x+24,top=span(seed,br,m),g=ground(seed,m,br.y)
+  if(m>br.x0&&m<br.x1&&top-g>4.6){
+   // two towers a third of the way out from each shore, cables down to the deck; plain piers elsewhere
+   const ci=mod(i,OC),tower=ci===6||ci===11
+   put({type:tower?'pylon':'pier',x:m,y:br.y,w:tower?2.6:1.5,l:tower?16:10,h:tower?top-g+34:top-g-.9,top:top-g,g,block:false,ax:'x'})
+   for(const s of [-1,1])put({type:'col',x:m,y:br.y+s*(tower?7.2:3.6),w:tower?2.4:1.4,l:tower?2.4:1.4,h:tower?top-g+34:top-g-.9,block:true,mat:'stone',g})
+  }
+ }
+ b.items.push(...items)
+}

@@ -6,9 +6,9 @@ looked at), pushes to main, runs `sh tools/refresh-live.sh`, rebuilds the Adam A
 
 ## The list
 1. [x] PLAN-WORLD stage 1: every biome + city landmarks (f687e4d, 18bffe7, 1b9bc5b)
-2. [ ] 3D driving view - the foundation for real elevation (see the decision below)
-3. [ ] Terrain overhaul - PLAN-TERRAIN.md
-4. [ ] The map menu as a real 3D geographic map of the area; move about / zoom with the sticks (owner, Dec 15)
+2. [x] 3D driving view (0dadd88, default b028e3b) - the foundation for real elevation (see the decision below)
+3. [~] Terrain overhaul - PLAN-TERRAIN.md (v1 80e8657, sea level f35ad3a; mountains/cliffs/tunnels later)
+4. [x] (f35ad3a) The map menu as a real 3D geographic map of the area; move about / zoom with the sticks (owner, Dec 15)
 5. [ ] Road network overhaul - PLAN-ROADS.md
 6. [ ] PLAN-WORLD stage 2: go inside buildings and pyramids, cops on foot follow you in, police dogs
 7. [ ] PLAN-WORLD stage 3: skyscrapers with elevators and stairs, cops follow you up
@@ -89,3 +89,15 @@ side by side in screenshots.
   seconds, following you room to room. Dogs: K9 police cars let a dog out - fast, follows your trail (in through the
   door too), knocks you down when it reaches you; shoot near it to scare it off.
 - Leave by the door (or a back door where there is one); cops left outside surround the door.
+
+## Road overhaul plan (PLAN-ROADS.md), in steps that each ship
+- R1 stacked roads: 'deck' items (a drivable surface at absolute heights a0..a1 along its axis) + 'guard' blocks with
+  a bottom (z0) + pillars. Cars/walkers get a floor (a.floor: the highest deck surface they're at or just under);
+  physics.js lands on the floor instead of 0; block collisions respect z0 (pass under). Used for: elevated
+  expressways (city regions, corridor chunk columns i = 4 mod 18, 4 lanes + median, ramps at the ends and mid
+  interchanges, cross streets pass under, green signs naming the next district) and high bridges across the oceans
+  (boats under, two towers + cables). Map: highways drawn as thick orange lines.
+- R2 street patterns: diagonal avenues + roundabouts + curved suburb streets as surface overlays on the grid
+  (polylines per chunk; items clear of them; triangular lots), traffic keeps to the grid for now.
+- R3 mountain roads: switchbacks/tunnels in the snow + volcano biomes; cuts/embankments.
+- R4 highway traffic + police that use the ramps; signage and markings.

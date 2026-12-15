@@ -1,5 +1,7 @@
 import {car,clamp,distance,rng,units} from './physics.js'
 import {nearest,B} from './world.js'
+import {deckAt} from './roads.js'
+import {ground as groundAt} from './terrain.js'
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
 const colors=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
@@ -34,6 +36,9 @@ export class Traffic{
   const r=this.r,{cars}=this.g,bodies=this.g.bodies,driving=bodies.filter(b=>!b.walker)
   const pool=kind&&driving.length?driving:bodies,p=pool[~~(r()*pool.length)]||this.g.p
   if(cars.length>=39)return false
+  // up on an expressway or a bridge (roads.js): the police come along it; some traffic drives it too
+  if(kind&&p.deck&&p.floor>2)return this.onDeck(p,kind)
+  if(!kind&&r()<.3){const v=this.onDeck(p);if(v)return v}
   for(let j=0;j<16;j++){
    let a=p.a+(kind&&j<7?(r()-.5)*1.8:r()*6.283),rad=65+r()*24
    let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
@@ -49,6 +54,23 @@ export class Traffic{
   }
   return false
  }
+ // a car in a lane of a deck 60-100 m from p (roads.js): keeping right, coming toward p if it's the police
+ onDeck(p,kind){
+  const g=this.g,w=g.world,r=this.r,spans=[]
+  for(const b of w.chunks.values())for(const o of b.items)if(o.type==='span'&&(o.ax==='y'?o.w>12:o.l>9)){const d=Math.hypot(o.x-p.x,o.y-p.y);if(d>50&&d<110)spans.push(o)}
+  for(let n=0;n<6&&spans.length;n++){
+   const o=spans[~~(r()*spans.length)],Y=o.ax==='y',along=(r()-.5)*(Y?o.l:o.w)*.8
+   let d=r()<.5?1:-1
+   if(kind)d=Y?Math.sign(p.y-(o.y+along))||1:Math.sign(p.x-(o.x+along))||1
+   const lane=Y?o.x+d*(r()<.5?2.1:5.7):o.y-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
+   const z=deckAt(o,x,y)-groundAt(w.seed,x,y),k=kind||['mini','pickup','sedan','van','sport'][~~(r()*5)]
+   if(z<.5||Math.hypot(x-p.x,y-p.y)<60||g.cars.some(a=>Math.hypot(a.x-x,a.y-y)<10&&Math.abs(a.z-z)<2))continue
+   const a=this.add(k,x,y,Y?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2),kind?18:14,kind?null:colors[~~(r()*colors.length)])
+   a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane}
+   return a
+  }
+  return false
+ }
  route(a){
   a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
   const [dx,dy]=dirs[a.dir];a.node=node(a.x,a.y)
@@ -56,6 +78,12 @@ export class Traffic{
   a.next=a.dir;a.planned=false
  }
  civil(a){
+  // on a deck: along its lane, quicker than in town; off its end (down a ramp, onto the shore), back to the streets
+  if(a.hw){
+   const k=a.hw
+   if(!a.deck&&a.z<.3){a.hw=null;this.route(a)}
+   else{a.state='Cruising';return k.ax==='y'?{x:k.lane,y:a.y+k.d*40,speed:a.preferred*1.7}:{x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
+  }
   const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y
   if(dist<8&&!a.planned){
    // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
@@ -72,6 +100,9 @@ export class Traffic{
  }
  chase(a){
   const {t,world,chopper}=this.g,p=this.g.nearest(a),d=distance(a,p),sight=d<9||d<89&&world.clear(a,p,a.r*.7)
+  // (you up on a deck and it down below, or the other way round, for a while: it gives up - one on your level
+  //  comes instead, spawn/onDeck)
+  if(Math.abs((p.z||0)-(a.z||0))>3){a.offAt??=t;if(t-a.offAt>5&&d>14)a.remove=true}else a.offAt=null
   const lead=a.role==='Lead'?.14:a.role==='Flank'?.68:.38
   if(sight){a.seen=t;a.last={x:p.x+p.vx*lead,y:p.y+p.vy*lead}}
   else if(t-a.seen>1.6){
@@ -134,7 +165,7 @@ export class Traffic{
    // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
    // (police helicopters come and go by themselves: city/air.js sets a.remove)
    // (and anything shot down that's still coming down: it crashes, it doesn't vanish in mid-air - city/air.js)
-   const keep=a=>a.who==='air'?!a.remove:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
+   const keep=a=>a.remove?false:a.who==='air'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()
