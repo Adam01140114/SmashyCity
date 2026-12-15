@@ -3,6 +3,7 @@ import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
+import {ground as groundAt,slope as slopeAt} from './terrain.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
 export class Getaway{
  constructor(emit=()=>{},opts={}){this.emit=emit;this.reset(opts)}
@@ -104,6 +105,21 @@ export class Getaway{
  // healed (a repair kit, a friend picking you up): a quick green glow on you (b.healed, scene.js) and your view's
  // edges flash green (main.js)
  healed(b,q){b.healed=1;this.spray(b.x,b.y,'#6dff95',10,.16);this.emit('heal',{q:q||this.players.find(o=>o.car===b||o.walker===b)})}
+ // the terrain (terrain.js): z is the height above the ground under you. On the ground, gravity along the slope (you
+ // gather speed downhill, lose it uphill, drift down a side slope); over a crest too fast for gravity to keep you
+ // on it, you leave the ground - a jump - with the vertical speed you had; in the air, the ground passing under you
+ // changes z. (Walkers: just the last.) tpitch/troll: how it sits on the slope, for drawing (third.js).
+ terrain(a,h,walker=false){
+  const sd=this.world.seed,G=groundAt(sd,a.x,a.y),dG=G-(a.gh??G);a.gh=G
+  if(Math.abs(dG)>3){a.gv=0;return}     // (moved there in one go - a test, a respawn - not driven)
+  const [sx,sy]=slopeAt(sd,a.x,a.y),s=Math.sin(a.a),c=Math.cos(a.a)
+  a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s)
+  if(a.z>.02||a.vz>.01){a.z=Math.max(0,a.z-dG);a.gv=0;return}
+  if(walker)return
+  const gv=dG/h,pg=a.gv??gv;a.gv=gv
+  if(pg-gv>1&&a.v>9){a.vz=pg-gv;a.z=.03;a.air=0;return}
+  a.vx-=sx*9*h;a.vy-=sy*9*h
+ }
  award(points,label){
   this.combo=this.chain>0?Math.min(5,this.combo+.25):1;this.chain=3.5
   const value=Math.round(points*this.combo);this.score+=value
@@ -283,6 +299,7 @@ export class Getaway{
    // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)
    let land=cls==='heli'?heli(a,a.ctrl,h):cls==='plane'?plane(a,a.ctrl,h):
     move(a,a.ctrl,cls==='boat'?(ground==='water'||ground==='bridge'?'road':'mud'):ground,h)
+   if(cls!=='heli'&&cls!=='plane')this.terrain(a,h)
    if(cls==='boat'){a.surface=ground;if(ground!=='water'&&ground!=='bridge'){const k=Math.exp(-3.2*h);a.vx*=k;a.vy*=k}}
    if(land&&this.mine(a)){this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})}
    if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
@@ -321,7 +338,7 @@ export class Getaway{
    }
   }
   // the crew on foot
-  for(const q of this.players)if(!q.out&&q.walker)walk(this,q.walker,q.cmd,h)
+  for(const q of this.players)if(!q.out&&q.walker){walk(this,q.walker,q.cmd,h);this.terrain(q.walker,h,true)}
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
    if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air')continue

@@ -47,8 +47,9 @@ function desertZone(seed,i,j){
 // Off the roads it's snow (slower) or ice (slides).
 const SNOW=['Snow village','Snow village','Snowy pines','Snowy pines','Frozen lake','Ski hill']
 export const SNOWS=[...SNOW,'Frozen river']
+// (the hilly biomes' rivers run every 18 chunks, not 9: room for valleys between them - terrain.js)
 function snowZone(seed,i,j){
- if(mod(i,9)===0)return 'Frozen river'
+ if(mod(i,18)===0)return 'Frozen river'
  return SNOW[mod(hash(seed^0x5a0e,Math.floor(i/3),Math.floor(j/3))>>>12,SNOW.length)]
 }
 // Windmill country: tulip fields in colored stripes, windmills (their sails turn), canal towns (narrow brick houses
@@ -66,7 +67,7 @@ function windZone(seed,i,j){
 const VOLC=['Volcano','Lava fields','Lava fields','Ash plains','Ash plains','Obsidian field']
 export const VOLCS=[...VOLC,'Lava river']
 function volcZone(seed,i,j){
- if(mod(i,9)===0)return 'Lava river'
+ if(mod(i,18)===0)return 'Lava river'
  return VOLC[mod(hash(seed^0x7a1a,Math.floor(i/3),Math.floor(j/3))>>>12,VOLC.length)]
 }
 // Candy land: gingerbread towns (icing-trimmed houses, gumdrops), lollipop forests (lollipops, candy canes,
@@ -75,7 +76,7 @@ function volcZone(seed,i,j){
 const CANDY=['Gingerbread town','Gingerbread town','Lollipop forest','Lollipop forest','Cupcake hills','Ice cream park']
 export const CANDIES=[...CANDY,'Chocolate river']
 function candyZone(seed,i,j){
- if(mod(i,9)===0)return 'Chocolate river'
+ if(mod(i,18)===0)return 'Chocolate river'
  return CANDY[mod(hash(seed^0xca4d,Math.floor(i/3),Math.floor(j/3))>>>12,CANDY.length)]
 }
 // The military: army bases (barracks, hangars, watchtowers, chain-link fences, parked tanks), solar farms (rows of
@@ -93,7 +94,7 @@ function milZone(seed,i,j){
 const MED=['Castle','Village','Village','Fields','Oak wood','Fields']
 export const MEDS=[...MED,'River']
 function medZone(seed,i,j){
- if(mod(i,9)===0)return 'River'
+ if(mod(i,18)===0)return 'River'
  return MED[mod(hash(seed^0x3ed1,Math.floor(i/3),Math.floor(j/3))>>>12,MED.length)]
 }
 // City landmarks (PLAN-WORLD.md): about one city block in nine is a police station, a fire station, a hospital (heal

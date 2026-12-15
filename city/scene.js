@@ -70,7 +70,9 @@ export class City{
   this.ox=vx+w*.5+s*shake*sin(t*175);this.oy=vy+h*(w/h<.8?.479:.523)+s*shake*cos(t*138)
   // up in the air (a plane, a helicopter): the view follows it up, so it stays in the middle of the screen and the
   // ground drops away below it (it used to look at the ground under it: a plane 20 m up was off the top)
-  cam.z=cam.z==null||g.t===0?p.z||0:smooth(cam.z,p.z||0,dt*5);this.oy+=cam.z*m.lift*s
+  // (the 3D view: the ground's own height there too - view.ground, city/terrain.js - so the view climbs the hills)
+  const az=(p.z||0)+(view.ground?view.ground(p.x,p.y):0)
+  cam.z=cam.z==null||g.t===0?az:smooth(cam.z,az,dt*5);this.oy+=cam.z*m.lift*s
   cam.ox=this.ox;cam.oy=this.oy;cam.k=k     // (for the mouse: city/main.js aims through it)
   // (the 3D driving view - city/third.js drive - uses this camera and draws the rest itself)
   if(view.camOnly)return

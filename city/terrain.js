@@ -1,0 +1,102 @@
+// Terrain (PLAN-TERRAIN.md; design in PROGRESS-LOOP.md): one height for every point of the world, worked out from the
+// seed alone - the same whichever chunk loads first, so neighbours always agree at their edges.
+//
+//   ground(seed,x,y)   the height of the ground at (x, y), metres: what's drawn AND what's driven on - both use the
+//                      same 13 x 13 grid of samples per chunk (4 m cells), split into the same triangles
+//   height(seed,x,y)   the smooth function those samples come from
+//   slope(seed,x,y)    [dh/dx, dh/dy] of the ground there
+//
+// How the height is made (no high-frequency noise: cars mustn't bounce on an ordinary road):
+//  - each biome has a profile (TERRAIN): the hills roads follow (amp metres over wave metres) and, away from the
+//    roads, a little more (detail; dunes in the desert). Profiles blend smoothly across the middle of the ground
+//    between region centres - no step where one region meets the next;
+//  - a very slow "hilliness" makes some parts of a region flatter, others hillier;
+//  - water sits at 0: near any chunk with water in it (the bay, a lake, the ocean, rivers, canals, ponds) the land
+//    slopes down to it.
+import {B,REG,biome,zone} from './world.js'
+
+// (units: metres. amp = how high the road-carrying hills go either way; wave = how far between hilltops, which sets
+//  how steep the roads get - roughly amp*3/wave, kept under ~12%; detail = extra bumps off the road)
+export const TERRAIN={
+ city:{amp:4,wave:460,detail:.6},desert:{amp:24,wave:480,detail:3,dunes:true},snow:{amp:46,wave:900,detail:2},
+ windmill:{amp:.8,wave:600,detail:.25},volcano:{amp:34,wave:620,detail:2.4},candy:{amp:20,wave:420,detail:1.2},
+ military:{amp:8,wave:560,detail:.7},medieval:{amp:27,wave:500,detail:1.6},
+ shore:[3,8,6],    // the land comes down to the water over amp/6 chunks, at least 3, at most 8
+ cells:12,         // samples per chunk side - 1 (4 m cells)
+ roadEdge:6.6,     // the road's half width, from the chunk edge
+ detailFrom:14,    // off-road detail fully in by this far from the chunk edge
+ blend:[.3,.7],    // profiles blend over this part of the way between two region centres
+}
+const WATERY=new Set(['Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','Lava river','Chocolate river','River','Frozen river','Frozen lake','Oasis'])
+
+// value noise: smooth, -1..1, one random value per whole-number lattice point
+const rnd=(s,i,j)=>{let h=Math.imul(s^Math.imul(i,374761393)^Math.imul(j,668265263),1274126177);h^=h>>>13;h=Math.imul(h,1103515245);return((h^h>>>16)>>>0)/4294967296}
+function vnoise(s,x,y){
+ const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy)
+ const a=rnd(s,i,j),b=rnd(s,i+1,j),c=rnd(s,i,j+1),d=rnd(s,i+1,j+1)
+ return (a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v)*2-1
+}
+const smooth=(e0,e1,x)=>{const t=Math.min(1,Math.max(0,(x-e0)/(e1-e0)));return t*t*(3-2*t)}
+const mod=(x,n)=>(x%n+n)%n
+
+// one biome's height at a point (before the water and the blending)
+function shape(seed,bio,x,y){
+ const P=TERRAIN[bio]||TERRAIN.city,s=seed^0x7e44,f=1/P.wave
+ const hilly=.55+.9*(vnoise(s^0x1111,x/1700,y/1700)*.5+.5)
+ const macro=(vnoise(s,x*f,y*f)*.75+vnoise(s+77,x*f*2.03,y*f*2.03)*.25)*P.amp*hilly
+ const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
+ if(!off)return macro
+ let d=(vnoise(s+3,x/55,y/55)*.7+vnoise(s+5,x/23,y/23)*.3)*P.detail
+ // dunes: long ridges across the wind, crisp on top
+ if(P.dunes){const r=1-Math.abs(vnoise(s+9,x/70+y/160,y/38));d+=(r*r-.4)*P.detail*1.6}
+ return macro+d*off
+}
+// the water mask at a chunk corner: how many chunks out the nearest water is (0 when a chunk touching the corner has
+// some), over TERRAIN.shore, 0..1 (cached; the chunks' zones are cached too)
+const corners=new Map,wet=new Map
+const watery=(seed,i,j)=>{const k=seed+':'+i+','+j;let v=wet.get(k);if(v===undefined){v=WATERY.has(zone(seed,i,j));if(wet.size>60000)wet.clear();wet.set(k,v)}return v}
+function dry(seed,ci,cj){
+ const k=seed+':'+ci+','+cj;let v=corners.get(k)
+ if(v===undefined){
+  const S=TERRAIN.shore[1];v=S
+  for(let r=0;r<S&&v===S;r++)for(let a=-1-r;a<=r&&v===S;a++)for(let b=-1-r;b<=r;b++)if((Math.max(-1-a,a)===r||Math.max(-1-b,b)===r)&&watery(seed,ci+a,cj+b)){v=r;break}
+  if(corners.size>40000)corners.clear();corners.set(k,v)
+ }
+ return v     // (chunks to the nearest water, 0..8)
+}
+export function height(seed,x,y){
+ // the four nearest region centres' biomes, blended
+ const R=REG*B,fx=x/R-.5,fy=y/R-.5,i=Math.floor(fx),j=Math.floor(fy)
+ const tx=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fx-i),ty=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fy-j)
+ const b00=biome(seed,i,j),b10=biome(seed,i+1,j),b01=biome(seed,i,j+1),b11=biome(seed,i+1,j+1)
+ let h,A
+ if(b00===b10&&b00===b01&&b00===b11){h=shape(seed,b00,x,y);A=(TERRAIN[b00]||TERRAIN.city).amp}
+ else{
+  const w=[(1-tx)*(1-ty),tx*(1-ty),(1-tx)*ty,tx*ty],bs=[b00,b10,b01,b11],seen={};h=0;A=0
+  for(let k=0;k<4;k++){if(!w[k])continue;const b=bs[k];seen[b]??=shape(seed,b,x,y);h+=w[k]*seen[b];A+=w[k]*(TERRAIN[b]||TERRAIN.city).amp}
+ }
+ // water: the land comes down to it - over more ground the bigger the hills (shore), so banks stay drivable
+ const ci=Math.floor(x/B),cj=Math.floor(y/B),u=x/B-ci,v=y/B-cj,[s0,s1,per]=TERRAIN.shore,S=Math.min(s1,Math.max(s0,A/per))
+ const d=dry(seed,ci,cj)*(1-u)*(1-v)+dry(seed,ci+1,cj)*u*(1-v)+dry(seed,ci,cj+1)*(1-u)*v+dry(seed,ci+1,cj+1)*u*v
+ const m=Math.min(1,d/S)
+ return h*m*m*(3-2*m)
+}
+// the per-chunk sample grids (what the ground mesh is built from and what physics stands on)
+const grids=new Map
+export function grid(seed,ci,cj){
+ const k=seed+':'+ci+','+cj;let g=grids.get(k)
+ if(!g){
+  const n=TERRAIN.cells,c=B/n;g=new Float32Array((n+1)*(n+1))
+  for(let a=0;a<=n;a++)for(let b=0;b<=n;b++)g[a*(n+1)+b]=height(seed,ci*B+b*c,cj*B+a*c)
+  if(grids.size>900)grids.clear();grids.set(k,g)
+ }
+ return g
+}
+// the ground at (x, y): the grid's triangles (each cell split corner (0,0)-(1,1), as the mesh is)
+export function ground(seed,x,y){
+ const n=TERRAIN.cells,c=B/n,ci=Math.floor(x/B),cj=Math.floor(y/B),g=grid(seed,ci,cj)
+ const lx=(x-ci*B)/c,ly=(y-cj*B)/c,b=Math.min(n-1,Math.floor(lx)),a=Math.min(n-1,Math.floor(ly)),u=lx-b,v=ly-a,N=n+1
+ const h00=g[a*N+b],h10=g[a*N+b+1],h01=g[(a+1)*N+b],h11=g[(a+1)*N+b+1]
+ return u>=v?h00+(h10-h00)*u+(h11-h10)*v:h00+(h01-h00)*v+(h11-h01)*u
+}
+export function slope(seed,x,y){const e=.75;return [(ground(seed,x+e,y)-ground(seed,x-e,y))/(2*e),(ground(seed,x,y+e)-ground(seed,x,y-e))/(2*e)]}

@@ -675,7 +675,7 @@ function frame(now){
  // city/third.js
  const r3=VIEW3D==='1'||VIEW3D!=='0'&&!prefs.classic2d
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
- for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3});if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
+ for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=third.over.hidden=!solid.length&&!r3
  if(solid.length){
