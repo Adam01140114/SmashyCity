@@ -24,3 +24,15 @@ side by side in screenshots.
 
 ## Notes per iteration
 (newest last)
+- Dec 15, iteration 1: plans committed (3112cd2). 3D driving view behind `?view3d=1` (prefs.view3d): scene.js works
+  out the camera (view.camOnly returns before drawing), third.js drive() renders the same scene through an
+  orthographic camera at asin(k) from (V, -U) with the frustum fitted to cam.ox/oy/s - lands pixel-for-pixel on the
+  2D view (shots v-start-2d/3d). Ported to 3D: shadows (shadowsOf, the 2D shapes), black/siren/brake glows under cars,
+  signs (Mesher.text -> textMesh planes), particles (instanced boxes), loose debris. Still 2D-only: cash glow, healed
+  glow/pluses, P1/P2 labels, snow overlay, hit vignette, nav pin in the drive view, heli rotor/plane prop spin,
+  windmill sails turning, occlusion fade of tall things in front of you (3D needs a cut-away shader).
+  Next: those, then make 3D the default (2D stays a setting), then terrain heights.
+  Also: the occlusion cut-away (itemMat shader: 3 pixels in 4 dropped within 7.5 m of the line from you to the camera,
+  above knee height, chunk things only) and the pin beam in the drive view. Known difference kept: the 2D painter
+  draws a building's accent plinth top over its wall (a coloured wash on the lower wall); 3D shows the real thin
+  plinth.

@@ -72,6 +72,8 @@ export class City{
   // ground drops away below it (it used to look at the ground under it: a plane 20 m up was off the top)
   cam.z=cam.z==null||g.t===0?p.z||0:smooth(cam.z,p.z||0,dt*5);this.oy+=cam.z*m.lift*s
   cam.ox=this.ox;cam.oy=this.oy;cam.k=k     // (for the mouse: city/main.js aims through it)
+  // (the 3D driving view - city/third.js drive - uses this camera and draws the rest itself)
+  if(view.camOnly)return
   const plane=(x,y)=>c.setTransform(U*s,V*k*s,V*s,-U*k*s,...this.map(x,y))
   const local=(x,y,z=0)=>c.setTransform(s,0,0,s,...this.map(x,y,z))
   const visible=(x,y,a,b=a)=>{let [u,v]=this.map(x,y);return u>vx-a*s&&u<vx+w+a*s&&v>vy-a*s&&v<vy+h+b*s}

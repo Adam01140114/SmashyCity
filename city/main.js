@@ -12,6 +12,8 @@ import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+// (?view3d=1: the 3D driving view, while it's being built - PROGRESS-LOOP.md)
+const VIEW3D=new URLSearchParams(location.search).get('view3d')==='1'
 const key='slipstream.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
  assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{},
  chars:[0,3],players:1,models:['sport','sedan']}
@@ -669,11 +671,15 @@ function frame(now){
  for(const q of g.players){const r=navs[q.idx].update(g,focus(q),elapsed);if(r==='arrived'&&(q===mine()||g.players.length>1&&!net.role))notice((g.players.length>1?'P'+(q.idx+1)+': ':'')+"You've arrived")}
  const begin=performance.now()
  const vs=views(),solid=vs.filter(v=>v.q.walker&&!v.q.out)
- for(const v of vs)if(!solid.includes(v))city.draw(g,prefs,age,debug,{...v,focus:focus(v.q),nav:navs[v.q.idx]})
+ // driving: the 2D view (city/scene.js) - or, with the 3D driving view on (PROGRESS-LOOP.md), the same camera through
+ // city/third.js
+ const r3=prefs.view3d||VIEW3D
+ if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
+ for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3});if(r3)third.drive(g,{...v,nav:navs[v.q.idx]},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
- third.canvas.hidden=!solid.length
+ third.canvas.hidden=!solid.length&&!r3
  if(solid.length){
-  third.resize(city.w,city.h);third.clear()
+  third.resize(city.w,city.h);if(!r3)third.clear()
   for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,{...v,nav:navs[v.q.idx]},v.q,LK,age,elapsed)}
  }
  for(let i=0;i<2;i++){

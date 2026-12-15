@@ -441,11 +441,14 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await H.sleep(900);
     const eng = await ev(() => { const a = window.SC.g.players[0].car; return { shot: !!a.shot, z: +a.z.toFixed(1), vz: +a.vz.toFixed(1), tip: document.querySelector('#phud0 small').textContent }; });
     check('your plane shot to nothing: the engine dies, it glides down (time to jump), the corner says jump', eng.shot && eng.z > 12 && eng.vz < -2 && eng.vz > -9 && /Engine gone! Press E to jump out/.test(eng.tip), eng);
+    // (watch the empty plane from the moment you jump: it crashes while you're still floating down, and a wreck far
+    //  from everyone is soon cleared away)
+    await ev((id) => { window.__planeBoom = false; clearInterval(window.__pw); window.__pw = setInterval(() => { const a = window.SC.g.cars.find((c) => c.id === id); if (a && a.boomed) { window.__planeBoom = { hp: a.hp, who: a.who }; clearInterval(window.__pw); } }, 40); }, pid);
     await page.keyboard.up('KeyW'); await page.keyboard.press('KeyE'); await H.sleep(600);
     const ch = await ev(() => { const w = window.SC.g.players[0].walker; return w ? { chute: !!w.chute, z: +w.z.toFixed(1), vz: +w.vz.toFixed(1) } : null; });
     let land = null; for (let k = 0; k < 120 && !land; k++) { await H.sleep(100); land = await ev(() => { const w = window.SC.g.players[0].walker; return w && w.z <= 0 ? { hp: Math.round(w.hp), max: w.maxHp, chute: !!w.chute } : null; }); }
     check('...jump out: a parachute opens, you float down at 3.5 m/s and land unhurt', ch && ch.chute && ch.z > 8 && ch.vz >= -3.6 && land && land.hp === land.max && !land.chute, { ch, land });
-    let wreck = null; for (let k = 0; k < 60 && !wreck; k++) { await H.sleep(100); wreck = await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id); return a && a.boomed ? { hp: a.hp, who: a.who } : null; }, pid); }
+    let wreck = null; for (let k = 0; k < 60 && !wreck; k++) { await H.sleep(100); wreck = await ev(() => window.__planeBoom || null); }
     check('...and the empty plane goes down and explodes', wreck && wreck.hp === 0, wreck);
     // healed: a green glow on you for a second, the edges of your view flash green
     await ev(() => { const g = window.SC.g, w = g.players[0].walker; w.hp = 40; g.healed(w); });

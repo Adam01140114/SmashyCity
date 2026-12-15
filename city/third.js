@@ -23,7 +23,7 @@ const shadeOf=(c,k)=>[c[0]*k,c[1]*k,c[2]*k]
 // ---------------------------------------------------------------- Model's calls, into triangles
 class Mesher extends Model{
  constructor(){super(null,.666);this.P=[];this.C=[];this.ox=0;this.oy=0;this.oz=0}
- pose(a,pitch=0,lean=0){super.pose(a,pitch,lean);this.ca=Math.cos(a);this.sa=Math.sin(a)}
+ pose(a,pitch=0,lean=0){super.pose(a,pitch,lean);this.ca=Math.cos(a);this.sa=Math.sin(a);this.ang=a}
  at(x,y,z){return [this.ox+x*this.ca+y*this.sa,this.oz+z,-(this.oy-x*this.sa+y*this.ca)]}
  tri(a,b,c,k){this.P.push(...a,...b,...c);for(let i=0;i<3;i++)this.C.push(k[0],k[1],k[2])}
  quad(a,b,c,d,k){this.tri(a,b,c,k);this.tri(a,c,d,k)}
@@ -43,13 +43,25 @@ class Mesher extends Model{
   const k=col(color),p=this.at(x,y,z),q=this.at(a,b,d),hw=Math.max(.03,w/2)
   this.quad([p[0],p[1]-hw,p[2]],[q[0],q[1]-hw,q[2]],[q[0],q[1]+hw,q[2]],[p[0],p[1]+hw,p[2]],k)
  }
- text(){}
+ // (text - signs, a police car's number: kept to be made into textured planes, Third.textMesh)
+ text(txt,x,y,z,size,col,width,flat=false){(this.texts||(this.texts=[])).push({txt,size,col,width,flat,p:this.at(x,y,z),back:y>0,ang:this.ang||0})}
  geometry(){
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(this.P,3));g.setAttribute('color',new T.Float32BufferAttribute(this.C,3))
   this.P=[];this.C=[];return g
  }
 }
+// the 2D view's glows (scene.js lights): a soft round spot in a colour, as a texture
+const GLOWS={red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439',green:'#2bff6a'},glowTex={}
+function glowOf(key){
+ if(glowTex[key])return glowTex[key]
+ const el=document.createElement('canvas');el.width=el.height=96;const c=el.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48),k=GLOWS[key]
+ r.addColorStop(0,k+'ee');r.addColorStop(.28,k+'8a');r.addColorStop(1,k+'00');c.fillStyle=r;c.fillRect(0,0,96,96)
+ const t=new T.CanvasTexture(el);t.encoding=T.sRGBEncoding;return glowTex[key]=t
+}
+// a flat glow lying on the ground (under a car, a building; police lights; brake lights)
+const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
+const FLATS=['ramp','dock','helipad','strip','deck','footbridge']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
@@ -61,6 +73,17 @@ export class Third{
   this.scene.add(new T.HemisphereLight(0xfff6e4,0x6a7890,1.05))
   const sun=new T.DirectionalLight(0xffffff,.9);sun.position.set(-30,60,40);this.scene.add(sun)
   this.flat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  // the world's things (not cars, not the ground) in a material that can be cut away: in the driving view, whatever
+  // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
+  // (the 2D view fades tall sprites in front of you the same way)
+  this.cut={uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
+  this.itemMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  this.itemMat.onBeforeCompile=sh=>{
+   Object.assign(sh.uniforms,this.cut)
+   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;')
+    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>.6&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
+  }
   this.sky=new T.Color(0xbfe3f2).convertSRGBToLinear()
   this.chunks=new Map;this.cars=new Map;this.carGeo=new Map;this.fighters=new Map;this.grounds=new Map
   this.m=new Mesher;this.cams=[new T.PerspectiveCamera(66,1,.1,300),new T.PerspectiveCamera(66,1,.1,300)]
@@ -76,7 +99,7 @@ export class Third{
   let e=this.chunks.get(b.id)
   const ver=this.ver(b)
   if(e&&e.ver===ver)return e
-  if(e){this.scene.remove(e.group);e.items?.geometry.dispose()}
+  if(e){this.scene.remove(e.group);e.items?.geometry.dispose();e.group.traverse(o=>{if(o!==e.items&&o.geometry&&o.geometry!==this.cashGeo)o.geometry.dispose()})}
   const group=new T.Group
   group.add(this.groundOf(b))
   const m=this.m
@@ -84,7 +107,9 @@ export class Third{
    if(o.gone||o.type==='vehicle'||o.type==='coin'||o.type==='repair')continue
    m.ox=o.x;m.oy=o.y;m.oz=0;m.pose(0);prop(m,o)
   }
-  const items=new T.Mesh(m.geometry(),this.flat);group.add(items)
+  const items=new T.Mesh(m.geometry(),this.itemMat);group.add(items)
+  for(const t of m.texts||[])group.add(this.textMesh(t));m.texts=[]
+  group.add(this.shadowsOf(b))
   // stacks of cash and repair kits: turning above the road (the cash's shape is models.js cash, built once)
   for(const o of b.items)if(!o.gone&&(o.type==='coin'||o.type==='repair')){
    if(o.type==='coin'&&!this.cashGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.cash(0);this.cashGeo=m.geometry()}
@@ -93,6 +118,35 @@ export class Third{
   }
   this.scene.add(group)
   e={group,items,ver};this.chunks.set(b.id,e);return e
+ }
+ // the shadows of a chunk's things, as the 2D view casts them (scene.js): each footprint stretched away from the sun by
+ // its height, a round shadow under a tree's crown, a soft dark spot under a big building, an oval under cash
+ shadowsOf(b){
+  const P=[],add=pts=>{for(let i=1;i+1<pts.length;i++)P.push(...pts[0],...pts[i],...pts[i+1])},at=(x,y)=>[x,.03,-y],group=new T.Group
+  for(const o of b.items){
+   if(o.gone||o.type==='vehicle'||FLATS.includes(o.type))continue
+   if(o.type==='coin'||o.type==='repair'){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+.26+Math.cos(a)*.79,o.y+.22+Math.sin(a)*.39))}add(e);continue}
+   const x=o.w/2,y=o.l/2,dx=o.h*.66,dy=-o.h*.31
+   add([at(o.x-x,o.y+y),at(o.x+x,o.y+y),at(o.x+x+dx,o.y+y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x-x+dx,o.y-y+dy),at(o.x-x,o.y-y)])
+   if(['palm','oak','pine','umbrella','snowpine'].includes(o.type)){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+dx+Math.cos(a)*2.17,o.y+dy+Math.sin(a)*1.94))}add(e)}
+   if(big.includes(o.type)){const q=flatGlow('black',.39);q.scale.set(o.w*1.22,1,o.l*1.28);q.position.set(o.x+.1,.02,-o.y);group.add(q)}
+  }
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3))
+  group.add(new T.Mesh(g,this.shade||(this.shade=new T.MeshBasicMaterial({color:new T.Color(0x322b43).convertSRGBToLinear(),transparent:true,opacity:.216,depthWrite:false}))))
+  return group
+ }
+ // a sign's words (Mesher.text) as a plane with the words on it, like the 2D view's: its middle at the point, squeezed
+ // to its width; standing (facing south, or north on a building's far side) or lying flat (a police car's roof)
+ textMesh(t){
+  const key=t.txt+'|'+t.col;let wd=(this.words||(this.words=new Map)).get(key)
+  if(!wd){
+   const el=document.createElement('canvas'),c=el.getContext('2d');c.font='700 60px Mont,Arial';const w=Math.ceil(c.measureText(t.txt).width)+8
+   el.width=w;el.height=76;c.font='700 60px Mont,Arial';c.fillStyle=t.col;c.textAlign='center';c.textBaseline='middle';c.fillText(t.txt,w/2,40)
+   const tex=new T.CanvasTexture(el);tex.encoding=T.sRGBEncoding;wd={tex,w,mat:new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false})};this.words.set(key,wd)
+  }
+  const r=t.size/60,W=Math.min(wd.w*r,t.width||1e9),m=new T.Mesh(new T.PlaneGeometry(W,76*r),wd.mat)
+  m.position.set(...t.p);if(t.flat)m.rotation.x=-Math.PI/2;else m.rotation.y=(t.back?Math.PI:0)-t.ang
+  return m
  }
  // what changed on a chunk since it was built: things broken, things knocked somewhere else
  ver(b){let n=0;for(const o of b.items)n+=(o.gone?1:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
@@ -115,10 +169,12 @@ export class Third{
   let geo=this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
-   m.auto({...a,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0},0,true)
-   geo=m.geometry();this.carGeo.set(key,geo)
+   m.pose(0);m.auto({...a,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0},0,true)
+   geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];this.carGeo.set(key,geo)
   }
-  return new T.Mesh(geo,this.flat)
+  const mesh=new T.Mesh(geo,this.flat)
+  for(const t of geo.userData.texts)mesh.add(this.textMesh(t))
+  return mesh
  }
  sync(g,t){
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
@@ -152,9 +208,20 @@ export class Third{
      red.position.set(-a.p.w*.193,y,z);blue.position.set(a.p.w*.193,y,z);m.add(red,blue);m.userData.beacon=[red,blue]}
     const on=siren(a,20),ph=Math.sin(t*16+a.id)>0;m.userData.beacon[0].visible=on&&ph;m.userData.beacon[1].visible=on&&!ph
    }
+   // under it, on the ground, as in 2D: its shadow (cast away from the sun, further the higher it is), a soft dark
+   // spot when it's low, the police lights' glow, the brake lights' glow
+   if(!m.userData.ground){
+    const sh=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),this.carShade||(this.carShade=new T.MeshBasicMaterial({color:new T.Color(0x242039).convertSRGBToLinear(),transparent:true,opacity:.35,depthWrite:false})))
+    m.userData.ground=[sh,flatGlow('black',.72),flatGlow('red',.61),flatGlow('blue',.61),flatGlow('red',.53)];this.scene.add(...m.userData.ground)
+   }
+   const [sh,soft,gr,gb,brake]=m.userData.ground,ca=Math.cos(a.a),sa=Math.sin(a.a),z=a.z||0,{w,l}=a.p
+   const put=(o,u,v,sx,sz)=>{o.position.set(a.x+u*ca+v*sa,.035,-(a.y-u*sa+v*ca));o.rotation.y=-a.a;o.scale.set(sx,1,sz)}
+   put(sh,.66+z*.57,-.29-z*.3,w+.26,l);soft.visible=z<1;if(soft.visible)put(soft,0,0,w*2.18,l*1.52)
+   const sir=siren(a,0),red=Math.sin(t*16+a.id)>0;gr.visible=sir&&red;gb.visible=sir&&!red;if(sir)put(red?gr:gb,0,0,w*3.1,l*1.95)
+   brake.visible=a.brake>.2;if(brake.visible)put(brake,0,-l/2-.28,w*1.46,2.38)
    m.visible=true
   }
-  for(const [k,m] of this.cars)if(!seen.has(k)){this.scene.remove(m);this.cars.delete(k)}
+  for(const [k,m] of this.cars)if(!seen.has(k)){this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
   // the crew: their fighters, walking and aiming (and riding their motorcycles)
   const crew=new Set
   for(const q of g.players||[]){
@@ -182,6 +249,32 @@ export class Third{
   }
   for(const [k,f] of this.fighters)if(!crew.has(k)){this.scene.remove(f.group);this.fighters.delete(k)}
   // shots: tracers from the gun to what they hit
+  // the 2D view's particles (game.js spray: sparks, dust, smoke, embers): little boxes in one instanced mesh, shrinking
+  // as they fade (three r128: colour every slot once while count is the whole capacity, then change count)
+  if(!this.parts){
+   this.parts=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),240);this.parts.frustumCulled=false
+   for(let i=0;i<240;i++)this.parts.setColorAt(i,new T.Color(1,1,1));this.scene.add(this.parts)
+   this.pm=new T.Matrix4();this.pq=new T.Quaternion();this.ps=new T.Vector3();this.pp=new T.Vector3();this.pc=new T.Color();this.pe=new T.Euler()
+  }
+  let np=0
+  for(const f of g.fx){
+   if(f.tracer||f.boom||np>=240)continue
+   const k=Math.max(0,1-f.age/f.dur);if(k<=0)continue
+   const sz=f.smoke?f.size*(1+f.age*2.25):f.size,fade=f.smoke?k*.9+.1:k*.6+.4
+   this.pp.set(f.x,f.z||0,-f.y);this.pe.set(0,f.age*7,0);this.pq.setFromEuler(this.pe);this.ps.set(f.smoke?sz:sz*1.68,f.smoke?sz:sz*.4,sz).multiplyScalar(fade)
+   this.pm.compose(this.pp,this.pq,this.ps);this.parts.setMatrixAt(np,this.pm);this.pc.setStyle(f.col.slice(0,7));this.pc.convertSRGBToLinear();this.parts.setColorAt(np,this.pc);np++
+  }
+  this.parts.count=np;this.parts.instanceMatrix.needsUpdate=true;if(this.parts.instanceColor)this.parts.instanceColor.needsUpdate=true
+  // things knocked flying (game.js loose: bins, cones, crates...): their shapes, tumbling
+  this.looseGeo??=new Map;this.loosePool??=[];let nl=0
+  for(const o of g.loose||[]){
+   if(nl>=40)break
+   const key=o.type+'|'+(o.style%4)+'|'+(o.w>o.l);let geo=this.looseGeo.get(key)
+   if(!geo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);prop(m,{...o,x:0,y:0});geo=m.geometry();m.texts=[];this.looseGeo.set(key,geo)}
+   let mesh=this.loosePool[nl];if(!mesh){mesh=this.loosePool[nl]=new T.Mesh(geo,this.flat);this.loose.add(mesh)}
+   mesh.geometry=geo;mesh.visible=true;mesh.position.set(o.x,o.z||0,-o.y);mesh.rotation.set(o.age*3,o.age*2,0);nl++
+  }
+  for(let i=nl;i<this.loosePool.length;i++)this.loosePool[i].visible=false
   // (kept and reused, not made new every frame: a gunfight is a lot of them)
   this.pool??=[];this.va??=new T.Vector3;this.vb??=new T.Vector3;let nt=0
   for(const f of g.fx)if(f.tracer&&nt<80){
@@ -214,14 +307,36 @@ export class Third{
   const p=new T.Vector3(x,z,-y).project(cam);if(p.z>1||Math.abs(p.x)>1.2||Math.abs(p.y)>1.2)return null
   return [v.x0+(p.x+1)/2*v.w,v.y0+(1-p.y)/2*v.h]
  }
+ // The driving view in 3D (PROGRESS-LOOP.md): the 2D view's own camera (scene.js works out where it looks, how close,
+ // the shake) through an orthographic camera at the same angle - looking down at asin(k) from the south-west, screen
+ // right along (U, V) - so a point lands on the same pixel as in 2D; but it's a real 3D scene, with a depth buffer:
+ // hills, bridges, tunnels and stacked roads can be drawn right.
+ drive(g,view,cam2,t){
+  const i=view.i||0,x0=view.x0||0,y0=view.y0||0;(this.rects||(this.rects=[]))[i]={x0,y0,w:view.w,h:view.h}
+  this.sync(g,t)
+  const cam=(this.ortho||(this.ortho=[]))[i]||(this.ortho[i]=new T.OrthographicCamera(-1,1,1,-1,1,1200)),s=cam2.s
+  const el=Math.asin(Math.min(.99,cam2.k||.666)),D=400,P=new T.Vector3(cam2.x,0,-cam2.y)
+  cam.position.set(P.x+V*Math.cos(el)*D,Math.sin(el)*D,P.z+U*Math.cos(el)*D);cam.up.set(0,1,0);cam.lookAt(P)
+  cam.left=-(cam2.ox-x0)/s;cam.right=(x0+view.w-cam2.ox)/s;cam.top=(cam2.oy-y0)/s;cam.bottom=-(y0+view.h-cam2.oy)/s;cam.updateProjectionMatrix()
+  const b=view.q&&(view.q.car||view.q.walker)
+  if(b){this.cut.uFocus.value.set(b.x,(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize();this.cut.uCut.value=7.5}else this.cut.uCut.value=0
+  // the pin you're heading for: its tall blue beam (as on foot)
+  this.pinBeam(view.nav?.target)
+  const gl=this.gl,H=this.canvas.height,fog=this.scene.fog;this.scene.fog=null
+  gl.setScissorTest(true);gl.setViewport(x0,H-y0-view.h,view.w,view.h);gl.setScissor(x0,H-y0-view.h,view.w,view.h)
+  gl.setClearColor(this.road||(this.road=new T.Color(0x66697a).convertSRGBToLinear()),1);gl.clear(true,true,true);gl.setClearColor(0,0)
+  gl.render(this.scene,cam);this.scene.fog=fog
+ }
+ // the pin you're heading for: a tall blue beam
+ pinBeam(pin){
+  if(!this.beam){this.beam=new T.Mesh(new T.CylinderGeometry(.6,.6,60,10,1,true),new T.MeshBasicMaterial({color:0x2f86ff,transparent:true,opacity:.35,depthWrite:false}));this.scene.add(this.beam)}
+  this.beam.visible=!!pin;if(pin)this.beam.position.set(pin.x,30,-pin.y)
+ }
  render(g,view,q,look,t,dt){
   const w=q.walker;if(!w)return
   ;(this.rects||(this.rects=[]))[view.i||0]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   this.sync(g,t)
-  // the pin you're heading for: a tall blue beam
-  const pin=view.nav?.target
-  if(!this.beam){this.beam=new T.Mesh(new T.CylinderGeometry(.6,.6,60,10,1,true),new T.MeshBasicMaterial({color:0x2f86ff,transparent:true,opacity:.35,depthWrite:false}));this.scene.add(this.beam)}
-  this.beam.visible=!!pin;if(pin)this.beam.position.set(pin.x,30,-pin.y)
+  this.pinBeam(view.nav?.target);this.cut.uCut.value=0
   const cam=this.cams[view.i||0],yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
   const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw))
