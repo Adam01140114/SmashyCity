@@ -13,7 +13,7 @@ const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canv
  for(const r of [14,30]){c.beginPath();for(let k=0;k<=12;k++){const a=k/12*6.283;c.lineTo(64+Math.cos(a)*r*(1+.2*Math.sin(k*3)),64+Math.sin(a)*r)}c.stroke()}
  return new window.THREE.CanvasTexture(el)})())
 import {ground} from './ground.js'
-import {fighter,pose,officer,k9,k9pose} from './crew.js'
+import {fighter,pose,officer,k9} from './crew.js'
 import {B as CHUNK} from './world.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,TERRAIN} from './terrain.js'
@@ -151,8 +151,10 @@ export class Third{
   // stacks of cash and repair kits: turning above the road (the cash's shape is models.js cash, built once)
   for(const o of b.items)if(!o.gone&&(o.type==='coin'||o.type==='repair')){
    if(o.type==='coin'&&!this.cashGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.cash(0);this.cashGeo=m.geometry()}
-   const g=o.type==='coin'?new T.Mesh(this.cashGeo,this.flat):new T.Mesh(new T.BoxGeometry(1.4,.9,1.2),new T.MeshBasicMaterial({color:0xee4341}))
-   g.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+(o.type==='coin'?.45:1),-o.y);g.userData.spin=o.type==='coin';g.userData.base=g.position.y-(o.type==='coin'?.45:1);group.add(g)
+   // (a repair kit: the red case with its white crosses, top and sides, and a handle - models.js medkit)
+   if(o.type==='repair'&&!this.kitGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.medkit(0);this.kitGeo=m.geometry()}
+   const kit=o.type==='repair',g=new T.Mesh(kit?this.kitGeo:this.cashGeo,this.flat),lift=kit?.4:.45
+   g.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+lift,-o.y);g.userData.spin=true;g.userData.lift=lift;g.userData.base=g.position.y-lift;group.add(g)
   }
   // windmills' sails: built once round their hub, turned every frame (sync)
   const turning=[]
@@ -161,8 +163,8 @@ export class Third{
    const geo=sm.geometry();geo.translate(0,-hz,y);const s=new T.Mesh(geo,this.itemMat)
    s.position.set(o.x,this.gnd(o.x,o.y)+hz,-(o.y+y));s.userData.spin=o.style||0;group.add(s);turning.push(s)
   }
-  // a stack of cash glows green on the ground under it (as in the 2D view)
-  for(const o of b.items)if(o.type==='coin'&&!o.gone){const q=flatGlow('green',.45);q.scale.set(3.2,1,2.6);q.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+.08,-o.y);group.add(q)}
+  // a stack of cash glows green on the ground under it (as in the 2D view); a repair kit red
+  for(const o of b.items)if((o.type==='coin'||o.type==='repair')&&!o.gone){const q=flatGlow(o.type==='coin'?'green':'red',.45);q.scale.set(3.2,1,2.6);q.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+.08,-o.y);group.add(q)}
   // traffic lights (roads.js): the lit lamp of each, a glow - changed as the lights change (drive)
   const signals=[]
   for(const o of b.items)if(o.type==='signal'){
@@ -246,16 +248,22 @@ export class Third{
   const mesh=new T.Mesh(geo,this.flat)
   for(const t of geo.userData.texts)mesh.add(this.textMesh(t))
   // a helicopter's rotor and a plane's propeller: their own parts, turned every frame (sync)
-  if(a.p.cls==='heli'){
-   if(!this.rotorGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.box(0,0,-.03,9.78,.288,.054,'#33304a');m.box(0,0,-.02,.274,9.78,.053,'#343049');this.rotorGeo=m.geometry()}
-   const r=new T.Mesh(this.rotorGeo,this.flat);r.position.y=2.92;mesh.add(r);mesh.userData.rotor=r
-  }
+  if(a.p.cls==='heli'){const r=this.rotor();mesh.add(r);mesh.userData.rotor=r}
   if(a.p.cls==='plane'){
    if(!this.propGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.box(0,0,-.95,.16,.05,1.9,'#242335');m.box(0,0,-.07,1.9,.05,.14,'#242335');this.propGeo=m.geometry()}
    const r=new T.Mesh(this.propGeo,this.flat);r.position.set(0,.97,-(a.p.l*.5+.08));mesh.add(r);mesh.userData.prop=r
   }
   return mesh
  }
+ // a helicopter's rotor: the blades (turned every frame: rotation.y) and, while they whirl, a faint blur disc
+ rotor(){
+  if(!this.rotorGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.box(0,0,-.03,9.78,.288,.054,'#33304a');m.box(0,0,-.02,.274,9.78,.053,'#343049');this.rotorGeo=m.geometry()}
+  const r=new T.Group,blades=new T.Mesh(this.rotorGeo,this.flat);r.add(blades);r.position.y=2.92
+  const disc=new T.Mesh(this.discGeo||(this.discGeo=new T.CircleGeometry(4.9,32).rotateX(-Math.PI/2)),this.discMat||(this.discMat=new T.MeshBasicMaterial({color:0x2c2a40,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide})))
+  disc.position.y=.01;r.add(disc);r.userData={blades,disc};return r
+ }
+ // turn it: to angle `spin`, whirling (the disc shows) when it's going fast
+ spinRotor(r,spin){const was=r.userData.last??spin;r.userData.blades.rotation.y=-spin;r.userData.disc.visible=Math.abs(spin-was)>.08;r.userData.last=spin}
  sync(g,t){
   for(const e of this.chunks.values())for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.spin
   this.marks(g,t)
@@ -267,7 +275,7 @@ export class Third{
    const d=Math.hypot(b.x+CHUNK/2-f.x,b.y+CHUNK/2-f.y);if(d>150)continue
    want.add(b.id)
    const e=this.chunks.get(b.id)
-   if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+.45+Math.sin(t*3+ch.position.x)*.12}continue}
+   if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ch.position.x)*.12}continue}
    if(e&&d>70&&built>=3)continue
    if(!e&&d>70&&built>=3)continue
    this.chunk(b);built++
@@ -280,7 +288,7 @@ export class Third{
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
    m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set((a.pitch||0)+(a.tpitch||0),-a.a,(a.flip||0)-(a.lean||0)*.8+(a.troll||0))
-   if(m.userData.rotor)m.userData.rotor.rotation.y=-(a.rotor??((a.z>.2||a.v>.5)?t*32:0))
+   if(m.userData.rotor)this.spinRotor(m.userData.rotor,a.rotor??((a.z>.2||a.v>.5)?t*32:0))
    if(m.userData.prop)m.userData.prop.rotation.z=a.prop??t*(a.v>.5?40:0)
    if(a.glass>0&&a.p.cls==='car'){
     if(!m.userData.crack){const G=Model.glass(a),d=new T.Mesh(new T.PlaneGeometry(G.w*.96,G.cab*.94),new T.MeshBasicMaterial({map:cracks(),transparent:true,depthWrite:false,side:T.DoubleSide}))
@@ -338,9 +346,9 @@ export class Third{
   const fm=this.footM||(this.footM=new Map),onFoot=new Set
   for(const f of g.foot||[]){
    onFoot.add(f.id);let m=fm.get(f.id)
-   if(!m){m=f.kind==='dog'?k9():officer();m.group.scale.setScalar(f.kind==='dog'?1.15:1.12);fm.set(f.id,m);this.scene.add(m.group)}
+   if(!m){m=f.kind==='dog'?k9():officer();m.group.scale.setScalar(f.kind==='dog'?.98:1.12);fm.set(f.id,m);this.scene.add(m.group)}
    m.group.position.set(f.x,this.gnd(f.x,f.y)+f.z,-f.y);m.group.rotation.set(0,-f.a,f.down>0?1.3:0)
-   if(f.kind==='dog')k9pose(m,f.phase,f.moving);else pose(m,f.phase,f.moving)
+   pose(m,f.phase,f.moving)
   }
   for(const [id,m] of fm)if(!onFoot.has(id)){this.scene.remove(m.group);fm.delete(id)}
   // shots: tracers from the gun to what they hit
@@ -391,8 +399,9 @@ export class Third{
   for(let i=nb;i<this.booms.length;i++)this.booms[i].core.visible=this.booms[i].glow.visible=false
   // the police helicopter, if it's up
   if(g.chopper){
-   if(!this.heli){const m=this.m;m.ox=m.oy=m.oz=0;m.heli({a:0,pitch:0,lean:0,hp:100,who:'police',paint:'#26354d',p:{},rotor:0,z:1,v:0},0);this.heli=new T.Mesh(m.geometry(),this.flat);this.scene.add(this.heli)}
-   this.heli.visible=true;this.heli.position.set(g.chopper.x,this.gnd(g.chopper.x,g.chopper.y)+7+.3*Math.sin(t*3),-g.chopper.y);this.heli.rotation.y=-Math.atan2(g.p.x-g.chopper.x,g.p.y-g.chopper.y)
+   // (its body without the blades - bare - and its own rotor, whirling: it's always flying)
+   if(!this.heli){const m=this.m;m.ox=m.oy=m.oz=0;m.heli({a:0,pitch:0,lean:0,hp:100,who:'police',paint:'#26354d',p:{},rotor:0,z:1,v:0,bare:true},0);this.heli=new T.Mesh(m.geometry(),this.flat);this.heli.add(this.heli.userData.rotor=this.rotor());this.scene.add(this.heli)}
+   this.spinRotor(this.heli.userData.rotor,t*32);this.heli.visible=true;this.heli.position.set(g.chopper.x,this.gnd(g.chopper.x,g.chopper.y)+7+.3*Math.sin(t*3),-g.chopper.y);this.heli.rotation.y=-Math.atan2(g.p.x-g.chopper.x,g.p.y-g.chopper.y)
   }else if(this.heli)this.heli.visible=false
  }
  // one view: the camera over that player's shoulder (or swooping down to it), drawn into its part of the canvas
@@ -414,7 +423,16 @@ export class Third{
   cam.position.set(P.x+V*Math.cos(el)*D,Math.sin(el)*D,P.z+U*Math.cos(el)*D);cam.up.set(0,1,0);cam.lookAt(P)
   cam.left=-(cam2.ox-x0)/s;cam.right=(x0+view.w-cam2.ox)/s;cam.top=(cam2.oy-y0)/s;cam.bottom=-(y0+view.h-cam2.oy)/s;cam.updateProjectionMatrix()
   const b=view.q&&(view.q.car||view.q.walker)
-  if(b){this.cut.uFocus.value.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize();this.cut.uCut.value=7.5}else this.cut.uCut.value=0
+  // the see-through hole round you: only while something really hides you from the camera (hidden: a building, a
+  // tree, a deck or a roof over you, a hill), just big enough for you, swelling in and shrinking away
+  if(b){
+   const D={x:V*Math.cos(el),y:-U*Math.cos(el),z:Math.sin(el)},ck=this.cutK||(this.cutK=[]),seen=this.cutSeen||(this.cutSeen=[]),last=this.cutT||(this.cutT=[])
+   const dt=Math.min(.1,Math.max(0,t-(last[i]??t)));last[i]=t
+   if(this.hidden(g,b,D))seen[i]=t
+   const want=t-(seen[i]??-9)<.3?1:0;ck[i]=(ck[i]||0)+(want-(ck[i]||0))*Math.min(1,dt*(want?8:4))
+   const r=b.p?.cls?Math.max(3,(b.p.l||4)*.62+.7):2.1
+   this.cut.uFocus.value.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize();this.cut.uCut.value=ck[i]>.02?r*ck[i]:0
+  }else this.cut.uCut.value=0
   // the pin you're heading for: its tall blue beam (as on foot)
   this.pinBeam(view.nav?.target)
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
@@ -423,6 +441,73 @@ export class Third{
   gl.setClearColor(this.road||(this.road=new T.Color(0x66697a).convertSRGBToLinear()),1);gl.clear(true,true,true);gl.setClearColor(0,0)
   gl.render(this.scene,cam);this.scene.fog=fog
   this.effects(g,view,b,t,view.reduce)
+ }
+ // the Behind camera (POVS - scene.js): low behind the car, looking up the road ahead of it; it swings round after
+ // the car as it turns (a beat behind, so you feel the turn), sits further back and wider the faster you go, and
+ // looks the way you're really going when you slide. A boat, a plane or a helicopter: further back, higher. In
+ // perspective with the fog, as on foot; kept out of the buildings and above the ground. (zoom: the right stick -
+ // in pulls it closer, out further back.)
+ chase(g,view,q,t,zoom=1){
+  const a=q.car;if(!a)return
+  const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
+  this.sync(g,t);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
+  for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
+  const turnTo=(x,y)=>((y-x+Math.PI)%TAU+TAU)%TAU-Math.PI
+  const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
+  const dt=Math.min(.1,Math.max(0,t-S.t));S.t=t
+  // (a new car, or just got in: straight in behind it)
+  if(S.id!==a.id||dt===0&&S.y==null){S.yaw=a.a;S.y=null;S.id=a.id}
+  const v=Math.hypot(a.vx||0,a.vy||0);let head=a.a
+  if(v>4&&(a.forward??v)>0)head+=turnTo(a.a,Math.atan2(a.vx,a.vy))*.4
+  S.yaw+=turnTo(S.yaw,head)*Math.min(1,dt*(3+Math.min(v,40)*.05))
+  const cls=a.p.cls,air=cls==='plane'||cls==='heli',boat=cls==='boat',k=1/Math.max(.45,zoom)
+  const dist=((air?14:boat?9.5:6.8)+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?3.2:2.5)*Math.sqrt(k)
+  const base=this.gnd(a.x,a.y)+(a.z||0)
+  S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*7)
+  const fx=Math.sin(S.yaw),fy=Math.cos(S.yaw),pivot=new T.Vector3(a.x,base+1.3,-a.y)
+  const want=new T.Vector3(a.x-fx*dist,S.y+up,-(a.y-fy*dist))
+  // out of the buildings (and the decks over you): pull in toward the car
+  const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)
+  for(let d=1;d<len;d+=.5){
+   const x=pivot.x+step.x*d,y=-(pivot.z+step.z*d),z=pivot.y+step.y*d,zr=z-this.gnd(x,y)
+   if(g.world.near(x,y,1).some(o=>o.block&&!o.inner&&(o.type==='span'?z<Math.max(o.a0,o.a1)+.3&&z>Math.min(o.a0,o.a1)-.8:zr<o.h+.3&&zr>(o.z0||0)-.3)&&Math.abs(x-o.x)<o.w/2+.4&&Math.abs(y-o.y)<o.l/2+.4)){want.copy(pivot).addScaledVector(step,Math.max(1.6,d-.5));break}
+  }
+  const gy=this.gnd(want.x,-want.z)+.9;if(want.y<gy)want.y=gy
+  const cam=this.cams[i];cam.position.copy(want)
+  if(g.shake>.02&&!view.reduce){cam.position.x+=(Math.random()-.5)*g.shake*.6;cam.position.y+=(Math.random()-.5)*g.shake*.4}
+  cam.lookAt(a.x+fx*(air?9:6),S.y+(air?1.4:1.1)+(air?0:Math.min(1.2,v*.02)),-(a.y+fy*(air?9:6)))
+  cam.aspect=view.w/view.h;cam.fov=Math.min(80,60+Math.min(v,45)*.3);cam.updateProjectionMatrix()
+  const gl=this.gl,H=this.canvas.height
+  gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
+  gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
+  gl.render(this.scene,cam)
+  this.effects(g,view,a,t,view.reduce)
+ }
+ // is b (a car, or you on foot) hidden from the driving camera - behind a building or a tree, under a deck, a roof or
+ // a garage's level, behind a hill? Rays toward the camera (D) from five points on it (its middle, its ends, its
+ // sides) against the boxes of what stands near (world items over 1.6 m high: no railings, kerbs or cones) and the
+ // ground. Its middle hidden, or two of the others: hidden.
+ hidden(g,b,D){
+  const w=g.world,car=!!b.p?.cls,G=this.gnd(b.x,b.y)+(b.z||0),zm=G+(car?.85:1),ch=Math.hypot(D.x,D.y)||1,hx=D.x/ch,hy=D.y/ch
+  const boxes=this.boxes||(this.boxes=[]);let n=0
+  for(const o of w.near(b.x+hx*18,b.y+hy*18,30)){
+   if(o.gone||o.inner||!(o.h>1.6)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
+   let lo,hi
+   if(o.type==='span'){lo=Math.min(o.a0,o.a1)-.6;hi=Math.max(o.a0,o.a1)+.05}
+   else{const base=this.gnd(o.x,o.y)+(o.z||0);lo=base+(o.z0||0);hi=base+o.h}
+   const bx=boxes[n]||(boxes[n]=new Float64Array(6));bx[0]=o.x-o.w/2;bx[1]=o.x+o.w/2;bx[2]=o.y-o.l/2;bx[3]=o.y+o.l/2;bx[4]=lo;bx[5]=hi;n++
+  }
+  const slab=(p,d,a,c,r)=>{if(Math.abs(d)<1e-6){if(p<a||p>c)r[0]=1e9;return}let u=(a-p)/d,v=(c-p)/d;if(u>v){const q=u;u=v;v=q}if(u>r[0])r[0]=u;if(v<r[1])r[1]=v}
+  const r=this.ray||(this.ray=[0,0])
+  const blocked=(px,py,pz)=>{
+   for(let k=0;k<n;k++){const q=boxes[k];r[0]=.35;r[1]=90;slab(px,D.x,q[0],q[1],r);slab(py,D.y,q[2],q[3],r);slab(pz,D.z,q[4],q[5],r);if(r[0]<=r[1])return true}
+   for(let s=3;s<=42;s+=3)if(this.gnd(px+D.x*s,py+D.y*s)>pz+D.z*s+.3)return true
+   return false
+  }
+  if(blocked(b.x,b.y,zm))return true
+  const s=Math.sin(b.a||0),c=Math.cos(b.a||0),hl=(b.p?.l||.8)*.42,hw=(b.p?.w||.8)*.42;let k=0
+  for(const [u,v] of [[s*hl,c*hl],[-s*hl,-c*hl],[c*hw,-s*hw],[-c*hw,s*hw]])if(blocked(b.x+u,b.y+v,zm)&&++k>=2)return true
+  return false
  }
  // the pin you're heading for: a tall blue beam
  // over the crew: just healed, a green glow swelling and fading (o.healed counts down from 1); in co-op, P1 / P2

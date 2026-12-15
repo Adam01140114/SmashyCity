@@ -179,14 +179,14 @@ export class Traffic{
    // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
    // (police helicopters come and go by themselves: city/air.js sets a.remove)
    // (and anything shot down that's still coming down: it crashes, it doesn't vanish in mid-air - city/air.js)
-   const keep=a=>a.remove?false:a.who==='air'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
+   const keep=a=>a.remove?false:a.who==='air'||a.who==='sea'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?150:a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()
   }
   for(let i=0;i<g.cars.length;i++){
    let a=g.cars[i]
-   if(a.who==='player'||a.parked||a.who==='air')continue     // (police helicopters: city/air.js)
+   if(a.who==='player'||a.parked||a.who==='air'||a.who==='sea')continue     // (police helicopters: city/air.js; boats: sea.js)
    a.reverse-=h;a.think-=h
    if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting')a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
    if(a.think<=0){this.decide(a);a.think=a.react}

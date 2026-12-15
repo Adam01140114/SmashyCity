@@ -9,7 +9,8 @@
 import {deckFloor} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 import {roomAt,via,build,floorsOf} from './inside.js'
-const COP=8.6,DOG=13.8
+// (an officer a little slower than you run; a dog faster - but not than you sprint: walker.js RUN, SPRINT_X)
+const COP=7.4,DOG=12.6
 let ids=0
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 // one of them, out of a police car (side: which side of it)

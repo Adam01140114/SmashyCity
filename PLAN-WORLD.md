@@ -38,7 +38,8 @@ Bluewater Bay, lakes, oceans.
 - Police on foot: officers get out of their cars and chase you on foot, follow you in through doors, bust you if they
   catch you; shoot to slow them.
 - Police dogs: K9 cars let a dog out; dogs are fast, follow your trail (through doors too), knock you down; scare them
-  off or outrun them in a car.
+  off or outrun them in a car. (Owner, Dec 15: dogs stand and run on two legs like everyone in the city - never on
+  all fours.)
 
 ## Stage 1 leftovers (found missing Dec 15): race tracks, airports, sandstorms - done in iteration 8
 
@@ -50,6 +51,22 @@ Bluewater Bay, lakes, oceans.
 ## Also asked (Dec 15)
 - The map menu shows an actual geographic 3D map of the area; move about and zoom with the control sticks.
 - The terrain overhaul (PLAN-TERRAIN.md) and the road network overhaul (PLAN-ROADS.md). Order: PROGRESS-LOOP.md.
+
+## Play-test round (Dec 15, after the loop)
+- Repair kits drawn as kits in 3D (red case, white crosses, handle - models.js medkit), not a plain pink block.
+- Running slower (8.5 m/s, sprint 1.7x; officers 7.4, dogs 12.6) and a stamina bar: 30 s of sprinting, refilling the
+  moment you stop (full in 12 s); run dry and you're out of breath till 3 s' worth is back. Left Shift sprints on the
+  keyboard (it never reached the game before).
+- Police boats (city/sea.js): in a boat or on a jet ski with stars, they come out on the water, keep to it, ram and
+  shoot your boat; lose the stars or the water and they turn back.
+- Helicopter rotors turn in 3D (the police chopper overhead had its blades baked into its body), with a blur disc.
+- The 3D view's see-through hole round you only when something really hides you (rays from five points on you toward
+  the camera against the boxes of what stands near - over 1.6 m - and the ground: third.js hidden), sized to you and
+  fading in and out. It used to be a 7.5 m circle all the time, eating anything near you (owner: as the early 2D
+  versions did - only what's in the way).
+- A fifth driving camera, Behind (C / right click / the camera button cycles to it): the 3D view's perspective camera
+  low behind the car looking up the road, swinging round after it on turns, further back and wider with speed; boats
+  and aircraft further back (third.js chase). Only in the 3D view; the right stick's zoom moves it in and out.
 
 ## How each piece ships
 World generation + 2D tiles + 3D + map colors, tests in tools/game.test.js, screenshots looked at, pushed to main

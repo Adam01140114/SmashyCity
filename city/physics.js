@@ -19,11 +19,13 @@ disco:['Disco',1.91,3.4,.9,40,15,23,3.35,11,.68,1,'#db3ec6','mini'],
 // the kerb, and in the garage), boats at the bay's docks, helicopters on helipads, planes on the dry lake's airstrip
 moto:['Zipper',.86,2.25,.3,45,17,26,3.6,12,.42,.62,'#ff3b5c','Motorcycle'],
 boat:['Sea Ray',2.3,5.6,1.6,31,9.5,9,1.7,3.2,0,1.2,'#f4f1ea','Boat'],
+// (the police boats - city/sea.js: a little quicker than the Sea Ray, not than a jet ski)
+copboat:['Harbor Patrol',2.4,6,1.8,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat'],
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
 export const garage=['sport','mini','pickup','sedan','van','truck','moto'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
-const classes={moto:'bike',boat:'boat',jetski:'boat',heli:'heli',plane:'plane'},kinds={jetski:'jetski'}
+const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane'},kinds={jetski:'jetski'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
   autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(garage.includes(id)?id:label)}
 export function car(id,who,model,x,y,a=0,v=0,paint){

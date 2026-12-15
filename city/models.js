@@ -11,7 +11,7 @@ export const big=['house','shop','diner','office','depot','barn']
 // a police car's lights flash while it's driven - by the police, or by you after you steal it (a.cop: it was
 // built a police car, whoever has it now); parked and empty, they're off
 // (and a police helicopter's - city/air.js - while it flies)
-export const siren=(a,hp=0)=>a.hp>hp&&(a.who==='police'||a.who==='air'||!!a.cop&&a.who==='player'&&!a.parked)
+export const siren=(a,hp=0)=>a.hp>hp&&(a.who==='police'||a.who==='air'||a.who==='sea'||!!a.cop&&a.who==='player'&&!a.parked)
 export class Model{
  constructor(c,k=.666){this.c=c;this.k=k;this.lift=Math.sqrt(1-k*k);this.pose(0)}
  pose(a,pitch=0,lean=0){
@@ -52,6 +52,14 @@ export class Model{
    B(x,y,zz,.3,.77,.245,'#efe5bd')
   }
   for(const j of [-1,1])B(-.05+j*.44,.05,z+.745,.26,.4,.012,'#2f7d3d')
+ }
+ // a repair kit: a red case, white crosses on its top and its sides, a dark handle on top
+ medkit(z=0){
+  const B=this.box.bind(this),W='#ffffff'
+  B(0,0,z,1.59,1.35,.95,'#ee4341');B(0,0,z+.44,1.62,1.38,.07,'#c9302e')
+  B(0,0,z+.95,.86,.295,.04,W);B(0,0,z+.95,.295,.85,.04,W)
+  for(const s of [-1,1]){B(0,s*.69,z+.2,.6,.03,.2,W);B(0,s*.69,z+.11,.2,.03,.58,W);B(s*.81,0,z+.2,.03,.5,.2,W);B(s*.81,0,z+.11,.03,.2,.58,W)}
+  for(const s of [-1,1])B(s*.32,0,z+.95,.1,.14,.2,'#3a2b2b');B(0,0,z+1.12,.74,.14,.08,'#3a2b2b')
  }
  text(txt,x,y,z,size,col,width,flat=false){
   const c=this.c,r=size/60;c.save()
@@ -143,9 +151,12 @@ export class Model{
  }
  boat(a,t){
   this.pose(a.a,a.pitch*.5+Math.sin(t*2.1+a.id)*.025,a.lean*.6+Math.sin(t*1.7+a.id)*.03)
-  const B=this.box.bind(this),{w,l}=a.p,col=a.hp<=0?'#514854':a.paint
+  const B=this.box.bind(this),{w,l}=a.p,col=a.hp<=0?'#514854':a.paint,cop=a.model==='copboat',trim=cop?'#26354d':'#1f6fb0'
   B(0,-l*.06,0,w*.92,l*.8,.62,col);B(0,l*.36,.05,w*.6,l*.2,.56,col);B(0,l*.47,.1,w*.26,l*.07,.48,col)
-  B(0,-l*.06,.62,w*.98,l*.8,.1,'#1f6fb0');B(0,l*.36,.6,w*.64,l*.2,.08,'#1f6fb0')
+  B(0,-l*.06,.62,w*.98,l*.8,.1,trim);B(0,l*.36,.6,w*.64,l*.2,.08,trim)
+  // (a police boat: a navy band round the hull, a gold stripe, and a light bar over the windscreen)
+  if(cop){for(const j of [-1,1])B(j*w*.465,-l*.06,.22,.04,l*.7,.18,'#26354d'),B(j*w*.47,-l*.06,.42,.03,l*.7,.06,'#e8b93a')
+   B(0,.55,1.34,w*.6,.2,.08,ink);B(-w*.15,.55,1.42,w*.28,.2,.13,'#e8473d');B(w*.15,.55,1.42,w*.28,.2,.13,'#2f6fe0')}
   B(0,-.3,.72,w*.74,1.5,.18,'#c9b38a');B(0,.55,.72,w*.7,.12,.62,glass)
   for(const j of [-1,1])B(j*w*.28,-.9,.72,.5,.5,.36,white)
   B(0,-l*.47,.2,.46,.42,1.05,ink);B(0,-l*.5,1.1,.5,.5,.25,'#e8473d')

@@ -105,21 +105,17 @@ export function officer(){
  m.base=(m.feet||[]).map(f=>f.position.z)
  return m
 }
-// a police dog: a German Shepherd on all fours in a K9 vest (navy, a yellow stripe)
+// a police dog: a German Shepherd, up on two legs like everyone else in the city (never on all fours) - no gun and no
+// cap: a navy K9 vest with a yellow stripe and a badge, its tongue out. It runs as the crew do (pose).
 export function k9(){
- const group=new T.Group,body=new T.Group;group.add(body)
- const box=(w,h,l,hex,x,y,z,p=body)=>{const k=new T.Mesh(new T.BoxGeometry(w,h,l),mat(hex));k.position.set(x,y,z);p.add(k);return k}
- box(.38,.34,.95,0xc48a48,0,.62,0);box(.4,.16,.62,0x2a2420,0,.8,.06)
- box(.43,.22,.5,0x1f3a7a,0,.67,-.06);box(.44,.05,.12,0xffd23f,0,.72,-.06)
- const head=new T.Group;head.position.set(0,.88,-.54);body.add(head)
- box(.3,.28,.3,0xc48a48,0,0,0,head);box(.18,.14,.26,0xc48a48,0,-.05,-.24,head);box(.1,.08,.07,0x1a120c,0,-.01,-.38,head)
- for(const s of [-1,1]){const e=box(.08,.18,.06,0x2a2420,s*.1,.21,.05,head);e.rotation.z=-.2*s}
- const legs=[[-.13,-.36],[.13,-.36],[-.13,.36],[.13,.36]].map(([x,z])=>{const l=new T.Group;l.position.set(x,.5,z);box(.1,.5,.1,0xc48a48,0,-.25,0,l);body.add(l);return l})
- const tail=new T.Group;tail.position.set(0,.74,.47);box(.08,.08,.42,0xc48a48,0,0,.19,tail);tail.rotation.x=.5;body.add(tail)
- return {group,body,head,legs,tail}
-}
-export function k9pose(m,phase,moving){
- const s=Math.sin(phase)
- m.legs.forEach((l,i)=>{l.rotation.x=moving?(i===0||i===3?s:-s)*.65:0})
- m.body.position.y=moving?Math.abs(Math.cos(phase))*.05:0;m.tail.rotation.y=Math.sin(phase*(moving?1:3))*.4;m.head.rotation.x=moving?-.1:0
+ const m=buildCritter('shepherd',{name:'K9',fur:0xc48a48,light:0xe0a060,dark:0x2a2420,cream:0xe8c48e,band:0x1f3a7a,css:'#1f3a7a'})
+ for(const gun of [...(m.guns||[]),...(m.off?.guns||[])])gun.visible=false
+ const add=(geo,hex,x,y,z,p)=>{const k=new T.Mesh(geo,mat(hex));k.position.set(x,y,z);p.add(k);return k}
+ add(new T.CylinderGeometry(.47,.5,.5,10),0x1f3a7a,0,.72,0,m.body)
+ add(new T.CylinderGeometry(.485,.515,.09,10),0xffd23f,0,.66,0,m.body)
+ add(new T.BoxGeometry(.13,.15,.05),0xe8b93a,.16,.86,-.47,m.body)
+ add(new T.BoxGeometry(.3,.16,.04),0xffd23f,0,.86,.48,m.body)
+ add(new T.BoxGeometry(.08,.025,.14),0xe8848c,0,-.17,-.52,m.head)
+ m.base=(m.feet||[]).map(f=>f.position.z)
+ return m
 }

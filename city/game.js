@@ -3,6 +3,7 @@ import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
+import {sea} from './sea.js'
 import {deckFloor} from './roads.js'
 import {doorNear,exitNear,towerNear,floorsOf,build as buildInside} from './inside.js'
 import {footStep} from './foot.js'
@@ -355,6 +356,8 @@ export class Getaway{
    q.act=!!cmd.act
    if(q.car)q.car.ctrl=cmd
   }
+  // the police boats after anyone afloat: their controls for this step (city/sea.js)
+  sea(this,h)
   for(let a of this.cars){
    if(a.who==='air')continue     // (police helicopters fly themselves: city/air.js)
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}

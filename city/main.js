@@ -102,6 +102,7 @@ function events(kind,d){
  else if(kind==='enter'&&d.cls==='plane')notice(who+'Plane: hold W down the strip to take off · land gently')
  // the air war (city/air.js)
  if(kind==='air')notice('Police helicopter! Shoot it down: '+fireKey(0))
+ if(kind==='sea')notice('Police boat! Outrun it, or ram it')
  if(kind==='storm')notice('Sandstorm!')
  if(kind==='engine'&&d.q)notice(who+'Engine gone! Jump out before it hits the ground')
  else if(kind==='enter'&&d.cls==='boat')notice(who+(d.q?.car?.p.kind==='jetski'?'Jet ski: fast and nimble, stay on the water':'Boat: stay on the water (it goes under the bridges)'))
@@ -132,7 +133,9 @@ function volume(){
 }
 function init(){if(!prefs.muted)try{audio.init()}catch{}}
 function mute(){prefs.muted=!prefs.muted;init();volume();save()}
-function view(){prefs.view=(prefs.view+1)%POVS.length;dirty=true;notice(POVS[prefs.view].name+' camera');save()}
+// (the next camera; Behind is the 3D view's own - not in the classic 2D view)
+function view(){prefs.view=(prefs.view+1)%POVS.length;if(POVS[prefs.view].behind&&!view3d())prefs.view=0;dirty=true;notice(POVS[prefs.view].name+' camera');save()}
+const view3d=()=>VIEW3D==='1'||VIEW3D!=='0'&&!prefs.classic2d
 async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('fullBtn').hidden=true}}
 function launch(){
  if(menu.open||crew.open||running)return
@@ -346,7 +349,7 @@ addEventListener('keydown',e=>{
   return
  }
  if(['Space','Enter'].includes(code)&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
- if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyQ','KeyJ','Enter','ShiftRight','Slash','ControlRight'].includes(code)){
+ if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyQ','KeyJ','Enter','ShiftRight','Slash','ControlRight','ShiftLeft','Period'].includes(code)){
   e.preventDefault();keys.add(code);if(!e.repeat){taps.add(code);init();if(code!=='Enter'||!running)launch()}
   // (keys: player 2's own keys in split screen; otherwise this computer's player)
   lastUsed[net.role==='guest'?1:!net.role&&g.players.length>1&&Object.values(KEYMAP[1]).flat().includes(code)?1:0]='key';return
@@ -625,13 +628,15 @@ function phud(el,q,v){
  if(w&&!tip){
   if(w!==q.hintW){q.hintW=w;q.hintT=g.t}
   if(w.chute&&w.z>0)tip='Parachute open · steer it down'
-  else if(w.sprint){tip='Sprinting · '+Math.ceil(w.stam)+' s left';q.sprinted=true}
+  else if(w.sprint){tip='Sprinting';q.sprinted=true}
   else if(w.tired)tip='Out of breath…'
   else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip='Press '+sprintKey(q.idx)+' to sprint'
   else if(w.inside)tip=w.inside.rooms[roomAt(w.inside,w.x,w.y)]?.name||''
  }
- const bar=el.querySelector('u'),show=!!w&&(w.sprint||(w.stam??SPRINT)<SPRINT-.05);if(bar.hidden===show)bar.hidden=!show
- if(show){const i=bar.firstChild;i.style.transform='scaleX('+clamp((w.stam??SPRINT)/SPRINT,0,1).toFixed(3)+')';i.style.background=w.tired?'#ff7a45':'#ffd23a'}
+ // the stamina bar: always there on foot - draining while you sprint, filling the moment you stop (red when you're
+ // out of breath, orange when it's low)
+ const bar=el.querySelector('u'),show=!!w;if(bar.hidden===show)bar.hidden=!show
+ if(show){const i=bar.firstChild,k=clamp((w.stam??SPRINT)/SPRINT,0,1);i.style.transform='scaleX('+k.toFixed(3)+')';i.style.background=w.tired?'#ff5a45':k<.25?'#ff9a3a':'#ffd23a';bar.classList.toggle('full',k>.999&&!w.sprint)}
  set('small',tip);el.classList.toggle('down',!!q.down)
  const nv=navs[q.idx];set('strong',nv.target&&!q.out&&!q.down?(nv.next||'')+(nv.left>30?' · '+dist(nv.left):''):'')
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'
@@ -712,9 +717,10 @@ function frame(now){
  const vs=views(),solid=vs.filter(v=>v.q.walker&&!v.q.out)
  // driving: the 2D view (city/scene.js) - or, with the 3D driving view on (PROGRESS-LOOP.md), the same camera through
  // city/third.js
- const r3=VIEW3D==='1'||VIEW3D!=='0'&&!prefs.classic2d
+ const r3=view3d(),behind=r3&&POVS[prefs.view%POVS.length]?.behind
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
- for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
+ // (the Behind camera: low behind the car, looking up the road - third.js chase)
+ for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=third.over.hidden=!solid.length&&!r3
  if(solid.length){

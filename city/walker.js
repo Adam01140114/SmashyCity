@@ -7,12 +7,14 @@ import {shotFoot,hurtFoot,scareDogs} from './foot.js'
 import {U,V} from './models.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
-export const RUN=12.5,SHOT=.17,RANGE=34,DAMAGE=9
-// sprint: twice as fast, for up to a minute (SPRINT seconds), then you catch your breath - it fills back up at half
-// speed while you don't, and once it's run dry you can sprint again when it's a quarter full
-export const SPRINT=60
+// (a run: 8.5 m/s - a quick runner's pace; 12.5 was a car's)
+export const RUN=8.5,SHOT=.17,RANGE=34,DAMAGE=9
+// sprint: 1.7 times a run, off a stamina bar that holds SPRINT seconds of it; the moment you stop sprinting it
+// starts filling again (full in 12 s: REFILL a second); run it dry and you're out of breath till there's a little
+// back (BREATH seconds' worth)
+export const SPRINT=30,SPRINT_X=1.7,REFILL=2.5,BREATH=3
 // what each fighter is good at (characters.js CHARS[].power)
-export const perks=ch=>({hp:ch===1?250:100,run:ch===3?1.5:1,guns:ch===2?2:1,coins:ch===0?2:1,bust:ch===4?.5:1,lives:ch===5?1:0,hop:ch===6})
+export const perks=ch=>({hp:ch===1?250:100,run:ch===3?1.3:1,guns:ch===2?2:1,coins:ch===0?2:1,bust:ch===4?.5:1,lives:ch===5?1:0,hop:ch===6})
 export function walker(id,x,y,a,ch,pal=0){
  const k=perks(ch)
  return {id,who:'player',walker:true,ch,pal,x,y,z:0,vx:0,vy:0,vz:0,a,aim:a,v:0,forward:0,r:.42,ext:0,hp:k.hp,maxHp:k.hp,hit:0,
@@ -39,9 +41,9 @@ export function step(g,w,cmd,h){
  // sprinting: while you run (not swimming, not knocked down), as long as there's breath left
  if(w.stam==null)w.stam=SPRINT
  if(cmd.sprint&&n>.15&&!w.down&&!w.swim&&!w.tired&&!w.chute&&w.stam>0){w.sprint=true;w.stam=Math.max(0,w.stam-h);if(w.stam<=0)w.tired=true}
- else{w.sprint=false;w.stam=Math.min(SPRINT,w.stam+h*.5);if(w.tired&&w.stam>=SPRINT/4)w.tired=false}
+ else{w.sprint=false;w.stam=Math.min(SPRINT,w.stam+h*REFILL);if(w.tired&&w.stam>=BREATH)w.tired=false}
  // (under a parachute you steer it gently, at half a run)
- const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?2:1)*(w.chute&&w.z>0?.5:1)
+ const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?SPRINT_X:1)*(w.chute&&w.z>0?.5:1)
  // (on ice your feet slide: slow to get going, slow to stop)
  const grip=w.z>0?.6:ground==='ice'?2.2:14
  w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)

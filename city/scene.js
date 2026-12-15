@@ -5,7 +5,9 @@ import {sprites,cell,CELL,FRAME} from './crew.js'
 import {drawRoute} from './nav.js'
 // the camera's points of view (C, right-click or the camera button): how high it looks down from (k: models.js),
 // how close; on foot it comes in a little closer
-export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{name:'Wide',k:.747,zoom:.773},{name:'Overhead',k:.93,zoom:.92}]
+// (Behind: the 3D view's camera behind the car, low, looking up the road - third.js chase; the 2D view and the
+//  minimap go on as for Chase)
+export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{name:'Wide',k:.747,zoom:.773},{name:'Overhead',k:.93,zoom:.92},{name:'Behind',k:.666,zoom:1,behind:true}]
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}
 // (props whose look depends on their style - how many kinds - and which way they face: each kind its own sprite)
@@ -165,10 +167,10 @@ export class City{
    }
    if(type===6){m.pose(0);sails(m,o,t*.9+o.style);continue}
    if(type===7){
-    // an officer (navy, a tan face, a cap) or a police dog (tan, its navy vest), simply
+    // an officer (navy, a tan face, a cap) or a police dog (up on two legs too: tan, its navy vest, no cap), simply
     m.pose(o.a);const B=m.box.bind(m),bob=o.moving?Math.abs(sin(o.phase))*.08:0
     if(o.down>0)B(0,0,0,.6,1.3,.4,'#1f3a7a')
-    else if(o.kind==='dog'){B(0,0,.32+bob,.38,.95,.34,'#c48a48');B(0,-.05,.5+bob,.4,.5,.16,'#1f3a7a');B(0,-.55,.62+bob,.3,.34,.28,'#c48a48')}
+    else if(o.kind==='dog'){B(0,0,0,.44,.32,.55,'#c48a48');B(0,0,.55+bob,.56,.38,.45,'#1f3a7a');B(0,0,.72+bob,.58,.4,.08,'#ffd23f');B(0,0,1.0+bob,.4,.36,.34,'#c48a48');B(0,-.24,1.06+bob,.18,.2,.14,'#2a2420')}
     else{B(0,0,0,.5,.36,.62,'#2a2f44');B(0,0,.62+bob,.62,.42,.5,'#1f3a7a');B(0,0,1.12+bob,.44,.4,.38,'#c48a48');B(0,0,1.5+bob,.48,.46,.14,'#1f3a7a');B(.15,-.22,.9+bob,.1,.04,.1,'#e8b93a')}
     continue
    }
@@ -208,8 +210,7 @@ export class City{
     m.pose(t*1.6+o.style);m.cash(f)
     if(sin(t*3+o.style)>.6){const y=-(f+1.05)*m.lift;c.fillStyle=white;c.fillRect(.25,y,.416,.092);c.fillRect(.414,y-.164,.084,.42)}
    }else if(o.type==='repair'){
-    m.pose(0);let f=.4+sin(t*3)*.16;m.box(0,0,f,1.59,1.35,.95,'#ee4341')
-    for(let j of [-1,1])m.box(0,0,f+.95,j===1?.86:.295,j===1?.295:.85,.04,white)
+    m.pose(0);let f=.4+sin(t*3)*.16;m.medkit(f)
    }else{
     let data=this.sprite(o),[x,y]=this.map(o.x,o.y)
     if(type===2)c.rotate(o.age*3)
