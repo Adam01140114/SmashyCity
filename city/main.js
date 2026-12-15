@@ -1,22 +1,31 @@
-import {City} from './scene.js'
+import {City,POVS} from './scene.js'
 import {Model} from './models.js'
 import {Getaway} from './game.js'
 import {autos,garage,car,step,clamp,distance} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
+import {Turntable,CHARS} from './crew.js'
+import {carNear,screenDir} from './walker.js'
+import {Net} from './net.js'
 import {AudioRig} from '../sound.js'
-const $=id=>document.getElementById(id),menu=$('menu'),body=document.body
+const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const key='slipstream.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{}}
+ assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{},
+ chars:[0,3],players:1}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
 if(!Object.hasOwn(pace,prefs.mode))prefs.mode='Classic'
-const save=()=>{try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}}
-const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,prefs)
-let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0
-let last=0,acc=0,lastDraw=-1,pad,previous=[],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
-const keys=new Set(),touches=new Map()
+prefs.view=prefs.view%POVS.length;prefs.players=prefs.players===2?2:1
+const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{}}
+// who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
+const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.model}))
+const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
+const net=new Net(netEvent)
+let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
+let last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
+// (taps: a key pressed and let go between two frames still counts once - E, Enter)
+const keys=new Set(),taps=new Set(),touches=new Map(),mouse={x:0,y:0,on:false,fire:false,t:-9}
 function voice(type,hz){
  let ac=audio.ctx,src=ac.createOscillator(),v=ac.createGain()
  src.type=type;src.frequency.value=hz;v.gain.value=0;src.connect(v).connect(audio.master);src.start()
@@ -27,10 +36,13 @@ function note(hz,len,gain,delay=0,type='sine',end=hz){
  src.frequency.setValueAtTime(hz,t);src.frequency.exponentialRampToValueAtTime(end,t+len)
  vol.setValueAtTime(0,t);vol.linearRampToValueAtTime(gain,t+.012);vol.exponentialRampToValueAtTime(.0001,t+len);src.stop(t+len+.02)
 }
+// whose view the sound and the single HUD follow: this screen's player (online: the joiner is player 2)
+const mine=()=>g.players[net.role==='guest'?1:0]||g.players[0]
+const focus=q=>q.car||q.walker||g.p
 function mix(){
  if(!audio.ctx||!audio.live)return
- const p=g.p,t=g.t,now=audio.ctx.currentTime
- audio.update({v:p.v*2,gas:p.gas,brake:p.brake,t,rpm:g.rpm,shift:g.shift,lean:Math.min(p.drift/4,1.95)})
+ const q=mine(),p=focus(q),t=g.t,now=audio.ctx.currentTime,drive=!!q.car
+ audio.update({v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?Math.min(p.drift/4,1.95):0})
  siren??=voice('sine',600)
  let d=g.traffic.cops.reduce((d,a)=>Math.min(d,distance(a,p)),68)
  siren.vol.setTargetAtTime(.063*clamp(1-d/62,0,1),now,.13)
@@ -44,14 +56,20 @@ function mix(){
 }
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
 function events(kind,d){
+ net.event(kind,d)
  if(kind==='award'){
   const el=$('bonus'),label=document.createElement('span'),value=document.createElement('b')
   label.textContent=d.label;value.textContent='+'+d.value+(g.combo>1?'  ×'+g.combo:'')
   el.replaceChildren(label,value);bonusUntil=age+.87
   if(!prefs.reduce)el.animate([{opacity:.4},{opacity:1}],{duration:145})
  }
+ const who=d?.q?(g.players.length>1?'P'+(d.q.idx+1)+': ':''):''
  if(kind==='level')notice(['','','SUVs inbound','Interceptors inbound','Air support','Heavy patrols','Maximum heat'][g.level])
  if(kind==='block')notice('Roadblock ahead')
+ if(kind==='bail')notice(who+'Wrecked! Run for it, or grab another car')
+ if(kind==='out'&&g.players.length>1&&!g.end)notice(who+d.why)
+ if(kind==='enter'&&d.was==='police')notice(who+'You stole a police car!')
+ const pad=pads[d?.who&&g.players.length>1?Math.max(0,g.players.findIndex(q=>q.car===d.who||q.walker===d.who)):0]
  if(kind==='hit'&&pad?.vibrationActuator&&!prefs.reduce){
   try{pad.vibrationActuator.playEffect('dual-rumble',{duration:110,weakMagnitude:d.force,strongMagnitude:d.force*.63}).catch(()=>{})}catch{}
  }
@@ -62,32 +80,35 @@ function events(kind,d){
   if(kind==='level'||kind==='repair')for(let i=0;i<3;i++)note([392,494,659][i],.26,.16,i*.085,'triangle')
   if(kind==='jump')note(180,.4,.08,0,'triangle',850)
   if(kind==='break'){note(165,.21,.21,0,'triangle',70);audio.fx('shift',{up:false})}
+  if(kind==='shot'){note(520,.07,.07,0,'square',180);note(90,.09,.09,0,'triangle',50)}
+  if(kind==='exit'||kind==='enter'){note(240,.08,.08,0,'square',300);note(160,.1,.07,.07,'square',140)}
  }catch{}
 }
 function volume(){
  const el=$('audio'),title=prefs.muted?'Enable sound':'Mute sound'
  el.querySelector('use').setAttribute('href',prefs.muted?'#muted':'#sound')
  el.title=title+' (M)';el.setAttribute('aria-label',title)
- audio.volume(!prefs.muted&&!menu.open&&running)
+ audio.volume(!prefs.muted&&!menu.open&&!crew.open&&running)
 }
 function init(){if(!prefs.muted)try{audio.init()}catch{}}
 function mute(){prefs.muted=!prefs.muted;init();volume();save()}
-function view(){prefs.view=(prefs.view+1)%3;dirty=true;notice(['Chase','Wide','Overhead'][prefs.view]);save()}
+function view(){prefs.view=(prefs.view+1)%POVS.length;dirty=true;notice(POVS[prefs.view].name+' camera');save()}
 async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('fullBtn').hidden=true}}
 function launch(){
- if(menu.open||running)return
+ if(menu.open||crew.open||running)return
+ if(!picked){pick();return}
  running=true;body.classList.add('driving');volume();last=performance.now()
 }
 function clear(){
- keys.clear();touches.clear()
+ keys.clear();touches.clear();mouse.fire=false
  for(const b of document.querySelectorAll('.pressed'))b.classList.remove('pressed')
 }
 // Score-affecting changes take effect at the next restart.
-const changed=()=>['mode','model','density','seed'].some(k=>prefs[k]!==g[k])
+const changed=()=>['mode','model','density','seed'].some(k=>prefs[k]!==g[k])||JSON.stringify(crewOf().map(c=>c.ch))!==JSON.stringify(g.crew.map(c=>c.ch))
 function update(){
  $('resetInfo').hidden=!changed()||!running||!!g.end
  $('resume').querySelector('span').textContent=g.end?'Play again':!running||changed()?'Start run':'Resume'
- $('retry').hidden=!!g.end||changed()||!running
+ $('retry').hidden=!!g.end||changed()||!running||net.role==='guest'
  for(let id of ['metric','density'])Array.from($(id).children).forEach((el,i)=>el.setAttribute('aria-pressed',prefs[id]===i))
  Array.from($('cars').children).forEach((el,i)=>el.setAttribute('aria-pressed',prefs.model===garage[i]))
  put('hint',({Cruise:'Explore without police. Jump ramps and smash fences. Watch your car’s condition and stay out of deep water.',
@@ -105,17 +126,19 @@ function panel(show=false){
  put('wrecks',g.smashed);put('jumps',g.jumps);update();menu.scrollTop=0
 }
 function pause(show=false){
- if(menu.open)return
+ if(menu.open||crew.open)return
+ if(net.role==='guest'&&!g.end&&!show){}
  clear();$('options').open=false
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
 }
 function play(restart=false){
  init()
+ if(net.role==='guest'){menu.close();launch();volume();return}
  if(restart||g.end||changed()){
-  g.reset(prefs);age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.x=null
+  g.reset({...prefs,crew:crewOf()});age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
   modified=false;gas=prefs.assist;bonusUntil=noticeUntil=0;$('bonus').replaceChildren();$('notice').hidden=true
-  running=false;clear()
+  running=false;clear();net.restart()
  }
  menu.close();document.activeElement?.blur();launch();volume();last=performance.now()
 }
@@ -127,6 +150,50 @@ function dismiss(){
   save()
  }
  menu.close();document.activeElement?.blur();last=performance.now();dirty=true;volume()
+}
+// ---------------------------------------------------------------- the crew screen: who plays, and as whom
+const seats=[0,1].map(i=>{
+ const el=$('seat'+i),spin=new Turntable(el.querySelector('canvas')),roster=el.querySelector('.roster')
+ CHARS.forEach((c,k)=>{
+  const b=document.createElement('button');b.type='button';b.style.setProperty('--sw',c.sw);b.title=c.name+': '+c.power
+  b.innerHTML='<i></i><span></span>';b.querySelector('span').textContent=c.name
+  b.onclick=()=>{prefs.chars[i]=k;save();crewPaint();net.pick()};roster.append(b)
+ })
+ return {el,spin,roster}
+})
+function crewPaint(){
+ const who=prefs.online?2:prefs.players
+ Array.from($('who').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===(prefs.online?2:prefs.players-1)))
+ seats.forEach((s,i)=>{
+  // online: your own seat is the one you pick in; the other shows what they picked
+  const show=i<who,ch=prefs.chars[i]??0
+  s.el.hidden=!show;if(!show)return
+  s.el.querySelector('h3').textContent=prefs.online?(i===(net.role==='guest'?1:0)?'You':net.peerHere?'Your friend':'Waiting for a friend…'):who>1?'Player '+(i+1):'Your fighter'
+  s.el.querySelector('.cname').textContent=CHARS[ch].name+' · '+CHARS[ch].kind
+  s.el.querySelector('.cpower').textContent=CHARS[ch].power
+  s.el.querySelector('.keys').textContent=prefs.online?'':who>1?(i?'Arrows / gamepad 2 · Enter: in or out · / or Right Ctrl: shoot':'WASD / gamepad 1 · E: in or out · Q or mouse: shoot'):'WASD or arrows · E: get in or out · mouse or Q: shoot'
+  Array.from(s.roster.children).forEach((b,k)=>{b.setAttribute('aria-pressed',k===ch);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
+  s.spin.show(ch,i)
+ })
+ $('online').hidden=!prefs.online
+ $('crewGo').querySelector('span').textContent=prefs.online?(net.role==='guest'?'Waiting for the host':'Start online'):'Play'
+ $('crewGo').disabled=prefs.online&&(net.role!=='host'||!net.peerHere)
+ put('netStatus',net.status)
+}
+function pick(){
+ if(crew.open)return
+ if(menu.open)menu.close()
+ picked=false;clear();crew.showModal();crewPaint();volume()
+}
+function crewGo(){
+ if(prefs.online&&net.role!=='host')return
+ picked=true;crew.close();save();play(true)
+}
+let spinT=0
+function crewSpin(now){
+ if(!crew.open)return
+ const dt=Math.min(.05,(now-(spinT||now))/1000);spinT=now
+ seats.forEach((s,i)=>{if(!s.el.hidden)s.spin.draw(dt,now/1000)})
 }
 function setup(){
  $('stars').innerHTML='<svg><use href="#star"/></svg>'.repeat(6)
@@ -153,14 +220,41 @@ function setup(){
  }
  for(let k of ['metric','density'])Array.from($(k).children).forEach((el,i)=>el.onclick=()=>{prefs[k]=i;save();update();dirty=true})
  menu.oncancel=e=>{e.preventDefault();dismiss()}
+ crew.oncancel=e=>{e.preventDefault();if(picked&&!prefs.online){crew.close();volume()}}
  $('resume').onclick=()=>play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
- $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true)
+ $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('crewBtn').onclick=()=>pick();$('menuCrew').onclick=()=>pick()
  $('audio').onclick=mute;$('view').onclick=view;$('fullBtn').onclick=full
  $('fullBtn').hidden=!document.fullscreenEnabled;volume()
+ Array.from($('who').children).forEach((b,i)=>b.onclick=()=>{
+  if(i===2){prefs.online=true}else{if(prefs.online)net.leave();prefs.online=false;prefs.players=i+1}
+  save();crewPaint()
+ })
+ $('crewGo').onclick=crewGo
+ $('netHost').onclick=()=>{net.host();crewPaint()}
+ $('netJoinForm').onsubmit=e=>{e.preventDefault();net.join($('netCode').value);crewPaint()}
+ $('netShare').onclick=()=>{try{navigator.clipboard.writeText(net.link())}catch{};notice('Link copied')}
+ const code=new URLSearchParams(location.search).get('room')
+ if(code){prefs.online=true;net.join(code)}
 }
+// ---------------------------------------------------------------- online (city/net.js): the host runs the game
+function netEvent(kind,d){
+ if(kind==='status'||kind==='peer'){crewPaint();if(kind==='peer'&&!d&&running&&!g.end)notice('Your friend left')}
+ if(kind==='pick')crewPaint()
+ if(kind==='start'){picked=true;if(crew.open)crew.close();if(menu.open)menu.close();running=false;launch();dirty=true}
+ if(kind==='events')for(const [k,x] of d)events(k,x)
+}
+// ---------------------------------------------------------------- input
 addEventListener('keydown',e=>{
  const code=e.code
- if(e.ctrlKey||e.altKey||e.metaKey)return
+ if(e.ctrlKey&&code!=='ControlRight'||e.altKey||e.metaKey)return
+ if(crew.open){
+  if(['INPUT'].includes(e.target.tagName))return
+  const step=d=>{const i=d.p;if(prefs.online&&i!==(net.role==='guest'?1:0))return;prefs.chars[i]=(prefs.chars[i]+d.by+CHARS.length)%CHARS.length;save();crewPaint();net.pick()}
+  if(code==='KeyA')step({p:0,by:-1});else if(code==='KeyD')step({p:0,by:1})
+  else if(code==='ArrowLeft')step({p:prefs.players===2?1:0,by:-1});else if(code==='ArrowRight')step({p:prefs.players===2?1:0,by:1})
+  else if(code==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();crewGo()}
+  return
+ }
  if(menu.open){
   if(!e.repeat&&!['INPUT','SELECT'].includes(e.target.tagName)){
    if(code==='KeyR')play(true);else if(code==='KeyG')panel(!fleet);else if(code==='KeyP')dismiss()
@@ -168,30 +262,34 @@ addEventListener('keydown',e=>{
   return
  }
  if(['Space','Enter'].includes(code)&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
- if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space'].includes(code)){
-  e.preventDefault();keys.add(code);if(!e.repeat){init();launch()}return
+ if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyQ','KeyJ','Enter','ShiftRight','Slash','ControlRight'].includes(code)){
+  e.preventDefault();keys.add(code);if(!e.repeat){taps.add(code);init();if(code!=='Enter'||!running)launch()}return
  }
  if(e.repeat)return
- if(code==='KeyE'){init();gas=running?!gas:true;launch()}
+ if(code==='KeyT'){init();gas=running?!gas:true;launch()}
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
  else if(code==='KeyF')full()
  else if(code==='KeyP'||code==='Escape'){e.preventDefault();pause()}
  else if(code==='KeyG')pause(true)
- else if(code==='KeyR')play(true)
- else if(code==='Enter'){init();launch()}
+ else if(code==='KeyR'&&net.role!=='guest')play(true)
  else if(code==='Backquote'||code==='F2'){e.preventDefault();debug=!debug;$('debug').hidden=!debug;dirty=true}
  else if(debug){
   if(/^Digit[1-6]$/.test(code)&&g.mode!=='Cruise'){
    g.level=+code[5];g.heat=levels[g.level];g.spawn=0;g.chopper=null
   }else if(code==='KeyH')g.freeze=!g.freeze
   else if(code==='KeyB')g.event=0
-  else if(code==='KeyI')g.p.hp=100
+  else if(code==='KeyI')for(const q of g.players){if(q.car)q.car.hp=100;if(q.walker)q.walker.hp=q.walker.maxHp}
   else return
   modified=true
  }
 })
 addEventListener('keyup',e=>keys.delete(e.code))
+const road=$('road')
+road.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.on=true;mouse.t=age})
+road.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;mouse.x=e.clientX;mouse.y=e.clientY;mouse.t=age;if(e.button===0){mouse.fire=true;init();launch()}})
+addEventListener('pointerup',e=>{if(e.button===0)mouse.fire=false})
+road.addEventListener('contextmenu',e=>{e.preventDefault();if(running)view()})
 for(let b of document.querySelectorAll('[data-control]')){
  b.onpointerdown=e=>{
   e.preventDefault();b.setPointerCapture(e.pointerId)
@@ -200,38 +298,79 @@ for(let b of document.querySelectorAll('[data-control]')){
  b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{touches.delete(e.pointerId);b.classList.remove('pressed')}
 }
 addEventListener('resize',()=>{city.resize();dirty=true})
-function suspend(){clear();if(running&&!menu.open&&!g.end)pause()}
+function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
 addEventListener('blur',suspend)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
-addEventListener('gamepaddisconnected',()=>{if(pad)suspend();previous=[]})
-function control(){
- try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected)}catch{pad=null}
- const btn=i=>pad?.buttons[i]?.value||0
+addEventListener('gamepaddisconnected',()=>{if(pads.length)suspend();previous=[[],[]]})
+// the views on the canvas: one, or two side by side (stacked on a tall screen) for split screen
+function views(){
+ const W=city.w,H=city.h,split=g.players.length>1&&!net.role
+ if(!split)return [{i:0,x0:0,y0:0,w:W,h:H,q:mine()}]
+ const tall=H>W*1.05
+ return g.players.map((q,i)=>tall?{i,x0:0,y0:i*H/2,w:W,h:H/2,q}:{i,x0:i*W/2,y0:0,w:W/2,h:H,q})
+}
+// where the mouse points, on the ground (the inverse of City.map for the view it's over)
+function aimAt(v,b){
+ const cam=city.cams[v.i];if(!cam||!cam.s)return null
+ const r=road.getBoundingClientRect(),X=(mouse.x-r.left)*city.w/r.width,Y=(mouse.y-r.top)*city.h/r.height
+ const a=(X-cam.ox)/cam.s,bb=(Y-cam.oy)/(cam.k*cam.s),U0=Math.cos(.575),V0=Math.sin(.575)
+ const u=U0*a+V0*bb,w=V0*a-U0*bb
+ return Math.atan2(cam.x+u-b.x,cam.y+w-b.y)
+}
+// one player's controls: keys (theirs: WASD and E/Q/Space, or arrows and Enter / slash / right shift), their gamepad,
+// the touch buttons and the mouse (player 1)
+const KEYMAP=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],hand:['Space'],act:['KeyE'],fire:['KeyQ','KeyJ']},
+ {l:['ArrowLeft'],r:['ArrowRight'],u:['ArrowUp'],d:['ArrowDown'],hand:['ShiftRight'],act:['Enter'],fire:['Slash','ControlRight']}]
+// i: whose keys and gamepad (this computer's 1st or 2nd); pi: which player they steer (online, the joiner is player 2)
+function control(i,split,pi=i){
+ const pad=pads[i],prev=previous[i]||[],btn=k=>pad?.buttons[k]?.value||0,press=k=>btn(k)>.5&&!prev[k]
  if(pad){
-  const press=i=>btn(i)>.5&&!previous[i]
   if(press(9))menu.open?play():pause()
   else if(menu.open&&press(0))play()
-  else if(press(3))play(true)
+  else if(press(3)&&net.role!=='guest')play(true)
   else if(press(2)&&!menu.open)view()
-  previous=pad.buttons.map(b=>b.pressed)
+  previous[i]=pad.buttons.map(b=>b.pressed)
  }
- if(menu.open)return
- const on=k=>keys.has(k)||[...touches.values()].includes(k)
- let x=pad?.axes[0]||0,xStick=Math.sign(x)*clamp((Math.abs(x)-prefs.dead)/(1-prefs.dead),0,1)
- let steer=Number(on('ArrowRight')||on('KeyD'))-Number(on('ArrowLeft')||on('KeyA'))+xStick+btn(15)-btn(14)
- let brake=on('ArrowDown')||on('KeyS')?1:btn(6),throttle=on('ArrowUp')||on('KeyW')?1:btn(7),hand=on('Space')||btn(0)>.5
+ if(menu.open||crew.open)return null
+ const K=KEYMAP[i],solo=!split
+ const on=k=>keys.has(k)||[...touches.values()].includes(k),any=list=>list.some(on)
+ const L=any(K.l)||solo&&any(KEYMAP[1].l),R=any(K.r)||solo&&any(KEYMAP[1].r),Up=any(K.u)||solo&&any(KEYMAP[1].u),Dn=any(K.d)||solo&&any(KEYMAP[1].d)
+ const dz=v=>Math.sign(v)*clamp((Math.abs(v)-prefs.dead)/(1-prefs.dead),0,1)
+ let sx=dz(pad?.axes[0]||0),sy=dz(pad?.axes[1]||0),ax=dz(pad?.axes[2]||0),ay=dz(pad?.axes[3]||0)
+ const q=g.players[pi],walking=!!q?.walker
+ let steer=Number(R)-Number(L)+sx+btn(15)-btn(14)
+ let brake=Dn?1:btn(6),throttle=Up?1:btn(7),hand=any(K.hand)||solo&&on('ShiftRight')||btn(0)>.5
+ const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(1)>.5
+ let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire)
+ let aim=null
+ if(walking){
+  // on foot: the stick moves you (in screen directions), the right stick or the mouse aims, the trigger shoots
+  throttle=Math.max(Up?1:0,-sy,btn(12));brake=Math.max(Dn?1:0,sy,btn(13));steer=Number(R)-Number(L)+sx+btn(15)-btn(14)
+  fire=fire||btn(7)>.4
+  if(Math.hypot(ax,ay)>.3){const d=screenDir(ax,-ay);aim=Math.atan2(d.x,d.y)}
+  else if(i===0&&mouse.on&&age-mouse.t<4){const v=views().find(v=>v.q===q);if(v)aim=aimAt(v,q.walker)}
+ }
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
- return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:gas?1:throttle,brake,hand}
+ return {turn:clamp(steer*(walking?1:prefs.sensitivity),-1,1),gas:gas&&!walking?1:throttle,brake,hand,act,fire,aim}
+}
+function controls(){
+ try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected)}catch{pads=[]}
+ const split=g.players.length>1&&!net.role
+ if(net.role==='guest'){const c=control(0,false,1);taps.clear();return [null,c]}
+ const out=[control(0,split)]
+ if(g.players.length>1)out.push(split?control(1,true):net.input())
+ taps.clear()
+ return out.every(c=>c===null)?null:out.map(c=>c||{})
 }
 function stats(){
  const p=g.p,w=g.world,a=g.traffic
  function pct(arr){const sorted=arr.slice().sort((a,b)=>a-b);return [.5,.95].map(x=>(sorted[Math.floor(x*sorted.length)]||0).toFixed(1)).join(' / ')}
  put('debug',[
-  'Seed '+g.seed+'   '+g.mode+'   '+g.model+'   '+g.t.toFixed(1)+' s',
+  'Seed '+g.seed+'   '+g.mode+'   '+g.model+'   '+g.t.toFixed(1)+' s'+(net.role?'   online: '+net.role:''),
   'p50 / p95 ms   '+pct(frames)+'   sim '+pct(times),
   'Draw '+pct(draws)+'  '+city.w+'x'+city.h+'   '+frames.length+' samples',
   'Surface '+(p.surface||g.world.surface(p.x,p.y))+'   pos '+[p.x,p.y,p.z].map(v=>v.toFixed(1)).join(', '),
-  'Speed '+p.forward.toFixed(2)+'   slide '+p.drift.toFixed(2)+'   HP '+p.hp.toFixed(1),
+  'Speed '+p.forward.toFixed(2)+'   slide '+(p.drift||0).toFixed(2)+'   HP '+p.hp.toFixed(1)+(p.walker?' (on foot)':''),
   'Chunks '+w.chunks.size+'   generated '+w.generated+'   changes '+w.changes.size,
   'Cars '+g.cars.length+'   contacts '+g.contacts+'   FX '+g.fx.length+'   props '+g.loose.length,
   'Spawns '+a.approved+'   rejected '+a.failed,
@@ -241,32 +380,56 @@ function stats(){
   '1-6 heat  H freeze  B event  I repair  F2 hide',modified?'Practice run, records disabled':''
  ].join('\n'))
 }
+// a player's small HUD (split screen: one in each half): who, how fast, how healthy, what E does here
+function phud(el,q,v){
+ const b=focus(q),walking=!!q.walker,hp=walking?b.hp/b.maxHp*100:b.hp
+ el.hidden=false
+ el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h)/city.h*100+'%'
+ const txt=(g.players.length>1?'P'+(q.idx+1)+' · ':'')+(q.out?q.out:walking?CHARS[q.ch].name+' on foot':Math.round(b.v*(prefs.metric?3.6:2.23694))+(prefs.metric?' km/h':' mph'))
+ const set=(sel,val,prop='textContent')=>{const n=el.querySelector(sel);if(n[prop]!==val)n[prop]=val}
+ set('b',txt);el.querySelector('i').style.transform='scaleX('+clamp(hp/100,0,1).toFixed(3)+')'
+ el.querySelector('i').style.background=hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442'
+ // what E does here
+ let tip=''
+ if(!q.out&&walking){const a=carNear(g,b);tip=a?(q.idx||net.role==='guest'?'Enter / B':'E')+': '+(a.who==='police'?'steal the police car':a.who==='parked'?'get in':'carjack'):''}
+ else if(!q.out&&b.v<1.5&&g.t>2)tip=(q.idx&&!net.role?'Enter / B':'E')+': get out'
+ set('small',tip)
+ const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'
+}
 function hud(){
- const p=g.p,hp=p.hp
+ const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=g.players.length>1&&!net.role
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
- put('speed',Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
- put('region',g.region);$('auto').hidden=!gas
+ put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
+ put('region',g.region);$('auto').hidden=!gas||walking
+ $('status').hidden=split
  if($('stars').dataset.level!==String(g.level)){
   $('stars').dataset.level=g.level;$('stars').setAttribute('aria-label','Wanted level '+g.level+' of 6');$('stars').hidden=!g.level
   for(let i=0;i<6;i++)$('stars').children[i].classList.toggle('lit',i<g.level)
  }
- if($('health').dataset.value!==String(hp)){
-  $('health').dataset.value=hp;$('health').style.setProperty('--health',hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442')
+ const hv=Math.round(hp)
+ if($('health').dataset.value!==String(hv)){
+  $('health').dataset.value=hv;$('health').style.setProperty('--health',hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442')
   for(let i=0;i<8;i++)$('health').children[i].classList.toggle('ok',i<hp*.08)
-  $('health').setAttribute('aria-label','Vehicle condition '+Math.ceil(hp)+'%')
+  $('health').setAttribute('aria-label',(walking?'Health ':'Vehicle condition ')+Math.ceil(hp)+'%')
  }
- $('capture').hidden=g.capture<=.03&&p.wet<=.03
+ const cap=split?0:q.capture
+ $('capture').hidden=cap<=.03&&p.wet<=.03
  if(!$('capture').hidden){
   $('capture').querySelector('b').textContent=p.wet>.03?'Deep water!':'Boxed in!'
-  $('capture').querySelector('i').style.transform='scaleX('+Math.max(g.capture,p.wet/1.12)+')'
+  $('capture').querySelector('i').style.transform='scaleX('+Math.max(cap,p.wet/(walking?2.6:1.12))+')'
  }
+ const vs=views()
+ for(let i=0;i<2;i++){const el=$('phud'+i),v=vs.find(v=>v.q===g.players[i]);if(split&&v)phud(el,g.players[i],v);else if(!split&&i===0)phud(el,q,vs[0]);else el.hidden=true}
+ $('phud0').classList.toggle('solo',!split)
+ road.classList.toggle('aiming',walking&&!split||split&&!!g.players[0]?.walker)
  if(age>=noticeUntil)$('notice').hidden=true
  if(age>=bonusUntil&&$('bonus').firstChild)$('bonus').replaceChildren()
  if(debug&&age-lastProfile>.3){stats();lastProfile=age}
 }
-function onRefresh(){
+function onRefresh(now){
  requestAnimationFrame(onRefresh)
- let now=performance.now()
+ crewSpin(now)
+ now=performance.now()
  if(!running||now-last>6)frame(now)
 }
 setInterval(()=>{
@@ -275,23 +438,31 @@ setInterval(()=>{
 },16)
 function frame(now){
  const diff=Math.max(0,now-last),elapsed=Math.min(.1,diff*.001);last=now
- const input=control()
+ const input=controls()
  if(!menu.open)age+=elapsed
- if((menu.open||!running&&now-lastDraw<60)&&!dirty)return
+ net.tick(elapsed,input)
+ if((menu.open||crew.open||!running&&now-lastDraw<60)&&!dirty)return
  const start=performance.now()
- if(!menu.open&&running&&!g.end&&input){
+ if(net.role==='guest'){net.mirror(g,elapsed)}
+ else if(!menu.open&&running&&!g.end&&input){
   acc+=elapsed
   while(acc>=step&&!g.end){g.step(input);acc-=step}
   if(diff>=3){frames.push(diff);times.push(performance.now()-start);if(frames.length>300){frames.shift();times.shift()}}
   try{mix()}catch{}
+  net.send(g)
  }
  const begin=performance.now()
- city.draw(g,prefs,age,debug)
- if(age-lastRadar>.062||dirty){city.radar($('radar'),g,age);lastRadar=age}
+ const vs=views()
+ for(const v of vs)city.draw(g,prefs,age,debug,{...v,focus:focus(v.q)})
+ if(vs.length>1){const c=city.c;c.resetTransform();c.fillStyle='#101522';if(vs[1].x0)c.fillRect(vs[1].x0-2,0,4,city.h);else c.fillRect(0,vs[1].y0-2,city.w,4)}
+ if(age-lastRadar>.062||dirty){city.radar($('radar'),g,age,focus(vs[0].q));lastRadar=age}
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
  lastDraw=now;dirty=false;hud()
  if(g.end&&!menu.open)pause()
 }
 setup()
+// (for tests and the console: the game, the renderer, the settings, the network)
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
-onRefresh();body.classList.remove('loading')
+requestAnimationFrame(onRefresh);body.classList.remove('loading')
+if(!picked)pick()

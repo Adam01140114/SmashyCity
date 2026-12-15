@@ -28,9 +28,11 @@ export class Traffic{
   a.ctrl.gas=.72;g.cars.push(a);if(check)this.approved++
   return a
  }
- fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<[9,16,23][this.g.density];i++)if(!this.spawn())break}
+ fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<[9,16,23][this.g.density]+(this.g.players.length-1)*5;i++)if(!this.spawn())break}
  spawn(kind){
-  const {p,cars}=this.g,r=this.r
+  // round one of the crew (police: the one in a car, if anyone is)
+  const r=this.r,{cars}=this.g,bodies=this.g.bodies,driving=bodies.filter(b=>!b.walker)
+  const pool=kind&&driving.length?driving:bodies,p=pool[~~(r()*pool.length)]||this.g.p
   if(cars.length>=39)return false
   for(let j=0;j<16;j++){
    let a=p.a+(kind&&j<7?(r()-.5)*1.8:r()*6.283),rad=65+r()*24
@@ -64,7 +66,7 @@ export class Traffic{
   return {x:a.node.x+dy*2.7,y:a.node.y-dx*2.7,speed:a.next!==a.dir?8:a.preferred}
  }
  chase(a){
-  const {p,t,world,chopper}=this.g,d=distance(a,p),sight=d<9||d<89&&world.clear(a,p,a.r*.7)
+  const {t,world,chopper}=this.g,p=this.g.nearest(a),d=distance(a,p),sight=d<9||d<89&&world.clear(a,p,a.r*.7)
   const lead=a.role==='Lead'?.14:a.role==='Flank'?.68:.38
   if(sight){a.seen=t;a.last={x:p.x+p.vx*lead,y:p.y+p.vy*lead}}
   else if(t-a.seen>1.6){
@@ -105,7 +107,9 @@ export class Traffic{
    speed=Math.min(speed,8);a.state='Avoiding'
   }
   let s=Math.sin(a.a),c=Math.cos(a.a)
-  for(let b of this.g.cars){
+  // (the crew on foot too: traffic slows for them; the police don't)
+  const others=this.g.cars.concat(this.g.players.filter(q=>q.walker&&!q.out).map(q=>q.walker))
+  for(let b of others){
    if(a===b||cop&&b.who==='player')continue
    let x=(b.x-a.x)*s+(b.y-a.y)*c,y=(b.x-a.x)*c-(b.y-a.y)*s
    if(x<.6||x>scan+2||Math.abs(y)>a.r+b.r+.44)continue
@@ -122,11 +126,13 @@ export class Traffic{
  step(h){
   const g=this.g
   if((this.cool-=h)<=0){
-   this.cool=.44;g.cars=g.cars.filter(a=>a===g.p||distance(a,g.p)<(a.hp<=0||a.attempts>5?68:108)&&a.wet<1.5)
+   this.cool=.44;g.cars=g.cars.filter(a=>g.mine(a)||distance(a,g.nearest(a))<(a.hp<=0||a.attempts>5||a.parked?68:108)&&a.wet<1.5)
    this.fill()
   }
-  for(let i=1;i<g.cars.length;i++){
-   let a=g.cars[i];a.reverse-=h;a.think-=h
+  for(let i=0;i<g.cars.length;i++){
+   let a=g.cars[i]
+   if(a.who==='player'||a.parked)continue
+   a.reverse-=h;a.think-=h
    if(a.v<1.85&&a.reverse<=0&&a.hp>0)a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
    if(a.think<=0){this.decide(a);a.think=a.react}
   }

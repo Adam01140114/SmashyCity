@@ -1,15 +1,53 @@
 import {step,move,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
 import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
+import {walker,step as walk,carNear,perks} from './walker.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
 export class Getaway{
  constructor(emit=()=>{},opts={}){this.emit=emit;this.reset(opts)}
- reset({mode='Classic',model='sport',seed=413,density=1}={}){
+ // crew: who plays, [{ch: their fighter (characters.js), model: their car}] - one for solo, two for co-op
+ reset({mode='Classic',model='sport',seed=413,density=1,crew=[{ch:0}]}={}){
   Object.assign(this,{seed,mode,model,density,t:0,s:0,peak:0,score:0,coins:0,smashed:0,jumps:0,near:0,level:mode==='Cruise'?0:1,
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
-  this.world=new World(seed);this.p=car(0,'player',model,2.72,-12,0,11)
-  this.cars=[this.p];this.traffic=new Traffic(this);this.random=rng(seed+259);this.decoration=rng(seed+411)
+  this.world=new World(seed);this.cars=[];this.players=[];this.crew=crew
+  crew.forEach((c,i)=>{
+   // player 1 in the right-hand lane, player 2 in the car beside them
+   const a=car(1000+i,'player',c.model||model,i?-2.72:2.72,-12,0,11,i?'#31a5ee':undefined)
+   this.cars.push(a)
+   this.players.push({idx:i,ch:c.ch||0,pal:c.pal??i,car:a,walker:null,out:'',lives:perks(c.ch||0).lives,capture:0,cmd:{},act:false})
+  })
+  this.traffic=new Traffic(this);this.random=rng(seed+259);this.decoration=rng(seed+411)
+ }
+ // the crew's bodies: a car, or a fighter on foot
+ get p(){const q=this.players.find(q=>!q.out)||this.players[0];return q.car||q.walker}
+ get bodies(){const out=[];for(const q of this.players)if(!q.out)out.push(q.car||q.walker);return out}
+ nearest(o){let b=null,bd=Infinity;for(const x of this.bodies){const d=distance(x,o);if(d<bd){bd=d;b=x}}return b||this.p}
+ mine(a){return a.who==='player'&&!a.parked}
+ // E: out of the car (not at speed), or into the nearest one (whoever was driving it)
+ act(q){
+  if(q.car){if(q.car.v<9.5&&q.car.z<.3)this.eject(q,false)}
+  else if(q.walker){const a=carNear(this,q.walker);if(a)this.board(q,a)}
+ }
+ eject(q,wreck){
+  const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
+  const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal)
+  if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=.05;w.vz=4.2;w.down=.8}
+  a.who='parked';a.parked=true;a.ctrl={turn:0,gas:0,brake:1,lock:true}
+  q.car=null;q.walker=w;q.capture=0
+  this.emit(wreck?'bail':'exit',{q})
+ }
+ board(q,a){
+  const was=a.who
+  if(was==='traffic'){this.award(60,'Carjacked');if(this.level)this.heat+=2}
+  else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
+  Object.assign(a,{who:'player',parked:false,goal:null,reverse:0,stuck:0,ctrl:{turn:0,gas:0,brake:0}})
+  q.car=a;q.walker=null;q.capture=0
+  this.emit('enter',{q,was})
+ }
+ lose(q,why){
+  if(why==='Busted'&&q.lives>0){q.lives--;q.capture=0;this.award(100,'Broke free');for(const a of this.traffic.cops)if(distance(a,this.nearest(a))<9)a.reverse=1.2;return}
+  q.out=why;this.emit('out',{q,why})
  }
  award(points,label){
   this.combo=this.chain>0?Math.min(5,this.combo+.25):1;this.chain=3.5
@@ -32,7 +70,7 @@ export class Getaway{
   if(!this.freeze)this.escalate(this.heat+h*pace[this.mode]*(1+p.v*.008))
   const cops=this.traffic.cops,n=this.level,r=this.random
   let near=0,close=0;this.used=0
-  for(const a of cops){const d=distance(p,a);if(d<16)near++;if(d<5.6)close++;this.used+=costs[units.indexOf(a.model)]}
+  for(const a of cops){const d=distance(this.nearest(a),a);if(d<16)near++;if(d<5.6)close++;this.used+=costs[units.indexOf(a.model)]}
   this.pressure=smooth(this.pressure,clamp(near*.115+close*.23+p.hit*.75+(p.hp<25?.14:0),0,1),h*1.7)
   this.breath-=h;this.spawn-=h;this.event-=h
   if(this.pressure>.77&&this.breath<=0)this.breath=4.6
@@ -55,8 +93,15 @@ export class Getaway{
    a.x=smooth(a.x,p.x-9+10*Math.cos(this.t*.6),h*2.9);a.y=smooth(a.y,p.y+9*Math.sin(this.t*.6),h*2.9)
    if((a.radio-=h)<=0){a.radio=1.1;a.tx=p.x;a.ty=p.y}
   }
-  const pinned=close&&p.v<3.2&&p.z<.05&&this.t>3.5
-  this.capture=clamp(this.capture+(pinned?h*(close>1?.48:.35):-h*.86),0,1)
+  // busted, one by one: a police car right there while you're stopped (on foot: standing still) fills the bar
+  for(const q of this.players){
+   if(q.out)continue
+   const b=q.car||q.walker;let c=0
+   for(const a of cops)if(distance(a,b)<5.6)c++
+   const pinned=c&&b.v<(q.walker?1.2:3.2)&&b.z<.05&&this.t>3.5,rate=(c>1?.48:.35)*(q.walker?1.6:1)*perks(q.ch).bust
+   q.capture=clamp(q.capture+(pinned?h*rate:-h*.86),0,1)
+  }
+  this.capture=Math.max(0,...this.players.filter(q=>!q.out).map(q=>q.capture))
  }
  spray(x,y,col,count,size=.2,smoke=false){
   const r=this.decoration
@@ -72,8 +117,8 @@ export class Getaway{
   let hp=a.hp;a.hp=Math.max(0,hp-force)
   this.spray(n.x,n.y,'#ffcb3c',Math.min(14,Math.ceil(force*.8)))
   if(hp>=55&&a.hp<55||!a.hp)this.spray(n.x,n.y,a.paint,6,.48)
-  if(a===this.p){this.shake=clamp(force*.042,.1,.82);this.emit('hit',{force:this.shake})}
-  if(!a.hp&&a.who==='police'&&distance(a,this.p)<12)this.award(175,'Wipeout')
+  if(this.mine(a)){this.shake=clamp(force*.042,.1,.82);this.emit('hit',{force:this.shake,who:a})}
+  if(!a.hp&&a.who==='police'&&distance(a,this.nearest(a))<12)this.award(175,'Wipeout')
  }
  collide(a,o){
   const n=resolve(a,o)
@@ -87,7 +132,7 @@ export class Getaway{
     this.world.break(o)
     if(o.mobile&&this.loose.length<36)this.loose.push({...o,base:o,hp,z:0,age:0,vx:-n.nx*j/mass,vy:-n.ny*j/mass,vz:Math.min(5,n.speed*.29)})
     this.spray(o.x,o.y,tint,10,.26)
-    if(a===this.p){this.smashed++;this.award(15+Math.round(n.speed),this.smashed%3?'Smash':'Smash streak');this.emit('break');this.damage(a,j/a.p.mass,n)}
+    if(this.mine(a)){this.smashed++;this.award(15+Math.round(n.speed),this.smashed%3?'Smash':'Smash streak');this.emit('break');this.damage(a,j/a.p.mass,n)}
     return
    }
    this.world.update(o,{hp})
@@ -97,13 +142,29 @@ export class Getaway{
    this.damage(a,j/a.p.mass,n)
    if(o.p){
     this.damage(o,j/o.p.mass,n);o.collision=this.t
-    if(a===this.p&&n.speed>13)this.award(o.who==='police'?85:30,o.who==='police'?'Shunt':'Fender bender')
+    if(this.mine(a)&&n.speed>13)this.award(o.who==='police'?85:30,o.who==='police'?'Shunt':'Fender bender')
    }
+  }
+ }
+ // A ramp rises along +y, its low end at y-l/2. A car rides up its surface from the moment its front wheels reach it
+ // (its height follows the slope, climbing at the slope's rate) and leaves the lip with that lift (step: the kick).
+ // Coming at the high end, it's bumped up onto the top instead of driving through it.
+ ramp(a,o){
+  const hl=o.l/2,dx=a.x-o.x,dy=a.y-o.y
+  if(Math.abs(dx)>o.w/2+a.r*.5)return
+  const front=dy+Math.abs(Math.cos(a.a))*a.p.l*.32*Math.sign(a.vy||1)
+  if(a.vy>1.5&&front>-hl&&dy<hl){
+   const surf=o.h*clamp((front+hl)/o.l,0,1)
+   if(a.z<=surf+.15){a.z=Math.max(a.z,surf);a.vz=Math.max(a.vz,a.vy*o.h/o.l);a.ramped=o}
+  }else if(a.vy<-1.5&&a.z<o.h*.8&&dy<hl+a.ext&&dy>hl-1.2&&a.age>a.nextJump){
+   a.z=o.h*.85;a.vz=Math.max(a.vz,2.6+Math.abs(a.vy)*.08);a.nextJump=a.age+.8
   }
  }
  animate(h){
   for(const list of [this.fx,this.loose])for(let i=list.length-1;i>=0;i--){
-   let o=list[i];o.age+=h;o.x+=o.vx*h;o.y+=o.vy*h;o.z+=o.vz*h
+   let o=list[i];o.age+=h
+   if(o.tracer){if(o.age>o.dur)list.splice(i,1);continue}
+   o.x+=o.vx*h;o.y+=o.vy*h;o.z+=o.vz*h
    if(!o.smoke){o.vz-=18*h;if(o.z<0){o.z=0;o.vz*=-.35}}
    if(o.base){
     o.vx*=1-h*2.8;o.vy*=1-h*2.8
@@ -111,7 +172,7 @@ export class Getaway{
      if(!b.block||Math.abs(o.x-b.x)>b.w/2+.3||Math.abs(o.y-b.y)>b.l/2+.3)continue
      if(materials[b.mat][1]<Math.hypot(o.vx,o.vy)*materials[o.mat][0]){
       this.world.break(b);this.spray(b.x,b.y,materials[b.mat][2],8)
-      if(distance(o,this.p)<17){this.smashed++;this.award(20,'Chain reaction')}
+      if(distance(o,this.nearest(o))<17){this.smashed++;this.award(20,'Chain reaction')}
      }
      o.vx*=-.24;o.vy*=-.24;break
     }
@@ -124,7 +185,7 @@ export class Getaway{
   if((this.interval-=h)<=0){
    this.interval=.05
    for(let [key,t] of this.hits)if(t<this.t)this.hits.delete(key)
-   for(let a of this.cars)if(distance(this.p,a)<50){
+   for(let a of this.cars)if(distance(this.nearest(a),a)<50){
     if(!a.z&&a.v>4&&a.drift>2.6){
      this.tracks.push({x:a.x,y:a.y,a:a.a,t:this.t,w:a.p.w*.41,l:a.v*.06})
      if(this.tracks.length>260)this.tracks.shift()
@@ -135,50 +196,76 @@ export class Getaway{
    while(this.tracks.length&&this.t-this.tracks[0].t>5)this.tracks.shift()
   }
  }
- step(cmd,h=step){
+ // cmds: each player's controls, in order (one object for a solo game)
+ step(cmds,h=step){
   if(this.end)return
-  let p=this.p,w=this.world
+  if(!Array.isArray(cmds))cmds=[cmds]
+  let w=this.world
   this.t+=h;this.shake*=Math.exp(-h*6);this.chain-=h
   if(this.chain<=0)this.combo=1
-  w.stream(p.x,p.y);this.region=w.at(p.x,p.y).zone
-  this.traffic.step(h);p.ctrl=cmd
+  w.stream(this.bodies.length?this.bodies:[this.p]);let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
+  this.traffic.step(h)
+  for(const q of this.players){
+   // (always numbers: an online guest's controls may not have arrived yet)
+   const c=cmds[q.idx]||{},cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:c.aim==null||!isFinite(c.aim)?null:+c.aim,lock:!!c.lock}
+   if(q.out)continue
+   if(cmd.act&&!q.act)this.act(q)
+   q.act=!!cmd.act
+   if(q.car)q.car.ctrl=cmd
+  }
   for(let a of this.cars){
+   if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    let land=move(a,a.ctrl,w.surface(a.x,a.y),h)
-   if(land&&a===p){this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19})}
+   if(land&&this.mine(a)){this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})}
    if(!a.z&&a.surface==='water'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
    else a.wet=Math.max(0,a.wet-h*3)
-   if(a!==p&&a.wet>1)a.hp=0
+   if(!this.mine(a)&&a.wet>1)a.hp=0
    for(let o of w.near(a.x,a.y,3.7)){
     if(o.block){if(a.z<o.h&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
     if(Math.abs(a.x-o.x)>o.w/2+a.r||Math.abs(a.y-o.y)>o.l/2+a.r)continue
-    if(o.type==='ramp'&&!a.z&&a.age>a.nextJump&&Math.abs(a.x-o.x)<2.1&&Math.abs(a.y-o.y)<1.2&&Math.abs(a.vy)>7){
-     a.vz=clamp(4.6+Math.abs(a.vy)*.17,5.7,10.2);a.z=.17;a.nextJump=a.age+1.3
-     if(a===p)this.emit('jump')
-    }else if(a===p&&a.z<1.9&&o.type==='coin'){
-     w.break(o);this.coins++;this.score+=50;this.spray(o.x,o.y,'#ffdc29',7,.14);this.emit('coin')
-    }else if(a===p&&a.z<2&&o.type==='repair'&&p.hp<99){
-     w.break(o);p.hp=Math.min(100,p.hp+36);this.award(50,'Repaired');this.emit('repair')
+    if(o.type==='ramp'){this.ramp(a,o);continue}
+    const mine=this.mine(a),q=mine&&this.players.find(q=>q.car===a)
+    if(mine&&a.z<1.9&&o.type==='coin'){
+     const n=q?perks(q.ch).coins:1
+     w.break(o);this.coins+=n;this.score+=50*n;this.spray(o.x,o.y,'#ffdc29',7,.14);this.emit('coin')
+    }else if(mine&&a.z<2&&o.type==='repair'&&a.hp<99){
+     w.break(o);a.hp=Math.min(100,a.hp+36);this.award(50,'Repaired');this.emit('repair')
     }
    }
   }
+  // off the top of a ramp: the lift the slope gave it (the same air as before, now from the lip, not the middle)
+  for(let a of this.cars)if(a.ramped&&a.y-a.ramped.y>a.ramped.l/2){
+   a.vz=clamp(a.vz,3,10.2);a.ramped=null;a.nextJump=a.age+.4
+   if(this.mine(a))this.emit('jump')
+  }
+  // the crew on foot
+  for(const q of this.players)if(!q.out&&q.walker)walk(this,q.walker,q.cmd,h)
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
    if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42)continue
    this.collide(a,b)
-   if(a===p&&b.who==='traffic'&&!b.passed&&!b.collision&&!p.hit&&p.v>14){
-    const d=distance(a,b)
-    if(d<3.74)b.near=this.t
-    else if(b.near&&this.t-b.near<.34){b.passed=true;this.near++;this.award(75,'Close pass');this.emit('flyby',{v:p.v,dx:b.x-p.x,gap:1,close:true})}
+   for(const [m,o] of [[a,b],[b,a]])if(this.mine(m)&&o.who==='traffic'&&!o.passed&&!o.collision&&!m.hit&&m.v>14){
+    const d=distance(m,o)
+    if(d<3.74)o.near=this.t
+    else if(o.near&&this.t-o.near<.34){o.passed=true;this.near++;this.award(75,'Close pass');this.emit('flyby',{v:m.v,dx:o.x-m.x,gap:1,close:true})}
    }
   }
+  // a wrecked car: you climb out of it, hurt; a car sinking in deep water: you swim for it
+  for(const q of this.players)if(!q.out&&q.car&&(q.car.hp<=0||q.car.wet>1.12))this.eject(q,true)
   this.animate(h);this.pursuit(h)
+  p=this.p
   this.s+=p.v*h;this.peak=Math.max(this.peak,p.v);this.score+=h*(p.v*.64+(this.level?1.3:0))
   this.shift-=h
   let gear=clamp(1+Math.floor(p.v/8),1,5)
   if(this.gear!==gear&&this.shift<0){this.gear=gear;this.shift=.16;this.emit('shift',{up:true})}
   this.rpm=smooth(this.rpm,clamp(1120+Math.abs(p.forward)*140+p.v%8*270+p.gas*360,850,8700),h*12)
-  if(!p.hp)this.end='Wrecked'
-  else if(p.wet>1.12)this.end='Splashdown'
-  else if(this.capture>=1)this.end='Busted'
+  for(const q of this.players){
+   if(q.out)continue
+   const b=q.car||q.walker
+   if(q.walker&&b.hp<=0)this.lose(q,'Wasted')
+   else if(q.walker&&b.wet>2.6)this.lose(q,'Splashdown')
+   else if(q.capture>=1)this.lose(q,'Busted')
+  }
+  if(this.players.every(q=>q.out))this.end=this.players.length>1?'Game over':this.players[0].out
  }
 }

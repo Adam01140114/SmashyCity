@@ -72,6 +72,8 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
  :root{--edge:14px;--vert:max(13px,env(safe-area-inset-top))}
  #radarWrap{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(86px,12vw,108px))}
  #touch .drift{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vw,108px);right:0;width:4.5em;height:3em}
+ #touch .act,#touch .fire{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vw,108px);width:4.5em;height:3em}
+ #touch .act{right:5.2em}#touch .fire{right:10.4em;background:#d8342ac9}
  #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(126px,17vw,158px))}
  #guide{display:none}
 }
@@ -89,3 +91,31 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 }
 @media(max-width:385px){.choices button{font-size:.76rem;padding:.54rem .42rem}.actions button{font-size:.84rem}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* the crew screen (city/main.js): who plays, their fighters turning */
+#crew{width:min(860px,96vw);max-height:96vh;overflow:auto}
+#crew h1{font-size:2.3rem;margin:.15em 0 .5em}
+#who{display:flex;gap:.45rem;margin-bottom:1rem}#who button{flex:1}
+#seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
+.seat{background:#1f2e47;border-radius:14px;padding:.8rem .9rem 1rem;display:flex;flex-direction:column;align-items:center;gap:.35rem}
+.seat h3{margin:0;font:700 .8rem Mont,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#c0cedd}
+.seat .spin{width:100%;height:240px;cursor:grab;touch-action:none}.seat .spin:active{cursor:grabbing}
+.seat .cname{font:italic 700 1.5rem Barlow,sans-serif;letter-spacing:.02em}
+.seat .cpower{color:#ffcd55;font-size:.82rem;text-align:center;min-height:2.4em}
+.seat .keys{color:#9fb0c8;font-size:.72rem;text-align:center;margin:.2rem 0 0}
+.roster{display:grid;grid-template-columns:repeat(7,1fr);gap:.3rem;width:100%}
+.roster button{display:flex;flex-direction:column;align-items:center;gap:.2rem;padding:.35rem .1rem;border:2px solid transparent;background:#263854;border-radius:10px;font-size:.62rem;font-weight:700}
+.roster button i{width:1.9em;height:1.9em;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 2px #ffffff40;font-size:.9rem}
+.roster button[aria-pressed=true]{border-color:#ffbf2d;background:#3a4961}
+.roster button:disabled{opacity:.55;cursor:default}
+#online{margin-bottom:.9rem}.netRow{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
+#netJoinForm{display:flex;gap:.35rem}#netCode{width:6.5em;text-transform:uppercase;letter-spacing:.2em;text-align:center}
+#netStatus{margin:.6rem 0 0;min-height:1.2em}
+#crew .actions{margin-top:1rem}
+/* a player's small HUD: who, how fast or on foot, health, what E does (split screen: one in each half) */
+.phud{position:absolute;transform:translate(-50%,calc(-100% - 14px));display:flex;flex-direction:column;align-items:center;gap:.25em;pointer-events:none;font-family:Mont,Arial,sans-serif;filter:drop-shadow(0 2px 0 #131d31)}
+.phud b{background:var(--glass);padding:.3em .8em;border-radius:.6em;font-size:.95em;white-space:nowrap}
+.phud span{width:9em;height:.5em;background:#455066;border-radius:.3em;overflow:hidden}.phud span i{display:block;height:100%;transform-origin:left;background:#52eda2}
+.phud small{color:#fff;background:#1b283ee0;padding:.2em .6em;border-radius:.5em;font-size:.8em;white-space:nowrap}.phud small:empty{display:none}
+.phud em{display:block;width:9em;height:.45em;background:#fe6351;border-radius:.3em;transform-origin:left}
+.phud.solo b,.phud.solo span{display:none}
+#road.aiming{cursor:crosshair}

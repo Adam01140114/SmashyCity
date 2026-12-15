@@ -1,6 +1,10 @@
 import {U,V,Model,big,prop,white} from './models.js'
 import {smooth,clamp} from './physics.js'
 import {ground} from './ground.js'
+import {sprites,cell,CELL,FRAME} from './crew.js'
+// the camera's points of view (C, right-click or the camera button): how high it looks down from (k: models.js),
+// how close; on foot it comes in a little closer
+export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{name:'Wide',k:.747,zoom:.773},{name:'Overhead',k:.93,zoom:.92}]
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}
 const lights={}
@@ -10,7 +14,7 @@ for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26'
  c.fillStyle=r;c.fillRect(0,0,96,96);lights[key]=e
 }
 export class City{
- constructor(el){this.el=el;this.c=el.getContext('2d',{alpha:false});this.cache=new Map;this.tiles=new Map;this.resize()}
+ constructor(el){this.el=el;this.c=el.getContext('2d',{alpha:false});this.cache=new Map;this.tiles=new Map;this.cams=[{},{}];this.resize()}
  resize(){
   let ratio=min(devicePixelRatio||1,1.6,1930/innerWidth,1320/innerHeight)
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
@@ -40,31 +44,36 @@ export class City{
   const [x,y]=this.map(lot.x,lot.y)
   c.setTransform(1,0,0,1,x,y-U*k*48*s);c.drawImage(tile,0,0,extent*s,extent*k*s)
  }
- draw(g,prefs,t,debug){
-  const {c,w,h}=this,p=g.p,view=prefs.view,k=[.666,.747,.93][view],dt=clamp(g.t-(this.last||0),0,.09)
-  this.last=g.t
+ // view: the part of the canvas to draw in (split screen: one each) and whom it follows
+ draw(g,prefs,t,debug,view={}){
+  const c=this.c,vx=view.x0||0,vy=view.y0||0,w=view.w||this.w,h=view.h||this.h,p=view.focus||g.p,cam=this.cams[view.i||0]
+  const pov=POVS[prefs.view%POVS.length]||POVS[0],k=pov.k,dt=clamp(g.t-(cam.last||0),0,.09)
+  cam.last=g.t
   if(this.k!==k){this.k=k;this.cache.clear();this.tiles.clear();this.m=new Model(c,k)}
   let m=this.m
   this.detail=prefs.detail
-  const scale=min(max(w/58,h/45),h/30)*[1,.773,.92][view]*(prefs.reduce?1:clamp(1-(p.v-11)*.0061,.84,1.035))
+  const scale=min(max(w/58,h/45),h/30)*pov.zoom*(p.walker?1.3:1)*(prefs.reduce?1:clamp(1-(p.v-11)*.0061,.84,1.035))
   const shake=prefs.reduce?0:g.shake*.38,look=w/h<.8?.23:.345
-  if(g.t===0||this.x==null){this.x=p.x;this.y=p.y+2.7;this.s=scale}
+  if(g.t===0||cam.x==null||this.x===null){cam.x=p.x;cam.y=p.y+2.7;cam.s=scale;this.x=0}
   else{
-   this.x=smooth(this.x,p.x+p.vx*look,dt*8.4);this.y=smooth(this.y,p.y+p.vy*look,dt*8.4);this.s=smooth(this.s,scale,dt*4.4)
+   cam.x=smooth(cam.x,p.x+p.vx*look,dt*8.4);cam.y=smooth(cam.y,p.y+p.vy*look,dt*8.4);cam.s=smooth(cam.s,scale,dt*4.4)
   }
+  this.x=cam.x;this.y=cam.y;this.s=cam.s
   const s=this.s
-  this.ox=w*.5+s*shake*sin(t*175);this.oy=h*(w/h<.8?.479:.523)+s*shake*cos(t*138)
+  this.ox=vx+w*.5+s*shake*sin(t*175);this.oy=vy+h*(w/h<.8?.479:.523)+s*shake*cos(t*138)
+  cam.ox=this.ox;cam.oy=this.oy;cam.k=k     // (for the mouse: city/main.js aims through it)
   const plane=(x,y)=>c.setTransform(U*s,V*k*s,V*s,-U*k*s,...this.map(x,y))
   const local=(x,y,z=0)=>c.setTransform(s,0,0,s,...this.map(x,y,z))
-  const visible=(x,y,a,b=a)=>{let [u,v]=this.map(x,y);return u>-a*s&&u<w+a*s&&v>-a*s&&v<h+b*s}
+  const visible=(x,y,a,b=a)=>{let [u,v]=this.map(x,y);return u>vx-a*s&&u<vx+w+a*s&&v>vy-a*s&&v<vy+h+b*s}
   const glow=(key,x,y,w,l,alpha)=>{c.save();c.globalAlpha*=alpha;c.drawImage(lights[key],x-w/2,y-l/2,w,l);c.restore()}
-  c.resetTransform();c.fillStyle='#66697a';c.fillRect(0,0,w,h)
+  c.resetTransform();c.save();c.beginPath();c.rect(vx,vy,w,h);c.clip();c.fillStyle='#66697a';c.fillRect(vx,vy,w,h)
   let list=[]
   for(let b of g.world.chunks.values()){
    if(!visible(b.x+24,b.y+24,34,47))continue
    this.street(b)
    for(let o of b.items)if(!o.gone&&visible(o.x,o.y,big.includes(o.type)?11:5,o.h+10))
-    list.push([dep(o.x,o.y)+min(o.w,o.l)*.5,o,0])
+    // (a ramp goes down first, at its farthest corner: anything on it or near it is drawn over it, never under)
+    list.push([o.type==='ramp'?dep(o.x,o.y)-V*o.w/2-U*o.l/2:dep(o.x,o.y)+min(o.w,o.l)*.5,o,0])
   }
   for(let [,o] of list){
    plane(o.x,o.y)
@@ -91,19 +100,38 @@ export class City{
    if(a.brake>.2)glow('red',0,-l/2-.28,w*1.46,2.38,.53)
    if(debug&&a.goal){c.resetTransform();c.strokeStyle='#00ffff';c.lineWidth=1.6;c.beginPath();c.moveTo(...this.map(a.x,a.y));c.lineTo(...this.map(a.goal.x,a.goal.y));c.stroke()}
   }
+  for(const q of g.players||[])if(q.walker&&!q.out){
+   const o=q.walker;if(!visible(o.x,o.y,4,6))continue
+   list.push([dep(o.x,o.y)+.35,o,5])
+   plane(o.x,o.y);c.fillStyle='#24203966';c.beginPath();c.ellipse(.12,-.08,.62,.5,0,0,2*PI);c.fill()
+  }
   for(let a of g.loose)list.push([dep(a.x,a.y),a,2])
   for(let a of g.fx)list.push([dep(a.x,a.y)+.79,a,3])
   list.sort((a,b)=>a[0]-b[0])
   const [px,py]=this.map(p.x,p.y,p.z)
   for(let [d,o,type] of list){
    local(o.x,o.y,o.z||0)
+   if(type===5){
+    // a crew member on foot: their fighter, drawn from this camera's angle (city/crew.js)
+    const sp=sprites(o.ch,k,o.pal),[col,row]=cell(o.a,o.phase,o.moving)
+    if(o.down>0){c.translate(0,-.2);c.rotate(1.25*sin(min(1,o.down*2)*PI/2))}
+    if(o.hit>0&&sin(t*40)>0)c.globalAlpha=.55
+    c.drawImage(sp.atlas,col*CELL,row*CELL,CELL,CELL,-FRAME/2,-sp.anchor-FRAME/2,FRAME,FRAME);c.globalAlpha=1
+    if((g.players||[]).length>1){c.font='700 .62px Mont,Arial';c.textAlign='center';c.fillStyle=o.pal?'#6fb7ff':'#ffb62d';c.fillText('P'+(o.pal+1),0,-sp.anchor-FRAME*.46)}
+    continue
+   }
    if(type===1){
     if(o.flip){c.translate(0,-.8);c.rotate(o.flip);c.translate(0,.8)}
     m.auto(o,t,this.detail)
+    if(o.who==='player'&&!o.parked&&(g.players||[]).length>1){const q=g.players.find(q=>q.car===o);if(q){c.font='700 .8px Mont,Arial';c.textAlign='center';c.fillStyle=q.pal?'#6fb7ff':'#ffb62d';c.fillText('P'+(q.pal+1),0,-3.4)}}
     if(o.who==='police'&&o.hp>20){
      let red=sin(t*16+o.id)>0,ny=(o.p.kind==='van'?2.88:o.p.kind==='truck'?2.41:1.98)*m.lift,sx=red?-.49:.49
      for(let [w,h] of [[2.04,1.59],[3.24,.31]])glow(red?'red':'blue',m.u*sx+m.v*.22,m.ax*sx+m.ay*.22-ny,w,h,.99)
     }
+   }else if(type===3&&o.tracer){
+    const [ax,ay]=this.map(o.x,o.y,o.z),[bx,by]=this.map(o.x1,o.y1,o.z)
+    c.resetTransform();c.globalAlpha=max(0,1-o.age/o.dur);c.strokeStyle=o.col;c.lineWidth=max(1.5,s*.12);c.lineCap='round'
+    c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();c.globalAlpha=1
    }else if(type===3){
     c.globalAlpha=max(0,1-o.age/o.dur)
     if(o.smoke){m.pose(0);let a=o.size*(1+o.age*2.25);m.box(0,0,0,a,a,a,o.col)}
@@ -141,12 +169,13 @@ export class City{
   }
   c.resetTransform()
   if(p.hit>0&&!prefs.reduce){
-   let grad=c.createRadialGradient(w/2,h/2,h*.2,w/2,h/2,max(w,h)*.59)
-   grad.addColorStop(0,'#ff3f2400');grad.addColorStop(1,'rgba(255,61,34,'+(p.hit*.86)+')');c.fillStyle=grad;c.fillRect(0,0,w,h)
+   let grad=c.createRadialGradient(vx+w/2,vy+h/2,h*.2,vx+w/2,vy+h/2,max(w,h)*.59)
+   grad.addColorStop(0,'#ff3f2400');grad.addColorStop(1,'rgba(255,61,34,'+(p.hit*.86)+')');c.fillStyle=grad;c.fillRect(vx,vy,w,h)
   }
+  c.restore()
  }
- radar(el,g,t){
-  const c=el.getContext('2d'),sz=el.width,s=sz/138,p=g.p
+ radar(el,g,t,focus){
+  const c=el.getContext('2d'),sz=el.width,s=sz/138,p=focus||g.p
   c.resetTransform();c.fillStyle='#364350';c.fillRect(0,0,sz,sz)
   c.setTransform(U*s,V*s,V*s,-U*s,sz/2,sz/2);c.translate(-p.x,-p.y)
   for(let b of g.world.chunks.values()){
@@ -158,6 +187,7 @@ export class City{
    c.beginPath();c.arc(a.x,a.y,3.63,0,PI*2);c.fillStyle=white;c.fill()
    c.beginPath();c.arc(a.x,a.y,2.6,0,PI*2);c.fillStyle=sin(t*8+a.id)>0?'#ff3642':'#378aff';c.fill()
   }
+  for(const q of g.players||[]){const b=q.car||q.walker;if(!b||q.out||b===p)continue;c.beginPath();c.arc(b.x,b.y,4.2,0,PI*2);c.fillStyle=q.pal?'#6fb7ff':'#ffb62d';c.fill()}
   c.translate(p.x,p.y);c.rotate(-p.a)
   c.beginPath();c.moveTo(0,8.8);c.lineTo(-5.95,-6.7);c.lineTo(0,-3.6);c.lineTo(5.95,-6.7);c.closePath()
   c.strokeStyle='#302e41';c.lineWidth=2.94;c.stroke();c.fillStyle='#ffdc44';c.fill()

@@ -26,6 +26,7 @@
 <symbol id="car" viewBox="0 0 24 24"><path d="m3 11 2.5-6h13l2.5 6M3 11h18v7H3zM5 18v2m14-2v2M2 9h2m16 0h2M6 14h2m8 0h2"/></symbol>
 <symbol id="star" viewBox="0 0 26 26"><path d="M13 1.3 16.8 9l8.4.96-6.1 5.9 1.6 8.24-7.7-4-7.7 4 1.6-8.24L.8 9.96 9.2 9Z"/></symbol>
 <symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m0 8 4-4m2-2 2-2"/></symbol>
+<symbol id="crewIcon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></symbol>
 <symbol id="fix" viewBox="0 0 24 24"><path fill="currentColor" d="M21 6.4a6 6 0 0 1-8 7.15L5.2 21.4a2.1 2.1 0 0 1-3-3L10 10.6a6 6 0 0 1 7.3-8l-4.1 4.1 3.6 3.5Z"/></symbol>
 </defs></svg>
 <main id="game" aria-label="Slipstream Getaway">
@@ -33,7 +34,7 @@
   <div class="shade"></div>
   <div id="points"><div><svg><use href="#mark"/></svg><strong id="score">000000</strong></div><div class="coins"><i></i><span id="coins">0</span></div></div>
 <div id="heat"><div id="stars"></div><div class="clock"><svg><use href="#time"/></svg><span id="clock">0:00</span></div></div>
-  <div class="tools"><button id="garage" class="tool" aria-label="Choose vehicle" title="Garage (G)"><svg><use href="#car"/></svg></button>
+  <div class="tools"><button id="crewBtn" class="tool" aria-label="Pick your crew" title="Crew: fighters, split screen, online"><svg><use href="#crewIcon"/></svg></button><button id="garage" class="tool" aria-label="Choose vehicle" title="Garage (G)"><svg><use href="#car"/></svg></button>
     <button id="audio" class="tool" aria-label="Mute sound" title="Mute sound (M)"><svg><use href="#sound"/></svg></button>
     <button id="view" class="tool" aria-label="Change camera" title="Change camera (C)"><svg><use href="#camera"/></svg></button>
     <button id="pauseBtn" class="tool" aria-label="Pause" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
@@ -43,12 +44,14 @@
   <div id="durability"><svg><use href="#fix"/></svg><div id="health"></div></div></div>
   <div id="capture" hidden><b>Boxed in!</b><div><i></i></div></div><pre id="debug" hidden></pre>
   <div id="guide">
-    <span><kbd>W</kbd>Drive</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>S</kbd>Brake</span><span><kbd>Space</kbd>Drift</span>
+    <span><kbd>W</kbd>Drive</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>S</kbd>Brake</span><span><kbd>Space</kbd>Drift</span><span><kbd>E</kbd>Get out / in</span><span><kbd>Q</kbd>Shoot</span>
   </div>
   <div id="touch">
     <div><button data-control="KeyA" aria-label="Turn left"><svg><use href="#left"/></svg></button><button data-control="KeyD" aria-label="Turn right"><svg><use href="#right"/></svg></button></div>
-    <div><button data-control="Space" class="drift">Drift</button><button data-control="KeyS" aria-label="Brake"><svg><use href="#brakes"/></svg></button><button data-control="KeyW" aria-label="Accelerate"><svg><use href="#pedal"/></svg></button></div>
+    <div><button data-control="KeyQ" class="fire">Shoot</button><button data-control="KeyE" class="act">In/Out</button><button data-control="Space" class="drift">Drift</button><button data-control="KeyS" aria-label="Brake"><svg><use href="#brakes"/></svg></button><button data-control="KeyW" aria-label="Accelerate"><svg><use href="#pedal"/></svg></button></div>
   </div>
+  <div class="phud" id="phud0" hidden><b></b><span><i></i></span><small></small><em hidden></em></div>
+  <div class="phud" id="phud1" hidden><b></b><span><i></i></span><small></small><em hidden></em></div>
   <div id="bonus" aria-live="polite"></div>
   <div id="notice" hidden></div>
   <div class="warn" id="warnL"></div><div class="warn" id="warnR"></div>
@@ -78,9 +81,10 @@
     <div class="setting"><label for="seed">Map seed</label><input id="seed" type="number" min="1" max="9999999"></div>
     <div class="keys">
       <span><kbd>W</kbd>Accelerate</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span>
-      <span><kbd>S</kbd>Brake / reverse</span><span><kbd>E</kbd>Auto gas</span>
-      <span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Sound</span>
-      <span><kbd>Space</kbd>Drift</span><span><kbd>R</kbd>Restart</span>
+      <span><kbd>S</kbd>Brake / reverse</span><span><kbd>T</kbd>Auto gas</span>
+      <span><kbd>E</kbd>Get out / in, steal a car</span><span><kbd>Q</kbd>Shoot (or click)</span>
+      <span><kbd>C</kbd>Camera (or right-click)</span><span><kbd>M</kbd>Sound</span>
+      <span><kbd>Space</kbd>Drift (duck: hop)</span><span><kbd>R</kbd>Restart</span>
     </div></details>
     <p class="hint" id="hint"></p>
   </div>
@@ -89,7 +93,26 @@
   <div class="actions">
     <button id="resume" class="primary"><svg><use href="#play"/></svg><span>Resume</span></button>
     <button id="retry"><svg><use href="#redo"/></svg>Restart</button>
+    <button id="menuCrew"><svg><use href="#crewIcon"/></svg>Crew</button>
   </div>
 <a href="./highway.html">Play the original highway mode</a></dialog>
+<dialog id="crew" aria-labelledby="crewTitle">
+  <div class="menuTop"><span class="label"><svg><use href="#mark"/></svg>Slipstream Getaway</span></div>
+  <h1 id="crewTitle">PICK YOUR CREW</h1>
+  <div id="who" class="choices"><button type="button">Solo</button><button type="button">2 players · split screen</button><button type="button">Online</button></div>
+  <div id="online" hidden>
+    <div class="netRow"><button type="button" id="netHost">Make a room</button>
+      <form id="netJoinForm" autocomplete="off"><input id="netCode" maxlength="4" placeholder="CODE" aria-label="Room code"><button>Join</button></form>
+      <button type="button" id="netShare" title="Copy the link to your room">Copy link</button></div>
+    <p id="netStatus" class="hint"></p>
+  </div>
+  <div id="seats">
+    <section class="seat" id="seat0"><h3></h3><canvas class="spin" aria-label="Your fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><p class="keys"></p></section>
+    <section class="seat" id="seat1" hidden><h3></h3><canvas class="spin" aria-label="Player 2's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><p class="keys"></p></section>
+  </div>
+  <div class="actions"><button id="crewGo" class="primary" type="button"><svg><use href="#play"/></svg><span>Play</span></button></div>
+</dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module" src="./city/main.js"></script>
 </body></html>

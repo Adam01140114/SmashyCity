@@ -68,7 +68,7 @@ export function generate(seed,i,j){
 }
 const floor=Math.floor
 export class World{
- constructor(seed){this.seed=seed;this.chunks=new Map;this.grid=new Map;this.changes=new Map;this.generated=0;this.stream(0,-12)}
+ constructor(seed){this.seed=seed;this.chunks=new Map;this.grid=new Map;this.changes=new Map;this.dirty=[];this.generated=0;this.stream(0,-12)}
  at(x,y){return this.chunks.get(floor(x/B)+','+floor(y/B))}
  place(o,remove=false){
   for(let u=floor((o.x-o.w/2)/9);u<=floor((o.x+o.w/2)/9);u++)for(let v=floor((o.y-o.l/2)/9);v<=floor((o.y+o.l/2)/9);v++){
@@ -77,15 +77,16 @@ export class World{
    else if(b)b.add(o);else this.grid.set(k,new Set([o]))
   }
  }
+ // the chunks round one point, or round each of several (co-op: every player's surroundings)
  stream(x,y){
-  let i=floor(x/B),j=floor(y/B)
-  if(this.i===i&&this.j===j)return
-  this.i=i;this.j=j
-  for(let [key,b] of this.chunks)if(Math.abs(b.i-i)>3||Math.abs(b.j-j)>3){
+  const pts=Array.isArray(x)?x:[{x,y}],cells=pts.map(p=>[floor(p.x/B),floor(p.y/B)]),key=cells.join(';')
+  if(this.key===key)return
+  this.key=key;[this.i,this.j]=cells[0]
+  for(let [k,b] of this.chunks)if(cells.every(([i,j])=>Math.abs(b.i-i)>3||Math.abs(b.j-j)>3)){
    for(let o of b.items)if(!o.gone)this.place(o,true)
-   this.chunks.delete(key)
+   this.chunks.delete(k)
   }
-  for(let u=i-3;u<=i+3;u++)for(let v=j-3;v<=j+3;v++){
+  for(const [i,j] of cells)for(let u=i-3;u<=i+3;u++)for(let v=j-3;v<=j+3;v++){
    if(this.chunks.has(u+','+v))continue
    let b=generate(this.seed,u,v);this.generated++;this.chunks.set(b.id,b)
    for(let o of b.items){Object.assign(o,this.changes.get(o.id));if(!o.gone)this.place(o)}
@@ -101,6 +102,7 @@ export class World{
  }
  update(o,patch){
   Object.assign(o,patch);this.changes.set(o.id,{...this.changes.get(o.id),...patch})
+  if(this.dirty&&this.dirty.length<400)this.dirty.push(o.id)     // (online: the host sends what changed, city/net.js)
   if(this.changes.size>8192)this.changes.delete(this.changes.keys().next().value)
  }
  break(o){this.place(o,true);this.update(o,{gone:true})}

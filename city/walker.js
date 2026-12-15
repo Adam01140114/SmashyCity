@@ -1,0 +1,127 @@
+// On foot: a crew member out of the car (city/game.js makes one when you get out, or walk away from a wreck).
+// They run where you push (relative to the screen), face the way they aim, and shoot the Acorn Blaster: a hit
+// dents a car (a police car wrecks at 0, its crew bails), breaks light things, scares traffic. Cars hurt them
+// (a hit at speed knocks them flying); deep water drowns them; coins and repair kits work on foot too.
+import {clamp,distance,smooth} from './physics.js'
+import {U,V} from './models.js'
+import {CHARS} from '../characters.js'
+const TAU=Math.PI*2
+export const RUN=6.4,SHOT=.17,RANGE=34,DAMAGE=9
+// what each fighter is good at (characters.js CHARS[].power)
+export const perks=ch=>({hp:ch===1?250:100,run:ch===3?2:1,guns:ch===2?2:1,coins:ch===0?2:1,bust:ch===4?.5:1,lives:ch===5?1:0,hop:ch===6})
+export function walker(id,x,y,a,ch,pal=0){
+ const k=perks(ch)
+ return {id,who:'player',walker:true,ch,pal,x,y,z:0,vx:0,vy:0,vz:0,a,aim:a,v:0,forward:0,r:.42,ext:0,hp:k.hp,maxHp:k.hp,hit:0,
+  p:{mass:85,w:.8,l:.8,armor:1,name:CHARS[ch]?.name||'On foot',speed:RUN*k.run},phase:0,moving:false,cool:0,surface:'road',wet:0,
+  drift:0,age:0,flip:0,down:0,ctrl:{},perk:k}
+}
+// the screen's directions on the ground: right is (U, V), up the screen is (-V, U) (models.js)
+export const screenDir=(right,up)=>({x:U*right-V*up,y:V*right+U*up})
+export function step(g,w,cmd,h){
+ w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h)
+ const ground=g.world.surface(w.x,w.y);w.surface=ground
+ // moving: the stick (or keys) in screen terms; knocked down, you lie there a moment
+ let mx=0,my=0
+ if(!w.down){const d=screenDir(cmd.turn||0,(cmd.gas||0)-(cmd.brake||0));mx=d.x;my=d.y}
+ const n=Math.hypot(mx,my);if(n>1){mx/=n;my/=n}
+ const speed=w.p.speed*(ground==='water'?.45:ground==='sand'||ground==='mud'?.8:1)
+ const grip=w.z>0?.6:14
+ w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
+ w.moving=n>.15&&!w.down
+ if(w.moving)w.a=Math.atan2(mx,my)
+ // facing: where you aim if you are aiming, else where you run
+ w.aim=cmd.aim!=null?cmd.aim:w.a
+ if(cmd.aim!=null&&!w.moving)w.a=cmd.aim
+ w.phase+=h*Math.hypot(w.vx,w.vy)*1.6
+ // the duck hops (Space)
+ if(cmd.hand&&w.perk.hop&&w.z===0&&!w.down){w.vz=7.2;w.z=.01}
+ w.x+=w.vx*h;w.y+=w.vy*h;w.vz-=20*h;w.z+=w.vz*h
+ if(w.z<=0){w.z=0;w.vz=0}
+ w.v=Math.hypot(w.vx,w.vy);w.forward=w.v
+ // walls, trees, posts: step round them
+ for(let o of g.world.near(w.x,w.y,2.5)){
+  if(!o.block||w.z>o.h)continue
+  const dx=w.x-clamp(w.x,o.x-o.w/2,o.x+o.w/2),dy=w.y-clamp(w.y,o.y-o.l/2,o.y+o.l/2),d=Math.hypot(dx,dy)
+  if(d<w.r){
+   if(d>1e-4){w.x+=dx/d*(w.r-d);w.y+=dy/d*(w.r-d)}
+   else{const ex=o.w/2-Math.abs(w.x-o.x),ey=o.l/2-Math.abs(w.y-o.y);if(ex<ey)w.x+=Math.sign(w.x-o.x||1)*(ex+w.r);else w.y+=Math.sign(w.y-o.y||1)*(ey+w.r)}
+  }
+ }
+ // deep water: you can swim a little, not for long
+ if(ground==='water'&&!w.z)w.wet+=h;else w.wet=Math.max(0,w.wet-h*2)
+ // cars: a slow one pushes you aside, a fast one runs you over
+ for(let a of g.cars){
+  if(a.hp<=0&&a.v<1)continue
+  if(Math.abs(a.x-w.x)>4||Math.abs(a.y-w.y)>4||a.z>1.2)continue
+  const s=Math.sin(a.a),c=Math.cos(a.a),lx=(w.x-a.x)*c-(w.y-a.y)*s,ly=(w.x-a.x)*s+(w.y-a.y)*c
+  const hx=a.p.w/2+w.r,hy=a.p.l/2+w.r
+  if(Math.abs(lx)>=hx||Math.abs(ly)>=hy)continue
+  // (run over: only by a car that is itself moving, toward you - walking into a parked car doesn't knock you down)
+  const dd=Math.hypot(w.x-a.x,w.y-a.y)||1,closing=(a.vx*(w.x-a.x)+a.vy*(w.y-a.y))/dd,rel=Math.max(0,closing)+a.v*.25
+  if(a.v>5.5&&closing>3&&!w.down&&w.hit<=0){
+   const dmg=(rel-4)*2.6;w.hp=Math.max(0,w.hp-dmg);w.hit=.6;w.down=.9
+   w.vx=a.vx*.8+(w.x-a.x)*2;w.vy=a.vy*.8+(w.y-a.y)*2;w.vz=4+rel*.12;w.z=.05
+   g.spray(w.x,w.y,'#ffcb3c',10);g.emit('hit',{force:clamp(dmg*.02,.2,.8),who:w})
+   if(a.who==='police'&&g.level)g.heat+=.4
+  }
+  // out of its way: along whichever side is nearer
+  if(Math.abs(lx)/hx>Math.abs(ly)/hy){const push=(hx-Math.abs(lx))*Math.sign(lx||1);w.x+=c*push;w.y-=s*push}
+  else{const push=(hy-Math.abs(ly))*Math.sign(ly||1);w.x+=s*push;w.y+=c*push}
+ }
+ // coins and repair kits
+ for(let o of g.world.near(w.x,w.y,1.6)){
+  if(o.type==='coin'&&w.z<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#ffdc29',7,.14);g.emit('coin')}
+  else if(o.type==='repair'&&w.hp<w.maxHp){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair')}
+ }
+ // the Acorn Blaster
+ if(cmd.fire&&w.cool<=0&&!w.down){
+  w.cool=SHOT
+  for(let gun=0;gun<w.perk.guns;gun++)shoot(g,w,w.aim+(gun?.06:0)+(w.perk.guns>1?-.03:0),gun)
+ }
+}
+// one shot: along the aim from the gun, to the first car, thing or wall it meets
+export function shoot(g,w,aim,gun=0){
+ const sx=Math.sin(aim),sy=Math.cos(aim),side=gun?-1:1
+ const x0=w.x+sx*.7+sy*.25*side,y0=w.y+sy*.7-sx*.25*side
+ let best=RANGE,hit=null,kind=''
+ for(let a of g.cars){
+  if(a.who==='player'&&!a.parked)continue
+  const dx=a.x-x0,dy=a.y-y0,along=dx*sx+dy*sy
+  if(along<0||along>best)continue
+  const off=Math.abs(dx*sy-dy*sx);if(off<a.p.w*.55+.3&&a.z<2.5){best=along;hit=a;kind='car'}
+ }
+ for(let d=1;d<best;d+=.6){
+  const x=x0+sx*d,y=y0+sy*d
+  const o=g.world.near(x,y,.8).find(o=>o.block&&o.type!=='ramp'&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(y-o.y)<o.l/2+.15&&o.h>.6)
+  if(o){best=d;hit=o;kind='thing';break}
+ }
+ const x1=x0+sx*best,y1=y0+sy*best
+ g.fx.push({x:x0,y:y0,z:1.05,x1,y1,tracer:true,age:0,dur:.09,col:'#fff2a8'})
+ g.emit('shot',{who:w})
+ if(kind==='car'){
+  const a=hit;g.spray(x1,y1,'#ffcb3c',4,.12)
+  if(a.hp>0){
+   a.hp=Math.max(0,a.hp-DAMAGE*(a.who==='police'?1:1.4));a.hit=.2
+   if(a.who==='traffic'){a.scared=g.t;a.preferred=24}
+   if(g.level&&a.who!=='police')g.heat+=.15
+   if(!a.hp){
+    g.spray(a.x,a.y,a.paint,8,.48);g.spray(a.x,a.y,'#626478',6,.6,true)
+    if(a.who==='police'){g.award(150,'Cop car down');g.heat+=1.2}else g.award(40,'Wrecked it')
+   }
+  }
+ }else if(kind==='thing'){
+  const o=hit
+  if(o.mat&&o.mat!=='stone'&&(o.mobile||['glass','plastic','leaves'].includes(o.mat)||(o.hp??99)<12)){
+   g.world.break(o);g.spray(o.x,o.y,'#cb844f',8,.22);g.smashed++;g.award(10,'Shot it')
+  }else{g.spray(x1,y1,'#d8d0bc',3,.1);if(o.mat&&o.mat!=='stone')g.world.update(o,{hp:(o.hp??30)-6})}
+ }
+}
+// the nearest car a crew member on foot could get into (and its driver kicked out)
+export function carNear(g,w){
+ let best=null,bd=1e9
+ for(let a of g.cars){
+  if(a.hp<=0||(a.who==='player'&&!a.parked)||a.z>.5)continue
+  const d=distance(a,w);if(d<a.p.l/2+1.9&&d<bd){bd=d;best=a}
+ }
+ return best
+}
