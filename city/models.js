@@ -642,7 +642,7 @@ export function prop(m,o){
   const z0=o.z0||0;B(0,0,z0,w,l,h-z0-.12,'#c3beb2');B(0,0,h-.12,w+.04,l+.04,.12,'#e2ded4')
  }else if(t==='pier'){
   // two columns and a cap beam under a deck
-  if(o.ax==='x'){for(const y of [-3.6,3.6])B(0,y,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,1.7,l,1.1,'#a19c90')}
+  if(o.ax==='x'){const c=l>11?4.6:3.6;for(const y of [-c,c])B(0,y,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,1.7,l,1.1,'#a19c90')}
   else{for(const x of [-4.6,4.6])B(x,0,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,w,1.7,1.1,'#a19c90')}
  }else if(t==='island'){
   // a roundabout's island: a kerb, grass, flowers, and in the middle a tree, a fountain or a statue

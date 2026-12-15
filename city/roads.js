@@ -28,6 +28,23 @@ export function expressway(seed,i,j){
  return r
 }
 const inter=(r,j)=>mod(j,6)===3&&j>=r.j0+2&&j<=r.j1-2
+// ... and east-west ones along chunk rows (j = 13 mod 18), up a level (6.6 m higher) where they cross a north-south
+// one - the decks stack, the lower one passing under
+const rowRuns=new Map
+export function expresswayEW(seed,i,j){
+ if(mod(j,18)!==13)return null
+ const ok=k=>city(seed,k,j)&&city(seed,k-2,j)&&city(seed,k+2,j)
+ if(!ok(i))return null
+ const key=seed+':'+i+':'+j;if(rowRuns.has(key))return rowRuns.get(key)
+ let i0=i,i1=i;while(ok(i0-1)&&i-i0<400)i0--;while(ok(i1+1)&&i1-i<400)i1++
+ if(i1-i0<3){for(let k=i0;k<=i1;k++)rowRuns.set(seed+':'+k+':'+j,null);return null}
+ const r={j,i0,i1};for(let k=i0;k<=i1;k++)rowRuns.set(seed+':'+k+':'+j,r)
+ if(rowRuns.size>20000)rowRuns.clear()
+ return r
+}
+// (a chunk where the two cross; the edge x = e*B raised if a crossing chunk is either side of it)
+const crossing=(seed,i,j)=>mod(i,18)===4&&!!expressway(seed,i,j)
+const raised=(seed,e,j)=>crossing(seed,e,j)||crossing(seed,e-1,j)
 // the ocean bridges: across the middle row of every ocean, shore to shore
 export function bridgeRow(seed,i,j){
  const oi=Math.floor(i/OC),oj=Math.floor(j/OC)
@@ -60,7 +77,7 @@ export function deckFloor(near,a,G,step=.7){
 export function roadsIn(seed,i,j,b){
  patternsIn(seed,i,j,b);signalsIn(seed,i,j,b)
  const r=expressway(seed,i,j),br=bridgeRow(seed,i,j)
- if(!r&&!br)return
+ if(!r&&!br&&!expresswayEW(seed,i,j))return
  const id=b.id,x=i*B,y=j*B,items=[];let n=0
  const put=o=>{o.id=id+'/r'+(n++);o.owner=id;items.push(o);return o}
  // a deck piece, with the ground under its middle
@@ -112,9 +129,31 @@ export function roadsIn(seed,i,j,b){
    for(const s of [-1,1])put({type:'col',x:cx+s*4.6,y:y+24,w:1.5,l:1.5,h:mid-.9,block:true,mat:'stone',g:ground(seed,cx+s*4.6,y+24)})
   }
   // a green sign over the deck: the next district north (on its south face) and south (on its north face)
-  if(mod(j,4)===1&&j>r.j0&&j<r.j1&&!inter(r,j)){
+  if(mod(j,4)===1&&j>r.j0&&j<r.j1&&!inter(r,j)&&!expresswayEW(seed,i,j)){
    const ahead=zone(seed,i+1,Math.min(r.j1,j+5)),back=zone(seed,i+1,Math.max(r.j0,j-5)),g=ground(seed,cx,y+24)
    put({type:'gantry',x:cx,y:y+24,w:16.4,l:.7,h:S(24)-g+7.2,top:S(24)-g,g,txt:[ahead,back],block:false})
+  }
+ }
+ const re=expresswayEW(seed,i,j)
+ if(re){
+  // the east-west expressway: the same deck, turned (along x); no on/off ramps of its own - its ends come down to the
+  // streets; over a north-south expressway it's a level up
+  const cy=y+24,u0=i===re.i0?RAMP0:0,u1=i===re.i1?48-RAMP0:48
+  const E=e=>ground(seed,e*B,cy)+CLEAR+(raised(seed,e,j)?6.6:0)
+  const A0=i===re.i0?ground(seed,x+RAMP0,cy)+.04:E(i),A1=i===re.i1?ground(seed,x+48-RAMP0,cy)+.04:E(i+1)
+  const S=u=>A0+(A1-A0)*(u-u0)/(u1-u0)
+  b.items=b.items.filter(o=>!(o.x>x+7&&o.x<x+41&&Math.abs(o.y-cy)<o.l/2+9.5))
+  deck(x+(u0+u1)/2,cy,u1-u0,W,'x',A0,A1)
+  b.hw2={ax:'x',y:cy,a:x+u0,b:x+u1}
+  for(let u=u0;u<u1-.01;u+=6){
+   const len=Math.min(6,u1-u),m=u+len/2,top=S(m)
+   for(const side of [-1,1])guard(x+m,cy+side*7.75,len,.5,top)
+   guard(x+m,cy,len,.6,top,top,.8)
+  }
+  const mid=S(24)-ground(seed,x+24,cy)
+  if(mid>4.6&&i!==re.i0&&i!==re.i1&&!crossing(seed,i,j)){
+   put({type:'pier',x:x+24,y:cy,w:1.5,l:12,h:mid-.9,g:ground(seed,x+24,cy),block:false,ax:'x'})
+   for(const s of [-1,1])put({type:'col',x:x+24,y:cy+s*4.6,w:1.5,l:1.5,h:mid-.9,block:true,mat:'stone',g:ground(seed,x+24,cy+s*4.6)})
   }
  }
  if(br){

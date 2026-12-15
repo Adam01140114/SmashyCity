@@ -337,6 +337,16 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await page.keyboard.up('KeyW');
       check('...wanted up there: police cars come along the deck after you', cops > 0, cops);
       await ev(() => { const g = window.SC.g; g.level = 0; g.heat = 0; for (const c of g.cars) if (c.who === 'police') c.remove = true; });
+      // east-west expressways too, a level up where they cross the north-south ones (the decks stacked)
+      const st = await ev(async () => { const R = await import('./city/roads.js'), W = await import('./city/world.js'), s = window.SC.g.world.seed;
+        let c = null; for (let j = -30; j < 30 && !c; j++) if (R.expresswayEW(s, 4, j) && R.expressway(s, 4, j)) c = [4, j];
+        const sp = W.generate(s, c[0], c[1]).items.filter((o) => o.type === 'span').map((o) => ({ ax: o.ax, h: o.a0 - o.g }));
+        return { c, ns: sp.find((o) => o.ax === 'y')?.h, ew: sp.find((o) => o.ax === 'x')?.h }; });
+      await ev((c) => { const g = window.SC.g, p = g.players[0].car; g.level = 0; g.heat = 0; Object.assign(p, { x: c[0] * 48 + 2, y: c[1] * 48 + 24 - 2.1, a: Math.PI / 2, vx: 14, vy: 0, v: 14, z: 14, vz: 0, gx: undefined }); }, st.c);
+      await H.sleep(800); await page.keyboard.down('KeyW'); let lo = 99;
+      for (let k = 0; k < 8; k++) { await H.sleep(150); const f = await ev((c) => { const p = window.SC.g.players[0].car; return p.x > c[0] * 48 + 14 && p.x < c[0] * 48 + 34 ? p.floor : 99; }, st.c); lo = Math.min(lo, f); }
+      await page.keyboard.up('KeyW'); await H.shot(page, 'test-stacked');
+      check('...and east-west ones cross over them a level up (decks stacked: you drive over the other one)', st.ew - st.ns > 5.5 && lo > st.ns + 5 && lo < 99, { ...st, lo: +lo.toFixed(1) });
       // an ocean bridge: high over the water, a road on it (not the sea)
       const br = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
         for (let r = 1; r < 12; r++) for (let oi = -r; oi <= r; oi++) for (let oj = -r; oj <= r; oj++) if (W.ocean(s, oi, oj)) return { x: oi * 864 + 300, y: (oj * 18 + 9) * 48 + 24 + 2.5 };
@@ -565,6 +575,21 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
         route.push(...route.slice(0, 8));
         const iv = setInterval(() => { const q = route[k++]; if (!q) { clearInterval(iv); g.emit = emit; res(got); return; } p.x = o[0] + q[0]; p.y = o[1] + q[1]; p.vx = p.vy = 0; p.z = 0; }, 40); }), RT);
       check('a kart race track out on a dry lake: a lap round it is timed and scored', lap.some((l) => /^Lap \d/.test(l)), lap);
+      // an airport: a runway down the middle of a dry lake, planes on the apron - take off from it
+      const AP = await ev(async () => { const W = await import('./city/world.js'), s = window.SC.g.world.seed;
+        for (let r = 0; r < 60; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && W.zone(s, i, j) === 'Airport') { const ai = Math.floor(i / 3), aj = Math.floor(j / 3), t = {};
+          for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (const o of W.generate(s, ai * 3 + a, aj * 3 + b).items) t[o.model || o.type] = (t[o.model || o.type] || 0) + 1;
+          return { x0: ai * 144, y0: aj * 144, planes: t.plane || 0, terminal: !!t.terminal, tower: !!t.atctower }; }
+        return null; });
+      const fly = await ev(async (A) => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0];
+        const a = P.car(9975, 'parked', 'plane', A.x0 + 16, A.y0 + 80, Math.PI / 2, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a); a.gx = undefined;
+        await new Promise((r) => setTimeout(r, 900)); return { runway: g.world.surface(A.x0 + 72, A.y0 + 80), grass: g.world.surface(A.x0 + 72, A.y0 + 100) }; }, AP);
+      await page.keyboard.down('KeyW'); await H.sleep(6500); await page.keyboard.up('KeyW');
+      const up = await ev(() => { const a = window.SC.g.players[0].car; return a && { cls: a.p.cls, z: +a.z.toFixed(1) }; });
+      await H.shot(page, 'test-airport');
+      check('airports on some dry lakes: a runway, planes on the apron, a terminal and a tower - and you can take off down the runway', AP.planes >= 2 && AP.terminal && AP.tower && fly.runway === 'road' && fly.grass === 'grass' && up?.cls === 'plane' && up.z > 3, { ...AP, ...fly, up });
+      await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; if (q.car) g.eject(q, false); const w = q.walker; if (w) { Object.assign(w, { z: 0, vz: 0, chute: false }); const a = P.car(9974, 'parked', 'sedan', w.x + 2, w.y, 0, 0); g.cars.push(a); g.board(q, a); } });
+      await H.sleep(800);
       // a sandstorm in the desert: the air thick with sand, a notice, a wind
       const storm = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
         let d = null; for (let r = 0; r < 60 && !d; r++) for (let i = -r; i <= r && !d; i++) for (let j = -r; j <= r && !d; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && W.zone(s, i, j) === 'Dune sea') d = [i * 48 + 24, j * 48 + 3];

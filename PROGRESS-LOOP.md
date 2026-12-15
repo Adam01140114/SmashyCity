@@ -130,3 +130,11 @@ side by side in screenshots.
   Canyons (canyon.js: gorge through Canyon areas, bridges = spans + guards + arch) and 3D touches (turning sails,
   cash glow, heal glow, P1/P2 sprites: third.js marks) in test. Next: drivable parking garages, coastal cliffs,
   then perf check in the heaviest places.
+- Iteration 8: mountains/lights/stunts pushed 793081c. Then (in test): canyons (canyon.js), 3D touches, drivable
+  parking garages (garage.js: 3 decks + roof, ramps alternating sides), cliff coasts (coast.js: 1 ocean in 3,
+  clifftop ring road 16 m, land rising over 120 m), debris rolls downhill, ?terrain=debug steepness tint, and the
+  stage-1 leftovers found missing: race tracks (Dry lake landmark, kart oval overlay, lap timing in game.js), airports
+  (airport.js: half the city Dry lake areas, runway overlay with markings, terminal/tower/hangars/planes, interior
+  streets closed), sandstorms (game.js storm/stormK/windA, overlays in third.js/scene.js, 'Sandstorm!' notice).
+  Teleport detection is now only gx===undefined or a big jump (steep ground under decks is real).
+  Rule kept from here: only one headless Chrome of mine at a time - no screenshot scripts while a suite runs.

@@ -40,7 +40,9 @@ Bluewater Bay, lakes, oceans.
 - Police dogs: K9 cars let a dog out; dogs are fast, follow your trail (through doors too), knock you down; scare them
   off or outrun them in a car.
 
-## Stage 3: skyscrapers
+## Stage 1 leftovers (found missing Dec 15): race tracks, airports, sandstorms - done in iteration 8
+
+## Stage 3: skyscrapers - done 4430169
 - Tall buildings downtown with lobbies; an elevator (call it, pick a floor or the roof) and stairs floor by floor.
 - Cops follow by the stairs or the next elevator; a rooftop helipad with a helicopter to escape, or a parachute off
   the roof.

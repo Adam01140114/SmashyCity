@@ -140,8 +140,8 @@ export class MapScreen{
   c.stroke();c.globalAlpha=1
   // the expressways and the ocean bridges (roads.js): thick orange lines
   c.strokeStyle='#ff9a3c';c.lineWidth=lw*3.2;c.lineCap='round';c.beginPath()
-  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const h=this.chunk(g.seed,i,j).hw;if(!h)continue
-   if(h.ax==='y'){c.moveTo(h.x,h.a);c.lineTo(h.x,h.b)}else{c.moveTo(h.a,h.y);c.lineTo(h.b,h.y)}}
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const b=this.chunk(g.seed,i,j);for(const h of [b.hw,b.hw2]){if(!h)continue
+   if(h.ax==='y'){c.moveTo(h.x,h.a);c.lineTo(h.x,h.b)}else{c.moveTo(h.a,h.y);c.lineTo(h.b,h.y)}}}
   c.stroke();c.lineCap='butt'
   // the town's roundabouts, avenues and curved streets (roads.js)
   c.strokeStyle='#f2d27a';c.globalAlpha=.55
