@@ -1,0 +1,111 @@
+// Mountains (PLAN-TERRAIN.md mountains, PLAN-ROADS.md R3): in the snow, some of the pine-forest areas (3 x 3 chunks,
+// 144 m) are a mountain - a peak 50-60 m high in the middle. The streets round its foot stay; the ones that would have
+// crossed it are gone, except one: it goes straight through in a TUNNEL (a cutting at road level, roofed over by the
+// mountain - roof pieces the 3D view sees through round you - with portals, walls and lights). A serpentine road climbs
+// its east side, hairpin by hairpin, to a lookout on the summit (a radio mast, viewers, cash for the climb). Off the
+// roads it's steep snow: jumps, tumbles, shortcuts.
+//
+// terrain.js adds the mountain to its height (mtnHeight: the peak, the tunnel's cutting, the road's bench, the flat
+// summit); world.js calls it a 'Mountain' zone; this file makes its items, its road (an overlay, roads.js) and which
+// of its chunk's edges are still streets.
+import {B,mod,zone} from './world.js'
+const R=72,cache=new Map
+const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
+const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+// the mountain whose 3 x 3 area holds chunk (i, j), or null
+export function massif(seed,i,j){
+ const ai=Math.floor(i/3),aj=Math.floor(j/3),key=seed+':'+ai+':'+aj
+ if(cache.has(key))return cache.get(key)
+ let M=null
+ if(zone(seed,ai*3+1,aj*3+1)==='Mountain'){
+  const x0=ai*3*B,y0=aj*3*B,xc=x0+72,yc=y0+72,Hm=50+hh(seed^0x3a07,ai,aj)%11,top=Hm*.93
+  // the serpentine: from the south street up the east flank, arcs swinging north and south, hairpins between,
+  // spiralling in to the summit; heights rising evenly along it from the street's to the summit's
+  const pts=[[xc+12,y0+5]],add=(x,y)=>pts.push([x,y])
+  const rs=[62,47,33,20]
+  rs.forEach((r,k)=>{
+   const r1=rs[k+1]??11,dir=k%2?-1:1,a0=-1.35*dir,a1=1.35*dir
+   for(let n=0;n<=18;n++){const t=n/18,a=a0+(a1-a0)*t,rr=r+(r1+7-r)*t*.35;add(xc+Math.cos(a)*rr,yc+Math.sin(a)*rr)}
+   // (the hairpin: round outside the end, in to the next arc's radius)
+   if(k<rs.length-1){const a=a1,c=(rs[k+1]+r)/2+2;for(let n=1;n<=6;n++){const t=n/6,ang=a+dir*Math.sin(t*Math.PI)*.22,rr=r-(r-rs[k+1])*t;add(xc+Math.cos(ang)*rr,yc+Math.sin(ang)*rr)}}
+  })
+  add(xc+4,yc)
+  let len=0;const L=[0];for(let k=1;k<pts.length;k++){len+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);L.push(len)}
+  M={x0,y0,xc,yc,Hm,top,xt:x0+48,pts,L,len,ai,aj}
+ }
+ if(cache.size>4000)cache.clear()
+ cache.set(key,M);return M
+}
+// the road's nearest point to (x, y): [distance, its height above the street (0 at the bottom, top at the summit)]
+function onRoad(M,x,y){
+ let bd=1e9,bh=0
+ for(let k=1;k<M.pts.length;k++){
+  const [ax,ay]=M.pts[k-1],[bx,by]=M.pts[k],dx=bx-ax,dy=by-ay,q=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/q)),d=Math.hypot(x-ax-t*dx,y-ay-t*dy)
+  if(d<bd){bd=d;bh=(M.L[k-1]+t*(M.L[k]-M.L[k-1]))/M.len*M.top}
+ }
+ return [bd,bh]
+}
+// the mountain's own height at (x, y) above the ground it stands on (before the cuttings)
+const peak=(M,x,y)=>{const dx=x-M.xc,dy=y-M.yc,d=Math.hypot(dx,dy)/R;return d<1?M.Hm*(1-d*d)**2*(1+.1*Math.sin(dx*.11+dy*.07)*Math.cos(dy*.09-dx*.05)):0}
+// terrain.js: the height with the mountain (base: the ground's height without it)
+export function mtnHeight(M,x,y,base){
+ let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))
+ // the tunnel's cutting: down to the street all along its line (the roof pieces cover the deep part)
+ const tx=Math.abs(x-M.xt);if(tx<10.5)m*=sm((tx-6.8)/3.7)
+ // the serpentine's bench: the road at its own height, the slope blended back over 5 m
+ const [d,h]=onRoad(M,x,y);if(d<10){const t=sm((d-4.2)/5.5);m=h*(1-t)+m*t}
+ return base+m
+}
+// which of chunk (i, j)'s edges are still streets (s, e, n, w): the area's outside edges and the tunnel's line
+export function streets(M,i,j){
+ const ci=i-M.ai*3,cj=j-M.aj*3,out=[]
+ if(cj===0)out.push('s');if(cj===2)out.push('n');if(ci===0)out.push('w','e');else if(ci===1)out.push('w');if(ci===2)out.push('e')
+ return out
+}
+// is (x, y) on a street of the mountain's area (an edge it keeps), or its serpentine? (world.js surface)
+export function mtnRoad(M,i,j,u,v){
+ const s=streets(M,i,j)
+ if(v<6.6&&s.includes('s')||v>41.4&&s.includes('n')||u<6.6&&s.includes('w')||u>41.4&&s.includes('e'))return true
+ return false
+}
+// the chunk's part of the mountain: its serpentine (an overlay - roads.js paints it, overAt finds it), the tunnel
+// (walls along the cutting, roof pieces over it with lights, portals), the summit's lookout; whatever stood in the
+// way cleared (the pines on the slopes stay)
+export function mountainIn(seed,i,j,b,ground){
+ const M=massif(seed,i,j);if(!M)return
+ const x=i*B,y=j*B,id=b.id,G=(px,py)=>ground(seed,px,py);let n=0
+ b.mtn={edges:streets(M,i,j),summit:Math.hypot(M.xc-(x+24),M.yc-(y+24))<30}
+ b.key=(b.key||b.zone)+'|m'+(i-M.ai*3)+(j-M.aj*3)
+ // the serpentine as this chunk's overlay
+ const local=M.pts.map(([px,py])=>[px-x,py-y])
+ if(local.some(([u,v])=>u>-12&&u<60&&v>-12&&v<60)){b.over=b.over||{lines:[],rb:[],sig:''};b.over.lines.push({pts:local,w:7});b.key+='s'}
+ b.items=b.items.filter(o=>{
+  if(Math.abs(o.x-M.xt)<10+o.w/2)return false
+  if(onRoad(M,o.x,o.y)[0]<6+Math.max(o.w,o.l)/2)return false
+  if(Math.hypot(o.x-M.xc,o.y-M.yc)<15)return false
+  return !(o.block&&o.w*o.l>6&&!['snowpine','boulder'].includes(o.type))
+ })
+ const put=o=>{o.id=id+'/m'+(n++);o.owner=id;b.items.push(o);return o}
+ // the tunnel, where the line crosses this chunk: walls where the cutting's deep, roof where the mountain's over it
+ if(x<M.xt&&M.xt<=x+B){
+  for(let v=0;v<B;v+=8){
+   const cy=y+v+4,g=G(M.xt,cy),side=peak(M,M.xt-9,cy),side2=peak(M,M.xt+9,cy),deep=Math.min(side,side2)
+   if(Math.max(side,side2)>1.5)for(const s of [-1,1])put({type:'guard',x:M.xt+s*6.9,y:cy,w:.6,l:8,g,z0:0,h:5.6,block:true,mat:'stone',top:4.6,col:'#b9b2a4'})
+   if(deep>8){
+    const a=peak(M,M.xt,cy-4),c=peak(M,M.xt,cy+4)
+    put({type:'troof',x:M.xt,y:cy,w:15,l:8,g,z0:6.2,t0:Math.max(7,a),t1:Math.max(7,c),h:Math.max(a,c),block:false,lit:true})
+    const before=peak(M,Math.max(M.xt-9,M.xt-9),cy-8),after=peak(M,M.xt-9,cy+8)
+    if(Math.min(before,peak(M,M.xt+9,cy-8))<=8)put({type:'tportal',x:M.xt,y:cy-4.2,w:16,l:1,g,h:Math.max(9,a)+.5,block:false,face:-1})
+    if(Math.min(after,peak(M,M.xt+9,cy+8))<=8)put({type:'tportal',x:M.xt,y:cy+4.2,w:16,l:1,g,h:Math.max(9,c)+.5,block:false,face:1})
+   }
+  }
+ }
+ // the summit: a lookout (a radio mast, viewers, a bench, a flag) and cash for the climb
+ if(b.mtn.summit){
+  const g=G(M.xc,M.yc),put2=(type,dx,dy,w,l,h,extra)=>put({type,x:M.xc+dx,y:M.yc+dy,w,l,h,g,mat:extra?.mat,block:!!extra?.mat,...extra})
+  put2('mast',-6,5,2.4,2.4,24,{mat:'metal'})
+  for(const [dx,dy] of [[7,-4],[8,0],[7,4]])put2('viewer',dx,dy,.5,.5,1.4)
+  put2('bench',2,7,2,.6,.9);put2('flag',-5,-6,.3,.3,8,{mat:'metal'})
+  for(const [dx,dy] of [[0,-3],[3,-1],[-2,1]])put({type:'coin',x:M.xc+dx,y:M.yc+dy,w:1.2,l:1.2,h:.6,block:false})
+ }
+}

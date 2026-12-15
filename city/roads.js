@@ -58,7 +58,7 @@ export function deckFloor(near,a,G,step=.7){
 // the decks, railings, piers, ramps and signs in chunk (i, j) (appended to what the chunk already has; whatever stood
 // where they go is cleared away)
 export function roadsIn(seed,i,j,b){
- patternsIn(seed,i,j,b)
+ patternsIn(seed,i,j,b);signalsIn(seed,i,j,b)
  const r=expressway(seed,i,j),br=bridgeRow(seed,i,j)
  if(!r&&!br)return
  const id=b.id,x=i*B,y=j*B,items=[];let n=0
@@ -229,4 +229,35 @@ export function paintOver(c,ov,detail){
   c.fillStyle='#8fcf5f';c.beginPath();c.arc(r[0],r[1],5.6,0,Math.PI*2);c.fill()
  }
  c.restore()
+}
+
+// Traffic lights (PLAN-ROADS.md R4) at the crossroads in the middle of town (Downtown, Old town): a pole at each
+// corner with its lights facing the traffic coming that way, and a green street-name sign. They change on a ten-second
+// cycle (north-south green, amber, east-west green, amber), each crossroads a little out of step with the next;
+// traffic stops for them (traffic.js) - you and the police don't have to.
+const LIT=['Downtown','Old town']
+const signals=new Map
+export function signal(seed,I,J){
+ const k=seed+':'+I+':'+J;if(signals.has(k))return signals.get(k)
+ let ok=!roundabout(seed,I,J)&&!onDiag(seed,I,J)&&!(I>=-2&&I<=1&&J>=-3&&J<=1)
+ if(ok)for(const [a,b] of [[-1,-1],[0,-1],[-1,0],[0,0]]){const i=I+a,j=J+b;if(mod(i,18)===4||biomeAt(seed,i,j)!=='city'||!LIT.includes(zone(seed,i,j))){ok=false;break}}
+ if(signals.size>40000)signals.clear()
+ signals.set(k,ok);return ok
+}
+// the light for traffic going dir (0 north, 1 east, 2 south, 3 west) at crossroads (I, J) at time t
+export function light(I,J,dir,t){
+ const p=((t+(hh(0x5161,I,J)%100)/10)%10+10)%10,ns=dir%2===0
+ if(ns)return p<4?'green':p<5?'amber':'red'
+ return p<5?'red':p<9?'green':'amber'
+}
+const ST=['Oak','Pine','Maple','Cedar','Elm','Birch','Willow','Aspen','Cherry','Walnut','Spruce','Hazel']
+const ord=n=>{const a=Math.abs(n)+1,s=a%100>10&&a%100<14?'th':['th','st','nd','rd'][a%10]||'th';return a+s}
+// the crossroads' poles (the chunk to its north-east has them), and its street sign
+export function signalsIn(seed,i,j,b){
+ if(!signal(seed,i,j))return
+ const x=i*B,y=j*B,id=b.id
+ // (dir: the traffic it faces - its pole on that traffic's near right corner, its lights over the far side's lane)
+ for(const [dx,dy,dir] of [[8.3,-8.3,0],[-8.3,-8.3,1],[-8.3,8.3,2],[8.3,8.3,3]])
+  b.items.push({id:id+'/sg'+dir,owner:id,type:'signal',x:x+dx,y:y+dy,w:.4,l:.4,h:5.6,block:true,mat:'metal',dir,I:i,J:j})
+ b.items.push({id:id+'/sn',owner:id,type:'streetsign',x:x-8.3,y:y-8.3,w:.3,l:.3,h:3.2,block:false,txt:[ST[mod(j,ST.length)]+' Ave',ord(mod(i,40))+' St']})
 }

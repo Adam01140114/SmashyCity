@@ -1,6 +1,6 @@
 import {car,clamp,distance,rng,units} from './physics.js'
 import {nearest,B} from './world.js'
-import {deckAt,roundabout} from './roads.js'
+import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
@@ -106,7 +106,11 @@ export class Traffic{
   }
   const [dx,dy]=dirs[a.dir]
   a.state='Cruising'
-  return {x:a.node.x+dy*2.7,y:a.node.y-dx*2.7,speed:a.next!==a.dir?8:a.preferred}
+  // a red light ahead (roads.js: town crossroads) - stop at the line; on amber, stop if there's room to
+  let speed=a.next!==a.dir?8:a.preferred
+  const I=Math.round(a.node.x/B),J=Math.round(a.node.y/B),to=(a.node.x-a.x)*dx+(a.node.y-a.y)*dy
+  if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){const st=light(I,J,a.dir,this.g.t);if(st==='red'||st==='amber'&&to>13){speed=Math.min(speed,Math.max(0,(to-9.4)*1.3));if(speed<.5)a.state='Waiting'}}
+  return {x:a.node.x+dy*2.7,y:a.node.y-dx*2.7,speed}
  }
  chase(a){
   const {t,world,chopper}=this.g,p=this.g.nearest(a),d=distance(a,p),sight=d<9||d<89&&world.clear(a,p,a.r*.7)
@@ -137,7 +141,7 @@ export class Traffic{
  }
  decide(a){
   if(a.hp<=0)return
-  if(a.stuck>1.25){
+  if(a.stuck>(a.state==='Waiting'||a.state==='Yielding'?8:1.25)){
    a.stuck=0;a.attempts++;a.reverse=.76+this.r()*.5;a.escape=this.r()<.5?-1:1
    if(a.who==='traffic')this.route(a);else a.role=roles[(a.id+a.attempts)%5]
   }
@@ -184,7 +188,7 @@ export class Traffic{
    let a=g.cars[i]
    if(a.who==='player'||a.parked||a.who==='air')continue     // (police helicopters: city/air.js)
    a.reverse-=h;a.think-=h
-   if(a.v<1.85&&a.reverse<=0&&a.hp>0)a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
+   if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting')a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
    if(a.think<=0){this.decide(a);a.think=a.react}
   }
  }

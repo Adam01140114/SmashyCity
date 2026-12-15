@@ -367,7 +367,18 @@ export class Getaway{
    if(cls==='boat'){a.surface=ground;if(ground!=='water'&&ground!=='bridge'){const k=Math.exp(-3.2*h);a.vx*=k;a.vy*=k}}
    // (landing from a jump: a puff of dust, or spray off water)
    if(land&&a.p.cls!=='boat'){const wet=!a.deck&&w.surface(a.x,a.y)==='water';this.spray(a.x,a.y,wet?'#eafcff':a.surface==='snow'?'#ffffff':'#d9c7a6',Math.min(12,4+Math.round(land*8)),.45,true)}
-   if(land&&this.mine(a)){this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})}
+   // stunts (PLAN-TERRAIN.md): a jump's air, its length, spins in the air, a clean landing - each scored
+   if(a.air>0&&!a.jump)a.jump={x:a.x,y:a.y,a:a.a,turn:0}
+   if(a.jump&&a.air>0){const d=Math.atan2(Math.sin(a.a-a.jump.a),Math.cos(a.a-a.jump.a));a.jump.turn+=Math.abs(d);a.jump.a=a.a}
+   if(land&&this.mine(a)){
+    this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})
+    const j=a.jump,len=j?Math.hypot(a.x-j.x,a.y-j.y):0,spins=j?Math.floor(j.turn/(Math.PI*1.8)):0
+    if(len>22)this.award(Math.round(len*7),'Long jump '+Math.round(len)+' m')
+    if(spins)this.award(450*spins*spins,spins>1?spins+' x 360':'360 spin')
+    const slip=Math.abs(Math.atan2(Math.sin(Math.atan2(a.vx,a.vy)-a.a),Math.cos(Math.atan2(a.vx,a.vy)-a.a)))
+    if(land>.5&&a.v>8&&slip<.25&&!a.flip&&a.hp>30)this.award(150,'Clean landing')
+   }
+   if(land||!(a.air>0))a.jump=null
    if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
    else a.wet=Math.max(0,a.wet-h*3)
    if(!this.mine(a)&&a.wet>1)a.hp=0

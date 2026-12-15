@@ -32,7 +32,7 @@ Bluewater Bay, lakes, oceans.
    you), school, gas station, construction site, race track, parking garages, a skyscraper district downtown.
 9. **A haunted house** on a hill.
 
-## Stage 2: going inside (on foot)
+## Stage 2: going inside (on foot) - done 8095b57
 - Doors: walk up to one and "Press △ to go in": the inside, in 3D (shops, houses, the police station's cells, a
   hospital that heals, a pyramid's tomb corridors with treasure).
 - Police on foot: officers get out of their cars and chase you on foot, follow you in through doors, bust you if they

@@ -10,8 +10,8 @@ looked at), pushes to main, runs `sh tools/refresh-live.sh`, rebuilds the Adam A
 3. [~] Terrain overhaul - PLAN-TERRAIN.md (v1 80e8657, sea level f35ad3a; mountains/cliffs/tunnels later)
 4. [x] (f35ad3a) The map menu as a real 3D geographic map of the area; move about / zoom with the sticks (owner, Dec 15)
 5. [~] Road network overhaul - PLAN-ROADS.md (R1 expressways + ocean bridges 5ec40d9; R2 roundabouts/avenues/crescents next commit; R3 mountain roads + tunnels and R4 signage/lanes later)
-6. [ ] PLAN-WORLD stage 2: go inside buildings and pyramids, cops on foot follow you in, police dogs
-7. [ ] PLAN-WORLD stage 3: skyscrapers with elevators and stairs, cops follow you up
+6. [x] (8095b57) PLAN-WORLD stage 2: go inside buildings and pyramids, cops on foot follow you in, police dogs
+7. [~] PLAN-WORLD stage 3: skyscrapers with elevators and stairs, cops follow you up (next commit)
 
 ## Decision: the driving view moves to three.js (city/third.js)
 The driving view is a 2D canvas painter (city/scene.js): everything stands on one flat ground plane, drawn back to
@@ -110,3 +110,16 @@ side by side in screenshots.
   crescents/cul-de-sacs in suburbs; painted by paintOver into ground tiles (key += sig), surface via overAt, maps
   draw them; the start blocks i -2..1, j -3..1 stay plain). Next: PLAN-WORLD stage 2 (the owner's own words: open
   doors, go inside buildings/pyramids, cop dogs follow) before more road/terrain refinement.
+
+- Iteration 6: R2 pushed 51f0126. Stage 2 pushed 8095b57: inside.js (insides built lazily 300 m under the building as
+  chunk items: room spans with o.floor = floors (deckFloor accepts negative floors only for o.floor decks, window
+  z-3..z+step), iwall/iceil/idoor/ifurn/iglow, cash coins with o.z; layouts per kind, rooms spread by S; rec = {rooms,
+  links, entry, exit, beds}; roomAt/via for pathing); game.enter/leave/act; foot.js officers (shepherd critters,
+  crew.js officer()) + K9 dogs (crew.js k9()), spawn from slow police cars near walkers (a.k9 from 2 stars), chase,
+  grab -> busted, dogs knock down, shots down officers / scare dogs, follow through doors; net.js ft + walker inside id.
+  Traps: node --check on .js here doesn't parse ESM - copy to .mjs to check; null vs undefined for inside; police cars
+  flattened their own officers.
+- Stage 3 (in progress): skyscrapers (roofOf: roof span o.roof, roofdoor hut, parked heli with z), tower levels
+  (inside.js kind 'tower', build(world,o,level), lift/up/down points, climb in game.js), helis use deck floors
+  (physics.heli fl), auto parachute when falling >9 m, officers route lobby->lift->stairs->roof (foot.js route()).
+  Collisions now compare real heights where items know their ground (o.g vs body.G: game/walker/foot) - fixes roofs.

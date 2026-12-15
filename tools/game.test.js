@@ -383,6 +383,24 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       check('...and in the suburbs, crescents and cul-de-sacs off the streets', cr.lines > 0, { at: pat.cr, ...cr });
     }
 
+    console.log('Traffic lights');
+    {
+      const n = await ev(async () => { const R = await import('./city/roads.js'), s = window.SC.g.world.seed; for (let r = 2; r < 40; r++) for (let I = -r; I <= r; I++) for (let J = -r; J <= r; J++) if (Math.max(Math.abs(I), Math.abs(J)) === r && R.signal(s, I, J)) return [I, J]; return null; });
+      await ev((n) => { const g = window.SC.g, q = g.players[0], p = q.car || q.walker; g.level = 0; g.heat = 0; Object.assign(p, { x: n[0] * 48 + 14, y: n[1] * 48 - 16, vx: 0, vy: 0, v: 0, z: 0, gx: undefined }); }, n);
+      await H.sleep(1500);
+      // wait for a red that lasts a while longer, then send a car at it
+      const run = await ev((n) => new Promise(async (res) => { const R = await import('./city/roads.js'), g = window.SC.g, [I, J] = n, x = I * 48, y = J * 48;
+        let dir = -1; const pick = () => { for (const d of [0, 1]) if (R.light(I, J, d, g.t) === 'red' && R.light(I, J, d, g.t + 3.6) === 'red') return d; return -1; };
+        const t0 = Date.now(); while ((dir = pick()) < 0 && Date.now() - t0 < 12000) await new Promise((r) => setTimeout(r, 100));
+        const [dx, dy] = [[0, 1], [1, 0]][dir], c = g.cars.find((a) => a.who === 'traffic' && a.hp > 0 && !a.hw);
+        for (const a of g.cars) if (a !== c && a.who === 'traffic' && Math.hypot(a.x - x, a.y - y) < 45) a.remove = true;
+        Object.assign(c, { x: x - dx * 32 + dy * 2.7, y: y - dy * 32 - dx * 2.7, a: Math.atan2(dx, dy), vx: dx * 11, vy: dy * 11, v: 11, z: 0, gx: undefined, dir, node: { x, y }, planned: true, next: dir, rb: false, stuck: 0, reverse: 0, think: 0 });
+        setTimeout(() => { const to = (x - c.x) * dx + (y - c.y) * dy, stopped = { v: +c.v.toFixed(1), to: +to.toFixed(1), light: R.light(I, J, dir, g.t), state: c.state };
+          const p0 = { x: c.x, y: c.y }; let k = 0; const iv = setInterval(() => { if (R.light(I, J, dir, g.t) === 'green' && ++k > 20) { clearInterval(iv); res({ stopped, went: +Math.hypot(c.x - p0.x, c.y - p0.y).toFixed(1) }); } }, 100); }, 3200); }), n);
+      await H.shot(page, 'test-traffic-lights');
+      check('traffic lights in the middle of town: traffic stops at the line on red, and goes on green', run.stopped.light === 'red' && run.stopped.v < 1 && run.stopped.to > 7 && run.stopped.to < 14 && run.went > 4, { at: n, ...run });
+    }
+
     console.log('Going inside');
     {
       const find = (kind) => ev(async (kind) => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed;
@@ -493,6 +511,37 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await H.sleep(1200);
     }
 
+    console.log('Mountains');
+    {
+      const M = await ev(async () => { const Mo = await import('./city/mountain.js'), T = await import('./city/terrain.js'), W = await import('./city/world.js'), s = window.SC.g.world.seed; let M = null;
+        for (let r = 0; r < 60 && !M; r++) for (let ai = -r; ai <= r && !M; ai++) for (let aj = -r; aj <= r && !M; aj++) { if (Math.max(Math.abs(ai), Math.abs(aj)) !== r) continue; M = Mo.massif(s, ai * 3 + 1, aj * 3 + 1); }
+        let gr = 0; for (let k = 1; k < M.pts.length; k++) { const [a, b] = M.pts[k - 1], [c, d] = M.pts[k], L = Math.hypot(c - a, d - b); if (L > .5) gr = Math.max(gr, Math.abs(T.ground(s, c, d) - T.ground(s, a, b)) / L); }
+        const items = []; for (let ci = 0; ci < 3; ci++) for (let cj = 0; cj < 3; cj++) items.push(...W.generate(s, M.ai * 3 + ci, M.aj * 3 + cj).items.map((o) => o.type));
+        return { x0: M.x0, y0: M.y0, xt: M.xt, xc: M.xc, yc: M.yc, peak: +(T.height(s, M.xc, M.yc) - T.height(s, M.x0 + 1, M.y0 + 1)).toFixed(1), tunnelFloor: +(T.height(s, M.xt, M.yc) - T.height(s, M.xt, M.y0 + 1)).toFixed(1), grade: +(gr * 100).toFixed(1), len: Math.round(M.len),
+          roofs: items.filter((t) => t === 'troof').length, portals: items.filter((t) => t === 'tportal').length, mast: items.includes('mast') }; });
+      check('mountains in the snow: a peak with the streets round its foot, a serpentine up it (grades under 18%), a lookout on top', M.peak > 40 && M.grade < 18 && M.len > 400 && M.mast, M);
+      // (in a car of your own)
+      await ev(async (m) => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; g.level = 0; g.heat = 0; g.foot = [];
+        if (q.walker?.inside) g.leave(q); if (!q.car) { const w = q.walker, a = P.car(9976, 'parked', 'sedan', w.x + 2, w.y, 0, 0); g.cars.push(a); g.board(q, a); }
+        Object.assign(q.car, { x: m.xt + 2.7, y: m.y0 - 6, a: 0, vx: 0, vy: 16, v: 16, z: 0, vz: 0, gx: undefined, hp: 100 }); }, M);
+      await H.sleep(1500);
+      const surf = await ev((m) => { const w = window.SC.g.world; return { tunnel: w.surface(m.xt + 2, m.y0 + 72), closed: w.surface(m.x0 + 96, m.y0 + 72) }; }, M);
+      check('...one street goes straight through in a tunnel (roofed by the mountain, portals at its ends); the others round it are gone', surf.tunnel === 'road' && surf.closed === 'snow' && M.roofs >= 6 && M.portals === 2 && Math.abs(M.tunnelFloor) < 3, { ...surf, roofs: M.roofs, portals: M.portals, floor: M.tunnelFloor });
+      await ev((m) => { const p = window.SC.g.players[0].car; if (p) Object.assign(p, { x: m.xt + 2.7, y: m.y0 - 4, a: 0, vx: 0, vy: 18, v: 18, z: 0, vz: 0, gx: undefined }); }, M);
+      await page.keyboard.down('KeyW'); let maxZ = 0, y1 = M.y0 - 99;
+      for (let k = 0; k < 24; k++) { await H.sleep(250); const r = await ev(() => { const p = window.SC.g.players[0].car; return p && { y: p.y, z: p.z }; }); if (!r) break; y1 = r.y; if (r.y < M.y0 + 140) maxZ = Math.max(maxZ, r.z); if (k === 8) await H.shot(page, 'test-tunnel'); if (r.y > M.y0 + 150) break; }
+      await page.keyboard.up('KeyW');
+      check('...and you drive through it, end to end, on the road (not over the top)', y1 > M.y0 + 140 && y1 < M.y0 + 400 && maxZ < .6, { through: Math.round(y1 - M.y0), maxZ: +maxZ.toFixed(2) });
+      // stunts: a long jump with a spin in the air - its length and the 360 are scored, as well as the air
+      const aw = await ev(() => new Promise((res) => { const g = window.SC.g, p = g.players[0].car, got = [], emit = g.emit; g.level = 0;
+        g.emit = function (k, d) { if (k === 'award') got.push(d.label); return emit.apply(this, arguments); };
+        Object.assign(p, { x: 10, y: -60, a: 0, vx: 0, vy: 30, v: 30, z: 3, vz: 9, omega: 13, gx: undefined, hp: 100 });
+        setTimeout(() => { g.emit = emit; res(got); }, 2200); }));
+      check('stunts: off a jump, its air, its length and a 360 in the air are each scored', aw.includes('Big air') && aw.some((l) => /Long jump/.test(l)) && aw.some((l) => /360/.test(l)), aw);
+      await ev(() => { const g = window.SC.g, q = g.players[0], b = q.car || q.walker; Object.assign(b, { x: 10, y: -20, z: 0, vx: 0, vy: 0, v: 0, gx: undefined }); });
+      await H.sleep(1200);
+    }
+
     console.log('Oceans, the air war, parachutes, healing');
     // oceans: huge open water (an 18 x 18 area, ~770 m), a road and a beach round it, boats out on the water
     const oc = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let o = null;
@@ -539,8 +588,9 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
         const b = W.generate(s, i, j); zones[b.zone] = 1; for (const o of b.items) items[o.type] = (items[o.type] || 0) + 1; if (!at[b.zone]) at[b.zone] = [i * 48, j * 48]; }
       const S = (z, u, v) => at[z] ? g.world.surface(at[z][0] + u, at[z][1] + v) : null;
       return { reg, zones: Object.keys(zones).sort(), cabins: items.cabin || 0, pines: items.snowpine || 0, snowmen: items.snowman || 0, lifts: items.skilift || 0, huts: items.hut || 0,
-        snow: S('Snowy pines', 24, 24), road: S('Snowy pines', 24, 3), lake: S('Frozen lake', 24, 24), river: S('Frozen river', 24, 24), grip: [P.traction.road, P.traction.snow, P.traction.ice] }; });
-    check('the snow: a region near the start - a village of cabins with snowmen, snowy pines, a frozen lake with huts, a ski hill, frozen rivers', sn && ['Snow village', 'Snowy pines', 'Frozen lake', 'Ski hill'].every((z) => sn.zones.includes(z)) && sn.cabins >= 2 && sn.pines >= 10 && sn.snowmen >= 1 && sn.lifts >= 3 && sn.huts >= 1, sn);
+        snow: S('Snow village', 24, 24), road: S('Snow village', 24, 3), lake: S('Frozen lake', 24, 24), river: S('Frozen river', 24, 24), grip: [P.traction.road, P.traction.snow, P.traction.ice] }; });
+    // (pine forests: some are mountains now - pines all over them: mountain.js)
+    check('the snow: a region near the start - a village of cabins with snowmen, snowy pines, a frozen lake with huts, a ski hill, frozen rivers', sn && ['Snow village', 'Frozen lake', 'Ski hill'].every((z) => sn.zones.includes(z)) && (sn.zones.includes('Snowy pines') || sn.zones.includes('Mountain')) && sn.cabins >= 2 && sn.pines >= 10 && sn.snowmen >= 1 && sn.lifts >= 3 && sn.huts >= 1, sn);
     check('...snow off the ploughed roads (slower), ice on the lake and the river (slippery)', sn && sn.road === 'road' && sn.snow === 'snow' && sn.lake === 'ice' && (sn.river === null || sn.river === 'ice') && sn.grip[1] < sn.grip[0] && sn.grip[2] < sn.grip[1] * .5, sn && { road: sn.road, snow: sn.snow, lake: sn.lake, river: sn.river, grip: sn.grip });
     // windmill country: tulip fields, windmills, canal towns, polder farms, the grand canal
     const wc = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed; let reg = null;

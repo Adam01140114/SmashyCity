@@ -13,6 +13,7 @@
 //  - a very slow "hilliness" makes some parts of a region flatter, others hillier;
 //  - water sits at 0: near any chunk with water in it (the bay, a lake, the ocean, rivers, canals, ponds) the land
 //    slopes down to it.
+import {massif,mtnHeight} from './mountain.js'
 import {B,REG,biome,zone} from './world.js'
 
 // (units: metres. amp = how high the road-carrying hills go either way; wave = how far between hilltops, which sets
@@ -79,8 +80,10 @@ export function height(seed,x,y){
  // water: the land comes down to it - over more ground the bigger the hills (shore), so banks stay drivable
  const ci=Math.floor(x/B),cj=Math.floor(y/B),u=x/B-ci,v=y/B-cj,[s0,s1,per]=TERRAIN.shore,S=Math.min(s1,Math.max(s0,A/per))
  const d=dry(seed,ci,cj)*(1-u)*(1-v)+dry(seed,ci+1,cj)*u*(1-v)+dry(seed,ci,cj+1)*(1-u)*v+dry(seed,ci+1,cj+1)*u*v
- const m=Math.min(1,d/S)
- return h*m*m*(3-2*m)
+ const m=Math.min(1,d/S),out=h*m*m*(3-2*m)
+ // a mountain (mountain.js): the peak, its tunnel's cutting, its road's bench
+ const M=massif(seed,ci,cj)
+ return M?mtnHeight(M,x,y,out):out
 }
 // the per-chunk sample grids (what the ground mesh is built from and what physics stands on)
 const grids=new Map

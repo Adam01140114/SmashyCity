@@ -1,6 +1,8 @@
 import {rng} from './physics.js'
 import {roadsIn,overAt} from './roads.js'
 import {roofOf} from './inside.js'
+import {mountainIn,massif,mtnRoad} from './mountain.js'
+import {ground as groundAt} from './terrain.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
@@ -48,11 +50,14 @@ function desertZone(seed,i,j){
 // slippery - with ice-fishing huts), a ski hill (lift towers, ski-jump ramps); the bay's channel is a frozen river.
 // Off the roads it's snow (slower) or ice (slides).
 const SNOW=['Snow village','Snow village','Snowy pines','Snowy pines','Frozen lake','Ski hill']
-export const SNOWS=[...SNOW,'Frozen river']
+export const SNOWS=[...SNOW,'Frozen river','Mountain']
 // (the hilly biomes' rivers run every 18 chunks, not 9: room for valleys between them - terrain.js)
 function snowZone(seed,i,j){
  if(mod(i,18)===0)return 'Frozen river'
- return SNOW[mod(hash(seed^0x5a0e,Math.floor(i/3),Math.floor(j/3))>>>12,SNOW.length)]
+ const ai=Math.floor(i/3),aj=Math.floor(j/3),z=SNOW[mod(hash(seed^0x5a0e,ai,aj)>>>12,SNOW.length)]
+ // (half the pine forests are a mountain - mountain.js; never beside the frozen river's column)
+ if(z==='Snowy pines'&&mod(hash(seed^0x3a07,ai,aj)>>>9,2)===0&&mod(ai*3,18)!==0)return 'Mountain'
+ return z
 }
 // Windmill country: tulip fields in colored stripes, windmills (their sails turn), canal towns (narrow brick houses
 // with stepped gables both sides of a canal, footbridges over it), polder farms (farmhouses, haystacks, cows); the
@@ -176,7 +181,7 @@ const sizes={
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){const b=make(seed,i,j);roadsIn(seed,i,j,b);return b}
+export function generate(seed,i,j){const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);roadsIn(seed,i,j,b);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
@@ -523,6 +528,8 @@ export class World{
   }
   // the snow: roads (ploughed), snow, ice on the frozen lake and river
   if(SNOWS.includes(z)){
+   // (a mountain: only the streets round its foot, and the tunnel's - mountain.js)
+   if(z==='Mountain'){const i=floor(x/B),j=floor(y/B),M=massif(this.seed,i,j);return M&&mtnRoad(M,i,j,u,v)?'road':'snow'}
    if(e<6.6)return 'road'
    if(z==='Frozen river'&&u>12&&u<36||z==='Frozen lake'&&e>8.6)return 'ice'
    return 'snow'

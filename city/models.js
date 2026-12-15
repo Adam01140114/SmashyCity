@@ -544,6 +544,40 @@ export function prop(m,o){
   const z0=o.z0||0
   B(0,0,z0,w,l,2.6,'#c9ccd2');B(0,0,z0+2.6,w+.2,l+.2,.15,'#9aa3ad');B(0,-l/2-.03,z0,1.2,.06,2.15,'#3a4052');B(0,-l/2-.06,z0+2.25,.9,.04,.26,'#2f9e44')
   B(w/2-.4,l/2-.4,z0+2.75,.2,.2,4,'#c9ccd2');B(w/2-.4,l/2-.4,z0+6.75,.5,.5,.5,'#ff3b3b')
+ }else if(t==='signal'){
+  // a traffic light (roads.js): the pole on the corner, an arm out over the lane, the lights facing the traffic
+  // coming (dir) - the lit one is third.js's glow
+  const d=o.dir||0,fx=[0,1,0,-1][d],fy=[1,0,-1,0][d],rx=fy,ry=-fx,P=(a,b)=>[a*rx+b*fx,a*ry+b*fy]
+  B(0,0,0,.24,.24,5.6,'#4a5060');const [ax,ay]=P(-2.9,0);B(ax,ay,5.25,d%2?.16:5.8,d%2?5.8:.16,.16,'#4a5060')
+  const [hx,hy]=P(-5.6,0);B(hx,hy,4.6,.45,.45,1.2,'#22252e')
+  for(const [z,col] of [[5.55,'#4a1c1c'],[5.2,'#4a3c18'],[4.85,'#173d22']]){const [lx,ly]=P(-5.6,-.24);B(lx,ly,z-.14,d%2?.06:.28,d%2?.28:.06,.28,col)}
+ }else if(t==='streetsign'){
+  // a street-name sign at the corner: the avenue's blade along it, the street's across
+  B(0,0,0,.1,.1,3.2,'#4a5060');B(0,0,2.75,2.3,.06,.38,'#1f7a4a');B(0,0,3.05,.06,2.3,.38,'#1f7a4a')
+  m.text(o.txt[0],0,-.05,2.94,.24,white,2.1);m.pose(Math.PI/2);m.text(o.txt[1],0,-.05,3.24,.24,white,2.1);m.pose(0)
+ }else if(t==='troof'){
+  // a tunnel's roof (mountain.js): the mountain over the cutting - rock and snow on top, a concrete ceiling with
+  // lights under it (the 3D view sees through it round you)
+  const z0=o.z0,a=o.t0,b=o.t1,hw=w/2,hl=l/2
+  m.poly('#eef3f8',-hw,-hl,a,hw,-hl,a,hw,hl,b,-hw,hl,b)
+  m.poly('#9aa0a8',-hw,-hl,z0,hw,-hl,z0,hw,hl,z0,-hw,hl,z0)
+  for(const s of [-1,1])m.poly('#7d848c',s*hw,-hl,z0,s*hw,hl,z0,s*hw,hl,b,s*hw,-hl,a)
+  for(const s of [-1,1])B(s*3.2,0,z0-.12,.35,l*.7,.1,'#fff2b8')
+ }else if(t==='tportal'){
+  // a tunnel's mouth: a concrete face round the opening, the mountain over it
+  const f=o.face||-1
+  for(const s of [-1,1])B(s*7.4,0,0,1.6,l,h,'#b9b2a4')
+  B(0,0,6.2,13.2,l,h-6.2,'#b9b2a4');B(0,f*.52,6.2,13.2,.06,.5,'#8f887c');B(0,f*.53,6.95,5,.04,.5,'#2f9e44')
+ }else if(t==='mast'){
+  // a radio mast: a lattice tower, its red lights
+  for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]])L('#c9ccd2',.14,x*1.1,y*1.1,0,x*.25,y*.25,h)
+  for(let k=1;k<8;k++){const z=k*h/8,s=1.1-.85*k/8;B(0,0,z,s*2.1,s*2.1,.08,'#c9ccd2')}
+  B(0,0,h,.4,.4,.4,red);B(0,0,h*.55,.3,.3,.3,red)
+ }else if(t==='viewer'){
+  // a coin-op viewer at the lookout
+  B(0,0,0,.14,.14,1.05,'#5a6472');B(0,0,1.02,.36,.5,.3,'#2f8a5a');for(const x of [-.09,.09])B(x,-.27,1.12,.1,.08,.1,ink)
+ }else if(t==='bench'){
+  B(0,0,.42,w,.5,.08,'#a8764a');B(0,.22,.5,w,.08,.42,'#a8764a');for(const x of [-w/2+.2,w/2-.2])B(x,0,0,.1,.45,.42,'#5a5a66')
  }else if(t==='iwall'||t==='idoor'||t==='iceil'){
   // an inside's walls, its door out (an EXIT sign over it), its ceilings: from the bottom (z0) up
   const z0=o.z0||0,col=t==='idoor'?'#6b4a33':o.col||'#eeeeee'

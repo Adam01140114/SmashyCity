@@ -15,6 +15,7 @@ const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canv
 import {ground} from './ground.js'
 import {fighter,pose,officer,k9,k9pose} from './crew.js'
 import {B as CHUNK} from './world.js'
+import {light} from './roads.js'
 import {grid,ground as groundAt,TERRAIN} from './terrain.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
@@ -62,7 +63,7 @@ function glowOf(key){
 }
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
 const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
-const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor']
+const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
@@ -81,6 +82,8 @@ export class Third{
   // (the 2D view fades tall sprites in front of you the same way)
   this.cut={uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
   this.itemMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  // (the ground too: a hillside, a mountain over a tunnel - mountain.js - between you and the camera)
+  this.cutaway=mat=>{mat.onBeforeCompile=this.itemMat.onBeforeCompile;mat.customProgramCacheKey=()=>'cut';return mat}
   this.itemMat.onBeforeCompile=sh=>{
    Object.assign(sh.uniforms,this.cut)
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
@@ -88,6 +91,7 @@ export class Third{
     .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y-.4&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
   }
   this.sky=new T.Color(0xbfe3f2).convertSRGBToLinear()
+  this.sigMat=Object.fromEntries([['red','red'],['amber','gold'],['green','green']].map(([k,c])=>[k,new T.SpriteMaterial({map:glowOf(c),transparent:true,depthWrite:false})]))
   this.chunks=new Map;this.cars=new Map;this.carGeo=new Map;this.fighters=new Map;this.grounds=new Map
   this.m=new Mesher;this.cams=[new T.PerspectiveCamera(66,1,.1,300),new T.PerspectiveCamera(66,1,.1,300)]
   this.tracers=new T.Group;this.scene.add(this.tracers);this.loose=new T.Group;this.scene.add(this.loose);this.heli=null
@@ -140,13 +144,19 @@ export class Third{
    const g=o.type==='coin'?new T.Mesh(this.cashGeo,this.flat):new T.Mesh(new T.BoxGeometry(1.4,.9,1.2),new T.MeshBasicMaterial({color:0xee4341}))
    g.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+(o.type==='coin'?.45:1),-o.y);g.userData.spin=o.type==='coin';g.userData.base=g.position.y-(o.type==='coin'?.45:1);group.add(g)
   }
+  // traffic lights (roads.js): the lit lamp of each, a glow - changed as the lights change (drive)
+  const signals=[]
+  for(const o of b.items)if(o.type==='signal'){
+   const s=new T.Sprite(this.sigMat.red);s.scale.set(1.1,1.1,1);const d=o.dir,fx=[0,1,0,-1][d],fy=[1,0,-1,0][d]
+   s.userData={o,x:o.x-5.6*fy-.4*fx,y:o.y+5.6*fx-.4*fy,g:this.gnd(o.x,o.y)};group.add(s);signals.push(s)
+  }
   // the lamps and torches inside buildings (inside.js): a soft glow round each
   for(const o of b.items)if(o.type==='iglow'&&!o.gone){
    const s=new T.Sprite(this.lampMat||(this.lampMat=new T.SpriteMaterial({map:glowOf('lamp'),transparent:true,depthWrite:false,opacity:.75})))
    s.scale.set(2.6,2.6,1);s.position.set(o.x,this.gnd(o.x,o.y)+o.base+o.z,-o.y);group.add(s)
   }
   this.scene.add(group)
-  e={group,items,ver};this.chunks.set(b.id,e);return e
+  e={group,items,ver,signals};this.chunks.set(b.id,e);return e
  }
  // the shadows of a chunk's things, as the 2D view casts them (scene.js): each footprint stretched away from the sun by
  // its height, a round shadow under a tree's crown, a soft dark spot under a big building, an oval under cash
@@ -202,7 +212,7 @@ export class Third{
   for(let a=0;a<n;a++)for(let k=0;k<n;k++){const i=a*N+k;idx.push(i,i+1,i+N+1,i,i+N+1,i+N)}
   const g=new T.BufferGeometry();g.setIndex(idx)
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(cl,3))
-  return new T.Mesh(g,this.groundMats?.get(key)||(this.groundMats??=new Map).set(key,new T.MeshBasicMaterial({map:tex,vertexColors:true})).get(key))
+  return new T.Mesh(g,this.groundMats?.get(key)||(this.groundMats??=new Map).set(key,this.cutaway(new T.MeshBasicMaterial({map:tex,vertexColors:true}))).get(key))
  }
  // a car's shape, built once per look (model, paint, police or not), then moved about
  carMesh(a){
@@ -385,6 +395,7 @@ export class Third{
   if(b){this.cut.uFocus.value.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize();this.cut.uCut.value=7.5}else this.cut.uCut.value=0
   // the pin you're heading for: its tall blue beam (as on foot)
   this.pinBeam(view.nav?.target)
+  for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
   const gl=this.gl,H=this.canvas.height,fog=this.scene.fog;this.scene.fog=null
   gl.setScissorTest(true);gl.setViewport(x0,H-y0-view.h,view.w,view.h);gl.setScissor(x0,H-y0-view.h,view.w,view.h)
   gl.setClearColor(this.road||(this.road=new T.Color(0x66697a).convertSRGBToLinear()),1);gl.clear(true,true,true);gl.setClearColor(0,0)

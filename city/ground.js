@@ -54,16 +54,19 @@ function desertGround(c,lot,detail,rect,r){
 // a snow chunk (world.js): ploughed asphalt with snowbanks along it, snow in soft blue-shadowed drifts; the frozen
 // lake's ice (from 8.6 m in: all the way across, one sheet with the next chunk's) and the frozen river's
 function snowGround(c,lot,detail,rect,r){
- const z=lot.zone
- rect(-.12,-.12,48.24,48.24,'#5f6371')
+ const z=lot.zone,edges=lot.mtn?.edges
+ // (a mountain - mountain.js: snow all over, streets only on the edges it keeps)
+ rect(-.12,-.12,48.24,48.24,edges?'#f6f9fc':'#5f6371')
  for(let k=0;k<4;k++){
+  if(edges&&!edges.includes('senw'[k]))continue
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
+  if(edges)rect(-.12,-.12,48.24,6.72,'#5f6371')
   for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffe08a')
   c.fillStyle='#e8eef5';for(let i=0;i<8;i++){c.beginPath();c.ellipse(8+i*4.6+r()*1.5,6.35,2.2+r()*.8,.75,0,0,Math.PI*2);c.fill()}
   if(detail)for(let i=0;i<10;i++)rect(r()*44+2,4.5+r()*1.5,.8+r(),.2,'#cfd8e3')
   c.restore()
  }
- c.fillStyle='#f6f9fc';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ if(!edges){c.fillStyle='#f6f9fc';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()}
  for(let k=0;k<6;k++){c.fillStyle='#dfe8f2';c.beginPath();c.ellipse(10+r()*28,10+r()*28,3+r()*3,1.2+r(),r()*3,0,Math.PI*2);c.fill()}
  if(detail)for(let k=0;k<26;k++)rect(7+r()*34,7+r()*34,.2,.2,'#ffffff')
  const ice=(x,y,w,h,rad)=>{
@@ -73,6 +76,7 @@ function snowGround(c,lot,detail,rect,r){
  }
  if(z==='Frozen lake')ice(8.6,8.6,30.8,30.8,1)
  if(z==='Frozen river')ice(12,6.6,24,34.8,.5)
+ if(lot.over)paintOver(c,lot.over,detail)
 }
 // windmill country (world.js): roads, grass; tulip fields in colored stripes (rows one way or the other, chunk by
 // chunk); canals with brick quays - a canal town's across the middle, the grand canal down it (the road bridges it)
