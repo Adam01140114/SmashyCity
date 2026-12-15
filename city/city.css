@@ -189,3 +189,18 @@ body.padnav dialog :focus{outline:3px solid #ffc234;outline-offset:2px}
 #account #acctGoogle{background:#fff;color:#1b2638;width:100%}#account #acctMake{background:#ffbf2d;color:#1b2638}
 #account .link{background:none!important;color:#9fb6d6!important;text-decoration:underline;padding:.5em .3em!important}
 #account #acctMsg{margin:.5rem 0 0;color:#ffd35c;min-height:1em}
+
+/* wasted (main.js): the picture drained to black and white, the HUD gone, WASTED slammed over it, then Continue */
+body.wasted #game canvas{filter:grayscale(1) contrast(1.12) brightness(.92);transition:filter 1.1s ease}
+body.wasted #game>:not(canvas):not(#wastedBox){opacity:0!important;transition:opacity .5s;pointer-events:none}
+#wastedBox{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2em;z-index:30;pointer-events:none}
+#wastedBox[hidden]{display:none}
+#wastedBox .band{width:100%;padding:.35em 0 .45em;display:flex;flex-direction:column;align-items:center;background:linear-gradient(90deg,transparent,#000000b8 18%,#000000c8 50%,#000000b8 82%,transparent);opacity:0;transform:scaleY(.2)}
+#wastedBox b{font:italic 700 clamp(4rem,11vw,9.5rem)/1 Barlow,Mont,Arial,sans-serif;color:#d8222a;letter-spacing:.04em;text-shadow:0 .05em 0 #000,0 0 .4em #000;transform:scale(1.6);opacity:0}
+#wastedBox small{font:700 clamp(.9rem,1.4vw,1.2rem) Mont,Arial,sans-serif;color:#e6e6e6;letter-spacing:.2em;text-transform:uppercase;min-height:1em}
+#wastedBox.show .band{opacity:1;transform:none;transition:opacity .35s,transform .35s cubic-bezier(.2,1.4,.4,1)}
+#wastedBox.show b{opacity:1;transform:none;transition:opacity .25s .1s,transform .45s .1s cubic-bezier(.2,1.5,.4,1)}
+#wastedBox .go{display:flex;gap:.8em;opacity:0;transform:translateY(.6em)}
+#wastedBox.ready .go{opacity:1;transform:none;transition:opacity .4s,transform .4s;pointer-events:auto}
+#wastedBox .go button{font:700 1.05rem Mont,Arial,sans-serif;padding:.75em 1.8em;border-radius:.7em;border:none;cursor:pointer;background:#ffffff22;color:#fff}
+#wastedBox .go .primary{background:#ffbf2d;color:#1b2234;box-shadow:0 6px 18px #0008}

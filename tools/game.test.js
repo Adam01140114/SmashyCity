@@ -453,7 +453,9 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       // a car on the cross street at y=192 drives under it
       const under = await ev(() => new Promise((res) => { const g = window.SC.g, c = g.cars.find((x) => x.who === 'traffic' && x.hp > 0 && !x.hw), p = g.players[0].car || g.players[0].walker;
         Object.assign(p, { x: 232, y: 230, vx: 0, vy: 0, v: 0, z: 7, gx: undefined });
-        Object.assign(c, { x: 192, y: 189.3, a: Math.PI / 2, vx: 16, vy: 0, v: 16, z: 0, vz: 0, gx: undefined, stuck: 0 }); c.think = 99; c.ctrl = { turn: 0, gas: .8, brake: 0 };
+        // (the street clear ahead of it: another car in the way stops it short)
+        for (const o of g.cars) if (o !== c && o !== p && o.y > 176 && o.y < 202 && o.x > 180 && o.x < 280) o.x += 400;
+        Object.assign(c, { x: 192, y: 189.3, a: Math.PI / 2, vx: 16, vy: 0, v: 16, z: 0, vz: 0, hp: 100, gx: undefined, stuck: 0 }); c.think = 99; c.ctrl = { turn: 0, gas: .8, brake: 0 };
         const iv = setInterval(() => { c.ctrl = { turn: 0, gas: .8, brake: 0 }; c.think = 99; }, 30);
         setTimeout(() => { clearInterval(iv); c.think = 0; res({ x: Math.round(c.x), z: +c.z.toFixed(2), hit: g.cars.indexOf(c) >= 0 && c.hp }); }, 2700); }));
       check('...and a car on the cross street drives on under it', under.x > 226 && under.z < .2, under);
@@ -955,6 +957,24 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       const a = P.car(9991, 'parked', 'plane', b.x + 3, b.y, 0, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a); Object.assign(a, { z: 8, vz: 0, vx: 0, vy: 30, v: 30, forward: 30 }); A.hurt(g, a, 200); });
     let out = ''; for (let k = 0; k < 60 && !out; k++) { await H.sleep(100); out = await ev(() => window.SC.g.players[0].out || ''); }
     check('...stay in it and you go down with it (Shot down)', out === 'Shot down', out);
+
+    console.log('Wasted');
+    // die (not busted) and it's the death camera: black and white, slow motion, the camera round your body, WASTED,
+    // then Continue - straight into a new run
+    {
+      await ev(() => { if (document.getElementById('menu').open || window.SC.g.players[0].out) window.SC.play(true); }); await H.sleep(800);
+      await ev(() => { const g = window.SC.g, q = g.players[0]; g.level = 0; g.heat = 0; if (q.car) { q.car.vx = q.car.vy = q.car.v = q.car.forward = 0; } });
+      if (await ev(() => !!window.SC.g.players[0].car)) { await page.keyboard.press('KeyE'); await H.sleep(500); }
+      await ev(() => { const w = window.SC.g.players[0].walker; if (w) { w.inv = 0; w.hp = 0; } });
+      await H.sleep(600);
+      const w1 = await ev(() => ({ bw: document.body.classList.contains('wasted'), box: !document.getElementById('wastedBox').hidden, menu: document.getElementById('menu').open, dead: window.SC.third.dead, filter: getComputedStyle(document.querySelector('#game canvas')).filter }));
+      await H.sleep(2400);
+      const w2 = await ev(() => ({ text: document.querySelector('#wastedBox b').textContent, shown: document.getElementById('wastedBox').classList.contains('show'), ready: document.getElementById('wastedBox').classList.contains('ready') }));
+      await H.shot(page, 'test-wasted');
+      await page.keyboard.press('Enter'); await H.sleep(700);
+      const w3 = await ev(() => ({ end: window.SC.g.end || '', out: window.SC.g.players[0].out || '', bw: document.body.classList.contains('wasted'), box: !document.getElementById('wastedBox').hidden }));
+      check('wasted: black and white, the camera on your body, WASTED comes up - then Continue (Enter) starts a new run', w1.bw && w1.box && !w1.menu && w1.dead === 0 && /grayscale/.test(w1.filter) && w2.text === 'WASTED' && w2.shown && w2.ready && !w3.end && !w3.out && !w3.bw && !w3.box, { w1, w2, w3 });
+    }
 
     console.log('Windmills');
     // their sails turn up at the hub, near the top of the tower (they used to sit on the ground: the cash's bobbing

@@ -340,7 +340,8 @@ export class Getaway{
  }
  // cmds: each player's controls, in order (one object for a solo game)
  step(cmds,h=step){
-  if(this.end)return
+  // (over - but in the death camera, main.js wasted: the world goes on, in slow motion, round your body)
+  if(this.end&&!this.cinema)return
   if(!Array.isArray(cmds))cmds=[cmds]
   let w=this.world
   this.t+=h;this.shake*=Math.exp(-h*6);this.chain-=h

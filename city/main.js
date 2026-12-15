@@ -171,6 +171,7 @@ function events(kind,d){
   if(kind==='shot'){note(520,.07,.07,0,'square',180);note(90,.09,.09,0,'triangle',50)}
   // a police helicopter's gun (quieter, further off); an explosion: a deep boom falling away, and a crackle
   if(kind==='airshot'){note(330,.05,.035,0,'square',140)}
+  if(kind==='wasted'){note(110,1.6,.2,0,'sawtooth',40);note(55,2.2,.24,.15,'triangle',28);note(220,.9,.07,.05,'square',90)}
   if(kind==='tankfire'){note(60,.55,.22,0,'sawtooth',28);note(150,.2,.12,0,'square',50)}
   if(kind==='boom'){const k=.35+.65*(d.force||.5);note(70,1.1,.34*k,0,'sawtooth',24);note(120,.6,.22*k,0,'square',30);note(1900,.35,.05*k,.05,'square',300);audio.fx('hit',{force:k})}
   if(kind==='engine'){note(220,.5,.12,0,'sawtooth',60)}
@@ -231,6 +232,8 @@ function pause(show=false){
 }
 function play(restart=false){
  init()
+ // (out of the death camera, whatever starts the next run)
+ if(wasted){g.cinema=false;third.dead=null;wasted=null;document.body.classList.remove('wasted');$('wastedBox').hidden=true}
  if(net.role==='guest'){menu.close();launch();volume();return}
  if(restart||g.end||changed()){
   g.reset({...prefs,crew:crewOf()});age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
@@ -389,6 +392,7 @@ function setup(){
  })
  Array.from(document.querySelectorAll('#seat1 .p2kind button')).forEach((b,k)=>b.onclick=()=>{prefs.p2cpu=k===1;save();crewPaint()})
  $('crewGo').onclick=crewGo
+ $('wastedGo').onclick=()=>wastedEnd(true);$('wastedMenu').onclick=()=>wastedEnd(false)
  $('mapBtn').onclick=()=>openMap(0);$('mapClose').onclick=closeMap;mapDlg.oncancel=e=>{e.preventDefault();closeMap()}
  $('mapIn').onclick=()=>{maps.zoom(1.4);drawMap()};$('mapOut').onclick=()=>{maps.zoom(1/1.4);drawMap()}
  $('mapMe').onclick=()=>{const b=focus(g.players[mapFor]);maps.cx=b.x;maps.cy=b.y;drawMap()}
@@ -420,6 +424,8 @@ function netEvent(kind,d){
 // ---------------------------------------------------------------- input
 addEventListener('keydown',e=>{
  const code=e.code
+ // (wasted: Enter, Space or E - once Continue's up - straight into a new run)
+ if(wasted){if(wasted.ready&&['Enter','Space','KeyE','NumpadEnter'].includes(code)){e.preventDefault();wastedEnd(true)}return}
  // (typing in a box - the account's email and password: the letters are for the box, not the car)
  if(['INPUT','TEXTAREA'].includes(e.target?.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox'&&code!=='Escape')return
  if(mapDlg.open){if(code==='Tab'||code==='KeyM'&&false){e.preventDefault();closeMap()}return}
@@ -802,9 +808,9 @@ function frame(now){
  if((menu.open||crew.open||!running&&now-lastDraw<60)&&!dirty)return
  const start=performance.now()
  if(net.role==='guest'){net.mirror(g,elapsed)}
- else if(!menu.open&&running&&!g.end&&input){
-  acc+=elapsed
-  while(acc>=step&&!g.end){g.step(input);acc-=step}
+ else if(!menu.open&&running&&(!g.end||wasted)&&input){
+  acc+=elapsed*(wasted?.3:1)
+  while(acc>=step&&(!g.end||wasted)){g.step(input);acc-=step}
   if(diff>=3){frames.push(diff);times.push(performance.now()-start);if(frames.length>300){frames.shift();times.shift()}}
   try{mix()}catch{}
   net.send(g)
@@ -815,6 +821,9 @@ function frame(now){
  // driving: the 2D view (city/scene.js) - or, with the 3D driving view on (PROGRESS-LOOP.md), the same camera through
  // city/third.js
  const r3=view3d(),behind=r3&&POVS[prefs.view%POVS.length]?.behind
+ // (wasted: the death camera, the whole screen - the 3D view's; the 2D view just stays on where you fell)
+ if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,age-wasted.t);wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
+ if(wasted)wastedTick()
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
  for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
@@ -842,7 +851,34 @@ function frame(now){
  if(age-lastRadar>.062||dirty){city.radar($('radar'),g,age,focus(vs[0].q),navs[vs[0].q.idx]);lastRadar=age}
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
  lastDraw=now;dirty=false;hud()
- if(g.end&&!menu.open)pause()
+ if(g.end&&!menu.open&&!wasted){if(diedEnd())startWasted();else pause()}
+}
+// ---------------------------------------------------------------- wasted: the death camera
+// You die (shot, blown up, run down on foot - anything but busted): the picture drains to black and white, the world
+// goes on in slow motion, the camera swings slowly round your body drawing back, and WASTED comes up over it; then
+// Continue (Enter, Space, E, A or Start, or a click) and you're straight into a new run - Results shows the end screen.
+let wasted=null
+const diedEnd=()=>!net.role&&g.players.some(q=>q.out&&q.out!=='Busted')
+function startWasted(){
+ const q=g.players.find(q=>q.out&&q.out!=='Busted')||g.players[0],b=q.walker||q.car||g.p
+ if(q.walker){q.walker.down=Math.max(q.walker.down||0,99);q.walker.vx=q.walker.vy=0}
+ wasted={t:age,x:b.x,y:b.y,z:q.walker?0:(b.z||0),a0:(b.a||0)+Math.PI*.8,q,score:g.score,shown:false,ready:false};third.dead=q.idx;g.cinema=true
+ document.body.classList.add('wasted');put('wastedWhy',q.out==='Wasted'?'':q.out);$('wastedBox').hidden=false;$('wastedBox').classList.remove('show','ready')
+ clear();if(document.pointerLockElement)document.exitPointerLock();events('wasted',{})
+}
+function wastedTick(){
+ const k=age-wasted.t
+ if(k>1.1&&!wasted.shown){wasted.shown=true;$('wastedBox').classList.add('show')}
+ if(k>2.4&&!wasted.ready){wasted.ready=true;$('wastedBox').classList.add('ready');$('wastedGo').focus({preventScroll:true})}
+ // (a pad's A or Start continues)
+ if(wasted.ready)for(const p of pads)if(p?.buttons[0]?.pressed||p?.buttons[9]?.pressed){wastedEnd(true);break}
+}
+function wastedEnd(again){
+ if(!wasted)return
+ g.score=wasted.score;g.cinema=false;third.dead=null;wasted=null
+ document.body.classList.remove('wasted');$('wastedBox').hidden=true
+ if(again){if(!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);prefs.updated=Date.now();save()}play(true)}
+ else pause()
 }
 setup()
 // your progress in the cloud (city/cloud.js) - not in the tests (?nocloud), which mustn't write to it
@@ -859,7 +895,7 @@ if(!new URLSearchParams(location.search).has('nocloud')&&!navigator.webdriver)cl
  $('acctReset').onclick=()=>{if(!em())return say('Type your email first');busy(()=>cloud.resetPassword(em()),'Sent - check your email for a link to a new password')}
 }
 // (for tests and the console: the game, the renderer, the settings, the network)
-window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov,map3d,SHOP,cloud,shopPress,shopPaint}
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,wastedState:()=>wasted,wastedEnd,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov,map3d,SHOP,cloud,shopPress,shopPaint}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()

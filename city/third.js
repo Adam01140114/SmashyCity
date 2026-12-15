@@ -427,7 +427,8 @@ void main(){
   const crew=new Set
   for(const q of g.players||[]){
    const w=q.walker,bike=q.car&&(q.car.p.cls==='bike'||q.car.p.kind==='jetski')?q.car:null,b=w||bike
-   if(!b||q.out)continue
+   // (out - but your body stays where you fell while the death camera's on it: dead)
+   if(!b||q.out&&this.dead!==q.idx)continue
    const key=q.idx+'|'+q.ch+'|'+q.pal;crew.add(key)
    let f=this.fighters.get(key);if(!f){f=fighter(q.ch,q.pal);f.group.scale.setScalar(1.15);this.fighters.set(key,f);this.scene.add(f.group)}
    // (swimming: on the water's moving surface - waveAt - lying forward in it doing the crawl as you go, rolling side
@@ -623,6 +624,21 @@ void main(){
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
   gl.render(this.scene,cam)
   this.effects(g,view,a,t,view.reduce)
+ }
+ // the death camera (main.js wasted): low round where you died, swinging slowly round and drawing back and up,
+ // looking down at you (k: seconds since). The page turns it black and white; the WASTED text is over it.
+ deathCam(g,view,p,t,k){
+  const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
+  ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=150
+  this.sync(g,t,p);this.cut.uCut.value=0
+  const cam=this.cams[i],base=this.gnd(p.x,p.y)+(p.z||0),e=1-Math.exp(-k*.55)
+  const ang=p.a0+k*.32,r=3.4+e*6.5,h=1.1+e*5.2
+  cam.position.set(p.x+Math.sin(ang)*r,base+h,-(p.y+Math.cos(ang)*r));cam.lookAt(p.x,base+.45,-p.y)
+  cam.aspect=view.w/view.h;cam.fov=48;cam.updateProjectionMatrix()
+  const gl=this.gl,H=this.canvas.height
+  gl.setScissorTest(true);gl.setViewport(view.x0||0,H-(view.y0||0)-view.h,view.w,view.h);gl.setScissor(view.x0||0,H-(view.y0||0)-view.h,view.w,view.h)
+  gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
+  gl.render(this.scene,cam)
  }
  // is b (a car, or you on foot) hidden from the driving camera - behind a building or a tree, under a deck, a roof or
  // a garage's level, behind a hill? Rays toward the camera (D) from five points on it (its middle, its ends, its
