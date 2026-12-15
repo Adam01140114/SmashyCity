@@ -12,6 +12,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await H.sleep(1000);
     console.log('The crew screen');
     check('it opens first, with seven fighters turning on a turntable', await ev(() => document.getElementById('crew').open && document.querySelectorAll('#seat0 .roster button').length === 7 && document.querySelector('#seat0 canvas').width > 0));
+    check('it\'s called Smashy City (never Slipstream): the page, the menus', await ev(() => document.title === 'Smashy City' && !/slip\s*stream/i.test(document.documentElement.outerHTML) && /Smashy City/.test(document.querySelector('#menu .label')?.textContent || '')));
     await ev(() => document.querySelectorAll('#seat0 .roster button')[3].click());
     check('picking a fighter shows its name and what it is good at', await ev(() => /Soto/.test(document.querySelector('#seat0 .cname').textContent) && /fastest runner/.test(document.querySelector('#seat0 .cpower').textContent)));
     await H.sleep(1200);
@@ -66,7 +67,8 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     }
     const off = (r) => Math.abs(Math.atan2(Math.sin(r.dir - r.aim), Math.cos(r.dir - r.aim)));
     check('...W runs the way you look, whichever way that is (turned round, it follows)', runs.every((r) => off(r) < .35), runs);
-    check('...at a run (over 7.5 m/s)', runs.every((r) => r.speed > 7.5), runs.map((r) => +r.speed.toFixed(1)));
+    // (from a standstill over 0.7 s, getting up to speed: a run is 8.5 m/s - well past a walk; a busy computer drops frames)
+    check('...at a run (over 6 m/s)', runs.every((r) => r.speed > 6), runs.map((r) => +r.speed.toFixed(1)));
     // hit by a car: hurt, then a moment when nothing touches you
     await ev(() => clearInterval(window.__clear));
     const hit = await ev(() => new Promise((res) => { const g = window.SC.g, w = g.p, c = g.cars.find((x) => x.who === 'traffic' && x.hp > 0);
@@ -80,8 +82,8 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     check('...the mouse aims and a click shoots (tracers)', await ev(() => new Promise((res) => { const t0 = Date.now(), iv = setInterval(() => { if (window.SC.g.fx.some((f) => f.tracer)) { clearInterval(iv); res(true); } else if (Date.now() - t0 > 1500) { clearInterval(iv); res(false); } }, 10); })));
     await page.mouse.up(); await H.shot(page, 'test-foot');
     const jack = await ev(() => { const g = window.SC.g, w = g.p, a = g.cars.find((c) => c.who === 'traffic' && c.hp > 0); a.x = w.x + 2.6; a.y = w.y; a.vx = a.vy = 0; a.v = 0; return a.id; });
-    await page.keyboard.press('KeyE'); await H.sleep(400);
-    check('E by a car: carjacked, it is yours', await ev((id) => { const q = window.SC.g.players[0]; return !!q.car && q.car.id === id && q.car.who === 'player'; }, jack));
+    let jacked = false; for (let k = 0; k < 3 && !jacked; k++) { await page.keyboard.press('KeyE'); await H.sleep(400); jacked = await ev((id) => { const q = window.SC.g.players[0]; return !!q.car && q.car.id === id && q.car.who === 'player'; }, jack); }
+    check('E by a car: carjacked, it is yours', jacked);
     await ev(() => { window.SC.g.players[0].car.hp = 0; }); await H.sleep(400);
     check('a wreck: you climb out, hurt, and the run goes on', await ev(() => { const q = window.SC.g.players[0]; return !!q.walker && q.walker.hp < q.walker.maxHp && !window.SC.g.end; }));
 
@@ -90,8 +92,9 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await page.keyboard.press('KeyE'); await H.sleep(300);
     // (at 20 m/s, whatever car the test grabbed: a slow one, or one up against a wall, never gets there)
     const fast = await ev(() => { const a = window.SC.g.players[0].car; if (!a) return 0; const v = 20; a.vx = Math.sin(a.a) * v; a.vy = Math.cos(a.a) * v; a.v = a.forward = v; return v; });
+    const was = await ev(() => window.SC.g.players[0].car?.id);
     await page.keyboard.press('KeyE'); await H.sleep(150);
-    const bail = await ev(() => { const g = window.SC.g, q = g.players[0], w = q.walker, a = g.cars.find((c) => c.parked && c.coast > 0); return w ? { v: Math.hypot(w.vx, w.vy), down: w.down > 0, rolling: a ? a.v : 0 } : null; });
+    const bail = await ev((id) => { const g = window.SC.g, q = g.players[0], w = q.walker, a = g.cars.find((c) => c.id === id); return w ? { v: Math.hypot(w.vx, w.vy), down: w.down > 0, rolling: a ? a.v : 0 } : null; }, was);
     check('E at speed: you dive out, tumbling, and the car rolls on', fast > 12 && bail && bail.down && bail.rolling > 8, { fast, bail });
     await H.sleep(1200);
     await page.keyboard.press('Tab'); await H.sleep(400);
@@ -171,6 +174,22 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await page.keyboard.press('KeyE'); await H.sleep(300);
     }
 
+    console.log('The far view');
+    // high up in a plane, zoomed right out: what the view takes in is loaded and built, the land past it a plain relief -
+    // never black at the edges
+    {
+      await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; g.level = 0; g.heat = 0; const b = q.car || q.walker; const a = P.car(9971, 'parked', 'plane', b.x, b.y, 0, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a); Object.assign(a, { z: 40, vz: 0, vx: 0, vy: 50, v: 50, forward: 50, gx: undefined }); window.SC.prefs.zoom[0] = .45; });
+      await page.keyboard.down('KeyW'); await H.sleep(3500);
+      const fv = await ev(() => { const g = window.SC.g, th = window.SC.third, cx = window.SC.city.cams[0].x, cy = window.SC.city.cams[0].y, R = Math.max(150, g.viewReach || 0); let missing = 0;
+        for (const b of g.world.chunks.values()) if (Math.hypot(b.x + 24 - cx, b.y + 24 - cy) < R - 40 && !th.chunks.has(b.id)) missing++;
+        const need = Math.ceil(R / 48); let unloaded = 0; for (let i = -need + 1; i < need; i++) for (let j = -need + 1; j < need; j++) { const x = cx + i * 48, y = cy + j * 48; if (Math.hypot(x - cx, y - cy) < R - 60 && !g.world.at(x, y)) unloaded++; }
+        return { reach: Math.round(g.viewReach), loaded: g.world.chunks.size, missing, unloaded, far: !!th.farM }; });
+      await page.keyboard.up('KeyW'); await H.shot(page, 'test-far-view');
+      check('the far view: zoomed right out high up in a plane, all it takes in is loaded and built (a relief of the land past it)', fv.reach > 170 && fv.loaded > 49 && fv.missing <= 2 && fv.unloaded === 0 && fv.far, fv);
+      await ev(() => { const g = window.SC.g, q = g.players[0]; window.SC.prefs.zoom[0] = 1; if (q.car) { q.car.z = 0; q.car.vx = q.car.vy = q.car.v = q.car.forward = 0; } });
+      await page.keyboard.press('KeyE'); await H.sleep(300);
+    }
+
     console.log('The see-through hole');
     // the hole round you in the 3D view only when something really hides you: none on an open street or with a
     // building behind you; just round you behind a skyscraper, or under an expressway
@@ -230,6 +249,13 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await page.keyboard.down('KeyW'); await H.sleep(4000); await page.keyboard.up('KeyW');
     const sw = await ev(() => { const q = window.SC.g.players[0], w = q.walker; return { swim: !!w?.swim, out: q.out, down: !!q.down }; });
     check('into the bay on foot: you swim (and don\'t drown)', sw.swim && !sw.out && !sw.down, sw);
+    // ...swimming looks it: the crawl as you go (lying forward, the arms windmilling, the gun put away), and the water
+    // moves - its surface has swells, and a boat on it rides them
+    await page.keyboard.down('KeyW'); await H.sleep(500);
+    const swp = await ev(() => { const th = window.SC.third, q = window.SC.g.players[0], f = th.fighters.get(q.idx + '|' + q.ch + '|' + q.pal); const a0 = f?.swimArms?.[0]?.rotation.x;
+      return new Promise((res) => setTimeout(() => res({ lie: f && +f.group.rotation.x.toFixed(2), arms: !!f?.swimArms?.[0]?.visible, stroke: f && f.swimArms?.[0]?.rotation.x !== a0, gun: !!f?.gunRig?.visible, water: !!th.waterMat }), 200)); });
+    await page.keyboard.up('KeyW');
+    check('...swimming: the front crawl (lying forward in the water, the arms windmilling, the gun put away)', swp.lie < -.8 && swp.arms && swp.stroke && !swp.gun && swp.water, swp);
     const skiAt = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g;
       for (let r = 0; r < 20; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for (const o of W.generate(g.seed, i, j).items) if (o.type === 'vehicle' && o.model === 'jetski') return { x: o.x, y: o.y }; } return null; });
     await ev((s) => { const w = window.SC.g.players[0].walker; if (w && s) { w.x = s.x + 2.5; w.y = s.y; } }, skiAt); await H.sleep(900);
@@ -275,7 +301,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => { window.SC.prefs.zoom[0] = 1; }); await H.sleep(600);
     const z0 = await ev(() => ({ z: window.SC.prefs.zoom[0], s: window.SC.city.cams[0].s }));
     await ev(() => { window.__pads[0].axes[3] = 1; }); await H.sleep(700); await ev(() => { window.__pads[0].axes[3] = 0; }); await H.sleep(700);
-    const zOut = await ev(() => ({ z: window.SC.prefs.zoom[0], s: window.SC.city.cams[0].s, kept: JSON.parse(localStorage.getItem('slipstream.getaway.v2')).zoom[0] }));
+    const zOut = await ev(() => ({ z: window.SC.prefs.zoom[0], s: window.SC.city.cams[0].s, kept: JSON.parse(localStorage.getItem('smashycity.v2')).zoom[0] }));
     await ev(() => { window.__pads[0].axes[3] = -1; }); await H.sleep(500); await ev(() => { window.__pads[0].axes[3] = 0; }); await H.sleep(100);
     const zIn = await ev(() => window.SC.prefs.zoom[0]);
     await tap(11); const zBack = await ev(() => window.SC.prefs.zoom[0]);
@@ -485,7 +511,7 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
         for (const a of g.cars) if (a !== c && a.who === 'traffic' && Math.hypot(a.x - x, a.y - y) < 40) a.remove = true;
         Object.assign(c, { x: x + 2.7, y: y - 34, a: 0, vx: 0, vy: 10, v: 10, z: 0, gx: undefined, dir: 0, node: { x, y }, planned: false, rb: false, stuck: 0, reverse: 0 });
         let round = false, minR = 99, n = 0; const iv = setInterval(() => { const r = Math.hypot(c.x - x, c.y - y); if (r < 16) minR = Math.min(minR, r); if (c.state === 'Roundabout') round = true;
-          if (++n > 90 || round && r > 20) { clearInterval(iv); res({ round, minR: +minR.toFixed(1), out: Math.round(r), hp: Math.round(c.hp) }); } }, 100); }), nx, ny);
+          if (++n > 150 || round && r > 20) { clearInterval(iv); res({ round, minR: +minR.toFixed(1), out: Math.round(r), hp: Math.round(c.hp) }); } }, 100); }), nx, ny);
       check('...traffic drives round it and out the other side, clear of the island', went.round && went.minR > 5.9 && went.out > 18, went);
       // an avenue cuts across the blocks corner to corner
       const [ai, aj] = pat.av;

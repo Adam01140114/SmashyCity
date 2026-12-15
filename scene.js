@@ -82,7 +82,7 @@ export class Scene{
     if(!bumper)this.player(g,elevated);
     else this.hood(g);
     c.restore();
-    // Slipstream on the edges of the lens
+    // speed lines on the edges of the lens
     if(speed>.33&&!still){
       c.lineWidth=.0016*H;
       for(let j=0;j<56;j++){

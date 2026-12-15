@@ -30,6 +30,39 @@ export function pose(m,phase,moving){
  if(m.tail)m.tail.rotation.y=moving?s*.18:0
  if(m.wings){const a=moving?.15+Math.abs(s)*.25:.1;m.wings[0].rotation.z=-a;m.wings[1].rotation.z=a}
 }
+// swimming (walker.js w.swim). Swimming along: the front crawl - lying forward in the water (third.js tips the body),
+// each arm reaching out past the head, pulling down under the water to the hip and swinging back over it, the two
+// half a stroke apart; the body rolling side to side with the stroke; the feet kicking fast. Still: treading water -
+// upright to the shoulders, the arms out to the sides sculling, a bob. The gun's put away (its arm is hidden) while
+// you swim; unswim puts it all back.
+export function swimPose(m,moving,t){
+ if(!m.swimming){
+  m.swimming=true
+  if(m.gunRig)m.gunRig.visible=false;if(m.off?.gunRig)m.off.gunRig.visible=false
+  if(!m.swimArms){
+   const paw=m.gunRig?.children.find(c=>c.isMesh&&c.geometry?.type==='SphereGeometry')?.material||mat(0x8a5a2a)
+   m.swimArms=[1,-1].map(side=>{const g=new T.Group;g.position.set(side*.3,.92,-.08)
+    const arm=new T.Mesh(new T.CylinderGeometry(.07,.08,.58,8).translate(0,.29,0),paw),hand=new T.Mesh(new T.SphereGeometry(.1,10,8),paw);hand.position.y=.62
+    g.add(arm,hand);m.body.add(g);return g})
+  }
+  for(const g of m.swimArms)g.visible=true
+ }
+ const k=t*7.5
+ m.swimArms.forEach((g,i)=>{
+  if(moving){g.rotation.set(-(k+i*Math.PI),0,0)}
+  else{const sc=Math.sin(t*3.2+i*Math.PI)*.35;g.rotation.set(-1.25+sc*.5,0,(i?1:-1)*(1.15+sc))}
+ })
+ if(m.body){m.body.position.y=0;m.body.rotation.y=moving?Math.sin(k)*.32:0}
+ ;(m.feet||[]).forEach((f,i)=>{f.position.z=m.base[i]+(moving?.08:0);f.position.y=.09+Math.sin(t*(moving?16:5)+i*Math.PI)*(moving?.1:.05)})
+ if(m.tail)m.tail.rotation.y=Math.sin(t*(moving?8:3))*.25
+}
+export function unswim(m){
+ if(!m.swimming)return
+ m.swimming=false
+ if(m.gunRig)m.gunRig.visible=true;if(m.off?.gunRig)m.off.gunRig.visible=true
+ for(const g of m.swimArms||[])g.visible=false
+ if(m.body)m.body.rotation.y=0
+}
 // ---------------------------------------------------------------- the turntable
 export class Turntable{
  constructor(el){

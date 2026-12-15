@@ -67,6 +67,13 @@ Bluewater Bay, lakes, oceans.
 - A fifth driving camera, Behind (C / right click / the camera button cycles to it): the 3D view's perspective camera
   low behind the car looking up the road, swinging round after it on turns, further back and wider with speed; boats
   and aircraft further back (third.js chase). Only in the 3D view; the right stick's zoom moves it in and out.
+- No black at the edges zoomed right out up in a plane: the world loads as far as the views see (World.stream R from
+  g.viewReach, 3-7 chunks), the 3D view builds that far, and a plain coloured relief of the land lies under it all
+  (third.js far).
+- The water moves (third.js waterOf): swells rolling through - big out on the ocean, whitecaps on their crests -
+  a chop of ripples and sun glints; boats and jet skis ride the swell, swimmers bob on it. (Its blending leaves the
+  canvas alpha alone: an alpha under 1 shows the 2D canvas under the 3D one - it swallowed a swimmer.)
+- Swimming has its own animation (crew.js swimPose): the front crawl as you go, treading water when you don't.
 
 ## How each piece ships
 World generation + 2D tiles + 3D + map colors, tests in tools/game.test.js, screenshots looked at, pushed to main

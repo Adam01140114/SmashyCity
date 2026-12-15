@@ -16,10 +16,12 @@ const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 // the driving view: 3D (city/third.js drive - PROGRESS-LOOP.md), or the classic 2D painter (Settings, or ?view3d=0)
 const VIEW3D=new URLSearchParams(location.search).get('view3d')
-const key='slipstream.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
+// (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
+//  kept them under before it was Smashy City)
+const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
  assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{},
  chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1]}
-try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
+try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
 if(!Object.hasOwn(pace,prefs.mode))prefs.mode='Classic'
 prefs.view=prefs.view%POVS.length;prefs.players=prefs.players===2?2:1

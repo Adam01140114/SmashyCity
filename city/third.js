@@ -13,10 +13,10 @@ const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canv
  for(const r of [14,30]){c.beginPath();for(let k=0;k<=12;k++){const a=k/12*6.283;c.lineTo(64+Math.cos(a)*r*(1+.2*Math.sin(k*3)),64+Math.sin(a)*r)}c.stroke()}
  return new window.THREE.CanvasTexture(el)})())
 import {ground} from './ground.js'
-import {fighter,pose,officer,k9} from './crew.js'
-import {B as CHUNK} from './world.js'
+import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
+import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
 import {light} from './roads.js'
-import {grid,ground as groundAt,TERRAIN} from './terrain.js'
+import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
 const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')==='debug'
@@ -63,6 +63,18 @@ function glowOf(key){
 }
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
 const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
+// the far relief's colours (far): water, then each kind of place, the streets round a chunk's edge darker
+const FAR_WATER=new Set(['Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
+function farColour(seed,z,i,j,edge){
+ if(z==='Open ocean')return edge?'#e8d29a':'#2fa0cf'
+ if(z==='Lava river')return '#ff6a2a'
+ if(z==='Chocolate river')return '#7a4a2a'
+ if(z==='Frozen lake'||z==='Frozen river')return '#cfe8f2'
+ if(FAR_WATER.has(z))return edge?'#6b7080':'#3fb3d6'
+ if(edge)return '#6c6e7b'
+ const bio=biomeAt(seed,i,j)
+ return {desert:'#e9c98f',snow:'#eef3f7',volcano:'#5a4646',candy:'#f2b2cf',military:'#8a9070',medieval:'#7fae5f',windmill:'#9ccf6a'}[bio]||(['Orchards','Pine forest','The Heights','Fields'].includes(z)?'#6fae5a':z==='Dry lake'||z==='Airport'?'#d8c08a':'#9aa0ab')
+}
 const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch']
 // ---------------------------------------------------------------- the view
 export class Third{
@@ -104,7 +116,7 @@ export class Third{
  // the ground's height at (x, y) - city/terrain.js; everything in the 3D view stands on it
  gnd(x,y){return this.seed==null?0:groundAt(this.seed,x,y)}
  resize(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.gl.setSize(w,h,false)}if(this.over.width!==w||this.over.height!==h){this.over.width=w;this.over.height=h}}
- clear(){this.gl.setScissorTest(false);this.gl.clear(true,true,true);this.overC.clearRect(0,0,this.over.width,this.over.height)}
+ clear(){this.reachV=[];this.gl.setScissorTest(false);this.gl.clear(true,true,true);this.overC.clearRect(0,0,this.over.width,this.over.height)}
  // the driving view's screen effects, over its part of the screen (as scene.js draws them in 2D): snow falling in the
  // snow, the red flash round the edge when you're hit
  effects(g,view,b,t,reduce){
@@ -132,6 +144,7 @@ export class Third{
   if(e){this.scene.remove(e.group);e.items?.geometry.dispose();e.group.traverse(o=>{if(o!==e.items&&o.geometry&&o.geometry!==this.cashGeo)o.geometry.dispose()})}
   const group=new T.Group
   group.add(this.groundOf(b))
+  const wm=this.waterOf(b);if(wm)group.add(wm)
   const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
   for(const o of b.items){
    if(o.gone||o.type==='vehicle'||o.type==='coin'||o.type==='repair')continue
@@ -264,20 +277,102 @@ export class Third{
  }
  // turn it: to angle `spin`, whirling (the disc shows) when it's going fast
  spinRotor(r,spin){const was=r.userData.last??spin;r.userData.blades.rotation.y=-spin;r.userData.disc.visible=Math.abs(spin-was)>.08;r.userData.last=spin}
- sync(g,t){
+ // the water's moving surface (over the painted water of a chunk - the bay, a lake, the ocean, a river): long swells
+ // rolling through (out on the open ocean bigger, whitecaps on their crests), a chop of small ripples and the sun
+ // glinting off them. It only lightens the crests and shades the troughs, so the water keeps its own colour (a
+ // chocolate river stays chocolate). Boats, jet skis and swimmers ride it (waveAt: the same swell).
+ waveAmp(x,y){
+  const oi=Math.floor(x/OCEAN),oj=Math.floor(y/OCEAN)
+  if(!this.seed&&this.seed!==0||!ocean(this.seed,oi,oj))return .1
+  const d=Math.min(x-oi*OCEAN,(oi+1)*OCEAN-x,y-oj*OCEAN,(oj+1)*OCEAN-y),k=Math.min(1,Math.max(0,(d-14)/56))
+  return .1+.45*k*k*(3-2*k)
+ }
+ waveAt(x,y,t){
+  const h=.5*Math.sin(.11*x+.07*y+1.3*t)+.3*Math.sin(-.05*x+.13*y+1.7*t+1)+.2*Math.sin(.17*x-.09*y+2.3*t)
+  return .04+this.waveAmp(x,y)*(h+1)*.5
+ }
+ waterOf(b){
+  const w=this.world;if(!w)return null
+  const n=24,c=CHUNK/n,pos=[],wet=[],amp=[],idx=[];let any=false
+  for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
+   const x=b.x+k*c,y=b.y+a*c,s=w.surface(x,y),on=s==='water'
+   if(on)any=true
+   pos.push(x,this.gnd(x,y),-y);wet.push(on?1:0);amp.push(this.waveAmp(x,y))
+  }
+  if(!any)return null
+  for(let a=0;a<n;a++)for(let k=0;k<n;k++){const i=a*(n+1)+k;idx.push(i,i+1,i+n+2,i,i+n+2,i+n+1)}
+  const geo=new T.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('wet',new T.Float32BufferAttribute(wet,1));geo.setAttribute('amp',new T.Float32BufferAttribute(amp,1))
+  if(!this.waterMat){
+   // (blended over what's there without touching the canvas's own alpha: it's see-through to the 2D view under it,
+   //  and an alpha under 1 would show that - a swimmer vanished into it)
+   this.waterMat=new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{uT:{value:0}}]),
+    vertexShader:`uniform float uT;attribute float wet;attribute float amp;varying float vWet;varying float vH;varying float vAmp;varying vec2 vP;
+#include <fog_pars_vertex>
+void main(){vec3 pos=position;vec2 p=vec2(position.x,-position.z);
+ float h=.5*sin(.11*p.x+.07*p.y+1.3*uT)+.3*sin(-.05*p.x+.13*p.y+1.7*uT+1.)+.2*sin(.17*p.x-.09*p.y+2.3*uT);
+ pos.y+=(.04+amp*(h+1.)*.5)*wet;vH=h;vP=p;vWet=wet;vAmp=amp;
+ vec4 mvPosition=modelViewMatrix*vec4(pos,1.);gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+    fragmentShader:`uniform float uT;varying float vWet;varying float vH;varying float vAmp;varying vec2 vP;
+#include <common>
+#include <fog_pars_fragment>
+void main(){
+ if(vWet<.03)discard;
+ float oc=clamp((vAmp-.1)/.45,0.,1.);
+ float r=sin(vP.x*.9+uT*1.6+sin(vP.y*.45+uT*.7)*2.2)*sin(vP.y*.8-uT*1.3+sin(vP.x*.37)*2.);
+ float r2=sin((vP.x+vP.y)*1.7-uT*2.4)*sin((vP.x-vP.y)*1.3+uT*1.9);
+ float glint=smoothstep(.8,1.,r*.6+r2*.4+vH*.12);
+ float crest=smoothstep(.35,1.,vH),trough=smoothstep(-.25,-1.,vH);
+ float foam=oc*smoothstep(.8,.97,vH+r2*.1);
+ vec3 col=mix(vec3(0.,.06,.16),vec3(1.),clamp(crest*.6+glint+foam,0.,1.));
+ float a=(trough*.2*(.45+oc)+crest*.16*(.45+oc)+glint*.42+foam*.55+.03)*smoothstep(.03,.6,vWet);
+ gl_FragColor=vec4(col,clamp(a,0.,.78));
+#include <encodings_fragment>
+#include <fog_fragment>
+}`})
+  }
+  return new T.Mesh(geo,this.waterMat)
+ }
+ // the land past the chunks built round you, as a plain relief: each spot its kind of place's colour (water blue, the
+ // desert sand, the snow white, the city grey...), at the terrain's height but a metre and a half under it - so the real
+ // ground always covers it - lit as the chunks are. It's what you see at the very edge zoomed right out up in a plane,
+ // or while the next chunks are still being built: never black. Rebuilt round you every 200 m.
+ far(g,cx,cy){
+  const seed=g.world.seed,F=this.farM
+  if(F&&F.userData.seed===seed&&Math.hypot(cx-F.userData.cx,cy-F.userData.cy)<200)return
+  const N=80,C=16,A=N*C,x0=Math.round((cx-A/2)/C)*C,y0=Math.round((cy-A/2)/C)*C,hs=new Float32Array((N+1)*(N+1)),pos=[],col=[],idx=[],c=new T.Color
+  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++)hs[a*(N+1)+k]=height(seed,x0+k*C,y0+a*C)
+  const H=(a,k)=>hs[Math.max(0,Math.min(N,a))*(N+1)+Math.max(0,Math.min(N,k))]
+  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
+   const x=x0+k*C,y=y0+a*C,i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),u=x-i*CHUNK,v=y-j*CHUNK,edge=Math.min(u,v,CHUNK-u,CHUNK-v)<7
+   pos.push(x,H(a,k)-1.5,-y)
+   c.set(farColour(seed,z,i,j,edge)).convertSRGBToLinear()
+   const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
+   col.push(c.r*lit,c.g*lit,c.b*lit)
+  }
+  for(let a=0;a<N;a++)for(let k=0;k<N;k++){const i=a*(N+1)+k;idx.push(i,i+1,i+N+2,i,i+N+2,i+N+1)}
+  const geo=new T.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
+  if(F){F.geometry.dispose();F.geometry=geo}else{this.farM=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(this.farM)}
+  this.farM.userData={seed,cx,cy}
+ }
+ sync(g,t,f=g.p,reach=150){
+  this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
   for(const e of this.chunks.values())for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.spin
   this.marks(g,t)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
-  // (the ones within ~70 m straight away, farther ones three a frame; past 150 m the fog hides them anyway)
-  const want=new Set,f=g.p;let built=0
-  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const [,e] of this.chunks)this.scene.remove(e.group);this.chunks.clear()}
+  // (the ones within ~70 m straight away, farther ones four a frame; out to what the view takes in - reach: 150 m at
+  //  least, past that the fog hides them in the views that have it - and the far relief under it all: far)
+  const want=new Set,R=Math.max(150,reach);let built=0
+  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const [,e] of this.chunks)this.scene.remove(e.group);this.chunks.clear();if(this.farM){this.scene.remove(this.farM);this.farM=null}}
+  this.far(g,f.x,f.y)
   for(const b of g.world.chunks.values()){
-   const d=Math.hypot(b.x+CHUNK/2-f.x,b.y+CHUNK/2-f.y);if(d>150)continue
+   const d=Math.hypot(b.x+CHUNK/2-f.x,b.y+CHUNK/2-f.y);if(d>R)continue
    want.add(b.id)
    const e=this.chunks.get(b.id)
    if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ch.position.x)*.12}continue}
-   if(e&&d>70&&built>=3)continue
-   if(!e&&d>70&&built>=3)continue
+   if(e&&d>70&&built>=4)continue
+   if(!e&&d>70&&built>=4)continue
    this.chunk(b);built++
   }
   for(const [id,e] of this.chunks)if(!want.has(id)){this.scene.remove(e.group);e.items.geometry.dispose();this.chunks.delete(id)}
@@ -288,6 +383,12 @@ export class Third{
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
    m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set((a.pitch||0)+(a.tpitch||0),-a.a,(a.flip||0)-(a.lean||0)*.8+(a.troll||0))
+   // (a boat or a jet ski on the water: up and down on the swell, its nose and its sides tipped with it)
+   if(a.p.cls==='boat'&&a.surface==='water'&&a.hp>0&&!(a.z<-.05)){
+    const s=Math.sin(a.a),c=Math.cos(a.a),L=a.p.l*.5,W=a.p.w*.5,h0=this.waveAt(a.x,a.y,t)
+    m.position.y+=h0;m.rotation.x+=Math.atan2(this.waveAt(a.x+s*L,a.y+c*L,t)-this.waveAt(a.x-s*L,a.y-c*L,t),2*L)
+    m.rotation.z+=Math.atan2(this.waveAt(a.x+c*W,a.y-s*W,t)-this.waveAt(a.x-c*W,a.y+s*W,t),2*W)
+   }
    if(m.userData.rotor)this.spinRotor(m.userData.rotor,a.rotor??((a.z>.2||a.v>.5)?t*32:0))
    if(m.userData.prop)m.userData.prop.rotation.z=a.prop??t*(a.v>.5?40:0)
    if(a.glass>0&&a.p.cls==='car'){
@@ -323,10 +424,19 @@ export class Third{
    if(!b||q.out)continue
    const key=q.idx+'|'+q.ch+'|'+q.pal;crew.add(key)
    let f=this.fighters.get(key);if(!f){f=fighter(q.ch,q.pal);f.group.scale.setScalar(1.15);this.fighters.set(key,f);this.scene.add(f.group)}
-   // (swimming: up to the shoulders in it - the ground plane is the water's surface)
-   f.group.position.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+(bike?.55:0)-(w&&w.swim?.95-.05*Math.sin(t*4):0),-b.y);f.group.rotation.set(0,-b.a,0)
-   if(w&&w.down>0)f.group.rotation.z=1.2*Math.sin(Math.min(1,w.down*2)*Math.PI/2)
-   pose(f,w?w.phase:0,!!w&&w.moving)
+   // (swimming: on the water's moving surface - waveAt - lying forward in it doing the crawl as you go, rolling side
+   //  to side; upright to the shoulders, bobbing, treading water when you don't - crew.js swimPose)
+   f.group.rotation.order='YXZ'
+   if(w&&w.swim){
+    const go=w.moving,top=this.gnd(b.x,b.y)+this.waveAt(b.x,b.y,t)
+    f.group.position.set(b.x,top-(go?.5:.88-.05*Math.sin(t*4)),-b.y);f.group.rotation.set(go?-1.12:-.1,-b.a,0)
+    swimPose(f,go,t)
+   }else{
+    unswim(f)
+    f.group.position.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+(bike?.55:0),-b.y);f.group.rotation.set(0,-b.a,0)
+    if(w&&w.down>0)f.group.rotation.z=1.2*Math.sin(Math.min(1,w.down*2)*Math.PI/2)
+    pose(f,w?w.phase:0,!!w&&w.moving)
+   }
    // a parachute over them (out of an aircraft up high: city/walker.js)
    const chute=!!(w&&w.chute&&w.z>0)
    if(chute&&!f.chute){
@@ -417,11 +527,15 @@ export class Third{
  // hills, bridges, tunnels and stacked roads can be drawn right.
  drive(g,view,cam2,t){
   const i=view.i||0,x0=view.x0||0,y0=view.y0||0;(this.rects||(this.rects=[]))[i]={x0,y0,w:view.w,h:view.h}
-  this.sync(g,t)
   const cam=(this.ortho||(this.ortho=[]))[i]||(this.ortho[i]=new T.OrthographicCamera(-1,1,1,-1,1,1200)),s=cam2.s
   const el=Math.asin(Math.min(.99,cam2.k||.666)),D=400,P=new T.Vector3(cam2.x,0,-cam2.y)
   cam.position.set(P.x+V*Math.cos(el)*D,Math.sin(el)*D,P.z+U*Math.cos(el)*D);cam.up.set(0,1,0);cam.lookAt(P)
   cam.left=-(cam2.ox-x0)/s;cam.right=(x0+view.w-cam2.ox)/s;cam.top=(cam2.oy-y0)/s;cam.bottom=-(y0+view.h-cam2.oy)/s;cam.updateProjectionMatrix()
+  // how far out the view sees on the ground (its corners - the up-down of the screen is the ground squashed by
+  // sin(el)), plus a chunk: the chunks to have built - and loaded (g.viewReach: game.js streams that far)
+  const reach=Math.hypot(Math.max(-cam.left,cam.right),Math.max(cam.top,-cam.bottom)/Math.sin(el))+CHUNK*.6
+  ;(this.reachV||(this.reachV=[]))[i]=reach;g.viewReach=Math.max(...this.reachV.filter(Boolean))
+  this.sync(g,t,{x:cam2.x,y:cam2.y},reach)
   const b=view.q&&(view.q.car||view.q.walker)
   // the see-through hole round you: only while something really hides you from the camera (hidden: a building, a
   // tree, a deck or a roof over you, a hill), just big enough for you, swelling in and shrinking away
@@ -450,6 +564,7 @@ export class Third{
  chase(g,view,q,t,zoom=1){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
+  ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=Math.max(...this.reachV.filter(Boolean))
   this.sync(g,t);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
   const turnTo=(x,y)=>((y-x+Math.PI)%TAU+TAU)%TAU-Math.PI
@@ -533,16 +648,18 @@ export class Third{
  render(g,view,q,look,t,dt){
   const w=q.walker;if(!w)return
   ;(this.rects||(this.rects=[]))[view.i||0]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
+  ;(this.reachV||(this.reachV=[]))[view.i||0]=150;g.viewReach=Math.max(...this.reachV.filter(Boolean))
   this.sync(g,t)
   this.pinBeam(view.nav?.target);this.cut.uCut.value=0
   const cam=this.cams[view.i||0],yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
   const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw))
   // (under a parachute: further back and a little higher, to see the canopy over you and the ground coming up)
-  const chute=!!(w.chute&&w.z>0)
-  const pivot=new T.Vector3(w.x,this.gnd(w.x,w.y)+(w.z||0)+1.9+(w.down>0?.8:chute?1.6:0),-w.y)
+  // (swimming: lower down and a little further back - you're lying in the water, not standing over it)
+  const chute=!!(w.chute&&w.z>0),swim=!!w.swim&&!chute
+  const pivot=new T.Vector3(w.x,this.gnd(w.x,w.y)+(w.z||0)+(swim?1.05:1.9)+(w.down>0?.8:chute?1.6:0),-w.y)
   // (inside a building - inside.js: a bit closer in, a bit over the shoulder)
-  const dist=w.down>0?5.5:chute?9:w.inside?3.3:4.4,side=w.down>0||chute?0:w.inside?.75:1.25
+  const dist=w.down>0?5.5:chute?9:w.inside?3.3:swim?5.2:4.4,side=w.down>0||chute?0:w.inside?.75:swim?.8:1.25
   const want=pivot.clone().addScaledVector(dir,-dist).addScaledVector(right,side)
   // keep the camera out of the buildings: pull it in toward the pivot
   const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)

@@ -5,8 +5,9 @@ import {drawDial} from './dial.js';
 
 const $=id=>document.getElementById(id);
 const storage={
-  read(key,initial){try{return JSON.parse(localStorage.getItem('slipstream-'+key))??initial}catch{return initial}},
-  put(key,val){try{localStorage.setItem('slipstream-'+key,JSON.stringify(val))}catch{}}
+  // (under the game's name; settings kept under the old one before it was Smashy City are read from there till saved)
+  read(key,initial){try{return JSON.parse(localStorage.getItem('smashycity-'+key)??localStorage.getItem('slip'+'stream-'+key))??initial}catch{return initial}},
+  put(key,val){try{localStorage.setItem('smashycity-'+key,JSON.stringify(val))}catch{}}
 }
 let muted=storage.read('muted',false),metric=storage.read('metric',0),view=storage.read('cam',0),high=storage.read('best',0),density=storage.read('traffic',1);
 let auto=false,scene,started=false,paused=false,dirty=true,ready=false;

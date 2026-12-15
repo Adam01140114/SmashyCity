@@ -124,7 +124,7 @@ export class Net{
    if(o.walker){o.vx=0;o.vy=0;o.v=o.moving?6:0}
   }
   for(let i=g.fx.length-1;i>=0;i--){const f=g.fx[i];f.age+=dt;if(f.age>(f.dur||1.7))g.fx.splice(i,1)}
-  g.world.stream(g.players.filter(q=>!q.out).map(q=>q.car||q.walker).filter(Boolean).concat(g.p?[g.p]:[]))
+  g.world.stream(g.players.filter(q=>!q.out).map(q=>q.car||q.walker).filter(Boolean).concat(g.p?[g.p]:[]),Math.min(7,Math.max(3,Math.ceil((g.viewReach||0)/48)+1)))
  }
  find(g,id){const own=String(id).split('/')[0],b=g.world.chunks.get(own);return b?.items.find(o=>o.id===id)}
 }

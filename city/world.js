@@ -484,16 +484,19 @@ export class World{
   }
  }
  // the chunks round one point, or round each of several (co-op: every player's surroundings)
- stream(x,y){
-  const pts=Array.isArray(x)?x:[{x,y}],cells=pts.map(p=>[floor(p.x/B),floor(p.y/B)]),key=cells.join(';')
+ // R: how many chunks out from each of them to keep loaded - 3 (7 x 7) driving about; more when the view takes in
+ // more (zoomed right out, high up in a plane: game.js viewReach)
+ stream(x,y,R=3){
+  if(Array.isArray(x)){R=y??3}     // (stream([bodies], R) or stream(x, y, R))
+  const pts=Array.isArray(x)?x:[{x,y}],cells=pts.map(p=>[floor(p.x/B),floor(p.y/B)]),key=cells.join(';')+'|'+R
   if(this.key===key)return
   this.key=key;[this.i,this.j]=cells[0]
-  for(let [k,b] of this.chunks)if(cells.every(([i,j])=>Math.abs(b.i-i)>3||Math.abs(b.j-j)>3)){
+  for(let [k,b] of this.chunks)if(cells.every(([i,j])=>Math.abs(b.i-i)>R||Math.abs(b.j-j)>R)){
    for(let o of b.items)if(!o.gone)this.place(o,true)
    this.chunks.delete(k)
    if(b.insides)for(const [id,r] of this.insides)if(r.o.owner===b.id)this.insides.delete(id)
   }
-  for(const [i,j] of cells)for(let u=i-3;u<=i+3;u++)for(let v=j-3;v<=j+3;v++){
+  for(const [i,j] of cells)for(let u=i-R;u<=i+R;u++)for(let v=j-R;v<=j+R;v++){
    if(this.chunks.has(u+','+v))continue
    let b=generate(this.seed,u,v);this.generated++;this.chunks.set(b.id,b)
    for(let o of b.items){Object.assign(o,this.changes.get(o.id));if(!o.gone)this.place(o)}

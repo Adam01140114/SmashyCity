@@ -1,5 +1,5 @@
 import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
-import {World} from './world.js'
+import {World,B} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
@@ -345,7 +345,8 @@ export class Getaway{
   for(const q of this.players)if(q.walker&&q.walker.healed>0)q.walker.healed-=h
   if(this.chain<=0)this.combo=1
   const near=this.players.filter(q=>!q.out).map(q=>q.car||q.walker)
-  w.stream(near.length?near:[this.p]);let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
+  // (as far out as the views see: viewReach, metres - third.js; 3 chunks at least, 7 at most)
+  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=w.at(p.x,p.y)?.zone||this.region
   this.parkTick()
   this.traffic.step(h)
   for(const q of this.players){
