@@ -8,6 +8,8 @@
 import {generate,B} from './world.js'
 import {U,V} from './models.js'
 const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
+// (the city's landmarks on the map, each its color: world.js landmark)
+const LMC={policehq:'#2f5fb3',firehall:'#c0392b',hospital:'#f4f6f8',school:'#c26b4a',canopy:'#e03a3a',mart:'#f2efe6',parkade:'#b8b4aa',skyscraper:'#4f8fc0',haunted:'#6a4f80',scaffold:'#f2b705'}
 const COLORS=['#ff4d4d','#ffb62d','#52eda2','#6fb7ff','#d48cff']
 export class Nav{
  constructor(){this.pins=[];this.target=null;this.route=[];this.left=0;this.next='';this.t=0;this.id=0}
@@ -134,6 +136,7 @@ export class MapScreen{
     if(L.island){c.fillStyle='#e8d29a';c.beginPath();c.arc(x+24,y+24,15,0,2*PI);c.fill()}}
    if(s>.8)for(const o of b.items){
     if(['house','shop','diner','office','depot','barn'].includes(o.type)){c.fillStyle=o.type==='office'?'#9aa3b5':'#c9c2b2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
+    else if(LMC[o.type]){c.fillStyle=LMC[o.type];c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
     else if(o.type==='pyramid'||o.type==='minipyramid'||o.type==='mesa'||o.type==='butte'||o.type==='saloon'){c.fillStyle=o.type==='saloon'?'#a4693d':o.type==='mesa'||o.type==='butte'?'#a65a36':'#b88f4f';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
     else if(o.type==='helipad'||o.type==='dock'||o.type==='strip'){c.fillStyle=o.type==='helipad'?'#c79bff':o.type==='dock'?'#a77b52':'#f4efe2';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
    }

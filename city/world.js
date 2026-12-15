@@ -96,6 +96,19 @@ function medZone(seed,i,j){
  if(mod(i,9)===0)return 'River'
  return MED[mod(hash(seed^0x3ed1,Math.floor(i/3),Math.floor(j/3))>>>12,MED.length)]
 }
+// City landmarks (PLAN-WORLD.md): about one city block in nine is a police station, a fire station, a hospital (heal
+// kits out front), a school, a gas station (smash a pump and it blows), a construction site (a tower crane,
+// scaffolding, dirt jumps) or a parking garage; downtown, a block in three is a skyscraper. Out in the hills and the
+// pine forest, now and then, a haunted house. (Never right by the start.)
+const LANDMARKS=['policehq','firehall','hospital','school','gas','construction','parkade']
+export function landmark(seed,i,j,z){
+ if(Math.abs(i+.5)<2.5&&Math.abs(j+.5)<2.5||!areas.includes(z))return null     // (the city's own areas only)
+ const h=hash(seed^0x1a4d,i,j)>>>8
+ if(z==='Downtown'&&mod(h,3)===0)return 'skyscraper'
+ if((z==='The Heights'||z==='Pine forest')&&mod(h,13)===0)return 'haunted'
+ if(z==='The Heights'||z==='Pine forest'||z==='Orchards'||z==='Dry lake'||mod(h,9)!==0)return null
+ return LANDMARKS[mod(h>>>5,LANDMARKS.length)]
+}
 // Lakes: about one 3 x 3 area in nine (never by the start, never across the bay) is open water ~120 m across:
 // a road all the way round its edge, a beach inside that, docks with boats and jet skis, sometimes an island.
 export const LAKE=3*B
@@ -141,6 +154,10 @@ const sizes={
  pyramid:[33,33,22,'stone'],minipyramid:[17,17,11,'stone'],obelisk:[1.7,1.7,9.5,'stone'],column:[1.3,1.3,5.2,'stone'],ruin:[3.2,1.6,1.2,'stone'],
  mesa:[16,13,9.5,'stone'],butte:[7,7,13,'stone'],saloon:[14,10,7.5,'stone'],watertower:[4.2,4.2,10,'wood'],barrel:[.9,.9,1.1,'wood',1],
  tent:[4.6,3.6,2.7,'leaves'],tumbleweed:[1.1,1.1,1,'leaves',1],deck:[14,2.6,.3],hitch:[3,.3,1,'wood'],well:[2.4,2.4,1.6,'stone'],
+ // the city's landmarks
+ policehq:[22,14,8,'stone'],firehall:[24,13,8.5,'stone'],hospital:[24,16,13,'stone'],school:[26,14,7.5,'stone'],canopy:[14,9,5],pump:[1,1.8,1.9,'plastic'],
+ mart:[10,9,4.6,'stone'],pricesign:[2.2,.5,7,'metal'],crane:[3,3,26,'metal'],scaffold:[14,10,12,'metal'],girders:[6,2,1,'metal'],parkade:[30,30,10,'stone'],
+ skyscraper:[22,22,60,'stone'],haunted:[16,12,11,'stone'],grave:[1,.4,1.1,'stone'],ironfence:[3,.15,1.8,'metal'],flag:[.3,.3,8,'metal'],
  // the military's
  barracks:[15,8,4.4,'stone'],hangar:[18,14,8,'stone'],watchtower:[3.2,3.2,8,'wood'],tank:[7.4,3.8,2.8,'metal'],solar:[6.4,2.4,1.5,'glass'],sandbag:[3.2,1.1,1.1,'leaves'],target:[1.6,.4,2.2,'wood'],mesh:[3,.15,2.3,'metal'],loco:[3.6,14,4.4,'metal'],flatcar:[3.2,12,2.4,'metal'],
  // the medieval's
@@ -362,6 +379,10 @@ export function generate(seed,i,j){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}
   for(let k=0;k<3;k++)for(let m=0;m<2;m++)add('oak',12+k*5,31+m*5)
+ }else if(rural&&landmark(seed,i,j,z)==='haunted'){
+  // the haunted house: the dark mansion, a graveyard out front behind an iron fence, dead trees
+  add('haunted',24,28);for(let k=0;k<5;k++)add('grave',11+k*2.3,15.5+(k%2)*1.5);for(let k=0;k<3;k++)add('grave',31+k*2.4,15+(k%2)*1.4)
+  for(const u of [12,18,30,36])add('ironfence',u,10);add('deadtree',10,37);add('deadtree',38,38)
  }else if(rural){
   // (the dry lake keeps a strip down the middle clear: its airstrip, a plane parked on it now and then)
   const strip=z==='Dry lake',pad=!strip&&r()<.3
@@ -373,7 +394,16 @@ export function generate(seed,i,j){
   else if(pad){add('helipad',24,24);park('heli',24,24,r()*6.283)}
   else add('ramp',26,25)
  }else{
-  for(let k=0;k<2;k++)for(let m=0;m<2;m++){
+  const lm=landmark(seed,i,j,z)
+  if(lm==='policehq'){add('policehq',24,30);park('patrol',13,14,0);park('patrol',19,14,0);add('flag',37,13)}
+  else if(lm==='firehall'){add('firehall',24,30);park('truck',16,14,0)}
+  else if(lm==='hospital'){add('hospital',24,30);for(const u of [14,24,34])add('repair',u,13.5);park('van',36,17,0)}
+  else if(lm==='school'){add('school',24,30);park('van',14,14,0);add('flag',37,13)}
+  else if(lm==='gas'){add('canopy',20,18);for(const u of [15,20,25])add('pump',u,18);add('mart',33,32);add('pricesign',37,12)}
+  else if(lm==='construction'){add('crane',35,14);add('scaffold',20,30);add('girders',34,33);add('ramp',17,15);for(let k=0;k<3;k++)add('cone',10+k*1.6,22)}
+  else if(lm==='parkade')add('parkade',24,24)
+  else if(lm==='skyscraper')add('skyscraper',24,24,Math.floor(r()*4))
+  else for(let k=0;k<2;k++)for(let m=0;m<2;m++){
    const u=16.35+k*15.7,v=16+m*16,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
    let type=first?'diner':second?'shop':z==='Freight yards'?'depot':z==='Downtown'&&r()<.69?'office':z==='Old town'?'house':'shop'
    if(!first&&!second&&r()<.22){add('glass',u,v-4);add('dumpster',u+3,v);add('crate',u,v+3);add('crate',u+1.5,v+3);continue}
@@ -407,6 +437,9 @@ export function generate(seed,i,j){
  if(volc)return {x,y,i,j,id,coast,rural,zone:z,items,volc:true,pond,key:z+(pond?'-pool':''),map:z==='Lava river'?'#ff7a2a':z==='Ash plains'?'#8a8686':'#4a4040',radar:z==='Lava river'?'#d8622a':z==='Ash plains'?'#6e6a6a':'#3b3232'}
  if(wind)return {x,y,i,j,id,coast,rural,zone:z,items,wind:true,canal,key:z+(z==='Tulip fields'?mod(i+j,2):''),map:z==='Grand canal'?'#2fa8cc':z==='Tulip fields'?'#d65a7e':'#7fb35b',radar:z==='Grand canal'?'#3996bd':z==='Tulip fields'?'#a8506c':'#4d7a52'}
  if(snow)return {x,y,i,j,id,coast,rural,zone:z,items,snow:true,key:z,map:z==='Frozen lake'||z==='Frozen river'?'#b9dcef':'#eef2f7',radar:z==='Frozen lake'||z==='Frozen river'?'#8fb7cc':'#c9d3de'}
+ // (a landmark's block: its own ground - ground.js - and its own tile)
+ const lmk=!coast&&landmark(seed,i,j,z)
+ if(lmk&&(!rural||lmk==='haunted'))return {x,y,i,j,id,coast,rural,zone:z,items,landmark:lmk,key:z+'-'+lmk}
  return {x,y,i,j,id,coast,rural,zone:z,items}
 }
 const floor=Math.floor

@@ -9,7 +9,7 @@ export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{n
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}
 // (props whose look depends on their style - how many kinds - and which way they face: each kind its own sprite)
-const STYLED={umbrella:4,tent:4,hut:4,snowman:4,windmill:4,farmhouse:4,cow:2,saloon:4,cabin:4,gable:6,ginger:4,lollipop:5,gumdrop:5,cupcake:4,icecream:5,cotton:5,tudor:4,stall:4,banner:4}
+const STYLED={umbrella:4,tent:4,hut:4,snowman:4,windmill:4,farmhouse:4,cow:2,saloon:4,cabin:4,gable:6,ginger:4,lollipop:5,gumdrop:5,cupcake:4,icecream:5,cotton:5,tudor:4,stall:4,banner:4,skyscraper:4}
 const lights={},FLAT=['ramp','dock','helipad','strip','deck','footbridge']
 for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439',green:'#2bff6a'})){
  let e=surface(96,96),c=e.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48)

@@ -184,6 +184,14 @@ export function ground(c,lot,detail){
    rect(x+r()*.64-.33,a,.36,1.95,'#f7fff0');rect(20+r()*7,a,r()*.792,.145,'#8ce7db')
   }
  }
+ // a landmark's block (world.js): a car park in front of the police, fire station, hospital and school; the gas
+ // station's forecourt; the construction site's dirt; the garage's and the tower's plaza; the haunted house's dead
+ // lawn
+ const lm=lot.landmark
+ if(['policehq','firehall','hospital','school','gas'].includes(lm)){rect(9,9,30,30,'#5d6170');for(let k=0;k<8;k++)rect(10.5+k*3.6,9.4,.15,5.2,'#f2efe6')}
+ if(lm==='construction'){rect(9,9,30,30,'#a88a5e');for(let k=0;k<4;k++){c.strokeStyle='#8f7048';c.lineWidth=.5;const y=12+k*7;c.beginPath();c.moveTo(10,y);c.bezierCurveTo(20,y+4,28,y-4,38,y+2);c.stroke()}}
+ if(lm==='parkade'||lm==='skyscraper'){rect(9,9,30,30,'#c9c2b2');for(let k=0;k<10;k++){rect(9,9+k*3,30,.08,'#b5ad9c');rect(9+k*3,9,.08,30,'#b5ad9c')}}
+ if(lm==='haunted'){rect(8,8,32,32,'#4f5a3e');for(let k=0;k<20;k++)rect(9+r()*29,9+r()*29,.8,.2,'#3d4630')}
  if(detail)for(let i=0;i<120;i++){
   let x=r()*48,y=r()*48
   if(coast&&x>17.7&&x<30.3)continue

@@ -397,6 +397,20 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     const mi = mm.military, md = mm.medieval;
     check('the military: army bases (barracks, hangars, watchtowers, tanks, fences), solar farms, training grounds, a rail line with a train', mi && ['Army base', 'Solar farm', 'Training ground'].every((z) => mi.zones.includes(z)) && ['barracks', 'watchtower', 'tank', 'mesh', 'solar', 'sandbag', 'target'].every((t) => mi.items[t] > 0), mi && { zones: mi.zones, items: mi.items });
     check('medieval: a castle (a keep, turrets, curtain walls, banners), villages (half-timbered houses, market stalls), fields, oak woods, a river', md && ['Castle', 'Village', 'Fields', 'Oak wood'].every((z) => md.zones.includes(z)) && ['keep', 'turret', 'wall', 'tudor', 'stall', 'banner'].every((t) => md.items[t] > 0), md && { zones: md.zones, items: md.items });
+    // the city's landmarks near the start: police and fire stations, a hospital, a school, a gas station, a
+    // construction site, a parking garage, skyscrapers downtown, a haunted house in the hills
+    const lmk = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g, s = g.world.seed, n = {}, at = {};
+      for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) { if (W.biomeAt(s, i, j) !== 'city') continue; const z = W.zone(s, i, j), t = W.landmark(s, i, j, z); if (!t) continue; n[t] = (n[t] || 0) + 1; at[t] ??= [i * 48, j * 48]; }
+      return { n, gas: at.gas }; });
+    check('city landmarks: police and fire stations, hospitals, schools, gas stations, construction sites, garages, skyscrapers, a haunted house', ['policehq', 'firehall', 'hospital', 'school', 'gas', 'construction', 'parkade', 'skyscraper', 'haunted'].every((t) => lmk.n[t] > 0), lmk.n);
+    if (lmk.gas) {
+      // drive into a gas pump: it blows up
+      await ev(async (G) => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; if (!q.car) { const w = q.walker, c = P.car(9987, 'parked', 'sport', w.x, w.y, 0, 0); g.cars.push(c); g.board(q, c); } g.level = 0;
+        const a = q.car; Object.assign(a, { x: G[0] + 15, y: G[1] + 7.5, z: 0, a: 0, vx: 0, vy: 24, v: 24, forward: 24, hp: 100 }); }, lmk.gas);
+      let boomed = false; for (let k = 0; k < 20 && !boomed; k++) { await H.sleep(80); boomed = await ev(() => window.SC.g.fx.some((f) => f.boom)); }
+      check('...smash a gas pump and it blows up', boomed, boomed);
+      await ev((S) => { const q = window.SC.g.players[0], b = q.car || q.walker; Object.assign(b, { x: S.x, y: S.y - 8, vx: 0, vy: 0, v: 0, forward: 0 }); }, spot); await H.sleep(600);
+    }
     // flying: the view follows a plane up, so it stays in the middle (it used to look at the ground under it)
     const pid = await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0], b = q.car || q.walker;
       const a = P.car(9990, 'parked', 'plane', b.x + 3, b.y, 0, 0); g.cars.push(a); if (q.car) g.eject(q, false); g.board(q, a);

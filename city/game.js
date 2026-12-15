@@ -2,7 +2,7 @@ import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance
 import {World} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
-import {air} from './air.js'
+import {air,boom} from './air.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc']}
 export class Getaway{
  constructor(emit=()=>{},opts={}){this.emit=emit;this.reset(opts)}
@@ -33,6 +33,7 @@ export class Getaway{
    if(o.type!=='vehicle'||this.spawned.has(o.id))continue
    this.spawned.add(o.id)
    const a=car(5000+(++this.vid),'parked',o.model,o.x,o.y,o.dir||0,0)
+   if(units.includes(o.model))a.cop=true     // (a police car parked at the station: still a police car)
    Object.assign(a,{parked:true,home:o.id,ctrl:{turn:0,gas:0,brake:1,lock:true}});this.cars.push(a)
   }
  }
@@ -184,6 +185,7 @@ export class Getaway{
    if(hp<=0||o.mobile){
     const j=impulse(a,o,n,mass,true)
     this.world.break(o)
+    if(o.type==='pump')boom(this,o.x,o.y,0,.8)     // (a gas pump smashed: it goes up)
     if(o.mobile&&this.loose.length<36)this.loose.push({...o,base:o,hp,z:0,age:0,vx:-n.nx*j/mass,vy:-n.ny*j/mass,vz:Math.min(5,n.speed*.29)})
     this.spray(o.x,o.y,tint,10,.26)
     if(this.mine(a)){this.smashed++;this.award(15+Math.round(n.speed),this.smashed%3?'Smash':'Smash streak');this.emit('break');this.damage(a,j/a.p.mass,n)}
