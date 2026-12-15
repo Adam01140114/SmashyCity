@@ -183,7 +183,9 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     if (await ev(() => !!window.SC.g.players[0].car)) await tap(3);
     const run0 = await ev(() => window.SC.g.t); await H.sleep(500);
     check('triangle gets out of the car (and doesn\'t restart the run)', await ev((t0) => !!window.SC.g.players[0].walker && window.SC.g.t > t0, run0), spot);
-    await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.who === 'parked' && c.p.cls === 'car') || g.cars.find((c) => c.p.cls === 'car' && c.who === 'traffic'); window.SC.looks[0].yaw = 0; Object.assign(a, { x: w.x, y: w.y + 3.2, a: 0, vx: 0, vy: 0, v: 0, who: 'parked', parked: true }); });
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker, ok = (c) => c.p.cls === 'car' && c.hp > 0 && c !== g.players[0].car, a = g.cars.find((c) => ok(c) && c.who === 'parked') || g.cars.find((c) => ok(c) && c.who === 'traffic'); window.SC.looks[0].yaw = 0;
+      // (not a wreck left from earlier - a car that sank or burned can't be got into)
+      Object.assign(a, { x: w.x, y: w.y + 3.2, z: 0, a: 0, vx: 0, vy: 0, v: 0, who: 'parked', parked: true, wet: 0, coast: 0 }); });
     await H.sleep(600);
     const tip = await ev(() => { const e = document.getElementById('enter0'); return e.hidden ? '' : e.textContent; });
     check('...a car near you says "Press △ to enter" over it (the button of what you\'re playing with)', /^Press △ to enter$/.test(tip), tip);
@@ -213,6 +215,21 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       jump.mid = mid; jump.tip = hp0;
     }
     check('...in a helicopter in the air: triangle jumps out, you fall and the landing hurts (you live)', jump && /jump out/.test(jump.tip) && jump.mid > 8 && jump.z === 0 && jump.hp > 0 && jump.hp < jump.max && !jump.out, jump);
+    // the touchpad (the big middle button: Chrome's button 17 on a PlayStation controller) opens the map, and there
+    // the right stick zooms
+    await ev(() => { const b = window.__pads[0].buttons; while (b.length < 18) b.push({ pressed: false, value: 0 }); window.SC.maps.s = 1.6; });
+    await tap(17);
+    const tp = await ev(() => ({ open: document.getElementById('mapDlg').open, hint: document.getElementById('mapHint').textContent, s: window.SC.maps.s }));
+    check('the touchpad opens the map (and it tells you the controller\'s buttons)', tp.open && /right stick zooms/.test(tp.hint) && /✕ drops a pin/.test(tp.hint) && /touchpad/.test(tp.hint), tp);
+    await ev(() => { window.__pads[0].axes[3] = -1; }); await H.sleep(600); await ev(() => { window.__pads[0].axes[3] = 0; });
+    const zin = await ev(() => window.SC.maps.s);
+    await ev(() => { window.__pads[0].axes[3] = 1; }); await H.sleep(600); await ev(() => { window.__pads[0].axes[3] = 0; });
+    const zout = await ev(() => window.SC.maps.s);
+    check('...the right stick zooms: up in, down out', zin > tp.s * 1.3 && zout < zin / 1.3, { s: tp.s, zin, zout });
+    await tap(17); check('...the touchpad closes it', await ev(() => !document.getElementById('mapDlg').open));
+    await page.keyboard.press('Tab'); await H.sleep(150);
+    const kh = await ev(() => document.getElementById('mapHint').textContent); await page.keyboard.press('Tab'); await H.sleep(150);
+    check('...opened from the keyboard it gives the mouse hint again', /^Tap the map/.test(kh), kh);
     await ev(() => { window.SC.navs[0].clear(); delete window.__pads; navigator.getGamepads = Navigator.prototype.getGamepads.bind(navigator); });
 
     console.log('Shooting the driver');
@@ -221,10 +238,14 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await H.sleep(300);
     if (await ev(() => !!window.SC.g.players[0].car)) { await page.keyboard.press('KeyE'); await H.sleep(500); }
     await page.keyboard.down('KeyW'); await page.keyboard.up('KeyW'); await H.sleep(300);
-    await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.who === 'parked' && c.p.cls === 'car') || g.cars.find((c) => c.p.cls === 'car' && c.who === 'traffic'); window.SC.looks[0].yaw = 0; Object.assign(a, { x: w.x, y: w.y + 3.2, a: 0, vx: 0, vy: 0, v: 0, who: 'parked', parked: true }); });
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker, ok = (c) => c.p.cls === 'car' && c.hp > 0 && c !== g.players[0].car, a = g.cars.find((c) => ok(c) && c.who === 'parked') || g.cars.find((c) => ok(c) && c.who === 'traffic'); window.SC.looks[0].yaw = 0;
+      // (not a wreck left from earlier - a car that sank or burned can't be got into)
+      Object.assign(a, { x: w.x, y: w.y + 3.2, z: 0, a: 0, vx: 0, vy: 0, v: 0, who: 'parked', parked: true, wet: 0, coast: 0 }); });
     await H.sleep(600);
     const kt = await ev(() => { const e = document.getElementById('enter0'); return e.hidden ? '' : e.textContent; });
-    check('...on the keyboard the car says "Press E to ..."', /Press E to/.test(kt), kt);
+    const ks = await ev(async () => { const W = await import('./city/walker.js'), g = window.SC.g, q = g.players[0], w = q.walker, n = w && W.carNear(g, w);
+      return { walker: !!w, hp: w && Math.round(w.hp), down: q.down || false, wdown: w && +(w.down || 0).toFixed(2), out: q.out || '', blend: window.SC.looks[0].blend, near: n ? n.id : null, map: document.getElementById('mapDlg').open, menu: document.getElementById('menu').open }; });
+    check('...on the keyboard the car says "Press E to ..."', /Press E to/.test(kt), { kt, ...ks });
     const sh = await ev(async () => {
       const W = await import('./city/walker.js'), g = window.SC.g, w = g.players[0].walker, yaw = -window.SC.looks[0].yaw, sx = Math.sin(yaw), sy = Math.cos(yaw);
       const a = g.cars.find((c) => c.who === 'traffic' && c.p.cls === 'car');
@@ -237,9 +258,9 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await H.sleep(3500);
     const st = await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id); return a ? { v: +a.v.toFixed(2), who: a.who } : null; }, sh.id);
     check('...it swerves off and rolls to a stop, empty', st && st.v < 1 && st.who === 'parked', st);
-    await ev(() => { const a = window.SC.g.cars.find((c) => c.who === 'parked' && c.p.cls === 'car'), w = window.SC.g.players[0].walker; if (a && w) { w.x = a.x + 2.5; w.y = a.y; } });
+    await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id), w = window.SC.g.players[0].walker; if (a && w) { w.x = a.x + 2.5; w.y = a.y; } }, sh.id);
     await H.sleep(300); await page.keyboard.press('KeyE'); await H.sleep(500);
-    check('...and you can take it', await ev(() => !!window.SC.g.players[0].car));
+    check('...and you can take it', await ev((id) => window.SC.g.players[0].car?.id === id, sh.id));
 
     console.log('Split screen');
     await ev(() => window.SC.pick()); await H.sleep(300);

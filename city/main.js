@@ -214,13 +214,16 @@ function crewSpin(now){
  seats.forEach((s,i)=>{if(!s.el.hidden)s.spin.draw(dt,now/1000)})
 }
 // ---------------------------------------------------------------- the map: pins and the way there
-function openMap(i=0){
+function openMap(i=0,pad=null){
  if(mapDlg.open||crew.open||menu.open)return
  mapFor=g.players[i]?i:0;clear();if(document.pointerLockElement)document.exitPointerLock()
  const b=focus(g.players[mapFor]);maps.cx=b.x;maps.cy=b.y
  const friend=g.players.find(q=>q.idx!==mapFor&&!q.out)
  $('mapFriend').hidden=!friend;if(friend)$('mapFriend').textContent='Pin P'+(friend.idx+1)+(friend.down?' (down)':'')
  put('mapFor',g.players.length>1?'P'+(mapFor+1)+"'s map":'Your map')
+ // (opened with a controller: its buttons, by the marks on them)
+ const k=pad&&padKind(pad.id),[ok,no]=k==='ps'?['✕','○']:k==='nin'?['A','B']:['A','B']
+ put('mapHint',pad?'Left stick looks about · right stick zooms · '+ok+' drops a pin · '+no+(k==='ps'?', the touchpad':'')+' or the map button closes':'Tap the map to drop a pin · tap a pin to remove it · drag to look about')
  mapDlg.showModal();drawMap()
 }
 function closeMap(){if(mapDlg.open){mapDlg.close();last=performance.now();dirty=true}}
@@ -390,7 +393,7 @@ function control(i,split,pi=i){
   if(menu.open||crew.open||mapDlg.open)padMenu(i,pad,press,btn)
   else if(press(9))pause()
   else if(press(2))view()
-  else if(press(8))openMap(pi)
+  else if(press(8)||press(17))openMap(pi,pad)
   previous[i]=pad.buttons.map(b=>b.pressed)
  }
  if(menu.open||crew.open||mapDlg.open)return null
@@ -427,9 +430,10 @@ const nintendo=id=>/057e|nintendo|pro controller|joy-?con/i.test(id||'')
 const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
 // the button to show a player for getting in and out: their gamepad's top button if that's what they last used
 const lastUsed=['key','key']
+const padKind=id=>/054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(id||'')&&!/xbox|xinput/i.test(id||'')?'ps':nintendo(id)?'nin':'xbox'
 function actKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
- if(pad&&lastUsed[pi]==='pad')return /054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(pad.id)&&!/xbox|xinput/i.test(pad.id)?'△':nintendo(pad.id)?'X':'Y'
+ if(pad&&lastUsed[pi]==='pad')return {ps:'△',nin:'X',xbox:'Y'}[padKind(pad.id)]
  return local===0?'E':'Enter'
 }
 function padMenu(i,pad,press,btn){
@@ -480,18 +484,20 @@ function menuPad(e){
  if(e.start)play()
  if(e.back)dismiss()
 }
-// the map: the stick looks about, the shoulder buttons zoom, A drops a pin in the middle (or takes one away),
-// Y pins your friend, X clears them, B (or Back) closes it
+// the map: the left stick looks about, the right stick (or the shoulder buttons) zooms, A drops a pin in the middle
+// (or takes one away), Y pins your friend, X clears them, B, Back or the touchpad (PlayStation) closes it
 function mapPad(i,pad,e,press,btn){
  const ax=pad.axes[0]||0,ay=pad.axes[1]||0,dz=v=>Math.abs(v)>.18?v:0,vx=dz(ax)+btn(15)-btn(14),vy=dz(ay)+btn(13)-btn(12)
  if(vx||vy){const k=900*dtNow*maps.ratio(),[u,v]=maps.toWorldDelta(vx*k,vy*k);maps.cx+=u;maps.cy+=v;maps.dirty=true}
  if(press(5)||btn(7)>.6&&!(previous[i]||[])[7])maps.zoom(1.3),maps.dirty=true
  if(press(4)||btn(6)>.6&&!(previous[i]||[])[6])maps.zoom(1/1.3),maps.dirty=true
+ // (right stick: up zooms in, down zooms out, faster the further it's pushed - about 3x a second at full tilt)
+ const rz=dz(pad.axes[3]||0);if(rz)maps.zoom(Math.exp(-rz*1.1*Math.min(dtNow,.1)))
  maps.cursor=true
  if(e.ok){const W=maps.el.width,H=maps.el.height;maps.on.tap(...maps.toWorld(W/2,H/2),W/2,H/2)}
  if(e.y)$('mapFriend').hidden||$('mapFriend').click()
  if(e.x){navs[mapFor].clear();maps.dirty=true}
- if(e.back||e.start||press(8))closeMap()
+ if(e.back||e.start||press(8)||press(17))closeMap()
 }
 addEventListener('gamepadconnected',e=>{const n=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected).length;notice('Controller '+n+' connected'+(n<3?' · Player '+n:''))})
 function controls(){
