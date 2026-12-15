@@ -273,6 +273,30 @@ export function sails(m,o,a){
 }
 export function prop(m,o){
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
+ if(t==='beacon'){
+  for(let i=0;i<5;i++){
+   const side=5-i*.54
+   B(0,0,i*2.65,side,side,2.65,i%2?'#e54737':'#fff3db')
+  }
+  B(0,0,13.25,4.8,4.8,.5,'#284456')
+  B(0,0,13.75,2.8,2.8,2.1,'#ffdc76')
+  for(const x of [-1.4,1.4])for(const y of [-1.4,1.4])B(x,y,13.75,.21,.21,2.1,'#293949')
+  B(0,0,15.85,3.8,3.8,.55,'#dd442f')
+  B(0,0,16.4,2.6,2.6,.6,'#b7362c')
+  B(0,-2.52,0,1.5,.15,2.5,'#315472')
+  return
+ }
+ if(t==='container'){
+  const color=['#d75537','#198f9a','#42579a','#eb9f32','#a83b42'][s%5]
+  B(0,0,0,w,l,h,color)
+  for(const side of [-1,1]){
+   for(let k=0;k<11;k++)B(-3.6+k*.72,side*1.82,.15,.16,.1,h-.3,color)
+   for(const offset of [-1.35,0,1.35])B(side*4.02,offset,.15,.12,.09,h-.3,'#c3ced2')
+  }
+  B(0,0,h,w+.08,l+.08,.12,color)
+  B(-2,-1.9,2.3,2.2,.06,.72,'#f5e9cd')
+  return
+ }
  if(big.includes(t))return m.building(o)
  if(t==='pyramid'||t==='minipyramid'){
   // four sloping faces with courses of stone (thin darker bands, just proud of the face so they show in 3D too), a

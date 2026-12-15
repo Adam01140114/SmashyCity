@@ -108,6 +108,11 @@ const focus=q=>q.car||q.walker||g.p
 function mix(){
  if(!audio.ctx||!audio.live)return
  const q=mine(),p=focus(q),t=g.t,now=audio.ctx.currentTime,drive=!!q.car
+ if(drive&&p.v>10&&t>(g.roadBeat||0)){
+  g.roadBeat=t+.19
+  if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
+  if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
+ }
  audio.update({v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?Math.min(p.drift/4,1.95):0})
  siren??=voice('sine',600)
  let d=g.traffic.cops.reduce((d,a)=>Math.min(d,distance(a,p)),68)
@@ -143,6 +148,7 @@ function events(kind,d){
  }
  const who=d?.q?(g.players.length>1?'P'+(d.q.idx+1)+': ':''):''
  if(kind==='level')notice(['','','SUVs inbound','Interceptors inbound','Air support','Heavy patrols','Maximum heat'][g.level])
+ if(kind==='dispatch')notice(d.text)
  if(kind==='block')notice('Roadblock ahead')
  if(kind==='bail')notice(who+'Wrecked! Run for it, or grab another car')
  if(kind==='out'&&g.players.length>1&&!g.end)notice(who+d.why)
@@ -164,6 +170,7 @@ function events(kind,d){
  if(!audio.live||!audio.ctx)return
  try{
   if(['hit','shift','flyby'].includes(kind))audio.fx(kind,d)
+  if(kind==='dispatch'&&d.text.includes('Bluffs')){note(147,.54,.08,0,'triangle');note(220,.44,.055,.08,'triangle')}
   if(kind==='coin'){note(880,.12,.112);note(1320,.19,.117,.06)}
   if(kind==='level'||kind==='repair'||kind==='bought')for(let i=0;i<3;i++)note([392,494,659][i],.26,.16,i*.085,'triangle')
   if(kind==='jump')note(180,.4,.08,0,'triangle',850)
@@ -203,8 +210,10 @@ function clear(){
 const changed=()=>['mode','model','density','seed'].some(k=>prefs[k]!==g[k])||JSON.stringify(crewOf().map(c=>c.ch))!==JSON.stringify(g.crew.map(c=>c.ch))
 function update(){
  $('resetInfo').hidden=!changed()||!running||!!g.end
- $('resume').querySelector('span').textContent=g.end?'Play again':!running||changed()?'Start run':'Resume'
- $('retry').hidden=!!g.end||changed()||!running||net.role==='guest'
+ $('resume').querySelector('span').textContent=g.end?'New world':!running||changed()?'Start run':'Resume'
+ $('retry').hidden=changed()||net.role==='guest'
+ $('fresh').hidden=!!g.end||net.role==='guest'
+ $('copySeed').textContent='Copy seed '+g.seed
  for(let id of ['metric','density'])Array.from($(id).children).forEach((el,i)=>el.setAttribute('aria-pressed',prefs[id]===i))
  shopPaint()
  put('hint',({Cruise:'Explore without police. Jump ramps and smash fences. Watch your car’s condition and stay out of deep water.',
@@ -230,12 +239,23 @@ function pause(show=false){
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);if(!g.counted){g.counted=true;Object.assign(prefs.stats,{runs:(prefs.stats.runs||0)+1,distance:Math.round((prefs.stats.distance||0)+g.s),smashed:(prefs.stats.smashed||0)+g.smashed})}prefs.updated=Date.now();save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
 }
+function newWorld(){
+ if(net.role==='guest')return
+ const draw=crypto.getRandomValues(new Uint32Array(1))[0]
+ prefs.seed=1+((g.seed+draw%9999998)%9999999)
+ if(prefs.seed===g.seed)prefs.seed=g.seed%9999999+1
+ $('seed').value=prefs.seed
+ save()
+ play(true)
+}
 function play(restart=false){
  init()
  // (out of the death camera, whatever starts the next run)
  if(wasted){g.cinema=false;third.dead=null;wasted=null;document.body.classList.remove('wasted');$('wastedBox').hidden=true}
  if(net.role==='guest'){menu.close();launch();volume();return}
  if(restart||g.end||changed()){
+  for(const n of navs){n.clear();n.gk=null}
+  banked=0
   g.reset({...prefs,crew:crewOf()});age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
   modified=false;gas=prefs.assist;bonusUntil=noticeUntil=0;$('bonus').replaceChildren();$('notice').hidden=true
   running=false;clear();net.restart()
@@ -291,7 +311,7 @@ function pick(){
 }
 function crewGo(){
  if(prefs.online&&net.role!=='host')return
- picked=true;crew.close();save();play(true)
+ picked=true;crew.close();newWorld()
 }
 let spinT=0
 function crewSpin(now){
@@ -382,7 +402,12 @@ function setup(){
  for(let k of ['metric','density'])Array.from($(k).children).forEach((el,i)=>el.onclick=()=>{prefs[k]=i;save();update();dirty=true})
  menu.oncancel=e=>{e.preventDefault();dismiss()}
  crew.oncancel=e=>{e.preventDefault();if(picked&&!prefs.online){crew.close();volume()}}
- $('resume').onclick=()=>play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
+ $('fresh').onclick=newWorld
+ $('copySeed').onclick=async()=>{
+  try {await navigator.clipboard.writeText(String(g.seed));$('copySeed').textContent='Copied '+g.seed}
+  catch { $('seed').select() }
+ }
+ $('resume').onclick=()=>g.end&&!changed()?newWorld():play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
  $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('crewBtn').onclick=()=>pick();$('menuCrew').onclick=()=>pick()
  $('audio').onclick=mute;$('view').onclick=view;$('fullBtn').onclick=full
  $('fullBtn').hidden=!document.fullscreenEnabled;volume()
@@ -646,7 +671,7 @@ function menuPad(e){
  else if(e.dx&&el&&el.type==='range'){el.value=+el.value+e.dx*(+el.step||.05);el.dispatchEvent(new Event('change'))}
  else if(e.dy||e.dx){k=k<0?0:(k+(e.dy||e.dx)+list.length)%list.length;list[k].focus()}
  if(e.ok)(document.activeElement&&list.includes(document.activeElement)?document.activeElement:$('resume')).click()
- if(e.start)play()
+ if(e.start)g.end&&!changed()?newWorld():play()
  if(e.back)dismiss()
 }
 // the map: the left stick looks about, the right stick (or the shoulder buttons) zooms, A drops a pin in the middle
@@ -747,6 +772,16 @@ function hud(){
  const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=splitScreen()
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
+ const race=g.race
+ const card=$('circuit')
+ card.hidden=!race.index||race.done||!!g.end||!!mine().walker
+ if(!card.hidden){
+  const [x,y]=race.gates[race.index],body=focus(mine())
+  const meters=Math.round(Math.hypot(x-body.x,y-body.y))
+  const bearing=Math.atan2(x-body.x,y-body.y)-body.a
+  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(bearing*4/Math.PI)+8)%8]
+  put('circuit',race.name+'  ·  '+race.index+'/5  ·  '+Math.ceil(Math.max(0,race.until-g.t))+'s  '+arrow+' '+meters+'m')
+ }
  put('region',g.region);$('auto').hidden=!gas||walking
  $('status').hidden=split
  if($('stars').dataset.level!==String(g.level)){
@@ -877,7 +912,7 @@ function wastedEnd(again){
  if(!wasted)return
  g.score=wasted.score;g.cinema=false;third.dead=null;wasted=null
  document.body.classList.remove('wasted');$('wastedBox').hidden=true
- if(again){if(!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);prefs.updated=Date.now();save()}play(true)}
+ if(again){if(!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);prefs.updated=Date.now();save()}newWorld()}
  else pause()
 }
 setup()

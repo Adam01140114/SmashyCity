@@ -1,4 +1,5 @@
 import {car,clamp,distance,rng,units} from './physics.js'
+import {exits} from './routes.js'
 import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
@@ -14,6 +15,7 @@ export function valid(w,cars,c){
 const tip=(a,n,dir=0)=>({x:a.x+Math.sin(a.a+dir)*n,y:a.y+Math.cos(a.a+dir)*n})
 export class Traffic{
  constructor(g){
+  this.nextStop=10;this.delivery=true
   this.g=g;this.r=rng(g.seed+724);this.id=this.failed=this.approved=this.cool=0
   if(g.level){this.add('patrol',1.45,-20.7,.145,12);this.add('patrol',-2.84,-27.2,.054,13)}
   for(let [k,x,y,d,v,col] of [['mini',-14.5,-2.72,1,7.8,'#3cb8f2'],['sedan',-2.7,12,2,9,'#ffd33c'],['van',19.2,2.72,-1,7.1,'#f9f2db'],['pickup',-26,2.72,-1,12,'#e34c41'],['sedan',2.72,35,0,9,'#8a83db'],['mini',-2.72,-36,2,13,'#f46862']])this.add(k,x,y,d*Math.PI*.5,v,col)
@@ -74,12 +76,19 @@ export class Traffic{
   return false
  }
  route(a){
+  a.curve=null
   a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
   const [dx,dy]=dirs[a.dir];a.node=node(a.x,a.y)
   if(dx*(a.node.x-a.x)+dy*(a.node.y-a.y)<2.5){a.node.x+=dx*B;a.node.y+=dy*B}
   a.next=a.dir;a.planned=false
  }
  civil(a){
+  if(a.curve){
+   const path=a.curve
+   while(path.length&&Math.hypot(a.x-path[0][0],a.y-path[0][1])<6)path.shift()
+   if(path.length)return {x:path[0][0],y:path[0][1],speed:10}
+   this.route(a)
+  }
   // on a deck: along its lane, quicker than in town; off its end (down a ramp, onto the shore), back to the streets
   if(a.hw){
    const k=a.hw
@@ -90,7 +99,25 @@ export class Traffic{
   if(dist<(rb?18:8)&&!a.planned){
    // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
    const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))
+   const options=exits(w,n.x,n.y)
+   if(!a.destination||distance(n,a.destination)<30||a.attempts!==a.tripAttempt){
+    const lots=[...w.chunks.values()].filter(b=>!b.lake&&distance(a,b)>75&&(b.landmark||b.zone==='Freight yards'||b.zone==='Downtown'))
+    const lot=lots[Math.floor(this.r()*lots.length)]
+    a.destination=lot?{x:lot.x,y:lot.y}:{x:n.x+x*144,y:n.y+y*144}
+    a.tripAttempt=a.attempts
+   }
+   const cost=o=>{
+    const [ex,ey]=o.end
+    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-(ex+n.x)/2,b.y-(ey+n.y)/2)<9)
+    return Math.hypot(ex-a.destination.x,ey-a.destination.y)+(blocked?120:0)
+   }
+   const best=options.filter(o=>o.dir!==(a.dir+2)%4).sort((a,b)=>cost(a)-cost(b))[0]
+   if(best?.curve&&!rb&&dist<8){
+    a.curve=best.path.slice()
+    return {x:a.curve[0][0],y:a.curve[0][1],speed:9}
+   }
    let u=this.r(),want=(a.dir+(u<.18?1:u<.32?3:0))%4
+   if(best?.dir!=null&&(u>.28||a.attempts))want=best.dir
    a.next=ok(want)?want:[a.dir,(a.dir+1)%4,(a.dir+3)%4].find(ok)??(a.dir+2)%4;a.planned=true
   }
   // a roundabout (roads.js): in to the right, round it anticlockwise, out where the road it wants leaves
@@ -130,6 +157,9 @@ export class Traffic{
   a.state=sight?'Pursuing':'Searching'
   if(!sight){
    const n=node(a.x,a.y),goals=dirs.map(([x,y])=>({x:n.x+B*x,y:n.y+B*y})).concat(n)
+   if(!a.deck)for(const edge of exits(world,n.x,n.y)){
+    if(edge.curve)goals.push({x:edge.end[0],y:edge.end[1]})
+   }
    let best=Infinity,q
    for(let b of goals){
     let dist=distance(a,b),value=distance(target,b)+dist*.72
@@ -147,6 +177,13 @@ export class Traffic{
   }
   if(a.reverse>0){a.state='Reversing';a.ctrl={turn:a.escape,gas:0,brake:1};return}
   const cop=a.who==='police',goal=a.goal=cop?this.chase(a):this.civil(a),w=this.g.world
+  if(!cop&&a.stopUntil>this.g.t){
+   const lateral=a.delivery?2.25:0
+   a.state='Delivery stop'
+   goal.x+=Math.cos(a.a)*lateral
+   goal.y-=Math.sin(a.a)*lateral
+   goal.speed=a.stopUntil-this.g.t>4&&a.delivery?4:0
+  }
   const angle=Math.atan2(goal.x-a.x,goal.y-a.y)-a.a,delta=Math.atan2(Math.sin(angle),Math.cos(angle))
   let speed=Math.min(goal.speed,Math.max(6,a.p.speed/(1+2.1*Math.abs(delta)))),turn=clamp(delta*1.8-a.omega*.21,-1,1)
   const scan=4.5+a.v*.56
@@ -161,13 +198,17 @@ export class Traffic{
   const others=this.g.cars.concat(this.g.players.filter(q=>q.walker&&!q.out).map(q=>q.walker))
   for(let b of others){
    if(a===b||cop&&b.who==='player')continue
+   if(Math.abs((a.z||0)-(b.z||0))>2.8)continue
    let x=(b.x-a.x)*s+(b.y-a.y)*c,y=(b.x-a.x)*c-(b.y-a.y)*s
    if(x<.6||x>scan+2||Math.abs(y)>a.r+b.r+.44)continue
    let rel=a.v-b.vx*s-b.vy*c
    if(rel<0&&x>5)continue
    if(cop||b.v<2||a.stuck>.36){
     let dir=Math.abs(y)>.25?-Math.sign(y):a.id%2?1:-1
-    if(w.clear(a,tip(a,8,dir*.64),1))turn=dir*.94
+    const gap=tip(a,8,dir*.64)
+    const free=w.clear(a,gap,1)&&!others.some(o=>o!==a&&o!==b&&distance(o,gap)<4.5)
+    if(free&&(cop||['road','bridge'].includes(w.surface(gap.x,gap.y))))turn=dir*.94
+    else if(!cop){speed=Math.min(speed,Math.max(0,x-5));a.state='Yielding'}
    }else{speed=Math.min(speed,Math.max(0,b.v+(x-8)*1.6));a.state='Yielding'}
    if(x<5&&rel>5)speed=Math.min(speed,4)
   }
@@ -175,6 +216,21 @@ export class Traffic{
  }
  step(h){
   const g=this.g
+  if(g.t>this.nextStop){
+   this.nextStop=g.t+2
+   const candidate=g.cars.find(a=>{
+    if(a.who!=='traffic'||a.deck||a.hp<=0||a.curve||a.parked||a.v<4)return false
+    const d=distance(a,g.nearest(a))
+    const mid=Math.max(Math.abs(a.x-nearest(a.x)),Math.abs(a.y-nearest(a.y)))
+    return d>32&&d<74&&mid>17&&(!this.delivery||a.model==='van'||a.model==='pickup')
+   })
+   if(candidate){
+    candidate.delivery=this.delivery
+    candidate.stopUntil=g.t+(this.delivery?6:8)
+    this.nextStop=g.t+16+this.r()*10
+    this.delivery=!this.delivery
+   }
+  }
   if((this.cool-=h)<=0){
    // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
    // (police helicopters come and go by themselves: city/air.js sets a.remove)
@@ -188,7 +244,7 @@ export class Traffic{
    let a=g.cars[i]
    if(a.who==='player'||a.parked||a.who==='air'||a.who==='sea'||a.who==='ufo')continue     // (police helicopters: city/air.js; boats: sea.js)
    a.reverse-=h;a.think-=h
-   if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting')a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
+   if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting'&&!(a.stopUntil>g.t))a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
    if(a.think<=0){this.decide(a);a.think=a.react}
   }
  }

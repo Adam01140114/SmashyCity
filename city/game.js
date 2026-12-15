@@ -1,3 +1,4 @@
+import {challenge,streetStep} from './streets.js'
 import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
 import {World,B} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
@@ -17,6 +18,11 @@ export class Getaway{
   Object.assign(this,{seed,mode,model,density,t:0,s:0,peak:0,score:0,coins:0,smashed:0,jumps:0,near:0,level:mode==='Cruise'?0:1,
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
+  this.race={...challenge(seed),index:0}
+  this.found=new Set()
+  this.skills=new Map()
+  this.introduced=false
+  this.nextBreak=26
   this.world=new World(seed);this.cars=[];this.players=[];this.crew=crew;this.spawned=new Set;this.vid=0;this.gen=-1
   crew.forEach((c,i)=>{
    // player 1 in the right-hand lane, player 2 in the car beside them
@@ -185,6 +191,14 @@ export class Getaway{
   a.vx-=sx*9*h;a.vy-=sy*9*h
  }
  award(points,label){
+  if(['Clean landing','Close pass','Drift'].includes(label)){
+   for(const [skill,at] of this.skills)if(this.t-at>9)this.skills.delete(skill)
+   this.skills.set(label,this.t)
+   if(this.skills.size===3){
+    points+=850;this.coins+=20;label='Triple threat · $20'
+    this.skills.clear()
+   }
+  }
   this.combo=this.chain>0?Math.min(5,this.combo+.25):1;this.chain=3.5
   const value=Math.round(points*this.combo);this.score+=value
   if(this.level&&!this.freeze)this.heat+=.37
@@ -208,6 +222,12 @@ export class Getaway{
   for(const a of cops){const d=distance(this.nearest(a),a);if(d<16)near++;if(d<5.6)close++;this.used+=costs[units.indexOf(a.model)]}
   this.pressure=smooth(this.pressure,clamp(near*.115+close*.23+p.hit*.75+(p.hp<25?.14:0),0,1),h*1.7)
   this.breath-=h;this.spawn-=h;this.event-=h
+  if(this.t>this.nextBreak&&this.pressure<.48&&p.v>13){
+   this.nextBreak=this.t+25+r()*13
+   this.breath=6
+   this.spawn=5
+   this.emit('dispatch',{text:'Patrol gap · 6 seconds'})
+  }
   if(this.pressure>.77&&this.breath<=0)this.breath=4.6
   if(this.breath<=0&&this.spawn<=0&&near<6&&cops.length<caps[n]){
    this.spawn=[0,3.1,2.6,2,1.65,1.36,1.22][n]
@@ -472,6 +492,7 @@ export class Getaway{
   }
   // a wrecked car: you climb out of it, hurt; a car sinking in deep water: you swim for it
   for(const q of this.players)if(!q.out&&q.car&&(q.car.hp<=0&&q.car.z<.3||q.car.wet>1.12))this.eject(q,true)
+  streetStep(this,h)
   this.animate(h);this.pursuit(h)
   p=this.p
   this.s+=p.v*h;this.peak=Math.max(this.peak,p.v);this.score+=h*(p.v*.64+(this.level?1.3:0))

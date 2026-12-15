@@ -8,7 +8,7 @@ import {car,smooth} from './physics.js'
 import {walker} from './walker.js'
 import {build as buildInside} from './inside.js'
 const ID=code=>'smashycity-'+code.toLowerCase(),LETTERS='ABCDEFGHJKLMNPQRSTUVWXYZ'
-const pack=d=>{if(!d)return d;const o={};for(const k of ['value','label','why','force','was','up','v','dx','gap','close'])if(d[k]!==undefined)o[k]=d[k];if(d.q)o.q={idx:d.q.idx};return o}
+const pack=d=>{if(!d)return d;const o={};for(const k of ['text','value','label','why','force','was','up','v','dx','gap','close'])if(d[k]!==undefined)o[k]=d[k];if(d.q)o.q={idx:d.q.idx};return o}
 export class Net{
  constructor(on){Object.assign(this,{on,role:'',code:'',peer:null,conn:null,peerHere:false,status:'',cmd:{},events:[],sendT:0,inT:0,snap:null,cars:new Map,ver:0})}
  get ok(){return typeof window.Peer==='function'}
@@ -60,7 +60,7 @@ export class Net{
   const R=v=>Math.round(v*100)/100,w=g.world
   const changes=(w.dirty||[]).splice(0).map(id=>[id,w.changes.get(id)])
   this.post({t:'s',s:{
-   t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
+   race:[g.race.index,g.race.until,g.race.done,g.race.driver],t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
    cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz),R(a.glass||0),a.cop?1:0]),
    pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0,q.walker.swim?1:0,R(q.walker.stam??30),q.walker.sprint?1:0,q.walker.tired?1:0,q.walker.chute?1:0,q.walker.inside?.o.id||0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
    ch:g.chopper?[R(g.chopper.x),R(g.chopper.y)]:0,sk:R(g.stormK||0),wa:R(g.windA||0),
@@ -86,6 +86,7 @@ export class Net{
  // the guest: the host's latest state into this page's game, smoothed so it doesn't jump 20 times a second
  mirror(g,dt){
   const s=this.snap;if(!s)return
+  if(s.race)[g.race.index,g.race.until,g.race.done,g.race.driver]=s.race
   Object.assign(g,{t:s.t,score:s.sc,coins:s.co,level:s.lv,heat:s.ht,end:s.end,shake:s.sh,region:s.rg,capture:s.cap,smashed:s.sm,jumps:s.ju,s:s.s})
   if(this.applied!==this.ver){
    this.applied=this.ver

@@ -89,6 +89,7 @@ function hillOf(seed,bx,by){
  if(hills.size>20000)hills.clear();hills.set(k,h);return h
 }
 export const hillAt=(seed,ci,cj)=>hillOf(seed,Math.floor(ci/3),Math.floor(cj/3))
+import {relief} from './region.js'
 export function height(seed,x,y){
  // the four nearest region centres' biomes, blended
  const R=REG*B,fx=x/R-.5,fy=y/R-.5,i=Math.floor(fx),j=Math.floor(fy)
@@ -107,7 +108,7 @@ export function height(seed,x,y){
  //  a beach ocean, the bay, a lake, a canal - over CLIFF_OFF chunks, so that stays at sea level with no wall up to it)
  let cl=cliffHeight(seed,x,y)
  if(cl>0){const e=dry2(seed,ci,cj)*(1-u)*(1-v)+dry2(seed,ci+1,cj)*u*(1-v)+dry2(seed,ci,cj+1)*(1-u)*v+dry2(seed,ci+1,cj+1)*u*v,f=Math.min(1,e/CLIFF_OFF);cl*=f*f*(3-2*f)}
- const m=Math.min(1,d/S),out=h*m*m*(3-2*m)+cl
+ const m=Math.min(1,d/S),out=(h+relief(seed,x,y))*m*m*(3-2*m)+cl
  // a mountain (mountain.js): the peak, its tunnel's cutting, its road's bench
  const M=massif(seed,ci,cj)
  if(M)return mtnHeight(M,x,y,out)

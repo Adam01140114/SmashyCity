@@ -278,6 +278,18 @@ export class City{
    if(b.lake){const L=b.lake;c.fillStyle='#3996bd';c.fillRect(b.x+(L.ci===0?13:0),b.y+(L.cj===0?13:0),48-(L.ci===0?13:0)-(L.ci===2?13:0),48-(L.cj===0?13:0)-(L.cj===2?13:0))}
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}
   }
+  for(const b of g.world.chunks.values())for(const line of b.over?.lines||[]){
+   if(!line.scenic&&!line.avenue)continue
+   c.strokeStyle='#364350';c.lineWidth=8;c.beginPath()
+   line.pts.forEach(([x,y],i)=>i?c.lineTo(b.x+x,b.y+y):c.moveTo(b.x+x,b.y+y))
+   c.stroke()
+  }
+  if(g.race&&!g.race.done){
+   const [x,y]=g.race.gates[g.race.index]
+   const k=Math.min(1,57/Math.hypot(x-p.x,y-p.y))
+   c.beginPath();c.arc(p.x+(x-p.x)*k,p.y+(y-p.y)*k,4,0,2*PI)
+   c.strokeStyle='#153146';c.lineWidth=2;c.stroke();c.fillStyle='#42fcff';c.fill()
+  }
   if(nav)drawRoute(c,nav,s)
   // (mines on the road - chaos.js: blinking red on the minimap too)
   for(const m of g.mines||[]){c.beginPath();c.arc(m.x,m.y,3.2,0,PI*2);c.fillStyle=sin(t*10+m.id)>0?'#ff2a2a':'#ffd23f';c.fill()}

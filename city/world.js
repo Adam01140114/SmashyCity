@@ -1,3 +1,4 @@
+import {district,tutorial,bypass,region,mix} from './region.js'
 import {rng} from './physics.js'
 import {roadsIn,overAt,raceTrack} from './roads.js'
 import {roofOf} from './inside.js'
@@ -20,9 +21,9 @@ export function zone(seed,i,j){
  if(bio==='candy')return candyZone(seed,i,j)
  if(bio==='military')return milZone(seed,i,j)
  if(bio==='medieval')return medZone(seed,i,j)
+ const nearby=district(seed,i,j)
+ if(nearby)return nearby
  if(mod(i,9)===0)return 'Bluewater Bay'
- if(i===-1&&j>=-2&&j<=1)return 'Sunset Strip'
- if(i===-1&&j>=2&&j<6)return 'Downtown'
  if(lake(seed,Math.floor(i/3),Math.floor(j/3)))return 'Lake'
  const a=areas[mod(hash(seed,Math.floor(i/3),Math.floor(j/3))>>>12,8)]
  // (half the dry lakes are an airport - airport.js)
@@ -117,6 +118,11 @@ function medZone(seed,i,j){
 // pine forest, now and then, a haunted house. (Never right by the start.)
 const LANDMARKS=['policehq','firehall','hospital','school','gas','construction','parkade']
 export function landmark(seed,i,j,z){
+ if(bypass(seed,i,j))return null
+ if(j===2 && i===-1 && region(seed).kind===0)return 'lighthouse'
+ if(j===2 && (i===0||i===-1)&&region(seed).kind===1)return 'market'
+ if(z==='Freight yards'&&(j===1||mix(seed,i,j)%3!==0)&&mod(i,18)!==4&&mod(j,18)!==13)return 'terminal'
+ if(z==='Old town'&&mix(seed,i,j)%5===0)return 'market'
  if(Math.abs(i+.5)<2.5&&Math.abs(j+.5)<2.5||!areas.includes(z))return null     // (the city's own areas only)
  const h=hash(seed^0x1a4d,i,j)>>>8
  if(z==='Downtown'&&mod(h,3)===0)return 'skyscraper'
@@ -130,7 +136,7 @@ export function landmark(seed,i,j,z){
 // a road all the way round its edge, a beach inside that, docks with boats and jet skis, sometimes an island.
 export const LAKE=3*B
 export function lake(seed,bi,bj){
- if(mod(bi,3)===0||Math.max(Math.abs(bi),Math.abs(bj))<=1)return false
+ if(mod(bi,3)===0||bi>=-3&&bi<3&&bj>=-3&&bj<3)return false
  return mod(hash(seed^0x51ed,bi,bj)>>>7,9)===0
 }
 export const island=(seed,bi,bj)=>mod(hash(seed^0x1a7d,bi,bj)>>>9,2)===0
@@ -168,6 +174,7 @@ const sizes={
  lamp:[.4,.4,4.7,'metal'],bin:[.79,.79,1.06,'plastic',1],crate:[1.38,1.38,1.3,'wood'],cone:[.62,.62,.87,'plastic',1],
  sign:[.58,.58,2.7,'wood'],hydrant:[.56,.56,1,'metal'],fence:[3,.22,1.24,'wood'],dumpster:[2.2,1.54,1.6,'metal',1],
  glass:[2.55,.28,2.2,'glass'],umbrella:[.32,.32,2.85,'wood'],cactus:[1,.8,2.84,'leaves'],boulder:[2.7,2.34,1.9,'stone'],hay:[2,1.58,1.65,'wood',1],
+ beacon:[5,5,17,'stone'],container:[8,3.6,3.6,'stone'],
  ramp:[4.2,5.9,1.55],coin:[1,1,1],repair:[1,1,1],rail:[4.6,.36,1.08,'metal'],
  // the desert's
  pyramid:[33,33,22,'stone'],minipyramid:[17,17,11,'stone'],obelisk:[1.7,1.7,9.5,'stone'],column:[1.3,1.3,5.2,'stone'],ruin:[3.2,1.6,1.2,'stone'],
@@ -194,7 +201,7 @@ const sizes={
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
 export function generate(seed,i,j){const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);roadsIn(seed,i,j,b);return b}
 function make(seed,i,j){
- const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
+ const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
@@ -398,6 +405,14 @@ function make(seed,i,j){
   add('bin',8.18,20)
   if(r()<.6){add('dock',16.6,27);park('boat',23.2,27,r()<.5?0:Math.PI);if(r()<.6)park('jetski',20.6,31.5,r()<.5?0:Math.PI)}
   else if(r()<.55)park('jetski',20.4,12+r()*22,r()<.5?0:Math.PI)
+ }else if(landmark(seed,i,j,z)==='market'){
+  for(const u of [13,35]){
+   for(let k=0;k<4;k++)add('stall',u,12+k*6.5)
+   add('banner',u,37)
+   for(const v of [14,33])add('oak',u===13?9:39,v)
+  }
+  for(let k=0;k<5;k++)add('coin',24,14+k*5)
+  add('ramp',24,31)
  }else if(z==='Orchards'){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}
@@ -424,7 +439,22 @@ function make(seed,i,j){
   else add('ramp',26,25)
  }else{
   const lm=landmark(seed,i,j,z)
-  if(lm==='policehq'){add('policehq',24,30);park('patrol',13,14,0);park('patrol',19,14,0);add('flag',37,13)}
+  if(lm==='terminal'){
+   for(const v of [12,18,32,38]){
+    add('container',14,v)
+    if(v!==32)add('container',34,v)
+   }
+   add('crane',36,32)
+   for(let k=0;k<4;k++)add('crate',11+k*1.5,28)
+   add('ramp',24,27)
+   for(let k=0;k<3;k++)add('coin',24,12+4*k)
+  }else if(lm==='lighthouse'){
+   add('beacon',31,29)
+   add('diner',16,16)
+   for(const u of [12,37])for(const v of [9,38])add('palm',u,v)
+   for(let k=0;k<4;k++)add('umbrella',12+3*k,34)
+   park('moto',29,12)
+  }else if(lm==='policehq'){add('policehq',24,30);park('patrol',13,14,0);park('patrol',19,14,0);add('flag',37,13)}
   else if(lm==='firehall'){add('firehall',24,30);park('truck',16,14,0)}
   else if(lm==='hospital'){add('hospital',24,30);for(const u of [14,24,34])add('repair',u,13.5);park('van',36,17,0)}
   else if(lm==='school'){add('school',24,30);park('van',14,14,0);add('flag',37,13)}
@@ -469,6 +499,7 @@ function make(seed,i,j){
  // (a landmark's block: its own ground - ground.js - and its own tile)
  const lmk=!coast&&landmark(seed,i,j,z)
  if(lmk==='racetrack')return {x,y,i,j,id,coast,rural,zone:z,items,landmark:lmk,key:z+'-'+lmk,over:{lines:[{pts:raceTrack(0),w:6.5,track:true}],rb:[],sig:'|rt'}}
+ if(lmk==='market')return {x,y,i,j,id,coast,rural,zone:z,items,landmark:lmk,key:z+'-market'}
  if(lmk&&(!rural||lmk==='haunted'))return {x,y,i,j,id,coast,rural,zone:z,items,landmark:lmk,key:z+'-'+lmk}
  return {x,y,i,j,id,coast,rural,zone:z,items}
 }

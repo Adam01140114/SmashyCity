@@ -211,6 +211,19 @@ export function ground(c,lot,detail){
  // lawn
  const lm=lot.landmark
  if(['policehq','firehall','hospital','school','gas'].includes(lm)){rect(9,9,30,30,'#5d6170');for(let k=0;k<8;k++)rect(10.5+k*3.6,9.4,.15,5.2,'#f2efe6')}
+ if(lm==='terminal'){
+  rect(8,8,32,32,'#757681')
+  for(const x of [9,19,29,39])rect(x,9,.16,30,'#ffcc58')
+  for(const y of [9,15,21,29,35,39]){
+   rect(9,y,10,.17,'#ffcc58');rect(29,y,10,.17,'#ffcc58')
+  }
+  for(let k=0;k<8;k++)rect(20+k,22,.52,1.5,'#edb647')
+ }
+ if(lm==='market'){
+  rect(9,9,30,30,'#d5af8e')
+  for(let k=0;k<20;k++)rect(9,9+k*1.5,30,.08,'#b08a6d')
+  rect(20,8,8,32,'#e6c59a')
+ }
  if(lm==='construction'){rect(9,9,30,30,'#a88a5e');for(let k=0;k<4;k++){c.strokeStyle='#8f7048';c.lineWidth=.5;const y=12+k*7;c.beginPath();c.moveTo(10,y);c.bezierCurveTo(20,y+4,28,y-4,38,y+2);c.stroke()}}
  if(lm==='parkade'||lm==='skyscraper'){rect(9,9,30,30,'#c9c2b2');for(let k=0;k<10;k++){rect(9,9+k*3,30,.08,'#b5ad9c');rect(9+k*3,9,.08,30,'#b5ad9c')}}
  // the town's street patterns: roundabouts, avenues, crescents, cul-de-sacs (roads.js)

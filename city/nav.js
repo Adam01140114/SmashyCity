@@ -11,6 +11,7 @@ const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
 // (the city's landmarks on the map, each its color: world.js landmark)
 const LMC={policehq:'#2f5fb3',firehall:'#c0392b',hospital:'#f4f6f8',school:'#c26b4a',canopy:'#e03a3a',mart:'#f2efe6',parkade:'#b8b4aa',skyscraper:'#4f8fc0',haunted:'#6a4f80',scaffold:'#f2b705'}
 const COLORS=['#ff4d4d','#ffb62d','#52eda2','#6fb7ff','#d48cff']
+import {itinerary} from './routes.js'
 export class Nav{
  constructor(){this.pins=[];this.target=null;this.route=[];this.left=0;this.next='';this.t=0;this.id=0}
  // one destination at a time: a new pin takes the old one's place (a friend you were following too)
@@ -45,8 +46,10 @@ export class Nav{
   const road=(x,y)=>{const k=g.world.surface(x,y);return k==='road'||k==='bridge'},clear=(a,b)=>{for(let t=.1;t<1;t+=.2)if(!road(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))return false;return true}
   const legs=pts.slice(1,4)
   if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const gk=vx+','+hy+','+tx+','+ty;if(this.gk!==gk){this.gk=gk;this.gway=grid(road,[vx,hy],[tx,ty])||grid(road,[vx,hy],[tx,ty],20)};const way=this.gway;if(way)pts=[[sx,sy],...way,[T.x,T.y]]}
+  pts=itinerary(g.world,body,T)||pts
   const out=[pts[0]]
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
+  if(out.length<2)return null
   this.route=out
   let len=0;for(let i=1;i<out.length;i++)len+=hypot(out[i][0]-out[i-1][0],out[i][1]-out[i-1][1])
   this.left=len

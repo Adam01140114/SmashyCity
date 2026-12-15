@@ -57,6 +57,7 @@
   <div class="phud" id="phud0" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
   <div class="phud" id="phud1" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
   <div id="bonus" aria-live="polite"></div>
+  <div id="circuit" hidden></div>
   <div id="notice" hidden></div>
   <div id="wastedBox" hidden><div class="band"><b>WASTED</b><small id="wastedWhy"></small></div><div class="go"><button id="wastedGo" class="primary" type="button">Continue</button><button id="wastedMenu" type="button">Results</button></div></div>
   <div class="warn" id="warnL"></div><div class="warn" id="warnR"></div>
@@ -101,10 +102,11 @@
       <div class="row"><button id="acctMake">Make an account</button><button id="acctIn">Sign in</button><button type="button" id="acctReset" class="link">Forgot it?</button></div></form></div>
      <div id="acctUser" hidden><button type="button" id="acctOut">Sign out</button></div>
      <p id="acctMsg" class="hint"></p></div><div id="cars"></div><button id="back">All settings</button></section>
-  <p id="resetInfo" hidden>These changes will start a fresh run.</p>
+  <div class="row" id="runOptions"><button id="fresh">New world</button><button id="copySeed">Copy seed</button></div>
+  <p id="resetInfo"  hidden>These changes will start a fresh run.</p>
   <div class="actions">
     <button id="resume" class="primary"><svg><use href="#play"/></svg><span>Resume</span></button>
-    <button id="retry"><svg><use href="#redo"/></svg>Restart</button>
+    <button id="retry"><svg><use href="#redo"/></svg>Retry map</button>
     <button id="menuCrew"><svg><use href="#crewIcon"/></svg>Crew</button>
   </div>
 <a href="./highway.html">Play the original highway mode</a></dialog>

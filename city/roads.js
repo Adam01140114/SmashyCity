@@ -8,6 +8,7 @@
 // physics lands on that floor instead of the ground. Guards are solid blocks with a bottom (z0): a deck's railings,
 // up at the deck's level, so things under the deck pass beneath them. o.g is the ground under the item's middle
 // (models draw heights above it; third.js stands it there - the same ground() - so the absolute heights come out).
+import {bypass,mix} from './region.js'
 import {B,mod,biomeAt,zone,ocean,OC,OCEAN,landmark} from './world.js'
 import {ground} from './terrain.js'
 const W=15,CLEAR=5.8,RAMP0=8
@@ -214,7 +215,7 @@ const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),
 const town=(seed,i,j)=>{if(mod(i,18)===4||i>=-2&&i<=1&&j>=-3&&j<=1||biomeAt(seed,i,j)!=='city')return false;const z=zone(seed,i,j);return TOWN.includes(z)&&!landmark(seed,i,j,z)}
 // diagonal avenues: north-east through the chunks with i - j = 0 (mod 16), north-west where i + j = 8 (bits 1, 2)
 export const diag=(seed,i,j)=>town(seed,i,j)?(mod(i-j,16)===0?1:0)|(mod(i+j,16)===8?2:0):0
-const onDiag=(seed,I,J)=>!!(diag(seed,I,J)&1||diag(seed,I-1,J-1)&1||diag(seed,I-1,J)&2||diag(seed,I,J-1)&2)
+const onDiag=(seed,I,J)=>!!(bypass(seed,I,J)||bypass(seed,I-1,J)||bypass(seed,I,J-1)||bypass(seed,I-1,J-1)||diag(seed,I,J)&1||diag(seed,I-1,J-1)&1||diag(seed,I-1,J)&2||diag(seed,I,J-1)&2)
 // a roundabout at the crossroads (I*B, J*B): one in ten of them in town, none where an avenue crosses
 const rbs=new Map
 export function roundabout(seed,I,J){
@@ -234,6 +235,13 @@ const bez=(p,n)=>{const o=[];for(let k=0;k<=n;k++){const t=k/n,s=1-t;o.push([0,1
 // the patterns in chunk (i, j), in its own coordinates (0-48): {lines:[{pts, w, bulb}], rb:[corners]} or null
 export function overlays(seed,i,j){
  const lines=[],d=diag(seed,i,j),c=crescent(seed,i,j),rb=[]
+ const bend=bypass(seed,i,j)
+ if(bend){
+  const k=mix(seed,i,j)%4
+  const pts=bez([[0,0],[4+k*3,20],[44-k*3,28],[48,48]],16)
+  if(bend<0)for(const p of pts)p[0]=48-p[0]
+  return {lines:[{pts,w:9.4,scenic:true}],rb:[],sig:'|bend'+bend+'-'+k}
+ }
  if(d&1)lines.push({pts:[[0,0],[48,48]],w:11,avenue:true})
  if(d&2)lines.push({pts:[[48,0],[0,48]],w:11,avenue:true})
  if(c>=0){
@@ -291,7 +299,9 @@ export function paintOver(c,ov,detail){
  // markings: an avenue's double yellow and lane dashes, a little street's dashed middle, a roundabout's lane ring
  c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip();c.lineCap='butt'
  for(const L of ov.lines){
-  if(L.avenue){
+  if(L.scenic){
+   c.strokeStyle='#ffd568';c.lineWidth=.19;c.setLineDash([2.8,1.8]);path(L);c.stroke();c.setLineDash([])
+  }else if(L.avenue){
    const [[ax,ay],[bx,by]]=L.pts,n=Math.hypot(bx-ax,by-ay),nx=-(by-ay)/n,ny=(bx-ax)/n
    for(const [off,col,wd,dash] of [[.2,'#f2c94c',.14,null],[-.2,'#f2c94c',.14,null],[2.75,'#f4efdd',.13,[2,2.4]],[-2.75,'#f4efdd',.13,[2,2.4]],[5.1,'#f4efdd',.12,null],[-5.1,'#f4efdd',.12,null]]){
     c.setLineDash(dash||[]);c.strokeStyle=col;c.lineWidth=wd;c.beginPath();c.moveTo(ax+nx*off,ay+ny*off);c.lineTo(bx+nx*off,by+ny*off);c.stroke()

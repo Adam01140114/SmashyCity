@@ -204,3 +204,7 @@ body.wasted #game>:not(canvas):not(#wastedBox){opacity:0!important;transition:op
 #wastedBox.ready .go{opacity:1;transform:none;transition:opacity .4s,transform .4s;pointer-events:auto}
 #wastedBox .go button{font:700 1.05rem Mont,Arial,sans-serif;padding:.75em 1.8em;border-radius:.7em;border:none;cursor:pointer;background:#ffffff22;color:#fff}
 #wastedBox .go .primary{background:#ffbf2d;color:#1b2234;box-shadow:0 6px 18px #0008}
+#circuit{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);background:#102035ed;border:1px solid #56efff88;border-radius:1.4em;color:#8ffaff;padding:.55em 1em;font:700 clamp(11px,1.1vw,16px) Inter,sans-serif;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+#runOptions{display:flex;justify-content:center;gap:.5rem;margin-top:.7rem}
+#runOptions button{font-size:.87rem}
+@media(max-width:720px){#circuit{bottom:26%}}

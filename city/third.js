@@ -5,6 +5,7 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
+import {Streets} from './streets.js'
 import {Model,U,V,big,prop,siren,sails} from './models.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
 let crackTex=null
@@ -363,6 +364,8 @@ void main(){
  sync(g,t,f=g.p,reach=150){
   this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
   for(const e of this.chunks.values())for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail
+  this.streets??=new Streets(this.scene)
+  this.streets.draw(g,f)
   this.marks(g,t)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
   // (the ones within ~70 m straight away, farther ones four a frame; out to what the view takes in - reach: 150 m at
