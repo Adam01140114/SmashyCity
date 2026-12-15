@@ -84,7 +84,7 @@ function events(kind,d){
  if(kind==='enter'&&d.was==='police')notice(who+'You stole a police car!')
  else if(kind==='enter'&&d.cls==='heli')notice(who+'Helicopter: W takes off and flies · hold S when slow to land')
  else if(kind==='enter'&&d.cls==='plane')notice(who+'Plane: hold W down the strip to take off · land gently')
- else if(kind==='enter'&&d.cls==='boat')notice(who+'Boat: stay on the water (it goes under the bridges)')
+ else if(kind==='enter'&&d.cls==='boat')notice(who+(d.q?.car?.p.kind==='jetski'?'Jet ski: fast and nimble, stay on the water':'Boat: stay on the water (it goes under the bridges)'))
  const pad=pads[d?.who&&g.players.length>1?Math.max(0,g.players.findIndex(q=>q.car===d.who||q.walker===d.who)):0]
  if(kind==='hit'&&pad?.vibrationActuator&&!prefs.reduce){
   try{pad.vibrationActuator.playEffect('dual-rumble',{duration:110,weakMagnitude:d.force,strongMagnitude:d.force*.63}).catch(()=>{})}catch{}
@@ -178,6 +178,7 @@ const seats=[0,1].map(i=>{
  return {el,spin,roster}
 })
 function crewPaint(){
+ setTimeout(padMarks)
  const who=prefs.online?2:prefs.players
  Array.from($('who').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===(prefs.online?2:prefs.players-1)))
  seats.forEach((s,i)=>{
@@ -384,11 +385,11 @@ const KEYMAP=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],hand:['Space'],act:['
 function control(i,split,pi=i){
  const pad=pads[i],prev=previous[i]||[],btn=k=>pad?.buttons[k]?.value||0,press=k=>btn(k)>.5&&!prev[k]
  if(pad){
-  if(press(9))menu.open?play():pause()
-  else if(menu.open&&press(0))play()
+  if(menu.open||crew.open||mapDlg.open)padMenu(i,pad,press,btn)
+  else if(press(9))pause()
   else if(press(3)&&net.role!=='guest')play(true)
-  else if(press(2)&&!menu.open)view()
-  else if(press(8))mapDlg.open?closeMap():openMap(pi)
+  else if(press(2))view()
+  else if(press(8))openMap(pi)
   previous[i]=pad.buttons.map(b=>b.pressed)
  }
  if(menu.open||crew.open||mapDlg.open)return null
@@ -416,6 +417,73 @@ function control(i,split,pi=i){
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
  return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:gas?1:throttle,brake,hand,act,fire,aim:null}
 }
+// ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
+// Buttons by the letter on them: A says yes and B goes back - on a Nintendo controller A is the right-hand button,
+// on the others the bottom one. The d-pad or the stick moves; Start starts (or resumes).
+const nintendo=id=>/057e|nintendo|pro controller|joy-?con/i.test(id||'')
+const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
+function padMenu(i,pad,press,btn){
+ const nin=nintendo(pad.id),e={ok:press(nin?1:0),back:press(nin?0:1),start:press(9),x:press(nin?3:2),y:press(nin?2:3),dx:(press(15)?1:0)-(press(14)?1:0),dy:(press(13)?1:0)-(press(12)?1:0)}
+ const ax=pad.axes[0]||0,ay=pad.axes[1]||0,sx=Math.abs(ax)>.6?Math.sign(ax):0,sy=Math.abs(ay)>.6?Math.sign(ay):0,st=stickRep[i]||(stickRep[i]={t:0,dir:''})
+ if((sx||sy)&&!mapDlg.open){const d=sx+','+sy;if(st.dir!==d||st.t<=0){if(!e.dx)e.dx=sx;if(!e.dy)e.dy=sy;st.t=st.dir===d?.13:.42;st.dir=d}else st.t-=dtNow}else{st.t=0;st.dir=''}
+ if(e.ok||e.back||e.start||e.dx||e.dy||e.x||e.y){padUsed=true;body.classList.add('padnav')}
+ if(crew.open)return crewPad(i,e)
+ if(mapDlg.open)return mapPad(i,pad,e,press,btn)
+ if(menu.open)return menuPad(e)
+}
+// the crew screen: each controller has its own seat (split screen: its player's; online: yours); rows are who
+// plays, the fighter, the car and Play. A second controller pressing A on a solo screen makes it two players.
+function crewPad(i,e){
+ if(!prefs.online&&prefs.players===1&&i===1){if(e.ok||e.start){prefs.players=2;save();crewPaint();notice('Player 2 joined')}return}
+ const seat=prefs.online?(net.role==='guest'?1:0):i;if(seat>1)return
+ const top=seat===0?0:1
+ if(e.dy)crewRow[i]=Math.max(top,Math.min(3,crewRow[i]+e.dy))
+ if(e.dx){
+  const row=crewRow[i]
+  if(row===0){const n=prefs.online?2:prefs.players-1,k=(n+e.dx+3)%3;$('who').children[k].click()}
+  else if(row===1&&!(prefs.online&&seat!==(net.role==='guest'?1:0))){prefs.chars[seat]=(prefs.chars[seat]+e.dx+CHARS.length)%CHARS.length;save();crewPaint();net.pick()}
+  else if(row===2){const k=(garage.indexOf(prefs.models[seat])+e.dx+garage.length)%garage.length;seats[seat].el.querySelector('.rides').children[k].click()}
+ }
+ if(e.ok){if(crewRow[i]===3)crewGo();else crewRow[i]=Math.min(3,crewRow[i]+1)}
+ if(e.start)crewGo()
+ if(e.back){if(crewRow[i]>top)crewRow[i]--;else if(picked&&!prefs.online){crew.close();volume()}}
+ padMarks()
+}
+function padMarks(){
+ for(const el of document.querySelectorAll('.pf0,.pf1'))el.classList.remove('pf0','pf1')
+ if(!padUsed||!crew.open)return
+ const n=prefs.online?1:prefs.players
+ for(let i=0;i<n;i++){
+  const seat=prefs.online?(net.role==='guest'?1:0):i,s=seats[seat];if(!s||s.el.hidden)continue
+  const el=[$('who'),s.roster,s.el.querySelector('.rides'),$('crewGo')][crewRow[i]];el?.classList.add('pf'+i)
+ }
+}
+// the pause and end screens: move about them, A presses, B (or Start) goes back to the game
+function menuPad(e){
+ const list=Array.from(menu.querySelectorAll('button,select,input,summary')).filter(el=>el.offsetParent&&!el.disabled)
+ let k=list.indexOf(document.activeElement)
+ const el=list[k]
+ if(e.dx&&el&&el.tagName==='SELECT'){el.selectedIndex=(el.selectedIndex+e.dx+el.options.length)%el.options.length;el.dispatchEvent(new Event('change'))}
+ else if(e.dx&&el&&el.type==='range'){el.value=+el.value+e.dx*(+el.step||.05);el.dispatchEvent(new Event('change'))}
+ else if(e.dy||e.dx){k=k<0?0:(k+(e.dy||e.dx)+list.length)%list.length;list[k].focus()}
+ if(e.ok)(document.activeElement&&list.includes(document.activeElement)?document.activeElement:$('resume')).click()
+ if(e.start)play()
+ if(e.back)dismiss()
+}
+// the map: the stick looks about, the shoulder buttons zoom, A drops a pin in the middle (or takes one away),
+// Y pins your friend, X clears them, B (or Back) closes it
+function mapPad(i,pad,e,press,btn){
+ const ax=pad.axes[0]||0,ay=pad.axes[1]||0,dz=v=>Math.abs(v)>.18?v:0,vx=dz(ax)+btn(15)-btn(14),vy=dz(ay)+btn(13)-btn(12)
+ if(vx||vy){const k=900*dtNow*maps.ratio(),[u,v]=maps.toWorldDelta(vx*k,vy*k);maps.cx+=u;maps.cy+=v;maps.dirty=true}
+ if(press(5)||btn(7)>.6&&!(previous[i]||[])[7])maps.zoom(1.3),maps.dirty=true
+ if(press(4)||btn(6)>.6&&!(previous[i]||[])[6])maps.zoom(1/1.3),maps.dirty=true
+ maps.cursor=true
+ if(e.ok){const W=maps.el.width,H=maps.el.height;maps.on.tap(...maps.toWorld(W/2,H/2),W/2,H/2)}
+ if(e.y)$('mapFriend').hidden||$('mapFriend').click()
+ if(e.x){navs[mapFor].clear();maps.dirty=true}
+ if(e.back||e.start||press(8))closeMap()
+}
+addEventListener('gamepadconnected',e=>{const n=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected).length;notice('Controller '+n+' connected'+(n<3?' · Player '+n:''))})
 function controls(){
  try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected)}catch{pads=[]}
  const split=g.players.length>1&&!net.role

@@ -118,6 +118,7 @@ export class MapScreen{
   drawRoute(c,nav,s)
   // the crew, and the cops nearby
   c.resetTransform()
+  if(this.cursor){const X=el.width/2,Y=el.height/2,r=ratio;c.strokeStyle='#fff';c.lineWidth=2.5*r;c.beginPath();c.moveTo(X-14*r,Y);c.lineTo(X+14*r,Y);c.moveTo(X,Y-14*r);c.lineTo(X,Y+14*r);c.stroke()}
   for(const a of g.traffic?.cops||[]){const [X,Y]=this.toScreen(a.x,a.y);c.fillStyle='#ff3642';c.beginPath();c.arc(X,Y,4*ratio,0,2*PI);c.fill()}
   for(const q of g.players||[]){
    const b=q.car||q.walker;if(!b||q.out)continue

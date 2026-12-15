@@ -18,6 +18,14 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => document.querySelectorAll('#seat0 .roster button')[0].click());
     check('...and every new pick turns to face you first', await ev(() => { const sp = window.SC.seats?.[0]?.spin; return !sp || Math.abs(sp.yaw - Math.PI) < .05; }));
     await ev(() => document.querySelectorAll('#seat0 .roster button')[3].click());
+    // a controller on the crew screen: right for the next fighter, down to the cars, A down to Play, A to play
+    await ev(() => { const pad = (id) => ({ id, connected: true, index: 0, buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
+      window.__pads = [pad('Xbox Wireless Controller (STANDARD GAMEPAD)')]; navigator.getGamepads = () => window.__pads; });
+    const tap0 = async (b) => { await ev((b) => { const x = window.__pads[0].buttons[b]; x.pressed = true; x.value = 1; }, b); await H.sleep(120); await ev((b) => { const x = window.__pads[0].buttons[b]; x.pressed = false; x.value = 0; }, b); await H.sleep(120); };
+    const c0 = await ev(() => window.SC.prefs.chars[0]); await tap0(15);
+    const c1 = await ev(() => window.SC.prefs.chars[0]); await tap0(14);
+    check('the crew screen with a controller: the d-pad picks your fighter', c1 === (c0 + 1) % 7, { c0, c1 });
+    await ev(() => { delete window.__pads; navigator.getGamepads = Navigator.prototype.getGamepads.bind(navigator); });
     await ev(() => document.getElementById('crewGo').click()); await H.sleep(500);
 
     console.log('Ramps');
@@ -30,11 +38,16 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
 
     console.log('On foot');
     await page.keyboard.down('KeyS'); await H.sleep(2200); await page.keyboard.up('KeyS');
-    await page.keyboard.press('KeyE'); await H.sleep(400);
+    await page.keyboard.press('KeyE'); await H.sleep(100);
+    // (no police for the on-foot part: standing still beside one gets you busted in a couple of seconds)
+    await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; g.players[0].capture = 0; });
+    await H.sleep(300);
     check('E when stopped: out of the car, on foot beside it', await ev(() => !!window.SC.g.players[0].walker && window.SC.g.players[0].car === null));
     await H.sleep(800);
     check('...the view drops down behind your shoulder (the 3D view), crosshair in the middle', await ev(() => !window.SC.third.canvas.hidden && !document.getElementById('cross0').hidden && window.SC.third.chunks.size > 10));
     // (no police for this part: one knocking you down would stop you walking)
+    // (traffic kept clear too: a passing car knocking you over would spoil the timing)
+    await ev(() => { const g = window.SC.g; window.__clear = setInterval(() => { const p = g.players[0].walker; if (p) g.cars = g.cars.filter((c) => c.who === 'player' || c.parked || Math.hypot(c.x - p.x, c.y - p.y) > 45); }, 100); });
     const w0 = await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; g.p.down = 0; g.p.hp = g.p.maxHp; return { x: g.p.x, y: g.p.y }; });
     // (A: a step to your left - you got out on the car's left, so it's on your right)
     await page.keyboard.down('KeyA'); await H.sleep(600); await page.keyboard.up('KeyA');
@@ -42,22 +55,24 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     check('...WASD runs (A: a step to your left)', Math.hypot(w1.x - w0.x, w1.y - w0.y) > 2, { w0, w1 });
     // W goes where you look: turn the head (the mouse's job), W again
     const runs = [];
-    for (const turn of [0, Math.PI / 2]) {
+    // (turned right round: back the way you came is always clear; a quarter turn can face a wall)
+    for (const turn of [0, Math.PI]) {
       const a = await ev((turn) => { window.SC.looks[0].yaw -= turn; const p = window.SC.g.p; return { x: p.x, y: p.y, aim: -window.SC.looks[0].yaw }; }, turn);
       await page.keyboard.down('KeyW'); await H.sleep(700); await page.keyboard.up('KeyW');
       const b = await ev(() => ({ x: window.SC.g.p.x, y: window.SC.g.p.y }));
       runs.push({ dir: Math.atan2(b.x - a.x, b.y - a.y), aim: a.aim, speed: Math.hypot(b.x - a.x, b.y - a.y) / .7 });
     }
     const off = (r) => Math.abs(Math.atan2(Math.sin(r.dir - r.aim), Math.cos(r.dir - r.aim)));
-    check('...W runs the way you look, whichever way that is (turned 90 degrees, it follows)', runs.every((r) => off(r) < .35), runs);
+    check('...W runs the way you look, whichever way that is (turned round, it follows)', runs.every((r) => off(r) < .35), runs);
     check('...at a run (over 7.5 m/s)', runs.every((r) => r.speed > 7.5), runs.map((r) => +r.speed.toFixed(1)));
     // hit by a car: hurt, then a moment when nothing touches you
+    await ev(() => clearInterval(window.__clear));
     const hit = await ev(() => new Promise((res) => { const g = window.SC.g, w = g.p, c = g.cars.find((x) => x.who === 'traffic' && x.hp > 0);
       const hp0 = w.hp; c.x = w.x; c.y = w.y - 6; c.a = 0; c.vx = 0; c.vy = 18; c.v = 18;
       setTimeout(() => { const hp1 = w.hp, inv = w.inv; c.x = w.x; c.y = w.y - 5; c.vx = 0; c.vy = 18; c.v = 18; const x0 = w.x, y0 = w.y;
         setTimeout(() => res({ hp0: Math.round(hp0), hp1: Math.round(hp1), inv: +inv.toFixed(2), hp2: Math.round(w.hp), pushed: +Math.hypot(w.x - x0, w.y - y0).toFixed(2) }), 400); }, 600); }));
     check('a car hits you: it hurts, then for a couple of seconds you flicker and cars pass straight through', hit.hp1 < hit.hp0 && hit.inv > 1 && hit.hp2 === hit.hp1, hit);
-    await ev(() => { const p = window.SC.g.p; p.hp = p.maxHp; p.inv = 0; });
+    await ev(() => { const p = window.SC.g.p; p.hp = p.maxHp; p.inv = 0; p.down = 0; p.hit = 0; });
     await page.mouse.move(900, 280); await page.mouse.down();
     // (a tracer lasts a tenth of a second, a shot every sixth: watch for one while the button is held)
     check('...the mouse aims and a click shoots (tracers)', await ev(() => new Promise((res) => { const t0 = Date.now(), iv = setInterval(() => { if (window.SC.g.fx.some((f) => f.tracer)) { clearInterval(iv); res(true); } else if (Date.now() - t0 > 1500) { clearInterval(iv); res(false); } }, 10); })));
@@ -113,6 +128,38 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       if (!(await ev(() => !!window.SC.g.players[0].walker))) { check(`${model}: and E gets you out`, false); break; }
     }
 
+    console.log('Swimming and jet skis');
+    await ev(() => { const g = window.SC.g, q = g.players[0]; if (!q.walker && q.car) { q.car.vx = q.car.vy = 0; q.car.v = q.car.forward = 0; } });
+    if (!(await ev(() => !!window.SC.g.players[0].walker))) { await page.keyboard.press('KeyE'); await H.sleep(300); }
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker; g.cars = g.cars.filter((c) => c.who !== 'police'); g.level = 0; if (w) { w.x = 24; w.y = 20; w.vx = w.vy = 0; w.hp = w.maxHp; } });
+    await page.keyboard.down('KeyW'); await H.sleep(4000); await page.keyboard.up('KeyW');
+    const sw = await ev(() => { const q = window.SC.g.players[0], w = q.walker; return { swim: !!w?.swim, out: q.out, down: !!q.down }; });
+    check('into the bay on foot: you swim (and don\'t drown)', sw.swim && !sw.out && !sw.down, sw);
+    const skiAt = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g;
+      for (let r = 0; r < 20; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for (const o of W.generate(g.seed, i, j).items) if (o.type === 'vehicle' && o.model === 'jetski') return { x: o.x, y: o.y }; } return null; });
+    await ev((s) => { const w = window.SC.g.players[0].walker; if (w && s) { w.x = s.x + 2.5; w.y = s.y; } }, skiAt); await H.sleep(900);
+    await ev(() => { const g = window.SC.g, w = g.players[0].walker, a = g.cars.find((c) => c.model === 'jetski' && c.parked); if (a && w) { w.x = a.x - 2; w.y = a.y; } });
+    await page.keyboard.press('KeyE'); await H.sleep(300); await page.keyboard.down('KeyW'); await H.sleep(1800); await page.keyboard.up('KeyW');
+    const ski = await ev(() => { const a = window.SC.g.players[0].car; return a ? { model: a.model, v: a.v, surf: a.surface } : null; });
+    check('a jet ski: swim or walk up to one, E, and away across the water', ski && ski.model === 'jetski' && ski.v > 12, ski);
+    await ev(() => { const a = window.SC.g.players[0].car; if (a) { a.vx = a.vy = 0; a.v = a.forward = 0; } }); await page.keyboard.press('KeyE'); await H.sleep(200);
+
+    console.log('A controller on every screen (like the arcade)');
+    await ev(() => { const pad = (id) => ({ id, connected: true, index: 0, buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
+      window.__pads = [pad('Xbox Wireless Controller (STANDARD GAMEPAD)')]; navigator.getGamepads = () => window.__pads; });
+    const tap = async (b) => { await ev((b) => { const x = window.__pads[0].buttons[b]; x.pressed = true; x.value = 1; }, b); await H.sleep(120); await ev((b) => { const x = window.__pads[0].buttons[b]; x.pressed = false; x.value = 0; }, b); await H.sleep(120); };
+    await tap(9); check('Start pauses', await ev(() => document.getElementById('menu').open));
+    await tap(13); check('...the d-pad moves about the menu', await ev(() => document.activeElement && document.getElementById('menu').contains(document.activeElement)));
+    await tap(1); check('...B goes back to the game', await ev(() => !document.getElementById('menu').open));
+    await tap(8); check('Back opens the map', await ev(() => document.getElementById('mapDlg').open));
+    await ev(() => { window.__pads[0].axes[0] = 1; }); await H.sleep(400); await ev(() => { window.__pads[0].axes[0] = 0; });
+    await tap(0); check('...the stick looks about, A drops a pin in the middle', await ev(() => window.SC.navs[0].pins.length === 1));
+    await tap(1); check('...B closes it', await ev(() => !document.getElementById('mapDlg').open));
+    await ev(() => { window.__pads[0].id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'; });
+    await tap(9); await tap(0);
+    check('a Nintendo controller: buttons by their letters (B, the bottom one, goes back)', await ev(() => !document.getElementById('menu').open));
+    await ev(() => { window.SC.navs[0].clear(); delete window.__pads; navigator.getGamepads = Navigator.prototype.getGamepads.bind(navigator); });
+
     console.log('Split screen');
     await ev(() => window.SC.pick()); await H.sleep(300);
     await ev(() => document.querySelectorAll('#who button')[1].click());
@@ -129,9 +176,12 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     await ev(() => { const w = window.SC.g.players[1].walker; if (w) { w.x += 30; w.hp = 0; } }); await H.sleep(300);
     const dn = await ev(() => ({ down: !!window.SC.g.players[1].down, out: window.SC.g.players[1].out, route: window.SC.navs[0].route.length }));
     check('co-op: player 2 goes down (not out), and player 1 gets the way to them', dn.down && !dn.out && dn.route >= 2, dn);
-    await ev(() => { const g = window.SC.g, a = g.players[0].walker, b = g.players[1].walker; if (a && b) { a.x = b.x + 1.5; a.y = b.y; a.vx = a.vy = 0; } });
-    await H.sleep(3000);
-    check('...staying beside them picks them up', await ev(() => { const q = window.SC.g.players[1]; return !q.down && !q.out && q.walker.hp > 0; }));
+    await ev(() => { const g = window.SC.g, a = g.players[0].walker, b = g.players[1].walker; if (a && b) { a.x = b.x + 1.5; a.y = b.y; a.vx = a.vy = 0; }
+      window.__clear2 = setInterval(() => { const w = g.players[0].walker; if (w) { w.vx = w.vy = 0; g.cars = g.cars.filter((c) => c.who === 'player' || c.parked || Math.hypot(c.x - w.x, c.y - w.y) > 30); } }, 50); });
+    await H.sleep(3000); await ev(() => clearInterval(window.__clear2));
+    const rv = await ev(() => { const g = window.SC.g, q = g.players[1], a = g.players[0]; const A = a.walker || a.car, B = q.walker;
+      return { up: !q.down && !q.out && !!B && B.hp > 0, down: q.down, out: q.out, p1: { walker: !!a.walker, out: a.out, down: !!a.down }, d: A && B ? +Math.hypot(A.x - B.x, A.y - B.y).toFixed(2) : null, end: g.end }; });
+    check('...staying beside them picks them up', rv.up, rv);
     await ev(() => { window.SC.prefs.players = 1; });
 
     console.log('Online');

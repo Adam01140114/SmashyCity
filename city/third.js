@@ -137,11 +137,12 @@ export class Third{
   // the crew: their fighters, walking and aiming (and riding their motorcycles)
   const crew=new Set
   for(const q of g.players||[]){
-   const w=q.walker,bike=q.car&&q.car.p.cls==='bike'?q.car:null,b=w||bike
+   const w=q.walker,bike=q.car&&(q.car.p.cls==='bike'||q.car.p.kind==='jetski')?q.car:null,b=w||bike
    if(!b||q.out)continue
    const key=q.idx+'|'+q.ch+'|'+q.pal;crew.add(key)
    let f=this.fighters.get(key);if(!f){f=fighter(q.ch,q.pal);f.group.scale.setScalar(1.15);this.fighters.set(key,f);this.scene.add(f.group)}
-   f.group.position.set(b.x,(b.z||0)+(bike?.55:0),-b.y);f.group.rotation.set(0,-b.a,0)
+   // (swimming: up to the shoulders in it - the ground plane is the water's surface)
+   f.group.position.set(b.x,(b.z||0)+(bike?.55:0)-(w&&w.swim?.95-.05*Math.sin(t*4):0),-b.y);f.group.rotation.set(0,-b.a,0)
    if(w&&w.down>0)f.group.rotation.z=1.2*Math.sin(Math.min(1,w.down*2)*Math.PI/2)
    pose(f,w?w.phase:0,!!w&&w.moving)
    if(f.tailMats)for(const m of f.tailMats){m.transparent=true;m.opacity=.38;m.depthWrite=false}

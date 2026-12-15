@@ -292,6 +292,8 @@ export class Getaway{
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
    if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42)continue
+   // (boats and jet skis meet only each other: a car up on a bridge is over the one going under it)
+   if((a.p.cls==='boat')!==(b.p.cls==='boat'))continue
    this.collide(a,b)
    for(const [m,o] of [[a,b],[b,a]])if(this.mine(m)&&o.who==='traffic'&&!o.passed&&!o.collision&&!m.hit&&m.v>14){
     const d=distance(m,o)
@@ -313,7 +315,6 @@ export class Getaway{
    if(q.out||q.down)continue
    const b=q.car||q.walker
    if(q.walker&&b.hp<=0)this.lose(q,'Wasted')
-   else if(q.walker&&b.wet>2.6)this.lose(q,'Splashdown')
    else if(q.capture>=1)this.lose(q,'Busted')
   }
   if(this.players.every(q=>q.out))this.end=this.players.length>1?'Game over':this.players[0].out

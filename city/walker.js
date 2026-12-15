@@ -21,12 +21,15 @@ export function step(g,w,cmd,h){
  w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h);w.inv=Math.max(0,w.inv-h)
  if(w.downed){cmd={};w.down=Math.max(w.down,1);w.inv=Math.max(w.inv,1)}     // (downed: lying there, nothing touches you)
  const ground=g.world.surface(w.x,w.y);w.surface=ground
+ // in deep water you swim: slower, head and shoulders above it, the gun kept dry (no drowning: swim to the shore,
+ // or to a boat or a jet ski and climb aboard)
+ w.swim=ground==='water'&&w.z<.3
  // moving: the stick (or keys) in screen terms; knocked down, you lie there a moment
  // (the 3D view sends where to go on the ground already - mx, my - relative to its camera; the 2D one, screen terms)
  let mx=0,my=0
  if(!w.down){if(cmd.mx!=null){mx=cmd.mx;my=cmd.my}else{const d=screenDir(cmd.turn||0,(cmd.gas||0)-(cmd.brake||0));mx=d.x;my=d.y}}
  const n=Math.hypot(mx,my);if(n>1){mx/=n;my/=n}
- const speed=w.p.speed*(ground==='water'?.45:ground==='sand'||ground==='mud'?.8:1)
+ const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'?.8:1)
  const grip=w.z>0?.6:14
  w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
  w.moving=n>.15&&!w.down
@@ -51,7 +54,8 @@ export function step(g,w,cmd,h){
   }
  }
  // deep water: you can swim a little, not for long
- if(ground==='water'&&!w.z&&!w.downed)w.wet+=h;else w.wet=Math.max(0,w.wet-h*2)
+ w.wet=0
+ if(w.swim&&w.moving&&Math.random()<h*6)g.spray(w.x-Math.sin(w.a)*.6,w.y-Math.cos(w.a)*.6,'#eafcff',1,.3,true)
  // cars: a slow one pushes you aside, a fast one runs you over
  // (invulnerable after a hit: cars - parked or moving - pass straight through you)
  if(w.inv<=0)for(let a of g.cars){
@@ -79,7 +83,7 @@ export function step(g,w,cmd,h){
   else if(o.type==='repair'&&w.hp<w.maxHp){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair')}
  }
  // the Acorn Blaster
- if(cmd.fire&&w.cool<=0&&!w.down){
+ if(cmd.fire&&w.cool<=0&&!w.down&&!w.swim){
   w.cool=SHOT
   for(let gun=0;gun<w.perk.guns;gun++)shoot(g,w,w.aim+(gun?.06:0)+(w.perk.guns>1?-.03:0),gun)
  }

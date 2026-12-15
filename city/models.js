@@ -47,6 +47,7 @@ export class Model{
  auto(a,t,detail=true){
   const cls=a.p.cls
   if(cls==='bike')return this.moto(a,t,detail)
+  if(a.p.kind==='jetski')return this.jetski(a,t)
   if(cls==='boat')return this.boat(a,t)
   if(cls==='heli')return this.heli(a,t)
   if(cls==='plane')return this.plane(a,t)
@@ -106,6 +107,13 @@ export class Model{
   B(0,l*.45,.86,.18,.06,.16,'#fff5ad');B(0,-l*.47,.62,.16,.06,.12,a.brake>.2?'#ff9883':'#fc344d')
   // traffic riders: a jacket and a helmet (the crew ride as themselves: city/scene.js draws their fighter)
   if(a.who==='traffic'){B(0,-.15,.94,.5,.46,.72,['#3a6fd8','#d8342a','#2f9e44','#6a3ac8'][a.id%4]);B(0,-.05,1.66,.42,.44,.38,white);B(0,.12,1.7,.36,.08,.2,glass)}
+ }
+ jetski(a,t){
+  this.pose(a.a,a.pitch*.5+Math.sin(t*3.1+a.id)*.03,a.lean*1.6+Math.sin(t*2.3+a.id)*.03)
+  const B=this.box.bind(this),{w,l}=a.p,col=a.hp<=0?'#514854':a.paint
+  B(0,-.1,0,w*.95,l*.78,.42,white);B(0,l*.38,.05,w*.62,l*.22,.36,white);B(0,-.05,.42,w*.9,l*.6,.16,col)
+  B(0,.25,.58,w*.5,.75,.22,col);B(0,.62,.8,.7,.12,.08,ink);B(0,-.45,.6,w*.46,.95,.18,'#2b2a3a')
+  B(0,-l*.48,.08,.4,.2,.22,ink)
  }
  boat(a,t){
   this.pose(a.a,a.pitch*.5+Math.sin(t*2.1+a.id)*.025,a.lean*.6+Math.sin(t*1.7+a.id)*.03)

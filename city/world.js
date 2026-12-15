@@ -32,7 +32,8 @@ export function generate(seed,i,j){
   }
   for(let n=0;n<3;n++){add('umbrella',15+r()*1.8,12+n*10,(n+Math.abs(j))%4);add('umbrella',32-r(),16+n*9.4)}
   add('bin',8.18,20)
-  if(r()<.6){add('dock',16.6,27);park('boat',23.2,27,r()<.5?0:Math.PI)}
+  if(r()<.6){add('dock',16.6,27);park('boat',23.2,27,r()<.5?0:Math.PI);if(r()<.6)park('jetski',20.6,31.5,r()<.5?0:Math.PI)}
+  else if(r()<.55)park('jetski',20.4,12+r()*22,r()<.5?0:Math.PI)
  }else if(z==='Orchards'){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}

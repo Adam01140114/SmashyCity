@@ -141,3 +141,9 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 .rides button{display:flex;flex-direction:column;align-items:center;padding:.1rem 0 .3rem;border:2px solid transparent;background:#263854;border-radius:10px;font-size:.58rem;font-weight:700}
 .rides canvas{width:100%;display:block}.rides button[aria-pressed=true]{border-color:#52eda2;background:#3a4961}
 .rides button:disabled{opacity:.55;cursor:default}
+
+/* a controller's place on the crew screen (P1 orange, P2 blue) and in the menus */
+.pf0{outline:3px solid #ffb62d;outline-offset:4px;border-radius:12px}
+.pf1{outline:3px solid #6fb7ff;outline-offset:4px;border-radius:12px}
+.pf0.pf1{outline-style:double}
+body.padnav dialog :focus{outline:3px solid #ffc234;outline-offset:2px}
