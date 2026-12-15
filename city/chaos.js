@@ -1,0 +1,135 @@
+// The last wanted levels (the owner's ask, Dec 15: "at the very last levels it gets crazy") - city/game.js runs chaos()
+// every step, before the vehicles move.
+//  - 4 stars and up: the army lays MINES across the road ahead of you - a few at a time, blinking red; drive (or
+//    run) over one and it goes up, throwing you in the air. Police cars set them off too.
+//  - 5 stars and up: TANKS join the chase (police units - traffic.js drives them): slow, heavy, they shove cars
+//    aside; when you're in front of one it fires a shell that comes down in a big explosion.
+//  - 6 stars: a UFO comes down over the city. It hovers over you; its tractor beam lifts whatever car is under it -
+//    yours too - and drops it; its laser zaps police cars. Shoot it down from a plane or a helicopter (fire button).
+import {car,clamp,distance} from './physics.js'
+import {boom} from './air.js'
+import {nearest} from './world.js'
+const TAU=Math.PI*2,turnTo=(a,b)=>((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI
+export const CHAOS={
+ mine:{from:4,every:[7,11],count:[3,6],ahead:[55,85],life:75,r:1.8,arm:.6},
+ tank:{from:5,max:[0,0,0,0,0,1,2],every:[10,16],range:80,reload:3.8,speed:36},
+ ufo:{from:6,first:5,stay:45,gap:28,hp:320,z:15,beam:2.8,reach:13},
+}
+export function chaos(g,h){
+ g.mines??=[];g.shells??=[]
+ const lvl=g.level||0,bodies=g.players.filter(q=>!q.out).map(q=>q.car||q.walker).filter(Boolean)
+ if(!bodies.length)return
+ // mines ahead of you
+ if(lvl>=CHAOS.mine.from){
+  g.mineT=(g.mineT??3)-h
+  if(g.mineT<=0){const M=CHAOS.mine;g.mineT=M.every[0]+Math.random()*(M.every[1]-M.every[0]);if(layMines(g,bodies[Math.floor(Math.random()*bodies.length)])&&!g.minesSeen){g.minesSeen=true;g.emit('chaos',{what:'mines'})}}
+ }
+ for(const m of g.mines){
+  m.age+=h
+  if(m.age<CHAOS.mine.arm)continue
+  const hit=g.cars.find(a=>a.hp>0&&a.who!=='air'&&a.who!=='ufo'&&(a.z||0)<.8&&distance(a,m)<CHAOS.mine.r+a.p.w*.3)||g.players.map(q=>!q.out&&q.walker).find(w=>w&&w.z<.5&&distance(w,m)<1.1)
+  if(hit){m.gone=true;boom(g,m.x,m.y,0,.75);if(hit.p)hit.vz=Math.max(hit.vz||0,7.5);continue}
+  if(m.age>CHAOS.mine.life||bodies.every(b=>distance(b,m)>260))m.gone=true
+ }
+ if(g.mines.some(m=>m.gone))g.mines=g.mines.filter(m=>!m.gone)
+ // tanks
+ const T=CHAOS.tank,tanks=g.cars.filter(a=>a.model==='tank'&&a.hp>0)
+ if(lvl>=T.from){
+  g.tankT=(g.tankT??2)-h
+  if(g.tankT<=0&&tanks.length<T.max[Math.min(6,lvl)]){g.tankT=T.every[0]+Math.random()*(T.every[1]-T.every[0]);if(g.traffic.spawn('tank')&&!g.tanksSeen){g.tanksSeen=true;g.emit('chaos',{what:'tanks'})}}
+ }
+ for(const a of tanks)tankGun(g,a,bodies,h)
+ for(const s of g.shells){
+  s.vz-=9.8*h;s.x+=s.vx*h;s.y+=s.vy*h;s.z+=s.vz*h;s.age+=h
+  if(Math.random()<h*30)g.spray(s.x,s.y,'#5d5866',1,.45,true,s.z)
+  const car=g.cars.find(a=>a!==s.from&&a.who!=='air'&&a.who!=='ufo'&&distance(a,s)<2.2&&Math.abs((a.z||0)+.8-s.z)<1.6)
+  const wall=g.world.near(s.x,s.y,1).some(o=>o.block&&s.z<o.h&&Math.abs(s.x-o.x)<o.w/2&&Math.abs(s.y-o.y)<o.l/2)
+  if(s.z<=0||car||wall||s.age>6){s.gone=true;boom(g,s.x,s.y,Math.max(0,s.z),.95)}
+ }
+ if(g.shells.some(s=>s.gone))g.shells=g.shells.filter(s=>!s.gone)
+ // the UFO
+ ufo(g,lvl,bodies,h)
+}
+// a few mines across the road 55-85 m ahead of b, where it's going: on the street it's on (or the nearest), spread
+// over its lanes - none right under anyone
+function layMines(g,b){
+ const M=CHAOS.mine,v=Math.hypot(b.vx||0,b.vy||0),a=v>2?Math.atan2(b.vx,b.vy):(b.a||0),d=M.ahead[0]+Math.random()*(M.ahead[1]-M.ahead[0])
+ let x=b.x+Math.sin(a)*d,y=b.y+Math.cos(a)*d
+ // (on a street: along whichever runs the way you're going)
+ const ns=Math.abs(Math.sin(a))<Math.abs(Math.cos(a));if(ns)x=nearest(x);else y=nearest(y)
+ if(g.world.surface(x,y)!=='road')return false
+ const n=M.count[0]+Math.floor(Math.random()*(M.count[1]-M.count[0]+1))
+ for(let k=0;k<n;k++){
+  const across=(k/(n-1||1)-.5)*10+(Math.random()-.5)*1.5,along=(Math.random()-.5)*7
+  const mx=ns?x+across:x+along,my=ns?y+along:y+across
+  if(g.players.some(q=>{const o=q.car||q.walker;return o&&distance(o,{x:mx,y:my})<6}))continue
+  g.mines.push({x:mx,y:my,age:0,id:(g.mineId=(g.mineId||0)+1)})
+ }
+ return true
+}
+// a tank: when one of you is in front of it and in range, a shell (aimed with a lead, an arc that comes down there)
+function tankGun(g,a,bodies,h){
+ a.reload=(a.reload??2)-h
+ let t=null,bd=CHAOS.tank.range
+ for(const b of bodies){const d=distance(a,b);if(d<bd&&Math.abs(turnTo(a.a,Math.atan2(b.x-a.x,b.y-a.y)))<.32){bd=d;t=b}}
+ if(!t||a.reload>0)return
+ a.reload=CHAOS.tank.reload+Math.random()
+ const S=CHAOS.tank.speed,T=bd/S,lx=t.x+(t.vx||0)*T*.8,ly=t.y+(t.vy||0)*T*.8,dx=lx-a.x,dy=ly-a.y,d=Math.hypot(dx,dy)||1,tt=d/S
+ const s=Math.sin(a.a),c=Math.cos(a.a),z0=2.1
+ g.shells.push({x:a.x+s*3.4,y:a.y+c*3.4,z:z0,vx:dx/d*S,vy:dy/d*S,vz:(9.8*tt/2)-(z0-.6)/tt,age:0,from:a})
+ g.spray(a.x+s*3.8,a.y+c*3.8,'#ffd46a',6,.3,false,z0);g.spray(a.x+s*3.8,a.y+c*3.8,'#6b6774',6,.9,true,z0)
+ g.emit('tankfire',{})
+}
+// the UFO (a 'car' that flies itself - who:'ufo'): down over you at 6 stars, gone again after a while
+function ufo(g,lvl,bodies,h){
+ const U=CHAOS.ufo
+ let u=g.cars.find(a=>a.who==='ufo')
+ if(!u){
+  if(lvl<U.from){g.ufoT=Math.max(g.ufoT??U.first,U.first);return}
+  g.ufoT=(g.ufoT??U.first)-h
+  if(g.ufoT>0)return
+  const b=bodies[0],ang=Math.random()*TAU
+  u=car(97000+(g.ufoId=(g.ufoId||0)+1),'ufo','ufo',b.x+Math.sin(ang)*120,b.y+Math.cos(ang)*120,0,0)
+  Object.assign(u,{z:40,hp:U.hp,stay:U.stay,beam:0,held:null,zap:2,pick:3,rot:0});g.cars.push(u);g.emit('chaos',{what:'ufo'})
+ }
+ u.rot=(u.rot||0)+h*1.6;u.a=u.rot;u.hit=Math.max(0,(u.hit||0)-h)
+ // shot down: it falls, spinning, and goes up where it lands
+ if(u.hp<=0){
+  drop(u);u.vz=(u.vz||0)-12*h;u.z+=u.vz*h;u.x+=u.vx*h;u.y+=u.vy*h;u.rot+=h*6
+  if(u.z<=.5&&!u.boomed){u.boomed=true;boom(g,u.x,u.y,0,1.6);g.award(2500,'UFO down!');u.remove=true;g.ufoT=U.gap*2}
+  return
+ }
+ u.stay-=h
+ const leaving=u.stay<=0||lvl<U.from
+ // where: over you (a little ahead), its beam's car under it; leaving - up and away, gone once well out of sight
+ let tx,ty,tz=U.z
+ const b=bodies.reduce((m,o)=>distance(o,u)<distance(m,u)?o:m,bodies[0])
+ if(leaving){drop(u);tx=u.x+(u.x-b.x)*3;ty=u.y+(u.y-b.y)*3;tz=60;if(distance(u,b)>260){u.remove=true;g.ufoT=U.gap}}
+ else if(u.held){tx=u.held.x;ty=u.held.y}
+ else{tx=b.x+(b.vx||0)*.9;ty=b.y+(b.vy||0)*.9}
+ const dx=tx-u.x,dy=ty-u.y,d=Math.hypot(dx,dy)||1,sp=Math.min(leaving?40:34,d*1.6)
+ u.vx=dx/d*sp;u.vy=dy/d*sp;u.x+=u.vx*h;u.y+=u.vy*h;u.z+=clamp((tz-u.z)*1.4,-14,14)*h;u.v=Math.hypot(u.vx,u.vy)
+ if(leaving)return
+ // the beam: every few seconds it takes the car under it (any - police, traffic, yours) up, then lets it fall
+ u.pick-=h
+ if(!u.held&&u.pick<=0){
+  let best=null,bd=U.reach
+  for(const a of g.cars){if(a===u||a.hp<=0||a.who==='air'||a.p.cls==='plane'||a.p.cls==='heli'||(a.z||0)>2)continue;const dd=distance(a,u);if(dd<bd){bd=dd;best=a}}
+  if(best){u.held=best;u.beam=U.beam;best.abducted=true}
+  u.pick=4+Math.random()*3
+ }
+ if(u.held){
+  const a=u.held;u.beam-=h
+  if(a.hp<=0||a.remove||u.beam<=0)drop(u)
+  else{a.z=Math.min(u.z-3,(a.z||0)+3.6*h);a.vz=0;a.vx*=1-h*3;a.vy*=1-h*3}
+ }
+ // the laser: a police car near, now and then - a small explosion on it
+ u.zap-=h
+ if(u.zap<=0){
+  u.zap=1.6+Math.random()
+  const cop=g.cars.find(a=>a.who==='police'&&a.hp>0&&distance(a,u)<26&&a!==u.held)
+  if(cop){g.fx.push({x:u.x,y:u.y,z:u.z-.8,x1:cop.x,y1:cop.y,z1:(cop.z||0)+.8,tracer:true,air:true,age:0,dur:.25,col:'#7dff6a'});boom(g,cop.x,cop.y,cop.z||0,.5);g.emit('airshot',{})}
+ }
+}
+// let go of the car in the beam: it falls (physics.js), flipping
+function drop(u){if(u.held){u.held.abducted=false;u.held.vz=-1;u.held=null}u.beam=0}

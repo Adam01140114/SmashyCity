@@ -4,6 +4,7 @@ import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
 import {sea} from './sea.js'
+import {chaos} from './chaos.js'
 import {deckFloor} from './roads.js'
 import {doorNear,exitNear,towerNear,floorsOf,build as buildInside} from './inside.js'
 import {footStep} from './foot.js'
@@ -149,6 +150,8 @@ export class Getaway{
     this.award(300,'Revived!');this.emit('revive',{q,by:helper});this.healed(w,q)
    }else if(q.down.left<=0){const why=q.down.why;q.down=null;q.out=why;this.emit('out',{q,why})}
   }
+  // (player 2 the computer - main.js cpu: once you're out, that's the end of it, whatever it's doing)
+  if(this.cpu&&this.players[0]?.out&&this.players[1]&&!this.players[1].out){this.players[1].out=this.players[0].out;this.players[1].down=null}
   // everyone still in it down at once: that's the end of it
   if(this.players.some(q=>q.down)&&!this.players.some(q=>!q.out&&!q.down))for(const q of this.players)if(q.down){q.out=q.down.why;q.down=null}
  }
@@ -359,8 +362,10 @@ export class Getaway{
   }
   // the police boats after anyone afloat: their controls for this step (city/sea.js)
   sea(this,h)
+  // the last wanted levels: mines, tanks' shells, the UFO (city/chaos.js)
+  if(this.mode!=='Cruise')chaos(this,h)
   for(let a of this.cars){
-   if(a.who==='air')continue     // (police helicopters fly themselves: city/air.js)
+   if(a.who==='air'||a.who==='ufo')continue     // (police helicopters and the UFO fly themselves: air.js, chaos.js)
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    const cls=a.p.cls
@@ -454,7 +459,7 @@ export class Getaway{
   footStep(this,h)
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
-   if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air')continue
+   if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air'||a.who==='ufo'||b.who==='ufo')continue
    // (boats and jet skis meet only each other: a car up on a bridge is over the one going under it)
    if((a.p.cls==='boat')!==(b.p.cls==='boat'))continue
    this.collide(a,b)

@@ -75,6 +75,8 @@ export class Model{
  }
  auto(a,t,detail=true){
   const cls=a.p.cls
+  if(cls==='ufo')return this.ufo(a,t)
+  if(a.p.kind==='tank')return this.tank(a,t)
   if(cls==='bike')return this.moto(a,t,detail)
   if(a.p.kind==='jetski')return this.jetski(a,t)
   if(cls==='boat')return this.boat(a,t)
@@ -124,6 +126,11 @@ export class Model{
    }
    if(a.hp>46){B(0,-l*.43,top+.1,1.48,.17,.14,ink);B(0,-l*.434,top+.24,w*1.02,.27,.11,ink)}
   }else if(!pickup&&!tall)B(0,cy,top+cab+.139,w*.63,length*.45,.044,'#406281')
+  // the car shop's cars (physics.js): their own touches
+  if(a.model==='viper'&&a.hp>30){B(0,-l*.47,top+.24,w*1.06,.32,.07,ink);for(const j of [-1,1])B(j*w*.36,-l*.47,top-.06,.1,.12,.32,ink);for(const j of [-1,1])B(j*w*.5,l*.04,base+.36,.04,l*.24,.13,'#20202a')}
+  if(a.model==='thunder'){B(0,l*.27,top,w*.3,l*.2,.17,ink);B(0,l*.27,top+.13,w*.22,.06,.06,'#c9ced8');for(const j of [-1,1]){B(j*.21,l*.3,top+.005,.17,l*.38,.02,white);B(j*.21,cy,top+cab+.135,.17,length*.98,.02,white);B(j*.21,-l*.36,top+.005,.17,l*.26,.02,white)}}
+  if(a.model==='hopper'){for(const j of [-1,1])for(const k of [-1,1])B(j*w*.43,cy+k*length*.46,top,.09,.09,cab+.24,'#2b2b35');for(const k of [-1,1])B(0,cy+k*length*.46,top+cab+.15,w*.9,.09,.09,'#2b2b35');B(0,l*.47,base+.24,w*.72,.12,.3,'#ffd23f');for(const j of [-1,1])B(j*w*.28,l*.5,base+.55,.2,.06,.14,'#fff6b0')}
+  if(a.model==='phantom'){for(const j of [-1,1])B(j*w*.505,0,base+.3,.035,l*.82,.06,'#fff3c4');B(0,l*.5,base+.22,w*.62,.06,.2,'#fff3c4');B(0,cy,top+cab+.14,w*.18,length*.9,.02,'#fff3c4')}
   const end=back*l*.5
   B(0,end,base+.09,w*.99,.145,.184,ink);B(0,end+back*.05,base+.29,w*.89,.06,.295,ink)
   B(0,end+back*.099,base+.238,.46,.057,.168,white)
@@ -160,6 +167,22 @@ export class Model{
   B(0,-.3,.72,w*.74,1.5,.18,'#c9b38a');B(0,.55,.72,w*.7,.12,.62,glass)
   for(const j of [-1,1])B(j*w*.28,-.9,.72,.5,.5,.36,white)
   B(0,-l*.47,.2,.46,.42,1.05,ink);B(0,-l*.5,1.1,.5,.5,.25,'#e8473d')
+ }
+ // a tank (city/chaos.js): tracks, a hull, the turret and its gun pointing ahead
+ tank(a,t){
+  this.pose(a.a,a.pitch*.5,a.lean*.3)
+  const B=this.box.bind(this),{w,l}=a.p,col=a.hp<=0?'#514854':a.hp<40?shade('#5a6642',.75):'#5a6642',dk=a.hp<=0?'#3f3843':'#3f4930'
+  for(const j of [-1,1]){B(j*w*.37,0,0,w*.27,l,.92,'#26262c');for(let k=-3;k<=3;k++)B(j*w*.505,k*l*.135,.14,.04,.52,.62,'#3a3a44')}
+  B(0,0,.56,w*.8,l*.9,.74,col);B(0,l*.43,.56,w*.7,.3,.5,dk)
+  B(0,l*.04,1.3,w*.56,l*.44,.62,dk);B(0,l*.04+l*.42,1.56,.3,l*.55,.3,'#2f3628');B(0,l*.04+l*.69,1.53,.42,.3,.36,'#2a3024')
+  B(-w*.14,-l*.06,1.92,.55,.55,.22,col);B(w*.12,l*.02,1.925,.5,.5,.02,'#e9e3c2')
+ }
+ // the UFO (city/chaos.js): a silver saucer, its dome green, lights round its rim
+ ufo(a,t){
+  this.pose(a.a,0,0)
+  const B=this.box.bind(this),hull=a.hp<=0?'#514854':'#c9d2dc'
+  B(0,0,0,4.4,4.4,.35,'#8e98a6');B(0,0,.3,7,7,.42,hull);B(0,0,.66,5.3,5.3,.34,hull);B(0,0,.98,2.6,2.6,1,'#78ffb0')
+  for(let k=0;k<8;k++){const g=k/8*Math.PI*2;B(Math.cos(g)*3.3,Math.sin(g)*3.3,.45,.42,.42,.22,k%2?'#fff06a':'#ff5ad8')}
  }
  heli(a,t){
   this.pose(a.a,a.pitch,a.lean)

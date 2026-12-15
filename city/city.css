@@ -159,3 +159,33 @@ body.padnav dialog :focus{outline:3px solid #ffc234;outline-offset:2px}
 .enterTip kbd{font-size:.95em;margin:0 .2em;min-width:1.4em;text-align:center;display:inline-block}
 .enterTip:after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#172339e8}
 @keyframes tipIn{from{opacity:0;transform:translate(-50%,-90%)}to{opacity:1;transform:translate(-50%,-110%)}}
+
+/* the crew screen: player 2 a person or the computer (main.js crewPaint) */
+.p2kind{display:flex;gap:.3em;justify-content:center;margin:.1em 0 .4em}.p2kind[hidden]{display:none}
+.p2kind button{font:700 .8em Mont,Arial,sans-serif;padding:.35em .9em;border-radius:1em;border:.12em solid #3a4560;background:#1b2234;color:#c9d2e6;cursor:pointer}
+.p2kind button[aria-pressed="true"]{background:#ffc233;border-color:#ffc233;color:#1b2234}
+
+/* the car shop (main.js shopPaint): the bank, the cars' stats and prices */
+#fleet .wallet{display:flex;align-items:baseline;gap:.6em;margin:0 0 .8rem;flex-wrap:wrap}
+#fleet .wallet span{font-size:.8rem;color:#c0cfe1;text-transform:uppercase;letter-spacing:.06em}
+#fleet .wallet b{font:italic 800 1.7rem Barlow,Mont,Arial,sans-serif;color:#7dff9b}
+#fleet .wallet b::before{content:'$';font-size:.7em;margin-right:.08em}
+#fleet .wallet small{flex-basis:100%;font-size:.7rem;color:#8fa1bc}
+#cars .bars{display:grid;grid-template-columns:auto 1fr;gap:.12em .4em;width:82%;margin:.25em 0 .1em;font-size:.6rem;color:#9fb0c8;font-weight:600;text-align:left}
+#cars .bars i{display:contents}
+#cars .bars i::before{content:attr(data-t)}
+#cars .bars i::after{content:'';align-self:center;height:.38em;border-radius:.3em;background:linear-gradient(90deg,#ffbf2d calc(var(--v)*100%),#3a4a66 0)}
+#cars .price{font-style:normal;font-size:.72rem;font-weight:800;margin-top:.15em;color:#ffd35c}
+#cars button[aria-pressed=true] .price{color:#7dff9b}
+#cars button.locked canvas{filter:saturate(.35) brightness(.8)}
+#cars button.locked.dear .price{color:#8fa1bc}
+.rides button.locked{opacity:.4;cursor:not-allowed}
+
+/* the account box in the car shop (main.js, city/cloud.js) */
+#account{background:#1b2638;border-radius:12px;padding:.7rem .8rem;margin:0 0 1rem;font-size:.8rem}#account[hidden],#account [hidden]{display:none}
+#account p{margin:0 0 .5rem;color:#c9d4e6}#account form{display:flex;flex-direction:column;gap:.4rem;margin-top:.5rem}
+#account input{font:600 .85rem Mont,Arial,sans-serif;padding:.5em .7em;border-radius:8px;border:2px solid #34445f;background:#101826;color:#fff}
+#account .row{display:flex;gap:.4rem;flex-wrap:wrap}#account button{font:700 .8rem Mont,Arial,sans-serif;padding:.5em .9em;border-radius:8px;border:none;background:#2f4566;color:#fff;cursor:pointer}
+#account #acctGoogle{background:#fff;color:#1b2638;width:100%}#account #acctMake{background:#ffbf2d;color:#1b2638}
+#account .link{background:none!important;color:#9fb6d6!important;text-decoration:underline;padding:.5em .3em!important}
+#account #acctMsg{margin:.5rem 0 0;color:#ffd35c;min-height:1em}

@@ -100,7 +100,7 @@ export function guns(g,q,a,h){
  const s=Math.sin(a.a),c=Math.cos(a.a),side=a.gunSide*a.p.w*.45,x0=a.x+s*2+c*side,y0=a.y+c*2-s*side
  let best=null,bd=AIR.gun
  for(const o of g.cars){
-  if(o.who!=='air'||o.hp<=0)continue
+  if(o.who!=='air'&&o.who!=='ufo'||o.hp<=0)continue
   const dx=o.x-x0,dy=o.y-y0,along=dx*s+dy*c
   if(along<2||along>bd||Math.abs(dx*c-dy*s)>3.5+along*.07||Math.abs(o.z-a.z)>6+along*.1)continue
   best=o;bd=along
@@ -108,7 +108,7 @@ export function guns(g,q,a,h){
  const x1=best?best.x:x0+s*AIR.gun*.8,y1=best?best.y:y0+c*AIR.gun*.8,z1=best?best.z+.6:a.z-2
  g.fx.push({x:x0,y:y0,z:a.z,x1,y1,z1,tracer:true,air:true,age:0,dur:.08,col:'#fff2a8'})
  g.emit('shot',{who:a})
- if(best&&Math.random()<.82){best.hp=Math.max(0,best.hp-AIR.gunDmg);best.hit=.15;g.spray(best.x,best.y,'#ffcb3c',3,.12,false,best.z);if(best.hp<=0)downed(g,best)}
+ if(best&&Math.random()<.82){best.hp=Math.max(0,best.hp-AIR.gunDmg);best.hit=.15;g.spray(best.x,best.y,'#ffcb3c',3,.12,false,best.z);if(best.hp<=0&&best.who==='air')downed(g,best)}
 }
 // a police helicopter shot down: points, and the next one takes a while
 function downed(g,a){
@@ -133,7 +133,7 @@ export function boom(g,x,y,z=0,big=1){
  g.emit('boom',{force:clamp(1-near/90,.15,1)})
  const R=9*big
  for(const a of g.cars){
-  if(a.who==='air')continue
+  if(a.who==='air'||a.who==='ufo')continue
   const d=Math.hypot(a.x-x,a.y-y);if(d>R||Math.abs((a.z||0)-z)>6)continue
   const k=1-d/R;a.hp=Math.max(0,a.hp-k*60);a.hit=.3;a.vx+=(a.x-x)/(d||1)*k*12;a.vy+=(a.y-y)/(d||1)*k*12
  }

@@ -139,6 +139,9 @@ export class City{
   }
   for(let a of g.loose)list.push([dep(a.x,a.y),a,2])
   for(let a of g.fx)list.push([dep(a.x,a.y)+.79,a,3])
+  // (the last wanted levels - chaos.js: mines on the road, tanks' shells)
+  for(const mi of g.mines||[])if(visible(mi.x,mi.y,2,2))list.push([dep(mi.x,mi.y)-.2,mi,8])
+  for(const s of g.shells||[])list.push([dep(s.x,s.y)+.8,s,9])
   // the police on foot (foot.js), outside
   for(const f of g.foot||[])if(!f.inside&&visible(f.x,f.y,3,4))list.push([dep(f.x,f.y)+.3,f,7])
   list.sort((a,b)=>a[0]-b[0])
@@ -199,6 +202,10 @@ export class City{
     c.fillStyle=grd;c.beginPath();c.arc(0,y,r,0,PI*2);c.fill()
     const ring=o.r*(.4+k*2.4);c.globalAlpha=max(0,.85-k);c.strokeStyle='#fff4d0';c.lineWidth=.4;c.beginPath();c.ellipse(0,0,ring,ring*this.k,0,0,PI*2);c.stroke()
     c.globalAlpha=1
+   }else if(type===8){
+    m.pose(0);m.box(0,0,0,.9,.9,.16,'#3a3d44');if(sin(t*9+o.id)>0)m.box(0,0,.16,.26,.26,.1,'#ff2a2a')
+   }else if(type===9){
+    m.pose(0);m.box(0,0,o.z,.5,.5,.5,'#2a2830')
    }else if(type===3){
     c.globalAlpha=max(0,1-o.age/o.dur)
     if(o.smoke){m.pose(0);let a=o.size*(1+o.age*2.25);m.box(0,0,0,a,a,a,o.col)}

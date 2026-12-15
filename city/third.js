@@ -63,6 +63,9 @@ function glowOf(key){
 }
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
 const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
+// a see-through material blended over what's there without lowering the canvas's own alpha (the 3D canvas is over the
+// 2D one: an alpha under 1 lets that show through - waterOf)
+const keepAlpha=m=>Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
 // the far relief's colours (far): water, then each kind of place, the streets round a chunk's edge darker
 const FAR_WATER=new Set(['Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
 function farColour(seed,z,i,j,edge){
@@ -174,7 +177,8 @@ export class Third{
   for(const o of b.items)if(o.type==='windmill'&&!o.gone){
    const sm=this.sailM||(this.sailM=new Mesher),y=-o.l/2-.45,hz=o.h*.79;sm.ox=sm.oy=sm.oz=0;sm.pose(0);sails(sm,o,0)
    const geo=sm.geometry();geo.translate(0,-hz,y);const s=new T.Mesh(geo,this.itemMat)
-   s.position.set(o.x,this.gnd(o.x,o.y)+hz,-(o.y+y));s.userData.spin=o.style||0;group.add(s);turning.push(s)
+   // (its own flag - sail, the angle it starts at: 'spin' is the cash's and the repair kits' bobbing, below)
+   s.position.set(o.x,this.gnd(o.x,o.y)+hz,-(o.y+y));s.userData.sail=o.style||0;group.add(s);turning.push(s)
   }
   // a stack of cash glows green on the ground under it (as in the 2D view); a repair kit red
   for(const o of b.items)if((o.type==='coin'||o.type==='repair')&&!o.gone){const q=flatGlow(o.type==='coin'?'green':'red',.45);q.scale.set(3.2,1,2.6);q.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+.08,-o.y);group.add(q)}
@@ -358,7 +362,7 @@ void main(){
  }
  sync(g,t,f=g.p,reach=150){
   this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
-  for(const e of this.chunks.values())for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.spin
+  for(const e of this.chunks.values())for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail
   this.marks(g,t)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
   // (the ones within ~70 m straight away, farther ones four a frame; out to what the view takes in - reach: 150 m at
@@ -389,6 +393,8 @@ void main(){
     m.position.y+=h0;m.rotation.x+=Math.atan2(this.waveAt(a.x+s*L,a.y+c*L,t)-this.waveAt(a.x-s*L,a.y-c*L,t),2*L)
     m.rotation.z+=Math.atan2(this.waveAt(a.x+c*W,a.y-s*W,t)-this.waveAt(a.x-c*W,a.y+s*W,t),2*W)
    }
+   // (the UFO's tractor beam - chaos.js: a green cone down to the car it's lifting)
+   if(a.who==='ufo'){let bm=m.userData.beam;if(!bm){bm=new T.Mesh(new T.CylinderGeometry(1.4,3.8,1,24,1,true).translate(0,-.5,0),keepAlpha(new T.MeshBasicMaterial({color:0x8dff9a,transparent:true,opacity:.3,depthWrite:false,side:T.DoubleSide})));m.add(bm);m.userData.beam=bm}bm.visible=a.beam>0;bm.scale.set(1,Math.max(1,(a.z||0)+.2),1)}
    if(m.userData.rotor)this.spinRotor(m.userData.rotor,a.rotor??((a.z>.2||a.v>.5)?t*32:0))
    if(m.userData.prop)m.userData.prop.rotation.z=a.prop??t*(a.v>.5?40:0)
    if(a.glass>0&&a.p.cls==='car'){
@@ -452,6 +458,14 @@ void main(){
    f.group.visible=!(w&&w.inv>0&&!w.downed&&Math.sin(t*40)>0)
   }
   for(const [k,f] of this.fighters)if(!crew.has(k)){this.scene.remove(f.group);this.fighters.delete(k)}
+  // the last wanted levels (chaos.js): the mines on the road - a red light blinking on each - and tanks' shells
+  const mp=this.minePool||(this.minePool=[]);let nm=0
+  for(const mi of g.mines||[]){let o=mp[nm++];if(!o){o=new T.Group;const d=new T.Mesh(new T.CylinderGeometry(.45,.5,.16,10),new T.MeshBasicMaterial({color:0x3a3d44}));d.position.y=.08;const l=new T.Mesh(new T.SphereGeometry(.14,8,6),new T.MeshBasicMaterial({color:0xff2a2a}));l.position.y=.2;o.add(d,l);o.userData.light=l;this.scene.add(o);mp.push(o)}
+   o.visible=true;o.position.set(mi.x,this.gnd(mi.x,mi.y),-mi.y);o.userData.light.visible=Math.sin(t*9+mi.id)>0}
+  for(let i=nm;i<mp.length;i++)mp[i].visible=false
+  const sp=this.shellPool||(this.shellPool=[]);let ns=0
+  for(const s of g.shells||[]){let o=sp[ns++];if(!o){o=new T.Mesh(new T.SphereGeometry(.28,8,6),new T.MeshBasicMaterial({color:0x2a2830}));this.scene.add(o);sp.push(o)}o.visible=true;o.position.set(s.x,this.gnd(s.x,s.y)+s.z,-s.y)}
+  for(let i=ns;i<sp.length;i++)sp[i].visible=false
   // the police on foot (foot.js): officers and their dogs
   const fm=this.footM||(this.footM=new Map),onFoot=new Set
   for(const f of g.foot||[]){

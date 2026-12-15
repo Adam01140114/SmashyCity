@@ -955,6 +955,69 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     let out = ''; for (let k = 0; k < 60 && !out; k++) { await H.sleep(100); out = await ev(() => window.SC.g.players[0].out || ''); }
     check('...stay in it and you go down with it (Shot down)', out === 'Shot down', out);
 
+    console.log('Windmills');
+    // their sails turn up at the hub, near the top of the tower (they used to sit on the ground: the cash's bobbing
+    // took them for a stack of cash)
+    {
+      await ev(() => { if (document.getElementById('menu').open || window.SC.g.players[0].out) window.SC.play(true); }); await H.sleep(600);
+      const mill = await ev(async () => { const W = await import('./city/world.js'), g = window.SC.g; for (let r = 0; r < 40; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const o = W.generate(g.seed, i, j).items.find((o) => o.type === 'windmill' && o.style); if (o) return { x: o.x, y: o.y, h: o.h }; } return null; });
+      await ev((m) => { const g = window.SC.g, q = g.players[0], b = q.car || q.walker; Object.assign(b, { x: m.x - 14, y: m.y - 14, vx: 0, vy: 0, v: 0, gx: undefined }); g.level = 0; g.heat = 0; }, mill);
+      await H.sleep(1500);
+      const sails = await ev((m) => { const th = window.SC.third, out = []; for (const e of th.chunks.values()) for (const s of e.turning || []) if (Math.hypot(s.position.x - m.x, -s.position.z - m.y) < 12) out.push(+(s.position.y - th.gnd(m.x, m.y)).toFixed(1)); return out; }, mill);
+      check('windmills: the sails turn at the top of the tower (not on the ground)', mill && sails.length === 1 && sails[0] > mill.h * .7, { mill, sails });
+    }
+
+    console.log('The last wanted levels');
+    // 4 stars: mines on the road ahead (one under a car goes up); 5 stars: a tank joins the chase and shells you when
+    // you're in front of it; 6 stars: a UFO lifts a car in its beam - and shot down, it falls and blows up
+    {
+      await ev(() => { if (document.getElementById('menu').open || window.SC.g.players[0].out) window.SC.play(true); }); await H.sleep(800);
+      await ev(async () => { const P = await import('./city/physics.js'), g = window.SC.g, q = g.players[0]; if (q.walker) { const a = P.car(9970, 'parked', 'sedan', q.walker.x + 2, q.walker.y, 0, 0); g.cars.push(a); g.board(q, a); } const a = q.car; Object.assign(a, { x: 2.7, y: 200, a: 0, vx: 0, vy: 12, v: 12, forward: 12, hp: 100, gx: undefined }); g.mines = []; g.shells = []; g.level = 4; g.heat = 170; g.mineT = 0; window.__hp = setInterval(() => { const c = g.players[0].car; if (c) c.hp = Math.max(c.hp, 60); g.players[0].capture = 0; }, 50); });
+      let mines = 0; for (let k = 0; k < 20 && !mines; k++) { await H.sleep(200); mines = await ev(() => (window.SC.g.mines || []).length); }
+      const onRoad = await ev(() => (window.SC.g.mines || []).every((m) => window.SC.g.world.surface(m.x, m.y) === 'road'));
+      const went = await ev(() => { const g = window.SC.g, m = g.mines[0], a = g.cars.find((c) => c.who === 'traffic' && c.hp > 0); if (!m || !a) return null; Object.assign(a, { x: m.x, y: m.y, vx: 0, vy: 0, v: 0, z: 0, gx: undefined }); m.age = 1; return { id: a.id, hp: a.hp }; });
+      await H.sleep(400);
+      const blown = await ev((w) => { const g = window.SC.g, a = g.cars.find((c) => c.id === w?.id); return { hp: a ? Math.round(a.hp) : -1, boom: g.fx.some((f) => f.boom) }; }, went);
+      check('4 stars: mines on the road ahead of you - one under a car goes up', mines >= 3 && onRoad && went && blown.hp < went.hp - 20 && blown.boom, { mines, onRoad, went, blown });
+      await ev(() => { const g = window.SC.g; g.mines = []; g.mineT = 1e9; g.level = 5; g.heat = 300; g.tankT = 0; });
+      let tank = null; for (let k = 0; k < 20 && !tank; k++) { await H.sleep(200); tank = await ev(() => { const t = window.SC.g.cars.find((c) => c.model === 'tank'); return t ? { who: t.who, id: t.id } : null; }); }
+      await ev(() => { const g = window.SC.g, p = g.players[0].car, t = g.cars.find((c) => c.model === 'tank'); if (t && p) { Object.assign(t, { x: p.x, y: p.y - 40, a: 0, vx: 0, vy: 0, v: 0, gx: undefined, reload: 0 }); Object.assign(p, { vx: 0, vy: 0, v: 0, forward: 0 }); } });
+      let shell = false; for (let k = 0; k < 15 && !shell; k++) { await H.sleep(100); shell = await ev(() => (window.SC.g.shells || []).length > 0); }
+      await H.sleep(2000);
+      const landed = await ev(() => ({ shells: (window.SC.g.shells || []).length, boom: window.SC.g.fx.some((f) => f.boom) }));
+      check('5 stars: a tank joins the chase (a police unit) and fires shells at you when you\'re in front of it', tank && tank.who === 'police' && shell && landed.shells === 0, { tank, shell, landed });
+      await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.model !== 'tank'); g.tankT = 1e9; g.level = 6; g.heat = 480; g.ufoT = 0; });
+      let ufo = null; for (let k = 0; k < 30; k++) { await H.sleep(300); ufo = await ev(() => { const g = window.SC.g, u = g.cars.find((c) => c.who === 'ufo'), p = g.players[0].car; return u ? { d: Math.round(Math.hypot(u.x - p.x, u.y - p.y)), z: +u.z.toFixed(1) } : null; }); if (ufo && ufo.d < 10) break; }
+      await H.shot(page, 'test-ufo');
+      const lift = await ev(() => { const g = window.SC.g, u = g.cars.find((c) => c.who === 'ufo'), a = g.cars.find((c) => c.who === 'traffic' && c.hp > 0); if (!u || !a) return null; Object.assign(a, { x: u.x + 2, y: u.y, vx: 0, vy: 0, v: 0, z: 0, gx: undefined }); u.held = null; u.pick = 0; return a.id; });
+      await H.sleep(1500);
+      const up = await ev((id) => { const a = window.SC.g.cars.find((c) => c.id === id), u = window.SC.g.cars.find((c) => c.who === 'ufo'); return { z: a ? +a.z.toFixed(1) : -1, beam: u ? +u.beam.toFixed(1) : -1 }; }, lift);
+      await ev(() => { const u = window.SC.g.cars.find((c) => c.who === 'ufo'); if (u) u.hp = 0; });
+      let gone = false; for (let k = 0; k < 30 && !gone; k++) { await H.sleep(200); gone = await ev(() => !window.SC.g.cars.some((c) => c.who === 'ufo')); }
+      await ev(() => { clearInterval(window.__hp); const g = window.SC.g; g.level = 0; g.heat = 0; g.ufoT = 1e9; g.mines = []; g.shells = []; });
+      check('6 stars: a UFO comes down over you, its beam lifts a car; shot down it falls and blows up', ufo && ufo.d < 10 && up.z > 2 && up.beam > 0 && gone, { ufo, up, gone });
+    }
+
+    console.log('The car shop');
+    // the cash you pick up goes in the bank; the shop (G) sells cars for it - press, press again to buy; one you can't
+    // afford stays in the shop; the cars you don't own can't be picked on the crew screen. (Kept on this device; the
+    // cloud's off in tests.)
+    {
+      await ev(() => { if (document.getElementById('menu').open) window.SC.play(true); }); await H.sleep(600);
+      const b0 = await ev(() => window.SC.prefs.bank); await ev(() => { window.SC.g.coins += 5; }); await H.sleep(300);
+      const b1 = await ev(() => window.SC.prefs.bank);
+      await ev(() => { window.SC.prefs.bank = 400; window.SC.pause(true); }); await H.sleep(300);
+      const shop = await ev(() => ({ title: document.getElementById('title').textContent, cards: document.querySelectorAll('#cars button').length, wallet: document.getElementById('wallet').textContent, cloud: window.SC.cloud.status().state }));
+      const press = (k) => ev((k) => [...document.querySelectorAll('#cars button')].find((x) => x.dataset.k === k).click(), k);
+      await press('viper'); const mid = await ev(() => window.SC.prefs.owned.includes('viper')); await press('viper'); await H.sleep(200);
+      const bought = await ev(() => ({ owned: window.SC.prefs.owned.includes('viper'), bank: window.SC.prefs.bank, model: window.SC.prefs.model, kept: JSON.parse(localStorage.getItem('smashycity.v2')).owned.includes('viper') }));
+      await press('phantom'); await press('phantom'); await H.sleep(200);
+      const dear = await ev(() => ({ owned: window.SC.prefs.owned.includes('phantom'), bank: window.SC.prefs.bank }));
+      const rides = await ev(() => { const r = [...document.querySelectorAll('#seat0 .rides button')], i = window.SC.prefs.owned.length; return { locked: r.filter((b) => b.disabled).length, all: r.length }; });
+      check('the car shop: picked-up cash goes in the bank; buy a car with it (press, then again); one too dear stays in the shop', b1 === b0 + 5 && shop.title === 'CAR SHOP' && shop.cards === 11 && shop.wallet === '400' && shop.cloud === 'off' && !mid && bought.owned && bought.bank === 50 && bought.model === 'viper' && bought.kept && !dear.owned && dear.bank === 50 && rides.locked >= 1, { b0, b1, shop, bought, dear, rides });
+      await ev(() => { const P = window.SC.prefs; P.model = 'sport'; P.models[0] = 'sport'; document.getElementById('model').value = 'sport'; window.SC.play(); }); await H.sleep(300);
+    }
+
     console.log('Split screen');
     await ev(() => window.SC.pick()); await H.sleep(300);
     await ev(() => document.querySelectorAll('#who button')[1].click());
@@ -977,7 +1040,23 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
     const rv = await ev(() => { const g = window.SC.g, q = g.players[1], a = g.players[0]; const A = a.walker || a.car, B = q.walker;
       return { up: !q.down && !q.out && !!B && B.hp > 0, down: q.down, out: q.out, p1: { walker: !!a.walker, out: a.out, down: !!a.down }, d: A && B ? +Math.hypot(A.x - B.x, A.y - B.y).toFixed(2) : null, end: g.end }; });
     check('...staying beside them picks them up', rv.up, rv);
-    await ev(() => { window.SC.prefs.players = 1; });
+
+    // player 2 the computer: one screen (yours); it follows you, gets out when you're on foot and comes to you, and
+    // picks you up when you're down
+    await ev(() => window.SC.pick()); await H.sleep(300);
+    await ev(() => document.querySelectorAll('#seat1 .p2kind button')[1].click()); await H.sleep(150);
+    const cpuCK = await ev(() => ({ shown: !document.querySelector('#seat1 .p2kind').hidden, h3: document.querySelector('#seat1 h3').textContent }));
+    await ev(() => document.getElementById('crewGo').click()); await H.sleep(700);
+    await ev(() => { const g = window.SC.g; g.level = 0; g.heat = 0; window.__calm2 = setInterval(() => { g.level = 0; g.heat = 0; for (const c of g.cars) if (c.who === 'police') c.remove = true; }, 200); });
+    await page.keyboard.down('KeyW'); await H.sleep(3000); await page.keyboard.up('KeyW');
+    const cpuC1 = await ev(() => { const g = window.SC.g, A = g.players[0].car || g.players[0].walker, B = g.players[1].car || g.players[1].walker; return { one: document.getElementById('phud1').hidden, cpu: g.cpu, d: Math.round(Math.hypot(A.x - B.x, A.y - B.y)) }; });
+    await ev(() => { const a = window.SC.g.players[0].car; if (a) { a.vx = a.vy = a.v = a.forward = 0; } }); await page.keyboard.press('KeyE');
+    let cpuC2 = null; for (let k = 0; k < 16; k++) { await H.sleep(500); cpuC2 = await ev(() => { const g = window.SC.g, A = g.players[0].walker, B = g.players[1].walker; return A && B ? { d: +Math.hypot(A.x - B.x, A.y - B.y).toFixed(1) } : null; }); if (cpuC2 && cpuC2.d < 5) break; }
+    await ev(() => { const g = window.SC.g; g.lose(g.players[0], 'Wasted'); });
+    let cpuC3 = ''; for (let k = 0; k < 16 && cpuC3 !== 'up'; k++) { await H.sleep(500); cpuC3 = await ev(() => { const q = window.SC.g.players[0]; return q.down ? 'down' : q.out ? 'out' : 'up'; }); }
+    await ev(() => clearInterval(window.__calm2));
+    check('player 2 can be the computer: one screen, it keeps with you, gets out and comes to you on foot, picks you up when you\'re down', cpuCK.shown && /computer/.test(cpuCK.h3) && cpuC1.one && cpuC1.cpu && cpuC1.d < 45 && cpuC2 && cpuC2.d < 5 && cpuC3 === 'up', { cpuCK, cpuC1, cpuC2, cpuC3 });
+    await ev(() => { window.SC.prefs.players = 1; window.SC.prefs.p2cpu = false; });
 
     console.log('Online');
     const A = await t.open({ own: true });

@@ -35,7 +35,7 @@
   <div class="shade"></div>
   <div id="points"><div><svg><use href="#mark"/></svg><strong id="score">000000</strong></div><div class="coins"><i></i><span id="coins">0</span></div></div>
 <div id="heat"><div id="stars"></div><div class="clock"><svg><use href="#time"/></svg><span id="clock">0:00</span></div></div>
-  <div class="tools"><button id="mapBtn" class="tool" aria-label="Map" title="Map: pin places, get directions (Tab)"><svg><use href="#mapIcon"/></svg></button><button id="crewBtn" class="tool" aria-label="Pick your crew" title="Crew: fighters, cars, split screen, online"><svg><use href="#crewIcon"/></svg></button><button id="garage" class="tool" aria-label="Choose vehicle" title="Garage (G)"><svg><use href="#car"/></svg></button>
+  <div class="tools"><button id="mapBtn" class="tool" aria-label="Map" title="Map: pin places, get directions (Tab)"><svg><use href="#mapIcon"/></svg></button><button id="crewBtn" class="tool" aria-label="Pick your crew" title="Crew: fighters, cars, split screen, online"><svg><use href="#crewIcon"/></svg></button><button id="garage" class="tool" aria-label="Car shop" title="Car shop (G)"><svg><use href="#car"/></svg></button>
     <button id="audio" class="tool" aria-label="Mute sound" title="Mute sound (M)"><svg><use href="#sound"/></svg></button>
     <button id="view" class="tool" aria-label="Change camera" title="Change camera (C)"><svg><use href="#camera"/></svg></button>
     <button id="pauseBtn" class="tool" aria-label="Pause" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
@@ -93,7 +93,13 @@
     </div></details>
     <p class="hint" id="hint"></p>
   </div>
-  <section id="fleet" hidden><div id="cars"></div><button id="back">All settings</button></section>
+  <section id="fleet" hidden><p class="wallet"><span>Cash in the bank</span><b id="wallet">0</b><small id="cloudNote"></small></p>
+    <div id="account" hidden><p id="acctWho"></p>
+     <div id="acctGuest"><button type="button" id="acctGoogle">Continue with Google</button>
+      <form id="acctForm" autocomplete="on"><input id="acctEmail" type="email" placeholder="Email" autocomplete="email" aria-label="Email"><input id="acctPass" type="password" placeholder="Password (6 or more)" autocomplete="current-password" aria-label="Password">
+      <div class="row"><button id="acctMake">Make an account</button><button id="acctIn">Sign in</button><button type="button" id="acctReset" class="link">Forgot it?</button></div></form></div>
+     <div id="acctUser" hidden><button type="button" id="acctOut">Sign out</button></div>
+     <p id="acctMsg" class="hint"></p></div><div id="cars"></div><button id="back">All settings</button></section>
   <p id="resetInfo" hidden>These changes will start a fresh run.</p>
   <div class="actions">
     <button id="resume" class="primary"><svg><use href="#play"/></svg><span>Resume</span></button>
@@ -119,7 +125,7 @@
   </div>
   <div id="seats">
     <section class="seat" id="seat0"><h3></h3><canvas class="spin" aria-label="Your fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
-    <section class="seat" id="seat1" hidden><h3></h3><canvas class="spin" aria-label="Player 2's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
+    <section class="seat" id="seat1" hidden><h3></h3><div class="p2kind" hidden role="group" aria-label="Player 2 is"><button type="button">Person</button><button type="button">Computer</button></div><canvas class="spin" aria-label="Player 2's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
   </div>
   <div class="actions"><button id="crewGo" class="primary" type="button"><svg><use href="#play"/></svg><span>Play</span></button></div>
 </dialog>

@@ -84,7 +84,7 @@ export function footStep(g,h){
   }
   // (a car coming through: an officer's knocked flat, a dog leaps clear)
   for(const a of g.cars){
-   if(a.v<7||a.who==='police'||a.who==='air'||Math.abs((a.z||0)-f.z)>1.2||near(a,f)>a.p.l/2+.6||f.inside)continue
+   if(a.v<7||a.who==='police'||a.who==='air'||a.who==='ufo'||Math.abs((a.z||0)-f.z)>1.2||near(a,f)>a.p.l/2+.6||f.inside)continue
    const s=Math.sin(a.a),c=Math.cos(a.a),lx=(f.x-a.x)*c-(f.y-a.y)*s,ly=(f.x-a.x)*s+(f.y-a.y)*c
    if(Math.abs(lx)>a.p.w/2+f.r||Math.abs(ly)>a.p.l/2+f.r)continue
    if(f.kind==='cop'&&f.down<=0){f.down=6;f.vx=a.vx*.6;f.vy=a.vy*.6;g.spray(f.x,f.y,'#ffcb3c',6,.2)}

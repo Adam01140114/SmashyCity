@@ -18,14 +18,23 @@ disco:['Disco',1.91,3.4,.9,40,15,23,3.35,11,.68,1,'#db3ec6','mini'],
 // the rest of the city's vehicles - all of them stealable (city/game.js board): a motorcycle (in traffic, parked at
 // the kerb, and in the garage), boats at the bay's docks, helicopters on helipads, planes on the dry lake's airstrip
 moto:['Zipper',.86,2.25,.3,45,17,26,3.6,12,.42,.62,'#ff3b5c','Motorcycle'],
+// the car shop's own (main.js SHOP: bought with the cash you bank): a dune buggy, a muscle car, a hypercar and a gold
+// limited edition - models.js gives each its own touches
+hopper:['Sandhopper',2.05,3.7,.95,37,15.5,22,3.3,10.5,1,.95,'#ff9f1c','Dune buggy'],
+thunder:['Thunder',2.26,4.85,1.65,42,14.5,20,2.5,8.8,.35,1.3,'#c8102e','Muscle car'],
+viper:['Viper',2.2,4.6,1.2,47,16,24,2.9,10.5,.2,.95,'#b6ff1c','Hypercar'],
+phantom:['Phantom',2.2,4.7,1.3,49,16.5,24,3,11,.3,1.15,'#ffcc33','Gold edition'],
 boat:['Sea Ray',2.3,5.6,1.6,31,9.5,9,1.7,3.2,0,1.2,'#f4f1ea','Boat'],
 // (the police boats - city/sea.js: a little quicker than the Sea Ray, not than a jet ski)
+// (the last wanted levels - city/chaos.js: a tank that joins the chase, and the UFO)
+tank:['Tank',3.2,6.2,6,21,7,14,1.25,9,1,4.5,'#55603e','Tank'],
+ufo:['Visitor',7,7,3,34,10,10,2,5,0,3,'#c9d2dc','UFO'],
 copboat:['Harbor Patrol',2.4,6,1.8,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat'],
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
-export const garage=['sport','mini','pickup','sedan','van','truck','moto'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
-const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane'},kinds={jetski:'jetski'}
+export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
+const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
   autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(garage.includes(id)?id:label)}
 export function car(id,who,model,x,y,a=0,v=0,paint){

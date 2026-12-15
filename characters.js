@@ -366,7 +366,7 @@ export const CHARS=[
  {id:'squirrel',name:'Bogo',kind:'Squirrel',sw:'linear-gradient(135deg,#c8692a 55%,#f6e2bf 55%)',power:'Every stack of cash counts twice'},
  {id:'panda',name:'Panda',kind:'Panda',sw:'linear-gradient(135deg,#f4f4f0 55%,#222326 55%)',power:'2.5 times the health on foot'},
  {id:'shepherd',name:'Jojo',kind:'German Shepherd',sw:'linear-gradient(135deg,#c48a48 55%,#2a2420 55%)',power:'Two guns at once: every shot is two'},
- {id:'jack',name:'Soto',kind:'Jack Russell',sw:'linear-gradient(135deg,#f6f3ee 55%,#c8803c 55%)',power:'The fastest runner: half again as fast on foot'},
+ {id:'jack',name:'Soto',kind:'Jack Russell',sw:'linear-gradient(135deg,#f6f3ee 55%,#c8803c 55%)',power:'The fastest runner: a third again as fast on foot'},
  {id:'bear',name:'Bearito',kind:'Bear',sw:'linear-gradient(135deg,#7a4a2a 55%,#c8955e 55%)',power:'Scary: the police take twice as long to bust him'},
  {id:'cat',name:'Mormo',kind:'Orange Cat',sw:'linear-gradient(135deg,#e8862e 55%,#fbe6c8 55%)',power:'Nine lives: walks away from his first wreck'},
  {id:'duck',name:'DJ Duck',kind:'Mallard',sw:'linear-gradient(135deg,#1d6b3c 46%,#f4f4ee 46% 53%,#7a3b26 53% 74%,#b9b5ad 74%)',power:'Hops over cars on foot (Space)'}

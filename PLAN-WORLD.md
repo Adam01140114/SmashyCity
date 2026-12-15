@@ -75,6 +75,21 @@ Bluewater Bay, lakes, oceans.
   canvas alpha alone: an alpha under 1 shows the 2D canvas under the 3D one - it swallowed a swimmer.)
 - Swimming has its own animation (crew.js swimPose): the front crawl as you go, treading water when you don't.
 
+## Owner's asks, Dec 15 (later)
+- Player 2 can be the computer (crew screen, two players: Person / Computer; X on a pad): one screen, yours; it
+  keeps with you on the streets, gets out and runs after you on foot, takes a car when you drive off, picks you up
+  when you're down, shoots at the police near; left behind it turns up near you (city/buddy.js).
+- The car shop (the car button / G): the cash you pick up goes in the bank as you get it; cars cost 25-500 (the Comet
+  and the Cruiser are yours from the start); four of the shop's own - Sandhopper (dune buggy), Thunder (muscle car),
+  Viper (hypercar), Phantom (gold edition). Progress (bank, cars, bests, totals) kept on the device always, and in
+  the owner's Firebase (city/cloud.js: anonymous sign-in + Realtime Database) once its console allows it - until then
+  the shop says it's saved on this device. No analytics.
+
+- The last wanted levels get crazy (city/chaos.js): from 4 stars mines on the road ahead of you (blinking red, they
+  go up under anything that drives or runs over them); from 5 stars tanks join the chase (police units) and shell you
+  when you're in front of them; at 6 stars a UFO comes down - its tractor beam lifts cars (yours too) and drops them,
+  its laser zaps police cars; shoot it down from a plane or a helicopter for 2,500.
+
 ## How each piece ships
 World generation + 2D tiles + 3D + map colors, tests in tools/game.test.js, screenshots looked at, pushed to main
 one piece at a time (then tools/refresh-live.sh and the Adam Arcade copy).

@@ -1,4 +1,6 @@
 import {City,POVS} from './scene.js'
+import {buddy} from './buddy.js'
+import * as cloud from './cloud.js'
 import {Model} from './models.js'
 import {Getaway} from './game.js'
 import {autos,garage,car,step,clamp,distance} from './physics.js'
@@ -20,15 +22,60 @@ const VIEW3D=new URLSearchParams(location.search).get('view3d')
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
  assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{},
- chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1]}
+ chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
+// the car shop: what each car costs in banked cash (the cash you pick up goes in the bank as you go); you start with the
+// Comet and the Cruiser - and keep whatever you were driving before there was a shop
+const SHOP={sport:0,sedan:0,mini:25,moto:40,pickup:60,van:80,truck:120,hopper:150,thunder:220,viper:350,phantom:500}
+if(!Array.isArray(prefs.owned))prefs.owned=[...new Set(['sport','sedan',prefs.model,...(prefs.models||[])])].filter(k=>garage.includes(k))
+prefs.bank=Math.max(0,Math.floor(+prefs.bank||0));prefs.stats={runs:0,cash:0,distance:0,smashed:0,...(prefs.stats||{})}
+const owns=k=>prefs.owned.includes(k)
+if(!owns(prefs.model))prefs.model='sport'
 if(!Object.hasOwn(pace,prefs.mode))prefs.mode='Classic'
 prefs.view=prefs.view%POVS.length;prefs.players=prefs.players===2?2:1
 // each player's own zoom on the driving camera (the right stick in a vehicle, the mouse wheel; R3 puts it back)
 const ZOOM=[.45,1.8];if(!Array.isArray(prefs.zoom))prefs.zoom=[1,1];prefs.zoom=[0,1].map(k=>Math.min(ZOOM[1],Math.max(ZOOM[0],+prefs.zoom[k]||1)))
-if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
-const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{}}
+if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)&&prefs.owned.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
+const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{};cloud.write(progress())}
+// your progress, as the cloud keeps it (city/cloud.js): the bank, the cars, your bests and totals
+const progress=()=>({bank:prefs.bank,owned:prefs.owned,model:prefs.model,best:prefs.best,stats:prefs.stats,stamp:prefs.updated||0})
+// the cloud's copy against this device's: the newer one's bank, car and totals; every car either owns; the best bests
+function mergeCloud(r){
+ if(!r)return progress()
+ const newer=(r.stamp||0)>(prefs.updated||0)
+ if(newer){prefs.bank=Math.max(0,Math.floor(+r.bank||0));if(garage.includes(r.model))prefs.model=r.model;prefs.stats={...prefs.stats,...(r.stats||{})}}
+ prefs.owned=[...new Set([...prefs.owned,...(Array.isArray(r.owned)?r.owned:[])])].filter(k=>garage.includes(k))
+ for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
+ if(!prefs.owned.includes(prefs.model))prefs.model='sport'
+ prefs.models[0]=prefs.model;prefs.updated=Math.max(prefs.updated||0,r.stamp||0)
+ try{const {online,...keep}=prefs;localStorage.setItem(key,JSON.stringify(keep))}catch{}
+ dirty=true;return progress()
+}
+// signing in to an account you already have (another computer, or after signing out): its progress, with what you
+// earned here as a guest added to it - the guest's cash on top of the account's, every car either owns, the best bests
+function joinAccount(r){
+ r=r||{}
+ const guest=progress(),owned=[...new Set([...(Array.isArray(r.owned)?r.owned:[]),...guest.owned])].filter(k=>garage.includes(k))
+ prefs.bank=Math.max(0,Math.floor(+r.bank||0))+(guest.bank||0);prefs.owned=owned.length?owned:['sport','sedan']
+ for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
+ const rs=r.stats||{};for(const k of ['runs','cash','distance','smashed'])prefs.stats[k]=(+rs[k]||0)+(+guest.stats[k]||0)
+ prefs.model=owned.includes(r.model)?r.model:owned.includes(prefs.model)?prefs.model:'sport';prefs.models[0]=prefs.model
+ prefs.updated=Date.now();try{const {online,...keep}=prefs;localStorage.setItem(key,JSON.stringify(keep))}catch{}
+ dirty=true;return progress()
+}
+// signed out: this computer starts again as a guest (your progress is with your account)
+function guestAgain(){
+ Object.assign(prefs,{bank:0,owned:['sport','sedan'],stats:{runs:0,cash:0,distance:0,smashed:0},best:{},updated:Date.now()})
+ if(!prefs.owned.includes(prefs.model))prefs.model='sport';prefs.models[0]=prefs.model;save();dirty=true
+}
+// (the cash you pick up goes in the bank as you get it: banked - how much of this run's is in already)
+let banked=0
+function bankCash(){
+ if(net.role==='guest')return
+ if(g.coins<banked)banked=0
+ if(g.coins>banked){const n=g.coins-banked;banked=g.coins;prefs.bank+=n;prefs.stats.cash=(prefs.stats.cash||0)+n;prefs.updated=Date.now();save()}
+}
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
 const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
@@ -105,6 +152,8 @@ function events(kind,d){
  // the air war (city/air.js)
  if(kind==='air')notice('Police helicopter! Shoot it down: '+fireKey(0))
  if(kind==='sea')notice('Police boat! Outrun it, or ram it')
+ // the last wanted levels (city/chaos.js)
+ if(kind==='chaos')notice({mines:'Mines on the road! Watch where you drive',tanks:'Tanks! Stay out of their line of fire',ufo:'Is that... a UFO?! Shoot it down from the air'}[d.what]||'')
  if(kind==='storm')notice('Sandstorm!')
  if(kind==='engine'&&d.q)notice(who+'Engine gone! Jump out before it hits the ground')
  else if(kind==='enter'&&d.cls==='boat')notice(who+(d.q?.car?.p.kind==='jetski'?'Jet ski: fast and nimble, stay on the water':'Boat: stay on the water (it goes under the bridges)'))
@@ -116,12 +165,13 @@ function events(kind,d){
  try{
   if(['hit','shift','flyby'].includes(kind))audio.fx(kind,d)
   if(kind==='coin'){note(880,.12,.112);note(1320,.19,.117,.06)}
-  if(kind==='level'||kind==='repair')for(let i=0;i<3;i++)note([392,494,659][i],.26,.16,i*.085,'triangle')
+  if(kind==='level'||kind==='repair'||kind==='bought')for(let i=0;i<3;i++)note([392,494,659][i],.26,.16,i*.085,'triangle')
   if(kind==='jump')note(180,.4,.08,0,'triangle',850)
   if(kind==='break'){note(165,.21,.21,0,'triangle',70);audio.fx('shift',{up:false})}
   if(kind==='shot'){note(520,.07,.07,0,'square',180);note(90,.09,.09,0,'triangle',50)}
   // a police helicopter's gun (quieter, further off); an explosion: a deep boom falling away, and a crackle
   if(kind==='airshot'){note(330,.05,.035,0,'square',140)}
+  if(kind==='tankfire'){note(60,.55,.22,0,'sawtooth',28);note(150,.2,.12,0,'square',50)}
   if(kind==='boom'){const k=.35+.65*(d.force||.5);note(70,1.1,.34*k,0,'sawtooth',24);note(120,.6,.22*k,0,'square',30);note(1900,.35,.05*k,.05,'square',300);audio.fx('hit',{force:k})}
   if(kind==='engine'){note(220,.5,.12,0,'sawtooth',60)}
   if(kind==='exit'||kind==='enter'){note(240,.08,.08,0,'square',300);note(160,.1,.07,.07,'square',140)}
@@ -155,7 +205,7 @@ function update(){
  $('resume').querySelector('span').textContent=g.end?'Play again':!running||changed()?'Start run':'Resume'
  $('retry').hidden=!!g.end||changed()||!running||net.role==='guest'
  for(let id of ['metric','density'])Array.from($(id).children).forEach((el,i)=>el.setAttribute('aria-pressed',prefs[id]===i))
- Array.from($('cars').children).forEach((el,i)=>el.setAttribute('aria-pressed',prefs.model===garage[i]))
+ shopPaint()
  put('hint',({Cruise:'Explore without police. Jump ramps and smash fences. Watch your car’s condition and stay out of deep water.',
  Hardcore:'Heat builds quickly. Use side streets and red repair kits to stay ahead of the pack.',
  Mayhem:'Race through all six wanted levels at nearly four times the usual pace.',
@@ -165,16 +215,18 @@ function update(){
  put('record',Math.floor(prefs.best[prefs.mode]||0).toLocaleString('en-US'))
 }
 function panel(show=false){
- fleet=show;put('title',fleet?'GARAGE':g.end?g.end.toUpperCase():'PAUSED')
+ fleet=show;put('title',fleet?'CAR SHOP':g.end?g.end.toUpperCase():'PAUSED')
  $('choices').hidden=fleet;$('fleet').hidden=!fleet;$('results').hidden=!g.end||fleet
  put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' cash'+(g.level?'  ·  '+g.level+' ★':''))
  put('wrecks',g.smashed);put('jumps',g.jumps);update();menu.scrollTop=0
 }
 function pause(show=false){
+ // (already paused, or on the end screen: the car shop button goes straight to the shop)
+ if(menu.open&&show){panel(true);return}
  if(menu.open||crew.open)return
  if(net.role==='guest'&&!g.end&&!show){}
  clear();$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
- if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);save()}
+ if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);if(!g.counted){g.counted=true;Object.assign(prefs.stats,{runs:(prefs.stats.runs||0)+1,distance:Math.round((prefs.stats.distance||0)+g.s),smashed:(prefs.stats.smashed||0)+g.smashed})}prefs.updated=Date.now();save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
 }
 function play(restart=false){
@@ -214,10 +266,12 @@ function crewPaint(){
   // online: your own seat is the one you pick in; the other shows what they picked
   const show=i<who,ch=prefs.chars[i]??0
   s.el.hidden=!show;if(!show)return
-  s.el.querySelector('h3').textContent=prefs.online?(i===(net.role==='guest'?1:0)?'You':net.peerHere?'Your friend':'Waiting for a friend…'):who>1?'Player '+(i+1):'Your fighter'
+  s.el.querySelector('h3').textContent=prefs.online?(i===(net.role==='guest'?1:0)?'You':net.peerHere?'Your friend':'Waiting for a friend…'):who>1?'Player '+(i+1)+(i&&prefs.p2cpu?' · computer':''):'Your fighter'
+  // (player 2 on the same computer: a person, or the computer playing it - city/buddy.js)
+  const kind=s.el.querySelector('.p2kind');if(kind){kind.hidden=!(i===1&&!prefs.online&&who>1);Array.from(kind.children).forEach((b,k)=>b.setAttribute('aria-pressed',(k===1)===!!prefs.p2cpu))}
   s.el.querySelector('.cname').textContent=CHARS[ch].name+' · '+CHARS[ch].kind
   s.el.querySelector('.cpower').textContent=CHARS[ch].power
-  s.el.querySelector('.keys').textContent=prefs.online?'':who>1?(i?'Arrows / gamepad 2 · Enter: in or out · / or Right Ctrl: shoot':'WASD / gamepad 1 · E: in or out · Q or mouse: shoot'):'WASD or arrows · E: get in or out · mouse or Q: shoot'
+  s.el.querySelector('.keys').textContent=prefs.online?'':who>1?(i?(prefs.p2cpu?'Plays itself: keeps with you, gets in and out with you, picks you up when you\'re down, shoots at the police':'Arrows / gamepad 2 · Enter: in or out · / or Right Ctrl: shoot'):(prefs.p2cpu?'WASD or arrows / gamepad · E: in or out · Q or mouse: shoot':'WASD / gamepad 1 · E: in or out · Q or mouse: shoot')):'WASD or arrows · E: get in or out · mouse or Q: shoot'
   Array.from(s.roster.children).forEach((b,k)=>{b.setAttribute('aria-pressed',k===ch);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
   Array.from(s.el.querySelector('.rides').children).forEach((b,k)=>{b.setAttribute('aria-pressed',garage[k]===prefs.models[i]);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
   s.spin.show(ch,i)
@@ -268,17 +322,48 @@ maps.on={tap(x,y,X,Y){
  const nav=navs[mapFor],near=nav.pins.find(p=>{const [px,py]=maps.toScreen(p.x,p.y);return Math.hypot(px-X,py-Y-12*Math.min(devicePixelRatio||1,2))<22*Math.min(devicePixelRatio||1,2)})
  if(near)nav.remove(near);else nav.add(x,y);nav.t=0;drawMap()
 }}
+// the shop's cards: what you have in the bank (and whether the cloud keeps it), each car's state - yours and driving,
+// yours, or its price (greyed while you can't afford it)
+let confirmK='',confirmT=0
+function shopPaint(){
+ const st=cloud.status()
+ put('wallet',prefs.bank.toLocaleString('en-US'));put('cloudNote',st.state==='on'?(st.guest?'Saved to the cloud for this browser':'Saved to your account: '+st.email):st.state==='failed'?'Saved on this device ('+st.why+')':st.state==='starting'?'Connecting to the cloud…':'Saved on this device')
+ // the account box: a guest - make an account or sign in; signed in - who you are, sign out
+ const on=st.state==='on';$('account').hidden=!on&&st.state!=='failed';$('acctGuest').hidden=!st.guest;$('acctUser').hidden=st.guest
+ put('acctWho',st.guest?'Playing as a guest. Make an account to keep your cash and cars on any computer:':'Signed in as '+st.email)
+ Array.from($('cars').children).forEach(el=>{
+  const k=el.dataset.k,own=owns(k),price=SHOP[k]??0,on=prefs.model===k,ask=confirmK===k&&performance.now()<confirmT
+  el.setAttribute('aria-pressed',on);el.classList.toggle('locked',!own);el.classList.toggle('dear',!own&&prefs.bank<price)
+  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US')
+ })
+ for(const o of $('model').options)o.disabled=!owns(o.value)
+ for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
+}
+function shopPress(k,el){
+ if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();notice(autos[k].name+': yours to drive next run');return}
+ const price=SHOP[k]??0
+ if(prefs.bank<price){notice('The '+autos[k].name+' costs '+price+' - you have '+prefs.bank+' (grab more cash)');return}
+ if(confirmK!==k||performance.now()>confirmT){confirmK=k;confirmT=performance.now()+4000;shopPaint();setTimeout(shopPaint,4100);return}
+ confirmK='';prefs.bank-=price;prefs.owned.push(k);prefs.model=k;prefs.models[0]=k;$('model').value=k;prefs.updated=Date.now();save();update()
+ notice('You bought the '+autos[k].name+'!');events('bought',{})
+}
 function setup(){
  $('stars').innerHTML='<svg><use href="#star"/></svg>'.repeat(6)
  $('health').innerHTML='<i></i>'.repeat(8)
+ // the car shop (the garage button, G): every car - its looks, what it's good at, and what it costs; one you own
+ // drives off with you next run, one you don't you buy (press it, then again to be sure) with the cash in the bank
  for(let k of garage){
   $('model').add(new Option(autos[k].name+' · '+autos[k].label,k))
-  const btn=document.createElement('button'),img=document.createElement('canvas')
+  const btn=document.createElement('button'),img=document.createElement('canvas'),p=autos[k]
   img.width=246;img.height=174;const c=img.getContext('2d')
   c.setTransform(34,0,0,34,123,109);new Model(c).auto(car(0,'player',k,0,0),0)
-  btn.append(img,autos[k].name)
-  const sub=document.createElement('small');sub.textContent=autos[k].label;btn.append(sub)
-  btn.onclick=()=>{$('model').value=prefs.model=k;save();update()}
+  btn.append(img,p.name)
+  const sub=document.createElement('small');sub.textContent=p.label;btn.append(sub)
+  const bars=document.createElement('span');bars.className='bars'
+  for(const [t,v] of [['Speed',p.speed/50],['Pickup',p.accel/17.5],['Grip',(p.grip/12+p.yaw/3.6)/2],['Tough',p.armor/1.8]]){const r=document.createElement('i');r.title=t;r.style.setProperty('--v',Math.min(1,v).toFixed(2));r.dataset.t=t;bars.append(r)}
+  btn.append(bars)
+  const tag=document.createElement('em');tag.className='price';btn.append(tag)
+  btn.dataset.k=k;btn.onclick=()=>shopPress(k,btn)
   $('cars').append(btn)
  }
  for(let k of ['reduce','detail','classic2d','music','assist','mode','model','sensitivity','dead','seed']){
@@ -302,6 +387,7 @@ function setup(){
   if(i===2){prefs.online=true}else{if(prefs.online)net.leave();prefs.online=false;prefs.players=i+1}
   save();crewPaint()
  })
+ Array.from(document.querySelectorAll('#seat1 .p2kind button')).forEach((b,k)=>b.onclick=()=>{prefs.p2cpu=k===1;save();crewPaint()})
  $('crewGo').onclick=crewGo
  $('mapBtn').onclick=()=>openMap(0);$('mapClose').onclick=closeMap;mapDlg.oncancel=e=>{e.preventDefault();closeMap()}
  $('mapIn').onclick=()=>{maps.zoom(1.4);drawMap()};$('mapOut').onclick=()=>{maps.zoom(1/1.4);drawMap()}
@@ -334,6 +420,8 @@ function netEvent(kind,d){
 // ---------------------------------------------------------------- input
 addEventListener('keydown',e=>{
  const code=e.code
+ // (typing in a box - the account's email and password: the letters are for the box, not the car)
+ if(['INPUT','TEXTAREA'].includes(e.target?.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox'&&code!=='Escape')return
  if(mapDlg.open){if(code==='Tab'||code==='KeyM'&&false){e.preventDefault();closeMap()}return}
  if(e.ctrlKey&&code!=='ControlRight'||e.altKey||e.metaKey)return
  if(crew.open){
@@ -409,7 +497,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
 addEventListener('gamepaddisconnected',()=>{if(pads.length)suspend();previous=[[],[]]})
 // the views on the canvas: one, or two side by side (stacked on a tall screen) for split screen
 function views(){
- const W=city.w,H=city.h,split=g.players.length>1&&!net.role
+ const W=city.w,H=city.h,split=splitScreen()
  if(!split)return [{i:0,x0:0,y0:0,w:W,h:H,q:mine()}]
  const tall=H>W*1.05
  return g.players.map((q,i)=>tall?{i,x0:0,y0:i*H/2,w:W,h:H/2,q}:{i,x0:i*W/2,y0:0,w:W/2,h:H,q})
@@ -516,7 +604,10 @@ function padMenu(i,pad,press,btn){
 // the crew screen: each controller has its own seat (split screen: its player's; online: yours); rows are who
 // plays, the fighter, the car and Play. A second controller pressing A on a solo screen makes it two players.
 function crewPad(i,e){
- if(!prefs.online&&prefs.players===1&&i===1){if(e.ok||e.start){prefs.players=2;save();crewPaint();notice('Player 2 joined')}return}
+ if(!prefs.online&&prefs.players===1&&i===1){if(e.ok||e.start){prefs.players=2;prefs.p2cpu=false;save();crewPaint();notice('Player 2 joined')}return}
+ // (two players on this computer: X / Square switches player 2 between a person and the computer)
+ if(!prefs.online&&prefs.players===2&&e.x){prefs.p2cpu=!prefs.p2cpu;save();crewPaint();notice('Player 2: '+(prefs.p2cpu?'computer':'a person'));return}
+ if(prefs.p2cpu&&i===1)return
  const seat=prefs.online?(net.role==='guest'?1:0):i;if(seat>1)return
  const top=seat===0?0:1
  if(e.dy)crewRow[i]=Math.max(top,Math.min(3,crewRow[i]+e.dy))
@@ -569,12 +660,15 @@ function mapPad(i,pad,e,press,btn){
  if(e.back||e.start||press(8)||press(17))closeMap()
 }
 addEventListener('gamepadconnected',e=>{const n=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected).length;notice('Controller '+n+' connected'+(n<3?' · Player '+n:''))})
+// two on one screen, split - unless player 2 is the computer (city/buddy.js): then it's all player 1's screen
+const cpuP2=()=>!!prefs.p2cpu&&!prefs.online&&!net.role&&g.players.length>1
+const splitScreen=()=>g.players.length>1&&!net.role&&!cpuP2()
 function controls(){
  try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected)}catch{pads=[]}
- const split=g.players.length>1&&!net.role
+ const split=splitScreen();g.cpu=cpuP2()
  if(net.role==='guest'){const c=control(0,false,1);taps.clear();return [null,c]}
  const out=[control(0,split)]
- if(g.players.length>1)out.push(split?control(1,true):net.input())
+ if(g.players.length>1)out.push(g.cpu?buddy(g,g.players[1],dtNow):split?control(1,true):net.input())
  taps.clear()
  return out.every(c=>c===null)?null:out.map(c=>c||{})
 }
@@ -644,7 +738,7 @@ function phud(el,q,v){
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'
 }
 function hud(){
- const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=g.players.length>1&&!net.role
+ const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=splitScreen()
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  put('region',g.region);$('auto').hidden=!gas||walking
@@ -699,6 +793,7 @@ function frame(now){
  governor(diff)
  dtNow=elapsed
  const input=controls()
+ bankCash()
  if(!menu.open)age+=elapsed
  net.tick(elapsed,input)
  // (the map: drawn again when it's moved or a pin changes; online the game goes on, so now and then too)
@@ -750,8 +845,21 @@ function frame(now){
  if(g.end&&!menu.open)pause()
 }
 setup()
+// your progress in the cloud (city/cloud.js) - not in the tests (?nocloud), which mustn't write to it
+if(!new URLSearchParams(location.search).has('nocloud')&&!navigator.webdriver)cloud.start({merge:mergeCloud,joined:joinAccount,left:guestAgain,changed:()=>{if(menu.open)shopPaint()}})
+// the account box in the car shop (city/cloud.js): make an account (Google, or email and password), sign in to one,
+// sign out, a new password
+{
+ const say=t=>put('acctMsg',t),busy=async(f,ok)=>{say('One moment…');try{await f();say(ok)}catch(e){say(e.message)}shopPaint()}
+ const em=()=>$('acctEmail').value.trim(),pw=()=>$('acctPass').value
+ $('acctGoogle').onclick=()=>busy(()=>cloud.status().guest?cloud.makeAccount('google'):cloud.signIn('google'),'Signed in with Google - your progress goes where you go')
+ $('acctMake').onclick=e=>{e.preventDefault();busy(()=>cloud.makeAccount('email',em(),pw()),'Account made - sign in with it on any computer')}
+ $('acctIn').onclick=e=>{e.preventDefault();busy(()=>cloud.signIn('email',em(),pw()),'Signed in - your account\'s progress is here')}
+ $('acctOut').onclick=()=>busy(()=>cloud.signOutNow(),'Signed out - your progress stays with your account')
+ $('acctReset').onclick=()=>{if(!em())return say('Type your email first');busy(()=>cloud.resetPassword(em()),'Sent - check your email for a link to a new password')}
+}
 // (for tests and the console: the game, the renderer, the settings, the network)
-window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov,map3d}
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov,map3d,SHOP,cloud,shopPress,shopPaint}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()
