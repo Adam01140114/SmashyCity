@@ -1,3 +1,4 @@
+import {relief as divideHeight} from './divide.js'
 import {valleyHeight} from './earth.js'
 // Terrain (PLAN-TERRAIN.md; design in PROGRESS-LOOP.md): one height for every point of the world, worked out from the
 // seed alone - the same whichever chunk loads first, so neighbours always agree at their edges.
@@ -115,6 +116,12 @@ export function height(seed,x,y){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  if(soundChunk(ci,cj))return 0
  const h=baseHeight(seed,x,y)
+ // Flatten the shared saddle so the outgoing road cannot inherit an unrelated regional ridge.
+ if(x>=772&&x<=974&&Math.abs(y)<108){
+  const saddle=h*(1-smooth(772,812,x)*smooth(974,954,x)*smooth(108,32,Math.abs(y)))
+  return x<=864?valleyHeight(seed,x,y,saddle):divideHeight(seed,x,y,saddle)
+ }
+ if(x>864&&x<2592&&Math.abs(y)<288)return divideHeight(seed,x,y,h)
  if(x>432&&x<864&&Math.abs(y)<144)return valleyHeight(seed,x,y,h)
  if(y>432&&y<864&&Math.abs(x)<144){
   if(!ends.has(seed)){

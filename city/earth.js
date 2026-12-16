@@ -1,15 +1,17 @@
+import * as range from './divide.js'
 import {mix} from './region.js'
 
 // East of the starter district. All distances are metres, including the
 // sampling interval shared by the road paint and the navigation line.
-export const valley=(i,j)=>i>=9&&i<18&&j>=-3&&j<3
+export const valley=(i,j)=>range.divide(i,j)||i>=9&&i<18&&j>=-3&&j<3
 const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)}
 const edge=(x,y)=>Math.min(x-432,864-x,144-Math.abs(y))
 export function bend(seed,x){
+ if(x>864)return range.spine(seed,x)
  const t=(x-432)/432,n=mix(seed,31,7)
  return Math.sin(Math.PI*t)**2*((n&1?1:-1)*(24+n%10)*Math.sin(t*10)+12*Math.sin(16*t+(n>>>8)%6283*.001))
 }
-export const valleyName=i=>i<12?'Redwood Hollow':i<15?'Amber Falls':'Lupine Valley'
+export const valleyName=i=>i>=18?range.regionName(i):i<12?'Redwood Hollow':i<15?'Amber Falls':'Lupine Valley'
 export function valleyHeight(seed,x,y,base){
  const d=edge(x,y)
  if(d<=0)return base
@@ -22,15 +24,17 @@ export function valleyHeight(seed,x,y,base){
  return base+(bed-base)*ease(d/52)
 }
 export function valleySurface(seed,x,y){
+ if(x>=864)return range.surface(seed,x,y)
  return edge(x,y)<6.6||Math.abs(y-bend(seed,x))<6.6?'road':'grass'
 }
 export function valleyRoute(seed){
  return ['East Gate','Cathedral Grove','Fox Hollow','Maple Bend','Amber Falls','The Saddle','Lupine Meadow','Sunrise Gate'].map((name,i)=>{
   const x=[436,490,544,598,648,704,772,858][i]
   return {x,y:bend(seed,x),id:'valley'+i,name,radius:16}
- })
+ }).concat(range.stops(seed))
 }
 export function valleyBlock(seed,i,j){
+ if(i>=18)return range.block(seed,i,j)
  const x=i*48,y=j*48,id=i+','+j,items=[],lines=[],zone=valleyName(i)
  const hue=i<12?'#487965':i<15?'#ac7947':'#91ac57'
  const b={x,y,i,j,id,zone,items,rural:true,valley:true,pass:seed,key:'valley'+seed+'/'+id,map:hue,radar:hue,over:{lines,rb:[],sig:id}}
@@ -65,7 +69,8 @@ export function paintValley(c,b){
  const {x,y,pass:seed}=b
  c.fillStyle=b.i<12?'#527654':b.i<15?'#a48345':'#91b652'
  c.fillRect(-1,-1,50,50)
- for(let v=0;v<48;v+=2)for(let u=0;u<48;u+=2){
+ if(b.divide)range.paint(c,b)
+ else for(let v=0;v<48;v+=2)for(let u=0;u<48;u+=2){
   const n=mix(seed,x+u,y+v)
   c.fillStyle=n%2?'#17364518':'#ffec9619'
   c.fillRect(u,v,2,2)
@@ -108,6 +113,17 @@ export function cascade(s,g,f,G){
 export function fieldLife(s,g,b,n,d,G){
  if(d>94||s.count>4250||s.sky.reduce)return
  const t=g.t+n%53,x=b.x+24,y=b.y+24
+ if(b.divide){
+  for(const o of b.items)if(o.type==='campfire'){
+   const z=G(g.seed,o.x,o.y)
+   for(let k=0;k<6;k++){
+    const a=k*Math.PI/3
+    s.box(o.x+.56*Math.cos(a),o.y+.56*Math.sin(a),z+.1,.4,.36,.29,0x514a47,a)
+    s.box(o.x+.21*Math.cos(a),o.y+.21*Math.sin(a),z+.36,.22,.23,.63+.22*Math.sin(t*8+k),k%2?0xff6928:0xffce55,a)
+   }
+  }
+  return
+ }
  if(b.valley){
   const dy=y-bend(g.seed,x)
   if(Math.abs(dy)>52)return

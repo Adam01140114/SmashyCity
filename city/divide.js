@@ -1,0 +1,112 @@
+import {mix} from './region.js'
+
+// The same centreline is used for grading, paint, navigation and traffic.
+export const divide=(i,j)=>i>=18&&i<54&&j>=-6&&j<6
+const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)}
+const gate=(x,a,b,w)=>smooth((x-a)/w)*smooth((b-x)/w)
+const boundary=(x,y)=>Math.min(x-864,2592-x,288-Math.abs(y))
+export const regionName=i=>i<24?'Fernwood':i<30?'Snowcap Divide':i<36?'Twin Forks':i<41?'Copper Hollow':i<50?'Kestrel Coast':'Juniper Point'
+export function spine(seed,x){
+ const p=seed%391*.016,t=x-864
+ return gate(x,864,2592,175)*(36*Math.sin(t/92+p)+17*Math.sin(t/49-p)+8*Math.cos(t/32+p))
+}
+// Tributaries meet at kilometre 1.72, opening into a tidal inlet downstream.
+function hydro(x,v){
+ const width=9+5*Math.cos(x/34)+smooth((x-1830)/185)*6
+ const river=v+54+11*Math.sin(x/55)
+ const fork=64*smooth((1720-x)/245)
+ const main=Math.abs(river)-width
+ const branch=Math.abs(river+fork)-7
+ const coast=v+36+6*Math.sin(x/30)
+ return Math.max(1336-x,x-2490, -145-v+8*Math.sin(x/35),Math.min(main,Math.max(branch,x-1720),Math.max(coast,1920-x)))
+}
+export function relief(seed,x,y,h){
+ const edge=boundary(x,y)
+ if(edge<=0)return h
+ const v=y-spine(seed,x),p=seed%117
+ const road=86*gate(x,864,2580,790)+8*gate(x,885,2570,145)*Math.sin(x/108+p)
+ const ridge=gate(x,918,2520,370)
+ const peaks=113+35*Math.sin(x/76+p)+22*Math.cos(x/38+y/52)+13*Math.sin(y/21+x/19)
+ const bank=smooth((Math.abs(v)-20)/108)
+ const land=road+ridge*bank*peaks*(v>0?1:.76)
+ const water=48*(1-smooth((x-1340)/630))
+ const cut=1-smooth((hydro(x,v)-5)/Math.max(10,Math.min(30,Math.abs(v)-11)))
+ const bed=land+(water-land)*cut*smooth((-v-12)/13)
+ return h+(bed-h)*smooth(edge/90)
+}
+export function surface(seed,x,y){
+ const v=y-spine(seed,x)
+ if(boundary(x,y)<6.6||Math.abs(v)<6.6)return 'road'
+ if(hydro(x,v)<0&&y> -202)return 'water'
+ if(x>1140&&x<1440&&Math.abs(v)>26)return 'snow'
+ return 'grass'
+}
+export function stops(seed){
+ return ['Fernwood Camp','Silver Pines','Snowcap Lodge','The Divide','Headwaters','Twin Forks','Old Copper Mill','The Estuary','Kestrel Bluffs','Sea Stacks','Juniper Point','Eastbound'].map((name,k)=>{
+  const x=[980,1110,1250,1390,1510,1690,1810,1950,2080,2240,2410,2577][k]
+  return {x,y:spine(seed,x),name,id:'divide'+k,radius:22}
+ })
+}
+const sites=[[980,'tent'],[1250,'cabin'],[1810,'ruin'],[2410,'tent']]
+export function block(seed,i,j){
+ const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
+ const hue=i<24?'#446a50':i<30?'#b8cede':i<36?'#7a9c68':i<41?'#b08060':'#689477'
+ const b={x,y,i,j,id,zone:regionName(i),items,rural:true,valley:true,divide:true,pass:seed,key:'divide'+seed+'/'+id,map:hue,radar:hue,over:{lines,rb:[],sig:id}}
+ const path=pts=>lines.push({pts,w:13.2,scenic:true})
+ const curve=Array.from({length:15},(_,k)=>[(k-1)*4,spine(seed,x+(k-1)*4)-y])
+ if(curve.some(p=>p[1]>-12&&p[1]<60))path(curve)
+ if(i===18||i===53){const u=i===18?0:48;path([[u,-8],[u,56]])}
+ if(j===-6||j===5){const v=j===-6?0:48;path([[-8,v],[56,v]])}
+ function add(type,u,v,w,l,h,mat,n,extra={}){
+  if(u<x||u>=x+48||v<y||v>=y+48)return
+  items.push({type,x:u,y:v,w,l,h,id:id+'/d'+items.length,owner:id,mat,block:!!mat,style:n%4,...extra})
+ }
+ for(const [a,type] of sites){
+  const v=spine(seed,a)+17
+  if(type==='cabin'){
+   add(type,a,v,10,8,6.2,'stone',i)
+   add('woodpile',a+7,v,2.4,1.3,1.1,'wood',i)
+  }else if(type==='tent'){
+   for(const d of [-5,5])add(type,a+d,v,4.6,3.6,2.7,'leaves',i+d)
+   add('campfire',a,v,1,1,.5,null,1)
+  }else for(let k=-3;k<=3;k++){
+   add('ruin',a+k*6,spine(seed,a+k*6)+17,4,2,2+mix(seed,i,k)%5,'stone',i)
+   if(k%2)add('column',a+k*6+2,spine(seed,a+k*6)+13,1.3,1.3,5,'stone',i)
+  }
+ }
+ for(let k=0;k<44;k++){
+  const n=mix(seed^k,i,j),u=x+2+n%44,v=y+2+(n>>>10)%44,dy=v-spine(seed,u)
+  if(boundary(u,v)<11||Math.abs(dy)<13||sites.some(([a])=>Math.abs(u-a)<27&&dy>0&&dy<33))continue
+  const wet=hydro(u,dy)<2
+  if(wet){
+   if(k===0&&n%3===0&&u>2010&&u<2450&&dy< -72&&v> -184)add('butte',u,v,12,14,9+n%18,'stone',n,{stack:true})
+   continue
+  }
+  if(items.some(o=>(o.x-u)**2+(o.y-v)**2<42))continue
+  const snow=gate(u,1040,1550,178),forest=gate(u,864,1260,125)
+  if(Math.abs(dy)>85||u>1690&&u<1930||n%10<2){
+   if(k<5&&Math.abs(dy)>25&&Math.abs(dy)<136)
+    add('boulder',u,v,8,9,3+n%6,'stone',n,{outcrop:true,red:u>1690&&u<1930})
+  }else if(k<11+30*forest&&Math.sin(u/21+v/15+seed%19)<.74)
+   add((n%100)<snow*100?'snowpine':'pine',u,v,.9,.9,8+n%10+forest*9,'wood',n,{grove:forest>.6?'redwood':'fir'})
+ }
+ for(let u=x+4;u<x+48;u+=8){
+  const v=spine(seed,u)
+  if(u>1930&&u<2490)add('marker',u,v-8,.3,.3,1.4,null,0)
+  if(u<1110||u>2270)add('vergeBloom',u,v+9,.4,.4,.5,null,i,{field:true})
+ }
+ return b
+}
+export function paint(c,b){
+ const seed=b.pass
+ for(let u=0;u<48;u+=2){
+  const x=b.x+u+1,mid=spine(seed,x),snow=gate(x,1040,1550,178),copper=gate(x,1640,1970,110)
+  for(let v=0;v<48;v+=2){
+   const y=b.y+v+1,d=y-mid,w=hydro(x,d),n=mix(seed,x,y)%100
+   const ice=snow*102+Math.max(0,Math.abs(d)-94)*.39
+   c.fillStyle=w<0&&y> -202?w< -14?'#177990':'#32b9b3':w<5?'#cbb589':
+    n<ice?'#dceaf3':n<copper*88?'#b47652':Math.abs(d)>80?'#737674':x<1110?'#477353':n<35?'#81a35a':'#749853'
+   c.fillRect(u,v,2.06,2.06)
+  }
+ }
+}

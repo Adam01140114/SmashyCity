@@ -445,6 +445,17 @@ export function sails(m,o,a){
 }
 export function prop(m,o){
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
+ if(o.stack||o.outcrop){
+  const rock=o.red?['#974934','#c9653a','#d58851']:['#484555','#605865','#817a78']
+  const base=o.stack?-.3:-h
+  for(let k=0;k<3;k++){
+   const d=1-k*.19
+   B(k*w*.065,k*l*.04,base+(h-base)*k/3,w*d,l*d,(h-base)*.35,rock[k])
+  }
+  if(o.stack)B(w*.13,l*.08,h,w*.62,l*.62,.65,'#92a357')
+  return
+ }
+ if(t==='campfire')return
  if(t==='vergeBloom'){
   for(let k=0;k<6;k++){
    const u=Math.sin(k*8+s)*1.5,v=Math.cos(k*5+s)*.72,d=.22+(k%3)*.12

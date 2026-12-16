@@ -66,7 +66,7 @@ export class Traffic{
    if(!kind&&r()<.28)dir=(dir+2)%4
    const [dx,dy]=dirs[dir]
    if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
-   if(!kind&&x>438&&x<858&&Math.abs(y)<133){
+   if(!kind&&x>438&&x<2586&&Math.abs(y)<(x>864?274:133)){
     if(!across)continue
     y=bend(g.seed,x)-dx*2.7
     dir=dx>0?1:3
@@ -118,7 +118,7 @@ export class Traffic{
   a.next=a.dir;a.planned=false
  }
  civil(a){
-  if(a.x>432&&a.x<864&&Math.abs(a.y-bend(this.g.seed,a.x))<14&&!a.curve){
+  if(a.x>432&&a.x<2592&&Math.abs(a.y-bend(this.g.seed,a.x))<14&&!a.curve){
    const dir=a.valleyDir??=Math.sin(a.a)>=0?1:-1
    const x=a.x+dir*9
    a.state='Cruising';a.pass=null

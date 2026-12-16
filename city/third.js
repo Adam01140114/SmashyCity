@@ -1,3 +1,4 @@
+import {divide as inRange,surface as rangeSurface} from './divide.js'
 import {habitat} from "./earth.js"
 // On foot, in 3D: the camera behind your fighter's shoulder, mouse to look and aim anywhere, WASD the way you face
 // (the feel of Bogo GTA's on-foot camera: 4.4 m back, 1.25 m to the right, pivot 1.9 m up, pitch -1.1..0.85).
@@ -380,7 +381,7 @@ export class Third{
    // (on the ground at its middle; something solid and wide stands level on its highest corner, a stone foundation
    //  under it down to the lowest - terrain.js)
    let z=this.gnd(o.x,o.y)
-   if(o.type!=='crag'&&o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
+   if(!o.outcrop&&!o.stack&&o.type!=='crag'&&o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
     const hs=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>this.gnd(o.x+a*o.w/2,o.y+c*o.l/2)),hi=Math.max(...hs),lo=Math.min(...hs)
     if(hi-lo>.15){m.ox=o.x;m.oy=o.y;m.oz=lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,hi-lo+.1,'#9b9486')}
     z=hi
@@ -582,7 +583,7 @@ export class Third{
   return .04+this.waveAmp(x,y)*(h+1)*.5
  }
  waterOf(b){
-  const w=this.world;if(!w)return null
+  const w=this.world;if(!w||b.divide&&(b.i<27||b.j>=2))return null
   const n=24,c=CHUNK/n,pos=[],wet=[],amp=[],idx=[];let any=false
   for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
    const x=b.x+k*c,y=b.y+a*c,s=w.surface(x,y),on=s==='water'
@@ -632,19 +633,25 @@ void main(){
   const seed=g.world.seed,F=this.farM
   if(F&&F.userData.seed===seed&&Math.hypot(cx-F.userData.cx,cy-F.userData.cy)<200)return
   const N=80,C=16,A=N*C,x0=Math.round((cx-A/2)/C)*C,y0=Math.round((cy-A/2)/C)*C,hs=new Float32Array((N+1)*(N+1)),pos=[],col=[],idx=[],c=new T.Color
-  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++)hs[a*(N+1)+k]=height(seed,x0+k*C,y0+a*C)
+  // Reuse overlapping samples when the distant terrain follows the car.
+  const old=F?.userData.seed===seed?F.userData:null
+  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
+   const x=x0+k*C,y=y0+a*C,u=old?(x-old.x0)/C:-1,v=old?(y-old.y0)/C:-1
+   hs[a*(N+1)+k]=u>=0&&v>=0&&u<=N&&v<=N?old.hs[v*(N+1)+u]:height(seed,x,y)
+  }
   const H=(a,k)=>hs[Math.max(0,Math.min(N,a))*(N+1)+Math.max(0,Math.min(N,k))]
   for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
    const x=x0+k*C,y=y0+a*C,i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),u=x-i*CHUNK,v=y-j*CHUNK,edge=Math.min(u,v,CHUNK-u,CHUNK-v)<7
-   pos.push(x,H(a,k)-1.5,-y)
-   c.set(farColour(seed,z,i,j,edge)).convertSRGBToLinear()
+   const range=inRange(i,j)
+   pos.push(x,H(a,k)-(range?9:1.5),-y)
+   c.set(range?(rangeSurface(seed,x,y)==='water'?'#218c9f':H(a,k)>127?'#dbe8ec':H(a,k)>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
    const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    col.push(c.r*lit,c.g*lit,c.b*lit)
   }
   for(let a=0;a<N;a++)for(let k=0;k<N;k++){const i=a*(N+1)+k;idx.push(i,i+1,i+N+2,i,i+N+2,i+N+1)}
   const geo=new T.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
   if(F){F.geometry.dispose();F.geometry=geo}else{this.farM=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(this.farM)}
-  this.farM.userData={seed,cx,cy}
+  this.farM.userData={seed,cx,cy,x0,y0,hs}
  }
  sync(g,t,f=g.p,reach=150){
   const car=f.driveCar||f
