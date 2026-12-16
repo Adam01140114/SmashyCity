@@ -239,6 +239,7 @@ function bwGround(c,lot,detail,rect,r){
  }
  if(detail)for(let k=0;k<70;k++){const x=r()*48,y=r()*48,dx=P.side>0?lot.x+x:48-lot.x-x;if(P.sea(dx,lot.y+y)>-1)continue;rect(x,y,.14+r()*.28,.1+r()*.1,r()<.4?'#fffbbd55':'#52494920')}
 }
+import {wildGround} from './outdoors.js'
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
@@ -315,6 +316,7 @@ export function ground(c,lot,detail){
  if(lm==='parkade'||lm==='skyscraper'){rect(9,9,30,30,'#c9c2b2');for(let k=0;k<10;k++){rect(9,9+k*3,30,.08,'#b5ad9c');rect(9+k*3,9,.08,30,'#b5ad9c')}}
  // the town's street patterns: roundabouts, avenues, crescents, cul-de-sacs (roads.js)
  if(lot.over)paintOver(c,lot.over,detail)
+ if(lot.trail||lot.vines)wildGround(c,lot,rect)
  if(lm==='haunted'){rect(8,8,32,32,'#4f5a3e');for(let k=0;k<20;k++)rect(9+r()*29,9+r()*29,.8,.2,'#3d4630')}
  if(detail)for(let i=0;i<120;i++){
   let x=r()*48,y=r()*48

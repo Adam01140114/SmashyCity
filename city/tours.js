@@ -9,6 +9,7 @@
 //               Leave whenever you like - the postcards and places you found stay yours.
 //   paint       finishes for your car (the car shop), earned - not bought - so a player who never races still gets a
 //               favourite car: by places found, postcards, a finished drive, road records, distance, a secret.
+import {alpineRoute} from './outdoors.js'
 import {plan as bwPlan} from './breakwater.js'
 import {massif} from './mountain.js'
 import {generate,zone} from './world.js'
@@ -37,6 +38,7 @@ export function views(seed,coastOnly=false){
  if(cache.size>8)cache.clear();cache.set(seed,V);return V
 }
 export const TOURS=[
+ {id:'alpine',name:'Cloudcap Run',tod:'golden',weather:'clear'},
  {id:'coast',name:'Sunset coast tour',say:'Golden hour on Breakwater Run: the cove, the lighthouse, the lookout, the quay',tod:'golden',weather:'clear',pick:V=>['cove','lighthouse','lookout','quay'].map(id=>V.find(v=>v.id===id))},
  {id:'highland',name:'Highland storm run',say:'Up to the snowy summits in a thunderstorm',tod:'cycle',weather:'storm',pick:V=>V.summits},
  {id:'night',name:'Industrial night route',say:'The freight yards\' cranes and terminals, at night',tod:'night',weather:'clear',pick:V=>V.yards}]
@@ -49,7 +51,7 @@ export function tourStep(g){
   const a=q.car||q.walker;if(!a||q.out)continue
   for(const v of all){
    if(g.tour&&g.tour.views[g.tour.i]?.id!==v.id)continue
-   if(g.cards.has(v.id)||hypot(a.x-v.x,a.y-v.y)>(v.z?14:18))continue
+   if(g.cards.has(v.id)||hypot(a.x-v.x,a.y-v.y)>(v.radius||(v.z?14:18)))continue
    if(v.z&&Math.abs((a.floor||a.z||0)+0-0)<2&&!a.deck)continue      // (the arch: from up on the Skyway)
    g.cards.add(v.id);g.emit('postcard',{id:v.id,name:v.name,q})
    const T=g.tour
@@ -63,7 +65,7 @@ export function tourStep(g){
 }
 // start a scenic drive (main.js: from the pause menu) - false when this world hasn't the places for it
 export function startTour(g,id){
- const t=TOURS.find(t=>t.id===id),V=views(g.seed,id==='coast'),list=(t?.pick(V)||[]).filter(Boolean)
+ const t=TOURS.find(t=>t.id===id),list=id==='alpine'?alpineRoute(g.seed):(t?.pick(views(g.seed,id==='coast'))||[]).filter(Boolean)
  if(!t||list.length<2)return false
  // (the views you've already taken this run don't count against it: they're taken again)
  for(const v of list)g.cards?.delete(v.id)

@@ -9,6 +9,7 @@
 // summit); world.js calls it a 'Mountain' zone; this file makes its items, its road (an overlay, roads.js) and which
 // of its chunk's edges are still streets.
 import {B,mod,zone} from './world.js'
+import {preserve} from './outdoors.js'
 import {under} from './terrain.js'
 const R=72,cache=new Map
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
@@ -34,7 +35,7 @@ export function massif(seed,i,j){
   })
   add(xc+4,yc)
   let len=0;const L=[0];for(let k=1;k<pts.length;k++){len+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);L.push(len)}
-  M={x0,y0,xc,yc,Hm,top,xt:x0+48,pts,L,len,ai,aj}
+  M={alpine:preserve(seed,i,j),x0,y0,xc,yc,Hm,top,xt:x0+48,pts,L,len,ai,aj}
  }
  if(cache.size>4000)cache.clear()
  cache.set(key,M);return M
@@ -75,6 +76,11 @@ export function mtnHeight(M,x,y,base,seed){
  // (nothing of it on the streets round its foot: they keep level, no step where the area ends)
  const edge=Math.min(x-M.x0,M.x0+3*B-x,y-M.y0,M.y0+3*B-y)
  let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))*sm((edge-6.6)/4)
+ // A recessed basin below the cascade, blended back into the western slope.
+ if(M.alpine){
+  const u=x-M.x0,v=y-M.y0
+  m*=1-sm((u-6)/7)*sm((40-u)/8)*sm((41-v)/10)
+ }
  // the tunnel's cutting: down to the street all along its line (the roof pieces cover the deep part)
  const tx=Math.abs(x-M.xt);if(tx<10.5)m*=sm((tx-6.8)/3.7)
  // the serpentine's bench: the road at its own height, the slope blended back over 5 m
@@ -131,7 +137,18 @@ export function mountainIn(seed,i,j,b,ground){
   const [ax,ay]=M.pts[k-1],[bx,by]=M.pts[k],L=Math.hypot(bx-ax,by-ay);if(L<.5)continue
   let nx=-(by-ay)/L,ny=(bx-ax)/L;if(nx*(bx-M.xc)+ny*(by-M.yc)<0){nx=-nx;ny=-ny}
   for(let t=0;t<L;t+=2.6){const px=ax+(bx-ax)*t/L+nx*4.3,py=ay+(by-ay)*t/L+ny*4.3;if(px<x||px>=x+B||py<y||py>=y+B)continue
+   if(M.alpine&&onRoad(M,px,py)[0]<3.35)continue
    put({type:'post',x:px,y:py,w:.45,l:.45,h:.95,block:true,mat:'stone'})}
+ }
+ if(preserve(seed,i,j)&&i===M.ai*3&&j===6){
+  b.falls=true
+  b.items=b.items.filter(o=>o.x>x+37||o.y>y+41||o.y<y+7)
+  for(let k=0;k<7;k++){
+   const h=14+Math.sin(k*2+seed)*2
+   put({type:'boulder',style:k,x:x+12+k*4,y:y+33,w:4,l:6,h,block:true,mat:'stone'})
+  }
+  for(const u of [10,38])for(const v of [14,21,27])put({type:'snowpine',x:x+u,y:y+v,w:.7,l:.7,h:8,block:true,mat:'wood',style:2})
+  put({type:'coin',x:x+24,y:y+18,w:1,l:1,h:1,block:false})
  }
  // the summit: a lookout (a radio mast, viewers, a bench, a flag) and cash for the climb
  if(b.mtn.summit){

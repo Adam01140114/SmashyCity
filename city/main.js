@@ -1,3 +1,4 @@
+import {ridgeI} from './outdoors.js'
 import {startTour} from './tours.js'
 import {skyState} from './sky.js'
 import {roadCard} from './records.js'
@@ -151,10 +152,10 @@ function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45
 function events(kind,d){
  if(kind==='tour'){
   const nav=navs[0]
-  if(d.done){nav.clear();notice('Coast tour complete · $50')}
+  if(d.done){nav.clear();notice(d.tour.name+' complete · $50')}
   else{
    nav.add(d.next.x,d.next.y,d.next.name)
-   notice('Sunset tour · '+(d.tour.i+1)+'/4 · '+d.next.name)
+   notice(d.tour.name+' · '+(d.tour.i+1)+'/'+d.tour.views.length+' · '+d.next.name)
   }
   return
  }
@@ -526,9 +527,14 @@ addEventListener('keydown',e=>{
  if(code==='KeyT'){init();gas=running?!gas:true;launch()}
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
+ else if(code==='KeyO'){
+  if(net.role)notice('Cloudcap Run is available offline')
+  else if(g.tour?.id==='alpine'){g.tour=null;navs[0].clear();notice('Cloudcap Run off')}
+  else startTour(g,'alpine')
+ }
  else if(code==='KeyN'){
   if(net.role)notice('Sunset tour is available offline')
-  else if(g.tour){g.tour=null;navs[0].clear();notice('Sunset tour off')}
+  else if(g.tour?.id==='coast'){g.tour=null;navs[0].clear();notice('Sunset tour off')}
   else startTour(g,'coast')
  }
  else if(code==='KeyF')full()
@@ -928,7 +934,10 @@ function frame(now){
  if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,age-wasted.t);wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
  if(wasted)wastedTick()
  // the light and the weather (sky.js): the same for everyone in the world at this moment - more fog on the coast
- {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.tour||prefs,z==='Breakwater'||z==='The Sound');third.atmos(sky);setWet(sky.rain)}
+ {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.tour||prefs,z==='Breakwater'||z==='The Sound');
+  const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
+  if(g.tour?.id==='alpine'||!g.tour&&prefs.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*.72)
+  third.atmos(sky);setWet(sky.rain)}
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
  for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}

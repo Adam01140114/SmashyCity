@@ -11,6 +11,8 @@ const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
 // (the city's landmarks on the map, each its color: world.js landmark)
 const LMC={policehq:'#2f5fb3',firehall:'#c0392b',hospital:'#f4f6f8',school:'#c26b4a',canopy:'#e03a3a',mart:'#f2efe6',parkade:'#b8b4aa',skyscraper:'#4f8fc0',haunted:'#6a4f80',scaffold:'#f2b705'}
 const COLORS=['#ff4d4d','#ffb62d','#52eda2','#6fb7ff','#d48cff']
+import {massif} from './mountain.js'
+import {ridgeI,trailX} from './outdoors.js'
 import {itinerary} from './routes.js'
 import {inner,AREA,X0,X1,Y0,Y1,bwWater,bwLines,BW_INNER} from './breakwater.js'
 export class Nav{
@@ -38,6 +40,37 @@ export class Nav{
   this.t-=dt;if(this.t>0)return null
   this.t=.35
   const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
+  // The forest trail and the switchbacks are off the street grid.
+  const trip=g.tour,stop=trip?.views[trip.i]
+  if(trip?.id==='alpine'&&stop&&T.label===stop.name&&T.x===stop.x&&T.y===stop.y){
+   const X=ridgeI(g.seed)*48,k=trip.i
+   if(k>0||d<42){
+    const path=[]
+    if(k===9)path.push(...massif(g.seed,ridgeI(g.seed),6).pts)
+    else if(k===1||k===2){
+     for(let y=trip.views[k-1].y;y<stop.y;y+=4){
+      const j=Math.floor(y/48)
+      path.push([X+48+(j===3?24:trailX(j,y%48)),y])
+     }
+    }else if(k===3)path.push([X+72,288],[X+24,288])
+    else if(k===4)path.push([X+24,288],[X+48,288])
+    else if(!k&&body.y<145)path.push([X+72,144])
+    path.push([T.x,T.y])
+    let start=0,best=Infinity
+    for(let i=0;i<path.length;i++){
+     const delta=hypot(path[i][0]-body.x,path[i][1]-body.y)
+     if(delta<best){start=i;best=delta}
+    }
+    if(k===4&&body.y<310&&body.x<X+42)start=body.y>295?0:1
+    if(k===3&&body.x>X+64&&body.y<282)start=0
+    if(best<6&&start+1<path.length)start++
+    this.route=[[body.x,body.y],...path.slice(start)]
+    this.left=0
+    for(let i=1;i<this.route.length;i++)this.left+=hypot(this.route[i][0]-this.route[i-1][0],this.route[i][1]-this.route[i-1][1])
+    this.next=k===9?'Follow the switchbacks':stop.name
+    return null
+   }
+  }
   if(d<16&&T.follow==null){const p=T;this.remove(p);return 'arrived'}
   const sx=body.x,sy=body.y,vx=round(sx/B)*B,hy=round(sy/B)*B,tx=round(T.x/B)*B,ty=round(T.y/B)*B
   const onV=abs(sx-vx)<=abs(sy-hy)

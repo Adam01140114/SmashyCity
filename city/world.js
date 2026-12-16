@@ -1,3 +1,4 @@
+import {preserve,ridgeI,foothills,trailX} from './outdoors.js'
 import {district,tutorial,skyBlock,bypass,region,mix} from './region.js'
 import {rng} from './physics.js'
 import {roadsIn,overAt,raceTrack} from './roads.js'
@@ -25,6 +26,7 @@ export function zone(seed,i,j){
  if(bio==='candy')return candyZone(seed,i,j)
  if(bio==='military')return milZone(seed,i,j)
  if(bio==='medieval')return medZone(seed,i,j)
+ if(preserve(seed,i,j))return j>=6?'Mountain':j===3?'Orchards':'Pine forest'
  const nearby=district(seed,i,j)
  if(nearby)return nearby
  if(mod(i,9)===0)return 'Bluewater Bay'
@@ -206,13 +208,18 @@ const sizes={
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);roadsIn(seed,i,j,b);return b}
+export function generate(seed,i,j){if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!preserve(seed,i,j))roadsIn(seed,i,j,b);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
   return items[items.length-1]
+ }
+ if(j<6&&preserve(seed,i,j)){
+  foothills(seed,i,j,add,r)
+  const middle=i===ridgeI(seed)+1,vines=middle&&j===3,trail=j===3?null:middle?'fern':'grove'
+  return {x,y,i,j,id,zone:z,items,rural:true,vines,trail,key:'wild'+j+middle}
  }
  // an airport (airport.js): its pavements, terminal, tower, hangars, planes - and nothing else
  if(z==='Airport'){const b={x,y,i,j,id,coast:false,rural:true,zone:z,items,map:'#9fc07a',radar:'#7d9a5f'};airportIn(i,j,b,add);return b}
@@ -592,6 +599,7 @@ export class World{
   if(z==='Breakwater')return bwSurface(this.seed,x,y,groundAt(this.seed,x,y))
   if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<6.6?'road':d<13?'sand':'water'}
   // (a town's roundabouts, avenues, crescents - roads.js)
+  if(ch?.trail&&Math.abs(ch.trail==='grove'?v-24:u-trailX(ch.j,v))<3.5)return 'gravel'
   if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast
   if(MILS.includes(z))return e<6.6?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'

@@ -1,3 +1,4 @@
+import {outdoors} from './outdoors.js'
 import {skyHeight} from './skyway.js'
 import {skyColumn,skyX,mix,region} from './region.js'
 import {ground} from './terrain.js'
@@ -114,6 +115,10 @@ export class Streets {
     this.sky=sky||{};this.focus=focus
     this.count=0
     const t=g.t,seed=g.seed,race=g.race
+    if(g.tour?.id==="alpine"){
+      const {x,y}=g.tour.views[g.tour.i],h=ground(seed,x,y)
+      for(const side of [-1,1])for(let j=0;j<4;j++)this.box(x+side*(1.8-j*.5),y,h+5-j*.4+.25*Math.sin(t*4),.58,.58,.46,0xffb52e)
+    }
     const run=g.skyRun
     for(const y of run.index?[skyGate(run)]:[68,412]){
       const x=skyX(seed,y)
@@ -150,6 +155,7 @@ export class Streets {
       const x=b.x+24,y=b.y+24
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
+      if(b.falls||b.vines||b.trail||b.mtn?.summit)outdoors(this,g,b,ground)
       if(b.bw){
         for(const o of b.items){
           if(o.gone)continue
