@@ -32,6 +32,8 @@ export class AudioRig{
     this.rain=road('highpass',2300,.4);
     // (the sea - Smashy City: waves breaking, louder the more water's round you, in slow swells)
     this.surf=road('lowpass',520,.7);
+    this.spool=road('bandpass',2300,12)
+    this.grit=road('bandpass',610,1.4)
     this.tires=road('bandpass',335,.84);
     this.skid=road('bandpass',1510,2.54);
   }
@@ -43,6 +45,10 @@ export class AudioRig{
     if(!this.live||!this.ctx)return;
     const time=this.ctx.currentTime,target=(p,v,k=.04)=>p.setTargetAtTime(v,time,k),speed=g.v/87,gas=g.gas;
     for(let [o,m] of this.os)target(o.frequency,g.rpm/60*m*(1+.003*Math.sin(35*g.t)),.03);
+    const boost=g.turbo?Math.min(1,g.rpm/7200)*gas:0
+    target(this.spool.f.frequency,1250+boost*2750,.12)
+    target(this.spool.v.gain,g.turbo&&g.shift>.06?.29:boost*boost*.17,.06)
+    target(this.grit.v.gain,g.rough?speed*(.29+.08*Math.sin(g.t*61)):0)
     target(this.motor.gain,(.113+.154*gas)*(g.shift>.07?.47:1));
     target(this.lp.frequency,310+g.rpm*.072+gas*966);
     target(this.tires.v.gain,.18*speed+.043*gas);

@@ -1,3 +1,4 @@
+import {gearbox,ride,wheelSpray,impact} from './dynamics.js'
 import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
@@ -113,6 +114,7 @@ export class Getaway{
   this.emit('door',{q,inside:null})
  }
  eject(q,wreck){
+  q.car.roll=0;q.car.spring=0;q.car.springV=0
   const a=q.car,s=Math.sin(a.a),c=Math.cos(a.a),side=a.p.w/2+.95
   const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal),fl=a.floor||0;w.z=fl
   // (your sprint left from last time on foot, filled up some while you drove: getting in and out doesn't refill it)
@@ -284,6 +286,7 @@ export class Getaway{
   let force=(v-6.3)/a.p.armor*(a===this.p?.87:2.04);a.hit=.39
   let hp=a.hp;a.hp=Math.max(0,hp-force)
   this.spray(n.x,n.y,'#ffcb3c',Math.min(14,Math.ceil(force*.8)))
+  if(a.p.cls==='car')impact(this,a,n,hp)
   if(hp>=55&&a.hp<55||!a.hp)this.spray(n.x,n.y,a.paint,6,.48)
   if(this.mine(a)){this.shake=clamp(force*.042,.1,.82);this.emit('hit',{force:this.shake,who:a})}
   if(!a.hp&&a.who==='police'&&distance(a,this.nearest(a))<12)this.award(175,'Wipeout')
@@ -362,7 +365,8 @@ export class Getaway{
     if(a.p.cls==='heli'||a.p.cls==='plane')continue
     // (tyre smoke off the tarmac when it slides hard: physics.js a.slip)
     if(a.slip>.45&&['road','bridge','stone'].includes(a.surface)&&!a.flip){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*a.p.l*.35,a.y-c*a.p.l*.35,'#e9e7ef',a.slip>.8?2:1,.5,true)}
-    if(a.hp<41||a.drift>4||a.v>7&&['grass','sand','water','mud','snow'].includes(a.surface))
+    if(this.mine(a)&&a.p.cls==='car')wheelSpray(this,a)
+    if(a.hp<41||a.surface==='water'&&a.v>7||(!this.mine(a)||a.p.cls!=='car')&&(a.drift>4||a.v>7&&['grass','sand','water','mud','snow'].includes(a.surface)))
      this.spray(a.x,a.y,a.hp<41?'#626478':a.surface==='water'?'#bffaff':a.surface==='snow'?'#ffffff':'#f2dfbf',1,.38,true)
    }
    while(this.tracks.length&&this.t-this.tracks[0].t>life)this.tracks.shift()
@@ -413,13 +417,20 @@ export class Getaway{
    // stunts (PLAN-TERRAIN.md): a jump's air, its length, spins in the air, a clean landing - each scored
    if(a.air>0&&!a.jump)a.jump={x:a.x,y:a.y,a:a.a,turn:0}
    if(a.jump&&a.air>0){const d=Math.atan2(Math.sin(a.a-a.jump.a),Math.cos(a.a-a.jump.a));a.jump.turn+=Math.abs(d);a.jump.a=a.a}
+   if(cls==='car'&&this.mine(a))ride(a,h,land)
    if(land&&this.mine(a)){
     this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})
     const j=a.jump,len=j?Math.hypot(a.x-j.x,a.y-j.y):0,spins=j?Math.floor(j.turn/(Math.PI*1.8)):0
     if(len>22)this.award(Math.round(len*7),'Long jump '+Math.round(len)+' m')
     if(spins)this.award(450*spins*spins,spins>1?spins+' x 360':'360 spin')
     const slip=Math.abs(Math.atan2(Math.sin(Math.atan2(a.vx,a.vy)-a.a),Math.cos(Math.atan2(a.vx,a.vy)-a.a)))
-    if(land>.5&&a.v>8&&slip<.25&&!a.flip&&a.hp>30)this.award(150,'Clean landing')
+    const clean=land>.45&&a.v>8&&slip<.32&&!a.flip&&a.hp>30&&!a.hit&&!a.wet
+    if(clean)this.award(150,'Clean landing')
+    if(j?.rolled&&clean){
+     a.rollChain=this.t-(a.lastRoll??-10)<8?Math.min(4,a.rollChain+1):1
+     a.lastRoll=this.t
+     this.award(600*a.rollChain,a.rollChain>1?'Barrel roll ×'+a.rollChain:'Barrel roll')
+    }
    }
    if(land||!(a.air>0))a.jump=null
    if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
@@ -437,7 +448,7 @@ export class Getaway{
      const n=q?perks(q.ch).coins:1
      w.break(o);this.coins+=n;this.score+=50*n;this.spray(o.x,o.y,'#8dff9e',7,.14);this.emit('coin')
     }else if(mine&&Math.abs(a.z-(o.z||0))<2&&o.type==='repair'&&a.hp<99){
-     w.break(o);a.hp=Math.min(100,a.hp+36);this.award(50,'Repaired');this.emit('repair');this.healed(a,q)
+     w.break(o);a.hp=Math.min(100,a.hp+36);if(a.hp>=68)a.glass=0;this.award(50,'Repaired');this.emit('repair');this.healed(a,q)
     }
    }
   }
@@ -508,9 +519,7 @@ export class Getaway{
   p=this.p
   this.s+=p.v*h;this.peak=Math.max(this.peak,p.v);this.score+=h*(p.v*.64+(this.level?1.3:0))
   this.shift-=h
-  let gear=clamp(1+Math.floor(p.v/8),1,5)
-  if(this.gear!==gear&&this.shift<0){this.gear=gear;this.shift=.16;this.emit('shift',{up:true})}
-  this.rpm=smooth(this.rpm,clamp(1120+Math.abs(p.forward)*140+p.v%8*270+p.gas*360,850,8700),h*12)
+  gearbox(this,p,h)
   this.revive(h)
   for(const q of this.players){
    if(q.out||q.down)continue

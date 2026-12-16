@@ -67,7 +67,10 @@ export function move(a,cmd,ground,h=step){
  a.surface=ground
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
- a.steer=smooth(a.steer,cmd.turn,h*(cmd.turn?13:18))
+ const driver=a.who==='player'&&p.cls==='car'
+ const counter=driver&&l*cmd.turn>0&&Math.abs(l)>2
+ const feel=driver?clamp(1.15-p.mass*.1,.72,1.12):1
+ a.steer=smooth(a.steer,cmd.turn,h*(counter?21:cmd.turn?13*feel:18))
  a.gas=smooth(a.gas,cmd.brake>0?0:cmd.gas,h*13);a.brake=smooth(a.brake,cmd.brake,h*20)
  let acc=0
  if(flat){
@@ -75,17 +78,18 @@ export function move(a,cmd,ground,h=step){
    if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake)
    else acc=-p.accel*.75*cmd.brake*clamp(1+f/11,0,1)
   }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/p.speed)**2))
-  if(hb)acc=acc*.51-Math.sign(f)*5
+  if(hb)acc=driver?acc*.65-Math.sign(f)*3.8:acc*.51-Math.sign(f)*5
   const drag=.56+.00165*f*f+(1-k)*Math.abs(f)*.65
   f+=acc*h*k;f-=Math.sign(f)*Math.min(Math.abs(f),drag*h)
-  const aim=a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?1.59:1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
+  const aim=a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?(driver?1.39:1.59):1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
   a.omega=smooth(a.omega,aim,h*(hb?8:11))
   const d=(a.omega+a.spin)*h,f0=f
   a.a+=d
   f=f*Math.cos(d)+l*Math.sin(d);l=l*Math.cos(d)-f0*Math.sin(d)
   // (sideways: the tyres hold it in - past the car's limit they let go, by how much its handling says)
   const over=H.limit?1-(1-H.slide)*clamp((Math.abs(l)-H.limit)/2.5,0,1):1
-  l*=Math.exp(-p.grip*k*(hb?.185:1)*over*h)
+  const bite=counter?(hb?.42:1.23):hb?.185:1
+  l*=Math.exp(-p.grip*k*bite*over*h)
   a.drift=smooth(a.drift,Math.abs(l),h*12);a.spin*=Math.exp(-4*h)
   s=Math.sin(a.a);c=Math.cos(a.a)
   a.vx=f*s+l*c;a.vy=f*c-l*s

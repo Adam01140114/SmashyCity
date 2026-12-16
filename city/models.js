@@ -82,13 +82,14 @@ export class Model{
   if(cls==='boat')return this.boat(a,t)
   if(cls==='heli')return this.heli(a,t)
   if(cls==='plane')return this.plane(a,t)
-  this.pose(a.a,a.pitch*.77+(a.z?a.vz*.014:0),a.lean*.72)
+  this.pose(a.a,a.pitch*.77+(a.z?a.vz*.014:0),a.lean*.72+(a.roll||0))
   let B=this.box.bind(this),{w,l,kind}=a.p,tall=kind==='van',pickup=kind==='pickup'||kind==='truck',sport=kind==='sport',cop=a.cop||a.who==='police'
   const col=a.hp<=0?'#514854':a.hp<28?shade(a.paint,.72):a.paint
   const side=this.v>=0?1:-1,back=this.u>=0?-1:1,r=kind==='truck'?.61:tall?.48:.42
   const base=r-.16,top=base+(tall?1.05:pickup||kind==='suv'?.93:sport?.69:.79),cab=tall?1.23:pickup?.82:sport?.59:.73
   const length=l*(tall?.898:pickup?.41:kind==='suv'?.726:sport?.51:.59),cy=l*(tall?-.025:pickup?.18:sport?-.046:-.025)
   const wheel=(j,n)=>{
+   if(a.splitWheels)return
    let y=j*l*.322
    B(n*w*.465,y,0,.385,r*2,r*1.89,'#242335')
    B(n*w*.568,y,r*.35,.06,r*1.27,r*1.16,'#9096a3')

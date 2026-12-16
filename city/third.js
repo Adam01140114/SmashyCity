@@ -368,10 +368,26 @@ export class Third{
   let geo=this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
-   m.pose(0);m.auto({...a,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
+   m.pose(0);m.auto({...a,splitWheels:a.who==="player"&&a.p.cls==="car",roll:0,glass:0,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
    geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];this.carGeo.set(key,geo)
   }
   const mesh=new T.Mesh(geo,this.flat)
+  if(a.who==='player'&&a.p.cls==='car'&&a.p.kind!=='tank'){
+   mesh.userData.stock=geo
+   const radius=a.p.kind==='truck'?.61:a.p.kind==='van'?.48:.42
+   this.wheelKit??={box:new T.BoxGeometry(),rubber:new T.MeshBasicMaterial({color:0x242335}),rim:new T.MeshBasicMaterial({color:0xb9beca})}
+   const {box,rubber,rim}=this.wheelKit
+   mesh.userData.wheels=[]
+   for(const side of [-1,1])for(const axle of [-1,1]){
+    const tire=new T.Mesh(box,rubber),hub=new T.Mesh(box,rim)
+    tire.scale.set(.385,radius*1.89,radius*2)
+    tire.position.set(side*a.p.w*.465,radius*.945,axle*a.p.l*.322)
+    hub.position.x=side*.54;hub.scale.set(.16,.63,.63)
+    const spoke=new T.Mesh(box,rubber);spoke.position.x=side*.55;spoke.scale.set(.14,.22,.88)
+    hub.add(spoke);tire.add(hub);mesh.add(tire)
+    mesh.userData.wheels.push({tire,hub,radius,axle})
+   }
+  }
   for(const t of geo.userData.texts)mesh.add(this.textMesh(t))
   // a helicopter's rotor and a plane's propeller: their own parts, turned every frame (sync)
   if(a.p.cls==='heli'){const r=this.rotor();mesh.add(r);mesh.userData.rotor=r}
@@ -513,6 +529,33 @@ void main(){
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
    m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set((a.pitch||0)+(a.tpitch||0),-a.a,(a.flip||0)-(a.lean||0)*.8+(a.troll||0))
+   if(m.userData.wheels){
+    const lift=a.spring||0,roll=a.roll||0
+    m.rotation.z+=roll
+    m.position.y+=lift+.83*(1-Math.cos(roll))
+    for(const {tire,hub,radius,axle} of m.userData.wheels){
+     tire.position.y=radius*.945-lift+(a.lean||0)*.8*tire.position.x+(a.pitch||0)*tire.position.z
+     tire.rotation.y=axle<0?-(a.steer||0)*.43:0
+     hub.rotation.x=-(a.travel||0)/radius
+    }
+    // Deform only the driven car's private copy. Shared parked and traffic meshes stay intact.
+    const stage=a.hp<45?2:a.hp<80?1:0,stamp=stage+(a.dent||'')
+    if(stamp!==m.userData.stamp){
+     m.userData.stamp=stamp
+     if(m.geometry!==m.userData.stock)m.geometry.dispose()
+     m.geometry=m.userData.stock
+     if(stage&&a.dent){
+      m.geometry=m.geometry.clone()
+      const pos=m.geometry.attributes.position,side=a.dent[0]==='L'?-1:1,end=a.dent[1]==='F'?-1:1
+      for(let j=0;j<pos.count;j++){
+       const x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j)
+       const crush=Math.max(0,end*z-a.p.l*.25)*Math.max(0,.55+side*x/a.p.w)*stage
+       pos.setXYZ(j,x-side*.09*crush,y+.09*crush*Math.sin(y*10),z-end*.24*crush)
+      }
+     }
+    }
+   }
+   if(m.userData.crack)m.userData.crack.visible=a.glass>0
    // (a boat or a jet ski on the water: up and down on the swell, its nose and its sides tipped with it)
    if(a.p.cls==='boat'&&a.surface==='water'&&a.hp>0&&!(a.z<-.05)){
     const s=Math.sin(a.a),c=Math.cos(a.a),L=a.p.l*.5,W=a.p.w*.5,h0=this.waveAt(a.x,a.y,t)
@@ -567,7 +610,7 @@ void main(){
    brake.visible=a.brake>.2;if(brake.visible)put(brake,0,-l/2-.28,w*1.46,2.38)
    m.visible=true
   }
-  for(const [k,m] of this.cars)if(!seen.has(k)){this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
+  for(const [k,m] of this.cars)if(!seen.has(k)){if(m.userData.stock&&m.geometry!==m.userData.stock)m.geometry.dispose();this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
   // the crew: their fighters, walking and aiming (and riding their motorcycles)
   const crew=new Set
   for(const q of g.players||[]){
@@ -646,7 +689,8 @@ void main(){
    if(f.tracer||f.boom||np>=240)continue
    const k=Math.max(0,1-f.age/f.dur);if(k<=0)continue
    const sz=f.smoke?f.size*(1+f.age*2.25):f.size,fade=f.smoke?k*.9+.1:k*.6+.4
-   this.pp.set(f.x,this.gnd(f.x,f.y)+(f.z||0),-f.y);this.pe.set(0,f.age*7,0);this.pq.setFromEuler(this.pe);this.ps.set(f.smoke?sz:sz*1.68,f.smoke?sz:sz*.4,sz).multiplyScalar(fade)
+   this.pp.set(f.x,this.gnd(f.x,f.y)+(f.z||0),-f.y);this.pe.set(f.panel?f.age*10:0,f.age*7,0);this.pq.setFromEuler(this.pe);this.ps.set(f.smoke?sz:sz*1.68,f.smoke?sz:sz*.4,sz).multiplyScalar(fade)
+   if(f.panel)this.ps.set(sz*2.7,.13,.41)
    this.pm.compose(this.pp,this.pq,this.ps);this.parts.setMatrixAt(np,this.pm);this.pc.setStyle(f.col.slice(0,7));this.pc.convertSRGBToLinear();this.parts.setColorAt(np,this.pc);np++
   }
   this.parts.count=np;this.parts.instanceMatrix.needsUpdate=true;if(this.parts.instanceColor)this.parts.instanceColor.needsUpdate=true
@@ -779,7 +823,10 @@ void main(){
   cam.lookAt(a.x+lx*9,S.y+(air?1.4:.9)+S.rise,-(a.y+ly*9))
   cam.far=1100
   // (wider the faster you go - not with reduced motion)
-  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*.3);cam.updateProjectionMatrix()
+  const pull=air||boat?0:Math.min(1,v/32)*(a.gas||0)
+  S.pull=(S.pull||0)+(pull-(S.pull||0))*Math.min(1,dt*4)
+  if(!view.reduce&&!air&&!boat)cam.rotateZ(Math.max(-.025,Math.min(.025,(a.lean||0)*.19)))
+  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*.3+S.pull*5);cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
