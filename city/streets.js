@@ -1,3 +1,5 @@
+import {nightCrowd} from './nightlife.js'
+import {raceStep,paceCar} from './midnight.js'
 import {outdoors} from './outdoors.js'
 import {skyHeight} from './skyway.js'
 import {skyColumn,skyX,mix,region} from './region.js'
@@ -45,6 +47,7 @@ export function streetStep(g,h){
   if(g.end)return
   bwStep(g)
   recordsStep(g)
+  if(g.midnight){raceStep(g);return}
   const race=g.race
   for(const q of g.players){
     sprint(g,q)
@@ -120,7 +123,7 @@ export class Streets {
       for(const side of [-1,1])for(let j=0;j<4;j++)this.box(x+side*(1.8-j*.5),y,h+5-j*.4+.25*Math.sin(t*4),.58,.58,.46,0xffb52e)
     }
     const run=g.skyRun
-    for(const y of run.index?[skyGate(run)]:[68,412]){
+    for(const y of g.midnight?[]:run.index?[skyGate(run)]:[68,412]){
       const x=skyX(seed,y)
       if(Math.hypot(focus.x-x,focus.y-y)>155)continue
       const z=skyHeight(seed,y)
@@ -130,17 +133,36 @@ export class Streets {
         this.box(x+s*5.8,y,z+4.35,3.1,.38,.25,0xffbd32)
       }
     }
+    if(g.midnight&&race.index&&!race.done){
+      const {x,y,a}=paceCar(race,t),z=ground(seed,x,y)+.16
+      const S=Math.sin(a),C=Math.cos(a)
+      const ghost=(u,v,h,w,l,d,col)=>this.box(x+C*u+S*v,y-S*u+C*v,z+h,w,l,d,col,-a)
+      ghost(0,0,.53,2,4.3,.56,0x12ace7)
+      ghost(0,-.2,1.06,1.72,2.14,.65,0x126997)
+      ghost(0,-.2,1.41,1.74,2.16,.09,0xafffff)
+      for(const side of [-1,1]){
+       for(const end of [-1,1])ghost(side*.94,end*1.36,.29,.34,.76,.64,0x133453)
+       ghost(side*.74,-2.16,.61,.48,.08,.16,0xcaffff)
+       ghost(side*.91,-3.45,.08,.14,2.55,.06,0x35ffff)
+      }
+    }
     if(!race.done){
       const [x,y]=race.gates[race.index]
       const [px,py]=race.gates[race.index-1]||[0,0]
-      const vertical=x===px
+      const vertical=g.midnight&&!race.index?!race.stage:x===px
       for(const side of [-1,1]){
         const u=x+(vertical?5.6*side:0),v=y+(vertical?0:5.6*side)
         const z=ground(seed,u,v)
         this.box(u,v,z+1.65,.28,.28,3.3,0x125070)
-        for(let i=0;i<3;i++)this.box(u,v,z+.8+i, .48,.48,.53,0x36f9ff)
+        for(let i=0;i<3;i++)this.box(u,v,z+.8+i, .48,.48,.53,g.midnight?0xff3a92:0x36f9ff)
       }
-      this.box(x,y,ground(seed,x,y)+4.8+.22*Math.sin(t*4),1,1,1,0x27f5ff,t*2)
+      if(g.midnight){
+       const z=ground(seed,x,y)
+       for(let j=-5;j<=5;j++){
+        this.box(x+(vertical?j:0),y+(vertical?0:j),z+3.5,vertical?1:.28,vertical?.28:1,.21,j%2?0xff3a92:0xffd7f5)
+       }
+      }
+      this.box(x,y,ground(seed,x,y)+4.8+.22*Math.sin(t*4),1,1,1,g.midnight?0xff439d:0x27f5ff,t*2)
     }
     for(const a of g.cars){
       if(!(a.stopUntil>t)||a.hp<=0)continue
@@ -190,6 +212,7 @@ export class Streets {
         this.box(u+1.8,v,z+.85+.5*Math.sin(time),1.3,1.3,1.1,0xc6975b)
         for(const dx of [-.65,.65])this.box(u+dx,v,z+.31,.55,1.54,.62,0x283044)
       }
+      nightCrowd(this,g,b,n,time,ground)
       if(b.landmark==='market'){
         for(let k=0;k<6;k++)this.person(g,x+(k%2?7:-7),y+11*Math.sin(time*.13+k),time*.13+k,n+k)
       }

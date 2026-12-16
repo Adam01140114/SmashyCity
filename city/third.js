@@ -5,6 +5,7 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
+import {facade} from './nightlife.js'
 import {locator} from './locator.js'
 import {Rubber} from './rubber.js'
 import {Horizon} from './horizon.js'
@@ -104,11 +105,13 @@ export class Third{
   this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,70,150)
   this.scene.add(new T.HemisphereLight(0xfff6e4,0x6a7890,1.05))
   const sun=new T.DirectionalLight(0xffffff,.9);sun.position.set(-30,60,40);this.scene.add(sun)
+  this.neon=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false})
+  this.neon.visible=false
   this.flat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   // the world's things (not cars, not the ground) in a material that can be cut away: in the driving view, whatever
   // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
   // (the 2D view fades tall sprites in front of you the same way)
-  this.cut={uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
+  this.cut={uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
   this.itemMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   // (the ground too: a hillside, a mountain over a tunnel - mountain.js - between you and the camera)
   // (the ground only where it rises well over you - uLift 2.5 m - not the ground you're driving on or just over)
@@ -119,6 +122,32 @@ export class Third{
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;')
     .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+    uniform vec3 uBeam;
+    uniform vec2 uAxis;
+    uniform float uLight,uWet,uMist,uWind;`)
+    .replace('#include <encodings_fragment>',`
+     vec3 rel=vWorld-uBeam;
+     float ahead=dot(rel.xz,uAxis);
+     float side=abs(dot(rel.xz,vec2(-uAxis.y,uAxis.x)));
+     float cone=1.-smoothstep(.48,1.,abs(side-.87)/max(.55,1.1+.235*ahead));
+     float beam=cone*smoothstep(0.,2.,ahead)*(1.-smoothstep(8.,39.,ahead));
+     beam*=1.-smoothstep(1.5,3.+.11*max(0.,ahead),abs(rel.y+.6));
+     gl_FragColor.rgb+=uLight*beam*vec3(1.,.91,.64)*(.31+gl_FragColor.rgb*.85);
+     ${lift>0?`
+     if(uWet>.01){
+      vec2 p=vWorld.xz;
+      float pools=sin(p.x*1.7+sin(p.y*1.2))+sin(p.y*.79+p.x*.56)+.34*sin(p.x*4.7+p.y*2.);
+      float puddle=smoothstep(1.18,1.5,pools)*uWet;
+      float rim=pow(1.-abs(normalize(cameraPosition-vWorld).y),3.);
+      float streak=pow(max(0.,cos(p.x*.88+sin(p.y*4.)*.09)),14.);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.14,.24,.43)+vec3(.36,.32,.32)*streak,.68*puddle*rim);
+     }`:''}
+     if(uMist>.02){
+      float haze=(1.-exp(-.012*distance(cameraPosition,vWorld)))*(.55+.25*sin(vWorld.z*.09+uWind)+.2*sin(vWorld.x*.13-uWind));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.42,.53,.71),uMist*haze);
+     }
+     #include <encodings_fragment>`)
   }
   this.sky=new T.Color(0xbfe3f2).convertSRGBToLinear()
   this.sigMat=Object.fromEntries([['red','red'],['amber','gold'],['green','green']].map(([k,c])=>[k,new T.SpriteMaterial({map:glowOf(c),transparent:true,depthWrite:false})]))
@@ -136,7 +165,7 @@ export class Third{
  // the light and the weather this frame (sky.js skyState - main.js works it out): the colour over the view, the veil,
  // the fog's reach
  atmos(st){
-  this.st=st
+  this.st=st;this.neon.visible=st.night>.04;this.neon.opacity=st.night*.84
   // (each layer only there while it has something to show: blending a whole screen over the view every frame costs,
   //  plain noon nothing)
   const rgb=st.grade.map(v=>Math.round(v*255)).join(',');if(this.gradeKey!==rgb){this.gradeKey=rgb;this.gradeEl.style.backgroundColor='rgb('+rgb+')';this.gradeEl.hidden=rgb==='255,255,255'}
@@ -161,16 +190,52 @@ export class Third{
    // (a wet road: the light's reflection, a streak down from it)
    if(wet>.1&&z>1.5&&!ortho){const q=at(x,y,this.gnd(x,y));if(q&&q[1]>p[1]){const rw=r*.32,gr2=c.createLinearGradient(0,p[1],0,q[1]+r*.6);gr2.addColorStop(0,'rgba('+col+',0)');gr2.addColorStop(.75,'rgba('+col+','+(a*k*wet*.5).toFixed(3)+')');gr2.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr2;c.fillRect(q[0]-rw,p[1],rw*2,q[1]-p[1]+r*.6)}}}
   const near=this.world?[...this.world.chunks.values()].filter(b=>Math.hypot(b.x+24-focus.x,b.y+24-focus.y)<170):[]
+  // The lamp tubes themselves stay bright after the scene's night tint.
+  const tube=(a,b,color,width)=>{
+   if(!a||!b||Math.max(a[2],b[2])>69)return
+   c.strokeStyle=color;c.lineCap='round';c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1])
+   for(const [size,opacity] of [[5,.09],[2,.22],[1,.81]]){
+    c.lineWidth=Math.min(8,Math.max(.75,width*h/Math.max(1,a[2])))*size
+    c.globalAlpha=opacity*st.night*Math.min(1,(70-a[2])/24);c.stroke()
+   }
+   c.globalAlpha=1
+  }
+  if(!ortho&&g.midnight&&!g.race.done){
+   const r=g.race,[x,y]=r.gates[r.index],vertical=r.index?r.gates[r.index-1][0]===x:!r.stage
+   const post=(s,d)=>{const u=x+(vertical?s*5.6:0),v=y+(vertical?0:s*5.6);return at(u,v,this.gnd(u,v)+d)}
+   for(const s of [-1,1])tube(post(s,.1),post(s,3.5),'#ff278a',.17)
+   tube(post(-1,3.5),post(1,3.5),'#ff319c',.13)
+  }
   let n=0
   for(const b of near)for(const o of b.items){
    if(o.gone||n>240)continue
    const t=o.type
-   if(t==='lamp'){const gz=this.gnd(o.x,o.y);glow(o.x,o.y,gz+4.6,'255,214,150',1.6,.95);glow(o.x,o.y,gz+.1,'255,200,130',3.4,.32);n++}
+   if(t==='lamp'){const gz=this.gnd(o.x,o.y);glow(o.x+1.8,o.y,gz+o.h-.34,'255,214,150',1.45,.62);glow(o.x+1.8,o.y,gz+.1,'255,200,130',3.2,.21);n++}
    else if(BUILT.has(t)){
     // (windows lit: a warm glow on two of its sides - more up a tall building - some houses dark)
+    if(t==='shop'||t==='diner'){
+     const color=['255,65,149','49,214,255','255,151,46'][o.style%3]
+     const base=this.gnd(o.x,o.y)
+     if(!ortho&&st.night>.1&&Math.hypot(o.x-focus.x,o.y-focus.y)<56){
+      const ink='rgb('+color+')',cx=cam.position.x,cy=-cam.position.z
+      const u=o.x+o.w/2+.25,v=o.y-o.l/2-.25
+      const h0=Math.max(...[-1,1].flatMap(i=>[-1,1].map(j=>this.gnd(o.x+i*o.w/2,o.y+j*o.l/2))))
+      if(cx>u&&cy>o.y-o.l*1.5&&cy<o.y+o.l*1.5){
+       const pt=(s,d)=>at(u,o.y+s*o.l*.47,h0+d)
+       tube(pt(-1,4.45),pt(1,4.45),ink,.068)
+      }
+      if(cy<v&&Math.abs(cx-o.x)<o.w*1.65){
+       const pt=(s,d)=>at(o.x+s*o.w*.354,o.y-o.l*.31-.3,h0+o.h+d)
+       tube(pt(-1,3.1),pt(1,3.1),ink,.065)
+       tube(pt(-1,.95),pt(1,.95),ink,.065)
+      }
+     }
+     glow(o.x,o.y-o.l*.31,base+o.h+2,color,3.6,.23)
+     glow(o.x+o.w/2,o.y,base+3.5,color,3.1,.29)
+    }
     const lit=Math.sin(o.x*1.7+o.y*.9)*.5+.5;if(lit<.25)continue
     const gz=this.gnd(o.x,o.y),hh=Math.min(o.h,40)
-    for(const [dx,dy] of [[0,-o.l/2-.2],[o.w/2+.2,0]])for(let z=1.6;z<hh-.5;z+=Math.max(3.2,hh/4))glow(o.x+dx,o.y+dy,gz+z,'255,196,120',Math.min(o.w,o.l)*.16,.38*lit)
+    for(const [dx,dy] of [[0,-o.l/2-.2],[o.w/2+.2,0]])for(let z=1.6;z<hh-.5;z+=Math.max(3.2,hh/4))glow(o.x+dx,o.y+dy,gz+z,'255,196,120',Math.min(o.w,o.l)*.16,.22*lit)
     n++
    }else if(t==='beacon'){glow(o.x,o.y,this.gnd(o.x,o.y)+14.8,'255,240,190',6,1)}
   }
@@ -180,8 +245,8 @@ export class Third{
    const s=Math.sin(a.a),co=Math.cos(a.a),L=a.p.l/2,W=a.p.w*.36,z=this.gnd(a.x,a.y)+(a.z||0)+.75
    // (from behind its headlights don't show through it, nor its tail lights from in front - from above, both)
    const fr=s*(cam.position.x-a.x)+co*(-cam.position.z-a.y)
-   for(const sd of [-1,1]){if(ortho||fr>0)glow(a.x+s*L+co*W*sd,a.y+co*L-s*W*sd,z,'255,246,215',.9,.95);if(ortho||fr<0)glow(a.x-s*L+co*W*sd,a.y-co*L-s*W*sd,z,'255,40,40',.55,.7)}
-   glow(a.x+s*(L+9),a.y+co*(L+9),z-.7,'255,236,190',5.5,.28)
+   for(const sd of [-1,1]){if(ortho||fr>0)glow(a.x+s*L+co*W*sd,a.y+co*L-s*W*sd,z,'255,246,215',.9,.95);if(ortho||fr<0)glow(a.x-s*L+co*W*sd,a.y-co*L-s*W*sd,z,'255,40,40',a.brake>.25?.64:.43,a.brake>.25?.86:.46)}
+   if(a!==focus)glow(a.x+s*(L+9),a.y+co*(L+9),z-.7,'255,236,190',5.5,.28)
   }
   c.restore()
  }
@@ -238,6 +303,7 @@ export class Third{
   const group=new T.Group
   group.add(this.groundOf(b))
   const wm=this.waterOf(b);if(wm)group.add(wm)
+  const lights=this.lampMesher??=new Mesher
   const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
   for(const o of b.items){
    if(o.gone||o.type==='vehicle'||o.type==='coin'||o.type==='repair')continue
@@ -250,7 +316,9 @@ export class Third{
     z=hi
    }
    m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o)
+   facade(lights,o,z)
   }
+  if(lights.P.length)group.add(new T.Mesh(lights.geometry(),this.neon))
   const items=new T.Mesh(m.geometry(),this.itemMat);group.add(items)
   for(const t of m.texts||[])group.add(this.textMesh(t));m.texts=[]
   group.add(this.shadowsOf(b))
@@ -486,6 +554,16 @@ void main(){
   this.farM.userData={seed,cx,cy}
  }
  sync(g,t,f=g.p,reach=150){
+  const car=f.driveCar||f
+  this.cut.uMist.value=this.st?.fog||0;this.cut.uWind.value=t*.19
+  this.cut.uWet.value=this.st?.rain||0
+  this.cut.uLight.value=0
+  if(car.hp>0&&car.p?.cls==='car'){
+   const a=car.a+(car.steer||0)*.085
+   this.cut.uBeam.value.set(car.x+Math.sin(car.a)*car.p.l*.44,this.gnd(car.x,car.y)+(car.z||0)+.8,-car.y-Math.cos(car.a)*car.p.l*.44)
+   this.cut.uAxis.value.set(Math.sin(a),-Math.cos(a))
+   this.cut.uLight.value=Math.max(this.st?.night||0,this.cut.uWet.value*.45)
+  }
   this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
   for(const e of this.chunks.values()){for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail;for(const s of e.beams||[])s.rotation.y=t*.75}
   this.streets??=new Streets(this.scene)
@@ -751,7 +829,7 @@ void main(){
   // sin(el)), plus a chunk: the chunks to have built - and loaded (g.viewReach: game.js streams that far)
   const reach=Math.hypot(Math.max(-cam.left,cam.right),Math.max(cam.top,-cam.bottom)/Math.sin(el))+CHUNK*.6
   ;(this.reachV||(this.reachV=[]))[i]=reach;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,{x:cam2.x,y:cam2.y},reach)
+  this.sync(g,t,{x:cam2.x,y:cam2.y,driveCar:view.q?.car},reach)
   const b=view.q&&(view.q.car||view.q.walker)
   // the see-through hole round you: only while something really hides you from the camera (hidden: a building, a
   // tree, a deck or a roof over you, a hill), just big enough for you, swelling in and shrinking away
@@ -831,7 +909,7 @@ void main(){
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
   this.horizon??=new Horizon(this.scene)
-  this.horizon.render(gl,cam,g.seed,this.chunks)
+  this.horizon.render(gl,cam,g.seed,this.chunks,this.st)
   this.lights(g,view,cam,a)
   this.effects(g,view,a,t,view.reduce)
   this.identify(g,view,cam)
@@ -942,7 +1020,7 @@ void main(){
   if(f&&cam.position.distanceTo(pivot)<1.25)f.group.visible=false
   cam.far=1100;cam.updateProjectionMatrix()
   this.horizon??=new Horizon(this.scene)
-  this.horizon.render(gl,cam,g.seed,this.chunks)
+  this.horizon.render(gl,cam,g.seed,this.chunks,this.st)
   this.lights(g,view,cam,q.walker)
   if(f)f.group.visible=was
  }

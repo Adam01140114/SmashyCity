@@ -1,3 +1,4 @@
+import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
 import {startTour} from './tours.js'
 import {skyState} from './sky.js'
@@ -150,6 +151,12 @@ function mix(){
 }
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
 function events(kind,d){
+ if(kind==='midnight'){
+  navs[0].clear()
+  if(d.gate)navs[0].add(...d.gate,g.race.name)
+  if(d.text)notice(d.text)
+  return
+ }
  if(kind==='tour'){
   const nav=navs[0]
   if(d.done){nav.clear();notice(d.tour.name+' complete · $50')}
@@ -527,12 +534,18 @@ addEventListener('keydown',e=>{
  if(code==='KeyT'){init();gas=running?!gas:true;launch()}
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
+ else if(code==='KeyL'){
+  if(net.role||g.players.length!==1)notice('Midnight Series · Solo only')
+  else toggleSeries(g)
+ }
  else if(code==='KeyO'){
+  if(g.midnight)toggleSeries(g)
   if(net.role)notice('Cloudcap Run is available offline')
   else if(g.tour?.id==='alpine'){g.tour=null;navs[0].clear();notice('Cloudcap Run off')}
   else startTour(g,'alpine')
  }
  else if(code==='KeyN'){
+  if(g.midnight)toggleSeries(g)
   if(net.role)notice('Sunset tour is available offline')
   else if(g.tour?.id==='coast'){g.tour=null;navs[0].clear();notice('Sunset tour off')}
   else startTour(g,'coast')
@@ -827,14 +840,14 @@ function phud(el,q,v){
  const bar=el.querySelector('u'),show=!!w;if(bar.hidden===show)bar.hidden=!show
  if(show){const i=bar.firstChild,k=clamp((w.stam??SPRINT)/SPRINT,0,1);i.style.transform='scaleX('+k.toFixed(3)+')';i.style.background=w.tired?'#ff5a45':k<.25?'#ff9a3a':'#ffd23a';bar.classList.toggle('full',k>.999&&!w.sprint)}
  set('small',tip);el.classList.toggle('down',!!q.down)
- const nv=navs[q.idx];set('strong',nv.target&&!q.out&&!q.down?(nv.next||'')+(nv.left>30?' · '+dist(nv.left):''):'')
+ const nv=navs[q.idx];set('strong',!g.midnight&&nv.target&&!q.out&&!q.down?(nv.next||'')+(nv.left>30?' · '+dist(nv.left):''):'')
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'
 }
 function hud(){
  const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=splitScreen()
  // (free roam, quiet: no score, clock, cash, prompts or pop-ups - just your speed, the map and the route, the marker
  //  over your car: city.css body.quiet)
- document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise')
+ document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise'&&!g.midnight)
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
  const tach=$('tach')
  tach.hidden=walking||split||!p.driveGear||net.role==='guest'||document.body.classList.contains('quiet')
@@ -848,6 +861,16 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
+ if(g.midnight&&!walking&&!g.end){
+  const r=g.race
+  card.hidden=false
+  if(r.done)put('circuit','Rainline · '+r.time+'s · L to exit')
+  else{
+   const [x,y]=r.gates[r.index],a=Math.atan2(x-p.x,y-p.y)-p.a
+   const dir=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(a*4/Math.PI)%8+8)%8]
+   put('circuit',r.name+' · '+(r.index?r.index+'/'+r.gates.length+' · '+Math.max(0,r.until-g.t).toFixed(1)+'s':'Start')+'  '+dir+' '+Math.round(Math.hypot(x-p.x,y-p.y))+'m')
+  }
+ }else{
  const sprint=g.skyRun,rcard=roadCard(g,mine())
  card.hidden=(!sprint.index&&!rcard&&(!race.index||race.done))||!!g.end||!!mine().walker
  if(!card.hidden&&rcard&&!sprint.index){
@@ -860,6 +883,7 @@ function hud(){
   const bearing=Math.atan2(x-body.x,y-body.y)-body.a
   const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(bearing*4/Math.PI)+8)%8]
   put('circuit',race.name+'  ·  '+race.index+'/5  ·  '+Math.ceil(Math.max(0,race.until-g.t))+'s  '+arrow+' '+meters+'m')
+ }
  }
  put('region',g.region);$('auto').hidden=!gas||walking
  $('status').hidden=split
@@ -941,10 +965,10 @@ function frame(now){
  if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,age-wasted.t);wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
  if(wasted)wastedTick()
  // the light and the weather (sky.js): the same for everyone in the world at this moment - more fog on the coast
- {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.tour||prefs,z==='Breakwater'||z==='The Sound');
+ {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||prefs,z==='Breakwater'||z==='The Sound');
   const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
   if(g.tour?.id==='alpine'||!g.tour&&prefs.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*.72)
-  third.atmos(sky);setWet(sky.rain)}
+  g.night=sky.night;if(prefs.reduce)sky.flash=0;third.atmos(sky);setWet(sky.rain)}
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
  for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}

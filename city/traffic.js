@@ -35,6 +35,7 @@ export class Traffic{
   let cop=units.includes(k)||k==='tank',a=car(++this.id,cop?'police':'traffic',k,x,y,d,v,col),g=this.g,r=this.r
   if(check&&!valid(g.world,g.cars,a)){this.failed++;return false}
   a.nerve=.77+r()*.22;a.react=.066+r()*.078;a.think=a.react*r();a.preferred=10+6*r()
+  if(!cop&&g.night>.55)a.preferred*=k==='sport'?1.18:k==='van'?.82:.93
   a.role=cop?roles.find(role=>!this.cops.some(b=>b.role===role))||roles[a.id%5]:'Traffic'
   // (from two stars, some police cars carry a dog - foot.js lets it out when you're on foot)
   if(cop&&g.level>=2&&r()<.35)a.k9=true
@@ -43,7 +44,7 @@ export class Traffic{
   a.ctrl.gas=.72;g.cars.push(a);if(check)this.approved++
   return a
  }
- fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<[14,24,34][this.g.density]+(this.g.players.length-1)*5;i++)if(!this.spawn())break}
+ fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<Math.round([14,24,34][this.g.density]*(1-.22*(this.g.night||0)))+(this.g.players.length-1)*5;i++)if(!this.spawn())break}
  spawn(kind){
   // round one of the crew (police: the one in a car, if anyone is)
   const r=this.r,g=this.g,{cars,bodies}=g,driving=bodies.filter(b=>!b.walker)

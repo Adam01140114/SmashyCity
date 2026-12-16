@@ -23,7 +23,7 @@ export class Getaway{
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
   this.tour=null;this.cards=new Set()
-  this.race={...challenge(seed),index:0}
+  this.midnight=null;this.night=0;this.race={...challenge(seed),index:0}
   this.skyHint=false
   this.skyRun={index:0,best:0,until:0,dir:0,driver:null}
   this.found=new Set()

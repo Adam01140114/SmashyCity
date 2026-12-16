@@ -14,7 +14,7 @@ const hash=(s,n)=>{let h=Math.imul(s^Math.imul(n+7,2654435761),1274126177);h^=h>
 const mixC=(a,b,t)=>a.map((v,k)=>v+(b[k]-v)*t)
 const hex=h=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255]
 // the colour laid over the view through the day (multiplied: white leaves it as it is)
-const DAY=[[0,'#4a557e'],[5,'#4a557e'],[6.2,'#e6c2c8'],[7.6,'#ffffff'],[16.6,'#ffffff'],[17.6,'#ffe2b8'],[18.6,'#ffc790'],[19.5,'#b98ea6'],[20.6,'#4a557e'],[24,'#4a557e']].map(([h,c])=>[h,hex(c)])
+const DAY=[[0,'#6378b2'],[5,'#6378b2'],[6.2,'#e6c2c8'],[7.6,'#ffffff'],[16.6,'#ffffff'],[17.6,'#ffe2b8'],[18.6,'#ffc790'],[19.5,'#b98ea6'],[20.6,'#6378b2'],[24,'#6378b2']].map(([h,c])=>[h,hex(c)])
 export const KINDS=['clear','fog','rain','storm']
 export function hourOf(t,pin){return pin==='noon'?13:pin==='golden'?18.4:pin==='night'?23:(16+t/HOUR)%24}
 // the weather at time t (and, near the coast, more fog): its kind and how strongly it's in (0..1)

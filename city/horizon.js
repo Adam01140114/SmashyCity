@@ -9,16 +9,26 @@ const tau=2*Math.PI
 function skyline(seed){
  const group=new T.Group()
  const dome=new T.Mesh(new T.SphereGeometry(960,48,24),new T.ShaderMaterial({
-  side:T.BackSide,depthWrite:false,
+  side:T.BackSide,depthWrite:false,uniforms:{night:{value:0},cloud:{value:0},flash:{value:0}},
   vertexShader:`varying vec3 ray;
    void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec3 ray;
+   uniform float night,cloud,flash;
    void main(){
     vec3 d=normalize(ray);
     float up=smoothstep(0.,.64,d.y);
     vec3 sky=mix(vec3(.99,.86,.68),vec3(.12,.46,.77),pow(up,.42));
     float sun=max(0.,dot(d,normalize(vec3(-.42,.32,-.9))));
     sky+=vec3(.43,.33,.15)*pow(sun,30.)+vec3(1.,.94,.74)*smoothstep(.998,.9987,sun);
+    float moon=dot(d,normalize(vec3(.37,.24,-1.)));
+    vec2 uv=vec2(atan(d.x,d.z),d.y)*120.;
+    float star=step(.987,fract(sin(dot(floor(uv),vec2(12.9898,78.233)))*43758.54));
+    star*=1.-smoothstep(.04,.17,length(fract(uv)-.5));
+    vec3 dusk=mix(vec3(.32,.19,.46),vec3(.009,.017,.086),pow(up,.62));
+    dusk+=vec3(.5,.76,1.)*max(0.,pow(max(0.,moon),165.)*.63+smoothstep(.9985,.9988,moon)*3.+star*2.*up)*(1.-cloud*.87);
+    float fork=.19+.12*d.y+.014*sin(73.*d.y)+.005*sin(182.*d.y);
+    float bolt=(1.-smoothstep(0.,.006,abs(d.x-fork)))*step(.04,d.y)*step(d.y,.52);
+    sky=mix(sky,dusk,night)+vec3(3.)*flash*bolt+flash*vec3(.46,.58,.9);
     gl_FragColor=vec4(sky,1.);
     #include <encodings_fragment>
    }`
@@ -106,8 +116,14 @@ export class Horizon{
   this.lots.instanceMatrix.needsUpdate=true
   if(this.lots.instanceColor)this.lots.instanceColor.needsUpdate=true
  }
- render(gl,cam,seed,chunks){
+ render(gl,cam,seed,chunks,st={}){
   this.prepare(seed,cam,chunks)
+  const n=st.night||0,u=this.sky.children[0].material.uniforms
+  u.night.value=n;u.cloud.value=st.rain||0;u.flash.value=st.flash||0
+  this.sky.children.at(-1).material.color.setRGB(1-n*.91,1-n*.88,1-n*.78)
+  this.haze.near=60-(st.fog||0)*31
+  this.haze.far=465-(st.fog||0)*211
+  this.haze.color.setRGB(.69-.47*n,.79-.59*n,.84-.45*n)
   const fog=this.scene.fog
   this.scene.fog=this.haze
   gl.render(this.scene,cam)
