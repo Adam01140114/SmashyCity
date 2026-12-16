@@ -1,3 +1,4 @@
+import {paintValley} from './earth.js'
 import {paintPass} from './pass.js'
 import {paintOver} from './roads.js'
 import {paintGorge} from './canyon.js'
@@ -244,6 +245,7 @@ import {wildGround} from './outdoors.js'
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ if(lot.valley)return paintValley(c,lot)
  if(lot.pass!=null)return paintPass(c,lot)
  if(lot.bw)return bwGround(c,lot,detail,rect,r)
  if(lot.lake)return lakeGround(c,lot,detail,rect,r)

@@ -1,3 +1,4 @@
+import {bend} from './earth.js'
 import {flow,streetGoal,ambulance} from './rhythm.js'
 import {crossing} from './roadtrip.js'
 import {car,clamp,distance,rng,units} from './physics.js'
@@ -65,6 +66,11 @@ export class Traffic{
    if(!kind&&r()<.28)dir=(dir+2)%4
    const [dx,dy]=dirs[dir]
    if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
+   if(!kind&&x>438&&x<858&&Math.abs(y)<133){
+    if(!across)continue
+    y=bend(g.seed,x)-dx*2.7
+    dir=dx>0?1:3
+   }
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
    const k=kind||['mini','pickup','sedan','van','sport','moto','taxi','bus'][~~(r()*8)]
@@ -112,6 +118,13 @@ export class Traffic{
   a.next=a.dir;a.planned=false
  }
  civil(a){
+  if(a.x>432&&a.x<864&&Math.abs(a.y-bend(this.g.seed,a.x))<14&&!a.curve){
+   const dir=a.valleyDir??=Math.sin(a.a)>=0?1:-1
+   const x=a.x+dir*9
+   a.state='Cruising';a.pass=null
+   return {x,y:bend(this.g.seed,x)-dir*2.7,speed:Math.min(15,a.preferred)}
+  }
+  if(a.valleyDir){delete a.valleyDir;this.route(a)}
   if(a.curve){
    const path=a.curve
    while(path.length&&Math.hypot(a.x-path[0][0],a.y-path[0][1])<6)path.shift()

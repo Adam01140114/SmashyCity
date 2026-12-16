@@ -1,3 +1,4 @@
+import {valleyHeight} from './earth.js'
 // Terrain (PLAN-TERRAIN.md; design in PROGRESS-LOOP.md): one height for every point of the world, worked out from the
 // seed alone - the same whichever chunk loads first, so neighbours always agree at their edges.
 //
@@ -114,6 +115,7 @@ export function height(seed,x,y){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  if(soundChunk(ci,cj))return 0
  const h=baseHeight(seed,x,y)
+ if(x>432&&x<864&&Math.abs(y)<144)return valleyHeight(seed,x,y,h)
  if(y>432&&y<864&&Math.abs(x)<144){
   if(!ends.has(seed)){
    if(ends.size>128)ends.clear()

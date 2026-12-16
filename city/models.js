@@ -445,6 +445,14 @@ export function sails(m,o,a){
 }
 export function prop(m,o){
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
+ if(t==='vergeBloom'){
+  for(let k=0;k<6;k++){
+   const u=Math.sin(k*8+s)*1.5,v=Math.cos(k*5+s)*.72,d=.22+(k%3)*.12
+   B(u,v,-.25,.26,.26,d+.25,k%2?'#609446':'#88ad46')
+   if(o.field||k%3===0)B(u,v,d,.24,.25,o.field?.34:.16,['#af92fc','#ffcf47','#fff3c5','#8066de'][(s+k)%4])
+  }
+  return
+ }
  if(!m.c&&t==='lamp'&&o.owner?.length){
   const tint=['#d55c40','#097c86','#23659b'][Math.abs(Math.floor(o.x+o.y))%3]
   B(-.59,0,3.89,1.37,.09,.08,ink)
@@ -1071,6 +1079,23 @@ export function prop(m,o){
    }
   }
   B(lean,0,5.78,.78,.72,.56,'#70ba42')
+ }else if(t==='pine'&&o.grove==='amber'){
+  const leaves=[['#a3392b','#d84c22','#ff8440'],['#c66a1c','#ec9821','#ffce43'],['#943932','#bc3927','#f65d31']][s%3]
+  B(0,0,-.25,.81,.81,h*.7,'#643e31')
+  for(let k=0;k<5;k++){
+   const u=Math.sin(k*2+s)*1.84,v=Math.cos(k*2+s)*1.9,z=h*(.36+.09*k)
+   B(u*.5,v*.5,z-.5,.52,.52,1.6,'#643e31')
+   B(u,v,z,3.9,3.8,h*.26,leaves[k%3])
+   B(u,v,z+h*.26,2.5,2.6,.62,leaves[2])
+  }
+ }else if(t==='pine'&&o.grove==='redwood'){
+  B(0,0,-.4,1.28,1.28,h*.82,'#733f30')
+  B(0,0,-.5,1.85,1.85,2.4,'#59352c')
+  for(let k=0;k<7;k++){
+   const u=Math.sin(k*4+s),v=Math.cos(k*4+s),z=h*(.32+.09*k),d=6.4-k*.68
+   B(u,v,z,d,d,h*.115,['#17463f','#205e4b','#307655','#508c55'][Math.floor(k/2)])
+   B(u*2,v*2,z-.4,d*.54,d*.52,1.2,'#286346')
+  }
  }else if(t==='pine'){
   B(0,0,0,.64,.66,h*.48,'#795441')
   const shades=s%2?['#235549','#276c51','#348359','#5da65d']:['#225857','#277163','#368c71','#63a878']

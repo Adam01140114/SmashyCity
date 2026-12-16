@@ -1,3 +1,4 @@
+import {cascade,fieldLife} from './earth.js'
 import {verge} from './finish.js'
 import {blockArt,wildlife,emergencyArt} from './rhythm.js'
 import {channel} from './roadtrip.js'
@@ -153,6 +154,7 @@ export class Streets {
      const z=ground(g.seed,a.x,a.y)+2.7+.17*Math.sin(g.t*3)
      for(let i=0;i<3;i++)this.box(a.x,a.y,z+i*.24,.28+i*.34,.28+i*.34,.2,0xffbd2b,g.t)
     }
+    cascade(this,g,focus,ground)
     incidentArt(this,g,ground)
     emergencyArt(this,g,ground)
     transit(this,g,focus,ground)
@@ -183,7 +185,7 @@ export class Streets {
       for(let k=0;k<4;k++)this.box(x,y,z+k*.38,.45+k*.6,.45+k*.6,.3,k%2?0xfff8cd:0xff9f21,t*.85)
      }
     }
-    if(g.tour?.id==="pass"){
+    if(g.tour?.id==="pass"||g.tour?.id==="valley"){
       const {x,y}=g.tour.views[g.tour.i],h=Math.abs(y-648)<48?34:ground(seed,x,y)
       if(Math.hypot(x-focus.x,y-focus.y)<140)for(let k=0;k<4;k++)
        this.box(x,y,h+4+k*.35+Math.sin(t*3)*.18,.44+k*.49,.44+k*.49,.29,k%2?0xfff3cb:0xffa92b,t)
@@ -267,9 +269,11 @@ export class Streets {
     }
     for(const b of g.world.chunks.values()){
       const x=b.x+24,y=b.y+24
+      if(b.lake&&b.zone==="Open ocean"&&!b.lake.island&&b.lake.ci===1&&b.lake.cj===1)fieldLife(this,g,b,mix(seed,b.i,b.j),Math.hypot(focus.x-x,focus.y-y),ground)
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
+      fieldLife(this,g,b,n,d,ground)
       verge(this,g,b,n,d,ground)
       if(d<132&&this.count<3900){
        if(b.rural)wildlife(this,g,b,n,ground,focus)

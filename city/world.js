@@ -1,3 +1,4 @@
+import {valley,valleyName,valleyBlock,valleySurface} from './earth.js'
 import {inPass,passBlock,passName,passSurface} from './pass.js'
 import {soundRoad} from './roadtrip.js'
 import {west,districtLot,viaduct} from './living.js'
@@ -17,6 +18,7 @@ export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
+ if(valley(i,j))return valleyName(i)
  if(inPass(i,j))return passName(j)
  // (the coast south of the start, and the sound beyond it - breakwater.js)
  if(soundChunk(i,j))return 'The Sound'
@@ -213,7 +215,7 @@ const sizes={
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  workbay:[16,14,6],bayWall:[.45,14,5.8,"stone"],shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);return b}
+export function generate(seed,i,j){if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
@@ -488,7 +490,14 @@ function make(seed,i,j){
   for(let k=0;k<4;k++)for(let m=0;m<4;m++){
    if(r()<.35||k===2&&m===2||strip&&k===2||pad&&(k===2||k===1)&&(m===2||m===1))continue
    const tree=add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',11+k*7.8+r()*2.8,10+m*7.9+r()*3)
-   if(tree.type==='pine')tree.h=5.4+tree.style*(z==='Pine forest'?.78:.36)
+   if(tree.type==='pine'){
+    tree.h=5.4+tree.style*(z==='Pine forest'?.78:.36)
+    if(z==='Pine forest'&&!tutorial(i,j)){
+     const grove=hash(seed,Math.floor(i/3),Math.floor(j/3))>>>8
+     if(grove%3===1){tree.grove='redwood';tree.h=19+tree.style*1.3}
+     if(grove%3===2){tree.grove='amber';tree.style%=6;tree.h=8+tree.style}
+    }
+   }
   }
   // (a plane only where it can take off: the strip faces north, so two more chunks of the dry lake ahead of it - one
   //  parked by the lake's top edge flew into whatever stood beyond, a haunted house, the forest)
@@ -607,6 +616,7 @@ export class World{
  }
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
+  if(valley(floor(x/B),floor(y/B)))return valleySurface(this.seed,x,y)
   if(inPass(floor(x/B),floor(y/B)))return passSurface(this.seed,x,y)
   const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),ch=this.at(x,y),z=ch?.zone??zone(this.seed,floor(x/B),floor(y/B))
   // (the coast - breakwater.js; the sound: its shore road and beach on three sides, water)

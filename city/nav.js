@@ -1,3 +1,4 @@
+import {bend} from './earth.js'
 import {passMap} from './pass.js'
 // Getting places: pins on a map, and the way there on the minimap, like a sat-nav.
 //  - Nav (one per player): their pins, which one they're heading for (or a friend to follow), the route there and
@@ -92,7 +93,13 @@ export class Nav{
   const legs=pts.slice(1,4)
   if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const gk=vx+','+hy+','+tx+','+ty;if(this.gk!==gk){this.gk=gk;this.gway=grid(road,[vx,hy],[tx,ty])||grid(road,[vx,hy],[tx,ty],20)};const way=this.gway;if(way)pts=[[sx,sy],...way,[T.x,T.y]]}
   const scenic=g.tour?.id==='pass'&&body.y>=432&&body.y<=864&&Math.abs(body.x)<144&&T.y>=432
-  if(scenic){
+  const valley=g.tour?.id==='valley'&&sx>=430&&sx<=866&&Math.abs(sy)<144
+  if(valley){
+   pts=[[sx,sy]]
+   const dir=Math.sign(T.x-sx)
+   for(let x=sx+dir*4;dir*(T.x-x)>2;x+=dir*4)pts.push([x,bend(g.seed,x)])
+   pts.push([T.x,T.y])
+  }else if(scenic){
    pts=[[sx,sy]]
    const dir=Math.sign(T.y-sy)
    for(let y=sy+dir*4;dir*(T.y-y)>2;y+=dir*4)pts.push([passLine(g.seed,y),y])
@@ -109,7 +116,8 @@ export class Nav{
   if(run<8&&out.length>2){i=2;run+=hypot(out[2][0]-out[1][0],out[2][1]-out[1][1])}
   const head=[sin(body.a),cos(body.a)],leg=[out[i][0]-out[i-1][0],out[i][1]-out[i-1][1]],ll=hypot(...leg)||1
   const ahead=(head[0]*leg[0]+head[1]*leg[1])/ll
-  if(scenic)this.next='Follow the pass'
+  if(valley)this.next='Follow the valley'
+  else if(scenic)this.next='Follow the pass'
   else if(ahead<-.5&&body.v>3)this.next='Turn around'
   else if(i+1<out.length){
    const n=[out[i+1][0]-out[i][0],out[i+1][1]-out[i][1]],cross=leg[0]*n[1]-leg[1]*n[0]
@@ -182,6 +190,7 @@ export class MapScreen{
   let bwSeen=false
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
    const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
+   if(b.valley){c.fillStyle=b.map;c.fillRect(x-.2,y-.2,B+.4,B+.4);continue}
    c.fillStyle='#4a4e5e';c.fillRect(x,y,B,B)
    // (the coast south of the start - breakwater.js: all its own land, its water and roads drawn after)
    if(b.bw){const e=AREA;c.fillStyle=b.map;c.fillRect(x+(i===e.i0?6.6:-.3),y-.3,B+.6-(i===e.i0?6.9:0)-(i===e.i1?6.9:0),B+.6-(j===e.j1?6.9:0));bwSeen=true;continue}
@@ -200,7 +209,7 @@ export class MapScreen{
   }
   if(bwSeen)c.drawImage(bwWater(g.seed,'#2fa8cc'),X0,Y0,X1-X0,Y1-Y0)
   // the road lines, every chunk edge (none across the coast and its sound: their own, after)
-  c.save();c.beginPath();c.rect(i0*B-B,j0*B-B,(i1-i0+3)*B,(j1-j0+3)*B);c.rect(...BW_INNER);c.clip('evenodd')
+  c.save();c.beginPath();c.rect(i0*B-B,j0*B-B,(i1-i0+3)*B,(j1-j0+3)*B);c.rect(...BW_INNER);c.rect(432,-144,432,288);c.clip('evenodd')
   c.strokeStyle='#f2d27a';c.lineWidth=lw;c.globalAlpha=.55;c.beginPath()
   for(let i=i0;i<=i1+1;i++){c.moveTo(i*B,j0*B);c.lineTo(i*B,(j1+1)*B)}
   for(let j=j0;j<=j1+1;j++){c.moveTo(i0*B,j*B);c.lineTo((i1+1)*B,j*B)}

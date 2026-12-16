@@ -1,3 +1,4 @@
+import {bend} from './earth.js'
 import {roadLimit} from './physics.js'
 import {ambience} from './rhythm.js'
 import {accept,offers,mergeRep,prizes,record as careerWin,totals} from './careers.js'
@@ -149,7 +150,7 @@ function mix(){
   if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
   if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
  }
- audio.update({voice:drive&&p.p.cls==='car'?motorProfile(p.p):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&['grass','mud','gravel','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?(p.slip??0)*1.95:0,echo:g.region==='Headland tunnel',rain:sky?.rain||0,surf:g.surfK||0})
+ audio.update({voice:drive&&p.p.cls==='car'?motorProfile(p.p):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&['grass','mud','gravel','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?(p.slip??0)*1.95:0,echo:g.region==='Headland tunnel',rain:sky?.rain||0,surf:Math.max(g.surfK||0,Math.abs(p.x-648)<85?.82*Math.max(0,1-Math.hypot(p.x-648,p.y-bend(g.seed,648)-18)/75):0)})
  // (thunder: a while after the flash, a long low roll)
  if(sky?.thunder&&!g.thunderAt)g.thunderAt=t+.6+Math.random()*1.4
  if(g.thunderAt&&t>g.thunderAt){g.thunderAt=0;note(42,2.6,.22,0,'sawtooth',26);note(61,1.8,.12,.15,'triangle',30)}
@@ -639,8 +640,9 @@ addEventListener('keydown',e=>{
   if(g.end)return
   if(g.midnight)toggleSeries(g)
   g.life.index=-1
-  if(g.tour?.id==='pass'){g.tour=null;navs[0].clear();notice('Cedar to Sea off')}
-  else startTour(g,'pass')
+  if(g.tour?.id==='valley'||g.tour?.id==='pass'&&!e.shiftKey){
+   notice(g.tour.name+' off');g.tour=null;navs[0].clear()
+  }else startTour(g,e.shiftKey?'valley':'pass')
  }
  else if(code==='KeyV'){
   if(net.role||g.players.length!==1)return notice('Road trip · Solo only')
@@ -1017,7 +1019,7 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- if(g.tour?.id==='pass'&&!g.end){
+ if(['pass','valley'].includes(g.tour?.id)&&!g.end){
   const r=g.tour,v=r.views[r.i]
   card.hidden=false
   put('circuit',(r.i+1)+'/'+r.views.length+' · '+v.name+' · '+Math.round(Math.hypot(p.x-v.x,p.y-v.y))+'m · Z exit')

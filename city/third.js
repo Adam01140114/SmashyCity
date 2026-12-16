@@ -1,3 +1,4 @@
+import {habitat} from "./earth.js"
 // On foot, in 3D: the camera behind your fighter's shoulder, mouse to look and aim anywhere, WASD the way you face
 // (the feel of Bogo GTA's on-foot camera: 4.4 m back, 1.25 m to the right, pivot 1.9 m up, pitch -1.1..0.85).
 // The city is the same one city/scene.js draws: its buildings, props, cars and ground come from the very same model
@@ -367,6 +368,7 @@ export class Third{
   const wm=this.waterOf(b);if(wm)group.add(wm)
   const lights=this.lampMesher??=new Mesher
   const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
+  habitat(m,b,this.seed,groundAt)
   for(const o of b.items){
    if(o.gone&&['stall','scaffold','fence','woodpile','crate','glass'].includes(o.type)){
     m.ox=o.x;m.oy=o.y;m.oz=this.gnd(o.x,o.y);m.pose(0)
@@ -496,7 +498,7 @@ export class Third{
   const key=(b.key||b.zone)+(b.coast?'c':'')+(b.rural?'r':'')
   let tex=this.grounds.get(key)
   if(!tex){
-   const el=document.createElement('canvas'),r=14;el.width=el.height=48*r
+   const el=document.createElement('canvas'),r=b.valley?8:14;el.width=el.height=48*r
    const c=el.getContext('2d');c.setTransform(r,0,0,r,0,0);ground(c,b,true)
    tex=new T.CanvasTexture(el);tex.encoding=T.sRGBEncoding;tex.anisotropy=4;this.grounds.set(key,tex)
   }

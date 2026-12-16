@@ -190,6 +190,9 @@ export function ambience(g,p,note){
  const e=schedule(g,b)
  if(e?.works&&Math.hypot(e.x-p.x,e.y+5-p.y)<29){
   for(let k=0;k<7;k++)note(123,.072,.027,k*.092,'triangle',44)
+ }else if(b.valley&&g.night<.5){
+  const base=b.i<12?860:b.i<15?1310:1820
+  for(let j=0;j<3;j++)note(base*(1+j*.18),.14,.012,j*.17,'sine',base*(1.6-j*.19))
  }else if(b.rural){
   if(g.night>.5){
    for(let k=0;k<4;k++)note(3710,.08,.007,k*.124,'sine',3910)

@@ -1,0 +1,197 @@
+import {mix} from './region.js'
+
+// East of the starter district. All distances are metres, including the
+// sampling interval shared by the road paint and the navigation line.
+export const valley=(i,j)=>i>=9&&i<18&&j>=-3&&j<3
+const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)}
+const edge=(x,y)=>Math.min(x-432,864-x,144-Math.abs(y))
+export function bend(seed,x){
+ const t=(x-432)/432,n=mix(seed,31,7)
+ return Math.sin(Math.PI*t)**2*((n&1?1:-1)*(24+n%10)*Math.sin(t*10)+12*Math.sin(16*t+(n>>>8)%6283*.001))
+}
+export const valleyName=i=>i<12?'Redwood Hollow':i<15?'Amber Falls':'Lupine Valley'
+export function valleyHeight(seed,x,y,base){
+ const d=edge(x,y)
+ if(d<=0)return base
+ const dy=y-bend(seed,x),t=(x-432)/432
+ const road=(17+seed%5)*Math.sin(Math.PI*t)**2+2*Math.sin(t*12)
+ const folds=45+18*Math.sin(x/29+seed%19)+12*Math.sin(x/13+y/21)+7*Math.sin(y/8)
+ const wall=ease((Math.abs(dy)-17)/64)*(dy>0?1:.54)
+ const bluff=24*ease((dy-24)/12)*ease((50-Math.abs(x-648))/30)
+ const bed=road+wall*folds+bluff
+ return base+(bed-base)*ease(d/52)
+}
+export function valleySurface(seed,x,y){
+ return edge(x,y)<6.6||Math.abs(y-bend(seed,x))<6.6?'road':'grass'
+}
+export function valleyRoute(seed){
+ return ['East Gate','Cathedral Grove','Fox Hollow','Maple Bend','Amber Falls','The Saddle','Lupine Meadow','Sunrise Gate'].map((name,i)=>{
+  const x=[436,490,544,598,648,704,772,858][i]
+  return {x,y:bend(seed,x),id:'valley'+i,name,radius:16}
+ })
+}
+export function valleyBlock(seed,i,j){
+ const x=i*48,y=j*48,id=i+','+j,items=[],lines=[],zone=valleyName(i)
+ const hue=i<12?'#487965':i<15?'#ac7947':'#91ac57'
+ const b={x,y,i,j,id,zone,items,rural:true,valley:true,pass:seed,key:'valley'+seed+'/'+id,map:hue,radar:hue,over:{lines,rb:[],sig:id}}
+ const path=pts=>lines.push({pts,w:13.2,scenic:true})
+ const curve=Array.from({length:15},(_,k)=>[(k-1)*4,bend(seed,x+(k-1)*4)-y])
+ if(curve.some(p=>p[1]>-12&&p[1]<60))path(curve)
+ if(i===9||i===17){const u=i===9?0:48;path([[u,-8],[u,56]])}
+ if(j===-3||j===2){const v=j===-3?0:48;path([[-8,v],[56,v]])}
+ function add(type,u,v,h,n,extra={}){
+  items.push({id:id+'/e'+items.length,owner:id,x:u,y:v,type,w:.95,l:.95,h,style:n%6,block:false,...extra})
+ }
+ for(let k=0;k<42;k++){
+  const n=mix(seed^k,i,j),u=x+2+n%44,v=y+2+(n>>>9)%44,dy=v-bend(seed,u)
+  if(edge(u,v)<10||Math.abs(dy)<11||Math.abs(u-648)<14&&dy>0&&dy<52)continue
+  if(items.some(o=>(u-o.x)**2+(v-o.y)**2<31))continue
+  const far=Math.abs(dy)>55
+  if(i>=15&&!far&&n%8!==0)continue
+  const red=i<12,autumn=!red&&i<15
+  add('pine',u,v,red?22+n%16:autumn?8+n%7:10+n%11,n,{block:true,mat:'wood',grove:red?'redwood':autumn?'amber':'fir'})
+ }
+ for(let k=0;k<6;k++){
+  const u=x+4+k*8,n=mix(seed,u,19)
+  for(const side of [-1,1]){
+   const v=bend(seed,u)+side*(9+n%4)
+   if(v<y||v>=y+48||edge(u,v)<10)continue
+   add('vergeBloom',u,v,.6,n,{field:i>=15})
+  }
+ }
+ return b
+}
+export function paintValley(c,b){
+ const {x,y,pass:seed}=b
+ c.fillStyle=b.i<12?'#527654':b.i<15?'#a48345':'#91b652'
+ c.fillRect(-1,-1,50,50)
+ for(let v=0;v<48;v+=2)for(let u=0;u<48;u+=2){
+  const n=mix(seed,x+u,y+v)
+  c.fillStyle=n%2?'#17364518':'#ffec9619'
+  c.fillRect(u,v,2,2)
+  if(b.i>=15||n%4===0){
+   c.fillStyle=b.i<12?'#90ad65':b.i<15?'#e79839':['#8869cb','#ffda5f','#fff6e1'][n%3]
+   c.fillRect(u+(n%11)*.15,v+(n%7)*.2,.26,.2)
+  }
+ }
+ c.lineJoin='round'
+ for(const {pts} of b.over.lines){
+  c.beginPath();for(const [u,v] of pts)c.lineTo(u,v)
+  for(const [w,col] of [[15,'#ad9871'],[13.2,'#555763'],[12,'#fff1cc'],[11.65,'#555763']]){
+   c.strokeStyle=col;c.lineWidth=w;c.stroke()
+  }
+  c.setLineDash([4,3]);c.strokeStyle='#ffce63';c.lineWidth=.2;c.stroke();c.setLineDash([])
+ }
+}
+
+// A stepped ribbon follows the actual triangulated hillside. Only its white
+// water moves, so the base never floats when a different seed bends the road.
+export function cascade(s,g,f,G){
+ if(Math.abs(f.x-648)>142||Math.abs(f.y)>150)return
+ const t=s.sky.reduce?0:g.t
+ for(let k=-2;k<=2;k++){
+  const x=648+k*1.13,y=bend(g.seed,x)+16
+  let z=G(g.seed,x,y)
+  for(let j=0;j<13;j++){
+   const a=y+j*2,h=G(g.seed,x,a+2),dh=Math.abs(h-z)
+   s.box(x,a+1,(h+z)*.5+.14,1.17,2.06,dh+.23,k%2?0x52bace:0x72d5da)
+   const u=(t*1.7+j*.29+k*.13+1)%1
+   s.box(x,a+.02,h+.26-u*dh,.87,.27,.38,0xe0faf4)
+   z=h
+  }
+  for(let i=0;i<5;i++){
+   const u=(t*1.4+i*.2+2+k*.14)%1
+   s.box(x+Math.sin(i)*u,y-u,G(g.seed,x,y)+.22+Math.sin(u*3.14)*.8,.29,.28,.28,0xcdf6f7,t+i)
+  }
+ }
+}
+export function fieldLife(s,g,b,n,d,G){
+ if(d>94||s.count>4250||s.sky.reduce)return
+ const t=g.t+n%53,x=b.x+24,y=b.y+24
+ if(b.valley){
+  const dy=y-bend(g.seed,x)
+  if(Math.abs(dy)>52)return
+  // Hikers follow the outside shoulder in pairs, turning back at the grove.
+  if(b.i===16&&b.j===0&&g.night<.6){
+   for(let k=0;k<2;k++){
+    const u=792+15*Math.sin(t*.09)-k*1.6,v=bend(g.seed,u)+8.4,z=G(g.seed,u,v)
+    const stride=Math.sin(t*6+k)*.19
+    for(const side of [-1,1])s.box(u+side*stride,v+side*.11,z+.33,.16,.17,.66,0x39405a)
+    s.box(u,v,z+.97,.39,.47,.68,k?0xff8145:0x218588)
+    s.box(u,v,z+1.47,.36,.37,.37,0xcb926b)
+    s.box(u,v,z+1.66,.52,.5,.1,0xf7d48a)
+    s.box(u-.29*Math.sign(Math.cos(t*.09)),v,z+1.04,.23,.42,.55,0x50363b)
+   }
+  }
+  const amber=b.i>=12&&b.i<15
+  for(let i=0;i<10;i++){
+   const u=x+19*Math.sin(i*17+t*.14),v=bend(g.seed,u)+(i%2?1:-1)*(9+4*Math.cos(i+t*.37))
+   const a=(t*.17+i*.31)%1,z=G(g.seed,u,v)
+   if(amber)s.box(u,v,z+8*(1-a),.17,.27,.055,i%2?0xfca636:0xc34a27,t+i)
+   else if(b.i>=15||g.night>.3){
+    for(const side of [-1,1])s.box(u+side*.08,v,z+1+.25*Math.cos(t+i)+side*.047*Math.sin(t*21),.14,.15,.06,g.night>.3?0xffed7a:0xffad2a,t)
+   }
+  }
+ }
+ if(b.zone==='Ash plains'||b.zone==='Lava fields'){
+  for(let i=0;i<6;i++){
+   const u=(t*.29+i/6)%1,w=.36+u*.82
+   s.box(x+u*2,y+Math.sin(t+u),G(g.seed,x,y)+u*5,w,w,w*.6,0xb1a5a1,u)
+  }
+ }
+ if(b.zone==='Open ocean'&&n%4===0){
+  for(let i=0;i<3;i++){
+   const u=(t*.19+i*.06)%1,h=2.2*Math.sin(u*6.28)-.6
+   if(h<-.3)continue
+   const a=x+24*u-12,v=y+i*2
+   s.box(a,v,h,1.84,.54,.51,0x48788c)
+   s.box(a+.95,v,h-.05,.62,.36,.25,0x91b6bc)
+   s.box(a-.12,v,h+.32,.29,.16,.32,0x385568)
+   s.box(a-1,v,h-.19,.41,.98,.15,0x385568)
+  }
+ }
+}
+
+// Fold static detail into each block's existing mesh. No new scene objects
+// or per-frame draw calls for reeds, snow banks or rock strata.
+export function habitat(m,b,seed,G){
+ const n=mix(seed,b.i,b.j)
+ if(b.lake){
+  const {ci,cj,ocean}=b.lake
+  for(let k=0;k<12;k++){
+   const u=7+k*3,v=13+Math.sin(k*7+n)*1.3
+   if(u>=19&&u<=29)continue
+   const along=ci!==1
+   if(!along&&cj===1)continue
+   m.ox=b.x+(along?ci===0?v:48-v:u)
+   m.oy=b.y+(along?u:cj===0?v:48-v)
+   m.oz=0;m.pose(0)
+   if(ocean){
+    m.box(0,0,-.1,.8,1.2,.4,'#85796c')
+    m.box(.3,.3,.04,.6,.65,.5,'#ab9480')
+   }else{
+    for(let j=0;j<5;j++){
+     const h=.55+.55*Math.abs(Math.sin(j+k))
+     m.box(j*.21,Math.cos(j)*.45,0,.12,.15,h,j%2?'#577b37':'#869941')
+     if(j%2)m.box(j*.21,Math.cos(j)*.45,h,.16,.16,.28,'#864930')
+    }
+    m.box(0,.7,.08,.75,.65,.07,'#51945b')
+    m.box(0,.7,.15,.23,.24,.16,'#ff9fad')
+   }
+  }
+ }
+ if(!b.rural||b.valley||b.site||b.hw||b.landmark)return
+ for(const o of b.items){
+  if(o.gone)continue
+  m.ox=o.x;m.oy=o.y;m.oz=G(seed,o.x,o.y);m.pose(0)
+  if(o.type==='snowpine'){
+   for(let j=-1;j<2;j++)m.box(j*.93,.5*j,-.32,1.65,1.8,.77-Math.abs(j)*.21,'#e3eff8')
+  }else if(o.type==='boulder'&&(b.desert||b.volc||b.zone==='Copper Gorge')){
+   const rock=b.volc?['#453e49','#63535a','#332f3c']:['#bb5937','#e4894e','#874233']
+   for(let k=0;k<4;k++){
+    const d=1.21-k*.065
+    m.box(0,0,k*o.h*.25,o.w*d,o.l*d,o.h*.26,rock[k%3])
+   }
+  }
+ }
+}

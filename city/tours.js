@@ -1,3 +1,4 @@
+import {valleyRoute} from './earth.js'
 // Reasons to explore (driving.md): postcards, scenic drives, and paint you earn.
 //
 //   postcards   some places are views - the lookout over the harbour, the breakwater's end, the cove, the quay, a
@@ -41,6 +42,7 @@ export function views(seed,coastOnly=false){
  if(cache.size>8)cache.clear();cache.set(seed,V);return V
 }
 export const TOURS=[
+ {id:'valley',name:'Living Earth',tod:'golden',weather:'clear'},
  {id:'pass',name:'Cedar to Sea',tod:'golden',weather:'clear'},
  {id:'trip',name:'The Great Road Trip',tod:'golden',weather:'clear'},
  {id:'alpine',name:'Cloudcap Run',tod:'golden',weather:'clear'},
@@ -80,7 +82,7 @@ export function tourStep(g){
 }
 // start a scenic drive (main.js: from the pause menu) - false when this world hasn't the places for it
 export function startTour(g,id){
- const t=TOURS.find(t=>t.id===id),list=id==='pass'?passRoute(g.seed):id==='trip'?itinerary(g.seed):id==='alpine'?alpineRoute(g.seed):(t?.pick(views(g.seed,id==='coast'))||[]).filter(Boolean)
+ const t=TOURS.find(t=>t.id===id),list=id==='valley'?valleyRoute(g.seed):id==='pass'?passRoute(g.seed):id==='trip'?itinerary(g.seed):id==='alpine'?alpineRoute(g.seed):(t?.pick(views(g.seed,id==='coast'))||[]).filter(Boolean)
  if(!t||list.length<2)return false
  // (the views you've already taken this run don't count against it: they're taken again)
  for(const v of list)g.cards?.delete(v.id)
