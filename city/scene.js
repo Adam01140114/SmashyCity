@@ -297,8 +297,8 @@ export class City{
    for(const L of bwLines(g.seed)){c.strokeStyle=L.deck?'#7a5a3a':'#364350';c.lineWidth=L.w;c.beginPath();L.pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}
   }
   for(const b of g.world.chunks.values())for(const line of b.over?.lines||[]){
-   if(!line.scenic&&!line.avenue||line.bw)continue
-   c.strokeStyle='#364350';c.lineWidth=8;c.beginPath()
+   if(!line.scenic&&!line.avenue&&!line.gravel||line.bw)continue
+   c.strokeStyle=line.gravel?'#ffce83':'#364350';c.lineWidth=line.gravel?4.8:8;c.beginPath()
    line.pts.forEach(([x,y],i)=>i?c.lineTo(b.x+x,b.y+y):c.moveTo(b.x+x,b.y+y))
    c.stroke()
   }

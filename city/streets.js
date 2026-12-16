@@ -1,7 +1,8 @@
+import {offset} from './wilds.js'
 import {lamps} from './motorists.js'
 import {eventArt,eventsStep,skyScene} from './happenings.js'
 import {cityLife,routine} from './civic.js'
-import {cascade,fieldLife} from './earth.js'
+import {bend,cascade,fieldLife} from './earth.js'
 import {verge} from './finish.js'
 import {blockArt,wildlife,emergencyArt} from './rhythm.js'
 import {channel} from './roadtrip.js'
@@ -58,6 +59,18 @@ export function streetStep(g,h){
   bwStep(g)
   if(g.tour?.id==='trip')return
   eventsStep(g)
+  if(g.players.length===1&&g.players[0].walker){
+   const a=g.players[0].walker
+   if(a.x>1107&&a.x<1117||a.x>2125&&a.x<2135){
+    const x=a.x<1500?1112:2130,key='hike'+x
+    if(!g.cards.has(key)){
+     const y=bend(g.seed,x)+offset(g.seed,x)*.5
+     if(Math.hypot(a.x-x,a.y-y)<3){
+      g.cards.add(key);g.coins+=30;g.award(450,'Trail cache · $30')
+     }
+    }
+   }
+  }
   recordsStep(g)
   if(g.midnight){g.race.ug?duel(g,h):raceStep(g);return}
   if(!g.tour&&!g.life?.job&&g.players.length===1&&!g.race.index&&g.players[0].car){
@@ -205,7 +218,7 @@ export class Streets {
       for(let k=0;k<4;k++)this.box(x,y,z+k*.38,.45+k*.6,.45+k*.6,.3,k%2?0xfff8cd:0xff9f21,t*.85)
      }
     }
-    if(g.tour?.id==="pass"||g.tour?.id==="valley"){
+    if(g.tour?.id==="pass"||g.tour?.id==="valley"||g.tour?.id==="wild"){
       const {x,y}=g.tour.views[g.tour.i],h=Math.abs(y-648)<48?34:ground(seed,x,y)
       if(Math.hypot(x-focus.x,y-focus.y)<140)for(let k=0;k<4;k++)
        this.box(x,y,h+4+k*.35+Math.sin(t*3)*.18,.44+k*.49,.44+k*.49,.29,k%2?0xfff3cb:0xffa92b,t)

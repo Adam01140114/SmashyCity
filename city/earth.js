@@ -1,3 +1,4 @@
+import {life} from './wilds.js'
 import * as range from './divide.js'
 import {mix} from './region.js'
 
@@ -80,8 +81,15 @@ export function paintValley(c,b){
   }
  }
  c.lineJoin='round'
- for(const {pts} of b.over.lines){
+ for(const {pts,gravel,footpath} of b.over.lines){
   c.beginPath();for(const [u,v] of pts)c.lineTo(u,v)
+  if(footpath){c.strokeStyle='#be9965';c.lineWidth=2.6;c.stroke();continue}
+  if(gravel){
+   for(const [w,col] of [[10,'#876c51'],[8.6,'#d3af80'],[5.1,'#b99368'],[3.8,'#cfac7e']]){
+    c.strokeStyle=col;c.lineWidth=w;c.stroke()
+   }
+   continue
+  }
   for(const [w,col] of [[15,'#ad9871'],[13.2,'#555763'],[12,'#fff1cc'],[11.65,'#555763']]){
    c.strokeStyle=col;c.lineWidth=w;c.stroke()
   }
@@ -111,6 +119,7 @@ export function cascade(s,g,f,G){
  }
 }
 export function fieldLife(s,g,b,n,d,G){
+ if(b.divide&&d<140&&s.count<3950)life(s,g,b,G,range.spine)
  if(d>94||s.count>4250||s.sky.reduce)return
  const t=g.t+n%53,x=b.x+24,y=b.y+24
  if(b.divide){

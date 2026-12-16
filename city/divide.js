@@ -1,3 +1,4 @@
+import {offset,shelf,basin,shore,populate} from './wilds.js'
 import {mix} from './region.js'
 
 // The same centreline is used for grading, paint, navigation and traffic.
@@ -28,15 +29,17 @@ export function relief(seed,x,y,h){
  const ridge=gate(x,918,2520,370)
  const peaks=113+35*Math.sin(x/76+p)+22*Math.cos(x/38+y/52)+13*Math.sin(y/21+x/19)
  const bank=smooth((Math.abs(v)-20)/108)
- const land=road+ridge*bank*peaks*(v>0?1:.76)
+ const land=shelf(seed,x,v,road,road+ridge*bank*peaks*(v>0?1:.76))
  const water=48*(1-smooth((x-1340)/630))
  const cut=1-smooth((hydro(x,v)-5)/Math.max(10,Math.min(30,Math.abs(v)-11)))
  const bed=land+(water-land)*cut*smooth((-v-12)/13)
- return h+(bed-h)*smooth(edge/90)
+ return basin(seed,spine,x,y,h+(bed-h)*smooth(edge/90),86*gate(1390,864,2580,790)+8*Math.sin(1390/108+p)+10)
 }
 export function surface(seed,x,y){
  const v=y-spine(seed,x)
  if(boundary(x,y)<6.6||Math.abs(v)<6.6)return 'road'
+ if(Math.abs(v-offset(seed,x))<4.3)return 'gravel'
+ if(shore(seed,spine,x,y)<0)return 'water'
  if(hydro(x,v)<0&&y> -202)return 'water'
  if(x>1140&&x<1440&&Math.abs(v)>26)return 'snow'
  return 'grass'
@@ -59,7 +62,7 @@ export function block(seed,i,j){
  if(j===-6||j===5){const v=j===-6?0:48;path([[-8,v],[56,v]])}
  function add(type,u,v,w,l,h,mat,n,extra={}){
   if(u<x||u>=x+48||v<y||v>=y+48)return
-  items.push({type,x:u,y:v,w,l,h,id:id+'/d'+items.length,owner:id,mat,block:!!mat,style:n%4,...extra})
+  b.items.push({type,x:u,y:v,w,l,h,id:id+(b.items===items?'/d':'/w')+b.items.length,owner:id,mat,block:!!mat,style:n%4,...extra})
  }
  for(const [a,type] of sites){
   const v=spine(seed,a)+17
@@ -95,6 +98,7 @@ export function block(seed,i,j){
   if(u>1930&&u<2490)add('marker',u,v-8,.3,.3,1.4,null,0)
   if(u<1110||u>2270)add('vergeBloom',u,v+9,.4,.4,.5,null,i,{field:true})
  }
+ populate(seed,b,spine,add)
  return b
 }
 export function paint(c,b){
@@ -102,10 +106,10 @@ export function paint(c,b){
  for(let u=0;u<48;u+=2){
   const x=b.x+u+1,mid=spine(seed,x),snow=gate(x,1040,1550,178),copper=gate(x,1640,1970,110)
   for(let v=0;v<48;v+=2){
-   const y=b.y+v+1,d=y-mid,w=hydro(x,d),n=mix(seed,x,y)%100
+   const y=b.y+v+1,d=y-mid,w=Math.min(shore(seed,spine,x,y),hydro(x,d)),n=mix(seed,x,y)%100
    const ice=snow*102+Math.max(0,Math.abs(d)-94)*.39
    c.fillStyle=w<0&&y> -202?w< -14?'#177990':'#32b9b3':w<5?'#cbb589':
-    n<ice?'#dceaf3':n<copper*88?'#b47652':Math.abs(d)>80?'#737674':x<1110?'#477353':n<35?'#81a35a':'#749853'
+    ice>80?'#dceaf3':n<ice?'#bccfdb':copper>.8?'#b47652':n<copper*88?'#ae7456':Math.abs(d)>108?'#737674':x<1110?'#477353':n<35?'#81a35a':'#749853'
    c.fillRect(u,v,2.06,2.06)
   }
  }

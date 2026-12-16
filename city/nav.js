@@ -1,3 +1,4 @@
+import {offset} from './wilds.js'
 import {bend} from './earth.js'
 import {passMap} from './pass.js'
 // Getting places: pins on a map, and the way there on the minimap, like a sat-nav.
@@ -46,6 +47,15 @@ export class Nav{
   const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
   // The forest trail and the switchbacks are off the street grid.
   const trip=g.tour,stop=trip?.views[trip.i]
+  if(trip?.id==='wild'&&stop&&T.label===stop.name&&body.x>=430&&body.x<=2592){
+   const line=[[body.x,body.y]],dir=Math.sign(stop.x-body.x)
+   for(let x=body.x+dir*4;dir*(stop.x-x)>2;x+=dir*4)line.push([x,bend(g.seed,x)+offset(g.seed,x)])
+   line.push([stop.x,stop.y])
+   this.route=line;this.left=0
+   for(let i=1;i<line.length;i++)this.left+=hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
+   this.next=stop.name
+   return null
+  }
   if(trip?.id==='trip'&&stop&&T.label===stop.name){
    const line=tripLine(g.seed,trip,body)
    if(line){

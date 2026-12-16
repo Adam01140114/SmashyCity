@@ -1,3 +1,4 @@
+import {landmark} from './wilds.js'
 import {lamps} from './motorists.js'
 import {display,furnishing} from './civic.js'
 export const U=Math.cos(.575),V=Math.sin(.575),ink='#1b2840',white='#fffce9',red='#fb493d',glass='#2c5473'
@@ -478,6 +479,7 @@ export function sails(m,o,a){
  }
 }
 export function prop(m,o){
+ if(landmark(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(o.stack||o.outcrop){
   const rock=o.red?['#974934','#c9653a','#d58851']:['#484555','#605865','#817a78']

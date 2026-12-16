@@ -1,3 +1,5 @@
+import {stops as wildStops} from './wilds.js'
+import {spine} from './divide.js'
 import {valleyRoute} from './earth.js'
 // Reasons to explore (driving.md): postcards, scenic drives, and paint you earn.
 //
@@ -42,6 +44,7 @@ export function views(seed,coastOnly=false){
  if(cache.size>8)cache.clear();cache.set(seed,V);return V
 }
 export const TOURS=[
+ {id:'wild',name:'The Great Outdoors',tod:'golden',weather:'clear'},
  {id:'valley',name:'Living Earth',tod:'golden',weather:'clear'},
  {id:'pass',name:'Cedar to Sea',tod:'golden',weather:'clear'},
  {id:'trip',name:'The Great Road Trip',tod:'golden',weather:'clear'},
@@ -58,20 +61,21 @@ export function tourStep(g){
   const a=q.car||q.walker;if(!a||q.out)continue
   for(const v of all){
    if(g.tour&&g.tour.views[g.tour.i]?.id!==v.id)continue
+   if(g.tour?.id==='wild'&&(!q.car||!['car','bike'].includes(a.p.cls)))continue
    if(g.tour?.id==='trip'&&(!q.car||!['car','bike'].includes(a.p.cls)||v.deck&&!a.deck?.sound))continue
    if(g.tour?.id==='pass'&&(!q.car||!['car','bike'].includes(a.p.cls)||v.z&&!a.deck?.pass))continue
    if(g.cards.has(v.id)||(v.either?Math.abs(a.x-v.x):hypot(a.x-v.x,a.y-v.y))>(v.radius||(v.z?14:18)))continue
    if(v.z&&Math.abs((a.floor||a.z||0)+0-0)<2&&!a.deck)continue      // (the arch: from up on the Skyway)
    if(v.rest&&a.hp>0){
     a.hp=100;restore(a);g.healed(a,q);g.emit('repair')
-    g.award(350,'Farmhouse Café · Full repair')
+    g.award(350,g.tour?.id==='wild'?'Fern Hollow · Full repair':'Farmhouse Café · Full repair')
    }
    g.cards.add(v.id);g.emit('postcard',{id:v.id,name:v.name,q})
    const T=g.tour
    if(T&&T.views[T.i]?.id===v.id){
     T.i++
     if(T.i>=T.views.length){
-     const prize=T.id==='trip'?180:T.id==='pass'?110:50
+     const prize=T.id==='wild'?220:T.id==='trip'?180:T.id==='pass'?110:50
      g.emit('tour',{done:true,tour:T,prize});g.coins+=prize
      g.award(prize*30,T.name+' · $'+prize);g.tour=null
     }
@@ -82,7 +86,7 @@ export function tourStep(g){
 }
 // start a scenic drive (main.js: from the pause menu) - false when this world hasn't the places for it
 export function startTour(g,id){
- const t=TOURS.find(t=>t.id===id),list=id==='valley'?valleyRoute(g.seed):id==='pass'?passRoute(g.seed):id==='trip'?itinerary(g.seed):id==='alpine'?alpineRoute(g.seed):(t?.pick(views(g.seed,id==='coast'))||[]).filter(Boolean)
+ const t=TOURS.find(t=>t.id===id),list=id==='wild'?[...valleyRoute(g.seed).slice(0,8),...wildStops(g.seed,spine)]:id==='valley'?valleyRoute(g.seed):id==='pass'?passRoute(g.seed):id==='trip'?itinerary(g.seed):id==='alpine'?alpineRoute(g.seed):(t?.pick(views(g.seed,id==='coast'))||[]).filter(Boolean)
  if(!t||list.length<2)return false
  // (the views you've already taken this run don't count against it: they're taken again)
  for(const v of list)g.cards?.delete(v.id)

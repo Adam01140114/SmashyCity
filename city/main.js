@@ -360,6 +360,15 @@ function panel(show=false){
  put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' cash'+(g.level?'  ·  '+g.level+' ★':''))
  put('wrecks',g.smashed);put('jumps',g.jumps);update();menu.scrollTop=0
 }
+function wildDrive(){
+ if(net.role||g.players.length!==1)return notice('The Great Outdoors · Solo only')
+ if(g.end||g.life.job)return
+ if(!running){init();launch()}
+ if(g.tour?.id==='wild'){g.tour=null;navs[0].clear();notice('Scenic drive off');return}
+ if(g.midnight)toggleSeries(g)
+ g.life.index=-1;g.skyRun.index=0;g.race.index=0;g.race.driver=null
+ startTour(g,'wild')
+}
 function dispatch(){
  const box=$('contracts'),c=mergeRep(prefs.stats.rep),{jobs,wins}=totals(c)
  box.replaceChildren()
@@ -376,6 +385,7 @@ function dispatch(){
  line(jobs+' jobs · '+wins+' duel wins · Atlas '+Math.min(c.tow,3)+'/3 tows · Comet GT '+Math.min(jobs,6)+'/6 jobs + '+Math.min(wins,3)+'/3 wins')
  if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
  if(g.tour||g.midnight&&!g.race.done)return line('Finish or exit your current event first.')
+ button('The Great Outdoors · $220','28 stops · Redwoods, Mirror Lake, Copper Junction and the coast',wildDrive)
  const list=offers(g,c)
  for(const district of ['west','north']){
   line((district==='west'?'West End':'North Avenue')+' · '+c[district]+' rep · '+['Rookie','Trusted','Priority','Elite'][Math.min(3,Math.floor(c[district]/2))])
@@ -693,6 +703,7 @@ addEventListener('keydown',e=>{
    notice(g.tour.name+' off');g.tour=null;navs[0].clear()
   }else startTour(g,e.shiftKey?'valley':'pass')
  }
+ else if(code==='KeyV'&&e.shiftKey)wildDrive()
  else if(code==='KeyV'){
   if(net.role||g.players.length!==1)return notice('Road trip · Solo only')
   if(!running){init();launch()}
@@ -1074,10 +1085,10 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- if(['pass','valley'].includes(g.tour?.id)&&!g.end){
+ if(['pass','valley','wild'].includes(g.tour?.id)&&!g.end){
   const r=g.tour,v=r.views[r.i]
   card.hidden=false
-  put('circuit',(r.i+1)+'/'+r.views.length+' · '+v.name+' · '+Math.round(Math.hypot(p.x-v.x,p.y-v.y))+'m · Z exit')
+  put('circuit',(r.i+1)+'/'+r.views.length+' · '+v.name+' · '+Math.round(Math.hypot(p.x-v.x,p.y-v.y))+'m · '+(r.id==='wild'?'Shift+V':'Z')+' exit')
  }else if(g.tour?.id==='trip'&&!g.end){
   card.hidden=false
   put('circuit',walking?'Return to your ride · V to exit':tripHint(g,p))
