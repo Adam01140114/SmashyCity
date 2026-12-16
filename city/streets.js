@@ -1,3 +1,4 @@
+import {blockLife,incidentArt} from './neighborhood.js'
 import {duel,elevation,gateAngle} from './underground.js'
 import {transit,streetLife} from './living.js'
 import {nightCrowd} from './nightlife.js'
@@ -108,14 +109,14 @@ export function streetStep(g,h){
 export class Streets {
   constructor(scene){
     const T=window.THREE
-    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),3600)
+    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),5200)
     this.mesh.frustumCulled=false
     this.matrix=new T.Object3D()
     this.color=new T.Color()
     scene.add(this.mesh)
   }
   box(x,y,z,w,l,h,color,yaw=0){
-    if(this.count>=3600)return
+    if(this.count>=5200)return
     const m=this.matrix
     m.position.set(x,z,-y)
     m.scale.set(w,h,l)
@@ -127,6 +128,7 @@ export class Streets {
   draw(g,focus,sky){
     this.sky=sky||{};this.focus=focus
     this.count=0
+    incidentArt(this,g,ground)
     transit(this,g,focus,ground)
     for(const a of g.cars){
       if(a.who!=='traffic'||!(a.nextFare>g.t)||a.v>1||a.stopUntil<=g.t||a.hp<=0||a.deck)continue
@@ -218,6 +220,8 @@ export class Streets {
       const x=b.x+24,y=b.y+24
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
+      const d=Math.hypot(focus.x-x,focus.y-y)
+      if(d<112)blockLife(this,g,b,ground,n,d)
       streetLife(this,g,b,ground,n)
       if(b.falls||b.vines||b.trail||b.mtn?.summit)outdoors(this,g,b,ground)
       if(b.bw){

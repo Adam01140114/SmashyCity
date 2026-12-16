@@ -873,7 +873,7 @@ void main(){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[i]=264;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,a,214);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
+  this.sync(g,t,a,238);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
   const turnTo=(x,y)=>((y-x+Math.PI)%TAU+TAU)%TAU-Math.PI
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
@@ -921,7 +921,7 @@ void main(){
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
   this.horizon??=new Horizon(this.scene)
-  this.horizon.render(gl,cam,g.seed,this.chunks,this.st)
+  this.horizon.render(gl,cam,g.seed,this.chunks,this.st,g.world)
   this.lights(g,view,cam,a)
   this.effects(g,view,a,t,view.reduce)
   this.identify(g,view,cam)
@@ -1032,7 +1032,7 @@ void main(){
   if(f&&cam.position.distanceTo(pivot)<1.25)f.group.visible=false
   cam.far=1100;cam.updateProjectionMatrix()
   this.horizon??=new Horizon(this.scene)
-  this.horizon.render(gl,cam,g.seed,this.chunks,this.st)
+  this.horizon.render(gl,cam,g.seed,this.chunks,this.st,g.world)
   this.lights(g,view,cam,q.walker)
   if(f)f.group.visible=was
  }

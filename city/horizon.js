@@ -72,14 +72,15 @@ function skyline(seed){
 export class Horizon{
  constructor(scene){
   this.scene=scene
-  this.lots=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),4200)
+  this.leaf=color(0x507762);this.tower=color(0x566d89);this.wall=color(0xa79589)
+  this.lots=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),6400)
   this.lots.frustumCulled=false
   this.lots.visible=false
   scene.add(this.lots)
   this.transform=new T.Matrix4()
   this.haze=new T.Fog(0xb1cad5,60,465)
  }
- prepare(seed,cam,chunks){
+ prepare(seed,cam,chunks,world){
   if(this.seed!==seed){
    if(this.sky){
     this.scene.remove(this.sky)
@@ -89,23 +90,41 @@ export class Horizon{
    this.scene.add(this.sky)
    this.seed=seed
    this.cells=new Map()
+   this.bases=new WeakMap()
   }
   this.sky.position.copy(cam.position)
   this.sky.visible=this.lots.visible=true
   const cx=cam.position.x,cy=-cam.position.z
   const I=Math.floor(cx/48),J=Math.floor(cy/48)
   let count=0
-  for(let i=I-10;i<=I+10;i++)for(let j=J-10;j<=J+10;j++){
+  for(let i=I-12;i<=I+12;i++)for(let j=J-12;j<=J+12;j++){
    const x=i*48+24,y=j*48+24,dist=Math.hypot(x-cx,y-cy)
-   if(dist>470||dist<220)continue
+   if(dist>560||dist<90)continue
    const id=i+','+j
    if(chunks?.has(id))continue
+   // Use the actual footprints for streamed blocks still waiting for meshes.
+   // Never replace a detailed block with an empty ring during a fast turn.
+   const block=world?.chunks.get(id)
+   if(block&&dist<325){
+    for(const o of block.items){
+     if(o.gone||o.h<4||!o.block||count>=6400)continue
+     const tree=o.type==='oak'||o.type==='palm'||o.type==='pine'||o.type==='snowpine'
+     if(!tree&&(o.w<3||o.l<3))continue
+     if(!this.bases.has(o))this.bases.set(o,o.g??height(seed,o.x,o.y))
+     this.transform.makeScale(tree?3.6:o.w,o.h+3,tree?3.6:o.l)
+     this.transform.setPosition(o.x,this.bases.get(o)+o.h/2-1.5,-o.y)
+     this.lots.setMatrixAt(count,this.transform)
+     this.lots.setColorAt(count++,tree?this.leaf:o.h>12?this.tower:this.wall)
+    }
+    continue
+   }
    if(!this.cells.has(id)){
     if(this.cells.size>2200)this.cells.clear()
     this.cells.set(id,proxies(seed,i,j))
    }
    for(const [u,v,z,w,l,h,tint] of this.cells.get(id)){
-    const scale=Math.min(1,(dist-220)/52)
+    if(count>=6400)break
+    const scale=Math.min(1,(560-dist)/48)
     this.transform.makeScale(w,(h+5)*scale,l)
     this.transform.setPosition(u,z-5+(h+5)*scale/2,-v)
     this.lots.setMatrixAt(count,this.transform)
@@ -116,13 +135,13 @@ export class Horizon{
   this.lots.instanceMatrix.needsUpdate=true
   if(this.lots.instanceColor)this.lots.instanceColor.needsUpdate=true
  }
- render(gl,cam,seed,chunks,st={}){
-  this.prepare(seed,cam,chunks)
+ render(gl,cam,seed,chunks,st={},world){
+  this.prepare(seed,cam,chunks,world)
   const n=st.night||0,u=this.sky.children[0].material.uniforms
   u.night.value=n;u.cloud.value=st.rain||0;u.flash.value=st.flash||0
   this.sky.children.at(-1).material.color.setRGB(1-n*.91,1-n*.88,1-n*.78)
   this.haze.near=60-(st.fog||0)*31
-  this.haze.far=465-(st.fog||0)*211
+  this.haze.far=555-(st.fog||0)*301
   this.haze.color.setRGB(.69-.47*n,.79-.59*n,.84-.45*n)
   const fog=this.scene.fog
   this.scene.fog=this.haze
@@ -135,7 +154,7 @@ function proxies(seed,i,j){
  const zoneName=zone(seed,i,j),n=mix(seed,i,j),lots=[]
  const x=i*48+24,y=j*48+24,z=height(seed,x,y)
  const box=(u,v,w,l,h,tint)=>lots.push([x+u,y+v,z,w,l,h,color(tint)])
- if(zoneName==='Downtown'&&landmark(seed,i,j,zoneName)==='skyscraper')box(0,0,22,22,60,0x566c86)
+ if(zoneName==='Downtown'&&landmark(seed,i,j,zoneName)==='skyscraper'){box(0,0,22,22,50,0x566c86);box(0,0,15,15,58,0x617f99);box(0,0,2,2,66,0x394963)}
  else if(['Downtown','Freight yards','Sunset Strip','Old town'].includes(zoneName)){
   for(const u of [-8,8])for(const v of [-8,8])box(u,v,12,12,zoneName==='Downtown'?11:6,0x988e88)
  }else if(zoneName==='Volcano'&&mod(i,3)===1&&mod(j,3)===1){

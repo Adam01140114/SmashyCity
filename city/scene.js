@@ -320,6 +320,12 @@ export class City{
    const cl=a.p.cls;if(cl==='car'||cl==='bike'||g.players?.some(q=>q.car===a))continue
    c.fillStyle=cl==='boat'?'#7fe6ff':cl==='heli'?'#c79bff':'#ffffff';c.fillRect(a.x-3.2,a.y-3.2,6.4,6.4)
   }
+  const incident=g.life?.incident
+  if(incident){
+   const {x,y}=incident,r=4.2+.6*sin(t*5)
+   c.fillStyle='#ffce51';c.strokeStyle='#31273c';c.lineWidth=1.1
+   c.beginPath();c.moveTo(x,y+r);c.lineTo(x+r,y);c.lineTo(x,y-r);c.lineTo(x-r,y);c.closePath();c.fill();c.stroke()
+  }
   const rival=g.race?.cars?.[0]
   if(rival){c.beginPath();c.arc(rival.x,rival.y,3.8,0,PI*2);c.fillStyle='#28ffff';c.fill()}
   for(let a of g.traffic.cops){
