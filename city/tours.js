@@ -17,7 +17,7 @@ import {skyHeight} from './skyway.js'
 const B=48,{hypot,floor}=Math
 // ---- the views (world coordinates): where a postcard's taken, and what it's called
 const cache=new Map
-export function views(seed){
+export function views(seed,coastOnly=false){
  let V=cache.get(seed);if(V)return V
  const P=bwPlan(seed),W=x=>P.world(x)
  V=[{id:'lookout',name:'Breakwater Lookout',x:W(P.look.x),y:P.look.y},{id:'lighthouse',name:'The lighthouse',x:W(P.lighthouse.x),y:P.lighthouse.y+10},
@@ -25,6 +25,7 @@ export function views(seed){
   {id:'portal',name:'Out of the headland tunnel',x:W(P.tunnel.x),y:P.tunnel.y0-14}]
  // the Skyway's arch (region.js: the cable-stayed one, in its third or sixth chunk)
  const i=skyColumn(seed);for(const j of [3,6]){const y=j*B+24;V.push({id:'arch'+j,name:'Under the Skyway arch',x:skyX(seed,y),y,z:skyHeight(seed,y)});break}
+ if(coastOnly)return V
  // the nearest mountains' summits, and the freight yards' cranes (searched round the start)
  const summits=[],yards=[]
  for(let r=0;r<34&&(summits.length<3||yards.length<3);r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){
@@ -42,12 +43,13 @@ export const TOURS=[
 // ---- each step (streets.js): a postcard at a view you've come to (each once a run), the tour moved on
 export function tourStep(g){
  if(g.end)return
- const V=views(g.seed),all=[...V,...V.summits,...V.yards]
+ const all=g.tour?[g.tour.views[g.tour.i]]:views(g.seed)
  g.cards??=new Set
  for(const q of g.players){
   const a=q.car||q.walker;if(!a||q.out)continue
   for(const v of all){
-   if(g.cards.has(v.id)||hypot(a.x-v.x,a.y-v.y)>(v.z?14:18)||(a.v||0)>26)continue
+   if(g.tour&&g.tour.views[g.tour.i]?.id!==v.id)continue
+   if(g.cards.has(v.id)||hypot(a.x-v.x,a.y-v.y)>(v.z?14:18))continue
    if(v.z&&Math.abs((a.floor||a.z||0)+0-0)<2&&!a.deck)continue      // (the arch: from up on the Skyway)
    g.cards.add(v.id);g.emit('postcard',{id:v.id,name:v.name,q})
    const T=g.tour
@@ -61,7 +63,7 @@ export function tourStep(g){
 }
 // start a scenic drive (main.js: from the pause menu) - false when this world hasn't the places for it
 export function startTour(g,id){
- const t=TOURS.find(t=>t.id===id),V=views(g.seed),list=(t?.pick(V)||[]).filter(Boolean)
+ const t=TOURS.find(t=>t.id===id),V=views(g.seed,id==='coast'),list=(t?.pick(V)||[]).filter(Boolean)
  if(!t||list.length<2)return false
  // (the views you've already taken this run don't count against it: they're taken again)
  for(const v of list)g.cards?.delete(v.id)

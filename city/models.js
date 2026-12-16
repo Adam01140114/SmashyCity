@@ -131,6 +131,27 @@ export class Model{
   if(a.model==='thunder'){B(0,l*.27,top,w*.3,l*.2,.17,ink);B(0,l*.27,top+.13,w*.22,.06,.06,'#c9ced8');for(const j of [-1,1]){B(j*.21,l*.3,top+.005,.17,l*.38,.02,white);B(j*.21,cy,top+cab+.135,.17,length*.98,.02,white);B(j*.21,-l*.36,top+.005,.17,l*.26,.02,white)}}
   if(a.model==='hopper'){for(const j of [-1,1])for(const k of [-1,1])B(j*w*.43,cy+k*length*.46,top,.09,.09,cab+.24,'#2b2b35');for(const k of [-1,1])B(0,cy+k*length*.46,top+cab+.15,w*.9,.09,.09,'#2b2b35');B(0,l*.47,base+.24,w*.72,.12,.3,'#ffd23f');for(const j of [-1,1])B(j*w*.28,l*.5,base+.55,.2,.06,.14,'#fff6b0')}
   if(a.model==='phantom'){for(const j of [-1,1])B(j*w*.505,0,base+.3,.035,l*.82,.06,'#fff3c4');B(0,l*.5,base+.22,w*.62,.06,.2,'#fff3c4');B(0,cy,top+cab+.14,w*.18,length*.9,.02,'#fff3c4')}
+  if(a.bare&&detail){
+   // In the 3D camera either end can face us. Give the front its own nose.
+   B(0,l*.5+.025,base+.14,w*.92,.09,.28,ink)
+   for(const j of [-1,1]){
+    B(j*w*.34,l*.5+.073,base+.31,w*.24,.06,.15,'#fff5cf')
+    B(j*w*.42,l*.5+.084,base+.24,.1,.054,.075,'#ffaa42')
+    B(j*w*.43,-l*.5-.078,base+.4,.065,.09,.16,'#ff8843')
+    B(j*w*.48,cy+.24,top,.065,.095,cab,ink)
+    B(j*w*.5,cy-.18,top-.16,.045,.245,.052,'#b6c6cb')
+    B(j*w*.52,cy+length*.35,top+.04,.24,.13,.12,col)
+    B(j*w*.46,0,base+.055,.12,l*.56,.095,'#33394a')
+    if(!tall)B(j*w*.42,cy-length*.5,top,.085,.07,cab,roof)
+   }
+   if(!tall){
+    B(0,cy-length*.5-.012,top+cab*.64,w*.8,.026,cab*.18,'#577995')
+    B(0,cy-length*.5-.025,top+cab*.87,w*.34,.036,.045,'#ff5547')
+   }
+   B(0,-l*.5-.135,base+.29,.33,.018,.052,'#45506a')
+   B(-w*.33,-l*.5-.08,base+.01,.23,.18,.115,'#8b9aa7')
+   B(-w*.33,-l*.5-.18,base+.028,.18,.025,.075,ink)
+  }
   const end=back*l*.5
   B(0,end,base+.09,w*.99,.145,.184,ink);B(0,end+back*.05,base+.29,w*.89,.06,.295,ink)
   B(0,end+back*.099,base+.238,.46,.057,.168,white)
@@ -223,12 +244,59 @@ export class Model{
      face(pos,door?.31:z,width-.23,door?2.87:2.31,.15,'#31526e')
      face(pos,z+.88,width-.46,1.2,.097,'#517d95',.104)
      face(pos,z-.12,width-.08,.15,.37,white)
+     if(shop&&door){
+      face(pos,1.52,.09,1.52,.09,ink,.18)
+      face(pos+.21,1.12,.065,.48,.1,'#f8d08a',.19)
+      face(pos,2.61,width*.55,.22,.05,'#ffe1a0',.18)
+     }else if(shop){
+      face(pos,1.08,width-.32,.1,.08,'#ab835e',.14)
+      for(let n=-1;n<=1;n++){
+       const k=(s+i+n+4)%4
+       face(pos+n*width*.18,1.18,width*.14,.18+.11*k,.05,['#efb84d','#f16d50','#79c1bb','#ffedba'][k],.16)
+      }
+      face(pos,2.73,width-.37,.12,.07,'#f5cf84',.17)
+     }
     }
     if(j)face(0,j*3.34+.19,span+.1,.23,.24,white)
    }
    if(shop){
     for(let n=0;n<14;n++)face((n-6.5)*span/14,3.36,span/14+.012,.56,1.32,n%2?white:accent,.58)
     face(0,4.37,span,.274,.21,accent)
+   }
+  }
+  if(!this.c){
+   // Side streets see the reverse walls. Flat panes keep each facade in the chunk mesh.
+   for(const axis of [0,1]){
+    const span=axis?l:w
+    const pane=(u,z,ww,hh,offset,color)=>{
+     const pts=[]
+     for(const [a,b] of [[u-ww/2,z],[u+ww/2,z],[u+ww/2,z+hh],[u-ww/2,z+hh]])
+      pts.push(...(axis?[-w/2-offset,a,b]:[a,l/2+offset,b]))
+     this.poly(color,...pts)
+    }
+    const bays=Math.max(2,Math.floor(span/3)),pitch=span/bays
+    for(let row=0;row<Math.max(1,Math.floor(h/3.25));row++){
+     const z=row*3.2+.65
+     pane(0,z-.21,span,.16,.04,'#afaaa4')
+     for(let k=0;k<bays;k++){
+      const u=(k+.5)*pitch-span*.5
+      const warm=(k+row*3+s)%7===0
+      pane(u,z,pitch*.76,1.94,.035,'#334558')
+      pane(u,z+.15,pitch*.68,1.62,.065,warm?'#ffd587':'#6087a0')
+      pane(u,z+1.27,pitch*.68,.5,.09,warm?'#e3ac63':'#88abba')
+      pane(u,z,.1,1.9,.12,'#35495a')
+     }
+    }
+   }
+   for(const j of [-1,1]){
+    B(j*(w/2-.2),l/2,.35,.14,.23,h-.28,'#88969a')
+    B(j*(w/2-.2),-l/2,.37,.21,.26,h-.3,white)
+   }
+   B(0,0,h-.23,w+.24,l+.22,.16,'#656574')
+   if(shop){
+    B(0,l/2+.17,.38,1.6,.24,2.53,'#354555')
+    B(0,l/2+.37,2.98,2.22,.88,.16,accent)
+    B(.54,l/2+.31,1.4,.08,.09,.36,'#ffc366')
    }
   }
   B(0,0,h,w+.25,l+.25,.19,white)
@@ -806,6 +874,12 @@ export function prop(m,o){
   for(let i=0;i<3;i++){
    let d=t==='shrub'?1.6-i*.32:4.1-i*.54
    B(0,0,t==='shrub'?i*.36:1.82+i*1.21,d,d,t==='shrub'?.47:1.54,['#6faa3e','#83be42','#a3d34a'][i])
+  }
+  if(t==='oak'){
+   const j=s%2?1:-1
+   B(j*1.62,.62,2.44,1.96,2.2,1.7,'#78b63f')
+   B(-j*.85,-1.23,3.44,2.1,1.8,1.32,'#92c849')
+   B(j*.6,-.5,5.5,1.6,1.7,.63,'#b4da59')
   }
  }else if(t==='umbrella'){
   B(0,0,0,.147,.14,2.56,'#b38861')

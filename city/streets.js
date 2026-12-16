@@ -48,14 +48,14 @@ export function streetStep(g,h){
   for(const q of g.players){
     sprint(g,q)
     const a=q.car
-    if(!g.skyHint&&a&&a.y>10&&a.y<31&&Math.abs(a.x)<9&&a.vy>0){
+    if(!g.tour&&!g.skyHint&&a&&a.y>10&&a.y<31&&Math.abs(a.x)<9&&a.vy>0){
       g.skyHint=true
       g.emit('dispatch',{text:'Skyway '+(skyColumn(g.seed)>0?'→ Right':'← Left')+' at first junction'})
     }
     if(!a||q.out||a.deck||!['car','bike'].includes(a.p.cls))continue
     const b=g.world.at(a.x,a.y)
     if(!b)continue
-    if(!g.introduced&&Math.abs(a.x)<20&&a.y>56&&a.y<85){
+    if(!g.tour&&!g.introduced&&Math.abs(a.x)<20&&a.y>56&&a.y<85){
       g.introduced=true
       g.emit('dispatch',{text:race.name+' · Follow the cyan gates'})
     }

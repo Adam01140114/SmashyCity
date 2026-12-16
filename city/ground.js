@@ -213,6 +213,14 @@ function bwGround(c,lot,detail,rect,r){
  const segs=[...near].map(([rd,[k0,k1]])=>[rd,rd.pts.slice(Math.max(0,k0-3),k1+5).map(([x,y])=>[P.world(x)-lot.x,y-lot.y])])
  for(const [rd,pts] of segs){c.strokeStyle=rd.kind==='gravel'?'#9c8a66':'#d5cbbc';c.lineWidth=rd.w+(rd.kind==='gravel'?.6:1.1);path(pts);c.stroke()}
  for(const [rd,pts] of segs){c.strokeStyle=rd.kind==='gravel'?'#b9a57c':'#5e6170';c.lineWidth=rd.w;path(pts);c.stroke()}
+ if(detail)for(const [rd,pts] of segs){
+  if(rd.kind==='gravel')continue
+  for(const side of [-1,1])for(const wheel of [-.78,.78]){
+   path(pts,side*rd.w*.25+wheel)
+   c.strokeStyle='#25283922';c.lineWidth=.56;c.stroke()
+   c.strokeStyle='#23243418';c.lineWidth=.21;c.stroke()
+  }
+ }
  c.lineCap='butt'
  for(const [rd,pts] of segs){
   if(rd.kind==='gravel'){c.strokeStyle='#a8946c';c.lineWidth=.5;for(const o of [-1.1,1.1]){path(pts,o);c.stroke()};continue}
@@ -252,6 +260,17 @@ export function ground(c,lot,detail){
   if(!rural){
    for(let t=0;t<6;t++){rect(6.66,.32+t*.976,1.88,.59,'#f4efdd');rect(39.46,.32+t*.976,1.88,.59,'#f4efdd')}
    rect(9,0,.154,6,'#ece6d9');rect(38.85,0,.154,6,'#ece6d9')
+  }
+  if(detail){
+   for(const y of [1.9,3.56])rect(0,y,48,.42,'#30344918')
+   const u=12+(k*7)%19
+   rect(u,1.3,3.6,2.4,'#47495433')
+   rect(u+.08,1.4,3.44,2.2,'#78798166')
+   for(const [rad,col] of [[.54,'#393e4c'],[.46,'#878897'],[.38,'#565966']]){
+    c.fillStyle=col;c.beginPath();c.arc(33,4.6,rad,0,Math.PI*2);c.fill()
+   }
+   for(let i=-2;i<=2;i++)rect(32.74,4.6+i*.105,.52,.05,'#333844')
+   for(let j=0;j<100;j++)rect(10+r()*28,r()*5.8,.09+r()*.13,.07,'#d5d6db25')
   }
   if(detail){rect(18,5.4,1.1,.49,'#42495d');for(let i=0;i<5;i++)rect(18+i*.22,5.43,.075,.45,'#858699')}
   c.restore()
