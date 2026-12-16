@@ -94,14 +94,14 @@ export function streetStep(g,h){
 export class Streets {
   constructor(scene){
     const T=window.THREE
-    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),1800)
+    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),3600)
     this.mesh.frustumCulled=false
     this.matrix=new T.Object3D()
     this.color=new T.Color()
     scene.add(this.mesh)
   }
   box(x,y,z,w,l,h,color,yaw=0){
-    if(this.count>=1800)return
+    if(this.count>=3600)return
     const m=this.matrix
     m.position.set(x,z,-y)
     m.scale.set(w,h,l)
@@ -110,7 +110,8 @@ export class Streets {
     this.mesh.setMatrixAt(this.count,m.matrix)
     this.mesh.setColorAt(this.count++,this.color.set(color).convertSRGBToLinear())
   }
-  draw(g,focus){
+  draw(g,focus,sky){
+    this.sky=sky||{};this.focus=focus
     this.count=0
     const t=g.t,seed=g.seed,race=g.race
     const run=g.skyRun
@@ -149,6 +150,25 @@ export class Streets {
       const x=b.x+24,y=b.y+24
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
+      if(b.bw){
+        for(const o of b.items){
+          if(o.gone)continue
+          const key=mix(seed,Math.round(o.x),Math.round(o.y))
+          if(o.type==='stall'){
+            this.person(g,o.x,o.y+1.04,time*.07,key,0,0)
+            if(key%3)this.person(g,o.x+Math.sin(time*.55)*.9,o.y-1.86,time*.18,key+1,.35,0)
+          }
+          if(o.type==='viewer'&&key%2)this.person(g,o.x+1,o.y+.42,0,key,0,1)
+          if(o.type==='shop'||o.type==='diner'){
+            const v=o.y-o.l/2-1.35
+            for(let k=0;k<3;k++){
+              const phase=time*.29+k*2.1
+              this.person(g,o.x+Math.sin(phase)*4.8,v-k*.35,phase,key+k,Math.cos(phase),0)
+            }
+          }
+        }
+        continue
+      }
       if(b.coast){
         const v=y+14*Math.sin(time*.32)
         this.box(x+2.5,v,.36,1.7,3.6,.53,0xfffaf0)
@@ -168,12 +188,18 @@ export class Streets {
         for(let k=0;k<6;k++)this.person(g,x+(k%2?7:-7),y+11*Math.sin(time*.13+k),time*.13+k,n+k)
       }
       if(b.rural||b.over?.rb.length||b.landmark)continue
+      if(!b.coast&&!b.over){
+        // A second sidewalk facing the other street. Some people linger at the curb.
+        const phase=time*.102
+        this.person(g,b.x+8.35,y+Math.sin(phase)*12,phase,n+5,Math.cos(phase),1)
+        if(n%3===0)this.person(g,b.x+7.7,y+Math.sin(phase)*12+.8,phase,n+7,Math.cos(phase),1)
+      }
       if(!b.coast)for(let k=0;k<2;k++){
         const phase=time*.125+k*2.3
         const u=x+Math.sin(phase)*13,v=b.y+7.28+k*.23
-        this.person(g,u,v,phase,n+k)
+        this.person(g,u,v,phase,n+k,Math.cos(phase),0)
       }
-      if(b.coast)for(let k=0;k<2;k++)this.person(g,b.x+8.9,y+Math.sin(time*.13+k*2)*12,time*.13+k*2,n+k)
+      if(b.coast)for(let k=0;k<2;k++)this.person(g,b.x+8.9,y+Math.sin(time*.13+k*2)*12,time*.13+k*2,n+k,Math.cos(time*.13+k*2),1)
     }
     bwLife(this,g,focus)
     // the road records' start posts (records.js): chequered, each side of the road at both its ends
@@ -182,16 +208,38 @@ export class Streets {
     this.mesh.instanceMatrix.needsUpdate=true
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
   }
-  person(g,x,y,phase,n){
+  person(g,x,y,phase,n,pace=Math.cos(phase),axis=0){
     let gap=10
     for(const a of g.cars)if(a.v>8&&a.z<2)gap=Math.min(gap,Math.hypot(a.x-x,a.y-y))
-    y+=1.3*Math.max(0,Math.min(1,(10-gap)/6))
-    const z=ground(g.seed,x,y),step=Math.sin(phase*40)*.18
-    const shirt=[0xe45061,0x39bbc2,0xefe4ca,0x7363ba,0xffaf2b][n%5]
-    this.box(x+.15,y-.14,z+.036,.76,.5,.055,0x626572)
-    for(const s of [-1,1])this.box(x+s*step,y+s*.12,z+.28,.21,.19,.55,0x263751)
-    this.box(x,y,z+.83,.42,.48,.68,shirt)
-    this.box(x,y,z+1.37,.42,.43,.44,n%2?0xc48861:0xffcf9e)
-    this.box(x,y,z+1.6,.46,.46,.17,0x473744)
+    const avoid=1.15*Math.max(0,Math.min(1,(10-gap)/6))
+    if(axis)x+=avoid;else y+=avoid
+    const z=ground(g.seed,x,y),step=Math.sin(phase*45)*.21*pace
+    const shirt=[0xe45061,0x39bbc2,0xefe4ca,0x7363ba,0xffaf2b,0x296381,0xef8a65][n%7]
+    const skin=[0xac6747,0xffcf9e,0x8b513a,0xe6a476][(n>>>3)%4]
+    const close=Math.hypot(x-this.focus.x,y-this.focus.y)<65
+    const dir=pace<0?-1:1
+    const part=(u,v,h,w,l,d,col)=>this.box(x+(axis?v:u),y+(axis?u:v),z+h,axis?l:w,axis?w:l,d,col)
+    part(.12,-.1,.036,.75,.51,.052,0x605f64)
+    for(const s of [-1,1]){
+      part(s*step,s*.122,.31,.205,.205,.54,0x293754)
+      if(close){
+        part(s*step+dir*.055,s*.122,.08,.315,.213,.14,0xf2efda)
+        part(-s*step,s*.317,.96,.19,.16,.37,shirt)
+        part(-s*step*1.22,s*.317,.69,.17,.16,.22,skin)
+      }
+    }
+    part(0,0,.87,.39,.49,.65,shirt)
+    part(0,0,1.4,.425,.435,.44,skin)
+    part(0,0,1.61,.46,.46,.16,n%3?0x433032:0xd99139)
+    if(!close)return
+    if(n%4===0)part(dir*.12,0,1.64,.6,.5,.11,shirt)
+    if(n%3===0)part(-dir*.245,0,.93,.18,.4,.5,0x34495b)
+    if(n%5===1)part(0,.39,.44,.33,.23,.4,0xdba46a)
+    for(const side of [-1,1])part(dir*.22,side*.1,1.42,.025,.055,.066,0x242538)
+    if(this.sky.rain>.24){
+      part(0,.31,1.44,.035,.035,1.27,0x394457)
+      part(0,0,2.01,1.14,1.14,.11,shirt)
+      part(0,0,2.11,.76,.76,.13,0xfff3dd)
+    }
   }
 }

@@ -473,7 +473,7 @@ void main(){
   this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
   for(const e of this.chunks.values()){for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail;for(const s of e.beams||[])s.rotation.y=t*.75}
   this.streets??=new Streets(this.scene)
-  this.streets.draw(g,f)
+  this.streets.draw(g,f,this.st)
   this.marks(g,t)
   this.rubber??=new Rubber(this.scene)
   this.rubber.draw(g)
