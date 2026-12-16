@@ -17,7 +17,7 @@ export function localCounter(g,a){
   const s=counter(o)
   if(!s)continue
   const y=o.y-o.l/2-2,d=Math.hypot(a.x-o.x,a.y-y)
-  if(d<best){best=d;site={x:o.x,y,kind:s[0],name:s[1],action:s[2]}}
+  if(d<best){best=d;site={x:o.x,y,owner:o.type==='pump'?o.owner:undefined,kind:s[0],name:s[1],action:s[2]}}
  }
  return site
 }

@@ -77,6 +77,12 @@ function layout(kind,o,level=0,top=0){
   const a=room(-8,-6,8,3,kind==='saloon'?'#8a5a36':kind==='diner'?'#e9e4dc':'#d9dde2',kind==='saloon'?'#a8764a':kind==='diner'?'#f2c6c2':'#f2efe6',kind==='saloon'?'Saloon':kind==='diner'?'Diner':'Shop')
   const back=room(-8,3,8,6,'#a9a29a','#d9d2c4','Back room');L.links.push([a,back,5,3])
   if(kind==='shop'){for(const y of [-2.6,-.2])for(const x of [-4.5,.5])shelf(x,y,4,.8,P.wood);F(5.6,-4.2,2.4,1,1.05,[[0,0,0,2.4,1,1,P.red],[0,0,1,2.44,1.04,.06,P.white],[.6,0,1.06,.5,.4,.3,P.black]]);box(-7.4,1.6,1,1.6,1.9,'#bfe4ef')}
+  if(o.type==='mart'){
+   L.rooms[0][6]='Corner Mart'
+   for(let k=0;k<3;k++)F(-7.1,-3.25+k*1.54,1,1.42,2.3,[[0,0,0,1,1.42,2.3,'#244054'],[.52,0,1,.08,1.28,1.15,'#67cee1'],[.57,0,2.06,.05,1.23,.12,'#e3ffff']])
+   for(let i=0;i<4;i++)box(4.75+i*.32,-4.24,.19,.21,1.34,['#f14f44','#fcaf28','#43ad93','#8860c4'][i],false)
+   lamp(6.9,-3.8,'#66ecff')
+  }
   if(kind==='diner'){F(-2,-1.5,8,1,1.05,[[0,0,0,8,1,1,P.red],[0,0,1,8.1,1.1,.07,P.white]]);for(let n=0;n<6;n++)F(-5.5+n*1.4,-2.5,.5,.5,.7,[[0,0,0,.12,.12,.6,P.steel],[0,0,.6,.5,.5,.12,P.red]],false)
    for(const x of [-5,0,5])for(const y of [1.3]){table(x,y,1.4,.9,P.white);F(x,y-.95,1.4,.5,1,[[0,0,0,1.4,.5,.45,P.red],[0,-.2,.45,1.4,.14,.55,P.red]]);F(x,y+.95,1.4,.5,1,[[0,0,0,1.4,.5,.45,P.red],[0,.2,.45,1.4,.14,.55,P.red]])}}
   if(kind==='saloon'){F(-3,1.8,9,1,1.1,[[0,0,0,9,1,1.05,P.dark],[0,0,1.05,9.1,1.1,.08,P.wood]]);F(-3,2.7,9,.4,2.4,[[0,0,0,9,.4,2.4,'#5a3d28'],...Array.from({length:12},(_,k)=>[-4+k*.72,-.05,1.4,.12,.3,.35,['#7cc35a','#c9a24a','#8a3a2a'][k%3]])]);for(const x of [-4,1])table(x,-2.5,1.5,1.5);

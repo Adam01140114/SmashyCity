@@ -131,7 +131,43 @@ function medZone(seed,i,j){
 // scaffolding, dirt jumps) or a parking garage; downtown, a block in three is a skyscraper. Out in the hills and the
 // pine forest, now and then, a haunted house. (Never right by the start.)
 const LANDMARKS=['policehq','firehall','hospital','school','gas','construction','parkade']
+// Reserve a small selection of accessible city lots in each world. Consult
+// the underlying zone only, before roads decide which blocks can be cut.
+const directories=new Map()
+export function cityDirectory(seed){
+ if(directories.has(seed))return directories.get(seed)
+ const lots=[]
+ for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
+  const d=Math.hypot(i+.5,j+.5)
+  if(d<2.6||i===4||j===-5||skyBlock(seed,i,j)||bypass(seed,i,j)||west(i,j)||preserve(seed,i,j))continue
+  const z=zone(seed,i,j)
+  if(!['Old town','Downtown','Sunset Strip','Freight yards'].includes(z))continue
+  lots.push({i,j,z,rank:d+mix(seed,i,j)%300/100})
+ }
+ lots.sort((a,b)=>a.rank-b.rank)
+ const sites=[]
+ for(const [kind,name,dx,dy] of [['parkade','Skyline Garage',36,5],['gas','Corner Mart',20,12],['alley','Lantern Alley',24,6],['construction','Foundry Works',29,7],['skyscraper','Meridian Tower',16,6]]){
+  if(!lots.length)break
+  let n=0
+  if(kind==='parkade'){
+   const flat=lots.findIndex(({i,j})=>{
+    const x=i*48+24,y=j*48+24,z=groundAt(seed,x,y)
+    return [-14,0,14].every(u=>[-14,0,14].every(v=>Math.abs(groundAt(seed,x+u,y+v)-z)<1.15))
+   })
+   if(flat>=0)n=flat
+  }
+  const [{i,j}]=lots.splice(n,1)
+  sites.push({kind,name,i,j,x:i*48+dx,y:j*48+dy})
+ }
+ if(directories.size>=32)directories.clear()
+ directories.set(seed,sites)
+ return sites
+}
 export function landmark(seed,i,j,z){
+ if(Math.abs(i)<=8&&Math.abs(j)<=8){
+  const reserved=cityDirectory(seed).find(p=>p.i===i&&p.j===j)
+  if(reserved)return reserved.kind
+ }
  if(skyBlock(seed,i,j)||bypass(seed,i,j))return null
  if(j===2 && i===-1 && region(seed).kind===0)return 'lighthouse'
  if(j===2 && (i===0||i===-1)&&region(seed).kind===1)return 'market'
@@ -504,7 +540,13 @@ function make(seed,i,j){
   else add('ramp',26,25)
  }else{
   const lm=landmark(seed,i,j,z)
-  if(lm==='terminal'){
+  if(lm==='alley'){
+   for(const u of [15.6,32.4])for(const v of [15.6,32.4]){
+    add(v<24?'shop':'office',u,v,Math.floor(r()*8))
+    add('bin',u,24)
+   }
+   for(const v of [12,24,36])add('coin',24,v)
+  }else if(lm==='terminal'){
    for(const v of [12,18,32,38]){
     add('container',14,v)
     if(v!==32)add('container',34,v)
@@ -524,9 +566,9 @@ function make(seed,i,j){
   else if(lm==='hospital'){add('hospital',24,30);for(const u of [14,24,34])add('repair',u,13.5);park('van',36,17,0)}
   else if(lm==='school'){add('school',24,30);park('van',14,14,0);add('flag',37,13)}
   else if(lm==='gas'){add('canopy',20,18);for(const u of [15,20,25])add('pump',u,18);add('mart',33,32);add('pricesign',37,12)}
-  else if(lm==='construction'){add('crane',35,14);add('scaffold',20,30);add('girders',34,33);add('ramp',17,15);for(let k=0;k<3;k++)add('cone',10+k*1.6,22)}
+  else if(lm==='construction'){add('crane',35,14);add('scaffold',20,30);add('girders',36,33);add('ramp',29,15);for(let k=0;k<3;k++)add('cone',10+k*1.6,22)}
   else if(lm==='parkade')add('parkade',24,24)
-  else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));items.push(...roofOf(seed,o))}
+  else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));o.h=44+mix(seed,i,j)%13*4;items.push(...roofOf(seed,o))}
   else for(let k=0;k<2;k++)for(let m=0;m<2;m++){
    const u=16.35+k*15.7,v=16+m*16,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
    let type=first?'diner':second?'shop':z==='Freight yards'?'depot':z==='Downtown'&&r()<.69?'office':z==='Old town'?'house':'shop'
@@ -536,7 +578,7 @@ function make(seed,i,j){
    if(type==='depot')add('dumpster',u-3,v+6.94)
   }
   for(let [u,v] of [[9,10],[39,11],[10,38],[39,37.7]])add(z==='Sunset Strip'?'palm':'oak',u,v)
-  add('bin',7.84,29);add('hydrant',39.9,31.6);add('lamp',23.6,8.07);add('lamp',39.77,21.1);add('crate',12.8,24.1)
+  add('bin',7.84,29);add('hydrant',39.9,31.6);add('lamp',lm==='alley'||lm==='skyscraper'?18.5:23.6,8.07);add('lamp',39.77,21.1);add('crate',12.8,24.1)
   if(r()<.3)park('moto',5.5,33,0)
   if(i===-1&&j===-1)for(let k=0;k<3;k++)add('cone',40.85,26.4+k*1.4)
   if(i===-1&&j===0)for(let k=0;k<3;k++)add('crate',39.5,14.8+k*1.52)

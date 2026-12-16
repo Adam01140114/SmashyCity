@@ -7,7 +7,8 @@ import {workshop,install,combine,finds} from './workshop.js'
 import {restore} from './destruction.js'
 import {lifeHint,browse,useStop} from './living.js'
 import {atmosphere,skyState} from './sky.js'
-import {biomeAt as climateAt} from './world.js'
+import {chooseCity,visits} from './metro.js'
+import {cityDirectory,biomeAt as climateAt} from './world.js'
 import {toggleUnderground} from './underground.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
@@ -366,7 +367,7 @@ function wildDrive(){
  if(!running){init();launch()}
  if(g.tour?.id==='wild'){g.tour=null;navs[0].clear();notice('Scenic drive off');return}
  if(g.midnight)toggleSeries(g)
- g.life.index=-1;g.skyRun.index=0;g.race.index=0;g.race.driver=null
+ g.life.cityPin=null;g.life.index=-1;g.skyRun.index=0;g.race.index=0;g.race.driver=null
  startTour(g,'wild')
 }
 function dispatch(){
@@ -386,13 +387,21 @@ function dispatch(){
  if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
  if(g.tour||g.midnight&&!g.race.done)return line('Finish or exit your current event first.')
  button('The Great Outdoors · $220','28 stops · Redwoods, Mirror Lake, Copper Junction and the coast',wildDrive)
+ if(!g.midnight){
+  const sites=cityDirectory(g.seed),count=sites.filter(p=>g.life.discoveries.has('metro:'+p.kind)).length
+  line('City circuit · '+count+'/5 · Finish all five for an extra $100')
+  for(const p of sites){
+   const complete=g.life.discoveries.has('metro:'+p.kind),[hint,cash]=visits[p.kind]
+   button((complete?'✓ ':'')+p.name+(complete?'':' · $'+cash),hint+' · '+Math.round(Math.hypot(g.p.x-p.x,g.p.y-p.y))+'m',()=>chooseCity(g,p))
+  }
+ }
  const list=offers(g,c)
  for(const district of ['west','north']){
   line((district==='west'?'West End':'North Avenue')+' · '+c[district]+' rep · '+['Rookie','Trusted','Priority','Elite'][Math.min(3,Math.floor(c[district]/2))])
   for(const j of list.filter(j=>j.district===district))
    button(j.title+' · $'+j.pay+(j.kind==='taxi'?' + tips':''),j.points.map(p=>p.name).join(' → ')+' · '+j.seconds+'s',()=>{
     if(g.midnight)toggleSeries(g)
-    accept(g,j)
+    g.life.cityPin=null;accept(g,j)
    })
  }
  line('Street rivals · Faster rematches pay more')
@@ -1066,7 +1075,7 @@ function hud(){
  const find=g.cars.find(a=>a.find&&!owns(a.model)&&a.hp>0&&Math.hypot(a.x-p.x,a.y-p.y)<16)
  const bayMessage=inBay(p)?(p.v>3?'West Motors · Stop inside':p.find&&!owns(p.model)?'West Motors · Y Restore '+p.p.name:'West Motors · Y Customize'):
   find===p?'Bring '+p.p.name+' inside West Motors':find?'Rare '+find.p.name+' · Get in on foot':''
- const message=net.role||g.players.length!==1||g.tour||g.midnight||g.end||document.body.classList.contains('quiet')&&!g.life.job&&g.life.index<0?'':(!g.life.job&&bayMessage)||lifeHint(g)
+ const message=net.role||g.players.length!==1||g.tour||g.midnight||g.end||document.body.classList.contains('quiet')&&!g.life.job&&g.life.index<0&&!g.life.cityPin?'':(!g.life.job&&bayMessage)||lifeHint(g)
  local.hidden=!message
  if(message){
   put('localText',message)

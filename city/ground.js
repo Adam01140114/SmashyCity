@@ -318,6 +318,10 @@ export function ground(c,lot,detail){
   for(let k=0;k<20;k++)rect(9,9+k*1.5,30,.08,'#b08a6d')
   rect(20,8,8,32,'#e6c59a')
  }
+ if(lm==='alley'){
+  rect(20.8,7,6.4,34,'#464759')
+  for(let i=0;i<16;i++)for(const x of [21.3,26.45])rect(x,8+i*2,.25,1.48,i%2?'#e97199':'#6ce4eb')
+ }
  if(lm==='construction'){rect(9,9,30,30,'#a88a5e');for(let k=0;k<4;k++){c.strokeStyle='#8f7048';c.lineWidth=.5;const y=12+k*7;c.beginPath();c.moveTo(10,y);c.bezierCurveTo(20,y+4,28,y-4,38,y+2);c.stroke()}}
  if(lm==='parkade'||lm==='skyscraper'){rect(9,9,30,30,'#c9c2b2');for(let k=0;k<10;k++){rect(9,9+k*3,30,.08,'#b5ad9c');rect(9+k*3,9,.08,30,'#b5ad9c')}}
  // the town's street patterns: roundabouts, avenues, crescents, cul-de-sacs (roads.js)

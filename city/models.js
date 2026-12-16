@@ -721,6 +721,18 @@ export function prop(m,o){
   // a downtown tower: glass in floor bands, setbacks near the top, a crown and a beacon; four kinds (style)
   const k=s%4,glass=['#4f8fc0','#3d8a7a','#2f3a4f','#c9a86a'][k],frame=['#dfe6ee','#c8d6d0','#1c2230','#8a6a3a'][k]
   let z=0;for(const [f,hh] of [[1,.62],[.82,.24],[.62,.14]]){const tw=w*f,tl=l*f,th=h*hh;B(0,0,z,tw,tl,th,glass);for(let q=1;q<th/3.2;q++)ring(m,tw,tl,z+q*3.2,.25,frame,.03);z+=th}
+  const light=['#82f4ff','#83ffd7','#ff6094','#ffe497'][k]
+  for(const sign of [-1,1]){
+   for(let i=-1-k;i<=1+k;i++){
+    const offset=i*.44/(1+k)
+    B(w*offset,sign*(l/2+.1),0,.42,.38,h*.62,frame)
+    B(sign*(w/2+.1),l*offset,0,.38,.42,h*.62,frame)
+   }
+   B(sign*w*.31,0,h*.86,.24,l*.62,.45,light)
+  }
+  ring(m,w*.82,l*.82,h*.85,.38,light,.14)
+  B(0,-l/2-1,3.7,8,2.4,.32,frame)
+  B(0,-l/2-2.21,3.76,8,.08,.14,light)
   // the roof (you can go up there - inside.js): a low ledge, a helipad (the helicopter and the stair hut are their
   //  own things: world.js roofOf)
   const rw=w*.62,rl=l*.62
@@ -909,6 +921,18 @@ export function prop(m,o){
    {c:[hw,0,h/3],draw(){m.poly(shade(c1,.92),hw,hl,0,hw,-hl,0,hw,0,h)}}])
  }else if(t==='tumbleweed'){
   B(0,0,.1,w,l,h*.8,'#b08a52');B(.12,.1,.25,w*.72,l*.72,h*.62,'#c9a466');B(-.15,-.1,.35,w*.5,l*.5,h*.55,'#9c7642')
+ }else if(t==='span'&&o.garage&&o.a0!==o.a1){
+  const z=v=>o.a0-o.g+(o.a1-o.a0)*(v/l+.5),a=-l/2,b=l/2
+  const slab=(x,r,c)=>m.poly(c,x,a,z(a),r,a,z(a),r,b,z(b),x,b,z(b))
+  slab(-w/2,w/2,'#505665')
+  for(const d of [-1,1]){
+   const x=d*w/2
+   m.poly('#9f9e9b',x,a,z(a),x,b,z(b),x,b,z(b)-.28,x,a,z(a)-.28)
+   for(let v=a+2;v<b-1;v+=4){
+    const y=v+Math.sign(o.a1-o.a0)*1.3
+    m.poly('#ffd255',d*1.5,v,z(v)+.05,0,y,z(y)+.05,0,y+.44,z(y+.44)+.05,d*1.5,v+.44,z(v+.44)+.05)
+   }
+  }
  }else if(t==='span'&&o.floor){
   // an inside's floor (inside.js): boards or tiles in its colour
   const t0=o.a0-o.g

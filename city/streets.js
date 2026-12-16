@@ -1,3 +1,4 @@
+import {cityDetails} from "./metro.js"
 import {offset} from './wilds.js'
 import {lamps} from './motorists.js'
 import {eventArt,eventsStep,skyScene} from './happenings.js'
@@ -306,7 +307,7 @@ export class Streets {
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
-      if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950)cityLife(this,g,b,ground,d,n)
+      if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}
       if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
       fieldLife(this,g,b,n,d,ground)
       verge(this,g,b,n,d,ground)

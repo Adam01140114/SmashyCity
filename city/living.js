@@ -1,3 +1,4 @@
+import {metroStep,metroHint,counterAction} from './metro.js'
 import {finish,work,hint,visuals} from './careers.js'
 import {incidentStep,localCounter,assist} from './neighborhood.js'
 import {restore} from './destruction.js'
@@ -74,7 +75,7 @@ export const distanceTo=(a,p)=>Math.hypot(a.x-p.x,a.y-p.y)
 const tell=(g,text,point)=>g.emit('local',{text,point})
 export function browse(g){
  const l=g.life
- l.browsed=true
+ l.browsed=true;l.cityPin=null
  if(l.job?.career)return finish(g,'Contract cancelled')
  if(l.job){tell(g,'Job cancelled',null);l.job=null;return}
  l.index=l.cursor=(l.cursor+1)%7
@@ -91,9 +92,14 @@ export function nearby(g){
 export function useStop(g){
  const a=g.p,l=g.life,p=nearby(g)
  if(l.job)return tell(g,'Finish your job or press K to cancel')
+ if(a.inside){
+  const msg=counterAction(g,true)
+  if(!msg.includes(' · Y '))tell(g,msg||'No service here')
+  return
+ }
  if(!p)return tell(g,'Press K to find a stop')
  if(a.v>3)return tell(g,'Slow down to use this stop')
- if(l.cool[p.kind]>g.t)return tell(g,'Available in '+Math.ceil(l.cool[p.kind]-g.t)+'s')
+ if(l.cool[p.kind]>g.t&&!p.owner)return tell(g,'Available in '+Math.ceil(l.cool[p.kind]-g.t)+'s')
  if(p.kind==='dealer'){
   if(a.find)return tell(g,'Drive inside the open bay to restore this car')
   return g.emit('dealership',{})
@@ -104,6 +110,10 @@ export function useStop(g){
   if(a.hp>=100&&!a.glass)return tell(g,'Already in good shape')
   a.hp=100;restore(a);g.healed(a,g.players[0]);g.emit('repair')
   l.cool.repair=g.t+40;return tell(g,'Repaired · Ready to drive')
+ }
+ if(p.kind==='fuel'&&p.owner){
+  l.receipt=p.owner
+  if(l.cool.fuel>g.t)return tell(g,'Fuel receipt · Visit the mart checkout')
  }
  if(p.kind==='fuel'){
   a.tunedUntil=a.age+45;l.cool.fuel=g.t+60
@@ -118,6 +128,7 @@ export function useStop(g){
 export function lifeStep(g){
  const l=g.life,j=l.job,a=g.p
  if(g.end)return
+ metroStep(g)
  incidentStep(g)
  if(!l.discoveries.has('fox')&&g.players.length===1&&a.x< -96&&a.x> -384&&a.y>83&&a.y<92){
   const b=g.world.at(a.x,a.y)
@@ -148,9 +159,12 @@ export function lifeHint(g){
   return (d<11&&j.kind!=='sprint'?'Stop to drop off':(p.name||'Gate '+(j.index+1))+' '+dir+' '+Math.round(d)+'m')+' · '+Math.ceil(j.until-g.t)+'s'
  }
  const p=nearby(g)
- if(p&&l.cool[p.kind]>g.t)return p.name+' · Ready in '+Math.ceil(l.cool[p.kind]-g.t)+'s'
+ const hintText=metroHint(g)
+ if(a.inside||hintText&&(!p||p.owner&&l.receipt===p.owner))return hintText
+ if(p&&!p.owner&&l.cool[p.kind]>g.t)return p.name+' · Ready in '+Math.ceil(l.cool[p.kind]-g.t)+'s'
  if(p)return p.name+' · '+(a.v>3?'Slow down':'Y '+p.action)
  const target=l.sites[l.index]
+ if(l.cityPin)return l.cityPin.name+" · "+Math.round(distanceTo(a,l.cityPin))+"m"
  if(target)return target.name+' · '+Math.round(distanceTo(a,target))+'m'
  const e=l.incident
  if(e&&distanceTo(a,e)<64)return e.name+' · '+Math.round(distanceTo(a,e))+'m · Stop to help'
