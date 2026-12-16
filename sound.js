@@ -17,7 +17,7 @@ export class AudioRig{
     // Fundamental and uneven firing harmonics with paired, detuned resonances.
     for(let [m,volume,type] of [[.5,.27,'triangle'],[1,.5,'sawtooth'],[1.49,.13,'sine'],[2,.33,'triangle'],[2.012,.23,'sawtooth'],[3,.15,'triangle'],[4,.34,'sawtooth'],[4.021,.17,'sine'],[5.998,.091,'triangle'],[8,.058,'sine']]){
       let o=ac.createOscillator(),v=ac.createGain();v.gain.value=volume;o.type=type;o.frequency.value=m*68;
-      o.connect(v).connect(this.motor);o.start();this.os.push([o,m])
+      o.connect(v).connect(this.motor);o.start();this.os.push([o,m,v,volume])
     }
     const road=(filter,hz,q)=>{
       let src=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain();
@@ -44,13 +44,19 @@ export class AudioRig{
   update(g){
     if(!this.live||!this.ctx)return;
     const time=this.ctx.currentTime,target=(p,v,k=.04)=>p.setTargetAtTime(v,time,k),speed=g.v/87,gas=g.gas;
-    for(let [o,m] of this.os)target(o.frequency,g.rpm/60*m*(1+.003*Math.sin(35*g.t)),.03);
+    const tone=g.voice?.tone||1,bass=g.voice?.bass||1
+    for(let [o,m,v,volume] of this.os){
+      const firing=g.rpm/60*tone*(1+.003*Math.sin(35*g.t))
+      target(o.frequency,firing*m,.028)
+      const color=m<2?bass:m>3?(.64+.43*gas)/bass:1
+      target(v.gain,volume*color,.075)
+    }
     const boost=g.turbo?Math.min(1,g.rpm/7200)*gas:0
     target(this.spool.f.frequency,1250+boost*2750,.12)
     target(this.spool.v.gain,g.turbo&&g.shift>.06?.29:boost*boost*.17,.06)
     target(this.grit.v.gain,g.rough?speed*(.29+.08*Math.sin(g.t*61)):0)
     target(this.motor.gain,(.113+.154*gas)*(g.shift>.07?.47:1));
-    target(this.lp.frequency,310+g.rpm*.072+gas*966);
+    target(this.lp.frequency,310+(g.rpm*.072+gas*966)*tone);
     target(this.tires.v.gain,.18*speed+.043*gas);
     target(this.tires.f.frequency,255+210*speed);
     target(this.wind.v.gain,(.59*speed**2+.041*speed)*(g.echo?.45:1));
@@ -73,9 +79,17 @@ export class AudioRig{
       vol=Math.min(.88,(o.close?.54:.23)*o.v/18);
       len=.57
     }else if(kind==='hit'){
+      // Under the scrape, a short chassis thump drops in pitch on contact.
+      const thud=ac.createOscillator(),amp=ac.createGain(),force=Math.min(1,o.force||0)
+      thud.frequency.setValueAtTime(112+force*21,now)
+      thud.frequency.exponentialRampToValueAtTime(38,now+.145)
+      amp.gain.setValueAtTime(.001,now)
+      amp.gain.linearRampToValueAtTime(.05+.3*force,now+.007)
+      amp.gain.exponentialRampToValueAtTime(.001,now+.21)
+      thud.connect(amp).connect(this.master);thud.start(now);thud.stop(now+.22)
       filter.type='lowpass';filter.frequency.setValueAtTime(o.side?1500:930,now);filter.frequency.exponentialRampToValueAtTime(100,now+.19);vol=.72+o.force*1.05;len=.41
     }else if(kind==='shift'){
-      filter.type='lowpass';filter.frequency.value=o.up?168:113;vol=.39;len=.16
+      filter.type='lowpass';filter.frequency.setValueAtTime(o.up?460:240,now);filter.frequency.exponentialRampToValueAtTime(o.up?96:520,now+.11);vol=.33;len=.14
     }else return;
     v.gain.setValueAtTime(.0001,now);
     v.gain.exponentialRampToValueAtTime(Math.max(.01,vol),now+(kind==='flyby'?.062:.009));

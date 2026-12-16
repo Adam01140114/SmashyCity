@@ -372,7 +372,7 @@ export class Getaway{
     if(a.p.cls==='boat'){if(a.v>3&&a.surface==='water'){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*2.6,a.y-c*2.6,'#eafcff',1,.5,true)}continue}
     if(a.p.cls==='heli'||a.p.cls==='plane')continue
     // (tyre smoke off the tarmac when it slides hard: physics.js a.slip)
-    if(a.slip>.45&&['road','bridge','stone'].includes(a.surface)&&!a.flip){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*a.p.l*.35,a.y-c*a.p.l*.35,'#e9e7ef',a.slip>.8?2:1,.5,true)}
+    if(!(this.mine(a)&&a.p.cls==='car')&&a.slip>.45&&['road','bridge','stone'].includes(a.surface)&&!a.flip){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*a.p.l*.35,a.y-c*a.p.l*.35,'#e9e7ef',a.slip>.8?2:1,.5,true)}
     if(this.mine(a)&&a.p.cls==='car')wheelSpray(this,a)
     if(a.hp<41||a.surface==='water'&&a.v>7||(!this.mine(a)||a.p.cls!=='car')&&(a.drift>4||a.v>7&&['grass','sand','water','mud','snow'].includes(a.surface)))
      this.spray(a.x,a.y,a.hp<41?'#626478':a.surface==='water'?'#bffaff':a.surface==='snow'?'#ffffff':'#f2dfbf',1,.38,true)
@@ -532,6 +532,10 @@ export class Getaway{
   this.s+=p.v*h;this.peak=Math.max(this.peak,p.v);this.score+=h*(p.v*.64+(this.level?1.3:0))
   this.shift-=h
   gearbox(this,p,h)
+  for(const q of this.players)if(q.car&&q.car!==p){
+   const box=q.box??={gear:1,rpm:900,shift:0,emit(){}}
+   box.shift-=h;gearbox(box,q.car,h)
+  }
   this.revive(h)
   for(const q of this.players){
    if(q.out||q.down)continue

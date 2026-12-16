@@ -25,6 +25,7 @@ import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {Nav,MapScreen,dist} from './nav.js'
 import {Map3D} from './map3d.js'
 import {doorNear,exitNear,towerNear,roomAt} from './inside.js'
+import {profile as motorProfile} from './feel.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
@@ -147,7 +148,7 @@ function mix(){
   if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
   if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
  }
- audio.update({turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&['grass','mud','gravel','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?(p.slip??0)*1.95:0,echo:g.region==='Headland tunnel',rain:sky?.rain||0,surf:g.surfK||0})
+ audio.update({voice:drive&&p.p.cls==='car'?motorProfile(p.p):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&['grass','mud','gravel','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?(p.slip??0)*1.95:0,echo:g.region==='Headland tunnel',rain:sky?.rain||0,surf:g.surfK||0})
  // (thunder: a while after the flash, a long low roll)
  if(sky?.thunder&&!g.thunderAt)g.thunderAt=t+.6+Math.random()*1.4
  if(g.thunderAt&&t>g.thunderAt){g.thunderAt=0;note(42,2.6,.22,0,'sawtooth',26);note(61,1.8,.12,.15,'triangle',30)}

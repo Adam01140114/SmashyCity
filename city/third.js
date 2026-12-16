@@ -24,6 +24,7 @@ import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
 import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
+import {chaseLead} from './feel.js'
 import {reflection,coat,common,roadLight,lighting} from './finish.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
@@ -978,7 +979,7 @@ void main(){
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
   const dt=Math.min(.1,Math.max(0,t-S.t));S.t=t
   // (a new car, or just got in: straight in behind it)
-  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.d=null;S.id=a.id;S.velocity=undefined;S.bob=S.surge=S.pull=0}
+  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.d=null;S.id=a.id;S.velocity=undefined;S.lead=S.bob=S.surge=S.pull=0}
   const v=Math.hypot(a.vx||0,a.vy||0);let head=a.a
   if(v>4&&(a.forward??v)>0)head+=turnTo(a.a,Math.atan2(a.vx,a.vy))*.4
   S.yaw+=turnTo(S.yaw,head)*Math.min(1,dt*(3+Math.min(v,40)*.05))
@@ -1009,14 +1010,14 @@ void main(){
   S.rise=(S.rise||0)+(rise-(S.rise||0))*Math.min(1,dt*4)
   // (looking a little into a bend: toward where the car's going, ahead of where the camera's swung to - none with
   //  reduced motion)
-  const into=view.reduce?0:turnTo(S.yaw,head)*.55,lx=Math.sin(S.yaw+into),ly=Math.cos(S.yaw+into)
+  const into=view.reduce?0:turnTo(S.yaw,head)*.55+(cls==='car'?chaseLead(S,a,v,dt,view.reduce):0),lx=Math.sin(S.yaw+into),ly=Math.cos(S.yaw+into)
   cam.lookAt(a.x+lx*9,S.y+(air?1.4:.9)+S.rise,-(a.y+ly*9))
   cam.far=1100
   // (wider the faster you go - not with reduced motion)
   const pull=air||boat?0:Math.min(1,v/32)*(a.gas||0)
   S.pull=(S.pull||0)+(pull-(S.pull||0))*Math.min(1,dt*4)
   if(!view.reduce&&!air&&!boat)cam.rotateZ(Math.max(-.025,Math.min(.025,(a.lean||0)*.19)))
-  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*.3+S.pull*4+S.surge*1.6);cam.updateProjectionMatrix()
+  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*(cls==='car'?.37:.3)+S.pull*4+S.surge*1.6);cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)

@@ -1,3 +1,4 @@
+import {profile,body} from './feel.js'
 import {smooth,clamp} from '../drive.js'
 export {smooth,clamp}
 export const step=1/120, tau=Math.PI*2, distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -75,9 +76,15 @@ export function move(a,cmd,ground,h=step){
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
  const driver=a.who==='player'&&p.cls==='car'
- const counter=driver&&l*cmd.turn>0&&Math.abs(l)>2
+ const tune=driver?profile(p):null
+ const counter=driver&&f>0&&l*cmd.turn>0&&Math.abs(l)>1.7
+ const fast=clamp((Math.abs(f)-19)/22,0,1)
+ // Roll the tires back into grip after releasing the handbrake.
+ if(driver)a.slideMix=smooth(a.slideMix||0,hb?1:0,h*(hb?18:counter?15:8))
  const feel=driver?clamp(1.15-p.mass*.1,.72,1.12):1
- a.steer=smooth(a.steer,cmd.turn,h*(counter?21:cmd.turn?13*feel:18))
+ const input=driver?cmd.turn*(1-.12*fast*(1-Math.abs(cmd.turn))):cmd.turn
+ const rack=driver?(counter?29:cmd.turn?16*feel*tune.rack:22):cmd.turn?13:18
+ a.steer=smooth(a.steer,input,h*rack)
  a.gas=smooth(a.gas,cmd.brake>0?0:cmd.gas,h*13);a.brake=smooth(a.brake,cmd.brake,h*20)
  let acc=0
  if(flat){
@@ -85,19 +92,25 @@ export function move(a,cmd,ground,h=step){
    if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake)
    else acc=-p.accel*.75*cmd.brake*clamp(1+f/11,0,1)
   }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/p.speed)**2))
+  if(driver&&a.clutch>0&&acc>0&&f>0)acc*=1-.36*Math.sin(Math.PI*a.clutch/a.shiftLength)
   if(driver&&a.lostWheel)acc-=Math.sign(f)*Math.min(Math.abs(f)*.48,5)
   if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
   if(hb)acc=driver?acc*.65-Math.sign(f)*3.8:acc*.51-Math.sign(f)*5
   const drag=.56+.00165*f*f+(1-k)*Math.abs(f)*.65
   f+=acc*h*k;f-=Math.sign(f)*Math.min(Math.abs(f),drag*h)
-  const aim=a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?(driver?1.39:1.59):1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
-  a.omega=smooth(a.omega,aim,h*(hb?8:11))
+  const aim=a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?(driver?1.39*tune.yaw:1.59):1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
+  const response=driver?(counter?19:hb?9.5:13*tune.rack):hb?8:11
+  // Bleed yaw when the wheel is released or the car starts to rotate
+  // beyond its travel direction. Leave the steering in the driver's hands.
+  const angle=Math.atan2(Math.abs(l),Math.max(1,Math.abs(f)))
+  const limit=driver&&!counter?1-.64*clamp((angle-.48)/.68,0,1):1
+  a.omega=smooth(a.omega,aim*limit,h*response)
   const d=(a.omega+a.spin)*h,f0=f
   a.a+=d
   f=f*Math.cos(d)+l*Math.sin(d);l=l*Math.cos(d)-f0*Math.sin(d)
   // (sideways: the tyres hold it in - past the car's limit they let go, by how much its handling says)
   const over=H.limit?1-(1-H.slide)*clamp((Math.abs(l)-H.limit)/2.5,0,1):1
-  const bite=counter?(hb?.42:1.23):hb?.185:1
+  const bite=driver?(counter?(hb?.53:1.34):1-(1-.205*tune.rear)*a.slideMix):hb?.185:1
   l*=Math.exp(-p.grip*k*bite*over*h)
   a.drift=smooth(a.drift,Math.abs(l),h*12);a.spin*=Math.exp(-4*h)
   s=Math.sin(a.a);c=Math.cos(a.a)
@@ -109,8 +122,14 @@ export function move(a,cmd,ground,h=step){
  //  controller's buzz: main.js, game.js, rubber.js)
  a.slip=flat?clamp((a.drift-1.3)/3.6,0,1)*clamp(a.v/8,0,1):0
  const sw=H.sway||1
- a.forward=f;a.lean=smooth(a.lean,clamp(-a.omega*f*.0026*sw,-.15*sw,.15*sw),h*7/sw)
+ a.forward=f
+ if(driver){
+  const load=flat?clamp(-a.omega*f*.0026*sw,-.16,.16)*(1-.27*a.slideMix):0
+  body(a,load,flat?clamp(acc*.0048*sw,-.115,.09):0,tune.hz/Math.sqrt(sw),h)
+ }else{
+ a.lean=smooth(a.lean,clamp(-a.omega*f*.0026*sw,-.15*sw,.15*sw),h*7/sw)
  a.pitch=smooth(a.pitch,clamp(acc*.0048*sw,-.12*sw,.09*sw),h*8/sw)
+ }
  a.x+=a.vx*h;a.y+=a.vy*h;a.vz-=18*h;a.z+=a.vz*h
  if(a.flip>0&&(a.flip+=h*6.8)>=tau)a.flip=0
  if(a.z<=fl||a.deck&&a.z<=fl+.45&&a.vz<.5){a.z=fl;a.vz=0;let t=a.air;a.air=0;return t>.1?t:0}
@@ -191,12 +210,20 @@ export function resolve(a,b){
  return {speed,nx,ny,x:px,y:py,depth}
 }
 export function impulse(a,b,n,mass=b.p?.mass||Infinity,smash=false){
- const k=1/(1/a.p.mass+1/mass),j=n.speed*1.23*k
+ const player=!smash&&(a.who==='player'&&a.p.cls==='car'||b.who==='player'&&b.p?.cls==='car')
+ const bounce=player?.08+.1*clamp(n.speed/25,0,1):.23
+ const k=1/(1/a.p.mass+1/mass),j=n.speed*(1+bounce)*k
  function apply(v,sign){
   let x=n.nx*sign,y=n.ny*sign,m=v.p.mass
   if(!smash){v.x+=x*n.depth*k/m;v.y+=y*n.depth*k/m}
   v.vx+=j*x/m;v.vy+=j*y/m
   v.spin=clamp(v.spin+((n.y-v.y)*x-(n.x-v.x)*y)*j*.079/m,-3.4,3.4)
+  if(player&&v.who==='player'&&n.speed>3){
+   const kick=Math.min(1.5,j/m*.09)
+   v.rollV=clamp((v.rollV||0)+kick*(x*Math.cos(v.a)-y*Math.sin(v.a)),-2,2)
+   v.pitchV=clamp((v.pitchV||0)+kick*(x*Math.sin(v.a)+y*Math.cos(v.a)),-2,2)
+   v.springV=Math.max(-2,(v.springV||0)-kick*.6)
+  }
   const lateral=j/m*Math.abs(x*Math.cos(v.a)-y*Math.sin(v.a))
   const threshold=24/Math.sqrt(v.hd?.sway||1)
   if(v.p.cls==='car'&&lateral>threshold&&v.z===(v.floor||0)&&!v.flip){

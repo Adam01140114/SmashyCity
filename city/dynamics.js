@@ -1,7 +1,19 @@
-import {clamp,smooth} from './physics.js'
+import {clamp,smooth,WET} from './physics.js'
 
 const loose={gravel:'#a8947b',sand:'#e5c589',grass:'#759447',mud:'#714531',snow:'#f2faff'}
 export function wheelSpray(g,a){
+ if(a.slip>.38&&!a.air&&!a.flip&&['road','stone','bridge'].includes(a.surface)){
+  const s=Math.sin(a.a),c=Math.cos(a.a),v=-a.p.l*.32
+  for(const sign of [-1,1]){
+   const u=sign*a.p.w*.39
+   g.spray(a.x+c*u+s*v,a.y-s*u+c*v,WET>.4?'#a6c5d4':'#e9e7ef',1,.15+.26*a.slip,true,a.z+.15)
+   const f=g.fx.at(-1)
+   f.vx+=a.vx*.12+sign*c*.58;f.vy+=a.vy*.12-sign*s*.58
+   f.dur=(.29+.45*a.slip)*(1-.45*WET)
+   f.vz*=.65
+  }
+  return
+ }
  const col=loose[a.surface]
  if(!col||a.air||a.v<6||a.flip)return
  const s=Math.sin(a.a),c=Math.cos(a.a),r=g.decoration
@@ -42,17 +54,27 @@ export function ride(a,h,land){
  }
 }
 export function gearbox(g,p,h){
- if(!p.p||!['car','bike'].includes(p.p.cls)){g.gear=1;g.rpm=900;return}
+ if(!p.p||!['car','bike'].includes(p.p.cls)){g.transmission=null;g.shift=0;g.gear=1;g.rpm=900;return}
+ if(g.transmission!==p||g.transmissionModel!==p.model){
+  g.transmission=p;g.transmissionModel=p.model;g.shift=0
+  g.gear=1+ [.26,.42,.6,.8].filter(r=>p.forward>p.p.speed*r).length
+  g.rpm=900
+ }
  const v=Math.abs(p.forward),fast=p.p.speed>=37,red=fast?8050:p.p.mass>2?4950:6600
  const ratios=[.27,.44,.62,.81,1.04],speed=p.p.speed
  let next=g.gear
  if(v>speed*ratios[next-1]*.94&&next<5)next++
  else if(next>1&&v<speed*ratios[next-2]*.76)next--
- if(g.shift<=0&&next!==g.gear&&!p.air){
+ if(p.forward<0)next=1
+ if(g.shift<=0&&next!==g.gear&&!p.air&&(p.slip||0)<.63){
   const up=next>g.gear
-  g.gear=next;g.shift=fast?.135:.21;g.emit('shift',{up})
+  g.gear=next;g.shift=fast?.135:.21
+  p.shiftLength=g.shift;p.clutch=g.shift;p.upshift=up
+  g.emit('shift',{up})
  }
- const rpm=900+(red-900)*v/(speed*ratios[g.gear-1])+p.gas*320+(p.slip||0)*780
+ p.clutch=Math.max(0,g.shift)
+ const blip=p.clutch&&!p.upshift?540*Math.sin(Math.PI*p.clutch/p.shiftLength):0
+ const rpm=900+blip+(red-900)*v/(speed*ratios[g.gear-1])+p.gas*320+(p.slip||0)*780
  g.rpm=smooth(g.rpm,clamp(rpm,850,red),h*15)
  p.driveGear=g.gear;p.rev=g.rpm/red
 }
