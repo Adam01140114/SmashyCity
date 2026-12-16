@@ -1,3 +1,4 @@
+import {passMap} from './pass.js'
 import {AREA,X0,X1,Y0,Y1,bwWater,bwLines} from './breakwater.js'
 import {locator} from './locator.js'
 import {U,V,Model,big,prop,white,siren,sails} from './models.js'
@@ -280,6 +281,7 @@ export class City{
   for(let b of g.world.chunks.values()){
    // (the coast south of the start - breakwater.js: no grid of streets, only its edge ones; its water and its
    //  roads drawn over it all, below)
+   if(b.pass!=null){passMap(c,b,true);continue}
    if(b.bw){bw=true;const e=AREA;c.fillStyle=b.radar;c.fillRect(b.x+(b.i===e.i0?5:-.5),b.y-.5,49-(b.i===e.i0?5.5:0)-(b.i===e.i1?5.5:0),49-(b.j===e.j1?5.5:0));continue}
    c.fillStyle=b.radar||(b.rural?'#43685b':'#5b6270');c.fillRect(b.x+5,b.y+5,38,38)
    if(b.pond){c.fillStyle=b.volc?'#e86a2a':'#3996bd';c.beginPath();c.arc(b.x+24,b.y+24,11,0,PI*2);c.fill()}

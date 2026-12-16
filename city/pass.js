@@ -1,0 +1,157 @@
+// North of the Skyway. The approach roads and gorge use the same sampled
+// surface as the tires. Only the two raised crossings use separate decks.
+import {mix} from './region.js'
+const clamp=t=>Math.max(0,Math.min(1,t))
+const smooth=t=>clamp(t)**2*(3-2*clamp(t))
+export const inPass=(i,j)=>i>=-3&&i<3&&j>=9&&j<18
+export const passName=j=>j<12?'Cedar Pass':j<15?'Copper Gorge':'Pelican Bluffs'
+export function line(seed,y){
+ const north=y>648,t=clamp((north?y-696:y-432)/168)
+ const k=mix(seed,27,north?1:0)
+ return Math.sin(Math.PI*t)**2*((north?1:-1)*(17+k%10)+9*Math.sin(t*7+(k%13)*.3))
+}
+const river=(x,y)=>Math.abs(y-648-5*Math.sin(x/17))
+const edge=(x,y)=>Math.min(144-Math.abs(x),y-432,864-y)
+const cliff=(seed,x,y)=>x-line(seed,y)-23-4*Math.sin(y/14)
+const spur=(seed,y)=>line(seed,y)-31*Math.sin(Math.PI*clamp((y-708)/112))**2
+const ramp=x=>528+Math.sign(x)*32*smooth((96-Math.abs(x))/42)
+export function passHeight(seed,x,y,base,entry=0){
+ const d=edge(x,y)
+ if(d<=0)return base
+ const dx=x-line(seed,y),t=Math.abs(y-648)
+ const ridge=42+22*Math.sin(y/29+seed%7)+11*Math.cos(x/11+y/23)
+ const rise=clamp((216-t)/164)
+ const high=entry+(34-entry)*(rise-.055*Math.sin(2*Math.PI*rise))
+ const mountain=ridge*smooth((-dx-13)/48)*smooth((Math.abs(y-528)-40)/32)*(1-.95*smooth((y-680)/28)*smooth((830-y)/20))
+ const inlet=smooth(cliff(seed,x,y)/11)*smooth((y-644)/40)*smooth((827-y)/32)
+ const gorge=1-smooth((river(x,y)-9)/25)
+ const h=(high+mountain)*(1-Math.max(inlet,gorge))
+ const blend=smooth(d/36)
+ return base+(h-base)*blend
+}
+export function passSurface(seed,x,y){
+ if(edge(x,y)<=6.6)return 'road'
+ const dx=x-line(seed,y)
+ if(river(x,y)<7||cliff(seed,x,y)>12&&y>684&&y<795&&x<108)return 'water'
+ if(Math.abs(dx)<6.2&&Math.abs(y-648)>=48)return 'road'
+ if(x<=0&&x>=line(seed,560)&&Math.abs(y-560)<5.6)return 'road'
+ if(Math.abs(x)<=101&&Math.abs(y-ramp(x))<5.6)return 'road'
+ if(Math.abs(x)>=96&&Math.abs(y-528)<5.6)return 'road'
+ if(y>708&&y<820&&Math.abs(x-spur(seed,y))<3.8)return 'gravel'
+ if(Math.hypot(dx-11,y-756)<8)return 'stone'
+ return 'grass'
+}
+export function passBlock(seed,i,j,G){
+ const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
+ const b={id,i,j,x,y,items,pass:seed,zone:passName(j),rural:true,key:'pass'+seed+'/'+id,map:'#789d73',radar:'#426757',over:{lines,rb:[],sig:id}}
+ const add=(type,u,v,w,l,h,extra={})=>items.push({id:id+'/p'+items.length,owner:id,type,x:u,y:v,w,l,h,style:items.length%5,block:false,...extra})
+ const path=(pts,w,gravel=false)=>{
+  if(pts.some(([u,v])=>u>=x-14&&u<=x+62&&v>=y-14&&v<=y+62))
+   lines.push({pts:pts.map(([u,v])=>[u-x,v-y]),w,gravel,scenic:true})
+ }
+ const seq=(a,z,f)=>Array.from({length:(z-a)/4+1},(_,k)=>f(a+4*k))
+ if(j!==13)path(seq(j===14?696:y,j===12?600:y+48,v=>[line(seed,v),v]),12.4)
+ if(j>=14&&j<=17)path(seq(708,820,v=>[spur(seed,v),v]),7.6,true)
+ for(const k of [-1,1]){
+  path(seq(0,96,t=>[k*t,ramp(k*(t||.01))]),11.2)
+  path([[0,528+32*k],[line(seed,528+32*k),528+32*k]],11.2)
+  path([[96*k,528],[120*k,528],[144*k,528]],11.2)
+  path([[144*k,y],[144*k,y+48]],13.2)
+ }
+ if(j===9||j===17)path([[x,j===9?432:864],[x+48,j===9?432:864]],13.2)
+ if(i===0&&j===13)lines.push({pts:[[0,-24],[0,72]],w:14,scenic:true,deck:true})
+ if(j===11&&i>=-2&&i<2)lines.push({pts:[[0,0],[48,0]],w:11.2,scenic:true,deck:true})
+ if(i===0&&(j===12||j===13||j===14)){
+  const a=Math.max(y,600),z=Math.min(y+48,696),v=(a+z)/2,g=G(seed,0,v)
+  add('span',0,v,14,z-a,34.08-g,{ax:'y',g,a0:34.08,a1:34.08,pass:true})
+  for(const k of [-1,1])for(let q=a+2;q<z;q+=4){
+   const u=k*7.2,h=34.08-G(seed,u,q)
+   add('guard',u,q,.42,4,h+.87,{top:h,z0:h-.55,block:true,mat:'stone'})
+  }
+  if(j===13)add('suspension',0,648,17,96,59,{g:0})
+ }
+ if(j===11&&i>=-2&&i<2){
+  const height=u=>G(seed,u,528)+.06+10*smooth((96-Math.abs(u))/62)
+  for(let u=x;u<x+48;u+=8){
+   const g=G(seed,u+4,528),a0=height(u),a1=height(u+8),top=(a0+a1)/2-g
+   add('span',u+4,528,8,11.2,Math.max(a0,a1)-g,{g,ax:'x',a0,a1})
+   if(Math.abs(u+4)<84)for(const k of [-1,1]){
+    const v=528+k*5.72,h=(a0+a1)/2-G(seed,u+4,v)
+    add('guard',u+4,v,8,.4,h+.89,{top:h,z0:h-1,block:true,mat:'stone'})
+   }
+   if(Math.abs(u+4)===44)add('pier',u+4,528,1.8,10,top-.8,{ax:'x'})
+  }
+ }
+ for(let k=0;k<26;k++){
+  const r=mix(seed,i*37+k,j),u=x+2+r%44,v=y+2+(r>>>10)%44
+  const dx=u-line(seed,v)
+  if(edge(u,v)<10||Math.abs(dx)<10||Math.abs(v-528)<11||Math.abs(v-ramp(u))<9||Math.abs(u)<45&&Math.abs(Math.abs(v-528)-32)<10||river(u,v)<13||
+    v>=700&&v<=826&&Math.abs(u-spur(seed,v))<7||v>644&&v<828&&dx>4||
+    items.some(o=>o.type==='pine'&&Math.hypot(u-o.x,v-o.y)<5))continue
+  const rock=river(u,v)<28||dx< -46&&v<690
+  if(Math.abs(dx)<12&&Math.abs(v-648)<49)continue
+  if(rock)add('boulder',u,v,4,4,3+r%7,{block:true,mat:'stone'})
+  else add('pine',u,v,.8,.8,9+r%10,{block:true,mat:'wood'})
+ }
+ for(let v=y+4;v<y+48;v+=8){
+  if(v<590&&Math.abs(v-528)>43){
+   for(const k of [-1,1]){
+    const u=line(seed,v)+k*9.1
+    if(u>=x&&u<x+48&&edge(u,v)>9&&!items.some(o=>o.block&&Math.hypot(u-o.x,v-o.y)<4))
+     add('pine',u,v,.85,.85,17+mix(seed,k,v)%6,{block:true,mat:'wood'})
+   }
+  }
+  if(v>594&&v<702||v>744&&v<768||Math.abs(v-528)<15)continue
+  const u=line(seed,v)+6.95
+  if(u>=x&&u<x+48)add('marker',u,v,.3,.3,1.4)
+ }
+ const view=line(seed,756)+11
+ if(j===15&&view>=x&&view<x+48){
+  for(let k=-2;k<=2;k++)add('post',view+6.4,756+k*2,.4,.4,.94,{block:true,mat:'stone'})
+  add('viewer',view+4,756,.8,.8,1.7,{block:true,mat:'metal'})
+  add('coin',view,756,1,1,1)
+ }
+ if(j===15&&spur(seed,756)>=x&&spur(seed,756)<x+48)
+  for(const v of [746,756,766])add('coin',spur(seed,v),v,1,1,1)
+ return b
+}
+export function paintPass(c,b){
+ const {x,y,pass:seed}=b
+ c.fillStyle='#71955e';c.fillRect(-1,-1,50,50)
+ for(let v=0;v<48;v+=2)for(let u=0;u<48;u+=2){
+  const X=x+u+1,Y=y+v+1,d=river(X,Y),dx=X-line(seed,Y)
+  const t=passSurface(seed,X,Y)
+  c.fillStyle=t==='water'?(d<5?'#319eaa':'#318eaf'):d<10?'#d2b17f':d<27?'#af7650':
+   dx>17&&Y>654&&Y<809?'#c9ae7d':dx< -38&&Y<678?'#79867a':Y<570?'#57815a':'#93a868'
+  c.fillRect(u,v,2.05,2.05)
+ }
+ const stroke=(pts,w,col)=>{
+  c.beginPath();for(const [u,v] of pts)c.lineTo(u,v)
+  c.strokeStyle=col;c.lineWidth=w;c.stroke()
+ }
+ c.lineJoin='round';c.lineCap='round'
+ for(const {pts,w,gravel,deck} of b.over.lines){
+  if(deck)continue
+  stroke(pts,w+.6,'#bba788');stroke(pts,w,gravel?'#ac8b60':'#f9ebd0')
+  if(!gravel){
+   stroke(pts,w-.45,'#505564')
+   c.setLineDash([3,3]);stroke(pts,.21,'#ffcd53');c.setLineDash([])
+  }
+ }
+ if(b.j===15){c.fillStyle='#b8aa8f';c.beginPath();c.arc(line(seed,756)+11-x,756-y,8,0,Math.PI*2);c.fill()}
+}
+export function passRoute(seed){
+ return ['Cedar Gate','Forest climb','Under the flyover','High country','Copper Bridge','North tower','Cliff road','Pelican Lookout','Ocean descent','North exit'].map((name,k)=>{
+  const y=[436,480,528,574,611,674,716,756,804,857][k]
+  return {name,y,x:line(seed,y)+(k===7?11:0),id:'pass'+k,radius:k===7?8:14,z:k===5?34:0}
+ })
+}
+
+export function passMap(c,b,radar){
+ c.save();c.translate(b.x,b.y)
+ c.fillStyle=radar?b.radar:b.map;c.fillRect(-.3,-.3,48.6,48.6)
+ c.fillStyle='#348eae'
+ for(let v=0;v<48;v+=6)for(let u=0;u<48;u+=6)
+  if(passSurface(b.pass,b.x+u+3,b.y+v+3)==='water')c.fillRect(u,v,6,6)
+ c.restore()
+}

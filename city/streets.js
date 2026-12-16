@@ -182,6 +182,11 @@ export class Streets {
       for(let k=0;k<4;k++)this.box(x,y,z+k*.38,.45+k*.6,.45+k*.6,.3,k%2?0xfff8cd:0xff9f21,t*.85)
      }
     }
+    if(g.tour?.id==="pass"){
+      const {x,y}=g.tour.views[g.tour.i],h=Math.abs(y-648)<48?34:ground(seed,x,y)
+      if(Math.hypot(x-focus.x,y-focus.y)<140)for(let k=0;k<4;k++)
+       this.box(x,y,h+4+k*.35+Math.sin(t*3)*.18,.44+k*.49,.44+k*.49,.29,k%2?0xfff3cb:0xffa92b,t)
+    }
     if(g.tour?.id==="alpine"){
       const {x,y}=g.tour.views[g.tour.i],h=ground(seed,x,y)
       for(const side of [-1,1])for(let j=0;j<4;j++)this.box(x+side*(1.8-j*.5),y,h+5-j*.4+.25*Math.sin(t*4),.58,.58,.46,0xffb52e)

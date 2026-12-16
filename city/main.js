@@ -630,7 +630,16 @@ addEventListener('keydown',e=>{
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
  else if(code==='KeyK'||code==='KeyY')localAction(code==='KeyY')
- else if(['KeyL','KeyN','KeyO','KeyU','KeyV'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
+ else if(['KeyL','KeyN','KeyO','KeyU','KeyV','KeyZ'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
+ else if(code==='KeyZ'){
+  if(net.role||g.players.length!==1)return notice('Cedar to Sea · Solo only')
+  if(!running){init();launch()}
+  if(g.end)return
+  if(g.midnight)toggleSeries(g)
+  g.life.index=-1
+  if(g.tour?.id==='pass'){g.tour=null;navs[0].clear();notice('Cedar to Sea off')}
+  else startTour(g,'pass')
+ }
  else if(code==='KeyV'){
   if(net.role||g.players.length!==1)return notice('Road trip · Solo only')
   if(!running){init();launch()}
@@ -1006,7 +1015,11 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- if(g.tour?.id==='trip'&&!g.end){
+ if(g.tour?.id==='pass'&&!g.end){
+  const r=g.tour,v=r.views[r.i]
+  card.hidden=false
+  put('circuit',(r.i+1)+'/'+r.views.length+' · '+v.name+' · '+Math.round(Math.hypot(p.x-v.x,p.y-v.y))+'m · Z exit')
+ }else if(g.tour?.id==='trip'&&!g.end){
   card.hidden=false
   put('circuit',walking?'Return to your ride · V to exit':tripHint(g,p))
  }else if(g.midnight&&!walking&&!g.end){

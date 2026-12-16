@@ -427,8 +427,8 @@ export class Third{
    const s=new T.Mesh(this.beamGeo,this.beamMat);s.position.set(o.x,this.gnd(o.x,o.y)+14.85,-o.y);group.add(s);beams.push(s)
    const lamp=new T.Sprite(this.lampMat||(this.lampMat=new T.SpriteMaterial({map:glowOf('lamp'),transparent:true,depthWrite:false,opacity:.75})));lamp.scale.set(7,7,1);lamp.position.copy(s.position);group.add(lamp)
   }
-  if(b.bw)this.bwUsed(b)
-  e={group,items,ver,signals,turning,beams,gkey:b.bw?b.key:null};this.chunks.set(b.id,e);return e
+  if(b.bw||b.pass!=null)this.bwUsed(b)
+  e={group,items,ver,signals,turning,beams,gkey:b.pass!=null?b.key+'r':b.bw?b.key:null};this.chunks.set(b.id,e);return e
  }
  // the shadows of a chunk's things, as the 2D view casts them (scene.js): each footprint stretched away from the sun by
  // its height, a round shadow under a tree's crown, a soft dark spot under a big building, an oval under cash
@@ -466,7 +466,7 @@ export class Third{
  ver(b){let n=b.items.length*100003;for(const o of b.items)n+=(o.gone?1:0)+(o.wreck?37:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
  // (the coast's ground tiles are each its own - breakwater.js: the oldest not in use let go past 60 of them)
  bwUsed(b){
-  const q=this.bwKeys??=[];const k=b.key,at=q.indexOf(k);if(at>=0)q.splice(at,1);q.push(k)
+  const q=this.bwKeys??=[];const k=b.pass!=null?b.key+'r':b.key,at=q.indexOf(k);if(at>=0)q.splice(at,1);q.push(k)
   while(q.length>60){
    const live=new Set([...this.chunks.values()].map(e=>e.gkey).filter(Boolean));live.add(k)
    const old=q.find(x=>!live.has(x));if(!old)break
@@ -651,11 +651,11 @@ void main(){
   for(const b of g.world.chunks.values()){
    const dx=b.x+24-f.x,dy=b.y+24-f.y,d=Math.hypot(dx,dy)
    const front=f.a==null?0:Math.max(0,dx*Math.sin(f.a)+dy*Math.cos(f.a))
-   if(d>R+50*front/Math.max(1,d))continue
+   if(d>R+(b.pass!=null?65:0)+72*front/Math.max(1,d))continue
    want.add(b.id)
    const e=this.chunks.get(b.id)
    if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ch.position.x)*.12}continue}
-   pending.push({b,d,priority:d-front*.38})
+   pending.push({b,d,priority:d-front*.48-(b.pass!=null&&b.i===0&&b.j===13?78:0)})
   }
   pending.sort((a,b)=>a.priority-b.priority)
   for(const {b,d} of pending){

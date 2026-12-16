@@ -13,6 +13,7 @@
 //  - a very slow "hilliness" makes some parts of a region flatter, others hillier;
 //  - water sits at 0: near any chunk with water in it (the bay, a lake, the ocean, rivers, canals, ponds) the land
 //    slopes down to it.
+import {passHeight} from './pass.js'
 import {massif,mtnHeight} from './mountain.js'
 import {gorge,gorgeDepth} from './canyon.js'
 import {cliffHeight,cliffs} from './coast.js'
@@ -108,10 +109,18 @@ import {relief} from './region.js'
 import {coastChunk,soundChunk,bwHeight,useBase} from './breakwater.js'
 // the height at (x, y): the coast south of the start (breakwater.js) works its own out from the town's round it; the
 // sound beyond it is all water
+const ends=new Map()
 export function height(seed,x,y){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  if(soundChunk(ci,cj))return 0
  const h=baseHeight(seed,x,y)
+ if(y>432&&y<864&&Math.abs(x)<144){
+  if(!ends.has(seed)){
+   if(ends.size>128)ends.clear()
+   ends.set(seed,[baseHeight(seed,0,432),baseHeight(seed,0,864)])
+  }
+  return passHeight(seed,x,y,h,ends.get(seed)[y>648?1:0])
+ }
  return coastChunk(ci,cj)?bwHeight(seed,x,y,h):h
 }
 useBase((seed,x,y)=>baseHeight(seed,x,y))

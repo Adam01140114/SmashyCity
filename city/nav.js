@@ -1,3 +1,4 @@
+import {passMap} from './pass.js'
 // Getting places: pins on a map, and the way there on the minimap, like a sat-nav.
 //  - Nav (one per player): their pins, which one they're heading for (or a friend to follow), the route there and
 //    the next turn. The city's roads are a grid - every chunk edge is a road, bridges over the bay - so the way is
@@ -5,6 +6,7 @@
 //    cross street), recomputed as you go.
 //  - MapScreen: the whole map (the world generated ahead of time, pure: world.js generate), drag to look about,
 //    wheel or the buttons to zoom, tap to drop a pin, tap it to take it away - one at a time (a new pin moves it); your friend's pin follows them.
+import {line as passLine} from './pass.js'
 import {tripLine} from './roadtrip.js'
 import {generate,B} from './world.js'
 import {U,V} from './models.js'
@@ -89,7 +91,13 @@ export class Nav{
   const road=(x,y)=>{const k=g.world.surface(x,y);return k==='road'||k==='bridge'},clear=(a,b)=>{for(let t=.1;t<1;t+=.2)if(!road(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))return false;return true}
   const legs=pts.slice(1,4)
   if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const gk=vx+','+hy+','+tx+','+ty;if(this.gk!==gk){this.gk=gk;this.gway=grid(road,[vx,hy],[tx,ty])||grid(road,[vx,hy],[tx,ty],20)};const way=this.gway;if(way)pts=[[sx,sy],...way,[T.x,T.y]]}
-  pts=itinerary(g.world,body,T)||pts
+  const scenic=g.tour?.id==='pass'&&body.y>=432&&body.y<=864&&Math.abs(body.x)<144&&T.y>=432
+  if(scenic){
+   pts=[[sx,sy]]
+   const dir=Math.sign(T.y-sy)
+   for(let y=sy+dir*4;dir*(T.y-y)>2;y+=dir*4)pts.push([passLine(g.seed,y),y])
+   pts.push([T.x,T.y])
+  }else pts=itinerary(g.world,body,T)||pts
   const out=[pts[0]]
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
   if(out.length<2)return null
@@ -101,7 +109,8 @@ export class Nav{
   if(run<8&&out.length>2){i=2;run+=hypot(out[2][0]-out[1][0],out[2][1]-out[1][1])}
   const head=[sin(body.a),cos(body.a)],leg=[out[i][0]-out[i-1][0],out[i][1]-out[i-1][1]],ll=hypot(...leg)||1
   const ahead=(head[0]*leg[0]+head[1]*leg[1])/ll
-  if(ahead<-.5&&body.v>3)this.next='Turn around'
+  if(scenic)this.next='Follow the pass'
+  else if(ahead<-.5&&body.v>3)this.next='Turn around'
   else if(i+1<out.length){
    const n=[out[i+1][0]-out[i][0],out[i+1][1]-out[i][1]],cross=leg[0]*n[1]-leg[1]*n[0]
    this.next=(cross>0?'Turn left':'Turn right')+' in '+dist(run)

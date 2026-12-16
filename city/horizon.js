@@ -115,7 +115,7 @@ export class Horizon{
    // Use the actual footprints for streamed blocks still waiting for meshes.
    // Never replace a detailed block with an empty ring during a fast turn.
    const block=world?.chunks.get(id)
-   if(block&&dist<325){
+   if(block&&(dist<355||block.pass!=null)){
     for(const o of block.items){
      if(o.gone||o.h<4||!o.block||count>=6400)continue
      const tree=o.type==='oak'||o.type==='palm'||o.type==='pine'||o.type==='snowpine'

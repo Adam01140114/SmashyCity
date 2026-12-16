@@ -976,6 +976,22 @@ export function prop(m,o){
   B(0,0,0,.25,.25,1.32,'#f3edce')
   B(0,0,.81,.27,.27,.42,'#342c34')
   B(0,0,.94,.29,.29,.18,'#ff932e')
+ }else if(t==='suspension'){
+  for(const side of [-1,1]){
+   const u=side*8
+   for(const v of [-28,28]){
+    B(u,v,0,1.5,2,57,'#c74b32')
+    B(u,v,57,1.85,2.4,.45,'#ffae42')
+    B(u,v,57.45,.51,.58,.5,'#fff5bb')
+    if(side===1)for(const z of [32,45,54])B(0,v,z,16,1.5,1.2,'#a6392c')
+   }
+   const cable=v=>Math.abs(v)<=28?40+16*(v/28)**2:56-(Math.abs(v)-28)*1.04
+   for(let v=-48;v<48;v+=4){
+    L('#ff9953',.27,u,v,cable(v),u,v+4,cable(v+4))
+    B(u,v,34.7,.16,.16,cable(v)-34.7,'#ffdd99')
+    B(side*7.52,v,34.48,1.06,.28,.26,'#b94329')
+   }
+  }
  }else if(t==='skyarch'){
   for(const s of [-1,1]){
    B(s*8.7,0,-2,1.6,2,h+2,'#db502d')
