@@ -1,3 +1,4 @@
+import {blockArt,wildlife,emergencyArt} from './rhythm.js'
 import {channel} from './roadtrip.js'
 import {blockLife,incidentArt} from './neighborhood.js'
 import {duel,elevation,gateAngle} from './underground.js'
@@ -152,6 +153,7 @@ export class Streets {
      for(let i=0;i<3;i++)this.box(a.x,a.y,z+i*.24,.28+i*.34,.28+i*.34,.2,0xffbd2b,g.t)
     }
     incidentArt(this,g,ground)
+    emergencyArt(this,g,ground)
     transit(this,g,focus,ground)
     for(const a of g.cars){
       if(a.who!=='traffic'||!(a.nextFare>g.t)||a.v>1||a.stopUntil<=g.t||a.hp<=0||a.deck)continue
@@ -262,6 +264,10 @@ export class Streets {
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
+      if(d<132&&this.count<3900){
+       if(b.rural)wildlife(this,g,b,n,ground,focus)
+       else blockArt(this,g,b,ground,focus)
+      }
       if(d<112)blockLife(this,g,b,ground,n,d)
       streetLife(this,g,b,ground,n)
       if(b.falls||b.vines||b.trail||b.mtn?.summit)outdoors(this,g,b,ground)

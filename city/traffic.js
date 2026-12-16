@@ -1,3 +1,4 @@
+import {flow,streetGoal,ambulance} from './rhythm.js'
 import {crossing} from './roadtrip.js'
 import {car,clamp,distance,rng,units} from './physics.js'
 import {skyX} from './region.js'
@@ -46,7 +47,7 @@ export class Traffic{
   a.ctrl.gas=.72;g.cars.push(a);if(check)this.approved++
   return a
  }
- fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<Math.round([14,24,34][this.g.density]*(1-.22*(this.g.night||0)))+(this.g.players.length-1)*5;i++)if(!this.spawn())break}
+ fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<Math.round([14,24,34][this.g.density]*flow(this.g.hour,this.g.night))+(this.g.players.length-1)*5;i++)if(!this.spawn())break}
  spawn(kind){
   // round one of the crew (police: the one in a car, if anyone is)
   const r=this.r,g=this.g,{cars,bodies}=g,driving=bodies.filter(b=>!b.walker)
@@ -268,6 +269,16 @@ export class Traffic{
   }
   const others=this.g.cars.concat(this.g.players.filter(q=>q.walker&&!q.out).map(q=>q.walker))
   if(!cop)this.bypass(a,goal,others)
+  if(!cop){
+   streetGoal(this.g,a,goal)
+   const r=ambulance(this.g)
+   if(r&&!a.deck&&Math.hypot(a.x-r.x,a.y-r.y)<15){
+    goal.speed=Math.min(goal.speed,5)
+    if(r.parked&&Math.abs(a.x-r.x)*Math.abs(r.dy)+Math.abs(a.y-r.y)*Math.abs(r.dx)<3){
+     goal.x-=r.dy*1.7;goal.y+=r.dx*1.7
+    }
+   }
+  }
   const angle=Math.atan2(goal.x-a.x,goal.y-a.y)-a.a,delta=Math.atan2(Math.sin(angle),Math.cos(angle))
   let speed=Math.min(goal.speed,Math.max(6,a.p.speed/(1+2.1*Math.abs(delta)))),turn=clamp(delta*1.8-a.omega*.21,-1,1)
   const scan=4.5+a.v*.56

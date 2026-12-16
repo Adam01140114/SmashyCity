@@ -1,3 +1,4 @@
+import {ambience} from './rhythm.js'
 import {accept,offers,mergeRep,prizes,record as careerWin,totals} from './careers.js'
 import {workshop,install,combine,finds} from './workshop.js'
 import {restore} from './destruction.js'
@@ -132,6 +133,7 @@ const focus=q=>q.car||q.walker||g.p
 function mix(){
  if(!audio.ctx||!audio.live)return
  const q=mine(),p=focus(q),t=g.t,now=audio.ctx.currentTime,drive=!!q.car
+ ambience(g,p,note)
  const dt=Math.min(.1,Math.max(0,t-(g.mixT??t)));g.mixT=t
  // (the sea's sound: how much of the ground round you - 12 and 30 m off, eight ways - is water; a few times a second)
  if(t>(g.surfT||0)){g.surfT=t+.3;let n=0;for(const r of [12,30])for(let k=0;k<8;k++)if(g.world.surface(p.x+Math.sin(k*.785)*r,p.y+Math.cos(k*.785)*r)==='water')n++;g.surfK=n/16}

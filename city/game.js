@@ -1,3 +1,4 @@
+import {respond} from './rhythm.js'
 import {initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
 import {gearbox,ride,wheelSpray,impact} from './dynamics.js'
@@ -23,7 +24,7 @@ export class Getaway{
  reset({mode='Classic',model='sport',seed=413,density=1,crew=[{ch:0}]}={}){
   Object.assign(this,{seed,mode,model,density,t:0,s:0,peak:0,score:0,coins:0,smashed:0,jumps:0,near:0,level:mode==='Cruise'?0:1,
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
-   chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
+   response:null,chatterAt:0,sirenAt:0,hour:13,chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
   this.tour=null;this.cards=new Set()
   this.hour=16;initLife(this);initDamage(this)
   this.invited=false;this.midnight=null;this.night=0;this.race={...challenge(seed),index:0}
@@ -320,6 +321,7 @@ export class Getaway{
    this.damage(a,j/a.p.mass,n)
    if(o.p){
     this.damage(o,j/o.p.mass,n);o.collision=this.t
+    if(n.speed>12&&a.p.cls==='car'&&o.p.cls==='car')respond(this,a)
     if(this.mine(a)&&n.speed>13)this.award(o.who==='police'?85:30,o.who==='police'?'Shunt':'Fender bender')
    }
   }
