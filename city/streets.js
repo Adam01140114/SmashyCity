@@ -1,3 +1,4 @@
+import {cityLife,routine} from './civic.js'
 import {cascade,fieldLife} from './earth.js'
 import {verge} from './finish.js'
 import {blockArt,wildlife,emergencyArt} from './rhythm.js'
@@ -273,6 +274,7 @@ export class Streets {
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
+      if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950)cityLife(this,g,b,ground,d,n)
       fieldLife(this,g,b,n,d,ground)
       verge(this,g,b,n,d,ground)
       if(d<132&&this.count<3900){
@@ -321,11 +323,13 @@ export class Streets {
         for(let k=0;k<6;k++)this.person(g,x+(k%2?7:-7),y+11*Math.sin(time*.13+k),time*.13+k,n+k)
       }
       if(b.rural||b.over?.rb.length||b.landmark)continue
+      const activity=routine(g.hour??13)
+      if(activity==='quiet'&&n%5)continue
       if(!b.coast&&!b.over){
         // A second sidewalk facing the other street. Some people linger at the curb.
         const phase=time*.102
         this.person(g,b.x+8.35,y+Math.sin(phase)*12,phase,n+5,Math.cos(phase),1)
-        if(n%3===0)this.person(g,b.x+7.7,y+Math.sin(phase)*12+.8,phase,n+7,Math.cos(phase),1)
+        if(activity==="commute"||n%3===0)this.person(g,b.x+7.7,y+Math.sin(phase)*12+.8,phase,n+7,Math.cos(phase),1)
       }
       if(!b.coast)for(let k=0;k<2;k++){
         const phase=time*.125+k*2.3
@@ -343,7 +347,7 @@ export class Streets {
   }
   person(g,x,y,phase,n,pace=Math.cos(phase),axis=0,lift=0){
     let gap=10
-    for(const a of g.cars)if(a.v>8&&a.z<2)gap=Math.min(gap,Math.hypot(a.x-x,a.y-y))
+    for(const a of g.cars)if(a.v>8&&a.z<2&&Math.abs(a.x-x)<10&&Math.abs(a.y-y)<10)gap=Math.min(gap,Math.hypot(a.x-x,a.y-y))
     const avoid=1.15*Math.max(0,Math.min(1,(10-gap)/6))
     if(axis)x+=avoid;else y+=avoid
     const z=ground(g.seed,x,y)+lift,step=Math.sin(phase*45)*.21*pace

@@ -1,3 +1,4 @@
+import {display,furnishing} from './civic.js'
 export const U=Math.cos(.575),V=Math.sin(.575),ink='#1b2840',white='#fffce9',red='#fb493d',glass='#2c5473'
 const shades=new Map
 function shade(col,k){
@@ -335,7 +336,10 @@ export class Model{
   }
   const accent=['#e8473d','#13a8b0','#189d7c','#367ebf','#ee8d3b','#c74c69','#32759a','#f2af39','#548588','#8758ab','#f2704a'][s]
   const base=home?t==='barn'?'#d9674d':'#ffe2aa':shop?'#fff0d3':['#d1e0e0','#efd8b9','#b8ccd1'][s%3]
-  B(0,0,0,w,l,h,base);B(0,0,0,w+.17,l+.17,.39,accent)
+  const open=shop&&!this.c
+  if(open)display(this,o,accent)
+  else B(0,0,0,w,l,h,base)
+  B(0,0,0,w+.17,l+.17,.39,accent)
   for(let side of [0,1]){
    const span=side?l:w,face=(pos,z,width,height,depth,col,out=0)=>side?B(w/2+out,pos,z,depth,width,height,col):B(pos,-l/2-out,z,width,depth,height,col)
    const rows=t==='office'?3:1
@@ -345,6 +349,11 @@ export class Model{
      let pos=(i-(count-1)/2)*width,z=j*3.34+.74
      if(t==='depot'){face(pos,.42,width-.1,4.1,.22,'#879ab0');for(let k=1;k<7;k++)face(pos,.47+k*.55,width-.13,.1,.08,'#637888',.13);continue}
      let door=i===2&&!j
+     if(open&&!side&&!door){
+      face(pos-width*.5,.38,.09,2.79,.14,'#303e50')
+      face(pos,2.92,width,.12,.16,'#ffeec3')
+      continue
+     }
      face(pos,door?.31:z,width-.23,door?2.87:2.31,.15,'#31526e')
      face(pos,z+.88,width-.46,1.2,.097,'#517d95',.104)
      face(pos,z-.12,width-.08,.15,.37,white)
@@ -455,7 +464,7 @@ export function prop(m,o){
   if(o.stack)B(w*.13,l*.08,h,w*.62,l*.62,.65,'#92a357')
   return
  }
- if(t==='campfire')return
+ if(furnishing(m,o)||t==='campfire')return
  if(t==='vergeBloom'){
   for(let k=0;k<6;k++){
    const u=Math.sin(k*8+s)*1.5,v=Math.cos(k*5+s)*.72,d=.22+(k%3)*.12

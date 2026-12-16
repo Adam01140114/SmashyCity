@@ -1,3 +1,4 @@
+import {exitBlocked} from './civic.js'
 import {bend} from './earth.js'
 import {flow,streetGoal,ambulance} from './rhythm.js'
 import {crossing} from './roadtrip.js'
@@ -188,7 +189,17 @@ export class Traffic{
   // a red light ahead (roads.js: town crossroads) - stop at the line; on amber, stop if there's room to
   let speed=a.next!==a.dir?8:a.preferred
   const I=Math.round(a.node.x/B),J=Math.round(a.node.y/B),to=(a.node.x-a.x)*dx+(a.node.y-a.y)*dy
-  if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){const st=light(I,J,a.dir,this.g.t);if(st==='red'||st==='amber'&&to>13){speed=Math.min(speed,Math.max(0,(to-9.4)*1.3));if(speed<.5)a.state='Waiting'}}
+  if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){
+   const st=light(I,J,a.dir,this.g.t),[ex,ey]=dirs[a.next]
+   // Allow a cautious retry after one light cycle if a disabled car never moves.
+   const queue=to<21&&exitBlocked(this.g.cars,a,a.node,ex,ey)
+   if(!queue||a.heldNode!==a.node){a.heldNode=queue?a.node:null;a.heldSince=this.g.t}
+   const blocked=st==='green'&&queue&&this.g.t-a.heldSince<10
+   if(blocked||st==='red'||st==='amber'&&to>13){
+    speed=Math.min(speed,Math.max(0,(to-9.4)*1.3))
+    if(speed<.5)a.state='Waiting'
+   }
+  }
   return {x:a.node.x+dy*2.7,y:a.node.y-dx*2.7,speed}
  }
  chase(a){

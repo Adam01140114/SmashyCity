@@ -1,3 +1,4 @@
+import {paintCourt} from './civic.js'
 import {paintValley} from './earth.js'
 import {paintPass} from './pass.js'
 import {paintOver} from './roads.js'
@@ -301,6 +302,7 @@ export function ground(c,lot,detail){
  // a landmark's block (world.js): a car park in front of the police, fire station, hospital and school; the gas
  // station's forecourt; the construction site's dirt; the garage's and the tower's plaza; the haunted house's dead
  // lawn
+ if(lot.court)paintCourt(lot,rect)
  const lm=lot.landmark
  if(['policehq','firehall','hospital','school','gas'].includes(lm)){rect(9,9,30,30,'#5d6170');for(let k=0;k<8;k++)rect(10.5+k*3.6,9.4,.15,5.2,'#f2efe6')}
  if(lm==='terminal'){

@@ -3,6 +3,13 @@
 export function facade(m,o,z){
  const {type,w,l,h,style=0}=o,shop=type==='shop'||type==='diner'
  if(o.wreck)return
+ if(type==='parasol'||type==='basin'||type==='gardenBed'){
+  m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0)
+  if(type==='gardenBed'){for(let i=-2;i<=2;i++)m.box(i*.7,0,.97,.12,.12,.12,'#ffd587')}
+  else if(type==='basin')m.box(0,0,.66,2.88,2.88,.025,'#25c4ff')
+  else for(let j=-2;j<=2;j++)m.box(j*.64,-1.51,2.48-.09*Math.abs(j),.52,.06,.075,'#ffc061')
+  return
+ }
  if(!shop&&!['house','office','skyscraper','stall'].includes(type))return
  m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0)
  const neon=['#ff2281','#13ffff','#ff9731'][style%3]
@@ -29,11 +36,22 @@ export function facade(m,o,z){
   for(let j=0;j<rows;j++)for(let k=0;k<count;k++){
    const u=(k-(count-1)/2)*width,n=Math.abs(Math.floor(o.x*7+o.y*11)+k*7+j*13+axis*4)
    if(!j&&k===2||!shop&&n%5<2)continue
+   if(shop&&!axis)continue
    const col=n%4===1?'#8acaff':n%2?'#ffb04c':'#ffe39e'
    pane(axis,axis?w/2+.162:u,axis?u:-l/2-.162,1.65+j*3.34,width-.52,n%3?.96:.56,col)
   }
  }
+ if(type==='office'){
+  for(let level=1;level<=2;level++){
+   m.box(0,l/2+1.42,level*3.34+1.54,w*.78,.04,.065,'#ffbd70')
+   for(let k=-1;k<=1;k++)if((k+style+level)%3)m.box(k*3.1,l/2+.18,level*3.34+.91,2,.04,1.23,k?'#ffaa53':'#7bc2ff')
+  }
+ }
  if(shop){
+  for(const k of [-1,1]){
+   m.box(k*w*.29,-l/2+1.6,2.75,.7,.62,.21,'#ffdc91')
+   m.box(k*w*.29,-l/2+1.29,1.23,w*.32,.05,.07,neon)
+  }
   // Perimeter light around each entrance and a projecting double-sided sign.
   const signX=w*.34,signY=-l*.5-.86
   for(const k of [-1,1]){

@@ -1,3 +1,4 @@
+import {architecture} from './civic.js'
 import {divide as inRange,surface as rangeSurface} from './divide.js'
 import {habitat} from "./earth.js"
 // On foot, in 3D: the camera behind your fighter's shoulder, mouse to look and aim anywhere, WASD the way you face
@@ -386,7 +387,7 @@ export class Third{
     if(hi-lo>.15){m.ox=o.x;m.oy=o.y;m.oz=lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,hi-lo+.1,'#9b9486')}
     z=hi
    }
-   m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o)
+   m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o);architecture(m,o,b)
    if(o.type==='tideSign'){
     for(const side of [-1,1])for(const d of [-1,1]){
      m.pose(d*Math.PI/2)
