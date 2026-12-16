@@ -1,3 +1,4 @@
+import {lamps} from './motorists.js'
 import {display,furnishing} from './civic.js'
 export const U=Math.cos(.575),V=Math.sin(.575),ink='#1b2840',white='#fffce9',red='#fb493d',glass='#2c5473'
 const shades=new Map
@@ -262,7 +263,8 @@ export class Model{
   const end=back*l*.5
   if(a.lostBumper!==back){B(0,end,base+.09,w*.99,.145,.184,ink);B(0,end+back*.05,base+.29,w*.89,.06,.295,ink)
   B(0,end+back*.099,base+.238,.46,.057,.168,white)}
-  for(let j of [-1,1])B(w*.327*j,end+back*.095,base+.39,w*.264,.072,.176,back<0?(a.brake>.2?'#ff9883':'#fc344d'):'#fff5ad')
+  const lit=a.bare?0:lamps(a,t)
+  for(let j of [-1,1])B(w*.327*j,end+back*.095,base+.39,w*.264,.072,.176,lit===2||lit===j?'#ffb319':back<0?(a.brake>.2?'#ff9883':'#fc344d'):'#fff5ad')
   if(a.hp>49)B(side*w*.54,cy+.58,top,.276,.196,.168,ink)
   if(a.hp<66)for(let i=0;i<3;i++)B(side*w*.507,-.5+i*.19,base+.4+.05*i,.093,.146,.21,'#6c5150')
  }

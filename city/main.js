@@ -1038,12 +1038,18 @@ function hud(){
  //  over your car: city.css body.quiet)
  document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise'&&!g.midnight)
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
+ const pass=!walking&&p.passUntil>g.t&&p.passUntil-4>=g.smashRun.until-5
  const streak=g.smashRun,smash=$('smashMeter')
- smash.hidden=!!net.role||!!split||!!g.end||streak.until<=g.t||document.body.classList.contains('quiet')
+ smash.hidden=!!net.role||!!split||!!g.end||(!pass&&streak.until<=g.t)||document.body.classList.contains('quiet')
  if(!smash.hidden){
+  if(pass){
+   put('smashText','CLOSE PASS  ×'+Math.min(5,p.chainPass)+(p.passCash?'  ·  +$'+p.passCash:'')+'  ·  '+(3-p.chainPass%3)+' to bonus')
+   smash.style.setProperty('--time',((p.passUntil-g.t)/4).toFixed(3))
+  }else{
   const next=[3,6,10].find(n=>n>streak.paid)
   put('smashText','SMASH  '+streak.count+(next?' / '+next:'')+'   ·   ×'+Math.min(4,1+Math.floor(streak.count/3)))
   smash.style.setProperty('--time',Math.max(0,(streak.until-g.t)/5).toFixed(3))
+  }
  }
  const local=$('localGuide')
  const find=g.cars.find(a=>a.find&&!owns(a.model)&&a.hp>0&&Math.hypot(a.x-p.x,a.y-p.y)<16)

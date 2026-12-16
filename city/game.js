@@ -1,3 +1,4 @@
+import {closePass} from './motorists.js'
 import {sceneCollision} from './happenings.js'
 import {respond} from './rhythm.js'
 import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
@@ -48,7 +49,14 @@ export class Getaway{
  get p(){const q=this.players.find(q=>!q.out)||this.players[0];return q.car||q.walker}
  // (who the police and traffic care about: not anyone lying downed, waiting for their friend)
  get bodies(){const out=[];for(const q of this.players)if(!q.out&&!q.down)out.push(q.car||q.walker);return out}
- nearest(o){let b=null,bd=Infinity;for(const x of this.bodies){const d=distance(x,o);if(d<bd){bd=d;b=x}}return b||this.p}
+ nearest(o){
+  let b=null,bd=Infinity
+  for(const q of this.players)if(!q.down&&!q.out){
+   const x=q.car||q.walker,d=(x.x-o.x)**2+(x.y-o.y)**2
+   if(d<bd){bd=d;b=x}
+  }
+  return b||this.p
+ }
  mine(a){return a.who==='player'&&!a.parked}
  // the vehicles waiting round the world (world.js 'vehicle' spots: boats, helicopters, planes, motorcycles)
  parkTick(){
@@ -149,7 +157,7 @@ export class Getaway{
   else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
   Object.assign(a,{who:'player',parked:false,goal:null,reverse:0,stuck:0,ctrl:{turn:0,gas:0,brake:0}})
   if(q.walker)q.breath={stam:q.walker.stam,tired:q.walker.tired,t:this.t}
-  q.boarded=this.t;q.car=a;q.walker=null;q.capture=0;a.rider={ch:q.ch,pal:q.pal}
+  a.passUntil=0;q.boarded=this.t;q.car=a;q.walker=null;q.capture=0;a.rider={ch:q.ch,pal:q.pal}
   this.emit('enter',{q,was,cls:a.p.cls})
  }
  lose(q,why){
@@ -319,6 +327,9 @@ export class Getaway{
   }
   const j=impulse(a,o,n)
   if(fresh){
+   if(this.mine(a))a.passUntil=0
+   if(o.p&&this.mine(o))o.passUntil=0
+   if(a.who==='traffic'&&n.speed>4){a.hazardUntil=this.t+2;a.collision=this.t}
    this.damage(a,j/a.p.mass,n)
    if(o.p){
     this.damage(o,j/o.p.mass,n);o.collision=this.t
@@ -523,10 +534,10 @@ export class Getaway{
    // (boats and jet skis meet only each other: a car up on a bridge is over the one going under it)
    if((a.p.cls==='boat')!==(b.p.cls==='boat'))continue
    this.collide(a,b)
-   for(const [m,o] of [[a,b],[b,a]])if(this.mine(m)&&o.who==='traffic'&&!o.passed&&!o.collision&&!m.hit&&m.v>14){
-    const d=distance(m,o)
-    if(d<3.74)o.near=this.t
-    else if(o.near&&this.t-o.near<.34){o.passed=true;this.near++;this.award(75,'Close pass');this.emit('flyby',{v:m.v,dx:o.x-m.x,gap:1,close:true})}
+   const m=this.mine(a)?a:this.mine(b)?b:null
+   if(m&&m.v>14&&!m.hit){
+    const o=m===a?b:a
+    if(o.who==='traffic'&&!o.passed&&!o.collision&&o.hp>0)closePass(this,m,o)
    }
   }
   // a wrecked car: you climb out of it, hurt; a car sinking in deep water: you swim for it

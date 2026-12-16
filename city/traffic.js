@@ -1,3 +1,4 @@
+import {assignDriver,highway,makeRoom,rush} from './motorists.js'
 import {exitBlocked} from './civic.js'
 import {bend} from './earth.js'
 import {divert} from './happenings.js'
@@ -45,6 +46,7 @@ export class Traffic{
   a.nerve=.77+r()*.22;a.react=.066+r()*.078;a.think=a.react*r();a.preferred=10+6*r()
   if(!cop&&g.night>.55)a.preferred*=k==='sport'?1.18:k==='van'?.82:.93
   if(k==='bus'||k==='taxi'){a.paint=a.p.paint;a.preferred=k==='bus'?9:14;a.nextFare=g.t+5+a.id%11}
+  if(!cop)assignDriver(g,a)
   a.role=cop?roles.find(role=>!this.cops.some(b=>b.role===role))||roles[a.id%5]:'Traffic'
   // (from two stars, some police cars carry a dog - foot.js lets it out when you're on foot)
   if(cop&&g.level>=2&&r()<.35)a.k9=true
@@ -61,7 +63,7 @@ export class Traffic{
   if(cars.filter(a=>!a.home||!a.parked).length>=52)return false
   // up on an expressway or a bridge (roads.js): the police come along it; some traffic drives it too
   if(kind&&p.deck&&p.floor>2)return this.onDeck(p,kind)
-  if(!kind&&r()<.3){const v=this.onDeck(p);if(v)return v}
+  if(!kind&&r()<(p.deck?.w>=14?.76:.3)){const v=this.onDeck(p);if(v)return v}
   // (down on the coast - breakwater.js: on its road, there being no others)
   if(!kind&&p.x>X0-60&&p.x<X1+60&&p.y>Y0&&p.y<Y1+60&&r()<.75){const v=this.onCoast(p);if(v)return v}
   for(let j=0;j<16;j++){
@@ -93,7 +95,7 @@ export class Traffic{
    let d=r()<.5?1:-1
    if(kind)d=Y?Math.sign(p.y-(o.y+along))||1:Math.sign(p.x-(o.x+along))||1
    const lane=o.sky?skyX(w.seed,o.y+along)+d*3.3:Y?o.x+d*(r()<.5?2.1:5.7):o.y+(o.shiftY||0)*along/o.w-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
-   const z=deckAt(o,x,y)-groundAt(w.seed,x,y),k=kind||['mini','pickup','sedan','van','sport'][~~(r()*5)]
+   const z=deckAt(o,x,y)-groundAt(w.seed,x,y),k=kind||['mini','pickup','sedan','van','sport','bolt','nova','rocket'][~~(r()*8)]
    if(z<.5||g.bodies.some(b=>Math.hypot(x-b.x,y-b.y)<(g.t===0?60:kind?90:110))||g.cars.some(a=>Math.hypot(a.x-x,a.y-y)<10&&Math.abs(a.z-z)<2))continue
    const a=this.add(k,x,y,Y?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2),kind?18:14,kind?null:colors[~~(r()*colors.length)])
    a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane,sky:o.sky,sound:o.sound,low:o.low}
@@ -145,7 +147,8 @@ export class Traffic{
     return {x,y:crossing(this.g.seed,x).y-k.d*2.65,speed:24}
    }
    else if(k.sky){const y=a.y+k.d*13;return {x:skyX(this.g.seed,y)+k.d*3.3,y,speed:18}}
-   else{a.state='Cruising';return k.ax==='y'?{x:k.lane,y:a.y+k.d*40,speed:a.preferred*1.7}:{x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
+   else if(k.ax==='y')return highway(this.g,a,k)
+   else{a.state='Cruising';return {x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
   }
   const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))
   if(dist<18&&!a.planned){
@@ -163,7 +166,12 @@ export class Traffic{
     const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-(ex+n.x)/2,b.y-(ey+n.y)/2)<9)
     return Math.hypot(ex-a.destination.x,ey-a.destination.y)+(blocked?120:0)
    }
-   const best=options.filter(o=>o.dir!==(a.dir+2)%4).sort((a,b)=>cost(a)-cost(b))[0]
+   let best,bestCost=Infinity
+   for(const o of options){
+    if(o.dir===(a.dir+2)%4)continue
+    const value=cost(o)
+    if(value<bestCost){bestCost=value;best=o}
+   }
    if(best?.curve&&!rb){
     if(dist>=8)return {x:n.x+y*2.7,y:n.y-x*2.7,speed:10}
     a.curve=laneOf(best.path,[n.x,n.y]);a.coast=best.path.length>60
@@ -173,7 +181,7 @@ export class Traffic{
    if(best?.dir!=null&&(u>.28||a.attempts))want=best.dir
    a.next=ok(want)?want:[a.dir,(a.dir+1)%4,(a.dir+3)%4].find(ok)??(a.dir+2)%4;a.planned=true
   }
-  if(a.next!==a.dir&&a.planned){
+  if(a.next!==a.dir&&a.planned&&dist<Math.max(16,a.v*1.7)){
    a.indicator=(a.next-a.dir+4)%4===1?1:-1
    a.blinkUntil=this.g.t+1.15
   }
@@ -191,7 +199,7 @@ export class Traffic{
   const [dx,dy]=dirs[a.dir]
   a.state='Cruising'
   // a red light ahead (roads.js: town crossroads) - stop at the line; on amber, stop if there's room to
-  let speed=a.next!==a.dir?8:a.preferred
+  let speed=a.next!==a.dir?8:a.preferred*(1-.13*rush(this.g.hour))
   const I=Math.round(a.node.x/B),J=Math.round(a.node.y/B),to=(a.node.x-a.x)*dx+(a.node.y-a.y)*dy
   if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){
    const st=light(I,J,a.dir,this.g.t),[ex,ey]=dirs[a.next]
@@ -295,9 +303,14 @@ export class Traffic{
    goal.y-=Math.sin(a.a)*lateral
    goal.speed=a.stopUntil-this.g.t>4&&a.delivery?4:0
   }
-  const others=this.g.cars.concat(this.g.players.filter(q=>q.walker&&!q.out).map(q=>q.walker))
-  if(!cop)this.bypass(a,goal,others)
+  let others=this.g.cars
+  for(const q of this.g.players)if(q.walker&&!q.out){
+   if(others===this.g.cars)others=others.slice()
+   others.push(q.walker)
+  }
   if(!cop){
+   this.bypass(a,goal,others)
+   makeRoom(this.g,a,goal,others)
    streetGoal(this.g,a,goal)
    divert(this.g,a,goal)
    const r=ambulance(this.g)
@@ -336,7 +349,7 @@ export class Traffic{
     if(x<.6||x>Math.max(21,10+a.v*1.5)||Math.abs(y)>a.r+b.r+.4)continue
     const buffer=b.p&&b.v<1&&!['Waiting','Queued','Yielding'].includes(b.state)&&!a.pass?10:1.5
     const room=x-(a.p.l+(b.p?.l||1))*.5-buffer
-    const limit=Math.max(0,Math.max(0,forward)+(room-a.v*.64)*1.25)
+    const limit=Math.max(0,Math.max(0,forward)+(room-a.v*(a.headway??.64))*1.25)
     if(limit<speed){
      speed=limit
      a.state=b.state==='Waiting'||b.state==='Queued'||b.state==='Yielding'&&b.v<1?'Queued':'Yielding'
@@ -391,7 +404,11 @@ export class Traffic{
    }
    a.reverse-=h;a.think-=h
    if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting'&&a.state!=='Queued'&&!(a.stopUntil>g.t))a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
-   if(a.think<=0){this.decide(a);a.think=a.react}
+   if(a.think<=0){
+    this.decide(a)
+    const p=g.nearest(a)
+    a.think=a.react*(a.who==='traffic'&&!a.deck&&!a.pass&&a.v<17&&(p.x-a.x)**2+(p.y-a.y)**2>115**2?1.65:1)
+   }
   }
  }
 }

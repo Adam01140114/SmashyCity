@@ -1,9 +1,10 @@
+import {rush} from './motorists.js'
 import {mix} from './region.js'
 
 const clamp=x=>Math.max(0,Math.min(1,x))
 export function flow(hour=13,night=0){
- const peak=Math.max(0,1-Math.abs(hour-8)/2,1-Math.abs(hour-17.5)/2.5)
- return 1+.32*peak-.38*night
+ const peak=rush(hour)
+ return 1+.40*peak-.38*night
 }
 const urban=b=>b&&!b.rural&&!b.coast&&!b.lake&&!b.bw&&!b.hw&&!b.hw2&&!b.over&&!b.landmark&&!b.site&&!b.neighborhood
 // The same block clock drives both steering and rendering, including off camera.

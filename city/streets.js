@@ -1,3 +1,4 @@
+import {lamps} from './motorists.js'
 import {eventArt,eventsStep,skyScene} from './happenings.js'
 import {cityLife,routine} from './civic.js'
 import {cascade,fieldLife} from './earth.js'
@@ -137,6 +138,21 @@ export class Streets {
     this.sky=sky||{};this.focus=focus
     this.count=0
     skyScene(this,g,focus)
+    // Reuse the street batch for the lamps, including the center brake light.
+    for(const a of g.cars){
+     if(a.p.cls!=='car'||a.flip||Math.abs(a.x-focus.x)>93||Math.abs(a.y-focus.y)>93)continue
+     const side=lamps(a,g.t),braking=!a.parked&&a.brake>.2&&a.hp>0
+     if(!side&&!braking)continue
+     const sn=Math.sin(a.a),cs=Math.cos(a.a),{l,w,kind}=a.p,L=l*.5+.155
+     const z=(a.G??ground(g.seed,a.x,a.y))+a.z+(kind==='truck'?.84:kind==='van'?.71:.65)
+     const pitch=Math.sin((a.pitch||0)+(a.tpitch||0))*L
+     if(braking)this.box(a.x-sn*L,a.y-cs*L,z-pitch+.16,w*.34,.075,.095,0xff3438,-a.a)
+     for(let dir=-1;dir<=1;dir+=2){
+      const u=dir*w*.34,blink=side===2||side===dir
+      if(blink||braking)this.box(a.x-sn*L+cs*u,a.y-cs*L-sn*u,z-pitch,w*.23,.09,.18,blink?0xffaf16:0xff5352,-a.a)
+      if(blink)this.box(a.x+sn*L+cs*u,a.y+cs*L-sn*u,z+pitch,w*.19,.09,.18,0xffaf16,-a.a)
+     }
+    }
     // Short-lived droplets sampled behind the two tires. Bounded by
     // distance and speed, no physics bodies or per-frame particle allocation.
     if(this.sky.rain>.08&&!this.sky.reduce){
