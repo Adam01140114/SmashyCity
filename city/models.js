@@ -92,7 +92,7 @@ export class Model{
    if(a.splitWheels||a.lostWheel===((n<0?'L':'R')+(j>0?'F':'B')))return
    let y=j*l*.322
    B(n*w*.465,y,0,.385,r*2,r*1.89,'#242335')
-   B(n*w*.568,y,r*.35,.06,r*1.27,r*1.16,'#9096a3')
+   B(n*w*.568,y,r*.35,.06,r*1.27,r*1.16,a.trim?.hub||'#9096a3')
    B(n*w*.585,y,r*.58,.044,r*.78,r*.69,ink)
    if(detail)this.line(white,.05,n*w*.606,y,r*.9,n*w*.606,y+Math.cos(a.age*a.forward)*r*.49,r*.9+Math.sin(a.age*a.forward)*r*.49)
   }
@@ -118,7 +118,7 @@ export class Model{
    for(let j of [-1,1])B(j*w*.193,cy+.27,z+.105,w*.36,.356,.2,j>0?'#2387ff':'#ff2338')
    if(detail)this.text(String(10+(a.id*17)%89),0,cy-.42,z+.01,.54,ink,w*.61,true)
   }else if(sport){
-   for(let j of [-1,1]){
+   if(!a.trim?.livery)for(let j of [-1,1]){
     for(let end of [-1,1]){
      let bound=cy+end*length*.5
      B(j*.265,(end*l*.5+bound)*.5,top+.01,.335,Math.abs(end*l*.5-bound)-.05,.023,white)
@@ -129,7 +129,7 @@ export class Model{
   }else if(!pickup&&!tall)B(0,cy,top+cab+.139,w*.63,length*.45,.044,'#406281')
   // the car shop's cars (physics.js): their own touches
   if(a.model==='viper'&&a.hp>30){B(0,-l*.47,top+.24,w*1.06,.32,.07,ink);for(const j of [-1,1])B(j*w*.36,-l*.47,top-.06,.1,.12,.32,ink);for(const j of [-1,1])B(j*w*.5,l*.04,base+.36,.04,l*.24,.13,'#20202a')}
-  if(a.model==='thunder'){B(0,l*.27,top,w*.3,l*.2,.17,ink);B(0,l*.27,top+.13,w*.22,.06,.06,'#c9ced8');for(const j of [-1,1]){B(j*.21,l*.3,top+.005,.17,l*.38,.02,white);B(j*.21,cy,top+cab+.135,.17,length*.98,.02,white);B(j*.21,-l*.36,top+.005,.17,l*.26,.02,white)}}
+  if(a.model==='thunder'&&!a.trim?.livery){B(0,l*.27,top,w*.3,l*.2,.17,ink);B(0,l*.27,top+.13,w*.22,.06,.06,'#c9ced8');for(const j of [-1,1]){B(j*.21,l*.3,top+.005,.17,l*.38,.02,white);B(j*.21,cy,top+cab+.135,.17,length*.98,.02,white);B(j*.21,-l*.36,top+.005,.17,l*.26,.02,white)}}
   if(a.model==='hopper'){for(const j of [-1,1])for(const k of [-1,1])B(j*w*.43,cy+k*length*.46,top,.09,.09,cab+.24,'#2b2b35');for(const k of [-1,1])B(0,cy+k*length*.46,top+cab+.15,w*.9,.09,.09,'#2b2b35');B(0,l*.47,base+.24,w*.72,.12,.3,'#ffd23f');for(const j of [-1,1])B(j*w*.28,l*.5,base+.55,.2,.06,.14,'#fff6b0')}
   if(a.model==='aurora'){
    for(const j of [-1,1]){
@@ -141,6 +141,50 @@ export class Model{
    B(0,-l*.445,top+.43,w*1.06,.035,.065,'#46ffe4')
   }
   if(a.model==='phantom'){for(const j of [-1,1])B(j*w*.505,0,base+.3,.035,l*.82,.06,'#fff3c4');B(0,l*.5,base+.22,w*.62,.06,.2,'#fff3c4');B(0,cy,top+cab+.14,w*.18,length*.9,.02,'#fff3c4')}
+  if(a.model==='lynx'){
+   for(const j of [-1,1]){
+    B(j*w*.5,-.2,base+.25,.06,l*.72,.17,'#262f44')
+    B(j*.34,l*.5,top-.12,.52,.17,.34,'#ffeca0')
+    B(j*.68,cy,top+cab+.19,.09,length,.13,ink)
+   }
+  }
+  if(a.model==='marlin'){
+   for(const j of [-1,1]){
+    B(j*w*.51,0,base+.27,.065,l*.94,.08,'#d7ebee')
+    B(j*w*.43,-l*.42,top,.17,.7,.32,col)
+   }
+   B(0,l*.31,top,.74,.88,.16,ink)
+  }
+  if(a.trim){
+   const {livery,wing,pipe,kit}=a.trim,z=top+cab+.19
+   for(const j of [-1,1]){
+    if(livery>=2){
+     const accent=livery===3?ink:livery===4?(j<0?'#ff452a':'#ffbf32'):white
+     if(livery===5){
+      for(let i=0;i<8;i++)B(j*.14,cy+length*((i+.5)/8-.5),z,.28,length/8,.024,(i+(j>0?1:0))%2?white:ink)
+     }else{
+      B(j*.23,cy,z,.27,length*.98,.021,accent)
+      if(!tall)B(j*.23,l*.384,top+.047,.27,l*.22,.023,accent)
+     }
+     B(j*w*.506,0,base+.26,.045,l*.73,.109,accent)
+    }
+    if(kit){
+     B(j*w*.504,0,base-.05,.16,l*.58,.22,kit===2?ink:col)
+     B(0,j*l*.495,base-.05,w*1.045,.24,.095,ink)
+    }
+    if(wing&&a.hp>30){
+     const high=(tall?z:top)+.42+wing*.19
+     B(j*w*.32,-l*.43,(tall?z:top),.095,.16,.46+wing*.19,ink)
+     B(j*w*.5,-l*.43,high-.06,.09,.48,.26,col)
+     if(j===1)B(0,-l*.43,high,w*1.06,.4,.12,wing===2?ink:col)
+    }
+    if(!a.lostBumper)for(let k=0;k<pipe;k++){
+     const x=j*(w*.31-k*.23)
+     B(x,-l*.504,base-.08,.21,.49,.2,'#d6dae5')
+     B(x,-l*.504-.25,base-.045,.15,.02,.13,ink)
+    }
+   }
+  }
   if(a.model==='taxi'){
    B(0,cy,top+cab+.13,1.05,.42,.35,'#fff2ab')
    for(let n=-3;n<=3;n++)B(n*.13,cy-.22,top+cab+.19,.115,.03,.15,n%2?ink:white)
@@ -423,6 +467,22 @@ export function prop(m,o){
    const n=Number(fox[j][k])
    if(n)B((k-3)*.66,6.11,4.7-j*.62,.67,.17,.65,[ink,'#ff7031',ink,white][n])
   }
+  return
+ }else if(t==='workbay'){
+  B(0,0,.01,16,14,.05,'#38465b')
+  for(const j of [-1,1]){
+   B(j*3,0,.08,.13,12,.03,'#ffba36')
+   B(j*6,1,.06,2,7,1.15,'#d3433a')
+   for(let k=0;k<4;k++)B(j*4,-4+3*k,5.55,5,.36,.15,'#b8fffc')
+  }
+  B(0,0,5.75,16.9,15,.38,'#253048')
+  B(0,-7.38,4.34,16.7,.4,1.49,'#13243b')
+  B(0,-7.61,4.34,16.6,.08,.13,'#f9ac27')
+  m.text('WEST MOTORS',0,-7.65,5.17,1.1,white,12)
+  m.text('YOUR GARAGE',0,6.68,3.4,1.22,white,11)
+  return
+ }else if(t==='bayWall'){
+  B(0,0,0,w,l,h,'#374963');B(0,0,1.2,w+.08,l+.08,.32,'#f7aa23')
   return
  }else if(t==='directory'){
   B(0,0,0,.34,.32,2.78,ink)

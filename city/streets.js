@@ -147,6 +147,10 @@ export class Streets {
       }
      }
     }
+    for(const a of g.cars)if(a.find&&a.parked&&a.hp>0&&Math.hypot(a.x-focus.x,a.y-focus.y)<88){
+     const z=ground(g.seed,a.x,a.y)+2.7+.17*Math.sin(g.t*3)
+     for(let i=0;i<3;i++)this.box(a.x,a.y,z+i*.24,.28+i*.34,.28+i*.34,.2,0xffbd2b,g.t)
+    }
     incidentArt(this,g,ground)
     transit(this,g,focus,ground)
     for(const a of g.cars){

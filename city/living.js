@@ -37,6 +37,7 @@ export function districtLot(seed,i,j,add){
    for(let k=0;k<4;k++){add('crate',12+k*3,16);add('barrel',12+k*3,19)}
    park('van',32,15)
   }else if(theme===2){
+   Object.assign(add('vehicle',24,22),{model:'marlin',dir:Math.PI/2,find:true})
    for(const x of [14,24,34]){add('gable',x,30);add('stall',x,15)}
   }else{
    for(const x of [16,32])for(const y of [16,32])add(theme===3?'shop':'office',x,y)
@@ -48,7 +49,11 @@ export function districtLot(seed,i,j,add){
   for(const x of [12,36]){add('stall',x,16);add('stall',x,25);add('banner',x,9)}
   add('shop',24,29,9)
  }else{
-  add(kind==='diner'?'diner':'shop',24,26,site.style)
+  if(kind==='dealer'){
+   add('workbay',24,24,0)
+   for(const x of [16,32])add('bayWall',x,24)
+   Object.assign(add('bayWall',24,31),{w:16,l:.45})
+  }else add(kind==='diner'?'diner':'shop',24,26,site.style)
   if(kind==='fuel')for(const x of [16,32])add('premiumPump',x,13)
   if(kind==='dealer'){park('sport',14,13);park('pickup',34,13)}
   if(kind==='repair'){add('woodpile',14,14);add('crate',35,14)}
@@ -87,7 +92,10 @@ export function useStop(g){
  if(!p)return tell(g,'Press K to find a stop')
  if(a.v>3)return tell(g,'Slow down to use this stop')
  if(l.cool[p.kind]>g.t)return tell(g,'Available in '+Math.ceil(l.cool[p.kind]-g.t)+'s')
- if(p.kind==='dealer')return g.emit('dealership',{})
+ if(p.kind==='dealer'){
+  if(a.find)return tell(g,'Drive inside the open bay to restore this car')
+  return g.emit('dealership',{})
+ }
  if(a.p?.cls!=='car'||a.hp<=0)return tell(g,'Bring a working car')
  if(p.car)return assist(g,p)
  if(p.kind==='repair'){

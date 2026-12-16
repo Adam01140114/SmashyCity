@@ -61,6 +61,7 @@ export class Getaway{
    this.spawned.add(o.id)
    const a=car(5000+(++this.vid),'parked',o.model,o.x,o.y,o.dir||0,0)
    a.z=o.z||0     // (a helicopter on a skyscraper's roof: up there - inside.js roofOf)
+   if(o.find){a.find=true;a.hp=56;a.paint='#945a3e';a.glass=.48;a.dent='LF'}
    if(units.includes(o.model))a.cop=true     // (a police car parked at the station: still a police car)
    Object.assign(a,{parked:true,home:o.id,ctrl:{turn:0,gas:0,brake:1,lock:true}});this.cars.push(a)
   }

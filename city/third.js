@@ -499,7 +499,7 @@ export class Third{
  // a car's shape, built once per look (model, paint, police or not), then moved about
  carMesh(a){
   const key=a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')
-  const damaged=a.lostWheel||a.lostDoor||a.lostBumper
+  const damaged=a.look||a.lostWheel||a.lostDoor||a.lostBumper
   let geo=damaged?null:this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
@@ -512,7 +512,11 @@ export class Third{
    mesh.userData.stock=geo
    const radius=a.p.kind==='truck'?.61:a.p.kind==='van'?.48:.42
    this.wheelKit??={box:new T.BoxGeometry(),rubber:new T.MeshBasicMaterial({color:0x242335}),rim:new T.MeshBasicMaterial({color:0xb9beca})}
-   const {box,rubber,rim}=this.wheelKit
+   const {box,rubber}=this.wheelKit
+   this.rims??=new Map()
+   const color=a.trim?.hub
+   if(color&&!this.rims.has(color))this.rims.set(color,new T.MeshBasicMaterial({color}))
+   const rim=this.rims.get(color)||this.wheelKit.rim
    mesh.userData.wheels=[]
    for(const side of [-1,1])for(const axle of [-1,1]){
     const tire=new T.Mesh(box,rubber),hub=new T.Mesh(box,rim)
@@ -671,7 +675,7 @@ void main(){
   // the cars
   const seen=new Set
   for(const a of g.race?.ug?g.cars.concat(g.race.cars):g.cars){
-   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
+   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.look,a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
    m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set((a.pitch||0)+(a.tpitch||0),-a.a,(a.flip||0)-(a.lean||0)*.8+(a.troll||0))

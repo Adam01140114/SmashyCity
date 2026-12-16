@@ -106,7 +106,19 @@
       <form id="acctForm" autocomplete="on"><input id="acctEmail" type="email" placeholder="Email" autocomplete="email" aria-label="Email"><input id="acctPass" type="password" placeholder="Password (6 or more)" autocomplete="current-password" aria-label="Password">
       <div class="row"><button id="acctMake">Make an account</button><button id="acctIn">Sign in</button><button type="button" id="acctReset" class="link">Forgot it?</button></div></form></div>
      <div id="acctUser" hidden><button type="button" id="acctOut">Sign out</button></div>
-     <p id="acctMsg" class="hint"></p></div><div id="cars"></div><button id="back">All settings</button></section>
+     <p id="acctMsg" class="hint"></p></div><section id="tuning">
+ <div class="buildRow"><b>WEST MOTORS</b><select id="project" aria-label="Car to customize"></select></div>
+ <canvas id="preview" width="600" height="275" aria-label="Custom car preview"></canvas>
+ <div class="buildRow"><small id="specs"></small><button id="rotateCar">Rotate</button></div>
+ <div class="buildGrid">
+ <label>Paint <input id="bodyPaint" type="color"><button id="factoryPaint">Reset</button></label>
+ <label>Livery<select id="livery"></select></label><label>Wheels<select id="rim"></select></label>
+ <label>Spoiler<select id="wing"></select></label><label>Body kit<select id="kit"></select></label><label>Exhaust<select id="pipe"></select></label>
+ </div>
+ <div id="performance" class="buildGrid"></div>
+ <small id="buildHelp">Saved automatically. Select an upgrade twice to buy it. Changes apply to your matching solo car.</small>
+ <button id="pinBay">Route to my garage</button>
+ </section><div id="cars"></div><button id="back">All settings</button></section>
   <div class="row" id="runOptions"><button id="fresh">New world</button><button id="copySeed">Copy seed</button></div>
   <p id="resetInfo"  hidden>These changes will start a fresh run.</p>
   <div class="actions">

@@ -25,6 +25,7 @@ export function foothills(seed,i,j,add,r){
    add(east?'diner':'barn',east?31:24,19,0)
    add('farmhouse',17,34);add('tower',36,32)
    if(east){
+    Object.assign(add('vehicle',22,12),{model:'lynx',dir:Math.PI,find:true})
     const sign=add('directory',33,9,0);sign.label='FARM CAFE'
     add('stall',14,14);add('lamp',39,9)
    }else{add('gable',11,17);add('stall',34,29)}

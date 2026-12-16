@@ -229,3 +229,17 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #localGuide button{font:inherit;padding:.3em .56em;border-radius:6px;background:#ffce58;color:#17283c;min-height:0}
 #smashMeter{position:absolute;top:24%;left:var(--edge);min-width:9em;padding:.45em .78em .55em;border-radius:.45em;background:#152338ec;color:#ffcf60;font:italic 700 clamp(14px,1.5vw,24px) Barlow,sans-serif;letter-spacing:.035em;pointer-events:none}
 #smashMeter i{display:block;height:.24em;margin-top:.28em;background:linear-gradient(90deg,#ff6534,#ffdf61);transform-origin:left;transform:scaleX(var(--time))}
+#tuning{margin:0 0 1.1rem;padding:1rem;border:1px solid #415572;border-radius:14px;background:#101d31;text-align:left}
+.buildRow,#tuning label{display:flex;align-items:center;justify-content:space-between;gap:.28rem}
+.buildRow b{font:italic 800 1.12rem Barlow,Arial;color:#ffc042}
+#preview{display:block;width:100%;border-radius:10px;margin:.6rem 0;background:repeating-linear-gradient(120deg,transparent 0 20px,#8baae40a 21px 22px),radial-gradient(ellipse,#3b5473,#1d304a)}
+.buildGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:.75rem 0}
+#tuning label,#tuning small{font-size:.73rem;color:#c8d9ed;line-height:1.45}
+#tuning button,#tuning select{font:700 .76rem Mont,Arial;padding:.62em .6em;min-height:2.25rem;background:#293f5e;color:white;border-radius:7px}
+#tuning button:hover{background:#35567e}
+#tuning select{max-width:62%;min-width:0}
+#bodyPaint{padding:0;width:32px;height:28px;cursor:pointer}
+#performance button{color:#ffd16b}
+#performance button:disabled{color:#9fb0c6;opacity:.75}
+#tuning #pinBay{width:100%;margin-top:.7rem;background:#13655e}
+@media(max-width:420px){#tuning .buildGrid:not(#performance){grid-template-columns:1fr}#tuning label select{width:62%}}

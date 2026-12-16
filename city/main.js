@@ -1,3 +1,5 @@
+import {workshop,install,combine,finds} from './workshop.js'
+import {restore} from './destruction.js'
 import {lifeHint,browse,useStop} from './living.js'
 import {atmosphere,skyState} from './sky.js'
 import {biomeAt as climateAt} from './world.js'
@@ -55,10 +57,11 @@ const progress=()=>({bank:prefs.bank,owned:prefs.owned,model:prefs.model,best:pr
 function mergeCloud(r){
  if(!r)return progress()
  const newer=(r.stamp||0)>(prefs.updated||0)
+ const builds=newer?combine(prefs.stats.builds,r.stats?.builds):combine(r.stats?.builds,prefs.stats.builds)
  // (road records - records.js, kept in stats.roads: the quicker of the two for each road, whichever's newer)
  const roads={...(prefs.stats.roads||{})};for(const [k,v] of Object.entries(r.stats?.roads||{}))if(+v>0&&!(roads[k]<=+v))roads[k]=+v
  if(newer){prefs.bank=Math.max(0,Math.floor(+r.bank||0));if(garage.includes(r.model))prefs.model=r.model;prefs.stats={...prefs.stats,...(r.stats||{})}}
- prefs.stats.roads=roads;g.roads=roads
+ prefs.stats.builds=builds; prefs.stats.roads=roads;g.roads=roads
  prefs.owned=[...new Set([...prefs.owned,...(Array.isArray(r.owned)?r.owned:[])])].filter(k=>garage.includes(k))
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
  if(!prefs.owned.includes(prefs.model))prefs.model='sport'
@@ -73,6 +76,7 @@ function joinAccount(r){
  const guest=progress(),owned=[...new Set([...(Array.isArray(r.owned)?r.owned:[]),...guest.owned])].filter(k=>garage.includes(k))
  prefs.bank=Math.max(0,Math.floor(+r.bank||0))+(guest.bank||0);prefs.owned=owned.length?owned:['sport','sedan']
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
+ prefs.stats.builds=combine(r.stats?.builds,guest.stats.builds)
  const rs=r.stats||{};for(const k of ['runs','cash','distance','smashed'])prefs.stats[k]=(+rs[k]||0)+(+guest.stats[k]||0)
  const roads={...(guest.stats.roads||{})};for(const [k,v] of Object.entries(rs.roads||{}))if(+v>0&&!(roads[k]<=+v))roads[k]=+v;prefs.stats.roads=roads;g.roads=roads
  prefs.model=owned.includes(r.model)?r.model:owned.includes(prefs.model)?prefs.model:'sport';prefs.models[0]=prefs.model
@@ -161,7 +165,21 @@ function events(kind,d){
   notice('+$'+d.cash+' · '+autos[d.model].name+(fresh?' unlocked!':' already owned'))
   return
  }
- if(kind==='dealership'){pause(true);return}
+ if(kind==='dealership'){
+  const a=g.players[0].car
+  if(a?.find&&inBay(a)&&a.hp>0&&!owns(a.model)){
+   prefs.owned.push(a.model);a.find=false;a.hp=100;restore(a);install(a,prefs.stats.builds?.[a.model])
+   g.healed(a,g.players[0]);prefs.updated=Date.now();save();navs[0].clear()
+   notice(a.p.name+' restored and saved')
+   return
+  }
+  pause(true);return
+ }
+ if(kind==='enter'&&d.q?.car?.find&&g.players.length===1&&!net.role){
+  const a=d.q.car
+  if(owns(a.model)){a.find=false;install(a,prefs.stats.builds?.[a.model])}
+  else if(!g.midnight&&!g.tour&&!g.life.job){pinBay();notice('Bring the '+a.p.name+' into West Motors')}
+ }
  if(kind==='local'){
   if(d.point!==undefined){
    navs[0].clear()
@@ -289,7 +307,11 @@ function update(){
  put('miles',(g.s/(prefs.metric?1000:1609.344)).toFixed(2)+(prefs.metric?' km':' mi'))
  put('record',Math.floor(prefs.best[prefs.mode]||0).toLocaleString('en-US'))
 }
+function bay(){return g.life.sites.find(s=>s.kind==='dealer')}
+function inBay(a){return a&&!a.deck&&a.z<1&&Math.abs(a.x-bay().x)<7&&a.y>=17&&a.y<31}
+function pinBay(){navs[0].add(bay().x,24,'West Motors')}
 function panel(show=false){
+ if(show)refreshBuild(owns(g.p?.model)?g.p.model:prefs.model)
  fleet=show;put('title',fleet?'CAR SHOP':g.end?g.end.toUpperCase():'PAUSED')
  $('choices').hidden=fleet;$('fleet').hidden=!fleet;$('results').hidden=!g.end||fleet
  put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' cash'+(g.level?'  ·  '+g.level+' ★':''))
@@ -324,7 +346,7 @@ function play(restart=false){
  if(restart||g.end||changed()){
   for(const n of navs){n.clear();n.gk=null}
   banked=0
-  g.reset({...prefs,crew:crewOf()});g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
+  g.reset({...prefs,crew:crewOf()});applyGarage();g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
   modified=false;gas=prefs.assist;bonusUntil=noticeUntil=0;$('bonus').replaceChildren();$('notice').hidden=true
   running=false;clear();net.restart()
  }
@@ -424,20 +446,30 @@ function shopPaint(){
  put('acctWho',st.guest?'Playing as a guest. Make an account to keep your cash and cars on any computer:':'Signed in as '+st.email)
  Array.from($('cars').children).forEach(el=>{
   const k=el.dataset.k,own=owns(k),price=SHOP[k]??0,on=prefs.model===k,ask=confirmK===k&&performance.now()<confirmT
+  const image=el.querySelector('canvas')
+  const spec=prefs.stats.builds?.[k],tag=JSON.stringify(spec||{})
+  if(image&&image.dataset.build!==tag){
+   const c=image.getContext('2d'),a=car(0,'player',k,0,0)
+   if(spec)install(a,spec)
+   c.resetTransform();c.clearRect(0,0,image.width,image.height);c.setTransform(34,0,0,34,123,109)
+   new Model(c).auto(a,0)
+   image.dataset.build=tag
+  }
   el.setAttribute('aria-pressed',on);el.classList.toggle('locked',!own);el.classList.toggle('dear',!own&&prefs.bank<price)
-  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':k==='aurora'?'Win Cloudcap Drop':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US')
+  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':finds[k]?'Find at '+finds[k]:k==='aurora'?'Win Cloudcap Drop':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US')
  })
  for(const o of $('model').options)o.disabled=!owns(o.value)
- for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
+ for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
 }
 function shopPress(k,el){
- if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();notice(autos[k].name+': yours to drive next run');return}
+ if(finds[k]&&!owns(k))return notice('Find it at '+finds[k]+' and drive it into West Motors')
+ if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();refreshBuild(k);notice(autos[k].name+': yours to drive next run');return}
  if(k==='aurora')return notice('Press U three times and win Cloudcap Drop')
  const price=SHOP[k]??0
  if(prefs.bank<price){notice('The '+autos[k].name+' costs '+price+' - you have '+prefs.bank+' (grab more cash)');return}
  if(confirmK!==k||performance.now()>confirmT){confirmK=k;confirmT=performance.now()+4000;shopPaint();setTimeout(shopPaint,4100);return}
  confirmK='';prefs.bank-=price;prefs.owned.push(k);prefs.model=k;prefs.models[0]=k;$('model').value=k;prefs.updated=Date.now();save();update()
- notice('You bought the '+autos[k].name+'!');events('bought',{})
+ refreshBuild(k);notice('You bought the '+autos[k].name+'!');events('bought',{})
 }
 function setup(){
  $('stars').innerHTML='<svg><use href="#star"/></svg>'.repeat(6)
@@ -886,6 +918,10 @@ function localAction(use){
  if(net.role||g.players.length!==1)return notice('City jobs · Solo only')
  if(g.midnight||g.tour)return notice('Exit your tour or race first')
  if(!running){init();launch()}
+ if(use&&inBay(g.p)&&!g.life.job){
+  if(g.p.v>3)return notice('Stop inside the garage')
+  events('dealership',{});return
+ }
  if(use)useStop(g);else browse(g)
 }
 $('localNext').onclick=()=>localAction(false)
@@ -904,7 +940,10 @@ function hud(){
   smash.style.setProperty('--time',Math.max(0,(streak.until-g.t)/5).toFixed(3))
  }
  const local=$('localGuide')
- const message=net.role||g.players.length!==1||g.tour||g.midnight||g.end||document.body.classList.contains('quiet')&&!g.life.job&&g.life.index<0?'':lifeHint(g)
+ const find=g.cars.find(a=>a.find&&!owns(a.model)&&a.hp>0&&Math.hypot(a.x-p.x,a.y-p.y)<16)
+ const bayMessage=inBay(p)?(p.v>3?'West Motors · Stop inside':p.find&&!owns(p.model)?'West Motors · Y Restore '+p.p.name:'West Motors · Y Customize'):
+  find===p?'Bring '+p.p.name+' inside West Motors':find?'Rare '+find.p.name+' · Get in on foot':''
+ const message=net.role||g.players.length!==1||g.tour||g.midnight||g.end||document.body.classList.contains('quiet')&&!g.life.job&&g.life.index<0?'':(!g.life.job&&bayMessage)||lifeHint(g)
  local.hidden=!message
  if(message){
   put('localText',message)
@@ -1106,6 +1145,25 @@ function wastedEnd(again){
  if(again){if(!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);prefs.updated=Date.now();save()}newWorld()}
  else pause()
 }
+function applyGarage(){
+ if(g.players.length!==1||net.role)return
+ const a=g.players[0].car
+ if(a&&owns(a.model)&&prefs.stats.builds?.[a.model])install(a,prefs.stats.builds[a.model])
+}
+const refreshBuild=workshop(prefs,g,k=>{
+ prefs.updated=Date.now()
+ if(g.p?.model===k)applyGarage()
+ save();shopPaint();dirty=true
+})
+$('pinBay').onclick=()=>{
+ if(net.role||g.players.length!==1||g.tour||g.midnight||g.life.job||g.end){
+  $('buildHelp').textContent='Start a solo drive and finish your current activity to route here.'
+  return
+ }
+ pinBay();menu.close();launch();volume();last=performance.now()
+ notice('West Motors · Drive inside and stop')
+}
+applyGarage()
 setup()
 // your progress in the cloud (city/cloud.js) - not in the tests (?nocloud), which mustn't write to it
 if(!new URLSearchParams(location.search).has('nocloud')&&!navigator.webdriver)cloud.start({merge:mergeCloud,joined:joinAccount,left:guestAgain,changed:()=>{if(menu.open)shopPaint()}})
