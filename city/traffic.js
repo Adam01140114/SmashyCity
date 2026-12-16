@@ -101,7 +101,7 @@ export class Traffic{
   return false
  }
  route(a){
-  a.curve=null
+  a.pass=null;a.indicator=0;a.curve=null
   a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
   const [dx,dy]=dirs[a.dir];a.node=node(a.x,a.y)
   if(dx*(a.node.x-a.x)+dy*(a.node.y-a.y)<2.5){a.node.x+=dx*B;a.node.y+=dy*B}
@@ -122,7 +122,7 @@ export class Traffic{
    else{a.state='Cruising';return k.ax==='y'?{x:k.lane,y:a.y+k.d*40,speed:a.preferred*1.7}:{x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
   }
   const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))
-  if(dist<(rb?18:8)&&!a.planned){
+  if(dist<18&&!a.planned){
    // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
    const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))&&!inner(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)
    const options=exits(w,n.x,n.y)
@@ -138,13 +138,18 @@ export class Traffic{
     return Math.hypot(ex-a.destination.x,ey-a.destination.y)+(blocked?120:0)
    }
    const best=options.filter(o=>o.dir!==(a.dir+2)%4).sort((a,b)=>cost(a)-cost(b))[0]
-   if(best?.curve&&!rb&&dist<8){
+   if(best?.curve&&!rb){
+    if(dist>=8)return {x:n.x+y*2.7,y:n.y-x*2.7,speed:10}
     a.curve=laneOf(best.path,[n.x,n.y]);a.coast=best.path.length>60
     return {x:a.curve[0][0],y:a.curve[0][1],speed:9}
    }
    let u=this.r(),want=(a.dir+(u<.18?1:u<.32?3:0))%4
    if(best?.dir!=null&&(u>.28||a.attempts))want=best.dir
    a.next=ok(want)?want:[a.dir,(a.dir+1)%4,(a.dir+3)%4].find(ok)??(a.dir+2)%4;a.planned=true
+  }
+  if(a.next!==a.dir&&a.planned){
+   a.indicator=(a.next-a.dir+4)%4===1?1:-1
+   a.blinkUntil=this.g.t+1.15
   }
   // a roundabout (roads.js): in to the right, round it anticlockwise, out where the road it wants leaves
   if(rb&&a.planned&&(a.rb||Math.hypot(a.x-n.x,a.y-n.y)<17)){
@@ -195,9 +200,53 @@ export class Traffic{
   }
   return {...target,speed:a.role==='Reserve'&&d<16?Math.max(6,p.v*.84):a.p.speed*a.nerve}
  }
+ // Plan in lane coordinates so steering into a gap doesn't move the target.
+ bypass(a,goal,others){
+  const {world:w,t}=this.g
+  if(a.hw||a.curve||a.rb||a.deck||a.stopUntil>t||a.state==='Waiting'){a.pass=null;return}
+  const [dx,dy]=dirs[a.dir],n=a.node
+  const along=b=>b.x*dx+b.y*dy,side=b=>(b.x-n.x)*dy-(b.y-n.y)*dx
+  const here=along(a),to=along(n)-here
+  const point=(f,l)=>({x:n.x+dx*(f-to)+dy*l,y:n.y+dy*(f-to)-dx*l})
+  if(a.pass&&(a.pass.dir!==a.dir||t>a.pass.until||here>a.pass.end+9))a.pass=null
+  if(!a.pass&&to>18&&to<B-5&&Math.abs(side(a)-2.7)<1.6){
+   let block,dist=21
+   for(const b of others){
+    const d=along(b)-here
+    if(b===a||!b.p||b.v>1||d<13||d>=dist||to-d<10||Math.abs(b.z-a.z)>2||Math.abs(side(b)-2.7)>a.r+b.r+.35)continue
+    if(b.state==='Waiting'||b.state==='Yielding'||b.state==='Queued')continue
+    block=b;dist=d
+   }
+   if(block){
+    const end=dist+(a.p.l+block.p.l)*.5+1
+    for(const sign of [-1,1]){
+     const lane=side(block)+sign*(a.r+block.r+1.55)
+     if(Math.abs(lane)>5.5)continue
+     const entry=point(Math.min(7,dist),lane),exit=point(end,lane)
+     if(![entry,exit,point(dist,lane)].every(p=>['road','bridge'].includes(w.surface(p.x,p.y)))||
+        !w.clear(a,entry,a.r)||!w.clear(entry,exit,a.r))continue
+     // Reserve space ahead and behind, including approaching cars on this level.
+     if(others.some(b=>{
+      if(b===a||b===block||Math.abs((b.z||0)-a.z)>2.5)return false
+      const f=along(b)-here,v=b.vx*dx+b.vy*dy,l=side(b)
+      return (Math.abs(l-lane)<a.r+b.r+.8||Math.abs(l-2.7)<a.r+b.r+.4&&f>dist)&&
+       f+Math.max(0,v)*1.6>-5&&f+Math.min(0,v)*3<end+7
+     }))continue
+     a.pass={id:block.id,dir:a.dir,sign,lane,end:here+end,until:t+6}
+     break
+    }
+   }
+  }
+  if(!a.pass)return
+  const p=a.pass,back=here>=p.end
+  Object.assign(goal,point(back?7:4,back?2.7:p.lane))
+  goal.speed=Math.min(goal.speed,back?10:7)
+  a.state=back?'Merging':'Passing'
+  a.indicator=back?-p.sign:p.sign;a.blinkUntil=t+.45
+ }
  decide(a){
   if(a.hp<=0)return
-  if(a.stuck>(a.state==='Waiting'||a.state==='Yielding'?8:1.25)){
+  if(a.stuck>(a.state==='Waiting'||a.state==='Yielding'||a.state==='Queued'?8:1.25)){
    a.stuck=0;a.attempts++;a.reverse=.76+this.r()*.5;a.escape=this.r()<.5?-1:1
    if(a.who==='traffic')this.route(a);else a.role=roles[(a.id+a.attempts)%5]
   }
@@ -210,6 +259,8 @@ export class Traffic{
    goal.y-=Math.sin(a.a)*lateral
    goal.speed=a.stopUntil-this.g.t>4&&a.delivery?4:0
   }
+  const others=this.g.cars.concat(this.g.players.filter(q=>q.walker&&!q.out).map(q=>q.walker))
+  if(!cop)this.bypass(a,goal,others)
   const angle=Math.atan2(goal.x-a.x,goal.y-a.y)-a.a,delta=Math.atan2(Math.sin(angle),Math.cos(angle))
   let speed=Math.min(goal.speed,Math.max(6,a.p.speed/(1+2.1*Math.abs(delta)))),turn=clamp(delta*1.8-a.omega*.21,-1,1)
   const scan=4.5+a.v*.56
@@ -221,23 +272,39 @@ export class Traffic{
   }
   let s=Math.sin(a.a),c=Math.cos(a.a)
   // (the crew on foot too: traffic slows for them; the police don't)
-  const others=this.g.cars.concat(this.g.players.filter(q=>q.walker&&!q.out).map(q=>q.walker))
   for(let b of others){
    if(a===b||cop&&b.who==='player')continue
    if(Math.abs((a.z||0)-(b.z||0))>2.8)continue
    let x=(b.x-a.x)*s+(b.y-a.y)*c,y=(b.x-a.x)*c-(b.y-a.y)*s
+   if(!cop){
+    if(a.pass&&a.pass.id===b.id&&b.v<1)continue
+    // Cross traffic arriving first gets the junction. Break ties by ID.
+    const across=b.vx*c-b.vy*s,forward=b.vx*s+b.vy*c
+    if(x>4&&x<22&&Math.abs(across)>3&&Math.abs(forward)<3&&y*across<0){
+     const arrival=-y/across,eta=x/Math.max(4,a.v)
+     if(arrival<2.2&&arrival>eta-1.05&&(arrival<eta-.15||arrival<eta+.15&&b.id<a.id)){
+      speed=Math.min(speed,Math.max(0,(x-5)*.78));a.state='Yielding'
+     }
+    }
+    if(x<.6||x>Math.max(21,10+a.v*1.5)||Math.abs(y)>a.r+b.r+.4)continue
+    const buffer=b.p&&b.v<1&&!['Waiting','Queued','Yielding'].includes(b.state)&&!a.pass?10:1.5
+    const room=x-(a.p.l+(b.p?.l||1))*.5-buffer
+    const limit=Math.max(0,Math.max(0,forward)+(room-a.v*.64)*1.25)
+    if(limit<speed){
+     speed=limit
+     a.state=b.state==='Waiting'||b.state==='Queued'||b.state==='Yielding'&&b.v<1?'Queued':'Yielding'
+    }
+    continue
+   }
    if(x<.6||x>scan+2||Math.abs(y)>a.r+b.r+.44)continue
    let rel=a.v-b.vx*s-b.vy*c
    if(rel<0&&x>5)continue
-   if(cop||b.v<2||a.stuck>.36){
-    let dir=Math.abs(y)>.25?-Math.sign(y):a.id%2?1:-1
-    const gap=tip(a,8,dir*.64)
-    const free=w.clear(a,gap,1)&&!others.some(o=>o!==a&&o!==b&&distance(o,gap)<4.5)
-    if(free&&(cop||['road','bridge'].includes(w.surface(gap.x,gap.y))))turn=dir*.94
-    else if(!cop){speed=Math.min(speed,Math.max(0,x-5));a.state='Yielding'}
-   }else{speed=Math.min(speed,Math.max(0,b.v+(x-8)*1.6));a.state='Yielding'}
+   const dir=Math.abs(y)>.25?-Math.sign(y):a.id%2?1:-1
+   const gap=tip(a,8,dir*.64)
+   if(w.clear(a,gap,1)&&!others.some(o=>o!==a&&o!==b&&distance(o,gap)<4.5))turn=dir*.94
    if(x<5&&rel>5)speed=Math.min(speed,4)
   }
+  if(!cop&&speed<.25&&a.forward<.35){a.ctrl={turn,gas:0,brake:1,lock:true};return}
   a.ctrl={turn,gas:clamp((speed-a.forward)*.47,0,1),brake:clamp((a.forward-speed)*.24,0,1),lock:true,hand:cop&&Math.abs(delta)>1.55&&a.v>12}
  }
  step(h){
@@ -270,7 +337,7 @@ export class Traffic{
    let a=g.cars[i]
    if(a.who==='player'||a.parked||a.who==='air'||a.who==='sea'||a.who==='ufo')continue     // (police helicopters: city/air.js; boats: sea.js)
    a.reverse-=h;a.think-=h
-   if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting'&&!(a.stopUntil>g.t))a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
+   if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting'&&a.state!=='Queued'&&!(a.stopUntil>g.t))a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
    if(a.think<=0){this.decide(a);a.think=a.react}
   }
  }

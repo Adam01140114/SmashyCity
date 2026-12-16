@@ -528,6 +528,25 @@ void main(){
      d.position.set(0,G.top+G.cab/2,-(G.front+.03));m.add(d);m.userData.crack=d}
     m.userData.crack.material.opacity=Math.min(1,.35+a.glass*.75)
    }
+   // Amber corner lenses flash in pairs during a delivery or breakdown.
+   if(a.who==='traffic'&&a.p.cls==='car'){
+    const hazard=a.stopUntil>g.t||a.hp<=0
+    const side=a.blinkUntil>g.t?a.indicator:0
+    if((hazard||side)&&!m.userData.signals){
+     const lens=new T.BoxGeometry(a.p.w*.14,.19,.09)
+     const amber=new T.MeshBasicMaterial({color:0xffad16})
+     m.userData.signals=[]
+     for(const end of [-1,1])for(const dir of [-1,1]){
+      const lamp=new T.Mesh(lens,amber)
+      lamp.position.set(dir*a.p.w*.4,a.p.kind==='truck'?.84:a.p.kind==='van'?.71:.65,end*(a.p.l*.5+.15))
+      m.add(lamp);m.userData.signals.push(lamp)
+     }
+    }
+    if(m.userData.signals){
+     const on=(g.t*1.45+a.id*.37)%1<.54
+     for(const lamp of m.userData.signals)lamp.visible=on&&(hazard||Math.sign(lamp.position.x)===side)
+    }
+   }
    // a police car's lights: red and blue in turn while it's driven (yours too, once you've stolen it)
    if(a.cop&&a.p.cls==='car'){
     if(!m.userData.beacon){const G=Model.glass(a),y=G.top+G.cab+.36,z=-(G.cy+.27),bx=new T.BoxGeometry(a.p.w*.38,.25,.42)
