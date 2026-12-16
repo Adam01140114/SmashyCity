@@ -36,6 +36,7 @@ export class Traffic{
   if(check&&!valid(g.world,g.cars,a)){this.failed++;return false}
   a.nerve=.77+r()*.22;a.react=.066+r()*.078;a.think=a.react*r();a.preferred=10+6*r()
   if(!cop&&g.night>.55)a.preferred*=k==='sport'?1.18:k==='van'?.82:.93
+  if(k==='bus'||k==='taxi'){a.paint=a.p.paint;a.preferred=k==='bus'?9:14;a.nextFare=g.t+5+a.id%11}
   a.role=cop?roles.find(role=>!this.cops.some(b=>b.role===role))||roles[a.id%5]:'Traffic'
   // (from two stars, some police cars carry a dog - foot.js lets it out when you're on foot)
   if(cop&&g.level>=2&&r()<.35)a.k9=true
@@ -64,7 +65,7 @@ export class Traffic{
    if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
-   const k=kind||['mini','pickup','sedan','van','sport','moto'][~~(r()*6)]
+   const k=kind||['mini','pickup','sedan','van','sport','moto','taxi','bus'][~~(r()*8)]
    let v=this.add(k,x,y,dir*Math.PI*.5,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v
   }
@@ -337,6 +338,12 @@ export class Traffic{
   for(let i=0;i<g.cars.length;i++){
    let a=g.cars[i]
    if(a.who==='player'||a.parked||a.who==='air'||a.who==='sea'||a.who==='ufo')continue     // (police helicopters: city/air.js; boats: sea.js)
+   if(a.nextFare<g.t&&a.hp>0&&a.v>4&&!a.pass&&!a.deck&&!a.curve&&!a.rb&&a.state==='Cruising'){
+    const mid=Math.max(Math.abs(a.x-nearest(a.x)),Math.abs(a.y-nearest(a.y)))
+    if(mid>17){
+     a.delivery=true;a.stopUntil=g.t+(a.model==='bus'?7:6);a.nextFare=g.t+23+a.id%9
+    }
+   }
    a.reverse-=h;a.think-=h
    if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting'&&a.state!=='Queued'&&!(a.stopUntil>g.t))a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
    if(a.think<=0){this.decide(a);a.think=a.react}

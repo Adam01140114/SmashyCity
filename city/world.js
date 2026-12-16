@@ -1,3 +1,4 @@
+import {west,districtLot,viaduct} from './living.js'
 import {preserve,ridgeI,foothills,trailX} from './outdoors.js'
 import {district,tutorial,skyBlock,bypass,region,mix} from './region.js'
 import {rng} from './physics.js'
@@ -27,6 +28,7 @@ export function zone(seed,i,j){
  if(bio==='military')return milZone(seed,i,j)
  if(bio==='medieval')return medZone(seed,i,j)
  if(preserve(seed,i,j))return j>=6?'Mountain':j===3?'Orchards':'Pine forest'
+ if(west(i,j))return 'West End'
  const nearby=district(seed,i,j)
  if(nearby)return nearby
  if(mod(i,9)===0)return 'Bluewater Bay'
@@ -206,15 +208,20 @@ const sizes={
  // the snow's
  cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,2.5,'wood'],sled:[1.7,.8,.5,'wood',1],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
- vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
+ shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!preserve(seed,i,j))roadsIn(seed,i,j,b);return b}
+export function generate(seed,i,j){if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
   return items[items.length-1]
+ }
+ if(west(i,j)){
+  const block=districtLot(seed,i,j,add)
+  if(!j)items.find(o=>o.type==='railPier').h=viaduct(seed,groundAt)-groundAt(seed,x+24,37)
+  return {x,y,i,j,id,zone:block.neighborhood||z,rural:false,items,...block,key:'west'+(block.site?.kind??block.theme),map:j?'#a0a9b8':'#dbb578',radar:j?'#586575':'#87634c'}
  }
  if(j<6&&preserve(seed,i,j)){
   foothills(seed,i,j,add,r)
@@ -599,6 +606,7 @@ export class World{
   if(z==='Breakwater')return bwSurface(this.seed,x,y,groundAt(this.seed,x,y))
   if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<6.6?'road':d<13?'sand':'water'}
   // (a town's roundabouts, avenues, crescents - roads.js)
+  if(ch?.site&&e>=6.6)return 'stone'
   if(ch?.trail&&Math.abs(ch.trail==='grove'?v-24:u-trailX(ch.j,v))<3.5)return 'gravel'
   if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast

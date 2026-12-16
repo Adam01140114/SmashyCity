@@ -1,3 +1,4 @@
+import {lifeHint,browse,useStop} from './living.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
 import {startTour} from './tours.js'
@@ -151,6 +152,15 @@ function mix(){
 }
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
 function events(kind,d){
+ if(kind==='dealership'){pause(true);return}
+ if(kind==='local'){
+  if(d.point!==undefined){
+   navs[0].clear()
+   if(d.point)navs[0].add(d.point.x,d.point.y,d.point.name||'Sprint gate')
+  }
+  if(d.text)notice(d.text)
+  return
+ }
  if(kind==='midnight'){
   navs[0].clear()
   if(d.gate)navs[0].add(...d.gate,g.race.name)
@@ -534,17 +544,22 @@ addEventListener('keydown',e=>{
  if(code==='KeyT'){init();gas=running?!gas:true;launch()}
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
+ else if(code==='KeyK'||code==='KeyY')localAction(code==='KeyY')
+ else if(['KeyL','KeyN','KeyO'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
  else if(code==='KeyL'){
+  g.life.index=-1
   if(net.role||g.players.length!==1)notice('Midnight Series · Solo only')
   else toggleSeries(g)
  }
  else if(code==='KeyO'){
+  g.life.index=-1
   if(g.midnight)toggleSeries(g)
   if(net.role)notice('Cloudcap Run is available offline')
   else if(g.tour?.id==='alpine'){g.tour=null;navs[0].clear();notice('Cloudcap Run off')}
   else startTour(g,'alpine')
  }
  else if(code==='KeyN'){
+  g.life.index=-1
   if(g.midnight)toggleSeries(g)
   if(net.role)notice('Sunset tour is available offline')
   else if(g.tour?.id==='coast'){g.tour=null;navs[0].clear();notice('Sunset tour off')}
@@ -843,12 +858,29 @@ function phud(el,q,v){
  const nv=navs[q.idx];set('strong',!g.midnight&&nv.target&&!q.out&&!q.down?(nv.next||'')+(nv.left>30?' · '+dist(nv.left):''):'')
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'
 }
+function localAction(use){
+ if(g.end||menu.open||mapDlg.open||crew.open)return
+ if(net.role||g.players.length!==1)return notice('City jobs · Solo only')
+ if(g.midnight||g.tour)return notice('Exit your tour or race first')
+ if(!running){init();launch()}
+ if(use)useStop(g);else browse(g)
+}
+$('localNext').onclick=()=>localAction(false)
+$('localUse').onclick=()=>localAction(true)
 function hud(){
  const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=splitScreen()
  // (free roam, quiet: no score, clock, cash, prompts or pop-ups - just your speed, the map and the route, the marker
  //  over your car: city.css body.quiet)
  document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise'&&!g.midnight)
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
+ const local=$('localGuide')
+ const message=net.role||g.players.length!==1||g.tour||g.midnight||g.end||document.body.classList.contains('quiet')&&!g.life.job&&g.life.index<0?'':lifeHint(g)
+ local.hidden=!message
+ if(message){
+  put('localText',message)
+  put('localNext',g.life.job?'K Cancel':'K Next')
+  $('localUse').hidden=!message.includes(' · Y ')
+ }
  const tach=$('tach')
  tach.hidden=walking||split||!p.driveGear||net.role==='guest'||document.body.classList.contains('quiet')
  if(!tach.hidden){
@@ -968,7 +1000,7 @@ function frame(now){
  {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||prefs,z==='Breakwater'||z==='The Sound');
   const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
   if(g.tour?.id==='alpine'||!g.tour&&prefs.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*.72)
-  g.night=sky.night;if(prefs.reduce)sky.flash=0;third.atmos(sky);setWet(sky.rain)}
+  g.hour=sky.hour;g.night=sky.night;if(prefs.reduce)sky.flash=0;third.atmos(sky);setWet(sky.rain)}
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
  for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}

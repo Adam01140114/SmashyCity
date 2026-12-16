@@ -1,3 +1,4 @@
+import {transit,streetLife} from './living.js'
 import {nightCrowd} from './nightlife.js'
 import {raceStep,paceCar} from './midnight.js'
 import {outdoors} from './outdoors.js'
@@ -48,6 +49,7 @@ export function streetStep(g,h){
   bwStep(g)
   recordsStep(g)
   if(g.midnight){raceStep(g);return}
+  if(g.life?.job)return
   const race=g.race
   for(const q of g.players){
     sprint(g,q)
@@ -117,6 +119,15 @@ export class Streets {
   draw(g,focus,sky){
     this.sky=sky||{};this.focus=focus
     this.count=0
+    transit(this,g,focus,ground)
+    for(const a of g.cars){
+      if(a.who!=='traffic'||!(a.nextFare>g.t)||a.v>1||a.stopUntil<=g.t||a.hp<=0||a.deck)continue
+      const side=Math.cos(a.a),back=Math.sin(a.a)
+      for(let k=0;k<(a.model==='bus'?3:1);k++){
+       const gap=2.2+Math.max(0,a.stopUntil-g.t-1)*.55
+       this.person(g,a.x+gap*side+k*back,a.y-gap*back+k*side,g.t*.23,a.id+k,.5)
+      }
+    }
     const t=g.t,seed=g.seed,race=g.race
     if(g.tour?.id==="alpine"){
       const {x,y}=g.tour.views[g.tour.i],h=ground(seed,x,y)
@@ -177,6 +188,7 @@ export class Streets {
       const x=b.x+24,y=b.y+24
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
+      streetLife(this,g,b,ground,n)
       if(b.falls||b.vines||b.trail||b.mtn?.summit)outdoors(this,g,b,ground)
       if(b.bw){
         for(const o of b.items){

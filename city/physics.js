@@ -3,6 +3,8 @@ export {smooth,clamp}
 export const step=1/120, tau=Math.PI*2, distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export function rng(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
 const types={
+bus:['Metro',2.55,7.45,3.7,24,7,14,1.6,8,.38,1.7,'#26bdae','van'],
+taxi:['Cab',2.14,4.49,1.5,35,12,20,2.45,9,.51,1.04,'#ffba19','sedan'],
 sport:['Comet',2.18,4.5,1.3,39,13,22,2.7,9,.25,1,'#ff5418','Top speed'],
 mini:['Pip',1.95,3.35,.86,32,14,25,3.35,11,.37,.82,'#ffdf32','Agile'],
 pickup:['Badger',2.34,4.86,2.2,33,10.2,18,2.25,8,.92,1.36,'#15b587','Off-road'],
@@ -78,6 +80,7 @@ export function move(a,cmd,ground,h=step){
    if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake)
    else acc=-p.accel*.75*cmd.brake*clamp(1+f/11,0,1)
   }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/p.speed)**2))
+  if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
   if(hb)acc=driver?acc*.65-Math.sign(f)*3.8:acc*.51-Math.sign(f)*5
   const drag=.56+.00165*f*f+(1-k)*Math.abs(f)*.65
   f+=acc*h*k;f-=Math.sign(f)*Math.min(Math.abs(f),drag*h)

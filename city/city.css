@@ -224,3 +224,6 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #tach.redline i:before{background:#ff6448}
 #bonus:has(~ #notice:not([hidden])){top:max(23%,calc(14% + 3.25rem))}
 @media(max-width:550px){#bonus:has(~ #notice:not([hidden])){top:calc(22% + 3.25rem)}}
+#localGuide:not([hidden]){position:absolute;top:30%;right:var(--edge);display:flex;gap:.45em;align-items:center;flex-wrap:wrap;justify-content:flex-end;background:#13243bf2;border:1px solid #ffbe4d80;border-radius:12px;max-width:min(82vw,20em);padding:.55em .68em;font:700 clamp(11px,1vw,15px) Inter,sans-serif;color:#fff;pointer-events:auto}
+#localText{flex:1 0 100%;text-align:right}
+#localGuide button{font:inherit;padding:.3em .56em;border-radius:6px;background:#ffce58;color:#17283c;min-height:0}

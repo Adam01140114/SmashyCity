@@ -132,6 +132,19 @@ export class Model{
   if(a.model==='thunder'){B(0,l*.27,top,w*.3,l*.2,.17,ink);B(0,l*.27,top+.13,w*.22,.06,.06,'#c9ced8');for(const j of [-1,1]){B(j*.21,l*.3,top+.005,.17,l*.38,.02,white);B(j*.21,cy,top+cab+.135,.17,length*.98,.02,white);B(j*.21,-l*.36,top+.005,.17,l*.26,.02,white)}}
   if(a.model==='hopper'){for(const j of [-1,1])for(const k of [-1,1])B(j*w*.43,cy+k*length*.46,top,.09,.09,cab+.24,'#2b2b35');for(const k of [-1,1])B(0,cy+k*length*.46,top+cab+.15,w*.9,.09,.09,'#2b2b35');B(0,l*.47,base+.24,w*.72,.12,.3,'#ffd23f');for(const j of [-1,1])B(j*w*.28,l*.5,base+.55,.2,.06,.14,'#fff6b0')}
   if(a.model==='phantom'){for(const j of [-1,1])B(j*w*.505,0,base+.3,.035,l*.82,.06,'#fff3c4');B(0,l*.5,base+.22,w*.62,.06,.2,'#fff3c4');B(0,cy,top+cab+.14,w*.18,length*.9,.02,'#fff3c4')}
+  if(a.model==='taxi'){
+   B(0,cy,top+cab+.13,1.05,.42,.35,'#fff2ab')
+   for(let n=-3;n<=3;n++)B(n*.13,cy-.22,top+cab+.19,.115,.03,.15,n%2?ink:white)
+  }
+  if(a.model==='bus'){
+   for(const d of [-1,1]){
+    B(d*w*.508,0,base+.35,.06,l*.95,.22,'#fff2bd')
+    for(let i=-2;i<=2;i++)B(d*w*.5,i*1.2,top+.14,.056,1.05,.91,'#244564')
+   }
+   B(0,0,top+cab+.12,1.65,3,.23,'#b8c8cb')
+   B(0,l*.46,top+.77,1.9,.09,.4,ink)
+   B(0,l*.47,top+.86,1.25,.09,.17,'#ffb12b')
+  }
   if(a.bare&&detail){
    // In the 3D camera either end can face us. Give the front its own nose.
    B(0,l*.5+.025,base+.14,w*.92,.09,.28,ink)
@@ -362,7 +375,40 @@ export function prop(m,o){
    }
   }
  }
- if(t==='beacon'){
+ if(t==='shuttered'){
+  B(0,0,0,w,l,h,'#8c6256')
+  B(0,0,h,w+.44,l+.4,.35,'#464652')
+  for(const d of [-1,1]){
+   B(d*4,-6.12,3,3,.18,2.44,ink)
+   for(let k=0;k<3;k++)B(d*4,-6.25,3.22+k*.72,3.4,.16,.37,'#bf8654')
+   B(d*6.8,-6.15,0,.23,.33,6.9,'#463939')
+  }
+  B(0,-6.1,0,4.4,.23,4.6,'#504958')
+  for(let k=0;k<8;k++)B(0,-6.25,.14+k*.54,4.32,.08,.07,'#282f40')
+  m.text('CLOSED',0,-6.34,3.62,.68,white,3.85)
+  // The painted fox marks the hidden loading yard.
+  const fox=['1000001','1100011','1111111','1211121','0113110','0033300']
+  for(let j=0;j<fox.length;j++)for(let k=0;k<7;k++){
+   const n=Number(fox[j][k])
+   if(n)B((k-3)*.66,6.11,4.7-j*.62,.67,.17,.65,[ink,'#ff7031',ink,white][n])
+  }
+  return
+ }else if(t==='directory'){
+  B(0,0,0,.34,.32,2.78,ink)
+  for(const col of [-1,1])B(0,0,3.44+col*.69,5.86,.35,.12,'#ffbb38')
+  B(0,0,2.78,5.75,.3,1.31,'#142a48')
+  m.text(o.label,0,-.17,3.45,.71,white,5.2)
+  m.text(o.label,0,.17,3.45,.71,white,5.2)
+  return
+ }else if(t==='railPier'){
+  B(0,0,0,w,l,h,'#717890');B(0,0,h-.65,3.4,4.2,.64,'#526273')
+  return
+ }else if(t==='premiumPump'){
+  B(0,0,0,w,l,h,'#d73943');B(0,0,1,w+.15,l+.12,.95,white)
+  B(0,-.58,1.27,.87,.08,.42,ink);B(0,-.64,1.37,.56,.04,.09,'#57ffe0')
+  B(0,0,2.25,1.38,1.18,.18,'#ffbd3d')
+  return
+ }else if(t==='beacon'){
   for(let i=0;i<5;i++){
    const side=5-i*.54
    B(0,0,i*2.65,side,side,2.65,i%2?'#e54737':'#fff3db')
