@@ -21,8 +21,14 @@ export function foothills(seed,i,j,add,r){
  const middle=i===ridgeI(seed)+1
  if(j===3){
   if(!middle){
-   add('barn',24,19);add('farmhouse',17,34);add('tower',36,32)
-   for(let k=0;k<4;k++)add('hay',34,12+k*2.3)
+   const east=i===ridgeI(seed)+2
+   add(east?'diner':'barn',east?31:24,19,0)
+   add('farmhouse',17,34);add('tower',36,32)
+   if(east){
+    const sign=add('directory',33,9,0);sign.label='FARM CAFE'
+    add('stall',14,14);add('lamp',39,9)
+   }else{add('gable',11,17);add('stall',34,29)}
+   for(let k=0;k<4;k++)add('hay',east?12:34,20+k*2.3)
   }else{
    for(const x of [11,15,19,29,33,37])for(let k=0;k<5;k++)add('shrub',x,12+k*6)
    for(const x of [20,28])add('banner',x,8)

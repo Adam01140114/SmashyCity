@@ -375,6 +375,13 @@ export class Third{
     z=hi
    }
    m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o)
+   if(o.type==='tideSign'){
+    for(const side of [-1,1])for(const d of [-1,1]){
+     m.pose(d*Math.PI/2)
+     m.text(side<0?'TIDEPOOL':'HIGH SPAN',-d*side*3.7,-.27,o.top+6.24,.97,'#ffffff',6.5)
+    }
+    m.pose(0)
+   }
    if(!o.wreck)facade(lights,o,z)
   }
   if(lights.P.length)group.add(new T.Mesh(lights.geometry(),this.neon))

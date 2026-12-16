@@ -1,3 +1,4 @@
+import {channel} from './roadtrip.js'
 import {blockLife,incidentArt} from './neighborhood.js'
 import {duel,elevation,gateAngle} from './underground.js'
 import {transit,streetLife} from './living.js'
@@ -49,6 +50,7 @@ function sprint(g,q){
 export function streetStep(g,h){
   if(g.end)return
   bwStep(g)
+  if(g.tour?.id==='trip')return
   recordsStep(g)
   if(g.midnight){g.race.ug?duel(g,h):raceStep(g);return}
   if(!g.tour&&!g.life?.job&&g.players.length===1&&!g.race.index&&g.players[0].car){
@@ -156,12 +158,30 @@ export class Streets {
       }
     }
     const t=g.t,seed=g.seed,race=g.race
+    if(focus.deck?.sound){
+     const Y=channel(seed)
+     for(const side of [-1,1]){
+      const x=24+side*284
+      if(Math.abs(focus.x-x)>125)continue
+      // A dotted diagonal across the shared apron leads to the scenic exit.
+      for(let i=-4;i<=4;i++){
+       this.box(x+i*5*side,Y-6.5+i*1.6,8.12,2.6,.34,.06,0x64efef,side*.31)
+      }
+     }
+    }
+    if(g.tour?.id==='trip'){
+     const v=g.tour.views[g.tour.i],{x,y}=v
+     if(!v.deck&&Math.hypot(x-focus.x,y-focus.y)<130){
+      const z=ground(seed,x,y)+4.2+Math.sin(t*3)*.22
+      for(let k=0;k<4;k++)this.box(x,y,z+k*.38,.45+k*.6,.45+k*.6,.3,k%2?0xfff8cd:0xff9f21,t*.85)
+     }
+    }
     if(g.tour?.id==="alpine"){
       const {x,y}=g.tour.views[g.tour.i],h=ground(seed,x,y)
       for(const side of [-1,1])for(let j=0;j<4;j++)this.box(x+side*(1.8-j*.5),y,h+5-j*.4+.25*Math.sin(t*4),.58,.58,.46,0xffb52e)
     }
     const run=g.skyRun
-    for(const y of g.midnight?[]:run.index?[skyGate(run)]:[68,412]){
+    for(const y of g.midnight||g.tour?.id==='trip'?[]:run.index?[skyGate(run)]:[68,412]){
       const x=skyX(seed,y)
       if(Math.hypot(focus.x-x,focus.y-y)>155)continue
       const z=skyHeight(seed,y)

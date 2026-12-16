@@ -880,7 +880,7 @@ export function prop(m,o){
   // a stretch of elevated road (roads.js): its slab (sloping from one end's height to the other's), concrete sides,
   // lane markings - drawn along its axis (ax), heights above the ground under its middle (o.g)
   const X=o.ax==='x',len=X?w:l,wd=X?l:w,t0=o.a0-o.g,t1=o.a1-o.g,T=q=>t0+(t1-t0)*(q/len+.5)
-  const P=(c,...q)=>{const r=[];for(let i=0;i<q.length;i+=3)r.push(...(X?[q[i+1],q[i],q[i+2]]:[q[i]+(o.shear||0)*q[i+1]/len,q[i+1],q[i+2]]));m.poly(c,...r)}
+  const P=(c,...q)=>{const r=[];for(let i=0;i<q.length;i+=3)r.push(...(X?[q[i+1],q[i]+(o.shiftY||0)*q[i+1]/len,q[i+2]]:[q[i]+(o.shear||0)*q[i+1]/len,q[i+1],q[i+2]]));m.poly(c,...r)}
   const a=-len/2,e=len/2
   // (a pier's deck - breakwater.js: planks on piles over the water)
   if(o.pier){
@@ -918,10 +918,20 @@ export function prop(m,o){
   }
   for(const d of [3,14])B(0,0,h-d,17.4,1.7,1.4,'#e65936')
   B(0,0,o.top-1.5,18,2,1.1,'#973b2f')
+ }else if(t==='tideSign'){
+  for(const side of [-1,1]){
+   B(0,side*7.6,o.top,.32,.32,6.6,'#425366')
+   B(0,side*3.7,o.top+5.4,.45,7.2,1.9,side<0?'#068988':'#bd6626')
+   for(const d of [-1,1])B(d*.24,side*3.7,o.top+6.82,.04,6.9,.14,white)
+  }
+  B(0,0,o.top+5.1,.48,15.6,.26,'#374054')
+ }else if(t==='reflector'){
+  B(0,0,h-.62,.23,.23,.62,ink)
+  B(0,0,h-.21,.29,.29,.23,o.low?'#55fff2':'#ffca43')
  }else if(t==='guard'){
   // a railing (or a ramp's side wall, down to the ground): concrete, a lighter top
   if(o.sky){if(!o.z0&&o.top>1)B(0,0,0,w,l,o.top-.4,'#aca9a0');return}
-  const z0=o.z0||0;B(0,0,z0,w,l,h-z0-.12,'#c3beb2');B(0,0,h-.12,w+.04,l+.04,.12,o.sky?'#f88141':'#e2ded4')
+  const z0=o.z0||0;B(0,0,z0,w,l,h-z0-.12,'#c3beb2');B(0,0,h-.12,w+.04,l+.04,.12,o.sound?(o.low?'#10b9c5':'#ffae32'):o.sky?'#f88141':'#e2ded4')
  }else if(t==='pier'){
   // two columns and a cap beam under a deck
   if(o.ax==='x'){const c=l>11?4.6:3.6;for(const y of [-c,c])B(0,y,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,1.7,l,1.1,'#a19c90')}

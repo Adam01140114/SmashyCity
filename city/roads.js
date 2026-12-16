@@ -82,7 +82,7 @@ export const deckAt=(o,x,y)=>o.a0+(o.a1-o.a0)*Math.min(1,Math.max(0,o.ax==='x'?(
 export function deckFloor(near,a,G,step=.7){
  let f=-Infinity,deck=null;const z=a.z||0
  for(const o of near){
-  if(o.type!=='span'||o.gone||Math.abs(a.x-o.x-(o.shear||0)*(a.y-o.y)/o.l)>o.w/2||Math.abs(a.y-o.y)>o.l/2)continue
+  if(o.type!=='span'||o.gone||Math.abs(a.x-o.x-(o.shear||0)*(a.y-o.y)/o.l)>o.w/2||Math.abs(a.y-o.y-(o.shiftY||0)*(a.x-o.x)/o.w)>o.l/2)continue
   const s=deckAt(o,a.x,a.y)-G
   if(s<=z+step&&s>=z-3&&s>f){f=s;deck=o}
  }

@@ -389,7 +389,7 @@ export class Getaway{
   if(this.chain<=0)this.combo=1
   const near=this.players.filter(q=>!q.out).map(q=>q.car||q.walker)
   // (as far out as the views see: viewReach, metres - third.js; 3 chunks at least, 7 at most)
-  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region;if(this.region==='Breakwater')this.region=stretch(w.seed,p.x,p.y)||this.region
+  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=p.deck?.sound?(p.deck.low?'Tidepool Drive':'Twin Tides Bridge'):p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region;if(this.region==='Breakwater')this.region=stretch(w.seed,p.x,p.y)||this.region
   this.parkTick()
   this.traffic.step(h)
   for(const q of this.players){
@@ -518,6 +518,9 @@ export class Getaway{
   }
   // a wrecked car: you climb out of it, hurt; a car sinking in deep water: you swim for it
   for(const q of this.players)if(!q.out&&q.car&&(q.car.hp<=0&&q.car.z<.3||q.car.wet>1.12))this.eject(q,true)
+  if(p.deck?.sound&&p.deck.low&&Math.abs(p.x-24)<18&&!this.found.has('tidepool')){
+   this.found.add('tidepool');this.coins+=35;this.award(900,'Secret · Tidepool Drive · $35')
+  }
   lifeStep(this)
   streetStep(this,h)
   if(this.tour)tourStep(this)

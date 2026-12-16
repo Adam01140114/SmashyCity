@@ -4,6 +4,7 @@ import {biomeAt as climateAt} from './world.js'
 import {toggleUnderground} from './underground.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
+import {tripHint} from './roadtrip.js'
 import {startTour} from './tours.js'
 import {roadCard} from './records.js'
 import {City,POVS} from './scene.js'
@@ -177,7 +178,7 @@ function events(kind,d){
  }
  if(kind==='tour'){
   const nav=navs[0]
-  if(d.done){nav.clear();notice(d.tour.name+' complete · $50')}
+  if(d.done){nav.clear();notice(d.tour.name+' complete · $'+d.prize)}
   else{
    nav.add(d.next.x,d.next.y,d.next.name)
    notice(d.tour.name+' · '+(d.tour.i+1)+'/'+d.tour.views.length+' · '+d.next.name)
@@ -554,7 +555,16 @@ addEventListener('keydown',e=>{
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
  else if(code==='KeyK'||code==='KeyY')localAction(code==='KeyY')
- else if(['KeyL','KeyN','KeyO','KeyU'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
+ else if(['KeyL','KeyN','KeyO','KeyU','KeyV'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
+ else if(code==='KeyV'){
+  if(net.role||g.players.length!==1)return notice('Road trip · Solo only')
+  if(!running){init();launch()}
+  if(g.end)return
+  g.life.index=-1
+  if(g.midnight)toggleSeries(g)
+  if(g.tour?.id==='trip'){g.tour=null;navs[0].clear();notice('Road trip off')}
+  else{g.skyRun.index=0;g.race.index=0;g.race.driver=null;startTour(g,'trip')}
+ }
  else if(code==='KeyU'){
   if(net.role||g.players.length!==1)notice('Underground · Solo only')
   else if(running&&!g.end&&!menu.open)toggleUnderground(g)
@@ -913,7 +923,10 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- if(g.midnight&&!walking&&!g.end){
+ if(g.tour?.id==='trip'&&!g.end){
+  card.hidden=false
+  put('circuit',walking?'Return to your ride · V to exit':tripHint(g,p))
+ }else if(g.midnight&&!walking&&!g.end){
   const r=g.race
   card.hidden=false
   if(r.ug){

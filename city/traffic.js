@@ -1,3 +1,4 @@
+import {crossing} from './roadtrip.js'
 import {car,clamp,distance,rng,units} from './physics.js'
 import {skyX} from './region.js'
 import {exits} from './routes.js'
@@ -74,16 +75,16 @@ export class Traffic{
  // a car in a lane of a deck 60-100 m from p (roads.js): keeping right, coming toward p if it's the police
  onDeck(p,kind){
   const g=this.g,w=g.world,r=this.r,spans=[]
-  for(const b of w.chunks.values())for(const o of b.items)if(o.type==='span'&&(o.ax==='y'?o.w>12:o.l>9)){const d=Math.hypot(o.x-p.x,o.y-p.y);if(d>(g.t===0?50:kind?96:116)&&d<176)spans.push(o)}
+  for(const b of w.chunks.values())for(const o of b.items)if(o.type==='span'&&!(o.sound&&o.low)&&(o.ax==='y'?o.w>12:o.l>9)){const d=Math.hypot(o.x-p.x,o.y-p.y);if(d>(g.t===0?50:kind?96:116)&&d<176)spans.push(o)}
   for(let n=0;n<6&&spans.length;n++){
    const o=spans[~~(r()*spans.length)],Y=o.ax==='y',along=(r()-.5)*(Y?o.l:o.w)*.8
    let d=r()<.5?1:-1
    if(kind)d=Y?Math.sign(p.y-(o.y+along))||1:Math.sign(p.x-(o.x+along))||1
-   const lane=o.sky?skyX(w.seed,o.y+along)+d*3.3:Y?o.x+d*(r()<.5?2.1:5.7):o.y-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
+   const lane=o.sky?skyX(w.seed,o.y+along)+d*3.3:Y?o.x+d*(r()<.5?2.1:5.7):o.y+(o.shiftY||0)*along/o.w-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
    const z=deckAt(o,x,y)-groundAt(w.seed,x,y),k=kind||['mini','pickup','sedan','van','sport'][~~(r()*5)]
    if(z<.5||g.bodies.some(b=>Math.hypot(x-b.x,y-b.y)<(g.t===0?60:kind?90:110))||g.cars.some(a=>Math.hypot(a.x-x,a.y-y)<10&&Math.abs(a.z-z)<2))continue
    const a=this.add(k,x,y,Y?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2),kind?18:14,kind?null:colors[~~(r()*colors.length)])
-   a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane,sky:o.sky}
+   a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane,sky:o.sky,sound:o.sound,low:o.low}
    return a
   }
   return false
@@ -120,6 +121,10 @@ export class Traffic{
   if(a.hw){
    const k=a.hw
    if(!a.deck&&a.z<.3){a.hw=null;this.route(a)}
+   else if(k.sound){
+    const x=a.x+k.d*12
+    return {x,y:crossing(this.g.seed,x).y-k.d*2.65,speed:24}
+   }
    else if(k.sky){const y=a.y+k.d*13;return {x:skyX(this.g.seed,y)+k.d*3.3,y,speed:18}}
    else{a.state='Cruising';return k.ax==='y'?{x:k.lane,y:a.y+k.d*40,speed:a.preferred*1.7}:{x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
   }

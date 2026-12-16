@@ -5,6 +5,7 @@
 //    cross street), recomputed as you go.
 //  - MapScreen: the whole map (the world generated ahead of time, pure: world.js generate), drag to look about,
 //    wheel or the buttons to zoom, tap to drop a pin, tap it to take it away - one at a time (a new pin moves it); your friend's pin follows them.
+import {tripLine} from './roadtrip.js'
 import {generate,B} from './world.js'
 import {U,V} from './models.js'
 const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
@@ -42,6 +43,14 @@ export class Nav{
   const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
   // The forest trail and the switchbacks are off the street grid.
   const trip=g.tour,stop=trip?.views[trip.i]
+  if(trip?.id==='trip'&&stop&&T.label===stop.name){
+   const line=tripLine(g.seed,trip,body)
+   if(line){
+    this.route=line;this.next=stop.name;this.left=0
+    for(let i=1;i<line.length;i++)this.left+=hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
+    return null
+   }
+  }
   if(trip?.id==='alpine'&&stop&&T.label===stop.name&&T.x===stop.x&&T.y===stop.y){
    const X=ridgeI(g.seed)*48,k=trip.i
    if(k>0||d<42){

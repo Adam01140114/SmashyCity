@@ -1,3 +1,4 @@
+import {soundRoad} from './roadtrip.js'
 import {west,districtLot,viaduct} from './living.js'
 import {preserve,ridgeI,foothills,trailX} from './outdoors.js'
 import {district,tutorial,skyBlock,bypass,region,mix} from './region.js'
@@ -258,7 +259,9 @@ function make(seed,i,j){
   const at=(side,t,d)=>side==='w'?[d,t]:side==='e'?[48-d,t]:[t,d]
   for(const side of sides)for(let n=0;n<4;n++){const [u,v]=at(side,8+n*10.5+r()*2.5,9.6+r()*1.6);add(r()<.6?'palm':'umbrella',u,v,n%4)}
   if(!sides.length&&r()<.3)park(r()<.7?'boat':'jetski',9+r()*30,9+r()*30,r()*Math.PI*2)
-  return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,ocean:true},key:'Ocean'+ci+cj}
+  const b={x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,ocean:true},key:'Ocean'+ci+cj}
+  soundRoad(seed,b)
+  return b
  }
  if(z==='Open ocean'){
   // the shore round the edge (like a lake's: ground.js draws both), or open water
@@ -561,7 +564,8 @@ export class World{
  constructor(seed){this.seed=seed;this.chunks=new Map;this.grid=new Map;this.changes=new Map;this.dirty=[];this.generated=0;this.stream(0,-12)}
  at(x,y){return this.chunks.get(floor(x/B)+','+floor(y/B))}
  place(o,remove=false){
-  for(let u=floor((o.x-o.w/2)/9);u<=floor((o.x+o.w/2)/9);u++)for(let v=floor((o.y-o.l/2)/9);v<=floor((o.y+o.l/2)/9);v++){
+  const pad=Math.abs(o.shiftY||0)/2
+  for(let u=floor((o.x-o.w/2)/9);u<=floor((o.x+o.w/2)/9);u++)for(let v=floor((o.y-o.l/2-pad)/9);v<=floor((o.y+o.l/2+pad)/9);v++){
    let k=u*1000003+v,b=this.grid.get(k)
    if(remove){b?.delete(o);if(!b?.size)this.grid.delete(k)}
    else if(b)b.add(o);else this.grid.set(k,new Set([o]))
