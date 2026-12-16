@@ -34,6 +34,15 @@ export function facade(m,o,z){
   }
  }
  if(shop){
+  // Perimeter light around each entrance and a projecting double-sided sign.
+  const signX=w*.34,signY=-l*.5-.86
+  for(const k of [-1,1]){
+   m.box(k*.98,-l*.5-.24,.36,.07,.08,2.42,neon)
+   m.box(signX,signY+k*.57,2.93,.12,.08,1.04,neon)
+   m.box(signX,signY,3.45+k*.49,.12,1.22,.07,neon)
+   for(let i=0;i<3;i++)m.box(signX+k*.075,signY-.26+i*.26,3.18,.05,.12,.36+i*.11,'#fff0a9')
+  }
+  m.box(0,-l*.5-.24,2.74,2.02,.09,.08,neon)
   for(const side of [-1,1]){
    m.box(0,side*(l/2+.16),4.35,w,.12,.17,neon)
    m.box(side*(w/2+.16),0,4.35,.12,l,.17,neon)

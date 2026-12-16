@@ -1,3 +1,4 @@
+import {verge} from './finish.js'
 import {blockArt,wildlife,emergencyArt} from './rhythm.js'
 import {channel} from './roadtrip.js'
 import {blockLife,incidentArt} from './neighborhood.js'
@@ -269,6 +270,7 @@ export class Streets {
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
+      verge(this,g,b,n,d,ground)
       if(d<132&&this.count<3900){
        if(b.rural)wildlife(this,g,b,n,ground,focus)
        else blockArt(this,g,b,ground,focus)

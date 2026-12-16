@@ -36,7 +36,7 @@ const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- crashSlow:false,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
+ crashSlow:false,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
@@ -533,7 +533,7 @@ function setup(){
   btn.dataset.k=k;btn.onclick=()=>shopPress(k,btn)
   $('cars').append(btn)
  }
- for(let k of ['crashSlow','reduce','detail','classic2d','music','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
+ for(let k of ['crashSlow','reduce','detail','graphics','classic2d','music','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
   const el=$(k),box=el.type==='checkbox',number=['range','number'].includes(el.type)
   el[box?'checked':'value']=prefs[k]
   el.onchange=()=>{
@@ -1144,7 +1144,7 @@ function frame(now){
    ['Ash plains','Lava fields'].includes(z)?'volcano':z==='Dry lake'?'desert':
    climateAt(g.seed,Math.floor(me.x/48),Math.floor(me.y/48))
   sky.air=atmosphere(sky,region,third.st?.air)
-  sky.reduce=prefs.reduce
+  sky.reduce=prefs.reduce;sky.graphics=prefs.graphics
   g.hour=sky.hour;g.night=sky.night;if(prefs.reduce)sky.flash=0;third.atmos(sky);setWet(sky.rain)}
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)

@@ -3,18 +3,26 @@
 import {zone,landmark,mod} from './world.js'
 import {height} from './terrain.js'
 import {mix} from './region.js'
+import {sunlight} from './finish.js'
 const T=window.THREE
 const color=hex=>new T.Color(hex).convertSRGBToLinear()
 const tau=2*Math.PI
 function skyline(seed){
  const group=new T.Group()
  const dome=new T.Mesh(new T.SphereGeometry(960,48,24),new T.ShaderMaterial({
-  side:T.BackSide,depthWrite:false,uniforms:{night:{value:0},cloud:{value:0},flash:{value:0},haze:{value:new T.Vector3},gold:{value:0},sunY:{value:1},clock:{value:0}},
+  side:T.BackSide,depthWrite:false,uniforms:{sunDir:{value:new T.Vector3},detail:{value:1},night:{value:0},cloud:{value:0},flash:{value:0},haze:{value:new T.Vector3},gold:{value:0},sunY:{value:1},clock:{value:0}},
   vertexShader:`varying vec3 ray;
    void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec3 ray;
    uniform float night,cloud,flash,gold,sunY,clock;
-   uniform vec3 haze;
+   uniform vec3 haze,sunDir;
+   uniform float detail;
+   float noise2d(vec2 p){
+    vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    float k=dot(i,vec2(43.,157.));
+    vec4 h=fract(sin(k+vec4(0.,43.,157.,200.))*4375.);
+    return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+   }
    void main(){
     vec3 d=normalize(ray);
     float up=smoothstep(0.,.64,d.y);
@@ -23,19 +31,32 @@ function skyline(seed){
     vec3 sunset=mix(vec3(1.,.69,.28),vec3(.88,.34,.37),smoothstep(.12,.39,d.y));
     sunset=mix(sunset,vec3(.17,.14,.38),smoothstep(.32,.78,d.y));
     sky=mix(sky,sunset,gold);
-    float sun=clamp(dot(d,normalize(vec3(-.28,sunY,-.96))),0.,1.);
+    float sun=clamp(dot(d,normalize(sunDir)),0.,1.);
     sky=mix(sky,vec3(.26,.34,.43)+.12*up,cloud*.85);
     sky+=(1.-cloud)*(vec3(.48,.33,.15)*pow(sun,30.)+vec3(1.,.97,.85)*smoothstep(.998,.9987,sun));
     // Long banks of broken high cloud above the block-shaped cumulus layer.
     vec2 p=d.xz/max(.09,d.y)*1.6+vec2(clock*.014,clock*.004);
     float wisps=sin(p.y*4.+sin(p.x*1.7))+sin(p.x*.9+p.y*2.)+.25*sin(p.y*29.+sin(p.x*8.));
     sky=mix(sky,mix(vec3(1.,.93,.84),vec3(.38,.42,.49),cloud),smoothstep(.9,2.1,wisps)*smoothstep(.1,.28,d.y)*.27);
+    if(detail>.5&&d.y>.025){
+     vec2 flow=d.xz/(.15+d.y)*1.35+vec2(clock*.009,0.);
+     float field=noise2d(flow)*.62+noise2d(flow*2.4)*.27+noise2d(flow*5.)*.11;
+     if(detail>1.5)field+=.045*(noise2d(flow*12.)-.5);
+     float density=smoothstep(.48-.17*cloud,.64-.13*cloud,field);
+     float edge=smoothstep(.46,.58,field)*(1.-smoothstep(.58,.67,field));
+     vec3 shadow=mix(vec3(.46,.59,.74),vec3(.19,.24,.36),cloud);
+     vec3 lit=mix(vec3(1.,.99,.93),vec3(1.,.57,.26),gold);
+     vec3 bank=mix(shadow,lit,clamp(.26+edge*.56+d.y*.44-cloud*.36,0.,1.));
+     bank+=edge*pow(sun,8.)*vec3(.57,.32,.18);
+     sky=mix(sky,bank,density*smoothstep(.025,.14,d.y)*.86);
+    }
     float moon=dot(d,normalize(vec3(.37,.24,-1.)));
     vec2 uv=vec2(atan(d.x,d.z),d.y)*120.;
     float star=step(.987,fract(sin(dot(floor(uv),vec2(12.9898,78.233)))*43758.54));
     star*=1.-smoothstep(.04,.17,length(fract(uv)-.5));
     vec3 dusk=mix(vec3(.32,.19,.46),vec3(.009,.017,.086),pow(up,.62));
     dusk+=vec3(.5,.76,1.)*max(0.,pow(max(0.,moon),165.)*.63+smoothstep(.9985,.9988,moon)*3.+star*2.*up)*(1.-cloud*.87);
+    dusk+=vec3(.14,.18,.26)*smoothstep(.12,.8,wisps)*smoothstep(.04,.24,d.y)*(.22+.55*cloud);
     float fork=.19+.12*d.y+.014*sin(73.*d.y)+.005*sin(182.*d.y);
     float bolt=(1.-smoothstep(0.,.006,abs(d.x-fork)))*step(.04,d.y)*step(d.y,.52);
     sky=mix(sky,dusk,night)+vec3(3.)*flash*bolt+flash*vec3(.46,.58,.9);
@@ -149,6 +170,8 @@ export class Horizon{
   this.prepare(seed,cam,chunks,world)
   const n=st.night||0,u=this.sky.children[0].material.uniforms
   const {gold,cover,haze,sunHeight}=st.air
+  u.sunDir.value.fromArray(sunlight(st.hour))
+  u.detail.value=st.graphics==='low'?0:st.graphics==='high'?2:1
   u.haze.value.fromArray(haze);u.gold.value=gold;u.sunY.value=sunHeight
   u.clock.value=st.reduce?0:st.time
   u.night.value=n;u.cloud.value=cover;u.flash.value=st.flash||0

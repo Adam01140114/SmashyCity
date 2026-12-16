@@ -24,6 +24,7 @@ import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
 import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
+import {reflection,coat,common,roadLight,lighting} from './finish.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
 const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')==='debug'
@@ -114,6 +115,10 @@ export class Third{
   // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
   // (the 2D view fades tall sprites in front of you the same way)
   this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
+  this.env=reflection(T)
+  Object.assign(this.cut,this.env.uniforms)
+  this.coated=this.flat.clone()
+  if(this.gl.capabilities.isWebGL2)coat(this.coated,this.cut)
   this.itemMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   // (the ground too: a hillside, a mountain over a tunnel - mountain.js - between you and the camera)
   // (the ground only where it rises well over you - uLift 2.5 m - not the ground you're driving on or just over)
@@ -125,11 +130,13 @@ export class Third{
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;')
     .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+    ${common}
     uniform vec3 uBeam;
     uniform vec2 uAxis;
     uniform float uLight,uWet,uMist,uWind,uGold,uCover;
     uniform vec3 uHaze;`)
     .replace('#include <encodings_fragment>',`
+     ${this.gl.capabilities.isWebGL2?lighting:''}
      vec2 drift=vWorld.xz*.032+vec2(uWind*.33,uWind*.08);
      float shade=smoothstep(.24,1.62,sin(drift.x+sin(drift.y))+sin(drift.y*1.36));
      gl_FragColor.rgb*=1.-shade*(.075+.12*uCover);
@@ -142,7 +149,8 @@ export class Third{
      beam*=1.-smoothstep(1.5,3.+.11*max(0.,ahead),abs(rel.y+.6));
      gl_FragColor.rgb+=uLight*beam*vec3(1.,.91,.64)*(.31+gl_FragColor.rgb*.85);
      ${lift>0?`
-     if(uWet>.01){
+     ${roadLight}
+     if(uWet>.01&&asphalt>.04&&uTier>.5){
       vec2 p=vWorld.xz;
       float pools=sin(p.x*1.7+sin(p.y*1.2))+sin(p.y*.79+p.x*.56)+.34*sin(p.x*4.7+p.y*2.);
       float puddle=smoothstep(1.18,1.5,pools)*uWet;
@@ -184,7 +192,7 @@ export class Third{
   this.cut.uGold.value=st.air.gold;this.cut.uCover.value=st.air.cover;this.cut.uHaze.value.fromArray(st.air.haze)
   // (each layer only there while it has something to show: blending a whole screen over the view every frame costs,
   //  plain noon nothing)
-  const rgb=st.grade.map(v=>Math.round(v*255)).join(',');if(this.gradeKey!==rgb){this.gradeKey=rgb;this.gradeEl.style.backgroundColor='rgb('+rgb+')';this.gradeEl.hidden=rgb==='255,255,255'}
+  const rgb=st.grade.map(v=>Math.round(Math.min(1,v*(1+st.night*(.14+.09*st.rain)))*255)).join(',');if(this.gradeKey!==rgb){this.gradeKey=rgb;this.gradeEl.style.backgroundColor='rgb('+rgb+')';this.gradeEl.hidden=rgb==='255,255,255'}
   const veil=st.flash?'rgba(235,240,255,'+(st.flash*.75).toFixed(2)+')':st.fog>.02?'rgba(222,228,234,'+(st.fog*.3).toFixed(2)+')':'transparent'
   if(this.veilKey!==veil){this.veilKey=veil;this.veilEl.style.backgroundColor=veil;this.veilEl.hidden=veil==='transparent'}
   if(this.shade)this.shade.opacity=.216*(1-.53*st.air.cover-.27*st.night)
@@ -202,10 +210,10 @@ export class Third{
   const at=(x,y,z)=>{P.set(x,z,-y);const d=P.distanceTo(cam.position);P.project(cam);return P.z>1||P.z<-1?null:[x0+(1+P.x)*w/2,y0+(1-P.y)*h/2,d]}
   const ortho=!!cam.isOrthographicCamera,scale=ortho?h/Math.max(1,cam.top-cam.bottom):h
   const glow=(x,y,z,col,size,a)=>{const p=at(x,y,z);if(!p||p[0]<x0-80||p[0]>x0+w+80||p[1]<y0-80||p[1]>y0+h+80)return
-   const r=Math.max(2,Math.min(160,ortho?size*scale:size*h/Math.max(4,p[2])))
-   const gr=c.createRadialGradient(p[0],p[1],0,p[0],p[1],r);gr.addColorStop(0,'rgba('+col+','+(a*k).toFixed(3)+')');gr.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr;c.fillRect(p[0]-r,p[1]-r,r*2,r*2)
+   const r=Math.max(2,Math.min(114,ortho?size*scale:size*h/Math.max(4,p[2])))
+   const gr=c.createRadialGradient(p[0],p[1],0,p[0],p[1],r);gr.addColorStop(0,'rgba('+col+','+(a*k).toFixed(3)+')');gr.addColorStop(.45,'rgba('+col+','+(a*k*.27).toFixed(3)+')');gr.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr;c.fillRect(p[0]-r,p[1]-r,r*2,r*2)
    // (a wet road: the light's reflection, a streak down from it)
-   if(wet>.1&&z>1.5&&!ortho){const q=at(x,y,this.gnd(x,y));if(q&&q[1]>p[1]){const rw=r*.32,gr2=c.createLinearGradient(0,p[1],0,q[1]+r*.6);gr2.addColorStop(0,'rgba('+col+',0)');gr2.addColorStop(.75,'rgba('+col+','+(a*k*wet*.5).toFixed(3)+')');gr2.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr2;c.fillRect(q[0]-rw,p[1],rw*2,q[1]-p[1]+r*.6)}}}
+   if(wet>.1&&z>1.5&&!ortho){const q=at(x,y,this.gnd(x,y));if(q&&q[1]>p[1]){const rw=r*.19,gr2=c.createLinearGradient(0,p[1],0,q[1]+r*.6);gr2.addColorStop(0,'rgba('+col+',0)');gr2.addColorStop(.75,'rgba('+col+','+(a*k*wet*.32).toFixed(3)+')');gr2.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr2;c.fillRect(q[0]-rw,p[1],rw*2,q[1]-p[1]+r*.6)}}}
   const near=this.world?[...this.world.chunks.values()].filter(b=>Math.hypot(b.x+24-focus.x,b.y+24-focus.y)<170):[]
   // The lamp tubes themselves stay bright after the scene's night tint.
   const tube=(a,b,color,width)=>{
@@ -387,7 +395,7 @@ export class Third{
   if(lights.P.length)group.add(new T.Mesh(lights.geometry(),this.neon))
   const items=new T.Mesh(m.geometry(),this.itemMat);group.add(items)
   for(const t of m.texts||[])group.add(this.textMesh(t));m.texts=[]
-  group.add(this.shadowsOf(b))
+  const shadow=this.shadowsOf(b);group.add(shadow)
   // stacks of cash and repair kits: turning above the road (the cash's shape is models.js cash, built once)
   for(const o of b.items)if(!o.gone&&(o.type==='coin'||o.type==='repair')){
    if(o.type==='coin'&&!this.cashGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.cash(0);this.cashGeo=m.geometry()}
@@ -428,25 +436,35 @@ export class Third{
    const lamp=new T.Sprite(this.lampMat||(this.lampMat=new T.SpriteMaterial({map:glowOf('lamp'),transparent:true,depthWrite:false,opacity:.75})));lamp.scale.set(7,7,1);lamp.position.copy(s.position);group.add(lamp)
   }
   if(b.bw||b.pass!=null)this.bwUsed(b)
-  e={group,items,ver,signals,turning,beams,gkey:b.pass!=null?b.key+'r':b.bw?b.key:null};this.chunks.set(b.id,e);return e
+  e={group,shadow,items,ver,signals,turning,beams,gkey:b.pass!=null?b.key+'r':b.bw?b.key:null};this.chunks.set(b.id,e);return e
  }
  // the shadows of a chunk's things, as the 2D view casts them (scene.js): each footprint stretched away from the sun by
  // its height, a round shadow under a tree's crown, a soft dark spot under a big building, an oval under cash
- shadowsOf(b){
+ shadowsOf(b,previous){
+  const dir=this.cut.uSun.value
+  const length=.58+.86*(this.st?.air.gold||0)
+  const sx=-dir.x*length,sy=dir.z*length,sign=sx<0?-1:1
   const P=[],add=pts=>{for(let i=1;i+1<pts.length;i++)P.push(...pts[0],...pts[i],...pts[i+1])},at=(x,y)=>[x,this.gnd(x,y)+.06,-y],group=new T.Group
   for(const o of b.items){
    if(o.gone||o.inner||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type)||o.type==='col'&&o.h<2)continue
    // (a deck up in the air - roads.js: its own shape on the ground, off toward the sun's far side by its height)
    if(o.type==='span'&&o.roof)continue
-   if(o.type==='span'){const H=(o.a0+o.a1)/2-o.g,dx=H*.66,dy=-H*.31,x=o.w/2,y=o.l/2;add([at(o.x-x+dx,o.y-y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x+x+dx,o.y+y+dy),at(o.x-x+dx,o.y+y+dy)]);continue}
+   if(o.type==='span'){const H=(o.a0+o.a1)/2-o.g,dx=H*sx,dy=H*sy,x=o.w/2,y=o.l/2;add([at(o.x-x+dx,o.y-y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x+x+dx,o.y+y+dy),at(o.x-x+dx,o.y+y+dy)]);continue}
    if(o.type==='coin'||o.type==='repair'){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+.26+Math.cos(a)*.79,o.y+.22+Math.sin(a)*.39))}add(e);continue}
-   const x=o.w/2,y=o.l/2,dx=o.h*.66,dy=-o.h*.31
+   const x=sign*o.w/2,y=o.l/2,dx=o.h*sx,dy=o.h*sy
    add([at(o.x-x,o.y+y),at(o.x+x,o.y+y),at(o.x+x+dx,o.y+y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x-x+dx,o.y-y+dy),at(o.x-x,o.y-y)])
    if(['palm','oak','pine','umbrella','snowpine'].includes(o.type)){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+dx+Math.cos(a)*2.17,o.y+dy+Math.sin(a)*1.94))}add(e)}
-   if(big.includes(o.type)){const q=flatGlow('black',.39);q.scale.set(o.w*1.22,1,o.l*1.28);q.position.set(o.x+.1,this.gnd(o.x,o.y)+.05,-o.y);group.add(q)}
+   if(!previous&&big.includes(o.type)){const q=flatGlow('black',.39);q.scale.set(o.w*1.22,1,o.l*1.28);q.position.set(o.x+.1,this.gnd(o.x,o.y)+.05,-o.y);group.add(q)}
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3))
-  group.add(new T.Mesh(g,this.shade||(this.shade=new T.MeshBasicMaterial({color:new T.Color(0x322b43).convertSRGBToLinear(),transparent:true,opacity:.216,depthWrite:false}))))
+  const target=previous||group
+  target.userData.sun=this.shadowKey
+  if(previous){
+   const mesh=previous.children.at(-1)
+   mesh.geometry.dispose();mesh.geometry=g
+   return previous
+  }
+  group.add(new T.Mesh(g,this.shade||(this.shade=new T.MeshBasicMaterial({side:T.DoubleSide,color:new T.Color(0x322b43).convertSRGBToLinear(),transparent:true,opacity:.216,depthWrite:false}))))
   return group
  }
  // a sign's words (Mesher.text) as a plane with the words on it, like the 2D view's: its middle at the point, squeezed
@@ -506,7 +524,7 @@ export class Third{
    m.pose(0);m.auto({...a,splitWheels:a.who==="player"&&a.p.cls==="car",roll:0,glass:0,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
    geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];if(!damaged)this.carGeo.set(key,geo)
   }
-  const mesh=new T.Mesh(geo,this.flat)
+  const mesh=new T.Mesh(geo,a.p.cls==='car'?this.coated:this.flat)
   if(damaged)mesh.userData.privateGeo=geo
   if(a.who==='player'&&a.p.cls==='car'&&a.p.kind!=='tank'){
    mesh.userData.stock=geo
@@ -627,6 +645,9 @@ void main(){
  }
  sync(g,t,f=g.p,reach=150){
   const car=f.driveCar||f
+  this.env.refresh(g,f,this.st)
+  this.shadowKey=Math.round((this.st?.hour??13)*6)
+  let relit=0
   this.cut.uMist.value=this.st?.fog||0;this.cut.uWind.value=this.st?.reduce?0:t*.19
   this.cut.uWet.value=this.st?.rain||0
   this.cut.uLight.value=0
@@ -645,7 +666,7 @@ void main(){
   this.rubber.draw(g)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
   // Build the nearest 94 metres immediately, then favour the direction of travel.
-  const want=new Set,R=Math.max(150,reach),pending=[];let built=0
+  const want=new Set,R=Math.max(150,reach*(this.st?.graphics==='low'?.78:this.st?.graphics==='high'?1.08:1)),pending=[];let built=0
   if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){this.scene.remove(this.farM);this.farM.geometry.dispose();this.farM.material.dispose();this.farM=null}}
   this.far(g,f.x,f.y)
   for(const b of g.world.chunks.values()){
@@ -654,7 +675,11 @@ void main(){
    if(d>R+(b.pass!=null?65:0)+72*front/Math.max(1,d))continue
    want.add(b.id)
    const e=this.chunks.get(b.id)
-   if(e&&e.ver===this.ver(b)){for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ch.position.x)*.12}continue}
+   if(e&&e.ver===this.ver(b)){
+    if(e.shadow.userData.sun!==this.shadowKey&&relit<4){
+     this.shadowsOf(b,e.shadow);relit++
+    }
+    for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ch.position.x)*.12}continue}
    pending.push({b,d,priority:d-front*.48-(b.pass!=null&&b.i===0&&b.j===13?78:0)})
   }
   pending.sort((a,b)=>a.priority-b.priority)
@@ -758,7 +783,7 @@ void main(){
    const put=(o,u,v,sx,sz)=>{const X=a.x+u*ca+v*sa,Y=a.y-u*sa+v*ca;o.position.set(X,this.gnd(X,Y)+.07,-Y);o.rotation.y=-a.a;o.scale.set(sx,1,sz)}
    const light=this.st?.air,stretch=1+1.45*(light?.gold||0)
    this.carShade.opacity=.36*(1-.62*(light?.cover||0))*(1-.45*(this.st?.night||0))
-   const dx=.55*stretch+z*.32,dy=-.48*stretch-z*.28
+   const sunDir=this.cut.uSun.value,dx=-sunDir.x*.88*stretch+z*.32,dy=sunDir.z*.88*stretch-z*.28
    put(sh,dx*ca-dy*sa,dx*sa+dy*ca,w+.26,l);soft.visible=z<1
    if(soft.visible){
     soft.material.opacity=.74*(1-z)
