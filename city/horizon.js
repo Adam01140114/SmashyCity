@@ -9,17 +9,27 @@ const tau=2*Math.PI
 function skyline(seed){
  const group=new T.Group()
  const dome=new T.Mesh(new T.SphereGeometry(960,48,24),new T.ShaderMaterial({
-  side:T.BackSide,depthWrite:false,uniforms:{night:{value:0},cloud:{value:0},flash:{value:0}},
+  side:T.BackSide,depthWrite:false,uniforms:{night:{value:0},cloud:{value:0},flash:{value:0},haze:{value:new T.Vector3},gold:{value:0},sunY:{value:1},clock:{value:0}},
   vertexShader:`varying vec3 ray;
    void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec3 ray;
-   uniform float night,cloud,flash;
+   uniform float night,cloud,flash,gold,sunY,clock;
+   uniform vec3 haze;
    void main(){
     vec3 d=normalize(ray);
     float up=smoothstep(0.,.64,d.y);
     vec3 sky=mix(vec3(.99,.86,.68),vec3(.12,.46,.77),pow(up,.42));
-    float sun=max(0.,dot(d,normalize(vec3(-.42,.32,-.9))));
-    sky+=vec3(.43,.33,.15)*pow(sun,30.)+vec3(1.,.94,.74)*smoothstep(.998,.9987,sun);
+    sky=mix(haze,sky,smoothstep(.035,.59,d.y));
+    vec3 sunset=mix(vec3(1.,.69,.28),vec3(.88,.34,.37),smoothstep(.12,.39,d.y));
+    sunset=mix(sunset,vec3(.17,.14,.38),smoothstep(.32,.78,d.y));
+    sky=mix(sky,sunset,gold);
+    float sun=clamp(dot(d,normalize(vec3(-.28,sunY,-.96))),0.,1.);
+    sky=mix(sky,vec3(.26,.34,.43)+.12*up,cloud*.85);
+    sky+=(1.-cloud)*(vec3(.48,.33,.15)*pow(sun,30.)+vec3(1.,.97,.85)*smoothstep(.998,.9987,sun));
+    // Long banks of broken high cloud above the block-shaped cumulus layer.
+    vec2 p=d.xz/max(.09,d.y)*1.6+vec2(clock*.014,clock*.004);
+    float wisps=sin(p.y*4.+sin(p.x*1.7))+sin(p.x*.9+p.y*2.)+.25*sin(p.y*29.+sin(p.x*8.));
+    sky=mix(sky,mix(vec3(1.,.93,.84),vec3(.38,.42,.49),cloud),smoothstep(.9,2.1,wisps)*smoothstep(.1,.28,d.y)*.27);
     float moon=dot(d,normalize(vec3(.37,.24,-1.)));
     vec2 uv=vec2(atan(d.x,d.z),d.y)*120.;
     float star=step(.987,fract(sin(dot(floor(uv),vec2(12.9898,78.233)))*43758.54));
@@ -138,11 +148,17 @@ export class Horizon{
  render(gl,cam,seed,chunks,st={},world){
   this.prepare(seed,cam,chunks,world)
   const n=st.night||0,u=this.sky.children[0].material.uniforms
-  u.night.value=n;u.cloud.value=st.rain||0;u.flash.value=st.flash||0
-  this.sky.children.at(-1).material.color.setRGB(1-n*.91,1-n*.88,1-n*.78)
+  const {gold,cover,haze,sunHeight}=st.air
+  u.haze.value.fromArray(haze);u.gold.value=gold;u.sunY.value=sunHeight
+  u.clock.value=st.reduce?0:st.time
+  u.night.value=n;u.cloud.value=cover;u.flash.value=st.flash||0
+  const clouds=this.sky.children.at(-1)
+  clouds.rotation.y=u.clock.value*.0038
+  clouds.material.color.setRGB(1-n*.91,1-n*.88-gold*.31,1-n*.78-gold*.46).multiplyScalar(1-cover*.62)
+  for(let i=1;i<=2;i++)this.sky.children[i].material.color.setRGB(1,1-gold*.24,1-gold*.12).multiplyScalar(1-n*.65-cover*.23)
   this.haze.near=60-(st.fog||0)*31
   this.haze.far=555-(st.fog||0)*301
-  this.haze.color.setRGB(.69-.47*n,.79-.59*n,.84-.45*n)
+  this.haze.color.fromArray(haze)
   const fog=this.scene.fog
   this.scene.fog=this.haze
   gl.render(this.scene,cam)

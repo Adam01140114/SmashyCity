@@ -128,6 +128,23 @@ export class Streets {
   draw(g,focus,sky){
     this.sky=sky||{};this.focus=focus
     this.count=0
+    // Short-lived droplets sampled behind the two tires. Bounded by
+    // distance and speed, no physics bodies or per-frame particle allocation.
+    if(this.sky.rain>.08&&!this.sky.reduce){
+     for(const a of g.cars){
+      if(a.p.cls!=='car'||a.v<6||a.hp<=0||a.parked||a.z>.24||a.deck||Math.hypot(a.x-focus.x,a.y-focus.y)>44)continue
+      if(!['road','bridge'].includes(g.world.surface(a.x,a.y)))continue
+      const v=Math.min(1,(a.v-6)/26),sn=Math.sin(a.a),cs=Math.cos(a.a)
+      const depth=Math.ceil((3+v*7)*this.sky.rain),base=ground(g.seed,a.x,a.y)
+      for(const side of [-1,1])for(let i=0;i<depth;i++){
+       const q=(g.t*3.6+i*.618+a.id*.31+side*.17+2)%1
+       const back=.42*a.p.l+q*(1.4+v*3.1)
+       const out=side*(a.p.w*.44+q*(.5+.5*Math.sin(i*6.8+a.id)))
+       const size=(1-q)*(.045+v*.076)
+       this.box(a.x+cs*out-sn*back,a.y-sn*out-cs*back,base+.08+q*(1-q)*(1.2+v*1.8)*(.68+.32*Math.sin(i*4)),size,size*2.3,size,i%3?0x9bb7c7:0xdeeff5,-a.a)
+      }
+     }
+    }
     incidentArt(this,g,ground)
     transit(this,g,focus,ground)
     for(const a of g.cars){

@@ -1,9 +1,10 @@
 import {lifeHint,browse,useStop} from './living.js'
+import {atmosphere,skyState} from './sky.js'
+import {biomeAt as climateAt} from './world.js'
 import {toggleUnderground} from './underground.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
 import {startTour} from './tours.js'
-import {skyState} from './sky.js'
 import {roadCard} from './records.js'
 import {City,POVS} from './scene.js'
 import {buddy} from './buddy.js'
@@ -1029,6 +1030,12 @@ function frame(now){
  {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||prefs,z==='Breakwater'||z==='The Sound');
   const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
   if(g.tour?.id==='alpine'||!g.tour&&prefs.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*.72)
+  const region=['Bluewater Bay','Breakwater','The Sound'].includes(z)?'coast':
+   ['Mountain','Snowy pines'].includes(z)?'snow':z==='Pine forest'?'forest':
+   ['Ash plains','Lava fields'].includes(z)?'volcano':z==='Dry lake'?'desert':
+   climateAt(g.seed,Math.floor(me.x/48),Math.floor(me.y/48))
+  sky.air=atmosphere(sky,region,third.st?.air)
+  sky.reduce=prefs.reduce
   g.hour=sky.hour;g.night=sky.night;if(prefs.reduce)sky.flash=0;third.atmos(sky);setWet(sky.rain)}
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)

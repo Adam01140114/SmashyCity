@@ -5,6 +5,7 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
+import {ride} from './sky.js'
 import {gateAngle,elevation} from './underground.js'
 import {facade} from './nightlife.js'
 import {locator} from './locator.js'
@@ -112,7 +113,7 @@ export class Third{
   // the world's things (not cars, not the ground) in a material that can be cut away: in the driving view, whatever
   // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
   // (the 2D view fades tall sprites in front of you the same way)
-  this.cut={uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
+  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
   this.itemMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   // (the ground too: a hillside, a mountain over a tunnel - mountain.js - between you and the camera)
   // (the ground only where it rises well over you - uLift 2.5 m - not the ground you're driving on or just over)
@@ -126,8 +127,13 @@ export class Third{
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
     uniform vec3 uBeam;
     uniform vec2 uAxis;
-    uniform float uLight,uWet,uMist,uWind;`)
+    uniform float uLight,uWet,uMist,uWind,uGold,uCover;
+    uniform vec3 uHaze;`)
     .replace('#include <encodings_fragment>',`
+     vec2 drift=vWorld.xz*.032+vec2(uWind*.33,uWind*.08);
+     float shade=smoothstep(.24,1.62,sin(drift.x+sin(drift.y))+sin(drift.y*1.36));
+     gl_FragColor.rgb*=1.-shade*(.075+.12*uCover);
+     gl_FragColor.rgb+=uGold*vec3(.078,.025,.013)*smoothstep(.09,.9,gl_FragColor.r);
      vec3 rel=vWorld-uBeam;
      float ahead=dot(rel.xz,uAxis);
      float side=abs(dot(rel.xz,vec2(-uAxis.y,uAxis.x)));
@@ -142,7 +148,13 @@ export class Third{
       float puddle=smoothstep(1.18,1.5,pools)*uWet;
       float rim=pow(1.-abs(normalize(cameraPosition-vWorld).y),3.);
       float streak=pow(max(0.,cos(p.x*.88+sin(p.y*4.)*.09)),14.);
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.14,.24,.43)+vec3(.36,.32,.32)*streak,.68*puddle*rim);
+      vec2 viewDir=normalize(cameraPosition.xz-p+vec2(.0001));
+      float ripples=.5+.5*sin(dot(p,viewDir)*18.+sin(p.x*7.)+uWind*8.);
+      float glint=pow(max(0.,dot(viewDir,vec2(.28,.96))),10.);
+      vec3 skyLight=uHaze*.64+vec3(.57,.42,.26)*glint;
+      gl_FragColor.rgb=mix(gl_FragColor.rgb*(1.-.19*uWet),skyLight+vec3(.21)*streak,
+        rim*(.16*uWet+puddle*(.39+.18*ripples)));
+      gl_FragColor.rgb+=beam*uLight*uWet*vec3(.22,.19,.13)*ripples;
      }`:''}
      if(uMist>.02){
       float haze=(1.-exp(-.012*distance(cameraPosition,vWorld)))*(.55+.25*sin(vWorld.z*.09+uWind)+.2*sin(vWorld.x*.13-uWind));
@@ -166,13 +178,17 @@ export class Third{
  // the light and the weather this frame (sky.js skyState - main.js works it out): the colour over the view, the veil,
  // the fog's reach
  atmos(st){
-  this.st=st;this.neon.visible=st.night>.04;this.neon.opacity=st.night*.84
+  this.st=st
+  const lamps=Math.max(st.night,st.air.gold*.42,st.rain*.45)
+  this.neon.visible=lamps>.04;this.neon.opacity=lamps*.84
+  this.cut.uGold.value=st.air.gold;this.cut.uCover.value=st.air.cover;this.cut.uHaze.value.fromArray(st.air.haze)
   // (each layer only there while it has something to show: blending a whole screen over the view every frame costs,
   //  plain noon nothing)
   const rgb=st.grade.map(v=>Math.round(v*255)).join(',');if(this.gradeKey!==rgb){this.gradeKey=rgb;this.gradeEl.style.backgroundColor='rgb('+rgb+')';this.gradeEl.hidden=rgb==='255,255,255'}
   const veil=st.flash?'rgba(235,240,255,'+(st.flash*.75).toFixed(2)+')':st.fog>.02?'rgba(222,228,234,'+(st.fog*.3).toFixed(2)+')':'transparent'
   if(this.veilKey!==veil){this.veilKey=veil;this.veilEl.style.backgroundColor=veil;this.veilEl.hidden=veil==='transparent'}
-  const lit=Math.max(st.night,(st.fog+st.rain)*.35)>=.04;if(this.glow.hidden===lit)this.glow.hidden=!lit
+  if(this.shade)this.shade.opacity=.216*(1-.53*st.air.cover-.27*st.night)
+  const lit=Math.max(st.night,st.air.gold*.42,(st.fog+st.rain)*.35)>=.04;if(this.glow.hidden===lit)this.glow.hidden=!lit
   const f=this.scene.fog;f.near=70-st.fog*48;f.far=150-st.fog*62
  }
  // the lights at night (and in fog and rain, a little): street lamps, windows, cars' headlights and tail lights, the
@@ -180,7 +196,7 @@ export class Third{
  // their reflections streaking down under them
  lights(g,view,cam,focus){
   const st=this.st;if(!st||!focus)return
-  const k=Math.max(st.night,(st.fog+st.rain)*.35);if(k<.04)return
+  const k=Math.max(st.night,st.air.gold*.42,(st.fog+st.rain)*.35);if(k<.04)return
   const c=this.glowC,x0=view.x0||0,y0=view.y0||0,w=view.w,h=view.h,P=new T.Vector3,Q=new T.Vector3,wet=st.rain
   c.save();c.beginPath();c.rect(x0,y0,w,h);c.clip();c.globalCompositeOperation='lighter'
   const at=(x,y,z)=>{P.set(x,z,-y);const d=P.distanceTo(cam.position);P.project(cam);return P.z>1||P.z<-1?null:[x0+(1+P.x)*w/2,y0+(1-P.y)*h/2,d]}
@@ -218,7 +234,7 @@ export class Third{
     if(t==='shop'||t==='diner'){
      const color=['255,65,149','49,214,255','255,151,46'][o.style%3]
      const base=this.gnd(o.x,o.y)
-     if(!ortho&&st.night>.1&&Math.hypot(o.x-focus.x,o.y-focus.y)<56){
+     if(!ortho&&k>.1&&Math.hypot(o.x-focus.x,o.y-focus.y)<74){
       const ink='rgb('+color+')',cx=cam.position.x,cy=-cam.position.z
       const u=o.x+o.w/2+.25,v=o.y-o.l/2-.25
       const h0=Math.max(...[-1,1].flatMap(i=>[-1,1].map(j=>this.gnd(o.x+i*o.w/2,o.y+j*o.l/2))))
@@ -232,6 +248,7 @@ export class Third{
        tube(pt(-1,.95),pt(1,.95),ink,.065)
       }
      }
+     glow(o.x,o.y-o.l*.5-1,base+1.8,color,4.5,.16+.12*wet)
      glow(o.x,o.y-o.l*.31,base+o.h+2,color,3.6,.23)
      glow(o.x+o.w/2,o.y,base+3.5,color,3.1,.29)
     }
@@ -241,6 +258,36 @@ export class Third{
     n++
    }else if(t==='beacon'){glow(o.x,o.y,this.gnd(o.x,o.y)+14.8,'255,240,190',6,1)}
   }
+  // Broken highlights on the pavement between each lamp and the viewer.
+  // Project both ends on the ground so the streaks foreshorten as cars recede.
+  const reflection=(x,y,col,power,length)=>{
+   if(ortho||wet<.06)return
+   const dx=cam.position.x-x,dy=-cam.position.z-y,d=Math.hypot(dx,dy)
+   if(d<3||d>62)return
+   const len=Math.min(d*.53,length)
+   const a=at(x,y,this.gnd(x,y)+.06),u=x+dx*len/d,v=y+dy*len/d
+   const b=at(u,v,this.gnd(u,v)+.06)
+   if(!a||!b||a[0]<x0-8||a[0]>x0+w+8||b[1]<=a[1])return
+   const size=Math.min(h*.17,b[1]-a[1]),width=Math.max(1.5,Math.min(17,h*.47/d))
+   const strength=power*wet*k*(1-d/66)
+   const gradient=c.createLinearGradient(0,a[1],0,a[1]+size)
+   gradient.addColorStop(0,'rgba('+col+',0)')
+   gradient.addColorStop(.28,'rgba('+col+','+strength+')')
+   gradient.addColorStop(1,'rgba('+col+',0)')
+   c.fillStyle=gradient
+   for(let i=0;i<10;i++){
+    const r=width*(.52+.19*Math.sin(i*16+x)+.09*Math.cos(y+i*7))
+    c.fillRect(a[0]-r,a[1]+size*i*.1,r*2,size*.083)
+   }
+  }
+  if(wet>.06&&!ortho)for(const b of near){
+   if(Math.hypot(b.x+24-focus.x,b.y+24-focus.y)>82)continue
+   for(const o of b.items){
+    if(o.gone||o.wreck)continue
+    if(o.type==='lamp')reflection(o.x+1.8,o.y,'255,186,94',.46,9)
+    if(o.type==='shop'||o.type==='diner')reflection(o.x,o.y-o.l/2-2,['255,64,117','51,204,255','255,160,55'][o.style%3],.35,7)
+   }
+  }
   // the cars: headlights (and the pool of light ahead on the road), tail lights
   for(const a of g.cars){
    if(a.hp<=0||a.parked||a.p.cls==='boat'||Math.hypot(a.x-focus.x,a.y-focus.y)>170)continue
@@ -248,6 +295,10 @@ export class Third{
    // (from behind its headlights don't show through it, nor its tail lights from in front - from above, both)
    const fr=s*(cam.position.x-a.x)+co*(-cam.position.z-a.y)
    for(const sd of [-1,1]){if(ortho||fr>0)glow(a.x+s*L+co*W*sd,a.y+co*L-s*W*sd,z,'255,246,215',.9,.95);if(ortho||fr<0)glow(a.x-s*L+co*W*sd,a.y-co*L-s*W*sd,z,'255,40,40',a.brake>.25?.64:.43,a.brake>.25?.86:.46)}
+   if(wet>.06&&!ortho&&a!==focus&&(a.z||0)<.55&&a.p.cls==='car'){
+    const dir=fr>0?1:-1
+    for(const sd of [-1,1])reflection(a.x+s*L*dir+co*W*sd,a.y+co*L*dir-s*W*sd,dir>0?'255,237,180':'255,30,20',dir>0?.63:.51,dir>0?6:4)
+   }
    if(a!==focus)glow(a.x+s*(L+9),a.y+co*(L+9),z-.7,'255,236,190',5.5,.28)
   }
   c.restore()
@@ -565,7 +616,7 @@ void main(){
  }
  sync(g,t,f=g.p,reach=150){
   const car=f.driveCar||f
-  this.cut.uMist.value=this.st?.fog||0;this.cut.uWind.value=t*.19
+  this.cut.uMist.value=this.st?.fog||0;this.cut.uWind.value=this.st?.reduce?0:t*.19
   this.cut.uWet.value=this.st?.rain||0
   this.cut.uLight.value=0
   if(car.hp>0&&car.p?.cls==='car'){
@@ -694,9 +745,21 @@ void main(){
    }
    const [sh,soft,gr,gb,brake]=m.userData.ground,ca=Math.cos(a.a),sa=Math.sin(a.a),z=a.z||0,{w,l}=a.p
    const put=(o,u,v,sx,sz)=>{const X=a.x+u*ca+v*sa,Y=a.y-u*sa+v*ca;o.position.set(X,this.gnd(X,Y)+.07,-Y);o.rotation.y=-a.a;o.scale.set(sx,1,sz)}
-   put(sh,.66+z*.57,-.29-z*.3,w+.26,l);soft.visible=z<1;if(soft.visible)put(soft,0,0,w*2.18,l*1.52)
+   const light=this.st?.air,stretch=1+1.45*(light?.gold||0)
+   this.carShade.opacity=.36*(1-.62*(light?.cover||0))*(1-.45*(this.st?.night||0))
+   const dx=.55*stretch+z*.32,dy=-.48*stretch-z*.28
+   put(sh,dx*ca-dy*sa,dx*sa+dy*ca,w+.26,l);soft.visible=z<1
+   if(soft.visible){
+    soft.material.opacity=.74*(1-z)
+    put(soft,0,0,w*1.94,l*1.42)
+   }
    const sir=siren(a,0),red=Math.sin(t*16+a.id)>0;gr.visible=sir&&red;gb.visible=sir&&!red;if(sir)put(red?gr:gb,0,0,w*3.1,l*1.95)
-   brake.visible=a.brake>.2;if(brake.visible)put(brake,0,-l/2-.28,w*1.46,2.38)
+   const slick=this.cut.uWet.value
+   brake.visible=z<1&&(a.brake>.2||slick>.05&&this.st.night>.12)
+   if(brake.visible){
+    brake.material.opacity=(a.brake>.2?.58:.23)*(1-z)
+    put(brake,0,-l/2-.28-slick*.79,w*1.46,2.38+slick*3.7)
+   }
    m.visible=true
   }
   for(const [k,m] of this.cars)if(!seen.has(k)){m.userData.privateGeo?.dispose();if(m.userData.stock&&m.geometry!==m.userData.stock)m.geometry.dispose();this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
@@ -879,17 +942,18 @@ void main(){
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
   const dt=Math.min(.1,Math.max(0,t-S.t));S.t=t
   // (a new car, or just got in: straight in behind it)
-  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.d=null;S.id=a.id}
+  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.d=null;S.id=a.id;S.velocity=undefined;S.bob=S.surge=S.pull=0}
   const v=Math.hypot(a.vx||0,a.vy||0);let head=a.a
   if(v>4&&(a.forward??v)>0)head+=turnTo(a.a,Math.atan2(a.vx,a.vy))*.4
   S.yaw+=turnTo(S.yaw,head)*Math.min(1,dt*(3+Math.min(v,40)*.05))
   const cls=a.p.cls,air=cls==='plane'||cls==='heli',boat=cls==='boat',k=1/Math.max(.45,zoom)
-  const dist=((air?14:boat?10:8.7)+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?4.1:4.45+Math.min(v,40)*.023)*Math.sqrt(k)
+  ride(S,a,v,dt,view.reduce||air||boat)
+  const dist=((air?14:boat?10:8.7)+S.surge*.46+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?4.1:4.45+Math.min(v,40)*.023)*Math.sqrt(k)
   const base=this.gnd(a.x,a.y)+(a.z||0)
   // (up and down: a big change - a ramp, a drop - followed quickly; the small quick bumps of the road soaked up)
   S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*(Math.abs(base-S.y)>1.5?7:2.6))
   const fx=Math.sin(S.yaw),fy=Math.cos(S.yaw),pivot=new T.Vector3(a.x,base+1.3,-a.y)
-  const want=new T.Vector3(a.x-fx*dist,S.y+up,-(a.y-fy*dist))
+  const want=new T.Vector3(a.x-fx*dist,S.y+up+S.bob-S.surge*.11,-(a.y-fy*dist))
   // out of the buildings (and the decks over you): pull in toward the car - at once (never inside a wall), then eased
   // back out once it's past, not snapped
   const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)
@@ -916,7 +980,7 @@ void main(){
   const pull=air||boat?0:Math.min(1,v/32)*(a.gas||0)
   S.pull=(S.pull||0)+(pull-(S.pull||0))*Math.min(1,dt*4)
   if(!view.reduce&&!air&&!boat)cam.rotateZ(Math.max(-.025,Math.min(.025,(a.lean||0)*.19)))
-  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*.3+S.pull*5);cam.updateProjectionMatrix()
+  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*.3+S.pull*4+S.surge*1.6);cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)

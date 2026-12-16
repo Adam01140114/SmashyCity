@@ -42,5 +42,36 @@ export function skyState(seed,t,prefs={},coast=false){
  // lightning: a few times a minute in a storm, two quick flashes
  let flash=0
  if(W.kind==='storm'&&W.k>.5){const s=Math.floor(t/7),f=t-s*7-hash(seed^0x7b1d,s)*5;if(hash(seed^0x11d,s)<.6&&f>0&&f<.5)flash=(f<.08||f>.18&&f<.28)?.85:0}
- return {hour:h,grade,night,fog,rain,flash,kind:W.kind,k:W.k,thunder:flash>0}
+ return {time:t,hour:h,grade,night,fog,rain,flash,kind:W.kind,k:W.k,thunder:flash>0}
+}
+
+// Horizon colours in linear light. Interpolate as the camera crosses a district boundary.
+const air={
+ city:[.66,.82,.93],coast:[.45,.88,.95],snow:[.81,.92,1],desert:[1,.71,.42],
+ volcano:[.93,.44,.31],windmill:[.72,.9,.67],medieval:[.74,.68,.91],
+ candy:[1,.67,.86],military:[.74,.78,.62],forest:[.53,.76,.68]
+}
+export function atmosphere(st,region,previous){
+ const h=st.hour,low=sm(1-Math.min(Math.abs(h-18.45)/1.85,Math.abs(h-6)/1.55))
+ const cover=Math.min(1,st.rain*.86+st.fog*.37)
+ const tint=air[region]||air.city
+ const fade=previous?1-Math.exp(-Math.max(0,Math.min(.25,st.time-previous.time))*1.8):1
+ const hue=previous?mixC(previous.hue,tint,fade):tint
+ const gold=low*(1-cover)
+ const horizon=mixC(mixC(hue,[1,.47,.25],gold),[.12,.16,.32],st.night)
+ const haze=mixC(horizon,[.42,.51,.61],cover*(1-st.night*.8))
+ return {time:st.time,hue,gold,cover,haze,sunHeight:.206+.73*sm(1-Math.abs(h-12.25)/6.5)}
+}
+
+// Camera response is based on measured motion, independent of throttle bindings.
+export function ride(state,a,speed,dt,reduce){
+ const prev=state.velocity??speed
+ state.velocity=speed
+ if(reduce){state.surge=state.bob=0;return}
+ const accel=dt>0?(speed-prev)/dt:0
+ const ease=1-Math.exp(-dt*6)
+ const target=Math.max(-1,Math.min(1,accel/14))
+ state.surge=(state.surge||0)+(target-(state.surge||0))*ease
+ const spring=Math.max(-.18,Math.min(.18,(a.spring||0)*.85+(a.pitch||0)*.35))
+ state.bob=(state.bob||0)+(spring-(state.bob||0))*(1-Math.exp(-dt*11))
 }
