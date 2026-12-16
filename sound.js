@@ -28,6 +28,10 @@ export class AudioRig{
     this.echo=ac.createDelay(.5);this.echo.delayTime.value=.085;this.fb=ac.createGain();this.fb.gain.value=.38;this.wet=ac.createGain();this.wet.gain.value=0
     this.lp.connect(this.echo);this.echo.connect(this.fb).connect(this.echo);this.echo.connect(this.wet).connect(master)
     this.wind=road('lowpass',980,.66);
+    // (rain - Smashy City's weather: a hiss of it all round, the tyres swishing on the wet)
+    this.rain=road('highpass',2300,.4);
+    // (the sea - Smashy City: waves breaking, louder the more water's round you, in slow swells)
+    this.surf=road('lowpass',520,.7);
     this.tires=road('bandpass',335,.84);
     this.skid=road('bandpass',1510,2.54);
   }
@@ -45,6 +49,9 @@ export class AudioRig{
     target(this.tires.f.frequency,255+210*speed);
     target(this.wind.v.gain,(.59*speed**2+.041*speed)*(g.echo?.45:1));
     target(this.wet.gain,g.echo?.62:0,.12);
+    target(this.rain.v.gain,(g.rain||0)*(g.echo?.05:.16),.4);
+    target(this.surf.v.gain,(g.surf||0)*(g.echo?.03:.11+.07*Math.sin(g.t*.55)),.5);
+    if(g.rain)target(this.tires.f.frequency,255+210*speed+900*g.rain)
     target(this.wind.f.frequency,595+850*speed);
     target(this.skid.v.gain,Math.max(0,Math.abs(g.lean)-.5)*.315*speed+g.brake*.133*Math.min(1,speed*3));
   }

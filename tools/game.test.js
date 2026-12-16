@@ -11,6 +11,8 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
   const t = await H.start({ query: '?seed=413' }); const page = t.page, ev = (f, ...a) => page.evaluate(f, ...a);
   try {
     await H.sleep(1000);
+    // (noon and clear for all of it: the light and the weather - sky.js - are tested on purpose, below)
+    await ev(() => { window.SC.prefs.tod = 'noon'; window.SC.prefs.weather = 'clear'; });
     console.log('The crew screen');
     check('it opens first, with seven fighters turning on a turntable', await ev(() => document.getElementById('crew').open && document.querySelectorAll('#seat0 .roster button').length === 7 && document.querySelector('#seat0 canvas').width > 0));
     check('it\'s called Smashy City (never Slipstream): the page, the menus', await ev(() => document.title === 'Smashy City' && !/slip\s*stream/i.test(document.documentElement.outerHTML) && /Smashy City/.test(document.querySelector('#menu .label')?.textContent || '')));
@@ -1095,14 +1097,14 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
         const c = q.car; Object.assign(c, { x, y, a, vx: Math.sin(a) * v, vy: Math.cos(a) * v, v, forward: v, z, floor: z, vz: 0, hp: 100, gx: undefined }); g.level = 0; g.heat = 0; g.cars = g.cars.filter((k) => k.who !== 'police'); }, x, y, a, v, z);
       const road = await ev(async () => { const B = await import('./city/breakwater.js'); return B.bwRoad(window.SC.g.seed).map((p) => [p[0], p[1]]); });
       const head = (k, d = 1) => Math.atan2(road[k + 3 * d][0] - road[k][0], road[k + 3 * d][1] - road[k][1]);
-      await ev(() => { const g = window.SC.g; g.bwRun = null; });
+      await ev(() => { const q = window.SC.g.players[0]; q.road = null; q.roadDone = -9; });
       await put(road[3][0], road[3][1] + 7, head(3), 12); await H.sleep(700);
-      const started = await ev(() => ({ on: !!window.SC.g.bwRun?.on, card: !document.getElementById('circuit').hidden && /Breakwater Run/.test(document.getElementById('circuit').textContent) }));
-      check('Breakwater Run: drive in off the edge street and the clock starts (on the card)', started.on && started.card, started);
-      const coins0 = await ev(() => { const g = window.SC.g; g.bwRun.t0 = g.t - 95; return g.coins; });
+      const started = await ev(() => { const q = window.SC.g.players[0]; return { on: q.road?.r.id, card: !document.getElementById('circuit').hidden && /Breakwater Run/.test(document.getElementById('circuit').textContent) }; });
+      check('Breakwater Run (a road record): drive in past its posts and the clock starts (on the card)', started.on === 'breakwater' && started.card, started);
+      const coins0 = await ev(() => { const g = window.SC.g; g.players[0].road.t0 = g.t - 95; return g.coins; });
       const n = road.length - 1; await put(road[n - 4][0], road[n - 4][1], head(n - 7), 12); await H.sleep(700);
-      const done = await ev((c0) => { const g = window.SC.g; return { on: g.bwRun.on, best: g.bwRun.best, cash: g.coins - c0 }; }, coins0);
-      check('...out at the far end: your time, your best kept, $40 for it', !done.on && done.best > 90 && done.best < 100 && done.cash >= 40, done);
+      const done = await ev((c0) => { const g = window.SC.g, q = g.players[0], k = Object.keys(g.roads).find((k) => k.includes('|breakwater.')); let saved = null; try { saved = JSON.parse(localStorage.getItem('smashycity.v2')).stats.roads[k]; } catch {} return { on: !!q.road, best: g.roads[k], key: k, saved, cash: g.coins - c0 }; }, coins0);
+      check('...out at the far end: your time, your best kept (saved: this world, this way, this kind of car), cash for it', !done.on && done.best > 90 && done.best < 100 && done.saved === done.best && /\|fwd\|/.test(done.key) && done.cash >= 10, done);
       // the waterfront: its name on the minimap, traffic on the coast road (keeping right), the pier a deck to drive
       // (the town's traffic from before cleared: what comes now is the coast's)
       const wf = Math.round(n * .14); await put(road[wf][0], road[wf][1], head(wf), 0); await ev(() => { const g = window.SC.g; g.cars = g.cars.filter((c) => c.who !== 'traffic'); }); await H.sleep(2600);
@@ -1117,6 +1119,37 @@ const check = (name, ok, info) => { console.log((ok ? '  ok   ' : '  FAIL ') + n
       await put(lh[0] + 6, lh[1] + 14, Math.PI, 0); await H.sleep(500);
       check('...out on the breakwater: you discover the lighthouse', await ev(() => window.SC.g.found.has('bw-lighthouse')));
       await put(2.7, 30, 0, 0); await H.sleep(300);
+    }
+
+    console.log('Light and weather');
+    {
+      const at = (tod, weather) => ev((tod, weather) => new Promise((res) => { const S = window.SC; S.prefs.tod = tod; S.prefs.weather = weather;
+        setTimeout(async () => { const P = await import('./city/physics.js'), gl = document.getElementById('glow3d'), c = gl.getContext('2d'), d = c.getImageData(0, 0, gl.width, gl.height).data; let lit = 0; for (let k = 0; k < d.length; k += 64) if (d[k + 3] > 20) lit++;
+          res({ grade: getComputedStyle(document.getElementById('grade3d')).backgroundColor, veil: getComputedStyle(document.getElementById('veil3d')).backgroundColor, lit, wet: +P.WET.toFixed(2) }); }, 600); }), tod, weather);
+      // (on the waterfront, among the lamps and the shops)
+      await ev(async () => { const B = await import('./city/breakwater.js'), g = window.SC.g, p = B.bwRoad(g.seed), k = Math.round(p.length * .12), c = g.players[0].car; if (c) Object.assign(c, { x: p[k][0], y: p[k][1], a: Math.atan2(p[k + 3][0] - p[k][0], p[k + 3][1] - p[k][1]), vx: 0, vy: 0, v: 0, forward: 0, z: 0, gx: undefined }); }); await H.sleep(900);
+      const noon = await at('noon', 'clear'), golden = await at('golden', 'clear'), night = await at('night', 'clear'), rain = await at('noon', 'rain'), fog = await at('noon', 'fog');
+      await H.shot(page, 'test-fog');
+      const dayCycle = await ev(async () => { const S = await import('./city/sky.js'); return [0, 600, 1250, 1300].map((t) => +S.hourOf(t, "cycle").toFixed(1)); });
+      await ev(() => { window.SC.prefs.tod = 'noon'; window.SC.prefs.weather = 'clear'; }); await H.sleep(300);
+      const rgb = (s) => s.match(/\d+/g).map(Number);
+      check('the time of day: noon plain, golden hour warm, night dark blue with the lamps, windows and car lights glowing; the day goes round (16 minutes)', rgb(noon.grade).every((v) => v === 255) && noon.lit === 0 && rgb(golden.grade)[0] > rgb(golden.grade)[2] + 60 && rgb(night.grade)[2] > rgb(night.grade)[0] && rgb(night.grade)[0] < 110 && night.lit > 40 && dayCycle[0] === 16 && dayCycle[2] > 20 && dayCycle[3] < 5, { noon, golden: golden.grade, night: night.grade, lit: night.lit, dayCycle });
+      check('...the weather: rain darkens it and wets the roads (a little less grip on the tarmac), fog veils it', rain.wet > .8 && rgb(rain.grade)[0] < 220 && /0\.3/.test(fog.veil) && noon.wet === 0, { rain, fog: fog.veil });
+    }
+    console.log('Cars that drive differently');
+    {
+      const h = await ev(async () => { const P = await import('./city/physics.js'), run = (m, v, turn, ground, n) => { const a = P.car(1, 'player', m, 0, 0, 0, v); let peak = 0; for (let k = 0; k < n; k++) { P.move(a, { turn, gas: 1, brake: 0 }, ground); peak = Math.max(peak, a.drift); } return { a, peak }; };
+        const circle = (m) => { const a = P.car(1, 'player', m, 0, 0, 0, 6); let d = 0; const a0 = a.a; for (let k = 0; k < 240; k++) { P.move(a, { turn: 1, gas: .25, brake: 0 }, 'road'); d += a.v / 120; } return +(d / Math.abs(a.a - a0)).toFixed(2); };
+        return { turnMini: circle('mini'), turnSedan: circle('sedan'), slideMuscle: +run('thunder', 28, 1, 'road', 180).peak.toFixed(1), slideHyper: +run('viper', 28, 1, 'road', 180).peak.toFixed(1), dirtPickup: +run('pickup', 18, 1, 'gravel', 120).peak.toFixed(1), dirtSedan: +run('sedan', 18, 1, 'gravel', 120).peak.toFixed(1), leanPickup: Math.abs(run('pickup', 12, 1, 'road', 120).a.lean), leanSedan: Math.abs(run('sedan', 12, 1, 'road', 120).a.lean) }; });
+      check('each car handles its own way: the compact turns tightest, the muscle car slides, the hypercar holds on, the pickup grips the dirt and leans on soft springs', h.turnMini < h.turnSedan * .8 && h.slideMuscle > h.slideHyper * 1.4 && h.dirtPickup < h.dirtSedan && h.leanPickup > h.leanSedan * 1.3, h);
+    }
+
+    console.log('Quiet free roam');
+    {
+      const q = await ev(() => new Promise((res) => { const S = window.SC, g = S.g, mode = g.mode; S.prefs.quiet = true; g.mode = 'Cruise';
+        setTimeout(() => { const shown = (id) => getComputedStyle(document.getElementById(id)).display !== 'none'; const out = { score: shown('points'), clock: shown('heat'), speed: shown('status'), map: shown('radarWrap') };
+          S.prefs.quiet = false; g.mode = mode; setTimeout(() => res({ ...out, back: shown('points') }), 300); }, 300); }));
+      check('quiet free roam: no score, clock or pop-ups - just your speed and the map (and back when it\'s off)', !q.score && !q.clock && q.speed && q.map && q.back, q);
     }
 
     console.log('The original highway mode');

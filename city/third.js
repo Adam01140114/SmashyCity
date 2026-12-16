@@ -83,6 +83,8 @@ function farColour(seed,z,i,j,edge){
  const bio=biomeAt(seed,i,j)
  return {desert:'#e9c98f',snow:'#eef3f7',volcano:'#5a4646',candy:'#f2b2cf',military:'#8a9070',medieval:'#7fae5f',windmill:'#9ccf6a'}[bio]||(['Orchards','Pine forest','The Heights','Fields'].includes(z)?'#6fae5a':z==='Dry lake'||z==='Airport'?'#d8c08a':'#9aa0ab')
 }
+// (buildings whose windows light up at night: lights)
+const BUILT=new Set(['house','shop','diner','office','depot','tudor','cabin','ginger','farmhouse','gable','saloon','barracks','policehq','firehall','hospital','school','skyscraper','mart','terminal'])
 const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail']
 // ---------------------------------------------------------------- the view
 export class Third{
@@ -91,6 +93,12 @@ export class Third{
   this.canvas=document.createElement('canvas');this.canvas.id='road3d';(host.querySelector('#road')||host).after(this.canvas)
   // (and over it, for the driving view: the 2D view's screen effects - falling snow, the red flash of a hit)
   this.over=document.createElement('canvas');this.over.id='over3d';this.canvas.after(this.over);this.overC=this.over.getContext('2d')
+  // (the light and the weather - sky.js: a colour multiplied over the view (the time of day, rain), a veil over that
+  //  (fog, lightning), and the lights at night drawn on top, adding light: atmos, lights)
+  const layer=(tag,id)=>{const el=document.createElement(tag);el.id=id;el.className='sky3d';return el}
+  this.gradeEl=layer('div','grade3d');this.veilEl=layer('div','veil3d');this.glow=layer('canvas','glow3d');this.glowC=this.glow.getContext('2d')
+  this.gradeEl.hidden=this.veilEl.hidden=this.glow.hidden=true
+  this.canvas.after(this.gradeEl,this.veilEl,this.glow)
   this.gl=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true});this.gl.outputEncoding=T.sRGBEncoding
   this.gl.setClearColor(0,0);this.gl.autoClear=false
   this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,70,150)
@@ -123,8 +131,60 @@ export class Third{
  }
  // the ground's height at (x, y) - city/terrain.js; everything in the 3D view stands on it
  gnd(x,y){return this.seed==null?0:groundAt(this.seed,x,y)}
- resize(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.gl.setSize(w,h,false)}if(this.over.width!==w||this.over.height!==h){this.over.width=w;this.over.height=h}}
- clear(){this.reachV=[];this.gl.setScissorTest(false);this.gl.clear(true,true,true);this.overC.clearRect(0,0,this.over.width,this.over.height)}
+ resize(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.gl.setSize(w,h,false)}if(this.over.width!==w||this.over.height!==h){this.over.width=w;this.over.height=h}if(this.glow.width!==w||this.glow.height!==h){this.glow.width=w;this.glow.height=h}}
+ clear(){this.reachV=[];this.gl.setScissorTest(false);this.gl.clear(true,true,true);this.overC.clearRect(0,0,this.over.width,this.over.height);this.glowC.clearRect(0,0,this.glow.width,this.glow.height)}
+ // the light and the weather this frame (sky.js skyState - main.js works it out): the colour over the view, the veil,
+ // the fog's reach
+ atmos(st){
+  this.st=st
+  // (each layer only there while it has something to show: blending a whole screen over the view every frame costs,
+  //  plain noon nothing)
+  const rgb=st.grade.map(v=>Math.round(v*255)).join(',');if(this.gradeKey!==rgb){this.gradeKey=rgb;this.gradeEl.style.backgroundColor='rgb('+rgb+')';this.gradeEl.hidden=rgb==='255,255,255'}
+  const veil=st.flash?'rgba(235,240,255,'+(st.flash*.75).toFixed(2)+')':st.fog>.02?'rgba(222,228,234,'+(st.fog*.3).toFixed(2)+')':'transparent'
+  if(this.veilKey!==veil){this.veilKey=veil;this.veilEl.style.backgroundColor=veil;this.veilEl.hidden=veil==='transparent'}
+  const lit=Math.max(st.night,(st.fog+st.rain)*.35)>=.04;if(this.glow.hidden===lit)this.glow.hidden=!lit
+  const f=this.scene.fog;f.near=70-st.fog*48;f.far=150-st.fog*62
+ }
+ // the lights at night (and in fog and rain, a little): street lamps, windows, cars' headlights and tail lights, the
+ // lighthouse - soft glows added over the darkened view where they show (cam: the view's camera), and on wet roads
+ // their reflections streaking down under them
+ lights(g,view,cam,focus){
+  const st=this.st;if(!st||!focus)return
+  const k=Math.max(st.night,(st.fog+st.rain)*.35);if(k<.04)return
+  const c=this.glowC,x0=view.x0||0,y0=view.y0||0,w=view.w,h=view.h,P=new T.Vector3,Q=new T.Vector3,wet=st.rain
+  c.save();c.beginPath();c.rect(x0,y0,w,h);c.clip();c.globalCompositeOperation='lighter'
+  const at=(x,y,z)=>{P.set(x,z,-y);const d=P.distanceTo(cam.position);P.project(cam);return P.z>1||P.z<-1?null:[x0+(1+P.x)*w/2,y0+(1-P.y)*h/2,d]}
+  const ortho=!!cam.isOrthographicCamera,scale=ortho?h/Math.max(1,cam.top-cam.bottom):h
+  const glow=(x,y,z,col,size,a)=>{const p=at(x,y,z);if(!p||p[0]<x0-80||p[0]>x0+w+80||p[1]<y0-80||p[1]>y0+h+80)return
+   const r=Math.max(2,Math.min(160,ortho?size*scale:size*h/Math.max(4,p[2])))
+   const gr=c.createRadialGradient(p[0],p[1],0,p[0],p[1],r);gr.addColorStop(0,'rgba('+col+','+(a*k).toFixed(3)+')');gr.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr;c.fillRect(p[0]-r,p[1]-r,r*2,r*2)
+   // (a wet road: the light's reflection, a streak down from it)
+   if(wet>.1&&z>1.5&&!ortho){const q=at(x,y,this.gnd(x,y));if(q&&q[1]>p[1]){const rw=r*.32,gr2=c.createLinearGradient(0,p[1],0,q[1]+r*.6);gr2.addColorStop(0,'rgba('+col+',0)');gr2.addColorStop(.75,'rgba('+col+','+(a*k*wet*.5).toFixed(3)+')');gr2.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr2;c.fillRect(q[0]-rw,p[1],rw*2,q[1]-p[1]+r*.6)}}}
+  const near=this.world?[...this.world.chunks.values()].filter(b=>Math.hypot(b.x+24-focus.x,b.y+24-focus.y)<170):[]
+  let n=0
+  for(const b of near)for(const o of b.items){
+   if(o.gone||n>240)continue
+   const t=o.type
+   if(t==='lamp'){const gz=this.gnd(o.x,o.y);glow(o.x,o.y,gz+4.6,'255,214,150',1.6,.95);glow(o.x,o.y,gz+.1,'255,200,130',3.4,.32);n++}
+   else if(BUILT.has(t)){
+    // (windows lit: a warm glow on two of its sides - more up a tall building - some houses dark)
+    const lit=Math.sin(o.x*1.7+o.y*.9)*.5+.5;if(lit<.25)continue
+    const gz=this.gnd(o.x,o.y),hh=Math.min(o.h,40)
+    for(const [dx,dy] of [[0,-o.l/2-.2],[o.w/2+.2,0]])for(let z=1.6;z<hh-.5;z+=Math.max(3.2,hh/4))glow(o.x+dx,o.y+dy,gz+z,'255,196,120',Math.min(o.w,o.l)*.16,.38*lit)
+    n++
+   }else if(t==='beacon'){glow(o.x,o.y,this.gnd(o.x,o.y)+14.8,'255,240,190',6,1)}
+  }
+  // the cars: headlights (and the pool of light ahead on the road), tail lights
+  for(const a of g.cars){
+   if(a.hp<=0||a.parked||a.p.cls==='boat'||Math.hypot(a.x-focus.x,a.y-focus.y)>170)continue
+   const s=Math.sin(a.a),co=Math.cos(a.a),L=a.p.l/2,W=a.p.w*.36,z=this.gnd(a.x,a.y)+(a.z||0)+.75
+   // (from behind its headlights don't show through it, nor its tail lights from in front - from above, both)
+   const fr=s*(cam.position.x-a.x)+co*(-cam.position.z-a.y)
+   for(const sd of [-1,1]){if(ortho||fr>0)glow(a.x+s*L+co*W*sd,a.y+co*L-s*W*sd,z,'255,246,215',.9,.95);if(ortho||fr<0)glow(a.x-s*L+co*W*sd,a.y-co*L-s*W*sd,z,'255,40,40',.55,.7)}
+   glow(a.x+s*(L+9),a.y+co*(L+9),z-.7,'255,236,190',5.5,.28)
+  }
+  c.restore()
+ }
  // the driving view's screen effects, over its part of the screen (as scene.js draws them in 2D): snow falling in the
  // snow, the red flash round the edge when you're hit
  identify(g,view,cam){
@@ -152,6 +212,13 @@ export class Third{
   if(g.world.at?.(b.x,b.y)?.snow){
    const u=Math.max(w,h)/1000;c.fillStyle='#ffffffd0'
    for(let k=0;k<150;k++){const sp=.5+(k%7)/7,x=x0+(((k*137.5+t*16*sp+Math.sin(t*.7+k)*14*u)%w)+w)%w,y=y0+(((k*71.3+t*60*sp)%h)+h)%h,r=(1+k%3)*u*1.3;c.fillRect(x,y,r,r)}
+  }
+  // rain (sky.js): streaks slanting down across the view
+  const rn=this.st?.rain||0
+  if(rn>.03){
+   const u=Math.max(w,h)/1000;c.strokeStyle='rgba(205,220,240,'+(.35*rn).toFixed(3)+')';c.lineWidth=1.1*u;c.beginPath()
+   for(let n=0;n<Math.round(220*rn);n++){const sp=.7+(n%5)/6,x=x0+(((n*131.7+t*70*sp)%w)+w)%w,y=y0+(((n*57.9+t*900*sp)%h)+h)%h,l=(16+n%4*7)*u;c.moveTo(x,y);c.lineTo(x-l*.18,y+l)}
+   c.stroke()
   }
   if(b.hit>0){const gr=c.createRadialGradient(x0+w/2,y0+h/2,h*.2,x0+w/2,y0+h/2,Math.max(w,h)*.59);gr.addColorStop(0,'#ff3f2400');gr.addColorStop(1,'rgba(255,61,34,'+(b.hit*.86)+')');c.fillStyle=gr;c.fillRect(x0,y0,w,h)}
  }
@@ -640,6 +707,7 @@ void main(){
   gl.setScissorTest(true);gl.setViewport(x0,H-y0-view.h,view.w,view.h);gl.setScissor(x0,H-y0-view.h,view.w,view.h)
   gl.setClearColor(this.road||(this.road=new T.Color(0x66697a).convertSRGBToLinear()),1);gl.clear(true,true,true);gl.setClearColor(0,0)
   gl.render(this.scene,cam);this.scene.fog=fog
+  this.lights(g,view,cam,b||cam2)
   this.effects(g,view,b,t,view.reduce)
   this.identify(g,view,cam)
  }
@@ -658,22 +726,27 @@ void main(){
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
   const dt=Math.min(.1,Math.max(0,t-S.t));S.t=t
   // (a new car, or just got in: straight in behind it)
-  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.id=a.id}
+  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.d=null;S.id=a.id}
   const v=Math.hypot(a.vx||0,a.vy||0);let head=a.a
   if(v>4&&(a.forward??v)>0)head+=turnTo(a.a,Math.atan2(a.vx,a.vy))*.4
   S.yaw+=turnTo(S.yaw,head)*Math.min(1,dt*(3+Math.min(v,40)*.05))
   const cls=a.p.cls,air=cls==='plane'||cls==='heli',boat=cls==='boat',k=1/Math.max(.45,zoom)
   const dist=((air?14:boat?10:8.7)+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?4.1:4.45+Math.min(v,40)*.023)*Math.sqrt(k)
   const base=this.gnd(a.x,a.y)+(a.z||0)
-  S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*7)
+  // (up and down: a big change - a ramp, a drop - followed quickly; the small quick bumps of the road soaked up)
+  S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*(Math.abs(base-S.y)>1.5?7:2.6))
   const fx=Math.sin(S.yaw),fy=Math.cos(S.yaw),pivot=new T.Vector3(a.x,base+1.3,-a.y)
   const want=new T.Vector3(a.x-fx*dist,S.y+up,-(a.y-fy*dist))
-  // out of the buildings (and the decks over you): pull in toward the car
+  // out of the buildings (and the decks over you): pull in toward the car - at once (never inside a wall), then eased
+  // back out once it's past, not snapped
   const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)
+  let room=len
   for(let d=1;d<len;d+=.5){
    const x=pivot.x+step.x*d,y=-(pivot.z+step.z*d),z=pivot.y+step.y*d,zr=z-this.gnd(x,y)
-   if(g.world.near(x,y,1).some(o=>o.block&&!o.inner&&(o.type==='span'?z<Math.max(o.a0,o.a1)+.3&&z>Math.min(o.a0,o.a1)-.8:zr<o.h+.3&&zr>(o.z0||0)-.3)&&Math.abs(x-o.x)<o.w/2+.4&&Math.abs(y-o.y)<o.l/2+.4)){want.copy(pivot).addScaledVector(step,Math.max(1.6,d-.5));break}
+   if(g.world.near(x,y,1).some(o=>o.block&&!o.inner&&(o.type==='span'?z<Math.max(o.a0,o.a1)+.3&&z>Math.min(o.a0,o.a1)-.8:zr<o.h+.3&&zr>(o.z0||0)-.3)&&Math.abs(x-o.x)<o.w/2+.4&&Math.abs(y-o.y)<o.l/2+.4)){room=Math.max(1.6,d-.5);break}
   }
+  S.d=S.d==null||room<S.d?room:S.d+(room-S.d)*Math.min(1,dt*2.4)
+  if(S.d<len-.01)want.copy(pivot).addScaledVector(step,S.d)
   const gy=this.gnd(want.x,-want.z)+.9;if(want.y<gy)want.y=gy
   const cam=this.cams[i];cam.position.copy(want)
   if(g.shake>.02&&!view.reduce){cam.position.x+=(Math.random()-.5)*g.shake*.6;cam.position.y+=(Math.random()-.5)*g.shake*.4}
@@ -681,14 +754,19 @@ void main(){
   const ahead=this.gnd(a.x+fx*14,a.y+fy*14)-this.gnd(a.x,a.y)
   const rise=air||boat||a.deck?0:Math.max(-1.45,Math.min(1.45,ahead*.68))
   S.rise=(S.rise||0)+(rise-(S.rise||0))*Math.min(1,dt*4)
-  cam.lookAt(a.x+fx*9,S.y+(air?1.4:.9)+S.rise,-(a.y+fy*9))
+  // (looking a little into a bend: toward where the car's going, ahead of where the camera's swung to - none with
+  //  reduced motion)
+  const into=view.reduce?0:turnTo(S.yaw,head)*.55,lx=Math.sin(S.yaw+into),ly=Math.cos(S.yaw+into)
+  cam.lookAt(a.x+lx*9,S.y+(air?1.4:.9)+S.rise,-(a.y+ly*9))
   cam.far=1100
-  cam.aspect=view.w/view.h;cam.fov=Math.min(80,60+Math.min(v,45)*.3);cam.updateProjectionMatrix()
+  // (wider the faster you go - not with reduced motion)
+  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*.3);cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
   this.horizon??=new Horizon(this.scene)
   this.horizon.render(gl,cam,g.seed,this.chunks)
+  this.lights(g,view,cam,a)
   this.effects(g,view,a,t,view.reduce)
   this.identify(g,view,cam)
  }
@@ -799,6 +877,7 @@ void main(){
   cam.far=1100;cam.updateProjectionMatrix()
   this.horizon??=new Horizon(this.scene)
   this.horizon.render(gl,cam,g.seed,this.chunks)
+  this.lights(g,view,cam,q.walker)
   if(f)f.group.visible=was
  }
 }

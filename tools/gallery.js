@@ -25,6 +25,7 @@ const shots = [];
     g.level = level; g.heat = [0, 10, 40, 100, 180, 310, 490][level]; window.__level = level; }, x, y, a, v, m, level);
   try {
     await H.sleep(1200);
+    await ev(() => { window.SC.prefs.tod = 'noon'; window.SC.prefs.weather = 'clear'; });
     await ev(() => document.getElementById('crewGo').click()); await H.sleep(1200);
     // (no sandstorms but on purpose; the wanted level held where each shot wants it; you can't be busted)
     await ev(() => { const g = window.SC.g; g.stormIn = 1e9; window.__level = 0; setInterval(() => { const q = g.players[0]; q.capture = 0; const b = q.car || q.walker; if (b && b.hp < 50) b.hp = 100; if (window.__level === 0) { g.level = 0; g.heat = 0; for (const c of g.cars) if (c.who === 'police' || c.who === 'sea') c.remove = true; } }, 100); });
@@ -79,6 +80,13 @@ const shots = [];
       ['23-coast-lighthouse', 'Breakwater Run', 'jetty', .55, 4, 'Out along the breakwater to the lighthouse'], ['24-coast-market', 'Breakwater Run', 'main', .92, 4, 'The fish market on the quay at the headland\'s tip']]) {
       const [x, y, a] = await along(road, f); await drive(x, y, a, 10); await cam(v); await go(1200); await snap(file, title, v ? 'behind' : 'chase', note);
     }
+    // 26-28. the light and the weather (city/sky.js): golden hour on the clifftop, night on the waterfront, rain
+    for (const [file, title, road, f, tod, weather, note] of [['26-golden-hour', 'Golden hour', 'main', .64, 'golden', 'clear', 'The clifftop road at golden hour'],
+      ['27-night', 'Night', 'main', .12, 'night', 'clear', 'The waterfront at night: street lamps, lit windows, headlights'], ['28-rain', 'Rain', 'main', .2, 'noon', 'rain', 'Rain on the coast road - the tarmac a little slippery']]) {
+      await ev((tod, weather) => { window.SC.prefs.tod = tod; window.SC.prefs.weather = weather; }, tod, weather);
+      const [x, y, a] = await along(road, f); await drive(x, y, a, 10); await cam(4); await go(1300); await snap(file, title, 'behind', note);
+    }
+    await ev(() => { window.SC.prefs.tod = 'noon'; window.SC.prefs.weather = 'clear'; });
     // 25. the car shop
     await ev(() => { window.SC.prefs.bank = 1250; window.SC.pause(true); }); await H.sleep(600); await snap('25-car-shop', 'The car shop', 'menu', 'Spend the cash you bank on new cars');
     fs.writeFileSync(path.join(H.ROOT, 'gallery', 'shots.json'), JSON.stringify({ taken: new Date().toISOString().slice(0, 10), shots }, null, 1));

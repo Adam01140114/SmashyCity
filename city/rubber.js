@@ -19,7 +19,7 @@ export function record(g,a){
  }
  const prev=a.print
  if(prev&&g.t-prev.t<.12&&Math.hypot(prev.x-x,prev.y-y)<5&&Math.abs(prev.wheels[0][2]-wheels[0][2])<1.6){
-  g.tracks.push({t:g.t,from:prev.wheels,to:wheels})
+  g.tracks.push({t:g.t,from:prev.wheels,to:wheels,s:a.slip??1})
   if(g.tracks.length>650)g.tracks.shift()
  }
  a.print={x,y,t:g.t,wheels}
@@ -43,7 +43,8 @@ export class Rubber{
  draw(g){
   let n=0
   for(const strip of g.tracks){
-   const k=Math.min(1,(life-g.t+strip.t)/4)*.71
+   // (darker the harder it slid: physics.js a.slip)
+   const k=Math.min(1,(life-g.t+strip.t)/4)*.71*(.4+.6*(strip.s??1))
    if(k<=0)continue
    const point=([x,y,z,u,v],s)=>{
     this.xyz.setXYZ(n,x+s*u,z,-y-s*v)

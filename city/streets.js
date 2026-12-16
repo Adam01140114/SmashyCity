@@ -2,6 +2,7 @@ import {skyHeight} from './skyway.js'
 import {skyColumn,skyX,mix,region} from './region.js'
 import {ground} from './terrain.js'
 import {bwStep,bwLife} from './breakwater.js'
+import {recordsStep,postsNear,recordKey} from './records.js'
 
 // Time trials are public streets. Anyone can enter by driving through the first gate.
 export function challenge(seed){
@@ -33,6 +34,8 @@ function sprint(g,q){
   if(run.index===checks.length){
     const time=22+g.t-run.until,record=!run.best||time<run.best
     if(record){run.best=time;g.coins+=45;g.award(1200,'Skyway · $45')}
+    // (kept like the road records - records.js - for this world, this way, this kind of car)
+    {g.roads??={};const k=recordKey(g.seed,{id:'skyway',rev:1},run.dir,a);if(!g.roads[k]||time<g.roads[k]){g.roads[k]=+time.toFixed(2);g.emit('record',{key:k,time})}}
     g.emit('dispatch',{text:(record?'Skyway best':'Skyway')+' · '+time.toFixed(2)+'s'+(record?' · $45':'')})
     run.index=0;run.driver=null
   }
@@ -40,6 +43,7 @@ function sprint(g,q){
 export function streetStep(g,h){
   if(g.end)return
   bwStep(g)
+  recordsStep(g)
   const race=g.race
   for(const q of g.players){
     sprint(g,q)
@@ -172,6 +176,8 @@ export class Streets {
       if(b.coast)for(let k=0;k<2;k++)this.person(g,b.x+8.9,y+Math.sin(time*.13+k*2)*12,time*.13+k*2,n+k)
     }
     bwLife(this,g,focus)
+    // the road records' start posts (records.js): chequered, each side of the road at both its ends
+    for(const [x,y,yaw] of postsNear(seed,focus.x,focus.y)){const z=ground(seed,x,y);for(let k=0;k<6;k++)this.box(x,y,z+k*.4+.2,.3,.3,.4,k%2?0x1b1b22:0xffffff,yaw);this.box(x,y,z+2.55,.5,.5,.18,0xffd23f,yaw)}
     this.mesh.count=this.count
     this.mesh.instanceMatrix.needsUpdate=true
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true

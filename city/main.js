@@ -1,10 +1,11 @@
-import {clock} from './breakwater.js'
+import {skyState} from './sky.js'
+import {roadCard} from './records.js'
 import {City,POVS} from './scene.js'
 import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
 import {Model} from './models.js'
 import {Getaway} from './game.js'
-import {autos,garage,car,step,clamp,distance} from './physics.js'
+import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
 import {Turntable,CHARS} from './crew.js'
 import {carNear,screenDir,SPRINT} from './walker.js'
@@ -24,7 +25,7 @@ const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,best:{},
+ assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
@@ -47,7 +48,10 @@ const progress=()=>({bank:prefs.bank,owned:prefs.owned,model:prefs.model,best:pr
 function mergeCloud(r){
  if(!r)return progress()
  const newer=(r.stamp||0)>(prefs.updated||0)
+ // (road records - records.js, kept in stats.roads: the quicker of the two for each road, whichever's newer)
+ const roads={...(prefs.stats.roads||{})};for(const [k,v] of Object.entries(r.stats?.roads||{}))if(+v>0&&!(roads[k]<=+v))roads[k]=+v
  if(newer){prefs.bank=Math.max(0,Math.floor(+r.bank||0));if(garage.includes(r.model))prefs.model=r.model;prefs.stats={...prefs.stats,...(r.stats||{})}}
+ prefs.stats.roads=roads;g.roads=roads
  prefs.owned=[...new Set([...prefs.owned,...(Array.isArray(r.owned)?r.owned:[])])].filter(k=>garage.includes(k))
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
  if(!prefs.owned.includes(prefs.model))prefs.model='sport'
@@ -63,13 +67,14 @@ function joinAccount(r){
  prefs.bank=Math.max(0,Math.floor(+r.bank||0))+(guest.bank||0);prefs.owned=owned.length?owned:['sport','sedan']
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
  const rs=r.stats||{};for(const k of ['runs','cash','distance','smashed'])prefs.stats[k]=(+rs[k]||0)+(+guest.stats[k]||0)
+ const roads={...(guest.stats.roads||{})};for(const [k,v] of Object.entries(rs.roads||{}))if(+v>0&&!(roads[k]<=+v))roads[k]=+v;prefs.stats.roads=roads;g.roads=roads
  prefs.model=owned.includes(r.model)?r.model:owned.includes(prefs.model)?prefs.model:'sport';prefs.models[0]=prefs.model
  prefs.updated=Date.now();try{const {online,...keep}=prefs;localStorage.setItem(key,JSON.stringify(keep))}catch{}
  dirty=true;return progress()
 }
 // signed out: this computer starts again as a guest (your progress is with your account)
 function guestAgain(){
- Object.assign(prefs,{bank:0,owned:['sport','sedan'],stats:{runs:0,cash:0,distance:0,smashed:0},best:{},updated:Date.now()})
+ Object.assign(prefs,{bank:0,owned:['sport','sedan'],stats:{runs:0,cash:0,distance:0,smashed:0,roads:{}},best:{},updated:Date.now()});g.roads=prefs.stats.roads
  if(!prefs.owned.includes(prefs.model))prefs.model='sport';prefs.models[0]=prefs.model;save();dirty=true
 }
 // (the cash you pick up goes in the bank as you get it: banked - how much of this run's is in already)
@@ -82,6 +87,7 @@ function bankCash(){
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
 const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
+g.roads=prefs.stats.roads??={}
 const net=new Net(netEvent),third=new Third($('game'))
 // each player's on-foot camera: where they look (yaw, pitch) and how far the swoop down behind them has got (blend)
 const looks=[{yaw:0,pitch:-.12,blend:1},{yaw:0,pitch:-.12,blend:1}]
@@ -92,7 +98,7 @@ const navs=[new Nav,new Nav],maps=new MapScreen($('mapCanvas')),mapDlg=$('mapDlg
 //  the map's buttons switches back: prefs.map2d)
 const map3d=new Map3D($('mapCanvas'))
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
-let last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
+let sky=null,last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
 let lastForward=-Infinity,runKey=false,jumpUntil=0
 const keys=new Set(),taps=new Set(),touches=new Map(),mouse={x:0,y:0,on:false,fire:false,t:-9}
@@ -112,12 +118,23 @@ const focus=q=>q.car||q.walker||g.p
 function mix(){
  if(!audio.ctx||!audio.live)return
  const q=mine(),p=focus(q),t=g.t,now=audio.ctx.currentTime,drive=!!q.car
+ const dt=Math.min(.1,Math.max(0,t-(g.mixT??t)));g.mixT=t
+ // (the sea's sound: how much of the ground round you - 12 and 30 m off, eight ways - is water; a few times a second)
+ if(t>(g.surfT||0)){g.surfT=t+.3;let n=0;for(const r of [12,30])for(let k=0;k<8;k++)if(g.world.surface(p.x+Math.sin(k*.785)*r,p.y+Math.cos(k*.785)*r)==='water')n++;g.surfK=n/16}
+ // gravel: stones pinging off the underside now and then; a deck's expansion joints: a double thump every 12 m
+ if(drive&&p.surface==='gravel'&&p.v>6&&Math.random()<p.v*dt*.18)note(2200+Math.random()*2200,.035,.022,0,'square',1500)
+ if(drive&&p.deck&&p.v>5&&!p.deck.floor){q.joint=(q.joint||0)+p.v*dt;if(q.joint>12){q.joint=0;note(70,.07,.07,0,'triangle',45);note(70,.07,.06,.06,'triangle',45)}}
+ // the controller buzzes as the tyres slide (physics.js a.slip) - not with reduced motion
+ const pad0=pads[0];if(drive&&(p.slip||0)>.5&&pad0?.vibrationActuator&&!prefs.reduce&&t>(g.rumbleT||0)){g.rumbleT=t+.12;try{pad0.vibrationActuator.playEffect('dual-rumble',{duration:120,weakMagnitude:p.slip*.35,strongMagnitude:p.slip*.1}).catch(()=>{})}catch{}}
  if(drive&&p.v>10&&t>(g.roadBeat||0)){
   g.roadBeat=t+.19
   if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
   if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
  }
- audio.update({v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?Math.min(p.drift/4,1.95):0,echo:g.region==='Headland tunnel'})
+ audio.update({v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:drive?(p.slip??0)*1.95:0,echo:g.region==='Headland tunnel',rain:sky?.rain||0,surf:g.surfK||0})
+ // (thunder: a while after the flash, a long low roll)
+ if(sky?.thunder&&!g.thunderAt)g.thunderAt=t+.6+Math.random()*1.4
+ if(g.thunderAt&&t>g.thunderAt){g.thunderAt=0;note(42,2.6,.22,0,'sawtooth',26);note(61,1.8,.12,.15,'triangle',30)}
  siren??=voice('sine',600)
  let d=g.traffic.cops.reduce((d,a)=>Math.min(d,distance(a,p)),68)
  siren.vol.setTargetAtTime(.063*clamp(1-d/62,0,1),now,.13)
@@ -171,6 +188,8 @@ function events(kind,d){
  if((kind==='hit'||kind==='boom')&&pad?.vibrationActuator&&!prefs.reduce){
   try{pad.vibrationActuator.playEffect('dual-rumble',{duration:kind==='boom'?420:110,weakMagnitude:d.force,strongMagnitude:d.force*.63}).catch(()=>{})}catch{}
  }
+ // (a new road record - records.js: kept straight away, here and in the cloud)
+ if(kind==='record'&&net.role!=='guest'){prefs.stats.roads=g.roads;prefs.updated=Date.now();save()}
  if(!audio.live||!audio.ctx)return
  try{
   if(['hit','shift','flyby'].includes(kind))audio.fx(kind,d)
@@ -187,6 +206,7 @@ function events(kind,d){
   if(kind==='boom'){const k=.35+.65*(d.force||.5);note(70,1.1,.34*k,0,'sawtooth',24);note(120,.6,.22*k,0,'square',30);note(1900,.35,.05*k,.05,'square',300);audio.fx('hit',{force:k})}
   if(kind==='engine'){note(220,.5,.12,0,'sawtooth',60)}
   // (the ferry leaving - breakwater.js: two deep notes, long)
+  if(kind==='record'){note(523,.18,.12,0,'triangle');note(659,.18,.12,.1,'triangle');note(784,.32,.13,.2,'triangle')}
   if(kind==='horn'){note(98,1.6,.07,0,'sawtooth',96);note(131,1.6,.05,0,'sawtooth',128)}
   if(kind==='exit'||kind==='enter'){note(240,.08,.08,0,'square',300);note(160,.1,.07,.07,'square',140)}
  }catch{}
@@ -246,8 +266,10 @@ function pause(show=false){
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);if(!g.counted){g.counted=true;Object.assign(prefs.stats,{runs:(prefs.stats.runs||0)+1,distance:Math.round((prefs.stats.distance||0)+g.s),smashed:(prefs.stats.smashed||0)+g.smashed})}prefs.updated=Date.now();save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
 }
-function newWorld(){
+// (a new world each run - unless you keep the one you're in: Keep this world; the New world button always makes one)
+function newWorld(force=false){
  if(net.role==='guest')return
+ if(prefs.keepWorld&&!force&&!PIN){prefs.seed=g.seed;$('seed').value=prefs.seed;save();play(true);return}
  const draw=crypto.getRandomValues(new Uint32Array(1))[0]
  prefs.seed=1+((g.seed+draw%9999998)%9999999)
  if(prefs.seed===g.seed)prefs.seed=g.seed%9999999+1
@@ -264,7 +286,7 @@ function play(restart=false){
  if(restart||g.end||changed()){
   for(const n of navs){n.clear();n.gk=null}
   banked=0
-  g.reset({...prefs,crew:crewOf()});age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
+  g.reset({...prefs,crew:crewOf()});g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
   modified=false;gas=prefs.assist;bonusUntil=noticeUntil=0;$('bonus').replaceChildren();$('notice').hidden=true
   running=false;clear();net.restart()
  }
@@ -397,7 +419,7 @@ function setup(){
   btn.dataset.k=k;btn.onclick=()=>shopPress(k,btn)
   $('cars').append(btn)
  }
- for(let k of ['reduce','detail','classic2d','music','assist','mode','model','sensitivity','dead','seed']){
+ for(let k of ['reduce','detail','classic2d','music','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
   const el=$(k),box=el.type==='checkbox',number=['range','number'].includes(el.type)
   el[box?'checked':'value']=prefs[k]
   el.onchange=()=>{
@@ -410,7 +432,7 @@ function setup(){
  for(let k of ['metric','density'])Array.from($(k).children).forEach((el,i)=>el.onclick=()=>{prefs[k]=i;save();update();dirty=true})
  menu.oncancel=e=>{e.preventDefault();dismiss()}
  crew.oncancel=e=>{e.preventDefault();if(picked&&!prefs.online){crew.close();volume()}}
- $('fresh').onclick=newWorld
+ $('fresh').onclick=()=>newWorld(true)
  $('copySeed').onclick=async()=>{
   try {await navigator.clipboard.writeText(String(g.seed));$('copySeed').textContent='Copied '+g.seed}
   catch { $('seed').select() }
@@ -788,16 +810,19 @@ function phud(el,q,v){
 }
 function hud(){
  const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=splitScreen()
+ // (free roam, quiet: no score, clock, cash, prompts or pop-ups - just your speed, the map and the route, the marker
+ //  over your car: city.css body.quiet)
+ document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise')
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  const race=g.race
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- const sprint=g.skyRun,coast=g.bwRun
- card.hidden=(!sprint.index&&!coast?.on&&(!race.index||race.done))||!!g.end||!!mine().walker
- if(!card.hidden&&coast?.on&&!sprint.index){
-  put('circuit','Breakwater Run  ·  '+clock(g.t-coast.t0)+(coast.best?'  ·  Best '+clock(coast.best):''))
+ const sprint=g.skyRun,rcard=roadCard(g,mine())
+ card.hidden=(!sprint.index&&!rcard&&(!race.index||race.done))||!!g.end||!!mine().walker
+ if(!card.hidden&&rcard&&!sprint.index){
+  put('circuit',rcard)
  }else if(!card.hidden&&sprint.index){
   put('circuit','Skyway  ·  '+sprint.index+'/5  ·  '+Math.max(0,sprint.until-g.t).toFixed(1)+'s'+(sprint.best?'  ·  Best '+sprint.best.toFixed(2)+'s':''))
  }else if(!card.hidden){
@@ -855,7 +880,9 @@ function governor(diff){
  else gov.good=0
 }
 function frame(now){
- const diff=Math.max(0,now-last),elapsed=Math.min(.1,diff*.001);last=now
+ // (a slow frame - a busy computer - caught up on, up to a quarter of a second: the game keeps to real time; past
+ //  that, a tab in the background say, it just carries on)
+ const diff=Math.max(0,now-last),elapsed=Math.min(.25,diff*.001);last=now
  governor(diff)
  dtNow=elapsed
  const input=controls()
@@ -884,6 +911,8 @@ function frame(now){
  // (wasted: the death camera, the whole screen - the 3D view's; the 2D view just stays on where you fell)
  if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,age-wasted.t);wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
  if(wasted)wastedTick()
+ // the light and the weather (sky.js): the same for everyone in the world at this moment - more fog on the coast
+ {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,prefs,z==='Breakwater'||z==='The Sound');third.atmos(sky);setWet(sky.rain)}
  if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
  for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}

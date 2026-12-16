@@ -208,3 +208,12 @@ body.wasted #game>:not(canvas):not(#wastedBox){opacity:0!important;transition:op
 #runOptions{display:flex;justify-content:center;gap:.5rem;margin-top:.7rem}
 #runOptions button{font-size:.87rem}
 @media(max-width:720px){#circuit{bottom:26%}}
+
+/* quiet free roam (main.js hud): only the speed, the minimap with its route, and the marker over your car */
+body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.quiet #notice,body.quiet .phud small{display:none!important}
+
+/* the light and the weather (city/sky.js, third.js atmos): the time of day multiplied over everything under it, the
+   fog's and lightning's veil, the lights at night adding light over that */
+.sky3d{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#grade3d{mix-blend-mode:multiply;background:#fff}
+#glow3d{mix-blend-mode:screen}

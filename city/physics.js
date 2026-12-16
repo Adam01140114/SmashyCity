@@ -37,18 +37,33 @@ export const garage=['sport','mini','pickup','sedan','van','truck','moto','hoppe
 const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
   autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(garage.includes(id)?id:label)}
+// How each kind of car handles (driving.md: "give each car a reason to exist"), on top of its numbers above:
+//   limit  how fast it can slide sideways (m/s) before the tyres start to let go
+//   slide  how much grip is left past that (1: none lost - forgiving; low: a sharp breakaway)
+//   turn   its turning circle at low speed (over 1: tighter)
+//   sway   its suspension: how far it leans and pitches, and how slowly it settles (over 1: softer)
+//   dirt   its grip off the tarmac (gravel, grass, sand, mud), over what its off-road number gives it
+export const HANDLING={
+ sport:{limit:5.5,slide:.82},mini:{limit:4.6,slide:.78,turn:1.3},pickup:{limit:4.2,slide:.8,sway:1.8,dirt:1.3},
+ sedan:{limit:5,slide:.78},van:{limit:4,slide:.82,sway:1.45},truck:{limit:4.2,slide:.8,sway:1.6,dirt:1.25},
+ buggy:{limit:4.4,slide:.75,turn:1.15,sway:1.5,dirt:1.35},muscle:{limit:4.6,slide:.52},hypercar:{limit:7.6,slide:.42},
+ 'gold edition':{limit:7.2,slide:.48}}
+const handling=p=>HANDLING[p.label?.toLowerCase()]||HANDLING[p.kind]||{}
 export function car(id,who,model,x,y,a=0,v=0,paint){
  const p=autos[model],r=p.w*.49
  return {id,who,model,p,x,y,a,v,r,ext:p.l*.5-r,paint:paint||p.paint,vx:v*Math.sin(a),vy:v*Math.cos(a),z:0,vz:0,
  forward:v,gas:0,brake:0,steer:0,omega:0,spin:0,lean:0,pitch:0,drift:0,hp:100,hit:0,flip:0,wet:0,air:0,
  stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'}
 }
+// (rain - sky.js, set each frame by main.js: the tarmac's a little slippery when it's wet; grass and dirt no worse)
+export let WET=0
+export const setWet=k=>{WET=k}
 export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mud:.41,water:.27,snow:.56,ice:.19,lava:.45}
 export function move(a,cmd,ground,h=step){
  a.age+=h;a.hit=Math.max(0,a.hit-h)
  let {p}=a,s=Math.sin(a.a),c=Math.cos(a.a),f=a.vx*s+a.vy*c,l=a.vx*c-a.vy*s
  // (a.floor: the height of what's under it - a deck up in the air (roads.js, set by game.js) - or 0, the ground)
- const fl=a.floor||0,flat=a.z-fl<.04,grip=traction[ground],k=grip+(1-grip)*p.offroad*.72
+ const H=a.hd??=handling(p),fl=a.floor||0,flat=a.z-fl<.04,grip=traction[ground]*(1-.14*WET*(ground==='road'||ground==='bridge'?1:ground==='stone'?.6:0)),k=grip+(1-grip)*Math.min(1,p.offroad*.72*(ground!=='road'&&ground!=='bridge'&&ground!=='stone'?H.dirt||1:1))
  a.surface=ground
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
@@ -63,20 +78,26 @@ export function move(a,cmd,ground,h=step){
   if(hb)acc=acc*.51-Math.sign(f)*5
   const drag=.56+.00165*f*f+(1-k)*Math.abs(f)*.65
   f+=acc*h*k;f-=Math.sign(f)*Math.min(Math.abs(f),drag*h)
-  const aim=a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?1.59:1)*(.82+.18*k)
+  const aim=a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?1.59:1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
   a.omega=smooth(a.omega,aim,h*(hb?8:11))
   const d=(a.omega+a.spin)*h,f0=f
   a.a+=d
   f=f*Math.cos(d)+l*Math.sin(d);l=l*Math.cos(d)-f0*Math.sin(d)
-  l*=Math.exp(-p.grip*k*(hb?.185:1)*h)
+  // (sideways: the tyres hold it in - past the car's limit they let go, by how much its handling says)
+  const over=H.limit?1-(1-H.slide)*clamp((Math.abs(l)-H.limit)/2.5,0,1):1
+  l*=Math.exp(-p.grip*k*(hb?.185:1)*over*h)
   a.drift=smooth(a.drift,Math.abs(l),h*12);a.spin*=Math.exp(-4*h)
   s=Math.sin(a.a);c=Math.cos(a.a)
   a.vx=f*s+l*c;a.vy=f*c-l*s
  }else{a.a+=h*(a.omega+a.spin);a.omega*=Math.exp(-h*1.36);a.spin*=Math.exp(-h*1.2)}
  a.v=Math.hypot(a.vx,a.vy)
  if(a.v>46){a.vx*=46/a.v;a.vy*=46/a.v;a.v=46}
- a.forward=f;a.lean=smooth(a.lean,clamp(-a.omega*f*.0026,-.15,.15),h*7)
- a.pitch=smooth(a.pitch,clamp(acc*.0048,-.12,.09),h*8)
+ // (how much it's sliding, 0..1 - one measure for the tyres' squeal, the smoke, the skid marks' darkness, the
+ //  controller's buzz: main.js, game.js, rubber.js)
+ a.slip=flat?clamp((a.drift-1.3)/3.6,0,1)*clamp(a.v/8,0,1):0
+ const sw=H.sway||1
+ a.forward=f;a.lean=smooth(a.lean,clamp(-a.omega*f*.0026*sw,-.15*sw,.15*sw),h*7/sw)
+ a.pitch=smooth(a.pitch,clamp(acc*.0048*sw,-.12*sw,.09*sw),h*8/sw)
  a.x+=a.vx*h;a.y+=a.vy*h;a.vz-=18*h;a.z+=a.vz*h
  if(a.flip>0&&(a.flip+=h*6.8)>=tau)a.flip=0
  if(a.z<=fl||a.deck&&a.z<=fl+.45&&a.vz<.5){a.z=fl;a.vz=0;let t=a.air;a.air=0;return t>.1?t:0}

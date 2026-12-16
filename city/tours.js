@@ -1,0 +1,86 @@
+// Reasons to explore (driving.md): postcards, scenic drives, and paint you earn.
+//
+//   postcards   some places are views - the lookout over the harbour, the breakwater's end, the cove, the quay, a
+//               mountain's summit, under the Skyway's arch. Come to one and a postcard's taken of what you see
+//               (main.js keeps the picture: the album in the pause menu). Once a run each.
+//   scenic      three drives, picked in the pause menu: the sunset coast tour (at golden hour), the highland storm run
+//   drives      (to the summits, in a thunderstorm), the industrial night route (the freight yards' cranes and
+//               terminals, at night). The next view's pinned for the sat-nav; a postcard at each; finish for a paint.
+//               Leave whenever you like - the postcards and places you found stay yours.
+//   paint       finishes for your car (the car shop), earned - not bought - so a player who never races still gets a
+//               favourite car: by places found, postcards, a finished drive, road records, distance, a secret.
+import {plan as bwPlan} from './breakwater.js'
+import {massif} from './mountain.js'
+import {generate,zone} from './world.js'
+import {skyColumn,skyX} from './region.js'
+import {skyHeight} from './skyway.js'
+const B=48,{hypot,floor}=Math
+// ---- the views (world coordinates): where a postcard's taken, and what it's called
+const cache=new Map
+export function views(seed){
+ let V=cache.get(seed);if(V)return V
+ const P=bwPlan(seed),W=x=>P.world(x)
+ V=[{id:'lookout',name:'Breakwater Lookout',x:W(P.look.x),y:P.look.y},{id:'lighthouse',name:'The lighthouse',x:W(P.lighthouse.x),y:P.lighthouse.y+10},
+  {id:'cove',name:'The cove and its pier',x:W(P.cove),y:P.pierY+4},{id:'quay',name:'The fish market quay',x:W((P.market.x0+P.market.x1)/2),y:P.market.y0+6},
+  {id:'portal',name:'Out of the headland tunnel',x:W(P.tunnel.x),y:P.tunnel.y0-14}]
+ // the Skyway's arch (region.js: the cable-stayed one, in its third or sixth chunk)
+ const i=skyColumn(seed);for(const j of [3,6]){const y=j*B+24;V.push({id:'arch'+j,name:'Under the Skyway arch',x:skyX(seed,y),y,z:skyHeight(seed,y)});break}
+ // the nearest mountains' summits, and the freight yards' cranes (searched round the start)
+ const summits=[],yards=[]
+ for(let r=0;r<34&&(summits.length<3||yards.length<3);r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){
+  if(Math.max(Math.abs(a),Math.abs(b))!==r)continue
+  if(summits.length<3&&zone(seed,a,b)==='Mountain'){const M=massif(seed,a,b);if(M&&!summits.some(s=>s.M===M))summits.push({M,id:'summit'+M.ai+'_'+M.aj,name:'A snowy summit',x:M.xc,y:M.yc})}
+  if(yards.length<3&&zone(seed,a,b)==='Freight yards'&&!yards.some(y=>hypot(y.x-a*B,y.y-b*B)<200)){const o=generate(seed,a,b).items.find(o=>o.type==='terminal'||o.type==='container');if(o)yards.push({id:'yard'+a+'_'+b,name:'The freight yards',x:o.x,y:o.y-12})}
+ }
+ V.summits=summits.map(({M,...v})=>v);V.yards=yards
+ if(cache.size>8)cache.clear();cache.set(seed,V);return V
+}
+export const TOURS=[
+ {id:'coast',name:'Sunset coast tour',say:'Golden hour on Breakwater Run: the cove, the lighthouse, the lookout, the quay',tod:'golden',weather:'clear',pick:V=>['cove','lighthouse','lookout','quay'].map(id=>V.find(v=>v.id===id))},
+ {id:'highland',name:'Highland storm run',say:'Up to the snowy summits in a thunderstorm',tod:'cycle',weather:'storm',pick:V=>V.summits},
+ {id:'night',name:'Industrial night route',say:'The freight yards\' cranes and terminals, at night',tod:'night',weather:'clear',pick:V=>V.yards}]
+// ---- each step (streets.js): a postcard at a view you've come to (each once a run), the tour moved on
+export function tourStep(g){
+ if(g.end)return
+ const V=views(g.seed),all=[...V,...V.summits,...V.yards]
+ g.cards??=new Set
+ for(const q of g.players){
+  const a=q.car||q.walker;if(!a||q.out)continue
+  for(const v of all){
+   if(g.cards.has(v.id)||hypot(a.x-v.x,a.y-v.y)>(v.z?14:18)||(a.v||0)>26)continue
+   if(v.z&&Math.abs((a.floor||a.z||0)+0-0)<2&&!a.deck)continue      // (the arch: from up on the Skyway)
+   g.cards.add(v.id);g.emit('postcard',{id:v.id,name:v.name,q})
+   const T=g.tour
+   if(T&&T.views[T.i]?.id===v.id){
+    T.i++
+    if(T.i>=T.views.length){g.emit('tour',{done:true,tour:T});g.coins+=50;g.award(1500,T.name+' · $50');g.tour=null}
+    else g.emit('tour',{next:T.views[T.i],tour:T})
+   }
+  }
+ }
+}
+// start a scenic drive (main.js: from the pause menu) - false when this world hasn't the places for it
+export function startTour(g,id){
+ const t=TOURS.find(t=>t.id===id),V=views(g.seed),list=(t?.pick(V)||[]).filter(Boolean)
+ if(!t||list.length<2)return false
+ // (the views you've already taken this run don't count against it: they're taken again)
+ for(const v of list)g.cards?.delete(v.id)
+ g.tour={id:t.id,name:t.name,tod:t.tod,weather:t.weather,views:list,i:0}
+ g.emit('tour',{next:list[0],tour:g.tour,start:true})
+ return true
+}
+// ---- paint finishes (main.js: the car shop; a.paint over the car's own)
+export const FINISHES=[
+ {id:'factory',name:'Factory paint',col:null},
+ {id:'pearl',name:'Pearl white',col:'#f3efe6',need:'places',n:3,say:'Discover 3 places'},
+ {id:'teal',name:'Harbour teal',col:'#1f8a8a',need:'postcards',n:3,say:'Take 3 postcards'},
+ {id:'sunset',name:'Sunset orange',col:'#ff7a3d',need:'tours',n:1,say:'Finish a scenic drive'},
+ {id:'chrome',name:'Chrome',col:'#cfd5dd',need:'records',n:3,say:'Set 3 road records'},
+ {id:'midnight',name:'Midnight blue',col:'#1d2b63',need:'distance',n:25000,say:'Drive 25 km in all'},
+ {id:'workshop',name:'Workshop green',col:'#2f6d3a',need:'secret',n:1,say:'Find the hidden workshop'}]
+// how far along you are toward a finish (stats: prefs.stats)
+export function progressOf(f,stats={}){
+ if(!f.need)return 1
+ const have=f.need==='records'?Object.keys(stats.roads||{}).length:+stats[f.need]||0
+ return Math.min(1,have/f.n)
+}

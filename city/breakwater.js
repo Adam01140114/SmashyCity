@@ -156,6 +156,12 @@ export function plan(seed){
  // (a branch starts and ends at the main road's own height where it leaves it)
  const onMain=p=>{let b=mainPts[0],bd=1e9;for(const q of mainPts){const d=hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;b=q}}return b[2]}
  for(const q of [ridge,gravel]){q[0][2]=onMain(q[0]);q.at(-1)[2]=onMain(q.at(-1))}
+ // the market's upper bypass: off the main road past the hairpins, up along the slope over the quay, back down to it
+ // short of the east edge street - round the market's delivery traffic
+ const mAt=(x,y)=>{let b=mainPts[0],bd=1e9;for(const q of mainPts){const d=hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;b=q}}return b}
+ const b0=mAt(XT+54,-962),b1=mAt(X1-26,-961)
+ const bypass=[[b0[0],b0[1],b0[2]],at(XT+66,-950,null),at(XT+84,-938,null),at((XT+84+X1-60)/2,-933,null),at(X1-60,-934,null),at(X1-44,-940,null),at(X1-33,-950,null),[b1[0],b1[1],b1[2]]]
+ for(const p of bypass)if(p[2]==null)p[2]=natural(p[0],p[1])
  const gPts=limit(smoothH(smoothH(spline(gravel),4),2),.22)
  for(const p of gPts){let bd=1e9,bh=0;for(const q of mainPts){const d=hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;bh=q[2]}}if(bd<11)p[2]=bh+(p[2]-bh)*sm((bd-3)/8)}
  const roads=[
@@ -164,7 +170,8 @@ export function plan(seed){
   {name:'pier',pts:spline(pier,4),w:7,kind:'road',deck:true},
   {name:'gravel',pts:gPts,w:6,kind:'gravel'},
   {name:'jetty',pts:spline(jetty),w:7,kind:'road'},
-  {name:'lookout',pts:spline(lookout),w:6.4,kind:'road'}]
+  {name:'lookout',pts:spline(lookout),w:6.4,kind:'road'},
+  {name:'bypass',pts:limit(smoothH(limit(smoothH(smoothH(spline(bypass),4),2),.14),5),.14),w:7,kind:'road'}]
  // the tunnel's stretch of the main road (its walls are steeper than a bench: a cutting)
  const tunnel={x:XT,y0:YT1,y1:YT0+6}
  // (each road's points by chunk: for the heights, the surface, the painting)
@@ -200,7 +207,8 @@ export function bwHeight(seed,x,y,base){
  const r=P.near(dx,y)
  if(r&&!r.r.deck){
   const tn=P.tunnel,inT=r.r.name==='main'&&abs(dx-tn.x)<11&&y<tn.y1&&y>tn.y0-4
-  const hw=inT?6.8:r.r.w/2+.6,bl=inT?3.7:5.5
+  // (flat at least 5.7 m out from the middle: the 4 m ground cells round any point of a road all on its level)
+  const hw=inT?6.8:Math.max(5.7,r.r.w/2+.6),bl=inT?3.7:5.5
   if(r.d<hw+bl){const t=sm((r.d-hw)/bl);h=r.h*(1-t)+h*t}
  }
  return h
@@ -236,6 +244,7 @@ export function stretch(seed,x,y){
  if(dx<P.xW(y)&&y<-540)return 'Breakwater'
  if(y>-600)return 'Waterfront'
  if(y>-850)return 'Clifftop'
+ if(y<-925&&y>-958&&dx>P.XT+60)return 'Market bypass'
  if(y>-950)return 'Switchbacks'
  return 'Fish market'
 }
@@ -384,36 +393,22 @@ export function bwLines(seed){
 }
 // (the coast and the sound together, inside their edge streets: no grid of streets there)
 export const BW_INNER=[X0+3,SEA.j0*B+3,X1-X0-6,Y1-SEA.j0*B-6]
-// ---- the run (game.js calls bwStep each step): drive the coast road end to end - in from the town at either end, out
-// at the other - for a time (your best on this coast kept: g.bwRun.best); and its places found as you come to them
+// ---- each step (streets.js): the coast's places found as you come to them, the ferry's horn (the timed run along its
+// road is records.js's)
 const PLACES=[['lighthouse','the lighthouse'],['look','Breakwater Lookout'],['market','the fish market'],['portal','the headland tunnel']]
 export function bwStep(g){
  if(g.end)return
- const P=plan(g.seed),run=g.bwRun??={on:false,best:0,t0:0,dir:0,driver:null},pts=bwRoad(g.seed),[W,E]=[pts[0],pts.at(-1)]
+ const P=plan(g.seed),run=g.bwRun??={}
  // (the ferry sounds its horn as it leaves each side - bwLife moves it - for anyone near the coast)
  const ph=Math.floor(g.t/59);if(run.ph!==undefined&&ph!==run.ph&&g.players.some(q=>{const a=q.car||q.walker;return a&&a.x>X0-150&&a.x<X1+150&&a.y>Y0-150&&a.y<Y1+150}))g.emit('horn',{})
  run.ph=ph
  const spots=P.spots??={lighthouse:[P.world(P.lighthouse.x),P.lighthouse.y],look:[P.world(P.look.x),P.look.y],market:[P.world((P.market.x0+P.market.x1)/2),(P.market.y0+P.market.y1)/2],portal:[P.world(P.tunnel.x),P.tunnel.y0]}
  for(const q of g.players){
   const a=q.car||q.walker;if(!a||q.out)continue
-  if(a.x<X0-30||a.x>X1+30||a.y<Y0-30||a.y>Y1+30){if(run.driver===q.idx&&run.on){run.on=false;run.driver=null}continue}
+  if(a.x<X0-30||a.x>X1+30||a.y<Y0-30||a.y>Y1+30)continue
   for(const [k,name] of PLACES){const [x,y]=spots[k];if(!g.found.has('bw-'+k)&&Math.hypot(a.x-x,a.y-y)<22){g.found.add('bw-'+k);g.coins+=6;g.award(180,'Discovered '+name+' · $6')}}
-  const car=q.car&&['car','bike'].includes(q.car.p.cls)?q.car:null
-  if(!car)continue
-  // (in at an end: going into the coast, within 10 m of where the road leaves the edge street)
-  const at=(p,n)=>Math.hypot(car.x-p[0],car.y-p[1])<10&&car.v>3,head=n=>{const p=pts[n],d=Math.atan2(p[0]-car.x,p[1]-car.y);return Math.cos(d-car.a)>.3}
-  if(!run.on){
-   if(at(W)&&head(14)){Object.assign(run,{on:true,t0:g.t,dir:1,driver:q.idx});g.emit('dispatch',{text:'Breakwater Run · Go'})}
-   else if(at(E)&&head(pts.length-15)){Object.assign(run,{on:true,t0:g.t,dir:-1,driver:q.idx});g.emit('dispatch',{text:'Breakwater Run · Go'})}
-  }else if(run.driver===q.idx&&(run.dir>0?at(E):at(W))&&g.t-run.t0>20){
-   const time=g.t-run.t0,best=!run.best||time<run.best
-   if(best){run.best=time;g.coins+=40;g.award(1000,'Breakwater Run · $40')}
-   g.emit('dispatch',{text:(best?'Breakwater Run best':'Breakwater Run')+' · '+clock(time)+(best?' · $40':'')})
-   run.on=false;run.driver=null
-  }else if(run.driver===q.idx&&g.t-run.t0>600){run.on=false;run.driver=null}
  }
 }
-export const clock=s=>Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0')
 // ---- its life (streets.js Streets.draw: boxes): the ferry across the harbour, the forklifts at the market, gulls
 export function bwLife(S,g,focus){
  const P=plan(g.seed);if(focus.x<X0-250||focus.x>X1+250||focus.y<Y0-250||focus.y>Y1+250)return
