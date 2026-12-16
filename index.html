@@ -137,7 +137,14 @@
 </dialog>
 <dialog id="crew" aria-labelledby="crewTitle">
   <div class="menuTop"><span class="label"><svg><use href="#mark"/></svg>Smashy City</span></div>
-  <h1 id="crewTitle">PICK YOUR CREW</h1>
+  <div class="garageTop"><h1 id="crewTitle">MY GARAGE</h1><strong id="bankTotal"></strong></div>
+  <details id="startAccount"><summary id="accountLabel">Account · Sign in or register</summary></details>
+  <div id="startLayout"><section id="collection">
+   <div class="collectionTop">CAR COLLECTION <span id="carCount"></span></div>
+   <div id="catalog"></div>
+   <div id="selection"><div><b id="carName"></b><small id="carSpec"></small></div><button id="collect" type="button"></button></div>
+   <p id="carHint"></p><p id="nextRide"></p>
+  </section><div>
   <div id="who" class="choices"><button type="button">Solo</button><button type="button">2 players · split screen</button><button type="button">Online</button></div>
   <div id="online" hidden>
     <div class="netRow"><button type="button" id="netHost">Make a room</button>
@@ -149,7 +156,7 @@
     <section class="seat" id="seat0"><h3></h3><canvas class="spin" aria-label="Your fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
     <section class="seat" id="seat1" hidden><h3></h3><div class="p2kind" hidden role="group" aria-label="Player 2 is"><button type="button">Person</button><button type="button">Computer</button></div><canvas class="spin" aria-label="Player 2's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
   </div>
-  <div class="actions"><button id="crewGo" class="primary" type="button"><svg><use href="#play"/></svg><span>Play</span></button></div>
+  </div></div><div class="actions"><button id="crewGo" class="primary" type="button"><svg><use href="#play"/></svg><span>Play</span></button></div>
 </dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>

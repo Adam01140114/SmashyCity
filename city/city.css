@@ -250,3 +250,38 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #contracts button{display:block;text-align:left;background:#223e5b;padding:10px 14px;border-radius:9px;height:auto;white-space:normal;color:white}
 #contracts button small{margin:2px 0 0;font-weight:400}
 #contracts button:hover,#contracts button:focus-visible{background:#176b67}
+
+/* Start garage */
+#crew{width:min(1080px,96vw);padding:1.1rem 1.35rem}
+.garageTop,.collectionTop,#selection{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#crew h1{margin:.12em 0;font-size:clamp(1.8rem,4vw,2.65rem)}
+#bankTotal{color:#78efae;font:italic 800 1.8rem Barlow,sans-serif}
+#startAccount{margin:0 0 .8rem}
+#startAccount summary{cursor:pointer;color:#a6d4ff;font-size:.84rem;width:fit-content;padding:.28rem .45rem;border-radius:.4rem;background:#223452;overflow-wrap:anywhere;max-width:100%}
+#startAccount #account{margin:.6rem 0;max-width:520px}
+#startLayout{display:grid;grid-template-columns:minmax(0,1.33fr) minmax(0,1fr);gap:1rem}
+#crew:not(.solo) #startLayout{display:block}
+#crew:not(.solo) #collection{margin-bottom:1rem}
+#crew.solo .rides{display:none}
+#crew .spin{height:clamp(93px,18vh,168px)}
+#crew .rides{max-height:198px;overflow:auto;grid-template-columns:repeat(4,minmax(0,1fr))}
+#collection{background:#101b30;border-radius:16px;padding:.85rem;min-width:0}
+.collectionTop{font-size:.74rem;letter-spacing:.12em;font-weight:800;margin-bottom:.6rem}
+#carCount{color:#ffc747}
+#catalog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-height:clamp(190px,39vh,410px);overflow:auto;padding-right:5px;scrollbar-color:#52709b #17233a}
+#catalog button{min-width:0;flex-direction:column;gap:2px;font-size:.76rem;background:#21314b;border:2px solid transparent;border-radius:10px;padding:0 0 7px}
+#catalog button:hover{background:#304767}
+#catalog canvas{width:100%;max-width:155px}
+#catalog small{color:#ffce6a;font-size:.69rem}
+#catalog .mine small{color:#78efae}
+#catalog [aria-pressed=true]{border-color:#ffbf2d;background:#374869}
+#selection{margin:.72rem 0 .32rem}
+#selection b{font:italic 800 1.6rem Barlow,sans-serif}
+#selection small{display:block;color:#b1c5df;font-size:.77rem}
+#collect{color:#182439;background:#ffbf2d;padding:.6rem .9rem;border-radius:9px}
+#collect:disabled{background:#334966;color:#becfe5}
+#collection p{font-size:.77rem;color:#bdcde2;margin:.36rem 0}
+#collection #nextRide{color:#ffcd64}
+#crew .actions{position:sticky;bottom:0;background:#172339;padding:.5rem 0;margin-top:.45rem;z-index:3}
+#crewGo{width:100%}
+@media(max-width:800px){#startLayout{display:block}#collection{margin-bottom:.8rem}#crew{padding:.8rem}#catalog{grid-template-columns:repeat(3,minmax(0,1fr))}#crew .rides{grid-template-columns:repeat(3,minmax(0,1fr))}}

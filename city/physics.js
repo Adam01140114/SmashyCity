@@ -4,6 +4,12 @@ export {smooth,clamp}
 export const step=1/120, tau=Math.PI*2, distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export function rng(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
 const types={
+summit:['Summit',2.35,4.74,2.12,36,12,21,2.46,9.7,1,1.4,'#769344','Expedition SUV'],
+bolt:['Bolt',1.93,3.52,.88,39,16,23,3.35,11,.6,.95,'#21d3df','Hot hatch'],
+tidal:['Tidal',2.36,5.2,2.45,33,11,19,2.21,9,.83,1.4,'#ff835c','Surf camper'],
+rocket:['Rocket',2.18,4.74,1.52,45,16,20,2.65,8.7,.36,1.2,'#ed315c','Street rod'],
+estate:['Nomad',2.21,5,1.72,39,14,21,2.48,10,.8,1.25,'#267bb6','Touring wagon'],
+nova:['Nova',2.14,4.4,1.1,51,17.5,25,3,11.5,.23,1,'#995eff','Track special'],
 bus:['Metro',2.55,7.45,3.7,24,7,14,1.6,8,.38,1.7,'#26bdae','van'],
 taxi:['Cab',2.14,4.49,1.5,35,12,20,2.45,9,.51,1.04,'#ffba19','sedan'],
 sport:['Comet',2.18,4.5,1.3,39,13,22,2.7,9,.25,1,'#ff5418','Top speed'],
@@ -41,10 +47,10 @@ copboat:['Harbor Patrol',2.4,6,1.8,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
-export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
-const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
+export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','summit','bolt','tidal','rocket','estate','nova','taxi','bus','patrol','ranger','chase','armor','titan','disco','tank'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
+const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={summit:'suv',bolt:'mini',tidal:'van',rocket:'muscle',estate:'suv',nova:'sport',wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
-  autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(garage.includes(id)?id:label)}
+  autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(units.includes(id)||id==='taxi'||id==='bus'?label:id)}
 // How each kind of car handles (driving.md: "give each car a reason to exist"), on top of its numbers above:
 //   limit  how fast it can slide sideways (m/s) before the tyres start to let go
 //   slide  how much grip is left past that (1: none lost - forgiving; low: a sharp breakaway)
@@ -61,7 +67,7 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
  const p=autos[model],r=p.w*.49
  return {id,who,model,p,x,y,a,v,r,ext:p.l*.5-r,paint:paint||p.paint,vx:v*Math.sin(a),vy:v*Math.cos(a),z:0,vz:0,
  forward:v,gas:0,brake:0,steer:0,omega:0,spin:0,lean:0,pitch:0,drift:0,hp:100,hit:0,flip:0,wet:0,air:0,
- stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'}
+ stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'||units.includes(model)}
 }
 // (rain - sky.js, set each frame by main.js: the tarmac's a little slippery when it's wet; grass and dirt no worse)
 export let WET=0

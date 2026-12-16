@@ -110,7 +110,7 @@ function candyZone(seed,i,j){
 }
 // The military: army bases (barracks, hangars, watchtowers, chain-link fences, parked tanks), solar farms (rows of
 // panels you can smash), training grounds (sandbag walls, target boards); the bay's channel is a rail line with a
-// military train standing on it.
+// passing freight train.
 const MIL=['Army base','Army base','Solar farm','Training ground','Training ground','Army base']
 export const MILS=[...MIL,'Rail line']
 function milZone(seed,i,j){
@@ -300,10 +300,7 @@ function make(seed,i,j){
   }else if(z==='Training ground'){
    for(let k=0;k<5;k++)add('sandbag',...spot());for(let k=0;k<3;k++)add('target',36+r()*3,10+k*8)
    if(r()<.5)add('ramp',20,30)
-  }else{
-   // the rail line down the middle: a train standing on it, now and then
-   if(r()<.4){add('loco',24,13);add('flatcar',24,28);}
-  }
+  } // Moving trains are rendered by happenings.js.
  }else if(med){
   const ci=mod(i,3),cj=mod(j,3),mid=ci===1&&cj===1,spot=()=>[9+r()*30,9+r()*30]
   if(z==='Castle'){

@@ -1,3 +1,4 @@
+import {showroom,earn,acquire,prices as SHOP} from './collection.js'
 import {bend} from './earth.js'
 import {roadLimit} from './physics.js'
 import {ambience} from './rhythm.js'
@@ -45,9 +46,11 @@ try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){loca
 if(!garage.includes(prefs.model))prefs.model='sport'
 // the car shop: what each car costs in banked cash (the cash you pick up goes in the bank as you go); you start with the
 // Comet and the Cruiser - and keep whatever you were driving before there was a shop
-const SHOP={sport:0,sedan:0,mini:25,moto:40,pickup:60,van:80,truck:120,hopper:150,thunder:220,viper:350,phantom:500}
+let paintGarage=null
 if(!Array.isArray(prefs.owned))prefs.owned=[...new Set(['sport','sedan',prefs.model,...(prefs.models||[])])].filter(k=>garage.includes(k))
 prefs.bank=Math.max(0,Math.floor(+prefs.bank||0));prefs.stats={runs:0,cash:0,distance:0,smashed:0,...(prefs.stats||{})}
+prefs.owned=[...new Set(['sport','sedan',...prefs.owned.filter(k=>garage.includes(k))])]
+earn(prefs,0)
 const owns=k=>prefs.owned.includes(k)
 if(!owns(prefs.model))prefs.model='sport'
 if(!Object.hasOwn(pace,prefs.mode))prefs.mode='Classic'
@@ -59,7 +62,26 @@ const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.s
 // your progress, as the cloud keeps it (city/cloud.js): the bank, the cars, your bests and totals
 const progress=()=>({bank:prefs.bank,owned:prefs.owned,model:prefs.model,best:prefs.best,stats:prefs.stats,stamp:prefs.updated||0})
 // the cloud's copy against this device's: the newer one's bank, car and totals; every car either owns; the best bests
+// Keep the local owner tag out of Firestore. A browser can lose its auth session
+// while retaining localStorage, or be used by several players in succession.
+function identify(uid){
+ if(prefs.account&&prefs.account!==uid){
+  try{localStorage.setItem(key+'.'+prefs.account,JSON.stringify(progress()))}catch{}
+  guestAgain();prefs.updated=0
+ }
+ prefs.account=uid
+ save()
+}
+function recover(r){
+ const slot=key+'.'+prefs.account
+ try{
+  const local=JSON.parse(localStorage.getItem(slot))
+  if(local&&(local.stamp||0)>(r?.stamp||0))return local
+ }catch{}
+ return r
+}
 function mergeCloud(r){
+ r=recover(r)
  if(!r)return progress()
  const newer=(r.stamp||0)>(prefs.updated||0)
  const rep=mergeRep(prefs.stats.rep,r.stats?.rep)
@@ -70,15 +92,17 @@ function mergeCloud(r){
  prefs.stats.rep=rep; prefs.stats.builds=builds; prefs.stats.roads=roads;g.roads=roads
  prefs.owned=[...new Set([...prefs.owned,...(Array.isArray(r.owned)?r.owned:[])])].filter(k=>garage.includes(k))
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
+ earn(prefs,0)
  if(!prefs.owned.includes(prefs.model))prefs.model='sport'
- prefs.models[0]=prefs.model;prefs.updated=Math.max(prefs.updated||0,r.stamp||0)
+ prefs.models[0]=prefs.model;$('model').value=prefs.model;paintGarage?.(true);prefs.updated=Math.max(prefs.updated||0,r.stamp||0)
  try{const {online,...keep}=prefs;localStorage.setItem(key,JSON.stringify(keep))}catch{}
  dirty=true;return progress()
 }
 // signing in to an account you already have (another computer, or after signing out): its progress, with what you
 // earned here as a guest added to it - the guest's cash on top of the account's, every car either owns, the best bests
 function joinAccount(r){
- r=r||{}
+ prefs.account=cloud.status().uid
+ r=recover(r)||{}
  const guest=progress(),owned=[...new Set([...(Array.isArray(r.owned)?r.owned:[]),...guest.owned])].filter(k=>garage.includes(k))
  prefs.bank=Math.max(0,Math.floor(+r.bank||0))+(guest.bank||0);prefs.owned=owned.length?owned:['sport','sedan']
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
@@ -86,21 +110,21 @@ function joinAccount(r){
  prefs.stats.builds=combine(r.stats?.builds,guest.stats.builds)
  const rs=r.stats||{};for(const k of ['runs','cash','distance','smashed'])prefs.stats[k]=(+rs[k]||0)+(+guest.stats[k]||0)
  const roads={...(guest.stats.roads||{})};for(const [k,v] of Object.entries(rs.roads||{}))if(+v>0&&!(roads[k]<=+v))roads[k]=+v;prefs.stats.roads=roads;g.roads=roads
+ earn(prefs,0)
  prefs.model=owned.includes(r.model)?r.model:owned.includes(prefs.model)?prefs.model:'sport';prefs.models[0]=prefs.model
  prefs.updated=Date.now();try{const {online,...keep}=prefs;localStorage.setItem(key,JSON.stringify(keep))}catch{}
  dirty=true;return progress()
 }
 // signed out: this computer starts again as a guest (your progress is with your account)
 function guestAgain(){
- Object.assign(prefs,{bank:0,owned:['sport','sedan'],stats:{runs:0,cash:0,distance:0,smashed:0,roads:{}},best:{},updated:Date.now()});g.roads=prefs.stats.roads
- if(!prefs.owned.includes(prefs.model))prefs.model='sport';prefs.models[0]=prefs.model;save();dirty=true
+ Object.assign(prefs,{account:"",bank:0,owned:['sport','sedan'],stats:{runs:0,cash:0,distance:0,smashed:0,roads:{}},best:{},updated:Date.now()});g.roads=prefs.stats.roads
+ prefs.model='sport';prefs.models=['sport','sedan'];save();dirty=true
 }
 // (the cash you pick up goes in the bank as you get it: banked - how much of this run's is in already)
 let banked=0
 function bankCash(){
- if(net.role==='guest')return
  if(g.coins<banked)banked=0
- if(g.coins>banked){const n=g.coins-banked;banked=g.coins;prefs.bank+=n;prefs.stats.cash=(prefs.stats.cash||0)+n;prefs.updated=Date.now();save()}
+ if(g.coins>banked){const n=g.coins-banked;banked=g.coins;const won=earn(prefs,n);if(won.length)notice(won.map(k=>autos[k].name).join(' + ')+' unlocked!');prefs.updated=Date.now();save()}
 }
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
 const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
@@ -191,6 +215,9 @@ function events(kind,d){
   }
   pause(true);return
  }
+ if(kind==='enter'&&d.q?.car&&!d.q.cpu&&(!net.role||d.q===mine())&&acquire(prefs,d.q.car.model)){
+  prefs.updated=Date.now();save();notice(d.q.car.p.name+' added to your garage!')
+ }
  if(kind==='enter'&&d.q?.car?.find&&g.players.length===1&&!net.role){
   const a=d.q.car
   if(owns(a.model)){a.find=false;install(a,prefs.stats.builds?.[a.model])}
@@ -245,7 +272,7 @@ function events(kind,d){
  if(kind==='block')notice('Roadblock ahead')
  if(kind==='bail')notice(who+'Wrecked! Run for it, or grab another car')
  if(kind==='out'&&g.players.length>1&&!g.end)notice(who+d.why)
- if(kind==='enter'&&d.was==='police')notice(who+'You stole a police car!')
+ if(kind==='enter'&&d.was==='police')notice(who+d.q.car.p.name+' · In your garage')
  else if(kind==='enter'&&d.cls==='heli')notice(who+'Helicopter: W takes off and flies · hold S when slow to land')
  else if(kind==='enter'&&d.cls==='plane')notice(who+'Plane: hold W down the strip to take off · land gently')
  // the air war (city/air.js)
@@ -368,6 +395,7 @@ function pause(show=false){
  if(menu.open||crew.open)return
  if(net.role==='guest'&&!g.end&&!show){}
  clear();$('dispatch').open=false;$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
+ bankCash()
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);if(!g.counted){g.counted=true;Object.assign(prefs.stats,{runs:(prefs.stats.runs||0)+1,distance:Math.round((prefs.stats.distance||0)+g.s),smashed:(prefs.stats.smashed||0)+g.smashed})}prefs.updated=Date.now();save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
 }
@@ -390,7 +418,7 @@ function play(restart=false){
  if(net.role==='guest'){menu.close();launch();volume();return}
  if(restart||g.end||changed()){
   for(const n of navs){n.clear();n.gk=null}
-  banked=0
+  bankCash();banked=0
   g.reset({...prefs,crew:crewOf()});applyGarage();g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
   modified=false;gas=prefs.assist;bonusUntil=noticeUntil=0;$('bonus').replaceChildren();$('notice').hidden=true
   running=false;clear();net.restart()
@@ -417,6 +445,9 @@ const seats=[0,1].map(i=>{
  return {el,spin,roster}
 })
 function crewPaint(){
+ const solo=!prefs.online&&prefs.players===1
+ crew.classList.toggle('solo',solo)
+ if(crew.open){$('startAccount').append($('account'));shopPaint();paintGarage?.(true)}
  setTimeout(padMarks)
  const who=prefs.online?2:prefs.players
  Array.from($('who').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===(prefs.online?2:prefs.players-1)))
@@ -431,7 +462,7 @@ function crewPaint(){
   s.el.querySelector('.cpower').textContent=CHARS[ch].power
   s.el.querySelector('.keys').textContent=prefs.online?'':who>1?(i?(prefs.p2cpu?'Plays itself: keeps with you, gets in and out with you, picks you up when you\'re down, shoots at the police':'Arrows / gamepad 2 · Enter: in or out · / or Right Ctrl: shoot'):(prefs.p2cpu?'WASD or arrows / gamepad · E: in or out · Q or mouse: shoot':'WASD / gamepad 1 · E: in or out · Q or mouse: shoot')):'WASD or arrows · E: get in or out · mouse or Q: shoot'
   Array.from(s.roster.children).forEach((b,k)=>{b.setAttribute('aria-pressed',k===ch);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
-  Array.from(s.el.querySelector('.rides').children).forEach((b,k)=>{b.setAttribute('aria-pressed',garage[k]===prefs.models[i]);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
+  Array.from(s.el.querySelector('.rides').children).forEach((b,k)=>{b.setAttribute('aria-pressed',garage[k]===prefs.models[i]);b.disabled=!owns(garage[k])||prefs.online&&i!==(net.role==='guest'?1:0)})
   s.spin.show(ch,i)
  })
  $('online').hidden=!prefs.online
@@ -485,10 +516,15 @@ maps.on={tap(x,y,X,Y){
 let confirmK='',confirmT=0
 function shopPaint(){
  const st=cloud.status()
+ if(!crew.open)$('tuning').before($('account'))
+ if(crew.open){
+  paintGarage?.()
+  put('accountLabel',st.state==='starting'?'Connecting to Firebase…':st.guest?'Guest · Sign in or create an account':st.email+(st.state==='on'?(st.pending?' · Saving…':' · Synced'):' · Device only'))
+ }
  put('wallet',prefs.bank.toLocaleString('en-US'));put('cloudNote',st.state==='on'?(st.guest?'Saved to the cloud for this browser':'Saved to your account: '+st.email):st.state==='failed'?'Saved on this device ('+st.why+')':st.state==='starting'?'Connecting to the cloud…':'Saved on this device')
  // the account box: a guest - make an account or sign in; signed in - who you are, sign out
- const on=st.state==='on';$('account').hidden=!on&&st.state!=='failed';$('acctGuest').hidden=!st.guest;$('acctUser').hidden=st.guest
- put('acctWho',st.guest?'Playing as a guest. Make an account to keep your cash and cars on any computer:':'Signed in as '+st.email)
+ const on=st.state==='on';$('account').hidden=false;$('acctGuest').hidden=!st.guest;$('acctUser').hidden=st.guest
+ put('acctWho',st.guest?'Keep your cars and cash across devices.'+(st.state==='failed'?' '+st.why:''):'Signed in as '+st.email+(st.state==='failed'?' · Device only. '+st.why:''))
  Array.from($('cars').children).forEach(el=>{
   const k=el.dataset.k,own=owns(k),price=SHOP[k]??0,on=prefs.model===k,ask=confirmK===k&&performance.now()<confirmT
   const image=el.querySelector('canvas')
@@ -501,20 +537,19 @@ function shopPaint(){
    image.dataset.build=tag
   }
   el.setAttribute('aria-pressed',on);el.classList.toggle('locked',!own);el.classList.toggle('dear',!own&&prefs.bank<price)
-  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':prizes[k]|| (finds[k]?'Find at '+finds[k]:k==='aurora'?'Win Cloudcap Drop':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US'))
+  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':(ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US'))
  })
  for(const o of $('model').options)o.disabled=!owns(o.value)
- for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=prizes[garage[k]]?prizes[garage[k]]:finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
+ for(const [seat,st2] of seats.entries())Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);b.disabled=!own||prefs.online&&seat!==(net.role==='guest'?1:0);if(!own){b.disabled=true;b.title=prizes[garage[k]]?prizes[garage[k]]:finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
 }
 function shopPress(k,el){
- if(finds[k]&&!owns(k))return notice('Find it at '+finds[k]+' and drive it into West Motors')
+ if(!garage.includes(k))return
  if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();refreshBuild(k);notice(autos[k].name+': yours to drive next run');return}
- if(prizes[k])return notice('City Careers · '+prizes[k])
- if(k==='aurora')return notice('Press U three times and win Cloudcap Drop')
+
  const price=SHOP[k]??0
  if(prefs.bank<price){notice('The '+autos[k].name+' costs '+price+' - you have '+prefs.bank+' (grab more cash)');return}
  if(confirmK!==k||performance.now()>confirmT){confirmK=k;confirmT=performance.now()+4000;shopPaint();setTimeout(shopPaint,4100);return}
- confirmK='';prefs.bank-=price;prefs.owned.push(k);prefs.model=k;prefs.models[0]=k;$('model').value=k;prefs.updated=Date.now();save();update()
+ confirmK='';if(!acquire(prefs,k,true))return;prefs.model=k;prefs.models[0]=k;$('model').value=k;prefs.updated=Date.now();save();update()
  refreshBuild(k);notice('You bought the '+autos[k].name+'!');events('bought',{})
 }
 function setup(){
@@ -541,6 +576,10 @@ function setup(){
   el[box?'checked':'value']=prefs[k]
   el.onchange=()=>{
    prefs[k]=box?el.checked:number?clamp(+el.value,+el.min,+el.max):el.value
+   if(k==='model'){
+    if(!owns(prefs.model))prefs.model=el.value=prefs.models[0]
+    prefs.models[0]=prefs.model;prefs.updated=Date.now()
+   }
    if(k==='seed')el.value=prefs.seed=Math.floor(prefs.seed)
    if(k==='assist')gas=prefs.assist
    save();update();dirty=true
@@ -577,7 +616,7 @@ function setup(){
   for(const k of garage){
    const b=document.createElement('button'),img=document.createElement('canvas');b.type='button';b.title=autos[k].name+' · '+autos[k].label
    img.width=140;img.height=96;const c=img.getContext('2d');c.setTransform(19,0,0,19,70,60);new Model(c).auto(car(0,'player',k,0,0,0,0,i?'#31a5ee':undefined),0)
-   b.append(img,autos[k].name);b.onclick=()=>{prefs.models[i]=k;if(!i){prefs.model=k;$('model').value=k}save();crewPaint();net.pick()};row.append(b)
+   b.append(img,autos[k].name);b.onclick=()=>{if(!owns(k))return;prefs.updated=Date.now();prefs.models[i]=k;if(!i){prefs.model=k;$('model').value=k}save();crewPaint();net.pick()};row.append(b)
   }
  })
  $('netHost').onclick=()=>{net.host();crewPaint()}
@@ -590,8 +629,17 @@ function setup(){
 function netEvent(kind,d){
  if(kind==='status'||kind==='peer'){crewPaint();if(kind==='peer'&&!d&&running&&!g.end)notice('Your friend left')}
  if(kind==='pick')crewPaint()
- if(kind==='start'){picked=true;if(crew.open)crew.close();if(menu.open)menu.close();running=false;launch();dirty=true}
- if(kind==='events')for(const [k,x] of d)events(k,x)
+ if(kind==='start'){banked=0;picked=true;if(crew.open)crew.close();if(menu.open)menu.close();running=false;launch();dirty=true}
+ if(kind==='events')for(const [k,x] of d){
+  if(k==='enter'&&x.q){
+   if(x.q.idx===1&&acquire(prefs,x.model)){
+    prefs.updated=Date.now();save();notice(autos[x.model].name+' added to your garage!')
+   }
+   city.cams[x.q.idx]={}
+   continue
+  }
+  events(k,x)
+ }
 }
 // ---------------------------------------------------------------- input
 addEventListener('keydown',e=>{
@@ -603,6 +651,7 @@ addEventListener('keydown',e=>{
  if(mapDlg.open){if(code==='Tab'||code==='KeyM'&&false){e.preventDefault();closeMap()}return}
  if(e.ctrlKey&&code!=='ControlRight'||e.altKey||e.metaKey)return
  if(crew.open){
+  if(e.target.closest('#startAccount'))return
   if(['INPUT'].includes(e.target.tagName))return
   const step=d=>{const i=d.p;if(prefs.online&&i!==(net.role==='guest'?1:0))return;prefs.chars[i]=(prefs.chars[i]+d.by+CHARS.length)%CHARS.length;save();crewPaint();net.pick()}
   if(code==='KeyA')step({p:0,by:-1});else if(code==='KeyD')step({p:0,by:1})
@@ -655,7 +704,7 @@ addEventListener('keydown',e=>{
  }
  else if(code==='KeyU'){
   if(net.role||g.players.length!==1)notice('Underground · Solo only')
-  else if(running&&!g.end&&!menu.open)toggleUnderground(g)
+  else if(running&&!g.end&&!menu.open){toggleUnderground(g,!g.midnight&&g.invite?.until>g.t?g.invite.id:undefined);g.invite=null}
  }
  else if(code==='KeyL'){
   g.life.index=-1
@@ -848,7 +897,7 @@ function crewPad(i,e){
   const row=crewRow[i]
   if(row===0){const n=prefs.online?2:prefs.players-1,k=(n+e.dx+3)%3;$('who').children[k].click()}
   else if(row===1&&!(prefs.online&&seat!==(net.role==='guest'?1:0))){prefs.chars[seat]=(prefs.chars[seat]+e.dx+CHARS.length)%CHARS.length;save();crewPaint();net.pick()}
-  else if(row===2){const k=(garage.indexOf(prefs.models[seat])+e.dx+garage.length)%garage.length;seats[seat].el.querySelector('.rides').children[k].click()}
+  else if(row===2){const choices=garage.filter(owns),k=garage.indexOf(choices[(choices.indexOf(prefs.models[seat])+e.dx+choices.length)%choices.length]);seats[seat].el.querySelector('.rides').children[k].click()}
  }
  if(e.ok){if(crewRow[i]===3)crewGo();else crewRow[i]=Math.min(3,crewRow[i]+1)}
  if(e.start)crewGo()
@@ -1140,7 +1189,7 @@ function frame(now){
  if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,age-wasted.t);wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
  if(wasted)wastedTick()
  // the light and the weather (sky.js): the same for everyone in the world at this moment - more fog on the coast
- {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||prefs,z==='Breakwater'||z==='The Sound');
+ {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||prefs,z==='Breakwater'||z==='The Sound',me);
   const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
   if(g.tour?.id==='alpine'||!g.tour&&prefs.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*.72)
   const region=['Bluewater Bay','Breakwater','The Sound'].includes(z)?'coast':
@@ -1226,12 +1275,28 @@ $('pinBay').onclick=()=>{
 }
 applyGarage()
 setup()
+paintGarage=showroom(prefs,k=>{
+ if(!owns(k)&&!acquire(prefs,k,true))return
+ if(net.role==='guest')prefs.models[1]=k
+ else prefs.models[0]=k
+ prefs.model=$('model').value=k
+ prefs.updated=Date.now();save();crewPaint();net.pick()
+})
+addEventListener('pagehide',()=>{bankCash();cloud.flush()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){bankCash();cloud.flush()}})
 // your progress in the cloud (city/cloud.js) - not in the tests (?nocloud), which mustn't write to it
-if(!new URLSearchParams(location.search).has('nocloud')&&!navigator.webdriver)cloud.start({merge:mergeCloud,joined:joinAccount,left:guestAgain,changed:()=>{if(menu.open)shopPaint()}})
+if(!new URLSearchParams(location.search).has('nocloud')&&!navigator.webdriver)cloud.start({identify,merge:mergeCloud,joined:joinAccount,left:guestAgain,saved:()=>{prefs.account=cloud.status().uid;save();cloud.flush()},changed:()=>{if(menu.open||crew.open)shopPaint()}})
 // the account box in the car shop (city/cloud.js): make an account (Google, or email and password), sign in to one,
 // sign out, a new password
 {
- const say=t=>put('acctMsg',t),busy=async(f,ok)=>{say('One moment…');try{await f();say(ok)}catch(e){say(e.message)}shopPaint()}
+ let waiting=false
+ const say=t=>put('acctMsg',t),busy=async(f,ok)=>{
+  if(waiting)return
+  waiting=true;say('One moment…')
+  try{await f();$('acctPass').value='';$('acctEmail').value='';say(ok);$('model').value=prefs.model;if(crew.open)crewPaint();else if(menu.open)update()}
+  catch(e){say(e.message)}finally{waiting=false;shopPaint()}
+ }
+ $('acctForm').onsubmit=e=>e.preventDefault()
  const em=()=>$('acctEmail').value.trim(),pw=()=>$('acctPass').value
  $('acctGoogle').onclick=()=>busy(()=>cloud.status().guest?cloud.makeAccount('google'):cloud.signIn('google'),'Signed in with Google - your progress goes where you go')
  $('acctMake').onclick=e=>{e.preventDefault();busy(()=>cloud.makeAccount('email',em(),pw()),'Account made - sign in with it on any computer')}

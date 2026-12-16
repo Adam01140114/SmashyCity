@@ -1,5 +1,6 @@
 import {exitBlocked} from './civic.js'
 import {bend} from './earth.js'
+import {divert} from './happenings.js'
 import {flow,streetGoal,ambulance} from './rhythm.js'
 import {crossing} from './roadtrip.js'
 import {car,clamp,distance,rng,units} from './physics.js'
@@ -9,6 +10,9 @@ import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 import {inner,bwRoad,X0,X1,Y0,Y1} from './breakwater.js'
+const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate']
+const specials=['hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','nova']
+export const streetModel=u=>u<.92?trafficModels[Math.floor(u/.92*trafficModels.length)]:specials[Math.floor((u-.92)*125)]
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
 const colors=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
@@ -74,7 +78,7 @@ export class Traffic{
    }
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
-   const k=kind||['mini','pickup','sedan','van','sport','moto','taxi','bus'][~~(r()*8)]
+   const k=kind||streetModel(r())
    let v=this.add(k,x,y,dir*Math.PI*.5,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v
   }
@@ -295,6 +299,7 @@ export class Traffic{
   if(!cop)this.bypass(a,goal,others)
   if(!cop){
    streetGoal(this.g,a,goal)
+   divert(this.g,a,goal)
    const r=ambulance(this.g)
    if(r&&!a.deck&&Math.hypot(a.x-r.x,a.y-r.y)<15){
     goal.speed=Math.min(goal.speed,5)

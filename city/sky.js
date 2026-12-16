@@ -29,8 +29,13 @@ export function weatherAt(seed,t,pin,coast=false){
 }
 // everything the view needs at time t: the hour, the colour over it, how dark it is (night: 0..1, for the lights),
 // the fog, the rain, a lightning flash
-export function skyState(seed,t,prefs={},coast=false){
+export function skyState(seed,t,prefs={},coast=false,location){
  const h=hourOf(t,prefs.tod),W=weatherAt(seed,t,prefs.weather,coast)
+ if(location&&prefs.weather==='changing'&&W.kind==='clear'&&t>20){
+  const cell=Math.sin(location.x/190+t/31+seed%91)+Math.cos(location.y/230-t/42)
+  const k=sm((cell-1.24)/.62)*sm((t-20)/10)
+  if(k>0){W.kind='storm';W.k=k}
+ }
  let i=0;while(i<DAY.length-2&&DAY[i+1][0]<=h)i++
  const [h0,c0]=DAY[i],[h1,c1]=DAY[i+1]
  let grade=mixC(c0,c1,sm((h-h0)/(h1-h0||1)))

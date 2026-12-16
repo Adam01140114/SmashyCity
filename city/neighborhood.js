@@ -1,3 +1,4 @@
+import {respond} from './rhythm.js'
 import {mix} from './region.js'
 
 // Services follow the actual building. A demolished pump or storefront closes.
@@ -70,7 +71,7 @@ export function incidentStep(g){
   van=g.traffic.add('van',x-Math.sin(angle)*10,y-Math.cos(angle)*10,angle,0,'#f4f7ff',true)
   if(van)van.parked=true
   else{g.cars.splice(g.cars.indexOf(a),1);return}
-  a.hp=54;a.dent='LF';a.glass=.5
+  respond(g,a);a.hp=54;a.dent='LF';a.glass=.5
  }
  l.serial++
  l.incident={x,y,kind,name:names[kind],action:['Assist crew','Help driver','Take parcel'][kind],car:a,van,until:g.t+43}

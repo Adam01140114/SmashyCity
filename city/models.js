@@ -133,6 +133,29 @@ export class Model{
    if(a.hp>46){B(0,-l*.43,top+.1,1.48,.17,.14,ink);B(0,-l*.434,top+.24,w*1.02,.27,.11,ink)}
   }else if(!pickup&&!tall)B(0,cy,top+cab+.139,w*.63,length*.45,.044,'#406281')
   // the car shop's cars (physics.js): their own touches
+  const roofZ=top+cab+.15
+  if(a.model==='summit'||a.model==='estate'||a.model==='tidal'){
+   for(const side of [-1,1])B(side*w*.31,cy,roofZ,.09,length*.8,.13,ink)
+   if(a.model==='tidal'){
+    B(0,cy,roofZ+.14,.68,3.74,.14,'#ffeac0')
+    B(0,cy,roofZ+.29,.14,3.55,.025,'#ee5e36')
+    for(const side of [-1,1])B(side*w*.51,0,top-.29,.05,l*.93,.17,'#fff4cd')
+   }else if(a.model==='estate')B(0,cy,roofZ+.14,w*.56,2.35,.32,'#e8eff9')
+   else for(let j=-2;j<=2;j++)B(j*.34,cy+1.28,roofZ+.12,.27,.18,.24,'#ffe992')
+  }
+  if(a.model==='rocket'){
+   B(0,l*.34,top,.77,.93,.44,'#a7b3bf')
+   for(const side of [-1,1])B(side*.21,l*.44,top+.18,.3,.12,.18,ink)
+  }
+  if(a.model==='nova'||a.model==='bolt'){
+   const hue=a.model==='nova'?'#60fef2':'#ffdd36'
+   for(const side of [-1,1]){
+    B(side*w*.37,-l*.43,top,.12,.23,.5,ink)
+    B(side*w*.51,0,base+.1,.06,l*.81,.13,hue)
+   }
+   B(0,-l*.43,top+.46,w*1.03,.34,.105,hue)
+   B(0,cy,roofZ,.33,length,.06,hue)
+  }
   if(a.model==='wrecker'){
    B(0,cy,top+cab+.14,1.68,.34,.21,'#ffb52e')
    for(const d of [-1,1])B(.65*d,-1.48,top,.18,.23,1.12,'#303b49')

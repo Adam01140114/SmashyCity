@@ -1,0 +1,144 @@
+import {mix,tutorial,skyX} from './region.js'
+import {skyHeight} from './skyway.js'
+
+// Both drivers and the 3D view use the simulation clock, even after a chunk streams back in.
+const mod=(v,n)=>(v%n+n)%n
+const train=(g,b)=>mod(g.t*15+g.seed%360-b.y+60,360)-60
+const deer=(g,n)=>mod(g.t+n%37,37)
+const herd=(b,n)=>b.rural&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+const festival=(b,n,t)=>['square','patio'].includes(b.court?.kind)&&mod(t+n%115,115)<78
+const treasure=(g,b,n)=>n%47===3&&!tutorial(b.i,b.j)&&!b.rural&&!b.hw&&!b.hw2&&!b.lake&&!b.over&&!b.bw&&!b.mil&&!g.cards.has('gold'+b.id)&&g.world.surface(b.x+24,b.y+3)==='road'
+const wreck=g=>185+mix(g.seed,7,8)%118
+const closed=g=>mod(g.t+g.seed%30,92)<61
+const announce=(g,text)=>g.emit('dispatch',{text})
+
+export function eventsStep(g){
+ if(g.t<g.nextScene)return
+ g.nextScene=g.t+.1
+ const p=g.p
+ if(!p||g.tour||g.midnight||g.life?.job||g.players.length!==1)return
+ if(p.deck?.sky&&closed(g)&&Math.abs(wreck(g)-p.y)<99&&g.t>g.skyAlert){
+  announce(g,'Skyway crash · Keep left going north')
+  g.skyAlert=g.t+65
+ }
+ if(g.t>g.nextInvite&&g.players[0].car&&p.v>10&&!g.race.index){
+  const id=mix(g.seed,Math.floor(g.t/30),5)%3
+  g.invite={id,until:g.t+14}
+  announce(g,['Juno','Volt','Yuki'][id]+' challenges you · U to race')
+  g.nextInvite=g.t+72
+ }
+ if(p.deck||p.z>2)return
+ const b=g.world.at(p.x,p.y)
+ if(!b||b.lake||b.hw||b.hw2)return
+ const n=mix(g.seed,b.i,b.j)
+ if(treasure(g,b,n)&&Math.hypot(p.x-b.x-24,p.y-b.y-3)<4){
+  g.cards.add('gold'+b.id);g.coins+=35;announce(g,'Golden cache · +$35')
+ }
+ if(festival(b,n,g.t)&&!g.cards.has('fest'+b.id)&&Math.hypot(p.x-b.court.x,p.y-b.court.y)<15&&Math.abs(p.v)<6){
+  g.cards.add('fest'+b.id);g.coins+=12;announce(g,'Street festival · +$12 for stopping by')
+ }
+}
+
+// Yield before the crossing. Cars already on the tracks must clear it.
+export function divert(g,a,goal){
+ if(a.hw?.sky&&a.hw.d>0&&closed(g)){
+  const gap=wreck(g)-a.y
+  if(gap>-6&&gap<43){goal.x=skyX(g.seed,goal.y)+.85;goal.speed=Math.min(goal.speed,10)}
+  return
+ }
+ if(a.deck||Math.abs(Math.sin(a.a))<.8)return
+ const dir=Math.sign(Math.sin(a.a)),b=g.world.at(a.x+dir*9,Math.round(a.y/48)*48+1)
+ if(!b||Math.abs(a.y-b.y)>7)return
+ const gap=(b.x+24-a.x)*dir
+ if(gap<4||gap>26)return
+ const n=mix(g.seed,b.i,b.j),u=train(g,b)
+ if(b.zone==='Rail line'?u>-42&&u<54:herd(b,n)&&deer(g,n)<10)
+  goal.speed=Math.min(goal.speed,Math.max(0,(gap-8)*.85))
+}
+
+// Use the normal collision response. The rail consist has a prescribed velocity,
+// so it can push vehicles without being knocked off its track.
+export function sceneCollision(g,a){
+ if(a.deck){
+  if(!a.deck.sky||a.z-a.floor>2.1||!closed(g))return
+  const y=wreck(g)
+  if(Math.abs(a.y-y)>16)return
+  for(let i=0;i<2;i++){
+   const v=y-8*i
+   g.collide(a,{id:'wreck'+i,x:skyX(g.seed,v)+4.8,y:v,w:2.35,l:4.9,mat:'stone'})
+  }
+ }else if(a.z<3.6&&Math.abs(mod(a.x,48)-24)<7){
+  const b=g.world.at(a.x,a.y)
+  if(b?.zone!=='Rail line')return
+  const front=train(g,b)+b.y
+  if(a.y>front+10||a.y<front-50)return
+  g.collide(a,{id:'freight'+b.i,x:b.x+24,y:front-20,w:3.2,l:49.5,vy:15,mat:'stone'})
+ }
+}
+
+export function skyScene(s,g,p){
+ const y=wreck(g),X=v=>skyX(g.seed,v),H=v=>skyHeight(g.seed,v)
+ if(!closed(g)||Math.abs(p.y-y)>155||Math.abs(p.x-X(y))>145)return
+ const box=(v,z,w,l,h,c,r=0)=>s.box(X(v)+4.8,v,H(v)+z,w,l,h,c,r)
+ box(y,.69,2.3,4.6,1,0xc74732,.35)
+ box(y,1.4,2,2.5,.68,0x314456,.35)
+ box(y-8,.84,2.35,5,1.62,0xf1ede2)
+ box(y-8,1.65,2.3,4,.76,0x334963)
+ box(y-8,2.14,1.7,.5,.28,Math.floor(g.t*3)%2?0xff4235:0x429fff)
+ for(let i=0;i<6;i++){
+  const v=y-12-i*3,x=X(v)+2.5+i*.56
+  s.box(x,v,H(v)+.32,.48,.48,.64,0xff651a)
+  s.box(x,v,H(v)+.61,.31,.31,.22,0xfff4e0)
+ }
+}
+
+export function eventArt(s,g,b,n,G){
+ const t=g.t,x=b.x+24,y=b.y
+ if(b.zone==='Rail line'){
+  const z=G(g.seed,x,y),u=train(g,b),warn=u>-42&&u<54
+  for(let i=0;i<5;i++){
+   const v=y+u-i*10
+   if(v<y||v>=y+48)continue
+   const h=G(g.seed,x,v)
+   s.box(x,v,h+.68,3.3,9.6,.8,0x252f43)
+   s.box(x,v,h+2.32,3.15,9.2,2.64,[0xffad31,0x187c88,0xa94e41,0x334f8a,0xdb9946][i])
+   if(i===0){
+    s.box(x,v+3,h+3.61,3.21,2.5,1.2,0x22354d)
+    for(const d of [-1,1])s.box(x+d,v+4.65,h+1.9,.53,.15,.52,0xffefad)
+   }else for(let j=-4;j<=4;j+=2)s.box(x,v+j,h+2.38,3.25,.13,2.42,0x566372)
+  }
+  for(const d of [-1,1]){
+   s.box(x+d*5,y+d*6,z+1.5,.3,.3,3,0x454451)
+   s.box(x+d*5,y+d*6,z+3,.8,.46,.65,warn&&Math.floor(t*4)%2?0xff4335:0x472e32)
+   if(warn)for(let i=0;i<6;i++)s.box(x+d*5,y+d*(i+.5),z+1.05,.22,1,.25,i%2?0xffffff:0xd94436)
+  }
+ }else if(herd(b,n)){
+  for(let i=0;i<3;i++){
+   const phase=deer(g,n)-i*.8
+   if(phase<0||phase>8)continue
+   const a=x+i*1.45,v=y-11+phase*2.75,h=G(g.seed,a,v)+.08*Math.sin(phase*13)
+   s.box(a,v,h+.83,.55,1.31,.6,0xb67643)
+   s.box(a,v+.64,h+1.29,.42,.58,.54,0xd39a61)
+   for(const d of [-1,1]){
+    s.box(a+d*.16,v+.59,h+1.64,.11,.14,.24,0x794829)
+    for(const k of [-1,1])s.box(a+d*.19,v+k*.46+d*k*.12*Math.sin(phase*13),h+.34,.13,.16,.69,0x603e31)
+   }
+  }
+ }
+ if(festival(b,n,t)){
+  const {x:a,y:v}=b.court,h=G(g.seed,a,v)
+  for(const d of [-1,1])s.box(a+d*5,v,h+2,.14,.14,4,0x593e30)
+  for(let i=-5;i<=5;i++){
+   const top=h+3.38+i*i*.024
+   s.box(a+i,v,top,1.02,.07,.08,0x433747)
+   s.box(a+i,v,top-.31,.38,.38,.55,[0xf95b47,0xffd250,0x4edbcf][(i+6)%3])
+  }
+  for(let i=0;i<5;i++)s.person(g,a-3+i*1.5,v+2+Math.sin(t+i)*.55,t*.25+i,n+i,.65)
+ }
+ if(g.players.length===1&&treasure(g,b,n)){
+  const h=G(g.seed,x,y+3)+1.24+.2*Math.sin(t*3)
+  s.box(x,y+3,h,1.65,1.12,1,0xffaf17,t)
+  s.box(x,y+3,h,.36,1.2,1.09,0xfff3a1,t)
+  s.box(x,y+3,h+1.2,.45,.45,.45,0xffda35,t)
+ }
+}

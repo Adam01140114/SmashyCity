@@ -49,7 +49,7 @@ export class Net{
  }
  // ---- the game
  input(){return this.cmd}
- event(kind,d){if(this.role==='host'&&this.peerHere&&kind!=='shift')this.events.push([kind,pack(d)])}
+ event(kind,d){if(this.role==='host'&&this.peerHere&&kind!=='shift')this.events.push([kind,kind==='enter'?{...pack(d),model:d.q?.car?.model}:pack(d)])}
  tick(dt,input){
   if(this.role==='guest'&&this.peerHere&&input&&(this.inT-=dt)<=0){this.inT=1/30;this.post({t:'in',c:input[1]})}
  }

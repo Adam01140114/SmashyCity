@@ -1,3 +1,4 @@
+import {eventArt,eventsStep,skyScene} from './happenings.js'
 import {cityLife,routine} from './civic.js'
 import {cascade,fieldLife} from './earth.js'
 import {verge} from './finish.js'
@@ -55,6 +56,7 @@ export function streetStep(g,h){
   if(g.end)return
   bwStep(g)
   if(g.tour?.id==='trip')return
+  eventsStep(g)
   recordsStep(g)
   if(g.midnight){g.race.ug?duel(g,h):raceStep(g);return}
   if(!g.tour&&!g.life?.job&&g.players.length===1&&!g.race.index&&g.players[0].car){
@@ -134,6 +136,7 @@ export class Streets {
   draw(g,focus,sky){
     this.sky=sky||{};this.focus=focus
     this.count=0
+    skyScene(this,g,focus)
     // Short-lived droplets sampled behind the two tires. Bounded by
     // distance and speed, no physics bodies or per-frame particle allocation.
     if(this.sky.rain>.08&&!this.sky.reduce){
@@ -275,6 +278,7 @@ export class Streets {
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
       if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950)cityLife(this,g,b,ground,d,n)
+      if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
       fieldLife(this,g,b,n,d,ground)
       verge(this,g,b,n,d,ground)
       if(d<132&&this.count<3900){

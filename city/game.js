@@ -1,3 +1,4 @@
+import {sceneCollision} from './happenings.js'
 import {respond} from './rhythm.js'
 import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
@@ -27,7 +28,7 @@ export class Getaway{
    response:null,chatterAt:0,sirenAt:0,hour:13,chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
   this.tour=null;this.cards=new Set()
   this.hour=16;initLife(this);initDamage(this)
-  this.invited=false;this.midnight=null;this.night=0;this.race={...challenge(seed),index:0}
+  this.nextScene=0;this.skyAlert=0;this.nextInvite=45;this.invite=null;this.invited=false;this.midnight=null;this.night=0;this.race={...challenge(seed),index:0}
   this.skyHint=false
   this.skyRun={index:0,best:0,until:0,dir:0,driver:null}
   this.found=new Set()
@@ -454,6 +455,7 @@ export class Getaway{
    if(!this.mine(a)&&a.wet>1)a.hp=0
    // lava (volcano land): it burns - a car on it catches fire and is soon a wreck
    if(!a.z&&a.surface==='lava'&&a.hp>0){a.hp=Math.max(0,a.hp-h*42);a.hit=.1;if(Math.random()<h*24)this.spray(a.x,a.y,Math.random()<.5?'#ff7a2a':'#ffc04a',1,.45,true,.8)}
+   if(cls==='car'||cls==='bike')sceneCollision(this,a)
    for(let o of w.near(a.x,a.y,3.7)){
     // (a boat goes under a bridge: its railings are up on the deck)
     if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;const dz=o.g!=null&&a.G!=null?o.g-a.G:0;if(a.z<o.h+dz&&a.z+1.5>(o.z0||0)+dz&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
