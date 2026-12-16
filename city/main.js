@@ -1,3 +1,4 @@
+import {roadLimit} from './physics.js'
 import {ambience} from './rhythm.js'
 import {accept,offers,mergeRep,prizes,record as careerWin,totals} from './careers.js'
 import {workshop,install,combine,finds} from './workshop.js'
@@ -37,7 +38,7 @@ const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- crashSlow:false,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
+ crashSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
@@ -528,7 +529,7 @@ function setup(){
   btn.append(img,p.name)
   const sub=document.createElement('small');sub.textContent=p.label;btn.append(sub)
   const bars=document.createElement('span');bars.className='bars'
-  for(const [t,v] of [['Speed',p.speed/50],['Pickup',p.accel/17.5],['Grip',(p.grip/12+p.yaw/3.6)/2],['Tough',p.armor/1.8]]){const r=document.createElement('i');r.title=t;r.style.setProperty('--v',Math.min(1,v).toFixed(2));r.dataset.t=t;bars.append(r)}
+  for(const [t,v] of [['Speed',roadLimit(p)/58],['Pickup',p.accel/17.5],['Grip',(p.grip/12+p.yaw/3.6)/2],['Tough',p.armor/1.8]]){const r=document.createElement('i');r.title=t;r.style.setProperty('--v',Math.min(1,v).toFixed(2));r.dataset.t=t;bars.append(r)}
   btn.append(bars)
   const tag=document.createElement('em');tag.className='price';btn.append(tag)
   btn.dataset.k=k;btn.onclick=()=>shopPress(k,btn)
@@ -1096,11 +1097,11 @@ setInterval(()=>{
 // busy), draw fewer pixels - in steps of 10%, down to 60% - and go back up once it's been smooth for 5 s
 const gov={sum:0,n:0,good:0}
 function governor(diff){
- if(diff>100||!running||menu.open||crew.open||mapDlg.open||document.hidden)return
- gov.sum+=diff;gov.n++;if(gov.sum<1000)return
+ if(diff>1000||!running||menu.open||crew.open||mapDlg.open||document.hidden)return
+ gov.sum+=Math.min(diff,100);gov.n++;if(gov.sum<600)return
  const avg=gov.sum/gov.n;gov.sum=gov.n=0;city.quality??=1;gov.avg=+avg.toFixed(1)
  if(avg>24&&city.quality>.6){city.quality=Math.round((city.quality-.1)*10)/10;city.resize();dirty=true;gov.good=0}
- else if(avg<19.5){if(++gov.good>=5&&city.quality<1){city.quality=Math.round((city.quality+.1)*10)/10;city.resize();dirty=true;gov.good=0}}
+ else if(avg<19.5){if(++gov.good>=9&&city.quality<1){city.quality=Math.round((city.quality+.1)*10)/10;city.resize();dirty=true;gov.good=0}}
  else gov.good=0
 }
 function frame(now){
@@ -1145,15 +1146,15 @@ function frame(now){
    ['Ash plains','Lava fields'].includes(z)?'volcano':z==='Dry lake'?'desert':
    climateAt(g.seed,Math.floor(me.x/48),Math.floor(me.y/48))
   sky.air=atmosphere(sky,region,third.st?.air)
-  sky.reduce=prefs.reduce;sky.graphics=prefs.graphics
+  sky.reduce=prefs.reduce;sky.graphics=city.quality<=.7?'low':prefs.graphics
   g.hour=sky.hour;g.night=sky.night;if(prefs.reduce)sky.flash=0;third.atmos(sky);setWet(sky.rain)}
- if(r3&&vs.some(v=>!solid.includes(v))){third.resize(city.w,city.h);third.clear()}
+ // Clear additive lights once even when every viewport is on foot.
+ if(r3||solid.length){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
  for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=third.over.hidden=!solid.length&&!r3
  if(solid.length){
-  third.resize(city.w,city.h);if(!r3)third.clear()
   for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,{...v,nav:navs[v.q.idx]},v.q,LK,age,elapsed)}
  }
  for(let i=0;i<2;i++){
@@ -1171,7 +1172,7 @@ function frame(now){
   if(v){el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h/2)/city.h*100+'%'}
  }
  if(vs.length>1){const c=city.c;c.resetTransform();c.fillStyle='#101522';if(vs[1].x0)c.fillRect(vs[1].x0-2,0,4,city.h);else c.fillRect(0,vs[1].y0-2,city.w,4)}
- if(age-lastRadar>.062||dirty){city.radar($('radar'),g,age,focus(vs[0].q),navs[vs[0].q.idx]);lastRadar=age}
+ if(age-lastRadar>.04||dirty){city.radar($('radar'),g,age,focus(vs[0].q),navs[vs[0].q.idx]);lastRadar=age}
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
  lastDraw=now;dirty=false;hud()
  if(g.end&&!menu.open&&!wasted){if(diedEnd())startWasted();else pause()}

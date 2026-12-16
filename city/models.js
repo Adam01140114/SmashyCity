@@ -102,7 +102,11 @@ export class Model{
   for(let j of [-1,1])wheel(j,side)
   if(pickup){B(0,-l*.284,top,w*.83,l*.383,.071,ink);for(let i=-2;i<=2;i++)B(i*.34,-l*.284,top+.076,.18,l*.33,.052,'#44516a')}
   const roof=cop&&a.model!=='disco'?white:col
-  B(0,cy,top,w*.93,length,cab,a.glass>.3?'#6f93ab':glass)
+  if(a.lostDoor){
+   B(0,cy,top,w*.76,length*.89,cab*.72,'#182534')
+   for(const side of [-1,1])for(const end of [-1,1])
+    B(side*w*.43,cy+end*length*.46,top,.09,.1,cab,'#344352')
+  }else B(0,cy,top,w*.93,length,cab,a.glass>.3?'#6f93ab':glass)
   if(a.glass>0){
    // the cracks: lines out from where the shots went in, more of them the more it's been hit
    const f=cy+length*.5+.02,n=2+Math.round(a.glass*5),zc=top+cab*.5
@@ -308,12 +312,16 @@ export class Model{
  }
  building(o){
   const {w,l,h,type:t,style:s}=o,B=this.box.bind(this),shop=['diner','shop'].includes(t),home=t==='house'||t==='barn'
-  if(o.wreck&&shop){
+  if(o.wreck&&(shop||t==='office')){
    B(0,0,0,w,l,h,'#908782')
    B(0,0,h,w+.25,l+.25,.2,'#c7c4bc')
-   for(const side of [0,1]){
-    const span=side?l:w
-    const face=(u,z,width,height,col,depth=.17)=>side?B(w/2+.07,u,z,depth,width,height,col):B(u,-l/2-.07,z,width,depth,height,col)
+   for(const side of [0,1,2,3]){
+    const span=side%2?l:w,sign=side<2?1:-1
+    const face=(u,z,width,height,col,depth=.17)=>side%2?B(sign*(w/2+.07),u,z,depth,width,height,col):B(u,-sign*(l/2+.07),z,width,depth,height,col)
+    if(t==='office')for(let z=4;z+2<h;z+=3.34)for(let i=-2;i<=2;i++){
+     face(i*span*.18,z,span*.16,2,'#31526e')
+     face(i*span*.18,z+1,span*.15,.86,'#658499',.23)
+    }
     face(0,.3,span-.4,3.18,'#242f3f')
     for(let i=-2;i<=2;i++){
      const x=i*span*.18

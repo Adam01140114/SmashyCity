@@ -308,7 +308,7 @@ export class Third{
     const dir=fr>0?1:-1
     for(const sd of [-1,1])reflection(a.x+s*L*dir+co*W*sd,a.y+co*L*dir-s*W*sd,dir>0?'255,237,180':'255,30,20',dir>0?.63:.51,dir>0?6:4)
    }
-   if(a!==focus)glow(a.x+s*(L+9),a.y+co*(L+9),z-.7,'255,236,190',5.5,.28)
+   if(a!==focus&&(ortho||Math.hypot(a.x+s*(L+9)-focus.x,a.y+co*(L+9)-focus.y)>4))glow(a.x+s*(L+9),a.y+co*(L+9),z-.7,'255,236,190',5.5,.28)
   }
   c.restore()
  }
@@ -489,7 +489,7 @@ export class Third{
   while(q.length>60){
    const live=new Set([...this.chunks.values()].map(e=>e.gkey).filter(Boolean));live.add(k)
    const old=q.find(x=>!live.has(x));if(!old)break
-   q.splice(q.indexOf(old),1);const tex=this.grounds.get(old);if(tex){tex.dispose();this.grounds.delete(old)}
+   q.splice(q.indexOf(old),1);const tex=this.grounds.get(old);if(tex){tex.dispose();this.grounds.delete(old);this.groundMats?.get(old)?.dispose();this.groundMats?.delete(old)}
   }
  }
  groundOf(b){
@@ -666,7 +666,7 @@ void main(){
   this.rubber??=new Rubber(this.scene)
   this.rubber.draw(g)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
-  // Build the nearest 94 metres immediately, then favour the direction of travel.
+  // Build the nearest 84 metres immediately, then favour the direction of travel.
   const want=new Set,R=Math.max(150,reach*(this.st?.graphics==='low'?.78:this.st?.graphics==='high'?1.08:1)),pending=[];let built=0
   if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){this.scene.remove(this.farM);this.farM.geometry.dispose();this.farM.material.dispose();this.farM=null}}
   this.far(g,f.x,f.y)
@@ -684,8 +684,9 @@ void main(){
    pending.push({b,d,priority:d-front*.48-(b.pass!=null&&b.i===0&&b.j===13?78:0)})
   }
   pending.sort((a,b)=>a.priority-b.priority)
+  const buildStart=performance.now()
   for(const {b,d} of pending){
-   if(d>94&&built>=5)continue
+   if(d>84&&built&&(built>=3||performance.now()-buildStart>2.5))continue
    this.chunk(b);built++
   }
   // Keep the other split-screen player's meshes and a margin behind turns.
@@ -704,7 +705,7 @@ void main(){
    const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.look,a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
-   m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set((a.pitch||0)+(a.tpitch||0),-a.a,(a.flip||0)-(a.lean||0)*.8+(a.troll||0))
+   m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set((a.pitch||0)+(a.tpitch||0),-a.a,(a.flip||0)*(a.flipDir||1)-(a.lean||0)*.8+(a.troll||0))
    if(m.userData.wheels){
     const lift=a.spring||0,roll=a.roll||0
     m.rotation.z+=roll
@@ -716,18 +717,21 @@ void main(){
      hub.rotation.x=-(a.travel||0)/radius
     }
     // Deform only the driven car's private copy. Shared parked and traffic meshes stay intact.
-    const stage=a.hp<45?2:a.hp<80?1:0,stamp=stage+(a.dent||'')
+    const stage=a.hp<45?2:a.hp<80?1:0,stamp=stage+(a.dent||'')+(a.crush?JSON.stringify(a.crush):'')
     if(stamp!==m.userData.stamp){
      m.userData.stamp=stamp
      if(m.geometry!==m.userData.stock)m.geometry.dispose()
      m.geometry=m.userData.stock
      if(stage&&a.dent){
       m.geometry=m.geometry.clone()
-      const pos=m.geometry.attributes.position,side=a.dent[0]==='L'?-1:1,end=a.dent[1]==='F'?-1:1
+      const pos=m.geometry.attributes.position
+      for(const [corner,depth] of Object.entries(a.crush||{[a.dent]:stage})){
+      const side=corner[0]==='L'?-1:1,end=corner[1]==='F'?-1:1
       for(let j=0;j<pos.count;j++){
        const x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j)
-       const crush=Math.max(0,end*z-a.p.l*.25)*Math.max(0,.55+side*x/a.p.w)*stage
+       const crush=Math.max(0,end*z-a.p.l*.25)*Math.max(0,.55+side*x/a.p.w)*Math.min(depth,stage+1)
        pos.setXYZ(j,x-side*.09*crush,y+.09*crush*Math.sin(y*10),z-end*.24*crush)
+      }
       }
      }
     }
@@ -882,6 +886,16 @@ void main(){
    if(f.panel)this.ps.set(sz*2.7,.13,.21)
    if(f.shape){this.ps.set(...f.shape).multiplyScalar(Math.min(1,k*5));this.pe.set(f.age*5,f.age*4,f.age*7);this.pq.setFromEuler(this.pe)}
    this.pm.compose(this.pp,this.pq,this.ps);this.parts.setMatrixAt(np,this.pm);this.pc.setStyle(f.col.slice(0,7));this.pc.convertSRGBToLinear();this.parts.setColorAt(np,this.pc);np++
+  }
+  // Settled panels share the existing particle batch.
+  for(const f of g.scrap||[]){
+   if(np>=240)break
+   const [w,l,h]=f.shape
+   this.pp.set(f.x,this.gnd(f.x,f.y)+.067,-f.y)
+   this.pe.set(0,f.x+f.y,0);this.pq.setFromEuler(this.pe)
+   this.ps.set(Math.max(w,h),.12,Math.max(.24,Math.min(l,1.1))).multiplyScalar(Math.min(1,f.until-g.t))
+   this.pm.compose(this.pp,this.pq,this.ps);this.parts.setMatrixAt(np,this.pm)
+   this.pc.setStyle(f.col.slice(0,7)).convertSRGBToLinear();this.parts.setColorAt(np++,this.pc)
   }
   this.parts.count=np;this.parts.instanceMatrix.needsUpdate=true;if(this.parts.instanceColor)this.parts.instanceColor.needsUpdate=true
   // things knocked flying (game.js loose: bins, cones, crates...): their shapes, tumbling

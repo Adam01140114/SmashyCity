@@ -1,9 +1,9 @@
 // Run-local damage. Only lightweight scenery can propagate an impact.
 const fragile=new Set(['fence','crate','glass','stall','hay','cone','barrel','bin','woodpile','sign','banner'])
-const facades=new Set(['shop','diner'])
+const facades=new Set(['shop','diner','office'])
 const palette={wood:'#c08957',metal:'#8396ac',glass:'#97ecf9',plastic:'#ff892e',leaves:'#84ab44'}
 export function initDamage(g){
- g.debrisHits=[]
+ g.debrisHits=[];g.scrap=[]
  g.slowUntil=-3
  g.smashRun={count:0,until:0,best:0,paid:0,seen:new Set()}
 }
@@ -68,7 +68,30 @@ export function wreck(g,a,o,n){
  if(n.speed>10)scatter(g,o,x,y,0,g.mine(a))
  else if(g.mine(a))smashScore(g,o)
 }
+export function pileup(g,a,b,speed){
+ if(speed<8)return
+ const direct=g.mine(a)||g.mine(b)
+ if(!direct&&!(a.shunted>g.t||b.shunted>g.t))return
+ for(const v of [a,b]){
+  if(v.who!=='traffic'||v.shunted>g.t)continue
+  v.shunted=g.t+1.6
+  v.stagger=g.t+Math.min(.85,speed*.04)
+  if(!direct&&!v.chainPaid){
+   v.chainPaid=true
+   g.award(90,'Pileup')
+   g.spray(v.x,v.y,'#ffd986',6,.14,false,.6)
+  }
+ }
+}
 export function debrisStep(g){
+ const r=g.response
+ if(r&&!r.cleared&&g.t>=r.time+1.5+r.span/12+8){
+  r.cleared=true
+  const nearby=o=>(o.x-r.x)**2+(o.y-r.y)**2<16**2
+  g.scrap=g.scrap.filter(o=>!nearby(o))
+  for(const v of g.cars)if(v.who==='traffic'&&v.hp<=0&&!v.deck&&!v.shot&&!g.mine(v)&&nearby(v))v.remove=true
+ }
+ while(g.scrap.length&&g.scrap[0].until<=g.t)g.scrap.shift()
  for(let i=g.debrisHits.length-1;i>=0;i--){
   const {b,at,depth,mine}=g.debrisHits[i]
   if(g.t<at)continue
@@ -98,5 +121,5 @@ export function restore(a){
  if(a.hp>=18)a.lostWheel=null
  if(a.hp>=45)a.lostDoor=0
  if(a.hp>=68){a.lostBumper=0;a.glass=0}
- if(a.hp>=80)a.dent=null
+ if(a.hp>=80){a.dent=null;a.crush=null}
 }

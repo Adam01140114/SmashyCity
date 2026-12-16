@@ -276,9 +276,11 @@ export class City{
  radar(el,g,t,focus,nav){
   const c=el.getContext('2d'),sz=el.width,s=sz/138,p=focus||g.p
   c.resetTransform();c.fillStyle='#364350';c.fillRect(0,0,sz,sz)
-  c.setTransform(U*s,V*s,V*s,-U*s,sz/2,sz/2);c.translate(-p.x,-p.y)
+  const ca=Math.cos(p.a),sa=Math.sin(p.a)
+  c.setTransform(ca*s,-sa*s,-sa*s,-ca*s,sz/2,sz/2);c.translate(-p.x,-p.y)
   let bw=false
   for(let b of g.world.chunks.values()){
+   if(Math.abs(b.x+24-p.x)>128||Math.abs(b.y+24-p.y)>128)continue
    // (the coast south of the start - breakwater.js: no grid of streets, only its edge ones; its water and its
    //  roads drawn over it all, below)
    if(b.pass!=null){passMap(c,b,true);continue}
@@ -335,7 +337,7 @@ export class City{
    c.beginPath();c.arc(a.x,a.y,2.6,0,PI*2);c.fillStyle=sin(t*8+a.id)>0?'#ff3642':'#378aff';c.fill()
   }
   for(const q of g.players||[]){const b=q.car||q.walker;if(!b||q.out||b===p)continue;c.beginPath();c.arc(b.x,b.y,q.down?5.4:4.2,0,PI*2);c.fillStyle=q.down&&Math.sin(t*8)>0?'#ff5442':q.pal?'#6fb7ff':'#ffb62d';c.fill()}
-  c.translate(p.x,p.y);c.rotate(-p.a)
+  c.setTransform(s,0,0,-s,sz/2,sz/2)
   c.beginPath();c.moveTo(0,8.8);c.lineTo(-5.95,-6.7);c.lineTo(0,-3.6);c.lineTo(5.95,-6.7);c.closePath()
   c.strokeStyle='#302e41';c.lineWidth=2.94;c.stroke();c.fillStyle='#ffdc44';c.fill()
  }

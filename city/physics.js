@@ -67,6 +67,8 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
 export let WET=0
 export const setWet=k=>{WET=k}
 export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mud:.41,water:.27,snow:.56,ice:.19,lava:.45}
+// Dry road target in m/s. AI cruise speeds and aircraft retain their own tuning.
+export const roadLimit=p=>p.cls==='car'?Math.max(44,44+(p.speed-24)*.47+(p.accel-7)*.12):p.speed
 export function move(a,cmd,ground,h=step){
  a.age+=h;a.hit=Math.max(0,a.hit-h)
  let {p}=a,s=Math.sin(a.a),c=Math.cos(a.a),f=a.vx*s+a.vy*c,l=a.vx*c-a.vy*s
@@ -76,6 +78,7 @@ export function move(a,cmd,ground,h=step){
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
  const driver=a.who==='player'&&p.cls==='car'
+ const top=driver?roadLimit(p):p.speed
  const tune=driver?profile(p):null
  const counter=driver&&f>0&&l*cmd.turn>0&&Math.abs(l)>1.7
  const fast=clamp((Math.abs(f)-19)/22,0,1)
@@ -91,7 +94,7 @@ export function move(a,cmd,ground,h=step){
   if(cmd.brake>.02){
    if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake)
    else acc=-p.accel*.75*cmd.brake*clamp(1+f/11,0,1)
-  }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/p.speed)**2))
+  }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/top)**2)+(driver?(.56+.00165*f*f)*clamp(f/18,0,1):0))
   if(driver&&a.clutch>0&&acc>0&&f>0)acc*=1-.36*Math.sin(Math.PI*a.clutch/a.shiftLength)
   if(driver&&a.lostWheel)acc-=Math.sign(f)*Math.min(Math.abs(f)*.48,5)
   if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
@@ -117,7 +120,8 @@ export function move(a,cmd,ground,h=step){
   a.vx=f*s+l*c;a.vy=f*c-l*s
  }else{a.a+=h*(a.omega+a.spin);a.omega*=Math.exp(-h*1.36);a.spin*=Math.exp(-h*1.2)}
  a.v=Math.hypot(a.vx,a.vy)
- if(a.v>46){a.vx*=46/a.v;a.vy*=46/a.v;a.v=46}
+ const cap=driver?Math.max(46,top+2):46
+ if(a.v>cap){a.vx*=cap/a.v;a.vy*=cap/a.v;a.v=cap}
  // (how much it's sliding, 0..1 - one measure for the tyres' squeal, the smoke, the skid marks' darkness, the
  //  controller's buzz: main.js, game.js, rubber.js)
  a.slip=flat?clamp((a.drift-1.3)/3.6,0,1)*clamp(a.v/8,0,1):0
@@ -131,7 +135,7 @@ export function move(a,cmd,ground,h=step){
  a.pitch=smooth(a.pitch,clamp(acc*.0048*sw,-.12*sw,.09*sw),h*8/sw)
  }
  a.x+=a.vx*h;a.y+=a.vy*h;a.vz-=18*h;a.z+=a.vz*h
- if(a.flip>0&&(a.flip+=h*6.8)>=tau)a.flip=0
+ if(a.flip>0&&(a.flip+=h*(a.flipRate||6.8))>=tau)a.flip=0
  if(a.z<=fl||a.deck&&a.z<=fl+.45&&a.vz<.5){a.z=fl;a.vz=0;let t=a.air;a.air=0;return t>.1?t:0}
  a.air+=h;return 0
 }
@@ -228,6 +232,8 @@ export function impulse(a,b,n,mass=b.p?.mass||Infinity,smash=false){
   const threshold=24/Math.sqrt(v.hd?.sway||1)
   if(v.p.cls==='car'&&lateral>threshold&&v.z===(v.floor||0)&&!v.flip){
    v.flip=.001;v.z+=.07;v.vz=clamp(6.6+(lateral-threshold)*.15,6.6,9)
+   v.flipDir=x*Math.cos(v.a)-y*Math.sin(v.a)<0?-1:1
+   v.flipRate=tau*9/v.vz
   }
  }
  apply(a,1);if(b.p)apply(b,-1)

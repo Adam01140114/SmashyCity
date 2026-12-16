@@ -1,3 +1,4 @@
+import {roadLimit} from './physics.js'
 import {autos,garage,car,HANDLING} from './physics.js'
 import {Model} from './models.js'
 export const finds={lynx:'Farmhouse Café',marlin:'Old Quarter market'}
@@ -54,7 +55,7 @@ export function workshop(prefs,g,commit){
   c.setTransform(66,0,0,66,300,169)
   c.fillStyle='#060d1ea6';c.beginPath();c.ellipse(0,0,2.56,1.21,0,0,Math.PI*2);c.fill()
   new Model(c,.56).auto(a,0)
-  $('specs').textContent=Math.round(a.p.speed*2.237)+' mph   /   '+a.p.accel.toFixed(1)+' m/s²   /   '+a.p.grip.toFixed(1)+' grip'
+  $('specs').textContent=Math.round(roadLimit(a.p)*2.237)+' mph   /   '+a.p.accel.toFixed(1)+' m/s²   /   '+a.p.grip.toFixed(1)+' grip'
  }
  function refresh(k=model){
   const keys=garage.filter(x=>x!=='moto'&&prefs.owned.includes(x))

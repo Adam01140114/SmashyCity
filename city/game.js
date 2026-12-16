@@ -1,5 +1,5 @@
 import {respond} from './rhythm.js'
-import {initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
+import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
 import {gearbox,ride,wheelSpray,impact} from './dynamics.js'
 import {tourStep} from './tours.js'
@@ -301,7 +301,7 @@ export class Getaway{
   if(!n)return
   const key=a.id+'|'+o.id,fresh=(this.hits.get(key)||0)<=this.t&&n.speed>.55
   if(fresh){this.contacts++;this.hits.set(key,this.t+.23)}
-  if(!o.p&&fresh&&(o.type==='shop'||o.type==='diner'))wreck(this,a,o,n)
+  if(!o.p&&fresh&&(o.type==='shop'||o.type==='diner'||o.type==='office'))wreck(this,a,o,n)
   if(!o.p&&fresh&&o.mat!=='stone'&&n.speed>1.3){
    const [mass,max,tint]=materials[o.mat],hp=(o.hp??max)-n.speed*Math.min(3,a.p.mass*1.36)
    if(hp<=0||o.mobile){
@@ -321,6 +321,7 @@ export class Getaway{
    this.damage(a,j/a.p.mass,n)
    if(o.p){
     this.damage(o,j/o.p.mass,n);o.collision=this.t
+    if(a.p.cls==='car'&&o.p.cls==='car')pileup(this,a,o,n.speed)
     if(n.speed>12&&a.p.cls==='car'&&o.p.cls==='car')respond(this,a)
     if(this.mine(a)&&n.speed>13)this.award(o.who==='police'?85:30,o.who==='police'?'Shunt':'Fender bender')
    }
@@ -362,7 +363,13 @@ export class Getaway{
      this.world.update(o.base,{gone:false,x:o.x,y:o.y,hp:o.hp});this.world.place(o.base)
     }
    }
-   if(o.age>(o.dur||1.7))list.splice(i,1)
+   if(o.age>(o.dur||1.7)){
+    if(o.shape&&o.z<.3&&this.world.surface(o.x,o.y)!=='water'){
+     if(this.scrap.length>=44)this.scrap.shift()
+     this.scrap.push({...o,until:this.t+60})
+    }
+    list.splice(i,1)
+   }
   }
   if((this.interval-=h)<=0){
    this.interval=.05
@@ -411,6 +418,7 @@ export class Getaway{
    if(a.who==='air'||a.who==='ufo')continue     // (police helicopters and the UFO fly themselves: air.js, chaos.js)
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
+   if(a.who==='traffic'&&a.stagger>this.t)a.ctrl={turn:0,gas:0,brake:0,lock:true}
    const cls=a.p.cls
    a.G=groundAt(w.seed,a.x,a.y)
    if(cls==='plane'){a.floor=0;a.deck=null}else[a.floor,a.deck]=deckFloor(w.near(a.x,a.y,1),a,a.G)

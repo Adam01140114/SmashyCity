@@ -1,3 +1,4 @@
+import {roadLimit} from './physics.js'
 import {clamp,smooth,WET} from './physics.js'
 
 const loose={gravel:'#a8947b',sand:'#e5c589',grass:'#759447',mud:'#714531',snow:'#f2faff'}
@@ -57,11 +58,11 @@ export function gearbox(g,p,h){
  if(!p.p||!['car','bike'].includes(p.p.cls)){g.transmission=null;g.shift=0;g.gear=1;g.rpm=900;return}
  if(g.transmission!==p||g.transmissionModel!==p.model){
   g.transmission=p;g.transmissionModel=p.model;g.shift=0
-  g.gear=1+ [.26,.42,.6,.8].filter(r=>p.forward>p.p.speed*r).length
+  g.gear=1+ [.26,.42,.6,.8].filter(r=>p.forward>roadLimit(p.p)*r).length
   g.rpm=900
  }
  const v=Math.abs(p.forward),fast=p.p.speed>=37,red=fast?8050:p.p.mass>2?4950:6600
- const ratios=[.27,.44,.62,.81,1.04],speed=p.p.speed
+ const ratios=[.27,.44,.62,.81,1.04],speed=roadLimit(p.p)
  let next=g.gear
  if(v>speed*ratios[next-1]*.94&&next<5)next++
  else if(next>1&&v<speed*ratios[next-2]*.76)next--
@@ -81,6 +82,8 @@ export function gearbox(g,p,h){
 export function impact(g,a,n,hp){
  const dx=n.x-a.x,dy=n.y-a.y,s=Math.sin(a.a),c=Math.cos(a.a)
  a.dent=(dx*c-dy*s<0?'L':'R')+(dx*s+dy*c>0?'F':'B')
+ const dents=a.crush??={}
+ dents[a.dent]=Math.min(3,(dents[a.dent]||0)+(hp-a.hp>=25?2:1))
  if(a.hp<68)a.glass=Math.max(a.glass||0,1-a.hp/100)
  if(hp>=45&&a.hp<45){
   g.spray(n.x,n.y,'#46505c',1,.26,false,a.z+.8)
