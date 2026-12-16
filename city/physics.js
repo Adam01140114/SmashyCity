@@ -80,6 +80,7 @@ export function move(a,cmd,ground,h=step){
    if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake)
    else acc=-p.accel*.75*cmd.brake*clamp(1+f/11,0,1)
   }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/p.speed)**2))
+  if(driver&&a.lostWheel)acc-=Math.sign(f)*Math.min(Math.abs(f)*.48,5)
   if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
   if(hb)acc=driver?acc*.65-Math.sign(f)*3.8:acc*.51-Math.sign(f)*5
   const drag=.56+.00165*f*f+(1-k)*Math.abs(f)*.65
@@ -191,7 +192,11 @@ export function impulse(a,b,n,mass=b.p?.mass||Infinity,smash=false){
   if(!smash){v.x+=x*n.depth*k/m;v.y+=y*n.depth*k/m}
   v.vx+=j*x/m;v.vy+=j*y/m
   v.spin=clamp(v.spin+((n.y-v.y)*x-(n.x-v.x)*y)*j*.079/m,-3.4,3.4)
-  if(j/m*Math.abs(x*Math.cos(v.a)-y*Math.sin(v.a))>24&&v.z===0&&!v.flip){v.flip=.001;v.z=.07;v.vz=6.6}
+  const lateral=j/m*Math.abs(x*Math.cos(v.a)-y*Math.sin(v.a))
+  const threshold=24/Math.sqrt(v.hd?.sway||1)
+  if(v.p.cls==='car'&&lateral>threshold&&v.z===(v.floor||0)&&!v.flip){
+   v.flip=.001;v.z+=.07;v.vz=clamp(6.6+(lateral-threshold)*.15,6.6,9)
+  }
  }
  apply(a,1);if(b.p)apply(b,-1)
  return j

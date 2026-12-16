@@ -29,7 +29,7 @@ const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
+ crashSlow:false,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
@@ -448,7 +448,7 @@ function setup(){
   btn.dataset.k=k;btn.onclick=()=>shopPress(k,btn)
   $('cars').append(btn)
  }
- for(let k of ['reduce','detail','classic2d','music','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
+ for(let k of ['crashSlow','reduce','detail','classic2d','music','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
   const el=$(k),box=el.type==='checkbox',number=['range','number'].includes(el.type)
   el[box?'checked':'value']=prefs[k]
   el.onchange=()=>{
@@ -873,6 +873,13 @@ function hud(){
  //  over your car: city.css body.quiet)
  document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise'&&!g.midnight)
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
+ const streak=g.smashRun,smash=$('smashMeter')
+ smash.hidden=!!net.role||!!split||!!g.end||streak.until<=g.t||document.body.classList.contains('quiet')
+ if(!smash.hidden){
+  const next=[3,6,10].find(n=>n>streak.paid)
+  put('smashText','SMASH  '+streak.count+(next?' / '+next:'')+'   ·   ×'+Math.min(4,1+Math.floor(streak.count/3)))
+  smash.style.setProperty('--time',Math.max(0,(streak.until-g.t)/5).toFixed(3))
+ }
  const local=$('localGuide')
  const message=net.role||g.players.length!==1||g.tour||g.midnight||g.end||document.body.classList.contains('quiet')&&!g.life.job&&g.life.index<0?'':lifeHint(g)
  local.hidden=!message
@@ -981,7 +988,8 @@ function frame(now){
  const start=performance.now()
  if(net.role==='guest'){net.mirror(g,elapsed)}
  else if(!menu.open&&running&&(!g.end||wasted)&&input){
-  acc+=elapsed*(wasted?.3:1)
+  const slow=prefs.crashSlow&&!prefs.reduce&&!net.role&&g.players.length===1&&g.slowUntil>g.t
+  acc+=elapsed*(wasted?.3:slow?.34:1)
   while(acc>=step&&(!g.end||wasted)){g.step(input);acc-=step}
   if(diff>=3){frames.push(diff);times.push(performance.now()-start);if(frames.length>300){frames.shift();times.shift()}}
   try{mix()}catch{}

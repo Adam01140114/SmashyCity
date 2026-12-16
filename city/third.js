@@ -208,7 +208,7 @@ export class Third{
   }
   let n=0
   for(const b of near)for(const o of b.items){
-   if(o.gone||n>240)continue
+   if(o.gone||o.wreck||n>240)continue
    const t=o.type
    if(t==='lamp'){const gz=this.gnd(o.x,o.y);glow(o.x+1.8,o.y,gz+o.h-.34,'255,214,150',1.45,.62);glow(o.x+1.8,o.y,gz+.1,'255,200,130',3.2,.21);n++}
    else if(BUILT.has(t)){
@@ -306,6 +306,12 @@ export class Third{
   const lights=this.lampMesher??=new Mesher
   const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
   for(const o of b.items){
+   if(o.gone&&['stall','scaffold','fence','woodpile','crate','glass'].includes(o.type)){
+    m.ox=o.x;m.oy=o.y;m.oz=this.gnd(o.x,o.y);m.pose(0)
+    for(let i=0;i<6;i++){
+     m.box((i-2.5)*o.w*.14,Math.sin(i*4)*o.l*.32,.03,Math.min(2.2,o.w*.26),.28,.1+i%3*.07,o.type==='glass'?'#a7cbd4':i%2?'#746353':'#a9967c')
+    }
+   }
    if(o.gone||o.type==='vehicle'||o.type==='coin'||o.type==='repair')continue
    // (on the ground at its middle; something solid and wide stands level on its highest corner, a stone foundation
    //  under it down to the lowest - terrain.js)
@@ -316,7 +322,7 @@ export class Third{
     z=hi
    }
    m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o)
-   facade(lights,o,z)
+   if(!o.wreck)facade(lights,o,z)
   }
   if(lights.P.length)group.add(new T.Mesh(lights.geometry(),this.neon))
   const items=new T.Mesh(m.geometry(),this.itemMat);group.add(items)
@@ -397,7 +403,7 @@ export class Third{
   return m
  }
  // what changed on a chunk since it was built: things broken, things knocked somewhere else
- ver(b){let n=b.items.length*100003;for(const o of b.items)n+=(o.gone?1:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
+ ver(b){let n=b.items.length*100003;for(const o of b.items)n+=(o.gone?1:0)+(o.wreck?37:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
  // (the coast's ground tiles are each its own - breakwater.js: the oldest not in use let go past 60 of them)
  bwUsed(b){
   const q=this.bwKeys??=[];const k=b.key,at=q.indexOf(k);if(at>=0)q.splice(at,1);q.push(k)
@@ -433,13 +439,15 @@ export class Third{
  // a car's shape, built once per look (model, paint, police or not), then moved about
  carMesh(a){
   const key=a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')
-  let geo=this.carGeo.get(key)
+  const damaged=a.lostWheel||a.lostDoor||a.lostBumper
+  let geo=damaged?null:this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
    m.pose(0);m.auto({...a,splitWheels:a.who==="player"&&a.p.cls==="car",roll:0,glass:0,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
-   geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];this.carGeo.set(key,geo)
+   geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];if(!damaged)this.carGeo.set(key,geo)
   }
   const mesh=new T.Mesh(geo,this.flat)
+  if(damaged)mesh.userData.privateGeo=geo
   if(a.who==='player'&&a.p.cls==='car'&&a.p.kind!=='tank'){
    mesh.userData.stock=geo
    const radius=a.p.kind==='truck'?.61:a.p.kind==='van'?.48:.42
@@ -603,7 +611,7 @@ void main(){
   // the cars
   const seen=new Set
   for(const a of g.cars){
-   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'');seen.add(key)
+   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
    m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set((a.pitch||0)+(a.tpitch||0),-a.a,(a.flip||0)-(a.lean||0)*.8+(a.troll||0))
@@ -612,6 +620,7 @@ void main(){
     m.rotation.z+=roll
     m.position.y+=lift+.83*(1-Math.cos(roll))
     for(const {tire,hub,radius,axle} of m.userData.wheels){
+     tire.visible=a.lostWheel!==((tire.position.x<0?'L':'R')+(axle<0?'F':'B'))
      tire.position.y=radius*.945-lift+(a.lean||0)*.8*tire.position.x+(a.pitch||0)*tire.position.z
      tire.rotation.y=axle<0?-(a.steer||0)*.43:0
      hub.rotation.x=-(a.travel||0)/radius
@@ -688,7 +697,7 @@ void main(){
    brake.visible=a.brake>.2;if(brake.visible)put(brake,0,-l/2-.28,w*1.46,2.38)
    m.visible=true
   }
-  for(const [k,m] of this.cars)if(!seen.has(k)){if(m.userData.stock&&m.geometry!==m.userData.stock)m.geometry.dispose();this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
+  for(const [k,m] of this.cars)if(!seen.has(k)){m.userData.privateGeo?.dispose();if(m.userData.stock&&m.geometry!==m.userData.stock)m.geometry.dispose();this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
   // the crew: their fighters, walking and aiming (and riding their motorcycles)
   const crew=new Set
   for(const q of g.players||[]){
@@ -768,7 +777,8 @@ void main(){
    const k=Math.max(0,1-f.age/f.dur);if(k<=0)continue
    const sz=f.smoke?f.size*(1+f.age*2.25):f.size,fade=f.smoke?k*.9+.1:k*.6+.4
    this.pp.set(f.x,this.gnd(f.x,f.y)+(f.z||0),-f.y);this.pe.set(f.panel?f.age*10:0,f.age*7,0);this.pq.setFromEuler(this.pe);this.ps.set(f.smoke?sz:sz*1.68,f.smoke?sz:sz*.4,sz).multiplyScalar(fade)
-   if(f.panel)this.ps.set(sz*2.7,.13,.41)
+   if(f.panel)this.ps.set(sz*2.7,.13,.21)
+   if(f.shape){this.ps.set(...f.shape).multiplyScalar(Math.min(1,k*5));this.pe.set(f.age*5,f.age*4,f.age*7);this.pq.setFromEuler(this.pe)}
    this.pm.compose(this.pp,this.pq,this.ps);this.parts.setMatrixAt(np,this.pm);this.pc.setStyle(f.col.slice(0,7));this.pc.convertSRGBToLinear();this.parts.setColorAt(np,this.pc);np++
   }
   this.parts.count=np;this.parts.instanceMatrix.needsUpdate=true;if(this.parts.instanceColor)this.parts.instanceColor.needsUpdate=true

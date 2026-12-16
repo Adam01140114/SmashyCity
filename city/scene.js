@@ -29,7 +29,7 @@ export class City{
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
  }
  sprite(o){
-  const large=big.includes(o.type),n=STYLED[o.type],key=[o.type,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l].join('-')
+  const large=big.includes(o.type),n=STYLED[o.type],key=[o.type,o.wreck?1:0,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l].join('-')
   if(this.cache.has(key))return this.cache.get(key)
   const r=large?19:23,ww=large?22:o.type==='palm'?10:max(6,(o.w+o.l)*.86+1.45,o.h+1.2)
   const up=ww*this.k*.54+o.h*this.m.lift+4,hh=up+ww*this.k*.61

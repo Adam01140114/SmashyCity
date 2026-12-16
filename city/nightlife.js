@@ -2,6 +2,7 @@
 // same foundation height as the daytime building, including sloped streets.
 export function facade(m,o,z){
  const {type,w,l,h,style=0}=o,shop=type==='shop'||type==='diner'
+ if(o.wreck)return
  if(!shop&&!['house','office','skyscraper','stall'].includes(type))return
  m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0)
  const neon=['#ff2281','#13ffff','#ff9731'][style%3]

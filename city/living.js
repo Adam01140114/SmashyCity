@@ -1,3 +1,4 @@
+import {restore} from './destruction.js'
 import {mix} from './region.js'
 
 // Keep the six stops on connected streets, shuffle their order for each city.
@@ -87,7 +88,7 @@ export function useStop(g){
  if(a.p?.cls!=='car'||a.hp<=0)return tell(g,'Bring a working car')
  if(p.kind==='repair'){
   if(a.hp>=100&&!a.glass)return tell(g,'Already in good shape')
-  a.hp=100;a.glass=0;a.dent=null;g.healed(a,g.players[0]);g.emit('repair')
+  a.hp=100;restore(a);g.healed(a,g.players[0]);g.emit('repair')
   l.cool.repair=g.t+40;return tell(g,'Repaired · Ready to drive')
  }
  if(p.kind==='fuel'){

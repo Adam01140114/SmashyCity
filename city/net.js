@@ -62,7 +62,7 @@ export class Net{
   this.post({t:'s',s:{
    tracks:g.tracks.filter(o=>o.t>g.t-.13).map(o=>[o.t,o.from.map(w=>w.map(R)),o.to.map(w=>w.map(R))]),
    sky:g.skyRun,race:[g.race.index,g.race.until,g.race.done,g.race.driver],t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
-   cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz),R(a.glass||0),a.cop?1:0,...(a.who==='player'?[R(a.roll||0),R(a.spring||0),R(a.steer||0),a.dent||null,R(a.travel||0)]:[])]),
+   cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz),R(a.glass||0),a.cop?1:0,...(a.who==='player'?[R(a.roll||0),R(a.spring||0),R(a.steer||0),a.dent||null,R(a.travel||0)]:[]),...(a.who==='player'?[a.lostWheel,a.lostDoor,a.lostBumper]:[])]),
    pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0,q.walker.swim?1:0,R(q.walker.stam??30),q.walker.sprint?1:0,q.walker.tired?1:0,q.walker.chute?1:0,q.walker.inside?.o.id||0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
    ch:g.chopper?[R(g.chopper.x),R(g.chopper.y)]:0,sk:R(g.stormK||0),wa:R(g.windA||0),
    // (the police on foot - foot.js)
@@ -98,9 +98,9 @@ export class Net{
    for(const [id,patch] of s.wc||[]){const o=this.find(g,id);if(o){const was=o.gone;Object.assign(o,patch);if(patch?.gone&&!was)g.world.place(o,true)}else g.world.changes.set(id,patch)}
    const seen=new Set
    for(const r of s.cars){
-    const [id,model,who,paint,x,y,a,z,vx,vy,hp,flip,brake,parked,fwd,vz,glass,cop,roll,spring,steer,dent,travel]=r;seen.add(id)
+    const [id,model,who,paint,x,y,a,z,vx,vy,hp,flip,brake,parked,fwd,vz,glass,cop,roll,spring,steer,dent,travel,lostWheel,lostDoor,lostBumper]=r;seen.add(id)
     let o=this.cars.get(id);if(!o){o=car(id,who,model,x,y,a,0,paint);this.cars.set(id,o)}
-    Object.assign(o,{who,paint,hp,flip,brake,parked:!!parked,forward:fwd,vz,tx:x,ty:y,ta:a,tz:z,vx,vy,v:Math.hypot(vx,vy),glass,cop:!!cop,roll,spring,steer,dent,travel})
+    Object.assign(o,{who,paint,hp,flip,brake,parked:!!parked,forward:fwd,vz,tx:x,ty:y,ta:a,tz:z,vx,vy,v:Math.hypot(vx,vy),glass,cop:!!cop,roll,spring,steer,dent,travel,lostWheel,lostDoor,lostBumper})
    }
    for(const id of [...this.cars.keys()])if(!seen.has(id))this.cars.delete(id)
    g.cars=[...this.cars.values()]

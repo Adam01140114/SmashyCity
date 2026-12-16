@@ -61,7 +61,7 @@ export function impact(g,a,n,hp){
  a.dent=(dx*c-dy*s<0?'L':'R')+(dx*s+dy*c>0?'F':'B')
  if(a.hp<68)a.glass=Math.max(a.glass||0,1-a.hp/100)
  if(hp>=45&&a.hp<45){
-  g.spray(n.x,n.y,a.paint,1,.68,false,a.z+.8)
+  g.spray(n.x,n.y,'#46505c',1,.26,false,a.z+.8)
   const part=g.fx.at(-1)
   part.panel=true;part.dur=2.4;part.vx+=a.vx*.36;part.vy+=a.vy*.36
   g.spray(n.x,n.y,'#bde7fb',9,.13,false,a.z+1)

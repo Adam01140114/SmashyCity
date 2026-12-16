@@ -1,3 +1,4 @@
+import {initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
 import {gearbox,ride,wheelSpray,impact} from './dynamics.js'
 import {tourStep} from './tours.js'
@@ -24,7 +25,7 @@ export class Getaway{
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
   this.tour=null;this.cards=new Set()
-  this.hour=16;initLife(this)
+  this.hour=16;initLife(this);initDamage(this)
   this.midnight=null;this.night=0;this.race={...challenge(seed),index:0}
   this.skyHint=false
   this.skyRun={index:0,best:0,until:0,dir:0,driver:null}
@@ -288,7 +289,7 @@ export class Getaway{
   let force=(v-6.3)/a.p.armor*(a===this.p?.87:2.04);a.hit=.39
   let hp=a.hp;a.hp=Math.max(0,hp-force)
   this.spray(n.x,n.y,'#ffcb3c',Math.min(14,Math.ceil(force*.8)))
-  if(a.p.cls==='car')impact(this,a,n,hp)
+  if(a.p.cls==='car'){impact(this,a,n,hp);shed(this,a,hp)}
   if(hp>=55&&a.hp<55||!a.hp)this.spray(n.x,n.y,a.paint,6,.48)
   if(this.mine(a)){this.shake=clamp(force*.042,.1,.82);this.emit('hit',{force:this.shake,who:a})}
   if(!a.hp&&a.who==='police'&&distance(a,this.nearest(a))<12)this.award(175,'Wipeout')
@@ -298,15 +299,17 @@ export class Getaway{
   if(!n)return
   const key=a.id+'|'+o.id,fresh=(this.hits.get(key)||0)<=this.t&&n.speed>.55
   if(fresh){this.contacts++;this.hits.set(key,this.t+.23)}
+  if(!o.p&&fresh&&(o.type==='shop'||o.type==='diner'))wreck(this,a,o,n)
   if(!o.p&&fresh&&o.mat!=='stone'&&n.speed>1.3){
    const [mass,max,tint]=materials[o.mat],hp=(o.hp??max)-n.speed*Math.min(3,a.p.mass*1.36)
    if(hp<=0||o.mobile){
     const j=impulse(a,o,n,mass,true)
     this.world.break(o)
+    wreck(this,a,o,n)
     if(o.type==='pump')boom(this,o.x,o.y,0,.8)     // (a gas pump smashed: it goes up)
-    if(o.mobile&&this.loose.length<36)this.loose.push({...o,base:o,hp,z:0,age:0,vx:-n.nx*j/mass,vy:-n.ny*j/mass,vz:Math.min(5,n.speed*.29)})
+    if(o.mobile&&this.loose.length<36)this.loose.push({...o,base:o,byPlayer:this.mine(a),hp,z:0,age:0,vx:-n.nx*j/mass,vy:-n.ny*j/mass,vz:Math.min(5,n.speed*.29)})
     this.spray(o.x,o.y,tint,10,.26)
-    if(this.mine(a)){this.smashed++;this.award(15+Math.round(n.speed),this.smashed%3?'Smash':'Smash streak');this.emit('break');this.damage(a,j/a.p.mass,n)}
+    if(this.mine(a)){this.emit('break');this.damage(a,j/a.p.mass,n)}
     return
    }
    this.world.update(o,{hp})
@@ -348,7 +351,7 @@ export class Getaway{
      if(!b.block||Math.abs(o.x-b.x)>b.w/2+.3||Math.abs(o.y-b.y)>b.l/2+.3)continue
      if(materials[b.mat][1]<Math.hypot(o.vx,o.vy)*materials[o.mat][0]){
       this.world.break(b);this.spray(b.x,b.y,materials[b.mat][2],8)
-      if(distance(o,this.nearest(o))<17){this.smashed++;this.award(20,'Chain reaction')}
+      if(o.byPlayer)smashScore(this,b,true)
      }
      o.vx*=-.24;o.vy*=-.24;break
     }
@@ -380,7 +383,7 @@ export class Getaway{
   if(this.end&&!this.cinema)return
   if(!Array.isArray(cmds))cmds=[cmds]
   let w=this.world
-  this.t+=h;this.shake*=Math.exp(-h*6);this.chain-=h
+  this.t+=h;debrisStep(this);this.shake*=Math.exp(-h*6);this.chain-=h
   for(const a of this.cars)if(a.healed>0)a.healed-=h
   for(const q of this.players)if(q.walker&&q.walker.healed>0)q.walker.healed-=h
   if(this.chain<=0)this.combo=1
@@ -450,7 +453,7 @@ export class Getaway{
      const n=q?perks(q.ch).coins:1
      w.break(o);this.coins+=n;this.score+=50*n;this.spray(o.x,o.y,'#8dff9e',7,.14);this.emit('coin')
     }else if(mine&&Math.abs(a.z-(o.z||0))<2&&o.type==='repair'&&a.hp<99){
-     w.break(o);a.hp=Math.min(100,a.hp+36);if(a.hp>=68)a.glass=0;this.award(50,'Repaired');this.emit('repair');this.healed(a,q)
+     w.break(o);a.hp=Math.min(100,a.hp+36);restore(a);this.award(50,'Repaired');this.emit('repair');this.healed(a,q)
     }
    }
   }

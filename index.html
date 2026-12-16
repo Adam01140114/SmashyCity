@@ -43,7 +43,7 @@
   <div id="radarWrap"><canvas id="radar" width="300" height="300"></canvas><span id="region">Bluewater Bay</span></div>
   <div id="status"><div id="auto" hidden>AUTO GAS</div><div id="tach" hidden><b id="driveGear">1</b><i></i></div><div id="pace"><b id="speed">25</b><span id="units">MPH</span></div>
   <div id="durability"><svg><use href="#fix"/></svg><div id="health"></div></div></div>
-  <div id="localGuide" hidden><span id="localText"></span><button id="localUse">Y Use</button><button id="localNext">K Next</button></div><div id="capture" hidden><b>Boxed in!</b><div><i></i></div></div><pre id="debug" hidden></pre>
+  <div id="smashMeter" hidden><span id="smashText"></span><i></i></div><div id="localGuide" hidden><span id="localText"></span><button id="localUse">Y Use</button><button id="localNext">K Next</button></div><div id="capture" hidden><b>Boxed in!</b><div><i></i></div></div><pre id="debug" hidden></pre>
   <div id="guide">
     <span><kbd>W</kbd>Drive</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>S</kbd>Brake</span><span><kbd>Space</kbd>Drift</span><span><kbd>E</kbd>Get out / in</span><span><kbd>Q</kbd>Shoot</span>
   </div>
@@ -81,6 +81,7 @@
     <div class="setting"><label for="sensitivity">Steering</label><input type="range" id="sensitivity" min=".6" max="1.3" step=".05"></div>
     <div class="setting"><label for="dead">Stick dead zone</label><input type="range" id="dead" min=".05" max=".35" step=".05"></div>
     <div class="setting"><label for="reduce">Reduced motion</label><input id="reduce" type="checkbox"></div>
+    <div class="setting"><label for="crashSlow">Crash slow motion (solo)</label><input id="crashSlow" type="checkbox"></div>
     <div class="setting"><label for="detail">Extra detail</label><input id="detail" type="checkbox"></div>
     <div class="setting"><label for="classic2d">Classic 2D view</label><input id="classic2d" type="checkbox"></div>
     <div class="setting"><label for="music">Chase music</label><input id="music" type="checkbox"></div>

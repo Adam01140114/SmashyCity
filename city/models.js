@@ -89,7 +89,7 @@ export class Model{
   const base=r-.16,top=base+(tall?1.05:pickup||kind==='suv'?.93:sport?.69:.79),cab=tall?1.23:pickup?.82:sport?.59:.73
   const length=l*(tall?.898:pickup?.41:kind==='suv'?.726:sport?.51:.59),cy=l*(tall?-.025:pickup?.18:sport?-.046:-.025)
   const wheel=(j,n)=>{
-   if(a.splitWheels)return
+   if(a.splitWheels||a.lostWheel===((n<0?'L':'R')+(j>0?'F':'B')))return
    let y=j*l*.322
    B(n*w*.465,y,0,.385,r*2,r*1.89,'#242335')
    B(n*w*.568,y,r*.35,.06,r*1.27,r*1.16,'#9096a3')
@@ -147,11 +147,16 @@ export class Model{
   }
   if(a.bare&&detail){
    // In the 3D camera either end can face us. Give the front its own nose.
-   B(0,l*.5+.025,base+.14,w*.92,.09,.28,ink)
+   if(a.lostBumper!==1)B(0,l*.5+.025,base+.14,w*.92,.09,.28,ink)
    for(const j of [-1,1]){
     B(j*w*.34,l*.5+.073,base+.31,w*.24,.06,.15,'#fff5cf')
     B(j*w*.42,l*.5+.084,base+.24,.1,.054,.075,'#ffaa42')
     B(j*w*.43,-l*.5-.078,base+.4,.065,.09,.16,'#ff8843')
+    if(j===a.lostDoor){
+     B(j*w*.505,cy,base+.15,.045,l*.32,top+cab-base-.18,'#171e2d')
+     B(j*w*.52,cy,base+.34,.06,l*.21,.23,'#575769')
+     continue
+    }
     B(j*w*.48,cy+.24,top,.065,.095,cab,ink)
     B(j*w*.5,cy-.18,top-.16,.045,.245,.052,'#b6c6cb')
     B(j*w*.52,cy+length*.35,top+.04,.24,.13,.12,col)
@@ -167,8 +172,8 @@ export class Model{
    B(-w*.33,-l*.5-.18,base+.028,.18,.025,.075,ink)
   }
   const end=back*l*.5
-  B(0,end,base+.09,w*.99,.145,.184,ink);B(0,end+back*.05,base+.29,w*.89,.06,.295,ink)
-  B(0,end+back*.099,base+.238,.46,.057,.168,white)
+  if(a.lostBumper!==back){B(0,end,base+.09,w*.99,.145,.184,ink);B(0,end+back*.05,base+.29,w*.89,.06,.295,ink)
+  B(0,end+back*.099,base+.238,.46,.057,.168,white)}
   for(let j of [-1,1])B(w*.327*j,end+back*.095,base+.39,w*.264,.072,.176,back<0?(a.brake>.2?'#ff9883':'#fc344d'):'#fff5ad')
   if(a.hp>49)B(side*w*.54,cy+.58,top,.276,.196,.168,ink)
   if(a.hp<66)for(let i=0;i<3;i++)B(side*w*.507,-.5+i*.19,base+.4+.05*i,.093,.146,.21,'#6c5150')
@@ -243,6 +248,23 @@ export class Model{
  }
  building(o){
   const {w,l,h,type:t,style:s}=o,B=this.box.bind(this),shop=['diner','shop'].includes(t),home=t==='house'||t==='barn'
+  if(o.wreck&&shop){
+   B(0,0,0,w,l,h,'#908782')
+   B(0,0,h,w+.25,l+.25,.2,'#c7c4bc')
+   for(const side of [0,1]){
+    const span=side?l:w
+    const face=(u,z,width,height,col,depth=.17)=>side?B(w/2+.07,u,z,depth,width,height,col):B(u,-l/2-.07,z,width,depth,height,col)
+    face(0,.3,span-.4,3.18,'#242f3f')
+    for(let i=-2;i<=2;i++){
+     const x=i*span*.18
+     face(x,0,.19,1.2+Math.abs(i)*1.01,'#4e5961',.27)
+     face(x,3.12,span*.16,.16+i*i*.1,i%2?'#a94337':'#d6c7b8',.39)
+     face(x,.04,span*.165,.12+(i+2)%3*.1,'#968476',1.25)
+     face(x+.25,.2,.48,.15,'#9bb9c6',1.64)
+    }
+   }
+   return
+  }
   const accent=['#e8473d','#13a8b0','#189d7c','#367ebf','#ee8d3b','#c74c69','#32759a','#f2af39','#548588','#8758ab','#f2704a'][s]
   const base=home?t==='barn'?'#d9674d':'#ffe2aa':shop?'#fff0d3':['#d1e0e0','#efd8b9','#b8ccd1'][s%3]
   B(0,0,0,w,l,h,base);B(0,0,0,w+.17,l+.17,.39,accent)
