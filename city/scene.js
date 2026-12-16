@@ -126,7 +126,7 @@ export class City{
     plane(x,y);c.lineWidth=.24;c.beginPath();c.moveTo(0,0);c.lineTo(u-x,v-y);c.stroke()
    }
   }
-  for(let a of g.cars){
+  for(let a of g.race?.ug?g.cars.concat(g.race.cars):g.cars){
    if(!visible(a.x,a.y,a.p.cls==='plane'?9:6,12+a.z))continue
    // (in the air: drawn over everything; its shadow down on the ground, cast by the sun)
    list.push([dep(a.x,a.y)+.67+(a.z>1.6?1e4:0),a,1]);plane(a.x,a.y);c.rotate(-a.a)
@@ -320,6 +320,8 @@ export class City{
    const cl=a.p.cls;if(cl==='car'||cl==='bike'||g.players?.some(q=>q.car===a))continue
    c.fillStyle=cl==='boat'?'#7fe6ff':cl==='heli'?'#c79bff':'#ffffff';c.fillRect(a.x-3.2,a.y-3.2,6.4,6.4)
   }
+  const rival=g.race?.cars?.[0]
+  if(rival){c.beginPath();c.arc(rival.x,rival.y,3.8,0,PI*2);c.fillStyle='#28ffff';c.fill()}
   for(let a of g.traffic.cops){
    c.beginPath();c.arc(a.x,a.y,3.63,0,PI*2);c.fillStyle=white;c.fill()
    c.beginPath();c.arc(a.x,a.y,2.6,0,PI*2);c.fillStyle=sin(t*8+a.id)>0?'#ff3642':'#378aff';c.fill()

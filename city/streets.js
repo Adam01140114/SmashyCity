@@ -1,3 +1,4 @@
+import {duel,elevation,gateAngle} from './underground.js'
 import {transit,streetLife} from './living.js'
 import {nightCrowd} from './nightlife.js'
 import {raceStep,paceCar} from './midnight.js'
@@ -48,7 +49,14 @@ export function streetStep(g,h){
   if(g.end)return
   bwStep(g)
   recordsStep(g)
-  if(g.midnight){raceStep(g);return}
+  if(g.midnight){g.race.ug?duel(g,h):raceStep(g);return}
+  if(!g.tour&&!g.life?.job&&g.players.length===1&&!g.race.index&&g.players[0].car){
+   const a=g.players[0].car
+   if(!g.invited&&a.y>15&&a.y<45&&Math.abs(a.x)<10&&a.v>6){
+    g.invited=true
+    g.emit('dispatch',{text:'Juno wants to race · U to accept'})
+   }
+  }
   if(g.life?.job)return
   const race=g.race
   for(const q of g.players){
@@ -144,7 +152,15 @@ export class Streets {
         this.box(x+s*5.8,y,z+4.35,3.1,.38,.25,0xffbd32)
       }
     }
-    if(g.midnight&&race.index&&!race.done){
+    if(race.ug&&!race.done){
+      for(const b of race.cars){
+       const z=elevation(seed,race,b.x,b.y)
+       for(const s of [-1,1])this.box(b.x+s*Math.cos(b.a),b.y-s*Math.sin(b.a),z+.11,.18,4,.09,race.color,-b.a)
+       if(b===race.cars[0])for(let j=0;j<3;j++)this.box(b.x,b.y,z+2.4+j*.22+.1*Math.sin(t*5),.32+j*.36,.32+j*.36,.2,race.color,t)
+       else this.person(g,b.x+Math.cos(b.a)*1.6,b.y-Math.sin(b.a)*1.6,t*.13,-b.id,.2,0,b.z)
+      }
+    }
+    if(!race.ug&&g.midnight&&race.index&&!race.done){
       const {x,y,a}=paceCar(race,t),z=ground(seed,x,y)+.16
       const S=Math.sin(a),C=Math.cos(a)
       const ghost=(u,v,h,w,l,d,col)=>this.box(x+C*u+S*v,y-S*u+C*v,z+h,w,l,d,col,-a)
@@ -160,20 +176,34 @@ export class Streets {
     if(!race.done){
       const [x,y]=race.gates[race.index]
       const [px,py]=race.gates[race.index-1]||[0,0]
-      const vertical=g.midnight&&!race.index?!race.stage:x===px
+      const vertical=race.ug?!race.index||Math.abs(y-py)>=Math.abs(x-px):g.midnight&&!race.index?!race.stage:x===px
+      const road=(u,v)=>race.ug?elevation(seed,race,u,v):ground(seed,u,v)
+      const yaw=race.ug?gateAngle(race):vertical?0:Math.PI/2
+      const c=Math.cos(yaw),s=Math.sin(yaw)
       for(const side of [-1,1]){
-        const u=x+(vertical?5.6*side:0),v=y+(vertical?0:5.6*side)
-        const z=ground(seed,u,v)
+        const u=x+c*5.6*side,v=y-s*5.6*side
+        const z=race.ug?road(x,y):road(u,v)
         this.box(u,v,z+1.65,.28,.28,3.3,0x125070)
         for(let i=0;i<3;i++)this.box(u,v,z+.8+i, .48,.48,.53,g.midnight?0xff3a92:0x36f9ff)
       }
       if(g.midnight){
-       const z=ground(seed,x,y)
+       const z=road(x,y)
+       if(race.ug){
+        // Bright directional chevrons visible before committing to a turn.
+        const next=race.gates[race.index+1]
+        if(next){
+         const a=Math.atan2(next[0]-x,next[1]-y),C=Math.cos(a),S=Math.sin(a)
+         for(let j=0;j<3;j++)for(const side of [-1,1]){
+          const u=x+S*(j*2+2)+C*side*.64,v=y+C*(j*2+2)-S*side*.64
+          this.box(u,v,road(u,v)+.19,1.65,.22,.13,race.color,-a-side*.59)
+         }
+        }
+       }
        for(let j=-5;j<=5;j++){
-        this.box(x+(vertical?j:0),y+(vertical?0:j),z+3.5,vertical?1:.28,vertical?.28:1,.21,j%2?0xff3a92:0xffd7f5)
+        this.box(x+c*j,y-s*j,z+3.5,1,.28,.21,j%2?0xff3a92:0xffd7f5,-yaw)
        }
       }
-      this.box(x,y,ground(seed,x,y)+4.8+.22*Math.sin(t*4),1,1,1,g.midnight?0xff439d:0x27f5ff,t*2)
+      this.box(x,y,road(x,y)+4.8+.22*Math.sin(t*4),1,1,1,g.midnight?0xff439d:0x27f5ff,t*2)
     }
     for(const a of g.cars){
       if(!(a.stopUntil>t)||a.hp<=0)continue
@@ -249,12 +279,12 @@ export class Streets {
     this.mesh.instanceMatrix.needsUpdate=true
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
   }
-  person(g,x,y,phase,n,pace=Math.cos(phase),axis=0){
+  person(g,x,y,phase,n,pace=Math.cos(phase),axis=0,lift=0){
     let gap=10
     for(const a of g.cars)if(a.v>8&&a.z<2)gap=Math.min(gap,Math.hypot(a.x-x,a.y-y))
     const avoid=1.15*Math.max(0,Math.min(1,(10-gap)/6))
     if(axis)x+=avoid;else y+=avoid
-    const z=ground(g.seed,x,y),step=Math.sin(phase*45)*.21*pace
+    const z=ground(g.seed,x,y)+lift,step=Math.sin(phase*45)*.21*pace
     const shirt=[0xe45061,0x39bbc2,0xefe4ca,0x7363ba,0xffaf2b,0x296381,0xef8a65][n%7]
     const skin=[0xac6747,0xffcf9e,0x8b513a,0xe6a476][(n>>>3)%4]
     const close=Math.hypot(x-this.focus.x,y-this.focus.y)<65

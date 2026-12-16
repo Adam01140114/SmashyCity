@@ -1,4 +1,5 @@
 import {lifeHint,browse,useStop} from './living.js'
+import {toggleUnderground} from './underground.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
 import {startTour} from './tours.js'
@@ -152,6 +153,12 @@ function mix(){
 }
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
 function events(kind,d){
+ if(kind==='pinkSlip'){
+  const fresh=!owns(d.model)
+  if(fresh){prefs.owned.push(d.model);prefs.updated=Date.now();save();shopPaint()}
+  notice('+$'+d.cash+' · '+autos[d.model].name+(fresh?' unlocked!':' already owned'))
+  return
+ }
  if(kind==='dealership'){pause(true);return}
  if(kind==='local'){
   if(d.point!==undefined){
@@ -416,13 +423,14 @@ function shopPaint(){
  Array.from($('cars').children).forEach(el=>{
   const k=el.dataset.k,own=owns(k),price=SHOP[k]??0,on=prefs.model===k,ask=confirmK===k&&performance.now()<confirmT
   el.setAttribute('aria-pressed',on);el.classList.toggle('locked',!own);el.classList.toggle('dear',!own&&prefs.bank<price)
-  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US')
+  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':k==='aurora'?'Win Cloudcap Drop':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US')
  })
  for(const o of $('model').options)o.disabled=!owns(o.value)
- for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
+ for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
 }
 function shopPress(k,el){
  if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();notice(autos[k].name+': yours to drive next run');return}
+ if(k==='aurora')return notice('Press U three times and win Cloudcap Drop')
  const price=SHOP[k]??0
  if(prefs.bank<price){notice('The '+autos[k].name+' costs '+price+' - you have '+prefs.bank+' (grab more cash)');return}
  if(confirmK!==k||performance.now()>confirmT){confirmK=k;confirmT=performance.now()+4000;shopPaint();setTimeout(shopPaint,4100);return}
@@ -545,7 +553,11 @@ addEventListener('keydown',e=>{
  else if(code==='KeyC')view()
  else if(code==='KeyM')mute()
  else if(code==='KeyK'||code==='KeyY')localAction(code==='KeyY')
- else if(['KeyL','KeyN','KeyO'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
+ else if(['KeyL','KeyN','KeyO','KeyU'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
+ else if(code==='KeyU'){
+  if(net.role||g.players.length!==1)notice('Underground · Solo only')
+  else if(running&&!g.end&&!menu.open)toggleUnderground(g)
+ }
  else if(code==='KeyL'){
   g.life.index=-1
   if(net.role||g.players.length!==1)notice('Midnight Series · Solo only')
@@ -903,7 +915,16 @@ function hud(){
  if(g.midnight&&!walking&&!g.end){
   const r=g.race
   card.hidden=false
-  if(r.done)put('circuit','Rainline · '+r.time+'s · L to exit')
+  if(r.ug){
+   if(r.done)put('circuit',r.name+' · '+r.time+'s · U next')
+   else{
+    const [x,y]=r.gates[r.index],angle=Math.atan2(x-p.x,y-p.y)-p.a
+    const dir=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle*4/Math.PI)%8+8)%8]
+    const left=Math.hypot(x-p.x,y-p.y)
+    const delta=r.index?Math.round(r.marks[r.index]-left-r.d):0
+    put('circuit',(r.index?r.rival+' · '+(delta>=0?'+':'')+delta+'m · '+r.index+'/'+(r.gates.length-1):r.name+' · '+autos[r.model].name+' · U cycle')+'  '+dir+' '+Math.round(left)+'m')
+   }
+  }else if(r.done)put('circuit','Rainline · '+r.time+'s · L to exit')
   else{
    const [x,y]=r.gates[r.index],a=Math.atan2(x-p.x,y-p.y)-p.a
    const dir=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(a*4/Math.PI)%8+8)%8]

@@ -5,6 +5,7 @@
 // Unlit colours with the 2D renderer's own face shading (top, x sides .66, y sides .84), so it looks like the city.
 // One WebGL canvas over the 2D one; a view on foot is drawn into its part of it (split screen: each its own).
 // Coordinates: the game's (x, y, z up) are three's (x, z, -y); a heading a (forward (sin a, cos a)) is rotation.y -a.
+import {gateAngle,elevation} from './underground.js'
 import {facade} from './nightlife.js'
 import {locator} from './locator.js'
 import {Rubber} from './rubber.js'
@@ -202,7 +203,8 @@ export class Third{
   }
   if(!ortho&&g.midnight&&!g.race.done){
    const r=g.race,[x,y]=r.gates[r.index],vertical=r.index?r.gates[r.index-1][0]===x:!r.stage
-   const post=(s,d)=>{const u=x+(vertical?s*5.6:0),v=y+(vertical?0:s*5.6);return at(u,v,this.gnd(u,v)+d)}
+   const yaw=r.ug?gateAngle(r):vertical?0:Math.PI/2
+   const post=(s,d)=>at(x+Math.cos(yaw)*s*5.6,y-Math.sin(yaw)*s*5.6,(r.ug?elevation(g.seed,r,x,y):this.gnd(x,y))+d)
    for(const s of [-1,1])tube(post(s,.1),post(s,3.5),'#ff278a',.17)
    tube(post(-1,3.5),post(1,3.5),'#ff319c',.13)
   }
@@ -610,7 +612,7 @@ void main(){
   }
   // the cars
   const seen=new Set
-  for(const a of g.cars){
+  for(const a of g.race?.ug?g.cars.concat(g.race.cars):g.cars){
    const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)

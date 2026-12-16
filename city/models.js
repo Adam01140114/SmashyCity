@@ -131,6 +131,15 @@ export class Model{
   if(a.model==='viper'&&a.hp>30){B(0,-l*.47,top+.24,w*1.06,.32,.07,ink);for(const j of [-1,1])B(j*w*.36,-l*.47,top-.06,.1,.12,.32,ink);for(const j of [-1,1])B(j*w*.5,l*.04,base+.36,.04,l*.24,.13,'#20202a')}
   if(a.model==='thunder'){B(0,l*.27,top,w*.3,l*.2,.17,ink);B(0,l*.27,top+.13,w*.22,.06,.06,'#c9ced8');for(const j of [-1,1]){B(j*.21,l*.3,top+.005,.17,l*.38,.02,white);B(j*.21,cy,top+cab+.135,.17,length*.98,.02,white);B(j*.21,-l*.36,top+.005,.17,l*.26,.02,white)}}
   if(a.model==='hopper'){for(const j of [-1,1])for(const k of [-1,1])B(j*w*.43,cy+k*length*.46,top,.09,.09,cab+.24,'#2b2b35');for(const k of [-1,1])B(0,cy+k*length*.46,top+cab+.15,w*.9,.09,.09,'#2b2b35');B(0,l*.47,base+.24,w*.72,.12,.3,'#ffd23f');for(const j of [-1,1])B(j*w*.28,l*.5,base+.55,.2,.06,.14,'#fff6b0')}
+  if(a.model==='aurora'){
+   for(const j of [-1,1]){
+    B(j*w*.506,0,base+.22,.04,l*.84,.095,'#46ffe4')
+    B(j*w*.32,-l*.41,top+.17,.09,.17,.46,'#231b43')
+    B(j*.31,cy,top+cab+.14,.15,length*.94,.03,'#52ffe6')
+   }
+   B(0,-l*.41,top+.42,w*1.06,.32,.11,'#301855')
+   B(0,-l*.445,top+.43,w*1.06,.035,.065,'#46ffe4')
+  }
   if(a.model==='phantom'){for(const j of [-1,1])B(j*w*.505,0,base+.3,.035,l*.82,.06,'#fff3c4');B(0,l*.5,base+.22,w*.62,.06,.2,'#fff3c4');B(0,cy,top+cab+.14,w*.18,length*.9,.02,'#fff3c4')}
   if(a.model==='taxi'){
    B(0,cy,top+cab+.13,1.05,.42,.35,'#fff2ab')
