@@ -36,15 +36,16 @@ export function gateAngle(r){
  const i=r.index||1,[x,y]=r.gates[i-1],[u,v]=r.gates[i]
  return Math.atan2(u-x,v-y)
 }
-export function toggleUnderground(g){
+export function toggleUnderground(g,choice,wins=0){
  const old=g.race,saved=g.midnight?.saved||old
- const id=old.ug?old.id+1:0
+ const id=choice??(old.ug?old.id+1:0)
  if(id===3){
   g.race=saved;g.midnight=null;g.emit('midnight',{text:'Underground off'});return
  }
  g.tour=null;g.life.index=-1;g.skyRun.index=0
  g.midnight={saved}
  const r=g.race=route(g.seed,id)
+ if(wins)r.level=Math.min(4,wins)
  g.emit('midnight',{gate:r.gates[0],text:r.rival+' · '+r.style+' · U to cycle'})
 }
 export function elevation(seed,r,x,y){
@@ -73,7 +74,7 @@ function meet(g,r){
 // Non-contact drivers steer along the actual road. Brake before bends and
 // move off the racing line to pass traffic without disturbing its simulation.
 function drive(g,r,h){
- const b=r.cars[0],top=[25,31,14][r.id]
+ const b=r.cars[0],top=[25,31,14][r.id]*(1+.04*(r.level||0))
  let target=top,lane=1.55
  for(let i=1;i<r.path.length-1;i++){
   const gap=r.lengths[i]-r.d
@@ -124,8 +125,9 @@ export function duel(g,h){
   return
  }
  r.done=true;r.cars=[];r.time=(g.t-r.start).toFixed(2)
- const cash=[45,60,100][r.id]
+ const cash=[45,60,100][r.id]+15*(r.level||0)
  g.coins+=cash;g.award(1800+600*r.id,r.name+' · '+r.time+'s')
  g.emit('midnight',{})
  g.emit('pinkSlip',{model:r.model,cash})
+ g.emit('career',{kind:r.rival})
 }

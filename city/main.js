@@ -1,3 +1,4 @@
+import {accept,offers,mergeRep,prizes,record as careerWin,totals} from './careers.js'
 import {workshop,install,combine,finds} from './workshop.js'
 import {restore} from './destruction.js'
 import {lifeHint,browse,useStop} from './living.js'
@@ -57,11 +58,12 @@ const progress=()=>({bank:prefs.bank,owned:prefs.owned,model:prefs.model,best:pr
 function mergeCloud(r){
  if(!r)return progress()
  const newer=(r.stamp||0)>(prefs.updated||0)
+ const rep=mergeRep(prefs.stats.rep,r.stats?.rep)
  const builds=newer?combine(prefs.stats.builds,r.stats?.builds):combine(r.stats?.builds,prefs.stats.builds)
  // (road records - records.js, kept in stats.roads: the quicker of the two for each road, whichever's newer)
  const roads={...(prefs.stats.roads||{})};for(const [k,v] of Object.entries(r.stats?.roads||{}))if(+v>0&&!(roads[k]<=+v))roads[k]=+v
  if(newer){prefs.bank=Math.max(0,Math.floor(+r.bank||0));if(garage.includes(r.model))prefs.model=r.model;prefs.stats={...prefs.stats,...(r.stats||{})}}
- prefs.stats.builds=builds; prefs.stats.roads=roads;g.roads=roads
+ prefs.stats.rep=rep; prefs.stats.builds=builds; prefs.stats.roads=roads;g.roads=roads
  prefs.owned=[...new Set([...prefs.owned,...(Array.isArray(r.owned)?r.owned:[])])].filter(k=>garage.includes(k))
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
  if(!prefs.owned.includes(prefs.model))prefs.model='sport'
@@ -76,6 +78,7 @@ function joinAccount(r){
  const guest=progress(),owned=[...new Set([...(Array.isArray(r.owned)?r.owned:[]),...guest.owned])].filter(k=>garage.includes(k))
  prefs.bank=Math.max(0,Math.floor(+r.bank||0))+(guest.bank||0);prefs.owned=owned.length?owned:['sport','sedan']
  for(const [m,v] of Object.entries(r.best||{}))prefs.best[m]=Math.max(prefs.best[m]||0,+v||0)
+ prefs.stats.rep=mergeRep(r.stats?.rep,guest.stats.rep)
  prefs.stats.builds=combine(r.stats?.builds,guest.stats.builds)
  const rs=r.stats||{};for(const k of ['runs','cash','distance','smashed'])prefs.stats[k]=(+rs[k]||0)+(+guest.stats[k]||0)
  const roads={...(guest.stats.roads||{})};for(const [k,v] of Object.entries(rs.roads||{}))if(+v>0&&!(roads[k]<=+v))roads[k]=+v;prefs.stats.roads=roads;g.roads=roads
@@ -159,6 +162,14 @@ function mix(){
 }
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
 function events(kind,d){
+ if(kind==='career'){
+  const c=prefs.stats.rep=mergeRep(prefs.stats.rep)
+  const won=careerWin(c,d.kind,d.district).filter(k=>!owns(k))
+  prefs.owned.push(...won)
+  bankCash();prefs.updated=Date.now();save()
+  if(won.length){shopPaint();notice(won.map(k=>autos[k].name).join(' + ')+' unlocked!')}
+  return
+ }
  if(kind==='pinkSlip'){
   const fresh=!owns(d.model)
   if(fresh){prefs.owned.push(d.model);prefs.updated=Date.now();save();shopPaint()}
@@ -317,12 +328,41 @@ function panel(show=false){
  put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' cash'+(g.level?'  ·  '+g.level+' ★':''))
  put('wrecks',g.smashed);put('jumps',g.jumps);update();menu.scrollTop=0
 }
+function dispatch(){
+ const box=$('contracts'),c=mergeRep(prefs.stats.rep),{jobs,wins}=totals(c)
+ box.replaceChildren()
+ function line(text){
+  const e=document.createElement('small');e.textContent=text;box.append(e)
+ }
+ function button(label,detail,fn){
+  const b=document.createElement('button'),s=document.createElement('small')
+  b.type='button';b.textContent=label;s.textContent=detail;b.append(s);box.append(b)
+  b.onclick=()=>{if(changed())return line('Resume with your settings first, then open X again.')
+   dismiss();if(!running){init();launch()}fn()}
+ }
+ if(net.role||g.players.length!==1||g.end)return line('Start a solo drive to take contracts.')
+ line(jobs+' jobs · '+wins+' duel wins · Atlas '+Math.min(c.tow,3)+'/3 tows · Comet GT '+Math.min(jobs,6)+'/6 jobs + '+Math.min(wins,3)+'/3 wins')
+ if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
+ if(g.tour||g.midnight&&!g.race.done)return line('Finish or exit your current event first.')
+ const list=offers(g,c)
+ for(const district of ['west','north']){
+  line((district==='west'?'West End':'North Avenue')+' · '+c[district]+' rep · '+['Rookie','Trusted','Priority','Elite'][Math.min(3,Math.floor(c[district]/2))])
+  for(const j of list.filter(j=>j.district===district))
+   button(j.title+' · $'+j.pay+(j.kind==='taxi'?' + tips':''),j.points.map(p=>p.name).join(' → ')+' · '+j.seconds+'s',()=>{
+    if(g.midnight)toggleSeries(g)
+    accept(g,j)
+   })
+ }
+ line('Street rivals · Faster rematches pay more')
+ ;['Juno','Volt','Yuki'].forEach((name,i)=>button(name+' · '+c[name]+' wins · $'+([45,60,100][i]+15*Math.min(c[name],4)),['Switchback Club','Overdrive','Cloudcap Drop'][i],()=>toggleUnderground(g,i,c[name])))
+}
+$('dispatch').ontoggle=()=>{if($('dispatch').open)dispatch()}
 function pause(show=false){
  // (already paused, or on the end screen: the car shop button goes straight to the shop)
  if(menu.open&&show){panel(true);return}
  if(menu.open||crew.open)return
  if(net.role==='guest'&&!g.end&&!show){}
- clear();$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
+ clear();$('dispatch').open=false;$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);if(!g.counted){g.counted=true;Object.assign(prefs.stats,{runs:(prefs.stats.runs||0)+1,distance:Math.round((prefs.stats.distance||0)+g.s),smashed:(prefs.stats.smashed||0)+g.smashed})}prefs.updated=Date.now();save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
 }
@@ -456,14 +496,15 @@ function shopPaint(){
    image.dataset.build=tag
   }
   el.setAttribute('aria-pressed',on);el.classList.toggle('locked',!own);el.classList.toggle('dear',!own&&prefs.bank<price)
-  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':finds[k]?'Find at '+finds[k]:k==='aurora'?'Win Cloudcap Drop':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US')
+  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':prizes[k]|| (finds[k]?'Find at '+finds[k]:k==='aurora'?'Win Cloudcap Drop':ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US'))
  })
  for(const o of $('model').options)o.disabled=!owns(o.value)
- for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
+ for(const st2 of seats)Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);if(!own){b.disabled=true;b.title=prizes[garage[k]]?prizes[garage[k]]:finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
 }
 function shopPress(k,el){
  if(finds[k]&&!owns(k))return notice('Find it at '+finds[k]+' and drive it into West Motors')
  if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();refreshBuild(k);notice(autos[k].name+': yours to drive next run');return}
+ if(prizes[k])return notice('City Careers · '+prizes[k])
  if(k==='aurora')return notice('Press U three times and win Cloudcap Drop')
  const price=SHOP[k]??0
  if(prefs.bank<price){notice('The '+autos[k].name+' costs '+price+' - you have '+prefs.bank+' (grab more cash)');return}
@@ -622,6 +663,7 @@ addEventListener('keydown',e=>{
  }
  else if(code==='KeyF')full()
  else if(code==='KeyP'||code==='Escape'){e.preventDefault();pause()}
+ else if(code==='KeyX'){pause();$('dispatch').open=true}
  else if(code==='KeyG')pause(true)
  else if(code==='KeyR'&&net.role!=='guest')play(true)
  else if(code==='Backquote'||code==='F2'){e.preventDefault();debug=!debug;$('debug').hidden=!debug;dirty=true}
@@ -1152,7 +1194,7 @@ function applyGarage(){
 }
 const refreshBuild=workshop(prefs,g,k=>{
  prefs.updated=Date.now()
- if(g.p?.model===k)applyGarage()
+ if(g.p?.model===k&&!g.life.job?.trailer)applyGarage()
  save();shopPaint();dirty=true
 })
 $('pinBay').onclick=()=>{

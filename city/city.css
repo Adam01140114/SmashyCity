@@ -243,3 +243,10 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #performance button:disabled{color:#9fb0c6;opacity:.75}
 #tuning #pinBay{width:100%;margin-top:.7rem;background:#13655e}
 @media(max-width:420px){#tuning .buildGrid:not(#performance){grid-template-columns:1fr}#tuning label select{width:62%}}
+#dispatch{background:#11243a;border:1px solid #37526e;border-radius:13px;margin:12px 0;padding:12px}
+#dispatch summary{cursor:pointer;color:#ffbf52;font-weight:800}
+#contracts{display:grid;gap:6px}
+#contracts small{display:block;white-space:normal;font:600 12px/1.5 Inter,sans-serif;color:#bad6e9;margin-top:8px}
+#contracts button{display:block;text-align:left;background:#223e5b;padding:10px 14px;border-radius:9px;height:auto;white-space:normal;color:white}
+#contracts button small{margin:2px 0 0;font-weight:400}
+#contracts button:hover,#contracts button:focus-visible{background:#176b67}

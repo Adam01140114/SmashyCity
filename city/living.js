@@ -1,3 +1,4 @@
+import {finish,work,hint,visuals} from './careers.js'
 import {incidentStep,localCounter,assist} from './neighborhood.js'
 import {restore} from './destruction.js'
 import {mix} from './region.js'
@@ -74,6 +75,7 @@ const tell=(g,text,point)=>g.emit('local',{text,point})
 export function browse(g){
  const l=g.life
  l.browsed=true
+ if(l.job?.career)return finish(g,'Contract cancelled')
  if(l.job){tell(g,'Job cancelled',null);l.job=null;return}
  l.index=l.cursor=(l.cursor+1)%7
  const p=l.sites[l.index]
@@ -128,6 +130,7 @@ export function lifeStep(g){
   if(target&&distanceTo(a,target)<11)l.index=-1
   return
  }
+ if(j.career)return work(g,j,a)
  if(g.t>j.until){l.job=null;tell(g,'Time up · Return to try again',null);return}
  if(a.p?.cls!=='car'||a.hp<=0||a.deck||a.z>2||distanceTo(a,j.points[j.index])>10)return
  if(j.kind!=='sprint'&&a.v>3)return
@@ -138,6 +141,7 @@ export function lifeStep(g){
 }
 export function lifeHint(g){
  const l=g.life,j=l.job,a=g.p
+ if(j?.career)return hint(g,j)
  if(j){
   const p=j.points[j.index],d=distanceTo(a,p),r=Math.atan2(p.x-a.x,p.y-a.y)-a.a
   const dir=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(r*4/Math.PI)%8+8)%8]
@@ -171,6 +175,7 @@ export function trainX(t){
  return -351+222*(.5-.5*Math.cos(Math.PI*u))
 }
 export function transit(s,g,f,ground){
+ if(g.life.job?.career)visuals(s,g,g.life.job,ground)
  const p=g.midnight||g.tour?null:g.life.job?.points[g.life.job.index]||g.life.sites[g.life.index]
  if(p&&Math.hypot(f.x-p.x,f.y-p.y)<140){
   const z=ground(g.seed,p.x,p.y)

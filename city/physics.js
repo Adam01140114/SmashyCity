@@ -25,6 +25,8 @@ moto:['Zipper',.86,2.25,.3,45,17,26,3.6,12,.42,.62,'#ff3b5c','Motorcycle'],
 hopper:['Sandhopper',2.05,3.7,.95,37,15.5,22,3.3,10.5,1,.95,'#ff9f1c','Dune buggy'],
 thunder:['Thunder',2.26,4.85,1.65,42,14.5,20,2.5,8.8,.35,1.3,'#c8102e','Muscle car'],
 viper:['Viper',2.2,4.6,1.2,47,16,24,2.9,10.5,.2,.95,'#b6ff1c','Hypercar'],
+wrecker:['Atlas',2.49,5.04,2.9,34,11,19,2.35,9,.98,1.53,'#ff9825','Recovery'],
+cometGT:['Comet GT',2.19,4.56,1.28,48,17,25,3,10.2,.36,1.16,'#25ddaf','Career champion'],
 lynx:['Lynx',2.24,4.25,1.15,41,16,24,3.12,11,.92,1.18,'#f2ab27','Barn rally'],
 marlin:['Marlin',2.15,4.83,1.28,46,16,23,2.88,10,.39,1.2,'#1bb5af','Market classic'],
 aurora:['Aurora',2.12,4.32,1.16,44,17,26,3.28,12,.55,1.15,'#994cff','Cloudcap exclusive'],
@@ -38,8 +40,8 @@ copboat:['Harbor Patrol',2.4,6,1.8,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
-export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
-const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
+export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
+const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
   autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(garage.includes(id)?id:label)}
 // How each kind of car handles (driving.md: "give each car a reason to exist"), on top of its numbers above:
