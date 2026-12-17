@@ -63,7 +63,8 @@ function shape(seed,bio,x,y){
   macro+=(bio==='volcano'?8:5)*(1+Math.sin(x/93+phase)*Math.cos(y/83-phase))
  }
  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
- if(!off)return macro
+ const road=roadSurface(s,P,x,y,e,1-off)
+ if(!off)return macro+road
  let d=(vnoise(s+3,x/55,y/55)*.7+vnoise(s+5,x/23,y/23)*.3)*P.detail
  // dunes: long ridges across the wind, crisp on top
  if(P.dunes){const r=1-Math.abs(vnoise(s+9,x/70+y/160,y/38));d+=(r*r-.4)*P.detail*1.6}
@@ -72,7 +73,34 @@ function shape(seed,bio,x,y){
   const mass=vnoise(s+811,x/72,y/72)
   d+=knoll*Math.max(0,.32+mass)*(bio==='volcano'?7:3)
  }
- return macro+d*off
+ return macro+d*off+road
+}
+// The road surface itself. A real road is never a flat plane: it settles over the years, it gets resurfaced in
+// patches, and it is built with a crown down the middle to shed water. A road with none of that reads as a painted
+// stripe laid over the hills, which is what these were.
+//
+// The warning at the top of this file still stands, and it is the whole difficulty of doing this: the amplitude has
+// to fall as the wavelength falls. Thirty centimetres over seventy metres is a crest you float over and feel in your
+// stomach. The same thirty centimetres over seven metres is a car bouncing off its bump stops. So the long roll
+// carries nearly all of the height, the short heave is a quarter of it, and nothing here is shorter than the 4 m
+// sample grid could draw anyway - below that it would only alias.
+//
+// floor is the point of the exercise: even in a biome with almost no relief the road still rolls this much, so there
+// is no perfectly flat road anywhere in the world. cap keeps a desert road from turning into a rally stage.
+// Tuned by what a car actually feels, not by what the numbers look like. For a wave of amplitude A and length L at
+// speed v the vertical acceleration is A*(2*PI*v/L)^2, so the short wave is the dangerous one: at 30 m/s a 26 m wave
+// needed only 13 cm to throw half a g, which is a judder, not a road. Lengthening it to 40 m buys back the amplitude.
+// City roads land around a quarter of a g at speed; the roughest back roads about half. cap is what stops a desert
+// road becoming a rally stage.
+export const ROAD={roll:[74,.45],heave:[40,.12],crown:.09,floor:.55,cap:1.1}
+function roadSurface(s,P,x,y,e,on){
+ if(on<=0)return 0
+ const rough=Math.min(ROAD.cap,Math.max(ROAD.floor,P.detail))
+ const [wr,ar]=ROAD.roll,[wh,ah]=ROAD.heave
+ const roll=(vnoise(s^0x2d10,x/wr,y/wr)*ar+vnoise(s^0x5a21,x/wh,y/wh)*ah)*rough
+ // the crown: highest along the centre line, falling away to the gutters - a parabola, as it is on the real thing
+ const t=Math.min(1,e/TERRAIN.roadEdge)
+ return (roll+ROAD.crown*(1-t*t))*on
 }
 // the water mask at a chunk corner: how many chunks out the nearest water is (0 when a chunk touching the corner has
 // some), over TERRAIN.shore, 0..1 (cached; the chunks' zones are cached too)
