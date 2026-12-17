@@ -361,6 +361,29 @@ export function ground(c,lot,detail){
  }
  // the town's street patterns: roundabouts, avenues, crescents, cul-de-sacs (roads.js)
  if(lot.over)paintOver(c,lot.over,detail)
+ if(lot.secret){
+  const n=lot.secret.n
+  if(n<2){
+   rect(8,8,32,32,n?'#847e78':'#956955')
+   for(let i=0;i<8;i++){
+    rect(9+i*4,8,.07,32,'#413d4266');rect(8,8+i*4,32,.07,'#433b3a66')
+    rect(19.6,10+i*3,.18,2,'#ffe3a2');rect(28,10+i*3,.18,2,'#ffe3a2')
+   }
+   for(let i=0;i<60;i++)rect(9+r()*29,9+r()*29,.4+r()*2,.25,'#473e3538')
+  }else if(n===2){
+   rect(9,9,30,30,'#93ad68')
+   rect(19,7,10,30,'#cca674')
+   for(let i=0;i<18;i++)rect(16,21+i*.36,16,.32,'#f1ce91')
+  }else{
+   const col=n===3?'#ff8339':'#39dcca'
+   rect(19,6.6,10,34.8,'#484751')
+   for(const x of [19.4,28.25])for(let k=0;k<16;k++)rect(x,7+k*2.1,.36,1.92,k%2?col:'#f4efdb')
+   for(let k=0;k<10;k++){
+    rect(21+k*.3,6.9+k*.16,.36,.7,col);rect(26.7-k*.3,6.9+k*.16,.36,.87,col)
+   }
+   for(let i=0;i<10;i++)for(let j=0;j<2;j++)rect(20+i*.8,37+j*.8,.8,.8,(i+j)%2?'#262634':'#e8e9da')
+  }
+ }
  if(lot.site){
   rect(7,7,34,34,'#858592')
   for(let i=0;i<6;i++)rect(11+i*5,8,.14,8,'#fff2bf')

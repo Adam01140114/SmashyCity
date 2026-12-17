@@ -10,7 +10,8 @@ import {restore,damageLabel} from './destruction.js'
 import {lifeHint,browse,useStop} from './living.js'
 import {atmosphere,skyState} from './sky.js'
 import {chooseCity,visits} from './metro.js'
-import {cityDirectory,biomeAt as climateAt} from './world.js'
+import {secrets} from './discovery.js'
+import {hideouts,cityDirectory,biomeAt as climateAt} from './world.js'
 import {toggleUnderground} from './underground.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
@@ -432,6 +433,13 @@ function dispatch(){
    const complete=g.life.discoveries.has('metro:'+p.kind),[hint,cash]=visits[p.kind]
    button((complete?'✓ ':'')+p.name+(complete?'':' · $'+cash),hint+' · '+Math.round(Math.hypot(g.p.x-p.x,g.p.y-p.y))+'m',()=>chooseCity(g,p))
   }
+ }
+ group('Hidden places')
+ for(const site of hideouts(g.seed)){
+  const s=secrets[site.n],done=g.found.has('secret'+site.n)
+  const dx=site.i*48+24-g.p.x,dy=site.j*48+24-g.p.y
+  const dir=['N','NE','E','SE','S','SW','W','NW'][Math.round(Math.atan2(dx,dy)*4/Math.PI+8)%8]
+  line(done?'✓ '+s.name+' · '+site.z:dir+' · '+site.z+' · '+s.hint+' · $'+s.cash)
  }
  group('Jobs')
  line('Atlas '+Math.min(c.tow,3)+'/3 tows · Comet GT '+Math.min(jobs,6)+'/6 jobs + '+Math.min(wins,3)+'/3 wins')

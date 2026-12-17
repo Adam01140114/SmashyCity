@@ -1,3 +1,4 @@
+import {furnish} from './discovery.js'
 import {closed} from './network.js'
 import {alignBlock,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
@@ -169,7 +170,34 @@ export function cityDirectory(seed){
  directories.set(seed,sites)
  return sites
 }
+const hidden=new Map()
+export function hideouts(seed){
+ if(hidden.has(seed))return hidden.get(seed)
+ const lots=[]
+ for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
+  if(Math.hypot(i+.5,j+.5)<3||i===4||j===-5||skyBlock(seed,i,j)||bypass(seed,i,j)||preserve(seed,i,j)||west(i,j))continue
+  const z=zone(seed,i,j)
+  if(!areas.includes(z)||ordinary(seed,i,j,z))continue
+  const x=i*48+24,y=j*48+24,h=under(seed,x,y,24)
+  const slope=Math.max(...[-16,-8,8,16].map(v=>Math.abs(under(seed,x,y+v,24-Math.abs(v))-h)))
+  lots.push({i,j,z,h,slope,r:mix(seed^751,i,j)%1000/1000})
+ }
+ const out=[]
+ for(const n of [2,3,4,0,1]){
+  const score=a=>(n===2?-a.h:n>2?a.slope*3:0)+a.r*3+Math.hypot(a.i,a.j)*.24+
+   (out.some(b=>Math.hypot(a.i-b.i,a.j-b.j)<3)?10:0)
+  lots.sort((a,b)=>score(a)-score(b))
+  if(lots.length)out.push({...lots.shift(),n})
+ }
+ if(hidden.size>=32)hidden.clear()
+ hidden.set(seed,out)
+ return out
+}
+const hiddenAt=(seed,i,j)=>Math.abs(i)<=8&&Math.abs(j)<=8&&hideouts(seed).find(s=>s.i===i&&s.j===j)
 export function landmark(seed,i,j,z){
+ return hiddenAt(seed,i,j)?'discovery':ordinary(seed,i,j,z)
+}
+function ordinary(seed,i,j,z){
  if(Math.abs(i)<=8&&Math.abs(j)<=8){
   const reserved=cityDirectory(seed).find(p=>p.i===i&&p.j===j)
   if(reserved)return reserved.kind
@@ -226,6 +254,7 @@ export function lakeSurface(seed,x,y){
  return 'water'
 }
 const sizes={
+ kiln:[6,6,27,'stone'],receiver:[6,6,19,'stone'],windflag:[.3,.3,11,'metal'],scope:[.8,1.8,2,'metal'],jumpPost:[1,1,9,'stone'],
  terminal:[40,13,7,'stone'],atctower:[5,5,17,'stone'],windsock:[.4,.4,5,null],rlight:[.3,.3,.4,null],
  grandstand:[20,4,4.2,'stone'],tires:[.9,.9,.8,'metal'],startline:[1,10,5,null],
  house:[11,10,5.1,'stone'],shop:[12,11,5.7,'stone'],diner:[13.2,10.8,5.4,'stone'],office:[12,11,11,'stone'],barn:[13,11,7,'stone'],depot:[14,12,7.2,'stone'],tower:[5,5,12,'stone'],
@@ -265,6 +294,11 @@ function make(seed,i,j){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
   return items[items.length-1]
+ }
+ const site=hiddenAt(seed,i,j)
+ if(site){
+  furnish(site,add)
+  return {x,y,i,j,id,zone:z,rural,items,landmark:'discovery',key:'secret'+site.n+z,secret:{n:site.n,x:x+24,y:y+24}}
  }
  if(west(i,j)){
   const block=districtLot(seed,i,j,add)
@@ -728,6 +762,7 @@ export class World{
   if(z==='Airport')return aptRoad(floor(x/B),floor(y/B),u,v)?'road':'grass'
   if(e<6.6)return z==='Bluewater Bay'&&u>17&&u<31?'bridge':'road'
   if(z==='Bluewater Bay'&&u>12&&u<36)return u>18.5&&u<29.5?'water':'sand'
+  if(ch?.secret){const n=ch.secret.n;if(n>2&&Math.abs(u-24)<5)return 'road';if(n<2)return 'gravel';if(n===2&&Math.abs(u-24)<5)return 'stone'}
   if(e<9)return 'stone'
   if(z==='Dry lake')return 'sand'
   if(z==='Freight yards'||!this.at(x,y)?.rural&&z!=='Bluewater Bay'&&Math.min(Math.abs(u-24),Math.abs(v-24))<1.9)return 'gravel'

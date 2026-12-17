@@ -72,6 +72,7 @@ export function metroHint(g){
  const a=g.p,l=g.life
  if(a.inside)return counterAction(g)
  const b=g.world?.at?.(a.x,a.y),k=b?.landmark
+ if(b?.secret&&!g.found.has('secret'+b.secret.n)&&a.v<12)return ['Explore the factory yard','Drive inside the relay station','Stop between the gold flags','Jump north through the orange gate','Clear both gates and brake after landing'][b.secret.n]
  if(k==='parkade'&&!l.climb&&!done(l,k))return 'Skyline Garage · Enter under the green light'
  if(k==='parkade'&&l.climb&&!done(l,k))return ['Ramp 1 · Drive north','Level 1 · Turn left twice to climb south','Level 2 · Turn left twice to reach the roof'][l.climb.level]
  if(k==='gas'&&l.receipt===b.id&&!done(l,k))return a.walker?'E at the mart door · Visit checkout':'Receipt ready · E to get out and visit the mart'

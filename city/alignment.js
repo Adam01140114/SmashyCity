@@ -124,13 +124,19 @@ export function alignBlock(seed,b){
  // A bounded material palette keeps wear varied without caching one texture per block.
  b.wear=mix(seed,b.i,b.j)%5
  b.key=(b.key||b.zone)+"-wear"+b.wear
+ // Translate the whole launch lane as a unit so both gates line up.
+ if(b.secret){
+  const s=b.secret,[x,y]=project(seed,s.x,s.y)
+  for(const o of b.items)if(o.secret!=null){o.x+=x-s.x;o.y+=y-s.y}
+  s.x=x;s.y=y
+ }
  // Keep structures with their own local floor system rigid. Move ordinary
  // buildings and their collision bodies together, before spatial indexing.
  for(const [index,o] of b.items.entries()){
   const n=mix(seed^index,b.i,b.j)
   if(!b.landmark&&o.type==='office')o.h+=3.34*(n%3)
   if(o.type==='pine'||o.type==='oak'||o.type==='palm')o.h*=.87+(n%34)*.01
-  if(o.garage||o.inner||o.type==='span'||o.type==='guard'||o.roof||o.type==='roofdoor')continue
+  if(o.secret!=null||o.garage||o.inner||o.type==='span'||o.type==='guard'||o.roof||o.type==='roofdoor')continue
   if(b.landmark&&['skyscraper','racetrack','haunted'].includes(b.landmark)&&!['lamp','hydrant','sign','signal','streetsign','oak','palm','bin','coin','marker'].includes(o.type))continue
   // The two freight sheds share a narrow service alley. Preserve its
   // clearance even where parallel streets converge.

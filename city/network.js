@@ -11,7 +11,7 @@ function buildable(seed,i,j){
  if(mod(i,18)===4||skyBlock(seed,i,j)||bypass(seed,i,j)||preserve(seed,i,j))return false
  if(i>=-2&&i<=1&&j>=-3&&j<=6)return false
  const z=zone(seed,i,j)
- return land.has(z)&&!['parkade','construction','alley','gas','racetrack'].includes(landmark(seed,i,j,z))
+ return land.has(z)&&!['parkade','construction','alley','gas','racetrack','discovery'].includes(landmark(seed,i,j,z))
 }
 function plan(seed,x,y){
  const candidates=[],lots=new Map()

@@ -1,3 +1,4 @@
+import {signalLights} from './discovery.js'
 import * as northCoast from './scenic.js'
 import {cityDetails} from "./metro.js"
 import {offset} from './wilds.js'
@@ -73,7 +74,7 @@ export function streetStep(g,h){
     if(!a||q.out||a.deck||!['car','bike'].includes(a.p.cls))continue
     const b=g.world.at(a.x,a.y)
     if(!b)continue
-    if(b.landmark&&!g.found.has(b.landmark)&&Math.hypot(a.x-b.x-24,a.y-b.y-24)<23){
+    if(!b.secret&&b.landmark&&!g.found.has(b.landmark)&&Math.hypot(a.x-b.x-24,a.y-b.y-24)<23){
       g.found.add(b.landmark)
       g.coins+=6
       g.award(180,'Discovered '+b.landmark+' · $6')
@@ -267,6 +268,7 @@ export class Streets {
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
+      if(b.secret&&this.count<3950)signalLights(this,g,b,ground)
       if(b.north){northCoast.life(this,g,b,ground,d);continue}
       if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}
       if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)

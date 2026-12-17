@@ -1,3 +1,4 @@
+import {discoveryProp} from './discovery.js'
 import * as northCoast from './scenic.js'
 import {landmark} from './wilds.js'
 import {lamps} from './motorists.js'
@@ -519,7 +520,7 @@ export function sails(m,o,a){
  }
 }
 export function prop(m,o){
- if(northCoast.prop(m,o)||landmark(m,o))return
+ if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(o.stack||o.outcrop){
   const rock=o.red?['#974934','#c9653a','#d58851']:['#484555','#605865','#817a78']

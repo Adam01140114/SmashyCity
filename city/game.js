@@ -6,6 +6,7 @@ import {respond} from './rhythm.js'
 import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
 import {gearbox,ride,wheelSpray,impact} from './dynamics.js'
+import {launch,flight,explore} from './discovery.js'
 import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
@@ -462,6 +463,7 @@ export class Getaway{
     if(spins)this.award(450*spins*spins,spins>1?spins+' x 360':'360 spin')
     const slip=Math.abs(Math.atan2(Math.sin(Math.atan2(a.vx,a.vy)-a.a),Math.cos(Math.atan2(a.vx,a.vy)-a.a)))
     const clean=land>.45&&a.v>8&&slip<.32&&!a.flip&&a.hp>30&&!a.hit&&!a.wet
+    if(a.trial)flight(this,a,land,clean)
     if(clean)this.award(150,'Clean landing')
     if(j?.rolled&&clean){
      a.rollChain=this.t-(a.lastRoll??-10)<8?Math.min(4,a.rollChain+1):1
@@ -469,6 +471,7 @@ export class Getaway{
      this.award(600*a.rollChain,a.rollChain>1?'Barrel roll ×'+a.rollChain:'Barrel roll')
     }
    }
+   if(a.trial&&!land)flight(this,a,0,false)
    if(land||!(a.air>0))a.jump=null
    if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
    else a.wet=Math.max(0,a.wet-h*3)
@@ -503,6 +506,7 @@ export class Getaway{
   }
   // off the top of a ramp: the lift the slope gave it (the same air as before, now from the lip, not the middle)
   for(let a of this.cars)if(a.ramped&&a.y-a.ramped.y>a.ramped.l/2){
+   launch(this,a,a.ramped)
    a.vz=clamp(a.vz,3,10.2);a.ramped=null;a.nextJump=a.age+.4
    if(this.mine(a))this.emit('jump')
   }
@@ -555,6 +559,7 @@ export class Getaway{
   if(p.deck?.sound&&p.deck.low&&Math.abs(p.x-24)<18&&!this.found.has('tidepool')){
    this.found.add('tidepool');this.coins+=35;this.award(900,'Secret · Tidepool Drive · $35')
   }
+  explore(this)
   lifeStep(this)
   streetStep(this,h)
   if(this.tour)tourStep(this)
