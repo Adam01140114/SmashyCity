@@ -1,4 +1,4 @@
-import {trace,fillParcel} from './alignment.js'
+import {logical,project,trace,fillParcel} from './alignment.js'
 import * as northCoast from './scenic.js'
 import {offset} from './wilds.js'
 import {bend} from './earth.js'
@@ -104,14 +104,15 @@ export class Nav{
    }
   }
   if(d<16&&T.follow==null){const p=T;this.remove(p);return 'arrived'}
-  const sx=body.x,sy=body.y,vx=round(sx/B)*B,hy=round(sy/B)*B,tx=round(T.x/B)*B,ty=round(T.y/B)*B
+  const [sx,sy]=logical(g.seed,body.x,body.y),pin=logical(g.seed,T.x,T.y)
+  const vx=round(sx/B)*B,hy=round(sy/B)*B,tx=round(pin[0]/B)*B,ty=round(pin[1]/B)*B
   const onV=abs(sx-vx)<=abs(sy-hy)
   // along the road you're on to the target's cross street, then along it; then off the road to the pin itself -
   // unless a lake is in the way: then the shortest way round it on the road grid (corners every 48 m)
-  let pts=onV?[[sx,sy],[vx,sy],[vx,ty],[tx,ty],[T.x,T.y]]:[[sx,sy],[sx,hy],[tx,hy],[tx,ty],[T.x,T.y]]
-  const road=(x,y)=>{const k=g.world.surface(x,y);return k==='road'||k==='bridge'},clear=(a,b)=>{for(let t=.1;t<1;t+=.2)if(!road(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))return false;return true}
+  let pts=onV?[[sx,sy],[vx,sy],[vx,ty],[tx,ty],pin]:[[sx,sy],[sx,hy],[tx,hy],[tx,ty],pin]
+  const road=(x,y)=>{const k=g.world.surface(...project(g.seed,x,y));return k==='road'||k==='bridge'},clear=(a,b)=>{for(let t=.1;t<1;t+=.2)if(!road(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))return false;return true}
   const legs=pts.slice(1,4)
-  if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const gk=vx+','+hy+','+tx+','+ty;if(this.gk!==gk){this.gk=gk;this.gway=grid(road,[vx,hy],[tx,ty])||grid(road,[vx,hy],[tx,ty],20)};const way=this.gway;if(way)pts=[[sx,sy],...way,[T.x,T.y]]}
+  if(!clear(legs[0],legs[1])||!clear(legs[1],legs[2])){const gk=vx+','+hy+','+tx+','+ty;if(this.gk!==gk){this.gk=gk;this.gway=grid(road,[vx,hy],[tx,ty])||grid(road,[vx,hy],[tx,ty],20)};const way=this.gway;if(way)pts=[[sx,sy],...way,pin]}
   const scenic=g.tour?.id==='pass'&&body.y>=432&&body.y<=864&&Math.abs(body.x)<144&&T.y>=432
   const valley=g.tour?.id==='valley'&&sx>=430&&sx<=2594&&Math.abs(sy)<288
   if(valley){
@@ -124,13 +125,21 @@ export class Nav{
    const dir=Math.sign(T.y-sy)
    for(let y=sy+dir*4;dir*(T.y-y)>2;y+=dir*4)pts.push([passLine(g.seed,y),y])
    pts.push([T.x,T.y])
-  }else pts=itinerary(g.world,body,T)||pts
+  }else pts=itinerary(g.world,{x:sx,y:sy,deck:body.deck},{x:pin[0],y:pin[1]})||pts
   const out=[pts[0]]
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
   if(out.length<2)return null
   this.route=valley||scenic?out:trace(g.seed,out)
-  let len=0;for(let i=1;i<out.length;i++)len+=hypot(out[i][0]-out[i-1][0],out[i][1]-out[i-1][1])
+  const r=this.route
+  let len=0;for(let i=1;i<r.length;i++)len+=hypot(r[i][0]-r[i-1][0],r[i][1]-r[i-1][1])
   this.left=len
+  // Merge consecutive graph edges on the same street for instructions.
+  // Keep the dense projected polyline for the actual route and distances.
+  for(let k=1;k<out.length-1;){
+   const [a,b]=out[k-1],[x,y]=out[k],[c,d]=out[k+1]
+   if((a===x&&x===c&&(b-y)*(d-y)<0)||(b===y&&y===d&&(a-x)*(c-x)<0))out.splice(k,1)
+   else k++
+  }
   // the next turn: after the first leg (or two, if the first is just getting onto the road)
   let i=1,run=hypot(out[1][0]-out[0][0],out[1][1]-out[0][1])
   if(run<8&&out.length>2){i=2;run+=hypot(out[2][0]-out[1][0],out[2][1]-out[1][1])}

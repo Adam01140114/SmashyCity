@@ -18,6 +18,10 @@ const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','
 const specials=['hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','nova']
 export const streetModel=u=>u<.92?trafficModels[Math.floor(u/.92*trafficModels.length)]:specials[Math.floor((u-.92)*125)]
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
+function junctionGoal(seed,n,dx=0,dy=0){
+ const [x,y]=project(seed,n.x+B*dx,n.y+B*dy)
+ return {x,y}
+}
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
 const colors=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
 export const costs=[1,2,2,3,5,3],budget=[0,2,5,9,15,21,29],caps=[0,2,3,5,7,9,11],levels=[0,0,33,88,170,300,476]
@@ -53,7 +57,7 @@ export class Traffic{
   a.role=cop?roles.find(role=>!this.cops.some(b=>b.role===role))||roles[a.id%5]:'Traffic'
   // (from two stars, some police cars carry a dog - foot.js lets it out when you're on foot)
   if(cop&&g.level>=2&&r()<.35)a.k9=true
-  a.seen=g.t;a.last=node(g.p.x,g.p.y);a.attempts=0
+  a.seen=g.t;a.last=junctionGoal(g.seed,node(...logical(g.seed,g.p.x,g.p.y)));a.attempts=0
   if(!cop)this.route(a)
   a.ctrl.gas=.72;g.cars.push(a);if(check)this.approved++
   return a
@@ -85,11 +89,12 @@ export class Traffic{
     y=bend(g.seed,x)-dx*2.7
     dir=dx>0?1:3
    }
-   if(!kind)[x,y]=project(g.seed,x,y)
+   const [fx,fy]=project(g.seed,x+dx*4,y+dy*4)
+   ;[x,y]=project(g.seed,x,y)
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
    const k=kind||streetModel(r())
-   const yaw=y>876&&y<2004&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):dir*Math.PI*.5
+   const yaw=y>876&&y<2004&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
    let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v
   }
@@ -129,8 +134,9 @@ export class Traffic{
  route(a){
   a.pass=null;a.indicator=0;a.curve=null
   a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
-  const [dx,dy]=dirs[a.dir];a.node=node(a.x,a.y)
-  if(dx*(a.node.x-a.x)+dy*(a.node.y-a.y)<2.5){a.node.x+=dx*B;a.node.y+=dy*B}
+  const [dx,dy]=dirs[a.dir],[x,y]=logical(this.g.world.seed,a.x,a.y)
+  a.node=node(x,y)
+  if(dx*(a.node.x-x)+dy*(a.node.y-y)<2.5){a.node.x+=dx*B;a.node.y+=dy*B}
   a.next=a.dir;a.planned=false
  }
  civil(a){
@@ -169,7 +175,7 @@ export class Traffic{
   const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-ax)*x+(n.y-ay)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))
   if(dist<18&&!a.planned){
    // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
-   const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))&&!inner(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)
+   const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(...project(seed,n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)))&&!inner(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)
    const options=exits(w,n.x,n.y)
    if(!a.destination||distance(n,a.destination)<30||a.attempts!==a.tripAttempt){
     const lots=[...w.chunks.values()].filter(b=>!b.lake&&distance(a,b)>75&&(b.landmark||b.zone==='Freight yards'||b.zone==='Downtown'))
@@ -178,8 +184,8 @@ export class Traffic{
     a.tripAttempt=a.attempts
    }
    const cost=o=>{
-    const [ex,ey]=o.end
-    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-(ex+n.x)/2,b.y-(ey+n.y)/2)<9)
+    const [ex,ey]=o.end,[mx,my]=project(seed,(ex+n.x)/2,(ey+n.y)/2)
+    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-mx,b.y-my)<9)
     return Math.hypot(ex-a.destination.x,ey-a.destination.y)+(blocked?120:0)
    }
    let best,bestCost=Infinity
@@ -202,7 +208,7 @@ export class Traffic{
    a.blinkUntil=this.g.t+1.15
   }
   // a roundabout (roads.js): in to the right, round it anticlockwise, out where the road it wants leaves
-  if(rb&&a.planned&&(a.rb||Math.hypot(a.x-n.x,a.y-n.y)<17)){
+  if(rb&&a.planned&&(a.rb||Math.hypot(ax-n.x,ay-n.y)<17)){
    const t=this.g.t,th=Math.atan2(ay-n.y,ax-n.x),[ex,ey]=dirs[a.next],left=((Math.atan2(ey,ex)-th)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)
    if(!a.rb){a.rb=true;a.rbAt=t}
    if(left>.5||t-a.rbAt<.8){a.state='Roundabout';const [x,y]=project(seed,n.x+Math.cos(th+.8)*9.6,n.y+Math.sin(th+.8)*9.6);return {x,y,speed:8}}
@@ -220,7 +226,7 @@ export class Traffic{
   if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){
    const st=light(I,J,a.dir,this.g.t),[ex,ey]=dirs[a.next]
    // Allow a cautious retry after one light cycle if a disabled car never moves.
-   const queue=to<21&&exitBlocked(this.g.cars,a,a.node,ex,ey)
+   const queue=to<21&&exitBlocked(this.g.cars,a,a.node,ex,ey,seed)
    if(!queue||a.heldNode!==a.node){a.heldNode=queue?a.node:null;a.heldSince=this.g.t}
    const blocked=st==='green'&&queue&&this.g.t-a.heldSince<10
    if(blocked||st==='red'||st==='amber'&&to>13){
@@ -238,11 +244,11 @@ export class Traffic{
   if(solo&&(hunt.phase==='free'||hunt.phase==='search')){
    a.state=hunt.phase==='free'?'Returning':'Searching'
    if(a.sweepPhase===hunt.phase&&a.planUntil>t)return {...a.sweepGoal}
-   const goal=sweep(hunt,a,t),n=node(a.x,a.y)
+   const goal=sweep(hunt,a,t),n=node(...logical(world.seed,a.x,a.y))
    if(!world.clear(a,goal,.75)){
     let best=Infinity,target
     for(const [x,y] of dirs){
-     const q={x:n.x+B*x,y:n.y+B*y},cost=distance(q,goal)+distance(a,q)*.45
+     const q=junctionGoal(world.seed,n,x,y),cost=distance(q,goal)+distance(a,q)*.45
      if(cost<best&&world.clear(a,q,.75)){best=cost;target=q}
     }
     if(target)Object.assign(goal,target)
@@ -267,13 +273,13 @@ export class Traffic{
    if(solo&&hunt.phase==='chase')a.last={x:hunt.x,y:hunt.y}
    else if(chopper)a.last={x:chopper.tx,y:chopper.ty}
    else if(relay)a.last={...relay.last}
-   else if(!solo&&t-(a.report||0)>3.5){a.report=t;a.last=node(p.x,p.y)}
+   else if(!solo&&t-(a.report||0)>3.5){a.report=t;a.last=junctionGoal(world.seed,node(...logical(world.seed,p.x,p.y)))}
   }
   let target={...a.last},side=a.role==='Lead'?0:(a.id%2?1:-1)*Math.min(d*.16,4)
   target.x+=side*Math.cos(p.a);target.y-=side*Math.sin(p.a)
   a.state=sight?'Pursuing':'Searching'
   if(!sight){
-   const n=node(a.x,a.y),goals=dirs.map(([x,y])=>({x:n.x+B*x,y:n.y+B*y})).concat(n)
+   const n=node(...logical(world.seed,a.x,a.y)),goals=dirs.map(([x,y])=>junctionGoal(world.seed,n,x,y)).concat(junctionGoal(world.seed,n))
    if(!a.deck)for(const edge of exits(world,n.x,n.y)){
     if(edge.curve)goals.push({x:edge.end[0],y:edge.end[1]})
    }
@@ -291,11 +297,11 @@ export class Traffic{
   const {world:w,t}=this.g
   if(a.hw||a.curve||a.rb||a.deck||a.northDir||a.valleyDir||a.stopUntil>t||a.state==='Waiting'){a.pass=null;return}
   const [dx,dy]=dirs[a.dir],n=a.node
-  const along=b=>b.x*dx+b.y*dy,side=b=>{
+  const along=b=>{const [x,y]=logical(w.seed,b.x,b.y);return x*dx+y*dy},side=b=>{
    const [x,y]=logical(w.seed,b.x,b.y)
    return (x-n.x)*dy-(y-n.y)*dx
   }
-  const here=along(a),to=along(n)-here
+  const here=along(a),to=n.x*dx+n.y*dy-here
   const point=(f,l)=>{
    const [x,y]=project(w.seed,n.x+dx*(f-to)+dy*l,n.y+dy*(f-to)-dx*l)
    return {x,y}
@@ -461,13 +467,13 @@ export class Traffic{
  }
 }
 export function gate(g){
- const p=g.p,w=g.world,q=tip(p,94),dx=Math.abs(q.x-nearest(q.x)),dy=Math.abs(q.y-nearest(q.y)),vert=dx<dy
+ const p=g.p,w=g.world,q=tip(p,94),[u,v]=logical(w.seed,q.x,q.y),dx=Math.abs(u-nearest(u)),dy=Math.abs(v-nearest(v)),vert=dx<dy
  if(g.level<3||g.barrier||p.v<11||g.pressure>.7||Math.min(dx,dy)>5.7||Math.max(dx,dy)<11)return false
  const tile=w.at(q.x,q.y)
  if(!tile||tile.coast)return false
  let parts=[]
  for(let j=0;j<2;j++){
-  const x=vert?nearest(q.x)+Math.sign(p.vy||1)*2.75:q.x+j*2.4,y=vert?q.y+j*2.4:nearest(q.y)-Math.sign(p.vx||1)*2.75
+  const [x,y]=project(w.seed,vert?nearest(u)+Math.sign(p.vy||1)*2.75:u+j*2.4,vert?v+j*2.4:nearest(v)-Math.sign(p.vx||1)*2.75)
   if(g.cars.some(a=>Math.hypot(x-a.x,y-a.y)<9)||w.near(x,y,3).some(o=>Math.abs(x-o.x)<3&&Math.abs(y-o.y)<3))return false
   parts.push({id:'gate'+g.round+'-'+j,type:'rail',mat:'wood',block:true,x,y,w:vert?4.1:.44,l:vert?.44:4.1,h:1.1,owner:tile.id})
  }

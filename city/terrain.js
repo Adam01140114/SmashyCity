@@ -49,7 +49,7 @@ const smooth=(e0,e1,x)=>{const t=Math.min(1,Math.max(0,(x-e0)/(e1-e0)));return t
 const mod=(x,n)=>(x%n+n)%n
 
 // one biome's height at a point (before the water and the blending)
-function shape(seed,bio,x,y){
+function shape(seed,bio,x,y,e){
  const P=TERRAIN[bio]||TERRAIN.city,s=seed^0x7e44,f=1/P.wave
  const hilly=.55+.9*(vnoise(s^0x1111,x/1700,y/1700)*.5+.5)
  // (0..amp: the land rises from sea level - valleys don't sink below the water and look flooded)
@@ -64,7 +64,7 @@ function shape(seed,bio,x,y){
   const phase=(s&255)*.037
   macro+=(bio==='volcano'?8:5)*(1+Math.sin(x/93+phase)*Math.cos(y/83-phase))
  }
- const e=roadDistance(seed,x,y),off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
+ const off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
  const road=roadSurface(s,P,x,y,e,1-off)
  if(!off)return macro+road
  let d=(vnoise(s+3,x/55,y/55)*.7+vnoise(s+5,x/23,y/23)*.3)*P.detail
@@ -178,16 +178,16 @@ export function height(seed,x,y){
 }
 useBase((seed,x,y)=>baseHeight(seed,x,y))
 // the ground before any mountain, hill or gorge on it (mountain.js lays its road on this: under)
-export function under(seed,x,y){
+export function under(seed,x,y,e=roadDistance(seed,x,y)){
  // the four nearest region centres' biomes, blended
  const R=REG*B,fx=x/R-.5,fy=y/R-.5,i=Math.floor(fx),j=Math.floor(fy)
  const tx=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fx-i),ty=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fy-j)
  const b00=biome(seed,i,j),b10=biome(seed,i+1,j),b01=biome(seed,i,j+1),b11=biome(seed,i+1,j+1)
  let h,A
- if(b00===b10&&b00===b01&&b00===b11){h=shape(seed,b00,x,y);A=(TERRAIN[b00]||TERRAIN.city).amp}
+ if(b00===b10&&b00===b01&&b00===b11){h=shape(seed,b00,x,y,e);A=(TERRAIN[b00]||TERRAIN.city).amp}
  else{
   const w=[(1-tx)*(1-ty),tx*(1-ty),(1-tx)*ty,tx*ty],bs=[b00,b10,b01,b11],seen={};h=0;A=0
-  for(let k=0;k<4;k++){if(!w[k])continue;const b=bs[k];seen[b]??=shape(seed,b,x,y);h+=w[k]*seen[b];A+=w[k]*(TERRAIN[b]||TERRAIN.city).amp}
+  for(let k=0;k<4;k++){if(!w[k])continue;const b=bs[k];seen[b]??=shape(seed,b,x,y,e);h+=w[k]*seen[b];A+=w[k]*(TERRAIN[b]||TERRAIN.city).amp}
  }
  // water: the land comes down to it - over more ground the bigger the hills (shore), so banks stay drivable
  const ci=Math.floor(x/B),cj=Math.floor(y/B),u=x/B-ci,v=y/B-cj,[s0,s1,per]=TERRAIN.shore,S=Math.min(s1,Math.max(s0,A/per))

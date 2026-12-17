@@ -1,3 +1,4 @@
+import {project} from './alignment.js'
 import {skyX} from './region.js'
 import {B} from './world.js'
 import {overlays,expressway,expresswayEW} from './roads.js'
@@ -11,34 +12,38 @@ const corner=(x,y)=>[Math.round(x/B)*B,Math.round(y/B)*B]
 
 // Each junction owns its outgoing lane choices. Geometry comes from the pavement generator.
 export function exits(world,x,y) {
-  const edges=[]
-  for(const [dir,[dx,dy]] of directions.entries()){
-    const surface=world.surface(x+24*dx,y+24*dy)
-    if(surface!=='road'&&surface!=='bridge'||inner(x+24*dx,y+24*dy))continue
-    const end=[x+dx*B,y+dy*B]
-    edges.push({dir,end,path:[end],cost:B})
-  }
   world.junctions??=new Map()
   const id=key([x,y])
-  if(!world.junctions.has(id)){
-    const curves=[]
-    for(const a of [-1,0])for(const b of [-1,0]){
-      const i=x/B+a,j=y/B+b
-      const shape=overlays(world.seed,i,j)
-      for(const line of shape?.lines||[]){
-        if(!line.scenic&&!line.avenue)continue
-        const pts=line.pts.map(([u,v])=>[i*B+u,j*B+v])
-        if(length(pts[0],[x,y])>1)pts.reverse()
-        if(length(pts[0],[x,y])>1)continue
-        const end=pts.at(-1)
-        const cost=pts.slice(1).reduce((sum,p,k)=>sum+length(p,pts[k]),0)
-        curves.push({path:pts.slice(1),end,cost,curve:true})
-      }
+  if(world.junctions.has(id))return world.junctions.get(id)
+  const edges=[]
+  for(const [dir,[dx,dy]] of directions.entries()){
+    const surface=world.surface(...project(world.seed,x+24*dx,y+24*dy))
+    if(surface!=='road'&&surface!=='bridge'||inner(x+24*dx,y+24*dy))continue
+    const end=[x+dx*B,y+dy*B]
+    let last=project(world.seed,x,y),cost=0
+    for(let k=4;k<=B;k+=4){
+      const p=project(world.seed,x+k*dx,y+k*dy)
+      cost+=length(last,p)
+      last=p
     }
-    if(world.junctions.size>2048)world.junctions.clear()
-    world.junctions.set(id,curves)
+    edges.push({dir,end,path:[end],cost})
   }
-  return edges.concat(world.junctions.get(id))
+  for(const a of [-1,0])for(const b of [-1,0]){
+    const i=x/B+a,j=y/B+b
+    const shape=overlays(world.seed,i,j)
+    for(const line of shape?.lines||[]){
+      if(!line.scenic&&!line.avenue)continue
+      const pts=line.pts.map(([u,v])=>[i*B+u,j*B+v])
+      if(length(pts[0],[x,y])>1)pts.reverse()
+      if(length(pts[0],[x,y])>1)continue
+      const end=pts.at(-1)
+      const cost=pts.slice(1).reduce((sum,p,k)=>sum+length(p,pts[k]),0)
+      edges.push({path:pts.slice(1),end,cost,curve:true})
+    }
+  }
+  if(world.junctions.size>2048)world.junctions.clear()
+  world.junctions.set(id,edges)
+  return edges
 }
 
 // Keep the two levels separate. Leave an elevated lane via its ramp before routing on local streets.
@@ -95,10 +100,10 @@ export function itinerary(world,body,target){
     }
     for(const edge of exits(world,...step.p)){
       const p=edge.end,id=key(p)
-      const cost=step.cost+edge.cost+Math.abs(ground(world.seed,...p)-ground(world.seed,...step.p))*.3
+      const cost=step.cost+edge.cost+Math.abs(ground(world.seed,...project(world.seed,...p))-ground(world.seed,...project(world.seed,...step.p)))*.3
       if(cost>=(best.get(id)??Infinity))continue
       best.set(id,cost)
-      queue.push({p,cost,rank:cost+length(p,finish),prev:step,edge})
+      queue.push({p,cost,rank:cost+length(project(world.seed,...p),project(world.seed,...finish)),prev:step,edge})
     }
   }
   return null

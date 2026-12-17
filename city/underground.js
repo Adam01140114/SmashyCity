@@ -1,3 +1,4 @@
+import {trace} from './alignment.js'
 import {car} from './physics.js'
 import {skyColumn,skyX,mix} from './region.js'
 import {ridgeI} from './outdoors.js'
@@ -14,17 +15,26 @@ const distance=([x,y],[u,v])=>Math.hypot(x-u,y-v)
 export function route(seed,id){
  const [name,rival,model,style,color]=crews[id]
  const side=-Math.sign(skyColumn(seed)),n=mix(seed,11,79),far=192+48*(n%3)
- let path
+ let path,corners
  if(id===0){
   const w=side*48
-  path=[[0,48],[0,far],[w,far],[w,n&4?96:144],[w+side*48,n&4?96:144],[w+side*48,48],[0,48]]
+  const turns=[[0,48],[0,far],[w,far],[w,n&4?96:144],[w+side*48,n&4?96:144],[w+side*48,48],[0,48]]
+  // Keep checkpoints at the original turns while the rival follows
+  // the entire curved street between them.
+  corners=new Set()
+  path=[]
+  for(let i=1;i<turns.length;i++){
+   const leg=trace(seed,[turns[i-1],turns[i]])
+   path.push(...(i===1?leg:leg.slice(1)))
+   corners.add(path.length-1)
+  }
  }else if(id===1){
   path=Array.from({length:44},(_,i)=>[skyX(seed,68+i*8),68+i*8])
  }else path=massif(seed,ridgeI(seed),6).pts.slice().reverse()
  const lengths=[0],gates=[path[0]],marks=[0]
  for(let i=1;i<path.length;i++){
   lengths.push(lengths[i-1]+distance(path[i],path[i-1]))
-  if(!id||lengths[i]-marks.at(-1)>=(id===1?56:16)||i===path.length-1){
+  if(!id?corners.has(i):lengths[i]-marks.at(-1)>=(id===1?56:16)||i===path.length-1){
    if(id&&i===path.length-1&&lengths[i]-marks.at(-1)<10){marks.pop();gates.pop()}
    gates.push(path[i]);marks.push(lengths[i])
   }

@@ -1,3 +1,4 @@
+import {logical} from './alignment.js'
 import {mix,tutorial} from './region.js'
 
 // Reuse empty building pads only after the road builder has cleared its right of way.
@@ -198,10 +199,11 @@ export function cityLife(s,g,b,G,d,n){
 }
 
 // Don't enter a green junction until there is room for the whole car beyond it.
-export function exitBlocked(cars,a,node,dx,dy){
+export function exitBlocked(cars,a,node,dx,dy,seed){
  return cars.some(b=>{
   if(b===a||b.v>1.2||b.parked||Math.abs(b.z-a.z)>1.5)return false
-  const x=b.x-node.x,y=b.y-node.y,along=x*dx+y*dy
+  const [u,v]=seed==null?[b.x,b.y]:logical(seed,b.x,b.y)
+  const x=u-node.x,y=v-node.y,along=x*dx+y*dy
   return along>6&&along<14&&Math.abs(x*dy-y*dx-2.7)<1.85
  })
 }

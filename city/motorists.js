@@ -1,3 +1,4 @@
+import {project,logical} from './alignment.js'
 import {mix} from './region.js'
 
 const quick=new Set(['sport','bolt','thunder','rocket','cometGT','nova','viper','phantom','aurora'])
@@ -62,7 +63,8 @@ export function makeRoom(g,a,goal,others){
  if(a.deck||a.hw||a.curve||a.rb||a.pass||a.stopUntil>g.t||a.state==='Waiting'||!a.node)return
  const s=Math.sin(a.a),c=Math.cos(a.a)
  if(Math.min(Math.abs(s),Math.abs(c))>.19)return
- const to=(a.node.x-a.x)*s+(a.node.y-a.y)*c
+ const [u,v]=logical(g.world.seed,a.x,a.y),dx=Math.round(s),dy=Math.round(c)
+ const to=(a.node.x-u)*dx+(a.node.y-v)*dy
  if(to<11||to>39)return
  let incident=false,pursuit=false,blocked=false
  for(const b of others){
@@ -80,7 +82,7 @@ export function makeRoom(g,a,goal,others){
  if(!(a.yieldUntil>g.t))return
  goal.speed=Math.min(goal.speed,8)
  if(blocked||incident)return
- const x=a.node.x+c*4.6-s*(to-9),y=a.node.y-s*4.6-c*(to-9)
+ const [x,y]=project(g.world.seed,a.node.x+dy*4.6-dx*(to-9),a.node.y-dx*4.6-dy*(to-9))
  if(g.world.surface(x,y)==='road'&&g.world.clear(a,{x,y},a.r)){
   goal.x=x;goal.y=y;a.state='Pulling over';a.indicator=1;a.blinkUntil=g.t+.65
  }

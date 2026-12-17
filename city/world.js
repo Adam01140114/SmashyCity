@@ -15,7 +15,7 @@ import {canyonIn} from './canyon.js'
 import {garageIn} from './garage.js'
 import {coastIn} from './coast.js'
 import {airportIn,aptRoad} from './airport.js'
-import {ground as groundAt} from './terrain.js'
+import {ground as groundAt,under} from './terrain.js'
 import {coastChunk,soundChunk,bwIn,bwSurface,SEA} from './breakwater.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
@@ -154,8 +154,10 @@ export function cityDirectory(seed){
   let n=0
   if(kind==='parkade'){
    const flat=lots.findIndex(({i,j})=>{
-    const x=i*48+24,y=j*48+24,z=groundAt(seed,x,y)
-    return [-14,0,14].every(u=>[-14,0,14].every(v=>Math.abs(groundAt(seed,x+u,y+v)-z)<1.15))
+    // Survey the unbent site before reserving it. Calling ground here
+    // would need the street plan, which itself needs these reservations.
+    const x=i*48+24,y=j*48+24,z=under(seed,x,y,24)
+    return [-14,0,14].every(u=>[-14,0,14].every(v=>Math.abs(under(seed,x+u,y+v,24-Math.max(Math.abs(u),Math.abs(v)))-z)<1.15))
    })
    if(flat>=0)n=flat
   }
