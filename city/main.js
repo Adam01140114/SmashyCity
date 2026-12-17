@@ -272,7 +272,7 @@ function events(kind,d){
   if(!prefs.reduce)el.animate([{opacity:.4},{opacity:1}],{duration:145})
  }
  const who=d?.q?(g.players.length>1?'P'+(d.q.idx+1)+': ':''):''
- if(kind==='level')notice(['','','SUVs inbound','Interceptors inbound','Air support','Heavy patrols','Maximum heat'][g.level])
+ if(kind==='level')notice(['','','SUVs · Late braking','Interceptors · Handbrake turns','Air support · Power slides','Heavy patrols · Watch your rear corners','Maximum heat · Backup takes over'][g.level])
  if(kind==='dispatch')notice(d.text)
  if(kind==='block')notice('Roadblock ahead')
  if(kind==='bail')notice(who+'Wrecked! Run for it, or grab another car')

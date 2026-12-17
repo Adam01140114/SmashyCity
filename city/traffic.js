@@ -1,3 +1,4 @@
+import {policeDrive,pressureLine} from './pursuit.js'
 import {through} from './network.js'
 import {trace,project,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
@@ -259,6 +260,7 @@ export class Traffic{
  }
  chase(a){
   const {t,world,chopper,hunt}=this.g,p=this.g.nearest(a),d=distance(a,p)
+  a.line=null
   const solo=this.g.players?.length===1&&hunt
   if(solo&&(hunt.phase==='free'||hunt.phase==='search')){
    a.state=hunt.phase==='free'?'Returning':'Searching'
@@ -309,7 +311,8 @@ export class Traffic{
    }
    if(q)target=q
   }
-  return {...target,speed:a.role==='Reserve'&&d<16?Math.max(6,p.v*.84):a.p.speed*a.nerve}
+  const goal={...target,speed:a.role==='Reserve'&&d<16?Math.max(6,p.v*.84):a.p.speed*a.nerve}
+  return sight?pressureLine(this.g,a,p,goal,d):goal
  }
  // Plan in lane coordinates so steering into a gap doesn't move the target.
  bypass(a,goal,others){
@@ -396,12 +399,13 @@ export class Traffic{
   }
   const angle=Math.atan2(goal.x-a.x,goal.y-a.y)-a.a,delta=Math.atan2(Math.sin(angle),Math.cos(angle))
   let speed=Math.min(goal.speed,Math.max(6,a.p.speed/(1+2.1*Math.abs(delta)))),turn=clamp(delta*1.8-a.omega*.21,-1,1)
+  let obstructed=false
   const scan=4.5+a.v*.56
   if(!w.clear(a,tip(a,scan),a.r*.6)){
    outer:for(let offset of [.65,1.23,1.82])for(let direction of turn>=0?[1,-1]:[-1,1]){
     if(w.clear(a,tip(a,scan,direction*offset),a.r*.5)){turn=direction;break outer}
    }
-   speed=Math.min(speed,8);a.state='Avoiding'
+   speed=Math.min(speed,8);obstructed=true;a.state='Avoiding'
   }
   let s=Math.sin(a.a),c=Math.cos(a.a)
   // (the crew on foot too: traffic slows for them; the police don't)
@@ -432,13 +436,15 @@ export class Traffic{
    if(x<.6||x>scan+2||Math.abs(y)>a.r+b.r+.44)continue
    let rel=a.v-b.vx*s-b.vy*c
    if(rel<0&&x>5)continue
+   obstructed=true
    const dir=Math.abs(y)>.25?-Math.sign(y):a.id%2?1:-1
    const gap=tip(a,8,dir*.64)
    if(w.clear(a,gap,1)&&!others.some(o=>o!==a&&o!==b&&distance(o,gap)<4.5))turn=dir*.94
    if(x<5&&rel>5)speed=Math.min(speed,4)
   }
-  if(!cop&&speed<.25&&a.forward<.35){a.ctrl={turn,gas:0,brake:1,lock:true};return}
-  a.ctrl={turn,gas:clamp((speed-a.forward)*.47,0,1),brake:clamp((a.forward-speed)*.24,0,1),lock:true,hand:cop&&Math.abs(delta)>1.55&&a.v>12}
+  if(cop){a.ctrl=policeDrive(this.g,a,delta,goal,turn,speed,obstructed);return}
+  if(speed<.25&&a.forward<.35){a.ctrl={turn,gas:0,brake:1,lock:true};return}
+  a.ctrl={turn,gas:clamp((speed-a.forward)*.47,0,1),brake:clamp((a.forward-speed)*.24,0,1),lock:true,hand:false}
  }
  step(h){
   const g=this.g

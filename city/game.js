@@ -1,3 +1,4 @@
+import {sideways,policeGearbox} from './pursuit.js'
 import {newHunt,updateHunt} from './escape.js'
 import {closePass} from './motorists.js'
 import {sceneCollision} from './happenings.js'
@@ -285,7 +286,7 @@ export class Getaway{
   for(const q of this.players){
    if(q.out||q.down)continue
    const b=q.car||q.walker;let c=0
-   for(const a of cops)if(distance(a,b)<5.6&&Math.abs((a.z||0)-(b.z||0))<2.5)c++
+   for(const a of cops)if(!sideways(a)&&distance(a,b)<5.6&&Math.abs((a.z||0)-(b.z||0))<2.5)c++
    // (an officer holding you, on foot - foot.js)
    if(q.walker)for(const f of this.foot||[])if(f.kind==='cop'&&f.grab&&f.down<=0)c++
    const pinned=c&&b.v<(q.walker?1.2:3.2)&&b.z<.05&&this.t>3.5,rate=(c>1?.48:.35)*(q.walker?1.6:1)*perks(q.ch).bust
@@ -451,7 +452,7 @@ export class Getaway{
    // stunts (PLAN-TERRAIN.md): a jump's air, its length, spins in the air, a clean landing - each scored
    if(a.air>0&&!a.jump)a.jump={x:a.x,y:a.y,a:a.a,turn:0}
    if(a.jump&&a.air>0){const d=Math.atan2(Math.sin(a.a-a.jump.a),Math.cos(a.a-a.jump.a));a.jump.turn+=Math.abs(d);a.jump.a=a.a}
-   if(cls==='car'&&this.mine(a))ride(a,h,land)
+   if(cls==='car'&&(this.mine(a)||a.who==='police'))ride(a,h,land)
    if(land&&this.mine(a)){
     this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})
     const j=a.jump,len=j?Math.hypot(a.x-j.x,a.y-j.y):0,spins=j?Math.floor(j.turn/(Math.PI*1.8)):0
@@ -559,6 +560,7 @@ export class Getaway{
   this.s+=p.v*h;this.peak=Math.max(this.peak,p.v);this.score+=h*(p.v*.64+(this.level?1.3:0))
   this.shift-=h
   gearbox(this,p,h)
+  for(const a of this.cars)if(a.who==='police'&&a.hp>0)policeGearbox(a,h)
   for(const q of this.players)if(q.car&&q.car!==p){
    const box=q.box??={gear:1,rpm:900,shift:0,emit(){}}
    box.shift-=h;gearbox(box,q.car,h)

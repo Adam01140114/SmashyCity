@@ -1,0 +1,94 @@
+// Local driving only. The hunt owns sightings, routes and search goals.
+// Nothing here can move a car, set its yaw, change grip or roll a crash.
+import {clamp} from '../drive.js'
+import {gearbox} from './dynamics.js'
+
+// Keep clutch timing without playing the player's shift sound or touching
+// their tachometer. A removed cruiser takes its transmission state with it.
+const boxes=new WeakMap()
+export function policeGearbox(a,h){
+ let box=boxes.get(a)
+ if(!box){
+  box={gear:1,rpm:900,shift:0,emit(){}}
+  boxes.set(a,box)
+ }
+ box.shift-=h
+ gearbox(box,a,h)
+}
+
+export function sideways(a){
+ return a.v>5&&Math.abs(a.tireAngle||0)>.98&&!a.air
+}
+
+// Only use this on a visible target. Five stars: approach a rear quarter
+// from the side the unit already occupies, without crossing through the car.
+// Six: the second unit leaves braking room and takes over if the first misses.
+export function pressureLine(g,a,p,goal,d){
+ if(g.level<5||p.walker||p.v<9||d>42||p.deck||a.deck)return goal
+ const s=p.vx/p.v,c=p.vy/p.v
+ const gap=(p.x-a.x)*s+(p.y-a.y)*c
+ if(gap<2||Math.cos(a.a)*c+Math.sin(a.a)*s<.58)return goal
+ const side=Math.sign((a.x-p.x)*c-(a.y-p.y)*s)||(a.id%2?1:-1)
+ const backup=g.level>=6&&g.cars.some(b=>{
+  if(b===a||b.who!=='police'||b.hp<=0||sideways(b)||b.reverse>0||Math.abs(b.z-a.z)>2)return false
+  const lead=(p.x-b.x)*s+(p.y-b.y)*c
+  return lead>0&&lead<gap-2&&Math.abs((p.x-b.x)*c-(p.y-b.y)*s)<5&&b.v>6
+ })
+ if(!backup&&d>24)return goal
+ const offset=side*(backup?3.4:clamp((gap-3)*.29,.65,2.8))
+ const behind=backup?11:1.4
+ const x=p.x+c*offset-s*behind,y=p.y-s*offset-c*behind
+ if(!g.world.clear(a,{x,y},a.r)||!['road','bridge'].includes(g.world.surface(x,y)))return goal
+ a.line=backup?'Cover':'Quarter'
+ return {x,y,speed:backup?Math.min(goal.speed,Math.max(5,p.v+(gap-behind)*.9)):goal.speed}
+}
+
+// Steering decisions are sampled at each officer's normal reaction interval.
+// A late decision at speed can carry a locked rear axle past the exit.
+export function policeDrive(g,a,delta,goal,turn,speed,obstructed){
+ const chasing=a.state==='Pursuing'||a.state==='Intercepting'
+ const level=chasing?g.level:0
+ const beta=a.tireAngle||0,slip=Math.abs(beta),bend=Math.abs(delta)
+ const nerve=clamp(((a.nerve??.88)-.77)/.22,0,1)
+ const now=g.t
+ const pedals=(wheel,gas,brake,hand=false)=>({turn:wheel,gas,brake,hand,lock:true})
+ // A committed driver may miss the recovery window on a hairpin.
+ const committed=now<a.pivotUntil&&nerve>.72&&level>=3&&!obstructed
+ if((sideways(a)&&!committed)||(a.recovering&&slip>.15&&a.v>4)){
+  a.recovering=true;a.maneuver='Recover';a.pivotUntil=0
+  return pedals(a.forward>2?-Math.sign(beta)*.85:0,0,.45)
+ }
+ a.recovering=false
+ if(level<3)a.pivotUntil=0
+ if(!level||obstructed||a.air||a.deck||a.forward<3){
+  a.pivotUntil=0;a.maneuver='Brake'
+  return pedals(turn,clamp((speed-a.forward)*.47,0,1),clamp((a.forward-speed)*.24,0,1))
+ }
+ // A patrol lifts and brakes before turning. From two stars, brake
+ // into the turn and use the loaded front tires for a tighter line.
+ const corner=Math.max(6,a.p.speed/(1+(level===1?2.65:1.55)*bend))
+ const target=Math.min(goal.speed,corner)
+ const hard=bend>.88&&a.v>15&&Math.abs(turn)>.74
+ if(level>=3&&hard&&now>=(a.nextPivot||0)&&slip<.28){
+  const hairpin=clamp((bend-1.35)/1.1,0,1)
+  const duration=.19+.17*nerve+hairpin*(.18+.73*nerve)*clamp((a.v-14)/12,0,1)
+  a.pivotUntil=now+duration
+  a.nextPivot=now+duration+1.15
+  a.direction=Math.sign(delta)
+ }
+ if(now<a.pivotUntil&&bend>.32&&a.direction===Math.sign(delta)){
+  a.maneuver='Pivot'
+  return pedals(a.direction,level>=4?.68:.12,0,true)
+ }
+ a.pivotUntil=0
+ if(slip>.105&&a.v>9&&a.forward>0){
+  // Use throttle to carry an arc only while the exit is still ahead.
+  const carry=level>=4&&delta*beta>0&&bend>.24&&slip<.53
+  a.maneuver=carry?'Power slide':'Catch'
+  return pedals(-Math.sign(beta)*(carry?.14:.86),carry?.92:.08,0)
+ }
+ a.maneuver=a.line||(level===1?'Follow':'Trail brake')
+ const brake=clamp((a.forward-target)*.23,0,1)
+ if(level===1&&brake)turn*=1-.45*brake
+ return pedals(turn,clamp((target-a.forward)*.47,0,1),brake)
+}

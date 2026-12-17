@@ -73,7 +73,7 @@ export function followCar(state,a,dt,reduce){
 // Animate body travel independently of the contact plane. Use the same
 // angles to compensate the wheel centers so the tires stay grounded.
 export function suspension(a,pose={}){
- const cue=a.who==='player'?tireCue(a):0
+ const cue=a.who==='player'||a.who==='police'?tireCue(a):0
  pose.bank=(a.lean||0)*.8-.031*cue
  pose.pitch=(a.pitch||0)*(a.who==='player'?1.12:1)
  return pose

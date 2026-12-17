@@ -84,7 +84,7 @@ export function move(a,cmd,ground,h=step){
  a.surface=ground
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
- const driver=a.who==='player'&&(p.cls==='car'||p.cls==='bike')
+ const driver=(a.who==='player'||a.who==='police')&&(p.cls==='car'||p.cls==='bike')
  const rubber=driver?tires[a.model]||tires.sedan:null
  const top=driver?roadLimit(p):p.speed
  const tune=driver?profile(p):null
@@ -116,9 +116,14 @@ export function move(a,cmd,ground,h=step){
   // Bleed yaw when the wheel is released or the car starts to rotate
   // beyond its travel direction. Leave the steering in the driver's hands.
   const angle=Math.atan2(Math.abs(l),Math.max(1,Math.abs(f)))
-  const limit=driver&&!counter?1-.64*clamp((angle-.48)/.68,0,1):1
+  // Rear lock removes the stabilizing force. With enough lateral speed
+  // the chassis keeps rotating while the tires regain grip. Same law for
+  // either driver, with no scripted heading change or random spin impulse.
+  const lock=driver&&hb&&!counter?clamp((angle-.35)/.28,0,1)*clamp((a.v-13)/9,0,1)*Math.abs(a.steer):0
+  const skid=a.rearLock=driver?smooth(a.rearLock||0,lock,h*(lock>(a.rearLock||0)?9:counter?9:3)):0
+  const limit=driver&&!counter?1-.64*(1-skid)*clamp((angle-.48)/.68,0,1):1
   const yaw=driver?aim*patch.nose*(1-.32*a.loose)+(!hb?patch.rot:0):aim
-  a.omega=smooth(a.omega,yaw*limit,h*response)
+  a.omega=smooth(a.omega,yaw*limit,h*response*(1-.94*skid))
   const d=(a.omega+a.spin)*h,f0=f
   a.a+=d
   f=f*Math.cos(d)+l*Math.sin(d);l=l*Math.cos(d)-f0*Math.sin(d)
@@ -130,17 +135,17 @@ export function move(a,cmd,ground,h=step){
    // of its lateral energy on a balanced slide, more beyond the peak.
    const slip=Math.atan2(l,f),loose=a.loose
    const rate=p.grip*k*bite*over
-   const restore=hb?rate:rate+(2.22*rubber.bite*k-rate)*loose
+   const restore=(hb?rate:rate+(2.22*rubber.bite*k-rate)*loose)*(1-.97*skid)
    const next=slip*Math.exp(-restore*h)
    const loss=.42-.28*loose+.58*clamp((Math.abs(slip)-.49)/.45,0,1)
    const speed=Math.hypot(f,l)*Math.exp(-h*(loss*restore*Math.sin(slip)**2+(hb?.22:0)))
    f=speed*Math.cos(next);l=speed*Math.sin(next)
-  }else l*=Math.exp(-p.grip*k*bite*over*h)
+  }else l*=Math.exp(-p.grip*k*bite*over*h*(1-.9*skid))
   a.drift=smooth(a.drift,Math.abs(l),h*(driver?12+9*patch.release:12));a.spin*=Math.exp(-4*h)
   s=Math.sin(a.a);c=Math.cos(a.a)
   a.vx=f*s+l*c;a.vy=f*c-l*s
  }else{
-  if(driver){a.catchTime=0;a.loose=(a.loose||0)*Math.exp(-h*6)}
+  if(driver){a.rearLock=0;a.catchTime=0;a.loose=(a.loose||0)*Math.exp(-h*6)}
   a.a+=h*(a.omega+a.spin);a.omega*=Math.exp(-h*1.36);a.spin*=Math.exp(-h*1.2)}
  a.v=Math.hypot(a.vx,a.vy)
  const cap=driver?Math.max(46,top+2):46
