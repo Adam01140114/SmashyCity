@@ -31,7 +31,8 @@ import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {Nav,MapScreen,dist} from './nav.js'
 import {Map3D} from './map3d.js'
 import {doorNear,exitNear,towerNear,roomAt} from './inside.js'
-import {profile as motorProfile,drivingSound} from './feel.js'
+import {engine,scene,passing,stereo} from './acoustics.js'
+import {drivingSound} from './feel.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
 const put=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
@@ -160,6 +161,12 @@ function note(hz,len,gain,delay=0,type='sine',end=hz){
 // whose view the sound and the single HUD follow: this screen's player (online: the joiner is player 2)
 const mine=()=>g.players[net.role==='guest'?1:0]||g.players[0]
 const focus=q=>q.car||q.walker||g.p
+function listenerHeading(q){
+ if(!q.car)return -looks[q.idx].yaw
+ if(!view3d()||!POVS[prefs.view]?.behind)return null
+ const m=third.cams?.[q.idx]?.matrixWorld.elements
+ return m?Math.atan2(m[2],m[0]):q.car.a
+}
 function mix(){
  if(!audio.ctx||!audio.live)return
  const q=mine(),p=focus(q),t=g.t,now=audio.ctx.currentTime,drive=!!q.car
@@ -167,17 +174,29 @@ function mix(){
  const dt=Math.min(.1,Math.max(0,t-(g.mixT??t)));g.mixT=t
  // (the sea's sound: how much of the ground round you - 12 and 30 m off, eight ways - is water; a few times a second)
  if(t>(g.surfT||0)){g.surfT=t+.3;let n=0;for(const r of [12,30])for(let k=0;k<8;k++)if(g.world.surface(p.x+Math.sin(k*.785)*r,p.y+Math.cos(k*.785)*r)==='water')n++;g.surfK=n/16}
- // gravel: stones pinging off the underside now and then; a deck's expansion joints: a double thump every 12 m
- if(drive&&p.surface==='gravel'&&p.v>6&&Math.random()<p.v*dt*.18)note(2200+Math.random()*2200,.035,.022,0,'square',1500)
+ const environment=scene(g,p)
+ const heading=listenerHeading(q)
+ const traffic=[null,null]
+ if(!p.inside)for(const a of g.cars){
+  if(a===p||a.who!=='traffic'&&a.who!=='police')continue
+  const sound=passing(p,a,heading)
+  if(!sound)continue
+  const side=sound.pan<0?0:1
+  if(!traffic[side]||traffic[side].gain<sound.gain)traffic[side]=sound
+ }
+ if(drive&&!p.air&&!p.flip&&p.surface==='gravel'&&p.v>6&&Math.random()<p.v*dt*.25)
+  audio.fx('stone',{v:p.v})
+ // Deck expansion joints
+
  if(drive&&p.deck&&p.v>5&&!p.deck.floor){q.joint=(q.joint||0)+p.v*dt;if(q.joint>12){q.joint=0;note(70,.07,.07,0,'triangle',45);note(70,.07,.06,.06,'triangle',45)}}
  // the controller buzzes as the tyres slide (physics.js a.slip) - not with reduced motion
  const pad0=pads[0];if(drive&&(p.slip||0)>.5&&pad0?.vibrationActuator&&!prefs.reduce&&t>(g.rumbleT||0)){g.rumbleT=t+.12;try{pad0.vibrationActuator.playEffect('dual-rumble',{duration:120,weakMagnitude:p.slip*.35,strongMagnitude:p.slip*.1}).catch(()=>{})}catch{}}
- if(drive&&p.v>10&&t>(g.roadBeat||0)){
+ if(drive&&!p.air&&p.v>10&&t>(g.roadBeat||0)){
   g.roadBeat=t+.19
   if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
   if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
  }
- audio.update({feedback:drive&&['car','bike'].includes(p.p.cls)?drivingSound(p):null,voice:drive&&p.p.cls==='car'?motorProfile(p.p):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&['grass','mud','gravel','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:0,echo:g.region==='Headland tunnel',rain:sky?.rain||0,surf:Math.max(g.surfK||0,Math.abs(p.x-648)<85?.82*Math.max(0,1-Math.hypot(p.x-648,p.y-bend(g.seed,648)-18)/75):0)})
+ audio.update({environment,traffic,walking:!drive,feedback:drive&&['car','bike'].includes(p.p.cls)?drivingSound(p):null,voice:drive&&['car','bike'].includes(p.p.cls)?engine(p.p,p.model):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&!p.air&&!p.flip&&['grass','mud','gravel','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:0,echo:environment.echo,rain:sky?.rain||0,surf:Math.max(g.surfK||0,Math.abs(p.x-648)<85?.82*Math.max(0,1-Math.hypot(p.x-648,p.y-bend(g.seed,648)-18)/75):0)})
  // (thunder: a while after the flash, a long low roll)
  if(sky?.thunder&&!g.thunderAt)g.thunderAt=t+.6+Math.random()*1.4
  if(g.thunderAt&&t>g.thunderAt){g.thunderAt=0;note(42,2.6,.22,0,'sawtooth',26);note(61,1.8,.12,.15,'triangle',30)}
@@ -297,11 +316,12 @@ function events(kind,d){
  if(kind==='record'&&net.role!=='guest'){prefs.stats.roads=g.roads;prefs.updated=Date.now();save()}
  if(!audio.live||!audio.ctx)return
  try{
+  if(kind==='flyby'&&d.dy!=null)d={...d,pan:stereo(d.dx,d.dy,listenerHeading(mine()))}
   if(['hit','shift','flyby'].includes(kind))audio.fx(kind,d)
   if(kind==='coin'){note(880,.12,.112);note(1320,.19,.117,.06)}
   if(kind==='level'||kind==='repair'||kind==='bought')for(let i=0;i<3;i++)note([392,494,659][i],.26,.16,i*.085,'triangle')
   if(kind==='jump')note(180,.4,.08,0,'triangle',850)
-  if(kind==='break'){note(165,.21,.21,0,'triangle',70);audio.fx('shift',{up:false})}
+  if(kind==='break'){note(165,.21,.21,0,'triangle',70);audio.fx('break',{})}
   if(kind==='shot'){note(520,.07,.07,0,'square',180);note(90,.09,.09,0,'triangle',50)}
   // a police helicopter's gun (quieter, further off); an explosion: a deep boom falling away, and a crackle
   if(kind==='airshot'){note(330,.05,.035,0,'square',140)}

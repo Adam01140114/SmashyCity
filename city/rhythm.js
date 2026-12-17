@@ -191,6 +191,9 @@ export function ambience(g,p,note){
  const e=schedule(g,b)
  if(e?.works&&Math.hypot(e.x-p.x,e.y+5-p.y)<29){
   for(let k=0;k<7;k++)note(123,.072,.027,k*.092,'triangle',44)
+ }else if(b.zone==='Starfall Basin'||b.zone==='Vermilion Narrows'){
+  // Leave space for the wind and the reflected engine in the bare rock.
+  return
  }else if(b.valley&&g.night<.5){
   const base=b.i<12?860:b.i<15?1310:1820
   for(let j=0;j<3;j++)note(base*(1+j*.18),.14,.012,j*.17,'sine',base*(1.6-j*.19))
@@ -198,7 +201,10 @@ export function ambience(g,p,note){
   if(g.night>.5){
    for(let k=0;k<4;k++)note(3710,.08,.007,k*.124,'sine',3910)
   }else{
-   note(1820,.15,.014,0,'sine',2750);note(2240,.19,.012,.19,'sine',1760)
+   const pitch=1+.14*Math.sin(t*.86+b.i),gap=.2+.05*Math.cos(t*1.4)
+   note(1820*pitch,.15,.014,0,'sine',2750*pitch)
+   note(2240*pitch,.19,.012,gap,'sine',1760*pitch)
+   if(b.zone==='Peach Hollow'&&pitch>1)note(1670,.13,.009,gap+.32,'sine',2480)
   }
  }else if(b.coast||b.bw||b.lake){
   note(184,.92,.021,0,'triangle',156)

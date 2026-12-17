@@ -13,8 +13,8 @@ function rig(){
   this.k=k
  }})
  const audio=new AudioRig()
- Object.assign(audio,{ctx:{currentTime:0},live:true,os:[],motor:{gain:param()},lp:{frequency:param()},wet:{gain:param()}})
- for(const key of ['spool','grit','tires','wind','rain','surf','skid'])
+ Object.assign(audio,{ctx:{currentTime:0},live:true,neighbours:[],os:[],motor:{gain:param()},lp:{frequency:param()},wet:{gain:param()}})
+ for(const key of ['air','spool','grit','tires','wind','rain','surf','skid'])
   audio[key]={f:{frequency:param(),Q:param()},v:{gain:param()}}
  return audio
 }

@@ -114,6 +114,6 @@ export function closePass(g,a,b){
  const cash=(fast?2:0)+(tight?1:0)+(count%3===0?Math.min(count,12):0)
  g.coins+=cash
  g.award((75+(fast?50:0)+(tight?50:0))*Math.min(count,5),'Close pass')
- g.emit('flyby',{v:a.v,dx:b.x-a.x,gap,close:true})
+ g.emit('flyby',{v:a.v,dx:b.x-a.x,dy:b.y-a.y,gap,close:true})
  a.passCash=cash
 }
