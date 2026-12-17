@@ -1,3 +1,4 @@
+import {tires,contact} from './tires.js'
 import {profile,body} from './feel.js'
 import {smooth,clamp} from '../drive.js'
 export {smooth,clamp}
@@ -83,7 +84,8 @@ export function move(a,cmd,ground,h=step){
  a.surface=ground
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
- const driver=a.who==='player'&&p.cls==='car'
+ const driver=a.who==='player'&&(p.cls==='car'||p.cls==='bike')
+ const rubber=driver?tires[a.model]||tires.sedan:null
  const top=driver?roadLimit(p):p.speed
  const tune=driver?profile(p):null
  const counter=driver&&f>0&&l*cmd.turn>0&&Math.abs(l)>1.7
@@ -91,8 +93,8 @@ export function move(a,cmd,ground,h=step){
  // Roll the tires back into grip after releasing the handbrake.
  if(driver)a.slideMix=smooth(a.slideMix||0,hb?1:0,h*(hb?18:counter?15:8))
  const feel=driver?clamp(1.15-p.mass*.1,.72,1.12):1
- const input=driver?cmd.turn*(1-.12*fast*(1-Math.abs(cmd.turn))):cmd.turn
- const rack=driver?(counter?29:cmd.turn?16*feel*tune.rack:22):cmd.turn?13:18
+ const input=driver?cmd.turn*(1-.25*fast*(1-Math.abs(cmd.turn))):cmd.turn
+ const rack=driver?(counter?29:cmd.turn?16*feel*tune.rack*(1-.24*fast):22):cmd.turn?13:18
  a.steer=smooth(a.steer,input,h*rack)
  a.gas=smooth(a.gas,cmd.brake>0?0:cmd.gas,h*13);a.brake=smooth(a.brake,cmd.brake,h*20)
  let acc=0
@@ -101,6 +103,8 @@ export function move(a,cmd,ground,h=step){
    if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake)
    else acc=-p.accel*.75*cmd.brake*clamp(1+f/11,0,1)
   }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/top)**2)+(driver?(.56+.00165*f*f)*clamp(f/18,0,1):0))
+  const patch=driver?contact(a,rubber,f,l,k,hb,cmd.turn,h):null
+  if(driver&&acc>0&&f>=0)acc*=patch.power*(1-.56*a.loose)
   if(driver&&a.clutch>0&&acc>0&&f>0)acc*=1-.36*Math.sin(Math.PI*a.clutch/a.shiftLength)
   if(driver&&a.lostWheel)acc-=Math.sign(f)*Math.min(Math.abs(f)*.48,5)
   if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
@@ -113,25 +117,38 @@ export function move(a,cmd,ground,h=step){
   // beyond its travel direction. Leave the steering in the driver's hands.
   const angle=Math.atan2(Math.abs(l),Math.max(1,Math.abs(f)))
   const limit=driver&&!counter?1-.64*clamp((angle-.48)/.68,0,1):1
-  a.omega=smooth(a.omega,aim*limit,h*response)
+  const yaw=driver?aim*patch.nose*(1-.32*a.loose)+(!hb?patch.rot:0):aim
+  a.omega=smooth(a.omega,yaw*limit,h*response)
   const d=(a.omega+a.spin)*h,f0=f
   a.a+=d
   f=f*Math.cos(d)+l*Math.sin(d);l=l*Math.cos(d)-f0*Math.sin(d)
   // (sideways: the tyres hold it in - past the car's limit they let go, by how much its handling says)
   const over=H.limit?1-(1-H.slide)*clamp((Math.abs(l)-H.limit)/2.5,0,1):1
-  const bite=driver?(counter?(hb?.53:1.34):1-(1-.205*tune.rear)*a.slideMix):hb?.185:1
-  l*=Math.exp(-p.grip*k*bite*over*h)
-  a.drift=smooth(a.drift,Math.abs(l),h*12);a.spin*=Math.exp(-4*h)
+  const bite=driver?(counter?(hb?.53:1.1+.89*patch.release):1-(1-.205*tune.rear)*a.slideMix):hb?.185:1
+  if(driver&&f>3){
+   // Turn the velocity vector back toward the nose. Scrub only part
+   // of its lateral energy on a balanced slide, more beyond the peak.
+   const slip=Math.atan2(l,f),loose=a.loose
+   const rate=p.grip*k*bite*over
+   const restore=hb?rate:rate+(2.22*rubber.bite*k-rate)*loose
+   const next=slip*Math.exp(-restore*h)
+   const loss=.42-.28*loose+.58*clamp((Math.abs(slip)-.49)/.45,0,1)
+   const speed=Math.hypot(f,l)*Math.exp(-h*(loss*restore*Math.sin(slip)**2+(hb?.22:0)))
+   f=speed*Math.cos(next);l=speed*Math.sin(next)
+  }else l*=Math.exp(-p.grip*k*bite*over*h)
+  a.drift=smooth(a.drift,Math.abs(l),h*(driver?12+9*patch.release:12));a.spin*=Math.exp(-4*h)
   s=Math.sin(a.a);c=Math.cos(a.a)
   a.vx=f*s+l*c;a.vy=f*c-l*s
- }else{a.a+=h*(a.omega+a.spin);a.omega*=Math.exp(-h*1.36);a.spin*=Math.exp(-h*1.2)}
+ }else{
+  if(driver){a.catchTime=0;a.loose=(a.loose||0)*Math.exp(-h*6)}
+  a.a+=h*(a.omega+a.spin);a.omega*=Math.exp(-h*1.36);a.spin*=Math.exp(-h*1.2)}
  a.v=Math.hypot(a.vx,a.vy)
  const cap=driver?Math.max(46,top+2):46
  if(a.v>cap){a.vx*=cap/a.v;a.vy*=cap/a.v;a.v=cap}
  // (how much it's sliding, 0..1 - one measure for the tyres' squeal, the smoke, the skid marks' darkness, the
  //  controller's buzz: main.js, game.js, rubber.js)
  a.slip=flat?clamp((a.drift-1.3)/3.6,0,1)*clamp(a.v/8,0,1):0
- const sw=H.sway||1
+ const sw=(H.sway||1)*(driver?rubber.travel:1)
  a.forward=f
  if(driver){
   const load=flat?clamp(-a.omega*f*.0026*sw,-.16,.16)*(1-.27*a.slideMix):0

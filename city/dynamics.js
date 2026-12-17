@@ -1,3 +1,4 @@
+import {tires} from './tires.js'
 import {roadLimit} from './physics.js'
 import {clamp,smooth,WET} from './physics.js'
 
@@ -31,7 +32,7 @@ export function wheelSpray(g,a){
 // Spring travel is relative to the wheels. Ground contact stays with the physics body.
 export function ride(a,h,land){
  a.travel=((a.travel||0)+a.forward*h)
- const soft=a.hd?.sway||1
+ const soft=(a.hd?.sway||1)*(tires[a.model]?.travel||1)
  const rough=loose[a.surface]&&a.air===0?Math.min(1,a.v/15):0
  const road=rough*(.023*Math.sin(a.x*1.4+a.y*1.8)+.017*Math.cos(a.y*3-a.x))
  const k=225/soft

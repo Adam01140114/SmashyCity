@@ -1,3 +1,4 @@
+import {handlingLabel,tires} from './tires.js'
 import {autos,garage,roadLimit,car} from './physics.js'
 import {Model} from './models.js'
 export const prices={sport:0,sedan:0,mini:25,moto:40,pickup:60,van:80,truck:120,hopper:150,thunder:220,viper:350,phantom:500,aurora:700,lynx:330,marlin:380,wrecker:360,cometGT:800,taxi:75,bus:160,patrol:180,ranger:245,chase:410,armor:475,titan:540,disco:625,tank:950,summit:135,bolt:185,tidal:245,rocket:330,estate:280,nova:600}
@@ -38,9 +39,11 @@ export function showroom(p,choose){
   el('bankTotal').textContent='$'+p.bank.toLocaleString('en-US')
   el('carCount').textContent=p.owned.length+' / '+garage.length
   el('carName').textContent=a.name
-  el('carSpec').textContent=a.label+' · '+Math.round(roadLimit(a)*2.237)+' mph'
+  el('carSpec').textContent=a.label+' · '+handlingLabel(tires[focus])+' · '+Math.round(roadLimit(a)*2.237)+' mph'
   el('nextRide').textContent=next?'Earn $'+(milestones[next]-cash)+' more for '+autos[next].name:'All cash rewards collected'
   el('carHint').textContent=has?'Steal cars to keep them. Cash survives every run.':(milestones[focus]?'Earn $'+milestones[focus]+' lifetime, steal it or buy it':'Steal it in the city or buy it here')
+  if(has&&focus===p.model&&tires[focus].drive==='RWD')
+   el('carHint').textContent='Tap the handbrake while turning. Stay on the gas and tap opposite steer to hold. Lift to straighten.'
   action.disabled=has&&p.model===focus||!has&&p.bank<cost
   action.textContent=has?p.model===focus?'Selected':'Drive':p.bank<cost?'Need $'+(cost-p.bank):'Buy · $'+cost
   Array.from(list.children).forEach((b,i)=>{

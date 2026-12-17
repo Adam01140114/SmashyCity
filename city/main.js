@@ -1,3 +1,4 @@
+import {handlingLabel,tires} from './tires.js'
 import {huntLabel,pursuitMusic} from './escape.js'
 import {showroom,earn,acquire,prices as SHOP} from './collection.js'
 import {bend} from './earth.js'
@@ -586,9 +587,9 @@ function setup(){
   img.width=246;img.height=174;const c=img.getContext('2d')
   c.setTransform(34,0,0,34,123,109);new Model(c).auto(car(0,'player',k,0,0),0)
   btn.append(img,p.name)
-  const sub=document.createElement('small');sub.textContent=p.label;btn.append(sub)
+  const sub=document.createElement('small');sub.textContent=handlingLabel(tires[k]);btn.append(sub)
   const bars=document.createElement('span');bars.className='bars'
-  for(const [t,v] of [['Speed',roadLimit(p)/58],['Pickup',p.accel/17.5],['Grip',(p.grip/12+p.yaw/3.6)/2],['Tough',p.armor/1.8]]){const r=document.createElement('i');r.title=t;r.style.setProperty('--v',Math.min(1,v).toFixed(2));r.dataset.t=t;bars.append(r)}
+  for(const [t,v] of [['Speed',roadLimit(p)/58],['Launch',p.accel*tires[k].launch/20],['Grip',tires[k].edge/16],['Tough',p.armor/1.8]]){const r=document.createElement('i');r.title=t;r.style.setProperty('--v',Math.min(1,v).toFixed(2));r.dataset.t=t;bars.append(r)}
   btn.append(bars)
   const tag=document.createElement('em');tag.className='price';btn.append(tag)
   btn.dataset.k=k;btn.onclick=()=>shopPress(k,btn)
@@ -637,7 +638,7 @@ function setup(){
  seats.forEach((st,i)=>{
   const row=st.el.querySelector('.rides')
   for(const k of garage){
-   const b=document.createElement('button'),img=document.createElement('canvas');b.type='button';b.title=autos[k].name+' · '+autos[k].label
+   const b=document.createElement('button'),img=document.createElement('canvas');b.type='button';b.title=autos[k].name+' · '+handlingLabel(tires[k])
    img.width=140;img.height=96;const c=img.getContext('2d');c.setTransform(19,0,0,19,70,60);new Model(c).auto(car(0,'player',k,0,0,0,0,i?'#31a5ee':undefined),0)
    b.append(img,autos[k].name);b.onclick=()=>{if(!owns(k))return;prefs.updated=Date.now();prefs.models[i]=k;if(!i){prefs.model=k;$('model').value=k}save();crewPaint();net.pick()};row.append(b)
   }
@@ -986,7 +987,7 @@ function stats(){
   'p50 / p95 ms   '+pct(frames)+'   sim '+pct(times),
   'Draw '+pct(draws)+'  '+city.w+'x'+city.h+' (quality '+Math.round((city.quality??1)*100)+'%)   '+frames.length+' samples',
   'Surface '+(p.surface||g.world.surface(p.x,p.y))+'   pos '+[p.x,p.y,p.z].map(v=>v.toFixed(1)).join(', '),
-  'Speed '+p.forward.toFixed(2)+'   slide '+(p.drift||0).toFixed(2)+'   HP '+p.hp.toFixed(1)+(p.walker?' (on foot)':''),
+  'Speed '+p.forward.toFixed(2)+'   slip '+(p.v>1?Math.atan2(p.vy*Math.sin(p.a)-p.vx*Math.cos(p.a),p.forward)*180/Math.PI:0).toFixed(1)+'°'+'   HP '+p.hp.toFixed(1)+(p.walker?' (on foot)':''),
   'Chunks '+w.chunks.size+'   generated '+w.generated+'   changes '+w.changes.size,
   'Cars '+g.cars.length+'   contacts '+g.contacts+'   FX '+g.fx.length+'   props '+g.loose.length,
   'Spawns '+a.approved+'   rejected '+a.failed,
