@@ -304,10 +304,12 @@ export class Getaway{
  }
  damage(a,v,n){
   if(v<7.25||a.hit>0||a.hp<=0)return
-  let force=(v-6.3)/a.p.armor*(a===this.p?.87:2.04);a.hit=.39
-  let hp=a.hp;a.hp=Math.max(0,hp-force)
+  let force=(v-6.3)/a.p.armor*(this.mine(a)?.87:2.04);a.hit=.39
+  const hp=a.hp
+  if(this.mine(a)&&a.p.cls==='car')force=Math.min(force,45)
+  a.hp=Math.max(0,hp-force)
   this.spray(n.x,n.y,'#ffcb3c',Math.min(14,Math.ceil(force*.8)))
-  if(a.p.cls==='car'){impact(this,a,n,hp);shed(this,a,hp)}
+  if(a.p.cls==='car'){impact(this,a,n,hp,v);shed(this,a,hp)}
   if(hp>=55&&a.hp<55||!a.hp)this.spray(n.x,n.y,a.paint,6,.48)
   if(this.mine(a)){this.shake=clamp(force*.042,.1,.82);this.emit('hit',{force:this.shake,who:a})}
   if(!a.hp&&a.who==='police'&&distance(a,this.nearest(a))<12)this.award(175,'Wipeout')
@@ -537,7 +539,8 @@ export class Getaway{
   footStep(this,h)
   for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
    const a=this.cars[i],b=this.cars[k]
-   if(Math.abs(a.x-b.x)>5.65||Math.abs(a.y-b.y)>5.65||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air'||a.who==='ufo'||b.who==='ufo')continue
+   const reach=Math.max(5.65,(a.p.l+b.p.l)*.5)
+   if(Math.abs(a.x-b.x)>reach||Math.abs(a.y-b.y)>reach||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air'||a.who==='ufo'||b.who==='ufo')continue
    // (boats and jet skis meet only each other: a car up on a bridge is over the one going under it)
    if((a.p.cls==='boat')!==(b.p.cls==='boat'))continue
    this.collide(a,b)

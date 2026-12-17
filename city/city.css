@@ -294,3 +294,4 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #heat[data-phase="free"] .clock{color:#62f3cd}
 #heat:is([data-phase="search"],[data-phase="free"]) .clock span{-webkit-text-stroke:0}
 #heat[data-phase="free"] #stars{opacity:.45}
+#fault:not(:empty){width:max-content;margin:0 0 .35em auto;background:#182337f5;color:#ffca57;border-left:.26em solid #ff9d31;border-radius:.32em;padding:.4em .65em;font-size:.89em;font-weight:800}

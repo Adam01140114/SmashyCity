@@ -80,9 +80,19 @@ export function gearbox(g,p,h){
  g.rpm=smooth(g.rpm,clamp(rpm,850,red),h*15)
  p.driveGear=g.gear;p.rev=g.rpm/red
 }
-export function impact(g,a,n,hp){
+export function impact(g,a,n,hp,deltaV=0){
  const dx=n.x-a.x,dy=n.y-a.y,s=Math.sin(a.a),c=Math.cos(a.a)
  a.dent=(dx*c-dy*s<0?'L':'R')+(dx*s+dy*c>0?'F':'B')
+ // Only a strike near an axle loads the steering or sidewall. Use the
+ // change in speed from the impulse so glancing at speed is survivable.
+ const side=(dx*c-dy*s)*2/a.p.w,end=(dx*s+dy*c)*2/a.p.l
+ if(a.hp>0&&a.p.kind!=='tank'&&Math.abs(end)>.34&&Math.abs(side)>.25){
+  const load=deltaV*Math.min(1,Math.abs(side)*1.35)/Math.sqrt(a.p.armor)
+  if(end>0&&load>8){
+   a.rackDamage=Math.sign(side)*Math.min(1,Math.abs(a.rackDamage||0)+(load-8)/12)
+  }
+  if(load>=14&&!a.flat)a.flat=a.dent
+ }
  const dents=a.crush??={}
  dents[a.dent]=Math.min(3,(dents[a.dent]||0)+(hp-a.hp>=25?2:1))
  if(a.hp<68)a.glass=Math.max(a.glass||0,1-a.hp/100)

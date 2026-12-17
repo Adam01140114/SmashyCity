@@ -85,6 +85,9 @@ export function move(a,cmd,ground,h=step){
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
  const driver=(a.who==='player'||a.who==='police')&&(p.cls==='car'||p.cls==='bike')
+ const wheel=a.lostWheel||a.flat,bend=a.rackDamage||0
+ const frontFlat=wheel?.[1]==='F',rearFlat=wheel?.[1]==='B'
+ const pull=(bend*.081+(wheel?(wheel[0]==='L'?-1:1)*(frontFlat?.046:.022):0))*clamp(Math.abs(f)/12,0,1)
  const rubber=driver?tires[a.model]||tires.sedan:null
  const top=driver?roadLimit(p):p.speed
  const tune=driver?profile(p):null
@@ -95,23 +98,22 @@ export function move(a,cmd,ground,h=step){
  const feel=driver?clamp(1.15-p.mass*.1,.72,1.12):1
  const input=driver?cmd.turn*(1-.25*fast*(1-Math.abs(cmd.turn))):cmd.turn
  const rack=driver?(counter?29:cmd.turn?16*feel*tune.rack*(1-.24*fast):22):cmd.turn?13:18
- a.steer=smooth(a.steer,input,h*rack)
+ a.steer=smooth(a.steer,clamp(input*(1-.12*Math.abs(bend))+pull,-1,1),h*rack)
  a.gas=smooth(a.gas,cmd.brake>0?0:cmd.gas,h*13);a.brake=smooth(a.brake,cmd.brake,h*20)
  let acc=0
  if(flat){
   if(cmd.brake>.02){
-   if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake)
+   if(f>.28||cmd.lock)acc=-Math.sign(f)*Math.min(Math.abs(f)/h,p.brake*cmd.brake*(wheel?.77:1))
    else acc=-p.accel*.75*cmd.brake*clamp(1+f/11,0,1)
   }else if(a.gas>.015)acc=a.gas*(f<-.25?p.brake:p.accel*(1-(f/top)**2)+(driver?(.56+.00165*f*f)*clamp(f/18,0,1):0))
   const patch=driver?contact(a,rubber,f,l,k,hb,cmd.turn,h):null
   if(driver&&acc>0&&f>=0)acc*=patch.power*(1-.56*a.loose)
   if(driver&&a.clutch>0&&acc>0&&f>0)acc*=1-.36*Math.sin(Math.PI*a.clutch/a.shiftLength)
-  if(driver&&a.lostWheel)acc-=Math.sign(f)*Math.min(Math.abs(f)*.48,5)
   if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
   if(hb)acc=driver?acc*.65-Math.sign(f)*3.8:acc*.51-Math.sign(f)*5
-  const drag=.56+.00165*f*f+(1-k)*Math.abs(f)*.65
+  const drag=(wheel?Math.min(Math.abs(f)*.14,a.lostWheel?3.6:2.1):0)+.56+.00165*f*f+(1-k)*Math.abs(f)*.65
   f+=acc*h*k;f-=Math.sign(f)*Math.min(Math.abs(f),drag*h)
-  const aim=a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?(driver?1.39*tune.yaw:1.59):1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
+  const aim=(frontFlat?.73:1)*a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?(driver?1.39*tune.yaw:1.59):1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
   const response=driver?(counter?19:hb?9.5:13*tune.rack):hb?8:11
   // Bleed yaw when the wheel is released or the car starts to rotate
   // beyond its travel direction. Leave the steering in the driver's hands.
@@ -135,7 +137,7 @@ export function move(a,cmd,ground,h=step){
    // of its lateral energy on a balanced slide, more beyond the peak.
    const slip=Math.atan2(l,f),loose=a.loose
    const rate=p.grip*k*bite*over
-   const restore=(hb?rate:rate+(2.22*rubber.bite*k-rate)*loose)*(1-.97*skid)
+   const restore=(rearFlat?.62:1)*(hb?rate:rate+(2.22*rubber.bite*k-rate)*loose)*(1-.97*skid)
    const next=slip*Math.exp(-restore*h)
    const loss=.42-.28*loose+.58*clamp((Math.abs(slip)-.49)/.45,0,1)
    const speed=Math.hypot(f,l)*Math.exp(-h*(loss*restore*Math.sin(slip)**2+(hb?.22:0)))
@@ -238,18 +240,25 @@ export function resolve(a,b){
   }
  }
  if(!depth)return
- const speed=Math.max(0,-((a.vx-(b.vx||0))*nx+(a.vy-(b.vy||0))*ny))
+ const arm=v=>(py-v.y)*nx-(px-v.x)*ny
+ const rotation=dyn?a.spin*arm(a)-b.spin*arm(b):0
+ const speed=Math.max(0,-((a.vx-(b.vx||0))*nx+(a.vy-(b.vy||0))*ny+rotation))
  return {speed,nx,ny,x:px,y:py,depth}
 }
 export function impulse(a,b,n,mass=b.p?.mass||Infinity,smash=false){
  const player=!smash&&(a.who==='player'&&a.p.cls==='car'||b.who==='player'&&b.p?.cls==='car')
  const bounce=player?.08+.1*clamp(n.speed/25,0,1):.23
- const k=1/(1/a.p.mass+1/mass),j=n.speed*(1+bounce)*k
+ // At an offset contact some of the impulse turns the bodies. Include
+ // the same moment arms in the closing speed, effective mass and yaw.
+ const arm=v=>(n.y-v.y)*n.nx-(n.x-v.x)*n.ny
+ const invI=v=>12/(v.p.mass*(v.p.w**2+v.p.l**2))
+ const angular=b.p?arm(a)**2*invI(a)+arm(b)**2*invI(b):0
+ const k=1/(1/a.p.mass+1/mass),j=n.speed*(1+bounce)/(1/k+angular)
  function apply(v,sign){
   let x=n.nx*sign,y=n.ny*sign,m=v.p.mass
   if(!smash){v.x+=x*n.depth*k/m;v.y+=y*n.depth*k/m}
   v.vx+=j*x/m;v.vy+=j*y/m
-  v.spin=clamp(v.spin+((n.y-v.y)*x-(n.x-v.x)*y)*j*.079/m,-3.4,3.4)
+  v.spin=clamp(v.spin+sign*arm(v)*j*(b.p?invI(v):.079/m),-3.4,3.4)
   if(player&&v.who==='player'&&n.speed>3){
    const kick=Math.min(1.5,j/m*.09)
    v.rollV=clamp((v.rollV||0)+kick*(x*Math.cos(v.a)-y*Math.sin(v.a)),-2,2)

@@ -6,7 +6,7 @@ import {roadLimit} from './physics.js'
 import {ambience} from './rhythm.js'
 import {accept,offers,mergeRep,prizes,record as careerWin,totals} from './careers.js'
 import {workshop,install,combine,finds} from './workshop.js'
-import {restore} from './destruction.js'
+import {restore,damageLabel} from './destruction.js'
 import {lifeHint,browse,useStop} from './living.js'
 import {atmosphere,skyState} from './sky.js'
 import {chooseCity,visits} from './metro.js'
@@ -761,7 +761,7 @@ addEventListener('keydown',e=>{
    g.level=+code[5];g.heat=levels[g.level];g.spawn=0;g.chopper=null
   }else if(code==='KeyH')g.freeze=!g.freeze
   else if(code==='KeyB')g.event=0
-  else if(code==='KeyI')for(const q of g.players){if(q.car)q.car.hp=100;if(q.walker)q.walker.hp=q.walker.maxHp}
+  else if(code==='KeyI')for(const q of g.players){if(q.car){q.car.hp=100;restore(q.car)}if(q.walker)q.walker.hp=q.walker.maxHp}
   else return
   modified=true
  }
@@ -1004,7 +1004,8 @@ function phud(el,q,v){
  el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h)/city.h*100+'%'
  const txt=(g.players.length>1?'P'+(q.idx+1)+' · ':'')+(q.out?q.out:q.down?'DOWN · '+Math.ceil(q.down.left)+' s':walking?CHARS[q.ch].name+' on foot':Math.round(b.v*(prefs.metric?3.6:2.23694))+(prefs.metric?' km/h':' mph'))
  const set=(sel,val,prop='textContent')=>{const n=el.querySelector(sel);if(n[prop]!==val)n[prop]=val}
- set('b',txt);el.querySelector('i').style.transform='scaleX('+clamp(hp/100,0,1).toFixed(3)+')'
+ const fault=walking||q.out?'':damageLabel(b)
+ set('b',fault?txt+' · '+fault:txt);el.querySelector('i').style.transform='scaleX('+clamp(hp/100,0,1).toFixed(3)+')'
  el.querySelector('i').style.background=hp>49?'#52eda2':hp>24?'#ffbe36':'#ff5442'
  // what E does here
  let tip=''
@@ -1095,6 +1096,7 @@ function hud(){
   tach.style.setProperty('--rev',Math.min(1,p.rev).toFixed(2))
   tach.classList.toggle('redline',p.rev>.91)
  }
+ put('fault',walking?'':damageLabel(p))
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3&&tach.hidden?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  const race=g.race
  const card=$('circuit')

@@ -93,11 +93,13 @@ export class Model{
   const base=r-.16,top=base+(tall?1.05:pickup||kind==='suv'?.93:sport?.69:.79),cab=tall?1.23:pickup?.82:sport?.59:.73
   const length=l*(tall?.898:pickup?.41:kind==='suv'?.726:sport?.51:.59),cy=l*(tall?-.025:pickup?.18:sport?-.046:-.025)
   const wheel=(j,n)=>{
-   if(a.splitWheels||a.lostWheel===((n<0?'L':'R')+(j>0?'F':'B')))return
+   const corner=(n<0?'L':'R')+(j>0?'F':'B')
+   if(a.splitWheels||a.lostWheel===corner)return
+   const height=a.flat===corner?.63:1
    let y=j*l*.322
-   B(n*w*.465,y,0,.385,r*2,r*1.89,'#242335')
-   B(n*w*.568,y,r*.35,.06,r*1.27,r*1.16,a.trim?.hub||'#9096a3')
-   B(n*w*.585,y,r*.58,.044,r*.78,r*.69,ink)
+   B(n*w*.465,y,0,.385,r*2,r*1.89*height,'#242335')
+   B(n*w*.568,y,r*.35*height,.06,r*1.27,r*1.16*height,a.trim?.hub||'#9096a3')
+   B(n*w*.585,y,r*.58*height,.044,r*.78,r*.69*height,ink)
    if(detail)this.line(white,.05,n*w*.606,y,r*.9,n*w*.606,y+Math.cos(a.age*a.forward)*r*.49,r*.9+Math.sin(a.age*a.forward)*r*.49)
   }
   for(let j of [-1,1])wheel(j,-side)

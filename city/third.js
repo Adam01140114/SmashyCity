@@ -534,7 +534,7 @@ export class Third{
  // a car's shape, built once per look (model, paint, police or not), then moved about
  carMesh(a){
   const key=a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')
-  const damaged=a.look||a.lostWheel||a.lostDoor||a.lostBumper
+  const damaged=a.look||a.flat||a.lostWheel||a.lostDoor||a.lostBumper
   let geo=damaged?null:this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
@@ -724,19 +724,26 @@ void main(){
   // the cars
   const seen=new Set
   for(const a of g.race?.ug?g.cars.concat(g.race.cars):g.cars){
-   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.look,a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
+   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.look,a.flat,a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
    const pose=suspension(a,m.userData.pose??={})
+   const low=m.userData.wheels&&(a.lostWheel||a.flat)
+   if(low){
+    pose.bank+=low[0]==='L'?-.05:.05
+    pose.pitch+=low[1]==='F'?-.032:.032
+   }
    m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set(pose.pitch+(a.tpitch||0),-a.a,(a.flip||0)*(a.flipDir||1)-pose.bank+(a.troll||0))
    if(m.userData.wheels){
-    const lift=a.spring||0,roll=a.roll||0
+    const lift=(a.spring||0)-(low?.052:0),roll=a.roll||0
     m.rotation.z+=roll
     m.position.y+=lift+.83*(1-Math.cos(roll))
     for(const {tire,hub,radius,axle} of m.userData.wheels){
-     tire.visible=a.lostWheel!==((tire.position.x<0?'L':'R')+(axle<0?'F':'B'))
-     tire.position.y=radius*.945-lift+pose.bank*tire.position.x+pose.pitch*tire.position.z
-     tire.rotation.y=axle<0?-(a.steer||0)*.43:0
+     const corner=(tire.position.x<0?'L':'R')+(axle<0?'F':'B')
+     tire.visible=a.lostWheel!==corner
+     tire.scale.y=radius*1.89*(a.flat===corner?.63:1)
+     tire.position.y=tire.scale.y*.5-lift+pose.bank*tire.position.x+pose.pitch*tire.position.z
+     tire.rotation.y=axle<0?-(a.steer||0)*.43-(a.rackDamage||0)*.13:0
      hub.rotation.x=-(a.travel||0)/radius
     }
     // Deform only the driven car's private copy. Shared parked and traffic meshes stay intact.
@@ -745,7 +752,7 @@ void main(){
      m.userData.stamp=stamp
      if(m.geometry!==m.userData.stock)m.geometry.dispose()
      m.geometry=m.userData.stock
-     if(stage&&a.dent){
+     if((stage||a.crush)&&a.dent){
       m.geometry=m.geometry.clone()
       const pos=m.geometry.attributes.position
       for(const [corner,depth] of Object.entries(a.crush||{[a.dent]:stage})){
