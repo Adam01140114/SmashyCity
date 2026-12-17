@@ -1,3 +1,4 @@
+import {drawHunt} from './escape.js'
 import {passMap} from './pass.js'
 import {AREA,X0,X1,Y0,Y1,bwWater,bwLines} from './breakwater.js'
 import {locator} from './locator.js'
@@ -317,6 +318,7 @@ export class City{
    c.beginPath();c.arc(p.x+(x-p.x)*k,p.y+(y-p.y)*k,4,0,2*PI)
    c.strokeStyle='#153146';c.lineWidth=2;c.stroke();c.fillStyle='#42fcff';c.fill()
   }
+  drawHunt(c,g,p)
   if(nav)drawRoute(c,nav,s)
   // (mines on the road - chaos.js: blinking red on the minimap too)
   for(const m of g.mines||[]){c.beginPath();c.arc(m.x,m.y,3.2,0,PI*2);c.fillStyle=sin(t*10+m.id)>0?'#ff2a2a':'#ffd23f';c.fill()}

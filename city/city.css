@@ -285,3 +285,12 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #crew .actions{position:sticky;bottom:0;background:#172339;padding:.5rem 0;margin-top:.45rem;z-index:3}
 #crewGo{width:100%}
 @media(max-width:800px){#startLayout{display:block}#collection{margin-bottom:.8rem}#crew{padding:.8rem}#catalog{grid-template-columns:repeat(3,minmax(0,1fr))}#crew .rides{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+#heat[data-phase="search"] .clock,#heat[data-phase="free"] .clock{
+ background:#101e34ef;border-radius:.48em;padding:.24em .62em;
+ font-size:clamp(12px,1.14vw,17px);margin-top:.25em;color:#ffc75b;
+ box-shadow:inset 0 -2px currentColor;white-space:nowrap
+}
+#heat[data-phase="free"] .clock{color:#62f3cd}
+#heat:is([data-phase="search"],[data-phase="free"]) .clock span{-webkit-text-stroke:0}
+#heat[data-phase="free"] #stars{opacity:.45}

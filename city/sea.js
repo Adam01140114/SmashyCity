@@ -14,7 +14,7 @@ const onBoat=q=>!q.out&&q.car&&q.car.p.cls==='boat'&&q.car.hp>0
 const turnTo=(a,b)=>((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI
 export function sea(g,h){
  const w=g.world,wet=(x,y)=>{const s=w.surface(x,y);return s==='water'||s==='bridge'}
- const afloat=g.players.filter(q=>onBoat(q)&&wet(q.car.x,q.car.y))
+ const afloat=g.hunt?.phase==='free'?[]:g.players.filter(q=>onBoat(q)&&wet(q.car.x,q.car.y))
  if(afloat.length&&g.level>0){
   g.seaT=(g.seaT??SEA.first)-h
   const max=g.level>=5?3:g.level>=3?2:1,alive=g.cars.filter(a=>a.who==='sea'&&a.hp>0).length

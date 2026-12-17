@@ -7,6 +7,7 @@ import {crossing} from './roadtrip.js'
 import {car,clamp,distance,rng,units} from './physics.js'
 import {skyX} from './region.js'
 import {exits} from './routes.js'
+import {sweep,sees,intercept} from './escape.js'
 import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
@@ -215,17 +216,41 @@ export class Traffic{
   return {x:a.node.x+dy*2.7,y:a.node.y-dx*2.7,speed}
  }
  chase(a){
-  const {t,world,chopper}=this.g,p=this.g.nearest(a),d=distance(a,p),sight=d<9||d<89&&world.clear(a,p,a.r*.7)
+  const {t,world,chopper,hunt}=this.g,p=this.g.nearest(a),d=distance(a,p)
+  const solo=this.g.players?.length===1&&hunt
+  if(solo&&(hunt.phase==='free'||hunt.phase==='search')){
+   a.state=hunt.phase==='free'?'Returning':'Searching'
+   if(a.sweepPhase===hunt.phase&&a.planUntil>t)return {...a.sweepGoal}
+   const goal=sweep(hunt,a,t),n=node(a.x,a.y)
+   if(!world.clear(a,goal,.75)){
+    let best=Infinity,target
+    for(const [x,y] of dirs){
+     const q={x:n.x+B*x,y:n.y+B*y},cost=distance(q,goal)+distance(a,q)*.45
+     if(cost<best&&world.clear(a,q,.75)){best=cost;target=q}
+    }
+    if(target)Object.assign(goal,target)
+   }
+   a.sweepPhase=hunt.phase;a.planUntil=t+.4;a.sweepGoal={...goal}
+   return goal
+  }
+  const sight=solo?sees(this.g,a,p,hunt.cover):d<9||d<89&&world.clear(a,p,a.r*.7)
   // (you up on a deck and it down below, or the other way round, for a while: it gives up - one on your level
   //  comes instead, spawn/onDeck)
   if(Math.abs((p.z||0)-(a.z||0))>3){a.offAt??=t;if(t-a.offAt>5&&d>14)a.remove=true}else a.offAt=null
   const lead=a.role==='Lead'?.14:a.role==='Flank'?.68:.38
+  if(solo&&hunt.phase==='chase'&&t-hunt.at<.4){
+   const cut=intercept(this.g,a,p)
+   if(cut&&distance(a,cut)>8&&world.clear(a,cut,.75)){
+    a.state='Intercepting';return {...cut,speed:a.p.speed*a.nerve}
+   }
+  }
   if(sight){a.seen=t;a.last={x:p.x+p.vx*lead,y:p.y+p.vy*lead}}
   else if(t-a.seen>1.6){
    const relay=this.cops.find(b=>b!==a&&t-b.seen<.45)
-   if(chopper)a.last={x:chopper.tx,y:chopper.ty}
+   if(solo&&hunt.phase==='chase')a.last={x:hunt.x,y:hunt.y}
+   else if(chopper)a.last={x:chopper.tx,y:chopper.ty}
    else if(relay)a.last={...relay.last}
-   else if(t-(a.report||0)>3.5){a.report=t;a.last=node(p.x,p.y)}
+   else if(!solo&&t-(a.report||0)>3.5){a.report=t;a.last=node(p.x,p.y)}
   }
   let target={...a.last},side=a.role==='Lead'?0:(a.id%2?1:-1)*Math.min(d*.16,4)
   target.x+=side*Math.cos(p.a);target.y-=side*Math.sin(p.a)
@@ -419,7 +444,7 @@ export function gate(g){
  if(!tile||tile.coast)return false
  let parts=[]
  for(let j=0;j<2;j++){
-  const x=vert?nearest(q.x)+2.75:q.x+j*2.4,y=vert?q.y+j*2.4:nearest(q.y)-2.75
+  const x=vert?nearest(q.x)+Math.sign(p.vy||1)*2.75:q.x+j*2.4,y=vert?q.y+j*2.4:nearest(q.y)-Math.sign(p.vx||1)*2.75
   if(g.cars.some(a=>Math.hypot(x-a.x,y-a.y)<9)||w.near(x,y,3).some(o=>Math.abs(x-o.x)<3&&Math.abs(y-o.y)<3))return false
   parts.push({id:'gate'+g.round+'-'+j,type:'rail',mat:'wood',block:true,x,y,w:vert?4.1:.44,l:vert?.44:4.1,h:1.1,owner:tile.id})
  }

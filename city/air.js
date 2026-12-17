@@ -13,7 +13,7 @@ export const aircraft=a=>a.p.cls==='plane'||a.p.cls==='heli'
 // (one of you up in the air, still flying)
 const flying=q=>!q.out&&q.car&&aircraft(q.car)&&q.car.z>2.5&&q.car.hp>0
 export function air(g,h){
- const up=g.players.filter(flying)
+ const up=g.hunt?.phase==='free'?[]:g.players.filter(flying)
  // more helicopters while you're up (none in Cruise: no police there); land and they give up
  if(up.length&&g.level>0){
   g.airT=(g.airT??AIR.first)-h

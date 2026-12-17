@@ -1,3 +1,4 @@
+import {huntLabel,pursuitMusic} from './escape.js'
 import {showroom,earn,acquire,prices as SHOP} from './collection.js'
 import {bend} from './earth.js'
 import {roadLimit} from './physics.js'
@@ -180,11 +181,13 @@ function mix(){
  if(sky?.thunder&&!g.thunderAt)g.thunderAt=t+.6+Math.random()*1.4
  if(g.thunderAt&&t>g.thunderAt){g.thunderAt=0;note(42,2.6,.22,0,'sawtooth',26);note(61,1.8,.12,.15,'triangle',30)}
  siren??=voice('sine',600)
- let d=g.traffic.cops.reduce((d,a)=>Math.min(d,distance(a,p)),68)
+ let d=g.hunt.phase==='free'?68:g.traffic.cops.reduce((d,a)=>Math.min(d,distance(a,p)),68)
  siren.vol.setTargetAtTime(.063*clamp(1-d/62,0,1),now,.13)
  siren.src.frequency.setTargetAtTime(670+225*Math.sin(t*(d<12?7.5:3.8)),now,.05)
  if(prefs.music&&beat!==Math.floor(t*4)){
-  beat=Math.floor(t*4);let hz=[82.4,82.4,110,98,65.4,73.4,82.4,123.5][beat%8]
+  beat=Math.floor(t*4)
+  if(pursuitMusic(g.hunt,beat,g.level,note))return
+  let hz=[82.4,82.4,110,98,65.4,73.4,82.4,123.5][beat%8]
   note(hz,.23,.16,0,'triangle')
   if(!(beat%2))note(105,.19,.23,0,'sine',35)
   if(beat%4===3||g.level>2)note(hz*4,.14,.043,.124,'triangle')
@@ -1057,7 +1060,8 @@ function hud(){
  // (free roam, quiet: no score, clock, cash, prompts or pop-ups - just your speed, the map and the route, the marker
  //  over your car: city.css body.quiet)
  document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise'&&!g.midnight)
- put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',fmt(g.t))
+ put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',huntLabel(g.hunt,g.t)||fmt(g.t))
+ if($('heat').dataset.phase!==g.hunt.phase)$('heat').dataset.phase=g.hunt.phase
  const pass=!walking&&p.passUntil>g.t&&p.passUntil-4>=g.smashRun.until-5
  const streak=g.smashRun,smash=$('smashMeter')
  smash.hidden=!!net.role||!!split||!!g.end||(!pass&&streak.until<=g.t)||document.body.classList.contains('quiet')

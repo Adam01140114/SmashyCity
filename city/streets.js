@@ -76,7 +76,7 @@ export function streetStep(g,h){
   if(g.midnight){g.race.ug?duel(g,h):raceStep(g);return}
   if(!g.tour&&!g.life?.job&&g.players.length===1&&!g.race.index&&g.players[0].car){
    const a=g.players[0].car
-   if(!g.invited&&a.y>15&&a.y<45&&Math.abs(a.x)<10&&a.v>6){
+   if(g.hunt?.phase!=='search'&&g.hunt?.phase!=='free'&&!g.invited&&a.y>15&&a.y<45&&Math.abs(a.x)<10&&a.v>6){
     g.invited=true
     g.emit('dispatch',{text:'Juno wants to race · U to accept'})
    }

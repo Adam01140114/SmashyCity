@@ -1007,6 +1007,7 @@ export function prop(m,o){
  }else if(t==='tportal'){
   // a tunnel's mouth: a concrete face round the opening, the mountain over it
   const f=o.face||-1
+  for(const side of [-1,1])B(side*6.48,0,0,.15,1.1,6.2,'#50ffdc')
   for(const s of [-1,1])B(s*7.4,0,0,1.6,l,h,'#b9b2a4')
   B(0,0,6.2,13.2,l,h-6.2,'#b9b2a4');B(0,f*.52,6.2,13.2,.06,.5,'#8f887c');B(0,f*.53,6.95,5,.04,.5,'#2f9e44')
  }else if(t==='mast'){

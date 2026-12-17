@@ -1,3 +1,4 @@
+import {newHunt,updateHunt} from './escape.js'
 import {closePass} from './motorists.js'
 import {sceneCollision} from './happenings.js'
 import {respond} from './rhythm.js'
@@ -27,7 +28,7 @@ export class Getaway{
   Object.assign(this,{seed,mode,model,density,t:0,s:0,peak:0,score:0,coins:0,smashed:0,jumps:0,near:0,level:mode==='Cruise'?0:1,
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    response:null,chatterAt:0,sirenAt:0,hour:13,chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
-  this.tour=null;this.cards=new Set()
+  this.hunt=newHunt();this.tour=null;this.cards=new Set()
   this.hour=16;initLife(this);initDamage(this)
   this.nextScene=0;this.skyAlert=0;this.nextInvite=45;this.invite=null;this.invited=false;this.midnight=null;this.night=0;this.race={...challenge(seed),index:0}
   this.skyHint=false
@@ -243,26 +244,29 @@ export class Getaway{
  pursuit(h){
   if(!this.level)return
   const p=this.p
-  if(!this.freeze)this.escalate(this.heat+h*pace[this.mode]*(1+p.v*.008))
-  const cops=this.traffic.cops,n=this.level,r=this.random
+  const cops=this.traffic.cops
+  updateHunt(this,cops,h,levels)
+  const search=this.hunt.phase==='search',free=this.hunt.phase==='free',active=!search&&!free
+  if(active&&!this.freeze)this.escalate(this.heat+h*pace[this.mode]*(1+p.v*.008))
+  const n=this.level,r=this.random
   let near=0,close=0;this.used=0
   for(const a of cops){const d=distance(this.nearest(a),a);if(d<16)near++;if(d<5.6)close++;this.used+=costs[units.indexOf(a.model)]}
   this.pressure=smooth(this.pressure,clamp(near*.115+close*.23+p.hit*.75+(p.hp<25?.14:0),0,1),h*1.7)
   this.breath-=h;this.spawn-=h;this.event-=h
-  if(this.t>this.nextBreak&&this.pressure<.48&&p.v>13){
+  if(active&&this.t>this.nextBreak&&this.pressure<.48&&p.v>13){
    this.nextBreak=this.t+25+r()*13
    this.breath=6
    this.spawn=5
    this.emit('dispatch',{text:'Patrol gap · 6 seconds'})
   }
   if(this.pressure>.77&&this.breath<=0)this.breath=4.6
-  if(this.breath<=0&&this.spawn<=0&&near<6&&cops.length<caps[n]){
+  if(active&&this.breath<=0&&this.spawn<=0&&near<6&&cops.length<caps[n]){
    this.spawn=[0,3.1,2.6,2,1.65,1.36,1.22][n]
    const options=units.slice(0,n).filter((k,i)=>costs[i]+this.used<=budget[n]&&cops.filter(a=>a.model===k).length<(i>=4?1:4))
    let k=options.includes(units[n-1])&&!cops.some(a=>a.model===units[n-1])?units[n-1]:options[~~(r()*options.length)]
    if(k&&this.traffic.spawn(k))this.used+=costs[units.indexOf(k)]
   }
-  if(this.event<=0&&this.breath<=0)this.event=gate(this)?19+r()*12:1.5
+  if(active&&this.event<=0&&this.breath<=0)this.event=gate(this)?19+r()*12:1.5
   if(this.barrier){
    let {parts,tile,at}=this.barrier
    if(parts.every(o=>o.gone)||this.t-at>12&&distance(parts[0],p)>63){
@@ -270,10 +274,12 @@ export class Getaway{
     this.barrier=null
    }
   }
+  if(free)return
   if(n>=4){
+   const target=search?this.hunt:p
    let a=this.chopper??={x:p.x-42,y:p.y+22,tx:p.x,ty:p.y,radio:0}
-   a.x=smooth(a.x,p.x-9+10*Math.cos(this.t*.6),h*2.9);a.y=smooth(a.y,p.y+9*Math.sin(this.t*.6),h*2.9)
-   if((a.radio-=h)<=0){a.radio=1.1;a.tx=p.x;a.ty=p.y}
+   a.x=smooth(a.x,target.x-9+10*Math.cos(this.t*.6),h*2.9);a.y=smooth(a.y,target.y+9*Math.sin(this.t*.6),h*2.9)
+   if((a.radio-=h)<=0){a.radio=1.1;a.tx=target.x;a.ty=target.y}
   }
   // busted, one by one: a police car right there while you're stopped (on foot: standing still) fills the bar
   for(const q of this.players){

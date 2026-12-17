@@ -48,7 +48,8 @@ export function footStep(g,h){
  const foot=g.foot||(g.foot=[])
  // out of the police cars that have caught up with one of you on foot (a building you're in: its door)
  const walkers=g.players.filter(q=>!q.out&&q.walker)
- if(g.level>0&&walkers.length){
+ const lost=g.hunt?.phase==='search'||g.hunt?.phase==='free'
+ if(!lost&&g.level>0&&walkers.length){
   const cops=foot.filter(f=>f.kind==='cop').length,dogs=foot.filter(f=>f.kind==='dog').length
   for(const a of g.cars){
    if(a.who!=='police'||a.hp<=0||a.dropped)continue
@@ -68,14 +69,14 @@ export function footStep(g,h){
   else{
    // where to: you, through the door you went in by, out by the way out, room to room, floor to floor (inside.js)
    let gx=p.x,gy=p.y,speed=f.kind==='dog'?DOG:COP
-   const goal=route(g,f,p,h);if(goal){gx=goal.x;gy=goal.y}
+   const goal=lost?{x:g.hunt.x,y:g.hunt.y}:route(g,f,p,h);if(goal){gx=goal.x;gy=goal.y}
    const d=near(f,{x:gx,y:gy})
    if(f.kind==='dog'&&f.scared>0){gx=f.x*2-p.x;gy=f.y*2-p.y;speed=12}
    else if(d<2.2&&gx===p.x)speed*=Math.max(.25,d/2.2)
    steer(g,f,gx,gy,speed,h)
    // up close: an officer grabs you (you can't run while held: stand still and you're busted - game.js);
    // a dog knocks you over
-   const same=p===q.walker&&(f.inside||null)===(p.inside||null)&&Math.abs(p.z-f.z)<1.5
+   const same=g.hunt?.phase!=='free'&&p===q.walker&&(f.inside||null)===(p.inside||null)&&Math.abs(p.z-f.z)<1.5
    if(same&&near(f,p)<1.35&&f.kind==='cop'){const k=Math.exp(-h*5);p.vx*=k;p.vy*=k;f.grab=true}else f.grab=false
    if(same&&near(f,p)<1.15&&f.kind==='dog'&&f.cool<=0&&f.scared<=0&&!p.down&&!(p.inv>0)){
     p.down=.9;p.hp=Math.max(1,p.hp-6);p.hit=.5;p.inv=1.6;f.cool=2.6;p.vx+=f.vx*.4;p.vy+=f.vy*.4;f.vx*=-.5;f.vy*=-.5

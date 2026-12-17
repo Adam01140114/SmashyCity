@@ -104,6 +104,9 @@ export function closePass(g,a,b){
  b.passed=true;g.near++
  const gap=Math.max(0,Math.sqrt(b.minGap)-a.r-b.r)
  const fast=a.v>=30,tight=gap<.8
+ if(g.hunt?.phase==='chase'&&fast&&tight&&g.t>=g.hunt.missAt&&g.t>g.slowUntil+2){
+  g.slowUntil=g.t+.16;g.hunt.missAt=g.t+9
+ }
  const count=a.passUntil>g.t?a.chainPass+1:1
  a.chainPass=count;a.passUntil=g.t+4
  const cash=(fast?2:0)+(tight?1:0)+(count%3===0?Math.min(count,12):0)

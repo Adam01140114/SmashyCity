@@ -17,7 +17,8 @@ export const CHAOS={
 }
 export function chaos(g,h){
  g.mines??=[];g.shells??=[]
- const lvl=g.level||0,bodies=g.players.filter(q=>!q.out).map(q=>q.car||q.walker).filter(Boolean)
+ const lost=g.hunt?.phase==='search'||g.hunt?.phase==='free'
+ const lvl=lost?0:g.level||0,bodies=g.players.filter(q=>!q.out).map(q=>q.car||q.walker).filter(Boolean)
  if(!bodies.length)return
  // mines ahead of you
  if(lvl>=CHAOS.mine.from){
@@ -38,7 +39,7 @@ export function chaos(g,h){
   g.tankT=(g.tankT??2)-h
   if(g.tankT<=0&&tanks.length<T.max[Math.min(6,lvl)]){g.tankT=T.every[0]+Math.random()*(T.every[1]-T.every[0]);if(g.traffic.spawn('tank')&&!g.tanksSeen){g.tanksSeen=true;g.emit('chaos',{what:'tanks'})}}
  }
- for(const a of tanks)tankGun(g,a,bodies,h)
+ if(!lost)for(const a of tanks)tankGun(g,a,bodies,h)
  for(const s of g.shells){
   s.vz-=9.8*h;s.x+=s.vx*h;s.y+=s.vy*h;s.z+=s.vz*h;s.age+=h
   if(Math.random()<h*30)g.spray(s.x,s.y,'#5d5866',1,.45,true,s.z)
