@@ -245,6 +245,8 @@ function bwGround(c,lot,detail,rect,r){
 import {wildGround} from './outdoors.js'
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
+ // a stream of its own for the road wear below, so adding it does not shift the sequence every other detail here draws from
+ const rw=rng(4801)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
  if(lot.valley)return paintValley(c,lot)
  if(lot.pass!=null)return paintPass(c,lot)
@@ -277,6 +279,20 @@ export function ground(c,lot,detail){
    }
    for(let i=-2;i<=2;i++)rect(32.74,4.6+i*.105,.52,.05,'#333844')
    for(let j=0;j<100;j++)rect(10+r()*28,r()*5.8,.09+r()*.13,.07,'#d5d6db25')
+   // Wear. A road that has been dug up, patched and mended is a road that has been used, and uniform asphalt is the
+   // giveaway that nobody ever has. Patches are laid in rough rectangles the size of a repair crew's morning, with a
+   // seam at each end where the new surface meets the old; cracks wander, because a crack that ran straight would be
+   // a painted line. Texture only - what the car drives on is the ROAD surface in terrain.js - so none of this costs
+   // anything in physics.
+   for(let p=0;p<3;p++){
+    const px=4+rw()*37,py=.35+rw()*4.4,pw=2.2+rw()*5.2,ph=.85+rw()*1.5
+    rect(px,py,pw,ph,rw()<.5?'#5f6274':'#6d7083')
+    rect(px,py,pw,.055,'#4e5162');rect(px,py+ph-.055,pw,.055,'#4e5162')
+   }
+   for(let q=0;q<7;q++){
+    let cx=3+rw()*41,cy=.3+rw()*5.2
+    for(let t=0;t<4;t++){const w=.5+rw()*1.05;rect(cx,cy,w,.045,'#4a4d5c88');cx+=w;cy+=(rw()-.5)*.45}
+   }
   }
   if(detail){rect(18,5.4,1.1,.49,'#42495d');for(let i=0;i<5;i++)rect(18+i*.22,5.43,.075,.45,'#858699')}
   c.restore()
