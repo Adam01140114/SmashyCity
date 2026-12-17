@@ -1,3 +1,4 @@
+import {windowGoods,openAt} from './shops.js'
 import {logical} from './alignment.js'
 import {mix,tutorial} from './region.js'
 
@@ -41,6 +42,7 @@ export function display(m,o,accent){
   B(x,f+1.78,1.21,w*.32,.95,.08,'#ffe1ad')
   B(x,f+1.6,3,.05,.05,.18,'#282d3d')
   B(x,f+1.6,2.78,.68,.61,.22,'#ffce71')
+  if(o.shop){windowGoods(m,o,x,f);continue}
   const food=[0,4,5,8,10].includes(s)
   for(let j=-1;j<=1;j++){
    const a=x+j*.97
@@ -181,7 +183,7 @@ export function cityLife(s,g,b,G,d,n){
  }
  if(period==='quiet'||d>67||b.landmark||b.over)return
  const shop=b.items.find(o=>!o.wreck&&!o.gone&&['diner','shop','office'].includes(o.type)&&o.y-b.y<=17)
- if(!shop)return
+ if(!shop||!openAt(shop,hour))return
  if(shop.type!=='office'&&d<52){
   // The clerk moves along the counter behind the recessed front window.
   const u=shop.x+shop.w*.29+.77*Math.sin(t*.48+n),v=shop.y-shop.l/2+2.44

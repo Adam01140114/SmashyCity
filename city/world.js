@@ -1,3 +1,4 @@
+import {tenants} from './shops.js'
 import {curbside} from './curb.js'
 import {furnish} from './discovery.js'
 import {closed} from './network.js'
@@ -288,7 +289,7 @@ const sizes={
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  workbay:[16,14,6],bayWall:[.45,14,5.8,"stone"],shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);return b}
+export function generate(seed,i,j){if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
@@ -614,6 +615,11 @@ function make(seed,i,j){
    const u=16.35+k*15.7,v=16+m*16,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
    let type=first?'diner':second?'shop':z==='Freight yards'?'depot':z==='Downtown'&&r()<.69?'office':z==='Old town'?'house':'shop'
    if(!first&&!second&&r()<.22){add('glass',u,v-4);add('dumpster',u+3,v);add('crate',u,v+3);add('crate',u+1.5,v+3);continue}
+   // Retain the back row of homes, with family businesses on the street.
+   if(!first&&!second&&!tutorial(i,j)&&!lm&&m===0){
+    const lot=mix(seed^0x51,i,j)
+    if(z==='Old town'&&(k===lot%2||lot%4===0)||z==='Freight yards'&&k===lot%2||z==='Downtown'&&k===lot%2)type='shop'
+   }
    add(type,u,v,first?0:second?2:Math.floor(r()*11))
    if(type==='house')for(let n=-1;n<=1;n++)add('fence',u+3.1*n,v-6.3)
    if(type==='depot')add('dumpster',u-3,v+6.94)

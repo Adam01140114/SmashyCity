@@ -1,3 +1,4 @@
+import {openAt} from './shops.js'
 import {project,fillParcel} from './alignment.js'
 import {drawHunt} from './escape.js'
 import {passMap} from './pass.js'
@@ -32,7 +33,7 @@ export class City{
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
  }
  sprite(o){
-  const large=big.includes(o.type),n=STYLED[o.type],key=[o.tag||0,o.type==='adboard'||o.type==='scraps'?o.style:0,o.type==='curbCar'?[o.model,o.paint,Math.round(o.dir*8),o.style===2].join(':'):o.sound?[o.type,o.h,o.top,o.a0,o.a1,o.shiftY,o.low].join(':'):o.type,o.wreck?1:0,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l,o.type==="northShop"?[o.tint,o.side,o.port]:o.grove||"",Math.round(o.h)].join('-')
+  const large=big.includes(o.type),n=STYLED[o.type],key=[o.shop?.name||'',o.tag||0,o.type==='adboard'||o.type==='scraps'?o.style:0,o.type==='curbCar'?[o.model,o.paint,Math.round(o.dir*8),o.style===2].join(':'):o.sound?[o.type,o.h,o.top,o.a0,o.a1,o.shiftY,o.low].join(':'):o.type,o.wreck?1:0,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l,o.type==="northShop"?[o.tint,o.side,o.port]:o.grove||"",Math.round(o.h)].join('-')
   if(this.cache.has(key))return this.cache.get(key)
   const r=large?19:23,ww=large?22:o.type==='palm'?10:max(6,(o.w+o.l)*.86+1.45,o.h+1.2)
   const up=ww*this.k*.54+o.h*this.m.lift+4,hh=up+ww*this.k*.61
@@ -269,7 +270,12 @@ export class City{
     let data=this.sprite(o),[x,y]=this.map(o.x,o.y)
     if(type===2)c.rotate(o.age*3)
     if(d>dep(p.x,p.y)&&abs(x-px)<(o.w*.61+o.l*.23+1.65)*s&&y-py<(o.h+o.l*.3+1.7)*s&&o.h>2.2&&y>py)c.globalAlpha=.24
-    c.drawImage(data.el,-data.ww/2,-data.up,data.ww,data.hh);c.globalAlpha=1
+    c.drawImage(data.el,-data.ww/2,-data.up,data.ww,data.hh)
+    if(o.shop&&!o.wreck&&!openAt(o,g.hour)){
+     m.pose(0);m.box(0,-o.l/2-.37,.23,o.w-.3,.12,3,'#465066')
+     for(let j=1;j<9;j++)m.box(0,-o.l/2-.45,.24+j*.32,o.w-.35,.05,.04,'#788497')
+    }
+    c.globalAlpha=1
    }
   }
   if(g.chopper){

@@ -1,3 +1,4 @@
+import {openAt} from './shops.js'
 import {mix,tutorial} from './region.js'
 import {project} from './alignment.js'
 import {autos,rng} from './physics.js'
@@ -82,7 +83,7 @@ export function crowds(s,g,b,d){
   }
  }
  for(const o of b.items){
-  if(!o.gone&&!o.wreck&&['shop','diner','office','stall'].includes(o.type)){
+  if(!o.gone&&!o.wreck&&openAt(o,hour)&&['shop','diner','office','stall'].includes(o.type)){
    if(o.type==='office'&&hour>=19)continue
    const q=mix(n,o.style,Math.round(o.x))
    group(o.x+(q%2?1:-1)*1.6,o.y-o.l/2-1.1,q,(busy?4:2)+q%3,0)

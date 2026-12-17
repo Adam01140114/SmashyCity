@@ -1,8 +1,9 @@
+import {openAt} from './shops.js'
 // Light strips and panes share one additive mesh per block. Align them to the
 // same foundation height as the daytime building, including sloped streets.
 export function facade(m,o,z){
  const {type,w,l,h,style=0}=o,shop=type==='shop'||type==='diner'
- if(o.wreck)return
+ if(o.wreck||o.shop)return
  if(type==='parasol'||type==='basin'||type==='gardenBed'){
   m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0)
   if(type==='gardenBed'){for(let i=-2;i<=2;i++)m.box(i*.7,0,.97,.12,.12,.12,'#ffd587')}
@@ -96,7 +97,7 @@ export function facade(m,o,z){
 export function nightCrowd(s,g,b,n,time,ground){
  if((s.sky.night||0)<.5||Math.hypot(s.focus.x-b.x-24,s.focus.y-b.y-24)>88)return
  for(const o of b.items){
-  if(o.gone)continue
+  if(o.gone||!openAt(o,g.hour))continue
   if(o.type==='stall'){
    s.person(g,o.x,o.y-1.8,time*.09,n+4,0,1)
    continue

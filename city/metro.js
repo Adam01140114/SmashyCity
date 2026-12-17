@@ -1,3 +1,4 @@
+import {openAt} from './shops.js'
 // City discoveries work in free roam. Pins are optional, rewards are once per run.
 export const visits={
  parkade:['Drive up all three ramps to the roof',60],
@@ -31,7 +32,7 @@ export function counterAction(g,use=false){
   return 'Reception · Y Collect visitor pass'
  }
  if(!['shop','diner','saloon'].includes(r.kind))return ''
- const shop=r.kind==='shop',mart=o.type==='mart',name=mart?'Corner Mart':shop?'General store':r.kind==='diner'?'Diner':'Saloon'
+ const shop=r.kind==='shop',mart=o.type==='mart',name=o.shop?.name??(mart?'Corner Mart':shop?'General store':r.kind==='diner'?'Diner':'Saloon')
  const near=shop?dist(5.6,-4.2)<2.65:r.kind==='diner'?dist(-2,-1.5)<4:dist(-3,1.8)<4
  if(!near)return name+' · Visit the '+(shop?'checkout':'counter')
  if(use){
@@ -107,10 +108,12 @@ export function cityDetails(s,g,b,G,d,n){
   }
   for(const x of [15.6,32.4]){
    const z=base(x,15.6)+5.95
-   box(x,10.4,z+1.4,10,.45,2.9,iron)
+   const store=b.items.find(o=>o.shop&&Math.abs(o.x-b.x-x)<6)
+   if(store&&!openAt(store,g.hour))continue
+   box(x,10.4,z+.14,9.7,.45,.55,iron)
    for(let j=0;j<16;j++){
-    const height=1.34+Math.sin(j*.7+t*3)*.67+.35*Math.cos(j+t*5)
-    box(x-4.5+j*.6,10.13,z+.13+height/2,.45,.12,height,j%4?blue:pink)
+    const height=.26+Math.sin(j*.7+t*3)*.13+.06*Math.cos(j+t*5)
+    box(x-4.5+j*.6,10.13,z-.09+height/2,.45,.12,height,j%4?blue:pink)
    }
    box(x,10,z-.55,12,.28,.16,pink)
    if(night)for(let i=0;i<3;i++)walk(x-2+i*2,9-i%2,i+Math.round(x),i===2?2:0,0)

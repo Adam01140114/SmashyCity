@@ -1,3 +1,4 @@
+import {openAt,closedText} from './shops.js'
 import {sideways,policeGearbox} from './pursuit.js'
 import {newHunt,updateHunt} from './escape.js'
 import {closePass} from './motorists.js'
@@ -92,6 +93,7 @@ export class Getaway{
  // in through a building's door (inside.js: its inside is built the first time): you're just inside the door,
  // facing in; out again where you went in
  enter(q,o){
+  if(!openAt(o,this.hour)){this.emit('dispatch',{text:closedText(o)});return}
   // (a skyscraper's roof door: down into its top floor, by the stairs)
   if(o.type==='roofdoor'){const t=this.world.at(o.x,o.y)?.items.find(k=>k.id===o.tower);if(t){const r=buildInside(this.world,t,floorsOf(t));if(r)this.place(q.walker,r,r.up);this.emit('door',{q,inside:r})}return}
   const w=q.walker,r=buildInside(this.world,o);if(!r)return

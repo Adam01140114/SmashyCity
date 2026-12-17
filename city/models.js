@@ -1,3 +1,4 @@
+import {hours} from './shops.js'
 import {parkedModel,streetProp} from './curb.js'
 import {discoveryProp} from './discovery.js'
 import * as northCoast from './scenic.js'
@@ -402,7 +403,7 @@ export class Model{
    }
    return
   }
-  const accent=['#e8473d','#13a8b0','#189d7c','#367ebf','#ee8d3b','#c74c69','#32759a','#f2af39','#548588','#8758ab','#f2704a'][s]
+  const accent=o.shop?.color||['#e8473d','#13a8b0','#189d7c','#367ebf','#ee8d3b','#c74c69','#32759a','#f2af39','#548588','#8758ab','#f2704a'][s]
   const base=home?t==='barn'?'#d9674d':'#ffe2aa':shop?'#fff0d3':['#d1e0e0','#efd8b9','#b8ccd1'][s%3]
   const open=shop&&!this.c
   if(open)display(this,o,accent)
@@ -441,7 +442,9 @@ export class Model{
     if(j)face(0,j*3.34+.19,span+.1,.23,.24,white)
    }
    if(shop){
-    for(let n=0;n<14;n++)face((n-6.5)*span/14,3.36,span/14+.012,.56,1.32,n%2?white:accent,.58)
+    const count=o.shop?[8,12,16][o.shop.trim]:14
+    for(let n=0;n<count;n++)face((n-(count-1)/2)*span/count,3.36,span/count+.012,.56,1.32,n%2?white:accent,.58)
+    if(o.shop&&!side)this.text(hours(o),0,-l/2-.27,4.08,.34,ink,4.6)
     face(0,4.37,span,.274,.21,accent)
    }
   }
@@ -491,10 +494,16 @@ export class Model{
    for(let j=-2;j<=2;j++)B(i*1.38,1.74+j*.35,h+1.22,1.83,.221,.02,'#657486')
   }
   if(shop){
-   const txt=['DINER','MOTEL','SURF','AUTO','TACOS','SODA','FUEL','MARKET','DELI','RECORDS','PIZZA'][s]
+   const txt=o.shop?.name||['DINER','MOTEL','SURF','AUTO','TACOS','SODA','FUEL','MARKET','DELI','RECORDS','PIZZA'][s]
    for(let i of [-1,1])B(i*w*.23,-l*.31,h+.22,.19,.22,.99,ink)
    B(0,-l*.31,h+.91,w*.72,.37,2.32,white);B(0,-l*.31-.21,h+1,w*.70,.092,2.12,accent)
-   this.text(txt,0,-l*.31-.27,h+2.02,1.58,white,w*.64)
+   this.text(txt,0,-l*.31-.27,h+2.02,txt.length>8?1.12:1.58,white,w*.64)
+   if(o.shop&&!this.c){
+    this.pose(Math.PI/2)
+    B(0,w*.5+.15,h-.64,l*.8,.22,1.13,accent)
+    this.text(txt,0,w*.5+.28,h-.1,.77,white,l*.74)
+    this.pose(0)
+   }
   }
  }
 }

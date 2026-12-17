@@ -1,3 +1,4 @@
+import {openAt,closedText} from './shops.js'
 import {handlingLabel,tires} from './tires.js'
 import {huntLabel,pursuitMusic} from './escape.js'
 import {showroom,earn,acquire,prices as SHOP} from './collection.js'
@@ -1036,7 +1037,7 @@ function phud(el,q,v){
   if(r)tip=E+' to go out'
   // (a skyscraper: the lift, the stairs, the roof - inside.js)
   else if(tn){const [k,t]=tn,{level,top}=t.tower;tip=E+(k==='lift'?(level<top?' to take the lift to the top floor':' to take the lift down to the lobby'):k==='up'?(level<top?' to go up the stairs':' to go up onto the roof'):' to go down the stairs')}
-  else if(d)tip=E+(d.type==='roofdoor'?' to go back inside':' to go in')
+  else if(d)tip=!openAt(d,g.hour)?closedText(d):d.shop?E+' to enter '+d.shop.name:E+(d.type==='roofdoor'?' to go back inside':' to go in')
  }
  if(w&&!tip){
   if(w!==q.hintW){q.hintW=w;q.hintT=g.t}

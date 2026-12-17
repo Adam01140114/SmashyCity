@@ -1,3 +1,4 @@
+import {bases,openAt} from './shops.js'
 import {project} from './alignment.js'
 import * as northCoast from './scenic.js'
 import {architecture} from './civic.js'
@@ -246,7 +247,7 @@ export class Third{
   }
   let n=0
   for(const b of near)for(const o of b.items){
-   if(o.gone||o.wreck||n>240)continue
+   if(o.gone||o.wreck||n>240||!openAt(o,st.hour))continue
    const t=o.type
    if(t==='lamp'){const gz=this.gnd(o.x,o.y);glow(o.x+1.8,o.y,gz+o.h-.34,'255,214,150',1.45,.62);glow(o.x+1.8,o.y,gz+.1,'255,200,130',3.2,.21);n++}
    else if(BUILT.has(t)){
@@ -303,7 +304,7 @@ export class Third{
   if(wet>.06&&!ortho)for(const b of near){
    if(Math.hypot(b.x+24-focus.x,b.y+24-focus.y)>82)continue
    for(const o of b.items){
-    if(o.gone||o.wreck)continue
+    if(o.gone||o.wreck||!openAt(o,st.hour))continue
     if(o.type==='lamp')reflection(o.x+1.8,o.y,'255,186,94',.46,9)
     if(o.type==='shop'||o.type==='diner')reflection(o.x,o.y-o.l/2-2,['255,64,117','51,204,255','255,160,55'][o.style%3],.35,7)
    }
@@ -395,6 +396,7 @@ export class Third{
     if(hi-lo>.15){m.ox=o.x;m.oy=o.y;m.oz=lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,hi-lo+.1,'#9b9486')}
     z=hi
    }
+   if(o.shop)bases.set(o,z)
    m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o);architecture(m,o,b)
    if(o.type==='tideSign'){
     for(const side of [-1,1])for(const d of [-1,1]){

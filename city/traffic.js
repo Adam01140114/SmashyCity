@@ -70,7 +70,7 @@ export class Traffic{
  }
  // Feed the current street and its next intersection from outside view.
  // Destinations are fixed beyond the junction, never retargeted at the driver.
- local(p){
+ local(p,throughLane=false){
   const {g,r}=this,seed=g.seed
   if(!localRoad(g,p))return false
   const [u,v]=logical(seed,p.x,p.y),across=Math.abs(v-nearest(v))<Math.abs(u-nearest(u))
@@ -78,9 +78,9 @@ export class Traffic{
   const sign=(across?Math.sin(p.a):Math.cos(p.a))>=0?1:-1
   const junction=nearest(along+sign*(20+Math.min(32,(p.v||0)*1.45)))
   for(let k=0;k<14;k++){
-   const side=k%4>=2,d=(k%2?1:-1)*sign
+   const side=!throughLane&&k%4>=2,d=throughLane?((across?v-nearest(v):nearest(u)-u)>0?1:-1):(k%2?1:-1)*sign
    const lead=Math.min(35,(p.v||0)*1.7)
-   const dist=56+r()*37+(!side&&d!==sign?lead:0)
+   const dist=56+r()*(throughLane?15:37)+(!side&&d!==sign?lead:0)
    const horizontal=side?!across:across
    const x=horizontal?(across?u:nearest(u))-d*dist:(across?junction:nearest(u))+d*2.73
    const y=horizontal?(across?nearest(v):junction)-d*2.73:(across?nearest(v):v)-d*dist
@@ -93,6 +93,7 @@ export class Traffic{
    const a=this.add(streetModel(r()),px,py,Math.atan2(fx-px,fy-py),10+r()*4,colors[~~(r()*colors.length)],true)
    if(!a)continue
    a.destination={x:x+dx*(dist+95),y:y+dy*(dist+95)}
+   if(throughLane)a.throughLane=true
    a.tripAttempt=a.attempts
    return true
   }
@@ -106,9 +107,18 @@ export class Traffic{
    for(const p of g.bodies){
     if(!localRoad(g,p))continue
     reserve=Math.round(6*scale)
+    // A stationary observer can have a busy side street but no through
+    // traffic. Monitor the opposite lane independently of the area count.
+    if(p.v<2&&g.t>=(p.flowAt||0)&&total<Math.min(41,target+5)&&g.cars.filter(a=>!a.home||!a.parked).length<52){
+     const [x,y]=logical(g.seed,p.x,p.y)
+     if(Math.min(Math.abs(x-nearest(x)),Math.abs(y-nearest(y)))<6.6&&this.local(p,true)){
+      total++;p.flowAt=g.t+2.5+this.r()*1.2
+     }else p.flowAt=g.t+.7
+    }
     const local=cars.filter(a=>a.hp>0&&!a.parked&&a.v>2&&Math.hypot(a.x-p.x,a.y-p.y)<82).length
     const goal=Math.round((g.density===2?10:7)*scale)
-    for(let k=0;k<Math.min(4,goal-local)&&total<Math.min(target+5,41)&&g.cars.filter(a=>!a.home||!a.parked).length<52;k++){
+    for(let k=0;k<Math.min(p.v<2?1:4,goal-local)&&total<Math.min(target+5,41)&&g.cars.filter(a=>!a.home||!a.parked).length<52;k++){
+     if(p.v<2&&cars.some(a=>a.throughLane&&Math.hypot(a.x-p.x,a.y-p.y)<75)&&local>=4)break
      if(!this.local(p))break
      total++
     }
@@ -233,6 +243,7 @@ export class Traffic{
    const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(...project(seed,n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)))&&!inner(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)
    const options=exits(w,n.x,n.y)
    if(!a.destination||distance(n,a.destination)<30||a.attempts!==a.tripAttempt){
+    a.throughLane=false
     const lots=[...w.chunks.values()].filter(b=>!b.lake&&distance(a,b)>75&&(b.landmark||b.zone==='Freight yards'||b.zone==='Downtown'))
     const lot=lots[Math.floor(this.r()*lots.length)]
     a.destination=lot?{x:lot.x,y:lot.y}:{x:n.x+x*144,y:n.y+y*144}
@@ -240,7 +251,7 @@ export class Traffic{
    }
    const cost=o=>{
     const [ex,ey]=o.end,[mx,my]=project(seed,(ex+n.x)/2,(ey+n.y)/2)
-    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-mx,b.y-my)<9)
+    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-mx,b.y-my)<9&&(!a.throughLane||Math.abs((b.x-mx)*y-(b.y-my)*x-2.73)<2.3))
     return Math.hypot(ex-a.destination.x,ey-a.destination.y)+(blocked?120:0)
    }
    let best,bestCost=Infinity
@@ -272,7 +283,7 @@ export class Traffic{
     return {x:a.curve[0][0],y:a.curve[0][1],speed:9}
    }
    let u=this.r(),want=(a.dir+(u<.18?1:u<.32?3:0))%4
-   if(best?.dir!=null&&(u>.28||a.attempts))want=best.dir
+   if(best?.dir!=null&&(a.throughLane||u>.28||a.attempts))want=best.dir
    a.next=ok(want)?want:[a.dir,(a.dir+1)%4,(a.dir+3)%4].find(ok)??(a.dir+2)%4;a.planned=true
   }
   if(a.next!==a.dir&&a.planned&&dist<Math.max(16,a.v*1.7)){

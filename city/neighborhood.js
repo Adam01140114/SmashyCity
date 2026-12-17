@@ -1,3 +1,4 @@
+import {openAt} from './shops.js'
 import {respond} from './rhythm.js'
 import {mix} from './region.js'
 
@@ -133,6 +134,7 @@ export function blockLife(s,g,b,ground,n,d){
    if(Math.sin(t*4)>0)box(0,0,h+5,.43,.43,.42,0xff2734)
   }
   if(d>95)continue
+  if(!openAt(o,g.hour))continue
   const service=counter(o),front=-l/2
   if(service&&!b.site){
    const ready=!(g.life.cool[service[0]]>t)
@@ -159,7 +161,7 @@ export function blockLife(s,g,b,ground,n,d){
    box(u-.46*k,v,.61+.1*Math.sin(t*12),.14,.13,.41,0xffddae)
    for(const j of [-1,1])box(u+j*.24,v,.17,.13,.36,.31+.1*j*Math.sin(t*11),0x75381d)
   }
-  if(type!=='diner'&&(type!=='shop'||![0,4,5,8,10].includes(o.style)))continue
+  if(o.shop?!['food','coffee','bread'].includes(o.shop.kind):type!=='diner'&&(type!=='shop'||![0,4,5,8,10].includes(o.style)))continue
   if(b.site||b.bw||y-b.y>22)continue
   const v=front-2.1
   for(const u of [-3.3,3.3]){

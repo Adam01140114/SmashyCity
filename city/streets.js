@@ -1,3 +1,4 @@
+import {shopLife} from './shops.js'
 import {crowds} from './curb.js'
 import {signalLights} from './discovery.js'
 import * as northCoast from './scenic.js'
@@ -269,6 +270,7 @@ export class Streets {
       if(d<=183)nearby.push({b,d})
     }
     nearby.sort((a,b)=>a.d-b.d)
+    for(const {b,d} of nearby)if(d<128)shopLife(this,g,b)
     const budget=this.count+1350
     for(const {b,d} of nearby){
       if(d>96||this.count>=budget)break
