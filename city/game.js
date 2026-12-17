@@ -9,7 +9,7 @@ import {gearbox,ride,wheelSpray,impact} from './dynamics.js'
 import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
-import {challenge,streetStep} from './streets.js'
+import {streetStep} from './streets.js'
 import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
 import {World,B} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
@@ -31,12 +31,10 @@ export class Getaway{
    response:null,chatterAt:0,sirenAt:0,hour:13,chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
   this.hunt=newHunt();this.tour=null;this.cards=new Set()
   this.hour=16;initLife(this);initDamage(this)
-  this.nextScene=0;this.skyAlert=0;this.nextInvite=45;this.invite=null;this.invited=false;this.midnight=null;this.night=0;this.race={...challenge(seed),index:0}
-  this.skyHint=false
+  this.nextScene=0;this.skyAlert=0;this.midnight=null;this.night=0;this.race={done:true,index:0}
   this.skyRun={index:0,best:0,until:0,dir:0,driver:null}
   this.found=new Set()
   this.skills=new Map()
-  this.introduced=false
   this.nextBreak=26
   this.world=new World(seed);this.cars=[];this.players=[];this.crew=crew;this.spawned=new Set;this.vid=0;this.gen=-1
   crew.forEach((c,i)=>{

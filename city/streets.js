@@ -15,20 +15,11 @@ import {nightCrowd} from './nightlife.js'
 import {raceStep,paceCar} from './midnight.js'
 import {outdoors} from './outdoors.js'
 import {skyHeight} from './skyway.js'
-import {skyColumn,skyX,mix,region} from './region.js'
+import {skyX,mix} from './region.js'
 import {ground} from './terrain.js'
 import {bwStep,bwLife} from './breakwater.js'
 import {recordsStep,postsNear,recordKey} from './records.js'
 
-// Time trials are public streets. Anyone can enter by driving through the first gate.
-export function challenge(seed){
-  const plan=region(seed)
-  const side=plan.kind===0?-1:plan.side
-  const width=side*48*(2+plan.phase%2)
-  const top=48*(5+plan.phase%3)
-  return {name:plan.name, gates:[[0,84],[0,top],[width,top],[width,96],[0,96]],
-    limit:Math.ceil((top*2+Math.abs(width)*2-180)/17)+6}
-}
 const checks=[68,168,240,312,412]
 export function skyGate(run){
   return checks[run.dir<0?checks.length-1-run.index:run.index]
@@ -75,29 +66,13 @@ export function streetStep(g,h){
   }
   recordsStep(g)
   if(g.midnight){g.race.ug?duel(g,h):raceStep(g);return}
-  if(!g.tour&&!g.life?.job&&g.players.length===1&&!g.race.index&&g.players[0].car){
-   const a=g.players[0].car
-   if(g.hunt?.phase!=='search'&&g.hunt?.phase!=='free'&&!g.invited&&a.y>15&&a.y<45&&Math.abs(a.x)<10&&a.v>6){
-    g.invited=true
-    g.emit('dispatch',{text:'Juno wants to race · U to accept'})
-   }
-  }
   if(g.life?.job)return
-  const race=g.race
   for(const q of g.players){
-    sprint(g,q)
+    if(!g.tour)sprint(g,q)
     const a=q.car
-    if(!g.tour&&!g.skyHint&&a&&a.y>10&&a.y<31&&Math.abs(a.x)<9&&a.vy>0){
-      g.skyHint=true
-      g.emit('dispatch',{text:'Skyway '+(skyColumn(g.seed)>0?'→ Right':'← Left')+' at first junction'})
-    }
     if(!a||q.out||a.deck||!['car','bike'].includes(a.p.cls))continue
     const b=g.world.at(a.x,a.y)
     if(!b)continue
-    if(!g.tour&&!g.introduced&&Math.abs(a.x)<20&&a.y>56&&a.y<85){
-      g.introduced=true
-      g.emit('dispatch',{text:race.name+' · Follow the cyan gates'})
-    }
     if(b.landmark&&!g.found.has(b.landmark)&&Math.hypot(a.x-b.x-24,a.y-b.y-24)<23){
       g.found.add(b.landmark)
       g.coins+=6
@@ -110,22 +85,6 @@ export function streetStep(g,h){
         g.award(110,'Drift')
       }
     }else{q.slide=0;q.driftScored=false}
-    if(race.done||race.driver!=null&&race.driver!==q.idx)continue
-    const [x,y]=race.gates[race.index]
-    if(Math.hypot(a.x-x,a.y-y)>8||a.v<3)continue
-    if(!race.index){race.driver=q.idx;race.until=g.t+race.limit}
-    race.index++
-    if(race.index===race.gates.length){
-      race.done=true
-      g.coins+=60
-      g.award(1500,'Circuit complete · $60')
-      g.breath=Math.max(5,g.breath)
-    }else g.award(90,'Gate '+race.index+' / '+race.gates.length)
-    g.emit('coin')
-  }
-  if(!race.done&&race.index&&g.t>race.until){
-    race.index=0;race.driver=null
-    g.emit('dispatch',{text:'Time up · Cross the start to retry'})
   }
 }
 
@@ -230,7 +189,7 @@ export class Streets {
       for(const side of [-1,1])for(let j=0;j<4;j++)this.box(x+side*(1.8-j*.5),y,h+5-j*.4+.25*Math.sin(t*4),.58,.58,.46,0xffb52e)
     }
     const run=g.skyRun
-    for(const y of g.midnight||g.tour?.id==='trip'?[]:run.index?[skyGate(run)]:[68,412]){
+    for(const y of g.midnight||g.tour||g.life?.job?[]:run.index?[skyGate(run)]:[68,412]){
       const x=skyX(seed,y)
       if(Math.hypot(focus.x-x,focus.y-y)>155)continue
       const z=skyHeight(seed,y)
@@ -261,7 +220,7 @@ export class Streets {
        ghost(side*.91,-3.45,.08,.14,2.55,.06,0x35ffff)
       }
     }
-    if(!race.done){
+    if(g.midnight&&!race.done){
       const [x,y]=race.gates[race.index]
       const [px,py]=race.gates[race.index-1]||[0,0]
       const vertical=race.ug?!race.index||Math.abs(y-py)>=Math.abs(x-px):g.midnight&&!race.index?!race.stage:x===px

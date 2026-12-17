@@ -21,12 +21,6 @@ export function eventsStep(g){
   announce(g,'Skyway crash · Keep left going north')
   g.skyAlert=g.t+65
  }
- if(g.t>g.nextInvite&&g.players[0].car&&p.v>10&&!g.race.index){
-  const id=mix(g.seed,Math.floor(g.t/30),5)%3
-  g.invite={id,until:g.t+14}
-  announce(g,['Juno','Volt','Yuki'][id]+' challenges you · U to race')
-  g.nextInvite=g.t+72
- }
  if(p.deck||p.z>2)return
  const b=g.world.at(p.x,p.y)
  if(!b||b.lake||b.hw||b.hw2)return

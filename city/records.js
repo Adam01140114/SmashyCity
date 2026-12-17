@@ -75,7 +75,7 @@ export function recordsStep(g){
    if(hypot(a.x-end[0],a.y-end[1])<11&&g.t-run.t0>run.r.len/90){
     const time=g.t-run.t0,key=recordKey(g.seed,run.r,run.dir,a),was=g.roads[key],best=!was||time<was,clean=run.hp>=run.hp0-.5
     if(best){g.roads[key]=+time.toFixed(2);const cash=Math.round(Math.min(60,10+run.r.len/40));g.coins+=cash;g.award(Math.round(run.r.len),run.r.name+' best · $'+cash);g.emit('record',{key,time})}
-    g.emit('dispatch',{text:run.r.name+' · '+clock(time)+(best?was?' · New best (was '+clock(was)+')':' · First time':' · Best '+clock(was))+(clean?' · Clean':'')})
+    if(!g.level&&!g.tour&&!g.midnight&&!g.life?.job)g.emit('dispatch',{text:run.r.name+' · '+clock(time)+(best?was?' · New best (was '+clock(was)+')':' · First time':' · Best '+clock(was))+(clean?' · Clean':'')})
     q.road=null;q.roadDone=g.t
    }
    continue
@@ -88,8 +88,6 @@ export function recordsStep(g){
     if(hypot(a.x-p[0],a.y-p[1])>11)continue
     if(cos(atan2(n[0]-p[0],n[1]-p[1])-a.a)<.5)continue
     q.road={r,dir,t0:g.t,hp0:a.hp,hp:a.hp,top:a.v,s:0}
-    const key=recordKey(g.seed,r,dir,a),best=g.roads[key]
-    g.emit('dispatch',{text:r.name+' · Go'+(best?' · Best '+clock(best):'')})
     break
    }
    if(q.road)break

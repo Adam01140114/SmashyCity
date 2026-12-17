@@ -75,7 +75,7 @@ export const distanceTo=(a,p)=>Math.hypot(a.x-p.x,a.y-p.y)
 const tell=(g,text,point)=>g.emit('local',{text,point})
 export function browse(g){
  const l=g.life
- l.browsed=true;l.cityPin=null
+ l.cityPin=null
  if(l.job?.career)return finish(g,'Contract cancelled')
  if(l.job){tell(g,'Job cancelled',null);l.job=null;return}
  l.index=l.cursor=(l.cursor+1)%7
@@ -166,9 +166,6 @@ export function lifeHint(g){
  const target=l.sites[l.index]
  if(l.cityPin)return l.cityPin.name+" · "+Math.round(distanceTo(a,l.cityPin))+"m"
  if(target)return target.name+' · '+Math.round(distanceTo(a,target))+'m'
- const e=l.incident
- if(e&&distanceTo(a,e)<64)return e.name+' · '+Math.round(distanceTo(a,e))+'m · Stop to help'
- if(g.t>9&&g.t<16&&!l.browsed)return 'West End · K to find a city stop'
  if(a.tunedUntil>a.age)return 'Premium fuel · '+Math.ceil(a.tunedUntil-a.age)+'s'
  return ''
 }

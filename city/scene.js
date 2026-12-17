@@ -352,7 +352,7 @@ export class City{
   }
   c.strokeStyle='#f69339';c.lineWidth=10;c.stroke()
   c.strokeStyle='#433c44';c.lineWidth=6;c.stroke()
-  if(g.tour?.id!=='trip'&&g.race&&!g.race.done&&!g.skyRun?.index){
+  if(g.midnight&&!g.race.done){
    const [x,y]=g.race.gates[g.race.index]
    const k=Math.min(1,57/Math.hypot(x-p.x,y-p.y))
    c.beginPath();c.arc(p.x+(x-p.x)*k,p.y+(y-p.y)*k,4,0,2*PI)

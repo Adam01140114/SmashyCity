@@ -36,7 +36,7 @@ for(const [k,a] of Object.entries(autos))if(['bike','car'].includes(a.cls)){
  assert.equal(a0.model,k)
 }
 
-const g={seed:413,world:{},cards:new Set(),p:{},race:{index:0},players:[{car:true}],nextInvite:45,coins:0,emit(){}},b={i:3,j:5,x:144,y:240,id:'3,5',court:{kind:'square',x:163,y:262}}
+const g={seed:413,world:{},cards:new Set(),p:{},race:{index:0},players:[{car:true}],coins:0,emit(){}},b={i:3,j:5,x:144,y:240,id:'3,5',court:{kind:'square',x:163,y:262}}
 g.world.at=()=>b
 g.world.surface=()=>'road'
 const n=mix(g.seed,b.i,b.j)
@@ -46,7 +46,7 @@ eventsStep(g)
 g.t+=1;eventsStep(g)
 assert.equal(g.coins,12)
 g.t+=100;g.p.v=15;eventsStep(g)
-assert(g.invite.until>g.t)
+assert.equal(g.invite,undefined,'Ambient events must not assign a rival')
 const rail={x:0,y:0,i:0,j:0,zone:'Rail line'}
 g.world.at=()=>rail
 g.t=(360-g.seed%360)/15
@@ -66,4 +66,4 @@ assert(boxes.flat().every(Number.isFinite))
 const weather=x=>skyState(0,32,{weather:'changing'},false,{x,y:230*32/42})
 assert(weather(190*(Math.PI/2-32/31)).rain>0)
 assert.equal(weather(-360).rain,0)
-console.log(garage.length+' garage starts, purchases, milestones, festival, invitation, freight and weather passed')
+console.log(garage.length+' garage starts, purchases, milestones, festival, quiet driving, freight and weather passed')

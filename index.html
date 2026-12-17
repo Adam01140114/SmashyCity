@@ -33,9 +33,9 @@
 <main id="game" aria-label="Smashy City">
   <canvas id="road" aria-label="Getaway driving game. Use W to accelerate, A and D to steer, and S to brake."></canvas>
   <div class="shade"></div>
-  <div id="points"><div><svg><use href="#mark"/></svg><strong id="score">000000</strong></div><div class="coins"><i></i><span id="coins">0</span></div></div>
+  <div id="points"><div><svg><use href="#mark"/></svg><strong id="score">000000</strong></div><div class="coins"><i></i><span id="coins">0</span></div><div id="bonus" aria-live="polite"></div></div>
 <div id="heat"><div id="stars"></div><div class="clock"><svg><use href="#time"/></svg><span id="clock">0:00</span></div></div>
-  <div class="tools"><button id="mapBtn" class="tool" aria-label="Map" title="Map: pin places, get directions (Tab)"><svg><use href="#mapIcon"/></svg></button><button id="crewBtn" class="tool" aria-label="Pick your crew" title="Crew: fighters, cars, split screen, online"><svg><use href="#crewIcon"/></svg></button><button id="garage" class="tool" aria-label="Car shop" title="Car shop (G)"><svg><use href="#car"/></svg></button>
+  <div class="tools"><button id="mapBtn" class="tool" aria-label="Map" title="Map: pin places, get directions (Tab)"><svg><use href="#mapIcon"/></svg></button><button id="garage" class="tool" aria-label="Car shop" title="Car shop (G)"><svg><use href="#car"/></svg></button>
     <button id="audio" class="tool" aria-label="Mute sound" title="Mute sound (M)"><svg><use href="#sound"/></svg></button>
     <button id="view" class="tool" aria-label="Change camera" title="Change camera (C)"><svg><use href="#camera"/></svg></button>
     <button id="pauseBtn" class="tool" aria-label="Pause" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
@@ -43,7 +43,7 @@
   <div id="radarWrap"><canvas id="radar" width="300" height="300"></canvas><span id="region">Bluewater Bay</span></div>
   <div id="status"><div id="fault"></div><div id="auto" hidden>AUTO GAS</div><div id="tach" hidden><b id="driveGear">1</b><i></i></div><div id="pace"><b id="speed">25</b><span id="units">MPH</span></div>
   <div id="durability"><svg><use href="#fix"/></svg><div id="health"></div></div></div>
-  <div id="smashMeter" hidden><span id="smashText"></span><i></i></div><div id="localGuide" hidden><span id="localText"></span><button id="localUse">Y Use</button><button id="localNext">K Next</button></div><div id="capture" hidden><b>Boxed in!</b><div><i></i></div></div><pre id="debug" hidden></pre>
+  <div id="localGuide" hidden><span id="localText"></span><button id="localUse">Y Use</button><button id="localNext">K Next</button></div><div id="capture" hidden><b>Boxed in!</b><div><i></i></div></div><pre id="debug" hidden></pre>
   <div id="guide">
     <span><kbd>W</kbd>Drive</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>S</kbd>Brake</span><span><kbd>Space</kbd>Drift</span><span><kbd>E</kbd>Get out / in</span><span><kbd>Q</kbd>Shoot</span>
   </div>
@@ -56,7 +56,6 @@
   <div class="healFlash" id="heal0" hidden></div><div class="healFlash" id="heal1" hidden></div>
   <div class="phud" id="phud0" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
   <div class="phud" id="phud1" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
-  <div id="bonus" aria-live="polite"></div>
   <div id="circuit" hidden></div>
   <div id="notice" hidden></div>
   <div id="wastedBox" hidden><div class="band"><b>WASTED</b><small id="wastedWhy"></small></div><div class="go"><button id="wastedGo" class="primary" type="button">Continue</button><button id="wastedMenu" type="button">Results</button></div></div>
@@ -73,7 +72,7 @@
     <div><strong id="jumps">0</strong><span>Jumps</span></div>
   </div>
   <div id="choices">
-    <details id="dispatch"><summary>City Careers · X</summary><div id="contracts"></div></details>
+    <details id="dispatch"><summary>Activities · X</summary><div id="contracts"></div></details>
     <div class="setting"><label for="mode">Mode</label><select id="mode"><option>Classic</option><option>Relaxed</option><option>Hardcore</option><option>Mayhem</option><option value="Cruise">Free roam</option></select></div>
     <div class="setting"><label for="model">Vehicle</label><select id="model"></select></div>
     <div class="setting"><label>Traffic</label><div id="density" class="choices"><button>Light</button><button>Busy</button><button>Rush hour</button></div></div>
@@ -98,7 +97,7 @@
       <span><kbd>S</kbd>Brake / reverse</span><span><kbd>T</kbd>Auto gas</span>
       <span><kbd>E</kbd>Get out / in, steal a car</span><span><kbd>Q</kbd>Shoot (or click)</span>
       <span><kbd>C</kbd>Camera (or right-click)</span><span><kbd>M</kbd>Sound</span>
-      <span><kbd>Space</kbd>Drift / jump on foot</span><span><kbd>Space</kbd> + A/D in air to roll</span><span><kbd>W</kbd><kbd>W</kbd>Hold second press to sprint</span><span><kbd>Shift + Z</kbd>Living Earth</span><span><kbd>Z</kbd>Cedar to Sea</span><span><kbd>X</kbd>City Careers</span><span><kbd>K</kbd>City stops</span><span><kbd>Y</kbd>Interact</span><span><kbd>U</kbd>Underground races</span><span><kbd>L</kbd>Midnight Series</span><span><kbd>Shift + V</kbd>The Great Outdoors</span><span><kbd>V</kbd>Great Road Trip</span><span><kbd>O</kbd>Cloudcap Run</span><span><kbd>N</kbd>Sunset coast tour</span><span><kbd>R</kbd>Restart</span>
+      <span><kbd>Space</kbd>Drift / jump on foot</span><span><kbd>Space</kbd> + A/D in air to roll</span><span><kbd>W</kbd><kbd>W</kbd>Hold second press to sprint</span><span><kbd>X</kbd>Activities</span><span><kbd>K</kbd>City stops</span><span><kbd>Y</kbd>Interact</span><span><kbd>R</kbd>Restart</span>
     </div></details>
     <p class="hint" id="hint"></p>
   </div>

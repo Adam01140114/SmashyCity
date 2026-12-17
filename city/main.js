@@ -15,7 +15,7 @@ import {toggleUnderground} from './underground.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
 import {tripHint} from './roadtrip.js'
-import {startTour} from './tours.js'
+import {startTour,TOURS} from './tours.js'
 import {roadCard} from './records.js'
 import {City,POVS} from './scene.js'
 import {buddy} from './buddy.js'
@@ -237,6 +237,7 @@ function events(kind,d){
   return
  }
  if(kind==='midnight'){
+  g.life.cityPin=null;g.life.index=-1;g.skyRun.index=0
   navs[0].clear()
   if(d.gate)navs[0].add(...d.gate,g.race.name)
   if(d.text)notice(d.text)
@@ -247,7 +248,7 @@ function events(kind,d){
   if(d.done){nav.clear();notice(d.tour.name+' complete · $'+d.prize)}
   else{
    nav.add(d.next.x,d.next.y,d.next.name)
-   notice(d.tour.name+' · '+(d.tour.i+1)+'/'+d.tour.views.length+' · '+d.next.name)
+   if(d.start)notice(d.tour.name)
   }
   return
  }
@@ -297,7 +298,6 @@ function events(kind,d){
  if(!audio.live||!audio.ctx)return
  try{
   if(['hit','shift','flyby'].includes(kind))audio.fx(kind,d)
-  if(kind==='dispatch'&&d.text.includes('Bluffs')){note(147,.54,.08,0,'triangle');note(220,.44,.055,.08,'triangle')}
   if(kind==='coin'){note(880,.12,.112);note(1320,.19,.117,.06)}
   if(kind==='level'||kind==='repair'||kind==='bought')for(let i=0;i<3;i++)note([392,494,659][i],.26,.16,i*.085,'triangle')
   if(kind==='jump')note(180,.4,.08,0,'triangle',850)
@@ -365,34 +365,47 @@ function panel(show=false){
  put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' cash'+(g.level?'  ·  '+g.level+' ★':''))
  put('wrecks',g.smashed);put('jumps',g.jumps);update();menu.scrollTop=0
 }
-function wildDrive(id='wild'){
- if(net.role||g.players.length!==1)return notice('The Great Outdoors · Solo only')
+function scenicDrive(id){
+ if(net.role||g.players.length!==1)return notice('Scenic drives · Solo only')
  if(g.end||g.life.job)return
  if(!running){init();launch()}
  if(g.tour?.id===id){g.tour=null;navs[0].clear();notice('Scenic drive off');return}
  if(g.midnight)toggleSeries(g)
- g.life.cityPin=null;g.life.index=-1;g.skyRun.index=0;g.race.index=0;g.race.driver=null
- startTour(g,id)
+ g.life.cityPin=null;g.life.index=-1;g.skyRun.index=0;navs[0].clear()
+ if(!startTour(g,id))notice('Route unavailable in this world')
 }
 function dispatch(){
  const box=$('contracts'),c=mergeRep(prefs.stats.rep),{jobs,wins}=totals(c)
  box.replaceChildren()
+ let section=box
+ function group(name){
+  section=document.createElement('details')
+  const title=document.createElement('summary')
+  title.textContent=name;section.name='activities';section.append(title);box.append(section)
+ }
  function line(text){
-  const e=document.createElement('small');e.textContent=text;box.append(e)
+  const e=document.createElement('small');e.textContent=text;section.append(e)
  }
  function button(label,detail,fn){
   const b=document.createElement('button'),s=document.createElement('small')
-  b.type='button';b.textContent=label;s.textContent=detail;b.append(s);box.append(b)
-  b.onclick=()=>{if(changed())return line('Resume with your settings first, then open X again.')
+  b.type='button';b.textContent=label;s.textContent=detail;b.append(s);section.append(b)
+  const parent=section
+  b.onclick=()=>{if(changed()){section=parent;return line('Resume with your settings first, then open X again.')}
    dismiss();if(!running){init();launch()}fn()}
  }
- if(net.role||g.players.length!==1||g.end)return line('Start a solo drive to take contracts.')
- line(jobs+' jobs · '+wins+' duel wins · Atlas '+Math.min(c.tow,3)+'/3 tows · Comet GT '+Math.min(jobs,6)+'/6 jobs + '+Math.min(wins,3)+'/3 wins')
+ if(net.role||g.players.length!==1||g.end)return line('Start a solo drive to choose an activity.')
+ line(jobs+' jobs completed · '+wins+' rival wins')
  if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
- if(g.tour||g.midnight&&!g.race.done)return line('Finish or exit your current event first.')
- button('North Coast Run · $250','22 stops · Cathedral Woods, Glasswater Falls and Port Luma',()=>wildDrive('north'))
- button('The Great Outdoors · $220','28 stops · Redwoods, Mirror Lake, Copper Junction and the coast',()=>wildDrive())
- if(!g.midnight){
+ if(g.tour)return button('End '+g.tour.name,'Keep your discoveries',()=>scenicDrive(g.tour.id))
+ if(g.midnight)return button('Leave '+g.race.name,'Return to free driving',()=>toggleSeries(g))
+ group('Races')
+ button('Midnight Series','Neon Loop and Rainline',()=>toggleSeries(g))
+ ;['Juno','Volt','Yuki'].forEach((name,i)=>button(name+' · '+c[name]+' wins · $'+([45,60,100][i]+15*Math.min(c[name],4)),['Switchback Club','Overdrive','Cloudcap Drop'][i],()=>toggleUnderground(g,i,c[name])))
+ group('Scenic drives')
+ const routes={north:'Cedar Pass to Port Luma',wild:'Redwoods and Mirror Lake',valley:'River valley',pass:'Mountain pass to the coast',trip:'Across the region',alpine:'Mountain summits'}
+ for(const route of TOURS)if(routes[route.id]||route.id==='coast')button(route.name,routes[route.id]||'Breakwater at sunset',()=>scenicDrive(route.id))
+ group('City stops')
+ {
   const sites=cityDirectory(g.seed),count=sites.filter(p=>g.life.discoveries.has('metro:'+p.kind)).length
   line('City circuit · '+count+'/5 · Finish all five for an extra $100')
   for(const p of sites){
@@ -400,17 +413,17 @@ function dispatch(){
    button((complete?'✓ ':'')+p.name+(complete?'':' · $'+cash),hint+' · '+Math.round(Math.hypot(g.p.x-p.x,g.p.y-p.y))+'m',()=>chooseCity(g,p))
   }
  }
+ group('Jobs')
+ line('Atlas '+Math.min(c.tow,3)+'/3 tows · Comet GT '+Math.min(jobs,6)+'/6 jobs + '+Math.min(wins,3)+'/3 wins')
  const list=offers(g,c)
  for(const district of ['west','north']){
   line((district==='west'?'West End':'North Avenue')+' · '+c[district]+' rep · '+['Rookie','Trusted','Priority','Elite'][Math.min(3,Math.floor(c[district]/2))])
   for(const j of list.filter(j=>j.district===district))
    button(j.title+' · $'+j.pay+(j.kind==='taxi'?' + tips':''),j.points.map(p=>p.name).join(' → ')+' · '+j.seconds+'s',()=>{
-    if(g.midnight)toggleSeries(g)
     g.life.cityPin=null;accept(g,j)
    })
  }
- line('Street rivals · Faster rematches pay more')
- ;['Juno','Volt','Yuki'].forEach((name,i)=>button(name+' · '+c[name]+' wins · $'+([45,60,100][i]+15*Math.min(c[name],4)),['Switchback Club','Overdrive','Cloudcap Drop'][i],()=>toggleUnderground(g,i,c[name])))
+
 }
 $('dispatch').ontoggle=()=>{if($('dispatch').open)dispatch()}
 function pause(show=false){
@@ -618,7 +631,7 @@ function setup(){
   catch { $('seed').select() }
  }
  $('resume').onclick=()=>g.end&&!changed()?newWorld():play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
- $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('crewBtn').onclick=()=>pick();$('menuCrew').onclick=()=>pick()
+ $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('menuCrew').onclick=()=>pick()
  $('audio').onclick=mute;$('view').onclick=view;$('fullBtn').onclick=full
  $('fullBtn').hidden=!document.fullscreenEnabled;volume()
  Array.from($('who').children).forEach((b,i)=>b.onclick=()=>{
@@ -707,48 +720,16 @@ addEventListener('keydown',e=>{
  else if(code==='KeyM')mute()
  else if(code==='KeyK'||code==='KeyY')localAction(code==='KeyY')
  else if(['KeyL','KeyN','KeyO','KeyU','KeyV','KeyZ'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
- else if(code==='KeyZ'){
-  if(net.role||g.players.length!==1)return notice('Cedar to Sea · Solo only')
-  if(!running){init();launch()}
-  if(g.end)return
-  if(g.midnight)toggleSeries(g)
-  g.life.index=-1
-  if(g.tour?.id==='north'||g.tour?.id==='valley'||g.tour?.id==='pass'&&!e.shiftKey){
-   notice(g.tour.name+' off');g.tour=null;navs[0].clear()
-  }else startTour(g,e.shiftKey?'valley':'pass')
+ else if(['KeyZ','KeyV','KeyO','KeyN'].includes(code)){
+  const id={KeyZ:e.shiftKey?'valley':'pass',KeyV:e.shiftKey?'wild':'trip',KeyO:'alpine',KeyN:'coast'}[code]
+  scenicDrive(code==='KeyZ'&&['north','valley'].includes(g.tour?.id)?g.tour.id:id)
  }
- else if(code==='KeyV'&&e.shiftKey)wildDrive()
- else if(code==='KeyV'){
-  if(net.role||g.players.length!==1)return notice('Road trip · Solo only')
-  if(!running){init();launch()}
-  if(g.end)return
-  g.life.index=-1
-  if(g.midnight)toggleSeries(g)
-  if(g.tour?.id==='trip'){g.tour=null;navs[0].clear();notice('Road trip off')}
-  else{g.skyRun.index=0;g.race.index=0;g.race.driver=null;startTour(g,'trip')}
- }
- else if(code==='KeyU'){
-  if(net.role||g.players.length!==1)notice('Underground · Solo only')
-  else if(running&&!g.end&&!menu.open){toggleUnderground(g,!g.midnight&&g.invite?.until>g.t?g.invite.id:undefined);g.invite=null}
- }
- else if(code==='KeyL'){
-  g.life.index=-1
-  if(net.role||g.players.length!==1)notice('Midnight Series · Solo only')
-  else toggleSeries(g)
- }
- else if(code==='KeyO'){
-  g.life.index=-1
-  if(g.midnight)toggleSeries(g)
-  if(net.role)notice('Cloudcap Run is available offline')
-  else if(g.tour?.id==='alpine'){g.tour=null;navs[0].clear();notice('Cloudcap Run off')}
-  else startTour(g,'alpine')
- }
- else if(code==='KeyN'){
-  g.life.index=-1
-  if(g.midnight)toggleSeries(g)
-  if(net.role)notice('Sunset tour is available offline')
-  else if(g.tour?.id==='coast'){g.tour=null;navs[0].clear();notice('Sunset tour off')}
-  else startTour(g,'coast')
+ else if(code==='KeyU'||code==='KeyL'){
+  if(net.role||g.players.length!==1)return notice('Races · Solo only')
+  if(!g.end){
+   if(code==='KeyU')toggleUnderground(g)
+   else toggleSeries(g)
+  }
  }
  else if(code==='KeyF')full()
  else if(code==='KeyP'||code==='Escape'){e.preventDefault();pause()}
@@ -1010,7 +991,7 @@ function phud(el,q,v){
  // what E does here
  let tip=''
  // in a vehicle: the button to get out (at speed or in the air, you jump)
- if(!q.out&&!walking&&g.t>1)tip='Press '+actKey(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
+ if(!q.out&&!walking&&((g.t>1&&g.t<5&&!q.boarded)||b.hp<20||b.wet>.03))tip='Press '+actKey(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
  // flying: how to shoot (once there's something to shoot at); shot down: get out!
  const flies=!walking&&(b.p?.cls==='plane'||b.p?.cls==='heli')
  if(flies&&!q.out&&b.shot&&b.z>.3)tip='Engine gone! Press '+actKey(q.idx)+' to jump out'
@@ -1065,27 +1046,18 @@ function hud(){
  document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise'&&!g.midnight)
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',huntLabel(g.hunt,g.t)||fmt(g.t))
  if($('heat').dataset.phase!==g.hunt.phase)$('heat').dataset.phase=g.hunt.phase
- const pass=!walking&&p.passUntil>g.t&&p.passUntil-4>=g.smashRun.until-5
- const streak=g.smashRun,smash=$('smashMeter')
- smash.hidden=!!net.role||!!split||!!g.end||(!pass&&streak.until<=g.t)||document.body.classList.contains('quiet')
- if(!smash.hidden){
-  if(pass){
-   put('smashText','CLOSE PASS  ×'+Math.min(5,p.chainPass)+(p.passCash?'  ·  +$'+p.passCash:'')+'  ·  '+(3-p.chainPass%3)+' to bonus')
-   smash.style.setProperty('--time',((p.passUntil-g.t)/4).toFixed(3))
-  }else{
-  const next=[3,6,10].find(n=>n>streak.paid)
-  put('smashText','SMASH  '+streak.count+(next?' / '+next:'')+'   ·   ×'+Math.min(4,1+Math.floor(streak.count/3)))
-  smash.style.setProperty('--time',Math.max(0,(streak.until-g.t)/5).toFixed(3))
-  }
- }
  const local=$('localGuide')
  const find=g.cars.find(a=>a.find&&!owns(a.model)&&a.hp>0&&Math.hypot(a.x-p.x,a.y-p.y)<16)
  const bayMessage=inBay(p)?(p.v>3?'West Motors · Stop inside':p.find&&!owns(p.model)?'West Motors · Y Restore '+p.p.name:'West Motors · Y Customize'):
   find===p?'Bring '+p.p.name+' inside West Motors':find?'Rare '+find.p.name+' · Get in on foot':''
- const message=net.role||g.players.length!==1||g.tour||g.midnight||g.end||document.body.classList.contains('quiet')&&!g.life.job&&g.life.index<0&&!g.life.cityPin?'':(!g.life.job&&bayMessage)||lifeHint(g)
+ const selected=g.life.job||g.life.cityPin||g.life.index>=0
+ const busy=net.role||g.players.length!==1||g.tour||g.midnight||g.end
+ const passing=!g.life.job&&(p.v>8||(!selected&&document.body.classList.contains('quiet')))
+ const message=busy||passing?'':(!g.life.job&&bayMessage)||lifeHint(g)
  local.hidden=!message
  if(message){
   put('localText',message)
+  $('localNext').hidden=!selected
   put('localNext',g.life.job?'K Cancel':'K Next')
   $('localUse').hidden=!message.includes(' · Y ')
  }
@@ -1098,14 +1070,13 @@ function hud(){
  }
  put('fault',walking?'':damageLabel(p))
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3&&tach.hidden?'R ':'')+(prefs.metric?'KM/H':'MPH'))
- const race=g.race
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- if(['pass','valley','wild','north'].includes(g.tour?.id)&&!g.end){
+ if(g.tour&&g.tour.id!=='trip'&&!g.end){
   const r=g.tour,v=r.views[r.i]
   card.hidden=false
-  put('circuit',(r.i+1)+'/'+r.views.length+' · '+v.name+' · '+Math.round(Math.hypot(p.x-v.x,p.y-v.y))+'m · '+(r.id==='wild'?'Shift+V':'Z')+' exit')
+  put('circuit',(r.i+1)+'/'+r.views.length+' · '+v.name+' · '+Math.round(Math.hypot(p.x-v.x,p.y-v.y))+'m')
  }else if(g.tour?.id==='trip'&&!g.end){
   card.hidden=false
   put('circuit',walking?'Return to your ride · V to exit':tripHint(g,p))
@@ -1128,19 +1099,11 @@ function hud(){
    put('circuit',r.name+' · '+(r.index?r.index+'/'+r.gates.length+' · '+Math.max(0,r.until-g.t).toFixed(1)+'s':'Start')+'  '+dir+' '+Math.round(Math.hypot(x-p.x,y-p.y))+'m')
   }
  }else{
- const sprint=g.skyRun,rcard=roadCard(g,mine())
- card.hidden=(!sprint.index&&!rcard&&(!race.index||race.done))||!!g.end||!!mine().walker
- if(!card.hidden&&rcard&&!sprint.index){
-  put('circuit',rcard)
- }else if(!card.hidden&&sprint.index){
-  put('circuit','Skyway  ·  '+sprint.index+'/5  ·  '+Math.max(0,sprint.until-g.t).toFixed(1)+'s'+(sprint.best?'  ·  Best '+sprint.best.toFixed(2)+'s':''))
- }else if(!card.hidden){
-  const [x,y]=race.gates[race.index],body=focus(mine())
-  const meters=Math.round(Math.hypot(x-body.x,y-body.y))
-  const bearing=Math.atan2(x-body.x,y-body.y)-body.a
-  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(bearing*4/Math.PI)+8)%8]
-  put('circuit',race.name+'  ·  '+race.index+'/5  ·  '+Math.ceil(Math.max(0,race.until-g.t))+'s  '+arrow+' '+meters+'m')
- }
+  const sprint=g.skyRun
+  const passive=!g.level&&!g.midnight&&!navs[q.idx].target&&!g.life.job&&!g.life.cityPin&&g.life.index<0
+  const timing=sprint.index?'Skyway · '+sprint.index+'/5 · '+Math.max(0,sprint.until-g.t).toFixed(1)+'s':passive?roadCard(g,q):''
+  card.hidden=!timing||!!g.end||walking||split||!!g.life.job
+  if(!card.hidden)put('circuit',timing)
  }
  put('region',g.region);$('auto').hidden=!gas||walking
  $('status').hidden=split
