@@ -54,3 +54,15 @@ for(const sign of [-1,1]){
  assert(gate(road));assert.equal(Math.sign(road.barrier.parts[0].x),sign)
 }
 console.log('Pursuit, re-acquisition, rewards, garage floors, directional roadblocks, score and music passed')
+
+// Brief occlusion still advances search time without back-to-back radio calls.
+const calls=[]
+g.emit=(kind,d)=>{if(kind==='dispatch')calls.push(d.text)}
+g.hunt=newHunt();roof=[];p.x=0;open=true;tick(6)
+open=false;tick(36);assert.equal(g.hunt.phase,'search')
+open=true;tick(6);assert.equal(g.hunt.phase,'chase')
+assert.equal(calls.length,0)
+open=false;tick(58);open=true;tick(6)
+assert.equal(calls.length,2)
+open=false;tick(58);open=true;tick(6)
+assert.equal(calls.length,2)

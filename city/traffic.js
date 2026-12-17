@@ -8,7 +8,7 @@ import {bend} from './earth.js'
 import {divert} from './happenings.js'
 import {flow,streetGoal,ambulance} from './rhythm.js'
 import {crossing} from './roadtrip.js'
-import {car,clamp,distance,rng,units} from './physics.js'
+import {car,clamp,distance,rng,units,roadLimit} from './physics.js'
 import {skyX} from './region.js'
 import {exits} from './routes.js'
 import {sweep,sees,intercept} from './escape.js'
@@ -312,6 +312,13 @@ export class Traffic{
    if(q)target=q
   }
   const goal={...target,speed:a.role==='Reserve'&&d<16?Math.max(6,p.v*.84):a.p.speed*a.nerve}
+  // A patrol with a clear view down the straight can use the same
+  // top end as a stolen cruiser. Back off as soon as the gap closes.
+  if(sight&&a.model==='patrol'&&a.role!=='Reserve'&&d>10&&p.v>30){
+   const away=((p.x-a.x)*p.vx+(p.y-a.y)*p.vy)/d
+   const open=clamp((away-30)/8,0,1)*clamp((d-10)/12,0,1)
+   goal.speed+=(roadLimit(a.p)*(.8+.2*a.nerve)-goal.speed)*open
+  }
   return sight?pressureLine(this.g,a,p,goal,d):goal
  }
  // Plan in lane coordinates so steering into a gap doesn't move the target.

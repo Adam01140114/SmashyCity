@@ -1,3 +1,4 @@
+import {steeringBias} from './physics.js'
 // Run-local damage. Only lightweight scenery can propagate an impact.
 const fragile=new Set(['fence','crate','glass','stall','hay','cone','barrel','bin','woodpile','sign','banner'])
 const facades=new Set(['shop','diner','office'])
@@ -134,7 +135,8 @@ export function shed(g,a,hp){
 export function damageLabel(a){
  const wheel=a.lostWheel||a.flat
  const tire=wheel?({LF:'Left front',RF:'Right front',LB:'Left rear',RB:'Right rear'})[wheel]+(a.lostWheel?' wheel lost':' flat'):''
- const rack=a.rackDamage?'Pulls '+(a.rackDamage<0?'left':'right'):''
+ const bias=steeringBias(a)
+ const rack=a.rackDamage&&Math.abs(bias)>.005?'Pulls '+(bias<0?'left':'right'):''
  return tire&&rack?tire+' · '+rack:tire||rack
 }
 export function restore(a){

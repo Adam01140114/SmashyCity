@@ -76,6 +76,11 @@ export const setWet=k=>{WET=k}
 export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mud:.41,water:.27,snow:.56,ice:.19,lava:.45}
 // Dry road target in m/s. AI cruise speeds and aircraft retain their own tuning.
 export const roadLimit=p=>p.cls==='car'?Math.max(44,44+(p.speed-24)*.47+(p.accel-7)*.12):p.speed
+// Signed bias at road speed, shared with the damage readout.
+export function steeringBias(a){
+ const wheel=a.lostWheel||a.flat
+ return (a.rackDamage||0)*.081+(wheel?(wheel[0]==='L'?-1:1)*(wheel[1]==='F'?.046:.022):0)
+}
 export function move(a,cmd,ground,h=step){
  a.age+=h;a.hit=Math.max(0,a.hit-h)
  let {p}=a,s=Math.sin(a.a),c=Math.cos(a.a),f=a.vx*s+a.vy*c,l=a.vx*c-a.vy*s
@@ -87,7 +92,7 @@ export function move(a,cmd,ground,h=step){
  const driver=(a.who==='player'||a.who==='police')&&(p.cls==='car'||p.cls==='bike')
  const wheel=a.lostWheel||a.flat,bend=a.rackDamage||0
  const frontFlat=wheel?.[1]==='F',rearFlat=wheel?.[1]==='B'
- const pull=(bend*.081+(wheel?(wheel[0]==='L'?-1:1)*(frontFlat?.046:.022):0))*clamp(Math.abs(f)/12,0,1)
+ const pull=steeringBias(a)*clamp(Math.abs(f)/12,0,1)
  const rubber=driver?tires[a.model]||tires.sedan:null
  const top=driver?roadLimit(p):p.speed
  const tune=driver?profile(p):null

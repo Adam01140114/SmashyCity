@@ -135,7 +135,9 @@ export class Getaway{
   const w=walker(2000+q.idx,a.x-c*side,a.y+s*side,a.a,q.ch,q.pal),fl=a.floor||0;w.z=fl
   // (your sprint left from last time on foot, filled up some while you drove: getting in and out doesn't refill it)
   const br=q.breath;if(br){w.stam=Math.min(SPRINT,br.stam+(this.t-br.t)*.5);w.tired=br.tired&&w.stam<SPRINT/4}
-  if(wreck){w.hp=Math.round(w.maxHp*.65);w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=fl+.05;w.vz=4.2;w.down=.8}
+  // Boarding protects the driver, but neither hopping out nor wrecking heals them.
+  w.hp=br?.hp??w.maxHp
+  if(wreck){w.hp=Math.min(w.hp,Math.round(w.maxHp*.65));w.vx=a.vx*.45;w.vy=a.vy*.45;w.z=fl+.05;w.vz=4.2;w.down=.8}
   else if(a.z-fl>=.3){
    // a jump from the air (a helicopter, a plane, a car off a ramp): you fall from where it was, with some of its
    // speed; the landing hurts by how far you fell (walker.js; water breaks your fall). It flies on without you.
@@ -158,7 +160,7 @@ export class Getaway{
   if(was==='traffic'){this.award(60,'Carjacked');if(this.level)this.heat+=2}
   else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
   Object.assign(a,{who:'player',parked:false,goal:null,reverse:0,stuck:0,ctrl:{turn:0,gas:0,brake:0}})
-  if(q.walker)q.breath={stam:q.walker.stam,tired:q.walker.tired,t:this.t}
+  if(q.walker)q.breath={hp:q.walker.hp,stam:q.walker.stam,tired:q.walker.tired,t:this.t}
   a.passUntil=0;q.boarded=this.t;q.car=a;q.walker=null;q.capture=0;a.rider={ch:q.ch,pal:q.pal}
   this.emit('enter',{q,was,cls:a.p.cls})
  }

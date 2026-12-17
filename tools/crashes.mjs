@@ -74,3 +74,12 @@ function debris(blocked){
 }
 debris(true);debris(false)
 console.log({pull:straight.x,corrected:corrected.x,stop,damaged,thirdCar:chain(0)})
+
+// A light strike on the opposite side cannot flip a full bend.
+// Once combined, the label must agree with the direction of travel.
+const bent=Object.assign(sedan(),front)
+impact(g,bent,{x:-1,y:2},100,10)
+assert(bent.rackDamage>0&&bent.rackDamage<1)
+const mixed={flat:'LF',rackDamage:.3}
+assert.match(damageLabel(mixed),/Pulls left/)
+assert(drive(mixed).x<0)

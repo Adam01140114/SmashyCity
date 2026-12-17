@@ -68,3 +68,14 @@ for(const m of units)for(const wet of [0,1])for(const sign of [-1,1])for(const l
 }
 setWet(0)
 console.log({runs,slowGap:slow.gap,fastGap:wide.gap,spin:spin.peak,minSpeed:spin.low,careful:careful.peak})
+
+// Use the cruiser's gearing only on a visible, receding straight.
+const fastCar=car(0,'player','sport',0,36,0,46)
+const cruiser=Object.assign(car(1,'police','patrol',0,0,0,36),{nerve:.85,role:'Lead'})
+const road=Object.assign(Object.create(Traffic.prototype),{g:{
+ t:5,level:1,players:[{car:fastCar}],nearest:()=>fastCar,
+ world:{clear:()=>true,surface:()=> 'road'},cars:[fastCar,cruiser]
+}})
+assert(road.chase(cruiser).speed>44)
+fastCar.vy=-46
+assert(road.chase(cruiser).speed<=cruiser.p.speed)

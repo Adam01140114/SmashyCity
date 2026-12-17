@@ -38,13 +38,20 @@ export function updateHunt(g,cops,h,levels){
    (g.foot||[]).some(f=>f.down<=0&&sees(g,f,p,s.cover))||
    g.cars.some(a=>(a.who==='air'||a.who==='sea')&&a.hp>0&&!s.cover&&Math.hypot(a.x-p.x,a.y-p.y)<64)
   if(seen){
-   if(s.phase==='search')g.emit('dispatch',{text:'Spotted again'})
+   if(s.phase==='search'&&s.announced){
+    g.emit('dispatch',{text:'Spotted again'});s.radioAfter=g.t+4
+   }
    sighting(g,s,p)
   }else if(s.phase==='chase'&&g.t-s.at>1.45){
-   s.phase='search';g.emit('dispatch',{text:'Lose them · Leave the circle or hide'})
+   s.phase='search';s.since=g.t;s.announced=false
   }
  }
  if(s.phase!=='search')return
+ // A momentary obstruction still counts toward escape, but keep the
+ // radio quiet until the search lasts long enough to act on.
+ if(!s.announced&&g.t-s.since>=1&&g.t>=(s.radioAfter||0)){
+  s.announced=true;g.emit('dispatch',{text:'Lose them · Leave the circle or hide'})
+ }
  s.outside=Math.hypot(p.x-s.x,p.y-s.y)>s.radius
  const car=g.players[0].car
  if(car&&s.vehicle!=null&&car.id!==s.vehicle)s.swap=true

@@ -66,7 +66,8 @@ export function policeDrive(g,a,delta,goal,turn,speed,obstructed){
  }
  // A patrol lifts and brakes before turning. From two stars, brake
  // into the turn and use the loaded front tires for a tighter line.
- const corner=Math.max(6,a.p.speed/(1+(level===1?2.65:1.55)*bend))
+ const straight=Math.max(0,goal.speed-a.p.speed)*clamp(1-bend/.18,0,1)
+ const corner=Math.max(6,(a.p.speed+straight)/(1+(level===1?2.65:1.55)*bend))
  const target=Math.min(goal.speed,corner)
  const hard=bend>.88&&a.v>15&&Math.abs(turn)>.74
  if(level>=3&&hard&&now>=(a.nextPivot||0)&&slip<.28){

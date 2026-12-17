@@ -89,7 +89,10 @@ export function impact(g,a,n,hp,deltaV=0){
  if(a.hp>0&&a.p.kind!=='tank'&&Math.abs(end)>.34&&Math.abs(side)>.25){
   const load=deltaV*Math.min(1,Math.abs(side)*1.35)/Math.sqrt(a.p.armor)
   if(end>0&&load>8){
-   a.rackDamage=Math.sign(side)*Math.min(1,Math.abs(a.rackDamage||0)+(load-8)/12)
+   // Opposing knocks push back against the bend. A small hit must
+   // never reverse the entire accumulated offset.
+   const bend=(a.rackDamage||0)+Math.sign(side)*Math.min(1,(load-8)/12)
+   a.rackDamage=clamp(bend,-1,1)
   }
   if(load>=14&&!a.flat)a.flat=a.dent
  }
