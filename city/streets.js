@@ -179,7 +179,7 @@ export class Streets {
       for(let k=0;k<4;k++)this.box(x,y,z+k*.38,.45+k*.6,.45+k*.6,.3,k%2?0xfff8cd:0xff9f21,t*.85)
      }
     }
-    if(g.tour?.id==="north"||g.tour?.id==="pass"||g.tour?.id==="valley"||g.tour?.id==="wild"){
+    if(g.tour?.id==="starfall"||g.tour?.id==="north"||g.tour?.id==="pass"||g.tour?.id==="valley"||g.tour?.id==="wild"){
       const {x,y}=g.tour.views[g.tour.i],h=Math.abs(y-648)<48?34:ground(seed,x,y)
       if(Math.hypot(x-focus.x,y-focus.y)<140)for(let k=0;k<4;k++)
        this.box(x,y,h+4+k*.35+Math.sin(t*3)*.18,.44+k*.49,.44+k*.49,.29,k%2?0xfff3cb:0xffa92b,t)

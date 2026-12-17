@@ -49,7 +49,7 @@ export class Nav{
   const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
   // The forest trail and the switchbacks are off the street grid.
   const trip=g.tour,stop=trip?.views[trip.i]
-  if(trip?.id==='north'&&stop&&T.label===stop.name&&body.y>=428){
+  if((trip?.id==='starfall'||trip?.id==='north')&&stop&&T.label===stop.name&&body.y>=428){
    const line=[[body.x,body.y]],dir=Math.sign(stop.y-body.y)
    for(let y=body.y+dir*4;dir*(stop.y-y)>2;y+=dir*4)line.push([(y>864?northCoast.line:passLine)(g.seed,y),y])
    line.push([stop.x,stop.y]);this.route=line;this.left=0

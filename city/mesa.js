@@ -1,0 +1,138 @@
+// Beyond Windward Downs. The ridge road and the lower bypass share
+// their centre lines with the paint, tire contact, traffic and GPS.
+import {mix} from './region.js'
+export const start=2016,end=3168
+const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)}
+const windowed=(y,a,b,w)=>smooth((y-a)/w)*smooth((b-y)/w)
+export const name=j=>j<50?'Peach Hollow':j<58?'Vermilion Narrows':'Starfall Basin'
+export function line(seed,y){
+ const p=seed%97*.064
+ return windowed(y,start,end,145)*(12*Math.sin(y/77+p)+
+  windowed(y,2300,2840,130)*(23*Math.sin(y/42+p)+6*Math.cos(y/25-p)))
+}
+export const bypass=(seed,y)=>line(seed,y)+windowed(y,2240,2960,207)*(88+9*Math.sin(y/63+seed%11))
+export const distance=(seed,x,y)=>Math.min(Math.abs(x-line(seed,y)),Math.abs(x-bypass(seed,y)))
+const edge=(x,y)=>Math.min(y-start,end-y,288-Math.abs(x))
+export function height(seed,x,y,base){
+ const u=x-line(seed,y),d=distance(seed,x,y)
+ const rise=windowed(y,2220,3010,368),cliffs=windowed(y,2350,2830,95)
+ const low=smooth(u/85)*windowed(y,2340,2870,170)
+ const road=12+rise*(49-27*low)+3*Math.sin(y/81+seed%7)*windowed(y,start,end,138)
+ const relief=(9+cliffs*(30+12*Math.sin(y/20+x/17))+7*Math.cos(x/25+y/34))*smooth((d-10)/42)
+ const blend=smooth((288-Math.abs(x))/90)*smooth((y-start)/75)*smooth((end-y)/125)
+ return base+(road+relief-base)*blend
+}
+export function surface(seed,x,y){
+ if(edge(x,y)<6.6||Math.abs(x-line(seed,y))<6.6||Math.abs(x-bypass(seed,y))<5.3)return 'road'
+ if(y<2400)return 'grass'
+ return y<2784?'gravel':'stone'
+}
+export function block(seed,i,j){
+ const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
+ const map=j<50?'#a2b568':j<58?'#c37249':'#c4aaca'
+ const b={x,y,i,j,id,items,zone:name(j),north:true,rural:true,pass:seed,key:'mesa'+seed+'/'+id,map,radar:map,over:{lines,rb:[],sig:id}}
+ function path(fn,w){
+  const pts=Array.from({length:25},(_,k)=>[fn(seed,y+3*k-12)-x,3*k-12])
+  if(pts.some(([u])=>u>=-12&&u<=60))lines.push({pts,w,scenic:true})
+ }
+ if(y>=2208&&y<2976)path(bypass,10.6)
+ path(line,13.2)
+ if(i===-6||i===5){const u=i===5?48:0;lines.push({pts:[[u,0],[u,48]],w:13.2})}
+ if(j===42||j===65){const v=j===42?0:48;lines.push({pts:[[0,v],[48,v]],w:13.2})}
+ function add(type,u,v,w,l,h,mat,style,extra={}){
+  if(u<x||u>=x+48||v<y||v>=y+48)return
+  items.push({type,x:u,y:v,w,l,h,mat,block:!!mat,owner:id,id:id+'/m'+items.length,style,...extra})
+ }
+ // Small pull-offs with collectible vehicles, kept clear of rocks and trees.
+ const stops=[[2176,'finch'],[2430,'dune'],[2760,'sable'],[3016,'arrow']]
+ for(const [v,model] of stops){
+  const u=line(seed,v)-11
+  add('vehicle',u,v,2,5,1,null,0,{model,dir:Math.atan2(line(seed,v+2)-line(seed,v),2)})
+  add('mesaSign',u-4,v+5,1,1,4,'wood',j)
+ }
+ for(let k=0;k<24;k++){
+  const n=mix(seed^k,i,j),u=x+3+n%42,v=y+3+(n>>>9)%42,d=distance(seed,u,v)
+  if(edge(u,v)<12||d<12||d>135&&k>3||items.some(o=>Math.hypot(u-o.x,v-o.y)<7))continue
+  if(stops.some(([Y])=>Math.abs(v-Y)<14&&Math.abs(u-line(seed,Y)+11)<16))continue
+  if(j<50){
+   if(n%9===0&&d>26)add('barn',u,v,8,8,7,'stone',n%4)
+   else add('bloom',u,v,1,1,4+n%4,'wood',n%5)
+  }else if(j<58){
+   if(d>17)add('mesaRock',u,v,6,6,7+n%27,'stone',n%6)
+   else if(n%3===0)add('cactus',u,v,1,1,3+n%3,'wood',n%3)
+  }else if(n%5===0&&d>20)add('crystal',u,v,3,3,3+n%8,'stone',n%5)
+  else if(k<4)add('boulder',u,v,2,2,1+n%3,'stone',n%5)
+ }
+ if(j>=58&&j<65&&i===(j%2?-2:1)){
+  const u=x+24,v=y+22
+  if(distance(seed,u,v)>21&&!items.some(o=>Math.hypot(o.x-u,o.y-v)<9))
+   add('dish',u,v,6,6,13,'stone',j)
+ }
+ return b
+}
+export function paint(c,b){
+ const {x,y,pass:seed}=b
+ for(let v=0;v<48;v+=3)for(let u=0;u<48;u+=3){
+  const n=mix(seed,x+u,y+v),z=y+v+Math.sin((x+u)/24)*10+n%9
+  c.fillStyle=z<2400?'#98ac58':z<2784?'#cc855a':'#c2b3ca'
+  c.fillRect(u,v,3.05,3.05)
+  c.fillStyle=n%2?'#ffedaf19':'#582c4a11';c.fillRect(u,v,3,3)
+  if(n%3===0){c.fillStyle=z<2400?'#ffe0da':'#fff1ca';c.fillRect(u,v,.41,.21)}
+ }
+ c.lineJoin='round'
+ for(const {pts,w} of b.over.lines){
+  c.beginPath();for(const [u,v] of pts)c.lineTo(u,v)
+  for(const [width,col] of [[w+1.6,'#aa927b'],[w,'#454350'],[w-1,'#fff4dc'],[w-1.36,'#555363'],[.45,'#ffc755'],[.15,'#555363']]){
+   c.strokeStyle=col;c.lineWidth=width;c.stroke()
+  }
+ }
+}
+export function prop(m,o){
+ const B=m.box.bind(m),h=o.h,s=o.style,ink='#303048'
+ switch(o.type){
+ case 'bloom':
+  B(0,0,-.4,.75,.75,h*.65,'#684645')
+  for(let k=-1;k<=1;k++)B(k*1.36,k*.64,h*.45+(k?0:1),3.3,3.4,h*.44,['#f6909d','#ffbfbe','#ffd6ce','#f8b1cb','#f37f99'][(s+k+5)%5])
+  break
+ case 'barn':
+  B(0,0,-1,8,8,6,'#ae4540')
+  for(let k=0;k<4;k++)B(0,0,5+k*.72,9-k*2,9,.76,'#3c4252')
+  for(const d of [-1,1]){
+   B(0,d*4.04,0,4,.14,4,'#f6dfae');B(0,d*4.15,0,3.6,.1,3.8,'#703538')
+   B(0,d*4.17,0,.13,.14,3.8,'#f6dfae')
+  }
+  break
+ case 'mesaRock':
+  B(0,0,-22,7.8,7.8,22,'#813b38')
+  for(let k=0;k<7;k++)B(.5*Math.sin(s+k),0,h*k/7-1,8-k*.63,8-k*.57,h/7+1,['#813b38','#b55339','#de8250','#bb6040','#e59860','#a9543d','#ffc080'][k])
+  break
+ case 'crystal':
+  for(let k=-1;k<=1;k++)B(k*1.2,k*.7,-.4,1.4,1.6,k?h*.6:h,k?'#9375b5':'#d8effc')
+  break
+ case 'dish':
+  B(0,0,-1,6,6,2,ink);B(0,0,1,2,2,7,'#da8867')
+  for(let k=0;k<5;k++)B(0,0,8+k*.68,3+k*2,3+k*2,.7,k%2?'#b5c3d7':'#ecf4ff')
+  B(0,0,11,.24,.24,3,ink);B(0,0,14,.72,.72,.44,'#ff7459')
+  break
+ case 'mesaSign':
+  B(0,0,0,.25,.25,4,ink);B(0,0,2.4,3,.35,2,'#126d86')
+  for(const d of [-1,1])B(d*.84,0,2.8,.26,.42,.63,'#fffada')
+  B(0,0,3,2.2,.42,.58,'#fffada')
+  break
+ default:return false
+ }
+ return true
+}
+export function life(s,g,b,G,d){
+ if(d>95||s.count>3850||s.sky.reduce)return
+ const t=g.t
+ for(const o of b.items){
+  if(o.type==='bloom'&&o.style===2){
+   for(let k=0;k<3;k++){
+    const f=(t*.31+k/3+o.x*.1%1+1)%1
+    s.box(o.x+Math.sin(t+k)*1.7+f*4,o.y+Math.cos(t+k),G(g.seed,o.x,o.y)+o.h*(1-f),.18,.13,.08,0xffd9dc,t+k)
+   }
+  }
+  if(o.type==='dish'&&Math.sin(t*4+o.y)>.4)s.box(o.x,o.y,G(g.seed,o.x,o.y)+14.6,.56,.56,.55,0xff3927)
+ }
+}

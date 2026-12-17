@@ -4,6 +4,10 @@ import {smooth,clamp} from '../drive.js'
 // power-on rotation, lateral recovery, suspension travel.
 const spec=(drive,rear,launch,edge,yaw,bite,travel)=>({drive,rear,launch,edge,yaw,bite,travel})
 export const tires={
+ finch:spec('FWD',0,.88,13,.87,1.16,.94),
+ dune:spec('4WD',.61,1.07,11,.99,1.04,1.41),
+ sable:spec('RWD',1,.72,8,1.24,.89,1.16),
+ arrow:spec('AWD',.69,1.11,14,.98,1.13,.71),
  sport:spec('RWD',1,.92,10,1.06,1,1),
  mini:spec('FWD',0,.83,14,.80,1.19,.91),
  pickup:spec('RWD',1,.79,8,1.12,.97,1.08),

@@ -16,9 +16,9 @@ import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 import {inner,bwRoad,X0,X1,Y0,Y1} from './breakwater.js'
-const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate']
-const specials=['hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','nova']
-export const streetModel=u=>u<.92?trafficModels[Math.floor(u/.92*trafficModels.length)]:specials[Math.floor((u-.92)*125)]
+const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate','finch','dune','sable']
+const specials=['hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','nova','arrow']
+export const streetModel=u=>u<.92?trafficModels[Math.floor(u/.92*trafficModels.length)]:specials[Math.min(specials.length-1,Math.floor((u-.92)/.08*specials.length))]
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
 function junctionGoal(seed,n,dx=0,dy=0){
  const [x,y]=project(seed,n.x+B*dx,n.y+B*dy)
@@ -75,14 +75,14 @@ export class Traffic{
   if(!kind&&r()<(p.deck?.w>=14?.76:.3)){const v=this.onDeck(p);if(v)return v}
   // (down on the coast - breakwater.js: on its road, there being no others)
   if(!kind&&p.x>X0-60&&p.x<X1+60&&p.y>Y0&&p.y<Y1+60&&r()<.75){const v=this.onCoast(p);if(v)return v}
-  for(let j=0;j<16;j++){
+  for(let j=0;j<(kind&&g.inView?28:16);j++){
    let a=p.a+(kind&&j<7?(r()-.5)*1.8:r()*6.283),rad=g.t===0?65+r()*24:kind?96+r()*36:125+r()*46
    let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
    let dir=across?(x>p.x?3:1):(y>p.y?2:0)
    if(!kind&&r()<.28)dir=(dir+2)%4
    const [dx,dy]=dirs[dir]
    if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
-   if(y>876&&y<2004&&Math.abs(x)<265){
+   if(y>876&&y<3156&&Math.abs(x)<265){
     if(across)continue
     x=northCoast.line(g.seed,y)+dy*2.7
    }
@@ -95,8 +95,9 @@ export class Traffic{
    ;[x,y]=project(g.seed,x,y)
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
+   if(kind&&g.inView?.(x,y,0))continue
    const k=kind||streetModel(r())
-   const yaw=y>876&&y<2004&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
+   const yaw=y>876&&y<3156&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
    let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v
   }
@@ -112,8 +113,9 @@ export class Traffic{
    if(kind)d=Y?Math.sign(p.y-(o.y+along))||1:Math.sign(p.x-(o.x+along))||1
    const lane=o.sky?skyX(w.seed,o.y+along)+d*3.3:Y?o.x+d*(r()<.5?2.1:5.7):o.y+(o.shiftY||0)*along/o.w-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
    const z=deckAt(o,x,y)-groundAt(w.seed,x,y),k=kind||['mini','pickup','sedan','van','sport','bolt','nova','rocket'][~~(r()*8)]
-   if(z<.5||g.bodies.some(b=>Math.hypot(x-b.x,y-b.y)<(g.t===0?60:kind?90:110))||g.cars.some(a=>Math.hypot(a.x-x,a.y-y)<10&&Math.abs(a.z-z)<2))continue
+   if(z<.5||kind&&g.inView?.(x,y,z)||g.bodies.some(b=>Math.hypot(x-b.x,y-b.y)<(g.t===0?60:kind?90:110))||g.cars.some(a=>Math.hypot(a.x-x,a.y-y)<10&&Math.abs(a.z-z)<2))continue
    const a=this.add(k,x,y,Y?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2),kind?18:14,kind?null:colors[~~(r()*colors.length)])
+   if(!a)continue
    a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane,sky:o.sky,sound:o.sound,low:o.low}
    return a
   }
@@ -142,7 +144,7 @@ export class Traffic{
   a.next=a.dir;a.planned=false
  }
  civil(a){
-  if(a.y>864&&a.y<2016&&Math.abs(a.x-northCoast.line(this.g.seed,a.y))<15){
+  if(a.y>864&&a.y<3168&&Math.abs(a.x-northCoast.line(this.g.seed,a.y))<15){
    const dir=a.northDir??=Math.cos(a.a)>=0?1:-1,y=a.y+dir*8
    a.state='Cruising';a.pass=null
    return {x:northCoast.line(this.g.seed,y)+dir*2.7,y,speed:Math.min(14,a.preferred)}
@@ -474,7 +476,7 @@ export class Traffic{
    // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
    // (police helicopters come and go by themselves: city/air.js sets a.remove)
    // (and anything shot down that's still coming down: it crashes, it doesn't vanish in mid-air - city/air.js)
-   const keep=a=>a.remove?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?162:198)&&a.wet<1.5
+   const keep=a=>a.remove?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):198)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()

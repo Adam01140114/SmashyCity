@@ -657,7 +657,7 @@ void main(){
    const x=x0+k*C,y=y0+a*C,i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),u=x-i*CHUNK,v=y-j*CHUNK,edge=Math.min(u,v,CHUNK-u,CHUNK-v)<7
    const range=inRange(i,j),north=northCoast.north(i,j)
    pos.push(x,H(a,k)-(north?12:range?9:1.5),-y)
-   c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':H(a,k)>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':'#a7a259'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':H(a,k)>127?'#dbe8ec':H(a,k)>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
+   c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':H(a,k)>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':y<2016?'#a7a259':y<2400?'#98ac58':y<2784?'#cc855a':'#c2b3ca'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':H(a,k)>127?'#dbe8ec':H(a,k)>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
    const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    col.push(c.r*lit,c.g*lit,c.b*lit)
   }

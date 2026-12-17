@@ -1,5 +1,6 @@
 import {diag} from './roads.js'
 import {roadDistance,lattice,logical} from './alignment.js'
+import * as mesa from './mesa.js'
 import * as northCoast from './scenic.js'
 import {relief as divideHeight} from './divide.js'
 import {valleyHeight} from './earth.js'
@@ -151,10 +152,16 @@ export function height(seed,x,y){
  let h=(y>892&&y<1988&&Math.abs(x)<234)?0:baseHeight(seed,x,y)
  if(y>=820&&y<=864&&Math.abs(x)<105)
   h+=(12-h)*smooth(820,858,y)*smooth(105,48,Math.abs(x))
+ if(y>=1920&&y<=2112&&Math.abs(x)<240)
+  h+=(12-h)*smooth(1920,2000,y)*smooth(2112,2032,y)*smooth(240,140,Math.abs(x))
+ if(y>=2016&&y<mesa.end&&Math.abs(x)<288){
+  const d=mesa.distance(seed,x,y)
+  return mesa.height(seed,x,y,h)+roadSurface(seed^0x731,TERRAIN.city,x,y,d,smooth(2016,2050,y)*smooth(mesa.end,mesa.end-34,y)*smooth(14,6.6,d))
+ }
  if(y>864&&y<2016&&Math.abs(x)<288){
   if(!northEnds.has(seed)){
    if(northEnds.size>64)northEnds.clear()
-   northEnds.set(seed,[12,baseHeight(seed,0,2016)])
+   northEnds.set(seed,[12,12])
   }
   const [a,b]=northEnds.get(seed)
   const d=Math.abs(x-northCoast.line(seed,y))

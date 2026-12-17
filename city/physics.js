@@ -5,6 +5,10 @@ export {smooth,clamp}
 export const step=1/120, tau=Math.PI*2, distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export function rng(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
 const types={
+ finch:['Finch RS',1.79,3.54,.88,39,16.4,23,3.45,10.2,.73,1,'#ffbf32','Hillclimb hatch'],
+ dune:['Jackal',2.35,4.55,1.78,38,15.2,19,2.55,8.6,1.35,1.36,'#de5a32','Desert raid'],
+ sable:['Sable V8',2.16,5.18,1.83,45,17,20,2.3,7.7,.45,1.1,'#69365c','Tail happy coupe'],
+ arrow:['Arrow LM',2.12,4.59,1.31,53,20.5,26,2.68,11.7,.35,.92,'#19bfb4','Endurance racer'],
 summit:['Summit',2.35,4.74,2.12,36,12,21,2.46,9.7,1,1.4,'#769344','Expedition SUV'],
 bolt:['Bolt',1.93,3.52,.88,39,16,23,3.35,11,.6,.95,'#21d3df','Hot hatch'],
 tidal:['Tidal',2.36,5.2,2.45,33,11,19,2.21,9,.83,1.4,'#ff835c','Surf camper'],
@@ -48,8 +52,8 @@ copboat:['Harbor Patrol',2.4,6,1.8,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
-export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','summit','bolt','tidal','rocket','estate','nova','taxi','bus','patrol','ranger','chase','armor','titan','disco','tank'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
-const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={summit:'suv',bolt:'mini',tidal:'van',rocket:'muscle',estate:'suv',nova:'sport',wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
+export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','summit','bolt','tidal','rocket','estate','nova','taxi','bus','patrol','ranger','chase','armor','titan','disco','tank','finch','dune','sable','arrow'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
+const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={finch:'mini',dune:'pickup',sable:'muscle',arrow:'sport',summit:'suv',bolt:'mini',tidal:'van',rocket:'muscle',estate:'suv',nova:'sport',wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
   autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(units.includes(id)||id==='taxi'||id==='bus'?label:id)}
 // How each kind of car handles (driving.md: "give each car a reason to exist"), on top of its numbers above:

@@ -148,6 +148,43 @@ export class Model{
    }else if(a.model==='estate')B(0,cy,roofZ+.14,w*.56,2.35,.32,'#e8eff9')
    else for(let j=-2;j<=2;j++)B(j*.34,cy+1.28,roofZ+.12,.27,.18,.24,'#ffe992')
   }
+  if(a.model==='finch'){
+   B(0,cy,roofZ,.85,length,.055,'#faf6d9')
+   for(let i=-1;i<=1;i++)B(i*.37,l*.5,base+.34,.3,.16,.28,'#fff1aa')
+   for(const s of [-1,1])B(s*w*.51,0,base+.14,.07,l*.73,.17,'#213b50')
+   B(0,cy-length*.51,roofZ,w*.89,.32,.09,ink)
+  }
+  if(a.model==='dune'){
+   for(const s of [-1,1]){
+    B(s*w*.35,-.84,top,.1,1.8,.12,ink)
+    B(s*w*.35,-.23,top,.12,.16,cab+.24,ink)
+    B(s*w*.51,0,base,.12,l*.52,.16,'#555668')
+    B(s*.49,-1.37,top+.07,.88,.88,.27,ink)
+    B(s*.49,-1.37,top+.34,.46,.46,.05,'#a3aab0')
+   }
+   B(0,cy,roofZ,1.88,.19,.21,ink)
+   for(let i=-3;i<=3;i++)B(i*.25,cy+.1,roofZ+.04,.2,.06,.13,'#ffdf95')
+  }
+  if(a.model==='sable'){
+   B(0,cy,roofZ,w*.79,length*.98,.05,'#efe0c5')
+   for(const s of [-1,1]){
+    B(s*w*.51,0,top-.13,.08,l*.94,.055,'#f5cc8b')
+    B(s*w*.44,-l*.39,top,.13,.91,.19,col)
+    B(s*.64,-l*.5,base-.1,.29,.2,.16,'#b5b9bf')
+   }
+   B(0,l*.34,top,.65,.71,.15,ink)
+  }
+  if(a.model==='arrow'){
+   for(const s of [-1,1]){
+    B(s*.67,-l*.408,top,.08,.23,.54,ink)
+    B(s*w*.52,-l*.41,top+.43,.07,.52,.28,'#ff6735')
+    B(s*w*.49,0,base,.18,2.95,.23,ink)
+   }
+   B(0,-l*.41,top+.54,w*1.07,.42,.09,ink)
+   B(0,cy,roofZ,.38,length,.06,'#fff7e3')
+   B(0,l*.37,top,.38,.95,.05,'#fff7e3')
+   B(0,l*.49,base-.09,w*1.06,.39,.1,ink)
+  }
   if(a.model==='rocket'){
    B(0,l*.34,top,.77,.93,.44,'#a7b3bf')
    for(const side of [-1,1])B(side*.21,l*.44,top+.18,.3,.12,.18,ink)

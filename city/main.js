@@ -402,7 +402,7 @@ function dispatch(){
  button('Midnight Series','Neon Loop and Rainline',()=>toggleSeries(g))
  ;['Juno','Volt','Yuki'].forEach((name,i)=>button(name+' · '+c[name]+' wins · $'+([45,60,100][i]+15*Math.min(c[name],4)),['Switchback Club','Overdrive','Cloudcap Drop'][i],()=>toggleUnderground(g,i,c[name])))
  group('Scenic drives')
- const routes={north:'Cedar Pass to Port Luma',wild:'Redwoods and Mirror Lake',valley:'River valley',pass:'Mountain pass to the coast',trip:'Across the region',alpine:'Mountain summits'}
+ const routes={starfall:'$350 · Beyond Windward Downs through the orchards and red cliffs to the radio array',north:'Cedar Pass to Port Luma',wild:'Redwoods and Mirror Lake',valley:'River valley',pass:'Mountain pass to the coast',trip:'Across the region',alpine:'Mountain summits'}
  for(const route of TOURS)if(routes[route.id]||route.id==='coast')button(route.name,routes[route.id]||'Breakwater at sunset',()=>scenicDrive(route.id))
  group('City stops')
  {
@@ -1197,6 +1197,15 @@ function frame(now){
   sky.air=atmosphere(sky,region,third.st?.air)
   sky.reduce=prefs.reduce;sky.graphics=city.quality<=.7?'low':prefs.graphics
   g.hour=sky.hour;g.night=sky.night;if(prefs.reduce)sky.flash=0;third.atmos(sky);setWet(sky.rain)}
+ // Test reinforcements against every local viewport, including the
+ // actual lagged chase or on-foot camera. Leave room for a whole truck.
+ g.inView=(x,y,z)=>vs.some(v=>{
+  const i=v.i||0
+  if(solid.includes(v)||behind&&v.q.car&&!v.q.out)
+   return !!third.project(i,x,y,z+1)
+  const c=city.cams[i]
+  return c?.s&&Math.hypot(x-c.x,y-c.y)<Math.hypot(v.w,v.h)/(2*c.s*city.k)+9
+ })
  // Clear additive lights once even when every viewport is on foot.
  if(r3||solid.length){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
