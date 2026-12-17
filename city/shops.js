@@ -1,3 +1,4 @@
+import {ground} from './terrain.js'
 import {mix,tutorial} from './region.js'
 
 // Names, hours, window merchandise and awning colours travel together.
@@ -45,6 +46,24 @@ export function shutter(o,h){
  if(!openAt(o,h))return 1
  return Math.max(0,1-8*Math.min((h-start+24)%24,(end-h+24)%24))
 }
+// A customer crosses the threshold, browses behind the glass, then leaves
+// with a bag. On the running clock reserve room for the exit before closing.
+export function visit(o,h,t){
+ if(!openAt(o,h))return
+ const id=mix(8327,Math.round(o.x),Math.round(o.y))
+ const day=(16+t/40)%24,live=Math.abs(day-h)<.02&&o.shop.end!==24
+ const elapsed=live?((h-o.shop.start+24)%24)*40-5:t+id%23
+ if(elapsed<0)return
+ const period=19+id%8,cycle=Math.floor(elapsed/period),time=elapsed%period
+ if(live&&((o.shop.end-h+24)%24)*40+time<21)return
+ if(time>=16)return
+ const out=time>=8,u=out?16-time:time
+ const side=o.shop.trim%2?1:-1
+ const x=side*Math.max(0,5-u)*1.16
+ const y=-2.94+Math.min(1,u/5)*1.46+Math.max(0,u-5)*1.43
+ return {id:id+cycle,x,y,out,axis:u>=5?1:0,pace:(out?-1:1)*(u>=5?1:-side),
+  slide:Math.max(0,Math.min(1,(u-5.08)*2.7,(7.42-u)*2.7))}
+}
 export const bases=new WeakMap()
 export function shopLife(s,g,b){
  for(const o of b.items){
@@ -62,6 +81,28 @@ export function shopLife(s,g,b){
   const on=openAt(o,g.hour)
   s.box(o.x,y-.14,base+2.44,1.24,.12,.49,0x162534)
   s.box(o.x,y-.22,base+2.44,.95,.05,.16,on?0x67ffc5:0xff664e)
+  if(on){
+   const front=y+.42,near=Math.hypot(o.x-s.focus.x,front-s.focus.y)<65
+   const v=near&&!s.sky.reduce?visit(o,g.hour,g.t):null
+   const slide=v?.slide||0
+   for(const side of [-1,1]){
+    const x=o.x+side*(.53+slide*.83)
+    s.box(x,front-.08,base+1.49,1.06,.13,2.38,0x31526e)
+    s.box(x,front-.16,base+1.65,.91,.05,1.64,0x5987a0)
+    s.box(x-side*.35,front-.22,base+1.29,.07,.09,.46,0xffd688)
+   }
+   if(v){
+    const x=o.x+v.x,fy=front+v.y
+    const lift=Math.max(0,Math.min(1,v.y+1))*(base+.4-ground(g.seed,x,fy))
+    const fear=s.person(g,x,fy,g.t*.18,v.id,v.pace,v.axis,lift,0,v.y>-.45)
+    if(v.out){
+     const bx=x+(fear?.dx||0)+(v.axis?.36:0),by=fy+(fear?.dy||0)-(v.axis?0:.34)
+     const z=ground(g.seed,bx,by)+lift
+     s.box(bx,by,z+.46,.34,.29,.41,0xffc36e)
+     s.box(bx,by,z+.69,.19,.1,.12,0xe4cb99)
+    }
+   }
+  }
   if(on)for(const d of [-1,1])box(d*o.w*.29,3.14,o.w*.32,.21,.09,0xffe8a5)
  }
 }

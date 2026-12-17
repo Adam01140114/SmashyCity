@@ -1,3 +1,4 @@
+import {cry} from './reactions.js'
 import {runs} from './errands.js'
 import {openAt,closedText} from './shops.js'
 import {handlingLabel,tires} from './tires.js'
@@ -319,6 +320,7 @@ function events(kind,d){
  if(kind==='record'&&net.role!=='guest'){prefs.stats.roads=g.roads;prefs.updated=Date.now();save()}
  if(!audio.live||!audio.ctx)return
  try{
+  if(kind==='startle')cry(audio,d,stereo(d.dx,d.dy,listenerHeading(mine())))
   if(kind==='flyby'&&d.dy!=null)d={...d,pan:stereo(d.dx,d.dy,listenerHeading(mine()))}
   if(['hit','shift','flyby'].includes(kind))audio.fx(kind,d)
   if(kind==='coin'){note(880,.12,.112);note(1320,.19,.117,.06)}

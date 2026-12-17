@@ -418,6 +418,10 @@ export class Model{
      let pos=(i-(count-1)/2)*width,z=j*3.34+.74
      if(t==='depot'){face(pos,.42,width-.1,4.1,.22,'#879ab0');for(let k=1;k<7;k++)face(pos,.47+k*.55,width-.13,.1,.08,'#637888',.13);continue}
      let door=i===2&&!j
+     if(open&&!side&&door&&o.shop){
+      face(pos,2.65,width,.52,.18,ink)
+      continue
+     }
      if(open&&!side&&!door){
       face(pos-width*.5,.38,.09,2.79,.14,'#303e50')
       face(pos,2.92,width,.12,.16,'#ffeec3')

@@ -192,6 +192,7 @@ export function cityLife(s,g,b,G,d,n){
   s.box(u,v,h+2.04,.41,.35,.43,0xb77751)
   s.box(u,v,h+2.27,.45,.39,.12,0x493b37)
  }
+ if(shop.shop)return
  // Leave the curb, pause at the entrance, then return to the sidewalk.
  const cycle=(t+n%25)%25,progress=Math.min(1,cycle/8,(25-cycle)/8)
  const x=shop.x+(1-progress)*(shop.x-b.x<24?12:-12)

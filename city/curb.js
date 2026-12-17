@@ -81,24 +81,29 @@ export function sidewalks(s,g,b,d){
  const clear=(x,y)=>free(b,x,y,.46,.46,.05)
  for(const end of [0,1]){
   const I=b.i+end,J=b.j+end
-  const wait=signal(g.seed,I,J)&&light(I,J,0,t)!=='green'
+  const lit=signal(g.seed,I,J),wait=lit&&light(I,J,0,t)!=='green'
   const size=late?1:wait?4:rush?2+(n+end)%2:1+(n+end)%2
   for(let i=0;i<size;i++){
    const q=mix(n,i,end),a=8.35+(i%2)*.89,bend=8.1+Math.floor(i/2)*1.04+.15*Math.sin(t+q)
    const [x,y]=spot(end?48-a:a,end?48-bend:bend)
-   if(clear(x,y))s.person(g,x,y,t*.12+q%13,q,end?.05:-.05,1)
+   if(!clear(x,y))continue
+   if(!i&&lit&&!s.sky.reduce&&g.cars){
+    const walk=signalWalk(g,b,I,J,end,x,y,q)
+    s.person(g,walk.x,walk.y,t*.21+q%13,q,walk.pace,1)
+   }else s.person(g,x,y,t*.12+q%13,q,end?.05:-.05,1)
   }
  }
  if(d>64||late)return
  // Walk the outside pavement, pausing to turn back at the junction.
  const u=(t*1.32+n%52)%52,dir=u<26?1:-1,v=11+Math.min(u,52-u)
  const lane=n%2?8.05:39.95
- const [x,y]=spot(lane,v)
+ let [x,y]=spot(lane,v)
  if(!clear(x,y))return
- s.person(g,x,y,t*.19,n,dir,1)
+ const fear=s.person(g,x,y,t*.19,n,dir,1)
  if(n%3===0||!s.box)return
- const [dx,dy]=spot(lane+(n%2?.83:-.83),v+dir*1.17)
+ let [dx,dy]=spot(lane+(n%2?.83:-.83),v+dir*1.17)
  if(!clear(dx,dy))return
+ if(fear){x+=fear.dx;y+=fear.dy;dx+=fear.dx;dy+=fear.dy}
  const z=ground(g.seed,dx,dy),coat=n%5?0xba733e:0x453537
  const part=(a,b,h,w,l,k,c)=>s.box(dx+a,dy+dir*b,z+h,w,l,k,c)
  part(0,0,.39,.34,.67,.32,coat)
@@ -117,6 +122,26 @@ export function sidewalks(s,g,b,d){
   s.box(x+(dx-x)*f,y+(dy+dir*.23-y)*f,(gz+.78)*(1-f)+(z+.49)*f-.11*Math.sin(f*Math.PI),.09,.16,.045,0x533736)
  }
 }
+// Only start on a fresh green parallel to the walk, and wait a cycle
+// if a turning vehicle or red-light runner still occupies the crossing.
+const crossings=new WeakMap()
+export function signalWalk(g,b,I,J,end,x,y,q){
+ let pair=crossings.get(b)
+ if(!pair){pair=[];crossings.set(b,pair)}
+ const p=pair[end]??={far:false}
+ const sign=end?1:-1
+ const pos=k=>b.aligned?project(g.seed,I*48-sign*8.35,J*48-sign*8.1*(1-2*k)):[x,y+sign*16.2*k]
+ const t=g.t
+ if(p.start==null&&light(I,J,0,t)==='green'&&light(I,J,0,t+3.55)==='green'){
+  const [cx,cy]=pos(.5)
+  if(!g.cars.some(a=>!a.deck&&a.z<2&&Math.abs(a.y-cy)<7&&Math.abs(a.x-cx)<3.4+Math.abs(a.vx||0)*.75))p.start=t
+ }
+ const progress=p.start==null?0:Math.min(1,(t-p.start)/4.35)
+ const [u,v]=pos(p.far?1-progress:progress)
+ const pace=sign*(p.far?-1:1)*(progress>0?1.34:.04)
+ if(progress===1){p.far=!p.far;p.start=null}
+ return {x:u,y:v,pace}
+}
 const urban=b=>(occupancy[b.zone]||b.neighborhood)&&!b.secret&&!b.hw&&!b.hw2&&!b.rural
 export function crowds(s,g,b,d){
  const hour=g.hour??13
@@ -129,7 +154,8 @@ export function crowds(s,g,b,d){
    const along=(i-(size-1)*.5)*1.02+.19*Math.sin(phase*2),across=(q%11-5)*.125
    const u=x+(axis?across:along),v=y+(axis?along:across)
    if(!free(b,u,v,.45,.45,.07))continue
-   s.person(g,u,v,phase,q,.11*Math.cos(phase*2),axis)
+   const talk=Math.max(0,Math.sin(t*2.7+(i%2)*Math.PI+key%13))
+   s.person(g,u,v,phase,q,i%2?-.04:.04,axis,0,talk)
   }
  }
  for(const o of b.items){

@@ -77,9 +77,11 @@ function contact(s,g,p,x,y,f,loaded,passenger,ground,leaving){
  const t=s.sky.reduce?0:g.t
  const dx=x-p.cx,dy=y-p.cy,length=Math.hypot(dx,dy)||1
  const r=f*Math.max(0,length-1.85)/length
- const u=p.cx+dx*r,v=p.cy+dy*r,z=ground(g.seed,u,v)
+ let u=p.cx+dx*r,v=p.cy+dy*r
  const pace=(leaving?1:-1)*(f>0?.92:.04)
- s.person(g,u,v,t*.2,p.id,pace,1)
+ const fear=s.person(g,u,v,t*.2,p.id,pace,1)
+ if(fear){u+=fear.dx;v+=fear.dy}
+ const z=ground(g.seed,u,v)
  if(!leaving){
   s.box(u,v-.06,z+1.7,.54,.64,.13,0xffb42c)
   for(let k=0;k<3;k++)s.box(u,v,z+2.2+k*.15+.09*Math.sin(t*4),.17+.24*k,.23,.16,0xffba32)

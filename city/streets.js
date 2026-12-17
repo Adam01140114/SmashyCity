@@ -1,3 +1,4 @@
+import {prepare,react} from './reactions.js'
 import {shopLife} from './shops.js'
 import {crowds,sidewalks} from './curb.js'
 import {signalLights} from './discovery.js'
@@ -114,6 +115,7 @@ export class Streets {
   draw(g,focus,sky){
     this.sky=sky||{};this.focus=focus
     this.count=0
+    prepare(this,g,focus)
     skyScene(this,g,focus)
     // Reuse the street batch for the lamps, including the center brake light.
     for(const a of g.cars){
@@ -352,15 +354,33 @@ export class Streets {
     bwLife(this,g,focus)
     // the road records' start posts (records.js): chequered, each side of the road at both its ends
     for(const [x,y,yaw] of postsNear(seed,focus.x,focus.y)){const z=ground(seed,x,y);for(let k=0;k<6;k++)this.box(x,y,z+k*.4+.2,.3,.3,.4,k%2?0x1b1b22:0xffffff,yaw);this.box(x,y,z+2.55,.5,.5,.18,0xffd23f,yaw)}
+    // A smashed storefront stops generating its queue immediately. Let the
+    // people who were already dodging finish their escape along the street.
+    for(const [id,r] of this.frights){
+      if(r.last===g.t)continue
+      const dt=Math.min(.15,g.t-r.last)
+      r.flight=(r.flight||0)+dt
+      if(r.flight>4.5){this.frights.delete(id);continue}
+      r.last=g.t
+      const side=Math.sign(r.dx)||(id%2?1:-1)
+      const start={x:r.x+r.dx,y:r.y+r.dy}
+      const next={x:start.x+side*dt*3.8,y:start.y}
+      if(g.world.clear(start,next,.28))r.x+=next.x-start.x
+      this.person(g,r.x+r.dx,r.y+r.dy,g.t*.27,id,side*1.35,0,0,0,true)
+    }
     this.mesh.count=this.count
     this.mesh.instanceMatrix.needsUpdate=true
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
   }
-  person(g,x,y,phase,n,pace=Math.cos(phase),axis=0,lift=0){
-    let gap=10
-    for(const a of g.cars)if(a.v>8&&a.z<2&&Math.abs(a.x-x)<10&&Math.abs(a.y-y)<10)gap=Math.min(gap,Math.hypot(a.x-x,a.y-y))
-    const avoid=1.15*Math.max(0,Math.min(1,(10-gap)/6))
-    if(axis)x+=avoid;else y+=avoid
+  person(g,x,y,phase,n,pace=Math.cos(phase),axis=0,lift=0,chat=0,inside=false){
+    const fear=!inside&&lift<1.5&&react(this,g,x,y,n)
+    const arms=fear?fear.arms:0
+    if(fear){
+      x+=fear.dx;y+=fear.dy
+      axis=Math.abs(fear.dy)>Math.abs(fear.dx)?1:0
+      pace=Math.sign(axis?fear.dy:fear.dx)*fear.turn*(fear.run?1.4:.04)
+      phase=g.t*.3+n%11
+    }
     const z=ground(g.seed,x,y)+lift,step=Math.sin(phase*45)*.21*pace
     const shirt=[0xe45061,0x39bbc2,0xefe4ca,0x7363ba,0xffaf2b,0x296381,0xef8a65][n%7]
     const skin=[0xac6747,0xffcf9e,0x8b513a,0xe6a476][(n>>>3)%4]
@@ -372,22 +392,25 @@ export class Streets {
       part(s*step,s*.122,.31,.205,.205,.54,0x293754)
       if(close){
         part(s*step+dir*.055,s*.122,.08,.315,.213,.14,0xf2efda)
-        part(-s*step,s*.317,.96,.19,.16,.37,shirt)
-        part(-s*step*1.22,s*.317,.69,.17,.16,.22,skin)
+        const raise=arms||chat*(s===1?.53:0)
+        part(-s*step,s*(.317+raise*.1),.96+raise*.27,.19,.16,.37,shirt)
+        part(-s*step*1.22+dir*raise*.19,s*(.317+raise*.16),.69+raise*.88,.17,.16,.22,skin)
       }
     }
     part(0,0,.87,.39,.49,.65,shirt)
     part(0,0,1.4,.425,.435,.44,skin)
     part(0,0,1.61,.46,.46,.16,n%3?0x433032:0xd99139)
-    if(!close)return
+    if(!close)return fear
     if(n%4===0)part(dir*.12,0,1.64,.6,.5,.11,shirt)
     if(n%3===0)part(-dir*.245,0,.93,.18,.4,.5,0x34495b)
     if(n%5===1)part(0,.39,.44,.33,.23,.4,0xdba46a)
     for(const side of [-1,1])part(dir*.22,side*.1,1.42,.025,.055,.066,0x242538)
+    if(arms>.2)part(dir*.22,0,1.32,.03,.12,.09,0x582d39)
     if(this.sky.rain>.24){
       part(0,.31,1.44,.035,.035,1.27,0x394457)
       part(0,0,2.01,1.14,1.14,.11,shirt)
       part(0,0,2.11,.76,.76,.13,0xfff3dd)
     }
+    return fear
   }
 }
