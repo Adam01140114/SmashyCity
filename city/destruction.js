@@ -1,3 +1,4 @@
+import {remains} from './aftermath.js'
 import {steeringBias} from './physics.js'
 // Run-local damage. Only lightweight scenery can propagate an impact.
 const fragile=new Set(['fence','crate','glass','stall','hay','cone','barrel','bin','woodpile','sign','banner'])
@@ -54,7 +55,7 @@ export function wreck(g,a,o,n){
  const front=facades.has(o.type)
  if(front){
   if(o.wreck||n.speed*Math.sqrt(a.p.mass)<15||a.z>2)return
-  g.world.update(o,{wreck:true})
+  g.world.update(o,{wreck:true,siteDamage:remains(o,g.t)})
  }else if(!fragile.has(o.type)&&o.type!=='scaffold'){
   if(g.mine(a))smashScore(g,o)
   return
@@ -113,7 +114,7 @@ export function debrisStep(g){
   f.fx.dur=-1
   g.debrisHits.splice(i,1)
   if(!b||!fragile.has(b.type))continue
-  g.world.break(b)
+  g.world.break(b,g.t)
   scatter(g,b,b.x,b.y,f.depth+1,f.mine,f.ux,f.uy,f.speed*.72)
   if(f.mine)g.emit('break')
  }

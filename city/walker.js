@@ -167,7 +167,7 @@ export function shoot(g,w,aim,gun=0){
  }else if(kind==='thing'){
   const o=hit
   if(o.mat&&o.mat!=='stone'&&(o.mobile||['glass','plastic','leaves'].includes(o.mat)||(o.hp??99)<12)){
-   g.world.break(o);g.spray(o.x,o.y,'#cb844f',8,.22);g.smashed++;g.award(10,'Shot it')
+   g.world.break(o,g.t);g.spray(o.x,o.y,'#cb844f',8,.22);g.smashed++;g.award(10,'Shot it')
   }else{g.spray(x1,y1,'#d8d0bc',3,.1);if(o.mat&&o.mat!=='stone')g.world.update(o,{hp:(o.hp??30)-6})}
  }
 }

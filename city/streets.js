@@ -1,3 +1,4 @@
+import {drawSites,footPath} from './aftermath.js'
 import {prepare,react} from './reactions.js'
 import {shopLife} from './shops.js'
 import {crowds,sidewalks} from './curb.js'
@@ -157,6 +158,7 @@ export class Streets {
     incidentArt(this,g,ground)
     emergencyArt(this,g,ground)
     transit(this,g,focus,ground)
+    drawSites(g.world,g.t,focus,(x,y,z,...args)=>this.box(x,y,ground(g.seed,x,y)+z,...args),this.sky.reduce)
     for(const a of g.cars){
       if(a.who!=='traffic'||!(a.nextFare>g.t)||a.v>1||a.stopUntil<=g.t||a.hp<=0||a.deck)continue
       const side=Math.cos(a.a),back=Math.sin(a.a)
@@ -373,6 +375,8 @@ export class Streets {
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
   }
   person(g,x,y,phase,n,pace=Math.cos(phase),axis=0,lift=0,chat=0,inside=false){
+    const detour=!inside&&lift<1.5&&footPath(g.world,x,y,axis)
+    if(detour){x+=detour.dx;y+=detour.dy}
     const fear=!inside&&lift<1.5&&react(this,g,x,y,n)
     const arms=fear?fear.arms:0
     if(fear){
@@ -400,7 +404,7 @@ export class Streets {
     part(0,0,.87,.39,.49,.65,shirt)
     part(0,0,1.4,.425,.435,.44,skin)
     part(0,0,1.61,.46,.46,.16,n%3?0x433032:0xd99139)
-    if(!close)return fear
+    if(!close)return detour||fear
     if(n%4===0)part(dir*.12,0,1.64,.6,.5,.11,shirt)
     if(n%3===0)part(-dir*.245,0,.93,.18,.4,.5,0x34495b)
     if(n%5===1)part(0,.39,.44,.33,.23,.4,0xdba46a)
@@ -411,6 +415,7 @@ export class Streets {
       part(0,0,2.01,1.14,1.14,.11,shirt)
       part(0,0,2.11,.76,.76,.13,0xfff3dd)
     }
-    return fear
+    if(detour&&fear)return {dx:detour.dx+fear.dx,dy:detour.dy+fear.dy}
+    return detour||fear
   }
 }

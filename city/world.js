@@ -1,3 +1,4 @@
+import {remains} from './aftermath.js'
 import {tenants} from './shops.js'
 import {curbside} from './curb.js'
 import {furnish} from './discovery.js'
@@ -659,7 +660,7 @@ function make(seed,i,j){
 }
 const floor=Math.floor
 export class World{
- constructor(seed){this.seed=seed;this.chunks=new Map;this.grid=new Map;this.changes=new Map;this.dirty=[];this.generated=0;this.stream(0,-12)}
+ constructor(seed){this.seed=seed;this.chunks=new Map;this.grid=new Map;this.sites=new Map;this.scars=new Map;this.changes=new Map;this.dirty=[];this.generated=0;this.stream(0,-12)}
  at(x,y){return this.chunks.get(floor(x/B)+','+floor(y/B))}
  place(o,remove=false){
   const pad=Math.abs(o.shiftY||0)/2
@@ -678,14 +679,14 @@ export class World{
   if(this.key===key)return
   this.key=key;[this.i,this.j]=cells[0]
   for(let [k,b] of this.chunks)if(cells.every(([i,j])=>Math.abs(b.i-i)>R||Math.abs(b.j-j)>R)){
-   for(let o of b.items)if(!o.gone)this.place(o,true)
+   for(let o of b.items){if(!o.gone)this.place(o,true);if(o.siteDamage)this.sites.delete(o.id)}
    this.chunks.delete(k)
    if(b.insides)for(const [id,r] of this.insides)if(r.o.owner===b.id)this.insides.delete(id)
   }
   for(const [i,j] of cells)for(let u=i-R;u<=i+R;u++)for(let v=j-R;v<=j+R;v++){
    if(this.chunks.has(u+','+v))continue
    let b=generate(this.seed,u,v);this.generated++;this.chunks.set(b.id,b)
-   for(let o of b.items){Object.assign(o,this.changes.get(o.id));if(!o.gone)this.place(o)}
+   for(let o of b.items){Object.assign(o,this.scars.get(o.id)||this.changes.get(o.id));if(o.siteDamage)this.sites.set(o.id,o.siteDamage);if(!o.gone)this.place(o)}
   }
  }
  near(x,y,r){
@@ -696,12 +697,17 @@ export class World{
   }
   return out
  }
- update(o,patch){
+ update(o,patch,remote=false){
   Object.assign(o,patch);this.changes.set(o.id,{...this.changes.get(o.id),...patch})
-  if(this.dirty&&this.dirty.length<400)this.dirty.push(o.id)     // (online: the host sends what changed, city/net.js)
+  if(o.siteDamage){this.sites.set(o.id,o.siteDamage);this.scars.set(o.id,this.changes.get(o.id))}
+  if(!remote&&this.dirty&&this.dirty.length<400)this.dirty.push(o.id)     // (online: the host sends what changed, city/net.js)
   if(this.changes.size>8192)this.changes.delete(this.changes.keys().next().value)
  }
- break(o){this.place(o,true);this.update(o,{gone:true})}
+ break(o,t=0){
+  this.place(o,true)
+  const siteDamage=remains(o,t)
+  this.update(o,siteDamage?{gone:true,siteDamage}:{gone:true})
+ }
  surface(x,y){
   if(northCoast.north(floor(x/B),floor(y/B)))return northCoast.surface(this.seed,x,y)
   if(valley(floor(x/B),floor(y/B)))return valleySurface(this.seed,x,y)

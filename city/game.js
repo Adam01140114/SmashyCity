@@ -1,3 +1,4 @@
+import {rollOver} from './aftermath.js'
 import {openAt,closedText} from './shops.js'
 import {sideways,policeGearbox} from './pursuit.js'
 import {newHunt,updateHunt} from './escape.js'
@@ -332,10 +333,10 @@ export class Getaway{
   if(fresh){this.contacts++;this.hits.set(key,this.t+.23)}
   if(!o.p&&fresh&&(o.type==='shop'||o.type==='diner'||o.type==='office'))wreck(this,a,o,n)
   if(!o.p&&fresh&&o.mat!=='stone'&&n.speed>1.3){
-   const [mass,max,tint]=materials[o.mat],hp=(o.hp??max)-n.speed*Math.min(3,a.p.mass*1.36)
+   const [mass,max,tint]=materials[o.mat],hp=(o.hp??({signal:23,lamp:24,hydrant:22}[o.type]??max))-n.speed*Math.min(3,a.p.mass*1.36)
    if(hp<=0||o.mobile){
     const j=impulse(a,o,n,mass,true)
-    this.world.break(o)
+    this.world.break(o,this.t)
     wreck(this,a,o,n)
     if(o.type==='pump')boom(this,o.x,o.y,0,.8)     // (a gas pump smashed: it goes up)
     if(o.mobile&&this.loose.length<36)this.loose.push({...o,base:o,byPlayer:this.mine(a),hp,z:0,age:0,vx:-n.nx*j/mass,vy:-n.ny*j/mass,vz:Math.min(5,n.speed*.29)})
@@ -386,7 +387,7 @@ export class Getaway{
     if(o.age<.6&&Math.hypot(o.vx,o.vy)>7)for(let b of this.world.near(o.x,o.y,2)){
      if(!b.block||Math.abs(o.x-b.x)>b.w/2+.3||Math.abs(o.y-b.y)>b.l/2+.3)continue
      if(materials[b.mat][1]<Math.hypot(o.vx,o.vy)*materials[o.mat][0]){
-      this.world.break(b);this.spray(b.x,b.y,materials[b.mat][2],8)
+      this.world.break(b,this.t);this.spray(b.x,b.y,materials[b.mat][2],8)
       if(o.byPlayer)smashScore(this,b,true)
      }
      o.vx*=-.24;o.vy*=-.24;break
@@ -465,7 +466,7 @@ export class Getaway{
    // stunts (PLAN-TERRAIN.md): a jump's air, its length, spins in the air, a clean landing - each scored
    if(a.air>0&&!a.jump)a.jump={x:a.x,y:a.y,a:a.a,turn:0}
    if(a.jump&&a.air>0){const d=Math.atan2(Math.sin(a.a-a.jump.a),Math.cos(a.a-a.jump.a));a.jump.turn+=Math.abs(d);a.jump.a=a.a}
-   if(cls==='car'&&(this.mine(a)||a.who==='police'))ride(a,h,land)
+   if(cls==='car'&&(this.mine(a)||a.who==='police')){rollOver(this,a);ride(a,h,land)}
    if(land&&this.mine(a)){
     this.jumps++;this.award(Math.round(land*215),'Big air');this.shake=.16;this.emit('hit',{force:.19,who:a})
     const j=a.jump,len=j?Math.hypot(a.x-j.x,a.y-j.y):0,spins=j?Math.floor(j.turn/(Math.PI*1.8)):0

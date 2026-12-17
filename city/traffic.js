@@ -308,7 +308,9 @@ export class Traffic{
   const I=Math.round(a.node.x/B),J=Math.round(a.node.y/B),to=(a.node.x-ax)*dx+(a.node.y-ay)*dy
   if(!dx&&through(seed,I,J))speed=Math.max(speed,Math.min(21,a.preferred*1.4))
   if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){
-   const st=light(I,J,a.dir,this.g.t),[ex,ey]=dirs[a.next]
+   const down=this.g.world.scars?.has(I+','+J+'/sg'+a.dir)
+   if(down)speed=Math.min(speed,5)
+   const st=down?'green':light(I,J,a.dir,this.g.t),[ex,ey]=dirs[a.next]
    // Allow a cautious retry after one light cycle if a disabled car never moves.
    const queue=to<21&&exitBlocked(this.g.cars,a,a.node,ex,ey,seed)
    if(!queue||a.heldNode!==a.node){a.heldNode=queue?a.node:null;a.heldSince=this.g.t}
@@ -435,6 +437,46 @@ export class Traffic{
   a.state=back?'Merging':'Passing'
   a.indicator=back?-p.sign:p.sign;a.blinkUntil=t+.45
  }
+ // Keep the detour fixed in road coordinates even while steering.
+ // A fallen mast can span a lane, so clear the whole segment, not its base.
+ avoidSite(a,goal,others){
+  const {world:w,t}=this.g
+  if(!w.sites?.size||a.deck||a.hw||a.rb||a.dir==null||!a.node||a.stopUntil>t)return
+  const [dx,dy]=dirs[a.dir],n=a.node
+  let here
+  const coord=(x,y)=>{
+   const [u,v]=logical(w.seed,x,y)
+   return [(u-n.x)*dx+(v-n.y)*dy,(u-n.x)*dy-(v-n.y)*dx]
+  }
+  let nearest=26,target
+  for(const q of w.sites.values()){
+   if(Math.abs(a.x-q.x)>34||Math.abs(a.y-q.y)>34)continue
+   here??=coord(a.x,a.y)
+   const [f,l]=coord(q.x,q.y),[end,r]=coord(q.x+q.dx,q.y+q.dy)
+   const gap=Math.min(f,end)-here[0]-q.r,tail=Math.max(f,end)-here[0]+q.r
+   if(gap>nearest||tail< -a.p.l*.65||Math.min(f,end)>3)continue
+   const pad=q.r+a.p.w*.5+.54,lo=Math.min(l,r)-pad,hi=Math.max(l,r)+pad
+   if(lo>2.7||hi<2.7)continue
+   const lane=Math.abs(lo-2.7)<Math.abs(hi-2.7)?lo:hi
+   nearest=gap;target={lane,tail}
+  }
+  if(!target)return
+  const {lane,tail}=target,lead=Math.min(8,Math.max(4,nearest*.44))
+  const [x,y]=project(w.seed,n.x+dx*(here[0]+lead)+dy*lane,n.y+dy*(here[0]+lead)-dx*lane)
+  const occupied=others.some(b=>{
+   if(b===a||b.deck||Math.abs(a.z-b.z)>2||Math.hypot(b.x-a.x,b.y-a.y)>40)return false
+   const [f,l]=coord(b.x,b.y),v=dx*b.vx+dy*b.vy
+   return Math.abs(l-lane)<a.r+b.r+.42&&f-here[0]>-4&&f-here[0]+Math.min(0,v)*1.65<tail+4
+  })
+  if(occupied||Math.abs(lane)>5.4||!w.clear(a,{x,y},a.r*.7)){
+   goal.speed=Math.min(goal.speed,Math.max(0,nearest-4))
+   a.state='Yielding'
+   return
+  }
+  goal.x=x;goal.y=y;goal.speed=Math.min(goal.speed,8)
+  a.indicator=lane<2.7?-1:1;a.blinkUntil=t+.4
+  a.state='Avoiding debris'
+ }
  decide(a){
   if(a.hp<=0)return
   if(a.stuck>(a.state==='Waiting'||a.state==='Yielding'||a.state==='Queued'?8:1.25)){
@@ -460,6 +502,7 @@ export class Traffic{
    makeRoom(this.g,a,goal,others)
    streetGoal(this.g,a,goal)
    divert(this.g,a,goal)
+   this.avoidSite(a,goal,others)
    const r=ambulance(this.g)
    if(r&&!a.deck&&Math.hypot(a.x-r.x,a.y-r.y)<15){
     goal.speed=Math.min(goal.speed,5)

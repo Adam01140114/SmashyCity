@@ -95,7 +95,7 @@ export class Net{
    const last=g.tracks.at(-1)?.t??-1
    for(const [t,from,to] of s.tracks||[])if(t>last)g.tracks.push({t,from,to})
    while(g.tracks.length&&(g.tracks.length>650||g.t-g.tracks[0].t>16))g.tracks.shift()
-   for(const [id,patch] of s.wc||[]){const o=this.find(g,id);if(o){const was=o.gone;Object.assign(o,patch);if(patch?.gone&&!was)g.world.place(o,true)}else g.world.changes.set(id,patch)}
+   for(const [id,patch] of s.wc||[]){const o=this.find(g,id);if(o){const was=o.gone;g.world.update(o,patch,true);if(patch?.gone&&!was)g.world.place(o,true)}else if(patch?.siteDamage)g.world.scars.set(id,patch);else g.world.changes.set(id,patch)}
    const seen=new Set
    for(const r of s.cars){
     const [id,model,who,paint,x,y,a,z,vx,vy,hp,flip,brake,parked,fwd,vz,glass,cop,roll,spring,steer,dent,travel,lostWheel,lostDoor,lostBumper,angle,edge,surface,air,gas,pitch,lean,flat,rackDamage,crush]=r;seen.add(id)

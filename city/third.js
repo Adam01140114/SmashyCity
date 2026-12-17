@@ -381,7 +381,7 @@ export class Third{
   const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
   habitat(m,b,this.seed,groundAt)
   for(const o of b.items){
-   if(o.gone&&['stall','scaffold','fence','woodpile','crate','glass'].includes(o.type)){
+   if(o.gone&&!o.siteDamage&&['stall','scaffold','fence','woodpile','crate','glass'].includes(o.type)){
     m.ox=o.x;m.oy=o.y;m.oz=this.gnd(o.x,o.y);m.pose(0)
     for(let i=0;i<6;i++){
      m.box((i-2.5)*o.w*.14,Math.sin(i*4)*o.l*.32,.03,Math.min(2.2,o.w*.26),.28,.1+i%3*.07,o.type==='glass'?'#a7cbd4':i%2?'#746353':'#a9967c')
@@ -431,7 +431,7 @@ export class Third{
   for(const o of b.items)if((o.type==='coin'||o.type==='repair')&&!o.gone){const q=flatGlow(o.type==='coin'?'green':'red',.45);q.scale.set(3.2,1,2.6);q.position.set(o.x,this.gnd(o.x,o.y)+(o.z||0)+.08,-o.y);group.add(q)}
   // traffic lights (roads.js): the lit lamp of each, a glow - changed as the lights change (drive)
   const signals=[]
-  for(const o of b.items)if(o.type==='signal'){
+  for(const o of b.items)if(o.type==='signal'&&!o.gone){
    const s=new T.Sprite(this.sigMat.red);s.scale.set(1.1,1.1,1);const d=o.dir,fx=[0,1,0,-1][d],fy=[1,0,-1,0][d]
    s.userData={o,x:o.x-5.6*fy-.4*fx,y:o.y+5.6*fx-.4*fy,g:this.gnd(o.x,o.y)};group.add(s);signals.push(s)
   }

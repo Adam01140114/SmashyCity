@@ -1,3 +1,4 @@
+import {drawSites} from './aftermath.js'
 import {openAt} from './shops.js'
 import {project,fillParcel} from './alignment.js'
 import {drawHunt} from './escape.js'
@@ -161,6 +162,9 @@ export class City{
    }
    if(debug){c.strokeStyle='#fe5382';c.lineWidth=.07;c.strokeRect(-x,-y,x*2,y*2)}
   }
+  drawSites(g.world,g.t,p,(x,y,z,w,l,h,col,yaw=0)=>{
+   plane(x,y);c.rotate(yaw);c.fillStyle='#'+col.toString(16).padStart(6,'0');c.fillRect(-w/2,-l/2,w,l)
+  },true)
   for(let o of g.tracks){
    c.strokeStyle='rgba(25,22,35,'+(.7*clamp((16-g.t+o.t)/4,0,1))+')'
    for(let i=0;i<o.to.length;i++){
