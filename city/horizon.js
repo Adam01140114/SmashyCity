@@ -109,6 +109,8 @@ export class Horizon{
   this.lots.visible=false
   scene.add(this.lots)
   this.transform=new T.Matrix4()
+  this.look=new T.Vector3()
+  this.redwood=color(0x225949);this.trunk=color(0x704637);this.rock=color(0x826a5c)
   this.haze=new T.Fog(0xb1cad5,60,465)
  }
  prepare(seed,cam,chunks,world){
@@ -127,10 +129,13 @@ export class Horizon{
   this.sky.visible=this.lots.visible=true
   const cx=cam.position.x,cy=-cam.position.z
   const I=Math.floor(cx/48),J=Math.floor(cy/48)
+  const look=cam.getWorldDirection(this.look)
   let count=0
   for(let i=I-12;i<=I+12;i++)for(let j=J-12;j<=J+12;j++){
    const x=i*48+24,y=j*48+24,dist=Math.hypot(x-cx,y-cy)
    if(dist>560||dist<90)continue
+   // Conservatively skip whole cells behind a low driving camera.
+   if(cam.isPerspectiveCamera&&Math.abs(look.y)<.42&&(x-cx)*look.x-(y-cy)*look.z< -75)continue
    const id=i+','+j
    if(chunks?.has(id))continue
    // Use the actual footprints for streamed blocks still waiting for meshes.
@@ -142,10 +147,20 @@ export class Horizon{
      const tree=o.type==='oak'||o.type==='palm'||o.type==='pine'||o.type==='snowpine'
      if(!tree&&(o.w<3||o.l<3))continue
      if(!this.bases.has(o))this.bases.set(o,o.g??height(seed,o.x,o.y))
+     if(o.grove==='redwood'&&count<6399){
+      const z=this.bases.get(o)
+      this.transform.makeScale(1.45,o.h*.45+2,1.45)
+      this.transform.setPosition(o.x,z+o.h*.225-1,-o.y)
+      this.lots.setMatrixAt(count,this.transform);this.lots.setColorAt(count++,this.trunk)
+      this.transform.makeScale(5,o.h*.66,5)
+      this.transform.setPosition(o.x,z+o.h*.66,-o.y)
+      this.lots.setMatrixAt(count,this.transform);this.lots.setColorAt(count++,this.redwood)
+      continue
+     }
      this.transform.makeScale(tree?3.6:o.w,o.h+3,tree?3.6:o.l)
      this.transform.setPosition(o.x,this.bases.get(o)+o.h/2-1.5,-o.y)
      this.lots.setMatrixAt(count,this.transform)
-     this.lots.setColorAt(count++,tree?this.leaf:o.h>12?this.tower:this.wall)
+     this.lots.setColorAt(count++,tree?this.leaf:o.type==='seaStack'||o.type==='boulder'?this.rock:o.h>12?this.tower:this.wall)
     }
     continue
    }

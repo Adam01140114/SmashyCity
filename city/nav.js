@@ -1,3 +1,5 @@
+import {trace,fillParcel} from './alignment.js'
+import * as northCoast from './scenic.js'
 import {offset} from './wilds.js'
 import {bend} from './earth.js'
 import {passMap} from './pass.js'
@@ -47,6 +49,14 @@ export class Nav{
   const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
   // The forest trail and the switchbacks are off the street grid.
   const trip=g.tour,stop=trip?.views[trip.i]
+  if(trip?.id==='north'&&stop&&T.label===stop.name&&body.y>=428){
+   const line=[[body.x,body.y]],dir=Math.sign(stop.y-body.y)
+   for(let y=body.y+dir*4;dir*(stop.y-y)>2;y+=dir*4)line.push([(y>864?northCoast.line:passLine)(g.seed,y),y])
+   line.push([stop.x,stop.y]);this.route=line;this.left=0
+   for(let i=1;i<line.length;i++)this.left+=hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
+   this.next=stop.name
+   return null
+  }
   if(trip?.id==='wild'&&stop&&T.label===stop.name&&body.x>=430&&body.x<=2592){
    const line=[[body.x,body.y]],dir=Math.sign(stop.x-body.x)
    for(let x=body.x+dir*4;dir*(stop.x-x)>2;x+=dir*4)line.push([x,bend(g.seed,x)+offset(g.seed,x)])
@@ -118,7 +128,7 @@ export class Nav{
   const out=[pts[0]]
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
   if(out.length<2)return null
-  this.route=out
+  this.route=valley||scenic?out:trace(g.seed,out)
   let len=0;for(let i=1;i<out.length;i++)len+=hypot(out[i][0]-out[i-1][0],out[i][1]-out[i-1][1])
   this.left=len
   // the next turn: after the first leg (or two, if the first is just getting onto the road)
@@ -200,12 +210,12 @@ export class MapScreen{
   let bwSeen=false
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
    const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
-   if(b.valley){passMap(c,b,false);continue}
+   if(b.valley||b.north){passMap(c,b,false);continue}
    c.fillStyle='#4a4e5e';c.fillRect(x,y,B,B)
    // (the coast south of the start - breakwater.js: all its own land, its water and roads drawn after)
    if(b.bw){const e=AREA;c.fillStyle=b.map;c.fillRect(x+(i===e.i0?6.6:-.3),y-.3,B+.6-(i===e.i0?6.9:0)-(i===e.i1?6.9:0),B+.6-(j===e.j1?6.9:0));bwSeen=true;continue}
    c.fillStyle=b.map||(b.zone==='Dry lake'?'#d8c08a':b.zone==='Freight yards'?'#7d7a74':b.rural?'#5e8f52':b.coast?'#6fae5a':'#6b7080')
-   c.fillRect(x+6.6,y+6.6,B-13.2,B-13.2)
+   if(b.outline)fillParcel(c,b);else c.fillRect(x+6.6,y+6.6,B-13.2,B-13.2)
    if(b.pond){c.fillStyle=b.volc?'#ff7a2a':'#2fa8cc';c.beginPath();c.arc(x+24,y+24,11,0,2*PI);c.fill()}
    if(b.coast){c.fillStyle='#e8d29a';c.fillRect(x+12,y+6.6,24,B-13.2);c.fillStyle='#2fa8cc';c.fillRect(x+18.5,y,11,B)}
    if(b.lake){const L=b.lake,x0=x+(L.ci===0?13:0),y0=y+(L.cj===0?13:0),x1=x+B-(L.ci===2?13:0),y1=y+B-(L.cj===2?13:0);c.fillStyle='#2fa8cc';c.fillRect(x0,y0,x1-x0,y1-y0)

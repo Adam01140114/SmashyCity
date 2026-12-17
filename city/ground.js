@@ -1,3 +1,4 @@
+import * as northCoast from './scenic.js'
 import {paintCourt} from './civic.js'
 import {paintValley} from './earth.js'
 import {paintPass} from './pass.js'
@@ -246,8 +247,9 @@ import {wildGround} from './outdoors.js'
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
  // a stream of its own for the road wear below, so adding it does not shift the sequence every other detail here draws from
- const rw=rng(4801)
+ const rw=rng(4801+(lot.wear||0)*1103)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ if(lot.north)return northCoast.paint(c,lot)
  if(lot.valley)return paintValley(c,lot)
  if(lot.pass!=null)return paintPass(c,lot)
  if(lot.bw)return bwGround(c,lot,detail,rect,r)

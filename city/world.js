@@ -1,3 +1,5 @@
+import {alignBlock,logical} from './alignment.js'
+import * as northCoast from './scenic.js'
 import {civicPlan} from './civic.js'
 import {valley,valleyName,valleyBlock,valleySurface} from './earth.js'
 import {inPass,passBlock,passName,passSurface} from './pass.js'
@@ -19,6 +21,7 @@ export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
+ if(northCoast.north(i,j))return northCoast.district(j)
  if(valley(i,j))return valleyName(i)
  if(inPass(i,j))return passName(j)
  // (the coast south of the start, and the sound beyond it - breakwater.js)
@@ -252,7 +255,7 @@ const sizes={
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  workbay:[16,14,6],bayWall:[.45,14,5.8,"stone"],shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-export function generate(seed,i,j){if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);return b}
+export function generate(seed,i,j){if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
@@ -656,9 +659,12 @@ export class World{
  }
  break(o){this.place(o,true);this.update(o,{gone:true})}
  surface(x,y){
+  if(northCoast.north(floor(x/B),floor(y/B)))return northCoast.surface(this.seed,x,y)
   if(valley(floor(x/B),floor(y/B)))return valleySurface(this.seed,x,y)
   if(inPass(floor(x/B),floor(y/B)))return passSurface(this.seed,x,y)
-  const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),ch=this.at(x,y),z=ch?.zone??zone(this.seed,floor(x/B),floor(y/B))
+  const chunk=this.at(x,y)
+  const [sx,sy]=chunk&&!chunk.aligned?[x,y]:logical(this.seed,x,y)
+  const u=mod(sx,B),v=mod(sy,B),e=Math.min(u,v,B-u,B-v),ch=this.at(sx,sy),z=ch?.zone??zone(this.seed,floor(sx/B),floor(sy/B))
   // (the coast - breakwater.js; the sound: its shore road and beach on three sides, water)
   if(z==='Breakwater')return bwSurface(this.seed,x,y,groundAt(this.seed,x,y))
   if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<6.6?'road':d<13?'sand':'water'}

@@ -1,3 +1,5 @@
+import {project,logical} from './alignment.js'
+import * as northCoast from './scenic.js'
 import {assignDriver,highway,makeRoom,rush} from './motorists.js'
 import {exitBlocked} from './civic.js'
 import {bend} from './earth.js'
@@ -74,15 +76,21 @@ export class Traffic{
    if(!kind&&r()<.28)dir=(dir+2)%4
    const [dx,dy]=dirs[dir]
    if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
+   if(y>876&&y<2004&&Math.abs(x)<265){
+    if(across)continue
+    x=northCoast.line(g.seed,y)+dy*2.7
+   }
    if(!kind&&x>438&&x<2586&&Math.abs(y)<(x>864?274:133)){
     if(!across)continue
     y=bend(g.seed,x)-dx*2.7
     dir=dx>0?1:3
    }
+   if(!kind)[x,y]=project(g.seed,x,y)
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
    const k=kind||streetModel(r())
-   let v=this.add(k,x,y,dir*Math.PI*.5,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
+   const yaw=y>876&&y<2004&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):dir*Math.PI*.5
+   let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v
   }
   return false
@@ -126,6 +134,12 @@ export class Traffic{
   a.next=a.dir;a.planned=false
  }
  civil(a){
+  if(a.y>864&&a.y<2016&&Math.abs(a.x-northCoast.line(this.g.seed,a.y))<15){
+   const dir=a.northDir??=Math.cos(a.a)>=0?1:-1,y=a.y+dir*8
+   a.state='Cruising';a.pass=null
+   return {x:northCoast.line(this.g.seed,y)+dir*2.7,y,speed:Math.min(14,a.preferred)}
+  }
+  if(a.northDir){delete a.northDir;this.route(a)}
   if(a.x>432&&a.x<2592&&Math.abs(a.y-bend(this.g.seed,a.x))<14&&!a.curve){
    const dir=a.valleyDir??=Math.sin(a.a)>=0?1:-1
    const x=a.x+dir*9
@@ -151,7 +165,8 @@ export class Traffic{
    else if(k.ax==='y')return highway(this.g,a,k)
    else{a.state='Cruising';return {x:a.x+k.d*40,y:k.lane,speed:a.preferred*1.7}}
   }
-  const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-a.x)*x+(n.y-a.y)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))
+  const seed=this.g.world.seed,[ax,ay]=logical(seed,a.x,a.y)
+  const [x,y]=dirs[a.dir],n=a.node,dist=(n.x-ax)*x+(n.y-ay)*y,rb=roundabout(this.g.world.seed,Math.round(n.x/B),Math.round(n.y/B))
   if(dist<18&&!a.planned){
    // the way it fancies, if that road goes on; otherwise any that does (a lake's edge, the bay); else back round
    const w=this.g.world,ok=d=>['road','bridge'].includes(w.surface(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24))&&!inner(n.x+dirs[d][0]*24,n.y+dirs[d][1]*24)
@@ -188,11 +203,11 @@ export class Traffic{
   }
   // a roundabout (roads.js): in to the right, round it anticlockwise, out where the road it wants leaves
   if(rb&&a.planned&&(a.rb||Math.hypot(a.x-n.x,a.y-n.y)<17)){
-   const t=this.g.t,th=Math.atan2(a.y-n.y,a.x-n.x),[ex,ey]=dirs[a.next],left=((Math.atan2(ey,ex)-th)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)
+   const t=this.g.t,th=Math.atan2(ay-n.y,ax-n.x),[ex,ey]=dirs[a.next],left=((Math.atan2(ey,ex)-th)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)
    if(!a.rb){a.rb=true;a.rbAt=t}
-   if(left>.5||t-a.rbAt<.8){a.state='Roundabout';return {x:n.x+Math.cos(th+.8)*9.6,y:n.y+Math.sin(th+.8)*9.6,speed:8}}
+   if(left>.5||t-a.rbAt<.8){a.state='Roundabout';const [x,y]=project(seed,n.x+Math.cos(th+.8)*9.6,n.y+Math.sin(th+.8)*9.6);return {x,y,speed:8}}
    a.rb=false;a.dir=a.next;a.node={x:n.x+ex*B,y:n.y+ey*B};a.planned=false
-   return {x:a.node.x+ey*2.7,y:a.node.y-ex*2.7,speed:a.preferred}
+   const [tx,ty]=project(seed,n.x+ex*14+ey*2.7,n.y+ey*14-ex*2.7);return {x:tx,y:ty,speed:a.preferred}
   }
   if(dist<(a.dir===a.next?1:(a.next-a.dir+4)%4===1?5.2:1.8)){
    a.dir=a.next;let [u,v]=dirs[a.dir];a.node={x:n.x+u*B,y:n.y+v*B};a.planned=false
@@ -201,7 +216,7 @@ export class Traffic{
   a.state='Cruising'
   // a red light ahead (roads.js: town crossroads) - stop at the line; on amber, stop if there's room to
   let speed=a.next!==a.dir?8:a.preferred*(1-.13*rush(this.g.hour))
-  const I=Math.round(a.node.x/B),J=Math.round(a.node.y/B),to=(a.node.x-a.x)*dx+(a.node.y-a.y)*dy
+  const I=Math.round(a.node.x/B),J=Math.round(a.node.y/B),to=(a.node.x-ax)*dx+(a.node.y-ay)*dy
   if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){
    const st=light(I,J,a.dir,this.g.t),[ex,ey]=dirs[a.next]
    // Allow a cautious retry after one light cycle if a disabled car never moves.
@@ -213,7 +228,9 @@ export class Traffic{
     if(speed<.5)a.state='Waiting'
    }
   }
-  return {x:a.node.x+dy*2.7,y:a.node.y-dx*2.7,speed}
+  const back=Math.max(0,to-Math.max(10,a.v*.85))
+  const [tx,ty]=project(seed,a.node.x+dy*2.7-dx*back,a.node.y-dx*2.7-dy*back)
+  return {x:tx,y:ty,speed}
  }
  chase(a){
   const {t,world,chopper,hunt}=this.g,p=this.g.nearest(a),d=distance(a,p)
@@ -272,11 +289,17 @@ export class Traffic{
  // Plan in lane coordinates so steering into a gap doesn't move the target.
  bypass(a,goal,others){
   const {world:w,t}=this.g
-  if(a.hw||a.curve||a.rb||a.deck||a.stopUntil>t||a.state==='Waiting'){a.pass=null;return}
+  if(a.hw||a.curve||a.rb||a.deck||a.northDir||a.valleyDir||a.stopUntil>t||a.state==='Waiting'){a.pass=null;return}
   const [dx,dy]=dirs[a.dir],n=a.node
-  const along=b=>b.x*dx+b.y*dy,side=b=>(b.x-n.x)*dy-(b.y-n.y)*dx
+  const along=b=>b.x*dx+b.y*dy,side=b=>{
+   const [x,y]=logical(w.seed,b.x,b.y)
+   return (x-n.x)*dy-(y-n.y)*dx
+  }
   const here=along(a),to=along(n)-here
-  const point=(f,l)=>({x:n.x+dx*(f-to)+dy*l,y:n.y+dy*(f-to)-dx*l})
+  const point=(f,l)=>{
+   const [x,y]=project(w.seed,n.x+dx*(f-to)+dy*l,n.y+dy*(f-to)-dx*l)
+   return {x,y}
+  }
   if(a.pass&&(a.pass.dir!==a.dir||t>a.pass.until||here>a.pass.end+9))a.pass=null
   if(!a.pass&&to>18&&to<B-5&&Math.abs(side(a)-2.7)<1.6){
    let block,dist=21

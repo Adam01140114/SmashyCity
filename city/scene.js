@@ -1,3 +1,4 @@
+import {project,fillParcel} from './alignment.js'
 import {drawHunt} from './escape.js'
 import {passMap} from './pass.js'
 import {AREA,X0,X1,Y0,Y1,bwWater,bwLines} from './breakwater.js'
@@ -31,7 +32,7 @@ export class City{
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
  }
  sprite(o){
-  const large=big.includes(o.type),n=STYLED[o.type],key=[o.sound?[o.type,o.h,o.top,o.a0,o.a1,o.shiftY,o.low].join(':'):o.type,o.wreck?1:0,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l].join('-')
+  const large=big.includes(o.type),n=STYLED[o.type],key=[o.sound?[o.type,o.h,o.top,o.a0,o.a1,o.shiftY,o.low].join(':'):o.type,o.wreck?1:0,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l,o.type==="northShop"?[o.tint,o.side,o.port]:o.grove||"",Math.round(o.h)].join('-')
   if(this.cache.has(key))return this.cache.get(key)
   const r=large?19:23,ww=large?22:o.type==='palm'?10:max(6,(o.w+o.l)*.86+1.45,o.h+1.2)
   const up=ww*this.k*.54+o.h*this.m.lift+4,hh=up+ww*this.k*.61
@@ -42,7 +43,45 @@ export class City{
   this.cache.set(key,data);return data
  }
  map(x,y,z=0){let u=x-this.x,v=y-this.y;return [this.ox+(U*u+V*v)*this.s,this.oy+(dep(u,v)*this.k-z*this.m.lift)*this.s]}
+ // Classic canvas uses the same curved parcel boundary as the driving camera.
+ // Bake it once per visible lot, including the wear, curb and crosswalks.
+ bentStreet(b){
+  const k=this.k,r=10,pad=4,extent=(U+V)*48
+  const cache=this.bent??=new Map()
+  const key=b.streetSeed+'/'+b.id+'/'+k+'/'+this.detail
+  let tile=cache.get(key)
+  if(!tile){
+   const source=surface(48*r,48*r),src=source.getContext('2d')
+   src.scale(r,r);ground(src,b,this.detail)
+   tile=surface((extent+pad*2)*r,(extent*k+pad*2)*r)
+   const ctx=tile.getContext('2d')
+   ctx.setTransform(U*r,V*k*r,V*r,-U*k*r,pad*r,(U*k*48+pad)*r)
+   const pt=(i,j)=>{
+    const [x,y]=project(b.streetSeed,b.x+i,b.y+j)
+    return [x-b.x,y-b.y]
+   }
+   function triangle(x,y,d,A,B,C){
+    ctx.save()
+    ctx.transform((B[0]-A[0])/d,(B[1]-A[1])/d,(A[0]-C[0])/d,(A[1]-C[1])/d,...A)
+    const e=Math.sign(d)*.12
+    ctx.beginPath();ctx.moveTo(-e,e);ctx.lineTo(d+3*e,e);ctx.lineTo(-e,-d-3*e);ctx.closePath()
+    ctx.clip()
+    ctx.drawImage(source,-x,-y,48,48);ctx.restore()
+   }
+   for(let x=0;x<48;x+=8)for(let y=0;y<48;y+=8){
+    const a=pt(x,y),far=pt(x+8,y+8)
+    triangle(x+8,y,-8,pt(x+8,y),a,far)
+    triangle(x,y+8,8,pt(x,y+8),far,a)
+   }
+   if(cache.size>=40)cache.delete(cache.keys().next().value)
+   cache.set(key,tile)
+  }
+  const [x,y]=this.map(b.x,b.y)
+  this.c.setTransform(1,0,0,1,x-pad*this.s,y-(U*k*48+pad)*this.s)
+  this.c.drawImage(tile,0,0,tile.width*this.s/r,tile.height*this.s/r)
+ }
  street(lot){
+  if(lot.aligned)return this.bentStreet(lot)
   let c=this.c,k=this.k,s=this.s,key=(lot.key||lot.zone)+this.detail,extent=(U+V)*48,tile=this.tiles.get(key)
   if(!tile){
    let r=this.detail?20:13
@@ -286,7 +325,7 @@ export class City{
    //  roads drawn over it all, below)
    if(b.pass!=null){passMap(c,b,true);continue}
    if(b.bw){bw=true;const e=AREA;c.fillStyle=b.radar;c.fillRect(b.x+(b.i===e.i0?5:-.5),b.y-.5,49-(b.i===e.i0?5.5:0)-(b.i===e.i1?5.5:0),49-(b.j===e.j1?5.5:0));continue}
-   c.fillStyle=b.radar||(b.rural?'#43685b':'#5b6270');c.fillRect(b.x+5,b.y+5,38,38)
+   c.fillStyle=b.radar||(b.rural?'#43685b':'#5b6270');if(b.outline)fillParcel(c,b);else c.fillRect(b.x+5,b.y+5,38,38)
    if(b.pond){c.fillStyle=b.volc?'#e86a2a':'#3996bd';c.beginPath();c.arc(b.x+24,b.y+24,11,0,PI*2);c.fill()}
    for(const o of b.items)if(o.type==='pyramid'||o.type==='minipyramid'){c.fillStyle='#d8b26a';c.fillRect(o.x-o.w/2,o.y-o.l/2,o.w,o.l)}
    if(b.coast){c.fillStyle='#3996bd';c.fillRect(b.x+17,b.y+5,14,38)}

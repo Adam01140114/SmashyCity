@@ -1,3 +1,4 @@
+import * as northCoast from './scenic.js'
 import {landmark} from './wilds.js'
 import {lamps} from './motorists.js'
 import {display,furnishing} from './civic.js'
@@ -368,7 +369,7 @@ export class Model{
   B(0,0,0,w+.17,l+.17,.39,accent)
   for(let side of [0,1]){
    const span=side?l:w,face=(pos,z,width,height,depth,col,out=0)=>side?B(w/2+out,pos,z,depth,width,height,col):B(pos,-l/2-out,z,width,depth,height,col)
-   const rows=t==='office'?3:1
+   const rows=t==='office'?Math.floor(h/3.34):1
    for(let j=0;j<rows;j++){
     const count=home?3:5,width=(span-1)/count
     for(let i=0;i<count;i++){
@@ -479,7 +480,7 @@ export function sails(m,o,a){
  }
 }
 export function prop(m,o){
- if(landmark(m,o))return
+ if(northCoast.prop(m,o)||landmark(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(o.stack||o.outcrop){
   const rock=o.red?['#974934','#c9653a','#d58851']:['#484555','#605865','#817a78']

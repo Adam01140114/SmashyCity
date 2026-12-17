@@ -1,0 +1,222 @@
+// North coast. One continuous profile for the tires, paint, map and traffic.
+import {mix} from './region.js'
+export const north=(i,j)=>i>=-6&&i<6&&j>=18&&j<42
+export const district=j=>j<22?'Cathedral Woods':j<24?'Moss Landing':j<26?'Glasswater Falls':j<31?'Heron Summit':j<37?'Cypress Cliffs':j<40?'Port Luma':'Windward Downs'
+const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+const band=(y,a,b,w)=>ease((y-a)/w)*ease((b-y)/w)
+const edge=(x,y)=>Math.min(288-Math.abs(x),y-864,2016-y)
+export function line(seed,y){
+ const p=(seed%67)*.094
+ return band(y,864,1060,72)*13*Math.sin(y/36+p)
+  +band(y,1220,1500,64)*(23+seed%7)*Math.sin((y-1220)/24+p*.25)
+  +band(y,1470,1790,90)*(30*Math.sin(y/48+p)+9*Math.cos(y/24+p))
+  +band(y,1880,2016,64)*10*Math.sin(y/29+p)
+}
+const shore=(d,y)=>d-22-4*Math.sin(y/16)-band(y,1740,1920,68)*26
+const creek=(x,y)=>Math.hypot(x+25+4*ease((1196-y)/48)+3*Math.sin((y-1196)/15),Math.max(0,1024-y,y-1196))
+const pool=(d,y)=>Math.hypot((d+23)*1.16,y-1196)
+export function relief(seed,x,y,base,entry,exit){
+ const border=edge(x,y)
+ if(border<=0)return base
+ const d=x-line(seed,y),p=seed%19
+ const high=band(y,1196,1810,356)
+ const road=12+(entry-12)*ease((980-y)/116)+(exit-12)*ease((y-1900)/116)+57*high+4*band(y,932,1060,55)
+ const ridge=67+26*Math.sin(y/36+p)+17*Math.sin(x/15+y/23)+10*Math.cos(y/10)
+ const water=band(y,1410,1980,96)*ease(shore(d,y)/14)
+ const cliff=band(y,1128,1260,42)*ease((-d-26)/13)*38
+ const bank=ease((Math.abs(d)-18)/75)*(d<0?1:.5)
+ const town=band(y,1020,1150,40)+band(y,1740,1920,48)
+ const cut=Math.max((1-ease((pool(d,y)-5)/6))*2.7,(1-ease((creek(x,y)-2)/5))*1.8)
+ const h=(road+ridge*bank*(1-town)+cliff-cut)*(1-water)
+ // Keep the outer grid connected and match its actual terrain at both ends.
+ const blend=ease((288-Math.abs(x))/54)*ease(border/28+ease((60-Math.abs(x))/40))
+ return base+(h-base)*blend
+}
+export function surface(seed,x,y){
+ const d=x-line(seed,y)
+ if(edge(x,y)<6.6||Math.abs(d)<6.6)return 'road'
+ if(creek(x,y)<3.1||pool(d,y)<6||shore(d,y)>12&&y>1505&&y<1884&&x<235)return 'water'
+ if((Math.abs(y-1082)<34||Math.abs(y-1836)<42)&&Math.abs(d)<26||
+   Math.abs(d-12)<7&&[1196,1536,1688].some(v=>Math.abs(y-v)<11))return 'stone'
+ return 'grass'
+}
+export const stops=seed=>['North gate','Sunshaft Grove','The old mill','Glasswater Falls','Lower switchback','Eagle Bend','Heron Summit','Sea stacks','Cypress Point','Beacon curve','Port Luma','Windward Downs'].map((name,i)=>{
+ const y=[870,974,1082,1196,1270,1344,1420,1536,1610,1688,1836,1988][i]
+ return {x:line(seed,y),y,name,id:'north'+i,radius:15,rest:i===2}
+})
+export function block(seed,i,j){
+ const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
+ const b={x,y,i,j,id,items,zone:district(j),north:true,rural:true,pass:seed,key:'north'+seed+'/'+id,map:'#729867',radar:'#46675a',over:{lines,rb:[],sig:id}}
+ const add=(type,u,v,w,l,h,mat,style=0,props={})=>{
+  if(u<x||u>=x+48||v<y||v>=y+48)return
+  items.push({type,x:u,y:v,w,l,h,mat,block:!!mat,owner:id,id:id+'/n'+items.length,style,...props})
+ }
+ const path=pts=>lines.push({pts,w:13.2,scenic:true})
+ const pts=Array.from({length:23},(_,k)=>[line(seed,y+(k-3)*3)-x,(k-3)*3])
+ if(pts.some(([u])=>u>=-14&&u<=62))path(pts)
+ if(i===-6||i===5){const u=i===5?48:0;path([[u,0],[u,48]])}
+ if(j===18||j===41){const v=j===18?0:48;path([[0,v],[48,v]])}
+ for(let k=0;k<34;k++){
+  const n=mix(seed^k,i,j),u=x+2+n%44,v=y+2+(n>>>9)%44,d=u-line(seed,v)
+  if(creek(u,v)<6||edge(u,v)<11||Math.abs(d)<14||Math.abs(d)>146&&k>6||items.some(o=>(u-o.x)**2+(v-o.y)**2<31))continue
+  if(Math.abs(d)<45&&(Math.abs(v-1082)<47||Math.abs(v-1836)<53||Math.abs(v-1196)<46))continue
+  if(v>1440&&v<1960&&d>0){
+   if(d>62&&v>1515&&v<1870&&n%13===0&&u<220)add('seaStack',u,v,9,9,7+n%22,'stone',n%5)
+   continue
+  }
+  const red=v<1120+n%94&&Math.abs(d)<65
+  if(red)add('pine',u,v,1.45,1.45,28+n%23,'wood',n%6,{grove:'redwood'})
+  else if(n%4&&v<1490+n%66)add('pine',u,v,.9,.9,9+n%13,'wood',n%6)
+  else if(n%3===0)add('boulder',u,v,4,4,3+n%6,'stone',n%6)
+  else if(n%5===0)add('oak',u,v,1,1,6+n%3,'wood',n%5)
+ }
+ for(let v=y+4;v<y+48;v+=8){
+  const u=line(seed,v),n=mix(seed,v,6)
+  if(v<882||v>2000)continue
+  if(v>1240&&v<1770){
+   const side=v>1480?1:Math.sign(u)||1
+   if(![1536,1688].some(a=>Math.abs(a-v)<14))add('trailPost',u+side*10.8,v,.3,.3,1.6,null,3)
+  }else if(v<1040){
+   for(const side of [-1,1])add('pine',u+side*(11+n%3),v,1.35,1.35,29+n%17,'wood',n%6,{grove:'redwood'})
+  }
+  if(v<1040||v>1885||v>1250&&v<1440)add('vergeBloom',u-9,v,1,1,.5,null,n%5,{field:true})
+ }
+ for(const port of [false,true]){
+  const center=port?1836:1082
+  if(Math.abs(y+24-center)>72||Math.abs(x+24)>48)continue
+  for(const side of [-1,1])for(let k=-2;k<=2;k++){
+   if(port&&side===1&&Math.abs(k)<2)continue
+   const variation=mix(seed,side*17,center+13*k)
+   const clock=k===0&&side<0
+   add('northShop',side*(16.5+variation%5*.34),center+13*k+(variation%13-6)*.12,9,10,clock?13:8,'wood',k+2,{port,side,tint:variation%5,clock})
+  }
+  add('directory',-10,center-35,3,.4,3,null,0,{label:port?'PORT LUMA':'MOSS LANDING'})
+  if(port)add('beaconHouse',23,center,7,7,24,'stone')
+  else add('millWheel',-25,center-7,3,6,6,'wood')
+ }
+ for(const v of [1196,1536,1688])add('viewer',line(seed,v)+16,v,.8,.8,1.7,'metal')
+ return b
+}
+
+// Painted once per streamed tile. World-space noise keeps the biome edges soft.
+export function paint(c,b){
+ const {x,y,pass:seed}=b
+ for(let v=0;v<48;v+=2){
+  const Y=y+v+1,center=line(seed,Y)
+  for(let u=0;u<48;u+=2){
+   const X=x+u+1,d=X-center,n=mix(seed,X,Y),s=surface(seed,X,Y),z=Y+n%63-31
+   const coast=shore(d,Y)
+   let color=z<1130?'#41694d':z<1270?'#669759':z<1490?'#879254':z<1790?'#b4aa67':'#93aa64'
+   if(Math.abs(d)>45&&z>1230&&z<1570)color='#817971'
+   if(coast>0&&Y>1480&&Y<1910)color=coast<10?'#886352':'#e3bc86'
+   if(s==='stone')color='#c9b499'
+   if(s==='water')color=d<0||coast<18?'#4dbfb7':coast<38?'#208caa':'#205e8a'
+   c.fillStyle=color;c.fillRect(u,v,2.04,2.04)
+   c.fillStyle=n%2?'#132c4710':'#ffed9e0d';c.fillRect(u,v,2,2)
+   if(s==='water'&&n%4===0){c.fillStyle='#c1ffff88';c.fillRect(u,v,1.6,.17)}
+  }
+ }
+ c.lineJoin='round'
+ for(const {pts} of b.over.lines){
+  c.beginPath();for(const [u,v] of pts)c.lineTo(u,v)
+  for(const [w,col] of [[15,'#ad966e'],[13.2,'#484c57'],[12,'#fff5da'],[11.6,'#515465'],[.64,'#ffd067'],[.21,'#555664']]){
+   c.strokeStyle=col;c.lineWidth=w;c.stroke()
+  }
+ }
+ if(y<1070)for(let k=1;k<47;k+=2){
+  const n=mix(seed,y+k,73),u=line(seed,y+k)-x
+  if(n%4===0)continue
+  c.fillStyle='#112d3850'
+  for(let i=-6;i<7;i++)if((n>>>(i+6))%4)c.fillRect(u+i,k+i*.35,1.2,1+n%2)
+  c.fillStyle='#fff1b345';c.fillRect(u+n%9-4,k,1.6,.45)
+ }
+}
+export function prop(m,o){
+ const B=m.box.bind(m),cream='#fff1c6',ink='#253747',wood='#703c2a'
+ if(o.type==='millWheel'){
+  for(const side of [-1,1])B(side*1.46,0,-2,.38,.55,5.54,wood)
+  B(0,0,2.57,3.9,.5,.5,ink)
+ }else if(o.type==='northShop'){
+  const {side,port,tint}=o,wall=(port?['#72bdb4','#e4a34b','#d6574e','#38798c','#f3d1a2']:['#975335','#bc7947','#714835','#b16037','#875943'])[tint]
+  B(0,0,-1,9,10,1.4,ink);B(0,0,.4,9,10,4.5,wall)
+  for(const d of [-1,1]){
+   for(const y of [-3,3]){
+    B(d*4.56,y,1.3,.2,2.3,2,cream);B(d*4.69,y,1.45,.13,2,1.65,'#406477')
+    B(d*4.78,y,1.45,.09,.12,1.65,cream);B(d*4.8,y,1,.62,2.6,.35,wood)
+   }
+   B(0,d*5.05,1.4,3,.15,1.9,ink);B(0,d*5.16,1.4,.15,.15,1.9,cream)
+   B(-side*6,d*4,.2,.24,.24,3.2,cream)
+  }
+  B(-side*4.6,0,0,.3,1.6,2.9,ink)
+  B(-side*5.55,0,.12,2.24,10,.22,wood)
+  for(let k=0;k<10;k++)B(-side*5.6,k-4.5,3.38,2.5,1,.33,k%2?cream:port?'#ed5347':'#357263')
+  for(let k=0;k<6;k++)B(0,0,4.9+k*(.32+.03*tint),10-k*1.7,10.8,.48,port?'#2e5667':ink)
+  B(2,3,5,1,1,3.1,wood)
+  if(o.clock){
+   B(0,0,6,3.6,3.6,5.6,cream);B(0,0,11.6,4.3,4.3,.55,ink);B(0,0,12.15,2,2,.83,wall)
+   for(const d of [-1,1]){
+    B(0,d*1.83,8.5,2.3,.12,2.3,ink);B(0,d*1.94,8.7,1.9,.14,1.9,'#ffdc7e')
+    B(0,d*2.05,9.56,.15,.1,.88,ink);B(.3,d*2.05,9.56,.73,.1,.15,ink)
+   }
+  }
+ }else if(o.type==='beaconHouse'){
+  for(let k=0;k<6;k++)B(0,0,k*3,7-k*.64,7-k*.64,3,k%2?'#ce443c':cream)
+  B(0,0,18,6,6,.7,ink);B(0,0,18.7,3.5,3.5,3,'#ffdb6d')
+  for(const a of [-1,1])for(const b of [-1,1])B(1.8*a,1.8*b,18.7,.3,.3,3,ink)
+  B(0,0,21.7,5,5,.5,ink);B(0,0,22.2,3,3,1,'#bb3630');B(0,0,23.2,.4,.4,2,ink)
+ }else if(o.type==='seaStack'){
+  for(let k=0;k<5;k++)B(k*.43,0,k*o.h/5-1,10-k*1.42,10-k*1.2,o.h/5+1,['#55484a','#775b4f','#876d61','#a48b72','#838c57'][k])
+ }else return false
+ return true
+}
+export function life(s,g,b,G,d){
+ if(d>122||s.count>3900)return
+ const t=s.sky.reduce?0:g.t,seed=g.seed
+ if(b.j>=21&&b.j<=24&&b.i===-1){
+  for(let k=0;k<16;k++){
+   const y=b.y+3*k-(t*2%3)
+   if(y<1025||y>1194)continue
+   const x=-25-4*ease((1196-y)/48)-3*Math.sin((y-1196)/15)+1.35*Math.sin(k*3)
+   s.box(x,y,G(seed,x,y)+.13,.72,.24,.12,0xb3e8ed)
+  }
+ }
+ if(b.i===-1&&b.j===24){
+  // Cascade from the granite shelf into the pool. Match the actual mesh on both banks.
+  for(let j=-2;j<=2;j++){
+   const y=1196+j*1.2
+   for(let k=0;k<13;k++){
+    const x=-40+k*1.4,a=G(seed,x,y),z=G(seed,x+1.4,y)
+    s.box(x+.7,y,(a+z)/2+.22,1.52,1.3,Math.abs(z-a)+.64,(k+j)%3?0x65c8d6:0xb9eced)
+    const f=(t*2.4+k*.31+j+3)%1
+    s.box(x+1.24,y,a+(z-a)*f+.64,.55,1.12,.62,0xeaffff)
+   }
+   for(let i=0;i<5;i++){
+    const f=(t*1.14+i*.21)%1
+    s.box(-23+f*4,y,10+Math.sin(f*Math.PI)*1.6,.52,.66,.63,0xc4f5ee,f*3)
+   }
+  }
+ }
+ for(const o of b.items){
+  if(o.type==='millWheel'){
+   const z=G(seed,o.x,o.y)+2.83
+   for(let k=0;k<20;k++){
+    const a=t*.5+k*Math.PI/10
+    s.box(o.x,o.y+Math.sin(a)*3,z+Math.cos(a)*3,2.45,.86,.86,0x754738)
+    if(k%4===0)for(let l=1;l<5;l++)s.box(o.x,o.y+Math.sin(a)*l*.59,z+Math.cos(a)*l*.59,.4,.58,.58,0x513533)
+   }
+  }
+  if(o.type==='northShop'&&d<70){
+   s.person(g,o.x-o.side*7,o.y+3*Math.sin(t*.4+o.style),t*.15,o.style+4,.68,1)
+   if(!o.port)for(let i=0;i<4;i++){
+    const f=(t*.35+i*.25)%1
+    s.box(o.x+2+f*2,o.y+3,G(seed,o.x,o.y)+8.6+f*4,.48+f,.5+f,.5+f,0xbeb6a2,f)
+   }
+  }
+  if(o.type==='beaconHouse')for(const side of [-1,1])
+   s.box(o.x+2*Math.sin(t)*side,o.y+2*Math.cos(t)*side,G(seed,o.x,o.y)+20,1,1,1.4,0xfff4b2,t)
+  if(o.type==='seaStack'&&d<90)for(let i=0;i<6;i++){
+   const a=i*1.047,r=6+.6*Math.sin(t*2+i)
+   s.box(o.x+r*Math.sin(a),o.y+r*Math.cos(a),.25,3,.54,.32,0xbbe8de,-a)
+  }
+ }
+}

@@ -1,3 +1,5 @@
+import {roadDistance,lattice,logical} from './alignment.js'
+import * as northCoast from './scenic.js'
 import {relief as divideHeight} from './divide.js'
 import {valleyHeight} from './earth.js'
 // Terrain (PLAN-TERRAIN.md; design in PROGRESS-LOOP.md): one height for every point of the world, worked out from the
@@ -62,7 +64,7 @@ function shape(seed,bio,x,y){
   const phase=(s&255)*.037
   macro+=(bio==='volcano'?8:5)*(1+Math.sin(x/93+phase)*Math.cos(y/83-phase))
  }
- const u=mod(x,B),v=mod(y,B),e=Math.min(u,v,B-u,B-v),off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
+ const e=roadDistance(seed,x,y),off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
  const road=roadSurface(s,P,x,y,e,1-off)
  if(!off)return macro+road
  let d=(vnoise(s+3,x/55,y/55)*.7+vnoise(s+5,x/23,y/23)*.3)*P.detail
@@ -139,11 +141,25 @@ import {relief} from './region.js'
 import {coastChunk,soundChunk,bwHeight,useBase} from './breakwater.js'
 // the height at (x, y): the coast south of the start (breakwater.js) works its own out from the town's round it; the
 // sound beyond it is all water
-const ends=new Map()
+const ends=new Map(),northEnds=new Map()
 export function height(seed,x,y){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  if(soundChunk(ci,cj))return 0
- const h=baseHeight(seed,x,y)
+ // Flatten the shared saddle on both sides of the chunk seam. The
+ // surrounding procedural region can have a different mountain at y=864.
+ let h=(y>892&&y<1988&&Math.abs(x)<234)?0:baseHeight(seed,x,y)
+ if(y>=820&&y<=864&&Math.abs(x)<105)
+  h+=(12-h)*smooth(820,858,y)*smooth(105,48,Math.abs(x))
+ if(y>864&&y<2016&&Math.abs(x)<288){
+  if(!northEnds.has(seed)){
+   if(northEnds.size>64)northEnds.clear()
+   northEnds.set(seed,[12,baseHeight(seed,0,2016)])
+  }
+  const [a,b]=northEnds.get(seed)
+  const d=Math.abs(x-northCoast.line(seed,y))
+  const on=smooth(864,910,y)*smooth(2016,1970,y)*smooth(14,6.6,d)
+  return northCoast.relief(seed,x,y,h,a,b)+roadSurface(seed^0x7e44,TERRAIN.city,x,y,d,on)
+ }
  // Flatten the shared saddle so the outgoing road cannot inherit an unrelated regional ridge.
  if(x>=772&&x<=974&&Math.abs(y)<108){
   const saddle=h*(1-smooth(772,812,x)*smooth(974,954,x)*smooth(108,32,Math.abs(y)))
@@ -154,7 +170,7 @@ export function height(seed,x,y){
  if(y>432&&y<864&&Math.abs(x)<144){
   if(!ends.has(seed)){
    if(ends.size>128)ends.clear()
-   ends.set(seed,[baseHeight(seed,0,432),baseHeight(seed,0,864)])
+   ends.set(seed,[baseHeight(seed,0,432),12])
   }
   return passHeight(seed,x,y,h,ends.get(seed)[y>648?1:0])
  }
@@ -201,13 +217,18 @@ export function grid(seed,ci,cj){
  const k=seed+':'+ci+','+cj;let g=grids.get(k)
  if(!g){
   const n=TERRAIN.cells,c=B/n;g=new Float32Array((n+1)*(n+1))
-  for(let a=0;a<=n;a++)for(let b=0;b<=n;b++)g[a*(n+1)+b]=height(seed,ci*B+b*c,cj*B+a*c)
+  const warp=lattice(seed,ci,cj)
+  for(let a=0;a<=n;a++)for(let b=0;b<=n;b++){
+   const k=a*(n+1)+b
+   g[k]=height(seed,ci*B+b*c+(warp?.[k*2]||0),cj*B+a*c+(warp?.[k*2+1]||0))
+  }
   if(grids.size>900)grids.clear();grids.set(k,g)
  }
  return g
 }
 // the ground at (x, y): the grid's triangles (each cell split corner (0,0)-(1,1), as the mesh is)
 export function ground(seed,x,y){
+ if(lattice(seed,Math.floor(x/B),Math.floor(y/B)))[x,y]=logical(seed,x,y)
  const n=TERRAIN.cells,c=B/n,ci=Math.floor(x/B),cj=Math.floor(y/B),g=grid(seed,ci,cj)
  const lx=(x-ci*B)/c,ly=(y-cj*B)/c,b=Math.min(n-1,Math.floor(lx)),a=Math.min(n-1,Math.floor(ly)),u=lx-b,v=ly-a,N=n+1
  const h00=g[a*N+b],h10=g[a*N+b+1],h01=g[(a+1)*N+b],h11=g[(a+1)*N+b+1]

@@ -364,14 +364,14 @@ function panel(show=false){
  put('results',Math.floor(g.score).toLocaleString('en-US')+' pts  ·  '+fmt(g.t)+'  ·  '+g.coins+' cash'+(g.level?'  ·  '+g.level+' ★':''))
  put('wrecks',g.smashed);put('jumps',g.jumps);update();menu.scrollTop=0
 }
-function wildDrive(){
+function wildDrive(id='wild'){
  if(net.role||g.players.length!==1)return notice('The Great Outdoors · Solo only')
  if(g.end||g.life.job)return
  if(!running){init();launch()}
- if(g.tour?.id==='wild'){g.tour=null;navs[0].clear();notice('Scenic drive off');return}
+ if(g.tour?.id===id){g.tour=null;navs[0].clear();notice('Scenic drive off');return}
  if(g.midnight)toggleSeries(g)
  g.life.cityPin=null;g.life.index=-1;g.skyRun.index=0;g.race.index=0;g.race.driver=null
- startTour(g,'wild')
+ startTour(g,id)
 }
 function dispatch(){
  const box=$('contracts'),c=mergeRep(prefs.stats.rep),{jobs,wins}=totals(c)
@@ -389,7 +389,8 @@ function dispatch(){
  line(jobs+' jobs · '+wins+' duel wins · Atlas '+Math.min(c.tow,3)+'/3 tows · Comet GT '+Math.min(jobs,6)+'/6 jobs + '+Math.min(wins,3)+'/3 wins')
  if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
  if(g.tour||g.midnight&&!g.race.done)return line('Finish or exit your current event first.')
- button('The Great Outdoors · $220','28 stops · Redwoods, Mirror Lake, Copper Junction and the coast',wildDrive)
+ button('North Coast Run · $250','22 stops · Cathedral Woods, Glasswater Falls and Port Luma',()=>wildDrive('north'))
+ button('The Great Outdoors · $220','28 stops · Redwoods, Mirror Lake, Copper Junction and the coast',()=>wildDrive())
  if(!g.midnight){
   const sites=cityDirectory(g.seed),count=sites.filter(p=>g.life.discoveries.has('metro:'+p.kind)).length
   line('City circuit · '+count+'/5 · Finish all five for an extra $100')
@@ -711,7 +712,7 @@ addEventListener('keydown',e=>{
   if(g.end)return
   if(g.midnight)toggleSeries(g)
   g.life.index=-1
-  if(g.tour?.id==='valley'||g.tour?.id==='pass'&&!e.shiftKey){
+  if(g.tour?.id==='north'||g.tour?.id==='valley'||g.tour?.id==='pass'&&!e.shiftKey){
    notice(g.tour.name+' off');g.tour=null;navs[0].clear()
   }else startTour(g,e.shiftKey?'valley':'pass')
  }
@@ -1098,7 +1099,7 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
- if(['pass','valley','wild'].includes(g.tour?.id)&&!g.end){
+ if(['pass','valley','wild','north'].includes(g.tour?.id)&&!g.end){
   const r=g.tour,v=r.views[r.i]
   card.hidden=false
   put('circuit',(r.i+1)+'/'+r.views.length+' · '+v.name+' · '+Math.round(Math.hypot(p.x-v.x,p.y-v.y))+'m · '+(r.id==='wild'?'Shift+V':'Z')+' exit')
@@ -1222,7 +1223,8 @@ function frame(now){
  {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||prefs,z==='Breakwater'||z==='The Sound',me);
   const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
   if(g.tour?.id==='alpine'||!g.tour&&prefs.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*.72)
-  const region=['Bluewater Bay','Breakwater','The Sound'].includes(z)?'coast':
+  const region=['Bluewater Bay','Breakwater','The Sound','Cypress Cliffs','Port Luma','Windward Downs','Pelican Bluffs'].includes(z)?'coast':
+   ['Cathedral Woods','Glasswater Falls','Heron Summit','Moss Landing','Cedar Pass'].includes(z)?'forest':
    ['Mountain','Snowy pines'].includes(z)?'snow':z==='Pine forest'?'forest':
    ['Ash plains','Lava fields'].includes(z)?'volcano':z==='Dry lake'?'desert':
    climateAt(g.seed,Math.floor(me.x/48),Math.floor(me.y/48))

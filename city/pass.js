@@ -1,3 +1,4 @@
+import * as northCoast from './scenic.js'
 // North of the Skyway. The approach roads and gorge use the same sampled
 // surface as the tires. Only the two raised crossings use separate decks.
 import {surface as divideSurface} from './divide.js'
@@ -153,6 +154,6 @@ export function passMap(c,b,radar){
  c.fillStyle=radar?b.radar:b.map;c.fillRect(-.3,-.3,48.6,48.6)
  c.fillStyle='#348eae'
  for(let v=0;v<48;v+=6)for(let u=0;u<48;u+=6)
-  if((b.divide?divideSurface:passSurface)(b.pass,b.x+u+3,b.y+v+3)==='water')c.fillRect(u,v,6,6)
+  if((b.north?northCoast.surface:b.divide?divideSurface:passSurface)(b.pass,b.x+u+3,b.y+v+3)==='water')c.fillRect(u,v,6,6)
  c.restore()
 }

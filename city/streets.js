@@ -1,3 +1,4 @@
+import * as northCoast from './scenic.js'
 import {cityDetails} from "./metro.js"
 import {offset} from './wilds.js'
 import {lamps} from './motorists.js'
@@ -219,7 +220,7 @@ export class Streets {
       for(let k=0;k<4;k++)this.box(x,y,z+k*.38,.45+k*.6,.45+k*.6,.3,k%2?0xfff8cd:0xff9f21,t*.85)
      }
     }
-    if(g.tour?.id==="pass"||g.tour?.id==="valley"||g.tour?.id==="wild"){
+    if(g.tour?.id==="north"||g.tour?.id==="pass"||g.tour?.id==="valley"||g.tour?.id==="wild"){
       const {x,y}=g.tour.views[g.tour.i],h=Math.abs(y-648)<48?34:ground(seed,x,y)
       if(Math.hypot(x-focus.x,y-focus.y)<140)for(let k=0;k<4;k++)
        this.box(x,y,h+4+k*.35+Math.sin(t*3)*.18,.44+k*.49,.44+k*.49,.29,k%2?0xfff3cb:0xffa92b,t)
@@ -307,6 +308,7 @@ export class Streets {
       if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
       const d=Math.hypot(focus.x-x,focus.y-y)
+      if(b.north){northCoast.life(this,g,b,ground,d);continue}
       if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}
       if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
       fieldLife(this,g,b,n,d,ground)

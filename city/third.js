@@ -1,3 +1,5 @@
+import {project} from './alignment.js'
+import * as northCoast from './scenic.js'
 import {architecture} from './civic.js'
 import {divide as inRange,surface as rangeSurface} from './divide.js'
 import {habitat} from "./earth.js"
@@ -145,6 +147,12 @@ export class Third{
      float shade=smoothstep(.24,1.62,sin(drift.x+sin(drift.y))+sin(drift.y*1.36));
      gl_FragColor.rgb*=1.-shade*(.075+.12*uCover);
      gl_FragColor.rgb+=uGold*vec3(.078,.025,.013)*smoothstep(.09,.9,gl_FragColor.r);
+     // Warm gaps in the redwood canopy, projected through the moving leaves.
+     if(uTier>0. && abs(vWorld.x)<80. && abs(vWorld.z+966.)<92.){
+      float gap=sin(vWorld.x*.77+vWorld.y*.47+vWorld.z*.41+uWind*.13)+sin(vWorld.z*.93-vWorld.x*.33+uWind*.09);
+      float sunPatch=smoothstep(.87,1.9,gap)*(1.-uCover)*(1.-uNight);
+      gl_FragColor.rgb+=sunPatch*vec3(.19,.14,.063);
+     }
      vec3 rel=vWorld-uBeam;
      float ahead=dot(rel.xz,uAxis);
      float side=abs(dot(rel.xz,vec2(-uAxis.y,uAxis.x)));
@@ -500,7 +508,7 @@ export class Third{
   const key=(b.key||b.zone)+(b.coast?'c':'')+(b.rural?'r':'')
   let tex=this.grounds.get(key)
   if(!tex){
-   const el=document.createElement('canvas'),r=b.valley?8:14;el.width=el.height=48*r
+   const el=document.createElement('canvas'),r=b.valley||b.north?8:14;el.width=el.height=48*r
    const c=el.getContext('2d');c.setTransform(r,0,0,r,0,0);ground(c,b,true)
    tex=new T.CanvasTexture(el);tex.encoding=T.sRGBEncoding;tex.anisotropy=4;this.grounds.set(key,tex)
   }
@@ -509,7 +517,11 @@ export class Third{
   const n=TERRAIN.cells,N=n+1,c=CHUNK/n,hg=this.seed==null?new Float32Array(N*N):grid(this.seed,b.i,b.j),pos=[],uv=[],cl=[],idx=[]
   const H=(a,k)=>hg[Math.max(0,Math.min(n,a))*N+Math.max(0,Math.min(n,k))]
   for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
-   pos.push(b.x+k*c,H(a,k),-(b.y+a*c));uv.push(k/n,1-a/n)
+   if(b.aligned){
+    const [x,y]=project(b.streetSeed,b.x+k*c,b.y+a*c)
+    pos.push(x,H(a,k),-y)
+   }else pos.push(b.x+k*c,H(a,k),-(b.y+a*c))
+   uv.push(k/n,1-a/n)
    const sx=(H(a,k+1)-H(a,k-1))/(2*c),sy=(H(a+1,k)-H(a-1,k))/(2*c),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    // (?terrain=debug: steepness tinted - green gentle, yellow 10%, red 20% and up)
    if(DEBUG_T){const q=Math.min(1,Math.hypot(sx,sy)/.2);cl.push(.4+q*1.2,1.4-q*.9,.4)}else cl.push(lit,lit,lit)
@@ -643,9 +655,9 @@ void main(){
   const H=(a,k)=>hs[Math.max(0,Math.min(N,a))*(N+1)+Math.max(0,Math.min(N,k))]
   for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
    const x=x0+k*C,y=y0+a*C,i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),u=x-i*CHUNK,v=y-j*CHUNK,edge=Math.min(u,v,CHUNK-u,CHUNK-v)<7
-   const range=inRange(i,j)
-   pos.push(x,H(a,k)-(range?9:1.5),-y)
-   c.set(range?(rangeSurface(seed,x,y)==='water'?'#218c9f':H(a,k)>127?'#dbe8ec':H(a,k)>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
+   const range=inRange(i,j),north=northCoast.north(i,j)
+   pos.push(x,H(a,k)-(north?12:range?9:1.5),-y)
+   c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':H(a,k)>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':'#a7a259'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':H(a,k)>127?'#dbe8ec':H(a,k)>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
    const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    col.push(c.r*lit,c.g*lit,c.b*lit)
   }
