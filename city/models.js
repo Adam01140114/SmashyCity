@@ -1,3 +1,4 @@
+import {parkedModel,streetProp} from './curb.js'
 import {discoveryProp} from './discovery.js'
 import * as northCoast from './scenic.js'
 import {landmark} from './wilds.js'
@@ -520,6 +521,8 @@ export function sails(m,o,a){
  }
 }
 export function prop(m,o){
+ if(streetProp(m,o))return
+ if(o.type==='curbCar')return parkedModel(m,o)
  if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(o.stack||o.outcrop){

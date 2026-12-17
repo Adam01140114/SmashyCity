@@ -390,7 +390,7 @@ export class Third{
    // (on the ground at its middle; something solid and wide stands level on its highest corner, a stone foundation
    //  under it down to the lowest - terrain.js)
    let z=this.gnd(o.x,o.y)
-   if(!o.outcrop&&!o.stack&&o.type!=='crag'&&o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
+   if(o.type!=='curbCar'&&!o.outcrop&&!o.stack&&o.type!=='crag'&&o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
     const hs=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>this.gnd(o.x+a*o.w/2,o.y+c*o.l/2)),hi=Math.max(...hs),lo=Math.min(...hs)
     if(hi-lo>.15){m.ox=o.x;m.oy=o.y;m.oz=lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,hi-lo+.1,'#9b9486')}
     z=hi

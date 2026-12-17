@@ -14,7 +14,7 @@ export function schedule(g,b){
  const start=b.items.find(o=>!o.gone&&!o.wreck&&['shop','office','diner'].includes(o.type)&&o.y-b.y<20)
  if(!start||b.items.some(o=>!o.gone&&o.type==="ramp"&&Math.abs(o.x-(b.x+24))<8&&Math.abs(o.y-b.y)<8))return
  const x=b.x+24,y=b.y
- const works=(n%9===0||b.i===1&&b.j===0)&&h>=6&&h<20&&(g.t+n%31)%100<64
+ const works=(n%6===0||b.i===1&&b.j===0)&&h>=6&&h<20&&(g.t+n%31)%100<64
  const phase=(g.t+n%17)%32
  const crossing=n%3!==1&&!works&&h>=6&&h<22
  return {x,y,n,start,works,crossing,phase}
@@ -105,6 +105,12 @@ export function blockArt(s,g,b,ground,focus){
    box(u,v,.32,.5,.5,.64,0xf97824);box(u,v,.49,.52,.52,.12,0xfff1d7)
   }
   box(x,y+5,.06,6,2,.12,0x423c42)
+  for(const d of [-1,1]){
+   const u=x+4*d
+   for(let k=0;k<5;k++)box(u,y+4.45+k*.41,.86,.22,.42,.41,k%2?0xff8537:0xfff0ce)
+   for(const f of [-1,1])box(u,y+5.25+f*.74,.46,.15,.15,.92,0x3a3441)
+   box(u,y+5.25,1.22,.27,.27,.32,s.sky?.reduce||Math.sin(g.t*5)>0?0xffdf44:0xd66018)
+  }
   for(const k of [-1,1]){
    const u=x+1.7*k,v=y+5.4
    box(u,v,.48,.48,.4,.94,0x29405c);box(u,v,1.04,.63,.45,.72,0xff922e)
@@ -115,7 +121,11 @@ export function blockArt(s,g,b,ground,focus){
  }else if(crossing){
   const t=phase%16,sign=phase<16?1:-1
   const v=y+sign*(7.6-15.2*clamp((t-2)/7))
-  s.person(g,x,v,g.t*.16,n+9,t>2&&t<9?-sign:0,1)
+  const count=rush(g.hour)>.4?3+n%2:1+n%2
+  for(let k=0;k<count;k++){
+   const pace=t>2&&t<9?-sign:0
+   s.person(g,x+(k-(count-1)/2)*.92,v+sign*.23*(k%2),g.t*.16+k*.47,n+9+k,pace,1)
+  }
  }
  if(Math.hypot(x-focus.x,y-focus.y)>89)return
  const hour=g.hour??16,open=hour>=7&&hour<(o.type==='office'?18:22)

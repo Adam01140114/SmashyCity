@@ -26,11 +26,15 @@ function junctionGoal(seed,n,dx=0,dy=0){
 }
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
 const colors=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
+const localRoad=(g,p)=>{
+ const b=g.world.at(p.x,p.y)
+ return !p.deck&&!p.inside&&(b?.aligned||b?.site||b?.neighborhood||b?.coast)
+}
 export const costs=[1,2,2,3,5,3],budget=[0,2,5,9,15,21,29],caps=[0,2,3,5,7,9,11],levels=[0,0,33,88,170,300,476]
 export const pace={Classic:1,Relaxed:.64,Hardcore:1.55,Mayhem:3.7,Cruise:0}
 export function valid(w,cars,c){
  return w.at(c.x,c.y)&&['road','bridge'].includes(w.surface(c.x,c.y))&&!cars.some(a=>distance(a,c)<9)&&
- !w.near(c.x,c.y,4).some(o=>o.block&&Math.abs(o.x-c.x)<o.w/2+2.8&&Math.abs(o.y-c.y)<o.l/2+2.8)
+ !w.near(c.x,c.y,4).some(o=>o.block&&Math.abs(o.x-c.x)<o.w/2+(o.type==='curbCar'?1.4:2.8)&&Math.abs(o.y-c.y)<o.l/2+(o.type==='curbCar'?1.4:2.8))
 }
 const tip=(a,n,dir=0)=>({x:a.x+Math.sin(a.a+dir)*n,y:a.y+Math.cos(a.a+dir)*n})
 // a curved road's points (routes.js: an avenue's, the coast road's) moved into the lane on the right, 2.7 m off the
@@ -64,7 +68,54 @@ export class Traffic{
   a.ctrl.gas=.72;g.cars.push(a);if(check)this.approved++
   return a
  }
- fill(){for(let i=this.g.cars.filter(a=>a.who==='traffic').length;i<Math.round([14,24,34][this.g.density]*flow(this.g.hour,this.g.night))+(this.g.players.length-1)*5;i++)if(!this.spawn())break}
+ // Feed the current street and its next intersection from outside view.
+ // Destinations are fixed beyond the junction, never retargeted at the driver.
+ local(p){
+  const {g,r}=this,seed=g.seed
+  if(!localRoad(g,p))return false
+  const [u,v]=logical(seed,p.x,p.y),across=Math.abs(v-nearest(v))<Math.abs(u-nearest(u))
+  const along=across?u:v
+  const sign=(across?Math.sin(p.a):Math.cos(p.a))>=0?1:-1
+  const junction=nearest(along+sign*(20+Math.min(32,(p.v||0)*1.45)))
+  for(let k=0;k<14;k++){
+   const side=k%4>=2,d=(k%2?1:-1)*sign
+   const lead=Math.min(35,(p.v||0)*1.7)
+   const dist=56+r()*37+(!side&&d!==sign?lead:0)
+   const horizontal=side?!across:across
+   const x=horizontal?(across?u:nearest(u))-d*dist:(across?junction:nearest(u))+d*2.73
+   const y=horizontal?(across?nearest(v):junction)-d*2.73:(across?nearest(v):v)-d*dist
+   const [px,py]=project(seed,x,y)
+   if(Math.abs((horizontal?x:y)-nearest(horizontal?x:y))<10||g.inView?.(px,py,0)||
+      g.bodies.some(a=>Math.hypot(a.x-px,a.y-py)<53)||
+      g.cars.some(a=>Math.hypot(a.x-px,a.y-py)<16))continue
+   const dx=horizontal?d:0,dy=horizontal?0:d
+   const [fx,fy]=project(seed,x+dx*5,y+dy*5)
+   const a=this.add(streetModel(r()),px,py,Math.atan2(fx-px,fy-py),10+r()*4,colors[~~(r()*colors.length)],true)
+   if(!a)continue
+   a.destination={x:x+dx*(dist+95),y:y+dy*(dist+95)}
+   a.tripAttempt=a.attempts
+   return true
+  }
+  return false
+ }
+ fill(){
+  const g=this.g,cars=g.cars.filter(a=>a.who==='traffic'),scale=flow(g.hour,g.night)
+  const target=Math.round([14,24,34][g.density]*scale)+(g.players.length-1)*5
+  let total=cars.length,reserve=0
+  if(g.t>0&&g.density>0){
+   for(const p of g.bodies){
+    if(!localRoad(g,p))continue
+    reserve=Math.round(6*scale)
+    const local=cars.filter(a=>a.hp>0&&!a.parked&&a.v>2&&Math.hypot(a.x-p.x,a.y-p.y)<82).length
+    const goal=Math.round((g.density===2?10:7)*scale)
+    for(let k=0;k<Math.min(4,goal-local)&&total<Math.min(target+5,41)&&g.cars.filter(a=>!a.home||!a.parked).length<52;k++){
+     if(!this.local(p))break
+     total++
+    }
+   }
+  }
+  for(;total<target-reserve;total++)if(!this.spawn())break
+ }
  spawn(kind){
   // round one of the crew (police: the one in a car, if anyone is)
   const r=this.r,g=this.g,{cars,bodies}=g,driving=bodies.filter(b=>!b.walker)
@@ -476,7 +527,13 @@ export class Traffic{
    // (a vehicle parked at its spot - a boat at its dock, a plane on its strip - goes back there once you're far off)
    // (police helicopters come and go by themselves: city/air.js sets a.remove)
    // (and anything shot down that's still coming down: it crashes, it doesn't vanish in mid-air - city/air.js)
-   const keep=a=>a.remove?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):198)&&a.wet<1.5
+   // Recycle outward-bound traffic once it is well clear of every camera.
+   const departing=a=>{
+    if(a.who!=='traffic'||a.parked||a.home||a.hp<=0||a.delivery||a.mission)return false
+    const p=g.nearest(a),x=a.x-p.x,y=a.y-p.y
+    return x*x+y*y>126**2&&x*a.vx+y*a.vy>0&&!g.inView?.(a.x,a.y,a.z)
+   }
+   const keep=a=>a.remove||departing(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):198)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()

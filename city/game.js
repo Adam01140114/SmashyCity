@@ -154,7 +154,14 @@ export class Getaway{
   q.car=null;q.walker=w;q.capture=0
   this.emit(wreck?'bail':'exit',{q})
  }
+ unpark(o){
+  const a=car(5000+(++this.vid),'parked',o.model,o.x,o.y,o.dir,0,o.paint)
+  a.parked=true;a.ctrl={turn:0,gas:0,brake:1,lock:true}
+  this.world.break(o);this.cars.push(a)
+  return a
+ }
  board(q,a){
+  if(a.source?.type==='curbCar')a=this.unpark(a.source)
   const was=a.who
   if(was==='traffic'){this.award(60,'Carjacked');if(this.level)this.heat+=2}
   else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
@@ -318,6 +325,7 @@ export class Getaway{
  collide(a,o){
   const n=resolve(a,o)
   if(!n)return
+  if(o.type==='curbCar'&&!o.gone)o=this.unpark(o)
   const key=a.id+'|'+o.id,fresh=(this.hits.get(key)||0)<=this.t&&n.speed>.55
   if(fresh){this.contacts++;this.hits.set(key,this.t+.23)}
   if(!o.p&&fresh&&(o.type==='shop'||o.type==='diner'||o.type==='office'))wreck(this,a,o,n)

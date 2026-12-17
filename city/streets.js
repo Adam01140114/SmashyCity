@@ -1,3 +1,4 @@
+import {crowds} from './curb.js'
 import {signalLights} from './discovery.js'
 import * as northCoast from './scenic.js'
 import {cityDetails} from "./metro.js"
@@ -262,12 +263,22 @@ export class Streets {
       }
       if(!a.delivery)this.box(a.x+s,a.y+c,z+1.6+t%1,.45,.45,.55,0xb3b6bc)
     }
+    const nearby=[]
     for(const b of g.world.chunks.values()){
+      const d=Math.hypot(b.x+24-focus.x,b.y+24-focus.y)
+      if(d<=183)nearby.push({b,d})
+    }
+    nearby.sort((a,b)=>a.d-b.d)
+    const budget=this.count+1350
+    for(const {b,d} of nearby){
+      if(d>96||this.count>=budget)break
+      crowds(this,g,b,d)
+    }
+    for(const {b,d} of nearby){
       const x=b.x+24,y=b.y+24
       if(b.lake&&b.zone==="Open ocean"&&!b.lake.island&&b.lake.ci===1&&b.lake.cj===1)fieldLife(this,g,b,mix(seed,b.i,b.j),Math.hypot(focus.x-x,focus.y-y),ground)
-      if(Math.hypot(focus.x-x,focus.y-y)>183||b.hw||b.hw2||b.lake)continue
+      if(b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
-      const d=Math.hypot(focus.x-x,focus.y-y)
       if(b.secret&&this.count<3950)signalLights(this,g,b,ground)
       if(b.north){northCoast.life(this,g,b,ground,d);continue}
       if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}

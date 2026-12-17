@@ -32,14 +32,14 @@ export class City{
   this.w=this.el.width=Math.round(innerWidth*ratio);this.h=this.el.height=Math.round(innerHeight*ratio)
  }
  sprite(o){
-  const large=big.includes(o.type),n=STYLED[o.type],key=[o.sound?[o.type,o.h,o.top,o.a0,o.a1,o.shiftY,o.low].join(':'):o.type,o.wreck?1:0,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l,o.type==="northShop"?[o.tint,o.side,o.port]:o.grove||"",Math.round(o.h)].join('-')
+  const large=big.includes(o.type),n=STYLED[o.type],key=[o.tag||0,o.type==='adboard'||o.type==='scraps'?o.style:0,o.type==='curbCar'?[o.model,o.paint,Math.round(o.dir*8),o.style===2].join(':'):o.sound?[o.type,o.h,o.top,o.a0,o.a1,o.shiftY,o.low].join(':'):o.type,o.wreck?1:0,large?o.style:o.type==='palm'?o.style%3:n?o.style%n+'d'+(o.dir||0):0,o.w>o.l,o.type==="northShop"?[o.tint,o.side,o.port]:o.grove||"",Math.round(o.h)].join('-')
   if(this.cache.has(key))return this.cache.get(key)
   const r=large?19:23,ww=large?22:o.type==='palm'?10:max(6,(o.w+o.l)*.86+1.45,o.h+1.2)
   const up=ww*this.k*.54+o.h*this.m.lift+4,hh=up+ww*this.k*.61
   const el=surface(ww*r,hh*r),c=el.getContext('2d')
   c.setTransform(r,0,0,r,ww*r/2,up*r);prop(new Model(c,this.k),o)
   const data={el,ww,hh,up}
-  if(this.cache.size>=96)this.cache.delete(this.cache.keys().next().value)
+  if(this.cache.size>=192)this.cache.delete(this.cache.keys().next().value)
   this.cache.set(key,data);return data
  }
  map(x,y,z=0){let u=x-this.x,v=y-this.y;return [this.ox+(U*u+V*v)*this.s,this.oy+(dep(u,v)*this.k-z*this.m.lift)*this.s]}

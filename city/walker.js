@@ -2,7 +2,7 @@
 // They run where you push (relative to the screen), face the way they aim, and shoot the Acorn Blaster: a hit
 // dents a car (a police car wrecks at 0, its crew bails), breaks light things, scares traffic. Cars hurt them
 // (a hit at speed knocks them flying); deep water drowns them; coins and repair kits work on foot too.
-import {clamp,distance,smooth} from './physics.js'
+import {autos,clamp,distance,smooth} from './physics.js'
 import {shotFoot,hurtFoot,scareDogs} from './foot.js'
 import {U,V} from './models.js'
 import {CHARS} from '../characters.js'
@@ -184,6 +184,11 @@ export function carNear(g,w){
  for(let a of g.cars){
   if(a.hp<=0||(a.who==='player'&&!a.parked)||Math.abs(a.z-w.z)>.9||a.z-(a.floor||0)>.5)continue
   const d=distance(a,w);if(d<a.p.l/2+1.9&&d<bd){bd=d;best=a}
+ }
+ if(!w.inside&&Math.abs(w.z||0)<.9)for(const o of g.world?.near?.(w.x,w.y,5)||[]){
+  if(o.type!=='curbCar'||o.gone)continue
+  const p=autos[o.model],d=distance(o,w)
+  if(d<p.l/2+1.9&&d<bd){bd=d;best={...o,p,z:0,parked:true,who:'parked',source:o}}
  }
  return best
 }
