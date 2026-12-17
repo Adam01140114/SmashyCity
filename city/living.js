@@ -1,3 +1,4 @@
+import {handoffs} from './errands.js'
 import {metroStep,metroHint,counterAction} from './metro.js'
 import {finish,work,hint,visuals} from './careers.js'
 import {incidentStep,localCounter,assist} from './neighborhood.js'
@@ -186,9 +187,10 @@ export function trainX(t){
  return -351+222*(.5-.5*Math.cos(Math.PI*u))
 }
 export function transit(s,g,f,ground){
- if(g.life.job?.career)visuals(s,g,g.life.job,ground)
+ handoffs(s,g,ground)
+ if(g.life.job?.career&&!g.life.job.run)visuals(s,g,g.life.job,ground)
  const p=g.midnight||g.tour?null:g.life.job?.points[g.life.job.index]||g.life.sites[g.life.index]
- if(p&&Math.hypot(f.x-p.x,f.y-p.y)<140){
+ if(!g.life.job?.run&&p&&Math.hypot(f.x-p.x,f.y-p.y)<140){
   const z=ground(g.seed,p.x,p.y)
   for(let k=0;k<4;k++)for(const d of [-1,1])
    s.box(p.x+d*k*.44,p.y,z+3.4+k*.36+.2*Math.sin(g.t*4),.56,.55,.44,0xffbc36)

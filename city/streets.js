@@ -1,5 +1,5 @@
 import {shopLife} from './shops.js'
-import {crowds} from './curb.js'
+import {crowds,sidewalks} from './curb.js'
 import {signalLights} from './discovery.js'
 import * as northCoast from './scenic.js'
 import {cityDetails} from "./metro.js"
@@ -271,7 +271,8 @@ export class Streets {
     }
     nearby.sort((a,b)=>a.d-b.d)
     for(const {b,d} of nearby)if(d<128)shopLife(this,g,b)
-    const budget=this.count+1350
+    const budget=this.count+1730
+    for(const {b,d} of nearby)if(d<=86&&this.count<budget-630)sidewalks(this,g,b,d)
     for(const {b,d} of nearby){
       if(d>96||this.count>=budget)break
       crowds(this,g,b,d)

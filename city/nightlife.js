@@ -102,7 +102,7 @@ export function nightCrowd(s,g,b,n,time,ground){
    s.person(g,o.x,o.y-1.8,time*.09,n+4,0,1)
    continue
   }
-  if(!['shop','diner'].includes(o.type)||o.y>b.y+24||o.style%3===1)continue
+  if(o.shop||!['shop','diner'].includes(o.type)||o.y>b.y+24||o.style%3===1)continue
   const x=o.x+1,y=o.y-o.l/2-1.65,z=ground(g.seed,x,y)
   if(y<b.y+7.2)continue
   if(n%4===1){

@@ -137,7 +137,7 @@ export function blockArt(s,g,b,ground,focus){
   const u=o.x-5+5*clamp(t/4),v=y+8.34+(door-y-8.34)*clamp((t-4)/3)
   s.person(g,u,v,g.t*.17,n+11,clock<7?1:-1,t>4?1:0)
  }
- if(o.type==='office'||n%3===1||o.shop&&!['food','coffee','bread'].includes(o.shop.kind))return
+ if(o.type==='office'||n%3===1||o.shop)return
  const u=o.x+3.2,v=door-1.55,market=n%3===2&&o.type!=='diner'
  if(market){
   box(u,v,.49,2.6,1.04,.94,0x94522e)

@@ -1,3 +1,4 @@
+import {advance,runHint} from './errands.js'
 import {mix} from './region.js'
 import {car} from './physics.js'
 
@@ -38,7 +39,7 @@ function signal(g,text,point=null){g.emit('local',{text,point})}
 export function accept(g,j){
  if(g.life.job||g.midnight||g.tour||g.end||g.players.length!==1)return false
  g.life.job=j;g.life.index=-1
- signal(g,'Stop at the amber marker',j.points[0])
+ signal(g,j.run?'Meet '+j.points[0].who+' at '+j.points[0].name:'Stop at the amber marker',j.points[0])
  return true
 }
 const fields=['p','model','paint','r','ext','hd','trim','look']
@@ -56,6 +57,7 @@ export function finish(g,text){
  signal(g,text)
 }
 export function work(g,j,a){
+ if(j.run)return advance(g,j,a,finish)
  if(j.index){
   if(a!==j.driver||a.hp<=0)return finish(g,'Vehicle lost · Contract ended')
   if(g.t>=j.until)return finish(g,'Time up · X to retry')
@@ -83,6 +85,7 @@ export function work(g,j,a){
  g.emit('career',{kind:j.kind,district:j.district})
 }
 export function hint(g,j){
+ if(j.run)return runHint(g,j)
  const p=j.points[j.index],d=Math.round(Math.hypot(g.p.x-p.x,g.p.y-p.y))
  const target=d<=7?'Stop here':p.name+' '+d+'m'
  if(!j.index)return j.title+' · '+target+' · K cancel'

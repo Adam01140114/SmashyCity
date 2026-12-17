@@ -1,3 +1,4 @@
+import {runs} from './errands.js'
 import {openAt,closedText} from './shops.js'
 import {handlingLabel,tires} from './tires.js'
 import {huntLabel,pursuitMusic} from './escape.js'
@@ -420,6 +421,13 @@ function dispatch(){
  if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
  if(g.tour)return button('End '+g.tour.name,'Keep your discoveries',()=>scenicDrive(g.tour.id))
  if(g.midnight)return button('Leave '+g.race.name,'Return to free driving',()=>toggleSeries(g))
+ group('Underground Economy')
+ const routesNearby=runs(g,jobs)
+ line('Stop for the handoff · Clock starts at pickup · 50% extra from 21:00 to 06:00')
+ if(!routesNearby.length)line('Drive closer to open businesses for local jobs.')
+ for(const j of routesNearby)button(j.title+' · $'+j.pay,j.points.map(p=>p.name).join(' → ')+' · '+j.seconds+'s · '+j.brief,()=>{
+  g.life.cityPin=null;accept(g,j)
+ })
  group('Races')
  button('Midnight Series','Neon Loop and Rainline',()=>toggleSeries(g))
  ;['Juno','Volt','Yuki'].forEach((name,i)=>button(name+' · '+c[name]+' wins · $'+([45,60,100][i]+15*Math.min(c[name],4)),['Switchback Club','Overdrive','Cloudcap Drop'][i],()=>toggleUnderground(g,i,c[name])))

@@ -1,3 +1,5 @@
+import {signal,light} from './roads.js'
+import {ground} from './terrain.js'
 import {openAt} from './shops.js'
 import {mix,tutorial} from './region.js'
 import {project} from './alignment.js'
@@ -68,10 +70,58 @@ export function parkedModel(m,o){
 
 // Reserve the nearest storefronts and corners before the rest of the city's
 // shared instance budget is consumed. Stable offsets keep groups together.
+// Keep the corners populated before spending the remaining instances on shops.
+export function sidewalks(s,g,b,d){
+ if(!urban(b)||b.coast||b.merge||b.lake||b.bw||d>86)return
+ const h=g.hour??13,n=mix(g.seed,b.i,b.j),t=s.sky.reduce?0:g.t
+ const late=h<6||h>=23
+ if(late&&n%4)return
+ const rush=h>=16&&h<21||h>=7&&h<10
+ const spot=(u,v)=>at(g.seed,b,u,v)
+ const clear=(x,y)=>free(b,x,y,.46,.46,.05)
+ for(const end of [0,1]){
+  const I=b.i+end,J=b.j+end
+  const wait=signal(g.seed,I,J)&&light(I,J,0,t)!=='green'
+  const size=late?1:wait?4:rush?2+(n+end)%2:1+(n+end)%2
+  for(let i=0;i<size;i++){
+   const q=mix(n,i,end),a=8.35+(i%2)*.89,bend=8.1+Math.floor(i/2)*1.04+.15*Math.sin(t+q)
+   const [x,y]=spot(end?48-a:a,end?48-bend:bend)
+   if(clear(x,y))s.person(g,x,y,t*.12+q%13,q,end?.05:-.05,1)
+  }
+ }
+ if(d>64||late)return
+ // Walk the outside pavement, pausing to turn back at the junction.
+ const u=(t*1.32+n%52)%52,dir=u<26?1:-1,v=11+Math.min(u,52-u)
+ const lane=n%2?8.05:39.95
+ const [x,y]=spot(lane,v)
+ if(!clear(x,y))return
+ s.person(g,x,y,t*.19,n,dir,1)
+ if(n%3===0||!s.box)return
+ const [dx,dy]=spot(lane+(n%2?.83:-.83),v+dir*1.17)
+ if(!clear(dx,dy))return
+ const z=ground(g.seed,dx,dy),coat=n%5?0xba733e:0x453537
+ const part=(a,b,h,w,l,k,c)=>s.box(dx+a,dy+dir*b,z+h,w,l,k,c)
+ part(0,0,.39,.34,.67,.32,coat)
+ for(const k of [-1,1]){
+  for(const j of [-1,1])part(k*.105,j*.21+j*k*.09*Math.sin(t*10),.16,.1,.12,.31,coat)
+  part(k*.18,.31,.59,.09,.18,.23,0x493029)
+ }
+ part(0,.31,.59,.34,.34,.32,coat)
+ part(0,.51,.55,.22,.15,.13,0xf5dbb8)
+ part(0,.61,.59,.11,.07,.09,0x24212a)
+ part(.12*Math.sin(t*9),-.38,.55,.11,.19,.31,coat)
+ part(0,.23,.48,.38,.11,.09,0xf23547)
+ const gz=ground(g.seed,x,y)
+ for(let i=0;i<10;i++){
+  const f=i/10
+  s.box(x+(dx-x)*f,y+(dy+dir*.23-y)*f,(gz+.78)*(1-f)+(z+.49)*f-.11*Math.sin(f*Math.PI),.09,.16,.045,0x533736)
+ }
+}
+const urban=b=>(occupancy[b.zone]||b.neighborhood)&&!b.secret&&!b.hw&&!b.hw2&&!b.rural
 export function crowds(s,g,b,d){
  const hour=g.hour??13
- if(!occupancy[b.zone]&&!b.neighborhood||d>96||b.secret||b.hw||b.hw2||b.rural||hour<6||hour>=23)return
- const busy=hour<10||hour>=16&&hour<19
+ if(!urban(b)||d>96)return
+ const busy=hour>=7&&hour<10||hour>=16&&hour<21
  const n=mix(g.seed,b.i,b.j),t=s.sky.reduce?0:g.t
  const group=(x,y,key,size,axis)=>{
   for(let i=0;i<size;i++){
@@ -84,15 +134,22 @@ export function crowds(s,g,b,d){
  }
  for(const o of b.items){
   if(!o.gone&&!o.wreck&&openAt(o,hour)&&['shop','diner','office','stall'].includes(o.type)){
-   if(o.type==='office'&&hour>=19)continue
+   if(!o.shop&&(hour<7||hour>=(o.type==='office'?19:22)))continue
    const q=mix(n,o.style,Math.round(o.x))
+   if(o.shop&&['food','coffee','bread'].includes(o.shop.kind)){
+    const size=hour>=21||hour<5?6:busy?5:3
+    const side=o.shop.trim%2?1:-1
+    for(let k=0;k<size;k++){
+     const phase=t*.12+q%12
+     const x=o.x+side*(.82+k*.86+.12*Math.sin(phase*5-k)),y=o.y-o.l/2-.89-.33*k+.11*Math.cos(phase+k)
+     if(free(b,x,y,.44,.44,.04))s.person(g,x,y,phase+k,q+k,-side*.09)
+    }
+    continue
+   }
    group(o.x+(q%2?1:-1)*1.6,o.y-o.l/2-1.1,q,(busy?4:2)+q%3,0)
   }
  }
- if(!b.coast&&!b.over&&!b.merge&&(busy||n%3)){
-  const [x,y]=at(g.seed,b,7.9,10.3)
-  group(x,y,n,busy?3+n%3:2,1)
- }
+
 }
 
 function streetFurniture(seed,b){

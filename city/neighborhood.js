@@ -164,7 +164,7 @@ export function blockLife(s,g,b,ground,n,d){
   if(o.shop?!['food','coffee','bread'].includes(o.shop.kind):type!=='diner'&&(type!=='shop'||![0,4,5,8,10].includes(o.style)))continue
   if(b.site||b.bw||y-b.y>22)continue
   const v=front-2.1
-  for(const u of [-3.3,3.3]){
+  for(const u of o.shop?[o.shop.trim%2?-3.3:3.3]:[-3.3,3.3]){
    box(u,v,.45,.18,.18,.87,0x493d43)
    box(u,v,.89,1.54,1.25,.13,0xffe8ba)
    box(u,v,1.87,.09,.09,2.1,0x55454a)
