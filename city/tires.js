@@ -51,6 +51,9 @@ export function contact(a,t,f,l,k,hand,turn,h){
  const load=clamp((a.pitch||0)*8,-.7,.65)
  const lateral=unit(Math.abs(a.lean)*9)
  const edge=t.edge*Math.PI/180*(1+.26*load-.17*lateral)*k
+ // Publish the exact pre-force tire sample, before skid FX smoothing.
+ a.tireAngle=beta
+ a.gripEdge=edge
  // A keyboard tap trims yaw. Sustained opposite lock reloads the rear.
  a.catchTime=opposition>.28&&angle>.045&&!hand?(a.catchTime||0)+h:0
  const release=unit((opposition-.28)/.37)*unit((a.catchTime-.045)/.065)

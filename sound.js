@@ -43,7 +43,7 @@ export class AudioRig{
   }
   update(g){
     if(!this.live||!this.ctx)return;
-    const time=this.ctx.currentTime,target=(p,v,k=.04)=>p.setTargetAtTime(v,time,k),speed=g.v/87,gas=g.gas;
+    const time=this.ctx.currentTime,target=(p,v,k=.04)=>p.setTargetAtTime(v,time,k),speed=g.v/87,gas=g.feedback?.load??g.gas;
     const tone=g.voice?.tone||1,bass=g.voice?.bass||1
     for(let [o,m,v,volume] of this.os){
       const firing=g.rpm/60*tone*(1+.003*Math.sin(35*g.t))
@@ -65,7 +65,12 @@ export class AudioRig{
     target(this.surf.v.gain,(g.surf||0)*(g.echo?.03:.11+.07*Math.sin(g.t*.55)),.5);
     if(g.rain)target(this.tires.f.frequency,255+210*speed+900*g.rain)
     target(this.wind.f.frequency,595+850*speed);
-    target(this.skid.v.gain,Math.max(0,Math.abs(g.lean)-.5)*.315*speed+g.brake*.133*Math.min(1,speed*3));
+    if(g.feedback){
+      // A fast attack keeps the initial scrub ahead of the slide.
+      target(this.skid.f.frequency,g.feedback.frequency,.018)
+      target(this.skid.f.Q,2.5+5*g.feedback.intensity,.025)
+      target(this.skid.v.gain,g.feedback.gain,.014)
+    }else target(this.skid.v.gain,Math.max(0,Math.abs(g.lean)-.5)*.315*speed+g.brake*.133*Math.min(1,speed*3));
   }
   fx(kind,o){
     const ac=this.ctx;if(!ac||!this.live)return;

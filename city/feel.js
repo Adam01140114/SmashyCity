@@ -23,9 +23,58 @@ export function body(a,roll,pitch,rate,h){
  a.pitch+=a.pitchV*h
 }
 
+const unit=x=>Math.max(0,Math.min(1,x))
+const bound=(x,limit)=>Math.max(-limit,Math.min(limit,x))
+const rad=Math.PI/180
+
+// The first third of the signal describes loading before breakaway.
+// Reserve the rest for judging the angle through a sustained power slide.
+export function tireCue(a){
+ if(a.air>0||a.flip||a.forward<=1||!a.gripEdge)return 0
+ const angle=Math.abs(a.tireAngle),edge=a.gripEdge
+ const start=Math.min(edge*.36,4*rad)
+ const preload=unit((angle-start)/(edge-start))
+ const slide=unit((angle-edge)/(34*rad-edge))
+ return Math.sign(a.tireAngle)*unit((a.v-4)/10)*(.34*preload+.66*slide)
+}
+
+export function drivingSound(a){
+ const road=['road','bridge','stone'].includes(a.surface)
+ const contact=road&&!a.air&&!a.flip
+ const intensity=contact?Math.abs(tireCue(a)):0
+ const throttle=unit(a.gas||0)
+ return {
+  intensity,
+  gain:.42*intensity+ (contact?.07*(a.brake||0)*unit(a.v/15):0),
+  frequency:960+1110*intensity,
+  load:throttle*(a.air?.18:unit(.68+2.6*(a.pitch||0)+.24*intensity))
+ }
+}
+
 export function chaseLead(state,a,speed,dt,reduce){
- const weight=Math.min(1,speed/28)
- const target=reduce||a.forward<1||a.air>.05?0:Math.max(-.19,Math.min(.19,a.omega*.105))*weight
- state.lead=reduce?0:(state.lead||0)+(target-(state.lead||0))*(1-Math.exp(-dt*6))
+ const cue=reduce?0:tireCue(a)
+ const ease=1-Math.exp(-dt*12)
+ state.lead=reduce?0:(state.lead||0)+(cue*.052-(state.lead||0))*ease
+ state.bank=reduce?0:(state.bank||0)+(-cue*.018-(state.bank||0))*ease
  return state.lead
+}
+
+// Keep the rear of the car in view as the driver countersteers.
+// Filter the signed offset separately from the car's changing heading.
+export function followCar(state,a,dt,reduce){
+ const lead=chaseLead(state,a,a.v,dt,reduce)
+ const delta=a.a-state.yaw
+ const decay=Math.exp(-dt*12)
+ const lag=Math.atan2(Math.sin(delta),Math.cos(delta))*decay
+ state.yaw=a.a-bound(lag+lead*1.6*(1-decay),10*rad)
+ return reduce?0:bound((a.a-state.yaw)*.25+lead,.085)
+}
+
+// Animate body travel independently of the contact plane. Use the same
+// angles to compensate the wheel centers so the tires stay grounded.
+export function suspension(a,pose={}){
+ const cue=a.who==='player'?tireCue(a):0
+ pose.bank=(a.lean||0)*.8-.031*cue
+ pose.pitch=(a.pitch||0)*(a.who==='player'?1.12:1)
+ return pose
 }

@@ -145,7 +145,7 @@ export function move(a,cmd,ground,h=step){
  a.v=Math.hypot(a.vx,a.vy)
  const cap=driver?Math.max(46,top+2):46
  if(a.v>cap){a.vx*=cap/a.v;a.vy*=cap/a.v;a.v=cap}
- // (how much it's sliding, 0..1 - one measure for the tyres' squeal, the smoke, the skid marks' darkness, the
+ // (how much it's sliding, 0..1 - filtered for smoke, skid marks and the
  //  controller's buzz: main.js, game.js, rubber.js)
  a.slip=flat?clamp((a.drift-1.3)/3.6,0,1)*clamp(a.v/8,0,1):0
  const sw=(H.sway||1)*(driver?rubber.travel:1)
