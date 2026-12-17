@@ -1,3 +1,4 @@
+import {closed} from './network.js'
 import {alignBlock,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
 import {civicPlan} from './civic.js'
@@ -670,6 +671,11 @@ export class World{
   // (the coast - breakwater.js; the sound: its shore road and beach on three sides, water)
   if(z==='Breakwater')return bwSurface(this.seed,x,y,groundAt(this.seed,x,y))
   if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<6.6?'road':d<13?'sand':'water'}
+  // Both parcels agree on the former cross street, even before streaming.
+  if(u>=6.6&&u<=41.4&&(v<6.6||v>41.4)){
+   const cut=ch?(ch.merge&(v<6.6?1:2)):closed(this.seed,floor(sx/B),Math.round(sy/B))
+   if(cut)return 'grass'
+  }
   // (a town's roundabouts, avenues, crescents - roads.js)
   if(ch?.site&&e>=6.6)return 'stone'
   if(ch?.trail&&Math.abs(ch.trail==='grove'?v-24:u-trailX(ch.j,v))<3.5)return 'gravel'

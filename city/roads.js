@@ -8,6 +8,8 @@
 // physics lands on that floor instead of the ground. Guards are solid blocks with a bottom (z0): a deck's railings,
 // up at the deck's level, so things under the deck pass beneath them. o.g is the ground under the item's middle
 // (models draw heights above it; third.js stands it there - the same ground() - so the absolute heights come out).
+import {bearing,boulevard,closed} from './network.js'
+import {preserve} from './outdoors.js'
 import {skyway} from './skyway.js'
 import {bypass,mix,skyBlock} from './region.js'
 import {B,mod,biomeAt,zone,ocean,OC,OCEAN,landmark} from './world.js'
@@ -93,6 +95,17 @@ export function deckFloor(near,a,G,step=.7){
 // where they go is cleared away)
 export function roadsIn(seed,i,j,b){
  if(skyBlock(seed,i,j))return skyway(seed,b)
+ const run=boulevard(seed,i,j)
+ if(run){
+  b.merge=(j>run.start?1:0)|(j+1<run.end?2:0)
+  b.fastSide=run.i===null?null:run.i===i?0:48
+  // Keep travel lanes open and remove pickups on retired pavement.
+  b.items=b.items.filter(o=>{
+   const u=o.x-b.x,v=o.y-b.y
+   if(b.fastSide!=null&&Math.abs(u-b.fastSide)<6.6&&['ramp','cone','vehicle','deadtree'].includes(o.type))return false
+   return u<6.6||u>41.4||!((b.merge&1&&v<6.6)||(b.merge&2&&v>41.4))
+  })
+ }
  patternsIn(seed,i,j,b);signalsIn(seed,i,j,b)
  const r=expressway(seed,i,j),br=bridgeRow(seed,i,j)
  if(!r&&!br&&!expresswayEW(seed,i,j))return
@@ -219,21 +232,28 @@ const TOWN=['Downtown','Orchards','Pine forest','The Heights','Old town','Sunset
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
 // (not the start's own blocks, the way they've always been: its first ramp, the strip)
 const town=(seed,i,j)=>{if(skyBlock(seed,i,j)||mod(i,18)===4||i>=-2&&i<=1&&j>=-3&&j<=1||biomeAt(seed,i,j)!=='city')return false;const z=zone(seed,i,j);return TOWN.includes(z)&&!landmark(seed,i,j,z)}
-// diagonal avenues: north-east through the chunks with i - j = 0 (mod 16), north-west where i + j = 8 (bits 1, 2)
-export const diag=(seed,i,j)=>town(seed,i,j)?(mod(i-j,16)===0?1:0)|(mod(i+j,16)===8?2:0):0
+// Offset whole diagonal families per seed. Keep the intercept constant
+// along a chain so a new chunk continues the same avenue in either direction.
+export function diag(seed,i,j){
+ const d=bearing(seed,i,j)
+ if(!d||!town(seed,i,j)||bypass(seed,i,j)||preserve(seed,i,j)||boulevard(seed,i,j)||mod(j,18)===13)return 0
+ return d
+}
+const retired=(s,i,j)=>closed(s,i,j)||closed(s,i-1,j)
 const onDiag=(seed,I,J)=>!!(bypass(seed,I,J)||bypass(seed,I-1,J)||bypass(seed,I,J-1)||bypass(seed,I-1,J-1)||diag(seed,I,J)&1||diag(seed,I-1,J-1)&1||diag(seed,I-1,J)&2||diag(seed,I,J-1)&2)
 // a roundabout at the crossroads (I*B, J*B): one in ten of them in town, none where an avenue crosses
 const rbs=new Map
 export function roundabout(seed,I,J){
  const k=seed+':'+I+':'+J;if(rbs.has(k))return rbs.get(k)
- const ok=mod(I+J,2)===0&&hh(seed^0x70b,I,J)%5===0&&town(seed,I-1,J-1)&&town(seed,I,J-1)&&town(seed,I-1,J)&&town(seed,I,J)&&!onDiag(seed,I,J)
+ const ok=mod(I+J,2)===0&&hh(seed^0x70b,I,J)%5===0&&town(seed,I-1,J-1)&&town(seed,I,J-1)&&town(seed,I-1,J)&&town(seed,I,J)&&!onDiag(seed,I,J)&&!retired(seed,I,J)&&
+  boulevard(seed,I,J)?.i!==I&&boulevard(seed,I,J-1)?.i!==I
  if(rbs.size>40000)rbs.clear()
  rbs.set(k,ok);return ok
 }
 // a curved street in a suburban block: -1, or 0-3 a crescent (looping in off the road on side 0-3 and back), 4-7 a
 // cul-de-sac
 export function crescent(seed,i,j){
- if(!town(seed,i,j)||!SUBURB.includes(zone(seed,i,j))||diag(seed,i,j))return -1
+ if(!town(seed,i,j)||boulevard(seed,i,j)||!SUBURB.includes(zone(seed,i,j))||diag(seed,i,j))return -1
  const v=hh(seed^0xc7e5,i,j);return v%5===0?(v>>>5)%8:-1
 }
 const rot=([u,v],k)=>{for(let n=0;n<k;n++)[u,v]=[48-v,u];return [u,v]}
@@ -376,7 +396,7 @@ const LIT=['Downtown','Old town']
 const signals=new Map
 export function signal(seed,I,J){
  const k=seed+':'+I+':'+J;if(signals.has(k))return signals.get(k)
- let ok=!roundabout(seed,I,J)&&!onDiag(seed,I,J)&&!(I>=-2&&I<=1&&J>=-3&&J<=1)
+ let ok=!retired(seed,I,J)&&!roundabout(seed,I,J)&&!onDiag(seed,I,J)&&!(I>=-2&&I<=1&&J>=-3&&J<=1)
  if(ok)for(const [a,b] of [[-1,-1],[0,-1],[-1,0],[0,0]]){const i=I+a,j=J+b;if(mod(i,18)===4||biomeAt(seed,i,j)!=='city'||!LIT.includes(zone(seed,i,j))){ok=false;break}}
  if(signals.size>40000)signals.clear()
  signals.set(k,ok);return ok

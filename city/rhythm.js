@@ -6,7 +6,7 @@ export function flow(hour=13,night=0){
  const peak=rush(hour)
  return 1+.40*peak-.38*night
 }
-const urban=b=>b&&!b.rural&&!b.coast&&!b.lake&&!b.bw&&!b.hw&&!b.hw2&&!b.over&&!b.landmark&&!b.site&&!b.neighborhood
+const urban=b=>b&&!b.merge&&!b.rural&&!b.coast&&!b.lake&&!b.bw&&!b.hw&&!b.hw2&&!b.over&&!b.landmark&&!b.site&&!b.neighborhood
 // The same block clock drives both steering and rendering, including off camera.
 export function schedule(g,b){
  if(!urban(b))return

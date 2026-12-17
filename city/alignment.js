@@ -109,9 +109,14 @@ export function logical(seed,x,y){
  }
  return [u,v]
 }
-export function roadDistance(seed,x,y){
+export function roadDistance(seed,x,y,avenue){
  const [u,v]=logical(seed,x,y)
- return Math.min(Math.abs(u-B*Math.round(u/B)),Math.abs(v-B*Math.round(v/B)))
+ const d=Math.min(Math.abs(u-B*Math.round(u/B)),Math.abs(v-B*Math.round(v/B)))
+ if(!avenue||d<1e-6)return d
+ const i=Math.floor(u/B),j=Math.floor(v/B),dir=avenue(seed,i,j)
+ if(!dir)return d
+ const a=u-i*B,b=v-j*B
+ return Math.min(d,Math.abs(dir===1?a-b:a+b-B)*Math.SQRT1_2)
 }
 export function alignBlock(seed,b){
  if(!lattice(seed,b.i,b.j))return
@@ -137,9 +142,16 @@ export function alignBlock(seed,b){
   o.x=x;o.y=y
  }
  // Reuse the road outline for the paper map and rotating minimap.
+ for(const line of b.over?.lines||[])if(line.avenue)
+  line.mapPoints=trace(seed,line.pts.map(([x,y])=>[b.x+x,b.y+y]))
+ if(b.merge&&b.fastSide===0)b.fastLine=trace(seed,[[b.x,b.y],[b.x,b.y+B]])
+ if(b.merge)b.key+='|joined'+b.merge+'/'+b.fastSide
  b.outline=[]
- for(const [u,v,dx,dy] of [[6,6,1,0],[42,6,0,1],[42,42,-1,0],[6,42,0,-1]])
-  for(let k=0;k<36;k+=6)b.outline.push(project(seed,b.x+u+k*dx,b.y+v+k*dy))
+ const south=b.merge&1?0:6,north=b.merge&2?48:42
+ for(const [u,v,dx,dy] of [[6,south,36,0],[42,south,0,north-south],[42,north,-36,0],[6,north,0,south-north]]){
+  const steps=Math.ceil(Math.hypot(dx,dy)/4)
+  for(let k=0;k<steps;k++)b.outline.push(project(seed,b.x+u+k*dx/steps,b.y+v+k*dy/steps))
+ }
 }
 export function fillParcel(c,b){
  c.beginPath()
@@ -153,8 +165,9 @@ export function trace(seed,points){
  const line=[project(seed,...points[0])]
  for(let k=1;k<points.length;k++){
   const [x,y]=points[k-1],[u,v]=points[k]
+  const diagonal=Math.abs(x-u)===B&&Math.abs(y-v)===B&&x%B===0&&y%B===0
   const grid=(x===u&&x%B===0)||(y===v&&y%B===0)
-  const n=grid?Math.min(1024,Math.ceil(Math.hypot(x-u,y-v)/4)):1
+  const n=diagonal?12:grid?Math.min(1024,Math.ceil(Math.hypot(x-u,y-v)/4)):1
   for(let j=1;j<n;j++)line.push(project(seed,x+(u-x)*j/n,y+(v-y)*j/n))
   line.push(project(seed,u,v))
  }

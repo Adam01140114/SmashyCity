@@ -1,4 +1,4 @@
-import {project} from './alignment.js'
+import {project,trace} from './alignment.js'
 import {skyX} from './region.js'
 import {B} from './world.js'
 import {overlays,expressway,expresswayEW} from './roads.js'
@@ -37,8 +37,9 @@ export function exits(world,x,y) {
       if(length(pts[0],[x,y])>1)pts.reverse()
       if(length(pts[0],[x,y])>1)continue
       const end=pts.at(-1)
-      const cost=pts.slice(1).reduce((sum,p,k)=>sum+length(p,pts[k]),0)
-      edges.push({path:pts.slice(1),end,cost,curve:true})
+      const physical=line.avenue?trace(world.seed,pts):pts
+      const cost=physical.slice(1).reduce((sum,p,k)=>sum+length(p,physical[k]),0)
+      edges.push({path:pts.slice(1),end,cost,curve:true,avenue:line.avenue})
     }
   }
   if(world.junctions.size>2048)world.junctions.clear()

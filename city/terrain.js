@@ -1,3 +1,4 @@
+import {diag} from './roads.js'
 import {roadDistance,lattice,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
 import {relief as divideHeight} from './divide.js'
@@ -178,7 +179,7 @@ export function height(seed,x,y){
 }
 useBase((seed,x,y)=>baseHeight(seed,x,y))
 // the ground before any mountain, hill or gorge on it (mountain.js lays its road on this: under)
-export function under(seed,x,y,e=roadDistance(seed,x,y)){
+export function under(seed,x,y,e=roadDistance(seed,x,y,diag)){
  // the four nearest region centres' biomes, blended
  const R=REG*B,fx=x/R-.5,fy=y/R-.5,i=Math.floor(fx),j=Math.floor(fy)
  const tx=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fx-i),ty=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fy-j)

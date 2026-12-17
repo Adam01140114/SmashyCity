@@ -342,6 +342,23 @@ export function ground(c,lot,detail){
  }
  if(lm==='construction'){rect(9,9,30,30,'#a88a5e');for(let k=0;k<4;k++){c.strokeStyle='#8f7048';c.lineWidth=.5;const y=12+k*7;c.beginPath();c.moveTo(10,y);c.bezierCurveTo(20,y+4,28,y-4,38,y+2);c.stroke()}}
  if(lm==='parkade'||lm==='skyscraper'){rect(9,9,30,30,'#c9c2b2');for(let k=0;k<10;k++){rect(9,9+k*3,30,.08,'#b5ad9c');rect(9+k*3,9,.08,30,'#b5ad9c')}}
+ // Continue the curb and the centre stripe past a removed crossing.
+ if(lot.merge)for(const side of [1,2])if(lot.merge&side){
+  c.save()
+  if(side===2){c.translate(0,48);c.scale(1,-1)}
+  rect(6.45,-.1,35.1,9.1,'#d5cbbc')
+  rect(9,-.1,30,9.1,'#9ac766')
+  for(const x of [0,48]){
+   c.save();c.translate(x,0);if(x)c.scale(-1,1)
+   rect(0,-.1,6.46,10,'#66697a')
+   rect(5.96,-.1,.12,10,'#dad6cb')
+   rect(6.6,-.1,.15,9,'#f7ead4')
+   for(const y of [1,4,7])rect(6.9,y,2.1,.045,'#aaa7a1')
+   if(x===lot.fastSide)for(const y of [0,3.56,7.12])rect(0,y,.16,2,'#ffd35c')
+   c.restore()
+  }
+  c.restore()
+ }
  // the town's street patterns: roundabouts, avenues, crescents, cul-de-sacs (roads.js)
  if(lot.over)paintOver(c,lot.over,detail)
  if(lot.site){

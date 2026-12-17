@@ -1,4 +1,5 @@
-import {project,logical} from './alignment.js'
+import {through} from './network.js'
+import {trace,project,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
 import {assignDriver,highway,makeRoom,rush} from './motorists.js'
 import {exitBlocked} from './civic.js'
@@ -132,7 +133,7 @@ export class Traffic{
   return false
  }
  route(a){
-  a.pass=null;a.indicator=0;a.curve=null
+  a.pass=null;a.indicator=0;a.curve=null;a.avenue=false
   a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
   const [dx,dy]=dirs[a.dir],[x,y]=logical(this.g.world.seed,a.x,a.y)
   a.node=node(x,y)
@@ -156,7 +157,7 @@ export class Traffic{
   if(a.curve){
    const path=a.curve
    while(path.length&&Math.hypot(a.x-path[0][0],a.y-path[0][1])<6)path.shift()
-   if(path.length)return {x:path[0][0],y:path[0][1],speed:bendSpeed(path,a.coast?15:11)}
+   if(path.length)return {x:path[0][0],y:path[0][1],speed:bendSpeed(path,a.avenue?17:a.coast?15:11)}
    this.route(a)
   }
   // on a deck: along its lane, quicker than in town; off its end (down a ramp, onto the shore), back to the streets
@@ -195,8 +196,25 @@ export class Traffic{
     if(value<bestCost){bestCost=value;best=o}
    }
    if(best?.curve&&!rb){
-    if(dist>=8)return {x:n.x+y*2.7,y:n.y-x*2.7,speed:10}
-    a.curve=laneOf(best.path,[n.x,n.y]);a.coast=best.path.length>60
+    if(dist>=8){
+     const [tx,ty]=project(seed,n.x+y*2.7,n.y-x*2.7)
+     return {x:tx,y:ty,speed:10}
+    }
+    // Follow a continuous avenue without snapping to a cardinal lane
+    // after every chunk. Stop extending when it would overshoot the trip.
+    const turns=[[n.x,n.y],...best.path]
+    if(best.avenue){
+     const dx=best.end[0]-n.x,dy=best.end[1]-n.y
+     while(turns.length<9){
+      const [u,v]=turns.at(-1)
+      if((a.destination.x-u)*dx+(a.destination.y-v)*dy<=B*B)break
+      const more=exits(w,u,v).find(e=>e.avenue&&e.end[0]===u+dx&&e.end[1]===v+dy)
+      if(!more)break
+      turns.push(more.end)
+     }
+    }
+    const line=best.avenue?trace(seed,turns):turns
+    a.curve=laneOf(line.slice(1),line[0]);a.coast=best.path.length>60;a.avenue=best.avenue
     return {x:a.curve[0][0],y:a.curve[0][1],speed:9}
    }
    let u=this.r(),want=(a.dir+(u<.18?1:u<.32?3:0))%4
@@ -223,6 +241,7 @@ export class Traffic{
   // a red light ahead (roads.js: town crossroads) - stop at the line; on amber, stop if there's room to
   let speed=a.next!==a.dir?8:a.preferred*(1-.13*rush(this.g.hour))
   const I=Math.round(a.node.x/B),J=Math.round(a.node.y/B),to=(a.node.x-ax)*dx+(a.node.y-ay)*dy
+  if(!dx&&through(seed,I,J))speed=Math.max(speed,Math.min(21,a.preferred*1.4))
   if(to>7.8&&to<30&&signal(this.g.world.seed,I,J)){
    const st=light(I,J,a.dir,this.g.t),[ex,ey]=dirs[a.next]
    // Allow a cautious retry after one light cycle if a disabled car never moves.
@@ -470,7 +489,7 @@ export function gate(g){
  const p=g.p,w=g.world,q=tip(p,94),[u,v]=logical(w.seed,q.x,q.y),dx=Math.abs(u-nearest(u)),dy=Math.abs(v-nearest(v)),vert=dx<dy
  if(g.level<3||g.barrier||p.v<11||g.pressure>.7||Math.min(dx,dy)>5.7||Math.max(dx,dy)<11)return false
  const tile=w.at(q.x,q.y)
- if(!tile||tile.coast)return false
+ if(!tile||tile.coast||tile.merge)return false
  let parts=[]
  for(let j=0;j<2;j++){
   const [x,y]=project(w.seed,vert?nearest(u)+Math.sign(p.vy||1)*2.75:u+j*2.4,vert?v+j*2.4:nearest(v)-Math.sign(p.vx||1)*2.75)
