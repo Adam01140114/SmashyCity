@@ -1,3 +1,4 @@
+import {claimed} from './chop.js'
 import {rollOver} from './aftermath.js'
 import {openAt,closedText} from './shops.js'
 import {sideways,policeGearbox} from './pursuit.js'
@@ -165,6 +166,7 @@ export class Getaway{
  }
  board(q,a){
   if(a.source?.type==='curbCar')a=this.unpark(a.source)
+  claimed(this,a)
   const was=a.who
   if(was==='traffic'){this.award(60,'Carjacked');if(this.level)this.heat+=2}
   else if(was==='police'){this.award(250,'Stole a cop car');if(this.level)this.heat+=8}
@@ -319,6 +321,8 @@ export class Getaway{
   const hp=a.hp
   if(this.mine(a)&&a.p.cls==='car')force=Math.min(force,45)
   a.hp=Math.max(0,hp-force)
+  const job=this.life.job
+  if(job?.kind==='chop'&&job.car===a)job.floor=Math.min(job.floor,a.hp)
   this.spray(n.x,n.y,'#ffcb3c',Math.min(14,Math.ceil(force*.8)))
   if(a.p.cls==='car'){impact(this,a,n,hp,v);shed(this,a,hp)}
   if(hp>=55&&a.hp<55||!a.hp)this.spray(n.x,n.y,a.paint,6,.48)

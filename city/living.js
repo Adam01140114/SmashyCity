@@ -1,3 +1,4 @@
+import {appraise,sell,chopHint,chopArt} from './chop.js'
 import {handoffs,changePlan} from './errands.js'
 import {metroStep,metroHint,counterAction} from './metro.js'
 import {finish,work,hint,visuals} from './careers.js'
@@ -92,6 +93,7 @@ export function nearby(g){
 }
 export function useStop(g){
  const a=g.p,l=g.life,p=nearby(g)
+ if(l.job?.kind==='chop')return sell(g,l.job)
  if(l.job?.run===4)return changePlan(g)
  if(l.job)return tell(g,'Finish your job or press K to cancel')
  if(a.inside){
@@ -143,6 +145,7 @@ export function lifeStep(g){
   if(target&&distanceTo(a,target)<11)l.index=-1
   return
  }
+ if(j.kind==='chop')return appraise(g,j)
  if(j.career)return work(g,j,a)
  if(g.t>j.until){l.job=null;tell(g,'Time up · Return to try again',null);return}
  if(a.p?.cls!=='car'||a.hp<=0||a.deck||a.z>2||distanceTo(a,j.points[j.index])>10)return
@@ -154,6 +157,7 @@ export function lifeStep(g){
 }
 export function lifeHint(g){
  const l=g.life,j=l.job,a=g.p
+ if(j?.kind==='chop')return chopHint(g,j)
  if(j?.career)return hint(g,j)
  if(j){
   const p=j.points[j.index],d=distanceTo(a,p),r=Math.atan2(p.x-a.x,p.y-a.y)-a.a
@@ -188,10 +192,12 @@ export function trainX(t){
  return -351+222*(.5-.5*Math.cos(Math.PI*u))
 }
 export function transit(s,g,f,ground){
+ const chop=g.life.job?.kind==='chop'
+ if(chop)chopArt(s,g,ground,g.life.job)
  handoffs(s,g,ground)
  if(g.life.job?.career&&!g.life.job.run)visuals(s,g,g.life.job,ground)
  const p=g.midnight||g.tour?null:g.life.job?.points[g.life.job.index]||g.life.sites[g.life.index]
- if(!g.life.job?.run&&p&&Math.hypot(f.x-p.x,f.y-p.y)<140){
+ if(!chop&&!g.life.job?.run&&p&&Math.hypot(f.x-p.x,f.y-p.y)<140){
   const z=ground(g.seed,p.x,p.y)
   for(let k=0;k<4;k++)for(const d of [-1,1])
    s.box(p.x+d*k*.44,p.y,z+3.4+k*.36+.2*Math.sin(g.t*4),.56,.55,.44,0xffbc36)

@@ -1,3 +1,4 @@
+import {startChop,canSell,match,quote} from './chop.js'
 import {cry} from './reactions.js'
 import {runs,bigScore,detourLabel} from './errands.js'
 import {openAt,closedText} from './shops.js'
@@ -424,6 +425,9 @@ function dispatch(){
  if(g.tour)return button('End '+g.tour.name,'Keep your discoveries',()=>scenicDrive(g.tour.id))
  if(g.midnight)return button('Leave '+g.race.name,'Return to free driving',()=>toggleSeries(g))
  group('Underground Economy')
+ button('Chop Shop · Up to $560','Steal marked traffic · Ground floor at Skyline Garage · Damage cuts the offer even after repairs',()=>{
+  startChop(g,cityDirectory(g.seed).find(p=>p.kind==='parkade'))
+ })
  const scoreJob=bigScore(g,jobs)
  if(scoreJob){
   const j=scoreJob
@@ -1086,6 +1090,40 @@ function localAction(use){
 }
 $('localNext').onclick=()=>localAction(false)
 $('localUse').onclick=()=>localAction(true)
+const wanted=document.createElement('div')
+wanted.id='wantedCars';wanted.hidden=true
+$('localGuide').prepend(wanted)
+function wantedHUD(j,p){
+ wanted.hidden=j?.kind!=='chop'
+ if(wanted.hidden)return
+ const list=j.car?[j.item]:j.list
+ if(wanted.items!==list[0]||wanted.children.length!==list.length){
+  wanted.items=list[0]
+  wanted.replaceChildren(...list.map(item=>{
+   const row=document.createElement('div')
+   row.style.setProperty('--tag',item.color)
+   const label=document.createElement('span')
+   label.textContent=item.name
+   row.append(label,document.createElement('b'))
+   return row
+  }))
+ }
+ for(let i=0;i<list.length;i++){
+  const item=list[i],row=wanted.children[i]
+  let nearest=null,d=72
+  if(!j.car)for(const a of g.cars){
+   if(match(j,a)!==item)continue
+   const gap=Math.hypot(a.x-p.x,a.y-p.y)
+   if(gap<d){nearest=a;d=gap}
+  }
+  const loss=j.car&&j.flash>g.t
+  const value=j.car?j.value:nearest?quote(item,nearest.hp):item.full
+  const text=(loss?'−$'+j.loss+'  ':nearest?Math.round(d)+'m  ':'')+'$'+value
+  if(row.lastChild.textContent!==text)row.lastChild.textContent=text
+  row.classList.toggle('close',!!nearest||!!j.car)
+  row.classList.toggle('cut',!!loss)
+ }
+}
 function hud(){
  const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=splitScreen()
  // (free roam, quiet: no score, clock, cash, prompts or pop-ups - just your speed, the map and the route, the marker
@@ -1101,12 +1139,13 @@ function hud(){
  const busy=net.role||g.players.length!==1||g.tour||g.midnight||g.end
  const passing=!g.life.job&&(p.v>8||(!selected&&document.body.classList.contains('quiet')))
  const message=busy||passing?'':(!g.life.job&&bayMessage)||lifeHint(g)
+ wantedHUD(g.life.job,p)
  local.hidden=!message
  if(message){
   put('localText',message)
   $('localNext').hidden=!selected
   put('localNext',g.life.job?'K Cancel':'K Next')
-  const plan=detourLabel(g.life.job)
+  const plan=g.life.job?.kind==='chop'&&canSell(g,g.life.job)&&g.life.job.value?'Y Sell for $'+g.life.job.value:detourLabel(g.life.job)
   put('localUse',plan||'Y Use')
   $('localUse').hidden=!plan&&!message.includes(' · Y ')
  }

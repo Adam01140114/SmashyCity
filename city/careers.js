@@ -5,12 +5,12 @@ import {car} from './physics.js'
 export const prizes={wrecker:'3 recoveries',cometGT:'6 jobs and 3 duels'}
 export function mergeRep(a={},b={}){
  const c={}
- for(const key of ['west','north','taxi','tow','courier','Juno','Volt','Yuki'])
+ for(const key of ['west','north','taxi','tow','courier','chop','Juno','Volt','Yuki'])
   c[key]=Math.max(0,...[a?.[key],b?.[key]].filter(Number.isSafeInteger))
  return c
 }
 export function totals(c){
- return {jobs:c.taxi+c.tow+c.courier,wins:c.Juno+c.Volt+c.Yuki}
+ return {jobs:c.taxi+c.tow+c.courier+(c.chop||0),wins:c.Juno+c.Volt+c.Yuki}
 }
 export function record(c,kind,district){
  c[kind]++

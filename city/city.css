@@ -309,3 +309,10 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
  #circuit{bottom:32%}
  #points #bonus{max-width:25vw;font-size:14px}
 }
+
+/* Keep the shortlist in the existing job panel. */
+#wantedCars{flex:1 0 100%;min-width:13em}
+#wantedCars>div{display:flex;align-items:center;justify-content:space-between;gap:.8em;padding:.42em .56em;margin:.2em 0;border-left:.34em solid var(--tag);background:#0d182b;border-radius:.3em;font-variant-numeric:tabular-nums}
+#wantedCars b{color:var(--tag);white-space:pre}
+#wantedCars .close{box-shadow:inset 0 0 0 1px var(--tag);background:#223954}
+#wantedCars .cut b{color:#ff8677}

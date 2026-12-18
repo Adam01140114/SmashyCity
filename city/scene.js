@@ -1,3 +1,4 @@
+import {match} from './chop.js'
 import {drawSites} from './aftermath.js'
 import {openAt} from './shops.js'
 import {project,fillParcel} from './alignment.js'
@@ -303,6 +304,16 @@ export class City{
    c.lineWidth=max(1.5,s*.16);c.strokeStyle='#fff';c.stroke()
   }
   c.resetTransform()
+  if(g.life?.job?.kind==='chop'){
+   const j=g.life.job
+   if(j.car){plane(j.bay.x,j.bay.y);c.strokeStyle='#5cf4cc';c.lineWidth=.26;c.strokeRect(-3,-4,6,8)}
+   else for(const a of g.cars){
+    const item=match(j,a)
+    if(!item)continue
+    local(a.x,a.y,a.z+3)
+    c.fillStyle=item.color;c.beginPath();c.moveTo(0,0);c.lineTo(-.68,-.9);c.lineTo(.68,-.9);c.fill()
+   }
+  }
   if(view.q?.car){const [x,y]=this.map(p.x,p.y,(p.z||0)+2.7);locator(c,g,view.q,x,y,w,h)}
   // snow falling in the snow (world.js snow chunks): flakes drifting down the view, nearer ones bigger and faster
   // a sandstorm (game.js): the air orange with it, sand streaking past
@@ -373,6 +384,11 @@ export class City{
   // (mines on the road - chaos.js: blinking red on the minimap too)
   for(const m of g.mines||[]){c.beginPath();c.arc(m.x,m.y,3.2,0,PI*2);c.fillStyle=sin(t*10+m.id)>0?'#ff2a2a':'#ffd23f';c.fill()}
   for(let a of g.cars){
+   const target=match(g.life?.job,a)
+   if(target){
+    c.beginPath();c.arc(a.x,a.y,3.3,0,2*PI);c.fillStyle=target.color;c.fill()
+    c.lineWidth=1;c.strokeStyle='#102032';c.stroke()
+   }
    const cl=a.p.cls;if(cl==='car'||cl==='bike'||g.players?.some(q=>q.car===a))continue
    c.fillStyle=cl==='boat'?'#7fe6ff':cl==='heli'?'#c79bff':'#ffffff';c.fillRect(a.x-3.2,a.y-3.2,6.4,6.4)
   }
