@@ -1,5 +1,10 @@
 :root{--orange:#ffb62d;--shadow:#182339;--glass:#17243aea;--vert:clamp(21px,3.55vh,46px);--edge:clamp(23px,2.65vw,56px)}
 [hidden]{display:none!important}
+/* iOS Safari ignores user-scalable=no in the viewport tag, so a double tap would zoom the page and leave you
+   stuck at that magnification mid-chase. manipulation drops the double-tap gesture; the game surface and its
+   overlays take none at all, so a pinch there does nothing either. */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+#game,#game canvas,#touch,#tfoot{touch-action:none}
 .shade{will-change:transform;background:linear-gradient(#18243b32,transparent 16%,transparent 80%,#1d17352b),radial-gradient(ellipse at center,transparent 59%,#19254129)}
 #game{font-size:clamp(13px,min(1.16vw,1.78vh),20px);font-family:Mont,Arial,sans-serif}
 #points,#heat,#status,#radarWrap{position:absolute;pointer-events:none}
@@ -18,7 +23,7 @@
 .clock{width:max-content;margin:.56em auto 0;gap:.32em;filter:drop-shadow(0 2px 0 #162236);font-size:1.28em}
 .clock span{-webkit-text-stroke:.24em #182339;paint-order:stroke fill}
 .clock svg{width:1.08em;height:1.08em;stroke-width:2.8;filter:drop-shadow(0 0 2px #17233c)}
-.tools{gap:.66em}
+.tools{gap:.66em;position:relative;z-index:7}
 .tool,#touch button{background:var(--glass);border:2px solid #152137;border-radius:13px;box-shadow:0 3px #131d31,inset 0 2px #ffffff24;backdrop-filter:none}
 .tool{width:2.97em;height:2.97em}
 .tool svg{width:1.38em;height:1.38em;stroke-width:2.25}
@@ -322,9 +327,11 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
    you, and holding both halves brakes and then reverses. The zones are invisible and sit under the HUD, so the
    screen stays clear - the only hint is a line of text that fades out once you have steered a few times.
    On foot it becomes a twin stick: the left one walks, the right one aims and fires while it is pushed. */
-#tsteer{position:fixed;inset:0;z-index:2;pointer-events:none;display:none}
+#tsteer{position:fixed;inset:0;z-index:1;pointer-events:none;display:none}
 body.touch.driving #tsteer{display:block}
-#tsteer .half{position:absolute;top:0;bottom:0;width:50%;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+/* clear of the toolbar at the top and the buttons at the bottom, so reaching for Map or Pause never steers */
+#tsteer .half{position:absolute;top:5.6em;bottom:4.4em;width:50%;pointer-events:auto;touch-action:none;
+ -webkit-tap-highlight-color:transparent}
 #tsteer .half[data-side=l]{left:0}
 #tsteer .half[data-side=r]{right:0}
 #tsteer .half.on{background:radial-gradient(circle at var(--px,50%) 50%,#ffffff22,#ffffff00 62%)}
@@ -333,7 +340,7 @@ body.touch.driving #tsteer{display:block}
  color:#fffdf6d8;background:#0e1828b8;border-radius:1em;padding:.42em .9em;white-space:nowrap;transition:opacity .5s;pointer-events:none}
 #touch.learned #tsteerHint{opacity:0}
 #tfoot{position:fixed;inset:0;z-index:4;pointer-events:none}
-#tfoot .stick{position:absolute;bottom:calc(var(--vert) + .4em);width:8.6em;height:8.6em;border-radius:50%;
+#tfoot .stick{touch-action:none;position:absolute;bottom:calc(var(--vert) + .4em);width:8.6em;height:8.6em;border-radius:50%;
  background:#0e18284d;border:2.5px solid #ffffff38;pointer-events:auto;box-shadow:inset 0 2px #ffffff1f}
 #tfoot .stick.aim{right:var(--edge);background:#2a10104d;border-color:#ff8a7a52}
 #tfoot #tMove{left:var(--edge)}

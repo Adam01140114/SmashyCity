@@ -351,7 +351,20 @@ function volume(){
 function init(){if(!prefs.muted)try{audio.init()}catch{}}
 function mute(){prefs.muted=!prefs.muted;init();volume();save()}
 // (the next camera; Behind is the 3D view's own - not in the classic 2D view)
-function view(){prefs.view=(prefs.view+1)%POVS.length;if(POVS[prefs.view].behind&&!view3d())prefs.view=0;dirty=true;notice(POVS[prefs.view].name+' camera');save()}
+const BEHIND=POVS.findIndex(p=>p.behind)
+// A tap flips between the default camera and the GTA-style one down behind the car - those are the two anybody
+// actually switches between, and hunting for one through a five-way cycle while being chased is no good on a
+// phone. The other three are still there on a long press of the button, or shift+C.
+function view(){
+ if(!view3d())return cycle()              // Behind needs the 3D view; without it, cycle the flat cameras
+ prefs.view=prefs.view===BEHIND?0:BEHIND
+ dirty=true;notice(POVS[prefs.view].name+' camera');save()
+}
+function cycle(){
+ prefs.view=(prefs.view+1)%POVS.length
+ if(POVS[prefs.view].behind&&!view3d())prefs.view=0
+ dirty=true;notice(POVS[prefs.view].name+' camera');save()
+}
 const view3d=()=>VIEW3D==='1'||VIEW3D!=='0'&&!prefs.classic2d
 async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('fullBtn').hidden=true}}
 function launch(){
@@ -687,7 +700,11 @@ function setup(){
  }
  $('resume').onclick=()=>g.end&&!changed()?newWorld():play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
  $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('menuCrew').onclick=()=>pick()
- $('audio').onclick=mute;$('view').onclick=view;$('fullBtn').onclick=full
+ $('audio').onclick=mute;$('fullBtn').onclick=full
+ {const vb=$('view');let held=0
+  vb.onclick=()=>{if(held){held=0;return}view()}
+  vb.onpointerdown=()=>{held=0;vb._t=setTimeout(()=>{held=1;cycle()},480)}
+  vb.onpointerup=vb.onpointercancel=vb.onpointerleave=()=>clearTimeout(vb._t)}
  $('fullBtn').hidden=!document.fullscreenEnabled;volume()
  Array.from($('who').children).forEach((b,i)=>b.onclick=()=>{
   if(i===2){prefs.online=true}else{if(prefs.online)net.leave();prefs.online=false;prefs.players=i+1}
@@ -771,7 +788,7 @@ addEventListener('keydown',e=>{
  if(e.repeat)return
  if(code==='Tab'){e.preventDefault();if(mapDlg.open)closeMap();else openMap(0);return}
  if(code==='KeyT'){init();gas=running?!gas:true;launch()}
- else if(code==='KeyC')view()
+ else if(code==='KeyC')e.shiftKey?cycle():view()
  else if(code==='KeyM')mute()
  else if(code==='KeyK'||code==='KeyY')localAction(code==='KeyY')
  else if(['KeyL','KeyN','KeyO','KeyU','KeyV','KeyZ'].includes(code)&&g.life.job)notice('Press K to cancel your job first')
@@ -837,6 +854,9 @@ const isTouch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
 const TC={l:false,r:false,mx:0,my:0,ax:0,ay:0,fire:false}
 if(isTouch){
  document.body.classList.add('touch')
+ // Safari raises these for a pinch whatever touch-action says, and a page zoomed mid-chase cannot be reset
+ for(const t of ['gesturestart','gesturechange','gestureend'])
+  document.addEventListener(t,e=>e.preventDefault(),{passive:false})
  const steered=()=>{if(++TC.n>=4)$('touch').classList.add('learned')};TC.n=0
  const zones=new Map()
  const sync=()=>{const v=[...zones.values()];TC.l=v.includes('l');TC.r=v.includes('r')}
