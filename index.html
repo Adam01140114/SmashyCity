@@ -48,8 +48,14 @@
     <span><kbd>W</kbd>Drive</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>S</kbd>Brake</span><span><kbd>Space</kbd>Drift</span><span><kbd>E</kbd>Get out / in</span><span><kbd>Q</kbd>Shoot</span>
   </div>
   <div id="touch">
-    <div><button data-control="KeyA" aria-label="Turn left"><svg><use href="#left"/></svg></button><button data-control="KeyD" aria-label="Turn right"><svg><use href="#right"/></svg></button></div>
-    <div><button data-control="KeyQ" class="fire">Shoot</button><button data-control="KeyE" class="act">In/Out</button><button data-control="Space" class="drift">Drift</button><button data-control="KeyS" aria-label="Brake"><svg><use href="#brakes"/></svg></button><button data-control="KeyW" aria-label="Accelerate"><svg><use href="#pedal"/></svg></button></div>
+    <!-- Driving needs no pedals: the car holds the gas, the two halves of the screen steer, and holding both
+         brakes and then reverses. On foot it is a twin stick - left walks, right aims and fires. -->
+    <div id="tsteer"><div class="half" data-side="l"></div><div class="half" data-side="r"></div><span id="tsteerHint">Tap a side to steer · hold both to stop</span></div>
+    <div id="tfoot" hidden>
+      <div class="stick" id="tMove"><i></i><em>MOVE</em></div>
+      <div class="stick aim" id="tAim"><i></i><em>AIM</em></div>
+    </div>
+    <div><button data-control="KeyE" class="act">In/Out</button><button data-control="Space" class="drift">Drift</button></div>
   </div>
   <div class="cross" id="cross0" hidden></div><div class="cross" id="cross1" hidden></div>
   <div class="enterTip" id="enter0" hidden></div><div class="enterTip" id="enter1" hidden></div>

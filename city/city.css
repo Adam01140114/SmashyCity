@@ -19,7 +19,7 @@
 .clock span{-webkit-text-stroke:.24em #182339;paint-order:stroke fill}
 .clock svg{width:1.08em;height:1.08em;stroke-width:2.8;filter:drop-shadow(0 0 2px #17233c)}
 .tools{gap:.66em}
-.tool,#touch button:not([data-control=KeyW]){background:var(--glass);border:2px solid #152137;border-radius:13px;box-shadow:0 3px #131d31,inset 0 2px #ffffff24;backdrop-filter:none}
+.tool,#touch button{background:var(--glass);border:2px solid #152137;border-radius:13px;box-shadow:0 3px #131d31,inset 0 2px #ffffff24;backdrop-filter:none}
 .tool{width:2.97em;height:2.97em}
 .tool svg{width:1.38em;height:1.38em;stroke-width:2.25}
 .tool:hover{background:#374866}
@@ -316,3 +316,29 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #wantedCars b{color:var(--tag);white-space:pre}
 #wantedCars .close{box-shadow:inset 0 0 0 1px var(--tag);background:#223954}
 #wantedCars .cut b{color:#ff8677}
+
+
+/* Phone controls. Driving has no pedals at all: the two halves of the screen steer, the car holds the gas for
+   you, and holding both halves brakes and then reverses. The zones are invisible and sit under the HUD, so the
+   screen stays clear - the only hint is a line of text that fades out once you have steered a few times.
+   On foot it becomes a twin stick: the left one walks, the right one aims and fires while it is pushed. */
+#tsteer{position:fixed;inset:0;z-index:2;pointer-events:none;display:none}
+body.touch.driving #tsteer{display:block}
+#tsteer .half{position:absolute;top:0;bottom:0;width:50%;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+#tsteer .half[data-side=l]{left:0}
+#tsteer .half[data-side=r]{right:0}
+#tsteer .half.on{background:radial-gradient(circle at var(--px,50%) 50%,#ffffff22,#ffffff00 62%)}
+/* clear of the region name under the radar, which sits at the bottom centre on a phone */
+#tsteerHint{position:absolute;left:50%;bottom:calc(var(--vert) + 11.4em);transform:translateX(-50%);font:700 11px Mont,sans-serif;
+ color:#fffdf6d8;background:#0e1828b8;border-radius:1em;padding:.42em .9em;white-space:nowrap;transition:opacity .5s;pointer-events:none}
+#touch.learned #tsteerHint{opacity:0}
+#tfoot{position:fixed;inset:0;z-index:4;pointer-events:none}
+#tfoot .stick{position:absolute;bottom:calc(var(--vert) + .4em);width:8.6em;height:8.6em;border-radius:50%;
+ background:#0e18284d;border:2.5px solid #ffffff38;pointer-events:auto;box-shadow:inset 0 2px #ffffff1f}
+#tfoot .stick.aim{right:var(--edge);background:#2a10104d;border-color:#ff8a7a52}
+#tfoot #tMove{left:var(--edge)}
+#tfoot .stick i{position:absolute;left:50%;top:50%;width:3.6em;height:3.6em;margin:-1.8em 0 0 -1.8em;border-radius:50%;
+ background:#fffdf6cc;box-shadow:0 3px #131d31;transition:transform .05s linear}
+#tfoot .stick.aim i{background:#ff6a5ad8}
+#tfoot .stick em{position:absolute;left:0;right:0;top:-1.5em;text-align:center;font:700 10px Mont,sans-serif;
+ letter-spacing:.09em;color:#fffdf6a0;font-style:normal}

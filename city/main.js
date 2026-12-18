@@ -828,6 +828,39 @@ for(let b of document.querySelectorAll('[data-control]')){
  }
  b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{touches.delete(e.pointerId);b.classList.remove('pressed')}
 }
+// ---------------------------------------------------------------- phone controls
+// Classic arcade driving: no pedals on screen at all. The car holds the gas for you, the two halves of the
+// screen steer, and holding both at once brakes and then reverses - so a thumb on each side is the whole
+// vehicle. On foot it becomes a twin stick, the left one walking and the right one aiming and firing while it
+// is pushed, which is the scheme that reads best on a phone because neither thumb ever has to find a button.
+const isTouch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
+const TC={l:false,r:false,mx:0,my:0,ax:0,ay:0,fire:false}
+if(isTouch){
+ document.body.classList.add('touch')
+ const steered=()=>{if(++TC.n>=4)$('touch').classList.add('learned')};TC.n=0
+ const zones=new Map()
+ const sync=()=>{const v=[...zones.values()];TC.l=v.includes('l');TC.r=v.includes('r')}
+ for(const h of document.querySelectorAll('#tsteer .half')){
+  // (capture can refuse - a pointer that has already gone, or a synthetic one - and an uncaught throw here
+  //  would kill the rest of the handler, leaving a thumb pressed with nothing listening)
+  h.onpointerdown=e=>{e.preventDefault();try{h.setPointerCapture(e.pointerId)}catch(_){}zones.set(e.pointerId,h.dataset.side)
+   h.classList.add('on');h.style.setProperty('--px',(e.offsetX/h.clientWidth*100)+'%');sync();steered();init();launch()}
+  const off=e=>{zones.delete(e.pointerId);if(![...zones.values()].includes(h.dataset.side))h.classList.remove('on');sync()}
+  h.onpointerup=h.onpointercancel=h.onlostpointercapture=off
+ }
+ // a stick: drag from wherever it is grabbed, clamped to a circle, released back to centre
+ const stick=(id,kx,ky,onFire)=>{
+  const el=$(id),knob=el.querySelector('i');let id2=null,cx=0,cy=0,rad=1
+  const set=(x,y)=>{TC[kx]=x;TC[ky]=y;knob.style.transform=`translate(${x*rad*.42}px,${y*rad*.42}px)`;if(onFire)TC.fire=Math.hypot(x,y)>.3}
+  const move=e=>{if(e.pointerId!==id2)return;let x=(e.clientX-cx)/rad,y=(e.clientY-cy)/rad;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}set(x,y)}
+  el.onpointerdown=e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}id2=e.pointerId
+   const r=el.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;rad=r.width/2;move(e);init();launch()}
+  el.onpointermove=move
+  const end=e=>{if(e.pointerId!==id2)return;id2=null;set(0,0);if(onFire)TC.fire=false}
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=end
+ }
+ stick('tMove','mx','my',false);stick('tAim','ax','ay',true)
+}
 addEventListener('resize',()=>{city.resize();dirty=true})
 function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
 addEventListener('blur',suspend)
@@ -871,6 +904,16 @@ function control(i,split,pi=i){
  const q=g.players[pi],walking=!!q?.walker,LK=looks[pi]
  let steer=Number(R)-Number(L)+sx+btn(15)-btn(14)
  let brake=Dn?1:btn(6),throttle=Up?1:btn(7),hand=any(K.hand)||solo&&on('ShiftRight')||btn(0)>.5
+ // The phone: a thumb on one half of the screen steers that way, both halves together brake and then reverse,
+ // and nothing is asked of you for the throttle - autoGas below holds it down. Only player one, since a second
+ // player on the same phone has nowhere to put their thumbs.
+ let autoGas=false,autoBrake=false
+ if(isTouch&&i===0&&!g.players[pi]?.walker){
+  // both thumbs down means stop, and it has to cut the throttle as well as brake - the assist option below
+  // holds the gas at full on its own, so braking against it would only have fought it
+  if(TC.l&&TC.r){brake=1;autoBrake=true}
+  else{steer+=Number(TC.r)-Number(TC.l);autoGas=true}
+ }
  // (get in and out: E (Enter for player 2), or the top face button - triangle, Y, or X on a Nintendo controller)
  const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(3)>.5
  if(pad&&(pad.buttons.some(b=>b.pressed)||pad.axes.some(v=>Math.abs(v)>.45)))lastUsed[pi]='pad'
@@ -881,6 +924,12 @@ function control(i,split,pi=i){
   let f=(Up?1:0)-(Dn?1:0)-sy+btn(12)-btn(13),r=sx+btn(15)-btn(14)
   if(i===0)r+=Number(R)-Number(L);else LK.yaw-=(Number(R)-Number(L))*2.6*dtNow
   LK.yaw-=ax*3*dtNow;LK.pitch=clamp(LK.pitch-ay*1.8*dtNow,PMIN,PMAX)
+  // the phone's twin stick: the left one walks (screen-relative, so up is away from you), the right one points
+  // you and fires while it is pushed - no aim button to hunt for with a thumb already busy walking
+  if(isTouch&&i===0){
+   f+=-TC.my;r+=TC.mx
+   if(Math.hypot(TC.ax,TC.ay)>.3){LK.yaw=Math.atan2(-TC.ax,-TC.ay);fire=true}
+  }
   const a=-LK.yaw,n=Math.hypot(f,r)||1,k=Math.min(1,Math.hypot(f,r))
   fire=fire||btn(7)>.4
   // sprint: click the left stick - it stays on while you run, until you stop or you're out of breath (walker.js
@@ -907,7 +956,7 @@ function control(i,split,pi=i){
  // (in a vehicle, R1 / RB fires too: the guns of a plane or a helicopter - city/air.js)
  fire=fire||btn(5)>.5
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
- return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:gas?1:throttle,brake,hand,act,fire,aim:null}
+ return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:autoGas||gas?1:throttle,brake,hand,act,fire,aim:null}
 }
 // ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
 // Buttons by the letter on them: A says yes and B goes back - on a Nintendo controller A is the right-hand button,
@@ -1165,6 +1214,11 @@ function hud(){
  const card=$('circuit')
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
+ // the steering halves belong to the car and the sticks to your feet: never both at once
+ if(isTouch){
+  document.body.classList.toggle('driving',!walking)
+  const tf=$('tfoot');if(tf.hidden===!walking)tf.hidden=!walking
+ }
  if(g.tour&&g.tour.id!=='trip'&&!g.end){
   const r=g.tour,v=r.views[r.i]
   card.hidden=false
