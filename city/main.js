@@ -11,6 +11,7 @@ import {ambience} from './rhythm.js'
 import {accept,offers,mergeRep,prizes,record as careerWin,totals} from './careers.js'
 import {workshop,install,combine,finds} from './workshop.js'
 import {restore,damageLabel} from './destruction.js'
+import {expedition} from './freight.js'
 import {lifeHint,browse,useStop} from './living.js'
 import {atmosphere,skyState} from './sky.js'
 import {chooseCity,visits} from './metro.js'
@@ -201,7 +202,7 @@ function mix(){
   if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
   if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
  }
- audio.update({environment,traffic,walking:!drive,feedback:drive&&['car','bike'].includes(p.p.cls)?drivingSound(p):null,voice:drive&&['car','bike'].includes(p.p.cls)?engine(p.p,p.model):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&!p.air&&!p.flip&&['grass','mud','gravel','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:0,echo:environment.echo,rain:sky?.rain||0,surf:Math.max(g.surfK||0,Math.abs(p.x-648)<85?.82*Math.max(0,1-Math.hypot(p.x-648,p.y-bend(g.seed,648)-18)/75):0)})
+ audio.update({environment,traffic,walking:!drive,feedback:drive&&['car','bike'].includes(p.p.cls)?drivingSound(p):null,voice:drive&&['car','bike'].includes(p.p.cls)?engine(p.p,p.model):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&!p.air&&!p.flip&&['grass','mud','gravel','rock','ford','dirt','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:0,echo:environment.echo,rain:sky?.rain||0,surf:Math.max(g.surfK||0,Math.abs(p.x-648)<85?.82*Math.max(0,1-Math.hypot(p.x-648,p.y-bend(g.seed,648)-18)/75):0)})
  // (thunder: a while after the flash, a long low roll)
  if(sky?.thunder&&!g.thunderAt)g.thunderAt=t+.6+Math.random()*1.4
  if(g.thunderAt&&t>g.thunderAt){g.thunderAt=0;note(42,2.6,.22,0,'sawtooth',26);note(61,1.8,.12,.15,'triangle',30)}
@@ -424,6 +425,9 @@ function dispatch(){
  if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
  if(g.tour)return button('End '+g.tour.name,'Keep your discoveries',()=>scenicDrive(g.tour.id))
  if(g.midnight)return button('Leave '+g.race.name,'Return to free driving',()=>toggleSeries(g))
+ group('Backcountry Expeditions')
+ button('Mica Mine · Up to $135','Take supplies across Fern Ford. Mud slows road cars. Stop to load and unload.',()=>expedition(g,false))
+ button('Cloudcap Freight · Up to $335','Climb the old mine road. Brake before wet rock and protect the cargo. No timer.',()=>expedition(g,true))
  group('Underground Economy')
  button('Chop Shop · Up to $560','Steal marked traffic · Ground floor at Skyline Garage · Damage cuts the offer even after repairs',()=>{
   startChop(g,cityDirectory(g.seed).find(p=>p.kind==='parkade'))

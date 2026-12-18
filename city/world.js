@@ -10,7 +10,7 @@ import {valley,valleyName,valleyBlock,valleySurface} from './earth.js'
 import {inPass,passBlock,passName,passSurface} from './pass.js'
 import {soundRoad} from './roadtrip.js'
 import {west,districtLot,viaduct} from './living.js'
-import {preserve,ridgeI,foothills,trailX} from './outdoors.js'
+import {preserve,ridgeI,foothills,trailSurface} from './outdoors.js'
 import {district,tutorial,skyBlock,bypass,region,mix} from './region.js'
 import {rng} from './physics.js'
 import {roadsIn,overAt,raceTrack} from './roads.js'
@@ -311,7 +311,7 @@ function make(seed,i,j){
  if(j<6&&preserve(seed,i,j)){
   foothills(seed,i,j,add,r)
   const middle=i===ridgeI(seed)+1,vines=middle&&j===3,trail=j===3?null:middle?'fern':'grove'
-  return {x,y,i,j,id,zone:z,items,rural:true,vines,trail,key:'wild'+j+middle}
+  return {x,y,i,j,id,zone:z,items,rural:true,vines,trail,col:i-ridgeI(seed),key:'wild'+j+':'+(i-ridgeI(seed))}
  }
  // an airport (airport.js): its pavements, terminal, tower, hangars, planes - and nothing else
  if(z==='Airport'){const b={x,y,i,j,id,coast:false,rural:true,zone:z,items,map:'#9fc07a',radar:'#7d9a5f'};airportIn(i,j,b,add);return b}
@@ -725,7 +725,7 @@ export class World{
   }
   // (a town's roundabouts, avenues, crescents - roads.js)
   if(ch?.site&&e>=6.6)return 'stone'
-  if(ch?.trail&&Math.abs(ch.trail==='grove'?v-24:u-trailX(ch.j,v))<3.5)return 'gravel'
+  if(ch?.trail||ch?.vines){const s=trailSurface(ch,u,v);if(s)return s}
   if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast
   if(MILS.includes(z))return e<6.6?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'

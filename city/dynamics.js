@@ -2,7 +2,7 @@ import {tires} from './tires.js'
 import {roadLimit} from './physics.js'
 import {clamp,smooth,WET} from './physics.js'
 
-const loose={gravel:'#a8947b',sand:'#e5c589',grass:'#759447',mud:'#714531',snow:'#f2faff'}
+const loose={rock:'#a2bfca',ford:'#cefbff',dirt:'#c48350',gravel:'#a8947b',sand:'#e5c589',grass:'#759447',mud:'#714531',snow:'#f2faff'}
 export function wheelSpray(g,a){
  if(a.slip>.38&&!a.air&&!a.flip&&['road','stone','bridge'].includes(a.surface)){
   const s=Math.sin(a.a),c=Math.cos(a.a),v=-a.p.l*.32
@@ -17,12 +17,12 @@ export function wheelSpray(g,a){
   return
  }
  const col=loose[a.surface]
- if(!col||a.air||a.v<6||a.flip)return
+ if(!col||a.air||a.v<(a.surface==='ford'?2:6)||a.flip)return
  const s=Math.sin(a.a),c=Math.cos(a.a),r=g.decoration
  for(const side of [-1,1]){
   const u=side*a.p.w*.43,v=-Math.sign(a.forward)*a.p.l*.34
   const x=a.x+c*u+s*v,y=a.y-s*u+c*v
-  const mud=a.surface==='mud',dust=!mud&&a.surface!=='gravel'
+  const mud=a.surface==='mud',dust=!mud&&!['gravel','ford','rock'].includes(a.surface)
   g.spray(x,y,col,1,dust?.23:.12,dust,a.z+.14)
   const f=g.fx.at(-1),kick=side*(1+r()*2),back=-a.forward*.18
   f.vx=c*kick+s*back;f.vy=-s*kick+c*back;f.vz=1+r()*(dust?1.3:3)

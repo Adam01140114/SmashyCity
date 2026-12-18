@@ -301,7 +301,7 @@ export function overAt(ov,u,v,pad=0){
  for(const r of ov.rb){const d=Math.hypot(u-r[0],v-r[1]);if(d<14+pad)return d<5.6-pad?'grass':'road'}
  for(const L of ov.lines){
   if(L.bulb&&Math.hypot(u-L.bulb[0],v-L.bulb[1])<7.2+pad)return 'road'
-  for(let k=0;k+1<L.pts.length;k++)if(seg(u,v,L.pts[k],L.pts[k+1])<L.w/2+pad)return 'road'
+  for(let k=0;k+1<L.pts.length;k++)if(seg(u,v,L.pts[k],L.pts[k+1])<L.w/2+pad)return L.surface||'road'
  }
  return null
 }
@@ -346,14 +346,33 @@ export function paintOver(c,ov,detail){
  c.save();c.lineJoin='round'
  // (the pavements beside them, only within the block - not over the crossroads)
  c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip()
- for(const L of ov.lines){if(L.runway||L.apron||ov.sig?.startsWith('|apt'))continue;c.strokeStyle=walk;c.lineWidth=L.w+3.4;c.lineCap='butt';path(L);c.stroke();if(L.bulb){c.fillStyle=walk;c.beginPath();c.arc(L.bulb[0],L.bulb[1],8.9,0,Math.PI*2);c.fill()}}
- for(const L of ov.lines){if(ov.sig?.startsWith('|apt'))continue;c.strokeStyle='#c7bdab';c.lineWidth=L.w+.5;path(L);c.stroke();if(L.bulb){c.fillStyle='#c7bdab';c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.45,0,Math.PI*2);c.fill()}}
+ for(const L of ov.lines){if(L.surface||L.runway||L.apron||ov.sig?.startsWith('|apt'))continue;c.strokeStyle=walk;c.lineWidth=L.w+3.4;c.lineCap='butt';path(L);c.stroke();if(L.bulb){c.fillStyle=walk;c.beginPath();c.arc(L.bulb[0],L.bulb[1],8.9,0,Math.PI*2);c.fill()}}
+ for(const L of ov.lines){if(L.surface||ov.sig?.startsWith('|apt'))continue;c.strokeStyle='#c7bdab';c.lineWidth=L.w+.5;path(L);c.stroke();if(L.bulb){c.fillStyle='#c7bdab';c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.45,0,Math.PI*2);c.fill()}}
  c.restore()
- for(const L of ov.lines){if(L.pass){c.strokeStyle='#fff2cb';c.lineWidth=L.w+.52;path(L);c.stroke()}c.strokeStyle=asphalt;c.lineWidth=L.w;c.lineCap=L.avenue?'square':'butt';path(L);c.stroke();if(L.bulb){c.fillStyle=asphalt;c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.2,0,Math.PI*2);c.fill()}}
+ // Draw the first matching segment last, just as overAt resolves joins.
+ const mine=ov.lines.filter(L=>L.surface).reverse()
+ if(mine.length){
+  c.save();c.lineCap='round'
+  for(const L of mine){
+   const [base,rut,chip]={gravel:['#aa9982','#948473','#ded2bb'],rock:['#597889','#7398a8','#bfe6ef'],dirt:['#c88b5d','#ac6e45','#edb47a']}[L.surface]
+   path(L)
+   for(const [w,col] of [[6.5,'#63594e'],[6,base],[2.7,rut],[1.5,base]]){
+    c.strokeStyle=col;c.lineWidth=w;c.stroke()
+   }
+   c.fillStyle=chip
+   L.pts.forEach(([x,y],i)=>{
+    for(let k=0;k<13;k++)c.fillRect(x+2*Math.cos(i+k*8),y+2*Math.sin(5*i+k*17),L.surface==='rock'?.84:.21,.13)
+   })
+  }
+  c.restore()
+ }
+ for(const L of ov.lines){if(L.surface)continue
+  if(L.pass){c.strokeStyle='#fff2cb';c.lineWidth=L.w+.52;path(L);c.stroke()}c.strokeStyle=asphalt;c.lineWidth=L.w;c.lineCap=L.avenue?'square':'butt';path(L);c.stroke();if(L.bulb){c.fillStyle=asphalt;c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.2,0,Math.PI*2);c.fill()}}
  for(const r of ov.rb){c.fillStyle=asphalt;c.beginPath();c.arc(r[0],r[1],14,0,Math.PI*2);c.fill()}
  // markings: an avenue's double yellow and lane dashes, a little street's dashed middle, a roundabout's lane ring
  c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip();c.lineCap='butt'
  for(const L of ov.lines){
+  if(L.surface)continue
   if(L.scenic){
    c.strokeStyle='#ffd568';c.lineWidth=.19;c.setLineDash([2.8,1.8]);path(L);c.stroke();c.setLineDash([])
   }else if(L.avenue){

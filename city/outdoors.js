@@ -38,37 +38,93 @@ export function foothills(seed,i,j,add,r){
  }
  for(let u=10;u<40;u+=5)for(let v=10;v<40;v+=5){
   const x=u+r()*3,y=v+r()*3
-  if(middle&&j===5&&y>28||middle&&Math.abs(x-trailX(j,y))<6||!middle&&(Math.abs(y-24)<5||Math.abs(x-24)<5||j===5&&y>32))continue
+  if(j===4&&Math.abs(y-creek((i-ridgeI(seed))*48+x))<4.5)continue
+  if(middle&&j===5&&(y>28||x<20&&y>11)||middle&&Math.abs(x-trailX(j,y))<6||!middle&&(Math.abs(y-24)<5||Math.abs(x-24)<5||j===5&&y>32))continue
   const tree=add(r()<.09?'boulder':'pine',x,y)
   if(tree.type==='pine')tree.h=7+r()*10
  }
  if(middle){
+  if(j===4)add('directory',38,20,0).label='LOW FORD'
   if(j===5)add('ramp',17,24)
   for(const v of [10,15,33,38])add('coin',trailX(j,v),v)
  }else{
-  add('woodpile',13,20);add('woodpile',34,28)
+  add('woodpile',13,20)
+  if(j===5)add('woodpile',34,28)
+  if(j===5&&i===ridgeI(seed))add('directory',18,30,0).label='MICA No. 4'
  }
+}
+const creek=x=>31+3*Math.sin(x*.115)+1.4*Math.sin(x*.24)
+const bed=b=>b.vines?'gravel':b.j===4?'mud':'dirt'
+export function trailSurface(b,u,v){
+ const x=b.col*48+u
+ if(b.j===4&&x>8&&x<136&&Math.abs(v-creek(x))<3.5)return 'ford'
+ if(b.trail==='fern'&&b.j===5&&u<17&&Math.abs(v-24)<3.5)return 'dirt'
+ if(b.trail==='grove')return Math.abs(v-24)<3.5||b.col===0&&Math.abs(u-24)<3.5?bed(b):null
+ return Math.abs(u-(b.vines?24:trailX(b.j,v)))<3.5?bed(b):null
 }
 export function wildGround(c,b,rect){
  if(b.vines){
   rect(9,9,30,30,'#b79c58')
   for(const x of [11,15,19,29,33,37])rect(x-1,9,2,30,'#687733')
  }
- if(!b.trail&&!b.vines)return
- for(const [width,color] of [[7,'#776342'],[6.4,'#c69f68'],[4.4,'#ad885b']]){
-  c.strokeStyle=color;c.lineWidth=width;c.beginPath()
-  for(let v=0;v<=48;v++){
-   const x=b.vines?24:b.trail==='grove'?v:trailX(b.j,v)
-   c.lineTo(x,b.trail==='grove'?24:v)
+ const [edge,base,rut]={mud:['#664937','#926444','#674431'],dirt:['#975633','#d49661','#b4764c'],gravel:['#827562','#c4ae8c','#a39177']}[bed(b)]
+ c.save()
+ c.lineCap='butt'
+ function track(point){
+  for(const [width,color] of [[7,edge],[6.5,base],[2.9,rut],[1.45,base]]){
+   c.strokeStyle=color;c.lineWidth=width;c.beginPath()
+   for(let v=-3;v<=51;v++)c.lineTo(...point(v))
+   c.stroke()
   }
-  c.stroke()
+  for(let i=0;i<104;i++){
+   const [x,y]=point(i*47%103*.46)
+   rect(x+2.1*Math.sin(i*19),y+2*Math.cos(i*17),.12+i%5*.045,.16,i%3?rut:edge)
+  }
  }
+ if(b.trail==='fern'&&b.j===5)track(v=>[Math.min(v,17),24])
+ if(b.trail==='grove'){
+  track(v=>[v,24])
+  if(!b.col)track(v=>[24,v])
+ }else track(v=>[b.vines?24:trailX(b.j,v),v])
+ if(b.j===4){
+  const start=b.col*48
+  for(let i=0;i<192;i++){
+   const x=start+i/4
+   if(x<8||x>=136)continue
+   const y=creek(x)
+   for(const [r,col] of [[4.1,'#827061'],[3.5,'#93cabc'],[2.8,'#5099a3'],[1.6,'#407e91']])
+    rect(i/4,y-r,.36,2*r,col)
+   if(i%7===0)rect(i/4,y+Math.sin(x*7)*2.6,.7,.13,'#dbfcf4')
+  }
+ }
+ c.restore()
 }
-
 // Nearby moving details share the street renderer's instanced boxes.
 export function outdoors(s,g,b,ground){
  const X=b.x,Y=b.y,t=g.t,seed=g.seed
  const box=(...args)=>s.box(...args),z=(u,v)=>ground(seed,X+u,Y+v)
+ if(b.trail&&b.j===4){
+  for(let k=0;k<16;k++){
+   const u=1+k*3+.62*Math.sin(t*2+k),x=b.col*48+u,v=creek(x)+2.7*Math.cos(k*4)
+   if(x>8&&x<136)box(X+u,Y+v,z(u,v)+.065,.92,.13,.07,0xc9f6ee)
+  }
+ }
+ if(b.trail&&b.col===0&&b.j===5){
+  // An abandoned ore siding, sleepers and a pair of rusting skips.
+  const part=(u,v,h,w,l,d,col)=>box(X+u,Y+v,z(u,v)+h,w,l,d,col)
+  for(let i=0;i<17;i++){
+   const u=5+i
+   part(u,35,.08,.32,2,.17,0x694839)
+   for(const d of [-.64,.64])part(u,35+d,.19,1.04,.14,.17,0x775349)
+  }
+  for(const u of [11,15]){
+   for(const d of [-1,1])for(const e of [-1,1])part(u+d,35+e*.65,.46,.55,.22,.54,0x343038)
+   part(u,35,.84,2.7,1.55,.65,0x87452f)
+   part(u,35,1.38,3,1.86,.61,0xb86238)
+   part(u,35,1.7,2.7,1.6,.12,0x51464a)
+   for(let k=0;k<5;k++)part(u+Math.sin(k),35+.54*Math.cos(k),1.84,.58,.55,.27+k*.08,0x736967)
+  }
+ }
  if(b.falls){
   const top=z(24,33)+14,low=z(24,26)+.4
   for(let k=0;k<7;k++){

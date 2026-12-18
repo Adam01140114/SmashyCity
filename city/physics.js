@@ -77,7 +77,7 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
 // (rain - sky.js, set each frame by main.js: the tarmac's a little slippery when it's wet; grass and dirt no worse)
 export let WET=0
 export const setWet=k=>{WET=k}
-export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,sand:.5,mud:.41,water:.27,snow:.56,ice:.19,lava:.45}
+export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,dirt:.67,rock:.34,ford:.48,sand:.5,mud:.41,water:.27,snow:.56,ice:.19,lava:.45}
 // Dry road target in m/s. AI cruise speeds and aircraft retain their own tuning.
 export const roadLimit=p=>p.cls==='car'?Math.max(44,44+(p.speed-24)*.47+(p.accel-7)*.12):p.speed
 // Signed bias at road speed, shared with the damage readout.
@@ -89,7 +89,7 @@ export function move(a,cmd,ground,h=step){
  a.age+=h;a.hit=Math.max(0,a.hit-h)
  let {p}=a,s=Math.sin(a.a),c=Math.cos(a.a),f=a.vx*s+a.vy*c,l=a.vx*c-a.vy*s
  // (a.floor: the height of what's under it - a deck up in the air (roads.js, set by game.js) - or 0, the ground)
- const H=a.hd??=handling(p),fl=a.floor||0,flat=a.z-fl<.04,grip=traction[ground]*(1-.14*WET*(ground==='road'||ground==='bridge'?1:ground==='stone'?.6:0)),k=grip+(1-grip)*Math.min(1,p.offroad*.72*(ground!=='road'&&ground!=='bridge'&&ground!=='stone'?H.dirt||1:1))
+ const H=a.hd??=handling(p),fl=a.floor||0,flat=a.z-fl<.04,grip=traction[ground]*(1-.14*WET*(ground==='road'||ground==='bridge'?1:ground==='stone'?.6:0)),k=grip+(1-grip)*Math.min(1,p.offroad*(ground==='rock'?.36:ground==='ford'?.55:.72)*(ground!=='road'&&ground!=='bridge'&&ground!=='stone'?H.dirt||1:1))
  a.surface=ground
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
@@ -120,7 +120,13 @@ export function move(a,cmd,ground,h=step){
   if(driver&&a.clutch>0&&acc>0&&f>0)acc*=1-.36*Math.sin(Math.PI*a.clutch/a.shiftLength)
   if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
   if(hb)acc=driver?acc*.65-Math.sign(f)*3.8:acc*.51-Math.sign(f)*5
-  const drag=(wheel?Math.min(Math.abs(f)*.14,a.lostWheel?3.6:2.1):0)+.56+.00165*f*f+(1-k)*Math.abs(f)*.65
+  // Loose stones roll under braking. Wet slabs coast, while mud and water
+  // resist motion even with the throttle closed. All forces oppose travel.
+  const roadTyre=1-Math.min(1,p.offroad)
+  if(ground==='gravel'&&acc*f<0)acc*=.63+.17*p.offroad
+  const sink=ground==='mud'?.95:ground==='rock'?.055:ground==='ford'?1.12:
+   ground==='gravel'?.27:ground==='dirt'?.46:.65
+  const drag=(wheel?Math.min(Math.abs(f)*.14,a.lostWheel?3.6:2.1):0)+.56+.00165*f*f+(1-k)*Math.abs(f)*sink
   f+=acc*h*k;f-=Math.sign(f)*Math.min(Math.abs(f),drag*h)
   const aim=(frontFlat?.73:1)*a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?(driver?1.39*tune.yaw:1.59):1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
   const response=driver?(counter?19:hb?9.5:13*tune.rack):hb?8:11
@@ -145,7 +151,9 @@ export function move(a,cmd,ground,h=step){
    // Turn the velocity vector back toward the nose. Scrub only part
    // of its lateral energy on a balanced slide, more beyond the peak.
    const slip=Math.atan2(l,f),loose=a.loose
-   const rate=p.grip*k*bite*over
+   // On dry loose soil the rear digs out under power. Lift to hook up.
+   const dig=ground==='dirt'&&!counter?a.gas*(.24+.44*roadTyre):0
+   const rate=p.grip*k*bite*over*(1-dig)
    const restore=(rearFlat?.62:1)*(hb?rate:rate+(2.22*rubber.bite*k-rate)*loose)*(1-.97*skid)
    const next=slip*Math.exp(-restore*h)
    const loss=.42-.28*loose+.58*clamp((Math.abs(slip)-.49)/.45,0,1)

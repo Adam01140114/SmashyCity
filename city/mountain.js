@@ -110,7 +110,17 @@ export function mountainIn(seed,i,j,b,ground){
  b.key=(b.key||b.zone)+'|m'+(i-M.ai*3)+(j-M.aj*3)
  // the serpentine as this chunk's overlay
  const local=M.pts.map(([px,py])=>[px-x,py-y])
- if(local.some(([u,v])=>u>-12&&u<60&&v>-12&&v<60)){b.over=b.over||{lines:[],rb:[],sig:''};b.over.lines.push({pts:local,w:7});b.key+='s'}
+ if(local.some(([u,v])=>u>-12&&u<60&&v>-12&&v<60)){b.over=b.over||{lines:[],rb:[],sig:''};
+  if(M.alpine){
+   b.key+='mine'
+   let start=0
+   for(const [end,surface] of [[17,'gravel'],[27,'rock'],[43,'dirt'],[53,'gravel'],[67,'dirt'],[77,'rock'],[local.length-1,'gravel']]){
+    b.over.lines.push({pts:local.slice(start,end+1),w:6,surface})
+    start=end
+   }
+  }else b.over.lines.push({pts:local,w:7})
+  b.key+='s'
+ }
  b.items=b.items.filter(o=>{
   if(Math.abs(o.x-M.xt)<10+o.w/2)return false
   if(onRoad(M,o.x,o.y)[0]<6+Math.max(o.w,o.l)/2)return false

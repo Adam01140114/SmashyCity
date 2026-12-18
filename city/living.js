@@ -1,6 +1,7 @@
 import {appraise,sell,chopHint,chopArt} from './chop.js'
 import {handoffs,changePlan} from './errands.js'
 import {metroStep,metroHint,counterAction} from './metro.js'
+import {freightStep,freightHint} from './freight.js'
 import {finish,work,hint,visuals} from './careers.js'
 import {incidentStep,localCounter,assist} from './neighborhood.js'
 import {restore} from './destruction.js'
@@ -146,6 +147,7 @@ export function lifeStep(g){
   return
  }
  if(j.kind==='chop')return appraise(g,j)
+ if(j.kind==='freight')return freightStep(g,j,a)
  if(j.career)return work(g,j,a)
  if(g.t>j.until){l.job=null;tell(g,'Time up · Return to try again',null);return}
  if(a.p?.cls!=='car'||a.hp<=0||a.deck||a.z>2||distanceTo(a,j.points[j.index])>10)return
@@ -158,6 +160,7 @@ export function lifeStep(g){
 export function lifeHint(g){
  const l=g.life,j=l.job,a=g.p
  if(j?.kind==='chop')return chopHint(g,j)
+ if(j?.kind==='freight')return freightHint(g,j)
  if(j?.career)return hint(g,j)
  if(j){
   const p=j.points[j.index],d=distanceTo(a,p),r=Math.atan2(p.x-a.x,p.y-a.y)-a.a

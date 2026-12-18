@@ -48,6 +48,16 @@ export class Nav{
   this.t=.35
   const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
   // The forest trail and the switchbacks are off the street grid.
+  const freight=g.life?.job,gate=freight?.kind==='freight'&&freight.points[freight.index]
+  if(gate&&T.x===gate.x&&T.y===gate.y&&(freight.index||d<55)){
+   // Show the upcoming bends without routing the driver back to a paved street.
+   // Only freightStep can clear a gate or confirm a stopped delivery.
+   this.route=[[body.x,body.y]]
+   if(gate.k!=null)this.route.push(...massif(g.seed,ridgeI(g.seed),6).pts.slice(gate.k,gate.k+12))
+   else for(const p of freight.points.slice(freight.index,freight.index+3))this.route.push([p.x,p.y])
+   this.next='';this.left=0
+   return null
+  }
   const trip=g.tour,stop=trip?.views[trip.i]
   if((trip?.id==='starfall'||trip?.id==='north')&&stop&&T.label===stop.name&&body.y>=428){
    const line=[[body.x,body.y]],dir=Math.sign(stop.y-body.y)
