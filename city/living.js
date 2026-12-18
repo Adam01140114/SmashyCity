@@ -1,4 +1,4 @@
-import {handoffs} from './errands.js'
+import {handoffs,changePlan} from './errands.js'
 import {metroStep,metroHint,counterAction} from './metro.js'
 import {finish,work,hint,visuals} from './careers.js'
 import {incidentStep,localCounter,assist} from './neighborhood.js'
@@ -92,6 +92,7 @@ export function nearby(g){
 }
 export function useStop(g){
  const a=g.p,l=g.life,p=nearby(g)
+ if(l.job?.run===4)return changePlan(g)
  if(l.job)return tell(g,'Finish your job or press K to cancel')
  if(a.inside){
   const msg=counterAction(g,true)

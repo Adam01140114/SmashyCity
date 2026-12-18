@@ -1,5 +1,5 @@
 import {cry} from './reactions.js'
-import {runs} from './errands.js'
+import {runs,bigScore,detourLabel} from './errands.js'
 import {openAt,closedText} from './shops.js'
 import {handlingLabel,tires} from './tires.js'
 import {huntLabel,pursuitMusic} from './escape.js'
@@ -424,6 +424,14 @@ function dispatch(){
  if(g.tour)return button('End '+g.tour.name,'Keep your discoveries',()=>scenicDrive(g.tour.id))
  if(g.midnight)return button('Leave '+g.race.name,'Return to free driving',()=>toggleSeries(g))
  group('Underground Economy')
+ const scoreJob=bigScore(g,jobs)
+ if(scoreJob){
+  const j=scoreJob
+  button('The Big Score · $'+j.rewards[1]+' to $'+j.rewards[3],
+   j.points[0].name+' → '+j.points[3].name+' · '+j.seconds+'s from pickup · Y to risk another bag or head back · Car swaps OK'+(g.level?' · Each bag raises heat':''),()=>{
+    g.life.cityPin=null;accept(g,j)
+   })
+ }else line('The Big Score needs four open shops on different blocks. Try another district.')
  const routesNearby=runs(g,jobs)
  line('Stop for the handoff · Clock starts at pickup · 50% extra from 21:00 to 06:00')
  if(!routesNearby.length)line('Drive closer to open businesses for local jobs.')
@@ -1098,7 +1106,9 @@ function hud(){
   put('localText',message)
   $('localNext').hidden=!selected
   put('localNext',g.life.job?'K Cancel':'K Next')
-  $('localUse').hidden=!message.includes(' · Y ')
+  const plan=detourLabel(g.life.job)
+  put('localUse',plan||'Y Use')
+  $('localUse').hidden=!plan&&!message.includes(' · Y ')
  }
  const tach=$('tach')
  tach.hidden=walking||split||!p.driveGear||net.role==='guest'||document.body.classList.contains('quiet')
