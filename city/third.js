@@ -121,7 +121,10 @@ export class Third{
   // the world's things (not cars, not the ground) in a material that can be cut away: in the driving view, whatever
   // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
   // (the 2D view fades tall sprites in front of you the same way)
-  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0}}
+  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},
+   uOccN:{value:0},uOccK:{value:0},
+   uOccXZ:{value:[new T.Vector4,new T.Vector4,new T.Vector4,new T.Vector4]},
+   uOccY:{value:[new T.Vector2,new T.Vector2,new T.Vector2,new T.Vector2]}}
   this.env=reflection(T)
   Object.assign(this.cut,this.env.uniforms)
   this.coated=this.flat.clone()
@@ -134,8 +137,16 @@ export class Third{
   this.cutShader=(sh,lift)=>{
    Object.assign(sh.uniforms,this.cut,{uLift:{value:lift}})
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];')
+    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
+     // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
+     // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
+     // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
+     // to the world's things - the ground shares this shader and must never be holed under a building.
+     + '\n if(uOccN>.5&&uLift<1.){float bx=mod(floor(gl_FragCoord.x),2.),by=mod(floor(gl_FragCoord.y),2.);'
+     + 'float th=bx<.5?(by<.5?.25:.5):(by<.5?.75:1.);'
+     + 'if(uOccK>th){for(int k=0;k<4;k++){if(float(k)<uOccN){vec4 q=uOccXZ[k];vec2 yr=uOccY[k];'
+     + 'if(vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)discard;}}}}')
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
     ${common}
     uniform vec3 uBeam;
@@ -975,11 +986,24 @@ void main(){
   if(b){
    const D={x:V*Math.cos(el),y:-U*Math.cos(el),z:Math.sin(el)},ck=this.cutK||(this.cutK=[]),seen=this.cutSeen||(this.cutSeen=[]),last=this.cutT||(this.cutT=[])
    const dt=Math.min(.1,Math.max(0,t-(last[i]??t)));last[i]=t
-   if(this.hidden(g,b,D))seen[i]=t
+   const held=this.occHold||(this.occHold=[])
+   if(this.hidden(g,b,D)){seen[i]=t
+    // keep a copy per view: the fade runs on after you are clear again, and the scratch boxes are long gone
+    const h=held[i]||(held[i]=[]);h.length=0
+    for(let k=0;k<this.occN;k++)h.push(Float64Array.from(this.occ[k]))
+   }
    const want=t-(seen[i]??-9)<.3?1:0;ck[i]=(ck[i]||0)+(want-(ck[i]||0))*Math.min(1,dt*(want?8:4))
    const r=b.p?.cls?Math.max(3,(b.p.l||4)*.62+.7):2.1
-   this.cut.uFocus.value.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize();this.cut.uCut.value=ck[i]>.02?r*ck[i]:0
-  }else this.cut.uCut.value=0
+   this.cut.uFocus.value.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize()
+   // A building, a tree, a deck: fade the whole thing. A hillside has no box to fade, so that alone still gets
+   // the old porthole - there is nothing else to make see-through.
+   const hv=held[i],on=ck[i]>.02,m=on&&hv?Math.min(4,hv.length):0
+   for(let k=0;k<m;k++){const q=hv[k]
+    this.cut.uOccXZ.value[k].set(q[0],q[1],-q[3],-q[2]);this.cut.uOccY.value[k].set(q[4],q[5])}
+   this.cut.uOccN.value=m
+   this.cut.uOccK.value=m?Math.min(.58,(ck[i]||0)*.58):0
+   this.cut.uCut.value=on&&!m?r*ck[i]:0
+  }else{this.cut.uCut.value=0;this.cut.uOccN.value=0}
   // the pin you're heading for: its tall blue beam (as on foot)
   this.pinBeam(view.nav?.target)
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
@@ -1000,7 +1024,7 @@ void main(){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[i]=264;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,a,238);this.pinBeam(view.nav?.target);this.cut.uCut.value=0
+  this.sync(g,t,a,238);this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
   const turnTo=(x,y)=>((y-x+Math.PI)%TAU+TAU)%TAU-Math.PI
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
@@ -1061,7 +1085,7 @@ void main(){
  deathCam(g,view,p,t,k){
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=150
-  this.sync(g,t,p);this.cut.uCut.value=0
+  this.sync(g,t,p);this.cut.uCut.value=0;this.cut.uOccN.value=0
   const cam=this.cams[i],base=this.gnd(p.x,p.y)+(p.z||0),e=1-Math.exp(-k*.55)
   const ang=p.a0+k*.32,r=3.4+e*6.5,h=1.1+e*5.2
   cam.position.set(p.x+Math.sin(ang)*r,base+h,-(p.y+Math.cos(ang)*r));cam.lookAt(p.x,base+.45,-p.y)
@@ -1078,6 +1102,8 @@ void main(){
  hidden(g,b,D){
   const w=g.world,car=!!b.p?.cls,G=this.gnd(b.x,b.y)+(b.z||0),zm=G+(car?.85:1),ch=Math.hypot(D.x,D.y)||1,hx=D.x/ch,hy=D.y/ch
   const boxes=this.boxes||(this.boxes=[]);let n=0
+  // which boxes did the hiding: drive() fades those whole, so the lot goes see-through rather than a circle
+  const found=this.found||(this.found=new Set());found.clear()
   for(const o of w.near(b.x+hx*18,b.y+hy*18,30)){
    if(o.gone||o.inner||!(o.h>1.6)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
    let lo,hi
@@ -1088,13 +1114,18 @@ void main(){
   const slab=(p,d,a,c,r)=>{if(Math.abs(d)<1e-6){if(p<a||p>c)r[0]=1e9;return}let u=(a-p)/d,v=(c-p)/d;if(u>v){const q=u;u=v;v=q}if(u>r[0])r[0]=u;if(v<r[1])r[1]=v}
   const r=this.ray||(this.ray=[0,0])
   const blocked=(px,py,pz)=>{
-   for(let k=0;k<n;k++){const q=boxes[k];r[0]=.35;r[1]=90;slab(px,D.x,q[0],q[1],r);slab(py,D.y,q[2],q[3],r);slab(pz,D.z,q[4],q[5],r);if(r[0]<=r[1])return true}
+   for(let k=0;k<n;k++){const q=boxes[k];r[0]=.35;r[1]=90;slab(px,D.x,q[0],q[1],r);slab(py,D.y,q[2],q[3],r);slab(pz,D.z,q[4],q[5],r);if(r[0]<=r[1]){found.add(k);return true}}
    for(let s=3;s<=42;s+=3)if(this.gnd(px+D.x*s,py+D.y*s)>pz+D.z*s+.3)return true
    return false
   }
-  if(blocked(b.x,b.y,zm))return true
+  const keep=()=>{
+   const o=this.occ||(this.occ=[]);let m=0
+   for(const k of found){if(m>=4)break;const q=boxes[k],d=o[m]||(o[m]=new Float64Array(6));d.set(q);m++}
+   this.occN=m;return true
+  }
+  if(blocked(b.x,b.y,zm))return keep()
   const s=Math.sin(b.a||0),c=Math.cos(b.a||0),hl=(b.p?.l||.8)*.42,hw=(b.p?.w||.8)*.42;let k=0
-  for(const [u,v] of [[s*hl,c*hl],[-s*hl,-c*hl],[c*hw,-s*hw],[-c*hw,s*hw]])if(blocked(b.x+u,b.y+v,zm)&&++k>=2)return true
+  for(const [u,v] of [[s*hl,c*hl],[-s*hl,-c*hl],[c*hw,-s*hw],[-c*hw,s*hw]])if(blocked(b.x+u,b.y+v,zm)&&++k>=2)return keep()
   return false
  }
  // the pin you're heading for: a tall blue beam
@@ -1123,7 +1154,7 @@ void main(){
   ;(this.rects||(this.rects=[]))[view.i||0]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[view.i||0]=240;g.viewReach=Math.max(...this.reachV.filter(Boolean))
   this.sync(g,t,w,190)
-  this.pinBeam(view.nav?.target);this.cut.uCut.value=0
+  this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
   const cam=this.cams[view.i||0],yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
   const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw))

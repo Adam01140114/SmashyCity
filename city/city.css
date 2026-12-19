@@ -23,7 +23,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .clock{width:max-content;margin:.56em auto 0;gap:.32em;filter:drop-shadow(0 2px 0 #162236);font-size:1.28em}
 .clock span{-webkit-text-stroke:.24em #182339;paint-order:stroke fill}
 .clock svg{width:1.08em;height:1.08em;stroke-width:2.8;filter:drop-shadow(0 0 2px #17233c)}
-.tools{gap:.66em;position:relative;z-index:7}
+.tools{gap:.66em;z-index:7}
 .tool,#touch button{background:var(--glass);border:2px solid #152137;border-radius:13px;box-shadow:0 3px #131d31,inset 0 2px #ffffff24;backdrop-filter:none}
 .tool{width:2.97em;height:2.97em}
 .tool svg{width:1.38em;height:1.38em;stroke-width:2.25}
