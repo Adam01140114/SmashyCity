@@ -3,8 +3,12 @@
 /* iOS Safari ignores user-scalable=no in the viewport tag, so a double tap would zoom the page and leave you
    stuck at that magnification mid-chase. manipulation drops the double-tap gesture; the game surface and its
    overlays take none at all, so a pinch there does nothing either. */
-html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
-#game,#game canvas,#touch,#tfoot{touch-action:none}
+html,body{-webkit-text-size-adjust:100%}
+/* style.css already sets touch-action on body, dialog and button, but the property does not inherit, so every
+   plain div between them - the shop's cards and panels - was still left at auto and double-tap-zoomable.
+   This covers those. It does not stop a pinch: only the touchmove guard in main.js does that. */
+*{touch-action:manipulation}
+#game,#game canvas,#touch,#tfoot,#tsteer .half{touch-action:none}
 .shade{will-change:transform;background:linear-gradient(#18243b32,transparent 16%,transparent 80%,#1d17352b),radial-gradient(ellipse at center,transparent 59%,#19254129)}
 #game{font-size:clamp(13px,min(1.16vw,1.78vh),20px);font-family:Mont,Arial,sans-serif}
 #points,#heat,#status,#radarWrap{position:absolute;pointer-events:none}

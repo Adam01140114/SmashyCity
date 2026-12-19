@@ -137,16 +137,19 @@ export class Third{
   this.cutShader=(sh,lift)=>{
    Object.assign(sh.uniforms,this.cut,{uLift:{value:lift}})
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
     .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
      // to the world's things - the ground shares this shader and must never be holed under a building.
+     // The four boxes are written out rather than walked with a loop: a loop index into a uniform array is a
+     // constant-index-expression that GLSL ES 1.0 only barely allows, and drivers differ on it. Constant
+     // indices work everywhere.
      + '\n if(uOccN>.5&&uLift<1.){float bx=mod(floor(gl_FragCoord.x),2.),by=mod(floor(gl_FragCoord.y),2.);'
      + 'float th=bx<.5?(by<.5?.25:.5):(by<.5?.75:1.);'
-     + 'if(uOccK>th){for(int k=0;k<4;k++){if(float(k)<uOccN){vec4 q=uOccXZ[k];vec2 yr=uOccY[k];'
-     + 'if(vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)discard;}}}}')
+     + 'if(uOccK>th&&((uOccN>.5&&IN_OCC(uOccXZ[0],uOccY[0]))||(uOccN>1.5&&IN_OCC(uOccXZ[1],uOccY[1]))'
+     + '||(uOccN>2.5&&IN_OCC(uOccXZ[2],uOccY[2]))||(uOccN>3.5&&IN_OCC(uOccXZ[3],uOccY[3]))))discard;}')
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
     ${common}
     uniform vec3 uBeam;
@@ -998,8 +1001,12 @@ void main(){
    // A building, a tree, a deck: fade the whole thing. A hillside has no box to fade, so that alone still gets
    // the old porthole - there is nothing else to make see-through.
    const hv=held[i],on=ck[i]>.02,m=on&&hv?Math.min(4,hv.length):0
+   // A lamp post or a sign is a box with next to no depth - one came through as z -444 to -444, which no
+   // fragment can ever be inside - and a wall sitting exactly on the boundary can fall outside it to float
+   // rounding. A little padding fixes both.
+   const PAD=.6
    for(let k=0;k<m;k++){const q=hv[k]
-    this.cut.uOccXZ.value[k].set(q[0],q[1],-q[3],-q[2]);this.cut.uOccY.value[k].set(q[4],q[5])}
+    this.cut.uOccXZ.value[k].set(q[0]-PAD,q[1]+PAD,-q[3]-PAD,-q[2]+PAD);this.cut.uOccY.value[k].set(q[4],q[5])}
    this.cut.uOccN.value=m
    this.cut.uOccK.value=m?Math.min(.58,(ck[i]||0)*.58):0
    this.cut.uCut.value=on&&!m?r*ck[i]:0

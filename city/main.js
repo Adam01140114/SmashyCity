@@ -857,6 +857,11 @@ if(isTouch){
  // Safari raises these for a pinch whatever touch-action says, and a page zoomed mid-chase cannot be reset
  for(const t of ['gesturestart','gesturechange','gestureend'])
   document.addEventListener(t,e=>e.preventDefault(),{passive:false})
+ // Belt and braces: on the iPhone the gesture events alone did not hold. A second finger landing is a pinch
+ // whatever else is going on, and refusing the move is the one thing Safari always honours. One finger is
+ // left alone, so the shop and the settings panel still scroll.
+ document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false})
+ document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false})
  const steered=()=>{if(++TC.n>=4)$('touch').classList.add('learned')};TC.n=0
  const zones=new Map()
  const sync=()=>{const v=[...zones.values()];TC.l=v.includes('l');TC.r=v.includes('r')}
