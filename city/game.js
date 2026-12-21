@@ -1,3 +1,4 @@
+import {contactWeather,runoff} from './runoff.js'
 import {claimed} from './chop.js'
 import {rollOver} from './aftermath.js'
 import {openAt,closedText} from './shops.js'
@@ -430,7 +431,7 @@ export class Getaway{
   if(this.end&&!this.cinema)return
   if(!Array.isArray(cmds))cmds=[cmds]
   let w=this.world
-  this.t+=h;debrisStep(this);this.shake*=Math.exp(-h*6);this.chain-=h
+  this.t+=h;runoff(this);debrisStep(this);this.shake*=Math.exp(-h*6);this.chain-=h
   for(const a of this.cars)if(a.healed>0)a.healed-=h
   for(const q of this.players)if(q.walker&&q.walker.healed>0)q.walker.healed-=h
   if(this.chain<=0)this.combo=1
@@ -459,6 +460,7 @@ export class Getaway{
    const cls=a.p.cls
    a.G=groundAt(w.seed,a.x,a.y)
    if(cls==='plane'){a.floor=0;a.deck=null}else[a.floor,a.deck]=deckFloor(w.near(a.x,a.y,1),a,a.G)
+   contactWeather(this,a)
    const ground=a.deck&&a.z-a.floor<.3?'road':w.surface(a.x,a.y)
    // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)
    let land=cls==='heli'?heli(a,a.ctrl,h):cls==='plane'?plane(a,a.ctrl,h):
@@ -493,7 +495,10 @@ export class Getaway{
    if(!this.mine(a)&&a.wet>1)a.hp=0
    // lava (volcano land): it burns - a car on it catches fire and is soon a wreck
    if(!a.z&&a.surface==='lava'&&a.hp>0){a.hp=Math.max(0,a.hp-h*42);a.hit=.1;if(Math.random()<h*24)this.spray(a.x,a.y,Math.random()<.5?'#ff7a2a':'#ffc04a',1,.45,true,.8)}
-   if(cls==='car'||cls==='bike')sceneCollision(this,a)
+   if(cls==='car'||cls==='bike'){
+    sceneCollision(this,a)
+    for(const o of w.rocks)if(o.block&&a.z<o.h&&!a.deck&&Math.abs(o.x-a.x)<5&&Math.abs(o.y-a.y)<5)this.collide(a,o)
+   }
    for(let o of w.near(a.x,a.y,3.7)){
     // (a boat goes under a bridge: its railings are up on the deck)
     if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;const dz=o.g!=null&&a.G!=null?o.g-a.G:0;if(a.z<o.h+dz&&a.z+1.5>(o.z0||0)+dz&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}

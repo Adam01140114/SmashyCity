@@ -1,3 +1,4 @@
+import {runoff} from './runoff.js'
 // Online play: two computers (or phones), one game. WebRTC through PeerJS (window.Peer, index.html): its free public
 // broker only introduces the two browsers; after that they talk directly. Works from GitHub Pages - no server here.
 //  - the host runs the whole game (city/game.js) and sends what the other screen needs to draw it ~20 times a second
@@ -62,7 +63,7 @@ export class Net{
   this.post({t:'s',s:{
    tracks:g.tracks.filter(o=>o.t>g.t-.13).map(o=>[o.t,o.from.map(w=>w.map(R)),o.to.map(w=>w.map(R))]),
    lights:g.cars.filter(a=>a.who==='traffic'&&(a.stopUntil>g.t||a.hazardUntil>g.t||a.blinkUntil>g.t)).map(a=>[a.id,a.stopUntil>g.t||a.hazardUntil>g.t?2:a.indicator]),
-   sky:g.skyRun,t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
+   weather:g.weather,sky:g.skyRun,t:R(g.t),sc:Math.floor(g.score),co:g.coins,lv:g.level,ht:R(g.heat),end:g.end,sh:R(g.shake),rg:g.region,cap:R(g.capture),sm:g.smashed,ju:g.jumps,s:Math.round(g.s),
    cars:g.cars.map(a=>[a.id,a.model,a.who,a.paint,R(a.x),R(a.y),R(a.a),R(a.z),R(a.vx),R(a.vy),Math.round(a.hp),R(a.flip),R(a.brake),a.parked?1:0,R(a.forward),R(a.vz),R(a.glass||0),a.cop?1:0,...(a.who==='player'?[R(a.roll||0),R(a.spring||0),R(a.steer||0),a.dent||null,R(a.travel||0)]:[]),...(a.who==='player'?[a.lostWheel,a.lostDoor,a.lostBumper,R((a.tireAngle||0)*100),R((a.gripEdge||0)*100),a.surface,R(a.air||0),R(a.gas||0),R(a.pitch||0),R(a.lean||0),a.flat,a.rackDamage,a.crush]:[])]),
    pl:g.players.map(q=>[q.ch,q.car?q.car.id:0,q.walker?[R(q.walker.x),R(q.walker.y),R(q.walker.z),R(q.walker.a),R(q.walker.phase),q.walker.moving?1:0,Math.round(q.walker.hp),q.walker.maxHp,R(q.walker.down),R(q.walker.hit),R(q.walker.wet),R(q.walker.inv),q.walker.downed?1:0,q.walker.swim?1:0,R(q.walker.stam??30),q.walker.sprint?1:0,q.walker.tired?1:0,q.walker.chute?1:0,q.walker.inside?.o.id||0]:0,q.out,R(q.capture),q.pal,q.down?[R(q.down.left),R(q.down.rev),q.down.why,q.down.helper]:0]),
    ch:g.chopper?[R(g.chopper.x),R(g.chopper.y)]:0,sk:R(g.stormK||0),wa:R(g.windA||0),
@@ -88,8 +89,10 @@ export class Net{
  // the guest: the host's latest state into this page's game, smoothed so it doesn't jump 20 times a second
  mirror(g,dt){
   const s=this.snap;if(!s)return
+  if(s.weather)g.weather=s.weather
   if(s.sky)Object.assign(g.skyRun,s.sky)
   Object.assign(g,{t:s.t,score:s.sc,coins:s.co,level:s.lv,heat:s.ht,end:s.end,shake:s.sh,region:s.rg,capture:s.cap,smashed:s.sm,jumps:s.ju,s:s.s})
+  runoff(g)
   if(this.applied!==this.ver){
    this.applied=this.ver
    const last=g.tracks.at(-1)?.t??-1

@@ -61,5 +61,6 @@ export function freightHint(g,j){
  const dir=['Ahead','Right','Right','Back right','Behind','Back left','Left','Left'][(Math.round(r*4/Math.PI)%8+8)%8]
  if(d<=5&&!j.index)return a.p?.cls==='car'?'Stop to load':'Bring a car or truck'
  const goal=d<=5&&j.index===j.points.length-1?'Stop to unload':p.name+' · '+dir+' '+Math.round(d)+'m'
- return j.index?(surfaceNames[a.surface]||'Cargo')+' · '+goal+' · $'+value(j):goal+' · Pick up freight'
+ const surface=a.surface==='ford'&&g.world.runoff>.45?'High water':surfaceNames[a.surface]
+ return j.index?(surface||'Cargo')+' · '+goal+' · $'+value(j):goal+' · Pick up freight'
 }

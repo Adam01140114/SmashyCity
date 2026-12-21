@@ -89,8 +89,18 @@ export function move(a,cmd,ground,h=step){
  a.age+=h;a.hit=Math.max(0,a.hit-h)
  let {p}=a,s=Math.sin(a.a),c=Math.cos(a.a),f=a.vx*s+a.vy*c,l=a.vx*c-a.vy*s
  // (a.floor: the height of what's under it - a deck up in the air (roads.js, set by game.js) - or 0, the ground)
- const H=a.hd??=handling(p),fl=a.floor||0,flat=a.z-fl<.04,grip=traction[ground]*(1-.14*WET*(ground==='road'||ground==='bridge'?1:ground==='stone'?.6:0)),k=grip+(1-grip)*Math.min(1,p.offroad*(ground==='rock'?.36:ground==='ford'?.55:.72)*(ground!=='road'&&ground!=='bridge'&&ground!=='stone'?H.dirt||1:1))
- a.surface=ground
+ const soil=ground==='dirt'?clamp(((a.soak||0)-.14)/.72,0,1):0
+ const flood=ground==='ford'?clamp(((a.soak||0)-.28)/.72,0,1):0
+ // Match the reflections on the asphalt (third.js uses world x and -y).
+ let pool=0
+ if(ground==='road'&&a.soak>.08){
+  const x=a.x,y=-a.y
+  const depth=Math.sin(x*1.7+Math.sin(y*1.2))+Math.sin(y*.79+x*.56)+.34*Math.sin(x*4.7+y*2)
+  pool=a.soak*clamp((depth-2.04+.86*a.soak)/.32,0,1)
+ }
+ const base=traction[ground]-.26*soil-.17*flood-.17*pool*clamp(Math.abs(f)/24,0,1)
+ const H=a.hd??=handling(p),fl=a.floor||0,flat=a.z-fl<.04,grip=base*(1-.14*(a.rainGrip??WET)*(ground==='road'||ground==='bridge'?1:ground==='stone'?.6:0)),k=grip+(1-grip)*Math.min(1,p.offroad*(ground==='rock'?.36:ground==='ford'?.55:.72)*(ground!=='road'&&ground!=='bridge'&&ground!=='stone'?H.dirt||1:1))
+ a.surface=soil>.66?'mud':ground
  if(a.hp<=0||a.flip>0)cmd={turn:0,gas:0,brake:1,lock:true}
  const hb=cmd.hand&&flat&&Math.abs(f)>2
  const driver=(a.who==='player'||a.who==='police')&&(p.cls==='car'||p.cls==='bike')
@@ -124,8 +134,8 @@ export function move(a,cmd,ground,h=step){
   // resist motion even with the throttle closed. All forces oppose travel.
   const roadTyre=1-Math.min(1,p.offroad)
   if(ground==='gravel'&&acc*f<0)acc*=.63+.17*p.offroad
-  const sink=ground==='mud'?.95:ground==='rock'?.055:ground==='ford'?1.12:
-   ground==='gravel'?.27:ground==='dirt'?.46:.65
+  const sink=ground==='mud'?.95:ground==='rock'?.055:ground==='ford'?1.12+flood*.95:
+   ground==='gravel'?.27:ground==='dirt'?.46+.49*soil:.65
   const drag=(wheel?Math.min(Math.abs(f)*.14,a.lostWheel?3.6:2.1):0)+.56+.00165*f*f+(1-k)*Math.abs(f)*sink
   f+=acc*h*k;f-=Math.sign(f)*Math.min(Math.abs(f),drag*h)
   const aim=(frontFlat?.73:1)*a.steer*p.yaw*Math.sign(f)*clamp(Math.abs(f)/5,0,1)*(1-.51*clamp(Math.abs(f)/39,0,1))*(hb?(driver?1.39*tune.yaw:1.59):1)*(.82+.18*k)*(1+((H.turn||1)-1)*(1-clamp(Math.abs(f)/22,0,1)))
@@ -152,7 +162,7 @@ export function move(a,cmd,ground,h=step){
    // of its lateral energy on a balanced slide, more beyond the peak.
    const slip=Math.atan2(l,f),loose=a.loose
    // On dry loose soil the rear digs out under power. Lift to hook up.
-   const dig=ground==='dirt'&&!counter?a.gas*(.24+.44*roadTyre):0
+   const dig=ground==='dirt'&&!counter?a.gas*(.24+.44*roadTyre)*(1-soil):0
    const rate=p.grip*k*bite*over*(1-dig)
    const restore=(rearFlat?.62:1)*(hb?rate:rate+(2.22*rubber.bite*k-rate)*loose)*(1-.97*skid)
    const next=slip*Math.exp(-restore*h)

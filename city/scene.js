@@ -1,3 +1,4 @@
+import {creek} from './outdoors.js'
 import {match} from './chop.js'
 import {drawSites} from './aftermath.js'
 import {openAt} from './shops.js'
@@ -142,6 +143,15 @@ export class City{
   for(let b of g.world.chunks.values()){
    if(!visible(b.x+24,b.y+24,34,47))continue
    this.street(b)
+   if(b.trail&&b.j===4&&g.world.runoff>0){
+    plane(b.x,b.y)
+    c.fillStyle='#61857f'
+    const r=3.5+3.2*g.world.runoff
+    for(let u=0;u<48;u+=.5){
+     const x=b.col*48+u
+     if(x>8&&x<136)c.fillRect(u,creek(x)-r,.54,2*r)
+    }
+   }
    // (how far off screen something can be and still show: its size - a pyramid's middle can be well off the edge)
    for(let o of b.items)if(!o.gone&&!o.inner&&o.type!=='vehicle'&&visible(o.x,o.y,max(big.includes(o.type)?11:o.type==='strip'?24:5,(o.w+o.l)*.45),o.h+10)){
     // (a ramp, a dock, a helipad, an airstrip go down first, at their farthest corner: whatever is on them is drawn
@@ -151,6 +161,7 @@ export class City{
     if(o.type==='windmill')list.push([dep(o.x,o.y)+min(o.w,o.l)*.5+.01,o,6])
    }
   }
+  for(const o of g.world.rocks||[])if(visible(o.x,o.y,5,5))list.push([dep(o.x,o.y),o,0])
   for(let [,o] of list){
    plane(o.x,o.y)
    const x=o.w/2,y=o.l/2,dx=o.h*.66,dy=-o.h*.31

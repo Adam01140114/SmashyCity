@@ -14,7 +14,7 @@ import {workshop,install,combine,finds} from './workshop.js'
 import {restore,damageLabel} from './destruction.js'
 import {expedition} from './freight.js'
 import {lifeHint,browse,useStop} from './living.js'
-import {atmosphere,skyState} from './sky.js'
+import {atmosphere,skyState,mountainMist} from './sky.js'
 import {chooseCity,visits} from './metro.js'
 import {secrets} from './discovery.js'
 import {hideouts,cityDirectory,biomeAt as climateAt} from './world.js'
@@ -29,6 +29,7 @@ import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
 import {Model} from './models.js'
 import {Getaway} from './game.js'
+import {rockWarning} from './runoff.js'
 import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
 import {Turntable,CHARS} from './crew.js'
@@ -1239,7 +1240,8 @@ function hud(){
  const selected=g.life.job||g.life.cityPin||g.life.index>=0
  const busy=net.role||g.players.length!==1||g.tour||g.midnight||g.end
  const passing=!g.life.job&&(p.v>8||(!selected&&document.body.classList.contains('quiet')))
- const message=busy||passing?'':(!g.life.job&&bayMessage)||lifeHint(g)
+ const warning=rockWarning(g,p)
+ const message=busy?'':warning||(passing?'':(!g.life.job&&bayMessage)||lifeHint(g))
  wantedHUD(g.life.job,p)
  local.hidden=!message
  if(message){
@@ -1355,6 +1357,7 @@ function frame(now){
  const input=controls()
  bankCash()
  if(!menu.open)age+=elapsed
+ g.weather=(g.midnight?g.race:g.tour||prefs).weather
  net.tick(elapsed,input)
  // (the map: drawn again when it's moved or a pin changes; online the game goes on, so now and then too)
  if(mapDlg.open&&(maps.dirty||net.role&&age-(maps.at||0)>.3)){maps.dirty=false;maps.at=age;drawMap()}
@@ -1380,9 +1383,9 @@ function frame(now){
  if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,age-wasted.t);wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
  if(wasted)wastedTick()
  // the light and the weather (sky.js): the same for everyone in the world at this moment - more fog on the coast
- {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||prefs,z==='Breakwater'||z==='The Sound',me);
+ {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||{tod:prefs.tod,weather:g.weather},z==='Breakwater'||z==='The Sound',me);
   const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
-  if(g.tour?.id==='alpine'||!g.tour&&prefs.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*.72)
+  if(g.tour?.id==='alpine'||!g.tour&&g.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*mountainMist(g.seed,g.t,me.x,me.y,sky.rain))
   const region=['Bluewater Bay','Breakwater','The Sound','Cypress Cliffs','Port Luma','Windward Downs','Pelican Bluffs'].includes(z)?'coast':
    ['Cathedral Woods','Glasswater Falls','Heron Summit','Moss Landing','Cedar Pass'].includes(z)?'forest':
    ['Mountain','Snowy pines'].includes(z)?'snow':z==='Pine forest'?'forest':

@@ -1,3 +1,4 @@
+import {ridgeI} from './outdoors.js'
 import {bases,openAt} from './shops.js'
 import {project} from './alignment.js'
 import * as northCoast from './scenic.js'
@@ -121,7 +122,7 @@ export class Third{
   // the world's things (not cars, not the ground) in a material that can be cut away: in the driving view, whatever
   // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
   // (the 2D view fades tall sprites in front of you the same way)
-  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},
+  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uBasin:{value:new T.Vector3},uPool:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},
    uOccN:{value:0},uOccK:{value:0},
    uOccXZ:{value:[new T.Vector4,new T.Vector4,new T.Vector4,new T.Vector4]},
    uOccY:{value:[new T.Vector2,new T.Vector2,new T.Vector2,new T.Vector2]}}
@@ -152,9 +153,10 @@ export class Third{
      + '||(uOccN>2.5&&IN_OCC(uOccXZ[2],uOccY[2]))||(uOccN>3.5&&IN_OCC(uOccXZ[3],uOccY[3]))))discard;}')
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
     ${common}
+    uniform vec3 uBasin;
     uniform vec3 uBeam;
     uniform vec2 uAxis;
-    uniform float uLight,uWet,uMist,uWind,uGold,uCover;
+    uniform float uLight,uWet,uPool,uMist,uWind,uGold,uCover;
     uniform vec3 uHaze;`)
     .replace('#include <encodings_fragment>',`
      ${this.gl.capabilities.isWebGL2?lighting:''}
@@ -177,10 +179,26 @@ export class Third{
      gl_FragColor.rgb+=uLight*beam*vec3(1.,.91,.64)*(.31+gl_FragColor.rgb*.85);
      ${lift>0?`
      ${roadLight}
+     // The same bank profile and width as trailSurface in outdoors.js.
+     float riverX=vWorld.x-uBasin.x;
+     if(uBasin.y>.001 && riverX>8. && riverX<136. && abs(vWorld.z+223.)<12.){
+      float bank=abs(vWorld.z+223.+3.*sin(riverX*.115)+1.4*sin(riverX*.24));
+      float edge=3.5+3.2*uBasin.y-bank;
+      float foam=1.-smoothstep(.06,.38,abs(edge-.32+.13*sin(riverX*4.+uWind*12.)));
+      vec3 flow=mix(vec3(.054,.225,.263),vec3(.24,.32,.27),uBasin.y);
+      flow+=vec3(.28,.37,.36)*foam;
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,flow,smoothstep(0.,.28,edge)*min(1.,uBasin.y*4.));
+     }
+     if(riverX>0. && riverX<144. && vWorld.z< -240. && vWorld.z> -432.){
+      float soak=vWorld.z> -288.?uBasin.z:uPool;
+      float earth=smoothstep(.055,.19,gl_FragColor.r-gl_FragColor.g);
+      float rut=sin(vWorld.x*4.+vWorld.z)*sin(vWorld.z*1.8);
+      gl_FragColor.rgb*=1.-vec3(.61,.68,.64)*earth*smoothstep(.1,.9,soak+.1*rut);
+     }
      if(uWet>.01&&asphalt>.04&&uTier>.5){
       vec2 p=vWorld.xz;
       float pools=sin(p.x*1.7+sin(p.y*1.2))+sin(p.y*.79+p.x*.56)+.34*sin(p.x*4.7+p.y*2.);
-      float puddle=smoothstep(1.18,1.5,pools)*uWet;
+      float puddle=smoothstep(2.04-.86*uPool,2.36-.86*uPool,pools)*uPool;
       float rim=pow(1.-abs(normalize(cameraPosition-vWorld).y),3.);
       float streak=pow(max(0.,cos(p.x*.88+sin(p.y*4.)*.09)),14.);
       vec2 viewDir=normalize(cameraPosition.xz-p+vec2(.0001));
@@ -672,7 +690,9 @@ void main(){
   for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
    const x=x0+k*C,y=y0+a*C,i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),u=x-i*CHUNK,v=y-j*CHUNK,edge=Math.min(u,v,CHUNK-u,CHUNK-v)<7
    const range=inRange(i,j),north=northCoast.north(i,j)
-   pos.push(x,H(a,k)-(north?12:range?9:1.5),-y)
+   // A 16 m fallback triangle can bridge two benches and bury the road between them.
+   const cover=z==='Mountain'?62:north?12:range?9:1.5
+   pos.push(x,H(a,k)-cover,-y)
    c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':H(a,k)>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':y<2016?'#a7a259':y<2400?'#98ac58':y<2784?'#cc855a':'#c2b3ca'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':H(a,k)>127?'#dbe8ec':H(a,k)>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
    const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    col.push(c.r*lit,c.g*lit,c.b*lit)
@@ -688,7 +708,9 @@ void main(){
   this.shadowKey=Math.round((this.st?.hour??13)*6)
   let relit=0
   this.cut.uMist.value=this.st?.fog||0;this.cut.uWind.value=this.st?.reduce?0:t*.19
-  this.cut.uWet.value=this.st?.rain||0
+  this.cut.uBasin.value.set(ridgeI(g.seed)*48,g.world.runoff||0,g.world.soil||0)
+  this.cut.uPool.value=this.st?.wet||0
+  this.cut.uWet.value=Math.max(this.st?.rain||0,this.cut.uPool.value*.84)
   this.cut.uLight.value=0
   if(car.hp>0&&car.p?.cls==='car'){
    const a=car.a+(car.steer||0)*.085

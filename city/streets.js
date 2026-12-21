@@ -1,3 +1,4 @@
+import {drawRocks} from './runoff.js'
 import {drawSites,footPath} from './aftermath.js'
 import {prepare,react} from './reactions.js'
 import {shopLife} from './shops.js'
@@ -118,6 +119,7 @@ export class Streets {
     this.count=0
     prepare(this,g,focus)
     skyScene(this,g,focus)
+    drawRocks(this,g,focus,ground)
     // Reuse the street batch for the lamps, including the center brake light.
     for(const a of g.cars){
      if(a.p.cls!=='car'||a.flip||Math.abs(a.x-focus.x)>93||Math.abs(a.y-focus.y)>93)continue
@@ -135,12 +137,12 @@ export class Streets {
     }
     // Short-lived droplets sampled behind the two tires. Bounded by
     // distance and speed, no physics bodies or per-frame particle allocation.
-    if(this.sky.rain>.08&&!this.sky.reduce){
+    if((this.sky.rain>.08||this.sky.wet>.16)&&!this.sky.reduce){
      for(const a of g.cars){
       if(a.p.cls!=='car'||a.v<6||a.hp<=0||a.parked||a.z>.24||a.deck||Math.hypot(a.x-focus.x,a.y-focus.y)>44)continue
       if(!['road','bridge'].includes(g.world.surface(a.x,a.y)))continue
       const v=Math.min(1,(a.v-6)/26),sn=Math.sin(a.a),cs=Math.cos(a.a)
-      const depth=Math.ceil((3+v*7)*this.sky.rain),base=ground(g.seed,a.x,a.y)
+      const depth=Math.ceil((3+v*7)*Math.max(this.sky.rain,this.sky.wet*.65||0)),base=ground(g.seed,a.x,a.y)
       for(const side of [-1,1])for(let i=0;i<depth;i++){
        const q=(g.t*3.6+i*.618+a.id*.31+side*.17+2)%1
        const back=.42*a.p.l+q*(1.4+v*3.1)

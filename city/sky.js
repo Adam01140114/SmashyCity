@@ -7,7 +7,7 @@
 //              dawn. Or pinned: noon, golden hour, night (prefs.tod)
 //   weather    every 2.5 minutes it may change, fading over ~20 s: mostly clear; fog (more often on the coast
 //              south of the start - breakwater.js); rain (wet roads: a little less grip on the tarmac - physics.js
-//              - only there, not off it); a thunderstorm (rain, lightning, thunder). Or always clear (prefs.weather)
+//              - with runoff on trails too); a thunderstorm (rain, lightning, thunder). Or always clear (prefs.weather)
 const HOUR=40,SEG=150
 const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const hash=(s,n)=>{let h=Math.imul(s^Math.imul(n+7,2654435761),1274126177);h^=h>>>15;h=Math.imul(h,2246822519);return((h^h>>>13)>>>0)/4294967296}
@@ -27,15 +27,43 @@ export function weatherAt(seed,t,pin,coast=false){
  if(kind==='clear'&&coast&&r>.48)kind='fog'
  return {kind,k:kind==='clear'?0:sm(Math.min(u,1-u)/.12)}
 }
+// Sample rain at a fixed patch of terrain, even when the patch was unloaded.
+// The moving front is continuous through changes in the regional forecast.
+export function localWeather(seed,t,pin,x,y,coast=false){
+ const W=weatherAt(seed,t,pin,coast)
+ if(pin==='changing'&&t>20){
+  const cell=Math.sin(x/190+t/31+seed%91)+Math.cos(y/230-t/42)
+  const k=sm((cell-1.24)/.62)*sm((t-20)/10)
+  if(k>W.k)return {kind:'storm',k}
+ }
+ return W
+}
+
+// Triangular rainfall history. Water accumulates over a minute, with
+// recent rain weighted most. A drizzle cannot fill the banks like a storm.
+export function saturation(seed,t,pin,x,y){
+ if(!pin||pin==='clear'||pin==='fog'||t<=0)return 0
+ let total=0
+ for(let i=0;i<12;i++){
+  const age=i*5
+  if(age>=t)break
+  const w=localWeather(seed,t-age,pin,x,y)
+  const rate=w.kind==='storm'?1:w.kind==='rain'?.65:0
+  total+=rate*w.k*(23-i*2)*Math.min(1,(t-age)/5)
+ }
+ return total/144
+}
+
+export function mountainMist(seed,t,x,y,rain){
+ const band=Math.sin(x/28+y/56+t*.094+seed%31)+.38*Math.cos(y/17-t*.13)
+ return Math.min(.95,.13+sm((band+1.2)/2.4)*.58+.28*rain)
+}
+
 // everything the view needs at time t: the hour, the colour over it, how dark it is (night: 0..1, for the lights),
 // the fog, the rain, a lightning flash
 export function skyState(seed,t,prefs={},coast=false,location){
- const h=hourOf(t,prefs.tod),W=weatherAt(seed,t,prefs.weather,coast)
- if(location&&prefs.weather==='changing'&&W.kind==='clear'&&t>20){
-  const cell=Math.sin(location.x/190+t/31+seed%91)+Math.cos(location.y/230-t/42)
-  const k=sm((cell-1.24)/.62)*sm((t-20)/10)
-  if(k>0){W.kind='storm';W.k=k}
- }
+ const h=hourOf(t,prefs.tod),W=location?localWeather(seed,t,prefs.weather,location.x,location.y,coast):weatherAt(seed,t,prefs.weather,coast)
+ const wet=location?saturation(seed,t,prefs.weather,location.x,location.y):0
  let i=0;while(i<DAY.length-2&&DAY[i+1][0]<=h)i++
  const [h0,c0]=DAY[i],[h1,c1]=DAY[i+1]
  let grade=mixC(c0,c1,sm((h-h0)/(h1-h0||1)))
@@ -47,7 +75,7 @@ export function skyState(seed,t,prefs={},coast=false,location){
  // lightning: a few times a minute in a storm, two quick flashes
  let flash=0
  if(W.kind==='storm'&&W.k>.5){const s=Math.floor(t/7),f=t-s*7-hash(seed^0x7b1d,s)*5;if(hash(seed^0x11d,s)<.6&&f>0&&f<.5)flash=(f<.08||f>.18&&f<.28)?.85:0}
- return {time:t,hour:h,grade,night,fog,rain,flash,kind:W.kind,k:W.k,thunder:flash>0}
+ return {time:t,hour:h,grade,night,fog,rain,wet,flash,kind:W.kind,k:W.k,thunder:flash>0}
 }
 
 // Horizon colours in linear light. Interpolate as the camera crosses a district boundary.

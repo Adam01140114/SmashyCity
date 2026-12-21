@@ -53,11 +53,11 @@ export function foothills(seed,i,j,add,r){
   if(j===5&&i===ridgeI(seed))add('directory',18,30,0).label='MICA No. 4'
  }
 }
-const creek=x=>31+3*Math.sin(x*.115)+1.4*Math.sin(x*.24)
+export const creek=x=>31+3*Math.sin(x*.115)+1.4*Math.sin(x*.24)
 const bed=b=>b.vines?'gravel':b.j===4?'mud':'dirt'
-export function trailSurface(b,u,v){
+export function trailSurface(b,u,v,runoff=0){
  const x=b.col*48+u
- if(b.j===4&&x>8&&x<136&&Math.abs(v-creek(x))<3.5)return 'ford'
+ if(b.j===4&&x>8&&x<136&&Math.abs(v-creek(x))<3.5+runoff*3.2)return 'ford'
  if(b.trail==='fern'&&b.j===5&&u<17&&Math.abs(v-24)<3.5)return 'dirt'
  if(b.trail==='grove')return Math.abs(v-24)<3.5||b.col===0&&Math.abs(u-24)<3.5?bed(b):null
  return Math.abs(u-(b.vines?24:trailX(b.j,v)))<3.5?bed(b):null
@@ -105,7 +105,7 @@ export function outdoors(s,g,b,ground){
  const box=(...args)=>s.box(...args),z=(u,v)=>ground(seed,X+u,Y+v)
  if(b.trail&&b.j===4){
   for(let k=0;k<16;k++){
-   const u=1+k*3+.62*Math.sin(t*2+k),x=b.col*48+u,v=creek(x)+2.7*Math.cos(k*4)
+   const u=1+k*3+.62*Math.sin(t*2+k),x=b.col*48+u,v=creek(x)+(2.7+3*(g.world?.runoff||0))*Math.cos(k*4)
    if(x>8&&x<136)box(X+u,Y+v,z(u,v)+.065,.92,.13,.07,0xc9f6ee)
   }
  }

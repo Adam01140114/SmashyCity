@@ -725,7 +725,7 @@ export class World{
   }
   // (a town's roundabouts, avenues, crescents - roads.js)
   if(ch?.site&&e>=6.6)return 'stone'
-  if(ch?.trail||ch?.vines){const s=trailSurface(ch,u,v);if(s)return s}
+  if(ch?.trail||ch?.vines){const s=trailSurface(ch,u,v,this.runoff);if(s)return s}
   if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast
   if(MILS.includes(z))return e<6.6?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'
