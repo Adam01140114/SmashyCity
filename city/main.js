@@ -840,7 +840,9 @@ road.addEventListener('wheel',e=>{if(menu.open||crew.open||mapDlg.open)return;e.
 let wheelSave=0
 for(let b of document.querySelectorAll('[data-control]')){
  b.onpointerdown=e=>{
-  e.preventDefault();b.setPointerCapture(e.pointerId)
+  // same guard as the steering zones: capture can refuse, and an uncaught throw here would skip the line
+  // below that actually registers the press, leaving the button dead with a thumb on it
+  e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}
   touches.set(e.pointerId,b.dataset.control);b.classList.add('pressed');init();launch()
  }
  b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{touches.delete(e.pointerId);b.classList.remove('pressed')}
@@ -1242,7 +1244,7 @@ function hud(){
  // the steering halves belong to the car and the sticks to your feet: never both at once
  if(isTouch){
   document.body.classList.toggle('driving',!walking)
-  const tf=$('tfoot');if(tf.hidden===!walking)tf.hidden=!walking
+  const tf=$('tfoot');if(tf.hidden!==!walking)tf.hidden=!walking
  }
  if(g.tour&&g.tour.id!=='trip'&&!g.end){
   const r=g.tour,v=r.views[r.i]

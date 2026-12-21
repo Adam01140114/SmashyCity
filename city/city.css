@@ -331,8 +331,10 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
    you, and holding both halves brakes and then reverses. The zones are invisible and sit under the HUD, so the
    screen stays clear - the only hint is a line of text that fades out once you have steered a few times.
    On foot it becomes a twin stick: the left one walks, the right one aims and fires while it is pushed. */
-#tsteer{position:fixed;inset:0;z-index:1;pointer-events:none;display:none}
-body.touch.driving #tsteer{display:block}
+/* style.css has `#touch div{display:flex}`, which outranks a bare #tsteer and kept the steering zones alive
+   while on foot, where they sat over the joysticks and swallowed their taps. Naming the parent outranks it. */
+#touch>#tsteer{position:fixed;inset:0;z-index:1;pointer-events:none;display:none}
+body.touch.driving #touch>#tsteer{display:block}
 /* clear of the toolbar at the top and the buttons at the bottom, so reaching for Map or Pause never steers */
 #tsteer .half{position:absolute;top:5.6em;bottom:4.4em;width:50%;pointer-events:auto;touch-action:none;
  -webkit-tap-highlight-color:transparent}
@@ -344,7 +346,10 @@ body.touch.driving #tsteer{display:block}
  color:#fffdf6d8;background:#0e1828b8;border-radius:1em;padding:.42em .9em;white-space:nowrap;transition:opacity .5s;pointer-events:none}
 #touch.learned #tsteerHint{opacity:0}
 #tfoot{position:fixed;inset:0;z-index:4;pointer-events:none}
-#tfoot .stick{touch-action:none;position:absolute;bottom:calc(var(--vert) + .4em);width:8.6em;height:8.6em;border-radius:50%;
+/* --vert is a TOP inset; using it here parked both sticks under the bottom edge, clipped, on top of the radar
+   and the buttons. They sit on the bottom safe area now, and on foot the radar and the button row move up out
+   of the corners, which the sticks own. */
+#tfoot .stick{touch-action:none;position:absolute;bottom:calc(max(16px,env(safe-area-inset-bottom)) + .2em);width:8.6em;height:8.6em;border-radius:50%;
  background:#0e18284d;border:2.5px solid #ffffff38;pointer-events:auto;box-shadow:inset 0 2px #ffffff1f}
 #tfoot .stick.aim{right:var(--edge);background:#2a10104d;border-color:#ff8a7a52}
 #tfoot #tMove{left:var(--edge)}
@@ -353,3 +358,7 @@ body.touch.driving #tsteer{display:block}
 #tfoot .stick.aim i{background:#ff6a5ad8}
 #tfoot .stick em{position:absolute;left:0;right:0;top:-1.5em;text-align:center;font:700 10px Mont,sans-serif;
  letter-spacing:.09em;color:#fffdf6a0;font-style:normal}
+
+body.touch:not(.driving) #radarWrap{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
+body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
+body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 14.2em)}
