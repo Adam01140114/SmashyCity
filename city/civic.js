@@ -210,3 +210,65 @@ export function exitBlocked(cars,a,node,dx,dy,seed){
   return along>6&&along<14&&Math.abs(x*dy-y*dx-2.7)<1.85
  })
 }
+
+// Local details ride in the static chunk mesh, sharing the building's
+// actual foundation and rebuild cycle after damage.
+export function streetDetail(m,o,b,seed){
+ if(o.wreck||o.gone)return
+ const B=m.box.bind(m),{w,l,h,type}=o
+ const n=mix(tutorial(b.i,b.j)?413:seed,Math.round(o.x),Math.round(o.y))
+ const iron='#364052',linen='#fff1c7',teal='#268489',red='#d64f30'
+ if(type==='house'){
+  const old=b.zone==='Old town',x=-w/2-.24
+  // Corner mailboxes, numbered doors and washing on the shaded wall.
+  B(-2,-l/2-.4,0,.13,.13,1.03,iron)
+  B(-2,-l/2-.4,1,.54,.55,.36,old?red:teal)
+  B(-2,-l/2-.7,1.18,.36,.05,.06,iron)
+  B(1.73,-l/2-.16,2.47,1.11,.16,.49,iron)
+  m.text(String(100+n%880),1.73,-l/2-.26,2.72,.32,linen,1)
+  if(old||n%3===1){
+   for(const side of [-1,1])B(x,side*4,3.58,.9,.09,.09,iron)
+   for(let j=0;j<8;j++){
+    const height=k=>3.62-.41*Math.sin(k*Math.PI/8)
+    m.line(iron,.055,x-.38,j-4,height(j),x-.38,j-3,height(j+1))
+    if((n>>j)&1)continue
+    B(x-.39,j-3.5,height(j)-.96,.086,.76,1.01,[linen,teal,'#ed9256','#476599'][(n+j)%4])
+   }
+  }else{
+   for(const d of [-1,1]){
+    B(d*2,0,h+2.49,3.23,2.34,.14,iron)
+    for(let j=0;j<4;j++)B(d*2-.34*3+j*.68,0,h+2.63,.63,2.18,.05,'#416984')
+   }
+  }
+ }else if(type==='depot'){
+  const x=w/2-1.7
+  for(const d of [-1,1]){
+   B(d*x,0,h,.94,.94,3+n%5,iron)
+   for(let k=1;k<4;k++)B(d*x,0,h+k*.72,1,1,.29,red)
+   B(d*x,0,h+3+n%5,1.36,1.36,.24,iron)
+  }
+  B(0,-l/2-.14,h-1.62,8,.21,1.32,iron)
+  m.text(['IRON & CO','PACIFIC STEEL','FOUNDRY 09','UNION FREIGHT'][n%4],0,-l/2-.27,h-.95,.75,'#ffcb59',7.6)
+ }else if(type==='barn'&&w>9){
+  B(0,-l/2-.19,0,4.36,.31,4.6,'#813828')
+  for(const d of [-1,1]){
+   B(d*2.14,-l/2-.42,0,.24,.23,4.68,linen)
+   m.line(linen,.22,d*2,-l/2-.48,.25,-d*2,-l/2-.48,4.24)
+  }
+  B(0,-l/2-.4,4.44,5,.45,.25,linen)
+  B(0,-l/2-.33,5.11,6,.23,1.16,'#266456')
+  m.text(['FRESH PEACHES','ORCHARDS','FARM EGGS'][n%3],0,-l/2-.51,5.7,.67,linen,5.6)
+ }else if(type==='umbrella'&&b.zone==='Bluewater Bay'){
+  for(const d of [-1,1]){
+   B(d,0,.05,.66,1.78,.12,d===1?teal:red)
+   for(let k=0;k<4;k++)B(d,k*.44-.7,.18,.67,.11,.025,linen)
+  }
+  B(.34,.9,0,.67,.49,.44,teal);B(.34,.9,.44,.7,.55,.11,linen)
+ }else if(type==='pine'&&n%3===0&&h>7){
+  for(let j=0;j<5;j++){
+   const a=n+j*2.4,dx=Math.cos(a),dy=Math.sin(a)
+   B(dx,dy,-.45,.68,.72,.85+(j%3)*.22,j%2?'#577f43':'#42663d')
+   if(j%2)B(dx,dy,.85,.32,.37,.22,n%2?'#fba655':'#edd7ea')
+  }
+ }
+}

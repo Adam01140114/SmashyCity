@@ -269,7 +269,7 @@ const sizes={
  ramp:[4.2,5.9,1.55],coin:[1,1,1],repair:[1,1,1],rail:[4.6,.36,1.08,'metal'],
  // the desert's
  pyramid:[33,33,22,'stone'],minipyramid:[17,17,11,'stone'],obelisk:[1.7,1.7,9.5,'stone'],column:[1.3,1.3,5.2,'stone'],ruin:[3.2,1.6,1.2,'stone'],
- mesa:[16,13,9.5,'stone'],butte:[7,7,13,'stone'],saloon:[14,10,7.5,'stone'],watertower:[4.2,4.2,10,'wood'],barrel:[.9,.9,1.1,'wood',1],
+ roadsideInn:[21,10,6,'stone'],mesa:[16,13,9.5,'stone'],butte:[7,7,13,'stone'],saloon:[14,10,7.5,'stone'],watertower:[4.2,4.2,10,'wood'],barrel:[.9,.9,1.1,'wood',1],
  tent:[4.6,3.6,2.7,'leaves'],tumbleweed:[1.1,1.1,1,'leaves',1],deck:[14,2.6,.3],hitch:[3,.3,1,'wood'],well:[2.4,2.4,1.6,'stone'],
  // the city's landmarks
  policehq:[22,14,8,'stone'],firehall:[24,13,8.5,'stone'],hospital:[24,16,13,'stone'],school:[26,14,7.5,'stone'],canopy:[14,9,5],pump:[1,1.8,1.9,'plastic'],
@@ -524,11 +524,16 @@ function make(seed,i,j){
    if(r()<.7)add('mesa',20+r()*6,19+r()*8);if(r()<.5)add('butte',35,34);else add('boulder',35,34)
    for(let n=0;n<2;n++)add('boulder',...spot())
   }else{
+   if(z==='Dry wash'&&mix(seed,i,j)%5===0){
+    add('roadsideInn',24,29)
+    add('cactus',11,16);add('barrel',32,21);add('tumbleweed',20,16)
+   }else{
    // dune sea and dry wash: cacti, rocks, tumbleweeds rolling about
    const n=z==='Dry wash'?2:4
    for(let k=0;k<n;k++)add(r()<.6?'cactus':'boulder',...spot())
    for(let k=0;k<2;k++)if(r()<.6)add('tumbleweed',...spot())
    if(z==='Dune sea'&&r()<.3)add('ramp',26,25)
+   }
   }
  }else if(coast){
   for(let n=0;n<4;n++){

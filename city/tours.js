@@ -74,6 +74,7 @@ export function tourStep(g){
    if(g.tour?.id==='wild'&&(!q.car||!['car','bike'].includes(a.p.cls)))continue
    if(g.tour?.id==='trip'&&(!q.car||!['car','bike'].includes(a.p.cls)||v.deck&&!a.deck?.sound))continue
    if(g.tour?.id==='pass'&&(!q.car||!['car','bike'].includes(a.p.cls)||v.z&&!a.deck?.pass))continue
+   if(g.tour)northCoast.followLake(g,a,v)
    if(g.tour?.id==='frontier')followFork(g,a,v)
    if(g.cards.has(v.id)||(v.either?Math.abs(a.x-v.x):hypot(a.x-v.x,a.y-v.y))>(v.radius||(v.z?14:18)))continue
    if(v.z&&Math.abs((a.floor||a.z||0)+0-0)<2&&!a.deck)continue      // (the arch: from up on the Skyway)

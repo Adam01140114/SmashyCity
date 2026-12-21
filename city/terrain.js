@@ -1,6 +1,7 @@
 import {diag} from './roads.js'
 import {roadDistance,lattice,logical} from './alignment.js'
 import * as mesa from './mesa.js'
+import * as alder from './alder.js'
 import * as frontier from './frontier.js'
 import * as northCoast from './scenic.js'
 import {relief as divideHeight} from './divide.js'
@@ -173,7 +174,7 @@ export function height(seed,x,y){
    northEnds.set(seed,[12,12])
   }
   const [a,b]=northEnds.get(seed)
-  const d=Math.abs(x-northCoast.line(seed,y))
+  const main=northCoast.line(seed,y),d=Math.min(Math.abs(x-main),Math.abs(x-alder.lane(seed,y,main)))
   const on=smooth(864,910,y)*smooth(2016,1970,y)*smooth(14,6.6,d)
   return northCoast.relief(seed,x,y,h,a,b)+roadSurface(seed^0x7e44,TERRAIN.city,x,y,d,on)
  }

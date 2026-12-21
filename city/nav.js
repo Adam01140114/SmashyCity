@@ -72,7 +72,7 @@ export class Nav{
   const trip=g.tour,stop=trip?.views[trip.i]
   if((trip?.id==='frontier'||trip?.id==='starfall'||trip?.id==='north')&&stop&&T.label===stop.name&&body.y>=428){
    const line=[[body.x,body.y]],dir=Math.sign(stop.y-body.y)
-   for(let y=body.y+dir*4;dir*(stop.y-y)>2;y+=dir*4)line.push([(stop.trail?branch:y>864?northCoast.line:passLine)(g.seed,y),y])
+   for(let y=body.y+dir*4;dir*(stop.y-y)>2;y+=dir*4)line.push([(stop.alder?northCoast.lakeRoad:stop.trail?branch:y>864?northCoast.line:passLine)(g.seed,y),y])
    line.push([stop.x,stop.y]);this.route=line;this.left=0
    for(let i=1;i<line.length;i++)this.left+=hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
    this.next=stop.name

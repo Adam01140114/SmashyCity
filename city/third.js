@@ -2,7 +2,7 @@ import {ridgeI} from './outdoors.js'
 import {bases,openAt} from './shops.js'
 import {project} from './alignment.js'
 import * as northCoast from './scenic.js'
-import {architecture} from './civic.js'
+import {architecture,streetDetail} from './civic.js'
 import {divide as inRange,surface as rangeSurface} from './divide.js'
 import {habitat} from "./earth.js"
 // On foot, in 3D: the camera behind your fighter's shoulder, mouse to look and aim anywhere, WASD the way you face
@@ -97,7 +97,7 @@ function farColour(seed,z,i,j,edge){
  return {desert:'#e9c98f',snow:'#eef3f7',volcano:'#5a4646',candy:'#f2b2cf',military:'#8a9070',medieval:'#7fae5f',windmill:'#9ccf6a'}[bio]||(['Orchards','Pine forest','The Heights','Fields'].includes(z)?'#6fae5a':z==='Dry lake'||z==='Airport'?'#d8c08a':'#9aa0ab')
 }
 // (buildings whose windows light up at night: lights)
-const BUILT=new Set(['house','shop','diner','office','depot','tudor','cabin','ginger','farmhouse','gable','saloon','barracks','policehq','firehall','hospital','school','skyscraper','mart','terminal'])
+const BUILT=new Set(['house','shop','diner','office','depot','tudor','cabin','ginger','farmhouse','lodge','gable','saloon','barracks','policehq','firehall','hospital','school','skyscraper','mart','terminal'])
 const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail']
 // ---------------------------------------------------------------- the view
 export class Third{
@@ -413,6 +413,7 @@ export class Third{
   const lights=this.lampMesher??=new Mesher
   const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
   habitat(m,b,this.seed,groundAt)
+  northCoast.roadside(m,b,groundAt)
   for(const o of b.items){
    if(o.gone&&!o.siteDamage&&['stall','scaffold','fence','woodpile','crate','glass'].includes(o.type)){
     m.ox=o.x;m.oy=o.y;m.oz=this.gnd(o.x,o.y);m.pose(0)
@@ -430,7 +431,7 @@ export class Third{
     z=hi
    }
    if(o.shop)bases.set(o,z)
-   m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o);architecture(m,o,b)
+   m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o);architecture(m,o,b);streetDetail(m,o,b,this.seed)
    if(o.type==='tideSign'){
     for(const side of [-1,1])for(const d of [-1,1]){
      m.pose(d*Math.PI/2)

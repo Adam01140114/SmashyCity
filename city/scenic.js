@@ -1,4 +1,5 @@
 // North coast. One continuous profile for the tires, paint, map and traffic.
+import * as alder from './alder.js'
 import * as frontier from './frontier.js'
 import * as mesa from './mesa.js'
 import {mix} from './region.js'
@@ -31,7 +32,7 @@ export function relief(seed,x,y,base,entry,exit){
  const bank=ease((Math.abs(d)-18)/75)*(d<0?1:.5)
  const town=band(y,1020,1150,40)+band(y,1740,1920,48)
  const cut=Math.max((1-ease((pool(d,y)-5)/6))*2.7,(1-ease((creek(x,y)-2)/5))*1.8)
- const h=(road+ridge*bank*(1-town)+cliff-cut)*(1-water)
+ const h=alder.carve(seed,x,y,x-d,road,(road+ridge*bank*(1-town)+cliff-cut)*(1-water))
  // Keep the outer grid connected and match its actual terrain at both ends.
  const blend=ease((288-Math.abs(x))/54)*ease(border/28+ease((60-Math.abs(x))/40))
  return base+(h-base)*blend
@@ -41,10 +42,24 @@ export function surface(seed,x,y){
  if(y>=2016)return mesa.surface(seed,x,y)
  const d=x-line(seed,y)
  if(edge(x,y)<6.6||Math.abs(d)<6.6)return 'road'
+ if(y>alder.start&&y<alder.end){
+  if(Math.abs(x-alder.lane(seed,y,x-d))<4.5)return 'road'
+  if(alder.shore(seed,x,y)<0)return 'water'
+ }
  if(creek(x,y)<3.1||pool(d,y)<6||shore(d,y)>12&&y>1505&&y<1884&&x<235)return 'water'
  if((Math.abs(y-1082)<34||Math.abs(y-1836)<42)&&Math.abs(d)<26||
    Math.abs(d-12)<7&&[1196,1536,1688].some(v=>Math.abs(y-v)<11))return 'stone'
  return 'grass'
+}
+export const lakeRoad=(seed,y)=>alder.lane(seed,y,line(seed,y))
+export function followLake(g,a,v){
+ if(!v.id?.startsWith('north')||v.y<1270||v.y>1688||a.y<alder.start||a.y>alder.end)return
+ const gap=Math.abs(a.x-lakeRoad(g.seed,a.y))-Math.abs(a.x-line(g.seed,a.y))
+ if(Math.abs(gap)<6||!!v.alder===(gap<0))return
+ v.original??=v.name;v.alder=gap<0
+ v.name=v.alder?({1270:'Alder turn',1344:'Pine cut',1420:'Lake approach',1536:'Alder Lake',1610:'Old ore line',1688:'Coast descent'})[v.y]:v.original
+ v.x=(v.alder?lakeRoad:line)(g.seed,v.y)
+ g.emit('local',{point:v})
 }
 export const stops=seed=>['North gate','Sunshaft Grove','The old mill','Glasswater Falls','Lower switchback','Eagle Bend','Heron Summit','Sea stacks','Cypress Point','Beacon curve','Port Luma','Windward Downs'].map((name,i)=>{
  const y=[870,974,1082,1196,1270,1344,1420,1536,1610,1688,1836,1988][i]
@@ -54,7 +69,7 @@ export function block(seed,i,j){
  if(j>=66)return frontier.block(seed,i,j)
  if(j>=42)return mesa.block(seed,i,j)
  const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
- const b={x,y,i,j,id,items,zone:district(j),north:true,rural:true,pass:seed,key:'north'+seed+'/'+id,map:'#729867',radar:'#46675a',over:{lines,rb:[],sig:id}}
+ const b={x,y,i,j,id,items,zone:i<=-2&&j>=28&&j<=33?"Alder Lake":district(j),north:true,rural:true,pass:seed,key:'north'+seed+'/'+id,map:'#729867',radar:'#46675a',over:{lines,rb:[],sig:id}}
  const add=(type,u,v,w,l,h,mat,style=0,props={})=>{
   if(u<x||u>=x+48||v<y||v>=y+48)return
   items.push({type,x:u,y:v,w,l,h,mat,block:!!mat,owner:id,id:id+'/n'+items.length,style,...props})
@@ -62,18 +77,22 @@ export function block(seed,i,j){
  const path=pts=>lines.push({pts,w:13.2,scenic:true})
  const pts=Array.from({length:23},(_,k)=>[line(seed,y+(k-3)*3)-x,(k-3)*3])
  if(pts.some(([u])=>u>=-14&&u<=62))path(pts)
+ alder.lots(b,line,add)
  if(i===-6||i===5){const u=i===5?48:0;path([[u,0],[u,48]])}
  if(j===18||j===41){const v=j===18?0:48;path([[0,v],[48,v]])}
  for(let k=0;k<34;k++){
   const n=mix(seed^k,i,j),u=x+2+n%44,v=y+2+(n>>>9)%44,d=u-line(seed,v)
-  if(creek(u,v)<6||edge(u,v)<11||Math.abs(d)<14||Math.abs(d)>146&&k>6||items.some(o=>(u-o.x)**2+(v-o.y)**2<31))continue
+  if(alder.reserved(seed,u,v,u-d)||creek(u,v)<6||edge(u,v)<11||Math.abs(d)<14||Math.abs(d)>146&&k>6&&!(v>1380&&v<1630&&d<0)||items.some(o=>(u-o.x)**2+(v-o.y)**2<31))continue
   if(Math.abs(d)<45&&(Math.abs(v-1082)<47||Math.abs(v-1836)<53||Math.abs(v-1196)<46))continue
   if(v>1440&&v<1960&&d>0){
-   if(d>62&&v>1515&&v<1870&&n%13===0&&u<220)add('seaStack',u,v,9,9,7+n%22,'stone',n%5)
+   if(d>62&&(Math.abs(v-1836)>53||u>148)&&v>1515&&v<1870&&n%13===0&&u<220)add('seaStack',u,v,9,9,7+n%22,'stone',n%5)
    continue
   }
   const red=v<1120+n%94&&Math.abs(d)<65
-  if(red)add('pine',u,v,1.45,1.45,28+n%23,'wood',n%6,{grove:'redwood'})
+  if(v>1380&&v<1630&&d< -60&&alder.shore(seed,u,v)<58){
+   if(n%3)add('pine',u,v,1,1,10+n%19,'wood',n%5)
+   else add('boulder',u,v,3,3,3+n%6,'stone',n%4)
+  }else if(red)add('pine',u,v,1.45,1.45,28+n%23,'wood',n%6,{grove:'redwood'})
   else if(n%4&&v<1490+n%66)add('pine',u,v,.9,.9,9+n%13,'wood',n%6)
   else if(n%3===0)add('boulder',u,v,4,4,3+n%6,'stone',n%6)
   else if(n%5===0)add('oak',u,v,1,1,6+n%3,'wood',n%5)
@@ -83,11 +102,11 @@ export function block(seed,i,j){
   if(v<882||v>2000)continue
   if(v>1240&&v<1770){
    const side=v>1480?1:Math.sign(u)||1
-   if(![1536,1688].some(a=>Math.abs(a-v)<14))add('trailPost',u+side*10.8,v,.3,.3,1.6,null,3)
+   if(Math.abs(u+side*10.8-lakeRoad(seed,v))>6&&![1536,1688].some(a=>Math.abs(a-v)<14))add('trailPost',u+side*10.8,v,.3,.3,1.6,null,3)
   }else if(v<1040){
    for(const side of [-1,1])add('pine',u+side*(11+n%3),v,1.35,1.35,29+n%17,'wood',n%6,{grove:'redwood'})
   }
-  if(v<1040||v>1885||v>1250&&v<1440)add('vergeBloom',u-9,v,1,1,.5,null,n%5,{field:true})
+  if(v<1040||v>1885||v>1250&&v<1440&&Math.abs(u-9-lakeRoad(seed,v))>6)add('vergeBloom',u-9,v,1,1,.5,null,n%5,{field:true})
  }
  for(const port of [false,true]){
   const center=port?1836:1082
@@ -101,6 +120,11 @@ export function block(seed,i,j){
   add('directory',-10,center-35,3,.4,3,null,0,{label:port?'PORT LUMA':'MOSS LANDING'})
   if(port)add('beaconHouse',23,center,7,7,24,'stone')
   else add('millWheel',-25,center-7,3,6,6,'wood')
+ }
+ for(const v of [1821,1850]){
+  add('fishStand',13,v,5,6,4,'wood',v%2)
+  add('skiff',31,v,4,8,4,'wood',v%2)
+  for(let k=0;k<4;k++)add('bollard',10+k*4,v+5,1,1,1,null,k)
  }
  for(const v of [1196,1536,1688])add('viewer',line(seed,v)+16,v,.8,.8,1.7,'metal')
  return b
@@ -118,18 +142,28 @@ export function paint(c,b){
    const coast=shore(d,Y)
    let color=z<1130?'#41694d':z<1270?'#669759':z<1490?'#879254':z<1790?'#b4aa67':'#93aa64'
    if(Math.abs(d)>45&&z>1230&&z<1570)color='#817971'
+   if(d< -44&&Y>1330&&Y<1700){
+    const patch=Y+Math.sin(X/27)*11+Math.sin(X/7+Y/14)*5
+    color=patch<1380||patch>1620?'#87806e':alder.shore(seed,X,Y)>29?'#546b48':'#608253'
+   }
    if(coast>0&&Y>1480&&Y<1910)color=coast<10?'#886352':'#e3bc86'
+   if(Y>alder.start&&Y<alder.end&&d< -36){
+    const shore=alder.shore(seed,X,Y)
+    if(shore<6)color=shore<0?'#26959e':'#cda971'
+    else if(Math.abs(X-alder.lane(seed,Y,center))<23)color='#7c9352'
+   }
    if(s==='stone')color='#c9b499'
-   if(s==='water')color=d<0||coast<18?'#4dbfb7':coast<38?'#208caa':'#205e8a'
+   if(s==='water')color=d< -50?(alder.shore(seed,X,Y)<-9?'#236e91':'#47bbba'):d<0||coast<18?'#4dbfb7':coast<38?'#208caa':'#205e8a'
    c.fillStyle=color;c.fillRect(u,v,2.04,2.04)
    c.fillStyle=n%2?'#132c4710':'#ffed9e0d';c.fillRect(u,v,2,2)
    if(s==='water'&&n%4===0){c.fillStyle='#c1ffff88';c.fillRect(u,v,1.6,.17)}
   }
  }
  c.lineJoin='round'
- for(const {pts} of b.over.lines){
+ alder.paint(c,b)
+ for(const {pts,alder:detour} of b.over.lines){
   c.beginPath();for(const [u,v] of pts)c.lineTo(u,v)
-  for(const [w,col] of [[15,'#ad966e'],[13.2,'#484c57'],[12,'#fff5da'],[11.6,'#515465'],[.64,'#ffd067'],[.21,'#555664']]){
+  for(const [w,col] of detour?[[10,'#b89d70'],[9,'#525463'],[8.4,'#f4e1ba'],[8.09,'#60606a'],[.21,'#ffd067']]:[[15,'#ad966e'],[13.2,'#484c57'],[12,'#fff5da'],[11.6,'#515465'],[.64,'#ffd067'],[.21,'#555664']]){
    c.strokeStyle=col;c.lineWidth=w;c.stroke()
   }
  }
@@ -142,6 +176,7 @@ export function paint(c,b){
  }
 }
 export function prop(m,o){
+ if(alder.prop(m,o))return true
  if(frontier.prop(m,o))return true
  if(mesa.prop(m,o))return true
  const B=m.box.bind(m),cream='#fff1c6',ink='#253747',wood='#703c2a'
@@ -164,6 +199,21 @@ export function prop(m,o){
   for(let k=0;k<10;k++)B(-side*5.6,k-4.5,3.38,2.5,1,.33,k%2?cream:port?'#ed5347':'#357263')
   for(let k=0;k<6;k++)B(0,0,4.9+k*(.32+.03*tint),10-k*1.7,10.8,.48,port?'#2e5667':ink)
   B(2,3,5,1,1,3.1,wood)
+  const names=port?['NET LOFT','FISH CO','HARBOR','SAILMAKER','TACKLE','BEACH HUT','SURF','OARS','TIDES','PIER 8']:
+   ['TIMBER','PINE INN','POST','ALMANAC','BAKERY','TACK SHOP','HONEY','MILL GOODS','DRY GOODS','TRAIL CAFE']
+  const shop=names[o.style+(side>0?5:0)],sign=port?'#174c66':tint%2?'#853629':'#235343'
+  B(-side*5.24,-4.1,4.86,3.95,.27,1.14,sign)
+  B(-side*5.24,-4.1,5.44,4.13,.37,.13,cream)
+  for(const d of [-1,1])m.text(shop,-side*5.24,-4.1+d*.16,5.43,.52,cream,3.7)
+  if(tint%2){
+   for(const k of [-1,1]){
+    B(-side*5.32,k*2,.34,1.18,1.39,.89,wood)
+    for(let j=0;j<3;j++)B(-side*5.32,k*2+.37*(j-1),1.23,1,.31,.33,port?'#99bbc3':j%2?'#e0ac49':'#d54f32')
+   }
+  }else{
+   B(-side*5.46,2.1,.63,.85,2.4,.15,wood)
+   for(const d of [1,3])B(-side*5.46,d,.31,.58,.25,.35,ink)
+  }
   if(o.clock){
    B(0,0,6,3.6,3.6,5.6,cream);B(0,0,11.6,4.3,4.3,.55,ink);B(0,0,12.15,2,2,.83,wall)
    for(const d of [-1,1]){
@@ -184,6 +234,7 @@ export function prop(m,o){
 export function life(s,g,b,G,d){
  if(b.j>=66)return frontier.life(s,g,b,G,d)
  if(b.j>=42)return mesa.life(s,g,b,G,d)
+ if(d<145&&s.count<3760)alder.life(s,g,b,G)
  if(d>122||s.count>3900)return
  const t=s.sky.reduce?0:g.t,seed=g.seed
  if(b.j>=21&&b.j<=24&&b.i===-1){
@@ -232,5 +283,42 @@ export function life(s,g,b,G,d){
    const a=i*1.047,r=6+.6*Math.sin(t*2+i)
    s.box(o.x+r*Math.sin(a),o.y+r*Math.cos(a),.25,3,.54,.32,0xbbe8de,-a)
   }
+ }
+}
+
+// Long spans have one owner and two absolute ground samples. Wires do
+// not jump when the next chunk loads, even along a grade.
+export function roadside(m,b,G){
+ if(!b.north)return
+ const seed=b.pass
+ for(const [lo,hi,step,side] of [[1037,1137,25,1],[1790,1880,30,-1],[4112,4262,30,-1]]){
+  if(b.y+48<=lo||b.y>hi)continue
+  for(let y=lo;y<=hi;y+=step){
+   const x=line(seed,y)+side*9.45
+   if(x<b.x||x>=b.x+48||y<b.y||y>=b.y+48)continue
+   m.ox=x;m.oy=y;m.oz=G(seed,x,y);m.pose(0)
+   m.box(0,0,-.3,.24,.24,8.65,'#73402a')
+   m.box(0,0,7.85,2.88,.23,.21,'#714135')
+   m.box(0,0,1,.26,.26,.37,'#f4b134')
+   if(y===lo+step)m.box(side*.47,0,5.85,.7,.72,1.2,'#88959f')
+   for(const a of [-1,0,1]){
+    m.box(a,0,8,.16,.17,.4,'#d9e6d8')
+    if(y===hi)continue
+    const dx=line(seed,y+step)-line(seed,y),dz=G(seed,x+dx,y+step)-m.oz
+    const z=f=>8.36+dz*f-(4.4+a*.22)*f*(1-f)
+    for(let j=0;j<9;j++){
+     const u=j/9,v=(j+1)/9
+     m.line('#302d39',.065,a+dx*u,step*u,z(u),a+dx*v,step*v,z(v))
+    }
+   }
+  }
+ }
+ if(b.i< -1||b.i>0)return
+ for(let y=b.y+3;y<b.y+48;y+=6){
+  if(y<884||y>5450||y>=4492&&y<=4980)continue
+  const x=line(seed,y)
+  if(x<b.x||x>=b.x+48)continue
+  m.ox=x;m.oy=y;m.oz=G(seed,x,y);m.pose(0)
+  m.box(0,0,.028,.18,.24,.045,'#fff2ab')
  }
 }
