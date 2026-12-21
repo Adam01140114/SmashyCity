@@ -1,6 +1,7 @@
 import {diag} from './roads.js'
 import {roadDistance,lattice,logical} from './alignment.js'
 import * as mesa from './mesa.js'
+import * as frontier from './frontier.js'
 import * as northCoast from './scenic.js'
 import {relief as divideHeight} from './divide.js'
 import {valleyHeight} from './earth.js'
@@ -154,6 +155,14 @@ export function height(seed,x,y){
   h+=(12-h)*smooth(820,858,y)*smooth(105,48,Math.abs(x))
  if(y>=1920&&y<=2112&&Math.abs(x)<240)
   h+=(12-h)*smooth(1920,2000,y)*smooth(2112,2032,y)*smooth(240,140,Math.abs(x))
+ if(y>=3050&&y<frontier.end+110&&Math.abs(x)<225){
+  const seam=Math.min(Math.abs(y-frontier.start),Math.abs(y-frontier.end))
+  h+=(12-h)*smooth(108,15,seam)*smooth(225,130,Math.abs(x))
+ }
+ if(y>=frontier.start&&y<frontier.end&&Math.abs(x)<288){
+  const d=frontier.distance(seed,x,y)
+  return frontier.relief(seed,x,y,h)+roadSurface(seed^0x174,TERRAIN.city,x,y,d,smooth(3168,3220,y)*smooth(5472,5420,y)*smooth(13,6.6,d))
+ }
  if(y>=2016&&y<mesa.end&&Math.abs(x)<288){
   const d=mesa.distance(seed,x,y)
   return mesa.height(seed,x,y,h)+roadSurface(seed^0x731,TERRAIN.city,x,y,d,smooth(2016,2050,y)*smooth(mesa.end,mesa.end-34,y)*smooth(14,6.6,d))

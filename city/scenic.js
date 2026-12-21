@@ -1,12 +1,14 @@
 // North coast. One continuous profile for the tires, paint, map and traffic.
+import * as frontier from './frontier.js'
 import * as mesa from './mesa.js'
 import {mix} from './region.js'
-export const north=(i,j)=>i>=-6&&i<6&&j>=18&&j<66
-export const district=j=>j<22?'Cathedral Woods':j<24?'Moss Landing':j<26?'Glasswater Falls':j<31?'Heron Summit':j<37?'Cypress Cliffs':j<40?'Port Luma':j<42?'Windward Downs':mesa.name(j)
+export const north=(i,j)=>i>=-6&&i<6&&j>=18&&j<114
+export const district=j=>j>=66?frontier.district(j):j<22?'Cathedral Woods':j<24?'Moss Landing':j<26?'Glasswater Falls':j<31?'Heron Summit':j<37?'Cypress Cliffs':j<40?'Port Luma':j<42?'Windward Downs':mesa.name(j)
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const band=(y,a,b,w)=>ease((y-a)/w)*ease((b-y)/w)
 const edge=(x,y)=>Math.min(288-Math.abs(x),y-864,2016-y)
 export function line(seed,y){
+ if(y>=3168)return frontier.line(seed,y)
  if(y>=2016)return mesa.line(seed,y)
  const p=(seed%67)*.094
  return band(y,864,1060,72)*13*Math.sin(y/36+p)
@@ -35,6 +37,7 @@ export function relief(seed,x,y,base,entry,exit){
  return base+(h-base)*blend
 }
 export function surface(seed,x,y){
+ if(y>=3168)return frontier.surface(seed,x,y)
  if(y>=2016)return mesa.surface(seed,x,y)
  const d=x-line(seed,y)
  if(edge(x,y)<6.6||Math.abs(d)<6.6)return 'road'
@@ -48,6 +51,7 @@ export const stops=seed=>['North gate','Sunshaft Grove','The old mill','Glasswat
  return {x:line(seed,y),y,name,id:'north'+i,radius:15,rest:i===2}
 })
 export function block(seed,i,j){
+ if(j>=66)return frontier.block(seed,i,j)
  if(j>=42)return mesa.block(seed,i,j)
  const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
  const b={x,y,i,j,id,items,zone:district(j),north:true,rural:true,pass:seed,key:'north'+seed+'/'+id,map:'#729867',radar:'#46675a',over:{lines,rb:[],sig:id}}
@@ -104,6 +108,7 @@ export function block(seed,i,j){
 
 // Painted once per streamed tile. World-space noise keeps the biome edges soft.
 export function paint(c,b){
+ if(b.j>=66)return frontier.paint(c,b)
  if(b.j>=42)return mesa.paint(c,b)
  const {x,y,pass:seed}=b
  for(let v=0;v<48;v+=2){
@@ -137,6 +142,7 @@ export function paint(c,b){
  }
 }
 export function prop(m,o){
+ if(frontier.prop(m,o))return true
  if(mesa.prop(m,o))return true
  const B=m.box.bind(m),cream='#fff1c6',ink='#253747',wood='#703c2a'
  if(o.type==='millWheel'){
@@ -176,6 +182,7 @@ export function prop(m,o){
  return true
 }
 export function life(s,g,b,G,d){
+ if(b.j>=66)return frontier.life(s,g,b,G,d)
  if(b.j>=42)return mesa.life(s,g,b,G,d)
  if(d>122||s.count>3900)return
  const t=s.sky.reduce?0:g.t,seed=g.seed

@@ -479,7 +479,14 @@ function dispatch(){
  button('Midnight Series','Neon Loop and Rainline',()=>toggleSeries(g))
  ;['Juno','Volt','Yuki'].forEach((name,i)=>button(name+' · '+c[name]+' wins · $'+([45,60,100][i]+15*Math.min(c[name],4)),['Switchback Club','Overdrive','Cloudcap Drop'][i],()=>toggleUnderground(g,i,c[name])))
  group('Scenic drives')
- const routes={starfall:'$350 · Beyond Windward Downs through the orchards and red cliffs to the radio array',north:'Cedar Pass to Port Luma',wild:'Redwoods and Mirror Lake',valley:'River valley',pass:'Mountain pass to the coast',trip:'Across the region',alpine:'Mountain summits'}
+ const routes={frontier:'$425 · North past the radio array. Two hidden cars on the side trails.',starfall:'$350 · Beyond Windward Downs through the orchards and red cliffs to the radio array',north:'Cedar Pass to Port Luma',wild:'Redwoods and Mirror Lake',valley:'River valley',pass:'Mountain pass to the coast',trip:'Across the region',alpine:'Mountain summits'}
+ if(g.mode==='Cruise'&&g.p.p?.cls==='car'&&Math.hypot(g.p.x,g.p.y)<130&&!g.p.air&&!g.p.deck)
+  button('Beyond Starfall · Start at the gate','Free roam · Skip the approach and take this car to Kestrel Canyon',()=>{
+   const a=g.p
+   Object.assign(a,{x:2.7,y:3174,a:0,v:0,vx:0,vy:0,vz:0,z:0,forward:0,omega:0,spin:0,gx:undefined})
+   g.world.stream(a.x,a.y)
+   scenicDrive('frontier')
+  })
  for(const route of TOURS)if(routes[route.id]||route.id==='coast')button(route.name,routes[route.id]||'Breakwater at sunset',()=>scenicDrive(route.id))
  group('City stops')
  {
@@ -1386,8 +1393,8 @@ function frame(now){
  {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||{tod:prefs.tod,weather:g.weather},z==='Breakwater'||z==='The Sound',me);
   const cloud=Math.max(0,1-Math.hypot(me.x-ridgeI(g.seed)*48-72,me.y-360)/132)
   if(g.tour?.id==='alpine'||!g.tour&&g.weather!=='clear')sky.fog=Math.max(sky.fog,cloud*mountainMist(g.seed,g.t,me.x,me.y,sky.rain))
-  const region=['Bluewater Bay','Breakwater','The Sound','Cypress Cliffs','Port Luma','Windward Downs','Pelican Bluffs'].includes(z)?'coast':
-   ['Cathedral Woods','Glasswater Falls','Heron Summit','Moss Landing','Cedar Pass'].includes(z)?'forest':
+  const region=['Bluewater Bay','Breakwater','The Sound','Cypress Cliffs','Port Luma','Windward Downs','Pelican Bluffs','Whale Sound','Driftwood Cove'].includes(z)?'coast':
+   ['Cathedral Woods','Glasswater Falls','Heron Summit','Giant Fern Park','Moss Landing','Cedar Pass'].includes(z)?'forest':
    ['Mountain','Snowy pines'].includes(z)?'snow':z==='Pine forest'?'forest':
    ['Ash plains','Lava fields'].includes(z)?'volcano':z==='Dry lake'?'desert':
    climateAt(g.seed,Math.floor(me.x/48),Math.floor(me.y/48))

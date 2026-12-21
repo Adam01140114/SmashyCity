@@ -143,7 +143,7 @@ export class Traffic{
    if(!kind&&r()<.28)dir=(dir+2)%4
    const [dx,dy]=dirs[dir]
    if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
-   if(y>876&&y<3156&&Math.abs(x)<265){
+   if(y>876&&y<5460&&Math.abs(x)<265){
     if(across)continue
     x=northCoast.line(g.seed,y)+dy*2.7
    }
@@ -158,7 +158,7 @@ export class Traffic{
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
    if(kind&&g.inView?.(x,y,0))continue
    const k=kind||streetModel(r())
-   const yaw=y>876&&y<3156&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
+   const yaw=y>876&&y<5460&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
    let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v
   }
@@ -205,7 +205,7 @@ export class Traffic{
   a.next=a.dir;a.planned=false
  }
  civil(a){
-  if(a.y>864&&a.y<3168&&Math.abs(a.x-northCoast.line(this.g.seed,a.y))<15){
+  if(a.y>864&&a.y<5472&&Math.abs(a.x-northCoast.line(this.g.seed,a.y))<15){
    const dir=a.northDir??=Math.cos(a.a)>=0?1:-1,y=a.y+dir*8
    a.state='Cruising';a.pass=null
    return {x:northCoast.line(this.g.seed,y)+dir*2.7,y,speed:Math.min(14,a.preferred)}
