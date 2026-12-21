@@ -362,3 +362,17 @@ body.touch.driving #touch>#tsteer{display:block}
 body.touch:not(.driving) #radarWrap{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
 body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
 body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 14.2em)}
+
+/* iOS Safari zooms the whole page in when a text field or a select under 16px takes focus - and since
+   user-scalable=no has been ignored since iOS 10, it stays zoomed with no easy way back. That is the menu
+   zoom: it only ever happened on screens with form controls (the Mode/Traffic selects, the sign-in form),
+   never in the game. 16px is the threshold Safari checks; nothing else turns the behaviour off. */
+@media(pointer:coarse){
+ select,input,textarea{font-size:16px}
+ /* these two carry their own smaller rules and out-specify the line above, so they are named */
+ #account input,#tuning button,#tuning select{font-size:16px}
+ /* 16px makes every field wider than it was, so keep them inside the dialog instead of spilling out */
+ input,select,textarea{box-sizing:border-box;max-width:100%}
+ #account input{width:100%}
+ #netCode{width:auto;flex:1;min-width:0}
+}
