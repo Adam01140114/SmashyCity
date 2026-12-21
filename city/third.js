@@ -33,6 +33,7 @@ import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 import {followCar,suspension} from './feel.js'
 import {reflection,coat,common,roadLight,lighting} from './finish.js'
+import {cockpit} from './cockpit.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
 const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')==='debug'
@@ -764,6 +765,7 @@ void main(){
   for(const a of g.race?.ug?g.cars.concat(g.race.cars):g.cars){
    const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.look,a.flat,a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
+   if(a===f)this.focusCar=m
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
    const pose=suspension(a,m.userData.pose??={})
    const low=m.userData.wheels&&(a.lostWheel||a.flat)
@@ -1049,6 +1051,12 @@ void main(){
  // looks the way you're really going when you slide. A boat, a plane or a helicopter: further back, higher. In
  // perspective with the fog, as on foot; kept out of the buildings and above the ground. (zoom: the right stick -
  // in pulls it closer, out further back.)
+ inMirror(i,x,y,z){
+  const rear=this.chaseS?.[i]?.cabin?.rear
+  if(!rear)return false
+  const p=new T.Vector3(x,z,-y).project(rear)
+  return Math.abs(p.z)<=1&&Math.abs(p.x)<1.18&&Math.abs(p.y)<1.5
+ }
  chase(g,view,q,t,zoom=1){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
@@ -1069,6 +1077,12 @@ void main(){
   ride(S,a,v,dt,view.reduce||air||boat)
   const dist=((air?14:boat?10:8.7)+S.surge*.46+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?4.1:4.45+Math.min(v,40)*.023)*Math.sqrt(k)
   const base=this.gnd(a.x,a.y)+(a.z||0)
+  if(view.cockpit&&cls==='car'&&!a.flip){
+   this.horizon??=new Horizon(this.scene)
+   S.yaw=a.a;S.y=base;S.d=null
+   return cockpit(this,g,view,S,a,base,t,dt,zoom)
+  }
+  S.cabin=null
   // (up and down: a big change - a ramp, a drop - followed quickly; the small quick bumps of the road soaked up)
   S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*(Math.abs(base-S.y)>1.5?7:2.6))
   const fx=Math.sin(S.yaw),fy=Math.cos(S.yaw),pivot=new T.Vector3(a.x,base+1.3,-a.y)

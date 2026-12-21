@@ -370,12 +370,10 @@ function init(){if(!prefs.muted)try{audio.init()}catch{}}
 function mute(){prefs.muted=!prefs.muted;init();volume();save()}
 // (the next camera; Behind is the 3D view's own - not in the classic 2D view)
 const BEHIND=POVS.findIndex(p=>p.behind)
-// A tap flips between the default camera and the GTA-style one down behind the car - those are the two anybody
-// actually switches between, and hunting for one through a five-way cycle while being chased is no good on a
-// phone. The other three are still there on a long press of the button, or shift+C.
+// Tap for Chase, Behind or Cockpit. Long press or Shift+C for the full list.
 function view(){
  if(!view3d())return cycle()              // Behind needs the 3D view; without it, cycle the flat cameras
- prefs.view=prefs.view===BEHIND?0:BEHIND
+ prefs.view=POVS[prefs.view]?.cockpit?0:prefs.view===BEHIND?POVS.findIndex(p=>p.cockpit):BEHIND
  dirty=true;notice(POVS[prefs.view].name+' camera');save()
 }
 function cycle(){
@@ -1273,7 +1271,9 @@ function hud(){
   $('localUse').hidden=!plan&&!message.includes(' · Y ')
  }
  const tach=$('tach')
- tach.hidden=walking||split||!p.driveGear||net.role==='guest'||document.body.classList.contains('quiet')
+ const cabin=!walking&&!split&&view3d()&&POVS[prefs.view]?.cockpit&&p.p.cls==='car'&&!p.flip&&innerWidth>=700&&innerHeight>=450
+ $('pace').style.display=cabin&&!(p.z>1.5)?'none':''
+ tach.hidden=cabin||walking||split||!p.driveGear||net.role==='guest'||document.body.classList.contains('quiet')
  if(!tach.hidden){
   put('driveGear',p.forward<-.3?'R':p.driveGear)
   tach.style.setProperty('--rev',Math.min(1,p.rev).toFixed(2))
@@ -1419,14 +1419,14 @@ function frame(now){
  g.inView=(x,y,z)=>vs.some(v=>{
   const i=v.i||0
   if(solid.includes(v)||behind&&v.q.car&&!v.q.out)
-   return !!third.project(i,x,y,z+1)
+   return !!third.project(i,x,y,z+1)||!!(behind&&POVS[prefs.view].cockpit&&v.q.car?.p.cls==='car'&&third.inMirror(i,x,y,z+1))
   const c=city.cams[i]
   return c?.s&&Math.hypot(x-c.x,y-c.y)<Math.hypot(v.w,v.h)/(2*c.s*city.k)+9
  })
  // Clear additive lights once even when every viewport is on foot.
  if(r3||solid.length){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
- for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
+ for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,cockpit:POVS[prefs.view].cockpit,metric:prefs.metric,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=third.over.hidden=!solid.length&&!r3
  if(solid.length){
