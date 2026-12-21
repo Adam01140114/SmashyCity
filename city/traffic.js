@@ -587,14 +587,14 @@ export class Traffic{
     const p=g.nearest(a),x=a.x-p.x,y=a.y-p.y
     return x*x+y*y>126**2&&x*a.vx+y*a.vy>0&&!g.inView?.(a.x,a.y,a.z)
    }
-   const keep=a=>a.remove||departing(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):198)&&a.wet<1.5
+   const keep=a=>a.who==='legend'?true:a.remove||departing(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):198)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()
   }
   for(let i=0;i<g.cars.length;i++){
    let a=g.cars[i]
-   if(a.who==='player'||a.parked||a.who==='air'||a.who==='sea'||a.who==='ufo')continue     // (police helicopters: city/air.js; boats: sea.js)
+   if(a.who==='legend'||a.who==='player'||a.parked||a.who==='air'||a.who==='sea'||a.who==='ufo')continue     // (police helicopters: city/air.js; boats: sea.js)
    if(a.nextFare<g.t&&a.hp>0&&a.v>4&&!a.pass&&!a.deck&&!a.curve&&!a.rb&&a.state==='Cruising'){
     const mid=Math.max(Math.abs(a.x-nearest(a.x)),Math.abs(a.y-nearest(a.y)))
     if(mid>17){

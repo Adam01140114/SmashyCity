@@ -168,6 +168,28 @@ export class Model{
    B(0,cy,roofZ,1.88,.19,.21,ink)
    for(let i=-3;i<=3;i++)B(i*.25,cy+.1,roofZ+.04,.2,.06,.13,'#ffdf95')
   }
+  if(a.model==='pulse'){
+   for(const side of [-1,1]){
+    B(side*.56,-1.88,top,.11,.18,.49,ink)
+    B(side*.36,1.52,top,.19,.89,.07,'#271d39')
+    B(side*w*.49,0,base+.1,.11,l*.89,.13,'#ffdd84')
+   }
+   B(0,-1.88,top+.47,w*1.04,.29,.09,'#251935')
+  }
+  if(a.model==='kite'){
+   B(0,cy,roofZ,w*.83,length*.95,.065,'#eafaff')
+   B(0,-l*.36,roofZ,w*.94,.3,.11,ink)
+   for(const side of [-1,1])B(side*.66,1.4,top,.22,.48,.11,ink)
+  }
+  if(a.model==='badlands'){
+   B(0,cy,roofZ,w*.85,.41,.17,ink)
+   for(let k=-3;k<=3;k++)B(k*.26,cy+.15,roofZ+.15,.19,.2,.18,'#ffeb99')
+   for(const side of [-1,1]){
+    B(side*.95,-.8,top,.14,1.5,.51,ink)
+    B(side*.5,-1.52,top,.85,.86,.26,ink)
+    B(side*.5,-1.52,top+.26,.49,.49,.06,'#d49853')
+   }
+  }
   if(a.model==='sable'){
    B(0,cy,roofZ,w*.79,length*.98,.05,'#efe0c5')
    for(const s of [-1,1]){

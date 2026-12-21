@@ -182,7 +182,7 @@ export function driverDown(g,a){
 export function carNear(g,w){
  let best=null,bd=1e9
  for(let a of g.cars){
-  if(a.hp<=0||(a.who==='player'&&!a.parked)||Math.abs(a.z-w.z)>.9||a.z-(a.floor||0)>.5)continue
+  if(a.who==='legend'||a.hp<=0||(a.who==='player'&&!a.parked)||Math.abs(a.z-w.z)>.9||a.z-(a.floor||0)>.5)continue
   const d=distance(a,w);if(d<a.p.l/2+1.9&&d<bd){bd=d;best=a}
  }
  if(!w.inside&&Math.abs(w.z||0)<.9)for(const o of g.world?.near?.(w.x,w.y,5)||[]){

@@ -1,4 +1,5 @@
 import {logical,project,trace,fillParcel} from './alignment.js'
+import {center} from './legends.js'
 import {branch} from './frontier.js'
 import * as northCoast from './scenic.js'
 import {offset} from './wilds.js'
@@ -49,6 +50,15 @@ export class Nav{
   this.t=.35
   const T=this.target,d=hypot(T.x-body.x,T.y-body.y)
   // The forest trail and the switchbacks are off the street grid.
+  const race=g.life?.job
+  if(race?.kind==='legend'&&T.y===race.points[race.index].y){
+   this.route=[[body.x,body.y]]
+   if(body.y>T.y+4)this.route.push([T.x,T.y])
+   for(let y=Math.min(body.y,T.y)+4;y<race.finish;y+=4)this.route.push([center(g.seed,race.r.i,y),y])
+   this.route.push([race.points.at(-1).x,race.finish])
+   this.left=0;this.next=''
+   return null
+  }
   const freight=g.life?.job,gate=freight?.kind==='freight'&&freight.points[freight.index]
   if(gate&&T.x===gate.x&&T.y===gate.y&&(freight.index||d<55)){
    // Show the upcoming bends without routing the driver back to a paved street.

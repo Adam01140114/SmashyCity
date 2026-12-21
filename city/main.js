@@ -1,3 +1,4 @@
+import {leagues,meetLegend,nearLegend,challenge} from './legends.js'
 import {startChop,canSell,match,quote} from './chop.js'
 import {cry} from './reactions.js'
 import {runs,bigScore,detourLabel} from './errands.js'
@@ -5,7 +6,7 @@ import {openAt,closedText} from './shops.js'
 import {handlingLabel,tires} from './tires.js'
 import {huntLabel,pursuitMusic} from './escape.js'
 import {STATIONS,radio,playing,turn,stationOf} from './radio.js'
-import {showroom,earn,acquire,prices as SHOP} from './collection.js'
+import {showroom,trophies,earn,acquire,prices as SHOP} from './collection.js'
 import {bend} from './earth.js'
 import {roadLimit} from './physics.js'
 import {ambience} from './rhythm.js'
@@ -239,6 +240,7 @@ function tune(step){
 function events(kind,d){
  if(kind==='career'){
   const c=prefs.stats.rep=mergeRep(prefs.stats.rep)
+  if(d.legendWins)c[d.kind]=Math.max(c[d.kind],d.legendWins-1)
   const won=careerWin(c,d.kind,d.district).filter(k=>!owns(k))
   prefs.owned.push(...won)
   bankCash();prefs.updated=Date.now();save()
@@ -454,6 +456,14 @@ function dispatch(){
  if(g.life.job)return button('Cancel active job','Return to free driving',()=>browse(g))
  if(g.tour)return button('End '+g.tour.name,'Keep your discoveries',()=>scenicDrive(g.tour.id))
  if(g.midnight)return button('Leave '+g.race.name,'Return to free driving',()=>toggleSeries(g))
+ group('Street Legends')
+ line('Pull alongside a marked car and press Y. Win twice in a region to take its prize car.')
+ leagues.forEach((l,i)=>{
+  const n=c[l.key],title=l.area+' · '+l.drivers[Number(n>0)]+' · '+n+' wins'
+  const detail=['North from the starter ramp','Heron Summit toward Port Luma','Kestrel Canyon mine trail'][i]+' · '+autos[l.cars[1]].name+(n>=2?' owned':' prize')
+  if(g.mode==='Cruise')button(title,detail+' · Rolling meetup',()=>{if(!meetLegend(g,i))notice('Meetup needs a car on the ground and room to start')})
+  else line(title+' · '+detail+' · Free roam for meetups')
+ })
  group('Backcountry Expeditions')
  button('Mica Mine · Up to $135','Take supplies across Fern Ford. Mud slows road cars. Stop to load and unload.',()=>expedition(g,false))
  button('Cloudcap Freight · Up to $335','Climb the old mine road. Brake before wet rock and protect the cargo. No timer.',()=>expedition(g,true))
@@ -547,7 +557,7 @@ function play(restart=false){
  if(restart||g.end||changed()){
   for(const n of navs){n.clear();n.gk=null}
   bankCash();banked=0
-  g.reset({...prefs,crew:crewOf()});applyGarage();g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
+  g.reset({...prefs,crew:crewOf()});g.reputation=net.role?null:mergeRep(prefs.stats.rep);applyGarage();g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
   modified=false;gas=prefs.assist;bonusUntil=noticeUntil=0;$('bonus').replaceChildren();$('notice').hidden=true
   running=false;clear();net.restart()
  }
@@ -665,15 +675,16 @@ function shopPaint(){
    image.dataset.build=tag
   }
   el.setAttribute('aria-pressed',on);el.classList.toggle('locked',!own);el.classList.toggle('dear',!own&&prefs.bank<price)
-  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':(ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US'))
+  el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':trophies[k]||(ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US'))
  })
  for(const o of $('model').options)o.disabled=!owns(o.value)
- for(const [seat,st2] of seats.entries())Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);b.disabled=!own||prefs.online&&seat!==(net.role==='guest'?1:0);if(!own){b.disabled=true;b.title=prizes[garage[k]]?prizes[garage[k]]:finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]]}})
+ for(const [seat,st2] of seats.entries())Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);b.disabled=!own||prefs.online&&seat!==(net.role==='guest'?1:0);if(!own){b.disabled=true;b.title=trophies[garage[k]]|| (prizes[garage[k]]?prizes[garage[k]]:finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]])}})
 }
 function shopPress(k,el){
  if(!garage.includes(k))return
  if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();refreshBuild(k);notice(autos[k].name+': yours to drive next run');return}
 
+ if(trophies[k])return notice(trophies[k])
  const price=SHOP[k]??0
  if(prefs.bank<price){notice('The '+autos[k].name+' costs '+price+' - you have '+prefs.bank+' (grab more cash)');return}
  if(confirmK!==k||performance.now()>confirmT){confirmK=k;confirmT=performance.now()+4000;shopPaint();setTimeout(shopPaint,4100);return}
@@ -1191,6 +1202,7 @@ function localAction(use){
  if(net.role||g.players.length!==1)return notice('City jobs · Solo only')
  if(g.midnight||g.tour)return notice('Exit your tour or race first')
  if(!running){init();launch()}
+ if(use&&challenge(g))return
  if(use&&inBay(g.p)&&!g.life.job){
   if(g.p.v>3)return notice('Stop inside the garage')
   events('dealership',{});return
@@ -1248,14 +1260,15 @@ function hud(){
  const busy=net.role||g.players.length!==1||g.tour||g.midnight||g.end
  const passing=!g.life.job&&(p.v>8||(!selected&&document.body.classList.contains('quiet')))
  const warning=rockWarning(g,p)
- const message=busy?'':warning||(passing?'':(!g.life.job&&bayMessage)||lifeHint(g))
+ const rival=nearLegend(g)?g.legend:null
+ const message=busy?'':warning||(rival?rival.name+' · '+rival.l.area+(rival.tier?' champion':' challenger'):'')||(passing?'':(!g.life.job&&bayMessage)||lifeHint(g))
  wantedHUD(g.life.job,p)
  local.hidden=!message
  if(message){
   put('localText',message)
   $('localNext').hidden=!selected
   put('localNext',g.life.job?'K Cancel':'K Next')
-  const plan=g.life.job?.kind==='chop'&&canSell(g,g.life.job)&&g.life.job.value?'Y Sell for $'+g.life.job.value:detourLabel(g.life.job)
+  const plan=rival?'Y Race':g.life.job?.kind==='chop'&&canSell(g,g.life.job)&&g.life.job.value?'Y Sell for $'+g.life.job.value:detourLabel(g.life.job)
   put('localUse',plan||'Y Use')
   $('localUse').hidden=!plan&&!message.includes(' · Y ')
  }

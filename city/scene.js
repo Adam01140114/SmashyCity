@@ -395,6 +395,11 @@ export class City{
   // (mines on the road - chaos.js: blinking red on the minimap too)
   for(const m of g.mines||[]){c.beginPath();c.arc(m.x,m.y,3.2,0,PI*2);c.fillStyle=sin(t*10+m.id)>0?'#ff2a2a':'#ffd23f';c.fill()}
   for(let a of g.cars){
+   if(a===g.legend?.car){
+    c.beginPath();c.arc(a.x,a.y,4.1,0,2*PI)
+    c.fillStyle='#'+g.legend.l.color.toString(16).padStart(6,'0');c.fill()
+    c.lineWidth=1.2;c.strokeStyle='#0c1627';c.stroke()
+   }
    const target=match(g.life?.job,a)
    if(target){
     c.beginPath();c.arc(a.x,a.y,3.3,0,2*PI);c.fillStyle=target.color;c.fill()

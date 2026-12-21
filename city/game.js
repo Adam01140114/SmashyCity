@@ -1,4 +1,5 @@
 import {contactWeather,runoff} from './runoff.js'
+import {roaming} from './legends.js'
 import {claimed} from './chop.js'
 import {rollOver} from './aftermath.js'
 import {openAt,closedText} from './shops.js'
@@ -34,6 +35,7 @@ export class Getaway{
   Object.assign(this,{seed,mode,model,density,t:0,s:0,peak:0,score:0,coins:0,smashed:0,jumps:0,near:0,level:mode==='Cruise'?0:1,
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    response:null,chatterAt:0,sirenAt:0,hour:13,chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
+  this.legend=null;this.legendAt=0;this.reputation=null
   this.hunt=newHunt();this.tour=null;this.cards=new Set()
   this.hour=16;initLife(this);initDamage(this)
   this.nextScene=0;this.skyAlert=0;this.midnight=null;this.night=0;this.race={done:true,index:0}
@@ -440,6 +442,7 @@ export class Getaway{
   w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=p.deck?.sound?(p.deck.low?'Tidepool Drive':'Twin Tides Bridge'):p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region;if(this.region==='Breakwater')this.region=stretch(w.seed,p.x,p.y)||this.region
   this.parkTick()
   this.traffic.step(h)
+  roaming(this,h)
   for(const q of this.players){
    // (always numbers: an online guest's controls may not have arrived yet)
    const c=cmds[q.idx]||{},num=v=>v==null||!isFinite(v)?null:+v,cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:num(c.aim),lock:!!c.lock,mx:num(c.mx),my:num(c.my),face:!!c.face,sprint:!!c.sprint}

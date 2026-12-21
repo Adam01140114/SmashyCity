@@ -1,6 +1,7 @@
 import {appraise,sell,chopHint,chopArt} from './chop.js'
 import {handoffs,changePlan} from './errands.js'
 import {metroStep,metroHint,counterAction} from './metro.js'
+import {raceStep,raceHint,finishLegend} from './legends.js'
 import {freightStep,freightHint} from './freight.js'
 import {finish,work,hint,visuals} from './careers.js'
 import {incidentStep,localCounter,assist} from './neighborhood.js'
@@ -79,6 +80,7 @@ const tell=(g,text,point)=>g.emit('local',{text,point})
 export function browse(g){
  const l=g.life
  l.cityPin=null
+ if(l.job?.kind==='legend')return finishLegend(g,false,'Race cancelled')
  if(l.job?.career)return finish(g,'Contract cancelled')
  if(l.job){tell(g,'Job cancelled',null);l.job=null;return}
  l.index=l.cursor=(l.cursor+1)%7
@@ -147,6 +149,7 @@ export function lifeStep(g){
   return
  }
  if(j.kind==='chop')return appraise(g,j)
+ if(j.kind==='legend')return raceStep(g,j,a)
  if(j.kind==='freight')return freightStep(g,j,a)
  if(j.career)return work(g,j,a)
  if(g.t>j.until){l.job=null;tell(g,'Time up · Return to try again',null);return}
@@ -160,6 +163,7 @@ export function lifeStep(g){
 export function lifeHint(g){
  const l=g.life,j=l.job,a=g.p
  if(j?.kind==='chop')return chopHint(g,j)
+ if(j?.kind==='legend')return raceHint(g,j)
  if(j?.kind==='freight')return freightHint(g,j)
  if(j?.career)return hint(g,j)
  if(j){

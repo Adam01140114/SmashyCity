@@ -5,18 +5,18 @@ import {car} from './physics.js'
 export const prizes={wrecker:'3 recoveries',cometGT:'6 jobs and 3 duels'}
 export function mergeRep(a={},b={}){
  const c={}
- for(const key of ['west','north','taxi','tow','courier','chop','Juno','Volt','Yuki'])
+ for(const key of ['boulevard','descent','dust','west','north','taxi','tow','courier','chop','Juno','Volt','Yuki'])
   c[key]=Math.max(0,...[a?.[key],b?.[key]].filter(Number.isSafeInteger))
  return c
 }
 export function totals(c){
- return {jobs:c.taxi+c.tow+c.courier+(c.chop||0),wins:c.Juno+c.Volt+c.Yuki}
+ return {jobs:c.taxi+c.tow+c.courier+(c.chop||0),wins:c.Juno+c.Volt+c.Yuki+(c.boulevard||0)+(c.descent||0)+(c.dust||0)}
 }
 export function record(c,kind,district){
  c[kind]++
  if(district)c[district]++
  const {jobs,wins}=totals(c)
- return [c.tow>=3&&'wrecker',jobs>=6&&wins>=3&&'cometGT'].filter(Boolean)
+ return [c.boulevard>=2&&'pulse',c.descent>=2&&'kite',c.dust>=2&&'badlands',c.tow>=3&&'wrecker',jobs>=6&&wins>=3&&'cometGT'].filter(Boolean)
 }
 const names=['Maya','Leo','Nina','Sam','Ari','Jo']
 export function offers(g,c){

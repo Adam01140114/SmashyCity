@@ -120,6 +120,21 @@ export class Streets {
     prepare(this,g,focus)
     skyScene(this,g,focus)
     drawRocks(this,g,focus,ground)
+    if(g.legend){
+     const {car:a,l}=g.legend,z=ground(g.seed,a.x,a.y)+a.z+3.35
+     for(const side of [-1,1])for(let k=0;k<3;k++)
+      this.box(a.x+side*k*.27,a.y,z+k*.26,.33,.35,.28,l.color)
+     const j=g.life.job
+     if(j?.kind==='legend'){
+      const p=j.points.at(-1)
+      if(Math.abs(p.y-focus.y)<125){
+       const width=j.r.i===2?4:6
+       for(const side of [-1,1])this.box(p.x+side*width,p.y,ground(g.seed,p.x,p.y)+3,.22,.22,6,l.color)
+       for(let k=-width*2;k<width*2;k++)for(let row=0;row<2;row++)
+        this.box(p.x+k*.5+.25,p.y,ground(g.seed,p.x,p.y)+5.5+row*.5,.5,.32,.5,(k+row)%2?0x142036:0xffffff)
+      }
+     }
+    }
     // Reuse the street batch for the lamps, including the center brake light.
     for(const a of g.cars){
      if(a.p.cls!=='car'||a.flip||Math.abs(a.x-focus.x)>93||Math.abs(a.y-focus.y)>93)continue

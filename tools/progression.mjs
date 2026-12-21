@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {garage,autos,car} from '../city/physics.js'
-import {prices,earn,acquire,milestones} from '../city/collection.js'
+import {prices,trophies,earn,acquire,milestones} from '../city/collection.js'
 import {mix} from '../city/region.js'
 import {eventsStep,eventArt,divert,skyScene,sceneCollision} from '../city/happenings.js'
 import {streetModel} from '../city/traffic.js'
@@ -29,9 +29,16 @@ for(const k of Object.keys(milestones))assert(pool.has(k))
 for(const [k,a] of Object.entries(autos))if(['bike','car'].includes(a.cls)){
  assert(garage.includes(k),k)
  const save=profile()
- save.bank=prices[k]
- if(!save.owned.includes(k))assert(acquire(save,k,true))
- assert.equal(save.bank,0)
+ if(trophies[k]){
+  assert.equal(prices[k],null)
+  save.bank=1000000
+  assert(!acquire(save,k,true)&&!acquire(save,k))
+  assert.equal(save.bank,1000000)
+ }else{
+  save.bank=prices[k]
+  if(!save.owned.includes(k))assert(acquire(save,k,true))
+  assert.equal(save.bank,0)
+ }
  const a0=car(1000,'player',k,2.72,-12,0,11)
  assert.equal(a0.model,k)
 }
