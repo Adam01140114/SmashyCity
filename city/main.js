@@ -4,6 +4,7 @@ import {runs,bigScore,detourLabel} from './errands.js'
 import {openAt,closedText} from './shops.js'
 import {handlingLabel,tires} from './tires.js'
 import {huntLabel,pursuitMusic} from './escape.js'
+import {STATIONS,radio,playing,turn,stationOf} from './radio.js'
 import {showroom,earn,acquire,prices as SHOP} from './collection.js'
 import {bend} from './earth.js'
 import {roadLimit} from './physics.js'
@@ -50,7 +51,7 @@ const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- crashSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
+ crashSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,radio:'neon',quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
@@ -210,16 +211,30 @@ function mix(){
  let d=g.hunt.phase==='free'?68:g.traffic.cops.reduce((d,a)=>Math.min(d,distance(a,p)),68)
  siren.vol.setTargetAtTime(.063*clamp(1-d/62,0,1),now,.13)
  siren.src.frequency.setTargetAtTime(670+225*Math.sin(t*(d<12?7.5:3.8)),now,.05)
- if(prefs.music&&beat!==Math.floor(t*4)){
+ if(beat!==Math.floor(t*4)){
   beat=Math.floor(t*4)
-  if(pursuitMusic(g.hunt,beat,g.level,note))return
-  let hz=[82.4,82.4,110,98,65.4,73.4,82.4,123.5][beat%8]
-  note(hz,.23,.16,0,'triangle')
-  if(!(beat%2))note(105,.19,.23,0,'sine',35)
-  if(beat%4===3||g.level>2)note(hz*4,.14,.043,.124,'triangle')
+  // What sounds when is radio.js's rule (playing), not a branch of its own here, so the suite covers it.
+  const inCar=drive&&['car','bike'].includes(p.p?.cls)
+  const on=playing(prefs.radio,inCar,prefs.music)
+  if(on==='radio')radio(prefs.radio,beat,note)
+  else if(on==='score'){
+   if(pursuitMusic(g.hunt,beat,g.level,note))return
+   let hz=[82.4,82.4,110,98,65.4,73.4,82.4,123.5][beat%8]
+   note(hz,.23,.16,0,'triangle')
+   if(!(beat%2))note(105,.19,.23,0,'sine',35)
+   if(beat%4===3||g.level>2)note(hz*4,.14,.043,.124,'triangle')
+  }
  }
 }
 function notice(t){put('notice',t);$('notice').hidden=false;noticeUntil=age+1.45}
+// Turn the dial and say what you landed on, the way a radio tells you where you are.
+function tune(step){
+ prefs.radio=turn(prefs.radio,step)
+ const st=stationOf(prefs.radio)
+ const sel=$('radio');if(sel)sel.value=prefs.radio
+ notice(st.tag?st.name+' · '+st.tag:st.name)
+ save();init()                               // tuning the dial is a gesture, so it may start the audio too
+}
 function events(kind,d){
  if(kind==='career'){
   const c=prefs.stats.rep=mergeRep(prefs.stats.rep)
@@ -676,7 +691,12 @@ function setup(){
   btn.dataset.k=k;btn.onclick=()=>shopPress(k,btn)
   $('cars').append(btn)
  }
- for(let k of ['crashSlow','reduce','detail','graphics','classic2d','music','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
+ {const sel=$('radio')
+  if(sel&&!sel.options.length)for(const st of STATIONS){
+   const o=document.createElement('option');o.value=st.id;o.textContent=st.tag?st.name+' · '+st.tag:st.name
+   sel.append(o)
+  }}
+ for(let k of ['crashSlow','reduce','detail','graphics','classic2d','music','radio','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
   const el=$(k),box=el.type==='checkbox',number=['range','number'].includes(el.type)
   el[box?'checked':'value']=prefs[k]
   el.onchange=()=>{
@@ -803,6 +823,7 @@ addEventListener('keydown',e=>{
    else toggleSeries(g)
   }
  }
+ else if(code==='BracketLeft'||code==='BracketRight')tune(code==='BracketRight'?1:-1)
  else if(code==='KeyF')full()
  else if(code==='KeyP'||code==='Escape'){e.preventDefault();pause()}
  else if(code==='KeyX'){pause();$('dispatch').open=true}

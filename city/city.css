@@ -371,8 +371,10 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
  select,input,textarea{font-size:16px}
  /* these two carry their own smaller rules and out-specify the line above, so they are named */
  #account input,#tuning button,#tuning select{font-size:16px}
- /* 16px makes every field wider than it was, so keep them inside the dialog instead of spilling out */
- input,select,textarea{box-sizing:border-box;max-width:100%}
- #account input{width:100%}
+ /* 16px makes every field wider than it was. Padding counts inside the width from here, and the two that
+    actually overflowed are widened by name - a blanket max-width would undo the 60% cap that keeps the
+    settings rows tidy, which is a worse bug than the one it fixes. */
+ input,select,textarea{box-sizing:border-box}
+ #account input{width:100%;max-width:100%}
  #netCode{width:auto;flex:1;min-width:0}
 }
