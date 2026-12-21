@@ -1,3 +1,4 @@
+import * as heights from './hills.js'
 import {policeDrive,pressureLine} from './pursuit.js'
 import {through} from './network.js'
 import {trace,project,logical} from './alignment.js'
@@ -205,6 +206,9 @@ export class Traffic{
   a.next=a.dir;a.planned=false
  }
  civil(a){
+  const hill=heights.traffic(this.g.seed,a)
+  if(hill)return hill
+  if(a.hillLane){a.hillLane=null;this.route(a)}
   if(a.y>864&&a.y<5472&&Math.abs(a.x-northCoast.line(this.g.seed,a.y))<15){
    const dir=a.northDir??=Math.cos(a.a)>=0?1:-1,y=a.y+dir*8
    a.state='Cruising';a.pass=null
@@ -390,7 +394,7 @@ export class Traffic{
  // Plan in lane coordinates so steering into a gap doesn't move the target.
  bypass(a,goal,others){
   const {world:w,t}=this.g
-  if(a.hw||a.curve||a.rb||a.deck||a.northDir||a.valleyDir||a.stopUntil>t||a.state==='Waiting'){a.pass=null;return}
+  if(a.hw||a.hillLane||a.curve||a.rb||a.deck||a.northDir||a.valleyDir||a.stopUntil>t||a.state==='Waiting'){a.pass=null;return}
   const [dx,dy]=dirs[a.dir],n=a.node
   const along=b=>{const [x,y]=logical(w.seed,b.x,b.y);return x*dx+y*dy},side=b=>{
    const [x,y]=logical(w.seed,b.x,b.y)

@@ -1,3 +1,4 @@
+import * as heights from './hills.js'
 import {hours} from './shops.js'
 import {parkedModel,streetProp} from './curb.js'
 import {discoveryProp} from './discovery.js'
@@ -556,6 +557,7 @@ export function sails(m,o,a){
  }
 }
 export function prop(m,o){
+ if(heights.prop(m,o))return
  if(streetProp(m,o))return
  if(o.type==='curbCar')return parkedModel(m,o)
  if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o))return
@@ -1198,7 +1200,7 @@ export function prop(m,o){
   const z0=o.z0||0;B(0,0,z0,w,l,h-z0-.12,'#c3beb2');B(0,0,h-.12,w+.04,l+.04,.12,o.sound?(o.low?'#10b9c5':'#ffae32'):o.sky?'#f88141':'#e2ded4')
  }else if(t==='pier'){
   // two columns and a cap beam under a deck
-  if(o.ax==='x'){const c=l>11?4.6:3.6;for(const y of [-c,c])B(0,y,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,1.7,l,1.1,'#a19c90')}
+  if(o.ax==='x'){const h=o.h+(o.hill?1.28:0),c=l>11?4.6:3.6;for(const y of [-c,c])B(0,y,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,1.7,l,1.1,'#a19c90')}
   else{for(const x of [-4.6,4.6])B(x,0,0,1.4,1.4,h-1,'#b5b0a4');B(0,0,h-1.1,w,1.7,1.1,'#a19c90')}
  }else if(t==='island'){
   // a roundabout's island: a kerb, grass, flowers, and in the middle a tree, a fountain or a statue

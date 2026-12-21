@@ -1,0 +1,347 @@
+// West of the tram district. Survey coordinates are shared by the pavement,
+// minimap, tyre contact, bridge, traffic and the optional scenic route.
+import {mix} from './region.js'
+export const atLip=(x,y)=>Math.abs(y)<6.6&&Math.abs(Math.abs(x+480)-36)<1.5
+export const inside=(i,j)=>i>=-13&&i< -8&&j>=-4&&j<3
+export const name=(i,j)=>j===-2||j===-3?'Ribbon Street':i===-11||i===-10?'Crown Heights':'Pacific Steps'
+const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+const edge=(x,y)=>Math.min(x+624,-384-x,y+192,144-y)
+const crest=seed=>28+mix(seed,17,18)%4
+export function bend(seed,x){
+ if(x<=-624||x>=-384)return -96
+ const phase=(x+624)/48,amp=14+mix(seed,47,1)%4
+ return -96+(seed&1?-1:1)*amp*Math.sin(phase*Math.PI)*ease(Math.min(phase,5-phase))
+}
+export function relief(seed,x,y,h,base){
+ const margin=edge(x,y)
+ if(margin<=0)return h
+ const X=Math.abs(x+504),Y=Math.abs(y)
+ const high=crest(seed)
+ // The west boundary can be at sea level or a dozen metres up.
+ // Match the actual two ends and spread the climb over the whole block.
+ const toe=base(seed,x< -504?-624:-384,y)
+ // Round the crest over six terrain samples. A hard hinge here
+ // launches cars just as they enter the bridge from the west.
+ const run=(X<24?X*X/48:X-12)/108
+ const rise=high+(toe-high)*run-.16*(Y<8?0:Y<28?(Y-8)**2/40:Y-18)*(1-run)
+ const cut=ease((36-Math.abs(x+480))/26)*ease((84-Y)/64)
+ const ridge=rise+(high-12-rise)*cut
+ const wave=.11*Math.sin(x*.12+seed%17)+.069*Math.sin(y*.155+x*.047)*ease((Y-7)/14)
+ const a=ease(Math.min(144-y,y+192)/128)
+ return h+(ridge+wave*ease(margin/16)-h)*a
+}
+export function surface(seed,x,y){
+ if(Math.abs(x+552)<3.6&&Math.abs(y)<48)return 'road'
+ if(Math.abs(y-bend(seed,x))<5.6)return 'road'
+ if(Math.abs(x-48*Math.round(x/48))<6.6||Math.abs(y+96)>24&&Math.abs(y-48*Math.round(y/48))<6.6)return 'road'
+ if(Math.abs(x+504)<3&&y>48&&y<96)return 'stone'
+ return 'grass'
+}
+export function block(seed,i,j,G){
+ const x=i*48,y=j*48,id=i+','+j,items=[],lines=[],n=mix(seed,i,j)
+ const b={x,y,i,j,id,items,hills:true,zone:name(i,j),pass:seed,map:'#9da778',radar:'#758360',key:'heights'+seed+'/'+id,over:{lines,rb:[],sig:id}}
+ const add=(type,X,Y,w,l,h,mat,style=0,extra={})=>{
+  if(X<x||X>=x+48||Y<y||Y>=y+48)return
+  items.push({type,x:X,y:Y,w,l,h,mat,style,block:!!mat,owner:id,id:id+'/h'+items.length,...extra})
+ }
+ for(const u of [0,48]){
+  lines.push({w:13.2,pts:[[u,0],[u,48]]})
+  if(y+u!==-96)lines.push({w:13.2,pts:[[0,u],[48,u]],bridge:y+u===0&&(i===-11||i===-10)})
+ }
+ if(i===-12&&(j===0||j===-1))lines.push({w:7.2,pts:[[24,0],[24,48]],mews:true})
+ if(j===-2||j===-3){
+  const pts=Array.from({length:33},(_,k)=>[k*2-8,bend(seed,x+k*2-8)-y])
+  lines.push({w:11.2,pts,ribbon:true})
+ }
+ // The avenue carries over the cut, keeping both roads connected. Compute
+ // both ends from the same terrain samples regardless of streaming order.
+ if((i===-11||i===-10)&&(j===0||j===-1)){
+  const west=G(seed,-516,0),east=G(seed,-444,0)
+  const level=X=>{
+   const f=(X+516)/72
+   return west+(east-west)*f+2.65*Math.sin(Math.PI*f)
+  }
+  for(let X=-513;X<-444;X+=6){
+   const g=G(seed,X,0),top=level(X)
+   add('span',X,0,6,13.2,top-g,null,0,{ax:'x',g,start:-516,end:-444,a0:level(X-3),a1:level(X+3),hill:true})
+   for(const d of [-1,1]){
+    const Y=d*6.53,r=top-G(seed,X,Y)
+    add('guard',X,Y,6,.34,r+1,'stone',0,{top:r,z0:Math.max(0,r-.78),hill:true,g:top-r,slope:(level(X+3)-level(X-3))/6})
+   }
+  }
+  for(const X of [-490,-470])add('pier',X,0,1.65,12,level(X)-G(seed,X,0)-1.28,'stone',0,{ax:'x',g:G(seed,X,0),hill:true})
+ }
+ if(j===-2||j===-3){
+  const side=j===-2?1:-1
+  for(let k=0;k<3;k++){
+   const X=x+12+12*k,Y=bend(seed,X)
+   for(const d of [-1,1])add('hillPot',X,Y+d*8.8,.95,.95,1.3,'wood',(n+k)%4)
+  }
+  const X=x+24
+  const wide=side*(bend(seed,X)+96)<0
+  if(wide){
+   add('villa',X,y+24,20,13,8,'stone',n%5)
+   for(const d of [-1,1])add('palm',X+d*13,y+22,1,1,10+n%6,'wood',n%5)
+  }else{
+   for(const d of [-1,1])add('oak',X+d*9,y+(side>0?34:14),1,1,6+n%5,'wood',n%5)
+  }
+ }else if(i===-12&&(j===0||j===-1)){
+  // A side street narrow enough to lose a convoy. Its sight line
+  // stays open under two strings of lanterns.
+  for(const d of [-1,1]){
+   add('terrace',x+24+d*10,y+23,9,14,11,'stone',(n+2*d+7)%7,{row:2})
+   add('cypressHill',x+24+d*12,y+36,1,1,9,'wood',1)
+   add('hillPot',x+24+d*5,y+11,.95,.95,1,'wood',1)
+  }
+ }else if(i===-9&&(j===0||j===-1||j===1)){
+  add('palace',x+25,y+25,18,18,24+n%14,'stone',n%4)
+  for(const d of [-1,1])add('palm',x+25+d*12,y+12,1,1,10+n%5,'wood',1)
+  if(!j)add('directory',x+12,y+10,1,1,4,null,0,{label:'THE HILLS'})
+ }else if(i===-11&&j===1){
+  // A walkable central stair, opening onto a pocket park.
+  for(const d of [-1,1])for(let k=0;k<3;k++){
+   add('cypressHill',x+24+d*10,y+12+12*k,1.2,1.2,9+k,'wood',k)
+  }
+ }else if(i===-11&&j===0){
+  add('directory',x+34,y+13,1,1,4,null,0,{label:'CROWN POINT'})
+  for(const d of [-1,1]){
+   add('viewer',x+24+d*6,y+32,.8,.8,1.7,'metal')
+   add('palm',x+24+d*13,y+27,1,1,11,'wood',1)
+  }
+ }else if((i===-10||i===-11)&&j===-1){
+  add('villa',x+24,y+22,20,14,9,'stone',n%5)
+  add('palm',x+11,y+30,1,1,12,'wood',n%5)
+ }else{
+  const row=(n>>>7)%3
+  for(let k=0;k<3;k++){
+   const X=x+13+k*11,Y=y+24+((n>>k)&3)-1
+   add('terrace',X,Y,9,14,8+((n>>k)&1)*3,'stone',(n+k*2)%7,{row})
+   add('hillPot',X+3,y+12,1,1,1.1,'wood',(k+n)%4)
+  }
+  if(n%3)add('cypressHill',x+11,y+36,1,1,8+n%5,'wood',1)
+ }
+ return b
+}
+export function paint(c,b){
+ const {x,y,pass:seed}=b
+ // On the minimap the full avenue is visible. On the ground the
+ // asphalt stops at the abutments and the deck supplies its own paint.
+ const roads=b.over.lines.map(l=>{
+  if(!l.bridge)return l
+  const v=-y
+  return {...l,pts:b.i===-11?[[0,v],[14,v]]:[[34,v],[48,v]]}
+ })
+ c.fillStyle='#7e9958';c.fillRect(0,0,48,48)
+ c.fillStyle='#c2b49a'
+ if(b.i===-11&&b.j===1)c.fillRect(21,0,6,48)
+ if(b.i===-11&&b.j===0)c.fillRect(7,6,34,33)
+ for(const o of b.items)if(o.type==='terrace'||o.type==='villa'){
+  c.fillRect(o.x-x-2,0,4,o.y-y)
+  c.fillRect(o.x-x-2,o.y-y,4,48-o.y+y)
+ }
+ c.lineJoin='round'
+ for(const {pts,w,ribbon,mews} of roads){
+  c.beginPath()
+  for(const p of pts)c.lineTo(...p)
+  for(const [width,col] of [[w+3.3,'#c7c1b6'],[w+.4,'#f0e2c3'],[w,ribbon?'#a44f38':'#525364'],[w-1,'#fff3dc'],[w-1.32,mews?'#807567':ribbon?'#b6664d':'#525364']]){
+   c.strokeStyle=col;c.lineWidth=width;c.stroke()
+  }
+ }
+ for(const {pts,ribbon,mews} of roads){
+  if(mews)continue
+  c.beginPath();for(const p of pts)c.lineTo(...p)
+  c.strokeStyle=ribbon?'#f4c596':'#ffce69';c.lineWidth=.23;c.stroke()
+ }
+ for(let i=0;i<48;i++){
+  const n=mix(seed,x+i,y)
+  c.fillStyle='#31282e25';c.fillRect(n%48,i,1+n%4,.13)
+ }
+}
+
+export function traffic(seed,a){
+ if(a.x<=-624||a.x>=-384||a.y>144||a.y< -192)return
+ const dx=Math.sin(a.a),dy=Math.cos(a.a),east=Math.abs(dx)>.69
+ let lane=a.hillLane
+ if(!lane){
+  if(east&&Math.abs(a.y-bend(seed,a.x))<6)lane='ribbon'
+  else if(east&&Math.abs(a.y)<6&&Math.abs(a.x+480)<44)lane='viaduct'
+  else if(!east&&Math.abs(a.x+480)<6&&Math.abs(a.y)<31)lane='cut'
+  else return
+  a.hillLane=lane;a.hillDir=Math.sign(lane==='cut'?dy:dx)
+ }
+ const dir=a.hillDir
+ a.state='Cruising';a.pass=null
+ if(lane==='cut'){
+  if(Math.abs(a.y)>32)return
+  return {x:-480+dir*2.7,y:a.y+dir*9,speed:14}
+ }
+ if(lane==='viaduct'){
+  if(Math.abs(a.x+480)>45)return
+  return {x:a.x+dir*9,y:-dir*2.7,speed:15}
+ }
+ const x=a.x+dir*6
+ return {x,y:bend(seed,x)-dir*2.46,speed:9}
+}
+export function route(seed){
+ return [['West gate',-384,0],['Crown Viaduct',-480,0],['Terrace Row',-576,0],
+  ['Ribbon Street',-576,-96],['Rose bend',-504,bend(seed,-504)],['Palm bend',-432,-96],
+  ['Market turn',-432,-48],['Lower avenue',-480,-48],['Under the viaduct',-480,0],
+  ['Crown Point',-480,48],['Pacific Steps',-384,48]].map(([name,x,y],i)=>({
+   id:'hills'+i,name,x,y,radius:12,z:i===1?1:0,low:i===8,ribbon:i===4||i===5
+  }))
+}
+export function guide(seed,a,stop){
+ const pts=[[a.x,a.y]],dir=Math.sign(stop.x-a.x)
+ if(stop.ribbon)for(let x=a.x+dir*2;dir*(stop.x-x)>1;x+=dir*2)pts.push([x,bend(seed,x)])
+ pts.push([stop.x,stop.y])
+ return pts
+}
+
+const cream='#fff0cd',ink='#28374a',brick='#9d4c38'
+const paintwork=['#c15e47','#4c9292','#eda947','#758db0','#8ea564','#c7847b','#c29a73']
+export function prop(m,o){
+ const B=m.box.bind(m),s=o.style,h=o.h
+ switch(o.type){
+ case 'guard':{
+  if(!o.hill)return false
+  // Follow the slope of each span continuously across segment seams.
+  const z=o.top,d=3*o.slope
+  for(const y of [-.17,.17]){
+   for(const [lo,hi,color] of [[-.76,.3,'#b59b81'],[.3,.86,'#324759'],[.86,1,'#ebbf6a']])
+    m.poly(color,-3,y,z-d+lo,3,y,z+d+lo,3,y,z+d+hi,-3,y,z-d+hi)
+  }
+  m.poly(cream,-3,-.17,z-d+1,3,-.17,z+d+1,3,.17,z+d+1,-3,.17,z-d+1)
+  B(0,0,z+.94,.31,.41,.25,'#ffe198')
+  break
+ }
+ case 'palace':{
+  const stone=['#d6ae83','#f3deaf','#9da8b5','#be8665'][s]
+  B(0,0,-1,18,18,h+1,stone)
+  for(let k=0;k<4;k++){
+   m.pose(k*Math.PI/2)
+   B(0,-9.11,0,7,.32,4.4,ink)
+   B(0,-9.76,3.86,9,2.4,.53,'#295a5c')
+   for(let j=-2;j<=2;j++){
+    const x=j*3.4
+    B(x,-9.05,5,2.22,.2,h-6,'#42566a')
+    for(let z=5.7;z<h-1;z+=3.2){
+     B(x,-9.24,z,2.4,.24,.56,stone)
+     if((Math.round(z)+s+j)%5===0)B(x,-9.26,z+.63,1.84,.11,1.6,'#ffcd76')
+    }
+   }
+  }
+  m.pose(0)
+  B(0,0,h,19,19,.6,cream)
+  B(0,0,h+.6,14,14,3.7,stone);B(0,0,h+4.3,14.5,14.5,.45,cream)
+  if(s%2)B(0,0,h+4.75,8,8,3,'#2e635f')
+  else for(let j=0;j<5;j++)B(0,0,h+4.75+j*.6,12-j*2,12-j*2,.61,brick)
+  B(0,0,h+7.75,3,3,2.2,cream)
+  B(0,0,h+9.95,.34,.34,5,ink)
+  break
+ }
+ case 'terrace':{
+  const wall=paintwork[s],trim=o.row===1?'#ffdf9f':cream
+  B(0,0,-.24,9,14,h+.24,wall)
+  B(0,0,0,9.22,14.32,.55,'#786c65')
+  for(const d of [-1,1]){
+   B(1.32,d*7.08,.21,4.82,.25,2.68,ink)
+   for(let j=0;j<6;j++)B(1.32,d*7.24,.27+j*.42,4.52,.12,.36,'#597280')
+   B(-2.64,d*7.17,.25,1.63,.35,2.79,trim)
+   B(-2.64,d*7.4,.25,1.35,.18,2.51,'#3a5256')
+   B(-2.64,d*7.52,1.62,.98,.11,.79,'#edb968')
+   for(let z=3.41;z<h-2;z+=3){
+    B(0,d*7.35,z,8.9,1.08,.24,trim)
+    for(const k of [-1,1]){
+     B(k*2.08,d*7.43,z+.24,3.3,1,2.33,wall)
+     for(let j=-1;j<=1;j++){
+      B(k*2.08+j*.93,d*7.99,z+.52,.91,.16,1.81,trim)
+      B(k*2.08+j*.93,d*8.1,z+.6,.71,.1,1.62,(s+j)%4?'#38526b':'#ffcf84')
+     }
+     B(k*4.56,d*3.4,z+.51,.16,3.2,1.83,'#365467')
+     B(k*4.7,d*3.4,z+.44,.37,3.55,.16,trim)
+    }
+   }
+  }
+  B(0,0,h-.54,9.6,16.5,.47,trim)
+  for(let j=0;j<6;j++)B(0,0,h+j*.48,9.5-j*1.52,16,.53,o.row===2?brick:ink)
+  B(2.4,3,h,1.17,1.3,3.27,brick)
+  break
+ }
+ case 'villa':
+  B(0,0,-.47,20,13,4.15,cream)
+  B(0,0,3.68,21,14,.53,ink)
+  B(-2,0,4.21,15.5,12,3.51,'#c8aa8b')
+  for(const d of [-1,1]){
+   for(let k=-2;k<=2;k++){
+    B(k*3.65,d*6.54,.49,3.43,.19,2.76,'#314a5a')
+    B(k*3-2,d*6.05,4.52,2.78,.27,2.93,'#40667c')
+   }
+   B(-2,d*7,4.21,16,2,.19,cream)
+   B(-2,d*7.9,5.34,16,.13,.12,ink)
+   for(let j=0;j<9;j++)B(-10+j*2,d*7.9,4.4,.11,.13,.98,ink)
+   B(d*10,0,.71,.25,10,2.55,'#416075')
+  }
+  B(-2,0,7.72,17,13,.53,cream)
+  for(let j=0;j<6;j++)B(7,j*1.4-3.5,6.82,5.6,.27,.23,'#84472c')
+  for(const d of [-1,1])B(9.42,d*3.5,4,.22,.22,3,ink)
+  break
+ case 'hillPot':
+  B(0,0,-.37,1.31,1.3,1.05,brick);B(0,0,.57,1.54,1.54,.18,cream)
+  B(0,0,.73,1.42,1.36,.51,'#426438')
+  for(let k=0;k<5;k++)B(.51*Math.sin(k*2.5),.48*Math.cos(k*2.5),1.16,.43,.43,.31,['#fd7b57','#ef5278','#ffd957','#c184ed'][s])
+  break
+ case 'cypressHill':
+  B(0,0,-1,.6,.6,h,brick)
+  for(let k=0;k<5;k++)B(0,0,1+k*h*.18,2.8-k*.41,2.8-k*.41,h*.22,k%2?'#265441':'#397253')
+  break
+ default:return false
+ }
+ return true
+}
+
+// Terraced masonry and steps are drawn against sampled terrain. The
+// continuous floor beneath each tread keeps cars and walkers stable.
+export function masonry(m,b,G){
+ const seed=b.pass
+ const place=(x,y)=>{m.ox=x;m.oy=y;m.oz=G(seed,x,y);m.pose(0)}
+ if((b.i===-10||b.i===-11)&&(b.j===0||b.j===-1)){
+  const side=b.i===-11?-1:1
+  for(let k=0;k<7;k++){
+   place(-480+side*8.6,b.j===0?2+k*4:-2-k*4)
+   m.box(0,0,-.45,.66,4,1.28,'#a58970')
+   m.box(0,0,.83,.82,4,.16,cream)
+   if(k>1){
+    m.box(0,0,1,.65,3.76,.72,'#386746')
+    for(let j=-1;j<=1;j++)m.box(0,j,1.7,.6,.64,.29,j?'#fa8b52':'#fa5279')
+   }
+  }
+ }
+ if(b.i===-12&&(b.j===0||b.j===-1)){
+  place(-552,b.y+23)
+  const z=u=>6+.044*u*u
+  for(let u=-6;u<6;u++){
+   m.line(ink,.066,u,0,z(u),u+1,0,z(u+1))
+   m.box(u,0,z(u)-.51,.34,.36,.53,u%2?'#ffd16a':'#fa6a45')
+  }
+ }
+ if(b.i===-11&&b.j===1)for(let k=0;k<45;k++){
+  place(-504,55+k*.76)
+  m.box(0,0,-.4,5.4,.78,.49,k%2?'#d1b997':'#e4ccac')
+  for(const d of [-1,1]){
+   m.box(d*2.75,0,-.4,.4,.78,.83,brick)
+   m.box(d*2.75,0,.4,.52,.78,.13,cream)
+   if(k%9===0)m.box(d*2.75,0,.45,.6,.6,1.2,ink)
+  }
+ }
+ for(const o of b.items)if(o.type==='terrace'||o.type==='villa'){
+  const w=o.w/2,l=o.l/2
+  const top=Math.max(...[-1,1].flatMap(a=>[-1,1].map(d=>G(seed,o.x+a*w,o.y+d*l))))
+  for(const d of [-1,1]){
+   place(o.x,o.y+d*(l+.32))
+   const rise=top-m.oz
+   if(rise<.32)continue
+   for(let k=0;k<4;k++)m.box(0,0,rise*k/4-.47,w*2+.54,.62,rise/4+.46,k%2?'#b18d71':'#c7a580')
+   m.box(0,0,rise-.12,w*2+.72,.81,.18,cream)
+  }
+ }
+}

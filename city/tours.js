@@ -1,3 +1,4 @@
+import * as heights from './hills.js'
 import {route as frontier,followFork} from './frontier.js'
 import * as northCoast from './scenic.js'
 import {stops as wildStops} from './wilds.js'
@@ -50,6 +51,7 @@ const starfall=seed=>['Orchard gate','Peach Hollow','Twin roads','Vermilion Narr
  return {x:northCoast.line(seed,y),y,name,id:'starfall'+i,radius:16}
 })
 export const TOURS=[
+ {id:'hills',name:'The Hills',tod:'golden',weather:'clear'},
  {id:'frontier',name:'Beyond Starfall',tod:'golden',weather:'changing'},
  {id:'starfall',name:'Starfall Run',tod:'golden',weather:'clear'},
  {id:'north',name:'North Coast Run',tod:'noon',weather:'clear'},
@@ -71,6 +73,7 @@ export function tourStep(g){
   for(const v of all){
    if(g.tour&&g.tour.views[g.tour.i]?.id!==v.id)continue
    if((g.tour?.id==='frontier'||g.tour?.id==='starfall'||g.tour?.id==='north')&&(!q.car||!['car','bike'].includes(a.p.cls)||v.z&&!a.deck?.pass))continue
+   if(g.tour?.id==='hills'&&(!q.car||!['car','bike'].includes(a.p.cls)||v.low&&a.deck))continue
    if(g.tour?.id==='wild'&&(!q.car||!['car','bike'].includes(a.p.cls)))continue
    if(g.tour?.id==='trip'&&(!q.car||!['car','bike'].includes(a.p.cls)||v.deck&&!a.deck?.sound))continue
    if(g.tour?.id==='pass'&&(!q.car||!['car','bike'].includes(a.p.cls)||v.z&&!a.deck?.pass))continue
@@ -87,7 +90,7 @@ export function tourStep(g){
    if(T&&T.views[T.i]?.id===v.id){
     T.i++
     if(T.i>=T.views.length){
-     const prize=T.id==='frontier'?425:T.id==='starfall'?350:T.id==='north'?250:T.id==='wild'?220:T.id==='trip'?180:T.id==='pass'?110:50
+     const prize=T.id==='hills'?180:T.id==='frontier'?425:T.id==='starfall'?350:T.id==='north'?250:T.id==='wild'?220:T.id==='trip'?180:T.id==='pass'?110:50
      g.emit('tour',{done:true,tour:T,prize});g.coins+=prize
      g.award(prize*30,T.name+' · $'+prize);g.tour=null
     }
@@ -98,7 +101,7 @@ export function tourStep(g){
 }
 // start a scenic drive (main.js: from the pause menu) - false when this world hasn't the places for it
 export function startTour(g,id){
- const t=TOURS.find(t=>t.id===id),list=id==='frontier'?frontier(g.seed):id==='starfall'?[...passRoute(g.seed),...northCoast.stops(g.seed),...starfall(g.seed)]:id==='north'?[...passRoute(g.seed),...northCoast.stops(g.seed)]:id==='wild'?[...valleyRoute(g.seed).slice(0,8),...wildStops(g.seed,spine)]:id==='valley'?valleyRoute(g.seed):id==='pass'?passRoute(g.seed):id==='trip'?itinerary(g.seed):id==='alpine'?alpineRoute(g.seed):(t?.pick(views(g.seed,id==='coast'))||[]).filter(Boolean)
+ const t=TOURS.find(t=>t.id===id),list=id==='hills'?heights.route(g.seed):id==='frontier'?frontier(g.seed):id==='starfall'?[...passRoute(g.seed),...northCoast.stops(g.seed),...starfall(g.seed)]:id==='north'?[...passRoute(g.seed),...northCoast.stops(g.seed)]:id==='wild'?[...valleyRoute(g.seed).slice(0,8),...wildStops(g.seed,spine)]:id==='valley'?valleyRoute(g.seed):id==='pass'?passRoute(g.seed):id==='trip'?itinerary(g.seed):id==='alpine'?alpineRoute(g.seed):(t?.pick(views(g.seed,id==='coast'))||[]).filter(Boolean)
  if(!t||list.length<2)return false
  // (the views you've already taken this run don't count against it: they're taken again)
  for(const v of list)g.cards?.delete(v.id)

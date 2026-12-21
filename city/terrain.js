@@ -1,3 +1,4 @@
+import * as heights from './hills.js'
 import {diag} from './roads.js'
 import {roadDistance,lattice,logical} from './alignment.js'
 import * as mesa from './mesa.js'
@@ -152,6 +153,7 @@ export function height(seed,x,y){
  // Flatten the shared saddle on both sides of the chunk seam. The
  // surrounding procedural region can have a different mountain at y=864.
  let h=(y>892&&y<1988&&Math.abs(x)<234)?0:baseHeight(seed,x,y)
+ if(heights.inside(ci,cj))return heights.relief(seed,x,y,h,baseHeight)
  if(y>=820&&y<=864&&Math.abs(x)<105)
   h+=(12-h)*smooth(820,858,y)*smooth(105,48,Math.abs(x))
  if(y>=1920&&y<=2112&&Math.abs(x)<240)

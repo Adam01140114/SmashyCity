@@ -1,3 +1,4 @@
+import * as heights from './hills.js'
 import * as northCoast from './scenic.js'
 import {paintCourt} from './civic.js'
 import {paintValley} from './earth.js'
@@ -249,6 +250,7 @@ export function ground(c,lot,detail){
  // a stream of its own for the road wear below, so adding it does not shift the sequence every other detail here draws from
  const rw=rng(4801+(lot.wear||0)*1103)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ if(lot.hills)return heights.paint(c,lot)
  if(lot.north)return northCoast.paint(c,lot)
  if(lot.valley)return paintValley(c,lot)
  if(lot.pass!=null)return paintPass(c,lot)

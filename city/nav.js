@@ -1,3 +1,4 @@
+import * as heights from './hills.js'
 import {logical,project,trace,fillParcel} from './alignment.js'
 import {center} from './legends.js'
 import {branch} from './frontier.js'
@@ -70,6 +71,13 @@ export class Nav{
    return null
   }
   const trip=g.tour,stop=trip?.views[trip.i]
+  if(trip?.id==='hills'&&stop&&stop.name===T.label&&body.x<=-370){
+   this.route=heights.guide(g.seed,body,stop)
+   this.left=0
+   for(let i=1;i<this.route.length;i++)this.left+=hypot(this.route[i][0]-this.route[i-1][0],this.route[i][1]-this.route[i-1][1])
+   this.next=stop.name
+   return null
+  }
   if((trip?.id==='frontier'||trip?.id==='starfall'||trip?.id==='north')&&stop&&T.label===stop.name&&body.y>=428){
    const line=[[body.x,body.y]],dir=Math.sign(stop.y-body.y)
    for(let y=body.y+dir*4;dir*(stop.y-y)>2;y+=dir*4)line.push([(stop.alder?northCoast.lakeRoad:stop.trail?branch:y>864?northCoast.line:passLine)(g.seed,y),y])
@@ -240,7 +248,7 @@ export class MapScreen{
   let bwSeen=false
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
    const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
-   if(b.valley||b.north){passMap(c,b,false);continue}
+   if(b.hills||b.valley||b.north){passMap(c,b,false);continue}
    c.fillStyle='#4a4e5e';c.fillRect(x,y,B,B)
    // (the coast south of the start - breakwater.js: all its own land, its water and roads drawn after)
    if(b.bw){const e=AREA;c.fillStyle=b.map;c.fillRect(x+(i===e.i0?6.6:-.3),y-.3,B+.6-(i===e.i0?6.9:0)-(i===e.i1?6.9:0),B+.6-(j===e.j1?6.9:0));bwSeen=true;continue}

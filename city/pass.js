@@ -154,8 +154,8 @@ export function passMap(c,b,radar){
  c.fillStyle=radar?b.radar:b.map;c.fillRect(-.3,-.3,48.6,48.6)
  c.fillStyle='#348eae'
  for(let v=0;v<48;v+=6)for(let u=0;u<48;u+=6)
-  if((b.north?northCoast.surface:b.divide?divideSurface:passSurface)(b.pass,b.x+u+3,b.y+v+3)==='water')c.fillRect(u,v,6,6)
- if(b.north&&b.j>=42){
+  if(!b.hills&&(b.north?northCoast.surface:b.divide?divideSurface:passSurface)(b.pass,b.x+u+3,b.y+v+3)==='water')c.fillRect(u,v,6,6)
+ if(b.hills||b.north&&b.j>=42){
   c.beginPath();c.rect(0,0,48,48);c.clip()
   c.strokeStyle='#575669'
   for(const {pts,w} of b.over.lines){

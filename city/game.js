@@ -1,3 +1,4 @@
+import {atLip} from './hills.js'
 import {contactWeather,runoff} from './runoff.js'
 import {roaming} from './legends.js'
 import {claimed} from './chop.js'
@@ -23,7 +24,7 @@ import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
 import {sea} from './sea.js'
 import {chaos} from './chaos.js'
-import {deckFloor} from './roads.js'
+import {deckFloor,deckAt} from './roads.js'
 import {doorNear,exitNear,towerNear,floorsOf,build as buildInside} from './inside.js'
 import {footStep} from './foot.js'
 import {ground as groundAt,slope as slopeAt} from './terrain.js'
@@ -219,11 +220,21 @@ export class Getaway{
   const sd=this.world.seed,G=groundAt(sd,a.x,a.y),fresh=a.gx===undefined,dG=fresh?0:G-(a.gh??G),jump=fresh?0:Math.hypot(a.x-a.gx,a.y-a.gy);a.gh=G;a.gx=a.x;a.gy=a.y
   if(fresh||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
   if(a.inside){a.z-=dG;a.gv=0;a.tpitch=a.troll=0;return}
+  // The floor was queried before the move. Catch a tyre crossing the
+  // lip this step before the grade detector sees the trench beneath it.
+  if(!a.deck&&a.z<=.02&&atLip(a.x,a.y)){
+   const [lift,entry]=deckFloor(this.world.near(a.x,a.y,1),a,G)
+   if(entry?.hill){a.deck=entry;a.floor=lift}
+  }
   const s=Math.sin(a.a),c=Math.cos(a.a)
   // (on a deck - roads.js: it sits on the deck's slope, rolls down it; the ground passing under changes z)
   if(a.deck&&a.z-a.floor<.3){
    const d=a.deck,k=(d.a1-d.a0)/(d.ax==='x'?d.w:d.l),sx=d.ax==='x'?k:0,sy=d.ax==='x'?0:k
-   a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s);a.z=Math.max(0,a.z-dG);a.gv=0
+   a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s);a.z=Math.max(0,a.z-dG)
+   if(d.hill)a.z=a.x<=d.start||a.x>=d.end?0:Math.max(0,deckAt(d,a.x,a.y)-G)
+   // Sample a new grade on leaving the deck. The ground below it
+   // is not the grade the tyres were following.
+   a.gv=d.hill?undefined:0
    if(!walker){a.vx-=sx*9*h;a.vy-=sy*9*h}
    return
   }

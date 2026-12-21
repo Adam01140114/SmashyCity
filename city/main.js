@@ -487,7 +487,7 @@ function dispatch(){
  button('Midnight Series','Neon Loop and Rainline',()=>toggleSeries(g))
  ;['Juno','Volt','Yuki'].forEach((name,i)=>button(name+' · '+c[name]+' wins · $'+([45,60,100][i]+15*Math.min(c[name],4)),['Switchback Club','Overdrive','Cloudcap Drop'][i],()=>toggleUnderground(g,i,c[name])))
  group('Scenic drives')
- const routes={frontier:'$425 · North past the radio array. Two hidden cars on the side trails.',starfall:'$350 · Beyond Windward Downs through the orchards and red cliffs to the radio array',north:'Cedar Pass to Port Luma · Stay left after the falls for Alder Lake',wild:'Redwoods and Mirror Lake',valley:'River valley',pass:'Mountain pass to the coast',trip:'Across the region',alpine:'Mountain summits'}
+ const routes={hills:'West past the tram line · Crown Viaduct, Ribbon Street and the lower cut',frontier:'$425 · North past the radio array. Two hidden cars on the side trails.',starfall:'$350 · Beyond Windward Downs through the orchards and red cliffs to the radio array',north:'Cedar Pass to Port Luma · Stay left after the falls for Alder Lake',wild:'Redwoods and Mirror Lake',valley:'River valley',pass:'Mountain pass to the coast',trip:'Across the region',alpine:'Mountain summits'}
  if(g.mode==='Cruise'&&g.p.p?.cls==='car'&&Math.hypot(g.p.x,g.p.y)<130&&!g.p.air&&!g.p.deck)
   button('Beyond Starfall · Start at the gate','Free roam · Skip the approach and take this car to Kestrel Canyon',()=>{
    const a=g.p
