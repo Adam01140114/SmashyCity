@@ -1917,3 +1917,24 @@ player is ON FOOT, and on foot the camera cannot be aimed.** `g.p.a` and `g.foot
 The overhead camera ignores heading, which is how the searchlight and the squad were confirmed. Getting
 back into the car is the real fix and is not solved - pressing E flips `foot[0].inside` and the HUD still
 says ON FOOT. That is the first job next iteration, because it has now cost parts of four.
+
+## Iteration 86 (Dec 22) - the dial I had been turning was not connected to anything
+Said last iteration that fixing the camera came before new content, because it had cost parts of four.
+It took one grep.
+
+**On foot the camera is `looks[0].yaw` - the mouse-look - not the avatar's heading.** `g.p.a` and
+`g.foot[0].a` are real properties that accept a value and do nothing to the view. Every one of those
+empty screenshots was me turning a dial that was not connected to the camera. `__dev.face(x,y)` points
+it at a place now, and `at()` calls it, so standing somewhere and looking at the thing is one call.
+
+Proved it before believing it: two shots from the same spot, one facing the wooden town and one facing
+the candy country across the road.
+
+**And I broke the game doing it** - named `looks` in the `__dev` object literal, which is declared
+further down the file, so the whole thing died in the temporal dead zone and the page hung on its
+loading spinner. Caught in the next screenshot, which is the argument for taking one.
+
+With the camera working, the tumbleweed from last iteration: a tan ball moving steadily across the sand
+between three frames while the fence and the crates beside it hold still. Confirmed.
+
+77 checks, 92 s.

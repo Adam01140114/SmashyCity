@@ -159,12 +159,9 @@ if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,pr
   g.world.stream(x,y,0)
   const b=g.world.at(x,y);return b&&b.zone
  },
- // KNOWN LIMIT, and it has cost parts of four iterations: after this the player is ON FOOT, and on foot
- // the camera cannot be aimed - setting g.p.a or g.foot[0].a does nothing and the view goes wherever the
- // avatar happens to face. The overhead camera (the Change camera button) ignores heading, and is how
- // both the watchtower searchlight and the training-ground squad were finally confirmed. Putting the
- // player back in the car is the real fix and is NOT solved: pressing E flips foot[0].inside but the HUD
- // stays ON FOOT. Until that is sorted, use the overhead camera for anything that needs aiming.
+ // On foot the camera is NOT the avatar's heading: it is `looks[i].yaw`, the mouse-look. Setting g.p.a
+ // or g.foot[0].a does nothing at all, which is what made four iterations of screenshots come back
+ // pointed the wrong way. `face(x,y)` turns it; `at(...)` calls it for you.
  // Stand off a named zone and look at it. Checking a feature that only shows in one country at one time
  // of day used to take ten calls of search, teleport, mode and clock - and getting any of them wrong
  // wastes the whole look. `at('Army base',{night:true,back:30})` is the whole thing.
@@ -181,13 +178,23 @@ if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,pr
    const o=opt.needs?b.items.find(q=>q.type===opt.needs):null
    if(pick&&!pick(b))continue
    const tx=o?o.x:b.x+24,ty=o?o.y:b.y+24
-   this.go(tx,ty-back);g.p.a=0
+   this.go(tx,ty-back);this.face(tx,ty)
    // `clock` is what was ASKED for, not g.hour: skyState reads prefs every frame, so g.hour is still the
    // old value when this returns. The first version reported hour 16 right after pinning night and had
    // me chasing a bug that was not there.
    return {zone,x:Math.round(tx),y:Math.round(ty),from:Math.round(ty-back),clock:prefs.tod}
   }
   return 'no '+zone+(opt.needs?' with a '+opt.needs:'')+' found'
+ },
+ // Point the camera at a place. On foot that means looks[0].yaw, not the avatar's heading - the two are
+ // different dials and only this one moves the view. In a car the camera follows the car, so this sets
+ // the car's heading instead.
+ face(x,y){
+  const a=Math.atan2(x-g.p.x,y-g.p.y)
+  g.p.a=a
+  const q=g.players&&g.players[0]
+  if(q&&q.walker&&looks[0]){looks[0].yaw=-a;looks[0].pitch=-.08;looks[0].blend=0}
+  return {yaw:looks[0]&&+looks[0].yaw.toFixed(2),walking:!!(q&&q.walker)}
  },
  // Pin the clock. skyState reads prefs.tod every frame, so this takes hold on the NEXT frame without
  // restarting the run - verified by reading g.hour back a moment after pinning night, which gave 23.
