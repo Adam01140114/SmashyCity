@@ -2262,3 +2262,30 @@ like a route, put the reach back to 2400, stop setting the flag - all three caug
 passing first.
 
 84 checks pass.
+
+## Iteration 101 (Dec 22) - a minimap each, and the trap a source-read cannot see
+There was ONE radar. It was pinned to the corner of the whole window and always drawn for the first
+view, so in split screen one player had a map and the other did not - and which player got it depended
+on whether the split ran down the middle or across.
+
+Now it is built from the view list: a radar per view, parked in the corner of that player's own half,
+drawn from their own car and their own pins. Nothing in the loop asks whether a player is up, so a
+downed player keeps their map and still has it the moment they are revived - it was never taken away.
+Built from `vs.length` rather than a fixed pair, so players three and four get one too.
+
+**The part worth writing down.** The first version passed its check and was still wrong. The radar's
+CSS was keyed to `#radarWrap`, `#radar` and `#region` - IDs. A second radar is a clone with a
+different id, so it matched NONE of those rules: it laid out as an unstyled 820px block across the top
+and its canvas drew at its intrinsic 300px over the middle of both halves. The check read main.js and
+saw a correct per-view loop; the loop WAS correct. Only looking at the game found it.
+
+So the rule is now in the check: **nothing that styles a cloned element may be an id selector.**
+`tools/minimaps.mjs` fails on `#radarWrap`, `#radar{` or `#region{` surviving in the CSS, and on the
+page's radar losing its class. Mutation-tested five ways (draw for vs[0] only, hide a downed player's
+map, drop the id-renaming, and put each of the two CSS rules back on its id) - all caught, baseline
+verified passing first.
+
+Seen in the running game in split screen: p1 [11,694,96,96], p2 [421,694,96,96] - identical maps, one
+per half, with P1 down and still holding theirs.
+
+85 checks pass.

@@ -1238,6 +1238,21 @@ function stats(){
  ].join('\n'))
 }
 // a player's small HUD (split screen: one in each half): who, how fast, how healthy, what E does here
+// One radar per view. The first is the one in the page; the rest are clones of it, so they inherit
+// every bit of its styling and there is no second copy of it in the CSS to drift out of step.
+function radarFor(i){
+ if(!i)return $('radarWrap')
+ let w=document.getElementById('radarWrap'+i)
+ if(!w){
+  const base=$('radarWrap');w=base.cloneNode(true);w.id='radarWrap'+i
+  const cv=w.firstElementChild;cv.id='radar'+i
+  // the clone carries a copy of every id inside it: rename them, or `region` resolves to whichever
+  // copy the document happens to reach first and the real one stops updating
+  for(const n of w.querySelectorAll('[id]'))if(n!==cv)n.id=n.id+i
+  base.parentNode.appendChild(w)
+ }
+ return w
+}
 function phud(el,q,v){
  const b=focus(q),walking=!!q.walker,hp=walking?b.hp/b.maxHp*100:b.hp
  el.hidden=false
@@ -1545,7 +1560,30 @@ function frame(now){
   if(v){el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h/2)/city.h*100+'%'}
  }
  if(vs.length>1){const c=city.c;c.resetTransform();c.fillStyle='#101522';if(vs[1].x0)c.fillRect(vs[1].x0-2,0,4,city.h);else c.fillRect(0,vs[1].y0-2,city.w,4)}
- if(age-lastRadar>.04||dirty){city.radar($('radar'),g,age,focus(vs[0].q),navs[vs[0].q.idx]);lastRadar=age}
+ // A MINIMAP EACH. There was one radar, pinned to the corner of the whole window and always drawn for
+ // the first view - so in split screen only one player ever had a map, and which player depended on
+ // whether the split ran down the middle or across. Everyone gets their own now, parked in the corner
+ // of their OWN half, and it is drawn from their own car and their own pins.
+ //
+ // Built from the view list rather than from a fixed pair, so a third and fourth player get one too.
+ // Nothing here asks whether a player is up: a downed player still sees their map, and still sees it
+ // the moment they are revived, because it was never taken away.
+ if(age-lastRadar>.04||dirty){
+  for(let i=0;i<vs.length;i++){
+   const v=vs[i],wrap=radarFor(i),cv=wrap.firstElementChild
+   wrap.hidden=false
+   if(vs.length>1){
+    // the corner of this player's half, in the container's own percentages
+    wrap.style.left=(v.x0+v.w*.028)/city.w*100+'%'
+    wrap.style.bottom=(city.h-(v.y0+v.h)+v.h*.045)/city.h*100+'%'
+   }else{wrap.style.left='';wrap.style.bottom=''}
+   city.radar(cv,g,age,focus(v.q),navs[v.q.idx])
+   const rg=wrap.querySelector('span');if(rg)rg.textContent=g.region||''
+  }
+  // any left over from a bigger split last frame
+  for(let i=vs.length;;i++){const w=document.getElementById(i?'radarWrap'+i:'radarWrap');if(!w)break;w.hidden=true}
+  lastRadar=age
+ }
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
  lastDraw=now;dirty=false;hud()
  if(g.end&&!menu.open&&!wasted){if(diedEnd())startWasted();else pause()}
