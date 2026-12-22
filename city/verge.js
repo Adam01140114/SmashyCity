@@ -125,16 +125,20 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // the plain grid rather than on the bent street line, because a road wanders and a field boundary does
  // not - which is exactly how the two look beside each other in real country.
  //
- // It is one item for the whole 48 m rather than sixteen posts: sixteen items a chunk on every country
- // road is a lot of bookkeeping for something you drive past. The cost of that is that it cannot be a
- // solid thing - a single box this long would be a wall - so you pass through it. A fence you can
- // smash is worth doing later, as posts.
+ // In eight six-metre sections rather than one long item, so each is a solid wooden thing in its own
+ // right: wood in game.js's materials table has 14 points of strength, which means you go through a
+ // fence at speed and leave a hole in it. The first version was a single 48 m item - cheaper, but a
+ // box that long cannot be solid without being a wall, so you passed through it as though it were
+ // painted on. In a game called Smashy City that was the wrong trade.
  {
-  const fx=b.x+EDGE+8.4,fy=b.y+24
-  if(clear(b,fx,fy,1.1))
-   b.items.push({type:'fieldfence',owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.3,l:48,h:1.3,
-    g:groundAt(seed,fx,fy),block:false,mat:null,style:mix(seed^0x3fe,b.i,b.j)%7,
-    rise:groundAt(seed,fx,fy+24)-groundAt(seed,fx,fy-24)})
+  const gate=mix(seed^0x3fe,b.i,b.j)%7===0?mix(seed^0x11,b.i,b.j)%5:-1
+  for(let k=0;k<5;k++){
+   const fx=b.x+EDGE+8.4,fy=b.y+10.5+k*6
+   if(!clear(b,fx,fy,.8))continue
+   b.items.push({type:'fieldfence',owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.34,l:6,h:1.3,
+    g:groundAt(seed,fx,fy),block:true,mat:'wood',style:k===gate?1:0,
+    rise:groundAt(seed,fx,fy+3)-groundAt(seed,fx,fy-3)})
+  }
  }
  // Marker posts on the far verge, closer together on the bends - they are there to show you the edge.
  for(let k=0;k<5;k++){
@@ -150,27 +154,16 @@ export function vergeIn(seed,b,groundAt,zoneAt){
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
  if(o.type==='fieldfence'){
-  // posts every three metres with two rails, following the fall of the ground across the run, and a
-  // gate in one chunk in seven
-  const wood='#7d6248',rail='#8f7357',rise=o.rise||0
-  const gate=o.style===0
-  for(let k=0;k<=16;k++){
-   const t=-24+k*3
-   const z=rise*(t/48)
-   if(gate&&k>=7&&k<=9){
-    if(k===7||k===9)m.box(0,t,z,.26,.26,1.5,'#6b5238')
-    continue
-   }
-   m.box(0,t,z,.14,.14,1.26,wood)
+  // one six-metre section: posts at each end and the middle, two rails, following the fall of the
+  // ground across it. The gate section gets taller posts and a third bar.
+  const wood='#7d6248',rail='#8f7357',rise=o.rise||0,gate=o.style===1
+  const z=t=>rise*(t/6)
+  for(const t of [-3,0,3]){
+   if(gate&&!t)continue
+   m.box(0,t,z(t),gate&&Math.abs(t)===3?.26:.15,gate&&Math.abs(t)===3?.26:.15,gate?1.52:1.26,gate&&Math.abs(t)===3?'#6b5238':wood)
   }
-  for(const h of [.55,1.06])for(let k=0;k<16;k++){
-   const t0=-24+k*3,t1=t0+3
-   if(gate&&k>=7&&k<=8)continue
-   m.poly(rail,0,t0,rise*(t0/48)+h,0,t1,rise*(t1/48)+h,0,t1,rise*(t1/48)+h+.11,0,t0,rise*(t0/48)+h+.11)
-  }
-  if(gate){
-   for(const h of [.42,.86,1.3])m.poly('#a8906e',0,-3,rise*(-3/48)+h,0,3,rise*(3/48)+h,0,3,rise*(3/48)+h+.08,0,-3,rise*(-3/48)+h+.08)
-  }
+  for(const h of gate?[.42,.88,1.34]:[.55,1.06])
+   m.poly(gate?'#a8906e':rail,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+(gate?.09:.11),0,-3,z(-3)+h+(gate?.09:.11))
   return true
  }
  if(o.type==='vista'){

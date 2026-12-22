@@ -8,7 +8,7 @@ import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 const EDGE=6.6
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
-let hedges=0
+let hedges=0,runsOfFence=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -29,18 +29,26 @@ for(const seed of [1,413,9001]){
    assert.equal(mine.length+mark.length+sign.length+look.length+hedge.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
    continue
   }
-  // One field boundary a chunk, laid on the plain grid so it runs straight while the road wanders.
-  assert(hedge.length<=1,'two field fences on one chunk at '+b.id)
+  // The field boundary, in six-metre sections laid on the plain grid so it runs straight while the
+  // road wanders - and each section solid wood, so you can put a hole in it.
+  assert(hedge.length<=5,'more than five fence sections on one chunk at '+b.id)
+  if(hedge.length)runsOfFence++
+  const seen=new Set()
   for(const o of hedge){
    hedges++
-   assert.equal(o.l,48,'a field fence that does not span its chunk')
-   assert.equal(o.x,b.x+6.6+8.4,'a field fence off the plain grid at '+b.id)
-   assert.equal(o.block,false,'a 48 m fence must not be solid - it would be a wall')
-   assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a field fence is not standing on the ground')
-   assert(!['road','bridge'].includes(w.surface(o.x,o.y)),'a field fence is in the carriageway')
-   // it follows the fall of the land across its run
-   assert(Math.abs(o.rise-(ground(seed,o.x,o.y+24)-ground(seed,o.x,o.y-24)))<1e-6,'a field fence ignores the slope it is on')
+   assert.equal(o.l,6,'a fence section that is not six metres')
+   assert.equal(o.x,b.x+6.6+8.4,'a fence section off the plain grid at '+b.id)
+   assert.equal(o.block,true,'a fence you cannot hit is painted on')
+   assert.equal(o.mat,'wood','a fence section that is not wood will not break')
+   assert(!seen.has(o.y),'two fence sections in the same place at '+b.id);seen.add(o.y)
+   assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a fence section is not standing on the ground')
+   const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
+   assert(edge>6.6+1,'a fence section is '+edge.toFixed(1)+' m from the chunk edge, inside the road')
+   assert(Math.abs(o.rise-(ground(seed,o.x,o.y+3)-ground(seed,o.x,o.y-3)))<1e-6,'a fence section ignores the slope it is on')
   }
+  // the sections join end to end, with no gaps and no overlaps
+  const ys=[...seen].sort((a,c)=>a-c)
+  for(let k=1;k<ys.length;k++)assert(Math.abs(ys[k]-ys[k-1])%6===0,'fence sections do not line up at '+b.id)
   // A place to pull over stands only where the land actually falls away, and it comes with a telescope.
   assert(look.length<=1,'two lay-bys on one chunk at '+b.id)
   for(const o of look){
@@ -75,6 +83,8 @@ for(const seed of [1,413,9001]){
    line.set(Math.round(o.x)+','+Math.round(o.y),o)
    // standing on the ground, clear of the carriageway, and not in the middle of the road
    assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a pole is not standing on the ground')
+   assert.equal(o.block,true,'a telegraph pole you can drive through is painted on')
+   assert.equal(o.mat,'wood','a pole that is not wood will not come down when you hit it')
    assert(!['road','bridge'].includes(w.surface(o.x,o.y)),'a pole at '+o.x+','+o.y+' is standing in the carriageway')
    let near=false
    for(let d=1;d<=9&&!near;d++)for(const [sx,sy] of [[d,0],[-d,0],[0,d],[0,-d]])
@@ -183,5 +193,6 @@ assert(named.size>8,'the signs only ever name '+named.size+' places')
   }
  }
 }
-assert(hedges>lines*.6,'only '+hedges+' field fences over '+lines+' roads')
-console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' field fences, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')
+assert(runsOfFence>lines*.6,'only '+runsOfFence+' roads got a fence out of '+lines)
+assert(hedges>runsOfFence*3,'the fences are mostly missing their sections: '+hedges+' over '+runsOfFence+' runs')
+console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')

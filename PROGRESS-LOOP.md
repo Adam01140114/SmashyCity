@@ -436,3 +436,27 @@ that name. The one deliberate exception is `viewer`, which is meant to be the he
 
 It is one item for the whole 48 m rather than sixteen posts, so it cannot be solid - a single box that long would
 be a wall - and you pass through it. A fence you can smash is worth doing later, as posts.
+
+## Iteration 24 (Dec 21) - a fence you can put a hole in
+Last iteration shipped the field boundary as one 48 m item and said so: cheaper, but a box that long cannot be
+solid without being a wall, so you drove through it as though it were painted on. In a game called Smashy City
+that was the wrong trade, and it is now five six-metre sections, each solid wood.
+
+Wood in game.js's materials table has 14 points of strength, so a section comes down when you hit it at speed and
+its neighbours stand. Measured in the running game: drove at 24 m/s into the section at y=119, and afterwards
+107, 113, 125 and 131 were still there while 119 was `gone`, with the smash counter and the score both up.
+
+The sections run from 7.5 m to 37.5 m along the chunk, stopping short of the cross street at each end - which is
+what a field boundary does at a junction, and is also the only way they stay out of the carriageway. The first
+spacing started at 3 m and put two sections in the cross street.
+
+**A check that was asking the wrong question.** It asserted `surface()` under each section is not road, which
+failed on a Dry lake: a lakebed calls its whole surface road because you can drive anywhere on it, and a fence
+10.5 m from the chunk edge is perfectly clear of the carriageway. The invariant is distance from the road along
+the chunk edge, not what surface() says, and that is what it checks now.
+
+Also pinned: the telegraph poles are solid wood too, which nothing had asserted. They always were; now a change
+that quietly made them scenery would fail.
+
+Night was checked first and did not need the work - the city has lamps, headlights and lit windows, and on a
+country road the sign and the poles come up out of the dark in the beam. Worth knowing before changing anything.
