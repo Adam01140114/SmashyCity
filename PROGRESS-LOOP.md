@@ -2711,3 +2711,46 @@ allowance is 4 m now: about five degrees of aim at thirty metres, which is what 
 helicopter by eye is actually worth. Then the mutation failed properly.
 
 Mutation-tested six ways, all caught. 98 checks pass.
+
+## Iteration 116 (Dec 22) - the map, properly this time
+Two guesses failed in iteration 113. This one started from a profile instead, and the profile named the
+culprit immediately: **the rebuild walks every chunk in the patch - 1,225 of them, holding some 25,000
+items - and that is essentially the whole cost.**
+
+|  | chunk lookups | generating | total |
+|---|---|---|---|
+| first build on opening the map | 1225 | 213.4 ms | **237.3 ms** |
+| panning into ground nobody has seen | 1225 | 78.6 ms | **103.6 ms** |
+| panning back over ground already seen | 1225 | 0.7 ms | **29.0 ms** |
+
+Three fixes, each aimed at a line of that table:
+
+1. **A block bank.** Each chunk's drawable blocks are worked out once and kept. A rebuild copies
+   numbers instead of re-reading 25,000 items. (The drawn HEIGHT is deliberately not banked: it comes
+   from the patch's own grid, which moves, so banking it would leave buildings floating after a pan.)
+2. **A budget on making new ground.** A rebuild spends at most 6 ms generating chunks nobody has seen;
+   past that it leaves the rest out, marks the patch `short`, and the next frame carries on. The far
+   corner of the patch arrives a frame or two late, which nobody can see, instead of the whole map
+   freezing, which everybody can.
+3. **Warming.** A few chunks a frame are made in a ring just outside the patch - the ground you are
+   about to pan onto - on a 3.5 ms budget, so a pan rarely meets raw ground at all.
+
+**Result: a rebuild is a 23 ms median, 45 ms worst, down from 237 / 103.**
+
+**And only then the vanishing.** The ground mesh ends at the patch, so panning past its edge showed
+nothing. The fix was never a bigger patch - measured in 113, that made the rebuild **five times
+worse**. The fix is a rebuild cheap enough to run SOONER: at .14 of the patch width instead of .22, the
+new patch is in place long before the old edge comes into view. Seen: the map fills the panel to all
+four edges while panning.
+
+**A bug I made and caught by measuring.** My first version finished a `short` patch in the same frame
+that had just rebuilt it - two builds and two repaints in one frame. Build time improved and *frame*
+time got worse (median 86 ms, worst 264). It is an `else` now. The check fails if the two can ever run
+together again.
+
+What is left, honestly: a frame containing a rebuild still costs 60-110 ms, and most of that is now the
+GPU upload of the new ground geometry and texture rather than anything on the CPU. Removing that needs
+the patch split into tiles that are uploaded once each - a bigger piece of work, and worth doing next
+if it still bothers him.
+
+Mutation-tested six ways, all caught. 99 checks pass.

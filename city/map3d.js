@@ -50,17 +50,54 @@ export class Map3D{
   // blocks: buildings, landmarks (tall ones as points: pyramids, volcanoes, towers)
   let nb=0,nc=0;const M=new T.Matrix4(),C=new T.Color(),Q=new T.Quaternion(),P=new T.Vector3(),S=new T.Vector3()
   const i0=Math.floor(x0/B),j0=Math.floor(y0/B),n=Math.ceil(A/B)
+  // THE BLOCKS. This walks every chunk in the patch - about 1,225 of them holding some 25,000 items -
+  // and it is the whole of the rebuild cost. Measured:
+  //
+  //   panning into new ground   1225 lookups, 78.6 ms generating, 103.6 ms in all
+  //   panning over seen ground  1225 lookups,  0.7 ms generating,  29.0 ms in all
+  //
+  // Two separate costs. Generating unseen chunks is the big one, and that is dealt with by warming
+  // them ahead of the view a few a frame (see `warm` below). The 29 ms that remains is THIS: deciding
+  // all over again, for 25,000 items, which are big enough to draw and what colour they are - every
+  // rebuild, for chunks that have not changed since the last one.
+  //
+  // Kept per chunk now, so a rebuild copies numbers instead of re-reading the world.
+  //
+  // AND A BUDGET. Even with the bank, panning into ground nobody has looked at still has to generate
+  // it, and that was 50-80 ms landing in one frame. So a build spends only so long making new chunks:
+  // past that it leaves the rest out and says so, and the next frame picks up where it stopped. The
+  // blocks in the far corner of the patch arrive a frame or two late, which nobody can see, instead of
+  // the whole map freezing, which everybody can.
+  const bank=this.blockBank||(this.blockBank=new Map())
+  const t0=performance.now(),makeBudget=6
+  let ranOut=false
   for(let i=i0;i<i0+n;i++)for(let j=j0;j<j0+n;j++){
-   const b=maps.chunk(seed,i,j)
-   for(const o of b.items){
-    if(!o.block&&o.type!=='garage'||o.h<3||o.w*o.l<8||o.z0)continue
-    const cone=['pyramid','minipyramid','volcano','obelisk','turret','skyscraper','crane'].includes(o.type)&&o.type!=='skyscraper'&&o.type!=='crane'
-    const tall=o.type==='skyscraper'||o.type==='crane',col=PAINT[o.type]||'#d9d3c5'
-    P.set(o.x,this.at(o.x,o.y),-o.y);S.set(o.w,o.h*(tall?1:1.4),o.l);M.compose(P,Q,S);C.set(col).convertSRGBToLinear()
-    if(cone&&nc<400){this.cones.setMatrixAt(nc,M);this.cones.setColorAt(nc++,C)}
+   const key=seed+'|'+i+','+j
+   let list=bank.get(key)
+   if(!list){
+    if(performance.now()-t0>makeBudget){ranOut=true;continue}
+    list=[]
+    const b=maps.chunk(seed,i,j)
+    for(const o of b.items){
+     if(!o.block&&o.type!=='garage'||o.h<3||o.w*o.l<8||o.z0)continue
+     const cone=['pyramid','minipyramid','volcano','obelisk','turret','skyscraper','crane'].includes(o.type)&&o.type!=='skyscraper'&&o.type!=='crane'
+     const tall=o.type==='skyscraper'||o.type==='crane'
+     list.push({x:o.x,y:o.y,w:o.w,l:o.l,h:o.h*(tall?1:1.4),cone,col:PAINT[o.type]||'#d9d3c5'})
+    }
+    bank.set(key,list)
+    if(bank.size>9000)bank.delete(bank.keys().next().value)
+   }
+   for(const o of list){
+    // the HEIGHT is not kept with the block: it comes from this patch's own grid, which moves every
+    // time the patch does, so it has to be read fresh each build
+    P.set(o.x,this.at(o.x,o.y),-o.y);S.set(o.w,o.h,o.l);M.compose(P,Q,S);C.set(o.col).convertSRGBToLinear()
+    if(o.cone&&nc<400){this.cones.setMatrixAt(nc,M);this.cones.setColorAt(nc++,C)}
     else if(nb<3000){this.blocks.setMatrixAt(nb,M);this.blocks.setColorAt(nb++,C)}
    }
   }
+  // `short` means some of the patch's blocks are missing because the budget ran out; render() sees it
+  // and runs the block pass again next frame, which by then has more of the ground already made.
+  this.built.short=ranOut
   this.blocks.count=nb;this.cones.count=nc
   for(const m of [this.blocks,this.cones]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
  }
@@ -86,7 +123,19 @@ export class Map3D{
   const el=maps.el,W=el.clientWidth||800,Hh=el.clientHeight||500,r=Math.min(devicePixelRatio||1,2)
   if(this.canvas.width!==Math.round(W*r)||this.canvas.height!==Math.round(Hh*r))this.gl.setSize(W,Hh,false),this.gl.setPixelRatio(r),this.canvas.style.width=W+'px',this.canvas.style.height=Hh+'px'
   const D=1100/maps.s,A=Math.min(3200,Math.max(1100,D*2.4)),b=this.built
-  if(!b||b.seed!==g.seed||Math.hypot(maps.cx-b.cx,maps.cy-b.cy)>A*.22||A>b.A*1.3||A<b.A*.6){this.build(g,maps,maps.cx,maps.cy,A);this.repaint(g,maps,nav)}
+  // WARM THE GROUND AHEAD. Generating chunks nobody has looked at yet is 63-79 ms of a 103 ms rebuild,
+  // and it all lands in one frame the moment you pan far enough. So do it beforehand, a handful a
+  // frame, in a ring OUTSIDE the patch - the ground you are about to reach. By the time the rebuild
+  // comes the chunks are already made and it costs 29 ms instead of 103.
+  //
+  // A budget rather than a count: generating a chunk is not a fixed price, and a frame is 16 ms.
+  if(b&&b.seed===g.seed)this.warm(maps,g.seed,A)
+  const moved=!b||b.seed!==g.seed||Math.hypot(maps.cx-b.cx,maps.cy-b.cy)>A*.14||A>b.A*1.3||A<b.A*.6
+  if(moved){this.build(g,maps,maps.cx,maps.cy,A);this.repaint(g,maps,nav)}
+  else if(b.short){
+   // the last build ran out of budget making new ground; more of it exists by now, so carry on
+   this.build(g,maps,b.cx,b.cy,b.A);this.repaint(g,maps,nav)
+  }
   const key=nav.pins.map(p=>p.x|0).join()+':'+nav.route.length+':'+(nav.route[0]?.[0]|0)
   if(key!==this.built.route){this.built.route=key;this.repaint(g,maps,nav)}
   const ty=this.at(maps.cx,maps.cy),el2=.95,P=new T.Vector3(maps.cx,ty,-maps.cy)
@@ -130,6 +179,32 @@ export class Map3D{
   }
   for(let k=used;k<this.pool.length;k++)this.pool[k].mesh.visible=false
   this.gl.render(this.scene,this.cam)
+ }
+ // Make chunks the map is about to need, a few a frame, so a rebuild never has to make them all at
+ // once. Walks outward in rings from the patch's edge and stops on a time budget; chunks already made
+ // cost nothing to skip, so this settles to doing nothing once you stop moving.
+ warm(maps,seed,A){
+  const b=this.built;if(!b)return
+  const i0=Math.floor(b.x0/B),j0=Math.floor(b.y0/B),n=Math.ceil(A/B)
+  const ring=(this.warmRing=(this.warmRing||0))
+  const t0=performance.now(),budget=3.5                  // ms a frame: a fifth of a frame at 60fps
+  let made=0
+  // one ring out from the patch each pass, up to four rings - beyond that is further than a pan can
+  // reach before the next rebuild anyway
+  for(let pass=0;pass<4;pass++){
+   const r=1+((ring+pass)%4)
+   for(let i=i0-r;i<i0+n+r;i++)for(let j=j0-r;j<j0+n+r;j++){
+    // only the ring itself, not the inside of it, which is already built
+    if(i>=i0-r+1&&i<i0+n+r-1&&j>=j0-r+1&&j<j0+n+r-1)continue
+    const key=seed+'|'+i+','+j
+    if(this.blockBank&&this.blockBank.has(key))continue
+    maps.chunk(seed,i,j)
+    made++
+    if(performance.now()-t0>budget){this.warmRing=(ring+pass)%4;this.warmed=(this.warmed||0)+made;return}
+   }
+  }
+  this.warmRing=(ring+1)%4
+  this.warmed=(this.warmed||0)+made
  }
  // the world point under a pixel of the map (for a tap): where the ray meets the ground
  pick(X,Y){
