@@ -1708,3 +1708,30 @@ Reverted the duplicate. What was actually wrong was two things, and both are fix
 
 Five mutations, baseline first, all caught. Watched a freight come through a crossing to confirm it.
 72 checks pass.
+
+## Iteration 78 (Dec 22) - a register of what the world draws, and sheep behind the wall
+Did what I said I would: **inventoried the drawn features before touching anything.**
+
+There are **29 per-frame drawing functions across 23 modules**, 179 `s.box` calls, under names like `life`,
+`prop`, `eventArt`, `blockArt`, `cityLife`, `streetLife`, `habitat`, `nightCrowd`, `visuals`, `advance`.
+No wonder an item search misses them - there is no naming convention to grep for and most have no comment
+saying what they draw. `tools/drawn.mjs` is now that list, pulled out of the code rather than described by
+hand: module, function, box count, and the zones and item types each keys on. The check fails when a new
+drawing function appears unregistered, and when a registered one loses half its geometry. Both proved by
+mutation.
+
+It also records the blind spot it cannot see itself - the things drawn by something other than `s.box`:
+`third.js` `lights()` (the glows and the wet-road reflections), the ground and item shaders (the sun rule,
+contact shade, aerial perspective), `third.js` `turning` (the windmill sails), `horizon.js`, and the lava
+glow. **Those are exactly the four things I nearly rebuilt.** They are in the file now.
+
+Used the register to check two more hunches and both were already there: traffic thins at night (0.62 at
+4am against 1.40 at the 8am rush) and rain draws as slanting streaks.
+
+What the register *did* show missing: castle country got a dry stone wall last week and nothing to put
+behind it. It has **sheep** now - six to a flock, clumped about 5 m across, cream with dark faces and
+dark legs, heads down. The clump is the point: the cattle are spread, the reindeer are a line, and the
+flock is a huddle, which is the shape you read before you can see the animal at all. That is what the
+check pins, along with the lesson the cattle taught - off the carriageway.
+
+Five mutations, baseline first, all caught. 165 flocks over 732 chunks. 73 checks pass.

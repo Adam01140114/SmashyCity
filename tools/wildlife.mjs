@@ -409,3 +409,55 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  assert(zones.size>=3,'reindeer in only '+zones.size+' snow zones: '+[...zones])
  console.log('reindeer: '+files+' files over '+snow+' snow chunks ('+[...zones].join(', ')+'), antlered and nose to tail - ok')
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Castle country got a dry stone wall and nothing to put behind it. A flock is a clump - that shape is
+// what tells it from the cattle (spread) and the reindeer (a line) before you can see the animal at all,
+// so the clump is what this pins.
+{
+ const {generate,MEDS}=await import('../city/world.js')
+ const {mix}=await import('../city/region.js')
+ const {eventArt}=await import('../city/happenings.js')
+ const live=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
+ assert(/\n *const flock=\(b,n\)=>b\.rural&&MEADOW\(b\.zone\)/.test(live),'castle country lost its flock')
+ assert(/const herd=\(b,n\)=>[^\n]*!MEADOW\(b\.zone\)/.test(live),'the deer are back in castle country as well')
+ assert(/const MEADOW=z=>MEDS\.includes\(z\)&&z!=='River'\n/.test(live),'the meadow country changed')
+ const MEADOW=z=>MEDS.includes(z)&&z!=='River'
+ const flock=(b,n)=>b.rural&&MEADOW(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+ const DEERHIDE=[0xb67643,0xd39a61,0x794829,0x603e31]
+ let meadow=0,flocks=0,zones=new Set(),spreads=[]
+ for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+  const b=generate(sd,i,j)
+  if(!MEADOW(b.zone))continue
+  meadow++
+  const n=mix(sd,i,j)
+  if(!flock(b,n))continue
+  const drawn=[]
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  eventArt(s,{t:8.4,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
+  const sheep=drawn.filter(k=>k.c===0xeae4d6)
+  if(!sheep.length)continue
+  flocks++;zones.add(b.zone)
+  for(const k of drawn)assert(!DEERHIDE.includes(k.c),'a deer still drawn in '+b.zone+' at '+b.id)
+  assert.equal(sheep.length,6,'drew '+sheep.length+' sheep in '+b.zone+', not six')
+  // Off the carriageway, the lesson the cattle taught: the road's centre line is where the deer start
+  // because the deer are crossing it, and a grazing animal standing there gets hit.
+  const road=b.x+24
+  for(const k of sheep)assert(Math.abs(k.x-road)>6.6,'a sheep '+Math.abs(k.x-road).toFixed(1)+' m from the middle of the road in '+b.id)
+  // A CLUMP. Spread them out and this is a small herd of cattle; that is the whole silhouette.
+  const xs=sheep.map(k=>k.x),ys=sheep.map(k=>k.y)
+  const w=Math.max(...xs)-Math.min(...xs),l=Math.max(...ys)-Math.min(...ys)
+  const across=Math.max(w,l)
+  spreads.push(across)
+  assert(across<7,'the flock in '+b.id+' is spread '+across.toFixed(1)+' m, which is a herd not a flock')
+  assert(across>1.5,'the flock in '+b.id+' is '+across.toFixed(1)+' m across, so they are stacked on each other')
+  // Heads down, mostly: a sheep standing with its head up is a sheep that has heard something.
+  const faces=drawn.filter(k=>k.c===0x47423c).map(k=>k.z)
+  assert(Math.max(...faces)-Math.min(...faces)>.3,'every sheep in '+b.id+' holds its head at the same height')
+ }
+ assert(meadow>60,'the scan found only '+meadow+' meadow chunks, so this rule is untested')
+ assert(flocks>12,'only '+flocks+' flocks in '+meadow+' chunks of castle country')
+ assert(zones.size>=3,'sheep in only '+zones.size+' meadow zones: '+[...zones])
+ console.log('sheep: '+flocks+' flocks over '+meadow+' chunks of castle country ('+[...zones].join(', ')
+  +'), clumped '+(spreads.reduce((a,b)=>a+b,0)/spreads.length).toFixed(1)+' m across - ok')
+}

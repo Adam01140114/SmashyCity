@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import {readdir,readFile} from 'node:fs/promises'
+
+// ---------------------------------------------------------------------------------------------------
+// Everything the world DRAWS, as opposed to everything it places.
+//
+// Why this file exists: four times in two iterations I went looking for a feature, found nothing in the
+// module that owns the region, and started building a second copy of something that was already there.
+// Aerial perspective, the windmill sails, the wet-road reflections and the level crossing - every one of
+// them drawn every frame by a function with a name like `life` or `eventArt`, in a module I had no
+// reason to open, and so invisible to any search for item types or `add(...)` calls. It is the same trap
+// already written down after Amber Falls, and writing it down was not enough: what was missing was a
+// list you can grep.
+//
+// So: this is the list, and the check below fails when it goes stale. A new drawing function has to be
+// registered here, which is the point - the register is the thing the next agent will find.
+//
+// Read it as: module:function, how many boxes it draws, and the zones and item types it keys on, all
+// pulled out of the code itself rather than described by hand.
+const DRAWN = `
+ alder.js:life                 8  lodge bivouac landing beaconHouse
+ careers.js:visuals            1  -
+ chop.js:chopArt               3  -
+ civic.js:cityLife            13  parasol playset crane
+ curb.js:sidewalks             2  -
+ discovery.js:signalLights     1  kiln receiver
+ earth.js:cascade              3  -
+ earth.js:fieldLife           14  Ash plains / Lava fields / Open ocean / campfire
+ errands.js:advance            8  -
+ finish.js:verge               2  -
+ frontier.js:life              3  ribbon tower
+ glasswater.js:glasswaterFalls 3  -
+ happenings.js:eventArt       43  Rail line - the train, the LEVEL CROSSING, deer, reindeer, cattle, camels, gummy bears, festivals, treasure
+ happenings.js:skyScene        3  -
+ living.js:streetLife          4  -
+ living.js:transit            13  -
+ mesa.js:life                  2  bloom dish
+ metro.js:cityDetails          1  garage
+ neighborhood.js:blockLife     1  crane island stall house
+ neighborhood.js:incidentArt   1  -
+ nightlife.js:nightCrowd      10  stall
+ outdoors.js:outdoors          1  -
+ rhythm.js:blockArt            1  office
+ rhythm.js:emergencyArt        1  -
+ rhythm.js:wildlife            8  -
+ runoff.js:drawRocks           3  -
+ scenic.js:life                9  millWheel northShop beaconHouse seaStack
+ shops.js:shopLife             9  -
+ wilds.js:life                 8  trailCache ridgeCafe beacon
+`
+// Other things that are drawn rather than placed and do NOT show up above, because they are not
+// `s.box` at all. Listed so the register is honest about its own blind spot:
+//   - third.js lights()      the glows at night, and their reflections streaking down a WET ROAD
+//   - third.js ground/item shaders   the sun rule, contact shade, AERIAL PERSPECTIVE (scene.fog)
+//   - third.js `turning`     the WINDMILL SAILS, built as their own mesh and spun every frame
+//   - horizon.js             the far hills, the clouds and the haze beyond the streamed chunks
+//   - lavabank.js glow       the emissive layer over a lava river, by position not by colour
+
+const registered=new Map(DRAWN.trim().split('\n').map(l=>{
+ const m=l.trim().match(/^(\S+)\s+(\d+)\s+(.*)$/)
+ assert(m,'the register has a line that does not parse: '+l)
+ return [m[1],+m[2]]
+}))
+
+const base=new URL('../city/',import.meta.url)
+const found=new Map()
+for(const f of (await readdir(base)).filter(n=>n.endsWith('.js'))){
+ const src=await readFile(new URL(f,base),'utf8')
+ const parts=src.split(/\nexport function /)
+ for(let i=1;i<parts.length;i++){
+  const name=parts[i].match(/^(\w+)/)?.[1]
+  const body=parts[i].split(/\nexport (function|const|class) /)[0]
+  if(name&&/\bs\.box\(/.test(body))found.set(f+':'+name,(body.match(/\bs\.box\(/g)||[]).length)
+ }
+}
+
+for(const [k,n] of found){
+ assert(registered.has(k),k+' draws '+n+' boxes every frame and is not in the register at the top of '
+  +'tools/drawn.mjs. Add it - the register is how the next agent finds a feature that is drawn rather '
+  +'than placed, which is the thing that has caused four near-duplicate builds here.')
+}
+for(const k of registered.keys())
+ assert(found.has(k),k+' is in the register but no longer draws anything. Remove it, or the register '
+  +'stops being worth trusting.')
+// The box counts are in the register because a feature quietly losing most of its geometry is exactly
+// the kind of thing nothing else here would notice. Drift of a couple is editing; half is a loss.
+for(const [k,n] of found){
+ const was=registered.get(k)
+ assert(n>=was*.5&&n<=was*2+4,k+' drew '+was+' boxes when it was registered and now draws '+n
+  +'. If that is deliberate, update the register.')
+}
+const total=[...found.values()].reduce((a,b)=>a+b,0)
+console.log('drawn: '+found.size+' per-frame drawing functions over '+new Set([...found.keys()].map(k=>k.split(':')[0])).size
+ +' modules, '+total+' s.box calls, all registered - ok')

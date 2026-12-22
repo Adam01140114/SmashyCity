@@ -1,5 +1,5 @@
 import {mix,tutorial,skyX} from './region.js'
-import {VOLCS,DESERTS,CANDIES,SNOWS} from './world.js'
+import {VOLCS,DESERTS,CANDIES,SNOWS,MEDS} from './world.js'
 import {skyHeight} from './skyway.js'
 
 // Both drivers and the 3D view use the simulation clock, even after a chunk streams back in.
@@ -30,7 +30,13 @@ const cattle=(b,n)=>b.rural&&PASTURE(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.o
 const SNOWY=z=>SNOWS.includes(z)&&z!=='Frozen river'
 const reindeer=(b,n)=>b.rural&&SNOWY(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
 const plod=(g,n)=>mod(g.t*.47+n%43,43)
-const herd=(b,n)=>b.rural&&!barren(b.zone)&&!SNOWY(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1&&!PASTURE(b.zone)
+// Castle, Village, Fields and Oak wood got a dry stone wall and nothing to put behind it. Sheep, which
+// are the other thing that country is: a flock, not a herd - they stand practically touching, which is
+// the single thing that tells them from anything else here at a distance. River is left out, that zone
+// has the staithes and the rowboats.
+const MEADOW=z=>MEDS.includes(z)&&z!=='River'
+const flock=(b,n)=>b.rural&&MEADOW(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+const herd=(b,n)=>b.rural&&!barren(b.zone)&&!SNOWY(b.zone)&&!MEADOW(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1&&!PASTURE(b.zone)
 const festival=(b,n,t)=>['square','patio'].includes(b.court?.kind)&&mod(t+n%115,115)<78
 const treasure=(g,b,n)=>n%47===3&&!tutorial(b.i,b.j)&&!b.rural&&!b.hw&&!b.hw2&&!b.lake&&!b.over&&!b.bw&&!b.mil&&!g.cards.has('gold'+b.id)&&g.world.surface(b.x+24,b.y+3)==='road'
 const wreck=g=>185+mix(g.seed,7,8)%118
@@ -169,6 +175,22 @@ export function eventArt(s,g,b,n,G){
    s.box(a,v+1.02,h+2.22,.3,.52,.3,0xe3c088)                  // the head
    for(const d of [-1,1])for(const k of [-1,1])
     s.box(a+d*.22,v+k*.58+d*k*.14*sway,h+.66,.14,.17,1.32,0xbf9a63)   // the legs
+  }
+ }else if(flock(b,n)){
+  // Six of them in a huddle about four metres across - a flock is a clump, where the cattle are spread
+  // and the reindeer are a line, and that shape is what you read before you read the animal. Cream, with
+  // a dark face and dark legs, which is the whole of a sheep at this size. Heads down: they are eating.
+  const side=(n%2)?1:-1
+  for(let i=0;i<6;i++){
+   const a=x+side*(10+((i*7)%4)*1.3),v=y+9+((i*5)%4)*1.5+((i*3)%2)*.8
+   const h=G(g.seed,a,v),up=i===2,bob=Math.sin(t*1.1+i*2.3)*.03
+   s.box(a,v,h+.42,.52,.86,.46,0xeae4d6)                  // the fleece, which is most of a sheep
+   s.box(a,v+.3,h+.5,.44,.3,.38,0xe4ddcd)                 // the shoulders
+   const hz=up?h+.66:h+.2
+   s.box(a,v+.56,hz+bob,.26,.3,.26,0x47423c)              // the dark face, down in the grass or up
+   s.box(a,v+.68,hz+bob+.17,.3,.16,.1,0x3b3732)           // and its ears
+   for(const d of [-1,1])for(const k of [-1,1])
+    s.box(a+d*.17,v+k*.29,h+.1,.1,.11,.34,0x4a443d)       // four dark legs
   }
  }else if(reindeer(b,n)){
   // Four in a line, nose to tail, the way they actually move - the file is half the silhouette. Slower
