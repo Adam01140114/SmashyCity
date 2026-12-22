@@ -74,5 +74,15 @@ const buttons=(who.match(/<button/g)||[]).length
 if(buttons<5)fail('the garage offers only '+buttons+' choices: there is no way to pick three or four players')
 if(!/4 players/.test(who))fail('the garage has no "4 players" button')
 
+// --- and the row of choices has to survive having five things in it ----------------------------------
+// Adding "3 players" and "4 players" pushed the row past the width of the garage panel, and a plain
+// flex row does not give: "Online" was cut off mid-word on a desktop and would have been worse on a
+// phone. It wraps now, so the row holds whatever it is given at any width.
+const style=readFileSync('style.css','utf8')
+const row=(style.match(/\.choices\{[^}]*\}/)||[])[0]||''
+if(!row)fail('cannot find the .choices rule')
+if(!/flex-wrap:\s*wrap/.test(row))
+ fail('the crew-choice row does not wrap: a fifth button is cut off rather than moved to a new line')
+
 console.log('four players: '+buttons+' crew choices, 4 of every HUD slot, quarters for 3-4, cameras made '
  +'on demand in both renderers, no hard pair left in '+pairs.length+' per-player arrays')

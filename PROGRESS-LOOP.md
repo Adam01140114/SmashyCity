@@ -2478,3 +2478,21 @@ Mutation-tested six ways - all caught. Seen running: four quarters, four minimap
 four sat-navs, revive prompts across all of them, **zero errors in three seconds**.
 
 91 checks pass.
+
+## Iteration 108 (Dec 22) - the other two player counts still work
+Four players touched the layout, the cameras, the HUD loops and seven per-player arrays, so solo and
+two-player were checked in the running game rather than assumed:
+
+- **Solo**: 1 player, full screen, one radar with the other three correctly hidden, **0 errors in 2.5 s**.
+- **Two**: 2 players, split down the middle, two radars, the teammate rim marker and revive prompt both
+  working, **0 errors in 2.5 s**.
+- **Four**: four quarters, four of everything, **0 errors in 3 s**.
+
+**And one thing I broke and would not have caught from the code.** Adding "3 players" and "4 players"
+pushed the crew-choice row past the width of the garage panel, and a plain flex row does not give:
+"Online" was cut off mid-word. The row wraps now and each button may shrink; checked at 820 px and at
+375 px (a phone), five choices on one line, nothing clipped. `fourplayer.mjs` fails if the wrap is
+removed, because the next person to add a sixth choice should not have to find this the way I did -
+by looking at a screenshot and noticing a word ended in "Onli".
+
+91 checks pass.

@@ -63,8 +63,8 @@ dialog h1{font:italic 700 3.3rem/.98 Barlow,sans-serif;margin:.25em 0 .4em}
 .stats span{font-size:.72rem;letter-spacing:.09em;color:#aeafbb}
 .stats strong{font:700 1.12rem Mont,sans-serif}
 .setting{margin:.7rem 0;font-size:.96rem}
-.choices{display:flex;padding:.21rem;border-radius:9px;background:#03060a70;gap:.12rem}
-.choices button{font-size:.875rem;padding:.52rem .69rem;color:#c4c9d6;border-radius:6px}
+.choices{display:flex;flex-wrap:wrap;justify-content:center;padding:.21rem;border-radius:9px;background:#03060a70;gap:.12rem}
+.choices button{font-size:.875rem;padding:.52rem .69rem;color:#c4c9d6;border-radius:6px;white-space:nowrap;min-width:0;flex:0 1 auto}
 .choices button[aria-pressed=true]{color:#fff;background:#444955}
 .keys{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;font-size:.9rem;margin:1.3rem 0 1.6rem}
 .keys kbd{font-size:.8rem;border-color:#ffffff64;box-shadow:0 1px #ffffff6e}
