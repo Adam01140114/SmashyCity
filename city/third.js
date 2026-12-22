@@ -286,7 +286,41 @@ export class Third{
   c.save();c.beginPath();c.rect(x0,y0,w,h);c.clip();c.globalCompositeOperation='lighter'
   const at=(x,y,z)=>{P.set(x,z,-y);const d=P.distanceTo(cam.position);P.project(cam);return P.z>1||P.z<-1?null:[x0+(1+P.x)*w/2,y0+(1-P.y)*h/2,d]}
   const ortho=!!cam.isOrthographicCamera,scale=ortho?h/Math.max(1,cam.top-cam.bottom):h
+  // The glows are painted on a 2D canvas over the finished scene, so nothing depth-tests them: a
+  // headlight on the far side of a wall shone straight through it. There is no depth buffer to consult
+  // here, so the blockers are gathered once a frame and each light is ray-tested against them.
+  //
+  // Only things that actually block and stand above a metre - a kerb does not hide a street lamp - and
+  // only within 90 m, which is further than any glow is legible anyway. Gathered ONCE because the
+  // alternative is asking the world per light per frame, and there are dozens of lights.
+  const blockers=[]
+  if(this.world)for(const b of (this.world.chunks?.values?.()||[])){
+   if(Math.hypot(b.x+24-focus.x,b.y+24-focus.y)>120)continue
+   for(const o of b.items){
+    if(!o.block||o.gone||!(o.h>1))continue
+    if(Math.hypot(o.x-focus.x,o.y-focus.y)>90)continue
+    blockers.push([o.x-o.w/2,o.x+o.w/2,o.y-o.l/2,o.y+o.l/2,(o.g||0)+o.h])
+   }
+  }
+  // camera in world terms: the scene holds y up and z as -world y
+  const camX=cam.position.x,camY=-cam.position.z,camZ=cam.position.y
+  const hidden=(x,y,z)=>{
+   if(!blockers.length)return false
+   const dx=camX-x,dy=camY-y,dz=camZ-z,len=Math.hypot(dx,dy)
+   if(len<2)return false
+   // Walked along the ray rather than solved: a handful of samples is plenty at this scale, and it
+   // keeps the test to arithmetic a canvas frame can afford dozens of times over.
+   for(let s=.12;s<=.92;s+=.16){
+    const px=x+dx*s,py=y+dy*s,pz=z+dz*s
+    for(let k=0;k<blockers.length;k++){
+     const q=blockers[k]
+     if(px>q[0]&&px<q[1]&&py>q[2]&&py<q[3]&&pz<q[4])return true
+    }
+   }
+   return false
+  }
   const glow=(x,y,z,col,size,a)=>{const p=at(x,y,z);if(!p||p[0]<x0-80||p[0]>x0+w+80||p[1]<y0-80||p[1]>y0+h+80)return
+   if(hidden(x,y,z))return
    const r=Math.max(2,Math.min(114,ortho?size*scale:size*h/Math.max(4,p[2])))
    const gr=c.createRadialGradient(p[0],p[1],0,p[0],p[1],r);gr.addColorStop(0,'rgba('+col+','+(a*k).toFixed(3)+')');gr.addColorStop(.45,'rgba('+col+','+(a*k*.27).toFixed(3)+')');gr.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr;c.fillRect(p[0]-r,p[1]-r,r*2,r*2)
    // (a wet road: the light's reflection, a streak down from it)

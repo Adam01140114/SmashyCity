@@ -2220,3 +2220,25 @@ round.
 
 Left on the list: lights through walls, minimap teammates, controller buttons, action prompts, 4-player
 couch co-op, bigger explosions, bounce handling. 83 checks pass.
+
+## Iteration 99 (Dec 22) - lights that stop at walls, and what the routing screenshot actually shows
+**Headlights and brake lights shone through walls because the glows are not 3D at all.** They are
+painted onto a 2D canvas laid over the finished scene and composited with `lighter`, so nothing
+depth-tests them - a light on the far side of a building projects to the same pixel whether or not
+anything stands between.
+
+There is no depth buffer to consult at that point, so the blockers are gathered **once a frame** - solid
+items over a metre tall within 90 m, since a kerb does not hide a street lamp - and each light is
+ray-walked against them before it is drawn. Gathered once because the alternative is asking the world
+per light per frame and there are dozens of lights.
+
+**And Robert's routing screenshot is not the bug it looks like.** The game has a real road router: an
+A* search over the network in `routes.js`. What the picture shows is its FAILURE FALLBACK - the search
+gives up past 2400 m or 450 steps, and the map then draws a plain bearing line from the car to the pin.
+That line is not claiming to be a route; it just looks exactly like one that is, which is worse than
+drawing nothing.
+
+So that item is two: let the search reach further and work harder, **and** make a failed route look
+failed. Raising the budget alone only moves the distance at which it lies to you.
+
+83 checks pass.
