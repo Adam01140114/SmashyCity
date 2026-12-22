@@ -311,6 +311,33 @@ export function eventArt(s,g,b,n,G){
    s.box(a+head*.26,v+1.25,h+.95,.1,1.0,1.5,0xeef2f7,head)
   }
  }
+ // Horses at the rails. 105 chunks of Western town with 210 hitching rails in them and nothing ever
+ // tied to one - a rail with no horse at it is a fence with delusions. They stand AT the rail they are
+ // tied to rather than anywhere in the chunk, because that is the whole point of the object.
+ if(b.zone==='Western town'){
+  let k=0
+  for(const o of b.items){
+   if(o.type!=='hitch'||o.gone)continue
+   const seed=n+(k++)*31
+   if(seed%3===0)continue                       // not every rail has one, or it is a cavalry depot
+   // alongside the rail, a little off it, nose in - the rail runs in y, so they stand off it in x
+   const side=(seed>>>3)%2?1:-1
+   const a=o.x+side*1.25,v=o.y+((seed>>>5)%3-1)*1.1
+   const h=G(g.seed,a,v)
+   const coat=[0x6b4a33,0x3b3028,0x8a6a44,0x4a3b30][(seed>>>7)%4]
+   const dip=Math.sin(t*.7+seed)*.5+.5                       // head down at the rail, then up
+   const swish=Math.sin(t*2.3+seed*.7)*.13
+   s.box(a,v,h+.84,.52,1.5,.72,coat)                         // the barrel of it
+   s.box(a-side*.1,v+.62,h+1.12,.42,.5,.58,coat)             // the shoulders, higher than the back
+   const hz=h+1.42-dip*.72
+   s.box(a-side*.12,v+.92,hz,.3,.34,.46,coat)                // the neck, reaching for the rail
+   s.box(a-side*.14,v+1.12,hz-.1,.26,.46,.28,coat)           // the head
+   s.box(a-side*.14,v+1.3,hz-.06,.2,.14,.16,0x241c16)        // the muzzle
+   s.box(a,v-.78,h+1.06,.12,.12,.5,0x241c16,swish)           // the tail, swishing
+   for(const d of [-1,1])for(const q of [-1,1])
+    s.box(a+d*.19,v+q*.55,h+.3,.14,.16,.56,0x3a2e24)         // four legs
+  }
+ }
  // Tumbleweed. There are already 248 of them in the desert - and every one is a STATIC ITEM sitting
  // perfectly still in the sand, which is the single thing a tumbleweed does not do. The name is a verb.
  //

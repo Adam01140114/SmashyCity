@@ -2156,3 +2156,20 @@ believed a failing sample. The fix in both cases is the same - ask the question 
 do not let a convenient slice answer it for you.
 
 82 checks, 92 s. Seen: pale wisps over the cabins against a sunset sky.
+
+## Iteration 96 (Dec 22) - horses at the rails
+105 chunks of Western town with **210 hitching rails in them and nothing ever tied to one.** A rail with
+no horse at it is a fence with delusions. 141 horses now, standing AT the rail rather than anywhere in
+the chunk - that placement is the whole point of the object - with heads that dip to the rail and lift
+again, and tails that swish.
+
+Five mutations, baseline first, all caught: horses loose in the street, heads that never lift, a horse
+standing inside the rail, horses across the whole world, horses without tails.
+
+**The head-dip check failed on a perfectly good horse first.** It sampled t=2 and t=6.6, which for a
+.7 rad/s wave are 3.2 radians apart - half a turn - and sin(x+PI) is -sin(x), so the two readings agree
+exactly whenever the wave sits near its midpoint. Sampled across the whole cycle now. Two moments is
+never enough to prove a thing moves; it is the same shape as the searchlight sweep, which needed a full
+turn for the same reason.
+
+83 checks, 92 s.
