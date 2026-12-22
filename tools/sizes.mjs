@@ -18,7 +18,13 @@ const {prop}=await import('../city/models.js')
 // This is pinned at today's worst rather than at some ideal, so it does not fail now and does catch a
 // NEW model that is badly out. The leaders are foliage - vergeBloom 3.3, pine 3.1, cypressHill 2.8 -
 // where low branches reaching past the trunk you collide with is the intended behaviour: you brush
-// through the leaves. icehut at 3.0 is the one worth a second look when there is room for it.
+// through the leaves.
+//
+// `icehut` at 3.0 was the one that looked wrong and is not: the hut itself is 2.3 x 2.8 and so is its
+// box. What reaches 6.9 m is the fishing HOLE cut in the ice beside it, the spoil piled round the hole,
+// and a stool - ground clutter drawn with the hut and deliberately outside its box, because a hole in
+// the ice is a thing you drive over. The same category as the foliage above. Checked so that nobody
+// else spends an iteration on it: the only arguable piece is the stool, .44 m tall and passable.
 // The threshold is loose because FOLIAGE sets the floor: a pine at 3.1 and a vergeBloom at 3.3 are
 // both correct. That means this guard catches only gross errors - a hydrant drawn six metres wide is
 // caught, the 13 m boat in a 7 m box that started all this is NOT, because 1.9x sits well under the

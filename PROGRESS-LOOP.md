@@ -2116,3 +2116,21 @@ box**, 3.0x, and it is one of mine from earlier in the session. Under the foliag
 passes it, and it is not foliage.
 
 81 checks, 92 s.
+
+## Iteration 94 (Dec 22) - the icehut was not a bug, and saying so is the work
+Left `icehut` on the list last iteration as the one flagged model that was not foliage: 6.9 m drawn at
+car height in a 2.3 m box, 3.0x, and one of mine. Went to fix it and there was nothing to fix.
+
+**The hut is 2.3 x 2.8 and so is its box.** What reaches 6.9 m is the fishing HOLE cut in the ice beside
+it, the spoil piled round the hole, and a stool - ground clutter drawn with the hut and deliberately
+outside its collision box, because a hole in the ice is a thing you drive over, not into. Exactly the
+same category as the foliage that sets this check's floor.
+
+The only arguable piece is the stool: .44 m tall, outside the box, so you pass through it. That is a
+smaller thing than the check's threshold could ever separate from a bush, and not worth a special case.
+
+Written into `tools/sizes.mjs` where the next person will read it before investigating, because the
+cost of this one was not the fix - there was no fix - it was the looking, and that cost is paid again by
+everyone who sees 3.0x next to a model name and wonders.
+
+Nothing shipped to the world. 81 checks pass.
