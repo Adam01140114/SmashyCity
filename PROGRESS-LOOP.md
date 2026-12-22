@@ -1413,3 +1413,32 @@ fields 255 Hz, Dune sea 719, Snow village 1198, Lollipop forest 1786, all with g
 nineteen and the bands are where they should be relative to each other - the check asserts the sea is pitched
 below the sweets and the lava below the snow - but only ears can settle whether a lava field at 255 Hz is
 atmospheric or a drone. Three mutations caught, including the one that returns the whole world to silence.
+
+## Iteration 67 (Dec 22) - finding the unpinned constants on purpose instead of by luck
+The self-reference trap bit four times in one night - `TIES`, `REACH`, `HUT`, `RISE` - and every one was found
+*by accident*, while mutation-testing something else. A check that compares a measured value against the same
+constant that produced it moves with the code and can never fail. So: find them all at once instead.
+
+A static scan was useless - 91 assertions mention an imported constant twice, and almost all of them are fine
+(an absolute bound names its constant, and so does its error message). What distinguishes a real one is
+behaviour, so the audit is behavioural: **triple every exported scalar in a module and report the ones its
+check does not notice.** `tools/constant-audit.sh`.
+
+First run, over the ten modules written tonight: **nine unpinned constants.**
+
+    rail       GAUGE 1.52 -> 5.26      a five-metre railway gauge
+    rail       RAILTOP .2 -> 1.3       rails standing waist-high off the sleepers
+    rail       SPANS 10 -> 30.7
+    canal      BANK 1.6 -> 5.5         moorings out of reach of a rope
+    chocolate  EDGE 2.2 -> 7.3
+    obsidian   EDGE 7.4 -> 22.9        and FACETS 3 -> 9.7
+    glasswater FALLY 1180 -> 3540      the waterfall moved 2.4 km
+
+**That last one is the real catch.** Every assertion in the glasswater check measures the ground *wherever
+FALLY happens to be* - the drop, the monotonic fall line, the foot at road level - so moving the fall two and
+a half kilometres up the coast passed all of them. It simply found another cliff. The check never said
+*where*. It does now: the chunk at the fall line has to be in Glasswater Falls.
+
+All nine pinned with absolute bounds, re-audit comes back clean, 71 checks pass. **The lesson is not "watch
+out for self-reference" - I knew that by the second time and it still happened twice more. It is that a trap
+you keep falling into by accident is one to go looking for on purpose.**

@@ -54,6 +54,8 @@ import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS} from '../city/cho
  assert(Math.abs(lo-WATER[0])<=STEP+1e-6,'the ground puts the bank at u='+lo.toFixed(2)+' and chocolate.js says '+WATER[0])
  assert(Math.abs(hi+STEP-WATER[1])<=STEP+1e-6,'the ground puts the far bank at u='+(hi+STEP).toFixed(2)+' and chocolate.js says '+WATER[1])
  assert(EDGE>SIZE[1]/2,'a drift set '+EDGE+' m off the bank puts its biggest float over the edge')
+ // and not so far off that every drift huddles down the middle of an eighteen-metre channel.
+ assert(EDGE<(WATER[1]-WATER[0])/4,'drifts kept '+EDGE+' m off both banks leave only the middle')
  assert(SWEETS.length>1&&SIZE[0]<SIZE[1],'the drifts would be uniform')
 }
 

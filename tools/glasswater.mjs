@@ -34,6 +34,15 @@ for(const seed of [1,7,413,9001,2,11]){
  const drop=faceDrop(seed)
  worst=Math.min(worst,drop)
  assert(drop>70,'the coast at Glasswater Falls drops only '+drop.toFixed(1)+' m on seed '+seed+', which is a slope not a fall')
+ // And it has to be AT Glasswater Falls. faceDrop measures the ground wherever FALLY happens to be, so
+ // moving the fall 2.4 km up the coast passed every assertion here - it simply found another cliff.
+ {
+  const {generate}=await import('../city/world.js')
+  const z=generate(seed,Math.floor(FALLX[1]/48),Math.floor(FALLY/48)).zone
+  const z2=generate(seed,Math.floor(FALLX[0]/48),Math.floor(FALLY/48)).zone
+  assert(z==='Glasswater Falls'||z2==='Glasswater Falls',
+   'the fall is at '+z+'/'+z2+', not Glasswater Falls - it has been moved off the region it is named for')
+ }
  // Monotonic down the fall line: water does not run uphill, and a bump partway would leave the sheet
  // buried in the hillside for a step and sticking out of it for the next.
  let last=Infinity
@@ -50,6 +59,7 @@ for(const seed of [1,7,413,9001,2,11]){
 // enough back that you see the whole thing rather than coming upon it.
 assert(SPREAD<=1.6,'the strands are '+SPREAD+' m apart, which leaves daylight between them')
 assert(STRANDS>=3,'a '+STRANDS+'-strand fall is a trickle on a 120 m face')
+assert(STRANDS<=9,STRANDS+' strands at '+SPREAD+' m apart is a curtain '+(STRANDS*SPREAD).toFixed(1)+' m wide')
 assert(STEP<=4,'a '+STEP+' m step down a cliff this steep will stair-step visibly')
 assert(REACH[0]>=FALLX[0]-FALLX[1]&&REACH[1]>120,'the falls stop being drawn before you can see all of them')
 

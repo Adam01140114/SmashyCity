@@ -56,6 +56,8 @@ let chunks=0,posts=0,boats=0,probed=0
  assert(BERTH+BARGE[1]/2<(WATER[1]-WATER[0])/2,'a moored boat reaches past the middle of the channel')
  // And a mooring stands back on the towpath, not in the water.
  assert(BANK>0,'the bollards are not set back from the water at all')
+ // BANK could be tripled unnoticed: a mooring five metres from the water is out of reach of a rope.
+ assert(BANK>.8&&BANK<3,'a mooring '+BANK+' m from the water is out of reach of a rope')
 }
 
 for(const seed of seeds){

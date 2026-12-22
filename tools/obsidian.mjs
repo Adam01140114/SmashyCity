@@ -50,6 +50,8 @@ import {obsidianModel,SHEETS,SPAN,RISE,EDGE,FACETS,GLASS,BRIGHT} from '../city/o
 // Absolute bounds, because every assertion above compares the model to constants the check imports.
 assert(RISE[1]<.6&&RISE[0]>.05,'a flow standing '+RISE[1]+' m proud is an outcrop, not a sheet')
 assert(SPAN[0]>1.5&&SPAN[1]<12,'the flows span '+SPAN[0]+' to '+SPAN[1]+' m')
+assert(EDGE>6.6&&EDGE<16,'flows kept '+EDGE+' m off the chunk edge reach the road or leave only the middle')
+assert(FACETS>=2&&FACETS<=6,FACETS+' breaks on a sheet is either unbroken or gravel')
 assert(EDGE>6.6+SPAN[1]/2-SPAN[1]/2,'the flows are not kept clear of the road')
 
 let chunks=0,flows=0,onRoad=0

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
 import {ground} from '../city/terrain.js'
-import {CENTRE,BED,TIES,GAUGE} from '../city/rail.js'
+import {CENTRE,BED,TIES,GAUGE,SPANS,RAILTOP} from '../city/rail.js'
 
 // Where happenings.js puts the train, read out of the file rather than copied into this one.
 const hap=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
@@ -22,6 +22,12 @@ const hit=hap.match(/id:'freight'\+b\.i,x:b\.x\+(\d+)/)
 assert(hit,'happenings.js no longer collides the train at a fixed offset')
 assert.equal(+hit[1],CENTRE,'the train collides at b.x+'+hit[1]+' and the track is laid at b.x+'+CENTRE)
 assert(CENTRE>BED[0]&&CENTRE<BED[1],'the track is laid outside its own ballast bed')
+// Absolute bounds, from mutating every exported constant and seeing which no check noticed: GAUGE,
+// SPANS and RAILTOP could all be tripled without a murmur, because every assertion about them compared
+// them to themselves.
+assert(GAUGE>1.2&&GAUGE<2,'a '+GAUGE+' m gauge is not a railway')
+assert(RAILTOP>.08&&RAILTOP<.4,'a rail standing '+RAILTOP+' m proud of the sleepers is a wall')
+assert(SPANS>=4&&SPANS<=24,SPANS+' pieces to a 48 m rail is a staircase or a straight line')
 
 // TIES is a free choice - sleepers every 2.4 m rather than every 3 - and a check that imports the constant
 // it asserts against cannot see it change. What it can see is the two users falling out of step: the array
