@@ -2134,3 +2134,25 @@ cost of this one was not the fix - there was no fix - it was the looking, and th
 everyone who sees 3.0x next to a model name and wonders.
 
 Nothing shipped to the world. 81 checks pass.
+
+## Iteration 95 (Dec 22) - smoke from the cabins, and two sampling errors in one sitting
+319 log cabins in the snow village, **every one modelled with a stone chimney and not one of them lit.**
+A cabin in the snow means somebody inside keeping warm, and from a road the smoke is the only way you
+can tell. They are lit now, off the same spray the volcano vents use - thinner and slower, because a
+hearth is not a vent, and hung off the volcanic branch as an `else` so a lava field never gets cosy
+chimney smoke.
+
+Four mutations, baseline first, all caught: lava fields smoking too, smoke out of every object in the
+snow, the hearth widened to a volcano vent, the cabins going cold again.
+
+**And I twice told myself it was broken when it was not.** Looking for the plume in the particle buffer
+I sampled `slice(0,2)` and got footfall dust, and concluded the branch was not firing. Then I listed the
+types near the player with `slice(0,12)` and did not see 'cabin', and took that as confirmation. Both
+were my own truncation. Asking the buffer the actual question - count by colour - found **47 plumes at
+8 to 10 m**, which is above the roofline and out of the frame I had been staring at.
+
+Worth naming because it is the mirror of the false-caught trap: there I believed a passing check, here I
+believed a failing sample. The fix in both cases is the same - ask the question you actually mean, and
+do not let a convenient slice answer it for you.
+
+82 checks, 92 s. Seen: pale wisps over the cabins against a sunset sky.

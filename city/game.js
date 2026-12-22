@@ -567,6 +567,15 @@ export class Getaway{
      else if(o.type==='vent'&&rnd()<.5)this.spray(o.x,o.y,'#e8eef2',1,.75,true,.3)
     for(let k=0;k<3;k++){const x=p.x+(rnd()-.5)*60,y=p.y+(rnd()-.5)*60;if(w.surface(x,y)==='lava')this.spray(x,y,'#ffb03a',1,.16,true,.2)}
    }
+   // Snow country: smoke off the cabins' chimneys. All 319 of them are modelled with a stone chimney
+   // and not one was lit - and the whole point of a cabin in the snow is that somebody is inside it
+   // keeping warm, which from a road you can only tell by the smoke. Thinner and slower than the
+   // volcano's: a hearth is not a vent. The chimney sits at the back corner of the roof, so the plume
+   // starts there rather than over the middle of the cabin.
+   else for(const o of w.near(p.x,p.y,85)){
+    if(o.type!=='cabin'||o.gone||rnd()>.34)continue
+    this.spray(o.x-o.w*.28,o.y+o.l*.3,'#e4ebf0',1,.5,true,o.h+.5)
+   }
   }
   // the crew on foot
   for(const q of this.players)if(!q.out&&q.walker){
