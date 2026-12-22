@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {ground,height} from '../city/terrain.js'
 import {generate,B} from '../city/world.js'
-import {tile,wanted,landTint,leafy,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
+import {tile,wanted,landTint,leafy,skyline,RIDGE_BASE,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
 import {snowAt,snowline,timber,rockAt,LINE,BAND,STRATA,BARE} from '../city/alpine.js'
 
 // What a quad's colour should be before the slope lighting touches it: the chunk's own ground colour,
@@ -196,5 +196,39 @@ for(const seed of [1,7,413,9001,20260101]){
  assert.deepEqual(leafy(base,312,478),leafy(base,312,478))
  // rock has no canopy on it, whatever colour the zone is
  assert.deepEqual(leafy(base,312,478,0),base)
+}
+// The skyline painted on the sky dome is the country round you, not three sine waves. It has to follow
+// the ground, change as you travel, close on itself, and never run away with the lift.
+{
+ const R=660,LIFT=1.5
+ const ring=(cx,cy)=>skyline(1,cx,cy,R,LIFT)
+ const flatSea=ring(0,-7000)          // far out past the world's land
+ const mountains=ring(0,2600)
+ assert.equal(flatSea.length,97,'the ring is not closed')
+ assert.equal(flatSea[0],flatSea[96],'the ring does not join up')
+ for(const r of [flatSea,mountains])for(const v of r){
+  assert(Number.isFinite(v)&&v>=RIDGE_BASE-1e-9,'a ridge point came out at '+v)
+  assert(v<RIDGE_BASE+400,'a ridge point at '+v.toFixed(0)+' m would fill the sky')
+ }
+ // it is the land: by a mountain range the skyline stands far higher than it does out at sea
+ const high=r=>Math.max(...r)
+ assert(high(mountains)>high(flatSea)+40,'the skyline by the mountains ('+high(mountains).toFixed(0)+
+  ' m) is no higher than the one out at sea ('+high(flatSea).toFixed(0)+' m)')
+ // and it is not a ring of one height: a skyline with no variation is a wall
+ const spread=r=>Math.max(...r)-Math.min(...r)
+ assert(spread(mountains)>50,'the skyline by the mountains only varies by '+spread(mountains).toFixed(0)+' m')
+ // travelling changes it
+ let moved=0
+ for(let k=1;k<=8;k++){
+  const a=ring(0,2600),b=ring(k*300,2600)
+  if(a.some((v,i)=>Math.abs(v-b[i])>12))moved++
+ }
+ assert(moved>=6,'the skyline barely changes as you travel: '+moved+' of 8 places differ')
+ // the highest ground at a bearing is what shows, not the nearest: a hill hidden behind a mountain
+ // must not pull the skyline down
+ const near=(s,x,y)=>Math.max(0,x)
+ const flat=skyline(1,0,0,R,LIFT,96,()=>5)
+ const bump=skyline(1,0,0,R,LIFT,96,(s,x,y)=>Math.hypot(x,y)>R+200?90:5)
+ assert(Math.max(...bump)>Math.max(...flat)+100,'ground beyond the ring is not reaching the skyline')
 }
 console.log('distance: '+checked+' tints pinned to the real world, tiles, sink, water and the ring - ok')

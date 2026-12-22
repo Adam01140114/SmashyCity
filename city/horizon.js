@@ -2,7 +2,7 @@
 // the same chunk coordinates as the streamed street, so the skyline has parallax.
 import {zone,landmark,mod} from './world.js'
 import {height} from './terrain.js'
-import {tile,wanted,SAMPLE,NEAR,FAR} from './distance.js'
+import {tile,wanted,skyline as ridgeTops,SAMPLE,NEAR,FAR} from './distance.js'
 import {mix} from './region.js'
 import {sunlight} from './finish.js'
 const T=window.THREE
@@ -67,27 +67,47 @@ function skyline(seed){
  }))
  dome.renderOrder=-100
  group.add(dome)
+ // The two ridges. They used to be three sine waves of nothing in particular, which is fine while the
+ // land stops at a hundred and fifty metres and nobody can compare them to anything. Now that the real
+ // ground runs out to six hundred (city/distance.js) the ridge beyond it has to be the same country, or
+ // the far half of every view is a painting hung in front of the thing it is a painting of. ridgeline()
+ // reads the actual terrain round the camera, and the ring is rebuilt as you travel.
+ const rings=[]
  for(let layer=0;layer<2;layer++){
-  const positions=[],colors=[],n=192,r=layer?660:830
-  const vertex=(i,d,h)=>[Math.sin(i*tau/n)*d,h,Math.cos(i*tau/n)*d]
-  const peak=i=>{
-   const angle=i*tau/n
-   const base=layer?48:96
-   return base+base*(.32*Math.sin(angle*7+seed)+.21*Math.cos(angle*19+layer)+.28*(mix(seed,i%n,layer)%100)/100)
-  }
-  const tri=(a,b,c,tint)=>{positions.push(...a,...b,...c);for(let k=0;k<3;k++)colors.push(tint.r,tint.g,tint.b)}
-  for(let i=0;i<n;i++){
-   const a=vertex(i,r,peak(i)),b=vertex(i+1,r,peak(i+1))
-   const c=vertex(i,r-95,-45),d=vertex(i+1,r-95,-45)
-   const light=peak(i)>peak(i+1)
-   tri(a,b,c,color(layer?(light?0x88a3b5:0x7894ab):(light?0xcad0cc:0xb5c4cd)))
-   tri(c,b,d,color(layer?0x94adbb:0xc9d2d6))
-  }
+  // 144 segments: measured at 1.8 ms to rebuild both rings against 1.4 at 96, once every 140 m of
+  // travel, for half again the detail in the silhouette.
+  const n=144,r=layer?660:830
   const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  group.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false})))
+  const pos=new T.Float32BufferAttribute(new Float32Array(n*6*3),3)
+  const col=new T.Float32BufferAttribute(new Float32Array(n*6*3),3)
+  pos.setUsage(T.DynamicDrawUsage);col.setUsage(T.DynamicDrawUsage)
+  geo.setAttribute('position',pos);geo.setAttribute('color',col)
+  const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false}))
+  mesh.frustumCulled=false
+  group.add(mesh)
+  rings.push({layer,n,r,pos,col})
  }
+ group.userData.ridge=(cx,cy)=>{
+  for(const {layer,n,r,pos,col} of rings){
+   const tops=ridgeTops(seed,cx,cy,r,layer?1.5:2.1,n)
+   const peak=i=>tops[i%n]
+   let p=0,c=0
+   const put=(x,y,z,t)=>{pos.array[p++]=x;pos.array[p++]=y;pos.array[p++]=z;col.array[c++]=t.r;col.array[c++]=t.g;col.array[c++]=t.b}
+   let h0=peak(0)
+   for(let i=0;i<n;i++){
+    const h1=peak(i+1),a0=i*tau/n,a1=(i+1)*tau/n
+    const x0=Math.sin(a0),z0=Math.cos(a0),x1=Math.sin(a1),z1=Math.cos(a1)
+    const light=h0>h1
+    const face=color(layer?(light?0x88a3b5:0x7894ab):(light?0xcad0cc:0xb5c4cd))
+    const skirt=color(layer?0x94adbb:0xc9d2d6)
+    put(x0*r,h0,z0*r,face);put(x1*r,h1,z1*r,face);put(x0*(r-95),-45,z0*(r-95),face)
+    put(x0*(r-95),-45,z0*(r-95),skirt);put(x1*r,h1,z1*r,skirt);put(x1*(r-95),-45,z1*(r-95),skirt)
+    h0=h1
+   }
+   pos.needsUpdate=true;col.needsUpdate=true
+  }
+ }
+ group.userData.ridge(0,0)
  const clouds=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({fog:false}),96)
  const matrix=new T.Matrix4()
  for(let i=0;i<96;i++){
@@ -168,12 +188,23 @@ export class Horizon{
    this.cells=new Map()
    this.bases=new WeakMap()
    this.slots.clear();this.free.length=0;this.used=0
+   this.ridgeAt=null
    this.land.geometry.setDrawRange(0,0)
   }
   // The ridge and the clouds follow you across the map but not up it. Riding the camera's height
   // floats the whole ring: from a hilltop its skirt sits level with your eye and the land you can
   // actually see ends in a band of bare sky underneath it. Anchored, it stays behind the land.
   this.sky.position.set(cam.position.x,0,cam.position.z)
+  // The ridge is the country round you, so it is redrawn when you have gone far enough for that to be
+  // different country - 140 m, which at speed is every few seconds and costs a few hundred height()
+  // calls (city/alpine.js's note on measuring: height() is about 4 us).
+  {
+   const rx=cam.position.x,ry=-cam.position.z
+   if(!this.ridgeAt||Math.hypot(rx-this.ridgeAt[0],ry-this.ridgeAt[1])>140){
+    this.ridgeAt=[rx,ry]
+    this.sky.userData.ridge?.(rx,ry)
+   }
+  }
   this.sky.visible=this.lots.visible=this.land.visible=true
   const cx=cam.position.x,cy=-cam.position.z
   // Performance mode keeps a horizon, just a nearer one: the land is what makes an open view worth

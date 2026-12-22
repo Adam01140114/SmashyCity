@@ -117,6 +117,27 @@ export function tile(seed,i,j,h=height){
  }
  return {position,color}
 }
+// The skyline beyond the coarse land: what stands on the horizon at each bearing from (cx, cy).
+//
+// The ridge painted on the sky dome used to be three sine waves of nothing in particular, which is
+// fine while the ground stops at 150 m and there is nothing to compare it to. With the land running
+// out to FAR, a made-up ridge beyond it is a painting hung in front of the thing it is a painting of.
+//
+// A ridge is the top of everything behind it rather than the height of one point on a circle, so each
+// bearing takes the highest ground over a band of distance. The lift is because a 120 m hill half a
+// kilometre off is about three degrees of sky and reads as nothing at all.
+export const RIDGE_BASE=26
+export function skyline(seed,cx,cy,r,lift,n=96,h=height){
+ const out=new Float32Array(n+1)
+ for(let i=0;i<=n;i++){
+  const a=i/n*Math.PI*2,sx=Math.sin(a),sy=-Math.cos(a)
+  let top=0
+  for(const d of [r-70,r+40,r+170,r+330])top=Math.max(top,h(seed,cx+sx*d,cy+sy*d))
+  out[i]=RIDGE_BASE+top*lift
+ }
+ return out
+}
+
 // Which chunks the coarse land should cover from (cx, cy): everything out to FAR that has no detailed
 // mesh of its own, nearest first so the band next to the detail is filled before the far edge. Inside
 // NEAR nothing is drawn even where detail is missing - a chunk that close is about to arrive, and a

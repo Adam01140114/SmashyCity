@@ -487,3 +487,24 @@ the same hour and the same speed, which isolates the voices from the engine. Woo
 What I could not verify: how it actually sounds. The gains are a tenth of the radio's on purpose - this is the
 background, and the moment you notice it as sound it has gone wrong - but whether the balance is right is a thing
 only ears can settle.
+
+## Iteration 26 (Dec 21) - the mountains on the horizon are the mountains out there
+The ridge painted on the sky dome was three sine waves of nothing in particular - fine while the ground stopped at
+150 m and there was nothing to compare it to. Four iterations ago the real land started running out to 620 m, and
+from then on the far half of every view was a painting hung in front of the thing it was a painting of: a uniform
+sawtooth ring, the same shape in every direction, in front of real country.
+
+`skyline(seed,cx,cy,r,lift)` in distance.js reads the actual terrain at each bearing - the highest ground over a
+band of distance, because a ridge is the top of everything behind it and not the height of one point on a circle -
+and horizon.js rebuilds the ring from it every 140 m of travel. Heights are lifted (1.5x on the near ring, 2.1 on
+the far) because a 120 m hill half a kilometre off is about three degrees of sky and reads as nothing.
+
+Measured before choosing: 1.44 ms to rebuild both rings at 96 segments, 1.82 at 144, 2.25 at 192. Took 144 - half
+again the silhouette for a third more of a cost paid once every three or four seconds at speed. **Warmed**, per
+the note from iteration 20.
+
+The maths lives in distance.js rather than horizon.js because horizon.js reads `window.THREE` at module scope and
+cannot be imported headlessly at all. Worth knowing: anything in there that wants a check has to move out first.
+
+4 mutations, all caught - a skyline that ignores the bearing, one that is a flat ring again, one that only looks
+at the nearest band (so a mountain behind a hill would not show), and a ring that no longer closes on itself.
