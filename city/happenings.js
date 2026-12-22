@@ -244,6 +244,30 @@ export function eventArt(s,g,b,n,G){
    }
   }
  }
+ // Sailboats on the bay. 64 chunks of Bluewater Bay, a fifth of it open water, and nothing whatever on
+ // it - boats exist in this world as a thing you can drive and as a collectible parked at the marina,
+ // but the water itself was empty. A bay with no sail on it is a blue field.
+ //
+ // Every boat asks the world whether it is actually on water before it draws, because the bay is a
+ // coastline: the same chunk holds promenade, sand and sea, and a yacht sitting on the car park would
+ // be the one thing worse than an empty bay.
+ if(b.zone==='Bluewater Bay'){
+  for(let i=0;i<2;i++){
+   const seed=n+i*17
+   // a long slow reach across the bay and back, so one is usually somewhere in the middle of it
+   const leg=mod(t*1.6+seed*7,120),out=leg<60,run=out?leg:120-leg
+   const a=b.x+4+run*.68+((seed*13)%9),v=b.y+7+((seed*11)%31)
+   if(g.world.surface(a,v)!=='water')continue
+   const head=out?1.15:-1.15
+   const h=G(g.seed,a,v)
+   s.box(a,v,h+.16,1.15,3.4,.44,0x2e3b4a,head)          // the hull, low in the water
+   s.box(a,v-.3,h+.52,.8,1.5,.26,0xe8eef4,head)         // the coachroof
+   s.box(a,v+.25,h+.6,.12,.12,3.1,0xd8d2c4,head)        // the mast
+   // the sail: two boxes, the big main and the small jib ahead of it, both heeled the way she is going
+   s.box(a+head*.34,v+.1,h+1.1,.14,1.9,2.1,0xf6f8fb,head)
+   s.box(a+head*.26,v+1.25,h+.95,.1,1.0,1.5,0xeef2f7,head)
+  }
+ }
  // Tumbleweed. There are already 248 of them in the desert - and every one is a STATIC ITEM sitting
  // perfectly still in the sand, which is the single thing a tumbleweed does not do. The name is a verb.
  //

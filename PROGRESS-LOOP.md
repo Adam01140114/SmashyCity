@@ -1938,3 +1938,25 @@ With the camera working, the tumbleweed from last iteration: a tan ball moving s
 between three frames while the fence and the crates beside it hold still. Confirmed.
 
 77 checks, 92 s.
+
+## Iteration 87 (Dec 22) - sail on the bay
+64 chunks of Bluewater Bay, **a fifth of it open water, and nothing on it.** Boats already exist in this
+world twice over - as a class you can drive and as a collectible parked at the marina - but the water
+itself was a blue field. There are sailboats on it now: two to a chunk, hull and coachroof and mast and
+two sails, heeled to their heading, working a long slow reach across the bay and back.
+
+**Every boat asks the world whether it is actually afloat before it draws.** The bay is a coastline -
+the same chunk holds promenade, sand and sea - and a yacht sitting on the car park would be the one
+thing worse than an empty bay. The check pins that: every hull, in every chunk, at fourteen moments,
+must be standing on water.
+
+Seven mutations, baseline first, all caught: sails up the beach, the fleet moored, speedboats, the mast
+below the waterline, the mainsail gone, the hull floating sideways, yachts beating across the whole
+world.
+
+Confirmed by eye with the new `face()`: the probe put a hull 92 m out on a given bearing, I turned to it,
+and a white sail was standing on the water exactly there. **That is the first feature this session where
+looking at it took one call instead of a tick and a half** - which is the whole return on last
+iteration's camera fix.
+
+78 checks, 92 s.
