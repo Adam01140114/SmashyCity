@@ -1301,14 +1301,25 @@ export function prop(m,o){
   }
   B(0,0,2.96,.24,.24,.16,white)
  }else if(t==='ramp'){
-  m.poly('#954b37',2.1,-2.95,0,2.1,2.95,0,2.1,2.95,h)
-  for(let i=0;i<7;i++){
-   let y=i*l/7-l/2,z=h*i/7
-   m.poly(i%2?'#de8c4c':'#edac5e',-2.1,y,z,2.1,y,z,2.1,y+.86,z+.225,-2.1,y+.86,z+.225)
+  const peak=0                                    // the ridge, in the middle
+  const up=y=>h*Math.max(0,1-Math.abs(y-peak)/(l/2))
+  // the two sides: each a triangle rising to the ridge
+  for(const j of [-1,1]){
+   m.poly('#954b37',j*2.1,-l/2,0,j*2.1,peak,h,j*2.1,l/2,0)
   }
-  for(let j of [-1,1]){
-   L('#f45721',.3,j*2.03,-2.95,.03,j*2.03,2.95,h+.03)
-   for(let i of [0,1])L(white,.31,j*1.4,-1.7+i*1.94,.354+i*.518,0,-.8+i*1.94,.59+i*.518)
+  // the surface, in strips up one face and down the other, striped as before
+  const steps=12
+  for(let i=0;i<steps;i++){
+   const y0=-l/2+i*l/steps,y1=-l/2+(i+1)*l/steps
+   m.poly(i%2?'#de8c4c':'#edac5e',-2.1,y0,up(y0),2.1,y0,up(y0),2.1,y1,up(y1),-2.1,y1,up(y1))
+  }
+  // the orange kerb lines down both edges, following the ridge rather than one slope
+  for(const j of [-1,1]){
+   L('#f45721',.3,j*2.03,-l/2,.03,j*2.03,peak,h+.03)
+   L('#f45721',.3,j*2.03,peak,h+.03,j*2.03,l/2,.03)
+   // the white chevrons, mirrored so both approaches are marked
+   for(const sgn of [-1,1])for(let i of [0,1])
+    L(white,.31,j*1.4,sgn*(1.7-i*1.94),.354+i*.518,0,sgn*(.8-i*1.94),.59+i*.518)
   }
  }else if(t==='dock'){
   for(const j of [-1,1])for(let i=0;i<4;i++)B(-w/2+.4+i*(w-.8)/3,j*(l/2-.25),-.6,.28,.28,.92,'#6b4a33')

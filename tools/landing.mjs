@@ -75,8 +75,8 @@ if(Math.abs(legend.a-a0)>Math.abs(turn.a-drift.a)*.5)
  fail('a legend racer steers in the air nearly as much as the player does')
 
 // --- the kerb must honour the window ----------------------------------------------------------------
-if(!/a\.age>a\.nextJump&&!\(a\.settle>0\)/.test(readFileSync('city/game.js','utf8')))
- fail('ramp() ignores the settle window, so kerbs can still pogo the car down a street')
+if(!/if\(climb>0&&!\(a\.settle>0\)\)/.test(readFileSync('city/game.js','utf8')))
+ fail('ramp() ignores the settle window, so landing on a ramp flings you again the same frame - the pogo')
 
 // --- explosions: bigger, and a mine is not the smallest one in the game ------------------------------
 const air=readFileSync('city/air.js','utf8')

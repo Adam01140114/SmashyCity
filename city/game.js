@@ -386,13 +386,19 @@ export class Getaway{
  ramp(a,o){
   const hl=o.l/2,dx=a.x-o.x,dy=a.y-o.y
   if(Math.abs(dx)>o.w/2+a.r*.5)return
-  const front=dy+Math.abs(Math.cos(a.a))*a.p.l*.32*Math.sign(a.vy||1)
-  if(a.vy>1.5&&front>-hl&&dy<hl){
-   const surf=o.h*clamp((front+hl)/o.l,0,1)
-   if(a.z<=surf+.15){a.z=Math.max(a.z,surf);a.vz=Math.max(a.vz,a.vy*o.h/o.l);a.ramped=o}
-  }else if(a.vy<-1.5&&a.z<o.h*.8&&dy<hl+a.ext&&dy>hl-1.2&&a.age>a.nextJump&&!(a.settle>0)){
-   a.z=o.h*.85;a.vz=Math.max(a.vz,2.6+Math.abs(a.vy)*.08);a.nextJump=a.age+.8
-  }
+  if(Math.abs(dy)>hl+a.ext)return
+  // the surface: a tent, highest at the middle and down to nothing at either end
+  const at=y=>o.h*Math.max(0,1-Math.abs(y)/hl)
+  // where the nose is, which is what meets the slope first
+  const nose=dy+Math.cos(a.a)*a.p.l*.32*Math.sign(a.vy||1)
+  const surf=at(Math.max(-hl,Math.min(hl,nose)))
+  if(a.z>surf+.6)return                                  // flying over it
+  a.z=Math.max(a.z,surf)
+  a.ramped=o
+  // climbing: how fast the ground under you is rising. Going down the far side it is negative and you
+  // just follow the slope, which is what a ramp does on the way off.
+  const climb=-Math.sign(nose)*Math.abs(a.vy)*o.h/hl
+  if(climb>0&&!(a.settle>0))a.vz=Math.max(a.vz,climb)
  }
  animate(h){
   for(const list of [this.fx,this.loose])for(let i=list.length-1;i>=0;i--){

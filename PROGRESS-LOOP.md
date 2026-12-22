@@ -2754,3 +2754,23 @@ the patch split into tiles that are uploaded once each - a bigger piece of work,
 if it still bothers him.
 
 Mutation-tested six ways, all caught. 99 checks pass.
+
+## Iteration 117 (Dec 22) - ramps that work from either end
+Robert: "make all ramps go both ways, i dont like how one side is angled and the other side is flat".
+
+He was describing a **wedge**, which is what it was: a slope up one face and a sheer wall on the other.
+Hitting it from behind was running into a brick, and the code had to dress that up as a separate
+"kerb flick" branch so you got *something* rather than a dead stop.
+
+It is a **hump** now - rising from both ends to a ridge in the middle - so the model and the physics
+share one rule instead of two: the surface is a tent, and you ride it whichever way you came. Chevrons
+are painted on both approaches, because one side still looking like the back of a ramp would be half
+the complaint. Measured: from the south 12.3 m/s of lift and 6.4 m up, from the north 12.8 m/s and
+7.0 m - **within 4%**.
+
+**The anti-pogo guard moved rather than disappeared.** The settle window used to live on the kerb-flick
+branch; with that branch gone it now guards the one thing that can still fling you - the rising ground
+under a ramp. Land on a ramp and you ride it, but it will not throw you again until you have landed
+properly. `landing.mjs` caught me dropping it, which is exactly what it was written for.
+
+Mutation-tested four ways, all caught. 100 checks pass.
