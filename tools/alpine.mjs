@@ -94,6 +94,14 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
  // stop being what was drawn.
  assert(/vec3 tn=normalize\(cross\(dFdx\(vWorld\),dFdy\(vWorld\)\)\)/.test(third),'the ground is no longer lit by the sun')
  assert(/dot\(tn,sdir\)-sdir\.y/.test(third),'ground lighting is no longer centred on the flat case, so roads now shift with the sun')
+ // The cars are lit by the same rule, in their own paint shader. The normal and the sun were already
+ // there, spent on a faint specular that only shows on high graphics; without a diffuse term a car kept
+ // one flat colour per face while every building around it had a lit side and a shaded one.
+ const finish=await readFile(new URL('../city/finish.js',import.meta.url),'utf8')
+ assert(/vec3 ln=gl_FrontFacing\?n:-n/.test(finish),'the car paint no longer takes a lit normal')
+ assert(/dot\(ln,normalize\(uSun\)\)/.test(finish),'the car paint is no longer lit by the sun')
+ for(const m of [/\.62\+\.3\*\(\.5\+\.5\*ln\.y\)\+\.44\*/,/\.62\+\.3\*sky\+\.44\*lam\*/])
+  assert(m.test(finish)||m.test(third),'the paint and the world no longer light to the same numbers')
  assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
  assert(/attribute float grade;varying float vGrade;/.test(third),'the ground no longer carries its steepness')
  assert(/gr\.push\(Math\.hypot\(sx,sy\)\)/.test(third),'the ground mesh stopped filling the steepness in')

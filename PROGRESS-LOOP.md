@@ -782,3 +782,22 @@ because `grep -c` exits non-zero on zero matches and swallowed the next command 
 
 **Take the backup unconditionally and on its own line, never behind `&&`, and never chain an edit after a `grep -c`.**
 Both failures were silent: the edit simply did not happen and everything downstream reported success on the old file.
+
+## Iteration 40 (Dec 21) - the cars were the last flat thing in a lit world
+Lighting the world in 37 and the ground in 39 left an inconsistency I had made myself: `cutShader` reaches the
+ground and the items, and nothing else. Cars are drawn with `coated`, their own paint shader, so every building
+in the street had a lit side and a shaded one while the car in front of it kept one flat colour per face.
+
+The fix was already half-written. `coat()` computes `cross(dFdx(vPaint),dFdy(vPaint))` and has `uSun` - it was
+spending both on a faint specular behind an `if(uTier>.5)`, so on anything but high graphics the sun did nothing
+to a car at all. Added the same diffuse term the rest of the world uses, before the reflections so they layer on
+lit paint. Checked by turning the car: facing away from the sun its back panel is bright orange, facing into it
+the same panel is deep red.
+
+A check now asserts the paint and the world light to the same numbers, so the two cannot drift apart.
+
+Counted what is left: of 65 vehicles, 42 are cars and lit; the others are 10 bikes, 11 boats and 2 helicopters,
+all on the plain `flat` material with no shader. No buses or trucks - those are `car` - so the remaining
+inconsistency is small and spatially separated (boats on water, helicopters in the sky). Bikes share the road
+with cars and are the one real gap. Left for the next pass rather than widened into `flat`, which also carries
+the pickups and the loose debris and would want its own decision.

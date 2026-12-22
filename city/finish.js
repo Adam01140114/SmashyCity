@@ -75,6 +75,13 @@ export function coat(mat,uniforms){
     vec3 n=normalize(cross(dFdx(vPaint),dFdy(vPaint)));
     vec3 eye=normalize(cameraPosition-vPaint);
     float facing=clamp(dot(n,eye),0.,1.);
+    // Paint lit by the sun, the same rule the rest of the world uses (third.js). The normal and uSun were
+    // already here, spent on a faint specular that only appears on high graphics; without a diffuse term a
+    // car kept one flat colour per face while every building around it had a lit side and a shaded one, so
+    // it read as pasted on rather than standing in the street. Before the reflections, so they layer on lit
+    // paint.
+    vec3 ln=gl_FrontFacing?n:-n;
+    gl_FragColor.rgb*=(.62+.3*(.5+.5*ln.y)+.44*max(0.,dot(ln,normalize(uSun)))*(1.-uNight*.82));
     float glass=1.-smoothstep(.009,.032,length(vColor.rgb-vec3(.025,.089,.171)*clamp(vColor.b/.171,.66,1.)));
     float finish=smoothstep(.015,.11,max(vColor.r,max(vColor.g,vColor.b)));
     if(uTier>.5){
