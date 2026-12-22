@@ -8,7 +8,7 @@ import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 const EDGE=6.6
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
-let hedges=0,runsOfFence=0
+let hedges=0,runsOfFence=0,smallholdings=0,boxes=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -59,6 +59,27 @@ for(const seed of [1,413,9001]){
    const scope=b.items.find(t=>t.type==='viewer'&&Math.hypot(t.x-o.x,t.y-o.y)<9)
    assert(scope,'a lay-by at '+b.id+' with nothing to look through')
    spots.push(o)
+  }
+  // A gate is a gate to somewhere: whoever opens it has a post box at the road and bales by it, and
+  // none of it stands anywhere there is no gate.
+  {
+   const gates=hedge.filter(o=>o.style===1)
+   const kit=b.items.filter(o=>o.type==='postbox'||o.type==='bale')
+   assert(gates.length<=1,'two gates in one boundary at '+b.id)
+   if(!gates.length)assert.equal(kit.length,0,'a smallholding at '+b.id+' with no gate to it')
+   if(gates.length){
+    smallholdings++
+    const g=gates[0]
+    for(const o of kit){
+     assert(Math.hypot(o.x-g.x,o.y-g.y)<12,'a '+o.type+' '+Math.hypot(o.x-g.x,o.y-g.y).toFixed(0)+' m from its gate')
+     assert.equal(o.block,true,o.type+' you can drive through')
+     assert.equal(o.mat,'wood',o.type+' will not come apart')
+     assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a '+o.type+' is not standing on the ground')
+     const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
+     assert(edge>6.6,'a '+o.type+' is '+edge.toFixed(1)+' m from the chunk edge, in the road')
+     if(o.type==='postbox')boxes++
+    }
+   }
   }
   // A sign stands where the country changes its name, and nowhere else.
   const changes=zone(seed,i,j)!==zone(seed,i,j-1)
@@ -193,6 +214,8 @@ assert(named.size>8,'the signs only ever name '+named.size+' places')
   }
  }
 }
+assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
+assert(boxes>smallholdings*.6,'only '+boxes+' post boxes for '+smallholdings+' gates')
 assert(runsOfFence>lines*.6,'only '+runsOfFence+' roads got a fence out of '+lines)
 assert(hedges>runsOfFence*3,'the fences are mostly missing their sections: '+hedges+' over '+runsOfFence+' runs')
-console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')
+console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+smallholdings+' gates, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')

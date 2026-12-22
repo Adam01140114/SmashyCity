@@ -508,3 +508,19 @@ cannot be imported headlessly at all. Worth knowing: anything in there that want
 
 4 mutations, all caught - a skyline that ignores the bearing, one that is a flat ring again, one that only looks
 at the nearest band (so a mountain behind a hill would not show), and a ring that no longer closes on itself.
+
+## Iteration 27 (Dec 21) - a gate to somewhere, and one idea abandoned
+**The idea I did not build, and why.** The plan was distant trees on the coarse land: horizon.js stands tree boxes
+for four named zones, which misses most wooded country, so the general rule looked obvious - use the greenness of
+a chunk's own colour, the same measure the canopy mottle uses (iteration 20). Measured it against the world before
+writing any of it: of the eight zones that measure says are wooded, three are (Pine forest, Orchards, The
+Heights) and five are grass (Canal town, Windmills, Polder farm, Airport, Dry lake) - and Cathedral Woods, which
+plainly is a wood, does not register at all. **Colour cannot tell a tree from a lawn**, in either direction, and
+the hard-coded list the general rule was meant to replace is doing something colour cannot. Abandoned, ten minutes
+in, with nothing written.
+
+What got built instead: a gate is a gate to *somewhere*. The one boundary in seven that has one now has the rest
+of the smallholding - a post box on a leaning stake out at the road, with the flag up or down, and three round
+bales stacked by the gateway. All wood, all solid, so all of it comes apart when you hit it, which is the point.
+The check holds the whole thing together: nothing of it stands anywhere there is no gate, nothing more than 12 m
+from one, and every piece is solid wood on the ground and clear of the carriageway.

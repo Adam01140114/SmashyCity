@@ -138,6 +138,18 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    b.items.push({type:'fieldfence',owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.34,l:6,h:1.3,
     g:groundAt(seed,fx,fy),block:true,mat:'wood',style:k===gate?1:0,
     rise:groundAt(seed,fx,fy+3)-groundAt(seed,fx,fy-3)})
+   // A gate is a gate to somewhere. Whoever opens it has a post box out at the road and leaves their
+   // bales by it, so the one chunk in seven that has one gets the rest of the smallholding too - and
+   // all of it is wood and plastic, which is to say all of it comes apart when you hit it.
+   if(k!==gate)continue
+   const kit=[['postbox',-7.4,-1.6,.42,.3,1.35,'wood'],['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
+    ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood']]
+   for(const [type,du,dv,w,l,h,mat] of kit){
+    const [ix,iy]=[fx+du,fy+dv]
+    if(!clear(b,ix,iy,.5))continue
+    b.items.push({type,owner:b.id,id:b.id+'/g'+b.items.length,x:ix,y:iy,w,l,h,
+     g:groundAt(seed,ix,iy),block:true,mat,style:mix(seed^0x8a,b.i,b.j+k)%3})
+   }
   }
  }
  // Marker posts on the far verge, closer together on the bends - they are there to show you the edge.
@@ -153,6 +165,22 @@ export function vergeIn(seed,b,groundAt,zoneAt){
 
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
+ if(o.type==='postbox'){
+  // a post box on a leaning wooden stake, the flag up or down
+  m.box(0,0,0,.13,.13,1.06,'#6b5238')
+  m.box(0,0,1.04,.42,.3,.31,o.style===1?'#2f6f54':o.style===2?'#8d3b35':'#49566a')
+  m.box(.22,0,1.1,.06,.2,.2,'#d8d2c4')
+  if(o.style!==2)m.box(-.2,.1,1.2,.05,.05,.34,'#c8302c')
+  return true
+ }
+ if(o.type==='bale'){
+  // a round bale, cubey: a stack of squares turned a little against each other
+  const straw=['#d8b865','#cfae5c','#e0c078'][o.style||0]
+  for(let k=0;k<4;k++){const w=1.5-Math.abs(k-1.5)*.26
+   m.box(0,0,k*.3,w,1.46,.3,k%2?straw:'#c9a654')}
+  m.box(0,0,1.2,1.1,1.1,.14,'#bb9a4c')
+  return true
+ }
  if(o.type==='fieldfence'){
   // one six-metre section: posts at each end and the middle, two rails, following the fall of the
   // ground across it. The gate section gets taller posts and a third bar.
