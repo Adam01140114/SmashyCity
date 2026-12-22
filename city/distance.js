@@ -1,7 +1,7 @@
 import {height} from './terrain.js'
 import {zone,DESERTS,SNOWS,WINDS,VOLCS,CANDIES,MILS,MEDS,B} from './world.js'
 import {west} from './living.js'
-import {snowAt} from './alpine.js'
+import {snowAt,rockAt,STRATA,BARE} from './alpine.js'
 
 // The land between the streamed streets and the painted ridge on the sky dome.
 //
@@ -71,7 +71,16 @@ export function tile(seed,i,j,h=height){
   // The same snow line the detailed ground uses (city/alpine.js), so a peak you can see from the next
   // valley is white before you get to it and stays white when you arrive.
   const white=low?0:snowAt((h00+h10+h01+h11)/4,x+SAMPLE/2,y+SAMPLE/2)
-  const tint=low?SEA:white?base.map((v,k)=>v+(SNOW[k]-v)*white):base
+  // and the same rock on the steep faces, so a cliff on the horizon is a cliff and not a tilted field
+  const grade=low?0:Math.hypot((h00+h01-h10-h11)/(2*SAMPLE),(h00+h10-h01-h11)/(2*SAMPLE))
+  const bare=rockAt(grade)
+  let tint=low?SEA:base
+  if(bare>0){
+   const lum=tint[0]*.33+tint[1]*.5+tint[2]*.17
+   const band=.86+.11*Math.sin((h00+h10+h01+h11)/4*(Math.PI*2/STRATA))
+   tint=tint.map(v=>v+((v+(lum-v)*BARE)*band-v)*bare)
+  }
+  if(white>0)tint=tint.map((v,k)=>v+(SNOW[k]-v)*white)
   // the corner heights give the cell's fall; the light comes over your left shoulder, as the sun does
   const lit=low?1:Math.max(.74,Math.min(1.2,1+((h00+h01)-(h10+h11))/SAMPLE*.22+((h00+h10)-(h01+h11))/SAMPLE*.13))
   const put=(u,v,w)=>{

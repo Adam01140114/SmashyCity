@@ -284,3 +284,31 @@ For the next one:
 - `vColor` is available in the fragment shader wherever `vertexColors:true` is set, and on the ground it already
   carries the per-vertex slope lighting. Mixing toward a colour times `vColor` keeps a flat-shaded look lit.
   Vertex colours are a multiplier, so they can only darken - anything that needs to go lighter needs the shader.
+
+## Iteration 18 (Dec 21) - steep ground is rock
+Second half of the same idea as the snow line: the shape of the land should decide how it looks. Height was done;
+steepness was not. Every hillside, cliff and canyon wall had the region's flat tile stretched over it, so a
+sixty-degree face was grass with the same markings as the field it rose out of.
+
+city/alpine.js gains one more rule. Past about a one-in-three the soil has gone and what shows is the rock under
+it - but **not a grey from a palette**: the ground's own colour with a third of the life taken out of it, times
+faint bands by height. A red canyon stays red; a green hill goes to its own grey-green; strata are what make a
+face read as rock rather than as a steep lawn. Numbers from the world again: a fifth of the ground is steeper than
+one in ten, but only a twentieth steeper than ROCK0, so this picks out the cliffs and faces and leaves the fields
+alone. Measured after: 2.9% full rock, 3.0% part.
+
+The ground mesh already worked out its own steepness for the slope lighting, so that number is now also written
+into a `grade` attribute and carried to the fragment shader. The same rule runs over the distant land per quad.
+
+**The shader strings are now built from the constants** rather than typed again beside them, so the JS and GLSL
+copies of each rule cannot drift apart at all - `ROCK_GLSL` interpolates ROCK0, ROCK1, BARE and the strata
+frequency, and SNOW_GLSL interpolates LINE and BAND. That came out of the first attempt, where the check failed
+because JS writes `0.35` and the handwritten GLSL said `.35`. Both files now share `BARE` too.
+
+First pass desaturated by .55, which put a grey streak down a red canyon wall - visible in one screenshot and
+fixed to .34. Checked both after: the canyon keeps its red, the Heron Summit cliff reads as banded rock with the
+trees stopping on top, the city is untouched, 60 fps at 90 mph.
+
+tools/alpine.mjs and tools/distance.mjs between them: 7 more deliberate breakages, all caught. The distance check
+now works from one `expected()` that applies ground colour, rock and snow in the order distance.js does, so one
+helper covers every blend instead of a special case per effect.

@@ -1,4 +1,4 @@
-// How high you are, and what that does to the ground.
+// What the shape of the land does to how it looks: how high you are, and how steep.
 //
 // Nothing in this world knew its own altitude. A mountain in a green region was green to the summit,
 // trees grew at any height, and the only way to tell you had climbed a thousand feet was the number in
@@ -32,10 +32,38 @@ export const timber=(x,y)=>snowline(x,y)-TIMBER
 // do not stop in a line either - they get shorter, then sparse, then absent.
 export const standing=(h,x,y)=>clamp((timber(x,y)-h)/THIN)
 
-// The same line, for the ground shader. One string so the two cannot drift apart unnoticed.
+// Steep ground is rock. Soil holds on a gentle slope and anything growing in it holds the soil; past
+// about a one-in-three the lot of it has gone and what is left is the rock underneath. Measured against
+// the world: a fifth of the ground is steeper than one in ten, but only a twentieth steeper than ROCK0,
+// so this picks out the cliffs, the canyon walls and the mountain faces and leaves the fields alone.
+//
+// What shows through is not a grey from a palette - it is the ground's own colour with the life taken
+// out of it, so a red canyon stays red and a green hill goes to its own grey-green. Faint bands by
+// height on top: strata are what makes a rock face read as rock rather than as a steep lawn.
+export const ROCK0=.35, ROCK1=.85, STRATA=11   // grade where rock starts and takes over; metres a band
+// How much of the ground's colour the rock gives up. Enough to lose the grass, not so much that a red
+// canyon turns grey - the banding does more of the work than the desaturation does.
+export const BARE=.34
+// (STRATA is the band spacing in metres; the shader uses 2*PI/STRATA as the frequency)
+export const rockAt=grade=>{
+ const t=(grade-ROCK0)/(ROCK1-ROCK0)
+ return t<0?0:t>1?1:t*t*(3-2*t)
+}
+
+// The same two rules, for the ground shader. One string each so the copies cannot drift apart unnoticed.
+// The numbers above are written into the shader rather than typed again beside it, so the two copies
+// of each rule cannot drift apart at all. (GLSL needs a decimal point on every float; three.js's world
+// y axis is the world's -z, which is why the line reads -vWorld.z where the JS reads y.)
+const f=v=>Number.isInteger(v)?v+'.':String(v)
 export const SNOW_GLSL=
- 'float snowLine=78.+9.*sin(vWorld.x*.013)+7.*sin(-vWorld.z*.017+1.7)+4.*sin((vWorld.x-vWorld.z)*.029);'+
- 'float snow=clamp((vWorld.y-snowLine)/13.,0.,1.);'
+ 'float snowLine='+f(LINE)+'+9.*sin(vWorld.x*.013)+7.*sin(-vWorld.z*.017+1.7)+4.*sin((vWorld.x-vWorld.z)*.029);'+
+ 'float snow=clamp((vWorld.y-snowLine)/'+f(BAND)+',0.,1.);'
+export const ROCK_GLSL=
+ 'float rock=smoothstep('+f(ROCK0)+','+f(ROCK1)+',vGrade);'+
+ 'if(rock>0.){'+
+ 'float lum=dot(gl_FragColor.rgb,vec3(.33,.5,.17));'+
+ 'vec3 bare=mix(gl_FragColor.rgb,vec3(lum),'+f(BARE)+')*(.86+.11*sin(vWorld.y*'+f(+(Math.PI*2/STRATA).toFixed(4))+'));'+
+ 'gl_FragColor.rgb=mix(gl_FragColor.rgb,bare,rock);}'
 
 // Nothing grows on the tops. Every module that builds a chunk puts its trees in b.items, so this runs
 // over the finished chunk rather than inside any one of them - a rule about height applies to the

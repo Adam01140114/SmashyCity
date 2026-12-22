@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {ground,height} from '../city/terrain.js'
 import {World,B} from '../city/world.js'
-import {snowline,snowAt,timber,standing,alpineIn,LINE,BAND,TIMBER,THIN,SNOW_GLSL} from '../city/alpine.js'
+import {snowline,snowAt,timber,standing,alpineIn,rockAt,LINE,BAND,TIMBER,THIN,ROCK0,ROCK1,STRATA,BARE,SNOW_GLSL,ROCK_GLSL} from '../city/alpine.js'
 
 // The line wanders. A snow line at one height draws a contour round a hill like a bathtub ring, and
 // that is the one thing real snow never looks like.
@@ -50,13 +50,48 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
  assert(third.includes('SNOW_GLSL'),'third.js no longer uses the shared snow line')
  assert(/mix\(gl_FragColor\.rgb,vec3\([^)]*\)\*vColor,snow\)/.test(third),
   'the ground no longer mixes toward snow, or stopped using vColor to keep the slope shading')
- for(const n of ['78.','9.','.013','7.','.017','1.7','4.','.029','13.'])
-  assert(SNOW_GLSL.includes(n),'the shared shader line lost the constant '+n)
- // and the numbers in it are the numbers the JS uses
- assert(SNOW_GLSL.includes(String(LINE)+'.'),'the shader line is not at LINE='+LINE)
+ for(const n of ['9.*sin(vWorld.x*.013)','7.*sin(-vWorld.z*.017+1.7)','4.*sin((vWorld.x-vWorld.z)*.029)'])
+  assert(SNOW_GLSL.includes(n),'the shared shader line lost the wave '+n)
+ // the shader strings are built from the constants, so this is the pin that matters
+ assert(SNOW_GLSL.includes('snowLine='+LINE+'.'),'the shader line is not at LINE='+LINE)
  assert(SNOW_GLSL.includes('/'+BAND+'.'),'the shader band is not BAND='+BAND)
  // the shader works in three.js coordinates, where the world y axis is -z
  assert(SNOW_GLSL.includes('-vWorld.z')&&SNOW_GLSL.includes('vWorld.x'),'the shader line is not in world coordinates')
+}
+// Rock on the steep faces: nothing on the flat, everything on a cliff, smooth in between, and only on
+// the share of the world that is actually steep.
+{
+ assert.equal(rockAt(0),0);assert.equal(rockAt(ROCK0),0);assert.equal(rockAt(ROCK1),1);assert.equal(rockAt(9),1)
+ let last=-1
+ for(let g=0;g<=1.4;g+=.01){const v=rockAt(g);assert(v>=last-1e-9,'rock went backwards with steepness');last=v}
+ assert(rockAt(ROCK0+.001)<.02&&rockAt(ROCK1-.001)>.98,'the rock edge is a step, not a blend')
+ let full=0,part=0,n=0
+ for(const seed of [1,413,9001])for(let k=0;k<9000;k++){
+  const x=(k*149)%6000-3000,y=(k*367)%7000-1500,e=1.5
+  const g=Math.hypot((ground(seed,x+e,y)-ground(seed,x-e,y))/(2*e),(ground(seed,x,y+e)-ground(seed,x,y-e))/(2*e))
+  const r=rockAt(g);n++
+  if(r>=.95)full++;else if(r>0)part++
+ }
+ const pc=full/n*100
+ assert(pc>.8&&pc<9,'bare rock covers '+pc.toFixed(1)+'% of the world - it should be the cliffs and faces')
+ assert(part>full*.5,'the rock comes on too suddenly: '+part+' part to '+full+' full')
+}
+// The rock in the shader is the rock in the JS, and it takes the ground's own colour rather than a grey
+// from a palette - a red canyon has to stay red.
+{
+ const third=await readFile(new URL('../city/third.js',import.meta.url),'utf8')
+ assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
+ assert(/attribute float grade;varying float vGrade;/.test(third),'the ground no longer carries its steepness')
+ assert(/gr\.push\(Math\.hypot\(sx,sy\)\)/.test(third),'the ground mesh stopped filling the steepness in')
+ assert(/setAttribute\('grade'/.test(third),'the steepness never reaches the shader')
+ assert(ROCK_GLSL.includes('smoothstep('+ROCK0+','+ROCK1+',vGrade)'),'the shader rock band is not ROCK0..ROCK1')
+ assert(ROCK_GLSL.includes('sin(vWorld.y*'+(+(Math.PI*2/STRATA).toFixed(4))+')'),'the strata spacing is not STRATA metres')
+ assert(ROCK_GLSL.includes('mix(gl_FragColor.rgb,vec3(lum),'+BARE+')'),'the shader stopped taking the ground\'s own colour')
+ assert(BARE>.15&&BARE<.6,'rock gives up '+BARE+' of the ground colour - a red canyon would not stay red')
+ assert(ROCK_GLSL.includes('sin(vWorld.y*'),'the strata are gone')
+ // rock is laid before snow, or the cover would sit under the face instead of on it
+ const body=third.slice(third.indexOf('${ROCK_GLSL}'),third.indexOf('${SNOW_GLSL}'))
+ assert(body.length>0&&body.length<700,'rock is no longer applied just before snow')
 }
 // Trees: none above the line, stunted below it, and nothing else in the chunk touched.
 {
@@ -94,4 +129,4 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
  alpineIn(1,top,()=>0)
  assert.deepEqual(top.items.map(o=>o.type),['house','boulder'],'alpineIn took the wrong things off the summit')
 }
-console.log('alpine: a wandering snow line, a treeline under it, the shader in step, trees cut - ok')
+console.log('alpine: a wandering snow line, a treeline under it, rock on the faces, shaders in step - ok')

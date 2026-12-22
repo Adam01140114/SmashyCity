@@ -19,7 +19,7 @@ import {facade} from './nightlife.js'
 import {locator} from './locator.js'
 import {Rubber} from './rubber.js'
 import {Horizon} from './horizon.js'
-import {SNOW_GLSL} from './alpine.js'
+import {SNOW_GLSL,ROCK_GLSL} from './alpine.js'
 import {Streets} from './streets.js'
 import {Model,U,V,big,prop,siren,sails} from './models.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
@@ -140,8 +140,12 @@ export class Third{
   this.itemMat.onBeforeCompile=sh=>this.cutShader(sh,-.4)
   this.cutShader=(sh,lift)=>{
    Object.assign(sh.uniforms,this.cut,{uLift:{value:lift}})
-   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
+   // The ground carries how steep it is per vertex, worked out where the mesh is built from the very
+   // heights the cars drive on. The world's things have no such attribute, so only the ground declares it.
+   const grade=lift>0?'\nattribute float grade;varying float vGrade;':''
+   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
     .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
@@ -181,8 +185,11 @@ export class Third{
      beam*=1.-smoothstep(1.5,3.+.11*max(0.,ahead),abs(rel.y+.6));
      gl_FragColor.rgb+=uLight*beam*vec3(1.,.91,.64)*(.31+gl_FragColor.rgb*.85);
      ${lift>0?`
-     // Snow above the line (city/alpine.js). vColor carries the slope shading the ground was built
-     // with, so the cover is lit the same way the rock under it is instead of going flat white.
+     // Steep ground is bare rock, and snow lies over it above the line (city/alpine.js). Rock first:
+     // snow settles on the face, not under it.
+     ${ROCK_GLSL}
+     // vColor carries the slope shading the ground was built with, so the cover is lit the same way the
+     // rock under it is instead of going flat white.
      ${SNOW_GLSL}
      if(snow>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.93,.955,.99)*vColor,snow);
      ${roadLight}
@@ -558,7 +565,7 @@ export class Third{
   // the ground: the chunk's grid of heights (terrain.js - the very triangles the cars drive on), the tile drawn over it,
   // each point shaded by how it faces the sun (the 2D view's shadows fall toward +x, -y: the sun's in the north-west)
   const n=TERRAIN.cells,N=n+1,c=CHUNK/n,hg=this.seed==null?new Float32Array(N*N):grid(this.seed,b.i,b.j),pos=[],uv=[],cl=[],idx=[]
-  const H=(a,k)=>hg[Math.max(0,Math.min(n,a))*N+Math.max(0,Math.min(n,k))]
+  const H=(a,k)=>hg[Math.max(0,Math.min(n,a))*N+Math.max(0,Math.min(n,k))],gr=[]
   for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
    if(b.aligned){
     const [x,y]=project(b.streetSeed,b.x+k*c,b.y+a*c)
@@ -567,11 +574,12 @@ export class Third{
    uv.push(k/n,1-a/n)
    const sx=(H(a,k+1)-H(a,k-1))/(2*c),sy=(H(a+1,k)-H(a-1,k))/(2*c),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    // (?terrain=debug: steepness tinted - green gentle, yellow 10%, red 20% and up)
+   gr.push(Math.hypot(sx,sy))
    if(DEBUG_T){const q=Math.min(1,Math.hypot(sx,sy)/.2);cl.push(.4+q*1.2,1.4-q*.9,.4)}else cl.push(lit,lit,lit)
   }
   for(let a=0;a<n;a++)for(let k=0;k<n;k++){const i=a*N+k;idx.push(i,i+1,i+N+1,i,i+N+1,i+N)}
   const g=new T.BufferGeometry();g.setIndex(idx)
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(cl,3))
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(cl,3));g.setAttribute('grade',new T.Float32BufferAttribute(gr,1))
   return new T.Mesh(g,this.groundMats?.get(key)||(this.groundMats??=new Map).set(key,this.cutaway(new T.MeshBasicMaterial({map:tex,vertexColors:true}))).get(key))
  }
  // a car's shape, built once per look (model, paint, police or not), then moved about

@@ -2,7 +2,25 @@ import assert from 'node:assert/strict'
 import {ground,height} from '../city/terrain.js'
 import {generate,B} from '../city/world.js'
 import {tile,wanted,landTint,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
-import {snowAt,snowline,timber,LINE,BAND} from '../city/alpine.js'
+import {snowAt,snowline,timber,rockAt,LINE,BAND,STRATA,BARE} from '../city/alpine.js'
+
+// What a quad's colour should be before the slope lighting touches it: the chunk's own ground colour,
+// stripped to rock where it is steep, then snowed where it is high. The same order distance.js uses.
+const SNOWCOL=[.93,.955,.99]
+function expected(seed,i,j,x,y){
+ const h=(u,v)=>height(seed,x+u*SAMPLE,y+v*SAMPLE)
+ const c=[h(0,0),h(1,0),h(0,1),h(1,1)],mid=(c[0]+c[1]+c[2]+c[3])/4
+ if(Math.max(...c)<=0)return {water:true,tint:[0x39,0x96,0xbd].map(v=>v/255),rock:0,snow:0}
+ let tint=[1,3,5].map(k=>parseInt(landTint(seed,i,j).slice(k,k+2),16)/255)
+ const rock=rockAt(Math.hypot((c[0]+c[2]-c[1]-c[3])/(2*SAMPLE),(c[0]+c[1]-c[2]-c[3])/(2*SAMPLE)))
+ if(rock>0){
+  const lum=tint[0]*.33+tint[1]*.5+tint[2]*.17, band=.86+.11*Math.sin(mid*(Math.PI*2/STRATA))
+  tint=tint.map(v=>v+((v+(lum-v)*BARE)*band-v)*rock)
+ }
+ const snow=snowAt(mid,x+SAMPLE/2,y+SAMPLE/2)
+ if(snow>0)tint=tint.map((v,k)=>v+(SNOWCOL[k]-v)*snow)
+ return {water:false,tint,rock,snow}
+}
 
 assert.equal(B%SAMPLE,0,'a chunk must divide into whole samples or tiles will not meet')
 const N=B/SAMPLE, VERTS=N*N*6
@@ -84,9 +102,8 @@ for(const seed of [1,7,413,9001,20260101]){
   // and never brighter or darker than the stated range about the chunk's own colour
   const base=parseInt(landTint(seed,i,j).slice(1,3),16)/255
   for(let v=0;v<VERTS;v++){
-   if(Math.abs(t.color[v*3]-0x39/255)<1e-3&&Math.abs(t.color[v*3+2]-0xbd/255)<1e-3)continue  // a water quad in a shore chunk
-   const px=t.position[v*3],pz=-t.position[v*3+2]
-   if(snowAt(t.position[v*3+1]+SINK,px,pz)>0)continue                                       // and a snowed one
+   const q=Math.floor(v/6),e=expected(seed,i,j,i*B+Math.floor(q/N)*SAMPLE,j*B+(q%N)*SAMPLE)
+   if(e.water||e.rock>0||e.snow>0)continue        // this block is about the slope lighting on plain ground
    assert(t.color[v*3]<=base*1.2+1e-6&&t.color[v*3]>=base*.74-1e-6,
     'shading left the stated range at '+i+','+j+': '+t.color[v*3]+' from '+base)
   }
@@ -129,28 +146,30 @@ for(const seed of [1,7,413,9001,20260101]){
 // The distant land carries the same snow line as the ground you drive on (city/alpine.js), so a white
 // peak on the horizon is still white when you reach it - and nothing below the line is touched.
 {
- let covered=0,bare=0
+ let covered=0,bare=0,rocky=0
  for(const seed of [1,413,9001])for(let i=-16;i<=16;i+=1)for(let j=-10;j<=28;j+=1){
   const t=tile(seed,i,j)
   for(let q=0;q<N*N;q++){
    const a=Math.floor(q/N),b=q%N,x=i*B+a*SAMPLE,y=j*B+b*SAMPLE
    const corners=[[0,0],[1,0],[0,1],[1,1]].map(([u,v])=>height(seed,x+u*SAMPLE,y+v*SAMPLE))
    if(Math.max(...corners)<=0)continue                       // water paints itself
-   const want=snowAt(corners.reduce((p,c)=>p+c)/4,x+SAMPLE/2,y+SAMPLE/2)
-   const base=[1,3,5].map(k=>parseInt(landTint(seed,i,j).slice(k,k+2),16)/255)
-   const mixed=base.map((c,k)=>c+([.93,.955,.99][k]-c)*want)
+   const e=expected(seed,i,j,x,y)
+   const want=e.snow
    const v=q*6,got=[t.color[v*3],t.color[v*3+1],t.color[v*3+2]]
    // Whatever the slope lighting does, it multiplies all three channels by one number in [.74, 1.2] -
-   // so the quad's colour must be the snow-mixed colour of its own zone, times one such number.
-   const k=got.map((c,n)=>c/mixed[n])
+   // so the quad must be its own ground, stripped to rock and snowed exactly as the rule says, times
+   // one such number. Rock strata and snow cover are both checked by this one comparison.
+   const k=got.map((c,n)=>c/e.tint[n])
    const flat=got.some(c=>c>=.999)        // clipped to white on a sunlit cap: the ratio no longer holds
    if(!flat)for(const r of k)assert(Math.abs(r-k[0])<.02&&r>.73&&r<1.21,
-    'a quad '+(corners[0]|0)+' m up at '+x+','+y+' of seed '+seed+' is not '+(want>.5?'snow':'its own ground')+': got '+got+' want '+mixed)
+    'a quad at '+x+','+y+' of seed '+seed+' is not its own ground, rocked and snowed: got '+got+' want '+e.tint)
+   if(e.rock>.9)rocky++
    if(want>.92){covered++;assert(got[0]>.65&&(flat||Math.abs(got[0]/got[2]-.939)<.04),'a summit quad at '+x+','+y+' was left bare: '+got)}
    if(want===0)bare++
   }
  }
  assert(covered>300,'only found '+covered+' snow-covered quads')
+ assert(rocky>200,'only found '+rocky+' quads of bare rock - the cliffs are still grassy')
  assert(bare>covered*40,'the snow line is catching too much of the world: '+covered+' covered to '+bare+' bare')
 }
 console.log('distance: '+checked+' tints pinned to the real world, tiles, sink, water and the ring - ok')
