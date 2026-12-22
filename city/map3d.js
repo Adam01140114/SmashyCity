@@ -27,6 +27,8 @@ export class Map3D{
   this.cones=new T.InstancedMesh(new T.ConeGeometry(.7071,1,4).rotateY(Math.PI/4).translate(0,.5,0),new T.MeshLambertMaterial({flatShading:true}),400);this.cones.frustumCulled=false
   for(let i=0;i<400;i++)this.cones.setColorAt(i,new T.Color(1,1,1));this.cones.count=0;this.scene.add(this.cones)
   this.marks=new T.Group;this.scene.add(this.marks)
+  // reused marker meshes - see render(): nothing is allocated per frame
+  this.pool=[]
  }
  // the area: A metres square round (cx, cy), N x N cells; its painting (the 2D map's drawing, north up) and its blocks
  build(g,maps,cx,cy,A){
@@ -90,13 +92,43 @@ export class Map3D{
   const ty=this.at(maps.cx,maps.cy),el2=.95,P=new T.Vector3(maps.cx,ty,-maps.cy)
   this.cam.position.set(P.x+V*Math.cos(el2)*D,ty+Math.sin(el2)*D,P.z+U*Math.cos(el2)*D);this.cam.lookAt(P)
   this.cam.aspect=W/Hh;this.cam.far=D*6;this.cam.updateProjectionMatrix();this.scene.fog.near=D*1.6;this.scene.fog.far=D*3.2
-  // markers: the crew (arrows), the cops (red), the pins (posts)
-  this.marks.clear()
+  // MARKERS, POOLED. This used to throw every marker away and build new ones each frame - a new Mesh
+  // AND a new MeshBasicMaterial per player and per pin, every frame, none of them ever disposed. A
+  // material is not a cheap object: three.js looks up or compiles a program for each one. With a few
+  // cops and a pin or two that was most of the 32 ms a frame the map was costing while you panned it.
+  //
+  // Now they are kept and reused: take the next one from the pool, set where it is and what colour,
+  // and hide whatever is left over. Nothing is allocated in a steady state.
   const sz=D/60
-  for(const q of g.players||[]){const o=q.car||q.walker;if(!o||q.out)continue;const m=new T.Mesh(this.arrow||(this.arrow=new T.ConeGeometry(.6,1.6,3).rotateX(-Math.PI/2)),new T.MeshBasicMaterial({color:q.down?0xff5442:q.idx===me?0xffdc44:0x6fb7ff}));m.scale.setScalar(sz);m.position.set(o.x,this.at(o.x,o.y)+sz*1.5,-o.y);m.rotation.y=-o.a+Math.PI;this.marks.add(m)}
-  for(const a of g.traffic?.cops||[]){const m=new T.Mesh(this.dot||(this.dot=new T.SphereGeometry(.5,8,6)),this.red||(this.red=new T.MeshBasicMaterial({color:0xff3642})));m.scale.setScalar(sz*.8);m.position.set(a.x,this.at(a.x,a.y)+sz,-a.y);this.marks.add(m)}
-  for(const p of nav.pins){const h=sz*8,m=new T.Mesh(this.post||(this.post=new T.CylinderGeometry(.15,.15,1,6).translate(0,.5,0)),new T.MeshBasicMaterial({color:p.col}));m.scale.set(sz,h,sz);m.position.set(p.x,this.at(p.x,p.y),-p.y);this.marks.add(m)
-   const top=new T.Mesh(this.dot||(this.dot=new T.SphereGeometry(.5,8,6)),new T.MeshBasicMaterial({color:p.col}));top.scale.setScalar(sz*1.6);top.position.set(p.x,this.at(p.x,p.y)+h,-p.y);this.marks.add(top)}
+  let used=0
+  const take=(geo,col)=>{
+   let m=this.pool[used]
+   if(!m){m=this.pool[used]={mesh:new T.Mesh(geo,new T.MeshBasicMaterial({color:col}))};this.marks.add(m.mesh)}
+   if(m.mesh.geometry!==geo)m.mesh.geometry=geo
+   if(m.mesh.material.color.getHex()!==col)m.mesh.material.color.setHex(col)
+   m.mesh.visible=true;m.mesh.rotation.set(0,0,0);used++
+   return m.mesh
+  }
+  const arrow=this.arrow||(this.arrow=new T.ConeGeometry(.6,1.6,3).rotateX(-Math.PI/2))
+  const dot=this.dot||(this.dot=new T.SphereGeometry(.5,8,6))
+  const post=this.post||(this.post=new T.CylinderGeometry(.15,.15,1,6).translate(0,.5,0))
+  for(const q of g.players||[]){
+   const o=q.car||q.walker;if(!o||q.out)continue
+   const m=take(arrow,q.down?0xff5442:q.idx===me?0xffdc44:0x6fb7ff)
+   m.scale.setScalar(sz);m.position.set(o.x,this.at(o.x,o.y)+sz*1.5,-o.y);m.rotation.y=-o.a+Math.PI
+  }
+  for(const a of g.traffic?.cops||[]){
+   const m=take(dot,0xff3642)
+   m.scale.setScalar(sz*.8);m.position.set(a.x,this.at(a.x,a.y)+sz,-a.y)
+  }
+  for(const p of nav.pins){
+   const h=sz*8,col=typeof p.col==='string'?parseInt(p.col.slice(1),16):p.col
+   const m=take(post,col)
+   m.scale.set(sz,h,sz);m.position.set(p.x,this.at(p.x,p.y),-p.y)
+   const top=take(dot,col)
+   top.scale.setScalar(sz*1.6);top.position.set(p.x,this.at(p.x,p.y)+h,-p.y)
+  }
+  for(let k=used;k<this.pool.length;k++)this.pool[k].mesh.visible=false
   this.gl.render(this.scene,this.cam)
  }
  // the world point under a pixel of the map (for a tap): where the ray meets the ground

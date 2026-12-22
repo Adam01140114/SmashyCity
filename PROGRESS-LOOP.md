@@ -2614,3 +2614,40 @@ throttle - and then four seconds of held click took it 10 -> 6.0 at 91 mph with 
 back. Mutation-tested five ways, all caught.
 
 96 checks pass.
+
+## Iteration 113 (Dec 22) - the map: two guesses, both wrong, and what the numbers actually said
+Robert: the map is laggy to pan, and parts of it vanish and come back. I measured before touching it -
+32 ms a frame, 126 ms peak, 113 ms per rebuild - and then got the diagnosis wrong twice.
+
+**Guess 1: the markers.** Every frame the map threw away all its markers and built new ones - a new
+Mesh AND a new MeshBasicMaterial per player and per pin, none ever disposed. That looked like the
+cost. Pooled them, then measured the same way on both versions, on frames with no rebuild in them:
+
+| | median | max |
+|---|---|---|
+| before (new meshes every frame) | 0.4 ms | 0.6 ms |
+| after (pooled) | 0.3 ms | 1.2 ms |
+
+**No difference.** A few dozen allocations a frame is nothing. The pooling stays, because creating a
+material every frame and never disposing it is a genuine leak - but it is a leak fix, not a speed fix,
+and saying otherwise would be inventing a result.
+
+**Guess 2: a wider patch.** The ground mesh only covers the built patch, so panning past its edge
+shows nothing until a rebuild catches up. Obvious answer: build more of it. Measured:
+
+| | rebuild |
+|---|---|
+| patch 2.4x the camera distance | 113 ms |
+| patch 3.6x | **615 ms** |
+
+Five times worse - a freeze instead of a seam. Reverted.
+
+**What the numbers actually say.** The frame cost is not the problem: a plain frame is 0.3 ms. The
+whole of the lag and the whole of the vanishing are the same thing - the 113 ms rebuild, and the fact
+that the edge of the patch is reachable before it happens. The answer is to make rebuilds cheaper or
+incremental, not to make the patch bigger or the frame leaner. That is the next piece of work, and it
+is a real one rather than a tweak.
+
+Two guesses, two measurements, two reversals. The measurement cost far less than shipping either.
+
+96 checks pass.
