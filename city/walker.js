@@ -52,6 +52,7 @@ export function step(g,w,cmd,h){
  else if(w.moving)w.a=Math.atan2(mx,my)
  // facing: where you aim if you are aiming, else where you run
  w.aim=cmd.aim!=null?cmd.aim:w.a
+ w.lift=cmd.lift!=null?cmd.lift:0
  if(cmd.aim!=null&&!w.moving)w.a=cmd.aim
  w.phase+=h*Math.hypot(w.vx,w.vy)*1.6
  // One jump per press. The duck keeps the higher leap.
@@ -117,29 +118,57 @@ export function step(g,w,cmd,h){
  // the Acorn Blaster
  if(cmd.fire&&w.cool<=0&&!w.down&&!w.swim){
   w.cool=SHOT
-  for(let gun=0;gun<w.perk.guns;gun++)shoot(g,w,w.aim+(gun?.06:0)+(w.perk.guns>1?-.03:0),gun)
+  for(let gun=0;gun<w.perk.guns;gun++)shoot(g,w,w.aim+(gun?.06:0)+(w.perk.guns>1?-.03:0),gun,w.lift||0)
  }
 }
 // one shot: along the aim from the gun, to the first car, thing or wall it meets
-export function shoot(g,w,aim,gun=0){
- const sx=Math.sin(aim),sy=Math.cos(aim),side=gun?-1:1
- const x0=w.x+sx*.7+sy*.25*side,y0=w.y+sy*.7-sx*.25*side
+export function shoot(g,w,aim,gun=0,lift=0){
+ // A shot goes where the CROSSHAIR points, up as well as along. `aim` is only a compass direction; the
+ // camera's pitch used to be thrown away here, so every bullet left flat and a police helicopter
+ // directly overhead was literally unhittable - you could put the crosshair dead on it and the shot
+ // would leave horizontally.
+ //
+ // The lift is clamped: looking straight down should not put a bullet through your own feet.
+ const up=Math.max(-.9,Math.min(1.35,lift))
+ const ch=Math.cos(up),sh=Math.sin(up)
+ const sx=Math.sin(aim)*ch,sy=Math.cos(aim)*ch,side=gun?-1:1
+ const x0=w.x+sx*.7+Math.cos(aim)*.25*side,y0=w.y+sy*.7-Math.sin(aim)*.25*side
+ const z0=(w.z||0)+1.05
  let best=RANGE,hit=null,kind=''
  for(let a of g.cars){
   if(a.who==='player'&&!a.parked)continue
-  const dx=a.x-x0,dy=a.y-y0,along=dx*sx+dy*sy
+  const dx=a.x-x0,dy=a.y-y0,dz=(a.z||0)+ (a.who==='air'?1.6:.6) - z0
+  // how far along the shot this thing lies, and how far off the line it sits - in THREE dimensions, so
+  // something above you is found by looking up at it rather than ignored
+  const along=dx*sx+dy*sy+dz*sh
   if(along<0||along>best)continue
-  const off=Math.abs(dx*sy-dy*sx);if(off<a.p.w*.55+.3&&Math.abs(a.z-w.z)<2.5){best=along;hit=a;kind='car'}
+  const ox=dx-sx*along, oy=dy-sy*along, oz=dz-sh*along
+  const off=Math.hypot(ox,oy,oz)
+  // an aircraft is a big target and a long way off, so it gets a little help; a car on the road does not
+  const room=a.who==='air'?Math.max(a.p.w*.9,4):a.p.w*.55+.3
+  if(off<room){best=along;hit=a;kind='car'}
  }
  // (the police on foot: foot.js)
  {const [b,f]=shotFoot(g,x0,y0,sx,sy,w.z,best);if(f){best=b;hit=f;kind='foot'}}
+ // walls and things, now walked in three dimensions as well: a shot angled up over a fence clears it
+ // instead of stopping dead against it, which is what you expect when you are aiming over something.
  for(let d=1;d<best;d+=.6){
-  const x=x0+sx*d,y=y0+sy*d
-  const o=g.world.near(x,y,.8).find(o=>o.block&&o.type!=='ramp'&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(y-o.y)<o.l/2+.15&&o.h>w.z+.6&&(o.z0||0)<w.z+1.6)
+  const x=x0+sx*d,y=y0+sy*d,z=z0+sh*d
+  const o=g.world.near(x,y,.8).find(o=>o.block&&o.type!=='ramp'&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(y-o.y)<o.l/2+.15&&(o.z0||0)+o.h>z&&(o.z0||0)<z)
   if(o){best=d;hit=o;kind='thing';break}
  }
- const x1=x0+sx*best,y1=y0+sy*best
- g.fx.push({x:x0,y:y0,z:1.05,x1,y1,tracer:true,age:0,dur:.09,col:'#fff2a8'})
+ const x1=x0+sx*best,y1=y0+sy*best,z1=z0+sh*best
+ // THE SHOT ITSELF. It used to be one thin line and nothing else, which is why it read as cheap.
+ // Now: a bright core with a wider warm halo behind it, a muzzle flash at the barrel, and sparks and
+ // smoke thrown out of the ejection port - the things you actually see when a rifle goes off.
+ g.fx.push({x:x0,y:y0,z:z0,x1,y1,z1,tracer:true,air:true,age:0,dur:.055,col:'#ffffff',wide:true})
+ g.fx.push({x:x0,y:y0,z:z0,x1,y1,z1,tracer:true,air:true,age:0,dur:.11,col:'#ffd27a'})
+ // the flash: a short, fat stub of light right at the muzzle
+ g.fx.push({x:x0,y:y0,z:z0,x1:x0+sx*1.5,y1:y0+sy*1.5,z1:z0+sh*1.5,tracer:true,air:true,age:0,dur:.045,col:'#fff6d0',wide:true})
+ // sparks out of the barrel and the port, and a wisp of smoke after them
+ for(let k=0;k<4;k++)g.spray(x0+sx*.5+(Math.random()-.5)*.3,y0+sy*.5+(Math.random()-.5)*.3,
+  Math.random()<.5?'#ffd24a':'#ff8a2a',1,.1,false,z0+sh*.5)
+ if(Math.random()<.5)g.spray(x0+sx*.3,y0+sy*.3,'#b9b4ac',1,.3,true,z0+.1)
  g.emit('shot',{who:w})
  scareDogs(g,x1,y1,w.z)
  if(kind==='foot'){hurtFoot(g,hit);g.spray(x1,y1,'#ffcb3c',4,.12)}

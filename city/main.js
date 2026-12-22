@@ -1138,7 +1138,7 @@ function control(i,split,pi=i){
   }
   const sprint=sprintOn[pi]||any(K.sprint)||(i===0&&runKey&&keys.has('KeyW'))
   if(!running&&(Math.abs(f)>.12||Math.abs(r)>.12||hand)){init();launch()}
-  return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
+  return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,lift:LK.pitch,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
  if(i===0){runKey=false;lastForward=-Infinity;jumpUntil=0}
  sprintOn[pi]=false

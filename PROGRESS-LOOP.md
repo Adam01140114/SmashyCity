@@ -2682,3 +2682,32 @@ colours and nine of them survive. It counts the colours of the growing things no
 five ways, all caught.
 
 97 checks pass.
+
+## Iteration 115 (Dec 22) - you can shoot upward now, and a shot looks like a shot
+Robert: "no matter what i do i cant shoot the police helicopter right above me, im aiming my cross hair
+right at it and yet the bullets dont go there."
+
+**He could not, and no amount of aiming would ever have worked.** `aim` is a COMPASS DIRECTION and
+nothing else. The camera's pitch - where the crosshair actually points - was worked out, drawn on
+screen, and then **thrown away before the shot was fired**. Every bullet in the game left horizontally.
+On top of that the shot only considered targets within 2.5 m of the shooter's own height, so a
+helicopter at fourteen metres was not even a candidate to be hit.
+
+Proved both ways in a live test rather than by reading the code: a flat shot at a helicopter 14 m
+overhead leaves it on 100 hp; aimed at it (84 degrees up) it takes 12.6. A shot aimed at the sky no
+longer hits a car at your feet, and walls are walked in 3D too, so aiming over a fence clears it
+instead of stopping dead against it.
+
+**And the look of it.** "it looks cheap cause its just a straight line coming out" - it was one thin
+pale line, because the renderer read neither the colour nor the width of a tracer: a rifle shot, a
+cannon round and a muzzle flash were drawn identically. Now a shot is a white core, a warm halo behind
+it, a short fat muzzle flash at the barrel, sparks thrown out of the port and a wisp of smoke. The
+renderer reads `col` and `wide`, with materials kept per colour rather than made per tracer.
+
+**A mutation I could not catch, and what it taught me.** "An aircraft gets a bigger target box" at
+2.6 m was barely wider than the 2.17 a helicopter's own width already gave it - deleting it changed
+nothing measurable. A difference too small to measure is a difference too small to FEEL, so the
+allowance is 4 m now: about five degrees of aim at thirty metres, which is what tracking a moving
+helicopter by eye is actually worth. Then the mutation failed properly.
+
+Mutation-tested six ways, all caught. 98 checks pass.

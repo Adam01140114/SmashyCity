@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'fs'
+
+// Robert: "no matter what i do i cant shoot the police helicopter right above me, im aiming my cross
+// hair right at it and yet the bullets dont go there."
+//
+// He could not, and no amount of aiming would have helped. `aim` is a COMPASS DIRECTION and nothing
+// more: the camera's pitch - where the crosshair actually points - was computed, drawn on screen, and
+// then thrown away before the shot was fired. Every bullet left horizontally. On top of that the shot
+// only considered targets within 2.5 m of the shooter's own height, so a helicopter at fourteen metres
+// was not even a candidate.
+//
+// And: "it looks cheap cause its just a straight line coming out" - one thin pale line, because the
+// renderer read neither the colour nor the width of a tracer.
+const walker=readFileSync('city/walker.js','utf8')
+const main=readFileSync('city/main.js','utf8')
+const game=readFileSync('city/game.js','utf8')
+const third=readFileSync('city/third.js','utf8')
+const fail=m=>{console.error('FAIL: '+m);process.exit(1)}
+
+// --- the pitch has to survive the whole way to the shot -------------------------------------------------
+if(!/lift:LK\.pitch/.test(main))
+ fail('the camera pitch is not put into the command, so the shot cannot know you are looking up')
+if(!/lift:num\(c\.lift\)/.test(game))
+ fail('game.js drops `lift` from the command whitelist - the aim would be wired end to end and still '
+  +'fire flat, which is the same trap `boost` fell into')
+if(!/w\.lift=cmd\.lift/.test(walker))fail('the walker never reads the lift')
+if(!/shoot\(g,w,[\s\S]{0,60}gun,w\.lift\|\|0\)/.test(walker))fail('the lift is not passed to shoot()')
+if(!/export function shoot\(g,w,aim,gun=0,lift=0\)/.test(walker))fail('shoot() does not take a lift')
+
+// --- the shot must actually leave at an angle --------------------------------------------------------------
+const body=walker.slice(walker.indexOf('export function shoot('),walker.indexOf('g.emit(\'shot\''))
+if(!/const ch=Math\.cos\(up\),sh=Math\.sin\(up\)/.test(body))
+ fail('the lift is taken and never turned into a direction')
+if(!/const sx=Math\.sin\(aim\)\*ch/.test(body))
+ fail('the horizontal part of the shot is not scaled by the pitch, so aiming up would not shorten the reach')
+if(!/dz=\(a\.z\|\|0\)/.test(body))fail('targets are still compared without their height')
+if(/Math\.abs\(a\.z-w\.z\)<2\.5/.test(body))
+ fail('the shot still ignores anything more than 2.5 m above the shooter - a helicopter at 14 m cannot be hit')
+if(!/a\.who==='air'/.test(body))fail('nothing treats an aircraft as a target worth hitting')
+if(!/Math\.max\(-\.9,Math\.min\(1\.35,lift\)\)/.test(body))
+ fail('the lift is unclamped - looking straight down would put a bullet through your own feet')
+
+// --- the walls have to be walked in 3D too, or a shot over a fence stops dead against it -------------------
+if(!/const x=x0\+sx\*d,y=y0\+sy\*d,z=z0\+sh\*d/.test(walker))
+ fail('the wall march ignores height, so a shot aimed over a fence still stops at it')
+
+// --- and the shot has to look like a shot --------------------------------------------------------------------
+for(const [re,what] of [
+ [/wide:true/,'a wider core'],
+ [/muzzle|flash/i,'a muzzle flash'],
+ [/'#ffd24a':'#ff8a2a'/,'sparks out of the barrel'],
+]) if(!re.test(walker))fail('the shot has no '+what)
+const flashes=(walker.match(/g\.fx\.push\(\{x:x0,y:y0,z:z0/g)||[]).length
+if(flashes<3)fail('only '+flashes+' piece(s) of the shot are drawn: a core, a halo and a muzzle flash is three')
+
+// --- the renderer has to honour what the shot asks for ----------------------------------------------------------
+if(!/const key=f\.col\|\|'#fff2a8'/.test(third))
+ fail('tracers are all drawn in one colour again, so a muzzle flash looks like a bullet')
+if(!/const fat=f\.wide\?/.test(third))fail('tracers are all drawn at one width')
+if(/if\(f\.tracer&&nt<80\)/.test(third))
+ fail('the tracer pool is still 80 - a shot is three tracers now and a burst would run out mid-air')
+
+// --- and the thing itself: can a shot reach a helicopter overhead? -----------------------------------------
+// Everything above reads the source. This fires a real shot at a real helicopter, which is the only
+// claim that actually matters.
+class Shape {scale(){}}
+globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
+ Color:class{convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
+const {Getaway}=await import('../city/game.js')
+const {shoot}=await import('../city/walker.js')
+const g=new Getaway(()=>{},{seed:413,mode:'Cruise'})
+g.world.stream(0,0)
+const me=g.players[0].walker||{x:0,y:0,z:0,a:0,perk:{guns:1},hp:100}
+const heli={x:me.x+1,y:me.y+1,z:14,a:0,who:'air',hp:100,p:{w:3.4,l:9,cls:'heli'}}
+g.cars.push(heli)
+const aim=Math.atan2(heli.x-me.x,heli.y-me.y)
+const up=Math.atan2(heli.z-(me.z||0)-1.05,Math.hypot(heli.x-me.x,heli.y-me.y))
+shoot(g,me,aim,0,0)
+const flat=heli.hp
+if(flat<100)fail('a flat shot hit a helicopter 14 m overhead - this test is not testing what it thinks')
+shoot(g,me,aim,0,up)
+if(!(heli.hp<flat))fail('aiming the crosshair straight at a helicopter 14 m overhead ('+(up*57.3).toFixed(0)
+ +' degrees up) still does not hit it - which is exactly what Robert reported')
+const damage=(flat-heli.hp).toFixed(1)
+
+// A helicopter is normally not overhead but away across the city, and it is a moving target you are
+// tracking by eye. Aim that is a degree or two off has to still connect, or shooting one down is a
+// matter of luck - which is why an aircraft gets a more generous target box than a car on the road.
+const far={x:me.x+26,y:me.y+14,z:16,a:0,who:'air',hp:100,p:{w:3.4,l:9,cls:'heli'}}
+g.cars.push(far)
+const fAim=Math.atan2(far.x-me.x,far.y-me.y)
+const fUp=Math.atan2(far.z-(me.z||0)-1.05,Math.hypot(far.x-me.x,far.y-me.y))
+shoot(g,me,fAim+0.075,0,fUp+0.05)       // about five degrees off, which a car's box would not forgive
+if(far.hp>=100)fail('a helicopter 30 m away, aimed at within five degrees, was missed entirely - an '
+ +'aircraft needs a more generous target box than a car, or hitting one is luck')
+
+// and a shot aimed at the sky must not hit a car at your feet
+const car={x:me.x+3,y:me.y,z:0,a:0,who:'traffic',hp:100,p:{w:1.8,l:4.4,cls:'car'}}
+g.cars.push(car)
+shoot(g,me,Math.atan2(car.x-me.x,car.y-me.y),0,1.2)
+if(car.hp<100)fail('a shot aimed 69 degrees up still hit a car on the ground 3 m away')
+
+console.log('shooting: a helicopter 14 m up takes '+damage+' damage when aimed at and nothing when aimed '
+ +'flat; a shot aimed at the sky misses a car at your feet · the crosshair pitch reaches the shot through the whitelist, the shot leaves at '
+ +'an angle and tests targets in 3D with aircraft as targets, walls are walked in 3D, and the shot is '
+ +flashes+' pieces with sparks and a flash · the renderer reads colour and width')

@@ -1055,10 +1055,16 @@ void main(){
   for(let i=nl;i<this.loosePool.length;i++)this.loosePool[i].visible=false
   // (kept and reused, not made new every frame: a gunfight is a lot of them)
   this.pool??=[];this.va??=new T.Vector3;this.vb??=new T.Vector3;let nt=0
-  for(const f of g.fx)if(f.tracer&&nt<80){
+  for(const f of g.fx)if(f.tracer&&nt<120){
    const a=this.va.set(f.x,this.gnd(f.x,f.y)+(f.air?f.z:1.25),-f.y),b=this.vb.set(f.x1,this.gnd(f.x1,f.y1)+(f.air?f.z1:1.25),-f.y1)
    let m=this.pool[nt];if(!m){m=this.pool[nt]=new T.Mesh(this.shotGeo,this.shotMat);this.tracers.add(m)}
-   m.visible=true;m.position.copy(a).add(b).multiplyScalar(.5);m.scale.set(1,1,a.distanceTo(b));m.lookAt(b);nt++
+   const key=f.col||'#fff2a8'
+   const bank=this.shotMats||(this.shotMats=new Map())
+   let mm=bank.get(key)
+   if(!mm){mm=new T.MeshBasicMaterial({color:new T.Color(key).convertSRGBToLinear()});bank.set(key,mm)}
+   if(m.material!==mm)m.material=mm
+   const fat=f.wide?2.8:1
+   m.visible=true;m.position.copy(a).add(b).multiplyScalar(.5);m.scale.set(fat,fat,a.distanceTo(b));m.lookAt(b);nt++
   }
   for(let i=nt;i<this.pool.length;i++)this.pool[i].visible=false
   let nb=0
