@@ -654,3 +654,17 @@ headlights on the road, lamps through the trees. Nothing broken, nothing out of 
 A note for whoever reads this next: after a long run of additions, the useful closing move is not another
 addition. Two of the last four iterations found real bugs (a fence inside a barn, a call banner that would not
 clear) and neither was found by building something new.
+
+## Iteration 33 (Dec 21) - the birds you see are the birds you hear
+The flocks went up two iterations ago at fixed offsets round the camera: three shapes that followed you
+everywhere, over a wood or a city or a lava field alike. wildlife.js already knew what lives where and when it is
+awake, so the sky now asks it. `flying(zone,hour)` returns the kinds that are both at home here and awake now,
+and only the two that fly in flocks - a cricket is not a thing you watch wheeling over a wood. A wood gets birds,
+the bay gets gulls (paler and lower), a city gets an empty sky, and so does everywhere after dark.
+
+Checked in the running game: Old town at noon, nothing aloft, no flocks drawn. Sunset Strip at eleven at night,
+the same. Open country at noon, birds.
+
+And that check turned up a judgement error of my own: a **volcano** was getting songbirds, because an unnamed
+region falls back on open country and the volcanic zones had never been named. They are listed as silent now, the
+way the city blocks are - lava fields with a dawn chorus is worse than lava fields with nothing.

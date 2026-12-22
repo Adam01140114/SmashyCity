@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {calls,living,awake,carry,wild,hash,KINDS} from '../city/wildlife.js'
+import {calls,living,awake,carry,wild,hash,flying,KINDS} from '../city/wildlife.js'
 
 const HOURS=[0,3,5,6,8,11,14,17,19,21,23]
 const WOODS='Pine forest', COAST='Bluewater Bay', DESERT='Dune sea', CITY='Downtown'
@@ -100,10 +100,36 @@ for(const z of [WOODS,COAST,DESERT])for(const h of [6,14,22])for(const b of [0,3
  for(let b=0;b<600;b++)heard+=wild(WOODS,6,b,note,0,null)
  assert(heard>20&&played===heard,'wild() did not play what calls() said: '+played+' of '+heard)
 }
+// The flocks you can see are the birds you can hear: same regions, same waking hours, and only the two
+// that fly in flocks - a cricket is not a thing you watch wheeling over a wood.
+{
+ assert.deepEqual(flying(WOODS,8),['bird'],'no birds over a wood in the morning')
+ assert.deepEqual(flying(COAST,10),['gull'],'no gulls over the bay at ten')
+ for(let h=0;h<24;h++)assert.equal(flying(CITY,h).length,0,'something was wheeling over Downtown at '+h+'h')
+ for(const h of [0,1,2,3,23])for(const z of [WOODS,COAST,DESERT])
+  assert.equal(flying(z,h).length,0,z+' has birds in the air at '+h+'h')
+ // nothing that does not fly in flocks ever shows up
+ for(const z of [WOODS,COAST,DESERT,'The Heights','Glasswater Falls','Vermilion Narrows'])for(let h=0;h<24;h++)
+  for(const k of flying(z,h)){
+   assert(['bird','gull'].includes(k),'a '+k+' is being drawn wheeling over '+z)
+   assert(awake(k,h)>.3,'a '+k+' is in the air over '+z+' at '+h+'h while its own sound says it is asleep')
+   assert(living(z).includes(k),'a '+k+' is in the air over '+z+', which is not its home')
+  }
+ // an unnamed place gets open country in the air as well as in the ear
+ assert.deepEqual(flying('Somewhere Nobody Named',9),flying('a different unnamed place',9))
+ assert(flying('Somewhere Nobody Named',9).length>0,'unnamed country has an empty sky')
+}
+// horizon.js shows them from that, rather than three shapes that follow you everywhere.
+{
+ const h=await readFile(new URL('../city/horizon.js',import.meta.url),'utf8')
+ assert(/import \{flying\}/.test(h),'horizon.js no longer asks what is in the air here')
+ assert(/this\.aloft=flying\(/.test(h),'the flocks are not being told where they are')
+ assert(/f\.visible=[^\n]*kind/.test(h),'a flock is shown without checking anything is up there')
+}
 // main.js plays them from the beat loop, whatever the radio is doing.
 {
  const main=await readFile(new URL('../city/main.js',import.meta.url),'utf8')
  const beat=main.slice(main.indexOf('if(beat!==Math.floor(t*4)){'),main.indexOf('const on=playing'))
  assert(/wild\(/.test(beat),'the voices are no longer played from the beat loop, or play only with the radio off')
 }
-console.log('wildlife: '+KINDS.length+' voices over a whole day, deterministic, quiet in tunnels - ok')
+console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that match them, quiet in tunnels - ok')

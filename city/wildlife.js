@@ -35,7 +35,8 @@ const HOME={
  'Bluewater Bay':['gull'], 'Breakwater':['gull'], 'Port Luma':['gull'], 'Heron Summit':['gull','bird'],
  'Dry lake':['cicada'], 'Vermilion Narrows':['cicada','owl'], 'Dune sea':['cicada'],
  'Starfall Basin':['cricket'], 'Windward Downs':['bird','cricket'], 'Cedar Pass':['bird','owl'],
- 'Downtown':[], 'Freight yards':[], 'Old town':[], 'Sunset Strip':[], 'West End':[]
+ 'Downtown':[], 'Freight yards':[], 'Old town':[], 'Sunset Strip':[], 'West End':[],
+ 'Volcano':[], 'Lava fields':[], 'Lava river':[], 'Ash plains':[], 'Obsidian field':[]
 }
 const OPEN=['bird','cricket']
 
@@ -81,6 +82,15 @@ export function calls(zone,hour,beat,seed=0){
  }
  return out
 }
+// What is actually in the air here, for the flocks you can see (city/horizon.js). The same regions and
+// the same waking hours as the sound, so you see them when you hear them and the sky is empty over a
+// city at any hour and over anywhere at night. Only the two that fly in flocks count: a cricket is not
+// a thing you watch wheeling over a wood.
+const FLYING=['bird','gull']
+export function flying(zone,hour){
+ return living(zone).filter(k=>FLYING.includes(k)&&awake(k,hour)>.3)
+}
+
 // Nothing calls from inside a tunnel or over the noise of your own engine at speed, and the sound is
 // the place's, not the car's - so it fades out as you go faster rather than being pinned to the wheels.
 export const carry=(speed,cover)=>cover?0:Math.max(0,1-Math.max(0,speed||0)/26)

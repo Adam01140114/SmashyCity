@@ -3,6 +3,7 @@
 import {zone,landmark,mod} from './world.js'
 import {height} from './terrain.js'
 import {tile,wanted,skyline as ridgeTops,treesIn,SAMPLE,NEAR,FAR} from './distance.js'
+import {flying} from './wildlife.js'
 import {mix} from './region.js'
 import {sunlight} from './finish.js'
 const T=window.THREE
@@ -231,6 +232,9 @@ export class Horizon{
   // Performance mode keeps a horizon, just a nearer one: the land is what makes an open view worth
   // looking at, so it is shortened rather than dropped.
   this.ground(seed,cx,cy,chunks,this.far??FAR)
+  // What is in the air over this particular place (wildlife.js), so the flocks are the same birds the
+  // ears are hearing rather than three shapes that follow you everywhere.
+  this.aloft=flying(world?.at(cx,cy)?.zone,this.hour??13)
   const I=Math.floor(cx/48),J=Math.floor(cy/48)
   const look=cam.getWorldDirection(this.look)
   let count=0
@@ -301,11 +305,19 @@ export class Horizon{
   clouds.rotation.y=u.clock.value*.0038
   // The flocks turn, and go home at dusk: nothing is up there at night, which is the cheapest way to
   // make the daytime sky mean something.
-  for(const f of this.sky.userData.flocks||[]){
+  this.hour=st.hour
+  const aloft=this.aloft||[]
+  this.sky.userData.flocks?.forEach((f,i)=>{
    f.rotation.y=u.clock.value*f.userData.spin
-   f.visible=n<.35
-   f.material.color.setRGB(1-n*.9,1-n*.9-gold*.2,1-n*.85-gold*.3)
-  }
+   // one flock per kind that is actually up here, so a wood gets birds, the bay gets gulls, the city
+   // gets an empty sky, and everywhere is empty after dark
+   const kind=aloft[i%Math.max(1,aloft.length)]
+   f.visible=n<.35&&!!kind&&i<aloft.length+1
+   if(!f.visible)return
+   const pale=kind==='gull'
+   f.material.color.setRGB((pale?.92:1)-n*.9,(pale?.93:1)-n*.9-gold*.2,(pale?.96:1)-n*.85-gold*.3)
+   f.position.y=pale?74+i*12:128+i*22
+  })
   clouds.material.color.setRGB(1-n*.91,1-n*.88-gold*.31,1-n*.78-gold*.46).multiplyScalar(1-cover*.62)
   for(let i=1;i<=2;i++)this.sky.children[i].material.color.setRGB(1,1-gold*.24,1-gold*.12).multiplyScalar(1-n*.65-cover*.23)
   // Far enough to carry the coarse land (distance.js FAR) rather than washing it out well short of
