@@ -117,6 +117,8 @@ export function skyScene(s,g,p){
  }
 }
 
+// what counts as a tree for the birds: every wooded thing the world plants, across 25 zones
+const TREEISH=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
 export function eventArt(s,g,b,n,G){
  const t=g.t,x=b.x+24,y=b.y
  if(b.zone==='Rail line'){
@@ -294,6 +296,46 @@ export function eventArt(s,g,b,n,G){
  // Every boat asks the world whether it is actually on water before it draws, because the bay is a
  // coastline: the same chunk holds promenade, sand and sea, and a yacht sitting on the car park would
  // be the one thing worse than an empty bay.
+ // BIRDS OFF THE TREES. Nothing in this world reacts to YOU except the traffic and the people on the
+ // pavement - you can drive through a forest at a hundred and it takes no notice. Trees are in 25
+ // zones, so this one thing is worth more than any single zone's worth of life.
+ //
+ // Stateless, which is what makes it work at all: a drawn feature is a pure function of the time and
+ // the chunk, with nowhere to remember that a bird was startled. So alarm is read straight off the
+ // DISTANCE - the closer you are, the higher they are - and driving at a stand of trees sends them up
+ // ahead of you. Drive away and they settle again, which is also what birds do.
+ {
+  const me=g.p
+  let ti=-1
+  if(me&&!s.sky?.reduce&&b.items)for(let k=0;k<b.items.length;k++){
+   const o=b.items[k]
+   if(!TREEISH.test(o.type||'')||o.gone)continue
+   ti++
+   if((ti+n)%3)continue                                  // one tree in three, or the sky is all birds
+   const d=Math.hypot(o.x-me.x,o.y-me.y)
+   if(d>44)continue                                      // nothing drawn until you are near enough to see
+   const alarm=Math.max(0,Math.min(1,(32-d)/26))
+   const top=(o.z||0)+(o.h||6)*.82
+   const away=Math.atan2(o.x-me.x,o.y-me.y)
+   for(let i=0;i<3;i++){
+    const ph=((k*7+i*13)%10)/10
+    const lift=alarm*(5.2+ph*3.4)
+    // they break away from you, and fan out as they climb
+    const out=alarm*(2.4+ph*3.8)
+    const sw=(ph-.5)*2.4*(1+alarm*2.2)
+    const x=o.x+Math.sin(away)*out+Math.cos(away)*sw
+    const y=o.y+Math.cos(away)*out-Math.sin(away)*sw
+    const z=top+lift+(alarm?Math.sin(t*9+ph*6)*.3:0)
+    s.box(x,y,z,.26,.34,.18,0x3b3a42,0)                  // the body
+    // wings: only once they are up, beating fast, one up while the other is down
+    if(alarm>.06){
+     const beat=Math.sin(t*17+ph*7)*.26
+     s.box(x,y+.34,z+beat,.5,.2,.07,0x4a4852,0)
+     s.box(x,y-.34,z-beat,.5,.2,.07,0x4a4852,0)
+    }
+   }
+  }
+ }
  // DOLPHINS. The Sound is the biggest zone in the world - 357 chunks in a sweep of it - and the one
  // with nothing of its own at all. You drive the coast road beside it for minutes at a time looking at
  // flat blue. A pod arcing out of the water is the reason to look left.

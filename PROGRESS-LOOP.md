@@ -2532,3 +2532,37 @@ curved body in all 31, 1221 splashes, 1.2 m from the water to the top of a leap.
 player fills the frame and the pods are out on the water.
 
 92 checks pass.
+
+## Iteration 110 (Dec 22) - a laptop is not a phone, and birds off the trees
+**Robert's bug first.** "how come im playing on my laptop and yet the car still moves forward on its
+own? i thought we said that was for mobile only". He was right, and the auto-throttle gate I added was
+not the problem - the TOUCH TEST under it was:
+
+    matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
+
+The second half is true on **any** laptop with a digitiser, and it was an OR, so one touchscreen was
+enough to convince the game it was a phone: on-screen controls, auto-throttle and all.
+
+A touch-FIRST device is the one whose PRIMARY pointer is coarse and where nothing can hover. A finger
+cannot hover; a trackpad can. A touchscreen laptop reports fine+hover for its primary pointer even
+though `maxTouchPoints` is 5. Both conditions now, not either. Checked in the browser both ways: a
+phone emulation still reports touch (coarse, no hover, 5 points), and the laptop-with-touchscreen case
+flips from true to false - which is exactly Robert's machine.
+
+**And birds off the trees.** Nothing in this world reacted to YOU except traffic and people on the
+pavement; you could drive through a forest at a hundred and it took no notice. Trees are in **25
+zones**, so this is worth more than any single zone's life.
+
+It is stateless, which is what makes it possible at all: a drawn feature is a pure function of the time
+and the chunk, with nowhere to remember that a bird was startled. So alarm is read straight off the
+DISTANCE - closer means higher - and driving at a stand of trees sends them up ahead of you. Measured:
+7.0 m at 60 m away, 15.1 m when you are on top of them, 8.1 m of climb.
+
+**Two things worth writing down:**
+- The first version picked trees by ITEM index (`(k+n)%6`), and a stand of six pines among ten items
+  can easily have no index that satisfies it: whole woods got no birds while dense chunks got plenty.
+  Counting TREES fixes it. Found by printing the indices, not by reasoning.
+- `s.sky` and `b.items` are not guaranteed: `progression.mjs` calls `eventArt` with neither, and a hard
+  read threw. Every other feature in this file happens to run after them.
+
+94 checks pass.

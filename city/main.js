@@ -1002,7 +1002,11 @@ for(let b of document.querySelectorAll('[data-control]')){
 // screen steer, and holding both at once brakes and then reverses - so a thumb on each side is the whole
 // vehicle. On foot it becomes a twin stick, the left one walking and the right one aiming and firing while it
 // is pushed, which is the scheme that reads best on a phone because neither thumb ever has to find a button.
-const isTouch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
+// A touch-FIRST device: the primary pointer is coarse AND nothing can hover. A finger cannot hover; a
+// trackpad can. A laptop with a touchscreen reports fine+hover as its PRIMARY pointer even though it
+// has a digitiser, which is why `maxTouchPoints>0` on its own was wrong - as an OR it was enough to
+// convince the game a laptop was a phone, and the car drove itself forward.
+const isTouch=matchMedia('(pointer:coarse) and (hover:none)').matches&&navigator.maxTouchPoints>0
 const TC={l:false,r:false,mx:0,my:0,ax:0,ay:0,fire:false}
 if(isTouch){
  document.body.classList.add('touch')
