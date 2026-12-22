@@ -465,6 +465,10 @@ function make(seed,i,j){
    if(r()<.25)add('ramp',23,25)
   }else if(z==='Obsidian field'){
    for(let k=0;k<6;k++)add('spike',...spot(),Math.floor(r()*4))
+   // Volcanic glass is lava that cooled fast, and this was the only zone of the six volcanic ones with
+   // no steam in it at all. The vent and its plume already existed - game.js sprays off any 'vent' -
+   // and were simply never placed here. Fewer than the ash plains get: a glass field is older ground.
+   if(r()<.55)add('vent',...spot())
   }else{
    for(let k=0;k<2;k++){const [u,v]=spot();if(u>11&&u<37)continue;add('basalt',u,v)}
   }

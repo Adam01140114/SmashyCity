@@ -2006,3 +2006,29 @@ Seven mutations, baseline first, all caught: ducks up the beach, a raft of decoy
 wake narrowing astern, the collar gone, ducks on every water in the world, the wake as a plank.
 
 80 checks, 92 s.
+
+## Iteration 90 (Dec 22) - steam on the glass, and the inheritance gap in reverse
+The obsidian field was the last zone the census flagged as having nothing alive in it, and the fix
+turned out to be two lines rather than a feature: **it was the only one of the six volcanic zones with
+no steam in it.** 57 chunks of volcanic glass - lava that cooled fast - sitting between the lava fields
+and the ash plains, giving off nothing at all, while 170 vents steamed away either side of it.
+
+The vent and its plume **already existed**: `game.js` sprays steam off any item of type `vent`, and
+there is a model for one. They had simply never been placed here. Twenty-four now, and deliberately
+fewer than the ash plains get, because a glass field is older ground.
+
+This is the inheritance gap running the other way, and worth naming as its own shape. Every one of these
+I have found so far was a *farmland default turning up where it does not belong* - hay on a lava flow,
+a bus stop in the Dune sea, deer on the sweets. This is the opposite: a volcanic default that **never
+arrived**, in a zone that was added to the volcanic group later than the rule was written. Both are the
+same underlying thing - a list and a zone that disagree - but they look nothing alike from the inside,
+and only one of them shows up when you go looking for things that are out of place.
+
+The check now asserts that **all four** volcanic zones steam, and that the glass field steams less than
+the ash plains. Two mutations, both caught: the steam taken away again, and the glass field out-steaming
+the ash plains.
+
+Confirmed by eye: a pale column standing on the black glass with the vent's base beneath it, lava
+glowing in the cracks around it.
+
+80 checks, 92 s.

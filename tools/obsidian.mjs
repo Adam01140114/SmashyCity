@@ -81,3 +81,32 @@ assert(chunks>100,'only '+chunks+' obsidian chunks were seen')
 assert.equal(onRoad,0,onRoad+' flow corners are lying in the road')
 assert(flows>chunks*2,'only '+flows+' flows over '+chunks+' chunks')
 console.log('obsidian: '+chunks+' chunks, '+flows+' glass flows broken across with bright edges, none in the road - ok')
+
+// ---------------------------------------------------------------------------------------------------
+// Steam. The obsidian field was the only one of the six volcanic zones with none in it - 57 chunks of
+// volcanic glass, which is lava that cooled fast, sitting between the lava fields and the ash plains
+// and giving off nothing at all. The vent and its plume already existed (game.js sprays off any
+// 'vent'); they had simply never been placed here, which is the inheritance gap in reverse: not a
+// farmland default turning up where it does not belong, but a volcanic one that never arrived.
+{
+ const {World,B}=await import('../city/world.js')
+ const w2=new World(413)
+ const by={}
+ for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+  w2.stream(i*B,j*B,0); const b=w2.at(i*B,j*B); if(!b)continue
+  for(const o of b.items)if(o.type==='vent'){
+   (by[b.zone]||(by[b.zone]=[])).push(o)
+   // A vent is something you can see steam from, which means it has to be above the ground it sits on.
+   assert(o.h>0,'a vent with no height at '+b.id)
+  }
+ }
+ const glass=by['Obsidian field']||[]
+ assert(glass.length>12,'only '+glass.length+' steam vents over the whole obsidian field')
+ // And still fewer than the ash plains, which is younger ground and should be the steamiest.
+ assert(glass.length<(by['Ash plains']||[]).length,
+  'the obsidian field now has more vents than the ash plains, which is the wrong way round')
+ // Every volcanic zone has some: that is the rule this restores.
+ for(const z of ['Lava fields','Ash plains','Volcano','Obsidian field'])
+  assert((by[z]||[]).length>8,z+' has only '+((by[z]||[]).length)+' vents')
+ console.log('vents: '+Object.entries(by).map(([z,v])=>z+' '+v.length).join(', ')+' - every volcanic zone steams - ok')
+}
