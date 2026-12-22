@@ -373,3 +373,22 @@ Cost: 0.172 ms a tile against 0.155 before, so about 1 ms for the six built in a
 first reading said 0.965 ms and looked like a six-fold regression; it was a cold start, with the JIT and
 terrain.js's own caches both empty for fresh coordinates. Run a few hundred tiles first, then take the best of
 several runs.
+
+## Iteration 21 (Dec 21) - the road says where you are
+This world is full of good names - Vermilion Narrows, Glasswater Falls, Cathedral Woods, Peach Hollow - and every
+one of them only ever appeared in the corner of the screen. The owner's benchmark is curiosity about what is round
+the next corner, and the thing that turns curiosity into a turn of the wheel is a sign at the side of the road.
+
+verge.js now puts a board where the country changes its name. The zone is a pure function of the chunk, so the
+boundary is simply where this chunk's name differs from the one behind it; one post carries the name ahead on the
+face you meet and the name behind on the other, like the expressway gantries in roads.js. Across three worlds: 44
+signs naming 22 different places.
+
+**The first one was a blank green board.** Built it 0.3 m wide and 5.4 m long - a panel lying along the road
+instead of facing the driver - so the lettering went on a thirty-centimetre edge nobody can see. models.js draws a
+street sign's blade the other way round, wide across x and thin along y, and so does this now. Nothing in the
+headless check could have found that: the text was being drawn, on a surface, in the right place. Only the
+screenshot showed a sign the width of the road with nothing on it.
+
+4 mutations, all caught, including the two that matter: a sign naming the wrong neighbour, and a sign in the
+middle of a region rather than at its edge.

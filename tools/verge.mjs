@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import {World,B} from '../city/world.js'
+import {World,B,zone} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
 import {roadside,vergeIn} from '../city/verge.js'
 
 const EDGE=6.6
-let lines=0,poles=0,posts=0,checked=0
+let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0
+const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
  const w=new World(seed)
@@ -18,9 +19,27 @@ for(const seed of [1,413,9001]){
   const mine=b.items.filter(o=>o.type==='linepole')
   const mark=b.items.filter(o=>o.type==='markerpost')
   // Only the roadside gets any of it. A lake, a landmark or a town verge is left exactly as it was.
+  const sign=b.items.filter(o=>o.type==='zonesign')
   if(!roadside(b)){
-   assert.equal(mine.length+mark.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
+   assert.equal(mine.length+mark.length+sign.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
    continue
+  }
+  // A sign stands where the country changes its name, and nowhere else.
+  const changes=zone(seed,i,j)!==zone(seed,i,j-1)
+  assert(sign.length<=1,'two signs on one chunk at '+b.id)
+  assert(!sign.length||changes,'a sign in the middle of '+b.zone+' at '+b.id)
+  if(changes){borders++;if(sign.length)posted++}
+  for(const o of sign){
+   signs++
+   assert.deepEqual(o.txt,[zone(seed,i,j),zone(seed,i,j-1)],'the sign at '+b.id+' names the wrong places')
+   assert(o.txt[0]!==o.txt[1],'a sign says the same name both ways')
+   for(const t of o.txt){
+    assert(t&&t.length>2,'a sign has nothing on it')
+    assert(t.length<=22,'"'+t+'" will not fit on the board')
+    named.add(t)
+   }
+   assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a sign is not standing on the ground')
+   assert(!['road','bridge'].includes(w.surface(o.x,o.y)),'a sign is standing in the carriageway')
   }
   if(!mine.length)continue
   lines++;poles+=mine.length;posts+=mark.length
@@ -107,4 +126,8 @@ assert(lines<checked*.25,'the poles are everywhere ('+lines+' of '+checked+' chu
  vergeIn(1,busy,()=>0)
  assert(!busy.items.some(o=>o.type==='linepole'&&Math.abs(o.x-9.2)<4&&Math.abs(o.y-6)<4),'a pole was put through a house')
 }
-console.log('verge: '+lines+' lines of '+poles+' poles and '+posts+' marker posts, joined across chunks - ok')
+assert(signs>12,'only '+signs+' boundary signs across three worlds')
+// A sign goes up where there is room for it; most borders have room.
+assert(posted>borders*.7,'only '+posted+' of '+borders+' borders on a country road got a sign')
+assert(named.size>8,'the signs only ever name '+named.size+' places')
+console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts and '+signs+' signs naming '+named.size+' places - ok')

@@ -34,8 +34,22 @@ const clear=(b,x,y,pad)=>!b.items.some(o=>!o.gone&&Math.abs(x-o.x)<o.w/2+pad&&Ma
 export const roadside=b=>!!b.rural&&!b.lake&&!b.landmark&&!b.over&&!b.secret&&!b.hw&&!b.hw2&&!b.bw&&
  !b.merge&&!b.trail&&!b.vines&&b.pass==null&&!b.neighborhood
 
-export function vergeIn(seed,b,groundAt){
+export function vergeIn(seed,b,groundAt,zoneAt){
  if(!roadside(b))return b
+ // Where the country changes its name, say so. The world is full of good names - Vermilion Narrows,
+ // Glasswater Falls, Cathedral Woods - and every one of them only ever appeared in the corner of the
+ // screen. On a sign at the edge of the road they become somewhere you arrived at, and the name of the
+ // place beyond the next hill is a reason to keep going. The zone is a pure function of the chunk, so
+ // the boundary is simply where this chunk's name differs from the one behind it; one post carries the
+ // name ahead on the face you meet and the name behind on the other, like the gantries on the
+ // expressway (city/roads.js).
+ const here=zoneAt&&zoneAt(seed,b.i,b.j),back=zoneAt&&zoneAt(seed,b.i,b.j-1)
+ if(here&&back&&here!==back){
+  const [sx,sy]=at(seed,b,EDGE+3.4,7)
+  if(clear(b,sx,sy,1.4))
+   b.items.push({type:'zonesign',owner:b.id,id:b.id+'/z'+b.items.length,x:sx,y:sy,w:5.4,l:.5,h:4.2,
+    g:groundAt(seed,sx,sy),block:true,mat:'metal',txt:[here,back]})
+ }
  const r=rng(mix(seed^0x7e46,b.i,b.j))
  // One side carries the wire, the other the posts, and which is which is settled per chunk column so
  // the line does not hop across the road halfway along it.
@@ -68,6 +82,18 @@ export function vergeIn(seed,b,groundAt){
 
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
+ if(o.type==='zonesign'){
+  // The board faces the driver, so it is wide across x and thin along y - the way city/models.js draws
+  // a street sign's blade. Built the other way round first, which left the lettering on a 30 cm edge
+  // nobody can see: a sign the width of the road with nothing on it.
+  const white='#f4f7fb'
+  for(const d of [-1,1])m.box(d*2.3,0,0,.2,.2,2.7,'#4b5361')
+  m.box(0,0,2.55,5.4,.26,1.5,'#1b6b53')
+  m.box(0,0,2.63,5.08,.32,1.3,'#2a8566')
+  m.text(o.txt[0],0,-.19,3.3,.6,white,4.7)
+  m.pose(Math.PI);m.text(o.txt[1],0,-.19,3.3,.6,white,4.7);m.pose(0)
+  return true
+ }
  if(o.type!=='linepole'&&o.type!=='markerpost')return false
  const B=m.box.bind(m),pole='#6b4a32',dark='#4e3523',steel='#9aa3ae'
  if(o.type==='markerpost'){
