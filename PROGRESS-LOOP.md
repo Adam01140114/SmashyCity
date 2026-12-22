@@ -1539,3 +1539,27 @@ from a parked car can tell a busy world from an empty one.
 
 Shipped: the rewrite without the assertions that do not work, documented as a smoke test rather than a density
 guarantee. **Knowing the check cannot do the job is worth more than a check that pretends to.**
+
+## Iteration 72 (Dec 22) - calibrating the check against controls, and the feature really does cost something
+Retried the regional traffic feature on the rewritten check, and this time did the thing that should have come
+first: **established the noise band with controls.** Four permutations of `trafficModels` - as-is, reversed,
+rotated eight, shuffled - all of which change nothing about the distribution:
+
+    main        median 5.3 s   2 sites over 12 s
+    reversed    median 3.7     2
+    rotated 8   median 8.1     2
+    shuffled    median 3.3     2
+    -- feature  median 6.9     4
+
+Two things fall out. **The median is noise** - it ranges 3.3 to 8.1 across changes that mean nothing, so the
+`median<8` threshold I wrote last iteration would have failed on the rotated permutation. Loosened to 11 and
+demoted to a backstop. **The count of bad sites is the discriminator**: every neutral control gives exactly 2,
+and the feature gives 4.
+
+So the check is now calibrated against controls rather than against main alone, and all four neutrals pass
+while the feature fails. **Which means the feature really does cost something** - the conclusion two
+iterations ago was right, the evidence for it was not, and now both are.
+
+Dropped the feature again, this time on evidence I believe. What it would take to ship it: understanding why a
+different *mix* of models - not a different number, not a different size, not a different speed - leaves twice
+as many roadsides waiting. That question is still open and the three obvious answers are already ruled out.

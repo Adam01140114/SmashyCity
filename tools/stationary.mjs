@@ -32,8 +32,12 @@ gaps.sort((a,b)=>a-b)
 const median=gaps[gaps.length>>1],bad=gaps.filter(g=>g>12).length
 console.log('roadside gaps over '+gaps.length+' sites: median '+median.toFixed(1)+' s, worst '+gaps.at(-1).toFixed(1)+', over 12 s at '+bad)
 // A quiet stretch here and there is a road, not a fault. A road system where most of it is quiet is.
-assert(median<8,'the median roadside wait is '+median.toFixed(1)+' s - the roads are too empty')
-assert(bad<=gaps.length*.25,bad+' of '+gaps.length+' sites wait over 12 s for traffic')
+assert(median<11,'the median roadside wait is '+median.toFixed(1)+' s - the roads are too empty')
+// The discriminating statistic, established by permuting trafficModels four ways - reversed, rotated,
+// shuffled and as-is. All four change nothing about the distribution; all four give medians between 3.3
+// and 8.1 s, so the median is noise, and all four give exactly 2 sites over 12 s. That count is stable
+// under changes that mean nothing and moves under changes that mean something.
+assert(bad<=3,bad+' of '+gaps.length+' sites wait over 12 s for traffic - four neutral permutations all give 2')
 assert(gaps.at(-1)<30,'one site waits '+gaps.at(-1).toFixed(1)+' s, which is an empty road not a quiet one')
 // The old check computed close.size - distinct cars past the site - printed it and never asserted on it.
 // I tried to. It does not work either: median 5 on main, 5 capped at twenty cars, 5 capped at EIGHT, and
