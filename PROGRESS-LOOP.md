@@ -2090,3 +2090,29 @@ measuring the town with the wrong ruler.
 
 80 checks, 92 s. Confirmed by eye: stepped gables, the canal between them, a red boat alongside with its
 cream gunwale band, bollards on the quay, the footbridge beyond.
+
+## Iteration 93 (Dec 22) - what the model draws against the box it claims, for every model
+Last iteration's boat turned up a class of bug nothing was looking for: **the geometry a model draws and
+the collision box its item claims are two separate statements of one size, and nothing compared them.**
+Ran that comparison over every solid model in the game - 143 of them.
+
+**The naive version is useless.** It reports a power pole at 52x, because the pole claims .46 m and
+draws 24 m of wire to the next one; a pine at 6.7x, because that is the canopy; a lamp at 11.6x for its
+arm. All correct, and all the normal shape of things here: a slim base you hit under a wide top you
+drive beneath.
+
+Measured only at **car height** - below 1.6 m, which is the part the car actually meets - the whole
+world comes in under 3.4. The leaders are foliage, where low branches reaching past the trunk is the
+point: you brush through leaves. `tools/sizes.mjs` now pins that at 3.6 so a new model that is grossly
+out gets caught; a hydrant drawn six metres wide is caught, and the check says so in its own text.
+
+**And it says what it does NOT catch**, which matters more: the 13 m boat in a 7 m box that started all
+this is 1.9x, well under the foliage floor, and is caught by `tools/canal.mjs` comparing that one model
+against its own box to a tenth of a metre. A per-model check will always beat a world-wide one. This is
+the net for everything nobody wrote a per-model check for.
+
+One thing left on the list for when there is room: **icehut draws 6.9 m wide at car height in a 2.3 m
+box**, 3.0x, and it is one of mine from earlier in the session. Under the foliage floor, so this guard
+passes it, and it is not foliage.
+
+81 checks, 92 s.
