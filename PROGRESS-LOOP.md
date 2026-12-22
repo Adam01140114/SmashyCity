@@ -345,3 +345,26 @@ here is a function of position. Where the line goes on, the halves meet exactly;
 in mid-span and reads as a line going out of sight rather than a cut cable hanging off the last pole.
 
 61 checks. 60 fps at 85 mph.
+
+## Iteration 20 (Dec 21) - what grows on the distant land
+Looked out from 185 m over a peak: snow on the tops, rock on the faces, water in the bay - and in between, sheets
+of flat green paper. The distant land had everything the shape of the ground decides and nothing of what grows on
+it, so the middle distance of every long view was one colour a chunk.
+
+distance.js now breaks each patch up by what grows on it, at two scales - patches a hundred and seventy metres
+across with grain inside them, so a hillside reads as canopy rather than as a lawn. **How much a patch varies is
+taken from how green its own colour is**, so the forests break up, the pasture breaks up a little, and the sand,
+the snow, the tarmac and a river's cyan are left alone. No list of which zones have trees in them: the colour
+already knows.
+
+The first greenness measure compared green against the *average* of red and blue, which scores a river's cyan as
+green and painted a canopy over the water. It now has to beat both channels separately.
+
+The blending is shared: `leafy()` is exported and the check runs the same arithmetic the tiles do, then asserts
+what should come out of it - wooded ground varies over forty ways, ground that grows nothing comes out one colour,
+the swing stays within a quarter of the ground's own colour, rock has none on it, and the same spot gives the same
+answer every time (or the hills would crawl as you drove past).
+
+4 of 6 mutations caught; the other two turned out to be no-ops, because the greenness rule already excludes grey
+ground and open water, so removing the guards in front of it changes nothing. Worth knowing rather than worth
+"fixing".

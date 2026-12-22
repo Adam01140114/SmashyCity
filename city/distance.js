@@ -53,6 +53,29 @@ const hex=s=>[parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseI
 const SEA=hex(WATER)
 const SNOW=[.93,.955,.99]
 
+// Vegetation. Near the car the land has actual trees on it; out here it was one flat colour a chunk,
+// so from any hilltop the middle distance read as sheets of green paper. Ground that grows things is
+// never one colour - a canopy is light and dark in patches, and a field is not the field beside it.
+//
+// How much a patch of ground varies is taken from how green its own colour is, so the forests break up,
+// the pasture breaks up a little, and the sand and the snow and the tarmac are left alone. No list of
+// which zones have trees in them: the colour already knows.
+// Green has to beat the red AND the blue: against their average, a river's cyan scores as green and
+// gets a canopy painted over it.
+const GREEN=t=>Math.max(0,Math.min(1,Math.min(t[1]-t[0],t[1]-t[2])*6.4))
+// Two scales, because one gives static and the land wants patches with grain inside them.
+const PATCH=176, GRAIN=38
+const wave=(x,y,k,a,b)=>Math.sin(x/k+a)*Math.sin(y/k+b)+Math.sin((x+y)/(k*1.7)+a*2)*.6
+const canopy=(x,y)=>wave(x,y,PATCH,.7,2.1)*.62+wave(x,y,GRAIN,1.9,.4)*.38
+// The ground colour of one patch, broken up by whatever grows on it. Exported so the check runs the
+// same arithmetic the tiles do, and asserts what it should come out like rather than copying it.
+export function leafy(tint,x,y,share=1){
+ const grows=GREEN(tint)*share
+ if(grows<=.02)return tint
+ const k=1+canopy(x,y)*.17*grows
+ return tint.map((v,n)=>v*(n===1?k:1+(k-1)*.72))
+}
+
 // One chunk of coarse land: two triangles per SAMPLE-metre cell, flat shaded. Faces that catch the
 // sun are lifted and shaded slopes darkened, which is the whole of the lighting out here - it reads
 // as relief from a mile off and costs one multiply.
@@ -80,6 +103,8 @@ export function tile(seed,i,j,h=height){
    const band=.86+.11*Math.sin((h00+h10+h01+h11)/4*(Math.PI*2/STRATA))
    tint=tint.map(v=>v+((v+(lum-v)*BARE)*band-v)*bare)
   }
+  // the canopy goes on before the snow: what lies on top of a forest is snow, not a forest
+  if(!low)tint=leafy(tint,x,y,1-bare)
   if(white>0)tint=tint.map((v,k)=>v+(SNOW[k]-v)*white)
   // the corner heights give the cell's fall; the light comes over your left shoulder, as the sun does
   const lit=low?1:Math.max(.74,Math.min(1.2,1+((h00+h01)-(h10+h11))/SAMPLE*.22+((h00+h10)-(h01+h11))/SAMPLE*.13))

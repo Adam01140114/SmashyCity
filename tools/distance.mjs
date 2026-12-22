@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {ground,height} from '../city/terrain.js'
 import {generate,B} from '../city/world.js'
-import {tile,wanted,landTint,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
+import {tile,wanted,landTint,leafy,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
 import {snowAt,snowline,timber,rockAt,LINE,BAND,STRATA,BARE} from '../city/alpine.js'
 
 // What a quad's colour should be before the slope lighting touches it: the chunk's own ground colour,
@@ -17,6 +17,7 @@ function expected(seed,i,j,x,y){
   const lum=tint[0]*.33+tint[1]*.5+tint[2]*.17, band=.86+.11*Math.sin(mid*(Math.PI*2/STRATA))
   tint=tint.map(v=>v+((v+(lum-v)*BARE)*band-v)*rock)
  }
+ tint=leafy(tint,x,y,1-rock)
  const snow=snowAt(mid,x+SAMPLE/2,y+SAMPLE/2)
  if(snow>0)tint=tint.map((v,k)=>v+(SNOWCOL[k]-v)*snow)
  return {water:false,tint,rock,snow}
@@ -171,5 +172,29 @@ for(const seed of [1,7,413,9001,20260101]){
  assert(covered>300,'only found '+covered+' snow-covered quads')
  assert(rocky>200,'only found '+rocky+' quads of bare rock - the cliffs are still grassy')
  assert(bare>covered*40,'the snow line is catching too much of the world: '+covered+' covered to '+bare+' bare')
+}
+// What grows on the ground breaks its colour up - and only where something grows. Sand, snow, tarmac
+// and a river's cyan are left exactly as they were.
+{
+ const vary=t=>{
+  const seen=new Set()
+  for(let x=0;x<900;x+=47)for(let y=0;y<900;y+=53)seen.add(leafy(t,x,y).map(v=>v.toFixed(4)).join())
+  return seen.size
+ }
+ const hex=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)/255)
+ for(const h of ['#4d7a52','#43685b','#7d9a5f'])
+  assert(vary(hex(h))>40,'wooded ground '+h+' still comes out one flat colour')
+ for(const h of ['#3996bd','#c9d3de','#5b6270','#a98d5c','#d98fb0','#87634c'])
+  assert.equal(vary(hex(h)),1,'the canopy was painted over '+h+', which grows nothing')
+ // it brightens and darkens about the ground's own colour rather than drifting off it
+ const base=hex('#4d7a52')
+ let lo=9,hi=0
+ for(let x=0;x<1200;x+=31)for(let y=0;y<1200;y+=37){const k=leafy(base,x,y)[1]/base[1];lo=Math.min(lo,k);hi=Math.max(hi,k)}
+ assert(lo>.78&&hi<1.24,'the canopy swings from '+lo.toFixed(2)+' to '+hi.toFixed(2)+' of the ground colour')
+ assert(hi-lo>.18,'the canopy barely moves: '+lo.toFixed(2)+' to '+hi.toFixed(2))
+ // and it is the same answer every time, or the hills would crawl as you drove
+ assert.deepEqual(leafy(base,312,478),leafy(base,312,478))
+ // rock has no canopy on it, whatever colour the zone is
+ assert.deepEqual(leafy(base,312,478,0),base)
 }
 console.log('distance: '+checked+' tints pinned to the real world, tiles, sink, water and the ring - ok')
