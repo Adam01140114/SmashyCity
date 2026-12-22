@@ -88,6 +88,12 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
  assert(/if\(!gl_FrontFacing\)gn=-gn/.test(third),'the face normal is no longer turned to face the camera')
  assert(/dot\(gn,normalize\(uSun\)\)/.test(third),'the lighting no longer follows the sun')
  assert(/lam\*\(1\.-uNight/.test(third),'the sun still lights things at night')
+ // The ground is lit by the sun's direction as well, but centred on what a flat patch receives, so every
+ // road, pavement and level field comes out exactly what it was and only sloping ground responds. If the
+ // `-sdir.y` goes, every flat surface in the world shifts with the time of day and the painted road tiles
+ // stop being what was drawn.
+ assert(/vec3 tn=normalize\(cross\(dFdx\(vWorld\),dFdy\(vWorld\)\)\)/.test(third),'the ground is no longer lit by the sun')
+ assert(/dot\(tn,sdir\)-sdir\.y/.test(third),'ground lighting is no longer centred on the flat case, so roads now shift with the sun')
  assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
  assert(/attribute float grade;varying float vGrade;/.test(third),'the ground no longer carries its steepness')
  assert(/gr\.push\(Math\.hypot\(sx,sy\)\)/.test(third),'the ground mesh stopped filling the steepness in')

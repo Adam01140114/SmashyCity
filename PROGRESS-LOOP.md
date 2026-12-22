@@ -760,3 +760,25 @@ HDR. All the curve can do to flat colours authored to be punchy is desaturate th
 Worth recording as a general one, because it will come up again: **a technique that makes a realistic renderer
 look better can make a stylised one look worse, and the only way to know is to put the two frames side by side.**
 The comment left in `third.js` says not to add it again without doing that.
+
+## Iteration 39 (Dec 21) - the hillsides know where the sun is
+Iteration 37 lit the world's objects and left the ground out. So a hillside above a sunset was no brighter than
+the one with its back to it: the terrain carries an undirected slope darkening baked into its vertex colours,
+which gives shape but says nothing about where the light is coming from.
+
+Same derivative trick as the objects, with one addition that matters: the term is **centred on what a flat patch
+receives**. On level ground `dot(tn,sdir)` is exactly `sdir.y`, so the multiplier is exactly 1.0 and every road,
+pavement and level field comes out pixel for pixel what it was. The painted road tiles stay as drawn; only ground
+that slopes brightens or darkens by how it faces the sun. Alder Lake, 135 m of relief in one chunk, now reads as
+an actual valley at golden hour.
+
+Cost: median 16.8 ms at 90 mph, unchanged.
+
+**A process bug cost most of this iteration and is worth writing down.** The mutation-test shell idiom took its
+backup with `cp city/third.js /tmp/th.bak` chained behind `&&` after a check that failed - so the backup never
+updated - and then the unconditional restore line put back a copy two iterations old. That silently reverted the
+ground lighting *and* re-broke the pole shadows committed minutes earlier. The same shape bit twice in a row,
+because `grep -c` exits non-zero on zero matches and swallowed the next command in another `&&` chain.
+
+**Take the backup unconditionally and on its own line, never behind `&&`, and never chain an edit after a `grep -c`.**
+Both failures were silent: the edit simply did not happen and everything downstream reported success on the old file.
