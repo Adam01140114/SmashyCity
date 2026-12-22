@@ -2309,3 +2309,37 @@ An arrow on the rim pointing the wrong way is worse than no arrow: it sends you 
 is bleeding out. That is why the check measures the ANGLE rather than the presence of a wedge.
 
 86 checks pass.
+
+## Iteration 103 (Dec 22) - a turbo on every car
+Held forward while you are already moving, the turbo empties over about four seconds and gives you a
+quarter again of top speed and nearly twice the shove to get there; off the throttle it fills back over
+about fourteen. The gap between those two numbers is the whole feel of it - a burst you spend and earn
+back, not a button you hold. All 44 models have one. On a pad it is also B / Circle, because the
+trigger is already pinned for ordinary driving and a boost you cannot choose is not a boost.
+
+The bar is the one already on screen: STAMINA on foot, **TURBO** in a car, same place either way, so
+there is nothing new to look for when you get in and no second element to keep in step. Blue-white
+while it fires, amber low, red when spent.
+
+Flames out of the back, placed along the car's own axis so they trail correctly whichever way you are
+pointing, tied to `boost` (which eases) rather than to the button, so they grow and die with the shove.
+
+**Three things this cost, all worth writing down:**
+1. `game.js` whitelists the command object field by field. `boost` was not in it, so the turbo was
+   wired end to end and silently never fired. The check now fails if it is dropped again.
+2. The first flames used `spray(...,smoke:false)`, which is DEBRIS - it flies out sideways at 13 m/s
+   and falls - so the car left a trail of little cubes lying on the road like dropped confetti. The
+   smoke kind barely moves sideways and rises. Only looking at it found this.
+3. The check caught a real bug before it shipped: the gate was `Math.abs(a.v)>4.5`, a magnitude, and
+   braking from a standstill rolls the car BACKWARDS - so the turbo lit while reversing and shoved you
+   harder the wrong way. It is `a.forward` now, the signed speed along the car's own nose.
+
+Also added `__dev.drive()`, which boards a car through the game's own `board()`. Teleporting next to a
+car and pressing E does not work - `carNear()` checks height and floor, and the walker's own collision
+shoves it back between the teleport and the keypress. That cost most of an iteration.
+
+`tools/turbo.mjs` drives real cars through the real physics rather than reading the constants, because
+a bar that counts down correctly while the car goes no faster is not a turbo. Mutation-tested five ways
+- all caught. Seen running: 1 -> 0.135 in four seconds, refilled to 1, 135 mph, 115 flame particles.
+
+87 checks pass.

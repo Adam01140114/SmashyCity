@@ -71,11 +71,17 @@ export const HANDLING={
  buggy:{limit:4.4,slide:.75,turn:1.15,sway:1.5,dirt:1.35},muscle:{limit:4.6,slide:.52},hypercar:{limit:7.6,slide:.42},
  'gold edition':{limit:7.2,slide:.48}}
 const handling=p=>HANDLING[p.label?.toLowerCase()]||HANDLING[p.kind]||{}
+// Seconds to empty the turbo bar flat out, and seconds to fill it from empty. The gap between them
+// is the whole feel of it: a short burst you have to earn back.
+export const TURBO_DRAIN=4.2, TURBO_FILL=14
 export function car(id,who,model,x,y,a=0,v=0,paint){
  const p=autos[model],r=p.w*.49
  return {id,who,model,p,x,y,a,v,r,ext:p.l*.5-r,paint:paint||p.paint,vx:v*Math.sin(a),vy:v*Math.cos(a),z:0,vz:0,
  forward:v,gas:0,brake:0,steer:0,omega:0,spin:0,lean:0,pitch:0,drift:0,hp:100,hit:0,flip:0,wet:0,air:0,
- stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'||units.includes(model)}
+ stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'||units.includes(model),
+ // turbo: `turbo` is the bar, 0..1, and `boost` is how hard it is firing right now (eased, so the
+ // thrust and the flames come up and die away instead of snapping). Every car has one.
+ turbo:1,boost:0}
 }
 // (rain - sky.js, set each frame by main.js: the tarmac's a little slippery when it's wet; grass and dirt no worse)
 export let WET=0
@@ -111,7 +117,20 @@ export function move(a,cmd,ground,h=step){
  const frontFlat=wheel?.[1]==='F',rearFlat=wheel?.[1]==='B'
  const pull=steeringBias(a)*clamp(Math.abs(f)/12,0,1)
  const rubber=driver?tires[a.model]||tires.sedan:null
- const top=driver?roadLimit(p):p.speed
+ let top=driver?roadLimit(p):p.speed
+ // TURBO. Held forward while already moving, it empties the bar over about four seconds and gives you
+ // a quarter again of top speed and nearly twice the shove to get there; off the throttle it fills
+ // back over about fourteen, so it is a thing you spend rather than a thing you hold.
+ //
+ // It will not re-light under a fifth of a bar. Without that the last drops come back one frame at a
+ // time and the car stutters between boosting and not, which feels broken rather than empty.
+ if(driver){
+  const can=a.hp>0&&!a.flip&&(a.forward??a.v)>4.5
+  const want=can&&!!cmd.boost&&(a.boost>.05?a.turbo>.004:a.turbo>.2)
+  a.turbo=clamp((a.turbo??1)+(want?-h/TURBO_DRAIN:h/TURBO_FILL),0,1)
+  a.boost=smooth(a.boost||0,want?1:0,h*(want?9:4.5))
+  top*=1+.26*a.boost
+ }else a.boost=0
  const tune=driver?profile(p):null
  const counter=driver&&f>0&&l*cmd.turn>0&&Math.abs(l)>1.7
  const fast=clamp((Math.abs(f)-19)/22,0,1)
@@ -132,6 +151,7 @@ export function move(a,cmd,ground,h=step){
   if(driver&&acc>0&&f>=0)acc*=patch.power*(1-.56*a.loose)
   if(driver&&a.clutch>0&&acc>0&&f>0)acc*=1-.36*Math.sin(Math.PI*a.clutch/a.shiftLength)
   if(driver&&a.tunedUntil>a.age&&acc>0)acc*=1.2
+  if(driver&&a.boost>.01&&acc>0&&f>=0)acc*=1+.92*a.boost
   if(hb)acc=driver?acc*.65-Math.sign(f)*3.8:acc*.51-Math.sign(f)*5
   // Loose stones roll under braking. Wet slabs coast, while mud and water
   // resist motion even with the throttle closed. All forces oppose travel.

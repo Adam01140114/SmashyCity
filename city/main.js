@@ -199,7 +199,21 @@ if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,pr
  // Pin the clock. skyState reads prefs.tod every frame, so this takes hold on the NEXT frame without
  // restarting the run - verified by reading g.hour back a moment after pinning night, which gave 23.
  // The MODE is not like that: it is fixed when the run starts, so changing it still needs a retry.
- clock(on){prefs.tod=on===true?'night':on===false?'noon':on;return prefs.tod}}
+ clock(on){prefs.tod=on===true?'night':on===false?'noon':on;return prefs.tod},
+ // Get into a car. Boarding by teleporting next to one and pressing E does not work: carNear() is
+ // picky about height and floor, and the walker's own collision shoves it back between the teleport
+ // and the keypress. Going through the game's OWN board() skips all of that.
+ drive(cls='car'){
+  const q=g.players[0];if(q.car)return {already:q.car.model}
+  let best=null,bd=1e9
+  for(const c of g.cars){
+   if(c.hp<=0||c.who==='legend'||c.p.cls!==cls)continue
+   const d=Math.hypot(c.x-q.walker.x,c.y-q.walker.y);if(d<bd){bd=d;best=c}
+  }
+  if(!best)return {none:cls}
+  g.board(q,best)
+  return {model:best.model,cls:best.p.cls,turbo:best.turbo,from:Math.round(bd)+'m'}
+ }}
 g.roads=prefs.stats.roads??={}
 const net=new Net(netEvent),third=new Third($('game'))
 // each player's on-foot camera: where they look (yaw, pitch) and how far the swoop down behind them has got (blend)
@@ -1111,7 +1125,11 @@ function control(i,split,pi=i){
  // own, and a car that drives off by itself is a car you spend the whole game fighting - so the assist
  // only applies on touch. `autoGas` just above was already touch-only; this was the half that was not.
  const holding=autoGas||(gas&&isTouch)
- return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,aim:null}
+ // TURBO: forward held hard while you are driving, which is how Robert asked for it - and B / Circle
+ // as well, because on a pad the trigger is already pinned for ordinary driving and a boost you
+ // cannot choose is not a boost. The bar itself decides whether anything happens; this only asks.
+ const boost=(holding?btn(1)>.5:throttle>.82||btn(1)>.5)
+ return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,boost,aim:null}
 }
 // ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
 // Buttons by the letter on them: A says yes and B goes back - on a Nintendo controller A is the right-hand button,
@@ -1294,8 +1312,19 @@ function phud(el,q,v){
  }
  // the stamina bar: always there on foot - draining while you sprint, filling the moment you stop (red when you're
  // out of breath, orange when it's low)
- const bar=el.querySelector('u'),show=!!w;if(bar.hidden===show)bar.hidden=!show
- if(show){const i=bar.firstChild,k=clamp((w.stam??SPRINT)/SPRINT,0,1);i.style.transform='scaleX('+k.toFixed(3)+')';i.style.background=w.tired?'#ff5a45':k<.25?'#ff9a3a':'#ffd23a';bar.classList.toggle('full',k>.999&&!w.sprint)}
+ // One bar, two jobs: STAMINA on foot, TURBO in a car. Same place on the screen either way, so there
+ // is nothing new to look for when you get in - and no second element to keep in step with this one.
+ const drive=!walking&&!q.out&&b&&b.turbo!=null
+ const bar=el.querySelector('u'),show=!!w||drive;if(bar.hidden===show)bar.hidden=!show
+ if(show&&w){const i=bar.firstChild,k=clamp((w.stam??SPRINT)/SPRINT,0,1);i.style.transform='scaleX('+k.toFixed(3)+')';i.style.background=w.tired?'#ff5a45':k<.25?'#ff9a3a':'#ffd23a';bar.classList.toggle('full',k>.999&&!w.sprint)}
+ else if(show){
+  const i=bar.firstChild,k=clamp(b.turbo,0,1)
+  i.style.transform='scaleX('+k.toFixed(3)+')'
+  // blue-white while it is firing, so you can see it going; cyan when there is some; red when spent
+  i.style.background=b.boost>.08?'#eaf7ff':k<.2?'#ff5a45':k<.45?'#ffb62d':'#49e0ff'
+  bar.classList.toggle('full',k>.999)
+ }
+ bar.classList.toggle('turbo',show&&!w)
  set('small',tip);el.classList.toggle('down',!!q.down)
  const nv=navs[q.idx];set('strong',!g.midnight&&nv.target&&!q.out&&!q.down?(nv.next||'')+(nv.left>30?' · '+dist(nv.left):''):'')
  const cap=el.querySelector('em');cap.hidden=q.capture<=.03;cap.style.transform='scaleX('+q.capture.toFixed(3)+')'

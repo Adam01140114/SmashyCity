@@ -458,7 +458,7 @@ export class Getaway{
   roaming(this,h)
   for(const q of this.players){
    // (always numbers: an online guest's controls may not have arrived yet)
-   const c=cmds[q.idx]||{},num=v=>v==null||!isFinite(v)?null:+v,cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:num(c.aim),lock:!!c.lock,mx:num(c.mx),my:num(c.my),face:!!c.face,sprint:!!c.sprint}
+   const c=cmds[q.idx]||{},num=v=>v==null||!isFinite(v)?null:+v,cmd=q.cmd={turn:+c.turn||0,gas:+c.gas||0,brake:+c.brake||0,hand:!!c.hand,act:!!c.act,fire:!!c.fire,aim:num(c.aim),lock:!!c.lock,mx:num(c.mx),my:num(c.my),face:!!c.face,sprint:!!c.sprint,boost:!!c.boost}
    if(q.out)continue
    if(cmd.act&&!q.act)this.act(q)
    q.act=!!cmd.act
@@ -559,6 +559,21 @@ export class Getaway{
    const k=this.stormK=desert?Math.min(1,this.storm/2.5,(20-this.storm)/2.5):0,wx=Math.sin(this.windA)*k,wy=Math.cos(this.windA)*k
    for(const a of this.cars)if((a.z||0)<2&&a.p.cls!=='boat'){a.vx+=wx*2.4*h;a.vy+=wy*2.4*h}
    for(const q of this.players)if(q.walker&&!q.walker.inside){q.walker.x+=wx*1.6*h;q.walker.y+=wy*1.6*h}
+  }
+  // TURBO: fire out of the back while it is lit. Placed along the car's OWN axis - forward here is
+  // (sin a, cos a), so the back is the other way and the two pipes sit either side of that - which
+  // means the flames trail correctly whichever way you are pointing, and swing round with a slide.
+  //
+  // Tied to `boost` rather than to the button, and boost eases in and out, so the flame grows and
+  // dies away with the shove instead of snapping on and off with your thumb.
+  for(const q of this.players){
+   const b=q.car;if(!b||!(b.boost>.1))continue
+   const sa=Math.sin(b.a),ca=Math.cos(b.a),back=(b.p.l||4)*.52,half=(b.p.w||1.8)*.29
+   for(let k=0;k<2;k++){
+    const off=k?half:-half,r=Math.random()
+    this.spray(b.x-sa*back+ca*off,b.y-ca*back-sa*off,
+     r<.42?'#eaf7ff':r<.76?'#ffd23a':'#ff7a1a',1,.2+.3*b.boost,true,.3)
+   }
   }
   if((this.smokeT=(this.smokeT??0)-h)<=0){
    this.smokeT=.12;const p=this.p,rnd=Math.random
