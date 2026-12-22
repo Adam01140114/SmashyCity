@@ -61,7 +61,11 @@ function layMines(g,b){
  if(g.world.surface(x,y)!=='road')return false
  const n=M.count[0]+Math.floor(Math.random()*(M.count[1]-M.count[0]+1))
  for(let k=0;k<n;k++){
-  const across=(k/(n-1||1)-.5)*10+(Math.random()-.5)*1.5,along=(Math.random()-.5)*7
+  // Strung out DOWN the road, not across it. The k-th mine used to step evenly across ten metres with
+  // the jitter running along - which laid a wall in front of you, and the only choice left was which
+  // mine to hit. Spread along instead, about fourteen metres apart, each sitting somewhere across its
+  // own width: they arrive one at a time and every one can be steered round.
+  const along=(k/(n-1||1)-.5)*56+(Math.random()-.5)*9,across=(Math.random()-.5)*7.5
   const mx=ns?x+across:x+along,my=ns?y+along:y+across
   if(g.players.some(q=>{const o=q.car||q.walker;return o&&distance(o,{x:mx,y:my})<6}))continue
   g.mines.push({x:mx,y:my,age:0,id:(g.mineId=(g.mineId||0)+1)})

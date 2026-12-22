@@ -2201,3 +2201,22 @@ directly is the temporal dead zone that killed the whole game when I did it with
 
 Still on the list: lights through walls, minimap teammates, controller buttons, action prompts, 4-player
 couch co-op. 83 checks pass.
+
+## Iteration 98 (Dec 22) - auto-drive to mobile only, and mines you can dodge
+Two more off Robert's list, both small and both exactly as described.
+
+**Auto-drive is mobile-only now.** `autoGas` was already gated on touch, but the arcade ASSIST next to
+it - `gas`, the thing KeyT toggles - held the throttle wide open on every platform. That assist is for a
+phone, where there is no pedal to hold and both thumbs are busy steering; on a keyboard or a pad you
+have a throttle of your own, and a car that drives off by itself is a car you spend the whole game
+fighting. The badge that announces it goes too, since on a desktop it was reporting something that was
+no longer happening.
+
+**Mines are dodgeable.** They were laid as a LINE: the k-th mine stepped evenly across ten metres of
+road while the jitter ran along it, so a drop put a wall in front of you and the only choice left was
+which mine to hit. Strung out down the road now - a drop of five covers 59 m with about 15 m between
+neighbours and only 4 m of lateral scatter - so they arrive one at a time and every one can be steered
+round.
+
+Left on the list: lights through walls, minimap teammates, controller buttons, action prompts, 4-player
+couch co-op, bigger explosions, bounce handling. 83 checks pass.

@@ -1106,7 +1106,12 @@ function control(i,split,pi=i){
  // (in a vehicle, R1 / RB fires too: the guns of a plane or a helicopter - city/air.js)
  fire=fire||btn(5)>.5
  if(!running&&(Math.abs(steer)>.13||throttle>.12||brake>.12||hand)){init();launch()}
- return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:autoGas||gas?1:throttle,brake,hand,act,fire,aim:null}
+ // `gas` is the arcade assist, which holds the throttle wide open. It is for a PHONE, where there is no
+ // pedal to hold and both thumbs are busy steering. On a keyboard or a pad you have a throttle of your
+ // own, and a car that drives off by itself is a car you spend the whole game fighting - so the assist
+ // only applies on touch. `autoGas` just above was already touch-only; this was the half that was not.
+ const holding=autoGas||(gas&&isTouch)
+ return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,aim:null}
 }
 // ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
 // Buttons by the letter on them: A says yes and B goes back - on a Nintendo controller A is the right-hand button,
@@ -1414,7 +1419,7 @@ function hud(){
   card.hidden=!timing||!!g.end||walking||split||!!g.life.job
   if(!card.hidden)put('circuit',timing)
  }
- put('region',g.region);$('auto').hidden=!gas||walking
+ put('region',g.region);$('auto').hidden=!gas||walking||!isTouch
  $('status').hidden=split
  if($('stars').dataset.level!==String(g.level)){
   $('stars').dataset.level=g.level;$('stars').setAttribute('aria-label','Wanted level '+g.level+' of 6');$('stars').hidden=!g.level
