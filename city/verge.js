@@ -118,6 +118,24 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    }
   }
  }
+ // The field boundary (fieldfence, not fence: this world already has a 'fence' in the orchards and
+ // the old town, and taking that name quietly replaced every one of them with a 48 m field boundary).
+ // After the poles, a fence is the other line a road in open country is drawn
+ // with, and this world had nothing at all between the verge and the horizon. One run a chunk, laid on
+ // the plain grid rather than on the bent street line, because a road wanders and a field boundary does
+ // not - which is exactly how the two look beside each other in real country.
+ //
+ // It is one item for the whole 48 m rather than sixteen posts: sixteen items a chunk on every country
+ // road is a lot of bookkeeping for something you drive past. The cost of that is that it cannot be a
+ // solid thing - a single box this long would be a wall - so you pass through it. A fence you can
+ // smash is worth doing later, as posts.
+ {
+  const fx=b.x+EDGE+8.4,fy=b.y+24
+  if(clear(b,fx,fy,1.1))
+   b.items.push({type:'fieldfence',owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.3,l:48,h:1.3,
+    g:groundAt(seed,fx,fy),block:false,mat:null,style:mix(seed^0x3fe,b.i,b.j)%7,
+    rise:groundAt(seed,fx,fy+24)-groundAt(seed,fx,fy-24)})
+ }
  // Marker posts on the far verge, closer together on the bends - they are there to show you the edge.
  for(let k=0;k<5;k++){
   const v=10+k*7
@@ -131,6 +149,30 @@ export function vergeIn(seed,b,groundAt,zoneAt){
 
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
+ if(o.type==='fieldfence'){
+  // posts every three metres with two rails, following the fall of the ground across the run, and a
+  // gate in one chunk in seven
+  const wood='#7d6248',rail='#8f7357',rise=o.rise||0
+  const gate=o.style===0
+  for(let k=0;k<=16;k++){
+   const t=-24+k*3
+   const z=rise*(t/48)
+   if(gate&&k>=7&&k<=9){
+    if(k===7||k===9)m.box(0,t,z,.26,.26,1.5,'#6b5238')
+    continue
+   }
+   m.box(0,t,z,.14,.14,1.26,wood)
+  }
+  for(const h of [.55,1.06])for(let k=0;k<16;k++){
+   const t0=-24+k*3,t1=t0+3
+   if(gate&&k>=7&&k<=8)continue
+   m.poly(rail,0,t0,rise*(t0/48)+h,0,t1,rise*(t1/48)+h,0,t1,rise*(t1/48)+h+.11,0,t0,rise*(t0/48)+h+.11)
+  }
+  if(gate){
+   for(const h of [.42,.86,1.3])m.poly('#a8906e',0,-3,rise*(-3/48)+h,0,3,rise*(3/48)+h,0,3,rise*(3/48)+h+.08,0,-3,rise*(-3/48)+h+.08)
+  }
+  return true
+ }
  if(o.type==='vista'){
   // a low drystone wall along the lip, and a bench set back from it facing out
   for(let k=0;k<7;k++){const t=-4.2+k*1.4

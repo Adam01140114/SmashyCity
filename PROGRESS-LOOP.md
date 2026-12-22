@@ -417,3 +417,22 @@ driving seat. Waist height now, with a marker at each end.
 
 Honest about what this is: roughly two a world, and subtle. It is the right rarity for a thing you come across
 rather than a thing you are shown, but it is not the headline of the evening.
+
+## Iteration 23 (Dec 21) - the field boundary, and a name I should not have taken
+After the poles, a fence is the other line a road in open country is drawn with, and there was nothing at all
+between the verge and the horizon. One run a chunk now, laid on the plain grid rather than on the bent street
+line - a road wanders and a field boundary does not, which is exactly how the two look beside each other in real
+country. Posts every three metres, two rails, following the fall of the land across the run, and a gate in one
+chunk in seven.
+
+**The bug worth remembering: I called it `fence`, and this world already had one.** The orchards and the old town
+place their own `fence` items, and `vergeModel` sits in models.js's dispatch chain - so taking the name quietly
+replaced every one of them with a 48 m field boundary. Nothing failed. The check passed. The only reason I found
+it was counting the output: 285 chunks had a fence where only 146 were roadside, and 1021 fences stood on 285
+chunks. The item **ids** gave it away - the extras were in `make()`'s own `id+'/'+index` form, not mine.
+
+tools/verge.mjs now reads verge.js, pulls out every type it draws, and fails if any other module in city/ uses
+that name. The one deliberate exception is `viewer`, which is meant to be the headland telescope.
+
+It is one item for the whole 48 m rather than sixteen posts, so it cannot be solid - a single box that long would
+be a wall - and you pass through it. A fence you can smash is worth doing later, as posts.

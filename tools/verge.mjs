@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import {World,B,zone} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
@@ -7,6 +8,7 @@ import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 const EDGE=6.6
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
+let hedges=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -22,9 +24,22 @@ for(const seed of [1,413,9001]){
   // Only the roadside gets any of it. A lake, a landmark or a town verge is left exactly as it was.
   const sign=b.items.filter(o=>o.type==='zonesign')
   const look=b.items.filter(o=>o.type==='vista')
+  const hedge=b.items.filter(o=>o.type==='fieldfence')
   if(!roadside(b)){
-   assert.equal(mine.length+mark.length+sign.length+look.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
+   assert.equal(mine.length+mark.length+sign.length+look.length+hedge.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
    continue
+  }
+  // One field boundary a chunk, laid on the plain grid so it runs straight while the road wanders.
+  assert(hedge.length<=1,'two field fences on one chunk at '+b.id)
+  for(const o of hedge){
+   hedges++
+   assert.equal(o.l,48,'a field fence that does not span its chunk')
+   assert.equal(o.x,b.x+6.6+8.4,'a field fence off the plain grid at '+b.id)
+   assert.equal(o.block,false,'a 48 m fence must not be solid - it would be a wall')
+   assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a field fence is not standing on the ground')
+   assert(!['road','bridge'].includes(w.surface(o.x,o.y)),'a field fence is in the carriageway')
+   // it follows the fall of the land across its run
+   assert(Math.abs(o.rise-(ground(seed,o.x,o.y+24)-ground(seed,o.x,o.y-24)))<1e-6,'a field fence ignores the slope it is on')
   }
   // A place to pull over stands only where the land actually falls away, and it comes with a telescope.
   assert(look.length<=1,'two lay-bys on one chunk at '+b.id)
@@ -150,4 +165,23 @@ assert(views>=6&&views<=40,'there are '+views+' viewpoints across three worlds')
 // A sign goes up where there is room for it; most borders have room.
 assert(posted>borders*.7,'only '+posted+' of '+borders+' borders on a country road got a sign')
 assert(named.size>8,'the signs only ever name '+named.size+' places')
-console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')
+// Every type verge.js draws has to be its own. Taking a name another module already uses means its
+// model quietly replaces theirs everywhere in the world - which is what happened with 'fence', already
+// in the orchards and the old town, and nothing but a count of the items noticed.
+{
+ const src=await readFile(new URL('../city/verge.js',import.meta.url),'utf8')
+ const mine=[...src.matchAll(/type:'([a-zA-Z]+)'/g)].map(m=>m[1])
+ assert(mine.length>=5,'only found '+mine.length+' types in verge.js')
+ const files=['models.js','world.js','streets.js','curb.js','wilds.js','breakwater.js','hills.js','frontier.js',
+  'mountain.js','pass.js','scenic.js','destruction.js','roads.js','inside.js','outdoors.js','happenings.js']
+ for(const t of new Set(mine)){
+  if(t==='viewer')continue        // deliberately the headland telescope, drawn by models.js
+  for(const f of files){
+   let other=''
+   try{other=await readFile(new URL('../city/'+f,import.meta.url),'utf8')}catch(e){continue}
+   assert(!other.includes("'"+t+"'"),"verge.js draws '"+t+"' but city/"+f+' already uses that name')
+  }
+ }
+}
+assert(hedges>lines*.6,'only '+hedges+' field fences over '+lines+' roads')
+console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' field fences, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')
