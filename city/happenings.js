@@ -252,7 +252,10 @@ export function eventArt(s,g,b,n,G){
  // Off the carriageway, 12 to 15 m out: the lesson the cattle taught, which was that the road's centre
  // is where the deer start because the deer are crossing it, and anything standing there gets hit.
  if(b.zone==='Training ground'){
-  const side=(n%2)?1:-1,lap=mod(t*2.3+n%41,41)
+  // .95 * the 3 m phase step is 2.85 m/s, which is doubling pace. It was 2.3 * 3 = 6.9 m/s - a flat
+  // sprint at 25 km/h - and the whole file crossed a chunk in two seconds, which is why I could not get
+  // them in frame: by the time a screenshot landed they were two chunks away.
+  const side=(n%2)?1:-1,lap=mod(t*.95+n%41,41)
   // Drawn with boxes, not s.person. s.person is a method of the STREET renderer: it runs footPath() to
   // detour a figure onto a pavement and react() to make it flinch from traffic. It is a pedestrian
   // helper, and a range has no pavement - built it that way first and could not see one of them.

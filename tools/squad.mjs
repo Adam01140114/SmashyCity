@@ -47,11 +47,19 @@ for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
  assert(along>across*2,'the squad in '+b.id+' is abreast ('+along.toFixed(1)+' m along, '+across.toFixed(1)+' across)')
  // All on one side: a squad split by a road is two squads.
  assert.equal(new Set(seen.map(p=>Math.sign(p.x-road))).size,1,'the squad in '+b.id+' is split across the road')
- // THEY MOVE, and they move TOGETHER - the file advances rather than milling on the spot.
- const later=draw(b,n,3+9*2.7+1.4)
- if(later.length>=4){
-  const d=Math.abs(Math.min(...later.map(p=>p.y))-Math.min(...ys))
-  assert(d>1.5,'the squad moved '+d.toFixed(1)+' m in 1.4 s, so it is marking time')
+ // THEY MOVE, and at a pace a person could hold. Measured over a QUARTER second and only when the same
+ // number are drawn, because members join at the back and drop off the front: comparing min(y) across a
+ // second and a half compares two different soldiers, and reported 16.9 m/s for a file doing 2.85. The
+ // version before that only asked whether they moved at all, and was happy with a 6.9 m/s sprint -
+ // which is also why nobody driving past would ever have seen one.
+ {
+  const t0=3+9*2.7,A=draw(b,n,t0),B=draw(b,n,t0+.25)
+  if(A.length===B.length&&A.length>=4){
+   const ay=A.map(p=>p.y).sort((u,v)=>u-v),by=B.map(p=>p.y).sort((u,v)=>u-v)
+   const speed=(ay.map((v,k)=>by[k]-v).sort((u,v)=>u-v)[ay.length>>1])/.25
+   assert(speed>1,'the squad is doing '+speed.toFixed(2)+' m/s, so it is standing about')
+   assert(speed<5,'the squad is doing '+speed.toFixed(1)+' m/s, which is a sprint not doubling')
+  }
  }
  // Their legs are driven by the phase, or they are six statues sliding along the ground.
  const legs=tt=>{const o=[]

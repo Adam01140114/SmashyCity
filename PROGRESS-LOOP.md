@@ -1868,3 +1868,27 @@ Two smaller things, both from friction that kept costing whole runs:
 first drew nothing, and I ran out of tick before getting the second in frame. The mechanism is the one
 the animals use, so I expect it is there - but expecting is not seeing, and that is the first job next
 iteration.
+
+## Iteration 84 (Dec 22) - seen, at last, and the reason I could not see them
+Last iteration shipped the squad flagged **"not yet seen with my own eyes"**. This one went and looked,
+and the looking found the bug.
+
+**They were running at 6.9 m/s** - 25 km/h, a flat sprint - because `lap` advanced at 2.3 and each phase
+step was 3 m. The whole file crossed a chunk in about two seconds. That is why three attempts at a
+photograph came back empty: position, wait, screenshot, and they were two chunks away. Now `.95 * 3` =
+2.85 m/s, which is doubling pace, and they stay in frame long enough to be seen.
+
+**The movement check was happy with the sprint**, because it only asked whether they moved at all. It
+now measures the pace and holds it between 1 and 5 m/s - and the first attempt at *that* reported
+16.9 m/s for a file doing 2.85, because it compared `min(y)` across a second and a half while members
+join at the back and drop off the front, so it was timing two different soldiers. Measured over a
+quarter second, matched pairwise, only when the same number are drawn.
+
+Two things about looking, learned the hard way across three iterations:
+- **On foot you cannot aim the camera.** Setting `g.p.a` or `g.foot[0].a` does nothing; the view is
+  wherever the avatar faces. Three of my empty screenshots were simply pointed the wrong way.
+- The overhead camera does not care about heading, which is how both this and the searchlight were
+  finally confirmed.
+
+The squad is real: olive fatigues, dark helmets, legs mid-stride, sandbags and wire behind them, gone
+from frame five seconds later. 76 checks, 92 s.
