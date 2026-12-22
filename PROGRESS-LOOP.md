@@ -1293,3 +1293,21 @@ Five mutations, four caught first time. The miss is the instructive one: **turni
 through**, because the colour assertion compared the head to the body and that holds perfectly well when both
 are black. A sweet is brightly coloured - that is most of what a sweet *is* - so the check asserts the colour
 itself now, and both black and grey are caught. Comparing two things to each other says nothing about either.
+
+## Iteration 61 (Dec 22) - marshmallows on the Chocolate river
+The last of the five corridors to get anything on the water itself. The Rail line had its track, the Grand canal
+its moorings and narrowboats, the River its staithes and rowing boats, the Lava river its crust, the Frozen
+river its fishing huts - and the Chocolate river had a candy fence on the bank and nothing between the banks.
+
+692 marshmallows in drifts, on 82 of 86 chunks, clear of both banks and of the bridges at the chunk ends. Pale
+against brown by design: this is the one corridor whose water is dark, so whatever floats on it has to be light
+or it is not there at all. The check asserts that colour directly, and catches marshmallows painted the colour
+of the chocolate.
+
+**The self-reference trap for the fourth time.** "Marshmallows standing up like buoys" got through, because the
+bound was `RISE*2` and the check imports `RISE`, so it moved with the code. The absolute bound catches it, and
+catches them sunk flat as well. Four times tonight - `TIES`, `REACH`, `HUT`, now `RISE` - the same shape:
+**anything checked only against the constant that defines it is checked against nothing.**
+
+That completes the five corridors, which is where this stretch of work started: every one of them had a thing
+down the middle of it that the region was named for, and nothing on it.

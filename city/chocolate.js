@@ -1,0 +1,57 @@
+// The Chocolate river
+// ---------------------------------------------------------------------------------------------------
+// The last of the five corridors to get anything on the water itself. The Rail line got its track, the
+// Grand canal its moorings and narrowboats, the River its staithes and rowing boats, the Lava river its
+// crust, the Frozen river its fishing huts - and the Chocolate river got a candy fence on the bank and
+// nothing between the banks at all.
+//
+// What floats on a river of chocolate is marshmallows, in drifts, the way foam collects on real water.
+// They sit low, they bob, and they are white and pink against brown, which is the whole point: this is
+// the one corridor whose water is dark, so what goes on it has to be pale to be seen at all.
+import {B} from './world.js'
+
+export const WATER=[15,33]       // measured out of surface(); tools/chocolate.mjs pins it
+export const EDGE=2.2            // a drift keeps this far off both banks
+export const DRIFTS=3            // clusters a chunk
+export const PER=4               // marshmallows in a cluster
+export const SIZE=[.95,1.5]      // smallest to largest
+export const RISE=.26            // how far it stands out of the chocolate
+
+export const SWEETS=['#f6efe6','#f3cdd6','#efe3c4']   // white, pink, toasted
+
+const mix=(s,i,j,k)=>{let h=Math.imul(s^(i*0x9e37),0x85eb)^Math.imul(j+0x2f1b,0xc2b2)^Math.imul(k+0x31f7,0x7feb)
+ h^=h>>>13;h=Math.imul(h,0x27d4);return (h^h>>>16)>>>0}
+const span=(r,[lo,hi])=>lo+(r%1000)/1000*(hi-lo)
+
+export function chocolateIn(seed,b,groundAt){
+ if(b.zone!=='Chocolate river')return b
+ for(let d=0;d<DRIFTS;d++){
+  const r=mix(seed^0x0c0a,b.i,b.j,d)
+  if(r%3===0)continue      // not every drift in every chunk, so the river is not evenly dotted
+  // Along the chunk, clear of the bridges at both ends; across it, clear of both banks.
+  const cy=b.y+9+((r>>>7)%1000)/1000*30
+  const cx=b.x+WATER[0]+EDGE+((r>>>17)%1000)/1000*(WATER[1]-WATER[0]-2*EDGE)
+  for(let k=0;k<PER;k++){
+   const q=mix(seed^0x0c0a,b.i,b.j,d*8+k+1)
+   const w=span(q,SIZE)
+   const x=cx+(((q>>>5)%1000)/1000-.5)*3.4,y=cy+(((q>>>13)%1000)/1000-.5)*3.4
+   b.items.push({type:'marshmallow',owner:b.id,id:b.id+'/m'+b.items.length,x,y,w,l:w*.92,h:RISE,
+    g:groundAt(seed,x,y),block:false,mat:'plastic',style:(q>>>23)%SWEETS.length,
+    // a slow bob, so a drift is not a set of blocks nailed to the surface
+    bob:((q>>>27)%100)/100})
+  }
+ }
+ return b
+}
+
+export function chocolateModel(m,o){
+ if(o.type!=='marshmallow')return false
+ const col=SWEETS[o.style%SWEETS.length]
+ // A marshmallow is a squat cylinder, which in this world is a box with its corners knocked off: the
+ // body, and a slightly smaller cap on top so the silhouette is not a plain brick.
+ m.box(0,0,RISE/2,o.w,o.l,RISE,col)
+ m.box(0,0,RISE*.92,o.w*.82,o.l*.82,RISE*.34,col)
+ // the waterline, a touch darker, where the chocolate has soaked up it
+ m.box(0,0,.03,o.w*1.02,o.l*1.02,.06,'#6b4a33')
+ return true
+}
