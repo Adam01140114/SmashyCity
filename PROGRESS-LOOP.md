@@ -1351,3 +1351,22 @@ flag), and `frameWork()` to time the duration of each frame callback, which no t
 came out at 0.5 ms and meant nothing.
 
 It is a `.js`, not a `.mjs`, so the suite runner leaves it alone: 70 checks still, all passing.
+
+## Iteration 64 (Dec 22) - glass in the Obsidian field
+159 chunks named after volcanic glass with **exactly one kind of thing in them**: 739 spikes, and otherwise
+the same marker posts and guard rail as every other volcanic road. The region is named for the glass and had
+none - only the rock it comes out of.
+
+What obsidian looks like on the ground is a flow that chilled too fast to crystallise: low black sheets with
+conchoidal breaks across them, lying in the stone rather than standing out of it. 1,347 of them now, five to a
+chunk, clear of the roads both ways, and not blocking - a 20 cm sheet is something you drive over.
+
+**The bright edges are the whole reason this was worth adding, so the check asserts them.** The spikes are
+already black and already vertical; a second black vertical thing would have read as more of the same. These
+are horizontal and they glint, because a fresh break in glass is a mirror. The check requires at least two
+bright breaks a facet, requires them to be actually bright, requires the glass itself to be actually dark -
+and the mutation that paints the breaks black is caught, as is the one that turns the obsidian pale.
+
+Five mutations, five caught, 71 checks. That is the last region on the "one kind of thing" list that had a
+clear answer; what remains on it - Cupcake hills, Training ground, Ice cream park - all deliver on their names
+already, they are simply built from two or three kinds of thing each, which is a different complaint.

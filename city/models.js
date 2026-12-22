@@ -12,6 +12,7 @@ import {lavaBankModel} from './lavabank.js'
 import {riversideModel} from './riverside.js'
 import {iceFishingModel} from './icefishing.js'
 import {chocolateModel} from './chocolate.js'
+import {obsidianModel} from './obsidian.js'
 import {lamps} from './motorists.js'
 import {display,furnishing} from './civic.js'
 export const U=Math.cos(.575),V=Math.sin(.575),ink='#1b2840',white='#fffce9',red='#fb493d',glass='#2c5473'
@@ -568,7 +569,7 @@ export function prop(m,o){
  if(heights.prop(m,o))return
  if(streetProp(m,o))return
  if(o.type==='curbCar')return parkedModel(m,o)
- if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o)||vergeModel(m,o)||railModel(m,o)||canalModel(m,o)||tulipsModel(m,o)||lavaBankModel(m,o)||riversideModel(m,o)||iceFishingModel(m,o)||chocolateModel(m,o))return
+ if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o)||vergeModel(m,o)||railModel(m,o)||canalModel(m,o)||tulipsModel(m,o)||lavaBankModel(m,o)||riversideModel(m,o)||iceFishingModel(m,o)||chocolateModel(m,o)||obsidianModel(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(o.stack||o.outcrop){
   const rock=o.red?['#974934','#c9653a','#d58851']:['#484555','#605865','#817a78']
