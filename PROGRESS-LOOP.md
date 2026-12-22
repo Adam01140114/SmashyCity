@@ -1512,3 +1512,30 @@ remaining suspect is per-model acceleration (`autos[k].accel`), which decides ho
 
 Nothing shipped, nothing changed, 71 checks pass. **Two refuted hypotheses are a real result** - the next
 attempt starts three steps along instead of at the beginning.
+
+## Iteration 71 (Dec 22) - the check was wrong, and so was my fix to it
+Chased the traffic-gap question to the end and the answer is not what two iterations assumed.
+
+**The check was measuring noise.** Reversing `trafficModels` - the same sixteen models at the same frequencies,
+consuming the same number of `r()` calls, so the distribution is **provably identical** - moved the worst gap
+from 5.3 s to 12 and failed `tools/stationary.mjs`. It was never measuring whether the roads are busy; it was
+measuring which model happened to land where. **So the regional-traffic feature reverted two iterations ago
+was probably never a regression.** `max over five short runs` is a high-variance statistic and should not have
+been carrying an assertion.
+
+Rewrote it over twelve sites asserting on the median and on how many sites are bad. Main passes at median
+5.3 s; the neutral reshuffle now passes too, which is the test that matters.
+
+**Then I tried to give it teeth and got it wrong in the way I had already written a guard against.** The old
+check computed `close.size` - distinct cars past the site - printed it and never asserted on it, so I did. Three
+mutations came back caught: traffic capped at twenty cars, at eight, barely moving. All three were **false**.
+My threshold failed on main as well, so everything "failed with the mutation" - the exact false-caught trap
+from iteration 56, with the baseline-first harness sitting unused two directories away because I ran the
+mutations by hand.
+
+Measured properly, `close.size` is **5 on main, 5 capped at twenty, 5 capped at eight, 5 barely moving**. It
+separates nothing, because the spawner keeps cars near the player whatever the global cap is. Nothing measured
+from a parked car can tell a busy world from an empty one.
+
+Shipped: the rewrite without the assertions that do not work, documented as a smoke test rather than a density
+guarantee. **Knowing the check cannot do the job is worth more than a check that pretends to.**
