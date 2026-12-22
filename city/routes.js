@@ -85,9 +85,12 @@ function offRamp(world,body,target){
 export function itinerary(world,body,target){
   const ramps=offRamp(world,body,target)
   const start=corner(...(ramps.at(-1)||[body.x,body.y])),finish=corner(target.x,target.y)
-  if(length(start,finish)>2400)return null
+  // 2400 m and 450 steps gave up on any pin across a bay, and the caller then drew a straight bearing
+  // line indistinguishable from a real route. Reaching further does not fix that on its own - it only
+  // moves the distance at which it misleads - but it means the fallback is needed far less often.
+  if(length(start,finish)>6200)return null
   const queue=[{p:start,cost:0,rank:0}],best=new Map([[key(start),0]])
-  let budget=450
+  let budget=2600
   while(queue.length&&budget--){
     queue.sort((a,b)=>b.rank-a.rank)
     const step=queue.pop()

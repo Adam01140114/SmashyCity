@@ -26,7 +26,7 @@ import {ridgeI,trailX} from './outdoors.js'
 import {itinerary} from './routes.js'
 import {inner,AREA,X0,X1,Y0,Y1,bwWater,bwLines,BW_INNER} from './breakwater.js'
 export class Nav{
- constructor(){this.pins=[];this.target=null;this.route=[];this.left=0;this.next='';this.t=0;this.id=0}
+ constructor(){this.pins=[];this.target=null;this.route=[];this.left=0;this.next='';this.t=0;this.id=0;this.direct=false}
  // one destination at a time: a new pin takes the old one's place (a friend you were following too)
  add(x,y,label){this.pins=[];this.back=null;const p={id:++this.id,x,y,label:label||'Pin',col:COLORS[this.id%COLORS.length]};this.pins.push(p);this.target=p;this.route=[];this.t=0;return p}
  follow(g,idx,label,keep=false){
@@ -154,7 +154,14 @@ export class Nav{
    const dir=Math.sign(T.y-sy)
    for(let y=sy+dir*4;dir*(T.y-y)>2;y+=dir*4)pts.push([passLine(g.seed,y),y])
    pts.push([T.x,T.y])
-  }else pts=itinerary(g.world,{x:sx,y:sy,deck:body.deck},{x:pin[0],y:pin[1]})||pts
+  }else{
+   // `direct` marks a BEARING rather than a route: the router found nothing and what follows is a
+   // straight line to the pin. The map draws that differently, because a line cutting across a bay
+   // while looking exactly like a road route is worse than drawing nothing.
+   const found=itinerary(g.world,{x:sx,y:sy,deck:body.deck},{x:pin[0],y:pin[1]})
+   this.direct=!found
+   pts=found||pts
+  }
   const out=[pts[0]]
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
   if(out.length<2)return null
@@ -209,9 +216,16 @@ export const dist=m=>m<1000?round(m/10)*10+' m':(m/1000).toFixed(1)+' km'
 export function drawRoute(c,nav,k){
  if(nav.route.length>1){
   c.lineCap='round';c.lineJoin='round'
-  for(const [w,col] of [[7/k,'#ffffff'],[4.2/k,'#2f86ff']]){
+  // A BEARING is drawn differently from a ROUTE. When the router finds nothing, what is left is a
+  // straight line to the pin, and a straight line goes wherever it goes - across a bay, if that is
+  // where the pin is. In the same solid blue as a real route it reads as an instruction to drive
+  // there. Dashed and dimmed it reads as what it is: the direction, with no way worked out yet.
+  const bearing=!!nav.direct
+  if(bearing)c.setLineDash([9/k,7/k])
+  for(const [w,col] of (bearing?[[5/k,'#dfe6ef'],[2.6/k,'#7aa6d8']]:[[7/k,'#ffffff'],[4.2/k,'#2f86ff']])){
    c.strokeStyle=col;c.lineWidth=w;c.beginPath();nav.route.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()
   }
+  if(bearing)c.setLineDash([])
  }
  for(const p of nav.pins){c.beginPath();c.arc(p.x,p.y,6/k,0,2*PI);c.fillStyle=p.col;c.fill();c.lineWidth=2/k;c.strokeStyle='#fff';c.stroke()}
 }

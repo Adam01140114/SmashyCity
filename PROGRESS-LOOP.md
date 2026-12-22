@@ -2242,3 +2242,23 @@ So that item is two: let the search reach further and work harder, **and** make 
 failed. Raising the budget alone only moves the distance at which it lies to you.
 
 83 checks pass.
+
+## Iteration 100 (Dec 22) - the map stops telling you to drive through water
+Robert's screenshot showed a straight blue line from his car across a bay to the pin. It is not a
+broken router - there is a real A* road search in `routes.js`. It is the router's FAILURE FALLBACK:
+past 2400 m or 450 search steps it returns null, and the caller then draws a plain bearing line that is
+pixel-for-pixel identical to a real route.
+
+Two halves, because either alone is not enough:
+- **Reach**: 2400 m / 450 steps gives up on anything across water. Now 6200 m / 2600 steps. This does
+  not fix the lie, it only makes it rare.
+- **Honesty**: `nav.direct` marks a bearing, and the map draws it dashed, thinner and dimmed
+  (`#dfe6ef`/`#7aa6d8` against the route's `#ffffff`/`#2f86ff`). A line that says "this is the
+  direction, no way worked out" is worth more than a confident line through a bay.
+
+`tools/bearing.mjs` holds both. It paints through a stub canvas and reads what was actually stroked,
+so it is testing the drawing rather than the constant. Mutation-tested three ways - draw the bearing
+like a route, put the reach back to 2400, stop setting the flag - all three caught, baseline verified
+passing first.
+
+84 checks pass.
