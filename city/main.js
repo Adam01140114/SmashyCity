@@ -151,7 +151,7 @@ const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...pre
 // without driving to it: `__dev.go(x,y)` moves the car there. Every visual feature before this was
 // checked by reading the code and hoping, because nothing could reach the world from outside - and a
 // thing that draws correctly and is invisible has cost this project whole sessions. Off unless asked for.
-if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,
+if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,get third(){return third},
  // Put the car (and the avatar, if you got out) at x,y and tell me what country that is.
  go(x,y){
   Object.assign(g.p,{x,y,v:0,vx:0,vy:0})

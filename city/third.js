@@ -153,7 +153,7 @@ export class Third{
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec3 v=vWorld-uFocus;float al=dot(v,uToCam);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(v-uToCam*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
+    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);if(reach>.12){vec2 dir=toCam/reach;vec2 d=vWorld.xz-uFocus.xz;float al=dot(d,dir);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(d-dir*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this

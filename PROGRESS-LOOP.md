@@ -2173,3 +2173,31 @@ never enough to prove a thing moves; it is the same shape as the searchlight swe
 turn for the same reason.
 
 83 checks, 92 s.
+
+## Iteration 97 (Dec 22) - the user's list: see-through buildings, whole column
+Robert sent a list of eight things mid-session. Banked the horses first, then started on it in his order.
+
+**1 and 2 - the see-through building, roof included, and the same for trees and rocks.** One cause, one
+fix. The cut in `third.js` tested a 3D cylinder round the line from you to the camera: `length(v -
+uToCam*al) < uCut`. A wall crossing that line at car height is inside the cylinder and goes; the ROOF of
+the same building is four metres above the line, outside the cylinder, and stays - so you get a hole
+punched through the wall with the roof floating over it. A tree's canopy sits off the line for the same
+reason and never went at all.
+
+Measured in the **ground plane** now: anything standing in the vertical column between you and the
+camera goes, roof included, whatever its height. Guarded for the top-down view, where the line to the
+camera is nearly vertical and its horizontal part is too short to give a direction.
+
+Trees and rocks needed no separate work - buildings, trees and rocks all share `itemMat`, so they were
+always running this same shader and failing it the same way.
+
+**Not seen with my own eyes**, and I want to be plain about why: the cut only runs in the driving view,
+the per-frame sync overwrites `uCut` so it cannot be forced from the console, and I still cannot get
+back into a car from the dev handle. The shader compiles - no console errors, world renders - and the
+geometry of the fix follows from the cause. Robert will see it the moment he drives behind a building.
+
+`__dev.third` added for that attempt, as a GETTER: `third` is declared below `__dev`, and naming it
+directly is the temporal dead zone that killed the whole game when I did it with `looks`.
+
+Still on the list: lights through walls, minimap teammates, controller buttons, action prompts, 4-player
+couch co-op. 83 checks pass.
