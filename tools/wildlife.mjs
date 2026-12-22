@@ -167,3 +167,35 @@ for(const z of [WOODS,COAST,DESERT])for(const h of [6,14,22])for(const b of [0,3
  assert(/wild\(/.test(beat),'the voices are no longer played from the beat loop, or play only with the radio off')
 }
 console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that match them, quiet in tunnels - ok')
+
+// Deer, which are drawn by happenings.js rather than sounded by this module, and had the same fault the
+// dawn chorus had. `rural` means "not city", not "a deer could live here", and it is true of the lava
+// fields, the Dune sea and the Lollipop forest alike: **964 of the world's 2,183 herd chunks - 44% of
+// every deer in it - were grazing on cooled lava, on a dune or between the gumdrops.**
+{
+ const {generate,VOLCS,DESERTS,CANDIES,SNOWS}=await import('../city/world.js')
+ const {mix}=await import('../city/region.js')
+ const hap=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
+ const live=hap.split('\n').filter(l=>!l.trim().startsWith('//')).join('\n')
+ assert(/const barren=z=>VOLCS\.includes\(z\)\|\|DESERTS\.includes\(z\)\|\|CANDIES\.includes\(z\)/.test(live),
+  'happenings.js no longer knows which country is barren')
+ assert(/const herd=\(b,n\)=>b\.rural&&!barren\(b\.zone\)/.test(live),'the herds no longer check whether a deer could live there')
+ // And measured, not just read: the predicate repeated here against the real world.
+ const barren=z=>VOLCS.includes(z)||DESERTS.includes(z)||CANDIES.includes(z)
+ const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+ let total=0,wrong=0,snow=0,sawBarren=0
+ for(const sd of [7,2])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+  const b=generate(sd,i,j)
+  if(barren(b.zone))sawBarren++
+  if(!herd(b,mix(sd,i,j)))continue
+  total++
+  if(barren(b.zone))wrong++
+  if(SNOWS.includes(b.zone))snow++
+ }
+ assert(sawBarren>400,'the scan saw only '+sawBarren+' barren chunks, so the rule is untested')
+ assert.equal(wrong,0,wrong+' deer herds are still grazing on lava, sand or sweets')
+ assert(total>600,'only '+total+' herd chunks left, so the deer have been removed from the world')
+ // Deer in the snow are right, and were never the problem - the rule must not take those too.
+ assert(snow>200,'snow country kept only '+snow+' herds, so the fix was over-applied')
+ console.log('deer: '+total+' herd chunks, none on lava, sand or sweets, '+snow+' still in snow country - ok')
+}

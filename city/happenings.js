@@ -1,11 +1,13 @@
 import {mix,tutorial,skyX} from './region.js'
+import {VOLCS,DESERTS,CANDIES} from './world.js'
 import {skyHeight} from './skyway.js'
 
 // Both drivers and the 3D view use the simulation clock, even after a chunk streams back in.
 const mod=(v,n)=>(v%n+n)%n
 const train=(g,b)=>mod(g.t*15+g.seed%360-b.y+60,360)-60
 const deer=(g,n)=>mod(g.t+n%37,37)
-const herd=(b,n)=>b.rural&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+const barren=z=>VOLCS.includes(z)||DESERTS.includes(z)||CANDIES.includes(z)
+const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
 const festival=(b,n,t)=>['square','patio'].includes(b.court?.kind)&&mod(t+n%115,115)<78
 const treasure=(g,b,n)=>n%47===3&&!tutorial(b.i,b.j)&&!b.rural&&!b.hw&&!b.hw2&&!b.lake&&!b.over&&!b.bw&&!b.mil&&!g.cards.has('gold'+b.id)&&g.world.surface(b.x+24,b.y+3)==='road'
 const wreck=g=>185+mix(g.seed,7,8)%118

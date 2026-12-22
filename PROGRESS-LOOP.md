@@ -1232,3 +1232,26 @@ clear of both banks, and you can drive out to them - the ice is a drivable surfa
    inside out of the wind, so now it has to be between 1.7 and 3 m tall whatever the constant says. That is the
    third time tonight the same trap has appeared (`TIES`, `REACH`, now `HUT`), and the answer is always the
    same: **a relative check pins the relationship, an absolute one pins the thing.**
+
+## Iteration 58 (Dec 22) - 44% of the world's deer were grazing where nothing grows
+Asked the question that has paid five times tonight of the one system left unchecked: the **events** in
+`happenings.js`. A deer herd appears where `herd(b,n)` says, and that predicate starts with `b.rural` - which
+means *not city*, not *a deer could live here*, and is true of the lava fields, the Dune sea and the Lollipop
+forest alike.
+
+**964 of the world's 2,183 herd chunks - 44% of every deer in it - were on cooled lava, on a dune or between
+the gumdrops.** Lava fields 153, Ash plains 109, Dry lake 72, Lollipop forest 73, Volcano 69, Gingerbread town
+60, Dune sea 58, Pyramids 54 and on down. Exactly the dawn chorus over a volcano, in the one place I had not
+looked.
+
+Volcanic, desert and candy country are now barren for this purpose. Snow country keeps its 312 herds, which
+were never the problem and are the best of them. The check both reads the predicate and re-runs it against the
+real world, asserts it saw enough barren chunks for the rule to mean anything, **and asserts the fix was not
+over-applied** - the mutation that empties the whole world of deer is caught by the snow count.
+
+The other event predicates were checked while I was there and are fine: a festival needs a town square, and
+treasure requires `!b.rural`, so both are city-only by construction.
+
+**Said plainly: this takes life out of those regions and puts none back.** Wrong life is worse than none - a
+deer on a lava flow breaks the place harder than an empty lava flow does - but 964 chunks are quieter tonight
+than they were, and the honest follow-up is wildlife those regions could actually hold.
