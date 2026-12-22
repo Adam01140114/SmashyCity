@@ -171,9 +171,17 @@ export function shoot(g,w,aim,gun=0,lift=0){
  if(Math.random()<.5)g.spray(x0+sx*.3,y0+sy*.3,'#b9b4ac',1,.3,true,z0+.1)
  g.emit('shot',{who:w})
  scareDogs(g,x1,y1,w.z)
- if(kind==='foot'){hurtFoot(g,hit);g.spray(x1,y1,'#ffcb3c',4,.12)}
+ if(kind==='foot'){hurtFoot(g,hit);g.spray(x1,y1,'#ffcb3c',4,.12,false,z1)}
  if(kind==='car'){
-  const a=hit;g.spray(x1,y1,'#ffcb3c',4,.12)
+  const a=hit
+  // sparks AT the hit, not on the ground under it. An aircraft gets more of them, and brighter: it is
+  // further away, and a hit you cannot see is a hit that did not happen as far as the player knows.
+  const air=a.who==='air'
+  g.spray(x1,y1,'#ffcb3c',air?9:4,air?.2:.12,false,z1)
+  if(air){
+   g.spray(x1,y1,'#fff3c4',4,.16,false,z1)
+   g.spray(x1,y1,'#8d8a92',3,.4,true,z1)      // a puff of smoke off the panel
+  }
   // through the glass: a car's cabin (near the middle of it, as the shot sees it) - the windscreen cracks, and the
   // driver may be hit: twice, and they're down (the car swerves off and rolls to a stop, empty: easy to take)
   if(a.p.cls==='car'&&a.hp>0){
@@ -183,6 +191,12 @@ export function shoot(g,w,aim,gun=0,lift=0){
     a.glass=Math.min(1,(a.glass||0)+(face==='front'?.34:.22));g.spray(x1,y1,'#d8f4ff',6,.12)
     if((a.who==='traffic'||a.who==='police')&&Math.random()<(face==='front'?.6:face==='side'?.4:.15)){a.driver=(a.driver??100)-55;if(a.driver<=0)driverDown(g,a)}
    }
+  }
+  if(a.hp>0&&a.p.tanker&&!a.blowAt){
+   // a hit on the tank: fuel out, and a short fuse. Shooting it again shortens it.
+   a.leak=(a.leak||0)+1
+   g.spray(x1,y1,'#e8e2c8',5,.2,false,(a.z||0)+.7)
+   if(a.leak>=2)a.blowAt=g.t+Math.max(.35,1.4-a.leak*.3)
   }
   if(a.hp>0){
    a.hp=Math.max(0,a.hp-DAMAGE*(a.who==='police'?1:1.4));a.hit=.2

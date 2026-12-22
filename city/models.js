@@ -131,6 +131,21 @@ export class Model{
    const f=cy+length*.5+.02,n=2+Math.round(a.glass*5),zc=top+cab*.5
    for(let k=0;k<n;k++){const ang=k*2.4+(parseInt(a.id)||0),rr=.25+(k%3)*.12;this.line('#eef9ff',.045,Math.cos(ang)*.12,f,zc,Math.cos(ang)*w*rr*1.4,f,zc+Math.sin(ang)*cab*rr*1.5)}
   }
+  // THE TANKER. It shares the car model - the same wheels, lights and damage - and adds the thing that
+  // makes it one: a barrel behind the cab, strapped down, with a hazard stripe and a tap at the back.
+  // Drawn here rather than as a model of its own so it inherits every bit of behaviour the cars have,
+  // including looking wrecked when it is.
+  if(a.p.tanker){
+   const tz=base+.52, tl=l*.52, ty=cy-l*.12
+   B(0,ty,tz,w*.86,tl,.86,'#dfdbd0')
+   B(0,ty,tz+.86,w*.7,tl*.98,.3,'#cfcac0')
+   B(0,ty,tz-.3,w*.7,tl*.98,.3,'#cfcac0')
+   for(const j of [-.3,.1,.5])B(0,ty+tl*j,tz+.9,w*.9,.1,.1,'#7d7a74')
+   B(0,ty,tz+.42,w*.88,tl*.99,.16,'#d8452c')
+   B(0,ty-tl*.52,tz+.1,w*.52,.12,.5,'#b8362a')
+   B(0,ty+tl*.3,tz+1.16,.26,.26,.12,'#9a968e')
+   B(0,ty-tl*.5,base+.06,.2,.3,.2,'#6c6962')
+  }
   if(tall){B(0,cy-l*.13,top,w*.95,length*.72,cab,roof)}
   B(0,cy,top+cab,w*.95,length,.133,roof)
   if(!tall)for(let j of [-1,1])B(side*w*.465,cy+j*length*.47,top,.068,.125,cab,roof)

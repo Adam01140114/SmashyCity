@@ -2815,3 +2815,40 @@ design cheaper. A check for a design that has been deleted is not a check. The t
 moved into `discovered.mjs`.
 
 100 checks pass.
+
+## Iteration 119 (Dec 22) - cubey explosions, tankers, and a helicopter you can see hitting
+**The explosion was literally an orange circle.** Two spheres, a fixed yellow one inside a fixed orange
+one, growing and fading TOGETHER. However large you draw that, it is one circle - and from a camera
+that never changes angle, a sphere IS a circle. Robert said so twice, and the second time named the
+fix: "it should be a real 3d cubey explosion".
+
+So the fireball is made of the same stuff as the rest of the world: **64 tumbling boxes at scale 1**,
+in five cohorts - a white-hot heart that goes first, yellow fire, orange thrown furthest, a dull red
+edge, and smoke that outlives all of it. Cohorts rather than one fading colour, because a particle
+keeps the colour it was born with and the eye reads the overlapping lifetimes as fire cooling. A
+sphere is kept for exactly two things: the white flash (a sixth of a second; light has no corners) and
+the shockwave ring along the ground, which is what gives the thing a scale.
+
+**Explosions happen now.** Only mines and aircraft ever exploded; a wrecked car just sat there smoking.
+Wreck one and it catches, then goes up about a second later - you see it crumple, THEN it goes, because
+instantly reads as the explosion being the crash rather than its consequence.
+
+**The tanker.** 8.2 m, slow, soft, and carrying several tonnes of fuel: shoot it twice or ram it over
+13 m/s and it goes at nearly three times a car's blast. Under that it springs a leak, which is the
+warning. It is in ordinary traffic, not the rare pool - the point is meeting one on a street you are
+already driving down. With it: a Viscount and a Sprint GT, the two kinds of expensive.
+
+**And the helicopter, where the cause was not what it looked like.** "i see no visual indication on the
+helicopter that its been hit" - the damage was landing fine. The SPARKS were the problem: `spray` takes
+a height and the hit code never passed one, so every hit threw its sparks at **ground level**. Shooting
+a helicopter put sparks on the road forty feet beneath it. Now: sparks at the hit, more and brighter
+for an aircraft, smoke from two-thirds health that thickens as it drops, fire near the end, and a fall
+that SINKS and winds up its spin rather than dropping like a stone - then a 2.1x blast where it lands.
+
+**Three checks caught me**, all of them rules worth having: every car must be in the garage
+(`progression`), every car must have a tyre profile (`oversteer`), and the garage cap. I checked why
+the cap was 40 before raising it - the list's only other use is the "owned / total" counter, so it is
+a guard against thoughtless growth rather than a format limit, and raising it with that noted is
+honest where raising it silently would not be.
+
+Mutation-tested seven ways, all caught. 101 checks pass.

@@ -361,6 +361,27 @@ export class Getaway{
   if(hp>=55&&a.hp<55||!a.hp)this.spray(n.x,n.y,a.paint,6,.48)
   if(this.mine(a)){this.shake=clamp(force*.042,.1,.82);this.emit('hit',{force:this.shake,who:a})}
   if(!a.hp&&a.who==='police'&&distance(a,this.nearest(a))<12)this.award(175,'Wipeout')
+  // wrecked: it catches, and goes up a moment later. You see the car crumple, THEN it goes - instantly
+  // would read as the explosion being the crash rather than its consequence.
+  if(!a.hp&&hp>0&&a.p.cls==='car'&&!a.boomed){
+   a.boomed=true
+   a.blowAt=this.t+(a.p.tanker?.5:.9+Math.random()*.6)
+  }
+  // AND A TANKER HIT HARD. It does not have to be wrecked: several tonnes of fuel rammed at speed is
+  // its own argument. Under that it only springs a leak, which is the warning.
+  if(a.p.tanker&&a.hp>0&&!a.blowAt){
+   if(v>13)a.blowAt=this.t+.45
+   else if(v>8){a.leak=(a.leak||0)+1;this.spray(n.x,n.y,'#e8e2c8',6,.22,false,(a.z||0)+.7)
+    if(a.leak>=3)a.blowAt=this.t+1.1}
+  }
+ }
+ // the wrecks that are about to go up - checked each step, so one can be set off by anything
+ fuses(h){
+  for(const a of this.cars){
+   if(!a.blowAt||this.t<a.blowAt)continue
+   a.blowAt=0
+   boom(this,a.x,a.y,a.z||0,a.p.tanker?2.6:.95)
+  }
  }
  collide(a,o){
   const n=resolve(a,o)
@@ -674,7 +695,7 @@ export class Getaway{
   if(this.players.length===1)ringStep(this)
   streetStep(this,h)
   if(this.tour)tourStep(this)
-  this.animate(h);this.pursuit(h)
+  this.animate(h);this.pursuit(h);this.fuses(h)
   p=this.p
   this.s+=p.v*h;this.peak=Math.max(this.peak,p.v);this.score+=h*(p.v*.64+(this.level?1.3:0))
   this.shift-=h

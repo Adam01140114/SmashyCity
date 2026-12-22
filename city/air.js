@@ -20,7 +20,18 @@ export function air(g,h){
   const max=g.level>=3?2:1,alive=g.cars.filter(a=>a.who==='air'&&a.hp>0).length
   if(g.airT<=0&&alive<max){spawn(g,up[Math.floor(Math.random()*up.length)].car);g.airT=20+Math.random()*15}
  }else g.airT=Math.max(g.airT??AIR.first,AIR.first)
- for(const a of g.cars)if(a.who==='air')fly(g,a,up,h)
+ for(const a of g.cars)if(a.who==='air'){
+  fly(g,a,up,h)
+  if(a.hp>0&&a.hp<68&&!a.shot){
+   const hurt=1-a.hp/68                       // 0 at the first real damage, 1 just before it goes
+   if(Math.random()<h*(6+hurt*34)){
+    const back=-1.6, sa=Math.sin(a.a),ca=Math.cos(a.a)
+    g.spray(a.x-sa*back,a.y-ca*back,hurt>.62?'#2e2b33':'#7e7a84',1,.5+hurt*.9,true,(a.z||0)+.4)
+   }
+   // and fire licking out of it once it is nearly done
+   if(hurt>.72&&Math.random()<h*16)g.spray(a.x,a.y,Math.random()<.5?'#ff9a3a':'#ffd24a',1,.3,false,(a.z||0)+.5)
+  }
+ }
  // your guns, and the smoke off anything flying that's hurt
  for(const q of g.players)if(!q.out&&q.car&&aircraft(q.car))guns(g,q,q.car,h)
  for(const a of g.cars)if(aircraft(a)&&a.z>.5&&a.hp<45&&Math.random()<h*(a.hp<=0?32:12)){
@@ -118,20 +129,78 @@ function downed(g,a){
 // going down: spinning, smoking, faster and faster - then the explosion where it hits; the wreck stays a while
 function fall(g,a,h){
  if(a.boomed){if(distance(a,g.nearest(a))>220)a.remove=true;return}
- a.vz-=13*h;a.z+=a.vz*h;a.a+=(a.spin||5)*h;a.vx*=1-h*.6;a.vy*=1-h*.6;a.x+=a.vx*h;a.y+=a.vy*h;a.v=Math.hypot(a.vx,a.vy)
- a.lean=smooth(a.lean||0,.4,h*2)
- if(a.z<=0){a.z=0;a.boomed=true;a.vx=a.vy=a.v=a.vz=0;a.lean=.25;boom(g,a.x,a.y,0,1.4)}
+ a.fallT=(a.fallT||0)+h
+ // it sinks rather than drops: autorotation holds it up at first and gives way as it goes
+ a.vz-=(4.5+a.fallT*4.5)*h
+ a.z+=a.vz*h
+ // the spin winds UP; it does not start at full tilt
+ a.a+=(a.spin||5)*Math.min(1,a.fallT*.7)*h
+ // and it keeps its forward way for a while, which is what makes it read as gliding down rather than dropped
+ a.vx*=1-h*.25;a.vy*=1-h*.25;a.x+=a.vx*h;a.y+=a.vy*h;a.v=Math.hypot(a.vx,a.vy)
+ a.lean=smooth(a.lean||0,.22+Math.min(.4,a.fallT*.2),h*2)
+ // the trail on the way down: thick black smoke and fire, dropped where it has been
+ if(Math.random()<h*46)g.spray(a.x,a.y,'#26242b',1,1.5,true,(a.z||0)+.3)
+ if(Math.random()<h*30)g.spray(a.x,a.y,Math.random()<.5?'#ff8a2a':'#ffc24a',1,.45,false,(a.z||0)+.3)
+ if(a.z<=0){a.z=0;a.boomed=true;a.vx=a.vy=a.v=a.vz=0;a.lean=.25;boom(g,a.x,a.y,0,2.1)}
 }
 // a big explosion: a fireball and a shock ring (scene.js / third.js draw o.boom), fire and smoke, the screen shakes;
 // it dents and shoves cars near it and knocks anyone on foot flat
 export function boom(g,x,y,z=0,big=1){
- // A bigger, longer-lived fireball. The old one was a six-metre puff gone in just over a second,
- // which for a mine going off under your car read as a cough rather than an explosion.
- g.fx.push({boom:true,x,y,z,age:0,dur:1.5,r:8.4*big})
+ // AN EXPLOSION, PROPERLY. Robert: "right now its just like some cheap orangle circle effect, i want
+ // real detailed explosisons". It was two spheres - a yellow core inside an orange glow - growing and
+ // fading together, which is exactly one orange circle however big you make it.
+ //
+ // What makes an explosion read is that its parts do DIFFERENT things on different clocks: a white
+ // flash that is gone almost at once, a fireball that swells and darkens, a ring running out along the
+ // ground, debris thrown flat and fast, and smoke that is still climbing long after the fire has gone.
+ // All of those are below, and none of them shares a timing with another.
+ //
+ // A CUBEY EXPLOSION. Robert: "i dont like hwo the explosions are just like 2d circles, it should be a
+ // real 3d cubey explosion". He is right about the cause as well as the look: a sphere seen from a
+ // camera that never changes angle IS a circle, and stacking more of them just makes a bigger circle.
+ //
+ // So the fireball is made of the same stuff as the rest of the world - boxes. Several dozen of them
+ // thrown outward, each tumbling on its own axis, growing as it flies and swapped for a cooler colour
+ // the longer it lives. The particle system already draws a `shape` as a tumbling box; this is the
+ // same machinery the car panels use when a wreck sheds them.
+ //
+ // The flash stays a sphere on purpose: it lasts a sixth of a second and is pure light, and light does
+ // not have corners.
+ g.fx.push({boom:true,x,y,z,age:0,dur:.17,r:11*big,core:0xffffff,glow:0xffe9b0,lift:.1})
+ // the shockwave: a flat ring running out along the ground, which is what gives the thing a scale
+ g.fx.push({boom:true,x,y,z:z+.15,age:0,dur:.55,r:16*big,core:0xffe7b8,glow:0xffd27a,flat:true})
+ // THE FIREBALL, in cubes. Four cohorts: white-hot in the middle and gone first, then yellow, then
+ // orange thrown furthest, then the dark smoke that outlives all of it. Cohorts rather than one
+ // fading colour, because a particle keeps the colour it was born with - and the eye reads the
+ // overlapping lifetimes as fire cooling.
+ const puff=(n,col,speed,size,dur,up,smoke)=>{
+  for(let k=0;k<n;k++){
+   const th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1)
+   const sp=speed*(.35+Math.random()*.65)
+   const d=size*(.55+Math.random()*.8)
+   g.fx.push({x,y,z:z+.5,col,size:d,smoke:!!smoke,age:0,dur:dur*(.7+Math.random()*.6),
+    shape:[d,d*(.7+Math.random()*.6),d*(.7+Math.random()*.6)],
+    vx:Math.sin(ph)*Math.cos(th)*sp, vy:Math.sin(ph)*Math.sin(th)*sp,
+    vz:Math.abs(Math.cos(ph))*sp*.8+up})
+   if(g.fx.length>260)g.fx.shift()
+  }
+ }
+ puff(Math.round(10*big),'#fffbe8',7*big,.9*big,.42,2.2)        // the white heart of it
+ puff(Math.round(14*big),'#ffd24a',11*big,1.15*big,.72,2.6)      // yellow fire
+ puff(Math.round(16*big),'#ff7a2a',15*big,1.35*big,1.05,2.2)     // orange, thrown furthest
+ puff(Math.round(10*big),'#c2381a',12*big,1.5*big,1.35,1.4)      // the dull red edge
+ puff(Math.round(14*big),'#3a3740',5*big,2.1*big,2.4,3.4,true)   // and smoke, outliving all of it
+ // debris: panels and lumps thrown out hard and low, tumbling
+ for(let k=0;k<Math.round(14*big);k++){
+  const a2=Math.random()*Math.PI*2,sp=.4+Math.random()*.5
+  g.spray(x+Math.cos(a2)*sp,y+Math.sin(a2)*sp,k%3?'#4a4248':'#7a6a5c',1,.3+Math.random()*.4,false,z+.4)
+ }
+ // fire thrown clear of the fireball, which stops the edge looking like a drawn circle
  for(const col of ['#ffd34a','#ff7a2f','#fff1a8','#ff4b2b'])g.spray(x,y,col,13,.62,false,z+.3)
- // and a proper column of smoke after it, which is what you actually see from a distance
- g.spray(x,y,'#3d3a46',18,1.5,true,z+.5)
- g.spray(x,y,'#55505e',8,2.1,true,z+1.1)
+ // and the smoke, still climbing when the fire has gone: the part you see from across the city
+ g.spray(x,y,'#3d3a46',20,1.6,true,z+.5)
+ g.spray(x,y,'#55505e',12,2.3,true,z+1.1)
+ g.spray(x,y,'#6b6472',6,3.1,true,z+2.2)
  const near=g.players.map(q=>q.car||q.walker).filter(Boolean).reduce((m,b)=>Math.min(m,Math.hypot(b.x-x,b.y-y)),1e9)
  g.shake=Math.max(g.shake,1.05*big*clamp(1-near/140,.12,1))
  g.emit('boom',{force:clamp(1-near/90,.15,1)})

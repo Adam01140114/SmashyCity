@@ -1068,13 +1068,30 @@ void main(){
   }
   for(let i=nt;i<this.pool.length;i++)this.pool[i].visible=false
   let nb=0
-  for(const f of g.fx)if(f.boom&&nb<6){
+  // AN EXPLOSION IS LAYERS. Each one used to be a fixed yellow sphere inside a fixed orange one,
+  // growing together - which is one orange circle whatever size you draw it. Each layer now carries
+  // its own colours, its own rate of swelling, whether it RISES as it goes (fire and smoke do; a
+  // flash does not) and whether it is a flat ring on the ground rather than a ball.
+  for(const f of g.fx)if(f.boom&&nb<14){
    let b=this.booms[nb]
-   if(!b){const core=new T.Mesh(this.boomGeo,new T.MeshBasicMaterial({color:0xffd46a,transparent:true,depthWrite:false})),glow=new T.Mesh(this.boomGeo,new T.MeshBasicMaterial({color:0xff6a2a,transparent:true,depthWrite:false}))
-    b=this.booms[nb]={core,glow};this.scene.add(core,glow)}
+   if(!b){
+    const core=new T.Mesh(this.boomGeo,new T.MeshBasicMaterial({transparent:true,depthWrite:false}))
+    const glow=new T.Mesh(this.boomGeo,new T.MeshBasicMaterial({transparent:true,depthWrite:false}))
+    b=this.booms[nb]={core,glow};this.scene.add(core,glow)
+   }
    const k=f.age/f.dur,r=f.r*(.35+k*.9)
-   b.core.position.set(f.x,this.gnd(f.x,f.y)+f.z+r*.45,-f.y);b.core.scale.setScalar(r*.62);b.core.material.opacity=Math.max(0,1-k*1.25)
-   b.glow.position.copy(b.core.position);b.glow.scale.setScalar(r);b.glow.material.opacity=Math.max(0,.75-k*.8)
+   const lift=(f.lift??.45)*r+(f.rise||0)*k*k
+   b.core.material.color.setHex(f.core??0xffd46a).convertSRGBToLinear()
+   b.glow.material.color.setHex(f.glow??0xff6a2a).convertSRGBToLinear()
+   b.core.position.set(f.x,this.gnd(f.x,f.y)+f.z+lift,-f.y)
+   if(f.flat){
+    // the shockwave: wide, almost no height, hugging the ground
+    b.core.scale.set(r*.92,r*.05,r*.92);b.glow.scale.set(r,r*.03,r)
+   }else{
+    b.core.scale.setScalar(r*.62);b.glow.scale.setScalar(r)
+   }
+   b.core.material.opacity=Math.max(0,1-k*1.25)
+   b.glow.position.copy(b.core.position);b.glow.material.opacity=Math.max(0,.75-k*.8)
    b.core.visible=b.glow.visible=true;nb++
   }
   for(let i=nb;i<this.booms.length;i++)this.booms[i].core.visible=this.booms[i].glow.visible=false

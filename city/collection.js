@@ -2,7 +2,7 @@ import {handlingLabel,tires} from './tires.js'
 import {autos,garage,roadLimit,car} from './physics.js'
 import {Model} from './models.js'
 export const trophies={pulse:'Beat Indigo in City',kite:'Beat Vale in Downhill',badlands:'Beat Rook in Rally'}
-export const prices={pulse:null,kite:null,badlands:null,finch:165,dune:295,sable:420,arrow:875,sport:0,sedan:0,mini:25,moto:40,pickup:60,van:80,truck:120,hopper:150,thunder:220,viper:350,phantom:500,aurora:700,lynx:330,marlin:380,wrecker:360,cometGT:800,taxi:75,bus:160,patrol:180,ranger:245,chase:410,armor:475,titan:540,disco:625,tank:950,summit:135,bolt:185,tidal:245,rocket:330,estate:280,nova:600}
+export const prices={pulse:null,kite:null,badlands:null,finch:165,dune:295,sable:420,arrow:875,sport:0,sedan:0,mini:25,moto:40,pickup:60,van:80,truck:120,hopper:150,thunder:220,viper:350,phantom:500,aurora:700,lynx:330,marlin:380,wrecker:360,cometGT:800,taxi:75,bus:160,patrol:180,ranger:245,chase:410,armor:475,titan:540,disco:625,tank:950,summit:135,bolt:185,tidal:245,rocket:330,estate:280,nova:600,tanker:210,viscount:720,sprint:880}
 export const milestones={summit:50,bolt:125,tidal:250,rocket:450,estate:700,nova:1000}
 export function earn(p,amount){
  p.bank+=amount

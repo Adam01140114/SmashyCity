@@ -26,6 +26,10 @@ pickup:['Badger',2.34,4.86,2.2,33,10.2,18,2.25,8,.92,1.36,'#15b587','Off-road'],
 sedan:['Cruiser',2.14,4.49,1.47,35,11.9,20,2.45,9,.51,1.02,'#31a5ee','Balanced'],
 van:['Boxcar',2.48,5.41,2.8,28,9,15,1.92,7.4,.6,1.56,'#ffba30','Heavy'],
 truck:['Bigfoot',2.68,4.96,3.26,29,10,16,2.06,6.7,1,1.7,'#ad6bf1','Tough'],
+tanker:['Fuelcarrier',2.72,8.2,5.4,24,6.6,12,1.5,6.2,.5,1.9,'#e6e2d8','Volatile'],
+// a long low grand tourer, and a hand-built saloon: the two kinds of expensive
+viscount:['Viscount',2.26,5.42,2.1,41,12.4,22,2.2,9.6,.3,1.1,'#15304a','Stately'],
+sprint:['Sprint GT',2.08,4.38,1.22,47,15.6,24,2.9,10.4,.14,.92,'#d8222f','Quick'],
 patrol:['Patrol',2.17,4.61,1.48,35,12.5,21,2.6,9,.44,1,'#243248','sedan'],
 ranger:['Ranger',2.38,4.94,2.3,34,11.6,18,2.34,8,.96,1.27,'#244063','suv'],
 chase:['Interceptor',2.15,4.56,1.36,42,14,23,2.75,10,.16,1,'#193665','sport'],
@@ -55,10 +59,10 @@ copboat:['Harbor Patrol',2.4,6,1.8,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
-export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','summit','bolt','tidal','rocket','estate','nova','taxi','bus','patrol','ranger','chase','armor','titan','disco','tank','finch','dune','sable','arrow','pulse','kite','badlands'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
+export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','summit','bolt','tidal','rocket','estate','nova','tanker','viscount','sprint','taxi','bus','patrol','ranger','chase','armor','titan','disco','tank','finch','dune','sable','arrow','pulse','kite','badlands'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
 const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={pulse:'sport',kite:'mini',badlands:'pickup',finch:'mini',dune:'pickup',sable:'muscle',arrow:'sport',summit:'suv',bolt:'mini',tidal:'van',rocket:'muscle',estate:'suv',nova:'sport',wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
-  autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,cls:classes[id]||'car',kind:kinds[id]||classes[id]||(units.includes(id)||id==='taxi'||id==='bus'?label:id)}
+  autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,tanker:id==='tanker',cls:classes[id]||'car',kind:kinds[id]||classes[id]||(units.includes(id)||id==='taxi'||id==='bus'?label:id)}
 // How each kind of car handles (driving.md: "give each car a reason to exist"), on top of its numbers above:
 //   limit  how fast it can slide sideways (m/s) before the tyres start to let go
 //   slide  how much grip is left past that (1: none lost - forgiving; low: a sharp breakaway)
@@ -68,7 +72,8 @@ for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]
 export const HANDLING={
  sport:{limit:5.5,slide:.82},mini:{limit:4.6,slide:.78,turn:1.3},pickup:{limit:4.2,slide:.8,sway:1.8,dirt:1.3},
  sedan:{limit:5,slide:.78},van:{limit:4,slide:.82,sway:1.45},truck:{limit:4.2,slide:.8,sway:1.6,dirt:1.25},
- buggy:{limit:4.4,slide:.75,turn:1.15,sway:1.5,dirt:1.35},muscle:{limit:4.6,slide:.52},hypercar:{limit:7.6,slide:.42},
+ buggy:{limit:4.4,slide:.75,turn:1.15,sway:1.5,dirt:1.35},
+ tanker:{limit:3.4,slide:.86,sway:1.9,dirt:1.1},viscount:{limit:5.6,slide:.6},sprint:{limit:6.8,slide:.44},muscle:{limit:4.6,slide:.52},hypercar:{limit:7.6,slide:.42},
  'gold edition':{limit:7.2,slide:.48}}
 const handling=p=>HANDLING[p.label?.toLowerCase()]||HANDLING[p.kind]||{}
 // Seconds to empty the turbo bar flat out, and seconds to fill it from empty - Robert's numbers: ten

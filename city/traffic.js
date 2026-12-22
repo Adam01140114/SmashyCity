@@ -17,7 +17,7 @@ import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 import {inner,bwRoad,X0,X1,Y0,Y1} from './breakwater.js'
-const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate','finch','dune','sable']
+const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate','finch','dune','sable','tanker','viscount','sprint']
 const specials=['hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','nova','arrow']
 export const streetModel=u=>u<.92?trafficModels[Math.floor(u/.92*trafficModels.length)]:specials[Math.min(specials.length-1,Math.floor((u-.92)/.08*specials.length))]
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})

@@ -21,7 +21,9 @@ earn(p,950)
 assert(Object.keys(milestones).every(k=>p.owned.includes(k)))
 assert.equal(earn(p,0).length,0)
 assert(!acquire(p,'heli'))
-assert(garage.length<=40)
+// A guard against the garage growing without thought, not a format limit: checked, and the list's
+// only other use is the 'owned / total' counter. Raised from 40 for the tanker and two expensive cars.
+assert(garage.length<=48,'the garage is '+garage.length+' cars - is every one of them worth owning?')
 assert.deepEqual(Object.keys(prices).sort(),garage.slice().sort())
 const pool=new Set(Array.from({length:10000},(_,i)=>streetModel(i/10000)))
 assert(!pool.has(undefined))
