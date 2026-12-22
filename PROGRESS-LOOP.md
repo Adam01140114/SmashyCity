@@ -2496,3 +2496,39 @@ removed, because the next person to add a sixth choice should not have to find t
 by looking at a screenshot and noticing a word ended in "Onli".
 
 91 checks pass.
+
+## Iteration 109 (Dec 22) - dolphins in The Sound
+A census of all 59 zones put The Sound at the top: **357 chunks in a sweep of the map**, more than
+Downtown, Old town and Sunset Strip together, and the only thing in it was water. You drive the coast
+road beside it for minutes looking at flat blue.
+
+Pods of three now, arcing across it. The thing that makes it read as a leap rather than a plank
+skipping along is that each segment of the body reads the arc at its **own** point: the nose is already
+rising while the tail is still down, and on the way back in the nose is under while the tail is still
+up. A splash at both ends, or a dolphin blinks into existence and out again.
+
+**Two lessons, one of them about my own tools.**
+
+1. **`(sd*7 + k*5) % 5` is the same number for every k** - the k term is a multiple of the modulus and
+   vanishes. So the whole pod swam nose to tail on one exact line, which reads as a mechanism rather
+   than as animals. No check would have found it: three dolphins on one line is perfectly valid
+   geometry. **Printing the boxes found it.** The check now measures the stagger *inside* a pod -
+   across the whole chunk is not the measure, because two unstaggered pods still show two lines.
+2. **My mutation harness lied to me twice.** `grep "AssertionError:"` does not match
+   `AssertionError [ERR_ASSERTION]:`, so a caught mutation was reported as uncaught - and I "fixed"
+   the check twice in response to a failure that was not happening. The second fix was a real
+   improvement, the first was not. **A harness that reports "not caught" is a claim, and it needs
+   checking like any other.**
+
+Also worth recording: the other water checks sweep j from 0 upward, and The Sound lies SOUTH of the
+start. The first run of this check found zero chunks of the biggest zone in the game, and would have
+passed a version that drew nothing at all if the count assertion had not been there.
+
+Mutation-tested five ways - flat body, never surface, no splash, pod back to one line, no water check -
+all caught, baseline verified first. Measured across 31 sampled Sound chunks: a pod up in all 31, a
+curved body in all 31, 1221 splashes, 1.2 m from the water to the top of a leap.
+
+**Not photographed.** The numbers are thorough but I did not get a clean picture of one - on foot the
+player fills the frame and the pods are out on the water.
+
+92 checks pass.

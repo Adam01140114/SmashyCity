@@ -294,6 +294,52 @@ export function eventArt(s,g,b,n,G){
  // Every boat asks the world whether it is actually on water before it draws, because the bay is a
  // coastline: the same chunk holds promenade, sand and sea, and a yacht sitting on the car park would
  // be the one thing worse than an empty bay.
+ // DOLPHINS. The Sound is the biggest zone in the world - 357 chunks in a sweep of it - and the one
+ // with nothing of its own at all. You drive the coast road beside it for minutes at a time looking at
+ // flat blue. A pod arcing out of the water is the reason to look left.
+ //
+ // The body curve is free: each segment reads the leap at its OWN point along it, so the nose is
+ // already rising while the tail is still down, and on the way back in the nose is under while the
+ // tail is still up. Drawing three flat boxes at one height would have given a plank skipping along.
+ if(b.zone==='The Sound'||b.zone==='Open ocean'){
+  const pods=b.zone==='The Sound'?2:1
+  for(let p=0;p<pods;p++){
+   const sd=n+p*23
+   // the pod's course: a steady run across the chunk, each pod on its own line and its own heading
+   const head=(sd%2)?1:-1
+   const cross=b.y+6+((sd*17)%34)
+   const run=mod(t*3.4+sd*11,96)
+   for(let k=0;k<3;k++){
+    // line astern, each one a beat behind the one in front - which is what makes it read as a pod
+    const along=b.x+(head>0?run:96-run)-head*k*3.6
+    const v=cross+((sd*7+k*3)%5)-2
+    if(g.world.surface(along,v)!=='water')continue
+    const h=G(g.seed,along,v)
+    // the leap: up and over for about a third of the cycle, under the rest of it
+    const cyc=mod(t*.78+sd*.21+k*.11,1)
+    const arc=u=>{const m=mod(u,1);return m<.34?Math.sin(m/.34*Math.PI)*1.25:-.5}
+    const lift=arc(cyc)
+    if(lift<=0)continue                                  // under: nothing to draw but the wake
+    // three segments, each reading the leap a little further along, so the body curves
+    for(let sgt=-1;sgt<=1;sgt++){
+     const z=h+arc(cyc+sgt*.035)
+     if(z<=h-.05)continue
+     const w=sgt?.42:.56, l=sgt?.95:1.25
+     s.box(along-head*sgt*1.05,v,z+.1,w,l,.42,sgt<0?0x5a6d80:0x44566a,0)
+    }
+    // the dorsal fin, on the middle of the back
+    s.box(along,v,h+lift+.42,.12,.5,.42,0x3a4a5c,0)
+    // and the tail, flicking up behind
+    s.box(along-head*1.9,v,h+arc(cyc+.07)+.18,.9,.2,.1,0x3a4a5c,0)
+    // the splash at both ends of the leap - without it a dolphin blinks into existence and out again
+    const edge=cyc<.045||(cyc>.295&&cyc<.34)
+    if(edge)for(let w=0;w<3;w++){
+     const o=(w-1)*.5
+     s.box(along-head*(cyc<.1?1.6:-1.6)+o*.3,v+o,h+.08,.5,.5,.14,0xe8f6ff,0)
+    }
+   }
+  }
+ }
  if(b.zone==='Bluewater Bay'){
   for(let i=0;i<2;i++){
    const seed=n+i*17
