@@ -1133,3 +1133,30 @@ sticking out the next), the foot at road level, and the draw gate reaching far e
 **One mutation missed and worth keeping:** commenting out the draw call left the text in the file, and a check
 that matched the text went on passing. It matches a *live line* now. That is the same shape as the scan window
 that never reached volcanic country and the counter that could not rise - a check that cannot fail is not a check.
+
+## Iteration 54 (Dec 22) - timber on the River, and a bug I invented then "fixed"
+Rebuilt the region census with the correction from last iteration: list each region's own item types **and
+every file that names it**, so a region whose signature feature is drawn rather than placed stops looking empty.
+It immediately sorted the list properly - Redwood Hollow, Amber Falls and Lupine Valley all turn up as "named in
+earth.js", which is where their cascades and meadows come from.
+
+What was left at the top with nothing either way: **River, 192 chunks**, the medieval country's river, carrying
+the farm fence and marker posts of the fields either side and nothing else. Its cross-section is the Grand
+canal's **exactly** - road to 6.65, grass to 15, eighteen metres of water, grass and road again - so the shape
+of the answer was known and only the furniture had to change. A canal gets iron bollards and painted
+narrowboats; a river past a castle, a village and an oak wood gets timber: a staithe on posts reaching out over
+the water, a rowing boat tied alongside, in about one chunk in three.
+
+**A check worth keeping: the models are measured, not looked at.** `riversideModel` only ever calls `box()`, so
+a stub that records those calls gives the built extent of a model without the real mesher, which lives inside
+third.js and wants THREE. The check asserts each model is built to the size and **on the axis** its item
+declares - and caught both "the landing is built turned ninety degrees" and "the boat is built across instead
+of along". **That is the blank sign, catchable at last**, and it generalises to every model in the game.
+
+**And the part worth owning.** My first placement test labelled the ends of a landing using `face`, which says
+which *bank* it is on, not which *direction* the water lies. It reported 112 landings with "the shore end on
+water" - so I flipped a sign and declared it fixed. The mutation test then refused to fail when I flipped it
+back, and the arithmetic says why: the deck is 5.6 m long and offset only .3 m, so it straddles the bank either
+way. The real difference is 3.1 m of overhang over the water versus 2.5 m. **The landings were never broken; my
+test was, and I changed code on the strength of it.** The comment claiming posts in the river is gone, the
+overhang is pinned now, and the mutation is caught.
