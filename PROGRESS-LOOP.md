@@ -368,3 +368,8 @@ answer every time (or the hills would crawl as you drove past).
 4 of 6 mutations caught; the other two turned out to be no-ops, because the greenness rule already excludes grey
 ground and open water, so removing the guards in front of it changes nothing. Worth knowing rather than worth
 "fixing".
+
+Cost: 0.172 ms a tile against 0.155 before, so about 1 ms for the six built in a frame. **Measure warmed.** The
+first reading said 0.965 ms and looked like a six-fold regression; it was a cold start, with the JIT and
+terrain.js's own caches both empty for fresh coordinates. Run a few hundred tiles first, then take the best of
+several runs.
