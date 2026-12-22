@@ -924,3 +924,31 @@ so that is not a defect; but the real failure mode is the two users of `TIES` fa
 have the model read past the end of the height array and lay the last sleepers flat. That one is now pinned at
 source and both mutations of it are caught. **A check that imports the constant it asserts against is only
 testing itself.**
+
+## Iteration 46 (Dec 21) - the Grand canal had nothing on it
+Same sweep as the Rail line, same answer. Of every region with 24 chunks or more, two had **nothing of their
+own at all**, and the Rail line was one of them until last iteration. The other: **Grand canal, 96 chunks**,
+whose only furniture was the same farm fence and marker posts as the fields either side - while the ground had
+already cut an eighteen-metre channel down the middle and boats already ran on it.
+
+`city/canal.js` gives it moorings and something tied to them: six iron bollards a chunk, three a bank, and a
+painted narrowboat in about one chunk in three - hull, gunwale band, cabin with portholes, chimney and tiller,
+in four liveries. Mid-chunk, which is as far from the bridges at the chunk ends as the corridor gets.
+
+**Three things the check caught that nothing else would have.**
+
+1. **The channel is at u 15..33, not 16..34.** I had read it off a probe that stepped by 2 m and inferred the
+   edges. The check measures the water out of `surface()` at 5 cm and compares - and failed on the first run.
+   Everything was a metre off: the moorings a metre too far back, the boats a metre too close to the bank.
+   **Measuring the thing is not the same as measuring a thing near it.**
+2. **`bollard` was already taken** - scenic.js adds them in Port Luma and alder.js draws them - and `canalModel`
+   sits in the same dispatch chain, so taking the name would have quietly replaced every one of them. This is
+   the *third* time tonight: the field boundary did it to `fence` in the orchards, and that fix is what made me
+   write the guard into the verge check. Renamed to `mooring`, and the canal check now refuses any name the
+   rest of the city already uses.
+3. A boat that **just fits** is a boat wedged against a bridge. The check asks for open water three metres past
+   each end, and for the hull to be clear of the bank side-on.
+
+Six mutations caught, one honestly not a defect: a 26 m boat. There are 34.8 m of open water between bridges,
+so it genuinely fits - and a 34 m one is caught. **A mutation that passes is only a gap in the check if the
+thing it describes is actually wrong.**
