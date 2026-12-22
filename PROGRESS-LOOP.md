@@ -1160,3 +1160,23 @@ back, and the arithmetic says why: the deck is 5.6 m long and offset only .3 m, 
 way. The real difference is 3.1 m of overhang over the water versus 2.5 m. **The landings were never broken; my
 test was, and I changed code on the strength of it.** The comment claiming posts in the river is gone, the
 overhang is pinned now, and the mutation is caught.
+
+## Iteration 55 (Dec 22) - 3,285 wooden farm fences in candy country
+The same bug a third time, and much the biggest instance of it. Candy country - Gingerbread town, Lollipop
+forest, Cupcake hills, Ice cream park and the Chocolate river, 822 chunks - was carrying **3,285 sections of
+wooden farm fence and 159 hay bales**. The deserts and the lava fields together held 2,478. Every one of those
+places is built out of sweets, and the road through them was edged like a sheep field in Wales.
+
+Barley-sugar posts - white with a red twist - and a liquorice rail. The twist is three short bands rather than
+a spiral, because a spiral on a 15 cm post is invisible from a car and three bands read as one stripe from any
+distance. 4,810 of them now; zero farm fence, zero hay. The wooden gate and its post box stay, as they do
+everywhere, so a smallholding still reads as one.
+
+Four mutations caught, including candy fences turning up in the Dune sea - the check now refuses the rule being
+over-applied as well as under-applied, which is the habit that has caught two real misses tonight.
+
+**Three regions' worth of the same mistake, found by asking the same question three times.** The farmland
+defaults were written for the green country they were designed in, and every region added since has inherited
+them silently. The deserts, the lava fields and now candy country are all the same sentence: *this is what a
+road is edged with, everywhere, because nobody asked what it was edged with here.* The question to keep asking
+is not "is this code right" but "where does this code apply that nobody looked at".

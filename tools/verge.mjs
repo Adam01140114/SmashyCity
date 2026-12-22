@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {World,B,zone,SNOWS,DESERTS,VOLCS,generate} from '../city/world.js'
+import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,generate} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
@@ -9,11 +9,11 @@ import {snowAt} from '../city/alpine.js'
 const EDGE=6.6
 const MINE=['linepole','markerpost','fieldfence','sandfence','hazardrail','zonesign','vista','viewer','postbox','bale','busstop']
 // What a road is edged with depends on the country: a wooden field boundary only where there are fields.
-const EDGING=['fieldfence','sandfence','hazardrail']
+const EDGING=['fieldfence','sandfence','hazardrail','candyfence']
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
 let capped=0,plain=0
-let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0,sawDesert=0
+let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0,sawDesert=0,sawCandy=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -35,16 +35,20 @@ for(const seed of [1,413,9001]){
   // where there is no field to bound - the same mistake as the hay, and there were 2,478 sections of it.
   // The gate section stays wooden everywhere, because a gate in a sand fence or a guard rail is normal.
   {
-   const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone)
+   const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone),candy=CANDIES.includes(b.zone)
    for(const o of hedge){
     if(o.style===1)continue
-    const want=volc?'hazardrail':desert?'sandfence':'fieldfence'
+    const want=volc?'hazardrail':desert?'sandfence':candy?'candyfence':'fieldfence'
     assert.equal(o.type,want,'a '+o.type+' edging the road in '+b.zone+' at '+b.id+', which wants a '+want)
    }
    // The gate is a wooden gate whatever the country, so the smallholding at it still reads as one.
    for(const o of hedge)if(o.style===1)
     assert.equal(o.type,'fieldfence','the gate in '+b.zone+' is a '+o.type+', not a wooden gate')
    if(desert)sawDesert++
+   if(candy){sawCandy++
+    // Nothing in candy country is baled either: 159 hay bales were standing in the Lollipop forest and
+    // the Ice cream park, the same farmland default as the hay in the Dune sea.
+    for(const o of b.items)assert.notEqual(o.type,'bale','hay baled in '+b.zone+' at '+b.id)}
   }
   if(!roadside(b)){
    assert.equal(mine.length+mark.length+sign.length+look.length+hedge.length+stop.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
@@ -277,6 +281,7 @@ assert(capped>0,'nothing in the world is standing in snow')
 assert(plain>capped*4,'snow is on too much of the furniture: '+capped+' capped against '+plain+' plain roads')
 assert(stops>lines*.08&&stops<lines*.4,'there are '+stops+' bus stops on '+lines+' country roads')
 assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
+assert(sawCandy>20,'the scan saw only '+sawCandy+' candy chunks, so the candy fence rule is barely tested')
 assert(sawDesert>20,'the scan saw only '+sawDesert+' desert chunks, so the sand fence rule is barely tested')
 // Volcanic country is a long way north - j 126..167 for these seeds, and seed 1 has none anywhere at all -
 // so the window above never reaches it and the rule about what edges a road there went unchecked: the

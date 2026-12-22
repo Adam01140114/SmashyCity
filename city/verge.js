@@ -2,7 +2,7 @@ import {rng} from './physics.js'
 import {mix} from './region.js'
 import {project} from './alignment.js'
 import {standing,snowAt} from './alpine.js'
-import {SNOWS,DESERTS,VOLCS} from './world.js'
+import {SNOWS,DESERTS,VOLCS,CANDIES} from './world.js'
 const B=48
 
 // The side of a country road.
@@ -78,6 +78,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // default turning up in the Dune sea, the Pyramids and the dry washes, which is the same mistake as
  // songbirds over a lava field.
  const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone),dry=volc||desert
+ const candy=CANDIES.includes(b.zone)
  // Where the country changes its name, say so. The world is full of good names - Vermilion Narrows,
  // Glasswater Falls, Cathedral Woods - and every one of them only ever appeared in the corner of the
  // screen. On a sign at the edge of the road they become somewhere you arrived at, and the name of the
@@ -165,6 +166,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    const edging=k===gate?['fieldfence',.34,1.3,'wood']
     :volc?['hazardrail',.3,.92,'metal']
     :desert?['sandfence',.26,1.04,'wood']
+    :candy?['candyfence',.3,1.15,'wood']
     :['fieldfence',.34,1.3,'wood']
    if(!clear(b,fx,fy,edging[1],6,0))continue
    b.items.push({type:edging[0],snow:snowy,owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:edging[1],l:6,h:edging[2],
@@ -175,7 +177,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    // all of it is wood and plastic, which is to say all of it comes apart when you hit it.
    if(k!==gate)continue
    const kit=[['postbox',-7.4,-1.6,.42,.3,1.35,'wood']]
-   if(!dry)kit.push(['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
+   if(!dry&&!candy)kit.push(['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
     ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood'])
    for(const [type,du,dv,w,l,h,mat] of kit){
     const [ix,iy]=[fx+du,fy+dv]
@@ -240,6 +242,23 @@ export function vergeModel(m,o){
   for(let k=0;k<4;k++){const w=1.5-Math.abs(k-1.5)*.26
    m.box(0,0,k*.3,w,1.46,.3,k%2?straw:'#c9a654')}
   m.box(0,0,1.2,1.1,1.1,.14,'#bb9a4c')
+  return true
+ }
+ if(o.type==='candyfence'){
+  // Barley-sugar posts - white with a red twist - and a liquorice rail between them. The twist is three
+  // short bands rather than a spiral, because a spiral on a 15 cm post is invisible from a car and three
+  // bands read as one from any distance.
+  const white='#f6eee4',red='#d8402f',liq='#3a2b31',rise=o.rise||0
+  const z=t=>rise*(t/6)
+  for(const t of [-3,0,3]){
+   for(let k=0;k<4;k++)m.box(0,t,z(t)+k*.29,.15,.15,.29,k%2?red:white)
+   m.box(0,t,z(t)+1.16,.21,.21,.08,red)
+  }
+  for(const h of [.44,.92])m.poly(liq,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+.1,0,-3,z(-3)+h+.1)
+  if(o.snow){
+   m.poly(SNOWCAP,0,-3,z(-3)+1.02,0,3,z(3)+1.02,0,3,z(3)+1.09,0,-3,z(-3)+1.09)
+   for(const t of [-3,0,3])m.box(0,t,z(t)+1.24,.23,.23,.07,SNOWCAP)
+  }
   return true
  }
  if(o.type==='sandfence'){
