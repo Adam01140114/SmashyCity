@@ -1,4 +1,5 @@
 import {masonry} from './hills.js'
+import {groundCover} from './groundcover.js'
 import {ridgeI} from './outdoors.js'
 import {bases,openAt} from './shops.js'
 import {project} from './alignment.js'
@@ -492,6 +493,7 @@ export class Third{
   habitat(m,b,this.seed,groundAt)
   northCoast.roadside(m,b,groundAt)
   if(b.hills)masonry(m,b,groundAt)
+  groundCover(m,b,(x,y)=>this.gnd(x,y),CHUNK,(x,y)=>this.world.surface(x,y),!!this.sky?.reduce)
   for(const o of b.items){
    if(o.gone&&!o.siteDamage&&['stall','scaffold','fence','woodpile','crate','glass'].includes(o.type)){
     m.ox=o.x;m.oy=o.y;m.oz=this.gnd(o.x,o.y);m.pose(0)

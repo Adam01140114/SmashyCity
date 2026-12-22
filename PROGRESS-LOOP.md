@@ -2651,3 +2651,34 @@ is a real one rather than a tweak.
 Two guesses, two measurements, two reversals. The measurement cost far less than shipping either.
 
 96 checks pass.
+
+## Iteration 114 (Dec 22) - grass, flowers, ferns and fallen logs
+Robert put two screenshots side by side - the city, and Cedar Pass - and the difference is not
+artistic, it is structural. A city chunk is full of things each worth modelling: signs, stalls, parked
+cars, markings, awnings. A rural chunk gets a 4x4 grid of trees with a third of them skipped, standing
+on one flat green. **The trees were never the problem. What was missing is everything under them.**
+
+`city/groundcover.js` grows it: clumps of grass in five greens, flowers in six colours, ferns with
+fronds leaning out from a centre, fallen logs with moss along the top, half-sunk stones, and toadstools
+in twos and threes. 414 pieces in a forest chunk, 224 of them standing over half a metre - anything
+shorter than that disappears into the ground at driving speed.
+
+**Drawn into the chunk's own mesh**, beside the roadside walls and the masonry, rather than added as
+items: built once with the chunk, nothing per frame, and nothing added to `b.items` - which matters
+because the birds walk that list every frame.
+
+**What the zone grows follows the GROUND, not a list of zone names.** Sand grows scrub, snow grows
+something greyer, dirt grows dry stalks, and grass grows either meadow flowers or - under trees - ferns
+and logs and moss. One rule, every zone, which is the `no-hard-coding` habit paying off again.
+
+**Measured before cranking it up**, and that is the whole reason it is this dense: a forest chunk ran
+at 60 fps on 40k triangles and 70 draw calls, which is nothing. At 240 clumps a chunk it is 57k
+triangles and **still 16.6 ms a frame**. The headroom was there; sparse scatter would have read as
+litter rather than cover.
+
+**A check caught my own lazy measure.** The first version asserted "at least five colours", which
+passes even when every plant is painted identically - logs, moss, stone and toadstools are fixed
+colours and nine of them survive. It counts the colours of the growing things now. Mutation-tested
+five ways, all caught.
+
+97 checks pass.

@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import {World,B} from '../city/world.js'
+import {groundCover} from '../city/groundcover.js'
+
+// Robert, with the city beside Cedar Pass: "you see how colorful and vibrant and filled the world
+// looks? ... now compare this to the second screenshot of the forrest ... ideally id expect grass and
+// flowers instead of flat monogreen ground".
+//
+// The reason rural chunks look empty is structural: a city chunk is full of things each worth
+// modelling, while a rural one gets a 4x4 grid of trees with a third skipped, on one flat colour. The
+// trees are fine. What was missing is everything UNDER them.
+//
+// This is drawn into the chunk's mesh rather than added as items, so it costs nothing per frame and
+// does not lengthen the loops that walk b.items. The checks below are about the two ways it could be
+// wrong: growing nothing, or growing grass on the tarmac.
+const w=new World(413)
+
+// a mesher stub that records what was drawn and where
+const run=(b,surface,reduce=false)=>{
+ const out=[];let ox=0,oy=0,oz=0
+ const m={pose(){},box(x,y,z,ww,l,h,c){out.push({x:ox+x,y:oy+y,z:oz+z,c,h})},
+  set ox(v){ox=v},set oy(v){oy=v},set oz(v){oz=v},get ox(){return ox},get oy(){return oy},get oz(){return oz}}
+ groundCover(m,b,()=>0,B,surface,reduce)
+ return out
+}
+
+// --- it grows on grass --------------------------------------------------------------------------------
+let grassy=null
+for(let j=-60;j<=60&&!grassy;j+=3)for(let i=-13;i<=13;i+=2){
+ w.stream(i*B,j*B,0);const c=w.at(i*B,j*B)
+ if(c&&/forest|pine/i.test(c.zone||'')){grassy=c;break}
+}
+assert(grassy,'no wooded chunk found - the sweep is wrong, not the game')
+const grown=run(grassy,(x,y)=>w.surface(x,y))
+assert(grown.length>120,'a whole forest chunk grew only '+grown.length+' pieces of ground cover - that is '
+ +'litter, not cover, and the ground will still read as flat')
+
+// --- and nowhere else ----------------------------------------------------------------------------------
+const onRoad=run(grassy,()=>'road')
+assert(onRoad.length===0,'ground cover grows on tarmac ('+onRoad.length+' pieces): it has to ask the world '
+ +'what the ground is first')
+const onWater=run(grassy,()=>'water')
+assert(onWater.length===0,'ground cover grows on water')
+
+// --- it is varied, which is the whole point ---------------------------------------------------------------
+const colours=new Set(grown.map(o=>o.c))
+const blades=new Set(grown.filter(o=>o.h>.25&&o.h<1.1).map(o=>o.c))
+assert(blades.size>=4,'the growing things come in '+blades.size+' colour(s): the complaint was that the '
+ +'ground reads as one flat green, and this would read the same way. (All colours including the fixed '
+ +'props: '+colours.size+' - which is why counting those is not the measure.)')
+const tall=grown.filter(o=>o.h>.5).length
+assert(tall>0,'nothing grown stands over half a metre - at driving speed it would all vanish into the ground')
+
+// --- a desert grows scrub, not meadow flowers ----------------------------------------------------------------
+const sand=run(grassy,()=>'sand')
+assert(sand.length>0,'nothing grows on sand at all - a desert should still have scrub')
+const sandCols=new Set(sand.map(o=>o.c))
+const greens=[...colours].filter(c=>/^#3|^#4|^#5/.test(c))
+const sandGreens=[...sandCols].filter(c=>greens.includes(c))
+assert(sandGreens.length<greens.length,'the desert grows the same greens as the forest')
+
+// --- and the reduced-detail setting actually reduces it -----------------------------------------------------
+const less=run(grassy,(x,y)=>w.surface(x,y),true)
+assert(less.length<grown.length*.65,'"reduce motion/detail" grows '+less.length+' against '+grown.length
+ +': it is meant to be a lighter world, not the same one')
+
+console.log('ground cover: '+grown.length+' pieces in a forest chunk, '+blades.size+' plant colours ('+colours.size+' in all), '
+ +tall+' of them over half a metre · none on road or water · '+sand.length+' pieces of desert scrub · '
+ +less.length+' on reduced detail')
