@@ -2,6 +2,7 @@ import {atLip} from './hills.js'
 import {contactWeather,runoff} from './runoff.js'
 import {roaming} from './legends.js'
 import {claimed} from './chop.js'
+import {ringStep} from './phone.js'
 import {rollOver} from './aftermath.js'
 import {openAt,closedText} from './shops.js'
 import {sideways,policeGearbox} from './pursuit.js'
@@ -37,6 +38,7 @@ export class Getaway{
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    response:null,chatterAt:0,sirenAt:0,hour:13,chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
   this.legend=null;this.legendAt=0;this.reputation=null
+  this.phone=null
   this.hunt=newHunt();this.tour=null;this.cards=new Set()
   this.hour=16;initLife(this);initDamage(this)
   this.nextScene=0;this.skyAlert=0;this.midnight=null;this.night=0;this.race={done:true,index:0}
@@ -595,6 +597,8 @@ export class Getaway{
   }
   explore(this)
   lifeStep(this)
+  // The phone rings in the street, not in a menu: whoever can help with what is wrong right now.
+  if(this.players.length===1)ringStep(this)
   streetStep(this,h)
   if(this.tour)tourStep(this)
   this.animate(h);this.pursuit(h)

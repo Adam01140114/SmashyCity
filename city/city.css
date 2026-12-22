@@ -233,7 +233,7 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #tach i{flex:1;height:.5em;background:#495569;mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%)}
 #tach i:before{content:'';display:block;height:100%;width:calc(var(--rev)*100%);background:#ffcb52}
 #tach.redline i:before{background:#ff6448}
-#localGuide:not([hidden]){position:absolute;top:30%;right:var(--edge);display:flex;gap:.45em;align-items:center;flex-wrap:wrap;justify-content:flex-end;background:#13243bf2;border:1px solid #ffbe4d80;border-radius:12px;max-width:min(82vw,20em);padding:.55em .68em;font:700 clamp(11px,1vw,15px) Inter,sans-serif;color:#fff;pointer-events:auto}
+#localGuide:not([hidden]){position:absolute;z-index:7;top:30%;right:var(--edge);display:flex;gap:.45em;align-items:center;flex-wrap:wrap;justify-content:flex-end;background:#13243bf2;border:1px solid #ffbe4d80;border-radius:12px;max-width:min(82vw,20em);padding:.55em .68em;font:700 clamp(11px,1vw,15px) Inter,sans-serif;color:#fff;pointer-events:auto}
 #localText{flex:1 0 100%;text-align:right}
 #localGuide button{font:inherit;padding:.3em .56em;border-radius:6px;background:#ffce58;color:#17283c;min-height:0}
 
@@ -253,11 +253,14 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 @media(max-width:420px){#tuning .buildGrid:not(#performance){grid-template-columns:1fr}#tuning label select{width:62%}}
 #dispatch{background:#11243a;border:1px solid #37526e;border-radius:13px;margin:12px 0;padding:12px}
 #dispatch summary{cursor:pointer;color:#ffbf52;font-weight:800}
-#contracts{display:grid;gap:6px}
-#contracts small{display:block;white-space:normal;font:600 12px/1.5 Inter,sans-serif;color:#bad6e9;margin-top:8px}
-#contracts button{display:block;text-align:left;background:#223e5b;padding:10px 14px;border-radius:9px;height:auto;white-space:normal;color:white}
-#contracts button small{margin:2px 0 0;font-weight:400}
-#contracts button:hover,#contracts button:focus-visible{background:#176b67}
+#contracts,#phonebook{display:grid;gap:6px}
+#contracts small,#phonebook small{display:block;white-space:normal;font:600 12px/1.5 Inter,sans-serif;color:#bad6e9;margin-top:8px}
+#contracts button,#phonebook button{display:block;text-align:left;background:#223e5b;padding:10px 14px;border-radius:9px;height:auto;white-space:normal;color:white}
+#contracts button small,#phonebook button small{margin:2px 0 0;font-weight:400}
+#contracts button:hover,#contracts button:focus-visible,#phonebook button:not(:disabled):hover,#phonebook button:not(:disabled):focus-visible{background:#176b67}
+/* a contact who will not take the call still says why, so the row stays readable, just quiet */
+#phonebook button:disabled{background:#1b2b3d;color:#8fa6ba;cursor:default}
+#phonebook button:disabled small{color:#7d93a7}
 
 /* Start garage */
 #crew{width:min(1080px,96vw);padding:1.1rem 1.35rem}
@@ -306,7 +309,7 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #contracts details{border-top:1px solid #33475b}
 #contracts summary{padding:.75em .25em;color:#ecf6ff}
 #contracts details[open] summary{color:#ffca55}
-#contracts button{width:100%;margin-bottom:5px}
+#contracts button,#phonebook button{width:100%;margin-bottom:5px}
 #notice,#circuit{max-width:90vw;white-space:normal;text-align:center;text-wrap:balance}
 .phud.solo em{display:none}
 @media(pointer:coarse),(max-width:620px){

@@ -14,6 +14,7 @@
   <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a5.8 5.8 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
   <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
   <symbol id="camera" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="handset" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M9.5 5.5h5M10 18.5h4"/></symbol>
   <symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zm8 0h4v16h-4z"/></symbol>
   <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21z"/></symbol>
   <symbol id="trophy" viewBox="0 0 24 24"><path d="M7 4h10v6q0 6-5 6t-5-6Zm-1 2H3v2q0 5 4.8 5M18 6h3v2q0 5-4.8 5M12 16v4m-4 1h8"/></symbol>
@@ -38,6 +39,7 @@
   <div class="tools"><button id="mapBtn" class="tool" aria-label="Map" title="Map: pin places, get directions (Tab)"><svg><use href="#mapIcon"/></svg></button><button id="garage" class="tool" aria-label="Car shop" title="Car shop (G)"><svg><use href="#car"/></svg></button>
     <button id="audio" class="tool" aria-label="Mute sound" title="Mute sound (M)"><svg><use href="#sound"/></svg></button>
     <button id="view" class="tool" aria-label="Change camera" title="Chase, Behind, Cockpit (C) · All views (Shift+C)"><svg><use href="#camera"/></svg></button>
+    <button id="phoneBtn" class="tool" aria-label="Phone" title="Phone: mechanic, lawyer, tow, racer"><svg><use href="#handset"/></svg></button>
     <button id="pauseBtn" class="tool" aria-label="Pause" title="Pause (Esc)"><svg><use href="#pause"/></svg></button>
   </div>
   <div id="radarWrap"><canvas id="radar" width="300" height="300"></canvas><span id="region">Bluewater Bay</span></div>
@@ -78,6 +80,7 @@
     <div><strong id="jumps">0</strong><span>Jumps</span></div>
   </div>
   <div id="choices">
+    <details id="phone"><summary>Phone</summary><div id="phonebook"></div></details>
     <details id="dispatch"><summary>Activities · X</summary><div id="contracts"></div></details>
     <div class="setting"><label for="mode">Mode</label><select id="mode"><option>Classic</option><option>Relaxed</option><option>Hardcore</option><option>Mayhem</option><option value="Cruise">Free roam</option></select></div>
     <div class="setting"><label for="model">Vehicle</label><select id="model"></select></div>

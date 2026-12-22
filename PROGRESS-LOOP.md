@@ -150,3 +150,38 @@ Everything the owner asked for in their own words is in, each piece tested (tool
 - Going inside + police on foot + K9 dogs (8095b57), skyscrapers with lifts/stairs/roof helicopters (4430169)
 - Stage 1 leftovers: race tracks, airports, sandstorms (4fb6877)
 The briefs' remaining items are documented in PLAN-ROADS.md / PLAN-TERRAIN.md under "Deliberately not done".
+
+## Iteration 15 (Dec 21) - the phone
+Pulled the six commits from the other agent (storms, north routes, Street Legends, cockpit, Alder Lake, The Hills)
+and went looking for the biggest GTA pillar still missing rather than adding to one of those. Vehicles (48),
+weather, races, interiors and the radio were all covered. Nobody had a phone.
+
+city/phone.js: five contacts, each doing exactly one thing, and each ringing you when that one thing is what you
+need. Mo (mobile garage, repairs where you stand, bill scales with damage, will not come out mid-chase), Lenny
+(clears the stars, fee rises per star and tops out at six), Hale of Atlas Recovery (tows a stranded car back to the
+nearest road, snapped square to the grid), Dash (brings a Street Legends rival alongside), Nan (free, talks, and
+says something different as the day turns). Dialled from the pause menu's Phone panel (toolbar handset, or expand
+it by hand); they ring you in the street on the existing Y/K prompt, and **answering costs 40% less than calling**,
+which is the whole reason to pick up. State lives on g.phone and is cleared by Getaway.reset.
+tools/phone.mjs covers all of it over 48 worlds; 9 deliberate breakages, all caught.
+
+Things this cost, written down so the next one is cheaper:
+- **`toggle` is fired asynchronously and coalesced.** A `<details>` that is already open, set to false and back to
+  true inside one task, never fires `toggle` - so a panel reopened through its own button showed the previous
+  run's prices. The buttons that open the Phone and Activities panels now draw them directly; `ontoggle` is only
+  for the player expanding one by hand. KeyX had the same bug and is fixed with it.
+- **A button the player must press has to sit above the steering halves.** `#tsteer` covers the screen while you
+  drive, so on a phone `elementFromPoint` over "Y Answer" returned `.half` and the tap just steered. `#localGuide`
+  now carries `z-index:7`, like `.tools`. This had been true of the existing "Y Use" button too - it was
+  untappable while driving on a touch screen, and nothing caught it. Check a new on-screen button with
+  `elementFromPoint` at its centre, at phone size, in the state it appears in.
+- **Serve the game with `Cache-Control: no-store` when testing by hand.** `python3 -m http.server` does not, and a
+  plain reload kept serving the old CSS and JS for several rounds - the fix looked like it had no effect twice.
+  `tools/harness.js` already sends no-store; copy that, or revalidate with `fetch(url,{cache:'reload'})` before
+  reloading.
+- **Cooldowns measured against `g.t` must be cleared when the run restarts**, or every contact reads as busy until
+  the clock passes where the last run stopped. game.js needs a browser to import, so tools/phone.mjs pins that one
+  line by reading the source of `reset()`.
+- The old lessons held again: the run starts **on foot** (board through `g.cars`), auto gas drives an unattended
+  car into traffic within seconds (press T, or do the whole measurement in one call while the menu has it paused),
+  and `window.SC` is the way into the live game - there is no global `g`.

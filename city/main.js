@@ -1,5 +1,6 @@
 import {leagues,meetLegend,nearLegend,challenge} from './legends.js'
 import {startChop,canSell,match,quote} from './chop.js'
+import {CONTACTS as PHONEBOOK,DISCOUNT,quote as callQuote,dial,phone as handset,ringLabel,answer,decline} from './phone.js'
 import {cry} from './reactions.js'
 import {runs,bigScore,detourLabel} from './errands.js'
 import {openAt,closedText} from './shops.js'
@@ -524,13 +525,37 @@ function dispatch(){
  }
 
 }
+// The phone book. One row per contact: what they do, what they charge right now, and - when they
+// will not take the call - the reason in their own words, so you are never left guessing.
+function phonebook(){
+ const box=$('phonebook')
+ box.replaceChildren()
+ const say=text=>{const e=document.createElement('small');e.textContent=text;box.append(e)}
+ if(net.role||g.players.length!==1||g.end)return say('Start a solo drive to use the phone.')
+ say('They ring you when they can help - Y answers, K declines - and picking up costs '+Math.round(DISCOUNT*100)+'% less than calling.')
+ for(const c of PHONEBOOK){
+  const q=callQuote(g,c.id)
+  const b=document.createElement('button'),detail=document.createElement('small')
+  b.type='button'
+  b.textContent=c.role+' · '+(q.price?'$'+q.price:'free')
+  detail.textContent=q.ok?c.does:q.why
+  b.append(detail);b.disabled=!q.ok
+  b.onclick=()=>{dismiss();if(!running){init();launch()}notice(dial(g,c.id).text)}
+  box.append(b)
+ }
+ for(const line of handset(g).log)say('\u00b7 '+line)
+}
+// ontoggle covers the player opening the panel by hand. The buttons that open it draw it themselves:
+// toggle is fired asynchronously and coalesced, so a panel that was already open never fires one,
+// and the rows would still carry the prices from the last time it was drawn.
+$('phone').ontoggle=()=>{if($('phone').open)phonebook()}
 $('dispatch').ontoggle=()=>{if($('dispatch').open)dispatch()}
 function pause(show=false){
  // (already paused, or on the end screen: the car shop button goes straight to the shop)
  if(menu.open&&show){panel(true);return}
  if(menu.open||crew.open)return
  if(net.role==='guest'&&!g.end&&!show){}
- clear();$('dispatch').open=false;$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
+ clear();$('dispatch').open=false;$('phone').open=false;$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
  bankCash()
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);if(!g.counted){g.counted=true;Object.assign(prefs.stats,{runs:(prefs.stats.runs||0)+1,distance:Math.round((prefs.stats.distance||0)+g.s),smashed:(prefs.stats.smashed||0)+g.smashed})}prefs.updated=Date.now();save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
@@ -736,7 +761,7 @@ function setup(){
   catch { $('seed').select() }
  }
  $('resume').onclick=()=>g.end&&!changed()?newWorld():play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
- $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('menuCrew').onclick=()=>pick()
+ $('phoneBtn').onclick=()=>{pause();$('phone').open=true;phonebook()}; $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('menuCrew').onclick=()=>pick()
  $('audio').onclick=mute;$('fullBtn').onclick=full
  {const vb=$('view');let held=0
   vb.onclick=()=>{if(held){held=0;return}view()}
@@ -843,7 +868,7 @@ addEventListener('keydown',e=>{
  else if(code==='BracketLeft'||code==='BracketRight')tune(code==='BracketRight'?1:-1)
  else if(code==='KeyF')full()
  else if(code==='KeyP'||code==='Escape'){e.preventDefault();pause()}
- else if(code==='KeyX'){pause();$('dispatch').open=true}
+ else if(code==='KeyX'){pause();$('dispatch').open=true;dispatch()}
  else if(code==='KeyG')pause(true)
  else if(code==='KeyR'&&net.role!=='guest')play(true)
  else if(code==='Backquote'||code==='F2'){e.preventDefault();debug=!debug;$('debug').hidden=!debug;dirty=true}
@@ -1197,6 +1222,11 @@ function phud(el,q,v){
 }
 function localAction(use){
  if(g.end||menu.open||mapDlg.open||crew.open)return
+ // A ringing phone owns Y and K while it rings: it is the thing in front of you.
+ if(!net.role&&g.players.length===1&&handset(g).ring){
+  notice(use?answer(g).text:(decline(g),'Declined'))
+  return
+ }
  if(net.role||g.players.length!==1)return notice('City jobs · Solo only')
  if(g.midnight||g.tour)return notice('Exit your tour or race first')
  if(!running){init();launch()}
@@ -1259,14 +1289,15 @@ function hud(){
  const passing=!g.life.job&&(p.v>8||(!selected&&document.body.classList.contains('quiet')))
  const warning=rockWarning(g,p)
  const rival=nearLegend(g)?g.legend:null
- const message=busy?'':warning||(rival?rival.name+' · '+rival.l.area+(rival.tier?' champion':' challenger'):'')||(passing?'':(!g.life.job&&bayMessage)||lifeHint(g))
+ const ring=busy?'':ringLabel(g)
+ const message=busy?'':ring||warning||(rival?rival.name+' · '+rival.l.area+(rival.tier?' champion':' challenger'):'')||(passing?'':(!g.life.job&&bayMessage)||lifeHint(g))
  wantedHUD(g.life.job,p)
  local.hidden=!message
  if(message){
   put('localText',message)
-  $('localNext').hidden=!selected
-  put('localNext',g.life.job?'K Cancel':'K Next')
-  const plan=rival?'Y Race':g.life.job?.kind==='chop'&&canSell(g,g.life.job)&&g.life.job.value?'Y Sell for $'+g.life.job.value:detourLabel(g.life.job)
+  $('localNext').hidden=ring?false:!selected
+  put('localNext',ring?'K Decline':g.life.job?'K Cancel':'K Next')
+  const plan=ring?'Y Answer':rival?'Y Race':g.life.job?.kind==='chop'&&canSell(g,g.life.job)&&g.life.job.value?'Y Sell for $'+g.life.job.value:detourLabel(g.life.job)
   put('localUse',plan||'Y Use')
   $('localUse').hidden=!plan&&!message.includes(' · Y ')
  }
