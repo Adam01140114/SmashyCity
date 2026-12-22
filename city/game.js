@@ -390,7 +390,7 @@ export class Getaway{
   if(a.vy>1.5&&front>-hl&&dy<hl){
    const surf=o.h*clamp((front+hl)/o.l,0,1)
    if(a.z<=surf+.15){a.z=Math.max(a.z,surf);a.vz=Math.max(a.vz,a.vy*o.h/o.l);a.ramped=o}
-  }else if(a.vy<-1.5&&a.z<o.h*.8&&dy<hl+a.ext&&dy>hl-1.2&&a.age>a.nextJump){
+  }else if(a.vy<-1.5&&a.z<o.h*.8&&dy<hl+a.ext&&dy>hl-1.2&&a.age>a.nextJump&&!(a.settle>0)){
    a.z=o.h*.85;a.vz=Math.max(a.vz,2.6+Math.abs(a.vy)*.08);a.nextJump=a.age+.8
   }
  }

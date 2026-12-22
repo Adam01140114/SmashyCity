@@ -81,7 +81,9 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
  stuck:0,reverse:0,think:0,age:0,nextJump:0,ctrl:{turn:0,gas:0,brake:0},state:'Driving',cop:who==='police'||units.includes(model),
  // turbo: `turbo` is the bar, 0..1, and `boost` is how hard it is firing right now (eased, so the
  // thrust and the flames come up and die away instead of snapping). Every car has one.
- turbo:1,boost:0}
+ turbo:1,boost:0,
+ // counts down from a landing: while it runs, nothing flings the car again (see ramp() in game.js)
+ settle:0}
 }
 // (rain - sky.js, set each frame by main.js: the tarmac's a little slippery when it's wet; grass and dirt no worse)
 export let WET=0
@@ -214,9 +216,43 @@ export function move(a,cmd,ground,h=step){
  a.lean=smooth(a.lean,clamp(-a.omega*f*.0026*sw,-.15*sw,.15*sw),h*7/sw)
  a.pitch=smooth(a.pitch,clamp(acc*.0048*sw,-.12*sw,.09*sw),h*8/sw)
  }
+ // IN THE AIR you had no steering at all: the grip block above only runs when the wheels are down, so
+ // a car that got flung kept whatever spin it left with and you watched it land however it liked.
+ // That is most of why a bounce felt uncontrollable. A quarter of the authority you have on the road
+ // is enough to straighten up for the landing without letting anyone fly the car.
+ // IN THE AIR you had no steering at all: the grip block above only runs with the wheels down, so a
+ // car that got flung kept whatever spin it left with and you watched it land however it liked. That
+ // is most of why a bounce felt uncontrollable.
+ //
+ // Two separate things, and they are gated differently on purpose. The SPIN DAMPING always applies -
+ // it only ever bleeds rotation you did not ask for, and it leaves the racing line untouched (the
+ // legend races deviate 6/3/2 m with it, exactly as without). The STEERING waits until you have been
+ // off the ground a quarter of a second, so the constant small hops of a bumpy course are unchanged
+ // and the line through a race is the line it always was - but a mine or a ramp, which puts you up
+ // for most of a second, hands you the car back.
+ if(driver&&!flat&&a.hp>0&&!a.flip){
+  a.omega*=1-.55*h
+  if(a.who==='player'&&a.air>.25)a.omega+=cmd.turn*1.4*h
+ }
  a.x+=a.vx*h;a.y+=a.vy*h;a.vz-=18*h;a.z+=a.vz*h
+ if(a.settle>0)a.settle=Math.max(0,a.settle-h)
  if(a.flip>0&&(a.flip+=h*(a.flipRate||6.8))>=tau)a.flip=0
- if(a.z<=fl||a.deck&&a.z<=fl+.45&&a.vz<.5){a.z=fl;a.vz=0;let t=a.air;a.air=0;return t>.1?t:0}
+ if(a.z<=fl||a.deck&&a.z<=fl+.45&&a.vz<.5){
+  a.z=fl;const drop=-Math.min(0,a.vz);a.vz=0;let t=a.air;a.air=0
+  // LANDING. `settle` counts down from the moment the wheels are back on, and two things read it:
+  // a kerb or a ramp will not fling you again while it runs (game.js), which is what stopped the car
+  // pogoing down a street, and the suspension is still compressed, which is what makes it look like
+  // a landing rather than a car teleporting onto the road.
+  //
+  // A hard landing also scrubs a little speed - the wheels take that hit, not the road - and the
+  // harder it was, the longer it takes to gather yourself.
+  if(t>.08){
+   a.settle=Math.min(.55,.16+drop*.028)
+   if(drop>6)a.v*=1-Math.min(.14,(drop-6)*.012)
+   a.pitch=(a.pitch||0)-Math.min(.1,drop*.009)
+  }
+  return t>.1?t:0
+ }
  a.air+=h;return 0
 }
 // ---------------------------------------------------------------- flight

@@ -125,11 +125,15 @@ function fall(g,a,h){
 // a big explosion: a fireball and a shock ring (scene.js / third.js draw o.boom), fire and smoke, the screen shakes;
 // it dents and shoves cars near it and knocks anyone on foot flat
 export function boom(g,x,y,z=0,big=1){
- g.fx.push({boom:true,x,y,z,age:0,dur:1.15,r:6.5*big})
- for(const col of ['#ffd34a','#ff7a2f','#fff1a8','#ff4b2b'])g.spray(x,y,col,10,.55,false,z+.3)
- g.spray(x,y,'#3d3a46',14,1.2,true,z+.5)
+ // A bigger, longer-lived fireball. The old one was a six-metre puff gone in just over a second,
+ // which for a mine going off under your car read as a cough rather than an explosion.
+ g.fx.push({boom:true,x,y,z,age:0,dur:1.5,r:8.4*big})
+ for(const col of ['#ffd34a','#ff7a2f','#fff1a8','#ff4b2b'])g.spray(x,y,col,13,.62,false,z+.3)
+ // and a proper column of smoke after it, which is what you actually see from a distance
+ g.spray(x,y,'#3d3a46',18,1.5,true,z+.5)
+ g.spray(x,y,'#55505e',8,2.1,true,z+1.1)
  const near=g.players.map(q=>q.car||q.walker).filter(Boolean).reduce((m,b)=>Math.min(m,Math.hypot(b.x-x,b.y-y)),1e9)
- g.shake=Math.max(g.shake,.75*big*clamp(1-near/140,.12,1))
+ g.shake=Math.max(g.shake,1.05*big*clamp(1-near/140,.12,1))
  g.emit('boom',{force:clamp(1-near/90,.15,1)})
  const R=9*big
  for(const a of g.cars){

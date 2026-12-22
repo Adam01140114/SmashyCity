@@ -29,7 +29,7 @@ export function chaos(g,h){
   m.age+=h
   if(m.age<CHAOS.mine.arm)continue
   const hit=g.cars.find(a=>a.hp>0&&a.who!=='air'&&a.who!=='ufo'&&(a.z||0)<.8&&distance(a,m)<CHAOS.mine.r+a.p.w*.3)||g.players.map(q=>!q.out&&q.walker).find(w=>w&&w.z<.5&&distance(w,m)<1.1)
-  if(hit){m.gone=true;boom(g,m.x,m.y,0,.75);if(hit.p)hit.vz=Math.max(hit.vz||0,7.5);continue}
+  if(hit){m.gone=true;boom(g,m.x,m.y,0,1.6);if(hit.p)hit.vz=Math.max(hit.vz||0,7.5);continue}
   if(m.age>CHAOS.mine.life||bodies.every(b=>distance(b,m)>260))m.gone=true
  }
  if(g.mines.some(m=>m.gone))g.mines=g.mines.filter(m=>!m.gone)

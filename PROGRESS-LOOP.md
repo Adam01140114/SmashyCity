@@ -2343,3 +2343,39 @@ a bar that counts down correctly while the car goes no faster is not a turbo. Mu
 - all caught. Seen running: 1 -> 0.135 in four seconds, refilled to 1, 135 mph, 115 flame particles.
 
 87 checks pass.
+
+## Iteration 104 (Dec 22) - landings that settle, and explosions worth the name
+Robert: "when the car bouces its hard to cotnrol it and it sometimes boucnes way too many times ina row
+which makes it unrelaistic". Two separate faults behind that.
+
+**It could be flung again the instant it landed.** A landing now sets `settle`, a sixth to half a second
+depending on how hard you came down, and `ramp()` will not re-launch inside it. Down a street full of
+kerbs that was the pogo: you never got a wheel down long enough to steer. A hard landing also scrubs a
+little speed and compresses the suspension, which is what makes it read as a landing rather than the
+car teleporting onto the road.
+
+**And in the air there was no control at all.** The grip block only runs with the wheels down, so a car
+that got flung kept whatever spin it left with. Now the spin bleeds, and after a quarter second off the
+ground you can steer - a fifth of a radian over three quarters of a second, enough to straighten up for
+the landing, not enough to fly it.
+
+**Explosions.** The fireball was 6.5 m and gone in 1.15 s; it is 8.4 m for 1.5 s now, with more fire,
+a proper smoke column after it and half again the shake. And a MINE - the one thing that detonates
+directly under your car - was going off at scale 0.75, **smaller than an ordinary explosion**. It is
+1.6 now.
+
+**Two things this cost, both caught by checks rather than by me:**
+1. `driver` in physics.js is not "the human": it is player, legend AND police, because they share the
+   good handling model. Air steering went to all of them, and `legends.mjs` caught the LEGEND RACERS
+   wobbling - the race check measures the rival's line, and it went from 6 m off centre to 11. Air
+   steering is a player assist. Gated, and the gate is now its own assertion.
+2. My first spin-damping assertion passed with the damping deleted. The threshold was .78 of the
+   starting spin, and the game's OWN decay already takes 3 rad/s to 1.20 over that flight without any
+   help; the damping takes it to 0.83. A bound has to sit between what the code does and what the
+   absence of it does, or it measures nothing. This is the loose-threshold trap again.
+
+Also learned: a single seeded race is chaotic. Sweeping the air authority gave deviations of 8, 14 and
+11 for 0.35, 0.6 and 0.9 - not monotonic. Tuning a number like that until it goes green is fitting
+noise. The real answer was that the feature was reaching cars it had no business reaching.
+
+88 checks pass.
