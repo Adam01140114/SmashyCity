@@ -1735,3 +1735,34 @@ flock is a huddle, which is the shape you read before you can see the animal at 
 check pins, along with the lesson the cattle taught - off the carriageway.
 
 Five mutations, baseline first, all caught. 165 flocks over 732 chunks. 73 checks pass.
+
+## Iteration 79 (Dec 22) - kestrels in Kestrel Canyon
+Used the register from last iteration to run the census it makes possible: for every zone, does ANY
+registered drawing layer fire in it? The first pass asked only `eventArt` and came back saying half the
+map was dead - Ash plains, Lava fields, Alder Lake, Cypress Cliffs. **All wrong**: those are covered by
+`earth.js:fieldLife`, `alder.js:life` and `scenic.js:life`. The register caught my own mistake within a
+minute of making it, which is exactly what it is for.
+
+Counting every layer, the deadest zone by a distance: **Kestrel Canyon. 144 chunks of red rock, stone
+arches and cactus, named after a bird of prey, with nothing alive in it** - the only thing aloft was the
+distant flock `horizon.js` puts over everywhere.
+
+It has kestrels now. A kestrel is the opposite of a flock: it hunts by holding one spot in the air with
+its head dead still and everything else working, and that hover is the whole silhouette. Two to a chunk,
+wings beating at about 1.5 Hz, tail fanned down to brake, slipping to a new station every 11 seconds.
+
+**The check caught three different ways of putting a bird over the carriageway**, one after another:
+1. I used the middle of the chunk. The road here is `line(seed,y)`, a curve.
+2. I clamped the result back into the chunk - which shoves the bird onto the road wherever the road runs
+   near a chunk edge.
+3. I interpolated x and y in a straight line between two stations while the road curved between them, so
+   it drifted across mid-slip. The slip is interpolated in road-relative terms now, and each bird keeps
+   to one side so its offset never passes through zero.
+
+Seven mutations. **Two missed first time, both my assertions**: the sample was every 37th chunk and a
+mutation that moved only some birds over the road slipped through all eleven of them; and the wing-beat
+test measured wing height against the GROUND, so a wing welded to a bobbing body still passed with the
+beat set to zero. Every 7th chunk, and measured against the body. All seven caught.
+
+74 checks pass. Verified headlessly over 61 chunks; the canyon itself is beautiful in 3D, but I did not
+manage to get a kestrel in frame for a photograph.

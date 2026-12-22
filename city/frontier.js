@@ -229,9 +229,53 @@ export function prop(m,o){
 
 // Animals retain their crossing direction when startled. The same herd
 // walks back out of cover when the last passing car has gone.
+// Where a kestrel stands in the air on its nth leg. Measured out from the ROAD, which through this
+// district is `line(seed,y)` - a curve, not the middle of the chunk.
+//
+// Three things the check caught, in order, each one a different way of putting a bird over the
+// carriageway: using the chunk centre instead of the road; clamping the result back into the chunk,
+// which shoves it onto the road wherever the road runs near a chunk edge; and interpolating x and y in
+// a straight line between two stations while the road curves between them, so it drifts across mid-slip.
+//
+// So the slip is interpolated in ROAD-RELATIVE terms - y and the sideways offset - and x is worked out
+// from the road at the end. The side is the bird's, not the leg's, so the offset never passes through
+// zero on its way from one station to the other.
+const legY=(b,n,leg)=>b.y+6+((n*11+leg*17)%36)
+const legOff=(n,leg)=>(n%2?1:-1)*(11+((n*13+leg*7)%15))
+
 export function life(s,g,b,G,d){
  if(d>113||s.count>3900)return
  const t=g.t
+ // The canyon is named for a bird that was not in it. 144 chunks of red rock and arches, and the only
+ // thing aloft was the distant flock horizon.js puts over everywhere (wildlife.js `flying` -> 'bird').
+ //
+ // A kestrel is not a flock. It hunts by holding one spot in the air with its head dead still and
+ // everything else working - that hover is the entire silhouette, and it is why you can name the bird
+ // from a moving car. So: it holds station, the wings beat fast, the tail fans down to brake against
+ // the wind, and every so often it slips to a new spot and starts again.
+ if(b.zone==='Kestrel Canyon'&&!s.sky.reduce&&Math.abs(line(g.seed,b.y+24)-(b.x+24))<30){
+  for(let k=0;k<2;k++){
+   const n=(b.i*7+b.j*13+k*29)%17
+   // the slip: a new station every 11 s, eased, so it is not a bird on a rail
+   const leg=Math.floor(t/11+n*.37),u=(t/11+n*.37)%1,ease=u*u*(3-2*u)
+   const py=legY(b,n,leg),qy=legY(b,n,leg+1)
+   const y=py+(qy-py)*ease
+   const off=legOff(n,leg)+(legOff(n,leg+1)-legOff(n,leg))*ease
+   const x=line(g.seed,y)+off
+   const z=G(g.seed,x,y)+10.5+2.4*Math.sin(t*.31+n)
+   // the hover itself: the body barely moves, which is the whole point of it
+   const bob=Math.sin(t*5.6+n)*.09
+   s.box(x,y,z+bob,.3,.62,.26,0xb5713f)                 // the body, rufous
+   s.box(x,y+.3,z+bob+.04,.22,.2,.2,0xd8c6a8)           // the pale head, held still
+   // the tail, fanned down - a hovering kestrel brakes with it and that fan is half the shape
+   s.box(x,y-.52,z+bob-.1,.34,.44,.07,0x8e5a33)
+   // and the wings, beating fast and out of phase with the body's bob
+   for(const w of [-1,1]){
+    const beat=Math.sin(t*9.4+n+(w>0?0:.3))
+    s.box(x+w*.42,y+.04,z+bob+.13+beat*.26,.58,.3,.07,0xa9683a)
+   }
+  }
+ }
  for(const o of b.items)if(o.type==='ribbon'){
   for(let k=0;k<32;k++){
    const h=G(g.seed,o.x,o.y),y=o.y+3.9*Math.sin(k*41)
