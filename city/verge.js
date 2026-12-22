@@ -152,7 +152,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // box that long cannot be solid without being a wall, so you passed through it as though it were
  // painted on. In a game called Smashy City that was the wrong trade.
  {
-  const gate=mix(seed^0x3fe,b.i,b.j)%7===0?mix(seed^0x11,b.i,b.j)%5:-1
+  const gate=volc?-1:mix(seed^0x3fe,b.i,b.j)%7===0?mix(seed^0x11,b.i,b.j)%5:-1
   for(let k=0;k<5;k++){
    const fx=b.x+EDGE+8.4,fy=b.y+10.5+k*6
    // What the road is edged with depends on the country, because a wooden field boundary in the Dune sea
@@ -188,7 +188,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // A stop. The country road has poles, fences and a gate to somebody's field, and nothing at all that
  // says people live along it and wait here. One chunk in nine gets a shelter and a flag on a pole, set
  // back on the near verge - and because it is wood and plastic it comes apart like everything else.
- if(mix(seed^0x5b0,b.i,b.j)%5===0){
+ if(!volc&&mix(seed^0x5b0,b.i,b.j)%5===0){
   for(const along of [30,20,40]){
    const [sx,sy]=at(seed,b,EDGE+4.4,along)
    if(!clear(b,sx,sy,1.9,3.4,.6))continue

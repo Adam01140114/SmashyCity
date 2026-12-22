@@ -289,11 +289,28 @@ assert(sawDesert>20,'the scan saw only '+sawDesert+' desert chunks, so the sand 
   if(!VOLCS.includes(b.zone))continue
   sawVolc++
   for(const o of b.items){
-   if(!EDGING.includes(o.type)||o.style===1)continue
-   assert.equal(o.type,'hazardrail','a '+o.type+' edging the road in '+b.zone+', which wants a hazardrail')
+   if(EDGING.includes(o.type)&&o.style!==1)
+    assert.equal(o.type,'hazardrail','a '+o.type+' edging the road in '+b.zone+', which wants a hazardrail')
+   // A bus stop says people live along this road and wait here, and a gate is a gate to somebody's land
+   // with their post box out at it. Nobody lives on a lava flow, so none of the three belongs. There were
+   // 121 stops and 60 post boxes out there - more bus stops than in any other region in the world.
+   assert.notEqual(o.type,'busstop','a bus stop in '+b.zone+', where nobody lives to catch a bus')
+   assert.notEqual(o.type,'postbox','a post box in '+b.zone+', with no smallholding behind it')
+   assert(!(EDGING.includes(o.type)&&o.style===1),'a farm gate in '+b.zone+', opening onto a lava flow')
   }
  }
  assert(sawVolc>150,'the volcanic band scan found only '+sawVolc+' chunks, so the rule there is untested')
+ // And the deserts keep theirs, because Western town and the Oasis are lived in: the rule is about lava,
+ // not about dryness, and a check that only proves things were removed cannot see it over-applied.
+ let desStops=0,desBoxes=0,sawDes=0
+ for(const seed of [1,413,9001])for(let i=-13;i<=13;i++)for(let j=-6;j<=120;j++){
+  const b=generate(seed,i,j)
+  if(!DESERTS.includes(b.zone))continue
+  sawDes++
+  for(const o of b.items){if(o.type==='busstop')desStops++;if(o.type==='postbox')desBoxes++}
+ }
+ assert(sawDes>100,'the desert scan found only '+sawDes+' chunks')
+ assert(desStops>0&&desBoxes>0,'the deserts lost their bus stops ('+desStops+') and post boxes ('+desBoxes+') too')
 }
 assert(boxes>smallholdings*.6,'only '+boxes+' post boxes for '+smallholdings+' gates')
 assert(runsOfFence>lines*.6,'only '+runsOfFence+' roads got a fence out of '+lines)

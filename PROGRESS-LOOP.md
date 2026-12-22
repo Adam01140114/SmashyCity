@@ -867,3 +867,29 @@ that stops reaching the case fails loudly instead of passing quietly. All four c
 That is the second time tonight the same lesson has come back. **A green check over a case it never visits is
 indistinguishable from a green check that works**, and the only way to tell them apart is to make the check
 count what it actually looked at.
+
+## Iteration 44 (Dec 21) - nobody waits for a bus on a lava field
+Kept asking last iteration's question of the rest of the verge kit, and the answer was sitting in the code's own
+comment. The bus stop was added so the road has something that "says people live along it and wait here" - and
+**121 of the 458 stops in the world were on lava fields, ash plains and obsidian flows, more there than in any
+other region.** With them, 60 post boxes and the farm gates they belong to. Gone: 458 -> 331 stops, 254 -> 185
+boxes, zero of either in volcanic country. The deserts keep theirs, because Western town and the Oasis are lived
+in and a remote desert ranch gate is a real thing - the rule is about lava, not about dryness, and the check now
+asserts the deserts still have theirs so it can catch the rule being over-applied, not only under-applied.
+
+**The measurement stopped me building the wrong thing.** The principled fix looked like deriving "people live
+here" from whether a region contains dwellings, rather than naming regions. Measured it first: **58 regions have
+no dwelling items at all**, including Fields, Tulip fields, Windmills, Oak wood and Castle - classic inhabited
+countryside where a bus stop is exactly right. That derivation would have stripped stops from the best places
+for them while leaving the question of lava untouched. A derived signal is only better than a list when it
+actually measures the thing you mean.
+
+**A mutation-testing bug that invented four passes.** The shell helper wrote its strings with `printf "$1"`, so
+a `%5===0` in the code was read as a format directive and the string was truncated. `mut.py` then replaced a
+partial line, the file stopped parsing, the check failed, and all four mutations were reported **caught** - for
+the wrong reason entirely. Redone with `printf '%s'` plus a `node --check` on the mutated file, so a mutation
+that breaks syntax now reports SKIPPED instead of masquerading as a pass. All four are genuinely caught.
+
+Three nights of lessons now point one way: **the tool that reports success is the one to distrust.** A backup
+that never wrote, a scan window that never reached the case, and now a mutation that never compiled - each
+reported green.
