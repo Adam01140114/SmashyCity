@@ -1086,3 +1086,23 @@ Scaled to .95 and it is a clean orange disc with a brighter core.
 
 A check written after the fix caught the fix. Four mutations caught, including the oasis glowing and the rings
 stacking past the clip.
+
+## Iteration 52 (Dec 22) - built a glow for things that were never dark, and reverted it
+Carried on with the emissive layer and went after the next thing that "goes dark at night": a volcano is drawn
+with lava running down its faces and a glowing crater at the top, and the crust plates are drawn with light
+leaking out from under their lava-facing edge. Put both into the emissive layer, matching the model's own
+numbers so the glow would sit exactly on the painted shapes.
+
+It worked - the crater needed lifting clear of the cone's own top face first, the same coplanar trap the river's
+sheet fell into - and then the A/B killed it. **Switching the whole emissive layer off at distance left the
+frame identical.** The orange streaks I had been admiring were the painted model colours all along.
+
+The arithmetic says why, and I should have done it first. The item shader's night term is
+`.62 + .3*sky + .44*lam*(1-uNight*.82)`, so **an item keeps at least 62% of its paint after dark, and 92% on an
+upward face.** Items barely dim at night. It is the **ground** that goes dark - which is exactly why the lava
+river and the pools needed the glow and got so much out of it, and why a volcano's crater never needed it.
+
+Reverted. The whole premise - "this glows by day and goes dark at night" - was true for the ground and false
+for everything standing on it, and I never checked which the volcano was. **Two reverts tonight, both from
+assuming something was broken without measuring whether it was.** The lava river's dull-brown flow was real and
+I had seen it; the volcano's cold crater I inferred by analogy, and analogy is not a measurement.
