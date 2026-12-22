@@ -1311,3 +1311,30 @@ catches them sunk flat as well. Four times tonight - `TIES`, `REACH`, `HUT`, now
 
 That completes the five corridors, which is where this stretch of work started: every one of them had a thing
 down the middle of it that the region was named for, and nothing on it.
+
+## Iteration 62 (Dec 22) - the frame times I have been quoting all night measured the wrong thing
+Went to audit the cumulative cost of everything added tonight - twelve new modules across a dozen regions,
+measured one at a time but never together. The sweep came back at **33.5 ms median in every single region**,
+ten regions inside 0.4 ms of each other.
+
+That uniformity is the tell. Ten different places with different geometry do not land on the same number; a
+clamp does. `document.visibilityState` said **"visible"** and `document.hidden` said **false** - and rAF was
+delivering **19 Hz**. The page believes it is on screen; the compositor throttles it anyway because the window
+is not being looked at. The session is not open in any window right now, so there is no way to turn that off.
+
+**The measurement I have been quoting all night is the frame INTERVAL, which is capped by rAF delivery.** When
+somebody is watching, rAF runs at 60 Hz and the interval reads 16.6 ms whatever the game costs - so "16.6 ms
+median, unchanged" was a true statement that *we are still hitting vsync*, and would have read exactly the same
+if a change had taken the render from 8 ms to 15. It could never have shown me the headroom I kept claiming.
+
+What is immune to the throttle is the **duration of the frame callback**, not the gap between callbacks. Timing
+that instead, across the ten regions:
+
+    Chocolate river  p95 10.0 ms      Lollipop forest  8.9      Rail line  9.1
+    Army base         6.3             Dune sea         6.1      Frozen river 6.2
+    River             5.9             Lava river       5.3      Tulip fields 5.3   Grand canal 5.0
+
+Against a 16.6 ms budget that is real headroom, and the two heaviest are exactly where the most geometry went -
+692 marshmallows and a 48 m track in every chunk. **The conclusion I had been reporting was right; the evidence
+I had for it was not.** Frame interval tells you whether you are hitting the cap. Only frame work tells you how
+close to it you are.
