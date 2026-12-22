@@ -668,3 +668,23 @@ the same. Open country at noon, birds.
 And that check turned up a judgement error of my own: a **volcano** was getting songbirds, because an unnamed
 region falls back on open country and the volcanic zones had never been named. They are listed as silent now, the
 way the city blocks are - lava fields with a dawn chorus is worse than lava fields with nothing.
+
+## Iteration 34 (Dec 21) - auditing the one table nothing was holding to account
+Last iteration's volcano - songbirds over a lava field - was not a one-off. It was the open-country fallback
+doing what a sensible default does: being right for the common case and wrong wherever nobody looked. Every other
+table built this evening is pinned to something (`landTint` to the minimap's own colours, `TREED` to chunks the
+check regenerates and counts), and wildlife's `HOME` was pinned to nothing at all.
+
+Counted it: **40 of the world's 56 regions were falling back**, among them **Open ocean, which is 477 chunks of
+this world and had a dawn chorus and crickets over it**. Also the lakes and canals, the pyramids and the dry
+washes, every wood that was getting crickets at night instead of an owl, and the six west-district neighbourhoods
+- Foundry Row, Civic Square, Ironworks and the rest - which are city blocks and should have been as silent as
+Downtown.
+
+Named them all. Fifteen regions still fall back, covering villages, fields, farms, tulip fields and the Heights,
+and birds by day with crickets after dark is right for every one of them.
+
+The check now pins the properties rather than the entries: the fallback must stay a minority of regions, water
+has gulls or frogs and never a cricket, every city block including the west district is silent, dry country gets
+cicadas and not a dawn chorus, and the badlands have nothing. Three mutations - the sea back to songbirds, the
+airport back to the default, songbirds over the pyramids - all caught.

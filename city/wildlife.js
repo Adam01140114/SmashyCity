@@ -36,7 +36,20 @@ const HOME={
  'Dry lake':['cicada'], 'Vermilion Narrows':['cicada','owl'], 'Dune sea':['cicada'],
  'Starfall Basin':['cricket'], 'Windward Downs':['bird','cricket'], 'Cedar Pass':['bird','owl'],
  'Downtown':[], 'Freight yards':[], 'Old town':[], 'Sunset Strip':[], 'West End':[],
- 'Volcano':[], 'Lava fields':[], 'Lava river':[], 'Ash plains':[], 'Obsidian field':[]
+ 'Volcano':[], 'Lava fields':[], 'Lava river':[], 'Ash plains':[], 'Obsidian field':[],
+ // Water and the coast. 'Open ocean' is 477 chunks of this world and was falling back on open country,
+ // which put crickets and a dawn chorus in the middle of the sea.
+ 'Open ocean':['gull'], 'Lake':['gull','frog'], 'Alder Lake':['gull','frog'], 'Grand canal':['frog'],
+ 'Cypress Cliffs':['gull','bird'], 'Pelican Bluffs':['gull'], 'Moss Landing':['gull','bird'],
+ 'Pacific Steps':['gull'], 'Oasis':['bird','frog'],
+ // Woods, which the default under-served: it gave them crickets at night instead of an owl.
+ 'Redwood Hollow':['bird','owl'], 'Oak wood':['bird','owl'], 'Lollipop forest':['bird','owl'],
+ 'Amber Falls':['bird','frog'], 'Garden Hills':['bird'], 'Mountain':['bird'],
+ // Dry country: cicadas in the heat, not a dawn chorus.
+ 'Pyramids':['cicada'], 'Dry wash':['cicada'], 'Canyon':['cicada','owl'],
+ // The west district's own neighbourhoods are city blocks and belong with the city.
+ 'Foundry Row':[], 'Civic Square':[], 'The Arcade':[], 'Old Quarter':[], 'Ironworks':[],
+ 'Crown Heights':[], 'Airport':[]
 }
 const OPEN=['bird','cricket']
 

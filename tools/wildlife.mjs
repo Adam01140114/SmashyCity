@@ -31,6 +31,40 @@ for(const k of KINDS)assert(typeof awake(k,12)==='number','no waking hours for '
  for(let k=0;k<10;k++)assert(bins[k]>n/10*.75&&bins[k]<n/10*1.25,
   'the roll is lumpy: '+(bins[k]/n*100).toFixed(1)+'% of it lands in '+(k/10).toFixed(1)+'-'+((k+1)/10).toFixed(1))
 }
+// The open-country fallback is right for a village and a field and wrong everywhere else, so what it
+// covers has to stay a minority - and the places it was plainly wrong about are named here. The sea was
+// 477 chunks of this world with a dawn chorus over it.
+{
+ const {World,B}=await import('../city/world.js')
+ const seen=new Map()
+ for(const seed of [1,413,9001]){
+  const w=new World(seed)
+  for(let i=-10;i<=10;i++)for(let j=-6;j<=40;j++){
+   w.stream(i*B,j*B,0);const b=w.at(i*B,j*B);if(!b)continue
+   seen.set(b.zone,(seen.get(b.zone)||0)+1)
+  }
+ }
+ const open=JSON.stringify(living('zzz an unnamed place'))
+ const back=[...seen].filter(([z])=>JSON.stringify(living(z))===open)
+ assert(back.length<seen.size*.45,
+  back.length+' of '+seen.size+' regions fall back on open country - name the ones it is wrong for')
+ // water is gulls and frogs, never a cricket or a dawn chorus
+ for(const z of ['Open ocean','Lake','Alder Lake','Bluewater Bay','Port Luma','Pelican Bluffs']){
+  const home=living(z)
+  assert(home.length,z+' has nothing living on it')
+  assert(!home.includes('cricket'),'crickets over the water at '+z)
+  assert(home.includes('gull')||home.includes('frog'),z+' is water and has neither gulls nor frogs')
+ }
+ // the city's own blocks, west district included, are silent
+ for(const z of ['Downtown','Old town','Freight yards','Foundry Row','Civic Square','Ironworks','Airport'])
+  assert.equal(living(z).length,0,'something is living in '+z)
+ // dry country gets cicadas rather than a dawn chorus
+ for(const z of ['Dune sea','Dry wash','Pyramids','Dry lake'])
+  assert(living(z).includes('cicada')&&!living(z).includes('bird'),z+' has a dawn chorus in it')
+ // and the badlands have nothing at all
+ for(const z of ['Volcano','Lava fields','Ash plains'])
+  assert.equal(living(z).length,0,'something is living on '+z)
+}
 // The country is never silent and the city never chirps.
 {
  const over=(zone,hour)=>{let n=0;for(let b=0;b<600;b++)n+=calls(zone,hour,b).length;return n}
