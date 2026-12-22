@@ -2379,3 +2379,36 @@ Also learned: a single seeded race is chaotic. Sweeping the air authority gave d
 noise. The real answer was that the feature was reaching cars it had no business reaching.
 
 88 checks pass.
+
+## Iteration 105 (Dec 22) - every action says how to do it
+Robert: "we should also have like UI elements which tell you what you can do liek when you go up to a
+car and it says 'Press A to steal' we should apply that to any action that can be done".
+
+The floating prompt knew about exactly ONE thing: a car. But E on foot also takes you out of a
+building, up or down a tower, and in through a door - all of them silent, so you had to already know
+they were there. `actionHere()` now answers for all four, in the same order `act()` tries them, so the
+prompt always names the thing the button will actually do: enter / steal the police car / ride / board
+/ fly / go outside / take the lift / go up / go down / go inside.
+
+**Controller buttons.** `actKey` and `fireKey` already named the right face button per pad brand
+(PlayStation, Nintendo, Xbox). The camera and the new turbo had no label anywhere, so on a pad nothing
+told you those buttons existed: `viewKey` and `boostKey` now match. And the turbo announces itself once
+the first time you are driving with a full bar, because nothing else on screen would have told you a
+brand new mechanic was there.
+
+**The check caught three of my own mistakes, and the third is a repeat offender:**
+1. Testing that a finder is MENTIONED is not testing that it feeds a prompt. `const out=null;void
+   _exitNear` passed happily - the name was still in the file and the action was still silent. Each
+   branch is now matched as call-then-return.
+2. Same trap one level down: finding a door and never returning a prompt for it also passed.
+3. **A fixed-size window over source ran off the end of the function.** `main.slice(at,at+340)` for
+   `viewKey` reached into `boostKey`, which still had the pad check - so a pad-blind `viewKey` read as
+   fine. This is the THIRD time this session: the radar block, and now this. Bound a slice at the
+   thing's own end, never at a character count.
+
+**Not seen on screen.** I could not get the floating label to appear in my harness - and nor could I
+for the CAR case that already worked, which puts it on the harness (teleporting leaves the camera
+mid-blend, and the walker's own collision undoes a teleport) rather than on the change. The data is
+right: standing 0.7 m from a barn, `doorNear` returns it and `carNear` returns nothing.
+
+89 checks pass.

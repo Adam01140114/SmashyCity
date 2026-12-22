@@ -36,6 +36,7 @@ import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
 import {Turntable,CHARS} from './crew.js'
 import {carNear,screenDir,SPRINT} from './walker.js'
+import {doorNear as _doorNear,exitNear as _exitNear,towerNear as _towerNear} from './inside.js'
 import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
 import {Nav,MapScreen,dist} from './nav.js'
@@ -224,6 +225,7 @@ const navs=[new Nav,new Nav],maps=new MapScreen($('mapCanvas')),mapDlg=$('mapDlg
 // (the map as a 3D landscape over the 2D one - city/map3d.js; the 2D map's pan, zoom and taps drive it; "2D map" in
 //  the map's buttons switches back: prefs.map2d)
 const map3d=new Map3D($('mapCanvas'))
+const shownBoost=[]
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
 let sky=null,last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
@@ -1140,12 +1142,45 @@ const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
 const lastUsed=['key','key'],sprintOn=[false,false],zoomed=[false,false]
 function zoomCam(pi,f){const z=Math.min(ZOOM[1],Math.max(ZOOM[0],prefs.zoom[pi]*f));if(z!==prefs.zoom[pi]){prefs.zoom[pi]=z;zoomed[pi]=true;dirty=true}}
 const padKind=id=>/054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(id||'')&&!/xbox|xinput/i.test(id||'')?'ps':nintendo(id)?'nin':'xbox'
+// WHAT CAN I DO RIGHT HERE. The floating prompt used to know about one thing: a car. But E on foot
+// also takes you out of a building, up or down a tower, and in through a door - all of them silent,
+// so you had to already know they existed. This answers for all four, in the same order game.js
+// act() tries them, so the prompt always names the thing the button will actually do.
+//
+// Returns {x,y,z,what} or null. The caller projects x,y,z to the screen.
+function actionHere(g,q){
+ if(!q||q.down||q.out)return null
+ const w=q.walker;if(!w)return null
+ const a=carNear(g,w)
+ if(a)return {x:a.x,y:a.y,z:(a.z||0)+(a.p.cls==='heli'?3.6:a.p.cls==='plane'?2.6:2.3),
+  what:a.who==='police'?'steal the police car':a.p.cls==='car'?'enter':a.p.cls==='bike'?'ride':a.p.cls==='boat'?'board':'fly'}
+ const out=_exitNear(g,w)
+ if(out)return {x:out.exit.x,y:out.exit.y,z:(w.z||0)+2.1,what:'go outside'}
+ const t=_towerNear(g,w)
+ if(t)return {x:t[1][t[0]].x,y:t[1][t[0]].y,z:(w.z||0)+2.1,
+  what:t[0]==='lift'?'take the lift':t[0]==='up'?'go up':'go down'}
+ const d=_doorNear(g,w)
+ if(d)return {x:d.x,y:d.y,z:(d.z||0)+2.2,what:'go inside'}
+ return null
+}
 function actKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
  if(pad&&lastUsed[pi]==='pad')return {ps:'△',nin:'X',xbox:'Y'}[padKind(pad.id)]
  return local===0?'E':'Enter'
 }
 // ...and the one for shooting from a plane or a helicopter
+// the camera-angle button: X / Square / Y depending on the pad, C on the keyboard
+function viewKey(pi){
+ const local=net.role==='guest'?0:pi,pad=pads[local]
+ if(pad&&lastUsed[pi]==='pad')return {ps:'\u25a1',nin:'Y',xbox:'X'}[padKind(pad.id)]
+ return 'C'
+}
+// the turbo: hold forward, or the pad's second face button
+function boostKey(pi){
+ const local=net.role==='guest'?0:pi,pad=pads[local]
+ if(pad&&lastUsed[pi]==='pad')return {ps:'\u25cb',nin:'A',xbox:'B'}[padKind(pad.id)]
+ return local===0?'W':'Up'
+}
 function fireKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
  if(pad&&lastUsed[pi]==='pad')return {ps:'R1',nin:'R',xbox:'RB'}[padKind(pad.id)]
@@ -1284,6 +1319,12 @@ function phud(el,q,v){
  let tip=''
  // in a vehicle: the button to get out (at speed or in the air, you jump)
  if(!q.out&&!walking&&((g.t>1&&g.t<5&&!q.boarded)||b.hp<20||b.wet>.03))tip='Press '+actKey(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
+ // The turbo is new and nothing on screen says it is there, so the first time you are driving with a
+ // full bar it tells you once. After that the bar itself is the only reminder you need.
+ else if(!q.out&&!walking&&b.turbo>.98&&b.v>6&&g.t<40&&!shownBoost[q.idx]){
+  tip='Hold '+boostKey(q.idx)+' to use your TURBO'
+  if(g.t>6)shownBoost[q.idx]=true
+ }
  // flying: how to shoot (once there's something to shoot at); shot down: get out!
  const flies=!walking&&(b.p?.cls==='plane'||b.p?.cls==='heli')
  if(flies&&!q.out&&b.shot&&b.z>.3)tip='Engine gone! Press '+actKey(q.idx)+' to jump out'
@@ -1575,11 +1616,10 @@ function frame(now){
   for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,{...v,nav:navs[v.q.idx]},v.q,LK,age,elapsed)}
  }
  for(let i=0;i<2;i++){
-  const v=solid.find(v=>v.i===i),el=$('enter'+i),q=v?.q,a=q&&!q.down&&carNear(g,q.walker),at=a&&(looks[q.idx]?.blend??1)>.9&&third.project(i,a.x,a.y,(a.z||0)+(a.p.cls==='heli'?3.6:a.p.cls==='plane'?2.6:2.3))
+  const v=solid.find(v=>v.i===i),el=$('enter'+i),q=v?.q,a=actionHere(g,q),at=a&&(looks[q.idx]?.blend??1)>.9&&third.project(i,a.x,a.y,a.z)
   el.hidden=!at
   if(at){
-   const what=a.who==='police'?'steal the police car':a.p.cls==='car'?'enter':a.p.cls==='bike'?'ride':a.p.cls==='boat'?'board':'fly'
-   const txt='Press <kbd>'+actKey(q.idx)+'</kbd> to '+what;if(el.innerHTML!==txt)el.innerHTML=txt
+   const txt='Press <kbd>'+actKey(q.idx)+'</kbd> to '+a.what;if(el.innerHTML!==txt)el.innerHTML=txt
    // over the car, but kept inside this player's view (a car at the edge of the screen)
    const half=el.offsetWidth/2/(el.parentElement.clientWidth||1)*100,x0=v.x0/city.w*100,x1=(v.x0+v.w)/city.w*100,y0=v.y0/city.h*100
    el.style.left=clamp(at[0]/city.w*100,x0+half+.8,x1-half-.8)+'%';el.style.top=Math.max(y0+14,at[1]/city.h*100)+'%'}
