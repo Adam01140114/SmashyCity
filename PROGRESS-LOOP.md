@@ -952,3 +952,26 @@ in four liveries. Mid-chunk, which is as far from the bridges at the chunk ends 
 Six mutations caught, one honestly not a defect: a 26 m boat. There are 34.8 m of open water between bridges,
 so it genuinely fits - and a 34 m one is caught. **A mutation that passes is only a gap in the check if the
 thing it describes is actually wrong.**
+
+## Iteration 47 (Dec 21) - a region called Tulip fields with no tulips
+Third time the same question has paid: **45 chunks named 'Tulip fields' and not one tulip in them.** The only
+things standing there were the farm fence, the marker posts and the telegraph line every other field in the
+country has, plus a windmill every third chunk. The ground was plain grass from the road out.
+
+The thing worth getting right is what a bulb field actually looks like *from a road*: you never see a flower.
+You see **long parallel strips of flat solid colour**, one colour to a strip, running away to the far hedge.
+So the beds are strips, not flowers - five a chunk, 3.8 m wide on a 4.4 m pitch so a line of grass shows
+between them, each one block of bloom sitting in a slightly wider block of leaf, in six colours. They do not
+block: ploughing through a bulb field at seventy is the entire point of driving past one.
+
+**A bug the first measurement caught.** Neighbouring beds must never share a colour or the stripes stop being
+stripes, and my first attempt compared each bed's *raw roll* against its neighbour's raw roll - not against the
+colour the neighbour actually ended up with after its own bump. Five pairs matched across 45 chunks. Worked out
+in order against the real previous value: zero across 279 chunks, and the colours still come out even.
+
+Six mutations, all caught, including a bed laid over the fence and a bulb field you cannot drive through.
+16.8 ms median at 90 mph, p95 25 - unchanged.
+
+Also deleted a dead assertion I had just written: a `sameAdj` counter asserted to be zero that nothing could
+ever increment, because the repeat is caught inline the moment it happens. **A counter that cannot rise is the
+same shape of lie as a scan window that never reaches the case** - it is green either way.
