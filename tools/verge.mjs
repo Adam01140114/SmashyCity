@@ -78,7 +78,7 @@ for(const seed of [1,413,9001]){
   // of a house passed everything else.
   for(const o of b.items.filter(x=>MINE.includes(x.type))){
    for(const other of b.items){
-    if(other===o||other.gone||!other.block||MINE.includes(other.type))continue
+    if(other===o||other.gone||!other.block)continue
     const clash=Math.abs(o.x-other.x)<(o.w+other.w)/2-.05&&Math.abs(o.y-other.y)<(o.l+other.l)/2-.05
     assert(!clash,'a '+o.type+' at '+b.id+' is standing inside a '+other.type)
    }
