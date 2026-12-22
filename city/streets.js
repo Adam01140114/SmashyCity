@@ -11,6 +11,7 @@ import {lamps} from './motorists.js'
 import {eventArt,eventsStep,skyScene} from './happenings.js'
 import {cityLife,routine} from './civic.js'
 import {bend,cascade,fieldLife} from './earth.js'
+import {glasswaterFalls} from './glasswater.js'
 import {verge} from './finish.js'
 import {blockArt,wildlife,emergencyArt} from './rhythm.js'
 import {channel} from './roadtrip.js'
@@ -172,6 +173,7 @@ export class Streets {
      for(let i=0;i<3;i++)this.box(a.x,a.y,z+i*.24,.28+i*.34,.28+i*.34,.2,0xffbd2b,g.t)
     }
     cascade(this,g,focus,ground)
+    glasswaterFalls(this,g,focus,ground)
     incidentArt(this,g,ground)
     emergencyArt(this,g,ground)
     transit(this,g,focus,ground)

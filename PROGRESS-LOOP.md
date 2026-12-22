@@ -1106,3 +1106,30 @@ Reverted. The whole premise - "this glows by day and goes dark at night" - was t
 for everything standing on it, and I never checked which the volcano was. **Two reverts tonight, both from
 assuming something was broken without measuring whether it was.** The lava river's dull-brown flow was real and
 I had seen it; the volcano's cold crater I inferred by analogy, and analogy is not a measurement.
+
+## Iteration 53 (Dec 22) - Glasswater Falls gets its falls, and the sweep gets corrected
+The region-name sweep pointed at two more: **Amber Falls** and **Glasswater Falls**, 54 and 72 chunks whose only
+items are pines. After two reverts in a row from assuming something was missing, this one checked first - and
+**Amber Falls already has its waterfall.** `earth.js` draws a cascade at a fixed place in the valley, and I went
+and looked at it before writing a line. It is there, it is animated, and it is beautiful.
+
+**That is a real flaw in the sweep, not a near miss.** The census I have been running counts a region's *items*,
+and a region whose signature feature is **drawn** rather than placed looks empty to it. The Rail line's freight
+train was the same - drawn by `happenings.js`, invisible to the census - and I only found the missing track
+because I went and looked. Any conclusion of the form "this region has nothing of its own" from that sweep is
+worth exactly one visit to the place before acting on it.
+
+Glasswater Falls passed both tests: no falls items, and no module drawing one. So it got one.
+
+The site picked itself, which is the nicest part. The scenic district is a pure function of j, so this stretch is
+always at y 1152..1248, and the ground there goes from **6 m at the coast road to 125 m in the 48 m east of it**
+- a wall, not a slope, and it holds on every seed (98-120 m). The water runs down the fall line to the road at
+its foot, five strands, following the real ground at every step rather than hanging on an invented cliff.
+
+The check measures the terrain, because that is what the water hangs on: the drop on six seeds, the fall line
+monotonic all the way down (water does not run uphill, and a bump would leave the sheet buried for one step and
+sticking out the next), the foot at road level, and the draw gate reaching far enough to see all of it.
+
+**One mutation missed and worth keeping:** commenting out the draw call left the text in the file, and a check
+that matched the text went on passing. It matches a *live line* now. That is the same shape as the scan window
+that never reached volcanic country and the counter that could not rise - a check that cannot fail is not a check.
