@@ -128,7 +128,10 @@ export function eventArt(s,g,b,n,G){
   }
   for(const d of [-1,1]){
    s.box(x+d*5,y+d*6,z+1.5,.3,.3,3,0x454451)
-   s.box(x+d*5,y+d*6,z+3,.8,.46,.65,warn&&Math.floor(t*4)%2?0xff4335:0x472e32)
+   // The two heads alternate, which is what a crossing does: a pair blinking in step reads as the hazards
+   // on a stalled lorry, not as a railway. One lights on the even quarter-second, the other on the odd.
+   const lit=warn&&Math.floor(t*4)%2===(d>0?1:0)
+   s.box(x+d*5,y+d*6,z+3,.8,.46,.65,lit?0xff4335:0x472e32)
    if(warn)for(let i=0;i<6;i++)s.box(x+d*5,y+d*(i+.5),z+1.05,.22,1,.25,i%2?0xffffff:0xd94436)
   }
  }else if(sweets(b,n)){

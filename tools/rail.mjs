@@ -80,3 +80,56 @@ assert.equal(tracks,chunks,'some rail line chunks have no track')
 // gravel. A few may not where a road crosses and takes the surface back - that is the crossing, not a fault.
 assert(offBed<sampled*.25,offBed+' of '+sampled+' rail samples are off the ballast bed')
 console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the line the freight runs, '+(sampled-offBed)+' of '+sampled+' rail samples on ballast - ok')
+
+// ---------------------------------------------------------------------------------------------------
+// The level crossing. It had no test at all, and that is how I came to spend half an iteration building
+// a second one: the signals, the lamps and the barrier are DRAWN every frame in happenings.js, not
+// placed as items, so grepping rail.js for what it makes shows a track and nothing else. A drawn feature
+// with no test is a feature the next agent cannot find. The recording stub below is the same one the
+// camels and the reindeer use.
+{
+ const {eventArt}=await import('../city/happenings.js')
+ const {mix}=await import('../city/region.js')
+ const POST=0x454451, LIT=0xff4335, DARK=0x472e32
+ // train(g,b) = mod(g.t*15 + g.seed%360 - b.y + 60, 360) - 60, and warn is -42 < u < 54. Solved for t
+ // rather than searched for, so the check says which moment it is looking at.
+ const when=(seed,b,u)=>(((u-seed%360+b.y)%360)+360)%360/15
+ const draw=(seed,b,n,t)=>{
+  const out=[]
+  const s={box:(x,y,z,w,l,h,c)=>out.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  eventArt(s,{t,seed,cards:new Set(),players:[{}],world:{surface:()=>'gravel'}},b,n,()=>0)
+  return out
+ }
+ let crossings=0
+ for(const seed of [7,413,9001]){
+  let b=null
+  for(let i=-13;i<=13&&!b;i++)for(let j=0;j<=240;j++){
+   const c=generate(seed,i,j); if(c.zone==='Rail line'){b=c;break}
+  }
+  assert(b,'no Rail line chunk for seed '+seed)
+  crossings++
+  const n=mix(seed,b.i,b.j)
+  // Far away: the signals stand there, dark, and nothing is across the road.
+  const quiet=draw(seed,b,n,when(seed,b,200))
+  assert(quiet.filter(k=>k.c===POST).length===2,'a crossing without its two posts')
+  assert(quiet.some(k=>k.c===DARK),'the lamp heads vanish when no train is coming')
+  assert(!quiet.some(k=>k.c===LIT),'a crossing lamp lit with the train 200 m away')
+  // A barrier across the road when nothing is coming would stop the traffic for good.
+  assert(!quiet.some(k=>k.c===0xd94436),'the barrier is down with no train coming')
+  // Near: lit, and the barrier across.
+  const near=draw(seed,b,n,when(seed,b,10))
+  assert(near.some(k=>k.c===LIT),'the train is at the crossing and no lamp is lit')
+  assert(near.some(k=>k.c===0xd94436),'the train is at the crossing and the barrier is up')
+  // The pair ALTERNATE. Lit together they read as the hazards on a stalled lorry, not as a railway - so
+  // at any moment exactly one of the two is lit, and which one changes with the quarter-second.
+  const t0=when(seed,b,10)
+  const sides=new Set()
+  for(let k=0;k<4;k++){
+   const got=draw(seed,b,n,t0+k*.25).filter(q=>q.c===LIT)
+   assert.equal(got.length,1,got.length+' of the two heads lit at once, which is not a crossing')
+   sides.add(Math.sign(got[0].x-(b.x+24)))
+  }
+  assert.equal(sides.size,2,'the same head lights every time, so the pair does not alternate')
+ }
+ console.log('crossing: '+crossings+' checked - two posts, dark when clear, alternating and barred when the train is near - ok')
+}

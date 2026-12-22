@@ -1681,3 +1681,30 @@ an animal cleared a threshold of four with one deleted, and a MAX over the piece
 single antler sat at the ankles. Exact count, and the minimum height, and all five are caught.
 
 402 files over 1,851 snow chunks. 72 checks pass.
+
+## Iteration 77 (Dec 22) - the cities hold up, and the trap caught me a second time
+Toured Downtown, Sunset Strip, The Heights and Old town. They hold up - Sunset Strip has lit neon over
+the storefronts, Downtown has the towers and the traffic. Checked whether traffic thins out at night:
+**it already does**, 0.62 at 4am against 1.40 at the 8am rush.
+
+Then went looking for a level crossing on the Rail line, found none in `rail.js` - which makes exactly one
+item type, `railtrack` - and **built one.** 156 signal posts, placed, modelled, counted.
+
+It already existed. The signals, the alternating lamps and the striped barrier are **drawn every frame in
+`happenings.js`**, not placed as items, so grepping rail.js for what it makes shows a track and nothing
+else. This is the *same trap* already written down after Amber Falls: an item-only search is blind to
+drawn features. Knowing it was not enough. **Four times this iteration and the last I nearly rebuilt
+something that was already there** - aerial perspective, the windmill sails, wet-road reflections, and
+now this - and every one of them was a drawn feature that an item search cannot see.
+
+Reverted the duplicate. What was actually wrong was two things, and both are fixed:
+
+- **The crossing had no test at all.** That is how a drawn feature stays invisible to the next agent: it
+  is in neither the item list nor the checks. It has one now, with the recording stub, covering the posts,
+  the lamps dark when the line is clear, lit when the train is near, and the barrier.
+- **Both lamps flashed in step.** A real crossing alternates, and that back-and-forth *is* the signal; a
+  pair blinking together reads as the hazards on a stalled lorry. One lights on the even quarter-second
+  and the other on the odd, so exactly one of the two is lit at any moment - which the test now pins.
+
+Five mutations, baseline first, all caught. Watched a freight come through a crossing to confirm it.
+72 checks pass.
