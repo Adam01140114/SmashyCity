@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {World,B,zone} from '../city/world.js'
+import {World,B,zone,SNOWS} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
+import {snowAt} from '../city/alpine.js'
 
 const EDGE=6.6
 const MINE=['linepole','markerpost','fieldfence','zonesign','vista','viewer','postbox','bale','busstop']
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
+let capped=0,plain=0
 let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0
 const named=new Set()
 const runs=[]
@@ -72,6 +74,17 @@ for(const seed of [1,413,9001]){
    const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
    assert(edge>6.6,'a bus stop is '+edge.toFixed(1)+' m from the chunk edge, in the road')
    assert(o.style>=0&&o.style<3,'a bus stop with no panel colour')
+  }
+  // Snow lies on what is standing in it, and only there: everything this module places in a snowfield
+  // or above the snow line carries it, everything below the line in green country does not.
+  {
+   const mine=b.items.filter(x=>MINE.includes(x.type)&&x.snow!==undefined)
+   const snowy=SNOWS.includes(b.zone)||snowAt(ground(seed,b.x+24,b.y+24),b.x+24,b.y+24)>.35
+   for(const o of mine){
+    assert.equal(!!o.snow,snowy,'a '+o.type+' at '+b.id+' ('+b.zone+') '+(o.snow?'has snow on it in green country':'is bare in the snow'))
+    if(o.snow)capped++
+   }
+   if(mine.length&&!snowy)plain++
   }
   // Nothing verge.js puts down stands inside anything that was already there. This is the one check
   // that covers every piece of it at once, and it is the one that was missing: a bus stop built on top
@@ -237,9 +250,11 @@ assert(named.size>8,'the signs only ever name '+named.size+' places')
   }
  }
 }
+assert(capped>0,'nothing in the world is standing in snow')
+assert(plain>capped*4,'snow is on too much of the furniture: '+capped+' capped against '+plain+' plain roads')
 assert(stops>lines*.08&&stops<lines*.4,'there are '+stops+' bus stops on '+lines+' country roads')
 assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 assert(boxes>smallholdings*.6,'only '+boxes+' post boxes for '+smallholdings+' gates')
 assert(runsOfFence>lines*.6,'only '+runsOfFence+' roads got a fence out of '+lines)
 assert(hedges>runsOfFence*3,'the fences are mostly missing their sections: '+hedges+' over '+runsOfFence+' runs')
-console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+smallholdings+' gates, '+stops+' stops, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')
+console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+smallholdings+' gates, '+stops+' stops, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints, '+capped+' things under snow - ok')

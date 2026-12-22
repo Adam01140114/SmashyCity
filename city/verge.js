@@ -1,7 +1,8 @@
 import {rng} from './physics.js'
 import {mix} from './region.js'
 import {project} from './alignment.js'
-import {standing} from './alpine.js'
+import {standing,snowAt} from './alpine.js'
+import {SNOWS} from './world.js'
 const B=48
 
 // The side of a country road.
@@ -68,6 +69,10 @@ export const roadside=b=>!!b.rural&&!b.lake&&!b.landmark&&!b.over&&!b.secret&&!b
 
 export function vergeIn(seed,b,groundAt,zoneAt){
  if(!roadside(b))return b
+ // Snow lies on what is standing in it, not only on the ground round it. A region that is snowy at any
+ // height (SNOWS - the snowfields have their own white ground whatever the altitude) or a spot above
+ // the snow line (city/alpine.js) gets a cap on everything put down here.
+ const snowy=SNOWS.includes(b.zone)||snowAt(groundAt(seed,b.x+24,b.y+24),b.x+24,b.y+24)>.35
  // Where the country changes its name, say so. The world is full of good names - Vermilion Narrows,
  // Glasswater Falls, Cathedral Woods - and every one of them only ever appeared in the corner of the
  // screen. On a sign at the edge of the road they become somewhere you arrived at, and the name of the
@@ -79,7 +84,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  if(here&&back&&here!==back){
   const [sx,sy]=at(seed,b,EDGE+3.4,7)
   if(clear(b,sx,sy,5.4,.5,.6))
-   b.items.push({type:'zonesign',owner:b.id,id:b.id+'/z'+b.items.length,x:sx,y:sy,w:5.4,l:.5,h:4.2,
+   b.items.push({type:'zonesign',snow:snowy,owner:b.id,id:b.id+'/z'+b.items.length,x:sx,y:sy,w:5.4,l:.5,h:4.2,
     g:groundAt(seed,sx,sy),block:true,mat:'metal',txt:[here,back]})
  }
  const r=rng(mix(seed^0x7e46,b.i,b.j))
@@ -96,7 +101,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   // exactly; where the run ends, the wire stops in mid-span and reads as a line going out of sight,
   // rather than as a cut cable hanging off the last pole.
   const [nx,ny]=at(seed,b,u,v+SPAN),[bx,by]=at(seed,b,u,v-SPAN)
-  b.items.push({type:'linepole',owner:b.id,id:b.id+'/w'+b.items.length,x,y,w:.46,l:.46,h:8.4,
+  b.items.push({type:'linepole',snow:snowy,owner:b.id,id:b.id+'/w'+b.items.length,x,y,w:.46,l:.46,h:8.4,
    g,block:true,mat:'wood',side,style:r()<.22?1:0,
    nx:nx-x,ny:ny-y,nz:groundAt(seed,nx,ny)-g,
    px:bx-x,py:by-y,pz:groundAt(seed,bx,by)-g})
@@ -122,7 +127,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     if(clear(b,tx,ty,.8,.8,.6)){scope=[tx,ty];break}
    }
    if(scope){
-    b.items.push({type:'vista',owner:b.id,id:b.id+'/v'+b.items.length,x:vx,y:vy,w:2.2,l:9.4,h:.95,
+    b.items.push({type:'vista',snow:snowy,owner:b.id,id:b.id+'/v'+b.items.length,x:vx,y:vy,w:2.2,l:9.4,h:.95,
      g:groundAt(seed,vx,vy),block:true,mat:'stone'})
     b.items.push({type:'viewer',owner:b.id,id:b.id+'/t'+b.items.length,x:scope[0],y:scope[1],w:.8,l:.8,h:1.7,
      g:groundAt(seed,scope[0],scope[1]),block:true,mat:'metal'})
@@ -146,7 +151,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   for(let k=0;k<5;k++){
    const fx=b.x+EDGE+8.4,fy=b.y+10.5+k*6
    if(!clear(b,fx,fy,.34,6,0))continue
-   b.items.push({type:'fieldfence',owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.34,l:6,h:1.3,
+   b.items.push({type:'fieldfence',snow:snowy,owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.34,l:6,h:1.3,
     g:groundAt(seed,fx,fy),block:true,mat:'wood',style:k===gate?1:0,
     rise:groundAt(seed,fx,fy+3)-groundAt(seed,fx,fy-3)})
    // A gate is a gate to somewhere. Whoever opens it has a post box out at the road and leaves their
@@ -158,7 +163,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    for(const [type,du,dv,w,l,h,mat] of kit){
     const [ix,iy]=[fx+du,fy+dv]
     if(!clear(b,ix,iy,w,l,.4))continue
-    b.items.push({type,owner:b.id,id:b.id+'/g'+b.items.length,x:ix,y:iy,w,l,h,
+    b.items.push({type,snow:snowy,owner:b.id,id:b.id+'/g'+b.items.length,x:ix,y:iy,w,l,h,
      g:groundAt(seed,ix,iy),block:true,mat,style:mix(seed^0x8a,b.i,b.j+k)%3})
    }
   }
@@ -170,7 +175,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   for(const along of [30,20,40]){
    const [sx,sy]=at(seed,b,EDGE+4.4,along)
    if(!clear(b,sx,sy,1.9,3.4,.6))continue
-   b.items.push({type:'busstop',owner:b.id,id:b.id+'/b'+b.items.length,x:sx,y:sy,w:1.9,l:3.4,h:2.5,
+   b.items.push({type:'busstop',snow:snowy,owner:b.id,id:b.id+'/b'+b.items.length,x:sx,y:sy,w:1.9,l:3.4,h:2.5,
     g:groundAt(seed,sx,sy),block:true,mat:'wood',style:mix(seed^0x1b,b.i,b.j)%3})
    break
   }
@@ -180,20 +185,23 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   const v=10+k*7
   const [x,y]=at(seed,b,48-u+1.1,v)
   if(!clear(b,x,y,.22,.22,.5))continue
-  b.items.push({type:'markerpost',owner:b.id,id:b.id+'/m'+b.items.length,x,y,w:.22,l:.22,h:1.05,
+  b.items.push({type:'markerpost',snow:snowy,owner:b.id,id:b.id+'/m'+b.items.length,x,y,w:.22,l:.22,h:1.05,
    g:groundAt(seed,x,y),block:false,mat:null,style:k&1})
  }
  return b
 }
 
+const SNOWCAP='#eef3f8'
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
+ if(o.type==='bale'&&o.snow)m.box(0,0,1.34,1.14,1.14,.1,SNOWCAP)
  if(o.type==='busstop'){
   // an open shelter - back wall, roof, a bench in it - and the flag on its pole out at the kerb
   const post='#53606f',panel=['#dfe3e6','#e8dfcc','#d9e6e2'][o.style||0]
   for(const d of [-1,1])m.box(.78,d*1.5,0,.14,.14,2.3,post)
   m.box(.84,0,0,.1,3.2,2.1,panel)
   m.box(.55,0,2.3,1.9,3.5,.14,'#6c7784')
+  if(o.snow)m.box(.55,0,2.44,1.86,3.44,.1,SNOWCAP)
   m.box(.62,0,.42,.5,2.7,.12,'#8a6a4e')
   for(const d of [-1,1])m.box(.62,d*1.1,0,.12,.12,.42,'#6b5238')
   m.box(-.95,0,0,.12,.12,2.2,post)
@@ -228,6 +236,12 @@ export function vergeModel(m,o){
   }
   for(const h of gate?[.42,.88,1.34]:[.55,1.06])
    m.poly(gate?'#a8906e':rail,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+(gate?.09:.11),0,-3,z(-3)+h+(gate?.09:.11))
+  // a line of snow along the top rail, and a cap on each post
+  if(o.snow){
+   const top=gate?1.43:1.17
+   m.poly(SNOWCAP,0,-3,z(-3)+top,0,3,z(3)+top,0,3,z(3)+top+.07,0,-3,z(-3)+top+.07)
+   for(const t of [-3,0,3]){if(gate&&!t)continue;m.box(0,t,z(t)+(gate?1.52:1.26),.19,.19,.07,SNOWCAP)}
+  }
   return true
  }
  if(o.type==='vista'){
@@ -247,6 +261,7 @@ export function vergeModel(m,o){
   // nobody can see: a sign the width of the road with nothing on it.
   const white='#f4f7fb'
   for(const d of [-1,1])m.box(d*2.3,0,0,.2,.2,2.7,'#4b5361')
+  if(o.snow)m.box(0,0,4.05,5.3,.3,.08,SNOWCAP)
   m.box(0,0,2.55,5.4,.26,1.5,'#1b6b53')
   m.box(0,0,2.63,5.08,.32,1.3,'#2a8566')
   m.text(o.txt[0],0,-.19,3.3,.6,white,4.7)
@@ -255,6 +270,7 @@ export function vergeModel(m,o){
  }
  if(o.type!=='linepole'&&o.type!=='markerpost')return false
  const B=m.box.bind(m),pole='#6b4a32',dark='#4e3523',steel='#9aa3ae'
+ if(o.snow&&o.type==='linepole')B(0,0,7.24,.16,2.6,.09,SNOWCAP)
  if(o.type==='markerpost'){
   B(0,0,0,.14,.14,1.05,'#eceadf')
   B(0,0,.78,.17,.17,.2,o.style?'#d94f3a':'#f2f2ef')

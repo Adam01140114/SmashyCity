@@ -688,3 +688,20 @@ The check now pins the properties rather than the entries: the fallback must sta
 has gulls or frogs and never a cricket, every city block including the west district is silent, dry country gets
 cicadas and not a dawn chorus, and the badlands have nothing. Three mutations - the sea back to songbirds, the
 airport back to the default, songbirds over the pyramids - all caught.
+
+## Iteration 35 (Dec 21) - snow lies on things, not only on the ground
+The snow line (iteration 17) whitened the ground and left everything standing in it bare: a fence in a snowfield
+was the same wood as a fence in an orchard, and the region sign on a mountain pass looked as though it had been
+put up that morning. Everything verge.js places now carries whether it is standing in snow - a snowfield at any
+height (SNOWS, which have their own white ground whatever the altitude) or anywhere above the line - and the
+models cap the posts, the top rail, the crossarm, the shelter roof, the bales and the sign.
+
+65 things in the world have snow on them against 4364 that do not, which is about right: it is the mountain
+passes and the snowfields and nowhere else. The check holds both directions - bare in green country, capped in
+the snow - and both mutations are caught.
+
+**And the first version was invisible.** The cap on the region sign was placed at z=3.3 on a board whose base is
+at 2.55 and which is 1.5 tall, so it sat *inside* the board. Everything else was right; this one was buried. The
+check could not have known - a cap is drawn either way - and at a glance in the screenshot the sign looked like
+it might have a thin white edge. It took zooming in on it to see there was nothing there. Worth remembering that
+"looks about right in the screenshot" is not the same as looking at the thing.
