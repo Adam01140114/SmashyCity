@@ -640,3 +640,17 @@ Fixing it honestly cost coverage, which is the correct trade: lay-bys fell from 
 5 a run to 2, because they really had been overlapping things. Lay-bys now try three spots along the chunk (7),
 and fences run with no pad at all - a fence goes right up to what it meets, it just must not be inside it (3.5 a
 run). The numbers are lower than before and they are now true.
+
+## Iteration 32 (Dec 21) - closing the gap I left myself, then a sweep
+The overlap assertion added last iteration skipped verge items colliding with each other. They do not - each
+placement tests `b.items`, which by then holds the ones already put down - but that held by the order they happen
+to be placed in, and nothing said so. It says so now, and a placement that stops checking is caught.
+
+Then a sweep rather than a sixteenth feature: three regions at three times of day, driven and looked at. Cypress
+Cliffs at noon - coast road, lighthouse on the point, snow on the range across the bay, birds overhead. Vermilion
+Narrows at golden hour - red canyon walls keeping their colour, cacti, a town below. Freight yards at night -
+headlights on the road, lamps through the trees. Nothing broken, nothing out of place.
+
+A note for whoever reads this next: after a long run of additions, the useful closing move is not another
+addition. Two of the last four iterations found real bugs (a fence inside a barn, a call banner that would not
+clear) and neither was found by building something new.
