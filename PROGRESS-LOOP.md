@@ -1791,3 +1791,29 @@ rather than at two moments, because two moments a half-turn apart look identical
 
 75 checks, 92 s. Verified headlessly over 22 base chunks; I saw the base and a watchtower at night but
 did not get a clean photograph of a beam.
+
+## Iteration 81 (Dec 22) - making the look cheap, and a false claim caught in my own comment
+Set out to photograph last iteration's searchlights and spent the whole tick on the going rather than the
+arriving - which turned out to be the useful part.
+
+Checking a feature that only shows **in one country at one time of day** took ten calls: scan for the
+zone, teleport, move the on-foot avatar too, pin the clock, change the mode, retry the map, change the
+camera. Get any one wrong and the look is wasted - and twice the police caught the parked car mid-scan,
+because Classic mode does not stop for a screenshot. `__dev.at('Army base',{night:true,needs:'watchtower',
+back:34})` is the whole thing now: find the zone, stand off a named item in it, pin the clock, report
+where it put you.
+
+**And it caught me writing something false.** My first version of the comment said pinning the clock
+"takes effect at once"; the call then reported hour 16 right after asking for night, which looked like
+proof it did not work. Both were wrong in different directions: `skyState` does read `prefs.tod` every
+frame, so it works - but `g.hour` is still the old value when the call *returns*, because no frame has
+run yet. Reading it back a moment later gives 23. The call reports what was asked for now, and the
+comment says what was measured. The mode is genuinely not live and still needs a retry, which is written
+down rather than guessed at.
+
+The searchlights: the watchtower stands clear against the night with a tank in front of it, and the beam
+reads as **a pale swathe of light moving across the ground** at the tower's foot rather than a shaft in
+the air. Subtler than I had pictured, and defensible - but that is what it looks like, not what I meant
+to build, and worth saying plainly.
+
+75 checks, 92 s.

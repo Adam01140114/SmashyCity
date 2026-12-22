@@ -152,7 +152,38 @@ const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...pre
 // checked by reading the code and hoping, because nothing could reach the world from outside - and a
 // thing that draws correctly and is invisible has cost this project whole sessions. Off unless asked for.
 if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,
- go(x,y){Object.assign(g.p,{x,y,v:0,vx:0,vy:0});g.world.stream(x,y,0);return g.world.at(x,y)&&g.world.at(x,y).zone}}
+ // Put the car (and the avatar, if you got out) at x,y and tell me what country that is.
+ go(x,y){
+  Object.assign(g.p,{x,y,v:0,vx:0,vy:0})
+  if(g.foot&&g.foot[0])Object.assign(g.foot[0],{x,y})
+  g.world.stream(x,y,0)
+  const b=g.world.at(x,y);return b&&b.zone
+ },
+ // Stand off a named zone and look at it. Checking a feature that only shows in one country at one time
+ // of day used to take ten calls of search, teleport, mode and clock - and getting any of them wrong
+ // wastes the whole look. `at('Army base',{night:true,back:30})` is the whole thing.
+ at(zone,opt={}){
+  const {back=26,pick,night}=opt
+  if(night!==undefined)this.clock(night)
+  for(let y=-900;y<12000;y+=48)for(let x=-780;x<=780;x+=48){
+   if(this.go(x,y)!==zone)continue
+   const b=g.world.at(x,y)
+   if(!b||(opt.needs&&!b.items.some(o=>o.type===opt.needs)))continue
+   const o=opt.needs?b.items.find(q=>q.type===opt.needs):null
+   if(pick&&!pick(b))continue
+   const tx=o?o.x:b.x+24,ty=o?o.y:b.y+24
+   this.go(tx,ty-back);g.p.a=0
+   // `clock` is what was ASKED for, not g.hour: skyState reads prefs every frame, so g.hour is still the
+   // old value when this returns. The first version reported hour 16 right after pinning night and had
+   // me chasing a bug that was not there.
+   return {zone,x:Math.round(tx),y:Math.round(ty),from:Math.round(ty-back),clock:prefs.tod}
+  }
+  return 'no '+zone+(opt.needs?' with a '+opt.needs:'')+' found'
+ },
+ // Pin the clock. skyState reads prefs.tod every frame, so this takes hold on the NEXT frame without
+ // restarting the run - verified by reading g.hour back a moment after pinning night, which gave 23.
+ // The MODE is not like that: it is fixed when the run starts, so changing it still needs a retry.
+ clock(on){prefs.tod=on===true?'night':on===false?'noon':on;return prefs.tod}}
 g.roads=prefs.stats.roads??={}
 const net=new Net(netEvent),third=new Third($('game'))
 // each player's on-foot camera: where they look (yaw, pitch) and how far the swoop down behind them has got (blend)
