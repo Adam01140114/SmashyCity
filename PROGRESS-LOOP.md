@@ -1034,3 +1034,31 @@ flag passed in with the chunk, which is a bigger change than one pass.
 
 **The world still goes brown after dark down the Lava river.** It is the right thing to fix and this was the
 wrong way to fix it.
+
+## Iteration 50 (Dec 22) - the lava glows at night, the right way round
+Last iteration failed three times trying to find the lava by colour in the ground shader, and reverted. The
+conclusion written down then was "the real fix is for the shader to **know** where the lava is rather than
+guess" - and the game already had the mechanism, which I had walked past twice.
+
+Every chunk builds a **second, emissive geometry** (`facade` in nightlife.js) drawn with an additive material
+whose opacity follows how dark it is. Lit windows use it. A sheet of it over the flow glows at night, is
+switched off entirely by day, and **cannot possibly touch anything that is not the lava river, because it is
+placed by position rather than recognised by colour.** That is the whole difference between this and the three
+attempts that failed: one knows where the lava is; the others were guessing from pixels.
+
+**Two bugs on the way, both found by looking rather than reasoning.**
+
+1. **The whole screen went black.** `lavaGlow(lights,b,this.gnd)` - passing a method as a bare function loses
+   its `this`, and it threw on every frame in a lava chunk. Obvious in the console, invisible in any check.
+2. **It drew, correctly, and could not be seen.** The geometry was there - 7 chunks, 240 vertices each, the
+   material visible at 0.84 opacity - and the frame was identical with it on and off. The sheet sat 5 cm over
+   `gnd()`, and **the ground mesh does not sit exactly where `gnd()` says the terrain is** (the road-carved
+   height and the smooth height differ), so it was under the ground and depth-tested away. Proved by raising
+   the built geometry a metre in the live page and watching the flow light up. 24 cm clears it.
+
+That second one is worth keeping: **"the geometry exists and the material is visible" is not "you can see it".**
+The only thing that settled it was an A/B with the layer switched off, and then moving it.
+
+Day is provably untouched - at noon the layer reports `visible:false, opacity:0`. 16.6 ms median driving the
+river at night, p95 22.6. Three mutations caught, including the unbound accessor and the glow sinking back
+under the ground.

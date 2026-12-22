@@ -22,6 +22,7 @@ import {Horizon} from './horizon.js'
 import {SNOW_GLSL,ROCK_GLSL} from './alpine.js'
 import {Streets} from './streets.js'
 import {Model,U,V,big,prop,siren,sails} from './models.js'
+import {lavaGlow} from './lavabank.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
 let crackTex=null
 const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canvas');el.width=el.height=128;const c=el.getContext('2d');c.strokeStyle='rgba(240,250,255,.95)';c.lineWidth=2.2
@@ -472,6 +473,8 @@ export class Third{
    }
    if(!o.wreck)facade(lights,o,z)
   }
+  // Molten rock is its own light, so the flow goes in the emissive layer with the lit windows.
+  lavaGlow(lights,b,(x,y)=>this.gnd(x,y))
   if(lights.P.length)group.add(new T.Mesh(lights.geometry(),this.neon))
   const items=new T.Mesh(m.geometry(),this.itemMat);group.add(items)
   for(const t of m.texts||[])group.add(this.textMesh(t));m.texts=[]

@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {LAVA,VERGE,PLATES,EDGE,SPAN,LIFT} from '../city/lavabank.js'
+import {LAVA,VERGE,PLATES,EDGE,SPAN,LIFT,HOVER,GLOWBAND,GLOWCORE} from '../city/lavabank.js'
 
 // No name this file draws may be one the rest of the city already uses: every prop model sits in one
 // dispatch chain, so a shared name means one quietly replaces the other. 'fence' did it to the orchards.
@@ -31,7 +31,26 @@ import {LAVA,VERGE,PLATES,EDGE,SPAN,LIFT} from '../city/lavabank.js'
  // The glow has to be on the side that faces the flow, and the model has to be told which side that is.
  assert(/face:side/.test(src),'the plates no longer carry which bank they are on, so the glow cannot face the flow')
  assert(/const toward=o\.face\?-1:1/.test(src),'the model no longer turns its glow toward the flow')
+ // The flow itself glows at night through the emissive layer the lit windows use, not by being recognised
+ // by colour in the shader - an earlier attempt at that lit up a tan chevron painted on the tarmac.
+ assert(/export function lavaGlow/.test(src),'the flow no longer has a night glow at all')
+ const third=await readFile(new URL('../city/third.js',import.meta.url),'utf8')
+ assert(/lavaGlow\(lights,b,/.test(third),'the glow is never added to the chunk')
+ assert(/lavaGlow\(lights,b,\(x,y\)=>this\.gnd\(x,y\)\)/.test(third),
+  'the ground accessor is passed unbound again, which threw on every frame in a lava chunk')
+ const neonLine=third.split('\n').find(l=>l.includes('lights.geometry()'))
+ assert(neonLine&&/this\.neon/.test(neonLine),'the emissive layer is no longer drawn with the neon material')
+ assert(third.indexOf('lavaGlow(lights')<third.indexOf('if(lights.P.length)'),
+  'the glow is added after the layer is built, so it never reaches the mesh')
 }
+
+// Laid flush with the ground it was drawn and invisible: the ground mesh does not sit exactly where gnd()
+// says the terrain is, so a sheet at 5 cm was depth-tested away. It must clear that, and stay low enough
+// that an eighteen-metre band does not visibly float.
+assert(HOVER>.15,'the glow at '+HOVER+' m will be swallowed by the ground mesh again')
+assert(HOVER<.6,'the glow at '+HOVER+' m hovers over the flow instead of lying on it')
+assert(GLOWBAND[0]<=LAVA[1]-LAVA[0],'the glow band is wider than the flow, so it spills onto the banks')
+assert(GLOWCORE[0]<GLOWBAND[0],'the hot middle is not inside the band')
 
 // Where the ground actually puts the flow and its banks, measured rather than trusted.
 let bank=null

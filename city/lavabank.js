@@ -69,3 +69,32 @@ export function lavaBankModel(m,o){
  m.box(0,((r>>>15)%100)/100*l*.4-l*.2,h-.03,w-.4,.2,.08,hot)
  return true
 }
+
+// The flow itself, after dark.
+// ---------------------------------------------------------------------------------------------------
+// The lava is painted into the ground tile, so at night it goes down with everything else and the one
+// thing in the world that is actually incandescent reads as brown mud. An earlier pass tried to find it
+// by colour in the ground shader and failed three ways - the colour at that point is not the colour that
+// was painted, and the ground carries other warm paint that is not lava, so a tan chevron on the tarmac
+// lit up as molten.
+//
+// The game already has the right mechanism and it needed no guessing: every chunk builds a second,
+// emissive geometry (nightlife.js `facade`) drawn with an additive material whose opacity follows how
+// dark it is. Lit windows use it. A sheet of it laid over the flow glows at night, is invisible by day,
+// and cannot possibly touch anything that is not the lava river, because it is placed by position rather
+// than recognised by colour.
+export const HOVER=.24                  // clear of the ground mesh, which is not exactly at gnd()
+export const GLOWBAND=[18,'#8e4414']    // the full width of the flow
+export const GLOWCORE=[9.4,'#c2651c']   // and its hotter middle, as the ground paints it
+
+export function lavaGlow(lights,b,gnd){
+ if(b.zone!=='Lava river')return
+ // Not under the bridges at the chunk ends: the surface there is road, not lava.
+ const y0=b.y+VERGE,y1=b.y+B-VERGE,n=4
+ for(let k=0;k<n;k++){
+  const a=y0+(y1-y0)*k/n,c=y0+(y1-y0)*(k+1)/n,mid=(a+c)/2
+  lights.ox=b.x+(LAVA[0]+LAVA[1])/2;lights.oy=mid;lights.oz=gnd(lights.ox,mid);lights.pose(0)
+  lights.box(0,0,HOVER,GLOWBAND[0],c-a,.02,GLOWBAND[1])
+  lights.box(0,0,HOVER+.03,GLOWCORE[0],c-a,.02,GLOWCORE[1])
+ }
+}
