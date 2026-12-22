@@ -392,3 +392,28 @@ screenshot showed a sign the width of the road with nothing on it.
 
 4 mutations, all caught, including the two that matter: a sign naming the wrong neighbour, and a sign in the
 middle of a region rather than at its edge.
+
+## Iteration 22 (Dec 21) - somewhere to pull over
+A view is only a view if somebody built a place to look at it from; an empty verge over a drop is just a verge.
+verge.js now puts a lay-by - a drystone wall, a bench and one of the coin telescopes from the headlands - where
+the road has earned it.
+
+**Everything about this one was tuned by counting, not by taste.** The land falls away more than 18 m within 220 m
+beside about a twentieth of the country road, which sounded right and produced *two lay-bys in three worlds* - not
+worth the code. At 13 m there are ten. Below 11 the number stops moving, because what limits it then is finding a
+clear spot rather than finding a view.
+
+Then two bunching bugs, each found by looking at the output rather than by the check:
+- **A ridge runs for several chunks** and every one has the same view, so the first version built three in a row -
+  a car park, not a viewpoint. Counting how far back the view goes and taking every other chunk of it fixed that.
+- **A ridge runs across the road as well.** Three more turned up 48 m apart in neighbouring columns of the same
+  escarpment, which is the same car park turned sideways. `wants(seed,i,j)` is now pure and takes a chunk rather
+  than a block, so a chunk can ask the same question about its neighbour and the westernmost of a row takes it.
+  The check's scan was widened from 15 columns to 23, because the three test seeds happened not to contain the
+  case that the browser found immediately.
+
+Also: the wall was half a metre high, which is invisible from the only place anybody ever sees it from - the
+driving seat. Waist height now, with a marker at each end.
+
+Honest about what this is: roughly two a world, and subtle. It is the right rarity for a thing you come across
+rather than a thing you are shown, but it is not the headline of the evening.

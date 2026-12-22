@@ -2,6 +2,7 @@ import {rng} from './physics.js'
 import {mix} from './region.js'
 import {project} from './alignment.js'
 import {standing} from './alpine.js'
+const B=48
 
 // The side of a country road.
 //
@@ -22,6 +23,32 @@ import {standing} from './alpine.js'
 // check caught it standing in the carriageway of an Orchards lane.)
 const EDGE=6.6, SPAN=24          // metres: half the carriageway, and the gap between poles
 const POLES=[12,36]
+// A viewpoint needs a view. Measured against the world, then tuned by counting what came out: at 18 m
+// of fall there were two lay-bys in three worlds, which is not worth the code; at 13 there are fifteen,
+// about five a world. Below 11 the number stops moving, because what limits it then is finding a clear
+// spot rather than finding a view.
+export const VIEW=13
+// Whether the chunk at (i, j) is one of the spots a lay-by goes: it has the view, and it is every
+// other chunk of however far the view runs back down the road. Pure, and taking the chunk rather than
+// a block, so a chunk can ask the same question about its neighbours.
+export function wants(seed,i,j,groundAt){
+ const spot=(a,b)=>project(seed,a*B+EDGE+5.2,b*B+24)
+ const [vx,vy]=spot(i,j)
+ if(vista(seed,vx,vy,groundAt)<VIEW)return false
+ let back=0
+ while(back<12){
+  const [px,py]=spot(i,j-back-1)
+  if(vista(seed,px,py,groundAt)<VIEW)break
+  back++
+ }
+ return back%2===0
+}
+export function vista(seed,x,y,groundAt){
+ const h=groundAt(seed,x,y)
+ let low=h
+ for(let d=40;d<=220;d+=30)low=Math.min(low,groundAt(seed,x+d,y))
+ return h-low
+}
 
 // project() of an absolute point - and never the chunk's own `aligned` flag, which is what city/curb.js
 // branches on. project() consults the street lattice at the point it is given and returns the point
@@ -69,6 +96,28 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    nx:nx-x,ny:ny-y,nz:groundAt(seed,nx,ny)-g,
    px:bx-x,py:by-y,pz:groundAt(seed,bx,by)-g})
  }
+ // Somewhere to pull over where the road has earned it: a wall to lean on, a bench, and one of the
+ // coin telescopes from the headlands. The point of a view is that somebody built a place to look at
+ // it from - an empty verge over a drop is just a verge.
+ {
+  const [vx,vy]=at(seed,b,EDGE+5.2,24)
+  // A ridge runs both ways. Thinning only along the road left three lay-bys 48 m apart across three
+  // neighbouring columns of the same escarpment, which is the same car park turned sideways: the
+  // westernmost of a row takes it.
+  if(wants(seed,b.i,b.j,groundAt)&&!wants(seed,b.i-1,b.j,groundAt)&&clear(b,vx,vy,3.2)){
+   let scope=null
+   for(const along of [19.5,28.5,16]){
+    const [tx,ty]=at(seed,b,EDGE+3.6,along)
+    if(clear(b,tx,ty,.8)){scope=[tx,ty];break}
+   }
+   if(scope){
+    b.items.push({type:'vista',owner:b.id,id:b.id+'/v'+b.items.length,x:vx,y:vy,w:2.2,l:9.4,h:.95,
+     g:groundAt(seed,vx,vy),block:true,mat:'stone'})
+    b.items.push({type:'viewer',owner:b.id,id:b.id+'/t'+b.items.length,x:scope[0],y:scope[1],w:.8,l:.8,h:1.7,
+     g:groundAt(seed,scope[0],scope[1]),block:true,mat:'metal'})
+   }
+  }
+ }
  // Marker posts on the far verge, closer together on the bends - they are there to show you the edge.
  for(let k=0;k<5;k++){
   const v=10+k*7
@@ -82,6 +131,17 @@ export function vergeIn(seed,b,groundAt,zoneAt){
 
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
+ if(o.type==='vista'){
+  // a low drystone wall along the lip, and a bench set back from it facing out
+  for(let k=0;k<7;k++){const t=-4.2+k*1.4
+   m.box(.7,t,0,1.1,1.36,.78+(k%3)*.09,k%2?'#8d8779':'#9b9487')}
+  m.box(.7,0,.87,1.24,9.3,.16,'#a9a295')
+  for(const d of [-1,1]){m.box(.7,d*4.7,0,1.2,1.2,1.15,'#948d80');m.box(.7,d*4.7,1.15,1.3,1.3,.18,'#b3ab9d')}
+  for(const d of [-1,1])m.box(-1.1,d*1.05,0,.16,.16,.45,'#6d5340')
+  m.box(-1.1,0,.45,1.26,2.5,.13,'#8a6a4e')
+  m.box(-1.55,0,.58,.16,2.5,.46,'#8a6a4e')
+  return true
+ }
  if(o.type==='zonesign'){
   // The board faces the driver, so it is wide across x and thin along y - the way city/models.js draws
   // a street sign's blade. Built the other way round first, which left the lettering on a 30 cm edge

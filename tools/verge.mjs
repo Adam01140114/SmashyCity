@@ -2,16 +2,17 @@ import assert from 'node:assert/strict'
 import {World,B,zone} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
-import {roadside,vergeIn} from '../city/verge.js'
+import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 
 const EDGE=6.6
-let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0
+let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
+let spots=[]
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
  const w=new World(seed)
  const line=new Map()
- for(let i=-7;i<=7;i++)for(let j=-4;j<=34;j++){
+ for(let i=-11;i<=11;i++)for(let j=-6;j<=36;j++){
   w.stream(i*B,j*B,0)
   const b=w.at(i*B,j*B)
   if(!b)continue
@@ -20,9 +21,21 @@ for(const seed of [1,413,9001]){
   const mark=b.items.filter(o=>o.type==='markerpost')
   // Only the roadside gets any of it. A lake, a landmark or a town verge is left exactly as it was.
   const sign=b.items.filter(o=>o.type==='zonesign')
+  const look=b.items.filter(o=>o.type==='vista')
   if(!roadside(b)){
-   assert.equal(mine.length+mark.length+sign.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
+   assert.equal(mine.length+mark.length+sign.length+look.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
    continue
+  }
+  // A place to pull over stands only where the land actually falls away, and it comes with a telescope.
+  assert(look.length<=1,'two lay-bys on one chunk at '+b.id)
+  for(const o of look){
+   views++
+   assert(vista(seed,o.x,o.y,ground)>=VIEW,'a lay-by at '+b.id+' looks at nothing: '+vista(seed,o.x,o.y,ground).toFixed(1)+' m of fall')
+   assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a lay-by is not standing on the ground')
+   assert(!['road','bridge'].includes(w.surface(o.x,o.y)),'a lay-by is in the carriageway')
+   const scope=b.items.find(t=>t.type==='viewer'&&Math.hypot(t.x-o.x,t.y-o.y)<9)
+   assert(scope,'a lay-by at '+b.id+' with nothing to look through')
+   spots.push(o)
   }
   // A sign stands where the country changes its name, and nowhere else.
   const changes=zone(seed,i,j)!==zone(seed,i,j-1)
@@ -101,6 +114,11 @@ for(const seed of [1,413,9001]){
  }
  runs.push(longest)
  assert(joined>=line.size*.4,'only '+joined+' of '+line.size+' poles reach the next one')
+ for(const a of spots)for(const c of spots){
+  if(a===c)continue
+  assert(Math.hypot(a.x-c.x,a.y-c.y)>60,'two lay-bys '+Math.hypot(a.x-c.x,a.y-c.y).toFixed(0)+' m apart - that is a car park, not a viewpoint')
+ }
+ spots=[]
 }
 assert(Math.max(...runs)>=10,'the longest unbroken line is '+Math.max(...runs)+' poles - it should reach at least ten, about 240 m')
 assert(lines>20,'only '+lines+' chunks got a line of poles across three worlds')
@@ -127,7 +145,9 @@ assert(lines<checked*.25,'the poles are everywhere ('+lines+' of '+checked+' chu
  assert(!busy.items.some(o=>o.type==='linepole'&&Math.abs(o.x-9.2)<4&&Math.abs(o.y-6)<4),'a pole was put through a house')
 }
 assert(signs>12,'only '+signs+' boundary signs across three worlds')
+// Rare enough to be worth coming across, common enough to be worth building.
+assert(views>=6&&views<=40,'there are '+views+' viewpoints across three worlds')
 // A sign goes up where there is room for it; most borders have room.
 assert(posted>borders*.7,'only '+posted+' of '+borders+' borders on a country road got a sign')
 assert(named.size>8,'the signs only ever name '+named.size+' places')
-console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts and '+signs+' signs naming '+named.size+' places - ok')
+console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')
