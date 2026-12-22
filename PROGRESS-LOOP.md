@@ -801,3 +801,19 @@ all on the plain `flat` material with no shader. No buses or trucks - those are 
 inconsistency is small and spatially separated (boats on water, helicopters in the sky). Bikes share the road
 with cars and are the one real gap. Left for the next pass rather than widened into `flat`, which also carries
 the pickups and the loose debris and would want its own decision.
+
+## Iteration 41 (Dec 21) - one sun rule, and the last unlit vehicles
+Finished what 40 left: the 10 bikes, 11 boats and 2 helicopters drawn with the plain `flat` material, which has
+no shader at all, so the sun did nothing to them while every car and building around them was lit. They get a
+`litFlat` of their own through a new `sunlit()`. Plain `flat` is deliberately left alone - it also carries the
+pickups and the loose debris, and those are their own decision rather than something to sweep along. The police
+helicopter, which is built separately, was switched too.
+
+The better part of this one is not the bikes. The lighting numbers had been written out three times - items in
+`third.js`, car paint in `coat()`, and now a third place - and the check I added in 40 asserted the three copies
+matched. **Asserting that duplicates agree is a worse answer than not duplicating them.** There is now one
+`sunDiffuse(n)` in `finish.js` and three users that interpolate it, and the check asserts there is exactly one
+definition and that each user takes it from there. The drift it was guarding against is now impossible rather
+than merely detected.
+
+Four mutations caught, including both vehicle paths reverting to the unlit material.

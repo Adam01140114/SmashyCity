@@ -34,7 +34,7 @@ import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 import {followCar,suspension} from './feel.js'
-import {reflection,coat,common,roadLight,lighting} from './finish.js'
+import {reflection,coat,common,roadLight,lighting,sunDiffuse,sunlit} from './finish.js'
 import {cockpit} from './cockpit.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
@@ -133,6 +133,12 @@ export class Third{
   Object.assign(this.cut,this.env.uniforms)
   this.coated=this.flat.clone()
   if(this.gl.capabilities.isWebGL2)coat(this.coated,this.cut)
+  // Bikes, boats and helicopters are drawn with the plain flat material and had no shader at all, so the
+  // sun did nothing to them while every car and building around them was lit. They get the same rule.
+  // `flat` itself is left alone: it also carries the pickups and the loose debris, which are their own
+  // decision rather than something to sweep along with this.
+  this.litFlat=this.flat.clone()
+  if(this.gl.capabilities.isWebGL2)sunlit(this.litFlat,this.cut)
   this.itemMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   // (the ground too: a hillside, a mountain over a tunnel - mountain.js - between you and the camera)
   // (the ground only where it rises well over you - uLift 2.5 m - not the ground you're driving on or just over)
@@ -170,9 +176,7 @@ export class Third{
      ${this.gl.capabilities.isWebGL2&&lift<0?`
      vec3 gn=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
      if(!gl_FrontFacing)gn=-gn;
-     float lam=max(0.,dot(gn,normalize(uSun)));
-     float sky=.5+.5*gn.y;
-     gl_FragColor.rgb*=(.62+.3*sky+.44*lam*(1.-uNight*.82));
+     gl_FragColor.rgb*=${sunDiffuse('gn')};
      `:''}
      ${this.gl.capabilities.isWebGL2&&lift>0?`
      vec3 tn=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
@@ -605,7 +609,7 @@ export class Third{
    m.pose(0);m.auto({...a,splitWheels:a.who==="player"&&a.p.cls==="car",roll:0,glass:0,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
    geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];if(!damaged)this.carGeo.set(key,geo)
   }
-  const mesh=new T.Mesh(geo,a.p.cls==='car'?this.coated:this.flat)
+  const mesh=new T.Mesh(geo,a.p.cls==='car'?this.coated:this.litFlat)
   if(damaged)mesh.userData.privateGeo=geo
   if(a.who==='player'&&a.p.cls==='car'&&a.p.kind!=='tank'){
    mesh.userData.stock=geo
@@ -1010,7 +1014,7 @@ void main(){
   // the police helicopter, if it's up
   if(g.chopper){
    // (its body without the blades - bare - and its own rotor, whirling: it's always flying)
-   if(!this.heli){const m=this.m;m.ox=m.oy=m.oz=0;m.heli({a:0,pitch:0,lean:0,hp:100,who:'police',paint:'#26354d',p:{},rotor:0,z:1,v:0,bare:true},0);this.heli=new T.Mesh(m.geometry(),this.flat);this.heli.add(this.heli.userData.rotor=this.rotor());this.scene.add(this.heli)}
+   if(!this.heli){const m=this.m;m.ox=m.oy=m.oz=0;m.heli({a:0,pitch:0,lean:0,hp:100,who:'police',paint:'#26354d',p:{},rotor:0,z:1,v:0,bare:true},0);this.heli=new T.Mesh(m.geometry(),this.litFlat);this.heli.add(this.heli.userData.rotor=this.rotor());this.scene.add(this.heli)}
    this.spinRotor(this.heli.userData.rotor,t*32);this.heli.visible=true;this.heli.position.set(g.chopper.x,this.gnd(g.chopper.x,g.chopper.y)+7+.3*Math.sin(t*3),-g.chopper.y);this.heli.rotation.y=-Math.atan2(g.p.x-g.chopper.x,g.p.y-g.chopper.y)
   }else if(this.heli)this.heli.visible=false
  }

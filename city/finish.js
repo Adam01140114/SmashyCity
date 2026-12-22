@@ -65,6 +65,28 @@ export const common=`
   return tint*tint;
  }
 `
+// One sun rule for everything solid in the world, written once so the copies cannot drift apart: a face's
+// own normal against the sun, a sky term off its pitch so the shaded side does not go flat, and no sun at
+// all at night. `n` is the name of a normal already turned to face the camera. The ground has its own
+// variant in third.js, centred on the flat case so roads do not move with the time of day.
+export const sunDiffuse=n=>'(.62+.3*(.5+.5*'+n+'.y)+.44*max(0.,dot('+n+',normalize(uSun)))*(1.-uNight*.82))'
+
+// The same rule for plain flat-shaded meshes that have no other shader: the bikes, boats and helicopters,
+// which are drawn with `flat` and were the last vehicles in the world the sun did nothing to.
+export function sunlit(mat,uniforms){
+ mat.customProgramCacheKey=()=>'city-sunlit-v1'
+ mat.onBeforeCompile=sh=>{
+  Object.assign(sh.uniforms,uniforms)
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vLit;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvLit=(modelMatrix*vec4(transformed,1.)).xyz;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vLit;\nuniform vec3 uSun;\nuniform float uNight;')
+   .replace('#include <encodings_fragment>',`
+    vec3 sn=normalize(cross(dFdx(vLit),dFdy(vLit)));
+    if(!gl_FrontFacing)sn=-sn;
+    gl_FragColor.rgb*=${sunDiffuse('sn')};
+    #include <encodings_fragment>`)
+ }
+}
 export function coat(mat,uniforms){
  mat.customProgramCacheKey=()=>'city-clearcoat-v1'
  mat.onBeforeCompile=sh=>{
@@ -81,7 +103,7 @@ export function coat(mat,uniforms){
     // it read as pasted on rather than standing in the street. Before the reflections, so they layer on lit
     // paint.
     vec3 ln=gl_FrontFacing?n:-n;
-    gl_FragColor.rgb*=(.62+.3*(.5+.5*ln.y)+.44*max(0.,dot(ln,normalize(uSun)))*(1.-uNight*.82));
+    gl_FragColor.rgb*=${sunDiffuse('ln')};
     float glass=1.-smoothstep(.009,.032,length(vColor.rgb-vec3(.025,.089,.171)*clamp(vColor.b/.171,.66,1.)));
     float finish=smoothstep(.015,.11,max(vColor.r,max(vColor.g,vColor.b)));
     if(uTier>.5){

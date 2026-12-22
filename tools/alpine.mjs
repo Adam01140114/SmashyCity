@@ -80,29 +80,25 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
 // from a palette - a red canyon has to stay red.
 {
  const third=await readFile(new URL('../city/third.js',import.meta.url),'utf8')
- // The world's things are lit by the sun. Every object here is a MeshBasicMaterial - unlit - so the only
- // light on a box comes from this: the face normal taken from the screen-space derivatives of the world
- // position, which is exact for flat-shaded geometry and needs no vertex normals. Items only; the ground
- // carries its own slope shading in the vertex colours.
- assert(/cross\(dFdx\(vWorld\),dFdy\(vWorld\)\)/.test(third),'nothing in the world is lit by the sun any more')
- assert(/if\(!gl_FrontFacing\)gn=-gn/.test(third),'the face normal is no longer turned to face the camera')
- assert(/dot\(gn,normalize\(uSun\)\)/.test(third),'the lighting no longer follows the sun')
- assert(/lam\*\(1\.-uNight/.test(third),'the sun still lights things at night')
- // The ground is lit by the sun's direction as well, but centred on what a flat patch receives, so every
- // road, pavement and level field comes out exactly what it was and only sloping ground responds. If the
- // `-sdir.y` goes, every flat surface in the world shifts with the time of day and the painted road tiles
- // stop being what was drawn.
+ // Everything solid in the world is lit by one rule, defined once in finish.js as `sunDiffuse` and used
+ // by the items (third.js), the painted cars (coat) and the plain-flat vehicles (sunlit). Spelling the
+ // numbers out again in any of those is what lets them drift apart, so the check is that there is exactly
+ // one definition and that every user takes it from there.
+ const finish=await readFile(new URL('../city/finish.js',import.meta.url),'utf8')
+ assert.equal((finish.match(/export const sunDiffuse=/g)||[]).length,1,'the sun rule is not defined exactly once')
+ assert(/\.62\+\.3\*\(\.5\+\.5\*'\+n\+'\.y\)\+\.44\*/.test(finish),'the sun rule changed shape')
+ for(const [file,src,users] of [['third.js',third,["sunDiffuse('gn')"]],['finish.js',finish,["sunDiffuse('ln')","sunDiffuse('sn')"]]])
+  for(const u of users)assert(src.includes('${'+u+'}'),file+' no longer lights through '+u)
+ assert(/import \{[^}]*sunDiffuse[^}]*\} from '\.\/finish\.js'/.test(third),'third.js no longer imports the shared sun rule')
+ // Every vehicle is lit: the painted cars through coat, and the bikes, boats and helicopters - which had
+ // no shader at all - through sunlit on their own material. Plain `flat` must not be what a vehicle gets.
+ assert(!/cls==='car'\?this\.coated:this\.flat\b/.test(third),'the bikes, boats and helicopters went back to an unlit material')
+ assert(/cls==='car'\?this\.coated:this\.litFlat/.test(third),'vehicles no longer pick the lit material')
+ assert(/this\.heli=new T\.Mesh\(m\.geometry\(\),this\.litFlat\)/.test(third),'the police helicopter is unlit again')
+ // The ground keeps its own variant, centred on the flat case so roads do not move with the time of day.
  assert(/vec3 tn=normalize\(cross\(dFdx\(vWorld\),dFdy\(vWorld\)\)\)/.test(third),'the ground is no longer lit by the sun')
  assert(/dot\(tn,sdir\)-sdir\.y/.test(third),'ground lighting is no longer centred on the flat case, so roads now shift with the sun')
- // The cars are lit by the same rule, in their own paint shader. The normal and the sun were already
- // there, spent on a faint specular that only shows on high graphics; without a diffuse term a car kept
- // one flat colour per face while every building around it had a lit side and a shaded one.
- const finish=await readFile(new URL('../city/finish.js',import.meta.url),'utf8')
- assert(/vec3 ln=gl_FrontFacing\?n:-n/.test(finish),'the car paint no longer takes a lit normal')
- assert(/dot\(ln,normalize\(uSun\)\)/.test(finish),'the car paint is no longer lit by the sun')
- for(const m of [/\.62\+\.3\*\(\.5\+\.5\*ln\.y\)\+\.44\*/,/\.62\+\.3\*sky\+\.44\*lam\*/])
-  assert(m.test(finish)||m.test(third),'the paint and the world no longer light to the same numbers')
- assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
+  assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
  assert(/attribute float grade;varying float vGrade;/.test(third),'the ground no longer carries its steepness')
  assert(/gr\.push\(Math\.hypot\(sx,sy\)\)/.test(third),'the ground mesh stopped filling the steepness in')
  assert(/setAttribute\('grade'/.test(third),'the steepness never reaches the shader')
