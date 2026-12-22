@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,generate} from '../city/world.js'
+import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,generate} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
@@ -9,11 +9,11 @@ import {snowAt} from '../city/alpine.js'
 const EDGE=6.6
 const MINE=['linepole','markerpost','fieldfence','sandfence','hazardrail','zonesign','vista','viewer','postbox','bale','busstop']
 // What a road is edged with depends on the country: a wooden field boundary only where there are fields.
-const EDGING=['fieldfence','sandfence','hazardrail','candyfence']
+const EDGING=['fieldfence','sandfence','hazardrail','candyfence','wirefence']
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
 let capped=0,plain=0
-let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0,sawDesert=0,sawCandy=0
+let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0,sawDesert=0,sawCandy=0,sawMil=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -36,15 +36,19 @@ for(const seed of [1,413,9001]){
   // The gate section stays wooden everywhere, because a gate in a sand fence or a guard rail is normal.
   {
    const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone),candy=CANDIES.includes(b.zone)
+   const mil=MILS.includes(b.zone)
    for(const o of hedge){
     if(o.style===1)continue
-    const want=volc?'hazardrail':desert?'sandfence':candy?'candyfence':'fieldfence'
+    const want=volc?'hazardrail':desert?'sandfence':candy?'candyfence':mil?'wirefence':'fieldfence'
     assert.equal(o.type,want,'a '+o.type+' edging the road in '+b.zone+' at '+b.id+', which wants a '+want)
    }
    // The gate is a wooden gate whatever the country, so the smallholding at it still reads as one.
    for(const o of hedge)if(o.style===1)
     assert.equal(o.type,'fieldfence','the gate in '+b.zone+' is a '+o.type+', not a wooden gate')
    if(desert)sawDesert++
+   if(mil){sawMil++
+    // Nor is anything baled on an army base, a training ground, a solar farm or beside a railway.
+    for(const o of b.items)assert.notEqual(o.type,'bale','hay baled in '+b.zone+' at '+b.id)}
    if(candy){sawCandy++
     // Nothing in candy country is baled either: 159 hay bales were standing in the Lollipop forest and
     // the Ice cream park, the same farmland default as the hay in the Dune sea.
@@ -281,32 +285,44 @@ assert(capped>0,'nothing in the world is standing in snow')
 assert(plain>capped*4,'snow is on too much of the furniture: '+capped+' capped against '+plain+' plain roads')
 assert(stops>lines*.08&&stops<lines*.4,'there are '+stops+' bus stops on '+lines+' country roads')
 assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
-assert(sawCandy>20,'the scan saw only '+sawCandy+' candy chunks, so the candy fence rule is barely tested')
-assert(sawDesert>20,'the scan saw only '+sawDesert+' desert chunks, so the sand fence rule is barely tested')
-// Volcanic country is a long way north - j 126..167 for these seeds, and seed 1 has none anywhere at all -
-// so the window above never reaches it and the rule about what edges a road there went unchecked: the
-// mutation that put farm fences back across the lava fields was not caught. A second, narrow pass over that
-// band, with its own coverage asserted, because a check that never visits the case proves nothing about it.
+// What edges a road depends on the country, and the window above only reaches the green country round the
+// origin. Volcanic country sits at j 126..167, military at j 48..239, candy at j 24..240 - none of them in
+// it. The rule was asserted over regions the check had never once visited, and the mutation that put farm
+// fences back across the lava fields was not caught at all. One pass over the whole band, with the count
+// of each kind of country asserted at the end, because a check that never reaches a case proves nothing
+// about it.
 {
- let sawVolc=0
- for(const seed of [7,413,9001])for(let i=-10;i<=10;i+=2)for(let j=126;j<=167;j+=2){
+ const seen={volc:0,desert:0,candy:0,mil:0,green:0}
+ const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',green:'fieldfence'}
+ for(const seed of [7,413,9001])for(let i=-12;i<=12;i+=2)for(let j=0;j<=240;j+=2){
   const b=generate(seed,i,j)
-  if(!VOLCS.includes(b.zone))continue
-  sawVolc++
+  const kind=VOLCS.includes(b.zone)?'volc':DESERTS.includes(b.zone)?'desert'
+   :CANDIES.includes(b.zone)?'candy':MILS.includes(b.zone)?'mil':null
+  if(!kind)continue
+  seen[kind]++
   for(const o of b.items){
    if(EDGING.includes(o.type)&&o.style!==1)
-    assert.equal(o.type,'hazardrail','a '+o.type+' edging the road in '+b.zone+', which wants a hazardrail')
-   // A bus stop says people live along this road and wait here, and a gate is a gate to somebody's land
-   // with their post box out at it. Nobody lives on a lava flow, so none of the three belongs. There were
-   // 121 stops and 60 post boxes out there - more bus stops than in any other region in the world.
-   assert.notEqual(o.type,'busstop','a bus stop in '+b.zone+', where nobody lives to catch a bus')
-   assert.notEqual(o.type,'postbox','a post box in '+b.zone+', with no smallholding behind it')
-   assert(!(EDGING.includes(o.type)&&o.style===1),'a farm gate in '+b.zone+', opening onto a lava flow')
+    assert.equal(o.type,WANT[kind],'a '+o.type+' edging the road in '+b.zone+', which wants a '+WANT[kind])
+   // The farmland defaults do not belong in any of these: nothing grows hay on a lava flow, in the Dune
+   // sea, in the Lollipop forest or on an army base.
+   if(kind!=='green')assert.notEqual(o.type,'bale','hay baled in '+b.zone+' at '+b.id)
+   // And a bus stop says people live along this road and wait here, which is false on a lava flow.
+   if(kind==='volc'){
+    assert.notEqual(o.type,'busstop','a bus stop in '+b.zone+', where nobody lives to catch a bus')
+    assert.notEqual(o.type,'postbox','a post box in '+b.zone+', with no smallholding behind it')
+    assert(!(EDGING.includes(o.type)&&o.style===1),'a farm gate in '+b.zone+', opening onto a lava flow')
+   }
   }
  }
- assert(sawVolc>150,'the volcanic band scan found only '+sawVolc+' chunks, so the rule there is untested')
- // And the deserts keep theirs, because Western town and the Oasis are lived in: the rule is about lava,
- // not about dryness, and a check that only proves things were removed cannot see it over-applied.
+ for(const [k,n] of Object.entries(seen)){
+  if(k==='green')continue
+  assert(n>40,'the band scan found only '+n+' '+k+' chunks, so that rule is untested')
+ }
+}
+// And the deserts keep their bus stops and post boxes, because Western town and the Oasis are lived in:
+// the rule is about lava, not about dryness, and a check that only proves things were removed cannot see
+// it over-applied.
+{
  let desStops=0,desBoxes=0,sawDes=0
  for(const seed of [1,413,9001])for(let i=-13;i<=13;i++)for(let j=-6;j<=120;j++){
   const b=generate(seed,i,j)

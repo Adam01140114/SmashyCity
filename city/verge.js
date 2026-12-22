@@ -2,7 +2,7 @@ import {rng} from './physics.js'
 import {mix} from './region.js'
 import {project} from './alignment.js'
 import {standing,snowAt} from './alpine.js'
-import {SNOWS,DESERTS,VOLCS,CANDIES} from './world.js'
+import {SNOWS,DESERTS,VOLCS,CANDIES,MILS} from './world.js'
 const B=48
 
 // The side of a country road.
@@ -79,6 +79,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // songbirds over a lava field.
  const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone),dry=volc||desert
  const candy=CANDIES.includes(b.zone)
+ const mil=MILS.includes(b.zone)
  // Where the country changes its name, say so. The world is full of good names - Vermilion Narrows,
  // Glasswater Falls, Cathedral Woods - and every one of them only ever appeared in the corner of the
  // screen. On a sign at the edge of the road they become somewhere you arrived at, and the name of the
@@ -167,6 +168,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     :volc?['hazardrail',.3,.92,'metal']
     :desert?['sandfence',.26,1.04,'wood']
     :candy?['candyfence',.3,1.15,'wood']
+    :mil?['wirefence',.22,1.98,'metal']
     :['fieldfence',.34,1.3,'wood']
    if(!clear(b,fx,fy,edging[1],6,0))continue
    b.items.push({type:edging[0],snow:snowy,owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:edging[1],l:6,h:edging[2],
@@ -177,7 +179,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    // all of it is wood and plastic, which is to say all of it comes apart when you hit it.
    if(k!==gate)continue
    const kit=[['postbox',-7.4,-1.6,.42,.3,1.35,'wood']]
-   if(!dry&&!candy)kit.push(['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
+   if(!dry&&!candy&&!mil)kit.push(['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
     ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood'])
    for(const [type,du,dv,w,l,h,mat] of kit){
     const [ix,iy]=[fx+du,fy+dv]
@@ -242,6 +244,25 @@ export function vergeModel(m,o){
   for(let k=0;k<4;k++){const w=1.5-Math.abs(k-1.5)*.26
    m.box(0,0,k*.3,w,1.46,.3,k%2?straw:'#c9a654')}
   m.box(0,0,1.2,1.1,1.1,.14,'#bb9a4c')
+  return true
+ }
+ if(o.type==='wirefence'){
+  // Chain link on steel posts: the mesh is drawn as the wires you actually see from a car - the line
+  // posts, the top and bottom rails and a few strands between - rather than as a solid panel, which at
+  // this scale would read as a wall. A cranked arm at the top, leaning out, with two strands on it.
+  const post='#8e9298',wire='#a9aeb4',rise=o.rise||0
+  const z=t=>rise*(t/6)
+  for(const t of [-3,0,3]){
+   m.box(0,t,z(t)+.95,.13,.13,1.9,post)
+   m.box(.07,t,z(t)+1.96,.18,.1,.34,post)   // the cranked arm, leaning out over the verge
+  }
+  for(const h of [.14,.94,1.78])m.poly(wire,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+.05,0,-3,z(-3)+h+.05)
+  for(let k=-2;k<=2;k++)m.box(0,k*1.2,z(k*1.2)+.96,.04,.04,1.64,wire)
+  for(const h of [2.04,2.16])m.poly(wire,.13,-3,z(-3)+h,.13,3,z(3)+h,.13,3,z(3)+h+.04,.13,-3,z(-3)+h+.04)
+  if(o.snow){
+   m.poly(SNOWCAP,0,-3,z(-3)+1.83,0,3,z(3)+1.83,0,3,z(3)+1.9,0,-3,z(-3)+1.9)
+   for(const t of [-3,0,3])m.box(0,t,z(t)+1.91,.17,.17,.06,SNOWCAP)
+  }
   return true
  }
  if(o.type==='candyfence'){

@@ -1180,3 +1180,33 @@ defaults were written for the green country they were designed in, and every reg
 them silently. The deserts, the lava fields and now candy country are all the same sentence: *this is what a
 road is edged with, everywhere, because nobody asked what it was edged with here.* The question to keep asking
 is not "is this code right" but "where does this code apply that nobody looked at".
+
+## Iteration 56 (Dec 22) - the sweep finished, and a mutation harness that was lying
+Measured every region group against the farmland defaults at once, rather than finding them one at a time:
+
+    group        chunks  farm fence  bales
+    MEDS           1692        6862    405   correct - medieval countryside is fenced in wood
+    SNOWS          2030        6178    316   correct - snowy farmland, and the caps already work
+    WINDS           891        2625    161   fair enough - polder country
+    MILS            392        1096     52   WRONG - army bases, training grounds, solar farms, railway
+    green         12152        1063     40   correct, by definition
+
+**Military country was the last one.** Every place in it - an army base, a training ground, a solar farm, a
+railway - is fenced with wire in the real world, and all four were edged with wooden farm fence and had hay
+bales by the gate. 1,890 chain-link sections now: steel posts, top and bottom rails, a few strands between,
+and a cranked arm leaning out over the verge with two more on it. Drawn as the wires you actually see from a
+car rather than as a solid panel, which at this scale reads as a wall.
+
+That is the sweep done: **desert, volcanic, candy and military all have their own edging, and the three groups
+that keep the wooden fence keep it because it is right there.**
+
+**And the harness was lying to me.** Adding the military coverage assertion made `verge.mjs` fail for its own
+reason - the main scan window sees **zero** military chunks, just as it saw zero volcanic ones - and the
+mutation runner reported all four mutations **caught** anyway, because a check that is already failing fails
+with the mutation too. I had built a syntax guard for the mutated source and never checked the one thing that
+matters: **that the baseline passes before a single "caught" is believed.** The runner does that now and says
+so out loud.
+
+The fix was also the right one for the check: the three separate band scans are one pass over j 0..240 that
+visits every kind of country and asserts how much of each it saw - volcanic at j 126..167, military at 48..239,
+candy at 24..240, none of them anywhere near the window the rest of the check uses.
