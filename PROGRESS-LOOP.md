@@ -2412,3 +2412,32 @@ mid-blend, and the walker's own collision undoes a teleport) rather than on the 
 right: standing 0.7 m from a barn, `doorNear` returns it and `carNear` returns nothing.
 
 89 checks pass.
+
+## Iteration 106 (Dec 22) - cars that actually drown
+Robert: "amke it so that cars actually have a dornwing animation like 'deep water' thing is not enough
+on its own". He was right: a car went into deep water, slowed down, the words "Deep water!" appeared,
+and then you were simply ejected. The car itself never moved.
+
+Now it goes under. A sheet of water off the nose as it hits, then down nose-first over about two
+seconds, bubbles coming up, and a dull slap and hiss to go with it. By the time you are ejected the
+car is gone beneath the surface. A car that clips through water and makes it out comes back up.
+
+**The thing that cost a round of looking at the game.** I first sank it by dropping the car's FLOOR to
+-2.4, reasoning that the physics settles a car onto its floor. The numbers said it worked - `floor:
+-2.4`, fully under - and the car sat on the surface exactly as before. The terrain follower clamps a
+car's height at zero on every single frame (`a.z=Math.max(0,a.z-dG)`), so there is no way to push a car
+below the ground through the physics at all. `sunk` is its own field, read by the renderer, and it
+leaves the physics alone.
+
+**And a smaller one in the same block.** The water test was `!a.z`. Once a car starts sinking its
+height is no longer zero, so `!a.z` is false and the sinking would stop on its second frame. It is
+`a.z<=.02`. Both of these are in the check.
+
+Also learned: a drowned car is taken out of the world entirely, so it cannot be used to test the
+resurface. That case needs a car that got out in time - which is the case that matters anyway, since a
+car permanently buried to the windows is the bug you would actually see.
+
+Mutation-tested four ways - never sink, renderer ignores it, back to `!a.z`, splash every frame - all
+caught. Seen running: splash on entry, sunk 2.4 m, car gone from view.
+
+90 checks pass.

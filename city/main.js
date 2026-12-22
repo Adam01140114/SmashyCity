@@ -429,6 +429,7 @@ function events(kind,d){
   if(kind==='airshot'){note(330,.05,.035,0,'square',140)}
   if(kind==='wasted'){note(110,1.6,.2,0,'sawtooth',40);note(55,2.2,.24,.15,'triangle',28);note(220,.9,.07,.05,'square',90)}
   if(kind==='tankfire'){note(60,.55,.22,0,'sawtooth',28);note(150,.2,.12,0,'square',50)}
+  if(kind==='splash'){note(150,.45,.2,0,'sine',90);note(520,.7,.07,.03,'triangle',220);audio.fx?.('hit',{force:.3})}
   if(kind==='boom'){const k=.35+.65*(d.force||.5);note(70,1.1,.34*k,0,'sawtooth',24);note(120,.6,.22*k,0,'square',30);note(1900,.35,.05*k,.05,'square',300);audio.fx('hit',{force:k})}
   if(kind==='engine'){note(220,.5,.12,0,'sawtooth',60)}
   // (the ferry leaving - breakwater.js: two deep notes, long)

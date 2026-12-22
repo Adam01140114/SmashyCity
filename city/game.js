@@ -506,8 +506,32 @@ export class Getaway{
    }
    if(a.trial&&!land)flight(this,a,0,false)
    if(land||!(a.air>0))a.jump=null
-   if(!a.z&&a.surface==='water'&&cls!=='boat'){a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h}
-   else a.wet=Math.max(0,a.wet-h*3)
+   // DROWNING. A car used to go into deep water, slow down, and then you were simply ejected - the
+   // only sign anything had happened was the words "Deep water!". Now it goes under.
+   //
+   // The sinking is done by dropping the car's FLOOR rather than its height: the physics already
+   // settles a car onto its floor, so lowering the floor lets it sink at its own rate and keeps the
+   // suspension and the body roll working the whole way down. The test is `a.z<=.02` and not `!a.z`
+   // for exactly that reason - once it starts sinking z is negative, and `!a.z` would be false, which
+   // would stop the sinking on its second frame.
+   if(a.z<=.02&&a.surface==='water'&&cls!=='boat'){
+    const was=a.wet
+    a.wet+=h;a.vx*=1-1.6*h;a.vy*=1-1.6*h
+    // the moment it goes in: a sheet of water thrown up, once, off the nose
+    if(was<=.03&&a.wet>.03){
+     const sa=Math.sin(a.a),ca=Math.cos(a.a),nose=(a.p.l||4)*.45
+     for(let k=0;k<14;k++)this.spray(a.x+sa*nose+(Math.random()-.5)*2.4,a.y+ca*nose+(Math.random()-.5)*2.4,
+      Math.random()<.45?'#eaf7ff':'#9fd8ef',1,.5,false,.35)
+     this.emit('splash')
+    }
+    // then down it goes, nose first, and under in about two seconds
+    const deep=Math.min(2.4,a.wet*1.35)
+    a.sunk=deep
+    a.pitch=(a.pitch||0)-Math.min(.26,a.wet*.2)*h*6
+    // bubbles and the last of the air coming up
+    if(Math.random()<h*22)this.spray(a.x+(Math.random()-.5)*1.8,a.y+(Math.random()-.5)*1.8,'#dff2fb',1,.22,true,.12)
+   }
+   else{a.wet=Math.max(0,a.wet-h*3);if(a.sunk)a.sunk=Math.max(0,a.sunk-h*2.2)}
    if(!this.mine(a)&&a.wet>1)a.hp=0
    // lava (volcano land): it burns - a car on it catches fire and is soon a wreck
    if(!a.z&&a.surface==='lava'&&a.hp>0){a.hp=Math.max(0,a.hp-h*42);a.hit=.1;if(Math.random()<h*24)this.spray(a.x,a.y,Math.random()<.5?'#ff7a2a':'#ffc04a',1,.45,true,.8)}

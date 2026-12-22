@@ -853,7 +853,7 @@ void main(){
     pose.bank+=low[0]==='L'?-.05:.05
     pose.pitch+=low[1]==='F'?-.032:.032
    }
-   m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0),-a.y);m.rotation.set(pose.pitch+(a.tpitch||0),-a.a,(a.flip||0)*(a.flipDir||1)-pose.bank+(a.troll||0))
+   m.rotation.order='YXZ';m.position.set(a.x,this.gnd(a.x,a.y)+(a.z||0)-(a.sunk||0),-a.y);m.rotation.set(pose.pitch+(a.tpitch||0),-a.a,(a.flip||0)*(a.flipDir||1)-pose.bank+(a.troll||0))
    if(m.userData.wheels){
     const lift=(a.spring||0)-(low?.052:0),roll=a.roll||0
     m.rotation.z+=roll
