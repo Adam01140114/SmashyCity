@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {calls,living,awake,carry,wild,hash,KINDS} from '../city/wildlife.js'
+
+const HOURS=[0,3,5,6,8,11,14,17,19,21,23]
+const WOODS='Pine forest', COAST='Bluewater Bay', DESERT='Dune sea', CITY='Downtown'
+
+// Every voice is a complete entry and every home names voices that exist.
+for(const k of KINDS)assert(typeof awake(k,12)==='number','no waking hours for '+k)
+{
+ const src=await readFile(new URL('../city/wildlife.js',import.meta.url),'utf8')
+ const homes=[...src.matchAll(/'([A-Za-z ]+)':\[([^\]]*)\]/g)]
+ assert(homes.length>12,'only '+homes.length+' places have anything living in them')
+ for(const [,place,list] of homes)
+  for(const k of list.split(',').map(s=>s.trim().replace(/'/g,'')).filter(Boolean))
+   assert(KINDS.includes(k),place+' is home to "'+k+'", which is not a voice')
+}
+// The roll that decides whether a scheduled call is actually made has to be spread over the whole of
+// 0 to 1. It was not: written with plain * instead of Math.imul the multiplies ran past 2^53, dropped
+// their low bits, and the result never came out above .62 - so the "stay quiet this time" gate below
+// it never fired once and every scheduled call was made. Nothing in the sound of it gave that away;
+// the mutation test did, by turning the gate off and changing nothing.
+{
+ const bins=new Array(10).fill(0)
+ let n=0
+ for(let a=0;a<400;a++)for(let b=0;b<7;b++)for(const c of [0,1,97,65535,2109170]){
+  const r=hash(a,b,c)
+  assert(r>=0&&r<1,'the roll came out at '+r)
+  bins[Math.min(9,Math.floor(r*10))]++;n++
+ }
+ for(let k=0;k<10;k++)assert(bins[k]>n/10*.75&&bins[k]<n/10*1.25,
+  'the roll is lumpy: '+(bins[k]/n*100).toFixed(1)+'% of it lands in '+(k/10).toFixed(1)+'-'+((k+1)/10).toFixed(1))
+}
+// The country is never silent and the city never chirps.
+{
+ const over=(zone,hour)=>{let n=0;for(let b=0;b<600;b++)n+=calls(zone,hour,b).length;return n}
+ for(const z of [WOODS,COAST,DESERT])
+  assert(HOURS.some(h=>over(z,h)>20),z+' is silent at every hour of the day')
+ for(let h=0;h<24;h++)assert.equal(over(CITY,h),0,'something was chirping in Downtown at '+h+'h')
+ // and a place nobody listed still gets open country rather than nothing
+ assert.deepEqual(living('Somewhere Nobody Named'),living('a different unnamed place'))
+ assert(HOURS.some(h=>over('Somewhere Nobody Named',h)>20),'unnamed country came out silent')
+}
+// Dawn is the loud hour, the middle of the night is the quiet one, and they are not the same sound.
+{
+ const at=h=>{let n=0;for(let b=0;b<600;b++)n+=calls(WOODS,h,b).length;return n}
+ assert(at(6)>at(13),'the dawn chorus is quieter than the afternoon')
+ assert(at(13)>at(2),'the middle of the afternoon is quieter than two in the morning')
+ assert(at(2)>0,'nothing at all is awake in the woods at night')
+ // The gaps are the point. A wood where something calls on every beat is an aviary, not a wood, so
+ // even at the loudest hour most quarter-seconds have nothing in them at all.
+ for(const [z,h] of [[WOODS,6],[WOODS,13],[COAST,9],[DESERT,14],['The Heights',21]]){
+  let quiet=0
+  for(let b=0;b<1200;b++)if(!calls(z,h,b).length)quiet++
+  assert(quiet/1200>.35,z+' at '+h+'h has something calling in '+(100-quiet/12).toFixed(0)+'% of its quarter-seconds')
+ }
+ assert(at(6)<1200,'the dawn chorus is '+at(6)+' notes in 150 s - that is a continuous tone')
+ // what calls at night is not what calls at dawn
+ const kinds=h=>new Set([].concat(...Array.from({length:600},(_,b)=>calls(WOODS,h,b)).flat().map(n=>Math.round(n.hz/100))))
+ const dawn=kinds(6),night=kinds(2)
+ assert([...night].every(k=>k<9),'something high-pitched is calling at 2am - that is a bird, and birds are asleep')
+ assert([...dawn].some(k=>k>18),'nothing high-pitched at dawn - where are the birds')
+}
+// A call is a call, not a tone: every one is audible, short, quiet, and the pitch moves between them.
+{
+ const seen=new Set(),gains=[],lens=[]
+ for(const z of [WOODS,COAST,DESERT,'The Heights','Glasswater Falls'])for(const h of HOURS)
+  for(let b=0;b<400;b++)for(const n of calls(z,h,b)){
+   assert(n.hz>80&&n.hz<12000,'a call at '+n.hz.toFixed(0)+' Hz is not a sound an animal makes')
+   assert(n.end>80&&n.end<12000,'a call slides to '+n.end.toFixed(0)+' Hz')
+   assert(n.len>.02&&n.len<.9,'a call lasting '+n.len+' s')
+   assert(n.gain>0&&n.gain<=.04,'a call at gain '+n.gain+' - this is the background, not the radio')
+   assert(['sine','square','sawtooth','triangle'].includes(n.type),'odd oscillator '+n.type)
+   assert(n.delay>=0&&n.delay<1,'a chirp delayed '+n.delay+' s')
+   seen.add(n.hz.toFixed(1));gains.push(n.gain);lens.push(n.len)
+  }
+ assert(seen.size>200,'only '+seen.size+' different pitches in the whole world - that is an instrument')
+ assert(Math.max(...gains)<=.04&&Math.max(...lens)<.9)
+}
+// Deterministic: the same beat gives the same calls, or the world would seethe as you sat still.
+for(const z of [WOODS,COAST,DESERT])for(const h of [6,14,22])for(const b of [0,37,491])
+ assert.deepEqual(calls(z,h,b,7),calls(z,h,b,7),z+' is not the same twice at beat '+b)
+// and different worlds are not identical
+{
+ let differs=0
+ for(let b=0;b<900;b++)if(JSON.stringify(calls(WOODS,6,b,1))!==JSON.stringify(calls(WOODS,6,b,9)))differs++
+ assert(differs>50,'two different worlds sound exactly the same: '+differs+' beats differ')
+}
+// Nothing calls through a tunnel, and the country goes quiet behind you as you speed up.
+{
+ assert.equal(carry(0,'Tunnel'),0);assert.equal(carry(40,null),0)
+ assert.equal(carry(0,null),1)
+ let last=2
+ for(let v=0;v<=30;v+=1){const k=carry(v,null);assert(k<=last+1e-9,'the voices got louder as you sped up');last=k}
+ let played=0
+ const note=()=>played++
+ assert.equal(wild(WOODS,6,0,note,0,'Tunnel'),0)
+ assert.equal(played,0,'something called inside a tunnel')
+ let heard=0
+ for(let b=0;b<600;b++)heard+=wild(WOODS,6,b,note,0,null)
+ assert(heard>20&&played===heard,'wild() did not play what calls() said: '+played+' of '+heard)
+}
+// main.js plays them from the beat loop, whatever the radio is doing.
+{
+ const main=await readFile(new URL('../city/main.js',import.meta.url),'utf8')
+ const beat=main.slice(main.indexOf('if(beat!==Math.floor(t*4)){'),main.indexOf('const on=playing'))
+ assert(/wild\(/.test(beat),'the voices are no longer played from the beat loop, or play only with the radio off')
+}
+console.log('wildlife: '+KINDS.length+' voices over a whole day, deterministic, quiet in tunnels - ok')

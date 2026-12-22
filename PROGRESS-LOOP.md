@@ -460,3 +460,30 @@ that quietly made them scenery would fail.
 
 Night was checked first and did not need the work - the city has lamps, headlights and lit windows, and on a
 country road the sign and the poles come up out of the dark in the beam. Worth knowing before changing anything.
+
+## Iteration 25 (Dec 21) - something alive out of the window
+acoustics.js already gives every region its own air: a band of filtered noise with gusts, a resonance, an echo in
+the tunnels. What it had no notion of was anything being alive, so a pine forest and a dry lake were the same
+weather at different pitches - which is the one thing open country never is. The country is loud, and most of it
+is animals.
+
+city/wildlife.js: seven voices, and the hour decides which are awake. Birds from five, loudest to eleven, with a
+busier dawn voice on top of them before eight; cicadas in the heat; crickets after dark; gulls on the coast at any
+hour; an owl now and then at night; frogs by the falls. Each place has its own, keyed to the same regions
+acoustics.js gives air to, and anywhere unnamed falls back on open country. Nothing is a tune: a call is two or
+three chirps a fraction of a second apart at a pitch that moves each time, and most quarter-seconds have nothing
+in them at all - a dawn wood is 80% silence, midday 92%, the small hours 99%.
+
+**The mutation test earned its place.** Turning off the "stay quiet this time" gate changed the output not at all,
+which should have been impossible - and the reason was that the hash behind it was written with plain `*` instead
+of `Math.imul`. Two 32-bit multiplies run past 2^53 and silently drop their low bits, and the result never came
+out above .62, so the gate never fired once and every scheduled call was made. Nothing in the sound would have
+told me. The check now asserts the roll is spread evenly over the ten tenths of 0 to 1, and fails on the old hash.
+
+Verified in the running game by counting oscillators, the way the radio was: a pine forest against a city block at
+the same hour and the same speed, which isolates the voices from the engine. Wood 10, city 6 at noon; wood 4, city
+0 at night. Nothing calls in a tunnel, and the voices fade out as you speed up.
+
+What I could not verify: how it actually sounds. The gains are a tenth of the radio's on purpose - this is the
+background, and the moment you notice it as sound it has gone wrong - but whether the balance is right is a thing
+only ears can settle.

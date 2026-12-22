@@ -42,6 +42,7 @@ import {Nav,MapScreen,dist} from './nav.js'
 import {Map3D} from './map3d.js'
 import {doorNear,exitNear,towerNear,roomAt} from './inside.js'
 import {engine,scene,passing,stereo} from './acoustics.js'
+import {wild} from './wildlife.js'
 import {drivingSound} from './feel.js'
 import {AudioRig} from '../sound.js'
 const $=id=>document.getElementById(id),menu=$('menu'),crew=$('crew'),body=document.body
@@ -216,6 +217,9 @@ function mix(){
  siren.src.frequency.setTargetAtTime(670+225*Math.sin(t*(d<12?7.5:3.8)),now,.05)
  if(beat!==Math.floor(t*4)){
   beat=Math.floor(t*4)
+  // The place's own voices (wildlife.js). They play whatever the radio is doing, because they are the
+  // window being open rather than the stereo - and they go quiet in a tunnel and as you speed up.
+  wild(g.world.at(p.x,p.y)?.zone,g.hour,beat,note,p.v,environment.echo>0,g.seed)
   // What sounds when is radio.js's rule (playing), not a branch of its own here, so the suite covers it.
   const inCar=drive&&['car','bike'].includes(p.p?.cls)
   const on=playing(prefs.radio,inCar,prefs.music)
