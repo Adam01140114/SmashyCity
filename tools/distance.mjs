@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {ground,height} from '../city/terrain.js'
 import {generate,B} from '../city/world.js'
 import {tile,wanted,landTint,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
+import {snowAt,snowline,timber,LINE,BAND} from '../city/alpine.js'
 
 assert.equal(B%SAMPLE,0,'a chunk must divide into whole samples or tiles will not meet')
 const N=B/SAMPLE, VERTS=N*N*6
@@ -75,6 +76,7 @@ for(const seed of [1,7,413,9001,20260101]){
  for(const seed of [1,413,9001])for(let i=-12;i<=12;i+=3)for(let j=0;j<=24;j+=3){
   const h=(a,b)=>height(seed,i*B+a*SAMPLE,j*B+b*SAMPLE)
   if(Math.max(h(0,0),h(N,0),h(0,N),h(N,N))-Math.min(h(0,0),h(N,0),h(0,N),h(N,N))<6)continue
+  if(Math.max(h(0,0),h(N,0),h(0,N),h(N,N))>LINE-BAND)continue   // not a snowy one: relief is what is being checked
   steep++
   const t=tile(seed,i,j)
   const reds=new Set();for(let v=0;v<VERTS;v+=3)reds.add(t.color[v*3].toFixed(4))
@@ -83,6 +85,8 @@ for(const seed of [1,7,413,9001,20260101]){
   const base=parseInt(landTint(seed,i,j).slice(1,3),16)/255
   for(let v=0;v<VERTS;v++){
    if(Math.abs(t.color[v*3]-0x39/255)<1e-3&&Math.abs(t.color[v*3+2]-0xbd/255)<1e-3)continue  // a water quad in a shore chunk
+   const px=t.position[v*3],pz=-t.position[v*3+2]
+   if(snowAt(t.position[v*3+1]+SINK,px,pz)>0)continue                                       // and a snowed one
    assert(t.color[v*3]<=base*1.2+1e-6&&t.color[v*3]>=base*.74-1e-6,
     'shading left the stated range at '+i+','+j+': '+t.color[v*3]+' from '+base)
   }
@@ -121,5 +125,32 @@ for(const seed of [1,7,413,9001,20260101]){
  const after=wanted(B,0).map(([i,j])=>i+','+j)
  const kept=after.filter(id=>before.has(id)).length
  assert(kept/after.length>.8,'only '+(kept/after.length*100).toFixed(0)+'% of tiles survived one chunk of travel')
+}
+// The distant land carries the same snow line as the ground you drive on (city/alpine.js), so a white
+// peak on the horizon is still white when you reach it - and nothing below the line is touched.
+{
+ let covered=0,bare=0
+ for(const seed of [1,413,9001])for(let i=-16;i<=16;i+=1)for(let j=-10;j<=28;j+=1){
+  const t=tile(seed,i,j)
+  for(let q=0;q<N*N;q++){
+   const a=Math.floor(q/N),b=q%N,x=i*B+a*SAMPLE,y=j*B+b*SAMPLE
+   const corners=[[0,0],[1,0],[0,1],[1,1]].map(([u,v])=>height(seed,x+u*SAMPLE,y+v*SAMPLE))
+   if(Math.max(...corners)<=0)continue                       // water paints itself
+   const want=snowAt(corners.reduce((p,c)=>p+c)/4,x+SAMPLE/2,y+SAMPLE/2)
+   const base=[1,3,5].map(k=>parseInt(landTint(seed,i,j).slice(k,k+2),16)/255)
+   const mixed=base.map((c,k)=>c+([.93,.955,.99][k]-c)*want)
+   const v=q*6,got=[t.color[v*3],t.color[v*3+1],t.color[v*3+2]]
+   // Whatever the slope lighting does, it multiplies all three channels by one number in [.74, 1.2] -
+   // so the quad's colour must be the snow-mixed colour of its own zone, times one such number.
+   const k=got.map((c,n)=>c/mixed[n])
+   const flat=got.some(c=>c>=.999)        // clipped to white on a sunlit cap: the ratio no longer holds
+   if(!flat)for(const r of k)assert(Math.abs(r-k[0])<.02&&r>.73&&r<1.21,
+    'a quad '+(corners[0]|0)+' m up at '+x+','+y+' of seed '+seed+' is not '+(want>.5?'snow':'its own ground')+': got '+got+' want '+mixed)
+   if(want>.92){covered++;assert(got[0]>.65&&(flat||Math.abs(got[0]/got[2]-.939)<.04),'a summit quad at '+x+','+y+' was left bare: '+got)}
+   if(want===0)bare++
+  }
+ }
+ assert(covered>300,'only found '+covered+' snow-covered quads')
+ assert(bare>covered*40,'the snow line is catching too much of the world: '+covered+' covered to '+bare+' bare')
 }
 console.log('distance: '+checked+' tints pinned to the real world, tiles, sink, water and the ring - ok')

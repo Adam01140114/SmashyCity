@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {ground,height} from '../city/terrain.js'
+import {World,B} from '../city/world.js'
+import {snowline,snowAt,timber,standing,alpineIn,LINE,BAND,TIMBER,THIN,SNOW_GLSL} from '../city/alpine.js'
+
+// The line wanders. A snow line at one height draws a contour round a hill like a bathtub ring, and
+// that is the one thing real snow never looks like.
+{
+ const seen=[]
+ for(let x=-3000;x<=3000;x+=37)for(let y=-1500;y<=4500;y+=211)seen.push(snowline(x,y))
+ const lo=Math.min(...seen),hi=Math.max(...seen)
+ assert(hi-lo>24,'the snow line only moves '+(hi-lo).toFixed(1)+' m - that is a contour, not a snow line')
+ assert(lo>LINE-24&&hi<LINE+24,'the line wanders out of range: '+lo.toFixed(0)+' to '+hi.toFixed(0))
+ // and it moves on more than one scale, so it is not a single stripe across the map
+ const alongX=new Set(),alongY=new Set()
+ for(let x=-2000;x<=2000;x+=97)alongX.add(snowline(x,0).toFixed(1))
+ for(let y=-2000;y<=2000;y+=97)alongY.add(snowline(0,y).toFixed(1))
+ assert(alongX.size>30&&alongY.size>30,'the line is flat along one axis')
+}
+// Snow: none below, full above, and never backwards.
+for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
+ const e=snowline(x,y)
+ assert.equal(snowAt(e-1,x,y),0)
+ assert.equal(snowAt(e+BAND+1,x,y),1)
+ let last=-1
+ for(let h=e-20;h<=e+30;h+=.5){const v=snowAt(h,x,y);assert(v>=last-1e-9,'snow went backwards with height');last=v}
+ // the trees stop below the snow, never in it
+ assert(timber(x,y)<e,'the treeline is at or above the snow line')
+ assert.equal(standing(timber(x,y),x,y),0)
+ assert.equal(standing(timber(x,y)-THIN-1,x,y),1)
+}
+// The world keeps its proportions: summits, not a white world, and most of the ground untouched.
+{
+ let snowy=0,bare=0,n=0
+ for(const seed of [1,413,9001])for(let k=0;k<24000;k++){
+  const x=(k*149)%6000-3000,y=(k*367)%7000-1500,h=height(seed,x,y);n++
+  if(snowAt(h,x,y)>0)snowy++
+  if(standing(h,x,y)<=0)bare++
+ }
+ const pc=snowy/n*100
+ assert(pc>.3&&pc<6,'snow covers '+pc.toFixed(1)+'% of the world - it should be the summits')
+ assert(bare/n*100<8,'the treeline strips '+(bare/n*100).toFixed(1)+'% of the world')
+ assert(bare>snowy,'there should be more bare rock than snow: the trees stop first')
+}
+// The ground shader carries the same line. Two copies of three sine waves is exactly the sort of thing
+// that drifts, so the string the shader is built from lives in alpine.js and this holds third.js to it.
+{
+ const third=await readFile(new URL('../city/third.js',import.meta.url),'utf8')
+ assert(third.includes('SNOW_GLSL'),'third.js no longer uses the shared snow line')
+ assert(/mix\(gl_FragColor\.rgb,vec3\([^)]*\)\*vColor,snow\)/.test(third),
+  'the ground no longer mixes toward snow, or stopped using vColor to keep the slope shading')
+ for(const n of ['78.','9.','.013','7.','.017','1.7','4.','.029','13.'])
+  assert(SNOW_GLSL.includes(n),'the shared shader line lost the constant '+n)
+ // and the numbers in it are the numbers the JS uses
+ assert(SNOW_GLSL.includes(String(LINE)+'.'),'the shader line is not at LINE='+LINE)
+ assert(SNOW_GLSL.includes('/'+BAND+'.'),'the shader band is not BAND='+BAND)
+ // the shader works in three.js coordinates, where the world y axis is -z
+ assert(SNOW_GLSL.includes('-vWorld.z')&&SNOW_GLSL.includes('vWorld.x'),'the shader line is not in world coordinates')
+}
+// Trees: none above the line, stunted below it, and nothing else in the chunk touched.
+{
+ const TREES=['pine','snowpine','oak','palm','cypressHill','deadtree','cactus','alpine']
+ let above=0,stunted=0,full=0,high=0
+ for(const seed of [1,413]){
+  const w=new World(seed)
+  for(let i=-10;i<=10;i+=2)for(let j=-6;j<=30;j+=2){
+   w.stream(i*B,j*B,0)
+   const b=w.at(i*B,j*B)
+   if(!b)continue
+   for(const o of b.items){
+    if(!TREES.includes(o.type))continue
+    const g=o.g??ground(seed,o.x,o.y)
+    if(g>timber(o.x,o.y)){above++;continue}
+    if(standing(g,o.x,o.y)<1)stunted++;else full++
+   }
+   for(const o of b.items)if((o.g??ground(seed,o.x,o.y))>timber(o.x,o.y))high++
+  }
+ }
+ assert.equal(above,0,above+' trees are still standing above the treeline')
+ assert(full>800,'only '+full+' full-grown trees left in the world')
+ assert(stunted>20,'only '+stunted+' stunted trees - the band is not doing anything')
+ assert(high>0,'nothing at all is above the treeline, so this proves nothing about what survives up there')
+}
+// alpineIn only ever takes trees, and only above the line.
+{
+ const flat=(t,x,y)=>({type:t,x,y,g:0,w:2,l:2,h:9})
+ const low={items:[flat('pine',0,0),flat('house',0,0),flat('boulder',0,0)]}
+ alpineIn(1,low,()=>0)
+ assert.equal(low.items.length,3,'something at sea level was removed')
+ assert.equal(low.items[0].h,9,'a tree at sea level was stunted')
+ const top={items:[flat('pine',0,0),flat('house',0,0),flat('boulder',0,0),flat('oak',0,0)]}
+ for(const o of top.items)o.g=snowline(0,0)
+ alpineIn(1,top,()=>0)
+ assert.deepEqual(top.items.map(o=>o.type),['house','boulder'],'alpineIn took the wrong things off the summit')
+}
+console.log('alpine: a wandering snow line, a treeline under it, the shader in step, trees cut - ok')

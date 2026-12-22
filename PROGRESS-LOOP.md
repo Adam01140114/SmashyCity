@@ -236,3 +236,51 @@ Things this cost, for the next one:
 - **A/B by toggling the thing at a fixed camera.** Monkey-patching `horizon.ground` to a no-op and screenshotting
   twice is the only way to tell a real improvement from a different time of day. Park on a road first: a car left
   on a hillside rolls, falls in the sea, or ends up inside a building between the two shots.
+
+## Iteration 17 (Dec 21) - the world knows how high it is
+Took the owner's words again - depth and character in the land you drive through - and this time looked first,
+instead of guessing. Four screenshots along the north road: a red suspension bridge over a gorge, a forest town,
+a blossom valley, a rainy basin of rock pillars. The world is not short of variety. What it was short of was
+**consequence**: nothing in it knew its own altitude. A mountain in a green region was green to the summit, trees
+grew at any height, and the only way to tell you had climbed a thousand feet was the number in the corner of the
+screen. Climbing meant nothing, so there was no reason to climb.
+
+city/alpine.js is one rule about height, applied everywhere:
+- **A snow line** that wanders. Three slow sine waves move it up and down by about twenty metres over a few
+  hundred, because a snow line at a constant height draws a contour round a hill like a bathtub ring, which is the
+  one thing real snow never looks like.
+- **A treeline** eighteen metres under it, with a twenty-two metre band where the trees get stunted first. So a
+  climb reads as forest, then scrub, then bare rock, then snow.
+
+Applied in three places from the one module:
+- the ground shader (third.js cutShader, `lift>0` so it is the ground and not the world's things) - it mixes
+  toward snow using `vColor`, which already carries the slope shading, so the cover is lit the same way the rock
+  under it is instead of going flat white;
+- the distant land (distance.js) - the same line, so a white peak seen from the next valley is still white when
+  you reach it. This is what pairs it with last iteration's horizon;
+- every chunk, however it was built (world.js `generate` now wraps `build` and calls `alpineIn`), so the rule
+  reaches the mountain somebody adds next year as much as the ones here now.
+
+**Numbers picked from the world, not from taste.** 1.5% of the ground stands above 78 m and 2.4% above 60 m, so
+the line at 78 means snow-capped summits and a bare shoulder under them - rare enough to be worth driving to.
+Measured after: snow touches 1.7% of the world, 2.5% loses its trees, 1.9% is stunted. Roads do reach it: the
+highest is gravel at 114 m in Vermilion Narrows. 60 fps at 90 mph, no console errors.
+
+tools/alpine.mjs, 8 deliberate breakages all caught, including the two that matter most: a flat contour line, and
+the shader drifting out of step with the JS. The three sine waves live in one exported string (`SNOW_GLSL`) that
+third.js builds its shader from, and the check holds third.js to using it - two handwritten copies of the same
+three waves is exactly the sort of thing that drifts apart unnoticed.
+
+The existing distance check earned its keep immediately: snow times the slope lighting came out at 1.116, over
+white, and it failed on the first run.
+
+Not done, on purpose: snow does not change grip, and the 2D classic view does not have it.
+
+For the next one:
+- **Look before you diagnose, again.** I was two steps into designing roadside power lines before checking: the
+  functions that would have had to place them (`center()` for the arterial, chunk-edge road tests) turned out to
+  track the actual road only about half the time, because rural roads bend, break and change surface. Fifteen
+  minutes of sampling `world.surface` saved building the wrong thing.
+- `vColor` is available in the fragment shader wherever `vertexColors:true` is set, and on the ground it already
+  carries the per-vertex slope lighting. Mixing toward a colour times `vColor` keeps a flat-shaded look lit.
+  Vertex colours are a multiplier, so they can only darken - anything that needs to go lighter needs the shader.

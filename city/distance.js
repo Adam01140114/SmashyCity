@@ -1,6 +1,7 @@
 import {height} from './terrain.js'
 import {zone,DESERTS,SNOWS,WINDS,VOLCS,CANDIES,MILS,MEDS,B} from './world.js'
 import {west} from './living.js'
+import {snowAt} from './alpine.js'
 
 // The land between the streamed streets and the painted ridge on the sky dome.
 //
@@ -50,6 +51,7 @@ const hex=s=>[parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseI
 // bay, a lake or a river whatever its zone is called - and it is painted as water, not as the land
 // around it. Height alone decides, so a sea added later is sea here too without a change.
 const SEA=hex(WATER)
+const SNOW=[.93,.955,.99]
 
 // One chunk of coarse land: two triangles per SAMPLE-metre cell, flat shaded. Faces that catch the
 // sun are lifted and shaded slopes darkened, which is the whole of the lighting out here - it reads
@@ -66,12 +68,15 @@ export function tile(seed,i,j,h=height){
   const x=x0+a*SAMPLE,y=y0+b*SAMPLE
   const h00=at(a,b),h10=at(a+1,b),h01=at(a,b+1),h11=at(a+1,b+1)
   const low=Math.max(h00,h10,h01,h11)<=0
-  const tint=low?SEA:base
+  // The same snow line the detailed ground uses (city/alpine.js), so a peak you can see from the next
+  // valley is white before you get to it and stays white when you arrive.
+  const white=low?0:snowAt((h00+h10+h01+h11)/4,x+SAMPLE/2,y+SAMPLE/2)
+  const tint=low?SEA:white?base.map((v,k)=>v+(SNOW[k]-v)*white):base
   // the corner heights give the cell's fall; the light comes over your left shoulder, as the sun does
   const lit=low?1:Math.max(.74,Math.min(1.2,1+((h00+h01)-(h10+h11))/SAMPLE*.22+((h00+h10)-(h01+h11))/SAMPLE*.13))
   const put=(u,v,w)=>{
    position[p++]=u;position[p++]=w-SINK;position[p++]=-v
-   color[c++]=tint[0]*lit;color[c++]=tint[1]*lit;color[c++]=tint[2]*lit
+   color[c++]=Math.min(1,tint[0]*lit);color[c++]=Math.min(1,tint[1]*lit);color[c++]=Math.min(1,tint[2]*lit)
   }
   put(x,y,h00);put(x+SAMPLE,y,h10);put(x,y+SAMPLE,h01)
   put(x+SAMPLE,y,h10);put(x+SAMPLE,y+SAMPLE,h11);put(x,y+SAMPLE,h01)

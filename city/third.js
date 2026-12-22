@@ -19,6 +19,7 @@ import {facade} from './nightlife.js'
 import {locator} from './locator.js'
 import {Rubber} from './rubber.js'
 import {Horizon} from './horizon.js'
+import {SNOW_GLSL} from './alpine.js'
 import {Streets} from './streets.js'
 import {Model,U,V,big,prop,siren,sails} from './models.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
@@ -180,6 +181,10 @@ export class Third{
      beam*=1.-smoothstep(1.5,3.+.11*max(0.,ahead),abs(rel.y+.6));
      gl_FragColor.rgb+=uLight*beam*vec3(1.,.91,.64)*(.31+gl_FragColor.rgb*.85);
      ${lift>0?`
+     // Snow above the line (city/alpine.js). vColor carries the slope shading the ground was built
+     // with, so the cover is lit the same way the rock under it is instead of going flat white.
+     ${SNOW_GLSL}
+     if(snow>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.93,.955,.99)*vColor,snow);
      ${roadLight}
      // The same bank profile and width as trailSurface in outdoors.js.
      float riverX=vWorld.x-uBasin.x;
