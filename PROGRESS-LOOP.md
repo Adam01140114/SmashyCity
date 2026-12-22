@@ -1461,3 +1461,28 @@ Both matter, and both were invisible for the same reason: **the check only teste
 That is the same shape as the glasswater `FALLY` catch: a check that measures *whatever the constant points
 at* rather than asserting what the constant should be. Both now clean, and the audit over the whole codebase
 reports nothing.
+
+## Iteration 69 (Dec 22) - regional traffic, measured, reverted
+The road and the traffic on it are the two things always in frame, and one of them said nothing about where
+you were: `streetModel(u)` picks from one flat list of sixteen models with **no region input at all**, so the
+same mix meets you in Downtown, the Dune sea, the Lollipop forest and the Army base.
+
+Gave each country a shortlist it leans toward. Then **`tools/stationary.mjs` failed** - a check that stands at
+a roadside and measures how long you wait before traffic passes. It allows 10 s. My change produced 14.5.
+
+Three attempts, each measured:
+
+1. **The heavy models.** A shortlist is a *weighting*, and I had put `bus`, `van` and `summit` together, so
+   `bus` went from 1 in 16 of the pool to 1 in 7. Took the heavy ones off - still 16.5 s.
+2. **The size mix.** Measured every model's footprint and top speed and rebuilt each list to sit within
+   1.6 m2 and 2.4 km/h of the pool it replaces. Still 16.5 s, and *identical across three runs*, so not noise.
+3. **Isolated the cause.** Set the bias to zero, which makes the model choice equivalent to before: gap drops
+   to 8. At .3 it is 9.1, at .5 it is 16.5. **Any concentration of the distribution thins the traffic**, with
+   size and speed held constant, and I do not know why after three goes.
+
+Reverted. A feature that only works at a setting where it barely does anything is not worth shipping with a
+density cost I cannot explain. **What the next attempt needs is the answer to why**: something in `add()` or
+the placement retry must reject repeated models more often than varied ones, and until that is understood any
+regional weighting will quietly cost traffic.
+
+The check that caught it was not mine and not new. It has been standing at that roadside all night.
