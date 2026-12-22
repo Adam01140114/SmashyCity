@@ -77,7 +77,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // its post box stay - a desert ranch has both - but the stack of hay beside them was the farmland
  // default turning up in the Dune sea, the Pyramids and the dry washes, which is the same mistake as
  // songbirds over a lava field.
- const dry=DESERTS.includes(b.zone)||VOLCS.includes(b.zone)
+ const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone),dry=volc||desert
  // Where the country changes its name, say so. The world is full of good names - Vermilion Narrows,
  // Glasswater Falls, Cathedral Woods - and every one of them only ever appeared in the corner of the
  // screen. On a sign at the edge of the road they become somewhere you arrived at, and the name of the
@@ -155,9 +155,20 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   const gate=mix(seed^0x3fe,b.i,b.j)%7===0?mix(seed^0x11,b.i,b.j)%5:-1
   for(let k=0;k<5;k++){
    const fx=b.x+EDGE+8.4,fy=b.y+10.5+k*6
-   if(!clear(b,fx,fy,.34,6,0))continue
-   b.items.push({type:'fieldfence',snow:snowy,owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.34,l:6,h:1.3,
-    g:groundAt(seed,fx,fy),block:true,mat:'wood',style:k===gate?1:0,
+   // What the road is edged with depends on the country, because a wooden field boundary in the Dune sea
+   // or across a lava river is the farmland default turning up where there is no field to bound - the
+   // same mistake as the hay, and 2,478 sections of it. A desert road gets a slatted sand fence, which is
+   // what really holds drifting sand off the tarmac: mostly gaps, lower than a field fence. A road over a
+   // lava field gets a low steel guard rail with a reflector on each post. The gate section stays a wooden
+   // gate whatever the country, because a gate in a sand fence or a rail is a normal thing and the
+   // smallholding at it - the post box - should keep working.
+   const edging=k===gate?['fieldfence',.34,1.3,'wood']
+    :volc?['hazardrail',.3,.92,'metal']
+    :desert?['sandfence',.26,1.04,'wood']
+    :['fieldfence',.34,1.3,'wood']
+   if(!clear(b,fx,fy,edging[1],6,0))continue
+   b.items.push({type:edging[0],snow:snowy,owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:edging[1],l:6,h:edging[2],
+    g:groundAt(seed,fx,fy),block:true,mat:edging[3],style:k===gate?1:0,
     rise:groundAt(seed,fx,fy+3)-groundAt(seed,fx,fy-3)})
    // A gate is a gate to somewhere. Whoever opens it has a post box out at the road and leaves their
    // bales by it, so the one chunk in seven that has one gets the rest of the smallholding too - and
@@ -229,6 +240,38 @@ export function vergeModel(m,o){
   for(let k=0;k<4;k++){const w=1.5-Math.abs(k-1.5)*.26
    m.box(0,0,k*.3,w,1.46,.3,k%2?straw:'#c9a654')}
   m.box(0,0,1.2,1.1,1.1,.14,'#bb9a4c')
+  return true
+ }
+ if(o.type==='sandfence'){
+  // A desert road is edged with a slatted sand fence, not a field boundary: upright slats with daylight
+  // between them, which is what lets it slow the wind and drop the sand instead of being buried by it.
+  // Pale and sun-bleached, and lower than a fence meant to hold stock in.
+  const post='#b49c76',slat='#d9c7a0',rise=o.rise||0
+  const z=t=>rise*(t/6)
+  for(const t of [-3,0,3])m.box(0,t,z(t),.13,.13,1.04,post)
+  for(let v=-2.72;v<=2.72;v+=.44)m.box(0,v,z(v)+.1,.07,.19,.82,slat)
+  for(const h of [.34,.9])m.poly(post,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+.08,0,-3,z(-3)+h+.08)
+  if(o.snow){
+   m.poly(SNOWCAP,0,-3,z(-3)+.98,0,3,z(3)+.98,0,3,z(3)+1.05,0,-3,z(-3)+1.05)
+   for(const t of [-3,0,3])m.box(0,t,z(t)+1.04,.17,.17,.07,SNOWCAP)
+  }
+  return true
+ }
+ if(o.type==='hazardrail'){
+  // A road across a lava field is edged with a low steel guard rail, with a reflector on each post -
+  // the one thing that is actually there on a road over cooled lava, and the only warning you get at
+  // night. Metal, so it takes more than a fence post to flatten, but it still goes.
+  const post='#6b7380',rail='#9fa8b4',rise=o.rise||0
+  const z=t=>rise*(t/6)
+  for(const t of [-3,0,3]){
+   m.box(0,t,z(t),.12,.12,.92,post)
+   m.box(0,t,z(t)+.84,.15,.15,.11,'#ff8f3c')
+  }
+  m.poly(rail,0,-3,z(-3)+.5,0,3,z(3)+.5,0,3,z(3)+.78,0,-3,z(-3)+.78)
+  if(o.snow){
+   m.poly(SNOWCAP,0,-3,z(-3)+.78,0,3,z(3)+.78,0,3,z(3)+.85,0,-3,z(-3)+.85)
+   for(const t of [-3,0,3])m.box(0,t,z(t)+.95,.16,.16,.07,SNOWCAP)
+  }
   return true
  }
  if(o.type==='fieldfence'){

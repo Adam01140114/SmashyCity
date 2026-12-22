@@ -837,3 +837,33 @@ under the trees, the market stalls and the pedestrians, and it is physically rig
 darker. But I could not get the chase camera close enough to a tree foot for a convincing close-up pair, so this
 is kept on the strength of the wide shot, the physics and the zero cost, not on a demonstration. If a later pass
 finds it does not earn its 28%, that is a fair call to reverse.
+
+## Iteration 43 (Dec 21) - what edges a road depends on the country
+Went looking for where the world is dull and measured it instead of guessing: along a long drive, only **9% of
+road-bearing chunks** have one kind of scenery or none, so the roadside is in good shape. But the bare ones
+clustered - **8 of 14 were Lava river** - and chasing that turned up something worse than dullness.
+
+**Iteration 36 was incomplete and I said it was done.** "Stop baling hay in the desert" gated the bales at a
+gate and left the field fence alone, so there were still **1,245 sections of wooden farm fence in the deserts
+and 1,233 across the lava fields** - 2,478 in all, against the 65 bales I had just removed. The commit message
+was true and the work was half of what it claimed.
+
+What goes there instead is not nothing, because a road still wants an edge:
+- **Desert**: a slatted sand fence - pale sun-bleached uprights with daylight between them, which is what really
+  holds drifting sand off the tarmac, and lower than a fence meant to keep stock in. 1,219 of them now.
+- **Lava fields**: a low steel guard rail with an orange reflector on each post, which is what is actually there
+  on a road over cooled lava and the only warning you get at night. 1,202 of them. Metal, so it takes more than
+  a fence post to flatten, but it still goes - an unbreakable `stone` wall at the roadside would be wrong in a
+  game called Smashy City.
+- The gate stays a **wooden gate** whatever the country, so the post box and the smallholding still read.
+
+**The check was worse than the bug.** Four mutations, two missed. Putting farm fences back across the lava
+fields was not caught at all, because the scan window (i -11..11, j -6..36) never reaches volcanic country -
+it sits at **j 126..167, six to eight kilometres north**, and seed 1 has none anywhere. The rule was asserted
+over a region the check had never once visited. The gate mutation was missed because the gate was `continue`d
+past. Both fixed, and the fix carries its own coverage assertion: `sawVolc>150` and `sawDesert>20`, so a window
+that stops reaching the case fails loudly instead of passing quietly. All four caught now.
+
+That is the second time tonight the same lesson has come back. **A green check over a case it never visits is
+indistinguishable from a green check that works**, and the only way to tell them apart is to make the check
+count what it actually looked at.
