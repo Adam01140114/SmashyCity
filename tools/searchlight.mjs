@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {generate} from '../city/world.js'
@@ -19,7 +24,7 @@ const draw=(b,n,t,night)=>{
  return out
 }
 let bases=0,checked=0
-for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+for(let j=-220;j<=430;j++)for(let i=-60;i<=60;i++){
  const b=generate(413,i,j)
  if(b.zone!=='Army base')continue
  bases++
@@ -61,7 +66,7 @@ assert(bases>200,'the scan found only '+bases+' army base chunks, so this rule i
 assert(checked>12,'only '+checked+' chunks actually checked')
 // And nowhere else: a searchlight over a village is a different game.
 for(const z of ['Fields','Snow village','Downtown','Training ground']){
- for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(let i=-60;i<=60;i++)for(let j=-220;j<=430;j++){
   const b=generate(413,i,j); if(b.zone!==z)continue
   assert.equal(draw(b,mix(413,i,j),9.1,1).filter(k=>k.c===BEAM).length,0,'a searchlight sweeping over '+z)
   i=99;break

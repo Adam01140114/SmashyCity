@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
@@ -25,7 +30,7 @@ const top=o=>o.length?Math.max(...o.filter(q=>q.c===BODY).map(q=>q.z)):null
 
 // --- find a chunk with trees ------------------------------------------------------------------------
 let b=null,tree=null
-for(let j=-60;j<=60&&!b;j+=3)for(let i=-13;i<=13;i+=2){
+for(let j=-60;j<=60&&!b;j+=3)for(let i=-30;i<=30;i+=2){
  w.stream(i*B,j*B,0);const c=w.at(i*B,j*B);if(!c)continue
  const t=c.items.find(o=>/tree|pine|palm|cypress|redwood|oak/i.test(o.type||''))
  if(t&&c.items.filter(o=>/tree|pine/i.test(o.type||'')).length>5){b=c;tree=t;break}

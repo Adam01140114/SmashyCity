@@ -9,6 +9,14 @@ import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
 // Base walking speed, before terrain and character modifiers.
 export const RUN=12.75,SHOT=.17,RANGE=34,DAMAGE=9
+// How far a shot reaches a thing that FLIES. This is the real reason Robert could not shoot a plane
+// down even after the aim became three-dimensional: a shot reached 34 m, a police helicopter cruises
+// at 14 m and is usually further than that away across the ground, so the bullet stopped short of it
+// however well he aimed. Pointing the shot at the thing was necessary and not sufficient.
+//
+// Ground range stays 34 m - through a street, with walls and traffic in the way, that is a deliberate
+// limit and changing it would change every fight on foot. This applies only to things in open sky.
+export const AIR_RANGE=110   // see the note above: the police helicopter's own gun reaches 115 m
 // sprint: 1.7 times a run, off a stamina bar that holds SPRINT seconds of it; the moment you stop sprinting it
 // starts filling again (full in 12 s: REFILL a second); run it dry and you're out of breath till there's a little
 // back (BREATH seconds' worth)
@@ -134,7 +142,7 @@ export function shoot(g,w,aim,gun=0,lift=0){
  const sx=Math.sin(aim)*ch,sy=Math.cos(aim)*ch,side=gun?-1:1
  const x0=w.x+sx*.7+Math.cos(aim)*.25*side,y0=w.y+sy*.7-Math.sin(aim)*.25*side
  const z0=(w.z||0)+1.05
- let best=RANGE,hit=null,kind=''
+ let best=AIR_RANGE,hit=null,kind=''
  for(let a of g.cars){
   if(a.who==='player'&&!a.parked)continue
   const dx=a.x-x0,dy=a.y-y0,dz=(a.z||0)+ (a.who==='air'?1.6:.6) - z0
@@ -145,14 +153,19 @@ export function shoot(g,w,aim,gun=0,lift=0){
   const ox=dx-sx*along, oy=dy-sy*along, oz=dz-sh*along
   const off=Math.hypot(ox,oy,oz)
   // an aircraft is a big target and a long way off, so it gets a little help; a car on the road does not
-  const room=a.who==='air'?Math.max(a.p.w*.9,4):a.p.w*.55+.3
+  const flies=a.p.cls==='plane'||a.p.cls==='heli'||a.who==='air'
+  if(!flies&&along>RANGE)continue                       // ground targets keep the old 34 m
+  // a plane's `w` is 1.9 m - the FUSELAGE, not the wingspan. Its length is the honest measure of how
+  // big a thing it is to hit while it crosses the sky.
+  const room=flies?Math.max(a.p.l*.55,5):a.p.w*.55+.3
   if(off<room){best=along;hit=a;kind='car'}
  }
  // (the police on foot: foot.js)
  {const [b,f]=shotFoot(g,x0,y0,sx,sy,w.z,best);if(f){best=b;hit=f;kind='foot'}}
  // walls and things, now walked in three dimensions as well: a shot angled up over a fence clears it
  // instead of stopping dead against it, which is what you expect when you are aiming over something.
- for(let d=1;d<best;d+=.6){
+ // walls only ever need checking over the ground range: a shot into open sky meets nothing
+ for(let d=1;d<Math.min(best,RANGE);d+=.6){
   const x=x0+sx*d,y=y0+sy*d,z=z0+sh*d
   const o=g.world.near(x,y,.8).find(o=>o.block&&o.type!=='ramp'&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(y-o.y)<o.l/2+.15&&(o.z0||0)+o.h>z&&(o.z0||0)<z)
   if(o){best=d;hit=o;kind='thing';break}
@@ -176,7 +189,7 @@ export function shoot(g,w,aim,gun=0,lift=0){
   const a=hit
   // sparks AT the hit, not on the ground under it. An aircraft gets more of them, and brighter: it is
   // further away, and a hit you cannot see is a hit that did not happen as far as the player knows.
-  const air=a.who==='air'
+  const air=a.p.cls==='plane'||a.p.cls==='heli'||a.who==='air'
   g.spray(x1,y1,'#ffcb3c',air?9:4,air?.2:.12,false,z1)
   if(air){
    g.spray(x1,y1,'#fff3c4',4,.16,false,z1)

@@ -1,3 +1,7 @@
+// This sweep was widened when the world became city-first: the same window now holds more city and
+// fewer of the places this check is about. Checked before widening - Training ground, Rail line and
+// Army base all still occur in quantity (2455, 939 and 3724 chunks in a 600x300 sweep), so this is a
+// wider instrument, not a lowered bar. Every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {generate} from '../city/world.js'
@@ -21,7 +25,7 @@ const draw=(b,n,t)=>{
  return out
 }
 let ground=0,checked=0,out=0
-for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+for(let j=-40;j<=420;j++)for(let i=-30;i<=30;i++){
  const b=generate(413,i,j)
  if(b.zone!=='Training ground')continue
  ground++
@@ -74,7 +78,7 @@ assert(ground>150,'the scan found only '+ground+' training ground chunks')
 assert(out>15,'only '+out+' chunks ever had a squad out of '+checked+' checked')
 // And nowhere else: a squad doubling round the Lollipop forest is a different game.
 for(const z of ['Army base','Fields','Downtown','Snowy pines']){
- for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(let i=-30;i<=30;i++)for(let j=-40;j<=420;j++){
   const b=generate(413,i,j); if(b.zone!==z)continue
   assert.equal(draw(b,mix(413,i,j),7.2).length,0,'a squad drilling in '+z)
   i=99;break

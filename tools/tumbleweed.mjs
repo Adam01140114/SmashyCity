@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {generate,DESERTS} from '../city/world.js'
@@ -17,7 +22,7 @@ const draw=(b,n,t)=>{
  return out
 }
 let desert=0,checked=0,crossed=0,zones=new Set()
-for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+for(let j=0;j<=430;j++)for(let i=-30;i<=30;i++){
  const b=generate(413,i,j)
  if(!DESERTS.includes(b.zone))continue
  desert++
@@ -65,7 +70,7 @@ assert(zones.size>=5,'tumbleweed in only '+zones.size+' desert zones: '+[...zone
 assert(crossed>checked*.5,'only '+crossed+' of '+checked+' chunks ever had one cross the road')
 // Nowhere green: a tumbleweed bouncing through the Snowy pines is a different game.
 for(const z of ['Fields','Snowy pines','Downtown','Polder farm']){
- for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(let i=-30;i<=30;i++)for(let j=0;j<=430;j++){
   const b=generate(413,i,j); if(b.zone!==z)continue
   assert.equal(draw(b,mix(413,i,j),9.4).filter(k=>k.c===OUTER).length,0,'tumbleweed blowing through '+z)
   i=99;break

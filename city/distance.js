@@ -128,7 +128,8 @@ export function tile(seed,i,j,h=height){
 // and tools/distance.mjs regenerates the world and fails if it has drifted from what really grows -
 // put trees in a new region and the check tells you to come and say so here.
 export const TREED={
-  'Amber Falls':19, 'Redwood Hollow':17, 'Pelican Bluffs':9, 'Bluewater Bay':8, 'Oak wood':8,
+  'Amber Falls':19, 'Redwood Hollow':17, 'Lupine Valley':11, 'Pelican Bluffs':9,
+  'Bluewater Bay':8, 'Oak wood':8,
   'Cathedral Woods':8, 'Moss Landing':8, 'Cedar Pass':8, 'Pine forest':6, 'The Heights':6,
   'Orchards':5, 'Mountain':5, 'Copper Gorge':5, 'Dry lake':5, 'Downtown':4, 'Freight yards':4,
   'Old town':4, 'Sunset Strip':4, 'Glasswater Falls':4, 'Heron Summit':4, 'Oasis':4,

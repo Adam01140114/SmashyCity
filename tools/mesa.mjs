@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
@@ -25,7 +30,7 @@ assert(BREAKS.has('plastic')&&!BREAKS.has('stone'),'the materials table did not 
 
 for(const seed of [413,9001,7]){
  const w=new World(seed)
- for(let j=40;j<=70;j++)for(let i=-13;i<=13;i++){
+ for(let j=40;j<=70;j++)for(let i=-30;i<=30;i++){
   w.stream(i*B,j*B,0); const b=w.at(i*B,j*B); if(!b)continue
   const mine=b.items.filter(o=>o.type==='mesaPost')
   if(!mine.length)continue

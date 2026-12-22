@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 // Plan-view equivalent of roadsurface.mjs. Measure the actual 4 m triangles
 // in metres, including the join between independently streamed street blocks.
 import assert from 'node:assert/strict'
@@ -10,7 +15,7 @@ import {Nav} from '../city/nav.js'
 const angles=[],types=new Set(['office','shop','depot','house','diner','policehq','firehall','hospital','school','mart','skyscraper'])
 let peak=0,drift=0,buildings=0,clearance=Infinity
 const bends=[0,0]
-for(let seed=1;seed<=24;seed++)for(let i=-10;i<=10;i++)for(let j=-9;j<=9;j++){
+for(let seed=1;seed<=24;seed++)for(let i=-26;i<=26;i++)for(let j=-9;j<=9;j++){
  if(!lattice(seed,i,j))continue
  const x=i*48,y=j*48,p=(a,b)=>project(seed,x+a,y+b),[u,v]=p(0,0)
  const vec=(a,b)=>p(a,b).map((s,k)=>s-p(-a,-b)[k])

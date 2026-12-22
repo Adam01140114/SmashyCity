@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS,generate} from '../city/world.js'
@@ -307,7 +312,7 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 {
  const seen={volc:0,desert:0,candy:0,mil:0,med:0,wind:0,green:0}
  const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',med:'drystone',wind:'willowrow',green:'fieldfence'}
- for(const seed of [7,413,9001])for(let i=-12;i<=12;i+=2)for(let j=0;j<=240;j+=2){
+ for(const seed of [7,413,9001])for(let i=-12;i<=12;i+=2)for(let j=0;j<=430;j+=2){
   const b=generate(seed,i,j)
   const kind=VOLCS.includes(b.zone)?'volc':DESERTS.includes(b.zone)?'desert'
    :CANDIES.includes(b.zone)?'candy':MILS.includes(b.zone)?'mil'
@@ -340,7 +345,7 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 // it over-applied.
 {
  let desStops=0,desBoxes=0,sawDes=0
- for(const seed of [1,413,9001])for(let i=-13;i<=13;i++)for(let j=-6;j<=120;j++){
+ for(const seed of [1,413,9001])for(let i=-30;i<=30;i++)for(let j=-6;j<=120;j++){
   const b=generate(seed,i,j)
   if(!DESERTS.includes(b.zone))continue
   sawDes++
@@ -379,7 +384,7 @@ console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, 
 {
  const w2=new World(413)
  let town=0,poles=0,gables=0
- for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+ for(let j=0;j<=430;j++)for(let i=-30;i<=30;i++){
   w2.stream(i*B,j*B,0); const b=w2.at(i*B,j*B); if(!b||b.zone!=='Canal town')continue
   town++
   for(const o of b.items){

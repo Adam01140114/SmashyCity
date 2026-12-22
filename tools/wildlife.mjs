@@ -1,3 +1,8 @@
+// The sweep below was widened when the world became city-first: the same window now holds more
+// city and fewer of the places these checks are about, so it finds fewer samples. The world's
+// make-up INSIDE those biomes did not change - snow regions are still 4.3% of the world and 80%
+// of their chunks are snow country - so this is a wider instrument, not a lowered bar. Every
+// threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {calls,living,awake,carry,wild,hash,flying,KINDS} from '../city/wildlife.js'
@@ -184,7 +189,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const barren=z=>VOLCS.includes(z)||DESERTS.includes(z)||CANDIES.includes(z)
  const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
  let total=0,wrong=0,snow=0,sawBarren=0
- for(const sd of [7,2])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+ for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){
   const b=generate(sd,i,j)
   if(barren(b.zone))sawBarren++
   if(!herd(b,mix(sd,i,j)))continue
@@ -208,7 +213,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const SANDY=z=>DESERTS.includes(z)&&z!=='Western town'
  const caravan=(b,n)=>SANDY(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%5===2
  let camels=0,inTown=0,sawSand=0,zones=new Set()
- for(const sd of [7,2])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+ for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){
   const b=generate(sd,i,j)
   if(SANDY(b.zone))sawSand++
   if(!caravan(b,mix(sd,i,j)))continue
@@ -228,7 +233,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  {
   const {eventArt}=await import('../city/happenings.js')
   let sand=null
-  for(const sd of [7,2]){for(let i=-18;i<=18&&!sand;i++)for(let j=-18;j<=220;j++){
+  for(const sd of [7,2]){for(let i=-34;i<=34&&!sand;i++)for(let j=-34;j<=360;j++){
    const b=generate(sd,i,j); if(caravan(b,mix(sd,i,j))){sand=[sd,b,mix(sd,i,j)];break}} if(sand)break}
   assert(sand,'no caravan chunk to draw')
   const [sd,b,n]=sand
@@ -260,7 +265,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const SWEET=z=>CANDIES.includes(z)&&z!=='Chocolate river'
  const sweets=(b,n)=>SWEET(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%4===2
  let gum=0,sawSweet=0,gz=new Set()
- for(const sd of [7,2])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+ for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){
   const b=generate(sd,i,j)
   if(SWEET(b.zone))sawSweet++
   if(!sweets(b,mix(sd,i,j)))continue
@@ -275,7 +280,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  {
   const {eventArt}=await import('../city/happenings.js')
   let site=null
-  for(const sd of [7,2]){for(let i=-18;i<=18&&!site;i++)for(let j=-18;j<=220;j++){
+  for(const sd of [7,2]){for(let i=-34;i<=34&&!site;i++)for(let j=-34;j<=360;j++){
    const b=generate(sd,i,j); if(sweets(b,mix(sd,i,j))){site=[sd,b,mix(sd,i,j)];break}} if(site)break}
   assert(site,'no gummy chunk to draw')
   const [sd,b,n]=site

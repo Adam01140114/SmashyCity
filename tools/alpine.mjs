@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {ground,height} from '../city/terrain.js'
@@ -126,7 +131,7 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
  let above=0,stunted=0,full=0,high=0
  for(const seed of [1,413]){
   const w=new World(seed)
-  for(let i=-10;i<=10;i+=2)for(let j=-6;j<=30;j+=2){
+  for(let i=-26;i<=26;i+=2)for(let j=-6;j<=30;j+=2){
    w.stream(i*B,j*B,0)
    const b=w.at(i*B,j*B)
    if(!b)continue

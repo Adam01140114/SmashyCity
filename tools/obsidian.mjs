@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 // The Obsidian field's glass flows.
 //
 // 159 chunks named after volcanic glass with no glass in them - 739 spikes and otherwise the same marker
@@ -57,7 +62,7 @@ assert(EDGE>6.6+SPAN[1]/2-SPAN[1]/2,'the flows are not kept clear of the road')
 let chunks=0,flows=0,onRoad=0
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-20;i<=20;i++)for(let j=-20;j<=240;j++){
+ for(let i=-20;i<=20;i++)for(let j=-20;j<=430;j++){
   const b=generate(seed,i,j)
   const mine=b.items.filter(o=>o.type==='glassflow')
   if(b.zone!=='Obsidian field'){
@@ -92,7 +97,7 @@ console.log('obsidian: '+chunks+' chunks, '+flows+' glass flows broken across wi
  const {World,B}=await import('../city/world.js')
  const w2=new World(413)
  const by={}
- for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+ for(let j=0;j<=430;j++)for(let i=-30;i<=30;i++){
   w2.stream(i*B,j*B,0); const b=w2.at(i*B,j*B); if(!b)continue
   for(const o of b.items)if(o.type==='vent'){
    (by[b.zone]||(by[b.zone]=[])).push(o)

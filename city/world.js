@@ -34,7 +34,7 @@ import {airportIn,aptRoad} from './airport.js'
 import {ground as groundAt,under} from './terrain.js'
 import {coastChunk,soundChunk,bwIn,bwSurface,SEA} from './breakwater.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
-const areas=['Downtown','Orchards','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
+const areas=['Downtown','Downtown','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
  if(heights.inside(i,j))return heights.name(i,j)
@@ -57,11 +57,17 @@ export function zone(seed,i,j){
  if(west(i,j))return 'West End'
  const nearby=district(seed,i,j)
  if(nearby)return nearby
+ // Every ninth column. This was briefly every seventeenth, to cut water - but the bay columns also
+ // carve CHANNELS in the terrain, and moving them put a cliff under the Snowcap Divide road: its
+ // steepest grade went from 0.24 to 4.0, which is a wall, not a road. Bisecting the four composition
+ // changes found it; the other three were innocent. Reverted - it was the smallest of them by value
+ // and the only one coupled to a hand-placed route. Cutting it properly means decoupling the bay's
+ // channel from the terrain that route runs on, which is a job of its own.
  if(mod(i,9)===0)return 'Bluewater Bay'
  if(lake(seed,Math.floor(i/3),Math.floor(j/3)))return 'Lake'
  const a=areas[mod(hash(seed,Math.floor(i/3),Math.floor(j/3))>>>12,8)]
  // (half the dry lakes are an airport - airport.js)
- if(a==='Dry lake'&&mod(hash(seed^0xa1a7,Math.floor(i/3),Math.floor(j/3))>>>9,2)===0)return 'Airport'
+ if(a==='Dry lake'&&mod(hash(seed^0xa1a7,Math.floor(i/3),Math.floor(j/3))>>>9,4)!==0)return 'Airport'
  return a
 }
 // Biomes (PLAN-WORLD.md): the world is cut into regions 24 x 24 chunks (~1.15 km), each one kind of place. Where you
@@ -69,7 +75,7 @@ export function zone(seed,i,j){
 // seed picks. (A biome not built yet is city for now: READY lists the ones that are.)
 export const REG=24
 const RING=[];for(let a=-2;a<=1;a++)for(let b=-2;b<=1;b++)if(!(a>=-1&&a<=0&&b>=-1&&b<=0))RING.push(a+','+b)
-const BIOMES=['city','city','desert','snow','windmill','volcano','candy','military','medieval'],READY=['city','desert','snow','windmill','volcano','candy','military','medieval']
+const BIOMES=[...Array(16).fill('city'),'desert','snow','windmill','volcano','candy','military','medieval'],READY=['city','desert','snow','windmill','volcano','candy','military','medieval']
 export function biome(seed,ri,rj){
  if(ri>=-1&&ri<=0&&rj>=-1&&rj<=0)return 'city'
  const others=READY.filter(b=>b!=='city')
@@ -248,7 +254,16 @@ export const OC=18,OCEAN=OC*B
 export function ocean(seed,oi,oj){
  // (nor where the coast south of the start and its sound are - breakwater.js: that's the sea there)
  if(oi>=-1&&oi<=0&&oj>=-3&&oj<=0)return false
- return mod(hash(seed^0x0cea,oi,oj)>>>11,3)===0
+ // One region in ELEVEN. It was one in THREE, and a region is 18x18 chunks, so a third of the world
+ // was open sea - more than every city district put together.
+ //
+ // Thinning it broke Glasswater Falls on some seeds: the falls sit at fixed coordinates and only READ
+ // the ground beneath them, so the water ended 16 m above the road it is meant to reach. Which
+ // frequencies broke it was chaotic (1-in-5 and 1-in-11 did; 3, 4, 6 and 7 did not), so picking one
+ // that happened to pass would have been fitting noise. The fault was the landmark depending on luck,
+ // and terrain.js now guarantees its foot - which is what let this number be chosen for the world
+ // rather than for the landmark.
+ return mod(hash(seed^0x0cea,oi,oj)>>>11,11)===0
 }
 // (an island: one chunk in fourteen out on the water, two chunks or more from the shore - sand 15 m round its middle)
 export const oceanIsland=(seed,i,j)=>{const ci=mod(i,OC),cj=mod(j,OC);return ci>1&&ci<OC-2&&cj>1&&cj<OC-2&&mod(hash(seed^0x15e7,i,j)>>>9,14)===0}

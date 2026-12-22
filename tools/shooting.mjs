@@ -95,6 +95,35 @@ shoot(g,me,fAim+0.075,0,fUp+0.05)       // about five degrees off, which a car's
 if(far.hp>=100)fail('a helicopter 30 m away, aimed at within five degrees, was missed entirely - an '
  +'aircraft needs a more generous target box than a car, or hitting one is luck')
 
+// AND IT HAS TO REACH. Robert on v218, after the aim became three-dimensional: "i still cant shoot
+// down a plan even in version 218 nothing happens when i shoot seveeral shots it it". He was right,
+// and the aim was no longer the problem - a shot reached 34 METRES. A police helicopter cruises at
+// 14 m and is usually further than that away across the ground; a plane is higher still. The bullet
+// stopped short however well he aimed. Pointing it at the thing was necessary and not sufficient.
+const {autos}=await import('../city/physics.js')
+for(const [what,away,alt] of [['a plane 40 m off',34,22],['a helicopter 60 m off',58,16],['one overhead',4,14]]){
+ const t={x:me.x+away,y:me.y+8,z:alt,a:0,who:'traffic',hp:100,p:autos.plane}
+ g.cars.push(t)
+ const aa=Math.atan2(t.x-me.x,t.y-me.y),uu=Math.atan2(t.z-1.05,Math.hypot(t.x-me.x,t.y-me.y))
+ shoot(g,me,aa+0.07,0,uu+0.05)      // five degrees out, as tracking something moving by eye is
+ if(t.hp>=100)fail(what+' was missed entirely with aim five degrees out - either the shot cannot reach '
+  +'it or an aircraft is still given a car\u2019s target box')
+}
+// and the GROUND range must not have come up with it: 34 m through a street, with walls and traffic in
+// the way, is deliberate, and every fight on foot is balanced around it
+if(!/RANGE=34/.test(walker))fail('the ground range has changed - that rebalances every fight on foot')
+const {AIR_RANGE}=await import('../city/walker.js')
+const {AIR}=await import('../city/air.js')
+if(!(AIR_RANGE>AIR.gun*.8))fail('your gun reaches '+AIR_RANGE+' m and the police helicopter\u2019s reaches '
+ +AIR.gun+' m. It can shoot you from far outside the range you can shoot back, which is exactly what '
+ +'Robert described - he was being fired on by something he could not reach.')
+if(AIR_RANGE>AIR.gun)fail('your gun now outranges the helicopter\u2019s ('+AIR_RANGE+' vs '+AIR.gun
+ +' m) - it should still have the edge; the point was to be able to fight back, not to win from safety')
+if(!/if\(!flies&&along>RANGE\)continue/.test(walker))
+ fail('ground targets are no longer held to 34 m, so the air reach leaks into street fighting')
+if(!/a\.p\.l\*\.55/.test(walker))fail('an aircraft is sized by its width again - a plane\u2019s w is 1.9 m, '
+ +'which is its fuselage and not its wingspan')
+
 // and a shot aimed at the sky must not hit a car at your feet
 const car={x:me.x+3,y:me.y,z:0,a:0,who:'traffic',hp:100,p:{w:1.8,l:4.4,cls:'car'}}
 g.cars.push(car)

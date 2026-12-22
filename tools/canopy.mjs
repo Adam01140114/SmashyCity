@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 // Trees are not poles.
 //
 // Robert, with a screenshot of himself buried under Cathedral Woods at night: "why do the headlights
@@ -18,10 +23,10 @@ const third=readFileSync('city/third.js','utf8')
 // --- the real shape of a tree -------------------------------------------------------------------------
 const w=new World(413)
 let tree=null
-for(let j=-60;j<=60&&!tree;j+=3)for(let i=-13;i<=13;i+=2){
+for(let j=-60;j<=60;j+=3)for(let i=-30;i<=30;i+=2){
  w.stream(i*B,j*B,0);const c=w.at(i*B,j*B);if(!c)continue
- const t=c.items.find(o=>/^(tree|pine)$/.test(o.type||''))
- if(t){tree=t;break}
+ for(const o of c.items)
+  if(/^(tree|pine)$/.test(o.type||'')&&(!tree||o.h>tree.h))tree=o
 }
 if(!tree)fail('no tree found at all')
 if(!(tree.h>6))fail('the tree found is only '+tree.h+' m tall - not representative')

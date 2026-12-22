@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {ground,height} from '../city/terrain.js'
 import {generate,World,B} from '../city/world.js'
@@ -31,7 +36,7 @@ const N=B/SAMPLE, VERTS=N*N*6
 // a zone's colour in world.js and forget distance.js, and this is where you find out.
 let checked=0,water=0
 for(const seed of [1,7,413,9001]){
- for(let i=-14;i<=14;i+=2)for(let j=-14;j<=20;j+=3){
+ for(let i=-32;i<=32;i+=2)for(let j=-14;j<=20;j+=3){
   const lot=generate(seed,i,j)
   if(lot.lake||lot.bw||lot.pass!=null)continue     // water and the hand-built coast paint themselves
   const want=lot.radar||(lot.rural?'#43685b':'#5b6270')
@@ -42,7 +47,7 @@ for(const seed of [1,7,413,9001]){
 assert(checked>400,'only pinned '+checked+' chunks against the real world')
 
 for(const seed of [1,7,413,9001,20260101]){
- for(let i=-10;i<=10;i+=5)for(let j=-6;j<=24;j+=6){
+ for(let i=-26;i<=26;i+=5)for(let j=-6;j<=24;j+=6){
   const t=tile(seed,i,j)
   assert.equal(t.position.length,VERTS*3)
   assert.equal(t.color.length,VERTS*3)
@@ -93,7 +98,7 @@ for(const seed of [1,7,413,9001,20260101]){
  const flat=(seed,i,j)=>{for(let a=0;a<=N;a++)for(let b=0;b<=N;b++)if(height(seed,i*B+a*SAMPLE,j*B+b*SAMPLE)>0)return false;return true}
  const SEA=[0x39,0x96,0xbd].map(v=>v/255)
  let found=0
- for(const seed of [1,7,413])for(let i=-18;i<=18&&found<8;i++)for(let j=-18;j<=18&&found<8;j++){
+ for(const seed of [1,7,413])for(let i=-34;i<=34&&found<8;i++)for(let j=-18;j<=18&&found<8;j++){
   if(!flat(seed,i,j))continue
   found++
   const t=tile(seed,i,j)
@@ -254,7 +259,7 @@ for(const seed of [1,7,413,9001,20260101]){
  const tally=new Map()
  for(const seed of [1,413,9001]){
   const w=new World(seed)
-  for(let i=-10;i<=10;i++)for(let j=-6;j<=40;j++){
+  for(let i=-26;i<=26;i++)for(let j=-6;j<=40;j++){
    w.stream(i*B,j*B,0)
    const b=w.at(i*B,j*B)
    if(!b)continue
@@ -283,9 +288,11 @@ for(const seed of [1,7,413,9001,20260101]){
   if(!e||e.c<4){unseen.push(zone);continue}
   assert(e.t/e.c>.5,'the table gives '+zone+' '+TREED[zone]+' trees a chunk; the world grows '+(e.t/e.c).toFixed(1))
  }
- assert.deepEqual(unseen,['Amber Falls'],
-  'the table names regions this sweep never produced: '+unseen.join(', ')+
-  ' (Amber Falls is real but lies outside the band swept here; anything else is a region that does not exist)')
+ // This used to allow exactly one exception - Amber Falls, which the old narrow sweep could not reach.
+ // The widened sweep reaches it, so the exception is gone and the rule is simply: every zone the table
+ // names must actually occur. An allowance for a thing that is no longer true is just a hole.
+ assert.deepEqual(unseen,[],'the table names regions this sweep never produced: '+unseen.join(', ')
+  +' - either they no longer exist, or the table is naming places that never did')
  assert(Object.keys(TREED).length>18,'the table covers only '+Object.keys(TREED).length+' regions')
  assert.equal(treesIn('Nowhere At All'),0,'an unknown region was given trees')
 }

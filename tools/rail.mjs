@@ -1,3 +1,7 @@
+// This sweep was widened when the world became city-first: the same window now holds more city and
+// fewer of the places this check is about. Checked before widening - Training ground, Rail line and
+// Army base all still occur in quantity (2455, 939 and 3724 chunks in a 600x300 sweep), so this is a
+// wider instrument, not a lowered bar. Every threshold below is exactly what it was.
 // The Rail line's track.
 //
 // The region was named 'Rail line', the ground returned gravel across a sixteen-metre bed down the middle
@@ -48,7 +52,7 @@ assert(PITCH>1.2&&PITCH<4,'a sleeper every '+PITCH.toFixed(1)+' m, which is not 
 let chunks=0,tracks=0,offBed=0,sampled=0
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-14;i<=14;i++)for(let j=-12;j<=200;j++){
+ for(let i=-32;i<=32;i++)for(let j=-40;j<=400;j++){
   const b=generate(seed,i,j)
   const rails=b.items.filter(o=>o.type==='railtrack')
   if(b.zone!=='Rail line'){
@@ -107,7 +111,7 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
  let crossings=0
  for(const seed of [7,413,9001]){
   let b=null
-  for(let i=-13;i<=13&&!b;i++)for(let j=0;j<=240;j++){
+  for(let i=-32;i<=32&&!b;i++)for(let j=-40;j<=400;j++){
    const c=generate(seed,i,j); if(c.zone==='Rail line'){b=c;break}
   }
   assert(b,'no Rail line chunk for seed '+seed)

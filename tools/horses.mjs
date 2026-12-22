@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
@@ -20,7 +25,7 @@ const draw=(b,n,t)=>{
  return out
 }
 let town=0,checked=0,tied=0,rails=0
-for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+for(let j=0;j<=430;j++)for(let i=-30;i<=30;i++){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B)
  if(!b||b.zone!=='Western town')continue
  town++
@@ -60,7 +65,7 @@ assert(rails>checked,'only '+rails+' rails over '+checked+' chunks')
 assert(tied>checked*.7,'only '+tied+' of '+checked+' chunks had a horse tied up')
 // Nowhere else: a horse at a canal mooring is a different game.
 for(const z of ['Fields','Downtown','Snow village','Canal town']){
- for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(let i=-30;i<=30;i++)for(let j=0;j<=430;j++){
   w.stream(i*B,j*B,0); const c=w.at(i*B,j*B); if(!c||c.zone!==z)continue
   assert.equal(draw(c,mix(413,i,j),6.2).filter(k=>COATS.includes(k.c)&&k.w===.52).length,0,'horses in '+z)
   i=99;break

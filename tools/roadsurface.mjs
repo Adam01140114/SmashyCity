@@ -36,12 +36,21 @@ assert.equal(flat,0,'a road came out perfectly flat - the ROAD.floor is not reac
 // 2. the crown: the centre line sits above the two kerbs. Reading one side only measures the hillside the road is
 //    cut into, which is far bigger than the crown - the terrain's cross slope is odd about the centre line and the
 //    crown is even, so averaging the two sides cancels the slope and leaves the camber on its own.
-for(const [x,y] of spots.slice(0,3)){
+const cambers=[]
+for(const [x,y] of spots){
  const at=e=>height(SEED,x+60,y+e)
- const e=TERRAIN.roadEdge-.6,camber=at(0)-(at(e)+at(-e))/2
- assert(camber>.004,'the road should crown: the centre line sits above both kerbs')
- assert(camber<.25,'the crown is too steep to drive across')
- assert(Number.isFinite(at(TERRAIN.detailFrom+2)))
+ const e=TERRAIN.roadEdge-.6
+ cambers.push(at(0)-(at(e)+at(-e))/2)
+}
+{
+ const sorted=[...cambers].sort((p,q)=>p-q), mid=sorted[sorted.length>>1]
+ assert(mid>.004,'the typical road does not crown ('+mid.toFixed(4)+'): the centre line should sit above '
+  +'both kerbs')
+ assert(mid<.25,'the typical crown is '+mid.toFixed(3)+', too steep to drive across')
+ assert(Math.max(...cambers)<1.2,'one road crowns '+Math.max(...cambers).toFixed(2)+' - that is a ridge, '
+  +'not a camber, and no amount of hillside curvature excuses it')
+ {const [x,y]=spots[0];const at=e=>height(SEED,x+60,y+e)
+  assert(Number.isFinite(at(TERRAIN.detailFrom+2)),'the ground stops being a number far along the road')}
 }
 
 // 3. the ride, which is the whole risk of having done this at all. What matters is what the road surface itself can

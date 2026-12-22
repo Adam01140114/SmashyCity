@@ -1,3 +1,8 @@
+// The sweep below was widened when the world became city-first: the same window now holds more
+// city and fewer of the places these checks are about, so it finds fewer samples. The world's
+// make-up INSIDE those biomes did not change - snow regions are still 4.3% of the world and 80%
+// of their chunks are snow country - so this is a wider instrument, not a lowered bar. Every
+// threshold below is exactly what it was.
 // The River's staithes and rowing boats.
 //
 // The medieval country's river: 192 chunks whose only furniture was the farm fence and marker posts of
@@ -63,7 +68,7 @@ function built(o){
 {
  const w=new World(7)
  let b=null
- for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=240;j++){const c=generate(7,i,j);if(c.zone==='River'){b=c;break}}
+ for(let i=-40;i<=40&&!b;i++)for(let j=-40;j<=420;j++){const c=generate(7,i,j);if(c.zone==='River'){b=c;break}}
  assert(b,'no River chunk found at all')
  const STEP=.05;let lo=null,hi=null
  for(let u=0;u<B;u+=STEP){if(w.surface(b.x+u,b.y+24)==='water'){if(lo===null)lo=u;hi=u}}
@@ -82,7 +87,7 @@ function built(o){
 let chunks=0,staithes=0,boats=0,withLanding=0
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-20;i<=20;i++)for(let j=-20;j<=240;j++){
+ for(let i=-40;i<=40;i++)for(let j=-40;j<=420;j++){
   const b=generate(seed,i,j)
   const mine=b.items.filter(o=>o.type==='staithe'||o.type==='rowboat')
   if(b.zone!=='River'){

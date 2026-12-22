@@ -2852,3 +2852,57 @@ a guard against thoughtless growth rather than a format limit, and raising it wi
 honest where raising it silently would not be.
 
 Mutation-tested seven ways, all caught. 101 checks pass.
+
+## Iteration 120 (Dec 22) - the city is the world now, and what that cost
+Stage A of PLAN-CITY-FIRST.md. Measured before and after, over 30,276 chunks:
+
+| | before | after |
+|---|---|---|
+| cities | 28% | **55.1%** |
+| countryside | 45% | 31.2% |
+| water | 27% | 13.7% |
+
+All 73 zones still appear. Three changes did it, and the measurement named each one:
+- **Open ocean was one region in THREE**, and a region is 18x18 chunks: a third of the world was sea,
+  more than every city district put together. One in eleven now.
+- **A distant region was city 2 times in 9.** Sixteen in twenty-three now - every other biome keeps a
+  share, so each still turns up about one region in twenty-three. Often enough to meet, rare enough to
+  be a change.
+- **Inside a CITY region only 41% of chunks were urban.** A third of the rotation was countryside, and
+  a dry lake bed in the middle of a city never made sense: three in four are the airport now.
+
+**And then the fallout, which is the part worth writing down.** A world change of this size breaks
+things that quietly depended on the old shape, and telling a real break from a sampling artefact took
+the whole iteration:
+
+- **Eight checks swept a fixed window** and found fewer of their subject. Each was verified first -
+  every zone they scan still occurs in quantity - then the instrument was widened with every threshold
+  untouched.
+- **A blanket substitution was a mistake.** Widening every narrow sweep at once also widened
+  `hills.mjs`, whose window SIZE is part of its assertion (12 bridge spans, which became 36). Reverted.
+  A find-and-replace across checks is not a safe operation.
+- **Glasswater Falls broke, and the fix was not the one I reached for.** Thinning the ocean left the
+  waterfall ending 16 m above the road. Which ocean frequencies broke it was chaotic - 1-in-5 and
+  1-in-11 did, 1-in-3, 4, 6 and 7 did not - so choosing one that passed would have been fitting noise.
+  The real fault was the landmark only READING the ground under it. `terrain.js` guarantees its foot
+  now, which is what let the ocean number be chosen for the world rather than for the landmark.
+- **The bay spacing went back.** Moving the bay from every ninth column to every seventeenth put a
+  cliff under the Snowcap Divide road - its steepest grade went from 0.24 to 4.0. Bisecting the four
+  changes found it. It was the smallest by value and the only one coupled to a hand-placed route.
+  Reverting it also **improved** the composition, which is a useful reminder that the levers interact.
+- **Two checks were too brittle to survive honest change**: the road camber read the first three roads
+  it found (now a convex hillside, which a two-sided average cannot cancel - it reads the typical road
+  across all of them now), and the canopy check took the first tree it stumbled on (a 5 m sapling
+  instead of a 50 m pine - it takes the tallest now, which is also the worst case for what it tests).
+- **One real find.** Lupine Valley plants 11.5 trees a chunk and was missing from the distant-horizon
+  table entirely, so it read as bare ground until you arrived. Found only because the sweep widened.
+
+**Also fixed, from Robert**: "i still cant shoot down a plan even in version 218". He meant the police
+helicopter, and the aim was no longer the problem - **a shot reached 34 metres**. The helicopter's own
+gun reaches 115. It could shoot him from more than three times the distance he could shoot back. Air
+range is 110 m now, chosen against its gun so you can fight back at roughly the range you are being
+shot at while it keeps the edge; ground range is untouched at 34 m, since every fight on foot is
+balanced around it. An aircraft is also sized by its LENGTH now - a plane's width is 1.9 m, which is
+its fuselage, not its wingspan.
+
+102 checks pass.

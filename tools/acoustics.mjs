@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {car,garage,autos} from '../city/physics.js'
 import {engine,passing,scene} from '../city/acoustics.js'
@@ -52,7 +57,7 @@ console.log('Garage voices, passing pitch, pan, cover and district transitions p
  assert(/air\[zone\]\|\|country\(zone\)/.test(live),'the country fallback is not wired in, or the table no longer wins')
 
  const seen=new Map()
- for(const seed of [7,1,413])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+ for(const seed of [7,1,413])for(let i=-34;i<=34;i++)for(let j=-18;j<=400;j++){
   const b=generate(seed,i,j);seen.set(b.zone,(seen.get(b.zone)||0)+1)}
  let chunks=0,silent=[]
  for(const [z,n] of seen){

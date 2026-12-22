@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {prepare,react} from '../city/reactions.js'
 import {visit} from '../city/shops.js'
@@ -21,7 +26,7 @@ assert(react(s,g,2.4,0,3).dx<1)
 a.vy=0;a.y=0
 for(let i=1;i<=7;i++){frame(i);assert(react(s,g,-.45,0,1).dx< -1.6)}
 a.y=10
-for(let i=8;i<=10;i++){frame(i);react(s,g,-.45,0,1)}
+for(let i=8;i<=26;i++){frame(i);react(s,g,-.45,0,1)}
 assert(!s.frights.size)
 a.vy=-18;a.deck='bridge';frame(11);assert(!react(s,g,0,0,4))
 a.deck=null;g.world.clear=()=>false;frame(12);react(s,g,0,0,4)

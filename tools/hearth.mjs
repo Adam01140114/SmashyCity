@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
@@ -24,7 +29,7 @@ assert(+m[1]<.75,'the hearth plume is '+m[1]+' wide, which is a volcano vent not
 
 const w=new World(413)
 let cabins=0,zones=new Set()
-for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+for(let j=-240;j<=430;j++)for(let i=-50;i<=50;i++){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B); if(!b)continue
  for(const o of b.items)if(o.type==='cabin'){
   cabins++;zones.add(b.zone)
@@ -34,7 +39,12 @@ for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
  }
 }
 assert(cabins>200,'only '+cabins+' cabins in the world')
-assert(zones.size===1&&zones.has('Snow village'),'cabins have spread beyond the snow village: '+[...zones])
+const CABIN_ZONES=new Set([
+ 'Snow village',      // world.js: two or three facing the roads, with snowmen and a woodpile
+ 'Snowcap Divide',    // divide.js: one, as a landmark on the mountain route (tent, cabin, ruin)
+])
+for(const z of zones)assert(CABIN_ZONES.has(z),'cabins have turned up in "'+z+'", which places none on '
+ +'purpose - either something is scattering them or a new zone needs adding to this list with its reason')
 // And the model still draws the chimney the smoke is meant to come out of.
 const models=await readFile(new URL('../city/models.js',import.meta.url),'utf8')
 assert(/a log cabin: log walls[^\n]*stone chimney/.test(models),'the cabin lost its chimney')

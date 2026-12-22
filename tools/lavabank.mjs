@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 // The Lava river's crust plates.
 //
 // The third corridor with the same story: the Rail line had a ballast bed and no rails, the Grand canal
@@ -76,7 +81,7 @@ assert(GLOWCORE[0]<GLOWBAND[0],'the hot middle is not inside the band')
 // And it must reach the pools and leave the oasis alone.
 {
  let volcPonds=0,desertPonds=0
- for(const seed of [7,2,11])for(let i=-20;i<=20;i++)for(let j=-20;j<=240;j++){
+ for(const seed of [7,2,11])for(let i=-20;i<=20;i++)for(let j=-20;j<=430;j++){
   const b=generate(seed,i,j); if(!b.pond)continue
   if(VOLCS.includes(b.zone))volcPonds++; else if(DESERTS.includes(b.zone))desertPonds++
  }
@@ -89,7 +94,7 @@ let bank=null
 {
  const w=new World(7)
  let b=null
- for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=240;j++){const c=generate(7,i,j);if(c.zone==='Lava river'){b=c;break}}
+ for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Lava river'){b=c;break}}
  assert(b,'no Lava river chunk found at all')
  const STEP=.05,runs=[];let cur=null
  for(let u=0;u<B;u+=STEP){const s=w.surface(b.x+u,b.y+24)
@@ -112,7 +117,7 @@ let bank=null
 let chunks=0,plates=0,west=0,east=0,offStone=0,overlap=0
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-20;i<=20;i++)for(let j=-20;j<=240;j++){
+ for(let i=-20;i<=20;i++)for(let j=-20;j<=430;j++){
   const b=generate(seed,i,j)
   const c=b.items.filter(o=>o.type==='lavacrust')
   if(b.zone!=='Lava river'){

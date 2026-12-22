@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 // The Tulip fields' beds.
 //
 // 45 chunks called 'Tulip fields' and not one tulip in them: the farm fence, the marker posts and the
@@ -38,7 +43,7 @@ let chunks=0,beds=0,offGrass=0
 const cols=new Map()
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-14;i<=14;i++)for(let j=-12;j<=200;j++){
+ for(let i=-32;i<=32;i++)for(let j=-12;j<=380;j++){
   const b=generate(seed,i,j)
   const bed=b.items.filter(o=>o.type==='tulipbed')
   if(b.zone!=='Tulip fields'){

@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 // The Frozen river's ice fishing huts.
 //
 // The last corridor with nothing on it, and the widest: twenty-four metres of ice, with the snow banks
@@ -53,7 +58,7 @@ import {iceFishingModel,ICE,CLEAR,HUT,HOLE} from '../city/icefishing.js'
 {
  const w=new World(7)
  let b=null
- for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=240;j++){const c=generate(7,i,j);if(c.zone==='Frozen river'){b=c;break}}
+ for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Frozen river'){b=c;break}}
  assert(b,'no Frozen river chunk found at all')
  const STEP=.05;let lo=null,hi=null
  for(let u=0;u<B;u+=STEP){if(w.surface(b.x+u,b.y+24)==='ice'){if(lo===null)lo=u;hi=u}}
@@ -76,7 +81,7 @@ import {iceFishingModel,ICE,CLEAR,HUT,HOLE} from '../city/icefishing.js'
 let chunks=0,huts=0,withHut=0
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-20;i<=20;i++)for(let j=-20;j<=240;j++){
+ for(let i=-20;i<=20;i++)for(let j=-20;j<=430;j++){
   const b=generate(seed,i,j)
   const mine=b.items.filter(o=>o.type==='icehut')
   if(b.zone!=='Frozen river'){

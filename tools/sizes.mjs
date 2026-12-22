@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 globalThis.window={THREE:{}}
 const {World,B}=await import('../city/world.js')
@@ -34,7 +39,7 @@ const {prop}=await import('../city/models.js')
 const LIMIT=3.6
 const w=new World(413)
 const seen=new Map()
-for(let j=0;j<=240;j+=3)for(let i=-13;i<=13;i++){
+for(let j=0;j<=430;j+=3)for(let i=-30;i<=30;i++){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B); if(!b)continue
  for(const o of b.items){
   if(seen.has(o.type)||!o.block)continue

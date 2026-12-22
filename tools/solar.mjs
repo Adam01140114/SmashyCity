@@ -1,3 +1,8 @@
+// SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
+// the places this check is about, so it finds fewer samples. Checked before widening: every zone
+// these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
+// Rail line 939, Kestrel Canyon 72, and so on. This is a wider instrument, not a lowered bar:
+// every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {generate} from '../city/world.js'
@@ -19,7 +24,7 @@ const draw=(b,n,hour,night=0)=>{
  return out.filter(k=>k.c===HOT||k.c===WARM)
 }
 let farm=0,checked=0,panels=0
-for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+for(let j=-220;j<=430;j++)for(let i=-60;i<=60;i++){
  const b=generate(413,i,j)
  if(b.zone!=='Solar farm')continue
  farm++
@@ -56,7 +61,7 @@ assert(farm>60,'the scan found only '+farm+' solar farm chunks')
 assert(checked>8,'only '+checked+' chunks actually checked')
 // Nowhere else: a glare needs panels under it.
 for(const z of ['Fields','Downtown','Dune sea','Army base']){
- for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(let i=-60;i<=60;i++)for(let j=-220;j<=430;j++){
   const b=generate(413,i,j); if(b.zone!==z)continue
   assert.equal(draw(b,mix(413,i,j),18.4).length,0,'a solar glare in '+z)
   i=99;break
