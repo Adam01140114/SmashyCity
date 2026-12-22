@@ -742,3 +742,21 @@ Items only: the ground already carries its own slope shading in the vertex colou
 Gated on WebGL2, where derivatives are core.
 
 Cost: nothing measurable. 16.7 ms median at 90 mph, p95 26.5 - the same as before it went in.
+
+## Iteration 38 (Dec 21) - 678 poles that cast no shadow, and a filmic curve that was wrong
+Two things, one kept and one thrown away.
+
+**Kept.** Adding `linepole` to `UP` last night was a mistake: `UP` has exactly one use in the whole file, and it
+is the list the shadow caster skips, for things standing on a deck or a bridge that must not drop a shadow on the
+ground far below. A telegraph pole stands on the ground. So all 678 of them cast nothing. Removed, and the long
+golden-hour shadows now fall across the road where the line crosses it.
+
+**Thrown away.** ACES filmic tonemapping, the standard "make it look rendered" move. A/B'd at one spot in The
+Heights, same frame, curve on and off - and it is plainly worse. The greens went pale and yellow, the red car
+washed to light orange, the amber building lost its richness, the mountains flattened. The reason is simple once
+seen: a filmic curve exists to roll off highlights that go past white, and this palette has none. Nothing here is
+HDR. All the curve can do to flat colours authored to be punchy is desaturate them.
+
+Worth recording as a general one, because it will come up again: **a technique that makes a realistic renderer
+look better can make a stylised one look worse, and the only way to know is to put the two frames side by side.**
+The comment left in `third.js` says not to add it again without doing that.
