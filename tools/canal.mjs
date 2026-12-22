@@ -65,10 +65,17 @@ for(const seed of seeds){
  for(let i=-14;i<=14;i++)for(let j=-12;j<=200;j++){
   const b=generate(seed,i,j)
   const mine=b.items.filter(o=>o.type==='mooring'||o.type==='barge')
-  if(b.zone!=='Grand canal'){
-   assert.equal(mine.length,0,'canal furniture in '+b.zone+', which is not the canal')
+  // Two zones have a canal now: the Grand canal, which runs north-south down every ninth column, and
+  // the canal town, whose runs east-west under a footbridge. This rule was written as 'anywhere but the
+  // Grand canal' when that was the only one; what it always meant is 'only where there is a canal'.
+  if(b.zone!=='Grand canal'&&b.zone!=='Canal town'){
+   assert.equal(mine.length,0,'canal furniture in '+b.zone+', which has no canal in it')
    continue
   }
+  // Everything below is the GRAND canal's geometry - a north-south corridor measured by WATER, POSTS
+  // and BERTH. The canal town's runs east-west with its own numbers and is checked in its own block at
+  // the foot of this file, so it is walked past here rather than measured with the wrong ruler.
+  if(b.zone==='Canal town')continue
   chunks++
   const bol=mine.filter(o=>o.type==='mooring'),bar=mine.filter(o=>o.type==='barge')
   assert.equal(bol.length,POSTS.length*2,b.id+' has '+bol.length+' bollards, not '+POSTS.length*2+' - three a bank')
@@ -104,3 +111,77 @@ assert.equal(posts,chunks*POSTS.length*2,'some canal chunks lost their moorings'
 // canal reads as a marina.
 assert(boats>chunks*.2&&boats<chunks*.5,'boats are moored in '+boats+' of '+chunks+' chunks')
 console.log('canal: '+chunks+' canal chunks, '+posts+' moorings all on the towpath, '+boats+' boats tied up and afloat ('+probed+' hull probes on water) - ok')
+
+// ---------------------------------------------------------------------------------------------------
+// The canal TOWN, which is a different zone from the Grand canal and had nothing tied up in it: 64
+// chunks, 512 gable houses fronting straight onto the water, 64 footbridges over it, and not one boat.
+// A Dutch canal town is houses, a bridge and a line of boats moored in front of them.
+//
+// Its canal runs the other way from the Grand canal's - east-west along u, centred on v 24 - so the
+// same barge model has to lie both ways. The numbers below are absolute rather than imported, because a
+// check that reads the constant it asserts against passes whatever that constant becomes.
+{
+ const {canalModel}=await import('../city/canal.js')
+ const w3=new World(413)
+ let town=0,moor=0,boats=0,bridges=0
+ for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+  w3.stream(i*B,j*B,0); const b=w3.at(i*B,j*B); if(!b||b.zone!=='Canal town')continue
+  town++
+  const fb=b.items.filter(o=>o.type==='footbridge')
+  assert.equal(fb.length,1,'a canal town chunk with '+fb.length+' bridges at '+b.id)
+  bridges++
+  for(const o of b.items){
+   if(o.type==='mooring'){
+    moor++
+    // On the BANK, not in the water: a bollard you cannot reach is a bollard in the canal.
+    const off=Math.abs(o.y-(b.y+24))
+    assert(off>2.6&&off<5,'a mooring '+off.toFixed(1)+' m off the canal centre at '+b.id)
+    // Clear of the bridge, same as the boats. The first version of this block checked only the boats,
+    // and a mutation that moved a post to u 24 walked straight through it.
+    assert(Math.abs(o.x-(b.x+24))>4,'a mooring under the footbridge at '+b.id)
+   }
+   if(o.type==='barge'){
+    boats++
+    // Clear of the bridge. A boat moored under it is both wrong and sitting where the water stops.
+    assert(Math.abs(o.x-(b.x+24))>6,'a boat moored under the footbridge at '+b.id)
+    // Alongside, not across: the hull has to lie ALONG the water or it is a dam.
+    assert(o.along===1,'a town boat drawn across its own canal at '+b.id)
+    assert(o.w>o.l,'a town boat '+o.w+' x '+o.l+', which is lying across the canal')
+    // and in the water, not up the quay
+    const off=Math.abs(o.y-(b.y+24))
+    assert(off<2.6,'a boat '+off.toFixed(1)+' m off the centre line, which is up on the bank at '+b.id)
+   }
+  }
+ }
+ assert(town>40,'the scan found only '+town+' canal town chunks')
+ assert(moor>town*4,'only '+moor+' moorings over '+town+' chunks')
+ assert(boats>town*.4,'only '+boats+' boats over '+town+' chunks of canal town')
+ // The model must lie both ways from one source, or the two canals drift apart.
+ const span=along=>{const r=[];canalModel({box:(x,y,z,ww,l)=>r.push({x,y,ww,l}),poly:()=>{}},{type:'barge',style:0,face:0,along})
+  return [Math.max(...r.map(k=>Math.abs(k.x)+k.ww/2)),Math.max(...r.map(k=>Math.abs(k.y)+k.l/2))]}
+ // The item's BOX and the model's GEOMETRY are two separate statements of one size, and nothing was
+ // comparing them: dropping `small` from the item left a 7 m collision box with a 13 m boat drawn
+ // inside it, and every check still passed. You would have driven straight through half a hull.
+ for(const [seed2,zone] of [[413,'Grand canal'],[413,'Canal town']]){
+  const w4=new World(seed2)
+  let n=0
+  for(let j=0;j<=240&&n<6;j++)for(let i=-13;i<=13;i++){
+   w4.stream(i*B,j*B,0); const b=w4.at(i*B,j*B); if(!b||b.zone!==zone)continue
+   for(const o of b.items){
+    if(o.type!=='barge')continue
+    n++
+    const rec=[];canalModel({box:(x,y,z,ww,l)=>rec.push({x,y,ww,l}),poly:()=>{}},o)
+    const dx=Math.max(...rec.map(k=>Math.abs(k.x)+k.ww/2))*2
+    const dy=Math.max(...rec.map(k=>Math.abs(k.y)+k.l/2))*2
+    assert(Math.abs(dx-o.w)<1.2,zone+': a boat drawn '+dx.toFixed(1)+' m across in a box '+o.w+' m across')
+    assert(Math.abs(dy-o.l)<1.2,zone+': a boat drawn '+dy.toFixed(1)+' m long in a box '+o.l+' m long')
+   }
+  }
+  assert(n>0,'no boats found in '+zone+' to measure')
+ }
+ const [ax,ay]=span(0),[bx,by]=span(1)
+ assert(ay>ax*3,'the Grand canal barge is not long in y')
+ assert(bx>by*3,'the town barge is not long in x, so `along` does nothing')
+ assert(Math.abs(ay-bx)<.01&&Math.abs(ax-by)<.01,'the two orientations are not the same boat')
+ console.log('canal town: '+town+' chunks, '+bridges+' bridges, '+moor+' moorings, '+boats+' boats moored alongside - ok')
+}

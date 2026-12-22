@@ -2058,3 +2058,35 @@ would produce poles - removing the `clear()` guard, which drives 128 poles throu
 canal houses.
 
 Three things measured, nothing shipped to the world this iteration. 80 checks pass.
+
+## Iteration 92 (Dec 22) - boats in the canal town, and three checks that caught me
+Last iteration's census turned up Canal town as a town with no power, and the answer was that it is
+correct. Looking at it again for a different reason found the real gap: **64 chunks, 512 gable houses
+fronting onto the water, 64 footbridges over it - and not one boat.** The Grand canal has 156 moorings
+and its narrowboats; the town that is named for canals had nothing tied up in it. A Dutch canal town is
+houses, a bridge and a line of boats in front of them; take the boats away and it is a street with a
+ditch down it.
+
+448 moorings and 30 boats now. Its canal runs east-west, the other way from the Grand canal's, so the
+same barge model lies both ways off one `along` flag rather than a second copy.
+
+**Three checks caught things I would otherwise have shipped:**
+1. `tools/verge.mjs` - *a willowrow is standing inside a mooring*. The Grand canal's corridor is its own
+   and nothing else is in it, so its moorings go down unconditionally. The town's banks already carry
+   what the verge planted. Both the moorings and the boat check before they place now.
+2. `tools/canal.mjs`'s own new block - **every one of the 64 boats was being refused** and I had not
+   noticed, because a 13.2 m narrowboat does not fit this canal: the usable water is ~34 m with a willow
+   column at u 15 and the bridge at u 24 across it, so the longest clear gap is under ten metres. It
+   moors a 7 m cruiser now, which is the right boat for a town anyway.
+3. A check I wrote this iteration because a mutation walked through: **nothing compared what the model
+   DRAWS against the box the item CLAIMS.** Dropping the `small` flag left a 7 m collision box with a
+   13 m boat drawn inside it and every existing check passed - you would have driven through half a
+   hull. It also caught a real flaw in the shipped model: five portholes at a fixed 1.5 m spacing span
+   six metres, which hangs .77 m off each end of a 7 m boat. Spaced off the cabin's own length now.
+
+And two old assertions had to be widened honestly rather than deleted: 'canal furniture anywhere but the
+Grand canal' was written when that was the only canal, and the Grand canal's geometry checks were
+measuring the town with the wrong ruler.
+
+80 checks, 92 s. Confirmed by eye: stepped gables, the canal between them, a red boat alongside with its
+cream gunwale band, bollards on the quay, the footbridge beyond.
