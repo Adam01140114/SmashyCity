@@ -1062,3 +1062,27 @@ The only thing that settled it was an A/B with the layer switched off, and then 
 Day is provably untouched - at noon the layer reports `visible:false, opacity:0`. 16.6 ms median driving the
 river at night, p95 22.6. Three mutations caught, including the unbound accessor and the glow sinking back
 under the ground.
+
+## Iteration 51 (Dec 22) - the lava fields' pools, and a colour bug worth the name
+The emissive layer from last iteration was built for the Lava river's 24 chunks. The lava *fields* are 342, and
+ground.js paints a pool in 162 of them: concentric circles at the middle of the chunk, crust at 10.5 m, lava at
+9, hotter at 6, white hot at 3 - and world.js independently keeps the rocks twelve metres clear of the same
+spot. The position is written down twice and guessed nowhere, which is exactly what last iteration said the fix
+needed. The rings go straight into the emissive layer.
+
+`pond` is also set on the desert chunk that holds the oasis. An oasis glowing orange after dark would have been
+memorable; the glow checks the country, and the check asserts both that it reaches 100+ lava pools and that it
+sees oasis ponds to skip.
+
+**The bug worth the name: additive layers stack, and clipping moves the colour.** Grading the rings hotter
+toward the middle - which is how the ground paints it - summed to **linear red 1.30**. Red clips at 1.0 while
+green keeps climbing, so the hottest part of a lava pool came out **yellow-green**. Nothing about any one of
+those three colours looks wrong; the fault only exists in the sum, and only where all three overlap.
+
+It took three goes because I kept reasoning about it instead of measuring the sum. Then I wrote the assertion -
+stacked linear red must stay under 1.0, and green must stay under .4 of red - and **it immediately failed on the
+colours I had just shipped**, which were still at 1.12 and only looked better because their green was low.
+Scaled to .95 and it is a clean orange disc with a brighter core.
+
+A check written after the fix caught the fix. Four mutations caught, including the oasis glowing and the rings
+stacking past the clip.

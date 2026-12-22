@@ -13,7 +13,7 @@
 //
 // The slabs do not block. The hazard rail already stands between the road and the bank; a wall of rock
 // along a river you are meant to look at would just stop you looking.
-import {B} from './world.js'
+import {B,VOLCS} from './world.js'
 
 export const LAVA=[15,33]        // the flow, as surface() draws it (measured: stone banks 6.6..15, 33..41.45)
 export const VERGE=6.6           // the road, at every edge of the chunk - across the chunk AND along it
@@ -96,5 +96,32 @@ export function lavaGlow(lights,b,gnd){
   lights.ox=b.x+(LAVA[0]+LAVA[1])/2;lights.oy=mid;lights.oz=gnd(lights.ox,mid);lights.pose(0)
   lights.box(0,0,HOVER,GLOWBAND[0],c-a,.02,GLOWBAND[1])
   lights.box(0,0,HOVER+.03,GLOWCORE[0],c-a,.02,GLOWCORE[1])
+ }
+}
+
+// The lava fields' pools
+// ---------------------------------------------------------------------------------------------------
+// The same idea as the river, and far more of it: ground.js paints a pool in 162 of the Lava fields
+// chunks - concentric circles at the middle of the chunk, crust at 10.5 m, lava at 9, hotter at 6, white
+// hot at 3 - and world.js keeps the rocks twelve metres clear of it. The position is exact and written
+// down in two places, so there is nothing to guess: the rings go straight into the emissive layer.
+//
+// Only the volcanic ones. `pond` is also set on the desert chunk that holds the oasis, and an oasis
+// glowing orange after dark would be a memorable bug.
+export const POOL=[[9,'#854419'],[6,'#973007'],[3,'#ab2603']]
+const FAN=14
+
+export function poolGlow(lights,b,gnd){
+ if(!b.pond||!VOLCS.includes(b.zone))return
+ const cx=b.x+24,cy=b.y+24
+ lights.ox=cx;lights.oy=cy;lights.oz=gnd(cx,cy);lights.pose(0)
+ for(let ring=0;ring<POOL.length;ring++){
+  const [rad,col]=POOL[ring],z=HOVER+ring*.03
+  for(let k=0;k<FAN;k++){
+   const a=k/FAN*Math.PI*2,c=(k+1)/FAN*Math.PI*2
+   // a fan of quads from the middle; the repeated centre point makes the second triangle zero-area,
+   // which costs nothing and saves carrying a triangle helper this file would use once.
+   lights.poly(col,0,0,z,Math.cos(a)*rad,Math.sin(a)*rad,z,Math.cos(c)*rad,Math.sin(c)*rad,z,0,0,z)
+  }
  }
 }

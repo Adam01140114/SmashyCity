@@ -13,7 +13,8 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {LAVA,VERGE,PLATES,EDGE,SPAN,LIFT,HOVER,GLOWBAND,GLOWCORE} from '../city/lavabank.js'
+import {LAVA,VERGE,PLATES,EDGE,SPAN,LIFT,HOVER,GLOWBAND,GLOWCORE,POOL} from '../city/lavabank.js'
+import {VOLCS,DESERTS} from '../city/world.js'
 
 // No name this file draws may be one the rest of the city already uses: every prop model sits in one
 // dispatch chain, so a shared name means one quietly replaces the other. 'fence' did it to the orchards.
@@ -51,6 +52,37 @@ assert(HOVER>.15,'the glow at '+HOVER+' m will be swallowed by the ground mesh a
 assert(HOVER<.6,'the glow at '+HOVER+' m hovers over the flow instead of lying on it')
 assert(GLOWBAND[0]<=LAVA[1]-LAVA[0],'the glow band is wider than the flow, so it spills onto the banks')
 assert(GLOWCORE[0]<GLOWBAND[0],'the hot middle is not inside the band')
+
+// The lava fields' pools, which ground.js paints as circles at the middle of the chunk: crust at 10.5 m,
+// lava at 9, hotter at 6, white hot at 3.
+{
+ const lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4)
+ const hex=h=>[1,3,5].map(i=>lin(parseInt(h.slice(i,i+2),16)/255))
+ for(let k=1;k<POOL.length;k++)assert(POOL[k][0]<POOL[k-1][0],'the pool rings are not drawn largest first')
+ assert(POOL[0][0]<=9,'the outermost glow ring at '+POOL[0][0]+' m spills past the lava the ground paints at 9 m')
+ // The rings are ADDITIVE and they stack, so the middle of the pool gets all of them at once. Grading
+ // them hotter inward summed to linear red 1.30: red clips at 1.0 while green keeps climbing, so the
+ // hottest part of a lava pool came out yellow-green. Nothing about each colour on its own showed it.
+ const tot=POOL.reduce((a,[,h])=>{const c=hex(h);return [a[0]+c[0],a[1]+c[1],a[2]+c[2]]},[0,0,0])
+ assert(tot[0]<=1,'the pool rings stack to linear red '+tot[0].toFixed(2)+', which clips and drifts the hue')
+ assert(tot[1]/tot[0]<.4,'the stacked rings are '+(tot[1]/tot[0]).toFixed(2)+' green to red, which reads yellow not molten')
+ const src2=await readFile(new URL('../city/lavabank.js',import.meta.url),'utf8')
+ // `pond` is also set on the desert chunk holding the oasis. An oasis glowing orange would be memorable.
+ assert(/VOLCS\.includes\(b\.zone\)/.test(src2),'the pool glow no longer checks the country, so the oasis glows')
+ const third2=await readFile(new URL('../city/third.js',import.meta.url),'utf8')
+ assert(/poolGlow\(lights,b,\(x,y\)=>this\.gnd\(x,y\)\)/.test(third2),'the pool glow is not wired in, or its accessor is unbound')
+}
+
+// And it must reach the pools and leave the oasis alone.
+{
+ let volcPonds=0,desertPonds=0
+ for(const seed of [7,2,11])for(let i=-20;i<=20;i++)for(let j=-20;j<=240;j++){
+  const b=generate(seed,i,j); if(!b.pond)continue
+  if(VOLCS.includes(b.zone))volcPonds++; else if(DESERTS.includes(b.zone))desertPonds++
+ }
+ assert(volcPonds>100,'only '+volcPonds+' lava pools were found, so the glow is barely tested')
+ assert(desertPonds>0,'no oasis ponds were seen, so the rule that skips them is untested')
+}
 
 // Where the ground actually puts the flow and its banks, measured rather than trusted.
 let bank=null
