@@ -71,9 +71,10 @@ export const HANDLING={
  buggy:{limit:4.4,slide:.75,turn:1.15,sway:1.5,dirt:1.35},muscle:{limit:4.6,slide:.52},hypercar:{limit:7.6,slide:.42},
  'gold edition':{limit:7.2,slide:.48}}
 const handling=p=>HANDLING[p.label?.toLowerCase()]||HANDLING[p.kind]||{}
-// Seconds to empty the turbo bar flat out, and seconds to fill it from empty. The gap between them
-// is the whole feel of it: a short burst you have to earn back.
-export const TURBO_DRAIN=4.2, TURBO_FILL=14
+// Seconds to empty the turbo bar flat out, and seconds to fill it from empty - Robert's numbers: ten
+// seconds of boost, twenty to earn it back. The gap between them is the whole feel of it. The bar is
+// shown as 0-10, which is why the drain is ten: one second of holding it is one off the gauge.
+export const TURBO_DRAIN=10, TURBO_FILL=20
 export function car(id,who,model,x,y,a=0,v=0,paint){
  const p=autos[model],r=p.w*.49
  return {id,who,model,p,x,y,a,v,r,ext:p.l*.5-r,paint:paint||p.paint,vx:v*Math.sin(a),vy:v*Math.cos(a),z:0,vz:0,

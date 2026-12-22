@@ -1112,7 +1112,8 @@ function control(i,split,pi=i){
  // (get in and out: E (Enter for player 2), or the top face button - triangle, Y, or X on a Nintendo controller)
  const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(3)>.5
  if(pad&&(pad.buttons.some(b=>b.pressed)||pad.axes.some(v=>Math.abs(v)>.45)))lastUsed[pi]='pad'
- let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire)
+ // (a held click is the turbo once you are in a car, so it does not also shoot there)
+ let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire&&walking)
  if(walking){
   // on foot, behind your shoulder: the mouse (or the right stick) turns your head and aims; WASD (the left stick)
   // moves you the way you face, strafing sideways; the second player on the keyboard turns with left and right
@@ -1159,7 +1160,12 @@ function control(i,split,pi=i){
  // TURBO: forward held hard while you are driving, which is how Robert asked for it - and B / Circle
  // as well, because on a pad the trigger is already pinned for ordinary driving and a boost you
  // cannot choose is not a boost. The bar itself decides whether anything happens; this only asks.
- const boost=(holding?btn(1)>.5:throttle>.82||btn(1)>.5)
+ // TURBO: held click, or B / Circle / A on the pad. NOT the throttle - Robert asked for it off the
+ // forward button, and he was right: a boost you cannot help triggering is not a boost.
+ //
+ // Click is the shoot button on foot, so it only means turbo when you are DRIVING; Q still shoots from
+ // a car, and so does RB. One button cannot do both at once and driving is what a turbo is for.
+ const boost=(i===0&&mouse.fire&&!walking)||btn(1)>.5
  return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,boost,aim:null}
 }
 // ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
@@ -1208,7 +1214,7 @@ function viewKey(pi){
 function boostKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
  if(pad&&lastUsed[pi]==='pad')return {ps:'\u25cb',nin:'A',xbox:'B'}[padKind(pad.id)]
- return local===0?'W':'Up'
+ return local===0?'click':'Up'
 }
 function fireKey(pi){
  const local=net.role==='guest'?0:pi,pad=pads[local]
@@ -1395,6 +1401,7 @@ function phud(el,q,v){
  else if(show){
   const i=bar.firstChild,k=clamp(b.turbo,0,1)
   i.style.transform='scaleX('+k.toFixed(3)+')'
+  bar.dataset.n=(k*10).toFixed(k>.995||k<.005?0:1)
   // blue-white while it is firing, so you can see it going; cyan when there is some; red when spent
   i.style.background=b.boost>.08?'#eaf7ff':k<.2?'#ff5a45':k<.45?'#ffb62d':'#49e0ff'
   bar.classList.toggle('full',k>.999)

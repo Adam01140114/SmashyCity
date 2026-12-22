@@ -128,7 +128,7 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 .phud span{width:9em;height:.5em;background:#455066;border-radius:.3em;overflow:hidden}.phud span i{display:block;height:100%;transform-origin:left;background:#52eda2}
 .phud small{color:#fff;background:#1b283ee0;padding:.2em .6em;border-radius:.5em;font-size:.8em;white-space:nowrap}.phud small:empty{display:none}
 .phud u{display:block;position:relative;width:9em;height:.95em;background:#3a4357;border:.12em solid #1b2638;border-radius:.5em;overflow:hidden;text-decoration:none;transition:opacity .4s}.phud u[hidden]{display:none}.phud u i{display:block;height:100%;transform-origin:left;background:#ffd23a}
-.phud u.turbo::after{content:'TURBO'}
+.phud u.turbo::after{content:'TURBO ' attr(data-n)}
 .phud u::after{content:'STAMINA';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 .62em/1 Mont,Arial,sans-serif;letter-spacing:.12em;color:#1b2638}.phud u.full{opacity:.55}
 .phud em{display:block;width:9em;height:.45em;background:#fe6351;border-radius:.3em;transform-origin:left}
 .phud.solo b,.phud.solo span{display:none}

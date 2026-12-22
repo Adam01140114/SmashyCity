@@ -34,7 +34,10 @@ if(b.turbo<.3||b.turbo>.7)fail('half way through the drain the bar reads '+b.tur
 // --- it fills back, slower ------------------------------------------------------------------------
 run(a,{...FLAT,boost:false},TURBO_FILL*.5)
 if(a.turbo<.3||a.turbo>.7)fail('half way through the refill the bar reads '+a.turbo.toFixed(2))
-if(!(TURBO_FILL>TURBO_DRAIN*2))fail('the bar fills nearly as fast as it empties: there is nothing to spend')
+if(!(TURBO_FILL>TURBO_DRAIN*1.5))fail('the bar fills in '+TURBO_FILL+'s and empties in '+TURBO_DRAIN
+ +'s: earning it back has to cost more than spending it')
+if(TURBO_DRAIN!==10||TURBO_FILL!==20)fail('the timings are '+TURBO_DRAIN+'s and '+TURBO_FILL+'s; Robert '
+ +'asked for ten seconds of boost and twenty to refill, and the gauge reads 0-10 off the drain')
 
 // --- and it ACTUALLY makes the car faster ---------------------------------------------------------
 const plain=car(3,'player','sedan',0,0,0,20),fast=car(4,'player','sedan',0,0,0,20)
@@ -58,8 +61,19 @@ if(fumes.boost>.3)fail('the turbo re-lights on '+(fumes.turbo*100).toFixed(0)+'%
 import {readFileSync} from 'fs'
 if(!/boost:!!c\.boost/.test(readFileSync('city/game.js','utf8')))
  fail('game.js drops `boost` from the command whitelist, so the turbo is wired up and never fires')
-if(!/const boost=/.test(readFileSync('city/main.js','utf8')))
- fail('nothing in main.js ever asks for boost')
+const mainSrc=readFileSync('city/main.js','utf8')
+if(!/const boost=/.test(mainSrc))fail('nothing in main.js ever asks for boost')
+// It is NOT the throttle any more. A boost you cannot help triggering is not a boost, and holding
+// forward is how you drive.
+if(/const boost=[^\n]*throttle/.test(mainSrc))
+ fail('the turbo is back on the throttle, so it fires every time you accelerate')
+if(!/const boost=[^\n]*mouse\.fire&&!walking/.test(mainSrc))
+ fail('a held click does not work the turbo while driving')
+if(!/const boost=[^\n]*btn\(1\)/.test(mainSrc))
+ fail('the pad has no turbo button')
+// and a held click must not shoot from a car, or one button does two things at once
+if(!/let fire=[^\n]*mouse\.fire&&walking/.test(mainSrc))
+ fail('a held click still shoots while driving, so it boosts and fires at the same time')
 
 console.log('turbo: '+checked+' models all start full · empties in '+TURBO_DRAIN+'s, fills in '+TURBO_FILL
  +'s · 3.2 s of boost is worth +'+gain.toFixed(1)+' m/s ('+(gain*2.237).toFixed(0)+' mph) · dead at a '

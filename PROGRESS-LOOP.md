@@ -2595,3 +2595,22 @@ are real, and the "parts disappear" is the rebuild: the ground mesh only covers 
 panning past its edge shows nothing until the next rebuild snaps it in.
 
 96 checks pass.
+
+## Iteration 112 (Dec 22) - the turbo on its own button, and Robert's numbers
+**Off the throttle.** Robert: "instead of making turbo button be the forward button, lets instead make
+it the the 'b' button on controller or clicking and holding on computer". He is right - a boost you
+cannot help triggering is not a boost, it is just the top speed.
+
+Held CLICK on a computer, B / Circle / A on a pad. Click is the shoot button on foot, so it only means
+turbo while you are DRIVING, and a held click no longer shoots from a car - one button cannot do two
+things at once, and a turbo is a driving thing. Q still shoots from a car, and so does RB.
+
+**His numbers.** Ten seconds of boost from full, twenty to earn it back. The gauge is drawn as what he
+described - it reads `TURBO 10` and counts down one a second, so the bar and the clock are the same
+thing. The drain being ten seconds is why: one second of holding it is one off the gauge.
+
+Seen running: holding forward for 3.5 s left the gauge at 10 and boost at 0 - it really is off the
+throttle - and then four seconds of held click took it 10 -> 6.0 at 91 mph with the flames out the
+back. Mutation-tested five ways, all caught.
+
+96 checks pass.
