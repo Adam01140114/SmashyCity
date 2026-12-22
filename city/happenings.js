@@ -1,5 +1,5 @@
 import {mix,tutorial,skyX} from './region.js'
-import {VOLCS,DESERTS,CANDIES} from './world.js'
+import {VOLCS,DESERTS,CANDIES,SNOWS} from './world.js'
 import {skyHeight} from './skyway.js'
 
 // Both drivers and the 3D view use the simulation clock, even after a chunk streams back in.
@@ -23,7 +23,14 @@ const GUMMY=[0xd94452,0x4fae56,0xe9b63a,0x8c5ec4,0xe2763c]
 // which is how the first version put a dairy herd between the canal houses and the beach.
 const PASTURE=z=>z==='Polder farm'||z==='Windmills'
 const cattle=(b,n)=>b.rural&&PASTURE(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
-const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1&&!PASTURE(b.zone)
+// The snow is the second-biggest named country - 411 chunks over six zones - and 94 of its herds were the
+// same brown deer that run through the orchards. Reindeer read from their antlers alone, which is all that
+// matters at the speed you pass them, and they plod rather than run: a deer bolts from a car, a reindeer
+// does not care about one. Frozen river is left out - that zone has the ice huts and the fishing holes.
+const SNOWY=z=>SNOWS.includes(z)&&z!=='Frozen river'
+const reindeer=(b,n)=>b.rural&&SNOWY(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+const plod=(g,n)=>mod(g.t*.47+n%43,43)
+const herd=(b,n)=>b.rural&&!barren(b.zone)&&!SNOWY(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1&&!PASTURE(b.zone)
 const festival=(b,n,t)=>['square','patio'].includes(b.court?.kind)&&mod(t+n%115,115)<78
 const treasure=(g,b,n)=>n%47===3&&!tutorial(b.i,b.j)&&!b.rural&&!b.hw&&!b.hw2&&!b.lake&&!b.over&&!b.bw&&!b.mil&&!g.cards.has('gold'+b.id)&&g.world.surface(b.x+24,b.y+3)==='road'
 const wreck=g=>185+mix(g.seed,7,8)%118
@@ -159,6 +166,27 @@ export function eventArt(s,g,b,n,G){
    s.box(a,v+1.02,h+2.22,.3,.52,.3,0xe3c088)                  // the head
    for(const d of [-1,1])for(const k of [-1,1])
     s.box(a+d*.22,v+k*.58+d*k*.14*sway,h+.66,.14,.17,1.32,0xbf9a63)   // the legs
+  }
+ }else if(reindeer(b,n)){
+  // Four in a line, nose to tail, the way they actually move - the file is half the silhouette. Slower
+  // than the deer (.47 against 1). The antlers are two branched sweeps over the head and are most of what
+  // you see of one: without them this is a pale deer and the snow is back to having nothing of its own.
+  for(let i=0;i<4;i++){
+   const phase=plod(g,n)-i*1.3
+   if(phase<0||phase>9)continue
+   const a=x-1.6+i*.5,v=y-12+phase*2.6,sway=Math.sin(phase*7)
+   const h=G(g.seed,a,v)+.04*sway
+   s.box(a,v,h+.78,.58,1.38,.62,0x8d7f6e)
+   s.box(a,v+.62,h+1.16,.44,.5,.5,0x9b8d7a)
+   s.box(a,v+.84,h+1.3,.34,.52,.34,0xa89a85)
+   s.box(a,v+.72,h+1.04,.4,.34,.3,0xd6cdbb)
+   for(const d of [-1,1]){
+    s.box(a+d*.18,v+.82,h+1.72,.1,.1,.46,0x6b5a46)
+    s.box(a+d*.3,v+.72,h+2.04,.1,.46,.1,0x6b5a46)
+    s.box(a+d*.42,v+.56,h+2.2,.09,.09,.3,0x6b5a46)
+   }
+   for(const d of [-1,1])for(const k of [-1,1])
+    s.box(a+d*.2,v+k*.48+d*k*.1*sway,h+.3,.13,.16,.66,0x6f6252)
   }
  }else if(cattle(b,n)){
   // Friesians standing in the grass. They do not cross the road and they do not run: a grazing cow is a

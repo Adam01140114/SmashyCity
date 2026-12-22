@@ -1655,3 +1655,29 @@ in plastic so they flatten. They catch the headlights and give the canyon road a
    half-width, 5.3. The bypass is the narrower road; the rule is still one number. Both at 7.5 now.
 
 Six mutations, baseline verified on both checks first, all caught. 72 checks pass.
+
+## Iteration 76 (Dec 22) - a tour of eight regions, three ideas abandoned, reindeer in the snow
+Took last iteration's lesson - looking at a region beats counting it - and toured eight of them with the
+`?dev=1` handle: Juniper Ranch, Heron Summit, Airport, Cypress Cliffs, Giant Fern Park, Cathedral Woods,
+Vermilion Narrows, Frozen lake. **They all hold up.** Cathedral Woods has dappled tree shadows across the
+road; Cypress Cliffs has the coast and the birds; Juniper Ranch has blossom and poles and traffic.
+
+**Three ideas checked and abandoned before building anything**, which is most of what this iteration was:
+
+- The Airport looked like a flat green void - but it has 98 runway lights, hangars, terminals, towers and
+  windsocks. I was standing in the grass infield, which is empty because an airfield's infield *is*.
+- Weather already works. Pinning a storm turned the woods into headlights in fog and it looks good.
+- **Wet roads already reflect the lights.** `third.js`'s `lights()` draws reflections streaking down under
+  every lamp, window and headlight when `st.rain` is up. I was about to build it a second time.
+
+What was left undone was the snow: **411 chunks over six zones, second-biggest named country, and 94 of
+its herds were the same brown deer that run through the orchards.** It has **reindeer** now - four in a
+file, nose to tail, plodding at .47 against the deer's 1, because a deer bolts from a car and a reindeer
+does not care about one. The antlers are two branched sweeps over the head, and they are most of what you
+see of one at the speed you pass it.
+
+Five mutations, baseline first. **Two missed and both were my assertions being lazy**: six antler pieces
+an animal cleared a threshold of four with one deleted, and a MAX over the pieces stayed high while a
+single antler sat at the ankles. Exact count, and the minimum height, and all five are caught.
+
+402 files over 1,851 snow chunks. 72 checks pass.

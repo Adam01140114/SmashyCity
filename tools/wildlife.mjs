@@ -358,3 +358,54 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  assert(![...sawZone].includes('Canal town'),'cattle in Canal town, which is a town')
  console.log('cattle: '+herds+' herds over '+pasture+' polder chunks ('+[...sawZone].join(', ')+'), no deer among them - ok')
 }
+
+// ---------------------------------------------------------------------------------------------------
+// The snow is the second-biggest named country and 94 of its herds were the same brown deer that run
+// through the orchards. Same recording stub as the camels, the gummy bears and the cattle.
+{
+ const {generate,SNOWS}=await import('../city/world.js')
+ const {mix}=await import('../city/region.js')
+ const {eventArt}=await import('../city/happenings.js')
+ const live=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
+ assert(/\n *const reindeer=\(b,n\)=>b\.rural&&SNOWY\(b\.zone\)/.test(live),'the snow no longer has its own herd')
+ assert(/const herd=\(b,n\)=>[^\n]*!SNOWY\(b\.zone\)/.test(live),'the brown deer are back in the snow as well')
+ assert(/const SNOWY=z=>SNOWS\.includes\(z\)&&z!=='Frozen river'\n/.test(live),'the snow herd country changed')
+ const SNOWY=z=>SNOWS.includes(z)&&z!=='Frozen river'
+ const reindeer=(b,n)=>b.rural&&SNOWY(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+ const DEERHIDE=[0xb67643,0xd39a61,0x794829,0x603e31]
+ const ANTLER=0x6b5a46
+ let snow=0,files=0,zones=new Set()
+ for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+  const b=generate(sd,i,j)
+  if(!SNOWY(b.zone))continue
+  snow++
+  const n=mix(sd,i,j)
+  if(!reindeer(b,n))continue
+  // Picked so the file is mid-crossing: plod(g,n)=mod(t*.47+n%43,43) wants to land around 4.
+  const t=(4-(n%43)+43*4)/.47
+  const drawn=[]
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'snow'}},b,n,()=>0)
+  const bodies=drawn.filter(k=>k.c===0x8d7f6e)
+  if(!bodies.length)continue
+  files++;zones.add(b.zone)
+  for(const k of drawn)assert(!DEERHIDE.includes(k.c),'a brown deer still drawn in '+b.zone+' at '+b.id)
+  // Antlers are the whole point: without them this is a pale deer.
+  const horn=drawn.filter(k=>k.c===ANTLER)
+  // Six pieces an animal: a beam, a fork and a tine, twice. Asserted exactly, because a threshold of
+  // four let a mutation delete one of the three and still pass.
+  assert.equal(horn.length,bodies.length*6,horn.length+' antler pieces for '+bodies.length+' reindeer, not '+(bodies.length*6))
+  // Every piece above the body, not the highest piece: a max passes while one antler sits at the ankles.
+  const top=Math.max(...bodies.map(k=>k.z+k.h))
+  const low=Math.min(...horn.map(k=>k.z))
+  assert(low>top,'an antler at '+low.toFixed(2)+' m with the body topping out at '+top.toFixed(2))
+  // Nose to tail: the file must be longer along the crossing than it is wide.
+  const xs=bodies.map(k=>k.x),ys=bodies.map(k=>k.y)
+  const along=Math.max(...ys)-Math.min(...ys),across=Math.max(...xs)-Math.min(...xs)
+  assert(along>across*2,'the reindeer are abreast ('+along.toFixed(1)+' m along, '+across.toFixed(1)+' across), not in a file')
+ }
+ assert(snow>200,'the scan found only '+snow+' snow chunks, so this rule is untested')
+ assert(files>20,'only '+files+' reindeer files in '+snow+' chunks of snow')
+ assert(zones.size>=3,'reindeer in only '+zones.size+' snow zones: '+[...zones])
+ console.log('reindeer: '+files+' files over '+snow+' snow chunks ('+[...zones].join(', ')+'), antlered and nose to tail - ok')
+}
