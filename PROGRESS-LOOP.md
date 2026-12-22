@@ -2032,3 +2032,29 @@ Confirmed by eye: a pale column standing on the black glass with the vent's base
 glowing in the cracks around it.
 
 80 checks, 92 s.
+
+## Iteration 91 (Dec 22) - hunting the other shape, and a half-truth caught by its own test
+Last iteration named a second kind of inheritance gap: not a default turning up where it does not
+belong, but **one that never arrived**. Built a census for it - for each region group, a type most of
+its zones carry that exactly one zone has none of - and it produced sixteen candidates.
+
+Most are deliberate and the census cannot tell: a ski hill has no snowmen because people are skiing it,
+a solar farm has no bus stop because nobody lives there, the polder farm has no field fence because I
+gave it willows three iterations ago. **One stood out: Canal town, 64 chunks, every one of them rural,
+and zero power poles** - against Village 33 of 33, Snow village 127 of 129, Windmills 47 over 24. A
+town with no electricity.
+
+It is correct, and the reason is worth writing down so nobody "fixes" it: a canal town puts `gable`
+houses - the narrow brick kind that front straight onto the street - across the full width of the
+chunk, and two of them land exactly where the poles go. `clear()` refuses, rightly. From the road it
+reads fine because of the half-span wire already in the code: the line runs up to the town and stops in
+mid-span like a line going out of sight, rather than ending on a bare pole.
+
+**And I nearly committed a half-truth.** My first note said the gables sit on the pole spot - true, but
+I had not checked whether that was the whole reason. The mutation test refused to fail: moving the poles
+to the far side of the road still produced none, because the town is built right across, eight houses to
+a chunk. The note now says what I actually measured, and the check bites on the mutation that genuinely
+would produce poles - removing the `clear()` guard, which drives 128 poles through the front rooms of 64
+canal houses.
+
+Three things measured, nothing shipped to the world this iteration. 80 checks pass.

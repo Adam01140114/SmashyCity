@@ -354,3 +354,43 @@ assert(boxes>smallholdings*.6,'only '+boxes+' post boxes for '+smallholdings+' g
 assert(runsOfFence>lines*.6,'only '+runsOfFence+' roads got a fence out of '+lines)
 assert(hedges>runsOfFence*3,'the fences are mostly missing their sections: '+hedges+' over '+runsOfFence+' runs')
 console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+smallholdings+' gates, '+stops+' stops, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints, '+capped+' things under snow - ok')
+
+// ---------------------------------------------------------------------------------------------------
+// Canal town has NO power poles, and that is correct - but the reason is not obvious, and the next
+// person to run a census will find it the way I did and call it a bug.
+//
+// 64 chunks, every one of them passing roadside(), sitting in a country whose other zones carry a pole
+// roughly per chunk: Village 33 of 33, Snow village 127 of 129, Windmills 47 over 24. Canal town: zero.
+// Not a rule that skips it - `vergeIn` runs here like anywhere else. The poles go at u 9.2, and a canal
+// town puts `gable` houses - the narrow brick kind that front straight onto the street, which is what a
+// canal house does - across the full width of the chunk, eight to it, and two of them land on the pole
+// spots. `clear()` refuses the pole and is right to.
+//
+// The first version of this note said only that the gables sit on the pole spot. True, but not the
+// whole story: moving the poles to the FAR side of the road still produced none, because the town is
+// built right across. It would have shipped as a confident half-truth if the mutation test had not
+// refused to fail - the check only bites when the clear() guard itself is removed, which puts 128 poles
+// through the front rooms of 64 canal houses.
+//
+// It reads fine from the road because of the half-span wire: the line runs up to the town and stops in
+// mid-span, like a line going out of sight, rather than ending on a bare pole. So this pins the SHAPE -
+// gables on the pole spot, no poles - rather than the absence, so that moving the poles into the canal
+// frontage to "fix" it fails here.
+{
+ const w2=new World(413)
+ let town=0,poles=0,gables=0
+ for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+  w2.stream(i*B,j*B,0); const b=w2.at(i*B,j*B); if(!b||b.zone!=='Canal town')continue
+  town++
+  for(const o of b.items){
+   if(o.type==='linepole')poles++
+   const u=o.x-b.x,v=o.y-b.y
+   if(o.type==='gable'&&Math.abs(u-9.2)<4&&(Math.abs(v-12)<4||Math.abs(v-36)<4))gables++
+  }
+ }
+ assert(town>40,'the scan found only '+town+' canal town chunks')
+ assert.equal(poles,0,poles+' power poles in Canal town - if that is deliberate, this note is now wrong')
+ assert(gables>town,'only '+gables+' canal houses on the pole spots over '+town+' chunks: the houses have '
+  +'moved, so the poles will come back and the wire will run through the canal frontage')
+ console.log('canal town: '+town+' chunks, 0 poles, '+gables+' canal houses standing where a pole would go - ok')
+}
