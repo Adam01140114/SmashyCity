@@ -545,3 +545,20 @@ Getting that check right took three goes, which is the interesting part:
   quietly absorbed the invented name beside the one real outlier. Amber Falls is real but lies outside the band
   this sweep covers, so it is now **named** in the assertion rather than tolerated by a count. A count would have
   let the next invented name in beside it.
+
+## Iteration 29 (Dec 21) - an audit instead of a feature, and the last seam
+Twelve additions in one evening is enough to have broken something quietly, so this round checked rather than
+built. The specific worry was real: iteration 28 took distant trees from four regions to twenty-eight, and they
+share a pool capped at 6400 instances with the distant buildings. If that cap were being hit, far-off towns would
+be silently losing their skylines.
+
+Measured: 1045 of 6400 in the city, 484 in the woods, 295 in a canyon - about a sixth. No starvation. Frame times
+after everything: 16.5-16.7 ms median in country, city and mountains, p95 19.7-24.3. Nothing has crept.
+
+That headroom then paid for the last seam. The distant objects stopped at 560 m while the coarse land runs to 624
+and the ridge sits at 660, so trees and buildings ended sixty metres before the ground they stand on - visible on
+any long view. Both now use FAR. Re-measured after: 1199 of 6400 in the city, still 16.4 ms.
+
+Worth keeping as a habit: after a run of feature work, spend one round measuring the things the features share.
+The cap was the right thing to be suspicious of even though it turned out fine - and finding that out cost ten
+minutes and bought the confidence to widen the range.

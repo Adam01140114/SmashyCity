@@ -215,7 +215,10 @@ export class Horizon{
   let count=0
   for(let i=I-12;i<=I+12;i++)for(let j=J-12;j<=J+12;j++){
    const x=i*48+24,y=j*48+24,dist=Math.hypot(x-cx,y-cy)
-   if(dist>560||dist<90)continue
+   // Out as far as the coarse land goes (distance.js FAR), not 60 m short of it - trees and buildings
+   // stopping before the ground they stand on is a seam you can see on any long view. Measured before
+   // widening it: the pool runs at about a sixth of its 6400 in the busiest place, so there is room.
+   if(dist>FAR||dist<90)continue
    // Conservatively skip whole cells behind a low driving camera.
    if(cam.isPerspectiveCamera&&Math.abs(look.y)<.42&&(x-cx)*look.x-(y-cy)*look.z< -75)continue
    const id=i+','+j
@@ -252,7 +255,7 @@ export class Horizon{
    }
    for(const [u,v,z,w,l,h,tint] of this.cells.get(id)){
     if(count>=6400)break
-    const scale=Math.min(1,(560-dist)/48)
+    const scale=Math.min(1,(FAR-dist)/48)
     this.transform.makeScale(w,(h+5)*scale,l)
     this.transform.setPosition(u,z-5+(h+5)*scale/2,-v)
     this.lots.setMatrixAt(count,this.transform)
