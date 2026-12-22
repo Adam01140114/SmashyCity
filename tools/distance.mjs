@@ -71,6 +71,21 @@ for(const seed of [1,7,413,9001,20260101]){
  }
  assert(above/n<.004,(above/n*100).toFixed(2)+'% of the coarse land pokes through the real ground')
  assert(worst<6,'worst poke-through '+worst.toFixed(1)+' m')
+ // The other half, which was missing: SINK too LARGE drops the coarse land into a trench at the join,
+ // and every assertion above only gets happier as it grows - tripling it passed all of them. Found by
+ // tools/constant-audit.sh rather than by noticing.
+ let deepest=0
+ for(const seed of [1,413,9001])for(let k=0;k<2200;k++){
+  const x=(k*149)%5200-2600,y=(k*367)%7000-1200
+  deepest=Math.max(deepest,ground(seed,x,y)-(height(seed,x,y)-SINK))
+ }
+ assert(deepest<SINK+7,'the coarse land drops '+deepest.toFixed(1)+' m under the real ground: a trench at the join')
+ assert(SINK>.5&&SINK<4,'a '+SINK+' m sink either shows the seam or digs a step round it')
+ // NEAR moves with the code, so the band check cannot see it change. The invariant it cannot state is
+ // that the coarse land must start inside the radius the world streams detail to, or there is a ring of
+ // nothing between them. B is 48 m and the world streams four to five chunks out.
+ assert(NEAR>=1.5*B&&NEAR<=4*B,'the coarse land starts at '+(NEAR/B).toFixed(1)+' chunks, outside the streamed radius')
+ assert(FAR>NEAR*3,'the coarse band is only '+((FAR-NEAR)/B).toFixed(1)+' chunks deep')
 }
 // Water is decided by height, not by a list of zone names, so a sea put in later is sea here too -
 // and it is painted the water colour exactly, flat, with none of the hillside shading.

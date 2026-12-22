@@ -1442,3 +1442,22 @@ a half kilometres up the coast passed all of them. It simply found another cliff
 All nine pinned with absolute bounds, re-audit comes back clean, 71 checks pass. **The lesson is not "watch
 out for self-reference" - I knew that by the second time and it still happened twice more. It is that a trap
 you keep falling into by accident is one to go looking for on purpose.**
+
+## Iteration 68 (Dec 22) - pointing the audit at everything
+Ran `tools/constant-audit.sh` across the whole codebase rather than just tonight's ten modules. **The older
+code came back clean** - every exported scalar in it is already pinned by something. Only two more turned up,
+both in `distance.js`, which I wrote earlier tonight.
+
+Both matter, and both were invisible for the same reason: **the check only tested one direction.**
+
+- `SINK` is how far the coarse distant land passes *under* the detailed ground so the seam does not show.
+  The check asserted it does not poke through - which a **larger** sink only makes more true. Tripling it
+  passed every assertion, and would have dug a visible trench at the join. Now both directions are measured,
+  with an absolute bound either side.
+- `NEAR` is where the coarse land starts. The check asserted chunks fall inside `[NEAR, FAR]` - a range that
+  moves with `NEAR`, so it could never notice. The invariant it could not state is that the coarse land has
+  to begin **inside the radius the world streams detail to**, or there is a ring of nothing between them.
+
+That is the same shape as the glasswater `FALLY` catch: a check that measures *whatever the constant points
+at* rather than asserting what the constant should be. Both now clean, and the audit over the whole codebase
+reports nothing.
