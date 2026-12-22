@@ -817,3 +817,23 @@ definition and that each user takes it from there. The drift it was guarding aga
 than merely detected.
 
 Four mutations caught, including both vehicle paths reverting to the unlit material.
+
+## Iteration 42 (Dec 21) - the ground is darker where a thing meets it
+Only the six types in `big` ever had a soft dark patch under them. Every tree, pole, sign, fence and bin had the
+stretched footprint shadow and nothing at its foot, which is what leaves a thing looking placed on the grass
+rather than standing in it.
+
+The trick is that the shade material is transparent and writes no depth, so a second quad laid over the footprint
+in **the same buffer** simply reads darker where they overlap - no new draw call, no material, no per-object mesh
+(which for every tree in a chunk would have been hundreds of them). Sized from the object's own footprint, so it
+needs no list of which types deserve one.
+
+Measured rather than guessed, in Old town: shadow geometry 412 -> 529 vertices a chunk, +28%; frame time 16.6 ms
+median and p95 20.7, the best p95 of the night and unchanged within noise. A baseline run on the previous build
+at the same spot is how the 412 was obtained - a vertex count on its own says nothing.
+
+**Reported honestly: the effect is subtle.** It is clearly visible in a wide shot of Old town as dark patches
+under the trees, the market stalls and the pedestrians, and it is physically right - ground a thing shades is
+darker. But I could not get the chase camera close enough to a tree foot for a convincing close-up pair, so this
+is kept on the strength of the wide shot, the physics and the zero cost, not on a demonstration. If a later pass
+finds it does not earn its 28%, that is a fair call to reverse.

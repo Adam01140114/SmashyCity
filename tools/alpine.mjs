@@ -98,7 +98,16 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
  // The ground keeps its own variant, centred on the flat case so roads do not move with the time of day.
  assert(/vec3 tn=normalize\(cross\(dFdx\(vWorld\),dFdy\(vWorld\)\)\)/.test(third),'the ground is no longer lit by the sun')
  assert(/dot\(tn,sdir\)-sdir\.y/.test(third),'ground lighting is no longer centred on the flat case, so roads now shift with the sun')
-  assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
+  // The ground is darker where a thing actually meets it. Only the six types in `big` ever had a soft
+ // patch under them; everything else - every tree, pole, sign and fence - had the stretched footprint and
+ // nothing at its foot, which leaves a thing looking placed on the grass rather than standing in it. The
+ // second quad goes in the same buffer as the footprint, so it adds no draw call, and the shade is
+ // transparent and writes no depth, so the overlap simply reads darker. Measured in Old town: shadow
+ // geometry went from 412 to 529 vertices a chunk (+28%), frame time 16.6 ms median, unchanged.
+ assert(/const fw=o\.w\*\.58,fl=o\.l\*\.58/.test(third),'things no longer darken the ground at their feet')
+ assert(/add\(\[foot\(/.test(third),'the foot quad is no longer added to the shadow buffer')
+ assert(!/flatGlow\('black'[^)]*\)[^\n]*foot\(/.test(third),'the foot patch should be geometry in the shared buffer, not a mesh of its own')
+ assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
  assert(/attribute float grade;varying float vGrade;/.test(third),'the ground no longer carries its steepness')
  assert(/gr\.push\(Math\.hypot\(sx,sy\)\)/.test(third),'the ground mesh stopped filling the steepness in')
  assert(/setAttribute\('grade'/.test(third),'the steepness never reaches the shader')

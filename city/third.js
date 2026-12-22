@@ -533,6 +533,15 @@ export class Third{
    if(o.type==='coin'||o.type==='repair'){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+.26+Math.cos(a)*.79,o.y+.22+Math.sin(a)*.39))}add(e);continue}
    const x=sign*o.w/2,y=o.l/2,dx=o.h*sx,dy=o.h*sy
    add([at(o.x-x,o.y+y),at(o.x+x,o.y+y),at(o.x+x+dx,o.y+y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x-x+dx,o.y-y+dy),at(o.x-x,o.y-y)])
+   // The dark right at its foot. The stretched footprint alone leaves a thing looking placed on the grass
+   // rather than standing in it: what the eye wants is the ground darker where the two actually meet. A
+   // second quad over the first does that for nothing - same buffer, so no extra draw call, and the shade
+   // is transparent and writes no depth, so where they overlap it simply reads darker. Sized from the
+   // object's own footprint, so it needs no list of which types deserve one. Raised a hair to keep the
+   // two from fighting.
+   const fw=o.w*.58,fl=o.l*.58,fy=this.gnd(o.x,o.y)+.075
+   const foot=(u,v)=>[u,fy,-v]
+   add([foot(o.x-fw,o.y-fl),foot(o.x+fw,o.y-fl),foot(o.x+fw,o.y+fl),foot(o.x-fw,o.y+fl)])
    if(['palm','oak','pine','umbrella','snowpine'].includes(o.type)){const e=[];for(let k=0;k<12;k++){const a=k/12*Math.PI*2;e.push(at(o.x+dx+Math.cos(a)*2.17,o.y+dy+Math.sin(a)*1.94))}add(e)}
    if(!previous&&big.includes(o.type)){const q=flatGlow('black',.39);q.scale.set(o.w*1.22,1,o.l*1.28);q.position.set(o.x+.1,this.gnd(o.x,o.y)+.05,-o.y);group.add(q)}
   }
