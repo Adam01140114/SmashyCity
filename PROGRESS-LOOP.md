@@ -562,3 +562,21 @@ any long view. Both now use FAR. Re-measured after: 1199 of 6400 in the city, st
 Worth keeping as a habit: after a run of feature work, spend one round measuring the things the features share.
 The cap was the right thing to be suspicious of even though it turned out fine - and finding that out cost ten
 minutes and bought the confidence to widen the range.
+
+## Iteration 30 (Dec 21) - birds you can see, and a banner that would not go away
+wildlife.js put birds in the air five iterations ago and you could only hear them. Three flocks of a dozen now,
+each wheeling about its own centre at its own rate, riding the same ring as the clouds so they move with you and
+never arrive - a bird you can catch up with is a prop. Three separate groups rather than one, because one mesh
+turning as a whole is a mobile and not a flock. They go home at dusk, which is the cheapest way to make the
+daytime sky mean something.
+
+**And the screenshot found a bug in my own work from two hours ago.** Quiet free roam is meant to show the speed,
+the map and the route and nothing else, and iteration 15 made the phone obey that - by having game.js skip
+`ringStep` entirely while quiet. Which means a call already ringing when quiet starts is never stepped, never
+expires, and sits on the HUD for the rest of the drive. There it was in the corner of a screenshot taken for an
+entirely different reason. The rule now lives in phone.js where it belongs: quiet hangs up, rather than game.js
+declining to ask.
+
+Worth noticing: three iterations in a row have turned up something only one method could find. The check caught
+poles in a carriageway, counting the output caught a hijacked item type, and a screenshot taken for another
+purpose caught this. None of the three would have found the other two.

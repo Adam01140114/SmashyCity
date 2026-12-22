@@ -598,7 +598,7 @@ export class Getaway{
   explore(this)
   lifeStep(this)
   // The phone rings in the street, not in a menu: whoever can help with what is wrong right now.
-  if(this.players.length===1&&!this.quiet)ringStep(this)
+  if(this.players.length===1)ringStep(this)
   streetStep(this,h)
   if(this.tour)tourStep(this)
   this.animate(h);this.pursuit(h)

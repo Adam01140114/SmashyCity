@@ -118,6 +118,27 @@ function skyline(seed){
   clouds.setColorAt(i,color(i%4===0?0xdae6eb:0xfff8ed))
  }
  group.add(clouds)
+ // Birds. city/wildlife.js put them in the air an hour ago and you could only hear them; three flocks
+ // of a dozen, each wheeling about its own centre at its own rate, which is what a flock looks like
+ // from a car. They ride the same ring as the clouds so they move with you and never arrive, because a
+ // bird you can catch up with is a prop. Kept as three groups rather than one so the three turn at
+ // different speeds - one mesh turning as a whole is a mobile, not a flock.
+ const flocks=[]
+ for(let f=0;f<3;f++){
+  const n=12,birds=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({fog:false}),n)
+  const m=new T.Matrix4(),tint=color(0x3b4654)
+  for(let i=0;i<n;i++){
+   const k=mix(seed,f*31+i,7),a=i*tau/n+((k%100)/100)*.7,rad=26+k%34
+   m.makeScale(2.6+k%3,.55,1.1)
+   m.setPosition(Math.sin(a)*rad,(k%17)-8,Math.cos(a)*rad)
+   birds.setMatrixAt(i,m);birds.setColorAt(i,tint)
+  }
+  const k=mix(seed,f,19)
+  birds.position.set(Math.sin(f*2.3+1)*340,128+k%74,Math.cos(f*2.3+1)*340)
+  birds.userData.spin=.09+(k%40)/260
+  group.add(birds);flocks.push(birds)
+ }
+ group.userData.flocks=flocks
  return group
 }
 
@@ -278,6 +299,13 @@ export class Horizon{
   u.night.value=n;u.cloud.value=cover;u.flash.value=st.flash||0
   const clouds=this.sky.children.at(-1)
   clouds.rotation.y=u.clock.value*.0038
+  // The flocks turn, and go home at dusk: nothing is up there at night, which is the cheapest way to
+  // make the daytime sky mean something.
+  for(const f of this.sky.userData.flocks||[]){
+   f.rotation.y=u.clock.value*f.userData.spin
+   f.visible=n<.35
+   f.material.color.setRGB(1-n*.9,1-n*.9-gold*.2,1-n*.85-gold*.3)
+  }
   clouds.material.color.setRGB(1-n*.91,1-n*.88-gold*.31,1-n*.78-gold*.46).multiplyScalar(1-cover*.62)
   for(let i=1;i<=2;i++)this.sky.children[i].material.color.setRGB(1,1-gold*.24,1-gold*.12).multiplyScalar(1-n*.65-cover*.23)
   // Far enough to carry the coarse land (distance.js FAR) rather than washing it out well short of

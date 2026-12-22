@@ -121,6 +121,7 @@ export function dial(g,id,cut=0){
 // and the phone has been quiet for a while, so the street never turns into a switchboard.
 export function ringStep(g){
  const s=phone(g)
+ if(g.quiet){s.ring=null;return null}
  if(s.ring&&((g.t||0)>s.until||!quote(g,s.ring,DISCOUNT).ok))s.ring=null
  if(s.ring||(g.t||0)-s.rang<45)return s.ring
  for(const c of CONTACTS){

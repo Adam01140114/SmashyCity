@@ -194,7 +194,14 @@ for(const id of CONTACTS.map(c=>c.id)){
  // of it, so a thirty-minute cruise with the HUD off stays a thirty-minute cruise.
  const src=await readFile(new URL('../city/game.js',import.meta.url),'utf8')
  assert(/ringStep\(this\)/.test(src),'nothing rings at all any more')
- assert(/!this\.quiet&&ringStep|this\.quiet[^)]*\)[^\n]*ringStep|&&!this\.quiet\)ringStep/.test(src),
-  'the phone rings during quiet free roam')
+ // and ringStep hangs up a call that is already going when quiet starts, rather than game.js simply
+ // not calling it - which left a banner on the HUD for the rest of the drive.
+ const g={t:100,quiet:true,coins:400,level:0,heat:0,mode:'Cruise',players:[{car:{hp:20,v:0,surface:'road',p:{cls:'car'}}}],emit(){}}
+ g.p=g.players[0].car
+ phone(g).ring='mo';phone(g).until=1e9
+ assert.equal(ringStep(g),null,'a call started in quiet free roam')
+ assert.equal(phone(g).ring,null,'a call already ringing was left on the HUD when quiet began')
+ g.quiet=false
+ assert(ringStep(g),'nothing rings once quiet is off again')
 }
 console.log('phone: '+CONTACTS.length+' contacts, fees, cooldowns, tows and incoming calls - ok')
