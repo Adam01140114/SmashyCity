@@ -1338,3 +1338,16 @@ Against a 16.6 ms budget that is real headroom, and the two heaviest are exactly
 692 marshmallows and a 48 m track in every chunk. **The conclusion I had been reporting was right; the evidence
 I had for it was not.** Frame interval tells you whether you are hitting the cap. Only frame work tells you how
 close to it you are.
+
+## Iteration 63 (Dec 22) - making the correction reusable
+Last iteration found that every frame-time number quoted tonight measured the rAF delivery interval rather than
+the render cost, and that the throttle lies about itself - `document.visibilityState` reports **"visible"** and
+`document.hidden` is **false** while rAF delivers 19 Hz, because the window is off screen.
+
+Writing that down in prose is not the same as making it hard to repeat. `tools/frame-work.js` is the method,
+ready to paste: `rafRate()` to find out whether the page is being throttled at all (check the rate, never the
+flag), and `frameWork()` to time the duration of each frame callback, which no throttle can touch. Read its
+**p95**, not its median - the median is diluted by every small callback in the page, which is why the medians
+came out at 0.5 ms and meant nothing.
+
+It is a `.js`, not a `.mjs`, so the suite runner leaves it alone: 70 checks still, all passing.
