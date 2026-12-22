@@ -6,9 +6,10 @@ import {project} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 
 const EDGE=6.6
+const MINE=['linepole','markerpost','fieldfence','zonesign','vista','viewer','postbox','bale','busstop']
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
-let hedges=0,runsOfFence=0,smallholdings=0,boxes=0
+let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -24,9 +25,10 @@ for(const seed of [1,413,9001]){
   // Only the roadside gets any of it. A lake, a landmark or a town verge is left exactly as it was.
   const sign=b.items.filter(o=>o.type==='zonesign')
   const look=b.items.filter(o=>o.type==='vista')
+  const stop=b.items.filter(o=>o.type==='busstop')
   const hedge=b.items.filter(o=>o.type==='fieldfence')
   if(!roadside(b)){
-   assert.equal(mine.length+mark.length+sign.length+look.length+hedge.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
+   assert.equal(mine.length+mark.length+sign.length+look.length+hedge.length+stop.length,0,'furniture appeared on a chunk with no country road: '+b.zone+' '+b.id)
    continue
   }
   // The field boundary, in six-metre sections laid on the plain grid so it runs straight while the
@@ -59,6 +61,27 @@ for(const seed of [1,413,9001]){
    const scope=b.items.find(t=>t.type==='viewer'&&Math.hypot(t.x-o.x,t.y-o.y)<9)
    assert(scope,'a lay-by at '+b.id+' with nothing to look through')
    spots.push(o)
+  }
+  // Somewhere to wait: one road in five or so, never two on one, and solid wood like the rest of it.
+  assert(stop.length<=1,'two bus stops on one road at '+b.id)
+  for(const o of stop){
+   stops++
+   assert.equal(o.block,true,'a bus stop you can drive through')
+   assert.equal(o.mat,'wood','a bus stop that will not come apart')
+   assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a bus stop is not standing on the ground')
+   const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
+   assert(edge>6.6,'a bus stop is '+edge.toFixed(1)+' m from the chunk edge, in the road')
+   assert(o.style>=0&&o.style<3,'a bus stop with no panel colour')
+  }
+  // Nothing verge.js puts down stands inside anything that was already there. This is the one check
+  // that covers every piece of it at once, and it is the one that was missing: a bus stop built on top
+  // of a house passed everything else.
+  for(const o of b.items.filter(x=>MINE.includes(x.type))){
+   for(const other of b.items){
+    if(other===o||other.gone||!other.block||MINE.includes(other.type))continue
+    const clash=Math.abs(o.x-other.x)<(o.w+other.w)/2-.05&&Math.abs(o.y-other.y)<(o.l+other.l)/2-.05
+    assert(!clash,'a '+o.type+' at '+b.id+' is standing inside a '+other.type)
+   }
   }
   // A gate is a gate to somewhere: whoever opens it has a post box at the road and bales by it, and
   // none of it stands anywhere there is no gate.
@@ -214,8 +237,9 @@ assert(named.size>8,'the signs only ever name '+named.size+' places')
   }
  }
 }
+assert(stops>lines*.08&&stops<lines*.4,'there are '+stops+' bus stops on '+lines+' country roads')
 assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 assert(boxes>smallholdings*.6,'only '+boxes+' post boxes for '+smallholdings+' gates')
 assert(runsOfFence>lines*.6,'only '+runsOfFence+' roads got a fence out of '+lines)
 assert(hedges>runsOfFence*3,'the fences are mostly missing their sections: '+hedges+' over '+runsOfFence+' runs')
-console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+smallholdings+' gates, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')
+console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, '+hedges+' fence sections on '+runsOfFence+' roads, '+smallholdings+' gates, '+stops+' stops, '+signs+' signs naming '+named.size+' places and '+views+' viewpoints - ok')

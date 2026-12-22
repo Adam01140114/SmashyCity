@@ -620,3 +620,23 @@ declining to ask.
 Worth noticing: three iterations in a row have turned up something only one method could find. The check caught
 poles in a carriageway, counting the output caught a hijacked item type, and a screenshot taken for another
 purpose caught this. None of the three would have found the other two.
+
+## Iteration 31 (Dec 21) - somewhere to wait, and the clearance bug it uncovered
+A country road had poles, a fence, a gate to somebody's field, and nothing at all saying people live along it.
+One road in five now has a shelter with a bench and a flag on a pole, set back on the near verge, in wood so it
+comes apart like the rest.
+
+**The interesting part is the check that went in with it.** The first mutation - "bus stops built on top of
+things" - was missed, because nothing verified that what verge.js puts down is clear of what was already there.
+Adding that one assertion for all nine of its item types immediately failed on existing work: *a fence section
+standing inside a barn*.
+
+`clear()` had been copied from city/curb.js's `free()`, which measures the candidate against **the other item's**
+half width only. That is right for a bin and wrong for a six-metre fence section, which can clear a barn's centre
+by a metre and still have three metres of itself inside the building. Both sizes go in now, and the two mutations
+that put it back are caught.
+
+Fixing it honestly cost coverage, which is the correct trade: lay-bys fell from 10 to 5 and fence sections from
+5 a run to 2, because they really had been overlapping things. Lay-bys now try three spots along the chunk (7),
+and fences run with no pad at all - a fence goes right up to what it meets, it just must not be inside it (3.5 a
+run). The numbers are lower than before and they are now true.

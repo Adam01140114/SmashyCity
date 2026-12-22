@@ -56,7 +56,12 @@ export function vista(seed,x,y,groundAt){
 // *asking* chunk's flag instead is what put an 18 cm kink in the wire where an aligned chunk met an
 // unaligned one. Asked this way both poles work out the same point and the line joins with no seam.
 const at=(seed,b,u,v)=>project(seed,b.x+u,b.y+v)
-const clear=(b,x,y,pad)=>!b.items.some(o=>!o.gone&&Math.abs(x-o.x)<o.w/2+pad&&Math.abs(y-o.y)<o.l/2+pad)
+// Room for a thing of this size at this spot. The first version took only a pad and measured against
+// the *other* item's half width, the way city/curb.js does for parked cars - which is fine for a bin
+// and wrong for a six-metre fence section, because the section can clear the other item's centre by a
+// metre and still have three metres of itself inside a barn. One did. Both sizes go in now.
+const clear=(b,x,y,w,l,pad=0)=>!b.items.some(o=>!o.gone&&
+ Math.abs(x-o.x)<(w+o.w)/2+pad&&Math.abs(y-o.y)<(l+o.l)/2+pad)
 
 export const roadside=b=>!!b.rural&&!b.lake&&!b.landmark&&!b.over&&!b.secret&&!b.hw&&!b.hw2&&!b.bw&&
  !b.merge&&!b.trail&&!b.vines&&b.pass==null&&!b.neighborhood
@@ -73,7 +78,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  const here=zoneAt&&zoneAt(seed,b.i,b.j),back=zoneAt&&zoneAt(seed,b.i,b.j-1)
  if(here&&back&&here!==back){
   const [sx,sy]=at(seed,b,EDGE+3.4,7)
-  if(clear(b,sx,sy,1.4))
+  if(clear(b,sx,sy,5.4,.5,.6))
    b.items.push({type:'zonesign',owner:b.id,id:b.id+'/z'+b.items.length,x:sx,y:sy,w:5.4,l:.5,h:4.2,
     g:groundAt(seed,sx,sy),block:true,mat:'metal',txt:[here,back]})
  }
@@ -85,7 +90,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  for(const v of POLES){
   const [x,y]=at(seed,b,u,v)
   const g=groundAt(seed,x,y)
-  if(!clear(b,x,y,1.1))continue
+  if(!clear(b,x,y,.46,.46,.7))continue
   // Each pole carries half a span each way, ending at the true midpoint - which both poles can work
   // out, because everything here is a function of position. Where the line goes on, the two halves meet
   // exactly; where the run ends, the wire stops in mid-span and reads as a line going out of sight,
@@ -100,15 +105,21 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // coin telescopes from the headlands. The point of a view is that somebody built a place to look at
  // it from - an empty verge over a drop is just a verge.
  {
-  const [vx,vy]=at(seed,b,EDGE+5.2,24)
+  let vx,vy,room=false
+  // the lay-by is 9 m long, so with both sizes measured honestly it often does not fit at the middle
+  // of the chunk; it tries either side of that before giving up
+  for(const along of [24,17,31]){
+   ;[vx,vy]=at(seed,b,EDGE+5.2,along)
+   if(clear(b,vx,vy,2.2,9.4,1.1)){room=true;break}
+  }
   // A ridge runs both ways. Thinning only along the road left three lay-bys 48 m apart across three
   // neighbouring columns of the same escarpment, which is the same car park turned sideways: the
   // westernmost of a row takes it.
-  if(wants(seed,b.i,b.j,groundAt)&&!wants(seed,b.i-1,b.j,groundAt)&&clear(b,vx,vy,3.2)){
+  if(room&&wants(seed,b.i,b.j,groundAt)&&!wants(seed,b.i-1,b.j,groundAt)){
    let scope=null
    for(const along of [19.5,28.5,16]){
     const [tx,ty]=at(seed,b,EDGE+3.6,along)
-    if(clear(b,tx,ty,.8)){scope=[tx,ty];break}
+    if(clear(b,tx,ty,.8,.8,.6)){scope=[tx,ty];break}
    }
    if(scope){
     b.items.push({type:'vista',owner:b.id,id:b.id+'/v'+b.items.length,x:vx,y:vy,w:2.2,l:9.4,h:.95,
@@ -134,7 +145,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   const gate=mix(seed^0x3fe,b.i,b.j)%7===0?mix(seed^0x11,b.i,b.j)%5:-1
   for(let k=0;k<5;k++){
    const fx=b.x+EDGE+8.4,fy=b.y+10.5+k*6
-   if(!clear(b,fx,fy,.8))continue
+   if(!clear(b,fx,fy,.34,6,0))continue
    b.items.push({type:'fieldfence',owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:.34,l:6,h:1.3,
     g:groundAt(seed,fx,fy),block:true,mat:'wood',style:k===gate?1:0,
     rise:groundAt(seed,fx,fy+3)-groundAt(seed,fx,fy-3)})
@@ -146,17 +157,29 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood']]
    for(const [type,du,dv,w,l,h,mat] of kit){
     const [ix,iy]=[fx+du,fy+dv]
-    if(!clear(b,ix,iy,.5))continue
+    if(!clear(b,ix,iy,w,l,.4))continue
     b.items.push({type,owner:b.id,id:b.id+'/g'+b.items.length,x:ix,y:iy,w,l,h,
      g:groundAt(seed,ix,iy),block:true,mat,style:mix(seed^0x8a,b.i,b.j+k)%3})
    }
+  }
+ }
+ // A stop. The country road has poles, fences and a gate to somebody's field, and nothing at all that
+ // says people live along it and wait here. One chunk in nine gets a shelter and a flag on a pole, set
+ // back on the near verge - and because it is wood and plastic it comes apart like everything else.
+ if(mix(seed^0x5b0,b.i,b.j)%5===0){
+  for(const along of [30,20,40]){
+   const [sx,sy]=at(seed,b,EDGE+4.4,along)
+   if(!clear(b,sx,sy,1.9,3.4,.6))continue
+   b.items.push({type:'busstop',owner:b.id,id:b.id+'/b'+b.items.length,x:sx,y:sy,w:1.9,l:3.4,h:2.5,
+    g:groundAt(seed,sx,sy),block:true,mat:'wood',style:mix(seed^0x1b,b.i,b.j)%3})
+   break
   }
  }
  // Marker posts on the far verge, closer together on the bends - they are there to show you the edge.
  for(let k=0;k<5;k++){
   const v=10+k*7
   const [x,y]=at(seed,b,48-u+1.1,v)
-  if(!clear(b,x,y,.7))continue
+  if(!clear(b,x,y,.22,.22,.5))continue
   b.items.push({type:'markerpost',owner:b.id,id:b.id+'/m'+b.items.length,x,y,w:.22,l:.22,h:1.05,
    g:groundAt(seed,x,y),block:false,mat:null,style:k&1})
  }
@@ -165,6 +188,19 @@ export function vergeIn(seed,b,groundAt,zoneAt){
 
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
+ if(o.type==='busstop'){
+  // an open shelter - back wall, roof, a bench in it - and the flag on its pole out at the kerb
+  const post='#53606f',panel=['#dfe3e6','#e8dfcc','#d9e6e2'][o.style||0]
+  for(const d of [-1,1])m.box(.78,d*1.5,0,.14,.14,2.3,post)
+  m.box(.84,0,0,.1,3.2,2.1,panel)
+  m.box(.55,0,2.3,1.9,3.5,.14,'#6c7784')
+  m.box(.62,0,.42,.5,2.7,.12,'#8a6a4e')
+  for(const d of [-1,1])m.box(.62,d*1.1,0,.12,.12,.42,'#6b5238')
+  m.box(-.95,0,0,.12,.12,2.2,post)
+  m.box(-.95,0,1.72,.09,.62,.44,'#2f6f54')
+  m.text('STOP',-1.02,0,1.94,.2,'#f4f7fb',.56)
+  return true
+ }
  if(o.type==='postbox'){
   // a post box on a leaning wooden stake, the flag up or down
   m.box(0,0,0,.13,.13,1.06,'#6b5238')
