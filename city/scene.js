@@ -27,6 +27,19 @@ for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26'
  r.addColorStop(0,col+'ee');r.addColorStop(.28,col+'8a');r.addColorStop(1,col+'00')
  c.fillStyle=r;c.fillRect(0,0,96,96);lights[key]=e
 }
+// Where a teammate's marker sits on the radar's rim, or null when they are close enough to draw in
+// place. Lifted out of radar() so it can be tested on its own: building a world just to check that an
+// arrow points the right way is how a check ends up measuring nothing.
+//
+// dx,dy are world metres from you to them. The radar is rotated to your heading, so the marker has to
+// be clamped in SCREEN pixels, not world ones - hence the rotation here rather than leaning on the
+// canvas transform, which is still in world units at this point.
+export function rimMark(dx,dy,s,ca,sa,rim){
+ const ux=s*(ca*dx-sa*dy),uy=-s*(sa*dx+ca*dy),len=Math.hypot(ux,uy)
+ if(!len||len<=rim)return null
+ const kx=ux/len*rim,ky=uy/len*rim
+ return {kx,ky,ang:Math.atan2(ky,kx),dx,dy,away:Math.hypot(dx,dy)}
+}
 export class City{
  constructor(el){this.el=el;this.c=el.getContext('2d',{alpha:false});this.cache=new Map;this.tiles=new Map;this.cams=[{},{}];this.resize()}
  // (quality: 1 = as sharp as the screen allows (up to 1.6x and ~1930 x 1320); the frame-rate governor in main.js
@@ -421,6 +434,33 @@ export class City{
    c.beginPath();c.arc(a.x,a.y,2.6,0,PI*2);c.fillStyle=sin(t*8+a.id)>0?'#ff3642':'#378aff';c.fill()
   }
   for(const q of g.players||[]){const b=q.car||q.walker;if(!b||q.out||b===p)continue;c.beginPath();c.arc(b.x,b.y,q.down?5.4:4.2,0,PI*2);c.fillStyle=q.down&&Math.sin(t*8)>0?'#ff5442':q.pal?'#6fb7ff':'#ffb62d';c.fill()}
+  // A TEAMMATE OFF THE EDGE still has to show. The dot above is drawn in world units, so a friend
+  // further than the radar's own reach (about 69 m) simply falls outside the circle and disappears -
+  // which is the exact moment you need to know which way they are, above all when they are down and
+  // counting. So: anyone past the rim is pinned TO the rim, pointing their way, with how far.
+  //
+  // Worked out by hand rather than by the canvas transform, because the point has to be clamped in
+  // screen pixels and the transform above is in world units.
+  c.resetTransform()
+  const rim=sz*.40
+  for(const q of g.players||[]){
+   const b=q.car||q.walker;if(!b||q.out||b===p)continue
+   const mk=rimMark(b.x-p.x,b.y-p.y,s,ca,sa,rim)
+   if(!mk)continue
+   const {kx,ky,ang,dx,dy}=mk
+   const col=q.down&&Math.sin(t*8)>0?'#ff5442':q.pal?'#6fb7ff':'#ffb62d'
+   // a wedge aimed outward, so it reads as a direction and not as another dot on the map
+   c.save();c.translate(sz/2+kx,sz/2+ky);c.rotate(ang)
+   c.beginPath();c.moveTo(sz*.052,0);c.lineTo(-sz*.030,sz*.030);c.lineTo(-sz*.030,-sz*.030);c.closePath()
+   c.fillStyle=col;c.fill();c.lineWidth=sz*.011;c.strokeStyle='#17253b';c.stroke()
+   c.restore()
+   // how far, just inside the wedge
+   const m=Math.round(mk.away)
+   c.font='600 '+(sz*.082).toFixed(0)+'px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle'
+   const tx=sz/2+kx*.80,ty=sz/2+ky*.80
+   c.lineWidth=sz*.030;c.strokeStyle='#17253b';c.strokeText(m+'m',tx,ty)
+   c.fillStyle='#fffdf6';c.fillText(m+'m',tx,ty)
+  }
   c.setTransform(s,0,0,-s,sz/2,sz/2)
   c.beginPath();c.moveTo(0,8.8);c.lineTo(-5.95,-6.7);c.lineTo(0,-3.6);c.lineTo(5.95,-6.7);c.closePath()
   c.strokeStyle='#302e41';c.lineWidth=2.94;c.stroke();c.fillStyle='#ffdc44';c.fill()

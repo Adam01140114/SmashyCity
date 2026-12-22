@@ -2289,3 +2289,23 @@ Seen in the running game in split screen: p1 [11,694,96,96], p2 [421,694,96,96] 
 per half, with P1 down and still holding theirs.
 
 85 checks pass.
+
+## Iteration 102 (Dec 22) - a teammate off the edge of the map still shows
+The radar already drew the other players as dots - but in WORLD units, so a friend beyond its reach
+(about 69 m) simply fell outside the circle and vanished. That is the exact moment you need them, and
+above all when they are down and counting.
+
+Anyone past the rim is pinned TO the rim now: a wedge aimed their way, in their own colour, flashing
+red while they are down, with the distance beside it. So "they are 256 m that way" instead of nothing
+at all.
+
+The clamp is `rimMark()`, lifted out of `radar()` and exported, because building a world just to check
+that an arrow points the right way is how a check ends up measuring nothing. `tools/teammate.mjs`
+tests it over 25 off-map positions across 5 headings: on the rim, aimed at the teammate, turning with
+the radar, carrying the distance. Mutation-tested four ways - flip a sign so it points wrong, stop
+clamping, drop the distance, mark a teammate who is standing next to you - all caught.
+
+An arrow on the rim pointing the wrong way is worse than no arrow: it sends you away from a friend who
+is bleeding out. That is why the check measures the ANGLE rather than the presence of a wedge.
+
+86 checks pass.
