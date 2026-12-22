@@ -720,3 +720,25 @@ That is three in a row from the same question, and it is worth writing down as a
 bug to remember: **for every rule that applies everywhere, name the three oddest places in the world and go and
 look at what it did there.** The lava field, the open ocean and the dune sea have between them found songbirds at
 sea, a dawn chorus on a volcano, and hay in the desert.
+
+## Iteration 37 (Dec 21) - the sun actually lights the world now
+The owner asked for photorealism. That is not reachable here and would be the wrong goal: every object in this
+world is a `MeshBasicMaterial`, which is to say unlit flat colour; cars are about twenty boxes; the ground is
+hand-painted 48 m canvas tiles. Photoreal means replacing every asset with high-poly PBR geometry and photographic
+texture sets, plus shadow maps, GI and post-processing - and then it will not run on the phone, which is where
+this is actually played. It would also delete what the game is: "a cubey version of GTA 6", in the owner's words.
+
+But the request pointed straight at a real gap. **Nothing in this world was lit.** A box showed the same flat
+colour on all six faces and read as a sticker rather than a solid, which is the single biggest reason it looked
+like a cartoon rather than a lit 3D scene.
+
+The fix needed no new geometry, no vertex normals and no change to a single model: the face normal comes from the
+screen-space derivatives of the world position (`cross(dFdx(vWorld),dFdy(vWorld))`), which is exact for
+flat-shaded geometry, turned to face the camera with `gl_FrontFacing`, then lit against `uSun` - a uniform that
+already existed and already tracks the time of day. A sky term off the normal's y keeps the shaded side from
+going flat, and the sun term damps out at night so nothing is lit by a sun that is not there.
+
+Items only: the ground already carries its own slope shading in the vertex colours, baked when the mesh is built.
+Gated on WebGL2, where derivatives are core.
+
+Cost: nothing measurable. 16.7 ms median at 90 mph, p95 26.5 - the same as before it went in.

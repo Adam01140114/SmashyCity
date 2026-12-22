@@ -167,6 +167,13 @@ export class Third{
     uniform vec3 uHaze;`)
     .replace('#include <encodings_fragment>',`
      ${this.gl.capabilities.isWebGL2?lighting:''}
+     ${this.gl.capabilities.isWebGL2&&lift<0?`
+     vec3 gn=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
+     if(!gl_FrontFacing)gn=-gn;
+     float lam=max(0.,dot(gn,normalize(uSun)));
+     float sky=.5+.5*gn.y;
+     gl_FragColor.rgb*=(.62+.3*sky+.44*lam*(1.-uNight*.82));
+     `:''}
      vec2 drift=vWorld.xz*.032+vec2(uWind*.33,uWind*.08);
      float shade=smoothstep(.24,1.62,sin(drift.x+sin(drift.y))+sin(drift.y*1.36));
      gl_FragColor.rgb*=1.-shade*(.075+.12*uCover);

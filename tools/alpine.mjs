@@ -80,6 +80,14 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
 // from a palette - a red canyon has to stay red.
 {
  const third=await readFile(new URL('../city/third.js',import.meta.url),'utf8')
+ // The world's things are lit by the sun. Every object here is a MeshBasicMaterial - unlit - so the only
+ // light on a box comes from this: the face normal taken from the screen-space derivatives of the world
+ // position, which is exact for flat-shaded geometry and needs no vertex normals. Items only; the ground
+ // carries its own slope shading in the vertex colours.
+ assert(/cross\(dFdx\(vWorld\),dFdy\(vWorld\)\)/.test(third),'nothing in the world is lit by the sun any more')
+ assert(/if\(!gl_FrontFacing\)gn=-gn/.test(third),'the face normal is no longer turned to face the camera')
+ assert(/dot\(gn,normalize\(uSun\)\)/.test(third),'the lighting no longer follows the sun')
+ assert(/lam\*\(1\.-uNight/.test(third),'the sun still lights things at night')
  assert(third.includes('ROCK_GLSL'),'third.js no longer uses the shared rock rule')
  assert(/attribute float grade;varying float vGrade;/.test(third),'the ground no longer carries its steepness')
  assert(/gr\.push\(Math\.hypot\(sx,sy\)\)/.test(third),'the ground mesh stopped filling the steepness in')
