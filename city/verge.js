@@ -1,0 +1,104 @@
+import {rng} from './physics.js'
+import {mix} from './region.js'
+import {project} from './alignment.js'
+import {standing} from './alpine.js'
+
+// The side of a country road.
+//
+// Towns got kerbs, bins, parked cars and street furniture (city/curb.js). Out of town the verge was
+// bare: tarmac, then grass, then whatever the region grows, for mile after mile. Nothing marked the
+// road as a made thing that somebody built and maintains, and nothing led the eye along it.
+//
+// So: a line of poles carrying wire down one side, and marker posts down the other. Both are what you
+// actually look at from a car for most of a drive - the poles give the road a spine and a sense of
+// speed as they go by, and they carry on over the hill, which is the whole point of them.
+//
+// Where the road is: rural chunks that are on the road grid have one down their west edge - checked
+// against the world, 21 of 21 once the lakes, landmarks, overlays and highways are left out. The
+// carriageway is 6.6 m either side of the chunk edge (TERRAIN.roadEdge), so the verge is just past it.
+// Two poles a chunk, twelve metres in from each end: the span is twenty-four metres whether the next
+// pole is in this chunk or the next one, and both stand well clear of the cross street that runs along
+// the chunk's other edge. (The first attempt put one at six metres, which is inside that road - the
+// check caught it standing in the carriageway of an Orchards lane.)
+const EDGE=6.6, SPAN=24          // metres: half the carriageway, and the gap between poles
+const POLES=[12,36]
+
+// project() of an absolute point - and never the chunk's own `aligned` flag, which is what city/curb.js
+// branches on. project() consults the street lattice at the point it is given and returns the point
+// unchanged where there is none, so it is already the identity on an unaligned chunk; branching on the
+// *asking* chunk's flag instead is what put an 18 cm kink in the wire where an aligned chunk met an
+// unaligned one. Asked this way both poles work out the same point and the line joins with no seam.
+const at=(seed,b,u,v)=>project(seed,b.x+u,b.y+v)
+const clear=(b,x,y,pad)=>!b.items.some(o=>!o.gone&&Math.abs(x-o.x)<o.w/2+pad&&Math.abs(y-o.y)<o.l/2+pad)
+
+export const roadside=b=>!!b.rural&&!b.lake&&!b.landmark&&!b.over&&!b.secret&&!b.hw&&!b.hw2&&!b.bw&&
+ !b.merge&&!b.trail&&!b.vines&&b.pass==null&&!b.neighborhood
+
+export function vergeIn(seed,b,groundAt){
+ if(!roadside(b))return b
+ const r=rng(mix(seed^0x7e46,b.i,b.j))
+ // One side carries the wire, the other the posts, and which is which is settled per chunk column so
+ // the line does not hop across the road halfway along it.
+ const side=mix(seed^0x15e,b.i,0)&1?1:-1
+ const u=EDGE+2.6
+ for(const v of POLES){
+  const [x,y]=at(seed,b,u,v)
+  const g=groundAt(seed,x,y)
+  if(!clear(b,x,y,1.1))continue
+  // Each pole carries half a span each way, ending at the true midpoint - which both poles can work
+  // out, because everything here is a function of position. Where the line goes on, the two halves meet
+  // exactly; where the run ends, the wire stops in mid-span and reads as a line going out of sight,
+  // rather than as a cut cable hanging off the last pole.
+  const [nx,ny]=at(seed,b,u,v+SPAN),[bx,by]=at(seed,b,u,v-SPAN)
+  b.items.push({type:'linepole',owner:b.id,id:b.id+'/w'+b.items.length,x,y,w:.46,l:.46,h:8.4,
+   g,block:true,mat:'wood',side,style:r()<.22?1:0,
+   nx:nx-x,ny:ny-y,nz:groundAt(seed,nx,ny)-g,
+   px:bx-x,py:by-y,pz:groundAt(seed,bx,by)-g})
+ }
+ // Marker posts on the far verge, closer together on the bends - they are there to show you the edge.
+ for(let k=0;k<5;k++){
+  const v=10+k*7
+  const [x,y]=at(seed,b,48-u+1.1,v)
+  if(!clear(b,x,y,.7))continue
+  b.items.push({type:'markerpost',owner:b.id,id:b.id+'/m'+b.items.length,x,y,w:.22,l:.22,h:1.05,
+   g:groundAt(seed,x,y),block:false,mat:null,style:k&1})
+ }
+ return b
+}
+
+// Drawn in the same model space as everything else: the item's own foot at the origin.
+export function vergeModel(m,o){
+ if(o.type!=='linepole'&&o.type!=='markerpost')return false
+ const B=m.box.bind(m),pole='#6b4a32',dark='#4e3523',steel='#9aa3ae'
+ if(o.type==='markerpost'){
+  B(0,0,0,.14,.14,1.05,'#eceadf')
+  B(0,0,.78,.17,.17,.2,o.style?'#d94f3a':'#f2f2ef')
+  return true
+ }
+ // a wooden pole, its crossarm turned across the road, and the wire sagging away to the next one
+ B(0,0,0,.26,.26,8.4,pole)
+ B(0,0,7.1,.1,2.5,.14,dark)
+ for(const d of [-1,1]){
+  B(0,d*.92,7.3,.13,.13,.3,steel)
+  if(o.style)B(0,d*.42,6.2,.5,.12,.5,'#3d4654')
+ }
+ // Half a span each way. Sag is a fraction of the span, so the wire hangs the same whatever the poles
+ // are standing on, and the half stops at the midpoint with the dip a full span would have there.
+ const half=(dx,dy,dz)=>{
+  if(!dx&&!dy)return
+  const span=Math.hypot(dx,dy),sag=span*.055
+  for(const d of [-1,1]){
+   const ox=-dy/span*d*.92,oy=dx/span*d*.92
+   let ax=ox,ay=oy,az=7.3
+   for(let k=1;k<=4;k++){
+    const t=k/8                      // only as far as the midpoint
+    const qx=ox+dx*t,qy=oy+dy*t,qz=7.3+dz*t-sag*4*t*(1-t)
+    m.poly('#2b2f38',ax,ay,az,qx,qy,qz,qx,qy,qz-.09,ax,ay,az-.09)
+    ax=qx;ay=qy;az=qz
+   }
+  }
+ }
+ half(o.nx||0,o.ny||0,o.nz||0)
+ half(o.px||0,o.py||0,o.pz||0)
+ return true
+}

@@ -312,3 +312,36 @@ trees stopping on top, the city is untouched, 60 fps at 90 mph.
 tools/alpine.mjs and tools/distance.mjs between them: 7 more deliberate breakages, all caught. The distance check
 now works from one `expected()` that applies ground colour, rock and snow in the order distance.js does, so one
 helper covers every blend instead of a special case per effect.
+
+## Iteration 19 (Dec 21) - the side of a country road
+Towns have kerbs, bins, parked cars and street furniture (city/curb.js). Out of town the verge was bare: tarmac,
+grass, and whatever the region grows, for mile after mile. Nothing marked the road as a made thing somebody built
+and maintains, and nothing led the eye along it.
+
+city/verge.js: a line of poles carrying wire down one side, marker posts down the other. Both are what you
+actually look at from a car for most of a drive - the poles give the road a spine and a sense of speed as they go
+past, and they carry on over the hill, which is the whole point of them. Longest unbroken line in a world: 13
+poles, about 290 m.
+
+**Finding the road was the hard part, and the first answer was wrong.** Sampling `world.surface` along chunk edges
+said only 15% of rural chunks had a road, which nearly killed the idea. The real figure is 100% - once the lakes,
+landmarks, overlays, highways and secret sites are left out, 21 of 21 rural chunks had a road all the way down
+their west edge. The 15% was measuring chunks that were never going to have one.
+
+Three things the check caught that a screenshot would not have:
+- **A pole standing in the carriageway.** The first spacing put one six metres along the chunk, which is inside
+  the *cross* street running along the other edge. Poles are now at 12 and 36, twelve metres clear of both, and
+  the span is 24 m whether the next pole is in this chunk or the next.
+- **An 18 cm kink in the wire** wherever an aligned chunk met an unaligned one. city/curb.js's `at()` branches on
+  the asking chunk's own `aligned` flag; `project()` already returns a point unchanged where there is no street
+  lattice, so the branch is not needed and is wrong when you ask about a point in the *next* chunk. verge.js calls
+  `project` directly and the two poles now agree to the last decimal place.
+- **A broken guarantee I introduced myself.** Letting a blocked pole step aside 1.7 m made the lines denser but
+  left its neighbour's wire ending where no pole stood. Reverted: a pole stands on the line or not at all, and a
+  gap where a tree is, is what a real line does anyway.
+
+Each pole carries half a span each way, ending at the midpoint, which both poles can work out because everything
+here is a function of position. Where the line goes on, the halves meet exactly; where a run ends, the wire stops
+in mid-span and reads as a line going out of sight rather than a cut cable hanging off the last pole.
+
+61 checks. 60 fps at 85 mph.

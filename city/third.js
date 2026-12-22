@@ -100,7 +100,7 @@ function farColour(seed,z,i,j,edge){
 }
 // (buildings whose windows light up at night: lights)
 const BUILT=new Set(['house','shop','diner','office','depot','tudor','cabin','ginger','farmhouse','lodge','gable','saloon','barracks','policehq','firehall','hospital','school','skyscraper','mart','terminal'])
-const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail']
+const FLATS=['ramp','dock','helipad','strip','deck','footbridge'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail','linepole']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
