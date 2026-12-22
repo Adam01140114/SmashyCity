@@ -1,0 +1,99 @@
+// The Lava river's crust plates.
+//
+// The third corridor with the same story: the Rail line had a ballast bed and no rails, the Grand canal
+// had a channel and nothing on it, and the Lava river had seventeen metres of molten rock down the
+// middle and eight rocks across twenty-four chunks. What is actually at the edge of a flow is crust -
+// the surface chills black and cracks, with the glow coming up through the gaps - so that is what the
+// banks carry now.
+//
+// Two things here can go wrong without anyone noticing. The plates can drift off the stone bank into the
+// lava or the road, which the ground is the authority on, not a constant in the source. And the glow can
+// end up on the face nobody looks at: it goes at the foot of the side facing the flow, because from a
+// car you see a plate's side and almost none of its top.
+import assert from 'node:assert/strict'
+import {readFile,readdir} from 'node:fs/promises'
+import {World,B,generate} from '../city/world.js'
+import {LAVA,VERGE,PLATES,EDGE,SPAN,LIFT} from '../city/lavabank.js'
+
+// No name this file draws may be one the rest of the city already uses: every prop model sits in one
+// dispatch chain, so a shared name means one quietly replaces the other. 'fence' did it to the orchards.
+{
+ const src=await readFile(new URL('../city/lavabank.js',import.meta.url),'utf8')
+ const mine=[...new Set([...src.matchAll(/o\.type===?'([a-z]+)'|type:'([a-z]+)'/g)].map(m=>m[1]||m[2]))]
+ assert(mine.length,'the check can no longer tell which types lavabank.js draws')
+ const dir=new URL('../city/',import.meta.url)
+ for(const f of await readdir(dir)){
+  if(!f.endsWith('.js')||f==='lavabank.js'||f==='models.js'||f==='third.js')continue
+  const other=await readFile(new URL(f,dir),'utf8')
+  for(const t of mine)
+   assert(!new RegExp("'"+t+"'").test(other),"lavabank.js draws '"+t+"' and so does "+f)
+ }
+ // The glow has to be on the side that faces the flow, and the model has to be told which side that is.
+ assert(/face:side/.test(src),'the plates no longer carry which bank they are on, so the glow cannot face the flow')
+ assert(/const toward=o\.face\?-1:1/.test(src),'the model no longer turns its glow toward the flow')
+}
+
+// Where the ground actually puts the flow and its banks, measured rather than trusted.
+let bank=null
+{
+ const w=new World(7)
+ let b=null
+ for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=240;j++){const c=generate(7,i,j);if(c.zone==='Lava river'){b=c;break}}
+ assert(b,'no Lava river chunk found at all')
+ const STEP=.05,runs=[];let cur=null
+ for(let u=0;u<B;u+=STEP){const s=w.surface(b.x+u,b.y+24)
+  if(!cur||cur.s!==s){if(cur)runs.push(cur);cur={s,a:u,z:u}}else cur.z=u}
+ runs.push(cur)
+ const flow=runs.find(r=>r.s==='lava')
+ assert(flow,'the Lava river has no lava across it')
+ assert(Math.abs(flow.a-LAVA[0])<=STEP,'the ground puts the flow edge at u='+flow.a.toFixed(2)+', lavabank.js says '+LAVA[0])
+ assert(Math.abs(flow.z+STEP-LAVA[1])<=STEP,'the ground puts the far flow edge at u='+(flow.z+STEP).toFixed(2)+', lavabank.js says '+LAVA[1])
+ const stones=runs.filter(r=>r.s==='stone')
+ assert.equal(stones.length,2,'the flow no longer has a stone bank on each side')
+ bank=Math.min(...stones.map(r=>r.z+STEP-r.a))
+ // A plate sits back EDGE from the lava and is at most SPAN[1] wide, so the bank has to hold both.
+ assert(EDGE+SPAN[1]<=bank+.01,'a widest plate set back '+EDGE+' m needs '+(EDGE+SPAN[1]).toFixed(1)+' m of bank and there is '+bank.toFixed(2))
+ // And along the chunk it must clear the road at both ends, which is the mistake that put 4,170 corners
+ // in the tarmac: the roads run across the chunk as well as along it.
+ assert(B-2*VERGE>SPAN[1]*PLATES*.8,'the plates cannot be spread between the roads at the chunk ends')
+}
+
+let chunks=0,plates=0,west=0,east=0,offStone=0,overlap=0
+for(const seed of [7,2,11]){
+ const w=new World(seed)
+ for(let i=-20;i<=20;i++)for(let j=-20;j<=240;j++){
+  const b=generate(seed,i,j)
+  const c=b.items.filter(o=>o.type==='lavacrust')
+  if(b.zone!=='Lava river'){
+   assert.equal(c.length,0,'crust in '+b.zone+', which is not the lava river')
+   continue
+  }
+  chunks++
+  assert.equal(c.length,PLATES*2,b.id+' has '+c.length+' plates, not '+PLATES*2)
+  for(const o of c){
+   plates++
+   o.face?east++:west++
+   assert.equal(o.block,false,'a crust plate you cannot drive over at '+b.id)
+   assert(o.h>=LIFT[0]-1e-9&&o.h<=LIFT[1]+1e-9,'a plate '+o.h+' m proud at '+b.id)
+   // Every corner and the middle. A plate is up to 5.4 m across and the point it is pinned to can be on
+   // stone while a third of it lies in the lava or the road.
+   for(const dx of [-o.w/2+.1,0,o.w/2-.1])for(const dy of [-o.l/2+.1,0,o.l/2-.1]){
+    const s=w.surface(o.x+dx,o.y+dy)
+    if(s!=='stone')offStone++
+   }
+   // The plate must be on the bank its face says it is, or its glow points inland.
+   const mid=b.x+(LAVA[0]+LAVA[1])/2
+   assert.equal(o.x>mid?1:0,o.face,'a plate at '+b.id+' faces the wrong way across the flow')
+  }
+  for(let a=0;a<c.length;a++)for(let z=a+1;z<c.length;z++){
+   const p=c[a],q=c[z]
+   if(Math.abs(p.x-q.x)<(p.w+q.w)/2&&Math.abs(p.y-q.y)<(p.l+q.l)/2)overlap++
+  }
+ }
+}
+assert(chunks>40,'only '+chunks+' lava river chunks were seen, so none of this is really tested')
+assert.equal(plates,chunks*PLATES*2,'some chunks lost their plates')
+assert.equal(offStone,0,offStone+' plate corners are off the stone bank, in the lava or the road')
+assert.equal(overlap,0,overlap+' pairs of plates overlap, which welds them into a kerb')
+assert.equal(west,east,'the banks are not plated equally: '+west+' west against '+east+' east')
+console.log('lava river: '+chunks+' chunks, '+plates+' crust plates on a '+bank.toFixed(1)+' m bank, every corner on stone, each glowing toward the flow - ok')

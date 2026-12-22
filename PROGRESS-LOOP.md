@@ -975,3 +975,34 @@ Six mutations, all caught, including a bed laid over the fence and a bulb field 
 Also deleted a dead assertion I had just written: a `sameAdj` counter asserted to be zero that nothing could
 ever increment, because the repeat is caught inline the moment it happens. **A counter that cannot rise is the
 same shape of lie as a scan window that never reaches the case** - it is green either way.
+
+## Iteration 48 (Dec 21) - crust on the banks of the Lava river
+The third corridor, and the same story a third time. The Rail line had a ballast bed and no rails; the Grand
+canal had a channel and nothing on it; the **Lava river has seventeen metres of molten rock down the middle of
+it and carried eight rocks across twenty-four chunks.** Standing on the bank of a river of lava, the only thing
+telling you where you were was the sign.
+
+What is actually at the edge of a flow is crust: the surface chills black against the air and the lava moving
+underneath cracks it, so you get broken plates of near-black basalt with the glow coming up through the gaps.
+Eight plates a chunk, four a bank, in sizes and heights that vary, none overlapping. They do not block - the
+hazard rail already stands between the road and the bank, and a wall of rock along a river you are meant to
+look at would only stop you looking.
+
+**Two bugs, both found by measuring before looking.**
+
+1. **4,170 slab corners in the road.** I had placed the plates against the road that parallels the river and
+   forgotten that the roads run across the chunk as well as along it, so four plates a chunk sat in the tarmac
+   at the ends. Fixed - and then **1,047 were still in it**, because the jitter was added *after* the bounds
+   were worked out instead of inside them. Clamped.
+2. **The glow was where nobody looks.** The first version put fissures across the top of each plate: exactly
+   right for a photograph taken standing over it, and invisible from a car, where you see a plate's side and
+   almost none of its top. It goes at the foot of the lava-facing side now - light leaking out from under the
+   crust, which is both what happens and what you can see at seventy. This is the blank sign again, and it is
+   the one class of bug **no headless check can find**: the geometry was correct and pointed away from the eye.
+
+Six mutations, all caught - including the clamp, the glow turning inland, and plates wider than the bank.
+
+**Reported and not fixed: at night the Lava river does not glow at all.** The whole flow goes dull brown-olive
+like any other ground, because the lava surface is painted, not emissive, and the sun term damps everything at
+night. That is pre-existing and nothing to do with these plates, but it is the single oddest thing left in the
+world after dark, and it is the obvious next thing to look at.
