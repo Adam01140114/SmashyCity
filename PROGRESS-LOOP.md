@@ -1817,3 +1817,26 @@ the air. Subtler than I had pictured, and defensible - but that is what it looks
 to build, and worth saying plainly.
 
 75 checks, 92 s.
+
+## Iteration 82 (Dec 22) - three goes at one beam
+Last iteration I said plainly that the searchlight read as a pale pool on the ground rather than a beam.
+Acting on my own observation rather than leaving it in a report: **three versions, and the first two were
+wrong in ways only a look could show.**
+
+1. Nine thin plates stepping down to the ground. From a car: a pool of light lying on the dirt.
+2. Tall boxes instead of thin ones. From a car: a horizontal **bar** - because the beam runs diagonally
+   and an axis-aligned box does not, so what you see is the staircase, not the light.
+3. Each box **turned to lie along the beam** - `s.box` takes a rotation as its eighth argument, which
+   mesa.js's drifting petals already use - and made longer than the 3.6 m step between them so they
+   overlap into one shaft.
+
+The third reads as a wedge of light sweeping out from the tower across the base, and it moves between
+frames. That is what I meant to build the first time.
+
+Worth noting what did *not* change: the check passed on all three. It pins that the beam comes out of the
+tower, goes down and away, widens, reaches far enough, sweeps, and is dark by day - and every one of
+those was true of the pool and the bar as well. **A check can hold a feature to everything you thought to
+measure and still not tell you it looks wrong**, which is the whole reason the "use it the way the user
+will" step exists and is not negotiable.
+
+75 checks, 92 s.

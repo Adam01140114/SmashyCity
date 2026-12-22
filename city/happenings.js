@@ -258,10 +258,14 @@ export function eventArt(s,g,b,n,G){
    const a=t*.34+(o.x*.013+o.y*.017)
    // the lamp on the platform, which turns with the beam so the tower reads as manned
    s.box(o.x+Math.sin(a)*1.1,o.y+Math.cos(a)*1.1,z,.5,.5,.42,0xf8f0c4)
-   // and the beam: boxes widening and dropping away, which is as close to a cone as a box world gets
+   // Each box is TURNED to lie along the beam - s.box takes a rotation as its eighth argument - and is
+   // longer than the 3.6 m step between them, so they overlap into one shaft. Two earlier versions got
+   // this wrong in ways only visible from a car: thin plates stepping down read as a pool of light on
+   // the dirt, and tall axis-aligned boxes read as a horizontal bar, because the beam runs diagonally
+   // and an un-turned box does not - you see the staircase rather than the light.
    for(let k=1;k<=9;k++){
-    const r=1.8+k*3.6
-    s.box(o.x+Math.sin(a)*r,o.y+Math.cos(a)*r,z-k*.62,.45+k*.2,.45+k*.2,.26,0xf4e7a0)
+    const r=1.8+k*3.6,wide=.45+k*.19
+    s.box(o.x+Math.sin(a)*r,o.y+Math.cos(a)*r,z-k*.62,wide,4.6,wide*.8,0xf4e7a0,a)
    }
   }
  }
