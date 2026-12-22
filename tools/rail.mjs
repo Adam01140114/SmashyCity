@@ -1,0 +1,76 @@
+// The Rail line's track.
+//
+// The region was named 'Rail line', the ground returned gravel across a sixteen-metre bed down the middle
+// of it, happenings.js ran a freight train along that bed and made it solid enough to shove a car off the
+// crossing - and there was no rail anywhere in it. The train ran on bare gravel through 114 chunks.
+//
+// The one thing here that must never drift: the track and the train have to be on the same line. The train
+// is drawn and collided at `b.x+24` in happenings.js; the track is laid at `b.x+CENTRE`. If either moves
+// without the other, the freight runs beside its own rails and nothing in the game will complain.
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {World,B,generate} from '../city/world.js'
+import {ground} from '../city/terrain.js'
+import {CENTRE,BED,TIES,GAUGE} from '../city/rail.js'
+
+// Where happenings.js puts the train, read out of the file rather than copied into this one.
+const hap=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
+const drawn=hap.match(/const t=g\.t,x=b\.x\+(\d+)/)
+assert(drawn,'happenings.js no longer draws the train at a fixed offset across the chunk')
+assert.equal(+drawn[1],CENTRE,'the train is drawn at b.x+'+drawn[1]+' and the track is laid at b.x+'+CENTRE)
+const hit=hap.match(/id:'freight'\+b\.i,x:b\.x\+(\d+)/)
+assert(hit,'happenings.js no longer collides the train at a fixed offset')
+assert.equal(+hit[1],CENTRE,'the train collides at b.x+'+hit[1]+' and the track is laid at b.x+'+CENTRE)
+assert(CENTRE>BED[0]&&CENTRE<BED[1],'the track is laid outside its own ballast bed')
+
+// TIES is a free choice - sleepers every 2.4 m rather than every 3 - and a check that imports the constant
+// it asserts against cannot see it change. What it can see is the two users falling out of step: the array
+// of ground heights and the loop that lays sleepers on them must both count by TIES. Hardcode 21 in either
+// and the model reads past the end of the array, silently laying the last sleepers flat at zero.
+{
+ const src=await readFile(new URL('../city/rail.js',import.meta.url),'utf8')
+ const body=src.slice(src.indexOf('export function railModel'))
+ assert(/for\(let k=0;k<TIES;k\+\+\)/.test(body),'the model no longer counts its sleepers by TIES')
+ assert(!/\b2[01]\b/.test(body),'the model has a sleeper count written into it instead of using TIES')
+ assert(/n=TIES/.test(src),'fallAlong no longer defaults to TIES heights')
+}
+
+let chunks=0,tracks=0,offBed=0,sampled=0
+for(const seed of [7,2,11]){
+ const w=new World(seed)
+ for(let i=-14;i<=14;i++)for(let j=-12;j<=200;j++){
+  const b=generate(seed,i,j)
+  const rails=b.items.filter(o=>o.type==='railtrack')
+  if(b.zone!=='Rail line'){
+   assert.equal(rails.length,0,'a railtrack in '+b.zone+', which is not the rail line')
+   continue
+  }
+  chunks++
+  assert.equal(rails.length,1,'the rail line chunk '+b.id+' has '+rails.length+' tracks, not one')
+  const r=rails[0]
+  assert.equal(r.x,b.x+CENTRE,'the track at '+b.id+' is off the line the train runs on')
+  assert.equal(r.l,B,'the track at '+b.id+' does not span its chunk, so there is a gap at the join')
+  // A track you cannot cross would cut the world in half down every ninth column.
+  assert.equal(r.block,false,'the track at '+b.id+' blocks, so a level crossing is a wall')
+  assert.equal(r.fall.length,TIES,'the track at '+b.id+' has '+r.fall.length+' sleeper heights, not '+TIES)
+  // Each sleeper sits on the ground under it, not on the height of the chunk's middle.
+  const mid=ground(seed,r.x,b.y+CENTRE)
+  for(let k=0;k<TIES;k++){
+   const want=ground(seed,r.x,b.y+k*(B/(TIES-1)))-mid
+   assert(Math.abs(r.fall[k]-want)<.002,'sleeper '+k+' at '+b.id+' is '+(r.fall[k]-want).toFixed(2)+' m off the ground')
+  }
+  // The rails must stand on the ballast the ground already draws, not out on the grass beside it.
+  for(const s of [-1,1]){
+   const sx=r.x+s*GAUGE/2
+   sampled++
+   if(w.surface(sx,b.y+CENTRE)!=='gravel')offBed++
+  }
+  tracks++
+ }
+}
+assert(chunks>20,'only '+chunks+' rail line chunks were seen, so none of this is really tested')
+assert.equal(tracks,chunks,'some rail line chunks have no track')
+// The bed is 16 m wide and the rails are 1.5 m apart down the middle of it, so every sample should land on
+// gravel. A few may not where a road crosses and takes the surface back - that is the crossing, not a fault.
+assert(offBed<sampled*.25,offBed+' of '+sampled+' rail samples are off the ballast bed')
+console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the line the freight runs, '+(sampled-offBed)+' of '+sampled+' rail samples on ballast - ok')

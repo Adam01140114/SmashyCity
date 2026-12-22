@@ -893,3 +893,34 @@ that breaks syntax now reports SKIPPED instead of masquerading as a pass. All fo
 Three nights of lessons now point one way: **the tool that reports success is the one to distrust.** A backup
 that never wrote, a scan window that never reached the case, and now a mutation that never compiled - each
 reported green.
+
+## Iteration 45 (Dec 21) - the freight train had no rails
+Asked a new question this time: **does a region named after a thing contain that thing?** Windmills has 253
+windmills and Solar farm has 2,088 panels, so those deliver. **Rail line had 114 chunks and not one rail item** -
+nothing but the same farm fence and marker posts as the fields either side.
+
+And it was worse than an empty name. The world had already built everything *except* the track:
+- `surface()` returns **gravel across u 16..32**, a sixteen-metre ballast bed down the middle of every Rail line
+  chunk. The bed has always been there.
+- `happenings.js` runs a **moving freight train** along it, draws five wagons at `b.x+24`, collides it as a solid
+  thing with a prescribed velocity so it shoves cars off the crossing, and slows the traffic when it is near.
+- world.js's own comment promises "a rail line with a passing freight train".
+
+So a freight train has been running over bare gravel, through 114 chunks, for as long as the region has existed.
+
+`city/rail.js` lays the track: 21 sleepers and two rails a chunk, each cut into ten pieces so they follow the
+fall of the ground rather than hanging over a dip. One item a chunk, not one a sleeper. It does not block - a
+track you cannot cross would cut the world in half down every ninth column - and it is in `FLATS` so it does not
+cast its own 3.6 x 48 m footprint back over itself.
+
+**The invariant that matters is alignment**, and it is pinned against `happenings.js` *source*, not a copy of the
+number: the check reads where the train is drawn and where it is collided, and fails if either stops matching
+`CENTRE`. If one moves without the other the freight runs beside its own rails and nothing in the game complains.
+42 rail line chunks over three seeds, a track in every one, 84 of 84 rail samples landing on gravel.
+
+Five mutations: three caught, one skipped, **one missed and worth recording** - changing `TIES` from 21 to 15.
+The check imports `TIES`, so it moves with the code and cannot see it change. Sleeper spacing is a free choice,
+so that is not a defect; but the real failure mode is the two users of `TIES` falling out of step, which would
+have the model read past the end of the height array and lay the last sleepers flat. That one is now pinned at
+source and both mutations of it are caught. **A check that imports the constant it asserts against is only
+testing itself.**
