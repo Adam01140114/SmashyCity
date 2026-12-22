@@ -7,13 +7,13 @@ import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 import {snowAt} from '../city/alpine.js'
 
 const EDGE=6.6
-const MINE=['linepole','markerpost','fieldfence','sandfence','hazardrail','zonesign','vista','viewer','postbox','bale','busstop']
+const MINE=['linepole','markerpost','snowpole','fieldfence','sandfence','hazardrail','zonesign','vista','viewer','postbox','bale','busstop']
 // What a road is edged with depends on the country: a wooden field boundary only where there are fields.
 const EDGING=['fieldfence','sandfence','hazardrail','candyfence','wirefence']
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
 let capped=0,plain=0
-let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0,sawDesert=0,sawCandy=0,sawMil=0
+let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0,sawDesert=0,sawCandy=0,sawMil=0,sawSnow=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -25,7 +25,14 @@ for(const seed of [1,413,9001]){
   if(!b)continue
   checked++
   const mine=b.items.filter(o=>o.type==='linepole')
-  const mark=b.items.filter(o=>o.type==='markerpost')
+  const mark=b.items.filter(o=>o.type==='markerpost'||o.type==='snowpole')
+  {
+   const snow=SNOWS.includes(b.zone),want=snow?'snowpole':'markerpost'
+   for(const o of mark)assert.equal(o.type,want,'a '+o.type+' on the road in '+b.zone+', which wants a '+want)
+   // Tall enough to be the point of it: a snow pole no higher than a marker post is a marker post.
+   if(snow)for(const o of mark)assert(o.h>1.8,'a snow pole only '+o.h+' m tall, which a plough would bury')
+   if(snow)sawSnow++
+  }
   // Only the roadside gets any of it. A lake, a landmark or a town verge is left exactly as it was.
   const sign=b.items.filter(o=>o.type==='zonesign')
   const look=b.items.filter(o=>o.type==='vista')
@@ -333,6 +340,7 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
  assert(sawDes>100,'the desert scan found only '+sawDes+' chunks')
  assert(desStops>0&&desBoxes>0,'the deserts lost their bus stops ('+desStops+') and post boxes ('+desBoxes+') too')
 }
+assert(sawSnow>20,'the scan saw only '+sawSnow+' snow chunks, so the snow pole rule is untested')
 assert(boxes>smallholdings*.6,'only '+boxes+' post boxes for '+smallholdings+' gates')
 assert(runsOfFence>lines*.6,'only '+runsOfFence+' roads got a fence out of '+lines)
 assert(hedges>runsOfFence*3,'the fences are mostly missing their sections: '+hedges+' over '+runsOfFence+' runs')

@@ -1370,3 +1370,22 @@ and the mutation that paints the breaks black is caught, as is the one that turn
 Five mutations, five caught, 71 checks. That is the last region on the "one kind of thing" list that had a
 clear answer; what remains on it - Cupcake hills, Training ground, Ice cream park - all deliver on their names
 already, they are simply built from two or three kinds of thing each, which is a different complaint.
+
+## Iteration 65 (Dec 22) - snow poles, and a viewpoint check that found nothing wrong
+Two things, and the first is the one I did not build.
+
+**Checked before building, found nothing to do.** The lay-bys and viewpoints went in early tonight, before the
+world had waterfalls, lava rivers and bulb fields in it, so I went to see whether a viewpoint actually
+overlooks anything any more. 254 of them, every one on 50-56 m of relief. The placement rule measured terrain
+prominence when it was written and still does. Nothing to fix - which is the right outcome of a check, and the
+third time tonight that looking first has saved building something that was already there.
+
+**Snow country is the largest region group in the world - 2,030 chunks - and its roads carried the same
+metre-high marker post as a lane in the Fields.** A ploughed road is marked with snow poles: tall enough to
+stand above the banks the plough throws up, banded so they read against white, with an orange reflector near
+the top, because when the verge has gone that is the thing you steer by. 15,066 of them now, 2.35 m against
+the marker post's 1.05, none outside snow country and no plain posts left inside it.
+
+Eight bands rather than one stripe, for the same reason the candy fence got three: a stripe on a 14 cm pole is
+a smudge at any distance you would actually see it from. Three mutations caught, including a snow pole only
+1.2 m tall - which is to say, a marker post with a different name.

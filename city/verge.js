@@ -206,7 +206,9 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   const v=10+k*7
   const [x,y]=at(seed,b,48-u+1.1,v)
   if(!clear(b,x,y,.22,.22,.5))continue
-  b.items.push({type:'markerpost',snow:snowy,owner:b.id,id:b.id+'/m'+b.items.length,x,y,w:.22,l:.22,h:1.05,
+  const pole=SNOWS.includes(b.zone)
+  b.items.push({type:pole?'snowpole':'markerpost',snow:snowy,owner:b.id,id:b.id+'/m'+b.items.length,
+   x,y,w:.22,l:.22,h:pole?2.35:1.05,
    g:groundAt(seed,x,y),block:false,mat:null,style:k&1})
  }
  return b
@@ -360,6 +362,15 @@ export function vergeModel(m,o){
  if(o.type!=='linepole'&&o.type!=='markerpost')return false
  const B=m.box.bind(m),pole='#6b4a32',dark='#4e3523',steel='#9aa3ae'
  if(o.snow&&o.type==='linepole')B(0,0,7.24,.16,2.6,.09,SNOWCAP)
+ if(o.type==='snowpole'){
+  // Tall enough to stand clear of a ploughed bank, banded so it reads against white rather than
+  // disappearing into it, with an orange reflector near the top. Eight bands rather than a stripe
+  // because a stripe on a 14 cm pole is a smudge at any distance you would actually see it from.
+  for(let k=0;k<8;k++)B(0,0,k*.28,.14,.14,.28,k%2?'#d94f3a':'#f3f1ea')
+  B(0,0,2.1,.18,.18,.16,'#ff8a3c')
+  if(o.snow)B(0,0,2.28,.2,.2,.07,SNOWCAP)
+  return true
+ }
  if(o.type==='markerpost'){
   B(0,0,0,.14,.14,1.05,'#eceadf')
   B(0,0,.78,.17,.17,.2,o.style?'#d94f3a':'#f2f2ef')
