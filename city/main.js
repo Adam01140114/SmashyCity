@@ -1278,6 +1278,8 @@ function hud(){
  // (free roam, quiet: no score, clock, cash, prompts or pop-ups - just your speed, the map and the route, the marker
  //  over your car: city.css body.quiet)
  document.body.classList.toggle('quiet',!!prefs.quiet&&g.mode==='Cruise'&&!g.midnight)
+ // Quiet free roam means the speed, the map and the route - so nobody rings you either.
+ g.quiet=document.body.classList.contains('quiet')
  put('score',String(Math.floor(g.score)).padStart(6,'0'));put('coins',g.coins);put('clock',huntLabel(g.hunt,g.t)||fmt(g.t))
  if($('heat').dataset.phase!==g.hunt.phase)$('heat').dataset.phase=g.hunt.phase
  const local=$('localGuide')

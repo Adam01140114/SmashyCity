@@ -2,6 +2,7 @@
 // the same chunk coordinates as the streamed street, so the skyline has parallax.
 import {zone,landmark,mod} from './world.js'
 import {height} from './terrain.js'
+import {tile,wanted,SAMPLE,NEAR,FAR} from './distance.js'
 import {mix} from './region.js'
 import {sunlight} from './finish.js'
 const T=window.THREE
@@ -112,6 +113,48 @@ export class Horizon{
   this.look=new T.Vector3()
   this.redwood=color(0x225949);this.trunk=color(0x704637);this.rock=color(0x826a5c)
   this.haze=new T.Fog(0xb1cad5,60,465)
+  // The coarse land (city/distance.js) as one mesh with a slot per chunk, so a view full of distant
+  // country is a single draw call rather than seven hundred. A slot nobody is using is collapsed to a
+  // point, which costs nothing to rasterise and saves rebuilding the buffers every time one is freed.
+  this.LAND=760;this.VERTS=(48/SAMPLE)**2*6
+  const geo=new T.BufferGeometry()
+  this.landPos=new T.Float32BufferAttribute(new Float32Array(this.LAND*this.VERTS*3),3)
+  this.landCol=new T.Float32BufferAttribute(new Float32Array(this.LAND*this.VERTS*3),3)
+  this.landPos.setUsage(T.DynamicDrawUsage);this.landCol.setUsage(T.DynamicDrawUsage)
+  geo.setAttribute('position',this.landPos);geo.setAttribute('color',this.landCol)
+  geo.setDrawRange(0,0)
+  this.land=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+  this.land.frustumCulled=false;this.land.renderOrder=-50;this.land.visible=false
+  scene.add(this.land)
+  this.slots=new Map();this.free=[];this.used=0
+ }
+ // Hand the coarse land the chunks it should be covering. A few are built each frame: one chunk is
+ // 81 height samples, and a hundred of them in one go would be felt as a stutter when you crest a hill.
+ ground(seed,cx,cy,chunks,far=FAR){
+  const want=wanted(cx,cy,id=>chunks?.has(id),far)
+  const keep=new Set()
+  let built=0
+  for(const [i,j] of want){
+   const id=i+','+j
+   keep.add(id)
+   if(this.slots.has(id)||built>=6)continue
+   let slot=this.free.pop()
+   if(slot===undefined){
+    if(this.used>=this.LAND)continue
+    slot=this.used++
+    this.land.geometry.setDrawRange(0,this.used*this.VERTS)
+   }
+   const {position,color}=tile(seed,i,j)
+   this.landPos.array.set(position,slot*this.VERTS*3)
+   this.landCol.array.set(color,slot*this.VERTS*3)
+   this.slots.set(id,slot);built++
+  }
+  for(const [id,slot] of this.slots){
+   if(keep.has(id))continue
+   this.landPos.array.fill(0,slot*this.VERTS*3,(slot+1)*this.VERTS*3)
+   this.slots.delete(id);this.free.push(slot);built++
+  }
+  if(built){this.landPos.needsUpdate=true;this.landCol.needsUpdate=true}
  }
  prepare(seed,cam,chunks,world){
   if(this.seed!==seed){
@@ -124,10 +167,18 @@ export class Horizon{
    this.seed=seed
    this.cells=new Map()
    this.bases=new WeakMap()
+   this.slots.clear();this.free.length=0;this.used=0
+   this.land.geometry.setDrawRange(0,0)
   }
-  this.sky.position.copy(cam.position)
-  this.sky.visible=this.lots.visible=true
+  // The ridge and the clouds follow you across the map but not up it. Riding the camera's height
+  // floats the whole ring: from a hilltop its skirt sits level with your eye and the land you can
+  // actually see ends in a band of bare sky underneath it. Anchored, it stays behind the land.
+  this.sky.position.set(cam.position.x,0,cam.position.z)
+  this.sky.visible=this.lots.visible=this.land.visible=true
   const cx=cam.position.x,cy=-cam.position.z
+  // Performance mode keeps a horizon, just a nearer one: the land is what makes an open view worth
+  // looking at, so it is shortened rather than dropped.
+  this.ground(seed,cx,cy,chunks,this.far??FAR)
   const I=Math.floor(cx/48),J=Math.floor(cy/48)
   const look=cam.getWorldDirection(this.look)
   let count=0
@@ -187,6 +238,7 @@ export class Horizon{
   const {gold,cover,haze,sunHeight}=st.air
   u.sunDir.value.fromArray(sunlight(st.hour))
   u.detail.value=st.graphics==='low'?0:st.graphics==='high'?2:1
+  this.far=st.graphics==='low'?FAR*.62:FAR
   u.haze.value.fromArray(haze);u.gold.value=gold;u.sunY.value=sunHeight
   u.clock.value=st.reduce?0:st.time
   u.night.value=n;u.cloud.value=cover;u.flash.value=st.flash||0
@@ -194,14 +246,16 @@ export class Horizon{
   clouds.rotation.y=u.clock.value*.0038
   clouds.material.color.setRGB(1-n*.91,1-n*.88-gold*.31,1-n*.78-gold*.46).multiplyScalar(1-cover*.62)
   for(let i=1;i<=2;i++)this.sky.children[i].material.color.setRGB(1,1-gold*.24,1-gold*.12).multiplyScalar(1-n*.65-cover*.23)
-  this.haze.near=60-(st.fog||0)*31
-  this.haze.far=555-(st.fog||0)*301
+  // Far enough to carry the coarse land (distance.js FAR) rather than washing it out well short of
+  // where it ends, which left the far half of every open view a flat sheet of haze.
+  this.haze.near=108-(st.fog||0)*58
+  this.haze.far=790-(st.fog||0)*430
   this.haze.color.fromArray(haze)
   const fog=this.scene.fog
   this.scene.fog=this.haze
   gl.render(this.scene,cam)
   this.scene.fog=fog
-  this.sky.visible=this.lots.visible=false
+  this.sky.visible=this.lots.visible=this.land.visible=false
  }
 }
 function proxies(seed,i,j){

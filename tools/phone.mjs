@@ -189,4 +189,12 @@ for(const id of CONTACTS.map(c=>c.id)){
  g.phone=null;g.t=0
  assert(quote(g,'nan').ok,'a fresh phone still thought Nan was on another call')
 }
+{
+ // Quiet free roam is the speed, the map and the route and nothing else - game.js keeps the phone out
+ // of it, so a thirty-minute cruise with the HUD off stays a thirty-minute cruise.
+ const src=await readFile(new URL('../city/game.js',import.meta.url),'utf8')
+ assert(/ringStep\(this\)/.test(src),'nothing rings at all any more')
+ assert(/!this\.quiet&&ringStep|this\.quiet[^)]*\)[^\n]*ringStep|&&!this\.quiet\)ringStep/.test(src),
+  'the phone rings during quiet free roam')
+}
 console.log('phone: '+CONTACTS.length+' contacts, fees, cooldowns, tows and incoming calls - ok')

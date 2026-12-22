@@ -185,3 +185,54 @@ Things this cost, written down so the next one is cheaper:
 - The old lessons held again: the run starts **on foot** (board through `g.cars`), auto gas drives an unattended
   car into traffic within seconds (press T, or do the whole measurement in one call while the menu has it paused),
   and `window.SC` is the way into the live game - there is no global `g`.
+
+## Iteration 16 (Dec 21) - giving the world a horizon
+The owner's words: the world you drive through, more depth and character - "disable the police, turn off the HUD,
+and spend 30 minutes driving around purely because you're curious about what's around the next corner."
+
+Went looking for what stops that, and found it by standing on a hill and taking a screenshot. The world ended in
+mid-air. Streets are built in detail for about 150 m; past that horizon.js stands distant blocks and trees up as
+plain boxes - but on nothing, because no ground was ever drawn out there. In the city the boxes hide it. In open
+country the land stops in a dead straight line with a band of bare sky under the mountains. From a hilltop half the
+view was empty. Nothing invites you over a ridge you cannot see.
+
+Two things were wrong, and both had to go for either to help:
+- **No distant ground.** city/distance.js now skins the gap with the same terrain, one flat-shaded quad every 16 m
+  out to 624 m, skipping any chunk that already has a detailed mesh. horizon.js holds it in one pooled mesh with a
+  slot per chunk - a view full of open country is one draw call, not seven hundred - and builds six chunks a frame.
+- **The painted ridge floated.** `sky.position.copy(cam.position)` carried the whole ring, clouds and all, up with
+  the camera, so from any hilltop its skirt sat level with your eye and the real land ended underneath it. It now
+  follows you across the map but not up it. On its own the coarse land barely showed; with the ridge anchored the
+  view closed up completely.
+- The haze also stopped at 555 m while the land now runs to 624, so the far half of every open view washed out to
+  flat colour before it ended. 108 -> 790.
+
+Measured, not guessed: heights come from `height()`, not `ground()`. ground() carves the roads into the hillsides
+and costs **60.7 us a sample against 3.86** - 4.9 ms for one chunk's worth, a third of a frame on a phone, for
+scenery half a kilometre away. The two agree to within 2 m everywhere but 0.05% of the world, all of it road
+cuttings, and SINK=2 is what that is for. 0.76 ms a tile became 0.155. Driving at 90 mph across open country on a
+375x812 screen: median 16.7 ms, p95 19.2, 7488 triangles. Performance mode keeps a horizon, just a nearer one
+(0.62x) - the land is what makes an open view worth looking at, so it is shortened rather than dropped.
+
+tools/distance.mjs, 9 deliberate breakages all caught. The one worth keeping: **landTint is pinned to the real
+world.** scene.js paints the minimap `b.radar || (b.rural ? ... : ...)`, and the distant land has to reach the same
+answer without generating the chunk; the check compares the two over 500 real generated chunks across four seeds.
+It caught four special cases I had no idea existed - Airport, the Dry lake (a desert zone with no desert ground),
+and the two halves of the hand-built west district - and it will catch the next person who recolours a zone in
+world.js and forgets this file.
+
+Also: the phone no longer rings in quiet free roam. Quiet means the speed, the map and the route, and a call
+banner is exactly the thing the owner's 30-minute benchmark rules out.
+
+Things this cost, for the next one:
+- **The Claude desktop browser pane caches ES modules through `location.reload()` and through `no-store`.**
+  `performance.getEntriesByType('resource')` showed horizon.js at transferSize 0 while the file on disk and the
+  file being served were both correct, and I spent four rounds convinced my edit had no effect. The fix that works
+  is a **different port each time** - the cache is keyed by origin. `?v=2` on index.html does not help, because the
+  modules it imports keep their own URLs.
+- **Look before you diagnose.** My first read of this was "the fog is 150 m, there is no horizon at all". There was
+  a horizon, with a sky dome, painted ridges, clouds and distant block proxies. The actual fault was narrower and
+  nothing like what I would have fixed. One screenshot from a hilltop was worth more than an hour of reading.
+- **A/B by toggling the thing at a fixed camera.** Monkey-patching `horizon.ground` to a no-op and screenshotting
+  twice is the only way to tell a real improvement from a different time of day. Park on a road first: a car left
+  on a hillside rolls, falls in the sea, or ends up inside a building between the two shots.
