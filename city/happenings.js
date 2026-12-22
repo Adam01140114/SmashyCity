@@ -244,6 +244,24 @@ export function eventArt(s,g,b,n,G){
    }
   }
  }
+ // The solar farm catches the sun. 1,944 panels over 81 chunks, every one a fixed dark blue rectangle
+ // at the same angle whatever the hour - which is the one thing a field of glass never is. A real array
+ // is almost black at noon and a sheet of white fire when the sun is low enough to come off the face of
+ // it, and the whole field lights at once because every panel is set at the same tilt.
+ //
+ // The panels are items baked into the chunk mesh, so they cannot be turned to follow the sun. The
+ // glare can be drawn over them, which is the part you would actually notice from a car.
+ if(b.zone==='Solar farm'){
+  // How low the sun is: full an hour or so either side of sunrise and sunset, nothing at midday, and
+  // nothing at all after dark, when there is no sun to catch.
+  const low=Math.max(0,1-Math.min(Math.abs((g.hour||13)-18.4),Math.abs((g.hour||13)-6.4))/2.1)*(1-(g.night||0))
+  if(low>.25)for(const o of b.items){
+   if(o.type!=='solar'||o.gone)continue
+   const z=G(g.seed,o.x,o.y)
+   // a sheet of light lying on the panel face, at the panel's own angle, brightening as the sun drops
+   s.box(o.x,o.y+o.l*.18,z+o.h*.92,o.w*.94,o.l*.66,.06,low>.72?0xfff6d8:0xe8dca8)
+  }
+ }
  // Sailboats on the bay. 64 chunks of Bluewater Bay, a fifth of it open water, and nothing whatever on
  // it - boats exist in this world as a thing you can drive and as a collectible parked at the marina,
  // but the water itself was empty. A bay with no sail on it is a blue field.

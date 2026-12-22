@@ -1960,3 +1960,24 @@ looking at it took one call instead of a tick and a half** - which is the whole 
 iteration's camera fix.
 
 78 checks, 92 s.
+
+## Iteration 88 (Dec 22) - the solar farm catches the sun
+1,944 panels over 81 chunks, **every one a fixed dark blue rectangle at the same angle whatever the
+hour** - which is the one thing a field of glass never is. A real array is almost black at noon and a
+sheet of white fire when the sun is low enough to come off the face of it, and the whole field lights at
+once, because every panel is set at the same tilt.
+
+The panels are items baked into the chunk mesh, so they cannot be turned to track the sun the way a real
+array does. The **glare** can be drawn over them, and that is the part you would notice from a car
+anyway. Full an hour either side of sunrise and sunset, nothing at midday, nothing after dark.
+
+Six mutations, baseline first, all caught: glares all night, glares at noon, never reaches full
+brightness, is at full brightness from the first moment, spills past the panel it sits on, glares over
+the whole world.
+
+Confirmed by eye, and this one has a **real before and after** rather than a single ambiguous frame:
+the same spot at noon is a field of solid dark blue rows; at golden hour every row carries a pale band
+along its upper face. Two calls - `clock('noon')` and `clock('golden')` - with no repositioning in
+between.
+
+79 checks, 92 s.
