@@ -1486,3 +1486,29 @@ the placement retry must reject repeated models more often than varied ones, and
 regional weighting will quietly cost traffic.
 
 The check that caught it was not mine and not new. It has been standing at that roadside all night.
+
+## Iteration 70 (Dec 22) - two hypotheses killed, question still open
+Went after the *why* left open last iteration: concentrating the traffic model distribution lengthens the gaps
+`tools/stationary.mjs` measures at a roadside, with footprint and top speed held constant. Two theories, both
+measured, **both wrong** - which is worth writing down, because it is two fewer places for the next attempt to
+look.
+
+**1. Correlated placement rejection.** `spawn()` picks a fresh model on every retry and `add()` rejects one that
+does not fit, so a concentrated list should mean a rejected model is followed by another of the same size and
+the whole spawn fails. Measured it with a probe over the same five seeds:
+
+    without bias   180 failed / 332 approved   35.2%   253 cars
+    with bias .5   176 failed / 343 approved   33.9%   255 cars
+
+**Identical.** Placement is not it, and the world holds the same number of cars either way.
+
+**2. Taxis stopping.** The check only counts cars moving above 2 m/s, and a taxi has `nextFare` behaviour that
+stops it. My city list roughly doubled them. Took `taxi` out of the list entirely: **14.5 s**, still failing.
+
+So: the cars exist, in the same numbers, and placement is not rejecting them - but fewer of them pass a given
+point. What is left is how they *move*: `preferred` speed is model-independent except for bus and taxi, so the
+remaining suspect is per-model acceleration (`autos[k].accel`), which decides how fast a car gets back above
+2 m/s after a junction. That is the next thing to measure, and it is a measurement, not a guess.
+
+Nothing shipped, nothing changed, 71 checks pass. **Two refuted hypotheses are a real result** - the next
+attempt starts three steps along instead of at the beginning.
