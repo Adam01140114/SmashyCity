@@ -14,7 +14,7 @@ assert(/\n *if\(b\.zone==='Army base'&&\(g\.night\|\|0\)>\.35\)\{/.test(src),
 
 const draw=(b,n,t,night)=>{
  const out=[]
- eventArt({box:(x,y,z,w,l,h,c)=>out.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}},
+ eventArt({box:(x,y,z,w,l,h,c)=>out.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}},
   {t,seed:413,night,cards:new Set(),players:[{}],world:{surface:()=>'gravel'}},b,n,()=>0)
  return out
 }

@@ -233,7 +233,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   assert(sand,'no caravan chunk to draw')
   const [sd,b,n]=sand
   const drawn=[]
-  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   // t chosen so the caravan is mid-crossing: walk(g,n)=mod(t*.62+n%41,41) wants to land around 4
   const t=(4-(n%41)+41*3)/.62
   eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'sand'}},b,n,()=>0)
@@ -280,7 +280,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   assert(site,'no gummy chunk to draw')
   const [sd,b,n]=site
   const drawn=[]
-  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   const t=(3.5-(n%29)+29*3)/.9
   eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
   const bodies=drawn.filter(k=>Math.abs(k.w-.52)<.01&&Math.abs(k.h-.62)<.01)
@@ -331,7 +331,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   if(!cattle(b,n))continue
   herds++
   const drawn=[]
-  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   eventArt(s,{t:11.3,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
   // No deer may be drawn in the polder at all - that is the whole point of the change.
   for(const k of drawn)assert(!DEERHIDE.includes(k.c),'a deer still drawn in '+b.zone+' at '+b.id)
@@ -384,7 +384,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   // Picked so the file is mid-crossing: plod(g,n)=mod(t*.47+n%43,43) wants to land around 4.
   const t=(4-(n%43)+43*4)/.47
   const drawn=[]
-  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'snow'}},b,n,()=>0)
   const bodies=drawn.filter(k=>k.c===0x8d7f6e)
   if(!bodies.length)continue
@@ -433,7 +433,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   const n=mix(sd,i,j)
   if(!flock(b,n))continue
   const drawn=[]
-  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   eventArt(s,{t:8.4,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
   const sheep=drawn.filter(k=>k.c===0xeae4d6)
   if(!sheep.length)continue

@@ -244,6 +244,32 @@ export function eventArt(s,g,b,n,G){
    }
   }
  }
+ // The training ground: 168 chunks, 840 sandbags, 504 targets, and nobody to use any of it. A range
+ // with no one on it is a field of posts. A squad doubling round the perimeter in file says what the
+ // place is before you have read a single sign - and a file is the shape, the same way the flock is a
+ // huddle and the reindeer are a line, so they run nose to tail rather than abreast.
+ //
+ // Off the carriageway, 12 to 15 m out: the lesson the cattle taught, which was that the road's centre
+ // is where the deer start because the deer are crossing it, and anything standing there gets hit.
+ if(b.zone==='Training ground'){
+  const side=(n%2)?1:-1,lap=mod(t*2.3+n%41,41)
+  // Drawn with boxes, not s.person. s.person is a method of the STREET renderer: it runs footPath() to
+  // detour a figure onto a pavement and react() to make it flinch from traffic. It is a pedestrian
+  // helper, and a range has no pavement - built it that way first and could not see one of them.
+  for(let i=0;i<6;i++){
+   const phase=lap-i*1.15
+   if(phase<0||phase>15)continue
+   const a=x+side*(12+(i%2)*1.4),v=y+1+phase*3
+   const h=G(g.seed,a,v),stride=Math.sin(t*5.4+i*1.1)
+   s.box(a,v,h+.62,.34,.26,.54,0x5d6b3c)
+   s.box(a,v,h+1.16,.26,.24,.24,0xc9a07a)
+   s.box(a,v,h+1.34,.3,.3,.09,0x4a5530)
+   for(const d of [-1,1]){
+    s.box(a+d*.22,v-.04,h+.78,.1,.1,.34,0x5d6b3c)
+    s.box(a+d*.11,v+d*stride*.22,h+.16,.11,.13,.5,0x3f4a2c)
+   }
+  }
+ }
  // The army base: 249 chunks, 324 parked tanks, 306 barracks and 249 watchtowers, and not one thing in
  // it that moved. A watchtower with nobody in it is scenery; a watchtower with a light going round is
  // the only reason the tower is there. Each one sweeps on its own phase off its position, so a base with

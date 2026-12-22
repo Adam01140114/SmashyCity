@@ -100,7 +100,7 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
  const when=(seed,b,u)=>(((u-seed%360+b.y)%360)+360)%360/15
  const draw=(seed,b,n,t)=>{
   const out=[]
-  const s={box:(x,y,z,w,l,h,c)=>out.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  const s={box:(x,y,z,w,l,h,c)=>out.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   eventArt(s,{t,seed,cards:new Set(),players:[{}],world:{surface:()=>'gravel'}},b,n,()=>0)
   return out
  }

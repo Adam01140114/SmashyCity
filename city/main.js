@@ -164,6 +164,9 @@ if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,pr
  // wastes the whole look. `at('Army base',{night:true,back:30})` is the whole thing.
  at(zone,opt={}){
   const {back=26,pick,night}=opt
+  // Clear the heat first. The scan takes a few seconds and the police do not stop for a screenshot:
+  // they caught the parked car three times over two iterations, costing a run and a restart each.
+  g.level=0;g.heat=0;g.chopper=null
   if(night!==undefined)this.clock(night)
   for(let y=-900;y<12000;y+=48)for(let x=-780;x<=780;x+=48){
    if(this.go(x,y)!==zone)continue

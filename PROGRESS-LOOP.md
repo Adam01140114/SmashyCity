@@ -1840,3 +1840,31 @@ measure and still not tell you it looks wrong**, which is the whole reason the "
 will" step exists and is not negotiable.
 
 75 checks, 92 s.
+
+## Iteration 83 (Dec 22) - a squad on the range, and a helper that draws nothing
+The training ground: 168 chunks, 840 sandbags, 504 targets, nobody to use any of it. A range with no one
+on it is a field of posts. It has a squad doubling round the perimeter now - six in file, nose to tail,
+off the carriageway, which is the lesson the cattle taught.
+
+**Built it with `s.person` first, and could not see a single one of them in the game.** `s.person` is a
+method of the STREET renderer (`streets.js` `Streets`): it runs `footPath()` to detour a figure onto a
+pavement and `react()` to make it flinch from traffic. It is a pedestrian helper. A firing range has no
+pavement. Drawn with boxes instead - the same idiom as the cattle, the reindeer and the sheep, all three
+of which I have stood and watched.
+
+**And the check passed on the version that drew nothing**, because it counted the *call* rather than
+anything that reaches a screen. It counts the torso box now. That is the same lesson as the searchlight
+one iteration ago, sharper: a check can confirm a feature is invoked perfectly and still be measuring
+something that never arrives.
+
+Two smaller things, both from friction that kept costing whole runs:
+- `__dev.at` **clears the heat** before it scans. The scan takes a few seconds and the police do not stop
+  for a screenshot - they caught the parked car three times across two iterations.
+- **Every recording stub answers `person` now**, not just `box`. The moment the training ground drew
+  people, `tools/searchlight.mjs` threw on its "nowhere else" loop. A stub has to answer everything
+  `eventArt` might call, not only the part its own check cares about.
+
+76 checks, 92 s. **Not yet seen with my own eyes**: I switched implementations precisely because the
+first drew nothing, and I ran out of tick before getting the second in frame. The mechanism is the one
+the animals use, so I expect it is there - but expecting is not seeing, and that is the first job next
+iteration.

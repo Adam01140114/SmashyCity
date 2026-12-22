@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {generate} from '../city/world.js'
+import {mix} from '../city/region.js'
+import {eventArt} from '../city/happenings.js'
+
+// 168 chunks of training ground - 840 sandbags, 504 targets - and nobody to use any of it. A range with
+// no one on it is a field of posts.
+//
+// Counts the TORSO BOX (0x5d6b3c, .34 wide, one per soldier). The first version used s.person and this
+// check passed on it - but s.person is the street renderer's pedestrian helper, which detours figures
+// onto pavements, and out on a range it drew nothing at all. The check could not tell, because it was
+// counting the CALL rather than anything that reaches a screen.
+const src=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
+assert(/\n *if\(b\.zone==='Training ground'\)\{/.test(src),'the training ground lost its squad')
+
+const draw=(b,n,t)=>{
+ const out=[]
+ eventArt({box:(x,y,z,w,l,h,c)=>{if(c===0x5d6b3c&&w===.34)out.push({x,y})},person:()=>{},sky:{reduce:false,graphics:'high'}},
+  {t,seed:413,night:0,cards:new Set(),players:[{}],world:{surface:()=>'dirt'}},b,n,()=>0)
+ return out
+}
+let ground=0,checked=0,out=0
+for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+ const b=generate(413,i,j)
+ if(b.zone!=='Training ground')continue
+ ground++
+ if(ground%5)continue
+ checked++
+ const n=mix(413,i,j)
+ // Over a full lap somebody is always out; at any one moment they may be mid-cycle, so this samples.
+ let seen=null
+ for(let q=0;q<10&&!seen;q++){const f=draw(b,n,3+q*2.7);if(f.length>=4)seen=f}
+ if(!seen)continue
+ out++
+ assert(seen.length<=6,'a squad of '+seen.length+', which is a crowd')
+ const road=b.x+24
+ for(const p of seen){
+  // Off the carriageway. Nothing drills on the tarmac, and a figure standing there gets run over.
+  assert(Math.abs(p.x-road)>6.6,'a soldier '+Math.abs(p.x-road).toFixed(1)+' m from the middle of the road in '+b.id)
+  assert(Math.abs(p.x-road)<24,'a soldier '+Math.abs(p.x-road).toFixed(0)+' m off the road, out in the scrub')
+ }
+ // IN FILE. A file is the shape - the flock is a huddle, the reindeer are a line, and a squad abreast
+ // reads as a crowd standing about rather than as a squad doubling round the perimeter.
+ const xs=seen.map(p=>p.x),ys=seen.map(p=>p.y)
+ const along=Math.max(...ys)-Math.min(...ys),across=Math.max(...xs)-Math.min(...xs)
+ assert(along>across*2,'the squad in '+b.id+' is abreast ('+along.toFixed(1)+' m along, '+across.toFixed(1)+' across)')
+ // All on one side: a squad split by a road is two squads.
+ assert.equal(new Set(seen.map(p=>Math.sign(p.x-road))).size,1,'the squad in '+b.id+' is split across the road')
+ // THEY MOVE, and they move TOGETHER - the file advances rather than milling on the spot.
+ const later=draw(b,n,3+9*2.7+1.4)
+ if(later.length>=4){
+  const d=Math.abs(Math.min(...later.map(p=>p.y))-Math.min(...ys))
+  assert(d>1.5,'the squad moved '+d.toFixed(1)+' m in 1.4 s, so it is marking time')
+ }
+ // Their legs are driven by the phase, or they are six statues sliding along the ground.
+ const legs=tt=>{const o=[]
+   eventArt({box:(x,y,z,w,l,h,c)=>{if(c===0x3f4a2c)o.push(y)},person:()=>{},sky:{reduce:false,graphics:'high'}},
+    {t:tt,seed:413,night:0,cards:new Set(),players:[{}],world:{surface:()=>'dirt'}},b,n,()=>0)
+   return o}
+  const L1=legs(3+9*2.7),L2=legs(3+9*2.7+.18)
+  if(L1.length&&L1.length===L2.length)
+   assert(L1.some((v,k)=>Math.abs(v-L2[k])>.01),'nobody in '+b.id+' is moving their legs')
+}
+assert(ground>150,'the scan found only '+ground+' training ground chunks')
+assert(out>15,'only '+out+' chunks ever had a squad out of '+checked+' checked')
+// And nowhere else: a squad doubling round the Lollipop forest is a different game.
+for(const z of ['Army base','Fields','Downtown','Snowy pines']){
+ for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+  const b=generate(413,i,j); if(b.zone!==z)continue
+  assert.equal(draw(b,mix(413,i,j),7.2).length,0,'a squad drilling in '+z)
+  i=99;break
+ }
+}
+console.log('squad: '+out+' of '+checked+' training ground chunks had a file out - off the road, in file, advancing - ok')
