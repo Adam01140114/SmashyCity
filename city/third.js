@@ -87,6 +87,8 @@ const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.
 // 2D one: an alpha under 1 lets that show through - waterOf)
 const keepAlpha=m=>Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
 // the far relief's colours (far): water, then each kind of place, the streets round a chunk's edge darker
+// things whose drawn canopy is far wider than the box the item claims
+const TREE_CANOPY=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
 const FAR_WATER=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
 function farColour(seed,z,i,j,edge){
  if(z==='Open ocean'||z==='The Sound')return edge?'#e8d29a':'#2fa0cf'
@@ -153,7 +155,7 @@ export class Third{
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);if(reach>.12){vec2 dir=toCam/reach;vec2 d=vWorld.xz-uFocus.xz;float al=dot(d,dir);if(al>1.5&&vWorld.y>uFocus.y+uLift&&length(d-dir*al)<uCut&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}}'
+    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+uLift;bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
@@ -303,7 +305,13 @@ export class Third{
    for(const o of b.items){
     if(!o.block||o.gone||!(o.h>1))continue
     if(Math.hypot(o.x-focus.x,o.y-focus.y)>90)continue
-    blockers.push([o.x-o.w/2,o.x+o.w/2,o.y-o.l/2,o.y+o.l/2,(o.g||0)+o.h])
+    // A TREE'S BOX IS ITS TRUNK. A 13 m pine claims 0.65 x 0.65 - the pole - while the canopy that
+    // actually stands between you and a headlight is several metres across and modelled, not boxed.
+    // Taking the item at its word let every glow shine straight through the foliage.
+    const tree=TREE_CANOPY.test(o.type||'')
+    const hw=tree?Math.max(o.w,Math.min(6,o.h*.38))/2:o.w/2
+    const hl=tree?Math.max(o.l,Math.min(6,o.h*.38))/2:o.l/2
+    blockers.push([o.x-hw,o.x+hw,o.y-hl,o.y+hl,(o.g||0)+o.h])
    }
   }
   // camera in world terms: the scene holds y up and z as -world y

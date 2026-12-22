@@ -2566,3 +2566,32 @@ DISTANCE - closer means higher - and driving at a stand of trees sends them up a
   read threw. Every other feature in this file happens to run after them.
 
 94 checks pass.
+
+## Iteration 111 (Dec 22) - a version number, and trees are not poles
+**A version by the logo**, because Robert reported a fix that was already pushed and neither of us
+could tell whether he was running it. `tools/stamp.mjs` writes `city/version.js` before each commit;
+it shows as `v2026-12-22.NNN` beside SMASHY CITY in the garage and the pause menu.
+
+**And two faults of mine, from a screenshot of him buried under Cathedral Woods at night.**
+
+1. **Headlights through foliage.** A 13 m pine's ITEM BOX is `0.65 x 0.65` - the trunk. The canopy you
+   actually look at is modelled, not boxed. My glow occluder took the item at its word, so a headlight
+   was only ever blocked by a 65 cm pole and shone straight through the leaves. Trees are widened to
+   their canopy for the occluder now: that pine blocks 5.0 m instead of 0.65.
+2. **Trees not going see-through.** My own guard. When I made the cut handle roofs I added
+   `if(reach>.12)` for the top-down case - and a dense wood pushes the camera almost straight up, so
+   `reach` is tiny and the cut **skipped itself entirely**. Looking down, the right answer is not "no
+   cut": it is a plain cylinder round you, because every direction is equally in the way.
+
+Both are the same mistake in different clothes: **trusting a number instead of asking what it
+describes.** An item's box is for driving into things, not for what you can see.
+
+Mutation-tested three ways, all caught. Measured with the real world: a 13 m pine, 0.65 m claimed,
+5.0 m of light blocked.
+
+**Also measured, not yet fixed** - the map. Panning it: the per-frame render averages **32 ms and peaks
+at 126 ms**, and a rebuild of the built area costs **113 ms**. So both the frame cost and the rebuild
+are real, and the "parts disappear" is the rebuild: the ground mesh only covers the built patch, and
+panning past its edge shows nothing until the next rebuild snaps it in.
+
+96 checks pass.

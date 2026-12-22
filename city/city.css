@@ -382,3 +382,6 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
  #account input{width:100%;max-width:100%}
  #netCode{width:auto;flex:1;min-width:0}
 }
+
+/* the build number beside the logo: Robert asked for it so he can tell which build he is on */
+.ver{margin-left:.6em;font:600 .62em/1 Mont,Arial,sans-serif;letter-spacing:.08em;opacity:.5;vertical-align:middle}

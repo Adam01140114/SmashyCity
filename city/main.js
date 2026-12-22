@@ -16,6 +16,7 @@ import {workshop,install,combine,finds} from './workshop.js'
 import {restore,damageLabel} from './destruction.js'
 import {expedition} from './freight.js'
 import {lifeHint,browse,useStop} from './living.js'
+import {VERSION} from './version.js'
 import {atmosphere,skyState,mountainMist} from './sky.js'
 import {chooseCity,visits} from './metro.js'
 import {secrets} from './discovery.js'
@@ -145,6 +146,8 @@ function bankCash(){
  if(g.coins>banked){const n=g.coins-banked;banked=g.coins;const won=earn(prefs,n);if(won.length)notice(won.map(k=>autos[k].name).join(' + ')+' unlocked!');prefs.updated=Date.now();save()}
 }
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
+// the build number beside the logo, so there is never a question about which build is running
+for(const id of ['verPause','verGarage']){const el=document.getElementById(id);if(el)el.textContent='v'+VERSION}
 const seatCount=()=>prefs.online?2:Math.min(4,Math.max(1,prefs.players|0))
 const crewOf=()=>Array.from({length:seatCount()},(_,i)=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
