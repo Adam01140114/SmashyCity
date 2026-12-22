@@ -31,3 +31,50 @@ const calm=scene(g,p).gain
 g.level=5
 assert(scene(g,p).gain<calm)
 console.log('Garage voices, passing pitch, pan, cover and district transitions passed')
+
+// Every country has a voice.
+// ---------------------------------------------------------------------------------------------------
+// `air` names nineteen regions and the world has eighty-two, so everything added since that table was
+// written fell through to a fallback whose level is 0 - silence. **63 regions and 20,366 of the world's
+// 26,529 chunks had no air sound at all**: the Open ocean, the lava fields, the Dune sea, the Lollipop
+// forest, Snow village, the Army base, the Fields. The same shape as the wooden farm fence in candy
+// country: a system written for the places it was designed in, inherited as nothing by everything since.
+{
+ const {readFile}=await import('node:fs/promises')
+ const {generate}=await import('../city/world.js')
+ const {country}=await import('../city/acoustics.js')
+ const src=await readFile(new URL('../city/acoustics.js',import.meta.url),'utf8')
+ const table=src.slice(src.indexOf('const air={'),src.indexOf('export function scene'))
+ const named=new Set([...table.matchAll(/'([^']+)':\[/g)].map(m=>m[1]))
+ assert(named.size>15,'the hand-tuned table has shrunk to '+named.size+' regions')
+ // The hand-tuned entries must still win, or the tuning is lost.
+ const live=src.split('\n').filter(l=>!l.trim().startsWith('//')).join('\n')
+ assert(/air\[zone\]\|\|country\(zone\)/.test(live),'the country fallback is not wired in, or the table no longer wins')
+
+ const seen=new Map()
+ for(const seed of [7,1,413])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+  const b=generate(seed,i,j);seen.set(b.zone,(seen.get(b.zone)||0)+1)}
+ let chunks=0,silent=[]
+ for(const [z,n] of seen){
+  chunks+=n
+  if(named.has(z))continue
+  const [hz,level,period,q]=country(z)
+  if(!level)silent.push(z)
+  // Plausible as weather, not merely as numbers.
+  assert(hz>80&&hz<6000,z+' is given a '+hz+' Hz band, which is not weather')
+  assert(level>0&&level<.3,z+' is given a level of '+level)
+  assert(period>1&&period<20,z+' gusts every '+period+' s')
+  assert(q>.4&&q<6,z+' is given a resonance of '+q)
+ }
+ assert(seen.size>60,'only '+seen.size+' regions were seen, so this proves little')
+ assert.equal(silent.length,0,silent.length+' regions are still silent: '+silent.slice(0,6).join(', '))
+
+ // And the countries must not all sound alike, or it is one noise over the whole world.
+ const voices=['Open ocean','Lava fields','Dune sea','Snow village','Lollipop forest','Army base','Fields','Oak wood']
+  .map(z=>country(z).join(','))
+ assert(new Set(voices).size>=6,'only '+new Set(voices).size+' distinct voices across eight countries')
+ // Water lowest, sweets highest. If those have swapped, the table is wrong in a way no range check sees.
+ assert(country('Open ocean')[0]<country('Lollipop forest')[0],'the sea is pitched above the sweets')
+ assert(country('Lava fields')[0]<country('Snow village')[0],'a lava field is pitched above a snowfield')
+ console.log('air: '+seen.size+' regions over '+chunks+' chunks, every one with a voice, '+named.size+' still tuned by hand')
+}

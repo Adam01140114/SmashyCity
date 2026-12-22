@@ -1389,3 +1389,27 @@ the marker post's 1.05, none outside snow country and no plain posts left inside
 Eight bands rather than one stripe, for the same reason the candy fence got three: a stripe on a 14 cm pole is
 a smudge at any distance you would actually see it from. Three mutations caught, including a snow pole only
 1.2 m tall - which is to say, a marker post with a different name.
+
+## Iteration 66 (Dec 22) - 77% of the world had no sound in it
+Two systems checked and found already right - the viewpoints still overlook 50 m of relief, and the ground
+painters already drift snow along a snow verge and sand along a desert one - and then a third that was not.
+
+`acoustics.js` has a table of ambient air per region: band centre, level, gust period, resonance. It names
+**nineteen** regions. The world has **eighty-two**, and the fallback is `[500,0,4,1]` - a level of **zero**,
+which is silence. **63 regions and 20,366 of the world's 26,529 chunks had no air sound at all.** The Open
+ocean (6,101 chunks), the lava fields, the Dune sea, the Lollipop forest, Snow village, the Army base, the
+Fields. Driving through three quarters of this world, the only thing you could hear was your own engine.
+
+Exactly the shape of the wooden farm fence in candy country: a system written for the places it was designed
+in, inherited as nothing by everything added since.
+
+Naming sixty-three more regions by hand would go stale the next time one is added, so the fallback goes by
+**country**, off the group lists world.js already keeps - surf for water, a low slow roar off the lava, dry
+wind over sand, something thin and high for snow, barely-there sugar for the sweets. The nineteen hand-tuned
+entries still win where they name a region. Checked through the real `scene()` path, not just the table: Lava
+fields 255 Hz, Dune sea 719, Snow village 1198, Lollipop forest 1786, all with gain above zero.
+
+**What I cannot tell you is whether it sounds right.** The levels are in the same range as the hand-tuned
+nineteen and the bands are where they should be relative to each other - the check asserts the sea is pitched
+below the sweets and the lava below the snow - but only ears can settle whether a lava field at 255 Hz is
+atmospheric or a drone. Three mutations caught, including the one that returns the whole world to silence.

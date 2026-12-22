@@ -1,4 +1,5 @@
 import {shelter} from './escape.js'
+import {VOLCS,DESERTS,CANDIES,SNOWS,MILS,MEDS,WINDS} from './world.js'
 import {profile} from './feel.js'
 import {U,V} from './models.js'
 
@@ -37,6 +38,25 @@ export function passing(p,a,heading){
  return {pan,hz:hz*340/(340-Math.max(-95,Math.min(95,closing))),gain:(1-r/42)**2*(.032+.038*clamp(a.v/18))}
 }
 
+// What a country sounds like when nobody has tuned the region by hand. Band centre, wind level, gust
+// period, resonance - the same four numbers as the table below, which overrides this where it names a
+// region. Derived from the group lists in world.js rather than from a list of region names here, so a
+// region added tomorrow has a voice without anybody remembering to give it one.
+const WATERY=['Open ocean','Lake','The Sound','Frozen lake','Bluewater Bay','Whale Sound','Breakwater']
+const WOODED=['Pine forest','Oak wood','Cathedral Woods','Redwood Hollow','Snowy pines','Giant Fern Park','Lollipop forest']
+export function country(z){
+ if(WATERY.includes(z))return [330,.14,7.2,1.25]        // surf, long and low
+ if(VOLCS.includes(z))return [240,.135,8.4,2.3]         // a roar off the rock, slow and resonant
+ if(DESERTS.includes(z))return [720,.115,5.6,1.45]      // dry wind over open sand
+ if(SNOWS.includes(z))return [1180,.095,6.1,.82]        // thin, muffled, high
+ if(CANDIES.includes(z))return [1880,.062,3.9,.92]      // light and sugary, barely there
+ if(MILS.includes(z))return [560,.1,5,1.08]             // flat open ground, nothing to break it
+ if(WOODED.includes(z))return [1560,.088,3.6,.95]       // leaves
+ if(WINDS.includes(z))return [840,.105,4.4,1.15]        // the windmill country, which is named for it
+ if(MEDS.includes(z))return [980,.075,4.6,1]            // fields and a river
+ return [620,.055,4.8,1.05]                             // somewhere out of the wind, but not airless
+}
+
 // Band centre, wind level, gust period, resonance. Shorter gusts in the
 // pass, leaf rustle in the orchard, a narrow whistle in the salt basin.
 const air={
@@ -63,7 +83,7 @@ const air={
 export function scene(g,p){
  const cover=shelter(g.world,p),zone=g.world.at(p.x,p.y)?.zone
  const echo=cover==='Tunnel'?1:cover==='Garage'?.42:zone==='Vermilion Narrows'?.2:0
- const [hz,level,period,q]=air[zone]||[500,0,4,1]
+ const [hz,level,period,q]=air[zone]||country(zone)
  const t=g.t/period,gust=.68+.21*Math.sin(t*6.28)+.11*Math.cos(t*3.8)
  const city=zone==='Downtown'||zone==='Freight yards'||zone==='Old town'
  const activity=city?1-.57*(g.night||0):1
