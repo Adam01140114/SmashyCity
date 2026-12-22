@@ -1892,3 +1892,28 @@ Two things about looking, learned the hard way across three iterations:
 
 The squad is real: olive fatigues, dark helmets, legs mid-stride, sandbags and wire behind them, gone
 from frame five seconds later. 76 checks, 92 s.
+
+## Iteration 85 (Dec 22) - the tumbleweed finally tumbles
+248 tumbleweeds already existed in the desert, and **every one was a static item sitting perfectly still
+in the sand** - which is the single thing a tumbleweed does not do. The name is a verb. They blow now:
+three to a chunk across seven desert zones, spinning as they go, bouncing rather than rolling because a
+ball of dead twigs skips.
+
+They cross the road, which is the **opposite** of every animal added here. The cattle, sheep and
+reindeer are all kept off the carriageway because a grazing animal standing there would be hit; a
+tumbleweed crossing in front of you is the entire point of one. Both rules are pinned by their checks,
+in opposite directions.
+
+Six mutations, baseline first, all caught: stops bouncing, stops moving, becomes a cannonball, slides
+without turning, blows through the whole world, loses the core of the ball. 77 checks, 92 s.
+
+**Not photographed.** The mechanism is the same `s.box` path that drew the squad I watched last
+iteration and the cattle, sheep and reindeer before it, and the check pins the spin, the bounce, the
+pace both ways and the crossing - but I did not get one in frame, and that is a weaker thing than seeing
+it.
+
+The blocker is now written into `city/main.js` where the next agent will hit it: **after a teleport the
+player is ON FOOT, and on foot the camera cannot be aimed.** `g.p.a` and `g.foot[0].a` both do nothing.
+The overhead camera ignores heading, which is how the searchlight and the squad were confirmed. Getting
+back into the car is the real fix and is not solved - pressing E flips `foot[0].inside` and the HUD still
+says ON FOOT. That is the first job next iteration, because it has now cost parts of four.

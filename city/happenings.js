@@ -244,6 +244,27 @@ export function eventArt(s,g,b,n,G){
    }
   }
  }
+ // Tumbleweed. There are already 248 of them in the desert - and every one is a STATIC ITEM sitting
+ // perfectly still in the sand, which is the single thing a tumbleweed does not do. The name is a verb.
+ //
+ // These blow ACROSS the road rather than beside it, which is the opposite of every animal here: the
+ // cattle and the sheep are kept off the carriageway because a grazing animal standing there would be
+ // hit, and a tumbleweed crossing in front of you is the entire point of one. They bounce, because a
+ // ball of dead twigs does not roll smoothly, and they spin as they go.
+ if(DESERTS.includes(b.zone)){
+  const blow=(seed)=>mod(t*6.4+seed*13,96)-24
+  for(let i=0;i<3;i++){
+   const u=blow(n+i*7),v=y+6+((n*11+i*29)%36)
+   if(u<-12||u>60)continue
+   const a=b.x+u,h=G(g.seed,a,v)
+   // the bounce: a ball of twigs skips rather than rolls, and it is off the ground about half the time
+   const hop=Math.abs(Math.sin(t*3.6+i*2.1)),z=h+.42+hop*.78
+   const spin=t*5.2+i
+   s.box(a,v,z,.86,.86,.78,0xb08a52,spin)
+   s.box(a+.1,v+.08,z+.16,.62,.62,.6,0xc9a466,-spin*.8)
+   s.box(a-.12,v-.08,z+.24,.44,.44,.5,0x9c7642,spin*1.3)
+  }
+ }
  // The training ground: 168 chunks, 840 sandbags, 504 targets, and nobody to use any of it. A range
  // with no one on it is a field of posts. A squad doubling round the perimeter in file says what the
  // place is before you have read a single sign - and a file is the shape, the same way the flock is a

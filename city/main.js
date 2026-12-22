@@ -159,6 +159,12 @@ if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,pr
   g.world.stream(x,y,0)
   const b=g.world.at(x,y);return b&&b.zone
  },
+ // KNOWN LIMIT, and it has cost parts of four iterations: after this the player is ON FOOT, and on foot
+ // the camera cannot be aimed - setting g.p.a or g.foot[0].a does nothing and the view goes wherever the
+ // avatar happens to face. The overhead camera (the Change camera button) ignores heading, and is how
+ // both the watchtower searchlight and the training-ground squad were finally confirmed. Putting the
+ // player back in the car is the real fix and is NOT solved: pressing E flips foot[0].inside but the HUD
+ // stays ON FOOT. Until that is sorted, use the overhead camera for anything that needs aiming.
  // Stand off a named zone and look at it. Checking a feature that only shows in one country at one time
  // of day used to take ten calls of search, teleport, mode and clock - and getting any of them wrong
  // wastes the whole look. `at('Army base',{night:true,back:30})` is the whole thing.
