@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {ground,height} from '../city/terrain.js'
-import {generate,B} from '../city/world.js'
-import {tile,wanted,landTint,leafy,skyline,RIDGE_BASE,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
+import {generate,World,B} from '../city/world.js'
+import {tile,wanted,landTint,leafy,skyline,treesIn,TREED,RIDGE_BASE,SAMPLE,SINK,NEAR,FAR} from '../city/distance.js'
 import {snowAt,snowline,timber,rockAt,LINE,BAND,STRATA,BARE} from '../city/alpine.js'
 
 // What a quad's colour should be before the slope lighting touches it: the chunk's own ground colour,
@@ -230,5 +230,48 @@ for(const seed of [1,7,413,9001,20260101]){
  const flat=skyline(1,0,0,R,LIFT,96,()=>5)
  const bump=skyline(1,0,0,R,LIFT,96,(s,x,y)=>Math.hypot(x,y)>R+200?90:5)
  assert(Math.max(...bump)>Math.max(...flat)+100,'ground beyond the ring is not reaching the skyline')
+}
+// TREED says how many trees a region grows. It is measured data, not a guess, so it is checked against
+// the thing it was measured from: generate the world again and count. Put trees in a new region and
+// this fails until the table is told about it - which is the only way a table like this stays true.
+{
+ const TREES=['pine','snowpine','oak','palm','cypressHill','deadtree','cactus','alpine']
+ const tally=new Map()
+ for(const seed of [1,413,9001]){
+  const w=new World(seed)
+  for(let i=-10;i<=10;i++)for(let j=-6;j<=40;j++){
+   w.stream(i*B,j*B,0)
+   const b=w.at(i*B,j*B)
+   if(!b)continue
+   const e=tally.get(b.zone)||{c:0,t:0}
+   e.c++;e.t+=b.items.filter(o=>TREES.includes(o.type)).length
+   tally.set(b.zone,e)
+  }
+ }
+ let checked=0,missing=[]
+ for(const [zone,e] of tally){
+  if(e.c<14)continue
+  const real=e.t/e.c, said=treesIn(zone)
+  checked++
+  if(real>=2.5&&!said)missing.push(zone+' grows '+real.toFixed(1)+' a chunk and the table says none')
+  if(said)assert(Math.abs(real-said)<Math.max(3,said*.65),
+   'the table says '+zone+' grows '+said+' trees a chunk; the world grows '+real.toFixed(1))
+ }
+ assert(checked>18,'only sampled '+checked+' regions')
+ assert.equal(missing.length,0,missing.join('; '))
+ // and it does not invent woods that are not there. Every name in it has to be a region the sample
+ // actually found - a key nobody ever visits is either a typo or a region that no longer exists, and
+ // either way the table is lying about somewhere.
+ const unseen=[]
+ for(const zone of Object.keys(TREED)){
+  const e=tally.get(zone)
+  if(!e||e.c<4){unseen.push(zone);continue}
+  assert(e.t/e.c>.5,'the table gives '+zone+' '+TREED[zone]+' trees a chunk; the world grows '+(e.t/e.c).toFixed(1))
+ }
+ assert.deepEqual(unseen,['Amber Falls'],
+  'the table names regions this sweep never produced: '+unseen.join(', ')+
+  ' (Amber Falls is real but lies outside the band swept here; anything else is a region that does not exist)')
+ assert(Object.keys(TREED).length>18,'the table covers only '+Object.keys(TREED).length+' regions')
+ assert.equal(treesIn('Nowhere At All'),0,'an unknown region was given trees')
 }
 console.log('distance: '+checked+' tints pinned to the real world, tiles, sink, water and the ring - ok')

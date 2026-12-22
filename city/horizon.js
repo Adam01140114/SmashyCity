@@ -2,7 +2,7 @@
 // the same chunk coordinates as the streamed street, so the skyline has parallax.
 import {zone,landmark,mod} from './world.js'
 import {height} from './terrain.js'
-import {tile,wanted,skyline as ridgeTops,SAMPLE,NEAR,FAR} from './distance.js'
+import {tile,wanted,skyline as ridgeTops,treesIn,SAMPLE,NEAR,FAR} from './distance.js'
 import {mix} from './region.js'
 import {sunlight} from './finish.js'
 const T=window.THREE
@@ -300,8 +300,16 @@ function proxies(seed,i,j){
   for(let k=0;k<5;k++)box(0,0,32-k*5,32-k*5,6+k*5,0x563e41)
  }else if(['Ash plains','Obsidian field','Canyon','Mountain','Lava fields'].includes(zoneName)){
   for(let k=0;k<3;k++)box(k*7-7,n%15-7,8,10,6+mix(seed+i,j,k)%17,0x594951)
- }else if(['Pine forest','Snowy pines','The Heights','Orchards'].includes(zoneName)){
-  for(let k=0;k<6;k++)box(k*5-12,mix(seed+i,j,k)%26-13,5,5,5+mix(seed+j,i,k)%6,0x43634f)
+ }
+ // Whatever this region actually grows, stood up as far-off trees (distance.js TREED, measured from
+ // the world). Four zones used to get these; twenty-eight do now, which is most of the wooded country.
+ const grows=treesIn(zoneName)
+ if(grows){
+  const many=Math.min(9,2+Math.round(grows*.55))
+  for(let k=0;k<many;k++){
+   const n=mix(seed+i,j,k),m=mix(seed+j,i,k)
+   box(n%40-20,m%40-20,4+n%3,4+m%3,5+m%7+(grows>8?4:0),grows>12?0x2f5346:0x43634f)
+  }
  }
  return lots
 }

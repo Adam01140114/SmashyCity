@@ -117,6 +117,26 @@ export function tile(seed,i,j,h=height){
  }
  return {position,color}
 }
+// How many trees a region actually grows, per chunk, **measured from the world rather than guessed**:
+// generated every chunk of five worlds and counted what came out. horizon.js stood distant trees for
+// four named zones, which left Amber Falls, Redwood Hollow, Cathedral Woods, Cedar Pass and twenty
+// others as bare ground between where the detail stops and where the ridge starts.
+//
+// The obvious general rule - decide from the colour of the ground, the way the canopy mottle does -
+// was tried first and thrown away: it calls an airport, a polder farm and a canal town wooded, and
+// does not notice Cathedral Woods at all. Colour cannot tell a tree from a lawn. So this is a table,
+// and tools/distance.mjs regenerates the world and fails if it has drifted from what really grows -
+// put trees in a new region and the check tells you to come and say so here.
+export const TREED={
+  'Amber Falls':19, 'Redwood Hollow':17, 'Pelican Bluffs':9, 'Bluewater Bay':8, 'Oak wood':8,
+  'Cathedral Woods':8, 'Moss Landing':8, 'Cedar Pass':8, 'Pine forest':6, 'The Heights':6,
+  'Orchards':5, 'Mountain':5, 'Copper Gorge':5, 'Dry lake':5, 'Downtown':4, 'Freight yards':4,
+  'Old town':4, 'Sunset Strip':4, 'Glasswater Falls':4, 'Heron Summit':4, 'Oasis':4,
+  'Alder Lake':3, 'Lake':3, 'Ribbon Street':2, 'West End':2, 'Dune sea':2, 'Pacific Steps':1,
+  'Crown Heights':1
+}
+export const treesIn=zone=>TREED[zone]||0
+
 // The skyline beyond the coarse land: what stands on the horizon at each bearing from (cx, cy).
 //
 // The ridge painted on the sky dome used to be three sine waves of nothing in particular, which is

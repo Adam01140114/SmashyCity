@@ -524,3 +524,24 @@ of the smallholding - a post box on a leaning stake out at the road, with the fl
 bales stacked by the gateway. All wood, all solid, so all of it comes apart when you hit it, which is the point.
 The check holds the whole thing together: nothing of it stands anywhere there is no gate, nothing more than 12 m
 from one, and every piece is solid wood on the ground and clear of the carriageway.
+
+## Iteration 28 (Dec 21) - the distant country gets its trees, from a table that cannot lie
+Last iteration abandoned this because colour cannot tell a tree from a lawn. The answer was not a cleverer rule
+but a measurement: generate every chunk of five worlds and count what actually grows. Amber Falls has 19 trees a
+chunk, Redwood Hollow 17, Pelican Bluffs 9, Cathedral Woods and Cedar Pass 8 - and horizon.js stood distant trees
+for four regions. Twenty-eight do now, which is most of the wooded country, and the mid-distance mountainsides
+have forest on them instead of bare colour.
+
+TREED is derived data, so it is checked against what it was derived from: tools/distance.mjs regenerates three
+worlds, counts the trees, and fails if the table is out by more than two thirds - in either direction. Put trees
+in a new region and it tells you to come and say so; name a region that grows none and it says that too.
+
+Getting that check right took three goes, which is the interesting part:
+- dropping a wooded region from the table - caught;
+- overstating one - caught;
+- giving every region trees - caught;
+- **naming a region that does not exist - missed twice.** First because the "does not invent woods" loop only
+  looked at regions with 14+ chunks in the sample, then because a count-based tolerance (`unseen.length<=2`)
+  quietly absorbed the invented name beside the one real outlier. Amber Falls is real but lies outside the band
+  this sweep covers, so it is now **named** in the assertion rather than tolerated by a count. A count would have
+  let the next invented name in beside it.
