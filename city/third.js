@@ -250,12 +250,16 @@ export class Third{
   this.sky=new T.Color(0xbfe3f2).convertSRGBToLinear()
   this.sigMat=Object.fromEntries([['red','red'],['amber','gold'],['green','green']].map(([k,c])=>[k,new T.SpriteMaterial({map:glowOf(c),transparent:true,depthWrite:false})]))
   this.chunks=new Map;this.cars=new Map;this.carGeo=new Map;this.fighters=new Map;this.grounds=new Map
-  this.m=new Mesher;this.cams=[new T.PerspectiveCamera(66,1,.1,300),new T.PerspectiveCamera(66,1,.1,300)]
+  this.m=new Mesher;this.cams=[]
   this.tracers=new T.Group;this.scene.add(this.tracers);this.loose=new T.Group;this.scene.add(this.loose);this.heli=null
   this.shotMat=new T.MeshBasicMaterial({color:0xfff2a8});this.shotGeo=new T.CylinderGeometry(.045,.045,1,5);this.shotGeo.rotateX(Math.PI/2)
   // explosions (city/air.js boom): a few fireballs, kept and reused - an inner hot core and an outer glow each
   this.booms=[];this.boomGeo=new T.SphereGeometry(1,16,10)
  }
+ // A camera for split view i, made the first time that view is drawn. It used to be a hard pair, so
+ // players three and four drew with `undefined` and the frame threw: how many views there are is
+ // decided in main.js, and this is the only version that cannot fall behind it.
+ camFor(i){return this.cams[i]||(this.cams[i]=new T.PerspectiveCamera(66,1,.1,300))}
  // the ground's height at (x, y) - city/terrain.js; everything in the 3D view stands on it
  gnd(x,y){return this.seed==null?0:groundAt(this.seed,x,y)}
  resize(w,h){if(this.canvas.width!==w||this.canvas.height!==h){this.gl.setSize(w,h,false)}if(this.over.width!==w||this.over.height!==h){this.over.width=w;this.over.height=h}if(this.glow.width!==w||this.glow.height!==h){this.glow.width=w;this.glow.height=h}}
@@ -1068,7 +1072,7 @@ void main(){
  // one view: the camera over that player's shoulder (or swooping down to it), drawn into its part of the canvas
  // where a point of the world shows in view i (canvas pixels), or null when it's behind the camera
  project(i,x,y,z){
-  const cam=this.cams[i],v=this.rects?.[i];if(!cam||!v)return null
+  const cam=this.camFor(i),v=this.rects?.[i];if(!v)return null
   const p=new T.Vector3(x,this.gnd(x,y)+z,-y).project(cam);if(p.z>1||Math.abs(p.x)>1.2||Math.abs(p.y)>1.2)return null
   return [v.x0+(p.x+1)/2*v.w,v.y0+(1-p.y)/2*v.h]
  }
@@ -1178,7 +1182,7 @@ void main(){
   S.d=S.d==null||room<S.d?room:S.d+(room-S.d)*Math.min(1,dt*2.4)
   if(S.d<len-.01)want.copy(pivot).addScaledVector(step,S.d)
   const gy=this.gnd(want.x,-want.z)+.9;if(want.y<gy)want.y=gy
-  const cam=this.cams[i];cam.position.copy(want)
+  const cam=this.camFor(i);cam.position.copy(want)
   if(g.shake>.02&&!view.reduce){cam.position.x+=(Math.random()-.5)*g.shake*.6;cam.position.y+=(Math.random()-.5)*g.shake*.4}
   // Read the slope before the front wheels reach it. Smooth the pitch over crests.
   const ahead=this.gnd(a.x+fx*14,a.y+fy*14)-this.gnd(a.x,a.y)
@@ -1209,7 +1213,7 @@ void main(){
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=150
   this.sync(g,t,p);this.cut.uCut.value=0;this.cut.uOccN.value=0
-  const cam=this.cams[i],base=this.gnd(p.x,p.y)+(p.z||0),e=1-Math.exp(-k*.55)
+  const cam=this.camFor(i),base=this.gnd(p.x,p.y)+(p.z||0),e=1-Math.exp(-k*.55)
   const ang=p.a0+k*.32,r=3.4+e*6.5,h=1.1+e*5.2
   cam.position.set(p.x+Math.sin(ang)*r,base+h,-(p.y+Math.cos(ang)*r));cam.lookAt(p.x,base+.45,-p.y)
   cam.aspect=view.w/view.h;cam.fov=48;cam.updateProjectionMatrix()
@@ -1278,7 +1282,7 @@ void main(){
   ;(this.reachV||(this.reachV=[]))[view.i||0]=240;g.viewReach=Math.max(...this.reachV.filter(Boolean))
   this.sync(g,t,w,190)
   this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
-  const cam=this.cams[view.i||0],yaw=look.yaw,pitch=look.pitch
+  const cam=this.camFor(view.i||0),yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
   const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw))
   // (under a parachute: further back and a little higher, to see the canopy over you and the ground coming up)

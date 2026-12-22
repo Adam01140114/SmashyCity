@@ -2441,3 +2441,40 @@ Mutation-tested four ways - never sink, renderer ignores it, back to `!a.z`, spl
 caught. Seen running: splash on entry, sunk 2.4 m, car gone from view.
 
 90 checks pass.
+
+## Iteration 107 (Dec 22) - four players on one couch
+Robert: "also make the game be up to 4 players couch coop not just 2". Almost none of this needed new
+ideas. What it needed was finding every place that had quietly written down **2**.
+
+Three or four players get a quarter of the screen each. Three players take the top two and the bottom
+left and the fourth quarter is simply not drawn - stretching one player across the bottom would give
+them a different field of view from everyone else, which matters when you are racing each other to
+things. Two players still split the long way, as before.
+
+Players three and four play on gamepads: there is no room for a third and fourth set of keys on one
+keyboard. A player with no pad plugged in sends nothing and stands still, which is better than
+silently handing them somebody else's controls.
+
+**The hard pairs, and how each one failed - they were all different:**
+- `navs` was `[new Nav,new Nav]`. Player three's was undefined and the frame **threw on every tick**.
+- The 2D scene had `cams=[{},{}]` and the 3D view had two `PerspectiveCamera`s. Three quarters stayed
+  **black**.
+- `cpuP2()` - the computer-buddy option - was `players.length>1`, so with four people it turned the
+  split screen **off entirely** and everyone shared one view.
+- `KEYMAP[i]` for player three is undefined: the first key read **throws**.
+- `looks`, `previous`, `sprintOn`, `zoomed`, `prefs.zoom`, `seats`, and three `for(let i=0;i<2;i++)`
+  HUD loops - these did not throw, they **silently gave two players the same state**, which is the
+  worse kind.
+
+Both renderers make a camera **on demand** now rather than holding a fixed set, because how many views
+there are is decided in main.js and a fixed array can only ever fall behind it again.
+
+**And one I did to myself.** I spliced `camFor` into the middle of the constructor, which closed it
+early - `this.booms` and everything after it stopped being set up and the entire 3D view went black.
+The check now asserts `this.booms` is still initialised before `camFor` appears, because "the
+constructor still finishes" turns out to be a thing worth testing.
+
+Mutation-tested six ways - all caught. Seen running: four quarters, four minimaps, four turbo bars,
+four sat-navs, revive prompts across all of them, **zero errors in three seconds**.
+
+91 checks pass.

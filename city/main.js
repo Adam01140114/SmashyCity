@@ -57,7 +57,7 @@ const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
  crashSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,radio:'neon',quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
- chars:[0,3],players:1,models:['sport','sedan'],zoom:[1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
+ chars:[0,3,1,2],players:1,models:['sport','sedan','pickup','van'],zoom:[1,1,1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
 // the car shop: what each car costs in banked cash (the cash you pick up goes in the bank as you go); you start with the
@@ -70,7 +70,9 @@ earn(prefs,0)
 const owns=k=>prefs.owned.includes(k)
 if(!owns(prefs.model))prefs.model='sport'
 if(!Object.hasOwn(pace,prefs.mode))prefs.mode='Classic'
-prefs.view=prefs.view%POVS.length;prefs.players=prefs.players===2?2:1
+prefs.view=prefs.view%POVS.length
+// couch co-op is up to FOUR now. Anything saved from an older build, or nonsense, lands on 1.
+prefs.players=Math.min(4,Math.max(1,Math.round(+prefs.players||1)))
 // each player's own zoom on the driving camera (the right stick in a vehicle, the mouse wheel; R3 puts it back)
 const ZOOM=[.45,1.8];if(!Array.isArray(prefs.zoom))prefs.zoom=[1,1];prefs.zoom=[0,1].map(k=>Math.min(ZOOM[1],Math.max(ZOOM[0],+prefs.zoom[k]||1)))
 if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)&&prefs.owned.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
@@ -143,7 +145,8 @@ function bankCash(){
  if(g.coins>banked){const n=g.coins-banked;banked=g.coins;const won=earn(prefs,n);if(won.length)notice(won.map(k=>autos[k].name).join(' + ')+' unlocked!');prefs.updated=Date.now();save()}
 }
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
-const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
+const seatCount=()=>prefs.online?2:Math.min(4,Math.max(1,prefs.players|0))
+const crewOf=()=>Array.from({length:seatCount()},(_,i)=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
 // ?dev=1 puts the game on the window so a check, or a person, can look at a given place in the world
 // Two things learned using it: look in Cruise, because Classic has police and they will bust you while
@@ -218,16 +221,20 @@ if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,pr
 g.roads=prefs.stats.roads??={}
 const net=new Net(netEvent),third=new Third($('game'))
 // each player's on-foot camera: where they look (yaw, pitch) and how far the swoop down behind them has got (blend)
-const looks=[{yaw:0,pitch:-.12,blend:1},{yaw:0,pitch:-.12,blend:1}]
+// one per player: a shared look direction would have two people turning each other's heads
+const looks=Array.from({length:4},()=>({yaw:0,pitch:-.12,blend:1}))
 let dtNow=1/60
 // each player's sat-nav (city/nav.js) and the map screen
-const navs=[new Nav,new Nav],maps=new MapScreen($('mapCanvas')),mapDlg=$('mapDlg');let mapFor=0
+const navs=Array.from({length:Math.max(2,document.querySelectorAll('.phud').length)},()=>new Nav),maps=new MapScreen($('mapCanvas')),mapDlg=$('mapDlg');let mapFor=0
 // (the map as a 3D landscape over the 2D one - city/map3d.js; the 2D map's pan, zoom and taps drive it; "2D map" in
 //  the map's buttons switches back: prefs.map2d)
 const map3d=new Map3D($('mapCanvas'))
+// how many per-player HUD slots the page actually has - read from the page rather than written
+// down, so the loops below and the markup can never disagree about how many players fit
+const SLOTS=document.querySelectorAll('.phud').length
 const shownBoost=[]
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
-let sky=null,last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
+let sky=null,last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[],[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
 let lastForward=-Infinity,runKey=false,jumpUntil=0
 const keys=new Set(),taps=new Set(),touches=new Map(),mouse={x:0,y:0,on:false,fire:false,t:-9}
@@ -673,7 +680,7 @@ function dismiss(){
  menu.close();document.activeElement?.blur();last=performance.now();dirty=true;volume()
 }
 // ---------------------------------------------------------------- the crew screen: who plays, and as whom
-const seats=[0,1].map(i=>{
+const seats=[0,1,2,3].map(i=>{
  const el=$('seat'+i),spin=new Turntable(el.querySelector('canvas')),roster=el.querySelector('.roster')
  CHARS.forEach((c,k)=>{
   const b=document.createElement('button');b.type='button';b.style.setProperty('--sw',c.sw);b.title=c.name+': '+c.power
@@ -687,8 +694,9 @@ function crewPaint(){
  crew.classList.toggle('solo',solo)
  if(crew.open){$('startAccount').append($('account'));shopPaint();paintGarage?.(true)}
  setTimeout(padMarks)
- const who=prefs.online?2:prefs.players
- Array.from($('who').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===(prefs.online?2:prefs.players-1)))
+ const who=seatCount()
+ const last=$('who').children.length-1
+ Array.from($('who').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===(prefs.online?last:prefs.players-1)))
  seats.forEach((s,i)=>{
   // online: your own seat is the one you pick in; the other shows what they picked
   const show=i<who,ch=prefs.chars[i]??0
@@ -846,7 +854,9 @@ function setup(){
   vb.onpointerup=vb.onpointercancel=vb.onpointerleave=()=>clearTimeout(vb._t)}
  $('fullBtn').hidden=!document.fullscreenEnabled;volume()
  Array.from($('who').children).forEach((b,i)=>b.onclick=()=>{
-  if(i===2){prefs.online=true}else{if(prefs.online)net.leave();prefs.online=false;prefs.players=i+1}
+  // Solo, 2, 3, 4, Online - Online is the LAST button, whatever the count goes up to
+  const last=$('who').children.length-1
+  if(i===last){prefs.online=true}else{if(prefs.online)net.leave();prefs.online=false;prefs.players=i+1}
   save();crewPaint()
  })
  Array.from(document.querySelectorAll('#seat1 .p2kind button')).forEach((b,k)=>b.onclick=()=>{prefs.p2cpu=k===1;save();crewPaint()})
@@ -1032,13 +1042,22 @@ addEventListener('resize',()=>{city.resize();dirty=true})
 function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
 addEventListener('blur',suspend)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
-addEventListener('gamepaddisconnected',()=>{if(pads.length)suspend();previous=[[],[]]})
+addEventListener('gamepaddisconnected',()=>{if(pads.length)suspend();previous=[[],[],[],[]]})
 // the views on the canvas: one, or two side by side (stacked on a tall screen) for split screen
 function views(){
  const W=city.w,H=city.h,split=splitScreen()
  if(!split)return [{i:0,x0:0,y0:0,w:W,h:H,q:mine()}]
- const tall=H>W*1.05
- return g.players.map((q,i)=>tall?{i,x0:0,y0:i*H/2,w:W,h:H/2,q}:{i,x0:i*W/2,y0:0,w:W/2,h:H,q})
+ const n=g.players.length
+ // TWO: split the long way, so each half is as close to square as the screen allows - across on a
+ // tall screen, down the middle on a wide one.
+ if(n===2){
+  const tall=H>W*1.05
+  return g.players.map((q,i)=>tall?{i,x0:0,y0:i*H/2,w:W,h:H/2,q}:{i,x0:i*W/2,y0:0,w:W/2,h:H,q})
+ }
+ // THREE OR FOUR: quarters. Three players get the top two and the bottom LEFT, and the empty quarter
+ // is simply not drawn - stretching one player across the bottom would give them a different field of
+ // view from everyone else, which matters in a game where you are racing each other to things.
+ return g.players.map((q,i)=>({i,x0:(i%2)*W/2,y0:Math.floor(i/2)*H/2,w:W/2,h:H/2,q}))
 }
 // where the mouse points, on the ground (the inverse of City.map for the view it's over)
 function aimAt(v,b){
@@ -1050,6 +1069,8 @@ function aimAt(v,b){
 }
 // one player's controls: keys (theirs: WASD and E/Q/Space, or arrows and Enter / slash / right shift), their gamepad,
 // the touch buttons and the mouse (player 1)
+// an empty layout, for a player who has no keys of their own (three and four, who use pads)
+const NOKEYS={l:[],r:[],u:[],d:[],hand:[],act:[],fire:[],sprint:[]}
 const KEYMAP=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],hand:['Space'],act:['KeyE'],fire:['KeyQ','KeyJ'],sprint:['ShiftLeft']},
  {l:['ArrowLeft'],r:['ArrowRight'],u:['ArrowUp'],d:['ArrowDown'],hand:['ShiftRight'],act:['Enter'],fire:['Slash','ControlRight'],sprint:['Period']}]
 // i: whose keys and gamepad (this computer's 1st or 2nd); pi: which player they steer (online, the joiner is player 2)
@@ -1063,7 +1084,7 @@ function control(i,split,pi=i){
   previous[i]=pad.buttons.map(b=>b.pressed)
  }
  if(menu.open||crew.open||mapDlg.open)return null
- const K=KEYMAP[i],solo=!split
+ const K=KEYMAP[i]||NOKEYS,solo=!split
  const on=k=>keys.has(k)||[...touches.values()].includes(k),any=list=>list.some(on)
  const L=any(K.l)||solo&&any(KEYMAP[1].l),R=any(K.r)||solo&&any(KEYMAP[1].r),Up=any(K.u)||solo&&any(KEYMAP[1].u),Dn=any(K.d)||solo&&any(KEYMAP[1].d)
  const dz=v=>Math.sign(v)*clamp((Math.abs(v)-prefs.dead)/(1-prefs.dead),0,1)
@@ -1140,7 +1161,7 @@ function control(i,split,pi=i){
 const nintendo=id=>/057e|nintendo|pro controller|joy-?con/i.test(id||'')
 const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
 // the button to show a player for getting in and out: their gamepad's top button if that's what they last used
-const lastUsed=['key','key'],sprintOn=[false,false],zoomed=[false,false]
+const lastUsed=['key','key','pad','pad'],sprintOn=[false,false,false,false],zoomed=[false,false,false,false]
 function zoomCam(pi,f){const z=Math.min(ZOOM[1],Math.max(ZOOM[0],prefs.zoom[pi]*f));if(z!==prefs.zoom[pi]){prefs.zoom[pi]=z;zoomed[pi]=true;dirty=true}}
 const padKind=id=>/054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(id||'')&&!/xbox|xinput/i.test(id||'')?'ps':nintendo(id)?'nin':'xbox'
 // WHAT CAN I DO RIGHT HERE. The floating prompt used to know about one thing: a car. But E on foot
@@ -1214,7 +1235,7 @@ function crewPad(i,e){
  if(e.dy)crewRow[i]=Math.max(top,Math.min(3,crewRow[i]+e.dy))
  if(e.dx){
   const row=crewRow[i]
-  if(row===0){const n=prefs.online?2:prefs.players-1,k=(n+e.dx+3)%3;$('who').children[k].click()}
+  if(row===0){const m=$('who').children.length,n=prefs.online?m-1:prefs.players-1,k=(n+e.dx+m)%m;$('who').children[k].click()}
   else if(row===1&&!(prefs.online&&seat!==(net.role==='guest'?1:0))){prefs.chars[seat]=(prefs.chars[seat]+e.dx+CHARS.length)%CHARS.length;save();crewPaint();net.pick()}
   else if(row===2){const choices=garage.filter(owns),k=garage.indexOf(choices[(choices.indexOf(prefs.models[seat])+e.dx+choices.length)%choices.length]);seats[seat].el.querySelector('.rides').children[k].click()}
  }
@@ -1262,7 +1283,7 @@ function mapPad(i,pad,e,press,btn){
 }
 addEventListener('gamepadconnected',e=>{const n=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected).length;notice('Controller '+n+' connected'+(n<3?' · Player '+n:''))})
 // two on one screen, split - unless player 2 is the computer (city/buddy.js): then it's all player 1's screen
-const cpuP2=()=>!!prefs.p2cpu&&!prefs.online&&!net.role&&g.players.length>1
+const cpuP2=()=>!!prefs.p2cpu&&!prefs.online&&!net.role&&g.players.length===2
 const splitScreen=()=>g.players.length>1&&!net.role&&!cpuP2()
 function controls(){
  try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected)}catch{pads=[]}
@@ -1270,6 +1291,11 @@ function controls(){
  if(net.role==='guest'){const c=control(0,false,1);taps.clear();return [null,c]}
  const out=[control(0,split)]
  if(g.players.length>1)out.push(g.cpu?buddy(g,g.players[1],dtNow):split?control(1,true):net.input())
+ // PLAYERS THREE AND FOUR. There are only two keyboard layouts and no room for more on one keyboard,
+ // so they play on gamepads - pad 3 and pad 4. control() already reads pads[i], so nothing else here
+ // needs to change; a player with no pad plugged in simply sends nothing and stands still, which is
+ // better than silently handing them somebody else's controls.
+ for(let i=2;i<g.players.length;i++)out.push(split?control(i,true):null)
  taps.clear()
  return out.every(c=>c===null)?null:out.map(c=>c||{})
 }
@@ -1524,7 +1550,7 @@ function hud(){
   $('capture').querySelector('i').style.transform='scaleX('+Math.max(cap,p.wet/(walking?2.6:1.12))+')'
  }
  const vs=views()
- for(let i=0;i<2;i++){const el=$('phud'+i),v=vs.find(v=>v.q===g.players[i]);if(split&&v)phud(el,g.players[i],v);else if(!split&&i===0)phud(el,q,vs[0]);else el.hidden=true}
+ for(let i=0;i<SLOTS;i++){const el=$('phud'+i),v=vs.find(v=>v.q===g.players[i]);if(split&&v)phud(el,g.players[i],v);else if(!split&&i===0)phud(el,q,vs[0]);else el.hidden=true}
  $('phud0').classList.toggle('solo',!split)
  road.classList.toggle('aiming',false)
  if(age>=noticeUntil)$('notice').hidden=true
@@ -1616,7 +1642,7 @@ function frame(now){
  if(solid.length){
   for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,{...v,nav:navs[v.q.idx]},v.q,LK,age,elapsed)}
  }
- for(let i=0;i<2;i++){
+ for(let i=0;i<SLOTS;i++){
   const v=solid.find(v=>v.i===i),el=$('enter'+i),q=v?.q,a=actionHere(g,q),at=a&&(looks[q.idx]?.blend??1)>.9&&third.project(i,a.x,a.y,a.z)
   el.hidden=!at
   if(at){
@@ -1625,7 +1651,7 @@ function frame(now){
    const half=el.offsetWidth/2/(el.parentElement.clientWidth||1)*100,x0=v.x0/city.w*100,x1=(v.x0+v.w)/city.w*100,y0=v.y0/city.h*100
    el.style.left=clamp(at[0]/city.w*100,x0+half+.8,x1-half-.8)+'%';el.style.top=Math.max(y0+14,at[1]/city.h*100)+'%'}
  }
- for(let i=0;i<2;i++){
+ for(let i=0;i<SLOTS;i++){
   const v=solid.find(v=>v.i===i),el=$('cross'+i);el.hidden=!v||(looks[v?.q.idx]?.blend??1)<.9
   if(v){el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h/2)/city.h*100+'%'}
  }

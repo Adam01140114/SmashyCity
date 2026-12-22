@@ -59,11 +59,13 @@
     </div>
     <div><button data-control="KeyE" class="act">In/Out</button><button data-control="Space" class="drift">Drift</button></div>
   </div>
-  <div class="cross" id="cross0" hidden></div><div class="cross" id="cross1" hidden></div>
-  <div class="enterTip" id="enter0" hidden></div><div class="enterTip" id="enter1" hidden></div>
+  <div class="cross" id="cross0" hidden></div><div class="cross" id="cross1" hidden></div><div class="cross" id="cross2" hidden></div><div class="cross" id="cross3" hidden></div>
+  <div class="enterTip" id="enter0" hidden></div><div class="enterTip" id="enter1" hidden></div><div class="enterTip" id="enter2" hidden></div><div class="enterTip" id="enter3" hidden></div>
   <div class="healFlash" id="heal0" hidden></div><div class="healFlash" id="heal1" hidden></div>
   <div class="phud" id="phud0" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
   <div class="phud" id="phud1" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
+  <div class="phud" id="phud2" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
+  <div class="phud" id="phud3" hidden><strong></strong><b></b><span><i></i></span><small></small><u hidden><i></i></u><em hidden></em></div>
   <div id="circuit" hidden></div>
   <div id="notice" hidden></div>
   <div id="wastedBox" hidden><div class="band"><b>WASTED</b><small id="wastedWhy"></small></div><div class="go"><button id="wastedGo" class="primary" type="button">Continue</button><button id="wastedMenu" type="button">Results</button></div></div>
@@ -154,7 +156,7 @@
    <div id="selection"><div><b id="carName"></b><small id="carSpec"></small></div><button id="collect" type="button"></button></div>
    <p id="carHint"></p><p id="nextRide"></p>
   </section><div>
-  <div id="who" class="choices"><button type="button">Solo</button><button type="button">2 players · split screen</button><button type="button">Online</button></div>
+  <div id="who" class="choices"><button type="button">Solo</button><button type="button">2 players</button><button type="button">3 players</button><button type="button">4 players</button><button type="button">Online</button></div>
   <div id="online" hidden>
     <div class="netRow"><button type="button" id="netHost">Make a room</button>
       <form id="netJoinForm" autocomplete="off"><input id="netCode" maxlength="4" placeholder="CODE" aria-label="Room code"><button>Join</button></form>
@@ -164,6 +166,8 @@
   <div id="seats">
     <section class="seat" id="seat0"><h3></h3><canvas class="spin" aria-label="Your fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
     <section class="seat" id="seat1" hidden><h3></h3><div class="p2kind" hidden role="group" aria-label="Player 2 is"><button type="button">Person</button><button type="button">Computer</button></div><canvas class="spin" aria-label="Player 2's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
+    <section class="seat" id="seat2" hidden><h3></h3><canvas class="spin" aria-label="Player 3's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
+    <section class="seat" id="seat3" hidden><h3></h3><canvas class="spin" aria-label="Player 4's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
   </div>
   </div></div><div class="actions"><button id="crewGo" class="primary" type="button"><svg><use href="#play"/></svg><span>Play</span></button></div>
 </dialog>

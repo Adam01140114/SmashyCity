@@ -41,7 +41,7 @@ export function rimMark(dx,dy,s,ca,sa,rim){
  return {kx,ky,ang:Math.atan2(ky,kx),dx,dy,away:Math.hypot(dx,dy)}
 }
 export class City{
- constructor(el){this.el=el;this.c=el.getContext('2d',{alpha:false});this.cache=new Map;this.tiles=new Map;this.cams=[{},{}];this.resize()}
+ constructor(el){this.el=el;this.c=el.getContext('2d',{alpha:false});this.cache=new Map;this.tiles=new Map;this.cams=[{},{},{},{}];this.resize()}
  // (quality: 1 = as sharp as the screen allows (up to 1.6x and ~1930 x 1320); the frame-rate governor in main.js
  // lowers it in steps to 0.6 when frames take too long, and raises it again when there's room)
  resize(){
@@ -113,7 +113,7 @@ export class City{
  }
  // view: the part of the canvas to draw in (split screen: one each) and whom it follows
  draw(g,prefs,t,debug,view={}){
-  const c=this.c,vx=view.x0||0,vy=view.y0||0,w=view.w||this.w,h=view.h||this.h,p=view.focus||g.p,cam=this.cams[view.i||0]
+  const c=this.c,vx=view.x0||0,vy=view.y0||0,w=view.w||this.w,h=view.h||this.h,p=view.focus||g.p,ci=view.i||0,cam=this.cams[ci]||(this.cams[ci]={})
   const pov=POVS[prefs.view%POVS.length]||POVS[0],k=pov.k,dt=clamp(g.t-(cam.last||0),0,.09)
   cam.last=g.t
   if(this.k!==k){this.k=k;this.cache.clear();this.tiles.clear();this.m=new Model(c,k)}
