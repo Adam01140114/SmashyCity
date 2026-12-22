@@ -554,7 +554,8 @@ const facing=(m,nx,ny)=>!m.c||nx*m.ax+ny*m.ay>0
 // that face the camera (a band as wide as the whole box would paint its top over the walls above it)
 const ring=(m,w,l,z,h,col,p=.06)=>{for(const [nx,ny] of [[0,-1],[0,1],[-1,0],[1,0]])if(facing(m,nx,ny))m.box(nx*(w/2+p/2),ny*(l/2+p/2),z,ny?w+2*p:p,nx?l+2*p:p,h,col)}
 const point=(m,hw,hl,z0,z1,cols,each)=>sorted(m,[[-hw,-hl,hw,-hl],[hw,-hl,hw,hl],[hw,hl,-hw,hl],[-hw,hl,-hw,-hl]].map(([ax,ay,bx,by],k)=>({c:[(ax+bx)/3,(ay+by)/3,z0+(z1-z0)/3],draw(){m.poly(cols[k],ax,ay,z0,bx,by,z0,0,0,z1);each?.(ax,ay,bx,by,cols[k],k)}})))
-// a windmill's four sails, turned to angle a (scene.js draws them every frame, so they turn; the 3D city's are still)
+// a windmill's four sails, turned to angle a. Both views turn them every frame: the 2D scene redraws
+// them here, and the 3D city builds them as their own mesh round the hub (third.js, `turning`).
 export function sails(m,o,a){
  const y=-o.l/2-.45,hz=o.h*.79
  m.box(0,y+.2,hz-.35,.7,.5,.7,'#5a3a28')
@@ -745,8 +746,9 @@ export function prop(m,o){
    {c:[w/2,0,wh+(h-wh)/3],draw(){m.poly(shade(wall,.9),w/2,l/2,wh,w/2,-l/2,wh,w/2,0,h-.25)}},
    {c:[w*.28,l*.2,h],draw(){B(w*.28,l*.2,h-1.8,1,1,2.3,'#8f8a86');B(w*.28,l*.2,h+.5,1.15,1.15,.3,'#f4f8fc')}}])
  }else if(t==='windmill'){
-  // a tower mill: tapering, in its colors (style), a white gallery, the dark cap, a door and a window; the sails are
-  // sails() (in 3D drawn here, standing still)
+  // a tower mill: tapering, in its colors (style), a white gallery, the dark cap, a door and a window. The
+  // sails are sails(), and in 3D they are NOT drawn here - third.js sets m.noSails and builds them as their
+  // own mesh so it can turn them, so this call is the 2D view's only.
   const body=['#9b4a3a','#3f6b8f','#5d7a45','#7a5a8f'][s%4]
   // (the gallery before the tiers above it: drawn after them, its top would cover them)
   B(0,0,0,w,l,2.4,shade(body,.85));B(0,0,2.4,w*.86,l*.86,3.2,body);B(0,0,5.4,w*1.06,l*1.06,.25,'#f2efe6');B(0,0,5.65,w*.74,l*.74,2.95,body);B(0,0,8.6,w*.62,l*.62,2.4,body)

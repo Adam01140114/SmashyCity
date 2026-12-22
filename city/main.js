@@ -145,6 +145,9 @@ function bankCash(){
 const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
 // ?dev=1 puts the game on the window so a check, or a person, can look at a given place in the world
+// Two things learned using it: look in Cruise, because Classic has police and they will bust you while
+// you stand still reading a field, and go() moves g.p, so move g.foot[0] with it or the camera stays
+// with the avatar you walked out of the car as.
 // without driving to it: `__dev.go(x,y)` moves the car there. Every visual feature before this was
 // checked by reading the code and hoping, because nothing could reach the world from outside - and a
 // thing that draws correctly and is invisible has cost this project whole sessions. Off unless asked for.

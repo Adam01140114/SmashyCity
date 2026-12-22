@@ -304,3 +304,57 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  }
  console.log('gummies: '+gum+' chunks over '+gz.size+' sweet regions, built as sweets and hopping - ok')
 }
+
+// ---------------------------------------------------------------------------------------------------
+// The polder is dairy country and was getting the same deer as everywhere else, because `rural` means
+// `not city` and nothing asked what sort of rural. Drawn with the same recording stub as the camels and
+// the gummy bears: it measures the animal without a camera, and unlike a screenshot it cannot be fooled
+// by distance, light, or the thing having walked out of frame while I drove over to look at it.
+{
+ const {generate,WINDS}=await import('../city/world.js')
+ const {mix}=await import('../city/region.js')
+ const {eventArt}=await import('../city/happenings.js')
+ const live=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
+ // Matched against a live line, not a commented-out one: a check that passes on a comment proves nothing.
+ assert(/\n *const cattle=\(b,n\)=>b\.rural&&PASTURE\(b\.zone\)/.test(live),'the polder no longer has its own herd, or no longer asks whether the chunk is rural')
+ assert(/const PASTURE=z=>z==='Polder farm'\|\|z==='Windmills'\n/.test(live),'the pasture is no longer exactly the two grazing zones')
+ assert(/const herd=\(b,n\)=>[^\n]*!PASTURE\(b\.zone\)/.test(live),'the deer are back in the polder as well')
+ const PASTURE=z=>z==='Polder farm'||z==='Windmills'
+ const cattle=(b,n)=>b.rural&&PASTURE(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+ const DEERHIDE=[0xb67643,0xd39a61,0x794829,0x603e31]
+ let pasture=0,herds=0,heads=new Set(),sawZone=new Set()
+ for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+  const b=generate(sd,i,j)
+  if(!PASTURE(b.zone))continue
+  pasture++;sawZone.add(b.zone)
+  const n=mix(sd,i,j)
+  if(!cattle(b,n))continue
+  herds++
+  const drawn=[]
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  eventArt(s,{t:11.3,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
+  // No deer may be drawn in the polder at all - that is the whole point of the change.
+  for(const k of drawn)assert(!DEERHIDE.includes(k.c),'a deer still drawn in '+b.zone+' at '+b.id)
+  const bodies=drawn.filter(k=>k.c===0xf1efe8&&k.w>.5)
+  const road=b.x+24
+  for(const k of bodies)assert(Math.abs(k.x-road)>6,'a cow '+Math.abs(k.x-road).toFixed(1)+' m from the middle of the road in '+b.id)
+  // and all on one side of it, because a herd split by a road is two herds
+  const sides=new Set(bodies.map(k=>Math.sign(k.x-road)))
+  assert.equal(sides.size,1,'the herd in '+b.id+' is split across the road')
+  assert.equal(bodies.length,5,'drew '+bodies.length+' cows in '+b.zone+', not five')
+  // A Friesian is white with black on it. Without the black it is a pale deer at the same distance.
+  const black=drawn.filter(k=>k.c===0x2c2c30)
+  assert(black.length>=15,'only '+black.length+' black patches on five cows, which is not a dairy herd')
+  // A cow is a thing that stands still: the deer are what moves, so if these ever walk, both read alike.
+  for(const k of drawn.filter(q=>q.c===0x3b3b3e))heads.add(Math.round(k.z*1000))
+  // and some have their heads down in the grass while others are up, or they are five of one statue
+  const hz=drawn.filter(k=>k.c===0x2c2c30&&k.w===.4).map(k=>k.z)
+  const spread=Math.max(...hz)-Math.min(...hz)
+  assert(spread>.3,'every cow in '+b.id+' holds its head at the same height (spread '+spread.toFixed(3)+' m)')
+ }
+ assert(pasture>60,'the scan found only '+pasture+' polder chunks, so this rule is untested')
+ assert(herds>8,'only '+herds+' cattle chunks in '+pasture+' of polder')
+ assert(sawZone.size>=2,'only saw '+[...sawZone]+' of the polder, so the rule is half tested')
+ assert(![...sawZone].includes('Canal town'),'cattle in Canal town, which is a town')
+ console.log('cattle: '+herds+' herds over '+pasture+' polder chunks ('+[...sawZone].join(', ')+'), no deer among them - ok')
+}

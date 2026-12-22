@@ -14,7 +14,16 @@ const SWEET=z=>CANDIES.includes(z)&&z!=='Chocolate river'
 const sweets=(b,n)=>SWEET(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%4===2
 const hop=(g,n)=>mod(g.t*.9+n%29,29)
 const GUMMY=[0xd94452,0x4fae56,0xe9b63a,0x8c5ec4,0xe2763c]
-const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+// The polder is dairy country - it is what the whole landscape is drained and diked for - and it was
+// getting the same deer as everywhere else, because `rural` means `not city` and nothing had ever asked
+// what sort of rural. Same chunks the deer would have used (n%4===1), so the polder's herd is cattle
+// instead of deer rather than as well as.
+// Of the windmill country, the two zones that are unambiguously grazing: the canal is water, the tulip
+// fields already have beds in them, and Canal town is a town - some of whose chunks come back `rural`,
+// which is how the first version put a dairy herd between the canal houses and the beach.
+const PASTURE=z=>z==='Polder farm'||z==='Windmills'
+const cattle=(b,n)=>b.rural&&PASTURE(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
+const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1&&!PASTURE(b.zone)
 const festival=(b,n,t)=>['square','patio'].includes(b.court?.kind)&&mod(t+n%115,115)<78
 const treasure=(g,b,n)=>n%47===3&&!tutorial(b.i,b.j)&&!b.rural&&!b.hw&&!b.hw2&&!b.lake&&!b.over&&!b.bw&&!b.mil&&!g.cards.has('gold'+b.id)&&g.world.surface(b.x+24,b.y+3)==='road'
 const wreck=g=>185+mix(g.seed,7,8)%118
@@ -150,6 +159,24 @@ export function eventArt(s,g,b,n,G){
    s.box(a,v+1.02,h+2.22,.3,.52,.3,0xe3c088)                  // the head
    for(const d of [-1,1])for(const k of [-1,1])
     s.box(a+d*.22,v+k*.58+d*k*.14*sway,h+.66,.14,.17,1.32,0xbf9a63)   // the legs
+  }
+ }else if(cattle(b,n)){
+  // Friesians standing in the grass. They do not cross the road and they do not run: a grazing cow is a
+  // cow standing still with its head down, which is the whole reason it reads as a cow and not as a deer
+  // at the same distance - the deer are the thing that moves, so the cattle must be the thing that does
+  // not. Five of them, scattered off a cheap hash rather than in a line, two with their heads up.
+  const side=(n%2)?1:-1
+  for(let i=0;i<5;i++){
+   const a=x+side*(9+((i*5)%3)*2.6),v=y+6+((i*7)%5)*7
+   const h=G(g.seed,a,v),up=i%3===1,bob=Math.sin(t*.8+i*1.7)*.045
+   s.box(a,v,h+.72,.64,1.44,.62,0xf1efe8)                 // the body, white
+   s.box(a,v-.26,h+.76,.52,.46,.56,0x2c2c30)              // the black quarters, which is what makes it
+   s.box(a,v+.46,h+.84,.48,.4,.38,0x2c2c30)               // a dairy cow and not a pale deer
+   const hz=up?h+1.02:h+.44
+   s.box(a,v+.86,hz+bob,.4,.48,.4,0x2c2c30)               // the head: up, or down in the grass
+   s.box(a,v+1.06,hz+bob+.08,.26,.18,.22,0xf1efe8)        // the white blaze down its face
+   for(const d of [-1,1])for(const k of [-1,1])
+    s.box(a+d*.21,v+k*.49,h+.16,.13,.15,.56,0x3b3b3e)     // and four legs that do not move
   }
  }else if(herd(b,n)){
   for(let i=0;i<3;i++){

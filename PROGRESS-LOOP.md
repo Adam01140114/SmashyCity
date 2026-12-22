@@ -1599,3 +1599,30 @@ drystone strength set to Infinity, polder given castle walls. All five caught.
 **And I looked at it**, which needed a way in: nothing could reach the world from outside, so `?dev=1` now
 puts the game on the window with `__dev.go(x,y)`. Castle country reads as old Europe - tower, castle wall,
 stone boundary along the verge. The polder has a windmill, brick terraces and a receding row of willows.
+
+## Iteration 74 (Dec 22) - dairy cattle in the polder, and two things I only found by driving there
+Two avenues checked and **correctly abandoned before building anything**: the world already has aerial
+perspective (`third.js` sets scene fog, near 70 far 150), and windmill sails already turn in 3D - third.js
+builds them as their own mesh round the hub and spins them every frame. The comment in `models.js` saying
+"the 3D city's are still" was **stale**, and would have sent the next agent chasing a fixed bug. Corrected.
+
+Then the farmland default again, this time in `happenings.js`: `herd` is `b.rural && !barren`, and `rural`
+means *not city*, so the Dutch polder - the landscape drained and diked for dairy - was getting the same
+deer as everywhere else. It now has **Friesian cattle**: five to a herd, white with black patches, standing
+still with their heads down. The deer are the thing that moves, so the cattle had to be the thing that does
+not, or at that distance they read the same.
+
+**Two flaws the headless check could not see, both found by driving to it.**
+
+1. I placed the herd on `b.x+24` - which is the **road's centre line**. The deer start there because the
+   event *is* them crossing it. Five cows standing in the carriageway. Now 9 to 14 m out into the field,
+   all on one side, and the distance from the centre is pinned by the check.
+2. The first pasture was the whole windmill country, so the herd turned up in **Canal town**, between the
+   canal houses and the beach. `b.rural` was the right test and it was not enough - some Canal town chunks
+   come back rural. Narrowed to the two zones that are unambiguously grazing, Polder farm and Windmills.
+
+Five mutations, baseline verified first, all caught - including one that only started failing after I
+**anchored a source-match regex to the end of its line**: it had been matching as a prefix, so adding a
+third zone to the pasture left the matched text intact and the check passed on it.
+
+56 herds over 208 chunks. The `?dev=1` handle earned itself twice over in one iteration.
