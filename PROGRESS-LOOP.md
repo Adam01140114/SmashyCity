@@ -1,4 +1,44 @@
-# The loop: everything the owner asked for, in order (started Dec 15 2026)
+# Progress loop
+
+## The world's systems as of Dec 21 — read this before adding to them
+
+Nine modules went in over one evening and they lean on each other. The order here is the order a view is
+built, from your bonnet to the sky, because that is the order the seams appear in.
+
+| What | Where | Reaches |
+|---|---|---|
+| Detailed chunks: roads, buildings, real trees | world.js, ground.js, third.js | ~150–260 m |
+| Verge furniture: poles and wire, fences, gates, signs, lay-bys | **city/verge.js** | with the chunk |
+| Distant objects: buildings and trees as boxes | horizon.js `proxies` + **distance.js `TREED`** | 90 m – FAR |
+| Coarse land: terrain, water, rock, snow, canopy | **city/distance.js** | NEAR – FAR (624 m) |
+| Skyline ridge, read from real terrain | **distance.js `skyline`** + horizon.js | 660 / 830 m |
+| Sky dome, stars, moon, clouds, flocks | horizon.js | fixed to the camera |
+
+Rules that cut across all of it:
+- **city/alpine.js** owns height and steepness: the snow line, the treeline under it, and rock on steep faces.
+  Three consumers - the ground shader, the coarse land, and `generate()` felling trees above the timber line -
+  and the GLSL is *built from* the JS constants so the two cannot drift.
+- **city/wildlife.js** owns what is alive: seven voices by region and hour, silent in town and in tunnels.
+- `FAR` in distance.js is the one number that says how far the world goes. The coarse land, the distant objects
+  and the ridge all read it. Changing it moves all three together, which is the point.
+
+Things that will bite you, all of them learned the hard way tonight:
+1. **Never take an item type name without checking.** `vergeModel` sits in models.js's dispatch chain, so naming
+   a type `fence` silently replaced every existing fence in the world. Nothing failed. tools/verge.mjs now reads
+   verge.js and fails if any type it draws is used by another module.
+2. **horizon.js cannot be imported headlessly** - it reads `window.THREE` at module scope. Anything in it that
+   wants a check has to move into distance.js first.
+3. **Measure warmed.** A cold timing run reported 0.965 ms a tile against a true 0.172, and looked like a
+   six-fold regression that was not there.
+4. **The three methods find different things.** The headless check caught poles standing in a carriageway; only
+   counting the output caught the hijacked type name; only a screenshot caught a sign with no lettering and a
+   call banner that would not clear. None of the three would have found the other two.
+5. **Colour cannot tell a tree from a lawn.** Tried and thrown away: it calls an airport and a polder farm
+   wooded and does not notice Cathedral Woods. `TREED` is measured from generated chunks instead, and the check
+   regenerates the world and fails if the table has drifted.
+6. **Name your exceptions, do not count them.** A tolerance of "up to two surprises" let an invented region sit
+   beside the one real outlier. Naming Amber Falls in the assertion closed it.
+
 
 The owner (Dec 15): "/loop keep working until everything I've asked for is implemented into the game". Each loop
 iteration reads this file first, does the next piece, tests it (tools/game.test.js on an rsync snapshot + screenshots
