@@ -1563,3 +1563,39 @@ iterations ago was right, the evidence for it was not, and now both are.
 Dropped the feature again, this time on evidence I believe. What it would take to ship it: understanding why a
 different *mix* of models - not a different number, not a different size, not a different speed - leaves twice
 as many roadsides waiting. That question is still open and the three obvious answers are already ruled out.
+
+## Iteration 73 (Dec 22) - castle country gets a dry wall, the polder gets its willows
+Back to the world. Looked for the pattern that keeps paying - *which code applies where nobody checked* -
+and found it in the same place as before: `verge.js` picks the road boundary by country, and the chain ends
+`:['fieldfence',...]`, so **every** country that is not desert, lava, sweets or army inherits farmland
+fencing. Two of them had never been looked at:
+
+    medieval  1,206 chunks  4,888 sections of modern wooden field fencing
+    polder      928 chunks  2,831
+
+Castle, Village, Fields and Oak wood edged like an English smallholding, and Tulip fields, Windmills and
+Canal town behind the same fence. Now:
+
+- **Castle country gets a dry stone wall** - fourteen stones in two courses plus capstones, each a little
+  proud or shy of the line and shaded from one of three greys, following the fall of the ground. 3,932 of
+  them. A wall built of one box at one colour reads as a kerb, which is why it is built of twenty-four.
+- **The polder gets pollarded willows** - short fat trunk, the knuckle where it has been cut back to the
+  same place for fifty years, and a crown of thin shoots. Two to a six-metre run, 2,748 of them. The one
+  thing that says Netherlands from a moving car.
+
+**A dry wall needed a material of its own.** `stone` in game.js is `Infinity` strength, so a stone wall down
+every rural road would be an unsmashable barrier - against the explicit reason the fence was cut into six-
+metre sections in the first place. A dry wall has no mortar and genuinely collapses, so `drystone` is
+`[.5,22]`: heavier than wood, and you still go through it.
+
+**The breakability check was wrong and had never been tested.** It said `o.mat==='wood'` - but the lava
+fields' steel rail and the army base's wire are metal, and both are outside that check's window, so the rule
+had only ever seen wood. A drystone wall in castle country was the first thing to reach it. It now reads the
+strength out of game.js's materials table and requires it finite, with a guard that the table parsed.
+
+Five mutations, **baseline verified first this time**: wall removed, willows removed, wall made of `stone`,
+drystone strength set to Infinity, polder given castle walls. All five caught.
+
+**And I looked at it**, which needed a way in: nothing could reach the world from outside, so `?dev=1` now
+puts the game on the window with `__dev.go(x,y)`. Castle country reads as old Europe - tower, castle wall,
+stone boundary along the verge. The polder has a windmill, brick terraces and a receding row of willows.

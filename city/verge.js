@@ -2,7 +2,7 @@ import {rng} from './physics.js'
 import {mix} from './region.js'
 import {project} from './alignment.js'
 import {standing,snowAt} from './alpine.js'
-import {SNOWS,DESERTS,VOLCS,CANDIES,MILS} from './world.js'
+import {SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS} from './world.js'
 const B=48
 
 // The side of a country road.
@@ -80,6 +80,12 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone),dry=volc||desert
  const candy=CANDIES.includes(b.zone)
  const mil=MILS.includes(b.zone)
+ // Castle, Village, Fields, Oak wood - 1,206 chunks of it, edged with 4,888 sections of modern wooden
+ // field fencing, because every country that is not desert, lava, sweets or army inherits the farmland
+ // default. Same for the 928 chunks of Dutch polder: tulip fields, windmills and canal towns behind a
+ // fence that belongs in a different country.
+ const med=MEDS.includes(b.zone)
+ const wind=WINDS.includes(b.zone)
  // Where the country changes its name, say so. The world is full of good names - Vermilion Narrows,
  // Glasswater Falls, Cathedral Woods - and every one of them only ever appeared in the corner of the
  // screen. On a sign at the edge of the road they become somewhere you arrived at, and the name of the
@@ -164,11 +170,17 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    // lava field gets a low steel guard rail with a reflector on each post. The gate section stays a wooden
    // gate whatever the country, because a gate in a sand fence or a rail is a normal thing and the
    // smallholding at it - the post box - should keep working.
+   // Old country keeps its fields in with a dry stone wall - lower than a fence and much heavier to
+   // look at, which is most of what tells you at speed that you have crossed into it. In the polder
+   // the boundary is a line of pollarded willows: the one thing that says Netherlands from a moving
+   // car, and taller than anything else edging a road here.
    const edging=k===gate?['fieldfence',.34,1.3,'wood']
     :volc?['hazardrail',.3,.92,'metal']
     :desert?['sandfence',.26,1.04,'wood']
     :candy?['candyfence',.3,1.15,'wood']
     :mil?['wirefence',.22,1.98,'metal']
+    :med?['drystone',.52,.94,'drystone']
+    :wind?['willowrow',.44,2.42,'wood']
     :['fieldfence',.34,1.3,'wood']
    if(!clear(b,fx,fy,edging[1],6,0))continue
    b.items.push({type:edging[0],snow:snowy,owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:edging[1],l:6,h:edging[2],
@@ -314,6 +326,47 @@ export function vergeModel(m,o){
    m.poly(SNOWCAP,0,-3,z(-3)+.78,0,3,z(3)+.78,0,3,z(3)+.85,0,-3,z(-3)+.85)
    for(const t of [-3,0,3])m.box(0,t,z(t)+.95,.16,.16,.07,SNOWCAP)
   }
+  return true
+ }
+ if(o.type==='drystone'){
+  // One six-metre run of dry wall, laid as fourteen stones of three heights in two courses, each one a
+  // little proud or shy of the line and shaded from one of three greys - which is the whole trick, since
+  // a wall built of one box at one colour reads as a kerb. Follows the fall of the ground like the fence.
+  const rise=o.rise||0,z=t=>rise*(t/6)
+  const GREY=['#b4ae9d','#a9a392','#bdb7a6']
+  for(let k=0;k<14;k++){
+   const t=-3+k*(6/14)+.21,n=(k*7)%3,hi=.44+((k*5)%3)*.11
+   m.box(((k%2)?.055:-.055),t,z(t),.52,6/14*.94,hi,GREY[n])
+  }
+  for(let k=0;k<9;k++){
+   const t=-3+k*(6/9)+.33,n=(k*4)%3
+   m.box(((k%2)?-.05:.05),t,z(t)+.52,.46,6/9*.9,.3,GREY[n])
+  }
+  // The capstones a dry wall is finished with, set on edge across the top.
+  for(let k=0;k<7;k++){const t=-3+k*(6/7)+.43
+   m.box(0,t,z(t)+.82,.56,6/7*.8,.12,(k%2)?'#c3bcab':'#b8b1a0')}
+  if(o.snow)for(let k=0;k<7;k++){const t=-3+k*(6/7)+.43
+   m.box(0,t,z(t)+.94,.6,6/7*.82,.07,SNOWCAP)}
+  return true
+ }
+ if(o.type==='willowrow'){
+  // Two pollarded willows in a six-metre run: a short fat trunk, the knuckle where it has been cut back
+  // to the same place for fifty years, and a crown of thin shoots out of the knuckle. Pollarding is why
+  // they look like that, and why two of them beside a road is unmistakably the Low Countries.
+  const rise=o.rise||0,z=t=>rise*(t/6)
+  const BARK='#6f6350',KNUCK='#5e5342',SHOOT='#8fa84e'
+  for(const t of [-1.5,1.5]){
+   const b0=z(t)
+   m.box(0,t,b0,.44,.44,1.26,BARK)
+   m.box(0,t,b0+1.26,.62,.62,.34,KNUCK)
+   // the shoots, fanned out of the knuckle - thin, so the crown reads as twigs and not as a hedge
+   for(let k=0;k<7;k++){
+    const a=k*.9,dx=Math.cos(a)*.22,dy=Math.sin(a)*.22
+    m.box(dx,t+dy,b0+1.6,.1,.1,.62+((k*3)%3)*.14,SHOOT)
+   }
+   m.box(0,t,b0+2.18,.78,.78,.24,SHOOT)
+  }
+  if(o.snow)for(const t of [-1.5,1.5])m.box(0,t,z(t)+1.6,.66,.66,.07,SNOWCAP)
   return true
  }
  if(o.type==='fieldfence'){

@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,generate} from '../city/world.js'
+import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS,generate} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 import {snowAt} from '../city/alpine.js'
 
 const EDGE=6.6
-const MINE=['linepole','markerpost','snowpole','fieldfence','sandfence','hazardrail','zonesign','vista','viewer','postbox','bale','busstop']
+const MINE=['linepole','markerpost','snowpole','fieldfence','sandfence','hazardrail','drystone','willowrow','zonesign','vista','viewer','postbox','bale','busstop']
 // What a road is edged with depends on the country: a wooden field boundary only where there are fields.
-const EDGING=['fieldfence','sandfence','hazardrail','candyfence','wirefence']
+const EDGING=['fieldfence','sandfence','hazardrail','candyfence','wirefence','drystone','willowrow']
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
+// The materials that give way, read from the table rather than listed here, so a new one is covered the
+// day it is added and an unbreakable one can never quietly become a road boundary.
+const MATS=(await readFile(new URL('../city/game.js',import.meta.url),'utf8')).match(/const materials=\{([^}]*)\}/)[1]
+const BREAKS=new Set([...MATS.matchAll(/(\w+):\[([^,]+),([^,]+),/g)].filter(m=>Number.isFinite(Number(m[3]))).map(m=>m[1]))
+assert(BREAKS.has('wood')&&!BREAKS.has('stone'),'the materials table did not parse: '+[...BREAKS])
 let capped=0,plain=0
 let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0,sawDesert=0,sawCandy=0,sawMil=0,sawSnow=0
 const named=new Set()
@@ -43,10 +48,11 @@ for(const seed of [1,413,9001]){
   // The gate section stays wooden everywhere, because a gate in a sand fence or a guard rail is normal.
   {
    const volc=VOLCS.includes(b.zone),desert=DESERTS.includes(b.zone),candy=CANDIES.includes(b.zone)
-   const mil=MILS.includes(b.zone)
+   const mil=MILS.includes(b.zone),med=MEDS.includes(b.zone),wind=WINDS.includes(b.zone)
    for(const o of hedge){
     if(o.style===1)continue
-    const want=volc?'hazardrail':desert?'sandfence':candy?'candyfence':mil?'wirefence':'fieldfence'
+    const want=volc?'hazardrail':desert?'sandfence':candy?'candyfence':mil?'wirefence'
+     :med?'drystone':wind?'willowrow':'fieldfence'
     assert.equal(o.type,want,'a '+o.type+' edging the road in '+b.zone+' at '+b.id+', which wants a '+want)
    }
    // The gate is a wooden gate whatever the country, so the smallholding at it still reads as one.
@@ -75,7 +81,7 @@ for(const seed of [1,413,9001]){
    assert.equal(o.l,6,'a fence section that is not six metres')
    assert.equal(o.x,b.x+6.6+8.4,'a fence section off the plain grid at '+b.id)
    assert.equal(o.block,true,'a fence you cannot hit is painted on')
-   assert.equal(o.mat,'wood','a fence section that is not wood will not break')
+   assert(BREAKS.has(o.mat),'a '+o.type+' section is '+o.mat+', which is not a material that breaks')
    assert(!seen.has(o.y),'two fence sections in the same place at '+b.id);seen.add(o.y)
    assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a fence section is not standing on the ground')
    const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
@@ -299,12 +305,13 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 // of each kind of country asserted at the end, because a check that never reaches a case proves nothing
 // about it.
 {
- const seen={volc:0,desert:0,candy:0,mil:0,green:0}
- const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',green:'fieldfence'}
+ const seen={volc:0,desert:0,candy:0,mil:0,med:0,wind:0,green:0}
+ const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',med:'drystone',wind:'willowrow',green:'fieldfence'}
  for(const seed of [7,413,9001])for(let i=-12;i<=12;i+=2)for(let j=0;j<=240;j+=2){
   const b=generate(seed,i,j)
   const kind=VOLCS.includes(b.zone)?'volc':DESERTS.includes(b.zone)?'desert'
-   :CANDIES.includes(b.zone)?'candy':MILS.includes(b.zone)?'mil':null
+   :CANDIES.includes(b.zone)?'candy':MILS.includes(b.zone)?'mil'
+   :MEDS.includes(b.zone)?'med':WINDS.includes(b.zone)?'wind':null
   if(!kind)continue
   seen[kind]++
   for(const o of b.items){
@@ -312,7 +319,9 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
     assert.equal(o.type,WANT[kind],'a '+o.type+' edging the road in '+b.zone+', which wants a '+WANT[kind])
    // The farmland defaults do not belong in any of these: nothing grows hay on a lava flow, in the Dune
    // sea, in the Lollipop forest or on an army base.
-   if(kind!=='green')assert.notEqual(o.type,'bale','hay baled in '+b.zone+' at '+b.id)
+   // Castle country and the polder are farmland - Fields, Oak wood, Polder farm - so they keep their hay,
+   // their bus stops and their post boxes. Only the countries where nothing grows lose them.
+   if(!['green','med','wind'].includes(kind))assert.notEqual(o.type,'bale','hay baled in '+b.zone+' at '+b.id)
    // And a bus stop says people live along this road and wait here, which is false on a lava flow.
    if(kind==='volc'){
     assert.notEqual(o.type,'busstop','a bus stop in '+b.zone+', where nobody lives to catch a bus')

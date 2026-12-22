@@ -144,6 +144,12 @@ function bankCash(){
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
 const crewOf=()=>(prefs.online||prefs.players===2?[0,1]:[0]).map(i=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
+// ?dev=1 puts the game on the window so a check, or a person, can look at a given place in the world
+// without driving to it: `__dev.go(x,y)` moves the car there. Every visual feature before this was
+// checked by reading the code and hoping, because nothing could reach the world from outside - and a
+// thing that draws correctly and is invisible has cost this project whole sessions. Off unless asked for.
+if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,
+ go(x,y){Object.assign(g.p,{x,y,v:0,vx:0,vy:0});g.world.stream(x,y,0);return g.world.at(x,y)&&g.world.at(x,y).zone}}
 g.roads=prefs.stats.roads??={}
 const net=new Net(netEvent),third=new Third($('game'))
 // each player's on-foot camera: where they look (yaw, pitch) and how far the swoop down behind them has got (blend)
