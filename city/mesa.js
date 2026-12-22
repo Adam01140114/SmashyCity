@@ -63,6 +63,25 @@ export function block(seed,i,j){
   }else if(n%5===0&&d>20)add('crystal',u,v,3,3,3+n%8,'stone',n%5)
   else if(k<4)add('boulder',u,v,2,2,1+n%3,'stone',n%5)
  }
+ // Delineator posts down both roads. The standard verge never reaches the mesa, so until now nothing at
+ // all marked the edge of a canyon road - and at night, which is when this country looks its best, the
+ // tarmac just ends in the dark. Amber on the left of travel and white on the right, which is what the
+ // real ones do and is readable as information rather than as decoration.
+ // Plastic, not wood: a delineator is meant to be knocked flat and this world is called Smashy City.
+ for(let k=0;k<6;k++){
+  const v=y+4+k*8
+  for(const [fn,off,live] of [[line,7.5,true],[bypass,7.5,v>=2208&&v<2976]]){
+   if(!live)continue
+   const c=fn(seed,v),other=fn===line?bypass:line
+   for(const d of [-1,1]){
+    const u=c+d*off
+    // The two roads converge, so a post set off one of them can land in the other's carriageway.
+    if(Math.abs(u-other(seed,v))<9)continue
+    if(items.some(o=>Math.hypot(u-o.x,v-o.y)<3.4))continue
+    add('mesaPost',u,v,.18,.18,1.06,'plastic',d>0?1:0)
+   }
+  }
+ }
  if(j>=58&&j<65&&i===(j%2?-2:1)){
   const u=x+24,v=y+22
   if(distance(seed,u,v)>21&&!items.some(o=>Math.hypot(o.x-u,o.y-v)<9))
@@ -113,6 +132,13 @@ export function prop(m,o){
   B(0,0,-1,6,6,2,ink);B(0,0,1,2,2,7,'#da8867')
   for(let k=0;k<5;k++)B(0,0,8+k*.68,3+k*2,3+k*2,.7,k%2?'#b5c3d7':'#ecf4ff')
   B(0,0,11,.24,.24,3,ink);B(0,0,14,.72,.72,.44,'#ff7459')
+  break
+ case 'mesaPost':
+  // A delineator: a slim post with one reflector near the top. The reflector is near-white or amber and
+  // items keep most of their paint after dark (the floor in finish.js's sun rule), so it still reads at
+  // night without anything emissive - which is the whole reason this is worth having.
+  B(0,0,0,.13,.13,h,'#e8e2d6')
+  B(0,0,h-.34,.21,.16,.27,s?'#ffb11f':'#f6f8ff')
   break
  case 'mesaSign':
   B(0,0,0,.25,.25,4,ink);B(0,0,2.4,3,.35,2,'#126d86')

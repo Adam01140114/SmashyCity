@@ -1626,3 +1626,32 @@ Five mutations, baseline verified first, all caught - including one that only st
 third zone to the pasture left the matched text intact and the check passed on it.
 
 56 herds over 208 chunks. The `?dev=1` handle earned itself twice over in one iteration.
+
+## Iteration 75 (Dec 22) - delineator posts down the mesa, and a metric that was wrong twice
+Made the inherited-default hunt systematic: a census of every item type by country. It came back **clean**
+- the only things in all seven countries are gameplay pickups, power line poles and zone signs, and the
+farmland fencing that still shows up outside farm country is the *gate* section, which stays wooden
+everywhere by design. The previous iterations closed that seam.
+
+So I went looking for thin regions by counting distinct item kinds per zone, and **the metric was wrong
+twice.** Peach Hollow, Vermilion Narrows and Starfall Basin came back as 96 chunks with 4-5 kinds each,
+next to 34-40 in the cities. They are not thin: 653 blooms and 73 barns, 748 mesa rocks and cacti, 249
+boulders with 169 crystals and radio telescopes. Kind count is not density, and mesa.js is a *terrain*
+module - the ridge road, the lower bypass and the cliffs between them are the content. Driving there at
+night, Vermilion Narrows is one of the best-looking places in the game.
+
+What it *was* missing was visible the moment I looked instead of counted: **nothing marks the edge of
+either road.** The standard verge never reaches the mesa - mesa.js builds its own items and verge.js does
+not run here - so there is no marker post, no fence and no rail, and at night the tarmac just ends in the
+dark. Added **965 delineator posts** down both roads, amber on the left of travel and white on the right,
+in plastic so they flatten. They catch the headlights and give the canyon road an edge and a scale.
+
+**Two bugs, both caught by checks rather than by me.**
+
+1. My own new check caught a post **4.1 m from the middle of a road** - the ridge road and the bypass
+   converge, so a post set off one of them lands in the other's carriageway. Both roads have to be clear.
+2. `tools/starfall.mjs` caught the bypass posts the moment they existed: this region **already has a
+   clearance rule** of 6.6 m from the middle of either road, for every item. I had used the bypass's own
+   half-width, 5.3. The bypass is the narrower road; the rule is still one number. Both at 7.5 now.
+
+Six mutations, baseline verified on both checks first, all caught. 72 checks pass.
