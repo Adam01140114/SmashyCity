@@ -1255,3 +1255,24 @@ treasure requires `!b.rural`, so both are city-only by construction.
 **Said plainly: this takes life out of those regions and puts none back.** Wrong life is worse than none - a
 deer on a lava flow breaks the place harder than an empty lava flow does - but 964 chunks are quieter tonight
 than they were, and the honest follow-up is wildlife those regions could actually hold.
+
+## Iteration 59 (Dec 22) - camels on the sand, and a model measured instead of looked at
+The follow-up I owed from last iteration. Taking the deer out of the deserts left **340 chunks of sand with
+nothing alive on them**, and a desert with no life at all is bleaker than one with the wrong life. What crosses
+a dune is a camel, and it crosses in a line - which is also the cheapest thing to draw well.
+
+234 caravans of four over the six sandy regions, plodding at .62 against the deer's 1, because nothing hurries
+out there. **Not the Western town**, which is a desert region with a main street in it; the check asserts that
+specifically, and the mutation that lets camels down the main street is caught.
+
+**The model is measured, not looked at.** I drove out to a caravan and got a middle-distance shot of four
+animals walking in line - and then it walked out of phase before I could get closer, which is the exact failure
+mode a screenshot has: it depends on distance, on the light, and on the thing still being there when you
+arrive. `eventArt` draws straight into the scene with `s.box()`, so a stub that records the calls measures the
+animal instead. Every camel must have **a hump above its body**, four legs of the right length below it, and the
+whole thing must top out above deer height - which is the entire reason it reads as a camel at fifty metres.
+Both mutations caught: the humps removed, and the legs cut to deer length.
+
+That is the third place tonight the recording-stub trick has paid (`riversideModel`, `iceFishingModel`, now
+`eventArt`), and it is the only answer I have found to the blank sign: **if you cannot get the camera there,
+measure the geometry where it is made.**

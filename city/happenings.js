@@ -7,6 +7,9 @@ const mod=(v,n)=>(v%n+n)%n
 const train=(g,b)=>mod(g.t*15+g.seed%360-b.y+60,360)-60
 const deer=(g,n)=>mod(g.t+n%37,37)
 const barren=z=>VOLCS.includes(z)||DESERTS.includes(z)||CANDIES.includes(z)
+const SANDY=z=>DESERTS.includes(z)&&z!=='Western town'
+const caravan=(b,n)=>SANDY(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%5===2
+const walk=(g,n)=>mod(g.t*.62+n%41,41)
 const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
 const festival=(b,n,t)=>['square','patio'].includes(b.court?.kind)&&mod(t+n%115,115)<78
 const treasure=(g,b,n)=>n%47===3&&!tutorial(b.i,b.j)&&!b.rural&&!b.hw&&!b.hw2&&!b.lake&&!b.over&&!b.bw&&!b.mil&&!g.cards.has('gold'+b.id)&&g.world.surface(b.x+24,b.y+3)==='road'
@@ -107,6 +110,22 @@ export function eventArt(s,g,b,n,G){
    s.box(x+d*5,y+d*6,z+1.5,.3,.3,3,0x454451)
    s.box(x+d*5,y+d*6,z+3,.8,.46,.65,warn&&Math.floor(t*4)%2?0xff4335:0x472e32)
    if(warn)for(let i=0;i<6;i++)s.box(x+d*5,y+d*(i+.5),z+1.05,.22,1,.25,i%2?0xffffff:0xd94436)
+  }
+ }else if(caravan(b,n)){
+  // A string of four, nose to tail, plodding across the sand: long legs, a neck that rises and a head on
+  // the end of it, and the hump that makes the whole thing read as a camel at fifty metres and not a
+  // horse. They walk slower than the deer run - .62 against 1 - because nothing hurries out here.
+  for(let i=0;i<4;i++){
+   const phase=walk(g,n)-i*1.15
+   if(phase<0||phase>9)continue
+   const a=x-6+i*.6,v=y-12+phase*2.9,sway=Math.sin(phase*9)
+   const h=G(g.seed,a,v)+.05*sway
+   s.box(a,v,h+1.42,.62,1.68,.74,0xd9b27a)                    // the body, high off the ground
+   s.box(a,v-.12,h+1.95,.5,.78,.46,0xc89f68)                  // the hump
+   s.box(a,v+.78,h+1.78,.34,.44,.72,0xd9b27a)                 // the neck, rising
+   s.box(a,v+1.02,h+2.22,.3,.52,.3,0xe3c088)                  // the head
+   for(const d of [-1,1])for(const k of [-1,1])
+    s.box(a+d*.22,v+k*.58+d*k*.14*sway,h+.66,.14,.17,1.32,0xbf9a63)   // the legs
   }
  }else if(herd(b,n)){
   for(let i=0;i<3;i++){

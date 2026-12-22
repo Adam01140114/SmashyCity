@@ -198,4 +198,58 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  // Deer in the snow are right, and were never the problem - the rule must not take those too.
  assert(snow>200,'snow country kept only '+snow+' herds, so the fix was over-applied')
  console.log('deer: '+total+' herd chunks, none on lava, sand or sweets, '+snow+' still in snow country - ok')
+
+ // And what crosses the sand instead. Taking the deer out left 340 chunks of desert with nothing alive
+ // on them; a camel is what is actually out there, and it walks in a line. Not in the Western town,
+ // which is a desert region with a main street in it.
+ assert(/const SANDY=z=>DESERTS\.includes\(z\)&&z!=='Western town'/.test(live),'the camels no longer know which desert is sand')
+ assert(/const caravan=\(b,n\)=>SANDY\(b\.zone\)/.test(live),'the caravans no longer check the country')
+ assert(/\}else if\(caravan\(b,n\)\)\{/.test(live),'the caravans are never drawn')
+ const SANDY=z=>DESERTS.includes(z)&&z!=='Western town'
+ const caravan=(b,n)=>SANDY(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%5===2
+ let camels=0,inTown=0,sawSand=0,zones=new Set()
+ for(const sd of [7,2])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+  const b=generate(sd,i,j)
+  if(SANDY(b.zone))sawSand++
+  if(!caravan(b,mix(sd,i,j)))continue
+  camels++;zones.add(b.zone)
+  if(b.zone==='Western town')inTown++
+  assert(!VOLCS.includes(b.zone)&&!CANDIES.includes(b.zone),'a camel in '+b.zone)
+ }
+ assert(sawSand>300,'the scan saw only '+sawSand+' sandy chunks')
+ assert(camels>120,'only '+camels+' caravans on all that sand')
+ assert.equal(inTown,0,inTown+' camels plodding down the Western town main street')
+ assert(zones.size>=4,'caravans only reach '+zones.size+' of the sandy regions')
+ // The deserts must not have ended up busier than the green country they were emptied in favour of.
+ assert(camels<total*.5,camels+' caravans against '+total+' herds - the sand is busier than the fields')
+ // What a camel is actually built out of. eventArt draws straight into the scene with s.box(), so a stub
+ // that records the calls measures the animal without a camera - and unlike a screenshot it cannot be
+ // fooled by distance, light or the thing having already walked out of frame while I drove over to it.
+ {
+  const {eventArt}=await import('../city/happenings.js')
+  let sand=null
+  for(const sd of [7,2]){for(let i=-18;i<=18&&!sand;i++)for(let j=-18;j<=220;j++){
+   const b=generate(sd,i,j); if(caravan(b,mix(sd,i,j))){sand=[sd,b,mix(sd,i,j)];break}} if(sand)break}
+  assert(sand,'no caravan chunk to draw')
+  const [sd,b,n]=sand
+  const drawn=[]
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  // t chosen so the caravan is mid-crossing: walk(g,n)=mod(t*.62+n%41,41) wants to land around 4
+  const t=(4-(n%41)+41*3)/.62
+  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'sand'}},b,n,()=>0)
+  assert(drawn.length>=20,'only '+drawn.length+' boxes drawn for a caravan of four')
+  const body=drawn.filter(k=>Math.abs(k.w-.62)<.01&&Math.abs(k.l-1.68)<.01)
+  assert(body.length>=3,'only '+body.length+' camel bodies drawn')
+  for(const bd of body){
+   const hump=drawn.find(k=>Math.abs(k.x-bd.x)<.01&&k.z>bd.z&&Math.abs(k.w-.5)<.01)
+   assert(hump,'a camel with no hump, which is a horse')
+   const legs=drawn.filter(k=>Math.abs(k.x-bd.x)<.5&&Math.abs(k.h-1.32)<.01)
+   assert(legs.length>=4,'a camel standing on '+legs.length+' legs')
+   assert(legs[0].z<bd.z,'the legs are above the body')
+  }
+  // And it must be taller than a deer, which is the whole reason it reads as a camel at distance.
+  const tallest=Math.max(...drawn.map(k=>k.z+k.h/2))
+  assert(tallest>2.3,'the camels top out at '+tallest.toFixed(2)+' m, which is deer height')
+ }
+ console.log('camels: '+camels+' caravans over '+zones.size+' sandy regions, none in the Western town - ok')
 }
