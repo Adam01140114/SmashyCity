@@ -1210,3 +1210,25 @@ so out loud.
 The fix was also the right one for the check: the three separate band scans are one pass over j 0..240 that
 visits every kind of country and asserts how much of each it saw - volcanic at j 126..167, military at 48..239,
 candy at 24..240, none of them anywhere near the window the rest of the check uses.
+
+## Iteration 57 (Dec 22) - the last empty corridor, and a model check that finally bites
+Five corridor regions, each eighteen to twenty-four metres of something down the middle of a column, each with
+nothing on it when the night started. **Rail line** got its track, **Grand canal** its moorings and narrowboats,
+**Lava river** its crust and its glow, **River** its staithes and rowing boats - and the **Frozen river**, the
+widest of them at twenty-four metres of ice, was the last.
+
+What is on a frozen river in winter is people fishing through it: a painted board hut, a hole cut beside it,
+the auger spoil piled round the hole and a stool to sit on. 95 huts across 253 chunks, out on the ice and well
+clear of both banks, and you can drive out to them - the ice is a drivable surface.
+
+**Two things the check caught that the eye would not have.**
+
+1. The hut built **turned ninety degrees** - and the first version of that assertion *missed it*, because the
+   roof overhangs and the door stands proud, so those two go on defining the outer extent whatever the walls
+   do. The fix is to stop measuring the silhouette and assert the body box itself: one of the boxes the model
+   draws must be exactly the size the item declares. That version catches it.
+2. **Absolute bounds as well as relative ones.** Every assertion comparing the model to `HUT` moves with the
+   code, because the check imports `HUT` - so shrinking the hut to 0.7 m passed. A hut is a thing a person sits
+   inside out of the wind, so now it has to be between 1.7 and 3 m tall whatever the constant says. That is the
+   third time tonight the same trap has appeared (`TIES`, `REACH`, now `HUT`), and the answer is always the
+   same: **a relative check pins the relationship, an absolute one pins the thing.**
