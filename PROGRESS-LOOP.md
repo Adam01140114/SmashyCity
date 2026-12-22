@@ -705,3 +705,18 @@ at 2.55 and which is 1.5 tall, so it sat *inside* the board. Everything else was
 check could not have known - a cap is drawn either way - and at a glance in the screenshot the sign looked like
 it might have a thin white edge. It took zooming in on it to see there was nothing there. Worth remembering that
 "looks about right in the screenshot" is not the same as looking at the thing.
+
+## Iteration 36 (Dec 21) - nothing in dry country is baled
+Chased the same shape of bug one more time, since it keeps paying: a rule that is right for the common case and
+nonsense where nobody looked. The verge builds a smallholding at every gate - post box, three round bales - and
+the gate goes in every rural region, so there were **hay bales in the Dune sea, the Pyramids, the dry washes and
+the Dry lake**. Nothing there grows enough to bale.
+
+The gate and the post box stay, because a desert ranch has both; only the hay goes. Measured after: 0 bales in
+dry country against 65 in green, and the twelve desert gates kept their post boxes. Two mutations caught - the
+dry test disabled, and the bales pushed regardless.
+
+That is three in a row from the same question, and it is worth writing down as a question to ask rather than a
+bug to remember: **for every rule that applies everywhere, name the three oddest places in the world and go and
+look at what it did there.** The lava field, the open ocean and the dune sea have between them found songbirds at
+sea, a dawn chorus on a volcano, and hay in the desert.

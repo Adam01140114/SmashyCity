@@ -2,7 +2,7 @@ import {rng} from './physics.js'
 import {mix} from './region.js'
 import {project} from './alignment.js'
 import {standing,snowAt} from './alpine.js'
-import {SNOWS} from './world.js'
+import {SNOWS,DESERTS,VOLCS} from './world.js'
 const B=48
 
 // The side of a country road.
@@ -73,6 +73,11 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // height (SNOWS - the snowfields have their own white ground whatever the altitude) or a spot above
  // the snow line (city/alpine.js) gets a cap on everything put down here.
  const snowy=SNOWS.includes(b.zone)||snowAt(groundAt(seed,b.x+24,b.y+24),b.x+24,b.y+24)>.35
+ // Nothing in dry country is baled, because nothing in dry country grows enough to bale. The gate and
+ // its post box stay - a desert ranch has both - but the stack of hay beside them was the farmland
+ // default turning up in the Dune sea, the Pyramids and the dry washes, which is the same mistake as
+ // songbirds over a lava field.
+ const dry=DESERTS.includes(b.zone)||VOLCS.includes(b.zone)
  // Where the country changes its name, say so. The world is full of good names - Vermilion Narrows,
  // Glasswater Falls, Cathedral Woods - and every one of them only ever appeared in the corner of the
  // screen. On a sign at the edge of the road they become somewhere you arrived at, and the name of the
@@ -158,8 +163,9 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    // bales by it, so the one chunk in seven that has one gets the rest of the smallholding too - and
    // all of it is wood and plastic, which is to say all of it comes apart when you hit it.
    if(k!==gate)continue
-   const kit=[['postbox',-7.4,-1.6,.42,.3,1.35,'wood'],['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
-    ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood']]
+   const kit=[['postbox',-7.4,-1.6,.42,.3,1.35,'wood']]
+   if(!dry)kit.push(['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
+    ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood'])
    for(const [type,du,dv,w,l,h,mat] of kit){
     const [ix,iy]=[fx+du,fy+dv]
     if(!clear(b,ix,iy,w,l,.4))continue

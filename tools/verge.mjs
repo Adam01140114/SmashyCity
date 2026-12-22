@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {World,B,zone,SNOWS} from '../city/world.js'
+import {World,B,zone,SNOWS,DESERTS,VOLCS} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
@@ -11,7 +11,7 @@ const MINE=['linepole','markerpost','fieldfence','zonesign','vista','viewer','po
 let lines=0,poles=0,posts=0,signs=0,checked=0,borders=0,posted=0,views=0
 let spots=[]
 let capped=0,plain=0
-let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0
+let hedges=0,runsOfFence=0,smallholdings=0,boxes=0,stops=0,dryGates=0,dryBoxes=0
 const named=new Set()
 const runs=[]
 for(const seed of [1,413,9001]){
@@ -105,6 +105,8 @@ for(const seed of [1,413,9001]){
    if(!gates.length)assert.equal(kit.length,0,'a smallholding at '+b.id+' with no gate to it')
    if(gates.length){
     smallholdings++
+    const isDry=DESERTS.includes(b.zone)||VOLCS.includes(b.zone)
+    if(isDry){dryGates++;if(kit.some(o=>o.type==='postbox'))dryBoxes++}
     const g=gates[0]
     for(const o of kit){
      assert(Math.hypot(o.x-g.x,o.y-g.y)<12,'a '+o.type+' '+Math.hypot(o.x-g.x,o.y-g.y).toFixed(0)+' m from its gate')
@@ -114,6 +116,10 @@ for(const seed of [1,413,9001]){
      const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
      assert(edge>6.6,'a '+o.type+' is '+edge.toFixed(1)+' m from the chunk edge, in the road')
      if(o.type==='postbox')boxes++
+     // Nothing in dry country is baled, because nothing there grows enough to bale. The gate and its
+     // post box stay - a desert ranch has both - but the stack of hay beside them was the farmland
+     // default turning up in the Dune sea and the Pyramids.
+     assert(!(o.type==='bale'&&isDry),'hay baled in '+b.zone+' at '+b.id)
     }
    }
   }
