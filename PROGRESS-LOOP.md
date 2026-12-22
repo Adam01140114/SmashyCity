@@ -1981,3 +1981,28 @@ along its upper face. Two calls - `clock('noon')` and `clock('golden')` - with n
 between.
 
 79 checks, 92 s.
+
+## Iteration 89 (Dec 22) - ducks on the lake, and a duck-sized mistake
+54 chunks of Lake, **58% of it open water**, docks and parasols round the edge and nothing on the
+surface. A lake with nothing on it is a mirror. Five drakes to a chunk now - brown body, dark green
+head, the white collar that names the bird, one of the five with its head down feeding - drifting at
+0.18 m/s, each dragging a wake of three marks that widen astern.
+
+**Built them life-size first, and that was wrong.** A real mallard is .3 m across; from the road that is
+about four pixels, which is to say nothing at all. This world is not built at that scale - the sheep are
+.52 across and read fine at twenty metres - so the ducks are sized to match them and the wake widened
+with them. **The wake is the thing that carries**: at the distance you pass a lake you do not see a
+duck, you see a V behind something small and dark, and the zoom confirms it - pale streaks lying on the
+teal where the birds are.
+
+**And the drift measurement lied to me twice**, both times in ways I had already been taught:
+- Pairing `A[k]` with `B[k]` times two different ducks, because birds drop out of the list the moment
+  they drift off the water. **Reported 8.9 m/s for a raft doing 0.18** - the training-ground squad's
+  bug, made again.
+- The drift cycle wraps, jumping every bird in the chunk at once. **Reported 2.7.** Fixed by taking the
+  smallest reading across nine samples, since a wrap can only ever inflate one.
+
+Seven mutations, baseline first, all caught: ducks up the beach, a raft of decoys, speedboat pace, the
+wake narrowing astern, the collar gone, ducks on every water in the world, the wake as a plank.
+
+80 checks, 92 s.

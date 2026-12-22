@@ -244,6 +244,31 @@ export function eventArt(s,g,b,n,G){
    }
   }
  }
+ // Ducks on the lake. 54 chunks, 58% of it open water, docks and parasols round the edge and nothing
+ // whatever on the surface. A lake with nothing on it is a mirror.
+ //
+ // The wake is the point. At the distance you pass a lake you do not see a duck, you see a small dark
+ // thing with a V trailing behind it - so each one drags three pale marks, longest at the stern and
+ // fading out, and that is what reads from the road.
+ if(b.zone==='Lake'){
+  const drift=mod(t*.42+n%53,53)
+  for(let i=0;i<5;i++){
+   const seed=n+i*23
+   const a=b.x+6+((seed*17)%34)+Math.sin(drift*.11+i)*2.4
+   const v=b.y+5+((seed*13)%36)+drift*.34
+   if(g.world.surface(a,v)!=='water')continue
+   const h=G(g.seed,a,v)
+   // a drake: brown body, dark green head, and the white collar between them that names the bird
+   s.box(a,v,h+.12,.46,.78,.3,0x6b5540)
+   s.box(a,v+.4,h+.3,.3,.3,.28,0x1f4a32)
+   s.box(a,v+.23,h+.29,.33,.1,.12,0xf2efe6)
+   // one of the five has its head down, feeding, which is most of what a raft of ducks is doing
+   if(i===2)s.box(a,v+.6,h+.08,.21,.33,.15,0x1f4a32)
+   // and the wake: three marks astern, widening and fading. Sized to be SEEN - at the distance you pass
+   // a lake you do not see a duck, you see the V behind it, so it is the wake that has to carry.
+   for(let k=1;k<=3;k++)s.box(a,v-.45-k*.78,h+.02,.3+k*.28,.66,.03,k<2?0xdfeef2:0xcfe4ea)
+  }
+ }
  // The solar farm catches the sun. 1,944 panels over 81 chunks, every one a fixed dark blue rectangle
  // at the same angle whatever the hour - which is the one thing a field of glass never is. A real array
  // is almost black at noon and a sheet of white fire when the sun is low enough to come off the face of
