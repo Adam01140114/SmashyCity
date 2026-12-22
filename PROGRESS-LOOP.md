@@ -2774,3 +2774,44 @@ under a ramp. Land on a ramp and you ride it, but it will not throw you again un
 properly. `landing.mjs` caught me dropping it, which is exactly what it was written for.
 
 Mutation-tested four ways, all caught. 100 checks pass.
+
+## Iteration 118 (Dec 22) - the map is a discovered map now
+Robert, after the last round: "the map issue is still happening ... if i drag the map to the right,
+then the left part of the map beocmes invisible while it laods more chunsk to the right. the maps needs
+to work like a real map where areas ive discorved in the map are always there ... the mapo should only
+show you chunks you have actually driven through so there should be no lag when viewing the map sicne
+it doesnt have to come up with naything new."
+
+**He was right, and his design is better than the one that was there.** The old map built ONE patch
+around wherever you were looking and rebuilt it as you panned - so panning generated world (the lag)
+and threw the old patch away (the vanishing). Last round I made that rebuild five times faster, 237 ms
+down to 23. **It never touched either cause.** A faster wrong design is still the wrong design, and he
+had to tell me twice before I stopped tuning it.
+
+Now:
+- **The game remembers where it has been.** A set of chunk keys, grown as the crew drives, in a ring of
+  2 chunks - you see further than the square you are standing on, and a map drawn from single squares
+  would be a thread through the world rather than a region you explored.
+- **The map is fixed tiles on a fixed grid**, 384 m square, each built once and KEPT. Panning builds
+  nothing and discards nothing.
+- **A tile is built only where the player has driven**, and ground inside a tile they have not reached
+  is painted back out - so driving into one corner does not reveal 384 m you never saw. A tile is
+  repainted when you explore more of it, and otherwise never.
+- One tile of work a frame, and the map asks for another frame while any remains.
+
+| | before | now |
+|---|---|---|
+| panning over explored ground | 60-110 ms a frame | **1.0 ms median, 1.5 ms worst, 0 tiles built** |
+| making new ground visible | one 103-237 ms rebuild | one tile, 1.4-20.6 ms |
+| the ground you panned away from | thrown away | kept |
+
+**A bug the design itself revealed.** One tile a frame meant ONE TILE EVER: the map only redraws when
+something marks it dirty, so it drew once, built a tile, and was never asked again. It asks for another
+frame while work remains.
+
+**And `tools/map3d.mjs` is deleted.** It held the moving-patch design in place - a generation budget, a
+chunk warmer, a patch size, a rebuild threshold - and every one of those was a way of making a wrong
+design cheaper. A check for a design that has been deleted is not a check. The two rules worth keeping
+moved into `discovered.mjs`.
+
+100 checks pass.

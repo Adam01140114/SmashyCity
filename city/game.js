@@ -86,6 +86,23 @@ export class Getaway{
    Object.assign(a,{parked:true,home:o.id,ctrl:{turn:0,gas:0,brake:1,lock:true}});this.cars.push(a)
   }
  }
+ // Mark where the crew has been, for the map. A set of chunk keys, nothing more - it is read by the
+ // map to decide what it may draw, and by nothing else.
+ //
+ // The ring is 2 chunks (about 96 m) rather than 1: you see further than the square you are standing
+ // on, and a map drawn from single squares would be a thread through the world rather than a region
+ // you have explored.
+ discover(bodies){
+  const seen=this.seen||(this.seen=new Set())
+  for(const b of bodies){
+   if(!b)continue
+   const i0=Math.floor(b.x/B),j0=Math.floor(b.y/B)
+   for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){
+    const k=i+','+j
+    if(!seen.has(k)){seen.add(k);this.seenAt=(this.seenAt||0)+1}
+   }
+  }
+ }
  // E: out of the car (at any speed on the ground - you tumble out and it rolls on), or into the nearest one
  act(q){
   if(q.down)return
@@ -458,7 +475,9 @@ export class Getaway{
   if(this.chain<=0)this.combo=1
   const near=this.players.filter(q=>!q.out).map(q=>q.car||q.walker)
   // (as far out as the views see: viewReach, metres - third.js; 3 chunks at least, 7 at most)
-  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)));let p=this.p;this.region=p.deck?.sound?(p.deck.low?'Tidepool Drive':'Twin Tides Bridge'):p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region;if(this.region==='Breakwater')this.region=stretch(w.seed,p.x,p.y)||this.region
+  w.stream(near.length?near:[this.p],Math.min(7,Math.max(3,Math.ceil((this.viewReach||0)/B)+1)))
+  this.discover(near.length?near:[this.p])
+  let p=this.p;this.region=p.deck?.sound?(p.deck.low?'Tidepool Drive':'Twin Tides Bridge'):p.deck?.sky?'Skyway':w.at(p.x,p.y)?.zone||this.region;if(this.region==='Breakwater')this.region=stretch(w.seed,p.x,p.y)||this.region
   this.parkTick()
   this.traffic.step(h)
   roaming(this,h)
