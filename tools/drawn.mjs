@@ -30,7 +30,7 @@ const DRAWN = `
  finish.js:verge               2  -
  frontier.js:life              7  ribbon tower / Kestrel Canyon - the hovering kestrels
  glasswater.js:glasswaterFalls 3  -
- happenings.js:eventArt       43  Rail line - the train, the LEVEL CROSSING, deer, reindeer, cattle, camels, gummy bears, festivals, treasure
+ happenings.js:eventArt       50  Rail line - the train and the LEVEL CROSSING; Army base - the watchtower SEARCHLIGHTS; deer, reindeer, cattle, sheep, camels, gummy bears, festivals, treasure
  happenings.js:skyScene        3  -
  living.js:streetLife          4  -
  living.js:transit            13  -

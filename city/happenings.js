@@ -244,6 +244,27 @@ export function eventArt(s,g,b,n,G){
    }
   }
  }
+ // The army base: 249 chunks, 324 parked tanks, 306 barracks and 249 watchtowers, and not one thing in
+ // it that moved. A watchtower with nobody in it is scenery; a watchtower with a light going round is
+ // the only reason the tower is there. Each one sweeps on its own phase off its position, so a base with
+ // three of them does not look like three hands on one clock.
+ //
+ // Night only, and not because of the cost: a searchlight in daylight is an unlit lamp on a pole, and
+ // drawing one anyway is how you end up with a beam you cannot see lying across a sunlit parade ground.
+ if(b.zone==='Army base'&&(g.night||0)>.35){
+  for(const o of b.items){
+   if(o.type!=='watchtower'||o.gone)continue
+   const z=G(g.seed,o.x,o.y)+6.4
+   const a=t*.34+(o.x*.013+o.y*.017)
+   // the lamp on the platform, which turns with the beam so the tower reads as manned
+   s.box(o.x+Math.sin(a)*1.1,o.y+Math.cos(a)*1.1,z,.5,.5,.42,0xf8f0c4)
+   // and the beam: boxes widening and dropping away, which is as close to a cone as a box world gets
+   for(let k=1;k<=9;k++){
+    const r=1.8+k*3.6
+    s.box(o.x+Math.sin(a)*r,o.y+Math.cos(a)*r,z-k*.62,.45+k*.2,.45+k*.2,.26,0xf4e7a0)
+   }
+  }
+ }
  if(festival(b,n,t)){
   const {x:a,y:v}=b.court,h=G(g.seed,a,v)
   for(const d of [-1,1])s.box(a+d*5,v,h+2,.14,.14,4,0x593e30)

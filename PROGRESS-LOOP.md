@@ -1766,3 +1766,28 @@ beat set to zero. Every 7th chunk, and measured against the body. All seven caug
 
 74 checks pass. Verified headlessly over 61 chunks; the canyon itself is beautiful in 3D, but I did not
 manage to get a kestrel in frame for a photograph.
+
+## Iteration 80 (Dec 22) - a sleeper count nothing was watching, and lights on the watchtowers
+Two things, one of them found by accident.
+
+**The sleeper count was not pinned.** Proving the new parallel runner could report a failure, I set
+`TIES=21` to `4` in rail.js - a 48 m track with four sleepers, one every sixteen metres - and the suite
+said all pass. Not a blind runner: `tools/rail.mjs` deliberately treats TIES as a free choice and only
+checks that the two places using it agree, which is right as far as it goes. But it is not free to be
+*any* number. The spacing is bounded absolutely now, 1.2 to 4 m, so the bound cannot drift with the
+constant it is judging. Caught at 4, at 2 and at 61.
+
+**The army base had nothing in it that moved.** 249 chunks, 324 parked tanks, 306 barracks, 249
+watchtowers - all of it scenery. A watchtower with nobody in it is a shed on stilts; a watchtower with a
+light going round is the reason the tower is there. Each one sweeps on its own phase off its position,
+so three towers on one base do not look like three hands on one clock, and the beam widens and drops
+away as it goes out, which is as close to a cone as a box world gets.
+
+**Night only**, and not to save work: a searchlight in daylight is an unlit lamp on a pole, and a beam
+lying across a sunlit parade ground is worse than no beam at all. The check pins that in both directions.
+
+Six mutations, baseline first, all caught - including the sweep, which is sampled across a full turn
+rather than at two moments, because two moments a half-turn apart look identical.
+
+75 checks, 92 s. Verified headlessly over 22 base chunks; I saw the base and a watchtower at night but
+did not get a clean photograph of a beam.

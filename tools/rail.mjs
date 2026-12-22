@@ -39,6 +39,10 @@ assert(SPANS>=4&&SPANS<=24,SPANS+' pieces to a 48 m rail is a staircase or a str
  assert(/for\(let k=0;k<TIES;k\+\+\)/.test(body),'the model no longer counts its sleepers by TIES')
  assert(!/\b2[01]\b/.test(body),'the model has a sleeper count written into it instead of using TIES')
  assert(/n=TIES/.test(src),'fallAlong no longer defaults to TIES heights')
+const PITCH=48/(TIES-1)
+assert(PITCH>1.2&&PITCH<4,'a sleeper every '+PITCH.toFixed(1)+' m, which is not track. '
+ +'TIES is a free choice but not a free-for-all: real sleepers are under a metre apart and this world '
+ +'lays them every 2.4, so anything past 4 m is a ladder lying in the gravel.')
 }
 
 let chunks=0,tracks=0,offBed=0,sampled=0
