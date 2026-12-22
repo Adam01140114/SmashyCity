@@ -252,4 +252,55 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   assert(tallest>2.3,'the camels top out at '+tallest.toFixed(2)+' m, which is deer height')
  }
  console.log('camels: '+camels+' caravans over '+zones.size+' sandy regions, none in the Western town - ok')
+
+ // And candy country, which lost 209 chunks of deer with the rest. Nothing in a land made of sweets
+ // should be a deer; what lives there is a gummy bear, and it hops.
+ assert(/const SWEET=z=>CANDIES\.includes\(z\)&&z!=='Chocolate river'/.test(live),'the gummies no longer know which country is sweet')
+ assert(/\}else if\(sweets\(b,n\)\)\{/.test(live),'the gummies are never drawn')
+ const SWEET=z=>CANDIES.includes(z)&&z!=='Chocolate river'
+ const sweets=(b,n)=>SWEET(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%4===2
+ let gum=0,sawSweet=0,gz=new Set()
+ for(const sd of [7,2])for(let i=-18;i<=18;i++)for(let j=-18;j<=220;j++){
+  const b=generate(sd,i,j)
+  if(SWEET(b.zone))sawSweet++
+  if(!sweets(b,mix(sd,i,j)))continue
+  gum++;gz.add(b.zone)
+  assert(!VOLCS.includes(b.zone)&&!DESERTS.includes(b.zone),'a gummy bear in '+b.zone)
+ }
+ assert(sawSweet>300,'the scan saw only '+sawSweet+' sweet chunks')
+ assert(gum>80&&gum<total,'gummy chunks '+gum+' against '+total+' herds')
+ assert(gz.size>=4,'gummies only reach '+gz.size+' of the sweet regions')
+
+ // What a gummy bear is built out of, off the box() calls, same as the camels.
+ {
+  const {eventArt}=await import('../city/happenings.js')
+  let site=null
+  for(const sd of [7,2]){for(let i=-18;i<=18&&!site;i++)for(let j=-18;j<=220;j++){
+   const b=generate(sd,i,j); if(sweets(b,mix(sd,i,j))){site=[sd,b,mix(sd,i,j)];break}} if(site)break}
+  assert(site,'no gummy chunk to draw')
+  const [sd,b,n]=site
+  const drawn=[]
+  const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),sky:{reduce:false,graphics:'high'}}
+  const t=(3.5-(n%29)+29*3)/.9
+  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
+  const bodies=drawn.filter(k=>Math.abs(k.w-.52)<.01&&Math.abs(k.h-.62)<.01)
+  assert(bodies.length>=3,'only '+bodies.length+' gummy bodies drawn')
+  for(const bd of bodies){
+   const head=drawn.find(k=>Math.abs(k.x-bd.x)<.01&&k.z>bd.z&&Math.abs(k.w-.4)<.01)
+   assert(head,'a gummy bear with no head')
+   const ears=drawn.filter(k=>Math.abs(k.x-bd.x)<.2&&Math.abs(k.w-.15)<.01)
+   assert(ears.length>=2,'a gummy bear with '+ears.length+' ears')
+   assert(head.c===bd.c,'the head is a different colour from the body, which a moulded sweet is not')
+   const ch=[(bd.c>>16)&255,(bd.c>>8)&255,bd.c&255]
+   assert(Math.max(...ch)>150,'a gummy bear coloured #'+bd.c.toString(16).padStart(6,'0')+', which is not a sweet')
+   assert(Math.max(...ch)-Math.min(...ch)>40,'a grey gummy bear, which is not a sweet either')
+  }
+  // They must be small - a bear the size of a deer is a monster, not a sweet.
+  const tall=Math.max(...bodies.map(k=>k.h))
+  assert(tall<.9,'the gummy bodies are '+tall+' m tall, which is not a sweet')
+  // and they must be off the ground at some point, or they are not hopping
+  const zs=bodies.map(k=>k.z)
+  assert(Math.max(...zs)-Math.min(...zs)>.2,'every gummy bear is at the same height, so none of them is hopping')
+ }
+ console.log('gummies: '+gum+' chunks over '+gz.size+' sweet regions, built as sweets and hopping - ok')
 }

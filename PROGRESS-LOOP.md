@@ -1276,3 +1276,20 @@ Both mutations caught: the humps removed, and the legs cut to deer length.
 That is the third place tonight the recording-stub trick has paid (`riversideModel`, `iceFishingModel`, now
 `eventArt`), and it is the only answer I have found to the blank sign: **if you cannot get the camera there,
 measure the geometry where it is made.**
+
+## Iteration 60 (Dec 22) - gummy bears, and the last of the deer debt paid
+Candy country lost 209 chunks of deer when the barren rule went in, and nothing in a land made of sweets should
+have been a deer in the first place. What lives there is a gummy bear: five of them bouncing across in a loose
+line, each a fifth of a beat behind the one in front so a wave runs down the line, the hop an `abs(sin)` so they
+land and spring rather than float, and a squash at the bottom of the bounce which is what makes a thing read as
+rubber. 157 chunks over the four sweet regions - not the Chocolate river, which is a corridor and has its own
+furniture now.
+
+That closes the debt from iteration 58: **everything the barren rule emptied has something of its own back** -
+camels on the sand, gummy bears among the sweets - and volcanic country stays empty, which is correct, because
+nothing lives on a lava flow.
+
+Five mutations, four caught first time. The miss is the instructive one: **turning every gummy bear black got
+through**, because the colour assertion compared the head to the body and that holds perfectly well when both
+are black. A sweet is brightly coloured - that is most of what a sweet *is* - so the check asserts the colour
+itself now, and both black and grey are caught. Comparing two things to each other says nothing about either.

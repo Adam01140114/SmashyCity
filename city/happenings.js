@@ -10,6 +10,10 @@ const barren=z=>VOLCS.includes(z)||DESERTS.includes(z)||CANDIES.includes(z)
 const SANDY=z=>DESERTS.includes(z)&&z!=='Western town'
 const caravan=(b,n)=>SANDY(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%5===2
 const walk=(g,n)=>mod(g.t*.62+n%41,41)
+const SWEET=z=>CANDIES.includes(z)&&z!=='Chocolate river'
+const sweets=(b,n)=>SWEET(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%4===2
+const hop=(g,n)=>mod(g.t*.9+n%29,29)
+const GUMMY=[0xd94452,0x4fae56,0xe9b63a,0x8c5ec4,0xe2763c]
 const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
 const festival=(b,n,t)=>['square','patio'].includes(b.court?.kind)&&mod(t+n%115,115)<78
 const treasure=(g,b,n)=>n%47===3&&!tutorial(b.i,b.j)&&!b.rural&&!b.hw&&!b.hw2&&!b.lake&&!b.over&&!b.bw&&!b.mil&&!g.cards.has('gold'+b.id)&&g.world.surface(b.x+24,b.y+3)==='road'
@@ -110,6 +114,26 @@ export function eventArt(s,g,b,n,G){
    s.box(x+d*5,y+d*6,z+1.5,.3,.3,3,0x454451)
    s.box(x+d*5,y+d*6,z+3,.8,.46,.65,warn&&Math.floor(t*4)%2?0xff4335:0x472e32)
    if(warn)for(let i=0;i<6;i++)s.box(x+d*5,y+d*(i+.5),z+1.05,.22,1,.25,i%2?0xffffff:0xd94436)
+  }
+ }else if(sweets(b,n)){
+  // Five of them, bouncing across in a loose line. The hop is abs(sin) so they land and spring rather
+  // than float, and each is a fifth of a beat behind the one in front, which makes a wave down the line.
+  for(let i=0;i<5;i++){
+   const phase=hop(g,n)-i*.55
+   if(phase<0||phase>7)continue
+   const a=x-5+i*2.3,v=y-10+phase*3.1
+   const spring=Math.abs(Math.sin(phase*4.1)),lift=spring*.78
+   const h=G(g.seed,a,v)+lift
+   const col=GUMMY[(n+i)%GUMMY.length]
+   s.box(a,v,h+.42,.52,.42,.62,col)                       // the body
+   s.box(a,v+.04,h+.86,.4,.34,.34,col)                    // the head
+   for(const d of [-1,1]){
+    s.box(a+d*.17,v+.02,h+1.08,.15,.15,.15,col)           // ears
+    s.box(a+d*.33,v,h+.5,.14,.16,.3,col)                  // arms
+    s.box(a+d*.14,v-.02,h+.1,.16,.18,.22,col)             // legs
+   }
+   // squashed a little at the bottom of the bounce, which is what makes it read as rubber
+   if(spring<.18)s.box(a,v,h+.08,.6,.5,.14,col)
   }
  }else if(caravan(b,n)){
   // A string of four, nose to tail, plodding across the sand: long legs, a neck that rises and a head on
