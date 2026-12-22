@@ -1006,3 +1006,31 @@ Six mutations, all caught - including the clamp, the glow turning inland, and pl
 like any other ground, because the lava surface is painted, not emissive, and the sun term damps everything at
 night. That is pre-existing and nothing to do with these plates, but it is the single oddest thing left in the
 world after dark, and it is the obvious next thing to look at.
+
+## Iteration 49 (Dec 21) - tried to light the lava at night, and threw it away
+Last iteration reported that the Lava river goes dull brown after dark: the flow is painted, not emissive, so
+the one thing in the world that is actually incandescent reads as mud. This went after it and **failed three
+times, so nothing shipped.** The reasoning is worth more than the code would have been.
+
+The plan was the pattern this codebase already uses - `roadLight` finds asphalt by its colour in the shader, so
+find lava the same way. Measured first, in linear: the flow is `r-g` .86 and its core .62, while the brightest
+road marking in the world only reaches .38. Clean separation.
+
+1. **The difference test never fired.** By the point in the shader where the term sits, everything has already
+   been scaled down; at night the lava had been dimmed until its `r-g` fell under a threshold measured on the
+   raw paint. **A number measured before a transform cannot be a threshold applied after it.**
+2. **The ratio test fired but looked wrong.** `(r-g)/r` is invariant to that scaling, and the flow came back
+   orange - but tan rather than molten, because scaling every channel by the same number keeps whatever the
+   night had already done to the hue. Incandescence is a colour, not a level.
+3. **Pulling the hue back broke something else.** Mixing toward the flow's daytime colour made the river read
+   better and lit up a **tan chevron panel painted on the tarmac** as though it were molten. The test was never
+   specific enough; it only looked specific against the paints I happened to measure.
+
+Reverted, whole. The honest conclusion: **detecting lava by colour cannot work here**, because the colour at
+that point in the pipeline is not the colour that was painted, and the ground carries other warm paint that is
+not lava. The real fix is for the shader to *know* where the lava is rather than guess - the Lava river is at a
+known place (every eighteenth column, u 15..33) and the lava fields' cracks are not, so it wants a mask or a
+flag passed in with the chunk, which is a bigger change than one pass.
+
+**The world still goes brown after dark down the Lava river.** It is the right thing to fix and this was the
+wrong way to fix it.
