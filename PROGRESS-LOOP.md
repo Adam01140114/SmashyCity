@@ -4018,3 +4018,22 @@ defect) and the police question (three setups, no usable sample).
 The honest lesson of the back half of this session is one line, and it is already in the entries
 above: **an instrument that assumes where its subject is, or that forces a number instead of the
 state behind it, will confidently measure something else.** Six of the seven errors were that.
+
+### Iteration 151 - the interact prompt is already built
+Went to build Robert's "the thing saying 'Y use' should be positioned on top of the thing youre
+interacting with and it should say smthn like 'Press Y to interact'" - and found it already done,
+earlier in this same session:
+
+- `actionHere(g,q)` (main.js) returns the TARGET's x, y and z - a car, a door, a lift, a stairwell,
+  the way out - with the right verb for each: enter, ride, board, fly, go inside, take the lift.
+- the prompt is projected to that point with `third.project(i,a.x,a.y,a.z)` and reads
+  `Press <kbd>E</kbd> to enter`, kept inside the player's own view when the target is near a screen
+  edge.
+
+So the queue item is closed. **Worth more than the feature: I nearly rebuilt something that already
+existed.** Checking the source before writing cost one grep; rebuilding it would have cost an
+iteration and produced a second, competing prompt.
+
+Not yet confirmed by eye: pressing E in the browser did not put the player on foot within the wait I
+gave it, so the prompt stayed hidden and I have the code's word rather than a picture. That is the one
+thing left - stand next to a car on foot and look at where the prompt sits.
