@@ -533,7 +533,7 @@ function make(seed,i,j){
    const n=r()<.5?2:3
    for(let k=0;k<n;k++){const u=k===2?24:15+k*18,v=k===2?33:16;add('cabin',u,v,Math.floor(r()*4)).dir=k===2?1:0}
    add('snowman',...spot(),Math.floor(r()*4));if(r()<.6)add('snowman',...spot(),Math.floor(r()*4))
-   add('woodpile',38,26);add('lamp',23.6,8.07);if(r()<.4)add('sled',...spot())
+   add('woodpile',38,26).snow=true;add('lamp',23.6,8.07);if(r()<.4)add('sled',...spot())
   }else if(z==='Frozen lake'){
    // ice in the middle of each chunk (a snowy bank round it), huts out on it, a snowman on the shore
    for(let k=0;k<1+Math.floor(r()*2);k++)add('hut',14+r()*20,14+r()*20,Math.floor(r()*4))

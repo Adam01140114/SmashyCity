@@ -290,19 +290,22 @@ export function groundCover(m,b,G,B,surface,reduce){
 
  // UNDERGROWTH ROUND THE TREES.
  //
- // This used to live in models.js, inside the tree's own model, and it could not work there for two
- // separate reasons - both worth stating, because each one alone is enough to kill it.
+ // CORRECTION, and it matters because the wrong version is in this repo's history. This code used
+ // to live in models.js inside the tree's own model, and I moved it here saying the position hash
+ // was "dead in the cache" - that third.js builds a tree once at x:0,y:0 so o.x and o.y are always
+ // zero. **That was wrong.** The cache I cited (looseGeo) is only for g.loose, things knocked
+ // flying. Static chunk items go through a different path that passes the real item:
+ //   m.ox=o.x; m.oy=o.y; m.oz=z; m.pose(0); prop(m,o)
+ // so o.x and o.y inside prop() are true world coordinates, and the hash worked all along.
  //
- // 1. It keyed off o.x and o.y, and third.js caches a tree as one piece of geometry built at
- //    x:0,y:0. Every tree in the game got whatever the code did at the origin, which was nothing.
- // 2. Fixed that, and it was still invisible: a bush .75 m from the trunk sits UNDER a 9 m pine's
- //    skirt, which reaches about 2.4 m. Moving it out to the drip line then failed tools/sizes.mjs,
- //    because a pine's item box is trunk-sized (~.7 m) and the check rightly objects to a model
- //    drawn far wider at car height than the thing you can actually hit.
+ // The REAL reason the undergrowth was never seen is the second thing I found and then buried
+ // under the wrong first one: a bush .75 m from the trunk sits under a 9 m pine's skirt, which
+ // reaches about 2.4 m, and this camera looks down. It was drawn and hidden, not never drawn.
  //
- // Here, both problems are gone. The ground cover is drawn into the chunk mesh at real world
- // coordinates, so position works; and it is decoration that never claimed to be solid, so there is
- // no box for it to overhang. Undergrowth is ground cover. It was only ever in the tree by accident.
+ // The move here is still right, for the reason that survives: at the drip line, where it can be
+ // seen, a bush inside the tree's own model fails tools/sizes.mjs - a pine's item box is
+ // trunk-sized and the check rightly objects to a model drawn far wider at car height than the
+ // thing you can hit. Ground cover is decoration that never claimed to be solid, so it has room.
  //
  // Radius comes from the same expression the pine canopy uses, so the ring lands just outside the
  // foliage rather than at a number guessed per species.

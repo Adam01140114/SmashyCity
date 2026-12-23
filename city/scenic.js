@@ -101,9 +101,9 @@ export function block(seed,i,j){
   // is a fourth generator for another tick rather than a fourth guess in this one.
   if(n%5===0){
    const which=(n>>>6)%3
-   if(which===0)add('deadtree',u,v,.7,.7,4+n%6,'wood',n%4)
-   else if(which===1)add('woodpile',u,v,2.2,1.1,.9,'wood',n%4)
-   else add('shrub',u,v,1.6,1.5,1.1,null,n%4)
+   if(which===0)add('deadtree',u,v,1.1,1.1,7+n%5,'wood',n%4)
+   else if(which===1)add('woodpile',u,v,3.4,1.7,1.5,'wood',n%4)
+   else add('shrub',u,v,2.6,2.4,1.9,null,n%4)
    continue
   }
   if(v>1380&&v<1630&&d< -60&&alder.shore(seed,u,v)<58){

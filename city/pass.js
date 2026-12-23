@@ -99,9 +99,9 @@ export function passBlock(seed,i,j,G){
   // rather than opening files until one matched, which is how the third one was found too.
   else if(r%5===0){
    const which=(r>>>6)%3
-   if(which===0)add('deadtree',u,v,.7,.7,4+r%6,{block:true,mat:'wood'})
-   else if(which===1)add('woodpile',u,v,2.2,1.1,.9,{block:true,mat:'wood'})
-   else add('shrub',u,v,1.6,1.5,1.1,{})
+   if(which===0)add('deadtree',u,v,1.1,1.1,7+r%5,{block:true,mat:'wood'})
+   else if(which===1)add('woodpile',u,v,3.4,1.7,1.5,{block:true,mat:'wood'})
+   else add('shrub',u,v,2.6,2.4,1.9,{})
   }
   else add('pine',u,v,.8,.8,9+r%10,{block:true,mat:'wood'})
  }

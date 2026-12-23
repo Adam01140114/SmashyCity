@@ -162,9 +162,9 @@ export function block(seed,i,j){
     // A dead standing trunk, a fallen log, or a thicket - the three things actually under a
     // conifer canopy. Sized small so they read as understory and not as a second storey.
     const which=(n>>>7)%3
-    if(which===0)add('deadtree',u,v,.7,.7,4+n%5,'wood',n)
-    else if(which===1)add('woodpile',u,v,2.2,1.1,.9,'wood',n)
-    else add('shrub',u,v,1.6,1.5,1.1,null,n)
+    if(which===0)add('deadtree',u,v,1.1,1.1,7+n%5,'wood',n)
+    else if(which===1)add('woodpile',u,v,3.4,1.7,1.5,'wood',n)
+    else add('shrub',u,v,2.6,2.4,1.9,null,n)
    }else
    add((n%100)<snow*100?'snowpine':'pine',u,v,.9,.9,8+n%10+forest*9,'wood',n,{grove:forest>.6?'redwood':'fir'})
   }

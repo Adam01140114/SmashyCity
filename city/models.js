@@ -660,12 +660,13 @@ export function prop(m,o){
   }
  }
  // Undergrowth round a tree is NOT here any more; it is in groundcover.js, drawn into the chunk
- // mesh at real world coordinates. It lived here and could not work, for two independent reasons:
- // third.js caches a tree as one piece of geometry built at x:0,y:0, so anything keyed on position
- // got whatever the code did at the origin; and once that was fixed, a bush close enough to the
- // trunk to stay inside the tree's trunk-sized box is underneath the canopy and invisible from
- // above, while a bush at the drip line fails tools/sizes.mjs for overhanging that box.
- // Ground cover has neither problem. Do not bring it back in here.
+ // mesh. It is NOT true that it could not work here because the renderer zeroes a tree's position -
+ // that claim is in this repo's history and it is wrong. The looseGeo cache it named is only for
+ // debris knocked flying; static items reach prop() with their real x and y. The reason it moved is
+ // the one that survives checking: close enough to the trunk to stay inside a tree's trunk-sized
+ // box, a bush is under the canopy and invisible from above; out at the drip line where it reads,
+ // it fails tools/sizes.mjs for overhanging that box. Ground cover has room for both. Do not bring
+ // it back in here.
 
  if(t==='shuttered'){
   B(0,0,0,w,l,h,'#8c6256')
@@ -1065,7 +1066,11 @@ export function prop(m,o){
   B(0,0,0,.9,.9,.5,'#9aa3ad');B(0,0,.5,.45,.45,h-.9,'#7d8792');B(0,0,h-.4,.4,l,.3,'#5f6a76')
   for(const y of [-l/2+.25,l/2-.25]){const c=y>0?'#3a7bd5':'#d94040';B(0,y,h-.6,.5,.5,.3,'#3b4652');B(0,y,h-3.3,.08,.08,2.7,'#3b4652');B(0,y,h-3.7,1.1,.9,.35,c);B(0,y+(y>0?.4:-.4),h-3.35,1.1,.15,.75,c)}
  }else if(t==='woodpile'){
-  for(let k=0;k<3;k++)B(0,0,k*.32,w-k*.25,l,.32,k%2?'#8a5a36':'#9b6a42');B(0,0,.96,w-.6,l*.9,.15,'#f4f8fc')
+  // The cap used to be snow unconditionally, because the only woodpile in the game stood beside a
+  // cabin in a snow village. Putting log piles on the forest floor of temperate and autumn woods
+  // made every one of them snow-capped in high summer. Snow now needs saying: o.snow. Everything
+  // else gets a tarp, which is what is actually over a woodpile that is not under snow.
+  for(let k=0;k<3;k++)B(0,0,k*.32,w-k*.25,l,.32,k%2?'#8a5a36':'#9b6a42');B(0,0,.96,w-.6,l*.9,.15,o.snow?'#f4f8fc':'#6e6a59')
  }else if(t==='hut'){
   B(0,0,0,w,l,h*.68,['#c0392b','#2e86c1','#d4a017','#7d3c98'][s%4]);point(m,w/2+.25,l/2+.25,h*.68,h,['#f4f8fc','#e3ecf4','#d6e2ec','#eef3f8'])
   if(facing(m,0,-1))B(0,-l/2-.03,0,.8,.06,1.5,'#3a2a1c')

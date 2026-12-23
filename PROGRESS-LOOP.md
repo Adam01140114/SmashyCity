@@ -5533,3 +5533,40 @@ Lake is palms, parasols, docks and boats, which is a coherent resort rather than
 Ribbon Street is ten chunks. The variety check holds the line at four for both.
 
 130 checks pass.
+
+### Iteration 195 - a correction, and the understory sized to be seen
+**I got a diagnosis wrong three iterations ago and shipped it into the comments.** Correcting it
+here, in the code, and saying so plainly.
+
+I claimed the undergrowth at tree bases was "dead in the cache": that third.js builds a tree once at
+`x:0,y:0`, so anything keyed on `o.x`/`o.y` never fires, and that **3505 trees had not one bush.**
+The cache I cited, `looseGeo`, is real - and it is only for `g.loose`, **things knocked flying.**
+Static chunk items go down a different path:
+
+    m.ox=o.x; m.oy=o.y; m.oz=z; m.pose(0); prop(m,o)
+
+The real item, real coordinates. **The hash worked all along.**
+
+What was actually true is the SECOND thing I found and then buried under the wrong first one: a bush
+.75 m from the trunk sits under a 9 m pine's skirt, and this camera looks down. **Drawn and hidden,
+not never drawn.** The move to groundcover.js is still right, for the reason that survives: at the
+drip line where it can be seen, a bush inside the tree's model fails `sizes.mjs`. Corrected in
+`groundcover.js`, `models.js` and `tools/undergrowth.mjs`.
+
+**How I caught it:** chasing a different question entirely - why the forest floor made no visible
+difference - I read the static render loop and saw it pass the real `o`. The wrong explanation had
+sat unchallenged because it *sounded* mechanical and I never re-read the code after writing it.
+
+**And the thing I was actually chasing.** Two screenshots, understory on and off, were identical.
+Not caching: a fresh origin on another port gave the same picture, and the browser's own world
+reported 20 pieces on and 4 off. **I scaled the understory to 8x8x40 and it was unmistakable** - so
+rendering was never in doubt; the pieces were simply too small to pick out from driving height. A
+detail you cannot see adds nothing, so they are now 1.1 m trunks, 3.4 m log piles and 2.6 m
+thickets, and they read.
+
+**That change exposed a wart:** the woodpile's top layer was snow, unconditionally, because the only
+woodpile in the game used to stand beside a cabin in a snow village. Log piles on temperate and
+autumn forest floors were all snow-capped in high summer. Snow now needs saying - `o.snow` - and the
+snow villages set it: **47 snow-capped, 296 tarped.**
+
+130 checks pass.

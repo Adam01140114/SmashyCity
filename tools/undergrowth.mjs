@@ -1,22 +1,17 @@
-// UNDERGROWTH ROUND THE TREES, AND THE TWO TRAPS THAT KILLED IT TWICE.
+// UNDERGROWTH ROUND THE TREES.
 //
-// It used to live in models.js, inside the tree's own model, where it could not work:
+// It lives in groundcover.js, not in the tree's model. The reason recorded when it moved was WRONG
+// and is corrected here: I claimed the renderer zeroes a tree's position so a position hash could
+// never fire. The cache that does that (looseGeo) is only for debris knocked flying; static items
+// reach prop() with their real coordinates. The hash worked all along.
 //
-// 1. It keyed off o.x and o.y. third.js caches a loose prop as geometry under type|style%4|w>l and
-//    builds it with prop(m,{...o,x:0,y:0}) - the position is ZEROED, because one mesh serves every
-//    tree of that type. So every tree got whatever the code did at the origin, which was nothing:
-//    3505 trees in a sweep, not one bush.
-// 2. Keyed off style instead and it was still invisible. A bush .75 m from the trunk sits under a
-//    9 m pine's skirt, which reaches about 2.4 m, and this camera looks down. Moving it to the drip
-//    line then failed tools/sizes.mjs: a pine's item box is trunk-sized, so a bush out there is
-//    "drawn far wider at car height than the box it claims".
+// What was actually true: a bush .75 m from the trunk sits under a 9 m pine's skirt and this camera
+// looks down, so it was drawn and hidden rather than never drawn. Moving it to the drip line then
+// failed tools/sizes.mjs, because a pine's item box is trunk-sized. Ground cover solves both - real
+// positions, and nothing there ever claimed to be solid.
 //
-// It is ground cover, and it is in groundcover.js now, drawn into the chunk mesh at real world
-// coordinates: position works, and nothing there ever claimed to be solid.
-//
-// So this check asks the questions that would have caught both deaths: does a wooded chunk actually
-// emit bushes round its trees, are they outside the canopy, and does the choice of which trees get
-// one vary rather than being all or nothing?
+// So this check asks what matters either way: does a wooded chunk emit bushes round its trees, are
+// they outside the canopy, and does the choice vary rather than being all or none?
 import {groundCover,BUSH} from '../city/groundcover.js'
 import {World} from '../city/world.js'
 

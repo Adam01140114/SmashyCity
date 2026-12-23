@@ -69,9 +69,9 @@ export function valleyBlock(seed,i,j){
   // where a driver sees it.
   if(n%5===0){
    const which=(n>>>7)%3
-   if(which===0)add('deadtree',u,v,4+n%5,n,{block:true,mat:'wood',w:.7,l:.7})
-   else if(which===1)add('woodpile',u,v,.9,n,{block:true,mat:'wood',w:2.2,l:1.1})
-   else add('shrub',u,v,1.1,n,{w:1.6,l:1.5})
+   if(which===0)add('deadtree',u,v,7+n%5,n,{block:true,mat:'wood',w:1.1,l:1.1})
+   else if(which===1)add('woodpile',u,v,1.5,n,{block:true,mat:'wood',w:3.4,l:1.7})
+   else add('shrub',u,v,1.9,n,{w:2.6,l:2.4})
    continue
   }
   add('pine',u,v,red?22+n%16:autumn?8+n%7:10+n%11,n,{block:true,mat:'wood',grove:red?'redwood':autumn?'amber':'fir'})
