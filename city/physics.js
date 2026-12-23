@@ -50,12 +50,12 @@ lynx:['Lynx',2.24,4.25,1.15,41,16,24,3.12,11,.92,1.18,'#f2ab27','Barn rally'],
 marlin:['Marlin',2.15,4.83,1.28,46,16,23,2.88,10,.39,1.2,'#1bb5af','Market classic'],
 aurora:['Aurora',2.12,4.32,1.16,44,17,26,3.28,12,.55,1.15,'#994cff','Cloudcap exclusive'],
 phantom:['Phantom',2.2,4.7,1.3,49,16.5,24,3,11,.3,1.15,'#ffcc33','Gold edition'],
-boat:['Sea Ray',2.3,5.6,1.6,31,9.5,9,1.7,3.2,0,1.2,'#f4f1ea','Boat'],
+boat:['Sea Ray',3.2,8.6,2.4,31,9.5,9,1.7,3.2,0,1.2,'#f4f1ea','Boat'],
 // (the police boats - city/sea.js: a little quicker than the Sea Ray, not than a jet ski)
 // (the last wanted levels - city/chaos.js: a tank that joins the chase, and the UFO)
 tank:['Tank',3.2,6.2,6,21,7,14,1.25,9,1,4.5,'#55603e','Tank'],
 ufo:['Visitor',7,7,3,34,10,10,2,5,0,3,'#c9d2dc','UFO'],
-copboat:['Harbor Patrol',2.4,6,1.8,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat'],
+copboat:['Harbor Patrol',3.3,9,2.6,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat'],
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}

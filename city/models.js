@@ -399,15 +399,38 @@ export class Model{
  }
  boat(a,t){
   this.pose(a.a,a.pitch*.5+Math.sin(t*2.1+a.id)*.025,a.lean*.6+Math.sin(t*1.7+a.id)*.03)
-  const B=this.box.bind(this),{w,l}=a.p,col=a.hp<=0?'#514854':a.paint,cop=a.model==='copboat',trim=cop?'#26354d':'#1f6fb0'
-  B(0,-l*.06,0,w*.92,l*.8,.62,col);B(0,l*.36,.05,w*.6,l*.2,.56,col);B(0,l*.47,.1,w*.26,l*.07,.48,col)
-  B(0,-l*.06,.62,w*.98,l*.8,.1,trim);B(0,l*.36,.6,w*.64,l*.2,.08,trim)
-  // (a police boat: a navy band round the hull, a gold stripe, and a light bar over the windscreen)
-  if(cop){for(const j of [-1,1])B(j*w*.465,-l*.06,.22,.04,l*.7,.18,'#26354d'),B(j*w*.47,-l*.06,.42,.03,l*.7,.06,'#e8b93a')
-   B(0,.55,1.34,w*.6,.2,.08,ink);B(-w*.15,.55,1.42,w*.28,.2,.13,'#e8473d');B(w*.15,.55,1.42,w*.28,.2,.13,'#2f6fe0')}
-  B(0,-.3,.72,w*.74,1.5,.18,'#c9b38a');B(0,.55,.72,w*.7,.12,.62,glass)
-  for(const j of [-1,1])B(j*w*.28,-.9,.72,.5,.5,.36,white)
-  B(0,-l*.47,.2,.46,.42,1.05,ink);B(0,-l*.5,1.1,.5,.5,.25,'#e8473d')
+  const B=this.box.bind(this),{w,l}=a.p,col=a.hp<=0?'#514854':a.paint,cop=a.model==='copboat'
+  const trim=cop?'#26354d':'#1f6fb0',dk=shade(col,.8),teak='#c9a978',rail='#dfe6ec'
+  // the hull in four steps, so the bow narrows to a stem instead of ending in a flat wall
+  B(0,-l*.12,0,w*.94,l*.68,.8,col);B(0,l*.27,.07,w*.8,l*.22,.7,col)
+  B(0,l*.4,.16,w*.54,l*.14,.58,col);B(0,l*.49,.28,w*.26,l*.08,.44,col)
+  // the vee below the waterline - the part actually in the sea - and the boot stripe along it
+  B(0,-l*.1,-.32,w*.62,l*.72,.36,dk)
+  for(const j of [-1,1]){B(j*w*.475,-l*.1,.06,.06,l*.7,.12,'#2b3240');B(j*w*.485,-l*.1,.54,.07,l*.7,.14,trim)}
+  // the aft deck in teak, the cockpit sole, and the coaming round them
+  B(0,-l*.3,.8,w*.82,l*.3,.06,teak);B(0,-l*.02,.8,w*.78,l*.26,.06,teak)
+  for(const j of [-1,1])B(j*w*.44,-l*.16,.86,.09,l*.58,.3,rail)
+  // the cabin: a trunk forward with portholes, the windscreen raked over the helm
+  B(0,l*.2,.86,w*.66,l*.26,.62,rail);B(0,l*.2,1.48,w*.58,l*.22,.08,shade(rail,.9))
+  for(const j of [-1,1])for(const k of [0,1])B(j*w*.34,l*.16+k*.62,1.12,.04,.34,.26,glass)
+  B(0,l*.06,.9,w*.62,.1,.72,glass);B(0,l*.06,1.63,w*.64,.14,.07,trim)
+  // the helm: a console, the wheel, and a pair of bucket seats behind it
+  B(0,-l*.04,.86,w*.5,.22,.5,shade(rail,.85));B(0,-l*.06,1.3,.5,.1,.5,ink)
+  for(const j of [-1,1]){B(j*w*.2,-l*.14,.86,.46,.46,.36,'#3b4654');B(j*w*.2,-l*.2,1.2,.46,.12,.46,'#3b4654')}
+  // a bench across the transom, and the radar arch over the cockpit
+  B(0,-l*.33,.86,w*.62,.34,.34,'#3b4654');B(0,-l*.38,1.18,w*.62,.12,.44,'#3b4654')
+  for(const j of [-1,1])B(j*w*.4,-l*.12,1.16,.09,.09,.96,rail)
+  B(0,-l*.12,2.1,w*.84,.1,.09,rail);B(0,-l*.12,2.22,.5,.5,.1,'#e9eef2')
+  // a bow rail, cleats along the side decks, and the navigation lights
+  for(const j of [-1,1]){B(j*w*.3,l*.3,1.02,.07,l*.2,.3,rail);B(j*w*.42,-l*.26,.94,.18,.3,.1,rail)}
+  B(0,l*.46,1.02,w*.2,.07,.3,rail)
+  B(-w*.44,l*.08,1.0,.14,.14,.2,'#e8473d');B(w*.44,l*.08,1.0,.14,.14,.2,'#36c45e')
+  // the outboard on the transom, and the swim platform and ladder behind it
+  B(0,-l*.46,.82,w*.3,.34,.52,shade(col,.9));B(0,-l*.5,.3,.5,.44,.62,ink);B(0,-l*.5,-.12,.3,.7,.26,'#2c3240')
+  B(0,-l*.56,.74,w*.52,.46,.08,teak);for(const j of [-1,1])B(j*.26,-l*.62,.4,.07,.07,.42,rail)
+  // (a police boat: a navy band round the hull, a gold stripe, and a light bar on the arch)
+  if(cop){for(const j of [-1,1])B(j*w*.47,-l*.1,.26,.05,l*.66,.2,'#26354d'),B(j*w*.475,-l*.1,.44,.04,l*.66,.07,'#e8b93a')
+   B(0,-l*.12,2.28,w*.6,.22,.1,ink);B(-w*.16,-l*.12,2.38,w*.26,.22,.14,'#e8473d');B(w*.16,-l*.12,2.38,w*.26,.22,.14,'#2f6fe0')}
  }
  // a tank (city/chaos.js): tracks, a hull, the turret and its gun pointing ahead
  tank(a,t){

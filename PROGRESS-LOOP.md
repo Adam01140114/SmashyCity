@@ -4058,3 +4058,40 @@ passing without being asked to.
 Lesson, again, and cheap this time: **reading the live element beat reasoning about the source.** The
 grep last tick told me the feature existed; the page told me what it actually says and where it
 actually sits.
+
+### Iteration 153 - the boats, and a check that had to be rewritten before it was worth anything
+Robert: "also make the boats that you can drive bigger and more detailed".
+
+**Bigger.** The Sea Ray was 2.3 x 5.6. A sedan is 2.14 x 4.49 - so the "boat" was a car with a
+windscreen, which is exactly why it did not read as a boat. Now 3.2 x 8.6, and the Harbor Patrol
+3.3 x 9.
+
+**More detailed.** 12 boxes became 35 lines: the hull in four steps so the bow narrows to a stem
+instead of ending in a flat wall; a vee below the waterline, which is the part actually in the sea; a
+boot stripe and a rubbing strake down each side; a teak aft deck and cockpit sole with coamings round
+them; a cabin trunk with portholes and a raked windscreen; a helm console, wheel and two bucket seats;
+a bench across the transom; a radar arch on four posts; a bow rail, side cleats, red and green
+navigation lights; an outboard, a swim platform and a boarding ladder.
+
+**The check, which is the part worth reading.** A hull half as long again risks breaking things far
+from where the change was made - every boat in the world sits at a hand-written offset chosen when a
+boat was 5.6 m. So `tools/moorings.mjs` checks the general rule rather than the boats: no two parked
+vehicles may sit inside each other.
+
+It failed on its first run with 15 overlaps - all CARS, 0.16 to 0.38 m, in the multi-storey car parks
+where the bays are 4 m apart and a van is 4.4 m long. Pre-existing, a fifth of a car width, invisible
+on cubey models. The limit is 0.6 m and the worst overlap is printed every run, so a regression shows
+as a number climbing rather than a check that still says OK.
+
+**Then the mutation test, which is the only reason any of this is worth keeping.** Stretched the boat
+to 16 m: check still passes. To 32 m: still passes. The check could not fail for boats at all - boats
+sit on water and parked cars on roads, so the two can never meet. I had written a check that proved
+nothing about the thing I wrote it for, and only the mutation test said so.
+
+So a second section went in: a moored boat must FLOAT along its whole length, sampled at its four
+corners against `world.surface()`. That one bites - clean at 8.6 and at 16, 76 corners aground at 32 -
+and the margin it reports is useful in itself: the berths were drawn with room for a hull about twice
+the new length.
+
+**Looked at it.** Boarded one at Bluewater Bay and ran it out at 38 mph: teak deck, coamings, cabin,
+arch and a wake, under a sunset. 114 checks pass.
