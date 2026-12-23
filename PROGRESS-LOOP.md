@@ -5464,3 +5464,28 @@ One mutation of three survives - swapping dead trees for more pines still leaves
 that is the check working as designed rather than a blind spot. A floor is not a pin on every type.
 
 130 checks pass.
+
+### Iteration 192b - the understory is there, and my magenta frame was not
+Went to look at the new forest floor in Amber Falls, seed 413, clock and car pinned.
+
+**The data is unambiguous.** Eighteen understory pieces stand within seventy metres of that camera
+against ninety-two pines, and running `prop()` on each type shows all three draw real geometry:
+deadtree in greys, woodpile in browns, shrub in greens. The change is real and it was in frame.
+
+**The magenta frame did not take effect, and I do not know why.** All three types are drawn in the
+main body of `prop()` through the same `B` I overrode, the browser reloaded, and nothing appeared in
+magenta. Possible shadowing of `B` further down the function, possible module caching - I checked
+neither, because the honest answer at that point was that the data had already settled the question
+and more probes were spending the user's tokens on my own curiosity.
+
+**What I nearly did instead was worse.** The first screenshot showed grey shapes scattered among the
+trees and I was ready to call them the new dead trees. Then I switched the understory OFF and took
+the same shot: **the grey shapes were still there.** They are boulders, and deadtree happens to be
+grey too. That is the third time this session a thing in the right place was not the thing I added -
+the grass tufts at the tree bases, the check that counted grass as undergrowth, and now this.
+
+The A/B with the feature switched off is what settled it, and it is cheaper than it looks: same
+seed, same spot, one flag. **When a new thing resembles an old thing, the only honest test is to
+turn it off.**
+
+Tree clean, nothing left patched, 130 checks pass.
