@@ -159,6 +159,34 @@ export function eventArt(s,g,b,n,G){
  s.hitNear=false
  for(const v of s.threats||[])
   if(Math.abs(v.a.x-x)<80&&Math.abs(v.a.y-y)<80){s.hitNear=true;break}
+ // CHIMNEY SMOKE. The world had no ambient smoke at all - the only smoke in the game came out of
+ // explosions. A house with a fire lit is one of the cheapest signs that somebody lives there, and
+ // it MOVES, which is what the eye picks up from a moving car.
+ //
+ // Not every house, and not all day: a quarter of them by a hash of their own position, and only
+ // when you would actually light a fire - after five in the evening, before eight in the morning,
+ // or any time at all up in the cold. Four boxes rising, swelling and paling as they go, with the
+ // whole column drifting downwind, and each house on its own phase so a street does not pulse in
+ // time with itself.
+ {
+  const hour=g.hour??13, cold=/snow|ski|frozen|alpine|divide|glacier/i.test(b.zone||'')
+  if(cold||hour>=17||hour<8){
+   for(const o of b.items||[]){
+    if(o.type!=='house'&&o.type!=='farmhouse'||o.gone||o.wreck)continue
+    const key=(Math.round(o.x)*73856093^Math.round(o.y)*19349663)>>>0
+    if(key%4)continue                                   // about one house in four has a fire lit
+    const base=(o.g??G(g.seed,o.x,o.y))+o.h
+    const phase=(key>>>8)%1000/1000
+    for(let k=0;k<4;k++){
+     const age=((t*.34+phase+k*.25)%1)                  // 0 at the chimney, 1 when it has gone
+     const rise=age*3.4, grow=.34+age*1.15
+     // paler as it thins out, and leaning downwind so a row of houses leans the same way
+     const col=age<.35?0xc8ccd2:age<.7?0xdde1e6:0xeef1f4
+     s.box(o.x+o.w*.26+age*1.5,o.y-o.l*.26,base+.4+rise,grow,grow,grow*.8,col)
+    }
+   }
+  }
+ }
  if(b.zone==='Rail line'){
   const z=G(g.seed,x,y),u=train(g,b),warn=u>-42&&u<54
   for(let i=0;i<5;i++){

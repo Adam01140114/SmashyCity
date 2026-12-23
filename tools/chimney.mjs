@@ -1,0 +1,80 @@
+// CHIMNEY SMOKE.
+//
+// The world had no ambient smoke at all - the only smoke in the game came out of explosions. A house
+// with a fire lit is the cheapest possible sign that somebody lives there, and it MOVES, which is
+// what the eye picks up from a moving car.
+//
+// Not every house and not all day: about one in four by a hash of its own position, and only when
+// you would actually light a fire - after five, before eight, or any time at all up in the cold.
+//
+// This calls the painter directly and counts what comes out, which is the decisive test and the one
+// I should have reached for first: three attempts at a screenshot put the car inside a building
+// twice and left a pale smudge above a roof that could not be told from a cloud.
+import assert from 'assert'
+import {eventArt} from '../city/happenings.js'
+
+const SMOKE=[0xc8ccd2,0xdde1e6,0xeef1f4]
+const house=(x,y)=>({type:'house',x,y,w:6,l:6,h:5,g:0})
+// the hash the painter uses, so the test can ask for a house that definitely has a fire lit
+const lit=(x,y)=>((((Math.round(x)*73856093)^(Math.round(y)*19349663))>>>0)%4)===0
+let hx=0,hy=0
+for(let k=0;k<4000&&!lit(hx,hy);k++){hx=k*3;hy=k*7}
+assert(lit(hx,hy),'could not find a house position with a fire lit - the hash is wrong')
+
+const run=(hour,items,t=3)=>{
+ const out=[]
+ // the painter asks the game for a few things on its way past; a stub that is missing one of them
+ // stops the function partway, which would quietly truncate the count
+ const s={box(x,y,z,w,l,h,c){out.push({x,y,z,c})},person(){},line(){},text(){},hitNear:false,threats:[]}
+ const g={t,hour,seed:413,players:[{}],level:0,life:{}}
+ const b={x:0,y:0,i:0,j:0,id:'0,0',zone:'Fields',items}
+ eventArt(s,g,b,0,()=>0)
+ return out.filter(o=>SMOKE.includes(o.c))
+}
+
+// 1. a house with a fire lit smokes in the evening
+const night=run(23,[house(hx,hy)])
+assert(night.length>=3,'a house with a fire lit drew '+night.length+' puffs of smoke at eleven at night')
+
+// 2. and not in the middle of the day
+assert(run(13,[house(hx,hy)]).length===0,'a house is smoking at one in the afternoon in temperate '
+ +'farmland - the whole point is that it means somebody has lit a fire')
+
+// 3. but it does up in the cold, at any hour
+{
+ const s={box(x,y,z,w,l,h,c){this.out.push(c)},person(){},line(){},text(){},out:[],hitNear:false,threats:[]}
+ eventArt(s,{t:3,hour:13,seed:413,players:[{}],level:0,life:{}},{x:0,y:0,i:0,j:0,id:'0,0',zone:'Snowcap Divide',items:[house(hx,hy)]},0,()=>0)
+ assert(s.out.filter(c=>SMOKE.includes(c)).length>=3,'a house up in the snow is not smoking at midday')
+}
+
+// 4. Not every house - a street where every chimney smokes is a diorama. Measured against the houses
+//    the WORLD actually makes, which matters here more than usual: the first version of this
+//    assertion walked a synthetic line (x=5k, y=11k) and reported 100%, because both terms of the
+//    hash share the factor k and the low bits cancel. The hash is fine; the sample was pathological.
+//    A test that generates its own inputs can generate a degenerate set and call the code broken.
+{
+ const {World}=await import('../city/world.js')
+ const w=new World(413),B=48
+ let n=0,withFire=0
+ for(let i=-20;i<=20;i++)for(let j=-20;j<=20;j++){
+  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
+  for(const o of c?.items||[])if(o.type==='house'){n++;if(lit(o.x,o.y))withFire++}
+ }
+ assert(n>80,'only '+n+' houses found in the sweep')
+ const share=withFire/n
+ assert(share>.2&&share<.5,(100*share).toFixed(0)+'% of real houses have a fire lit - it should be '
+  +'somewhere between a fifth and a half, so a village reads as lived in rather than as a diorama '
+  +'or a ghost town')
+ console.log('       '+withFire+' of '+n+' real houses have a fire lit ('+(100*share).toFixed(0)+'%)')
+}
+
+// 5. the smoke rises: the puffs are at different heights, not a stack of boxes in one place
+const zs=new Set(night.map(o=>Math.round(o.z*10)))
+assert(zs.size>=3,'every puff is at the same height - it is a pillar, not smoke')
+
+// 6. and it leans, so a row of houses leans the same way downwind
+const xs=new Set(night.map(o=>Math.round(o.x*10)))
+assert(xs.size>=3,'the smoke goes straight up with no drift at all')
+
+console.log('chimney: '+night.length+' puffs over a lit house at 23:00 across '+zs.size+' heights, '
+ +'none at 13:00 in temperate farmland, and smoking at midday in the snow')

@@ -4952,3 +4952,32 @@ conclusion that happens to be correct from an invalid comparison is still a conc
 earn, and the next one might not land the same way.
 
 Nothing changed in the game this tick. The number stands, and now it stands on something.
+
+### Iteration 178 - chimney smoke, and a test that generated its own broken evidence
+The world had **no ambient smoke at all** - the only smoke in the game came out of explosions. A
+house with a fire lit is the cheapest possible sign that somebody lives there, and unlike a barn or
+a boulder it MOVES, which is what the eye picks up from a moving car.
+
+So: about a third of houses, drawn in the per-frame chunk painter from `g.t` with no entity and no
+particle pool, four puffs rising and swelling and paling, the column leaning downwind, each house on
+its own phase so a street does not pulse in time with itself. And only when you would actually light
+a fire - after five, before eight, or any hour at all up in the cold.
+
+**Three attempts to photograph it failed** - twice the teleport put the car inside a building, once
+it left a pale smudge above a roof that could not be told from a cloud. The decisive test was to call
+the painter directly and count what came out, which is what I should have reached for first: a
+screenshot is the right tool for "does this look right" and the wrong one for "does this happen".
+
+**Then the check reported 100% of houses were smoking, and the check was wrong.** It walked a
+synthetic line of positions - x=5k, y=11k - and both terms of the hash share the factor k, so the low
+bits cancel and every point lands in the same bucket. Against the houses the world actually makes it
+is 88 of 239, **37%**. The hash is fine. The sample was pathological, and a test that generates its
+own inputs can generate a degenerate set and then call working code broken.
+
+The check now sweeps real houses. Mutation-tested: take the smoke away and it says so; make every
+house smoke at midday and it says that too.
+
+One more for the pile: a full-width digit got into the source in an edit (`.２6`), and
+`tools/parses.mjs` had it before anything else ran.
+
+125 checks pass.
