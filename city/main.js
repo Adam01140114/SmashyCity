@@ -27,7 +27,7 @@ import {ridgeI} from './outdoors.js'
 import {tripHint} from './roadtrip.js'
 import {startTour,TOURS} from './tours.js'
 import {roadCard} from './records.js'
-import {City,POVS} from './scene.js'
+import {City,POVS,walkHeading} from './scene.js'
 import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
 import {Model} from './models.js'
@@ -386,7 +386,7 @@ function events(kind,d){
  net.event(kind,d)
  // (through a door: facing the way you went - in, or away from the building)
  if(kind==='door'&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12}}
- if((kind==='exit'||kind==='bail')&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12;LK.blend=0}}
+ if((kind==='exit'||kind==='bail')&&d.q){const LK=looks[d.q.idx],w=d.q.walker;if(LK&&w){LK.yaw=-w.a;LK.pitch=-.12;LK.blend=lookCam()?0:1}}
  if(kind==='enter'&&d.q){city.cams[d.q.idx]={};if(document.pointerLockElement)document.exitPointerLock()}
  // a friend down: everyone else gets the way to them on their minimap
  if(kind==='down'&&d.q){for(const o of g.players)if(o!==d.q)navs[o.idx].follow(g,d.q.idx,'P'+(d.q.idx+1)+' (down)',true);notice('P'+(d.q.idx+1)+' is down! Get to them and stay beside them')}
@@ -470,6 +470,13 @@ function cycle(){
  dirty=true;notice(POVS[prefs.view].name+' camera');save()
 }
 const view3d=()=>VIEW3D==='1'||VIEW3D!=='0'&&!prefs.classic2d
+// Getting out of a car used to throw you into the mouse-look camera behind your shoulder, whatever
+// view you had been driving in. Robert: "when you exit the car, it trys to stay on the default POV
+// AND HAVE IT LOOK NORMAL". The flat cameras already know how to follow someone on foot - scene.js
+// zooms in 1.3x for a walker - so only the two over-the-shoulder views take the look camera now. In
+// every other view you step out and keep the camera you were driving with.
+const lookCam=()=>view3d()&&!!POVS[prefs.view%POVS.length]?.behind
+
 async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('fullBtn').hidden=true}}
 function launch(){
  if(menu.open||crew.open||running)return
@@ -1200,6 +1207,10 @@ function control(i,split,pi=i){
    f+=-TC.my;r+=TC.mx
    if(Math.hypot(TC.ax,TC.ay)>.3){LK.yaw=Math.atan2(-TC.ax,-TC.ay);fire=true}
   }
+  // In a flat view there is no mouse-look to turn your head with, so the keys themselves point you:
+  // push a direction and you face it, exactly as the phone's left stick already works. The screen is
+  // turned by ISO, so the stick's direction is rotated into the world by it.
+  if(!lookCam()&&(f||r))LK.yaw=-walkHeading(f,r)
   const a=-LK.yaw,n=Math.hypot(f,r)||1,k=Math.min(1,Math.hypot(f,r))
   fire=fire||btn(7)>.4
   // sprint: click the left stick - it stays on while you run, until you stop or you're out of breath (walker.js
@@ -1694,7 +1705,10 @@ function frame(now){
  }
  for(const q of g.players){const r=navs[q.idx].update(g,focus(q),elapsed);if(r==='arrived'&&(q===mine()||g.players.length>1&&!net.role))notice((g.players.length>1?'P'+(q.idx+1)+': ':'')+"You've arrived")}
  const begin=performance.now()
- const vs=views(),solid=vs.filter(v=>v.q.walker&&!v.q.out)
+ const vs=views(),onFoot=vs.filter(v=>v.q.walker&&!v.q.out)
+ // (only the over-the-shoulder views use the look camera; everyone else on foot stays in the view
+ //  they were driving with - lookCam)
+ const solid=lookCam()?onFoot:[]
  // driving: the 2D view (city/scene.js) - or, with the 3D driving view on (PROGRESS-LOOP.md), the same camera through
  // city/third.js
  const r3=view3d(),behind=r3&&POVS[prefs.view%POVS.length]?.behind
@@ -1732,7 +1746,10 @@ function frame(now){
   for(const v of solid){const LK=looks[v.q.idx];LK.blend=Math.min(1,(LK.blend??1)+elapsed/.6);third.render(g,{...v,nav:navs[v.q.idx]},v.q,LK,age,elapsed)}
  }
  for(let i=0;i<SLOTS;i++){
-  const v=solid.find(v=>v.i===i),el=$('enter'+i),q=v?.q,a=actionHere(g,q),at=a&&(looks[q.idx]?.blend??1)>.9&&third.project(i,a.x,a.y,a.z)
+  // the prompt follows whichever camera this player is on: the look camera projects through three.js,
+  // the flat one through the painter's own map()
+  const v=onFoot.find(v=>v.i===i),el=$('enter'+i),q=v?.q,a=actionHere(g,q),look=solid.includes(v)
+  const at=a&&(!look||(looks[q.idx]?.blend??1)>.9)&&(look?third.project(i,a.x,a.y,a.z):city.map(a.x,a.y,a.z))
   el.hidden=!at
   if(at){
    const txt='Press <kbd>'+actKey(q.idx)+'</kbd> to '+a.what;if(el.innerHTML!==txt)el.innerHTML=txt

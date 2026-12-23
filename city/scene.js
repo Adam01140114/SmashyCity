@@ -16,6 +16,9 @@ import {drawRoute} from './nav.js'
 // how close; on foot it comes in a little closer
 // (Behind: the 3D view's camera behind the car, low, looking up the road - third.js chase; the 2D view and the
 //  minimap go on as for Chase)
+// (the flat view as numbers - city/flatview.js, which loads without a page so it can be checked)
+export {ISO,walkHeading,toScreen} from './flatview.js'
+
 export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{name:'Wide',k:.747,zoom:.773},{name:'Overhead',k:.93,zoom:.92},{name:'Behind',k:.666,zoom:1,behind:true},{name:'Cockpit',k:.666,zoom:1,behind:true,cockpit:true}]
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}

@@ -4189,3 +4189,47 @@ that reinforcements do not all arrive on one line. Mutation-tested both ways: se
 
 116 checks pass. Four ticks to get here, three of them wasted on trying to stage a chase before
 noticing the question never needed one.
+
+### Iteration 156 - step out of the car and keep the camera you were driving with
+Robert: "also try making it so that when you exit the car, it trys to stay on the default POV AND HAVE
+IT LOOK NORMAL".
+
+**What it did.** Getting out threw you into the mouse-look camera behind your shoulder, whatever view
+you had been driving in - it swooped down over 0.6 s (`blend=0`) and never came back. Every walker
+went into that camera, unconditionally: `solid=vs.filter(v=>v.q.walker&&!v.q.out)`.
+
+**Why it was not a one-line change.** On foot your heading WAS the camera yaw - `main.js:258`, `if
+(!q.car) return -looks[q.idx].yaw` - and the yaw only moves when the mouse does. Change the camera
+without changing the controls and you can no longer turn round. Three other things hung off that same
+`solid` list too: the look-camera render, the interact prompt (projected through three.js) and the
+crosshair.
+
+**What it does now.**
+  - Only the two over-the-shoulder views (Behind, Cockpit) take the look camera - `lookCam()`. In the
+    others you step out and keep the camera you were driving with, and there is no swoop to wait for.
+  - In a flat view the KEYS point you, screen-relative, exactly as the phone's left stick already
+    worked: `walkHeading(f,r)=atan2(r,f)-ISO`, where ISO comes from the projection itself.
+  - The prompt follows whichever camera the player is on - three.js for the look camera, the painter's
+    own `map()` for the flat one. Confirmed live: "Press E to enter" at 39.96%, 52.32%, over the van.
+  - The crosshair is hidden in a flat view, which is right - there is no mouse aim to show.
+
+**Measured in the running game**, heading at the end of each key held, pushed through the projection:
+
+    W -> screen  0.00,-1.00      A -> screen -1.00, 0.00
+    S -> screen  0.00, 1.00      D -> screen  1.00, 0.00
+
+dead on the axes.
+
+**A fourth instrument error, caught in seconds this time.** The first attempt measured the walker's
+SCREEN displacement with `city.map` before and after - and reported W and S going the same way. The
+camera follows the walker, so that measured camera lag, not direction. It was obvious because the
+answer was absurd; the fix was to measure the heading against the projection's fixed basis instead.
+
+**Made checkable.** `scene.js` reaches `characters.js`, which wants a `window`, so nothing in it can
+be tested outside a browser - the same wall as the swell. The flat view's geometry is pure maths, so
+it moved to `city/flatview.js` and scene.js re-exports it. `tools/onfoot.mjs` pushes each key through
+the real mapping and the real projection and insists it lands on the right screen axis, and that
+opposites are opposite and the pairs square. Mutation-tested twice - drop the rotation and W goes
+0.70,-0.72; rotate the wrong way and it goes 0.96,-0.29. Both caught.
+
+117 checks pass.
