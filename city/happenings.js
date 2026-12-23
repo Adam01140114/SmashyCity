@@ -162,6 +162,40 @@ export function eventArt(s,g,b,n,G){
  s.hitNear=false
  for(const v of s.threats||[])
   if(Math.abs(v.a.x-x)<80&&Math.abs(v.a.y-y)<80){s.hitNear=true;break}
+ // STEAM FROM THE ROAD. The city's half of the same idea: chimney smoke says somebody lives here,
+ // and a plume drifting out of a manhole says the city has machinery under it. Both are pure
+ // movement, which is what the eye picks up from a moving car, and both cost nothing per frame
+ // beyond a handful of boxes computed from the clock.
+ //
+ // Where: the carriageway near the kerb, which is where a manhole actually is - the same band the
+ // street's own drain covers sit in. Keyed on the CHUNK INDICES through mix(), which is the safe
+ // way round: a position in metres through a hand-rolled hash is what cost a session on the smoke.
+ //
+ // When: cool air, so dawn and night, and more of it in the rain. Steam in the afternoon sun is a
+ // burst main, not a city.
+ {
+  const hour=g.hour??13
+  const cool=hour>=20||hour<9
+  const key=mix(g.seed^0x57ea,b.i,b.j)
+  if(cool&&key%3===0&&/downtown|midtown|old town|heights|west end|chinatown/i.test(b.zone||'')){
+   // one vent a chunk, in the carriageway a metre off the kerb
+   const along=8+(key>>>7)%32
+   const side=(key>>>3)&1
+   const vx=b.x+(side?5.2:48-5.2), vy=b.y+along
+   const gz=G(g.seed,vx,vy)
+   for(let k=0;k<5;k++){
+    const age=((t*.22+((key>>>11)%997)/997+k*.2)%1)
+    const rise=age*4.2, grow=.45+age*1.5
+    // Near-white on purpose. The first version used the greys a photograph of steam would have -
+    // b8bcc4 through e8ebef - and at night it was invisible: proven to RENDER by painting it
+    // magenta for one frame, and then indistinguishable from the tarmac in its own colour. The
+    // night grade darkens everything in the scene, so a pale grey ends up the same value as the
+    // road it is sitting on. Steam has to be brighter than its surroundings to read as steam.
+    const col=age<.3?0xe8ecf2:age<.65?0xf4f7fa:0xffffff
+    s.box(vx+age*.9,vy,gz+.2+rise,grow,grow*.9,grow*.7,col)
+   }
+  }
+ }
  // CHIMNEY SMOKE. The world had no ambient smoke at all - the only smoke in the game came out of
  // explosions. A house with a fire lit is one of the cheapest signs that somebody lives there, and
  // it MOVES, which is what the eye picks up from a moving car.

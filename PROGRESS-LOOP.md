@@ -5046,3 +5046,27 @@ Written into AUDIT.md as a rule with the numbers behind it: hash chunk indices h
 but anything keyed on a position in metres goes through `mix()`.
 
 125 checks pass.
+
+### Iteration 181 - steam out of the road, and a colour that was right and invisible
+The city's half of the chimney idea: smoke says somebody lives here, a plume out of a manhole says
+the city has machinery under it. Both are pure movement, which is what the eye picks up from a
+moving car, and both cost nothing per frame beyond a handful of boxes computed from the clock.
+
+A third of city chunks (243 of 747) get a vent, in the carriageway a metre off the kerb where a
+manhole actually is, and only when the air is cool - after eight, before nine. Steam in the afternoon
+sun is a burst main, not a city. Keyed on the CHUNK INDICES through `mix()`, which is the safe way
+round after the week it has been.
+
+**And the first colour was right and invisible.** It used the greys a photograph of steam would
+have - `b8bcc4` through `e8ebef` - and at night the road was indistinguishable from the steam on it.
+Painted magenta for one frame it was obviously there, two clear plumes on the tarmac; painted its own
+colour, nothing. **The night grade darkens everything in the scene, so a pale grey ends up the same
+value as what it is sitting on.** Steam has to be brighter than its surroundings to read as steam,
+so it is near-white now, and a little smaller to pay for it.
+
+That is the second time this session a detail has been correct and unseeable - the Sunset Strip's
+bleached asphalt was the first - and both times the magenta frame is what separated "not drawn" from
+"drawn and invisible". Those need completely different fixes, and guessing between them wastes a
+tick.
+
+125 checks pass.

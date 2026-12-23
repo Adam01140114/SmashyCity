@@ -130,3 +130,31 @@ console.log('chimney: '+night.length+' puffs over a lit house at 23:00 across '+
   +'in the cold it was written for')
  console.log('       the hash survives a line and two grids, and a cabin in the snow smokes')
 }
+
+// --- AND STEAM OUT OF THE ROAD, the city's half of the same idea ---------------------------------
+//
+// Chimney smoke says somebody lives here; a plume out of a manhole says the city has machinery under
+// it. Both are pure movement and both cost nothing per frame beyond a handful of boxes from the
+// clock. Keyed on the CHUNK INDICES through mix(), which is the safe way round - a position in
+// metres through a hand-rolled hash is what cost a session above.
+{
+ const STEAM=[0xe8ecf2,0xf4f7fa,0xffffff]
+ const vent=(zone,hour,i=0,j=0)=>{
+  const out=[]
+  const s2={box(x,y,z,w,l,h,c){out.push(c)},person(){},line(){},text(){},hitNear:false,threats:[]}
+  eventArt(s2,{t:3,hour,seed:413,players:[{}],level:0,life:{}},
+   {x:i*48,y:j*48,i,j,id:i+','+j,zone,items:[]},0,()=>0)
+  return out.filter(c=>STEAM.includes(c)).length
+ }
+ // find a chunk the rule actually puts a vent in
+ let found=0,at=null
+ for(let i=0;i<60&&!at;i++)for(let j=0;j<60;j++){
+  const n=vent('Downtown',23,i,j)
+  if(n>=3){at=[i,j];found=n;break}
+ }
+ assert(at,'no chunk in a 60x60 sweep of Downtown has a steaming vent at eleven at night')
+ assert(vent('Downtown',14,at[0],at[1])===0,'the vents are steaming at two in the afternoon - steam '
+  +'in the afternoon sun is a burst main, not a city')
+ assert(vent('Fields',23,at[0],at[1])===0,'a field has a steaming manhole in it')
+ console.log('       street steam: '+found+' puffs in a city chunk at 23:00, none at 14:00, none in a field')
+}
