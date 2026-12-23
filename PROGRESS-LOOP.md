@@ -5319,3 +5319,41 @@ Seven mutations, all caught. Looked at it with the magenta frame FIRST this time
 ordering lesson finally applied on the same day it was written.
 
 127 checks pass.
+
+### Iteration 189 - the airport was a field with a shed in it
+Stopped guessing where the world was thin and ranked every zone by items per chunk. The airport came
+third from the bottom: **57 chunks - one of the largest driveable areas in the game - at 4.2 items
+each, and 166 of those were runway edge lights.** A terminal, a tower, two hangars, a windsock and
+two planes, spread over 140 by 100 metres.
+
+Three guesses before that were all wrong, and each took one measurement to kill: birds (three global
+flocks already ride the horizon ring), shadows (thorough already - stretched footprint, contact
+shade at the foot, canopy ellipses), and rural parked cars (already pickups and summits via a
+separate country list). **This codebase has had a lot of passes; ranking beat intuition three times
+in a row.**
+
+Furnished it out of types that already existed - fuel tanks and drums by the hangar doors, a row of
+freight containers along the back of the apron, floodlights down the terminal frontage, a perimeter
+fence, a second windsock at the far approach, a baggage tug and a bowser nosed in to the terminal.
+**4.2 to 7.5 items a chunk.** No new models: the airport was not short of ideas, it was short of
+things put on the ground.
+
+**`typenames.mjs` caught me placing a `beacon`:** the name is claimed by BOTH `landmark()` and the
+main body of `prop()`, and landmark returns first, so whichever you meant you get its lighthouse.
+That check exists because this cost a session once. The beacon is left out with a note - fixing the
+duplicate name is its own job, not a line in the airport.
+
+**`tools/apron.mjs`, and its important half was blind.** The check guards the runway, because an
+airfield is the one place where "put something here" and "never put anything here" sit ten metres
+apart, and nothing else in the suite knows the strip is special. First version: **containers parked
+on the centreline passed.** `o.y` is ALREADY a world coordinate - `put()` hands `add()` a
+chunk-relative offset and `add()` converts - so `b.y+o.y` double-counted the origin and every
+distance was nonsense. Fourth instrument error this session, after "32% bare", ">6 pieces" and a
+pine declared 3 m wide when it is .7.
+
+Both runway mutations caught now. The two "delete one prop type" mutations still pass and that is
+deliberate: at 7.5 items and 11 kinds against thresholds of 6 and 6, losing one decorative type
+should not fail a check whose job is "furnished, and the strip is clear". Pinning every item would
+break on the next rebalance.
+
+128 checks pass.

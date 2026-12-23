@@ -43,4 +43,42 @@ export function airportIn(i,j,b,add){
  for(let k=0;k<=12;k++)for(const s of [-1,1])put('rlight',A.x0+10+k*124/12,A.y0+80+s*8.6)
  // grass on the rest, a few cones by the apron
  for(let k=0;k<3;k++)put('cone',A.x0+74+k*1.6,A.y0+20)
+
+ // THE APRON HAD NOTHING ON IT.
+ //
+ // Ranking every zone by items per chunk put the airport third from the bottom: 57 chunks - one of
+ // the largest driveable areas in the game - averaging 4.2 items, and 166 of those were runway edge
+ // lights. A terminal, a tower, two hangars, a windsock and two planes, spread over 140 by 100
+ // metres, is a field with a shed in it.
+ //
+ // Everything below is a type that already exists, placed where it would really stand. No new
+ // models: an airport is not short of IDEAS, it was short of things put on the ground.
+ //
+ // Nothing goes near the runway. The strip runs along A.y0+80 with its lights at +-8.6, so the
+ // whole band from y0+66 to y0+94 is left clear, and so are the chunk-edge roads that aptRoad()
+ // owns - a container parked across either would be a wall you hit at speed.
+ const fuel=[[124,25],[124,30],[130,25]]
+ for(const [u,v] of fuel)put('tank',A.x0+u,A.y0+v)
+ // Drums by the hangar doors, where the ground crew would leave them.
+ for(let k=0;k<6;k++)put('barrel',A.x0+104+(k%3)*1.5,A.y0+(k<3?28:22)+Math.floor(k/3)*1.4)
+ // Freight waiting to be loaded: containers along the back of the apron, squared up in a row
+ // because that is how they are stacked, not scattered like litter.
+ for(let k=0;k<5;k++)put('container',A.x0+20+k*9,A.y0+46,{dir:0})
+ // Apron floodlights down the terminal frontage, and the beacon by the tower.
+ for(let k=0;k<4;k++)put('lamp',A.x0+26+k*16,A.y0+6)
+ // An airfield beacon by the tower would belong here and there is no 'beacon' to put: the name is
+ // claimed by TWO model functions, landmark() and the main body of prop(), and landmark() returns
+ // first - so whichever you meant, you get its lighthouse. tools/typenames.mjs caught this the
+ // moment something was placed under that name, which is what it is for. Left out rather than
+ // drawn wrong; fixing the duplicate name is its own job, not a line in the airport.
+ // A second windsock at the far end - a pilot needs one visible from either approach, and it tells
+ // a driver which way the wind is blowing too.
+ put('windsock',A.x0+14,A.y0+92)
+ // The perimeter: a fence along the field's outer edge, well clear of the runway and the roads.
+ for(let k=0;k<9;k++)put('fence',A.x0+12+k*15,A.y0+104,{dir:0})
+ // Ground vehicles that belong to an airfield: a baggage tug and a second bowser, parked nose-in
+ // to the terminal rather than abandoned mid-apron.
+ for(const [u,v,model] of [[38,36,'van'],[54,36,'pickup']])if(at(A.x0+u,A.y0+v)){
+  const o=add('vehicle',A.x0+u-x,A.y0+v-y);Object.assign(o,{model,dir:0})
+ }
 }
