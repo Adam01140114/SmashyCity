@@ -86,6 +86,23 @@ function palette(ground,zone){
   : {blade:BLADES,n:1,flower:.3,fern:.08,log:.2,rock:.3}              // open ground: flowers
 }
 
+// THE SCENIC DISTRICTS, which are the emptiest places in the game and the best-looking.
+//
+// Measured: Glasswater Falls, Heron Summit and Twin Forks are 94%, 94% and 87% GRASS, with 5-7% road
+// threading through, and 1.2 to 6.0 items in a whole chunk - against 30 in an Old town chunk. They
+// are also excluded from the roadside furniture (every one of the ten thinnest zones is 0%
+// roadside), because they are hand-built landscapes where the road wanders rather than running down
+// a chunk edge, so the verge machinery has nothing to attach to.
+//
+// What they have is a near layer and nothing at EYE HEIGHT. So the open ones get what open upland
+// actually has standing in it: boulders the size of a car, low rock outcrops, and the odd leaning
+// slab. Drawn into the chunk mesh like the rest of the ground cover, so it costs nothing per frame,
+// and keyed on the chunk's own flags rather than on a list of names - a district added later is
+// covered without anyone remembering to add it.
+const BOULDER=['#7d7a82','#6e6b74','#8b8790','#656069']
+const LICHEN=['#8a9a72','#9aa884']
+export const wildChunk=b=>!!(b&&(b.hills||b.north||b.valley||b.pass!=null||b.bw||b.landmark))
+
 // B is the chunk size; surface(x,y) tells us what the ground is at a point.
 export function groundCover(m,b,G,B,surface,reduce){
  const zone=b.zone||''
@@ -93,6 +110,8 @@ export function groundCover(m,b,G,B,surface,reduce){
  // How many clumps to try. A clump is a few blades together - scattering single blades reads as noise,
  // and a clump reads as a plant. Halved when the player has asked for less detail.
  const tries=reduce?90:240
+ const wild=wildChunk(b)
+ const wood=/forest|wood|pines|cedar|redwood|cypress|hollow/i.test(zone||'')
  const place=(x,y)=>{m.ox=x;m.oy=y;m.oz=G(x,y);m.pose(0)}
  for(let k=0;k<tries;k++){
   const x=b.x+r()*B,y=b.y+r()*B
@@ -103,6 +122,24 @@ export function groundCover(m,b,G,B,surface,reduce){
   place(x,y)
   const pick=a=>a[(r()*a.length)|0]
   const roll=r()
+  // a boulder field in open upland: big enough to read from the road, and lichened on top
+  if(wild&&!wood&&g==='grass'&&roll<.055){
+   const w2=1.1+r()*2.1, l2=w2*(.7+r()*.6), h2=w2*(.5+r()*.5)
+   m.box(0,0,0,w2,l2,h2,pick(BOULDER))
+   m.box(0,0,h2,w2*.72,l2*.72,h2*.3,pick(BOULDER))
+   if(r()<.5)m.box(0,0,h2*1.22,w2*.5,l2*.5,.1,pick(LICHEN))
+   // a couple of smaller ones at its foot, which is how boulders actually sit
+   for(let i=0;i<2;i++){const o=(r()-.5)*w2*1.9
+    m.box(o,(r()-.5)*l2*1.9,0,.3+r()*.5,.28+r()*.45,.24+r()*.4,pick(BOULDER))}
+   continue
+  }
+  // a low outcrop breaking the turf - a long slab rather than a lump
+  if(wild&&!wood&&g==='grass'&&roll<.085){
+   const l3=2.4+r()*3.6
+   m.box(0,0,0,.7+r()*1.1,l3,.3+r()*.45,pick(BOULDER))
+   m.box(0,l3*.3,.3,.5+r()*.8,l3*.5,.2+r()*.3,pick(BOULDER))
+   continue
+  }
   if(pal.ice){
    // A frozen lake was flat white from shore to shore. Pressure cracks run across it in long lines,
    // snow drifts where the wind left it, and the thin dark patches are the ones worth avoiding.

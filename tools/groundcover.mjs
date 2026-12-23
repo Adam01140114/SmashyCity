@@ -122,3 +122,29 @@ console.log('ground cover: '+grown.length+' pieces in a forest chunk, '+blades.s
  console.log('       every ground type has a near layer: '+[...found.keys()].filter(k=>k!=='water').join(', ')
   +'  (water bare, as it should be)')
 }
+
+// --- THE SCENIC DISTRICTS GET SOMETHING AT EYE HEIGHT ---------------------------------------------
+//
+// Measured before writing it: Glasswater Falls and Heron Summit are 94% GRASS, Twin Forks 87%, with
+// 5-7% road threading through, and between 1.2 and 6.0 items in a whole chunk against 30 in an Old
+// town one. They are also every one of them 0% "roadside", so the verge furniture - gates, poles,
+// barns, log stacks - cannot reach them: they are hand-built landscapes where the road wanders
+// instead of running down a chunk edge, and the verge machinery has nothing to attach to.
+//
+// They had a near layer and nothing at eye height. Open upland now gets what open upland has in it:
+// boulders the size of a car, low outcrops breaking the turf, and smaller stones at their feet.
+// Keyed on the chunk's own flags rather than a list of district names, so one added later is covered
+// without anybody remembering.
+{
+ const wild={...grassy,hills:true,zone:'Heron Summit'}
+ const tame={...grassy,hills:false,north:false,valley:false,pass:null,bw:false,landmark:false,zone:'Fields'}
+ const big=o=>o.h>=.5&&/^#(7d7a82|6e6b74|8b8790|656069)$/i.test(o.c)
+ const onWild=run(wild,()=>'grass').filter(big).length
+ const onTame=run(tame,()=>'grass').filter(big).length
+ assert(onWild>6,'an open scenic chunk grew '+onWild+' things standing at eye height - that is the '
+  +'empty meadow this fixes: 94% grass with a road through it and nothing to look at')
+ assert(onWild>onTame,'open upland ('+onWild+') has no more standing in it than farmland ('+onTame
+  +') - the scenic districts are the ones that needed it')
+ assert(onWild<70,onWild+' boulders in one chunk is a quarry, not a hillside')
+ console.log('       open upland: '+onWild+' boulders and outcrops a chunk (farmland: '+onTame+')')
+}

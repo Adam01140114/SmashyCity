@@ -4644,3 +4644,38 @@ the sky reads prefs every frame and overwrites it. A previous session had alread
 down three lines from where I hit it.)
 
 122 checks pass.
+
+### Iteration 168 - the emptiest places in the game are the best-looking ones
+With the backlog clear, went looking for where the world is thinnest and found something sharper than
+expected. Items per chunk, thinnest first:
+
+    Twin Forks 1.2 · Snowcap Divide 1.9 · Breakwater 2.9 · Airport 4.2 · Fernwood 4.3
+    Glasswater Falls 5.9 · Heron Summit 6.0 · Pacific Steps 6.1 · Alder Lake 6.5
+                                               ...against Old town 30.3
+
+**Every one of the ten thinnest zones is 0% "roadside"**, which is the gate on all the verge
+furniture - the gates, poles, zone signs, lay-bys, and this session's barns and log stacks. So the
+best-named places in the game are the only ones that get none of it.
+
+That is not a bug in the gate. Asked why, and the answer is structural: those districts are
+hand-built landscapes where the road **wanders**, and the verge machinery attaches to a chunk EDGE.
+Measured it rather than assumed - road on the west edge: Snowcap Divide 1%, Heron Summit 4%, Twin
+Forks 0%. There is nothing for it to attach to.
+
+**What they are instead is enormous and uniform**: Glasswater Falls 94% grass, Heron Summit 94%,
+Twin Forks 87%, Snowcap Divide 84% snow - with 5 to 7% road threading through. A near layer of
+blades and flowers, and nothing at eye height at all.
+
+So open upland now gets what open upland has standing in it: **boulders the size of a car**, lichened
+on top, with smaller stones at their feet, and **low outcrops breaking the turf**. Drawn into the
+chunk mesh like the rest of the ground cover, so it costs nothing per frame, and keyed on the chunk's
+own flags (`hills`, `north`, `valley`, `pass`, `bw`, `landmark`) rather than on a list of district
+names - a district added later is covered without anybody remembering.
+
+Looked at it: Heron Summit is a hillside with rock breaking through the grass between the pines,
+where it was a bare meadow. 34 boulders and outcrops a chunk; farmland gets none, which is right.
+
+Mutation-tested both ways - take it away and the check reports the empty meadow by its numbers; give
+it to everywhere and it reports that upland has no more in it than farmland.
+
+122 checks pass.
