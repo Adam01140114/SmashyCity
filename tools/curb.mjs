@@ -32,7 +32,9 @@ for(let seed=1;seed<=16;seed++)for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
 assert(total>lots*2&&models.size>=10&&paints.size===12&&people>lots*2)
 assert(tags>0&&['scraps','adboard','stall'].every(t=>types.has(t)))
 console.log({lots,total,people,tags})
-const g=new Getaway(()=>{},{mode:'Cruise',seed:413}),q=g.players[0]
+// The start is pinned here on purpose: this is about the cars parked along a kerb, not about where
+// a run begins (city/start.js).
+const g=new Getaway(()=>{},{mode:'Cruise',seed:413,start:{x:0,y:-12}}),q=g.players[0]
 const [o,other]=[...g.world.chunks.values()].flatMap(b=>b.items.filter(o=>o.type==='curbCar'))
 q.car.v=0;g.eject(q,false)
 Object.assign(q.walker,{x:o.x,y:o.y,z:0})

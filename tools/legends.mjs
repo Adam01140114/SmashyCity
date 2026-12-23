@@ -8,7 +8,10 @@ const {meetLegend,challenge,leagues,center}=await import('../city/legends.js')
 const {mergeRep,record}=await import('../city/careers.js')
 function run(i,seed,pace,tier=0){
  const events=[]
- const g=new Getaway((k,d)=>{if(k==='local'&&d.text)events.push(d.text)},{seed,mode:'Cruise',model:i===2?'pickup':'sport',density:2})
+// The start is pinned here on purpose. A race line is defined against where the player is, so this
+// check needs the same one every run - it is about racing, not about where a run begins, and since
+// city/start.js each seed wakes up somewhere of its own.
+ const g=new Getaway((k,d)=>{if(k==='local'&&d.text)events.push(d.text)},{seed,mode:'Cruise',model:i===2?'pickup':'sport',density:2,start:{x:0,y:-12}})
  g.reputation=mergeRep({[leagues[i].key]:tier})
  if(!meetLegend(g,i)||!challenge(g))return ['meet fail']
  const r=g.legend,a=g.p,b=r.car
@@ -62,7 +65,8 @@ for(let i=0;i<3;i++)for(let tier=0;tier<=1;tier++){
 }
 assert.deepEqual([...unlocks].sort(),Object.keys(trophies).sort())
 assert.deepEqual(mergeRep(rep,{}),rep)
-const g=new Getaway(()=>{},{seed:413,mode:'Cruise'})
+// pinned for the same reason as the races above: a legend is found relative to where you are
+const g=new Getaway(()=>{},{seed:413,mode:'Cruise',start:{x:0,y:-12}})
 g.reputation=mergeRep()
 g.inView=()=>true
 roaming(g,.01);assert(!g.legend)

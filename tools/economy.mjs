@@ -9,7 +9,9 @@ import {runs,handoffs} from '../city/errands.js'
 import {crowds,sidewalks} from '../city/curb.js'
 import {browse} from '../city/living.js'
 const wins=[]
-const g=new Getaway((k,d)=>{if(k==='career')wins.push(d)},{seed:413})
+// The start is pinned here on purpose: this is about who walks the pavements of an old town, not
+// about where a run begins, and it needs the same old town every time (city/start.js).
+const g=new Getaway((k,d)=>{if(k==='career')wins.push(d)},{seed:413,start:{x:0,y:-12}})
 g.hour=18.4
 let people=0,dogs=0,boxes=0
 const s={sky:{},focus:g.p,person(){people++},box(...args){if(args[6]===0xf23547)dogs++;boxes++}}

@@ -1,4 +1,5 @@
 import {atLip} from './hills.js'
+import {startSpot,LANE} from './start.js'
 import {contactWeather,runoff} from './runoff.js'
 import {roaming} from './legends.js'
 import {claimed} from './chop.js'
@@ -33,7 +34,7 @@ const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,5
 export class Getaway{
  constructor(emit=()=>{},opts={}){this.emit=emit;this.reset(opts)}
  // crew: who plays, [{ch: their fighter (characters.js), model: their car}] - one for solo, two for co-op
- reset({mode='Classic',model='sport',seed=413,density=1,crew=[{ch:0}]}={}){
+ reset({mode='Classic',model='sport',seed=413,density=1,crew=[{ch:0}],start=null}={}){
   Object.assign(this,{seed,mode,model,density,t:0,s:0,peak:0,score:0,coins:0,smashed:0,jumps:0,near:0,level:mode==='Cruise'?0:1,
    heat:0,pressure:0,capture:0,shake:0,freeze:false,spawn:4,event:8,round:0,barrier:null,chopper:null,breath:0,used:0,end:'',lastLevel:0,
    response:null,chatterAt:0,sirenAt:0,hour:13,chain:0,combo:1,gear:1,rpm:2400,shift:0,fx:[],loose:[],tracks:[],hits:new Map,contacts:0,interval:0,transitions:[],region:'Bluewater Bay'})
@@ -47,9 +48,17 @@ export class Getaway{
   this.skills=new Map()
   this.nextBreak=26
   this.world=new World(seed);this.cars=[];this.players=[];this.crew=crew;this.spawned=new Set;this.vid=0;this.gen=-1
+  // Where the run begins - a different road in a different place for every seed (city/start.js).
+  // It used to be the same hard-coded spot every time, which is why the world looked identical run
+  // after run even though the seed was always fresh.
+  // `start` may be given outright, which is for the checks that are about something else entirely -
+  // a race line, a crowd on a pavement, a parked car - and want the same neighbourhood every run
+  // rather than a different one each seed. Nothing in the game passes it.
+  this.start=start||startSpot(this.world,seed)
+  if(start)this.world.stream(this.start.x,this.start.y)
   crew.forEach((c,i)=>{
    // player 1 in the right-hand lane, player 2 in the car beside them
-   const a=car(1000+i,'player',c.model||model,i?-2.72:2.72,-12,0,11,i?'#31a5ee':undefined)
+   const a=car(1000+i,'player',c.model||model,this.start.x+(i?-LANE:LANE),this.start.y,0,11,i?'#31a5ee':undefined)
    this.cars.push(a)
    this.players.push({idx:i,ch:c.ch||0,pal:c.pal??i,car:a,walker:null,out:'',lives:perks(c.ch||0).lives,capture:0,cmd:{},act:false})
   })

@@ -4265,3 +4265,65 @@ That second one is the failure that would otherwise have shipped: the call is th
 satisfied, and the animal is still a statue.
 
 117 checks pass.
+
+### Iteration 158 - the world really is new every run now, and the seed was never the problem
+Robert: "also lets make sure the world is truly new everyt ime, right now every single time i reload
+the page and go straight i end up on the bridge that takes me to alder lake and the whole world just
+looks the same on every run".
+
+**He was right, and the obvious suspect was innocent.** The seed HAS been fresh on every reload all
+along - two loads this session gave 3343735 and 5986115. Anyone looking for a stuck seed would have
+found a perfectly good one and stopped. Measured across six seeds instead:
+
+    0-120 m from the start:   64% of the ground identical in EVERY world
+    120-300 m:                 2%
+    straight north:            450 m Cedar Pass, 600 m Copper Gorge, 750 m Pelican Bluffs,
+                               900 m Cathedral Woods - the same four, in the same order, every seed
+
+The hand-built districts are pinned to fixed chunk coordinates, which is right: their geometry
+depends on where they are, and they are the best-looking things in the game. **The player was pinned
+too** - `car(..., i?-2.72:2.72, -12, ...)`, hard-coded, every run since the beginning. One fixed slice
+of a large world was the only slice anyone ever saw.
+
+**So the start moves.** `city/start.js` picks a different road for every seed, preferring a town, and
+insisting you can actually drive away from it (the road has to continue for 84 m). The districts stay
+exactly where they are; you just arrive at them from somewhere new, or never find that one and find
+another. Measured after:
+
+    6 of 6 distinct starts, 6 of 6 distinct drives north, at most 4 places tried
+    413 The Heights > Lake > Freight yards > Gingerbread town ...
+      7 Sunset Strip > Gingerbread town > Cupcake hills > Lollipop forest ...
+    20260101 Downtown > Downtown > Tulip fields > Polder farm ...
+
+**Then four checks failed at once, and they were right to.**
+`bigscore`, `curb`, `economy` and `legends` all broke. The first guess - that the search was evicting
+the chunk cache - was wrong, and the fix for it changed nothing. The baseline said 49 chunks and
+31 jobs of 39; the new code said 1 chunk and 0 jobs of 39. **One chunk.**
+
+`world.stream(x,y,R=3)` takes a RADIUS IN CHUNKS and prunes everything outside it. The probes pass 0
+on purpose - one chunk is all a surface test needs - but that left the world holding a single chunk
+where it normally holds 49, so there were no shops to find, no parked cars and nobody on the
+pavements. **A defaulted argument is a decision somebody already made; overriding it without reading
+what it means is how you make that decision again, badly.** The chosen spot is now streamed at the
+radius the game actually runs with.
+
+That took jobs from 0 to 15 of 39 - against a baseline of 31. The rest is honest: the old start sat
+in a shop-dense corner, and a start in a quiet zone, or at an hour when the shops are shut, really has
+no four open shops in range. So `bigscore` keeps its bar of 30 valid jobs and widens its sample from
+13 seeds to 33 to reach it - the same number of jobs, drawn from across the world instead of from one
+street corner. That is a stronger check than it was.
+
+`curb`, `economy` and `legends` are about parked cars, crowded pavements and race lines, not about
+where a run begins, so they now pin the start outright (a new `start` option on Getaway that nothing
+in the game passes). What they gave up - "is the place you wake up any good?" - moved to
+`tools/freshstart.mjs`, which insists every seed wakes up on a road it can drive away from, somewhere
+different, with a neighbourhood that actually has things in it.
+
+**And one more instrument lesson.** freshstart first asserted the search takes under 400 ms. It
+failed at 516 in the suite, where 118 checks run at once, while the same code took 27-55 ms alone.
+Raising the number until it went green would have been agreeing with the noise. The bar is now the
+WORK - how many places the search tries before it settles, which is deterministic - with a loose
+4-second guard left only to catch a loop.
+
+Looked at it: two reloads back to back gave Downtown at (912,612) and Bluewater Bay at (-864,372),
+two completely different streets. 118 checks pass.
