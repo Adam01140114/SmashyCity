@@ -1,3 +1,4 @@
+import {struck} from './reactions.js'
 import {mix,tutorial,skyX} from './region.js'
 import {VOLCS,DESERTS,CANDIES,SNOWS,MEDS} from './world.js'
 import {skyHeight} from './skyway.js'
@@ -79,6 +80,29 @@ export function divert(g,a,goal){
  const n=mix(g.seed,b.i,b.j),u=train(g,b)
  if(b.zone==='Rail line'?u>-42&&u<54:herd(b,n)&&deer(g,n)<10)
   goal.speed=Math.min(goal.speed,Math.max(0,(gap-8)*.85))
+}
+
+// Wildlife that has been run over.
+//
+// Robert: "YOU SHOULD BE ABLE TO RUN OVER NPC'S AND WILDLIFE AND SEE THEM FALL OVER/RAG DOLL". The
+// animals have the same shape of problem the pavement crowds had: they are DRAWN, not simulated -
+// positions computed from the clock and the chunk index every frame, with no entity to knock over.
+// They borrow the crowds' answer (reactions.js struck): a record keyed by a stable name for that one
+// animal, with the drawing toppled out of it.
+//
+// `knocked` returns a replacement for s.box that pivots every box of one animal about its feet, so a
+// species gets this by naming itself and passing its own ground height - no per-species geometry here,
+// and nothing about deer or sheep in particular (the rule is general; see no-hard-coding).
+export function knocked(s,g,key,x,y,ground){
+ const k=s.struck&&struck(s,g,x,y,key)
+ if(!k)return null
+ return (bx,by,bz,w,l,d,col)=>{
+  const si=Math.sin(k.tilt),co=Math.cos(k.tilt)
+  const h=bz-ground                                   // how far up the animal this box sits
+  const along=h*si
+  s.box(bx+k.dx+k.ux*along, by+k.dy+k.uy*along, ground+h*co+k.z,
+        w, l, d*(1-.35*si), col)
+ }
 }
 
 // Use the normal collision response. The rail consist has a prescribed velocity,
@@ -186,8 +210,10 @@ export function eventArt(s,g,b,n,G){
   for(let i=0;i<6;i++){
    const a=x+side*(10+((i*7)%4)*1.3),v=y+9+((i*5)%4)*1.5+((i*3)%2)*.8
    const h=G(g.seed,a,v),up=i===2,bob=Math.sin(t*1.1+i*2.3)*.03
-   s.box(a,v,h+.42,.52,.86,.46,0xeae4d6)                  // the fleece, which is most of a sheep
-   s.box(a,v+.3,h+.5,.44,.3,.38,0xe4ddcd)                 // the shoulders
+   const fell=knocked(s,g,b.id+'/ewe'+i,a,v,h)
+   const put=fell||((bx,by,bz,w,l,d,col)=>s.box(bx,by,bz,w,l,d,col))
+   put(a,v,h+.42,.52,.86,.46,0xeae4d6)                  // the fleece, which is most of a sheep
+   put(a,v+.3,h+.5,.44,.3,.38,0xe4ddcd)                 // the shoulders
    const hz=up?h+.66:h+.2
    s.box(a,v+.56,hz+bob,.26,.3,.26,0x47423c)              // the dark face, down in the grass or up
    s.box(a,v+.68,hz+bob+.17,.3,.16,.1,0x3b3732)           // and its ears
@@ -238,11 +264,14 @@ export function eventArt(s,g,b,n,G){
    const phase=deer(g,n)-i*.8
    if(phase<0||phase>8)continue
    const a=x+i*1.45,v=y-11+phase*2.75,h=G(g.seed,a,v)+.08*Math.sin(phase*13)
-   s.box(a,v,h+.83,.55,1.31,.6,0xb67643)
-   s.box(a,v+.64,h+1.29,.42,.58,.54,0xd39a61)
+   const down=knocked(s,g,b.id+'/deer'+i,a,v,h)
+   const put=down||((bx,by,bz,w,l,d,col)=>s.box(bx,by,bz,w,l,d,col))
+   const sway=down?0:.12*Math.sin(phase*13)
+   put(a,v,h+.83,.55,1.31,.6,0xb67643)
+   put(a,v+.64,h+1.29,.42,.58,.54,0xd39a61)
    for(const d of [-1,1]){
-    s.box(a+d*.16,v+.59,h+1.64,.11,.14,.24,0x794829)
-    for(const k of [-1,1])s.box(a+d*.19,v+k*.46+d*k*.12*Math.sin(phase*13),h+.34,.13,.16,.69,0x603e31)
+    put(a+d*.16,v+.59,h+1.64,.11,.14,.24,0x794829)
+    for(const k of [-1,1])put(a+d*.19,v+k*.46+d*k*sway,h+.34,.13,.16,.69,0x603e31)
    }
   }
  }

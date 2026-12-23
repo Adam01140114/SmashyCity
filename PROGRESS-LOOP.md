@@ -3113,3 +3113,35 @@ people in a pass, and the screenshot catches one pitched over beside the car.
 
 **Not done, and still owed**: wildlife, and motorcycle riders being ejected. The riders are drawn as
 part of the bike rather than as figures, so they need their own handling.
+
+## Iteration 125 (Dec 23) - the rest of what was owed: riders and wildlife
+Finishing the two things iteration 124 left: "CRASHING INTO SOMEBODY ON A MOTORCYLE SHOULD CAUSE THEM
+TO GET EJECTED OFF THE HIKE AND RAG DOLL", and wildlife.
+
+**The rider.** A traffic rider is not a body in the world - it is three boxes (jacket, helmet, visor)
+drawn WITH the bike in `models.js moto`. So there is nothing to throw, and what gets recorded is
+simply that the rider has LEFT: `game.js damage` sets `a.ejected` with when, how hard, and which way
+they spin, and the model draws them leaving. In the bike's own frame forward is +y, so they go over
+the bars, arc up, come down ahead of the bike and land flat - the boxes swap their long axis as they
+hit, which is a ragdoll in a game made of cubes. They come off at 11 m/s of impact, well below the
+speed that wrecks the bike: **you part company with a motorcycle long before it is finished.**
+
+**Wildlife.** The animals had exactly the problem the pavement crowds had - drawn from the clock and
+the chunk index every frame, with no entity to knock over - so they borrow the crowds' answer. The new
+`knocked()` in happenings.js returns a replacement for `s.box` that pivots every box of ONE animal
+about its feet, so a species gets this by naming itself and passing its own ground height. No geometry
+per species, and the check refuses the helper if it mentions a species by name: a general rule, not a
+deer rule (`no-hard-coding`). Deer and sheep are wired up; the other species still stand, and the
+check says which are wired rather than implying all of them are.
+
+**The register caught me.** `tools/drawn.mjs` failed the moment `knocked` drew its first box: every
+per-frame drawing function has to be listed with what it draws, because that register is how the next
+agent finds a feature they would otherwise have to go looking for. That is the repo's own rule working
+exactly as intended, on me.
+
+Five more mutations, all caught - deer unhittable, sheep unhittable, the helper ignoring the tilt
+while naming a species, the rider bar raised to a speed nothing reaches, and the bike drawing its
+rider seated regardless.
+
+106 checks pass. In the running game: ramming a traffic motorcycle at 38 m/s ejects the rider at full
+force, and holding the pose 0.3 s into the arc shows them thrown clear ahead of the bike.

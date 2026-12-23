@@ -358,6 +358,8 @@ export class Getaway{
   if(job?.kind==='chop'&&job.car===a)job.floor=Math.min(job.floor,a.hp)
   this.spray(n.x,n.y,'#ffcb3c',Math.min(14,Math.ceil(force*.8)))
   if(a.p.cls==='car'){impact(this,a,n,hp,v);shed(this,a,hp)}
+  if(a.p.cls==='bike'&&a.who==='traffic'&&!a.ejected&&(v>11||!a.hp))
+   a.ejected={at:this.t,hard:Math.min(1,(v-9)/18),spin:(a.id%2?1:-1)*(1.1+(a.id%5)*.3)}
   if(hp>=55&&a.hp<55||!a.hp)this.spray(n.x,n.y,a.paint,6,.48)
   if(this.mine(a)){this.shake=clamp(force*.042,.1,.82);this.emit('hit',{force:this.shake,who:a})}
   if(!a.hp&&a.who==='police'&&distance(a,this.nearest(a))<12)this.award(175,'Wipeout')

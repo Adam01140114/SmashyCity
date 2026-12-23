@@ -31,6 +31,7 @@ const DRAWN = `
  frontier.js:life              7  ribbon tower / Kestrel Canyon - the hovering kestrels
  glasswater.js:glasswaterFalls 3  -
  happenings.js:eventArt       50  Rail line - the train and the LEVEL CROSSING; Army base - the watchtower SEARCHLIGHTS; deer, reindeer, cattle, sheep, camels, gummy bears, festivals, treasure
+ happenings.js:knocked         1  wildlife that has been run over: one animal's boxes pivoted about its feet so it topples, keyed off reactions.js struck (deer and sheep so far)
  happenings.js:skyScene        3  -
  living.js:streetLife          4  -
  living.js:transit            13  -

@@ -368,7 +368,27 @@ export class Model{
   B(0,-.35,.84,.36,.62,.12,'#2b2a3a');B(0,l*.36,.62,.12,.12,.58,'#9096a3');B(0,l*.36,1.16,.84,.1,.08,ink)
   B(0,l*.45,.86,.18,.06,.16,'#fff5ad');B(0,-l*.47,.62,.16,.06,.12,a.brake>.2?'#ff9883':'#fc344d')
   // traffic riders: a jacket and a helmet (the crew ride as themselves: city/scene.js draws their fighter)
-  if(a.who==='traffic'){B(0,-.15,.94,.5,.46,.72,['#3a6fd8','#d8342a','#2f9e44','#6a3ac8'][a.id%4]);B(0,-.05,1.66,.42,.44,.38,white);B(0,.12,1.7,.36,.08,.2,glass)}
+  if(a.who==='traffic'){
+   const jacket=['#3a6fd8','#d8342a','#2f9e44','#6a3ac8'][a.id%4]
+   const e=a.ejected
+   if(!e){
+    B(0,-.15,.94,.5,.46,.72,jacket);B(0,-.05,1.66,.42,.44,.38,white);B(0,.12,1.7,.36,.08,.2,glass)
+   }else{
+    // over the bars: forward and up, then down. One arc, then lying on the road ahead of the bike.
+    const age=Math.max(0,t-e.at)
+    const fly=Math.min(1,age/.62)
+    const ahead=-.15+(1.6+3.4*e.hard)*(1-(1-fly)**2)
+    const up=Math.max(0,Math.sin(fly*Math.PI))*(.75+1.2*e.hard)
+    const down=Math.min(1,Math.max(0,(age-.5)/.3))          // 0 still tumbling, 1 flat on the road
+    const g=.94+up-.78*down                                  // the body sinks to the ground as it lands
+    const slew=e.spin*fly*.5*(1-down*.4)
+    // tumbling: upright while it flies, flat once it is down (the boxes swap their long axis)
+    const bodyL=.46+.5*down, bodyH=.72-.5*down
+    B(slew*.3,ahead,Math.max(.12,g),.5,bodyL,bodyH,jacket)
+    B(slew*.42,ahead+.5*down+.1,Math.max(.14,g+(1-down)*.72+down*.04),.42,.44-.1*down,.38-.2*down,white)
+    B(slew*.42,ahead+.6*down+.17,Math.max(.15,g+(1-down)*.76+down*.05),.36,.08,.2-.1*down,glass)
+   }
+  }
  }
  jetski(a,t){
   this.pose(a.a,a.pitch*.5+Math.sin(t*3.1+a.id)*.03,a.lean*1.6+Math.sin(t*2.3+a.id)*.03)

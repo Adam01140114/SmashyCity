@@ -128,6 +128,49 @@ const SPEED=20
  assert(/struck\(/.test(guard),'the knock-down is assigned from something other than struck(): '+guard.slice(0,70))
 }
 
+// 7. wildlife. Same problem as the crowds and the same answer: deer and sheep are drawn from the
+//    clock and the chunk index with no entity behind them, so they borrow the crowds' record under a
+//    name of their own. What this holds is that the DRAWING asks for it - happenings.js has to name
+//    each animal and pivot its boxes, and the helper has to exist and be general rather than being
+//    deer-shaped.
+{
+ const src=readFileSync(new URL('../city/happenings.js',import.meta.url),'utf8')
+ assert(/export function knocked\(s,g,key,x,y,ground\)/.test(src),'happenings.js has no general '
+  +'knocked() helper, so any animal that topples is doing it with geometry of its own')
+ const helper=src.slice(src.indexOf('export function knocked'),src.indexOf('\n}',src.indexOf('export function knocked')))
+ assert(/struck\(s,g,x,y,key\)/.test(helper),'knocked() never asks reactions.js whether this animal was hit')
+ assert(!/deer|sheep|ewe|cattle/i.test(helper),'knocked() names a species, so it is a rule for one '
+  +'animal rather than for wildlife')
+ for(const [what,key] of [['deer',"'/deer'"],['sheep',"'/ewe'"]]){
+  assert(src.includes(key),what+' are never named to knocked(), so they cannot be run over')
+ }
+ // and the boxes really go through it, rather than the helper being called and ignored
+ const deerAt=src.indexOf("'/deer'")
+ const deerBlock=src.slice(deerAt,deerAt+700)
+ assert(/put\(a,v,h\+\.83/.test(deerBlock),'a deer is still drawn straight to s.box, so it stays '
+  +'upright however hard it was hit')
+}
+
+// 8. the motorcycle rider. "CRASHING INTO SOMEBODY ON A MOTORCYLE SHOULD CAUSE THEM TO GET EJECTED OFF
+//    THE HIKE AND RAG DOLL". The rider is three boxes drawn WITH the bike (models.js moto), so there
+//    is no body to throw - what is recorded is that the rider has left, and the model draws them
+//    leaving. Comes off well before the bike is wrecked: you part company long before it does.
+{
+ const game=readFileSync(new URL('../city/game.js',import.meta.url),'utf8')
+ const m=game.match(/a\.p\.cls==='bike'&&a\.who==='traffic'&&!a\.ejected&&\(v>(\d+)\|\|!a\.hp\)/)
+ assert(m,'nothing in game.js ever ejects a motorcycle rider')
+ const bar=+m[1]
+ assert(bar>7&&bar<16,'a rider comes off at '+bar+' m/s, which is either every bump or never')
+ const models=readFileSync(new URL('../city/models.js',import.meta.url),'utf8')
+ const moto=models.slice(models.indexOf(' moto(a,t,detail){'),models.indexOf('\n jetski('))
+ assert(/a\.ejected/.test(moto),'the bike still draws its rider seated whatever has happened to them')
+ assert(/const age=Math.max\(0,t-e\.at\)/.test(moto),'the ejection is not played out over time, so '
+  +'the rider teleports instead of being thrown')
+ // they must leave the bike and come down, not just blink out
+ assert(/ahead=/.test(moto)&&/up=/.test(moto)&&/down=/.test(moto),'the thrown rider has no arc: they '
+  +'need to go over the bars, up, and then down onto the road')
+}
+
 const r=rig(); r.car(0,0,0,SPEED); struck(r.s,r.g,0,0,1); r.tick(.5)
 const k=struck(r.s,r.g,0,0,1)
 console.log('knockdown: hit at '+SPEED+' m/s, half a second later they are '+(k.tilt/Math.PI*180).toFixed(0)
