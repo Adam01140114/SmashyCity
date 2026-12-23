@@ -15,8 +15,9 @@ import {eventArt} from '../city/happenings.js'
 
 const SMOKE=[0xc8ccd2,0xdde1e6,0xeef1f4]
 const house=(x,y)=>({type:'house',x,y,w:6,l:6,h:5,g:0})
+const cabin=(x,y)=>({type:'cabin',x,y,w:6,l:6,h:5,g:0})
 // the hash the painter uses, so the test can ask for a house that definitely has a fire lit
-const lit=(x,y)=>((((Math.round(x)*73856093)^(Math.round(y)*19349663))>>>0)%4)===0
+const lit=(x,y)=>(((Math.imul(Math.round(x)*73856093^Math.round(y)*19349663,1597334677)>>>0)>>>13)%4)===0
 let hx=0,hy=0
 for(let k=0;k<4000&&!lit(hx,hy);k++){hx=k*3;hy=k*7}
 assert(lit(hx,hy),'could not find a house position with a fire lit - the hash is wrong')
@@ -78,3 +79,38 @@ assert(xs.size>=3,'the smoke goes straight up with no drift at all')
 
 console.log('chimney: '+night.length+' puffs over a lit house at 23:00 across '+zs.size+' heights, '
  +'none at 13:00 in temperate farmland, and smoking at midday in the snow')
+
+// --- THE HASH MUST SURVIVE A GRID ----------------------------------------------------------------
+//
+// This is the bug that took three goes. The first hash was an xor of two multiplications read with
+// `% 4`. A synthetic sample along x=5k, y=11k came out 100% lit; the real HOUSES read 37%, so I
+// called the sample pathological and moved on. Then the real CABINS came out 0 of 76 - because
+// unlike houses, cabins sit on a grid. The signal I dismissed was true.
+//
+// Adding the mixing multiply that every other hash in this codebase ends with changed nothing,
+// which is the instructive part: multiplication mixes bits UPWARD and can never carry information
+// down into the bottom two, and `% 4` reads exactly those. Reading from bit 13 instead fixes it.
+//
+// So the check now tries the layouts that broke it rather than trusting one sample of real data.
+{
+ const share=pts=>pts.filter(([x,y])=>lit(x,y)).length/pts.length
+ const line=[...Array(400)].map((_,k)=>[k*5,k*11])
+ const grid=[...Array(400)].map((_,k)=>[(k%20)*24,Math.floor(k/20)*24])
+ const coarse=[...Array(400)].map((_,k)=>[(k%20)*48,Math.floor(k/20)*48])
+ for(const [name,pts] of [['a straight line of houses',line],['a 24 m grid',grid],['a 48 m grid',coarse]]){
+  const sh=share(pts)
+  assert(sh>.12&&sh<.42,(100*sh).toFixed(0)+'% of houses on '+name+' have a fire lit. A hash read '
+   +'with % 4 takes the bottom two bits, which multiplication never mixes - anything laid out '
+   +'regularly then lands in one bucket. Read from a higher bit.')
+ }
+ // and cabins must be reachable at all: the cold branch was dead for a while because snow villages
+ // use `cabin` and the rule only knew `house`
+ const cold=run(13,[cabin(hx,hy)],3)
+ const s2={box(x,y,z,w,l,h,c){this.out.push(c)},person(){},line(){},text(){},out:[],hitNear:false,threats:[]}
+ eventArt(s2,{t:3,hour:13,seed:413,players:[{}],level:0,life:{}},
+  {x:0,y:0,i:0,j:0,id:'0,0',zone:'Snowcap Divide',items:[cabin(hx,hy)]},0,()=>0)
+ assert(s2.out.filter(c=>SMOKE.includes(c)).length>=3,'a CABIN in the snow is not smoking - snow '
+  +'villages place cabins and no houses at all, so a rule that only knows about houses never fires '
+  +'in the cold it was written for')
+ console.log('       the hash survives a line and two grids, and a cabin in the snow smokes')
+}

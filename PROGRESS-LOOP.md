@@ -4981,3 +4981,38 @@ One more for the pile: a full-width digit got into the source in an edit (`.２6
 `tools/parses.mjs` had it before anything else ran.
 
 125 checks pass.
+
+### Iteration 179 - the bug I dismissed as a bad test, which was real after all
+Went back to photograph the chimney smoke and ended up finding two faults, one of them a conclusion
+I had already published as safe.
+
+**First: the cold branch had never fired once.** The rule read `house` and `farmhouse`. A sweep of
+168 cold chunks found **76 cabins and no houses at all** - snow villages do not use the `house` type.
+The rule was right and pointed at the wrong noun, which is only visible if you go and ask what those
+places are actually made of rather than assuming the word you used is the word the world uses.
+
+**Second, and worse: the hash.** Last tick a synthetic sample along x=5k, y=11k came out 100% lit, I
+checked the real houses at 37%, and I wrote that "the hash is fine; the sample was pathological".
+Then the real cabins came out **0 of 76** - because unlike houses, cabins sit on a grid. The signal I
+had dismissed was true, and I had dismissed it in writing.
+
+Fixing it took two goes and the second is the instructive one:
+
+  - **Added the mixing multiply** that every other hash in this codebase ends with. **No change at
+    all** - still 0 of 76, still 100% on the line.
+  - Multiplication mixes bits **upward**. It can never carry information down into the bottom two
+    bits, and `% 4` reads exactly those. Measured across shifts: at `>>>0` both pathological layouts
+    give 100%; from `>>>8` upward they settle at 21-27%.
+
+Reading from bit 13: **100 of 394 dwellings (25%), cabins 13 of 76.** The quarter that was wanted all
+along.
+
+The check now tries the layouts that broke it - a straight line and two grids - rather than trusting
+one sample of real data, and insists a cabin in the snow smokes. Mutation-tested with the original
+hash: "100% of houses on a straight line have a fire lit".
+
+And the smoke was finally photographed: magenta for one frame, over a roof in the Old town at night.
+It renders. In its real grey it is subtle at night, which is correct, and the daylight case it was
+written for is the cold one - which is exactly the case that had never worked.
+
+125 checks pass.

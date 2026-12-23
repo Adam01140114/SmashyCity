@@ -99,6 +99,9 @@ export function divert(g,a,goal){
 // reindeer and cattle did not, purely because nobody had gone back to them; a list that the check
 // reads is how that stops being a thing anyone has to remember.
 // (Ducks are not here: they are on water, where there is nothing to drive.)
+// Everything somebody lives in, and might therefore have a fire lit in.
+export const DWELLINGS=new Set(['house','farmhouse','cabin'])
+
 export const GROUND_ANIMALS=['ewe','deer','camel','reindeer','cow']
 
 export function knocked(s,g,key,x,y,ground){
@@ -172,8 +175,24 @@ export function eventArt(s,g,b,n,G){
   const hour=g.hour??13, cold=/snow|ski|frozen|alpine|divide|glacier/i.test(b.zone||'')
   if(cold||hour>=17||hour<8){
    for(const o of b.items||[]){
-    if(o.type!=='house'&&o.type!=='farmhouse'||o.gone||o.wreck)continue
-    const key=(Math.round(o.x)*73856093^Math.round(o.y)*19349663)>>>0
+    // CABIN, not just house. The cold branch above was written for snow country and then never
+    // fired there once: a sweep of 168 cold chunks found 76 cabins and NO houses at all - snow
+    // villages do not use the `house` type. The rule was right and pointed at the wrong noun, which
+    // is only visible if you go and ask what those places are actually made of.
+    if(!DWELLINGS.has(o.type)||o.gone||o.wreck)continue
+    // %4 ON THE LOW BITS IS THE BUG, AND IT TOOK THREE GOES TO SEE IT.
+    //
+    // First version: an xor of two multiplications, then `% 4`. A test sample along x=5k, y=11k came
+    // out 100% lit and I put it down to a pathological sample - the real houses read 37%, so the
+    // hash "was fine". Then the real CABINS came out 0 of 76, because unlike the houses they sit on
+    // a grid. The signal I had dismissed was true.
+    //
+    // Second version: added the mixing multiply, which is what every other hash in this codebase
+    // ends with. No change at all - 0 of 76, and the collinear sample still 100%. Multiplication
+    // mixes bits UPWARD; it can never carry information down into the bottom two, and `% 4` reads
+    // exactly those. Measured across shifts: at >>>0 both pathological layouts give 100%, and from
+    // >>>8 upward they settle at 21-27%, which is the quarter that was wanted all along.
+    const key=(Math.imul(Math.round(o.x)*73856093^Math.round(o.y)*19349663,1597334677)>>>0)>>>13
     if(key%4)continue                                   // about one house in four has a fire lit
     const base=(o.g??G(g.seed,o.x,o.y))+o.h
     const phase=(key>>>8)%1000/1000
