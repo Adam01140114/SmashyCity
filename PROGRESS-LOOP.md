@@ -4360,3 +4360,37 @@ than 70). Mutation-tested three ways:
 
 Looked at it from above and from the chase camera at 46 mph: subtle at speed, legible up close, and
 the drain covers read properly. 118 checks pass.
+
+### Iteration 160 - Stage B finished: every ground type the world makes has something on it
+The plan's Stage B named three things after the streets: industrial ground, and "volcanic, candy,
+military - each has a ground type with nothing on it". Rather than work from that list, the world was
+asked what it is actually made of. Every value `surface()` returns, with how often it comes up over a
+3264 m square:
+
+    road 1959 · grass 1670 · stone 751 · water 660 · gravel 427 · sand 243 · snow 188 · mud 120
+    bridge 83 · ice 13 · lava 9 · ford 1 · dirt 1
+
+After the streets went in, exactly three were still bare: water, which should be, and **ice and
+lava**, which should not.
+
+**Industrial ground got its own character.** A freight yard, an airfield apron and a depot were
+getting the same marks as a high street, which is wrong - a yard is painted into bays, things are
+stacked on it, and it holds water where it settled. Stone and gravel inside an industrial zone now
+get bay markings in long straight lines, stacked pallets, crates left out, standing water, patched
+apron and oil. Roads keep street wear even inside a yard, because a road is a road.
+
+**Ice.** A frozen lake was flat white from shore to shore. It now has pressure cracks running across
+it in long lines, snow drifts where the wind left it, dark patches of thin ice and lumps of broken
+ice. Looked at: the cracks are the thing that reads.
+
+**Lava.** One flat orange. It is now mostly black crust - plates of cooled lava - with the heat
+showing through the cracks between them, and clinker standing proud. Looked at: it reads as cooling
+rather than as a colour.
+
+**The check asks the world, not a list.** `groundcover.mjs` now sweeps for every ground type the world
+produces and insists each one has something on it, with water the single stated exception. That is
+Stage B's own criterion - "a new ground type with no cover should fail the check rather than quietly
+ship bare" - and it holds for ground types nobody has written yet. Mutation-tested: take ice's cover
+away and it says "ice (as in Frozen lake)" by name.
+
+Looked at all three: freight yards from overhead, a frozen lake, and the lava fields. 118 checks pass.

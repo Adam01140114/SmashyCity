@@ -86,3 +86,39 @@ assert(less.length<grown.length*.65,'"reduce motion/detail" grows '+less.length+
 console.log('ground cover: '+grown.length+' pieces in a forest chunk, '+blades.size+' plant colours ('+colours.size+' in all), '
  +tall+' of them over half a metre · none on road or water · '+sand.length+' pieces of desert scrub · '
  +less.length+' on reduced detail')
+
+// --- EVERY GROUND TYPE THE WORLD PRODUCES, not just the ones somebody remembered ------------------
+//
+// The plan's Stage B asks for exactly this: "a new ground type with no cover should fail the check
+// rather than quietly ship bare". The world was swept for every value surface() returns, with how
+// often each one comes up:
+//
+//   road 1959 · grass 1670 · stone 751 · water 660 · gravel 427 · sand 243 · snow 188 · mud 120
+//   bridge 83 · ice 13 · lava 9 · ford 1 · dirt 1
+//
+// Water is meant to be bare - you cannot stand on it. Everything else has to have something, and ice
+// and lava were the last two that did not: a frozen lake was flat white shore to shore and lava was
+// one flat orange. This reads the list from the world rather than from a note, so a ground type added
+// later arrives here on its own.
+{
+ const found=new Map()
+ for(let i=-34;i<=34;i+=3)for(let j=-34;j<=34;j+=3){
+  for(const [dx,dy] of [[4,4],[24,24],[8,30],[40,12]]){
+   const x=i*B+dx,y=j*B+dy
+   let g2,z;try{w.stream(x,y,0);g2=w.surface(x,y);z=w.at(x,y)?.zone}catch(e){continue}
+   if(!g2)continue
+   if(!found.has(g2))found.set(g2,z||'')
+  }
+ }
+ assert(found.size>=8,'only '+found.size+' ground types found - the sweep is wrong, not the game')
+ const bare=[]
+ for(const [g2,z] of found){
+  if(g2==='water')continue                     // nothing stands on water, and nothing should
+  const marks=run({...grassy,zone:z},()=>g2)
+  if(!marks.length)bare.push(g2+(z?' (as in '+z+')':''))
+ }
+ assert(!bare.length,'these ground types are bare - whatever the world is made of, it has to have '
+  +'something on it:\n  '+bare.join('\n  '))
+ console.log('       every ground type has a near layer: '+[...found.keys()].filter(k=>k!=='water').join(', ')
+  +'  (water bare, as it should be)')
+}

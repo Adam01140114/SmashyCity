@@ -48,13 +48,34 @@ const PAINT='#d8d2b8'                                      // a worn-off patch o
 
 const HARD=new Set(['road','bridge','stone','gravel','ballast','concrete'])
 
+// Industrial ground - a freight yard, an airfield apron, a depot - is a large flat expanse that was
+// getting the same marks as a high street. It is not a street: it is painted into bays, things are
+// stacked on it, and it holds water where it has settled.
+const INDUSTRIAL=/freight|yard|airport|airfield|army|base|training|depot|industr|works|quarry|docks/i
+const BAY=['#c8b43c','#d8c850','#b8a434']                  // the yellow bay markings, faded unevenly
+const PALLET=['#9a7a4c','#8a6c42','#a8865a']
+const PUDDLE=['#3a4248','#333a40']
+const CRATE=['#7a6a52','#6a5c48','#8a7a60']
+
+// Ice and lava were the last two ground types in the world with nothing on them at all.
+const ICE_CRACK=['#bcd8e4','#a8c8d8','#cfe4ee']
+const ICE_SNOW=['#eef4f8','#e2ecf2']
+const ICE_THIN=['#5c7a88','#4e6c7a']
+const CRUST=['#2a2226','#201a1e','#332a2e']                 // cooled lava, which is nearly black
+const GLOW=['#ff7a28','#ff9c3c','#e85a18']
+
 function palette(ground,zone){
 // Density, which is the whole argument here. The first attempt used n:1, the same as open grass, and
 // the street came out BLOTCHY - about 190 placements in a 48 m chunk, half of them patches, which
 // reads as a rash rather than as worn tarmac. A real street has a handful of repairs and a drain or
 // two, so this is a tenth of the vegetation rate: roughly 22 things per chunk, of which about seven
 // are patches. Looked at before and after; the number came from the screenshot, not from taste.
- if(HARD.has(ground))return {hard:true,n:ground==='road'||ground==='bridge'?.12:.07}
+ if(ground==='ice')return {ice:true,n:.1}
+ if(ground==='lava')return {lava:true,n:.16}
+ if(HARD.has(ground)){
+  const yard=INDUSTRIAL.test(zone||'')&&ground!=='road'&&ground!=='bridge'
+  return {hard:true,yard,n:yard?.14:ground==='road'||ground==='bridge'?.12:.07}
+ }
  if(ground==='sand')return {blade:SAND_SCRUB,n:.5,flower:.04,fern:0,log:.1,rock:.5}
  if(ground==='snow')return {blade:SNOW_SCRUB,n:.35,flower:.02,fern:.1,log:.3,rock:.4}
  if(ground==='dirt'||ground==='mud')return {blade:DRY,n:.7,flower:.06,fern:.1,log:.4,rock:.5}
@@ -82,6 +103,55 @@ export function groundCover(m,b,G,B,surface,reduce){
   place(x,y)
   const pick=a=>a[(r()*a.length)|0]
   const roll=r()
+  if(pal.ice){
+   // A frozen lake was flat white from shore to shore. Pressure cracks run across it in long lines,
+   // snow drifts where the wind left it, and the thin dark patches are the ones worth avoiding.
+   if(roll<.4){
+    const a2=r()*Math.PI
+    for(let i=0;i<3;i++)m.box(Math.cos(a2)*(i-1)*1.3,Math.sin(a2)*(i-1)*1.3,0,.1,1.1+r()*1.4,.012,pick(ICE_CRACK))
+   }else if(roll<.72){
+    m.box(0,0,0,1.1+r()*2.2,.9+r()*1.8,.03,pick(ICE_SNOW))   // a drift, slightly proud of the ice
+   }else if(roll<.88){
+    m.box(0,0,0,.8+r()*1.6,.7+r()*1.4,.01,pick(ICE_THIN))    // thin ice, darker
+   }else{
+    m.box(0,0,0,.3+r()*.4,.28+r()*.4,.07,pick(ICE_SNOW))     // a lump of broken ice
+   }
+   continue
+  }
+  if(pal.lava){
+   // Lava was one flat orange. What it should be is mostly black crust with the heat showing
+   // through the cracks between the plates.
+   if(roll<.58){
+    m.box(0,0,0,1.2+r()*2.4,1+r()*2,.05,pick(CRUST))         // a cooled plate
+   }else if(roll<.86){
+    const a2=r()*Math.PI
+    for(const t of [-1,1])m.box(Math.cos(a2)*t*.7,Math.sin(a2)*t*.7,.01,.14,.8+r()*1.3,.02,pick(GLOW))
+   }else{
+    m.box(0,0,0,.26+r()*.4,.24+r()*.36,.12,pick(CRUST))      // a clinker standing proud
+   }
+   continue
+  }
+  if(pal.yard){
+   // A yard, not a street: painted bays, things stacked on the ground, and water where it settled.
+   if(roll<.26){
+    // bay markings, in a long straight line rather than scattered
+    const across=r()<.5
+    m.box(0,0,0,across?3.4+r()*2.2:.16,across?.16:3.4+r()*2.2,.012,pick(BAY))
+   }else if(roll<.44){
+    // a stack of pallets, low enough to be scenery rather than an obstacle
+    const n=1+((r()*3)|0)
+    for(let i=0;i<n;i++)m.box(0,0,i*.14,1.1,.9,.12,pick(PALLET))
+   }else if(roll<.56){
+    m.box(0,0,0,1.3+r()*2.4,1+r()*1.8,.01,pick(PUDDLE))      // standing water on a flat apron
+   }else if(roll<.68){
+    m.box(0,0,0,.7+r()*.5,.6+r()*.4,.5+r()*.4,pick(CRATE))   // a crate left out
+   }else if(roll<.8){
+    m.box(0,0,0,.9+r()*1.4,.8+r()*1.2,.015,pick(TARMAC))     // a patched apron
+   }else{
+    m.box(0,0,0,.4+r()*.9,1.1+r()*1.8,.012,pick(STAIN))      // oil, which a yard has plenty of
+   }
+   continue
+  }
   if(pal.hard){
    // how far this point is from the nearest kerb line: litter and leaves collect in the gutter, oil
    // runs down the middle of a lane, and a drain cover sits at the edge where one actually is
