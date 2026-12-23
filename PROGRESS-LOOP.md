@@ -5489,3 +5489,27 @@ seed, same spot, one flag. **When a new thing resembles an old thing, the only h
 turn it off.**
 
 Tree clean, nothing left patched, 130 checks pass.
+
+### Iteration 193 - the same change, in the third place that needed it
+Cathedral Woods still had four kinds after the last tick: 234 pines, 26 boulders, 16 flowers, 2 oaks.
+I had put the understory in two generators and assumed that covered the woods.
+
+**I stopped guessing which file and read the item's id.** Every item carries one - `4,18/n0`, with
+the chunk key `north413` - so the pine told me its own maker: `scenic.js`. That took one query where
+the previous two attempts had been a file each. **An id that encodes its origin is a debugging tool;
+it only helps if you remember to look at it.**
+
+Cathedral Woods: **four kinds to six**, sixty pieces of forest floor.
+
+**Two conditions came out, both of them guesses wearing caution's clothes:**
+- `forest>.25` in divide.js, on a branch only reached where a pine was about to go. "Is this wooded"
+  had been decided one line above; repeating it only meant Cathedral Woods sat outside the forest
+  ramp's x range and kept its two kinds while the valleys next door got five. **A condition that
+  repeats a decision already made is not caution, it is a second place to be wrong.**
+- `v<1630` in scenic.js. Measured with and without: no difference in any zone. Gone.
+
+**Pelican Bluffs is still 170 pines and almost nothing else** - its trees come from a fourth
+generator. Said plainly and left for a later tick rather than guessed at a fourth time; it clears
+the variety floor at 5 kinds, so nothing is failing, it is just thin.
+
+130 checks pass.

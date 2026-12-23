@@ -89,6 +89,23 @@ export function block(seed,i,j){
    continue
   }
   const red=v<1120+n%94&&Math.abs(d)<65
+  // A WOOD IS NOT ONLY TREES - the third generator that needed this, found by reading an item's id
+  // rather than guessing a fourth time. Cathedral Woods is built here, and held four kinds: 234
+  // pines, 26 boulders, 16 flowers and 2 oaks. The valleys next door went from two kinds to five
+  // when one tree in five became something off the forest floor; this is the same change, in the
+  // place that actually makes these chunks.
+  //
+  // No v limit. There was one, v<1630, and measuring with and without it showed no difference in
+  // any zone - so it was a guess dressed as caution, and it is gone. Pelican Bluffs is still 170
+  // pines and almost nothing else either way: its trees come from somewhere else again, and that
+  // is a fourth generator for another tick rather than a fourth guess in this one.
+  if(n%5===0){
+   const which=(n>>>6)%3
+   if(which===0)add('deadtree',u,v,.7,.7,4+n%6,'wood',n%4)
+   else if(which===1)add('woodpile',u,v,2.2,1.1,.9,'wood',n%4)
+   else add('shrub',u,v,1.6,1.5,1.1,null,n%4)
+   continue
+  }
   if(v>1380&&v<1630&&d< -60&&alder.shore(seed,u,v)<58){
    if(n%3)add('pine',u,v,1,1,10+n%19,'wood',n%5)
    else add('boulder',u,v,3,3,3+n%6,'stone',n%4)

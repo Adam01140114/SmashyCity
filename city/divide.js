@@ -152,7 +152,12 @@ export function block(seed,i,j){
    // So one in five of the trees that would have gone in becomes something else off the forest
    // floor. Keyed on the forest gate that is already here, not on zone names, so any wooded
    // stretch added later gets it without anyone remembering (rule: no-hard-coding).
-   const floor=n%5===0&&forest>.25
+   // No forest gate here. This branch is already only reached where a PINE was about to go, so
+   // "is this wooded" has been decided one line up - adding forest>.25 on top of it only meant
+   // that Cathedral Woods, which sits outside the forest ramp's x range, kept its two kinds while
+   // the valleys next door got five. A condition that repeats a decision already made is not
+   // caution, it is a second place to be wrong.
+   const floor=n%5===0
    if(floor){
     // A dead standing trunk, a fallen log, or a thicket - the three things actually under a
     // conifer canopy. Sized small so they read as understory and not as a second storey.
