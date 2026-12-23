@@ -3380,3 +3380,46 @@ the shader testing exactly as many slots as are filled, and a fade deep enough t
 Five mutations, all caught - including the original one-line bug.
 
 112 checks pass. In Redwood Hollow: the car plainly visible under the canopy.
+
+## Iteration 132 (Dec 23) - why a building's roof stayed solid while its walls faded
+Robert, with a screenshot of a helipad seen through see-through walls: "Why is the roof of the
+building not transparent here?"
+
+**I measured before touching anything, and the measurement killed my first explanation.** I had
+assumed the roof sat outside the box being faded. It does not: the renderer had already found the
+roof deck AND already had it inside a faded box - two occluders, one spanning 59.9-60.5 m, the deck
+at 60.5. The fade was being asked for. Something was refusing it.
+
+That something is one guard in the shader, with its reason written beside it:
+
+    if(uOccN>.5 && uLift<1.)      // the ground shares this shader and must never be holed under a building
+
+A building's **walls** are world items (uLift -0.4), so they fade. A **roof deck is a `span`**, drawn
+with the GROUND'S material (uLift 2.5) - so this guard skipped the fade for it outright. Walls
+see-through, roof solid, every time. The guard's reasoning is sound and still holds; its reach was
+too wide. **A roof sixty metres up is not the ground.**
+
+Ground-type surfaces now fade too, but only where they are ABOVE you. The road under your car never
+is; a deck over your head always is. Checked both ways: the helipad stipples through and you can see
+the helicopter underneath it, and standing on the ground beside that tower the only occluder box runs
+y 8.7-68.7 with the "above you" line at 15.3 - so road at y~0 **cannot** satisfy either arm. The
+stippled patch on the road in that screenshot is the building's shadow, not this.
+
+Two mutations caught: the roof excluded again, and the ground holed under the car.
+
+### Two things about running the checks, both my own mess
+- **I stacked three suite runs.** Each new one competed with the last, and one "took twenty minutes".
+- **Killing them left zombies.** `pkill -f suite.sh` kills the shell, not its node children: wildlife
+  .mjs was still grinding 21 minutes later and there were two kestrel.mjs. Every later run fought
+  them. Kill the children, not the runner.
+- And a diagnostic that lied: I timed each check with `timeout 60 ...` and got ten instant failures.
+  macOS has no `timeout`, so every one was `command not found`. I nearly reported a crisis that did
+  not exist. The thing that caught it was reading the actual error text instead of exit codes.
+
+**The real number, measured alone on a quiet machine: `wildlife.mjs` takes 283 s and `kestrel.mjs` 83.**
+The suite runs in parallel, so its floor is the slowest check - about five minutes. That is the honest
+cost and it is worth attacking: a suite people will not wait for is a suite that stops being run. Not
+yet known whether this session made wildlife slow (it exercises the animal path, where the knock-down
+call was added) or whether it always was. That is the next measurement, and it needs a quiet machine.
+
+112 checks pass.

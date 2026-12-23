@@ -168,10 +168,12 @@ export class Third{
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
      // to the world's things - the ground shares this shader and must never be holed under a building.
+     // A deck or a roof shares it too, though, and one of those over your head SHOULD be holed: that is
+     // the `vWorld.y>uFocus.y+1.` arm. Under you it is ground; above you it is a ceiling.
      // The four boxes are written out rather than walked with a loop: a loop index into a uniform array is a
      // constant-index-expression that GLSL ES 1.0 only barely allows, and drivers differ on it. Constant
      // indices work everywhere.
-     + '\n if(uOccN>.5&&uLift<1.){float bx=mod(floor(gl_FragCoord.x),2.),by=mod(floor(gl_FragCoord.y),2.);'
+     + '\n if(uOccN>.5&&(uLift<1.||vWorld.y>uFocus.y+1.)){float bx=mod(floor(gl_FragCoord.x),2.),by=mod(floor(gl_FragCoord.y),2.);'
      + 'float th=bx<.5?(by<.5?.25:.5):(by<.5?.75:1.);'
      + 'if(uOccK>th&&((uOccN>.5&&IN_OCC(uOccXZ[0],uOccY[0]))||(uOccN>1.5&&IN_OCC(uOccXZ[1],uOccY[1]))'
      + '||(uOccN>2.5&&IN_OCC(uOccXZ[2],uOccY[2]))||(uOccN>3.5&&IN_OCC(uOccXZ[3],uOccY[3]))'

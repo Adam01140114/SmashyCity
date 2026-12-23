@@ -54,6 +54,25 @@ const src=readFileSync(new URL('../city/third.js',import.meta.url),'utf8')
  assert(fade<1,'an occluder vanishes completely at '+fade+', so you cannot tell there is a tree there')
 }
 
+// 4. a ROOF over your head fades, while the ground under you never does.
+//    Robert, with a screenshot of a helipad: "Why is the roof of the building not transparent here?"
+//    The walls were fading and the roof was not. The walls are items; a roof deck is a `span`, drawn
+//    with the GROUND'S material - and the fade was skipped for that material outright, with a sound
+//    reason written beside it: the ground must never be holed under a building. But a roof sixty
+//    metres up is not the ground. Measured before touching it: the renderer had already found the
+//    deck and already had it inside a faded box (two occluders, box 59.9-60.5, deck at 60.5). It was
+//    being asked to fade, and this one guard was refusing.
+{
+ const guard=src.match(/if\(uOccN>\.5&&\(([^)]*\)?[^)]*)\)\{float bx=/)
+ assert(guard,'could not find the guard on the occluder fade')
+ assert(/uLift<1\./.test(guard[1]),'the world\u2019s own things no longer fade at all')
+ assert(/vWorld\.y>uFocus\.y/.test(guard[1]),'a deck or roof over your head still never fades, which '
+  +'is why a building\u2019s walls went see-through while its roof stayed solid')
+ // and it must stay keyed to being ABOVE you, or the ground under the car gets holed
+ assert(!/uLift<1\.\|\|true/.test(guard[1])&&/uFocus\.y\+[\d.]+/.test(guard[1]),
+  'ground-type surfaces fade regardless of where they are, so the road under you will be holed')
+}
+
 console.log('see-through: the scan gathers every box on the line to the camera (it used to stop at the '
  +'first), up to '+(src.match(/const OCCLUDERS=(\d+)/)[1])+' are faded, and each fades to '
  +(src.match(/OCC_FADE=([\d.]+)/)[1])+' - a ghost rather than a wall')
