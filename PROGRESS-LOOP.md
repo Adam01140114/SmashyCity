@@ -4679,3 +4679,30 @@ Mutation-tested both ways - take it away and the check reports the empty meadow 
 it to everywhere and it reports that upland has no more in it than farmland.
 
 122 checks pass.
+
+### Iteration 169 - high snow country, which was the barest ground in the game
+Snowcap Divide: 84% snow, **1.9 items in a whole chunk**, and snow had the thinnest near layer of any
+surface in the world - n of .35 against 1 for open grass.
+
+**And that was defensible, which is why it had survived.** What GROWS in snow is almost nothing, so a
+cover system built around things that grow correctly produced almost nothing. The reasoning was
+sound and the result was a white sheet with a road across it.
+
+What high ground actually has is **rock coming through the drift**, with snow lying on top of it, and
+**the snow itself carved into ridges by the wind**. Neither of those grows, so neither was there.
+Both are in now, along with dark rock scoured bare where the wind keeps the snow off, and the snow
+scrub that does grow went from .35 to .55.
+
+    high snow: 398 marks a chunk, 16 of them rock through the drift, 18 wind ridges
+
+Looked at it: a slope of snow-capped boulders with wind ridges sweeping across it between the laden
+pines, where it was flat white. Mutation-tested: take the rock away and the check says "high ground
+is rock with snow on it, not snow all the way down".
+
+**Worth keeping from this and the last tick**: the two emptiest kinds of place in the game were empty
+for two different, individually sensible reasons - the uplands because the furniture attaches to a
+chunk edge and their roads wander, the snowfields because the cover system grows things and nothing
+grows there. Neither was a bug. Both needed somebody to ask what that ground actually HAS on it
+rather than what the existing machinery was able to put there.
+
+122 checks pass.

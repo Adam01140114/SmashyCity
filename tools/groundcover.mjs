@@ -148,3 +148,24 @@ console.log('ground cover: '+grown.length+' pieces in a forest chunk, '+blades.s
  assert(onWild<70,onWild+' boulders in one chunk is a quarry, not a hillside')
  console.log('       open upland: '+onWild+' boulders and outcrops a chunk (farmland: '+onTame+')')
 }
+
+// --- AND HIGH SNOW COUNTRY, which was the barest of all ------------------------------------------
+//
+// Snowcap Divide is 84% snow with 1.9 items in a whole chunk, and snow had the thinnest near layer of
+// any surface (n .35, against 1 for open grass) - because what GROWS in snow is almost nothing, which
+// is true and still leaves a white sheet with a road across it. What high ground actually has is rock
+// coming through the drift and the snow itself carved into ridges by the wind. Neither grows, so
+// neither was there.
+{
+ const alp={...grassy,hills:true,zone:'Snowcap Divide'}
+ const marks=run(alp,()=>'snow')
+ assert(marks.length>40,'a whole chunk of high snow country has '+marks.length+' marks on it - that '
+  +'is the white sheet this fixes')
+ const rock=marks.filter(o=>/^#(7d7a82|6e6b74|8b8790|656069|5a5560)$/i.test(o.c)).length
+ const ridge=marks.filter(o=>/^#(eef4f8|e2ecf2)$/i.test(o.c)).length
+ assert(rock>3,'only '+rock+' pieces of rock come through the snow: high ground is rock with snow on '
+  +'it, not snow all the way down')
+ assert(ridge>3,'only '+ridge+' wind ridges in a snowfield - close up it is a flat white plane again')
+ console.log('       high snow: '+marks.length+' marks a chunk, '+rock+' of them rock through the drift, '
+  +ridge+' wind ridges')
+}

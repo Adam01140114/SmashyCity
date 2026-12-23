@@ -77,7 +77,7 @@ function palette(ground,zone){
   return {hard:true,yard,n:yard?.14:ground==='road'||ground==='bridge'?.12:.07}
  }
  if(ground==='sand')return {blade:SAND_SCRUB,n:.5,flower:.04,fern:0,log:.1,rock:.5}
- if(ground==='snow')return {blade:SNOW_SCRUB,n:.35,flower:.02,fern:.1,log:.3,rock:.4}
+ if(ground==='snow')return {blade:SNOW_SCRUB,n:.55,flower:.02,fern:.1,log:.3,rock:.4}
  if(ground==='dirt'||ground==='mud')return {blade:DRY,n:.7,flower:.06,fern:.1,log:.4,rock:.5}
  if(ground!=='grass')return null
  const wood=/forest|wood|pines|cedar|redwood|cypress|hollow/i.test(zone||'')
@@ -122,6 +122,32 @@ export function groundCover(m,b,G,B,surface,reduce){
   place(x,y)
   const pick=a=>a[(r()*a.length)|0]
   const roll=r()
+  // HIGH SNOW COUNTRY. Snowcap Divide is 84% snow with 1.9 items in a whole chunk, and snow has the
+  // thinnest near layer of any surface in the game (n .35, against 1 for open grass) - because what
+  // grows in snow is almost nothing, which is true and still leaves a white sheet with a road on it.
+  // What high ground actually has is ROCK coming through the snow, and the snow itself carved into
+  // ridges by wind. Neither of them grows, so neither was there.
+  if(wild&&g==='snow'){
+   if(roll<.09){
+    // a boulder standing out of the drift, snow lying on its top
+    const w2=.9+r()*1.9, l2=w2*(.7+r()*.6), h2=w2*(.55+r()*.5)
+    m.box(0,0,0,w2,l2,h2,pick(BOULDER))
+    m.box(0,0,h2,w2*.8,l2*.8,.12+r()*.1,'#f4f8fb')
+    continue
+   }
+   if(roll<.2){
+    // a wind ridge: snow scoured into a long low bank, which is what a snowfield looks like close up
+    const l3=2.6+r()*4.2, a2=r()*Math.PI
+    m.box(Math.cos(a2)*.2,Math.sin(a2)*.2,0,.7+r()*1.1,l3,.18+r()*.26,'#eef4f8')
+    m.box(0,0,0,.5+r()*.8,l3*.7,.1+r()*.16,'#e2ecf2')
+    continue
+   }
+   if(roll<.26){
+    // dark rock scoured bare where the wind keeps the snow off it
+    m.box(0,0,0,1+r()*2.2,.9+r()*1.8,.07,'#5a5560')
+    continue
+   }
+  }
   // a boulder field in open upland: big enough to read from the road, and lichened on top
   if(wild&&!wood&&g==='grass'&&roll<.055){
    const w2=1.1+r()*2.1, l2=w2*(.7+r()*.6), h2=w2*(.5+r()*.5)
