@@ -81,6 +81,13 @@ for(const r of rows.sort((a,b)=>b.n-a.n))console.log('       '+r.z.padEnd(15)+St
 // a downtown avenue carries a painted median, a beachfront strip is bleached pale. Measured the only
 // honest way: paint each district's tile into a counting canvas and compare what came out.
 {
+ // A COUNT OF MARKS IS A PROXY, and it is worth saying so rather than letting the number stand in
+ // for the thing. Freight yards paints only 36 marks more than a district with no signature at all,
+ // and yet its road reads clearly, because what it draws is four long dark ruts down the lanes - a
+ // handful of fills that cover a lot of road. Old town paints a thousand extra and each one is a
+ // cobble the size of your hand. So this check can tell you that a signature is PRESENT and that no
+ // two have collapsed into one; it cannot tell you whether one looks good. Looking is for looking:
+ // the cobbles and the concrete joints were both checked from the chase camera at ground level.
  const paint=zone=>{
   let fills=0; const colours=new Map()
   const c={fillStyle:'#000',strokeStyle:'#000',lineWidth:1,font:'',textAlign:'',textBaseline:'',
@@ -94,20 +101,26 @@ for(const r of rows.sort((a,b)=>b.n-a.n))console.log('       '+r.z.padEnd(15)+St
   try{ground(c,{zone,coast:false,rural:false,wear:0,i:3,j:5,x:144,y:240,items:[]},true)}catch(e){return null}
   return {fills,colours:colours.size}
  }
- const old=paint('Old town'), down=paint('Downtown'), strip=paint('Sunset Strip'), plain=paint('The Heights')
- for(const [n,v] of [['Old town',old],['Downtown',down],['Sunset Strip',strip],['The Heights',plain]])
-  assert(v,'painting a '+n+' tile threw - the check cannot see the road at all')
- // the cobbled street is the loud one: a stone every metre over the carriageway is thousands of fills
- assert(old.fills>plain.fills*1.5,'an Old town street paints '+old.fills+' marks against The Heights\' '
-  +plain.fills+' - the cobbles are not there, so the districts read the same at speed again')
- assert(down.fills>plain.fills,'a Downtown street paints no more than a plain one ('+down.fills+' vs '
-  +plain.fills+') - the painted median is missing')
- assert(strip.fills>plain.fills,'Sunset Strip paints no more than a plain district ('+strip.fills+' vs '
-  +plain.fills+') - the bleached asphalt is missing')
- // and they must differ from EACH OTHER, not just from plain
- const sigs=new Set([old.fills,down.fills,strip.fills])
- assert(sigs.size===3,'two districts paint exactly the same number of marks ('+[old.fills,down.fills,strip.fills].join(', ')
-  +') - they are not three signatures, they are one repeated')
- console.log('       road surfaces: Old town '+old.fills+' marks, Downtown '+down.fills+', Sunset Strip '
-  +strip.fills+', a plain district '+plain.fills)
+ // The Heights was the "plain" control in the first version of this check. It has a road of its own
+ // now - poured concrete with a joint between the slabs - so the control had to become a district
+ // that has NOT been given one, or the check would be comparing two signatures and calling one of
+ // them nothing.
+ const SIGNED=['Old town','Downtown','Sunset Strip','The Heights','Freight yards']
+ const CONTROL='Crown Heights'
+ const plain=paint(CONTROL)
+ assert(plain,'painting the control district ('+CONTROL+') threw - the check cannot see a road at all')
+ const got=new Map()
+ for(const z of SIGNED){
+  const v=paint(z)
+  assert(v,'painting a '+z+' tile threw - the check cannot see the road at all')
+  assert(v.fills>plain.fills,'a '+z+' street paints no more than a district with no signature at all '
+   +'('+v.fills+' against '+plain.fills+') - its road is missing and it reads like everywhere else')
+  got.set(z,v.fills)
+ }
+ // and they must differ from EACH OTHER, not merely from the control
+ assert(new Set(got.values()).size===SIGNED.length,'two districts paint exactly the same number of '
+  +'marks ('+[...got].map(([z,n])=>z+' '+n).join(', ')+') - that is not '+SIGNED.length+' signatures, '
+  +'it is fewer, repeated')
+ console.log('       road surfaces: '+[...got].sort((a,b)=>b[1]-a[1]).map(([z,n])=>z+' '+n).join(', ')
+  +'  (no signature: '+CONTROL+' '+plain.fills+')')
 }

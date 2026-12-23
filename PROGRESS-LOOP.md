@@ -4546,3 +4546,35 @@ The width baseline from last tick is still there and still bounded, with its not
 fails, the geometric half of Stage D has happened.
 
 121 checks pass.
+
+### Iteration 165 - all five districts, and the promised look from the driver's seat
+**Verified what I said I would.** Last tick's cobbles were only ever seen from above, and the whole
+claim is that a district reads AT SPEED, so they were checked from the chase camera at ground level:
+the old town road carries a visible stone texture where every other street in the game is smooth.
+Subtle rather than shouty, which is the right side to be on.
+
+**The last two districts got roads of their own.**
+  - **The Heights: poured concrete.** A hill road is poured, not laid, because asphalt creeps
+    downhill - and concrete comes in slabs with a joint between each one. Those transverse lines
+    going by are most of what a concrete road looks like from a car. Looked at it: they read clearly
+    from the driver's seat, near and far.
+  - **Freight yards: worn lanes.** Four dark ruts where every lorry has run, and the oil between them
+    thicker than anywhere else in the city.
+
+    Old town 2112 marks · Downtown 1132 · The Heights 1096 · Sunset Strip 1090 · Freight yards 1040
+    (a district with no signature: 1004)
+
+**The control had to move, which is worth noticing.** The Heights was the "plain" district the first
+version of this check compared everything against. It has a road of its own now, so leaving it as the
+control would have meant comparing two signatures and calling one of them nothing. The control is a
+district that has NOT been given one.
+
+**And the number is a proxy, which is now said in the file.** Freight yards paints only 36 marks more
+than the control and yet its road reads clearly, because four long ruts cover a lot of ground with
+very few fills; the old town paints a thousand more and each is a cobble the size of your hand. The
+check can say a signature is PRESENT and that no two have collapsed into one. It cannot say whether
+one looks good - that is what looking is for, and two of the five have now been looked at from the
+car. Downtown's median, Sunset Strip's bleaching and the freight ruts have not, and that is stated
+rather than implied.
+
+121 checks pass.

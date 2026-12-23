@@ -320,7 +320,7 @@ export function ground(c,lot,detail){
  // driving on, which is painted right here and knows its zone. An old town is cobbled, a downtown
  // avenue is newer and darker with a painted median, a beachfront strip is bleached pale by the sun.
  // That is a road signature you read at speed, which is what the plan is actually asking for.
- if(detail&&(z==='Old town'||z==='Downtown'||z==='Sunset Strip')){
+ if(detail&&(z==='Old town'||z==='Downtown'||z==='Sunset Strip'||z==='The Heights'||z==='Freight yards')){
   const E=6.47, F=48-E
   // the carriageway is the frame outside the kerb line: everything with u<E or u>48-E
   const onRoad=(x,y)=>x<E||x>F||y<E||y>F
@@ -341,12 +341,39 @@ export function ground(c,lot,detail){
     rect(0,v-.5,48,.1,'#e8c24a');rect(0,v+.4,48,.1,'#e8c24a')
     for(let k=0;k<48;k+=1.6)rect(k,v-.4,.7,.8,'#e8c24a55')
    }
-  }else{
-   // Sunset Strip: sun-bleached asphalt, paler and patchier than the rest of the city.
+  }else if(z==='Sunset Strip'){
+   // Sun-bleached asphalt, paler and patchier than the rest of the city.
    for(let k=0;k<180;k++){
     const x=cr()*48,y=cr()*48
     if(!onRoad(x,y))continue
     rect(x,y,.9+cr()*2.4,.8+cr()*2,'#6e6a6a22')
+   }
+  }else if(z==='The Heights'){
+   // A hill road is poured concrete, not laid asphalt, because asphalt creeps downhill. Concrete
+   // comes in slabs with a joint between each one, and those transverse lines going by are most of
+   // what a concrete road looks like from a car.
+   for(let k=0;k<48;k+=3.2){
+    for(const v of [0,48-E]){
+     if(v===0){rect(0,k,E,.09,'#2f2f35');rect(k,0,.09,E,'#2f2f35')}
+     else{rect(F,k,E,.09,'#2f2f35');rect(k,F,.09,E,'#2f2f35')}
+    }
+   }
+   // and the concrete itself is paler than the city's asphalt
+   for(let k=0;k<70;k++){
+    const x=cr()*48,y=cr()*48
+    if(!onRoad(x,y))continue
+    rect(x,y,1.2+cr()*2.6,1+cr()*2.2,'#8a8a9018')
+   }
+  }else{
+   // Freight yards: the lanes are worn where every lorry has run, two dark ruts down each
+   // carriageway, and the oil between them is thicker than anywhere else in the city.
+   for(const v of [E*.28,E*.72,48-E*.72,48-E*.28]){
+    rect(v-.42,0,.84,48,'#2c2c3144');rect(0,v-.42,48,.84,'#2c2c3144')
+   }
+   for(let k=0;k<60;k++){
+    const x=cr()*48,y=cr()*48
+    if(!onRoad(x,y))continue
+    rect(x,y,.6+cr()*1.5,1.4+cr()*3,'#26262a44')
    }
   }
  }
