@@ -4928,3 +4928,27 @@ the first time this session they have been able to.
 **Written into the docs** rather than only into this log, under "how to look at a change": pin the
 seed, pin the clock with `d.clock('night')`, teleport to a fixed coordinate, and the two shots are
 then of the same place.
+
+### Iteration 177 - re-checking a judgement that was made on bad evidence
+With the seed pin in hand, the first thing worth doing was not new work but **going back over a
+decision that had been made badly**.
+
+Iteration 159 tuned the street near-layer by eye: a screenshot at the vegetation density called
+"blotchy", the number cut to a tenth, a second screenshot called better. Those two screenshots were
+**of two different cities**, because the world reseeds on every load. The number that is in the game
+today was chosen by comparing two unrelated streets.
+
+Redone properly - `?seed=413`, the same Downtown corner at (-2597, 1400), the same hour, the two
+densities:
+
+- **n=1**: visibly mottled. Distinct dark rectangles scattered across the tarmac, reading as spots
+  rather than as wear - exactly what the original note claimed.
+- **n=.12**: clean, with the lane paint and the median carrying the road and the marks sitting under
+  them.
+
+**The judgement was right.** That is worth saying plainly, and so is the fact that it was right by
+luck rather than by method: the evidence it rested on could not have supported it either way. A
+conclusion that happens to be correct from an invalid comparison is still a conclusion you did not
+earn, and the next one might not land the same way.
+
+Nothing changed in the game this tick. The number stands, and now it stands on something.
