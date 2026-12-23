@@ -3728,3 +3728,42 @@ step was to read the function to its end.
 
 Next: decide between cutting passes where grid roads cross the Divide, or grading those crossings -
 in `divideHeight`, which is where the height is actually decided.
+
+### Iteration 141 - CORRECTION: the headline number was wrong, and so was the culprit
+**Retracting two iterations of my own reporting.** I said "643 road stretches steeper than 18%, worst
+a 930% grade", twice, and then "it is the Snowcap Divide". Both are wrong.
+
+Before touching `divideHeight` I checked one last thing - whether a road is actually THERE:
+
+    (1632, 0)  surface = grass
+    (1632, 8)  surface = grass
+    (1632,16)  surface = grass
+    (1632,24)  surface = grass
+
+**Grass.** No road at all. My sweep walked every chunk edge assuming a road on each, and inside the
+Divide - and other special regions - there is none. I was measuring mountainsides and calling them
+roads. A mountain being steep is not a defect; it is a mountain.
+
+Re-measured with `world.surface()` gating every sample:
+
+| | before (wrong) | properly measured |
+|---|---|---|
+| road points | assumed | **80,110 real ones** |
+| steeper than 18% | 643 | **1000** |
+| worst | 930% "Twin Forks" | **526% in Canyon** |
+
+So **the defect is real** - 1000 stretches, 1.2% of all road, and 526% is still a 5:1 wall - but it
+lives in the canyon, not the Divide, and the number was larger than I said, not smaller. Everything I
+wrote about `divideHeight` being the cause stands retracted; the Divide branch is simply where the
+*terrain* at my bogus sample points came from.
+
+**This is the sixth instrument error in one day, and the worst, because it propagated.** The others
+were caught within a tick. This one survived three iterations, shaped five hypotheses, and got
+reported to Robert twice as fact. The one question that killed it - "is there actually a road here?" -
+is the first thing I should have asked of a tool whose entire job is to measure roads.
+
+**The rule, stated so the next agent does not rediscover it**: an instrument that *assumes* where its
+subject is will confidently measure something else. Gate on the thing itself - ask the world what is
+at that point - never on where you believe it should be.
+
+Next, now aimed correctly: the canyon's road grades, in canyon.js.
