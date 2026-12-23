@@ -4706,3 +4706,37 @@ grows there. Neither was a bug. Both needed somebody to ask what that ground act
 rather than what the existing machinery was able to put there.
 
 122 checks pass.
+
+### Iteration 170 - re-measured, and the picture had reversed
+Said last tick that I would re-measure rather than assume the last two ticks worked. Did, and the
+first thing the measurement did was correct the metric: **ground cover is not items.** It is drawn
+into the chunk's mesh, so items-per-chunk - the number that started this whole thread - could not
+have moved at all. Measuring it again would have shown nothing and proved nothing.
+
+Marks per chunk against items per chunk, which is the pair that matters:
+
+    Cathedral Woods  954 marks   6.3 items        Downtown       338   22.1
+    Fernwood         951         4.6              Old town       304   31.0
+    Glasswater Falls 881         5.3              Bluewater Bay  164   36.2
+    Heron Summit     873         7.0              Freight yards   81   32.3
+
+**The picture reversed.** The districts that were thinnest in items are now the richest in ground,
+and the districts richest in items are the thinnest in ground. That was not planned - two ticks of
+work aimed at the empty places happened to land as the complement of what the cities already had -
+but it is the right shape: a city carries its interest in things standing on tarmac, a hillside in
+what is drawn across the ground, and both read as full from a car.
+
+**And the two thinnest places left are thin for a correct reason**, which the numbers say rather than
+me: The Sound is **94% water** and Lake is **69%**. Nothing stands on water. Freight yards is low on
+ground marks for the same kind of reason - 94% of it is hard surface - and carries 32 items instead.
+
+So `tools/emptiness.mjs` now holds the rule the whole thread was really about: **no place may be poor
+in both** - nothing drawn into its ground AND nothing standing on it - with "mostly water" the one
+exception, decided by measuring how wet a zone is rather than by naming it. It also insists the two
+layers keep telling you different things: the zone richest in ground must not also be the one richest
+in furniture, or they have collapsed into one measurement.
+
+Mutation-tested by taking the cover away from grass: it reports "Breakwater: 12 marks and 2.1 items a
+chunk, and only 41% of it is water".
+
+123 checks pass.
