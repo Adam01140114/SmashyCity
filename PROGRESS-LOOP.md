@@ -5570,3 +5570,36 @@ autumn forest floors were all snow-capped in high summer. Snow now needs saying 
 snow villages set it: **47 snow-capped, 296 tarped.**
 
 130 checks pass.
+
+### Iteration 196 - checking the rest of the claim, then leaf litter
+**First, I went back over the other claims the wrong diagnosis might have infected.** "Props are
+cached, so nothing in this path animates" - the reason the flag's cloth, the chimney smoke and the
+street steam all live in `eventArt` - turned out to be **true, but true for a different reason than
+the one I had in mind.** `third.js` keeps one mesh per chunk and rebuilds it only when the chunk's
+version changes. So:
+
+- **Appearance that depends on WHERE a thing is: works.** The render loop passes the real item, so
+  `o.x` and `o.y` inside `prop()` are real. A position hash fires normally.
+- **Appearance that depends on WHEN: does not.** The mesh is not rebuilt per frame.
+
+That is now stated exactly in `AUDIT.md` and at the flag, with an explicit warning not to reason
+about static items from `looseGeo`, which is for debris only. **A vague rule is what produced the
+error; the fix is a precise one, not a more careful reading of the vague one.**
+
+**Then the content.** Leaf litter under every tree: flat patches of fallen needles, spread wider
+than the bushes and lying on the ground rather than standing on it. A forest floor is mostly litter
+and the bushes are the exception. Being flat they read from above, where anything upright at that
+radius would be hidden under the canopy - the exact trap that hid the undergrowth for three
+iterations, now used deliberately. **One edit in groundcover.js, and it reaches every tree in the
+game** regardless of which of the four generators grew it.
+
+**And a name collision caught by running it:** I declared `const LITTER` forty lines below an
+existing `const LITTER` - street litter, paper and card and a cup. The file would not load, which is
+the cheap version of this mistake. The expensive version is a name that collides silently, which is
+why `isOptions` is in this project's list of traps that each cost a session.
+
+Checks that read wildflowers and road shoulders first: both already vary - four flower colours, and
+gravel roads already draw a wider edging stroke. **Eight guesses disproved by measurement this
+session; the ones that survive are the ones I measured before believing.**
+
+130 checks pass.

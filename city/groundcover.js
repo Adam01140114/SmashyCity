@@ -106,6 +106,11 @@ function palette(ground,zone){
 const BOULDER=['#7d7a82','#6e6b74','#8b8790','#656069']
 const LICHEN=['#8a9a72','#9aa884']
 // The undergrowth greens, a little darker and bluer than open grass so a ring reads as shade.
+// Fallen needles and leaves: duller and browner than any living green, so it never reads as a
+// plant drawn too flat. NOT called LITTER - that name is taken, forty lines up, by street litter
+// (paper, card, a cup). The file would not even load with two of them, which is the cheap version
+// of this mistake; the expensive version is a name that collides silently.
+const LEAFFALL=['#5d5438','#6b5f3c','#4f4a31','#6f6442','#58502f']
 export const BUSH=['#3c7049','#45804d','#599444','#4a7a52','#6a9f4a']
 export const wildChunk=b=>!!(b&&(b.hills||b.north||b.valley||b.pass!=null||b.bw||b.landmark))
 
@@ -325,6 +330,19 @@ export function groundCover(m,b,G,B,surface,reduce){
    // Only on ground that would grow something. A bush on tarmac or sand is worse than no bush.
    const pal=palette(g,zone)
    if(!pal||pal.n<.3)continue
+   place(x,y)
+   // LITTER FIRST, then the bush. Flat patches of fallen needles and leaves, spread wider than the
+   // bushes and lying on the ground rather than standing on it. A forest floor is mostly litter;
+   // the bushes are the exception. Being flat, these read from above where anything upright at
+   // this radius would be hidden under the canopy, and they cost one box each.
+   const lit=LEAFFALL[(seed+k*3)%LEAFFALL.length]
+   for(let q=0;q<2;q++){
+    const a2=a+(q?1.9:-1.4), r2=R*(q?1.34:.72)
+    const lx=o.x+Math.cos(a2)*r2, ly=o.y+Math.sin(a2)*r2
+    if(!palette(surface(lx,ly),zone))continue
+    place(lx,ly)
+    m.box(0,0,.02,1.5+((seed>>>q)&3)*.4,1.3+((seed>>>(q+4))&3)*.35,.05,lit)
+   }
    place(x,y)
    const tall=.42+((seed>>>(k+2))&3)*.14
    m.box(0,0,0,.62,.58,tall,BUSH[(seed+k)%BUSH.length])
