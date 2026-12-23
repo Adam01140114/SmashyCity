@@ -5166,3 +5166,26 @@ however you like; anything in metres goes through `mix()`).
 - Measure before changing, and check the instrument before believing it.
 - Look at the real thing - but reach for the magenta frame first when it is small.
 - Count how often a thing appears before spending a tick improving it.
+
+### Iteration 185 - the flags get an audience, and I stop being over-cautious
+Two ticks were spent holding because the context was nearly full. That was over-cautious and
+contrary to how this harness works: it summarises and carries on, so work does not need wrapping up
+early. The holds were honest but they were not free, and the right call was to get on with it.
+
+**So: the flag work got an audience.** It rippled correctly and almost nobody would ever have seen
+it - 10 flags in 3721 chunks, one every 372.
+
+Counting where those ten were explained itself: `policehq` and `school` already added one, and they
+are exactly the 5 and 3 the earlier sweep found. **A fire station and a hospital both fly a flag in
+real life and neither did here**, so they do now. That doubled it to 24, one every 155.
+
+Then the lever that mattered: the **skyscraper is the commonest landmark in the game** - 141 in the
+same sweep, against 10 hospitals and 4 fire stations. A third of them now fly one in the plaza. A
+third rather than all, because a flag on every single office block is a parade rather than a city.
+
+    10 flags, one every 372 chunks  ->  77 flags, one every 48
+
+The ripple was always right. It is just now something you will pass roughly every two kilometres
+instead of every eighteen.
+
+125 checks pass.

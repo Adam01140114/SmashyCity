@@ -666,13 +666,20 @@ function make(seed,i,j){
    for(let k=0;k<4;k++)add('umbrella',12+3*k,34)
    park('moto',29,12)
   }else if(lm==='policehq'){add('policehq',24,30);park('patrol',13,14,0);park('patrol',19,14,0);add('flag',37,13)}
-  else if(lm==='firehall'){add('firehall',24,30);park('truck',16,14,0)}
-  else if(lm==='hospital'){add('hospital',24,30);for(const u of [14,24,34])add('repair',u,13.5);park('van',36,17,0)}
+  // A fire station and a hospital both fly a flag, and until now only the police station and the
+  // school did - which is why a sweep found 10 flags in 3721 chunks, one every 372. The cloth
+  // ripples now (happenings.js), so it is worth being somewhere you will actually pass.
+  else if(lm==='firehall'){add('firehall',24,30);park('truck',16,14,0);add('flag',37,13)}
+  else if(lm==='hospital'){add('hospital',24,30);for(const u of [14,24,34])add('repair',u,13.5);park('van',36,17,0);add('flag',38,14)}
   else if(lm==='school'){add('school',24,30);park('van',14,14,0);add('flag',37,13)}
   else if(lm==='gas'){add('canopy',20,18);for(const u of [15,20,25])add('pump',u,18);add('mart',33,32);add('pricesign',37,12)}
   else if(lm==='construction'){add('crane',35,14);add('scaffold',20,30);add('girders',36,33);add('ramp',29,15);for(let k=0;k<3;k++)add('cone',10+k*1.6,22)}
   else if(lm==='parkade')add('parkade',24,24)
-  else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));o.h=44+mix(seed,i,j)%13*4;items.push(...roofOf(seed,o))}
+  else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));o.h=44+mix(seed,i,j)%13*4;items.push(...roofOf(seed,o))
+   // A third of the towers fly one in the plaza. A third rather than all of them: a flag on every
+   // single office block is a parade, and the skyscraper is the commonest landmark in the game
+   // (141 of them in a 3721-chunk sweep) so all of them would be a flag every 26 chunks.
+   if(mix(seed^0xf1a9,i,j)%3===0)add('flag',38,12)}
   else for(let k=0;k<2;k++)for(let m=0;m<2;m++){
    // Where the street-facing 2x2 stands is worked out from the street section (terrain.js) instead of
    // being typed in, so widening the footway moves the BUILDINGS back rather than the pavement being
