@@ -90,8 +90,10 @@ export function ride(a,h,land){
  if(j.rollDir){
   j.elapsed+=h
   const t=Math.min(1,j.elapsed/j.duration)
-  a.roll=j.rollDir*Math.PI*2*t*t*(3-2*t)
+  a.roll=j.rollDir*Math.PI*2*(j.turns??1)*t*t*(3-2*t)
   j.rolled=t===1
+  // a roll that does not come back to upright puts the car on its roof when it lands
+  if(j.rolled&&(j.turns??1)%1!==0)a.flip=Math.max(a.flip||0,1.6)
  }
 }
 export function gearbox(g,p,h){

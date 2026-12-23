@@ -3189,3 +3189,36 @@ for the text, so the release condition itself is inspected.
 Seven mutations, all caught, two of them only after the check was tightened.
 
 107 checks pass. In the game: built on the first attempt, three cars, 8.3 m across, 60 m ahead.
+
+## Iteration 127 (Dec 23) - mines: three you can take, and a flip that lands right
+Robert: "make it so that when you drive over a mine, your car can sometimes flip in the air but it
+almost always lands back on its wheels. a car with full healht can survive 3 mines".
+
+**The damage was arithmetic he could feel without being able to see it.** Every explosion in the game
+took 60 off a car at its centre - and a mine is the one explosion you are *guaranteed* to be at the
+dead centre of, because you drove over it, so the distance falloff that softens every other blast does
+nothing for you. A mine took exactly half your car and two of them killed you. `boom()` takes its
+damage as an argument now, so each kind of explosion says what it does instead of all of them sharing
+one number, and a mine says 31. Three leave you on **7 health**; four do not leave you. Verified
+against the live game by firing the real call four times: 100, 69, 38, 7, 0.
+
+**The flip turned out to be free**, which was the nice part. The game already knew how to roll a car
+and land it right: a COMMITTED roll (`dynamics.js ride`) turns a whole 2*PI over a set time, so
+wherever it starts it finishes upright. "Almost always lands back on its wheels" is not luck and not a
+righting force - **it is a roll that is a whole number of turns.** A mine throws the car into one
+about a third of the time, and one flip in nine is given a half-turn instead, which comes down on the
+roof. That is the "almost", and it is the only part of this that needed new code: `turns` on the roll,
+and the car knowing it has landed wrong.
+
+`tools/mines.mjs` reads the blast formula out of air.js rather than repeating it, so changing the
+formula breaks the check instead of sliding past it; it refuses a fixed per-blast number outright. The
+roll assertions RUN `ride` rather than reading it - a whole turn must end within a thousandth of a
+radian of upright and must not flip the car, and a half-turn must do neither. Seven mutations, all
+caught, including the two that matter most: a mine back at 60, and every flip being a whole turn so
+that "almost always" quietly means "always".
+
+Also fixed on the way: `tools/landing.mjs` matched the mine's blast scale with a regex that assumed
+`boom()` ended there, and broke the moment it took another argument. Its bar is untouched; it just
+stops assuming the argument is last.
+
+108 checks pass.

@@ -145,7 +145,10 @@ function fall(g,a,h){
 }
 // a big explosion: a fireball and a shock ring (scene.js / third.js draw o.boom), fire and smoke, the screen shakes;
 // it dents and shoves cars near it and knocks anyone on foot flat
-export function boom(g,x,y,z=0,big=1){
+// `hurt` is what this blast takes off a car at its centre. It used to be 60 for everything, which is
+// why a mine - which you drive straight over, so the distance falloff never helps you - took two to
+// kill a car with full health. Each kind of explosion states its own now (chaos.js MINE_HURT).
+export function boom(g,x,y,z=0,big=1,hurt=60){
  // AN EXPLOSION, PROPERLY. Robert: "right now its just like some cheap orangle circle effect, i want
  // real detailed explosisons". It was two spheres - a yellow core inside an orange glow - growing and
  // fading together, which is exactly one orange circle however big you make it.
@@ -208,7 +211,7 @@ export function boom(g,x,y,z=0,big=1){
  for(const a of g.cars){
   if(a.who==='air'||a.who==='ufo')continue
   const d=Math.hypot(a.x-x,a.y-y);if(d>R||Math.abs((a.z||0)-z)>6)continue
-  const k=1-d/R;a.hp=Math.max(0,a.hp-k*60);a.hit=.3;a.vx+=(a.x-x)/(d||1)*k*12;a.vy+=(a.y-y)/(d||1)*k*12
+  const k=1-d/R;a.hp=Math.max(0,a.hp-k*hurt);a.hit=.3;a.vx+=(a.x-x)/(d||1)*k*12;a.vy+=(a.y-y)/(d||1)*k*12
  }
  for(const q of g.players){
   const w=q.walker;if(!w||q.out||w.downed||w.inv>0)continue

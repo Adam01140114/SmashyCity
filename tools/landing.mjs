@@ -85,7 +85,7 @@ if(!puffs.length)fail('the fireball has no cubes at all')
 const r=Math.max(...puffs.map(m=>+m[1])),dur=Math.max(...puffs.map(m=>+m[2]))
 if(!(r>=8))fail('the fastest cubes leave at only '+r+' m/s at scale 1 - the fireball would barely spread')
 if(!(dur>=1.4))fail('every cube is gone within '+dur+'s')
-const mine=+(readFileSync('city/chaos.js','utf8').match(/boom\(g,m\.x,m\.y,0,([\d.]+)\)/)||[])[1]
+const mine=+(readFileSync('city/chaos.js','utf8').match(/boom\(g,m\.x,m\.y,0,([\d.]+)[,)]/)||[])[1]
 if(!(mine>1))fail('a mine detonating under your car is scale '+mine+' - smaller than an ordinary explosion')
 
 console.log('landing: settle '+ (a.settle===0?'expires':'') +' · hard drop settles slower than soft · '

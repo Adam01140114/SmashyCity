@@ -10,6 +10,9 @@ import {car,clamp,distance} from './physics.js'
 import {boom} from './air.js'
 import {nearest} from './world.js'
 const TAU=Math.PI*2,turnTo=(a,b)=>((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI
+// what a mine takes off a car it goes off directly under: see the note at the detonation below
+export const MINE_HURT=31
+
 export const CHAOS={
  mine:{from:4,every:[7,11],count:[3,6],ahead:[55,85],life:75,r:1.8,arm:.6},
  tank:{from:5,max:[0,0,0,0,0,1,2],every:[10,16],range:80,reload:3.8,speed:36},
@@ -29,7 +32,22 @@ export function chaos(g,h){
   m.age+=h
   if(m.age<CHAOS.mine.arm)continue
   const hit=g.cars.find(a=>a.hp>0&&a.who!=='air'&&a.who!=='ufo'&&(a.z||0)<.8&&distance(a,m)<CHAOS.mine.r+a.p.w*.3)||g.players.map(q=>!q.out&&q.walker).find(w=>w&&w.z<.5&&distance(w,m)<1.1)
-  if(hit){m.gone=true;boom(g,m.x,m.y,0,1.6);if(hit.p)hit.vz=Math.max(hit.vz||0,7.5);continue}
+  if(hit){
+   m.gone=true;boom(g,m.x,m.y,0,1.6,MINE_HURT)
+   if(hit.p){
+    hit.vz=Math.max(hit.vz||0,7.5)
+    // thrown hard enough to leave the ground, and about a third of the time hard enough to turn over
+    const r=Math.random()
+    if(r<.34&&hit.p.cls==='car'){
+     hit.air=Math.max(hit.air||0,.05)
+     hit.jump={x:hit.x,y:hit.y,a:hit.a,turn:0,
+      rollDir:r<.17?1:-1,elapsed:0,
+      // a whole turn lands on the wheels; the odd half-turn does not, which is the "almost"
+      duration:.78,turns:r<.038?.5:1}
+    }
+   }
+   continue
+  }
   if(m.age>CHAOS.mine.life||bodies.every(b=>distance(b,m)>260))m.gone=true
  }
  if(g.mines.some(m=>m.gone))g.mines=g.mines.filter(m=>!m.gone)
