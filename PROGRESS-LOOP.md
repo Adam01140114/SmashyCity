@@ -4578,3 +4578,31 @@ car. Downtown's median, Sunset Strip's bleaching and the freight ruts have not, 
 rather than implied.
 
 121 checks pass.
+
+### Iteration 166 - looked at the other three, and one of them did not work
+Last tick ended by saying which three district roads had NOT been looked at from the car. Went and
+looked. Two were fine and **one was not**, which is the whole reason for saying it out loud rather
+than letting a passing check stand in for a picture.
+
+**Downtown: fine.** The double yellow with hatching runs away down the middle of the road and reads
+from the driver's seat immediately.
+
+**Sunset Strip: it did not work.** The bleached asphalt was a pale wash at 13% alpha, and from the
+car the road was indistinguishable from any other street in the city. A signature you cannot see is
+not a signature. The fix was to stop making the asphalt paler and ask what actually marks a road by
+the sea: **sand blown onto it**, banked at the kerb and thinning across the carriageway. That reads
+at once, and the bleaching underneath went up to a weight that can be seen at all.
+
+**Freight yards: the first look settled nothing, twice.** The car was parked on grass in the rain,
+and the second attempt reported "Freight yards on road" while the HUD said **The Heights** - the
+chunk I searched and the chunk the car ended up in were not the same place. Fixed the instrument
+rather than the picture: check the zone under the CAR, not under the point that was searched, and
+retry until they agree. Then the worn lanes are there - dark ruts running down each carriageway where
+every lorry has been.
+
+All five district roads have now been looked at from the driver's seat:
+
+    Old town cobbles · Downtown median · The Heights concrete joints
+    Sunset Strip sand · Freight yards worn lanes
+
+121 checks pass.

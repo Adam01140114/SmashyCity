@@ -342,11 +342,26 @@ export function ground(c,lot,detail){
     for(let k=0;k<48;k+=1.6)rect(k,v-.4,.7,.8,'#e8c24a55')
    }
   }else if(z==='Sunset Strip'){
-   // Sun-bleached asphalt, paler and patchier than the rest of the city.
-   for(let k=0;k<180;k++){
+   // A BEACHFRONT ROAD. The first version was a pale wash at 13% alpha and it simply could not be
+   // seen - looked at it from the driver's seat and the road was indistinguishable from any other
+   // street in the city, which makes it not a signature at all. What actually marks a road by the
+   // sea is not that the asphalt is paler: it is the SAND blown onto it, thickest at the kerb and
+   // thinning towards the middle, which is both characteristic and impossible to miss.
+   const sand=['#d8c89a','#e2d4aa','#cdbb8c']
+   for(let k=0;k<340;k++){
     const x=cr()*48,y=cr()*48
     if(!onRoad(x,y))continue
-    rect(x,y,.9+cr()*2.4,.8+cr()*2,'#6e6a6a22')
+    // how near the kerb this is: sand banks up against it and peters out across the carriageway
+    const u=Math.min(x,48-x,y,48-y)
+    const near=Math.max(0,1-Math.abs(u-E*.78)/(E*.78))
+    if(cr()>near*near)continue
+    rect(x,y,.5+cr()*1.9,.45+cr()*1.6,sand[(cr()*3)|0]+'cc')
+   }
+   // and the asphalt under it bleached by the sun, now at a weight that can be seen
+   for(let k=0;k<120;k++){
+    const x=cr()*48,y=cr()*48
+    if(!onRoad(x,y))continue
+    rect(x,y,1+cr()*2.8,.9+cr()*2.4,'#8e8a8455')
    }
   }else if(z==='The Heights'){
    // A hill road is poured concrete, not laid asphalt, because asphalt creeps downhill. Concrete
