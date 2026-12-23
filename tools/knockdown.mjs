@@ -17,6 +17,7 @@
 import assert from 'assert'
 import {readFileSync} from 'fs'
 import {prepare,struck,react,DOWN,UP} from '../city/reactions.js'
+import {GROUND_ANIMALS} from '../city/happenings.js'
 
 // a stand-in world: a clock, one car, and a figure standing where you put it
 function rig(){
@@ -176,3 +177,28 @@ const k=struck(r.s,r.g,0,0,1)
 console.log('knockdown: hit at '+SPEED+' m/s, half a second later they are '+(k.tilt/Math.PI*180).toFixed(0)
  +' degrees over and '+Math.hypot(k.dx,k.dy).toFixed(2)+' m down the road; up again after '
  +(DOWN+UP).toFixed(1)+'s')
+
+// EVERY ANIMAL THAT STANDS ON THE GROUND, not just the two that happened to get it first.
+//
+// Sheep and deer toppled for a while; the camels, the reindeer and the cattle did not, because the
+// knock-down was wired animal by animal and nobody went back to the rest. You could drive a truck
+// through a herd of Friesians and they would not move. So the rule is now written down - the list of
+// ground animals lives in happenings.js - and this reads the source and insists every one of them is
+// actually wired to it. Add a species to the world, add it to the list, and this fails until it falls
+// over like the others.
+{
+ const src=readFileSync(new URL('../city/happenings.js',import.meta.url),'utf8')
+ assert(GROUND_ANIMALS.length>=5,'only '+GROUND_ANIMALS.length+' ground animals listed')
+ const missing=GROUND_ANIMALS.filter(k=>!src.includes("knocked(s,g,b.id+'/"+k))
+ assert(!missing.length,missing.join(', ')+' can be driven through without falling over: '
+  +(missing.length===1?'it is':'they are')+' listed as a ground animal but never passed to knocked()')
+ // and each one must actually DRAW through the returned function, or the call is decoration
+ for(const k of GROUND_ANIMALS){
+  const at=src.indexOf("knocked(s,g,b.id+'/"+k)
+  const body=src.slice(at,at+1400)
+  const end=body.indexOf("\n  }")
+  assert(/\bput\(/.test(end>0?body.slice(0,end):body),
+   k+" calls knocked() but still draws itself with s.box, so it is hit and never moves")
+ }
+ console.log('       every ground animal falls over: '+GROUND_ANIMALS.join(', '))
+}

@@ -4233,3 +4233,35 @@ opposites are opposite and the pairs square. Mutation-tested twice - drop the ro
 0.70,-0.72; rotate the wrong way and it goes 0.96,-0.29. Both caught.
 
 117 checks pass.
+
+### Iteration 157 - the other three animals, and a list that stops this happening again
+Robert: "ALSO YOU SHOULD BE ABLE TO RUN OVER NPC'S AND WILDLIFE AND SEE THEM FALL OVER/RAG DOLL".
+
+The knock-down had been wired **animal by animal**, and only two were ever done: sheep and deer. A
+truck through a herd of Friesians went straight past and not one of them moved. Measured by reading:
+`knocked(s,g,b.id+'/...')` appeared exactly twice in happenings.js, for `ewe` and `deer`.
+
+Now all five land species topple - **camels, reindeer and cattle** joined them. Each follows the
+pattern the first two already set: take the drawing function `knocked()` returns, draw every box of
+the animal through it instead of `s.box`, and stop the idle animation while it is down (a cow knocked
+over does not go on bobbing its head, and a camel does not go on swaying). The cow's head also comes
+down with it rather than staying up grazing at an angle.
+
+Ducks are deliberately not in it: they are on water, where there is nothing to drive.
+
+**The part that matters is not the three animals, it is why only two were done.** Nothing anywhere
+said "every animal that stands on the ground can be run over" - it was a thing you had to remember,
+and whoever added the camels did not. So the rule is written down now: `GROUND_ANIMALS` in
+happenings.js, and `tools/knockdown.mjs` reads the source and insists every name on it is actually
+wired. Add a species to the world, add it to the list, and the check fails until it falls over like
+the rest.
+
+Mutation-tested twice, including the subtle one:
+  - a species listed but never wired -> "goat can be driven through without falling over"
+  - a species that CALLS knocked() but goes back to drawing with s.box -> "cow calls knocked() but
+    still draws itself with s.box, so it is hit and never moves"
+
+That second one is the failure that would otherwise have shipped: the call is there, the check looks
+satisfied, and the animal is still a statue.
+
+117 checks pass.

@@ -93,6 +93,14 @@ export function divert(g,a,goal){
 // `knocked` returns a replacement for s.box that pivots every box of one animal about its feet, so a
 // species gets this by naming itself and passing its own ground height - no per-species geometry here,
 // and nothing about deer or sheep in particular (the rule is general; see no-hard-coding).
+// Every animal that stands on the ground and can therefore be run over. Adding a species to the world
+// means adding it here, and tools/knockdown.mjs then fails until that species is actually wired to
+// knocked() below - which is the point. Sheep and deer had a knock-down for a while and the camels,
+// reindeer and cattle did not, purely because nobody had gone back to them; a list that the check
+// reads is how that stops being a thing anyone has to remember.
+// (Ducks are not here: they are on water, where there is nothing to drive.)
+export const GROUND_ANIMALS=['ewe','deer','camel','reindeer','cow']
+
 export function knocked(s,g,key,x,y,ground){
  if(!s.struck||!s.hitNear&&!s.struck.size)return null
  const k=struck(s,g,x,y,key)
@@ -199,14 +207,16 @@ export function eventArt(s,g,b,n,G){
   for(let i=0;i<4;i++){
    const phase=walk(g,n)-i*1.15
    if(phase<0||phase>9)continue
-   const a=x-6+i*.6,v=y-12+phase*2.9,sway=Math.sin(phase*9)
+   const a=x-6+i*.6,v=y-12+phase*2.9
+   const put=knocked(s,g,b.id+'/camel'+i,a,v,G(g.seed,a,v))||plain
+   const down=put!==plain, sway=down?0:Math.sin(phase*9)
    const h=G(g.seed,a,v)+.05*sway
-   s.box(a,v,h+1.42,.62,1.68,.74,0xd9b27a)                    // the body, high off the ground
-   s.box(a,v-.12,h+1.95,.5,.78,.46,0xc89f68)                  // the hump
-   s.box(a,v+.78,h+1.78,.34,.44,.72,0xd9b27a)                 // the neck, rising
-   s.box(a,v+1.02,h+2.22,.3,.52,.3,0xe3c088)                  // the head
+   put(a,v,h+1.42,.62,1.68,.74,0xd9b27a)                      // the body, high off the ground
+   put(a,v-.12,h+1.95,.5,.78,.46,0xc89f68)                    // the hump
+   put(a,v+.78,h+1.78,.34,.44,.72,0xd9b27a)                   // the neck, rising
+   put(a,v+1.02,h+2.22,.3,.52,.3,0xe3c088)                    // the head
    for(const d of [-1,1])for(const k of [-1,1])
-    s.box(a+d*.22,v+k*.58+d*k*.14*sway,h+.66,.14,.17,1.32,0xbf9a63)   // the legs
+    put(a+d*.22,v+k*.58+d*k*.14*sway,h+.66,.14,.17,1.32,0xbf9a63)   // the legs
   }
  }else if(flock(b,n)){
   // Six of them in a huddle about four metres across - a flock is a clump, where the cattle are spread
@@ -232,19 +242,21 @@ export function eventArt(s,g,b,n,G){
   for(let i=0;i<4;i++){
    const phase=plod(g,n)-i*1.3
    if(phase<0||phase>9)continue
-   const a=x-1.6+i*.5,v=y-12+phase*2.6,sway=Math.sin(phase*7)
+   const a=x-1.6+i*.5,v=y-12+phase*2.6
+   const put=knocked(s,g,b.id+'/reindeer'+i,a,v,G(g.seed,a,v))||plain
+   const down=put!==plain, sway=down?0:Math.sin(phase*7)
    const h=G(g.seed,a,v)+.04*sway
-   s.box(a,v,h+.78,.58,1.38,.62,0x8d7f6e)
-   s.box(a,v+.62,h+1.16,.44,.5,.5,0x9b8d7a)
-   s.box(a,v+.84,h+1.3,.34,.52,.34,0xa89a85)
-   s.box(a,v+.72,h+1.04,.4,.34,.3,0xd6cdbb)
+   put(a,v,h+.78,.58,1.38,.62,0x8d7f6e)
+   put(a,v+.62,h+1.16,.44,.5,.5,0x9b8d7a)
+   put(a,v+.84,h+1.3,.34,.52,.34,0xa89a85)
+   put(a,v+.72,h+1.04,.4,.34,.3,0xd6cdbb)
    for(const d of [-1,1]){
-    s.box(a+d*.18,v+.82,h+1.72,.1,.1,.46,0x6b5a46)
-    s.box(a+d*.3,v+.72,h+2.04,.1,.46,.1,0x6b5a46)
-    s.box(a+d*.42,v+.56,h+2.2,.09,.09,.3,0x6b5a46)
+    put(a+d*.18,v+.82,h+1.72,.1,.1,.46,0x6b5a46)
+    put(a+d*.3,v+.72,h+2.04,.1,.46,.1,0x6b5a46)
+    put(a+d*.42,v+.56,h+2.2,.09,.09,.3,0x6b5a46)
    }
    for(const d of [-1,1])for(const k of [-1,1])
-    s.box(a+d*.2,v+k*.48+d*k*.1*sway,h+.3,.13,.16,.66,0x6f6252)
+    put(a+d*.2,v+k*.48+d*k*.1*sway,h+.3,.13,.16,.66,0x6f6252)
   }
  }else if(cattle(b,n)){
   // Friesians standing in the grass. They do not cross the road and they do not run: a grazing cow is a
@@ -254,15 +266,18 @@ export function eventArt(s,g,b,n,G){
   const side=(n%2)?1:-1
   for(let i=0;i<5;i++){
    const a=x+side*(9+((i*5)%3)*2.6),v=y+6+((i*7)%5)*7
-   const h=G(g.seed,a,v),up=i%3===1,bob=Math.sin(t*.8+i*1.7)*.045
-   s.box(a,v,h+.72,.64,1.44,.62,0xf1efe8)                 // the body, white
-   s.box(a,v-.26,h+.76,.52,.46,.56,0x2c2c30)              // the black quarters, which is what makes it
-   s.box(a,v+.46,h+.84,.48,.4,.38,0x2c2c30)               // a dairy cow and not a pale deer
-   const hz=up?h+1.02:h+.44
-   s.box(a,v+.86,hz+bob,.4,.48,.4,0x2c2c30)               // the head: up, or down in the grass
-   s.box(a,v+1.06,hz+bob+.08,.26,.18,.22,0xf1efe8)        // the white blaze down its face
+   const h=G(g.seed,a,v),up=i%3===1
+   const put=knocked(s,g,b.id+'/cow'+i,a,v,h)||plain
+   const down=put!==plain, bob=down?0:Math.sin(t*.8+i*1.7)*.045
+   put(a,v,h+.72,.64,1.44,.62,0xf1efe8)                   // the body, white
+   put(a,v-.26,h+.76,.52,.46,.56,0x2c2c30)                // the black quarters, which is what makes it
+   put(a,v+.46,h+.84,.48,.4,.38,0x2c2c30)                 // a dairy cow and not a pale deer
+   // knocked over, its head comes down with it rather than staying up grazing
+   const hz=(up&&!down)?h+1.02:h+.44
+   put(a,v+.86,hz+bob,.4,.48,.4,0x2c2c30)                 // the head: up, or down in the grass
+   put(a,v+1.06,hz+bob+.08,.26,.18,.22,0xf1efe8)          // the white blaze down its face
    for(const d of [-1,1])for(const k of [-1,1])
-    s.box(a+d*.21,v+k*.49,h+.16,.13,.15,.56,0x3b3b3e)     // and four legs that do not move
+    put(a+d*.21,v+k*.49,h+.16,.13,.15,.56,0x3b3b3e)       // and four legs that do not move
   }
  }else if(herd(b,n)){
   for(let i=0;i<3;i++){
