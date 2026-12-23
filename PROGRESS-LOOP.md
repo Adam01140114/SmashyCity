@@ -2968,12 +2968,57 @@ furniture that belongs there. Four mutations, all caught - and the fourth only a
 widened to guard the verge as well as the pavement, because deleting the building clamp put buildings
 in the planting strip without touching the pavement.
 
-**A gap the check names rather than hides**: 393 of 455 city chunks are ALIGNED, and an aligned chunk
-projects its items onto a curved grid while ground.js paints the street section as straight rings - so
-the painted kerb and the lamp post standing on it are in two different coordinate systems, and items
-land up to ~4.6 m from where the paint says the kerb is. The check holds the 62 chunks where paint and
-items agree. Widening the footway does not create that mismatch or worsen it (a wider pavement swallows
-more of the drift than a 2.15 m one did), but it is the next thing to fix in the street.
+**A gap the check names rather than hides**: 393 of 455 city chunks are ALIGNED, and this check holds
+only the 62 that are not. ~~An aligned chunk projects its items onto a curved grid while ground.js
+paints the street section as straight rings, so the painted kerb and the lamp post standing on it are
+in two different coordinate systems, and items land up to ~4.6 m from where the paint says the kerb
+is.~~ **That was wrong - see iteration 122.** scene.js bends the ground texture too; the 4.6 m was the
+projection itself, which the paint follows. The check skips aligned chunks for a duller reason: it
+measures against the chunk's straight edges, and in an aligned chunk the paint and the furniture have
+both moved off those edges together.
 
 103 checks pass. Looked at in the running game at a plain Downtown block: wide footway with pedestrians
 on it, lamp and hydrant standing on it, palms in the strip behind, then the shop fronts.
+
+## Iteration 122 (Dec 23) - the paint follows the street exactly now
+Robert: "fix the aligned chunk mismatch so paint and furniture line up".
+
+**First, a correction, because I got the diagnosis wrong last iteration and wrote it into three places.**
+I said the ground was painted as straight rings while items were projected onto a curve, and that the
+two disagreed by up to 4.6 m. That was wrong, and reading `scene.js` before writing it would have
+caught it: **the ground texture is bent too.** scene.js paints the straight tile into a source canvas
+and then redraws it through the same projection, one triangle at a time, into a cached `bent` tile. The
+4.6 m I measured was the projection itself - which the paint follows - not a gap between them. The
+claim is struck out above and in `tools/footway.mjs`.
+
+**The real fault was smaller, and exactly locatable.** The bent tile was built on **8 m** triangles,
+with the inside of each triangle filled by an affine map between its three projected corners. But the
+displacement field is sampled on a **4 m** lattice (`alignment.js`, now `CELL`) and interpolated
+linearly between those nodes, and items are projected off that lattice point by point. An 8 m triangle
+therefore spans two lattice cells and straightens the kink between them: **the paint cut the corner
+that the street actually turns.** Measured over 131 aligned chunks, worst gap **0.20 m** - the kerb
+line not quite under the lamp post, worst exactly where a street bends most, which is why it showed up
+as "the city looks slightly off on a bending road".
+
+Painting at the lattice's own spacing does not merely reduce the error, it **removes** it: an affine
+map across one lattice cell reproduces a piecewise-linear field exactly. Measured worst gap over the
+same 120 chunks, on streets that bend up to 5.2 m: **0.000 m**.
+
+**What it costs.** 72 triangles a tile become 288. Timed in the browser, isolated: a tile build goes
+from **0.10 ms to 0.34 ms**, cached per block. Invisible in the frame - over 650 frames of hopping
+across fresh city, both builds give a 16.7 ms median and an 18.7 ms worst. A first run on the old build
+showed a 52 ms spike, and re-running it on fresh ground showed the same 18.7 as the new one, so that
+was startup, not the triangulation. Two runs that agree can agree on the same mistake; one run that
+disagrees with itself is just noise.
+
+**The check caught me doing the thing the project keeps warning about.** `tools/bentpaint.mjs` first
+measured my own copy of scene.js's triangulation - and putting `8` back in the painter still passed,
+because the check never read the painter. It reads it now: it finds the bent-tile loop by matching the
+loop itself rather than by line number, and requires the step to be the imported lattice constant
+rather than any number typed in. Four mutations - painter back to 8 m, painter at twice the spacing,
+spacing typed in instead of imported, lattice constant wrong - all caught. Before the fix, only the
+last one was.
+
+104 checks pass. Looked at in the running game on the bendiest aligned chunk in the world (Downtown,
+5.2 m of bend): kerb, crossing and planting strip all run true against the furniture, and the finer
+triangles leave no seams.

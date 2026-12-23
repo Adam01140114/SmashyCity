@@ -2,7 +2,7 @@ import {creek} from './outdoors.js'
 import {match} from './chop.js'
 import {drawSites} from './aftermath.js'
 import {openAt} from './shops.js'
-import {project,fillParcel} from './alignment.js'
+import {project,fillParcel,CELL as STREET_CELL} from './alignment.js'   // crew.js exports a CELL too
 import {drawHunt} from './escape.js'
 import {passMap} from './pass.js'
 import {AREA,X0,X1,Y0,Y1,bwWater,bwLines} from './breakwater.js'
@@ -85,10 +85,10 @@ export class City{
     ctx.clip()
     ctx.drawImage(source,-x,-y,48,48);ctx.restore()
    }
-   for(let x=0;x<48;x+=8)for(let y=0;y<48;y+=8){
-    const a=pt(x,y),far=pt(x+8,y+8)
-    triangle(x+8,y,-8,pt(x+8,y),a,far)
-    triangle(x,y+8,8,pt(x,y+8),far,a)
+   for(let x=0;x<48;x+=STREET_CELL)for(let y=0;y<48;y+=STREET_CELL){
+    const a=pt(x,y),far=pt(x+STREET_CELL,y+STREET_CELL)
+    triangle(x+STREET_CELL,y,-STREET_CELL,pt(x+STREET_CELL,y),a,far)
+    triangle(x,y+STREET_CELL,STREET_CELL,pt(x,y+STREET_CELL),far,a)
    }
    if(cache.size>=40)cache.delete(cache.keys().next().value)
    cache.set(key,tile)

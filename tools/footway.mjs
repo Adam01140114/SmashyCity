@@ -60,15 +60,17 @@ for(let j=0;j<46;j++)for(let i=0;i<46;i++){
  w.stream(i*B,j*B,0);const c=w.at(i*B,j*B)
  if(!c||!CITY.has(c.zone)||c.landmark)continue
  if(c.hills||c.north||c.valley||c.pass!=null||c.bw||c.lake||c.apt||c.neighborhood)continue
- // KNOWN GAP, and the reason this check cannot cover the whole city. An ALIGNED chunk projects its
- // items onto a curved street grid (alignment.js project()) while ground.js paints the street section
- // as straight rings, so a kerb in the paint and a lamp post standing on it are in two different
- // coordinate systems - items land up to ~4.6 m from where the painted kerb is. 393 of the 455 city
- // chunks in a 46x46 sweep are aligned, so this check holds 62 of them. Judging a projected item
- // against a straight ring would measure the projection, not the footway. Widening the footway does
- // not create that mismatch and does not make it worse - a wider pavement swallows more of the drift
- // than the old 2.15 m one did - but it is the next thing to fix in the street, and it is why the
- // kerb line can look wrong against the furniture when you drive a bending street.
+ // CORRECTION to what this comment said when it was written. It claimed ground.js paints the street
+ // section as straight rings while items are projected onto a curve, and that the two disagreed by up
+ // to 4.6 m. That was wrong: scene.js bends the ground texture too, by redrawing the straight tile
+ // through the same projection one triangle at a time. The 4.6 m was the projection itself, which the
+ // paint follows - not a gap between them. (The real fault was 0.20 m and lived in the triangle size;
+ // tools/bentpaint.mjs has it, and it is fixed.)
+ //
+ // This check still skips aligned chunks, for a plain reason rather than that one: it measures items
+ // against the chunk's straight edges, and in an aligned chunk both the furniture and the paint have
+ // moved off those edges together. Measuring them there would measure the projection, not the footway.
+ // The 62 unprojected chunks are where the two can be compared against a fixed ruler.
  if(c.aligned)continue
  chunks++
  for(const o of c.items||[]){

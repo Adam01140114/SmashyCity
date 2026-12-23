@@ -5,6 +5,7 @@ import {landmark,zone} from './world.js'
 import {mix,tutorial,bypass,skyBlock} from './region.js'
 const streets=new Set(['Downtown','Sunset Strip','Old town','Freight yards','The Heights','Orchards','Pine forest','Dry lake'])
 const B=48,cache=new Map()
+export const CELL=4   // the displacement lattice's spacing, in metres (13 nodes across a 48 m chunk)
 const smooth=t=>t*t*(3-2*t)
 const across=d=>d<=8?0:d>=40?1:smooth((d-8)/32)
 function data(seed){
@@ -83,7 +84,7 @@ export function lattice(seed,i,j){
  if(allowed(m,seed,i,j)&&(segment(m,seed,i,j,true)||segment(m,seed,i,j,false)||segment(m,seed,i+1,j,true)||segment(m,seed,i,j+1,false))){
   grid=new Float32Array(13*13*2)
   for(let y=0;y<=12;y++)for(let x=0;x<=12;x++)
-   grid.set(sample(seed,i*B+x*4,j*B+y*4),(y*13+x)*2)
+   grid.set(sample(seed,i*B+x*CELL,j*B+y*CELL),(y*13+x)*2)
  }
  if(m.meshes.size>1600)m.meshes.delete(m.meshes.keys().next().value)
  m.meshes.set(key,grid)
