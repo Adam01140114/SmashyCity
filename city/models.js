@@ -680,6 +680,19 @@ export function prop(m,o){
   // different bug in the same place: not dead, but no longer varying.
   const key=o.style||0
   if(key%4!==0){
+   // The ring stays tight to the trunk, and here is why it cannot be moved out to the drip line
+   // where it would actually be seen. Moving it to (3.1+h*.18)*.5+.55 looked right - painted
+   // magenta it ringed every trunk instead of showing a few specks - and it broke tools/sizes.mjs:
+   // "drawn far wider at car height than the box it claims, so you drive through it: palm 9.7x,
+   // pine 9.0x". That check is right. A pine's item box is TRUNK-sized, about .7 m, and its canopy
+   // lives above the 1.6 m band the check looks at, so anything drawn at ground level more than
+   // about a metre out is wider than the thing you can actually hit.
+   //
+   // No radius satisfies both: clearing a 9 m pine's skirt needs about 2.4 m and the box allows
+   // about 1.0 m. So the undergrowth is in the wrong place architecturally. It belongs in the
+   // per-chunk ground-cover painter (groundcover.js), which draws decoration nobody ever claimed
+   // was solid, keyed to the tree positions in the chunk. That is the next piece of work here,
+   // written down rather than bodged around the check.
    for(let k=0;k<5;k++){
     const a=key+k*1.3,x=Math.cos(a)*.75,y=Math.sin(a)*.75
     B(x,y,-.13,.56,.54,.38+(k%3)*.13,['#3c7049','#599444','#71ab4f'][k%3])

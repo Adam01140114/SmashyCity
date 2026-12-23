@@ -5253,3 +5253,37 @@ the words "o.x or o.y" while explaining why they must not be used. It strips com
 that reads prose as code fails on good documentation.
 
 Four mutations, including the exact original hash, all caught. 127 checks pass.
+
+### Iteration 187b - looking at it, and what the look cost
+Having fixed the undergrowth, I went and looked at it in the game: seed 413 pinned, clock pinned to
+noon, car re-pinned immediately before the shot, in a Pine forest.
+
+**The first screenshot nearly fooled me.** There were small green tufts near the tree bases and I was
+a sentence away from calling that the undergrowth - but groundcover.js draws grass tufts anyway, so
+those pixels were not evidence of anything. **Painted magenta, the truth came out: a handful of
+specks poking from the smallest trees and nothing at all under the big ones.** The bushes sit .75 m
+from the trunk and a 9 m pine's lowest skirt is about 2.4 m of radius, so they were drawn directly
+beneath the canopy. From a camera that looks down, that is the same as not drawing them.
+
+Reaching for magenta FIRST is the rule I wrote two iterations ago and did not follow here either.
+This time it only cost one screenshot instead of three.
+
+**Moving them to the drip line worked, and broke something real.** `tools/sizes.mjs` failed:
+"drawn far wider at car height than the box it claims, so you drive through it: palm 9.7x, pine
+9.0x". That check is right, and the tension is genuine: **a pine's item box is TRUNK-sized, about
+.7 m**, its canopy living above the 1.6 m band the check measures. Clearing the skirt needs ~2.4 m;
+the box allows ~1.0 m. No radius satisfies both.
+
+So the radius change came out and the reason is written where the next person will hit it. The
+undergrowth belongs in the per-chunk ground-cover painter, which draws decoration nobody claimed was
+solid - that is the next piece of work, named rather than bodged around the check.
+
+**What shipped:** the real fix, undergrowth that exists at all rather than being dead in the cache,
+visible on the smaller and thinner-canopied trees. **What did not:** making it visible under big
+pines, which needs the move to groundcover.js.
+
+Also worth keeping: my own test harness called a pine `w:3` when the real item is about .7 m wide.
+It did not affect the fix, but it is the third instrument error this session, after ">6 pieces means
+undergrowth" and "32% bare". Checking the instrument is not a one-off step.
+
+127 checks pass.
