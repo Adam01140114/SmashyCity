@@ -158,3 +158,32 @@ console.log('chimney: '+night.length+' puffs over a lit house at 23:00 across '+
  assert(vent('Fields',23,at[0],at[1])===0,'a field has a steaming manhole in it')
  console.log('       street steam: '+found+' puffs in a city chunk at 23:00, none at 14:00, none in a field')
 }
+
+// --- A FLAG THAT ACTUALLY MOVES -------------------------------------------------------------------
+//
+// The flag was a single flat box hanging off a pole and it never moved once. That is the most
+// obviously wrong static object a game can have, because a flag's whole character is that it
+// ripples. The pole stays a cached prop in models.js; the cloth moved here, to the painter that runs
+// every frame and can therefore use the clock.
+{
+ const flag=(x,y)=>({type:'flag',x,y,w:.3,l:.3,h:8,g:0})
+ const CLOTH=[0x2f5fb3,0xffffff]
+ const at=t=>{
+  const out=[]
+  const s2={box(x,y,z,w,l,h,c){if(CLOTH.includes(c))out.push({y,z})},person(){},line(){},text(){},hitNear:false,threats:[]}
+  eventArt(s2,{t,hour:13,seed:413,players:[{}],level:0,life:{}},
+   {x:0,y:0,i:0,j:0,id:'0,0',zone:'Fields',items:[flag(20,20)]},0,()=>0)
+  return out
+ }
+ const a=at(0), b2=at(.52)
+ assert(a.length>=6,'a flag drew '+a.length+' pieces of cloth - it is not there')
+ // the whole point: it is in a different place a moment later
+ const moved=a.some((p,i)=>Math.abs(p.y-b2[i].y)>.02||Math.abs(p.z-b2[i].z)>.01)
+ assert(moved,'the flag is in exactly the same place half a second later - it is a painted board on '
+  +'a stick, which is what this replaced')
+ // and the ripple travels: the far end swings further than the end at the pole
+ const near=Math.abs(a[0].y-b2[0].y), far=Math.abs(a[a.length-1].y-b2[b2.length-1].y)
+ assert(far>near,'the tip of the flag moves no more than the end against the pole - the whole sheet '
+  +'is flapping as one board rather than rippling')
+ console.log('       a flag: '+a.length+' pieces of cloth, and the tip swings '+(far/Math.max(1e-6,near)).toFixed(1)+'x the root')
+}

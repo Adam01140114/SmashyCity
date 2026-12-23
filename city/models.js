@@ -916,7 +916,11 @@ export function prop(m,o){
  }else if(t==='ironfence'){
   B(0,0,h-.3,w,.08,.08,'#222222');B(0,0,.3,w,.08,.08,'#222222');for(let k=0;k<8;k++)B(-w/2+k*w/7,0,0,.07,.07,h,'#222222')
  }else if(t==='flag'){
-  B(0,0,0,.18,.18,h,'#c9ccd2');B(.75,0,h-1.6,1.4,.04,1,'#2f5fb3');B(.75,-.03,h-1.2,1.4,.02,.2,'#ffffff')
+  // THE POLE ONLY. The cloth is drawn per frame in happenings.js so that it can move: props are
+  // cached as geometry here, which is why nothing in this path animates, and a flag that does not
+  // move is the most obviously wrong static object a game can have - a flag's whole character is
+  // that it ripples.
+  B(0,0,0,.18,.18,h,'#c9ccd2');B(0,0,h,.26,.26,.16,'#e8c24a')
  }else if(t==='barracks'){
   B(0,0,0,w,l,h-.6,'#6f7752');B(0,0,h-.6,w+.3,l+.3,.6,'#4f553b')
   if(facing(m,0,-1)){B(0,-l/2-.03,0,1.4,.06,2.2,'#3a3f2c');for(const x of [-w*.35,-w*.18,w*.18,w*.35])B(x,-l/2-.03,1.3,1.4,.06,.9,'#cfe0e6')}

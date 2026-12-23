@@ -162,6 +162,21 @@ export function eventArt(s,g,b,n,G){
  s.hitNear=false
  for(const v of s.threats||[])
   if(Math.abs(v.a.x-x)<80&&Math.abs(v.a.y-y)<80){s.hitNear=true;break}
+ // FLAGS, WHICH MOVE. The pole is a cached prop (models.js); the cloth is here, because this is
+ // the painter that runs every frame and can therefore use the clock. Three panels down the length
+ // of the flag, each a little further behind the last, so the ripple travels outward from the pole
+ // the way a real one does rather than the whole sheet flapping as one.
+ for(const o of b.items||[]){
+  if(o.type!=='flag'||o.gone)continue
+  const base=(o.g??G(g.seed,o.x,o.y))+o.h-1.6
+  const ph=mix(g.seed^0xf1a6,Math.round(o.x/8),Math.round(o.y/8))%628/100
+  for(let k=0;k<3;k++){
+   const wave=Math.sin(t*3.1+ph-k*.9)
+   const out=.22+k*.46
+   s.box(o.x+out,o.y+wave*(.1+k*.14),base+1+wave*(.04+k*.07),.46,.05,1,0x2f5fb3)
+   s.box(o.x+out,o.y+wave*(.1+k*.14)-.03,base+1.4+wave*(.04+k*.07),.46,.03,.2,0xffffff)
+  }
+ }
  // STEAM FROM THE ROAD. The city's half of the same idea: chimney smoke says somebody lives here,
  // and a plume drifting out of a manhole says the city has machinery under it. Both are pure
  // movement, which is what the eye picks up from a moving car, and both cost nothing per frame

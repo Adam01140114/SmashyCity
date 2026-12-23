@@ -5070,3 +5070,28 @@ bleached asphalt was the first - and both times the magenta frame is what separa
 tick.
 
 125 checks pass.
+
+### Iteration 182 - a flag that moves, and the method written down
+**The flag never moved once.** A single flat box hanging off a pole - the most obviously wrong static
+object a game can have, because a flag's whole character is that it ripples.
+
+The reason it was static turned out to be structural and worth knowing: **props are cached as
+geometry** (`third.js` keeps a `looseGeo` per type), so the painter that draws them has no clock and
+nothing in that path can animate. That is why the deer, the ducks, the smoke and now the flag all
+live in `eventArt` instead - the painter that runs every frame.
+
+So the pole stayed a cached prop and the cloth moved: three panels down the length, each a little
+further behind the last, so the ripple travels outward from the pole rather than the whole sheet
+flapping as one board. Measured: **the tip swings 3.5x as far as the end against the pole.**
+
+Mutation-tested both ways - freeze it and the check says it is "a painted board on a stick"; make
+every panel swing together and it says the sheet "is flapping as one board".
+
+**And the session's most reusable lesson went into AUDIT.md**, because it has now cost two ticks:
+when you add something and then cannot find it, "not drawn at all" and "drawn and invisible" look
+identical in a screenshot and need opposite fixes. **Paint it magenta for one frame.** If magenta
+appears, the rule is fine and the colour is wrong; if it does not, the rule never fired. One
+screenshot, one bit, no ambiguity - and for "does this happen at all", call the painter directly with
+a stub and count, which is what `tools/chimney.mjs` does.
+
+125 checks pass.
