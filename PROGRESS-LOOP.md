@@ -3767,3 +3767,32 @@ subject is will confidently measure something else. Gate on the thing itself - a
 at that point - never on where you believe it should be.
 
 Next, now aimed correctly: the canyon's road grades, in canyon.js.
+
+### Iteration 142 - a real one, verified: roads fall into the canyon
+Applying the rule from the correction immediately - gate on the thing itself - the canyon's worst spot
+holds up. Walking the road at x=2112 by hand, surface checked at every step:
+
+    y=1640  road  h=  3.1
+    y=1642  road  h= -7.4
+    y=1644  road  h=-17.9      <- 21 m down in 4 m
+    y=1648  road  h=-18.6      <- and on along the gorge floor
+    y=1658  road  h=-17.1      <- climbing out the far side
+
+It is `road` the whole way. **The road does not climb a cliff - it falls off one**, drops 21 m into
+the gorge, runs along the bottom and climbs out. A canyon is being cut straight through a road with
+no bridge, no ramp and no barrier.
+
+That is a genuine defect, it is driveable-into, and it is exactly the kind of thing Robert's original
+screenshot was about. Unlike the five hypotheses before it, every step of this one was checked against
+`world.surface()` rather than assumed.
+
+The fix is one of three, and the choice is a design call rather than a bug fix:
+- **bridge it** - the canyon already has bridges elsewhere, and a road meeting a gorge is what a
+  bridge is for,
+- **ramp it** - cut a graded descent so the road genuinely drops into the canyon and back out,
+- **stop it at the rim** - a dead end with a barrier, which is honest but makes the grid a maze.
+
+Bridging is almost certainly right: it keeps the grid intact, it is what the canyon does elsewhere,
+and a gorge you drive over is better scenery than one you fall into. That is the next tick.
+
+113 checks pass. Nothing shipped this iteration but a correction and a verified target.
