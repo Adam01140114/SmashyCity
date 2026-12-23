@@ -3597,3 +3597,42 @@ findings about the game. The rule worth keeping: *a measurement that agrees with
 until you have checked it is measuring what you named.*
 
 113 checks pass.
+
+## Iteration 138 (Dec 23) - the cliff roads: measured, misdiagnosed once, found
+Robert, with a screenshot: "also fix this gltich where roads can generate in wierd slopes like this".
+
+**Measured first, and it is systemic.** Walking every road in a 46x46 sweep - 2116 chunks:
+
+    643 stretches steeper than 18%.  Worst: a 930% grade in Twin Forks.
+
+930% is a 9:1 wall. A motorway tops out near 6%; the steepest street anyone actually drives is about
+31%. So this is not a near-miss, it is roads painted up cliff faces.
+
+**My first fix was wrong and I shipped nothing.** I assumed the road simply draped over the raw land,
+and wrote 42 lines to GRADE it - pulling the corridor toward the straight line between its two
+junctions, the way a real road is cut and filled. Re-measured: **643 stretches, same 930% worst.**
+Identical. Reverted it rather than keep a no-op that adds a cache and forty lines.
+
+**Two instrument doubts on the way, both checked rather than assumed.** First I suspected my ruler was
+walking the straight chunk edge while the road is BENT in aligned chunks - a real worry, and today's
+recurring fault. Re-measured in logical space, projecting each step to where the road really is: same
+numbers. So the ruler was right this time, which is worth knowing.
+
+**What it actually is.** Sampling the worst spot by hand:
+
+    y= 4   h 26.70
+    y= 6   h 32.41
+    y=10   h 56.72
+    y=14   h 84.52
+    y=16   h 93.72   <- and dead level from here on
+
+The land climbs 67 m in twelve, then stops flat. That is a **mesa** - a flat-topped butte whose
+vertical sides are deliberate - with a road grid line running up its face. And mesas (and the
+mountains) are applied AFTER the base shape in `height()`, which is exactly why grading the base shape
+could not touch them.
+
+So the fix is not "smooth the terrain". It is one of: keep these features off the road lines, or cut a
+pass through them where a road must cross - and it belongs where the feature is applied, not where
+the land is shaped. That is the next tick, now that it is aimed at the right code.
+
+113 checks pass (nothing shipped this iteration but the finding).
