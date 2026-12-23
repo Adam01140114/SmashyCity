@@ -27,7 +27,8 @@
 // draw's own 64-74% and neither should: cars travel, and some of what you meet came from the next
 // district, which is true of real traffic too.
 import assert from 'assert'
-import {streetModel} from '../city/traffic.js'
+import {streetModel,paintFor} from '../city/traffic.js'
+import {autos} from '../city/physics.js'
 import {placeOf,shirtOf,EVERYDAY_SHIRTS} from '../city/places.js'
 
 const draw=(zone,n=4000)=>{
@@ -112,4 +113,41 @@ console.log('localtraffic: freight yards '+(100*share(yard,LORRIES)).toFixed(0)+
  console.log('       and the people: '+(100*shareOf(yardW,HIVIS)).toFixed(0)+'% hi-vis in the yards, '
   +(100*shareOf(coastW,SWIM)).toFixed(0)+'% beachwear on the strip, '
   +(100*shareOf(yardW,EVERYDAY_SHIRTS)).toFixed(0)+'% of the yard still in ordinary clothes')
+}
+
+// --- AND WHAT THEY ARE PAINTED, which was the same eight pastels for everything -------------------
+//
+// The third time this session the same shape turned up: plenty of variety in the bag, and the bag
+// shaken the same way for every case. A Fuelcarrier in lilac, a Metro bus in pink and a flatbed in
+// mint are each fine on their own and together they say that nothing on the road has a job.
+//
+// Working vehicles are painted by the firm that owns them; fast cars are painted to be looked at;
+// ordinary cars are whatever their owner liked. Keyed on the KIND from the vehicle table, not on a
+// list of model names, so a vehicle added later is painted by what it is.
+{
+ const WORK=['#eceae2','#d8d4c8','#9aa6b4','#3f6f9c','#4a7a52','#8c4b42','#c8752e','#5a5f6a']
+ const FAST=['#e03b2e','#f2c200','#1d1f24','#f4f1ea','#2f6fe0','#d8d4c8','#7a2f8c']
+ const PASTEL=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
+ const palette=m=>{const o=new Set()
+  for(let k=0;k<400;k++)o.add(paintFor(m,autos[m]?.kind,(k+.5)/400))
+  return [...o]}
+ const allIn=(got,set)=>got.length>2&&got.every(c=>set.includes(c))
+
+ // The Atlas is a tow truck whose KIND is "pickup", so keying only on kind painted it like
+ // somebody's runabout. Found by counting working vehicles in a real freight yard and seeing a
+ // coral-pink wrecker among them - the unit check was happy, because it only asked about kinds.
+ for(const m of ['tanker','truck','van','viscount','bus','wrecker'])
+  assert(allIn(palette(m),WORK),'a '+m+' is still painted out of the general palette - a fuel tanker '
+   +'in lilac says nothing on the road has a job')
+ for(const m of ['sport','sable','sprint','rocket','nova'])
+  assert(allIn(palette(m),FAST),'a '+m+' is not painted like something built to be looked at')
+ for(const m of ['sedan','mini','pickup','estate'])
+  assert(allIn(palette(m),PASTEL),'an ordinary '+m+' lost its ordinary colours - these are the cars '
+   +'somebody chose the colour of, and they should stay varied')
+ // and nothing may collapse to one colour
+ for(const m of ['tanker','sport','sedan'])
+  assert(palette(m).length>=6,'a '+m+' comes in only '+palette(m).length+' colours')
+
+ console.log('       paint: working vehicles '+palette('tanker').length+' company colours, fast cars '
+  +palette('sport').length+', ordinary cars '+palette('sedan').length+' - and none of them share a palette')
 }

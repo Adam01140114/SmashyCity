@@ -9,7 +9,7 @@ import {bend} from './earth.js'
 import {divert} from './happenings.js'
 import {flow,streetGoal,ambulance} from './rhythm.js'
 import {crossing} from './roadtrip.js'
-import {car,clamp,distance,rng,units,roadLimit} from './physics.js'
+import {car,clamp,distance,rng,units,roadLimit,autos} from './physics.js'
 import {skyX} from './region.js'
 import {exits} from './routes.js'
 import {sweep,sees,intercept} from './escape.js'
@@ -63,6 +63,30 @@ function junctionGoal(seed,n,dx=0,dy=0){
 }
 const dirs=[[0,1],[1,0],[0,-1],[-1,0]],roles=['Lead','Wing','Shadow','Flank','Reserve']
 const colors=['#f96451','#ffd440','#efefe4','#5d9ee5','#48b5a3','#b897e9','#426485','#e684b6']
+
+// WHAT A VEHICLE IS PAINTED, which until now was the same eight pastels for everything on the road.
+//
+// It is the third time this session the same shape has turned up: plenty of variety in the bag, and
+// the bag shaken the same way for every case. A Fuelcarrier in lilac, a Metro bus in pink and a
+// flatbed in mint are each individually fine and together they say that nothing on the road has a
+// job. Working vehicles are painted by the firm that owns them - white, grey, a company blue or
+// green, the odd maroon - and fast cars are painted to be looked at.
+//
+// Keyed on the vehicle's KIND from the table in physics.js, not on a list of model names, so a
+// vehicle added later is covered by what it is.
+const WORK=['#eceae2','#d8d4c8','#9aa6b4','#3f6f9c','#4a7a52','#8c4b42','#c8752e','#5a5f6a']
+const FAST=['#e03b2e','#f2c200','#1d1f24','#f4f1ea','#2f6fe0','#d8d4c8','#7a2f8c']
+// Keyed on KIND first, because that is what a vehicle is. A few models need naming anyway: the Atlas
+// is a tow truck whose kind is "pickup", so it was being painted like somebody's runabout - found by
+// counting the working vehicles in a freight yard and seeing a coral-pink wrecker among them.
+const PAINT={tanker:WORK,truck:WORK,viscount:WORK,van:WORK,
+ sport:FAST,muscle:FAST,sprint:FAST}
+const BY_MODEL={wrecker:WORK,badlands:WORK,bolt:FAST,nova:FAST,rocket:FAST,cometGT:FAST}
+export const paintFor=(model,kind,u)=>{
+ const set=BY_MODEL[model]||PAINT[kind]
+ if(set)return set[Math.floor(u*set.length)%set.length]
+ return colors[Math.floor(u*colors.length)%colors.length]
+}
 const localRoad=(g,p)=>{
  const b=g.world.at(p.x,p.y)
  return !p.deck&&!p.inside&&(b?.aligned||b?.site||b?.neighborhood||b?.coast)
@@ -133,7 +157,8 @@ export class Traffic{
       g.cars.some(a=>Math.hypot(a.x-px,a.y-py)<16))continue
    const dx=horizontal?d:0,dy=horizontal?0:d
    const [fx,fy]=project(seed,x+dx*5,y+dy*5)
-   const a=this.add(streetModel(r(),this.zoneHere()),px,py,Math.atan2(fx-px,fy-py),10+r()*4,colors[~~(r()*colors.length)],true)
+   const m0=streetModel(r(),this.zoneHere())
+   const a=this.add(m0,px,py,Math.atan2(fx-px,fy-py),10+r()*4,paintFor(m0,autos[m0]?.kind,r()),true)
    if(!a)continue
    a.destination={x:x+dx*(dist+95),y:y+dy*(dist+95)}
    if(throughLane)a.throughLane=true
@@ -226,7 +251,7 @@ export class Traffic{
    if(kind&&g.inView?.(x,y,0))continue
    const k=kind||streetModel(r(),this.zoneHere())
    const yaw=y>876&&y<5460&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
-   let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
+   let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:paintFor(k,autos[k]?.kind,r()),true)
    if(v)return v
   }
   return false
@@ -242,7 +267,7 @@ export class Traffic{
    const lane=o.sky?skyX(w.seed,o.y+along)+d*3.3:Y?o.x+d*(r()<.5?2.1:5.7):o.y+(o.shiftY||0)*along/o.w-d*2.75,x=Y?lane:o.x+along,y=Y?o.y+along:lane
    const z=deckAt(o,x,y)-groundAt(w.seed,x,y),k=kind||['mini','pickup','sedan','van','sport','bolt','nova','rocket'][~~(r()*8)]
    if(z<.5||kind&&g.inView?.(x,y,z)||g.bodies.some(b=>Math.hypot(x-b.x,y-b.y)<(g.t===0?60:kind?90:110))||g.cars.some(a=>Math.hypot(a.x-x,a.y-y)<10&&Math.abs(a.z-z)<2))continue
-   const a=this.add(k,x,y,Y?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2),kind?18:14,kind?null:colors[~~(r()*colors.length)])
+   const a=this.add(k,x,y,Y?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2),kind?18:14,kind?null:paintFor(k,autos[k]?.kind,r()))
    if(!a)continue
    a.z=a.floor=z;a.deck=o;a.hw={ax:o.ax,d,lane,sky:o.sky,sound:o.sound,low:o.low}
    return a
@@ -257,7 +282,10 @@ export class Traffic{
    if(d<100||d>170||g.bodies.some(b=>Math.hypot(x0-b.x,y0-b.y)<88)||g.cars.some(a=>Math.hypot(a.x-x0,a.y-y0)<14))continue
    const fwd=r()<.5,rest=fwd?pts.slice(k+1):pts.slice(0,k).reverse(),lane=laneOf(rest.map(q=>[q[0],q[1]]),[x0,y0])
    const [x,y]=lane[0],[nx,ny]=lane[Math.min(3,lane.length-1)]
-   const a=this.add(['van','sedan','mini','pickup','truck','van'][Math.floor(r()*6)],x,y,Math.atan2(nx-x,ny-y),9,colors[Math.floor(r()*colors.length)])
+   // (the coast road - this one was missed on the first pass and spawns vans and flatbeds, which is
+   //  exactly where a general-palette paint shows up as a mint-green lorry)
+   const ck=['van','sedan','mini','pickup','truck','van'][Math.floor(r()*6)]
+   const a=this.add(ck,x,y,Math.atan2(nx-x,ny-y),9,paintFor(ck,autos[ck]?.kind,r()))
    a.curve=lane.slice(1);a.coast=true
    return a
   }

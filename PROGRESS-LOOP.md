@@ -4811,3 +4811,34 @@ Also this tick: the extraction of `placeOf` sliced through the following comment
 fragment of prose as a statement. `tools/parses.mjs` had it inside a minute.
 
 124 checks pass.
+
+### Iteration 173 - what a vehicle is painted, and the check that was happy while the yard was pink
+Third time this session the same shape turned up, so I went looking for it: **the same eight pastels
+painted everything on the road.** A Fuelcarrier in lilac, a Metro bus in pink, a flatbed in mint -
+each fine on its own, and together they say nothing on the road has a job.
+
+Working vehicles are now painted by the firm that owns them - white, grey, a company blue or green,
+the odd maroon - and fast cars are painted to be looked at. Keyed on the vehicle's KIND from the
+table in physics.js rather than a list of model names, so a vehicle added later is painted by what it
+is.
+
+**Then the live count found two things the unit check could not.**
+
+Drove to a freight yard, cleared the traffic, let it refill, and counted the working vehicles:
+
+    6 in company colours · van:#ffba30 · wrecker:#f96451 · bus:#26bdae · bus:#26bdae
+
+1. **A coral-pink wrecker.** The Atlas is a tow truck whose KIND is "pickup", so keying only on kind
+   painted it like somebody's runabout. The unit check was perfectly happy, because it only ever
+   asked about kinds - it could not see a model whose kind lies about its job. Fixed with a short
+   by-model list for exactly those cases, and the check now names the wrecker.
+
+2. **The coast spawner had been missed entirely** and was still using the general palette - and it
+   spawns vans and flatbeds, which is precisely where a mint-green lorry shows up.
+
+The buses and that van are their own table defaults (#26bdae is the Metro's own teal), which reads as
+a livery rather than a fault, so they are left alone and that is a judgement rather than a
+measurement. Parked cars keep their separate twelve-colour palette, which is already muted and suits
+a kerb.
+
+124 checks pass.
