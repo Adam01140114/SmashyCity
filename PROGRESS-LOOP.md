@@ -3968,3 +3968,26 @@ Worth stating: the source already spawns police ahead - `traffic.js` puts the fi
 within +-0.9 rad of the player's heading. So if they still arrive from behind, the cause is not where
 they SPAWN but what they do next: a cop met head-on turns and follows, and from then on it is behind
 you forever. That is a hypothesis, and this time it gets measured before anything is changed.
+
+### Iteration 149 - the police measurement runs, but n=1
+Classic mode set from the `#mode` select before starting (the note from last time worked - `mode:
+Classic, level: 1`), drove under pursuit for 900 frames, classified every cop within 160 m as ahead or
+behind by the sign of its offset along the heading, and recorded where each was the FIRST time it was
+seen - which is what "they come at you from behind" is really about.
+
+    level 1   cops seen: 1   samples: 90   ahead share: 1.00   first appearance: ahead
+
+**One cop. The number is 1.00 and it means nothing.** At one star the game sends a single car, so
+ninety samples of the same vehicle is one observation repeated ninety times - the same mistake as the
+single-run timings earlier today, wearing a different hat.
+
+**What the next attempt needs**: heat held at 3-4 stars so several units are out at once, and a long
+enough drive that cops arrive, are lost, and are replaced. The classification code itself is right and
+worth keeping - in particular `firstSeen`, which answers the real question (where does a cop first
+appear) rather than the easier one (where are cops now, which is dominated by whichever one has been
+following longest).
+
+Honest note on the session: the last several iterations have been diagnosis without delivery. The
+instrument lessons are real and written down, but Robert asked for a more detailed world and has had
+none from me for a while. Next tick: take the police measurement properly if it is quick, and
+otherwise go and build something that ships.
