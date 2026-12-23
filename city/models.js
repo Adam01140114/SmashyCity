@@ -659,47 +659,14 @@ export function prop(m,o){
    B(-.68,side*.045,3.04,.43,.04,.43,'#ffcb67')
   }
  }
- if(!m.c&&(t==='pine'||t==='oak'||t==='palm')){
-  // UNDERGROWTH AT THE FOOT OF A TREE - bushes and a few flowers.
-  //
-  // This keyed off o.x and o.y and was therefore DEAD. third.js caches a loose prop as geometry
-  // under type|style%4|w>l and builds it with prop(m,{...o,x:0,y:0}) - the position is zeroed,
-  // because one piece of geometry is reused for every tree of that type. So every tree in the 3D
-  // view hashed to the same key, 0, which is the one value the test excluded: 3505 trees in a
-  // 29x29-chunk sweep, not one of them with a bush at its foot, for as long as this has existed.
-  //
-  // Measuring o.x and o.y straight out of the world said 32% bare, a healthy-looking number, and
-  // it was about the DATA rather than about what is drawn. The only honest way to see this was to
-  // run prop() the way third.js runs it and count the pieces that came out: 5 at x=0,y=0 against
-  // 12 at a position the hash likes.
-  //
-  // So it keys off style, which IS part of the cache key. Three of the four cached variants get
-  // undergrowth, which is the 'most but not all' this was always reaching for.
-  // Style alone, so it is an even three-in-four for every kind of tree. Adding a per-type offset
-  // put oak and palm entirely in the 'has undergrowth' set - 11 variants of 12 - which is a
-  // different bug in the same place: not dead, but no longer varying.
-  const key=o.style||0
-  if(key%4!==0){
-   // The ring stays tight to the trunk, and here is why it cannot be moved out to the drip line
-   // where it would actually be seen. Moving it to (3.1+h*.18)*.5+.55 looked right - painted
-   // magenta it ringed every trunk instead of showing a few specks - and it broke tools/sizes.mjs:
-   // "drawn far wider at car height than the box it claims, so you drive through it: palm 9.7x,
-   // pine 9.0x". That check is right. A pine's item box is TRUNK-sized, about .7 m, and its canopy
-   // lives above the 1.6 m band the check looks at, so anything drawn at ground level more than
-   // about a metre out is wider than the thing you can actually hit.
-   //
-   // No radius satisfies both: clearing a 9 m pine's skirt needs about 2.4 m and the box allows
-   // about 1.0 m. So the undergrowth is in the wrong place architecturally. It belongs in the
-   // per-chunk ground-cover painter (groundcover.js), which draws decoration nobody ever claimed
-   // was solid, keyed to the tree positions in the chunk. That is the next piece of work here,
-   // written down rather than bodged around the check.
-   for(let k=0;k<5;k++){
-    const a=key+k*1.3,x=Math.cos(a)*.75,y=Math.sin(a)*.75
-    B(x,y,-.13,.56,.54,.38+(k%3)*.13,['#3c7049','#599444','#71ab4f'][k%3])
-    if(k%2)B(x,y,.27+(k%3)*.13,.18,.17,.16,key%2?'#ffe28b':'#ff9268')
-   }
-  }
- }
+ // Undergrowth round a tree is NOT here any more; it is in groundcover.js, drawn into the chunk
+ // mesh at real world coordinates. It lived here and could not work, for two independent reasons:
+ // third.js caches a tree as one piece of geometry built at x:0,y:0, so anything keyed on position
+ // got whatever the code did at the origin; and once that was fixed, a bush close enough to the
+ // trunk to stay inside the tree's trunk-sized box is underneath the canopy and invisible from
+ // above, while a bush at the drip line fails tools/sizes.mjs for overhanging that box.
+ // Ground cover has neither problem. Do not bring it back in here.
+
  if(t==='shuttered'){
   B(0,0,0,w,l,h,'#8c6256')
   B(0,0,h,w+.44,l+.4,.35,'#464652')

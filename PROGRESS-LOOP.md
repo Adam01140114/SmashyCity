@@ -5287,3 +5287,35 @@ It did not affect the fix, but it is the third instrument error this session, af
 undergrowth" and "32% bare". Checking the instrument is not a one-off step.
 
 127 checks pass.
+
+### Iteration 188 - undergrowth moved to where it can work
+The piece named last tick, done. The undergrowth now lives in `groundcover.js`, drawn into the chunk
+mesh at real world coordinates, and the copy inside the tree model is gone with a note saying why it
+must not come back.
+
+**Both of its deaths are cured by the move, and they were independent:**
+- Inside `prop()` it keyed on `o.x`/`o.y`, which third.js zeroes when it caches a tree as one mesh.
+- Keyed on style instead, it was still under the canopy; moved to the drip line, it failed
+  `sizes.mjs`, because a pine's item box is trunk-sized and the check rightly objects to a model
+  drawn wider at car height than the thing you can hit.
+
+Ground cover has neither problem: real positions, and nothing there ever claimed to be solid.
+**120 of 150 trees on plantable ground are ringed, 96% of it outside the canopy**, and the ring
+radius comes from the same expression the pine canopy uses rather than a number per species.
+
+**The check was blind to three of five mutations on the first pass, including deleting the feature
+outright.** The reason is worth more than the fix: it asked "is anything drawn within 6 m of a
+trunk at ground level", and the ordinary grass and flowers are also near trees. **That is exactly
+the mistake I made with my eyes an hour earlier** - reading green tufts in a screenshot and nearly
+calling them the new bushes. A thing in the right place is not the thing you added. It now matches
+the undergrowth's own palette and size: grass blades are .07 wide, these are .62.
+
+**And the denominator was wrong too.** "Share of all trees" mixed a deliberate clearing with a tree
+whose drip line is tarmac, and the two cases sat at 51% against 63% - too close to call. Counting
+only trees with ordinary grass near them separates them cleanly: **80% against 100%.** Third time
+this session a denominator has been the whole argument.
+
+Seven mutations, all caught. Looked at it with the magenta frame FIRST this time, which is the
+ordering lesson finally applied on the same day it was written.
+
+127 checks pass.

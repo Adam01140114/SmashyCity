@@ -27,6 +27,10 @@ const MUSH=['#c86a52','#e0d8c4']
 const LOG='#6b543c', MOSS='#4a7a46', STONE='#8d8d92'
 
 // a tiny deterministic generator: the same chunk always grows the same plants
+// mix() comes from region.js because the undergrowth below keys on a tree's position, and a
+// hand-rolled hash on world coordinates read with % does not mix its high bits down - that cost a
+// whole session once, with cabins coming out 0 of 76 because they sit on a grid.
+import {mix} from './region.js'
 const rnd=s=>{let t=s+0x6D2B79F5;return()=>{t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
 
 // Which plants a zone grows. The ground type decides whether anything grows at all; this decides what
@@ -101,6 +105,8 @@ function palette(ground,zone){
 // covered without anyone remembering to add it.
 const BOULDER=['#7d7a82','#6e6b74','#8b8790','#656069']
 const LICHEN=['#8a9a72','#9aa884']
+// The undergrowth greens, a little darker and bluer than open grass so a ring reads as shade.
+export const BUSH=['#3c7049','#45804d','#599444','#4a7a52','#6a9f4a']
 export const wildChunk=b=>!!(b&&(b.hills||b.north||b.valley||b.pass!=null||b.bw||b.landmark))
 
 // B is the chunk size; surface(x,y) tells us what the ground is at a point.
@@ -279,6 +285,48 @@ export function groundCover(m,b,G,B,surface,reduce){
     m.box(o,p,0,.07,.07,h,'#4b7a3a')
     m.box(o,p,h,.26,.26,.12,pick(PETALS))
    }
+  }
+ }
+
+ // UNDERGROWTH ROUND THE TREES.
+ //
+ // This used to live in models.js, inside the tree's own model, and it could not work there for two
+ // separate reasons - both worth stating, because each one alone is enough to kill it.
+ //
+ // 1. It keyed off o.x and o.y, and third.js caches a tree as one piece of geometry built at
+ //    x:0,y:0. Every tree in the game got whatever the code did at the origin, which was nothing.
+ // 2. Fixed that, and it was still invisible: a bush .75 m from the trunk sits UNDER a 9 m pine's
+ //    skirt, which reaches about 2.4 m. Moving it out to the drip line then failed tools/sizes.mjs,
+ //    because a pine's item box is trunk-sized (~.7 m) and the check rightly objects to a model
+ //    drawn far wider at car height than the thing you can actually hit.
+ //
+ // Here, both problems are gone. The ground cover is drawn into the chunk mesh at real world
+ // coordinates, so position works; and it is decoration that never claimed to be solid, so there is
+ // no box for it to overhang. Undergrowth is ground cover. It was only ever in the tree by accident.
+ //
+ // Radius comes from the same expression the pine canopy uses, so the ring lands just outside the
+ // foliage rather than at a number guessed per species.
+ for(const o of b.items||[]){
+  if(o.gone)continue
+  if(o.type!=='pine'&&o.type!=='oak'&&o.type!=='palm')continue
+  // Three in four, so a wood has clearings in it. Keyed on the item's own grid position through
+  // mix(), never a hand-rolled hash on metres - see the cabin smoke in happenings.js for why.
+  const seed=mix(b.i*2654435761^b.j,Math.round(o.x/3),Math.round(o.y/3))
+  if(seed%4===0)continue
+  const R=Math.max(1.7,(3.1+(o.h||8)*.18)*.5+.6)
+  const n=3+seed%3
+  for(let k=0;k<n;k++){
+   const a=seed*.7+k*(6.283/n)+(seed>>>5&7)*.19
+   const x=o.x+Math.cos(a)*R,y=o.y+Math.sin(a)*R
+   const g=surface(x,y)
+   // Only on ground that would grow something. A bush on tarmac or sand is worse than no bush.
+   const pal=palette(g,zone)
+   if(!pal||pal.n<.3)continue
+   place(x,y)
+   const tall=.42+((seed>>>(k+2))&3)*.14
+   m.box(0,0,0,.62,.58,tall,BUSH[(seed+k)%BUSH.length])
+   m.box(0,0,tall,.42,.4,.16,BUSH[(seed+k+1)%BUSH.length])
+   if((seed>>>k&3)===0)m.box(.1,.1,tall+.16,.17,.16,.15,(seed+k)%2?'#ffe28b':'#ff9268')
   }
  }
 }
