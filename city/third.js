@@ -386,9 +386,27 @@ export class Third{
      glow(o.x,o.y-o.l*.31,base+o.h+2,color,3.6,.23)
      glow(o.x+o.w/2,o.y,base+3.5,color,3.1,.29)
     }
-    const lit=Math.sin(o.x*1.7+o.y*.9)*.5+.5;if(lit<.25)continue
+    // HOW LIT A CITY IS AT NIGHT. Drove downtown at eleven and it read as dark masses with the odd
+    // window, which is not what a city looks like at eleven. Three numbers were doing it: buildings
+    // below a threshold were skipped outright, a lit one reached only .22 alpha with the dim end
+    // falling to a sixth of that, and a forty-metre tower got four lights up each face, so it read
+    // as four dots rather than as a lit building.
+    //
+    // Measured rather than guessed, over 200000 samples of the rule itself - because the world
+    // reseeds on every page load, so two screenshots are two different cities and cannot be
+    // compared:
+    //
+    //     fully dark            33% -> 25%      (I had guessed a quarter; it was a third)
+    //     mean glow when lit    .155 -> .205
+    //     lights up a tower     4 -> 6 a face   (a low block is unchanged at 4)
+    //
+    // A quarter still dark is deliberate - people go to bed. Frame time downtown at night, 200
+    // frames either side: median 16.6 -> 16.7 ms, p90 17.8 -> 18.2, still vsync-bound. Worth
+    // measuring because every one of these is a radial gradient painted on a 2D canvas.
+    const lit=Math.sin(o.x*1.7+o.y*.9)*.5+.5;if(lit<.15)continue
     const gz=this.gnd(o.x,o.y),hh=Math.min(o.h,40)
-    for(const [dx,dy] of [[0,-o.l/2-.2],[o.w/2+.2,0]])for(let z=1.6;z<hh-.5;z+=Math.max(3.2,hh/4))glow(o.x+dx,o.y+dy,gz+z,'255,196,120',Math.min(o.w,o.l)*.16,.22*lit)
+    const glowA=.3*Math.max(.4,lit)
+    for(const [dx,dy] of [[0,-o.l/2-.2],[o.w/2+.2,0]])for(let z=1.6;z<hh-.5;z+=Math.max(2.9,hh/6))glow(o.x+dx,o.y+dy,gz+z,'255,196,120',Math.min(o.w,o.l)*.16,glowA)
     n++
    }else if(t==='beacon'){glow(o.x,o.y,this.gnd(o.x,o.y)+14.8,'255,240,190',6,1)}
   }

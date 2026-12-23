@@ -4877,3 +4877,31 @@ ago applied before it cost anything. `silo` and `windpump` were free.
 
 Looked at it: a silo standing in the tulip fields between two windmills, visible well before the farm
 is. 124 checks pass.
+
+### Iteration 175 - the city at night, and why two screenshots could not settle it
+Half the time you spend driving is after dark and I had only glimpsed it, so I went and looked.
+Rural night is right - dark, with a village of lit windows ahead and a city glowing on the horizon.
+**Downtown at eleven was not**: dark masses with the odd lit window, which is not what a city looks
+like at eleven.
+
+Three numbers were doing it, all in one line of `third.js`: buildings below a threshold were skipped
+outright, a lit one reached only .22 alpha with the dim end falling to a sixth of that, and a
+forty-metre tower got four lights up each face - so it read as four dots rather than as a lit
+building.
+
+**And a like-for-like screenshot was impossible**, which is worth saying because it would have been
+easy to fake. The world reseeds on every page load, so the "before" and "after" shots are two
+different cities in two different places. Measuring the picture would have been measuring the seed.
+
+So the rule itself was measured, 200000 samples, which is deterministic:
+
+    fully dark            33% -> 25%      (I had written "a quarter"; it was a third - comment fixed)
+    mean glow when lit    .155 -> .205
+    lights up a tower     4 -> 6 a face   (a low block is unchanged at 4)
+
+A quarter still dark is deliberate: people go to bed. And since every one of these is a radial
+gradient painted on a 2D canvas, the frame was timed either side, 200 frames each, standing downtown
+at night: **median 16.6 -> 16.7 ms, p90 17.8 -> 18.2** - inside the noise and still vsync-bound, so
+the city is brighter for nothing.
+
+124 checks pass.
