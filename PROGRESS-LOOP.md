@@ -3701,3 +3701,30 @@ fourth time - the next step is to read `height()` end to end and find which line
 Four guesses have died to measurement now (draped land, mesa, hill, mountain). The cost of each was
 one cheap probe; the cost of shipping any of them would have been a fix that did nothing, which is
 exactly what the first one was before it was reverted.
+
+### Iteration 140 - found, by reading the function end to end
+The branch I had not read owns it. `height()` spans lines 160-213; the window I had been looking at
+stopped around 180. Line 204:
+
+    if(x>864&&x<2592&&Math.abs(y)<288) return divideHeight(seed,x,y,h)
+
+x=1632, y=0..24 is inside that. **It is the Snowcap Divide.** Five of the eight worst spots in the
+whole world are in its region; the other three are elsewhere and still to be identified.
+
+So the cliff roads are the Divide's own relief, and the north-south grid roads crossing it climb its
+flanks at up to 930%. Which also explains why nothing I tried earlier could touch them: every one of
+those attempts worked on the base land or its overrides, and this branch **returns before any of that
+matters** - `divideHeight` replaces the height outright.
+
+Worth noting against the session's own history: `tools/divide.mjs` already guards the Divide's OWN
+road, and earlier today it caught a bay-spacing change that put a cliff under it (steepest grade 0.24
+-> 4.0). It never covered the grid roads that CROSS the Divide, which is exactly where this lives. A
+check that guards one road through a mountain does not guard the mountain.
+
+**Five guesses died to measurement before one read of the whole function found it.** The lesson is not
+"measure more" - the measurements were right every time and eliminated four causes by name. It is that
+measurement narrows and reading identifies, and I kept reaching for another probe when the honest next
+step was to read the function to its end.
+
+Next: decide between cutting passes where grid roads cross the Divide, or grading those crossings -
+in `divideHeight`, which is where the height is actually decided.
