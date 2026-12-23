@@ -3493,3 +3493,42 @@ a picture of a worker at a desk. Worth a better way in for the next agent: `g.pl
 work - it is finding a spot with a view that is awkward.
 
 112 checks pass.
+
+## Iteration 135 (Dec 23) - a check for the people, and the survey that showed how little I had fixed
+`tools/interiors.mjs` holds the thing that is easy to lose and hard to notice going - that the rooms
+are PEOPLED - and the two judgements behind it, because both would read as bugs if they drifted:
+a floor where every desk is taken looks as staged as an empty one, and the same desk must hold the
+same person each time you come back, or a building reshuffles itself every time you take the lift.
+
+Four mutations caught: office floors empty again, an unstaffed lobby, every desk taken, and a floor
+that reshuffles on a second visit.
+
+**One slipped first time and the reason is worth keeping.** I counted "chairs" as any two-part piece
+of furniture, which quietly swept up the lamps and the pot plants - so "every desk taken" measured 8
+of 10 and passed. A desk is a TABLE: a top and four legs. Counting the thing you mean beats counting
+the thing that happens to have the right shape.
+
+**And then a survey that put the last iteration in its place.** Every interior kind, built and counted:
+
+| kind | people |
+|---|---|
+| tower | 4 |
+| shop, diner, saloon | 0 |
+| office, police, hospital | 0 |
+| home, barn, haunted, tomb | 0 |
+
+**I had fixed one of eleven.** The skyscraper has people in it; every other interior in the game is
+still furniture in an empty room - a shop with no shopkeeper, a diner with nobody behind the counter,
+a police station with no officers. The tomb and the haunted house should stay empty, which is the
+point of them. The other eight exist *because* people are in them.
+
+That is the next edit, and it is driven by the table rather than by which rooms felt bare to me. The
+pieces already exist: `seated` and `standing` work anywhere, so staffing a shop is placing one behind
+the counter, not writing anything new.
+
+Also recorded, because it cost real time: the interior camera. `g.place(w,rec,{x,y})` is the way in
+and it sets z ITSELF - relative to the interior floor, which is 0. Setting z by hand to the absolute
+world height (around -363) puts you adrift of the room and the fog washes the whole frame out. That
+is what the hazy office screenshot is; the renderer is fine.
+
+113 checks pass.
