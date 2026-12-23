@@ -3862,3 +3862,33 @@ repeating this:
 
 Robert's original screenshot may still show something real. I have not found it, and I am no longer
 going to claim I have.
+
+### Iteration 145 - a ruler that works, and a candidate that is not yet a claim
+Built the instrument with all four corrections (gate on surface, subtract decks, `generate()` not
+`near()`, gather spans from the eight neighbours). Over the canyon area:
+
+| | before | deck-aware |
+|---|---|---|
+| road points | - | 6,990 |
+| steeper than 18% | hundreds | **6** |
+
+**Subtracting decks removed ~99% of them.** That settles it: the "1000 steep stretches" were bridges,
+and every number I reported before this was measuring the gorge under them.
+
+**The six survivors are worth a look, and one is interesting.** Walking the worst by hand at x=1968:
+
+    y=1930  road  ground  2.8            <- approaching the gorge
+    y=1932  road  ground  2.8   DECK 6.2  <- the bridge begins
+    y=1940  road  ground -18.4  DECK 6.2  <- gorge floor far below
+
+The deck is at **6.2** and the road leading onto it is at **2.8**: a **3.4 m step up onto the
+bridge**. `deckFloor` lets a car climb onto a deck only within `step=.7`, so on the face of it a car
+cannot get onto this bridge at all - it would meet the end of the deck like a wall.
+
+Why it could happen: `canyonIn` sets the deck height from `ground()` at the span's two ENDS, which sit
+out where the rim is higher, while the road arrives lower.
+
+**This is a candidate, not a finding.** Seven instrument errors in one thread have earned that
+caution. What would make it real: drive at it in the running game and see whether the car mounts the
+bridge or stops dead. That is the next tick, and it is a test the game itself answers rather than one
+I can reason my way to.
