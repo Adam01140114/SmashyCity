@@ -19,7 +19,55 @@ import {ground as groundAt} from './terrain.js'
 import {inner,bwRoad,X0,X1,Y0,Y1} from './breakwater.js'
 const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate','finch','dune','sable','tanker','viscount','sprint']
 const specials=['hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','nova','arrow']
-export const streetModel=u=>u<.92?trafficModels[Math.floor(u/.92*trafficModels.length)]:specials[Math.min(specials.length-1,Math.floor((u-.92)/.08*specials.length))]
+// TRAFFIC THAT BELONGS WHERE IT IS.
+//
+// Robert asked for a world "filled with life and different biomes and cars". The cars were already
+// varied - nineteen street models and eleven rarer ones - but the draw was uniform and knew nothing
+// about where it was happening, so the SAME mix drove through a freight yard, a beachfront, a ski
+// village and the middle of downtown. Thirty models shuffled the same way everywhere reads as one
+// kind of traffic, however many models are in the bag.
+//
+// So each kind of place leans on the cars that belong to it. The lean is partial on purpose - about
+// two thirds local, a third anything - because a town where EVERY car is a pickup is as wrong as one
+// where none is, and you still want the occasional Fuelcarrier downtown and the odd Cab in a village.
+//
+// THE LEAN GOES BY WHERE THE PLAYER IS, not where the car appears, and that was not the first guess.
+// Biasing by the spawn point is the obvious thing and it barely worked: measured in the running game,
+// downtown came out 18% town cars against the 64% the draw produces on its own. Traffic appears 96 to
+// 183 m away, which is often outside a district the size of a few chunks, so most of the cars you
+// meet were drawn against somewhere else and then drove in. Traffic exists to populate the player's
+// surroundings, so the player's surroundings are what it should be drawn against.
+const LOCAL={
+ yard:['van','tanker','pickup','truck','viscount','wrecker','bus'],        // freight, airport, army
+ city:['taxi','bus','sedan','sport','mini','estate','bolt'],               // downtown and midtown
+ coast:['tidal','sport','moto','dune','sable','estate'],                   // beachfront and the strip
+ old:['mini','sedan','van','moto','bolt','finch'],                         // narrow older streets
+ farm:['pickup','truck','estate','tanker','van','badlands'],               // fields, orchards, polder
+ snow:['summit','pickup','van','estate','truck'],                          // anything with grip
+ desert:['dune','badlands','pickup','summit','truck'],                     // sand country
+}
+const PLACE=[
+ [/freight|yard|airport|airfield|army|base|depot|industr|docks|works/i,'yard'],
+ [/downtown|midtown|crown|heights|west end|financial/i,'city'],
+ [/strip|bay|beach|coast|breakwater|harbour|harbor|pier|luma/i,'coast'],
+ [/old town|village|chinatown|lisbon|quarter/i,'old'],
+ [/field|orchard|polder|farm|meadow|pasture|vineyard|tulip/i,'farm'],
+ [/snow|ski|frozen|alpine|divide|glacier|summit/i,'snow'],
+ [/desert|dune|dry lake|mesa|badland|oasis|pyramid|western/i,'desert'],
+]
+export const placeOf=zone=>{
+ if(!zone)return null
+ for(const [re,key] of PLACE)if(re.test(zone))return key
+ return null
+}
+// u is the draw, zone is where the car is appearing. Without a zone this is exactly what it was.
+export const streetModel=(u,zone)=>{
+ const key=placeOf(zone), local=key&&LOCAL[key]
+ // two draws out of three come from the local set, and they come from the SAME u, so a caller that
+ // passes the same number twice still gets the same car
+ if(local&&u<.64)return local[Math.floor(u/.64*local.length)%local.length]
+ return u<.92?trafficModels[Math.floor(u/.92*trafficModels.length)]:specials[Math.min(specials.length-1,Math.floor((u-.92)/.08*specials.length))]
+}
 const node=(x,y)=>({x:nearest(x),y:nearest(y)})
 function junctionGoal(seed,n,dx=0,dy=0){
  const [x,y]=project(seed,n.x+B*dx,n.y+B*dy)
@@ -97,7 +145,7 @@ export class Traffic{
       g.cars.some(a=>Math.hypot(a.x-px,a.y-py)<16))continue
    const dx=horizontal?d:0,dy=horizontal?0:d
    const [fx,fy]=project(seed,x+dx*5,y+dy*5)
-   const a=this.add(streetModel(r()),px,py,Math.atan2(fx-px,fy-py),10+r()*4,colors[~~(r()*colors.length)],true)
+   const a=this.add(streetModel(r(),this.zoneHere()),px,py,Math.atan2(fx-px,fy-py),10+r()*4,colors[~~(r()*colors.length)],true)
    if(!a)continue
    a.destination={x:x+dx*(dist+95),y:y+dy*(dist+95)}
    if(throughLane)a.throughLane=true
@@ -132,6 +180,15 @@ export class Traffic{
    }
   }
   for(;total<target-reserve;total++)if(!this.spawn())break
+ }
+ // The zone the player is in, asked at most a few times a second rather than once per car.
+ zoneHere(){
+  const g=this.g,p=g.p
+  if(!p||!g.world?.at)return null
+  if(this._zAt&&Math.hypot(p.x-this._zAt[0],p.y-this._zAt[1])<24&&g.t-this._zT<1.5)return this._zone
+  this._zAt=[p.x,p.y];this._zT=g.t
+  try{this._zone=g.world.at(p.x,p.y)?.zone||null}catch(e){this._zone=null}
+  return this._zone
  }
  spawn(kind){
   // round one of the crew (police: the one in a car, if anyone is)
@@ -179,7 +236,7 @@ export class Traffic{
    const d=Math.hypot(x-p.x,y-p.y)
    if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
    if(kind&&g.inView?.(x,y,0))continue
-   const k=kind||streetModel(r())
+   const k=kind||streetModel(r(),this.zoneHere())
    const yaw=y>876&&y<5460&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
    let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:colors[~~(r()*colors.length)],true)
    if(v)return v

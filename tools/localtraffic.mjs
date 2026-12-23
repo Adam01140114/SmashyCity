@@ -1,0 +1,80 @@
+// Does the traffic belong where it is?
+//
+// Robert: "I just want the world to be extremely detailed and filled with life and different biomes
+// and cars and just like lots of little details."
+//
+// The cars were already varied - nineteen street models and eleven rarer ones - but the draw was
+// UNIFORM and knew nothing about where it was happening. The same mix drove through a freight yard,
+// a beachfront, a ski village and the middle of downtown. Thirty models shuffled identically
+// everywhere reads as one kind of traffic however many are in the bag, which is why the world could
+// be full of cars and still feel the same everywhere.
+//
+// Each kind of place now leans on the cars that belong to it, about two thirds of the time. The lean
+// is deliberately partial: a town where EVERY car is a pickup is as wrong as one where none is.
+//
+// THIS FILE CHECKS THE DRAW. What the draw does and what you meet on the road are different numbers,
+// and the gap between them is the whole reason the first attempt had to be thrown away. Measured in
+// the running game, street vehicles within 170 m of the player, after clearing the traffic and
+// letting it refill:
+//
+//                        biased by the SPAWN POINT      biased by where the PLAYER is
+//   Freight yards              24% haulage                      52%
+//   Downtown                   18% town cars                    54%
+//
+// Traffic appears 96 to 183 m away, which is routinely outside a district a few chunks across, so
+// biasing by the spawn point drew most cars against somewhere else and then let them drive in. The
+// draw was working perfectly and almost none of it reached the player. Neither number reaches the
+// draw's own 64-74% and neither should: cars travel, and some of what you meet came from the next
+// district, which is true of real traffic too.
+import assert from 'assert'
+import {streetModel,placeOf} from '../city/traffic.js'
+
+const draw=(zone,n=4000)=>{
+ const seen=new Map()
+ for(let k=0;k<n;k++){
+  const m=streetModel((k+.5)/n,zone)
+  seen.set(m,(seen.get(m)||0)+1)
+ }
+ return seen
+}
+const share=(seen,set)=>{
+ let hit=0,tot=0
+ for(const [m,c] of seen){tot+=c;if(set.includes(m))hit+=c}
+ return hit/tot
+}
+
+// 1. every kind of place is recognised, and an unknown zone falls back to the old behaviour
+for(const [z,k] of [['Downtown','city'],['Freight yards','yard'],['Sunset Strip','coast'],
+ ['Old town','old'],['Orchards','farm'],['Snowcap Divide','snow'],['Dune sea','desert']])
+ assert(placeOf(z)===k,'"'+z+'" is read as '+placeOf(z)+' traffic, not '+k)
+assert(placeOf('Lollipop forest')===null,'a zone with no traffic character of its own was given one')
+assert(placeOf(null)===null,'a car appearing with no zone at all broke the draw')
+
+// 2. a place's own cars are common there, and NOT that common somewhere unlike it
+const yard=draw('Freight yards'), city=draw('Downtown'), coast=draw('Sunset Strip')
+const LORRIES=['van','tanker','pickup','truck','viscount','wrecker','bus']
+const CABS=['taxi','bus','sedan','sport','mini','estate','bolt']
+assert(share(yard,LORRIES)>.6,'only '+(100*share(yard,LORRIES)).toFixed(0)+'% of the traffic in a '
+ +'freight yard is something that hauls - the yard still gets the same cars as everywhere else')
+assert(share(city,CABS)>.6,'only '+(100*share(city,CABS)).toFixed(0)+'% of downtown traffic is town '
+ +'traffic')
+assert(share(city,LORRIES)<share(yard,LORRIES)-.2,'downtown has nearly as many lorries as the freight '
+ +'yard does - the places are not actually different')
+
+// 3. but nowhere becomes one-note: a place must still show a decent spread, and must still sometimes
+//    produce something from outside its own set
+for(const [z,seen] of [['Freight yards',yard],['Downtown',city],['Sunset Strip',coast]]){
+ assert(seen.size>=8,z+' draws only '+seen.size+' different models - that is a theme park, not traffic')
+ const own=z==='Freight yards'?LORRIES:z==='Downtown'?CABS:['tidal','sport','moto','dune','sable','estate']
+ assert(share(seen,own)<.92,z+' is '+(100*share(seen,own)).toFixed(0)+'% its own cars - you would never '
+  +'see anything pass through from somewhere else')
+}
+
+// 4. and a zone with no character of its own is untouched - the same draw it always had
+const plain=draw('Lollipop forest'), noZone=draw(null)
+assert(plain.size===noZone.size,'a zone with no traffic character draws differently from no zone at all')
+
+console.log('localtraffic: freight yards '+(100*share(yard,LORRIES)).toFixed(0)+'% haulage, downtown '
+ +(100*share(city,CABS)).toFixed(0)+'% town cars, and '+(100*share(city,LORRIES)).toFixed(0)
+ +'% lorries downtown against '+(100*share(yard,LORRIES)).toFixed(0)+'% in the yard; '
+ +yard.size+'/'+city.size+'/'+coast.size+' distinct models in the three')

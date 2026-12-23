@@ -4740,3 +4740,44 @@ Mutation-tested by taking the cover away from grass: it reports "Breakwater: 12 
 chunk, and only 41% of it is water".
 
 123 checks pass.
+
+### Iteration 171 - traffic that belongs where it is, and a fix that almost did nothing
+Robert asked for a world "filled with life and different biomes and cars". The cars were already
+varied - nineteen street models and eleven rarer ones - but `streetModel(u)` was a **uniform draw
+that knew nothing about where it was happening**. The same mix drove through a freight yard, a
+beachfront, a ski village and the middle of downtown. Thirty models shuffled identically everywhere
+reads as one kind of traffic however many are in the bag, which is how a world can be full of cars
+and still feel the same all over.
+
+Seven kinds of place now lean on the cars that belong to them - haulage in the yards, cabs and buses
+downtown, surf campers and bikes on the coast, small old cars in the old town, pickups on the farms,
+anything with grip in the snow, buggies in the desert - about two thirds of the time, because a town
+where EVERY car is a pickup is as wrong as one where none is. Matched on the zone's name by pattern,
+so a district added later is covered.
+
+**And then the live measurement said it barely worked.**
+
+    biased by the SPAWN POINT:   Freight yards 24% haulage · Downtown 18% town cars
+    (the draw itself produces 64-74%)
+
+Traffic appears 96 to 183 m from the player, which is routinely outside a district a few chunks
+across. So nearly every car was drawn against a DIFFERENT zone and then drove in. The draw was
+working perfectly and almost none of it was reaching the road the player was on.
+
+Traffic exists to populate the player's surroundings, so the player's surroundings are what it should
+be drawn against. Re-measured the same way, clearing the traffic and letting it refill:
+
+    biased by WHERE THE PLAYER IS:   Freight yards 52% · Downtown 54%
+
+Roughly tripled. Neither reaches the draw's own 64-74% and neither should - cars travel, and some of
+what you meet came from the next district, which is true of real traffic too.
+
+**The unit check would never have caught this.** It tests the draw, and the draw was right both
+times. Only driving to a freight yard and counting what was actually around the car showed that the
+right answer was being thrown away before it reached the player. That is now written at the top of
+the check so the next person does not trust it further than it goes.
+
+One more thing the suite caught: the first version read a variable `w` that is not in scope at the
+second call site. Two checks failed with `ReferenceError: w is not defined` within a minute.
+
+124 checks pass.
