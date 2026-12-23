@@ -1,0 +1,84 @@
+// ONE THING, ONE NAME.
+//
+// Items are drawn by a chain of model functions, each asked in turn whether it knows the type: the
+// first one that says yes wins and the rest are never asked. So two functions claiming the same name
+// is not an error - it is one of them silently never drawing again, somewhere you are not looking.
+//
+// This is not hypothetical. Five roadside set-pieces went in called barn, logpile, lookout, stall and
+// wreck, and FOUR of those names were already in use - 'barn' in eight files, 'stall' in twelve,
+// 'lookout' in three, 'wreck' in one. It was caught by a sweep reporting 175 stalls where only 53 had
+// been placed, because the count had swept up every market stall in every city. It could just as
+// easily have shipped.
+//
+// So: ask every model function in the chain about every type the world makes, and insist that at most
+// one of them answers. A model is asked with a plain item - the question is "do you claim this name",
+// and a function that needs more than that to decide is answering a different question.
+import assert from 'assert'
+import {readFileSync} from 'fs'
+import {World} from '../city/world.js'
+import {vergeModel} from '../city/verge.js'
+import {railModel} from '../city/rail.js'
+import {canalModel} from '../city/canal.js'
+import {tulipsModel} from '../city/tulips.js'
+import {lavaBankModel} from '../city/lavabank.js'
+import {riversideModel} from '../city/riverside.js'
+import {streetProp} from '../city/curb.js'
+import {landmark} from '../city/wilds.js'
+import * as northCoast from '../city/scenic.js'
+
+const MODELS={vergeModel,railModel,canalModel,tulipsModel,lavaBankModel,riversideModel,
+ streetProp,landmark,northCoastProp:northCoast.prop}
+
+// a model that records nothing: all we want is the yes or no
+const stub=()=>{const m={ox:0,oy:0,oz:0,box(){},line(){},poly(){},text(){},pose(){},
+ tri(){},quad(){},cyl(){},geometry(){return null},texts:[]};return m}
+
+// every type the world actually makes
+const B=48,w=new World(413)
+const types=new Set()
+for(let i=-26;i<=26;i+=2)for(let j=-26;j<=26;j+=2){
+ let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
+ for(const o of c?.items||[])if(o.type)types.add(o.type)
+}
+assert(types.size>25,'only '+types.size+' item types found - the sweep is wrong, not the game')
+
+// The chain is not the whole story, and finding that out took a second attempt. The city's own market
+// stall is not drawn by any chained model - it is drawn in the big body of prop() itself, which runs
+// last and handles everything the chain declined. So asking only the chain says "no clash" while
+// vergeModel and prop's body both answer to 'stall', which is EXACTLY the bug this check exists for.
+// The body tests its types by name, so its names can simply be read.
+const body=readFileSync(new URL('../city/models.js',import.meta.url),'utf8')
+const MAIN=new Set([...body.matchAll(/(?:^|[^.\w])t==='([a-zA-Z][a-zA-Z0-9]*)'/g)].map(m=>m[1])
+ .concat([...body.matchAll(/o\.type==='([a-zA-Z][a-zA-Z0-9]*)'/g)].map(m=>m[1])))
+assert(MAIN.size>40,'only '+MAIN.size+' names read out of the main model body - the pattern is wrong')
+
+// KNOWN, and found by this check on its first proper run rather than reasoned about beforehand.
+//
+// 'barn' is claimed by the mesa (scenic.js -> mesa.js, `case 'barn':`) AND by the main body of
+// prop(). The chain runs first, so every barn in the world is drawn with the mesa's model and the
+// main body's barn branch - which colours it as a house, #d9674d - never runs at all.
+//
+// What was established: there are 10 barns in a 3264 m sweep and all 10 are in Orchards, not on a
+// mesa. What was NOT established: whether the mesa's barn looks wrong standing in an orchard. The
+// one I went to look at was in night rain and I could not tell, so it is recorded rather than
+// claimed either way. It is listed here so this check passes on today's world while still failing on
+// any NEW collision, which is the thing it exists to stop.
+const KNOWN=new Set(['barn'])
+
+const clashes=[]
+for(const t of types){
+ const claimed=[]
+ for(const [name,fn] of Object.entries(MODELS)){
+  let yes=false
+  try{yes=!!fn(stub(),{type:t,x:0,y:0,w:2,l:2,h:2,g:0,style:0,snow:false,id:'t/0',owner:'t'})}catch(e){}
+  if(yes)claimed.push(name)
+ }
+ if(MAIN.has(t))claimed.push('the main body of prop()')
+ if(claimed.length>1&&!KNOWN.has(t))clashes.push(t+' is drawn by '+claimed.join(' AND '))
+}
+assert(!clashes.length,'two model functions claim the same item name, so one of them silently never '
+ +'draws:\n  '+clashes.join('\n  '))
+
+console.log('typenames: '+types.size+' item types the world makes, '+Object.keys(MODELS).length
+ +' model functions asked plus the main body of prop(); no new name is claimed twice'
+ +' (known and recorded: '+[...KNOWN].join(', ')+')')

@@ -4441,3 +4441,36 @@ Mutation-tested three ways - nothing placed, one thing repeated, and the setback
 fails network.mjs, not this one, which is the right check failing).
 
 119 checks pass.
+
+### Iteration 162 - one thing, one name: a check for the mistake I made last tick
+Last tick four of five new item names were already in use, and the only reason it was caught was a
+count that looked wrong. That is luck, not method, so it is now a check.
+
+**What the check does.** Items are drawn by a chain of model functions, each asked in turn whether it
+knows the type; the first to say yes wins and the rest are never asked. Two functions claiming one
+name is therefore not an error - it is one of them silently never drawing again. So: ask every model
+function about every type the world actually makes, and insist at most one answers.
+
+**It took two attempts, and the second one is the point.** The first version asked the six regional
+model functions, passed cleanly, and caught a synthetic collision between two of them. Then I tried
+the REAL historical bug - vergeModel claiming 'stall' - and it said nothing was wrong. The city's
+market stall is not drawn by any chained model; it is drawn in the big body of `prop()` itself, which
+runs last and handles whatever the chain declined. A check that cannot catch the bug it was written
+for is decoration, and only trying the real case showed it. The body names its types in source, so
+those names are now read and compared too. Re-tested: "stall is drawn by vergeModel AND the main body
+of prop()".
+
+**And it found a real one on its first proper run.** `barn` is claimed by the mesa AND by the main
+body. The chain runs first, so every barn in the world gets the mesa's model and the main body's barn
+branch - which colours it as a house - never runs.
+
+What was established: 10 barns in a 3264 m sweep, **all of them in Orchards**, none on a mesa. What
+was NOT established: whether a mesa barn looks wrong standing in an orchard. The one I drove to was
+in night rain and I could not tell, so it is recorded as known rather than claimed either way, and
+the check still fails on any new collision.
+
+One instrument check worth keeping: before believing the barn finding, the probe was tested against
+nonsense names - `northCoast.prop('zzzNotAThing')` returns false, `('barn')` returns true - because a
+function that says yes to everything would have made this a false alarm.
+
+120 checks pass.
