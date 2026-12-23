@@ -1,12 +1,13 @@
 import {windowGoods,openAt} from './shops.js'
 import {logical} from './alignment.js'
 import {mix,tutorial} from './region.js'
+import {bldg} from './world.js'
 
 // Reuse empty building pads only after the road builder has cleared its right of way.
 // Preserve every unrelated item's id so saved world changes still apply.
 export function civicPlan(seed,b){
  if(b.rural||b.coast||b.lake||b.bw||b.landmark||b.site||b.hw||b.hw2||b.over||tutorial(b.i,b.j))return
- const pad=b.items.find(o=>o.type==='glass'&&Math.abs(o.x-b.x-24)>7)
+ const pad=b.items.find(o=>o.type==='glass'&&Math.abs(o.x-b.x-24)>bldg().step/2-1)
  if(!pad)return
  const x=pad.x,y=pad.y+4,n=mix(seed,b.i,b.j)
  const existing=b.items.filter(o=>Math.abs(o.x-x)<6&&Math.abs(o.y-y)<5)
@@ -23,7 +24,8 @@ export function civicPlan(seed,b){
  else for(const k of [-1,1])add('parasol',k*2.65,0,1.5,1.5,2.45,'wood')
  if(kind!=='parking'){
   const v=y-b.y<24?4.14:-4.14
-  for(const k of [-1,1])add('gardenBed',k*3.1,v,3.5,.84,.9,'wood')
+  const bedW=Math.min(3.5,bldg().room/2-1.25), spread=bedW/2+1.35
+  for(const k of [-1,1])add('gardenBed',k*spread,v,bedW,.84,.9,'wood')
  }
 }
 
@@ -182,7 +184,8 @@ export function cityLife(s,g,b,G,d,n){
   }
  }
  if(period==='quiet'||d>67||b.landmark||b.over)return
- const shop=b.items.find(o=>!o.wreck&&!o.gone&&['diner','shop','office'].includes(o.type)&&o.y-b.y<=17)
+ const nearRow=b.items.reduce((m,o)=>['diner','shop','office','house','depot'].includes(o.type)?Math.min(m,o.y-b.y):m,1e9)
+ const shop=b.items.find(o=>!o.wreck&&!o.gone&&['diner','shop','office'].includes(o.type)&&o.y-b.y<=nearRow+1.5)
  if(!shop||!openAt(shop,hour))return
  if(shop.type!=='office'&&d<52){
   // The clerk moves along the counter behind the recessed front window.

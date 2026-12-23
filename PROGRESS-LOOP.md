@@ -2906,3 +2906,74 @@ balanced around it. An aircraft is also sized by its LENGTH now - a plane's widt
 its fuselage, not its wingspan.
 
 102 checks pass.
+
+## Iteration 121 (Dec 23) - pavements you could actually walk down
+Robert: "also make all sidealks be 2 car widths wide. with oen grass/tree section that is one car
+length wide".
+
+**What was there**, measured per chunk side: asphalt to 6.6 m, a 0.25 m kerb stone, a footway from
+6.85 to 9 - **2.15 m, almost exactly ONE car width** - and then the block. There was no planting strip
+at all; the row of street trees stood at 9-10 m, which is to say on the ground BEYOND the pavement,
+because there was no verge for them to stand in.
+
+**What it is now**, every number from TERRAIN so the paint, the things standing on it and the checks
+read one source:
+
+| | |
+|---|---|
+| 0.00 - 6.60 | carriageway |
+| 6.60 - 6.85 | kerb stone |
+| 6.85 - 11.13 | **footway, 4.28 m = 2 car widths** (a car is 2.14 wide) |
+| 11.13 - 13.73 | **planted verge, 2.6 m**, with the street trees moved into it |
+| 13.73 - | the block |
+
+The footway got slab courses across it as well as along it - at twice the width, one line of seams read
+as planks rather than paving.
+
+**The verge is 2.6 m and not the 4.49 m car length that was asked for, and that is a real shortfall
+rather than something to bury.** A 48 m block with a road down all four edges cannot carry 8.77 m of
+footway and verge on EVERY side and still hold buildings: it leaves 16.8 m of interior, and the 2x2
+grid of 12 m shops needs 25. The footway is the thing you walk and look along, so it got its full two
+car widths; the verge got what was left once the buildings had somewhere to stand. **The buildings
+shrank to suit - 12 m to 8.5 - rather than the pavement being quietly trimmed to clear them.** The
+honest fix for the rest is a bigger city block, which is its own job.
+
+**Where the time actually went.** Changing the street section moved every block in the city, and six
+checks fell over - each one a thing that had quietly copied a number out of the old layout:
+
+- **The city lost every courtyard, playground, patio and parking court.** `civicPlan` looked for an
+  empty building pad "more than 7 m from the middle of the block", and 7 was a copy of the old column
+  offset. The columns moved out, the test matched nothing, and all four kinds of court silently stopped
+  existing. Nothing crashed. It now asks the block where its columns are.
+- **`civic.js` looked for the street-facing shop with `o.y-b.y<=17`.** Same fault, same cause: the
+  near row moved past 17 and every storefront in the game lost its clerk.
+- **The gap between the two building columns had to be MEASURED, not derived.** An aligned chunk
+  projects its items onto a curved street grid, and the projection SQUEEZES as well as shifts - over
+  60 seeds the worst case eats 2.65 m. The first two attempts (1.34 m, then 2.6 m) both put a shop
+  corner through its neighbour's wall by about 2 cm: invisible in a screenshot, obvious when you drive
+  into it. At 3.6 m the worst projected gap is 0.85 m and nothing is under 0.4. The courtyard's garden
+  beds had the identical problem at a smaller scale and got the identical treatment.
+- **The alley landmark could not move with the rest.** It keeps a walkable gap down its middle that
+  `metro.mjs` pins, so its 2x2 clears the footway and goes no further in.
+- **One latent bug came out of hiding.** A lay-by's telescope chose its spot BEFORE the lay-by was
+  laid, so `clear()` never tested it against the lay-by itself. Every candidate spot overlaps the
+  hardstanding across the road's width, so only the gap ALONG it ever kept them apart - and no lay-by
+  had happened to land where the first candidate was inside it, until the trees moved. The hardstanding
+  goes down first now and the telescope is tested against it like anything else.
+
+**The new check, `tools/footway.mjs`**, holds three things: the footway is two car widths measured
+against the car rather than against a number typed into the check; the verge is actually planted, with
+street trees standing IN it; and nothing solid stands on the footway or in the verge except the street
+furniture that belongs there. Four mutations, all caught - and the fourth only after the check was
+widened to guard the verge as well as the pavement, because deleting the building clamp put buildings
+in the planting strip without touching the pavement.
+
+**A gap the check names rather than hides**: 393 of 455 city chunks are ALIGNED, and an aligned chunk
+projects its items onto a curved grid while ground.js paints the street section as straight rings - so
+the painted kerb and the lamp post standing on it are in two different coordinate systems, and items
+land up to ~4.6 m from where the paint says the kerb is. The check holds the 62 chunks where paint and
+items agree. Widening the footway does not create that mismatch or worsen it (a wider pavement swallows
+more of the drift than a 2.15 m one did), but it is the next thing to fix in the street.
+
+103 checks pass. Looked at in the running game at a plain Downtown block: wide footway with pedestrians
+on it, lamp and hydrant standing on it, palms in the strip behind, then the shop fronts.

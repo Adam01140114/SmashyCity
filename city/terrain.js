@@ -38,6 +38,16 @@ export const TERRAIN={
  shore:[3,8,6],    // the land comes down to the water over amp/6 chunks, at least 3, at most 8
  cells:12,         // samples per chunk side - 1 (4 m cells)
  roadEdge:6.6,     // the road's half width, from the chunk edge
+ // The street section, out from the chunk edge. Robert: "make all sidealks be 2 car widths wide. with
+ // oen grass/tree section that is one car length wide". A car is 2.14 wide and 4.49 long, so that is
+ // 4.28 of pavement and 4.49 of planting - 8.77 m on EVERY side of a 48 m block that already has a road
+ // down all four edges. That leaves 16.8 m of interior, and a city chunk's 2x2 grid of 12 m shops needs
+ // 25. The pavement is the thing you walk and look along, so it gets its full 2 car widths; the planting
+ // strip gets the 2.6 m that is left once the buildings have somewhere to stand. Buildings shrank to
+ // suit (world.js) rather than the pavement being quietly cut to fit the buildings.
+ kerb:6.85,        // outer face of the kerb stone: where the footway starts
+ footway:4.28,     // the pavement itself, against the kerb: 2 car widths, as asked
+ verge:2.6,        // the planted strip BEHIND it - street trees, grass - before the building line
  detailFrom:14,    // off-road detail fully in by this far from the chunk edge
  blend:[.3,.7],    // profiles blend over this part of the way between two region centres
 }

@@ -134,17 +134,16 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   // neighbouring columns of the same escarpment, which is the same car park turned sideways: the
   // westernmost of a row takes it.
   if(room&&wants(seed,b.i,b.j,groundAt)&&!wants(seed,b.i-1,b.j,groundAt)){
+   b.items.push({type:'vista',snow:snowy,owner:b.id,id:b.id+'/v'+b.items.length,x:vx,y:vy,w:2.2,l:9.4,h:.95,
+    g:groundAt(seed,vx,vy),block:true,mat:'stone'})
    let scope=null
    for(const along of [19.5,28.5,16]){
     const [tx,ty]=at(seed,b,EDGE+3.6,along)
     if(clear(b,tx,ty,.8,.8,.6)){scope=[tx,ty];break}
    }
-   if(scope){
-    b.items.push({type:'vista',snow:snowy,owner:b.id,id:b.id+'/v'+b.items.length,x:vx,y:vy,w:2.2,l:9.4,h:.95,
-     g:groundAt(seed,vx,vy),block:true,mat:'stone'})
-    b.items.push({type:'viewer',owner:b.id,id:b.id+'/t'+b.items.length,x:scope[0],y:scope[1],w:.8,l:.8,h:1.7,
-     g:groundAt(seed,scope[0],scope[1]),block:true,mat:'metal'})
-   }
+   if(scope)b.items.push({type:'viewer',owner:b.id,id:b.id+'/t'+b.items.length,x:scope[0],y:scope[1],w:.8,l:.8,h:1.7,
+    g:groundAt(seed,scope[0],scope[1]),block:true,mat:'metal'})
+   else b.items.pop()   // no room for the telescope: a lay-by with nothing to look through is not one
   }
  }
  // The field boundary (fieldfence, not fence: this world already has a 'fence' in the orchards and

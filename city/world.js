@@ -31,7 +31,26 @@ import {canyonIn} from './canyon.js'
 import {garageIn} from './garage.js'
 import {coastIn} from './coast.js'
 import {airportIn,aptRoad} from './airport.js'
-import {ground as groundAt,under} from './terrain.js'
+import {ground as groundAt,under,TERRAIN} from './terrain.js'
+// The city block, derived from the street section rather than typed in. `face` is the building line -
+// kerb, planted verge, footway - measured from the chunk edge; `room` is one building's footprint once
+// the pair and the gap between them have shared what is left; `at`/`step` place the 2x2 symmetrically,
+// so the near faces of all four land exactly on the building line on every side.
+let _bldg=null
+export const bldg=()=>{
+ if(!_bldg){
+  // `gap` is the one number here that was MEASURED rather than derived. An aligned chunk projects its
+  // items onto a curved street grid, and the projection SQUEEZES as well as shifts: over 60 seeds the
+  // worst case eats 2.65 m of a nominal gap, so the first two attempts (1.34, then 2.6) both put a shop
+  // corner through its neighbour's wall - by 2 cm, which is the kind of overlap that is invisible in a
+  // screenshot and obvious when you drive into it. At 3.6 the worst projected gap over the same sweep
+  // is 0.85 m and nothing is under 0.4.
+  const face=TERRAIN.kerb+TERRAIN.footway+TERRAIN.verge, gap=3.6
+  const room=(48-2*face-gap)/2
+  _bldg={face,room,at:face+room/2,step:48-2*(face+room/2)}
+ }
+ return _bldg
+}
 import {coastChunk,soundChunk,bwIn,bwSurface,SEA} from './breakwater.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
 const areas=['Downtown','Downtown','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
@@ -581,14 +600,14 @@ function make(seed,i,j){
   for(const u of [13,35]){
    for(let k=0;k<4;k++)add('stall',u,12+k*6.5)
    add('banner',u,37)
-   for(const v of [14,33])add('oak',u===13?9:39,v)
+   for(const v of [14,33])add('oak',u===13?bldg().face-.8:48-bldg().face+.8,v)
   }
   for(let k=0;k<5;k++)add('coin',24,14+k*5)
   add('ramp',24,31)
  }else if(z==='Orchards'){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}
-  for(let k=0;k<3;k++)for(let m=0;m<2;m++)add('oak',12+k*5,31+m*5)
+  for(let k=0;k<3;k++)for(let m=0;m<2;m++)add('oak',bldg().face+1+k*5,31+m*5)
  }else if(rural&&landmark(seed,i,j,z)==='racetrack'){
   // a kart track (roads.js raceTrack: the oval as a road): tyre walls round its infield, a grandstand along the far
   // straight, the start gantry over the near one, flags (game.js times your laps)
@@ -604,7 +623,8 @@ function make(seed,i,j){
   const strip=z==='Dry lake',pad=!strip&&r()<.3
   for(let k=0;k<4;k++)for(let m=0;m<4;m++){
    if(r()<.35||k===2&&m===2||strip&&k===2||pad&&(k===2||k===1)&&(m===2||m===1))continue
-   const tree=add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',11+k*7.8+r()*2.8,10+m*7.9+r()*3)
+   const sp=(n,f)=>bldg().face+1.2+n*((48-2*(bldg().face+1.2))/3.34)+f*2.8
+   const tree=add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',sp(k,r()),sp(m,r()))
    if(tree.type==='pine'){
     tree.h=5.4+tree.style*(z==='Pine forest'?.78:.36)
     if(z==='Pine forest'&&!tutorial(i,j)){
@@ -622,8 +642,11 @@ function make(seed,i,j){
  }else{
   const lm=landmark(seed,i,j,z)
   if(lm==='alley'){
-   for(const u of [15.6,32.4])for(const v of [15.6,32.4]){
-    add(v<24?'shop':'office',u,v,Math.floor(r()*8))
+   const al=TERRAIN.kerb+TERRAIN.footway+bldg().room/2   // clear of the footway, but no further in:
+   // the alley down the middle is the whole point of this landmark, and metro.mjs walks it
+   for(const u of [al,48-al])for(const v of [al,48-al]){
+    const o=add(v<24?'shop':'office',u,v,Math.floor(r()*8))
+    o.w=Math.min(o.w,bldg().room);o.l=Math.min(o.l,bldg().room)
     add('bin',u,24)
    }
    for(const v of [12,24,36])add('coin',24,v)
@@ -651,7 +674,11 @@ function make(seed,i,j){
   else if(lm==='parkade')add('parkade',24,24)
   else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));o.h=44+mix(seed,i,j)%13*4;items.push(...roofOf(seed,o))}
   else for(let k=0;k<2;k++)for(let m=0;m<2;m++){
-   const u=16.35+k*15.7,v=16+m*16,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
+   // Where the street-facing 2x2 stands is worked out from the street section (terrain.js) instead of
+   // being typed in, so widening the footway moves the BUILDINGS back rather than the pavement being
+   // quietly trimmed to clear them. The block gets what the pavement leaves, and each building is
+   // clamped to it below - which is why a city shop is 9.6 m across now and not 12.
+   const u=bldg().at+k*bldg().step,v=bldg().at+m*bldg().step,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
    let type=first?'diner':second?'shop':z==='Freight yards'?'depot':z==='Downtown'&&r()<.69?'office':z==='Old town'?'house':'shop'
    if(!first&&!second&&r()<.22){add('glass',u,v-4);add('dumpster',u+3,v);add('crate',u,v+3);add('crate',u+1.5,v+3);continue}
    // Retain the back row of homes, with family businesses on the street.
@@ -659,12 +686,16 @@ function make(seed,i,j){
     const lot=mix(seed^0x51,i,j)
     if(z==='Old town'&&(k===lot%2||lot%4===0)||z==='Freight yards'&&k===lot%2||z==='Downtown'&&k===lot%2)type='shop'
    }
-   add(type,u,v,first?0:second?2:Math.floor(r()*11))
+   {const o=add(type,u,v,first?0:second?2:Math.floor(r()*11))
+    // nothing stands on the footway, whatever the size table says
+    o.w=Math.min(o.w,bldg().room);o.l=Math.min(o.l,bldg().room)}
    if(type==='house')for(let n=-1;n<=1;n++)add('fence',u+3.1*n,v-6.3)
    if(type==='depot')add('dumpster',u-3,v+6.94)
   }
-  for(let [u,v] of [[9,10],[39,11],[10,38],[39,37.7]])add(z==='Sunset Strip'?'palm':'oak',u,v)
-  add('bin',7.84,29);add('hydrant',39.9,31.6);add('lamp',lm==='alley'||lm==='skyscraper'?18.5:23.6,8.07);add('lamp',39.77,21.1);add('crate',12.8,24.1)
+  {const t=TERRAIN.kerb+TERRAIN.footway+TERRAIN.verge*.5
+   // mid-block, not on the corners: a tree at a corner stands in the cross street's footway
+   for(let [u,v] of [[t,19],[48-t,29],[19,48-t],[29,t]])add(z==='Sunset Strip'?'palm':'oak',u,v)}
+  add('bin',7.84,29);add('hydrant',39.9,31.6);add('lamp',lm==='alley'||lm==='skyscraper'?18.5:23.6,8.07);add('lamp',39.77,21.1);add('crate',bldg().at-1.1,24.1)
   if(r()<.3)park('moto',5.5,33,0)
   if(i===-1&&j===-1)for(let k=0;k<3;k++)add('cone',40.85,26.4+k*1.4)
   if(i===-1&&j===0)for(let k=0;k<3;k++)add('crate',39.5,14.8+k*1.52)

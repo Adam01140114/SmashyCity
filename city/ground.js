@@ -7,7 +7,9 @@ import {paintOver} from './roads.js'
 import {paintGorge} from './canyon.js'
 import {rng} from './physics.js'
 import {plan,AREA} from './breakwater.js'
-import {ground as groundH} from './terrain.js'
+import {ground as groundH,TERRAIN} from './terrain.js'
+// where the verge ends and the footway starts, and where the footway ends and the block begins
+const FW=TERRAIN.kerb+TERRAIN.footway, GV=FW+TERRAIN.verge
 // a lake chunk: open water, and on the lake's outer sides the road round it, a curb, the beach, the shallows
 function lakeGround(c,lot,detail,rect,r){
  const {ci,cj,island}=lot.lake
@@ -301,11 +303,22 @@ export function ground(c,lot,detail){
   if(detail){rect(18,5.4,1.1,.49,'#42495d');for(let i=0;i<5;i++)rect(18+i*.22,5.43,.075,.45,'#858699')}
   c.restore()
  }
- for(let [v,k] of [[6.47,'#4d5264'],[6.61,'#f7ead4'],[6.85,'#d5cbbc'],[9,z==='Dry lake'?'#ffdf9b':z==='Freight yards'?'#b8b1a0':rural?'#88bd66':coast?'#96d966':'#9fd265']]){
+ // kerb stone, then the planted verge against it, then the footway, then the block's own ground.
+ // GV/FW come from TERRAIN so the pavement, the things standing on it and the checks all read one number.
+ for(let [v,k] of [[6.47,'#4d5264'],[6.61,'#f7ead4'],[TERRAIN.kerb,'#d5cbbc'],[FW,'#86b05e'],[GV,z==='Dry lake'?'#ffdf9b':z==='Freight yards'?'#b8b1a0':rural?'#88bd66':coast?'#96d966':'#9fd265']]){
   c.fillStyle=k;c.beginPath();c.roundRect(v,v,48-2*v,48-2*v,1.1);c.fill()
  }
- if(detail)for(let j=0;j<16;j++)for(let v of [6.92,39]){
-  let q=7.6+j*2.19;rect(v,q,2.1,.035,'#aaa7a1');rect(q,v,.035,2.1,'#aaa7a1')
+ if(detail){
+  const fw=FW-TERRAIN.kerb
+  for(let j=0;j<16;j++)for(const v of [TERRAIN.kerb+.07,48-FW+.07]){
+   const q=7.6+j*2.19
+   rect(v,q,fw-.14,.035,'#aaa7a1');rect(q,v,.035,fw-.14,'#aaa7a1')
+  }
+  // the courses running across the footway, so the slabs are slabs and not planks
+  for(let j=0;j<22;j++)for(const v of [TERRAIN.kerb+.07,48-FW+.07]){
+   const q=7.2+j*1.82
+   rect(v,q,fw-.14,.03,'#b3b0a955');rect(q,v,.03,fw-.14,'#b3b0a955')
+  }
  }
  if(!rural&&!coast){
   rect(9,22.5,30,3.44,'#c3b9a7');rect(22.5,9,3.47,30,'#c3b9a7')
