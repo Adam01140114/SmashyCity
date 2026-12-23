@@ -94,7 +94,8 @@ export function divert(g,a,goal){
 // species gets this by naming itself and passing its own ground height - no per-species geometry here,
 // and nothing about deer or sheep in particular (the rule is general; see no-hard-coding).
 export function knocked(s,g,key,x,y,ground){
- const k=s.struck&&struck(s,g,x,y,key)
+ if(!s.struck||!s.hitNear&&!s.struck.size)return null
+ const k=struck(s,g,x,y,key)
  if(!k)return null
  return (bx,by,bz,w,l,d,col)=>{
   const si=Math.sin(k.tilt),co=Math.cos(k.tilt)
@@ -145,6 +146,11 @@ export function skyScene(s,g,p){
 const TREEISH=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
 export function eventArt(s,g,b,n,G){
  const t=g.t,x=b.x+24,y=b.y
+ const plain=(bx,by,bz,w,l,d,col)=>s.box(bx,by,bz,w,l,d,col)
+ // is any car near enough to run anything in this chunk over? Once per chunk, not once per animal.
+ s.hitNear=false
+ for(const v of s.threats||[])
+  if(Math.abs(v.a.x-x)<80&&Math.abs(v.a.y-y)<80){s.hitNear=true;break}
  if(b.zone==='Rail line'){
   const z=G(g.seed,x,y),u=train(g,b),warn=u>-42&&u<54
   for(let i=0;i<5;i++){
@@ -210,8 +216,7 @@ export function eventArt(s,g,b,n,G){
   for(let i=0;i<6;i++){
    const a=x+side*(10+((i*7)%4)*1.3),v=y+9+((i*5)%4)*1.5+((i*3)%2)*.8
    const h=G(g.seed,a,v),up=i===2,bob=Math.sin(t*1.1+i*2.3)*.03
-   const fell=knocked(s,g,b.id+'/ewe'+i,a,v,h)
-   const put=fell||((bx,by,bz,w,l,d,col)=>s.box(bx,by,bz,w,l,d,col))
+   const put=knocked(s,g,b.id+'/ewe'+i,a,v,h)||plain
    put(a,v,h+.42,.52,.86,.46,0xeae4d6)                  // the fleece, which is most of a sheep
    put(a,v+.3,h+.5,.44,.3,.38,0xe4ddcd)                 // the shoulders
    const hz=up?h+.66:h+.2
@@ -264,8 +269,8 @@ export function eventArt(s,g,b,n,G){
    const phase=deer(g,n)-i*.8
    if(phase<0||phase>8)continue
    const a=x+i*1.45,v=y-11+phase*2.75,h=G(g.seed,a,v)+.08*Math.sin(phase*13)
-   const down=knocked(s,g,b.id+'/deer'+i,a,v,h)
-   const put=down||((bx,by,bz,w,l,d,col)=>s.box(bx,by,bz,w,l,d,col))
+   const put=knocked(s,g,b.id+'/deer'+i,a,v,h)||plain
+   const down=put!==plain
    const sway=down?0:.12*Math.sin(phase*13)
    put(a,v,h+.83,.55,1.31,.6,0xb67643)
    put(a,v+.64,h+1.29,.42,.58,.54,0xd39a61)

@@ -3423,3 +3423,40 @@ yet known whether this session made wildlife slow (it exercises the animal path,
 call was added) or whether it always was. That is the next measurement, and it needs a quiet machine.
 
 112 checks pass.
+
+## Iteration 133 (Dec 23) - a retraction, and what measuring on a busy machine is worth
+I told Robert the wildlife check had got 61% slower because of the knock-down call I added to the
+animal path: 93 s without it, 150 s with it. **I was wrong, and the evidence could never have
+supported the claim.**
+
+What happened next is the useful part. I "fixed" the allocation it seemed to be doing and measured
+140 s - barely better. I tried a second version that does strictly less work and measured **175 s -
+worse**. So I ran the SAME code three times:
+
+    129 s   124 s   112 s
+
+**A 15% spread between identical runs**, on a machine also running a dev server and a browser. My
+93-against-150 was one sample against one sample across that noise. It is not a measurement, it is
+two draws from the same hat, and the "61% regression" was never there to find.
+
+That is the third form of the same error in one day, and worth writing down together:
+- a screenshot of a case that was never broken, accepted as proof a fix worked (the trees),
+- `timeout 60 ...` on macOS, where there is no `timeout`: ten checks reported instant failure that
+  was really `command not found`,
+- and single-run timings treated as measurements.
+
+All three are the same mistake: **one observation, of a thing that varies, believed.** The repo
+already says "two fill runs that agree can agree on the same mistake". The other half belongs beside
+it: one run that disagrees with another is usually telling you about the machine, not the code.
+
+The two changes made while chasing this are kept, because they are right on their own terms and not
+because they are faster - which is not known:
+- `plain` is built once per chunk draw rather than once per animal per frame,
+- and "is any car near enough to run something over?" is answered once per chunk (`s.hitNear`)
+  instead of once per animal, which is the same answer computed a hundred times fewer.
+
+**What a real answer needs**, and is now its own task rather than a tail on a feature: the browser and
+dev server shut down, five runs each way, medians compared. Until then the honest statement is that
+the cost of the knock-down call in the animal path is unknown.
+
+112 checks pass.
