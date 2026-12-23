@@ -16,7 +16,7 @@ export const MINE_HURT=31
 export const CHAOS={
  mine:{from:4,every:[7,11],count:[3,6],ahead:[55,85],life:75,r:1.8,arm:.6},
  tank:{from:5,max:[0,0,0,0,0,1,2],every:[10,16],range:80,reload:3.8,speed:36},
- ufo:{from:6,first:5,stay:45,gap:28,hp:320,z:15,beam:2.8,reach:13},
+ ufo:{from:6,first:5,stay:45,gap:28,hp:320,z:15,beam:2.8,reach:13,zap:[1.5,2.6]},
 }
 export function chaos(g,h){
  g.mines??=[];g.shells??=[]
@@ -139,13 +139,38 @@ function ufo(g,lvl,bodies,h){
   if(a.hp<=0||a.remove||u.beam<=0)drop(u)
   else{a.z=Math.min(u.z-3,(a.z||0)+3.6*h);a.vz=0;a.vx*=1-h*3;a.vy*=1-h*3}
  }
- // the laser: a police car near, now and then - a small explosion on it
+ // the plasma: lobbed at whatever it is hunting, and at you first. Green, slow enough to see coming,
+ // and it goes off where it lands - the one weapon in the game you can out-drive rather than out-run.
  u.zap-=h
  if(u.zap<=0){
-  u.zap=1.6+Math.random()
-  const cop=g.cars.find(a=>a.who==='police'&&a.hp>0&&distance(a,u)<26&&a!==u.held)
-  if(cop){g.fx.push({x:u.x,y:u.y,z:u.z-.8,x1:cop.x,y1:cop.y,z1:(cop.z||0)+.8,tracer:true,air:true,age:0,dur:.25,col:'#7dff6a'});boom(g,cop.x,cop.y,cop.z||0,.5);g.emit('airshot',{})}
+  const prey=bodies.reduce((m,o)=>distance(o,u)<distance(m,u)?o:m,bodies[0])
+  const cop=g.cars.find(a=>a.who==='police'&&a.hp>0&&distance(a,u)<30&&a!==u.held)
+  // you, unless you are out of range and a police car is not: an alien is not fussy, only nearer
+  const t=prey&&distance(prey,u)<44?prey:cop
+  if(t){
+   u.zap=U.zap[0]+Math.random()*(U.zap[1]-U.zap[0])
+   plasma(g,u,t)
+  }else u.zap=.6
  }
+}
+
+// One bolt of plasma, led a little so it lands where you are going rather than where you were. Slow on
+// purpose: a weapon you cannot see coming is just damage, and a weapon you CAN is a thing to drive
+// around. It joins the shells (flying) rather than inventing a third kind of projectile.
+export const PLASMA=38            // metres a second
+function plasma(g,u,t){
+ const lead=distance(t,u)/PLASMA*.7
+ const tx=t.x+(t.vx||0)*lead, ty=t.y+(t.vy||0)*lead
+ const dx=tx-u.x, dy=ty-u.y, d=Math.hypot(dx,dy)||1
+ const fall=Math.max(.4,d/PLASMA)
+ g.shells.push({
+  x:u.x,y:u.y,z:u.z-1.1,
+  vx:dx/d*PLASMA, vy:dy/d*PLASMA,
+  vz:-(u.z-1.1)/fall+2.6*fall/2,        // arced so it arrives at the ground about when it arrives there
+  age:0,from:u,plasma:true
+ })
+ g.spray(u.x,u.y,'#9bff6e',6,.34,false,u.z-1.1)
+ g.emit('airshot',{})
 }
 // let go of the car in the beam: it falls (physics.js), flipping
 function drop(u){if(u.held){u.held.abducted=false;u.held.vz=-1;u.held=null}u.beam=0}
@@ -155,16 +180,25 @@ function drop(u){if(u.held){u.held.abducted=false;u.held.vz=-1;u.held=null}u.bea
 export function flying(g,h){
  g.shells??=[]
  for(const s of g.shells){
-  s.vz-=(s.missile?2.6:9.8)*h;s.x+=s.vx*h;s.y+=s.vy*h;s.z+=s.vz*h;s.age+=h
-  if(s.missile){
+  s.vz-=(s.plasma?2.6:s.missile?2.6:9.8)*h;s.x+=s.vx*h;s.y+=s.vy*h;s.z+=s.vz*h;s.age+=h
+  if(s.plasma){
+   // it glows rather than smokes: a bright core and a green haze falling behind it
+   g.spray(s.x,s.y,'#9bff6e',1,.5,false,s.z)
+   if(Math.random()<h*26)g.spray(s.x,s.y,'#3ddc4a',1,.72,true,s.z)
+  }
+  else if(s.missile){
    // the trail, which is most of what a missile looks like
    g.spray(s.x,s.y,'#cdc6d4',1,.42,true,s.z)
    if(Math.random()<h*22)g.spray(s.x,s.y,'#ffb765',1,.26,false,s.z)
   }
   else if(Math.random()<h*30)g.spray(s.x,s.y,'#5d5866',1,.45,true,s.z)
-  const car=g.cars.find(a=>a!==s.from&&(s.missile||a.who!=='air'&&a.who!=='ufo')&&distance(a,s)<(s.missile?2.8:2.2)&&Math.abs((a.z||0)+.8-s.z)<(s.missile?2.4:1.6))
+  const near=s.plasma?3.1:s.missile?2.8:2.2, tall=s.plasma?2.6:s.missile?2.4:1.6
+  const car=g.cars.find(a=>a!==s.from&&(s.missile||s.plasma&&a.who!=='ufo'||a.who!=='air'&&a.who!=='ufo')&&distance(a,s)<near&&Math.abs((a.z||0)+.8-s.z)<tall)
   const wall=g.world.near(s.x,s.y,1).some(o=>o.block&&s.z<o.h&&Math.abs(s.x-o.x)<o.w/2&&Math.abs(s.y-o.y)<o.l/2)
-  if(s.z<=0||car||wall||s.age>(s.missile?4.5:6)){s.gone=true;boom(g,s.x,s.y,Math.max(0,s.z),s.missile?1.35:.95)}
+  if(s.z<=0||car||wall||s.age>(s.plasma?5:s.missile?4.5:6)){
+   s.gone=true
+   boom(g,s.x,s.y,Math.max(0,s.z),s.plasma?1.1:s.missile?1.35:.95,s.plasma?34:60,s.plasma?'alien':'')
+  }
  }
  if(g.shells.some(s=>s.gone))g.shells=g.shells.filter(s=>!s.gone)
  if(g.shells.some(s=>s.gone))g.shells=g.shells.filter(s=>!s.gone)

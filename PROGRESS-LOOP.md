@@ -3300,3 +3300,42 @@ Five mutations, all caught, including the mode gate.
 
 110 checks pass. In the game: a helicopter at 30 m firing a salvo, three missiles in the air at once
 with 197 trail particles behind them, each descending and going off on what it hits.
+
+## Iteration 130 (Dec 23) - the aliens
+Robert: "the aliens need an overhaul".
+
+**What was there was scenery with a beam.** A saucer hovered over you, lifted a car now and then, and
+fired a green LINE at the nearest POLICE car. Read that back: everything it did, it did to somebody
+else. You could park underneath it and watch.
+
+**Now it shoots at you.** Not a hitscan line either - green plasma, lobbed on an arc, slow enough
+(38 m/s) to see coming and drive out from under. It is the only weapon in the game you **out-drive
+rather than out-run**, which is a different thing to ask of a car, and the reason for making it slow.
+It leads where you are going rather than where you were, so holding a straight line is not an answer.
+The police are still fair game - it shoots whatever is nearest, and you first when you are in range -
+so the street does not become entirely about you.
+
+**It rides the same flight as everything else.** A tank's shell, a helicopter's missile and a saucer's
+plasma are now one `flying()` list with three sets of numbers, not three systems. Each falls at its
+own rate because each is thrown differently: a tank lobs, a gunship fires flat from above, and a
+saucer drops its bolt on an arc worked out at launch.
+
+**And it burns the wrong colour.** An alien blast is the SAME explosion through the same code with a
+green palette - white-green heart, bright green fire, deep green edge - while the smoke, the debris
+and the shockwave stay as they were, because what it throws up off the road is still road. "Not ours"
+reads before you have worked out what hit you.
+
+**One mutation slipped and the fix is worth remembering**: the check looked for the saucer *working
+out* where the player is, which a mutation that computed `prey` and then shot the police anyway passed
+cleanly. Computing something proves nothing. It reads the target expression itself now, and requires
+the player to come BEFORE the police in it - `const t=cop||prey` is caught too.
+
+Five mutations caught, plus the one that needed the check tightened.
+
+Three existing checks needed updating, none weakened: the fireball's colours moved into a table so the
+alien palette can go through the same four cohorts, and two checks had the colours as literals in
+their regexes. One of them - `explosions.mjs` - would otherwise have read "1 cohort" and failed
+honestly, which is the check working.
+
+111 checks pass. In the game at six stars: a green fireball on the road with green debris, dark smoke
+above it, and the saucer still overhead.

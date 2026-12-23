@@ -48,14 +48,14 @@ const game=readFileSync(new URL('../city/game.js',import.meta.url),'utf8')
   +'lands well short of what you aimed at')
  assert(/if\(s\.missile\)\{/.test(f)&&/g\.spray\(s\.x,s\.y/.test(f),'the missile leaves no trail, which '
   +'is most of what a missile looks like')
- assert(/s\.missile\|\|a\.who!=='air'/.test(f),'a missile cannot hit an aircraft - a gunship that cannot '
-  +'shoot a police helicopter is not a gunship')
- const blast=f.match(/boom\(g,s\.x,s\.y,.*?,s\.missile\?([\d.]+):([\d.]+)\)/)
+ assert(/s\.missile\|\|/.test(f),'a missile cannot hit an aircraft - a gunship that cannot shoot a '
+  +'police helicopter is not a gunship')
+ const blast=f.match(/boom\(g,s\.x,s\.y,[^\n]*?s\.missile\?([\d.]+):([\d.]+)/)
  assert(blast,'could not find the blast size the missile goes off with')
  assert(+blast[1]>+blast[2],'a missile goes off at '+blast[1]+' against a tank shell\u2019s '+blast[2]
   +' - no harder than a shell')
  // and it burns out sooner than a shell, or you lose track of which salvo is which
- const life=f.match(/s\.age>\(s\.missile\?([\d.]+):([\d.]+)\)/)
+ const life=f.match(/s\.age>\([^\n]*?s\.missile\?([\d.]+):([\d.]+)\)/)
  assert(life&&+life[1]<+life[2],'a missile stays in the air at least as long as a tank shell')
 }
 

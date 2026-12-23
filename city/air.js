@@ -164,7 +164,7 @@ function fall(g,a,h){
 // `hurt` is what this blast takes off a car at its centre. It used to be 60 for everything, which is
 // why a mine - which you drive straight over, so the distance falloff never helps you - took two to
 // kill a car with full health. Each kind of explosion states its own now (chaos.js MINE_HURT).
-export function boom(g,x,y,z=0,big=1,hurt=60){
+export function boom(g,x,y,z=0,big=1,hurt=60,hot=''){
  // AN EXPLOSION, PROPERLY. Robert: "right now its just like some cheap orangle circle effect, i want
  // real detailed explosisons". It was two spheres - a yellow core inside an orange glow - growing and
  // fading together, which is exactly one orange circle however big you make it.
@@ -204,10 +204,13 @@ export function boom(g,x,y,z=0,big=1,hurt=60){
    if(g.fx.length>260)g.fx.shift()
   }
  }
- puff(Math.round(10*big),'#fffbe8',7*big,.9*big,.42,2.2)        // the white heart of it
- puff(Math.round(14*big),'#ffd24a',11*big,1.15*big,.72,2.6)      // yellow fire
- puff(Math.round(16*big),'#ff7a2a',15*big,1.35*big,1.05,2.2)     // orange, thrown furthest
- puff(Math.round(10*big),'#c2381a',12*big,1.5*big,1.35,1.4)      // the dull red edge
+ const FIRE=hot==='alien'
+  ? ['#f0fff0','#9bff6e','#3ddc4a','#117a3a']   // an alien weapon: the same fireball, burning green
+  : ['#fffbe8','#ffd24a','#ff7a2a','#c2381a']
+ puff(Math.round(10*big),FIRE[0],7*big,.9*big,.42,2.2)          // the white heart of it
+ puff(Math.round(14*big),FIRE[1],11*big,1.15*big,.72,2.6)       // yellow fire
+ puff(Math.round(16*big),FIRE[2],15*big,1.35*big,1.05,2.2)      // orange, thrown furthest
+ puff(Math.round(10*big),FIRE[3],12*big,1.5*big,1.35,1.4)       // the dull red edge
  puff(Math.round(14*big),'#3a3740',5*big,2.1*big,2.4,3.4,true)   // and smoke, outliving all of it
  // debris: panels and lumps thrown out hard and low, tumbling
  for(let k=0;k<Math.round(14*big);k++){

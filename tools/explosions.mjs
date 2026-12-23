@@ -25,7 +25,9 @@ const body=air.slice(air.indexOf('export function boom('),air.indexOf('const nea
 // should be a real 3d cubey explosion". Right about the cause as well as the look - a sphere seen from
 // a camera that never changes angle IS a circle, and stacking more spheres makes a bigger circle. The
 // fireball is boxes now, like everything else in this world.
-const puffs=[...body.matchAll(/ puff\(Math\.round\((\d+)\*big\),'(#[0-9a-f]+)',([\d.]+)\*big,([\d.]+)\*big,([\d.]+)/g)]
+// the colours live in a table now (air.js FIRE), so an alien weapon can burn green through this same
+// code - the cohorts and their numbers are unchanged, so this accepts a name where a literal was
+const puffs=[...body.matchAll(/ puff\(Math\.round\((\d+)\*big\),(FIRE\[\d\]|'#[0-9a-f]+'),([\d.]+)\*big,([\d.]+)\*big,([\d.]+)/g)]
 if(puffs.length<4)fail('the fireball is '+puffs.length+' cohort(s) of cubes: white heart, fire, the far '
  +'edge and smoke are four, and fewer reads as one colour of confetti')
 const pcols=new Set(puffs.map(m=>m[2]))
