@@ -5115,3 +5115,26 @@ the tip swinging 3.5x the root. **The ordering lesson is the keeper: when a thin
 the magenta frame FIRST, not after three pictures of maybe.**
 
 Nothing changed in the game. 125 checks pass, and the tree is clean.
+
+### Iteration 184 - the flag works and almost nobody will see it
+Counted them, which should have been the first thing rather than the last:
+
+    10 flags over 3721 chunks - ONE EVERY 372 CHUNKS
+    Sunset Strip 5 · Old town 3 · Breakwater 1 · Mountain 1
+
+That is about one flag in every eighteen kilometres of driving. The ripple is right, the check holds
+it, and the audience for it is almost nobody.
+
+**The lesson is about ordering again, and it is the same one as the magenta frame.** Before spending
+a tick making something better, count how often it appears. A detail seen once an hour is worth less
+than a dull thing seen once a minute - the street wear, the district road surfaces and the ground
+cover all earn their keep because every chunk has them. A flagpole is a fine thing to animate and a
+poor thing to animate FIRST.
+
+**The obvious next step, written down rather than started:** flags belong on civic buildings, the
+airport, marinas and the army base, and there is placement code for all of those. Adding them is a
+small change and it is deliberately not being started with four percent of the context left - the
+risk of leaving the repository half-edited is worse than the delay.
+
+Nothing changed in the game. 125 checks pass, the tree is clean, and everything this session is
+pushed.
