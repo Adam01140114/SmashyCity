@@ -3145,3 +3145,47 @@ rider seated regardless.
 
 106 checks pass. In the running game: ramming a traffic motorcycle at 38 m/s ejects the rider at full
 force, and holding the pose 0.3 s into the arc shows them thrown clear ahead of the bike.
+
+## Iteration 126 (Dec 23) - police roadblocks
+Robert: "make sure we have police bacracades too where like 3-4 cop cars park in a way to try and
+block a road."
+
+There was already a `gate()` - two wooden rails thrown across the road ahead - but a pair of rails is
+a hazard, not a roadblock. What makes one read as POLICE is the shape: **three patrol cars stopped
+nose-out across the carriageway**, angled rather than square on, near enough touching to be a wall,
+with a fourth sitting behind the line. They go in 118 m ahead, which at 30 m/s is about four seconds -
+a decision rather than an ambush. Above four stars it is mostly these instead of the rails.
+
+They are **real police units with the brakes on**, not scenery: you can shunt one aside, wreck it, or
+take the gap - and once you are through they are already police cars sitting on the road behind you,
+which is the whole reason for making them cars instead of rails. They hold position until you are
+among them or 26 seconds pass, then they are ordinary units again.
+
+**It did not work at all, and said nothing about it.** `roadblock()` returned false every single time,
+with no error and no cars placed. Two separate faults, both found by measuring instead of reading:
+
+1. **The cars rejected each other.** Placing one put it in `g.cars`, and the next car - 3.15 m away -
+   was inside the 4.4 m "is something already here" test. So the block never reached three and
+   silently gave up, every time. Only the cars that were ALREADY on the road count as being in the
+   way; a roadblock is allowed to be made of cars standing close together.
+2. **And the spacing would not have survived anyway.** A patrol car angled 0.45 rad sweeps
+   2.14*cos + 4.49*sin = **3.96 m** of the road's width. At 4.3 m apart that is 0.42 m of clearance,
+   and the first thing to touch them shoves them apart - which is exactly what the live game showed:
+   a block measured 22 m across after a few seconds when it was laid out 8.6 m wide. At 4.9 m there is
+   0.94 m between them, three span 13.8 m of a 13.2 m road, and a FOURTH across would span 18.6 - two
+   cars parked on the pavement either side, which is a car park and not a roadblock. The fourth goes
+   behind the line, where the second rank belongs.
+
+Finding fault 1 took replicating the builder's guards in the live page and watching them all pass
+while the real function still returned false. The guards were fine; the loop was eating itself.
+
+`tools/roadblock.mjs` reads the spacing and angle out of the builder rather than repeating them, and
+holds: the cars clear each other but not by so much you can drive between them; three span the road
+without parking on the pavement; a fourth goes behind rather than on the kerb; they are police units,
+turned to face the way you are coming, held on the brake, and released by BOTH how close you are and a
+timeout - `if(false) delete a.blocking` reads the same as the real thing to a check that only looks
+for the text, so the release condition itself is inspected.
+
+Seven mutations, all caught, two of them only after the check was tightened.
+
+107 checks pass. In the game: built on the first attempt, three cars, 8.3 m across, 60 m ahead.

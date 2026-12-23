@@ -560,6 +560,12 @@ export class Traffic{
    if(w.clear(a,gap,1)&&!others.some(o=>o!==a&&o!==b&&distance(o,gap)<4.5))turn=dir*.94
    if(x<5&&rel>5)speed=Math.min(speed,4)
   }
+  if(a.blocking!==undefined){
+   const p=this.g.nearest(a),d=Math.hypot(p.x-a.x,p.y-a.y)
+   // released once you are among them, once you are clearly past, or if you never came
+   if(d<13||this.g.t-a.blocking>26)delete a.blocking
+   else{a.ctrl={turn:0,gas:0,brake:1,lock:true,hand:true};return}
+  }
   if(cop){a.ctrl=policeDrive(this.g,a,delta,goal,turn,speed,obstructed);return}
   if(speed<.25&&a.forward<.35){a.ctrl={turn,gas:0,brake:1,lock:true};return}
   a.ctrl={turn,gas:clamp((speed-a.forward)*.47,0,1),brake:clamp((a.forward-speed)*.24,0,1),lock:true,hand:false}
@@ -615,6 +621,56 @@ export class Traffic{
   }
  }
 }
+// A police roadblock.
+//
+// Robert: "make sure we have police bacracades too where like 3-4 cop cars park in a way to try and
+// block a road."
+//
+// There was already a `gate()` below this - two wooden rails thrown across the road ahead - but a pair
+// of rails is a hazard, not a roadblock. What makes a roadblock read as POLICE is the shape: cars
+// stopped nose-out across the carriageway, angled rather than square on, with a gap you can see and
+// have to decide about at speed.
+//
+// Real cars, not scenery. They are ordinary police units with the brakes on, so you can shunt one out
+// of the way, wreck it, or squeeze the gap - and once you are through, they are already police cars
+// sitting behind you, which is the whole point of them being cars instead of rails.
+export function roadblock(g){
+ const p=g.p,w=g.world,r=g.decoration
+ // far enough ahead to be a decision rather than an ambush: at 30 m/s this is about four seconds
+ const q=tip(p,118)
+ const [u,v]=logical(w.seed,q.x,q.y)
+ const du=Math.abs(u-nearest(u)),dv=Math.abs(v-nearest(v)),vert=du<dv
+ // on the road, and not right on a junction, where cars would sit in the cross traffic
+ if(Math.min(du,dv)>5.7||Math.max(du,dv)<13)return false
+ const tile=w.at(q.x,q.y)
+ if(!tile||tile.coast||tile.merge||tile.bw)return false
+ // which way the player is going, so the cars face them
+ const face=vert?(p.vy>=0?0:Math.PI):(p.vx>=0?Math.PI/2:-Math.PI/2)
+ const line=vert?nearest(u):nearest(v)
+ // Three or four across the carriageway, angled alternately so the block reads as a chevron rather
+ // than a fence, and set a little apart so there is a gap to try for.
+ const cars=[]
+ const already=g.cars.slice()
+ const SPAN=4.9, RANK=r()<.45
+ for(let i=0;i<(RANK?4:3);i++){
+  const second=i===3
+  const off=second?0:(i-1)*SPAN                    // three across the road, nearly touching
+  const back=second?-6.4:(i%2?1:-1)*1.5            // staggered, and the fourth a car's length behind
+  const [x,y]=project(w.seed,vert?line+off:u+back,vert?v+back:line+off)
+  if(already.some(a=>Math.hypot(x-a.x,y-a.y)<4.4))continue
+  if(w.near(x,y,3).some(o=>o.block&&Math.abs(x-o.x)<2.6&&Math.abs(y-o.y)<2.6))continue
+  const a=g.traffic.add('patrol',x,y,face+(second?0:(i%2?1:-1)*.45),0)
+  if(!a)continue
+  a.blocking=g.t                                   // parked across the road until you are past or through
+  a.v=0;a.vx=0;a.vy=0
+  cars.push(a)
+ }
+ // two of four placed is not a roadblock, it is a parked car. Put them back and wait for a better spot.
+ if(cars.length<3){for(const a of cars)g.cars.splice(g.cars.indexOf(a),1);return false}
+ g.emit('block')
+ return true
+}
+
 export function gate(g){
  const p=g.p,w=g.world,q=tip(p,94),[u,v]=logical(w.seed,q.x,q.y),dx=Math.abs(u-nearest(u)),dy=Math.abs(v-nearest(v)),vert=dx<dy
  if(g.level<3||g.barrier||p.v<11||g.pressure>.7||Math.min(dx,dy)>5.7||Math.max(dx,dy)<11)return false

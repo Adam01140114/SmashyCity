@@ -20,7 +20,7 @@ import {record,life} from './rubber.js'
 import {streetStep} from './streets.js'
 import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
 import {World,B} from './world.js'
-import {Traffic,levels,pace,costs,budget,caps,gate} from './traffic.js'
+import {Traffic,levels,pace,costs,budget,caps,gate,roadblock} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
 import {sea} from './sea.js'
@@ -313,7 +313,10 @@ export class Getaway{
    let k=options.includes(units[n-1])&&!cops.some(a=>a.model===units[n-1])?units[n-1]:options[~~(r()*options.length)]
    if(k&&this.traffic.spawn(k))this.used+=costs[units.indexOf(k)]
   }
-  if(active&&this.event<=0&&this.breath<=0)this.event=gate(this)?19+r()*12:1.5
+  if(active&&this.event<=0&&this.breath<=0){
+   const block=n>=4&&r()<(n>=5?.66:.4)&&this.cars.filter(a=>a.who==='police').length+4<=caps[n]+3
+   this.event=(block?roadblock(this):gate(this))?19+r()*12:1.5
+  }
   if(this.barrier){
    let {parts,tile,at}=this.barrier
    if(parts.every(o=>o.gone)||this.t-at>12&&distance(parts[0],p)>63){
