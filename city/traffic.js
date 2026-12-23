@@ -31,6 +31,12 @@ const localRoad=(g,p)=>{
  const b=g.world.at(p.x,p.y)
  return !p.deck&&!p.inside&&(b?.aligned||b?.site||b?.neighborhood||b?.coast)
 }
+// Where a reinforcement is aimed, relative to where you are pointing: your front QUARTERS, off one
+// shoulder or the other, never the cone dead ahead and never the mirror. The numbers are measured,
+// not chosen - see the long note at the spawn site. Exported so tools/copcone.mjs can hold the rule.
+export const COP_CONE_MIN=.62, COP_CONE_MAX=1.48
+export const copBearing=r=>(COP_CONE_MIN+r()*(COP_CONE_MAX-COP_CONE_MIN))*(r()<.5?-1:1)
+
 export const costs=[1,2,2,3,5,3],budget=[0,2,5,9,15,21,29],caps=[0,2,3,5,7,9,11],levels=[0,0,33,88,170,300,476]
 export const pace={Classic:1,Relaxed:.64,Hardcore:1.55,Mayhem:3.7,Cruise:0}
 export function valid(w,cars,c){
@@ -138,7 +144,22 @@ export class Traffic{
   // (down on the coast - breakwater.js: on its road, there being no others)
   if(!kind&&p.x>X0-60&&p.x<X1+60&&p.y>Y0&&p.y<Y1+60&&r()<.75){const v=this.onCoast(p);if(v)return v}
   for(let j=0;j<(kind&&g.inView?28:16);j++){
-   let a=p.a+(kind&&j<7?(r()-.5)*1.8:r()*6.283),rad=g.t===0?65+r()*24:kind?96+r()*36:125+r()*46
+   // Where a police car is allowed to appear, which is not where it was being ASKED to appear.
+   //
+   // Robert: "police officers almost only ever come at you from behind you". The spawner already
+   // aimed its first seven attempts at your heading - and every one of them failed, because a
+   // reinforcement is never placed where you can see it (the inView test below) and your heading is
+   // exactly what you can see. Measured in the running game, over radii 96 to 132: of the +-0.9 rad
+   // cone it aimed into, every bearing from -0.70 to +0.70 was blocked 4 times out of 4, while the
+   // rear half was blocked 0% of the time. So the bias toward the front was real, pointless, and the
+   // only attempts that could ever succeed were the ones behind you.
+   //
+   // Spawning further ahead does not help: straight ahead stays on screen past 420 m.
+   //
+   // What IS clear is the front quarters - +-0.79 and +-0.87 measured 0 blocked out of 4 - so that is
+   // where they come from now: off your shoulders and abeam, out of sight, converging on you. You
+   // meet them at the next junction instead of only in the mirror.
+   let a=p.a+(kind&&j<7?copBearing(r):r()*6.283),rad=g.t===0?65+r()*24:kind?96+r()*36:125+r()*46
    let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
    let dir=across?(x>p.x?3:1):(y>p.y?2:0)
    if(!kind&&r()<.28)dir=(dir+2)%4

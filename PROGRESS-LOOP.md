@@ -4144,3 +4144,48 @@ flatten it to one number and it catches the sea this replaced.
 
 Looked at it: out at open ocean at 45 mph, whitecaps, a cable-stayed bridge and palm islands on the
 horizon under a sunset. 115 checks pass.
+
+### Iteration 155 - why the police only ever came from behind, measured at last
+Robert: "also i nopticed that police officers almost only ever come at you from behind you".
+
+Three earlier attempts at this failed on setup - no police in Free roam, one police car at level 1,
+and forcing `g.level` to 4 which spawns nothing because the spawner wants a real pursuit, not a
+number. The fourth attempt worked by **not needing a chase at all**: the question is geometric, so ask
+the geometry.
+
+**The cause, read then measured.** The spawner was never lazy - it was OVERRULED. Its first seven
+attempts were already aimed at the player's heading (`j<7`), and `traffic.js:160` refuses to place a
+reinforcement anywhere the player can see (`g.inView`). Your heading is exactly what you can see. So
+every forward attempt died, and the only ones that could ever land were behind you.
+
+Measured in the running game, radii 96-132 m, bearings every 5 degrees:
+
+    forward half blocked:  49%          rear half blocked:  0%
+    within the +-0.9 rad cone it aims into: every bearing from -0.70 to +0.70 blocked 4/4
+
+The forward bias was real, deliberate, and completely worthless.
+
+**Why the obvious fix does not work.** Spawn them further ahead? Straight ahead is still on screen
+past **420 m** - measured out to that and it never left the viewport. The forward cone is simply
+always visible.
+
+**What is clear is the front QUARTERS.** +-0.79 and +-0.87 rad measured 0 blocked out of 4. So that is
+where they come from now - off one shoulder or the other, out of sight, converging on you. Same
+visibility rule, untouched; only the aim changed. Measured again, old rule against new, same radii:
+
+           speed        old accepted      new accepted
+           standing          26%              96%
+           10 mph            23%              91%
+           27 mph            12%              80%
+
+and 100% of accepted spawns land ahead of the player's beam. The gain is biggest at speed, which is
+exactly when you are being chased.
+
+**Made checkable.** The bearing was an inline expression; it is now `copBearing` with `COP_CONE_MIN`
+and `COP_CONE_MAX` exported, and `tools/copcone.mjs` holds the shape - the cone must miss the blind
+sector straight ahead, must stay ahead of the beam, must never point behind, and must be wide enough
+that reinforcements do not all arrive on one line. Mutation-tested both ways: set it back to the old
++-0.9 and it fails on the dead-ahead sector; point it backwards and it fails on the beam.
+
+116 checks pass. Four ticks to get here, three of them wasted on trying to stage a chase before
+noticing the question never needed one.
