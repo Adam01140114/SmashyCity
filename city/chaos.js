@@ -58,14 +58,7 @@ export function chaos(g,h){
   if(g.tankT<=0&&tanks.length<T.max[Math.min(6,lvl)]){g.tankT=T.every[0]+Math.random()*(T.every[1]-T.every[0]);if(g.traffic.spawn('tank')&&!g.tanksSeen){g.tanksSeen=true;g.emit('chaos',{what:'tanks'})}}
  }
  if(!lost)for(const a of tanks)tankGun(g,a,bodies,h)
- for(const s of g.shells){
-  s.vz-=9.8*h;s.x+=s.vx*h;s.y+=s.vy*h;s.z+=s.vz*h;s.age+=h
-  if(Math.random()<h*30)g.spray(s.x,s.y,'#5d5866',1,.45,true,s.z)
-  const car=g.cars.find(a=>a!==s.from&&a.who!=='air'&&a.who!=='ufo'&&distance(a,s)<2.2&&Math.abs((a.z||0)+.8-s.z)<1.6)
-  const wall=g.world.near(s.x,s.y,1).some(o=>o.block&&s.z<o.h&&Math.abs(s.x-o.x)<o.w/2&&Math.abs(s.y-o.y)<o.l/2)
-  if(s.z<=0||car||wall||s.age>6){s.gone=true;boom(g,s.x,s.y,Math.max(0,s.z),.95)}
- }
- if(g.shells.some(s=>s.gone))g.shells=g.shells.filter(s=>!s.gone)
+
  // the UFO
  ufo(g,lvl,bodies,h)
 }
@@ -156,3 +149,23 @@ function ufo(g,lvl,bodies,h){
 }
 // let go of the car in the beam: it falls (physics.js), flipping
 function drop(u){if(u.held){u.held.abducted=false;u.held.vz=-1;u.held=null}u.beam=0}
+
+// Everything in flight: a tank's shells and a helicopter's missiles. Stepped from game.js every
+// mode, because the player's own missiles are in here (see the note where this came from).
+export function flying(g,h){
+ g.shells??=[]
+ for(const s of g.shells){
+  s.vz-=(s.missile?2.6:9.8)*h;s.x+=s.vx*h;s.y+=s.vy*h;s.z+=s.vz*h;s.age+=h
+  if(s.missile){
+   // the trail, which is most of what a missile looks like
+   g.spray(s.x,s.y,'#cdc6d4',1,.42,true,s.z)
+   if(Math.random()<h*22)g.spray(s.x,s.y,'#ffb765',1,.26,false,s.z)
+  }
+  else if(Math.random()<h*30)g.spray(s.x,s.y,'#5d5866',1,.45,true,s.z)
+  const car=g.cars.find(a=>a!==s.from&&(s.missile||a.who!=='air'&&a.who!=='ufo')&&distance(a,s)<(s.missile?2.8:2.2)&&Math.abs((a.z||0)+.8-s.z)<(s.missile?2.4:1.6))
+  const wall=g.world.near(s.x,s.y,1).some(o=>o.block&&s.z<o.h&&Math.abs(s.x-o.x)<o.w/2&&Math.abs(s.y-o.y)<o.l/2)
+  if(s.z<=0||car||wall||s.age>(s.missile?4.5:6)){s.gone=true;boom(g,s.x,s.y,Math.max(0,s.z),s.missile?1.35:.95)}
+ }
+ if(g.shells.some(s=>s.gone))g.shells=g.shells.filter(s=>!s.gone)
+ if(g.shells.some(s=>s.gone))g.shells=g.shells.filter(s=>!s.gone)
+}

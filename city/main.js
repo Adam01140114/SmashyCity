@@ -1442,6 +1442,7 @@ function phud(el,q,v){
  // flying: how to shoot (once there's something to shoot at); shot down: get out!
  const flies=!walking&&(b.p?.cls==='plane'||b.p?.cls==='heli')
  if(flies&&!q.out&&b.shot&&b.z>.3)tip='Engine gone! Press '+actKey(q.idx)+' to jump out'
+ else if(flies&&!q.out&&b.z>2&&b.p.cls==='heli')tip=fireKey(q.idx)+' fires missiles · '+actKey(q.idx)+' jumps out'
  else if(flies&&!q.out&&b.z>2&&g.cars.some(a=>a.who==='air'&&a.hp>0))tip=fireKey(q.idx)+' shoots · '+actKey(q.idx)+' jumps out'
  // downed, or picking a friend up
  if(q.down)tip='Down! '+(q.down.rev>.05?'Getting back up… '+Math.round(q.down.rev/2.5*100)+'%':'A friend can revive you · '+Math.ceil(q.down.left)+' s')

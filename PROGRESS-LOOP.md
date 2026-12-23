@@ -3267,3 +3267,36 @@ including one planted in third.js, which no other check in the repo can see.
 
 109 checks pass. In the game: Q pauses, previews the full layered view, and says "Copied to your
 clipboard".
+
+## Iteration 129 (Dec 23) - helicopter missiles
+Robert: "if you are piloting a helicopter, then you should be able to main and shoot missles".
+
+**What was there was worse than nothing being there.** Flying DID have a weapon - `guns()` in air.js,
+two tracers firing in turn - but the loop that looks for something to hit skips anything that is not
+`air` or `ufo`. So from a gunship you could shoot down a police helicopter and do **nothing whatever
+to the city underneath you**. The fire key worked; it just could not touch the world.
+
+A helicopter fires missiles now, and they borrow the tank shell's flight (chaos.js) rather than growing
+a second physics: a thing with a velocity that falls and goes off against the first car, wall or patch
+of ground it meets. What makes them missiles rather than faster bullets is the rest of it - alternating
+pods so the airframe rocks between them, a trail the whole way down, a blast half again as big, and a
+fall at a quarter of a shell's rate, because one fired from 25 m up with a shell's arc plants itself in
+the road well short of whatever you aimed at. A plane keeps the guns: it is going too fast for a weapon
+you have to aim and wait for.
+
+**And then they hung in the air and never came down.** `chaos()` is skipped entirely in Cruise mode -
+which is what **Free roam** is called inside the game - so everything stepped in there simply stops
+existing in that mode. That was invisible while the only thing in flight was a tank's shell, because
+Free roam has no tanks either. It is not acceptable once the PLAYER fires something: a weapon you fire
+yourself cannot depend on whether the mode spawns tanks. Everything in flight is stepped by its own
+`flying()` from game.js now, every mode - and the check refuses both the gate coming back AND `chaos()`
+stepping them a second time, which would make everything in flight move at double speed in the modes
+where both run.
+
+This is also the explanation for something from two iterations ago that I let go: the mines I injected
+by hand in Free roam never detonated, and I moved on and verified the damage another way. Same cause.
+
+Five mutations, all caught, including the mode gate.
+
+110 checks pass. In the game: a helicopter at 30 m firing a salvo, three missiles in the air at once
+with 197 trail particles behind them, each descending and going off on what it hits.

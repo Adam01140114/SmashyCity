@@ -24,7 +24,7 @@ import {Traffic,levels,pace,costs,budget,caps,gate,roadblock} from './traffic.js
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
 import {sea} from './sea.js'
-import {chaos} from './chaos.js'
+import {chaos,flying} from './chaos.js'
 import {deckFloor,deckAt} from './roads.js'
 import {doorNear,exitNear,towerNear,floorsOf,build as buildInside} from './inside.js'
 import {footStep} from './foot.js'
@@ -519,6 +519,7 @@ export class Getaway{
   sea(this,h)
   // the last wanted levels: mines, tanks' shells, the UFO (city/chaos.js)
   if(this.mode!=='Cruise')chaos(this,h)
+  flying(this,h)   // shells and the player's missiles fly in every mode (chaos.js)
   for(let a of this.cars){
    if(a.who==='air'||a.who==='ufo')continue     // (police helicopters and the UFO fly themselves: air.js, chaos.js)
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}

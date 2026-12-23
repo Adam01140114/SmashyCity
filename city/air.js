@@ -103,10 +103,26 @@ export function hurt(g,a,dmg){
   if(a.hp<=0){a.shot=true;const q=g.players.find(q=>q.car===a);g.emit('engine',{q})}
  }else if(a.z>1.2){a.over=(a.over||0)+dmg;if(a.over>=26)a.blown=true}
 }
-// your guns: two, firing in turn, straight ahead - aimed up or down at a helicopter in front of you for you
+export const MISSILE_RATE=.72   // seconds between launches: slow enough that each one is a decision
+export function missile(g,a){
+ a.pod=1-(a.pod||0)
+ const side=(a.pod?1:-1)*a.p.w*.42
+ const s=Math.sin(a.a),c=Math.cos(a.a)
+ const x0=a.x+s*1.9+c*side, y0=a.y+c*1.9-s*side
+ // down the nose and a little below it: you are above what you are shooting at
+ const S=52, drop=-.18
+ g.shells.push({x:x0,y:y0,z:(a.z||0)-.25,vx:s*S,vy:c*S,vz:drop*S,age:0,from:a,missile:true})
+ g.spray(x0+s*.9,y0+c*.9,'#ffd98a',5,.28,false,(a.z||0)-.2)
+ g.spray(x0,y0,'#8d8794',4,.75,true,(a.z||0)-.25)
+ g.emit('tankfire',{})
+}
+
+// your guns: two, firing in turn, straight ahead - aimed up or down at a helicopter in front of you for
+// you - or, in a helicopter, its missile pods
 export function guns(g,q,a,h){
  a.gunT=(a.gunT||0)-h
  if(!q.cmd.fire||a.gunT>0||a.hp<=0||a.z<1)return
+ if(a.p.cls==='heli'){a.gunT=MISSILE_RATE;missile(g,a);return}
  a.gunT=AIR.gunRate;a.gunSide=-(a.gunSide||1)
  const s=Math.sin(a.a),c=Math.cos(a.a),side=a.gunSide*a.p.w*.45,x0=a.x+s*2+c*side,y0=a.y+c*2-s*side
  let best=null,bd=AIR.gun
