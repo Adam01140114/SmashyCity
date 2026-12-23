@@ -3892,3 +3892,30 @@ out where the rim is higher, while the road arrives lower.
 caution. What would make it real: drive at it in the running game and see whether the car mounts the
 bridge or stops dead. That is the next tick, and it is a test the game itself answers rather than one
 I can reason my way to.
+
+### Iteration 146 - driven at it: the car does not get on the bridge
+The test the game answers. Car lined up south of the crossing at x=1968, full throttle, running start:
+
+    y=1914  z=0.2  v=24
+    y=1919  z=3.9  v=15     <- launches off the rim
+    y=1923  z=4.9  v=15     <- airborne, near deck height
+    y=1929  z=0.3  v=7
+    y=1932  z=0.0  v=8      <- where the DECK is (6.2 m). onDeck = false
+    y=1943  z=0.0  v=12     <- still not on it
+
+**`a.deck` is false for the whole run.** The car never mounts the bridge. It launches off the rim,
+comes down past it, and carries on at the height of whatever floor is under it - and the ground
+through there is the gorge floor at -18 m.
+
+So the candidate survives its first real test: **a car driving the road at this crossing does not end
+up on the bridge.** That matches the 3.4 m step measured between the approach (2.8) and the deck
+(6.2), and `deckFloor`'s 0.7 m limit for climbing onto a deck.
+
+**Caveat held open, because it is the difference between a finding and an eighth error**: `a.z` is
+height above the car's current floor, so `z=0` means "on its floor", not "at sea level". It is
+consistent with the car being on the gorge floor, but it does not prove it on its own. The clean way
+to settle it is the car's absolute world height, or simply looking at it - which is the next step and
+is cheap.
+
+What is already solid regardless: `onDeck` false across the whole crossing is measured, not inferred,
+and a bridge nobody can drive onto is a bridge that is not doing its job.
