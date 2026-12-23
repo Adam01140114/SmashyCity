@@ -335,13 +335,20 @@ export function groundCover(m,b,G,B,surface,reduce){
    // bushes and lying on the ground rather than standing on it. A forest floor is mostly litter;
    // the bushes are the exception. Being flat, these read from above where anything upright at
    // this radius would be hidden under the canopy, and they cost one box each.
-   const lit=LEAFFALL[(seed+k*3)%LEAFFALL.length]
-   for(let q=0;q<2;q++){
-    const a2=a+(q?1.9:-1.4), r2=R*(q?1.34:.72)
+   // Four small scatters rather than two big ones. The first attempt used 1.5-2.7 m patches and
+   // they read as door mats - rectangles that size, laid flat on open grass, look tilled rather
+   // than fallen. Smaller and more numerous reads as litter, and overlapping pairs break the
+   // rectangle, which is what stops a cubey game's flat quad from looking like a placed object.
+   for(let q=0;q<4;q++){
+    const a2=a+(q-1.5)*.84, r2=R*(.68+q*.23)
     const lx=o.x+Math.cos(a2)*r2, ly=o.y+Math.sin(a2)*r2
     if(!palette(surface(lx,ly),zone))continue
+    const lit=LEAFFALL[(seed+k*3+q)%LEAFFALL.length]
     place(lx,ly)
-    m.box(0,0,.02,1.5+((seed>>>q)&3)*.4,1.3+((seed>>>(q+4))&3)*.35,.05,lit)
+    m.box(0,0,.02,.6+((seed>>>q)&3)*.22,.5+((seed>>>(q+4))&3)*.2,.05,lit)
+    // A second, offset square on top of the first: two overlapping quads read as a drift of
+    // leaves, where one reads as a tile.
+    if((seed>>>(q+2)&1))m.box(.34,.28,.03,.5+((seed>>>q)&1)*.3,.42,.05,lit)
    }
    place(x,y)
    const tall=.42+((seed>>>(k+2))&3)*.14

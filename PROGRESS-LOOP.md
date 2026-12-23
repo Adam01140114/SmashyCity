@@ -5603,3 +5603,18 @@ gravel roads already draw a wider edging stroke. **Eight guesses disproved by me
 session; the ones that survive are the ones I measured before believing.**
 
 130 checks pass.
+
+### Iteration 196b - litter that reads as litter
+Looked at the leaf fall in Cedar Pass, seed 413, and the first version was wrong in a way only
+looking would show: **1.5 to 2.7 m patches laid flat on open grass read as door mats.** A rectangle
+that size does not say "fallen leaves", it says "tilled soil" - the shape was right for the data and
+wrong for the eye.
+
+Four small scatters instead of two big ones, each .6 to 1.3 m, with a second offset square on top of
+some of them. **Two overlapping quads read as a drift; one reads as a tile.** That is the trick for
+breaking a flat rectangle in a cubey game without adding geometry worth counting.
+
+The forest floor now has four things on it - litter, thickets, log piles and dead trunks - where a
+week ago it had grass.
+
+130 checks pass.
