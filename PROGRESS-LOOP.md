@@ -4327,3 +4327,36 @@ WORK - how many places the search tries before it settles, which is deterministi
 
 Looked at it: two reloads back to back gave Downtown at (912,612) and Bluewater Bay at (-864,372),
 two completely different streets. 118 checks pass.
+
+### Iteration 159 - Stage B: the street gets a near layer
+With the backlog nearly clear, back to the standing ask - more detail, more worth driving through -
+and to the plan's own next step. Stage B says it plainly: "The city has the best middle layer and the
+WORST near layer: bare tarmac between the kerbs."
+
+That was exactly true. `palette()` in groundcover.js returned null for anything that was not soil, so
+roads, bridges, stone and gravel got nothing at all - the city was full of signs, stalls, awnings and
+parked cars standing on a surface with not one mark on it.
+
+The street now has its own wear, all of it flat (15 to 35 mm, nothing to drive over):
+repairs where the road was dug up and filled in, oil down the middle of a lane, drain covers against
+the kerb, manholes, the ghosts of worn-off markings, cracks, and leaves and litter banked in the
+gutter - which is where they would actually collect, so the gutter items only appear within about a
+metre of the kerb line.
+
+**The first attempt was wrong and the screenshot said so.** It used the same density as open grass -
+n:1, about 190 marks on a 48 m chunk, half of them patches - and the road came out BLOTCHY. Not worn:
+spotted, like a rash. Cut to a tenth (n:.12, roughly 22 marks a chunk, about seven of them patches)
+and the repairs made smaller - a repair is the size of a trench, not of a lane - it reads as a road
+that has been dug up a few times, which is what a street looks like. **The number came from looking at
+it, not from taste**, and both the before and the after are in the file.
+
+**The check got sharper, not weaker.** `groundcover.mjs` used to assert that NOTHING appears on
+tarmac, which was right when the only thing it could draw was a plant. It now asserts two things:
+nothing GROWS there (no green, nothing over 20 cm) and something IS there (more than 4 marks, fewer
+than 70). Mutation-tested three ways:
+  - roads get nothing again -> "0 marks on it: that is the bare asphalt the near layer exists to fix"
+  - back to the first attempt's density -> "238 marks on one chunk - that reads as a rash"
+  - grass allowed on tarmac -> "871 things grow out of the tarmac"
+
+Looked at it from above and from the chase camera at 46 mph: subtle at speed, legible up close, and
+the drain covers read properly. 118 checks pass.

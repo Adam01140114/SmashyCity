@@ -40,10 +40,24 @@ const grown=run(grassy,(x,y)=>w.surface(x,y))
 assert(grown.length>120,'a whole forest chunk grew only '+grown.length+' pieces of ground cover - that is '
  +'litter, not cover, and the ground will still read as flat')
 
-// --- and nowhere else ----------------------------------------------------------------------------------
+// --- nothing GROWS on tarmac, but the street has a near layer of its own ---------------------------------
+//
+// This assertion used to be "nothing at all on tarmac", and it was right at the time: a tuft of grass
+// on a road is worse than bare ground. But the city had the best middle layer in the game and the
+// worst near layer - bare asphalt kerb to kerb - so the street now gets its own wear: repairs, oil,
+// drain covers, leaves banked in the gutter. So the rule is sharper than it was rather than weaker.
+// NOTHING GROWS there, and something is there.
 const onRoad=run(grassy,()=>'road')
-assert(onRoad.length===0,'ground cover grows on tarmac ('+onRoad.length+' pieces): it has to ask the world '
- +'what the ground is first')
+const GREENS=/^#(3f7a3e|4b8c45|356b38|56994d|2f6033|4a7a46)$/i
+const growing=onRoad.filter(o=>GREENS.test(o.c)||o.h>.2)
+assert(growing.length===0,growing.length+' things grow out of the tarmac: ground cover has to ask the '
+ +'world what the ground is, and a road is not soil')
+assert(onRoad.length>4,'a whole chunk of street has '+onRoad.length+' marks on it: that is the bare '
+ +'asphalt the near layer exists to fix')
+// and it must not become a rash: the first attempt put ~190 marks on a chunk and the street read as
+// spotted rather than worn. A street is mostly road.
+assert(onRoad.length<70,onRoad.length+' marks on one chunk of street - that reads as a rash on the '
+ +'tarmac rather than as a road that has been repaired a few times')
 const onWater=run(grassy,()=>'water')
 assert(onWater.length===0,'ground cover grows on water')
 

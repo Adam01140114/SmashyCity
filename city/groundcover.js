@@ -32,7 +32,29 @@ const rnd=s=>{let t=s+0x6D2B79F5;return()=>{t=Math.imul(t^t>>>15,t|1);t^=t+Math.
 // Which plants a zone grows. The ground type decides whether anything grows at all; this decides what
 // it looks like when it does, so a desert gets scrub and a wood gets ferns without either needing a
 // list of zone names.
+// THE STREET'S OWN NEAR LAYER.
+//
+// The city has the best middle layer in the game - signs, stalls, awnings, parked cars - and the
+// worst near layer: bare tarmac from kerb to kerb, the same shade for miles. Everything below is
+// flat (a few centimetres at most, so nothing to drive over) and most of it is barely a shade off
+// the asphalt, because a road reads as worn, not as decorated. The bright things - litter, a drifted
+// leaf - are small, rare, and kept in the gutter where they would actually collect.
+const TARMAC=['#3b3b40','#36363b','#414147','#333338']     // patches, a shade either side of the road
+const STAIN=['#2e2e32','#2a2a2d']                          // oil, down the middle of a lane
+const IRON='#4a4a4e', IRON_DARK='#3a3a3d'                  // drain covers and manholes
+const LITTER=['#d8d2c4','#c4b9a6','#9fb0c0','#c08a6a']     // paper, card, a cup
+const LEAVES=['#9a7a3c','#8a6a34','#a88a46','#7c6a3a']     // what gathers along a kerb
+const PAINT='#d8d2b8'                                      // a worn-off patch of old marking
+
+const HARD=new Set(['road','bridge','stone','gravel','ballast','concrete'])
+
 function palette(ground,zone){
+// Density, which is the whole argument here. The first attempt used n:1, the same as open grass, and
+// the street came out BLOTCHY - about 190 placements in a 48 m chunk, half of them patches, which
+// reads as a rash rather than as worn tarmac. A real street has a handful of repairs and a drain or
+// two, so this is a tenth of the vegetation rate: roughly 22 things per chunk, of which about seven
+// are patches. Looked at before and after; the number came from the screenshot, not from taste.
+ if(HARD.has(ground))return {hard:true,n:ground==='road'||ground==='bridge'?.12:.07}
  if(ground==='sand')return {blade:SAND_SCRUB,n:.5,flower:.04,fern:0,log:.1,rock:.5}
  if(ground==='snow')return {blade:SNOW_SCRUB,n:.35,flower:.02,fern:.1,log:.3,rock:.4}
  if(ground==='dirt'||ground==='mud')return {blade:DRY,n:.7,flower:.06,fern:.1,log:.4,rock:.5}
@@ -60,6 +82,38 @@ export function groundCover(m,b,G,B,surface,reduce){
   place(x,y)
   const pick=a=>a[(r()*a.length)|0]
   const roll=r()
+  if(pal.hard){
+   // how far this point is from the nearest kerb line: litter and leaves collect in the gutter, oil
+   // runs down the middle of a lane, and a drain cover sits at the edge where one actually is
+   const u=((x%B)+B)%B, v=((y%B)+B)%B, edge=Math.min(u,v,B-u,B-v)
+   const gutter=edge>4.9&&edge<6.7
+   if(gutter&&roll<.3){
+    // leaves and grit banked against the kerb, in a short drift rather than one at a time
+    const n=2+((r()*4)|0)
+    for(let i=0;i<n;i++)m.box((r()-.5)*1.1,(r()-.5)*2.2,0,.12+r()*.16,.1+r()*.14,.02,pick(LEAVES))
+   }else if(gutter&&roll<.36){
+    m.box(0,0,0,.16+r()*.12,.12+r()*.1,.025,pick(LITTER))      // a cup, a flattened carton
+   }else if(gutter&&roll<.42){
+    // a drain cover against the kerb, its iron frame a touch darker
+    m.box(0,0,0,.62,.46,.03,IRON_DARK);m.box(0,0,.03,.5,.34,.02,IRON)
+   }else if(roll<.62){
+    // a patch where the road was dug up and filled in - the commonest thing on any street, and
+    // smaller than the first attempt made it: a repair is the size of a trench, not of a lane
+    m.box(0,0,0,.7+r()*1.1,.6+r()*1.4,.015,pick(TARMAC))
+   }else if(roll<.74){
+    m.box(0,0,0,.4+r()*.7,1.2+r()*2.2,.012,pick(STAIN))        // oil, long and thin down a lane
+   }else if(roll<.8){
+    // a manhole: a square of iron with a lighter ring, which is what reads at this scale
+    m.box(0,0,0,.74,.74,.035,IRON_DARK);m.box(0,0,.035,.56,.56,.02,IRON)
+   }else if(roll<.86){
+    m.box(0,0,0,.22+r()*.5,.1,.012,PAINT)                      // the ghost of an old marking
+   }else{
+    // a crack, as two thin dark lines that do not quite meet
+    const a2=r()*Math.PI
+    for(const t of [-1,1])m.box(Math.cos(a2)*t*.5,Math.sin(a2)*t*.5,0,.07,.5+r()*.9,.012,STAIN[0])
+   }
+   continue
+  }
   if(roll<pal.rock*.1){
    // a stone, half sunk
    const w=.3+r()*.55
