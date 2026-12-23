@@ -12,7 +12,7 @@ import {sceneCollision} from './happenings.js'
 import {respond} from './rhythm.js'
 import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
-import {gearbox,ride,wheelSpray,impact} from './dynamics.js'
+import {gearbox,ride,wheelSpray,impact,FX_POOL,FX_TICK} from './dynamics.js'
 import {launch,flight,explore} from './discovery.js'
 import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
@@ -343,7 +343,7 @@ export class Getaway{
  spray(x,y,col,count,size=.2,smoke=false,z=.37){
   const r=this.decoration
   for(let i=0;i<count;i++){
-   if(this.fx.length>=196)this.fx.shift()
+   if(this.fx.length>=FX_POOL)this.fx.shift()
    const s=smoke?1:13
    this.fx.push({x,y,z,col,size,smoke,age:0,dur:.45+r()*.87,vx:(r()-.5)*s,vy:(r()-.5)*s,vz:1+r()*(smoke?1.7:6)})
   }
@@ -469,16 +469,16 @@ export class Getaway{
    }
   }
   if((this.interval-=h)<=0){
-   this.interval=.05
+   this.interval=FX_TICK
    for(let [key,t] of this.hits)if(t<this.t)this.hits.delete(key)
    for(let a of this.cars)if(distance(this.nearest(a),a)<50){
     record(this,a)
     if(a.p.cls==='boat'){if(a.v>3&&a.surface==='water'){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*2.6,a.y-c*2.6,'#eafcff',1,.5,true)}continue}
     if(a.p.cls==='heli'||a.p.cls==='plane')continue
-    // (tyre smoke off the tarmac when it slides hard: physics.js a.slip)
-    if(!(this.mine(a)&&a.p.cls==='car')&&a.slip>.45&&['road','bridge','stone'].includes(a.surface)&&!a.flip){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*a.p.l*.35,a.y-c*a.p.l*.35,'#e9e7ef',a.slip>.8?2:1,.5,true)}
-    if(this.mine(a)&&a.p.cls==='car')wheelSpray(this,a)
-    if(a.hp<41||a.surface==='water'&&a.v>7||(!this.mine(a)||a.p.cls!=='car')&&(a.drift>4||a.v>7&&['grass','sand','water','mud','snow'].includes(a.surface)))
+    // (tyre smoke off the tarmac, and the off-road dust plume, both live in dynamics.js)
+    if(a.p.cls==='car')wheelSpray(this,a,this.mine(a)?1:.4)
+    else if(a.slip>.45&&['road','bridge','stone'].includes(a.surface)&&!a.flip){const s=Math.sin(a.a),c=Math.cos(a.a);this.spray(a.x-s*a.p.l*.35,a.y-c*a.p.l*.35,'#e9e7ef',1,.3,true,(a.z||0)+.1)}
+    if(a.hp<41||a.surface==='water'&&a.v>7||a.p.cls!=='car'&&(a.drift>4||a.v>7&&['grass','sand','water','mud','snow'].includes(a.surface)))
      this.spray(a.x,a.y,a.hp<41?'#626478':a.surface==='water'?'#bffaff':a.surface==='snow'?'#ffffff':'#f2dfbf',1,.38,true)
    }
    while(this.tracks.length&&this.t-this.tracks[0].t>life)this.tracks.shift()

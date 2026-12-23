@@ -3022,3 +3022,49 @@ last one was.
 104 checks pass. Looked at in the running game on the bendiest aligned chunk in the world (Downtown,
 5.2 m of bend): kerb, crossing and planting strip all run true against the furniture, and the finer
 triangles leave no seams.
+
+## Iteration 123 (Dec 23) - a dust cloud you can actually see
+Robert: "when youre driing off road like in the grass or smthn we should have like a dirt cloud visual
+effect".
+
+There WAS one, which is why it had to be measured instead of assumed: a single puff off each rear
+wheel, the same size at 7 m/s and at 30, and the PLAYER'S alone - every other car got one weak puff
+from its middle, so a cruiser coming through a field behind you threw nothing. A plume has three parts
+and only the first was there: grit off the tyre, the body that billows up behind the car, and what
+hangs in the air after you have gone. All three scale with speed now, and every car near enough to see
+throws them.
+
+**Four things went wrong on the way, and three of them would have shipped silently.**
+
+1. **I built a firehose.** The first version threw 385 puffs a second into a pool of 240 that is shared
+   with sparks, smoke and explosions, and the oldest is dropped first - so the 2.7 s cloud it claimed
+   to leave behind actually vanished in half a second, and a gunfight in a field would have had nothing
+   left to draw with. A plume reads from SIZE, not from count. The emission rates are a budget now, and
+   the check does that arithmetic.
+2. **The dust was invisible, and every number still passed.** Grass threw `#759447`, which IS grass
+   green: a car tearing across a green field made a green cloud over it. Measuring 22 live particles
+   behind the car told me nothing at all - only the screenshot did. What a wheel throws up is the soil
+   UNDER the surface, not the colour the surface is painted. Every loose surface was recoloured, and
+   the check now compares each one against the ground colours ground.js actually paints, so it cannot
+   drift back. Snow is excluded on purpose and says why: snow spray on snow is white on white, and it
+   reads by the shading on the boxes rather than by hue.
+3. **I tuned the rate against a cadence the game does not use.** game.js runs the whole wheel-effects
+   loop on its own `interval` of 0.05 s, not every frame. My rig called wheelSpray 60 times and called
+   it a second, so every rate was wrong by exactly three and the plume came out a third of its intended
+   density - which is what the screenshot kept showing while the numbers said it was fine. The cadence
+   is `FX_TICK` now, exported beside `FX_POOL`, and the check reads it instead of assuming 60.
+4. **The browser was running code that was not on disk.** `python3 -m http.server` sends no cache
+   headers, so a `?cb=` on the page URL busts the PAGE and not the ES modules it imports. The game came
+   up stuck on a syntax error about an export that had been on disk for an hour. Worse, it means an
+   earlier screenshot may have been of code that was not the code I had written. `tools/serve.py`
+   serves `no-store` now. **A verification you cannot trust is worse than none**, and this one nearly
+   cost two of them.
+
+`tools/dustplume.mjs` holds it: the three layers checked band by band (a plume missing a whole layer
+still has a big particle and a long-lived one somewhere, which is how the first version of the check
+passed with two of the three deleted), the scaling with speed, the pool budget, the colour contrast,
+and that traffic throws less than you do. Seven mutations, all caught - three of them only after the
+check was rewritten to look at the bands rather than at maxima.
+
+105 checks pass. Looked at in the game on open grass at 52 mph: a tan plume stretching back across the
+field behind the car, 56 live particles.

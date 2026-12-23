@@ -1,3 +1,4 @@
+import {FX_POOL} from './dynamics.js'   // one number for the pool and the mesh that draws it
 import {masonry} from './hills.js'
 import {groundCover} from './groundcover.js'
 import {ridgeI} from './outdoors.js'
@@ -1018,13 +1019,13 @@ void main(){
   // the 2D view's particles (game.js spray: sparks, dust, smoke, embers): little boxes in one instanced mesh, shrinking
   // as they fade (three r128: colour every slot once while count is the whole capacity, then change count)
   if(!this.parts){
-   this.parts=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),240);this.parts.frustumCulled=false
-   for(let i=0;i<240;i++)this.parts.setColorAt(i,new T.Color(1,1,1));this.scene.add(this.parts)
+   this.parts=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),FX_POOL);this.parts.frustumCulled=false
+   for(let i=0;i<FX_POOL;i++)this.parts.setColorAt(i,new T.Color(1,1,1));this.scene.add(this.parts)
    this.pm=new T.Matrix4();this.pq=new T.Quaternion();this.ps=new T.Vector3();this.pp=new T.Vector3();this.pc=new T.Color();this.pe=new T.Euler()
   }
   let np=0
   for(const f of g.fx){
-   if(f.tracer||f.boom||np>=240)continue
+   if(f.tracer||f.boom||np>=FX_POOL)continue
    const k=Math.max(0,1-f.age/f.dur);if(k<=0)continue
    const sz=f.smoke?f.size*(1+f.age*2.25):f.size,fade=f.smoke?k*.9+.1:k*.6+.4
    this.pp.set(f.x,this.gnd(f.x,f.y)+(f.z||0),-f.y);this.pe.set(f.panel?f.age*10:0,f.age*7,0);this.pq.setFromEuler(this.pe);this.ps.set(f.smoke?sz:sz*1.68,f.smoke?sz:sz*.4,sz).multiplyScalar(fade)
@@ -1034,7 +1035,7 @@ void main(){
   }
   // Settled panels share the existing particle batch.
   for(const f of g.scrap||[]){
-   if(np>=240)break
+   if(np>=FX_POOL)break
    const [w,l,h]=f.shape
    this.pp.set(f.x,this.gnd(f.x,f.y)+.067,-f.y)
    this.pe.set(0,f.x+f.y,0);this.pq.setFromEuler(this.pe)

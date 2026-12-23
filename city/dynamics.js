@@ -2,9 +2,25 @@ import {tires} from './tires.js'
 import {roadLimit} from './physics.js'
 import {clamp,smooth,WET} from './physics.js'
 
-const loose={rock:'#a2bfca',ford:'#cefbff',dirt:'#c48350',gravel:'#a8947b',sand:'#e5c589',grass:'#759447',mud:'#714531',snow:'#f2faff'}
-export function wheelSpray(g,a){
+// How many live particles the effect pool holds. third.js draws them from ONE instanced mesh of this
+// many slots, so a bigger pool costs the compose loop rather than draw calls - but the pool is SHARED
+// by dust, sparks, smoke and explosions and the oldest is dropped first, so anything that emits faster
+// than its own effect is meant to last quietly evicts its own tail. tools/dustplume.mjs holds that
+// arithmetic for the dust.
+export const FX_POOL=240
+// How often the wheel effects are asked for anything, in seconds. game.js runs that whole loop on its
+// own interval rather than every frame, so a plume tuned "per frame" comes out three times thinner
+// than it looks on paper at 60 fps. Anything reasoning about emission RATE has to read this, and
+// tools/dustplume.mjs does - the first version of that check called wheelSpray 60 times and called it
+// a second, which made every rate in it wrong by exactly this factor.
+export const FX_TICK=.05
+
+export const loose={rock:'#cfe2ea',ford:'#cefbff',dirt:'#e0a978',gravel:'#d6c4a6',sand:'#fff6e0',grass:'#d9caa0',mud:'#9c6540',snow:'#ffffff'}
+// `rate` scales how much this car emits: 1 for the player, less for traffic, so the shared
+// effect pool is not emptied by cars you are barely looking at.
+export function wheelSpray(g,a,rate=1){
  const wet=a.rainGrip??WET
+ if(rate<1&&g.decoration()>rate)return
  if(a.slip>.38&&!a.air&&!a.flip&&['road','stone','bridge'].includes(a.surface)){
   const s=Math.sin(a.a),c=Math.cos(a.a),v=-a.p.l*.32
   for(const sign of [-1,1]){
@@ -18,16 +34,38 @@ export function wheelSpray(g,a){
   return
  }
  const col=loose[a.surface]
- if(!col||a.air||a.v<(a.surface==='ford'?2:6)||a.flip)return
+ const floor=a.surface==='ford'?2:6
+ if(!col||a.air||a.v<floor||a.flip)return
  const s=Math.sin(a.a),c=Math.cos(a.a),r=g.decoration
+ const mud=a.surface==='mud',dust=!mud&&!['gravel','ford','rock'].includes(a.surface)
+ // 0 at the speed the plume starts, 1 by 26 m/s - and a slide throws far more than rolling does
+ const hard=Math.min(1,(a.v-floor)/20)*(1+Math.min(1.1,(a.slip||0)*1.5))
+ const back=-a.forward*.18
  for(const side of [-1,1]){
   const u=side*a.p.w*.43,v=-Math.sign(a.forward)*a.p.l*.34
   const x=a.x+c*u+s*v,y=a.y-s*u+c*v
-  const mud=a.surface==='mud',dust=!mud&&!['gravel','ford','rock'].includes(a.surface)
-  g.spray(x,y,col,1,dust?.23:.12,dust,a.z+.14)
-  const f=g.fx.at(-1),kick=side*(1+r()*2),back=-a.forward*.18
-  f.vx=c*kick+s*back;f.vy=-s*kick+c*back;f.vz=1+r()*(dust?1.3:3)
-  f.dur=.28+r()*.35
+  // the grit off the tyre itself: fast, low, thrown sideways out of the arch
+  if(r()<.6+.4*hard){
+   g.spray(x,y,col,1,(dust?.23:.12)*(1+.9*hard),dust,a.z+.14)
+   const f=g.fx.at(-1),kick=side*(1+r()*2)*(1+hard)
+   f.vx=c*kick+s*back;f.vy=-s*kick+c*back;f.vz=1+r()*(dust?1.3:3)
+   f.dur=.28+r()*.35
+  }
+  // the body of the plume: bigger, slower, rising - this is the part you actually read as a cloud
+  if(dust&&hard>.3&&r()<.5*hard){
+   g.spray(x-s*.9,y-c*.9,col,1,.7+1.15*hard,true,a.z+.3+.3*r())
+   const f=g.fx.at(-1)
+   f.vx=a.vx*.16+(r()-.5)*2.2;f.vy=a.vy*.16+(r()-.5)*2.2
+   f.vz=.5+r()*1.1
+   f.dur=.9+r()*1.1*hard
+  }
+ }
+ // and the cloud left hanging in the air behind you, which is what makes a dust trail a trail
+ if(dust&&hard>.5&&r()<.38*hard){
+  g.spray(a.x-s*a.p.l*.8,a.y-c*a.p.l*.8,col,1,1.4+1.9*hard,true,a.z+.55+.5*r())
+  const f=g.fx.at(-1)
+  f.vx=(r()-.5)*1.5;f.vy=(r()-.5)*1.5;f.vz=.22+r()*.5
+  f.dur=1.5+r()*1.05
  }
 }
 // Spring travel is relative to the wheels. Ground contact stays with the physics body.
