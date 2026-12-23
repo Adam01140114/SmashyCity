@@ -5095,3 +5095,23 @@ screenshot, one bit, no ambiguity - and for "does this happen at all", call the 
 a stub and count, which is what `tools/chimney.mjs` does.
 
 125 checks pass.
+
+### Iteration 183 - the flag, confirmed, after three screenshots that proved nothing
+Three plain screenshots of the flag settled nothing: twice the car drifted out of the district during
+the settle, and the third time it was in the right place and the flag was simply too small to pick
+out among the cars and signs at that zoom.
+
+Two fixes, both of them things already written down this session and not applied soon enough:
+
+1. **Re-pin the car immediately before the picture.** It drifts during the three seconds the chunks
+   take to stream, which is what put it in another district - and the zone under the CAR is the only
+   thing worth checking, not the zone of the chunk that was searched.
+2. **Paint it magenta.** One frame, and the flag was unmistakable at the top of its pole in a car
+   park beyond the junction. In its own blue it is a dozen pixels among a hundred other dark specks
+   at that camera height, which is fair for an 8 m flagpole seen from fifty metres up.
+
+So: it renders, it is in the right place, and the check already had the motion - 6 pieces of cloth,
+the tip swinging 3.5x the root. **The ordering lesson is the keeper: when a thing is small, reach for
+the magenta frame FIRST, not after three pictures of maybe.**
+
+Nothing changed in the game. 125 checks pass, and the tree is clean.
