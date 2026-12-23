@@ -1,3 +1,3 @@
 // Written by tools/stamp.mjs - do not edit by hand. Run `node tools/stamp.mjs` before committing.
-export const VERSION='2026-12-23.276'
-export const BUILT_FROM='c5d0a98'
+export const VERSION='2026-12-23.277'
+export const BUILT_FROM='4e8fd29'

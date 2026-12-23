@@ -4905,3 +4905,26 @@ at night: **median 16.6 -> 16.7 ms, p90 17.8 -> 18.2** - inside the noise and st
 the city is brighter for nothing.
 
 124 checks pass.
+
+### Iteration 176 - the fix I needed had been in the codebase the whole time
+Last tick I wrote that a like-for-like night screenshot was impossible, because the world reseeds on
+every page load. I had hit that three separate times this session - comparing coordinates across
+loads, comparing before and after shots, and comparing the lighting - and each time I wrote the trap
+down and worked around it.
+
+**`?seed=413` has been a URL parameter all along.** `main.js:56`: `const PIN=Math.floor(+new
+URLSearchParams(location.search).get('seed'))||0`. The problem I documented three times was already
+solved, and I never once asked whether it was.
+
+That is worth more than the screenshots. Writing a trap down is cheap and feels like progress;
+checking whether the tool already exists costs one grep. I did the cheap thing three times.
+
+**So the comparison I called impossible:** `?dev=1&seed=413`, the same downtown corner at (-2597,
+1400), the same hour, old lighting against new. The left-hand block's windows go from a dim grey
+grid to warmly lit - a visible difference, and a moderate one, which is exactly what the measured
+numbers said (mean glow .155 -> .205, a third brighter). The picture and the number agree, which is
+the first time this session they have been able to.
+
+**Written into the docs** rather than only into this log, under "how to look at a change": pin the
+seed, pin the clock with `d.clock('night')`, teleport to a fixed coordinate, and the two shots are
+then of the same place.
