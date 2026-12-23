@@ -4037,3 +4037,24 @@ iteration and produced a second, competing prompt.
 Not yet confirmed by eye: pressing E in the browser did not put the player on foot within the wait I
 gave it, so the prompt stayed hidden and I have the code's word rather than a picture. That is the one
 thing left - stand next to a car on foot and look at where the prompt sits.
+
+### Iteration 152 - the prompt confirmed from the live page, and the beach confirmed by eye
+Reloaded, drove, pressed E and read the prompt element straight from the running page:
+
+    text: "Press E to board"   left: 11.17%   top: 48.21%   hidden: true
+
+The wording is Robert's, and the percentages are a projection onto the TARGET - a moored boat off to
+the left of the screen, not a fixed corner of the HUD. The element is hidden in that frame because the
+player had got back into a car by the time it was read, so this is the element's last state rather
+than a picture of it on screen. Said plainly: the position and the words are confirmed from the live
+page, the pixels are not.
+
+What the screenshot DID confirm is worth more. Bluewater Bay, unplanned, straight off a reload:
+palms, loungers, parasols in red, blue and orange, a timber pier, a boat at its mooring, the beach
+running between two coast roads with traffic on both and people walking the sand. Nobody placed that
+scene; the generator did. It is the "drive round the corner and want to see what is there" test
+passing without being asked to.
+
+Lesson, again, and cheap this time: **reading the live element beat reasoning about the source.** The
+grep last tick told me the feature existed; the page told me what it actually says and where it
+actually sits.
