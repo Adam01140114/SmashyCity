@@ -3796,3 +3796,31 @@ Bridging is almost certainly right: it keeps the grid intact, it is what the can
 and a gorge you drive over is better scenery than one you fall into. That is the next tick.
 
 113 checks pass. Nothing shipped this iteration but a correction and a verified target.
+
+### Iteration 143 - the canyon crossing is MISSING ITS BRIDGE
+Checked the obvious trap first, having been caught by it six times: a bridge is a DECK, an object
+above the ground, so `ground()` under one reads the gorge floor and a sweep would call that a road
+falling into a hole. If a bridge were there, my finding would be another instrument error.
+
+It is not there.
+
+    canyon.crossings() for this area  ->  bridges belong at x = 2064 and x = 2112
+    x=2112 is a declared crossing     ->  true
+    decks/spans within  6 m of (2112,1644)  ->  0
+    decks/spans within 15 m                 ->  0
+    decks/spans within 40 m                 ->  0
+    what IS there: guard, linepole, boulder, sandfence, markerpost
+
+**The canyon declares a bridge at x=2112 and no bridge exists.** The road runs to the rim complete
+with its guard rails and marker posts - the furniture of a road that is meant to carry on - and then
+drops 21 m into the gorge, runs along the floor, and climbs out the far side.
+
+So this is not a terrain-shaping problem at all, which is what I spent five hypotheses assuming. It is
+a missing object: `crossings()` says where the bridges go and something in `canyonIn()` is not placing
+this one. That is a narrow, findable bug.
+
+Next: why `canyonIn` places no deck for a declared crossing - and whether 2064 is missing too, or only
+this one.
+
+The trap avoided this time is worth naming: **before calling a measured hole a bug, check whether
+something is meant to be standing over it.**
