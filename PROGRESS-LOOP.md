@@ -4095,3 +4095,52 @@ the new length.
 
 **Looked at it.** Boarded one at Bluewater Bay and ran it out at 38 mph: teak deck, coamings, cabin,
 arch and a wake, under a sunset. 114 checks pass.
+
+### Iteration 154 - the ocean overhaul, and three instrument errors caught before they shipped
+Robert, a while back: "also give the coeans an overhaul, i want real water/wave typa physics".
+
+**What was already there.** A full swell system - three travelling sine waves, a displaced water mesh,
+whitecaps, ripples, sun glints - and boats, jet skis and swimmers already riding it, lifting with the
+surface and pitching along their length and rolling across their beam. Nearly everything the request
+asked for existed. Worth writing down before the next person rebuilds it.
+
+**What was actually wrong.** One line. `waveAmp` returned exactly `.1` unless the point sat inside one
+of the rare "ocean regions", where it ramped to `.55`. Measured over a 4800 m square: only **4.3%** of
+the world ever got more than that `.1`. So the open Atlantic, the sound, every lake, every river and
+every canal all heaved by the same **9 cm** - on an 8.6 m boat, nothing. The waves were not missing;
+they were the same size everywhere, which reads as no waves at all.
+
+**The change.** The swell now comes from two things true of the water itself:
+  - WHAT IT IS - the zone name, which already exists: an ocean heaves, a sound rolls, a lake ripples,
+    a canal barely moves.
+  - HOW OPEN IT IS - how much water rings the chunk. Swell needs fetch, so water ringed by water gets
+    its full height and water tucked against a beach or a quay stays calm. That also keeps the surface
+    from heaving up through piers and sand, which is what the old region ramp was really for.
+
+Measured, one world, every kind of water in it: **1.35 m at open ocean, 0.80 the Sound, 0.34 a lake,
+0.30 a breakwater, 0.11 a river, 0.08 a canal.** Before: 0.1, all of them.
+
+Cost: a per-chunk cache makes it 0.062 ms on a miss and 0.0003 ms on a hit - about 190x - so a chunk
+build pays it once and a boat pays nothing.
+
+**Three instrument errors, all caught before anything was claimed.**
+1. The first "before" measurements sampled (23,-300) and (-600,-1400) as "offshore" and "deep ocean".
+   They were **Sunset Strip and a Volcano** - dry land. I had assumed where the sea was instead of
+   asking. Printing the zone alongside the number is what caught it.
+2. Two scans of "the same" point disagreed, one calling it Open ocean and the other Bluewater Bay.
+   **The seed is fresh on every page load.** Coordinates do not survive a reload, so any before/after
+   comparison across one is meaningless. This is a trap for every future measurement in this game.
+3. The change as first written gave **three lakes a 1.45 m swell, the same as the open Atlantic**,
+   because the ocean-region ramp lifted them without regard to what they were. The maximum looked
+   perfectly correct the whole time. It was caught only by printing the swell for EVERY zone rather
+   than the biggest - and the fix caps the lift at what that kind of water is worth.
+
+**Made checkable.** The swell lived in third.js, which cannot load without a renderer, so nothing could
+test it. It uses no renderer at all - only the world and its seed - so it moved to `city/swell.js` and
+third.js calls in. `tools/swell.mjs` now holds the shape rather than the numbers: the water is graded
+at all, the open sea is the liveliest thing in the world, and nothing sheltered heaves past what that
+kind of water is worth. Mutation-tested both ways - drop the zone cap and it catches the lake bug,
+flatten it to one number and it catches the sea this replaced.
+
+Looked at it: out at open ocean at 45 mph, whitecaps, a cable-stayed bridge and palm islands on the
+horizon under a sunset. 115 checks pass.

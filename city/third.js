@@ -34,6 +34,7 @@ const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canv
 import {ground} from './ground.js'
 import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
 import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
+import {swellAmp,swellAt} from './swell.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 import {followCar,suspension} from './feel.js'
@@ -725,16 +726,10 @@ export class Third{
  // rolling through (out on the open ocean bigger, whitecaps on their crests), a chop of small ripples and the sun
  // glinting off them. It only lightens the crests and shades the troughs, so the water keeps its own colour (a
  // chocolate river stays chocolate). Boats, jet skis and swimmers ride it (waveAt: the same swell).
- waveAmp(x,y){
-  const oi=Math.floor(x/OCEAN),oj=Math.floor(y/OCEAN)
-  if(!this.seed&&this.seed!==0||!ocean(this.seed,oi,oj))return .1
-  const d=Math.min(x-oi*OCEAN,(oi+1)*OCEAN-x,y-oj*OCEAN,(oj+1)*OCEAN-y),k=Math.min(1,Math.max(0,(d-14)/56))
-  return .1+.45*k*k*(3-2*k)
- }
- waveAt(x,y,t){
-  const h=.5*Math.sin(.11*x+.07*y+1.3*t)+.3*Math.sin(-.05*x+.13*y+1.7*t+1)+.2*Math.sin(.17*x-.09*y+2.3*t)
-  return .04+this.waveAmp(x,y)*(h+1)*.5
- }
+ // The swell moved to city/swell.js, which loads without a renderer so that tools/swell.mjs can check
+ // it. These two stay as the methods the rest of this file already calls.
+ waveAmp(x,y){return swellAmp(this.world,this.seed,x,y,this._fetch||(this._fetch=new Map()))}
+ waveAt(x,y,t){return swellAt(this.world,this.seed,x,y,t,this._fetch||(this._fetch=new Map()))}
  waterOf(b){
   const w=this.world;if(!w||b.divide&&(b.i<27||b.j>=2))return null
   const n=24,c=CHUNK/n,pos=[],wet=[],amp=[],idx=[];let any=false
