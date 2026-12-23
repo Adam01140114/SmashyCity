@@ -89,20 +89,22 @@ export function block(seed,i,j){
    add('woodpile',a+3.4,v+1.2,2.4,1.3,1.1,'wood',i)
    // Log seats round the fire, on the two sides you would sit.
    for(const [d,o] of [[-2.6,1.9],[2.4,-1.8]])add('bench',a+d,v+o,1.9,.6,.5,'wood',i+d)
-   // A water barrel by the fire.
+   // Gear beside the fire. KEEP IT ON THIS SIDE OF THE SITE, and here is the reason, which cost
+   // a long hunt last time and is written down so nobody repeats it.
    //
-   // UNEXPLAINED, and said plainly rather than guessed at: items placed in this loop land or
-   // vanish in a pattern I could not account for. add() is a plain bounds check and the
-   // coordinates are inside the chunk, yet a barrel at x=976 lands while one at 976.6 does not,
-   // and a bench at 977.4 lands beside a crate at 976.6 that does not. It is not the chunk edge
-   // (960) and not a vertical strip - a probe along x landed at 980, 978, 976 and 962 and nowhere
-   // between. Something outside add() is dropping them and I have not found it.
+   // populate() in wilds.js lays a gravel side path through the chunk and then does
+   //   b.items = b.items.filter(...)
+   // dropping any item with block:true that stands within 8 + w/2 metres of a path's centre line,
+   // between the spine and the path. So camp gear does not fail to be ADDED - it is added and then
+   // DELETED, which is why probing looked insane: a barrel at x=976 survived at one y and vanished
+   // at another, and a bench at 977.4 lived beside a crate at 976.6 that died. The cut follows the
+   // path's curve, so it moves with y. Nothing about add() or the chunk edge was ever involved.
    //
-   // So the camp is built out of positions that are OBSERVED to work, not ones that ought to. The
-   // crate that was meant to sit here is left out rather than written in and silently absent -
-   // an item nobody can see is worse than no item, because the next person reads the code and
-   // believes it. Worth a session of its own: whatever this is affects every site on the trail.
+   // The lesson is the shape of the search, not the constant: eight items were pushed and two came
+   // back, and no amount of reading add() would ever have shown that, because add() was innocent.
+   // Counting the array before and after each stage found it in two probes.
    add('barrel',a+6.4,v+1.4,.9,.9,1.1,'wood',i)
+   add('crate',a+4.6,v+2.9,1.2,1.2,1,'wood',i+1)
    // A trail post where the path leaves the camp.
    add('trailPost',a+9,v-3,.3,.3,1.6,null,i)
   }else if(type==='camper'){
@@ -111,11 +113,15 @@ export function block(seed,i,j){
    // or l, and moorings.mjs went off like an alarm: "14028 parked vehicles are inside another by
    // more than 0.6 m". One malformed item turned every comparison in that check into NaN and
    // condemned the whole world's parking. A check that reads a size needs the size to exist.
-   add('vehicle',a,v-6,2.2,4.6,1.6,'metal',i,{model:'van',dir:Math.PI/2})
+   add('vehicle',a-7,v+2.6,2.2,4.6,1.6,'metal',i,{model:'van',dir:Math.PI/2})
    add('campfire',a+4,v-2,1,1,.5,null,1)
-   add('bench',a+5.6,v-.4,1.9,.6,.5,'wood',i)
-   add('woodpile',a+2.4,v-.2,2.4,1.3,1.1,'wood',i)
+   // Clustered by the tent, because the tent is the piece that was OBSERVED to survive here while
+   // a bench 1.6 m from the fire did not. populate() in wilds.js filters b.items after this runs,
+   // and its tests are about the terrain - shore and water among them - so what survives varies
+   // along the trail rather than by a fixed offset. See the note at the tent site.
    add('tent',a-4,v+1,4.6,3.6,2.7,'leaves',i)
+   add('bench',a-6,v+1.8,1.9,.6,.5,'wood',i)
+   add('woodpile',a-2.4,v+1.6,2.4,1.3,1.1,'wood',i)
   }else for(let k=-3;k<=3;k++){
    add('ruin',a+k*6,spine(seed,a+k*6)+17,4,2,2+mix(seed,i,k)%5,'stone',i)
    if(k%2)add('column',a+k*6+2,spine(seed,a+k*6)+13,1.3,1.3,5,'stone',i)

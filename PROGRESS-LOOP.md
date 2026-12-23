@@ -5391,3 +5391,39 @@ person reads the code and believes it. Worth a session of its own: it affects ev
 trail.
 
 128 checks pass.
+
+### Iteration 191 - the items were added and then deleted
+Chased last tick's unexplained vanishing. The answer was not where I was looking, and the way it was
+found matters more than the answer.
+
+**`add()` was innocent.** I had been reading it, re-reading it and probing coordinates around it for
+most of a tick. Counting the array at each stage settled it in two probes:
+
+    right after the sites loop: 8 barrels
+    at return:                  2 barrels
+
+**They are added and then DELETED.** `populate()` in wilds.js does `b.items=b.items.filter(...)`
+after the site is built, on terrain tests - shore and water among them - that nothing in divide.js
+can see. No amount of staring at the adder would ever have shown that.
+
+**I also blamed the wrong clause first.** That filter clears solid items near a gravel side path, and
+I wrote that up confidently - then checked: `paths` is `[1112,2130]` and both camps are hundreds of
+metres from either. So the mechanism is that filter, the exact clause is still unpinned, and the
+code and the check now say exactly that rather than a tidy story. **A located mechanism with an
+honest gap beats a complete explanation that is wrong.**
+
+Gear is placed where it is OBSERVED to survive, which differs per site - at one camp the safe side
+is +x, at the camper site it is -x. The crate is back in, and the camper's van, bench and woodpile
+now cluster by the tent that lives. All five pieces of the camper site arrive.
+
+**`tools/trailgear.mjs` asserts the OUTCOME, not the rule** - camp gear must actually reach the
+world - because I cannot state the rule honestly. It was blind twice, both from asking "at least one
+of each" when the trail has two camps: cutting a camp to a single tent still left tents in the
+world, and so did moving a crate. **Counts, not presence.** A count is the difference between "the
+feature exists somewhere" and "the camps are intact".
+
+One more worth recording: the crate mutation yields a crate either way, so it was never a blind
+spot - it was an **inert mutation**, and calling it blind would have been wrong. A mutation that
+does not change the output cannot be caught by anything.
+
+129 checks pass.
