@@ -91,6 +91,12 @@ const keepAlpha=m=>Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlph
 // the far relief's colours (far): water, then each kind of place, the streets round a chunk's edge darker
 // things whose drawn canopy is far wider than the box the item claims
 const TREE_CANOPY=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
+// How many things between the camera and your car can be faded at once, and how much of one is taken
+// away. Both were tuned for a STREET - a building, a sign, a van - and both are why Robert reported
+// twice that trees do not go transparent: in a wood there are a dozen trunks in the way, not four,
+// and at .58 the four that did fade still drew 42% of themselves. uOccK is a dither threshold, so .9
+// leaves a tenth of the tree: you can see it is there and see straight through it.
+const OCCLUDERS=8, OCC_FADE=.9
 const FAR_WATER=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
 function farColour(seed,z,i,j,edge){
  if(z==='Open ocean'||z==='The Sound')return edge?'#e8d29a':'#2fa0cf'
@@ -132,8 +138,8 @@ export class Third{
   // (the 2D view fades tall sprites in front of you the same way)
   this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uBasin:{value:new T.Vector3},uPool:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},
    uOccN:{value:0},uOccK:{value:0},
-   uOccXZ:{value:[new T.Vector4,new T.Vector4,new T.Vector4,new T.Vector4]},
-   uOccY:{value:[new T.Vector2,new T.Vector2,new T.Vector2,new T.Vector2]}}
+   uOccXZ:{value:Array.from({length:8},()=>new T.Vector4)},
+   uOccY:{value:Array.from({length:8},()=>new T.Vector2)}}
   this.env=reflection(T)
   Object.assign(this.cut,this.env.uniforms)
   this.coated=this.flat.clone()
@@ -156,7 +162,7 @@ export class Third{
    const grade=lift>0?'\nattribute float grade;varying float vGrade;':''
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ[4];uniform vec2 uOccY[4];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
     .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+uLift;bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
@@ -168,7 +174,9 @@ export class Third{
      + '\n if(uOccN>.5&&uLift<1.){float bx=mod(floor(gl_FragCoord.x),2.),by=mod(floor(gl_FragCoord.y),2.);'
      + 'float th=bx<.5?(by<.5?.25:.5):(by<.5?.75:1.);'
      + 'if(uOccK>th&&((uOccN>.5&&IN_OCC(uOccXZ[0],uOccY[0]))||(uOccN>1.5&&IN_OCC(uOccXZ[1],uOccY[1]))'
-     + '||(uOccN>2.5&&IN_OCC(uOccXZ[2],uOccY[2]))||(uOccN>3.5&&IN_OCC(uOccXZ[3],uOccY[3]))))discard;}')
+     + '||(uOccN>2.5&&IN_OCC(uOccXZ[2],uOccY[2]))||(uOccN>3.5&&IN_OCC(uOccXZ[3],uOccY[3]))'
+     + '||(uOccN>4.5&&IN_OCC(uOccXZ[4],uOccY[4]))||(uOccN>5.5&&IN_OCC(uOccXZ[5],uOccY[5]))'
+     + '||(uOccN>6.5&&IN_OCC(uOccXZ[6],uOccY[6]))||(uOccN>7.5&&IN_OCC(uOccXZ[7],uOccY[7]))))discard;}')
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
     ${common}
     uniform vec3 uBasin;
@@ -1142,7 +1150,7 @@ void main(){
    this.cut.uFocus.value.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+1,-b.y);this.cut.uToCam.value.copy(cam.position).sub(P).normalize()
    // A building, a tree, a deck: fade the whole thing. A hillside has no box to fade, so that alone still gets
    // the old porthole - there is nothing else to make see-through.
-   const hv=held[i],on=ck[i]>.02,m=on&&hv?Math.min(4,hv.length):0
+   const hv=held[i],on=ck[i]>.02,m=on&&hv?Math.min(OCCLUDERS,hv.length):0
    // A lamp post or a sign is a box with next to no depth - one came through as z -444 to -444, which no
    // fragment can ever be inside - and a wall sitting exactly on the boundary can fall outside it to float
    // rounding. A little padding fixes both.
@@ -1150,7 +1158,7 @@ void main(){
    for(let k=0;k<m;k++){const q=hv[k]
     this.cut.uOccXZ.value[k].set(q[0]-PAD,q[1]+PAD,-q[3]-PAD,-q[2]+PAD);this.cut.uOccY.value[k].set(q[4],q[5])}
    this.cut.uOccN.value=m
-   this.cut.uOccK.value=m?Math.min(.58,(ck[i]||0)*.58):0
+   this.cut.uOccK.value=m?Math.min(OCC_FADE,(ck[i]||0)*OCC_FADE):0
    this.cut.uCut.value=on&&!m?r*ck[i]:0
   }else{this.cut.uCut.value=0;this.cut.uOccN.value=0}
   // the pin you're heading for: its tall blue beam (as on foot)
@@ -1275,13 +1283,15 @@ void main(){
   const slab=(p,d,a,c,r)=>{if(Math.abs(d)<1e-6){if(p<a||p>c)r[0]=1e9;return}let u=(a-p)/d,v=(c-p)/d;if(u>v){const q=u;u=v;v=q}if(u>r[0])r[0]=u;if(v<r[1])r[1]=v}
   const r=this.ray||(this.ray=[0,0])
   const blocked=(px,py,pz)=>{
-   for(let k=0;k<n;k++){const q=boxes[k];r[0]=.35;r[1]=90;slab(px,D.x,q[0],q[1],r);slab(py,D.y,q[2],q[3],r);slab(pz,D.z,q[4],q[5],r);if(r[0]<=r[1]){found.add(k);return true}}
+   let any=false
+   for(let k=0;k<n;k++){const q=boxes[k];r[0]=.35;r[1]=90;slab(px,D.x,q[0],q[1],r);slab(py,D.y,q[2],q[3],r);slab(pz,D.z,q[4],q[5],r);if(r[0]<=r[1]){found.add(k);any=true}}
+   if(any)return true
    for(let s=3;s<=42;s+=3)if(this.gnd(px+D.x*s,py+D.y*s)>pz+D.z*s+.3)return true
    return false
   }
   const keep=()=>{
    const o=this.occ||(this.occ=[]);let m=0
-   for(const k of found){if(m>=4)break;const q=boxes[k],d=o[m]||(o[m]=new Float64Array(6));d.set(q);m++}
+   for(const k of found){if(m>=OCCLUDERS)break;const q=boxes[k],d=o[m]||(o[m]=new Float64Array(6));d.set(q);m++}
    this.occN=m;return true
   }
   if(blocked(b.x,b.y,zm))return keep()

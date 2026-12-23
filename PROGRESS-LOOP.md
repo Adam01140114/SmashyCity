@@ -3339,3 +3339,44 @@ honestly, which is the check working.
 
 111 checks pass. In the game at six stars: a green fireball on the road with green debris, dark smoke
 above it, and the saucer still overhead.
+
+## Iteration 131 (Dec 23) - why the trees never went transparent
+Robert, twice: "the trees dont go fully transparent so i cant see myself or the surrounding cops", and
+before that "we are still having that gltich where the player is using the chase camera and they drive
+into the forrest and the car cannot be seen because the trees are blocking it".
+
+**I "fixed" this twice without ever finding it.** Both earlier fixes were real changes to real code,
+and both were completely useless:
+- widening how much of a tree counts as an obstacle (trunk to canopy),
+- giving the shader more to work with.
+
+Neither could have helped, because of one line in the occluder scan:
+
+    if(r[0]<=r[1]){found.add(k);return true}
+
+**The scan returned on the first box the ray met.** `found` never held more than one thing, however
+many were in the way and however many slots were waiting for them. Drive into a wood and one trunk
+faded while the canopy over you - a dozen more boxes on the same line - stayed solid. Which looks
+precisely like the fade not working at all, which is what he reported, twice.
+
+Measured in the running game: `uOccN` read **1 at 31 of 36 positions in a redwood stand, and never
+more**. After the fix it reaches 2 and above. That measurement takes a minute and would have found
+this the first time; instead I twice changed something adjacent, looked at a screenshot that happened
+to have the car in a gap, and called it done. **A screenshot of a case that was never broken is not a
+verification.**
+
+Two more things were wrong behind it, both found only because I went looking properly:
+- **A second hard-coded 4.** `keep()` kept four occluders however many were found - independent of the
+  four in the shader, so fixing one did nothing. Both read one constant now.
+- **The fade was 58%**, which leaves 42% of every trunk on screen. That is a tree you can see
+  perfectly well. It is 90% now: enough to know a tree is there, little enough to see through it.
+
+Also corrected: my first attempt at reproducing this was wrong too. I cycled to view 4 and found the
+bonnet filling half the screen - but view 4 is "Behind", and seeing your own bonnet is what that
+camera is for. The complaint is about seeing YOURSELF, which is the Chase view.
+
+`tools/seethrough.mjs` holds the scan gathering rather than returning, one constant for how many fade,
+the shader testing exactly as many slots as are filled, and a fade deep enough to see through.
+Five mutations, all caught - including the original one-line bug.
+
+112 checks pass. In Redwood Hollow: the car plainly visible under the canopy.
