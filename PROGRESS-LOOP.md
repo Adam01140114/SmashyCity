@@ -3636,3 +3636,33 @@ pass through them where a road must cross - and it belongs where the feature is 
 the land is shaped. That is the next tick, now that it is aimed at the right code.
 
 113 checks pass (nothing shipped this iteration but the finding).
+
+### Iteration 138b - three wrong guesses, and the fact that ends them
+Carrying on from the cliff roads. I guessed the cause three times and was wrong three times. Each
+guess was plausible and each died to one cheap measurement, so here are the measurements rather than
+another story.
+
+**Verified, at the worst spot (1632, 0..24), zone Twin Forks, biome candy:**
+
+| | |
+|---|---|
+| on the road? | `roadDistance` = **0.00** at every sample - these points are the road, not a hillside beside it |
+| the climb | ground 26.6 -> 38.1 -> 93.7 over 16 m |
+| **the base land under it** | **`under()` = 17.9 -> 17.7 -> 17.5 -> 17.2. Flat.** |
+| a mesa? | no - mesas only exist for `abs(x)<288`, and this is x=1632 |
+| a hill (`hillOf`)? | no - `hillAt(413,34,0)` returns none |
+| a mountain (`massif`)? | no - none over that chunk |
+
+**So the land is flat and something downstream of `under()` raises the road 67 m.** That is why my
+40-line grading of the base shape changed nothing: it graded a surface that was already level.
+
+Caveat worth keeping, because it is the next thing to rule out: `ground()` reaches `height()` through
+`logical()` and the warped `grid()`, so `under(x,y)` and `ground(x,y)` are not the same point in an
+aligned chunk. The flatness above may be real, or may be me comparing two different places - and that
+is exactly the instrument error that has caught me three times today. **Settle that first**: sample
+`under()` at the LOGICAL coordinates `ground()` actually used, and only then go looking for the
+feature that lifts it.
+
+What this iteration is worth: the search space went from "the terrain is steep somewhere" to a single
+verified contradiction with four candidate causes eliminated by name. Nothing shipped, and nothing
+claimed that was not measured.
