@@ -12,6 +12,11 @@ const PLACE=[
  [/downtown|midtown|crown|heights|west end|financial/i,'city'],
  [/strip|bay|beach|coast|breakwater|harbour|harbor|pier|luma/i,'coast'],
  [/old town|village|chinatown|lisbon|quarter/i,'old'],
+ // Order matters here, and these two earned their line. "Lava fields" and "Solar farm" both match
+ // the farm pattern on the word in them, so a silo turned up in a lava field and a windpump on a
+ // solar farm. Lava is nobody's farm, and a solar farm is an industrial site with no barn on it.
+ [/lava|volcan|magma|cinder|ash field/i,'volcanic'],
+ [/solar|wind farm|turbine|substation|refinery/i,'yard'],
  [/field|orchard|polder|farm|meadow|pasture|vineyard|tulip/i,'farm'],
  [/snow|ski|frozen|alpine|divide|glacier|summit/i,'snow'],
  [/desert|dune|dry lake|mesa|badland|oasis|pyramid|western/i,'desert'],
@@ -21,7 +26,7 @@ export const placeOf=zone=>{
  for(const [re,key] of PLACE)if(re.test(zone))return key
  return null
 }
-export const PLACE_KINDS=['yard','city','coast','old','farm','snow','desert']
+export const PLACE_KINDS=['yard','city','coast','old','farm','snow','desert','volcanic']
 
 // WHAT PEOPLE WEAR THERE.
 //

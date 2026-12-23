@@ -4842,3 +4842,38 @@ measurement. Parked cars keep their separate twelve-colour palette, which is alr
 a kerb.
 
 124 checks pass.
+
+### Iteration 174 - two more roadside pieces, and four faults that only looking found
+Measured the skyline first: 11.1% of chunks are a landmark, but **69% of those are one of two kinds**
+(terminal 143, skyscraper 141), with the distinctive ones rare - haunted house 35, hospital 10,
+police HQ 5, fire hall 4. Rather than re-balance structural placement, added two things that read
+from a long way off and belong where the world is thinnest: a **grain silo** and a **windpump**.
+
+Checked the names first, and `watertower` was already taken in two files - the lesson from two ticks
+ago applied before it cost anything. `silo` and `windpump` were free.
+
+**Then four faults, every one found by looking rather than by a check.**
+
+1. **The check was counting the old list.** The sweep reported the total DROPPING from 49 to 33 with
+   both new kinds at zero - which looks exactly like a placement bug and was a counting one. The
+   pieces were being placed perfectly and taking slots from the kinds the check still listed.
+
+2. **A windpump on a mountain.** `farm` was written as "not desert and not wooded", which is most of
+   the world. Drove to one and it was standing on a Mountain, with others in a snow village.
+   `city/places.js` already answers that question precisely - the module built two ticks ago for the
+   traffic and reused for the clothing - so it answers it here too.
+
+3. **A silo in a lava field.** "Lava fields" and "Solar farm" both match the farm pattern on the word
+   inside them. Lava is nobody's farm and a solar farm has no barn, so both now match earlier
+   patterns of their own.
+
+4. **And then the countryside became one thing repeated.** With farm meaning farm and wood meaning
+   wood, 1060 of 1639 country-road chunks are neither - and they had nothing but the rusting car,
+   which came out as **62% of every set-piece in the world**. Cut wood and a roadside stall are
+   plausible on any country road, so they fill it with nothing new drawn.
+
+    263 set-pieces over 1630 country-road chunks, one every 6.2
+    logstack 82 · farmstall 66 · hedgewreck 64 · roadbarn 17 · silo 16 · firetower 10 · windpump 8
+
+Looked at it: a silo standing in the tulip fields between two windmills, visible well before the farm
+is. 124 checks pass.

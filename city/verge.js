@@ -1,4 +1,5 @@
 import {rng} from './physics.js'
+import {placeOf} from './places.js'
 import {mix} from './region.js'
 import {project} from './alignment.js'
 import {standing,snowAt} from './alpine.js'
@@ -166,10 +167,19 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // forty lines below this one, about 'fence', and I walked straight into it anyway.
  if(!mil&&!candy){
   const wooded=/forest|wood|pines|cedar|redwood|cypress|hollow/i.test(b.zone||'')
-  const farm=!dry&&!wooded
+  // FARM MEANS FARM. The first version read it as "not desert and not wooded", which is most of the
+  // world: looked at one of the new windpumps and found it standing on a MOUNTAIN, with others in a
+  // snow village. city/places.js already answers this question precisely and is used by the traffic
+  // and the clothing, so it answers it here too.
+  const farm=placeOf(b.zone)==='farm'
   const pick=[]
-  if(farm){pick.push('roadbarn','roadbarn','farmstall')}
+  if(farm){pick.push('roadbarn','roadbarn','farmstall','silo','windpump')}
   if(wooded){pick.push('logstack','logstack','firetower')}
+  // MOST COUNTRY ROADS ARE NEITHER - 1060 of 1639, once farm means farm and wood means wood. They
+  // were left with nothing but the rusting car, which came out as 62% of every set-piece in the
+  // world: the countryside would have been one thing repeated. Cut wood and a roadside stall are
+  // plausible on any country road, so they fill it without needing anything new drawn.
+  if(!farm&&!wooded)pick.push('logstack','farmstall')
   if(!dry)pick.push('hedgewreck')
   if(pick.length){
    const q=rng(mix(seed^0x5ce9,b.i,b.j))
@@ -178,7 +188,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    if(q()<.22){
     const kind=pick[(q()*pick.length)|0]
     const size={roadbarn:[9.4,13.2,6.6],farmstall:[3.2,2.4,2.6],logstack:[2.4,5.6,1.9],
-     firetower:[3.2,3.2,9.4],hedgewreck:[2.1,4.4,1.3]}[kind]
+     firetower:[3.2,3.2,9.4],hedgewreck:[2.1,4.4,1.3],silo:[3.6,3.6,12],windpump:[2.8,2.8,8.6]}[kind]
     // Set back from the road - a barn does not stand on the verge - and tried at several points
     // along it AND at several distances back. The first version tried three points at one distance
     // and placed only 16% of what it chose: a barn is 9.4 by 13.2 m and simply did not fit beside a
@@ -197,7 +207,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
       if(!clear(b,sx,sy,size[0],size[1],1.4))continue
       b.items.push({type:kind,snow:snowy,owner:b.id,id:b.id+'/s'+b.items.length,x:sx,y:sy,
        w:size[0],l:size[1],h:size[2],g:groundAt(seed,sx,sy),style:(q()*3)|0,
-       block:kind!=='hedgewreck',mat:kind==='logstack'||kind==='roadbarn'?'wood':kind==='hedgewreck'?'metal':'wood'})
+       block:kind!=='hedgewreck',mat:kind==='logstack'||kind==='roadbarn'?'wood':kind==='silo'?'stone':kind==='hedgewreck'||kind==='windpump'?'metal':'wood'})
       done=true;break
      }
      if(done)break
@@ -288,6 +298,39 @@ const SNOWCAP='#eef3f8'
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
  if(o.type==='bale'&&o.snow)m.box(0,0,1.34,1.14,1.14,.1,SNOWCAP)
+ // A SILO. The tallest thing for a mile and the reason you can see a farm before you reach it - a
+ // pale cylinder, which at this scale is a stepped column, with a domed cap and a ladder up one side.
+ if(o.type==='silo'){
+  const pale=['#d8d2c2','#cdc6b4','#e2ddcd'][o.style||0], cap='#8d8d92', rust='#8a6a52'
+  // the stepping is what turns a box into something round at a distance
+  for(let k=0;k<5;k++){const w2=o.w*(k===0?1:k===4?.86:.94)
+   m.box(0,0,k*(o.h-1.4)/5,w2,w2,(o.h-1.4)/5+.02,pale)}
+  m.box(0,0,o.h-1.4,o.w*.92,o.w*.92,.5,cap)
+  m.box(0,0,o.h-.9,o.w*.62,o.w*.62,.5,cap)
+  m.box(0,0,o.h-.4,o.w*.3,o.w*.3,.4,cap)
+  for(let k=0;k<Math.floor(o.h/1.1);k++)m.box(o.w*.52,0,.5+k*1.1,.1,.46,.1,rust)   // the ladder
+  m.box(0,-o.w*.5,.4,o.w*.5,.2,1.9,rust)                                           // the chute at the foot
+  if(o.snow)m.box(0,0,o.h,o.w*.34,o.w*.34,.12,SNOWCAP)
+  return true
+ }
+ // A WINDPUMP - the skeleton tower and the fan on top, which is the most recognisable thing in open
+ // farmland and costs about a dozen boxes.
+ if(o.type==='windpump'){
+  const steel='#8d8d92', vane='#dfe4e8'
+  for(const dx of [-1,1])for(const dy of [-1,1]){
+   m.box(dx*o.w*.3,dy*o.w*.3,0,.12,.12,o.h*.78,steel)
+   m.box(dx*o.w*.3,0,o.h*.33,.08,o.w*.56,.08,steel)
+   m.box(0,dy*o.w*.3,o.h*.58,o.w*.56,.08,.08,steel)
+  }
+  m.box(0,0,o.h*.78,.5,.5,.44,steel)
+  // the fan: six vanes round a hub, flat to the wind
+  for(let k=0;k<6;k++){const a2=k/6*Math.PI*2
+   m.box(Math.cos(a2)*.72,.12,o.h*.78+.22+Math.sin(a2)*.72,.42,.07,.42,vane)}
+  m.box(0,.3,o.h*.78+.22,.26,.5,.26,steel)
+  m.box(0,-.9,o.h*.78+.1,.1,1.3,.62,vane)                 // the tail that keeps it facing the wind
+  if(o.snow)m.box(0,0,o.h*.78+.44,.48,.48,.1,SNOWCAP)
+  return true
+ }
  // A BARN. The silhouette is the whole thing at the distance you pass one: a long gabled shed with
  // big doors in the end, standing in its own yard. Red where the farm is tidy, grey where it is not.
  if(o.type==='roadbarn'){

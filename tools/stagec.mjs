@@ -19,11 +19,18 @@ import assert from 'assert'
 import {World} from '../city/world.js'
 
 const SEED=413,B=48
-const KINDS=['roadbarn','logstack','firetower','farmstall','hedgewreck']
+// Keep this in step with the set-pieces in verge.js. It went stale the moment silos and windpumps
+// were added: the sweep reported the total DROPPING from 49 to 33 and both new kinds at zero, which
+// looked like a placement bug and was a counting one - the new pieces were being placed perfectly and
+// taking the slots the counted ones used to have.
+const KINDS=['roadbarn','logstack','firetower','farmstall','hedgewreck','silo','windpump']
 const w=new World(SEED)
 let chunks=0,country=0,withPiece=0
 const found=new Map()
-for(let i=-34;i<=34;i+=2)for(let j=-34;j<=34;j+=2){
+// Every chunk, not every other one. The sweep was sampling a quarter of the world, which was plenty
+// while five kinds shared every country road - but the farm pieces only appear on actual FARMLAND,
+// which is 323 of 1639 country-road chunks, so a quarter of that is too thin to see all of them.
+for(let i=-34;i<=34;i++)for(let j=-34;j<=34;j++){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(!c)continue
  chunks++
