@@ -87,7 +87,8 @@ const office=build(w,tower,2).items.filter(isPerson).length
  for(let j=0;j<34;j++)for(let i=0;i<34;i++){
   w.stream(i*B,j*B,0);const b=w.at(i*B,j*B);if(!b)continue
   for(const o of b.items||[]){
-   const k=ENTER[o.type];if(!k||seen.has(k))continue
+   const k=o.shop?(['food','coffee'].includes(o.shop.kind)?'diner':'shop'):ENTER[o.type]
+   if(!k||seen.has(k))continue
    const r=build(w,o,0);if(r)seen.set(k,r.items.filter(isPerson).length)
   }
  }

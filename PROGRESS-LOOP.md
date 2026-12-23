@@ -3566,3 +3566,34 @@ not know which branch swallowed the second. The room is not wrong - there is som
 counter - but "I don't know why" is where the next bug lives, and it is the first thing to pull next.
 
 113 checks pass.
+
+## Iteration 137 (Dec 23) - the loose end was the instrument, again
+Last iteration left one thing unexplained and said so: the diner took one figure where two were
+placed. The diner was fine. **The survey - and then the CHECK - were labelling rooms by a rule the
+game does not use.**
+
+`build()` does not trust the type table. An item carrying a `shop` has its kind recomputed:
+
+    o.shop ? (['food','coffee'].includes(o.shop.kind) ? 'diner' : 'shop') : ENTER[o.type]
+
+So a `diner` ITEM whose shop sells anything but food or coffee is built as a **shop**. I was looking
+at a shop, calling it a diner, and counting its one shopkeeper. By the rule the game actually uses,
+the diner has 2, exactly as placed.
+
+**The check had inherited the same mislabelling and passed anyway**, which is worse than failing: it
+was making confident assertions about rooms it had misnamed, so "a diner has people in it" was never
+tested at all. It reads the computed kind now.
+
+**And the claim was proved rather than repeated.** I said twice that the old check could not have
+caught an emptied diner. Rather than say it a third time: old lookup restored, diner emptied, run -
+**it passes**. The blindness is real and now demonstrated. (Had it caught the mutation, my whole
+explanation would have been wrong, which is the point of checking.)
+
+Two more mutations against the fixed check: diner emptied, saloon emptied - both caught.
+
+**Three times in one day the instrument was the fault**: a `timeout` that did not exist, single-run
+timings across a 15% noise floor, and now a survey keyed to the wrong rule. All three looked like
+findings about the game. The rule worth keeping: *a measurement that agrees with you is not evidence
+until you have checked it is measuring what you named.*
+
+113 checks pass.
