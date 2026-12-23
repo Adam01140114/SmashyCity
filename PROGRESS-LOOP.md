@@ -3991,3 +3991,30 @@ Honest note on the session: the last several iterations have been diagnosis with
 instrument lessons are real and written down, but Robert asked for a more detailed world and has had
 none from me for a while. Next tick: take the police measurement properly if it is quick, and
 otherwise go and build something that ships.
+
+### Iteration 150 - the police measurement will not be forced, and I said I would stop
+Held `g.level` at 4 for 1500 frames. Still **one** police car, exactly as at level 1.
+
+So the spawner does not take orders from `g.level` alone: `traffic.spawn` also wants an `active`
+pursuit, its own `spawn` timer, a unit budget and `used` accounting. Forcing the number that gates
+the DIFFICULTY does not manufacture the STATE. Another instrument that does not measure what its
+name suggests.
+
+**Stopping here, as promised last tick.** What the next attempt needs is a genuine chase - earn the
+stars by driving badly rather than by setting a variable - and the classification code is already
+written and correct, including `firstSeen`, which asks where a cop FIRST appears rather than where
+cops are now.
+
+### Where this session stands
+Shipped and checked: wider pavements with a planted verge, the paint following the bent street
+exactly, off-road dust that reads as dust, people knocked down by cars, riders ejected from
+motorcycles, police roadblocks, mines you can survive three of, Q for a screenshot, helicopter
+missiles, aliens that shoot at YOU, trees and roofs that go see-through properly, and people in every
+building that should have them. 113 checks, all passing.
+
+Not shipped: the cliff-road thread (fifteen iterations, seven instrument errors, no demonstrated
+defect) and the police question (three setups, no usable sample).
+
+The honest lesson of the back half of this session is one line, and it is already in the entries
+above: **an instrument that assumes where its subject is, or that forces a number instead of the
+state behind it, will confidently measure something else.** Six of the seven errors were that.
