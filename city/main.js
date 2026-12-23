@@ -637,12 +637,83 @@ function phonebook(){
 // and the rows would still carry the prices from the last time it was drawn.
 $('phone').ontoggle=()=>{if($('phone').open)phonebook()}
 $('dispatch').ontoggle=()=>{if($('dispatch').open)dispatch()}
+// Q: a screenshot of the game as it is right now - on the clipboard, the game paused, and a preview
+// of what you grabbed.
+//
+// Robert: "make it so that pressing q copies a screenshot fo the game at that moment to your
+// clipboard, pauses the game, and shows you a preview".
+//
+// The view is not one canvas. It is a stack: the 2D city, the WebGL city over it, the screen effects
+// over that, a colour grade and a veil (plain divs, tinted), and the night lights. A screenshot has to
+// composite them in that order or it is a picture of one layer.
+//
+// The timing matters more than the compositing. A WebGL canvas created without preserveDrawingBuffer -
+// which this one is, because preserving it costs frames - is BLANK as soon as its frame is over. Read
+// it from a keypress handler and you get the 2D city with a hole punched where the 3D was. So Q only
+// raises a flag, and the capture happens at the end of the very next completed draw.
+let wantShot=false
+function takeShot(){
+ const src=document.getElementById('road')
+ if(!src)return
+ const w=src.width,h=src.height
+ if(!w||!h)return
+ const shot=document.createElement('canvas');shot.width=w;shot.height=h
+ const c=shot.getContext('2d')
+ // the layers, in the order they sit on screen
+ for(const id of ['road','road3d','over3d']){
+  const el=document.getElementById(id)
+  if(el&&!el.hidden&&el.width)c.drawImage(el,0,0,w,h)
+ }
+ // the colour grade and the veil are tinted divs rather than canvases: take their own background
+ for(const id of ['grade3d','veil3d']){
+  const el=document.getElementById(id)
+  if(!el||el.hidden)continue
+  const st=getComputedStyle(el)
+  if(st.backgroundColor&&st.backgroundColor!=='rgba(0, 0, 0, 0)'){
+   c.save();c.globalCompositeOperation=st.mixBlendMode==='multiply'?'multiply':'source-over'
+   c.globalAlpha=+st.opacity||1;c.fillStyle=st.backgroundColor;c.fillRect(0,0,w,h);c.restore()
+  }
+ }
+ const glow=document.getElementById('glow3d')
+ if(glow&&!glow.hidden&&glow.width){c.save();c.globalCompositeOperation='lighter';c.drawImage(glow,0,0,w,h);c.restore()}
+ shot.toBlob(blob=>{
+  if(!blob)return
+  showShot(shot,blob)
+ },'image/png')
+}
+// the preview, and the copy. Writing to the clipboard needs the page to be allowed to; if it is not -
+// an insecure origin, a browser that refuses, the user saying no - the preview still comes up and says
+// so, because losing the screenshot entirely over a permission is worse than not having it copied.
+function showShot(shot,blob){
+ pause()
+ let box=document.getElementById('shotBox')
+ if(!box){
+  box=document.createElement('div');box.id='shotBox'
+  box.innerHTML='<img id="shotImg" alt="The screenshot you just took"><p id="shotNote"></p>'
+  ;(document.getElementById('menu')||document.body).appendChild(box)
+ }
+ const img=box.querySelector('#shotImg'),note=box.querySelector('#shotNote')
+ if(box.dataset.url)URL.revokeObjectURL(box.dataset.url)
+ const url=URL.createObjectURL(blob);box.dataset.url=url;img.src=url
+ box.hidden=false
+ note.textContent='Copying...'
+ const done=t=>{note.textContent=t}
+ try{
+  if(navigator.clipboard&&window.ClipboardItem){
+   navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
+    .then(()=>done('Copied to your clipboard'))
+    .catch(e=>done('On screen, but not copied: '+(e&&e.name==='NotAllowedError'?'the browser would not allow it':'the clipboard refused it')))
+  }else done('On screen, but this browser has no image clipboard')
+ }catch(e){done('On screen, but the clipboard refused it')}
+}
+
 function pause(show=false){
  // (already paused, or on the end screen: the car shop button goes straight to the shop)
  if(menu.open&&show){panel(true);return}
  if(menu.open||crew.open)return
  if(net.role==='guest'&&!g.end&&!show){}
  clear();$('dispatch').open=false;$('phone').open=false;$('options').open=false;if(document.pointerLockElement)document.exitPointerLock()
+ const shot=document.getElementById('shotBox');if(shot)shot.hidden=true
  bankCash()
  if(g.end&&!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);if(!g.counted){g.counted=true;Object.assign(prefs.stats,{runs:(prefs.stats.runs||0)+1,distance:Math.round((prefs.stats.distance||0)+g.s),smashed:(prefs.stats.smashed||0)+g.smashed})}prefs.updated=Date.now();save()}
  menu.showModal();panel(show);$('resume').focus({preventScroll:true});volume()
@@ -927,7 +998,7 @@ addEventListener('keydown',e=>{
   return
  }
  if(['Space','Enter'].includes(code)&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
- if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyQ','KeyJ','Enter','ShiftRight','Slash','ControlRight','ShiftLeft','Period'].includes(code)){
+ if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyJ','Enter','ShiftRight','Slash','ControlRight','ShiftLeft','Period'].includes(code)){
   if(!e.repeat&&mine()?.walker){
    const now=performance.now()
    if(code==='KeyW'){runKey=now-lastForward<=320;lastForward=now}
@@ -957,6 +1028,7 @@ addEventListener('keydown',e=>{
  }
  else if(code==='BracketLeft'||code==='BracketRight')tune(code==='BracketRight'?1:-1)
  else if(code==='KeyF')full()
+ else if(code==='KeyQ'&&!g.end){e.preventDefault();wantShot=true;dirty=true}
  else if(code==='KeyP'||code==='Escape'){e.preventDefault();pause()}
  else if(code==='KeyX'){pause();$('dispatch').open=true;dispatch()}
  else if(code==='KeyG')pause(true)
@@ -1078,7 +1150,9 @@ function aimAt(v,b){
 // the touch buttons and the mouse (player 1)
 // an empty layout, for a player who has no keys of their own (three and four, who use pads)
 const NOKEYS={l:[],r:[],u:[],d:[],hand:[],act:[],fire:[],sprint:[]}
-const KEYMAP=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],hand:['Space'],act:['KeyE'],fire:['KeyQ','KeyJ'],sprint:['ShiftLeft']},
+// Player one used to fire on Q as well as J. Q takes a screenshot now (takeShot), so shooting keeps
+// J and the mouse.
+const KEYMAP=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],hand:['Space'],act:['KeyE'],fire:['KeyJ'],sprint:['ShiftLeft']},
  {l:['ArrowLeft'],r:['ArrowRight'],u:['ArrowUp'],d:['ArrowDown'],hand:['ShiftRight'],act:['Enter'],fire:['Slash','ControlRight'],sprint:['Period']}]
 // i: whose keys and gamepad (this computer's 1st or 2nd); pi: which player they steer (online, the joiner is player 2)
 function control(i,split,pi=i){
@@ -1695,6 +1769,7 @@ function frame(now){
   lastRadar=age
  }
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
+ if(wantShot){wantShot=false;takeShot()}
  lastDraw=now;dirty=false;hud()
  if(g.end&&!menu.open&&!wasted){if(diedEnd())startWasted();else pause()}
 }

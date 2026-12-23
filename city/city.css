@@ -385,3 +385,20 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
 
 /* the build number beside the logo: Robert asked for it so he can tell which build he is on */
 .ver{margin-left:.6em;font:600 .62em/1 Mont,Arial,sans-serif;letter-spacing:.08em;opacity:.5;vertical-align:middle}
+
+/* The Q screenshot preview, inside the pause dialog (city/main.js showShot).
+   Keyed to the class as well as the id: #shotBox is made once, but anything that clones the pause
+   panel would otherwise get an 820px image with no styling at all - which is exactly how the radar
+   broke when the split-screen views cloned it. */
+#shotBox,.shotBox{
+  margin:14px 0 2px;text-align:center;
+}
+#shotBox[hidden],.shotBox[hidden]{display:none}
+#shotBox img,.shotBox img{
+  display:block;width:100%;max-width:420px;margin:0 auto;
+  border-radius:10px;border:2px solid rgba(255,255,255,.22);
+  box-shadow:0 10px 30px rgba(0,0,0,.5);background:#11151d;
+}
+#shotBox p,.shotBox p{
+  margin:8px 0 0;font-size:13px;letter-spacing:.02em;opacity:.78;
+}

@@ -3222,3 +3222,48 @@ Also fixed on the way: `tools/landing.mjs` matched the mine's blast scale with a
 stops assuming the argument is last.
 
 108 checks pass.
+
+## Iteration 128 (Dec 23) - Q takes a screenshot, and a check that the game still parses
+Robert: "make it so that pressing q copies a screenshot fo the game at that moment to your clipboard,
+pauses the game, and shows you a preview".
+
+All three, and the interesting parts were not the ones I expected.
+
+**The view is not one canvas.** It is a stack: the 2D city, the WebGL city over it, the screen effects
+over that, a colour grade and a veil (plain tinted divs, not canvases), and the night lights added on
+top. A screenshot has to composite them in that order or it is a picture of one layer.
+
+**But the timing mattered more than the compositing.** A WebGL canvas created without
+`preserveDrawingBuffer` - which this one is, because preserving it costs frames - is **blank the
+moment its frame is over**. Read it from a keypress handler and you get the 2D city with a hole
+punched where the 3D was. So Q only raises a flag, and the capture happens at the end of the very next
+completed draw. Verified rather than assumed: the preview has **zero transparent pixels**.
+
+**Q was already the shoot key.** `fire:['KeyQ','KeyJ']`. Robert asked for Q, so Q it is, and shooting
+keeps J and the mouse rather than losing anything. The on-screen hints changed with it.
+
+**And then Q did nothing at all**, because unbinding it from KEYMAP was only half the job: `KeyQ` was
+also in the list of gameplay keys that are swallowed by an early return before any single-press
+handler sees them. A key has to come out of both.
+
+### The check this needed, which is not about screenshots
+**A syntax error reached the browser twice in one session and the suite was green both times.** The
+first was a stray `export` left by a careless replace. The second looked harmless - a `//` comment
+added INSIDE an array literal, which ate the rest of the line, closing brace and all:
+
+    fire:['KeyJ']   // (Q takes a screenshot),sprint:['ShiftLeft']},
+
+Both times the game came up as a blank page with a spinner, and both times the only way I found out
+was looking at it. Nothing headless could catch them: the browser-only modules (main.js, third.js,
+scene.js, streets.js) touch `window` at import time, so no check could ever import them, and nothing
+was reading them at all.
+
+`tools/parses.mjs` compiles **every** module in city/ plus the entry points - parsing only, evaluating
+nothing - so the browser-only files are covered exactly like the rest. `node --check` was tried first
+and is not good enough: it exits 0 on some ESM syntax errors in a .js file, because without
+`"type":"module"` it decides what it is looking at by trial. A real module parse needs a flag the
+suite does not pass, so the check spawns one child that has it. All three real bugs are caught,
+including one planted in third.js, which no other check in the repo can see.
+
+109 checks pass. In the game: Q pauses, previews the full layered view, and says "Copied to your
+clipboard".
