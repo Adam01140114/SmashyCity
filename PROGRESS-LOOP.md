@@ -4606,3 +4606,41 @@ All five district roads have now been looked at from the driver's seat:
     Sunset Strip sand · Freight yards worn lanes
 
 121 checks pass.
+
+### Iteration 167 - why the headlights still went through walls after being fixed
+Robert reported this twice. First: "theres a gltich where headlights and brake lights appear to go
+through the walls like i can see them even though im on the other side of the wall". Then, after it
+had supposedly been fixed: "also headlights keep appearing to project throuhg solid materials".
+
+**The second report is the one worth understanding.** The occlusion HAD been written, and the reason
+for it was right: glows are painted on a 2D canvas over the finished scene, so there is no depth
+buffer to consult and each light has to be ray-tested against the solid things nearby.
+
+But the test **walked the ray in six fixed steps** - s = .12, .28, .44, .60, .76, .92 - and asked
+whether any sample landed inside a box. Six samples spread across the whole ray means the gap between
+them is a sixth of the distance: **for a glow 40 m away, 6.4 m of unexamined space between one sample
+and the next.** A wall had to be 6.4 m THICK to be noticed. Buildings were hidden. Walls, fences and
+billboards were not. He was right both times, and the fix had only ever covered the big things.
+
+Replaced with the exact slab intersection (`city/occlude.js`, which loads without a renderer so it
+can be checked). It is not only correct but CHEAPER than six samples against the same box - about
+twelve operations instead of twenty-four - so there was never a reason to approximate it.
+
+`tools/lightwall.mjs` holds the cases: a building, a half-metre wall, a 15 cm fence and a wall at
+90 m all hide a light; a wall running alongside the ray, a lamp standing above a roof, and a blocker
+behind the light do not; and 20000 tests against 80 blockers must stay under a second. **Mutation-
+tested by putting the old six-sample walk back**, which fails on exactly the right case: "a headlight
+behind a WALL half a metre thick shines straight through it".
+
+**My own test was wrong first, and the code was right.** The first version put the camera 10 m up and
+asserted a 2.2 m fence hides a brake light 20 m beyond it. It failed - because from 10 m up the sight
+line passes over the fence at 3.3 m and the light really is visible. The camera is 3.2 m up in the
+chase view, which is the one anybody uses. A test that is wrong about the world will have you
+"fixing" code that works.
+
+Looked at it: pinned night with the dev clock, put a lit car two metres behind a solid building, and
+there is no glow through it. (Pinning night needed `d.clock('night')` rather than setting `g.hour` -
+the sky reads prefs every frame and overwrites it. A previous session had already written that trap
+down three lines from where I hit it.)
+
+122 checks pass.

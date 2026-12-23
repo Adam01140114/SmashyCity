@@ -35,6 +35,7 @@ import {ground} from './ground.js'
 import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
 import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
 import {swellAmp,swellAt} from './swell.js'
+import {blocked} from './occlude.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 import {followCar,suspension} from './feel.js'
@@ -329,21 +330,10 @@ export class Third{
   }
   // camera in world terms: the scene holds y up and z as -world y
   const camX=cam.position.x,camY=-cam.position.z,camZ=cam.position.y
-  const hidden=(x,y,z)=>{
-   if(!blockers.length)return false
-   const dx=camX-x,dy=camY-y,dz=camZ-z,len=Math.hypot(dx,dy)
-   if(len<2)return false
-   // Walked along the ray rather than solved: a handful of samples is plenty at this scale, and it
-   // keeps the test to arithmetic a canvas frame can afford dozens of times over.
-   for(let s=.12;s<=.92;s+=.16){
-    const px=x+dx*s,py=y+dy*s,pz=z+dz*s
-    for(let k=0;k<blockers.length;k++){
-     const q=blockers[k]
-     if(px>q[0]&&px<q[1]&&py>q[2]&&py<q[3]&&pz<q[4])return true
-    }
-   }
-   return false
-  }
+  // (city/occlude.js - the exact ray-box test. This used to walk the ray in six fixed steps, which
+  //  left a sixth of the distance unexamined between samples and made anything thinner than that gap
+  //  invisible to it: a wall at 40 m needed to be 6.4 m thick to be noticed.)
+  const hidden=(x,y,z)=>blocked(blockers,x,y,z,camX,camY,camZ)
   const glow=(x,y,z,col,size,a)=>{const p=at(x,y,z);if(!p||p[0]<x0-80||p[0]>x0+w+80||p[1]<y0-80||p[1]>y0+h+80)return
    if(hidden(x,y,z))return
    const r=Math.max(2,Math.min(114,ortho?size*scale:size*h/Math.max(4,p[2])))
