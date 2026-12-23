@@ -93,6 +93,16 @@ export function passBlock(seed,i,j,G){
   const rock=river(u,v)<28||dx< -46&&v<690
   if(Math.abs(dx)<12&&Math.abs(v-648)<49)continue
   if(rock)add('boulder',u,v,4,4,3+r%7,{block:true,mat:'stone'})
+  // A WOOD IS NOT ONLY TREES - the fourth and last generator that needed it. Pelican Bluffs was
+  // 170 pines, 15 markers, 5 posts, a coin and a viewer: five kinds, clearing the floor, and still
+  // a wall of identical trees to drive past. Found by reading an item's id (2,17/p0, key pass413)
+  // rather than opening files until one matched, which is how the third one was found too.
+  else if(r%5===0){
+   const which=(r>>>6)%3
+   if(which===0)add('deadtree',u,v,.7,.7,4+r%6,{block:true,mat:'wood'})
+   else if(which===1)add('woodpile',u,v,2.2,1.1,.9,{block:true,mat:'wood'})
+   else add('shrub',u,v,1.6,1.5,1.1,{})
+  }
   else add('pine',u,v,.8,.8,9+r%10,{block:true,mat:'wood'})
  }
  for(let v=y+4;v<y+48;v+=8){

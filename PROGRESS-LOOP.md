@@ -5513,3 +5513,23 @@ generator. Said plainly and left for a later tick rather than guessed at a fourt
 the variety floor at 5 kinds, so nothing is failing, it is just thin.
 
 130 checks pass.
+
+### Iteration 194 - the fourth generator, found the same way in one query
+Pelican Bluffs: `2,17/p0`, key `pass413` - `pass.js`. One query again, no file-opening.
+
+**Pelican Bluffs five kinds to eight. Cedar Pass six to nine.** Four generators now put something on
+the forest floor, across thirty zones.
+
+**Worth saying about the shape of this:** the same twelve lines went into four different files
+because four different generators each grow their own trees. That is not duplication to be factored
+out on sight - they have different scatter loops, different `add()` signatures and different
+coordinate conventions, and the one thing they share is the decision "a pine goes here". If there is
+a refactor, it is a helper that answers *what grows at this spot*, called from four places. Writing
+that down rather than doing it now, because the change that is already shipped is worth more than
+the tidier version of it that is not.
+
+The two zones still at the floor are **Lake (4) and Ribbon Street (4)**, and neither is a wood -
+Lake is palms, parasols, docks and boats, which is a coherent resort rather than a monotony, and
+Ribbon Street is ten chunks. The variety check holds the line at four for both.
+
+130 checks pass.
