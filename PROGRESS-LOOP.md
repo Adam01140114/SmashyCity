@@ -5189,3 +5189,34 @@ The ripple was always right. It is just now something you will pass roughly ever
 instead of every eighteen.
 
 125 checks pass.
+
+### Iteration 186 - one wind for the whole world
+Having counted the flags, the obvious next question was what else moves. The answer was: almost
+nothing, and the few that do were each leaning whichever way their author happened to write.
+
+**Trees cannot sway, and that is correct.** They are drawn through `prop()` in models.js, which is
+cached as geometry - the same structural limit the flag had. With 830-odd pines in a 3721-chunk
+sweep, that caching is exactly why the game runs, so trees stay still. Worth writing down so the
+next agent does not spend a tick discovering it.
+
+**So the three things that DO move now share one wind.** Chimney smoke, steam out of the road and
+the flag all read `windAt(t)` - two sines of different periods, wandering rather than sweeping.
+
+The point is coherence, not any one effect. Each looked fine alone; what was wrong was that a single
+street could have the smoke drifting east, the steam west and the flag north. That reads as three
+animations standing near each other. One shared direction reads as weather happening TO the street.
+Cheap on purpose: two sines per frame for the entire game, not per item.
+
+**`tools/wind.mjs`, and it needed two passes.** Eight mutations, and the first version was blind to
+two of them:
+- Compared `windAt(t)` to `windAt(t+600)` to catch a clock hand. A steady sweep never repeats its
+  NUMBER even though it returns to the same DIRECTION every 2 pi. Fixed by comparing the bearing
+  vector, which is what the world actually sees.
+- Then a FAST clock hand still slipped through, because sampling once a minute aliases straight past
+  a twenty-second spin. Fixed by bounding how fast the direction may turn - the invariant that
+  actually distinguishes weather from a weathervane in a gale.
+
+Both were found by mutation testing and neither by reading the check, which is the argument for
+mutation testing in one paragraph.
+
+126 checks pass.

@@ -99,6 +99,23 @@ export function divert(g,a,goal){
 // reindeer and cattle did not, purely because nobody had gone back to them; a list that the check
 // reads is how that stops being a thing anyone has to remember.
 // (Ducks are not here: they are on water, where there is nothing to drive.)
+// ONE WIND FOR THE WHOLE WORLD.
+//
+// Three things move on their own now - chimney smoke, steam out of the road, and a flag - and each
+// of them leaned whichever way its author happened to write. A street where the smoke drifts east,
+// the steam drifts west and the flag flies north is three separate accidents rather than weather.
+//
+// So they share one direction, which turns slowly: two sine waves of different periods, so it
+// wanders rather than sweeping round like a clock hand, and never settles into an obvious loop. It
+// is the same number everywhere in the world at the same moment, which is the point - a world with
+// one wind in it reads as a place where the weather is happening TO everything, rather than as a
+// set of independent animations that happen to be near each other.
+//
+// Cheap on purpose: two sines per frame for the whole game, not per item.
+export const windAt=t=>Math.sin(t*.037)*.8+Math.sin(t*.011+1.7)*.55
+export const windX=t=>Math.cos(windAt(t))
+export const windY=t=>Math.sin(windAt(t))
+
 // Everything somebody lives in, and might therefore have a fire lit in.
 export const DWELLINGS=new Set(['house','farmhouse','cabin'])
 
@@ -171,7 +188,7 @@ export function eventArt(s,g,b,n,G){
   const base=(o.g??G(g.seed,o.x,o.y))+o.h-1.6
   const ph=mix(g.seed^0xf1a6,Math.round(o.x/8),Math.round(o.y/8))%628/100
   for(let k=0;k<3;k++){
-   const wave=Math.sin(t*3.1+ph-k*.9)
+   const wave=Math.sin(t*3.1+ph-k*.9)*(.6+.4*Math.abs(windX(t)))
    const out=.22+k*.46
    s.box(o.x+out,o.y+wave*(.1+k*.14),base+1+wave*(.04+k*.07),.46,.05,1,0x2f5fb3)
    s.box(o.x+out,o.y+wave*(.1+k*.14)-.03,base+1.4+wave*(.04+k*.07),.46,.03,.2,0xffffff)
@@ -207,7 +224,7 @@ export function eventArt(s,g,b,n,G){
     // night grade darkens everything in the scene, so a pale grey ends up the same value as the
     // road it is sitting on. Steam has to be brighter than its surroundings to read as steam.
     const col=age<.3?0xe8ecf2:age<.65?0xf4f7fa:0xffffff
-    s.box(vx+age*.9,vy,gz+.2+rise,grow,grow*.9,grow*.7,col)
+    s.box(vx+age*.9*windX(t),vy+age*.9*windY(t),gz+.2+rise,grow,grow*.9,grow*.7,col)
    }
   }
  }
@@ -246,13 +263,14 @@ export function eventArt(s,g,b,n,G){
     const key=mix(g.seed^0x5ec0,Math.round(o.x),Math.round(o.y))
     if(key%4)continue                                   // about one house in four has a fire lit
     const base=(o.g??G(g.seed,o.x,o.y))+o.h
+    const wx=windX(t),wy=windY(t)
     const phase=(key>>>8)%1000/1000
     for(let k=0;k<4;k++){
      const age=((t*.34+phase+k*.25)%1)                  // 0 at the chimney, 1 when it has gone
      const rise=age*3.4, grow=.34+age*1.15
      // paler as it thins out, and leaning downwind so a row of houses leans the same way
      const col=age<.35?0xc8ccd2:age<.7?0xdde1e6:0xeef1f4
-     s.box(o.x+o.w*.26+age*1.5,o.y-o.l*.26,base+.4+rise,grow,grow,grow*.8,col)
+     s.box(o.x+o.w*.26+age*1.5*wx,o.y-o.l*.26+age*1.5*wy,base+.4+rise,grow,grow,grow*.8,col)
     }
    }
   }
