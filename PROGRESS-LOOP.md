@@ -5357,3 +5357,37 @@ should not fail a check whose job is "furnished, and the strip is clear". Pinnin
 break on the next rebalance.
 
 128 checks pass.
+
+### Iteration 190 - Fernwood Camp had one tent, and a check that screamed about the whole world
+Five more guesses died to measurement before this one landed. **Rain exists** (clear/fog/rain/storm,
+wet roads with less grip, lightning, runoff). **Breakwater's 153 chunks are 66 water and 87 land**,
+and a sea wall is legitimately sparse. So the ranking's real floor was Fernwood: the emptiest zone
+in the game, and the place the map calls **Fernwood Camp held one tent and one campfire**.
+
+The four sites along fifteen hundred metres of trail are about right for backcountry - the sites
+themselves were thin. Each tent site is now a camp: three tents set back and not in a line, log
+seats on the two sides of the fire you would actually sit, the woodpile beside it, a water barrel,
+a trail post where the path leaves. And a fifth site, **a camper pulled over** - a van on the verge
+with a fire and a chair out, which the plan has wanted for a while. A vehicle stopped in the middle
+of nowhere says more about a road than another boulder does.
+
+**Two things went wrong, and the second is the one to remember.**
+
+**A malformed item broke a global check.** The camper went in with `b.items.push({type:'vehicle',
+x,y,model,dir})` and **no w or l**. `moorings.mjs` came back with *"14028 parked vehicles are inside
+another by more than 0.6 m"* - one item with undefined dimensions turned every comparison in that
+check into NaN and condemned the entire world's parking. The alarm was deafening and the fault was a
+single van. **A check that reads a size needs the size to exist**, and the blast radius of one bad
+item is the whole check, not the item.
+
+**And something on that trail I could not explain.** Camp gear lands or vanishes in a pattern that
+is not the chunk edge and not a strip: a barrel at x=976 lands, one at 976.6 does not; a bench at
+977.4 lands beside a crate at 976.6 that does not; probing along x landed at 980, 978, 976 and 962
+and nowhere between. `add()` is a plain bounds check and the coordinates are inside the chunk, so
+something outside it is dropping them. **I stopped and wrote that down rather than inventing a
+reason.** The camp is built from positions OBSERVED to work, and the crate is left out rather than
+written in and silently absent - an item nobody can see is worse than no item, because the next
+person reads the code and believes it. Worth a session of its own: it affects every site on the
+trail.
+
+128 checks pass.

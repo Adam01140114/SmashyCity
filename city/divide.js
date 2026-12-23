@@ -50,7 +50,10 @@ export function stops(seed){
   return {x,y:spine(seed,x),name,id:'divide'+k,radius:22}
  })
 }
-const sites=[[980,'tent'],[1250,'cabin'],[1810,'ruin'],[2410,'tent']]
+// The trail's sites. 'camper' is a van pulled over on the verge with somebody's camp beside it -
+// the plan has wanted one of these for a while, and a vehicle stopped in the middle of nowhere
+// tells you more about a road than another boulder does.
+const sites=[[980,'tent'],[1250,'cabin'],[1610,'camper'],[1810,'ruin'],[2410,'tent']]
 export function block(seed,i,j){
  const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
  const hue=i<24?'#446a50':i<30?'#b8cede':i<36?'#7a9c68':i<41?'#b08060':'#689477'
@@ -70,8 +73,49 @@ export function block(seed,i,j){
    add(type,a,v,10,8,6.2,'stone',i)
    add('woodpile',a+7,v,2.4,1.3,1.1,'wood',i)
   }else if(type==='tent'){
-   for(const d of [-5,5])add(type,a+d,v,4.6,3.6,2.7,'leaves',i+d)
+   // A CAMP, not two tents and a fire.
+   //
+   // Ranking every zone by items per chunk put Fernwood at the bottom of the whole game, 2.6 a
+   // chunk, and a place the map calls Fernwood Camp held one tent and one campfire. The trail has
+   // four sites along fifteen hundred metres, which is about right for backcountry - the sites
+   // themselves were the thin part, not how many there are.
+   //
+   // Everything here is a type that already exists, arranged the way a camp actually sits: tents
+   // back from the fire and not in a line, the woodpile beside the fire rather than across it,
+   // and the gear at the edge where you would drop it. Spread stays inside the clearing the site
+   // reserves (27 m along the trail, 13 to 33 m off it), so nothing lands on the path.
+   for(const [d,o] of [[-5,0],[5,1.5],[-1.5,-4]])add(type,a+d,v+o,4.6,3.6,2.7,'leaves',i+d)
    add('campfire',a,v,1,1,.5,null,1)
+   add('woodpile',a+3.4,v+1.2,2.4,1.3,1.1,'wood',i)
+   // Log seats round the fire, on the two sides you would sit.
+   for(const [d,o] of [[-2.6,1.9],[2.4,-1.8]])add('bench',a+d,v+o,1.9,.6,.5,'wood',i+d)
+   // A water barrel by the fire.
+   //
+   // UNEXPLAINED, and said plainly rather than guessed at: items placed in this loop land or
+   // vanish in a pattern I could not account for. add() is a plain bounds check and the
+   // coordinates are inside the chunk, yet a barrel at x=976 lands while one at 976.6 does not,
+   // and a bench at 977.4 lands beside a crate at 976.6 that does not. It is not the chunk edge
+   // (960) and not a vertical strip - a probe along x landed at 980, 978, 976 and 962 and nowhere
+   // between. Something outside add() is dropping them and I have not found it.
+   //
+   // So the camp is built out of positions that are OBSERVED to work, not ones that ought to. The
+   // crate that was meant to sit here is left out rather than written in and silently absent -
+   // an item nobody can see is worse than no item, because the next person reads the code and
+   // believes it. Worth a session of its own: whatever this is affects every site on the trail.
+   add('barrel',a+6.4,v+1.4,.9,.9,1.1,'wood',i)
+   // A trail post where the path leaves the camp.
+   add('trailPost',a+9,v-3,.3,.3,1.6,null,i)
+  }else if(type==='camper'){
+   // Pulled off onto the verge, nose along the trail, with a fire and a chair out.
+   // Through add(), with a real width and length. Pushed straight into b.items first, with no w
+   // or l, and moorings.mjs went off like an alarm: "14028 parked vehicles are inside another by
+   // more than 0.6 m". One malformed item turned every comparison in that check into NaN and
+   // condemned the whole world's parking. A check that reads a size needs the size to exist.
+   add('vehicle',a,v-6,2.2,4.6,1.6,'metal',i,{model:'van',dir:Math.PI/2})
+   add('campfire',a+4,v-2,1,1,.5,null,1)
+   add('bench',a+5.6,v-.4,1.9,.6,.5,'wood',i)
+   add('woodpile',a+2.4,v-.2,2.4,1.3,1.1,'wood',i)
+   add('tent',a-4,v+1,4.6,3.6,2.7,'leaves',i)
   }else for(let k=-3;k<=3;k++){
    add('ruin',a+k*6,spine(seed,a+k*6)+17,4,2,2+mix(seed,i,k)%5,'stone',i)
    if(k%2)add('column',a+k*6+2,spine(seed,a+k*6)+13,1.3,1.3,5,'stone',i)
