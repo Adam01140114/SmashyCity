@@ -3666,3 +3666,38 @@ feature that lifts it.
 What this iteration is worth: the search space went from "the terrain is steep somewhere" to a single
 verified contradiction with four candidate causes eliminated by name. Nothing shipped, and nothing
 claimed that was not measured.
+
+### Iteration 139 - the instrument doubt settled, and the lift pinned to one function
+Picking up the caveat left last time: was `under()` being compared against `ground()` at the same
+point? **Settled - yes.** At (1632, y) the logical and world coordinates are identical (no lattice
+warp in that chunk), so the comparison was sound.
+
+With that cleared, the numbers pin the lift to a single stage:
+
+| y | `under()` | `height()` | `ground()` |
+|---|---|---|---|
+| 0 | 17.9 | 26.6 | 26.6 |
+| 8 | 17.7 | 38.1 | 38.1 |
+| 16 | 17.5 | **93.7** | 93.7 |
+| 24 | 17.2 | **93.7** | 93.7 |
+
+`ground()` **is** `height()` to the decimal, so nothing is added by the grid or the warp. The entire
+67 m appears **inside `height()`**, between its call to the base land and its return.
+
+And every named branch in there tests FALSE at this point:
+
+    soundChunk(34,0)      false
+    heights.inside(34,0)  false
+    Glasswater            needs -330 < x < -250, this is x=1632
+    y 820-864 / 1920-2112 / 3050+   none match y=0..24
+    massif(413,34,0)      none
+    hillOf via hillAt     none
+    gorge                 subtracts, cannot add 76
+
+**So there is a branch in `height()` I have not read yet.** That is the whole remaining search: the
+function is longer than the window I looked at, and the answer is in the part past it. Not guessing a
+fourth time - the next step is to read `height()` end to end and find which line owns x=1632.
+
+Four guesses have died to measurement now (draped land, mesa, hill, mountain). The cost of each was
+one cheap probe; the cost of shipping any of them would have been a fix that did nothing, which is
+exactly what the first one was before it was reverted.
