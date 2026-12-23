@@ -5220,3 +5220,36 @@ Both were found by mutation testing and neither by reading the check, which is t
 mutation testing in one paragraph.
 
 126 checks pass.
+
+### Iteration 187 - 3505 trees, not one bush: a detail that was never drawn
+Looking for what else could be made prettier, I found undergrowth code at the foot of every pine,
+oak and palm - bushes and a few flowers - that **has never once appeared.**
+
+**Why.** third.js caches a loose prop as geometry under `type|style%4|w>l`, and builds it with
+`prop(m,{...o,x:0,y:0})`. The position is zeroed on purpose: one piece of geometry serves every tree
+of that type. The undergrowth keyed off `Math.floor(o.x*17+o.y*23)%3`, and at the origin that is 0 -
+the one value it excluded. So every tree in the game drew the bare branch.
+
+**How it hid, which is the part worth keeping.** Reading `o.x`/`o.y` straight out of the world said
+**32% bare**, a healthy-looking number, and it was the wrong question: it described the DATA, not
+the drawing. The only honest way to see this was to run `prop()` the way third.js runs it and count
+the pieces that came out - 5 at the origin against 12 at a position the hash liked. This is the
+`AUDIT.md` trap "checks that read data pass on pages and PDFs that are wrong", in the renderer.
+
+Keyed off `style` instead, which IS part of the cache key: **2483 of 3505 trees (71%) now have a
+bush at the foot, up from zero.**
+
+**Three wrong turns on the way, all caught by measuring:**
+- A per-type offset put oak and palm entirely in the planted set - 11 variants of 12. Not dead any
+  more, but no longer varying. Style alone gives an even three-in-four per kind.
+- `parses.mjs` passed a build where `key` was referenced but no longer declared. A parse check reads
+  syntax, not names; only running it found that.
+- "More than 6 pieces means undergrowth" called 11 of 12 planted, because **a palm is 105 pieces
+  before any undergrowth** where a pine is 5. Absolute thresholds across kinds are meaningless -
+  `tools/undergrowth.mjs` compares each kind against itself across styles.
+
+And the check's source guard fired on its own explanation, because the comment in models.js contains
+the words "o.x or o.y" while explaining why they must not be used. It strips comments now. A check
+that reads prose as code fails on good documentation.
+
+Four mutations, including the exact original hash, all caught. 127 checks pass.
