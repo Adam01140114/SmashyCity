@@ -3460,3 +3460,36 @@ dev server shut down, five runs each way, medians compared. Until then the hones
 the cost of the knock-down call in the animal path is unknown.
 
 112 checks pass.
+
+## Iteration 134 (Dec 23) - there was nobody in any building
+Robert: "also make the city building interiors more detailed and true to life... thats lazy game desing
+we cant have that... the details are where this game really shines".
+
+**Every interior in the game contained zero people.** Not sparse - none. Every office floor, every
+lobby, every shop back room: furniture in an empty room. You could walk up forty storeys of a working
+skyscraper at midday and meet nobody. That reads like a showroom, not a building, and it is exactly
+the gap he meant.
+
+There are people in them now. A lobby has a receptionist actually behind the reception desk and three
+people crossing the floor; an office floor has workers at most desks - **not all**, because a floor
+with every seat filled looks as staged as an empty one, and `hash(id+level+desk)` decides which, so
+the same desk has the same person every time you come back up.
+
+Two things worth keeping about how it is built:
+- **No new model and no new renderer.** Interior furniture is already generic `parts` boxes
+  (`ifurn`), so a seated worker is six of them and a standing one is seven. Nothing else had to learn
+  what a person is.
+- **The same palettes as the street.** Shirt and skin come from the tables `streets.js person` uses,
+  so the people indoors look like the people outside rather than like a different game.
+
+Measured in the LIVE game, not headlessly: a Downtown skyscraper's lobby holds 4 people and floor 2
+holds 6, read back out of the running game's own interior record.
+
+**What I did not manage: a clean photograph of one.** I got inside the lobby and saw the room, but the
+on-foot camera sits 3.3 m behind your shoulder and the character fills a third of the frame; placing
+the walker by raw coordinates put me outside the building instead, because an interior lives 300 m
+below ground and needs its z as well. So this is verified by data and by standing in the room, not by
+a picture of a worker at a desk. Worth a better way in for the next agent: `g.place(w,rec,point)` does
+work - it is finding a spot with a view that is awkward.
+
+112 checks pass.

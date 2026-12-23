@@ -61,6 +61,32 @@ function layout(kind,o,level=0,top=0){
  const lamp=(x,y,col='#ffd78a')=>{F(x,y,.3,.3,2.6,[[0,0,0,.12,.12,2.2,P.steel],[0,0,2.2,.4,.4,.35,col]],false);L.glow.push([x,y,2.4,col])}
  const torch=(x,y)=>{F(x,y,.2,.2,2.2,[[0,0,1.5,.14,.14,.5,P.dark],[0,0,2,.26,.26,.3,'#ffb03a']],false);L.glow.push([x,y,2.15,'#ff9a3c'])}
  const plant=(x,y)=>F(x,y,.6,.6,1.4,[[0,0,0,.5,.5,.5,'#b5643c'],[0,0,.5,.7,.7,.8,'#4f9a5a']],false)
+ // the same palettes the street crowd is drawn from (streets.js person), so indoors and out agree
+ const SHIRT=['#e45061','#39bbc2','#efe4ca','#7363ba','#ffaf2b','#296381','#ef8a65']
+ const SKIN=['#ac6747','#ffcf9e','#8b513a','#e6a476']
+ // somebody sitting at a desk, facing `dir` (1 = away from you down the floor, -1 = towards you)
+ const seated=(x,y,n,dir=1)=>{
+  const sh=SHIRT[n%7],sk=SKIN[(n>>>3)%4],hair=n%3?'#433032':'#d99139'
+  F(x,y,.52,.52,1.5,[
+   [0,0,.44,.46,.42,.5,sh],                    // torso, sitting
+   [0,0,.94,.4,.4,.34,sk],                     // head
+   [0,0,1.13,.44,.44,.13,hair],
+   [-.3,dir*.1,.6,.14,.4,.13,sh],              // arms forward onto the desk
+   [.3,dir*.1,.6,.14,.4,.13,sh],
+   [0,-dir*.26,.2,.4,.2,.26,'#39415a'],        // legs under it
+  ],false)
+ }
+ // and somebody on their feet, mid-stride, for a lobby or a corridor
+ const standing=(x,y,n)=>{
+  const sh=SHIRT[n%7],sk=SKIN[(n>>>3)%4],hair=n%3?'#433032':'#d99139'
+  F(x,y,.5,.5,1.75,[
+   [0,0,.82,.44,.38,.56,sh],
+   [0,0,1.38,.4,.4,.34,sk],
+   [0,0,1.57,.44,.44,.13,hair],
+   [-.28,0,.86,.13,.13,.5,sh],[.28,0,.86,.13,.13,.5,sh],
+   [-.12,n%2?.1:-.1,0,.17,.22,.84,'#39415a'],[.12,n%2?-.1:.1,0,.17,.22,.84,'#39415a'],
+  ],false)
+ }
  if(kind==='home'||kind==='barn'){
   const a=room(-7,-6,7,1,kind==='barn'?'#b08a5a':'#c9a27a','#f4e6c8','Living room'),k=room(-7,1,0,6,'#e8e2d4','#e9f1f4','Kitchen'),b=room(0,1,7,6,'#9fb0c9','#f6e1e1','Bedroom')
   L.links.push([a,k,-3.5,1],[a,b,3.5,1])
@@ -120,8 +146,15 @@ function layout(kind,o,level=0,top=0){
   F(-4.2,4.2,1.2,.5,1,[[0,0,0,1.2,.5,1,'#6b7380']],false)
   for(let k=0;k<6;k++)F(8.4,4.4+k*.75,1.2,.75,.25*(k+1),[[0,0,0,1.2,.75,.25*(k+1),'#b5b0a4']],false)
   F(6,8.85,2.6,.1,.5,[[0,0,2.2,1,.06,.4,'#2f9e44'],[-.2,-.04,2.3,.5,.02,.2,'#ffffff'],[1.2,0,2.2,1,.06,.4,level?'#d8473d':'#2f9e44']],false)
-  if(lobby){F(0,-3.5,6,1.2,1.15,[[0,0,0,6,1.2,1.1,'#2f3a4f'],[0,0,1.1,6.1,1.3,.08,'#e8e2d4']]);for(const x of [-7,7])F(x,-7,2.6,1,1,[[0,0,0,2.6,1,.45,'#3d6b8a'],[0,.4,.45,2.6,.2,.5,'#3d6b8a']]);plant(-8.2,2);plant(8.2,-8.2);F(0,2.7,8,.2,3,[[0,0,.6,8,.2,2.2,'#c9a86a']],false)}
-  else{for(const x of [-6,-2,2,6])for(const y of [-6.5,-2.5]){table(x,y,2.4,1.2,'#e8e2d4');F(x,y,.7,.4,1.3,[[0,0,.8,.65,.1,.45,P.black]],false);chair(x,y-1)}plant(8.2,-8.2);L.cash.push([level%2?-8:8,1.6])}
+  if(lobby){seated(0,-2.6,hash(o.id+'rec'),-1)
+   for(let k=0;k<3;k++){const w=hash(o.id+'lob'+k);standing(-6+(w%11),-6+(w>>>5)%7,w>>>9)}
+   F(0,-3.5,6,1.2,1.15,[[0,0,0,6,1.2,1.1,'#2f3a4f'],[0,0,1.1,6.1,1.3,.08,'#e8e2d4']]);for(const x of [-7,7])F(x,-7,2.6,1,1,[[0,0,0,2.6,1,.45,'#3d6b8a'],[0,.4,.45,2.6,.2,.5,'#3d6b8a']]);plant(-8.2,2);plant(8.2,-8.2);F(0,2.7,8,.2,3,[[0,0,.6,8,.2,2.2,'#c9a86a']],false)}
+  else{let d=0;for(const x of [-6,-2,2,6])for(const y of [-6.5,-2.5]){table(x,y,2.4,1.2,'#e8e2d4');F(x,y,.7,.4,1.3,[[0,0,.8,.65,.1,.45,P.black]],false);chair(x,y-1)
+   // most desks are worked at; a floor with every seat filled looks staged, and an empty one is what
+   // this was before
+   const who=hash(o.id+'w'+level+d)
+   if(who%5)seated(x,y-1,who>>>3,1)
+   d++}plant(8.2,-8.2);L.cash.push([level%2?-8:8,1.6])}
   lamp(-8.3,-8.3)
   L.lift=[-4.2,7.2];L.up=level<top?[7.8,8]:level===top?[7.8,8]:null;L.down=level>0?[4.2,8]:null
  }else if(kind==='hall'){
