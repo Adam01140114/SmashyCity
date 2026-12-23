@@ -15,7 +15,7 @@
 //   every time you take the lift.
 import assert from 'assert'
 import {World} from '../city/world.js'
-import {build} from '../city/inside.js'
+import {build,ENTER} from '../city/inside.js'
 
 const SEED=413, B=48
 const SKIN=['#ac6747','#ffcf9e','#8b513a','#e6a476']
@@ -78,5 +78,29 @@ assert(tower,'no skyscraper in a 40x40 sweep, so this check is looking at nothin
 
 const lobby=build(w,tower,0).items.filter(isPerson).length
 const office=build(w,tower,2).items.filter(isPerson).length
+
+// 5. every kind of room that exists because people are in it has somebody in it
+{
+ const want=['shop','diner','saloon','office','police','hospital','home','barn']
+ const empty=['tomb','haunted']        // meant to be empty: that is the point of them
+ const seen=new Map()
+ for(let j=0;j<34;j++)for(let i=0;i<34;i++){
+  w.stream(i*B,j*B,0);const b=w.at(i*B,j*B);if(!b)continue
+  for(const o of b.items||[]){
+   const k=ENTER[o.type];if(!k||seen.has(k))continue
+   const r=build(w,o,0);if(r)seen.set(k,r.items.filter(isPerson).length)
+  }
+ }
+ for(const k of want){
+  assert(seen.has(k),'never found a '+k+' to look inside, so this proves nothing about it')
+  assert(seen.get(k)>0,'a '+k+' has nobody in it - a counter with nobody behind it is the emptiest '
+   +'thing in a building')
+ }
+ for(const k of empty)
+  if(seen.has(k))assert(seen.get(k)===0,'a '+k+' has '+seen.get(k)+' people in it; being empty is '
+   +'the whole point of that room')
+}
+
+
 console.log('interiors: a skyscraper lobby holds '+lobby+' people and an office floor '+office
  +' - not every desk, and the same ones each time you come back')

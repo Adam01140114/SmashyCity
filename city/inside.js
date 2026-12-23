@@ -97,21 +97,25 @@ function layout(kind,o,level=0,top=0){
    plant(5.8,-4.8);lamp(5.8,-.6)
   }
   F(-6.4,3.5,1,4,.95,[[0,0,0,1,4,.9,P.white],[0,0,.9,1.04,4.04,.06,'#9aa3ad']]);box(-4.5,5.4,.9,.8,1.9,P.white);table(-2.6,3.4,1.4,1.4);chair(-2.6,2.4);chair(-2.6,4.4)
+  seated(-2.6,2.4,hash(o.id+'staff'),1)
   F(4.5,4,2,2.6,.6,[[0,0,0,2,2.6,.45,P.white],[0,.9,.45,2,.6,.25,'#ffffff'],[0,-.4,.45,2.04,1.6,.12,'#c74c69'],[0,1.3,0,2,.12,1.1,P.dark]])
   box(1.2,5.4,1.4,.7,2,P.dark);L.cash.push([5.9,2.2],[-6.2,1.8])
  }else if(kind==='shop'||kind==='diner'||kind==='saloon'){
   const a=room(-8,-6,8,3,kind==='saloon'?'#8a5a36':kind==='diner'?'#e9e4dc':'#d9dde2',kind==='saloon'?'#a8764a':kind==='diner'?'#f2c6c2':'#f2efe6',kind==='saloon'?'Saloon':kind==='diner'?'Diner':'Shop')
   const back=room(-8,3,8,6,'#a9a29a','#d9d2c4','Back room');L.links.push([a,back,5,3])
-  if(kind==='shop'){for(const y of [-2.6,-.2])for(const x of [-4.5,.5])shelf(x,y,4,.8,P.wood);F(5.6,-4.2,2.4,1,1.05,[[0,0,0,2.4,1,1,o.shop?.color??P.red],[0,0,1,2.44,1.04,.06,P.white],[.6,0,1.06,.5,.4,.3,P.black]]);box(-7.4,1.6,1,1.6,1.9,'#bfe4ef')}
+  if(kind==='shop'){standing(5.6,-3.1,hash(o.id+'till'))
+   for(const y of [-2.6,-.2])for(const x of [-4.5,.5])shelf(x,y,4,.8,P.wood);F(5.6,-4.2,2.4,1,1.05,[[0,0,0,2.4,1,1,o.shop?.color??P.red],[0,0,1,2.44,1.04,.06,P.white],[.6,0,1.06,.5,.4,.3,P.black]]);box(-7.4,1.6,1,1.6,1.9,'#bfe4ef')}
   if(o.type==='mart'){
    L.rooms[0][6]='Corner Mart'
    for(let k=0;k<3;k++)F(-7.1,-3.25+k*1.54,1,1.42,2.3,[[0,0,0,1,1.42,2.3,'#244054'],[.52,0,1,.08,1.28,1.15,'#67cee1'],[.57,0,2.06,.05,1.23,.12,'#e3ffff']])
    for(let i=0;i<4;i++)box(4.75+i*.32,-4.24,.19,.21,1.34,['#f14f44','#fcaf28','#43ad93','#8860c4'][i],false)
    lamp(6.9,-3.8,'#66ecff')
   }
-  if(kind==='diner'){F(-2,-1.5,8,1,1.05,[[0,0,0,8,1,1,o.shop?.color??P.red],[0,0,1,8.1,1.1,.07,P.white]]);for(let n=0;n<6;n++)F(-5.5+n*1.4,-2.5,.5,.5,.7,[[0,0,0,.12,.12,.6,P.steel],[0,0,.6,.5,.5,.12,o.shop?.color??P.red]],false)
+  if(kind==='diner'){standing(-2,-.3,hash(o.id+'cook'));standing(2.4,-3.4,hash(o.id+'cust'))
+   F(-2,-1.5,8,1,1.05,[[0,0,0,8,1,1,o.shop?.color??P.red],[0,0,1,8.1,1.1,.07,P.white]]);for(let n=0;n<6;n++)F(-5.5+n*1.4,-2.5,.5,.5,.7,[[0,0,0,.12,.12,.6,P.steel],[0,0,.6,.5,.5,.12,o.shop?.color??P.red]],false)
    for(const x of [-5,0,5])for(const y of [1.3]){table(x,y,1.4,.9,P.white);F(x,y-.95,1.4,.5,1,[[0,0,0,1.4,.5,.45,o.shop?.color??P.red],[0,-.2,.45,1.4,.14,.55,o.shop?.color??P.red]]);F(x,y+.95,1.4,.5,1,[[0,0,0,1.4,.5,.45,o.shop?.color??P.red],[0,.2,.45,1.4,.14,.55,o.shop?.color??P.red]])}}
-  if(kind==='saloon'){F(-3,1.8,9,1,1.1,[[0,0,0,9,1,1.05,P.dark],[0,0,1.05,9.1,1.1,.08,P.wood]]);F(-3,2.7,9,.4,2.4,[[0,0,0,9,.4,2.4,'#5a3d28'],...Array.from({length:12},(_,k)=>[-4+k*.72,-.05,1.4,.12,.3,.35,['#7cc35a','#c9a24a','#8a3a2a'][k%3]])]);for(const x of [-4,1])table(x,-2.5,1.5,1.5);
+  if(kind==='saloon'){standing(-3,2.6,hash(o.id+'bar'));standing(1.8,-1.2,hash(o.id+'drink'))
+   F(-3,1.8,9,1,1.1,[[0,0,0,9,1,1.05,P.dark],[0,0,1.05,9.1,1.1,.08,P.wood]]);F(-3,2.7,9,.4,2.4,[[0,0,0,9,.4,2.4,'#5a3d28'],...Array.from({length:12},(_,k)=>[-4+k*.72,-.05,1.4,.12,.3,.35,['#7cc35a','#c9a24a','#8a3a2a'][k%3]])]);for(const x of [-4,1])table(x,-2.5,1.5,1.5);
    F(6.4,-3.5,2,1.2,1.3,[[0,0,0,2,1.2,1.2,P.black],[0,-.45,.75,1.9,.25,.08,P.white]]);for(const x of [6.8])box(x,1.5,.9,.9,1.1,'#8b5a36')}
   box(-6,4.6,1.4,1,1,P.steel);box(-3.5,4.8,1,1,1,'#b08a5a');L.cash.push([-6,4.6+.9],[6.5,4.5]);lamp(-7.3,-5.3)
  }else if(kind==='office'||kind==='police'){
@@ -119,13 +123,17 @@ function layout(kind,o,level=0,top=0){
   const a=room(-8,-6,8,0,'#b9c0c9',police?'#dde6f0':'#e9eef2',police?'Front desk':'Lobby'),b=room(-8,0,2,7,'#a7aeb8','#e9eef2',police?'Squad room':'Offices'),c=room(2,0,8,7,police?'#8f949c':'#c9b18c',police?'#c5cbd3':'#f2e8d6',police?'Cells':'Vault')
   L.links.push([a,b,-4,0],[a,c,5,0],[b,c,2,4])
   F(0,-3.2,5,1,1.1,[[0,0,0,5,1,1.05,police?P.blue:P.wood],[0,0,1.05,5.1,1.1,.07,P.white]]);plant(-7.2,-5.2);plant(7.2,-5.2);lamp(-7.3,-1)
-  for(const [x,y] of [[-6,2.5],[-2.5,2.5],[-6,5.3],[-2.5,5.3]]){table(x,y,1.8,1,'#8a94a3');F(x,y,.6,.4,1.25,[[0,0,.8,.55,.12,.45,P.black]],false);chair(x,y-.9)}
+  standing(0,-2.1,hash(o.id+'front'))                       // behind the front desk
+  for(const [x,y] of [[-6,2.5],[-2.5,2.5],[-6,5.3],[-2.5,5.3]]){table(x,y,1.8,1,'#8a94a3');F(x,y,.6,.4,1.25,[[0,0,.8,.55,.12,.45,P.black]],false);chair(x,y-.9)
+   const who=hash(o.id+'d'+x+y); if(who%4)seated(x,y-.9,who>>>3,1)}
   if(police){for(const x of [3.5,6.5]){F(x,4,2.6,.15,3.3,Array.from({length:9},(_,k)=>[-1.2+k*.3,0,0,.07,.07,3.3,P.steel]),true);box(x,6.2,1.6,.6,.5,'#c9c2b2')}box(7.2,1,.8,.8,1.4,P.steel)}
   else{box(5,5.6,2.4,1.2,2,P.steel);F(5,4.95,.3,.15,.3,[[0,0,1,.3,.15,.3,P.gold]],false)}
   L.cash.push([police?7.3:5,police?1.9:3.8],[police?-7.2:4,police?6.3:3.8])
  }else if(kind==='hospital'){
   const a=room(-9,-6,9,0,'#e4ecef','#f4f8fa','Reception'),b=room(-9,0,9,7,'#d9e6ea','#eef5f7','Ward')
   L.links.push([a,b,0,0])
+  standing(0,-1.9,hash(o.id+'nurse'));standing(-5.4,-1.4,hash(o.id+'wait'))
+  seated(5,4.8,hash(o.id+'bed'),1)
   F(0,-3,6,1,1.1,[[0,0,0,6,1,1.05,'#4fb3c9'],[0,0,1.05,6.1,1.1,.07,P.white]]);for(const x of [-6,6])F(x,-4.6,3,.6,.9,[[0,0,0,3,.6,.45,'#4fb3c9'],[0,.22,.45,3,.16,.45,'#4fb3c9']])
   for(const x of [-7,-3.5,0,3.5,7]){F(x,4.8,1.2,2.4,.9,[[0,0,0,1.2,2.4,.55,P.white],[0,.8,.55,1.1,.6,.18,'#ffffff'],[0,-.3,.55,1.22,1.4,.1,'#7fc3e6'],[0,1.18,0,1.2,.08,1.1,P.steel]]);L.beds.push([x,4.8])}
   F(-8.3,-5.4,.6,.6,2,[[0,0,0,.6,.6,2,P.white],[0,-.31,1.4,.4,.02,.12,P.red],[0,-.31,1.4,.12,.02,.4,P.red]]);lamp(8.3,-5.3)

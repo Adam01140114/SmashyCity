@@ -3532,3 +3532,37 @@ world height (around -363) puts you adrift of the room and the fog washes the wh
 is what the hazy office screenshot is; the renderer is fine.
 
 113 checks pass.
+
+## Iteration 136 (Dec 23) - the other eight rooms
+The survey one iteration ago found the tower peopled and ten other interior kinds with nobody at all.
+Eight of those exist BECAUSE people are in them. They are staffed now:
+
+| kind | people |
+|---|---|
+| police | 5 |
+| tower | 4 |
+| office, hospital | 3 |
+| saloon | 2 |
+| shop, diner, home, barn | 1 |
+| **tomb, haunted** | **0** - correctly: being empty is the point of them |
+
+A shopkeeper behind the till, a cook behind the diner counter and somebody eating, a barkeep and a
+drinker, an officer at the front desk with most of the squad room worked at, a nurse at hospital
+reception with somebody waiting and a patient in one of the beds that were already there. All of it
+from the two figures the tower needed - `seated` and `standing` - so eight rooms cost no new geometry.
+
+**The survey corrected me about my own edit, again.** I added a worker to what I was sure was the
+office branch; the table came back with the HOME and the BARN peopled and the office still empty. I
+had read the wrong `}else if`. Without the survey I would have reported the office as staffed, and
+been wrong in writing. That is twice in two iterations that counting the result caught a mistake that
+reading the code did not.
+
+The check now holds the whole table rather than the tower alone, including that the tomb and the
+haunted house STAY empty - otherwise these rooms go quiet again one refactor later and nothing
+notices. Two more mutations caught: a shop losing its shopkeeper, a hospital emptied.
+
+**One loose end, stated rather than buried**: the diner took one figure where I placed two, and I do
+not know which branch swallowed the second. The room is not wrong - there is somebody behind the
+counter - but "I don't know why" is where the next bug lives, and it is the first thing to pull next.
+
+113 checks pass.
