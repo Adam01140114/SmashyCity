@@ -27,7 +27,8 @@
 // draw's own 64-74% and neither should: cars travel, and some of what you meet came from the next
 // district, which is true of real traffic too.
 import assert from 'assert'
-import {streetModel,placeOf} from '../city/traffic.js'
+import {streetModel} from '../city/traffic.js'
+import {placeOf,shirtOf,EVERYDAY_SHIRTS} from '../city/places.js'
 
 const draw=(zone,n=4000)=>{
  const seen=new Map()
@@ -78,3 +79,37 @@ console.log('localtraffic: freight yards '+(100*share(yard,LORRIES)).toFixed(0)+
  +(100*share(city,CABS)).toFixed(0)+'% town cars, and '+(100*share(city,LORRIES)).toFixed(0)
  +'% lorries downtown against '+(100*share(yard,LORRIES)).toFixed(0)+'% in the yard; '
  +yard.size+'/'+city.size+'/'+coast.size+' distinct models in the three')
+
+// --- AND THE PEOPLE, which had exactly the same fault --------------------------------------------
+//
+// Everyone in the world wore the same seven shirts - one palette indexed by the figure's own number -
+// whether they were on a beach, in a freight yard or downtown at night. Plenty of variety, none of it
+// meaning anything about where you are, which is the traffic problem again in different clothes.
+{
+ const wearIn=(zone,n=3000)=>{
+  const seen=new Map()
+  for(let k=1;k<=n;k++){const c=shirtOf(zone,k);seen.set(c,(seen.get(c)||0)+1)}
+  return seen
+ }
+ const shareOf=(seen,set)=>{let hit=0,tot=0
+  for(const [c,n2] of seen){tot+=n2;if(set.includes(c))hit+=n2}
+  return hit/tot}
+ const HIVIS=[0xf4c020,0xff8a2b,0xe8e14a,0x3a4350]
+ const SWIM=[0x2ec4c6,0xffd23f,0xff6b6b,0xf7f3e8,0x7ad7f0]
+ const yardW=wearIn('Freight yards'), coastW=wearIn('Sunset Strip'), plainW=wearIn('Lollipop forest')
+
+ assert(shareOf(yardW,HIVIS)>.55,'only '+(100*shareOf(yardW,HIVIS)).toFixed(0)+'% of a freight yard '
+  +'is dressed for a freight yard')
+ assert(shareOf(coastW,SWIM)>.55,'only '+(100*shareOf(coastW,SWIM)).toFixed(0)+'% of a beachfront is '
+  +'dressed for a beach')
+ assert(shareOf(yardW,SWIM)<.1,'a freight yard is '+(100*shareOf(yardW,SWIM)).toFixed(0)+'% swimwear')
+ // but a third of people are still just people, so somewhere always has somebody passing through
+ assert(shareOf(yardW,EVERYDAY_SHIRTS)>.2,'nobody in a freight yard is in ordinary clothes - that is '
+  +'a safety video, not a place')
+ // and a zone with no character of its own is untouched
+ assert(shareOf(plainW,EVERYDAY_SHIRTS)>.98,'a place with no character of its own got a uniform')
+
+ console.log('       and the people: '+(100*shareOf(yardW,HIVIS)).toFixed(0)+'% hi-vis in the yards, '
+  +(100*shareOf(coastW,SWIM)).toFixed(0)+'% beachwear on the strip, '
+  +(100*shareOf(yardW,EVERYDAY_SHIRTS)).toFixed(0)+'% of the yard still in ordinary clothes')
+}

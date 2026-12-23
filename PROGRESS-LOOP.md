@@ -4781,3 +4781,33 @@ One more thing the suite caught: the first version read a variable `w` that is n
 second call site. Two checks failed with `ReferenceError: w is not defined` within a minute.
 
 124 checks pass.
+
+### Iteration 172 - the people had the same fault as the cars, and an A/B settled it
+The traffic lesson generalises, so I went looking for the same shape elsewhere and found it
+immediately: **everyone in the world wore the same seven shirts.** One palette, indexed by the
+figure's own number, whether they were on a beach, in a freight yard or downtown at night. Plenty of
+variety, none of it meaning anything about where you are - the traffic problem in different clothes.
+
+Since two things now wanted the same question answered, the classification moved to `city/places.js`
+and both read it. A world where the cars know where they are and the people do not is half a world.
+
+Seven kinds of place, two thirds of the time: hi-vis and boiler suits in the yards, swimwear and sun
+colours on the coast, coats and office shirts downtown, parkas in the snow, pale clothes in the
+desert, worn greens and browns on the farms. The other third stays ordinary on purpose - a yard where
+every single person is in hi-vis is a safety video, not a place.
+
+    67% hi-vis in the yards · 67% beachwear on the strip · 33% of the yard still in ordinary clothes
+
+**And then I could not see it.** Drove to the Strip and to a freight yard and the figures are a few
+pixels across at driving distance; the zoom tool crops rather than magnifies, so two attempts settled
+nothing either way. The unit check proves the PALETTE picks correctly - it does not prove the palette
+reaches the screen, which after the traffic tick is exactly the gap worth worrying about.
+
+So: set the coast palette to magenta, reloaded, drove to the Strip, and **the pedestrians were
+magenta**. Restored it and re-ran. One screenshot settled what two zooms could not, and it tested the
+whole chain - zone lookup, cache, palette, the shirt actually drawn - rather than any one link.
+
+Also this tick: the extraction of `placeOf` sliced through the following comment and left a bare
+fragment of prose as a statement. `tools/parses.mjs` had it inside a minute.
+
+124 checks pass.

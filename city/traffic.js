@@ -17,6 +17,7 @@ import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 import {inner,bwRoad,X0,X1,Y0,Y1} from './breakwater.js'
+import {placeOf} from './places.js'
 const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate','finch','dune','sable','tanker','viscount','sprint']
 const specials=['hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','nova','arrow']
 // TRAFFIC THAT BELONGS WHERE IT IS.
@@ -46,21 +47,8 @@ const LOCAL={
  snow:['summit','pickup','van','estate','truck'],                          // anything with grip
  desert:['dune','badlands','pickup','summit','truck'],                     // sand country
 }
-const PLACE=[
- [/freight|yard|airport|airfield|army|base|depot|industr|docks|works/i,'yard'],
- [/downtown|midtown|crown|heights|west end|financial/i,'city'],
- [/strip|bay|beach|coast|breakwater|harbour|harbor|pier|luma/i,'coast'],
- [/old town|village|chinatown|lisbon|quarter/i,'old'],
- [/field|orchard|polder|farm|meadow|pasture|vineyard|tulip/i,'farm'],
- [/snow|ski|frozen|alpine|divide|glacier|summit/i,'snow'],
- [/desert|dune|dry lake|mesa|badland|oasis|pyramid|western/i,'desert'],
-]
-export const placeOf=zone=>{
- if(!zone)return null
- for(const [re,key] of PLACE)if(re.test(zone))return key
- return null
-}
-// u is the draw, zone is where the car is appearing. Without a zone this is exactly what it was.
+// u is the draw, zone is where the lean comes from. Without a zone this is exactly what it was.
+export {placeOf}
 export const streetModel=(u,zone)=>{
  const key=placeOf(zone), local=key&&LOCAL[key]
  // two draws out of three come from the local set, and they come from the SAME u, so a caller that

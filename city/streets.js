@@ -1,4 +1,5 @@
 import {drawRocks} from './runoff.js'
+import {shirtOf} from './places.js'
 import {drawSites,footPath} from './aftermath.js'
 import {prepare,react,struck} from './reactions.js'
 import {shopLife} from './shops.js'
@@ -393,6 +394,18 @@ export class Streets {
     this.mesh.instanceMatrix.needsUpdate=true
     if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
   }
+  // the zone at a point, remembered per chunk: person() runs for every figure on screen every frame
+  wearZone(g,x,y){
+   const i=Math.floor(x/48),j=Math.floor(y/48),k=i+','+j
+   let z=this._wz&&this._wz.get(k)
+   if(z===undefined){
+    if(!this._wz)this._wz=new Map()
+    if(this._wz.size>800)this._wz.clear()
+    try{z=g.world?.at?.(x,y)?.zone||null}catch(e){z=null}
+    this._wz.set(k,z)
+   }
+   return z
+  }
   person(g,x,y,phase,n,pace=Math.cos(phase),axis=0,lift=0,chat=0,inside=false){
     const detour=!inside&&lift<1.5&&footPath(g.world,x,y,axis)
     if(detour){x+=detour.dx;y+=detour.dy}
@@ -413,7 +426,9 @@ export class Streets {
       phase=g.t*.3+n%11
     }
     const z=ground(g.seed,x,y)+lift,step=Math.sin(phase*45)*.21*pace
-    const shirt=[0xe45061,0x39bbc2,0xefe4ca,0x7363ba,0xffaf2b,0x296381,0xef8a65][n%7]
+    // What people wear says where you are (city/places.js). The zone is asked once per chunk and
+    // remembered, not once per figure per frame - there are dozens of them on screen.
+    const shirt=shirtOf(this.wearZone(g,x,y),n)
     const skin=[0xac6747,0xffcf9e,0x8b513a,0xe6a476][(n>>>3)%4]
     const close=Math.hypot(x-this.focus.x,y-this.focus.y)<65
     const dir=pace<0?-1:1
