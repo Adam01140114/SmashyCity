@@ -4394,3 +4394,50 @@ ship bare" - and it holds for ground types nobody has written yet. Mutation-test
 away and it says "ice (as in Frozen lake)" by name.
 
 Looked at all three: freight yards from overhead, a frozen lake, and the lava fields. 118 checks pass.
+
+### Iteration 161 - Stage C: things somebody put there
+Measured before writing anything, items per chunk and how many kinds:
+
+    Old town        30.3 items   32 kinds        Cathedral Woods  6.3   2
+    Freight yards   31.5         29              Fernwood         4.6   6
+                                                 Twin Forks       1.5   2
+
+The countryside was never empty - pines, marker posts, drystone, field fencing - but almost nothing
+in it had been **put** there by anyone. A road through farmland with no barn on it is scenery; a road
+with a barn, a stack of cut logs and somebody's dead car in the hedge is a place where people live.
+
+Five roadside set-pieces now appear on country roads, chosen by what the country is: a **barn** and a
+**produce stall** on farmland, a **log stack** and a **fire lookout** in the woods, and a **car nobody
+came back for** anywhere that is not desert, lava, sweets or army. One every 8.8 country-road chunks -
+about 420 m of country driving, which is an event rather than wallpaper.
+
+**Three things went wrong, and all three are worth more than the barns.**
+
+**1. Four of the five names were already taken.** The first version called them barn, logpile,
+lookout, stall and wreck. `barn` exists in eight files, `stall` in TWELVE, `lookout` in three,
+`wreck` in one. It was caught because the sweep reported 175 stalls where only 53 had been placed -
+the count had quietly swept up every market stall in every city. Taking a name that is already in use
+does not error; it means something else somewhere you are not looking. The warning about exactly this
+is forty lines below where I typed it, about `fence`, and I walked straight into it anyway. They are
+now roadbarn, logstack, firetower, farmstall, hedgewreck.
+
+**2. The denominator was a claim, and it was wrong.** "One every 30 chunks" counted all 1225 chunks
+swept - including every city chunk, where none of this can apply. Against the 430 chunks that are
+actually country roadside it is one every 8.8, which is the rate it was designed for. The first
+number would have had me tripling the density of something already correct.
+
+**3. A barn was standing in the road, and the suite said so by name.** The setback tried up to 24 m
+back from the verge regardless of the thing's own size; a 9.4 m barn at 24 m back has its far wall 41
+m across a 48 m chunk, which is inside the carriageway on the OTHER side. `network.mjs` failed with
+`"-9,-7/s27"` - my own id format - on a point that has to be drivable. The setback is now bounded by
+the width of the field that actually exists between the two roads.
+
+Also looked at and fixed: the barn roof was three steps and read as a ziggurat from beside it; five
+thinner ones read as a pitch both near and far.
+
+`tools/stagec.mjs` holds the rule: every kind must actually appear somewhere, the spacing must be
+between one in 3.5 and one in 16 country-road chunks, and no single kind may be 60% of them.
+Mutation-tested three ways - nothing placed, one thing repeated, and the setback unbounded (which
+fails network.mjs, not this one, which is the right check failing).
+
+119 checks pass.

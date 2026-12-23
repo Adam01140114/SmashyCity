@@ -146,6 +146,65 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    else b.items.pop()   // no room for the telescope: a lay-by with nothing to look through is not one
   }
  }
+ // ROADSIDE SET-PIECES - the plan's Stage C.
+ //
+ // Measured before writing any of it: an Old town chunk carries 30.3 items across 32 kinds, a
+ // Cathedral Woods chunk 6.3 across 2, and Twin Forks 1.5 across 2. The countryside is not empty -
+ // it has pines, posts, drystone, fences - but almost nothing in it was PUT there by anyone. A road
+ // through farmland with no barn on it is scenery; a road with a barn, a stack of logs and somebody's
+ // dead car in the hedge is a place where people live.
+ //
+ // One per chunk at most, well back from the carriageway, and only where the country suits it: a barn
+ // and a produce stall belong on farmland, a log stack and a fire lookout in the woods, and a car
+ // nobody came back for can rust almost anywhere that is not desert or lava.
+ // NAMES. Every one of these is prefixed or compounded, and that is not decoration. The first
+ // version called them barn, logpile, lookout, stall and wreck - and FOUR of those five already
+ // existed elsewhere in the world: 'barn' in eight files, 'stall' in twelve, 'lookout' in three,
+ // 'wreck' in one. The sweep said 175 stalls where only 53 had been placed, which is how it was
+ // caught: the count included every market stall in every city. Taking a name that is already in use
+ // does not error - it quietly means something else, somewhere you are not looking. The warning is
+ // forty lines below this one, about 'fence', and I walked straight into it anyway.
+ if(!mil&&!candy){
+  const wooded=/forest|wood|pines|cedar|redwood|cypress|hollow/i.test(b.zone||'')
+  const farm=!dry&&!wooded
+  const pick=[]
+  if(farm){pick.push('roadbarn','roadbarn','farmstall')}
+  if(wooded){pick.push('logstack','logstack','firetower')}
+  if(!dry)pick.push('hedgewreck')
+  if(pick.length){
+   const q=rng(mix(seed^0x5ce9,b.i,b.j))
+   // sparse on purpose: about one roadside piece every four or five chunks, so meeting one is an
+   // event rather than wallpaper
+   if(q()<.22){
+    const kind=pick[(q()*pick.length)|0]
+    const size={roadbarn:[9.4,13.2,6.6],farmstall:[3.2,2.4,2.6],logstack:[2.4,5.6,1.9],
+     firetower:[3.2,3.2,9.4],hedgewreck:[2.1,4.4,1.3]}[kind]
+    // Set back from the road - a barn does not stand on the verge - and tried at several points
+    // along it AND at several distances back. The first version tried three points at one distance
+    // and placed only 16% of what it chose: a barn is 9.4 by 13.2 m and simply did not fit beside a
+    // road already carrying poles, fences and marker posts. Big things need somewhere to stand, and
+    // the field behind the verge is where it is.
+    // HOW FAR BACK IT MAY STAND. A chunk is 48 m with a carriageway down each edge, so the field
+    // between them is only B - 2*EDGE wide. The first version tried setbacks up to 24 m regardless of
+    // the thing's own size, which for a 9.4 m barn put its far wall 41 m across the chunk - INSIDE
+    // the road on the other side. network.mjs caught it by name: a point that must be drivable had
+    // "-9,-7/s27" standing on it. So the setback is bounded by the room that actually exists.
+    const maxBack=B-2*EDGE-size[0]-7.5
+    let done=false
+    for(const back of [0,7,15,24].filter(v=>v<=maxBack)){
+     for(const along of [30,14,40,22,36,9]){
+      const [sx,sy]=at(seed,b,EDGE+6+size[0]*.5+back,along)
+      if(!clear(b,sx,sy,size[0],size[1],1.4))continue
+      b.items.push({type:kind,snow:snowy,owner:b.id,id:b.id+'/s'+b.items.length,x:sx,y:sy,
+       w:size[0],l:size[1],h:size[2],g:groundAt(seed,sx,sy),style:(q()*3)|0,
+       block:kind!=='hedgewreck',mat:kind==='logstack'||kind==='roadbarn'?'wood':kind==='hedgewreck'?'metal':'wood'})
+      done=true;break
+     }
+     if(done)break
+    }
+   }
+  }
+ }
  // The field boundary (fieldfence, not fence: this world already has a 'fence' in the orchards and
  // the old town, and taking that name quietly replaced every one of them with a 48 m field boundary).
  // After the poles, a fence is the other line a road in open country is drawn
@@ -229,6 +288,76 @@ const SNOWCAP='#eef3f8'
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
  if(o.type==='bale'&&o.snow)m.box(0,0,1.34,1.14,1.14,.1,SNOWCAP)
+ // A BARN. The silhouette is the whole thing at the distance you pass one: a long gabled shed with
+ // big doors in the end, standing in its own yard. Red where the farm is tidy, grey where it is not.
+ if(o.type==='roadbarn'){
+  const red=['#9c4038','#8a3a33','#6e5a4a'][o.style||0], roof='#4a4c52', trim='#e4ddc8'
+  m.box(0,0,0,o.w,o.l,4.2,red)
+  // The gable. Three steps read as a ziggurat when you stand next to one - looked at it, and the
+  // layers were separately visible. Five thinner ones read as a pitch at the distance you pass a
+  // barn and still as a roof when you are beside it.
+  for(let k=0;k<5;k++)m.box(0,0,4.2+k*.42,o.w*(1-k*.15),o.l+.5,.42,roof)
+  m.box(0,o.l*.5,0,o.w*.46,.2,3.2,trim)                    // the big doors in the end
+  m.box(0,o.l*.5,0,.14,.24,3.2,red)                        // their centre join
+  m.box(0,o.l*.5,3.5,.9,.3,.9,trim)                        // the hay door above them
+  for(const d of [-1,1])m.box(d*o.w*.5,0,1.1,.16,o.l*.8,.2,trim)   // a rail down each side
+  if(o.snow)for(let k=0;k<5;k++)m.box(0,0,4.62+k*.42,o.w*(1-k*.15)-.1,o.l+.4,.1,SNOWCAP)
+  return true
+ }
+ // A STACK OF LOGS at the roadside, cut and waiting for the lorry. Two courses of trunks end-on,
+ // which is how a stack actually looks, with a post at each end holding them in.
+ if(o.type==='logstack'){
+  const bark='#6b543c', cut='#c8a877'
+  for(let row=0;row<3;row++)for(let k=0;k<4-row;k++){
+   const z=.3+row*.62, y=(k-(3-row)/2)*.66+.33
+   m.box(0,y,z,2.2,.6,.6,bark)
+   m.box(1.1,y,z,.04,.56,.56,cut)                          // the sawn end, pale against the bark
+  }
+  for(const d of [-1,1])m.box(d*1.25,0,0,.16,.16,2.1,bark)  // the uprights
+  if(o.snow)m.box(0,.33,2.16,2.1,1.4,.12,SNOWCAP)
+  return true
+ }
+ // A FIRE LOOKOUT on the ridge - four legs, a cabin and a rail. Tall enough to see over the trees,
+ // which is the point of it and the reason it reads from a long way off.
+ if(o.type==='firetower'){
+  const leg='#6b5238', cab='#8a7a5e', roof='#55504a'
+  for(const dx of [-1,1])for(const dy of [-1,1]){
+   m.box(dx*1.2,dy*1.2,0,.2,.2,7,leg)
+   m.box(dx*1.2,0,3.4,.16,2.4,.12,leg)                     // the cross-bracing, which says "tower"
+  }
+  m.box(0,0,7,3.2,3.2,.16,cab)                             // the deck
+  m.box(0,0,7.16,2.4,2.4,1.5,cab)                          // the cabin
+  m.box(0,0,8.66,3.4,3.4,.3,roof)
+  for(const d of [-1,1]){m.box(d*1.55,0,7.16,.08,3.1,.7,leg);m.box(0,d*1.55,7.16,3.1,.08,.7,leg)}
+  if(o.snow)m.box(0,0,8.96,3.3,3.3,.12,SNOWCAP)
+  return true
+ }
+ // A ROADSIDE STALL - a trestle under an awning with the day's produce on it. The awning stripe is
+ // what you see; the fruit is what tells you it is a stall and not a bus shelter.
+ if(o.type==='farmstall'){
+  const stripe=['#c8453c','#2f6f84','#4a7a3c'][o.style||0]
+  for(const dx of [-1,1])for(const dy of [-1,1])m.box(dx*1.4,dy*1,0,.1,.1,2.1,'#7a6448')
+  m.box(0,0,2.1,3.2,2.3,.12,'#efe6d2')
+  for(let k=-2;k<=2;k++)m.box(k*.62,0,2.22,.4,2.4,.08,k%2?stripe:'#efe6d2')
+  m.box(0,-.2,.9,2.8,1.1,.12,'#9a7a4c')                    // the trestle
+  const fruit=['#d8622c','#c8a82c','#7a9a3c','#b43c4c']
+  for(let k=0;k<6;k++)m.box(-1.1+k*.44,-.2,1.02,.3,.5,.26,fruit[k%4])
+  m.box(0,.9,0,2.4,.18,1.1,'#8a7458')                      // crates stacked behind
+  return true
+ }
+ // A CAR NOBODY CAME BACK FOR, down in the grass with the roof caved and the wheels gone. Every
+ // country road has one, and it is the cheapest story in the game.
+ if(o.type==='hedgewreck'){
+  const rust=['#7a4a32','#6a5240','#5e4a3e'][o.style||0]
+  m.box(0,0,.18,1.9,4.2,.8,rust)
+  m.box(0,-.3,.98,1.7,2,.5,rust)                           // the cabin, sitting low
+  m.box(0,-.3,1.4,1.5,1.7,.08,'#4a3c34')                   // the roof, caved in
+  m.box(0,2.2,.5,1.5,.2,.4,'#3e342e')                      // where the grille was
+  for(const d of [-1,1])m.box(d*.95,1.2,.5,.1,.5,.4,'#4a3c34')
+  m.box(.7,-1.6,.6,.5,.5,.5,'#3e342e')                     // a wheel arch with nothing in it
+  if(o.snow)m.box(0,-.3,1.48,1.44,1.64,.1,SNOWCAP)
+  return true
+ }
  if(o.type==='busstop'){
   // an open shelter - back wall, roof, a bench in it - and the flag on its pole out at the kerb
   const post='#53606f',panel=['#dfe3e6','#e8dfcc','#d9e6e2'][o.style||0]
