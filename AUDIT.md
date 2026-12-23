@@ -68,3 +68,32 @@ For "does this happen at all", prefer calling the painter directly with a stub a
 comes out - `tools/chimney.mjs` does this. A screenshot answers "does this look right", not "does
 this happen".
 
+
+## What a chunk mesh can and cannot do
+
+Stated exactly, because a vaguer version of this cost a wrong diagnosis that reached the comments
+and a commit message before it was caught.
+
+`third.js` builds **one mesh per chunk** and keeps it:
+
+    const ver=this.ver(b)
+    if(e&&e.ver===ver)return e
+
+It is rebuilt only when that chunk's version changes. Everything `prop()` draws goes into that mesh,
+and the render loop passes the **real item**:
+
+    m.ox=o.x; m.oy=o.y; m.oz=z; m.pose(0); prop(m,o)
+
+So, for anything static in the world:
+
+- **Appearance that depends on WHERE a thing is: works.** `o.x`, `o.y`, the zone, the terrain under
+  it - all available, all baked in correctly. A hash on position inside `prop()` fires normally.
+- **Appearance that depends on WHEN: does not work.** The mesh is not rebuilt per frame. Nothing
+  drawn through `prop()` can animate, which is why a flag's cloth, chimney smoke and street steam
+  all live in `happenings.js` `eventArt()`, which runs every frame and has the clock.
+
+**Do not reason about static items from `looseGeo`.** That cache does build a prop at `x:0, y:0` -
+and it is only for `g.loose`, things knocked flying. I once used it to explain why undergrowth at
+tree bases "never drew", concluded 3505 trees had no bush, and wrote it into three files. The
+undergrowth was drawing fine; it was **under the canopy**, which is a different problem with a
+different fix. Two caches, two rules, and the wrong one sounds just as mechanical as the right one.

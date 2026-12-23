@@ -915,10 +915,19 @@ export function prop(m,o){
  }else if(t==='ironfence'){
   B(0,0,h-.3,w,.08,.08,'#222222');B(0,0,.3,w,.08,.08,'#222222');for(let k=0;k<8;k++)B(-w/2+k*w/7,0,0,.07,.07,h,'#222222')
  }else if(t==='flag'){
-  // THE POLE ONLY. The cloth is drawn per frame in happenings.js so that it can move: props are
-  // cached as geometry here, which is why nothing in this path animates, and a flag that does not
-  // move is the most obviously wrong static object a game can have - a flag's whole character is
-  // that it ripples.
+  // THE POLE ONLY. The cloth is drawn per frame in happenings.js so that it can move.
+  //
+  // The mechanism, stated exactly, because a vaguer version of it led me to a wrong conclusion
+  // elsewhere: third.js builds ONE mesh per chunk and keeps it (`if(e&&e.ver===ver)return e`),
+  // rebuilding only when the chunk's version changes. Everything prop() draws is baked into that
+  // mesh - with its REAL world position, so appearance that depends on WHERE a thing is works
+  // perfectly. What cannot work is appearance that depends on WHEN: the mesh is not rebuilt per
+  // frame, so nothing in this path animates.
+  //
+  // (Do not confuse that with third.js's looseGeo, which builds a prop at x:0,y:0 - that one is
+  // only for g.loose, debris knocked flying, and reasoning from it about static items is wrong.)
+  //
+  // A flag that does not move is the most obviously wrong static object a game can have.
   B(0,0,0,.18,.18,h,'#c9ccd2');B(0,0,h,.26,.26,.16,'#e8c24a')
  }else if(t==='barracks'){
   B(0,0,0,w,l,h-.6,'#6f7752');B(0,0,h-.6,w+.3,l+.3,.6,'#4f553b')
