@@ -3068,3 +3068,48 @@ check was rewritten to look at the bands rather than at maxima.
 
 105 checks pass. Looked at in the game on open grass at 52 mph: a tan plume stretching back across the
 field behind the car, 56 live particles.
+
+## Iteration 124 (Dec 23) - running people over
+Robert, twice: "ALSO YOU SHOULD BE ABLE TO RUN OVER NPC'S AND WILDLIFE AND SEE THEM FALL OVER/RAG
+DOLL", and then plainly, "im running over npcs and police with my car but they do not fall over or
+ragdoll".
+
+**He was right about the crowds and I was wrong about the police**, and I said so with the wrong
+confidence first: I told him nothing in the game had a knock-down at all. Foot officers have had one
+for a long time - `foot.js` sets `down=6` when a car hits them and `third.js` lays them flat. What
+could never be touched is the pavement CROWDS, and they are most of what you drive past.
+
+The reason is architectural rather than a missing feature: **the crowds are drawn, not simulated.**
+There is no entity to knock over - only an index `n` and a position handed to the renderer each frame.
+A car passed straight through them while they politely dodged, because dodging is all the state there
+was (`reactions.js` keeps a small `frights` map keyed by that index).
+
+So a knock-down is kept the same way: a `struck` record keyed by the same index, holding when the
+figure was hit, which way the car was going, and which side of the bonnet caught them. The renderer
+topples the figure out of it - the whole body pivots about its feet, so height becomes distance ALONG
+the ground in the direction it was thrown, which at tilt zero is exactly the old upright line and at
+tilt PI/2 is lying flat pointing down the road. It slews as it goes, hops off the bonnet in proportion
+to the speed, slides to a stop, and gets up after four seconds so a street you drove down once is not
+strewn with bodies for the rest of the run. Same rule as the top of that file - **local visual state
+only**, nothing moving a car or consuming the world's RNG, so the second viewport in split screen
+recomputes the same fall rather than disagreeing with the first.
+
+A hit needs 7 m/s behind it. Below that a car NUDGES somebody, and a street where everyone falls over
+when a taxi rolls past looks broken rather than dangerous.
+
+**Three of the seven mutations only failed after the check was fixed**, and each was a familiar shape:
+- **The speed floor was untested.** The check used a 3 m/s car - but `prepare()` only counts a car as
+  a threat above 6 m/s, so at 3 the car was not in the list and the floor was never consulted. It
+  needed a car at 6.6: a threat, but under the floor.
+- **Only one of the two releases was tested.** A figure still on screen releases itself next time it
+  is drawn. A figure hit and then never drawn again - you drove on, the chunk left the view - is only
+  released by the sweep in `prepare()`, and without it the map grows for the whole run.
+- **The check never read the renderer.** `const hit=false` in streets.js passed everything. It reads
+  person() now and requires it to ask for the knock-down, to use the tilt, and to apply where the body
+  was thrown - the same fault, and the same fix, as `bentpaint.mjs` two iterations ago.
+
+106 checks pass. In the running game, driving along a Downtown pavement at 20 m/s knocks down four
+people in a pass, and the screenshot catches one pitched over beside the car.
+
+**Not done, and still owed**: wildlife, and motorcycle riders being ejected. The riders are drawn as
+part of the bike rather than as figures, so they need their own handling.

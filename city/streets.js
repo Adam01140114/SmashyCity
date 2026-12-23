@@ -1,6 +1,6 @@
 import {drawRocks} from './runoff.js'
 import {drawSites,footPath} from './aftermath.js'
-import {prepare,react} from './reactions.js'
+import {prepare,react,struck} from './reactions.js'
 import {shopLife} from './shops.js'
 import {crowds,sidewalks} from './curb.js'
 import {signalLights} from './discovery.js'
@@ -396,8 +396,16 @@ export class Streets {
   person(g,x,y,phase,n,pace=Math.cos(phase),axis=0,lift=0,chat=0,inside=false){
     const detour=!inside&&lift<1.5&&footPath(g.world,x,y,axis)
     if(detour){x+=detour.dx;y+=detour.dy}
-    const fear=!inside&&lift<1.5&&react(this,g,x,y,n)
-    const arms=fear?fear.arms:0
+    // Knocked down by a car (reactions.js struck). It wins over the flinch, because somebody who has
+    // been hit is no longer dodging, and over the walk, because they are no longer walking.
+    const hit=!inside&&lift<1.5&&struck(this,g,x,y,n)
+    const fear=!hit&&!inside&&lift<1.5&&react(this,g,x,y,n)
+    const arms=hit?Math.max(0,1-hit.age*1.4):fear?fear.arms:0
+    if(hit){
+      x+=hit.dx;y+=hit.dy
+      pace=0
+      phase=0
+    }
     if(fear){
       x+=fear.dx;y+=fear.dy
       axis=Math.abs(fear.dy)>Math.abs(fear.dx)?1:0
@@ -409,7 +417,22 @@ export class Streets {
     const skin=[0xac6747,0xffcf9e,0x8b513a,0xe6a476][(n>>>3)%4]
     const close=Math.hypot(x-this.focus.x,y-this.focus.y)<65
     const dir=pace<0?-1:1
-    const part=(u,v,h,w,l,d,col)=>this.box(x+(axis?v:u),y+(axis?u:v),z+h,axis?l:w,axis?w:l,d,col)
+    // A figure is built upright, every box placed by its height `h` up the body. To knock one over,
+    // pivot the whole thing about its feet: height becomes distance ALONG the ground in the direction
+    // the car was going, and what is left of it stays as height. At tilt 0 this is exactly the old
+    // line; at tilt PI/2 the figure is lying flat, pointing the way it was thrown. Cubey, so the boxes
+    // keep their own sizes and only flatten a little - the pose reads from where the parts are, not
+    // from rotating each one.
+    const part=hit
+      ? (u,v,h,w,l,d,col)=>{
+          const si=Math.sin(hit.tilt),co=Math.cos(hit.tilt)
+          const sp=hit.spin*h*.09                    // the body slews as it goes down
+          const along=h*si
+          const ox=hit.ux*along-hit.uy*sp, oy=hit.uy*along+hit.ux*sp
+          this.box(x+(axis?v:u)+ox, y+(axis?u:v)+oy, z+h*co+hit.z+.07,
+                   axis?l:w, axis?w:l, d*(1-.3*si), col)
+        }
+      : (u,v,h,w,l,d,col)=>this.box(x+(axis?v:u),y+(axis?u:v),z+h,axis?l:w,axis?w:l,d,col)
     part(.12,-.1,.036,.75,.51,.052,0x605f64)
     for(const s of [-1,1]){
       part(s*step,s*.122,.31,.205,.205,.54,0x293754)
@@ -423,7 +446,7 @@ export class Streets {
     part(0,0,.87,.39,.49,.65,shirt)
     part(0,0,1.4,.425,.435,.44,skin)
     part(0,0,1.61,.46,.46,.16,n%3?0x433032:0xd99139)
-    if(!close)return detour||fear
+    if(!close)return hit||detour||fear
     if(n%4===0)part(dir*.12,0,1.64,.6,.5,.11,shirt)
     if(n%3===0)part(-dir*.245,0,.93,.18,.4,.5,0x34495b)
     if(n%5===1)part(0,.39,.44,.33,.23,.4,0xdba46a)

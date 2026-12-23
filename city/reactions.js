@@ -4,14 +4,73 @@ export function prepare(s,g,focus){
  if(!s.frights||s.session!==g.life){
   s.session=g.life
   s.frights=new Map()
+  s.struck=new Map()
  }
  for(const [id,r] of s.frights)if(g.t-r.last>1)s.frights.delete(id)
+ for(const [id,k] of s.struck)if(g.t-k.at>DOWN+UP)s.struck.delete(id)
  s.threats=[]
  for(const a of g.cars){
   if(a.parked||a.deck||a.z>1.7||a.hp<=0||Math.abs(a.x-focus.x)>65||Math.abs(a.y-focus.y)>65)continue
   const speed=Math.hypot(a.vx,a.vy)
   if(!(speed>6))continue
   s.threats.push({a,speed,x:a.vx/speed,y:a.vy/speed})
+ }
+}
+
+// Being hit by a car.
+//
+// Robert: "ALSO YOU SHOULD BE ABLE TO RUN OVER NPC'S AND WILDLIFE AND SEE THEM FALL OVER/RAG DOLL".
+// Until now you could not: a figure on a pavement would DODGE a car (alarm/react above) but nothing
+// could ever touch it, because the crowds are drawn rather than simulated - there is no entity to
+// knock over, only an index `n` and a position handed to the renderer each frame.
+//
+// So a knock-down is kept the same way a flinch is: a small record keyed by that index, holding when
+// it was hit and which way, and the renderer topples the figure out of it. Same rule as the top of
+// this file - LOCAL VISUAL STATE ONLY. Nothing here moves a car, scores a point or consumes the
+// world's RNG, so a second viewport in split screen recomputes exactly the same fall rather than
+// disagreeing with the first.
+export const DOWN=1.5      // seconds spent toppling and sliding
+export const UP=2.6        // and lying there afterwards before the figure is let go
+// A strike needs real speed behind it: at a crawl a car NUDGES somebody, and a figure that falls over
+// every time a taxi rolls past at walking pace makes the street look broken rather than dangerous.
+const KILL=7
+export function struck(s,g,x,y,n){
+ const was=s.struck.get(n)
+ if(!was){
+  for(const v of s.threats){
+   const a=v.a
+   if(v.speed<KILL)continue
+   const dx=x-a.x,dy=y-a.y
+   if(Math.abs(dx)>6||Math.abs(dy)>6)continue
+   // the car's own box, not a circle round it: a long car clips people its centre is nowhere near
+   const c=Math.cos(a.a),si=Math.sin(a.a)
+   const lx=dx*c-dy*si, ly=dx*si+dy*c
+   if(Math.abs(lx)>a.p.w/2+.34||Math.abs(ly)>a.p.l/2+.34)continue
+   // thrown the way the car was going, a little outward from where it struck, and spun by which
+   // side of the bonnet caught them
+   const side=Math.sign(lx||1)
+   const push=v.speed*(.09+.02*(n%4))
+   s.struck.set(n,{at:g.t,ux:v.x,uy:v.y,sx:-si*side,sy:-c*side,push,
+    spin:side*(1.6+(n%5)*.5),hard:Math.min(1,(v.speed-KILL)/16)})
+   break
+  }
+ }
+ const k=s.struck.get(n)
+ if(!k)return
+ const age=g.t-k.at
+ if(age<0||age>DOWN+UP){s.struck.delete(n);return}
+ // the topple: upright to flat over the first third of a second, then sliding to a stop
+ const tilt=Math.min(1,age/.34)
+ const slide=1-Math.exp(-age*3.1)
+ const d=k.push*slide*(1+.6*k.hard)
+ // a short hop off the bonnet before gravity takes over, bigger the harder they were hit
+ const hop=Math.max(0,Math.sin(Math.min(1,age/.42)*Math.PI))*.55*k.hard
+ const fade=age>DOWN+UP-.6?Math.max(0,(DOWN+UP-age)/.6):1
+ return {
+  dx:k.ux*d+k.sx*d*.28, dy:k.uy*d+k.sy*d*.28,
+  tilt:tilt*Math.PI*.5,            // 0 upright, PI/2 flat on the ground
+  ux:k.ux, uy:k.uy,                // the direction they go down in
+  z:hop, spin:k.spin*slide, age, fade, hard:k.hard
  }
 }
 function alarm(s,g,x,y,n){
