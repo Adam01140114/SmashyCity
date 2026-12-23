@@ -26,6 +26,7 @@
 // not a story about a screenshot. It also holds the one difference that already exists.
 import assert from 'assert'
 import {World} from '../city/world.js'
+import {ground} from '../city/ground.js'
 
 const B=48,SEED=413
 const CITY=['Downtown','Old town','Sunset Strip','The Heights','Freight yards']
@@ -72,3 +73,41 @@ console.log('districts: '+rows.length+' sampled; carriageway '+Math.min(...width
  +'blocks merged '+Math.min(...merged).toFixed(0)+'-'+Math.max(...merged).toFixed(0)+'%')
 for(const r of rows.sort((a,b)=>b.n-a.n))console.log('       '+r.z.padEnd(15)+String(r.n).padStart(5)
  +'  road '+r.road.toFixed(0)+'%  width '+r.w.toFixed(2)+' m  merged '+r.merged.toFixed(0)+'%')
+
+// --- AND NOW THE ROAD ITSELF DIFFERS -------------------------------------------------------------
+//
+// The width could not be changed in a tick - TERRAIN.roadEdge has about seventy literal uses across
+// eight files - but the SURFACE could, and it is what you actually look at. An old town is cobbled,
+// a downtown avenue carries a painted median, a beachfront strip is bleached pale. Measured the only
+// honest way: paint each district's tile into a counting canvas and compare what came out.
+{
+ const paint=zone=>{
+  let fills=0; const colours=new Map()
+  const c={fillStyle:'#000',strokeStyle:'#000',lineWidth:1,font:'',textAlign:'',textBaseline:'',
+   save(){},restore(){},beginPath(){},closePath(){},moveTo(){},lineTo(){},arc(){},rect(){},
+   roundRect(){},clip(){},fill(){fills++;colours.set(this.fillStyle,(colours.get(this.fillStyle)||0)+1)},
+   stroke(){},setLineDash(){},translate(){},rotate(){},scale(){},fillText(){},
+   createLinearGradient(){return {addColorStop(){}}},createPattern(){return null},
+   fillRect(){fills++;colours.set(this.fillStyle,(colours.get(this.fillStyle)||0)+1)},
+   drawImage(){},measureText(){return {width:1}},getTransform(){return {a:1,b:0,c:0,d:1,e:0,f:0}},
+   resetTransform(){},setTransform(){},putImageData(){},createImageData(){return {data:[]}}}
+  try{ground(c,{zone,coast:false,rural:false,wear:0,i:3,j:5,x:144,y:240,items:[]},true)}catch(e){return null}
+  return {fills,colours:colours.size}
+ }
+ const old=paint('Old town'), down=paint('Downtown'), strip=paint('Sunset Strip'), plain=paint('The Heights')
+ for(const [n,v] of [['Old town',old],['Downtown',down],['Sunset Strip',strip],['The Heights',plain]])
+  assert(v,'painting a '+n+' tile threw - the check cannot see the road at all')
+ // the cobbled street is the loud one: a stone every metre over the carriageway is thousands of fills
+ assert(old.fills>plain.fills*1.5,'an Old town street paints '+old.fills+' marks against The Heights\' '
+  +plain.fills+' - the cobbles are not there, so the districts read the same at speed again')
+ assert(down.fills>plain.fills,'a Downtown street paints no more than a plain one ('+down.fills+' vs '
+  +plain.fills+') - the painted median is missing')
+ assert(strip.fills>plain.fills,'Sunset Strip paints no more than a plain district ('+strip.fills+' vs '
+  +plain.fills+') - the bleached asphalt is missing')
+ // and they must differ from EACH OTHER, not just from plain
+ const sigs=new Set([old.fills,down.fills,strip.fills])
+ assert(sigs.size===3,'two districts paint exactly the same number of marks ('+[old.fills,down.fills,strip.fills].join(', ')
+  +') - they are not three signatures, they are one repeated')
+ console.log('       road surfaces: Old town '+old.fills+' marks, Downtown '+down.fills+', Sunset Strip '
+  +strip.fills+', a plain district '+plain.fills)
+}

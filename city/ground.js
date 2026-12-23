@@ -308,6 +308,48 @@ export function ground(c,lot,detail){
  for(let [v,k] of [[6.47,'#4d5264'],[6.61,'#f7ead4'],[TERRAIN.kerb,'#d5cbbc'],[FW,'#86b05e'],[GV,z==='Dry lake'?'#ffdf9b':z==='Freight yards'?'#b8b1a0':rural?'#88bd66':coast?'#96d966':'#9fd265']]){
   c.fillStyle=k;c.beginPath();c.roundRect(v,v,48-2*v,48-2*v,1.1);c.fill()
  }
+ // THE DISTRICT'S OWN ROAD - the plan's Stage D.
+ //
+ // Measured over 1183 city chunks before any of this: the carriageway is the same width everywhere
+ // to within 0.64 m and the same share of a chunk to within 5 points. Drive from Downtown into the
+ // Old town and the road itself does not change at all - only the buildings do.
+ //
+ // The width is one number (TERRAIN.roadEdge) that the ground painting, item placement, verge, kerbs
+ // and physics all read, with about seventy literal uses across eight files, so changing it per
+ // district is a refactor and not a tick's work. What CAN differ safely is the surface you are
+ // driving on, which is painted right here and knows its zone. An old town is cobbled, a downtown
+ // avenue is newer and darker with a painted median, a beachfront strip is bleached pale by the sun.
+ // That is a road signature you read at speed, which is what the plan is actually asking for.
+ if(detail&&(z==='Old town'||z==='Downtown'||z==='Sunset Strip')){
+  const E=6.47, F=48-E
+  // the carriageway is the frame outside the kerb line: everything with u<E or u>48-E
+  const onRoad=(x,y)=>x<E||x>F||y<E||y>F
+  const cr=rng(911+(lot.wear||0)*7)
+  if(z==='Old town'){
+   // Cobbles. Small, irregular, and only a shade apart - a cobbled street reads as texture, not as a
+   // pattern, so the point is the variation rather than any one stone.
+   const stone=['#4a4954','#44434e','#504f5a','#403f49']
+   for(let y=0;y<48;y+=.95)for(let x=((y/.95|0)%2)*.5;x<48;x+=1.05){
+    if(!onRoad(x+.5,y+.5))continue
+    rect(x,y,.88+cr()*.12,.78+cr()*.12,stone[(cr()*4)|0])
+   }
+  }else if(z==='Downtown'){
+   // A painted median down the middle of each carriageway, which is what makes an avenue an avenue.
+   for(const v of [E*.5,48-E*.5]){
+    rect(v-.5,0,.1,48,'#e8c24a');rect(v+.4,0,.1,48,'#e8c24a')
+    for(let k=0;k<48;k+=1.6)rect(v-.4,k,.8,.7,'#e8c24a55')
+    rect(0,v-.5,48,.1,'#e8c24a');rect(0,v+.4,48,.1,'#e8c24a')
+    for(let k=0;k<48;k+=1.6)rect(k,v-.4,.7,.8,'#e8c24a55')
+   }
+  }else{
+   // Sunset Strip: sun-bleached asphalt, paler and patchier than the rest of the city.
+   for(let k=0;k<180;k++){
+    const x=cr()*48,y=cr()*48
+    if(!onRoad(x,y))continue
+    rect(x,y,.9+cr()*2.4,.8+cr()*2,'#6e6a6a22')
+   }
+  }
+ }
  if(detail){
   const fw=FW-TERRAIN.kerb
   for(let j=0;j<16;j++)for(const v of [TERRAIN.kerb+.07,48-FW+.07]){

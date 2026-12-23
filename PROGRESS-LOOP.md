@@ -4512,3 +4512,37 @@ bounds the carriageway spread at 3 m with a note saying that when that bound fai
 happened and the check should be rewritten as the new signature rather than deleted.
 
 121 checks pass.
+
+### Iteration 164 - Stage D: the districts get roads of their own
+Last tick measured the problem and deliberately did not fix it: the carriageway is the same width
+everywhere to within 0.64 m, and `TERRAIN.roadEdge` has about seventy literal uses across eight files,
+so changing the WIDTH per district is a refactor rather than a tick's work. That is still true.
+
+**What could change safely is the surface, and it is what you actually look at.** `ground()` paints
+each chunk's tile and already knows its zone, so three districts now have a road of their own:
+
+  - **Old town: cobbles.** Small irregular stones, four shades a few percent apart, over the whole
+    carriageway. The point is the texture rather than any one stone.
+  - **Downtown: a painted median** - double yellow with hatching between, down the middle of each
+    carriageway, which is what makes an avenue an avenue.
+  - **Sunset Strip: sun-bleached asphalt**, paler and patchier than the rest of the city.
+
+Looked at it: standing at an Old town junction you can see the district boundary **in the road** -
+stone on two sides, smooth asphalt on the third. That is the thing Stage D asked for and it reads
+without being told.
+
+**Checked the only honest way.** `tools/districts.mjs` now paints each district's tile into a counting
+canvas and compares what came out:
+
+    Old town 2112 marks · Downtown 1132 · Sunset Strip 1090 · a plain district 1004
+
+and insists each is louder than a plain district AND that the three differ from each other, so three
+signatures cannot quietly collapse into one repeated. Mutation-tested both ways: take the branch away
+and it reports "1004 against 1004 - the districts read the same at speed again"; give every district
+the same new road and it reports "2112, 2112, 2112 - they are not three signatures, they are one
+repeated".
+
+The width baseline from last tick is still there and still bounded, with its note: when that bound
+fails, the geometric half of Stage D has happened.
+
+121 checks pass.
