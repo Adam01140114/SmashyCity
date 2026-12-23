@@ -3824,3 +3824,41 @@ this one.
 
 The trap avoided this time is worth naming: **before calling a measured hole a bug, check whether
 something is meant to be standing over it.**
+
+### Iteration 144 - RETRACTION: the bridge is there. So is the road. There is no canyon defect.
+One tick ago I wrote the rule "before calling a measured hole a bug, check whether something is meant
+to be standing over it" - and then checked it wrongly and reported a missing bridge. Building the
+chunks directly instead of querying the streaming cache:
+
+    chunk 43,34:  span at (2112,1652)  deck height a0 = 3.5
+    chunk 43,34:  arch at (2112,1652)
+
+**The bridge exists, at the exact crossing, at deck height 3.5 m** - which is the rim height (3.1-3.6)
+I had measured. The road crosses the gorge on it. The -18.6 m I found is the gorge FLOOR, 21 m below
+the deck, exactly as designed.
+
+Why I missed it twice:
+- the bridge is owned by the **neighbouring chunk** (`canyonIn` places it from the street's west side),
+  so querying the chunk containing the drop finds nothing;
+- and when I streamed the neighbour to fix that, the world's bounded cache **evicted** the chunk I was
+  inspecting, so `near()` returned 0 objects - which I could have read as "even the guard rails are
+  gone" and did not.
+
+**So there is no canyon defect, and by extension no demonstrated steep-road defect anywhere.** The
+1000 "stretches steeper than 18%" are overwhelmingly terrain under bridges and decks: `ground()` does
+not know a deck is above it, and a sweep that reads `ground()` will keep finding cliffs under every
+bridge in the world.
+
+**Honest tally for this thread: seven instrument errors, zero real bugs found.** Every candidate
+dissolved on inspection. The terrain is not broken; my ruler was, in seven different ways.
+
+**What a correct instrument needs** - written down so the next attempt starts here rather than
+repeating this:
+1. gate on `world.surface()` being road (done - iteration 141),
+2. **and subtract decks**: `deckFloor()` from roads.js gives the surface a car actually drives on.
+   Measure THAT, never `ground()`,
+3. build chunks with `generate()` rather than `near()`, which is at the mercy of cache eviction,
+4. and remember a feature can be owned by a neighbouring chunk.
+
+Robert's original screenshot may still show something real. I have not found it, and I am no longer
+going to claim I have.
