@@ -58,11 +58,13 @@ assert(MAIN.size>40,'only '+MAIN.size+' names read out of the main model body - 
 // prop(). The chain runs first, so every barn in the world is drawn with the mesa's model and the
 // main body's barn branch - which colours it as a house, #d9674d - never runs at all.
 //
-// What was established: there are 10 barns in a 3264 m sweep and all 10 are in Orchards, not on a
-// mesa. What was NOT established: whether the mesa's barn looks wrong standing in an orchard. The
-// one I went to look at was in night rain and I could not tell, so it is recorded rather than
-// claimed either way. It is listed here so this check passes on today's world while still failing on
-// any NEW collision, which is the thing it exists to stop.
+// Established: there are 10 barns in a 3264 m sweep and all 10 are in Orchards, not on a mesa - so
+// the mesa's model is drawing every barn in the game. Then LOOKED at one, in daylight after a first
+// attempt landed in night rain and settled nothing: it is a red barn with a dark pitched roof and a
+// big pale door, and it stands in an orchard perfectly well. So the collision is real and the dead
+// branch is real, and the result is not wrong - which is worth saying plainly rather than leaving as
+// a suspicion. It is listed here so this check passes on today's world while still failing on any
+// NEW collision, which is the thing it exists to stop.
 const KNOWN=new Set(['barn'])
 
 const clashes=[]

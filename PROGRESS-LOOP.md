@@ -4474,3 +4474,41 @@ nonsense names - `northCoast.prop('zzzNotAThing')` returns false, `('barn')` ret
 function that says yes to everything would have made this a false alarm.
 
 120 checks pass.
+
+### Iteration 163 - the orchard barn, in daylight, and Stage D measured honestly
+**The barn, settled.** Last tick's check found that `barn` is drawn by the mesa AND by the main body
+of prop(), and I recorded that I could not tell whether it mattered because the one I drove to was in
+night rain. Went back at one in the afternoon: it is a **red barn with a dark pitched roof and a big
+pale door**, and it stands in an orchard perfectly well. So the collision is real, the main body's
+barn branch really is dead, and the result is not wrong. Worth saying plainly rather than leaving as
+a suspicion in a comment.
+
+**Stage D, measured before touching anything.** The plan says the districts "read similarly at
+speed" and each needs a road signature of its own. Over 1183 city chunks:
+
+    district          chunks   road%   carriageway half-width   blocks merged
+    Downtown            405     46%          7.11 m                 44%
+    Freight yards       237     46%          6.71 m                 41%
+    Sunset Strip        205     49%          7.32 m                 31%
+    Old town            187     51%          7.35 m                 26%
+    The Heights         139     50%          7.12 m                 32%
+
+The plan is right, and the numbers say how right: **the carriageway is the same width everywhere to
+within 0.64 m, and the share of a chunk that is road the same to within 5 points.** Drive from
+Downtown into the Old town and the road itself does not change at all.
+
+One thing already differs and is worth not losing: how often neighbouring blocks merge - 44% downtown
+against 26% in the old town. Downtown has the bigger blocks and the old town the smaller ones, which
+is the right way round.
+
+**What this tick does NOT do is Stage D.** The carriageway width is `TERRAIN.kerb`, one number that
+the ground painting, the item placement, the verge, the kerbs and the physics all read; the footway
+work earlier in this session showed how far a change to it travels. Rushing that at the end of a long
+tick is how a session ends with something broken, so it is next tick's work with a clear target.
+
+What it does do is pin the baseline so that change is provably real: `tools/districts.mjs` holds the
+block-size difference that already exists (and that Downtown's blocks stay the bigger ones), and
+bounds the carriageway spread at 3 m with a note saying that when that bound fails, Stage D has
+happened and the check should be rewritten as the new signature rather than deleted.
+
+121 checks pass.
