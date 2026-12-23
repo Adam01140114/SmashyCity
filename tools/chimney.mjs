@@ -12,12 +12,13 @@
 // twice and left a pale smudge above a roof that could not be told from a cloud.
 import assert from 'assert'
 import {eventArt} from '../city/happenings.js'
+import {mix} from '../city/region.js'
 
 const SMOKE=[0xc8ccd2,0xdde1e6,0xeef1f4]
 const house=(x,y)=>({type:'house',x,y,w:6,l:6,h:5,g:0})
 const cabin=(x,y)=>({type:'cabin',x,y,w:6,l:6,h:5,g:0})
 // the hash the painter uses, so the test can ask for a house that definitely has a fire lit
-const lit=(x,y)=>(((Math.imul(Math.round(x)*73856093^Math.round(y)*19349663,1597334677)>>>0)>>>13)%4)===0
+const lit=(x,y)=>mix(413^0x5ec0,Math.round(x),Math.round(y))%4===0
 let hx=0,hy=0
 for(let k=0;k<4000&&!lit(hx,hy);k++){hx=k*3;hy=k*7}
 assert(lit(hx,hy),'could not find a house position with a fire lit - the hash is wrong')
@@ -91,6 +92,20 @@ console.log('chimney: '+night.length+' puffs over a lit house at 23:00 across '+
 // which is the instructive part: multiplication mixes bits UPWARD and can never carry information
 // down into the bottom two, and `% 4` reads exactly those. Reading from bit 13 instead fixes it.
 //
+// AND THEN THE GENERALISATION WAS CHECKED, which changed the conclusion. Six files hand-roll the
+// same hash, all ending in a multiply with no final xor-shift. Measured rather than assumed:
+//
+//     the codebase's hash on CHUNK INDICES   4 of 4 buckets, 25%   fine
+//     the same hash on a 24 m grid           1 of 4 buckets, 100%  broken
+//     the same hash on a 48 m grid           1 of 4 buckets, 100%  broken
+//     mix() on a 24 m grid                   4 of 4 buckets, 26%   fine
+//
+// So the hash family is not broken and the other five copies are safe - they all hash chunk indices,
+// where it behaves. What broke here was feeding one of them WORLD COORDINATES, which in this game
+// are multiples of a metre grid, so both products share factors and the low bits cancel. The rule
+// worth carrying: hash chunk indices with the local one if you like, but anything keyed on a
+// position in metres goes through mix().
+//
 // So the check now tries the layouts that broke it rather than trusting one sample of real data.
 {
  const share=pts=>pts.filter(([x,y])=>lit(x,y)).length/pts.length
@@ -100,8 +115,9 @@ console.log('chimney: '+night.length+' puffs over a lit house at 23:00 across '+
  for(const [name,pts] of [['a straight line of houses',line],['a 24 m grid',grid],['a 48 m grid',coarse]]){
   const sh=share(pts)
   assert(sh>.12&&sh<.42,(100*sh).toFixed(0)+'% of houses on '+name+' have a fire lit. A hash read '
-   +'with % 4 takes the bottom two bits, which multiplication never mixes - anything laid out '
-   +'regularly then lands in one bucket. Read from a higher bit.')
+   +'with % 4 takes the bottom two bits. A hand-rolled hash that ends in a multiply never mixes '
+   +'those, so anything laid out regularly lands in one bucket - use mix() from region.js, which '
+   +'xors the high bits down into the low ones.')
  }
  // and cabins must be reachable at all: the cold branch was dead for a while because snow villages
  // use `cabin` and the rule only knew `house`

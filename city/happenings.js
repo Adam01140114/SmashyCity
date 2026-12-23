@@ -180,19 +180,21 @@ export function eventArt(s,g,b,n,G){
     // villages do not use the `house` type. The rule was right and pointed at the wrong noun, which
     // is only visible if you go and ask what those places are actually made of.
     if(!DWELLINGS.has(o.type)||o.gone||o.wreck)continue
-    // %4 ON THE LOW BITS IS THE BUG, AND IT TOOK THREE GOES TO SEE IT.
+    // USE THE HASH THE CODEBASE ALREADY HAS. This was hand-rolled - an xor of two multiplications
+    // read with `% 4` - and it took three goes to understand why it was wrong.
     //
-    // First version: an xor of two multiplications, then `% 4`. A test sample along x=5k, y=11k came
-    // out 100% lit and I put it down to a pathological sample - the real houses read 37%, so the
-    // hash "was fine". Then the real CABINS came out 0 of 76, because unlike the houses they sit on
-    // a grid. The signal I had dismissed was true.
+    // A synthetic sample along x=5k, y=11k came out 100% lit; the real houses read 37%, so I wrote
+    // that the hash was fine and the sample pathological. Then the real CABINS came out 0 of 76,
+    // because unlike houses they sit on a grid: the signal I had dismissed was true. Adding a
+    // mixing multiply changed nothing, because multiplication mixes bits UPWARD and can never carry
+    // information down into the bottom two - which is exactly what `% 4` reads.
     //
-    // Second version: added the mixing multiply, which is what every other hash in this codebase
-    // ends with. No change at all - 0 of 76, and the collinear sample still 100%. Multiplication
-    // mixes bits UPWARD; it can never carry information down into the bottom two, and `% 4` reads
-    // exactly those. Measured across shifts: at >>>0 both pathological layouts give 100%, and from
-    // >>>8 upward they settle at 21-27%, which is the quarter that was wanted all along.
-    const key=(Math.imul(Math.round(o.x)*73856093^Math.round(o.y)*19349663,1597334677)>>>0)>>>13
+    // `mix` in region.js was there the whole time, and it ends with `n ^ n>>>13` and `n ^ n>>>16`,
+    // which xor the high bits DOWN into the low ones. Measured on the three layouts that broke the
+    // hand-rolled version - a line, a 24 m grid and a 48 m grid - it gives 25%, 25% and 25%, against
+    // 100%, 100% and 100%. The lesson is not about bit arithmetic: do not hand-roll a hash in a
+    // codebase that already has a good one.
+    const key=mix(g.seed^0x5ec0,Math.round(o.x),Math.round(o.y))
     if(key%4)continue                                   // about one house in four has a fire lit
     const base=(o.g??G(g.seed,o.x,o.y))+o.h
     const phase=(key>>>8)%1000/1000

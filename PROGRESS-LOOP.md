@@ -5016,3 +5016,33 @@ It renders. In its real grey it is subtle at night, which is correct, and the da
 written for is the cold one - which is exactly the case that had never worked.
 
 125 checks pass.
+
+### Iteration 180 - checking whether the bug was everywhere, and finding it was not
+Said last tick I would look for the same low-bit pattern elsewhere. Six files hand-roll the same
+position hash, all ending in a multiply with no final xor-shift, and several read it with an even
+modulus - `%100`, `%628`, `%4`. That looked like a bug waiting in half the world.
+
+**Measured, and the conclusion flipped:**
+
+    the codebase's hash on CHUNK INDICES   4 of 4 buckets, 25%    fine
+    the same hash on a 24 m grid           1 of 4 buckets, 100%   broken
+    the same hash on a 48 m grid           1 of 4 buckets, 100%   broken
+    mix() on a 24 m grid                   4 of 4 buckets, 26%    fine
+
+The hash family is not broken, and the other five copies are safe: **they all hash chunk indices**,
+where it behaves perfectly. What broke the smoke was feeding one of them WORLD COORDINATES, which in
+this game are multiples of a metre grid - so both products share factors and the low bits cancel.
+
+That is a better answer than "the hash is bad" and it was one measurement away. I would have been
+within my rights, going on last tick's evidence, to go and "fix" five files that were already
+correct.
+
+**The real fix** is to use `mix` from region.js, which was there all along and ends with `n ^ n>>>13`
+and `n ^ n>>>16` - the xors that carry high bits DOWN into the low ones. On every layout that broke
+the hand-rolled version it gives 25%, 25%, 25%. The lesson is not about bit arithmetic: **do not
+hand-roll a hash in a codebase that already has a good one.**
+
+Written into AUDIT.md as a rule with the numbers behind it: hash chunk indices however you like,
+but anything keyed on a position in metres goes through `mix()`.
+
+125 checks pass.
