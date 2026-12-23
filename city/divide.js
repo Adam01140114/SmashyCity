@@ -140,8 +140,29 @@ export function block(seed,i,j){
   if(Math.abs(dy)>85||u>1690&&u<1930||n%10<2){
    if(k<5&&Math.abs(dy)>25&&Math.abs(dy)<136)
     add('boulder',u,v,8,9,3+n%6,'stone',n,{outcrop:true,red:u>1690&&u<1930})
-  }else if(k<11+30*forest&&Math.sin(u/21+v/15+seed%19)<.74)
+  }else if(k<11+30*forest&&Math.sin(u/21+v/15+seed%19)<.74){
+   // A WOOD IS NOT ONLY TREES.
+   //
+   // Ranking zones by how many KINDS of thing they hold - rather than how many things - found
+   // Redwood Hollow, Amber Falls and Lupine Valley with exactly TWO each: pine and vergeBloom.
+   // Three hundred pines and thirty flowers per eighteen chunks. They scored well on items per
+   // chunk, 13 to 18, which is why counting alone never showed it: they are dense and identical.
+   // Driving through one is trees, trees, trees.
+   //
+   // So one in five of the trees that would have gone in becomes something else off the forest
+   // floor. Keyed on the forest gate that is already here, not on zone names, so any wooded
+   // stretch added later gets it without anyone remembering (rule: no-hard-coding).
+   const floor=n%5===0&&forest>.25
+   if(floor){
+    // A dead standing trunk, a fallen log, or a thicket - the three things actually under a
+    // conifer canopy. Sized small so they read as understory and not as a second storey.
+    const which=(n>>>7)%3
+    if(which===0)add('deadtree',u,v,.7,.7,4+n%5,'wood',n)
+    else if(which===1)add('woodpile',u,v,2.2,1.1,.9,'wood',n)
+    else add('shrub',u,v,1.6,1.5,1.1,null,n)
+   }else
    add((n%100)<snow*100?'snowpine':'pine',u,v,.9,.9,8+n%10+forest*9,'wood',n,{grove:forest>.6?'redwood':'fir'})
+  }
  }
  for(let u=x+4;u<x+48;u+=8){
   const v=spine(seed,u)

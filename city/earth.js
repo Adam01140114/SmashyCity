@@ -54,6 +54,26 @@ export function valleyBlock(seed,i,j){
   const far=Math.abs(dy)>55
   if(i>=15&&!far&&n%8!==0)continue
   const red=i<12,autumn=!red&&i<15
+  // A WOOD IS NOT ONLY TREES.
+  //
+  // Ranking zones by how many KINDS of thing they hold, rather than how many things, found Redwood
+  // Hollow, Amber Falls and Lupine Valley with exactly TWO each: pine and vergeBloom. Three hundred
+  // pines and thirty flowers per eighteen chunks. They scored WELL on items per chunk - 13 to 18,
+  // mid-table - which is exactly why counting alone never showed it. They are dense and identical,
+  // and driving through one is trees, trees, trees.
+  //
+  // So one in five of the trees becomes something off the forest floor instead: a dead standing
+  // trunk, a fallen log, or a thicket. Those are the three things actually under a conifer canopy,
+  // and all three already had models. Sized small on purpose so they read as understory rather
+  // than as a second storey of trees - the point is to break the repetition at eye level, which is
+  // where a driver sees it.
+  if(n%5===0){
+   const which=(n>>>7)%3
+   if(which===0)add('deadtree',u,v,4+n%5,n,{block:true,mat:'wood',w:.7,l:.7})
+   else if(which===1)add('woodpile',u,v,.9,n,{block:true,mat:'wood',w:2.2,l:1.1})
+   else add('shrub',u,v,1.1,n,{w:1.6,l:1.5})
+   continue
+  }
   add('pine',u,v,red?22+n%16:autumn?8+n%7:10+n%11,n,{block:true,mat:'wood',grove:red?'redwood':autumn?'amber':'fir'})
  }
  for(let k=0;k<6;k++){

@@ -5427,3 +5427,40 @@ spot - it was an **inert mutation**, and calling it blind would have been wrong.
 does not change the output cannot be caught by anything.
 
 129 checks pass.
+
+### Iteration 192 - dense and identical is not full
+The best finding of the session, and it came from changing the QUESTION rather than looking harder.
+
+`emptiness.mjs` asks how MUCH is in a zone. That found the airport, which was genuinely bare. It
+could never have found these:
+
+    Redwood Hollow   2 kinds   18.1 items/chunk
+    Amber Falls      2 kinds   18.6 items/chunk
+    Lupine Valley    2 kinds   13.1 items/chunk
+
+**Two kinds of thing each: pine and vergeBloom.** Three hundred pines and thirty flowers per
+eighteen chunks. They scored *mid-table* on items per chunk - denser than most of the city - which
+is exactly why counting never showed it. Dense and identical is not full. Driving through one was
+trees, trees, trees.
+
+One in five trees is now something off the forest floor: a dead standing trunk, a fallen log, or a
+thicket. The three things actually under a conifer canopy, all three with models already. Sized
+small so they read as understory rather than a second storey - the repetition that matters is at
+eye level, where the driver is. **Two kinds to five, in all three valleys.** The same went into the
+backcountry trail generator, keyed on the forest gate that was already there rather than on zone
+names, so a wooded stretch added later gets it without anyone remembering.
+
+**And I put the understory in the wrong file first.** Added it to divide.js, measured, and the three
+valleys were unchanged - they come from earth.js. The divide change was worth keeping on its own
+merits, but the lesson is that measuring immediately after a change is what separates "done" from
+"done somewhere else".
+
+**`tools/variety.mjs`** asks the other question for good. It is a floor, not a target: a pine forest
+SHOULD be mostly pines, it just should not be ONLY pines. It judges only zones with something in
+them, because open water and bare desert are supposed to be empty and a check that fires on those
+becomes noise somebody turns off.
+
+One mutation of three survives - swapping dead trees for more pines still leaves four kinds - and
+that is the check working as designed rather than a blind spot. A floor is not a pin on every type.
+
+130 checks pass.
