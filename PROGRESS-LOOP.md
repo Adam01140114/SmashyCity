@@ -5138,3 +5138,31 @@ risk of leaving the repository half-edited is worse than the delay.
 
 Nothing changed in the game. 125 checks pass, the tree is clean, and everything this session is
 pushed.
+
+### Where to pick up (written at the end of a long session, for whoever is next)
+Everything below is measured, not guessed, and nothing is half-done. The tree is clean and 125 checks
+pass.
+
+**Start here, in this order:**
+
+1. **Flags on civic buildings, the airport, marinas and the army base.** The cloth now ripples
+   (happenings.js, with the pole still a cached prop in models.js) but there are only **10 flags in
+   3721 chunks** - one every 372. Placement code exists for all four of those. This is the
+   highest-value small change on the board: the work is already done, it just needs an audience.
+2. **Stage D's geometric half.** `tools/districts.mjs` pins the baseline and says so in its own
+   comment: when the carriageway-width bound fails, Stage D has happened and the check should be
+   rewritten as the new signature rather than deleted. `TERRAIN.roadEdge` has ~70 literal uses across
+   eight files, so this is a refactor and wants a whole context, not the end of one.
+3. **Suite runtime.** 125 checks, and `wildlife.mjs` alone is most of the floor. Never measured
+   properly on a quiet machine - 15% noise between identical runs, so it needs 5 runs each way and
+   medians, not one timing.
+
+**Read before touching anything:** `AUDIT.md` gained three sections this session - how to take an
+honest before/after (`?seed=413`, the dev clock, re-pin the car), what to do when you cannot see the
+thing you just added (paint it magenta for one frame), and how to hash a position (chunk indices
+however you like; anything in metres goes through `mix()`).
+
+**The three habits that paid, in the order they paid:**
+- Measure before changing, and check the instrument before believing it.
+- Look at the real thing - but reach for the magenta frame first when it is small.
+- Count how often a thing appears before spending a tick improving it.
