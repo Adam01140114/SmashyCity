@@ -3947,3 +3947,24 @@ done that five iterations ago instead of reaching for another number.
 
 Moving on to work that ships. The queue still holds: boats with real wave physics, police spawning
 ahead of you, and the "Press Y to interact" prompt positioned over its target.
+
+### Iteration 148 - starting the police measurement, and the setup note that cost two attempts
+Measuring Robert's "police almost only ever come at you from behind" before changing anything.
+
+**Two failed setups, recorded so the next attempt skips them:**
+1. Reusing the game state left over from the bridge tests - no police, because the run had ended.
+2. A clean run - still no police, because **the default mode is Free roam, which has none by design**
+   ("Explore without police"). `g.level` is pinned to 0 for it at construction, and setting `g.heat`
+   does not raise it.
+
+**To measure police behaviour the run must be started in Classic mode.** That is the whole note, and
+it would have saved two attempts.
+
+The measurement itself is ready and is the right shape: drive under heat, and every tenth frame
+classify each cop within 140 m as ahead or behind by the sign of its offset along the player's
+heading. If Robert is right, the "ahead" share will be near zero.
+
+Worth stating: the source already spawns police ahead - `traffic.js` puts the first seven attempts
+within +-0.9 rad of the player's heading. So if they still arrive from behind, the cause is not where
+they SPAWN but what they do next: a cop met head-on turns and follows, and from then on it is behind
+you forever. That is a hypothesis, and this time it gets measured before anything is changed.
