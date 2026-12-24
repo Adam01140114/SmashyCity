@@ -25,9 +25,18 @@ import {riversideModel} from '../city/riverside.js'
 import {streetProp} from '../city/curb.js'
 import {landmark} from '../city/wilds.js'
 import * as northCoast from '../city/scenic.js'
+import {natureModel} from '../city/models-nature.js'
+import {streetModel} from '../city/models-street.js'
+import {buildingModel} from '../city/models-buildings.js'
+import {propModel} from '../city/models-props.js'
 
 const MODELS={vergeModel,railModel,canalModel,tulipsModel,lavaBankModel,riversideModel,
- streetProp,landmark,northCoastProp:northCoast.prop}
+ streetProp,landmark,northCoastProp:northCoast.prop,
+ // the per-category files the props are being moved into, so the renovation can be worked in
+ // parallel (city/models-*.js, and tools/modelsplit.mjs). They join the chain exactly like the
+ // others do, which means this check guards them exactly like the others - and that is the whole
+ // reason the split is safe to do with several agents at once.
+ natureModel,streetModel,buildingModel,propModel}
 
 // a model that records nothing: all we want is the yes or no
 const stub=()=>{const m={ox:0,oy:0,oz:0,box(){},line(){},poly(){},text(){},pose(){},

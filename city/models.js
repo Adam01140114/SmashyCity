@@ -7,6 +7,10 @@ import {landmark} from './wilds.js'
 import {vergeModel} from './verge.js'
 import {railModel} from './rail.js'
 import {canalModel} from './canal.js'
+import {natureModel} from './models-nature.js'
+import {streetModel} from './models-street.js'
+import {buildingModel} from './models-buildings.js'
+import {propModel} from './models-props.js'
 import {tulipsModel} from './tulips.js'
 import {lavaBankModel} from './lavabank.js'
 import {riversideModel} from './riverside.js'
@@ -501,18 +505,32 @@ export class Model{
   B(0,0,0,w+.17,l+.17,.39,accent)
   for(let side of [0,1]){
    const span=side?l:w,face=(pos,z,width,height,depth,col,out=0)=>side?B(w/2+out,pos,z,depth,width,height,col):B(pos,-l/2-out,z,width,depth,height,col)
-   const rows=t==='office'?Math.floor(h/3.34):1
+   // ONE ROW OF WINDOWS PER STOREY, FOR EVERY BUILDING - not just the office.
+   // This read `t==='office'?Math.floor(h/3.34):1`, so a house, a shop or a barn got exactly one band
+   // of windows however tall it was, and the wall above it was blank. That is what made a 5.1 m house
+   // on an 11 m footprint read as miniature: not that it was short, but that it showed ONE floor, so
+   // the eye sized the whole building off a single storey and then had nothing to do with the rest.
+   // Raising those heights without this would have made it worse - two more metres of blank wall.
+   // The pitch is 3.34 m, which is where `z` below already put the second row; the reverse walls
+   // further down have always used h/3.25 for the same thing, so the two faces of one building
+   // disagreed about how many floors it had.
+   // A depot is the exception: its bays are 4.1 m roller doors for lorries, and a second row of roller
+   // doors three metres up a wall is a door into mid-air.
+   const rows=t==='depot'?1:Math.max(1,Math.floor(h/3.34))
    for(let j=0;j<rows;j++){
     const count=home?3:5,width=(span-1)/count
     for(let i=0;i<count;i++){
      let pos=(i-(count-1)/2)*width,z=j*3.34+.74
      if(t==='depot'){face(pos,.42,width-.1,4.1,.22,'#879ab0');for(let k=1;k<7;k++)face(pos,.47+k*.55,width-.13,.1,.08,'#637888',.13);continue}
      let door=i===2&&!j
-     if(open&&!side&&door&&o.shop){
+     // The glazed shopfront belongs to the GROUND floor only (`!j`). Without that test a two-storey
+     // shop got a shopfront on both floors - a plate-glass window and a fascia hanging in the air over
+     // the street - instead of a shop with a flat above it.
+     if(open&&!side&&!j&&door&&o.shop){
       face(pos,2.65,width,.52,.18,ink)
       continue
      }
-     if(open&&!side&&!door){
+     if(open&&!side&&!j&&!door){
       face(pos-width*.5,.38,.09,2.79,.14,'#303e50')
       face(pos,2.92,width,.12,.16,'#ffeec3')
       continue
@@ -628,6 +646,14 @@ export function prop(m,o){
  if(heights.prop(m,o))return
  if(streetProp(m,o))return
  if(o.type==='curbCar')return parkedModel(m,o)
+ // THE CATEGORY FILES. Props are being moved out of this function one category at a time, so the
+ // visual renovation can be worked in parallel - six agents in one 1,434-line file is slower than
+ // one agent in it, and it can lose work outright. Each of these claims the types it has taken and
+ // says no to the rest, so this chain shrinks as they fill up. CUT a branch out of the tail below
+ // when you move it; a branch claimed in two places means one of them silently never draws again,
+ // and tools/modelsplit.mjs is what checks none was left behind. (city/catalogue.js has the
+ // categories; RENOVATION.md has what "more cubey" means before you change a shape.)
+ if(natureModel(m,o)||streetModel(m,o)||buildingModel(m,o)||propModel(m,o))return
  if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o)||vergeModel(m,o)||railModel(m,o)||canalModel(m,o)||tulipsModel(m,o)||lavaBankModel(m,o)||riversideModel(m,o)||iceFishingModel(m,o)||chocolateModel(m,o)||obsidianModel(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(o.stack||o.outcrop){
@@ -930,8 +956,18 @@ export function prop(m,o){
   // A flag that does not move is the most obviously wrong static object a game can have.
   B(0,0,0,.18,.18,h,'#c9ccd2');B(0,0,h,.26,.26,.16,'#e8c24a')
  }else if(t==='barracks'){
+  // A barrack block is 15 m long and 8 m deep and sleeps a platoon, so it has two floors of bunks.
+  // Its eaves were 3.8 m with one band of windows, which on that footprint read as a very long garden
+  // shed. The floors are counted off the wall rather than typed in, so if the size table changes again
+  // the windows follow instead of leaving a blank storey (3.1 m is this model's own floor-to-floor;
+  // building() uses 3.34, but this facade's windows start lower).
+  const floors=Math.max(1,Math.round((h-.6)/3.1))
   B(0,0,0,w,l,h-.6,'#6f7752');B(0,0,h-.6,w+.3,l+.3,.6,'#4f553b')
-  if(facing(m,0,-1)){B(0,-l/2-.03,0,1.4,.06,2.2,'#3a3f2c');for(const x of [-w*.35,-w*.18,w*.18,w*.35])B(x,-l/2-.03,1.3,1.4,.06,.9,'#cfe0e6')}
+  if(facing(m,0,-1)){
+   B(0,-l/2-.03,0,1.4,.06,2.2,'#3a3f2c')
+   for(let j=0;j<floors;j++)for(const x of [-w*.35,-w*.18,w*.18,w*.35])B(x,-l/2-.03,1.3+j*3.1,1.4,.06,.9,'#cfe0e6')
+   for(let j=1;j<floors;j++)B(0,-l/2-.05,j*3.1+.52,w,.05,.18,'#4f553b')
+  }
  }else if(t==='hangar'){
   B(0,0,0,w,l,h*.45,'#7d8691');for(let k=0;k<5;k++)B(0,0,h*.45+k*h*.11,w*(1-k*.18),l+.2,h*.11,k%2?'#8f98a3':'#97a0ab')
   if(facing(m,0,-1)){B(0,-l/2-.05,0,w*.72,.06,h*.5,'#4d5560');for(let k=1;k<6;k++)B(-w*.36+k*w*.12,-l/2-.07,0,.08,.04,h*.5,'#3d444d');B(0,-l/2-.07,h*.58,w*.3,.04,.7,'#f6f1e3')}
@@ -1056,8 +1092,6 @@ export function prop(m,o){
   }
  }else if(t==='basalt'){
   B(0,0,0,w,l,h*.7,'#3d3638');B(.2,-.1,h*.55,w*.62,l*.6,h*.45,'#4a4244');B(-.4,.3,0,w*.45,l*.4,h*.4,'#332d2f')
- }else if(t==='deadtree'){
-  B(0,0,0,.45,.45,h,'#6b6461');B(.6,0,h*.55,1.2,.18,.18,'#6b6461');B(1.1,0,h*.55,.18,.18,1.2,'#625b58');B(-.4,0,h*.75,.18,1,.18,'#625b58');B(-.4,-.4,h*.75,.16,.16,.9,'#6b6461')
  }else if(t==='vent'){
   B(0,0,0,w,l,h,'#5a5350');B(0,0,h,w*.5,l*.5,.02,'#221d1e')
  }else if(t==='spike'){
@@ -1082,7 +1116,10 @@ export function prop(m,o){
   for(let k=0;k<3;k++)B(0,0,k*.32,w-k*.25,l,.32,k%2?'#8a5a36':'#9b6a42');B(0,0,.96,w-.6,l*.9,.15,o.snow?'#f4f8fc':'#6e6a59')
  }else if(t==='hut'){
   B(0,0,0,w,l,h*.68,['#c0392b','#2e86c1','#d4a017','#7d3c98'][s%4]);point(m,w/2+.25,l/2+.25,h*.68,h,['#f4f8fc','#e3ecf4','#d6e2ec','#eef3f8'])
-  if(facing(m,0,-1))B(0,-l/2-.03,0,.8,.06,1.5,'#3a2a1c')
+  // A 2.1 m door. It was .8 x 1.5 - and the player is 1.7 m, so the door on this hut was two hand's
+  // breadths shorter than the person meant to walk through it. The walls are h*.68, which is why the
+  // size table had to go to 3.9 as well: at 2.5 the walls themselves were 1.7 m, the player's own height.
+  if(facing(m,0,-1))B(0,-l/2-.03,0,.9,.06,2.1,'#3a2a1c')
  }else if(t==='sled'){
   B(0,0,.2,w,l,.12,'#c0392b');for(const y of [-.3,.3])B(0,y,0,w,.08,.2,'#555b66')
  }else if(t==='watertower'){
@@ -1090,8 +1127,6 @@ export function prop(m,o){
   B(0,-1.5,2.6,3.3,.12,.12,'#7a5232');B(-1.5,0,4.5,.12,3.3,.12,'#7a5232')
   B(0,0,6.4,w,l,2.6,'#9b6a42');for(const z of [6.8,7.8,8.7])ring(m,w,l,z,.15,'#4f3a2a',.04)
   point(m,w/2+.2,l/2+.2,9,h,['#7d5a3c','#6c4d33','#5d422c','#735237'])
- }else if(t==='barrel'){
-  B(0,0,0,w,l,h,'#8a5532');for(const z of [.18,.82])ring(m,w,l,z,.09,'#4a3a2c',.03)
  }else if(t==='tent'){
   // a canvas ridge tent: two striped slopes, the ends, a dark doorway
   const hw=w/2,hl=l/2,c1=['#efe3c8','#e9cf9b','#f3e2c4','#e5d6b8'][s%4],c2=['#c4512f','#3c7ca8','#c69a2f','#7d5aa8'][s%4]
@@ -1315,9 +1350,6 @@ export function prop(m,o){
   B(0,0,0,w,l,h,'#9b6b40');for(let i=0;i<10;i++)B(-w/2+.7+i*(w-1.4)/9,0,h,.05,l,.01,'#7c5130')
  }else if(t==='hitch'){
   for(const x of [-1.3,1.3])B(x,0,0,.2,.2,h,'#7a5232');B(0,0,h-.15,w,.16,.16,'#8b6040')
- }else if(t==='well'){
-  B(0,0,0,w,l,.9,'#b9a58a');B(0,0,.9,w*.78,l*.78,.05,'#2e5a70')
-  for(const x of [-1,1])B(x*1.05,0,.9,.18,.18,1.6,'#7a5232');B(0,0,2.45,w*1.02,.7,.14,'#8b5a36');B(0,0,1.9,1.9,.1,.1,'#5d4030')
  }else if(t==='palm'){
   let lean=(s%3-1)*.42
   for(let i=0;i<8;i++)B(lean*i*.12,0,i*.714,.49,.5,.77,i%2?'#986343':'#ad7751')
@@ -1419,8 +1451,6 @@ export function prop(m,o){
   B(0,0,0,.18,.19,2.19,'#808993');B(0,0,1.87,1.04,.23,.92,white);B(0,-.132,1.94,.92,.04,.78,red);B(0,-.16,2.24,.71,.04,.14,white)
  }else if(t==='cone'){
   B(0,0,0,.7,.7,.14,ink);for(let i=0;i<4;i++)B(0,0,.14+i*.19,.53-i*.1,.53-i*.1,.21,i===2?white:'#ff731a')
- }else if(t==='hydrant'){
-  B(0,0,0,.49,.47,1.13,red);B(0,0,.58,1,.32,.32,red);B(0,0,.92,.59,.59,.18,red)
  }else if(t==='glass'){
   B(0,0,0,w,l,h,'#82dce8');B(0,0,h,w+.1,l,.2,ink);L(white,.08,-.8,-.16,.7,.21,-.16,1.57)
  }else if(t==='bin'||t==='dumpster'){
