@@ -25,10 +25,22 @@ import {riversideModel} from '../city/riverside.js'
 import {streetProp} from '../city/curb.js'
 import {landmark} from '../city/wilds.js'
 import * as northCoast from '../city/scenic.js'
-import {natureModel} from '../city/models-nature.js'
-import {streetModel} from '../city/models-street.js'
-import {buildingModel} from '../city/models-buildings.js'
-import {propModel} from '../city/models-props.js'
+import {treesModel} from '../city/models-trees.js'
+import {rockModel} from '../city/models-rock.js'
+import {plantingModel} from '../city/models-planting.js'
+import {streetlightsModel} from '../city/models-streetlights.js'
+import {signsModel} from '../city/models-signs.js'
+import {streetfurnitureModel} from '../city/models-streetfurniture.js'
+import {barriersModel} from '../city/models-barriers.js'
+import {homesModel} from '../city/models-homes.js'
+import {shopsModel} from '../city/models-shops.js'
+import {towersModel} from '../city/models-towers.js'
+import {industrialModel} from '../city/models-industrial.js'
+import {spansModel} from '../city/models-spans.js'
+import {pickupsModel} from '../city/models-pickups.js'
+import {cargoModel} from '../city/models-cargo.js'
+import {campModel} from '../city/models-camp.js'
+import {sweetsModel} from '../city/models-sweets.js'
 
 const MODELS={vergeModel,railModel,canalModel,tulipsModel,lavaBankModel,riversideModel,
  streetProp,landmark,northCoastProp:northCoast.prop,
@@ -36,7 +48,7 @@ const MODELS={vergeModel,railModel,canalModel,tulipsModel,lavaBankModel,riversid
  // parallel (city/models-*.js, and tools/modelsplit.mjs). They join the chain exactly like the
  // others do, which means this check guards them exactly like the others - and that is the whole
  // reason the split is safe to do with several agents at once.
- natureModel,streetModel,buildingModel,propModel}
+ treesModel,rockModel,plantingModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel}
 
 // a model that records nothing: all we want is the yes or no
 const stub=()=>{const m={ox:0,oy:0,oz:0,box(){},line(){},poly(){},text(){},pose(){},

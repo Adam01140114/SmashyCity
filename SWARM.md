@@ -183,6 +183,57 @@ well enough to hand it off.**
 
 ---
 
+## Build new work so it can be swarmed later
+
+Robert: *"and build the rest of our codebase in a way that is easiliy swarmable for future
+refrence."*
+
+**The unit of parallelism is the FILE.** Not the function, not the feature - the file, because that
+is the thing two agents cannot safely share. So the design rule for anything new is the one the
+models already follow:
+
+> One concern, one file, joined to the rest by a dispatch list - never another branch in a function
+> that is already long.
+
+The models are the worked example and the template to copy. `prop()` asks each entry of `CATEGORY`
+in turn and the first to say yes wins; adding a seventeenth category is one import and one name in
+one array. Sixteen agents can renovate sixteen files at once and never meet. The same shape works
+for anything that is "a long list of kinds of thing": props, vehicles, interiors, events, missions,
+weather, radio stations.
+
+Three things have to come WITH the pattern or it is not safe:
+
+- **A check that two files cannot claim the same name.** The chain's first-wins rule means a
+  duplicate does not throw, does not warn, and does not look wrong in a diff - one of the two simply
+  never runs again. `tools/typenames.mjs` and `tools/modelsplit.mjs` are what make the split safe to
+  parallelise, and without them it would be a trap wearing the costume of a refactor.
+- **A check that a new file is actually asked.** A file nobody calls looks finished and draws
+  nothing.
+- **A written standard** for whatever has to look or feel consistent across the files, because agents
+  given "make it better" with nothing written down return one house style each. `RENOVATION.md` is
+  that for the models.
+
+### The files that block a swarm today
+
+Measured by the same test: how many agents could work here at once without sharing a file?
+
+| file | lines | why it blocks | what would unblock it |
+|---|---|---|---|
+| `city/main.js` | 1,899 | input, the menu, the render loop, the screenshot, the HUD, pausing - unrelated concerns in one file, so ANY two UI jobs collide | split input, menus and the loop apart |
+| `city/third.js` | 1,393 | the ground shader, the lighting pass, the water, the swimmer, the chase camera and the on-foot camera. Two agents are sharing it right now by agreeing on line ranges, which works and should not have to | one file per renderer concern, same dispatch idea |
+| `city/models.js` | ~1,300 and falling | the else-if ladder still holds 138 models | the split, as each one is renovated out |
+| `city/game.js` | large | the game loop, damage, the arrest, spawning | split the systems out |
+
+`models.js` is the one that is being fixed, and it is the proof the pattern works: it went from one
+file to sixteen in an afternoon without a single big code move, because each model migrates when
+somebody renovates it.
+
+**The rule to apply from now on:** when a file crosses about 600 lines and holds more than one kind
+of thing, that is not a tidiness problem, it is a *throughput* problem - it is the number of agents
+who can work on that area at once, and the answer is one.
+
+---
+
 ## Keeping ten live
 
 Robert: *"in the future recycle and repurpose agents that arent working on anything. i want 10 agents
@@ -212,9 +263,9 @@ blocked on FILE OWNERSHIP, which means a finished agent is usually worth more th
 
 | next | needs | blocked by |
 |---|---|---|
-| split the tail of `prop()` in `models.js` into per-category files | nothing | the proportions agent and the ramp agent, who are both in `models.js` |
-| the model renovation itself, category by category | the split above | Robert approving the Importance list, and then the split |
-| skyscraper exterior windows | `models.js` | the same two |
+| ~~split `prop()` into per-category files~~ | - | **done** - sixteen files, `tools/modelsplit.mjs` guards them |
+| the renovation, one agent per category file | its own `models-*.js` + targeted cuts in `models.js` | nothing: this is the wide swarm |
+| split `main.js` and `third.js` by concern | both | the agents currently inside them |
 | pedestrians with somewhere to be | `living.js` | the interiors agent |
 
 **The model renovation is the big one and it is double-blocked** - on Robert's approval, and on

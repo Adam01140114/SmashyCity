@@ -25,10 +25,15 @@ ever gets to this model, and look at the answer in the game rather than guessing
 ([`models.html`](models.html), reachable from the pause menu) tells you how many of each there are
 and how big they are - a model that appears 1249 times is a model whose box count matters.
 
-**3. Colour stays vibrant and stays few.** Three to six colours per model. Pick them so the model
-reads from a distance as a silhouette and up close as parts. Never shade a face by hand - the Mesher
-already darkens a box's sides for you, which is why a flat-coloured box still reads as three
-dimensional.
+**3. Five to ten colours per model.** Vibrant, and enough of them that the parts read as different
+things rather than as one object with seams. Pick them so the model reads from a distance as a
+silhouette and up close as parts. Never shade a face by hand - the Mesher already darkens a box's
+sides for you, which is why a flat-coloured box still reads as three dimensional, and a hand-shaded
+one reads as dirty.
+
+Below five and a renovated model tends to come out as one colour with detail scratched into it;
+above ten it stops reading as one object. If a model genuinely wants more than ten - a market stall,
+a fairground - say so where you write it rather than quietly going over.
 
 **4. Nothing is perfectly flat, perfectly straight, or perfectly uniform.** This is Robert's standing
 rule and it applies to models as well as to ground. Two of the same building on one street must not

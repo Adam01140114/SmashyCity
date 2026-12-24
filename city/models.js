@@ -7,10 +7,22 @@ import {landmark} from './wilds.js'
 import {vergeModel} from './verge.js'
 import {railModel} from './rail.js'
 import {canalModel} from './canal.js'
-import {natureModel} from './models-nature.js'
-import {streetModel} from './models-street.js'
-import {buildingModel} from './models-buildings.js'
-import {propModel} from './models-props.js'
+import {treesModel} from './models-trees.js'
+import {rockModel} from './models-rock.js'
+import {plantingModel} from './models-planting.js'
+import {streetlightsModel} from './models-streetlights.js'
+import {signsModel} from './models-signs.js'
+import {streetfurnitureModel} from './models-streetfurniture.js'
+import {barriersModel} from './models-barriers.js'
+import {homesModel} from './models-homes.js'
+import {shopsModel} from './models-shops.js'
+import {towersModel} from './models-towers.js'
+import {industrialModel} from './models-industrial.js'
+import {spansModel} from './models-spans.js'
+import {pickupsModel} from './models-pickups.js'
+import {cargoModel} from './models-cargo.js'
+import {campModel} from './models-camp.js'
+import {sweetsModel} from './models-sweets.js'
 import {tulipsModel} from './tulips.js'
 import {lavaBankModel} from './lavabank.js'
 import {riversideModel} from './riverside.js'
@@ -538,11 +550,14 @@ export class Model{
      face(pos,door?.31:z,width-.23,door?2.87:2.31,.15,'#31526e')
      face(pos,z+.88,width-.46,1.2,.097,'#517d95',.104)
      face(pos,z-.12,width-.08,.15,.37,white)
-     if(shop&&door){
+     // The shop dressing below is all at absolute heights (1.08, 1.52, 2.61, 2.73 ...), because until
+     // now a shop only ever had one row. `!j` keeps it on the ground floor instead of redrawing the
+     // same handle and the same shelf of goods inside the first-floor windows.
+     if(shop&&door&&!j){
       face(pos,1.52,.09,1.52,.09,ink,.18)
       face(pos+.21,1.12,.065,.48,.1,'#f8d08a',.19)
       face(pos,2.61,width*.55,.22,.05,'#ffe1a0',.18)
-     }else if(shop){
+     }else if(shop&&!j){
       face(pos,1.08,width-.32,.1,.08,'#ab835e',.14)
       for(let n=-1;n<=1;n++){
        const k=(s+i+n+4)%4
@@ -556,8 +571,14 @@ export class Model{
    if(shop){
     const count=o.shop?[8,12,16][o.shop.trim]:14
     for(let n=0;n<count;n++)face((n-(count-1)/2)*span/count,3.36,span/count+.012,.56,1.32,n%2?white:accent,.58)
-    if(o.shop&&!side)this.text(hours(o),0,-l/2-.27,4.08,.34,ink,4.6)
-    face(0,4.37,span,.274,.21,accent)
+    // The awning and its sign band have to fit BETWEEN the storeys. The ground-floor windows end at
+    // 3.05 and the first floor's sill is at 3.34+.74 = 4.08, so the band gets the 1.03 m between them:
+    // the awning 3.36 to 3.92, the valance 3.87 to 4.08. It used to sit at 4.37, which was fine while
+    // every shop was one storey and became a sign painted across the bottom of the upstairs windows
+    // the moment one had two. On a one-storey shop or diner this only drops the band half a metre, so
+    // it reads as one piece with the awning it hangs from.
+    if(o.shop&&!side)this.text(hours(o),0,-l/2-.27,3.58,.34,ink,4.6)
+    face(0,3.87,span,.274,.21,accent)
    }
   }
   if(!this.c){
@@ -642,6 +663,10 @@ export function sails(m,o,a){
   for(let r=1.7;r<6.3;r+=1.15)m.poly('#c3b8a6',...P(r,.12),...P(r+.1,.12),...P(r+.1,1.1),...P(r,1.1))
  }
 }
+// The category files, in one list so adding another is one line. They are asked BEFORE the else-if
+// ladder at the end of this function, so a model that has moved out wins and the old branch below is
+// simply unreachable until somebody deletes it (tools/modelsplit.mjs insists nobody leaves one).
+const CATEGORY=[treesModel,rockModel,plantingModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel]
 export function prop(m,o){
  if(heights.prop(m,o))return
  if(streetProp(m,o))return
@@ -653,7 +678,7 @@ export function prop(m,o){
  // when you move it; a branch claimed in two places means one of them silently never draws again,
  // and tools/modelsplit.mjs is what checks none was left behind. (city/catalogue.js has the
  // categories; RENOVATION.md has what "more cubey" means before you change a shape.)
- if(natureModel(m,o)||streetModel(m,o)||buildingModel(m,o)||propModel(m,o))return
+ if(CATEGORY.some(f=>f(m,o)))return
  if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o)||vergeModel(m,o)||railModel(m,o)||canalModel(m,o)||tulipsModel(m,o)||lavaBankModel(m,o)||riversideModel(m,o)||iceFishingModel(m,o)||chocolateModel(m,o)||obsidianModel(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  if(o.stack||o.outcrop){

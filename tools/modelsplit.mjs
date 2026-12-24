@@ -33,13 +33,16 @@ const FILES=readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f))
  for(const f of FILES){
   const fn=read(f).match(/export function (\w+)\s*\(/)
   assert(fn,f+' exports no model function')
-  assert(models.includes(fn[1]+'(m,o)'),'city/models.js never calls '+fn[1]+'() from '+f
-   +'. The file would sit there looking renovated and nothing in the game would draw from it')
+  const list=models.match(/const CATEGORY=\[([^\]]*)\]/)
+  assert(list,'city/models.js no longer has the CATEGORY list - nothing says which category files '
+   +'the chain asks, so a file can be added and never drawn from')
+  assert(list[1].split(',').map(x=>x.trim()).includes(fn[1]),
+   'city/models.js never asks '+fn[1]+'() from '+f+'. The file would sit there looking renovated and '
+   +'nothing in the game would draw from it')
   assert(models.includes("from './"+f.replace(/\.js$/,'.js')+"'"),'models.js does not import '+f)
  }
- // and the chain call has to come BEFORE the tail, or the tail answers first and the category files
- // are dead code
- const call=models.indexOf('natureModel(m,o)')
+ // and the chain has to be asked BEFORE the tail, or the tail answers first and the files are dead
+ const call=models.indexOf('CATEGORY.some')
  const tail=models.indexOf("const {type:t,w,l,h,style:s}=o")
  assert(call>0&&tail>0&&call<tail,'the category files are asked AFTER the old ladder in prop(), so '
   +'every type still in the ladder wins and the new files never draw')
@@ -81,9 +84,48 @@ for(const f of FILES){
  assert(/catalogue\.js/.test(src),f+' does not say which category in city/catalogue.js it is')
 }
 
+// 5. THE PALETTE. Robert set it at five to ten colours per model: below five a renovated model comes
+//    out as one colour with detail scratched into it, above ten it stops reading as one object.
+//    Counted by actually BUILDING each model rather than by reading its source, because a colour in
+//    a list is not a colour on screen - a box with a zero width draws nothing, and a branch behind a
+//    condition that never fires is a palette that does not exist.
+{
+ class Shape{scale(){return this}translate(){return this}}
+ globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
+  Color:class{setStyle(){return this}convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
+ const {prop}=await import('../city/models.js')
+ const {World}=await import('../city/world.js')
+ // real placed items, so each model is built at the size and style the world actually gives it
+ const B=48,w=new World(413),eg=new Map()
+ for(let i=-20;i<=20&&eg.size<400;i+=2)for(let j=-20;j<=20;j+=2){
+  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
+  if(c)for(const o of c.items||[])if(o.type&&!eg.has(o.type))eg.set(o.type,{...o})
+ }
+ const rec=()=>{const m={ox:0,oy:0,oz:0,n:0,cols:new Set(),
+  box(x,y,z,bw,bl,bh,col){if(col&&bw>0&&bl>0){m.n++;m.cols.add(String(col).slice(0,7))}},
+  line(col){if(col)m.cols.add(String(col).slice(0,7))},poly(col){if(col)m.cols.add(String(col).slice(0,7))},
+  text(){},pose(){},tri(){},quad(){},cyl(){},geometry(){return null},texts:[]};return m}
+ const thin=[]
+ for(const f of FILES)for(const m2 of read(f).matchAll(/t===['"]([a-zA-Z]+)['"]/g)){
+  const t=m2[1],o=eg.get(t)
+  if(!o)continue                      // not placed in the swept area; nothing honest to measure
+  const r=rec();prop(r,{...o,x:0,y:0,z0:0,g:0,base:0})
+  assert(r.n>0,t+' is claimed by a category file and draws nothing at all')
+  thin.push([t,r.cols.size,r.n])
+  assert(r.cols.size>=5,t+' is renovated into a category file but uses only '+r.cols.size+' colour(s) '
+   +'across '+r.n+' boxes. Robert set the palette at five to ten: below five it reads as one colour '
+   +'with detail scratched into it (RENOVATION.md)')
+  assert(r.cols.size<=10,t+' uses '+r.cols.size+' colours. Above ten it stops reading as one object. '
+   +'If this model genuinely wants more - a market stall, a fairground - say so where you write it')
+ }
+ globalThis.__palette=thin
+}
+
 const moved=FILES.reduce((n,f)=>n+[...read(f).matchAll(/t===['"][a-zA-Z]+['"]/g)].length,0)
 const models=read('models.js')
 const left=new Set([...models.slice(models.indexOf("const {type:t,w,l,h,style:s}=o"))
  .matchAll(/t===['"]([a-zA-Z]+)['"]/g)].map(m=>m[1])).size
+const pal=globalThis.__palette||[]
 console.log('model split: '+FILES.length+' category files in the chain, '+moved+' model(s) moved out '
- +'so far, '+left+' still in the else-if ladder at the end of models.js - none claimed in two places')
+ +'so far, '+left+' still in the else-if ladder at the end of models.js - none claimed in two places'
+ +(pal.length?' · renovated so far: '+pal.map(([t,c,n])=>t+' '+n+' boxes/'+c+' colours').join(', '):''))
