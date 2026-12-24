@@ -1,0 +1,199 @@
+# Running the swarm
+
+**For me, the agent holding the conversation.** Robert asked for this after watching a session where
+I did five things one after another and then waited four minutes for a test suite: *"i want maximum
+efficiency we shouldnt just wait around for suites to pass"*, and *"swarm this with a bunch of agents
+so that you can finish everything ive asked you for"*.
+
+This is what I learned doing it. It is specific to this repository on purpose - generic advice about
+delegation is worth nothing here, and the two things that decide whether a swarm works on SmashyCity
+are both peculiar to it.
+
+---
+
+## The two facts everything else follows from
+
+**1. Every agent shares ONE checkout.** There are no worktrees available for this: the conversation's
+working directory is a different repository, so `isolation: worktree` would branch the wrong one. Six
+agents edit `/Users/platnm/Documents/SmashyCity` at the same time, live.
+
+**2. The suite is four minutes and it is serial.** `./tools/suite.sh` runs 134 checks. It is the only
+thing standing between a swarm and a broken game, and it cannot be run six times at once without the
+agents fighting each other for the machine.
+
+Everything below is a consequence of those two.
+
+---
+
+## Partition by FILE, and write the partition into every brief
+
+This is the whole job. A swarm on a shared checkout is safe exactly to the degree that no two agents
+touch the same file, and it is MY job to work that out before I spawn anybody - not theirs to
+discover.
+
+Every brief gets two lists, both explicit:
+
+- **YOUR FILES:** the ones this agent owns outright.
+- **DO NOT EDIT:** the ones other agents own *right now*, named individually. "Be careful" is not an
+  instruction; a list of filenames is.
+
+And the escape hatch, because a real fix sometimes crosses a line: *if your work genuinely needs a
+change in one of those, make it as small and targeted as possible, re-read the file immediately
+before editing, and say clearly in your report which one you touched and why.* That turns an
+invisible collision into a line in a report I can act on.
+
+**When two agents truly need one file, split it by REGION and say so in BOTH briefs.** `city/third.js`
+is 1,393 lines and holds the ground shader, the lighting pass, the water surface, the swimmer and the
+on-foot camera. The lighting agent got "roughly lines 210-400"; the water agent got "the water surface
+around 745-770 and the swimmer block around 980-1000"; each was told the other existed and told to
+make small targeted edits and **never rewrite the file wholesale**. Targeted string edits to different
+regions of one file merge cleanly. A whole-file rewrite by either one eats the other's work silently.
+
+### What cannot be swarmed, and what to do about it
+
+If one file holds all the work, the swarm is a queue wearing a costume. `city/models.js` is 1,434
+lines and draws most of the props in the game - so "renovate the models, one agent per category" is
+six agents editing one file, which is worse than doing it myself.
+
+**The prep work that enables a swarm IS the split.** Before fanning out on models, break the tail of
+`prop()` into per-category files that join the existing dispatch chain - and note that
+`tools/typenames.mjs` already guarantees no two of them can claim the same type name, which is
+exactly the safety net that makes the split safe to do in parallel afterwards.
+
+Count the disjoint file sets FIRST. That number is how many agents to spawn. Not ambition, not the
+length of the request.
+
+---
+
+## Never block on the suite
+
+The pattern that wastes the most wall clock is: change something, run the suite, wait, read it, change
+the next thing. Four minutes of nothing, repeatedly.
+
+- Start it with `run_in_background: true`. Do the next piece of work while it runs.
+- **Read it right before a commit, and only then.** That is the one moment its answer changes what I
+  do.
+- One suite run should cover several agents' work. Six things landing per run instead of one is most
+  of the speed-up, and it costs nothing in rigour: the suite does not care how many changes it is
+  looking at.
+- **Tell every agent NOT to run the full suite.** Give them the three or four checks that bear on
+  their own task instead. Six agents running a four-minute suite is twenty-four minutes of contention
+  and no more information than one run at the end.
+
+The same goes for anything slow: start it, go and do something else, come back when the result is
+load-bearing.
+
+---
+
+## One committer
+
+Agents do not commit, do not push, do not run git. They leave their work in the tree and report.
+
+That is not about trust, it is about the history being readable: six agents committing into one
+checkout produces a log nobody can follow and a bisect nobody can run. One committer means one
+coherent message per batch and one place where a conflict shows up.
+
+It also means **I am the one who looks at the diff.** Which matters because -
+
+---
+
+## An agent's report is a claim, not a result
+
+I cannot watch them work. What comes back is a summary written by the thing being summarised, and the
+house rule is already in `AGENTS.md`: *never claim a check you did not run.* It applies to me when I
+am relaying someone else's claim.
+
+Before I tell Robert something is done:
+
+- Read the diff for what it actually changed.
+- Run the check myself.
+- **Look at the thing in the game.** This is non-negotiable and it is where the real failures live -
+  the dust plume passed every numeric check it had while drawing a seven-metre cube in front of the
+  car, because every check measured it against itself.
+
+If an agent reports something surprising, treat it the way I would treat my own surprising result:
+check the instrument before believing it.
+
+---
+
+## What goes in a brief, because they start with nothing
+
+An agent gets the brief and nothing else. No conversation, no screenshots, no context. So:
+
+1. **Robert's own words, verbatim.** Not a paraphrase. *"the staitrs are fake and the elevator is
+   fake... these building dont even have real doors"* carries intent and priority that "improve
+   interiors" does not. Quote him and say which screenshot it came from.
+2. **Where the code is.** File and approximate line. Reading `AGENTS.md` and then hunting is twenty
+   minutes I can save with one sentence.
+3. **Measurements I already have.** I swept the world and measured every model's real placed size; the
+   proportions brief got that table. An agent re-deriving what I already know is the most common waste
+   in the whole arrangement.
+4. **The traps that would cost them a session.** The chunk mesh being built once. `looseGeo` building
+   props at the origin. Hashes needing `mix()`. The browser serving a cached page - that one cost me
+   two wrong diagnoses in a single afternoon, so it goes in every brief that involves the browser.
+5. **How to verify in the real game.** The server, the URL, `window.__dev` and its handles, the fact
+   that `go()` streams at radius 0 so you must re-stream after it. Without this they will "verify" by
+   reading the code back to themselves.
+6. **An order, with permission to stop.** *Do as much as you can do WELL; a smaller amount done
+   properly beats all of it done badly.* And: never leave the game broken.
+7. **What they own and what they must not touch.**
+8. **The quality bar: every new check must be mutation tested** - break the thing on purpose and
+   confirm the check fails. A check that cannot fail is worse than none, because it is a green light
+   with nothing behind it. This is the single rule that lets me accept work I did not watch.
+
+---
+
+## Write the standard before the swarm, not after
+
+Six agents told "make it more detailed" return six house styles, and the result reads as having been
+renovated by committee - which it will have been.
+
+So the standard goes in a file first, and the brief points at it. `RENOVATION.md` exists because of
+this: the clause in Robert's sentence that is easy to skim past is *"more cubey"*, and without writing
+that down somewhere every agent can read, at least one of them would have smoothed something.
+
+Anything that needs to look consistent across agents needs a written standard before they start. Art
+style, naming, the shape of a check, the voice of a comment.
+
+---
+
+## Serial chokepoints - know them, do not fight them
+
+- **The suite.** One at a time. See above.
+- **Publishing / the live site.** Replaces a folder wholesale. Never while another run is going.
+- **The dev server on 8080.** Shared. Restart only when I changed `dev-server.js` and nobody is
+  mid-run.
+- **Git.** One committer.
+- **Generated artifacts.** When two agents change sources, rebuild ONCE after both land, then audit
+  once. Not twice.
+
+---
+
+## When NOT to spawn
+
+An agent costs real tokens and returns a summary rather than the work. Do it myself when:
+
+- It is a handful of tool calls, or a lookup whose answer I already know where to find.
+- The work is one file that somebody else already owns.
+- I would have to write a brief longer than the fix.
+- It needs judgement I would only have to re-make when the report came back.
+
+And the test that catches the rest: **if I cannot write a clear brief, I do not understand the task
+well enough to hand it off.**
+
+---
+
+## The order of a swarm turn
+
+1. Read everything Robert asked for. Separate what is **gated on his approval** from what is not - the
+   model renovation waits on the Importance list; the bug list does not.
+2. Partition the ungated work by file. Count the disjoint sets.
+3. Write any standard the work needs to be consistent.
+4. Spawn, one brief per set, all in one message so they run at once.
+5. Work on something that conflicts with nobody while they run. Docs, the catalogue page, the next
+   brief. Never sit and wait.
+6. Collect reports. Read the diffs. Run the suite ONCE over all of it.
+7. Look at the result in the game.
+8. Commit once, with a message that says what each piece was and what the measurement showed.
+9. Tell Robert what landed, what did not, and what I did not get to - **plainly, including the parts
+   that did not work.**

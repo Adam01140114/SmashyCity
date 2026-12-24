@@ -1,0 +1,86 @@
+# Working on Smashy City
+
+**For every agent working on this repository.** Read this first. It is short on purpose: it says
+where everything is, what never to do, and what "done" means.
+
+Smashy City is a cubey, low-poly open-world driving game: plain JavaScript modules and three.js r128,
+no build step, no bundler. Open `index.html` and it runs. The goal Robert has set is "a cubey version
+of GTA 6" - a world detailed enough that you would spend thirty minutes driving around it with the
+police off and the HUD hidden, purely out of curiosity about what is round the next corner.
+
+---
+
+## Read, in this order
+
+1. **This file.**
+2. [`AUDIT.md`](AUDIT.md) - **the traps.** How to take an honest before/after, how to pin the world,
+   what a chunk mesh can and cannot do, and the incidents that each cost a session. Read it before
+   you believe a measurement.
+3. [`RENOVATION.md`](RENOVATION.md) - **before you change any model's shape.** The definition of
+   "more detailed, still cubey", and what done means for a single model.
+4. [`SWARM.md`](SWARM.md) - how several agents work here at once without overwriting each other.
+   Written for whoever is coordinating, but read the file-ownership part if you are one of several.
+5. [`PROGRESS-LOOP.md`](PROGRESS-LOOP.md) - what has been done and why, newest at the end. The
+   reasoning behind a decision is usually in here rather than in the code.
+
+---
+
+## Never
+
+- **Never claim a check you did not run**, or describe a result you did not see.
+- **Never write a rule for one thing.** Every fix is general.
+- **Never leave the game broken.** A piece of work that is half done must still run.
+- **Never trust two model functions with one name.** The model chain asks each in turn and the first
+  one to say yes wins, so a shared name means the other silently never draws again. `tools/typenames.mjs`
+  is the only thing that catches it.
+- **Never add a check that cannot fail.** Every new check is mutation tested: break the thing on
+  purpose and confirm the check goes red. A green light with nothing behind it is worse than no light.
+- **Never commit or push unless asked.** When several agents are working, ONE of them commits.
+
+---
+
+## Where things are
+
+| | |
+|---|---|
+| The game | `index.html`, modules under `city/` |
+| Every check | `tools/*.mjs`, all of them run by `./tools/suite.sh` (about four minutes) |
+| The model catalogue | `models.html` - every model in the game, rendered live, grouped and ranked. Reachable from the pause menu |
+| The model list itself | `city/catalogue.js`, held to the world by `tools/catalogue.mjs` |
+| A local server | `python3 -m http.server 5502` from the repo root |
+| Live | https://adam01140114.github.io/SmashyCity/ |
+
+### The dev handles
+
+Open `index.html?seed=413&dev=1` and click Play. Then `window.__dev` gives you
+`{g, city, prefs, third, go, at, face, clock, drive}`:
+
+- `__dev.g` is the game. `g.p` is the player's car (not `g.car`). `g.players[0]` is the player.
+- `__dev.go(x,y)` teleports - but it streams at radius 0, so call `g.world.stream(x,y,3)` afterwards.
+- `__dev.clock('night')` or `'noon'` pins the hour. Setting `g.hour` does not - the sky overwrites it.
+- `__dev.prefs.view=4` is the behind-the-car camera.
+- `?seed=413` pins the world. **Without it every reload is a different city**, and a before/after
+  compares two different places.
+
+---
+
+## Done means
+
+1. The change is made, and anything downstream of it still works.
+2. The checks that bear on it pass, and you ran them.
+3. **You looked at it in the game** - the real thing, in the state a player would meet it. Numbers
+   that agree can agree on the same mistake; the dust plume passed every check it had while drawing a
+   seven-metre cube in front of the car, because every check measured it against itself.
+4. Anything you learned the hard way is written into the docs, where the next agent will find it.
+5. You reported what you ran, what it found, and what you did not do.
+
+---
+
+## How Robert works
+
+- Requests are short and often several at once. Take the obvious reading, do it, say what you did.
+- He plays the game and sends screenshots. What he is looking at is the specification.
+- When something he found got past you, he will ask how you missed it. Answer plainly: what you
+  checked, what he saw, and where the two differ. Then close the gap for good - a fix, a check that
+  fails on the old build, and a note in `PROGRESS-LOOP.md`.
+- Explanations in plain English. He reads the result, not the code.
