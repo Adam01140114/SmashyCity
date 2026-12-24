@@ -57,10 +57,17 @@ function shade(col,k){
 // paint over the body in front of it; in 3D there is no canvas and the depth buffer sorts everything.
 const facing=(m,nx,ny)=>!m.c||nx*m.ax+ny*m.ay>0
 // a band of trim round a box - a string course, a parapet coping, a deck edge: thin strips on its
-// four sides, only the ones facing the camera in 2D
-const ring=(m,w,l,z,h,col,p=.06)=>{
+// four sides, only the ones facing the camera in 2D.
+//
+// cx, cy ARE THE BOX'S CENTRE, and they exist because leaving them out is a trap rather than a
+// convenience: every ring here used to be drawn at the origin, so ringing a part that stands
+// somewhere else on the plot - a tower over the entrance, a kiosk in a corner - silently drew the
+// band in mid-air above the middle of the building instead, metres from the thing it belonged to.
+// That is RENOVATION.md's "if you ring a box, ring the box", and the school's clock tower had it:
+// the cap ring sat 5 m from its own tower and nothing but tools/connected.mjs could see it.
+const ring=(m,w,l,z,h,col,p=.06,cx=0,cy=0)=>{
  for(const [nx,ny] of [[0,-1],[0,1],[-1,0],[1,0]])if(facing(m,nx,ny))
-  m.box(nx*(w/2+p/2),ny*(l/2+p/2),z,ny?w+2*p:p,nx?l+2*p:p,h,col)
+  m.box(cx+nx*(w/2+p/2),cy+ny*(l/2+p/2),z,ny?w+2*p:p,nx?l+2*p:p,h,col)
 }
 // parts drawn far to near, for the sloped shapes box() cannot order for us
 const sorted=(m,parts)=>{const sy=p=>p[0]*m.ax+p[1]*m.ay-p[2]*m.lift;parts.sort((a,b)=>sy(a.c)-sy(b.c));for(const p of parts)p.draw()}
@@ -117,7 +124,8 @@ export function venuesModel(m,o){
   const brick=pick(o,101,['#c26b4a','#b35f3f','#cb7452']),stone='#f3efe4',slate='#5d6675',dark='#39424f'
   const glass='#bfe2f0',frame='#26324a',door='#b8432f',face='#fffce9'
   const eaves=h-.34,fx=w*.5,fy=l*.5
-  B(0,0,-.3,w+.55,l+.55,.75,stone)                            // the plinth, stepping out at the ground
+  const over=.275                                             // how far the plinth overhangs the wall, each side
+  B(0,0,-.3,w+over*2,l+over*2,.75,stone)                      // the plinth, stepping out at the ground
   B(0,0,.45,w,l,eaves-.45,brick)                              // the body, two storeys to the eaves
   ring(m,w,l,h*.47,.26,stone,.08)                             // the string course between the floors
   ring(m,w,l,eaves,.34,dark,.14)                              // the eaves board, doubling as the gutter
@@ -133,9 +141,10 @@ export function venuesModel(m,o){
   const front=facing(m,0,-1)
   if(front)for(const d of [-1,1])B(d*(fx+.16),-fy+.9,.45,.3,.3,eaves-.45,dark)  // the downpipes
   // the clock tower over the entrance
-  const ty=-fy+2.0
-  B(0,ty,eaves-.5,4.4,4.0,4.6,brick)
-  ring(m,4.4,4.0,eaves+4.1,.34,stone,.12)
+  const ty=-fy+2.0, tw=4.4, tl=4.0, troof=eaves+4.1       // the tower, and the level of its roof
+  B(0,ty,eaves-.5,tw,tl,4.6,brick)
+  ring(m,tw,tl,troof,.34,stone,.12,0,ty)                  // the cornice, round the TOWER and not the building
+  B(0,ty,troof,tw,tl,.34,slate)                           // the lead roof inside it, which the spire stands on
   if(facing(m,0,-1)){
    for(let q=0;q<3;q++)B(0,ty-2.05,eaves+.5+q*.62,2.8,.14,.36,dark)    // the belfry louvres
    B(0,ty-2.02,eaves+2.42,2.7,.14,2.7,stone)                           // the dial surround
@@ -144,13 +153,17 @@ export function venuesModel(m,o){
    B(Math.sin(hr)*.34,ty-2.2,eaves+3.5,.18,.1,.86,frame)               // the hands
    B(.46+wob(o,117,.1),ty-2.2,eaves+3.52,.82,.1,.16,frame)
   }
-  for(let q=0;q<4;q++)B(0,ty,eaves+4.44+q*.6,3.6-q*.76,3.3-q*.7,.6,q%2?slate:dark)  // the stepped spire
-  B(0,ty,eaves+6.84,.34,.34,.9,stone);B(0,ty,eaves+7.74,.6,.6,.5,door)              // the finial
+  const sp=troof+.34                                                               // the top of that roof
+  for(let q=0;q<4;q++)B(0,ty,sp+q*.6,3.6-q*.76,3.3-q*.7,.6,q%2?slate:dark)         // the stepped spire
+  B(0,ty,sp+2.4,.34,.34,.9,stone);B(0,ty,sp+3.3,.6,.6,.5,door)                     // the finial
   if(front){                                                                        // the porch
    B(0,-fy-1.6,3.3,6.6,3.4,.34,slate)
    B(0,-fy-3.25,3.0,6.6,.24,.46,stone)
    for(const d of [-1,1])B(d*2.9,-fy-3.05,0,.38,.38,3.0,stone)
-   B(0,-fy-.9,0,5.6,.7,.36,stone);B(0,-fy-1.55,0,6.0,.7,.19,stone)                  // two steps up to it
+   // THE STEPS BUTT AGAINST THE PLINTH, off its own overhang. Pinned to -fy-.9 they stood 27 cm clear
+   // of it - the author had used the plinth's full step-out (.55) where the overhang per side is half
+   // that - so the two steps up to the front door were a separate object lying on the grass.
+   B(0,-fy-over-.35,0,5.6,.7,.36,stone);B(0,-fy-over-1.0,0,6.0,.7,.19,stone)         // two steps up to it
   }
   if(front){
    B(0,-fy-.12,.36,3.4,.24,2.6,frame)                                               // the door frame
@@ -556,7 +569,13 @@ export function venuesModel(m,o){
    B(wob(o,803+q,.12),wob(o,811+q,.12),z,w*f,l*f,sh,skin[(q+n)%3])
    if(q%2===0)ring(m,w*f,l*f,z+sh-.22,.24,mortar,.07)          // a mortar line on every other course
   }
-  const side=(n>>>5&1)?-1:1                                    // which way the grand stair runs
+  // WHICH WAY THE GRAND STAIR RUNS - and the doorway at the foot of it does NOT follow it. city/inside.js
+  // walks you in at the middle of the -y face of every enterable building in the game, and a pyramid is
+  // enterable (ENTER.pyramid = 'tomb'), so with the doorway on `side` half of every pyramid in the world
+  // had its only door on the face opposite the one the game opens. That is the same fault city/models-homes.js
+  // records at the top of its file - the painted door and the walkable door being different doors - and the
+  // same answer: the extras may move with the hash, the DOOR may not. tools/doorway.mjs fails on it.
+  const side=(n>>>5&1)?-1:1
   // EVERYTHING FROM HERE TO THE CAPSTONE IS ON ONE FACE, so it is wrapped in facing(). In 2D a stair
   // drawn on the far face is painted straight over the near face, and the doorway - drawn after all
   // eleven courses - came out as a dark hole two thirds of the way up the side nearest the camera.
@@ -575,14 +594,16 @@ export function venuesModel(m,o){
    const f=1-(q/22)*.82
    B(d*3.3,side*(l/2*f+.6),q*cap/22+cap/22,1.0,2.6,.95,q%4?s3:s2)
   }
-  if(front){
-   B(0,side*(l/2+.12),0,3.0,.3,3.4,door)                            // the doorway at the foot
-   B(0,side*(l/2+.22),3.4,4.2,.34,.7,lintel)                        // its lintel
-   for(const d of [-1,1])B(d*1.8,side*(l/2+.2),0,.6,.3,3.4,lintel)  // and the jambs
+  // THE DOORWAY IS ON -y WHICHEVER WAY THE STAIR RUNS, because that is where the game opens it. Its
+  // flanking plinths go with it, so the entrance still reads as one composition.
+  if(facing(m,0,-1)){
+   B(0,-(l/2+.12),0,3.0,.3,3.4,door)                                // the doorway at the foot
+   B(0,-(l/2+.22),3.4,4.2,.34,.7,lintel)                            // its lintel
+   for(const d of [-1,1])B(d*1.8,-(l/2+.2),0,.6,.3,3.4,lintel)      // and the jambs
    for(const d of [-1,1]){                                          // the flanking plinths, with their offerings
-    B(d*6.4,side*(l/2+1.6),0,2.2,2.2,1.5,s3)
-    B(d*6.4,side*(l/2+1.6),1.5,2.6,2.6,.4,lintel)
-    B(d*6.4,side*(l/2+1.6),1.9,1.1,1.1,1.4,sand)
+    B(d*6.4,-(l/2+1.6),0,2.2,2.2,1.5,s3)
+    B(d*6.4,-(l/2+1.6),1.5,2.6,2.6,.4,lintel)
+    B(d*6.4,-(l/2+1.6),1.9,1.1,1.1,1.4,sand)
    }
   }
   if(facing(m,0,-side))for(let q=0;q<5;q++)                         // blocks lying where they fell, round the back

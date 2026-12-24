@@ -7,6 +7,8 @@ import {mix} from './region.js'
 export const valley=(i,j)=>range.divide(i,j)||i>=9&&i<18&&j>=-3&&j<3
 const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)}
 const edge=(x,y)=>Math.min(x-432,864-x,144-Math.abs(y))
+// the gradient the valley mouth is allowed to lean at, and how far the hillsides take to form
+const LEAN=.18,SIDE=52
 export function bend(seed,x){
  if(x>864)return range.spine(seed,x)
  const t=(x-432)/432,n=mix(seed,31,7)
@@ -22,7 +24,27 @@ export function valleyHeight(seed,x,y,base){
  const wall=ease((Math.abs(dy)-17)/64)*(dy>0?1:.54)
  const bluff=24*ease((dy-24)/12)*ease((50-Math.abs(x-648))/30)
  const bed=road+wall*folds+bluff
- return base+(bed-base)*ease(d/52)
+ // HOW LONG THE VALLEY TAKES TO BECOME A VALLEY - along it and across it, which are not one number.
+ //
+ // This was a single ease over the nearest edge, 52 m whichever edge that happened to be. Across the
+ // valley 52 m is right: that edge is a hillside, and a hillside is meant to be steep. ALONG the
+ // valley that edge is its MOUTH, and the valley road drives straight in through it. A smoothstep's
+ // steepest gradient is 1.5 * drop / length, so once the geography overhaul's macro relief left
+ // 15-19 m of country standing outside the mouth, 52 m made that road 46% of grade - a wall, not a
+ // road. tools/earth.mjs caught it at 0.459 m per metre on seed 1, against its 0.35 limit, and 5 of
+ // 64 seeds were over.
+ //
+ // So the fade in through the WEST mouth follows the drop: it is a ramp at the same gradient however
+ // deep the valley has to cut, which is what GEOGRAPHY.md means by smoothing every transition
+ // between gradients. Never shorter than the old 52 m, so a shallow valley is exactly what it was.
+ //
+ // ONLY the west mouth. Lengthening the other two as well cost a measurement: the east end hands over
+ // to divideHeight at x=864, and terrain.js flattens the shared saddle there by pulling the base
+ // toward zero between x=812 and x=954 - a 17 m ramp of its own that the fully-formed valley has
+ // always covered. Fading the valley out earlier uncovered it, and the road went to 1.25 m per metre,
+ // three times worse than the fault being fixed. The sides are hillsides and are meant to be steep.
+ const run=Math.max(SIDE,1.5*Math.abs(bed-base)/LEAN)
+ return base+(bed-base)*ease(Math.min((x-432)/run,(864-x)/SIDE,(144-Math.abs(y))/SIDE))
 }
 export function valleySurface(seed,x,y){
  if(x>=864)return range.surface(seed,x,y)

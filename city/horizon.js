@@ -145,7 +145,16 @@ function skyline(seed){
  //   height     snow on anything high enough for the real ground to have snow on it, and the foot of
  //              every ridge washed out more than its top, which is what haze actually does
  const RINGS=[{r:660,lift:1.5,fade:.30},{r:830,lift:2.1,fade:.55},{r:950,lift:2.7,fade:.76}]
+ // What distance fades a ridge toward is THE AIR IN FRONT OF IT, and the air is a different colour
+ // at six in the morning than it is at noon. This used to be one fixed cold pale (.78,.85,.93), so at
+ // the golden hour the three rings washed out toward blue-white while the sky behind them went
+ // orange, and the far one read as a cut-out hung in front of the sunset rather than as country
+ // twenty minutes' drive away. The dome already mixes `haze` into its own bottom band (st.air.haze,
+ // from sky.js) - that is the colour of the horizon, so it is the colour a ridge standing on the
+ // horizon fades into. PALE stays as the floor under it: at midnight the haze is nearly black, and a
+ // ridge that faded all the way there would take the whole skyline with it.
  const PALE=[.78,.85,.93],SNOW=[.95,.97,1],STEP=6
+ const air=[PALE[0],PALE[1],PALE[2]]
  const rings=[]
  for(const spec of RINGS){
   // 144 segments: measured at 1.8 ms to rebuild both rings against 1.4 at 96, once every 140 m of
@@ -163,7 +172,10 @@ function skyline(seed){
  }
  group.userData.rings=rings.map(r=>r.mesh)
  const probe=new T.Color()
- group.userData.ridge=(cx,cy)=>{
+ // haze is the hour's horizon colour, linear RGB. It is blended with the old pale rather than used
+ // raw so that a ridge never goes darker than the sky it is drawn against.
+ group.userData.ridge=(cx,cy,haze)=>{
+  for(let q=0;q<3;q++)air[q]=haze?Math.max(PALE[q]*.22,PALE[q]*.3+haze[q]*.78):PALE[q]
   for(const {n,r,lift,fade,pos,col,tint} of rings){
    const tops=ridgeTops(seed,cx,cy,r,lift,n)
    // What country the ring is standing in, sampled every sixth segment and blended between samples.
@@ -189,7 +201,7 @@ function skyline(seed){
     for(let q=0;q<3;q++){
      const base=tint[s0*3+q]+(tint[s1*3+q]-tint[s0*3+q])*k
      const withSnow=base+(SNOW[q]-base)*snow
-     out[q]=withSnow*shade+(PALE[q]-withSnow*shade)*away
+     out[q]=withSnow*shade+(air[q]-withSnow*shade)*away
     }
     return out
    }
@@ -383,11 +395,16 @@ export class Horizon{
   // The ridge is the country round you, so it is redrawn when you have gone far enough for that to be
   // different country - 140 m, which at speed is every few seconds and costs a few hundred height()
   // calls (city/alpine.js's note on measuring: height() is about 4 us).
+  // ...and when the AIR has changed, because the distance fade now goes toward the hour's own haze
+  // rather than a fixed pale. A day in this game is about twenty minutes, so a threshold of .02 in
+  // linear colour fires a handful of times an hour against the hundreds of times driving does.
   {
-   const rx=cam.position.x,ry=-cam.position.z
-   if(!this.ridgeAt||Math.hypot(rx-this.ridgeAt[0],ry-this.ridgeAt[1])>140){
+   const rx=cam.position.x,ry=-cam.position.z,h=this.airHaze
+   const drift=h&&this.ridgeAir?Math.abs(h[0]-this.ridgeAir[0])+Math.abs(h[1]-this.ridgeAir[1])+Math.abs(h[2]-this.ridgeAir[2]):1
+   if(!this.ridgeAt||Math.hypot(rx-this.ridgeAt[0],ry-this.ridgeAt[1])>140||drift>.02){
     this.ridgeAt=[rx,ry]
-    this.sky.userData.ridge?.(rx,ry)
+    if(h)this.ridgeAir=[h[0],h[1],h[2]]
+    this.sky.userData.ridge?.(rx,ry,h)
    }
   }
   this.sky.visible=this.lots.visible=this.land.visible=true
@@ -400,7 +417,14 @@ export class Horizon{
   this.aloft=flying(world?.at(cx,cy)?.zone,this.hour??13)
   const I=Math.floor(cx/48),J=Math.floor(cy/48)
   const look=cam.getWorldDirection(this.look)
-  let count=0
+  // A BUDGET ON NEW CELLS, the same way this.ground() budgets new land tiles. Driving brings about
+  // twenty-five new cells into the 25x25 window per chunk crossing, so 32 never throttles a drive;
+  // a teleport or a seed change asks for all 625 at once, and each one now takes a terrain sample
+  // per proxy rather than one for the whole chunk (see proxies()). Without this that is a single
+  // frame doing six hundred chunks' worth of height() - the one shape of cost this change could
+  // have introduced, and it is cheaper to cap it than to argue about how fast height() is on a
+  // machine running a swarm.
+  let count=0,fresh=0
   for(let i=I-12;i<=I+12;i++)for(let j=J-12;j<=J+12;j++){
    const x=i*48+24,y=j*48+24,dist=Math.hypot(x-cx,y-cy)
    // Out as far as the coarse land goes (distance.js FAR), not 60 m short of it - trees and buildings
@@ -438,8 +462,9 @@ export class Horizon{
     continue
    }
    if(!this.cells.has(id)){
+    if(fresh>=32)continue
     if(this.cells.size>2200)this.cells.clear()
-    this.cells.set(id,proxies(seed,i,j))
+    this.cells.set(id,proxies(seed,i,j));fresh++
    }
    for(const [u,v,z,w,l,h,tint] of this.cells.get(id)){
     if(count>=6400)break
@@ -455,6 +480,9 @@ export class Horizon{
   if(this.lots.instanceColor)this.lots.instanceColor.needsUpdate=true
  }
  render(gl,cam,seed,chunks,st={},world){
+  // The air BEFORE the ridge is rebuilt, not after: prepare() is what decides whether to rebuild it,
+  // and it fades the ridge toward this colour.
+  this.airHaze=st.air.haze
   this.prepare(seed,cam,chunks,world)
   const n=st.night||0,u=this.sky.children[0].material.uniforms
   const {gold,cover,haze,sunHeight}=st.air
@@ -538,8 +566,14 @@ export class Horizon{
 }
 function proxies(seed,i,j){
  const zoneName=zone(seed,i,j),n=mix(seed,i,j),lots=[]
- const x=i*48+24,y=j*48+24,z=height(seed,x,y)
- const box=(u,v,w,l,h,tint)=>lots.push([x+u,y+v,z,w,l,h,color(tint)])
+ const x=i*48+24,y=j*48+24
+ // EVERY PROXY STANDS ON ITS OWN GROUND, not on the middle of its chunk. One height for a whole
+ // 48 m cell is free while the land is a table; on a hillside it is a tower sunk to its third floor
+ // or a tree hanging in the air. Measured on seed 413 over 29,768 proxies: mean error 2.65 m, 13%
+ // of them more than 5 m out, 4.3% more than 10 m, worst 122.8 m - and every one of those is in the
+ // part of the view this update exists to make worth looking at. A chunk's proxies are built once
+ // and cached (this.cells), so the cost is ~10 extra height() calls per chunk that comes into view.
+ const box=(u,v,w,l,h,tint)=>lots.push([x+u,y+v,height(seed,x+u,y+v),w,l,h,color(tint)])
  if(zoneName==='Downtown'&&landmark(seed,i,j,zoneName)==='skyscraper'){box(0,0,22,22,50,0x566c86);box(0,0,15,15,58,0x617f99);box(0,0,2,2,66,0x394963)}
  else if(['Downtown','Freight yards','Sunset Strip','Old town'].includes(zoneName)){
   for(const u of [-8,8])for(const v of [-8,8])box(u,v,12,12,zoneName==='Downtown'?11:6,0x988e88)

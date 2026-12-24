@@ -4,15 +4,19 @@
 // the streets round its edge stay; the ones that would cross the runway are gone.
 //
 // world.js makes it an 'Airport' zone and asks here for its chunk's things (airportIn), what's underfoot
-// (aptRoad) and which edges are streets; roads.js paints the runway (paintOver: L.runway).
-import {B,mod} from './world.js'
+// (aptRoad) and which edges are streets; roads.js paints the runway (paintOver: L.runway);
+// terrain.js asks aptGround() for the earthworks the whole field is cut and filled into.
+import {B,mod,zone} from './world.js'
 // the airport's area holding chunk (i, j) (zone 'Airport' is decided in world.js): its corner and its pavements
 export function airport(i,j){
  const ai=Math.floor(i/3),aj=Math.floor(j/3),x0=ai*3*B,y0=aj*3*B
  return {x0,y0,ai,aj,
   // (world coordinates) runway, taxiway, the apron, the access road
   lines:[{pts:[[x0+10,y0+80],[x0+134,y0+80]],w:16,runway:true},{pts:[[x0+16,y0+62],[x0+128,y0+62]],w:7},{pts:[[x0+16,y0+62],[x0+16,y0+80]],w:7},{pts:[[x0+128,y0+62],[x0+128,y0+80]],w:7},
-   {pts:[[x0+26,y0+30],[x0+70,y0+30]],w:24,apron:true},{pts:[[x0+48,y0+42],[x0+48,y0+62]],w:7},{pts:[[x0+96,y0+3],[x0+96,y0+24],[x0+70,y0+30]],w:7}]}
+   {pts:[[x0+26,y0+30],[x0+70,y0+30]],w:24,apron:true},{pts:[[x0+48,y0+42],[x0+48,y0+62]],w:7},{pts:[[x0+96,y0+3],[x0+96,y0+24],[x0+70,y0+30]],w:7,road:true}]}
+  // (`road` marks the access road rather than a movement surface: it joins the public street at
+  //  whatever height the street is, so it is allowed a road's gradient and not a runway's. The
+  //  grading and tools/flatbydecision.mjs both read this instead of guessing from the line's length.)
 }
 // which of chunk (i, j)'s edges are still streets: the area's outside ones
 export function aptStreets(i,j){
@@ -23,6 +27,329 @@ export function aptStreets(i,j){
 export function aptRoad(i,j,u,v){
  const s=aptStreets(i,j)
  return v<6.6&&s.includes('s')||v>41.4&&s.includes('n')||u<6.6&&s.includes('w')||u>41.4&&s.includes('e')
+}
+// ---------------------------------------------------------------------------------------------------
+// THE EARTHWORKS. Flat, because somebody decided it would be - which is the whole of GEOGRAPHY.md's
+// "Flat is allowed when it is a decision" applied to the largest deliberately flat thing in any
+// landscape.
+//
+// WHAT WAS WRONG. The runway was a painted stripe. `airport()` hands roads.js a 124 m line and roads.js
+// paints it on whatever the height field happens to be doing there, and once the rest of the world
+// gained real elevation the height field started doing a great deal. Measured over the 124 m of strip,
+// seed 413: 25 of 27 airfields fell more than 2.5 m end to end, the median 14.2 m and the worst 35.6 m
+// - a 29% average gradient. Seed 4242: 13 of 14, worst 41.5 m. A runway on rolling ground is a crash.
+//
+// WHAT AN AIRFIELD IS. It is not a flat platform dropped on the landscape; it is a piece of landscape
+// that had a great deal of earth moved to make it flat, and the moving of it SHOWS. So:
+//
+//   formation   a PLANE, not a level sheet. Real runways are allowed a gradient (ICAO Annex 14: 1.25%
+//               average along, up to 1.5% transverse), so the plane is least-squares fitted to the
+//               natural ground across the whole field and then its gradients are clamped to those
+//               figures. Fitting first means the earth moved is the least that will do the job; the
+//               clamp is what stops the "plane" simply being the hillside again.
+//   dev         formation minus natural: fill where positive, cut where negative. Soft-capped (tanh)
+//               so the worst sites get most of the correction and none of them get a vertical wall.
+//   the batter  the cut face or the embankment that carries the formation back down to the land, 1 in
+//               BATTER, so a 1 m earthwork tapers out in 4 m and a 10 m one in 28. It scales with the
+//               earthwork, which is the ONLY honest way to answer "how far does the flattening reach":
+//               as far as the slope needs and not a metre further.
+//   the crown   the pavement's own cross-fall, off each centreline. A graded plane IS a plane, and
+//               nothing in this world is allowed to be one (tools/notflat.mjs). A runway sheds water
+//               off its centreline at about 1.5% in real life, so this costs nothing and is true.
+//
+// LOCAL, AND MEASURED. The brief's prohibition is that one flat construction requirement must not
+// propagate across a district. The flat part is the field's own pavement and the graded grass between
+// the strips - nothing outside the capsules in PAD below is ever levelled. Past the pavement the
+// ground is a SLOPE, not a flat, and it is back to the untouched height field within the batter.
+// tools/flatbydecision.mjs measures both halves: that the strips are level, and how far from them the
+// levelling reaches.
+//
+// NOTHING HERE IS A HARD-CODED HEIGHT - every number comes out of the ground query terrain.js hands
+// in, which is how this keeps working while the height field under it is being rewritten, and it is
+// handed `base` rather than calling the height field itself so it cannot recurse into its own caller
+// (the arrangement rail.js and breakwater.js already use).
+export const FIELD={
+ grade:.0125,     // the most the formation may fall along the runway, ICAO's average limit
+ cross:.015,      // ...and across it
+ cap:14,          // the most earth the field will move, up or down, in metres (soft)
+ batter:2.8,      // the cut face and the embankment, 1 in this
+ toe:2.2,         // the shoulder outside the pavement even where there is no earth to hold up
+ crown:.075,      // the pavement's cross-fall at the centreline, metres
+ fit:9,           // the plane is fitted on a fit x fit grid over the field
+ // THE LAKEBED. The zone these replace is called 'Dry lake', and that is not decoration: a playa is
+ // a basin, and desert airfields are built on playas BECAUSE a lakebed is already the flattest ground
+ // for miles. So the field does not fight the hillside with a platform - it sits in a shallow basin,
+ // and the basin is a landform rather than a construction flat. The rim is a SLOPE and it carries
+ // most of the height difference; the platform inside it then has very little earth left to move.
+ //
+ // IT DOES REACH PAST THE AREA, and that is not a loophole - it is the arithmetic. A 124 m runway in
+ // a 144 m area leaves 10 m at each end and the city's own road is in that 10 m, so there is no bowl
+ // contained in the area that has anywhere to put its rim. The bowl is 272 m across: full over the
+ // field, nothing 60 m past the area's edge, drawn to zero weight AND zero slope there (a smoothstep
+ // ends flat) so it cannot step into the district next door.
+ //
+ // What reaches past the area is a SLOPE, not a flat, and that is the distinction the brief's "one
+ // flat construction requirement must never propagate across a district" is actually about. The rim
+ // of a lakebed is a hillside in the country round it. tools/flatbydecision.mjs part 2 proves it:
+ // 40 m patches of ground past the earthworks still wander off a plane like ordinary terrain, and it
+ // goes red if they stop doing so.
+ pull:.94,         // how much of the height difference the basin takes out over the field itself
+ floor:72,        // the basin's middle, metres from the field's centre - the field fills its area,
+                  // so the middle has to cover the whole of it or the runway's ends sit on the rim
+ rim:136,         // ...and where it has faded to nothing, with zero slope (a smoothstep ends flat).
+                  // That is 60 m past the area's own edge: the BOWL is the airfield's district, and
+                  // its rim is a hillside in the district next door, which is what the rim of a
+                  // lakebed is. Nothing out there is levelled - the rim is a slope - and
+                  // tools/flatbydecision.mjs measures the ground past it to prove the flat stopped.
+ bed:.055,        // the cracked playa's own roll, metres - a lakebed is not a billiard table either
+ // THE ROOM. A perimeter road runs along all four edges of the area and the player drives those, so
+ // the earthworks are not allowed to put a step in one. The deviation at any point is capped by the
+ // room between that point and the nearest perimeter road, at the same batter - so the cut face
+ // always has somewhere to land. This is a hard geometric guarantee rather than a tuned number, and
+ // tools/flatbydecision.mjs measures the result on the roads themselves.
+ road:7.4,        // the perimeter road's half width plus its shoulder
+}
+const BEDW=[37,41,23]   // the playa's wavelengths, metres
+const sstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+const soft=(d,L)=>L*Math.tanh(d/L)
+// The graded footprint, as capsules (a segment and a half-width) in area-local metres. Taken from the
+// same lines airport() hands roads.js, widened to the shoulder the pavement is built on, plus the pads
+// the buildings and the fuel farm stand on. Derived rather than written out, so a change to the
+// layout moves the earthworks with it instead of leaving them behind.
+function padsOf(A){
+ const out=[]
+ for(const L of A.lines)for(let k=1;k<L.pts.length;k++)
+  out.push([L.pts[k-1][0],L.pts[k-1][1],L.pts[k][0],L.pts[k][1],L.w/2+(L.runway?6:4)])
+ // the terminal forecourt, the hangar standings, the fuel bund - airportIn puts these here
+ out.push([A.x0+36,A.y0+12.5,A.x0+60,A.y0+12.5,12])
+ out.push([A.x0+112,A.y0+16,A.x0+112,A.y0+34,12])
+ out.push([A.x0+126,A.y0+20,A.x0+126,A.y0+34,6])
+ return out
+}
+// how far outside the graded footprint a point is (0 on it), and how far from the nearest centreline
+function padAt(pads,x,y){
+ let d=1/0,c=1/0
+ for(const [ax,ay,bx,by,r] of pads){
+  const ux=bx-ax,uy=by-ay,L2=ux*ux+uy*uy
+  const t=L2?Math.min(1,Math.max(0,((x-ax)*ux+(y-ay)*uy)/L2)):0
+  const e=Math.hypot(x-ax-t*ux,y-ay-t*uy)
+  if(e-r<d)d=e-r
+  if(e<c)c=e
+ }
+ return [Math.max(0,d),c]
+}
+// Which airfield, if any, reaches this chunk. An area is an airfield when its middle chunk is one -
+// world.js decides that per 3 x 3 area, so the middle chunk is the area's own answer even where the
+// bay's column has taken one of the outer chunks back (9 of seed 413's 27 areas are mixed like that).
+const fields=new Map
+function fieldOf(seed,ai,aj){
+ const k=seed+':'+ai+','+aj
+ let v=fields.get(k)
+ if(v!==undefined)return v
+ // ALL NINE CHUNKS, and the reason cost a measurement. An area's middle chunk being an airfield is
+ // not the same as the area BEING one: the hand-authored districts round the origin (city/hills.js and
+ // the rest) take whole columns of chunks back, and 8 of seed 413's 19 airfields have at least one
+ // chunk that belongs to somebody else. world.js does not call airportIn() for those chunks, so there
+ // is no pavement on them - and city/terrain.js height() returns through the foreign district's own
+ // relief function long before it gets here, so grading the rest of the area put a 3.7 m STEP down
+ // the chunk boundary at x = -624 on seed 413, measured on the perimeter road as a 160% gradient.
+ //
+ // An airfield needs its whole site. Where it has not got one it is already a part-built airfield -
+ // the runway paint stops at the district boundary too - and it is left on natural ground rather than
+ // graded into a seam. See the report: fixing those properly means either world.js not siting an
+ // airfield in a part-taken area, or the field being laid out to its real extent, and both of those
+ // are outside this file.
+ let all=true
+ for(let a=0;a<3&&all;a++)for(let b=0;b<3;b++)if(zone(seed,ai*3+a,aj*3+b)!=='Airport'){all=false;break}
+ v=all?airport(ai*3,aj*3):null
+ if(v){
+  v.pads=padsOf(v);v.cx=v.x0+72;v.cy=v.y0+72
+  // the pavement's bounding box, radii included, so a point far outside it can skip padAt() entirely.
+  // height() asks for this 169 times per chunk plus once per physics query, and padAt walks ten
+  // capsules: worth one rectangle test.
+  let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0
+  for(const [ax,ay,bx,by,r] of v.pads){
+   x0=Math.min(x0,ax-r,bx-r);x1=Math.max(x1,ax+r,bx+r)
+   y0=Math.min(y0,ay-r,by-r);y1=Math.max(y1,ay+r,by+r)
+  }
+  v.bb=[x0,y0,x1,y1]
+ }
+ if(fields.size>20000)fields.clear()
+ fields.set(k,v)
+ return v
+}
+// THE BASIN REACHES PAST THE AREA, so a point has to be able to see the airfield next door or the
+// bowl would be cut off flat at the boundary and a cut-off bowl is a step. The eight areas round this
+// one are enough: the rim never reaches further than one of them. Nearest centre wins, measured the
+// square way the areas are laid out - the tie line between two ADJACENT airfields is the only place
+// this is arbitrary, and there both bowls are pulling toward much the same level anyway.
+// A STRING KEY ON THE HOT PATH COSTS EVERYBODY. This is asked 169 times per chunk plus once per
+// physics query, EVERYWHERE in the world - not only near an airfield - so the lookup that says "no
+// airfield here" has to be nearly free. Measured, 200k ground() calls in ordinary city 1,000 m from
+// any airfield: `seed+':'+ai+','+aj` into one Map cost 28% on top of the whole height field, all of
+// it building and hashing a string. A per-seed Map on a packed integer key, plus a one-entry memo
+// for the area asked about last (consecutive samples are almost always in the same chunk), takes it
+// to the noise. The pack is exact rather than a hash: a hash collision here would hand a chunk some
+// other airfield's earthworks.
+const byseed=new Map
+let lastSeed=NaN,lastAi=NaN,lastAj=NaN,lastVal=null
+export function aptField(seed,ci,cj){
+ const ai=Math.floor(ci/3),aj=Math.floor(cj/3)
+ if(seed===lastSeed&&ai===lastAi&&aj===lastAj)return lastVal
+ let m=byseed.get(seed)
+ if(!m){if(byseed.size>8)byseed.clear();byseed.set(seed,m=new Map)}
+ const k=(ai+524288)*1048576+(aj+524288)
+ let v=m.get(k)
+ if(v===undefined){
+  v=[]
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const F=fieldOf(seed,ai+a,aj+b);if(F)v.push(F)}
+  if(!v.length)v=null
+  if(m.size>20000)m.clear()
+  m.set(k,v)
+ }
+ lastSeed=seed;lastAi=ai;lastAj=aj;lastVal=v
+ return v
+}
+const planes=new Map
+function planeOf(seed,A,base){
+ const k=seed+':'+A.ai+','+A.aj
+ let p=planes.get(k)
+ if(p)return p
+ const n=FIELD.fit,cx=A.x0+72,cy=A.y0+72
+ let sw=0,sx=0,sy=0,sz=0,sxx=0,sxy=0,syy=0,sxz=0,syz=0
+ for(let a=0;a<=n;a++)for(let b=0;b<=n;b++){
+  const x=A.x0+4+b*136/n,y=A.y0+4+a*136/n
+  const [d]=padAt(A.pads,x,y)
+  const wgt=1-sstep(0,10,d)                   // the fit is of the PAVEMENT, not of the whole area
+  if(wgt<=0)continue
+  const u=x-cx,v=y-cy,z=base(seed,x,y)
+  sw+=wgt;sx+=wgt*u;sy+=wgt*v;sz+=wgt*z
+  sxx+=wgt*u*u;sxy+=wgt*u*v;syy+=wgt*v*v;sxz+=wgt*u*z;syz+=wgt*v*z
+ }
+ let gx=0,gy=0,z0=sw?sz/sw:0
+ if(sw>3){
+  // the normal equations about the weighted mean, so the constant and the gradients separate
+  const mx=sx/sw,my=sy/sw
+  const axx=sxx-sw*mx*mx,axy=sxy-sw*mx*my,ayy=syy-sw*my*my
+  const bx=sxz-sw*mx*(sz/sw),by=syz-sw*my*(sz/sw)
+  const det=axx*ayy-axy*axy
+  if(Math.abs(det)>1e-6){gx=(bx*ayy-by*axy)/det;gy=(by*axx-bx*axy)/det}
+  // AN AIRFIELD'S GRADIENTS, not the hillside's. The runway runs along x, so x gets the longitudinal
+  // limit and y the transverse one.
+  gx=Math.max(-FIELD.grade,Math.min(FIELD.grade,gx))
+  gy=Math.max(-FIELD.cross,Math.min(FIELD.cross,gy))
+  // ...and with the gradients clamped the old constant no longer balances the earth moved, so take
+  // the mean of what the clamped plane leaves behind. Cut and fill come out even.
+  let s=0,c=0
+  for(let a=0;a<=n;a++)for(let b=0;b<=n;b++){
+   const x=A.x0+4+b*136/n,y=A.y0+4+a*136/n
+   const [d]=padAt(A.pads,x,y)
+   const wgt=1-sstep(0,10,d)
+   if(wgt<=0)continue
+   s+=wgt*(base(seed,x,y)-gx*(x-cx)-gy*(y-cy));c+=wgt
+  }
+  z0=s/c
+ }
+ p={cx,cy,z0,gx,gy}
+ if(planes.size>400)planes.clear()
+ planes.set(k,p)
+ return p
+}
+// Is (x, y) on an airfield's graded pavement, and if not how far outside it - or null where there is
+// no airfield in reach. Exported so city/flats.js can answer "is this flat on purpose" without a
+// second idea of where the pavement is.
+export function aptPad(seed,x,y){
+ const list=aptField(seed,Math.floor(x/B),Math.floor(y/B))
+ if(!list)return null
+ let best=null
+ for(const F of list){
+  const [d]=padAt(F.pads,x,y)
+  if(best==null||d<best)best=d
+ }
+ return best
+}
+// THE GROUND, with the airfield cut into it. `h` is what the terrain would otherwise have returned and
+// `base` is its own natural height, handed in so nothing here recurses into the field it is called
+// from. Every term is a smoothstep or a tanh and none of them is a branch on position: game.js
+// launches a car when the ground's rate of climb drops by more than a metre a second in a frame, so a
+// boolean anywhere in here is a step in the ground and a step is a ramp.
+// HOW MUCH OF THE LAST aptGround() WAS THE BASIN RATHER THAN THE PLATFORM. The bowl is a LANDFORM -
+// city/flats.js says so in as many words, "a playa is a basin, and a basin is a LANDFORM, not a
+// construction flat" - and the platform's cut and fill is an earthwork. city/hydrology.js's
+// still-water hold has to be able to tell them apart, the same way GEOGRAPHY.md says it has to tell a
+// mountain from an embankment, and it could not: handed the bowl as if it were fill, it read an
+// airfield holding the land 3.9 m up to a lakeshore as made-up ground on a beach and took the lot off
+// over the six metres its own 0.6 m height window spans - a 71% drop between two road samples 2 m
+// apart at 1152,574 on seed 413 (tools/geography.mjs). One slot, the same hand-over terrain.js's
+// formedAt uses and for the same reason: this is the only place that has the number.
+let bSeed=NaN,bX=NaN,bY=NaN,bV=0
+const basin=(seed,x,y,v)=>{bSeed=seed;bX=x;bY=y;bV=v}
+// (0 where no airfield reaches, which is nearly all of the world - there the hold's reference is
+//  exactly the natural ground it has always been handed.)
+export const aptBasinAt=(seed,x,y)=>(seed===bSeed&&x===bX&&y===bY)?bV:0
+// `lay` is city/terrain.js's shore mask at this point, 0 at the water's edge and 1 clear of it. THE
+// BASIN IS A LANDFORM AND A LANDFORM COMES DOWN TO THE WATER: under() multiplies everything it builds -
+// the macro landform included - by that mask, and this is applied after it, so without the gate the bowl
+// held the land at the field's own level right up to a lakeshore. The PAVEMENT is not gated, and that is
+// the distinction: a runway has to be level (city/flats.js, 'airfield-pavement'), so the platform below
+// simply has more of the difference left to make up - capped, as it always was, by `room`.
+export function aptGround(seed,x,y,h,base,lay=1){
+ const list=aptField(seed,Math.floor(x/B),Math.floor(y/B))
+ if(!list){basin(seed,x,y,0);return h}
+ // 1. THE BASIN, and every field whose bowl reaches here contributes to it. Two adjacent airfields
+ //    used to be resolved by taking the nearer one, and that put a seam down the line where they
+ //    changed over: 176% gradients on the perimeter roads, measured. A seam is not a cosmetic fault -
+ //    game.js launches a car when the ground's rate of climb drops by a metre a second in a frame, so
+ //    a change of SLOPE is as bad as a step. So the bowls are unioned the way rail.js unions its
+ //    reaches, 1-(1-a)(1-b), which has no kink anywhere, and the level they pull toward is their
+ //    weighted average.
+ //
+ //    The radius is a rounded square, |u|^8+|v|^8, and not max(|u|,|v|): the square metric creases
+ //    along the area's diagonals and the crease is the same slope discontinuity. The eighth power is
+ //    smooth everywhere, fits the square area it is shaped to, and costs two pow calls.
+ let keep=1,tz=0,tw=0,near=null,nd=1/0,nc=0
+ const far=FIELD.toe+FIELD.batter*FIELD.cap
+ for(const F of list){
+  const u=x-F.cx,v=y-F.cy
+  const q=(Math.abs(u)**8+Math.abs(v)**8)**.125
+  if(q>=FIELD.rim)continue
+  const P=planeOf(seed,F,base)
+  const bw=FIELD.pull*(1-sstep(FIELD.floor,FIELD.rim,q))*lay
+  keep*=1-bw;tz+=bw*(P.z0+P.gx*u+P.gy*v);tw+=bw
+  // the batter never reaches further than this past the pavement, so outside the box by that much
+  // the field has no say in the surface and only its bowl matters
+  if(x>F.bb[0]-far&&x<F.bb[2]+far&&y>F.bb[1]-far&&y<F.bb[3]+far){
+   const [d,c]=padAt(F.pads,x,y)
+   if(d<nd){nd=d;nc=c;near=F}
+  }else if(!near){near=F}
+ }
+ if(!near){basin(seed,x,y,0);return h}
+ const W=1-keep
+ // the playa's own surface: long, low, and never on the pavement, because the pavement is written
+ // over the top of it below. A lakebed cracks and settles; it is not a plane either.
+ const ph=(seed&255)*.0245
+ const roll=FIELD.bed*(Math.sin(x/BEDW[0]+ph)*Math.cos(y/BEDW[1]-ph)+.6*Math.sin((x+y)/BEDW[2]-ph))
+ const lake=tw>1e-9?h+(tz/tw-h)*W+roll*W:h
+ basin(seed,x,y,lake-h)   // the landform, handed over before the platform goes on it (see above)
+ // 2. THE PLATFORM: what is left of the difference between the formation and the lakebed, after the
+ //    basin has taken nearly all of it. Soft-capped so no site gets a vertical wall, and capped again
+ //    by the room there is before the perimeter road - the cut face has to land somewhere and it may
+ //    not land on a street the city drives on.
+ const P=planeOf(seed,near,base)
+ const u=x-near.cx,v=y-near.cy
+ const plane=P.z0+P.gx*u+P.gy*v
+ const room=Math.max(0,72-(Math.abs(u)**8+Math.abs(v)**8)**.125-FIELD.road)/FIELD.batter
+ // soft(d,L) is L*tanh(d/L), and at L=0 AND d=0 that is 0*tanh(NaN) = NaN - a NaN in the height
+ // field is a hole in the world, not a wrong height. room reaches zero on every airfield (it is zero
+ // everywhere within 7.4 m of a perimeter road), so this is one unlucky floating-point equality away
+ // rather than hypothetical.
+ const L=Math.min(FIELD.cap,room)
+ const dev=L>0?soft(plane-lake,L):0
+ const f=1-sstep(0,FIELD.toe+FIELD.batter*Math.abs(dev),nd)
+ if(!f)return lake
+ // 3. THE CROWN. A graded plane is still a plane and nothing here is allowed to be one, so the
+ //    pavement sheds off its own centreline at about 1.5%, exactly as a road does.
+ return lake+(dev+FIELD.crown*(1-Math.min(1,nc/8)**2))*f
 }
 // the chunk's part of it: its pavements (an overlay - roads.js), the buildings, the planes
 export function airportIn(i,j,b,add){
@@ -57,8 +384,29 @@ export function airportIn(i,j,b,add){
  // Nothing goes near the runway. The strip runs along A.y0+80 with its lights at +-8.6, so the
  // whole band from y0+66 to y0+94 is left clear, and so are the chunk-edge roads that aptRoad()
  // owns - a container parked across either would be a wall you hit at speed.
- const fuel=[[124,25],[124,30],[130,25]]
- for(const [u,v] of fuel)put('tank',A.x0+u,A.y0+v)
+ // FUEL TANKS, AND THE NAME THAT WAS ALREADY TAKEN.
+ //
+ // These three were placed as type 'tank'. 'tank' is the MILITARY tank - physics.js lists it in
+ // PROP_VEHICLES, so game.js parkTick() deletes the scenery and parks a drivable tank where it
+ // stood. The airport therefore had three army tanks on its apron and no fuel installation at all,
+ // and nothing said so: tools/typenames.mjs guards the MODEL chain, and only one model function
+ // claims 'tank', so the clash was invisible to it. Two unrelated things sharing a name is the fault
+ // AGENTS.md warns about; PROP_VEHICLES is simply a second place a name can be claimed.
+ //
+ // So the fuel farm has its own name. The items are pushed straight onto the block rather than going
+ // through add(), because add() reads world.js's `sizes` table and a bulk tank is nothing like the
+ // sizes any existing type carries (city/garage.js builds its decks the same way).
+ //
+ // Laid out as a real fuel farm is: a row of vertical bulk tanks on one bund, hard against the
+ // hangars' end of the field and 46 to 60 m clear of the runway centreline, where the bowsers that
+ // serve the apron can reach them without crossing the strip.
+ let nt=0
+ for(const v of [20,27,34]){
+  const px=A.x0+126,py=A.y0+v
+  if(!at(px,py))continue
+  b.items.push({id:(i+','+j)+'/fuel'+(nt++),owner:i+','+j,type:'fueltank',x:px,y:py,
+   w:4.6,l:4.6,h:7.2,mat:'metal',block:true,style:nt})
+ }
  // Drums by the hangar doors, where the ground crew would leave them.
  for(let k=0;k<6;k++)put('barrel',A.x0+104+(k%3)*1.5,A.y0+(k<3?28:22)+Math.floor(k/3)*1.4)
  // Freight waiting to be loaded: containers along the back of the apron, squared up in a row

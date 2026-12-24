@@ -63,9 +63,30 @@ for(const [z,n] of counts)assert(n<SEEDS.length,'"'+z+'" is on the way out of EV
 const tries=Math.max(...runs.map(r=>r.p.tries))
 assert(tries<=10,'the search tried '+tries+' places before settling - each one streams a chunk, so a '
  +'search that long is a pause before the game appears')
+// THE WALL CLOCK IS NOT A MEASUREMENT ON A MACHINE LIKE THIS ONE. The comment above already says so,
+// and then this assertion used to ignore it and bound raw milliseconds anyway - with the message
+// "something is looping rather than searching", which is a diagnosis, and on this repo it was the
+// WRONG one. Measured while it was failing: startSpot settled in 1 or 2 tries out of 90 on all three
+// seeds. It was not looping. Each single probe had become expensive, which is the opposite problem
+// and is fixed somewhere else entirely. A check that names a cause had better be right about it,
+// because everybody downstream believes it: that message sent two agents looking for a loop.
+//
+// So: divide by a fixed arithmetic loop timed in the same process, the way tools/perf.mjs does. The
+// ratio is dimensionless, this process's share of the CPU cancels, and the budget means the same
+// thing on an idle Mac and on one carrying a swarm. (It does not cancel memory pressure - nothing
+// cheap does - so the bound is deliberately loose. The sharp bound is `tries`, above.)
+let spin=0
+const probe0=Date.now()
+for(let i=0;i<4e6;i++)spin+=Math.sqrt(i%97)
+const probe=Math.max(1,Date.now()-probe0)
+if(spin<0)throw new Error('unreachable')
 const worst=Math.max(...runs.map(r=>r.ms))
-assert(worst<4000,'finding the start took '+worst+' ms even allowing for a loaded machine - something '
- +'is looping rather than searching')
+const units=worst/probe
+assert(units<180,'finding the start cost '+units.toFixed(0)+' units of CPU (budget 180; '+worst
+ +' ms against a '+probe+' ms arithmetic probe). The search itself is fine - it settled in '+tries
+ +' tries - so this is the cost of ONE probe, not the number of them. Each probe streams a chunk, so '
+ +'look at what generating a chunk now costs: tools/perf.mjs --cheap, and PERFORMANCE.md has the '
+ +'baseline.')
 
 // 5. A fresh start must land somewhere ALIVE, not merely somewhere new.
 //

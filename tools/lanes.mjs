@@ -72,7 +72,7 @@ for(const med of [0,MEDIAN]){
  assert(L[0]-CAR/2>med+.1,'a car in the inner lane crosses the middle of the road')
 }
 
-// --- 3. the divider: occasional, planted, blocking, and open at the junctions ----------------------
+// --- 3. the divider: occasional, planted, DRIVEN THROUGH, and open at the junctions ---------------
 {
  let roads=0,divided=0
  for(let i=-30;i<30;i++)for(let j=-30;j<30;j++){roads++;if(median(413,i,j,true))divided++}
@@ -91,8 +91,15 @@ for(const med of [0,MEDIAN]){
   const b=generate(413,i,j)
   if(b.median)painted++
   for(const [bit,vertical] of [[8,true],[1,false]]){      // this chunk's own west and south edges
-   const beds=b.items.filter(o=>o.id?.includes('/med')&&Math.abs((vertical?o.x-b.x:o.y-b.y))<2)
-    .filter(o=>vertical?Math.abs(o.x-b.x)<2:Math.abs(o.y-b.y)<2)
+   // WHICH EDGE A BED BELONGS TO, asked as "which edge is it nearer" rather than "is it within 2 m
+   // of this one". The 2 m band is what this used to be, and it was wrong for the same reason a
+   // chunk's square is the wrong way to claim an effect (AUDIT.md): where the street lattice bends a
+   // road, project() carries the beds along with it - measured across 40x40 chunks of seed 413, up
+   // to 5.12 m off the chunk's nominal edge. The band silently DROPPED the bowed middle of a run and
+   // then reported the beds it had dropped as a 12.27 m hole in the divider, on a run that is a
+   // perfect 2.3 m pitch end to end. A false hole, in a check whose whole job is to find real ones.
+   // Nearness is exact here and needs no number: the two runs are 48 m apart and the worst bow is 5.
+   const beds=b.items.filter(o=>o.id?.includes('/med')&&(Math.abs(o.x-b.x)<Math.abs(o.y-b.y))===vertical)
    if(!(b.median&bit)){assert(!beds.length,'chunk '+i+','+j+' planted a divider on a road that has none');continue}
    if(!beds.length){unplanted.push(i+','+j);continue}
    planted++
@@ -106,7 +113,15 @@ for(const med of [0,MEDIAN]){
    const ends=[project(413,b.x,b.y),project(413,b.x+(vertical?0:48),b.y+(vertical?48:0))]
    for(const [jx,jy] of ends)
     nearestJunction=Math.min(nearestJunction,...sorted.map(o=>Math.hypot(o.x-jx,o.y-jy)))
-   for(const o of beds)assert(o.block&&o.mat==='stone','a divider bed does not block: '+o.type+'/'+o.mat)
+   // YOU DRIVE THROUGH A DIVIDER. This asserted the exact opposite until Robert asked for bushes you
+   // can drive through - the specification changed, the check was not wrong - and the assertion is
+   // worth keeping pointed the other way, because `block` is what decides whether game.js resolves a
+   // contact against an item at all. Set it and going through a bush is a crash again: speed gone,
+   // the car shoved sideways, the camera shaken. Nothing in a screenshot would tell you which of
+   // those you were looking at, because a car that has just been stopped by a bush and a car that
+   // has just driven through one are the same picture one frame later.
+   for(const o of beds)assert(!o.block&&o.mat==='leaves',
+    'a divider bed blocks the road: '+o.type+' mat '+o.mat+', block '+o.block)
   }
  }
  assert(planted>40,'only '+planted+' stretches of divider were planted in 32x32 chunks')

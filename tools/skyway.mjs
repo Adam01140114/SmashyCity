@@ -18,9 +18,15 @@ for(let seed=1;seed<=64;seed++){
    assert.equal(o.a0,skyHeight(seed,last))
    last+=o.l
    assert.equal(o.a1,skyHeight(seed,last))
-   for(const lane of [-5,5]){
+   // A CAR IN EITHER LANE IS ON THE DECK, NOT IN THE HILL. deckFloor answers "no deck" when the deck's
+   // surface is at or below the ground, so this one line is what catches a buried carriageway - and it
+   // caught one: with the deck's height read at a single point on its centre line, the uphill half of
+   // the ramp feet came out under the ground once the overhaul gave the land 20% of cross slope
+   // (18 lane samples over 64 seeds, up to 0.53 m under). The lanes are o.w/3 out so they follow the
+   // deck's width instead of pinning a number to it; do not move them inwards to get a green run.
+   for(const lane of [-o.w/3,o.w/3]){
     const x=o.x+lane,y=o.y,G=ground(seed,x,y),z=(o.a0+o.a1)/2-G
-    assert.equal(deckFloor(b.items,{x,y,z},G)[1],o)
+    assert.equal(deckFloor(b.items,{x,y,z},G)[1],o,'a car in the '+(lane<0?'left':'right')+' lane of '+o.id+' is not on it')
    }
   }
   for(const y of [j*48+2.73,j*48+45.27]){

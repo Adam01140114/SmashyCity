@@ -1,7 +1,8 @@
 import {windowGoods,openAt} from './shops.js'
 import {logical} from './alignment.js'
 import {mix,tutorial} from './region.js'
-import {bldg} from './world.js'
+import {bldg,biomeAt} from './world.js'
+import {ground as groundAt} from './terrain.js'
 
 // Reuse empty building pads only after the road builder has cleared its right of way.
 // Preserve every unrelated item's id so saved world changes still apply.
@@ -68,8 +69,11 @@ export function architecture(m,o,b){
    B(k*w*.36,l*.5+.22,.3,.42,.42,h-.5,'#bb5935')
    B(k*w*.36,l*.5+.22,.35,.48,.48,.66,'#ffbf37')
   }
-  B(0,l*.5+.44,3.83,w*.78,1,.22,iron)
-  for(let i=0;i<6;i++)B(0,l*.5+.22,.3+i*.57,w*.69,.18,.48,'#71808b')
+  // the lintel over the shutter, and the shutter itself - both off `h` rather than off the 7.2 m
+  // depot this was written against, so a shorter shed does not get a lintel through its own eaves
+  const lint=Math.min(3.83,h-2.1)
+  B(0,l*.5+.44,lint,w*.78,1,.22,iron)
+  for(let i=0;i<6&&.3+i*.57<lint;i++)B(0,l*.5+.22,.3+i*.57,w*.69,.18,.48,'#71808b')
   return
  }
  if(o.type==='house'){
@@ -81,8 +85,13 @@ export function architecture(m,o,b){
   }
   return
  }
+ // ONE BALCONY PER STOREY THE BUILDING ACTUALLY HAS. Written as a flat two, an office short enough
+ // to have one hangs its second balcony in the air above its own roof - the same shape of mistake as
+ // the barn's hoist beam (RENOVATION.md), and offices are 11, 14.3 and 17.7 m tall today only
+ // because nothing has yet placed a short one.
  for(let level=1;level<=2;level++){
   const z=level*3.34+.4
+  if(z+1.9>h)break
   B(0,l/2+.67,z,w*.78,1.48,.17,iron)
   B(0,l/2+1.36,z+1.14,w*.78,.1,.1,cream)
   for(let j=-3;j<=3;j++)B(j*w*.127,l/2+1.36,z,.09,.1,1.19,iron)
@@ -94,9 +103,12 @@ export function architecture(m,o,b){
    B(-w/2-.73,2,z+3.32,1.38,1.11,.16,iron)
   }
  }
+ // The roof planters, kept ON the roof: at a flat x of +-4 with a length of 7 they hang half a
+ // metre out over the parapet of an 8.47 m office, which is most of the offices in the world.
+ const px=Math.min(4,w/2-1.05),pl=Math.min(7,l-1.4)
  for(const k of [-1,1]){
-  B(k*4,0,h+.24,1.45,7,.42,'#795c47')
-  for(let i=-1;i<=1;i++)B(k*4,i*2.2,h+.65,1.42,2,.76+.4*((i+s+2)%2),i?'#478856':'#84af45')
+  B(k*px,0,h+.24,1.45,pl,.42,'#795c47')
+  for(let i=-1;i<=1;i++)B(k*px,i*pl*.31,h+.65,1.42,pl*.29,.76+.4*((i+s+2)%2),i?'#478856':'#84af45')
  }
 }
 export function furnishing(m,o){
@@ -214,9 +226,320 @@ export function exitBlocked(cars,a,node,dx,dy,seed){
  })
 }
 
+// ---------------------------------------------------------------------------------------------
+// GROUNDWORKS: WHAT A BUILDING STANDS ON WHEN THE GROUND UNDER IT IS NOT LEVEL (GEOGRAPHY.md s12)
+//
+// A building is never tilted to match a slope - a house on a hillside has to look like a house
+// somebody chose to build on a hillside, not like one that fell over. So the building stays upright
+// and the LAND is made up to meet it, which is what real foundations, plinths, stepped footings,
+// quoined corners, retaining walls and terraced approaches are for. This draws them. (The doorstep
+// itself is NOT here: city/inside.js builds that as a real walkable deck, because you stand on it.)
+//
+// WHERE THE BUILDING ACTUALLY IS, and why nothing here re-derives it. city/third.js stands anything
+// solid and wide on its HIGHEST corner and fills the gap below with one box of '#9b9486' - a plain
+// grey slab, up to eight metres of it under a barn on a hillside, which is the single ugliest thing
+// in a hilly district. Rather than copy third.js's rule for which items get that treatment (two
+// copies of one rule is one refactor away from lying - AUDIT.md), this reads the answer: `m.oz` is
+// the height third.js has just put the model's underside at, whatever decided it. Everything below
+// is measured down from there to the real ground, so it is correct whichever way that rule changes,
+// and correct for the items the rule skips as well.
+//
+// TWO GROUNDS, NOT ONE. `o.h`/`o.z0` are heights above the ground under the item's own middle; the
+// ground under the foundation's far corner is a different number, and it is the one that decides how
+// much masonry is showing. Every height here comes from a ground() sample at the point it is drawn
+// at, never from the item's middle.
+//
+// COLOURS: five per kit - two course tones that alternate, a coping cream, a dressed-stone quoin and
+// a dark for the airbricks and the handrails. Which kit a building gets is its biome and its zone,
+// so a Downtown block is dressed stone, Old town is brick, the yards are concrete, the desert is
+// sandstone and Gingerbread town is biscuit. Which of the two course tones starts the wall, how deep
+// each course stands and where the airbricks fall come off mix() of the POSITION, so no two
+// foundations on one street are the same wall twice.
+const WORKS={
+ stone:{face:['#b9ae99','#a79c88'],cap:'#ded4be',quoin:'#cdc2ab',dark:'#6c6454'},
+ brick:{face:['#9d6049','#87523f'],cap:'#e3d6bb',quoin:'#b2775b',dark:'#5b382b'},
+ concrete:{face:['#bcbbb3','#a8a79f'],cap:'#d6d5cd',quoin:'#c8c7be',dark:'#6a6963'},
+ sand:{face:['#d8bf90','#c6aa7b'],cap:'#eedcb5',quoin:'#e0c99c',dark:'#876d44'},
+ volcanic:{face:['#6b6872','#5b5861'],cap:'#9a95a0',quoin:'#7c7984',dark:'#38363e'},
+ snow:{face:['#9ea7b1','#8c959f'],cap:'#eef3f7',quoin:'#b3bbc3',dark:'#5a626b'},
+ timber:{face:['#8a6243','#74513a'],cap:'#a8794f',quoin:'#9a6c48',dark:'#483325'},
+ biscuit:{face:['#d9a765','#c68f52'],cap:'#fff0d6',quoin:'#eec38a',dark:'#8a5a30'},
+}
+// Natural rock gets a pedestal of subsoil rather than a course of masonry: a boulder standing on a
+// dressed plinth is the same joke as a house lying on its side. (See pedestal(), below.)
+const ROCK=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop',
+ 'hillPot','lavacrust','icerock','rubble'])
+// Things with no groundworks at all, each for its own reason: it floats (barge), it is a deck or a
+// surface rather than a building (ramp, dock, deck, strip, vista, helipad), it is held up in the air
+// by something else (guard, pier, gantry, pylon, roofdoor, troof, arch, crail), it is a vehicle, it
+// is indoors, or city/hills.js already builds its terrace (terrace, villa).
+//
+// AND THE ONE RULE THAT COVERS THE WHOLE LIST, worth stating because leaving a type off it cost a
+// session: A FOUNDATION DRESSES THE GAP UNDER SOMETHING THAT IS DRAWN. An item whose own model
+// draws nothing - a collision box that stands in for geometry another item draws - has no underside
+// to dress, so a foundation under it is a wall holding up thin air. `col` is exactly that (models.js:
+// "a pier's column, for collisions only: the pier draws it") and was the one member of the family
+// missing here: a roundabout's island is two crossed `col` boxes 9.6 x 5.4 m, and when the block
+// planner put a roundabout on sloping ground in Pine forest they came back with 23 boxes of masonry
+// courses, quoins and coping reaching 5.93 m from the junction's centre - past the island's own
+// 5.72 m kerb ring, standing proud of the tarmac, with no collision on any of it.
+// tools/groundworks.mjs section 5 now holds the rule itself rather than this list: any type whose
+// prop() draws nothing of its own must come back with no groundworks.
+const NOWORKS=new Set(['ramp','dock','helipad','strip','deck','footbridge','railtrack','rail','vista',
+ 'vehicle','curbCar','coin','repair','tank','barge','boat','guard','pier','gantry','pylon','roofdoor',
+ 'troof','tportal','arch','crail','terrace','villa','ifurn','iwall','idoor','iglow','span','mooring',
+ 'col'])
+function worksKit(b,seed,type,n){
+ const z=b.zone||'',bio=biomeAt(seed,b.i,b.j)
+ if(bio==='snow')return WORKS.snow
+ if(bio==='desert')return n%5?WORKS.sand:WORKS.stone
+ if(bio==='volcano')return WORKS.volcanic
+ if(bio==='candy')return WORKS.biscuit
+ if(bio==='medieval')return n%4?WORKS.stone:WORKS.timber
+ if(bio==='military')return WORKS.concrete
+ if(z==='Old town'||z==='Gingerbread town')return n%3?WORKS.brick:WORKS.stone
+ if(z==='Freight yards'||type==='depot'||type==='container'||type==='hangar'||type==='crane'||type==='scaffold')return WORKS.concrete
+ if(['barn','farmhouse','lodge','cabin','hut','windmill','farmstall'].includes(type))return n%3?WORKS.stone:WORKS.timber
+ return n%4?WORKS.stone:WORKS.concrete
+}
+// THE LOWEST GROUND ROUND A FOOTPRINT, walked rather than sampled at the corners.
+//
+// Four corners is not enough and this is the fifth time that has been true in this repository
+// (AUDIT.md, "the sampling bug, for the third and fourth time"): the drawn ground is a mesh of 4 m
+// triangles, so a dip between two corners is lower than either of them, and a foundation laid to
+// the corners leaves daylight under the middle of a wall. tools/groundworks.mjs found 521 of 3280
+// rocks doing exactly that, the worst by 0.91 m, on an eight-point rim. So the rim is WALKED at
+// about a metre and a half - fine enough to land inside every triangle of the mesh - and taken a
+// little outboard, because the foundation stands proud of the wall and the land keeps falling.
+function lowRim(G,o,out){
+ const a=o.w/2+out,c=o.l/2+out
+ // 1.2 m between samples, which lands inside every triangle of the 4 m ground mesh: the minimum
+ // along a straight edge of a piecewise-linear surface is at a sample or at a mesh vertex, and at
+ // this spacing the worst a vertex can be missed by is about 12 cm on the steepest ground here -
+ // comfortably inside the 30 cm the footings are dug in by. (Spacing it at 1.5 m and digging in
+ // half a metre passed the same tests, but the half metre was doing the work: the mutation that
+ // reverts this to the four corners then stays GREEN, which is a check with nothing behind it.)
+ const nx=Math.max(2,Math.min(8,Math.ceil(o.w/1.2))),ny=Math.max(2,Math.min(8,Math.ceil(o.l/1.2)))
+ let lo=Infinity
+ for(let k=0;k<=nx;k++){const x=o.x-a+2*a*k/nx;lo=Math.min(lo,G(x,o.y-c),G(x,o.y+c))}
+ for(let k=0;k<=ny;k++){const y=o.y-c+2*c*k/ny;lo=Math.min(lo,G(o.x-a,y),G(o.x+a,y))}
+ return lo
+}
+// one box standing against a face of the building: `s` along the face, `d` out from it
+const faceBox=(m,nx,ny,off,s,len,d,z,h,col)=>{
+ if(nx)m.box(nx*(off+d/2),s,z,d,len,h,col)
+ else m.box(s,ny*(off+d/2),z,len,d,h,col)
+}
+// A NATURAL ROCK STANDING PROUD OF THE HILL - the earth under it, not more rock.
+//
+// The first version of this drew the pedestal in the foundation kit's own masonry colours, and in
+// the game that put a pale grey block halfway up a terracotta mesa: a boulder's colours are the
+// model's (city/models-rock.js) and a plinth that tries to join in and misses is worse than the
+// grey slab it replaced. Keeping a second copy of that file's palettes here is the "two lists of
+// the same numbers" trap (AUDIT.md), and there are a dozen rock zones now with more arriving.
+//
+// So the pedestal is not rock at all. It is the SUBSOIL the rock is bedded in - a cut bank, dark
+// and desaturated, which is what the ground under anything looks like whatever colour the thing on
+// top of it is, and which therefore never fights a palette it cannot see. It is kept inside the
+// rock's own footprint for the same reason: a silhouette that grows at the bottom in a colour the
+// rock does not have reads as a box someone left there.
+const SUBSOIL=['#6b6257','#5b534a','#7a7064','#4e473f']
+function pedestal(m,o,G,base,n,drop){
+ const B=m.box.bind(m)
+ // THE TOP TIER HAS TO REACH THE ROCK, and that is the half this got wrong first time. Spacing the
+ // tiers by drop/tiers and giving each a height of drop/tiers left a four-centimetre gap under a
+ // 25 m pedestal - the "a part pinned to a constant on a thing whose shape varies" trap in
+ // RENOVATION.md, and a gap that size is invisible in any screenshot. Each tier is written as a
+ // span from its own floor to the NEXT tier's floor plus an overlap, so the last one ends above the
+ // rock's underside by construction, whatever `tiers` comes out as.
+ // TWO TIERS AT LEAST, even on a 30 cm step. One box of one colour under a rock is a kerb, not a
+ // bank; two tones with a line between them read as the ground going down in layers, which is what
+ // a cut bank is, and it costs one box.
+ const tiers=Math.max(2,Math.min(7,Math.round(drop/1.6)))
+ for(let k=0;k<tiers;k++){
+  const z0=-drop-.3+drop*k/tiers, z1=-drop-.3+drop*(k+1)/tiers+.62
+  const t=k/tiers                                   // 0 at the bottom, 1 just under the rock
+  const keep=.96+(1-t)*.1                           // a touch wider at the foot, never past the rock
+  const jx=(((n>>>(k*3+1))&7)/7-.5)*o.w*.14, jy=(((n>>>(k*3+5))&7)/7-.5)*o.l*.14
+  B(jx,jy,z0,o.w*keep,o.l*keep,z1-z0,SUBSOIL[(k+(n>>>2&3))%4])
+ }
+ // blocks that have come off it, lying on the ground round the foot
+ for(let k=0;k<4;k++){
+  // kept tight to the foot: nothing drawn in a chunk mesh has collision, so a block out in the
+  // grass is a rock you walk through (tools/groundworks.mjs holds everything here to the footprint)
+  const ang=(((n>>>(k*4))&15)/16)*Math.PI*2,r=(o.w+o.l)*.2
+  const x=Math.cos(ang)*r,y=Math.sin(ang)*r,g=G(o.x+x,o.y+y)
+  if(base-g<.5)continue
+  B(x,y,g-base-.2,.62+((n>>>(k*2))&3)*.2,.58+((n>>>(k*2+7))&3)*.2,.5+((n>>>(k+9))&3)*.22,SUBSOIL[(k+1)%4])
+ }
+}
+// THE TERRACED APPROACH TO THE DOOR - and the half of it that is NOT mine.
+//
+// city/inside.js builds the doorstep itself: `stoopItem` puts a real walkable deck between the
+// ground in front of a building and its own threshold, with the treads, nosings and cheeks drawn by
+// city/models-spans.js. That flight is a thing you STAND ON, so it has to be a world item, and it
+// is theirs. In as many words, from that file: the stoop is capped at four metres deep, because
+// "what a 4 m difference really wants is a terraced approach with retaining walls, which
+// city/civic.js owns, not a longer staircase."
+//
+// This is that terraced approach. A flight of steps laid straight onto a hillside is a plank on a
+// slope; what makes it read as built is the ground being HELD BACK either side of it. So: a
+// retaining wall down each flank of the flight, stepping with the real ground, with its own coping,
+// and a kerb across the foot where the flight meets the grass.
+//
+// IT READS THE STOOP ITEM RATHER THAN WORKING THE FLIGHT OUT AGAIN. Two expressions for one
+// staircase in two files is the pair that quietly stops agreeing (AUDIT.md, the jump gates), and
+// this one would stop agreeing silently: walls a metre from the flight they are supposed to flank
+// look like a wall and a flight that happen to be near each other.
+//
+// IT WORKS BOTH WAYS UP. Where the street is cut into a hillside the door is BELOW the ground in
+// front of it and the stoop goes down; then the wall holds back the bank ABOVE the deck instead,
+// which is an areaway, and is what a sunken entrance actually looks like.
+function approach(m,o,b,G,K,n){
+ const st=b.items&&b.items.find(q=>q.stoop&&q.id===o.id+'/stoop')
+ if(!st)return 0
+ const rise=Math.abs(st.a1-st.a0)
+ // ANYTHING SMALLER THAN THIS IS ALREADY DRESSED. models-spans.js gives every stoop a cheek wall
+ // with its own capping, every other tread, and on a kerb's worth of climb that is the whole of
+ // what a doorstep needs - walls added beside it there read as two sets of walls round one flight,
+ // which is what the first pass of this looked like in the game. inside.js calls a climb over 2.4 m
+ // `tall` and says that is the one the terraced approach is for; 1.8 is where the flight starts to
+ // stand clear of the ground enough for the bank beside it to want holding back.
+ if(rise<1.8)return 0
+ const half=st.w/2+.16,segs=Math.max(2,Math.min(6,Math.round(st.l/.8)))
+ let drawn=0
+ const slice=st.l/segs
+ for(let k=0;k<segs;k++){
+  const t=(k+.5)/segs                                 // 0 at the outer edge, 1 at the threshold
+  // THE TOP SLICE RUNS INTO THE BUILDING. Laid as equal slices of the flight, the last one stops
+  // half a slice short of the wall and the whole pair of walls is a separate object standing near
+  // the building - which is what tools/groundworks.mjs found on four depots, with the right box
+  // count, the right colours and nothing to see in a screenshot. The last slice is lengthened past
+  // the threshold so it meets the foundation courses on that face.
+  const last=k===segs-1, len=slice+(last?.59:.04)
+  const wy=st.y-st.l/2+st.l*t+(last?.275:0)           // world y of this slice of the flight
+  const deck=st.a0+(st.a1-st.a0)*t
+  for(const d of [-1,1]){
+   const wx=st.x+d*half, g=G(wx,wy)
+   const z0=Math.min(g,deck)-.3, z1=Math.max(g,deck)+.14
+   if(z1-z0<.55)continue                              // the ground is already level with the deck
+   m.box(wx-o.x,wy-o.y,z0-m.oz,.3,len,z1-z0,K.face[(k+(n>>>7&1))%2])
+   m.box(wx-o.x,wy-o.y,z1-m.oz,.38,len,.14,K.cap)
+   drawn++
+  }
+ }
+ // the kerb across the foot of the flight, where it lands on the ground. Only when there are walls
+ // for it to tie together - on its own it is one box out in the grass, which is a floating piece.
+ if(!drawn)return 0
+ const fy=st.y-st.l/2, fg=G(st.x,fy-.3)
+ m.box(st.x-o.x,fy-.16-o.y,fg-m.oz-.3,st.w+.9,.36,Math.max(.34,st.a0-fg+.34),K.quoin)
+ return drawn
+}
+export function groundworks(m,o,b,seed){
+ const type=o.type
+ if(o.inner||o.gone||!o.block||NOWORKS.has(type))return 0
+ const a=o.w/2,c=o.l/2
+ if(o.w*o.l<6)return 0
+ const G=(x,y)=>groundAt(seed,x,y)
+ const base=m.oz
+ const drop=base-lowRim(G,o,.3)
+ if(drop<.2)return 0                   // level enough that the model's own plinth is the whole story
+ const n=mix(seed,Math.round(o.x),Math.round(o.y))
+ if(ROCK.has(type)){pedestal(m,o,G,base,n,drop);return 1}
+ // TIMBER IS A LOW-WALL MATERIAL. A farmstead's plinth can be a timber crib for half a metre of
+ // fall; the same kit on the ten metres under a barn cut into a hillside is a ten-metre timber
+ // retaining wall, which is not a thing - past about a metre and a half it is masonry.
+ let K=worksKit(b,seed,type,n)
+ if(K===WORKS.timber&&drop>1.5)K=WORKS.stone
+ const B=m.box.bind(m),DEEP=.26
+ // A SMALL FOOTPRINT GETS A SOLID PAD, NOT A RING OF WALLS.
+ //
+ // The courses below are a ring round the outside of the footprint, which is right for a building:
+ // the walls are at the edges and the ring holds them up. A market stall is a table on four legs
+ // standing well inside its own box, so a ring under it touches nothing - tools/groundworks.mjs
+ // caught two farmstalls where the foundation came out as a separate floating piece, and a stall
+ // standing beside its own plinth is worse than a stall standing on a grey block. Anything this
+ // small is a levelled standing rather than a building anyway: packed earth or laid stone, in
+ // courses, filling the whole footprint, which meets whatever the thing above it stands on.
+ if(o.w*o.l<16){
+  const foot=base-drop-.3,tot=base-foot
+  const nc=Math.max(2,Math.min(4,Math.round(tot/.6))),ch=tot/nc
+  for(let q=0;q<nc;q++)
+   B(0,0,foot-base+q*ch,o.w+.3-q*.04,o.l+.3-q*.04,ch+.04,K.face[(q+(n>>>3&1))%2])
+  B(0,0,-.16,o.w+.46,o.l+.46,.2,K.cap)                    // its edging, standing out all round
+  for(const [u,v] of [[-1,-1],[1,-1],[-1,1],[1,1]])       // a corner block at each corner of it
+   if(base-G(o.x+u*o.w/2,o.y+v*o.l/2)>.35)B(u*(o.w/2+.1),v*(o.l/2+.1),foot-base,.4,.4,tot-.1,K.quoin)
+  return 1+approach(m,o,b,G,K,n)
+ }
+ for(const [nx,ny] of [[0,-1],[0,1],[-1,0],[1,0]]){
+  // the +-y faces wrap past the corners so the +-x ones can butt into them, the way quoined
+  // masonry turns a corner - otherwise two stepped walls of different heights fight at every corner
+  const half=nx?c:a,off=nx?a:c,wrap=nx?0:DEEP
+  const span=2*(half+wrap)
+  const segs=Math.max(2,Math.min(6,Math.round(span/2.4))),seg=span/segs
+  let shown=0
+  for(let k=0;k<segs;k++){
+   const s=-half-wrap+seg*(k+.5)
+   // How far this stretch of wall has to reach down: three points along it, taken HALF A COURSE
+   // OUTBOARD of the wall line - the foundation stands proud of the wall, so the ground it has to
+   // meet is out there rather than on the wall itself. Sampling both lines doubled the ground()
+   // calls for a difference of a few centimetres (0.66 m of offset on a one-in-four slope is 16 cm,
+   // inside the 30 cm the footing is dug in by), and ground() is the expensive thing here: a chunk's
+   // whole drawn surface is 169 samples and this used to be 144 per building on its own.
+   let g=Infinity
+   for(let q=-1;q<=1;q++){
+    const u=s+q*seg*.5,d=DEEP*.5+.2
+    g=Math.min(g,G(o.x+(nx?nx*(off+d):u),o.y+(nx?u:ny*(off+d))))
+   }
+   const show=base-g
+   if(show<.12)continue                                     // this stretch is buried in the hill
+   shown=Math.max(shown,show)
+   const foot=g-.3,tot=base-foot                            // dug in: no daylight under the wall
+   const nc=Math.max(1,Math.min(5,Math.round(tot/.62))),ch=tot/nc
+   for(let q=0;q<nc;q++)
+    faceBox(m,nx,ny,off,s,seg+.06,DEEP-((n>>>(q*2+k))&1)*.06,foot-base+q*ch,ch+.04,K.face[(q+k+(n>>>3&1))%2])
+   // an airbrick where there is a void behind the wall deep enough to need one
+   if(show>1.15&&k%2===1)faceBox(m,nx,ny,off,s,.44,DEEP+.05,foot-base+tot*.45,.26,K.dark)
+   // and a buttress pier against a wall tall enough to want one
+   if(show>2.2&&k%2===0)faceBox(m,nx,ny,off,s,.52,DEEP+.17,foot-base,base-foot-.32,K.quoin)
+  }
+  if(shown>.12){
+   // the coping: the course that runs out past the rest, just under the building's own plinth
+   faceBox(m,nx,ny,off,0,2*(half+wrap)+.04,DEEP+.1,-.17,.21,K.cap)
+   // A wing wall carrying the line of the front and back walls out past the corner, stepping down
+   // with the ground - the join between this property's made-up level and the next one along, which
+   // is the thing that stops two neighbours reading as one shared platform.
+   //
+   // KEPT LOW AND SHORT ON PURPOSE. Nothing drawn here has collision - it rides in the chunk mesh,
+   // and the only solid thing on this spot is the building's own box - so anything that reaches far
+   // out past the footprint is a wall people walk through. Within about 1.2 m of the corner and
+   // about 1.2 m tall it reads as a garden retaining kerb, which is a thing you step over anyway.
+   if(!nx&&shown>.55)for(const d of [-1,1]){
+    const wx=d*(a+.6),wg=G(o.x+wx,o.y+ny*(off+.2))
+    // and only where the land KEEPS FALLING past the corner. Without this it fires on a level
+    // pavement beside a building whose far corner happens to be low, and a retaining wall holding
+    // back nothing is just a block left on the footway.
+    if(G(o.x+d*(a+1.7),o.y+ny*(off+.2))>wg-.3)continue
+    const wh=Math.min(base-wg,1.2)
+    if(wh<.3)continue
+    m.box(wx,ny*(off+DEEP*.5),wg-base-.25,1.2,DEEP,wh+.25,K.face[(n>>>5&1)])
+    m.box(wx,ny*(off+DEEP*.5),wg-base+wh,1.26,DEEP+.08,.17,K.cap)
+   }
+  }
+ }
+ // the quoins: dressed stone turning each corner, from the footing to the top
+ for(const [u,v] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+  const g=G(o.x+u*(a+.3),o.y+v*(c+.3))
+  if(base-g<.45)continue
+  m.box(u*(a+.13),v*(c+.13),g-base-.3,.48,.48,base-g+.3,K.quoin)
+ }
+ return 1+approach(m,o,b,G,K,n)
+}
 // Local details ride in the static chunk mesh, sharing the building's
-// actual foundation and rebuild cycle after damage.
+// actual foundation and rebuild cycle after damage. The groundworks go first, and ahead of the
+// wreck guard: a burnt-out building is still standing on its own foundation.
 export function streetDetail(m,o,b,seed){
+ groundworks(m,o,b,seed)
  if(o.wreck||o.gone)return
  const B=m.box.bind(m),{w,l,h,type}=o
  const n=mix(tutorial(b.i,b.j)?413:seed,Math.round(o.x),Math.round(o.y))
@@ -238,15 +561,29 @@ export function streetDetail(m,o,b,seed){
     B(x-.39,j-3.5,height(j)-.96,.086,.76,1.01,[linen,teal,'#ed9256','#476599'][(n+j)%4])
    }
   }else{
+   // SOLAR PANELS ON A ROOF WHOSE HEIGHT IS NOT KNOWN HERE. The house's ridge is drawn at
+   // h-.28 plus a rise of 2.3 to 2.98 chosen by the model's own hash (city/models-homes.js), so a
+   // panel pinned at h+2.49 floated clear of the roof on the low variants and was buried inside it
+   // on the tall ones - the same part-pinned-to-a-constant failure as the barn's hoist beam, on
+   // both sides at once. It is mounted ABOVE every variant now and carried on two rails that run
+   // down into the roof, so it is attached whatever the ridge turns out to be, and a mounting rail
+   // is a part you can name rather than a fudge.
    for(const d of [-1,1]){
-    B(d*2,0,h+2.49,3.23,2.34,.14,iron)
-    for(let j=0;j<4;j++)B(d*2-.34*3+j*.68,0,h+2.63,.63,2.18,.05,'#416984')
+    for(const k of [-1,1])B(d*2+k*1.2,0,h+1.9,.22,2.3,.96,'#6b7280')     // the mounting rails
+    B(d*2,0,h+2.76,3.23,2.34,.14,iron)
+    for(let j=0;j<4;j++)B(d*2-.34*3+j*.68,0,h+2.9,.63,2.18,.05,'#416984')
    }
   }
  }else if(type==='depot'){
   const x=w/2-1.7
+  // THE STACKS START BELOW THE ROOF DECK, not at `h`. The depot's deck is drawn at its eaves -
+  // h-.62 - with a .14 lid on it (city/models-industrial.js), so a stack standing at h began half a
+  // metre above the roof it is supposed to come out of: two five-box chimneys floating over every
+  // sloped depot, found by tools/groundworks.mjs and invisible in any screenshot. Starting them a
+  // metre into the building costs nothing to look at and does not care what the roof does next -
+  // which is the point, because nothing here can ask models-industrial.js where its deck ended up.
   for(const d of [-1,1]){
-   B(d*x,0,h,.94,.94,3+n%5,iron)
+   B(d*x,0,h-1,.94,.94,4+n%5,iron)
    for(let k=1;k<4;k++)B(d*x,0,h+k*.72,1,1,.29,red)
    B(d*x,0,h+3+n%5,1.36,1.36,.24,iron)
   }

@@ -78,6 +78,14 @@ the box it is GIVEN. Ring `w+.24` round a `w` wall and every strip stands 12 cm 
 parapet floating off its own roof, and whether the building stayed in one piece came down to a
 floating-point comparison landing on `<=`. If you ring a box, ring the box.
 
+**A band of trim goes round the box you name, not round the model.** `ring()` in `models-venues.js`
+and its three copies take a box's width and length and — until the school was fixed — not its centre,
+so they always drew at the origin. Every call that rings the building itself is fine, because the
+building is at the origin; the school's clock tower stands five metres forward of the middle and its
+cornice was drawn as a stone band hovering four metres above the main roof. The venues copy takes
+`cx, cy` now. **If you ring a part, pass the part's centre**, and remember a cornice rings a perimeter
+and does not fill the middle — the spire inside it still needed the roof box it stands on.
+
 **A part pinned to a constant, on a thing whose shape varies, eventually springs from nothing.** The
 barn's hoist beam sat at `wh+2.3`; by that height the gambrel has stepped in a metre and a half, so
 the beam started in mid-air. Anything bolted to a wall must be placed off the function that drew the
@@ -85,9 +93,36 @@ wall, not off a number that happened to be right for the barn you were looking a
 
 ## Your model is not the only thing drawn on your building
 
-`city/civic.js architecture()` and `streetDetail()`, and `city/curb.js streetProp()`, draw into the
-same chunk mesh as the building they stand on — the advertising hoarding bolts onto about a third of
-all depots. So `tools/modelsplit.mjs` counts their colours as yours, and a palette that reads as
-eleven may be nine of yours plus two somebody else drew. **Measure the model box by box before you
-fold a colour to get under ten**, and remember that folding a list the model picks ONE entry from
-changes no count at all — it only costs you the variety between two sheds on one street.
+`city/civic.js architecture()`, `streetDetail()` and `groundworks()`, and `city/curb.js
+streetProp()`, draw into the same chunk mesh as the building they stand on — the advertising hoarding
+bolts onto about a third of all depots, and anything on sloping ground gets a foundation under it.
+**Measure the model box by box before you fold a colour to get under ten**, and remember that folding
+a list the model picks ONE entry from changes no count at all — it only costs you the variety between
+two sheds on one street.
+
+Which of them `tools/modelsplit.mjs` can actually see is worth being exact about, because this
+paragraph used to say "all of them" and that is wrong in the direction that costs you work:
+
+| drawn by | called from | counted by connected / sizes | counted in the PALETTE |
+|---|---|---|---|
+| `curb.js streetProp()` | `models.js prop()` | **yes** | **no, since the mural** — see below |
+| `civic.js architecture()`, `streetDetail()`, `groundworks()` | `third.js chunk()`, after `prop()` | **no** — those checks build `prop()` and nothing else | no |
+
+**The palette column used to say yes, and that cost two models real detail.** `streetProp()` paints a
+small pixel-art mural on the blank side wall of any item carrying a `tag` — eighteen boxes in three
+colours — and then returns false so the model draws on top. Counting those three against the building
+under them put the house at 12 and the depot at 11 when **both use nine of their own**, and the only
+ways past were a per-model declaration or folding real detail out to make room for somebody else's
+mural. The same model also measured three colours lower on a plot where no mural landed, so the number
+was never stable. `tools/modelsplit.mjs` counts the two apart now (it runs `streetProp` alone to learn
+how many draw calls to skip, since `prop()` calls it first) and holds the model's own palette to five
+to ten, with a hard stop of fourteen on the wall as a whole. **So your palette budget is your own
+boxes.** See AUDIT.md, "Counting a mural against the wall somebody painted it on".
+
+The three civic.js painters are free of the palette too — but they are also unmeasured by every check
+this file mentions, which is why
+`tools/groundworks.mjs` exists and why it builds the whole of what `third.js` draws on an item. Two
+real floating parts were sitting in `streetDetail()` when it was written: a depot's roof stacks
+standing at `h` on a roof whose deck is at `h-.48`, and a house's solar panels pinned at `h+2.49`
+above a ridge that varies from `h+2.03` to `h+2.71` — floating on the low variants and buried in the
+tall ones, from one constant.

@@ -114,6 +114,74 @@ const LEAFFALL=['#5d5438','#6b5f3c','#4f4a31','#6f6442','#58502f']
 export const BUSH=['#3c7049','#45804d','#599444','#4a7a52','#6a9f4a']
 export const wildChunk=b=>!!(b&&(b.hills||b.north||b.valley||b.pass!=null||b.bw||b.landmark))
 
+// WHAT THE LAND IS DOING HERE.
+//
+// GEOGRAPHY.md's roughness table asks for a field and a forest floor to be "naturally varied" and
+// "rough", and the brief puts it plainly: "even a relatively empty field should feel like a natural
+// piece of land rather than a flat green rectangle".
+//
+// The ground cover was asking the world ONE question - what is the surface here, grass or tarmac or
+// sand - and never the second one: what SHAPE is the ground in. So the hollow that collects every
+// drop of rain that falls on a field, and the crest the wind dries out, grew exactly the same grass
+// in exactly the same density, and an empty lot read as a flat green sheet however the land under it
+// rolled. Nothing on the ground answered the ground.
+//
+// Three numbers, all read off the very height field the car drives on. Nothing here MOVES the
+// ground by a millimetre - GEOGRAPHY.md and section 24 of the brief both forbid unrestricted noise
+// on vertices, and this is the opposite of that: the cover reads the land and answers it, so a wet
+// patch has a reason, a dry patch has a reason, and a run of pebbles runs the way water would.
+//
+//   fall  how steep the ground is here, metres per metre
+//   dip   how far this point sits BELOW the mean of its four neighbours LOOK m away, in metres.
+//         Positive in a hollow, negative on a crest - what a surveyor means by a depression.
+//   dx,dy the unit vector pointing downhill, so anything that runs with the water runs downhill
+//
+// Measured over 12,922 points of undeveloped ground on seed 413 (procedural chunks): fall is 0.13
+// at the median and 0.27 at the ninth decile; dip is -0.11 to +0.09 over the middle eighty per
+// cent and reaches +-0.3 at the first and ninety-ninth. The scenic districts are four times that.
+// The thresholds below are those numbers, not a guess - and they are ABSOLUTE rather than scaled to
+// each chunk on purpose: ground that really is level should grow nothing special, and as the height
+// field gains relief this layer answers it harder without anyone retuning it.
+const LAND_CELL=4      // the height field's own sample spacing (TERRAIN.cells over a 48 m chunk)
+const LAND_LOOK=8      // how far out a point looks to decide whether it is in a hollow
+// A sampler for one chunk, built once. The samples land on the GLOBAL 4 m lattice - the margin is a
+// whole number of cells - so two neighbouring chunks read identical values for the ground they
+// share and no seam can open at a chunk edge, which a per-chunk sample window would not promise.
+function landOf(G,x0,y0,B){
+ const o=-2*LAND_CELL, n=Math.round(B/LAND_CELL)+5
+ const h=new Float64Array(n*n)
+ for(let a=0;a<n;a++)for(let b=0;b<n;b++)h[a*n+b]=G(x0+o+b*LAND_CELL,y0+o+a*LAND_CELL)
+ const at=(x,y)=>{
+  const u=(x-x0-o)/LAND_CELL,v=(y-y0-o)/LAND_CELL
+  const b=Math.max(0,Math.min(n-2,Math.floor(u))),a=Math.max(0,Math.min(n-2,Math.floor(v)))
+  const s=Math.max(0,Math.min(1,u-b)),t=Math.max(0,Math.min(1,v-a))
+  return h[a*n+b]*(1-s)*(1-t)+h[a*n+b+1]*s*(1-t)+h[(a+1)*n+b]*(1-s)*t+h[(a+1)*n+b+1]*s*t
+ }
+ const L=LAND_LOOK
+ return (x,y)=>{
+  const c=at(x,y),e=at(x+L,y),w=at(x-L,y),nn=at(x,y+L),ss=at(x,y-L)
+  const gx=(e-w)/(2*L),gy=(nn-ss)/(2*L),f=Math.hypot(gx,gy)
+  return {fall:f,dip:(e+w+nn+ss)/4-c,dx:f>1e-4?-gx/f:0,dy:f>1e-4?-gy/f:0}
+ }
+}
+const ramp=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+
+// The colours the land itself comes in, as against the things growing on it. Damp earth is darker
+// and browner than any living green; dried-out turf is paler and yellower; a bank that has lost its
+// soil shows the subsoil under it. Five to a family, as RENOVATION.md asks.
+const DAMP=['#4a4733','#55503a','#413f2e','#5c5540']        // wet ground in a hollow
+const STANDING=['#39414a','#333b43']                        // standing water, flat and dark (PUDDLE is
+                                                            // taken, forty lines up, by a yard's)
+const RUSH=['#3e6b4a','#47784f','#35603f']                  // what grows where water stands
+const SCALP=['#9a8f63','#a89a6e','#8b8158']                 // turf worn off a crest
+const SUBSOIL=['#8a6a44','#7a5c3c','#97764e']               // what a bank shows when it sheds
+const PEBBLE=['#8e8e94','#7c7c82','#9b9ba0']                // what a watercourse leaves behind
+                                                            // (#8e8e94, not STONE's #8d8d92: two
+                                                            // things that mean different things
+                                                            // must not share a colour, or nothing
+                                                            // can ever count them apart)
+const SILT=['#6f6450','#7d705a']
+
 // B is the chunk size; surface(x,y) tells us what the ground is at a point.
 export function groundCover(m,b,G,B,surface,reduce){
  const zone=b.zone||''
@@ -124,6 +192,7 @@ export function groundCover(m,b,G,B,surface,reduce){
  const wild=wildChunk(b)
  const wood=/forest|wood|pines|cedar|redwood|cypress|hollow/i.test(zone||'')
  const place=(x,y)=>{m.ox=x;m.oy=y;m.oz=G(x,y);m.pose(0)}
+ const land=landOf(G,b.x,b.y,B)
  for(let k=0;k<tries;k++){
   const x=b.x+r()*B,y=b.y+r()*B
   const g=surface(x,y)
@@ -165,9 +234,16 @@ export function groundCover(m,b,G,B,surface,reduce){
    m.box(0,0,0,w2,l2,h2,pick(BOULDER))
    m.box(0,0,h2,w2*.72,l2*.72,h2*.3,pick(BOULDER))
    if(r()<.5)m.box(0,0,h2*1.22,w2*.5,l2*.5,.1,pick(LICHEN))
-   // a couple of smaller ones at its foot, which is how boulders actually sit
-   for(let i=0;i<2;i++){const o=(r()-.5)*w2*1.9
-    m.box(o,(r()-.5)*l2*1.9,0,.3+r()*.5,.28+r()*.45,.24+r()*.4,pick(BOULDER))}
+   // A couple of smaller ones at its foot, which is how boulders actually sit - and each one put
+   // down on the ground UNDER ITSELF. These sit up to 3 m from the big one, and on the 25% bank
+   // that is the ninetieth centile of open ground that is 75 cm of floating or of being buried.
+   // On the flat the two readings are the same and nothing showed; this is the same mistake as
+   // "two grounds, not one" in AUDIT.md, one scale down.
+   for(let i=0;i<2;i++){
+    const ox=(r()-.5)*w2*1.9, oy=(r()-.5)*l2*1.9
+    place(x+ox,y+oy)
+    m.box(0,0,0,.3+r()*.5,.28+r()*.45,.24+r()*.4,pick(BOULDER))
+   }
    continue
   }
   // a low outcrop breaking the turf - a long slab rather than a lump
@@ -176,6 +252,157 @@ export function groundCover(m,b,G,B,surface,reduce){
    m.box(0,0,0,.7+r()*1.1,l3,.3+r()*.45,pick(BOULDER))
    m.box(0,l3*.3,.3,.5+r()*.8,l3*.5,.2+r()*.3,pick(BOULDER))
    continue
+  }
+  // THE LANDFORM LAYER. It sits after the upland rock above - a boulder field is a landform too and
+  // it was here first - and before everything that grows, because the order is geographical rather
+  // than artistic: a bank sheds its soil, a hollow collects what the bank shed and the water that
+  // carried it, and a crest keeps neither. Growing things come last and take what is left.
+  //
+  // Hard ground is excluded outright. A road beside a rough field may not become rough because of
+  // it (GEOGRAPHY.md) - and the same goes for an apron, a yard, ice and lava, which are surfaces
+  // somebody laid rather than ground the weather has been working on. `pal.hard` already covers
+  // every one of them, so this needs no list of names.
+  const soil=!pal.hard&&!pal.ice&&!pal.lava
+  if(soil){
+   const L=land(x,y)
+   const wet=ramp(.07,.30,L.dip), dry=ramp(.07,.30,-L.dip), steep=ramp(.17,.45,L.fall)
+   // water runs where the ground is BOTH falling and slightly hollowed: that is a watercourse, and
+   // it is a different thing from a hollow, which is where the running stops
+   const flow=ramp(.03,.13,L.dip)*ramp(.06,.24,L.fall)
+   // A step away from here - downhill by `step`, anywhere by `put` - that does two things before
+   // it draws anything. It RE-PLACES on the ground under the new point, because on the 25% bank
+   // that is the ninetieth centile of open ground three metres of offset is 75 cm of floating or
+   // of burial ("two grounds, not one", AUDIT.md, at the scale of a pebble). And it asks the world
+   // what the surface is THERE: the point this clump started at is soft, and three metres downhill
+   // of it may be a runway. A swale beside an apron walked its silt straight onto the tarmac until
+   // tools/landform.mjs counted 5,848 of them - a field may be rough, and the road beside it may
+   // not become rough because of it. Both return falsy when the step leaves soft ground, and every
+   // caller stops rather than drawing.
+   const put=(sx,sy)=>{const q=palette(surface(sx,sy),zone);if(!q||q.hard||q.ice||q.lava)return false
+    place(sx,sy);return true}
+   const step=(i,d)=>{const sx=x+L.dx*d*i,sy=y+L.dy*d*i;return put(sx,sy)?[sx,sy]:null}
+   const snowy=g==='snow', sandy=g==='sand'
+   if(steep>.5&&roll<steep*.30){
+    if(r()<.45&&!snowy){
+     // SOIL CREEP. A grassed bank does not stay smooth: it slumps into low steps that run ACROSS
+     // the slope, because that is the one direction that does not shed. Three of them, each a flat
+     // tread of subsoil with the turf still hanging over its lip.
+     const n=2+((r()*2)|0)
+     for(let i=0;i<n;i++){
+      if(!step(i-(n-1)/2,2.3+r()*1.1))break
+      const a=Math.atan2(L.dy,L.dx)
+      m.box(0,0,0,.5+r()*.5,1.9+r()*1.9,.10+r()*.09,pick(SUBSOIL),a)
+      m.box(L.dx*.35,L.dy*.35,.06,.3+r()*.3,1.7+r()*1.6,.07,pick(pal.blade),a)
+     }
+     continue
+    }
+    if(r()<.5){
+     // AN ERODED RILL. Rain cuts a thin groove straight down a bank and carries the grit to the
+     // bottom of it, so the groove is dark earth and the foot of it is a little fan of pebbles.
+     for(let i=0;i<3;i++){
+      if(!step(i,1.5+r()*.7))break
+      m.box(0,0,0,.22+r()*.16,.9+r()*.8,.03,pick(DAMP),Math.atan2(L.dy,L.dx))
+     }
+     const foot=step(3.1,1.5)
+     if(foot)for(let i=0;i<3;i++){
+      if(!put(foot[0]+(r()-.5)*1.4,foot[1]+(r()-.5)*1.1))continue
+      m.box(0,0,0,.2+r()*.26,.18+r()*.22,.1+r()*.12,pick(PEBBLE))
+     }
+     continue
+    }
+    // STONES THAT HAVE ROLLED. Anything loose on a bank ends up at the foot of it, so they are
+    // placed downhill of where they came from rather than in a ring round it.
+    for(let i=0;i<4;i++){
+     const at=step(.4+i*.75,1.3)
+     if(!at)break
+     const w=.22+r()*.5
+     if(!put(at[0]+(r()-.5)*1.2,at[1]+(r()-.5)*1.2))continue
+     m.box(0,0,0,w,w*(.7+r()*.5),.12+r()*.2,pick(PEBBLE))
+    }
+    continue
+   }
+   if(flow>.28&&roll<flow*.9&&!snowy){
+    // A SWALE: the shallow course the rain takes across a field. Not a stream - there is no water
+    // in it most of the year - but the grass in it is greener and coarser, the middle of it is
+    // scoured to grit, and it runs DOWNHILL, which is the whole point of drawing it at all. In
+    // sand the same shape is a DRY wash: whatever cut it came through once this year and left only
+    // the gravel it was too tired to carry, so no reeds stand in it.
+    const a=Math.atan2(L.dy,L.dx)
+    for(let i=0;i<4;i++){
+     const at=step(i-1.5,2.2+r()*.9)
+     if(!at)break
+     m.box(0,0,0,.75+r()*.7,2+r()*1.4,.035,pick(SILT),a)
+     if(r()<.55&&put(at[0]+(r()-.5)*.7,at[1]+(r()-.5)*1.4))m.box(0,0,.035,.16+r()*.2,.14+r()*.18,.08,pick(PEBBLE))
+     if(!sandy&&r()<.5&&put(at[0]+(r()-.5)*1.5,at[1]+(r()-.5)*1.8))m.box(0,0,0,.12,.12,.34+r()*.4,pick(RUSH))
+    }
+    continue
+   }
+   if(wet>.45&&roll<wet*.5){
+    if(snowy){
+     // snow lies deepest where the ground is lowest, and the wind packs it level
+     m.box(0,0,0,1.5+r()*2.4,1.3+r()*2,.16+r()*.2,'#eef4f8')
+     m.box(0,0,0,1+r()*1.6,.9+r()*1.4,.24+r()*.2,'#f6f9fc')
+     continue
+    }
+    // A DAMP HOLLOW. Everything that runs off the field round it stops here, so the ground is dark
+    // and bare in the middle, the rushes stand round the rim, and after rain there is water in it.
+    // In sand there is no "after rain": a desert hollow is a blow-out, floored with the coarse grit
+    // the wind could not lift, and the only thing standing in it is scrub.
+    const floor=sandy?SILT:DAMP
+    m.box(0,0,0,2+r()*2.6,1.8+r()*2.2,.02,pick(floor))
+    const in2=[x+(r()-.5)*.9,y+(r()-.5)*.9]
+    if(put(...in2))m.box(0,0,.02,1.1+r()*1.5,1+r()*1.3,.02,pick(floor))
+    place(x,y)
+    if(!sandy&&r()<.3+wet*.3)m.box(0,0,.04,.9+r()*1.3,.8+r()*1.1,.015,pick(STANDING))
+    const n=3+((r()*4)|0)
+    for(let i=0;i<n;i++){
+     const a=i/n*6.283+r(),d=1+r()*1.5
+     if(!put(x+Math.cos(a)*d,y+Math.sin(a)*d))continue
+     m.box(0,0,0,.1,.1,.5+r()*.6,sandy?pick(pal.blade):pick(RUSH))
+    }
+    continue
+   }
+   if(dry>.45&&roll<dry*.45&&!snowy){
+    if(r()<.42){
+     // A TUSSOCK. Grass on a dry rise grows in hummocks with bare ground between them, and in a
+     // cubey world a hummock is two boxes. Kept under half a metre on purpose: ground cover is
+     // decoration and has no collision, so nothing here may be big enough that driving through it
+     // reads as driving through a hill.
+     const w=1.4+r()*2.1, h2=.16+r()*.14
+     m.box(0,0,0,w,w*(.75+r()*.45),h2,pick(SCALP))
+     m.box((r()-.5)*.5,(r()-.5)*.5,h2,w*.66,w*.6,.1+r()*.13,pick(pal.blade))
+     const n=3+((r()*3)|0)
+     for(let i=0;i<n;i++){
+      if(!put(x+(r()-.5)*w,y+(r()-.5)*w))continue
+      m.box(0,0,0,.12,.12,.22+r()*.3,pick(pal.blade))
+     }
+     continue
+    }
+    // SCALPED TURF. The top of a rise is where the soil is thinnest, so the grass gives out and
+    // what shows through is pale dry ground with the stones in it.
+    m.box(0,0,0,1.4+r()*2.2,1.2+r()*1.9,.02,pick(SCALP))
+    for(let i=0;i<2;i++){
+     if(!put(x+(r()-.5)*2,y+(r()-.5)*1.8))continue
+     m.box(0,0,.02,.18+r()*.3,.16+r()*.26,.07+r()*.1,pick(PEBBLE))
+    }
+    continue
+   }
+   // ...and where nothing dramatic is happening, the land still leans on what grows: grass is
+   // greener and longer in the damp and shorter and yellower on the dry, which is the gradual half
+   // of the same idea and covers far more ground than the features above.
+   if(wet>.12&&roll<.3+wet*.45){
+    const col=sandy?pick(pal.blade):pick(RUSH), n=3+((r()*4)|0)
+    for(let i=0;i<n;i++){
+     if(!put(x+(r()-.5)*.9,y+(r()-.5)*.9))continue
+     m.box(0,0,0,.13,.13,.4+r()*.7+wet*.3,col)
+    }
+    continue
+   }
+   if(dry>.12&&roll<.26+dry*.4){
+    const col=pick(DRY), n=2+((r()*3)|0)
+    for(let i=0;i<n;i++)m.box((r()-.5)*.85,(r()-.5)*.85,0,.12,.12,.2+r()*.3,col)
+    continue
+   }
   }
   if(pal.ice){
    // A frozen lake was flat white from shore to shore. Pressure cracks run across it in long lines,

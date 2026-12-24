@@ -12,7 +12,17 @@
 //
 // 'jetty' is breakwater.js's and 'skiff' belongs to alder.js and scenic.js, so these are 'staithe' and
 // 'rowboat'; the check refuses any name the rest of the city already draws.
+//
+// THE WEIRS. The river runs downhill now (city/hydrology.js), and about one chunk in seven takes its fall
+// all at once instead of spread along the reach - a drop of two thirds of a metre over eleven metres. A
+// step in open water with nothing standing in it is the same unexplained thing as a flat plain, so every
+// one of those chunks gets a weir: a timber sill across the channel with a breast of boards, a walkway on
+// the crest, and a stone apron below it where the water lands. It is also the one place on the river where
+// you can hear it from the road, and the one landmark on a corridor that is otherwise 192 identical
+// chunks. Nothing is moored in a weir chunk - a rowing boat tied across a drop is a rowing boat going over
+// it - and the landing goes with the boat.
 import {B} from './world.js'
+import {stepAt} from './hydrology.js'
 
 export const WATER=[15,33]       // measured out of surface(); tools/riverside.mjs pins it
 export const DECK=[2.2,5.6]      // the landing: across the bank, and out over the water
@@ -20,6 +30,7 @@ export const REACH=3.1           // how far past the bank edge the planks go
 export const BOAT=[1.5,4.2]      // beam and length
 export const BERTH=2.4           // from the bank edge to the middle of a moored boat
 
+export const SILL=[1.2,3.4]      // the weir: how far it stands proud, and how far it reaches downstream
 export const TIMBER='#6f5538'
 export const PLANK='#8a6e49'
 export const HULL=['#7a5a37','#6b4d30','#86643c']
@@ -29,6 +40,18 @@ const mix=(s,i,j)=>{let h=Math.imul(s^(i*0x9e37),0x85eb)^Math.imul(j+0x2f1b,0xc2
 
 export function riversideIn(seed,b,groundAt){
  if(b.zone!=='River')return b
+ // a weir, where hydrology says this chunk takes its fall all at once
+ const head=stepAt(seed,b.i,b.j)
+ if(head){
+  const x=b.x+(WATER[0]+WATER[1])/2, y=b.y+24
+  // The weir stands on the POOL BELOW it. Taking the ground at the middle of the step - which is where
+  // the item is - puts the sill half a weir out, standing proud of the water above and short of the water
+  // below. Which side is below is read off the ground rather than passed in.
+  const down=groundAt(seed,x,y+7)<groundAt(seed,x,y-7)?1:-1
+  b.items.push({type:'weir',owner:b.id,id:b.id+'/w'+b.items.length,x,y,w:WATER[1]-WATER[0],l:SILL[1],
+   h:head+.5,g:groundAt(seed,x,y+down*7),block:true,mat:'wood',head,face:down>0?1:0})
+  return b
+ }
  const r=mix(seed^0x14e2,b.i,b.j)
  if(r%3)return b
  const east=(r>>>5)&1
@@ -52,6 +75,19 @@ export function riversideIn(seed,b,groundAt){
 }
 
 export function riversideModel(m,o){
+ if(o.type==='weir'){
+  // Looking down the river: a line of posts driven across the channel, boards across their upstream face
+  // holding the water back, a plank walkway along the crest, and a stone apron downstream where the water
+  // lands. Everything is measured off the box the item declares, so the weir is as wide as the channel is.
+  const half=o.w/2, up=o.head, back=o.face?-1:1
+  for(let k=-4;k<=4;k++)m.box(k*(o.w/9),back*-.5,up*.3,.22,.22,up+1.1,TIMBER)
+  m.box(0,back*-.78,up*.4,o.w,.26,up+.85,PLANK)            // the breast: the boards the water stands against
+  m.box(0,back*-.5,up+.5,o.w,1.1,.12,PLANK)                // the walkway along the crest
+  for(const s of [-1,1])m.box(s*half,back*-.5,up+.72,.3,1.3,.5,TIMBER)  // the abutments at each bank
+  m.box(0,back*1.1,-.34,o.w,2.2,.5,'#7b7a73')              // the apron the water falls onto
+  m.box(0,back*.3,up+.78,o.w-.6,.14,.16,TIMBER)            // the handrail
+  return true
+ }
  if(o.type==='staithe'){
   // planks across posts, reaching out over the water. The posts are what you see from a car; the deck
   // is what you see from the bridge.

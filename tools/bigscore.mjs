@@ -30,14 +30,37 @@ for(const seed of [413,42,77,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,
 }
 console.log(n)
 assert(n>=30)
+// THE SECOND HALF DRIVES ONE JOB THROUGH EVERY ENDING, AND IT USED TO PIN THE SEED AND THE HOUR.
+// Seed 413 at 18:24 had a big score in it when this was written, and then `city/start.js` began every
+// run somewhere new and the district map started being chosen from the shape of the ground - so the
+// player no longer wakes up within range of four shops on that seed at that hour, `bigScore` returned
+// nothing, and the whole half of this check died on `j.run` with a TypeError that says nothing about
+// jobs. (It fails that way on this tree with and without the district change above, and passes on
+// bf4cde1 - a check pinned to a PLACE, AUDIT.md, for the fifth time.)
+//
+// So it FINDS a seed and an hour with a job in it instead of naming one, and refuses to run on none -
+// the first section above has already proved there are plenty. Every assertion below is unchanged
+// except the detour label, which used to match the literal 245: that is seed 413's reward for the
+// last bag, so it is now read off the job itself, which is the same test on any seed and a stricter
+// one here.
+const trial=(()=>{
+ for(const seed of [413,42,77,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20])
+  for(const hour of [18.4,13,23])
+   if(bigScore(Object.assign(new Getaway(()=>{},{seed}),{hour})))return {seed,hour}
+ return null
+})()
+assert(trial,'no seed or hour in the trial set has a big score in it, so the run-through below cannot '
+ +'be driven at all - look at the count above before looking at the job code')
+console.log('run-through on seed '+trial.seed+' at '+trial.hour)
 for(const mode of ['Cruise','Classic'])for(const result of [1,2,3,'timeout','cancel']){
  let credits=0,target
  const g=new Getaway((kind,data)=>{
   if(kind==='career')credits++
   if(kind==='local')target=data.point
- },{seed:413,mode})
- g.hour=18.4
+ },{seed:trial.seed,mode})
+ g.hour=trial.hour
  const j=bigScore(g)
+ assert(j,'the job that was there a moment ago is not there in '+mode+' mode')
  assert(accept(g,j))
  assert.equal(target,j.points[0])
  const stop=()=>{
@@ -53,7 +76,7 @@ for(const mode of ['Cruise','Classic'])for(const result of [1,2,3,'timeout','can
  assert.equal(target,j.points[3])
  const deadline=j.until
  assert.equal(deadline,g.t+j.seconds)
- assert.match(detourLabel(j),/245/)
+ assert.match(detourLabel(j),new RegExp('\\$'+j.rewards[j.bags+1]+'$'))
  useStop(g)
  assert.equal(target,j.points[1])
  Object.assign(g.p,{x:target.x,y:target.y})

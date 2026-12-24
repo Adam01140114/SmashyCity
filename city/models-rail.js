@@ -410,6 +410,12 @@ export function railyardModel(m,o){
   // The only parts with height are two edge marker boards, and they sit OUTSIDE the 3 m strip at
   // 34 cm - lower than a kerb.
   //
+  // AND EACH MARKER IS BEDDED IN A SCRAPED GRAVEL PAD THAT REACHES BACK TO THE RUNWAY, which is not
+  // decoration: without it the two boards were 56 cm clear of the bed and the strip was THREE
+  // separate pieces - the runway and two floating signs (tools/connected.mjs). The pad is the thing
+  // that is really there on a desert strip, it is 2 cm proud so it still reads as surface, and it is
+  // derived from `mx` below rather than from a second copy of 2.2, so moving the markers moves it.
+  //
   // Which end the threshold is at, where the tar patch is and which edge the sand drifted over all
   // come off the position hash, so consecutive chunks of one runway do not repeat.
   const bed='#cdb98f',worn='#b09468',paint='#fffce9',rubber='#574f4a',tar='#6b6560',drift='#e7d2a4',mark='#ff8a2a'
@@ -422,7 +428,12 @@ export function railyardModel(m,o){
   B(0,-e*(half-9.5),.03,w*.68,4.4,.01,rubber)                     // the rubber in the touchdown zone
   B((((n>>3)&3)-1.5)*.5,-half+4+((n>>5)&7)*4,.028,w*.3,1.9,.014,tar)     // a tar repair patch
   B(((n>>8&1)?1:-1)*(w*.46),((n>>9&3)-1.5)*6,.026,w*.3,7.5,.018,drift)   // sand drifted over one edge
-  for(const sx of [-1,1])B(sx*2.2,((n>>10&3)-1.5)*6,.02,.28,.5,.34,mark)  // a pair of edge markers, clear of the strip
+  // the edge markers, clear of the strip a plane uses, each on the gravel pad that reaches back to it
+  const mx=w/2+.7, my=((n>>10&3)-1.5)*6, pin=w/2-.2, pad=mx+.14-pin
+  for(const sx of [-1,1]){
+   B(sx*(pin+pad/2),my,.016,pad,.9,.024,worn)                     // the scraped pad under the board
+   B(sx*mx,my,.02,.28,.5,.34,mark)                                // the board itself
+  }
   return true
  }
 

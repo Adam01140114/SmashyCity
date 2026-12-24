@@ -4,7 +4,7 @@ class Shape {scale(){}}
 globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
  Color:class{convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
 const {Getaway}=await import('../city/game.js')
-import {generate} from '../city/world.js'
+import {generate,World} from '../city/world.js'
 import {crowds} from '../city/curb.js'
 import {logical,project} from '../city/alignment.js'
 import {lanes} from '../city/motorists.js'
@@ -62,12 +62,46 @@ for(const a of g.cars.slice(1))assert(Math.hypot(a.x-x,a.y-y)>=53&&a.v>0)
 
 // Replay the same path in two Orchard districts. Drive the observer on a
 // fixed rail so collisions don't change the street being sampled between builds.
-for(const [seed,i,j] of [[413,-6,-1],[42,-3,2]]){
+//
+// FIND the district, never name it. This used to be two hard-coded chunks, [413,-6,-1] and [42,-3,2],
+// and a change to world generation elsewhere moved seed 42's Orchards away from (-3,2): the check then
+// failed saying "Old town" about a district that is still there, one chunk over (AUDIT: "a check that
+// pins a PLACE stops testing when the game grows past it"). It now sweeps for the first Orchards chunk
+// whose rail stays on a road for the whole 182 m, which is also the only rail worth measuring - a rail
+// that leaves the street measures a field, not the traffic.
+const orchard=seed=>{
+ for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++){
+  const b=generate(seed,i,j)
+  if(b.zone!=='Orchards'||b.lake||b.landmark)continue
+  const w=new World(seed)
+  let ok=true
+  for(let s=0;s<=182&&ok;s+=4){
+   const [x,y]=project(seed,b.x+lanes(0)[1],b.y+24+s)
+   if(w.surface(x,y)!=='road')ok=false
+  }
+  if(ok)return b
+ }
+ return null
+}
+for(const seed of [413,42]){
+ const b=orchard(seed)
+ assert(b,'no Orchards district on seed '+seed+' has a street that stays a street for 182 m - the rail would be measuring a field, not the traffic')
  const sim=new Getaway(()=>{},{seed,mode:'Cruise',density:1})
- const p=sim.p,b=generate(seed,i,j)
- assert.equal(b.zone,'Orchards')
- sim.cars=[p];sim.world.stream(b.x,b.y);sim.hour=17;sim.t=5
+ const p=sim.p
+ sim.cars=[p];sim.world.stream(b.x,b.y,5);sim.hour=17;sim.t=5
  sim.inView=(x,y)=>Math.hypot(x-p.x,y-p.y)<48
+ // HOW MUCH WORLD IS LOADED, which this check had never set and which decided most of its answer.
+ //
+ // game.js streams chunks round the player to a radius of min(7, max(3, ceil(viewReach/48)+1)), and
+ // viewReach is set by the RENDERER (third.js: 150 m on the flat map, 240 to 264 behind the car). There
+ // is no renderer here, so viewReach was 0 and the radius was the floor of 3 chunks - 144 m. Traffic is
+ // born between SPAWN_NEAR and SPAWN_FAR, 174 to 210 m out, and world.at() is a plain lookup that does
+ // NOT generate on demand, so traffic.js valid() refused every one of them: the entire outer spawn ring,
+ // which is where all traffic that is not local comes from, could not place a single car. Measured on
+ // three rails, setting this took onStreet's placements from 2, 1 and 2 to 7, 5 and 4 and the longest
+ // hole on the worst of them from 17.1 s to 10.6. Any headless measurement of how busy a street is has
+ // to say how much world is loaded, or it is measuring the harness.
+ sim.viewReach=240
  let gap=0,longest=0
  for(let k=0;k<13*120;k++){
   // IN A LANE, not on the line between two. Until the roads had four lanes, 2.7 m from the centre was
@@ -82,6 +116,6 @@ for(const [seed,i,j] of [[413,-6,-1],[42,-3,2]]){
   gap=passing?0:gap+1
   longest=Math.max(gap,longest)
  }
- console.log('Orchards',seed,'longest gap',longest/10)
+ console.log('Orchards',seed,'chunk',b.i+','+b.j,'longest gap',longest/10)
  assert(longest<70)
 }

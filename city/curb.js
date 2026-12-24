@@ -1,5 +1,5 @@
 import {signal,light} from './roads.js'
-import {ground} from './terrain.js'
+import {ground,TERRAIN} from './terrain.js'
 import {openAt} from './shops.js'
 import {mix,tutorial} from './region.js'
 import {project} from './alignment.js'
@@ -16,7 +16,12 @@ const paint=['#f1f0e8','#c0c7d0','#425063','#932e40','#325e72','#273044','#dcac4
 const city=['mini','sedan','sport','estate','finch','bolt','sedan','taxi','van']
 const country=['pickup','estate','summit','mini','van','sedan','pickup']
 const pick=(r,list)=>list[Math.floor(r()*list.length)]
-const free=(b,x,y,w,l,pad)=>!b.items.some(o=>!o.gone&&Math.abs(x-o.x)<(w+(o.type==='vehicle'?5.4:o.w))/2+pad&&Math.abs(y-o.y)<(l+(o.type==='vehicle'?6:o.l))/2+pad)
+// (`pave` is the kerb, its gutter and the roadside retaining wall - kerbLine below. They are long
+//  thin strips laid along a road, and this test is axis-aligned, so one of them refuses everything
+//  in a band as wide as the run is long: on city/verge.js's copy of this test that cost 13 of 14
+//  district zone signs. kerbLine runs LAST on purpose so nothing here has to care, and this guard is
+//  what keeps that from being a trap for whoever moves the call.)
+const free=(b,x,y,w,l,pad)=>!b.items.some(o=>!o.gone&&!o.pave&&Math.abs(x-o.x)<(w+(o.type==='vehicle'?5.4:o.w))/2+pad&&Math.abs(y-o.y)<(l+(o.type==='vehicle'?6:o.l))/2+pad)
 const at=(seed,b,u,v)=>b.aligned?project(seed,b.x+u,b.y+v):[b.x+u,b.y+v]
 
 // THE MIDDLE OF A ROAD IS NOT ALWAYS SPARE.
@@ -44,6 +49,12 @@ const at=(seed,b,u,v)=>b.aligned?project(seed,b.x+u,b.y+v):[b.x+u,b.y+v]
 // which is the definition of a line nothing is testing, so it came out.
 //
 // A way is walked a bed at a time, which cannot step over a chunk, so no chunk a way crosses is missed.
+//
+// SINCE THEN THE BEDS STOPPED BLOCKING (see planting below), so a bed on a way is no longer a wall -
+// it is a bush the rival car drives through. This mask stays, and should: a way the game tells you to
+// drive is a racing line, and a racing line planted with shrubs is one the player cannot read. What
+// it is NOT any more is the thing keeping tools/metro.mjs, tools/midnight.mjs and tools/underground.mjs
+// green, so do not expect those to fail if it is taken out - look at the route instead.
 const BED=1.7
 const wayCache=new Map()
 function wayChunks(seed){
@@ -98,9 +109,13 @@ export function curbside(seed,b){
  b.median=roadless?0:(divided[2]?1:0)|(divided[1]?2:0)|(divided[3]?4:0)|(divided[0]?8:0)
  if(!roadless)b.median&=~planting(seed,b,divided)
  const rate=b.neighborhood?.58:occupancy[b.zone]
- if(!rate||['alley','parkade','gas','construction','racetrack','skyscraper'].includes(b.landmark)||tutorial(b.i,b.j)||b.hw||b.hw2||b.bw||b.lake||b.merge||b.secret||b.site||b.trail||b.vines||b.over?.rb?.length)return
+ // A STREET WITH NOBODY PARKED ON IT STILL HAS A KERB. This used to `return`, which was right while
+ // the only thing below was parked cars and bins - but the kerb, the gutter and the crossing ramps
+ // (kerbLine, at the bottom) belong to every street the ring painter paints, a skyscraper's and a
+ // tutorial's included. So the quiet blocks skip the parking and keep their kerbs.
+ const quiet=!rate||['alley','parkade','gas','construction','racetrack','skyscraper'].includes(b.landmark)||tutorial(b.i,b.j)||b.hw||b.hw2||b.bw||b.lake||b.merge||b.secret||b.site||b.trail||b.vines||b.over?.rb?.length
  const r=rng(mix(seed^0x5eed,b.i,b.j))
- for(let side=0;side<4;side++){
+ if(!quiet)for(let side=0;side<4;side++){
   const vertical=side<2,far=side%2
   if(b.coast&&!vertical)continue
   // No kerb parking on a divided road: its kerb lane sits 5.23 m out and a parked car's flank is at
@@ -120,17 +135,32 @@ export function curbside(seed,b){
    b.items.push({type:'curbCar',owner:b.id,id:b.id+'/park'+b.items.length,x,y,w,l,h:1.48,block:true,mat:'stone',model,dir,paint:pick(r,paint),style:Math.floor(r()*12)})
   }
  }
- streetFurniture(seed,b)
+ if(!quiet)streetFurniture(seed,b)
+ // LAST, and that is load-bearing: a kerb run claims a box on the kerb line, and free() would refuse
+ // every parked car and every bin beside it if it went in first.
+ kerbLine(seed,b)
 }
 
 // The divider itself: a line of bushes down the middle of the road, with flowers between them, standing
 // in the strip the ground paints under them (city/roads.js laneMarks).
 //
-// It has to BLOCK - the whole point of a divider is that you cannot cross it - so the bushes are set
-// 2.55 m apart, which is closer than any vehicle is wide: there is no gap to thread. They are 'stone'
-// rather than 'leaves' because a divider you can smash through in a hatchback is a painted line with
-// twigs on it, and because world.clear() - which is how the traffic decides whether a path exists -
-// only counts stone and metal.
+// YOU DRIVE STRAIGHT THROUGH IT, and that is the one thing about it that is deliberate rather than
+// inherited. Robert: "the green nature road dividers should be bushes that you can drive through and
+// it would have a cool visual effect as you drive through it showing that the bush went everywhere
+// after being collided". So a bed does not block: game.js only resolves a contact against an item
+// whose `block` is set, which is what makes going through one cost no speed, no yaw and no shake -
+// there is no collision to soften, there is none at all. What you get instead is the bush bursting
+// into its own leaves (city/happenings.js brushThrough, city/destruction.js leafBurst).
+//
+// It was 'stone' and blocking until then, on the argument that a divider you can smash through in a
+// hatchback is a painted line with twigs on it. What that cost was worth knowing: world.clear() -
+// how the traffic decides whether a path exists - only counts stone and metal, so the divider was
+// also a wall across three of the game's own ways, which is why wayChunks() above exists.
+//
+// The beds are still set 2.55 m apart, closer than any vehicle is wide, and tools/lanes.mjs still
+// fails on a hole one could fit through. That is no longer about stopping a car: it is what makes
+// the planting read as a continuous strip of green down the middle of the road from a distance, and
+// it is what guarantees that crossing the divider anywhere crosses a bush rather than a gap in one.
 //
 // AND IT HAS TO OPEN AT THE JUNCTIONS, or nothing could ever turn. The run is 8.7 to 39.3 m along the
 // chunk, exactly the span the markings use, which leaves 17.4 m of open middle at every crossroads.
@@ -165,7 +195,7 @@ function planting(seed,b,divided){
   if(!ok){failed|=bit;continue}
   for(const {x,y,n,t} of beds){
    b.items.push({type:'shrub',owner:b.id,id:b.id+'/med'+b.items.length,x,y,w:BED,l:BED,h:1.2,
-    block:true,mat:'stone',style:n%4})
+    block:false,mat:'leaves',style:n%4})
    // A bed of flowers between every third pair of bushes, so the strip reads as planting and not as a
    // hedge. Only on the east-west ones: vergeBloom spreads 1.5 m along its own x and 0.7 across, which
    // lies along an east-west road and sticks out of a north-south one into the traffic. It draws
@@ -180,6 +210,326 @@ function planting(seed,b,divided){
  return failed
 }
 
+// ---------------------------------------------------------------------------------------------
+// THE KERB LINE: WHAT RUNS BESIDE THE ROAD, AND WHY IT IS NOT A SLAB
+//
+// Until the world got real elevation the pavement was PAINT. city/ground.js lays five bands round
+// every chunk - a dark gutter at 6.47, a cream kerb stone at 6.61, the footway at 6.85, the planted
+// verge at 11.13 - and that is all there was: a kerb you could see and could not stand on, with no
+// thickness anywhere in it. Flat ground hid that. Sloping ground does not.
+//
+// The temptation here is a pavement slab: one big flat rectangle per block at one height. That is
+// the exact failure GEOGRAPHY.md names, and on seed 413 you can put a number on it - the street down
+// the Heights at y=144 falls 10.2 m across one 48 m chunk, so a slab laid at the middle's height
+// would float 5 m at the top and be buried 5 m at the bottom. There is no height in this file at all
+// for that reason. Everything below is drawn relative to ground(), sampled where the thing stands.
+//
+// THE RULE IS "ABOVE THE ROAD", NOT "ABOVE SEA LEVEL". The kerb's top is ground at the road's EDGE
+// (TERRAIN.roadEdge, where the crown has already shed to nothing) plus a constant reveal, at every
+// station along the run. Drive up a 21% street and the kerb stays 14 cm above the tarmac the whole
+// way, because that is what it is measured from.
+//
+// THE CROSS SECTION, out from the chunk edge, and where each number comes from:
+//   roadEdge-.3 .. roadEdge   the gutter channel - 300 mm, as a real one is, falling INTO the kerb
+//   roadEdge                  the kerb's face. ROAD.crown is a parabola that reaches zero here, so
+//                             this is precisely where the carriageway sheds its water
+//   roadEdge .. kerb          the kerb stone's top, the 0.25 m the paint already draws cream
+//   kerb .. kerb+footway*.41  the pavement's edge course, falling to the kerb at about 7%
+// Behind that the footway is the ground itself, which is the point: nobody walks on anything this
+// file draws except the 1.75 m beside the kerb, so city/walker.js and city/foot.js are untouched and
+// a pedestrian stands on the same ground they always did.
+//
+// AND IT HAS TO COME DOWN AT A CROSSING. The ring painter draws its zebra at u 6.66-8.54 and again
+// at 39.46-41.34 on every side, and city/curb.js signalWalk walks people across at 8.35 and 39.65 -
+// so the reveal ramps down to 18 mm there and the edge course turns into a tactile panel. A kerb
+// that did not would be a 14 cm step in the middle of a marked crossing.
+// (`flat` and `bays` are the edge course's cross-section: how far the pavement should stand above
+//  the ground under it before the strip is split again, and the bay counts tried in order - see
+//  kerbRun. One bay is the slab this file drew before, so a level street is unchanged and costs
+//  exactly what it did: 1,846 of 1,992 runs on seed 413 take one, 44 take two and 102 take four.
+//  Four is where the ladder stops on purpose. Measured over the same sweep, eight bays bought 11.2
+//  cm down to 10.1 and cost a fifth more pavement polygons in the whole world, because what is left
+//  at that point is not the width of a bay: the edge course STARTS at the kerb's top, 15 cm above
+//  the road, and where the land behind the kerb has already fallen that far the pavement's inner
+//  edge stands above its own ground by the height of the kerb. That is a kerb, not a floating slab,
+//  and no amount of subdivision takes it away.)
+const KERB={reveal:.142,drop:.018,lip:.010,shed:.034,pave:.012,flare:1.3,tol:.045,min:2.1,cap:15,run:18,
+ flat:.05,bays:[1,2,4]}
+// A chunk only gets a kerb where city/ground.js paints one: the hand-built districts and the themed
+// biomes paint their own ground and their streets are not this file's to dress. Read as the mirror
+// of the dispatch at the top of ground.js, because that is what it is.
+//
+// A MERGED BLOCK IS NOT A BLOCK WITHOUT KERBS, and leaving it out was the first version's worst
+// mistake. The boulevard planner merges about half of Downtown and the Heights (232 of 480 city
+// chunks on seed 413) and ground.js goes on painting the ring round all of them - it only redraws
+// the two sides whose crossing it removed. Skipping the whole chunk therefore gave every other
+// street in those districts a kerb and its neighbour none, which reads far worse than no kerbs at
+// all. The merged SIDES are skipped instead, below, exactly the two ground.js repaints.
+//
+// AND `b.rural` IS NOT A TEST FOR A COUNTRY LANE. It reads like one and it is not: world.js sets it
+// for the desert, the snow, the candy land AND for `['Orchards','Pine forest','Dry lake',
+// 'The Heights']` - so The Heights, a city district of steep streets and the single place in the
+// world this work matters most, is flagged rural. Excluding it took the kerb off 69 of 181 painted
+// city chunks and tools/kerbline.mjs went red on the coverage clause, which is exactly what that
+// clause is for. The themed biomes are already out above, by their own flags.
+// EXPORTED, because other files need to know whether a street has a kerb on it and there must be
+// one answer to that. city/verge.js asks before it puts a lay-by on what it takes to be a country
+// road: `b.rural` is true of The Heights, the Orchards, the Pine forest and the Dry lake, which all
+// have a kerbed street grid, and a lay-by on one of them lands on the pavement (tools/footway.mjs).
+// Measured over a 23x43 sweep of seed 413: this predicate and "the chunk has a kerbRun in it" agree
+// on every chunk, in every zone, which is what makes it safe to ask instead of looking for the item
+// - and the item is only there at all if this said yes.
+export const kerbed=b=>!(b.hills||b.north||b.valley||b.pass!=null||b.bw||b.lake||b.apt||b.desert||b.snow||
+ b.wind||b.volc||b.candy||b.mil||b.med||b.coast||b.secret||b.site||b.trail||b.vines)
+// What a kerb gets cut for. These are the buildings a vehicle is driven up to - 'gable' is the
+// neighbourhood's house (city/neighborhood.js) and is the commonest of them by a long way. A shop,
+// an office or a diner fronts straight onto the pavement and has no drive to cross.
+const FRONTAGE=['gable','house','depot','barn','warehouse']
+function kerbLine(seed,b){
+ if(!kerbed(b))return
+ const EDGE=TERRAIN.roadEdge, BACK=TERRAIN.kerb, GUT=EDGE-.3, APR=BACK+TERRAIN.footway*.41
+ const T0=BACK, T1=48-BACK                     // corner to corner: the kerb lines of the two streets meet there
+ const rd=rng(mix(seed^0x7ca9,b.i,b.j))
+ for(let side=0;side<4;side++){
+  const vertical=side<2,far=side%2
+  // the two sides a boulevard merge turns into pavement: bit 1 the south edge, bit 2 the north, the
+  // same two city/ground.js repaints over. There is no road down them to kerb.
+  if(!vertical&&(b.merge&(far?2:1)))continue
+  const point=(t,d)=>vertical?[far?48-d:d,t]:[t,far?48-d:d]
+  // Where the kerb has to come down: the junction mouths, wide enough to take the zebra the ring
+  // painter draws at u 6.66-8.54 and 39.46-41.34 on this side. A kerb cannot cross a road anyway.
+  const drops=[[T0-.5,1.75,0],[T1+.5,1.75,0]]
+  // A DRIVEWAY IS A KERB CUT. One vehicle crossing per side where the block behind is detached
+  // houses or depots rather than a continuous frontage - a shop parade has no drives. The house's
+  // position is read off the chunk's own edges, which on a warped block is a couple of metres out;
+  // that is fine for deciding which street a house faces and is not a measurement of anything.
+  for(const o of b.items){
+   if(o.gone||!FRONTAGE.includes(o.type)||o.w*o.l<18)continue
+   const u=o.x-b.x,v=o.y-b.y,d=vertical?(far?48-u:u):(far?48-v:v),t=vertical?v:u
+   if(d>Math.min(u,48-u,v,48-v)+.01||t<T0+7||t>T1-7)continue
+   if(rd()<.62)drops.push([t,1.5,1])
+   break
+  }
+  // (the stations the marks below put down land EXACTLY on c-half and c+half, and a station on the
+  //  edge of a cut is part of the cut: with a bare d<half the two end stations of every crossing
+  //  came back "not a cut", neither interval had a cut at both ends, and not one tactile panel was
+  //  drawn in the whole world. It photographs as a kerb that simply never changes colour.)
+  const reveal=t=>{
+   let r=KERB.reveal,kind=-1
+   for(const [c,half,k] of drops){
+    const d=Math.abs(t-c),inside=d<=half+1e-6
+    const v=inside?KERB.drop:d<half+KERB.flare?KERB.drop+(KERB.reveal-KERB.drop)*(d-half)/KERB.flare:KERB.reveal
+    if(v<r||inside&&v===r){r=v;kind=inside?k:kind}
+   }
+   return [r,kind]
+  }
+  // An avenue, a crescent or a cul-de-sac crossing the kerb line takes the kerb with it, the same
+  // way it takes the painted bands (ground.js paintOver). Walk the side and keep the open spans.
+  const spans=[];let open=null
+  for(let t=T0;t<=T1+.001;t+=.5){
+   const [u,v]=point(Math.min(t,T1),BACK)
+   const shut=b.over&&overAt(b.over,u,v,2.2)
+   if(shut){if(open&&t-open>5)spans.push([open,t-.5]);open=null}
+   else if(open==null)open=t
+  }
+  if(open!=null&&T1-open>5)spans.push([open,T1])
+  for(const [a,z] of spans){
+   const n=Math.max(1,Math.ceil((z-a)/KERB.run))
+   for(let k=0;k<n;k++){
+    const t0=a+(z-a)*k/n,t1=a+(z-a)*(k+1)/n
+    kerbRun(seed,b,point,t0,t1,reveal,drops,EDGE,GUT,BACK,APR,side)
+    bankRun(seed,b,point,t0,t1,side)
+   }
+  }
+ }
+}
+// WHERE THE GROUND BEHIND THE PAVEMENT IS NOT THE PAVEMENT'S GROUND.
+//
+// Measured over 710 painted chunks on seed 413: a fifth of the street section's cross-sections climb
+// or fall more than a metre between the kerb line and the back of the verge, and the worst of them
+// 3.5 m - which is a 50% bank, not a lawn. Left alone, that is a street whose plots simply ramp into
+// it, and it is the single thing that still reads as "buildings dropped on a hillside" once the kerb
+// itself is right.
+//
+// So where the plot behind stands clear of the verge, it gets BENCHED and the difference is taken up
+// in a wall at the back of the verge - which is what a hillside street actually looks like. Only the
+// uphill case: where the land falls away behind the pavement it is already doing the right thing on
+// its own, and a wall there would be retaining nothing. Nothing is drawn at all below a 35 cm step,
+// so the level city pays nothing for this.
+const BANK={step:.35,back:1.5,toe:.3,cope:.1,tol:.07,cap:7}
+const BANK_WALL='#8f8a7e',BANK_COPE='#b5ad9c',BANK_EARTH='#7aa551',BANK_DRY='#9c9382'
+function bankRun(seed,b,point,t0,t1,side){
+ const GV=TERRAIN.kerb+TERRAIN.footway+TERRAIN.verge
+ if(t1-t0<3)return
+ const sample=t=>{
+  const F=at(seed,b,...point(t,GV-BANK.toe)),R=at(seed,b,...point(t,GV+BANK.back))
+  return {t,F,R,zf:ground(seed,F[0],F[1]),zr:ground(seed,R[0],R[1])}
+ }
+ const st=[sample(t0),sample(t1),sample((t0+t1)*.5)]
+ st.sort((p,q)=>p.t-q.t)
+ // nothing to retain: the plot is level with the verge, or it falls away behind it
+ if(!st.some(s=>s.zr-s.zf>BANK.step))return
+ for(let guard=0;guard<BANK.cap&&st.length<BANK.cap;guard++){
+  let worst=0,k0=-1
+  for(let k=0;k+1<st.length;k++){
+   if(st[k+1].t-st[k].t<2.4)continue
+   const m=sample((st[k].t+st[k+1].t)*.5)
+   const e=Math.abs(m.zr-(st[k].zr+st[k+1].zr)*.5)+Math.abs(m.zf-(st[k].zf+st[k+1].zf)*.5)
+   if(e>worst){worst=e;k0=k}
+  }
+  if(k0<0||worst<=BANK.tol)break
+  st.splice(k0+1,0,sample((st[k0].t+st[k0+1].t)*.5))
+ }
+ const mid=st[st.length>>1],out=at(seed,b,...point(mid.t,GV+BANK.back+1))
+ let nx=out[0]-mid.R[0],ny=out[1]-mid.R[1];const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl
+ const dir=Math.atan2(-ny,nx)
+ const ox=(st[0].F[0]+st[st.length-1].F[0])*.5,oy=(st[0].F[1]+st[st.length-1].F[1])*.5
+ const gz0=ground(seed,ox,oy)
+ const loc=P=>{const dx=P[0]-ox,dy=P[1]-oy;return [dx*nx+dy*ny,-dx*ny+dy*nx]}
+ const rows=[],xs=[],ys=[]
+ for(const s of st){
+  const [fx,fy]=loc(s.F),[rx,ry]=loc(s.R)
+  // The bench is level with the plot behind; the wall's foot is the verge's own ground, so a stretch
+  // where the step runs out has a wall of no height rather than a wall standing in mid air.
+  const topZ=Math.max(s.zr,s.zf+.02)+BANK.cope
+  // the benched plot runs back from the coping to its own ground, 2 cm clear of it: level with the
+  // land it stands on at the back, and held up by the wall at the front
+  rows.push([fy,fx,s.zf-gz0,topZ-gz0,ry,rx,s.zr+.02-gz0])
+  xs.push(s.F[0]);ys.push(s.F[1])
+ }
+ // THE BOX IS THE WALL, not the benched plot behind it, for the reason the kerb's box is the kerb.
+ // These tests are axis-aligned and they measure half of one box against half of the other, so a
+ // long thin thing beside a road refuses everything in a band as wide as it is. Claiming the bench
+ // as well - 1.8 m rather than 0.6 - cost city/verge.js 66 field fences, 30 line poles and a dozen
+ // other roadside props on the rural blocks, measured on two copies of the tree differing only in
+ // this call. The wall is a real obstruction and keeps its own; the lawn behind it is not.
+ b.items.push({type:'vergeBank',owner:b.id,id:b.id+'/bank'+b.items.length,x:ox,y:oy,
+  w:Math.max(.6,2*Math.max(...xs.map(x=>Math.abs(x-ox)))),
+  l:Math.max(.6,2*Math.max(...ys.map(y=>Math.abs(y-oy)))),
+  h:.6,block:false,pave:true,dir,st:rows,side,dry:(mix(seed,Math.round(ox),Math.round(oy))>>>2&3)===0})
+}
+// One run of kerb, as a short polyline that follows the street in all three dimensions.
+//
+// SUBDIVISION IS DRIVEN BY THE ERROR, not by a fixed step, and that is what keeps it affordable. A
+// level Downtown street needs the two ends and nothing between them; the street down the Heights
+// bisects until no sample is more than 45 mm off the chord. The flat city pays almost nothing for a
+// hillside that is drawn properly.
+function kerbRun(seed,b,point,t0,t1,reveal,drops,EDGE,GUT,BACK,APR,side){
+ if(t1-t0<1.2)return
+ // the two cross-section points at t that the kerb stone itself stands on, in the world. The edge
+ // course behind it is sampled separately (crossAt, below), because how many points it needs is
+ // decided by the ground rather than fixed at one.
+ const sample=t=>{
+  const F=at(seed,b,...point(t,EDGE)),G=at(seed,b,...point(t,GUT))
+  return {t,F,G,zf:ground(seed,F[0],F[1]),zg:ground(seed,G[0],G[1])}
+ }
+ const st=[sample(t0),sample(t1)]
+ // THE BREAKPOINTS OF EVERY KERB CUT GO IN FIRST, and they are taken from the cuts themselves
+ // rather than read back off the reveal. Sampling the reveal every 40 cm and splitting where it
+ // CHANGED put stations all over the flare and not one in the flat bottom of a drive - which is
+ // 1,500 driveway crossings in the world that drew as an ordinary kerb, because the thing that
+ // decides a drive's colour is the station inside it. A ramp is a shape; place its corners.
+ const marks=[]
+ for(const [c,half] of drops)for(const t of [c-half-KERB.flare,c-half,c,c+half,c+half+KERB.flare])marks.push(t)
+ for(const t of marks)if(t>t0+.5&&t<t1-.5&&!st.some(s=>Math.abs(s.t-t)<.45))st.push(sample(t))
+ st.sort((p,q)=>p.t-q.t)
+ // and then bisect whatever is still too far off its own chord
+ for(let guard=0;guard<KERB.cap&&st.length<KERB.cap;guard++){
+  let worst=0,at2=-1
+  for(let k=0;k+1<st.length;k++){
+   const p=st[k],q=st[k+1]
+   if(q.t-p.t<KERB.min)continue
+   const m=sample((p.t+q.t)*.5)
+   const e=Math.hypot(m.F[0]-(p.F[0]+q.F[0])*.5,m.F[1]-(p.F[1]+q.F[1])*.5,m.zf-(p.zf+q.zf)*.5)
+   if(e>worst){worst=e;at2=k}
+  }
+  if(at2<0||worst<=KERB.tol)break
+  st.splice(at2+1,0,sample((st[at2].t+st[at2+1].t)*.5))
+ }
+ // the frame: local +x is the outward normal (road to pavement), local +y a tangent along the run
+ const mid=sample((t0+t1)*.5),out=at(seed,b,...point(mid.t,EDGE+1))
+ let nx=out[0]-mid.F[0],ny=out[1]-mid.F[1];const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl
+ const dir=Math.atan2(-ny,nx)
+ const ox=(st[0].F[0]+st[st.length-1].F[0])*.5,oy=(st[0].F[1]+st[st.length-1].F[1])*.5
+ const gz0=ground(seed,ox,oy)
+ const loc=(P)=>{const dx=P[0]-ox,dy=P[1]-oy;return [dx*nx+dy*ny,-dx*ny+dy*nx]}
+ // Every height a row carries is the FINAL drawn one, already relative to the ground under the
+ // item's own middle. The model does no arithmetic on them at all, which is the point: the only
+ // place in this file that can get a height wrong is here, where the ground was sampled.
+ // A PAVEMENT FOLLOWS THE GROUND ACROSS ITS WIDTH, NOT ONLY ALONG ITS LENGTH.
+ //
+ // The edge course falls from the kerb's top to its own ground 1.76 m back, and it used to be ONE
+ // chord between those two heights. On a level street that is exactly right. On a street where the
+ // land behind the kerb drops away - which is most of the Heights and a good deal of Old town since
+ // the ground under the city got its relief - the ground under that chord KINKS: ground() reads the
+ // 4 m sample grid as triangles, so its slope steps at every grid line, and a street section 1.76 m
+ // wide straddles one. A straight slab laid across a kink is buried at the middle, and the old fix -
+ // lift the outer edge until the slab clears the midpoint it spans - bought that at the price of
+ // FLOATING the outer edge instead. Measured over 1,900 kerb runs on seed 413: the pavement stood up
+ // to 29.3 cm above its own ground, worst of all at a dropped kerb, because a drive or a crossing
+ // starts the chord 12 cm lower and the lift is twice the difference. tools/kerbline.mjs §3.
+ //
+ // So the strip is subdivided ACROSS, by the same error-driven rule the run already uses along its
+ // length, and for the same reason: a level Downtown street gets one bay and pays nothing, a street
+ // falling away down the Heights gets two or four and is drawn on the land it is built on. The
+ // clearance rule stays - it is what keeps the slab out of the ground where a bay still spans a kink
+ // - but over a bay a quarter as wide it has a quarter as much to lift.
+ const span=APR-BACK
+ // the cross stations of one row at n bays: station k stands at BACK + span*k/n, and `zm` is the
+ // ground at the middle of the bay that ENDS there, which is what the clearance test reads
+ const crossAt=(t,n)=>{
+  const out=[]
+  for(let k=1;k<=n;k++){
+   const d=BACK+span*k/n,P=at(seed,b,...point(t,d)),M=at(seed,b,...point(t,d-span*.5/n))
+   out.push({P,z:ground(seed,P[0],P[1]),zm:ground(seed,M[0],M[1])})
+  }
+  return out
+ }
+ // the heights of one row's cross stations, inner to outer, given the kerb's top to start from
+ const lay=(cross,top)=>{
+  const hs=[];let prev=top
+  for(const c of cross){prev=Math.max(c.z+KERB.pave,2*(c.zm+KERB.pave)-prev);hs.push(prev)}
+  return hs
+ }
+ // how many bays this run needs: the fewest at which nothing it draws stands more than KERB.flat
+ // above the ground under it. Tried in order, so the flat city never pays for the hillside.
+ let bays=KERB.bays[KERB.bays.length-1],cross=null
+ for(const n of KERB.bays){
+  const trial=st.map(s=>crossAt(s.t,n))
+  let worst=0
+  for(let k=0;k<st.length;k++){
+   const hs=lay(trial[k],st[k].zf+KERB.lip+reveal(st[k].t)[0])
+   for(let q=0;q<hs.length;q++)worst=Math.max(worst,hs[q]-trial[k][q].z)
+  }
+  if(worst<=KERB.flat||n===KERB.bays[KERB.bays.length-1]){bays=n;cross=trial;break}
+ }
+ const rows=[],xs=[],ys=[]
+ for(let k=0;k<st.length;k++){
+  const s=st[k]
+  const [fx,fy]=loc(s.F),[gx,gy]=loc(s.G),[rv,kind]=reveal(s.t)
+  const foot=s.zf+KERB.lip,top=foot+rv
+  const hs=lay(cross[k],top)
+  // the outermost station is the edge course's outer edge - rows 7,8,9, where it has always been.
+  // The ones between it and the kerb go in a list of their own at 11, so a row of a flat street is
+  // exactly the row it always was and the model draws one quad for it.
+  const [ax,ay]=loc(cross[k][bays-1].P)
+  const mids=[]
+  for(let q=0;q+1<bays;q++){const [mx,my]=loc(cross[k][q].P);mids.push(my,mx,hs[q]-gz0)}
+  rows.push([fy,fx,foot-gz0,top-gz0,gy,gx,s.zg+KERB.shed-gz0,ay,ax,hs[bays-1]-gz0,kind,mids])
+  xs.push(s.F[0]);ys.push(s.F[1])
+ }
+ // The claimed box is the KERB, not everything the run draws - the edge course behind it is the
+ // pavement's dressing, the way a tree's canopy is wider than the trunk you hit. Kept narrow on
+ // purpose: it is what free() refuses other things inside, and what the flat view lays a shadow
+ // under, and a 2.3 m shadow strip down every street would be a stain on the pavement.
+ // (measured FROM the item's own origin, because that is where third.js stands it: the ground under
+ //  o.x, o.y is the height every row above is relative to, and an AABB centre on a bent street is
+ //  not the same point)
+ const w=Math.max(.56,2*Math.max(...xs.map(x=>Math.abs(x-ox))))+(Math.abs(nx)>.5?0:2.4)
+ const l=Math.max(.56,2*Math.max(...ys.map(y=>Math.abs(y-oy))))+(Math.abs(nx)>.5?2.4:0)
+ b.items.push({type:'kerbRun',owner:b.id,id:b.id+'/kerb'+b.items.length,
+  x:ox,y:oy,w,l,h:KERB.reveal,block:false,pave:true,dir,st:rows,side})
+}
 // Low-poly cars are baked into the parcel mesh. The full physics model
 // takes over only on contact or boarding.
 export function parkedModel(m,o){
@@ -211,8 +561,17 @@ export function parkedModel(m,o){
 // Reserve the nearest storefronts and corners before the rest of the city's
 // shared instance budget is consumed. Stable offsets keep groups together.
 // Keep the corners populated before spending the remaining instances on shops.
+// A MERGED BLOCK IS NOT A BLOCK WITH NO PAVEMENTS, and this bailed out on the whole chunk for one.
+// It is the same mistake kerbLine above records and corrects: the boulevard planner merges a block
+// by taking out the crossing on its south or north edge (bit 1 and bit 2), and city/ground.js goes
+// on painting the ring round all four sides. A merged chunk therefore keeps the pavements down both
+// its other streets and loses only the corner at the merged end - so skipping the chunk emptied two
+// Old town blocks of every pedestrian on seed 413 while their kerbs, bins and shopfronts stayed
+// exactly where they were (tools/economy.mjs). The merged END is skipped instead, and the walk down
+// the outside pavement below runs on a merged block like any other, because a merge never touches
+// the east or west street.
 export function sidewalks(s,g,b,d){
- if(!urban(b)||b.coast||b.merge||b.lake||b.bw||d>86)return
+ if(!urban(b)||b.coast||b.lake||b.bw||d>86)return
  const h=g.hour??13,n=mix(g.seed,b.i,b.j),t=s.sky.reduce?0:g.t
  const late=h<6||h>=23
  if(late&&n%4)return
@@ -220,6 +579,7 @@ export function sidewalks(s,g,b,d){
  const spot=(u,v)=>at(g.seed,b,u,v)
  const clear=(x,y)=>free(b,x,y,.46,.46,.05)
  for(const end of [0,1]){
+  if(b.merge&(end?2:1))continue
   const I=b.i+end,J=b.j+end
   const lit=signal(g.seed,I,J),wait=lit&&light(I,J,0,t)!=='green'
   const size=late?1:wait?4:rush?2+(n+end)%2:1+(n+end)%2
@@ -282,7 +642,15 @@ export function signalWalk(g,b,I,J,end,x,y,q){
  if(progress===1){p.far=!p.far;p.start=null}
  return {x:u,y:v,pace}
 }
-const urban=b=>(occupancy[b.zone]||b.neighborhood)&&!b.secret&&!b.hw&&!b.hw2&&!b.rural
+// A DISCOVERY SITE IS SOMETHING HIDDEN IN A DISTRICT, NOT A DISTRICT OF ITS OWN. `b.secret` says
+// what is INSIDE the block - a stunt park, a kiln yard - and says nothing about the streets round
+// it, which are the district's streets, with the district's signals and street signs on them. Two
+// Old town blocks on seed 413 (3,-4 and 3,1) had roads down all four edges, a signal at each corner
+// and not one person anywhere on them, because of this clause (tools/economy.mjs). The test that
+// was really wanted is the one already at the front of this line: `occupancy[b.zone]` is a built-up
+// district and nothing else is, so a secret site out in the Dune sea or the Pine forest is still
+// quiet - it is quiet because of where it is, not because of what is buried in it.
+const urban=b=>(occupancy[b.zone]||b.neighborhood)&&!b.hw&&!b.hw2&&!b.rural
 export function crowds(s,g,b,d){
  const hour=g.hour??13
  if(!urban(b)||d>96)return
@@ -357,7 +725,94 @@ function streetFurniture(seed,b){
 }
 
 const ads=[['LUNA FM','#612e90','#ff96ba'],['PIT STOP','#075562','#fdba24'],['SODA!','#c13845','#ffc998'],['COVE SURF','#225186','#44e2c2'],['ORBIT','#29334a','#ff835b']]
+// The kerb, its gutter, its ramps and the pavement's edge course, drawn as a strip of quads between
+// the stations kerbLine sampled. Quads rather than boxes on purpose: a box has a level top, so a
+// kerb made of boxes on a 21% street is a staircase, and hiding the staircase costs a box every
+// 20 cm. Two quads carry any gradient at all for the same money.
+//
+// Eight colours, and every one of them is a different material rather than a shade of the same one:
+// the kerb's top is clean, its face is weathered where the wheels wash it, the channel is the wet
+// dark the gutter always is, the edge course is pavement, a crossing's panel is the buff-red tactile
+// one and a drive's is poured concrete, and a gully is iron in an iron frame.
+const KERB_TOP='#cfc8b8',KERB_FACE='#968f82',KERB_CHANNEL='#4f5360',KERB_APRON='#c6bfae',
+ KERB_TACTILE='#c4643a',KERB_DRIVE='#b2ac9e',KERB_IRON='#3a3d49',KERB_RIM='#6f7686'
+function kerbModel(m,o){
+ const S=o.st,n=S.length,KW=TERRAIN.kerb-TERRAIN.roadEdge
+ if(n<2)return
+ m.pose(o.dir)
+ // A row is one station across the street, all of it already in the item's own frame:
+ //  0,1 the kerb face line's y and x   2 the kerb's foot   3 the kerb's top
+ //  4,5 the channel's outer edge y,x   6 its height
+ //  7,8 the edge course's outer edge y,x   9 its height
+ //  10 what kind of kerb cut this is: -1 none, 0 a crossing, 1 a drive
+ //  11 the edge course's INTERMEDIATE stations, inner to outer, as y,x,z triples - empty on a
+ //     street level enough to be drawn in one bay, which is most of them (kerbRun)
+ let low=0
+ for(let k=1;k<n;k++)if(S[k][2]<S[low][2])low=k
+ // PAINTER'S ORDER, because the flat view has no depth buffer and these four surfaces are 15 cm
+ // apart. m.ax is how far a metre of local +x (which is the outward normal, road to pavement) moves
+ // a point DOWN the screen, so ax>0 means the pavement is the near side and the road has to go down
+ // first. Got this the wrong way round and two of the four kerbs in every junction lose their face
+ // under the gutter they shed into - and only two, which reads as a bug in the geometry.
+ const near=(m.ax||0)>0
+ // The edge course, bay by bay out from the back of the kerb. The stations are the row's own, so
+ // every corner of every bay sits where kerbRun put it on the ground: there is no arithmetic here,
+ // which is the whole reason the rows carry finished heights.
+ const course=(A,Z,col)=>{
+  const ai=A[11],zi=Z[11],bays=ai?ai.length/3:0
+  let px=A[1]+KW,py=A[0],pz=A[3],qx=Z[1]+KW,qy=Z[0],qz=Z[3]
+  for(let q=0;q<bays;q++){
+   const vx=ai[q*3+1],vy=ai[q*3],vz=ai[q*3+2],wx=zi[q*3+1],wy=zi[q*3],wz=zi[q*3+2]
+   m.poly(col,px,py,pz,vx,vy,vz,wx,wy,wz,qx,qy,qz)
+   px=vx;py=vy;pz=vz;qx=wx;qy=wy;qz=wz
+  }
+  m.poly(col,px,py,pz,A[8],A[7],A[9],Z[8],Z[7],Z[9],qx,qy,qz)
+ }
+ for(let k=0;k+1<n;k++){
+  const A=S[k],Z=S[k+1]
+  const cut=A[10]>=0&&Z[10]>=0,apron=cut?(A[10]?KERB_DRIVE:KERB_TACTILE):KERB_APRON
+  if(near){
+   m.poly(KERB_CHANNEL,A[5],A[4],A[6],A[1],A[0],A[2],Z[1],Z[0],Z[2],Z[5],Z[4],Z[6])
+   m.poly(KERB_FACE,A[1],A[0],A[2],A[1],A[0],A[3],Z[1],Z[0],Z[3],Z[1],Z[0],Z[2])
+   m.poly(KERB_TOP,A[1],A[0],A[3],A[1]+KW,A[0],A[3],Z[1]+KW,Z[0],Z[3],Z[1],Z[0],Z[3])
+   course(A,Z,apron)
+  }else{
+   course(A,Z,apron)
+   m.poly(KERB_TOP,A[1],A[0],A[3],A[1]+KW,A[0],A[3],Z[1]+KW,Z[0],Z[3],Z[1],Z[0],Z[3])
+   m.poly(KERB_FACE,A[1],A[0],A[2],A[1],A[0],A[3],Z[1],Z[0],Z[3],Z[1],Z[0],Z[2])
+   m.poly(KERB_CHANNEL,A[5],A[4],A[6],A[1],A[0],A[2],Z[1],Z[0],Z[2],Z[5],Z[4],Z[6])
+  }
+ }
+ // a gully at the run's low point, which is where the channel it sits in actually drains to
+ const L=S[low],lz=L[2]
+ m.box(L[1]-.26,L[0],lz-.016,.5,.66,.028,KERB_RIM)
+ m.box(L[1]-.26,L[0],lz-.004,.38,.52,.022,KERB_IRON)
+ m.pose(0)
+}
+// The wall at the back of the verge, the coping on it, and the benched plot it holds up. Five
+// colours: a rendered wall or a dry-stone one (two of them on one street are not the same wall), the
+// coping, the plot's turf, the weep course at the wall's foot and the kerbstone set against it.
+function bankModel(m,o){
+ const S=o.st,n=S.length
+ if(n<2)return
+ m.pose(o.dir)
+ const face=o.dry?BANK_DRY:BANK_WALL,near=(m.ax||0)>0
+ for(let k=0;k+1<n;k++){
+  const A=S[k],Z=S[k+1],at2=A[1]+BANK.toe,zt2=Z[1]+BANK.toe
+  const wall=()=>m.poly(face,A[1],A[0],A[2],A[1],A[0],A[3]-BANK.cope,Z[1],Z[0],Z[3]-BANK.cope,Z[1],Z[0],Z[2])
+  const cope=()=>m.poly(BANK_COPE,A[1],A[0],A[3],at2,A[0],A[3],zt2,Z[0],Z[3],Z[1],Z[0],Z[3])
+  const turf=()=>m.poly(BANK_EARTH,at2,A[0],A[3],A[5],A[4],A[6],Z[5],Z[4],Z[6],zt2,Z[0],Z[3])
+  if(near){wall();cope();turf()}else{turf();cope();wall()}
+ }
+ // the weep course and a kerbstone at the wall's foot, at the middle of the run
+ const M=S[n>>1]
+ m.box(M[1]+.04,M[0],M[2]+.06,.1,.22,.12,'#4e4a44')
+ m.box(M[1]-.12,M[0]+1.1,M[2],.34,.74,.16,'#a09686')
+ m.pose(0)
+}
 export function streetProp(m,o){
+ if(o.type==='kerbRun'){kerbModel(m,o);return true}
+ if(o.type==='vergeBank'){bankModel(m,o);return true}
  if(o.type==='adboard'){
   const [txt,col,trim]=ads[o.style]
   m.box(0,0,-.6,.68,.62,6.3,'#434251')

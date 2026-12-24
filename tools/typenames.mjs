@@ -159,6 +159,99 @@ for(const t of types){
 assert(!clashes.length,'two model functions claim the same item name, so one of them silently never '
  +'draws:\n  '+clashes.join('\n  '))
 
+// ---------------------------------------------------------------------------------------------
+// THE OTHER PLACES A NAME CAN BE CLAIMED - and they are FOUND, not listed.
+//
+// Everything above guards ONE namespace: the model chain. The airport proved that is not the only
+// one. city/airport.js put three fuel tanks down as type 'tank'; 'tank' is the MILITARY tank, listed
+// in physics.js PROP_VEHICLES, so game.js parkTick() deleted each piece of scenery and parked a
+// drivable tank where it stood. Every airport in the world had three army tanks on its apron and no
+// fuel installation at all. Nothing here could see it: only one model function claims 'tank', so the
+// test above was perfectly green. PROP_VEHICLES was simply a SECOND place the name could be claimed,
+// and there was no list of such places to add it to.
+//
+// A list is the wrong answer anyway - it is a list somebody will forget, which is the fault already
+// recorded above about MODELS itself. So the places are discovered by HOW THEY ARE READ: a registry
+// indexed by an item's own type (`X[o.type]`) is a place where that name decides something. Add a new
+// one anywhere in city/ and it turns up here on the next run whether or not anybody remembered.
+{
+ const files=readdirSync(new URL('../city/',import.meta.url)).filter(f=>f.endsWith('.js'))
+ const src=new Map(files.map(f=>[f,strip(readFileSync(new URL('../city/'+f,import.meta.url),'utf8'))]))
+ const found=new Map()
+ for(const [f,s] of src)
+  for(const m of s.matchAll(/([A-Za-z_$][\w$]*)\[ *[a-z][\w$]* *\.type *\]/g))
+   if(!found.has(m[1]))found.set(m[1],f)
+
+ // WHAT EACH ONE DECIDES, AND WHETHER SHARING A NAME THERE IS A CLASH. The distinction is the whole
+ // point and it is not a matter of taste:
+ //   an ATTRIBUTE registry says something ABOUT the item - a colour, a sprite, how high its door is.
+ //     Those are additive and are meant to be shared: a dozen files list a dozen type names between
+ //     them, and two unrelated things both being "flat" is not a bug. (tools/lavabank.mjs went red
+ //     for exactly this reason - it read civic.js listing 'lavacrust' among the natural rocks as a
+ //     second claim on the name. A membership list is not a claim.)
+ //   a BECOMES registry says what the item IS: the game substitutes the thing the registry names for
+ //     the thing on the map. Two meanings under one name there is the airport bug, every time.
+ const KEYED={
+  PROP_VEHICLES:{file:'physics.js',becomes:'a drivable vehicle, parked by game.js parkTick() where the scenery stood'},
+  ENTER:  {file:'inside.js', attribute:'which kind of interior a building you walk into has'},
+  DOORS:  {file:'inside.js', attribute:'how high a building\'s door stands and how you reach it'},
+  LMC:    {file:'nav.js',    attribute:'the colour a landmark is drawn in on the minimap'},
+  PAINT:  {file:'map3d.js',  attribute:'the colour a building is painted on the 3D map'},
+  STYLED: {file:'scene.js',  attribute:'which sprite the classic 2D view draws an item with'},
+ }
+ for(const [name,f] of found)
+  assert(KEYED[name],'city/'+f+' reads '+name+'['+'o.type] - a NEW place where an item type name '
+   +'decides something, and this check knows nothing about it. Say what it decides in KEYED above, '
+   +'and whether sharing a name there is harmless (an attribute: a colour, a sprite, a door height) '
+   +'or a clash (a becomes: the game substitutes one thing for another, which is how every airport '
+   +'ended up with three army tanks and no fuel farm). Until you do, that registry is outside the '
+   +'net, exactly as PROP_VEHICLES was.')
+ for(const name of Object.keys(KEYED))
+  assert(found.has(name),name+' is declared here as a place a type name is claimed, and nothing in '
+   +'city/ reads it by an item type any more. Either it was renamed - in which case this check is '
+   +'guarding a dead name while the live one goes unguarded - or it is gone and the entry should.')
+
+ // EVERY NAME A `BECOMES` REGISTRY CLAIMS IS PUT THROUGH THE CHAIN TEST TOO, whether or not the sweep
+ // above happened to find one. It would not have: the military regions sit at region row -2 and this
+ // file sweeps +-26 chunks in steps of two, which never reaches an Army base - 'tank' is not in
+ // `types` at all. A name the sweep misses is a name the clash test never asked about.
+ const vehicles=await import('../city/physics.js')
+ const REG={PROP_VEHICLES:vehicles.PROP_VEHICLES}
+ const extra=[]
+ for(const [name,spec] of Object.entries(KEYED)){
+  if(!spec.becomes)continue
+  const reg=REG[name]
+  assert(reg,'KEYED calls '+name+' a becomes registry and this check cannot read it')
+  for(const t of Object.keys(reg)){
+   const claimed=Object.entries(MODELS).filter(([,fn])=>{
+    try{return !!fn(stub(),{type:t,x:0,y:0,w:2,l:2,h:2,g:0,style:0,snow:false,id:'t/0',owner:'t'})}catch(e){return false}
+   }).map(([n])=>n)
+   if(MAIN.has(t))claimed.push('the main body of prop()')
+   if(claimed.length>1&&!KNOWN.has(t))extra.push(t+' ('+name+') is drawn by '+claimed.join(' AND '))
+
+   // AND ONLY ONE FILE MAY PUT THAT NAME ON THE GROUND. This is the test that fails on the airport,
+   // and it is the general form of it rather than a line about tanks: a becomes registry turns EVERY
+   // item of its name into one specific thing, so every generator that places that name has to mean
+   // the same thing by it. Two files placing it is two meanings, and the game silently keeps one.
+   // Verified against the fault itself: at fe64448 city/airport.js had `put('tank',...)` meaning a
+   // fuel tank while city/world.js placed the army one, and this names both.
+   const put=new RegExp("(?:^|[^.\\w])[A-Za-z_$][\\w$]*\\( *'"+t+"'|type *: *'"+t+"'")
+   const owners=[...src].filter(([f,s])=>f!==spec.file&&put.test(s)).map(([f])=>'city/'+f)
+   assert(owners.length<=1,"'"+t+"' is put on the ground by "+owners.join(' AND ')+", and "+name
+    +' in city/'+spec.file+' turns every one of them into '+spec.becomes+". Two files placing one "
+    +"name mean two different things by it, and the game keeps only the registry's meaning: this is "
+    +"how every airport in the world came to have three army tanks on its apron and no fuel farm. "
+    +"Give the other thing its own name.")
+  }
+ }
+ assert(!extra.length,'a name a registry outside the model chain claims is drawn in two places:\n  '
+  +extra.join('\n  '))
+ console.log('typenames: '+found.size+' registries keyed by an item type found in city/ ('
+  +[...found.keys()].sort().join(', ')+'), each declared as an attribute or a substitution; '
+  +Object.values(KEYED).filter(s=>s.becomes).length+' substitute the item, and every name they claim '
+  +'is drawn by one model and put down by one file')
+}
+
 console.log('typenames: '+types.size+' item types the world makes, '+Object.keys(MODELS).length
  +' model functions asked plus the main body of prop(); no new name is claimed twice'
  +' (known and recorded: '+[...KNOWN].join(', ')+')')

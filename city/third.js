@@ -24,6 +24,11 @@ export const FOG_NEAR=74,FOG_FAR=165
 import {ride} from './sky.js'
 import {gateAngle,elevation} from './underground.js'
 import {facade} from './nightlife.js'
+// WHERE A BUILDING STANDS is city/inside.js's answer, not a second copy of it here: the mesh sets the
+// floor and the door, the threshold and the stoop are placed off the same pair. (inside.js imports only
+// terrain.js, so this is not a cycle.) FLATTOP comes from there too, so the set of flat-topped things
+// that do NOT stand level on a foundation is one list.
+import {footing,FLATTOP} from './inside.js'
 import {locator} from './locator.js'
 import {Rubber} from './rubber.js'
 import {Horizon} from './horizon.js'
@@ -48,6 +53,7 @@ import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 import {followCar,suspension} from './feel.js'
 import {reflection,coat,common,roadLight,lighting,sunDiffuse,sunlit} from './finish.js'
 import {cockpit} from './cockpit.js'
+import {eyeBack} from './eyeline.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
 const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')==='debug'
@@ -106,6 +112,14 @@ const TREE_CANOPY=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
 // and at .58 the four that did fade still drew 42% of themselves. uOccK is a dither threshold, so .9
 // leaves a tenth of the tree: you can see it is there and see straight through it.
 const OCCLUDERS=8, OCC_FADE=.9
+// HOW FAR TOWARD THE CAMERA THE SEE-THROUGH HOLE REACHES, in metres. hidden() decides the hole is needed
+// by walking the ground 42 m toward the camera and asking the world for boxes within about 48 m - but the
+// shader then cut a cylinder of the whole scene's depth, so in a canyon it stippled out a wall a hundred
+// metres off that nothing had ever tested. Cut only as far as the test actually looked.
+const CUT_REACH=50
+// HOW MUCH SKY THE CHASE CAMERA KEEPS BETWEEN ITSELF AND THE GROUND, in metres: the line from the car to
+// the eye must clear the terrain by this much or the eye is lifted until it does.
+const GROUND_CLEAR=1.1, LIFT_MAX=6
 // HOW MANY THINGS CAN STAND IN THE HEADLIGHTS at once, and how far down the beam they are looked for.
 // The ground shader paints the pool of light from a handful of numbers and knows nothing of the world,
 // so the pool lay flat across kerbs, fences and walls as if none of them were there. These are the
@@ -131,7 +145,7 @@ function farColour(seed,z,i,j,edge){
 }
 // (buildings whose windows light up at night: lights)
 const BUILT=new Set(['house','shop','diner','office','depot','tudor','cabin','ginger','farmhouse','lodge','gable','saloon','barracks','policehq','firehall','hospital','school','skyscraper','mart','terminal'])
-const FLATS=['ramp','dock','helipad','strip','deck','footbridge','railtrack'],UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail']
+const UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail']
 // ---------------------------------------------------------------- the view
 export class Third{
  constructor(host){
@@ -156,7 +170,7 @@ export class Third{
   // the world's things (not cars, not the ground) in a material that can be cut away: in the driving view, whatever
   // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
   // (the 2D view fades tall sprites in front of you the same way)
-  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uBasin:{value:new T.Vector3},uPool:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},
+  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uBasin:{value:new T.Vector3},uPool:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},uReach:{value:CUT_REACH},
    uOccN:{value:0},uOccK:{value:0},
    uOccXZ:{value:Array.from({length:8},()=>new T.Vector4)},
    uOccY:{value:Array.from({length:8},()=>new T.Vector2)},
@@ -187,8 +201,8 @@ export class Third{
    const grade=lift>0?'\nattribute float grade;varying float vGrade;':''
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+uLift;bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uReach;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
+    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+uLift;bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
@@ -475,7 +489,7 @@ ${BEAM_SHADOW}
      if(!ortho&&k>.1&&Math.hypot(o.x-focus.x,o.y-focus.y)<74){
       const ink='rgb('+color+')',cx=cam.position.x,cy=-cam.position.z
       const u=o.x+o.w/2+.25,v=o.y-o.l/2-.25
-      const h0=Math.max(...[-1,1].flatMap(i=>[-1,1].map(j=>this.gnd(o.x+i*o.w/2,o.y+j*o.l/2))))
+      const h0=footing(this.seed,o).z     // the floor the shop stands on, not a fourth opinion about it
       if(cx>u&&cy>o.y-o.l*1.5&&cy<o.y+o.l*1.5){
        const pt=(s,d)=>at(u,o.y+s*o.l*.47,h0+d)
        tube(pt(-1,4.45),pt(1,4.45),ink,.068)
@@ -626,14 +640,14 @@ ${BEAM_SHADOW}
     }
    }
    if(o.gone||o.type==='vehicle'||o.type==='coin'||o.type==='repair')continue
-   // (on the ground at its middle; something solid and wide stands level on its highest corner, a stone foundation
-   //  under it down to the lowest - terrain.js)
-   let z=this.gnd(o.x,o.y)
-   if(o.type!=='curbCar'&&!o.outcrop&&!o.stack&&o.type!=='crag'&&o.block&&o.w*o.l>6&&!FLATS.includes(o.type)&&!o.inner){
-    const hs=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>this.gnd(o.x+a*o.w/2,o.y+c*o.l/2)),hi=Math.max(...hs),lo=Math.min(...hs)
-    if(hi-lo>.15){m.ox=o.x;m.oy=o.y;m.oz=lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,hi-lo+.1,'#9b9486')}
-    z=hi
-   }
+   // (on the ground at its middle; something solid and wide stands level on the highest ground round its
+   //  footprint, a stone foundation under it down to the lowest - city/inside.js standing(), which is the
+   //  one answer the door, the threshold and the stoop are placed off as well. Four corners is not a
+   //  footprint: a bench running along the building line crests BETWEEN two corners and neither sees it.)
+   // standing() applies that predicate itself and answers ground-at-the-middle for everything it does not
+   // cover, so there is no gate here to drift out of step with inside.js's.
+   const st=footing(this.seed,o),z=st.z
+   if(st.z-st.lo>.15){m.ox=o.x;m.oy=o.y;m.oz=st.lo-.1;m.pose(0);m.box(0,0,0,o.w+.3,o.l+.3,st.z-st.lo+.1,'#9b9486')}
    if(o.shop)bases.set(o,z)
    m.ox=o.x;m.oy=o.y;m.oz=z;m.pose(0);prop(m,o);architecture(m,o,b);streetDetail(m,o,b,this.seed)
    if(o.type==='tideSign'){
@@ -702,7 +716,7 @@ ${BEAM_SHADOW}
   const sx=-dir.x*length,sy=dir.z*length,sign=sx<0?-1:1
   const P=[],add=pts=>{for(let i=1;i+1<pts.length;i++)P.push(...pts[0],...pts[i],...pts[i+1])},at=(x,y)=>[x,this.gnd(x,y)+.06,-y],group=new T.Group
   for(const o of b.items){
-   if(o.gone||o.inner||o.type==='vehicle'||FLATS.includes(o.type)||UP.includes(o.type)||o.type==='col'&&o.h<2)continue
+   if(o.gone||o.inner||o.type==='vehicle'||FLATTOP.includes(o.type)||UP.includes(o.type)||o.type==='col'&&o.h<2)continue
    // (a deck up in the air - roads.js: its own shape on the ground, off toward the sun's far side by its height)
    if(o.type==='span'&&o.roof)continue
    if(o.type==='span'){const H=(o.a0+o.a1)/2-o.g,dx=H*sx,dy=H*sy,x=o.w/2,y=o.l/2;add([at(o.x-x+dx,o.y-y+dy),at(o.x+x+dx,o.y-y+dy),at(o.x+x+dx,o.y+y+dy),at(o.x-x+dx,o.y+y+dy)]);continue}
@@ -1476,8 +1490,19 @@ void main(){
  drive(g,view,cam2,t){
   const i=view.i||0,x0=view.x0||0,y0=view.y0||0;(this.rects||(this.rects=[]))[i]={x0,y0,w:view.w,h:view.h}
   const cam=(this.ortho||(this.ortho=[]))[i]||(this.ortho[i]=new T.OrthographicCamera(-1,1,1,-1,1,1200)),s=cam2.s
-  const el=Math.asin(Math.min(.99,cam2.k||.666)),D=400,P=new T.Vector3(cam2.x,0,-cam2.y)
-  cam.position.set(P.x+V*Math.cos(el)*D,Math.sin(el)*D,P.z+U*Math.cos(el)*D);cam.up.set(0,1,0);cam.lookAt(P)
+  const el=Math.asin(Math.min(.99,cam2.k||.666)),P=new T.Vector3(cam2.x,0,-cam2.y)
+  // HOW FAR BACK ALONG ITS OWN LINE OF SIGHT THE EYE SITS. This was a fixed 400 m, which put it
+  // 400*sin(el) above SEA LEVEL - 266 m in Chase, 240 in Close, 372 in Overhead - and the world has
+  // summits at 250 m (seed 413, Twin Forks). Drive up one of those in Close or Chase and the eye is
+  // INSIDE the mountain: the near plane cuts the hill away and the view fills with the inside of the
+  // ground. It is not a hypothetical - the measured ceiling is 240 m and the measured peak is 250.9.
+  //
+  // Sliding the eye along its own view direction changes nothing about an orthographic picture, so it
+  // can be pushed back as far as the land under it needs - city/eyeline.js, which also has the proof
+  // and is what tools/camclear.mjs sweeps the world through.
+  const back=eyeBack(this,cam2.x,cam2.y,el)
+  cam.position.set(P.x+V*Math.cos(el)*back,Math.sin(el)*back,P.z+U*Math.cos(el)*back);cam.up.set(0,1,0);cam.lookAt(P)
+  cam.far=Math.max(1200,back+600)
   cam.left=-(cam2.ox-x0)/s;cam.right=(x0+view.w-cam2.ox)/s;cam.top=(cam2.oy-y0)/s;cam.bottom=-(y0+view.h-cam2.oy)/s;cam.updateProjectionMatrix()
   // how far out the view sees on the ground (its corners - the up-down of the screen is the ground squashed by
   // sin(el)), plus a chunk: the chunks to have built - and loaded (g.viewReach: game.js streams that far)
@@ -1544,7 +1569,7 @@ void main(){
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
   const dt=Math.min(.1,Math.max(0,t-S.t));S.t=t
   // (a new car, or just got in: straight in behind it)
-  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.d=null;S.id=a.id;S.velocity=undefined;S.bank=S.lead=S.bob=S.surge=S.pull=0}
+  if(S.id!==a.id||S.world!==g.world||Math.abs(S.y-this.gnd(a.x,a.y)-(a.z||0))>18||dt===0&&S.y==null){S.yaw=a.a;S.world=g.world;S.y=null;S.d=null;S.id=a.id;S.velocity=undefined;S.bank=S.lead=S.bob=S.surge=S.pull=S.lift=S.climb=0}
   const v=Math.hypot(a.vx||0,a.vy||0);let head=a.a
   const carView=a.p.cls==='car'||a.p.cls==='bike'
   if(!carView&&v>4&&(a.forward??v)>0)head+=turnTo(a.a,Math.atan2(a.vx,a.vy))*.4
@@ -1556,14 +1581,36 @@ void main(){
   const base=this.gnd(a.x,a.y)+(a.z||0)
   if(view.cockpit&&cls==='car'&&!a.flip){
    this.horizon??=new Horizon(this.scene)
+   // THE CAMERA HAS TO EXIST BEFORE cockpit() ASKS FOR IT. cockpit.js reads r.cams[i] directly, and
+   // this return is ahead of the only camFor() in the method - so with the cockpit view set from
+   // outside (a saved preference, or a tool setting prefs.view=5) its very first frames threw
+   // "Cannot read properties of undefined (reading 'position')" at cockpit.js and drew nothing.
+   // It survived because something else usually makes the camera a moment later - main.js g.inView
+   // calls project(), which calls camFor() - so it reads as a stutter rather than a broken view, and
+   // because you normally reach the cockpit from Behind, which makes the camera on its way past.
+   this.camFor(i)
    S.yaw=a.a;S.y=base;S.d=null
    return cockpit(this,g,view,S,a,base,t,dt,zoom)
   }
   S.cabin=null
-  // (up and down: a big change - a ramp, a drop - followed quickly; the small quick bumps of the road soaked up)
-  S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*(Math.abs(base-S.y)>1.5?7:2.6))
+  // (up and down: a big change - a ramp, a drop - followed quickly; the small quick bumps of the road soaked
+  //  up. The rate RISES WITH THE ERROR rather than stepping at 1.5 m: the step made the follow flip between
+  //  2.6 and 7 wherever the ground rolled around that figure, which is a judder of the camera's own making.
+  //  Same two numbers at the ends, nothing in between to trip over.)
+  S.y=S.y==null?base:S.y+(base-S.y)*Math.min(1,dt*(2.6+4.4*Math.min(1,Math.abs(base-S.y)/1.5)))
   const fx=Math.sin(S.yaw),fy=Math.cos(S.yaw),pivot=new T.Vector3(a.x,base+1.3,-a.y)
-  const want=new T.Vector3(a.x-fx*dist,S.y+up+S.bob-S.surge*.11,-(a.y-fy*dist))
+  // READING THE CREST BEFORE IT ARRIVES. The eye is `dist` behind the car, so where the land changes
+  // pitch the two are on different slopes: over a crest the car has started down while the camera is
+  // still climbing and the car sinks out of the frame, and into a dip the reverse. Look a second or so
+  // ahead (further the faster you go) and lean the eye that way - down as the land falls away, so you see
+  // into the valley rather than at the sky; up into a climb, so the hillside does not fill the frame.
+  // DELIBERATELY SMALL: +-1.5 m, eased over about half a second. A camera that cancelled the hills
+  // outright would undo the whole point of having them - the player is meant to FEEL the landscape, and
+  // 6% of grade moves this by a third of a metre.
+  const peek=air||boat||a.deck?0:14+Math.min(v,45)*.36
+  const grade=peek?this.gnd(a.x+fx*peek,a.y+fy*peek)-this.gnd(a.x,a.y):0
+  S.climb=(S.climb||0)+(Math.max(-1.5,Math.min(1.5,grade*.13))-(S.climb||0))*Math.min(1,dt*2.2)
+  const want=new T.Vector3(a.x-fx*dist,S.y+up+S.bob-S.surge*.11+S.climb,-(a.y-fy*dist))
   // out of the buildings (and the decks over you): pull in toward the car - at once (never inside a wall), then eased
   // back out once it's past, not snapped
   //
@@ -1575,19 +1622,34 @@ void main(){
   // is this one condition: inside a building, a partition blocks the camera like anything else.
   const inside=!!(a&&a.inside)
   const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)
-  let room=len
+  let room=len,dip=0
   for(let d=1;d<len;d+=.5){
    const x=pivot.x+step.x*d,y=-(pivot.z+step.z*d),z=pivot.y+step.y*d,zr=z-this.gnd(x,y)
+   // THE GROUND IS AN OCCLUDER TOO, and this sweep only ever asked the world's ITEMS. A hillside behind
+   // you was invisible to it, so on anything steeper than about one in two the eye went into the slope
+   // and the only thing that caught it was the floor clamp below - which slams the eye to knee height
+   // and leaves the ridge standing between you and your own car. Driving downhill that is every crest.
+   // Measure instead how far the line from the car to the eye dips into the ground, and LIFT the eye by
+   // that much: the framing distance is kept (no lurch in or out), the line clears the ridge, and because
+   // it is a continuous quantity rather than a hit test there is nothing to oscillate between.
+   if(zr<GROUND_CLEAR)dip=Math.max(dip,GROUND_CLEAR-zr)
    if(g.world.near(x,y,1).some(o=>o.block&&(inside||!o.inner)&&(o.type==='span'?z<Math.max(o.a0,o.a1)+.3&&z>Math.min(o.a0,o.a1)-.8:zr<o.h+.3&&zr>(o.z0||0)-.3)&&Math.abs(x-o.x)<o.w/2+.4&&Math.abs(y-o.y)<o.l/2+.4)){room=Math.max(1.6,d-.5);break}
   }
   S.d=S.d==null||room<S.d?room:S.d+(room-S.d)*Math.min(1,dt*2.4)
   if(S.d<len-.01)want.copy(pivot).addScaledVector(step,S.d)
+  // (up quickly, because the alternative is a frame inside a hill; down slowly, because the way out of a
+  //  dip should not feel like the camera dropping)
+  // CAPPED, because a hillside between you and an eye 8.7 m behind you can only ever be a couple of
+  // metres of it. A reading far past that is not a ridge - it is the ground ABOVE you, in a tunnel or
+  // under a mountain, where gnd() is the hilltop and lifting toward it would throw the camera up
+  // through solid rock. (The old floor clamp had the same blind spot; this at least bounds it.)
+  S.lift=(S.lift||0)+(Math.min(dip,LIFT_MAX)-(S.lift||0))*Math.min(1,dt*(dip>(S.lift||0)?9:2.6))
+  want.y+=S.lift
   const gy=this.gnd(want.x,-want.z)+.9;if(want.y<gy)want.y=gy
   const cam=this.camFor(i);cam.position.copy(want)
   if(g.shake>.02&&!view.reduce){cam.position.x+=(Math.random()-.5)*g.shake*.6;cam.position.y+=(Math.random()-.5)*g.shake*.4}
   // Read the slope before the front wheels reach it. Smooth the pitch over crests.
-  const ahead=this.gnd(a.x+fx*14,a.y+fy*14)-this.gnd(a.x,a.y)
-  const rise=air||boat||a.deck?0:Math.max(-1.45,Math.min(1.45,ahead*.68))
+  const rise=Math.max(-1.45,Math.min(1.45,grade*.68))
   S.rise=(S.rise||0)+(rise-(S.rise||0))*Math.min(1,dt*4)
   // (looking a little into a bend: toward where the car's going, ahead of where the camera's swung to - none with
   //  reduced motion)

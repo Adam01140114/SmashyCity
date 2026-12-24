@@ -1,7 +1,7 @@
 // Industrial and farm buildings - rank 5 in the renovation order (city/catalogue.js, category "buildings").
 //
 // The models this file is responsible for:
-// depot barracks hangar terminal barn roadbarn silo windmill well crane scaffold girders gantry skilift tportal
+// depot barracks hangar terminal fueltank barn roadbarn silo windmill well crane scaffold girders gantry skilift tportal
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -86,21 +86,19 @@ export function industrialModel(m,o){
   // (city/civic.js `architecture()` runs after this and dresses the +y face - its shutter, its two
   // bollards and its lintel. That face is deliberately left plain here so the two do not fight.)
   const k=H(o,1),v=k%4
-  // TWO OF THE COLOURS COUNTED AGAINST THIS MODEL ARE NOT DRAWN BY IT. Measured box by box, a placed
-  // depot comes out at ELEVEN - and #363049, #ff835b and four of the creams belong to the advertising
-  // hoarding `city/curb.js` bolts onto roughly a third of all depots (`streetProp`, the `ads` list).
-  // That runs on the same chunk mesh, so tools/modelsplit.mjs counts it as part of the depot. The
-  // depot's OWN palette is nine: wall, rib, concrete, brick, shutter, slat, ink, the style accent and
-  // one cream. Worth knowing before folding anything else: the first pass at getting under ten folded
-  // one of the four wall tones into another, which cost a quarter of the variety between two sheds on
-  // one street (RENOVATION.md rule 4) and saved NOTHING - a single depot only ever draws ONE wall
-  // tone, so the length of that list has no effect on the count at all. Restored. The second fold,
-  // two creams a shade apart on three boxes, was real and is kept.
+  // THE DEPOT'S PALETTE IS NINE: wall, rib, concrete, brick, shutter, slat, ink, the style accent and
+  // one cream - inside Robert's five to ten, and it always was. It used to MEASURE eleven, because
+  // `city/curb.js streetProp()` paints a small pixel-art mural on the side wall of roughly a third of
+  // all tagged buildings and tools/modelsplit.mjs counted that mural's three colours against whatever
+  // it was painted on. The check counts the two apart now, so the `// PALETTE depot 11` declaration
+  // this comment used to carry has been taken out: there is nothing to declare.
+  //
+  // Worth keeping before folding anything else here. The first pass at getting under ten folded one of
+  // the four wall tones into another, which cost a quarter of the variety between two sheds on one
+  // street (RENOVATION.md rule 4) and saved NOTHING - a single depot only ever draws ONE wall tone, so
+  // the length of that list has no effect on the count at all. Restored. The second fold, two creams a
+  // shade apart on three boxes, was real and is kept.
   const wall=['#cfd9dc','#e4cfae','#b7c9cf','#d8d2c2'][v],rib=['#a9b6ba','#c4ae8c','#93a6ad','#b6b0a0'][v]
-  // PALETTE depot 11 - nine of the depot's own, plus two from the curb.js advert bolted to its wall
-  // (RENOVATION.md allows going over ten when the model wants it, as long as it is declared here;
-  //  tools/modelsplit.mjs reads this line and then holds the depot to eleven, not to whatever it
-  //  drifts to.)
   const con='#c2bfb4',brick='#8d5a44',door='#8ea2b4',slat='#5b6b7a',dark='#2b323c'
   const hot=['#e8473d','#f2af39','#13a8b0','#189d7c'][s%4]
   const pl=.34,course=1.05+(k>>4)%4*.12,eaves=h-.62   // no two sheds carry the brick course level
@@ -204,6 +202,54 @@ export function industrialModel(m,o){
   for(const sx of [-1,1])B(sx*w*.3,l*.1,eaves+2,.7,.7,.16,trim)                   // their cowls
   B(-w*.4,l/2+.12,0,1.3,.3,.9,mark)                   // the fire-bucket board round the back
   B(-w*.4,l/2+.22,.3,1.1,.22,.42,foot)
+  return true
+ }
+
+ if(t==='fueltank'){
+  // AVIATION FUEL, in bulk. New here, and new because the name it used to go under was the military
+  // tank's: city/airport.js placed three items of type 'tank' meaning fuel tanks, and physics.js
+  // PROP_VEHICLES turns every 'tank' into a drivable one, so the airport grew an armoured division
+  // and never had a fuel farm. See the note in airport.js.
+  //
+  // Cubey, so the drum is a stack of courses with chamfer blocks at the corners rather than a
+  // cylinder: read from a distance it is a round tank, read from the apron it is plate courses with
+  // hoops between them. Parts you can name: the bund slab, the kerb of the bund, the skirt, five
+  // plate courses, the hoops between them, a stepped cap, the vent stack, the ladder with its hoops,
+  // the pipe gallery and the valve, the grounding strap and the contents board.
+  const plate='#b7bdc2',course='#a3aab0',hoop='#767f88',cap='#8d959d'
+  const bund='#b0aa9c',kerb='#9a9487',pipe='#4e5b66',mark='#f2b705'
+  const k=H(o,7),r=w/2,lean=wob(o,11,.04)
+  // the bund: the slab the tank stands on and the low wall that would hold a spill. The slab runs
+  // out under the wall, so wall and tank are one piece (tools/connected.mjs).
+  B(0,0,-.22,w+3.4,l+3.4,.3,bund)
+  band(m,w+3.4,l+3.4,.08,.46,kerb,.12)
+  // the skirt, then the courses. Each course is a hair narrower than the one under it and the
+  // chamfers come with it, which is what makes a stack of boxes read as a drum.
+  const ch=.62,ph=(h-1.15)/5
+  B(0,0,.08,w*.86,l*.86,.34,cap)
+  for(let c=0;c<5;c++){
+   const cw=w*(1-c*.012),z=.42+c*ph
+   B(0,0,z,cw,cw,ph,c%2?course:plate)
+   for(const [sx,sy] of [[-1,-1],[1,-1],[-1,1],[1,1]])
+    B(sx*cw*.34,sy*cw*.34,z,cw*ch,cw*ch,ph,c%2?course:plate)   // the corner chamfers
+   if(c<4)band(m,cw,cw,z+ph-.07,.14,hoop,.05)                   // the hoop on the seam
+  }
+  // the cap: two tiers in and a breather stack off centre, leaning a touch so no two are identical
+  B(0,0,.42+5*ph,w*.9,l*.9,.24,cap)
+  B(0,0,.66+5*ph,w*.6,l*.6,.2,hoop)
+  B(lean+r*.3,0,.86+5*ph,.42,.42,.74,pipe);B(lean+r*.3,0,1.6+5*ph,.6,.6,.14,mark)
+  // the ladder, up the side the apron is on, with its back hoops
+  const ly=-l/2-.16
+  for(const sx of [-.3,.3])B(sx,ly,.42,.12,.12,h-1.1,pipe)
+  for(let q=0;q<Math.floor((h-1.3)/.42);q++)B(0,ly,.62+q*.42,.72,.1,.07,pipe)
+  for(let q=1;q<4;q++)B(0,ly-.34,1.4+q*1.3,.86,.1,.1,pipe)
+  // the pipe gallery along the front, the valve on it, and the earthing strap down to the slab
+  B(0,l/2+.5,.34,w*.8,.26,.26,pipe)
+  B(r*.4,l/2+.5,.6,.34,.34,.5,mark);B(r*.4,l/2+.5,1.1,.5,.18,.12,pipe)
+  B(-r*.5,l/2+.26,.02,.1,.5,.44,pipe)
+  // the contents board, which is how you tell at a glance which tank is which
+  B(-r*.42,l/2+.14,h*.52,1.1,.1,.52,mark)
+  if(m.text)m.text(['JET A-1','AVGAS','JET A-1'][k%3],-r*.42,l/2+.2,h*.52,.3,'#2b2f36',1.6)
   return true
  }
 

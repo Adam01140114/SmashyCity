@@ -53,7 +53,25 @@ for(const d of [60,40,30,20,10,4]){
 const near=rows.at(-1),mid=rows.find(r=>r.d===30)
 assert(near.n>0,'standing beside the trees, no birds at all')
 assert(mid&&mid.n>0,'at 30 m there are no birds yet - they appear too late to be startled BY you')
-const climbs=rows.filter(r=>r.hi!=null)
+
+// --- ONE FLOCK, AGAINST ITS OWN TREE ------------------------------------------------------------------
+// The height above was read as the highest bird ANYWHERE IN THE CHUNK while the player walked at one
+// tree, and in a stand that is not a measurement of the birds at all. Measured on seed 413: the three
+// trees carrying flocks stand at x=-1137, -1126 and -1119, and walking in on the first of them put the
+// player 3.7 m from the TALLEST of the three at the 20 m row and 9.2 m away from it at the 10 m row - so
+// the chunk maximum fell as the player closed in, because the flock it was reading was the one being
+// walked away from. Every flock was behaving correctly (alarm is (32-d)/26 off each tree's own distance);
+// the instrument was reading three of them at once and calling it one.
+//
+// So the climb is measured on a chunk holding ONE tree - one flock, and the player's distance to it the
+// only thing that changes. The thresholds are exactly what they were.
+const alone={...b,items:[tree]}
+const solo=[]
+for(const d of [40,30,20,10,4]){
+ const out=draw(alone,3,1,{x:tree.x+d,y:tree.y})
+ solo.push({d,n:out.filter(o=>o.c===BODY).length,hi:top(out)})
+}
+const climbs=solo.filter(r=>r.hi!=null)
 assert(climbs.length>=3,'birds only appear at '+climbs.length+' of the distances tested')
 for(let i=1;i<climbs.length;i++)
  assert(climbs[i].hi>=climbs[i-1].hi-.01,
@@ -62,6 +80,21 @@ for(let i=1;i<climbs.length;i++)
 const rise=climbs.at(-1).hi-climbs[0].hi
 assert(rise>3,'from the furthest to the nearest the flock rises only '+rise.toFixed(1)+' m - that is a '
  +'twitch, not a flush')
+
+// --- AND DRAWN AGAINST THE GROUND UNDER THEIR OWN TREE ------------------------------------------------
+// The mistake this project makes over and over (AUDIT): an item's z and h are heights above the ground
+// under its OWN MIDDLE, a body's z is a height above the ground under IT, and world.base(o) is the single
+// answer for which ground an item's own height is measured from. The flock was written as (o.z||0)+h*.82,
+// a height above nothing, while s.box() takes a world height - so in this stand, 38 m up a hillside, every
+// bird was drawn 38 m INSIDE the hill and the whole feature showed a player nothing. Nothing above would
+// have caught it: one flock's heights climb just as well 38 m underground as they do in the air.
+//
+// Perched - far enough off that nothing is lifted - a bird belongs in the crown of its own tree.
+const crown=w.base(tree),tall=tree.h||6,perch=climbs[0].hi
+assert(perch>crown+tall*.5&&perch<crown+tall*1.15,'a perched bird sits at '+perch.toFixed(1)+' m while '
+ +'its own tree runs from '+crown.toFixed(1)+' m to '+(crown+tall).toFixed(1)+' m (ground '
+ +(crown-(tree.z||0)).toFixed(1)+'): the birds are not drawn against the ground under their own tree - '
+ +'world.base(o) is the one thing that says where that is')
 
 // --- wings only once they are up --------------------------------------------------------------------
 const perched=rows.find(r=>r.d>=40&&r.n>0)
@@ -74,5 +107,7 @@ const trees=b.items.filter(o=>/tree|pine|palm|cypress|redwood|oak/i.test(o.type|
 const stands=near.n/3
 assert(stands<trees*.5,'birds on '+stands.toFixed(0)+' of '+trees+' trees: the sky would be nothing but birds')
 
-console.log('birds: '+trees+' trees in the stand, '+stands.toFixed(0)+' of them carrying a flock · '
- +rows.map(r=>r.d+'m:'+(r.hi==null?'-':r.hi.toFixed(1))).join(' ')+' · '+rise.toFixed(1)+' m of climb as you close in')
+console.log('birds: '+trees+' trees in the stand, '+stands.toFixed(0)+' of them carrying a flock · one '
+ +'flock on a '+tall.toFixed(1)+' m tree standing on '+(crown-(tree.z||0)).toFixed(1)+' m of ground · '
+ +solo.map(r=>r.d+'m:'+(r.hi==null?'-':r.hi.toFixed(1))).join(' ')+' · '+rise.toFixed(1)
+ +' m of climb as you close in')

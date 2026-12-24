@@ -102,7 +102,12 @@ export class Map3D{
   c.setTransform(1,0,0,1,0,0);c.fillStyle='#39404e';c.fillRect(0,0,TPX,TPX)
   c.save()
   c.setTransform(k,0,0,-k,-tile.x0*k,(tile.y0+TILE)*k)
-  maps.paintArea(c,g,nav||{pins:[],route:[]},tile.x0,tile.y0,tile.x0+TILE,tile.y0+TILE,2.2)
+  // The painting carries the height ramp and the contour lines, but NOT the hillshade: this tile is
+  // laid on a real heightfield lit by its own sun (see the vertex colours in buildTile), so a second
+  // hillshade painted into the texture fights the first and the ground comes out muddy instead of
+  // deep. The ramp is the part the geometry cannot give you - it says how high, not just which way.
+  maps.paintArea(c,g,nav||{pins:[],route:[]},tile.x0,tile.y0,tile.x0+TILE,tile.y0+TILE,2.2,
+   {px:TPX/TILE,shade:false,contour:true,level:0})
   c.restore()
   // the fog: chunks never visited go back to dark
   const seen=g.seen||new Set()

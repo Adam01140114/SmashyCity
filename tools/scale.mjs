@@ -25,6 +25,7 @@ const {prop,Model}=await import('../city/models.js')
 const {CATEGORIES}=await import('../city/catalogue.js')
 const {eventArt,SOLDIER_H}=await import('../city/happenings.js')
 const {Streets}=await import('../city/streets.js')
+const {ground}=await import('../city/terrain.js')
 
 const PLAYER=1.7
 
@@ -116,6 +117,17 @@ assert(Math.abs(soldierH-SOLDIER_H)<.01,
  +' m. tools/squad.mjs trusts those exports; keep them in step with the boxes.')
 
 // The street pedestrian, which is the other human in the game and the one the soldier stands beside.
+//
+// MEASURED FROM THE GROUND IT IS STANDING ON, WHICH IS NOT ZERO ANY MORE. city/streets.js person()
+// draws every box at ground(seed, x, y) plus its height up the body, so the heights that come back
+// are world heights. This took its datum as `Math.min(0, the lowest box)` - which is zero wherever
+// the land is above sea level - and the geography overhaul put 0.34 m of hillside under the origin.
+// The figure was then reported as 2.18 m, 1.28 times the player, and the failure read as a model
+// three times too big when the model had not changed by a millimetre: it is 1.84 m from its own
+// feet, which is 1.08 players and well inside the band. Ask the ground where the figure stands, the
+// same way the thing that drew it did. The feet clause below still means something because this
+// datum does not come from the figure - taking the lowest box as the datum would make it zero by
+// construction, which is the one thing that must not happen to a check about floating soldiers.
 {
  const s=Object.create(Streets.prototype)
  const rec=[]
@@ -123,8 +135,7 @@ assert(Math.abs(soldierH-SOLDIER_H)<.01,
  s.focus={x:0,y:0}; s.sky={rain:0}; s.wearZone=()=>null
  // inside:true keeps footPath/react/struck out of it - this is a measurement, not a simulation
  s.person({seed:413,t:0,world:null},0,0,0,7,0,0,0,0,true)
- const g=rec.length?Math.min(...rec.map(k=>k.z)):0
- who('the street pedestrian',rec,Math.min(0,g))
+ who('the street pedestrian',rec,ground(413,0,0))
 }
 
 // ---------------------------------------------------------------- the world's buildings, measured

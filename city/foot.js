@@ -9,8 +9,17 @@
 import {deckFloor} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 import {roomAt,via,build,floorsOf} from './inside.js'
+// (one gradient model for everything on legs: walker.js slopePace, so the officer chasing you up a
+//  hill and you running up it are slowed by the same hill. walker.js imports this file as well; the
+//  cycle resolves because neither side reads the other at module level, only inside its functions.)
+import {slopePace,grade,apart} from './walker.js'
 // (an officer a little slower than you run; a dog faster - but not than you sprint: walker.js RUN, SPRINT_X)
 export const COP=7.4,DOG=12.6
+// A DOG TAKES A HILL BETTER THAN A MAN DOES. Four legs, a low centre of mass and a third of the mass
+// to lift: a gradient costs a dog roughly half what it costs the officer beside it. So the dog's own
+// gradient is softened before the same curve is asked about it, rather than the dog getting a curve
+// of its own - one model, one place, and the difference stated where the animal is.
+export const DOG_LEGS=.5
 // DEEP WATER. Robert, with a screenshot of four officers standing upright in the open sea: "also the
 // cops dont even swim they just walk on water". They had no notion of water at all - `footStep` asked
 // the world for the ground only to find a deck under them, so the sea was a floor like any other.
@@ -46,7 +55,14 @@ function steer(g,f,x,y,speed,h){
  // (inside: a shorter look - furniture, doorways)
  const look=Math.min(f.inside?1.5:2.6,Math.hypot(x-f.x,y-f.y))
  if(look>.3)for(const off of [0,.45,-.45,.9,-.9,1.5,-1.5]){const b={x:f.x+Math.sin(ang+off)*look,y:f.y+Math.cos(ang+off)*look};if(g.world.clear(f,b,f.r)){ang+=off;break}}
- const tx=Math.sin(ang)*speed,ty=Math.cos(ang)*speed,k=Math.min(1,h*9)
+ // the hill, measured along the way they have actually decided to go rather than along the straight
+ // line to you - so an officer who has just stepped round a wall is charged for the ground he is on
+ const dx=Math.sin(ang),dy=Math.cos(ang)
+ // (f.grade is the ground's real gradient; the dog's easier time of it is applied to what is ASKED of
+ //  the curve, not written back, so anything else reading f.grade reads the hill and not the animal)
+ f.grade=f.swim?0:grade(f,dx,dy)
+ const pace=f.swim?1:slopePace(f.grade*(f.kind==='dog'?DOG_LEGS:1))
+ const tx=dx*speed*pace,ty=dy*speed*pace,k=Math.min(1,h*9)
  f.vx+=(tx-f.vx)*k;f.vy+=(ty-f.vy)*k
 }
 // walls, posts, furniture at their own height: step round them (as the crew do: walker.js)
@@ -69,7 +85,7 @@ export function footStep(g,h){
   const cops=foot.filter(f=>f.kind==='cop').length,dogs=foot.filter(f=>f.kind==='dog').length
   for(const a of g.cars){
    if(a.who!=='police'||a.hp<=0||a.dropped)continue
-   const w=walkers.map(q=>q.walker).find(w=>near(w.door||w,a)<24&&Math.abs((w.door?0:w.z)-(a.z||0))<3)
+   const w=walkers.map(q=>q.walker).find(w=>near(w.door||w,a)<24&&(w.door?Math.abs(a.z||0)<3:apart(w,a,g)<3))
    if(!w||a.v>8)continue
    a.dropped=true
    if(cops<Math.min(6,1+g.level))out(g,a,'cop')
@@ -95,7 +111,7 @@ export function footStep(g,h){
    // (nobody cuffs anybody in open water: in it they follow and herd you, and it is the breath you are
    //  running out of that is the danger - walker.js. Out of the water the grab and the dog work as before.)
    const dry=!f.swim&&!p.swim
-   const same=dry&&g.hunt?.phase!=='free'&&p===q.walker&&(f.inside||null)===(p.inside||null)&&Math.abs(p.z-f.z)<1.5
+   const same=dry&&g.hunt?.phase!=='free'&&p===q.walker&&(f.inside||null)===(p.inside||null)&&apart(p,f,g)<1.5
    if(same&&near(f,p)<1.35&&f.kind==='cop'){const k=Math.exp(-h*5);p.vx*=k;p.vy*=k;f.grab=true}else f.grab=false
    if(same&&near(f,p)<1.15&&f.kind==='dog'&&f.cool<=0&&f.scared<=0&&!p.down&&!(p.inv>0)){
     p.down=.9;p.hp=Math.max(1,p.hp-6);p.hit=.5;p.inv=1.6;f.cool=2.6;p.vx+=f.vx*.4;p.vy+=f.vy*.4;f.vx*=-.5;f.vy*=-.5
@@ -104,7 +120,7 @@ export function footStep(g,h){
   }
   // (a car coming through: an officer's knocked flat, a dog leaps clear)
   for(const a of g.cars){
-   if(a.v<7||a.who==='police'||a.who==='air'||a.who==='ufo'||Math.abs((a.z||0)-f.z)>1.2||near(a,f)>a.p.l/2+.6||f.inside)continue
+   if(a.v<7||a.who==='police'||a.who==='air'||a.who==='ufo'||near(a,f)>a.p.l/2+.6||f.inside||apart(a,f,g)>1.2)continue
    const s=Math.sin(a.a),c=Math.cos(a.a),lx=(f.x-a.x)*c-(f.y-a.y)*s,ly=(f.x-a.x)*s+(f.y-a.y)*c
    if(Math.abs(lx)>a.p.w/2+f.r||Math.abs(ly)>a.p.l/2+f.r)continue
    if(f.kind==='cop'&&f.down<=0){f.down=6;f.vx=a.vx*.6;f.vy=a.vy*.6;g.spray(f.x,f.y,'#ffcb3c',6,.2)}
@@ -113,7 +129,7 @@ export function footStep(g,h){
   f.x+=f.vx*h;f.y+=f.vy*h;f.G=groundAt(g.world.seed,f.x,f.y)
   // (beside you, not on top of you; and not on top of each other)
   for(const o of [p,...foot]){
-   if(o===f||(o.inside||null)!==(f.inside||null)||Math.abs((o.z||0)-f.z)>1.5)continue
+   if(o===f||(o.inside||null)!==(f.inside||null)||apart(o,f,g)>1.5)continue
    const want=o===p?(o.r||.5)+f.r+.15:o.r+f.r,d=near(f,o)
    if(d<want){const k=(want-d)/(d||1)*(o===p?1:.5);f.x+=(f.x-o.x||.01)*k;f.y+=(f.y-o.y)*k}
   }
@@ -163,7 +179,7 @@ function route(g,f,p,h){
   const d=fin.lift;return door(d,()=>{const r=build(g.world,fin.tower.o,0);if(r)at(r,r.lift)})
  }
  // outside, you inside (or up on a roof): in at its door - a tower's lobby
- if(!fin&&(pin||roof)&&Math.abs(p.z-f.z)>3||!fin&&pin){
+ if(!fin&&(pin||roof)&&apart(p,f,g)>3||!fin&&pin){
   const o=tower||pin.o,d=pin&&!pin.tower?(p.door||{x:o.x,y:o.y-o.l/2-1.2}):{x:o.x,y:o.y-o.l/2-1.2}
   return door(d,()=>{const r=tower?build(g.world,tower,0):pin;if(r){f.door={x:d.x,y:d.y};at(r,r.entry)}})
  }

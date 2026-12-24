@@ -62,9 +62,18 @@ export function trailSurface(b,u,v,runoff=0){
  if(b.trail==='grove')return Math.abs(v-24)<3.5||b.col===0&&Math.abs(u-24)<3.5?bed(b):null
  return Math.abs(u-(b.vines?24:trailX(b.j,v)))<3.5?bed(b):null
 }
-export function wildGround(c,b,rect){
+// `wash` is city/ground.js landWash, handed in rather than imported: ground.js already imports
+// wildGround from here, and importing it back makes a cycle. A cycle is survivable for a function
+// declaration and a trap for everything else (AUDIT.md, "a const imported from a module you are in
+// a cycle with cannot be read at the top level" - that one cost a whole run), so the dependency is
+// simply not created.
+export function wildGround(c,b,rect,wash){
  if(b.vines){
   rect(9,9,30,30,'#b79c58')
+  // The vineyard floor was one tan rectangle thirty metres square. What is actually between the
+  // rows is worked earth: dug over at the ends of the rows, trodden to dust along the middle of
+  // them, and damp where the slope collects.
+  wash?.(rect,'#b79c58',9.2,{damp:'#8a7442',pale:'#d8c894',bare:'#a07f4e',step:2.6})
   for(const x of [11,15,19,29,33,37])rect(x-1,9,2,30,'#687733')
  }
  const [edge,base,rut]={mud:['#664937','#926444','#674431'],dirt:['#975633','#d49661','#b4764c'],gravel:['#827562','#c4ae8c','#a39177']}[bed(b)]
@@ -87,13 +96,27 @@ export function wildGround(c,b,rect){
   if(!b.col)track(v=>[24,v])
  }else track(v=>[b.vines?24:trailX(b.j,v),v])
  if(b.j===4){
+  // THE CREEK AND THE GROUND EITHER SIDE OF IT. The water was drawn straight onto the grass: four
+  // bands of blue with a hard edge, as though somebody had poured a stream over a lawn. A creek in
+  // a valley has a FLOODPLAIN - ground that has been under water before and shows it. So the bands
+  // now start wide and dry and work in: rank wet grass, then silt, then the gravel the water has
+  // sorted, and only then the creek. The widths wander along the course, because the one thing a
+  // watercourse is never is a constant-width stripe.
   const start=b.col*48
   for(let i=0;i<192;i++){
    const x=start+i/4
    if(x<8||x>=136)continue
    const y=creek(x)
-   for(const [r,col] of [[4.1,'#827061'],[3.5,'#93cabc'],[2.8,'#5099a3'],[1.6,'#407e91']])
+   // how wide the bottom is here: broad on the inside of a bend, pinched on the outside
+   const spread=1+.42*Math.sin(x*.19)+.2*Math.sin(x*.47+1.3)
+   for(const [r,col] of [[7.4*spread,'#6f9452'],[5.6*spread,'#7d8a56'],[4.1,'#827061'],
+                         [3.5,'#93cabc'],[2.8,'#5099a3'],[1.6,'#407e91']])
     rect(i/4,y-r,.36,2*r,col)
+   // gravel bars where the water drops what it is carrying, on alternate insides of the bends
+   if(i%5===0){
+    const side=Math.sin(x*.19)>0?1:-1
+    rect(i/4,y+side*(2.9+.5*Math.sin(x*.8)),.5,.5+.4*Math.abs(Math.sin(x*1.3)),'#a99c86')
+   }
    if(i%7===0)rect(i/4,y+Math.sin(x*7)*2.6,.7,.13,'#dbfcf4')
   }
  }

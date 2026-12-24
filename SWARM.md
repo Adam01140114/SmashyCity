@@ -340,3 +340,113 @@ from a red check which is, so the whole swarm starts mistrusting its instruments
 `rsync -a --exclude=.git ./ $COPY/`, mutate the copy, run the copy, delete the copy. Verify the
 control run passes on the copy **first** — one agent this session mutated a copy it had taken while
 a mutation was still applied to the live tree, so its "pristine" was already broken.
+
+## Two failures from the twenty-agent geography swarm
+
+Both are mine as coordinator, not the agents'. Read these before running a swarm this size again.
+
+### The file partition did not hold, and it cost real work
+
+One agent was told it owned `city/terrain.js` outright. **Four agents edited that file while it held
+it** — hydrology, the airport, rail and the alignment earthworks all added code to `height()` and
+`under()`. It discovered this only when it went to write its final version and found the file was no
+longer what it had left. It ported its work onto theirs rather than overwriting, which was the right
+call, and then **dropped two of its own measured improvements rather than fight** — including a
+relief-aware shore width it had already proven cut road over 20% gradient from 6.9% of samples to
+3.7%, better than the baseline, because the steepest tarmac in this world has always been a shore
+bank.
+
+That work is gone unless someone goes and gets it out of a scratchpad.
+
+**Why it happened:** I partitioned by file, but `terrain.js` is not a file, it is an interface. Six
+different jobs all legitimately needed to add a term to the same two functions. Naming an owner does
+not change that; it just means five agents each make a small edit they correctly believe is in scope.
+
+**What to do instead:** when several jobs must all contribute to one function, do not give that file
+an owner and hope. Either serialise those jobs, or define the extension point FIRST — one place where
+each contributor's term is registered — so that five agents adding five terms is five independent
+edits in five places rather than five edits to one line.
+
+### The swarm ate the machine, and then nobody could measure anything
+
+At its worst: **load average 158, 120 concurrent `node tools/*` processes, eleven simultaneous runs of
+`notflat.mjs`** (a 3–5 minute check, each run taking over an hour under that load).
+
+What that cost, in the agents' own words:
+- *"`notflat` is currently unobtainable."*
+- *"SWARM.md's 'never block on the suite' has become 'nobody can run anything'."*
+- An agent measured a **stubbed-out build coming back faster than the real one** — the signature of
+  pure noise, and a result that would have been believed if it had happened to fall the other way.
+- Another measured generation at **25–670x** the recorded baseline and correctly threw the number away.
+- Headless pages stopped loading inside their 40 s readiness window, so **several agents produced no
+  screenshots at all** — on an update whose entire deliverable is visual.
+- One screenshot that did get taken was **a photograph of Chrome's "This site can't be reached" page**,
+  because the agent's static server had died and `look.mjs` treats an error page as "loaded".
+
+**The rule that was missing:** a swarm needs a budget for the shared machine, not just for the shared
+files. Expensive sweep checks are a contended resource exactly like a file is. Tell agents to run the
+cheap check that catches a broken tree (`parses`), make their change, and **hand back with the
+regression list marked "not run"** — then verify centrally, once, serially, when the machine is quiet.
+An honest unverified list is worth more than a green light nobody watched finish.
+
+And when timing matters under load, **count operations instead of timing them**. The agent that
+diagnosed a 5x generation cost did it by counting lattice hashes per height sample (15.3 -> 76.6 ->
+16.6 after a one-cell memo). That number is machine-independent and was right, while every wall-clock
+measurement taken the same evening was worthless.
+
+### Never kill by name pattern in a shared swarm — and that includes the coordinator
+
+An agent stopped its own runaway sweeps with `pkill -f "tools/sizes.mjs"`, and the same for
+`notflat`, `connected` and `rail`. That pattern matches **every agent's** run of those checks, not
+just its own: four `sizes.mjs` processes were alive and it killed all four. It reported this
+unprompted, which is the only reason anyone knows.
+
+**The coordinator did it first and did not notice.** To bring the machine back from load 158 I killed
+the duplicate `notflat`, `throughrock` and `swell` processes by matching their names and keeping one
+of each — which means some of the "FAIL, no assertion text" rows that came back in the next hour of
+reports were mine, and at least one agent spent time investigating a failure I had caused.
+
+The cost is not the lost run. It is that **a killed process and a real failure look identical** — a
+non-zero exit with no assertion text under it — so every phantom spends somebody's time, and worse,
+it teaches the swarm to discount red lights.
+
+Kill by the recorded PID of the process you started. If you must sweep by name, say so immediately
+and loudly to everyone, the way that agent did, so the phantoms can be discounted rather than chased.
+
+## The coordinator relaying a number is how a wrong number gets authority
+
+In the geography triage swarm I passed measurements between agents in their briefs - it is the single
+most useful thing a coordinator does, because it saves each agent the hours the last one spent. But I
+passed them on **as fact**, in my own voice, and three of them were wrong:
+
+| what I relayed | what it actually was | who caught it |
+|---|---|---|
+| "the 392 m corridor is pre-existing - 340 m on the untouched tree" | the frozen tree carries **11.0 m** over that same stretch; the overhaul made it | the coast agent, with one height profile on both trees |
+| "the 339 m level run is inland, nowhere near the coast" | **67 m** from the bay channel - a shore road in all but name | the leftovers agent |
+| "the 55.79% Fernwood step is identical on the pre-overhaul tree" | **9.14%** before, 55.80% after - the seventh site of a known bug, unlisted | the grain agent |
+| "lower SINK to pay for the grain floor" | SINK is where in 0..1 the surrounding land sits, so **lowering it raises the mean** - it had to go up | the grain agent |
+
+Each one came from a real agent's real report, and each was relayed because it was plausible and
+saved work. The damage is not that a number was wrong - agents are wrong all day and catch each
+other. The damage is that **a number in the coordinator's brief arrives with the coordinator's
+authority**, and an agent that has been told something is settled spends its scepticism elsewhere.
+The 392 m one was relayed twice before anyone checked it, and the check took a minute.
+
+What to do instead, and it costs almost nothing:
+
+- **Attribute every relayed number to the agent that measured it, in the brief**, and say so plainly:
+  *"another agent measured X - verify it yourself, several reports today have corrected each other."*
+  Every brief in the second half of that swarm said this, and agents duly refuted four more claims.
+- **Verify anything load-bearing yourself before relaying it.** A "before" figure on a frozen
+  checkout is two minutes of work. I wrote one 25-line script, pointed it at both trees, and settled
+  a disagreement that had already cost three agents' time - and later settled two disputed cliffs the
+  same way, finding both already fixed. One script, reusable, pointed at a repo root.
+- **A claim of the form "this is pre-existing" is the one to distrust most**, because it is the claim
+  that makes everyone stop looking. Three of the four above were that claim. Ask for the profile on
+  both trees, not the conclusion.
+- **Never relay the direction of a knob you have not read.** The SINK one was not a measurement at
+  all; it was me inferring which way a constant pointed from its name.
+
+The general rule: **a coordinator's brief should carry provenance, not just numbers.** "Agent X
+measured 4.2 m on bf4cde1 with the check's own section 2" survives being wrong. "It was 4.2 m" does
+not - it just becomes the next agent's premise.

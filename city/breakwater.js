@@ -73,12 +73,20 @@ function limit(pts,g){
  }
  pts.forEach((p,k)=>{p[2]=h[k]});return pts
 }
-const plans=new Map
-// the seed's coast: its shores, its land's heights, its roads (design coordinates) - base(x, y) is the town's own
-// ground (terrain.js), for the roads' ends where they meet its streets
-export function plan(seed){
- let P=plans.get(seed);if(P)return P
- const base=BASE&&((x,y)=>BASE(seed,x,y))
+// THE SHORELINE, WORKED OUT BEFORE ANY LAND EXISTS - and that is the whole reason it is its own
+// function. Where the harbour's water is depends on nothing but the seed: the shore curves, the inlet,
+// the breakwater. Where the LAND is depends on where the water is, because the land comes down to it
+// (city/terrain.js's shore mask, city/region.js's cone). So anything that has to know where the water
+// is must be able to ask WITHOUT the land - exactly as city/hydrology.js settles every water surface
+// before terrain.js shapes the ground round it.
+//
+// Split out of plan() below, which keeps using it, so there is one copy of the shoreline and not two.
+// plan() asks terrain.js for the town's own ground (useBase) to lay its roads out, so plan() cannot be
+// called from inside the height field - the stack overflows on the first sample (GEOGRAPHY.md says the
+// same about overlays()). shores() can, and that is what bwSea below is for.
+const shoreCache=new Map
+export function shores(seed){
+ let S=shoreCache.get(seed);if(S)return S
  const n=mix(seed,0xb7,0x3c),f=k=>((n>>>k)&255)/255,R=region(seed),side=R.side,chan=R.kind===0
  const p1=f(0)*6.28,p2=f(8)*6.28,p3=f(16)*6.28
  const XC=floor(100+f(24)*36),XT=296+floor(f(4)*12),YJ=-770-floor(f(12)*30),XW0=-176+f(20)*16,JX=-46+floor(f(2)*24)
@@ -98,6 +106,7 @@ export function plan(seed){
   return min(d,seg(x,y,J0[0],J0[1],J1[0],J1[1])[0]-7.5)
  }
  const C=y=>16+2*sin(y/80+p3)
+ const world=x=>side>0?x:48-x
  // the land's height before the roads are cut into it: a quay along the north shore and round the market, beaches
  // elsewhere, rising gently inland; the breakwater flat-topped; the headland - cliffs up out of the water to the
  // clifftop, the ridge behind, the spur the tunnel goes through, falling away to the market at its tip
@@ -112,9 +121,22 @@ export function plan(seed){
   const head=C(y)*sm((d-.6)/6.5)+10*sm((x-XT-10)/42)*sm((y+880)/60)+15*bump(hypot((x-XT)/36,(y+600)/66))
   return low*(1-kH)+head*kH
  }
+ const onJetty=(x,y)=>seg(x,y,J0[0],J0[1],J1[0],J1[1])[0]<7.5
+ S={seed,side,chan,XC,XT,YJ,J0,J1,JX,xW,xE,yN,yN0,yS,sea,land,world,C,top,inletW,onJetty,
+  market:{x0:XT-10,x1:X1-14,y0:-998,y1:-968},lighthouse:{x:J1[0],y:J1[1]},cove:XC}
+ if(shoreCache.size>64)shoreCache.clear()
+ shoreCache.set(seed,S);return S
+}
+const plans=new Map
+// the seed's coast: its shores, its land's heights, its roads (design coordinates) - base(x, y) is the town's own
+// ground (terrain.js), for the roads' ends where they meet its streets
+export function plan(seed){
+ let P=plans.get(seed);if(P)return P
+ const base=BASE&&((x,y)=>BASE(seed,x,y))
+ const S=shores(seed)
+ const {side,chan,XC,XT,YJ,J0,J1,JX,xW,xE,yN,yN0,yS,sea,land,world,C,top,inletW,onJetty}=S
  // (the land with the edge streets blended in: design x, world edges - the coast is symmetric about x = 24)
  const edgeW=(x,y)=>sm((min(x-X0,X1-x,Y1-y)-6.6)/55)
- const world=x=>side>0?x:48-x
  const natural=(x,y)=>{const w=edgeW(x,y),b=base?base(world(x),y):0;return b*(1-w)+land(x,y)*w}
  const at=(x,y,h)=>[x,y,h]
  // ---- the roads (design coordinates; heights: what they're cut to)
@@ -153,9 +175,20 @@ export function plan(seed){
  const lookout=[at(lookX+2.2,LY+16,null),at(lookX,LY+6,null),at(lookX,LY-6,null),at(lookX+2.2,LY-16,null)]
  for(const p of lookout)p[2]=natural(cliff(p[1]),p[1])
  const mainPts=limit(smoothH(smoothH(spline(main),3),2),.12)
- // (a branch starts and ends at the main road's own height where it leaves it)
- const onMain=p=>{let b=mainPts[0],bd=1e9;for(const q of mainPts){const d=hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;b=q}}return b[2]}
- for(const q of [ridge,gravel]){q[0][2]=onMain(q[0]);q.at(-1)[2]=onMain(q.at(-1))}
+ // A BRANCH MEETS THE MAIN ROAD AT THE MAIN ROAD'S OWN HEIGHT, at whichever of its ends is on it -
+ // every branch, not a list of them, and that is the fix rather than a tidy-up. The jetty was outside
+ // the list and carried the quay's constant height (Q) at the junction instead, which only ever agreed
+ // with the main road while the town's edge street was low enough for the coast road to reach the quay
+ // inside its 12% limit. Once the city behind the town stood 20 m up instead of 6 (the intermediate
+ // scale, GEOGRAPHY.md), the road arrived at the junction 4.8 m up and the jetty still said 2.2: the
+ // ground can be cut to one of them and buried the other's tarmac by 2.94 m. A road may not carry its
+ // own idea of where the road it leaves is - ask it.
+ // (10 m: a junction. Beyond that an end is out on its own - the jetty's far end is the lighthouse, a
+ //  couple of hundred metres offshore - and keeps the height its own layout gave it. Measured over 100
+ //  seeds: the ridge's and the gravel track's four ends are all within 1.27 m of the main road, so this
+ //  is the list that was there plus the end that was missing from it.)
+ const onMain=p=>{let b=mainPts[0],bd=1e9;for(const q of mainPts){const d=hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;b=q}}return [b[2],bd]}
+ for(const q of [ridge,gravel,jetty])for(const p of [q[0],q.at(-1)]){const [h,d]=onMain(p);if(d<10)p[2]=h}
  // the market's upper bypass: off the main road past the hairpins, up along the slope over the quay, back down to it
  // short of the east edge street - round the market's delivery traffic
  const mAt=(x,y)=>{let b=mainPts[0],bd=1e9;for(const q of mainPts){const d=hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;b=q}}return b}
@@ -198,16 +231,75 @@ export function plan(seed){
  }
  // the lookout: a turnout on the cliff side of the main road, facing out over the harbour
  const look={x:lookX,y:LY}
- const onJetty=(x,y)=>seg(x,y,J0[0],J0[1],J1[0],J1[1])[0]<7.5
- P={seed,side,chan,onJetty,XC,XT,YJ,J0,J1,JX,xW,xE,yN,yN0,yS,sea,land,natural,near,roads,buckets,tunnel,look,world,C,top,inletW,
-  market:{x0:XT-10,x1:X1-14,y0:-998,y1:-968},lighthouse:{x:J1[0],y:J1[1]},pierY,cove:XC}
+ P={...S,natural,near,roads,buckets,tunnel,look,pierY}
  if(plans.size>16)plans.clear()
  plans.set(seed,P);return P
 }
+// WHERE THE HARBOUR'S WATER IS, in world coordinates - for whatever has to bring the land down to it.
+// Positive out in the water, and off the land it is minus the distance to the water's edge, which is
+// what `sea` already answers: a minimum of distances to the shore curves, the inlet, the sound and the
+// breakwater. A minimum of distances can only ever UNDER-state how far the water is, which is the safe
+// way to be wrong here - erring towards "the water is nearer" costs a slightly longer bank, erring the
+// other way is a cliff at the quay (city/region.js says the same about its own block search).
+//
+// Clamped to BW_REACH so it is an answer about this harbour and not about the whole map: past that the
+// ring fields that measure every other water take over, and the two meet at the same number.
+export const BW_REACH=14*B   // (city/region.js MACRO.reach: as far out as it is worth looking for water)
+export function bwSea(seed,x,y){
+ const S=shores(seed)
+ return S.sea(S.side>0?x:48-x,y)
+}
+// ...and as a distance: metres from (x, y) to the harbour's water, 0 on it, Infinity where this
+// harbour is not the water worth measuring from. city/world.js SHORE declares it, and city/terrain.js's
+// shore mask and city/region.js's cone both read it from there, so there is one shoreline and not two.
+// (bwShore, not bwWater: this file already exports a bwWater, which is the colour of it. Two exports
+//  with one name is a duplicate binding and a blank page - tools/exports.mjs is what catches it.)
+// A DISTANCE, AND NOTHING BUT A DISTANCE - continuous everywhere, inside the coast as well as out.
+// Who is allowed to SHAPE ground with it is a separate question and belongs to whoever is shaping
+// (city/terrain.js's mask stops at the coast, because bwHeight already brings the town's own land
+// down to its own harbour - that is why terrain.js leaves 'Breakwater' out of WATERY). Answering
+// Infinity inside the area instead put a STEP in the field: city/region.js reads it at 48 m cell
+// corners, so a corner inside the coast said "no water within 672 m" while the one beside it said
+// 448 m, and 240 m of jump in a cone that climbs at 10% is a cliff. Measured on seed 413: the worst
+// grade between two road samples 2 m apart went from 71% to 180% at -568,-272. A field that some
+// callers ignore must still be a field.
+// (Past BW_REACH it is Infinity, and that is not a step: the number is 14 cells, which is exactly
+//  city/region.js MACRO.reach and more than city/terrain.js's 8-chunk cap, so both callers have
+//  already saturated by the time it stops answering.)
+export function bwShore(seed,x,y){
+ if(x<X0-BW_REACH||x>X1+BW_REACH||y<Y0-BW_REACH||y>Y1+BW_REACH)return Infinity
+ const d=-bwSea(seed,x,y)
+ return d<=0?0:d>BW_REACH?Infinity:d
+}
+// Does chunk (i, j) hold any of that water? Sampled on the same 4 m grid the ground mesh is built on,
+// so nothing narrower than the mesh can draw is missed - the inlet channel is 5.5 m wide on the seeds
+// that have one. Cached: the coast is 204 chunks and the answer never changes.
+const wetChunks=new Map
+export function bwWet(seed,i,j){
+ const k=seed+':'+i+','+j;let v=wetChunks.get(k)
+ if(v===undefined){
+  v=false
+  for(let a=0;a<=12&&!v;a++)for(let b=0;b<=12;b++)
+   if(bwSea(seed,i*B+b*4,j*B+a*4)>=0){v=true;break}
+  if(wetChunks.size>8000)wetChunks.clear()
+  wetChunks.set(k,v)
+ }
+ return v
+}
+// THE TOWN'S LAND BEFORE ITS ROADS ARE CUT INTO IT - the headland, the ridge, the spur and the cove,
+// blended into the country around them, and nothing that any road did to them. A LANDFORM, in exactly
+// the sense city/mountain.js's peak is one, and city/hydrology.js's still-water hold has to be handed
+// it (city/terrain.js height()): left out, the hold read a ridge road benched 26 m up the headland,
+// over a generic field standing at 0.9 m, as 25 m of made-up ground on a beach and dragged it back
+// down. Same arithmetic as bwHeight's first line and not a second copy of it - that line calls this.
+export function bwLand(seed,x,y,base){
+ const P=plan(seed),dx=P.side>0?x:48-x,w=sm((min(x-X0,X1-x,Y1-y)-6.6)/55)
+ return base*(1-w)+P.land(dx,y)*w
+}
 // the coast's height at (x, y) (world): base - the town's ground there, before the coast (terrain.js)
 export function bwHeight(seed,x,y,base){
- const P=plan(seed),dx=P.side>0?x:48-x,w=sm((min(x-X0,X1-x,Y1-y)-6.6)/55)
- let h=base*(1-w)+P.land(dx,y)*w
+ const P=plan(seed),dx=P.side>0?x:48-x
+ let h=bwLand(seed,x,y,base)
  // the roads cut into it: level across, blended back into the slope over 5.5 m (the tunnel's cutting: steep walls)
  const r=P.near(dx,y)
  if(r&&!r.r.deck){

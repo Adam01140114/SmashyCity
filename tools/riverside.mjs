@@ -25,6 +25,12 @@ import {riversideModel,WATER,DECK,BOAT,BERTH,REACH} from '../city/riverside.js'
 
 // No name this file draws may be one the rest of the city already draws: every prop model sits in one
 // dispatch chain. 'jetty' is breakwater.js's and 'skiff' is alder.js's, which is why these are not those.
+// (A NAME IS ONLY TAKEN WHEN SOMETHING ELSE DRAWS IT. This used to grep the other files for the bare
+// string, and that goes wrong as soon as a file simply NAMES a type without drawing it: civic.js keeps a
+// NOWORKS set of the things that need no groundworks, 'mooring' is in it because a mooring post has none,
+// and this check called that a stolen name and failed. What matters is the dispatch chain - two model
+// functions answering to one name - so what is looked for in the other files is the test a model function
+// makes, o.type==='x', and not a mention.)
 {
  const src=await readFile(new URL('../city/riverside.js',import.meta.url),'utf8')
  const mine=[...new Set([...src.matchAll(/o\.type===?'([a-z]+)'|type:'([a-z]+)'/g)].map(m=>m[1]||m[2]))]
@@ -34,7 +40,7 @@ import {riversideModel,WATER,DECK,BOAT,BERTH,REACH} from '../city/riverside.js'
   if(!f.endsWith('.js')||f==='riverside.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of mine)
-   assert(!new RegExp("'"+t+"'").test(other),"riverside.js draws '"+t+"' and so does "+f)
+   assert(!new RegExp("o\\.type===?'"+t+"'").test(other),"riverside.js draws '"+t+"' and so does "+f)
  }
 }
 

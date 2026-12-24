@@ -14,7 +14,7 @@
 // The stairs are real geometry and need nothing here except the one thing a staircase between two
 // separately-built floors does need: when you climb past the half landing, the floor above is built
 // and you are now in it (floorStep).
-import {build,floorAt,floorsOf,doorPoint,LEVEL,ENTER} from './inside.js'
+import {build,floorAt,floorsOf,doorway,LEVEL,ENTER} from './inside.js'
 import {ground} from './terrain.js'
 
 const SPEED=3.4,DOORTIME=1.15,DWELL=1.4
@@ -217,25 +217,37 @@ function liftArt(s,g,rec,A){
   s.box(sh.x-sh.door/2+.18+k*(sh.door-.36)/Math.max(1,Math.min(top,9)),sh.front-.18,A+2.74,.13,.08,.13,
    k===L.level?(L.state==='move'?0xff9a3c:0x5ef08a):0x343a44)
 }
-// a building's front door, out on the street where you actually go in - open as you walk up to it
+// A BUILDING'S FRONT DOOR, out on the street where you actually go in - the leaves slide apart as you
+// walk up to them.
+//
+// IT DRAWS A DOOR OVER A DOOR NO LONGER. This used to put a 3.4 m shop-glass doorway, its step and
+// its lintel on EVERY enterable building, at GROUND level, every frame - so a house with a 1.32 m
+// front door painted .42 m up its own plinth got a second door, two and a half times as wide and a
+// third of a metre lower, standing in front of the real one. Two doors, two steps, neither of them
+// where the other was.
+//
+// So: the model's own door is the door, and the only buildings drawn here are the ones whose model
+// deliberately leaves the opening EMPTY for leaves that move (inside.js DOORS, `glass` - the shop and
+// the diner, where the shopfront's middle bay is a gap). The size and the height come from that same
+// table, and the height it is drawn at is inside.js doorway(), which is where the model stands - not
+// the ground in front of it, which on a slope is a different number again.
 function doorArt(s,g,focus){
  const seed=g.world.seed
  for(const o of g.world.near(focus.x,focus.y,1)){
   if(o.gone||!o.block||!ENTER[o.type]||o.type==='roofdoor'||o.inner)continue
   if(Math.hypot(o.x-focus.x,o.y-focus.y)>46)continue
-  const p=doorPoint(o),z=ground(seed,p.x,p.y)+(o.z0||0)
-  const wide=Math.min(3.4,Math.max(2,o.w*.36)),leaf=wide/2-.12
+  const d0=doorway(seed,o);if(!d0.glass)continue
+  const p={x:d0.x,y:d0.y},z=d0.z,wide=d0.w,leaf=wide/2-.06,head=d0.h
   let open=0
   for(const q of g.players){const w=q.walker;if(w&&!w.inside)open=Math.max(open,clamp((4.2-Math.hypot(w.x-p.x,w.y-p.y))/1.8,0,1))}
   const slide=leaf*.86*open
-  s.box(p.x,p.y-.26,z,wide+.9,.7,.22,0xbdc2c8)                      // the step up to it
-  for(const d of [-1,1])s.box(p.x+d*(wide/2+.22),p.y-.08,z,.42,.5,3,0xe8eef2)
-  s.box(p.x,p.y-.08,z+3,wide+.9,.5,.28,0xe8eef2)                    // the lintel
-  s.box(p.x,p.y-.1,z+3.3,wide+.6,.34,.14,o.shop?.color?0xffffff:0x2f6fd0)
+  for(const d of [-1,1])s.box(p.x+d*(wide/2+.14),p.y-.08,z,.26,.4,head+.3,0xe8eef2)   // the jambs
+  s.box(p.x,p.y-.08,z+head+.3,wide+.62,.4,.24,0xe8eef2)                               // the lintel
+  s.box(p.x,p.y-.1,z+head+.54,wide+.4,.3,.12,o.shop?.color?0xffffff:0x2f6fd0)         // the band over it
   for(const d of [-1,1]){
-   s.box(p.x+d*(leaf/2+slide),p.y-.12,z+.04,leaf,.16,2.84,0xdfe6ec)
-   s.box(p.x+d*(leaf/2+slide),p.y-.21,z+.5,leaf-.3,.05,1.9,0x9fd0e8)
-   s.box(p.x+d*(leaf/2+slide)-d*.04,p.y-.26,z+1.02,.1,.07,.62,0xd8dde2)
+   s.box(p.x+d*(leaf/2+slide),p.y-.12,z,leaf,.16,head,0xdfe6ec)                       // a leaf
+   s.box(p.x+d*(leaf/2+slide),p.y-.21,z+.42,leaf-.26,.05,head-.78,0x9fd0e8)           // its glass
+   s.box(p.x+d*(leaf/2+slide)-d*.04,p.y-.26,z+.94,.1,.07,.62,0xd8dde2)                // its pull handle
   }
  }
 }

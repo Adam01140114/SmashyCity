@@ -72,6 +72,48 @@ export function spansModel(m,o){
  }
 
  // ---------------------------------------------------------------------------------------------
+ // A DOORSTEP (city/inside.js stoopItem): the steps, landing or sunken flight between the ground in
+ // front of a building and its own threshold, which on a slope is most of a metre up - or, where the
+ // street is cut into a hillside, most of a metre DOWN.
+ //
+ // YOU WALK ON THIS, and what carries you is the deck surface z(v), ramped from the ground at the
+ // outer edge to the threshold at the wall: every tread below is drawn so that the ramp passes
+ // through the MIDDLE of its own slab, which is why the climb is smooth and the thing you see is a
+ // flight of steps. Nothing here stands above the surface in the middle of the run (the cheeks are
+ // outside the door's own width), because a box across the threshold is a trip in the one place in
+ // the game where a person has to get through.
+ if(SPAN&&o.stoop){
+  const S=o.stoop,n=Math.max(1,S.n|0),tl=l/n
+  const z=v=>o.a0-o.g+(o.a1-o.a0)*(v/l+.5)
+  // A TREAD IS AS THICK AS THE STEP IT IS. Pinned at .17 the slabs stop touching as soon as a site
+  // asks for a steeper flight than the usual 17.5 cm riser, and a staircase of separate floating
+  // slabs is exactly what tools/connected.mjs exists to catch (RENOVATION.md).
+  const th=Math.max(.17,Math.abs(o.a1-o.a0)/n+.02)
+  const h1=pick(41,3),h2=pick(43,4)
+  // a stoop is cast or laid, and which it is varies down a street: two course tones, a worn nosing,
+  // a cheek and its capping, and the metal plate at the threshold itself
+  const course=['#c6c2b7','#cdcabf','#bdb9ae'][h1],alt=['#b7b3a8','#c3bfb4','#b0ada3','#c9c5ba'][h2]
+  const nose='#9c988e',cheek='#b0aca1',cap='#8f8b82',plate='#a6a9ad'
+  for(let k=0;k<n;k++){
+   const vA=-l/2+k*tl,mid=vA+tl/2,t=z(mid)
+   B(0,mid,t-th,w,tl+.02,th,k%2?alt:course)                       // the tread, the ramp through its middle
+   // ITS NOSING, OVERHANGING THE RISER BELOW - and a centimetre under the tread's own top face, not
+   // level with it. Drawn level and INSIDE the tread's footprint the two top faces are coplanar, and a
+   // flight of twenty of them came back as a staircase of stripes: z-fighting right down the run,
+   // invisible from above and unmistakable at eye level.
+   B(0,vA-.05,t-th-.03,w,.1,th+.02,nose)
+   // the cheek walls, one block every other tread, clear of the door's own width
+   if(k%2===0||k===n-1)for(const d of [-1,1]){
+    const cw=Math.max(.18,(w-S.door)/2-.12)
+    B(d*(w/2-cw/2),mid,t-th,cw,tl+.02,th+.17,cheek)
+    B(d*(w/2-cw/2),mid,t+.17,cw+.06,tl+.02,.08,cap)
+   }
+  }
+  B(0,l/2-.26,z(l/2)-.03,Math.min(w-.3,S.door+.3),.5,.035,plate)   // the plate at the threshold
+  return true
+ }
+
+ // ---------------------------------------------------------------------------------------------
  // AN INSIDE'S FLOOR, or a building's roof deck (city/inside.js, city/garage.js): a span carrying a
  // `floor` colour instead of a road surface. PEOPLE DRIVE ON THIS TOO - the slab's top stays at t0.
  if(SPAN&&o.floor){
@@ -96,7 +138,11 @@ export function spansModel(m,o){
  // A ROAD DECK. The big one: up to 18 x 48 x 92 m, 206 of them, and THE PLAYER DRIVES ON IT at speed.
  //
  // THE DRIVEABLE SURFACE IS T(q) AND IT HAS NOT MOVED. city/roads.js deckAt() interpolates a0..a1
- // across the item's own box and city/game.js puts the car on that; the slab's top face below is the
+ // across the item's own box and city/game.js puts the car on that - and city/layers.js spanAt() is the
+ // same answer for anything that is not the renderer, which is what to ask if you need to know where this
+ // deck's surface is from outside this file. P() and BX() below carry the shear in a LOCAL frame, so they
+ // read differently from covers() and mean the same thing; change one and tools/layers.mjs will tell you
+ // whether the other still agrees. The slab's top face below is the
  // same plane, and every part added here is either BELOW it (the fascia, the web, the bottom flange,
  // the soffit, the scuppers, the diaphragms), painted two centimetres OVER it (lane markings,
  // expansion joints, the resurfaced lane - exactly as the old lane markings already were), or OUTSIDE

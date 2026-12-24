@@ -1,6 +1,11 @@
 // The road and reflection share one scene. The cabin is drawn in screen
 // space so instruments stay sharp at reduced world render scales.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi))
+// How much of the body's own pitch - the dive, the squat, the nose-up sag of a climb - reaches the
+// view through the windscreen. The physics behind it was rebuilt this session and the jitter in it
+// fell 39% (0.105 -> 0.064 rad/s at 30 m/s), which is what makes it usable at all: half of a noisy
+// signal is a shaking camera, half of a clean one is a car that feels like it has weight.
+const BODY_PITCH=.5
 const trims={
  sport:['#ff6839','#2a2f3d',1.19,'SPORT'],
  truck:['#ffbc49','#484740',1.94,'HEAVY DUTY'],
@@ -31,7 +36,17 @@ export function cockpit(r,g,view,S,a,base,t,dt,zoom){
  const fx=Math.sin(a.a),fy=Math.cos(a.a),x=a.x+fx*.16-fy*.32,z=-a.y-fy*.16-fx*.32
  const y=base+trims[kind][2]+S.bob*.42
  b.slope+=((a.tpitch||0)-b.slope)*(1-Math.exp(-dt*12))
- const pitch=clamp(b.slope,-.48,.48)
+ // THE ROAD'S PITCH - AND NOW THE CAR'S. b.slope is the contact plane, the hill under the wheels.
+ // Until this, that was the only thing the windscreen knew: the body could dive under braking, squat
+ // under power and sag nose-up on a climb, and the view never moved a pixel for any of it. In a real
+ // car you feel the body long before you read the road.
+ //
+ // It goes in at a fraction of its travel and smoothed a little harder than the body itself moves,
+ // because the windscreen is a metre from your eye: the full signal would be seasickness rather than
+ // liveliness, and on a 10% grade the body alone is about 2.3 degrees, so half of it is a degree of
+ // view - felt, not noticed. (None of it with reduced motion, like the lean and the surge.)
+ b.body=(b.body||0)+((a.pitch||0)-(b.body||0))*(1-Math.exp(-dt*9))
+ const pitch=clamp(b.slope+(reduce?0:b.body*BODY_PITCH),-.48,.48)
  cam.position.set(x,y,z)
  cam.lookAt(x+fx,y+Math.tan(pitch-.059+S.surge*.026),z-fy)
  cam.rotateZ(clamp((a.troll||0)+(reduce?0:S.bank*.8),-.065,.065))

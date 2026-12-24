@@ -1,0 +1,353 @@
+# What this world costs to draw, and what can honestly be measured about it
+
+**Read this before you quote a performance number from this project.** It is the baseline for the
+geography overhaul (brief section 32), the account of how it was taken, and - more useful than the
+numbers themselves - the list of which numbers mean something on this machine and which do not.
+
+| | |
+|---|---|
+| The instrument | `tools/perf.mjs` (a TOOL, not a check - the suite skips it) |
+| Take a measurement | `node tools/perf.mjs --repeats 4 --label "after terrain"` |
+| Compare two of them | `node tools/perf.mjs --compare perf/baseline-before-terrain.json perf/after.json` |
+| Generation only, no GPU | `node tools/perf.mjs --cheap --repeats 4` (usable when the machine is too busy for frame rate) |
+| The saved runs | `perf/*.json` (`baseline-before-terrain.json` is always the latest) |
+| The screenshot tool | `tools/look.mjs` - also reports ground height, local gradient, and three fps samples rather than one |
+
+---
+
+## The headline, in one paragraph
+
+**On this build, at 1280x800, the frame rate is pinned to the vertical refresh in every scenario and
+therefore cannot be used to detect anything.** Every scenario measured - ordinary driving, high-speed
+driving, dense traffic, a complex intersection, a police pursuit - came back at 59.9 fps with a
+median frame time of 16.6 ms, which is 1/60th of a second to three figures, and the frame-rate
+governor never dropped the resolution. There is headroom, and until something consumes all of it the
+frame rate will keep reading 60 however much heavier the world gets. By the third capture the world
+HAD got heavier - generation cost had gone up several times over - and the frame rate still read
+~59, while `city.quality` quietly fell to 0.7 - 0.9. The cost was real and the frame rate never
+mentioned it. So a report that says "the new
+terrain is free, the frame rate did not move" has said nothing at all. The numbers that will move
+first, and that repeat well enough to be believed, are **world-generation time**, **chunk-mesh build
+time**, **draw calls**, **triangle count**, **the 99th-percentile and worst frame times**, and - the
+canary nobody thinks of - **`city.quality`**, because the governor spends resolution to defend the
+frame rate before the frame rate ever changes.
+
+---
+
+## How to tell whether a measurement here means anything
+
+Four rules, each of which cost something to learn.
+
+1. **One number is not a measurement.** `tools/look.mjs` reported 40 fps and then 54 fps on the
+   identical shot of the identical build. Every figure in this file is a median with the full range
+   beside it and a count of how many repeats produced it.
+2. **A difference inside the noise is not a difference.** `--compare` will only call a change real
+   when the two runs' ranges do not overlap, and it reports the size of the change as the gap
+   between the nearest ends of those ranges, not between the medians. Where they overlap it says
+   "CANNOT TELL", which is the correct answer and the one worth writing down.
+3. **Measure the machine while you measure the game.** Every run times a fixed arithmetic loop in the
+   page. If that moved between runs, the machine moved, and nothing else in the run is comparable.
+   With ~16 agents on one Mac this is the difference between a result and a coincidence.
+4. **Say which build you measured.** Every run records the sha `.git/HEAD` points at and a hash over
+   every source file's size and modification time. Fifteen agents were editing `city/` while this
+   baseline was taken; a run that cannot say what it measured is not a baseline.
+
+---
+
+## The baseline
+
+**What it is of, honestly.** This is the *earliest trustworthy capture*, not a pristine pre-overhaul
+state. The geography work had already begun landing in the working tree when the first measurement
+succeeded, and no untouched state is reachable without git. So read it as: the world as it stood
+early on 24 December 2026, with the overhaul partly in flight.
+
+- build: `.git/HEAD` -> `bf4cde1f9f20` on `refs/heads/main`, source tree hash `a6721323`, 442 source files
+- machine: 10 cores, 16 GB, load average 11.8, 2.2 GB free, 3.8 GB already in swap, one other headless browser up
+- seed 413, pinned. Without it every reload is a different city and a before/after compares two places.
+- 2 good repeats of 3 attempted, 6 s per moving sample, behind-the-car camera (view 4), noon
+- raw numbers: `perf/baseline-2026-12-24-run1.json`
+- **one caveat on this file specifically**: it was taken before trap 3 below was found, so its draw
+  call and triangle figures were read 190 - 240 m down the road from the point named, not at it.
+  They are marked `~` in the table for that reason and are indicative of the scenario rather than
+  exact for the coordinate. Every other figure in it - generation, streaming, fps, the frame-time
+  percentiles, quality - is unaffected, because those come from the moving sample or from pure
+  arithmetic. A later run of `tools/perf.mjs` takes the standing sample first and its geometry
+  figures are exact for the coordinate; compare geometry against *that* run, not this one.
+
+### World generation - the trustworthy half
+
+Pure arithmetic: no GPU, no vsync, no compositor. These are the numbers the terrain work will move
+most and measure most reliably, and they are the ones to compare first.
+
+| what | median | range | repeats | confidence |
+|---|---|---|---|---|
+| cold world boot (`new World(413)`, the opening 7x7 of chunks) | **6.25 ms** | 6.0 - 6.5 | 2 | ±8% |
+| warm world boot (the same, caches populated) | 2.70 ms | 2.63 - 2.77 | 2 | ±5% |
+| **72 chunks generated cold** | **84.0 ms** | 82.5 - 85.5 | 2 | **±4%, firm** |
+| the same 72 chunks again, warm | 2.40 ms | 2.40 - 2.40 | 2 | exact |
+| **per chunk, cold** | **1.17 ms** | 1.15 - 1.19 | 2 | **±3%, firm** |
+| one chunk's whole mesh (`third.chunk`) | 5.68 ms | 5.35 - 6.00 | 2 | ±11% |
+| one chunk's ground mesh (`third.groundOf`) | 0.25 ms | 0.25 - 0.25 | 2 | exact |
+| ground-mesh triangles per chunk | 288 | - | - | 13x13 grid, indexed |
+
+Within a single run the per-chunk cost is not uniform and should not be averaged into one figure:
+**p50 0.4 ms, p95 1.9 ms, worst 14.5 ms** over 144 chunks. That spread is the *world* - a castle
+chunk costs more than a field - not the measurement.
+
+### Arriving somewhere new - `world.stream(x,y,3)` into virgin territory
+
+This is the number behind a hitch when you crest a hill into a district you have not been in.
+
+| place | median | range | confidence |
+|---|---|---|---|
+| The Heights (-360, 600) | 14.75 ms | 14.1 - 15.4 | ±9% |
+| expressway (216, 24) | 2.65 ms | 2.6 - 2.7 | ±4% |
+| Downtown (648, 408) | 3.10 ms | 2.6 - 3.6 | ±32%, unusable |
+| the signalled junction (168, 264) | 20.0 ms | 19.4 - 20.6 | ±6% |
+
+### The five gameplay scenarios
+
+Frame figures are from six seconds of held throttle; geometry figures are from a standing sample at
+the fixed point. All at 912,640 drawn pixels, `city.quality` 1.0 throughout - the governor never
+intervened, in any scenario, in any repeat.
+
+| scenario | fps | p50 | p95 | p99 | worst frame | draw calls | triangles | traffic |
+|---|---|---|---|---|---|---|---|---|
+| ordinary driving (The Heights) | 59.92 | 16.6 | 20.2 | 22.4 | 24.6 | ~325 | ~579k | 43 cars |
+| high speed (the expressway) | 59.93 | 16.6 | 20.5 | 23.6 | 28.6 | ~417 | ~560k | 41 cars |
+| dense traffic (Downtown, density 2) | 59.92 | 16.6 | 18.8 | 21.1 | 31.7 | ~412 | ~508k | 70 cars |
+| complex intersection (signalled) | 59.94 | 16.6 | 20.1 | 23.0 | 26.6 | ~339 | ~623k | 52 cars |
+| police pursuit (wanted level 5) | 59.85 | 16.7 | 19.4 | 22.2 | 25.7 | ~450 | ~507k | 64 cars, 2-6 police |
+
+Memory, where the browser would report it: 150 - 280 MB of JS heap, which varied by **45% between
+two repeats of the same scenario** and is therefore not a measurement. Geometry counts moved by up to
+59% between repeats for the same reason - both depend on what has been streamed in and what the
+collector has got round to.
+
+### The instrument measuring itself
+
+`noise` is the `cruise` scenario run a second time, unchanged, in the same browser. Whatever
+separates the two is the harness, not the game:
+
+| | gap between two runs of the same thing |
+|---|---|
+| fps | 0.01% |
+| p95 frame time | 4.6% |
+| triangles | 1.4% |
+| draw calls | 13.5% |
+
+**A later change smaller than those gaps is not something this tool can see on this machine.**
+
+### The three captures, and what happened between them
+
+The baseline could not be taken once and left alone, because the overhaul was landing while it was
+being taken. Three captures survive, and the differences between them are the most useful thing in
+this file.
+
+| | run 1 | run 3 | run 4 |
+|---|---|---|---|
+| file | `perf/baseline-2026-12-24-run1.json` | `perf/baseline-2026-12-24-run3-loaded.json` | `perf/baseline-2026-12-24-run4.json` |
+| source tree hash | `a6721323`, 442 files | `cbbaa6c9`, 453 files | `eada0f45`, 455 files |
+| machine load / free RAM / swap | 11.8 / 2.2 GB / 3.8 GB | 34.5 / 116 MB / 4.9 GB | 30.3 / 305 MB / 5.3 GB |
+| cpu probe (fixed arithmetic loop) | 1.15 ms | 2.1 ms | 1.4 ms |
+| good repeats | 2 of 3 | 4 of 4 | 3 of 3 |
+
+Run 2 is not in the table: **all four of its attempts died because the page threw**, on three
+different half-applied edits to `city/` inside ten minutes. See trap 5.
+
+### The finding: world generation got between three and eight times dearer during the day
+
+Comparing run 1 with run 4 by the CPU-normalised figures - each metric divided by that repeat's own
+arithmetic probe, so the share of the Mac this process was getting divides out - **every one of
+seven independent CPU-bound measurements moved in the same direction, and not one of the ranges
+overlaps.** That is the criterion this file sets for calling a difference real, and it is met
+comfortably.
+
+| metric (dimensionless: ms per ms of probe) | run 1 | run 4 | at least |
+|---|---|---|---|
+| cold chunk generation, per chunk | 0.95 - 1.08 | 5.46 - 8.13 | **5.1x dearer** |
+| cold world boot | 5.00 - 5.91 | 24.6 - 26.0 | **4.2x dearer** |
+| one chunk's whole mesh | 4.67 - 6.09 | 13.7 - 21.6 | **2.2x dearer** |
+| one chunk's ground mesh | 0.250 - 0.273 | 0.39 - 0.50 | **1.4x dearer** |
+| streaming into The Heights | 11.8 - 14.0 | 119 - 149 | **8.5x dearer** |
+| streaming into the junction | 16.2 - 18.7 | 56.6 - 72.9 | **3.0x dearer** |
+
+In raw milliseconds, generating 72 chunks cold went from **84 ms to 703 ms**, and building one
+chunk's mesh from **5.7 ms to 26 ms**.
+
+**And the fixed coordinates stopped naming the same places.** The point used for ordinary driving,
+(-360, 600), reported zone `The Heights` in run 1, `Downtown` in run 3 and `Dry lake` in run 4 -
+three different districts at one coordinate inside ninety minutes. The district layout is being
+rewritten as this is written, so **any comparison pinned to a coordinate across this period is
+void**, and `--compare` says so explicitly when a zone changes. Generation, mesh and streaming costs
+are not pinned to a coordinate and survive; draw calls and triangles at a named point do not.
+
+**What this does and does not establish.** It is not a controlled experiment: the two runs are
+seventy minutes and thirteen source files apart, and the second was taken with 305 MB free and
+5.3 GB in swap against 2.2 GB free and 3.8 GB. Normalising by the cpu probe cancels CPU *share*; it
+does not cancel memory pressure or cache misses, so some of the factor is the machine. But the probe
+itself moved only 1.2x while these moved 3x to 8x, consistently, across seven measurements that do
+not share a failure mode. **Something in the world generation genuinely got several times more
+expensive, and it has not yet been looked at.** That is a flag for whoever owns `terrain.js`, not a
+verdict - and it is exactly the sort of thing a baseline exists to catch.
+
+What it has **not** cost, as far as anything here can tell: the frame rate. Still ~59 fps median
+with p50 at 16.6 ms. But `city.quality` now drops to 0.7 - 0.9 under load where it sat at a flat 1.0
+in run 1, which is the governor paying for the extra work in resolution. **That is the frame-rate
+cost, and it is invisible in the frame rate.**
+
+---
+
+## Which metrics to trust, and why
+
+| metric | trust | why |
+|---|---|---|
+| cold generation per chunk, 72-chunk batch | **high** | pure arithmetic, no GPU, no vsync; repeats to ±3% |
+| chunk-mesh and ground-mesh build time | **high** | same, on a cached object; ±11% and exact respectively |
+| streaming into virgin territory | **good** | arithmetic, but one place varied ±32% under load |
+| triangles, standing at a fixed point | **good** | geometry is deterministic given a place and a camera |
+| draw calls, standing at a fixed point | **fair** | ±13% even measuring the same thing twice |
+| `city.quality` and drawn pixels | **high** | exact, and the first thing a heavier world will move |
+| p99 and worst frame time | **fair** | the only frame figures with any room to move |
+| **fps, p50 frame time** | **none, on this build** | pinned to the refresh rate; no headroom to show a cost |
+| JS heap, geometry and texture counts | **none** | ±45% and ±59% between repeats of the same scenario |
+
+The general rule: **prefer counts to times, and arithmetic to anything the GPU or the compositor
+touches.** A triangle count is a property of the world; a frame rate on this Mac is a property of
+what fifteen other agents were doing at the time.
+
+---
+
+## Traps found while building this, each of which produced a wrong number first
+
+**1. `terrain.js` caches, so generating a chunk twice is 35 times cheaper than generating it once.**
+`corners`, `wet`, `hills`, `grids` and `ends` are module-level Maps keyed on seed and chunk, holding
+up to forty thousand entries. The first version of this harness timed a 72-chunk batch three times
+and kept the fastest - the standard way to shake out noise, and exactly wrong here. It reported
+**0.026 ms per chunk against a true cold cost of 1.17 ms**: a 45-fold error, in the flattering
+direction, on the metric this whole report leans on. Cold measurement now uses a **fresh module
+graph** (`import('./city/world.js?cold=' + Math.random())`), which is the only way to get empty
+caches more than once in one page. Both numbers are reported, because the warm one is real too - it
+is what re-entering a district you have already driven through costs.
+
+**2. The frame-rate governor spends resolution to defend the frame rate.** `city/main.js` drops
+`city.quality` in 10% steps down to 60% when frames average worse than 24 ms. A heavier world
+therefore need not show up as a lower frame rate at all - it shows up as a *smaller picture at the
+same frame rate*. Any fps figure quoted without the quality it was drawn at is two different
+pictures wearing one number. `quality` and `pixels` are reported beside every fps figure, and a
+sample whose quality moved while it was being taken is marked void rather than averaged.
+
+**3. A "standing" sample taken after six seconds of held throttle is not standing anywhere.** The
+first run took the geometry sample after the motion sample, and the car had travelled 190 - 240 m:
+the high-speed scenario started on the expressway at (216, 24) and had its "still" geometry read at
+(215, 211), in a different zone. Draw calls and triangles are only deterministic **at a fixed place
+with a fixed camera**; read wherever the car coasted to, they are as noisy as frame rate while still
+printing "exact" next to themselves. The standing sample is now taken first, before any throttle.
+
+**4. A fractional count is a count of the wrong thing.** The ground-mesh triangle probe divided
+`position.count` by three and reported **56.33 triangles per chunk** for every chunk in the world.
+The ground mesh is *indexed*: 13 x 13 = 169 grid vertices (the `terrain.js` sample grid) drawn as
+12 x 12 x 2 = 288 triangles through an index buffer, and 169/3 = 56.33. An indexed geometry's
+triangle count lives in its index. **A count that comes out fractional should never be written down.**
+
+**5. "The game never started" has two causes and they need telling apart.** Three of four repeats of
+the second baseline attempt died with `window.SC` never appearing, and the first reading was "the
+machine is too busy". It was not: the page had *thrown*, on three different half-applied edits to
+`city/` within ten minutes - `kerbLine is not defined`, then `missing ) after argument list`, then
+`Cannot access 'natural' before initialization`. None was a fault in the game; each was a file caught
+between two saves and gone again within a minute. The harness now reports what the page threw, so a
+broken tree is never reported as a slow machine, and it **retries** a failed repeat instead of
+quietly returning one sample and calling it a baseline.
+
+**6. A run of one repeat has no range, so every comparison against it looks significant.** With one
+repeat the low and high are the same number, every pair of points is formally disjoint, and
+`--compare` would have announced "WORSE by 0.4%" about pure noise. It now refuses to conclude
+anything from a run with fewer than two repeats.
+
+---
+
+**7. A frame with zero draw calls is not a frame that drew nothing - it is a frame the game
+skipped.** `main.js` only renders when more than 6 ms have passed since the last frame, so on a busy
+machine some animation frames go by with the renderer untouched. Counting those as "0 draw calls"
+dragged the median to zero and a baseline printed `draw calls [0 .. 463]`, which reads as a
+catastrophic regression and is in fact the renderer being asked nothing. Skipped frames are now
+excluded from the geometry figures and counted separately.
+
+**8. Reading `renderer.info` from a rAF callback reports only the LAST render of the frame.**
+three.js resets `info` at the start of every `render()` while `autoReset` is on, and this game
+renders the world and then the chase camera over it. The probe switches `autoReset` off, resets once
+per frame itself, and puts it back afterwards - so `calls` is the whole frame rather than its tail.
+
+---
+
+## Measuring anything at all on a machine running sixteen agents
+
+The single most useful idea in this harness is the smallest one: **divide the thing you are
+measuring by a fixed arithmetic loop measured at the same moment.** Chunk generation is arithmetic;
+the probe is arithmetic; the ratio is "how much work this is, in units of work", and whatever share
+of the Mac the process was getting cancels out. Raw milliseconds from two runs taken an hour apart
+are not comparable on this machine. The ratios are - imperfectly, but by a wide enough margin to
+turn "I cannot tell" into "at least five times dearer, and here is why I believe it".
+
+It cancels CPU share only. Swap pressure, memory bandwidth and GPU contention do not divide out, so
+the report states the free memory and swap for both runs and leaves the reader to discount
+accordingly. `--compare` prints the normalised figures above the raw ones for this reason.
+
+---
+
+## What changed in `tools/look.mjs`, the shared screenshot instrument
+
+Three things, all of them about not handing somebody a picture or a number that is quietly of the
+wrong thing:
+
+1. **`--at` now stands the car on the deck, not under it.** `__dev.go()` sets x and y and nothing
+   else, so a teleport to a point with a bridge, overpass, skyway or expressway deck over it landed
+   at GROUND level - underneath the thing you came to look at. The game's own rule
+   (`roads.js deckFloor`) only finds a deck within three metres of where the car already is, because
+   it is answering "what am I standing on" for a car that drove up a ramp; a teleport has no ramp, so
+   the deck was never found. `look.mjs` now asks the other question - what is the highest drivable
+   surface over this point - and stands the car on it. It **always prints which surface it chose**,
+   so a picture is never silently of the wrong layer, and `--layer ground` gets the old behaviour for
+   anyone who came to photograph what is underneath. The proof is a pair of shots at the identical
+   coordinate on the identical build: `tools/.out/perfagent-deck-top.png` (on the expressway, city
+   below) and `tools/.out/perfagent-deck-under.png` (in the grass between the piers). The second is
+   what `--at` produced every time before this.
+2. **The frame rate is three samples and a spread, not one number.** It used to print one figure, and
+   that figure was 40 on one run and 54 on the next with nothing changed. It now takes three
+   one-second counts, prints all of them, and when they disagree by more than 12% it says in words
+   that the number is not quotable and points at `tools/perf.mjs`. It also prints `city.quality`,
+   because a frame rate held up by drawing a smaller picture is not a frame rate anybody should
+   quote.
+3. **It reports the ground height and the local gradient.** Fifteen agents are working on elevation
+   at once and every one of them is about to ask a screenshot "is this bit flat?" - which a still
+   answers badly, since a gentle 2% grade and dead level look identical. The `where:` line now
+   carries `groundM`, the car's `z`, and the gradient over 24 m each way as a percentage, in the same
+   units as `GEOGRAPHY.md`'s gradient budget.
+
+Unchanged and not to be undone: it waits for `window.SC` before clicking Play, verifies the teleport
+actually took before photographing, clears police heat first, and counts real animation frames.
+
+---
+
+## Taking the "after" measurement
+
+```
+node tools/perf.mjs --repeats 4 --label "after terrain" --json perf/after-terrain.json
+node tools/perf.mjs --compare perf/baseline-before-terrain.json perf/after-terrain.json
+```
+
+Read the comparison in this order:
+
+1. **The cpu probe.** If it differs between the two runs, the two runs were taken on two different
+   machines and nothing below it is a comparison. Re-take one of them.
+2. **The tree hashes.** Identical means either nothing changed or the "after" run measured the
+   "before" build. `--compare` says so.
+3. **Generation and mesh times.** These are where terrain work lands and where it can actually be
+   seen.
+4. **Draw calls, triangles, quality, pixels.** A heavier world shows here before it shows anywhere else.
+5. **p99 and worst frame.** The only frame figures with room to move.
+6. **fps.** Last, and expect it to say nothing. If it *has* moved, something is badly wrong, because
+   it was pinned to the refresh rate with headroom to spare before.
+
+And if the comparison says "CANNOT TELL" on everything you care about, **that is a result**: write it
+down as "I could not measure a difference", not as "it was free".

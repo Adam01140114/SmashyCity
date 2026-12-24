@@ -12,6 +12,7 @@ import {smooth,clamp} from './physics.js'
 import {ground} from './ground.js'
 import {sprites,cell,CELL,FRAME} from './crew.js'
 import {drawRoute} from './nav.js'
+import {paintRelief,reliefChip} from './relief.js'
 // the camera's points of view (C, right-click or the camera button): how high it looks down from (k: models.js),
 // how close; on foot it comes in a little closer
 // (Behind: the 3D view's camera behind the car, low, looking up the road - third.js chase; the 2D view and the
@@ -384,6 +385,12 @@ export class City{
    if(b.lake){const L=b.lake;c.fillStyle='#3996bd';c.fillRect(b.x+(L.ci===0?13:0),b.y+(L.cj===0?13:0),48-(L.ci===0?13:0)-(L.ci===2?13:0),48-(L.cj===0?13:0)-(L.cj===2?13:0))}
    for(let o of b.items)if(!o.gone&&o.type==='repair'){c.fillStyle='#4bf89f';c.fillRect(o.x-2.9,o.y-2.9,5.8,5.8)}
   }
+  // THE GROUND HAS HEIGHT IN IT, so the minimap says so (city/relief.js). Hillshade and the height
+  // ramp go on over the district colours and under the roads, so a street still reads as a street
+  // while the land it crosses reads as a hill. Baked tiles, a handful of drawImages a frame; at most
+  // a few tiles are BUILT per draw, so arriving somewhere new costs a fraction of a millisecond a
+  // frame for a quarter of a second rather than one visible hitch.
+  paintRelief(c,g.seed,p.x-100,p.y-100,p.x+100,p.y+100,{px:s,level:0,budget:2,tint:.34})
   if(bw){
    c.drawImage(bwWater(g.seed),X0,Y0,X1-X0,Y1-Y0);c.lineJoin='round'
    for(const L of bwLines(g.seed)){c.strokeStyle=L.deck?'#7a5a3a':'#364350';c.lineWidth=L.w;c.beginPath();L.pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}
@@ -471,5 +478,8 @@ export class City{
   c.setTransform(s,0,0,-s,sz/2,sz/2)
   c.beginPath();c.moveTo(0,8.8);c.lineTo(-5.95,-6.7);c.lineTo(0,-3.6);c.lineTo(5.95,-6.7);c.closePath()
   c.strokeStyle='#302e41';c.lineWidth=2.94;c.stroke();c.fillStyle='#ffdc44';c.fill()
+  // how high you are, in the height ramp's own colour, and a chevron when the road under you is
+  // climbing or dropping - the one number the shading cannot give you at a glance
+  c.resetTransform();reliefChip(c,g.seed,p,sz)
  }
 }

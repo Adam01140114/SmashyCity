@@ -1,0 +1,664 @@
+{
+ "tool": "tools/perf.mjs",
+ "label": "unlabelled",
+ "seed": 413,
+ "when": "2026-12-24T09:48:08.783Z",
+ "build": {
+  "head": "bf4cde1f9f20",
+  "branch": "refs/heads/main",
+  "tree": "51043078",
+  "files": 471,
+  "newestSourceEdit": "2026-12-24T09:46:46.090Z"
+ },
+ "repeats": 3,
+ "secondsPerSample": 6,
+ "cheap": true,
+ "scenarios": [
+  "cruise",
+  "highway",
+  "traffic",
+  "junction",
+  "pursuit",
+  "noise"
+ ],
+ "runs": [
+  {
+   "repeat": 1,
+   "order": [
+    "cruise",
+    "highway",
+    "traffic",
+    "junction",
+    "pursuit",
+    "noise"
+   ],
+   "machineBefore": {
+    "load1": 89.47,
+    "load5": 72.31,
+    "browsers": 2,
+    "freeMB": 220,
+    "swapMB": 16714,
+    "cpus": 10,
+    "totalMB": 16384
+   },
+   "scenarios": {},
+   "errors": [],
+   "pageReadyMs": 21284,
+   "cpu": 1.6,
+   "gen": {
+    "chunkColdMs": 347,
+    "chunkWarmMs": 14.799999952316284,
+    "chunkEach": [
+     6.899999976158142,
+     2.100000023841858,
+     1.2000000476837158,
+     1.6999999284744263,
+     0.7000000476837158,
+     0.7000000476837158,
+     8.899999976158142,
+     5.699999928474426,
+     6.5,
+     0.10000002384185791,
+     1.7000000476837158,
+     0.19999992847442627,
+     0.10000002384185791,
+     3.299999952316284,
+     0,
+     1,
+     1.100000023841858,
+     0.30000007152557373,
+     4.299999952316284,
+     0.8999999761581421,
+     9.200000047683716,
+     1.100000023841858,
+     0.7999999523162842,
+     0.6000000238418579,
+     1.100000023841858,
+     1.1999999284744263,
+     0.7000000476837158,
+     19.199999928474426,
+     4.5,
+     2.5,
+     2.5,
+     0.8000000715255737,
+     1.7999999523162842,
+     1.600000023841858,
+     0.5,
+     0.8999999761581421,
+     2.700000047683716,
+     2.299999952316284,
+     2.5,
+     0.3999999761581421,
+     0.5,
+     0.10000002384185791,
+     0.8999999761581421,
+     0.5,
+     2,
+     8.600000023841858,
+     3.200000047683716,
+     3.600000023841858,
+     1.1999999284744263,
+     0.3999999761581421,
+     0.7000000476837158,
+     0.20000004768371582,
+     0.5,
+     0.5999999046325684,
+     4.300000071525574,
+     3.100000023841858,
+     2,
+     2.0999999046325684,
+     0.5,
+     0.5,
+     1.5,
+     0.5,
+     1.7000000476837158,
+     3.200000047683716,
+     0.7999999523162842,
+     0.7000000476837158,
+     3,
+     0.7999999523162842,
+     0.8999999761581421,
+     1.100000023841858,
+     0.8999999761581421,
+     1
+    ],
+    "chunks": 72,
+    "bootColdMs": 13.900000095367432,
+    "bootWarmMs": 11.355555547608269,
+    "streamMs": {
+     "cruise": 33.199999928474426,
+     "highway": 12.799999952316284,
+     "traffic": 13.799999952316284,
+     "junction": 59.200000047683716
+    }
+   },
+   "machineAfter": {
+    "load1": 71.96,
+    "load5": 69.56,
+    "browsers": 1,
+    "freeMB": 447,
+    "swapMB": 12619,
+    "cpus": 10,
+    "totalMB": 16384
+   }
+  },
+  {
+   "repeat": 2,
+   "order": [
+    "highway",
+    "traffic",
+    "junction",
+    "pursuit",
+    "noise",
+    "cruise"
+   ],
+   "machineBefore": {
+    "load1": 71.96,
+    "load5": 69.56,
+    "browsers": 1,
+    "freeMB": 383,
+    "swapMB": 12608,
+    "cpus": 10,
+    "totalMB": 16384
+   },
+   "scenarios": {},
+   "errors": [],
+   "pageReadyMs": 19732,
+   "cpu": 1.2,
+   "gen": {
+    "chunkColdMs": 234.79999995231628,
+    "chunkWarmMs": 15.5,
+    "chunkEach": [
+     14.5,
+     0.8999999761581421,
+     1,
+     2,
+     2,
+     1.600000023841858,
+     7.399999976158142,
+     4.600000023841858,
+     6.200000047683716,
+     0.19999992847442627,
+     0.8999999761581421,
+     0.30000007152557373,
+     0,
+     4.199999928474426,
+     0.10000002384185791,
+     1,
+     1.399999976158142,
+     0.20000004768371582,
+     4.299999952316284,
+     0.9000000953674316,
+     4.199999928474426,
+     1.2000000476837158,
+     0.8999999761581421,
+     0.7000000476837158,
+     1.1999999284744263,
+     0.6000000238418579,
+     0.7999999523162842,
+     11.700000047683716,
+     2.399999976158142,
+     3.5,
+     2.5,
+     1.3000000715255737,
+     1.6999999284744263,
+     1.7000000476837158,
+     0.5,
+     0.7999999523162842,
+     2.399999976158142,
+     25.5,
+     4.200000047683716,
+     0.5,
+     0.6000000238418579,
+     0,
+     0.6000000238418579,
+     0.5999999046325684,
+     1.600000023841858,
+     8.399999976158142,
+     4.600000023841858,
+     2.600000023841858,
+     1.2999999523162842,
+     0.30000007152557373,
+     1,
+     0.19999992847442627,
+     0.40000009536743164,
+     0.6999999284744263,
+     5.800000071525574,
+     2.299999952316284,
+     2.100000023841858,
+     3.5,
+     0.5,
+     0.6000000238418579,
+     1.5999999046325684,
+     1.3000000715255737,
+     3.600000023841858,
+     6.899999976158142,
+     1.5999999046325684,
+     1.2000000476837158,
+     7.299999952316284,
+     1.4000000953674316,
+     1.2999999523162842,
+     2.600000023841858,
+     2.1999999284744263,
+     2.8000000715255737
+    ],
+    "chunks": 72,
+    "bootColdMs": 30.5,
+    "bootWarmMs": 11.855555560853746,
+    "streamMs": {
+     "cruise": 29.600000023841858,
+     "highway": 10,
+     "traffic": 11.399999976158142,
+     "junction": 32.799999952316284
+    }
+   },
+   "machineAfter": {
+    "load1": 58.57,
+    "load5": 65.9,
+    "browsers": 3,
+    "freeMB": 180,
+    "swapMB": 9363,
+    "cpus": 10,
+    "totalMB": 16384
+   }
+  },
+  {
+   "repeat": 3,
+   "order": [
+    "traffic",
+    "junction",
+    "pursuit",
+    "noise",
+    "cruise",
+    "highway"
+   ],
+   "machineBefore": {
+    "load1": 58.57,
+    "load5": 65.9,
+    "browsers": 3,
+    "freeMB": 185,
+    "swapMB": 9274,
+    "cpus": 10,
+    "totalMB": 16384
+   },
+   "scenarios": {},
+   "errors": [],
+   "pageReadyMs": 43974,
+   "cpu": 1.5,
+   "gen": {
+    "chunkColdMs": 356,
+    "chunkWarmMs": 35,
+    "chunkEach": [
+     12.5,
+     1.399999976158142,
+     2.3000000715255737,
+     4.399999976158142,
+     1,
+     2,
+     12.399999976158142,
+     6,
+     6.200000047683716,
+     0.19999992847442627,
+     2.200000047683716,
+     0.5,
+     0.10000002384185791,
+     4.899999976158142,
+     0.10000002384185791,
+     2.5999999046325684,
+     3.4000000953674316,
+     0.5999999046325684,
+     4.400000095367432,
+     1,
+     9.599999904632568,
+     1.9000000953674316,
+     1.899999976158142,
+     1.600000023841858,
+     2.6999999284744263,
+     2.200000047683716,
+     1.7999999523162842,
+     19.399999976158142,
+     5.300000071525574,
+     2.899999976158142,
+     1.5,
+     0.6000000238418579,
+     1.899999976158142,
+     3.899999976158142,
+     0.7000000476837158,
+     2.100000023841858,
+     5.199999928474426,
+     6.300000071525574,
+     6.599999904632568,
+     0.6000000238418579,
+     0.6000000238418579,
+     0,
+     0.7999999523162842,
+     1.100000023841858,
+     4.100000023841858,
+     14.100000023841858,
+     5.100000023841858,
+     5.5,
+     1.399999976158142,
+     0.3999999761581421,
+     0.7000000476837158,
+     0.19999992847442627,
+     0.5,
+     0.8000000715255737,
+     6.399999976158142,
+     6,
+     3.299999952316284,
+     4.899999976158142,
+     1.4000000953674316,
+     1.2999999523162842,
+     3.799999952316284,
+     1.3000000715255737,
+     1.6999999284744263,
+     5.200000047683716,
+     0.7999999523162842,
+     0.8000000715255737,
+     4.699999928474426,
+     2.3000000715255737,
+     1.7999999523162842,
+     2.5,
+     0.8999999761581421,
+     1.3000000715255737
+    ],
+    "chunks": 72,
+    "bootColdMs": 31.299999952316284,
+    "bootWarmMs": 16.9111111164093,
+    "streamMs": {
+     "cruise": 44.300000071525574,
+     "highway": 21,
+     "traffic": 22.299999952316284,
+     "junction": 48.799999952316284
+    }
+   },
+   "machineAfter": {
+    "load1": 55.5,
+    "load5": 63.82,
+    "browsers": 2,
+    "freeMB": 117,
+    "swapMB": 7648,
+    "cpus": 10,
+    "totalMB": 16384
+   }
+  }
+ ],
+ "machine": {
+  "start": {
+   "load1": 89.47,
+   "load5": 72.31,
+   "browsers": 2,
+   "freeMB": 220,
+   "swapMB": 16714,
+   "cpus": 10,
+   "totalMB": 16384
+  },
+  "end": {
+   "load1": 55.5,
+   "load5": 63.82,
+   "browsers": 2,
+   "freeMB": 139,
+   "swapMB": 7595,
+   "cpus": 10,
+   "totalMB": 16384
+  }
+ },
+ "cpuProbe": {
+  "n": 3,
+  "med": 1.5,
+  "lo": 1.2,
+  "hi": 1.6,
+  "iqr": 0.19999999999999996,
+  "rel": 0.2666666666666668,
+  "verdict": {
+   "grade": "UNUSABLE",
+   "note": "spread 27% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+  }
+ },
+ "generation": {
+  "bootColdMs": {
+   "n": 3,
+   "med": 30.5,
+   "lo": 13.900000095367432,
+   "hi": 31.299999952316284,
+   "iqr": 8.699999928474426,
+   "rel": 0.570491798588487,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 57% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "bootWarmMs": {
+   "n": 3,
+   "med": 11.855555560853746,
+   "lo": 11.355555547608269,
+   "hi": 16.9111111164093,
+   "iqr": 2.7777777844005165,
+   "rel": 0.46860356229488787,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 47% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "chunkColdMs": {
+   "n": 3,
+   "med": 347,
+   "lo": 234.79999995231628,
+   "hi": 356,
+   "iqr": 60.60000002384186,
+   "rel": 0.3492795390423162,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 35% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "chunkWarmMs": {
+   "n": 3,
+   "med": 15.5,
+   "lo": 14.799999952316284,
+   "hi": 35,
+   "iqr": 10.100000023841858,
+   "rel": 1.3032258095279816,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 130% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "perChunkMs": {
+   "n": 3,
+   "med": 4.819444444444445,
+   "lo": 3.2611111104488373,
+   "hi": 4.944444444444445,
+   "iqr": 0.8416666669978037,
+   "rel": 0.34927953904231623,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 35% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "meshChunkMs": {
+   "n": 0,
+   "med": null,
+   "lo": null,
+   "hi": null,
+   "rel": null,
+   "verdict": {
+    "grade": "none",
+    "note": "no samples"
+   }
+  },
+  "meshGroundMs": {
+   "n": 0,
+   "med": null,
+   "lo": null,
+   "hi": null,
+   "rel": null,
+   "verdict": {
+    "grade": "none",
+    "note": "no samples"
+   }
+  }
+ },
+ "normalised": {
+  "note": "each figure divided by that repeat's cpu probe. Dimensionless. This is the only comparison in this report that survives two runs taken at different machine loads - but it cancels CPU share only, not swap pressure or memory contention.",
+  "bootCold": {
+   "n": 3,
+   "med": 20.86666663487752,
+   "lo": 8.687500059604645,
+   "hi": 25.416666666666668,
+   "iqr": 8.364583303531012,
+   "rel": 0.8017172507610829,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 80% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "chunkCold72": {
+   "n": 3,
+   "med": 216.875,
+   "lo": 195.66666662693024,
+   "hi": 237.33333333333334,
+   "iqr": 20.833333353201567,
+   "rel": 0.19212295887678665,
+   "verdict": {
+    "grade": "weak",
+    "note": "spread 19% - treat as indicative only"
+   }
+  },
+  "perChunk": {
+   "n": 3,
+   "med": 3.0121527777777777,
+   "lo": 2.717592592040698,
+   "hi": 3.2962962962962963,
+   "iqr": 0.28935185212779935,
+   "rel": 0.19212295887678651,
+   "verdict": {
+    "grade": "weak",
+    "note": "spread 19% - treat as indicative only"
+   }
+  },
+  "meshChunk": {
+   "n": 0,
+   "med": null,
+   "lo": null,
+   "hi": null,
+   "rel": null,
+   "verdict": {
+    "grade": "none",
+    "note": "no samples"
+   }
+  },
+  "meshGround": {
+   "n": 0,
+   "med": null,
+   "lo": null,
+   "hi": null,
+   "rel": null,
+   "verdict": {
+    "grade": "none",
+    "note": "no samples"
+   }
+  },
+  "streamCruise": {
+   "n": 3,
+   "med": 24.66666668653488,
+   "lo": 20.749999955296516,
+   "hi": 29.533333381017048,
+   "iqr": 4.391666712860264,
+   "rel": 0.35608108453969606,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 36% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "streamJunction": {
+   "n": 3,
+   "med": 32.53333330154419,
+   "lo": 27.333333293596905,
+   "hi": 37.00000002980232,
+   "iqr": 4.833333368102707,
+   "rel": 0.2971311499687796,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 30% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  }
+ },
+ "streaming": {
+  "cruise": {
+   "n": 3,
+   "med": 33.199999928474426,
+   "lo": 29.600000023841858,
+   "hi": 44.300000071525574,
+   "iqr": 7.350000023841858,
+   "rel": 0.4427710867275052,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 44% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "highway": {
+   "n": 3,
+   "med": 12.799999952316284,
+   "lo": 10,
+   "hi": 21,
+   "iqr": 5.5,
+   "rel": 0.8593750032014214,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 86% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "traffic": {
+   "n": 3,
+   "med": 13.799999952316284,
+   "lo": 11.399999976158142,
+   "hi": 22.299999952316284,
+   "iqr": 5.449999988079071,
+   "rel": 0.7898550734653165,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 79% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "junction": {
+   "n": 3,
+   "med": 48.799999952316284,
+   "lo": 32.799999952316284,
+   "hi": 59.200000047683716,
+   "iqr": 13.200000047683716,
+   "rel": 0.5409836090402365,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 54% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  }
+ },
+ "chunkShape": {
+  "n": 216,
+  "p50": 1.55,
+  "p95": 8.68,
+  "max": 25.5,
+  "note": "the distribution over CHUNKS inside one run, not the run-to-run noise. One chunk costs about a sixth of a millisecond, which is at the clock resolution, so read these as the shape of the distribution and chunkBatchMs as the magnitude."
+ },
+ "summary": {
+  "cruise": {
+   "failed": "no successful repeat"
+  },
+  "highway": {
+   "failed": "no successful repeat"
+  },
+  "traffic": {
+   "failed": "no successful repeat"
+  },
+  "junction": {
+   "failed": "no successful repeat"
+  },
+  "pursuit": {
+   "failed": "no successful repeat"
+  },
+  "noise": {
+   "failed": "no successful repeat"
+  }
+ }
+}

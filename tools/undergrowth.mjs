@@ -48,11 +48,23 @@ for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++){
   // mistake as reading green tufts in a screenshot and calling them the new bushes: a thing in the
   // right place is not the thing you added. So match the undergrowth's own palette and its own
   // size - grass blades are .07 wide, these are .62.
+  // ...AND THE BUSH HAS TO BE THIS TREE'S. "A bush within 6 m" counts a NEIGHBOUR'S undergrowth
+  // for a tree the code deliberately left bare, so as the woods got denser the share of ringed
+  // trees climbed to 92% and the check failed saying "a wood has no clearings in it" about a wood
+  // whose clearings were exactly where they were put. A clearing round a tree that has a ringed
+  // tree four metres away is not a clearing - but it is not THIS tree's bush either, and only the
+  // second question has an answer that does not move when somebody plants more trees. So a bush
+  // belongs to whichever tree is nearest to it.
   const isBush=p=>BUSH.includes(p.c)&&p.w>.5
+  const mine=p=>{
+   let best=t,bd=Math.hypot(p.x-t.x,p.y-t.y)
+   for(const o of trees){const d=Math.hypot(p.x-o.x,p.y-o.y);if(d<bd){bd=d;best=o}}
+   return best===t
+  }
   const near=drawn.filter(p=>{
    if(!isBush(p))return false
    const d=Math.hypot(p.x-t.x,p.y-t.y)
-   return d>.1&&d<6&&(p.z||0)<1.2
+   return d>.1&&d<6&&(p.z||0)<1.2&&mine(p)
   })
   // ELIGIBLE means the ground round this tree can grow something. Without this the numbers are a
   // poor instrument: "share of all trees" mixes up a tree the code CHOSE to leave bare with one

@@ -17,12 +17,31 @@ export function offset(seed,x){
 }
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const rise=[9,10,12,20]
+// THE SCALE THAT DECIDES WHAT YOU CAN SEE. The lift itself - sin(PI t)^4, one hill per loop over
+// three hundred metres - is slower than a car can notice: you never crest anything on it, so the
+// Fern Diner, the headframe and the beacon are all in sight from the moment you leave the highway.
+// A 70 cm rise over 170 m of gravel is nothing to drive over and hides the road 90 m ahead, which is
+// where "what is round the next corner" actually lives.
+//
+// Two things keep it honest, and the loops do not survive without either:
+//  - it is multiplied by the lift, so it fades to nothing at both ends of the loop. Loop 3 crosses
+//    the tidal inlet at x = 2400 on its way back down (divide.js hydro cuts the land to sea level
+//    there); a version of this that held the road up across that stretch read 51% of gradient, so
+//    anything added here has to vanish where the loop rejoins the valley.
+//  - `calm` takes it off wherever the lift is already climbing hard. The loops inherit the valley
+//    highway's own gradient, which reaches 20.4% on its own (city/divide.js), and a crest laid on
+//    top of that is not a view, it is a jump.
 export function shelf(seed,x,v,road,land){
  const i=loopAt(x)
  if(i<0||v<7)return land
  const dy=offset(seed,x)
  const [a,b]=loops[i],t=(x-a)/(b-a)
- const slope=rise[i]*Math.sin(Math.PI*t)**4
+ const s=Math.sin(Math.PI*t)
+ const lift=s**4
+ const liftGrade=rise[i]*4*Math.PI*s*s*s*Math.cos(Math.PI*t)/(b-a)
+ const calm=1-smooth(Math.abs(liftGrade)/.075)
+ const roll=(.7*Math.sin(x/27+seed%31)+.3*Math.sin(x/15.4+seed%17))*lift*calm
+ const slope=rise[i]*lift+roll
  const track=road+slope*smooth(v/Math.max(12,dy-16))
  const power=(1-smooth((v-dy-21)/79))*smooth((v-7)/10)*smooth(dy/13)
  return land+(track-land)*power

@@ -17,6 +17,34 @@ export function line(seed,y){
   +band(y,1470,1790,90)*(30*Math.sin(y/48+p)+9*Math.cos(y/24+p))
   +band(y,1880,2016,64)*10*Math.sin(y/29+p)
 }
+// A ROAD IS LENGTHS OF CONSTANT GRADE JOINED BY VERTICAL CURVES, which is not what a smoothstep is.
+// `ease` rises to 1.5x its own average gradient in the middle, so every climb built out of one is
+// half again as steep as it needs to be - the north coast road was a 23.2% rollercoaster whose
+// MEDIAN gradient was 8.5%, against a budget (GEOGRAPHY.md) of 4-12% for a hillside street.
+//
+// `ramp` is the shape a surveyor would set out: nothing, a vertical curve of length k, a straight
+// grade, a vertical curve, nothing. Its maximum gradient is 1/(1-k) times its average - 1.25 at the
+// default - and it is C2, so there is no step in grade OR in curvature anywhere along it, which is
+// what keeps a car on the road (AUDIT.md, "every term in a height function must be continuous").
+//   rampGrade is its exact derivative, used below to decide where the road can afford to roll.
+const E=s=>s*s*s-s*s*s*s/2                 // the integral of ease, normalised: E(1) = 1/2
+export const ramp=(y,a,b,k=.2)=>{
+ const t=Math.max(0,Math.min(1,(y-a)/(b-a)))
+ return (t<k?k*E(t/k):t<=1-k?k/2+(t-k):k/2+(1-2*k)+k*(.5-E((1-t)/k)))/(1-k)
+}
+const rampGrade=(y,a,b,k=.2)=>{
+ const t=(y-a)/(b-a)
+ return (t<=0||t>=1?0:t<k?ease(t/k):t<=1-k?1:ease((1-t)/k))/((1-k)*(b-a))
+}
+// The coast road's own longitudinal profile, in metres above the water, as three engineered stages:
+// out of Moss Landing to the falls shelf, the long haul to the summit above Cypress Cliffs, and the
+// descent to the harbour at Port Luma. Each one is a grade you can name, not a blob of noise.
+// Picked by searching the three stages against three constraints rather than by taste: the summit
+// as high as it can be, the maximum gradient as low as it can be, and PORT LUMA STILL AT THE WATER.
+// That last one is why the summit is 53 m and not 61: the harbour is 290 m past the top, it has
+// skiffs and bollards on it, and the only way to hold a higher summit is to leave the town standing
+// on a 29 m bluff above its own boats. 53 m costs 15.1% of gradient; 61 m costs 18%.
+const STAGES=[[16,1000,1256,.2],[25,1262,1540,.22],[-41,1540,1880,.2]]
 const shore=(d,y)=>d-22-4*Math.sin(y/16)-band(y,1740,1920,68)*26
 const creek=(x,y)=>Math.hypot(x+25+4*ease((1196-y)/48)+3*Math.sin((y-1196)/15),Math.max(0,1024-y,y-1196))
 const pool=(d,y)=>Math.hypot((d+23)*1.16,y-1196)
@@ -24,8 +52,25 @@ export function relief(seed,x,y,base,entry,exit){
  const border=edge(x,y)
  if(border<=0)return base
  const d=x-line(seed,y),p=seed%19
- const high=band(y,1196,1810,356)
- const road=12+(entry-12)*ease((980-y)/116)+(exit-12)*ease((y-1900)/116)+57*high+4*band(y,932,1060,55)
+ let climb=12,grade=0
+ for(const [rise,a,b,k] of STAGES){climb+=rise*ramp(y,a,b,k);grade+=rise*rampGrade(y,a,b,k)}
+ // THE SCALE THAT WAS MISSING (GEOGRAPHY.md): crests, not gradients. A 1.5 m rise over 320 m is
+ // nothing to drive and it hides a car 120 m ahead, because at that range half a metre of road is a
+ // fifth of a degree. This is where "the road disappears over the next rise" comes from - a bigger
+ // number here would be a hill, and the stages above are already the hills.
+ // It is not laid on evenly: `where` takes it off wherever the road is already working for its
+ // living, so the two long grades are swept clean and the shelves and the run into the harbour roll.
+ // Some stretches climb, some roll, some do neither, which is the whole point.
+ // AND IT HAS TO BE NOTHING AT BOTH ENDS. The north coast hands over to the outer grid at y = 864
+ // and to the mesa at y = 2016, and the only thing that makes those joins seamless is that this
+ // profile equals `entry` and `exit` there - the blend does not fade on the y edges at all while you
+ // are near the centreline. A sine that is merely small at y = 864 is a 2 m cliff across the road:
+ // tools/scenic.mjs measures the step from one metre to the next over a hundred seeds and went red
+ // on 54 of them, all of them at y = 865 or y = 2013. The taper is what fixes it, not the amplitude.
+ const ends=ease((y-864)/116)*ease((2016-y)/116)
+ const roll=(1.55*Math.sin((y-864)/50.9+p*.4)+.48*Math.sin((y-864)/23.2+p*.7))*ends
+ const where=.5+.5*Math.max(0,Math.min(1,1-Math.abs(grade)/.085))
+ const road=climb+roll*where+(entry-12)*ease((980-y)/116)+(exit-12)*ease((y-1900)/116)
  const ridge=67+26*Math.sin(y/36+p)+17*Math.sin(x/15+y/23)+10*Math.cos(y/10)
  const water=band(y,1410,1980,96)*ease(shore(d,y)/14)
  const cliff=band(y,1128,1260,42)*ease((-d-26)/13)*38

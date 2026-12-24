@@ -16,6 +16,10 @@ export const FX_POOL=240
 export const FX_TICK=.05
 
 export const loose={rock:'#cfe2ea',ford:'#cefbff',dirt:'#e0a978',gravel:'#d6c4a6',sand:'#fff6e0',grass:'#d9caa0',mud:'#9c6540',snow:'#ffffff'}
+// How hard each of those rattles the suspension, over the one figure they all used to share. Stone
+// rattles, sand and snow swallow it, mud is a wallow. Only surfaces named in `loose` get any of it,
+// which is what keeps a paved road at exactly nothing.
+export const GRIT={rock:1.5,gravel:1.25,dirt:1,grass:.8,sand:.62,snow:.55,mud:.5,ford:.7}
 // ONE colour is why the plume read as a single tan lump stuck to the back of the car: every puff the
 // same value, overlapping into one silhouette with no edges anywhere inside it, so it hid the car
 // instead of trailing off it. Dust is not one colour - the soil thrown off the tyre is the darkest of
@@ -111,8 +115,27 @@ export function wheelSpray(g,a,rate=1){
 export function ride(a,h,land){
  a.travel=((a.travel||0)+a.forward*h)
  const soft=(a.hd?.sway||1)*(tires[a.model]?.travel||1)
- const rough=loose[a.surface]&&a.air===0?Math.min(1,a.v/15):0
- const road=rough*(.023*Math.sin(a.x*1.4+a.y*1.8)+.017*Math.cos(a.y*3-a.x))
+ // WHAT THE ROAD GIVES THE SUSPENSION TO BREATHE ON. On tarmac the spring had nothing to do at all -
+ // `loose` has no entry for a road, so the only excitation in here was a sine on dirt, and measured
+ // over 34 real streets at 30 m/s the body saw 0.000 g: it sat dead still, uphill, downhill and over
+ // every crest in the game. What a car on a crowned, rutted, rolling road actually feels is its AXLES
+ // rising and falling against the point under its middle, and physics.js axlePose() measures exactly
+ // that, in metres, as `a.axleLift`.
+ //
+ // Only the CHANGE in it is ride. A steady offset is a camber you lean on, not a bump, so the slow
+ // mean comes out - and what is left is millimetres on a downtown street and centimetres on a rolling
+ // country road, which is how the same five lines make the countryside livelier than the city without
+ // anything in them knowing which is which. Capped at 2 cm so no amount of terrain can turn this into
+ // a bounce: GEOGRAPHY.md's rule is that elevation is not roughness, and this is where a car would
+ // break it.
+ const chord=a.air===0?(a.axleLift||0):0
+ a.chordMean=(a.chordMean??chord)+(chord-(a.chordMean??chord))*Math.min(1,h*1.4)
+ const breathe=clamp(chord-a.chordMean,-.02,.02)
+ // OFF THE TARMAC it is meant to be irregular, and how irregular depends on what you are on: rock and
+ // gravel rattle, sand and snow swallow it. Paved surfaces are not in `loose` at all, so every one of
+ // them gets exactly nothing from this line - which is what keeps the two halves separate.
+ const rough=loose[a.surface]&&a.air===0?Math.min(1,a.v/15)*(GRIT[a.surface]||1):0
+ const road=breathe+rough*(.023*Math.sin(a.x*1.4+a.y*1.8)+.017*Math.cos(a.y*3-a.x))
  const k=225/soft
  let vel=(a.springV||0)-(land?Math.min(3.4,land*4):0)
  const y=a.spring||0

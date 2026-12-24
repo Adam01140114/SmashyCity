@@ -52,6 +52,18 @@ const SHRUB_GREENS=[
  ['#2b6141','#3c824e','#58a05b','#86bd68'],
  ['#44702c','#5c9134','#7aad3e','#a6c858']]
 const SHRUB_BLOOM=['#f2d44a','#e86a8f','#c8d9f2','#f5f0d8','#e8894a','#b47ae0']
+// WHAT A BUSH IS MADE OF, FOR WHOEVER TAKES ONE APART. Driving through a bush throws its own leaves
+// and twigs everywhere (city/destruction.js leafBurst, drawn by city/happenings.js), and the one
+// thing that would make that read as a dust plume rather than as a bush is the debris being a colour
+// the bush is not. So the burst does not carry a palette of its own: it asks here, with the bush's
+// own position, and gets back exactly the four greens, the bloom, the twig brown and the soil that
+// the shrub above is drawn in - which is why the hash is the same seedAt() the model uses.
+// It is a function rather than four exported arrays because the caller must not have to know how a
+// bush picks its set; change the hash here and the leaves follow it.
+export const shrubPalette=(x,y)=>{
+ const n=seedAt({x,y})
+ return {greens:SHRUB_GREENS[n%4],bloom:SHRUB_BLOOM[(n>>>3)%6],twig:TWIG,soil:SOIL,n}
+}
 const BLOOM=['#af92fc','#ffcf47','#fff3c5','#8066de','#f27a9a','#7fd0f2']
 // cotton candy comes in flavours: three shades of each so the floss reads as clumps, not one lump
 const FLOSS=[

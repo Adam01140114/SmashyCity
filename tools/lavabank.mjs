@@ -23,16 +23,36 @@ import {VOLCS,DESERTS} from '../city/world.js'
 
 // No name this file draws may be one the rest of the city already uses: every prop model sits in one
 // dispatch chain, so a shared name means one quietly replaces the other. 'fence' did it to the orchards.
+//
+// ASK WHAT ANOTHER FILE DOES WITH THE NAME, NOT WHETHER THE NAME APPEARS IN IT. This used to match
+// the bare string `'lavacrust'` anywhere in any city file, and went red the day city/civic.js listed
+// lavacrust among the natural rocks that get a pedestal of subsoil rather than a course of masonry
+// (ROCK, in groundworks) - reported as "lavabank.js draws 'lavacrust' and so does civic.js". civic.js
+// does not draw it and never did. A membership list is an ATTRIBUTE of a type - is it flat, is it
+// rock, does it get groundworks - and those are additive and shared on purpose, by a dozen files. A
+// CLASH is two places DRAWING or PLACING one name, and only those are exclusive. tools/typenames.mjs,
+// which asks every model function in the chain the behavioural question, never saw a clash here: that
+// was the second opinion that settled it. AUDIT.md, "A check pinned to a spelling has a silent off
+// switch": ask the question about the behaviour, not about the text.
+//
+// Comments are stripped first, because the agents here quote code in comments and a check that
+// punishes that teaches everybody to stop writing them - the same fault has been found twice before,
+// in tools/typenames.mjs and tools/modelsplit.mjs.
 {
- const src=await readFile(new URL('../city/lavabank.js',import.meta.url),'utf8')
+ const bare=src=>src.replace(/\/\*[\s\S]*?\*\//g,'').split('\n')
+  .map(l=>{const i=l.indexOf('//');return i<0?l:l.slice(0,i)}).join('\n')
+ const src=bare(await readFile(new URL('../city/lavabank.js',import.meta.url),'utf8'))
  const mine=[...new Set([...src.matchAll(/o\.type===?'([a-z]+)'|type:'([a-z]+)'/g)].map(m=>m[1]||m[2]))]
  assert(mine.length,'the check can no longer tell which types lavabank.js draws')
+ // drawn (the model chain tests the type by name), switched on (a case label), or placed
+ const claims=t=>new RegExp("(?:^|[^.\\w])(?:t|type|[a-z]+\\.type)\\s*!?===?\\s*'"+t+"'"
+  +"|case\\s*'"+t+"'\\s*:|type\\s*:\\s*'"+t+"'")
  const dir=new URL('../city/',import.meta.url)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='lavabank.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
-  const other=await readFile(new URL(f,dir),'utf8')
+  if(!f.endsWith('.js')||f==='lavabank.js')continue
+  const other=bare(await readFile(new URL(f,dir),'utf8'))
   for(const t of mine)
-   assert(!new RegExp("'"+t+"'").test(other),"lavabank.js draws '"+t+"' and so does "+f)
+   assert(!claims(t).test(other),"lavabank.js draws '"+t+"' and so does "+f)
  }
  // The glow has to be on the side that faces the flow, and the model has to be told which side that is.
  assert(/face:side/.test(src),'the plates no longer carry which bank they are on, so the glow cannot face the flow')

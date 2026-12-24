@@ -181,17 +181,27 @@ export function signsModel(m,o){
  if(t==='viewer'){
   // A coin-op viewer at a lookout. Parts: the base plate, the pedestal in two segments, the yoke it
   // swings in, the body, the hood over the objective, two eyepieces, the coin box and the grab
-  // handle. It is a thing you stop and stand at, so ten boxes at 1.4 m is money well spent.
+  // handle. It is a thing you stop and stand at, so ten boxes is money well spent.
+  //
+  // EVERY HEIGHT HERE USED TO BE A CONSTANT, and the item is not. The nine places that put a viewer
+  // down give it h = 1.7 (city/verge.js, pass.js, frontier.js, hills.js, scenic.js, wilds.js) or
+  // h = 1.4 (breakwater.js, mountain.js), and the boxes were typed for 1.4: the model topped out at
+  // 1.32 m, so on seven of the nine it reached 78% of its own item and you collided with 38 cm of
+  // empty air over the eyepieces (tools/connected.mjs). The same trap as the barn's hoist beam in
+  // RENOVATION.md - a part pinned to a number that was right for the one you were looking at. So the
+  // body hangs off the TOP and the pedestal grows to meet it, which also puts the eyepieces at eye
+  // height for the 1.7 m player instead of 28 cm below his chin.
   const n=H(o,43),lx=(((n>>>3)%5)-2)*.012,ly=(((n>>>9)%5)-2)*.012
+  const top=h||1.4,bz=top-.3,stem=bz-.01,low=stem*.59  // bz: the body's underside; stem: the pedestal's run
   B(0,0,-.04,.34,.34,.09,'#6e7681')                    // the base plate
-  B(0,0,.05,.15,.15,.6,'#5a6472')                      // the pedestal
-  B(lx,ly,.65,.13,.13,.41,'#68727f')                   // its upper half, leaning
-  B(lx,ly,.98,.22,.22,.1,'#3b4250')                    // the yoke
-  B(lx,ly,1.02,.36,.5,.3,'#2f8a5a')                    // the body
-  B(lx,ly+.26,1.04,.3,.11,.26,'#24704a')               // the hood over the objective
-  for(const d of [-1,1])B(lx+d*.09,ly-.27,1.12,.1,.08,.1,'#1b2840')      // the eyepieces
-  B(lx+.2,ly,.78,.12,.18,.24,'#ffd34d')                // the coin box
-  B(lx,ly-.1,.94,.46,.08,.07,'#b9b2a4')                // the grab handle
+  B(0,0,.05,.15,.15,low,'#5a6472')                     // the pedestal
+  B(lx,ly,.05+low,.13,.13,stem-low,'#68727f')          // its upper half, leaning
+  B(lx,ly,bz-.04,.22,.22,.1,'#3b4250')                 // the yoke
+  B(lx,ly,bz,.36,.5,.3,'#2f8a5a')                      // the body
+  B(lx,ly+.26,bz+.02,.3,.11,.26,'#24704a')             // the hood over the objective
+  for(const d of [-1,1])B(lx+d*.09,ly-.27,bz+.1,.1,.08,.1,'#1b2840')     // the eyepieces
+  B(lx+.2,ly,bz-.24,.12,.18,.24,'#ffd34d')             // the coin box
+  B(lx,ly-.1,bz-.08,.46,.08,.07,'#b9b2a4')             // the grab handle
   return true
  }
 

@@ -6,9 +6,18 @@
 // grass to u 16, then eighteen metres of water, then grass and road again - and boats already run on it.
 // Nothing said a canal: no moorings, nothing tied up, no edge between the towpath and the water.
 //
-// The water sits at ground height here (the whole corridor is flat), so a hull floats at `g` with its
-// deck above and its bottom below, and nothing needs to know about a water level.
+// The water sits at ground height here - whatever that height is - so a hull floats at `g` with its deck
+// above and its bottom below, and nothing needs to know about a water level.
+//
+// THE LOCKS. The corridor is no longer flat. city/hydrology.js gives the canal a level that it HOLDS for
+// five or six chunks at a time and then gives up all at once, which is what a canal does and is the one
+// deliberate flatness GEOGRAPHY.md allows - but only if something is standing there explaining it. So
+// wherever hydrology says a chunk carries a lock, a lock is built in it: a chamber with masonry walls down
+// both sides of the channel and a pair of mitre gates across it at the step. Drive along the towpath and
+// the water on one side of the gates is two metres below the water on the other, which is the whole point:
+// the canal is level because somebody made it level, and here is the machine that does it.
 import {B} from './world.js'
+import {stepAt} from './hydrology.js'
 
 export const WATER=[15,33]      // the channel, measured out of surface(): tools/canal.mjs pins this
 export const BANK=1.6           // how far back from the water a bollard stands
@@ -41,6 +50,37 @@ export const TOWNBERTH=1.55     // how far off the bank a moored boat sits
 // metres, and the first version berthed a full-length barge and had all 64 refused by the clash test.
 // A canal town moors small boats anyway - this is a 7 m open cruiser, which is the right thing here.
 export const TOWNBOAT=[7,2.1]
+
+// The lock: the chamber is as wide as the channel and the gates stand across the middle of it, where
+// hydrology.js takes the step. LOCKWALL is how far the masonry stands above the UPPER pound's water.
+export const LOCKWALL=1.5
+export const LOCKGATE=2.2
+const LOCKSTONE='#8e8779', LOCKDARK='#6e6a60', LOCKOAK='#4e3c28', LOCKIRON='#2f343b'
+
+// a lock, if hydrology says this chunk of the column carries one
+function lockIn(seed,b,groundAt){
+ const head=stepAt(seed,b.i,b.j)
+ if(!head)return
+ const mid=b.y+24, cx=b.x+(WATER[0]+WATER[1])/2
+ // The chamber stands on the LOWER pound. Sampling the ground at the middle of the step - which is where
+ // the item is - puts it half a lock out: the gates would stand a metre proud of the upper water and a
+ // metre short of the lower. Which side is lower is not something this file should be told; it reads it.
+ const down=groundAt(seed,cx,mid+7)<groundAt(seed,cx,mid-7)?1:-1
+ // the gates span the channel at the step; the chamber walls run along both banks through the chunk
+ const lock={type:'lock',owner:b.id,id:b.id+'/lk'+b.items.length,x:cx,y:mid,
+  w:WATER[1]-WATER[0],l:9,h:LOCKWALL+LOCKGATE,g:groundAt(seed,cx,mid+down*7),
+  block:true,mat:'stone',head,face:down>0?1:0}
+ // THE HEDGEROW STOPS AT THE LOCK. The chamber is as wide as the channel, so its walls stand ON both
+ // banks - and the polder's field boundary is a column of pollarded willows laid on the plain grid at
+ // u 15, which is the channel's own edge (WATER[0]). city/verge.js lays that boundary before this
+ // file runs, and its own clash test therefore cannot see a lock that does not exist yet: four 6 m
+ // willow sections were standing inside the masonry on seed 413 (tools/verge.mjs, "nothing verge.js
+ // puts down stands inside anything that was already there"). A lock is a built thing that arrives
+ // last, so it takes out what it is built on, the same way world.js clearRamps does.
+ b.items=b.items.filter(o=>o===lock||!o.block||o.gone||o.pave||
+  !(Math.abs(o.x-lock.x)<(o.w+lock.w)/2&&Math.abs(o.y-lock.y)<(o.l+lock.l)/2))
+ b.items.push(lock)
+}
 
 function townCanal(seed,b,groundAt){
  const g=(x,y)=>groundAt(seed,x,y)
@@ -76,6 +116,7 @@ export function canalIn(seed,b,groundAt){
  if(b.zone==='Canal town')return townCanal(seed,b,groundAt)
  if(b.zone!=='Grand canal')return b
  const g=(x,y)=>groundAt(seed,x,y)
+ lockIn(seed,b,groundAt)
  // The moorings, both banks ('mooring', not 'bollard': scenic.js already has bollards and alder.js draws
   // them, and taking the name would have replaced every one). Iron, so they take a shove before they go.
  for(const side of [0,1]){
@@ -90,7 +131,9 @@ export function canalIn(seed,b,groundAt){
  // gets from the roads that bridge it at the chunk edges - a boat moored under a bridge would be wrong
  // and would also be sitting in the one place the surface stops being water.
  const r=mix(seed^0x5ca1,b.i,b.j)
- if(r%3===0){
+ // ...and never in a lock chunk: the water there steps 2.2 m over eleven metres and a 13.2 m hull moored
+ // across it would have its bow in the upper pound and its stern in the lower one.
+ if(r%3===0&&!stepAt(seed,b.i,b.j)){
   const side=(r>>>5)&1
   const x=b.x+(side?WATER[1]-BERTH:WATER[0]+BERTH),y=b.y+24
   b.items.push({type:'barge',owner:b.id,id:b.id+'/g'+b.items.length,x,y,w:BARGE[1],l:BARGE[0],h:1.9,
@@ -100,6 +143,27 @@ export function canalIn(seed,b,groundAt){
 }
 
 export function canalModel(m,o){
+ if(o.type==='lock'){
+  // A lock, looking down the canal: a stone chamber wall along each bank, and across the middle a pair of
+  // oak mitre gates meeting at an angle into the upper pound, with their balance beams out over the
+  // towpath. The item's own box is the chamber, so the gates are drawn at its middle and the walls at its
+  // sides, and everything is measured off o.w rather than off a constant - the channel is the channel.
+  const half=o.w/2, up=o.head, back=o.face?-1:1
+  for(const s of [-1,1]){
+   m.box(s*(half-.45),0,up*.5+LOCKWALL*.5-.3,.9,o.l,up+LOCKWALL,LOCKSTONE)
+   m.box(s*(half-.45),0,up+LOCKWALL-.42,1.1,o.l,.26,LOCKDARK)        // the coping along the top
+  }
+  // the gates: two leaves meeting in the middle, each reaching back up the chamber
+  for(const s of [-1,1]){
+   m.box(s*(half*.5-.1),back*(-.55+s*.18),up*.5-.1,half-.5,.34,up+.9,LOCKOAK)
+   m.box(s*(half*.5-.1),back*(-.55+s*.18),up+.52,half-.5,.26,.18,LOCKIRON) // the iron strap across the head
+   m.box(s*(half*.62),back*1.5,up+.66,.22,3.1,.22,LOCKOAK)                 // the balance beam
+  }
+  // the sill the water falls over, and the ladder rungs down the chamber
+  m.box(0,back*-1.1,-.3,o.w-1.4,.5,.7,LOCKDARK)
+  for(let k=0;k<4;k++)m.box(-(half-1.1),back*2.1,up*.3+k*.45,.5,.1,.08,LOCKIRON)
+  return true
+ }
  if(o.type==='mooring'){
   // A mooring post: a short iron bollard with a collar, the kind a rope goes round.
   m.box(0,0,.26,.26,.26,.52,'#3f4650')

@@ -25,14 +25,217 @@ const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charC
 // the only way in, because an invisible trigger round all four walls is what made Robert say these
 // buildings "don't even have real doors".
 export const doorPoint=o=>({x:o.x,y:o.y-o.l/2,z:o.z0||0})
+
+// ---------------------------------------------------------------- HOW HIGH THE DOOR IS, AND HOW YOU REACH IT
+//
+// THE DOOR IS NOT AT GROUND LEVEL AND NEVER WAS. Every enterable model paints its door up on its own
+// plinth - .42 m on a house, .52 on an office, .51 on a police station - and the per-frame door art
+// drew its step and its glass leaves at ground level, so the painted door sat a third of a metre
+// below the door the model drew and the step led to nothing. Measured on seed 413 before this pass:
+// 8 of 13 enterable types had the two doors at different heights, the worst .51 m apart, and the art
+// drew a 3.4 m shop-glass door over a house's 1.32 m front door.
+//
+// AND THE GROUND IS NOT ONE NUMBER. city/third.js stands any wide solid block on its HIGHEST corner
+// and fills the wedge under it with a foundation (`hi-lo>.15` there), so on a slope a building's
+// floor is above `ground(o.x,o.y)` by the whole corner spread - and the ground in front of its door
+// is below that again. Three different heights, and a part pinned to any one of them springs from
+// nothing on the other two (AUDIT.md, "A part pinned to a constant").
+//
+// So: ONE answer here, which everything else asks.
+//   padTop(seed,o)    - the top of what the building stands on, matching third.js exactly
+//   doorway(seed,o)   - where the door is, how wide and how tall it is, in absolute metres
+//   stoopOf(seed,o)   - the steps, landing or ramp the ground in front of it demands
+//
+// THE PLINTH IS NOT MINE. city/civic.js owns the foundation under a building; when it raises one it
+// records how far it lifted the building as `o.plinth` (metres between the pad it fills and the
+// building's own floor), and everything here reads that, so the step follows the plinth up without
+// this file knowing anything about how it was built.
+const PLINTH=o=>o.plinth||0
+
+// A BUILDING STANDS ON ITS WHOLE FOOTPRINT, AND FOUR CORNERS ARE NOT ITS FOOTPRINT.
+//
+// The rule has always been "something solid and wide stands level on its HIGHEST corner, with a stone
+// foundation under it down to the lowest", and both halves read the ground at the four corners only.
+// A corner is a point and four points are a width of zero - the same mistake, in the same words, as the
+// Skyway deck measured for clearance on its centre line (AUDIT.md, "A deck's height read at one point,
+// for a structure fifteen metres wide"). city/civic.js lowRim learned it already for the LOW side and
+// says so: it walks the perimeter at 1.2 m and notes that the mutation reverting it to four corners
+// stays green. The HIGH side - which is where the floor, the threshold and the stoop all come from -
+// was never given the same treatment.
+//
+// WHAT THAT COSTS, measured on seed 413 over the 630 enterable buildings in doorway.mjs's sweep. The
+// street-level work benched the footway with the road, so a bench now runs along the building line
+// PARALLEL to a building's front - which means its crest lies BETWEEN the two front corners and the
+// four-corner maximum never sees it. The ground at a building's own door stood up to 0.98 m above the
+// floor that door is cut into, on 45 of them, 6 of those over 30 cm: a threshold below grade, and a
+// stoop ramping DOWN into the bank in front of it while the ground climbed over it, so a walker
+// following the steps sank into the hill and stepped 0.67 m back up at the wall. On bf4cde1 the same
+// measurement is 0.05 m - the rule was always wrong and the land was too flat for it to matter.
+//
+// So: the perimeter, at a spacing that lands inside every triangle of the 4 m ground mesh (terrain.js
+// ground() interpolates a 4 m lattice, so the extremum along an edge is at a lattice vertex or at a
+// sample, and 1.2 m cannot step over one). NO CAP ON THE COUNT, and that part is insurance rather than
+// a measured gain: civic.js lowRim caps its own at eight, which on a 22 m frontage is a sample every
+// 2.75 m and can step clean over a vertex, but on today's world the capped and uncapped rules give the
+// same answer to the millimetre (worst door-above-its-own-pad 0.112 m either way, against 0.979 m for
+// four corners). The cap costs 9% fewer ground queries over doorway.mjs's whole sweep - 22,640 against
+// 24,756 - which is not worth having a spacing whose stated guarantee is false above 9.6 m.
+export function footRim(G,o,out=0){
+ const a=o.w/2+out,c=o.l/2+out
+ const nx=Math.max(2,Math.ceil(2*a/1.2)),ny=Math.max(2,Math.ceil(2*c/1.2))
+ let lo=Infinity,hi=-Infinity
+ const take=(x,y)=>{const g=G(x,y);if(g<lo)lo=g;if(g>hi)hi=g}
+ for(let k=0;k<=nx;k++){const x=o.x-a+2*a*k/nx;take(x,o.y-c);take(x,o.y+c)}
+ for(let k=0;k<=ny;k++){const y=o.y-c+2*c*k/ny;take(o.x-a,y);take(o.x+a,y)}
+ return {lo,hi}
+}
+// THE SAME TEST, THE SAME WAY ROUND, as city/third.js uses when it builds the mesh (the `hi-lo>.15`
+// line beside its foundation box) - and now literally the same function, so the two cannot drift: both
+// call footRim, and both read the pair it caches on the item. A second opinion about where a building
+// stands is a door floating off its own step. tools/doorway.mjs fails when they drift apart.
+// The things whose top IS their ground - a ramp, a deck, a jetty, the ballast: they follow the land and
+// are never stood level on a foundation. One list, read by city/third.js too.
+export const FLATTOP=['ramp','dock','helipad','strip','deck','footbridge','railtrack']
+// EXACTLY the predicate city/third.js used, every term of it, now in one place. padTop's own copy was
+// missing `o.block` and the flat-topped types; it agreed on the enterable buildings it is asked about
+// and would not have agreed on anything else, which is how a shared rule starts coming apart.
+export const levelStanding=o=>!!o.block&&o.w*o.l>6&&!o.inner&&!o.outcrop&&!o.stack&&
+ o.type!=='crag'&&o.type!=='curbCar'&&!FLATTOP.includes(o.type)
+// Where a building really stands: `z` the floor it is set at, `lo` the lowest ground under its
+// perimeter - the bottom of the foundation that fills the wedge. Cached on the item, because items do
+// not move once a chunk is placed and the mesh asks for this once per build.
+export function footing(seed,o){
+ if(o.stand)return o.stand
+ if(!levelStanding(o)){const g=ground(seed,o.x,o.y);return o.stand={z:g,lo:g}}
+ const {lo,hi}=footRim((x,y)=>ground(seed,x,y),o)
+ return o.stand={z:hi-lo>.15?hi:ground(seed,o.x,o.y),lo}
+}
+export const padTop=(seed,o)=>{
+ if(o.pad==null)o.pad=footing(seed,o).z                // (cached: items do not move once placed)
+ return o.pad+PLINTH(o)
+}
+// WHERE EACH KIND OF BUILDING'S DOOR IS, as its own model draws it: `sill` the threshold above the
+// building's floor, `w` and `h` the clear opening, `glass` for the ones whose model leaves the
+// opening empty for sliding leaves to be drawn in every frame (interiors.js doorArt).
+// These numbers live in one place and in the model that draws them, which is one refactor from
+// lying to the player (AUDIT.md) - so tools/doorway.mjs BUILDS every one of these models and fails
+// if what it draws at the door is not what is written here.
+const DOOR0={sill:0,w:1.6,h:2.2}
+export const DOORS={
+ house:{sill:.42,w:1.32,h:2.1},   gable:{sill:.34,w:1.26,h:2.12},  tudor:{sill:.3,w:1.28,h:2.1},
+ cabin:{sill:.4,w:1.3,h:2.1},     farmhouse:{sill:.42,w:1.34,h:2.1},ginger:{sill:.3,w:1.3,h:2.14},
+ haunted:{sill:.44,w:1.5,h:2.4},  barn:{sill:.3,w:3.9,h:3.8},
+ shop:{sill:.31,w:1.9,h:2.6,glass:true}, diner:{sill:.31,w:2.2,h:2.6,glass:true},
+ mart:{sill:.08,w:2.42,h:2.1},    saloon:{sill:0,w:1.26,h:2.2},
+ office:{sill:.52,w:2.4,h:2.4},   school:{sill:.36,w:2.64,h:2.12},
+ firehall:{sill:.08,w:1.12,h:2.1},barracks:{sill:.35,w:1.2,h:2.1},
+ policehq:{sill:.51,w:3.2,h:2.3}, hospital:{sill:.1,w:3.88,h:2.3},
+ keep:{sill:0,w:3.2,h:4.4},       skyscraper:{sill:.3,w:4.9,h:2.7},
+ pyramid:{sill:0,w:3,h:3.4},      minipyramid:{sill:0,w:2.2,h:2.4},
+ roofdoor:{sill:0,w:1.4,h:2.2}
+}
+// A 1.7 m PERSON HAS TO FIT. Nothing in the table above may be shorter than this, and tools/doorway.mjs
+// says so - a doorway is the one place in a model where "nothing is perfectly uniform" is not a licence.
+export const HEADROOM=1.95
+// the door of building o, in absolute metres: where it is, where your feet go through it, how big it is
+export function doorway(seed,o){
+ const d=DOORS[o.type]||DOOR0
+ // (a skyscraper's roof door is a hut standing on the roof deck, not on the ground: its own z0 is the
+ //  height of the roof above the ground under the tower, which is what roofOf recorded)
+ const floor=o.type==='roofdoor'?(o.g??ground(seed,o.x,o.y))+(o.z0||0):padTop(seed,o)
+ // A SHOP WITH A TENANT IS A DIFFERENT BUILDING FROM AN EMPTY ONE. models.js building() paints a solid
+ // door panel in the middle bay of an empty shopfront and leaves the bay EMPTY once the shop is let -
+ // so the leaves that slide are drawn for a let shopfront and ONLY for one. Drawn over an empty
+ // shopfront's own panel they would be the second door this file exists to stop.
+ return {x:o.x,y:o.y-o.l/2,floor,z:floor+d.sill,w:d.w,h:d.h,sill:d.sill,glass:!!d.glass&&!!o.shop}
+}
+// ---------------------------------------------------------------- the way up to it
+// WHAT THE GROUND DEMANDS, not what a flat world assumed. The rise from the ground in front of the
+// door to the threshold decides what goes there: nothing at all where the two already meet, a single
+// kerb step, a flight with a landing in it, or - where the land in front is HIGHER than the floor,
+// which happens as soon as a street is cut into a hillside - a flight DOWN into a sunken entrance.
+// One item does all of it: a deck (roads.js span) ramped from the ground at its outer edge to the
+// threshold at the wall, so a walker rides up it, with the treads, cheeks and nosings drawn on it by
+// city/models-spans.js. The ramp under the treads is why the climb is smooth; the treads are why it
+// reads as a stoop and not as a plank.
+// A RISER IS 17.5 cm AND A GOING IS A LITTLE MORE THAN A TREAD, which is why a stoop gets DEEPER as
+// the climb gets taller rather than steeper: a flight pinned to one depth turns into a ladder the
+// moment a site asks for more than a kerb's worth of climb. The depth is capped at 4 m, because past
+// that a stoop is reaching across the footway into the road - what a 4 m difference really wants is a
+// terraced approach with retaining walls, which city/civic.js owns, not a longer staircase.
+const RISER=.175,GOING=1.5,STOOP_MIN=.09,STOOP_MAX=4,STOOP_TALL=2.4
+export function stoopOf(seed,o){
+ if(o.type==='roofdoor')return null                   // (up on a roof deck: there is no ground under it to climb from)
+ const d=doorway(seed,o)
+ // The depth decides where the outer edge lands, and the ground THERE decides the rise, which decides
+ // the depth. Two passes: a guess, then the depth that rise asks for. (One pass put the outer edge of
+ // every stoop 1.2 m out whatever the slope, which on a hillside is a flight measured against ground
+ // it does not reach.)
+ let out=1.2,rise=0
+ for(let pass=0;pass<2;pass++){
+  rise=d.z-ground(seed,d.x,d.y-out)
+  out=Math.max(.85,Math.min(STOOP_MAX,Math.abs(rise)*GOING+.5))
+ }
+ if(Math.abs(rise)<STOOP_MIN)return null              // the floor and the ground already meet: nothing to build
+ const g0=ground(seed,d.x,d.y-out)                    // the rise and the tread count come off the SAME edge
+ // (the tread count is capped where a flight stops being a flight, but high enough that the RISER
+ //  stays walkable whatever the site asks for: a 5 m foundation at 24 treads is a 21 cm step, an
+ //  8 m one at 24 would be 33 cm, which is a wall with lines drawn on it)
+ const climb=d.z-g0,n=Math.max(1,Math.min(36,Math.round(Math.abs(climb)/RISER)))
+ return {x:d.x,y:d.y,out,rise:climb,n,down:climb<0,tall:Math.abs(climb)>STOOP_TALL,
+  // HALF A METRE OF STONE EITHER SIDE OF THE DOOR AND NO MORE. A wider flight looks generous and
+  // walks into the porch: an office puts its canopy posts 1.9 m either side of the door, so a stoop
+  // 4.6 m across buries them to the knee on any site deep enough to need a long flight.
+  w:Math.min(d.w+1.1,Math.max(1.6,o.w-.6)),
+  z0:g0,z1:d.z}
+}
+// the stoop as a world item (one deck), or null. Its `floor` colour keeps it out of the elevated-road
+// layers - city/layers.js OPEN, city/routes.js offRamp and the traffic's deck spawner all ask whether
+// a span is an open road deck, and a doorstep is not one.
+export function stoopItem(seed,o){
+ const s=stoopOf(seed,o);if(!s)return null
+ const cy=s.y-s.out/2,g=ground(seed,s.x,cy)
+ return {id:o.id+'/stoop',owner:o.owner,type:'span',x:s.x,y:cy,w:s.w,l:s.out,ax:'y',
+  a0:s.z0,a1:s.z1,g,h:Math.max(s.z0,s.z1)-g,block:false,floor:'#bdc2c8',
+  stoop:{n:s.n,rise:s.rise,down:s.down,door:DOORS[o.type]?.w||DOOR0.w}}
+}
+// every enterable building in a chunk gets its way in. Called LAST from city/world.js generate(),
+// after alignBlock has moved the buildings and tenants has let the shops - a stoop worked out before
+// the building moves is a stoop in the middle of the road.
+export function stoopsIn(seed,b){
+ if(!b?.items)return b
+ const built=[]
+ for(const o of b.items.slice()){
+  if(o.gone||o.inner||!o.block||!ENTER[o.type]||o.type==='roofdoor')continue
+  const it=stoopItem(seed,o);if(it)built.push(it)
+ }
+ if(!built.length)return b
+ // AND NOTHING SOLID STANDS IN THE STEPS. The same rule city/world.js clearRamps applies to a ramp,
+ // for the same reason: a flight of steps is a thing you walk UP, and a crate or an oak standing in
+ // the middle of one is a front door you cannot reach. Measured before this line existed: 43 of 214
+ // stoops had something in them - 18 crates, 16 oaks, 5 fences. Only what FITS inside the stoop goes,
+ // so a neighbouring building that happens to overlap one is left exactly where it is.
+ // (what FITS is the stoop's own size, or anything small enough to be a prop rather than a structure:
+ //  a crate standing on a one-step stoop is wider than the step and still a crate in the doorway. A
+ //  long fence or a wall that merely CROSSES a flight is a boundary and it stays, as at a ramp.)
+ b.items=b.items.filter(o=>!o.block||o.inner||ENTER[o.type]||!built.some(s=>
+  (o.w<=s.w&&o.l<=s.l||o.w<=2.4&&o.l<=2.4)&&Math.abs(o.x-s.x)<s.w/2&&Math.abs(o.y-s.y)<s.l/2))
+ for(const it of built)b.items.push(it)
+ return b
+}
 // the building whose door a walker is standing at (within REACH of it, outside it), or null
 const REACH=2.9
 export function doorNear(g,w){
  if(w.inside)return null
  let best=null,bd=REACH
+ const seed=g.world.seed
  for(const o of g.world.near(w.x,w.y,4)){
   // (at its foot - or a skyscraper's roof door, up on its roof, which is a hut you reach from any side)
-  if(o.gone||!o.block||!ENTER[o.type]||Math.abs(w.z-(o.z0||0))>1.2)continue
+  // AT ITS FOOT MEANS AT ITS THRESHOLD. `w.z` is the walker's height above the ground under the
+  // WALKER and `o.z0` a height above the ground under the BUILDING - two grounds, not one (AUDIT.md) -
+  // and on a slope comparing them refused the door to somebody standing at it. Both sides absolute now.
+  if(o.gone||!o.block||!ENTER[o.type])continue
+  if(Math.abs((w.G??ground(seed,w.x,w.y))+w.z-doorway(seed,o).z)>1.7)continue
   let d
   if(o.type==='roofdoor'){
    const dx=Math.max(0,Math.abs(w.x-o.x)-o.w/2),dy=Math.max(0,Math.abs(w.y-o.y)-o.l/2);d=Math.hypot(dx,dy)-1.5

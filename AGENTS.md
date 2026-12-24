@@ -18,12 +18,35 @@ police off and the HUD hidden, purely out of curiosity about what is round the n
    you believe a measurement.
 3. [`RENOVATION.md`](RENOVATION.md) - **before you change any model's shape.** The definition of
    "more detailed, still cubey", and what done means for a single model.
-4. [`SWARM.md`](SWARM.md) - how several agents work here at once without overwriting each other.
+4. [`GEOGRAPHY.md`](GEOGRAPHY.md) - **before touching anything that decides where the ground is.**
+   The elevation standard: the four scales, the gradient budget, the measured baseline, and what is
+   already built so you do not rebuild it.
+5. [`SWARM.md`](SWARM.md) - how several agents work here at once without overwriting each other.
    Written for whoever is coordinating, but read the file-ownership part if you are one of several.
-5. [`PROGRESS-LOOP.md`](PROGRESS-LOOP.md) - what has been done and why, newest at the end. The
+6. [`PROGRESS-LOOP.md`](PROGRESS-LOOP.md) - what has been done and why, newest at the end. The
    reasoning behind a decision is usually in here rather than in the code.
 
 ---
+
+## The world is a landscape, not a table (permanent)
+
+**All terrain, transportation infrastructure, and environmental development must incorporate
+geographically coherent three-dimensional elevation variation. Perfectly flat surfaces require
+deliberate architectural or gameplay justification. Roads must support longitudinal elevation
+profiles, appropriate cross slopes, smooth vertical curvature, and natural integration with
+surrounding terrain. Visual geometry, collision geometry, navigation, and environmental placement
+must remain consistent. This requirement applies to all existing and future world-generation
+systems.**
+
+This is not a graphical update that finished. It is how this project builds worlds from now on: a
+naturally occurring landscape that civilisation has been built upon, never a flat platform with
+buildings standing on it. Flatness is a decision somebody makes for a reason, never a shortcut the
+generator takes by default.
+
+Elevation and roughness are different things, and confusing them is the easiest way to ruin a world:
+a highway can climb a mountain and still be glass-smooth. [`GEOGRAPHY.md`](GEOGRAPHY.md) has the
+scales, the gradient budget and what is already built. `tools/notflat.mjs` and `tools/geography.mjs`
+enforce this; any new world-generation system is expected to pass them.
 
 ## Never
 

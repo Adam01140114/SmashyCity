@@ -33,9 +33,31 @@ export function garageIn(seed,i,j,b,ground){
  // round the outside, on every level above the ground (the ramps' outer sides too)
  for(const lv of [1,2,3]){wall(-15,15,14.8,15.2,A(lv));wall(-15,15,-15.2,-14.8,A(lv));wall(-15.2,-14.8,-15,15,A(lv));wall(14.8,15.2,-15,15,A(lv))}
  side(15,-13,8,entry,A(1));side(-15,-8,8,A(2),A(1));side(15,-8,8,A(2),A(3))
- // columns, ground to roof (corners, the middle of the north and west sides)
- for(const [x,y] of [[-15,-15],[-15,15],[15,15],[15,-15],[-15,0],[0,15]])put({type:'guard',x:cx+x,y:cy+y,w:.8,l:.8,z0:0,h:LV[3]+.25,block:true,mat:'stone',top:LV[3]})
- // cars parked about (and on the roof)
+ // COLUMNS, GROUND TO ROOF - and the roof is not where the column thought it was. Every other part of
+ // this structure is placed at an ABSOLUTE height off g0, the ground at the garage's middle, because a
+ // deck is a slab and a slab is level. The columns were the exception: `h:LV[3]+.25` is measured from
+ // whatever the terrain does under that particular column, and city/third.js draws and collides a
+ // guard from the ground under it (`gnd(o.x,o.y)+(o.z||0)`), not from o.g. So on a flat site they met
+ // the roof and on a sloping one they did not - measured over the 30 x 30 m footprint of nine garages
+ // on seeds 413 and 4242, the terrain now wanders 1.65 to 6.04 m, which stands a corner column up to
+ // 3 m short of the roof it is holding up, or 3 m through it.
+ //
+ // Flat is a decision here and the decision is right: a parking deck IS level, all four of them, and
+ // they stay level. What has to move is the thing that reaches the ground - so the column is hung from
+ // the roof and run down to its own footing instead.
+ for(const [x,y] of [[-15,-15],[-15,15],[15,15],[15,-15],[-15,0],[0,15]]){
+  const foot=ground(seed,cx+x,cy+y)
+  put({type:'guard',x:cx+x,y:cy+y,w:.8,l:.8,z0:0,h:A(3)+.25-foot,block:true,mat:'stone',top:A(3)-foot,column:true})
+ }
+ // Cars parked about (and on the roof). A 'vehicle' item is a spot, not a car: game.js parkTick() stands a
+ // real car on it at `o.z` above THE TERRAIN UNDER ITS OWN WHEELS. The storeys above are measured from the
+ // ground at the garage's middle, so on a slope the two disagree - the ground floor is terrain while the
+ // first floor is a slab 3.4 m over the middle of it, and where the land rises 2 m across the footprint a
+ // car parked on the ground has a ceiling 1.4 m over it and stands through its own first floor (three of
+ // them on seed 413). A slab in the terrain is terrain.js's to give; until it does, nothing parks where the
+ // floor above would not clear it.
+ const headroom=(x,y)=>A(1)-ground(seed,cx+x,cy+y)
  for(const [x,y,lv] of [[-6,-8,0],[-2,9,0],[-6,-4,1],[-2,-4,1],[2,4,1],[6,4,2],[-6,4,2],[2,-4,2],[-4,5,3],[5,-6,3]])
-  put({type:'vehicle',model:['sedan','mini','pickup','van','sport'][(x+y+lv*3+40)%5],x:cx+x,y:cy+y,z:lv?A(lv)-ground(seed,cx+x,cy+y)+.04:0,dir:y>0?Math.PI:0,w:2,l:4.4,h:1.5,block:false})
+  if(lv||headroom(x,y)>2.1)
+   put({type:'vehicle',model:['sedan','mini','pickup','van','sport'][(x+y+lv*3+40)%5],x:cx+x,y:cy+y,z:lv?A(lv)-ground(seed,cx+x,cy+y)+.04:0,dir:y>0?Math.PI:0,w:2,l:4.4,h:1.5,block:false})
 }

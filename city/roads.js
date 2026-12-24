@@ -51,31 +51,160 @@ export function expresswayEW(seed,i,j){
  if(rowRuns.size>20000)rowRuns.clear()
  return r
 }
-// (a chunk where the two cross; the edge x = e*B raised if a crossing chunk is either side of it)
+// (a chunk where the two cross. The upper deck used to be lifted a flat 6.6 m at the two chunk edges either
+//  side of one, which is a 6.6 m step put into the road over 48 m - 13.8% up and 13.8% straight back down,
+//  a hump rather than an overpass. The lift is a floor under the grade line now - ewLine - so the climb over
+//  the crossing is spread along as much of the corridor as the line needs.)
 const crossing=(seed,i,j)=>mod(i,18)===4&&mod(j,18)===13&&!!expressway(seed,i,j)&&!!expresswayEW(seed,i,j)
-const raised=(seed,e,j)=>crossing(seed,e,j)||crossing(seed,e-1,j)
 // the ocean bridges: across the middle row of every ocean, shore to shore
 export function bridgeRow(seed,i,j){
  const oi=Math.floor(i/OC),oj=Math.floor(j/OC)
  if(mod(j,OC)!==9||!ocean(seed,oi,oj))return null
  return {oi,oj,x0:oi*OCEAN+6.6,x1:(oi+1)*OCEAN-6.6,y:j*B+24}
 }
-// the expressway's deck height at the chunk edge y = j*B (CLEAR above the ground there)
-const edge=(seed,cx,j)=>ground(seed,cx,j*B)+CLEAR
+// ---- The surveyed grade line (GEOGRAPHY.md, "highway": broad, sweeping, very smooth) ---------------------------
+//
+// A motorway is SURVEYED, not draped. The surveyor lays a grade line that stays clear of the ground, holds
+// its gradient inside a budget and changes it only on long vertical curves; the earthworks then make the
+// ground fit the line - an embankment across a dip, a cutting through a rise. This deck used to be the
+// opposite of that: its height at every chunk edge was `ground + CLEAR`, a tarpaulin thrown over the
+// terrain. Measured over five seeds and every expressway in a 112 x 112 chunk window, that gave 320 chunk
+// nodes steeper than 20% - the worst a 127 m drop over a single 48 m chunk - and, because a deck is one
+// straight piece per chunk, a CHANGE of gradient at every 48 m joint, the worst of them 260 percentage
+// points. A car on a deck never leaves the ground (game.js returns early for `a.deck`), so that joint does
+// not throw it: it snaps the car's pitch instead, which is the same defect wearing a quieter costume.
+//
+// The grade line is the lowest smooth line inside a corridor: never under `ground + DUCK` (buried, and the
+// cross streets under it become a wall) and never over `ground + FILL` (an expressway is not a cable car).
+// That is the obstacle problem, and its answer is a taut string - relax each node toward the mean of its
+// neighbours, then push it back inside the corridor, and repeat. It settles into straight runs of constant
+// gradient that bend only where the ground forces them to, which is what a grade line IS.
+//
+// DETERMINISM, which is the thing that makes this safe at a chunk boundary: the relaxation runs ONCE for a
+// whole run, end to end, and is cached on the seed and the run's own start - so both chunks either side of
+// a joint read the same array, and neither asks the other anything. `expressway()` already walks the whole
+// column to find its ends, so the run is the natural place for this to live.
+//
+// Where an on/off ramp leaves the deck it has 40 m to reach the street, so those nodes are held in a narrow
+// box round the old design height and the ramps come out at the gradient they always had. Both ends of the
+// run are pinned outright, for the same reason. Between them the line is free, which is where the long
+// sweeps come from.
+const DUCK=4.6, ROUND=.6, FILL=23, SWING=.8, STACK=6.6, LIFT=6
+// lo/hi: the corridor. lo2: how far below `lo` the final rounding may dip to put a vertical curve over a
+// crest (a crest is where the line is sitting ON the ground, so without this the rounding has nowhere to go).
+function taut(lo,hi,lo2){
+ const n=lo.length,p=new Float64Array(n)
+ for(let k=0;k<n;k++)p[k]=lo[k]
+ // Over-relaxed, so a long run converges in passes proportional to its length and not to its square, and
+ // always swept from the run's own start - the sweep order is part of what makes the answer reproducible.
+ const W=1.85, ITER=Math.min(1600,8*n+120)
+ for(let it=0;it<ITER;it++){
+  let moved=0
+  for(let k=1;k<n-1;k++){
+   const v=Math.min(hi[k],Math.max(lo[k],p[k]+W*((p[k-1]+p[k+1])/2-p[k])))
+   const d=Math.abs(v-p[k]);if(d>moved)moved=d
+   p[k]=v
+  }
+  if(moved<1e-5)break
+ }
+ // the vertical curves: a short three-point smoothing that may drop to lo2 but never below it
+ for(let it=0;it<8;it++){
+  const q=Float64Array.from(p)
+  for(let k=1;k<n-1;k++)p[k]=Math.min(hi[k],Math.max(lo2[k],.25*q[k-1]+.5*q[k]+.25*q[k+1]))
+ }
+ return p
+}
+// one run's grade line: `at(k)` the ground at node k, `held(k)` whether a ramp or an end holds that node,
+// `peak(k)` the HIGHEST ground a piece of deck ending at node k has to pass over.
+//
+// That last one is why the corridor is not simply the ground at the nodes. A deck is one straight piece per
+// chunk, so what has to clear the ground is the CHORD, and a rise between two chunk edges is invisible to a
+// constraint that only looks at the edges. On the old draped deck that buried the tarmac 1.68 m into a hill
+// at the worst place in five seeds, with no sign of it at either end of the piece. Both nodes of a piece are
+// held above the highest ground anywhere along it, which is sufficient because the chord of a straight line
+// is never lower than its lower end.
+function line(seed,k0,k1,at,held,peak){
+ const n=k1-k0+1,lo=new Float64Array(n),hi=new Float64Array(n),lo2=new Float64Array(n)
+ for(let k=0;k<n;k++){
+  // the node's own ground sets how high the line may ride (FILL, an embankment); the highest ground the
+  // piece has to cross sets how low it may sit, up to LIFT. Past LIFT the rise is a hill rather than a
+  // hump, the deck climbs it like any other road, and lifting the line to the summit would put a 100 m
+  // viaduct over the valley beside it - which is what measuring an uncapped version showed.
+  const g=at(k0+k),t=peak?Math.min(peak(k0+k),g+LIFT):g
+  lo[k]=t+DUCK+ROUND;hi[k]=Math.max(lo[k],g+FILL);lo2[k]=t+DUCK
+  if(held(k0+k)){
+   lo[k]=Math.max(lo[k],g+CLEAR-SWING);hi[k]=Math.max(lo[k],Math.min(hi[k],g+CLEAR+SWING));lo2[k]=lo[k]
+  }
+ }
+ // the ends come down to the streets in the ramp chunk beyond them, so they are the one thing not free
+ for(const k of [0,n-1]){const v=Math.max(at(k0+k)+CLEAR,lo[k]);lo[k]=hi[k]=lo2[k]=v}
+ return taut(lo,hi,lo2)
+}
+// the north-south expressway's grade line, one height per chunk edge from j0+1 (the top of the south ramp)
+// to j1 (the top of the north one)
+const nsLines=new Map
+function nsLine(seed,r){
+ const key=seed+':'+r.i+':'+r.j0
+ let L=nsLines.get(key)
+ if(!L){
+  const cx=r.i*B+24
+  const peak=k=>{let m=-Infinity;for(let d=-B;d<=B;d+=8){const h=ground(seed,cx,k*B+d);if(h>m)m=h}return m}
+  L=line(seed,r.j0+1,r.j1,k=>ground(seed,cx,k*B),k=>inter(r,k)||inter(r,k-1),peak)
+  if(nsLines.size>4000)nsLines.clear()
+  nsLines.set(key,L)
+ }
+ return L
+}
+// the expressway's deck height at the chunk edge y = j*B
+const edge=(seed,r,j)=>nsLine(seed,r)[Math.min(r.j1,Math.max(r.j0+1,j))-(r.j0+1)]
+// ...and the east-west one's, along chunk edges x = i*B. Where it crosses a north-south expressway it has to
+// pass over the deck it crosses, not over the ground: its corridor's floor is lifted to the lower deck's own
+// height plus STACK there. The lower line is worked out without reference to this one, so there is no cycle.
+const ewLines=new Map
+function ewLine(seed,r){
+ const key=seed+':'+r.j+':'+r.i0
+ let L=ewLines.get(key)
+ if(!L){
+  const cy=r.j*B+24
+  const base=k=>{
+   let g=ground(seed,k*B,cy)
+   for(const e of [k,k-1])if(crossing(seed,e,r.j)){
+    const q=expressway(seed,e,r.j),mid=(edge(seed,q,r.j)+edge(seed,q,r.j+1))/2
+    g=Math.max(g,mid+STACK-CLEAR)
+   }
+   return g
+  }
+  const peak=k=>{let m=base(k);for(let d=-B;d<=B;d+=8){const h=ground(seed,k*B+d,cy);if(h>m)m=h}return m}
+  L=line(seed,r.i0+1,r.i1,base,k=>crossing(seed,k,r.j)||crossing(seed,k-1,r.j),peak)
+  if(ewLines.size>4000)ewLines.clear()
+  ewLines.set(key,L)
+ }
+ return L
+}
+const edgeEW=(seed,r,i)=>ewLine(seed,r)[Math.min(r.i1,Math.max(r.i0+1,i))-(r.i0+1)]
 // a connector of the interchange at crossing chunk (i, jc): side 1 from the upper deck's north edge down north to the
 // lower deck's east side (merging at y = (jc+1)B + 38); side -1 from its south edge down south to the west side
 // (merging at (jc-1)B + 10). H(y): its height along it
 function connector(seed,i,jc,side){
  const cx=i*B+24,cy=jc*B+24,x=cx+side*11.25,u=x-i*B
- const E=e=>ground(seed,e*B,cy)+CLEAR+(raised(seed,e,jc)?6.6:0),top=E(i)+(E(i+1)-E(i))*u/48
- const ns=(k,v)=>edge(seed,cx,k)+(edge(seed,cx,k+1)-edge(seed,cx,k))*v/48
+ const re=expresswayEW(seed,i,jc),r=expressway(seed,i,jc)
+ const E=e=>edgeEW(seed,re,e),top=E(i)+(E(i+1)-E(i))*u/48
+ const ns=(k,v)=>edge(seed,r,k)+(edge(seed,r,k+1)-edge(seed,r,k))*v/48
  const ya=side>0?cy+7.5:cy-7.5,yb=side>0?(jc+1)*B+38:(jc-1)*B+10,T=side>0?ns(jc+1,38):ns(jc-1,10)
  return {H:yy=>top+(T-top)*(yy-ya)/(yb-ya)}
 }
-// the bridge's height along x (it climbs 8.5% off each shore to 15.5 m over the water)
+// The bridge's height along x. It climbs off each shore to GIRDER metres over the water, and the two corners
+// where the climb meets the shore and the level middle are rounded into real vertical curves rather than left
+// as the kinks a plain `min` of three planes gives: a smooth minimum, so the gradient is continuous along the
+// whole crossing. The climb is gentler than it was (8.5% was a hill, not a motorway bridge), which also makes
+// it longer - 864 m of ocean leaves room for it.
+const GIRDER=15.5, CLIMB=.065, VCURVE=1.6
+// (the usual polynomial smooth minimum: exactly min(a,b) once they are VCURVE apart, and C1 everywhere)
+const softMin=(a,b,k)=>{const t=Math.min(1,Math.max(0,.5+(b-a)/(2*k)));return a*t+b*(1-t)-k*t*(1-t)}
 function span(seed,br,x){
  const gw=ground(seed,br.x0,br.y),ge=ground(seed,br.x1,br.y)
- return Math.min(gw+.085*(x-br.x0),ge+.085*(br.x1-x),15.5+Math.min(gw,ge))
+ const climb=softMin(gw+CLIMB*(x-br.x0),ge+CLIMB*(br.x1-x),VCURVE)
+ return softMin(climb,GIRDER+Math.min(gw,ge),VCURVE)
 }
 // a deck's surface (absolute) at a point on it
 export const deckAt=(o,x,y)=>o.a0+(o.a1-o.a0)*Math.min(1,Math.max(0,o.ax==='x'?(x-o.x)/o.w+.5:(y-o.y)/o.l+.5))
@@ -129,7 +258,7 @@ export function roadsIn(seed,i,j,b){
  }
  if(r){
   const cx=x+24,v0=j===r.j0?RAMP0:0,v1=j===r.j1?48-RAMP0:48
-  const A0=j===r.j0?ground(seed,cx,y+RAMP0)+.04:edge(seed,cx,j),A1=j===r.j1?ground(seed,cx,y+48-RAMP0)+.04:edge(seed,cx,j+1)
+  const A0=j===r.j0?ground(seed,cx,y+RAMP0)+.04:edge(seed,r,j),A1=j===r.j1?ground(seed,cx,y+48-RAMP0)+.04:edge(seed,r,j+1)
   const S=v=>A0+(A1-A0)*(v-v0)/(v1-v0)
   // clear the corridor (the interior: the cross streets at the chunk's ends stay)
   const wide=inter(r,j)||inter(r,j-1)||inter(r,j+1)
@@ -190,7 +319,7 @@ export function roadsIn(seed,i,j,b){
   // the east-west expressway: the same deck, turned (along x); no on/off ramps of its own - its ends come down to the
   // streets; over a north-south expressway it's a level up
   const cy=y+24,u0=i===re.i0?RAMP0:0,u1=i===re.i1?48-RAMP0:48
-  const E=e=>ground(seed,e*B,cy)+CLEAR+(raised(seed,e,j)?6.6:0)
+  const E=e=>edgeEW(seed,re,e)
   const A0=i===re.i0?ground(seed,x+RAMP0,cy)+.04:E(i),A1=i===re.i1?ground(seed,x+48-RAMP0,cy)+.04:E(i+1)
   const S=u=>A0+(A1-A0)*(u-u0)/(u1-u0)
   b.items=b.items.filter(o=>!(o.x>x+7&&o.x<x+41&&Math.abs(o.y-cy)<o.l/2+9.5))
@@ -236,7 +365,7 @@ export function roadsIn(seed,i,j,b){
 // crescents looping in off a road and back, cul-de-sacs ending in a turning circle. Everything that stood where they
 // go is cleared; the ground drawing (paintOver), what's underfoot (overAt) and the maps all know them; traffic goes
 // round the roundabouts (traffic.js).
-const TOWN=['Downtown','Orchards','Pine forest','The Heights','Old town','Sunset Strip'],SUBURB=['Orchards','Pine forest','The Heights']
+const TOWN=['Downtown','Orchards','Pine forest','The Heights','Old town','Sunset Strip']
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
 // (not the start's own blocks, the way they've always been: its first ramp, the strip)
 const town=(seed,i,j)=>{if(skyBlock(seed,i,j)||mod(i,18)===4||i>=-2&&i<=1&&j>=-3&&j<=1||biomeAt(seed,i,j)!=='city')return false;const z=zone(seed,i,j);return TOWN.includes(z)&&!landmark(seed,i,j,z)}
@@ -258,14 +387,69 @@ export function roundabout(seed,I,J){
  if(rbs.size>40000)rbs.clear()
  rbs.set(k,ok);return ok
 }
-// a curved street in a suburban block: -1, or 0-3 a crescent (looping in off the road on side 0-3 and back), 4-7 a
-// cul-de-sac
+// A curved street inside a block: -1 for none, else one of eight slots. WHICH curve is part of the
+// district's character, which is the brief's "do not make every district follow one template" and section
+// 24's "variation must itself be varied". Downtown, Old town and the Strip are surveyed grids and stay
+// straight ON PURPOSE - a straight road is allowed, it only may not imply a flat one. The three suburbs on
+// the slopes each keep a different repertoire: the Orchards loop, the Pine forest sweeps through, the
+// Heights traverses its slope in two legs and gives up with a short stub where it is steepest.
+//
+// EIGHT SLOTS, NOT MORE, and that is a memory decision rather than an artistic one. A chunk's ground
+// texture is shared by every chunk with the same key (third.js groundOf, and the paragraph about it in
+// ground.js), the key carries this number, and nothing prunes that cache for an ordinary chunk - so a
+// per-chunk parameter would be a per-chunk 1.8 MB canvas and a leak the length of a drive. Each slot
+// therefore carries its own orientation as well as its own shape, which buys eight genuinely different
+// streets per district out of the eight keys the world already paid for.
+//
+// The RATE is unchanged at one block in five, and that is deliberate too: an overlay street has no road
+// surface of its own. terrain.js lays the crown, the roll and the wheel tracks along the 48 m grid and the
+// diagonals, because `roadDistance` knows about nothing else, so these ride the OFF-road detail - measured
+// at 0.234 g rms against a grid road's 0.053 at 14 m/s, and 13 cm of kink between one metre and the next
+// against 2 cm. Until the height field knows where they run, more of them would make the suburbs worse to
+// drive, not better. `overlayNear` below is the hook that closes that.
+const SHAPES={
+ Orchards:[                                      // long loops off the lane, a sweep, two short stubs
+  ['loop',0,13,33,34,-1,2,6.4],['loop',1,16,36,30,3,-2,6.4],['loop',2,12,30,38,2,4,6.2],['stub',3,-2,26,6.4],
+  ['loop',1,15,37,32,-3,1,6.6],['sweep',0,16,30,6,6.4],['stub',2,3,22,6.0],['loop',3,14,34,36,1,-3,6.4]],
+ 'Pine forest':[                                 // lanes that sweep right through the block, round the trees
+  ['sweep',0,14,32,7,6.0],['sweep',1,20,34,-6,6.2],['sweep',2,16,28,9,5.8],['sweep',3,22,36,-4,6.0],
+  ['knee',0,12,34,18,6.2],['loop',2,15,33,33,2,-2,6.0],['sweep',1,18,30,5,6.4],['knee',3,14,36,26,5.8]],
+ 'The Heights':[                                 // two legs across the slope, and stubs where it is steepest
+  ['knee',0,10,34,16,6.4],['knee',1,14,38,24,6.6],['knee',2,12,36,20,6.4],['stub',0,0,21,6.0],
+  ['knee',3,16,40,28,6.2],['stub',1,-3,24,6.0],['knee',2,11,33,14,6.6],['stub',3,2,19,5.8]],
+}
 export function crescent(seed,i,j){
- if(!town(seed,i,j)||boulevard(seed,i,j)||!SUBURB.includes(zone(seed,i,j))||diag(seed,i,j))return -1
+ if(!town(seed,i,j)||boulevard(seed,i,j)||!SHAPES[zone(seed,i,j)]||diag(seed,i,j))return -1
  const v=hh(seed^0xc7e5,i,j);return v%5===0?(v>>>5)%8:-1
 }
 const rot=([u,v],k)=>{for(let n=0;n<k;n++)[u,v]=[48-v,u];return [u,v]}
 const bez=(p,n)=>{const o=[];for(let k=0;k<=n;k++){const t=k/n,s=1-t;o.push([0,1].map(d=>s*s*s*p[0][d]+3*s*s*t*p[1][d]+3*s*t*t*p[2][d]+t*t*t*p[3][d]))}return o}
+// two straight legs with the corner between them rounded off, which is how a street crossing a slope is
+// built: a quadratic through the corner, picked up and put down on the legs themselves
+const knee=(p,q,r,n=10)=>{
+ const m=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
+ const a=m(p,q,.45),b=m(q,r,.55),o=[p,a]
+ for(let k=1;k<n;k++){const t=k/n,s=1-t;o.push([0,1].map(d=>s*s*a[d]+2*s*t*q[d]+t*t*b[d]))}
+ o.push(b,r);return o
+}
+// one slot's street, in chunk coordinates: {pts, w, bulb}
+function lane(spec){
+ const [kind,side]=spec,p=spec.slice(2),w=p.at(-1),turn=q=>rot(q,side)
+ if(kind==='loop'){
+  const [a,b,deep,sl,sr]=p
+  return {pts:bez([[a,3],[a+sl,deep],[b+sr,deep-4],[b,3]],16).map(turn),w}
+ }
+ if(kind==='stub'){
+  const [lean,len]=p
+  return {pts:[[24,3],[24+lean,len]].map(turn),w,bulb:turn([24+lean*1.4,len+4.2])}
+ }
+ if(kind==='sweep'){
+  const [a,b,bow]=p
+  return {pts:bez([[3,a],[18,a+bow],[30,b-bow],[45,b]],18).map(turn),w}
+ }
+ const [a,b,kx]=p
+ return {pts:knee([3,a],[kx,a],[45,b]).map(turn),w}
+}
 // the patterns in chunk (i, j), in its own coordinates (0-48): {lines:[{pts, w, bulb}], rb:[corners]} or null
 export function overlays(seed,i,j){
  if(skyBlock(seed,i,j))return null
@@ -295,13 +479,30 @@ export function overlays(seed,i,j){
  }
  if(d&1)lines.push({pts:[[0,0],[48,48]],w:11,avenue:true})
  if(d&2)lines.push({pts:[[48,0],[0,48]],w:11,avenue:true})
- if(c>=0){
-  const side=c&3
-  if(c<4)lines.push({pts:bez([[15,3],[15,36],[33,36],[33,3]],14).map(q=>rot(q,side)),w:6.4})
-  else lines.push({pts:[[24,3],[24,26]].map(q=>rot(q,side)),w:6.4,bulb:rot([24,30],side)})
- }
+ if(c>=0)lines.push(lane(SHAPES[zone(seed,i,j)][c]))
  for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]])if(roundabout(seed,i+a,j+b))rb.push([a*48,b*48])
  return lines.length||rb.length?{lines,rb,sig:'|'+d+'.'+c+'.'+rb.map(q=>q.join('')).join('')}:null
+}
+// HOW FAR from the nearest overlay street (a crescent, a cul-de-sac, a sweep, a scenic bend, an avenue) a
+// point in this chunk is, in metres, measured to the street's EDGE - so 0 means on the tarmac. Infinity
+// where the chunk has no pattern.
+//
+// Nothing calls this yet, and saying so is the point of writing it down: terrain.js lays a road's crown,
+// roll and wheel tracks at a distance `e` that comes from `alignment.js roadDistance`, which knows the 48 m
+// grid and the diagonal avenues and nothing else. Every other street in the world - and there are
+// thousands - is therefore a painted stripe over off-road ground, which measures 0.234 g rms against a grid
+// road's 0.053 at 14 m/s. The fix is one line in whoever owns that distance: take the smaller of
+// roadDistance and this. It is here so that the hole is in one place with a name on it, rather than spread
+// across three files as a thing nobody noticed.
+export function overlayNear(ov,u,v){
+ if(!ov)return Infinity
+ let d=Infinity
+ for(const r of ov.rb)d=Math.min(d,Math.max(0,Math.hypot(u-r[0],v-r[1])-14))
+ for(const L of ov.lines){
+  if(L.bulb)d=Math.min(d,Math.max(0,Math.hypot(u-L.bulb[0],v-L.bulb[1])-7.2))
+  for(let k=0;k+1<L.pts.length;k++)d=Math.min(d,Math.max(0,seg(u,v,L.pts[k],L.pts[k+1])-L.w/2))
+ }
+ return d
 }
 const seg=(u,v,[ax,ay],[bx,by])=>{const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((u-ax)*dx+(v-ay)*dy)/(dx*dx+dy*dy)));return Math.hypot(u-ax-t*dx,v-ay-t*dy)}
 // what's underfoot at (u, v) in a chunk with patterns: 'road', a roundabout's middle ('grass'), or null (the rest)

@@ -1,4 +1,5 @@
 import {struck} from './reactions.js'
+import {leafBurst,leafAt,LEAF_AGAIN,LEAF_LIFE} from './destruction.js'
 import {mix,tutorial,skyX} from './region.js'
 import {VOLCS,DESERTS,CANDIES,SNOWS,MEDS} from './world.js'
 import {skyHeight} from './skyway.js'
@@ -141,9 +142,59 @@ export function knocked(s,g,key,x,y,ground){
  }
 }
 
+// DRIVING THROUGH A BUSH. The nature divider down the middle of a four-lane road is planted with
+// bushes you can drive straight through (city/curb.js planting), and nothing in game.js will ever
+// tell us you did: an item that does not block is never handed to collide(), which is exactly why
+// going through one costs no speed, no yaw and no camera shake. So the pass-through is noticed here,
+// in the one hook game.js already gives this file for every car on the ground, and the burst itself
+// is city/destruction.js leafBurst - the same one a bush smashed anywhere else in the world gets.
+//
+// The test is the car's own footprint in the car's own frame, not a radius: a 2.1 m hatchback and an
+// 8.2 m tanker sweep very different amounts of divider, and a bush brushed by the flank of a bus
+// should go up just as a bush under its nose does.
+//
+// Not for a car nobody can see. A burst is 30 boxes drawn by the street painter, which only reaches
+// 125 m, so traffic ploughing through a hedge on the far side of town would cost us the pieces and
+// show nobody anything. 132 m leaves a margin for a car driving towards the player.
+const BRUSH_SEE=132
+export function brushThrough(g,a){
+ if(a.hp<=0||a.deck||a.z>2.2)return
+ const v=Math.hypot(a.vx,a.vy)
+ // At under 1.2 m/s you are parting the branches, not exploding them. This is also what stops a car
+ // stopped INSIDE a bush from bursting it once every LEAF_AGAIN seconds for ever.
+ if(v<1.2)return
+ // g.nearest is the real game's "which player is this body nearest" - it decides whether anyone is
+ // close enough to SEE the burst, so a bush brushed on the far side of the map costs nothing. Several
+ // checks drive sceneCollision() with a hand-built g that has no such method (they are testing one
+ // subsystem, not running a game), and without this guard the whole of brushThrough threw on them -
+ // tools/progression.mjs died at this line. Same shape as the one in interiors.js insideStep: a new
+ // call into a shared per-frame path has to survive the callers that are not a full game.
+ //
+ // No g.nearest means nobody to show it to, so there is nothing to draw and nothing to decide.
+ if(typeof g.nearest!=='function')return
+ const p=g.nearest(a)
+ if(!p||Math.abs(p.x-a.x)>BRUSH_SEE||Math.abs(p.y-a.y)>BRUSH_SEE)return
+ const s=Math.sin(a.a),c=Math.cos(a.a),half=(a.p.l||4)*.5,wide=(a.p.w||2)*.5
+ for(const o of g.world.near(a.x,a.y,half+1.2)){
+  if(o.block||o.gone||!PASSABLE.has(o.type)||g.t-(o.brush||-99)<LEAF_AGAIN)continue
+  const dx=o.x-a.x,dy=o.y-a.y
+  if(Math.abs(dx*s+dy*c)>half+o.l*.35||Math.abs(dx*c-dy*s)>wide+o.w*.35)continue
+  o.brush=g.t
+  leafBurst(g,o,a.vx,a.vy,v)
+ }
+}
+// The plants a vehicle drives through rather than into. Kept beside the test rather than asked of
+// the item, because "does not block" on its own is also true of a coin, a ramp and a patch of ground
+// cover, and none of those is made of leaves. Both of these are drawn by models-planting.js out of
+// the greens and the bloom that shrubPalette hands the burst, which is the condition for being in
+// here: a tulip bed and a garden bed are not, they have palettes of their own, and leaves off them
+// would be leaves in somebody else's colours.
+const PASSABLE=new Set(['shrub','vergeBloom'])
+
 // Use the normal collision response. The rail consist has a prescribed velocity,
 // so it can push vehicles without being knocked off its track.
 export function sceneCollision(g,a){
+ brushThrough(g,a)
  if(a.deck){
   if(!a.deck.sky||a.z-a.floor>2.1||!closed(g))return
   const y=wreck(g)
@@ -186,6 +237,25 @@ export function eventArt(s,g,b,n,G){
  s.hitNear=false
  for(const v of s.threats||[])
   if(Math.abs(v.a.x-x)<80&&Math.abs(v.a.y-y)<80){s.hitNear=true;break}
+ // THE BUSHES SOMEBODY HAS JUST DRIVEN THROUGH. The bush itself is in the chunk's baked mesh and
+ // stays standing; what is drawn here is the sixteen leaves, five twigs, three clumps and two flower
+ // heads of it that went everywhere, each one a closed form of its own age (destruction.js leafAt),
+ // which is why this painter running once per chunk and not once per frame does not matter.
+ //
+ // EACH BURST IS DRAWN BY THE CHUNK THAT OWNS ITS BUSH, and by that chunk only - the pieces fly a
+ // few metres and some land next door, but the test is on the bush, so nothing is drawn twice and
+ // nothing is missed at a boundary. It is the OWNER and not the square the bush's coordinates fall
+ // in: where the lattice bends a road, a divider bed sits a metre or two outside its own chunk's
+ // nominal square, and the square test drew nothing at all on an aligned chunk (most of the city).
+ for(const L of g.leaves||[]){
+  if(L.own!=null?L.own!==b.id:(L.x<b.x||L.x>=b.x+48||L.y<b.y||L.y>=b.y+48))continue
+  const u=t-L.t0
+  if(u<0||u>LEAF_LIFE)continue
+  for(const p of L.pieces){
+   const q=leafAt(L,p,u)
+   if(q)s.box(q.x,q.y,q.z,q.w,q.l,q.h,q.col,q.yaw)
+  }
+ }
  // FLAGS, WHICH MOVE. The pole is a cached prop (models.js); the cloth is here, because this is
  // the painter that runs every frame and can therefore use the clock. Three panels down the length
  // of the flag, each a little further behind the last, so the ripple travels outward from the pole
@@ -283,7 +353,7 @@ export function eventArt(s,g,b,n,G){
   }
  }
  if(b.zone==='Rail line'){
-  const z=G(g.seed,x,y),u=train(g,b),warn=u>-42&&u<54
+  const u=train(g,b),warn=u>-42&&u<54
   for(let i=0;i<5;i++){
    const v=y+u-i*10
    if(v<y||v>=y+48)continue
@@ -296,12 +366,17 @@ export function eventArt(s,g,b,n,G){
    }else for(let j=-4;j<=4;j+=2)s.box(x,v+j,h+2.38,3.25,.13,2.42,0x566372)
   }
   for(const d of [-1,1]){
-   s.box(x+d*5,y+d*6,z+1.5,.3,.3,3,0x454451)
+   // Each post stands on the ground under ITSELF, not on the ground under the middle of the crossing -
+   // AUDIT.md, "two grounds, not one". It cost nothing on a flat bed and it is a visible lean now that
+   // city/rail.js carries the line over embankments and through cuttings: the road climbs onto the
+   // formation at a crossing, so the ground six metres up the line is not the ground at the rails.
+   const pz=G(g.seed,x+d*5,y+d*6)
+   s.box(x+d*5,y+d*6,pz+1.5,.3,.3,3,0x454451)
    // The two heads alternate, which is what a crossing does: a pair blinking in step reads as the hazards
    // on a stalled lorry, not as a railway. One lights on the even quarter-second, the other on the odd.
    const lit=warn&&Math.floor(t*4)%2===(d>0?1:0)
-   s.box(x+d*5,y+d*6,z+3,.8,.46,.65,lit?0xff4335:0x472e32)
-   if(warn)for(let i=0;i<6;i++)s.box(x+d*5,y+d*(i+.5),z+1.05,.22,1,.25,i%2?0xffffff:0xd94436)
+   s.box(x+d*5,y+d*6,pz+3,.8,.46,.65,lit?0xff4335:0x472e32)
+   if(warn)for(let i=0;i<6;i++)s.box(x+d*5,y+d*(i+.5),G(g.seed,x+d*5,y+d*(i+.5))+1.05,.22,1,.25,i%2?0xffffff:0xd94436)
   }
  }else if(sweets(b,n)){
   // Five of them, bouncing across in a loose line. The hop is abs(sin) so they land and spring rather
@@ -487,7 +562,13 @@ export function eventArt(s,g,b,n,G){
    const d=Math.hypot(o.x-me.x,o.y-me.y)
    if(d>44)continue                                      // nothing drawn until you are near enough to see
    const alarm=Math.max(0,Math.min(1,(32-d)/26))
-   const top=(o.z||0)+(o.h||6)*.82
+   // THE GROUND UNDER THE TREE, not sea level. An item's z and h are heights above the ground under its
+   // OWN MIDDLE (world.js base(), third.js draws from it) and s.box() wants a world height, so a flock
+   // written as z+h*.82 is drawn at the tree's height ABOVE NOTHING: in the Pine forest, where the ground
+   // is 38 m up, the birds were 38 m underground and the whole feature drew nothing a player could see.
+   // world.base(o) is the single answer for which ground an item's own height is measured from, and it
+   // caches one terrain sample per item, so a stand of trees costs a handful of lookups once.
+   const top=g.world.base(o)+(o.h||6)*.82
    const away=Math.atan2(o.x-me.x,o.y-me.y)
    for(let i=0;i<3;i++){
     const ph=((k*7+i*13)%10)/10

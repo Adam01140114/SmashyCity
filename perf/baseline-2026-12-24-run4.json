@@ -1,0 +1,3432 @@
+{
+ "tool": "tools/perf.mjs",
+ "label": "BASELINE: geography overhaul, third capture",
+ "seed": 413,
+ "when": "2026-12-24T07:42:18.076Z",
+ "build": {
+  "head": "bf4cde1f9f20",
+  "branch": "refs/heads/main",
+  "tree": "eada0f45",
+  "files": 455,
+  "newestSourceEdit": "2026-12-24T07:42:16.436Z"
+ },
+ "repeats": 3,
+ "secondsPerSample": 6,
+ "cheap": false,
+ "scenarios": [
+  "cruise",
+  "highway",
+  "traffic",
+  "junction",
+  "pursuit",
+  "noise"
+ ],
+ "runs": [
+  {
+   "repeat": 1,
+   "order": [
+    "cruise",
+    "highway",
+    "traffic",
+    "junction",
+    "pursuit",
+    "noise"
+   ],
+   "machineBefore": {
+    "load1": 30.25,
+    "load5": 37.82,
+    "browsers": 1,
+    "freeMB": 291,
+    "swapMB": 5343,
+    "cpus": 10,
+    "totalMB": 16384
+   },
+   "scenarios": {
+    "cruise": {
+     "at": [
+      -360,
+      600
+     ],
+     "what": "ordinary driving - a residential street in The Heights",
+     "arrivedOffBy": 0.1,
+     "arrivedZone": "Dry lake",
+     "cpuMs": 1.2,
+     "moving": {
+      "frames": 353,
+      "spanMs": 6000.9,
+      "fps": 58.82,
+      "p50": 16.8,
+      "p95": 20.94,
+      "p99": 23.55,
+      "worst": 42.6,
+      "best": 10,
+      "calls": 401,
+      "tris": 578146,
+      "framesDrawn": 353,
+      "framesSkipped": 0,
+      "callsMax": 423,
+      "trisMax": 603390,
+      "quality": 0.8,
+      "qualityMoved": true,
+      "pixels": 739584,
+      "heapMB": 168.65,
+      "geometries": 447,
+      "textures": 104,
+      "programs": 25,
+      "cars": 44,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.1,
+      "zone": "Dry lake",
+      "at": [
+       -362,
+       600
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1509.1,
+      "fps": 59.64,
+      "p50": 16.5,
+      "p95": 18.9,
+      "p99": 21.1,
+      "worst": 26,
+      "best": 7.2,
+      "calls": 296,
+      "tris": 378093,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 299,
+      "trisMax": 379336,
+      "quality": 0.7,
+      "qualityMoved": false,
+      "pixels": 447104,
+      "heapMB": 130.94,
+      "geometries": 321,
+      "textures": 89,
+      "programs": 25,
+      "cars": 45,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.1,
+      "zone": "Dry lake",
+      "at": [
+       -361,
+       600
+      ]
+     },
+     "mirrors": null
+    },
+    "highway": {
+     "at": [
+      216,
+      24
+     ],
+     "what": "high-speed driving - the expressway, chunk (4,0)",
+     "arrivedOffBy": 0.33,
+     "arrivedZone": "The Heights",
+     "cpuMs": 1.6,
+     "moving": {
+      "frames": 335,
+      "spanMs": 6006.4,
+      "fps": 55.77,
+      "p50": 16.5,
+      "p95": 35.77,
+      "p99": 43.09,
+      "worst": 100,
+      "best": 7.5,
+      "calls": 413,
+      "tris": 531774,
+      "framesDrawn": 335,
+      "framesSkipped": 0,
+      "callsMax": 1234,
+      "trisMax": 1573020,
+      "quality": 0.8,
+      "qualityMoved": true,
+      "pixels": 739584,
+      "heapMB": 197.81,
+      "geometries": 783,
+      "textures": 185,
+      "programs": 25,
+      "cars": 34,
+      "cops": 0,
+      "level": 0,
+      "speed": 33.6,
+      "zone": "The Heights",
+      "at": [
+       215,
+       208
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1516.7,
+      "fps": 59.34,
+      "p50": 16.55,
+      "p95": 19,
+      "p99": 20.06,
+      "worst": 25.4,
+      "best": 8.1,
+      "calls": 273,
+      "tris": 366440,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 279,
+      "trisMax": 367468,
+      "quality": 0.7,
+      "qualityMoved": false,
+      "pixels": 447104,
+      "heapMB": 230.9,
+      "geometries": 409,
+      "textures": 135,
+      "programs": 25,
+      "cars": 30,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.2,
+      "zone": "The Heights",
+      "at": [
+       215,
+       24
+      ]
+     },
+     "mirrors": null
+    },
+    "traffic": {
+     "at": [
+      648,
+      408
+     ],
+     "what": "dense traffic - Downtown with traffic density at maximum",
+     "arrivedOffBy": 1.95,
+     "arrivedZone": "Downtown",
+     "cpuMs": 1.3,
+     "moving": {
+      "frames": 358,
+      "spanMs": 6007.1,
+      "fps": 59.6,
+      "p50": 16.6,
+      "p95": 19.5,
+      "p99": 25.22,
+      "worst": 31.1,
+      "best": 10.9,
+      "calls": 471,
+      "tris": 573994,
+      "framesDrawn": 358,
+      "framesSkipped": 0,
+      "callsMax": 533,
+      "trisMax": 615012,
+      "quality": 1,
+      "qualityMoved": true,
+      "pixels": 912640,
+      "heapMB": 228.71,
+      "geometries": 787,
+      "textures": 208,
+      "programs": 25,
+      "cars": 71,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.1,
+      "zone": "Freight yards",
+      "at": [
+       649,
+       440
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1515.9,
+      "fps": 59.37,
+      "p50": 16.5,
+      "p95": 19.7,
+      "p99": 25.23,
+      "worst": 25.5,
+      "best": 11.7,
+      "calls": 473,
+      "tris": 562399,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 475,
+      "trisMax": 563334,
+      "quality": 0.9,
+      "qualityMoved": false,
+      "pixels": 739584,
+      "heapMB": 198.94,
+      "geometries": 708,
+      "textures": 202,
+      "programs": 25,
+      "cars": 62,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Downtown",
+      "at": [
+       650,
+       408
+      ]
+     },
+     "mirrors": null
+    },
+    "junction": {
+     "at": [
+      168,
+      264
+     ],
+     "what": "a complex intersection - the signalled junction at chunk (3,5)",
+     "arrivedOffBy": 0.51,
+     "arrivedZone": "Orchards",
+     "cpuMs": 1.3,
+     "moving": {
+      "frames": 356,
+      "spanMs": 6014.8,
+      "fps": 59.19,
+      "p50": 16.7,
+      "p95": 21.3,
+      "p99": 29.08,
+      "worst": 30.8,
+      "best": 8.8,
+      "calls": 395,
+      "tris": 681746,
+      "framesDrawn": 356,
+      "framesSkipped": 0,
+      "callsMax": 423,
+      "trisMax": 764516,
+      "quality": 1,
+      "qualityMoved": false,
+      "pixels": 912640,
+      "heapMB": 173.96,
+      "geometries": 831,
+      "textures": 232,
+      "programs": 25,
+      "cars": 45,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Orchards",
+      "at": [
+       167,
+       298
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1517.3,
+      "fps": 59.32,
+      "p50": 16.6,
+      "p95": 19.75,
+      "p99": 22.48,
+      "worst": 32.8,
+      "best": 8.3,
+      "calls": 386,
+      "tris": 699970,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 389,
+      "trisMax": 701102,
+      "quality": 1,
+      "qualityMoved": false,
+      "pixels": 912640,
+      "heapMB": 183.71,
+      "geometries": 723,
+      "textures": 221,
+      "programs": 25,
+      "cars": 39,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.1,
+      "zone": "Orchards",
+      "at": [
+       168,
+       264
+      ]
+     },
+     "mirrors": null
+    },
+    "pursuit": {
+     "at": [
+      648,
+      408
+     ],
+     "what": "a police pursuit - Downtown, wanted level 5",
+     "arrivedOffBy": 1.93,
+     "arrivedZone": "Downtown",
+     "cpuMs": 1.7,
+     "moving": {
+      "frames": 357,
+      "spanMs": 6017.2,
+      "fps": 59.33,
+      "p50": 16.5,
+      "p95": 20.1,
+      "p99": 26.66,
+      "worst": 49.8,
+      "best": 11.5,
+      "calls": 491,
+      "tris": 508096,
+      "framesDrawn": 357,
+      "framesSkipped": 0,
+      "callsMax": 562,
+      "trisMax": 587484,
+      "quality": 1,
+      "qualityMoved": false,
+      "pixels": 912640,
+      "heapMB": 204.69,
+      "geometries": 1273,
+      "textures": 258,
+      "programs": 26,
+      "cars": 67,
+      "cops": 6,
+      "level": 5,
+      "speed": 8.3,
+      "zone": "Freight yards",
+      "at": [
+       658,
+       492
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1513.6,
+      "fps": 59.46,
+      "p50": 16.7,
+      "p95": 18.86,
+      "p99": 20.39,
+      "worst": 25.2,
+      "best": 13.2,
+      "calls": 441,
+      "tris": 545584,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 466,
+      "trisMax": 547880,
+      "quality": 1,
+      "qualityMoved": false,
+      "pixels": 912640,
+      "heapMB": 300.07,
+      "geometries": 861,
+      "textures": 232,
+      "programs": 25,
+      "cars": 60,
+      "cops": 2,
+      "level": 5,
+      "speed": 0,
+      "zone": "Downtown",
+      "at": [
+       650,
+       408
+      ]
+     },
+     "mirrors": null
+    },
+    "noise": {
+     "at": [
+      -360,
+      600
+     ],
+     "what": "THE INSTRUMENT MEASURING ITSELF - cruise again, unchanged",
+     "arrivedOffBy": 0.14,
+     "arrivedZone": "Dry lake",
+     "cpuMs": 1.2,
+     "moving": {
+      "frames": 359,
+      "spanMs": 6012.5,
+      "fps": 59.71,
+      "p50": 16.5,
+      "p95": 21.07,
+      "p99": 32.28,
+      "worst": 39.5,
+      "best": 8.3,
+      "calls": 414,
+      "tris": 583584,
+      "framesDrawn": 359,
+      "framesSkipped": 0,
+      "callsMax": 431,
+      "trisMax": 619262,
+      "quality": 0.9,
+      "qualityMoved": true,
+      "pixels": 912640,
+      "heapMB": 175.37,
+      "geometries": 1160,
+      "textures": 276,
+      "programs": 26,
+      "cars": 51,
+      "cops": 0,
+      "level": 0,
+      "speed": 11.2,
+      "zone": "Dry lake",
+      "at": [
+       -323,
+       680
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1517.4,
+      "fps": 59.31,
+      "p50": 16.55,
+      "p95": 19.11,
+      "p99": 19.77,
+      "worst": 21.1,
+      "best": 13.1,
+      "calls": 404,
+      "tris": 512345,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 406,
+      "trisMax": 512480,
+      "quality": 0.8,
+      "qualityMoved": false,
+      "pixels": 583680,
+      "heapMB": 124.22,
+      "geometries": 1049,
+      "textures": 267,
+      "programs": 26,
+      "cars": 43,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Dry lake",
+      "at": [
+       -360,
+       600
+      ]
+     },
+     "mirrors": "cruise"
+    }
+   },
+   "errors": [],
+   "pageReadyMs": 2734,
+   "cpu": 1.4,
+   "gen": {
+    "chunkColdMs": 550.1000000238419,
+    "chunkWarmMs": 35.200000047683716,
+    "chunkEach": [
+     11.600000023841858,
+     2.0999999046325684,
+     2.600000023841858,
+     3.8000000715255737,
+     1.6999999284744263,
+     1.600000023841858,
+     11.600000023841858,
+     5.799999952316284,
+     6.800000071525574,
+     0.09999990463256836,
+     0.8000000715255737,
+     0.3999999761581421,
+     0.20000004768371582,
+     7,
+     0.19999992847442627,
+     2,
+     3.5,
+     0.6000000238418579,
+     7.600000023841858,
+     2.299999952316284,
+     11.200000047683716,
+     2.600000023841858,
+     1.6999999284744263,
+     1.600000023841858,
+     3,
+     2.200000047683716,
+     2,
+     18.299999952316284,
+     6.899999976158142,
+     6.600000023841858,
+     3.799999952316284,
+     1.2000000476837158,
+     2.5,
+     3.100000023841858,
+     1.1999999284744263,
+     2.5,
+     5.700000047683716,
+     6,
+     5.799999952316284,
+     1.3000000715255737,
+     1.399999976158142,
+     0.10000002384185791,
+     2.0999999046325684,
+     1.600000023841858,
+     2.700000047683716,
+     15.799999952316284,
+     6.200000047683716,
+     5.699999928474426,
+     2.200000047683716,
+     1.2999999523162842,
+     2.200000047683716,
+     0.20000004768371582,
+     1.399999976158142,
+     2.600000023841858,
+     9.799999952316284,
+     5.799999952316284,
+     4.800000071525574,
+     4.5,
+     1.2999999523162842,
+     1.2000000476837158,
+     3.100000023841858,
+     1.0999999046325684,
+     3.8000000715255737,
+     5.899999976158142,
+     2.100000023841858,
+     2,
+     2.6999999284744263,
+     1.8000000715255737,
+     1.6999999284744263,
+     1.7000000476837158,
+     1.899999976158142,
+     1.8000000715255737
+    ],
+    "chunks": 72,
+    "bootColdMs": 35.199999928474426,
+    "bootWarmMs": 24.62222222487132,
+    "streamMs": {
+     "cruise": 166.10000002384186,
+     "highway": 38.299999952316284,
+     "traffic": 32.60000002384186,
+     "junction": 79.20000004768372
+    }
+   },
+   "mesh": {
+    "chunkMs": [
+     24,
+     16.699999928474426,
+     18.700000047683716,
+     15.5,
+     25.600000023841858,
+     19.200000047683716,
+     19.100000023841858,
+     22.799999952316284
+    ],
+    "groundMs": [
+     0.10000002384185791,
+     0.10000002384185791,
+     0.6000000238418579,
+     0.19999992847442627,
+     0.5,
+     1,
+     0.7999999523162842,
+     6.100000023841858
+    ],
+    "groundTris": [
+     288,
+     288,
+     288,
+     288,
+     288,
+     288,
+     288,
+     288
+    ],
+    "n": 8
+   },
+   "machineAfter": {
+    "load1": 39.74,
+    "load5": 38.08,
+    "browsers": 2,
+    "freeMB": 778,
+    "swapMB": 5296,
+    "cpus": 10,
+    "totalMB": 16384
+   }
+  },
+  {
+   "repeat": 2,
+   "order": [
+    "highway",
+    "traffic",
+    "junction",
+    "pursuit",
+    "noise",
+    "cruise"
+   ],
+   "machineBefore": {
+    "load1": 39.74,
+    "load5": 38.08,
+    "browsers": 3,
+    "freeMB": 707,
+    "swapMB": 5296,
+    "cpus": 10,
+    "totalMB": 16384
+   },
+   "scenarios": {
+    "highway": {
+     "at": [
+      216,
+      24
+     ],
+     "what": "high-speed driving - the expressway, chunk (4,0)",
+     "arrivedOffBy": 0.17,
+     "arrivedZone": "The Heights",
+     "cpuMs": 1.4,
+     "moving": {
+      "frames": 344,
+      "spanMs": 6000.3,
+      "fps": 57.33,
+      "p50": 16.7,
+      "p95": 26.94,
+      "p99": 37.81,
+      "worst": 60.5,
+      "best": 7.2,
+      "calls": 400,
+      "tris": 533256,
+      "framesDrawn": 344,
+      "framesSkipped": 0,
+      "callsMax": 822,
+      "trisMax": 1061812,
+      "quality": 0.9,
+      "qualityMoved": true,
+      "pixels": 912640,
+      "heapMB": 148.01,
+      "geometries": 712,
+      "textures": 142,
+      "programs": 25,
+      "cars": 37,
+      "cops": 0,
+      "level": 0,
+      "speed": 34.1,
+      "zone": "The Heights",
+      "at": [
+       215,
+       214
+      ]
+     },
+     "still": {
+      "frames": 89,
+      "spanMs": 1501.3,
+      "fps": 59.28,
+      "p50": 16.7,
+      "p95": 19.52,
+      "p99": 20.7,
+      "worst": 20.7,
+      "best": 13.2,
+      "calls": 370,
+      "tris": 497702,
+      "framesDrawn": 89,
+      "framesSkipped": 0,
+      "callsMax": 372,
+      "trisMax": 498706,
+      "quality": 0.8,
+      "qualityMoved": false,
+      "pixels": 583680,
+      "heapMB": 180.04,
+      "geometries": 423,
+      "textures": 99,
+      "programs": 25,
+      "cars": 31,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.2,
+      "zone": "The Heights",
+      "at": [
+       215,
+       24
+      ]
+     },
+     "mirrors": null
+    },
+    "traffic": {
+     "at": [
+      648,
+      408
+     ],
+     "what": "dense traffic - Downtown with traffic density at maximum",
+     "arrivedOffBy": 1.92,
+     "arrivedZone": "Downtown",
+     "cpuMs": 1.4,
+     "moving": {
+      "frames": 352,
+      "spanMs": 6009,
+      "fps": 58.58,
+      "p50": 16.6,
+      "p95": 20.24,
+      "p99": 32.83,
+      "worst": 64.6,
+      "best": 8.3,
+      "calls": 469,
+      "tris": 576458,
+      "framesDrawn": 352,
+      "framesSkipped": 0,
+      "callsMax": 1053,
+      "trisMax": 1204286,
+      "quality": 0.8,
+      "qualityMoved": false,
+      "pixels": 583680,
+      "heapMB": 224.58,
+      "geometries": 726,
+      "textures": 169,
+      "programs": 25,
+      "cars": 67,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.1,
+      "zone": "Freight yards",
+      "at": [
+       650,
+       440
+      ]
+     },
+     "still": {
+      "frames": 89,
+      "spanMs": 1500.4,
+      "fps": 59.32,
+      "p50": 16.5,
+      "p95": 19.4,
+      "p99": 22.78,
+      "worst": 33.6,
+      "best": 10.5,
+      "calls": 484,
+      "tris": 567774,
+      "framesDrawn": 89,
+      "framesSkipped": 0,
+      "callsMax": 488,
+      "trisMax": 569384,
+      "quality": 0.8,
+      "qualityMoved": false,
+      "pixels": 583680,
+      "heapMB": 189.2,
+      "geometries": 661,
+      "textures": 162,
+      "programs": 25,
+      "cars": 63,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Downtown",
+      "at": [
+       650,
+       408
+      ]
+     },
+     "mirrors": null
+    },
+    "junction": {
+     "at": [
+      168,
+      264
+     ],
+     "what": "a complex intersection - the signalled junction at chunk (3,5)",
+     "arrivedOffBy": 0.41,
+     "arrivedZone": "Orchards",
+     "cpuMs": 1.6,
+     "moving": {
+      "frames": 341,
+      "spanMs": 6016.2,
+      "fps": 56.68,
+      "p50": 16.3,
+      "p95": 31,
+      "p99": 42.46,
+      "worst": 56.1,
+      "best": 8,
+      "calls": 420,
+      "tris": 639302,
+      "framesDrawn": 341,
+      "framesSkipped": 0,
+      "callsMax": 870,
+      "trisMax": 1391664,
+      "quality": 0.9,
+      "qualityMoved": true,
+      "pixels": 912640,
+      "heapMB": 186.84,
+      "geometries": 773,
+      "textures": 188,
+      "programs": 25,
+      "cars": 53,
+      "cops": 0,
+      "level": 0,
+      "speed": 1.7,
+      "zone": "Orchards",
+      "at": [
+       172,
+       299
+      ]
+     },
+     "still": {
+      "frames": 86,
+      "spanMs": 1512.4,
+      "fps": 56.86,
+      "p50": 16.7,
+      "p95": 35.85,
+      "p99": 42.61,
+      "worst": 43.2,
+      "best": 7.9,
+      "calls": 404,
+      "tris": 705714,
+      "framesDrawn": 86,
+      "framesSkipped": 0,
+      "callsMax": 826,
+      "trisMax": 1415380,
+      "quality": 0.8,
+      "qualityMoved": false,
+      "pixels": 583680,
+      "heapMB": 305.28,
+      "geometries": 699,
+      "textures": 182,
+      "programs": 25,
+      "cars": 41,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.1,
+      "zone": "Orchards",
+      "at": [
+       168,
+       264
+      ]
+     },
+     "mirrors": null
+    },
+    "pursuit": {
+     "at": [
+      648,
+      408
+     ],
+     "what": "a police pursuit - Downtown, wanted level 5",
+     "arrivedOffBy": 1.9,
+     "arrivedZone": "Downtown",
+     "cpuMs": 1.8,
+     "moving": {
+      "frames": 338,
+      "spanMs": 6003.1,
+      "fps": 56.3,
+      "p50": 16.75,
+      "p95": 26.93,
+      "p99": 40.58,
+      "worst": 91.1,
+      "best": 9.8,
+      "calls": 303,
+      "tris": 454002,
+      "framesDrawn": 338,
+      "framesSkipped": 0,
+      "callsMax": 616,
+      "trisMax": 923456,
+      "quality": 1,
+      "qualityMoved": false,
+      "pixels": 912640,
+      "heapMB": 175.67,
+      "geometries": 1203,
+      "textures": 234,
+      "programs": 26,
+      "cars": 57,
+      "cops": 6,
+      "level": 5,
+      "speed": 13.9,
+      "zone": "The Heights",
+      "at": [
+       840,
+       446
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1514.5,
+      "fps": 59.43,
+      "p50": 16.7,
+      "p95": 18.8,
+      "p99": 20.81,
+      "worst": 25.7,
+      "best": 12.7,
+      "calls": 409,
+      "tris": 533123,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 431,
+      "trisMax": 533990,
+      "quality": 0.8,
+      "qualityMoved": false,
+      "pixels": 583680,
+      "heapMB": 185.48,
+      "geometries": 805,
+      "textures": 191,
+      "programs": 25,
+      "cars": 58,
+      "cops": 2,
+      "level": 5,
+      "speed": 0,
+      "zone": "Downtown",
+      "at": [
+       650,
+       408
+      ]
+     },
+     "mirrors": null
+    },
+    "noise": {
+     "at": [
+      -360,
+      600
+     ],
+     "what": "THE INSTRUMENT MEASURING ITSELF - cruise again, unchanged",
+     "arrivedOffBy": 0,
+     "arrivedZone": "Dry lake",
+     "cpuMs": 1.5,
+     "moving": {
+      "frames": 356,
+      "spanMs": 6004.2,
+      "fps": 59.29,
+      "p50": 16.6,
+      "p95": 20.52,
+      "p99": 24.62,
+      "worst": 28,
+      "best": 10.1,
+      "calls": 311,
+      "tris": 614356,
+      "framesDrawn": 356,
+      "framesSkipped": 0,
+      "callsMax": 332,
+      "trisMax": 639672,
+      "quality": 0.8,
+      "qualityMoved": true,
+      "pixels": 739584,
+      "heapMB": 196.73,
+      "geometries": 1056,
+      "textures": 279,
+      "programs": 26,
+      "cars": 43,
+      "cops": 0,
+      "level": 0,
+      "speed": 8.7,
+      "zone": "Dry lake",
+      "at": [
+       -322,
+       593
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1516.2,
+      "fps": 59.36,
+      "p50": 16.8,
+      "p95": 18.4,
+      "p99": 19.22,
+      "worst": 19.4,
+      "best": 13.2,
+      "calls": 267,
+      "tris": 368294,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 267,
+      "trisMax": 368498,
+      "quality": 0.7,
+      "qualityMoved": false,
+      "pixels": 447104,
+      "heapMB": 121.52,
+      "geometries": 927,
+      "textures": 258,
+      "programs": 26,
+      "cars": 45,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Dry lake",
+      "at": [
+       -360,
+       600
+      ]
+     },
+     "mirrors": "cruise"
+    },
+    "cruise": {
+     "at": [
+      -360,
+      600
+     ],
+     "what": "ordinary driving - a residential street in The Heights",
+     "arrivedOffBy": 0.15,
+     "arrivedZone": "Dry lake",
+     "cpuMs": 1.7,
+     "moving": {
+      "frames": 354,
+      "spanMs": 6016.4,
+      "fps": 58.84,
+      "p50": 16.6,
+      "p95": 19.97,
+      "p99": 38.5,
+      "worst": 57.3,
+      "best": 8.5,
+      "calls": 339,
+      "tris": 624090,
+      "framesDrawn": 354,
+      "framesSkipped": 0,
+      "callsMax": 365,
+      "trisMax": 649452,
+      "quality": 1,
+      "qualityMoved": false,
+      "pixels": 912640,
+      "heapMB": 138.42,
+      "geometries": 1091,
+      "textures": 280,
+      "programs": 26,
+      "cars": 50,
+      "cops": 0,
+      "level": 0,
+      "speed": 8.7,
+      "zone": "Dry lake",
+      "at": [
+       -322,
+       593
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1507.6,
+      "fps": 59.7,
+      "p50": 16.6,
+      "p95": 18.66,
+      "p99": 19.31,
+      "worst": 19.4,
+      "best": 13.9,
+      "calls": 380,
+      "tris": 581138,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 382,
+      "trisMax": 581994,
+      "quality": 0.9,
+      "qualityMoved": false,
+      "pixels": 739584,
+      "heapMB": 201.53,
+      "geometries": 1050,
+      "textures": 280,
+      "programs": 26,
+      "cars": 44,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Dry lake",
+      "at": [
+       -360,
+       600
+      ]
+     },
+     "mirrors": null
+    }
+   },
+   "errors": [],
+   "pageReadyMs": 11832,
+   "cpu": 1.4,
+   "gen": {
+    "chunkColdMs": 769.3000000715256,
+    "chunkWarmMs": 31,
+    "chunkEach": [
+     13.299999952316284,
+     2.200000047683716,
+     2.299999952316284,
+     4.300000071525574,
+     1.6999999284744263,
+     2.100000023841858,
+     14.200000047683716,
+     9,
+     6.399999976158142,
+     0.10000002384185791,
+     2.799999952316284,
+     0.5,
+     0.10000002384185791,
+     9.799999952316284,
+     0.20000004768371582,
+     2.899999976158142,
+     4.700000047683716,
+     0.3999999761581421,
+     9.199999928474426,
+     1.8000000715255737,
+     15.600000023841858,
+     2.899999976158142,
+     2.799999952316284,
+     2.8000000715255737,
+     3.799999952316284,
+     3.299999952316284,
+     2,
+     25.600000023841858,
+     10.200000047683716,
+     9.299999952316284,
+     4.800000071525574,
+     2.1999999284744263,
+     4.300000071525574,
+     3.799999952316284,
+     2.200000047683716,
+     3.5999999046325684,
+     8,
+     7.300000071525574,
+     9.299999952316284,
+     2.200000047683716,
+     2,
+     0.10000002384185791,
+     3.5999999046325684,
+     2.600000023841858,
+     5.300000071525574,
+     21.299999952316284,
+     7,
+     9.5,
+     4,
+     1.5,
+     2.100000023841858,
+     0.19999992847442627,
+     2,
+     2.3000000715255737,
+     10.699999928474426,
+     7.299999952316284,
+     7.700000047683716,
+     5.200000047683716,
+     1.1999999284744263,
+     1.8000000715255737,
+     3,
+     2.5,
+     4.299999952316284,
+     7.799999952316284,
+     1.3000000715255737,
+     3.100000023841858,
+     2.299999952316284,
+     2.200000047683716,
+     2.899999976158142,
+     3.600000023841858,
+     2.899999976158142,
+     3.5
+    ],
+    "chunks": 72,
+    "bootColdMs": 36.39999997615814,
+    "bootWarmMs": 23.68888889418708,
+    "streamMs": {
+     "cruise": 178.10000002384186,
+     "highway": 35.89999997615814,
+     "traffic": 34.39999997615814,
+     "junction": 88.69999992847443
+    }
+   },
+   "mesh": {
+    "chunkMs": [
+     27.899999976158142,
+     20.600000023841858,
+     24.299999952316284,
+     23.90000009536743,
+     29.199999928474426,
+     23.800000071525574,
+     27.800000071525574,
+     29.600000023841858
+    ],
+    "groundMs": [
+     0.10000002384185791,
+     0.10000002384185791,
+     0.3999999761581421,
+     0,
+     0.8999999761581421,
+     1,
+     0.7999999523162842,
+     10.800000071525574
+    ],
+    "groundTris": [
+     288,
+     288,
+     288,
+     288,
+     288,
+     288,
+     288,
+     288
+    ],
+    "n": 8
+   },
+   "machineAfter": {
+    "load1": 55.33,
+    "load5": 44.21,
+    "browsers": 1,
+    "freeMB": 1162,
+    "swapMB": 6771,
+    "cpus": 10,
+    "totalMB": 16384
+   }
+  },
+  {
+   "repeat": 3,
+   "order": [
+    "traffic",
+    "junction",
+    "pursuit",
+    "noise",
+    "cruise",
+    "highway"
+   ],
+   "machineBefore": {
+    "load1": 55.33,
+    "load5": 44.21,
+    "browsers": 1,
+    "freeMB": 1152,
+    "swapMB": 6771,
+    "cpus": 10,
+    "totalMB": 16384
+   },
+   "scenarios": {
+    "traffic": {
+     "at": [
+      648,
+      408
+     ],
+     "what": "dense traffic - Downtown with traffic density at maximum",
+     "arrivedOffBy": 1.92,
+     "arrivedZone": "Downtown",
+     "cpuMs": 1.6,
+     "moving": {
+      "frames": 355,
+      "spanMs": 6019.1,
+      "fps": 58.98,
+      "p50": 16.5,
+      "p95": 20.23,
+      "p99": 29.24,
+      "worst": 56.8,
+      "best": 9.2,
+      "calls": 457,
+      "tris": 525134,
+      "framesDrawn": 355,
+      "framesSkipped": 0,
+      "callsMax": 971,
+      "trisMax": 1104356,
+      "quality": 0.7,
+      "qualityMoved": true,
+      "pixels": 583680,
+      "heapMB": 206.94,
+      "geometries": 519,
+      "textures": 88,
+      "programs": 24,
+      "cars": 70,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Freight yards",
+      "at": [
+       650,
+       440
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1512.5,
+      "fps": 59.5,
+      "p50": 16.6,
+      "p95": 19.45,
+      "p99": 21.07,
+      "worst": 21.6,
+      "best": 12.1,
+      "calls": 449,
+      "tris": 497792,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 451,
+      "trisMax": 497930,
+      "quality": 0.7,
+      "qualityMoved": false,
+      "pixels": 447104,
+      "heapMB": 142.86,
+      "geometries": 416,
+      "textures": 77,
+      "programs": 23,
+      "cars": 66,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Downtown",
+      "at": [
+       650,
+       408
+      ]
+     },
+     "mirrors": null
+    },
+    "junction": {
+     "at": [
+      168,
+      264
+     ],
+     "what": "a complex intersection - the signalled junction at chunk (3,5)",
+     "arrivedOffBy": 0.12,
+     "arrivedZone": "Orchards",
+     "cpuMs": 1.7,
+     "moving": {
+      "frames": 342,
+      "spanMs": 6007.4,
+      "fps": 56.93,
+      "p50": 16.4,
+      "p95": 27.85,
+      "p99": 44.58,
+      "worst": 68.8,
+      "best": 8.5,
+      "calls": 399,
+      "tris": 611939,
+      "framesDrawn": 342,
+      "framesSkipped": 0,
+      "callsMax": 804,
+      "trisMax": 1183428,
+      "quality": 0.8,
+      "qualityMoved": false,
+      "pixels": 583680,
+      "heapMB": 269.47,
+      "geometries": 763,
+      "textures": 184,
+      "programs": 25,
+      "cars": 49,
+      "cops": 0,
+      "level": 0,
+      "speed": 32.3,
+      "zone": "The Heights",
+      "at": [
+       233,
+       331
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1516,
+      "fps": 59.37,
+      "p50": 16.45,
+      "p95": 19.16,
+      "p99": 19.84,
+      "worst": 20.2,
+      "best": 13.1,
+      "calls": 289,
+      "tris": 471596,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 292,
+      "trisMax": 471652,
+      "quality": 0.7,
+      "qualityMoved": false,
+      "pixels": 447104,
+      "heapMB": 151.86,
+      "geometries": 377,
+      "textures": 128,
+      "programs": 25,
+      "cars": 37,
+      "cops": 0,
+      "level": 0,
+      "speed": 0.1,
+      "zone": "Orchards",
+      "at": [
+       168,
+       264
+      ]
+     },
+     "mirrors": null
+    },
+    "pursuit": {
+     "at": [
+      648,
+      408
+     ],
+     "what": "a police pursuit - Downtown, wanted level 5",
+     "arrivedOffBy": 0.66,
+     "arrivedZone": "Downtown",
+     "cpuMs": 1.6,
+     "moving": {
+      "frames": 209,
+      "spanMs": 6010.4,
+      "fps": 34.77,
+      "p50": 21,
+      "p95": 67.1,
+      "p99": 97.16,
+      "worst": 116,
+      "best": 11.4,
+      "calls": 462,
+      "tris": 497408,
+      "framesDrawn": 209,
+      "framesSkipped": 0,
+      "callsMax": 1124,
+      "trisMax": 1371608,
+      "quality": 0.6,
+      "qualityMoved": false,
+      "pixels": 328704,
+      "heapMB": 227.9,
+      "geometries": 1456,
+      "textures": 245,
+      "programs": 26,
+      "cars": 66,
+      "cops": 0,
+      "level": 5,
+      "speed": 0.1,
+      "zone": "The Heights",
+      "at": [
+       751,
+       470
+      ]
+     },
+     "still": {
+      "frames": 87,
+      "spanMs": 1502.9,
+      "fps": 57.89,
+      "p50": 16.3,
+      "p95": 25.25,
+      "p99": 39.81,
+      "worst": 44.8,
+      "best": 8.5,
+      "calls": 343,
+      "tris": 473940,
+      "framesDrawn": 87,
+      "framesSkipped": 0,
+      "callsMax": 390,
+      "trisMax": 477892,
+      "quality": 0.7,
+      "qualityMoved": false,
+      "pixels": 447104,
+      "heapMB": 173.71,
+      "geometries": 750,
+      "textures": 208,
+      "programs": 25,
+      "cars": 67,
+      "cops": 2,
+      "level": 5,
+      "speed": 0,
+      "zone": "Downtown",
+      "at": [
+       648,
+       407
+      ]
+     },
+     "mirrors": null
+    },
+    "noise": {
+     "at": [
+      -360,
+      600
+     ],
+     "what": "THE INSTRUMENT MEASURING ITSELF - cruise again, unchanged",
+     "arrivedOffBy": 0,
+     "arrivedZone": "Dry lake",
+     "cpuMs": 1.7,
+     "moving": {
+      "frames": 347,
+      "spanMs": 6002,
+      "fps": 57.81,
+      "p50": 16.5,
+      "p95": 24.5,
+      "p99": 44.32,
+      "worst": 89.2,
+      "best": 7.9,
+      "calls": 291,
+      "tris": 382392,
+      "framesDrawn": 347,
+      "framesSkipped": 0,
+      "callsMax": 337,
+      "trisMax": 411290,
+      "quality": 0.6,
+      "qualityMoved": true,
+      "pixels": 447104,
+      "heapMB": 185.97,
+      "geometries": 1060,
+      "textures": 291,
+      "programs": 26,
+      "cars": 67,
+      "cops": 0,
+      "level": 0,
+      "speed": 11,
+      "zone": "Airport",
+      "at": [
+       -307,
+       507
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1510.6,
+      "fps": 59.58,
+      "p50": 16.55,
+      "p95": 18.91,
+      "p99": 19.77,
+      "worst": 20.3,
+      "best": 14.2,
+      "calls": 257,
+      "tris": 351859,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 259,
+      "trisMax": 352040,
+      "quality": 0.6,
+      "qualityMoved": false,
+      "pixels": 328704,
+      "heapMB": 119.89,
+      "geometries": 900,
+      "textures": 267,
+      "programs": 26,
+      "cars": 46,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Dry lake",
+      "at": [
+       -360,
+       600
+      ]
+     },
+     "mirrors": "cruise"
+    },
+    "cruise": {
+     "at": [
+      -360,
+      600
+     ],
+     "what": "ordinary driving - a residential street in The Heights",
+     "arrivedOffBy": 0,
+     "arrivedZone": "Dry lake",
+     "cpuMs": 1.7,
+     "moving": {
+      "frames": 326,
+      "spanMs": 6009.5,
+      "fps": 54.25,
+      "p50": 16.6,
+      "p95": 38.65,
+      "p99": 66.2,
+      "worst": 71.2,
+      "best": 7.4,
+      "calls": 305,
+      "tris": 396964,
+      "framesDrawn": 326,
+      "framesSkipped": 0,
+      "callsMax": 663,
+      "trisMax": 882016,
+      "quality": 0.7,
+      "qualityMoved": false,
+      "pixels": 447104,
+      "heapMB": 133.07,
+      "geometries": 1137,
+      "textures": 292,
+      "programs": 26,
+      "cars": 61,
+      "cops": 0,
+      "level": 0,
+      "speed": 11.4,
+      "zone": "Airport",
+      "at": [
+       -320,
+       523
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1508.4,
+      "fps": 59.67,
+      "p50": 16.55,
+      "p95": 18.86,
+      "p99": 21.75,
+      "worst": 22.2,
+      "best": 13.5,
+      "calls": 381,
+      "tris": 500152,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 385,
+      "trisMax": 501184,
+      "quality": 0.6,
+      "qualityMoved": false,
+      "pixels": 328704,
+      "heapMB": 179.66,
+      "geometries": 1086,
+      "textures": 292,
+      "programs": 26,
+      "cars": 48,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "Dry lake",
+      "at": [
+       -360,
+       600
+      ]
+     },
+     "mirrors": null
+    },
+    "highway": {
+     "at": [
+      216,
+      24
+     ],
+     "what": "high-speed driving - the expressway, chunk (4,0)",
+     "arrivedOffBy": 0.08,
+     "arrivedZone": "The Heights",
+     "cpuMs": 1.2,
+     "moving": {
+      "frames": 354,
+      "spanMs": 6001.3,
+      "fps": 58.99,
+      "p50": 16.8,
+      "p95": 21.14,
+      "p99": 29.83,
+      "worst": 52.4,
+      "best": 8.4,
+      "calls": 298,
+      "tris": 369746,
+      "framesDrawn": 354,
+      "framesSkipped": 0,
+      "callsMax": 341,
+      "trisMax": 494756,
+      "quality": 0.7,
+      "qualityMoved": true,
+      "pixels": 583680,
+      "heapMB": 204.73,
+      "geometries": 1266,
+      "textures": 319,
+      "programs": 26,
+      "cars": 38,
+      "cops": 0,
+      "level": 0,
+      "speed": 11.4,
+      "zone": "Orchards",
+      "at": [
+       258,
+       -58
+      ]
+     },
+     "still": {
+      "frames": 90,
+      "spanMs": 1506.9,
+      "fps": 59.73,
+      "p50": 16.8,
+      "p95": 18.5,
+      "p99": 18.7,
+      "worst": 18.7,
+      "best": 13.8,
+      "calls": 260,
+      "tris": 330236,
+      "framesDrawn": 90,
+      "framesSkipped": 0,
+      "callsMax": 262,
+      "trisMax": 331152,
+      "quality": 0.6,
+      "qualityMoved": false,
+      "pixels": 328704,
+      "heapMB": 128.06,
+      "geometries": 1092,
+      "textures": 309,
+      "programs": 26,
+      "cars": 29,
+      "cops": 0,
+      "level": 0,
+      "speed": 0,
+      "zone": "The Heights",
+      "at": [
+       216,
+       24
+      ]
+     },
+     "mirrors": null
+    }
+   },
+   "errors": [],
+   "pageReadyMs": 3680,
+   "cpu": 1.2,
+   "gen": {
+    "chunkColdMs": 702.5999999046326,
+    "chunkWarmMs": 35.300000071525574,
+    "chunkEach": [
+     12.699999928474426,
+     2.3000000715255737,
+     2.1999999284744263,
+     4.700000047683716,
+     2.299999952316284,
+     2.200000047683716,
+     15.5,
+     8.399999976158142,
+     7.300000071525574,
+     0.3999999761581421,
+     2.299999952316284,
+     0.30000007152557373,
+     0,
+     7.099999904632568,
+     0.10000002384185791,
+     2.8000000715255737,
+     5.5,
+     0.5,
+     10.199999928474426,
+     3.399999976158142,
+     14.400000095367432,
+     3.0999999046325684,
+     2.600000023841858,
+     3.3000000715255737,
+     1.7999999523162842,
+     2.299999952316284,
+     2.4000000953674316,
+     21.799999952316284,
+     7.100000023841858,
+     8.5,
+     3.6999999284744263,
+     1.7000000476837158,
+     2.299999952316284,
+     2.9000000953674316,
+     0.8999999761581421,
+     2.100000023841858,
+     8.099999904632568,
+     6,
+     8.600000023841858,
+     3.100000023841858,
+     1.7000000476837158,
+     0,
+     1.899999976158142,
+     1.6999999284744263,
+     4.600000023841858,
+     20.700000047683716,
+     8,
+     10,
+     4.199999928474426,
+     1.7000000476837158,
+     2.5,
+     0.2999999523162842,
+     2.399999976158142,
+     2.5,
+     11.100000023841858,
+     7.700000047683716,
+     5.299999952316284,
+     3.8000000715255737,
+     1.899999976158142,
+     1.6999999284744263,
+     4.700000047683716,
+     1,
+     4,
+     7.200000047683716,
+     2.899999976158142,
+     1.7999999523162842,
+     2.399999976158142,
+     1.8000000715255737,
+     1.7999999523162842,
+     3.100000023841858,
+     2.899999976158142,
+     2.600000023841858
+    ],
+    "chunks": 72,
+    "bootColdMs": 29.5,
+    "bootWarmMs": 24.45555555820465,
+    "streamMs": {
+     "cruise": 178.69999992847443,
+     "highway": 30.600000023841858,
+     "traffic": 32.800000071525574,
+     "junction": 87.5
+    }
+   },
+   "mesh": {
+    "chunkMs": [
+     26.700000047683716,
+     21.399999976158142,
+     28.100000023841858,
+     24.5,
+     31.199999928474426,
+     25.200000047683716,
+     23.100000023841858,
+     29.800000071525574
+    ],
+    "groundMs": [
+     0.09999990463256836,
+     0.2999999523162842,
+     0.6000000238418579,
+     0,
+     0.6000000238418579,
+     0.7000000476837158,
+     0.7999999523162842,
+     7.699999928474426
+    ],
+    "groundTris": [
+     288,
+     288,
+     288,
+     288,
+     288,
+     288,
+     288,
+     288
+    ],
+    "n": 8
+   },
+   "machineAfter": {
+    "load1": 67.53,
+    "load5": 52.82,
+    "browsers": 0,
+    "freeMB": 2188,
+    "swapMB": 7564,
+    "cpus": 10,
+    "totalMB": 16384
+   }
+  }
+ ],
+ "machine": {
+  "start": {
+   "load1": 30.25,
+   "load5": 37.82,
+   "browsers": 1,
+   "freeMB": 291,
+   "swapMB": 5343,
+   "cpus": 10,
+   "totalMB": 16384
+  },
+  "end": {
+   "load1": 67.53,
+   "load5": 52.82,
+   "browsers": 0,
+   "freeMB": 2184,
+   "swapMB": 7564,
+   "cpus": 10,
+   "totalMB": 16384
+  }
+ },
+ "cpuProbe": {
+  "n": 3,
+  "med": 1.4,
+  "lo": 1.2,
+  "hi": 1.4,
+  "iqr": 0.10000000000000009,
+  "rel": 0.14285714285714282,
+  "verdict": {
+   "grade": "soft",
+   "note": "spread 14% - only a change above ~30% would be visible"
+  }
+ },
+ "generation": {
+  "bootColdMs": {
+   "n": 3,
+   "med": 35.199999928474426,
+   "lo": 29.5,
+   "hi": 36.39999997615814,
+   "iqr": 3.449999988079071,
+   "rel": 0.19602272699371534,
+   "verdict": {
+    "grade": "weak",
+    "note": "spread 20% - treat as indicative only"
+   }
+  },
+  "bootWarmMs": {
+   "n": 3,
+   "med": 24.45555555820465,
+   "lo": 23.68888889418708,
+   "hi": 24.62222222487132,
+   "iqr": 0.466666665342121,
+   "rel": 0.03816447058268166,
+   "verdict": {
+    "grade": "firm",
+    "note": "repeats to within 4% - a change above ~10% would be visible"
+   }
+  },
+  "chunkColdMs": {
+   "n": 3,
+   "med": 702.5999999046326,
+   "lo": 550.1000000238419,
+   "hi": 769.3000000715256,
+   "iqr": 109.60000002384186,
+   "rel": 0.31198405931886825,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 31% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "chunkWarmMs": {
+   "n": 3,
+   "med": 35.200000047683716,
+   "lo": 31,
+   "hi": 35.300000071525574,
+   "iqr": 2.150000035762787,
+   "rel": 0.1221590927755845,
+   "verdict": {
+    "grade": "soft",
+    "note": "spread 12% - only a change above ~30% would be visible"
+   }
+  },
+  "perChunkMs": {
+   "n": 3,
+   "med": 9.758333332008785,
+   "lo": 7.640277778108914,
+   "hi": 10.684722223215633,
+   "iqr": 1.52222222255336,
+   "rel": 0.31198405931886836,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 31% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "meshChunkMs": {
+   "n": 3,
+   "med": 25.950000047683716,
+   "lo": 19.150000035762787,
+   "hi": 26.05000001192093,
+   "iqr": 3.449999988079071,
+   "rel": 0.2658959523498742,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 27% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "meshGroundMs": {
+   "n": 3,
+   "med": 0.5999999642372131,
+   "lo": 0.550000011920929,
+   "hi": 0.6000000238418579,
+   "iqr": 0.025000005960464478,
+   "rel": 0.08333335816860347,
+   "verdict": {
+    "grade": "soft",
+    "note": "spread 8% - only a change above ~30% would be visible"
+   }
+  }
+ },
+ "normalised": {
+  "note": "each figure divided by that repeat's cpu probe. Dimensionless. This is the only comparison in this report that survives two runs taken at different machine loads - but it cancels CPU share only, not swap pressure or memory contention.",
+  "bootCold": {
+   "n": 3,
+   "med": 25.14285709176745,
+   "lo": 24.583333333333336,
+   "hi": 25.999999982970103,
+   "iqr": 0.7083333248183834,
+   "rel": 0.0563446964068625,
+   "verdict": {
+    "grade": "soft",
+    "note": "spread 6% - only a change above ~30% would be visible"
+   }
+  },
+  "chunkCold72": {
+   "n": 3,
+   "med": 549.5000000510897,
+   "lo": 392.92857144560134,
+   "hi": 585.4999999205272,
+   "iqr": 96.28571423746291,
+   "rel": 0.3504484594304305,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 35% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "perChunk": {
+   "n": 3,
+   "med": 7.631944445154025,
+   "lo": 5.457341270077796,
+   "hi": 8.131944443340656,
+   "iqr": 1.3373015866314297,
+   "rel": 0.35044845943043046,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 35% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "meshChunk": {
+   "n": 3,
+   "med": 18.607142865657806,
+   "lo": 13.678571454116277,
+   "hi": 21.62500003973643,
+   "iqr": 3.973214292810077,
+   "rel": 0.42706334029854987,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 43% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "meshGround": {
+   "n": 3,
+   "med": 0.4285714030265808,
+   "lo": 0.39285715137209215,
+   "hi": 0.500000019868215,
+   "iqr": 0.05357143424806138,
+   "rel": 0.2500000413921169,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 25% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  },
+  "streamCruise": {
+   "n": 3,
+   "med": 127.21428573131563,
+   "lo": 118.64285715988704,
+   "hi": 148.91666660706204,
+   "iqr": 15.136904723587492,
+   "rel": 0.23797491982241004,
+   "verdict": {
+    "grade": "weak",
+    "note": "spread 24% - treat as indicative only"
+   }
+  },
+  "streamJunction": {
+   "n": 3,
+   "med": 63.35714280605317,
+   "lo": 56.57142860548837,
+   "hi": 72.91666666666667,
+   "iqr": 8.172619030589154,
+   "rel": 0.2579857193247147,
+   "verdict": {
+    "grade": "UNUSABLE",
+    "note": "spread 26% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+   }
+  }
+ },
+ "streaming": {
+  "cruise": {
+   "n": 3,
+   "med": 178.10000002384186,
+   "lo": 166.10000002384186,
+   "hi": 178.69999992847443,
+   "iqr": 6.299999952316284,
+   "rel": 0.0707467709317565,
+   "verdict": {
+    "grade": "soft",
+    "note": "spread 7% - only a change above ~30% would be visible"
+   }
+  },
+  "highway": {
+   "n": 3,
+   "med": 35.89999997615814,
+   "lo": 30.600000023841858,
+   "hi": 38.299999952316284,
+   "iqr": 3.849999964237213,
+   "rel": 0.21448467781582561,
+   "verdict": {
+    "grade": "weak",
+    "note": "spread 21% - treat as indicative only"
+   }
+  },
+  "traffic": {
+   "n": 3,
+   "med": 32.800000071525574,
+   "lo": 32.60000002384186,
+   "hi": 34.39999997615814,
+   "iqr": 0.8999999761581421,
+   "rel": 0.05487804720704574,
+   "verdict": {
+    "grade": "soft",
+    "note": "spread 5% - only a change above ~30% would be visible"
+   }
+  },
+  "junction": {
+   "n": 3,
+   "med": 87.5,
+   "lo": 79.20000004768372,
+   "hi": 88.69999992847443,
+   "iqr": 4.749999940395355,
+   "rel": 0.10857142720903669,
+   "verdict": {
+    "grade": "soft",
+    "note": "spread 11% - only a change above ~30% would be visible"
+   }
+  }
+ },
+ "chunkShape": {
+  "n": 216,
+  "p50": 2.8,
+  "p95": 12.85,
+  "max": 25.6,
+  "note": "the distribution over CHUNKS inside one run, not the run-to-run noise. One chunk costs about a sixth of a millisecond, which is at the clock resolution, so read these as the shape of the distribution and chunkBatchMs as the magnitude."
+ },
+ "groundTrisPerChunk": {
+  "med": 288,
+  "lo": 288,
+  "hi": 288,
+  "n": 24,
+  "all": [
+   288
+  ]
+ },
+ "summary": {
+  "cruise": {
+   "what": "ordinary driving - a residential street in The Heights",
+   "at": [
+    -360,
+    600
+   ],
+   "zone": "Dry lake",
+   "zoneAfterDriving": "Dry lake",
+   "drovePastTo": [
+    -362,
+    600
+   ],
+   "repeats": 3,
+   "qualityMoved": true,
+   "fps": {
+    "n": 3,
+    "med": 58.82,
+    "lo": 54.25,
+    "hi": 58.84,
+    "iqr": 2.2950000000000017,
+    "rel": 0.07803468208092491,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 8% - only a change above ~30% would be visible"
+    }
+   },
+   "p50ms": {
+    "n": 3,
+    "med": 16.6,
+    "lo": 16.6,
+    "hi": 16.8,
+    "iqr": 0.10000000000000142,
+    "rel": 0.012048192771084293,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 1% - a change above ~10% would be visible"
+    }
+   },
+   "p95ms": {
+    "n": 3,
+    "med": 20.94,
+    "lo": 19.97,
+    "hi": 38.65,
+    "iqr": 9.340000000000003,
+    "rel": 0.8920725883476599,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 89% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "p99ms": {
+    "n": 3,
+    "med": 38.5,
+    "lo": 23.55,
+    "hi": 66.2,
+    "iqr": 21.325000000000003,
+    "rel": 1.107792207792208,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 111% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "worstMs": {
+    "n": 3,
+    "med": 57.3,
+    "lo": 42.6,
+    "hi": 71.2,
+    "iqr": 14.299999999999997,
+    "rel": 0.4991273996509599,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 50% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsStill": {
+    "n": 3,
+    "med": 380,
+    "lo": 296,
+    "hi": 381,
+    "iqr": 42.5,
+    "rel": 0.2236842105263158,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 22% - treat as indicative only"
+    }
+   },
+   "trisStill": {
+    "n": 3,
+    "med": 500152,
+    "lo": 378093,
+    "hi": 581138,
+    "iqr": 101522.5,
+    "rel": 0.405966586157808,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 41% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsMoving": {
+    "n": 3,
+    "med": 339,
+    "lo": 305,
+    "hi": 401,
+    "iqr": 48,
+    "rel": 0.2831858407079646,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 28% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "trisMoving": {
+    "n": 3,
+    "med": 578146,
+    "lo": 396964,
+    "hi": 624090,
+    "iqr": 113563,
+    "rel": 0.3928523244993479,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 39% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "quality": {
+    "n": 3,
+    "med": 0.7,
+    "lo": 0.6,
+    "hi": 0.9,
+    "iqr": 0.15000000000000013,
+    "rel": 0.42857142857142866,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 43% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "pixels": {
+    "n": 3,
+    "med": 447104,
+    "lo": 328704,
+    "hi": 739584,
+    "iqr": 205440,
+    "rel": 0.9189808187804179,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 92% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "heapMB": {
+    "n": 3,
+    "med": 138.42,
+    "lo": 133.07,
+    "hi": 168.65,
+    "iqr": 17.789999999999992,
+    "rel": 0.25704377980060694,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 26% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "geometries": {
+    "n": 3,
+    "med": 1050,
+    "lo": 321,
+    "hi": 1086,
+    "iqr": 382.5,
+    "rel": 0.7285714285714285,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 73% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "textures": {
+    "n": 3,
+    "med": 280,
+    "lo": 89,
+    "hi": 292,
+    "iqr": 101.5,
+    "rel": 0.725,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 73% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "cars": {
+    "n": 3,
+    "med": 50,
+    "lo": 44,
+    "hi": 61,
+    "iqr": 8.5,
+    "rel": 0.34,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 34% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "cops": {
+    "n": 3,
+    "med": 0,
+    "lo": 0,
+    "hi": 0,
+    "iqr": 0,
+    "rel": null,
+    "verdict": {
+     "grade": "none",
+     "note": "no spread"
+    }
+   },
+   "cpuMs": {
+    "n": 3,
+    "med": 1.7,
+    "lo": 1.2,
+    "hi": 1.7,
+    "iqr": 0.25,
+    "rel": 0.29411764705882354,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 29% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   }
+  },
+  "highway": {
+   "what": "high-speed driving - the expressway, chunk (4,0)",
+   "at": [
+    216,
+    24
+   ],
+   "zone": "The Heights",
+   "zoneAfterDriving": "The Heights",
+   "drovePastTo": [
+    215,
+    208
+   ],
+   "repeats": 3,
+   "qualityMoved": true,
+   "fps": {
+    "n": 3,
+    "med": 57.33,
+    "lo": 55.77,
+    "hi": 58.99,
+    "iqr": 1.6099999999999994,
+    "rel": 0.05616605616605615,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 6% - only a change above ~30% would be visible"
+    }
+   },
+   "p50ms": {
+    "n": 3,
+    "med": 16.7,
+    "lo": 16.5,
+    "hi": 16.8,
+    "iqr": 0.14999999999999858,
+    "rel": 0.01796407185628747,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 2% - a change above ~10% would be visible"
+    }
+   },
+   "p95ms": {
+    "n": 3,
+    "med": 26.94,
+    "lo": 21.14,
+    "hi": 35.77,
+    "iqr": 7.315000000000005,
+    "rel": 0.5430586488492948,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 54% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "p99ms": {
+    "n": 3,
+    "med": 37.81,
+    "lo": 29.83,
+    "hi": 43.09,
+    "iqr": 6.630000000000003,
+    "rel": 0.35070087278497764,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 35% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "worstMs": {
+    "n": 3,
+    "med": 60.5,
+    "lo": 52.4,
+    "hi": 100,
+    "iqr": 23.799999999999997,
+    "rel": 0.7867768595041322,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 79% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsStill": {
+    "n": 3,
+    "med": 273,
+    "lo": 260,
+    "hi": 370,
+    "iqr": 55,
+    "rel": 0.40293040293040294,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 40% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "trisStill": {
+    "n": 3,
+    "med": 366440,
+    "lo": 330236,
+    "hi": 497702,
+    "iqr": 83733,
+    "rel": 0.457007968562384,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 46% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsMoving": {
+    "n": 3,
+    "med": 400,
+    "lo": 298,
+    "hi": 413,
+    "iqr": 57.5,
+    "rel": 0.2875,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 29% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "trisMoving": {
+    "n": 3,
+    "med": 531774,
+    "lo": 369746,
+    "hi": 533256,
+    "iqr": 81755,
+    "rel": 0.30748024536739293,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 31% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "quality": {
+    "n": 3,
+    "med": 0.7,
+    "lo": 0.6,
+    "hi": 0.8,
+    "iqr": 0.10000000000000009,
+    "rel": 0.2857142857142858,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 29% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "pixels": {
+    "n": 3,
+    "med": 447104,
+    "lo": 328704,
+    "hi": 583680,
+    "iqr": 127488,
+    "rel": 0.5702834239908389,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 57% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "heapMB": {
+    "n": 3,
+    "med": 197.81,
+    "lo": 148.01,
+    "hi": 204.73,
+    "iqr": 28.359999999999985,
+    "rel": 0.28673980081896766,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 29% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "geometries": {
+    "n": 3,
+    "med": 423,
+    "lo": 409,
+    "hi": 1092,
+    "iqr": 341.5,
+    "rel": 1.6146572104018913,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 161% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "textures": {
+    "n": 3,
+    "med": 135,
+    "lo": 99,
+    "hi": 309,
+    "iqr": 105,
+    "rel": 1.5555555555555556,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 156% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "cars": {
+    "n": 3,
+    "med": 37,
+    "lo": 34,
+    "hi": 38,
+    "iqr": 2,
+    "rel": 0.10810810810810811,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 11% - only a change above ~30% would be visible"
+    }
+   },
+   "cops": {
+    "n": 3,
+    "med": 0,
+    "lo": 0,
+    "hi": 0,
+    "iqr": 0,
+    "rel": null,
+    "verdict": {
+     "grade": "none",
+     "note": "no spread"
+    }
+   },
+   "cpuMs": {
+    "n": 3,
+    "med": 1.4,
+    "lo": 1.2,
+    "hi": 1.6,
+    "iqr": 0.20000000000000018,
+    "rel": 0.2857142857142858,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 29% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   }
+  },
+  "traffic": {
+   "what": "dense traffic - Downtown with traffic density at maximum",
+   "at": [
+    648,
+    408
+   ],
+   "zone": "Downtown",
+   "zoneAfterDriving": "Freight yards",
+   "drovePastTo": [
+    649,
+    440
+   ],
+   "repeats": 3,
+   "qualityMoved": true,
+   "fps": {
+    "n": 3,
+    "med": 58.98,
+    "lo": 58.58,
+    "hi": 59.6,
+    "iqr": 0.509999999999998,
+    "rel": 0.017293997965412058,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 2% - a change above ~10% would be visible"
+    }
+   },
+   "p50ms": {
+    "n": 3,
+    "med": 16.6,
+    "lo": 16.5,
+    "hi": 16.6,
+    "iqr": 0.05000000000000071,
+    "rel": 0.006024096385542254,
+    "verdict": {
+     "grade": "exact",
+     "note": "repeats to within 1% - a 2% change would be visible"
+    }
+   },
+   "p95ms": {
+    "n": 3,
+    "med": 20.23,
+    "lo": 19.5,
+    "hi": 20.24,
+    "iqr": 0.36999999999999744,
+    "rel": 0.03657933761739982,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 4% - a change above ~10% would be visible"
+    }
+   },
+   "p99ms": {
+    "n": 3,
+    "med": 29.24,
+    "lo": 25.22,
+    "hi": 32.83,
+    "iqr": 3.8049999999999997,
+    "rel": 0.2602599179206566,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 26% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "worstMs": {
+    "n": 3,
+    "med": 56.8,
+    "lo": 31.1,
+    "hi": 64.6,
+    "iqr": 16.749999999999993,
+    "rel": 0.5897887323943661,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 59% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsStill": {
+    "n": 3,
+    "med": 473,
+    "lo": 449,
+    "hi": 484,
+    "iqr": 17.5,
+    "rel": 0.07399577167019028,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 7% - only a change above ~30% would be visible"
+    }
+   },
+   "trisStill": {
+    "n": 3,
+    "med": 562399,
+    "lo": 497792,
+    "hi": 567774,
+    "iqr": 34991,
+    "rel": 0.12443478740182681,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 12% - only a change above ~30% would be visible"
+    }
+   },
+   "callsMoving": {
+    "n": 3,
+    "med": 469,
+    "lo": 457,
+    "hi": 471,
+    "iqr": 7,
+    "rel": 0.029850746268656716,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 3% - a change above ~10% would be visible"
+    }
+   },
+   "trisMoving": {
+    "n": 3,
+    "med": 573994,
+    "lo": 525134,
+    "hi": 576458,
+    "iqr": 25662,
+    "rel": 0.0894155688038551,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 9% - only a change above ~30% would be visible"
+    }
+   },
+   "quality": {
+    "n": 3,
+    "med": 0.8,
+    "lo": 0.7,
+    "hi": 0.9,
+    "iqr": 0.10000000000000009,
+    "rel": 0.25000000000000006,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 25% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "pixels": {
+    "n": 3,
+    "med": 583680,
+    "lo": 447104,
+    "hi": 739584,
+    "iqr": 146240,
+    "rel": 0.5010964912280702,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 50% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "heapMB": {
+    "n": 3,
+    "med": 224.58,
+    "lo": 206.94,
+    "hi": 228.71,
+    "iqr": 10.88500000000002,
+    "rel": 0.09693650369578773,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 10% - only a change above ~30% would be visible"
+    }
+   },
+   "geometries": {
+    "n": 3,
+    "med": 661,
+    "lo": 416,
+    "hi": 708,
+    "iqr": 146,
+    "rel": 0.44175491679273826,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 44% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "textures": {
+    "n": 3,
+    "med": 162,
+    "lo": 77,
+    "hi": 202,
+    "iqr": 62.5,
+    "rel": 0.7716049382716049,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 77% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "cars": {
+    "n": 3,
+    "med": 70,
+    "lo": 67,
+    "hi": 71,
+    "iqr": 2,
+    "rel": 0.05714285714285714,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 6% - only a change above ~30% would be visible"
+    }
+   },
+   "cops": {
+    "n": 3,
+    "med": 0,
+    "lo": 0,
+    "hi": 0,
+    "iqr": 0,
+    "rel": null,
+    "verdict": {
+     "grade": "none",
+     "note": "no spread"
+    }
+   },
+   "cpuMs": {
+    "n": 3,
+    "med": 1.4,
+    "lo": 1.3,
+    "hi": 1.6,
+    "iqr": 0.1499999999999999,
+    "rel": 0.21428571428571433,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 21% - treat as indicative only"
+    }
+   }
+  },
+  "junction": {
+   "what": "a complex intersection - the signalled junction at chunk (3,5)",
+   "at": [
+    168,
+    264
+   ],
+   "zone": "Orchards",
+   "zoneAfterDriving": "Orchards",
+   "drovePastTo": [
+    167,
+    298
+   ],
+   "repeats": 3,
+   "qualityMoved": true,
+   "fps": {
+    "n": 3,
+    "med": 56.93,
+    "lo": 56.68,
+    "hi": 59.19,
+    "iqr": 1.2550000000000026,
+    "rel": 0.04408923239065515,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 4% - a change above ~10% would be visible"
+    }
+   },
+   "p50ms": {
+    "n": 3,
+    "med": 16.4,
+    "lo": 16.3,
+    "hi": 16.7,
+    "iqr": 0.19999999999999574,
+    "rel": 0.02439024390243894,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 2% - a change above ~10% would be visible"
+    }
+   },
+   "p95ms": {
+    "n": 3,
+    "med": 27.85,
+    "lo": 21.3,
+    "hi": 31,
+    "iqr": 4.849999999999998,
+    "rel": 0.348294434470377,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 35% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "p99ms": {
+    "n": 3,
+    "med": 42.46,
+    "lo": 29.08,
+    "hi": 44.58,
+    "iqr": 7.75,
+    "rel": 0.365049458313707,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 37% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "worstMs": {
+    "n": 3,
+    "med": 56.1,
+    "lo": 30.8,
+    "hi": 68.8,
+    "iqr": 19,
+    "rel": 0.6773618538324421,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 68% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsStill": {
+    "n": 3,
+    "med": 386,
+    "lo": 289,
+    "hi": 404,
+    "iqr": 57.5,
+    "rel": 0.2979274611398964,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 30% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "trisStill": {
+    "n": 3,
+    "med": 699970,
+    "lo": 471596,
+    "hi": 705714,
+    "iqr": 117059,
+    "rel": 0.33446862008371786,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 33% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsMoving": {
+    "n": 3,
+    "med": 399,
+    "lo": 395,
+    "hi": 420,
+    "iqr": 12.5,
+    "rel": 0.06265664160401002,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 6% - only a change above ~30% would be visible"
+    }
+   },
+   "trisMoving": {
+    "n": 3,
+    "med": 639302,
+    "lo": 611939,
+    "hi": 681746,
+    "iqr": 34903.5,
+    "rel": 0.10919252559823057,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 11% - only a change above ~30% would be visible"
+    }
+   },
+   "quality": {
+    "n": 3,
+    "med": 0.8,
+    "lo": 0.7,
+    "hi": 1,
+    "iqr": 0.15000000000000002,
+    "rel": 0.37500000000000006,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 38% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "pixels": {
+    "n": 3,
+    "med": 583680,
+    "lo": 447104,
+    "hi": 912640,
+    "iqr": 232768,
+    "rel": 0.7975877192982456,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 80% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "heapMB": {
+    "n": 3,
+    "med": 186.84,
+    "lo": 173.96,
+    "hi": 269.47,
+    "iqr": 47.755000000000024,
+    "rel": 0.5111860415328624,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 51% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "geometries": {
+    "n": 3,
+    "med": 699,
+    "lo": 377,
+    "hi": 723,
+    "iqr": 173,
+    "rel": 0.4949928469241774,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 49% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "textures": {
+    "n": 3,
+    "med": 182,
+    "lo": 128,
+    "hi": 221,
+    "iqr": 46.5,
+    "rel": 0.510989010989011,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 51% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "cars": {
+    "n": 3,
+    "med": 49,
+    "lo": 45,
+    "hi": 53,
+    "iqr": 4,
+    "rel": 0.16326530612244897,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 16% - treat as indicative only"
+    }
+   },
+   "cops": {
+    "n": 3,
+    "med": 0,
+    "lo": 0,
+    "hi": 0,
+    "iqr": 0,
+    "rel": null,
+    "verdict": {
+     "grade": "none",
+     "note": "no spread"
+    }
+   },
+   "cpuMs": {
+    "n": 3,
+    "med": 1.6,
+    "lo": 1.3,
+    "hi": 1.7,
+    "iqr": 0.19999999999999973,
+    "rel": 0.24999999999999994,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 25% - treat as indicative only"
+    }
+   }
+  },
+  "pursuit": {
+   "what": "a police pursuit - Downtown, wanted level 5",
+   "at": [
+    648,
+    408
+   ],
+   "zone": "Downtown",
+   "zoneAfterDriving": "Freight yards",
+   "drovePastTo": [
+    658,
+    492
+   ],
+   "repeats": 3,
+   "qualityMoved": false,
+   "fps": {
+    "n": 3,
+    "med": 56.3,
+    "lo": 34.77,
+    "hi": 59.33,
+    "iqr": 12.280000000000001,
+    "rel": 0.436234458259325,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 44% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "p50ms": {
+    "n": 3,
+    "med": 16.75,
+    "lo": 16.5,
+    "hi": 21,
+    "iqr": 2.25,
+    "rel": 0.26865671641791045,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 27% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "p95ms": {
+    "n": 3,
+    "med": 26.93,
+    "lo": 20.1,
+    "hi": 67.1,
+    "iqr": 23.5,
+    "rel": 1.7452655031563309,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 175% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "p99ms": {
+    "n": 3,
+    "med": 40.58,
+    "lo": 26.66,
+    "hi": 97.16,
+    "iqr": 35.25000000000001,
+    "rel": 1.7373090192212914,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 174% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "worstMs": {
+    "n": 3,
+    "med": 91.1,
+    "lo": 49.8,
+    "hi": 116,
+    "iqr": 33.10000000000001,
+    "rel": 0.7266739846322723,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 73% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsStill": {
+    "n": 3,
+    "med": 409,
+    "lo": 343,
+    "hi": 441,
+    "iqr": 49,
+    "rel": 0.2396088019559902,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 24% - treat as indicative only"
+    }
+   },
+   "trisStill": {
+    "n": 3,
+    "med": 533123,
+    "lo": 473940,
+    "hi": 545584,
+    "iqr": 35822,
+    "rel": 0.13438549828088453,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 13% - only a change above ~30% would be visible"
+    }
+   },
+   "callsMoving": {
+    "n": 3,
+    "med": 462,
+    "lo": 303,
+    "hi": 491,
+    "iqr": 94,
+    "rel": 0.4069264069264069,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 41% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "trisMoving": {
+    "n": 3,
+    "med": 497408,
+    "lo": 454002,
+    "hi": 508096,
+    "iqr": 27047,
+    "rel": 0.10875176917138446,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 11% - only a change above ~30% would be visible"
+    }
+   },
+   "quality": {
+    "n": 3,
+    "med": 0.8,
+    "lo": 0.7,
+    "hi": 1,
+    "iqr": 0.15000000000000002,
+    "rel": 0.37500000000000006,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 38% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "pixels": {
+    "n": 3,
+    "med": 583680,
+    "lo": 447104,
+    "hi": 912640,
+    "iqr": 232768,
+    "rel": 0.7975877192982456,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 80% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "heapMB": {
+    "n": 3,
+    "med": 204.69,
+    "lo": 175.67,
+    "hi": 227.9,
+    "iqr": 26.11500000000001,
+    "rel": 0.2551663491132934,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 26% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "geometries": {
+    "n": 3,
+    "med": 805,
+    "lo": 750,
+    "hi": 861,
+    "iqr": 55.5,
+    "rel": 0.13788819875776398,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 14% - only a change above ~30% would be visible"
+    }
+   },
+   "textures": {
+    "n": 3,
+    "med": 208,
+    "lo": 191,
+    "hi": 232,
+    "iqr": 20.5,
+    "rel": 0.1971153846153846,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 20% - treat as indicative only"
+    }
+   },
+   "cars": {
+    "n": 3,
+    "med": 66,
+    "lo": 57,
+    "hi": 67,
+    "iqr": 5,
+    "rel": 0.15151515151515152,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 15% - treat as indicative only"
+    }
+   },
+   "cops": {
+    "n": 3,
+    "med": 6,
+    "lo": 0,
+    "hi": 6,
+    "iqr": 3,
+    "rel": 1,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 100% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "cpuMs": {
+    "n": 3,
+    "med": 1.7,
+    "lo": 1.6,
+    "hi": 1.8,
+    "iqr": 0.10000000000000009,
+    "rel": 0.11764705882352938,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 12% - only a change above ~30% would be visible"
+    }
+   }
+  },
+  "noise": {
+   "what": "THE INSTRUMENT MEASURING ITSELF - cruise again, unchanged",
+   "at": [
+    -360,
+    600
+   ],
+   "zone": "Dry lake",
+   "zoneAfterDriving": "Dry lake",
+   "drovePastTo": [
+    -323,
+    680
+   ],
+   "repeats": 3,
+   "qualityMoved": true,
+   "fps": {
+    "n": 3,
+    "med": 59.29,
+    "lo": 57.81,
+    "hi": 59.71,
+    "iqr": 0.9500000000000028,
+    "rel": 0.032045876201720336,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 3% - a change above ~10% would be visible"
+    }
+   },
+   "p50ms": {
+    "n": 3,
+    "med": 16.5,
+    "lo": 16.5,
+    "hi": 16.6,
+    "iqr": 0.05000000000000071,
+    "rel": 0.0060606060606061465,
+    "verdict": {
+     "grade": "exact",
+     "note": "repeats to within 1% - a 2% change would be visible"
+    }
+   },
+   "p95ms": {
+    "n": 3,
+    "med": 21.07,
+    "lo": 20.52,
+    "hi": 24.5,
+    "iqr": 1.9899999999999984,
+    "rel": 0.18889416231608924,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 19% - treat as indicative only"
+    }
+   },
+   "p99ms": {
+    "n": 3,
+    "med": 32.28,
+    "lo": 24.62,
+    "hi": 44.32,
+    "iqr": 9.849999999999994,
+    "rel": 0.6102850061957868,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 61% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "worstMs": {
+    "n": 3,
+    "med": 39.5,
+    "lo": 28,
+    "hi": 89.2,
+    "iqr": 30.599999999999994,
+    "rel": 1.549367088607595,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 155% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsStill": {
+    "n": 3,
+    "med": 267,
+    "lo": 257,
+    "hi": 404,
+    "iqr": 73.5,
+    "rel": 0.550561797752809,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 55% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "trisStill": {
+    "n": 3,
+    "med": 368294,
+    "lo": 351859,
+    "hi": 512345,
+    "iqr": 80243,
+    "rel": 0.4357551304121164,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 44% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "callsMoving": {
+    "n": 3,
+    "med": 311,
+    "lo": 291,
+    "hi": 414,
+    "iqr": 61.5,
+    "rel": 0.3954983922829582,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 40% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "trisMoving": {
+    "n": 3,
+    "med": 583584,
+    "lo": 382392,
+    "hi": 614356,
+    "iqr": 115982,
+    "rel": 0.3974817678346219,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 40% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "quality": {
+    "n": 3,
+    "med": 0.7,
+    "lo": 0.6,
+    "hi": 0.8,
+    "iqr": 0.10000000000000009,
+    "rel": 0.2857142857142858,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 29% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "pixels": {
+    "n": 3,
+    "med": 447104,
+    "lo": 328704,
+    "hi": 583680,
+    "iqr": 127488,
+    "rel": 0.5702834239908389,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 57% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "heapMB": {
+    "n": 3,
+    "med": 185.97,
+    "lo": 175.37,
+    "hi": 196.73,
+    "iqr": 10.679999999999978,
+    "rel": 0.11485723503790926,
+    "verdict": {
+     "grade": "soft",
+     "note": "spread 11% - only a change above ~30% would be visible"
+    }
+   },
+   "geometries": {
+    "n": 3,
+    "med": 927,
+    "lo": 900,
+    "hi": 1049,
+    "iqr": 74.5,
+    "rel": 0.16073354908306364,
+    "verdict": {
+     "grade": "weak",
+     "note": "spread 16% - treat as indicative only"
+    }
+   },
+   "textures": {
+    "n": 3,
+    "med": 267,
+    "lo": 258,
+    "hi": 267,
+    "iqr": 4.5,
+    "rel": 0.033707865168539325,
+    "verdict": {
+     "grade": "firm",
+     "note": "repeats to within 3% - a change above ~10% would be visible"
+    }
+   },
+   "cars": {
+    "n": 3,
+    "med": 51,
+    "lo": 43,
+    "hi": 67,
+    "iqr": 12,
+    "rel": 0.47058823529411764,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 47% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   },
+   "cops": {
+    "n": 3,
+    "med": 0,
+    "lo": 0,
+    "hi": 0,
+    "iqr": 0,
+    "rel": null,
+    "verdict": {
+     "grade": "none",
+     "note": "no spread"
+    }
+   },
+   "cpuMs": {
+    "n": 3,
+    "med": 1.5,
+    "lo": 1.2,
+    "hi": 1.7,
+    "iqr": 0.25,
+    "rel": 0.3333333333333333,
+    "verdict": {
+     "grade": "UNUSABLE",
+     "note": "spread 33% across repeats - this machine cannot measure this right now; the median below is a number, not a measurement"
+    }
+   }
+  }
+ },
+ "selfTest": {
+  "note": "cruise and noise are the SAME scenario measured twice in the same browser. The gap between them is this harness measuring itself: a later change smaller than this gap is not something this tool can see on this machine.",
+  "fpsGapPct": 0.8,
+  "p95GapPct": 0.62,
+  "callsGapPct": 34.93,
+  "trisGapPct": 30.37
+ }
+}

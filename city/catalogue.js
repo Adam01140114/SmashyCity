@@ -47,12 +47,20 @@ export const CATEGORIES=[
    'hazardrail','mesh','wirefence','ironfence','candyfence','sandfence','fieldfence','snowpole',
    'drystone','wall','col','hitch','guard','vent','scraps','glass','solar','ramp','deck','mooring','vista','viewer',
    'directory','guideStone','trailPost','pump','premiumPump','pricesign','helipad','target','grave',
-   'bench','bollard','jumpPost','startline','strip','railtrack','tideSign','trailSign','windflag','scope','fishStand']},
+   'bench','bollard','jumpPost','startline','strip','railtrack','tideSign','trailSign','windflag','scope','fishStand',
+   // The kerb line (city/curb.js): the gutter channel, kerb face, kerb top and edge course that
+   // follow a road's longitudinal grade and cross slope, and the retaining wall at the back of a
+   // verge where the land behind stands clear of it. FURNITURE OF A STREET, not a building, and
+   // this is not a filing preference - tools/scale.mjs measures everything in `buildings` against
+   // the player and fails anything over 8 m across that is under two players tall, which a 19.6 m
+   // run of kerb 1 m high and a 17.2 m retaining wall are and always will be. They sat in
+   // `buildings` and the only thing hiding it was an earlier failure in the same check.
+   'kerbRun','vergeBank']},
 
  {id:'buildings',name:'Buildings and structures',rank:5,
   why:'The skyline, and what you crash into. Robert: "some buildings for example are just like miniuture compared ot the player."',
   types:['house','gable','tudor','cabin','farmhouse','lodge','hut','shop','mart','northShop','ridgeCafe',
-   'office','skyscraper','depot','barracks','hangar','terminal','atctower','barn','roadbarn','saloon',
+   'office','skyscraper','depot','barracks','hangar','terminal','atctower','fueltank','barn','roadbarn','saloon',
    'firehall','policehq','hospital','garage','terrace','haunted','ginger','keep','ruin','playset',
    'watchtower','firetower','watertower','tower','turret','silo','windmill','well','obelisk','column','arch',
    'minipyramid','roofdoor','troof','span','pier','railPier','dock','footbridge','crane','scaffold','girders',
@@ -65,7 +73,7 @@ export const CATEGORIES=[
    // sweeps agree - 9,211 chunks and 6,561 chunks, no parkade in either. The model is kept (and was
    // renovated) so whoever wires it up gets a finished one, but a page of what is in the game should
    // not show a building the game never builds.
-   'adit','beacon','beaconHouse','diner','headframe','icehut','kiln','landing','mast','millWheel','palace','receiver','ridgeHouse','skyarch','staithe','suspension','villa','windpump','oreRail']},
+   'adit','beacon','beaconHouse','diner','headframe','icehut','kiln','landing','lock','mast','millWheel','palace','receiver','ridgeHouse','skyarch','staithe','suspension','villa','weir','windpump','oreRail']},
 
  {id:'interiors',name:'Inside buildings',rank:6,
   why:'Robert: "the staitrs are fake and the elevator is fake... these building dont even have real doors." Every one of these is a room you can walk into.',

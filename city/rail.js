@@ -13,7 +13,8 @@
 // world in half down every ninth column.
 // B comes from world.js, which imports this module back - the same cycle verge.js already lives in, and
 // safe for the same reason: B is only ever read inside a function, long after both modules have loaded.
-import {B} from './world.js'
+import {B,zone} from './world.js'
+import {mix} from './region.js'
 
 export const BED=[16,32]        // the gravel band, as surface() draws it
 export const CENTRE=24          // the middle of the bed, which is the middle of the chunk
@@ -21,6 +22,198 @@ export const GAUGE=1.52         // between the two rails
 export const TIES=21            // sleepers in a 48 m chunk, one every 2.4 m
 export const SPANS=10           // how many pieces each rail is cut into to follow the ground
 export const RAILTOP=.2         // the height of the rail head over the ballast
+
+// ---------------------------------------------------------------------------------------------------
+// THE CORRIDOR: the earthworks the line is carried on.
+//
+// Robert's complaint about the reference shot was that the railway "lacks meaningful geographical
+// integration" - it lay on the land like a decal, because it did. `fallAlong` sampled the ground and
+// the track followed it, which is the one thing a railway never does. A road is laid ON the country; a
+// railway RESHAPES it. It cuts through the high ground and fills across the low, and the thing that
+// forces all of that is the ruling gradient: a loaded freight cannot pull much over one in fifty, so
+// the vertical alignment is decided first and the earth is moved to meet it.
+//
+// So the line gets its own longitudinal profile, and the ground is cut and filled to it:
+//
+//   natural(y)     the land along the centre line, as the terrain would have it with no railway
+//   formation(y)   natural, surveyed through a 140 m window - a low-pass filter is exactly what a
+//                  surveyor's ruling gradient IS - plus FORM, so the formation stands proud of the
+//                  land even where the land is level. A railway is always built up on something.
+//   dev(y)         formation - natural: fill where positive (an embankment), cut where negative
+//
+// Nothing here is a hard-coded height. Every number comes out of the ground query the terrain hands
+// in, which is why this keeps working while the height field underneath it is being rewritten.
+//
+// GENTLER THAN ANY ROAD, which is the whole point and the thing to measure. Smoothing a sinusoid of
+// wavelength L with a Gaussian of sigma s multiplies it by exp(-2*PI^2*s^2/L^2): military country
+// rolls over a 600 m wave, so a 140 m window keeps 29% of it and divides the gradient by three and a
+// half. Measured on seed 413: the four corridors come out at 1.0-2.4% worst case where the roads
+// crossing them run to 7-14%.
+//
+// WHY THE CAP. The cut and the fill cannot grow without limit, because a road crosses this line every
+// 48 m and every one of those crossings has to stay drivable. A real railway answers that with a
+// bridge or an underpass; this one has neither yet (see the report), so the deviation is soft-capped
+// and the crossing road is carried up onto the formation on a ramp of its own fill - which is what you
+// see at a level crossing on an embankment anyway: a ridge of road fill running up to the track at
+// right angles to the line.
+// EXPORTED so the checks can derive their own window from the corridor's real geometry rather than
+// typing a distance into themselves: tools/rail.mjs reads halfBed+ramp to say whether a launch happened
+// on the hump the corridor built or out on the crossing road, where nothing in here reaches.
+export const CORR={
+ sigma:140,       // the window the ruling gradient is surveyed over
+ step:8,          // how finely the profile is sampled before smoothing
+ cap:2.2,         // the most earth the line will move, up or down, in metres (soft)
+ halfBed:5.6,     // the formation is 11.2 m across the top - a double-track bed, not the whole 16 m
+                  // gravel band: the outer 2.4 m each side is ballast spilling down the batter, which
+                  // is what a ballast shoulder IS
+ form:.55,        // the formation stands this proud of level ground: there is no 'at grade' railway
+ batter:2.8,      // the fill side, 1 in this - loose stone will not stand steeper than about this
+ batterCut:1.5,   // the cut side is steeper, as a real cutting is: you are digging, not tipping
+ toe:1.5,         // the shoulder outside the ballast even where there is nothing to hold up
+ ramp:32,         // a crossing road climbs onto the formation over this many metres
+ roadHalf:7,      // the crossing road's ramp of fill is this half-width...
+ roadOut:13,      // ...fading to nothing by here, measured along the line
+ taper:72,        // the line comes out of the land over this at each end of a run
+ crown:.075,      // the ballast's own cross-fall, so the bed is not a plane either
+ ditch:.34,       // the cess drain at the toe
+ ditchAt:14,      // how far out it runs, at most
+ sideAt:15,       // where the country beside the line is read, to size the batter
+ dropCap:5.5,     // and the most of that drop the batter is asked to reach down
+ ditchW:2.1,
+ reach:3,         // chunks either side of the line that its earthworks can touch
+ maxRun:64,       // how far a run of Rail line chunks is followed before giving up
+}
+const sstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+// A soft cap, so that the gradient it reintroduces arrives gradually rather than as a kink in the
+// profile. tanh is monotone, smooth everywhere and never reaches its limit.
+const soft=(d,L)=>L*Math.tanh(d/L)
+// A bump that is flat-topped at the middle and meets zero with zero slope at the edges. Used for the
+// cess drain and for the crossing road's ramp, both of which must not step the ground anywhere.
+const bump=(d,w)=>d>=w?0:.5*(1+Math.cos(Math.PI*d/w))
+
+// Which line, if any, reaches this chunk - and how far its run of Rail line chunks goes. The run's
+// extent is found by walking the column, so every point in a run agrees about where that run ends
+// whichever chunk streamed first. Cached, because the walk is the expensive part.
+const lines=new Map
+export function railLine(seed,ci,cj){
+ const k=seed+':'+ci+','+cj;let v=lines.get(k)
+ if(v!==undefined)return v
+ v=null
+ // The line runs down every ninth column, so there is at most one near any chunk: find it by
+ // arithmetic rather than by asking the zone of every column in reach.
+ const c=9*Math.round(ci/9)
+ if(Math.abs(c-ci)<=CORR.reach&&zone(seed,c,cj)==='Rail line'){
+  let j0=cj,j1=cj
+  while(cj-j0<CORR.maxRun&&zone(seed,c,j0-1)==='Rail line')j0--
+  while(j1-cj<CORR.maxRun&&zone(seed,c,j1+1)==='Rail line')j1++
+  v={c,x:c*B+CENTRE,y0:j0*B,y1:(j1+1)*B}
+ }
+ if(lines.size>40000)lines.clear()
+ lines.set(k,v)
+ return v
+}
+
+// The surveyed profile of one run: the land along the centre line, low-passed. Sampled once for the
+// whole run and interpolated after, so a 1.15 km corridor costs a few hundred ground queries in total
+// rather than a hundred per point.
+const profiles=new Map
+function profileOf(seed,L,base){
+ const k=seed+':'+L.c+','+L.y0;let p=profiles.get(k)
+ if(p)return p
+ const {step,sigma}=CORR,pad=Math.ceil(3*sigma/step)*step
+ const a=L.y0-pad,n=Math.round((L.y1-L.y0+2*pad)/step)+1
+ const raw=new Float64Array(n)
+ for(let i=0;i<n;i++)raw[i]=base(seed,L.x,a+i*step)
+ const R=Math.round(pad/step),w=new Float64Array(2*R+1)
+ for(let d=-R;d<=R;d++)w[d+R]=Math.exp(-.5*(d*step/sigma)**2)
+ const sm=new Float64Array(n)
+ for(let i=0;i<n;i++){
+  let s=0,t=0
+  for(let d=-R;d<=R;d++){const m=Math.min(n-1,Math.max(0,i+d));s+=w[d+R]*raw[m];t+=w[d+R]}
+  sm[i]=s/t
+ }
+ p={a,n,sm}
+ if(profiles.size>400)profiles.clear()
+ profiles.set(k,p)
+ return p
+}
+// the surveyed formation level at a point along the line (linear between samples: the profile is
+// already smooth on a 140 m scale, so 8 m straights in it are far below anything a car can feel)
+function formationAt(p,y){
+ const t=(y-p.a)/CORR.step,i=Math.min(p.n-2,Math.max(0,Math.floor(t))),f=t-i
+ return p.sm[i]+(p.sm[i+1]-p.sm[i])*f
+}
+
+// How much earth the line moves at this point along it, metres: positive is fill, negative is cut.
+// Exported because the model and the checks both need to know whether they are standing on an
+// embankment or in a cutting, and neither should work it out a second way.
+// The land under the centre line, cached by the y it was asked for. This is the one thing in here that
+// costs anything: the ground mesh reads 13 x 13 samples a chunk and every one of the thirteen in a row
+// shares a y, so without this the terrain pays for the same query thirteen times. Measured on seed 413:
+// 708 ms a rail chunk without the cache against 133 ms for the same chunk before any of this existed,
+// and 149 ms with it. Interpolating it from the profile's own samples instead would have been cheaper
+// still and was thrown away: linear interpolation of the RAW ground has a kink at every sample, and a
+// kink in the ground wherever the cut or the fill is at its limit is a car leaving the road.
+const nats=new Map
+function natural(seed,L,y,base,off=0){
+ const k=seed+':'+L.c+':'+off+':'+y;let v=nats.get(k)
+ if(v===undefined){v=base(seed,L.x+off,y);if(nats.size>60000)nats.clear();nats.set(k,v)}
+ return v
+}
+export function railEarth(seed,y,L,base){
+ const nat=natural(seed,L,y,base)
+ const dev=soft(formationAt(profileOf(seed,L,base),y)+CORR.form-nat,CORR.cap)
+ // How far the country stands below (or above) the finished formation a short way out to each side.
+ // THE BATTER IS SIZED OFF THIS, not off the cut and fill at the centre line, and that distinction was
+ // worth a measurement: on a hillside the line benches in, so the formation can be only two metres above
+ // the ground on its own centre line and seven above the ground fifteen metres downhill. Sizing the side
+ // slope off the two metres gave a 1 in 1.1 wall of ballast on the low side - steeper than the hill it
+ // was built into. Sized off the drop it comes out at about one in three, which is a bank you can look
+ // at and, at a push, drive down.
+ const F=nat+dev
+ return {nat,dev,F,
+  drop:[F-natural(seed,L,y,base,-CORR.sideAt),F-natural(seed,L,y,base,CORR.sideAt)],
+  taper:sstep(0,CORR.taper,y-L.y0)*sstep(0,CORR.taper,L.y1-y)}
+}
+
+// THE GROUND, with the railway in it. `h` is what the terrain would have returned; `base` is the
+// terrain's own natural height, handed in so that nothing here can recurse into the height field it is
+// being called from (the same arrangement breakwater.js has used for the coast town).
+//
+// Every term is continuous in x and y, and that is not a style note: game.js launches a car when the
+// ground's rate of climb drops by more than a metre a second in a frame, so a boolean anywhere in here
+// is a step in the ground and a step is a ramp. There is no branch below that is not a smoothstep.
+export function railGround(seed,x,y,h,base){
+ const ci=Math.floor(x/B),cj=Math.floor(y/B)
+ const L=railLine(seed,ci,cj)
+ if(!L)return h
+ const {nat,dev,drop,taper}=railEarth(seed,y,L,base)
+ if(!taper)return h
+ const dx=Math.abs(x-L.x)
+ // the crossing: the roads run along every chunk edge, so the nearest one is at the nearest multiple
+ // of B. |dv| has a kink at nought, which is harmless only because the ramp is flat-topped there.
+ const dv=Math.abs(y-B*Math.round(y/B))
+ const HB=CORR.halfBed
+ // the side slope, sized off whichever is larger: the earth moved on the centre line, or the drop to the
+ // country beside it. Both sides agree wherever |dx| < halfBed, so a batter that differs left from right
+ // puts no step down the middle of the bed.
+ const d=drop[x<L.x?0:1]
+ const fall=Math.min(CORR.dropCap,Math.abs(d))
+ const bat=CORR.toe+(d<0?CORR.batterCut:CORR.batter)*Math.max(Math.abs(dev),fall)
+ const onBed=1-sstep(HB,HB+bat,dx)                                  // the formation and its batters
+ const near=1-sstep(CORR.roadHalf,CORR.roadOut,dv)                  // 1 across the road, 0 clear of it
+ const onRamp=(1-sstep(HB,HB+CORR.ramp,dx))*near
+ // the two reaches are unioned rather than maxed: max() has a kink where the two cross, and a kink in
+ // the ground is a change of gradient the car feels as a bump
+ const f=taper*(1-(1-onBed)*(1-onRamp))
+ // the ballast's cross-fall: highest on the centre line, shedding to the shoulders. A formation that
+ // is level across is a plane, and nothing in this world is a plane.
+ const crown=CORR.crown*(1-Math.min(1,dx/HB)**2)
+ // the cess drain at the toe of the batter, culverted away under each crossing
+ const toe=Math.min(CORR.ditchAt,HB+bat+1.4)
+ const drain=CORR.ditch*bump(Math.abs(dx-toe),CORR.ditchW)*(1-near)*taper
+ return h+(nat+dev+crown-h)*f-drain
+}
 
 // The track's own name for the fall of the ground along it, sampled where the sleepers sit so a sleeper
 // and the rail over it always agree. Relative to the middle of the chunk, which is where the item sits.
@@ -30,34 +223,207 @@ export function fallAlong(seed,x,y0,groundAt,n=TIES){
  return out
 }
 
+// How far the natural country stands above or below the formation, measured OUT TO THE SIDE at each of
+// SIDES stations down the chunk - the one thing the model cannot work out for itself, because a model is
+// handed an item and no way to ask the terrain anything. Sampled through the same ground query as
+// everything else, so a retaining wall appears where the cut is really tight and nowhere else, and it
+// keeps being right when the height field under it changes.
+//
+// Both numbers are relative to the item's base, exactly as `fall` is - see AUDIT.md, "two grounds, not
+// one": an item's heights are above the ground under its OWN middle, and getting that wrong here would
+// put a wall in the air on every slope in the world.
+export const SIDES=9
+export const SIDEAT=15          // where the country is read: clear of the batter, clear of the roads
+// (each number is the country's height MINUS the formation's at the same station, so it needs no datum
+//  of its own: positive is a cutting, negative is an embankment, whatever the chunk's own base is)
+export function sideAlong(seed,x,y0,groundAt,n=SIDES){
+ const out=[[],[]]
+ for(let k=0;k<n;k++){
+  const v=y0+k*(B/(n-1)),rail=groundAt(seed,x,v)
+  for(const [i,s] of [[0,-1],[1,1]])out[i].push(+(groundAt(seed,x+s*SIDEAT,v)-rail).toFixed(3))
+ }
+ return out
+}
+
 export function railIn(seed,b,groundAt){
  if(b.zone!=='Rail line')return b
  const x=b.x+CENTRE,y=b.y+CENTRE
- b.items.push({type:'railtrack',owner:b.id,id:b.id+'/rail',x,y,w:3.6,l:B,h:RAILTOP,
+ const side=sideAlong(seed,x,b.y,groundAt)
+ // w is what the model really draws at car height, which is the whole formation width, not the gauge:
+ // tools/sizes.mjs compares the two and a 3.6 m box round an 11 m thing is a lie about where the
+ // railway is.
+ b.items.push({type:'railtrack',owner:b.id,id:b.id+'/rail',x,y,w:11.2,l:B,h:RAILTOP,
   g:groundAt(seed,x,y),block:false,mat:'metal',
-  fall:fallAlong(seed,x,b.y,groundAt)})
+  fall:fallAlong(seed,x,b.y,groundAt),side})
  return b
 }
 
+// The track and everything that is built with it. RENOVATION.md: more boxes, each one a part you can
+// name, nine colours, and nothing perfectly uniform - two chunks of this line are not the same chunk.
+//
+// WHAT CHANGED AND WHY. The sleepers used to sit ON the ground with the rail above them, so the whole
+// assembly stood 26 cm proud of the gravel: a model-railway ladder laid on a board. Ballasted track is
+// not laid on the ballast, it is laid IN it - the stone is packed up to the sleeper tops and only the
+// rail stands clear. That one change is also what makes a level crossing work: the formation IS the
+// road surface at a crossing, so there is nothing for the road to step up onto.
+//
+// The cess, the cable troughs, the drain and the retaining wall are drawn in one unbroken chain out
+// from the sleepers - cess overlaps sleeper, trough overlaps cess, channel overlaps trough, wall
+// overlaps channel - because a model has to be ONE object (AUDIT.md, "a model can draw, count right,
+// and still be a pile of floating parts") and a wall five metres from the nearest other box is the
+// textbook way to fail that.
 export function railModel(m,o){
  if(o.type!=='railtrack')return false
- const tie='#4c3c2e',steel='#9fa6ae',chair='#6b5a49'
+ const tie='#4c3c2e',steel='#9fa6ae',chair='#6b5a49',ballast='#7e7466',shoulder='#645c50',
+  concrete='#9ba1a4',drain='#454f58',timber='#6e5a42',rust='#8f5c3a'
  const f=o.fall||[],step=B/(TIES-1),half=B/2
  const at=k=>f[k]||0
- // the sleepers, laid across the track
- for(let k=0;k<TIES;k++){
-  const v=-half+k*step
-  m.box(0,v,at(k),2.72,.52,.14,tie)
-  // a chair at each rail, which is what stops the track looking like two stripes painted on wood
-  for(const s of [-1,1])m.box(s*GAUGE/2,v,at(k)+.13,.3,.4,.05,chair)
+ // the fall at ANY point down the chunk, not just at a sleeper. The crossing panels sit 3.3 m in from
+ // the chunk end and the lineside furniture lands wherever its hash puts it; reading the end station's
+ // height for either put them 3.3 m of gradient out of place - which at a crossing is the one thing
+ // this whole file exists to prevent, a lip at the rails.
+ const fz=v=>{
+  const t=Math.min(TIES-1.0001,Math.max(0,(v+half)/step)),k=Math.floor(t)
+  return at(k)+(at(k+1)-at(k))*(t-k)
  }
- // the rails, cut into pieces so they follow the ground instead of hanging in the air over a dip
+ // the position hash, through mix() - world coordinates in metres multiplied by large constants leave
+ // their low bits unmixed, and every field below is read out with >>> because mix returns unsigned
+ const n=mix(0x5a11,Math.round((o.x||0)*4),Math.round((o.y||0)*4))
+ // which side the cable route runs down, and which the drain: a railway picks one and keeps it, and
+ // two chunks that chose differently is what makes a line read as a line
+ const cable=(n>>>3&1)?1:-1
+ // the country beside the formation, station by station: positive is a cutting wall, negative is the
+ // drop off an embankment. Read at the item's own stations and interpolated, never guessed.
+ const sd=o.side||[[],[]]
+ const sideAt=(s,v)=>{
+  const a=sd[s>0?1:0]
+  if(!a.length)return 0
+  const t=Math.min(a.length-1.0001,Math.max(0,(v+half)/B*(a.length-1)))
+  const i=Math.floor(t)
+  return a[i]+(a[i+1]-a[i])*(t-i)
+ }
+ // how near this point is to the level crossing at each end of the chunk, 0 to 1
+ const cross=v=>Math.max(0,Math.min(1,(6.9-(half-Math.abs(v)))/2.2))
+ // EVERYTHING BURIED IS BURIED DEEP, and that is a connectivity fix, not a drawing one. Each of these
+ // parts is drawn in lengths that each sit at their own height, so on a gradient one length's top is
+ // below the next one's bottom and the model comes apart into a pile - which is exactly what it did:
+ // eleven separate pieces on the steepest chunk of seed 413, with the right box count and the right
+ // palette (AUDIT.md, "a model can draw, count right, and still be a pile of floating parts"). Giving
+ // every buried part three quarters of a metre of skirt costs nothing to look at, because none of it is
+ // above the ballast, and holds the model together up to about one in five - steeper than any railway.
+ const DEEP=.75
+ // sunk(x, along, TOP, w, l, thickness, colour) - the one place in this model where z is a top rather
+ // than the underside Model.box wants, because every one of these is dug in and only its face shows.
+ const sunk=(x,v,top,w,l,t,col)=>m.box(x,v,top-t-DEEP,w,l,t+DEEP,col)
+
+ // ---- THE TRACK ---------------------------------------------------------------------------------
+ // sleepers, set into the ballast: 3 cm of them stands proud and the rest is buried, which is what you
+ // see walking up to real track. Length and spacing wander a little - no two sleepers in a mile are the
+ // same length and a perfectly even ladder is the giveaway that something was drawn rather than built.
+ for(let k=0;k<TIES;k++){
+  const v=-half+k*step+((mix(0x11,k,n>>>7)>>>5)%9-4)*.012
+  const len=2.64+((mix(0x12,k,n>>>9)>>>5)%7)*.025
+  sunk(0,v,at(k)+.03,len,.26,.15,tie)
+  // the baseplate under each rail, and the clip that holds it: the parts that stop the track reading
+  // as two stripes painted on wood
+  for(const t of [-1,1]){
+   m.box(t*GAUGE/2,v,at(k)+.015,.34,.3,.055,chair)
+   m.box(t*(GAUGE/2+.14),v,at(k)+.05,.07,.12,.05,rust)
+  }
+ }
+ // the rails, cut into pieces so they follow the ground instead of hanging in the air over a dip, with
+ // a fishplate over every joint - the thing that makes a rail read as rail rather than as a wire
  const per=(TIES-1)/SPANS
  for(let p=0;p<SPANS;p++){
   const k0=Math.round(p*per),k1=Math.round((p+1)*per)
   const v0=-half+k0*step,v1=-half+k1*step
-  const z=(at(k0)+at(k1))/2+.165
-  for(const s of [-1,1])m.box(s*GAUGE/2,(v0+v1)/2,z,.1,v1-v0,.1,steel)
+  const z=(at(k0)+at(k1))/2
+  for(const t of [-1,1]){
+   m.box(t*GAUGE/2,(v0+v1)/2,z+.07,.072,v1-v0,.05,rust)        // the web, rusty down the side
+   m.box(t*GAUGE/2,(v0+v1)/2,z+.115,.1,v1-v0,.055,steel)       // the head, polished
+   m.box(t*GAUGE/2,v1,z+.065,.13,.34,.08,chair)                // the fishplate at the joint
+  }
+ }
+
+ // ---- THE FORMATION: cess, cable route, drainage, retaining wall --------------------------------
+ // Drawn in SPANS lengths like the rails, so every one of them follows the fall of the line.
+ for(let p=0;p<SPANS;p++){
+  const k0=Math.round(p*per),k1=Math.round((p+1)*per)
+  const v0=-half+k0*step,v1=-half+k1*step,vm=(v0+v1)/2,len=v1-v0
+  const z=(at(k0)+at(k1))/2
+  const open=1-cross(vm)                                        // nothing stands up across a crossing
+  for(const t of [-1,1]){
+   // the cess: the walking strip beside the track, a hand's breadth below the sleeper tops
+   sunk(t*2.05,vm,z+.02,1.5,len,.12,(mix(0x21,p,n>>>11)>>>4&1)?ballast:shoulder)
+   if(!open)continue
+   if(t===cable){
+    // the cable route: concrete troughs with their lids on, the most recognisable thing beside a line
+    sunk(t*3.1,vm,z+.16,.84,len,.32,shoulder)
+    m.box(t*3.1,vm,z+.14,.92,len*.96,.07,concrete)
+   }else{
+    // and the other side gets the shoulder kerb that holds the ballast in
+    sunk(t*3.05,vm,z+.09,.92,len,.17,shoulder)
+   }
+   // the drainage channel at the back of the cess, running to the culvert under each crossing
+   sunk(t*4.2,vm,z,1.5,len,.16,drain)
+   // and the kerb along the back of it, which is where the formation ends and the batter begins
+   sunk(t*5.1,vm,z+.14,1.3,len,.2,shoulder)
+   // A retaining wall where the cutting is tight. It stands AT THE EDGE OF THE FORMATION, with the cut
+   // face behind it - the first version put it 4.6 m out on the flat of the bed, where there is nothing
+   // to retain, and the picture showed exactly that: a row of concrete slabs standing in the six-foot
+   // for no reason. A wall belongs at the toe of the slope it holds up, partly buried in it.
+   const cut=sideAt(t,vm)
+   if(cut>.9){
+    const hgt=Math.min(2.4,cut*.8),courses=Math.max(2,Math.round(hgt/.6))
+    for(let c=0;c<courses;c++){
+     const ch=hgt/courses
+     const cw=.66+((mix(0x31,p,c)>>>6)%5)*.012
+     if(c)m.box(t*(5.93-c*.06),vm,z+.02+c*ch,cw,len*.98,ch*.94,concrete)
+     else sunk(t*5.93,vm,z+.02+ch,cw,len*.98,ch,concrete)
+    }
+   }
+  }
+ }
+
+ // ---- THE LEVEL CROSSING ------------------------------------------------------------------------
+ // Half of one at each end of the chunk, so the two halves the neighbouring chunks draw make one 13.2 m
+ // crossing over the road that runs down the chunk edge. The panels are surfacing, not structure: their
+ // tops sit 1.5 cm over the formation, which is the road, so a car crossing meets the road it was
+ // already on and nothing else. The only thing standing proud of a crossing on this railway is 12 cm of
+ // railhead, exactly as it is on a real one.
+ for(const e of [-1,1]){
+  const v=e*(half-3.3),z=fz(v)
+  sunk(0,v,z+.015,1.36,6.8,.125,timber)                         // between the rails
+  for(const t of [-1,1])sunk(t*1.62,v,z+.015,1.36,6.8,.125,timber)
+  // the check rail inside each running rail, which is the detail that says 'crossing' at ten metres
+  for(const t of [-1,1])m.box(t*(GAUGE/2-.22),v,z+.03,.07,6.6,.1,rust)
+  // the timber edge beam that holds the panels in, and the approach kerb
+  for(const t of [-1,1])sunk(t*2.42,v,z+.04,.26,6.8,.14,timber)
+ }
+
+ // ---- LINESIDE ----------------------------------------------------------------------------------
+ // A milepost on one chunk, a gradient post on the next, a relay cabinet on the one after: one small
+ // thing a chunk, so a drive down the line passes something every forty-eight metres rather than the
+ // same three things every forty-eight metres. Each stands on the drainage channel, which is what keeps
+ // the model one object.
+ {
+  const t=-cable,v=(((n>>>13)%9)-4)*3.1
+  const plinth=z0=>sunk(t*4.85,v,z0+.08,.72,.72,.2,concrete)
+  const z=fz(v)
+  plinth(z)
+  const which=(n>>>17)%3
+  if(which===0){                                                 // a milepost
+   m.box(t*4.85,v,z+.08,.16,.16,.86,concrete)
+   m.box(t*4.85,v,z+.94,.5,.1,.3,concrete)
+  }else if(which===1){                                           // a gradient post
+   m.box(t*4.85,v,z+.08,.14,.14,1.22,steel)
+   m.box(t*4.85,v-.02,z+1.3,.9,.08,.16,concrete)
+   m.box(t*4.85,v+.02,z+1.12,.66,.08,.14,concrete)
+  }else{                                                         // a relay cabinet
+   m.box(t*4.85,v,z+.08,.74,.56,.92,shoulder)
+   m.box(t*4.85,v,z+1,.82,.64,.09,concrete)
+   m.box(t*(4.85+.3),v,z+.5,.14,.3,.24,rust)
+  }
  }
  return true
 }

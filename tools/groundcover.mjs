@@ -30,12 +30,21 @@ const run=(b,surface,reduce=false)=>{
 }
 
 // --- it grows on grass --------------------------------------------------------------------------------
+// AND IT HAS TO BE A WOOD ON SOIL. This took the first chunk whose zone name matched, and when the
+// world grew a zone called "Snowy pines" the sweep started handing the whole file a SNOW chunk -
+// whose near layer is snow scrub, correctly two colours, so the "one flat green" assertion below
+// failed about a perfectly healthy forest. The check is about what grows under trees; ask for
+// ground that grows things, not only for a name with "pine" in it. (AUDIT.md: a sampling check is
+// only as true as its sample, and a check pinned to a spelling has a silent off switch.)
 let grassy=null
 for(let j=-60;j<=60&&!grassy;j+=3)for(let i=-30;i<=30;i+=2){
  w.stream(i*B,j*B,0);const c=w.at(i*B,j*B)
- if(c&&/forest|pine/i.test(c.zone||'')){grassy=c;break}
+ if(!c||!/forest|wood|pine/i.test(c.zone||''))continue
+ let soil=0
+ for(let a=8;a<44;a+=6)for(let b2=8;b2<44;b2+=6)if(w.surface(c.x+b2,c.y+a)==='grass')soil++
+ if(soil>=20){grassy=c;break}
 }
-assert(grassy,'no wooded chunk found - the sweep is wrong, not the game')
+assert(grassy,'no wooded chunk on grass found - the sweep is wrong, not the game')
 const grown=run(grassy,(x,y)=>w.surface(x,y))
 assert(grown.length>120,'a whole forest chunk grew only '+grown.length+' pieces of ground cover - that is '
  +'litter, not cover, and the ground will still read as flat')

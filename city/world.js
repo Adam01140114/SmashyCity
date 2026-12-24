@@ -22,16 +22,17 @@ import {inPass,passBlock,passName,passSurface} from './pass.js'
 import {soundRoad} from './roadtrip.js'
 import {west,districtLot,viaduct} from './living.js'
 import {preserve,ridgeI,foothills,trailSurface} from './outdoors.js'
-import {district,tutorial,skyBlock,bypass,region,mix} from './region.js'
+import {district,tutorial,skyBlock,bypass,region,mix,land,probing,useSuit,useWater,useEdge} from './region.js'
 import {rng} from './physics.js'
 import {roadsIn,overAt,raceTrack} from './roads.js'
-import {roofOf} from './inside.js'
+import {roofOf,stoopsIn} from './inside.js'
 import {mountainIn,massif,mtnRoad} from './mountain.js'
 import {canyonIn} from './canyon.js'
 import {garageIn} from './garage.js'
 import {coastIn} from './coast.js'
 import {airportIn,aptRoad} from './airport.js'
 import {ground as groundAt,under,TERRAIN} from './terrain.js'
+import {clearUnder,OPEN,spanAt,ATGRADE} from './layers.js'
 // The city block, derived from the street section rather than typed in. `face` is the building line -
 // kerb, planted verge, footway - measured from the chunk edge; `room` is one building's footprint once
 // the pair and the gap between them have shared what is left; `at`/`step` place the 2x2 symmetrically,
@@ -51,8 +52,49 @@ export const bldg=()=>{
  }
  return _bldg
 }
-import {coastChunk,soundChunk,bwIn,bwSurface,SEA} from './breakwater.js'
+import {coastChunk,soundChunk,bwIn,bwSurface,bwShore,bwWet,SEA} from './breakwater.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
+// THE BAY'S CHANNEL, across its chunk. A Bluewater Bay chunk is 48 m wide and the water in it is an 11 m
+// band down the middle, with a beach either side and a street along each chunk edge - which is why
+// city/terrain.js's shore mask has to know it: the land comes down to the WATER, not to the chunk the
+// water is in. Hoisted out of surface() below, which is still the only thing that paints it, so there is
+// one set of numbers rather than two. (city/ground.js's painted bands and city/nav.js's minimap keep
+// their own copies of the same shoreline - they are drawing, not deciding, but they are the two places
+// to keep in step if this ever moves.)
+export const BAY={water:[18.5,29.5],sand:[12,36],bridge:[17,31]}
+// HOW FAR INSIDE ITS OWN CHUNK EACH KIND OF STILL WATER STARTS, in metres, and which way to measure it.
+// Every number here is read off surface() below - the one place that decides what is water - and not
+// guessed: a bay's channel is the 11 m band above, so the land either side of it has 18.5 m of chunk to
+// itself; a lake and the ocean hold a 13 m beach inside the edge of their BLOCK (lakeSurface,
+// oceanSurface), which is why those are measured 'block' - from whichever sides of the chunk face dry
+// land. city/terrain.js's shore mask reads this because the land has to come down to THE WATER, not to
+// the chunk the water happens to be in. A flowing watercourse declares the same thing as a band in
+// city/hydrology.js CH, and that is where terrain.js gets it from.
+// Left at nothing on purpose, so the mask treats them exactly as it did: The Sound (all water, and
+// terrain.js answers 0 for it before any of this), a frozen lake (its ice stops 8.6 m from every road,
+// INCLUDING the ones inside it, so it is not a shrunken block), and an oasis (a pond in the middle of
+// one chunk in nine, which holdWater already holds).
+// A free SHAPE instead of an inset (`at`): the harbour south of the start is not a band in a chunk.
+// It is a bay with a headland, a cove, a breakwater across its mouth and - on the seeds whose region
+// kind is 0 - a channel running north into the town, so no single number says how far inside its chunk
+// the water starts. city/breakwater.js works that shoreline out from the seed BEFORE any land exists
+// (`shores`), so it can answer the distance itself, and bwShore is that answer in metres. Whatever has
+// to bring the land down to the water reads it from here, so there is one shoreline and not two:
+// city/terrain.js's shore mask and city/region.js's cone both do, through waterNear() below.
+export const SHORE={'Bluewater Bay':{in:B/2-(BAY.water[1]-BAY.water[0])/2,axis:'u'},
+ Lake:{in:13,axis:'block'},'Open ocean':{in:13,axis:'block'},
+ Breakwater:{at:bwShore}}
+// METRES TO THE NEAREST WATER THAT DECLARES ITS OWN SHAPE, or Infinity where there is none near. The
+// ring fields in city/terrain.js and city/region.js both count WHOLE CHUNKS and then correct by the
+// inset the chunk's water declares - which is exact for a band and says nothing at all about a shape.
+// This is the same correction for the other kind, and it is read at chunk corners only, so it is
+// exactly as smooth as the ring field it refines: the creases in a minimum-of-distances fall between
+// lattice points and are interpolated away, as they are for every other water in the world.
+export function waterNear(seed,x,y){
+ let d=Infinity
+ for(const k in SHORE){const S=SHORE[k];if(S.at){const q=S.at(seed,x,y);if(q<d)d=q}}
+ return d
+}
 const areas=['Downtown','Downtown','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
@@ -84,10 +126,302 @@ export function zone(seed,i,j){
  // channel from the terrain that route runs on, which is a job of its own.
  if(mod(i,9)===0)return 'Bluewater Bay'
  if(lake(seed,Math.floor(i/3),Math.floor(j/3)))return 'Lake'
- const a=areas[mod(hash(seed,Math.floor(i/3),Math.floor(j/3))>>>12,8)]
+ // THE LAND FIRST, THEN WHAT IS BUILT ON IT. This used to be `areas[hash % 8]` - a coin toss, and the
+ // reason a city read as a flat plate with different buildings on different parts of it: the district
+ // was decided before anybody asked what shape the ground was. `suit` below scores the eight against
+ // the hill this 3 x 3 block sits on, so a valley floor gets Downtown and a hillside gets The Heights.
+ const a=pickArea(seed,Math.floor(i/3),Math.floor(j/3))
  // (half the dry lakes are an airport - airport.js)
  if(a==='Dry lake'&&mod(hash(seed^0xa1a7,Math.floor(i/3),Math.floor(j/3))>>>9,4)!==0)return 'Airport'
  return a
+}
+const pickAreaCache=new Map()
+function pickArea(seed,bi,bj){
+ const k=seed+':'+bi+','+bj;let v=pickAreaCache.get(k)
+ if(v!==undefined)return v
+ // (region.js probing(): we are inside the question "is this chunk water", which no district answer
+ //  can be. Hand back the blind pick and DO NOT remember it, or the wrong district is cached for good)
+ if(probing())return areas[mod(hash(seed,bi,bj)>>>12,8)]
+ v=suit(areas,seed,bi*3+1,bj*3+1,hash(seed,bi,bj)>>>12)
+ if(pickAreaCache.size>40000)pickAreaCache.clear();pickAreaCache.set(k,v)
+ return v
+}
+
+// WHERE THE WATER IS, for anything that has to keep away from it or come down to it. One test, used
+// by region.js's macro landform (via useWater) so the hills it raises are brought down to the water
+// on the landform's own schedule rather than being multiplied to nothing over 144 m by terrain.js's
+// shore mask - which is a wall, measured: p90 of city road grade went 10.9% -> 24.0% without it.
+// tools/basins.mjs checks this list against the water the game really draws, so it cannot drift.
+const WET=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town',
+ 'Lava river','Chocolate river','River','Frozen river','Frozen lake','Oasis','Alder Lake','Whale Sound',
+ // Breakwater is the coast town south of the start: terrain.js leaves it out of WATERY because it
+ // shapes that town itself, but there really is harbour water in the middle of those chunks and a
+ // landform that does not know it raises a hill out of the sea. tools/basins.mjs found it.
+ 'Breakwater'])
+export const wet=(seed,i,j)=>{
+ const z=zone(seed,i,j)
+ if(!WET.has(z))return false
+ // ...and a zone that declares its water as a SHAPE is asked which of its chunks hold any (SHORE
+ // above). Saying "all of them" is the same quantisation fault the inset was added to fix, one scale
+ // up: the coast town is 17 x 12 chunks of harbour, quay, beach, town and headland, and calling the
+ // whole of it water put city/region.js's cone at zero - a dead level foreshore - across every street
+ // for a block inland of it, however far from the water those streets really were.
+ if(z==='Breakwater')return bwWet(seed,i,j)
+ return true
+}
+useWater(wet)
+useEdge(waterNear)
+
+// WHAT BELONGS ON WHAT SHAPE OF GROUND (GEOGRAPHY.md section 11, the macro scale). Each district has
+// a home on the land: how high it likes to stand between the valley floors (t=0) and the ridge tops
+// (t=1), and how much of a hillside it likes (s=0 level, s=1 a street you change down for).
+//
+//   Downtown        the valley floor, and gentle - a downtown grade is 0.5-4%
+//   Freight yards   broad, flatter ground, low: the one district GEOGRAPHY.md lets off being varied
+//   Dry lake        flatter still, at any height - it is a lake bed, and half of them are an airport
+//   Old town        the lower slopes, where a town starts by the water and grows uphill
+//   Sunset Strip    commercial, along a gradual slope
+//   The Heights     houses climbing the hillside - the steepest thing a street network can take
+//   Pine forest     the high ground: the park that overlooks the city
+//   Orchards        mid slopes, gentle - fruit grows on a hillside, not on a cliff
+//
+// SCORED, NOT SWITCHED, and that is deliberate twice over. A hard rule would make a district vanish
+// wherever the land did not suit it, and the rule of this repository is that nothing is ever lost -
+// tools/composition.mjs fails if a zone stops appearing. And a hard rule would also put a visible
+// straight edge in the map wherever a threshold was crossed. A score leaves every district possible
+// everywhere, just much more likely where it belongs, so neighbourhoods settle into the landscape in
+// patches that follow the contours.
+//              potential  +-     s    +-        mean macro hill it ends up on, and the share it gets
+const HOME={
+ 'Downtown':      [-9,6.26,.00,.56],   // 0.0 m  24.6% - the waterfront and the valley floor
+ 'Freight yards': [-7,6.60,.00,.40],   // 0.0 m  12.4% - broad flat ground by the water: docks and yards
+ 'Dry lake':      [-4,5.03,.00,.13],   // 0.0 m  12.6% - flattest of all; half of them are an airport
+ 'Old town':      [-4,5.40,.25,.54],   // 0.3 m  12.6% - the first streets back from the quay
+ 'Sunset Strip':  [-1,2.87,.40,.32],   // 0.5 m  12.6% - commercial, along a gradual slope
+ 'Orchards':      [ 0,5.00,.30,.45],   //              - (only in the starting region's layouts)
+ 'The Heights':   [ 6,4.51,.80,.41],   // 1.7 m  12.6% - houses climbing the hillside
+ 'Pine forest':   [ 8,7.21,.40,.81],   // 1.8 m  12.6% - the park that overlooks the city
+}
+// `potential` is `land().t`: metres of macro hill, going NEGATIVE out over the level foreshore so the
+// flats can still be sorted (region.js `slant`). `s` is how much of a hillside the ground is.
+//
+// THE TOLERANCES WERE FITTED, NOT CHOSEN, and they were fitted on the population
+// tools/composition.mjs judges - all 521 x 521 chunks of it, three seeds, 17,630 blocks that reach
+// this picker - so that every district keeps the share of the world a blind hash gave it: Downtown
+// 24.6% against 25%, the other six 12.4-12.6% against 12.5%.
+//
+// THAT COST A RED CHECK AND IT IS WORTH WRITING DOWN. The first fit was done on a window round the
+// start instead, where the land is drier and stands higher; carried out to the whole map it put
+// Downtown and Sunset Strip at about 19% of the WORLD each and the other districts at 5%, and
+// composition.mjs fails any zone over 22%. Rearranging a city by the shape of its ground must not
+// quietly rewrite what the city is MADE of - two fifths of the world being one district would undo
+// the variety this whole update exists to serve, however good the elevation underneath it was. A
+// sample taken near the start is not the world.
+//
+// The mean hill heights above look small, and they are honest: four city blocks in five sit on the
+// level foreshore at 0 m, because the bay runs down every ninth column (see GEOGRAPHY.md for the
+// measurement and the ceiling it imposes). What this table does is make sure that where there IS
+// high ground, the hillside districts get it - The Heights and Pine forest average 1.7-1.8 m against
+// 0.0 for the three waterfront districts over the whole map, and 6.2 m against 0.0 in the starting
+// city, where the land is wide enough to stand up.
+//
+// Scored, never switched: a hard rule would make a district vanish where the land did not suit it,
+// and would draw a straight edge across the map at every threshold. The score leaves every district
+// possible anywhere, just far more likely where it belongs. The exponent is the sharpness; 4.5 is
+// where separation stops improving for more selectivity.
+const SUIT_SHARPNESS=4.5
+// The tolerances were not chosen by eye: they were FITTED, so that over six seeds and 29,000 blocks
+// each district gets the same share of the city it had when a hash picked it blind (Downtown 24.8%
+// against 25% before, the other six 12.4-12.8% against 12.5%). Rearranging the city must not quietly
+// rewrite what it is made of - tools/composition.mjs is the check that would catch it, and the fit is
+// what stops it ever having to. The exponent below is the sharpness: 4.5 is where the separation
+// between the lowest district and the highest stops improving (20.8 m; 2.2 gave 17.2, 9 gives 22.8).
+// how well this district suits this ground, always > 0 (see above: nothing is ever impossible)
+function fit(name,t,s){
+ const h=HOME[name];if(!h)return 1
+ const dt=(t-h[0])/h[1],ds=(s-h[2])/h[3]
+ return 1/(1+dt*dt+ds*ds)
+}
+// WHAT THE LAND NEARBY IS LIKE, AND WHY THE SCORES ABOVE ARE NOT READ RAW
+//
+// `fit` answers "how well does this district suit this ground" on a WORLD-WIDE absolute scale, and
+// the share a district ends up with is decided by the WIDTH of its tolerances against the SPREAD of
+// the ground it is scored over. So the table above is a fit to ONE population and ONE option list,
+// and measuring it found that it is exactly that. Two faults out of the same arithmetic:
+//
+//  1. A FIT FOR ONE LIST IS NOT A FIT FOR ANOTHER. `areas` has eight entries and the tolerances were
+//     fitted on it; over the world's own population it comes out at 10.1-15.0% a district against
+//     the 12.5% a blind pick gave (Downtown 25%, because it is in the list twice). But THE STARTING
+//     CITY DOES NOT USE THAT LIST. region.js `layouts` hands these same scores five districts, and
+//     over the same world population that list comes out Sunset Strip 4.5% / Old town 50.7%
+//     (layout 0) and Sunset Strip 4.8% / Downtown 33.2% (layout 1), against 20% each. Nothing about
+//     the land causes that: the narrowest tolerances in the table lose whenever the field changes.
+//  2. A FIT OVER THE WORLD IS NOT A FIT FOR THE START. Scored over the land round the origin rather
+//     than the world's, layout 0 on seed 413 gave Sunset Strip 0.8%, and layout 1 on seed 77 gave
+//     The Heights 59.6%. The start stands higher and steeper than the map's average - the hill's own
+//     gradient at p85 is 0.083 there against 0.050 world-wide - and the tightest tolerances fall off
+//     fastest. So the start lost half its shops (Sunset Strip carries 57% of the city's shops and
+//     the districts that replaced it are in the `rural` list, which has none) and most of its
+//     airfields (`Dry lake` has the tightest slope tolerance of the eight, and three quarters of its
+//     blocks become an airfield).
+//
+// So the scores are BALANCED AGAINST THE LAND NEARBY before they are used. For whatever list it is
+// handed, the picker works out the multipliers that make that list come out, over the 81 blocks
+// round this one, in THE SHARES A BLIND PICK WOULD HAVE GIVEN IT - one share per entry, so a
+// district named twice gets twice as much - and then lets the land decide WHICH of those blocks each
+// district gets. It is one loop over the one table; no district is named anywhere in it.
+//
+// Three things follow, and they are the point:
+//
+//  - EVERY district turns up everywhere in its own proportion, however the ground falls. A hilly
+//    region's flattest blocks become its airfield and its strip; a flat region's steepest blocks
+//    become its Heights. That is "nothing is ever lost" made arithmetic instead of hoped for, and it
+//    holds for an option list the table was never fitted on.
+//  - THE ARRANGEMENT IS STILL THE LAND'S. Inside the window the ordering by `t` and by slope is
+//    untouched, so Downtown still takes the valley floor and The Heights still takes the hillside.
+//    Measured, tools/basins.mjs: the spread between the districts' elevations went 12.8 -> 13.6 m
+//    and the order is unchanged, because each district now concentrates on the ground it likes
+//    instead of several piling onto the same band.
+//  - IT CANNOT REWRITE WHAT THE WORLD IS MADE OF, which is the thing the fit was there to protect.
+//    tools/composition.mjs's biggest single zone went 15.2% -> 13.9% against its 22% ceiling, TOWARDS
+//    the 12.5% a blind pick gives rather than away from it.
+//
+// THE WINDOW IS 81 BLOCK CENTRES ON THE BLOCK PITCH - +-576 m - AND EVERY NUMBER IN IT IS MEASURED.
+// `step` is 3 chunks because that is the lattice the generic picker decides a district on, so for
+// that path the sample IS the population the list governs - and it keeps the bay out of it for
+// free, because a block centre is 3k+1 chunks and the bay runs down every ninth column, which a
+// 3k+1 column never is. (An earlier 5-chunk step did sample it, and a ninth of the window being
+// water that no picker is ever asked about inflated the narrow districts: Sunset Strip came out at
+// 31% of the city. The starting region picks per CHUNK and so samples its own chunk lattice; there
+// is one bay column in it and region.js answers for that one itself.)
+// `reach` was chosen by measuring the fixed window that found the fault - 13 seeds x +-10 chunks,
+// 5,733 chunks - and the errand contacts at the 33 starts tools/bigscore.mjs reads:
+//
+//      +-432 m   2,055 shop items   182 contacts        before the overhaul   2,347   195
+//      +-576 m   2,066              228                scores read raw       1,125   241
+//      +-864 m   1,944              230
+//
+// `rounds` is where the balance stops moving: 24 rounds still leaves a point of error, 60 and 200
+// give the same world to the chunk.
+const NEAR={step:3,reach:4,rounds:60,least:24}
+// the land at a block centre, kept because every window within +-576 m of it asks for the same one
+const landCache=new Map()
+function landAt(seed,i,j){
+ const k=seed+':'+i+','+j;let v=landCache.get(k)
+ if(v===undefined){v=land(seed,i*B+24,j*B+24);if(landCache.size>300000)landCache.clear();landCache.set(k,v)}
+ return v
+}
+// The multipliers that make `options` come out, over the land round this block, in the shares a
+// blind pick would have given them. Worked out by repeated proportional fitting: ask what share each
+// entry gets as things stand, scale it by how far short of its own share it is, and go round again.
+// It converges because `fit` is 1/(1+...) and so never zero - "nothing is ever impossible" above is
+// what makes this arithmetic possible as well as what makes the world varied.
+const balanceCache=new Map()
+// ...and the window only counts the land THIS LIST IS ASKED ABOUT. The starting region and the rest
+// of the world are two populations with two different option lists (region.js `district` answers for
+// one and `pickArea` for the other), and a window that straddles the boundary spends a district's
+// share on blocks its own list never decides: with the boundary ignored, Downtown came out at 4.2%
+// of a starting city whose blind share is 15.8%, because the lower ground just outside suits it
+// better and the balance gave it that instead. The test is region.js's own - it is the function that
+// draws the boundary - and `inside` is read once for this block and compared, so no coordinate is
+// copied into this file. A window with too little of its own kind in it falls back to all of it.
+let blind=false
+const sameSide=(seed,i,j,inside)=>(district(seed,i,j)!==null)===inside
+function balance(seed,i,j,options,key){
+ const k=seed+':'+i+','+j+':'+key;let v=balanceCache.get(k)
+ if(v!==undefined)return v
+ const pts=[],all=[]
+ blind=true
+ try{
+  const inside=district(seed,i,j)!==null
+  for(let a=-NEAR.reach;a<=NEAR.reach;a++)for(let b=-NEAR.reach;b<=NEAR.reach;b++){
+   const u=i+a*NEAR.step,w=j+b*NEAR.step
+   all.push([u,w]);if(sameSide(seed,u,w,inside))pts.push([u,w])
+  }
+ }finally{blind=false}
+ const use=pts.length>=NEAR.least?pts:all
+ const N=options.length,rows=use.map(([u,w])=>{
+  const {t,s}=landAt(seed,u,w)
+  return options.map(o=>fit(o,t,s)**SUIT_SHARPNESS)
+ })
+ const lam=new Array(N).fill(1),want=rows.length/N
+ for(let it=0;it<NEAR.rounds;it++){
+  const got=new Array(N).fill(0)
+  for(const r of rows){let tot=0;for(let o=0;o<N;o++)tot+=r[o]*lam[o]
+   if(tot>0)for(let o=0;o<N;o++)got[o]+=r[o]*lam[o]/tot}
+  for(let o=0;o<N;o++)lam[o]*=want/Math.max(got[o],1e-300)
+ }
+ if(balanceCache.size>100000)balanceCache.clear();balanceCache.set(k,lam)
+ return lam
+}
+// Pick one of `options` for the block at (i, j), weighted by how well each suits the land there.
+// `h` is the same hash the unweighted pick used, so a different seed still gives a different city -
+// tools/freshstart.mjs exists because the world used to look the same on every run.
+function suit(options,seed,i,j,h){
+ // (while the window above is deciding which land is its own, every picker answers blind: asking
+ //  region.js where the starting region ends asks the picker, and the picker is what is asking)
+ if(blind)return options[h%options.length]
+ const {t,s}=landAt(seed,i,j),lam=balance(seed,i,j,options,options.join('|'))
+ let total=0;const w=options.map((o,k)=>{const f=fit(o,t,s)**SUIT_SHARPNESS*lam[k];total+=f;return f})
+ let r=((h>>>0)%1048576)/1048576*total
+ for(let k=0;k<options.length;k++){r-=w[k];if(r<=0)return options[k]}
+ return options[options.length-1]
+}
+useSuit(suit)
+
+// HOW BIG A BLOCK EACH DISTRICT MAKES - the street GRAIN, and the plan's Stage D ("each district
+// needs a distinct ROAD signature, not just distinct buildings ... block size, junction spacing").
+//
+// One number per district, 0 to 1: how coarse its street grain is - how much of it is built as
+// blocks JOINED to the next one along, with the cross street between them never cut. Towards 0 is a
+// junction on every side of every block, 48 m of frontage and a turning every two seconds; towards 1
+// is whole blocks run together into something you can see to the end of. It is the same idea as HOME
+// above - a property of the district, declared in one place and read by whatever needs it - except
+// that HOME says what ground a district likes to sit on and this says what street pattern it is
+// built to. `city/network.js` is the only reader: it works its own three levers out of this number,
+// so nothing downstream carries a district name.
+//
+//   Old town        small irregular blocks: the oldest streets, laid out before anybody planned them
+//   Downtown        a tight dense grid - the most junctions per kilometre in the city
+//   Sunset Strip    commercial frontage, a little longer between the lights
+//   The Heights     suburban, long lazy blocks that follow the contour
+//   Freight yards   huge: a yard is one block, and a block is most of a quarter kilometre
+//   Pine forest / Orchards / Dry lake - what little street there is out there runs a long way
+//
+// WHAT THESE NUMBERS COME OUT AS, measured over six seeds and 6,400 city blocks - and asserted, so
+// they cannot quietly drift: tools/districts.mjs is what holds them. The share of a district's
+// blocks that are joined follows the grain along one line, rate = 14 + 59 x grain -
+//
+//   Old town  16%, 61 m mean block | Downtown 30%, 82 m | Sunset Strip 34%, 81 m |
+//   The Heights 50%, 124 m | Freight yards 54%, 115 m
+//
+// The grain is NOT equal to that share, and saying it was would be a lie the next agent would have
+// to discover: a district's blocks also have to fit between the water, the highway rows and the
+// landmarks, so the same grain buys a different number of joined blocks in each district (the
+// freight yards are cut up by the bay; The Heights has the most unbroken ground in the city). The
+// grain is the intent, the line is what the ground does with it, and the check asserts both the
+// line and - what a player actually reads - that the districts come out in this order.
+//
+// A DISTRICT WITH NO GRAIN OF ITS OWN gets 0.35, which comes out at about the 34% the whole city
+// merged at before any of this existed - so adding a district never silently changes its streets,
+// and the rule stays general: the planner reads this table, it does not know any district's name.
+const GRAIN={
+ 'Old town':      .12,
+ 'Downtown':      .22,
+ 'Sunset Strip':  .38,
+ 'Pine forest':   .44,
+ 'The Heights':   .47,
+ 'Orchards':      .50,
+ 'Dry lake':      .60,
+ 'Freight yards': .76,
+}
+export const GRAIN_DEFAULT=.35
+// The declared grain of a district, by name. Written as a function declaration on purpose: world.js
+// and network.js import from each other, so a `const` here would be in the temporal dead zone for
+// whichever of the two is evaluated second (AGENTS.md: define before the call site).
+export function grain(name){
+ const g=GRAIN[name]
+ return g===undefined?GRAIN_DEFAULT:g
 }
 // Biomes (PLAN-WORLD.md): the world is cut into regions 24 x 24 chunks (~1.15 km), each one kind of place. Where you
 // start is always the city; the regions round it take turns with the other biomes, so they're close; further out, the
@@ -373,8 +707,12 @@ function clearRamps(b){
  return b
 }
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
-// Every chunk, however it was built, then has the treeline applied (city/alpine.js).
-export function generate(seed,i,j){return clearRamps(obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt))}
+// Every chunk, however it was built, then has the treeline applied (city/alpine.js), and then anything
+// that was growing up through a deck over it is cut down to fit under it (city/layers.js clearUnder).
+// (stoopsIn LAST: every enterable building gets the steps, landing or ramp the ground in front of its
+//  door demands - city/inside.js. After clearUnder, because a doorstep is not a bridge and nothing
+//  standing in a front garden should be cleared away under one.)
+export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt)),(x,y)=>groundAt(seed,x,y)))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
@@ -776,8 +1114,11 @@ export class World{
  constructor(seed){this.seed=seed;this.chunks=new Map;this.grid=new Map;this.sites=new Map;this.scars=new Map;this.changes=new Map;this.dirty=[];this.generated=0;this.stream(0,-12)}
  at(x,y){return this.chunks.get(floor(x/B)+','+floor(y/B))}
  place(o,remove=false){
-  const pad=Math.abs(o.shiftY||0)/2
-  for(let u=floor((o.x-o.w/2)/9);u<=floor((o.x+o.w/2)/9);u++)for(let v=floor((o.y-o.l/2-pad)/9);v<=floor((o.y+o.l/2+pad)/9);v++){
+  // A sheared deck leans off its own box: a Sound bridge's spans carry shiftY (y, over their length in x)
+  // and a Skyway's carry shear (x, over their length in y). BOTH have to pad the cells this item goes in,
+  // or near() drops the deck at a grid boundary and deckFloor() finds no floor under a car doing 90.
+  const pad=Math.abs(o.shiftY||0)/2,padX=Math.abs(o.shear||0)/2
+  for(let u=floor((o.x-o.w/2-padX)/9);u<=floor((o.x+o.w/2+padX)/9);u++)for(let v=floor((o.y-o.l/2-pad)/9);v<=floor((o.y+o.l/2+pad)/9);v++){
    let k=u*1000003+v,b=this.grid.get(k)
    if(remove){b?.delete(o);if(!b?.size)this.grid.delete(k)}
    else if(b)b.add(o);else this.grid.set(k,new Set([o]))
@@ -842,7 +1183,42 @@ export class World{
   const siteDamage=remains(o,t)
   this.update(o,siteDamage?{gone:true,siteDamage}:{gone:true})
  }
+ // IS THE ROAD HERE CARRIED ON A DECK? One question, asked of city/layers.js, instead of every
+ // generator that builds a span having to remember to say so in surface() below.
+ //
+ // Five of them did remember and one did not. A medieval river, a chocolate river, the Grand canal, a
+ // canal town's ditch and Bluewater Bay each have their own hand-written `z==='River'&&u>15&&u<33 ?
+ // 'bridge' : 'road'` inside surface(); city/canyon.js crossings(), which throws a 30 m span across
+ // every gorge, has none - so a canyon bridge came back as 'road' and everything downstream believed
+ // the gorge floor under it was the road. tools/geography.mjs has an exemption for exactly that case -
+ // "a deck is a structure, not terrain" - keyed on surface()==='bridge', and it could never fire at a
+ // canyon: it reported the ground dropping 355.98% between two road samples 2 m apart at 672,2678 on
+ // seed 4242, which is the gorge wall, 30 m under a deck that is level to the centimetre.
+ //
+ // So the question is asked generally, of the one file that owns vertical layers, and it upgrades
+ // nothing but a 'road': a span's own footprint, its shear and its shiftY are layers.js covers(), and
+ // `ATGRADE` is layers.js's own rule for when a deck is a second surface at all rather than the last
+ // half-metre of road coming down to grade. Every span-carrying generator in the world is covered by
+ // it at once - the expressway's decks and ramps, the Skyway, the piers, the arch over Copper Gorge,
+ // the canyon crossings - and a generator added tomorrow needs no line here.
+ spanOver(x,y){
+  const near=this.near(x,y,0)
+  if(!near.length)return false
+  let g=null
+  for(const o of near){
+   if(!OPEN(o))continue
+   const z=spanAt(o,x,y)
+   if(z==null)continue
+   if(g===null)g=groundAt(this.seed,x,y)
+   if(z-g>=ATGRADE)return true
+  }
+  return false
+ }
  surface(x,y){
+  const s=this.groundSurface(x,y)
+  return s==='road'&&this.spanOver(x,y)?'bridge':s
+ }
+ groundSurface(x,y){
   if(heights.inside(floor(x/B),floor(y/B)))return heights.surface(this.seed,x,y)
   if(northCoast.north(floor(x/B),floor(y/B)))return northCoast.surface(this.seed,x,y)
   if(valley(floor(x/B),floor(y/B)))return valleySurface(this.seed,x,y)
@@ -908,8 +1284,8 @@ export class World{
   if(z==='Open ocean')return oceanSurface(this.seed,x,y)
   if(z==='Lake')return lakeSurface(this.seed,x,y)
   if(z==='Airport')return aptRoad(floor(x/B),floor(y/B),u,v)?'road':'grass'
-  if(e<6.6)return z==='Bluewater Bay'&&u>17&&u<31?'bridge':'road'
-  if(z==='Bluewater Bay'&&u>12&&u<36)return u>18.5&&u<29.5?'water':'sand'
+  if(e<6.6)return z==='Bluewater Bay'&&u>BAY.bridge[0]&&u<BAY.bridge[1]?'bridge':'road'
+  if(z==='Bluewater Bay'&&u>BAY.sand[0]&&u<BAY.sand[1])return u>BAY.water[0]&&u<BAY.water[1]?'water':'sand'
   if(ch?.secret){const n=ch.secret.n;if(n>2&&Math.abs(u-24)<5)return 'road';if(n<2)return 'gravel';if(n===2&&Math.abs(u-24)<5)return 'stone'}
   if(e<9)return 'stone'
   if(z==='Dry lake')return 'sand'

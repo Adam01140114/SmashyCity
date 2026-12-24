@@ -352,6 +352,38 @@ be placed below it by the chunk machinery, and `walker.js`/`game.js` both clamp 
 floor every frame. Depth is its own field - `w.dive` for a swimmer, `a.sunk` for a car - exactly as
 the note on drowning cars already says. Never `z`, never `floor`.
 
+### Water is no longer at 0 - and there is still only ONE water level
+
+`city/hydrology.js` now decides where a waterway's surface stands, and `terrain.js` brings the land
+down to THAT rather than to zero. Still water - the ocean, the sound, the bay, the lakes, an oasis -
+is the datum and is still 0. Everything that flows stands above it and runs down to it: on seed 413
+the medieval river's surface falls 7.4 m over its 24 chunks, and the Grand canal climbs to a summit
+pound and comes back down by locks.
+
+Nothing above changes. The painted water is still the chunk's own ground mesh and the swell sheet is
+still laid over it, so there are still exactly two surfaces and `swimTop()` still reconciles them -
+but the lower one is `ground()`, as it always was, and `ground()` now carries the river's height.
+**Do not add a second source for where the water is.** Ask `ground()`, or `hydro(seed,x,y).z` if you
+need the surface without the bank.
+
+Three things cost a measurement each and are worth knowing before you touch this:
+
+- **The water is not land and nothing that shapes land may touch it.** The earthworks (`corridor()` in
+  alignment.js, `railGround`, `aptGround`) grade the ground to a surveyed line and knew nothing about
+  water: they were filling a chocolate river in by 2.4 m where a line crossed it, and grading a
+  canal's surface up and down by 3 m. That does not merely look wrong, it DAMS it. `holdWater()` is
+  called at the END of `height()` for exactly that reason, and it also holds still water and its
+  beaches at the datum - before it went in, one still-water sample in eight stood over a metre off
+  sea level and the worst lake in the world was tilted 7.7 m up at one end.
+- **Water is continuous under a road that crosses it.** Two attempts to keep a crossing's deck up by
+  gating the water on how near a road is both flowed the water uphill, because `world.js` paints
+  water right up to the road edge. The road fords it at the surface, as it did when the surface was
+  0; a deck over it is a layer of its own.
+- **A check that asks hydrology which way the water is running proves nothing.** `tools/flowline.mjs`
+  did, and a mutation that ran a river backwards stayed green: hydrology reads its own levels, so the
+  check turned round and walked the other way. It now asserts the SHAPE - a tent between mouths, with
+  the mouths (which the zone map gives, not the water) as its low points.
+
 ## `f` means two different things inside `third.js sync()`
 
 `sync(g,t,f=g.p,reach)` takes the focus body as **`f`**. Two hundred lines down, the crew loop does
@@ -397,6 +429,81 @@ Two things this cost finding out, worth writing down:
 - **The window the check looked through was a fixed 3.4 m from the car's middle.** A bus is 7.45 m
   long and a tanker 8.2, so either one's nose could be inside a rock before the check considered it.
   It is the vehicle's own half-length now.
+
+### ...and between two BODIES, which nobody had looked at
+
+The fix above is about an item against a body, and it is complete: `city/walker.js` and `city/foot.js`
+both ask `world.inWay()` about walls, rocks and trees. An audit of the on-foot code looking for the
+old `o.g` comparison found none - **that half was already done, and a claim that it still lived at
+`walker.js:147` and `foot.js:41` was out of date.**
+
+Every comparison of one **body** against another had the identical fault and nothing had caught it,
+because until the city had hills there was nothing to catch. A walker's `z`, an officer's `z` and a
+car's `z` are each measured from the ground under **that** body, so two people standing either side of
+a 3 m bank both read `z = 0` and the game called them level. Measured on seed 413 over the 24 steepest
+places in a 1 km square:
+
+| test | frames | decided on the wrong height | worst real gap |
+|---|---|---|---|
+| an officer within grabbing range (`foot.js` `same`) | 7,212 | 61 | 2.26 m |
+| officers shouldering each other aside | 13,400 | 932 | - |
+
+That is an arm reaching through an embankment, a car running you over from a road below you, and two
+officers standing inside each other on a terrace. **`walker.js high(b,g)`** is a body's height above
+sea level - `b.G + b.z`, sampling the terrain only for the few bodies nothing records a ground for -
+and **`apart(a,b,g)`** is the one way to ask how far apart two bodies are vertically. It is used by the
+grab, the dog's charge, a car knocking a pedestrian over, which car you can get into, the officers'
+separation, and the pickups (through `world.base()`, which is the item-side answer).
+
+**Not converted, deliberately:** the shot path (`walker.js trace`, `shotFoot`, `scareDogs`) still works
+in body-relative `z`. Its wall test reads an item's `z0` and `h` in the same frame, so converting half
+of it would be worse than leaving it; the crosshair is accurate to 0.33 m and that is not worth risking
+for a height error of a metre on a cliff. It is a known limitation, not an oversight.
+
+`tools/footslope.mjs` holds it: an officer 1.2 m from the player but 2.2 m above or below her must not
+have hold of her, and one on her own level must.
+
+## And then there are four grounds, and the engine already knew
+
+The next agent to read "two grounds, not one" will reach for a third concept. **Do not.** Measure
+first; I did, and the answer surprised me.
+
+The world already carries **any number of surfaces at one horizontal point**. A `span` item
+(`city/roads.js`) is a drivable plane with absolute heights `a0..a1`; `deckFloor()` picks the one a
+body is on; every car, walker and pedestrian carries `a.floor` and `a.deck`, and `physics.js`,
+`walker.js`, `foot.js`, `traffic.js` and `motorists.js` all run off those. A parking garage
+(`city/garage.js`) stacks **four** of them on the same thirty metres of land and you can drive up
+through all of them. Measured on seed 413 before any of this work: **0 of 5,871 points on a deck lost
+the deck they were on, and 0 of 5,871 points on the road underneath were snapped up onto it.** The
+two headline failures everyone expects - falling through a bridge, being yanked onto one from below -
+**were not happening.** Three sessions could be spent rebuilding a mechanism that works.
+
+What was actually wrong was smaller, and all of it was the same shape - **nothing ever asked whether
+there was something overhead**:
+
+- **30 trees grew up through bridge decks** (seed 413, 4,761 chunks), because no generator could ask
+  "how much headroom is there here?". There was no function for it. `city/layers.js headroom()` is
+  that function now and `clearUnder()` applies it to every chunk.
+- **Three cars were parked through a parking garage's first floor.** The storeys are measured from the
+  ground at the garage's *middle*; a car was given the terrain under *its own wheels*. On a slope
+  those differ by 2 m. One structure, two grounds again.
+- **`World.place()` padded the item grid for `shiftY` and not for `shear`**, so a leaning Skyway span
+  could be missing from a grid cell its own corner falls in, and `near()` would hand `deckFloor()`
+  nothing at 90 km/h. It never fired in practice, which is exactly why it survived.
+
+Two traps in measuring any of this:
+
+- **`o.g` is believed by `world.base()` and ignored by `third.js`**, which draws every prop at
+  `gnd(o.x,o.y)`. So setting `o.g` on an item to "fix" where it stands moves it for collision and not
+  for drawing. (It is consistent today because every generator that sets `o.g` sets it to the ground
+  at the item's own middle. Keep it that way.)
+- **A span's footprint is not its box.** `shear` and `shiftY` lean it off its own `x,y`, and my first
+  survey multiplied the shear by the span's length instead of dividing by it. It reported 399
+  fall-throughs that did not exist, and the numbers looked entirely plausible. Any instrument that
+  re-derives the footprint will eventually re-derive it wrongly: ask `layers.js covers()`.
+
+`tools/layers.mjs` is the check, and it holds `layers.js` and `roads.js` to the same answer at 335,342
+points so the two copies of that formula cannot drift apart.
 
 ## Headless browsers leak their helpers
 
@@ -573,6 +680,76 @@ with the secrets: they were placed, reachable and registered the whole time.
 is settled and the car is back on the ground, and a separate assertion says *"the car never came down
 - the flight outlasted the budget, so the landing never happened and nothing below was tested"*. Put
 the old 240 back and that line is what you get, instead of a bare falsy assertion twelve lines later.
+
+## A sweep box is a pinned place, and the hills moved both ends of the rock check
+
+Two checks were found red the same afternoon, neither of them about a bug, and both for the same
+reason: they measured the world at a point that was no longer the point that mattered.
+
+**`tankdrive.mjs` said "no tank is placed anywhere in a sweep of seed 413".** It read as the tank
+work having been lost. It had not been. The check swept chunks `i -30..30, j -14..60` - region rows
+-2..1 across and **-1..2 down**. `world.js biome()` puts one of each ready biome in the RING of 12
+regions round the start, and that ring is rows -2..1 **both ways**: on seed 413 the two military
+regions land at (-2,-2) and (1,-2), one row above the top of the box. Sweeping the world itself
+found 1,140 military chunks and 88 parked tanks, 7.4 x 3.8 x 2.8 m, none of them `gone`. *The army
+base was never gone, and neither was the tank.* The fix is to ask rather than guess: `zone()` is the
+same function the generator asks, so the check lists the Army base chunks, sorts them by distance
+from the start and streams the nearest. And because **"the army base is gone" and "the tank is gone
+from the army base" are different bugs that used to give the same sentence**, the biome is now
+asserted separately and first, in its own words.
+
+The same run turned up a second place-pin in the same check: `parkTick()` parks every prop vehicle
+within 211 m, an army base is three chunks of them, and `g.cars.find(a=>a.model==='tank')` picked
+whichever chunk streamed first and then asked whether it stood where a *different* prop had been.
+Every parked car carries `home`, the id of the prop it replaced. Ask for that one.
+
+**`throughrock.mjs` said "2 of 111 rocks flown straight through", which reads as a car driving
+through solid rock, and was not that either.** Part 1 picked its rocks by `rise` - the ground under
+the rock against the ground **12 m + half a rock** downhill - and then flew a car at them. But the
+collision test never sees that number. A car is stopped when its box meets the rock's box, which
+happens about (rock half-length + car half-length) short of the middle, and the only height
+difference `inWay()` can get wrong is the one between *those two* grounds. On gentle country the two
+numbers are the same thing. On the world the geography overhaul is building they are not: of 93
+rocks the old filter picked, **13 had no step left at all at the bumper**, and three of those had the
+ground beside the rock more than a metre *above* the rock's own ground. The accused boulder (`5,-4/4`,
+x 260, y -169) rises 2.42 m over 12 m and **0.16 m at the bumper** - the car climbs the hill on the
+way in and arrives genuinely 30 cm over a 1.9 m rock. Tick by tick, `dz` at contact was 0.01 m.
+`inWay()` was right every time; the filter was asking it to find a step that was not there.
+
+So the slope is now measured where the test uses it, and the car is flown at `h + step/2` - over the
+rock's own `h`, so the one-ground test still calls it clear, and under the rock's real top. Census
+over the same sweep: of 12,865 blocking items at two car heights, the one-ground test decides **603
+blocking thin air and 198 letting a car through**; `inWay()` gets all 801 right.
+
+**And the other half of the same check was starving.** Part 3 ("on the flat nothing changed") picked
+the rocks that HAPPEN to stand on level ground: 47, then 36, then 33, and 19 and 13 earlier the same
+afternoon, on terrain three other agents were moving. Its pass or fail hung on the weather. Lowering
+the threshold would have left a check that tests less every time the hills grow. It was never a
+question about level ground: it is that **where the two grounds are the same, `inWay()` still answers
+the plain height test** - and that can be asked at every rock's own ground (`w.base(o)` as `G`), which
+holds for all 312 of them and can never run out of sample.
+
+**The rule.** A sweep box, a sample filter and a candidate set are all pinned places. Before you
+believe a check that counts something, ask whether the quantity it filters on is the quantity the
+code under test actually uses. If the world can move the two apart, it eventually will.
+
+### And one landform can be hiding another's ramp
+
+`tools/earth.mjs` went red in the same hour, at 0.4477 m per metre against its 0.35 limit, and this
+one WAS a fault in the world: `earth.js valleyHeight()` eased from the natural ground to the valley
+bed over a flat **52 m**, whichever edge of the valley you crossed. A smoothstep's steepest gradient
+is `1.5 * drop / length`, so once the overhaul's macro relief left 15-19 m of country standing
+outside the valley mouth, the valley ROAD drove in through 46% of grade. The length follows the drop
+now (`1.5 * drop / 0.18`, never under the old 52 m), and the worst road gradient over 64 seeds went
+**0.459 -> 0.269 m/m, 5 of 64 seeds over the limit -> 0**.
+
+The first attempt lengthened all three fades and made it **three times worse** - 1.25 m/m at x=789.
+`terrain.js` flattens the shared saddle east of the valley by pulling the base toward zero between
+x=812 and x=954, which is a 17 m ramp of its own, and **the fully-formed valley had been covering it
+the whole time**. Fading the valley out earlier uncovered it. So: when you shorten or soften one
+landform's reach, you are not only changing that landform - you are uncovering whatever the thing
+underneath was doing where nobody could see it. Measure the whole profile, not the place you were
+aiming at.
 
 ## Two lists of the same numbers in two files are one refactor from lying to the player
 
@@ -754,3 +931,2185 @@ That is the same bug as `tools/catalogue.mjs` and `models.html` stepping two chu
 the same family as a census that stops collecting before it reaches the model it was written for.
 **When a check samples, the step is part of the assertion.** Halving a step costs seconds; the thing
 it hides costs a release.
+
+## The facets launch the car; the hills do not
+
+`terrain.js ground()` interpolates each 4 m cell as two triangles. Its HEIGHT is continuous - no
+seams, nothing to see - and its **slope is discontinuous at every triangle edge**. Nothing draws that
+step and no screenshot shows it, but anything that differentiates the height field at a point reads
+it as real, and at 30 m/s there are seven and a half of them a second.
+
+That is how a car ended up being thrown off the ground 3.9 times per kilometre of ordinary straight
+road while no hill in the world could launch it at any speed. Both halves had the same cause and the
+same one-line fix: **sample a span, not a point.** A car stands on two axles 2.8 m apart; four
+samples under the wheels cost exactly what `slope()` cost (it is four samples of its own) and they
+average the facet out before the body hears about it. `physics.js axlePose` is the single answer, as
+`world.base/inWay` is for what is in the way.
+
+Two further things this cost finding out:
+
+- **The point sample and the span agree on comfort and disagree on launches.** A 1.4 Hz quarter car
+  driven by the span reads within 2% of one driven by the point, because the terrain's roughness is
+  at 20 m wavelengths that no wheelbase can average. The LAUNCH test is the opposite: it is a second
+  derivative, so the facet step dominates it completely. Which number a span improves depends on how
+  many times you differentiate, and "I smoothed the input" is not an answer to either on its own.
+- **`notflat.mjs` part (b) measures the GROUND, not the CAR.** It is a spring on the raw height
+  field with no vehicle in it. When it goes red the fix is in `terrain.js`; no amount of suspension
+  work in `physics.js` or `dynamics.js` can move it, and anything that appears to has hidden it.
+
+## A check driven by a cruise control is reading the cruise control
+
+The first check written for "the car sits back on its springs climbing a hill" drove a car up a 10%
+grade at a held speed, drove another on the flat, and compared the body pitch. It was green. It was
+also green with the feature **deleted**, because holding a speed up a hill takes more throttle, more
+throttle already pitches the nose up, and the two paths are indistinguishable in the result.
+
+The state to measure in was the one where **nothing else writes the quantity**: gas and brake at
+zero, grade set by hand. Then the only contribution is the one under test, deleting it reads exactly
+zero, and flipping its sign reads exactly minus it. Both mutations red, which is what the first
+version could not do no matter how the numbers came out.
+
+Generally: before trusting a comparison between two driven runs, ask what ELSE differs between them.
+A controller that holds a target is a second input you did not write down.
+
+## A smoothstep gives away half a hill's gradient for nothing
+
+`ease` reaches **1.5 times its own average gradient** in the middle. Build a road climb out of one -
+which every region in here did - and the steepest part of it is half again as steep as the climb
+needs to be, for no geographical reason at all. The north coast road was a 23.2% rollercoaster whose
+median gradient was 8.5%, against a budget (`GEOGRAPHY.md`) of 4-12% for a hillside street.
+
+A road is not a smoothstep. It is **lengths of constant grade joined by vertical curves**, which is
+what `ramp` in `city/scenic.js` and `city/wilds.js` is:
+
+    E = s^3 - s^4/2                        (the integral of ease, normalised: E(1) = 1/2)
+    ramp(t,k): 0 .. k   -> k*E(t/k)        a vertical curve
+               k .. 1-k -> k/2 + (t-k)     straight grade
+               1-k .. 1 -> ...             the other vertical curve, all over (1-k)
+
+Its maximum gradient is **1/(1-k)** times its average - 1.25 at k = .2 - and it is C2, so neither
+grade nor curvature ever steps, which is the condition the ride half of `tools/notflat.mjs` cares
+about. Same relief, two thirds of the gradient. Use it for anything that is meant to read as built.
+
+**And a crest is curvature, not amplitude.** Sight distance over a crest is `S = sqrt(8.54/K)` where
+K is the rate of change of grade per metre (eye 1.25 m, a car's roof 0.9 m). A **1 m** rise over
+320 m has K = 0.00059 and hides a car **120 m** ahead; 6 m over the same 320 m hides it at 76 m and
+is a hill you have to climb. If you want the road to disappear over the next rise, the number you
+want is small. `tools/notflat.mjs` will not tell you this and nothing else measures it.
+
+## A region's height function must EQUAL its neighbour's at the handover
+
+The north coast hands over to the outer grid at y = 864 and to the mesa at y = 2016. The only thing
+making those joins seamless is that `relief` returns exactly `entry` and `exit` there - the blend
+that fades it does **not** fade on the y edges while you are anywhere near the centreline.
+
+So a term added anywhere in `relief` has to be zero at both ends, and "small there" is not zero. A
+sine with a seed-dependent phase was within 2 m of zero at y = 864, which is a **2 m cliff across
+the road**: `tools/scenic.mjs` measures the step from one metre to the next over a hundred seeds and
+went red on 54 of them, every one at y = 865 or y = 2013. The fix is the taper, never the amplitude.
+
+## The port you started a server on is not necessarily the server you are photographing
+
+Mutating a copy (above) is only half of it. `python3 -m http.server 5503` from a scratch copy, with
+stderr sent to /dev/null, fails **silently** when another agent in the swarm already has that port -
+and ports 5502-5504 are exactly the ones everybody reaches for. Two screenshots were taken of
+another agent's tree and read as a clean before/after of this one; the numbers in them were
+self-consistent and completely wrong, which is the usual shape of this failure.
+
+**Check the bytes, not the port**: `curl -s http://127.0.0.1:PORT/city/<the file you changed>.js |
+grep -c '<a string only one side has>'` before you believe a single picture. `lsof -nP -iTCP:PORT
+-sTCP:LISTEN` then `lsof -p PID -a -d cwd` says whose tree is behind it.
+
+## A chunk's ground texture is not a chunk's
+
+`city/ground.js ground(c,lot,detail)` looks like it paints one chunk - it is handed the lot, and the
+lot knows where it is. It does not. `third.js groundOf()` caches the canvas under
+
+    const key=(b.key||b.zone)+(b.coast?'c':'')+(b.rural?'r':'')
+
+so every Pine forest chunk of the same wear number in the world shares **one painted tile**. The
+giveaway was in the file all along and reads as a quirk rather than as a rule: every scattered
+detail in that painter comes out of `rng(527)`, a fixed seed with no chunk in it, because there
+would be no point in varying it.
+
+What follows, and it decides where a piece of work belongs before it is written:
+
+- **Nothing painted there can know where it is.** A hollow darkened at a spot in the tile is
+  darkened at that spot in every chunk of the zone. Terrain-aware ground belongs in
+  `city/groundcover.js`, which is built per chunk and per position and is handed the real height
+  field, or in `city/third.js`'s vertex colours - not in the texture.
+- **Anything added to the tile repeats every 48 m,** so it must either be small enough to read as
+  texture or be *periodic*: built only from harmonics of `2*pi/48` (and whole-number multiples of
+  them), which joins itself exactly along all four edges whatever the neighbouring chunk is. That
+  is a chunk seam made invisible by construction instead of by inspection.
+- The exceptions are the painters whose key names a single chunk - `bwGround` (`'BW'+seed+'/'+id`)
+  works its colour out cell by cell from the real heights, and is the one place in the file that
+  can.
+
+## Two checks of the ground cover hand it a world with no ground in it
+
+`tools/groundcover.mjs` and `tools/emptiness.mjs` both call `groundCover(m,b,()=>0,...)`. That was
+harmless while nothing in the ground cover asked about the terrain. The moment something does - the
+landform layer reads slope, depression and downhill out of the height field - **every one of those
+branches is dead on their stub world**, and both checks go green having executed none of it.
+
+Neither check is wrong: they are about what GROWS, and a flat world is the right fixture for that.
+But a check that feeds a real height field had to exist before the landform layer could be tested at
+all, which is `tools/landform.mjs`. Anything else keyed on terrain will need the same, and the
+symptom is silent: the right number of marks, the right colours, and a feature that never ran.
+
+The sampling trap came with it. `tools/groundcover.mjs` took the first chunk whose zone matched
+`/forest|pine/`; when the world grew a zone called **Snowy pines** the sweep started handing the
+whole file a snow chunk, whose near layer is correctly two colours - and the "one flat green"
+assertion failed about a perfectly healthy forest. It asks for ground that grows things now, not
+only for a name with "pine" in it.
+
+And `tools/undergrowth.mjs` counted "a bush within 6 m" as a tree's undergrowth, so a neighbour's
+ring counted for a tree the code had deliberately left bare. As the woods thickened the share of
+ringed trees climbed to 92% and the check failed saying *"a wood has no clearings in it"* about a
+wood whose clearings were exactly where they had been put. A bush belongs to whichever tree is
+nearest to it; that number does not move when somebody plants more trees.
+
+## A door is drawn by three different things, and each had its own idea of where the ground was
+
+The one place a player on foot touches a building is its front door, and three unconnected pieces of
+code decide what is there:
+
+| | |
+|---|---|
+| `city/models-*.js` | paints the door, on the building's own plinth - `.42` m up a house, `.52` an office, `.51` a police station |
+| `city/interiors.js doorArt()` | draws a step and a pair of glass leaves, every frame, near the camera |
+| `city/inside.js doorNear()` | decides when "Press E" appears |
+
+They disagreed about both numbers. `doorArt` drew the same 3.4 m shop-glass doorway on every
+enterable type - 1.37 to 1.58 m wider than a house's own 1.32 m door - and drew it, and its step, at
+**ground level**, while 8 of the 13 types paint their door up on a plinth. Two doors in one opening,
+the wider and lower of them unwalkable.
+
+**Nothing could see it.** `tools/sizes.mjs` measures a model against its own item box and `doorArt`
+is not a model. `tools/modelsplit.mjs` counts boxes and colours in models, and this is a per-frame
+drawing. `tools/indoors.mjs` asks whether the door lets you IN, which it did. And a screenshot from
+the air of a door drawn a third of a metre low looks exactly like a screenshot of a door.
+
+**Two general lessons.**
+
+1. **A part pinned to a constant, on a thing whose shape varies, springs from nothing** - the same
+   trap as the barn's hoist beam in `RENOVATION.md`, in a new place. The step was pinned to ground
+   level; the threshold it was meant to meet is a property of the model standing there.
+2. **The ground under a building is not `ground(o.x,o.y)`.** `city/third.js` stands any wide solid
+   block **on its highest corner** (`hi-lo>.15`) and fills the wedge under it with a foundation. On
+   seed 413 as the terrain now stands, that is a mean of **0.92 m** and a worst of **5.2 m** between
+   the ground under a door and the floor behind it. Anything placed against a building - a step, a
+   ramp, a porch, a sign, a bollard - has to ask `city/inside.js padTop()`, which is the one place
+   that rule is written down outside third.js itself, and which `tools/doorway.mjs` guards. A second
+   opinion about where a building stands is a door hanging off its own step on every slope.
+
+**What tests it.** `tools/doorway.mjs` builds every enterable model with a recorder in place of the
+Mesher and finds the door in the boxes it actually drew; it drives `doorArt()` the same way and
+measures every box against the threshold of the building it belongs to; and it walks 613 approaches
+from street to threshold in 8 cm paces through the same `deckFloor()` the player's feet use, because
+a flight with perfectly good tread centres and a hole between every one of them passes any test
+taken at the centres.
+
+## The camera's own geometry had nowhere to be checked, so none of it ever was
+
+Three faults in `city/third.js`'s cameras, found in one afternoon, and all three were invisible for
+the same reason: the numbers that decide where an eye goes lived inside a render method that needs a
+browser, a GPU and a running game before it will say anything at all.
+
+**1. The drive views' eye was at a fixed height above SEA LEVEL.** `drive()` put the orthographic
+camera 400 m back along its line of sight, which is `400*sin(el)` up: 266 m in Chase, **240 m in
+Close**, 372 m in Overhead. The world's peak on seed 413 is **250.9 m**. So on Twin Forks the eye was
+eleven metres *inside* the mountain, and what draws is the inside of the ground.
+
+The fix uses a property of orthographic projection that is worth knowing in itself: **sliding an
+orthographic camera along its own view direction does not move a single pixel.** Measured in the
+game - 350 m back along the axis shifted forty world points by 7e-13 of a pixel. So the eye can be
+pushed back as far as the land needs and the 2D view it has to agree with pixel for pixel never
+notices. Raising the TARGET would not be free: a metre of world height is `cos(el)` metres of screen
+(`Model.lift`), and the two views would part company by exactly that.
+
+`city/eyeline.js` is that geometry taken out where it can be asked a question without a browser, and
+`tools/camclear.mjs` asks it of 52,488 eye placements across two seeds and all four drive views.
+
+**2. It had to be SOLVED, not calculated.** How far out the ground must be sampled depends on how far
+back the eye goes, and how far back the eye goes depends on that ground. The first version sampled a
+fixed 300 m and `camclear` found the eye 18 m underground at 1392,432 - the same fault over again,
+one iteration smaller. It is a fixed point now: push out, look again, stop when looking again does
+not move it. And the second version folded `cos(el)` in twice, which put the last sample at cos
+squared of the way to the eye and left it 2.2 m under on seed 4242. **A fix for a geometry bug is a
+geometry bug until something independent has measured it** - `camclear` measures the clearance with
+`ground()` directly at the eye's own position, never through the sampler it is checking.
+
+**3. The chase camera's only defence against a hillside was a floor clamp.** The sweep that keeps the
+eye out of buildings asked `g.world.near()` and nothing else, so TERRAIN was invisible to it: the eye
+went into the slope behind you, and the only thing that caught it was `want.y<gy` - which slams the
+eye to 0.9 m above the ground and leaves the ridge standing between you and your own car. In the
+Copper Gorge that clamp was the camera's resting position. It measures how far the line from the car
+to the eye dips into the ground and lifts the eye by that much now, which keeps the framing distance
+and has nothing to oscillate between. **Capped at 6 m**, because a reading past that is not a ridge -
+it is the ground *above* you in a tunnel, where `gnd()` is the hilltop, and lifting toward it would
+throw the camera up through solid rock. The old clamp had the same blind spot and nothing bounded it.
+
+## A camera that is created lazily can be used before anything has created it
+
+`cockpit.js` reads `r.cams[i]` directly. `third.js chase()` returns into it **before** the one
+`camFor(i)` call in the method, so with the Cockpit view set from outside - a saved preference, a
+`prefs.view=5` from a tool - `cam.position.set` threw every frame until something else happened to
+make the camera. Something else usually does: `main.js g.inView` calls `third.project()`, which calls
+`camFor()`. So the fault is a burst of exceptions and some frames that never draw, not a dead game -
+which is exactly why it survived: it looks like a stutter, and the view works a moment later.
+
+`tools/look.mjs --view 5` and any probe that sets the view from outside hit it every time. The lesson
+is the general one: **a lazy getter is a contract that every caller must use it**, and the one caller
+that reaches past it is the one nobody will find by reading the happy path.
+
+## A per-frame effect keyed on the square its coordinates fall in is drawn by nobody
+
+`city/happenings.js eventArt()` runs **once per chunk**, so anything drawn there has to be claimed by
+exactly one chunk or it is drawn twice. The obvious claim is the obvious one - is this thing inside
+the chunk's 48 m square? - and on most of this city it is **wrong**.
+
+Where the street lattice bends a road (`city/alignment.js project`), the things laid along that road
+are bent with it, so a divider bed planted at `u=0` on a chunk's own west edge ends up a metre or two
+**outside** the chunk's nominal square. `x >= b.x` is false for it. Every chunk tests it, every chunk
+declines it, and the effect is drawn by nobody at all.
+
+The failure photographs as nothing happening, which sends you looking at whether the effect fires -
+it was firing perfectly: `g.leaves` had four live bursts in it while the screen showed none. The
+thing that found it was printing the bush's coordinates next to its chunk's: `-576.199` against
+`-576`, which is 20 cm and a whole feature.
+
+**Ask the ITEM who owns it.** Every world item carries `owner: b.id`, so a burst records its bush's
+owner and the painter compares that. It is exact, it costs nothing, and it does not care how far the
+alignment has moved the thing. `tools/bushburst.mjs` section 5 fails on the square test by name.
+
+The general version: **a chunk's square and a chunk's contents are two different sets.** Anything
+that has to be claimed by one chunk - an effect, a count, a budget - claims it by ownership.
+
+### And the same mistake in a CHECK invents a fault that is not there
+
+`tools/lanes.mjs` selected a chunk's divider beds with "is it within 2 m of this edge", and failed
+with *"there is a 12.27 m hole in a divider and the narrowest vehicle is 0.86 m"*. There was no hole.
+The run it was complaining about is a perfect 2.3 m pitch from end to end - twelve beds, no gap over
+2.4 m. What the bend had done was carry the middle of the run to 2.04 m off the chunk's nominal edge,
+and the 2 m band DROPPED those beds, so the check measured the gap between the two it had left.
+Across 40x40 chunks of seed 413 the worst bow is **5.12 m**, so the band was out by more than a
+factor of two.
+
+It asks which edge a bed is NEARER now - `|x-b.x| < |y-b.y|` - which needs no number at all, because
+the two runs are 48 m apart. Mutation tested both ways round: drop every fourth bed and it reports a
+3.01 m hole, widen the pitch to 3.2 m and it reports a 1.56 m one.
+
+**A check built on a tolerance around an ideal position is a check that fails when the world bends.**
+Build it on the thing's identity - who owns it, which edge it is nearer - and there is no tolerance
+to be wrong about. The expensive half is that the false failure *names a real feature*: it read as
+"the divider has a hole in it", which is exactly the fault the check exists to catch, so nobody
+doubts it.
+
+## A deck is the one road a check can measure and no check ever did
+
+The elevated expressway's height at every chunk edge was `ground + CLEAR` - the deck draped over the
+terrain. Over five seeds and every expressway in a 112 x 112 chunk window that was **320 chunk nodes
+steeper than 20%**, the worst of them a 127 m drop across one 48 m chunk, and a **change of gradient at
+every 48 m joint** because a deck is drawn as one straight piece per chunk.
+
+Nothing caught it, and the reason is worth more than the fix. `tools/notflat.mjs` measures the ground
+and counts take-offs - and **a car on a deck is never thrown off it**: `game.js Getaway.terrain` sets
+`a.gv=0` and returns before the launch rule whenever `a.deck` is set. So the deck was invisible to the
+one instrument that would have minded. What a joint actually does is snap `a.tpitch`, which is a defect
+with no number attached to it anywhere in the repository until `tools/gradeline.mjs`.
+
+**If a surface is excluded from the physics that a check measures, it is excluded from the check.**
+Decks, bridge spans, interior floors and anything else with its own `floor` need their own instrument.
+
+### And three ways to measure a deck wrongly, all of which I did first
+
+- **Take the deck on the corridor's OWN axis.** Where an east-west expressway crosses a north-south one
+  the two decks are stacked 6.6 m apart, and a sampler that takes the *highest* span under the point
+  reports the step between them as a **170% gradient in the road**. Nothing is wrong with the road.
+- **Never take a gradient across a gap in the deck.** `null` coerces to `0`, so a missing piece reads as
+  a 1535% climb from sea level. Assert both ends exist before you subtract them.
+- **The window is part of the assertion.** The first version of `gradeline.mjs` swept +-40 chunks, which
+  is the gentle city around the start, and it went **green with the draped deck deliberately put back**.
+  Only at +-58 does the sweep reach the hand-authored hill districts, where the difference lives. The
+  thresholds are ratios against a drape computed at the same points now, so another agent making the
+  terrain hillier moves both numbers together instead of turning the check red about nothing.
+
+## A ground texture is shared by key, and nothing throws an ordinary one away
+
+`third.js groundOf()` caches a chunk's painted canvas under `(b.key||b.zone)+coast+rural`, and `b.key`
+carries `overlays()`'s `sig`. `ground.js` already says the first half of this out loud - two chunks with
+the same key share one canvas, so nothing painted can know where it is. The half that is not written
+down anywhere: **`bwUsed()` only prunes the cache for coast and pass chunks** (the ones with a `gkey`).
+An ordinary chunk's texture is never released.
+
+That turns an artistic decision into a memory decision. Varying a street pattern by a per-chunk hash -
+the obvious way to stop every crescent in a district being the same crescent - gives every such chunk
+its own key, and a 672 x 672 canvas is **1.8 MB each, held for the length of a drive**. The suburb
+patterns are therefore eight numbered slots per district, each carrying its own shape AND its own
+orientation, which buys eight different streets out of the eight keys the world already pays for.
+
+## Every street that is not on the 48 m grid is a painted stripe on off-road ground
+
+`terrain.js under()` lays the crown, the roll and the wheel tracks at a distance `e` that comes from
+`alignment.js roadDistance`, and roadDistance knows **the 48 m grid and the diagonal avenues, and
+nothing else**. Every crescent, cul-de-sac, scenic bend and bypass in the world is therefore laid over
+the OFF-road detail - the term the height field adds deliberately because nobody drives there.
+
+Measured at 14 m/s, a street speed, over three seeds: a grid road gives the body **0.041 g rms** and
+kinks 1.7 cm between one metre and the next; a crescent gives **0.529 g** and 19 cm, a cul-de-sac
+**0.873 g**, a scenic pass **0.572 g**. It is not a small effect and it gets worse every time the
+off-road detail is turned up.
+
+`roads.js overlayNear(ov,u,v)` returns the distance to the nearest overlay street's edge, for whoever
+owns that distance to take the smaller of the two. **It is exported and nothing calls it yet** - said
+plainly here so the hole has one name instead of being spread across three files as a thing nobody
+noticed.
+
+## A `let` that another module writes from its own top level is a dead module
+
+`city/alignment.js` takes the ground it grades from `terrain.js`, handed over by a setter, the way
+`breakwater.js` already takes `useBase`. Written the obvious way -
+
+    let natural=null
+    export function useGround(fn){natural=fn}
+
+\- the game died on the import, for half the entry points and not the other half:
+
+    ReferenceError: Cannot access 'natural' before initialization
+
+`alignment.js`, `world.js` and `terrain.js` are a **cycle** (alignment imports world, world imports
+terrain, terrain imports alignment). When something imports `terrain.js` first it works, because
+alignment's body runs to the end before terrain's does. When something imports `alignment.js` first -
+and `tools/alignment.mjs` does, as does anything reaching the city through the street layout - the
+chain goes out through `world.js` to `terrain.js`, whose body calls `useGround` **while alignment.js
+is still resolving its own imports**, which is before execution has ever reached the `let`. A `let`
+in its temporal dead zone throws; a `var` with no initialiser is hoisted, and there is nothing at the
+declaration to overwrite what was handed over. The same cycle is already recorded above for
+`curb.js`/`roads.js`, where it was a `const` being READ at the top level; this is the other half of
+the same trap, and it is the one that fails for only some entry points.
+
+**So: anything a cyclic importer writes from its top level is a `var` with no initialiser, and
+anything a cyclic importer reads is read inside a function.** `function` declarations hoist and are
+always safe, which is why every other import in both files had never shown it.
+
+## A seam check that looks only where the seam ought to be will miss the seam
+
+`tools/cutfill.mjs` has to prove that graded ground lands on the natural landscape without a visible
+edge. The first version worked out where the earthwork's slope should end - from its own copy of the
+slope-length formula - and measured the change of gradient in a 0.6 m window around that point. It
+passed. Then the mutation test: replace the smoothstep that lands tangentially with a straight ramp
+that lands at an angle, which is a seam by construction and 0.35 of gradient appearing in 20 cm.
+
+**It stayed green.** The window was in the wrong place, because the slope length depends on the depth
+of the earthwork at the sample and the depth changes along the transect, so "where the boundary ought
+to be" was never quite where it was. A check that computes the answer it is about to look for will
+find the answer it computed.
+
+The version that fails measures **the worst change of gradient anywhere outside the built platform**,
+with no idea where the boundary is. That could not be done at first because the distance to the
+nearest road has a real crease in it along the medial axis - out along the diagonal from a junction,
+where the nearest road swaps from one street to the other - and that crease is bigger than any seam.
+The fix was not to tolerate it but to **arrange not to meet it**: the transects start in the middle of
+a block edge, where the cross streets are 24 m away and the corridor only reaches 20.2 m, so the
+nearest road is the same road for the whole transect. Transects where that is not true are dropped
+and counted, not measured and excused. Control 0.065, mutant 0.350, threshold 0.25.
+
+**And measuring the earthwork rather than the world is what made any of it legible.** Toggling the
+grading inside one process and subtracting gives the earthwork's own contribution at a point. Measured
+against the world instead, the worst "seam" on 1,698 transects was 12.98 m - a cliff in `mountain.js`
+that was there before this work and is still there after it, at 12.86 m.
+
+## A flatness test that ROAD's own crown can pass is not a flatness test
+
+`notflat.mjs` asks whether a 40 m PATCH of ground is a plane, and it answers that well. It is not the
+same question as whether the world is flat, and the difference is the whole of the geography update.
+
+`ROAD` puts a long roll of 74 m, a heave of 40 m and a crown across the carriageway on every road in
+the game, deliberately, so that `ROAD.floor` guarantees no patch anywhere is ever a plane. That is
+exactly what it is for - and it means **a road can pass every patch test in this repository while
+going nowhere at all.** The 816 m of road at `x = 0, y = -398 .. 418` on seed 413 wanders 0.56 m over
+its whole length, every centimetre of it the road's own surface on a dead-level base, and `notflat.mjs`
+is right to call it not flat. A driver calls it a table.
+
+So anything that measures GEOGRAPHY has to see past the surface, and the window is arithmetic, not
+taste: a boxcar average of width `W` passes `sinc(W/L)` of a wave of length `L`, so 80 m over ROAD's
+74 m roll leaves 7.4% of it, while a 160 m shape keeps 64% and a 300 m shape 88%. `tools/geography.mjs`
+therefore **derives its smoothing window from `ROAD.roll` instead of typing a number**, and builds the
+worst surface `ROAD` can produce, pushes it through its own boxcar and asserts what survives - because
+the cheapest way to defeat a flatness test is to turn the roll up, and a check that can be turned off
+by tuning is not a check.
+
+## The flat ground is not in the biomes. It is three chunks either side of the water
+
+Every ninth column of the city is `Bluewater Bay` - a channel - and `terrain.js under()` brings the
+land down to water over `S = clamp(amp/6, 3, 8)` chunks, which for the city's `amp` is the minimum 3.
+At `d = 0` the mask is exactly zero and at `d = 1` it is 0.26, so **the channel column and its two
+neighbours are at or near sea level for as far as they run**, through whatever districts happen to sit
+there. Measured on the street grid: 816 m level at `x = 0` (Bluewater Bay), 796 m at `x = 48`
+(Sunset Strip / Old town / The Heights / Pine forest), 700 m at `x = 48` again further north. One in
+three north-south arterials in the city, and four different districts, hold still for most of a
+kilometre. The shore mask was fixed once already (the road SURFACE now goes on after it - see above);
+what was never restored is the GEOGRAPHY the mask removes.
+
+### ...and the number that chose the lever, because the obvious two both do nothing
+
+Both of the levers this repository had written down - widen `TERRAIN.shore`, or thin the bay columns -
+were measured and **neither one can move that 816 m at all.**
+
+The mask is `ramp(d/S)` over a ring field `d` that counts WHOLE CHUNKS to the nearest chunk with any
+water in it. Printed as a table, `d` across one 9-chunk bay period is `0 0 1 2 3 4 3 2 1 0`: **two
+adjacent corners at exactly zero**, which is the bay chunk's own two edges - and the streets are on
+chunk edges. A zero in `d` is a zero in `k` for every `S`:
+
+| `S` | k at the two chunk corners either side of the channel | k in the middle of the district |
+|---|---|---|
+| 1 | 0.000, 0.000 | 1.000 |
+| 3 (shipped) | 0.000, 0.000 | 1.000 |
+| 8 | 0.000, 0.000 | 0.316 |
+
+So a LONGER fade only multiplies the rest of the city down (0.316 of its hills at `S`=8) and a shorter
+one changes nothing at the water. Switching the mask off entirely bounds the prize: the same waterfront
+then carries **2.28% of median gradient and a 236 m level run**, so every bit of the geography was
+already there and the mask was multiplying it by zero.
+
+What the ring field is actually wrong about is the WATER'S WIDTH. `world.js surface()` paints a bay
+chunk as an 11 m channel down the middle with a beach either side; a river, a canal and a frozen river
+are the same shape and `hydrology.js CH` already declares each one's band, "read straight off
+world.js surface(), the one place that decides what is water". A street 18.5 m from an 11 m channel was
+being told it was standing in it. The fix is to measure the fade from the water's own edge - `world.js
+SHORE` declares the bay's inset and the 13 m beach a lake and the ocean keep inside their block, and the
+flows come from `CH` - which is "thinning the bay columns" done without moving one chunk of water.
+
+**Three things that cost a measurement each on the way:**
+
+- **A smoothstep is the wrong shape for a bank.** It leaves the water with zero slope and spends its
+  first third going nowhere, so a street 18.5 m out got 4% of the hill behind it however long the fade
+  was. `scenic.js ramp` - run-in, constant grade, run-out - gives 20% at the same length AND a lower
+  peak gradient (1.25x its average against 1.5x). Use it for anything that has to deliver height early.
+- **A two-stage mask is a crest.** A short "quay" curve added in front of the long fade read beautifully
+  on the gradient tables and put the car in the air: 0.10 take-offs per km, from nothing. Reverted.
+- **The whole thing is a trade against `tools/basins.mjs`.** The district elevation spread falls from
+  17.7 m to 12.9 m, not because anything sank but because the waterfront districts rise off the datum
+  they were being pressed onto. At the old 3-chunk fade the same change measures 16.4 m and passes, so
+  the loss is entirely the shortening, and recovering it is `region.js`'s macro amplitude.
+
+## A road has two gradients and this repository only ever measured one
+
+`geography.mjs` measures gradient ALONG a road. `notflat.mjs` measures a 40 m patch against a plane and
+the ride. `curb`, `lanes`, `alignment` and `cutfill` all look along the road or at its edges. **Not one
+of them has ever looked ACROSS a carriageway**, and giving the shore mask a bank steep enough to be
+worth climbing tipped every waterfront street sideways into the water - **13.73% of cross slope at the
+median, 34% at p90, 119% at the worst**, against GEOGRAPHY.md's camber budget of 1-2.5% - with every
+one of those checks green. A car on it is pushed into the kerb by `physics.js slopePush` the whole way.
+
+`tools/crossfall.mjs` is the instrument: the gradient 4 m either side of the centre line, SYMMETRICALLY,
+so `ROAD`'s own crown (a parabola about that line) cancels exactly and what is left is the ground's tilt.
+Measured one-sided it reads the crown as a 1.6% camber everywhere and tells you nothing.
+
+The fix is in `terrain.js under()`: the water mask - and only the water mask - is read at the road's own
+centre line wherever there is a carriageway. Two things about it are not optional:
+
+- **Bench ACROSS the nearest road, never along it.** Projecting both axes at once makes a crossroads a
+  level PAD, and a level pad on a grade is a step: 1 take-off per 10 km at 816,1732, where a street
+  crosses the chocolate river. The two axes share one unit of projection between them - a partition, not
+  an average - so a junction gets half of each and keeps both grades. Widening the fade instead made it
+  worse (0.29 take-offs per km at a 24 m fade).
+- **The batter is the price and it is on the verge.** Benching a street into a 20% bank leaves the
+  hand-back outside the carriageway: the ground 8-12 m off a shore road's centre line went from 2.7% of
+  slope at the median to 15.5%, p90 6.9% to 63%. That is a seawall beside a waterfront street, and it is
+  where the beach starts - but it is also where the footway is, so if somebody photographs it, that is
+  what they are looking at.
+
+## Two traps for anybody writing a sweep, both measured
+
+- **`World.stream(x, y, 1)` keeps a 3 x 3 of chunks and EVICTS THE REST.** Call it per sample while
+  walking a 144 m block and it regenerates the same chunks a hundred and eleven times: 17 s of one
+  check's run time went on nothing but that. Stream once per chunk, with a radius that covers what you
+  are about to read.
+- **A cold chunk grid costs 14.6 ms** - 169 `height()` calls at ~86 us each - and `terrain.js` caches
+  900 of them before clearing. So the cost of any sweep is the number of DISTINCT CHUNKS it touches,
+  not the number of samples it takes: 625 fresh chunks is 9 s before a single measurement is made.
+  Sampling the same chunk more finely is nearly free; reaching one chunk further out is not.
+
+## An allowlist needs a meter on it
+
+`tools/connected.mjs` keeps a list of models that are scattered by design, each with its reason, and
+that is the right shape. The half it cannot show, because a model list is finite, is what happens when
+the exempted thing grows: an exemption written for something local becomes general one commit at a
+time, and the check goes quietly green over more and more of the world.
+
+So every entry in `geography.mjs`'s `FLAT_BY_DESIGN` carries a reason AND a cap on the share of the
+network it may excuse, and the caps are asserted. "A bridge deck is a structure, not terrain" is a
+true sentence about 0.8% of the street network and a lie about 20% of it, and only the meter can tell
+the difference. If you add an exemption anywhere, give it a number it is not allowed to exceed.
+
+## A building on a slope has two heights, and the one you can see is neither of them
+
+`city/third.js` stands anything solid and wide (`block`, `w*l > 6`, not a flat, not indoors) on its
+**highest corner** and fills the gap below with one box of `#9b9486`. On seed 413 that was **3,154 of
+4,106** big blocking items — 77% of them — and under a barn in Peach Hollow it was a featureless grey
+cube **7.8 m tall**. The grey slab is not a bug; the building really does have to stand level, and
+something really does have to be under it. What was missing is that the something looked like
+nothing.
+
+Three things to know before you touch any of it:
+
+- **Do not re-derive which items get lifted.** That rule lives in `third.js` and a second copy of it
+  in another file is the pair that quietly stops agreeing (see "Two lists of the same numbers"). Read
+  the answer instead: inside `prop()`, `architecture()` and `streetDetail()`, **`m.oz` is the height
+  third.js has just put the model's underside at**, whatever decided it. `city/civic.js
+  groundworks()` measures down from `m.oz` to the real ground and is correct for either rule.
+- **Four corners is not the lowest ground under a footprint.** The drawn ground is a mesh of 4 m
+  triangles, so a dip between two corners is below both of them. A foundation laid to the corners
+  left daylight under the middle of a wall on **521 of 3,280** rocks, the worst by 0.91 m. Walk the
+  rim at about 1.2 m instead (`lowRim`). That is the fifth time this family of sampling bug has been
+  found here.
+- **Nothing drawn in the chunk mesh has collision.** The only solid thing on the spot is the item's
+  own box, so a retaining wall two metres out past the corner is a wall people walk through. Keep
+  drawn groundworks inside the footprint plus about 1.5 m, or inside another item that *is* solid -
+  `tools/groundworks.mjs` holds them to exactly that, with the doorstep's own box as the one
+  exception.
+
+And the division of labour at a door, settled between two files so it is not re-litigated: **the
+doorstep is `city/inside.js`** (`stoopItem` - a real walkable deck, drawn by `models-spans.js`,
+capped at 4 m deep), and **the terraced approach round it is `city/civic.js`** (`approach` - the
+retaining walls flanking the flight, read off the stoop ITEM rather than worked out a second time).
+
+### And the three painters third.js runs after prop() are invisible to every model check
+
+`tools/modelsplit.mjs`, `tools/connected.mjs` and `tools/sizes.mjs` all build `prop()` and nothing
+else. `civic.js architecture()`, `streetDetail()` and `groundworks()` are called separately by
+`third.js chunk()`, so **not one box any of the three of them draws has ever been measured** by those
+checks - while `curb.js streetProp()`, which `prop()` does call, is measured. `RENOVATION.md` said
+otherwise for a long time; it has been corrected. The first check to build the whole of what third.js
+draws on an item (`tools/groundworks.mjs`) immediately found two parts that had been floating in
+`streetDetail()` since they were written: a depot's roof stacks at `h` on a roof whose deck is at
+`h-.48`, and a house's solar panels at `h+2.49` over a ridge that varies between `h+2.03` and
+`h+2.71` - clear of the roof on the low variants, buried inside it on the tall ones.
+
+## The thing on the hot path was the question the caller already knew the answer to
+
+`terrain.js grid()` takes `alignment.js`'s street warp, adds it to each of the 13 x 13 lattice points
+of a chunk, and asks `height()` for the ground at the result. `height` asks `under`, `under` asks
+`roadDistance`, and `roadDistance` calls `logical` **to work out which lattice point that was** - by
+fixed-point iteration, six evaluations of the same warp, for every one of the 169 samples in every
+chunk of ground mesh. The caller knew the answer before it asked.
+
+Counted rather than timed, because this Mac was at load 141 and every timing taken that night was
+worthless: **6.2 solver steps per height sample**, not the 16 the loop's bound suggested - it breaks
+early. Three fixes, all pure memos, so the world is identical to the last bit (`tools/alignment.mjs`
+reports the same drift and the same peak acceleration to seventeen digits before and after):
+
+- `lattice()` records the forward map as it builds it, and `logical()` looks there first. The key is
+  the warped position rounded to 1/16 m - lattice points are 4 m apart, so no two share a bucket - and
+  the entry carries the exact position it came from, compared bit for bit before the answer is used,
+  so a point that is NOT a lattice point can never be given a lattice point's answer.
+- a one-entry memo in front of `lattice()`. All six solver steps land in the same chunk, and so does
+  the next sample of the same mesh.
+- every map in the file keyed by **one packed number** instead of `i+','+j`. A string key allocates
+  and hashes on the hottest path in the game.
+
+**And then the honest part: that was not where the startup cost was.** `tools/freshstart.mjs` probes
+ninety scattered positions and streams a chunk for each, and a streamed chunk is `world.js build()`,
+not `grid()` - it asks for the ground at item positions, in chunks that mostly have no warp at all,
+where the solve converges in one step. Counted per streamed chunk: 522 `roadDistance` calls, 482
+solver steps, **56 memo hits against 466 misses**. The memo is worth a great deal to the mesh and
+almost nothing to the thing that was being blamed on it. Measure the path that is slow, not the path
+that looks expensive.
+
+## A smoothing kernel's halo is a performance number
+
+`alignment.js`'s design surface is the natural ground low-passed on a 24 m lattice, and every node of
+that lattice is one more full evaluation of the ground. A chunk needs them over its own 48 m **plus
+the kernel's reach either side**, so the halo is nearly all of the work: at six taps a chunk landing
+on cold ground cost **103 extra ground samples on top of the 169 its own mesh takes**, +20% of a
+streamed chunk. Ninety scattered probes each pay a fresh halo.
+
+Four taps is 169 nodes a cold chunk against 289. The kernel goes from 48 m wide to 41 and removes the
+same band, and the visible difference is that cut and fill go from 29%/28% of the road network to
+19%/18%, with more of it following the ground - which is, if anything, the better answer.
+
+So: when a filter is evaluated per chunk, its **support** is a cost that scales with the square of the
+reach, and it is paid again at every cold start. Choose the taps with that in front of you.
+
+## `overlayNear` is called now
+
+The hole recorded above - "it is exported and nothing calls it yet" - is closed, though not by calling
+that function. `alignment.js roadDistance` now takes the smaller of the grid distance and the distance
+to the overlay streets in the chunks that could beat it. It walks `roads.js overlays()`'s geometry
+itself rather than calling `overlayNear`, for one reason worth keeping: `overlayNear` measures to the
+street's EDGE, and `e` means distance to the CENTRE LINE everywhere else, divided by the street's own
+half width over an ordinary road's (`bwCoast` already does exactly this). Once a width has been
+subtracted it cannot be divided by.
+
+Measured along the streets' own centre lines, 3 seeds: roughness in the 4-12 m band fell from 108.7 mm
+to 31.9 mm on a crescent and 36.9 to 15.6 mm on a scenic bend; grid streets 9.4 to 9.3 mm, i.e.
+untouched. **The coast town is excluded, and not as an optimisation:** `overlays()` hands a coast chunk
+to `breakwater.js bwOverlay`, which calls `plan()`, which lays the town out ON the ground - so it asks
+`baseHeight`, which asks `under`, which asks `roadDistance`, which asks `overlays` again. The stack
+overflows on the first sample of the first coast chunk. It is also right on its own terms: the coast
+town already crowns and benches its streets off `bwNear`, and a second mechanism measuring the same
+streets a different way is the one thing this area of the code may not grow.
+
+## A headless measurement of how busy a street is was measuring the harness
+
+`tools/curb.mjs` drives an observer down an Orchards street and reports the longest stretch with no
+traffic within 15 m. It had never set `viewReach`, and that one omission switched off most of the
+spawner it was measuring.
+
+`game.js` streams chunks round the player to a radius of `min(7, max(3, ceil(viewReach/B)+1))`, and
+**`viewReach` is set by the RENDERER** - `third.js` puts it at 150 m on the flat map and 240 to 264 m
+behind the car. A headless check has no renderer, so `viewReach` is 0 and the radius falls to its floor
+of **3 chunks, 144 m**. Traffic is born between `SPAWN_NEAR` and `SPAWN_FAR`, **174 to 210 m** out, and
+`World.at()` is a plain `Map` lookup that does **not** generate on demand - so `traffic.js valid()`
+refused every single one of them. The whole outer ring, which is where all traffic that is not local
+comes from, could not place one car.
+
+Measured on three rails, with nothing changed but `sim.viewReach=240`:
+
+| rail | placements by `onStreet` | longest hole |
+|---|---|---|
+| The Heights (-4,-4) | 2 -> **7** | 7.6 s -> **6.6 s** |
+| Orchards (-3,2) | 1 -> **5** | 7.6 s -> 7.7 s |
+| The Heights (2,4) | 2 -> **4** | 17.1 s -> **10.6 s** |
+
+So the traffic holes that have been chased through three sessions were **partly an artefact of the
+instrument**. They are not entirely one - the Orchards rail is unchanged, and 7 s holes are real - but
+no number taken from a rail before this is comparable with one taken after it.
+
+**The general rule: a headless check that cares how much world exists has to say so.** `stream(x,y,R)`
+takes the radius and `viewReach` sets it in the real game; a check that leaves both alone is testing a
+144 m world. Grep for `new Getaway` in any check that counts things at a distance and ask what radius it
+is running at.
+
+## Nothing in the city can stall on a gradient, and the one thing that could trap a car was the brake
+
+Worth writing down because the obvious worry turned out to be the wrong one. Driving each vehicle up a
+constant grade at full throttle, under `move()` and `game.js terrain()`'s own `v -= slope*9*h`:
+
+| steady speed, m/s | 0% | 10% | 20% | 41% | 50% |
+|---|---|---|---|---|---|
+| Fuelcarrier (accel 6.6) | 21.5 | 19.8 | 18.0 | 13.4 | 10.8 |
+| Metro bus (accel 7) | 21.6 | 20.0 | 18.3 | 14.1 | 11.9 |
+| Comet (accel 13) | 34.9 | 33.6 | 32.3 | 29.3 | 27.9 |
+
+Traffic cruises at 10 to 16, so **no hill in this world can stop any vehicle in it**, and the fear that
+hills would strand the traffic was unfounded. What *could* strand it was the opposite end: the AI's
+brake command is `(forward - target) * .24`, so a car creeping at 0.7 m/s asks for 0.17 of the brake -
+and on a 41% street 0.17 of the brake is exactly what gravity cancels. The car then creeps at a steady
+0.7 m/s for ever, below every "it has stopped" test in the file. Measured at a stop line: at 10% a
+sedan ran 1.2 m past it and never stopped, at 41% 10.2 m, and a Fuelcarrier 19.6 m. The fix is to ask
+for the whole brake while the car is CRAWLING rather than while it is already stopped (`decide()`),
+after which all five vehicles stop 0.3-0.4 m short of the line at every gradient to 41%.
+
+## Twenty-five failures that all said the same sentence
+
+`tools/suite.sh` ran every check into a temporary directory, pulled **one** line out of each failing
+log with `grep -m1 -E 'AssertionError|Error:'`, printed that, and then `rm -rf`'d the lot.
+
+Node prints a bare `assert(expr)` failure as three lines: the words *"The expression evaluated to a
+falsy value:"*, a blank line, and **then** the expression. A one-line grep therefore captured only
+the first of those. Of the twenty-five checks red after the geography overhaul, **six reported the
+identical sentence and nothing else** - not the file, not the line, not the expression. They were
+indistinguishable from each other, and the only way to tell them apart was to run each check again
+by hand. Deleting the logs is what forced that.
+
+It was worse for anyone reading through `| tail -3`, which is how this suite is usually watched: a
+twenty-five-entry list scrolled past and the reader saw the last entry and a half, with nothing to
+say the rest existed.
+
+Three changes, all in the reporting and none in what is run:
+
+- **The logs are kept**, under `tools/.out/suite/`, one per check, plus `report.txt`.
+- **Each failure's entry carries three lines**: the message, the assertion expression (found with
+  `grep -m1 -E '^ +(assert|throw)'`, which reaches past the blank line), and the first stack frame
+  inside `tools/` or `city/` rather than in node's internals. `verge` now reads
+  `a lay-by at -2,7 with nothing to look through` **and** `tools/verge.mjs:107:4`.
+- **The last two lines are the whole failing list and the path to the report**, so a reader who sees
+  only the tail still learns what failed and where to read about it.
+
+The general lesson, which is the same one as "Finding nothing must never look like finding nothing
+wrong": **a harness that reports less than it knows is a harness that hides regressions.** The suite
+had the full assertion text of all twenty-five failures on disk and threw it away.
+
+## The loudest lever in the world was the one that did nothing
+
+`tools/basins.mjs` wants 16 m of elevation between the city's districts and measures 12.9. The hand-over
+said the spread "wants to come from `region.js`'s macro amplitude now, which is where it belonged".
+`MACRO.amp` from `[16,60]` to `[16,90]` - half as much landform again - moved it **12.9 -> 13.2 m**.
+
+The reason is in one line of the file, and it is worth reading before touching any macro field:
+
+```
+landform = amplitude * level * soft(MACRO.rise * (distance to water - quay) / amplitude)
+```
+
+The cone **divides by the amplitude it is limiting**, which is exactly right - a 60 m massif should take
+most of a kilometre to stand up and a 16 m rise should not - but it means that wherever the cone has not
+saturated the height is `level * 1.5 * rise * distance` and **the amplitude cancels out of it entirely**.
+A city never saturates it: measured at the chunk centres of seed 413, the median distance to water is
+24 m in Downtown and the freight yards, 72 in the old town, 120 in the Heights and the pine forest, and
+216 in West End, against the `amp/rise` = 600 m the cone needs to reach its full height. So **in a city
+the macro landform is a function of distance to water and of nothing else** - `level` comes out between
+0.72 and 0.81 for every district on that seed, so the swell itself cannot tell two of them apart.
+
+Two general lessons, both cheap to apply:
+
+- **Before pulling a lever, measure what it is multiplied by.** Three independent terms here (`amp`,
+  `ampWave`, the octave weights, `span`) are all cancelled or saturated away inside the city, and each
+  would have cost a session to try in the game.
+- **A handed-over number is a measurement somebody else took, and the tree it was taken in has moved.**
+  The baseline in `basins.mjs`'s own header - "before this work it was 10.3 m of accident" - is a
+  mid-overhaul state. The same sweep run against the pre-overhaul checkout (bf4cde1, a real worktree)
+  measures **4.2 m**, so the work has tripled the spread rather than lost ground. Nobody was wrong; the
+  figure was simply taken at a different point in the chain. Re-run the sweep on the old tree rather than
+  quoting a comment.
+
+### ...and a check that measures the field in isolation cannot see what multiplies it
+
+`basins.mjs` section 3 holds the macro field's gradient to 13% at p99, and reads it from `land()` - which
+is the landform BEFORE `terrain.js`'s shore mask. Shortening the quay to 24 m with `rise` at 0.08 keeps
+that number at 10.4%, unchanged to the decimal, while the real along-road gradient over 40 m on the shore
+streets goes from p99 27.7% to **40.6%** and the cone's own cross slope on them from 0.00% to 10.7% at
+p90. The mask multiplies the landform down to nothing over 72 m: any height that exists inside that
+distance is turned into a bank by the mask, however gently the cone climbed to it. **A check on a term is
+not a check on the ground**, and the two assertions in that file - 16 m of spread, 13% of grade - cannot
+both be met from `region.js` in a city of 384 m strips between inlets, because there the spread costs
+about 1.5 points of ordinary-case gradient per metre.
+
+## A check with two points of margin on a number that nothing decides
+
+`tools/districts.mjs` asserts that the five city districts differ in how often the boulevard planner
+merges their blocks by more than 8 points. It measures 5 on seed 413 and fails. Before widening anything,
+ask what sets the number:
+
+`network.js plan()` takes `buildable()` - which asks only whether the zone is one of the eight city
+districts, and whether the chunk carries a parkade, construction, an alley, a gas station, a racetrack or
+a discovery - and a hash. **There is no per-district term anywhere in it.** Downtown and the old town are
+planned by identical code; what differs is which landmarks happened to fall where, and how contiguous a
+district's chunks happen to be. Both are reshuffled by any change to the ground, because `cityDirectory`
+and the district pickers read it.
+
+Measured across six seeds, the same sweep the check uses (merge-rate spread, in points):
+
+| | 413 | 4242 | 7 | 99 | 2024 | 31337 |
+|---|---|---|---|---|---|---|
+| now | **5.1** | 10.0 | 17.7 | 28.0 | 20.2 | 18.5 |
+| bf4cde1 | 17.7 | 15.0 | 15.8 | 16.7 | 16.3 | 19.5 |
+
+Five of the six seeds pass comfortably today; the check measures the one that does not. Its companion
+assertion - Downtown's blocks are bigger than the old town's - fails on seed 7 now and failed on seed
+4242 before the overhaul. And it is not the shore fade: with `TERRAIN.shore` put back to 3 chunks, seed
+413 still reads 39/36/34/34/34, district for district.
+
+So the threshold is not measuring what it claims. **The honest fix is not a wider bound but a mechanism**:
+give the planner a per-district block size, which is what the check's own header says Stage D asks for
+("Downtown has the bigger blocks and the old town the smaller ones"), and then assert it. Until then the
+number is seed luck, and a check whose margin is smaller than the noise in its own quantity will go red
+for whoever next moves a landmark. The second half of that file is the model to copy: the road SURFACES
+it compares are drawn per district by `ground.js`, so there is something behind the number.
+
+### ...and the fix was the mechanism, measured both ways round
+
+Built: `city/world.js GRAIN`, one number per district beside `HOME` - how coarse its street grain is -
+and three levers in `city/network.js` worked out from it, none of which knows a district by name
+(`GEOGRAPHY.md`, "A district is a street pattern"). Seed 413 went from 34/34/34/39/36 to
+20/32/35/53/53, and pooled over six seeds the five districts now come out in their declared order with
+the two coarsest 12 points clear of the two finest.
+
+Four things in it cost an hour each, and all four were found by MEASURING rather than by reasoning:
+
+- **A guard that blocked its own run.** The cross-street loop walks down a column joining blocks, and
+  tested `lots.has(k-4)` to see whether the block to the south was already taken. The block to the
+  south is usually **the run it is extending**, so every block capped at two chunks and the mean block
+  length sat at 1.28 where the arithmetic said 2.0. It reads as a weak effect, not as a bug. The test
+  is now `south && south !== run`.
+- **A quantity can be unbiased and still be the wrong one.** With the through roads turned off
+  entirely the cross-street lever gave all five districts 1.27-1.29 chunks at the same grain - dead
+  level. Turn them back on and the same grain gave Downtown 2.93 and Sunset Strip 2.18, because a
+  band-level feature lands in proportion to how much of the band a district occupies, and Downtown is
+  a quarter of the city. **A per-chunk mechanism is low-noise; a per-band one is not**, and that
+  difference, not the levers' settings, is what decides whether a check can read one seed.
+- **Compensating a structural bias in the DECLARATION is a lie.** The Heights over-delivers by 9
+  points because it sits on the most unbroken ground in the city. Declaring it finer to make the line
+  fit would have made the table say the suburbs have tighter blocks than the strip, which is not what
+  was built. The residual is documented instead, and the check holds the order and the spread (margins
+  of 11 and 12 points) rather than a tight bound on the line.
+- **A check that goes red for the right reason is not the same as a decisive one.** The first version
+  failed its own mutation test by **half a point** on the line, with the order and spread assertions
+  sitting unreached behind it. Reordered so the well-margined assertions run first. Then all four
+  mutations went red on those: grain() returning the default (Spearman 0.50), the cross streets
+  ignoring the grain (0.60), a through block allowed to straddle districts again (spread 21 against a
+  floor of 25), and the three levers frozen at the old one-in-seven (Spearman -0.70). Control passed
+  on the copy before and after each.
+
+And one to carry forward: **check a floor you are not aiming at.** Clipping a through block at the
+district boundary - which was the right idea - also threw away two in five of them, and
+`tools/network.mjs` counts them with a floor of 100. It went 199 -> 115, still green, and would have
+gone red for whoever next moved the world. Finding the block's place first (the longest stretch of its
+candidate that is one district) instead of clipping it afterwards does the same job and reads 166.
+
+## A name check that reads the TEXT cannot tell drawing from mentioning
+
+`tools/lavabank.mjs` failed with *"lavabank.js draws 'lavacrust' and so does civic.js"*, which reads as
+the duplicate-type-name bug this repository has a whole check for. It was not that. `city/civic.js`
+does not draw a lavacrust and never has: the groundworks work added the name to `ROCK`, the set of
+item types that get a pedestal of subsoil instead of a course of masonry. The guard matched the bare
+string `'lavacrust'` anywhere in any `city/*.js`, so a **membership list read as a claim**.
+
+The distinction is not a matter of taste and it is the thing to get right before writing any check of
+this kind:
+
+| | |
+|---|---|
+| an **attribute** of a type - is it flat, is it rock, does it get groundworks, what colour on the map | **additive, meant to be shared.** A dozen files list a dozen names between them |
+| a **claim** on a type - something DRAWS it, something PLACES it, something SUBSTITUTES it | **exclusive.** Two of these under one name is the bug |
+
+`tools/typenames.mjs` - which asks the behavioural question, calling every model function in the chain
+- had been green about `lavacrust` the whole time. That was the second opinion that settled it in one
+run. The guard in `lavabank.mjs` now matches only drawing (`t==='x'`), switching (`case 'x':`) and
+placing (`type:'x'`), on comment-stripped source, and the ad-hoc exclusion list of four files that
+existed only to paper over the same false positive is gone.
+
+### And the second place a name can be claimed is now FOUND, not listed
+
+The expensive half of the duplicate-name family is not the model chain, which is guarded. It is that
+`PROP_VEHICLES` in `physics.js` was a second namespace with nothing watching it: `airport.js` placed
+three fuel tanks as type `'tank'`, `PROP_VEHICLES={tank:'tank'}`, and `game.js parkTick()` deleted
+each one and parked a drivable army tank where it stood - **every airport in the world had three army
+tanks on its apron and no fuel installation at all**, with `typenames.mjs` perfectly green, because
+only one model function claims `'tank'`.
+
+A list of "other places to check" would be a list somebody forgets, which is the fault already
+recorded in that file about `MODELS` itself. So the places are **discovered by how they are read**:
+anything indexed by an item's own type (`X[o.type]`) is a place where that name decides something. Six
+exist today (`PROP_VEHICLES`, `ENTER`, `DOORS`, `LMC`, `PAINT`, `STYLED`); each has to be declared as
+an attribute or as a substitution, in both directions, so a new one cannot appear quietly and a
+renamed one cannot leave the live name unguarded.
+
+For a **substitution** registry two further things are now asserted, and the second is the general
+form of the airport bug rather than a line about tanks:
+
+- every name it claims goes through the chain clash test **whether or not the world sweep found one**.
+  It would not have: the military regions sit at region row -2 and that sweep steps two chunks over
+  +-26, so `'tank'` is not in its type list at all.
+- **only one file may put that name on the ground.** A substitution registry turns *every* item of its
+  name into one specific thing, so every generator placing that name has to mean the same thing by it;
+  two files placing it is two meanings and the game silently keeps the registry's. Checked against the
+  fault itself - at `fe64448` `airport.js` had `put('tank',...)` meaning a fuel tank while `world.js`
+  placed the army one - and the mutation naming both is red.
+
+Mutation tested on an rsync'd copy, control green: the airport's `put('tank',...)` put back (red,
+naming both files), a new undeclared `SHINY[o.type]` in `nav.js` (red), a declared registry renamed
+(red), and a declared registry nothing reads (red).
+
+## A sweep box is a pinned place, for the third time - the hospital was never missing
+
+`tools/interiors.mjs` failed with *"never found a hospital to look inside, so this proves nothing
+about it"* - its own guard against proving nothing, working exactly as written, and reading as
+"hospitals stopped generating". They had not. There is a hospital on seed 413 at chunk **-11,17**.
+The sweep was `for(let j=0;j<34;j++)for(let i=0;i<34;i++)`: 1,156 chunks, **all of them in the +x/+y
+quadrant**, with nothing west or south of the start in it. It had been passing on luck - there used to
+be a hospital at chunk 17,9, just inside that box's far corner.
+
+What moved was the world, not the check: the district map is now scored by the shape of the ground
+(`world.js pickArea`/`HOME`) and the starting city's Sunset Strip fell from 12.4% of it to under 3%,
+taking the landmark blocks with it. Four hospitals inside +-20 chunks became **one inside +-34**.
+
+Same shape as `tankdrive.mjs` sweeping rows -1..2 while the military ring sat at row -2, and the fix
+is AUDIT's own rule for any check that gathers a sample: **spiral outward in rings and stop only when
+every kind it named has been found, then fail listing whatever it never found.** Rings also hand back
+the NEAREST example of each - the one a player actually walks into.
+
+**And a cap needs headroom or it is the same pinned place one size larger.** Measured, the ring each
+kind is first found at on seed 413: shop/diner/home 1, barn 2, office/tower 3, haunted 4, police 15,
+hospital 17, and **saloon 25**. A cap of 26 passes today and goes red on the next change to the
+district map, reading once again as "saloons stopped generating". It is 40 - fifteen rings clear of
+the furthest thing - and it costs nothing while the check passes, because the loop stops as soon as it
+has them all: 3 s to ring 25.
+
+## A fit taken over the whole world is not a fit for the start
+
+`tools/bigscore.mjs` gathers errand jobs over 33 seeds x 3 hours and needs 30 valid ones. It reads
+**27**, against **33** on the last pushed commit, and the comment at the top of that file is right that
+the bar must not move and the sample must not widen a second time. The cause is measurable and it is
+not in the errand code:
+
+| measured over the same fixed window | before | now |
+|---|---|---|
+| shop items, 5,733 chunks round the start, 13 seeds | 2,347 | **1,241** |
+| of those, open at 13:00 | 2,011 | **1,127** |
+| chunks merged away (the other candidate) | 22.2% | 22.0% |
+| contacts rejected by a blocking prop at the kerb | 0 | 0 |
+
+So nothing stopped shops *opening* and nothing blocked their kerb. **Half the shops in the starting
+city are not there,** and the district map says why. `world.js` now scores each 3x3 block's district
+against the shape of its ground, and the tolerances in `HOME` were fitted - carefully, and the file
+says so - against **the whole map**, where they hold: over +-120 chunks Sunset Strip is 6.7% against
+5.7% before and The Heights 5.8% against 5.6%. Over **+-10 chunks, the starting city**:
+
+| share of the starting city | before | now |
+|---|---|---|
+| Sunset Strip (1.44 shops a chunk) | 12.4% | **under 2.7%** |
+| The Heights (no shops at all - it is in the `rural` list) | 12.0% | **21.4%** |
+| Orchards (no shops either) | 8.7% | **18.1%** |
+
+Sunset Strip carried 57% of the city's shops. Its `HOME` entry has the tightest tolerances in the
+table (`[-1,2.87,.40,.32]`), so its fit falls off fastest - and the starting city stands higher than
+the world average, which the same comment measures at 6.2 m against 0.0. It therefore loses nearly
+every block near the start to two districts that place no shops at all.
+
+The author of that table wrote the first half of this lesson into it: *"A sample taken near the start
+is not the world."* **The converse is the other half: a fit over the world is not the start** - and the
+start is the only part of it a player, or an errand check, ever sees. Anything fitted on the whole map
+has to be reported at the start as well, with its own number.
+
+(Seed 413 isolates it from the start positions also having moved: it begins at the identical 627,420
+in both trees and went from 13/11/9 contacts and three jobs to 7/6/4 and none.)
+
+## A model built for the one item size in front of you
+
+Two models were not one solid thing, and both were a part pinned to a number - `RENOVATION.md`'s barn
+hoist beam, twice more, found by `tools/connected.mjs`:
+
+- **`viewer`** (`models-signs.js`) drew every height as a constant, topping out at 1.32 m. Nine places
+  put a viewer down and **seven of them give it h = 1.7** (verge, pass, frontier, hills, scenic,
+  wilds); two give 1.4 (breakwater, mountain). So on seven of the nine it reached 78% of its own item
+  and you collided with 38 cm of empty air above the eyepieces. The body now hangs off the top and the
+  pedestal grows to meet it - which also puts the eyepieces at eye height for the 1.7 m player.
+- **`strip`** (`models-rail.js`) was three pieces: the runway, and two edge marker boards standing
+  56 cm clear of the bed because they are deliberately outside the 3 m a plane uses. Each board is now
+  bedded in a scraped gravel pad that reaches back to the bed - what is really there on a desert strip
+  - derived from the markers' own offset rather than from a second copy of the number.
+
+## A non-finite number that was never a number, and a check that passed on luck for months
+
+`tools/rhythm.mjs` line 7 built one sink for everything the block clock produces:
+
+    const sink={box(...args){assert(args.every(Number.isFinite))},...}
+
+and then handed `sink.box` to `ambience()`. **`ambience` draws nothing.** It SOUNDS, through `main.js`
+`note(hz,len,gain,delay,type,end)`, whose fifth argument is an oscillator waveform - the string
+`'triangle'`. So the assertion that reads "a NaN must never reach the renderer" was, for tones, the
+assertion "the word triangle is a finite number", and the first tone the check ever heard killed it.
+
+Recorded instead of asserted, the whole check runs: 111 work sites, 211 crossings, **six non-finite
+arguments in the entire run and every one of them the string `'triangle'`. Not one number in this
+module is NaN.** The hazard the brief pointed at - `soft(d,L)=L*tanh(d/L)` at `L=0` - is not here.
+
+**Why it was green until the geography overhaul, which is the part worth keeping.** The siren only
+plays when an ambulance is live and within 94 m. The loop leaves `g.t` at `36 - e.phase` in its
+crossing branch, which is inside the siren window for most phases, so whether the check survived came
+down to whether the first crossing block it met happened to sit more than 94 m from an ambulance
+parked near the origin. On `bf4cde1` the first live-siren block was `1,-2,-2`, 186 m away - silent.
+The overhaul re-chose which district stands on which chunk, a crossing block landed 88.6 m out, the
+siren sounded, and a check that had never tested what it claimed finally said so.
+
+Two rules out of it:
+
+- **One sink per kind of output.** A draw call and a tone are not the same shape and must not share an
+  asserter. `tone()` in that check now asserts every NUMBER in a tone is finite, that the waveform is
+  one of the four, and that the frequencies and lengths are positive - mutation tested three ways
+  (NaN frequency, `'trigangle'`, negative gain: all red), and it asserts a tone was heard at all, so
+  it cannot go quiet and stay green.
+- **A guard can swallow a NaN whole.** `if(volume>.001)` is false for `volume=NaN`, so a non-finite
+  ambulance position does not crash and does not sound - it just silently stops the siren, and no
+  check in the repository would notice. Whenever a non-finite value is hidden behind a comparison,
+  the failure mode is silence, not an exception. Assert at the source of the number, not at the gate.
+
+## The ground stopped being a function of its arguments, and a cache decided the answer
+
+`tools/distance.mjs` said `tile 9,24 is not the shape of the land`. The 2D map tile and the terrain
+under it are built from THE SAME function - `tile(seed,i,j,h=height)` calls `height()`, and the check
+compares the vertices it produced against `height()` again - so a disagreement means only one thing:
+
+    height(1,432,1152)  ->  0.3670702213422127     (first call in the process)
+    height(1,432,1152)  ->  0.4801439890286938     (and every call after it)
+
+`height()` takes the natural ground - the land before any earthwork cut or filled it - out of
+hydrology's one-entry slot (`natural`/`naturalAt`, `city/hydrology.js`), written from inside
+`under()`. It was written as an argument:
+
+    const land=corridor(seed,x,y,e,k,natural(seed,x,y,<the natural ground here>))
+
+`corridor()` then reads the natural ground back at the 5 x 5 lattice nodes around the point
+(`alignment.js natAt`), and **every one of those probes is a call into `under()` that writes ITS point
+into the same slot.** On a cold node cache the probes ran and this point's value was gone by the time
+`height()` read it, so `holdWater` got the post-earthwork ground instead and the shore protection
+never happened; on a warm cache the probes were lookups, nothing clobbered the slot, and it did. Same
+seed, same point, two answers, chosen by cache warmth - and the cold answer is the one a chunk BAKES
+INTO ITS GRID the first time it is generated, which is why the map and the ground disagreed.
+
+74 of 31,680 sampled map vertices, worst **0.646 m**; zero on `bf4cde1`. The fix is one line of order:
+compute the value, pass it to `corridor`, and hand it to hydrology **after** `corridor` returns, where
+nothing nested can still overwrite it. Now 0 of 31,680, worst 1e-5 (float32 rounding), and
+`tools/distance.mjs` and `tools/mapheight.mjs` both pass.
+
+**The general rule: a one-entry handover slot is only safe if nothing between the write and the read
+can write it - and "nothing" has to include everything the write's own expression calls.** The comment
+over that slot already warned that the railway's and the airfield's earthworks probe other points, and
+was careful to read it "the moment baseHeight returns"; the one it missed was a probe that happens
+INSIDE the call it was handing the value to. If a slot like this must exist, write it last, not as an
+argument.
+
+## A deck's height read at one point, for a structure fifteen metres wide
+
+The Skyway's deck is level across its 15 m and its height comes from `skyHeight()`, which sampled the
+ground at ONE point - its own centre line. That survived a world with 4% of cross slope under it. After
+the overhaul the land under the same deck falls **20%** across it (0.30 m over 7.5 m before, 1.50 m
+now), and at the two ramp feet, where the deck is 6 cm above the centre line because it is meeting the
+street, the uphill half of the carriageway came out **under the ground**: 46 of 2944 spans over 64
+seeds, worst 1.05 m deep, 18 of them deep enough to swallow a traffic lane. A road that is drawn, and
+cannot be driven. Zero on `bf4cde1`.
+
+`skyHeight` now takes a smooth maximum of the ground across the deck's own half width, let in as the
+deck rises (`sstep(lift/ATGRADE)`), so the ramp still meets the street at grade - where, by
+`layers.js ATGRADE`, the deck IS the ground and there is nothing underneath to keep clear of. Lane
+burials 18 -> 0, full-width 46 -> 8 (all at the at-grade tips, worst 0.25 m under the parapet line),
+entry step at the ramp foot 0.06 -> 0.07 m, deck lifted by at most 2.41 m where the land is steepest.
+It is still ONE source: every span's `a0`, `a1`, `h`, `g`, its guards, piers and arch stays come off
+`skyHeight`, and `assert.equal(o.a0,skyHeight(seed,last))` was green throughout - there was never any
+drift between the data and the function, which is the first thing that was assumed.
+
+**And the thing to take from it: a structure's clearance has to be measured across the structure.** A
+point sample is a width of zero. `tools/layers.mjs` already reports the general version of this -
+"terrain comes up through a deck at 81 of 34025 deck samples, all of it where a ramp meets grade" - so
+the expressway ramps and bridge abutments want the same treatment, or an embankment under them.
+
+## ...and three more checks whose off switch was a coordinate
+
+The table under "A check pinned to a spelling has a silent off switch" is about greps. The overhaul
+added the geographical version: **the land is shaped first and the districts are chosen to suit it
+(`world.js suit`/`HOME`), so the street furniture, the shops and the landmarks all moved.** Three
+checks had an address typed into them:
+
+| check | what it named | what was actually true |
+|---|---|---|
+| `aftermath.mjs` | chunk `6,-4` holds a `signal` with `dir===0` | that chunk is pine forest now; the world has **96** signals over 441 chunks against **52** before |
+| `storefronts.mjs` | `IRIS FLOWERS` and `EL SOL` are in chunk `-1,-4` | both still exist, at `8,-2` and `7,-9`; that chunk came out a construction site |
+| `skyway.mjs` | lanes at a literal `±5` on a 15 m deck | now `±o.w/3`, which is the same number until somebody changes the deck |
+
+Both of the first two now sweep outwards for the thing and anchor everything else to what they find -
+`aftermath` derives the junction from the pole it finds (`Math.round(o.x/B)*B`) and the traffic car's
+start from the junction; `storefronts` looks for a block that has both a diner and an ordinary shop on
+it and reads the hours and the expected interior off the shop itself. **Both now pass on `bf4cde1`
+and on the current tree**, which is the test that a check is about behaviour: run it against the world
+it was not written for and see whether it still finds its subject.
+
+The measurement that keeps this honest: before changing a check that cannot find something, count the
+thing across the world in both trees. More signals than before is "it moved". Fewer would have been
+"it is gone", and that is a defect in the world, not in the check.
+
+## A baseline nobody measured becomes a bar nobody can clear
+
+`tools/basins.mjs` asked the city's districts to span **16 m** of elevation, and its header explained
+the number: *"Measured before any of this work, seed 413"*, a table of nine districts, *"Ten metres
+from the lowest district to the highest."*
+
+Neither the table nor the ten metres was ever measured on the pre-work tree. **This file did not
+exist at `bf4cde1`**, the commit it claims to describe. The figure was taken mid-overhaul, while the
+shore mask was still pressing the waterfront districts flat onto the datum - and pressing the lowest
+districts down is precisely what *inflates* a spread. Checked out and run properly, the same section
+of the same file reads **4.2 m** on the pre-work world, not 10.3.
+
+So the bar was 5.7 m above a baseline that was itself 6.1 m too high, and it asked for something no
+measured lever reaches: the macro amplitude is inert in a city (the cone divides by the amplitude it
+limits), and the levers that do reach 16 m spend the ride margin down to 0.597 g of a 0.600 g limit.
+Three agents' time went into trying to clear it. Meanwhile the work had **tripled** the real spread,
+4.2 -> 12.9 m, and put it in the right order for the first time - which is what the check is for.
+
+Two rules come out of it:
+
+- **A baseline is a measurement or it is nothing.** If a check's header quotes a "before" figure,
+  that figure must have come from running something against the before. Checking out the commit and
+  running the file's own sweep takes about two minutes; writing the number from memory of a world
+  mid-change costs sessions, because every later agent treats it as ground truth.
+- **Write down HOW the baseline was taken, not just what it was.** This header now names the commit,
+  says the measurement was made by running section 2 against a checkout of it, and records that two
+  people reproduced it without sharing a script. A reader can now repeat it or refute it.
+
+The floor is now 11 m, which the work clears with margin and **the pre-overhaul world fails by nearly
+three times** - a real guard, rather than an aspiration dressed as one. 16 m stays written down as
+the ambition in GEOGRAPHY.md, with the measured price of each route to it, where it belongs: a bar in
+a check cannot summon a mechanism that does not exist.
+
+## A flock drawn against sea level, and an instrument that read three flocks as one
+
+`tools/birds.mjs` went red with "the birds are LOWER at 10 m than at 20 m: closer has to mean higher,
+or they are not reacting to you at all". Two separate faults, and the one the message names is the
+one that was not there.
+
+**The birds were reacting correctly all along.** `alarm` is `(32-d)/26` off each tree's own distance,
+and every flock obeyed it. What the check measured was the highest bird **anywhere in the chunk**
+while the player walked in on one tree, and a stand is not one tree: on seed 413 the three pines
+carrying flocks stand at x `-1137`, `-1126` and `-1119`, so walking in on the first one put the player
+**3.7 m from the tallest of the three at the 20 m row and 9.2 m away from it at the 10 m row**. The
+chunk maximum fell as the player closed in because the flock it was reading was the one being walked
+away from. The sweep now draws a chunk holding **one** tree - `{...b,items:[tree]}` - so one flock is
+measured and the player's distance to it is the only thing that changes. Every threshold is what it
+was, and the climb it reports (7.3 m) is exactly what the same check reported on `bf4cde1`.
+
+**And underneath it, the project's recurring bug, for the seventh time.** The flock's height was
+written `(o.z||0)+(o.h||6)*.82` - an item's `z` and `h` are heights above the ground under its OWN
+middle, while `s.box()` takes a world height. In this Pine forest stand, 38 m up a hillside, **every
+bird was drawn 38 m inside the hill**: perched at 13.8 m while its own tree ran from 38.3 m to 55.1 m.
+The feature has shown a player nothing anywhere the ground is not at sea level since the overhaul, and
+nothing noticed, because a flock's heights climb just as neatly 38 m underground as they do in the air.
+`world.base(o)` is the single answer for which ground an item's own height is measured from; it caches
+one terrain sample per item. Verified in the running game by intercepting the renderer's own `box()`
+sink at that stand: **1728 bird boxes in 1.2 s at z 57-60 m over 38 m of ground**, where before the fix
+the same draw calls would have landed at 19-21 m, under the terrain.
+
+Two general rules out of it:
+
+- **A maximum taken over a set that changes as you move is not a measurement of the thing that moved.**
+  Pin the subject (one tree, one car, one flock) or attribute each sample to its own subject.
+- **A screenshot does not settle this one.** Looking at the stand is not enough to tell the feature
+  working from the feature absent: a 0.26 m bird is a few pixels, and `horizon.js` draws a distant prop
+  flock over everywhere that reads exactly like the real thing in the sky. The same shot taken on a
+  build with the fix reverted came back **pixel-identical** - those specks were horizon.js both times.
+  When what you are looking for is centimetres across, intercept the draw and read the coordinates.
+
+## A floor is where every vehicle becomes the same vehicle
+
+`tools/gradient.mjs` went red with "a 17.8% climb costs a 5.4 t Fuelcarrier (6.50) no more than a
+1.3 t Comet (6.50)". Two vehicles agreeing to two decimal places is never a hill; it is a constant.
+
+The climb term in `motorists.js gradeSpeed` was working: on that street it asked **9.85 for the tanker
+and 11.40 for the sports car**. What threw both answers away was the brow rule's floor,
+`Math.max(GRADE.floor+1.3, GRADE.crest/G.drop)` - `5.2+1.3` is **6.50**, the number both vehicles
+reported. The floor did exactly what a floor does: below it, nothing about the vehicle or the hill
+reaches the answer any more.
+
+So the floor is now read off the same number the climb term is scaled by - `p.accel`, force over mass,
+which already carries the weight - and **rises** with it, from `GRADE.floor` at the least powerful
+thing that drives (the Fuelcarrier, 6.6) to `floor*(1+floorRise)` at a quick car. Rising rather than
+falling is deliberate: nothing anywhere is asked for less than it was, so "never ask for a crawl" is
+strictly stronger than before, and the check's lowest-speed literal (4.5 m/s) keeps all of its margin -
+the number it reports is 5.20 either way. On that street the two vehicles now ask **6.50 and 7.62**.
+
+**The mutation that mattered was the one that stayed green.** With the floor fixed, gutting
+`9*up/p.accel` to a constant left every assertion in section 1 passing - because at that spot the floor
+was doing all of the separating. Section 1b now asks the climb term on its own, on one of the 528
+climbing street points on seed 413 whose `drop` is under `crestFrom`, where the brow rule provably
+cannot reach it: a smooth 21.7% climb, **9.2 against 11.0**, and it goes red on both mutations.
+
+**Two things this turned up that are not fixed here, and are not in that rule's gift:**
+
+| what | measured | why it matters |
+|---|---|---|
+| street profiles have grown a kink at the 4 m facet scale | the sharpest grade fall per facet on a street went from **p99 0.071, max 0.086 on `bf4cde1`** to **p99 0.322, max 0.415** now; 5.8% of street points are over 0.10 where none were before | this is what makes the brow rule bite on ordinary streets at all. GEOGRAPHY.md's line is that a road may climb a mountain and still be glass-smooth; a 0.3 grade change over 4 m is a kink, not a hill |
+| the brow rule is calibrated against a `terrain()` that no longer exists | `GRADE.crest` encodes "a car is thrown above `1/D`", and `gradient.mjs` asserts against the same `1/D`. The launch in the game is `physics.js crestLift`: `v<7` never leaves the ground at all, and otherwise it needs `v*v*D/CHORD >= SEPARATE`, i.e. **`sqrt(108/D)`**. At the brow the check finds (D 0.194) that is **23.6 m/s, not the 5.1 m/s the check prints** | with a floor of 4.5 m/s or more the brow assertion `fast<launch` is unsatisfiable by any tuning: `fast` is at least `floor+1.3`. It was already red before this change, at 6.50 against 5.14, and this change moves that number to 7.62. Left alone on purpose - retuning that rule and its check belongs to whoever owns them |
+
+## A check that fixes the ground under it can be right about the symptom and wrong about the cause
+
+`tools/kerbline.mjs` said it in its own words: *"a surface this file draws stands 29.3 cm ABOVE the
+ground under it: pavement floating on nothing, which is what a flat slab does at the uphill end"*.
+The diagnosis in the second half of that sentence is wrong, and it is worth saying how, because
+believing it would have sent somebody to rebuild a thing that was already right.
+
+The pavement was NOT a flat slab. Measured over the same 15,958 drawn corners the check reads, the
+median corner sat **1.2 cm** above its own ground and the 99th percentile at 13.3 cm. It follows the
+street's grade faithfully; what it could not follow was the ground ACROSS its own 1.76 m width,
+because `ground()` interpolates 4 m cells as triangles and a 1.76 m strip straddles a triangle edge.
+The fault was in the one line that was there to COPE with that - lift the outer edge until the slab
+clears the midpoint it spans - which trades being buried for floating, and floats worst at a dropped
+kerb, where the chord starts 12 cm lower and the lift is twice the difference.
+
+So: the check's measurement was exactly right and its explanation was a guess. **Read the
+distribution before you believe the headline.** A maximum tells you a tail exists; it does not tell
+you the body is wrong.
+
+## Three of the five street-level failures were the check, not the world
+
+Of the five checks this brief named, two were measuring something that had quietly stopped being
+true, and in one of them the world was never wrong at all:
+
+- **`tools/scale.mjs`: "the street pedestrian is 2.18 m, which is 1.28 times the 1.7 m player."**
+  The pedestrian is **1.84 m**, which is 1.08 players and comfortably inside the band. `streets.js
+  person()` draws every box at `ground(seed,x,y)` plus its height up the body, so what comes back
+  are world heights - and the check took its datum as `Math.min(0, the lowest box)`, which is ZERO
+  anywhere the land is above sea level. The geography overhaul put 0.34 m of hillside under the
+  origin and that 0.34 m was added to the man. Nothing in `city/streets.js` or `characters.js` had
+  changed by a byte since `bf4cde1`. The fix is to ask the ground where the figure stands, the same
+  way the thing that drew it did - **not** to take the lowest box as the datum, which would make the
+  "feet on the ground" clause in the same function zero by construction and is the one thing a check
+  about floating soldiers must never do.
+- **`tools/economy.mjs`'s second assertion pinned a PLACE**: the queue outside EL SOL in chunk
+  `-1,-4`. The city re-laid out, `-1,-4` is a construction site, there is no EL SOL anywhere, and
+  the check failed saying nothing about queues. It looks for the thing now - any late food, coffee
+  or bread counter in the streamed old town - and asks the same two questions of its OWN closing
+  hour. Same trap as the rock sweep and the tick budget already in this file.
+- **and `kerbRun`/`vergeBank` were filed under `buildings` in `city/catalogue.js`**, so
+  `tools/scale.mjs` measured a 19.6 m run of kerb 1 m high against the rule that nothing wider than
+  8 m may be shorter than two players. It could not fail while the pedestrian clause above it was
+  failing first: **one red assertion hides every assertion under it in the same file.** When you fix
+  the one the report names, expect the next one, and do not report the file green until you have run
+  it to the end.
+
+## `b.rural` is not a test for country, and `b.secret` is not a test for quiet
+
+Two chunk flags in `city/world.js` read like English and are not, and between them they caused three
+of this brief's failures:
+
+- **`rural` includes The Heights, the Orchards, the Pine forest and the Dry lake** as well as the
+  themed biomes. All four have a city street grid with a kerb, a gutter and two car widths of
+  pavement down every edge. `city/verge.js` gates its country-road set-pieces on `roadside(b)`,
+  which starts at `!!b.rural`, so a 9.4 m stone lay-by and a coin telescope were planted across the
+  pavement of a Heights street - `tools/footway.mjs`, "these stand in the street section that is
+  meant to be footway and planted verge: vista x1, viewer x1". Everything else verge.js puts down is
+  street furniture and belongs on a pavement; a lay-by is a piece of road. The test it needed is
+  "does this street have a kerb on it", and that question now has ONE answer: `city/curb.js` exports
+  `kerbed(b)`, the predicate it already used to decide where to build one. Measured over a 23x43
+  sweep of seed 413, `kerbed(b)` and "this chunk contains a kerbRun" agree on every chunk of every
+  zone.
+- **`secret` is what is INSIDE a block, not what is outside it.** `curb.js urban()` excluded it, so
+  two Old town blocks with roads down all four edges and a signal at every corner (3,-4 and 3,1 on
+  seed 413) had no pedestrian anywhere on them. The clause was redundant for the case it was meant
+  for - `occupancy[b.zone]` already says "built-up district", so a discovery site out in the Dune
+  sea is quiet because of where it is - and wrong for a site hidden in a city.
+- **and `sidewalks()` bailed on a whole chunk for `b.merge`**, which `kerbLine()` ten screens above
+  it had already learned not to do: the boulevard planner takes out the crossing at ONE end of a
+  merged block and `ground.js` goes on painting the pavement round all four sides. Skip the merged
+  END, not the block. The same correction, in the same file, for the same reason, a second time.
+
+## A thinning rule with a cost cap in it stops thinning
+
+`city/verge.js wants()` spaces lay-bys by walking back down the road while the view holds and taking
+every other chunk of the run: `back % 2 === 0`, which alternates with `j` because `back` is `j` minus
+the run's first chunk. The walk stops at 12 chunks, because each step is a `vista()` and each
+`vista()` is seven ground samples. **Every chunk of a run longer than 12 therefore reports the same
+`back`, so every one of them is "even", and the row of viewpoints 48 m apart that `tools/verge.mjs`
+calls a car park is what you get.** It only appeared once the land rolled far enough for a view to
+run twelve chunks - seed 9001, column 6, j 27 to 34, eight in a row all wanting one.
+
+The general shape of this: **a limit put in for cost turned a varying quantity into a constant, and
+the rule downstream was reading the variation.** Past the limit the run's start is not known, so the
+parity falls back to the chunk's own, which alternates however long the run is; the two rules meet
+safely because the chunk below a capped one reports `BACK-1`, which is odd, and never takes one
+either way.
+
+## A clash test can only see what is already in the chunk
+
+`city/verge.js` ends with "nothing verge.js puts down stands inside anything that was already there",
+and `tools/verge.mjs` holds it. Four 6 m sections of pollarded willow were standing inside the
+masonry of a canal lock all the same. `world.js generate()` runs `vergeIn` and then `canalIn`, so the
+lock is not there yet when the willow row asks - and the lock's chamber is as wide as the channel, so
+its walls stand on exactly the bank line (`WATER[0]` = 15 m) that the polder lays its field boundary
+on. A clash test is a statement about ORDER as much as about geometry. The thing that arrives last
+is the thing that has to clear its own ground, which is what `clearRamps` and `clearUnder` already
+do in `world.js`; `lockIn` does it now too.
+
+## A batch of checks run while somebody else is mid-edit will lie to you
+
+Three checks in one batch came back `ReferenceError: bwShore is not defined`, a name that is exported
+from `city/breakwater.js` and imported in `city/world.js` and was present in both the whole time.
+All three passed on a re-run a minute later, with nothing changed. Another agent was saving
+`breakwater.js` or `world.js` between the two. **On a shared checkout a single red run is not a
+result** - re-run it before you write it down, and be especially suspicious of a failure in a file
+your own change does not touch.
+
+## Measure a projected item with the projected ruler
+
+`city/alignment.js` warps the streets of a city block, and everything placed beside them is put down
+with `project()` of a position in the chunk's own frame - so the road and the thing beside it move
+TOGETHER. A check that then measures the thing against the chunk's straight edges is measuring the
+warp. `tools/verge.mjs` asserted a bus shelter stood more than 6.6 m from the chunk edge and reported
+6.1 m "in the road" for a shelter that is 11.0 m back from its own street, standing on grass, with
+the nearest tarmac five metres away. `tools/footway.mjs` records the same trap and dodges it by
+skipping warped chunks; `logical()` undoes the warp instead and is the identity everywhere there is
+none, so it costs the rest of the sweep nothing.
+
+The lesson is not "use logical()" - it is that **a distance to a chunk edge is a proxy, and the thing
+it is a proxy for is "is this standing in the carriageway".** `w.surface(x,y)` answers that outright,
+the file already asked it of a sign and of a telegraph pole, and it now asks it of the shelter too.
+When a proxy and the thing it stands for can disagree, assert the thing.
+
+It also came to light the way these usually do: **a fix somewhere else freed the ground for it.**
+Taking the lay-by off kerbed streets freed the spot the shelter's first candidate position wanted, so
+a shelter that had been falling through to its second choice for months started landing on its first.
+Nothing about the shelter changed. Expect this - when you remove something from a chunk, everything
+placed after it in that chunk moves.
+
+## A check that pins a PLACE stops testing when the DISTRICTS move, not just when the world grows
+
+`tools/apron.mjs` walked a fixed 37 x 37 chunk box round the origin looking for `Airport` chunks, and
+refused to judge anything on fewer than 20 - which is the right instinct, and it was firing: **9
+chunks, against 57 before the overhaul.** The airport had not shrunk and nothing in `airport.js` had
+changed. `world.js` now picks a district from the SHAPE OF THE GROUND it sits on (`suit`/`HOME`)
+rather than from a blind hash, and `Dry lake` - the flattest of the eight, with the tightest slope
+tolerance of any of them (`s` +-.13), and the zone three quarters of whose blocks become an airfield -
+is the one that loses wherever the land is hilly. Measured on seed 413:
+
+| | within +-18 chunks of the start | over +-60 chunks |
+|---|---|---|
+| Airport, before | 4.2% of chunks (57) | 3.7% |
+| Airport, after | 0.7% (9) | 2.3% |
+
+So the world-wide share barely moved and the START lost almost all of its airfields, because the land
+round the start stands higher and steeper than the map's average. **A sample taken near the start is
+not the world** - this file already says that about fitting the district tolerances, and it is just as
+true of a check that looks there.
+
+The fix is not a bigger box. `zone()` is pure and costs nothing, so the check now **finds** the seven
+airfields nearest the start and streams only their 63 chunks - unpinned, and 0.33 s instead of 20,
+because it streams 63 chunks instead of 1,369 to look at the same number. The guard stays, and now it
+can only fire if the world really has no airfields near the start. Mutation tested three ways: a crate
+on the centreline (red), no airfields anywhere (red), a bare apron (red), control green.
+
+(The other half of the brief that sent me here - that this check "looked blank in the report" because
+it exits 1 with a printed sentence instead of throwing - is already handled: `tools/suite.sh` falls
+back to the last line of the log when it finds no `Error:`, and names this check's own sentence in the
+comment that explains why.)
+
+### ...and the runway rotation it suggests is a measurement that does not justify the change
+
+The hand-off with it was: the runway runs along x, the land now falls along x, so turning it 90 degrees
+would cost no earthwork. The first half is true and bigger than expected. Over 94 airfields on 5 seeds,
+the natural ground's fall over the runway's 124 m: **8.69 m along x, 1.86 m along y** (medians), and
+turning it would mean less fall on 76 of the 94. Mean earth moved along the strip, 0.63 m against 0.36.
+
+I did not turn it, and the reason is the second half. The field sits in a basin, and `FIELD.pull` takes
+**94%** of the height difference out as a LANDFORM before the platform does any construction at all; the
+runway already passes `tools/flatbydecision.mjs`. So the saving is about 0.27 m of cut and fill on a
+surface that is already level, against a change that moves `airport()`'s lines, `aptRoad`, `aptStreets`,
+`roads.js paintOver`, `airportIn`'s building placement, `city/flats.js` and this check's own centreline
+guard. And the bias it would exploit is **a world-wide anisotropy that doubled in this overhaul**
+(GEOGRAPHY.md, "The land falls faster along x than along y"): design the airfield around it and the
+airfield is wrong the day the grain is fixed. Measure before you believe the premise; measure again
+before you believe the conclusion follows from it.
+
+## The jetty, and three faults that were one sentence each
+
+All three were at the harbour, all three were found by the same check, and all three are the same
+sentence: **two answers to one question about where the ground is.** They are written up in
+GEOGRAPHY.md ("The harbour had two water tests", "A road may not carry its own idea...", "The
+earthworks go on before a town is cut into the land"), and the numbers are:
+
+| | before | after |
+|---|---|---|
+| jetty vs its own ground, worst of 100 seeds | 2.94 m | 0.38 m |
+| coast road's east end vs its own ground | 1.13 m (4 seeds) | inside tolerance |
+| every coast road, points over tolerance | 11 on 3 seeds | **0** |
+| worst step on any coast road | 2.94 m | 0.60 m (0.56 pre-overhaul) |
+| 392 m level corridor at y=-432, seed 4242 | 0.666 m over 392 m | 4.12 m |
+| ride, `notflat` | - | 0.506 g rms, 0.00 take-offs/km |
+| water, `flowline` | - | CLIMB 0.000 m, across-channel 0.0000 m, sea 0.0107 m off datum |
+
+**Two of them were hidden behind the third.** `breakwater.mjs` asserts, so it stopped at seed 26's
+jetty and never reached the coast road's east end - which was already failing on 4 seeds in the tree
+I was handed. Rewriting a sweep to walk every seed WITHOUT asserting, and printing the worst per road,
+is what turned "one failure" into three; the first thing to do with a check that stops at the first
+failure is to run it with the stopping taken out.
+
+**And a handed-over diagnosis is a hypothesis.** The note I was given said the 392 m corridor was
+"pre-existing - 340 m on the untouched tree". It is not. The same 392 m on the frozen pre-overhaul
+checkout carries **11.0 m** of elevation (2.0 m at x=-296 climbing to 13.0 m at x=16): the corridor was
+made by this overhaul, and the 340 m the note refers to must have been somewhere else. One height
+profile along the named coordinates, on both trees, settled it in a minute - cheaper than the sweep
+that produced the claim, and it is the measurement the claim was actually about.
+
+## Seven checks said "this road is too steep" and four of them had nothing to do with the road
+
+Seven region checks went red after the geography overhaul - `backcountry`, `cloudcap`, `divide`,
+`frontier`, `hills`, `pass`, `starfall` - and every one of them is a gradient on a route through a
+hand-authored region. The obvious reading is that the regions got steeper. **Measured against the
+frozen pre-overhaul checkout, four of the seven are not a gradient fault at all:**
+
+| check | the number | what it actually was |
+|---|---|---|
+| `cloudcap` | 0.678 vs 0.22 | the still-water hold pulling the mountain road down (not a slope) |
+| `frontier` | 2.910 vs 0.22 | the same hold, at a seam flatten, at the end of the road |
+| `hills` | 0.441 vs 0.34 | a bridge deck landing on cross-sloped ground (not a longitudinal grade) |
+| `backcountry` | `truck.forward>4` | tyre grip on rock. Not a gradient. Not even a ceiling |
+| `starfall` | 0.355 vs 0.34 | genuinely the handover's fixed run |
+| `pass` | 0.429 vs 0.32 | the handover's fixed run, then a shore bank underneath it |
+| `divide` | 0.353 vs 0.35 | the handover's fixed run on 19 seeds, the field itself on the worst |
+
+The cheap move that sorted them, and the one worth copying: **for each check, take the top ten worst
+sample pairs, not the maximum.** The maximum is one point and tells you nothing; ten tell you whether
+the fault is a place (a seam, an abutment) or a stretch (a grade). Four of the seven resolved on the
+first look - every offending pair in one spot - and `hills` resolved on the second, when all five
+failing seeds turned out to be at x=-443.5 and nowhere else.
+
+### And three of those maxima were at a coordinate the check steps one past its own region
+
+`frontier` sweeps `for(let y=start;y<=end;y+=2)` and `divide` `for(let x=864;x<=2592;x++)`, while the
+regions themselves are `y<end` and `x<2592`. So the last sample of each is **outside** its region, on
+ground that took a different path through `height()` - the generic path applies `holdWater` and the
+region branches return before it. On `frontier` that one sample was the whole failure. It is a real
+step in the world, not a harness artifact - the frontier's road is `road` right up to y=5472 - but
+knowing it is a BOUNDARY and not a slope is what points at the cause.
+
+### `backcountry`: the threshold was never satisfiable, and the overhaul only moved the argmax
+
+`assert(truck.forward>4&&steep>.15)` drives a pickup from the steepest pair on the serpentine. The
+route did not get steeper - 0.1862 before, 0.1849 after, both inside GEOGRAPHY.md's 12-20% exceptional
+band, and `steep>.15` passes. What changed is **which** pair is steepest: a gravel segment at k=49 got
+*gentler* (0.186 -> 0.158), so the argmax moved to the rock hairpin at k=22, which has read 0.1849 on
+both trees. Forced to launch at k=22, the same pickup managed **3.142 m/s on the pre-overhaul tree** -
+already under the 4 the check demands - and 2.464 now, the difference being `physics.js`'s tyre model
+and not the land. So this is a traction threshold wearing a gradient's clothes: a pickup at full
+throttle on bare rock at 18.5% has never made 4 m/s, and the check only ever passed because the
+steepest pair happened to be on gravel. **Do not raise it and do not flatten the hairpin to reach it** -
+say what it measures.
+
+## A check that drives the centre line cannot see what the fix does to the street beside it
+
+The pass's south gate could be fixed on paper by shortening its handover from 36 m to 10 m: the worst
+metre on the centre line went 0.352 -> 0.281 over all 64 seeds, no seed over the ceiling, and
+`tools/pass.mjs` went green. It was also **a 19 m step in four metres on the boundary street at
+-48,434** - because on the centre line the pass's profile at the gate *is* the base (its `mountain`
+term needs 13 m of offset before it starts), while 48 m off it the same profile is already 36 m up the
+flank, and `passSurface` calls that boundary street `road` like any other.
+
+Nothing in the seven checks looks there. What found it was a **sweep of the 48 m street grid** - every
+grid line over +/-1200 m of seed 413, worst 2 m step, filtered to points `World.surface()` calls
+`road`. That sweep is twenty lines and forty seconds, it caught the regression immediately, and it is
+the thing to run after any change to a region's fade. (It also says what the pre-existing worst are, so
+you can tell yours from theirs: 311% at -192,870 and three more along y=870, all of them the north
+coast's documented handover residue, 342% on the pre-overhaul tree and therefore nobody's regression.)
+
+The same lesson killed the second attempt too. Making the run follow the drop instead of fixing it
+removed the step - and made the centre line **rougher**, 0.176 -> 0.343 at seed 59, because `run` then
+depends on `h-base`, which varies across the carriageway, and the fade aliases on the 4 m sample grid
+along a curving line. *Elevation is not roughness* is non-negotiable, so that went back too. The pass
+is still red and is reported red.
+
+## The 355% canyon cliff is the gorge wall under the canyon bridge
+
+Carried in two handovers as an open defect at 672,2678 (Canyon, seed 4242), and measured here before
+touching it: the ground there really does climb 3.560 m per metre. It is also **under a bridge**.
+`canyon.js crossings()` puts a span at x=672 for that gorge - 30 m long, deck level at 26.51 m,
+landing on the rim at 26.26 m - and a car crossing the gorge drives the deck, not the wall. The wall is
+347.6% on the frozen pre-overhaul checkout and 356.0% now: pre-existing, and the +2.4% is the macro
+landform under the gorge rather than anything about the gorge.
+
+What made it a reported failure is that `World.surface()` returns `road` over a canyon crossing and
+never `bridge`, so `tools/geography.mjs`'s 2 m step test walked the carriageway and read the ground
+beneath the deck. Its "a deck is a structure, not terrain" exemption is keyed on `surface==='bridge'`
+and could not fire. **A cliff under a bridge is correct geography; a check that reads the ground where
+the player drives a deck is the thing to fix.** Left alone here rather than weakened.
+
+## A level in a chunk is a wall in the ground: the canal town's water stood 14.9 m under the canal it joins
+
+`tools/geography.mjs` reported a 139.95% step between two road samples 2 m apart at 1006,-3456 (Tulip
+fields / Canal town, seed 4242) and three agents had looked past it. It is the worst kind of bug this
+repository knows how to make, and it was one `return` statement.
+
+`city/hydrology.js hydroOf()` opened with a short circuit: a chunk whose zone declares its own ditch
+(`CH['Canal town'].axis==='v'`) returned `{z:0,...}` and never reached the corridor blend below it,
+whose own comment is *"their weights add to exactly one at every x, so there is no x anywhere at which
+the valley floor steps"*. So the one place in the world where two different waters meet - a canal
+town's edge - was the one place that careful continuity was switched off. `terrain.js under()` brings
+the land down to `W.z + W.bank` with a **per-point** mask, so the whole of the difference appeared in
+the ground between two adjacent samples:
+
+| | before | after |
+|---|---|---|
+| `hydro().z` at the Tulip fields / Canal town edge, x=1007 -> 1008 | 6.201 -> **0.000** m | 6.201 -> 6.179 m |
+| ground step there, 2 m apart | **139.95%** | 7.15% |
+| the worst one in the world, 48,-2856 seed 4242 (Grand canal / Canal town) | ground 16.16 m -> **0.00 m across four metres of road**, 403.95% | 33.77% |
+| chunk edges whose water level jumps more than 5 cm in a tenth of a metre, seeds 413/7/2/4242 | **373**, worst 14.90 m | **0** |
+
+403.95% is worse than anything `geography.mjs` has ever printed, and it never saw it: its sweep is the
+street grid near the origin plus three sites per district class, and that junction is in neither.
+
+Three lessons, each of which this repository had already written down somewhere else:
+
+- **A short circuit that is also a guard will bite.** GEOGRAPHY.md says exactly that about the
+  breakwater's distance field - "the declared distance goes in AFTER the ring search, never before
+  it". This is the same sentence about a level field. The ditch's own business (how much of the point
+  is open water, and its foreshore) still belongs in that branch; its LEVEL never did.
+- **A seam check that looks only where the seam ought to be will miss the seam** (this file already has
+  that heading, about a different field). `tools/flowline.mjs` section 6 walked chunk edges **along a
+  reach**, in y only - and a canal town has no reach at all, so the boundary that mattered was outside
+  the sample. Section 6b now sweeps every chunk edge in a 61 x 161 window on both axes with no idea
+  what is on either side of it: 58,926 edges, three seeds, 1.5 s, and it is red on the old build with
+  373 named offenders.
+- Sample the seam a **tenth of a metre** apart, not a metre. A lock legitimately drops its whole head
+  over `WATER_STEP` = 11 m, which at the largest declared head is 0.25 m per metre; at 0.1 m spacing a
+  declared ramp contributes 2.5 cm and a step contributes all of itself. The worst remaining reading on
+  the four seeds is 0.025 m and it is a lock.
+
+## `World.surface()` had five hand-written bridges and one generator that forgot
+
+The entry above this one established that the 355.98% cliff at 672,2678 is the gorge wall under a
+canyon bridge, and that `geography.mjs`'s "a deck is a structure, not terrain" exemption could not fire
+because `World.surface()` never says `bridge` there. It is not a canyon problem. `surface()` carried
+**five separate hand-written bridge tests** - a medieval river, a chocolate river, the Grand canal, a
+canal town's ditch and Bluewater Bay, each its own `z==='River'&&u>15&&u<33?'bridge':'road'` - and
+every span-carrying generator that came later had to remember to add a sixth. `city/canyon.js`, which
+throws a 30 m deck across every gorge in the desert, did not.
+
+The fix is one question asked of the file that owns vertical layers, instead of a list that grows:
+`World.spanOver(x,y)` asks `layers.js` whether an open span covers the point with at least `ATGRADE`
+of clearance over the ground, and `surface()` upgrades a `road` - and only a `road` - to `bridge`.
+`ATGRADE` is layers.js's own rule for when a deck is a second surface at all rather than the last
+half-metre of road coming down to grade, and it shows: over the canyon crossing `surface()` now reads
+`bridge` for the full 30 m of deck and `road` again on the rim where the clearance falls to 0.47 m.
+
+Measured, `tools/geography.mjs`, seeds 413 and 4242: worst 2 m step **355.98% -> 55.79%** (the new
+worst is a pre-existing 55.79% sustained climb at 864,66, Fernwood - identical on both trees, not
+caused by this), p99.9 51.27% -> 41.49%, and the exemption's own meter went **1.40 km (0.8%) -> 3.22 km
+(1.9%) against its 10% cap**. That 1.8 km is the rest of the world's decks finally being seen, and the
+cap is the thing that will say if it ever stops being a bridge and starts being an excuse.
+
+## A foundation under a collision box: the roundabout that photographed as masonry on the carriageway
+
+`tools/groundworks.mjs` passed at 03:48 and failed an hour later with *"2 building(s) gain a floating
+piece when their groundworks are drawn - col at -579,482"*. Two agents proved it was not their change
+by reverting their own files. Neither looked at **when** the files changed, which is what finds this in
+five minutes: the whole working tree is uncommitted, so `git diff` is every change made that day and
+`ls -lt city/` orders them.
+
+The culprit is `city/network.js` - the district-grain block planner. Reverting that one file to HEAD on
+an rsync copy turns the check green; nothing else needs to move. It is not a bug in it. The new planner
+changes which blocks are joined, `boulevard()` changes with it, `roads.js roundabout()` reads
+`boulevard()`, and a roundabout appeared at chunk -12,10 (Pine forest) where HEAD has none, on ground
+that falls 0.33 m across it.
+
+What that exposed is a real and much older defect. A roundabout's island is two crossed `col` boxes,
+9.6 x 5.4 m, and `col` is a **collision proxy**: `models.js` says so in as many words - *"a pier's
+column, for collisions only: the pier draws it"* - so `prop()` draws nothing at all for it. Every other
+member of that family (guard, pier, gantry, pylon, arch, span...) is in `civic.js NOWORKS`; `col` was
+not. So `third.js streetDetail()` dressed it with a building's foundation: 23 boxes of masonry courses,
+quoins and coping reaching **5.93 m from the junction's centre, past the island's own 5.72 m kerb
+ring**, standing proud of the tarmac in the middle of a live junction, with no collision on any of it.
+
+Two things came out of it:
+
+- **A foundation dresses the gap under something that is DRAWN.** `col` is in `NOWORKS` now, and
+  section 4b of `tools/groundworks.mjs` asserts the rule rather than the list: build `prop()` +
+  `architecture()` for every type the sweep meets, and if a type draws nothing of its own it must come
+  back with no groundworks. Taking `col` out again turns it red by name.
+- **Section 5 said the wrong sentence.** "Gains a floating piece" sends the next person looking for a
+  connectivity bug in `civic.js`; the item simply had no geometry for anything to be attached to.
+  Section 5 now hands that case to 4b instead of blaming the foundation for it.
+
+## A check whose argmax moves is a check that passes on luck
+
+`tools/backcountry.mjs` asserted `truck.forward>4&&steep>.15` after launching a pickup up **the
+steepest consecutive pair on the whole expedition route, whatever it was made of**. On seed 3 the
+steepest was a gravel pair at k=49 reading 0.1862 and the runner-up was a rock hairpin at k=22 reading
+0.1849 - **thirteen ten-thousandths apart**. The overhaul took that gravel pair to 0.1584, the argmax
+moved onto the rock, and the check went red with nothing wrong.
+
+Launched at the same rock pair on both trees, the same truck: **3.142 m/s pre-overhaul, 2.464 m/s now**
+- so the 4 m/s bar was never met on rock on either tree, and the difference between the two is the tyre
+model in `city/physics.js`, not the land. The check only ever passed because the argmax happened to
+land on gravel. Across four seeds and two trees: gravel and dirt climb at 5.27-6.43 m/s, rock at
+2.46-3.44, and the two bands never overlap.
+
+So the segment is chosen by **surface and declared steepness** now, and the 4 m/s bar is kept exactly
+where it was and pointed at the thing it was always really measuring - the graded track. Rock is a
+scramble, not a track, and is asked a different question with its own number: that the truck is still
+climbing it (1.5 m/s) rather than stalled on it. Both halves are mutation tested - gutting gravel and
+dirt grip, and gutting rock grip, each turn the matching assertion red by name - and `TRACK` is tied to
+the file's own `trial()` measurements, so if rock ever stops being the loosest surface in the game the
+check says to re-decide rather than carrying on.
+
+**And a trap for anybody writing a probe against that route**: three of its pairs are the same point
+twice (the waypoints, k=26, 51 and 76), so `dL` is 0 and the grade comes out `0/0`. `if(grade>steep)`
+quietly ignores a NaN. `Array.sort` with a NaN comparator does not - V8 returns an arbitrary order -
+and that cost an hour of believing a probe whose argmax was on the wrong segment while the real check
+disagreed with it.
+
+## A check that measures the tarmac cannot see the pavement, and five checks changed answers when it moved
+
+`tools/crossfall.mjs` was written because "a road is built level ACROSS its width, and nothing was
+measuring that" - and it measured 4 m either side of the centre line, which is the carriageway and
+nothing else. The pavement behind the kerb was on the batter at one-in-two and every check in the
+repository was green over it, for the same reason and one layer further out. It now measures the
+carriageway, the footway and the verge, and holds the footway to the carriageway beside it rather than
+to a number of its own.
+
+Two things about writing that assertion are worth copying:
+
+- **The tail was the wrong statistic and said so loudly.** The footway's p99 is 2.1-2.2 times the
+  carriageway's on the frozen pre-overhaul checkout, on the broken tree and on the fixed one alike -
+  those samples are mountain and canyon streets where the land past the kerb really is a face. A bar on
+  that ratio would have been red on a world nobody is complaining about. The median and the p90 separate
+  cleanly (median +0.86 / +1.59 / +0.87 points; p90 +0.70 / +9.68 / +4.13) and both are red on the
+  broken tree and green on `bf4cde1`. **Run a candidate assertion on the frozen pre-overhaul tree as
+  well as on the two you care about** - if it is red there too, it is about something else.
+- **The verge is measured and NOT asserted, and the output says so.** Benching the footway makes the
+  batter behind it steeper by construction, so asserting on the verge would be asserting against the
+  fix. Printing it with the reason is the honest form; a loose tripwire that cannot fire is not.
+
+**And moving the fade moved five other checks, three of them by changing what they SAMPLE rather than
+what they measure.** Worth knowing before you believe a before/after on any of them:
+
+| check | what moved | was it real? |
+|---|---|---|
+| `flowline` | shoreline max 0.846 -> **1.360**, 3 banks falling into the water | REAL - the platform reached past the water's edge. Fixed; now 0.478 |
+| `geography` | worst 2 m step 55.79% -> 139.95% at a different place | NOT the ground: the ground there is identical to the byte. Benching the pavement raised it near deck abutments, `layers.ATGRADE` stopped calling 1.8 km of it "bridge", those metres became `road`, longer runs got profiled and a cliff that had always been there was walked for the first time |
+| `geography` | road walked 89.9 -> 99.5 km | the same thing, seen in the totals |
+| `footslope` | GREEN -> RED, down/up ratio 1.128 -> 1.093 against a 1.10 bar | the TEN steepest spots in its sweep square moved: 8 of 10 are the same, and the 3 that changed are 12-18 m from a street - the batter, newly over its 18% threshold. Reported red, not tuned |
+| `notflat` | 0.487 g -> 0.487 g | the platform fix alone is free on the ride; the 0.056 g came from the `grain` floor afterwards |
+
+## Three numbers that were handed to me as settled and were not
+
+All three were cheap to check - one height profile on both trees, which `AUDIT.md` already says
+settles most questions in a minute - and all three pointed somewhere else:
+
+| handed over as | measured |
+|---|---|
+| "the world's preferred axis was traced to `midRelief`; it is your item" | taking `midRelief` OUT makes the bias WORSE (ratio 2.8 -> 9.1). Taking the SHORE MASK out collapses it (2.8 -> 1.29). The axis is the bay's north-south columns |
+| "the overhaul did not flatten that 339 m street, it un-flattened it" | over the whole 1000 m, true (7.1 -> 12.6 m). Over the 339 m the check actually walks, the pre-overhaul tree carries **6.96 m** and the tree as found carries **0.88** |
+| "the 55.79% at 864,66 is identical on the pre-overhaul tree, so nobody's regression" | 9.14% there on `bf4cde1`, 55.80% now. It is the shared-saddle flatten, a seventh fixed-length fade that `join` was never applied to |
+
+And one I handed myself: the first facet sweep put its worst points in `Bluewater Bay` at 0.503, which
+looked like the fault. They are streets FORDING the bay channel - the ground under a crossing - and the
+same family as "the 355% canyon cliff is the gorge wall under the canyon bridge" above. Filtering them
+out, with the hand-authored regions, is what turned a number into a diagnosis.
+
+## A fit decides a share, and it only decides it for the LIST it was fitted on
+
+`world.js HOME` was fitted - carefully, and the file says so - so that the eight-entry `areas` list
+keeps the share of the world a blind hash gave each district. It does: over the world's own population
+that list comes out 10.1-15.0% a district against 12.5%. **The starting city does not use that list.**
+`region.js layouts` hands the same scores five districts, and the same tolerances then give, over the
+same world population, Sunset Strip **4.5%** of layout 0 and **4.8%** of layout 1 against the 20% a
+blind pick gave it - with Old town at 50.7% and Downtown at 33.2%. Scored on the land round the origin
+instead, layout 0 on seed 413 gives Sunset Strip **0.8%**.
+
+Sunset Strip carries 57% of the city's shops, and the districts that replaced it are in the `rural`
+list, which places none. Over a fixed window of 13 seeds x +-10 chunks: **2,347 shop items before the
+overhaul, 1,131 after.** Half the shops in the starting city, from a table nobody had changed.
+
+The lesson is one sentence and it generalises past this file: **a fit's tolerances do not contain a
+share. The share falls out of their WIDTH against the SPREAD of the population AND against who else is
+in the lottery - so a fit is a fit to one list and one population, and it transfers to neither.** If a
+table is fitted, write down what it was fitted on, and check it again for every other caller.
+
+The fix is not a second fit (there are four lists and every neighbourhood is a different population):
+it is to BALANCE the scores against the land nearby, so that whatever list arrives comes out in the
+shares a blind pick would have given it and the land decides only the arrangement. Written up in
+GEOGRAPHY.md with the measurements.
+
+### And the window of a thing like that must not straddle two populations
+
+The starting region and the rest of the world are two populations with two lists. A balance window
+centred on a block near the boundary reaches into the other one, and spends a district's share on
+blocks its own list never decides: **Downtown came out at 4.2% of a starting city whose blind share is
+15.8%**, because the lower ground just outside suited it better. Asking `region.js district()` which
+side each sample is on - its own function, asked rather than copied - takes every district of every
+layout to 0.81-1.17 x its blind share, from 0.15-2.24.
+
+### `tools/bigscore.mjs` is not a measure of how many shops there are
+
+The hand-over said bigscore failed at n=27 against a bar of 30 because of the missing shops. On this
+tree it reads **42** - with the shops still missing. Measured: the open shops within the streamed
+neighbourhood of the 33 starts are 572 before the overhaul, 555 with half the city's shops gone and 567
+with them back. What n actually tracks is whether four of them happen to sit at the spacings `bigScore`
+wants, and the start of every seed MOVES whenever the district map moves (`city/start.js` searches for
+a chunk whose zone is a city). Across seven window sizes of the fix, all of which put 1,944-2,080 shop
+items in the same fixed window, n ranged **20 to 38**.
+
+So: it is a check on the errand code, and it is a lottery over start placements for anything else.
+`tools/highstreet.mjs` is the check that counts the shops in a FIXED window and then asks, separately,
+whether every district the starting city is made of is getting a fair share of it - two sections,
+because a count alone would also go red if somebody stopped drawing shops, and the two faults want
+different fixes. It reads no list of districts: it stands in for the picker and watches what region.js
+hands it. Mutation tested four ways - balance off (red), balance off with the shop floor disabled so
+section 2 has to speak for itself (red), `shops.js tenants()` returning immediately (red, section 1
+only), control green.
+
+And the OTHER half of `bigscore.mjs` was red on this tree the whole time, with a message about
+nothing: its run-through drives one job through every ending on **seed 413 at 18:24**, which had a big
+score in it when it was written. Since `city/start.js` began every run somewhere new, that seed at
+that hour no longer wakes up within range of four shops, `bigScore` returns nothing, and the check
+dies on `j.run` with a `TypeError`. It fails that way with and without the district change and passes
+on `bf4cde1`. It now FINDS a seed and an hour with a job rather than naming one (seed 77 at 18:24 as
+things stand, seed 42 at 13:00 on the unchanged world), and the one assertion that was pinned to seed
+413's geometry - `detourLabel` matching the literal `245` - is read off the job's own rewards, which
+is the same test on any seed. Mutation tested: a `bigScore` that never finds a job is red, and a
+detour label showing the wrong reward is red (on seed 77 the right answer happens to be 245 as well,
+so the literal would have passed that mutation).
+
+### ...and two more checks whose off switch was the district map
+
+Both are the trap this file already names twice ("a check that pins a PLACE stops testing when the
+DISTRICTS move"), seen from the other side - the box did not move, the world under it did:
+
+- **`tools/geography.mjs` samples "3 sites per district class" beyond its core**, so moving the
+  districts re-draws the sample and the worst case it reports changes. It fails on this tree before
+  and after the change, with DIFFERENT sites, and both of the sites the changed tree found were
+  measured byte-identical on the unchanged one (the Volcano cliff, 165.14% at 1118,-1354 seed 413; the
+  312 m level run at x=1776 seed 4242, 1.08 m of ground over the whole span). A worst case found out
+  there is a worst case that was found - the file says so itself, and that is worth reading before
+  filing one as a regression. A later run of the same sweep (the tree had moved under me again) found
+  two different sites, and they settle the same way: the 314 m level run through the candy biome at
+  x=960 seed 413 carries **0.65 m on both trees**, and the 71% step at 1152,574 is an airfield's own
+  earthwork against a city road - **the hazard `GEOGRAPHY.md`'s "flat is allowed when it is a
+  decision" section already names**, and over the 30 airfields nearest the start on seed 413 the worst
+  2 m road step inside one is **132.96% on the unchanged tree and 99.03% on the changed one**. Nine
+  airfields had said 7% and 46%, which is how a four-site sample talks. When a sweep's worst case
+  moves, probe the OLD site on the new tree and the NEW site on the old one before calling it yours.
+- **`tools/variety.mjs` judges a zone on whatever fell in its 41x41 box.** The box held 9 Airport
+  chunks before the change and 16 after; the 16 were two bare desert strips - 3 kinds - while the same
+  zone over the 30 nearest chunks of it holds 12, and `tools/apron.mjs` measures 11 beyond the runway
+  lights. It now tops up the sample of a zone that is about to FAIL, by finding more chunks of it
+  (`zone()` is pure and costs nothing). Only a failure needs the bigger sample: four kinds seen in ten
+  chunks is four kinds whatever the rest holds. Floor and rule untouched, and mutation tested - with
+  the Pine forest stripped to nothing but pines it reports "1 kinds over 144 chunks".
+
+### Measure a district in BLOCKS, and over more than one seed
+
+The same hand-over said the start had lost nearly all its airfields: 57 Airport chunks within +-18
+chunks of the start on seed 413, against 9. True, and it is one sample of seven - a district is decided
+on a 3x3 BLOCK, so +-18 chunks is **77 blocks** and 57 chunks is 6.3 of them, where one standard
+deviation is three. Counted in blocks over the 673 the picker really decides within +-60 chunks, the
+Dry lake family reads 16.0% before the overhaul, 14.1% after and 14.1% balanced - it never lost its
+share. What moved is the 3-in-4 conversion from a Dry lake to an Airport, which measures 67-69% on all
+three trees against the 75% the rule states. Over 13 seeds the family at +-18 is 5.25 / 4.28 / 4.33%.
+Counting chunks counts the same decision nine times, and one seed is not a measurement.
+
+## A check that asserted against a launch model somebody had deleted
+
+`tools/gradient.mjs` section 3 had been red for days with
+
+    a brow that throws a car off the ground above 6.0 m/s is being taken at 7.6
+
+and two agents had independently worked out that it could not be made green by any tuning. It could
+not. **The number it compared against was computed by arithmetic for a game that no longer exists.**
+
+The check read `launch = 1/D`, where D is the fall in grade between one 4 m facet and the next. That
+was the old `game.js terrain()` rule - the ground's rate of climb dropping by more than 1 m/s in a
+frame. `city/physics.js` deleted that rule and says why in its own comment: it threw cars off flat
+facet edges **4.3 times per kilometre** and drove them straight through genuine 150 m hill crests,
+wrong in both directions at once. What launches a car now is `crestLift`: the ground curving away
+faster than gravity can pull the wheels down, `v² / R` against `SEPARATE`, off a grade filtered over
+`CHORD` metres of travel.
+
+**The two models differ by a factor of six at the same brow.** Measured, not derived - the real car
+driven over the real brow through the real `crestLift` at the step `game.js` calls it at:
+
+| at the sharpest brow on seed 413 (53,-248, drop 0.167 per 4 m facet) | |
+|---|---|
+| the deleted `1/D` formula the check used | **5.97 m/s** |
+| `√(SEPARATE·CHORD/D)`, the arithmetic version of the live rule | 25.39 m/s |
+| **measured through `crestLift` itself** | **29.50 m/s** |
+| what the traffic AI actually sends a car through at | **7.62 m/s** |
+
+So the world was being failed for carrying 7.6 m/s over a brow that cannot launch anything below
+29.5. **It passes the real question with a margin of 3.9x.** Note also that the closed-form version
+under-reads the measured one by 16%: even the "correct" arithmetic is not the rule. There is no
+arithmetic in that section any more - it raises the speed until the car leaves the ground and reports
+the number - so the next retune of the launch rule carries the check with it without an edit.
+
+Three things worth keeping:
+
+- **Anti-vacuity first.** "Never exceed the launch speed" is satisfied by every number there is if
+  nothing can launch the car. The section now asserts that a launch speed exists within the game's own
+  top speed (53 m/s, read off `autos`) before it asserts anything about staying under it. Mutation
+  tested by making `crestLift` return null: that assertion, and only that one, goes red. Same hole as
+  `rhythm.mjs` asserting that the word `triangle` was a finite number.
+- **Drive only the stretch that was measured.** The first version drove 40 m either side of the brow
+  and at 34 m/s caught a take-off 37 m BACK - a different crest in the same street. It would have
+  called the brow a jump on the strength of another hill. It drives a CHORD-settling run-up and then
+  the lookahead window `roadGrade` actually read, and ignores anything outside it.
+- **The assertion that survives the brow rule being deleted is not the obvious one.** Gut the cap in
+  `motorists.js` and the car is sent through at 25.3, which is still under 29.5 - so "does it launch"
+  stays green. What catches it is the comparison against the flattest street, which goes to 26.0 as
+  well. A rule that caps everything and a rule that caps nothing look the same from one measurement.
+
+**WHAT IT PASSES BY IS ITSELF A DEFECT, AND IT IS NOT FIXED.** `GRADE.crest` in `city/motorists.js`
+was tuned against the dead `1/D` model, so the brow rule brakes traffic to its floor - 7.62 m/s - at
+brows the live physics cannot launch a car over below 29.5. **Roughly four times too cautious, on the
+2.8% of street points whose drop exceeds what the traffic code is calibrated to.** Recalibrating it
+means `GRADE.crest/D` becoming something like `0.8·√(SEPARATE·CHORD/D)`, which at today's worst brow
+is 20.3 m/s - above every cruise speed in the game, so the rule would correctly go dormant and become
+the insurance its own comment says it is. That changes traffic speeds city-wide and has to be run
+against the whole suite, so it was deliberately left alone rather than done half-measured.
+
+### ...and the red it was hiding
+
+Section 3 failing meant sections 4, 5 and 6 of that file had not run in days. Section 6 - a Fuelcarrier
+braking to a red light at the bottom of a hill - went red the moment the run got that far: it swept
+signalled junctions in chunks -6..6 and stopped at the first one it liked, and after the geography
+overhaul the steepest descending approach among those three junctions is **-2.2%**, where the comment
+in the file still records about 14%. A check pinned to a place stops testing when the world moves out
+from under it. Widened to -14..14 it has 108 signalled junctions to pick from; it now takes the
+steepest ordinary descent, excludes the cliff chunks the way section 1 does (one approach reads -55%),
+and drives a **-12%** approach - where the tanker stops 19 cm short of the stop line. **A red standing
+in front of a check hides every check behind it; when you clear one, expect the next.**
+
+## A band of trim that had nowhere to say WHICH box it goes round
+
+`tools/connected.mjs` reported `school is 4 separate pieces (models-venues.js)`. Three defects, one of
+them a helper that could not express the right answer.
+
+`ring(m,w,l,z,h,col,p)` lays a band of trim on the four sides of a box - a string course, a parapet
+coping, a cornice. **It takes the box's width and length and not its centre, so it always draws at the
+origin.** Every other call in the file rings the building itself, which is at the origin, so this was
+invisible. The school's clock tower stands over the entrance at `ty = -fy+2.0`, five metres forward of
+the middle - and its cornice was drawn round the middle of the building, **a stone band hovering four
+metres above the main roof with nothing underneath it**, plainly visible in any overhead shot once you
+know to look. `ring` takes `cx, cy` now, defaulting to the origin, so the fix is general: any model in
+that file can cap a part that stands somewhere other than the middle.
+
+That one misplacement caused two of the four pieces. The ring was one. The stepped spire and finial
+were the second: the cornice was the only thing bridging the tower top to the spire base, and with it
+drawn elsewhere the spire floated **34 cm** above the tower. Moving the ring back is not enough - a
+cornice rings a perimeter and does not fill the middle, and the spire is inset well inside it. The
+tower now has the one box that was actually missing, **the lead roof the spire stands on**, which is
+what is really there under a spire.
+
+The fourth piece was the two front steps, 27 cm clear of the plinth they climb. The plinth is drawn
+`w+.55, l+.55` - which overhangs **.275 each side**, not .55 - and the steps were pinned at `-fy-.9`
+using the full step-out as if it were the per-side figure. They are placed off the overhang now, which
+is named once and used by both. `RENOVATION.md`'s barn hoist beam for the third time: **anything bolted
+to a wall is placed off the thing that drew the wall, never off a number that was once right for it.**
+
+Each of the three was mutation tested by reverting it alone: every one turns the check red on its own,
+so none was masking another.
+
+## Counting a mural against the wall somebody painted it on
+
+`tools/modelsplit.mjs` said `house uses 12 colours against a ceiling of 10`. **The house uses nine.**
+
+`city/models.js prop()` asks `city/curb.js streetProp()` first. For a kerb run, a verge bank, an
+adboard or a pile of scraps that IS the item and it returns true - but for **any item carrying a
+`tag`** it paints a small pixel-art mural on the blank side wall, eighteen boxes in three colours, and
+returns FALSE, and the model then draws itself on top. The mural goes into the same chunk mesh, so the
+check counted its three colours against the building underneath.
+
+Measured by recording the draw calls in order and skipping the ones `streetProp` made:
+
+| | measured | its own | the mural |
+|---|---|---|---|
+| house | 12 | **9** | 18 boxes, 3 colours |
+| depot | 11 | **9** | 18 boxes, 3 colours |
+
+**Both were inside Robert's five to ten all along, and both are the same three colours.** That matters
+more than either number: the depot already carried a `// PALETTE depot 11` declaration written for
+exactly this reason, so this was the second instance of a defect that would have needed a third
+declaration, and a fourth. A declaration per model is a rule for one thing.
+
+It is also the wrong question. `RENOVATION.md`'s ceiling asks whether ONE MODEL reads as one object. A
+mural the street-dressing code paints on roughly a third of all tagged buildings is not part of the
+model's design - its author can neither spend it nor save it, and **the same model measures three
+colours lower on a plot where no mural landed**, so the number was never stable in the first place.
+The only ways past the check were to write a declaration or to fold real detail out of the model to
+make room for a mural, and the depot's comment records the second one happening: a brick scuff course
+at lorry height, deleted to get under the line. *The check making the model worse.*
+
+The two are counted apart now. `prop()` calls `streetProp` first, so the mural's draw calls are the
+first ones recorded - run `streetProp` alone on the same item to learn how many there are, then skip
+that many. The model's own palette is held to five to ten exactly as before, the depot's declaration
+has been removed because there is nothing left to declare, and **the two together are held to a hard
+stop of fourteen**, so splitting the bill cannot turn a wall into a riot of colour.
+
+Mutation tested three ways: give the house two colours of its own and it reports **11 of its own**
+against the ceiling; fold it to four and it reports the floor; make the mural technicolour and the
+hard stop reports **18 on one wall, 9 of them the model's own**. The house itself was not touched -
+`city/models-homes.js` is byte-identical to the tree it arrived in, and the before and after
+screenshots are the same picture, which is the honest result when the model was never over budget.
+
+## Three surfaces that were drawn and could not be used, and only two of them were the world
+
+Three of the suite's ten reds were the same shape of complaint - *something is drawn that cannot be
+traversed*. They came apart into two world defects and one measurement defect, and the one that looked
+most like a regression was not one.
+
+### 1. The Skyway's uphill lane: the clearance fix was right and stopped exactly where it was needed
+
+`tools/skyway.mjs` said *a car in the left lane of -2,1/sky0 is not on it*. The obvious reading was
+that this morning's clearance fix had regressed - it reported **lane burials 18 → 0** and the check
+green, and something since had undone it. It had not. Taking the pre-fix `skyHeight` formula verbatim
+and running it against **today's** terrain gives **15** buried lanes, worst 0.551 m; the fix as it
+stands gives **2**, worst 0.090 m. The fix helped by every measure available. What it did not have was
+margin: it is gated on `sstep(lift/ATGRADE)`, which takes the cross-width clearance to **zero** at the
+ramp feet, so the whole fix switches off exactly where the burials were. The tip lanes over 64 seeds
+line up at -0.090, -0.077, **+0.011**, +0.144, +0.223 - two seeds already under and the next one
+clearing the ground by a centimetre. A distribution that tight does not survive an afternoon of other
+people's terrain work, and it did not.
+
+**So the honest verdict is neither "regression" nor "pre-existing".** The defect was live, it was in
+the world, and the fix that was supposed to have closed it had closed it everywhere except the one
+place the check happened to sample. It was also *under*-reported: the check reads each span at its
+middle, where the first span's height is the average of a buried end and a lifted one, so most of the
+burial at the ramp foot never reaches an assertion at all.
+
+A deck that is at grade cannot lift itself clear of a cross slope - raising it there is a step up off
+the street. The other surface has to move, and `city/layers.js` has said since it was written that
+terrain owes a deck an embankment where its ramp meets grade. `city/hills.js` already gives the
+avenue's bridge exactly that, in those words. The Skyway now has one too (`skyGround`, GEOGRAPHY.md).
+Burials 2 → 0, parapet burials 5 → 0, tightest tip lane -0.090 m → **+0.157 m**, `tools/layers.mjs`
+84 → 79 pierced deck samples.
+
+**The lesson is about the gate, not about the Skyway.** `sstep(lift/ATGRADE)` was switching off two
+different things at once: headroom for whatever is under the deck, which genuinely does not exist at
+grade, and the carriageway being above the ground it is drawn on, which is never optional. Separating
+them is what the bench is.
+
+### 2. The level crossing: the check drove the car sideways
+
+`tools/rail.mjs` said *a car crossing the railway at 22 m/s left the ground 7 times. The crossing hump
+is too abrupt - lengthen CORR.ramp or lower CORR.cap*. Neither lever could have moved it by a
+centimetre, and the proof is arithmetic: all seven launches were at the **first chunk of a run**, where
+`taper = sstep(0, CORR.taper, y - L.y0)` is **zero** and the corridor moves no earth at all.
+
+The car was being translated along x and never turned to face that way. `a` stayed at 0, which in
+`physics.js axlePose` is heading **+y** - down the track - so `pose.grade` was the ground's gradient
+*along the railway*, which at those three crossings is the shoreline of Bluewater Bay rising behind
+the line at 20-30%. A quantity a car crossing the line never feels. `tools/notflat.mjs` uses the same
+instrument correctly: it drives along y, with `a:0`.
+
+Pointed where it is going - and turned round for the return run, or it reads the hill backwards and
+launches on the way down - the same 66 crossings launch a car **0** times. Nothing in the world was
+changed for this one. Mutation tested on a copy, control green first: `CORR.ramp` 32 → 4 gives **36**
+launches, all of them 8-11 m from the track, on the hump; `CORR.cap` 2.2 → 9 gives 1, at 17.3 m.
+
+`CORR` is exported now and the assertion says **how far from the line** each launch was, because the
+levers it names are only the right ones inside `halfBed + ramp`. A message that sends the next reader
+to the wrong knob costs them the session this one cost.
+
+**And a measurement that did not go the way it looked:** `CORR.crown` .075 → .9 - a 0.9 m ridge of
+ballast down the bed, plainly visible in the ground profile - does **not** launch a car, and should
+not. It comes to 12.8 m/s² of crest acceleration against `physics.js SEPARATE` of 18. A mutation that
+fails to go red is not automatically a hole in the check.
+
+### 3. The stoop: a building that stands on four corners stands on none of them
+
+`tools/doorway.mjs` said *walking from the street to a door there is a 0.67 m step up, and a walker can
+take .6*. One building in 630, and it was real: Meridian Tower's threshold was 0.98 m **below** the
+ground at its own door, so its stoop was a flight going down into a bank that climbed over it. The
+cause is in GEOGRAPHY.md: the rule that stands a building on its highest **corner** cannot see a bench
+that runs parallel to its front and crests between two corners. `city/civic.js lowRim` had learned this
+for the low side and written down the mutation argument for it; the high side - which is where the
+floor, the door, the threshold and the stoop all come from - had never been given it.
+
+Worst step on the walk in: 0.67 m → **0.14 m** against a ceiling of 0.6. Mutation tested on a copy,
+control green first: the pad back to four corners goes red on the walk; `city/third.js` working the
+height out for itself goes red on the new section-6 assertion.
+
+**Two things that were being watched and were not:**
+
+- Section 6 was a **grep for the rule's wording** in `city/third.js` - `/hi-lo>\.15/`, `/hi=Math\.max/`,
+  `/\bz=hi\b/`. Green on any rewording, red on a correct refactor: wrong both ways round. Now that both
+  files call one function, it bans the second copy instead - third.js must import `standing`, must call
+  it, and must contain no four-corner derivation of a building's height.
+- `worstGap` and `worstFoot` were **tautologies**. `s.z1` IS `d.z` and `s.z0` IS the ground at the outer
+  edge, both by construction in `stoopOf`, so both read 0.000 whatever anybody does to a stoop - which
+  is in the log, twice, and nobody read it. They are measured through `layers.js spanAt` against the
+  stoop ITEM the world built now. Honestly reported: the two mutations that exposes - `a0`/`a1` swapped,
+  and the deck's centre moved to the door - were **already** caught by the walk assertion. What changes
+  is the attribution: *"the worst stoop ends 6.88 m from the threshold it is meant to reach"* instead of
+  *"a 0.83 m step up"*. A check that names the wrong cause is how all three of these cost a day.
+
+### What to take from all three
+
+**Two of the three were "a thing and the ground under it disagree" and the third was "a measurement and
+the thing it names disagree", and they are the same mistake.** In each case something was sampled at
+fewer points than it is wide: a 15 m deck at its centre line, a 22 m building at its corners, a car's
+pitch along an axis it was not travelling. The repository has the general form of this written down
+three times over - `lowRim`'s 1.2 m, `hills.js`'s *"a deck is level across its width and the ground it
+lands on has to be too"*, and `layers.js`'s *"a structure's clearance has to be measured across the
+structure"* - and each was applied only where it was first found.
+
+**And the claim to check first is "it was green this morning".** It was, and so was the measurement.
+The before/after that settles it is the OLD code against the NEW world, which takes one height profile
+on both trees: the pre-fix `skyHeight` on today's terrain gives 15 burials, not the 0 its report ended
+on. A fix that closed a defect with 1.1 cm of margin is reported identically to one that closed it with
+a metre, and only one of them survives the afternoon.
+
+## A sample that aliases with the street grid measures the kerb and calls it the district
+
+`tools/cutfill.mjs` section 3 - "NO DISTRICT FLATTENED" - went red with *"the 480 m square of ground
+at 480,480 had 16.62 m of relief and the earthworks left it 15.05 m"*, and it was handed over as a
+likely regression from the platform widening that landed hours earlier. **It is not that**, and that
+took one measurement to settle: an rsync copy with only `terrain.js`'s `platform`/`detailFrom` getters
+put back to 6.6 / 14 reads **16.62 -> 15.05 m, identical to the hundredth**. It cannot be that, for a
+structural reason worth knowing before anybody tests it again: section 3 measures `height()` with
+`useGround(ON)` against `height()` with `useGround(null)`, which turns off **the corridor and nothing
+else**. terrain.js's fade is in both arms and cancels.
+
+What it is, is the check measuring the wrong thing, twice over:
+
+- **The step was 16 m on a 48 m street grid.** Every offset it ever took was 0, 16 or 32 - which is 0
+  or 16 m from a centre line. **48% of its samples were ON one, and 100% were inside the 20.2 m
+  corridor**, so the "480 m square of ground... where the road corridor is a few per cent of the area"
+  in its own comment was not true of its own sample. On a step coprime with 48 the same square reads
+  **16.58 -> 15.33 m, which is 92.5% and passes the bar it was failing.**
+- **A range is two points.** The square's highest point is a crest at the crossroads 720,480, and the
+  corridor cuts it by 1.65 m - which is section 1 of the same file asserting that the deepest cut in
+  the world must be over 1.5 m. Meanwhile the median point in the square moved **5 cm**, 12% of the
+  samples moved more than 40 cm, and the ground **off the built platform kept 98.9-100% of its range
+  in all six squares**. The neighbourhood was never ironed out; one crest on one road was cut, as
+  asked.
+
+So section 3 asserts on the relief **off `GRADE.platform`** now - the district the road runs through,
+which is what its own sentence says - with the whole square's range, its p95-p5 and the 480 m line all
+printed beside it, and a guard that fires if the off-platform sample ever thins out again. Mutation
+tested with the other sections' assertions silenced so section 3 has to speak for itself: holding the
+corridor's full earthwork out to `REACH` with a 480 m band-pass turns it **red by name** (29.97 ->
+26.37 m at -192,-288) and widening `GRADE.platform` to 18.2 m turns the sample guard red (172
+off-platform samples of 1936); control green. The old assertion is red on both too - this is not a
+weaker check, it is the same check pointed at the ground instead of at the kerb.
+
+**And the general lesson, which this repository keeps paying for one dimension at a time:** the author
+moved from a LINE to a SQUARE precisely because the line lay along a road, and then sampled the square
+on a lattice that lands on the roads. *Measure a neighbourhood as an area, never as a line* is only
+true if the area's sample is not itself a picture of the street grid. Step by something coprime with
+B, and count how many of your samples are where you think they are.
+
+## A sweep that stops at its first failure hid 71 more, for the second time in one day
+
+`tools/breakwater.mjs` asserts inside its 100-seed loop, so it reported **seed 19: the ridge road's
+ground is -0.75 m off its height at 356,-659** and stopped. Rewritten to walk all 100 seeds without
+asserting and print the worst per road - the same move AUDIT.md already records for the jetty, in this
+file, from this morning - it reports **72 points over tolerance on 3 seeds**, and seed 19's is the
+*mildest* of them:
+
+| road | points | worst | where | over tolerance |
+|---|---|---|---|---|
+| main | 58,633 | -1.33 m | seed 83 | 10 |
+| **ridge** | 15,828 | **-3.42 m** | seed 83 at -310,-689 | **42** |
+| bypass | 3,736 | -1.82 m | seed 83 | 20 |
+| gravel / jetty / lookout | 25,331 | 0.54 / 0.38 / 0.33 m | - | 0 |
+
+The cause is written up in GEOGRAPHY.md ("the coast town's headland is a landform too"). After:
+**0 points over tolerance on all 100 seeds**, worst anywhere 0.56 m at a junction where the tolerance
+is 1.1, and `breakwater.mjs` itself passes with *"ground off a road's height by at most 0.59 m"*.
+**The first thing to do with a check that stops at its first failure is to run it with the stopping
+taken out** - and then do it again after you fix the first one, because the second fault had been
+sitting behind the first for an unknown number of sessions.
+
+## "Pre-existing" went 1 for 2 today, and the one that was true is still a fault
+
+Both of the geography sites handed over as pre-existing were checked the way this file says to - one
+height profile at the named coordinates, on the frozen `bf4cde1` checkout and on today's tree:
+
+| handed over as | measured on bf4cde1 | measured now |
+|---|---|---|
+| the 314 m level run at 960,1480, "0.65 m on both trees" | **0.64 m** | 0.65 m - **TRUE** |
+| the 71% step at 1152,574, "an airfield earthwork meeting a city road" | the zone there is **Downtown**, the ground is smooth and under 2 m, and there is no airfield within reach | 71.22% - **NOT pre-existing**: the district balance put an Airport next to a Lake where there had been Downtown |
+
+The second one is the trap this file already names from the other side - *"when a sweep's worst case
+moves, probe the OLD site on the new tree and the NEW site on the old one"*. The CLASS is pre-existing
+(airfield edges have always been steep) and the SITE is not, and only the site tells you whether your
+change made it. And the first one being true did not make it acceptable: it is still the worst level
+run in the world, and GEOGRAPHY.md now carries the lever, the exchange rate and the reason it was left
+red rather than bought.
+
+## A fix that moves a cliff instead of removing it reports as a fix
+
+Three attempts at the 71% airfield step, each of which went green on the number it was pointed at:
+
+1. **Widen the still-water hold's height window with the depth of fill** (`region.js join`'s rule,
+   applied in `holdWater`). The step at 1152,574 went 71% -> 24%. The argmax moved to **57.55% at
+   576,422 on seed 4242 - a place that reads 23% on the tree it was applied to.** The hold pulls
+   harder the deeper the fill, so lengthening its reach moves the cliff up the bank.
+2. **Credit the airfield's basin to the hold's reference and stop there.** The step went to 8.9% and
+   `tools/flowline.mjs` stayed green - but its printed shoreline maximum went **0.391 -> 0.989** (two
+   new 99% banks where an airfield meets a watercourse) and the still water a river arrives at went
+   **0.336 -> 5.338 m off the datum against its own 6 m tripwire.** Both are printed-not-asserted
+   numbers, so nothing would have gone red.
+3. **Gate the whole of `town()` by the shore mask.** Step 15%, flowline clean - and the airfield's
+   *pavement* steepest gradient went 2.14% -> **4.32%** with the worst runway falling 10.6 m kerb to
+   kerb instead of 5.2. A runway on rolling ground is a crash, and `flatbydecision.mjs` passed anyway.
+
+What each of them had in common is that the check being watched went green. **Read the printed numbers
+of the neighbouring checks, not only their exit codes** - two of these three were caught by lines that
+no assertion guards, and the third by a number the check itself calls information.
+
+## The brow rule was four times too cautious, and the arithmetic that said so was wrong twice over
+
+`GRADE.crest` in `city/motorists.js` capped traffic at `0.85/D`, where D is the fall in grade between
+one 4 m facet and the next. That was tuned to `game.js terrain()`, a launch rule `city/physics.js`
+deleted (it threw cars off flat facet edges 4.3 times per kilometre and drove them through genuine
+150 m hill crests). The live rule is `crestLift`. The previous entry measured the gap at the sharpest
+ordinary brow on seed 413 and left the retune to somebody who could run the whole suite. This is that
+retune: **`crest` is now 0.7 and the cap is `crest*sqrt(SEPARATE*GRADE.step/D)`**, with `SEPARATE`
+imported from `physics.js` rather than copied, so the next retune of the launch rule carries this one.
+
+**What it was doing.** On seed 413, 311 of 3803 street points carry a brow and **80 of them were asking
+for under 8 m/s**; the sharpest ordinary brow was taken at 7.01 where the live physics cannot launch a
+car below 29.50. The same shape on two more seeds: 25 of 2782 points on seed 7, 68 of 2719 on 31337.
+Now: **none, on any of the three**. Mean requested speed at a brow point 10.15 -> 11.50 (seed 413),
+10.72 -> 11.49 (7), 10.00 -> 11.34 (31337), against 12.74 on flat street - the rule is dormant on
+ordinary road and what remains is the climb and descent terms, which is what should shape a hill.
+
+### ONE BROW IS NOT A CALIBRATION, and the closed form is wrong in BOTH directions
+
+The previous entry measured one brow, found the closed form `sqrt(SEPARATE*CHORD/D)` under-reading the
+real `crestLift` by 16%, and recommended `0.8*sqrt(SEPARATE*CHORD/D)` with a factor "for safety".
+Measured properly - the real car driven over the real ground through the real `crestLift`, at **639
+brows over five seeds** (413, 1, 7, 2024, 31337) - the ratio of the measured launch speed to the closed
+form runs from **0.834 to 1.97**. It does not under-read; it scatters, and **at shallow brows it
+over-reads by up to 20%**. The sign of a correction measured at one place says nothing about its sign
+anywhere else.
+
+Two things come out of that, and the first is arithmetic nobody had checked:
+
+- **The length in the closed form was wrong.** `drop` is a fall in grade per `GRADE.step` (4 m) of
+  road, so the radius it implies is `step/D` and the launch speed `sqrt(SEPARATE*step/D)`. Writing
+  `CHORD` (6 m) there inflates it by `sqrt(1.5)` = **1.22x**. The recommended `0.8*sqrt(SEPARATE*
+  CHORD/D)` is therefore `0.98*sqrt(SEPARATE*step/D)` - **above the 0.834 worst case, i.e. not a
+  safety factor at all**. A police cruiser in a pursuit asks for 37 m/s and gets this rule; at a
+  shallow brow on a steep descent that launches a car at 31.5, 0.98 would have flown it.
+- **The scatter is aliasing, and it is a floor on how good this can get.** `roadGrade` samples the
+  ground on the 4 m facet grid; `crestLift` reads the grade across a 2.8 m wheelbase. Between two
+  samples the ground can curve harder than the samples admit - at the worst of the 639, **1.44x
+  harder**. No factor can fix that; it can only be covered.
+
+**So the factor is 0.7, which is 0.84 x the measured worst case 0.834.** In the quantity that decides a
+launch (`v^2` x curvature) that is 2.04x, against the 1.44x the worst real brow showed: the ground would
+have to alias half again as badly as anything in five seeds before a car left the ground at the speed
+this asks for. Written in the source next to the number, with the seeds, so the next person can redo it.
+
+### It still fires, and that half needed its own check
+
+A rule that caps nothing passes every "traffic never launches" assertion there is. Seed 413 has road
+that throws a car at **ordinary cruising speed** - D 0.761 at 341,-520 launches at 13.50 m/s, D 0.713
+at 5,600 at 12.25, D 0.533 at -8,-437 at 14.25 - and there a sports car that wants 26 is held to
+**7.6-8.1** and stays down. The rule bit at all 24 of the sharpest ordinary roads on the seed.
+
+`tools/gradient.mjs` grew two sections for this (the instrument moved out to module scope so three
+sections share one honest launch measurement):
+
+- **3b: every pure brow, not one.** 71 street points on seed 413 where the grade falls sharply but the
+  mean over the lookahead stays inside 1.5%, so neither the climb nor the descent term can reach the
+  answer and what a car is asked for IS the brow rule's own number. The lowest is now 14.51 m/s; on the
+  old tuning it was 7.43. Asserted against a literal (12), not against `GRADE`, for the same reason
+  section 2's floor literal is one.
+- **3b-ii: at the top speed in the game, at every brow in the city.** 595 brows on ordinary road within
+  +-8 chunks, each driven at whatever the AI settles on for a car wanting 53 m/s - one drive each, so
+  it is cheap. This is the assertion an over-tuned `crest` fails.
+- **3c: the most launchable road the world has**, found by measuring rather than by arithmetic, with
+  the rule required to be awake there.
+
+**A NEW ASSERTION BEHIND AN OLD ONE IS NOT MUTATION TESTED UNTIL THE OLD ONE IS OUT OF THE WAY.**
+Raising `crest` to 1.2 and to 2.0 both went red - on the *pre-existing* `onLevel>fast+8` in section 3,
+which notices that the rule has stopped capping anything. The new assertions never ran. With that one
+neutered on the copy, 3b-ii caught both decisively (a car thrown off the ground **18.2 m into a 20 m
+window**, not by half a point), and with every safety assertion neutered, 3c caught the rule being
+deleted on its own. Mutations run: the old `0.85/D` back (3b red, 6.50 m/s at an ordinary brow), the
+rule deleted, `crest` 1.2, `crest` 2.0, the sqrt gutted to a constant, `crestFrom` raised above
+anything the world builds, and `crestLift` made to never fire - all red, each by the assertion meant
+for it. Control green on the copy first.
+
+### The in-game average over "every brow" hides the thing you changed
+
+Sampled in the running game (seed 413, 40 s, the queue behind the parked player excluded), the mean
+speed of traffic standing on *any* brow went **7.20 -> 6.87** - backwards, and pure noise between two
+runs with different spawns. The old rule only reached the floor where D is above about 0.11, and most
+brows are shallower than that, so three quarters of that population was never capped by either build.
+On the population the rule actually bit - **D above 0.11** - it is **6.91 -> 8.87 m/s, and the share
+crawling under 8 m/s fell from 74% to 41%**. Average over the set a change can reach, not over the set
+that shares its name. (Same family as "a maximum taken over a set that changes as you move".)
+
+### What is NOT fixed, deliberately
+
+At a precipice - seed 413 has road at 332,379 reading a 222% mean grade and 8.83 of drop per facet -
+`crestLift` throws a car at **7.00 m/s, its own lower cutoff**, and the brow rule's floor asks for 7.62,
+so a car driving off that slope does leave the ground. The floor wins there on purpose: "nothing ever
+asks for a crawl" is the promise this rule may not break, and the alternative is a queue that never
+clears. Those are the chunks `gradient.mjs` sections 1 and 6 already exclude as a fault in the height
+field rather than a hill, and 3c excludes them for the same reason and says so in full. A car flying
+off a 222% slope is the physics being right.

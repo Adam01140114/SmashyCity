@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {ground,slope,ROAD,TERRAIN} from '../city/terrain.js'
 import {B,World,zone} from '../city/world.js'
+import {axlePose,crestLift} from '../city/physics.js'
+import {flatAt} from '../city/flats.js'
 // Nothing in the terrain is perfectly flat - Robert's rule, and the two ways of getting it wrong.
 //
 // "in real life you would never see perfectly straight ground like this". He was right, and the screenshot that
@@ -14,8 +16,8 @@ import {B,World,zone} from '../city/world.js'
 // ones in Getaway.terrain - so they are what the car actually gets, not a guess:
 //
 //   vertical acceleration   the car follows the ground, so d2G/dt2 along the path, in g
-//   leaving the ground      game.js launches a car when the ground's rate of climb drops by more than 1 m/s in a
-//                           frame at over 9 m/s - a crest. On an ordinary straight road that must never happen
+//   leaving the ground      physics.js crestLift: the ground curving away faster than gravity can hold the wheels
+//                           on it. On an ordinary straight road that must never happen
 //   steering wander         the cross slope pushes the car sideways (vx -= sx*9*h). A road is crowned, so some
 //                           drift toward the kerb is real; a lot of it is a road you have to fight
 const SEEDS=[413,4242]
@@ -43,21 +45,93 @@ function outOfPlane(seed,x0,y0,size,n){
 
 // 1. NOTHING IS FLAT. Blocks, roads, the middle of a junction, across the whole map and both kinds of terrain
 //    generator - the procedural one and the hand-built coast town you start in.
+//
+//    THE STEP IS PART OF THE ASSERTION. This sweep used to be a lattice alone, one chunk in seven each
+//    way - 2% of the chunks it ran over, 98% of the world never looked at. That is the same shape as the
+//    bug AUDIT.md records three times (catalogue.mjs and models.html stepping two chunks at a time,
+//    breakwater.mjs comparing every other point), and it is worse here than it looks, because this test
+//    is a search for the FLATTEST patch: a coarse step cannot report a flat it never stood on. A
+//    localised shore flat - which is precisely what Robert photographed - fits between the teeth of a
+//    336 m comb. So the sweep is now two sweeps with different jobs, and says which is which:
+//
+//      the core      every chunk within CORE of the origin, step 1, nothing skipped. This is the city
+//                    the player starts in and drives most, and no flat patch in it can hide.
+//      the lattice   the old wide comb, kept, because the map is 6,700 km2 and the far biomes have to be
+//                    reached somehow. It is a sample of the far world and is not claimed to be more.
+//
+//    AND WHAT IT MUST HAVE EXAMINED IS NAMED BEFORE IT LOOKS. A count of patches says nothing about
+//    WHERE they were: the flat that started all this was on the shore, under the water mask, and a
+//    survey that never left the dry middle of the city would have reported a confident green. So the
+//    surfaces and the two generators below have to turn up in the sample, and the run fails listing
+//    whichever did not.
+const CORE=8
+const MUST_SURFACE=['road','grass','sand','gravel','stone','snow']
+const MUST_PLACE=['the hand-built coast town','the procedural city','ground beside water']
 let worst=null,patches=0
+// Keep the whole distribution, not only the minimum. AUDIT.md: when a check fails by millimetres the
+// first thing to know is the margin on the patches that still PASS - if they are all on a knife edge
+// then the clearance is the fault, and if one place is an outlier then that place is. Printing the six
+// flattest and the low percentiles tells those two apart without running another survey, and it is how
+// anyone can see at a glance whether the declared-flat list below is doing real work or hiding a trend.
+const flats=[]
+const excused=new Map()
+const sawSurface=new Set(),sawPlace=new Set(),sawZone=new Set()
 for(const seed of SEEDS){
  const w=new World(seed)
- for(let ci=-20;ci<=120;ci+=seed===SEEDS[0]?7:29)for(let cj=-24;cj<=120;cj+=seed===SEEDS[0]?7:29){
+ const chunks=[]
+ if(seed===SEEDS[0])for(let ci=-CORE;ci<=CORE;ci++)for(let cj=-CORE;cj<=CORE;cj++)chunks.push([ci,cj])
+ for(let ci=-20;ci<=120;ci+=seed===SEEDS[0]?7:29)for(let cj=-24;cj<=120;cj+=seed===SEEDS[0]?7:29)
+  if(!(seed===SEEDS[0]&&Math.abs(ci)<=CORE&&Math.abs(cj)<=CORE))chunks.push([ci,cj])
+ for(const [ci,cj] of chunks){
+  const z=zone(seed,ci,cj)
   for(const [ox,oy,what] of [[24,24,'a block'],[0,24,'a road'],[24,0,'a road'],[0,0,'a junction']]){
    const x=ci*B+ox,y=cj*B+oy
-   w.stream(x,y,1)
-   if(EXEMPT.has(w.surface(x,y)))continue
+   w.stream(x,y,2)
+   const sf=w.surface(x,y)
+   if(EXEMPT.has(sf))continue
    patches++
+   sawSurface.add(sf);sawZone.add(z)
+   if(z==='Breakwater')sawPlace.add('the hand-built coast town')
+   if(z==='Downtown'||z==='Sunset Strip'||z==='Old town')sawPlace.add('the procedural city')
+   // the shore mask is the thing that ironed the world flat, so the survey has to stand on ground that
+   // the mask reaches: a patch whose own 40 m square contains water at all
+   for(const [dx,dy] of [[-PATCH/2,0],[PATCH/2,0],[0,-PATCH/2],[0,PATCH/2]])
+    if(w.surface(x+dx,y+dy)==='water')sawPlace.add('ground beside water')
    const r=outOfPlane(seed,x-PATCH/2,y-PATCH/2,PATCH,9)
-   if(!worst||r<worst.r)worst={r,x,y,what,seed,zone:zone(seed,ci,cj),surface:w.surface(x,y)}
+   // A DECLARED FLAT IS NOT A FAILURE. city/flats.js carries FLAT_BY_DECISION - the places the
+   // project has decided are deliberately level, each with its reason and its measured footprint:
+   // an airfield pavement (a runway on rolling ground is a crash), a parking deck, an interior.
+   // Without this, the first thing this check finds is an airport apron, and the only ways to make
+   // it green are to delete the exemption or to make a runway bumpy. Both are wrong.
+   //
+   // The entry is kept and PRINTED rather than silently skipped, so the exemption list stays visible
+   // and someone has to justify any growth in it. flats.js also publishes how far each exemption's
+   // flattening may extend past the thing that needs it, which tools/flatbydecision.mjs holds it to -
+   // so the escape hatch here cannot be widened without that check going red.
+   const declared=flatAt(seed,x,y)
+   if(declared){excused.set(declared.what||'flat by decision',
+    (excused.get(declared.what||'flat by decision')||0)+1);continue}
+   flats.push({r,x,y,what,seed,zone:z,surface:sf})
+   if(!worst||r<worst.r)worst={r,x,y,what,seed,zone:z,surface:sf}
   }
  }
 }
 assert(patches>1100,'only looked at '+patches+' patches of ground - that is not a survey')
+{
+ const missS=MUST_SURFACE.filter(k=>!sawSurface.has(k)),missP=MUST_PLACE.filter(k=>!sawPlace.has(k))
+ assert(!missS.length&&!missP.length,'the survey measured '+patches+' patches and still never stood on '
+  +[...missS,...missP].join(', ')+'. A patch count is not coverage: the flat ground that started this rule '
+  +'was on the shore, under the water mask, and a survey that stays in the dry middle of the city reports a '
+  +'confident green about it. Saw surfaces: '+[...sawSurface].sort().join(' ')+'; places: '
+  +[...sawPlace].join(', ')+'.')
+}
+flats.sort((a,b)=>a.r-b.r)
+const flatPc=q=>flats.length?flats[Math.min(flats.length-1,Math.floor(q*flats.length))].r:NaN
+console.log('Flattest ground ('+PATCH+' m square, metres off its own best-fit plane, floor '+FLOOR+'):')
+for(const f of flats.slice(0,6))
+ console.log('   '+f.r.toFixed(4)+'  '+f.what+' at '+f.x+','+f.y+'  '+f.zone+'/'+f.surface+', seed '+f.seed)
+console.log('   and the distribution: 1% '+flatPc(.01).toFixed(3)+'  5% '+flatPc(.05).toFixed(3)
+ +'  median '+flatPc(.5).toFixed(2)+'  over '+flats.length+' patches judged')
 assert(worst.r>=FLOOR,'the flattest ground in the world is '+worst.what+' at '+worst.x+','+worst.y+' ('
  +worst.zone+', '+worst.surface+', seed '+worst.seed+'): it departs from a plane by '+worst.r.toFixed(4)
  +' m over '+PATCH+' m, under the '+FLOOR+' m floor. Terrain is not allowed to be a sheet of glass.')
@@ -65,8 +139,9 @@ assert(worst.r>=FLOOR,'the flattest ground in the world is '+worst.what+' at '+w
 // 2. ...AND IT STILL DRIVES, which is the half that stops anyone passing the first half by cranking the amplitude.
 //    Three numbers, measured along real straight roads at 30 m/s:
 //
-//    a) leaving the ground. game.js (Getaway.terrain) launches a car when the ground's rate of climb drops by more
-//       than 1 m/s in a frame at over 9 m/s. On a road over hilly ground that is the game working as intended - the
+//    a) leaving the ground. game.js (Getaway.terrain) asks physics.js crestLift, which launches a car when the
+//       ground curves away from under it faster than gravity can hold it there - v squared over the radius of the
+//       crest, against gravity. On a road over hilly ground that is the game working as intended - the
 //       Heights has a crest you are meant to fly off - so the test is that it never happens on a road whose ground
 //       is gentle. A road across level ground that throws the car in the air is a road nobody can drive.
 //    b) what the body feels: a quarter car, 1.4 Hz, half damped, on the ground profile. The rigid second difference
@@ -75,15 +150,20 @@ assert(worst.r>=FLOOR,'the flattest ground in the world is '+worst.what+' at '+w
 //    c) wander: the cross slope pushes the car sideways with no hand on the wheel (game.js: vx -= sx*9*h). A steady
 //       cross slope is a hillside you lean against; what makes a road tiring is the slope CHANGING, so the steady
 //       part is taken out before the drift is integrated.
-const SPEED=30, FRAME=1/60, SUB=1/240    // 108 km/h, one frame, and a finer step for the spring
+const SPEED=30, FRAME=1/60, SUB=1/240, PHYS=1/120  // 108 km/h, one frame, a finer step for the spring,
+                                                   // and the step game.js runs the launch rule at
 function straightRoads(limit){
  const out=[]
  for(const seed of SEEDS){
   const w=new World(seed)
   for(let ci=-10;ci<=40&&out.length<limit;ci+=3)for(let cj=-20;cj<=40;cj+=7){
    const x=ci*B,y=cj*B+4
+   // EVERY 4 m, not every 30. A rail is a straight line in world coordinates and the street under it is
+   // displaced by alignment.js, so a ten-point check over 300 m leaves 29 m between samples for the road
+   // to end - and then the ride numbers below are measured over a field. AUDIT.md's note on curb.mjs is
+   // the same mistake: assert the surface under every sample, and throw the run away if it leaves.
    let road=true
-   for(let d=0;d<300;d+=30){w.stream(x,y+d,1);if(w.surface(x,y+d)!=='road')road=false}
+   for(let d=0;d<=300&&road;d+=4){w.stream(x,y+d,2);if(w.surface(x,y+d)!=='road')road=false}
    if(!road)continue
    out.push([seed,x,y]);break
   }
@@ -91,10 +171,20 @@ function straightRoads(limit){
  return out
 }
 function drive(seed,x,y,metres){
- // (a) the launch rule, at the frame rate game.js runs the rule at
- let pg=null,launches=0
+ // (a) the launch rule. THE REAL ONE: physics.js crestLift, called at the step game.js calls it at,
+ // with the axle grade game.js feeds it. This file used to hold a second copy of the rule written out
+ // longhand, and when the rule was replaced the copy went on measuring a game that no longer existed -
+ // the exact failure AUDIT.md calls "two lists of the same numbers in two files". There is one copy now.
+ let launches=0,was=false
+ const body={age:0,a:0,x,y,p:{l:4.49,w:2.14}}
  const G=[];for(let d=0;d<=metres;d+=SPEED*FRAME)G.push(ground(seed,x,y+d))
- for(let i=1;i<G.length;i++){const gv=(G[i]-G[i-1])/FRAME;if(pg!==null&&pg-gv>1)launches++;pg=gv}
+ for(let d=0;d<=metres;d+=SPEED*PHYS){
+  body.x=x;body.y=y+d;body.age=d/SPEED
+  const pose=axlePose(body,(px,py)=>ground(seed,px,py),ground(seed,x,y+d))
+  const off=crestLift(body,pose.grade,SPEED,PHYS)!==null
+  if(off&&!was)launches++                      // one take-off, not one frame of one take-off
+  was=off
+ }
  // (b) the body on its spring, and (c) the sideways push
  const wn=2*Math.PI*1.4,Z=.5
  let z=0,v=0,sum=0,n=0;const sx=[]
@@ -140,8 +230,10 @@ assert(ROAD.dip<.2&&ROAD.settle<.1,'the junction dip or the wheel settle is deep
 assert(ROAD.gate[1]-ROAD.gate[0]>2,'the grid gate got narrow again - it steps the ground and launches the car')
 assert(TERRAIN.cells>=12,'the sample grid got coarser - the crown and the settle are 4 m shapes already')
 
-console.log('Not flat: '+patches+' patches of ground, flattest '+worst.r.toFixed(3)+' m off a plane over '+PATCH
- +' m ('+worst.what+' in '+worst.zone+', seed '+worst.seed+')')
+console.log('Not flat: '+patches+' patches of ground ('+((2*CORE+1)**2)+' chunks of the core at step 1, plus '
+ +'the wide lattice), '+sawZone.size+' districts, surfaces '+[...sawSurface].sort().join('/')+' - flattest '+worst.r.toFixed(3)+' m off a plane over '+PATCH
+ +' m ('+worst.what+' in '+worst.zone+', seed '+worst.seed+')'
+ +(excused.size?' · excused as flat by decision: '+[...excused].map(([k,n])=>k+' x'+n).join(', '):''))
 console.log('Still drives: '+runs.length+' straight roads at '+SPEED+' m/s - '+perKm.toFixed(2)+' take-offs per km '
  +'and none on gentle ground, body '+med.toFixed(3)+'g rms (smoothest road '+smoothest.toFixed(3)+'g), '
  +'wander '+drifts[drifts.length>>1].toFixed(1)+' m over 300 m')

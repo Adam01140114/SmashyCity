@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS,generate} from '../city/world.js'
 import {ground} from '../city/terrain.js'
-import {project} from '../city/alignment.js'
+import {project,logical} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 import {snowAt} from '../city/alpine.js'
 
@@ -114,8 +114,21 @@ for(const seed of [1,413,9001]){
    assert.equal(o.block,true,'a bus stop you can drive through')
    assert.equal(o.mat,'wood','a bus stop that will not come apart')
    assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a bus stop is not standing on the ground')
-   const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
-   assert(edge>6.6,'a bus stop is '+edge.toFixed(1)+' m from the chunk edge, in the road')
+   // MEASURE A PROJECTED ITEM WITH THE PROJECTED RULER. city/verge.js sets the shelter back from
+   // the road with at(), which is project() of a position in the chunk's own frame - and on a
+   // chunk whose streets are warped (city/alignment.js) the ROAD has moved by the same amount, so
+   // the distance that means anything is to the road, not to the chunk's straight edge. A shelter
+   // 11.0 m back from its street measured 6.1 m from the chunk corner on seed 1 at -11,19 and this
+   // read it as standing in the carriageway; the ground under it is grass, the tarmac is 5 m away,
+   // and the whole 11 m is there in logical coordinates. tools/footway.mjs records the same trap
+   // and dodges it by skipping warped chunks; logical() undoes the warp instead, and is the
+   // identity on every chunk that has none, so nothing else in this sweep moves by a millimetre.
+   // The surface test is the question underneath all of it and is now asked outright, the same way
+   // this file already asks it of a sign and of a telegraph pole.
+   const [lx,ly]=logical(seed,o.x,o.y)
+   const edge=Math.min(lx-b.x,ly-b.y,b.x+B-lx,b.y+B-ly)
+   assert(edge>6.6,'a bus stop is '+edge.toFixed(1)+' m from its own street, in the road')
+   assert(!['road','bridge'].includes(w.surface(o.x,o.y)),'a bus stop is standing in the carriageway')
    assert(o.style>=0&&o.style<3,'a bus stop with no panel colour')
   }
   // Snow lies on what is standing in it, and only there: everything this module places in a snowfield

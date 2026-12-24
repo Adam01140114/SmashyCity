@@ -42,6 +42,7 @@ function lakeGround(c,lot,detail,rect,r){
 // an airport (airport.js): mown grass in stripes, streets only round its edge, its runway and taxiways (paintOver)
 function aptGround(c,lot,detail,rect,r){
  rect(-.12,-.12,48.24,48.24,'#8fc46a');for(let k=0;k<8;k++)rect(k*6,-.12,3,48.24,'#99cc72')
+ landWash(rect,'#94c86e',6.9,{step:3.6})   // airfield grass: mown, so the patches are broad and the contrast low
  for(let k=0;k<4;k++){
   if(!lot.apt.edges.includes('senw'[k]))continue
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
@@ -62,6 +63,9 @@ function desertGround(c,lot,detail,rect,r){
   c.restore()
  }
  c.fillStyle=sand;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ // sand: damp sand is darker and greyer, dry sand is bleached, and what shows through is the
+ // gravel pavement under it rather than soil
+ landWash(rect,sand,7.1,{damp:canyon?'#b57a4e':'#c8a46a',pale:'#fdeec4',bare:'#b09468',step:3.5})
  for(let k=0;k<5;k++){
   const y=10.5+k*6.3+r()*2,a=r()*2.4
   c.strokeStyle=canyon?'#d7965f':'#e2bb74';c.lineWidth=.6;c.beginPath();c.moveTo(7.6,y);c.bezierCurveTo(18,y-3-a,28,y+3+a,40.4,y-1);c.stroke()
@@ -96,6 +100,9 @@ function snowGround(c,lot,detail,rect,r){
   c.restore()
  }
  if(!edges){c.fillStyle='#f6f9fc';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()}
+ // snow takes its shading from the sky, not from soil: the hollows are blue, the wind-packed
+ // crests are white, and what shows through where it is thin is the rock
+ landWash(rect,edges?'#f6f9fc':'#f6f9fc',7.1,{damp:'#aec6da',pale:'#ffffff',bare:'#9aa0ac',step:3.4})
  for(let k=0;k<6;k++){c.fillStyle='#dfe8f2';c.beginPath();c.ellipse(10+r()*28,10+r()*28,3+r()*3,1.2+r(),r()*3,0,Math.PI*2);c.fill()}
  if(detail)for(let k=0;k<26;k++)rect(7+r()*34,7+r()*34,.2,.2,'#ffffff')
  const ice=(x,y,w,h,rad)=>{
@@ -114,9 +121,14 @@ function windGround(c,lot,detail,rect,r){
  rect(-.12,-.12,48.24,48.24,'#6a6e7c')
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]));c.restore()}
  c.fillStyle='#8fcf5e';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ landWash(rect,'#8fcf5e',7.1,{step:3.3})   // polder grass, drained in strips and never one green
  if(z==='Tulip fields'){
   const cols=['#e8434f','#ffd23f','#f78fb3','#8e5bd6','#ffffff','#ff8c42'],across=lot.key.endsWith('1')
-  for(let k=0;k<12;k++){const a=8.2+k*2.7,col=cols[k%6];if(across)rect(a,8.2,1.85,31.6,col);else rect(8.2,a,31.6,1.85,col)
+  for(let k=0;k<12;k++){const a=8.2+k*2.7,col=cols[k%6]
+   const box=across?[a,8.2,1.85,31.6]:[8.2,a,31.6,1.85]
+   rect(...box,col)
+   // a tulip bed comes up in blocks, not in one even ribbon
+   landWash(rect,col,0,{box,step:1.9,phase:k*.9,damp:shade2(col),pale:'#fff6e0',bare:'#b8a070'})
    if(detail)for(let n=0;n<16;n++){const b=8.6+n*1.95;if(across)rect(a+.3,b,1.2,.5,shade2(col));else rect(b,a+.3,.5,1.2,shade2(col))}}
  }
  if(z==='Grand canal'){rect(13,6.6,22,34.8,'#a0584a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
@@ -138,6 +150,9 @@ function volcGround(c,lot,detail,rect,r){
  }
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffcf5c',med(lot,'senw'[k]));c.restore()}
  c.fillStyle=ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ // basalt and ash: scorched where it has been hottest, dusted pale where the ash has settled
+ landWash(rect,ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d',7.1,
+  {damp:'#241c20',pale:ash?'#cfc9c6':'#6a5c58',bare:'#5a4a40',step:3.3})
  if(ash){for(let k=0;k<8;k++){c.fillStyle=k%2?'#b3aeae':'#7d7878';c.beginPath();c.ellipse(9+r()*30,9+r()*30,2+r()*3,1+r(),r()*3,0,Math.PI*2);c.fill()}}
  else{
   // glowing cracks: a wide orange line with a bright core
@@ -160,6 +175,7 @@ function candyGround(c,lot,detail,rect,r){
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#fff7f0',med(lot,'senw'[k]))
   for(let i=0;i<17;i++)rect(6.6+i*2.05,5.95,2.05,.65,i%2?'#fff7f0':'#ff3b4e');c.restore()}
  c.fillStyle=tint;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ landWash(rect,tint,7.1,{damp:'#9a6fb0',pale:'#fffdf6',bare:'#e8a0c0',step:3.3})
  if(detail)for(let k=0;k<60;k++){c.save();c.translate(7.5+r()*33,7.5+r()*33);c.rotate(r()*3.14);rect(-.25,-.06,.5,.12,['#ff4d6d','#4dd9ff','#ffd23f','#7cff6b','#9b5de5','#ffffff'][k%6]);c.restore()}
  if(z==='Chocolate river'){rect(13,6.6,22,34.8,'#fff0f6');rect(15,6.6,18,34.8,'#6b3f24');rect(19,6.6,10,34.8,'#7d4a2a');if(detail)for(let k=0;k<10;k++)rect(16+r()*15,8+r()*31,1.4+r(),.18,'#a0643a')}
 }
@@ -170,6 +186,8 @@ function milGround(c,lot,detail,rect,r){
  rect(-.12,-.12,48.24,48.24,'#80838a')
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#f2f2ea',med(lot,'senw'[k]));for(let i=0;i<8;i++)rect(i*6,0,.08,6.6,'#6c6f76');c.restore()}
  c.fillStyle=z==='Solar farm'?'#a7ad6c':'#b5a77a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.2);c.fill()
+ // a dry training ground: the hollows hold what little rain falls, the rest is scuffed to dust
+ landWash(rect,z==='Solar farm'?'#a7ad6c':'#b5a77a',7.1,{damp:'#6b6a46',pale:'#d8cfa4',bare:'#9c8458',step:3.4})
  if(z!=='Solar farm')for(let k=0;k<4;k++){c.strokeStyle='#9c8f64';c.lineWidth=.35;const y=10+r()*28;c.beginPath();c.moveTo(7,y);c.bezierCurveTo(18,y+r()*8-4,30,y+r()*8-4,41,y+r()*6-3);c.stroke()}
  if(z==='Rail line'){rect(16,6.6,16,34.8,'#8d8270');for(let k=0;k<24;k++)rect(19,7+k*1.45,10,.45,'#6b5236');for(const u of [22.4,25.6])rect(u,6.6,.25,34.8,'#c9ccd2')}
 }
@@ -180,8 +198,19 @@ function medGround(c,lot,detail,rect,r){
  rect(-.12,-.12,48.24,48.24,'#7e7a72')
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#e8dcc0',med(lot,'senw'[k]));c.restore()}
  c.fillStyle='#8bc45a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.4);c.fill()
+ landWash(rect,'#8bc45a',7.1,{step:3.3})   // meadow, grazed unevenly for a few hundred years
  if(detail)for(let k=0;k<30;k++)rect(7+r()*34,7+r()*34,.5,.18,'#6fa846')
- if(z==='Fields'){const across=lot.key.endsWith('1');for(let k=0;k<8;k++){const a=7.4+k*4.2,col=k%2?'#c9a94a':'#7a9a3a';if(across)rect(a,7.4,3.9,33.2,col);else rect(7.4,a,33.2,3.9,col)}}
+ if(z==='Fields'){
+  const across=lot.key.endsWith('1')
+  for(let k=0;k<8;k++){
+   const a=7.4+k*4.2,col=k%2?'#c9a94a':'#7a9a3a'
+   const box=across?[a,7.4,3.9,33.2]:[7.4,a,33.2,3.9]
+   rect(...box,col)
+   // the crop in each strip, patchy the way a crop is: thin where the ground dries, rank where it
+   // holds. A strip of wheat that is one flat yellow is a painted stripe, not a field.
+   landWash(rect,col,0,{box,step:2.3,phase:k*.7,damp:k%2?'#8a7a34':'#4e6e2a',pale:k%2?'#eadca0':'#b6c874',bare:'#a68a52'})
+  }
+ }
  if(lot.key.endsWith('m')){rect(9,9,30,30,'#b8b0a0');for(let k=0;k<10;k++)rect(9,9+k*3,30,.1,'#a39b8c')}
  if(z==='River'){rect(13,6.6,22,34.8,'#7fb85a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
 }
@@ -189,6 +218,113 @@ function medGround(c,lot,detail,rect,r){
 // heights it's built from - the harbour's water, the foam at its edge, the beach, the quay and the promenade, the
 // breakwater's stones, the cliffs' rock, grass - then its roads drawn over that, and the edge streets round it
 const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]
+// A FIELD IS NOT A FLAT GREEN RECTANGLE.
+//
+// Section 16 of the brief: "even a relatively empty field should feel like a natural piece of land
+// rather than a flat green rectangle." Measured on seed 413 by rasterising this painter's own
+// output over 358 chunks that are mostly undeveloped ground: ONE colour covered 72% of the soft
+// ground of a chunk, and in Oak wood, Lollipop forest and Gingerbread town it covered 100% of it -
+// a single fill, kerb to kerb, horizon to horizon.
+//
+// THE TRAP THAT SHAPES THIS WHOLE FUNCTION, and it is worth the paragraph because it is invisible
+// and believing otherwise would have wasted the work. **A chunk's ground texture is not a chunk's.**
+// third.js groundOf() caches it under (b.key||b.zone)+coast+rural, so every Pine forest chunk of
+// the same wear number shares ONE painted canvas - which is also why every scattered detail in this
+// file comes out of rng(527), a fixed seed with no chunk in it. Nothing painted here can know where
+// it is: a hollow darkened at this spot in the tile would be darkened at the same spot in every
+// Pine forest chunk in the world. Ground that answers the ACTUAL terrain belongs in groundcover.js,
+// which is built per chunk and per position and reads the height field directly. What belongs here
+// is the soil itself - a field with grass of two ages on it, a damp streak, a sun-dried patch, the
+// bare ground that shows where the turf is thin.
+//
+// Two consequences, and both are in the code below rather than in anybody's memory:
+//
+// Every term is PERIODIC over the 48 m chunk - harmonics of 2*pi/48 and whole-number multiples of
+// them, nothing else - so the pattern joins itself exactly along all four edges of the tile and no
+// chunk boundary can ever show a mismatch. The washes here are all inset well inside the kerb, so
+// none of them actually reaches an edge today; the discipline is what makes it safe to move one
+// outwards later, which a scatter of random blobs would not be.
+//
+// And the tile is varied by `lot.wear` - the only thing in a chunk's cache key that differs between
+// two neighbours of the same zone (alignment.js: mix() of the chunk indices, 0 to 4). Without it
+// every Pine forest chunk in the world carries the identical patchwork in the identical place,
+// which is Robert's "nothing perfectly uniform" broken at a 48 m pitch.
+const TAU48=Math.PI*2/48
+const soilField=(u,v,p)=>(
+  Math.sin(u*TAU48+1.1+p)*Math.cos(v*TAU48-.4)
+ +.64*Math.sin(u*2*TAU48-2.3)*Math.cos(v*3*TAU48+1.7+p)
+ +.47*Math.cos(u*3*TAU48+.6+p)*Math.sin(v*2*TAU48-1.2)
+ +.36*Math.sin((u+v)*2*TAU48+2.8+p)
+)/2.47
+const lift=v=>Math.max(0,Math.min(255,Math.round(v)))
+// Mix a colour part of the way towards another. ONE operation for every tone, so a meadow, a desert
+// and a snowfield each get a family of their own without this file holding a table of biome names.
+// Both ends clamped - models.js shade() is not, and a near-white put through it comes back as a
+// nine-character string that is not a colour (AUDIT.md, "shade() has no ceiling").
+const toward=(col,to,k)=>{const a=hex(col),b=hex(to)
+ return '#'+a.map((v,i)=>lift(v+(b[i]-v)*k)).map(v=>v.toString(16).padStart(2,'0')).join('')}
+// damp, shaded, the ground itself, sun-dried, and the bare earth under thin turf. Five, as
+// RENOVATION.md asks, and near enough each other that a field still reads as one field.
+const LAND={damp:'#2d3a26',pale:'#e6dca4',bare:'#9c7b4a'}
+const soils=(col,o={})=>{const {damp,pale,bare}={...LAND,...o}
+ return [toward(col,damp,.30),toward(col,damp,.14),col,toward(col,pale,.22),toward(col,bare,.30)]}
+// Lay the soil over the undeveloped part of a tile: inset..48-inset, in patches of three or four
+// metres on a lattice that is itself displaced by the field, so no two rows line up and the result
+// reads as ground rather than as tiling. Everything is clipped to the region, so a wash can never
+// spill onto the carriageway outside it - a field may be rough; the road beside it may not.
+// `o.box` is [x, y, w, l]: a wash of a strip rather than of the square middle of the tile. A field
+// of crops is still a piece of ground - a strip of wheat does not come up evenly over thirty metres
+// - and the strips are painted AFTER the ground, so without this they simply covered the wash.
+function landWash(rect,base,inset,o={}){
+ const tone=soils(base,o), step=o.step||3.1, p=o.phase||0
+ const [bx,by,bw,bl]=o.box||[inset,inset,48-2*inset,48-2*inset]
+ const x9=bx+bw, y9=by+bl
+ if(bw<=0||bl<=0)return
+ // `o.ring`: wash only the frame outside this inset, not the whole square. The verge is a 2.6 m
+ // strip and washing the 25.7 m square it bounds meant thirteen hundred cells for a ring worth two
+ // hundred, every one of them painted over a moment later by the block. Whatever spills inward is
+ // covered by the block's own fill, which goes on after this, so only the centres need excluding.
+ const inner=o.ring||0
+ const skip=inner?(u,v)=>u>inner&&u<48-inner&&v>inner&&v<48-inner:()=>false
+ for(let v=by;v<y9;v+=step)for(let u=bx;u<x9;u+=step){
+  if(skip(u,v))continue
+  const n=soilField(u,v,p)
+  // The bands are set so the ground's own colour keeps about two fifths of the area and the four
+  // others share the rest: measured by rasterising the tile, one colour covered 72% of the soft
+  // ground before this and covers 41% after. Wider bands and the field goes back to being one
+  // colour with flecks on it; narrower and it reads as camouflage rather than as grass.
+  const k=n<-.46?0:n<-.13?1:n<.19?2:n<.52?3:4
+  if(k===2)continue                                     // the ground's own colour: already there
+  const jx=1.35*Math.sin((u*3+v*2)*TAU48+p),jy=1.35*Math.cos((u*2-v*3)*TAU48-p)
+  // the patch's proportions off a cheap second term rather than a second field: this loop runs
+  // a few hundred times a tile and soilField is fourteen trig calls
+  const q=Math.sin((u-v*2)*TAU48+p)
+  const w=step*(1.02+.46*Math.abs(n)),l=step*(.96+.5*Math.abs(q))
+  const x0=Math.max(bx,u+jx-w/2),x1=Math.min(x9,u+jx+w/2)
+  const y0=Math.max(by,v+jy-l/2),y1=Math.min(y9,v+jy+l/2)
+  if(x1>x0&&y1>y0)rect(x0,y0,x1-x0,y1-y0,tone[k])
+ }
+ // A SECOND, FINER PASS. Three-metre patches read as ground from a car and as nothing at all when
+ // you are standing on it: at walking distance one patch fills the view and the ground is one
+ // colour again, which was exactly what the first screenshots showed. So a sparser layer at about a
+ // metre goes on top - the scale of a bare scrape, a thicker tuft, a wet streak. The multipliers on
+ // u and v are WHOLE NUMBERS, which is the only reason this stays seamless: 2*pi*3/48 still has
+ // period 48, so the fine layer joins itself at the tile edge exactly as the coarse one does.
+ if(o.fine===false)return
+ const fs=step*.36
+ for(let v=by;v<y9;v+=fs)for(let u=bx;u<x9;u+=fs){
+  if(skip(u,v))continue
+  const n=soilField(u*3,v*3,p+2.1)
+  if(Math.abs(n)<.56)continue
+  const k=n<0?0:4
+  const q=Math.cos((u*2-v*5)*TAU48+p)
+  const w=fs*(.8+.7*Math.abs(n)),l=fs*(.75+.8*Math.abs(q))
+  const jx=.5*Math.sin((u*5+v*4)*TAU48),jy=.5*Math.cos((u*4-v*5)*TAU48)
+  const x0=Math.max(bx,u+jx-w/2),x1=Math.min(x9,u+jx+w/2)
+  const y0=Math.max(by,v+jy-l/2),y1=Math.min(y9,v+jy+l/2)
+  if(x1>x0&&y1>y0)rect(x0,y0,x1-x0,y1-y0,tone[k])
+ }
+}
 const BWC={deep:hex('#1384ad'),mid:hex('#1aaecb'),shallow:hex('#36c3cf'),foam:hex('#d3fff4'),sand:hex('#ffdf9b'),wet:hex('#e9c98c'),quay:hex('#b9b2a4'),walk:hex('#d9d1c2'),
  stone:hex('#9c9486'),rock:hex('#8d8072'),grass:hex('#88bd66'),dry:hex('#a3b86a'),dark:hex('#6f9e52')}
 let bwCell=null
@@ -308,9 +444,27 @@ export function ground(c,lot,detail){
  }
  // kerb stone, then the planted verge against it, then the footway, then the block's own ground.
  // GV/FW come from TERRAIN so the pavement, the things standing on it and the checks all read one number.
- for(let [v,k] of [[6.47,'#4d5264'],[6.61,'#f7ead4'],[TERRAIN.kerb,'#d5cbbc'],[FW,'#86b05e'],[GV,z==='Dry lake'?'#ffdf9b':z==='Freight yards'?'#b8b1a0':rural?'#88bd66':coast?'#96d966':'#9fd265']]){
-  c.fillStyle=k;c.beginPath();c.roundRect(v,v,48-2*v,48-2*v,1.1);c.fill()
- }
+ const blockCol=z==='Dry lake'?'#ffdf9b':z==='Freight yards'?'#b8b1a0':rural?'#88bd66':coast?'#96d966':'#9fd265'
+ const pad=(v,k)=>{c.fillStyle=k;c.beginPath();c.roundRect(v,v,48-2*v,48-2*v,1.1);c.fill()}
+ for(let [v,k] of [[6.47,'#4d5264'],[6.61,'#f7ead4'],[TERRAIN.kerb,'#d5cbbc'],[FW,'#86b05e']])pad(v,k)
+ // the verge, before the block covers the middle of it: a 2.6 m strip of grass against a kerb is
+ // worn where people step off the kerb and thick where nobody does, and it was one flat ribbon
+ landWash(rect,'#86b05e',FW,{step:2.1,ring:GV,phase:(lot.wear||0)*1.27})
+ pad(GV,blockCol)
+ // THE BLOCK'S OWN GROUND IS LAND. Everything inside the building line - an empty lot, a park, a
+ // yard, the orchard, the field a rural chunk is almost entirely made of - was one fill of one
+ // colour, which is the flat green rectangle the brief names. It is laid down BEFORE the driveways,
+ // the forecourts, the landmark paving, the town's street patterns and the district road signature,
+ // so everywhere somebody has actually built something still covers it: this is the ground that is
+ // left over, and only that. The verge gets its own, narrower, so the strip against the kerb does
+ // not read as a painted ribbon either.
+ //
+ // A freight yard is not a meadow and a dry lake is not one either, so each takes its tones from
+ // its own colour rather than from a list of zone names.
+ const ph=(lot.wear||0)*1.27
+ if(z==='Dry lake')landWash(rect,blockCol,GV,{damp:'#c8a46a',pale:'#fdeec4',bare:'#b09468',step:3.4,phase:ph})
+ else if(z==='Freight yards')landWash(rect,blockCol,GV,{damp:'#8a857a',pale:'#d6d1c4',bare:'#9c8e74',step:3.6,phase:ph})
+ else landWash(rect,blockCol,GV,{step:rural?3.3:2.9,phase:ph})
  // THE DISTRICT'S OWN ROAD - the plan's Stage D.
  //
  // Measured over 1183 city chunks before any of this: the carriageway is the same width everywhere
@@ -420,7 +574,15 @@ export function ground(c,lot,detail){
   rect(9,22.5,30,3.44,'#c3b9a7');rect(22.5,9,3.47,30,'#c3b9a7')
   for(let x of [9.55,25.45])for(let y of [9.67,25.66])rect(x,y,13.4,12.8,'#c4bca9')
  }
- if(z==='Orchards'){rect(9,9,30,2.56,'#a97850');for(let j=0;j<6;j++)rect(10,29+j*1.62,16,1.28,j%2?'#9bbc46':'#bbc456')}
+ if(z==='Orchards'){
+  rect(9,9,30,2.56,'#a97850')
+  landWash(rect,'#a97850',0,{box:[9,9,30,2.56],step:1.7,damp:'#7a5236',pale:'#c99a72',bare:'#8f6442'})
+  for(let j=0;j<6;j++){
+   const col=j%2?'#9bbc46':'#bbc456'
+   rect(10,29+j*1.62,16,1.28,col)
+   landWash(rect,col,0,{box:[10,29+j*1.62,16,1.28],step:1.5,phase:j})
+  }
+ }
  if(coast){
   for(let [v,col] of [[12,'#ffdf9b'],[18,'#d3fff4'],[18.56,'#52dacc'],[19.64,'#27c8ce'],[21,'#1bb8ce']])rect(v,6.6,48-2*v,34.8,col)
   for(let j=0;j<29;j++){
@@ -500,7 +662,7 @@ export function ground(c,lot,detail){
   for(let i=0;i<6;i++)rect(11+i*5,8,.14,8,'#fff2bf')
   for(let i=0;i<5;i++)rect(19+i*2.4,6.9,1.6,.32,'#ffcd4b')
  }
- if(lot.trail||lot.vines)wildGround(c,lot,rect)
+ if(lot.trail||lot.vines)wildGround(c,lot,rect,landWash)
  if(lm==='haunted'){rect(8,8,32,32,'#4f5a3e');for(let k=0;k<20;k++)rect(9+r()*29,9+r()*29,.8,.2,'#3d4630')}
  if(detail)for(let i=0;i<120;i++){
   let x=r()*48,y=r()*48

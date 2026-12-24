@@ -19,7 +19,27 @@ export function relief(seed,x,y,h,base){
  const high=crest(seed)
  // The west boundary can be at sea level or a dozen metres up.
  // Match the actual two ends and spread the climb over the whole block.
- const toe=base(seed,x< -504?-624:-384,y)
+ //
+ // A DECK IS LEVEL ACROSS ITS WIDTH AND THE GROUND IT LANDS ON HAS TO BE TOO.
+ //
+ // `toe` is read at the sample's OWN y, and that is what makes this block's east and west boundaries
+ // seamless: at x = -384 the whole profile collapses to exactly base(seed,-384,y), so there is no step
+ // along the line where the block hands back to the field. The price is that it carries the field's
+ // CROSS slope at that boundary right along the block - 2% of crossfall before the macro landform,
+ // 13.5% after it, measured at (-384,y) on seed 40 - and the avenue's bridge is surveyed on its CENTRE
+ // LINE (level(X), below) and cannot follow a cross slope. Driving off the east abutment in the near
+ // wheel track the deck stood 0.165 m above the ground beside it, and tools/hills.mjs read that 0.5 m
+ // sample pair as 44.1% of grade against its 34% ceiling - 5 seeds in 64, every one of them at
+ // x = -443.5, the abutment, and not one of them anywhere else.
+ //
+ // So the carriageway is benched ACROSS its width where the bridge lands, and only there: never along
+ // it (GEOGRAPHY.md - benching both axes at a crossroads makes a level pad, and a level pad on a grade
+ // is a step), and faded out in x well clear of both abutments so the block's own boundaries still
+ // hand over at the field's own height, cross slope and all. This is the embankment under the ramp
+ // that GEOGRAPHY.md's layers section says terrain owes a deck, given here because here is where this
+ // deck's ground is decided. It also took the deck off the ground: `buried` went -0.157 m to 0.
+ const flat=ease((60-Math.abs(x+480))/24)*ease((11-Math.abs(y))/4)
+ const toe=base(seed,x< -504?-624:-384,y*(1-flat))
  // Round the crest over six terrain samples. A hard hinge here
  // launches cars just as they enter the bridge from the west.
  const run=(X<24?X*X/48:X-12)/108

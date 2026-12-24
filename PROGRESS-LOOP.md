@@ -6152,3 +6152,823 @@ Mutations, control first (the original placement restored verbatim: red, as it m
   the whole of a massif's existence condition, so **every massif in this world is alpine**: 60 of 60
   sampled. The `M.alpine?6:7` road width and the non-alpine branch of the overlay above it are
   unreachable code that no check can exercise. Worth knowing before anyone trusts a green run there.
+
+## Feeling the geography: the ground under the wheels
+
+The world got hills. The car could not feel them, and it could feel something that was not there.
+
+`game.js Getaway.terrain()` took **one terrain sample under the middle of the car** and got three
+things out of it: how the body sits, gravity along the slope, and whether the car has left the
+ground. `ground()` interpolates 4 m cells as triangles, so its slope steps at every triangle edge -
+7.5 of them a second at 30 m/s - and the launch rule was *the per-frame change in the ground's rate
+of climb*, which is exactly the speed times that step. Measured over 34 real straight roads:
+
+| seed 413 + 4242, 34 straight roads, 30 m/s | before | after |
+|---|---|---|
+| take-offs per km (the real loop) | **3.92** | **0.00** |
+| take-offs per km on the hills this update added (notflat's own walk) | **10.59**, 1 on gentle ground | **0.78**, 0 on gentle ground |
+| at 42 m/s | 7.54 | 0.78 |
+| body pitch rate, rms | 0.105 rad/s | **0.064** |
+| what the suspension does on tarmac | **0.000 g - dead still** | 3.7 mm rms, 9 mm peak |
+| the smallest single slope step that launches you at 30 m/s | 3.3% | **15%** |
+| a 90 m crest between two 11% grades | never launches, at any speed | 42 m/s |
+| terminal speed up / down a 10% grade | 47.9 / 51.6 | **46.8 / 51.8** |
+
+Three functions in `physics.js` now, called once from `terrain()`: `axlePose` (the contact plane
+under the four wheels), `slopePush` (gravity, 14 along the car and 9 across it - the climb is free to
+steer against and the camber is not), `crestLift` (v squared over the radius of the crest against
+gravity; it keeps the vertical speed it had and arcs, instead of being punched upward by the size of
+a slope step). Same number of terrain samples as before; 1.10x the cost of the block it replaced,
+which is 0.17% of a core at 60 bodies.
+
+`dynamics.js ride()` had nothing to do on tarmac at all - `loose` has no entry for a road - so the
+body sat still on every paved surface in the game. It now breathes on the **change** in `axleLift`,
+the axle chord rising and falling against the point under the middle, with the slow mean taken out
+and the rest clamped to 2 cm. Millimetres downtown, centimetres on a rolling country road, and
+nothing at all knows which is which. Off the tarmac, `GRIT` gives each loose surface its own
+rattle instead of the one figure they shared.
+
+And on a grade the car's own weight now sits on the downhill springs - nose up climbing, nose down
+descending, 2.3 degrees across a 10% hill, on top of the tilt it already takes from the road. The same
+angle is what `feel.js drivingSound` reads for engine load, so the engine sounds like it is working on
+the way up without one line anywhere that knows about hills. The first check written for it **passed
+with the feature deleted**: it drove each grade at a held speed, climbing needs more throttle, and
+more throttle pitches the nose up by itself - so it was reading the cruise control. It measures with
+the throttle shut now, which is the only state where nothing else writes the pitch target.
+
+`tools/notflat.mjs` had a longhand **second copy of the launch rule** in it. It calls the real one
+now. `tools/ridefeel.mjs` is new and holds the car's side of all of it; seven mutations, control
+green first and again after, each one red and naming the right thing.
+
+## The map learned that the world has height in it (city/relief.js)
+
+The terrain overhaul gave the world real intermediate-scale hills, and left every map in the game
+drawing it as a flat plan. That is worse than an out-of-date map: you glance at the minimap, see a
+street, drive at it and meet a hillside. Measured at seed 413, the paper map over The Heights was
+covering ground with 61 m of relief in it and showing not one pixel of difference.
+
+`city/relief.js` is now the single place that turns height into map ink, and all three map surfaces
+read from it:
+
+- **The minimap** gets hillshade plus a weak height tint, and a badge saying how high you are with a
+  chevron when the road under you is climbing or dropping. The tint is deliberately weak there
+  (`tint:.34`): everything inside a 138 m circle is at much the same height, so a full-strength ramp
+  is a flat wash that buys nothing and costs the block-against-street contrast you navigate by.
+- **The paper map** gets hillshade, the full tint, contour lines every 10 m, and a legend with
+  numbers on it, so a player can read a height off the map and see one district sitting below another.
+- **The 3D map's painted ground** gets the tint and the contours but NOT the hillshade - that ground
+  is a real heightfield with its own sun on it, and a second hillshade painted into the texture reads
+  as dirt rather than as depth.
+
+Three things in it are worth keeping if anyone rewrites it.
+
+**Highlights are weaker than shadows (`RELIEF.lit`).** The first version used a symmetric hillshade
+and the minimap came back washed out: white laid over a dark road lifts it far more, in proportion,
+than it lifts a pale block, so a symmetric shade quietly flattens the one contrast a player actually
+uses. Shadows at full strength, highlights at 0.55, and the road grid came back.
+
+**A map seam is the same bug as a mesh seam.** Tiles are baked once and kept, and they have to agree
+where they meet without talking to each other. Three things make that true: the texels sit on a
+global lattice so the boundary texel belongs to both tiles; every texel's slope is a central
+difference, which needs a sample one cell OUTSIDE the tile (drop that and the edge texels use a
+one-sided slope and the map grows a faint grid of lines down every chunk edge); and the image is
+drawn half a cell proud and clipped back, so the outermost half-texel - the only part a canvas clamps
+rather than interpolates - is never the part you see. `tools/mapheight.mjs` compares the shared rows
+byte for byte, and the mutation that removes the margin is caught on the first tile it tries.
+
+**Bigger tiles are cheaper both ways.** The first cut was one tile per chunk; the minimap paid 36
+clipped drawImages a frame and 0.2 ms. Two chunks a tile took it to 16 and 0.1 ms, AND cost fewer
+height() samples per unit area, because the one-cell margin every tile needs is a smaller share of a
+big tile (1.41x overhead at 16 cells against 1.89x at 8).
+
+Measured, seed 413 at 240,240, against the same tree with the three call sites removed:
+
+| | before | after |
+|---|---|---|
+| minimap draw, settled | 0.1 ms | 0.2 ms |
+| minimap draw, worst of 20 on arriving somewhere new (5 places) | 0.5 ms | 0.9 ms |
+| paper map, first draw | 3.4 ms | 3.8 ms |
+| paper map, redraw | 2.3 ms | 2.8 ms |
+| paper map, zoomed out and panned 4 km (first / redraw) | 4514 / 8.2 ms | 4685 / 8.6 ms |
+| 3D map, steady state while panning | 0.8 ms | 0.8 ms |
+| 3D map, a tile build | 40-124 ms | 75-137 ms |
+
+The minimap redraws 25 times a second, so +0.1 ms settled is about 2.5 ms a second, and the worst
+single draw stays under 1 ms because tile builds are budgeted to two a draw. The 4.5 second
+zoomed-out map draw is the existing chunk generation and was there before.
+
+## The railway stops lying on the land: cut, fill and a ruling gradient
+
+Robert's note on the reference screenshot was that the **railway tracks lack meaningful geographical
+integration**, and he was right in the most literal way: `city/rail.js` sampled the ground under each
+sleeper and laid the track on it. A railway is the one thing in a landscape that never does that. A
+road is laid *on* the country; a railway *reshapes* it, because a loaded freight will not pull much
+over one in fifty, so the vertical alignment is decided first and the earth is moved to meet it.
+
+**What was built.** `railGround(seed,x,y,h,base)` in `city/rail.js`, called from one line at the end
+of `terrain.js height()`:
+
+- **The profile.** The land along the centre line, low-passed through a 140 m Gaussian. A surveyor's
+  ruling gradient *is* a low-pass filter, and the arithmetic says how much: smoothing a wave of
+  length L with a window of sigma multiplies it by `exp(-2*PI^2*sigma^2/L^2)`, so military country's
+  600 m roll keeps 29% of itself and its gradient is divided by three and a half.
+- **Cut and fill.** `dev = formation - natural`, soft-capped at 2.2 m with `tanh` (a hard clamp puts
+  a kink in the profile where it bites, and a kink in the ground launches a car). Positive is an
+  embankment, negative is a cutting. The ground is then *lerped* toward the formation across the bed
+  rather than offset by it, so the 11.2 m formation is level across - with its own 7.5 cm ballast
+  crown, because nothing here is a plane - and the natural cross-fall is left outside the batters.
+- **Batters sized off the DROP, not off the cut and fill.** This was worth a measurement. On a
+  hillside the line benches in, so the formation can be two metres above the ground on its own centre
+  line and seven above the ground fifteen metres downhill. Sized off the two metres the low side came
+  out at **1 in 1.1** - a wall of ballast steeper than the hill it was built into. Sized off the drop
+  it is about one in three. The cut side is steeper than the fill side (1 in 1.5 against 1 in 2.8),
+  which is the difference between digging and tipping.
+- **A cess drain** at the toe, culverted away under each crossing.
+- **The line comes out of the land** over 72 m at each end of a run, so no run boundary is a step.
+
+**Why the cap exists, and what it costs.** A road crosses this line every 48 m. A real railway
+answers that with a bridge or an underpass; this one has neither, so the deviation is capped and the
+crossing road is carried onto the formation on a **ramp of its own fill** - a ridge of road
+embankment at right angles to the line, which is exactly what a level crossing on an embankment looks
+like. The price is at the ends of a run: the Rail line replaces the bay's channel, so a run is
+bounded by ocean at both ends, and the shore mask brings the land down ~30 m in ~170 m. No cut or
+fill of that size is possible without a viaduct, so the last 200 m at each end is the line following
+the country. That is a real limitation and it is the obvious next piece of work.
+
+**Measured, seed 413 / 7 / 4242, over the body of 22 runs** (`tools/rail.mjs`, sections 3-5):
+
+| | the railway | the roads beside and across it |
+|---|---|---|
+| median grade | **0.80%** | 1.51% |
+| p90 | **2.29%** | 16.15% |
+
+**The level crossing is one surface, and the step is zero rather than small.** It is not a tolerance:
+the formation the sleepers sit on and the carriageway the car drives on are *the same height field*,
+so the difference is between a number and itself. The check reads it through both paths the game
+reads it through - the item's own `fall`, which is what the model draws the sleepers on, and
+`ground()`, which is what the car stands on - and requires 0.000. It also samples across each
+crossing at a centimetre looking for a discontinuity, and drives a car over it at 22 m/s through
+`physics.js crestLift`, the same instrument `notflat.mjs` uses rather than a second copy of the rule.
+
+**The track itself was relaid.** The sleepers used to sit ON the ground with the rail above them, so
+the whole assembly stood 26 cm proud of the gravel - a model-railway ladder on a board, and 26 cm of
+lip at every crossing. Ballasted track is laid IN the stone: the sleepers are now flush, 3 cm proud,
+and only 12 cm of railhead stands clear. That one change is what makes a level crossing work.
+Around it: a cess either side, concrete cable troughs down one of them (which side is a hash of the
+chunk, so the line keeps its handedness), a shoulder kerb down the other, a drainage channel, a
+retaining wall at the toe of the cut where the country really stands over the line, timber crossing
+panels with check rails, and a milepost, gradient post or relay cabinet one to a chunk. 258-271
+boxes, 9 colours.
+
+**Two things this cost finding out.**
+
+- **The first retaining wall was 4.6 m out, standing on the flat of the bed with nothing to retain.**
+  The numbers were all fine; the screenshot showed a row of concrete slabs in the six-foot. A wall
+  belongs at the toe of the slope it holds up, partly buried in it.
+- **A model drawn in lengths comes apart on a gradient**, and no count can see it: each length sits at
+  its own height, so one length's top is below the next one's bottom. Eleven pieces on the steepest
+  chunk of seed 413, with the right box count and the right palette - the exact failure AUDIT.md
+  describes for the solar array. Everything buried is now buried three quarters of a metre deep,
+  which costs nothing to look at and holds the model together past one in five.
+
+**Performance.** The corridor is a cached longitudinal profile (one per run) plus a cache of the
+centre-line ground keyed by y - which matters because the ground mesh reads 13 x 13 samples a chunk
+and all thirteen in a row share a y. Without that cache a rail chunk cost **708 ms** against 133 ms
+before any of this existed; with it, rail chunk generation is **indistinguishable from the baseline**
+(median of three runs of 24 chunks: 2081 ms with, 2371 ms without, on a machine running a swarm).
+60 fps in every screenshot taken.
+
+---
+
+# The way in: a door at a height a person can walk through, on ground that is no longer level
+
+**The door was drawn by three different things and each had its own idea of where the ground was.**
+`city/models-*.js` paints a door on the building's own plinth; `city/interiors.js doorArt()` draws a
+step and a pair of glass leaves every frame; `city/inside.js doorNear()` decides when "Press E"
+appears. Measured on seed 413 before this pass:
+
+| | |
+|---|---|
+| the painted door, by type | sill .42 m on a house, .34 gable, .30 tudor, .40 cabin, .44 haunted, .52 office, .51 police station, .31 shop |
+| what `doorArt` drew | a **3.4 m** shop-glass doorway, with its step, at **ground level**, on **every** enterable building |
+| the gap | **8 of 13 types** had the painted door and the step at different heights, worst **.51 m**. On houses the drawn door was **1.37-1.58 m wider** than the one you walk through |
+
+On level ground that is a cosmetic fault you only see on foot. With the terrain this update gives the
+city it stops being cosmetic: `city/third.js` stands any wide solid block **on its highest corner**
+and fills the wedge under it, so a building's floor is above `ground(o.x,o.y)` by its whole corner
+spread - **a mean of 0.92 m and a worst of 5.2 m** across 613 enterable buildings on seed 413. A step
+pinned to ground level under a threshold that high is not a step, it is a wall.
+
+### One answer, which everything else asks
+
+`city/inside.js` now holds the whole of "where is the door and how do you get to it":
+
+- **`padTop(seed,o)`** - the top of what the building stands on. It mirrors third.js's highest-corner
+  rule exactly, including the `hi-lo>.15` test, and adds **`o.plinth`** - the metres city/civic.js
+  records when it raises a building on a foundation. That property is the interface between the two
+  files: civic.js writes it, nothing here needs to know how the foundation was built.
+- **`DOORS`** - every enterable type's sill, clear width and clear height, as its own model draws it,
+  with `glass` for the one case where the model deliberately leaves the opening empty (a **let**
+  shopfront, whose middle bay is a gap for leaves that slide).
+- **`doorway(seed,o)`** - that table turned into absolute metres for one building.
+- **`stoopOf` / `stoopItem` / `stoopsIn`** - the steps the ground in front of the door demands.
+
+`doorArt()` now draws leaves **only** where the model leaves the opening empty, at the size and the
+height the table gives. On every other building the model's own door is the door. Two doors in one
+opening, which is what it was doing on 309 shops, 115 houses and everything else, is gone.
+
+### The stoop is generated from the ground, not assumed
+
+One item per enterable building: a deck (`type:'span'`) ramped from the ground at its outer edge to
+the threshold at the wall, with the treads, nosings and cheek walls drawn on it by
+`city/models-spans.js`. The ramp under the treads is why the climb is smooth; the treads are why it
+reads as a flight of steps. A riser is 17.5 cm, so a **stoop gets deeper as the climb gets taller
+rather than steeper** - pinned to one depth it turns into a ladder the moment a site asks for more
+than a kerb's worth of climb. Capped at 4 m out, because past that what a site really wants is a
+terraced approach with retaining walls, which is civic.js's work and not a longer staircase.
+
+Measured after, same sweep: **467 of 468 buildings have a way in** (one was already flush), the step
+meets its threshold to **0.000 m**, the foot of the flight meets the ground to **0.000 m**, the worst
+riser is **0.26 m**, and walking from the street to the door in 8 cm paces **through the same
+`deckFloor()` the player's feet use** the worst step up anywhere is **0.08 m**, where a walker can
+take 0.60. (The count moves between runs - 613, then 468, with the mean climb 0.92 then 0.88 - because
+the terrain and the city are being rebuilt under this work by other agents in the same swarm. The
+numbers that matter here are the ones that are zero whatever the world does.)
+
+### Four things this cost finding out
+
+- **A nosing drawn level with its own tread is a staircase of stripes.** Twenty treads with the
+  nosing inside the tread's footprint and its top face in the same plane: z-fighting right down the
+  flight, invisible from above and unmistakable at eye level. It overhangs the riser below now, a
+  centimetre under the tread's top.
+- **43 of 214 stoops had something standing in them** - 18 crates, 16 oaks, 5 fences. A flight of
+  steps is a thing you walk UP, so `stoopsIn` clears what fits inside one, exactly as
+  `world.js clearRamps` does for a ramp. None now, and a neighbouring building that merely overlaps
+  one is left where it is.
+- **Half of every pyramid had its only door on the wrong face.** `models-venues.js` drew the doorway
+  at `side*(l/2)` with `side` hashed off the position, and `inside.js` walks you in at the middle of
+  -y. The same fault `models-homes.js` records at the top of its file, and the same answer: the
+  extras may move with the hash, the door may not.
+- **A shop with a tenant is a different building from an empty one.** `models.js building()` paints a
+  solid door panel in an empty shopfront's middle bay and leaves it empty once the shop is let. So
+  whether a model draws its own door is decided by `o.shop`, not by the type - and a check that built
+  one state and reasoned about the other was wrong about both.
+
+`tools/doorway.mjs` holds all of it: it builds every enterable model and finds the door in the boxes
+it actually drew, it drives `doorArt()` with a recorder for a scene and measures every box it lays
+down, it walks 613 approaches through `deckFloor()`, and it is a tripwire on third.js's
+highest-corner rule - if that changes, `padTop` has to change with it or every step in the game comes
+loose from its door.
+
+## People who can walk the new geography (city/walker.js, city/foot.js, city/nav.js)
+
+The terrain gained real hills and **nothing on two legs noticed**. Measured first, on seed 413, over
+the forty steepest places in a 1 km square - an officer on foot ran:
+
+| direction | before |
+|---|---|
+| up a gradient over 15% | 7.13 m/s |
+| up 5-15% | 7.13 m/s |
+| on the level | 6.99 m/s |
+| down 5-15% | 7.15 m/s |
+| down over 15% | 7.18 m/s |
+
+Uphill was faster than level, by the rounding. The player on foot was the same: 11.74 m/s up a slope
+of 20-40% against 10.17 on the flat. A hillside that a car labours up and a person strolls up at a
+constant 12.75 m/s is a painted hill, and no amount of terrain work fixes that.
+
+**What the measurement also said, which is the part worth keeping:** the other three failures this
+work was sent to find **were not happening.** 31,902 frames of officers on the steepest ground in the
+world, and the worst any of them was off the floor beneath him was **0.000 m**. Nobody floats, nobody
+sinks, nobody wades through a hillside. The player on foot was the same - mean 1.7 mm over 37,851
+frames, and every one of the 111 frames further off than 5 cm was a body in the air after a car hit
+it. The "two grounds, not one" fix for people on foot had already been made: `walker.js` and
+`foot.js` both ask `world.inWay()`, and the claim that the old comparison still lived at
+`walker.js:147` and `foot.js:41` was out of date. Three plausible failures, all measured, all absent -
+the same shape as the rock-collision hunt in `AUDIT.md`.
+
+What was really missing was the gradient, and one thing nobody had looked at at all.
+
+- **`walker.js slopePace`** is Tobler's hiking function: a gentle downhill optimum, falling away
+  exponentially either side, with two exponents because a climb costs far more than a descent of the
+  same angle. 4% costs 8% of a walk, 12% costs 23%, 20% costs 36%, a 45 degree face 88% - and the
+  floor is never zero, so a cliff is impractical rather than a trap. It reads the hill out of the
+  `tpitch`/`troll` that `game.js terrain()` has already measured for the body (that matrix is its own
+  inverse), so a pedestrian costs no extra terrain sample, a deck's ramp counts as the hill it is, and
+  walking along the contour is free. After: officers 1.1 m/s up the steepest ground against 5.5 m/s
+  along the same contour; the player 7.34 m/s up a 10-20% street against 9.53 down it. A dog is
+  charged half the gradient an officer is (`foot.js DOG_LEGS`), because four legs take a hill better.
+- **Two grounds, not one, BETWEEN TWO BODIES** - see `AUDIT.md`. Every body-against-body height test
+  compared two `z` values each measured from the ground under its own body, so two people either side
+  of a 3 m bank both read 0. 61 of 7,212 grabbing-range frames and 932 of 13,400 officer-separation
+  frames were decided on the wrong height, by as much as 2.26 m. `walker.js high()` / `apart()` is the
+  answer. The shot path was deliberately left alone.
+- **`nav.js` measured every route in plan view.** A route that climbs is longer than its map length;
+  over 160 straight 288 m runs the sat-nav was understating by 1.6% on average and by 37 m on 288
+  (13%) at worst. `routeLength()` walks the polyline and adds what the ground does along it, sampled
+  every 24 m - 0.41 ms for a 5 km route, against the 0.35 s between recomputes.
+
+`tools/footslope.mjs` is the check. Mutation tested; the full table is in the swarm report.
+
+**Two traps it cost to find, both the same shape - a measurement that reads as "no effect":**
+
+- **`footStep` lets officers out of patrol cars while you are measuring.** They arrive wherever their
+  car is, standing still, on quite different ground. Averaged in, the speed uphill and the speed along
+  the contour both came out at exactly 3.15 m/s, which looks precisely like a gradient model that does
+  nothing. Mark the officer you put there and average only that one.
+- **An officer in `hunt.phase === 'search'` or `'free'` is not chasing you** (`foot.js lost`): every
+  one of them runs to one remembered point instead, so whichever way the quarry is put they all go the
+  same way and the two directions measure the same thing. The pursuit drifts into `search` during any
+  long run, so a check that drives the game first must say `chase` before it measures a chase.
+- And a third, from working in a swarm: **do not build a check on a constant of the terrain while
+  another agent is reshaping it.** The steepest gradient in a 1 km square of seed 413 went from 1.6 to
+  0.9 between two runs and a finished check started failing on a tree nobody had touched. Set the
+  height you are testing on the body (which is where `G` lives anyway) and treat the real ground as a
+  bonus case.
+
+
+## Flat because somebody decided it would be: the airfield, and the list of exceptions
+
+The counterweight agent on the geography overhaul. Everybody else was making the world less flat;
+this was the job of making sure the places that MUST be flat still are, and for a stated reason.
+
+**The airport was the casualty nobody was watching.** `city/airport.js` hands roads.js a 124 m line
+and roads.js paints a runway on whatever the height field is doing there. That was fine on a height
+field with 5 m of swell over 520 m. It is not fine now. Measured over the 124 m of strip, before this
+change and with the swarm's terrain in place: **25 of 27 airfields on seed 413 fell more than 2.5 m
+end to end, median 14.2 m, worst 35.6 m - a 29% gradient down the runway.** A runway on rolling
+ground is a crash.
+
+**The thing that did NOT work, and why it is worth knowing.** The obvious answer is a level platform:
+fit a plane to the field, grade to it, batter out. It takes the runway to a 1.8 m median - and it puts
+**230% gradient steps on the perimeter roads**, because a 124 m runway in a 144 m area leaves 10 m at
+each end and the city's own road is in that 10 m. There is no batter that fits in 3.4 m. Capping the
+earthwork by the room available fixes the roads and gives the runway back: on a 27 m hillside the
+platform can do almost nothing. **A 3 x 3 chunk area cannot contain the earthworks for a runway that
+fills it.** That is arithmetic, not tuning.
+
+**What works is that the zone is called Dry lake.** A playa is a basin, and desert airfields are built
+on playas BECAUSE a lakebed is already the flattest ground for miles. So the field does not fight the
+hill with a platform - it sits in a shallow bowl centred on its own area, pulling the land 94% of the
+way to the field's own plane across the field and fading to nothing 60 m past the area's edge. The
+rim is a HILLSIDE, not a kerb, and it is a landform rather than a construction flat. Inside the bowl
+the platform then has almost no earth left to move. Measured, seed 413 and 4242, 66 fields:
+
+| | before | after |
+|---|---|---|
+| runway, usable 104 m | median 4.0 m, worst 14.5 m | **median 1.3 m, worst 3.8 m** |
+| taxiway, 112 m | median 4.1 m | **median 1.4 m** |
+| apron, 44 m | median 2.0 m | **median 0.55 m** |
+| steepest 1 m step on a perimeter road | 26.9% | **10.7%** - the bowl fixed roads that were already on a cliff |
+
+**Three traps, each of which cost a measurement.**
+
+1. **`max(|u|,|v|)` creases along the diagonals.** A square basin keyed on the Chebyshev radius has a
+   slope discontinuity down each diagonal of the area, and a change of SLOPE launches a car exactly as
+   a step does. `(|u|^8+|v|^8)^(1/8)` is a rounded square, smooth everywhere, two pow calls.
+2. **Two adjacent airfields resolved by "take the nearer one" is a seam.** 176% on the perimeter road,
+   measured. Union the bowls the way rail.js unions its reaches - `1-(1-a)(1-b)` - and average the
+   levels they pull toward. No kink anywhere.
+3. **An airfield whose area is partly another district cannot be graded at all.** The hand-authored
+   districts take whole columns of chunks back, and `height()` returns through THEIR relief function
+   before it ever reaches the airfield - so grading the rest of the area put a 3.7 m step down the
+   chunk boundary. Half the airfields are like this. They are left on natural ground on purpose, and
+   `tools/flatbydecision.mjs` prints the count so the exclusion cannot quietly become the population.
+
+**`tank` meant two things.** `city/airport.js` placed three items of type `tank` meaning fuel tanks.
+`physics.js PROP_VEHICLES` turns every `tank` into the drivable military one, so the airport had three
+army tanks on its apron and no fuel farm. `tools/typenames.mjs` could not see it - only one model
+function claims the name; the clash is in PROP_VEHICLES, which is a SECOND place a name can be
+claimed. The fuel farm is `fueltank` now, with its own model in `city/models-industrial.js`.
+
+**And the list.** `city/flats.js` (`FLAT_BY_DECISION`) is the allowlist-with-reasons for every flat in this world that is
+there on purpose - what it is, why, whether it is terrain or structure, and **how far the flattening
+extends beyond the thing that needs it**, which is the only number that answers "did you flatten the
+county". It is a data module with no side effects so `tools/geography.mjs` and `tools/notflat.mjs` can
+read it without running anything, and `flatAt(seed,x,y)` tells a check whether a patch is a declared
+exception. Add to that list rather than loosening a check.
+
+## Bushes you drive through, and the bush going everywhere
+
+Robert: *"the green nature road dividers should be bushes that you can drive through and it would
+have a cool visual effect as you drive through it showing that the bush went everywhere after being
+collided"*.
+
+**The divider no longer blocks.** One line in `city/curb.js planting()`: a bed is `block:false,
+mat:'leaves'` where it was `block:true, mat:'stone'`. That is the whole of "it must not feel like a
+collision" - `city/game.js` only resolves a contact against an item whose `block` is set, so there is
+no speed loss, no push-out, no yaw and no camera shake, because there is no collision to soften.
+`tools/lanes.mjs` asserted the exact opposite until now; the specification changed, the check was not
+wrong, and it asserts the new one in the same place.
+
+**The burst is additive: the bush stays standing.** This was the architecture decision and it was
+settled with a number. A bush is baked into its chunk's mesh, so it cannot be flattened or regrow
+(AUDIT.md, "What a chunk mesh can and cannot do"); the alternative is to draw the divider's plants
+per frame, and on seed 413 there are **45 divider bushes within the 125 m the street painter reaches,
+81 at the worst spot, at 13 boxes each** - 585 boxes a frame typically and over a thousand at worst,
+out of the 4,100 the whole of street life is allowed, paid every frame forever so that the one you
+actually hit can lie down. So the bush shrugs it off and throws 30 pieces of itself. That has a
+second virtue worth more than an honestly flattened bush: it is **repeatable**, which is the point of
+something a player aims at.
+
+**What it is made of.** `destruction.js leafBurst()`: 18 leaves, 6 twigs, 4 clumps of bush and 2
+flower heads, thrown the way the car was going, tumbling, under a gravity of 17 m/s² so they fall
+rather than float, landing with two quick hops and shrinking away at 2.4 s. The colours are not a
+palette of its own - it asks `models-planting.js shrubPalette()` with the bush's own position and
+gets back the four greens, the bloom and the twig brown **that bush is drawn in**, which is what
+keeps it from reading as the dust plume. Nothing is stepped: each piece is a closed form of its own
+age, so the painter running once per chunk rather than once per frame does not matter.
+
+**Two call sites, one burst.** `happenings.js brushThrough()` notices a car's own footprint sweeping
+a plant that does not block (which is how the divider is met), and `destruction.js wreck()` bursts
+any plant smashed anywhere else in the world. Both call the same function, so a bush on a verge and a
+bush on a divider come apart the same way.
+
+**The first version was drawn by nobody, and it was not the effect's fault** - see AUDIT.md, "A
+per-frame effect keyed on the square its coordinates fall in". **And the leaves were too small:** 13
+to 26 cm is the right size for leaves and it photographed as confetti. A quarter of a bush is 46 cm,
+and a bush coming apart into quarters is what "the bush went everywhere" looks like from a car.
+
+`tools/bushburst.mjs` holds all of it, and eleven mutations of it were tested on a copy - the divider
+blocking again, nothing noticing the pass-through, the painter not drawing, the square test, one
+colour of mine, no gravity, no cooldown, three leaves instead of thirty, no tumble, no fade - and all
+eleven went red.
+
+
+---
+
+## Water decides first: `city/hydrology.js`
+
+**The problem, measured.** `terrain.js` said "water sits at 0" and meant it literally - near any chunk
+with water in it the land was pulled down to zero, and the chunk's own ground mesh, painted blue, WAS
+the water. So every river, canal and lake in the world stood at exactly the same height, and a river's
+surface was whatever the off-road roll happened to do to it. On seed 413 the medieval river's surface
+wandered between -0.445 m and +0.508 m over its 1,152 m length and CLIMBED 6.96 m in total. It had no
+downstream end. Nothing in the repository had ever asked whether it did.
+
+That is backwards from how a landscape forms, and it is a large part of why the world read as a plate
+with wet patches in it. Water is what a landscape is legible BY: rivers run downhill, they collect in
+basins, and everything civilisation does afterwards is a response to where the water already was.
+
+**The shape of the answer.** One new module decides where water stands, and `terrain.js` brings the
+land to meet it. Still water - ocean, sound, bay, lakes, oasis - is the datum, 0. Everything that flows
+stands above it and runs down to it.
+
+A watercourse's profile is built by ACCUMULATING POSITIVE FALLS away from its mouths, never by
+evaluating a curve, and that is the whole safety argument: there is no arrangement of the seed that can
+make the result run uphill. The level at a node is how far it is, in fall, from the nearest mouth - and
+a mouth is a fact about the world (a chunk of the column adjoining still water), not a number. One rule
+produces every case:
+
+- one mouth, and the water climbs away from it the whole length: a river;
+- two, and the two climbs meet - a DIVIDE, which is what a corridor crossing a watershed really holds:
+  two rivers running opposite ways to two different seas, with a col between them;
+- two, and a canal, whose falls are all at locks: the same shape is a staircase of level pounds climbing
+  to a summit pound, which is how a canal crosses a watershed;
+- none, and the seed picks which end it sinks into.
+
+Rivers get pools and riffles (the fall per chunk runs from a quarter of the average to one and three
+quarters of it) and about one chunk in seven takes its fall at a weir. Canals hold a dead level for five
+or six chunks and give up 2.2 m at a lock. Both now have the structure standing in them - `canal.js`
+draws the lock, `riverside.js` the weir - because a step in open water with nothing explaining it is the
+same unexplained thing as a flat plain.
+
+**Measured after, same instrument, seeds 413, 7 and 2 (41 watercourses):** 338 m of fall downstream,
+**0.000 m of climb**, worst single 4 m step 0.0000 m. Water level across its own width to 0.0000 m.
+Median fall per reach 5.67 m at a median gradient of 0.487%. 80 locks and weirs, heads 0.71 to 2.20 m.
+Shorelines: 97% rise out of the water, median 21% over the first 4 m, max 39% - a bank, where before
+there was no bank at all. Chunk seams agree to 0.000036 m.
+
+**Three things that each cost a measurement**, and are written up in `AUDIT.md` so the next agent does
+not pay for them again: the earthworks were filling rivers in and tilting lakes; water has to stay
+continuous under a road that crosses it; and a check that asks the water which way it is running proves
+nothing at all. The last one is the one worth remembering - `tools/flowline.mjs` asserted the direction
+hydrology gave it, and a mutation that ran every river backwards stayed green.
+
+## Buildings stand ON the landscape, not on a grey block (city/civic.js)
+
+**What it looked like before.** `city/third.js` stands anything solid and wide on its highest corner
+and fills the gap below with one box of `#9b9486`. On seed 413 that is **3,154 of 4,106** big
+blocking items — 77% — and in the hills it is enormous: a barn in Peach Hollow stood on a blank grey
+cube **7.8 m tall**, a gingerbread house on a grey band a metre and a half high wrapped round all
+four sides, every mesa rock on a grey column. The slab itself is right; what was wrong is that
+civilisation looked like it had been dropped onto the hill rather than built on it.
+
+**What it looks like now.** `civic.js groundworks()`, called first from `streetDetail()`, dresses
+that gap, and only when there is a gap to dress (under 20 cm of fall it draws nothing at all):
+
+- **Stepped footings.** Each face is split into stretches of about 2.4 m and each stretch goes down
+  to the lowest ground along it *and a little outboard of it*, so the foundation steps with the hill
+  instead of being a straight-bottomed wall.
+- **Courses, a coping, quoins, airbricks and buttress piers.** How deep each course stands, which of
+  the two tones starts the wall and where the airbricks fall come off `mix()` of the position; the
+  quoins turn each corner where the fall is over 45 cm, the airbricks appear over 1.15 m and the
+  piers over 2.2 m. Eight kits — dressed stone, brick, concrete, sandstone, volcanic, snow, timber
+  and biscuit — chosen by biome and zone, so Gingerbread town gets a biscuit plinth and the Narrows
+  sandstone.
+- **Wing walls** carrying the line of the front and back walls past the corner, but only where the
+  land really keeps falling past it — otherwise a retaining wall holding back nothing.
+- **A solid pad** rather than a ring of walls under anything under 16 m², because a market stall is a
+  table on legs standing well inside its own box and a ring under it touches nothing.
+- **A subsoil pedestal** under natural rock instead of masonry. The first version used the masonry
+  kit and put a pale grey block halfway up a terracotta mesa: the rock's colours are the model's, a
+  plinth that tries to join in and misses is worse than the grey slab, and keeping a copy of
+  `models-rock.js`'s palettes here is the two-lists trap. Dark subsoil never fights a palette it
+  cannot see.
+- **A terraced approach** at a door — the retaining walls flanking the doorstep where the climb is
+  over 1.8 m, read off the stoop ITEM `city/inside.js` already puts there rather than worked out
+  again. The doorstep itself is theirs; that file says in as many words that the terraced approach
+  is civic.js's, and the first pass at this ignored it and drew a second staircase beside the real
+  one.
+
+**Measured.** 3,397 items in a 27 x 59 chunk sweep get groundworks, 15.8 boxes each, 53,536 boxes;
+**+8.6% boxes across everything third.js draws on items** in that sweep. Four to six colours per
+foundation.
+
+**Three things found by building it rather than by looking at it**, all of which photograph
+perfectly:
+
+- A foundation laid to the four corners left daylight under the middle of a wall on **521 of 3,280**
+  rocks, the worst by 0.91 m. The ground mesh is 4 m triangles and a dip between two corners is below
+  both. The rim is walked at 1.2 m now. Fifth time for this family of bug here.
+- `streetDetail()` had been hanging a depot's **roof stacks at `h`** since they were written — the
+  depot's roof deck is at `h-.48`, so two five-box chimneys floated over every depot — and a house's
+  **solar panels at `h+2.49`** over a ridge that varies between `h+2.03` and `h+2.71`, so they were
+  clear of the roof on the low variants and buried inside it on the tall ones. Neither is reachable
+  by `tools/connected.mjs`, which builds `prop()` only.
+- The `>>` trap, now guarded: every colour here is picked with `>>>` or a mask, and the check builds
+  3,397 items and fails if any one of them draws a box whose colour is not a colour.
+
+**Eleven mutations, control green twice:** the per-frame door drawn at ground level, drawn on every
+building, drawn 3.4 m wide; the table disagreeing with the model; a stoop that stops short of the
+threshold; one giant step instead of a flight; a stoop starting off the ground; a door under 1.95 m
+clear; treads thin enough to stop touching; and a whole flight raised 22 cm above the surface a
+walker is really carried on. Every one red, and the last two only after the check grew the section
+that could see them.
+
+**Two of those runs were red for a reason that was not the mutation.** The shared checkout was
+caught mid-edit twice - once with a const declared twice in `world.js`, once with `hydrology.js` and
+then `terrain.js` recursing for ever - and every mutation measured after it was worthless. The
+harness takes ONE snapshot, runs the control on it, and only goes on when the control is green; on a
+checkout a dozen agents are writing to, that loop is not optional.
+
+**What it cost in frames:** nothing measurable. `stoopsIn` is **0.02 ms a chunk**, 0.1% of the
+generation it is part of (median of five runs of 169 chunks, on a machine running the swarm), and it
+adds **one item per enterable building** - 0.4 to 0.8 a chunk. 60 fps in every screenshot taken.
+
+
+## Two red checks that were not two bugs: the army base and the rocks
+
+Picked up as unowned failures while the geography overhaul was landing. **Neither was a fault in the
+game.** Both were checks measuring the world at a point that had stopped being the point that
+mattered, which is the same shape as the five "pinned to a spelling" checks and the two "pinned to a
+place" ones already in `AUDIT.md`.
+
+**`tankdrive.mjs` - "no tank is placed anywhere in a sweep of seed 413".** The army base is there.
+Sweeping the military region itself: **1,140 military chunks (567 Army base) and 88 parked tank
+props**, 7.4 x 3.8 x 2.8 m, none of them `gone`, inside region (-2,-2) alone. The check swept a box
+of chunks that covered region rows **-1..2** down, while `biome()` puts the ring of biomes round the
+start at rows **-2..1**; on seed 413 both military regions sit at row -2, one row above the top of
+the box. It now asks `zone()` - the generator's own function - for the Army base chunks and takes the
+nearest to the start, so it works on any seed and cannot be aimed off by the world moving. The
+drivable tank it finds stands at **1234, -1321**, photographed from the air with its barracks and
+watchtower. A second pin in the same check: `parkTick()` parks every prop vehicle within 211 m, so
+`find(a=>a.model==='tank')` was picking some other chunk's tank and then asking whether it stood
+where *this* prop had been; it asks for the car whose `home` is this prop now.
+
+And the check's first question is now "is the military biome still in the ring at all", in its own
+words - because *"the army base is gone"* and *"the tank is gone from the army base"* are very
+different bugs and used to produce the same sentence.
+
+**`throughrock.mjs` - "2 of 111 rocks flown straight through".** That reads as a car driving through
+solid rock, the exact complaint Robert raised with a screenshot. It is not happening. The one case
+reproducible today (`boulder 5,-4/4`, x 260 y -169, h 1.9) rises **2.42 m over the 12 m the filter
+measured and 0.16 m at the bumper where the collision actually happens** - the car climbs the hill on
+the way in and arrives genuinely 30 cm over the rock. Traced tick by tick, `dz` at contact was 0.01 m
+and `inWay()` was right to let it by. Of the 93 rocks the old filter picked, **13 had no step left at
+the bumper at all** and three had the ground beside them more than a metre *above* their own ground.
+Part 1 measures the step where the test uses it now, and flies the car at `h + step/2`.
+
+The census the fix is worth, over the same sweep: of **12,865 blocking items at two car heights, the
+one-ground test gets 801 wrong - 603 blocking thin air, 198 letting a car through**. `inWay()` gets
+all of them right. (The old audit's figure was 1,521 of 81,676 on a flatter world; the arithmetic
+has got harder, as GEOGRAPHY.md said it would.)
+
+**The level-ground half was starving, and was re-aimed rather than relaxed.** Part 3 picked the rocks
+that happen to stand on level ground - 47, 36, 33 on three runs within the hour, and 19 and 13
+earlier the same afternoon, on terrain three other agents were moving. Lowering the 20 would have
+left a check that tests less every time the hills grow. The question was never about level ground: it
+is that **where the two grounds are the same, `inWay()` still answers the plain height test**, and
+that is asked at every rock's own ground (`w.base(o)` passed as `G`). It holds for all 312 rocks and
+cannot run out of sample. The count of naturally level rocks is still printed, as information.
+
+**Mutations, on rsync'd copies, control green on each copy first.** Old one-ground `inWay` -> part 1
+red, 72 of 94 flown through. `inWay` refusing to block when the two grounds are exactly equal -> part
+3 red, 339 of 339, with parts 1 and 2 still green. `military` dropped from `READY` -> tankdrive part 2
+red in its own words. `parkTick` blind to prop vehicles -> tankdrive part 3 red. No mutation stayed
+green.
+
+## Districts at different heights - the macro scale (city/region.js, city/world.js)
+
+**The measurement that started it.** Seed 413, mean ground under each district over a 57 x 57 chunk
+square: Pine forest 4.5 m, Downtown 4.6, Freight yards 4.6, Airport 4.6, Sunset Strip 4.8, Old town
+5.2, The Heights 7.1. **Two and a half metres between the lowest district and the highest, and no
+order to it** - a hash picked the district and the ground was the same everywhere underneath. That is
+what "a flat plate with different buildings on different parts of it" means as a number.
+
+**The architecture, in one sentence: the land is worked out first and the districts are chosen to
+suit it.** `region.js` grew a macro landform (three octaves at 2400 / 1150 / 620 m, an amplitude that
+drifts over 4.8 km) which reaches the world through `relief(seed,x,y)` - the term `terrain.js` was
+already adding to every point before the shore mask and the mountains go on, so **terrain.js needed no
+change at all**. `world.js suit()` then scores the eight city districts against the shape of the ground
+at each 3 x 3 block and picks a weighted winner. Downtown and the freight yards want the waterfront
+flats; The Heights and Pine forest want the high ground.
+
+**After, same instrument, same seed:** Freight yards 2.7 m, Downtown 3.0, Sunset Strip 4.0, Dry lake
+5.1, Airport 6.9, Old town 7.0, Orchards 10.2, Pine forest 11.7, The Heights 12.6, West End 19.8.
+Nine point nine metres between the lowest ordinary district and the highest, against 2.6 - and in the
+right order, which is the part a player feels. `tools/basins.mjs` holds both: the spread, the order,
+and the gradient that keeps a road able to reach them.
+
+**Four things this cost finding out, each of them a measurement.**
+
+- **The shore mask turns a hill into a wall.** `terrain.js` multiplies everything this file returns by
+  a mask that brings the land to the water over three chunks. A 40 m landform with no fade of its own
+  took the 90th percentile of city road grade from 10.9% to 24.0%. The fix is not a gentler hill: it
+  is that the landform must come down to the water on **its own** schedule, and start from nothing.
+- **It is a cone, not a fade.** A fixed-length fade long enough to be safe under a 60 m hill left the
+  outer city with 0.9 m of relief at the median, because the bay runs down every ninth column and
+  almost nowhere is more than two chunks from water. A cone - climb away from the water at a fixed
+  grade, stop at the hill's full height - gives low country its full height a few chunks from the
+  shore and makes a 60 m massif take most of a kilometre.
+- **A level quay is worth more than any amount of care with the slope.** The mask's steepest point is
+  about a chunk and a half out, so a hill that has already left the ground by then is multiplied into
+  a cliff however gently it climbs. Holding it at nothing for the first 104 m fixed what tuning could
+  not: p90 of city road grade is 12.6% against 11.2% for the terrain without any of this, and **p99 is
+  23.3% against 24.7% - better than before.**
+- **Smoothstep on a distance field is a trampoline.** Interpolating the per-chunk water distance with
+  smoothstepped bilinear threw the car off the ground **2.96 times a km** (the terrain on its own does
+  1.3). The slope was fine; the CURVATURE was not - a smoothstep turns a one-cell step into a second
+  derivative of 6/cell², the mesh reads one height every 4 m, and 5% of grade between one facet and the
+  next is a kerb at 108 km/h. A quadratic B-spline spreads the same step over two cells at 2/cell² and
+  is still C1 everywhere: **0.00 launches per km at full 48 m resolution.**
+
+**And one that cost a red check.** The district scores were first fitted on a window round the start,
+where the land is drier and stands higher. Carried out to the whole map that put Downtown and Sunset
+Strip at about 19% of the world each - `tools/composition.mjs` fails any zone over 22%, and two fifths
+of the world being one district would undo the variety this update exists to serve. Refitted on
+composition's own 521 x 521 sweep, every district keeps the share a blind hash gave it (Downtown 24.6%
+against 25%, the rest 12.4-12.6% against 12.5%). **A sample taken near the start is not the world.**
+
+**What this cannot do, and the number that says why.** The bay runs down every ninth column and the
+land comes down to it over three chunks, so a generic city district is a 384 m strip between two
+inlets and nowhere in it is more than 4 chunks from water. At a hillside street's gradient that is
+about 9 m of macro relief and no more. The starting city, which has no inlets through it, carries 20-40 m.
+Raising the ceiling means widening `TERRAIN.shore` for the city profile or thinning the bay columns;
+it is not something more cleverness in `region.js` can fix. See GEOGRAPHY.md.
+
+**And `tools/lanes.mjs` was reporting a hole in the divider that does not exist.** It picked a
+chunk's beds with a 2 m band round the chunk's nominal edge; alignment bows a run up to 5.12 m off
+it, so the band dropped the bowed middle of a run and then measured the gap between the beds it had
+kept - 12.27 m, on a run that is a perfect 2.3 m pitch end to end. It asks which edge a bed is nearer
+now, which needs no tolerance at all. That failure was in the tree before this work started and had
+nothing to do with the divider; it is in AUDIT.md because it is the same mistake as the one above,
+made in a check instead of in a painter.
+
+**And one real world fault, found on the way: the valley mouth was a 46% road.** `earth.mjs` was also
+red, at 0.4477 m per metre against its 0.35 limit, and that one was not a check problem.
+`valleyHeight()` eased from the natural ground to the valley bed over a flat 52 m; a smoothstep's
+steepest gradient is `1.5 * drop / length`, so once the overhaul's macro relief left **15-19 m of
+country standing outside the mouth** (10.4 m on seed 413), the valley road drove in through 46% of
+grade. The fade now follows the drop - `1.5 * drop / 0.18`, never shorter than the old 52 m, so a
+shallow valley is exactly what it was. Worst road gradient over 64 seeds **0.459 -> 0.269 m/m, and 5
+of 64 seeds over the limit -> 0**. Put the 52 m back and `earth.mjs` is red again, which is the
+mutation.
+
+The first attempt lengthened the side and east fades too and made it **three times worse**, 1.25 m/m
+at x=789: `terrain.js` flattens the shared saddle by pulling the base toward zero between x=812 and
+x=954, a 17 m ramp the fully-formed valley had always covered, and fading the valley out earlier
+uncovered it. Only the west mouth's fade is lengthened. That one is in `AUDIT.md` too.
+
+## Traffic and police that can drive the hills (city/traffic.js, motorists.js, pursuit.js)
+
+The geography overhaul gave the city real gradients. The AI driving them was written for a table, and
+the first thing measured was that **a hill was completely invisible from inside the traffic**: at full
+throttle, under `move()` and `game.js terrain()`'s own `v -= slope*9*h`, a 5.4 t Fuelcarrier holds
+13.4 m/s up a 41% street and a 1.3 t Comet 29.3. Traffic cruises at 10 to 16, so every vehicle had the
+whole hill in hand and a tanker climbed a hillside street at exactly the speed a sports car did. Good
+news for the one thing this update is not allowed to reintroduce - **no gradient in this world can stall
+a vehicle, so no gradient can deadlock the traffic** - and the reason nothing looked heavy on a climb.
+
+What makes a laden vehicle climb differently is not the ceiling, it is that nobody floors it. So the
+gradient now goes into **what the driver asks for** (`motorists.js gradeSpeed`), scaled by the vehicle's
+own power-to-weight: a 13% climb costs a Fuelcarrier 1.9 m/s of its cruise and a Comet 1.0; a descent
+eases everyone off by the same 1.3 per unit of grade; and a brow is never taken fast enough for
+`terrain()` to throw the car off the ground. All three are continuous in the gradient, and all three sit
+on a floor - **nothing may ever ask for a crawl**, because a crawling queue is permanent and a hop is not.
+
+**The bug that would have ruined it** was not the climb at all. The AI's brake command is
+`(forward - target) * .24`, so a car creeping at 0.7 m/s asks for 0.17 of the brake, and on a 41% street
+0.17 of the brake is exactly what gravity cancels. The car crept at a steady 0.7 m/s for ever, under
+every "it has stopped" test in the file. At a stop line: at 10% a sedan ran 1.2 m past and never stopped,
+at 41% 10.2 m, a Fuelcarrier 19.6 m - through the red light and into the junction. Asking for the whole
+brake while a car is CRAWLING rather than once it has stopped puts all five vehicles 0.3 to 0.4 m SHORT
+of the line at every gradient to 41%.
+
+Alongside that: the stop-line ramp allows for the hill (without it a Fuelcarrier still ran 0.33 m past
+the line at 12%, which is what `tools/gradient.mjs` catches), a car that has stopped and stayed stopped
+for 26 s out of sight is taken away and replaced so no shunt on a hill can hold a lane shut, and
+`onStreet()` draws some of the traffic onto the road the player is actually on rather than the five
+others in the spawn ring.
+
+**Measured, 48 validated rails on seeds 413 and 42** - an observer held in the kerb lane for 364 m, every
+sample checked to be on a road, the same world either side and only `traffic.js`/`motorists.js` changed:
+
+| | before | after |
+|---|---|---|
+| worst hole per rail, hilly streets, mean | 8.26 s | **7.31 s** |
+| hilly rails with a hole of 10 s or more | 4 of 16 | **2 of 16** |
+| worst hole per rail, all, mean | 7.53 s | **7.36 s** |
+| rails with a hole of 10 s or more | 10 of 48 | **7 of 48** |
+| cars left standing 4 s or more, per rail | 2.21 | **1.63** |
+| cars left standing 10 s or more | 2 | **0** |
+
+**And the instrument was wrong**, which is the part worth remembering and is written up in `AUDIT.md`.
+Every headless traffic measurement in this repository, `tools/curb.mjs` included, ran with `viewReach`
+unset - so `game.js` streamed chunks to its floor of 3, a 144 m world, while traffic is born 174 to
+210 m out and `World.at()` does not generate on demand. **The entire outer spawn ring could not place a
+single car.** Setting `viewReach` on three rails took placements from 2, 1 and 2 to 7, 5 and 4 and the
+worst hole on the worst of them from 17.1 s to 10.6. No gap number taken before that is comparable with
+one taken after it.
+
+Two claims handed on from the previous agent were checked and **one of them was false**: the comment
+saying the two-lane retry in `local()` was worth "a 5.2 s gap becoming 7.7" does not reproduce - over 48
+rails it is 7.4 against 7.8, the same number twice, and the single-rail figure it quoted was the random
+stream being reshuffled. The other, that the `2.7` constants in `laneOf()` and the coast and valley spawn
+offsets were stale like the one in `bypass()`, is **not true either**: an avenue is 11 m wide and a
+scenic line 9.4 to 13.2, none of them is marked in four lanes, nothing on them drives at 1.65 or 4.95,
+and the path and the driver already agree at 2.7. Both comments now say so.
+
+---
+
+## The shore mask: the land came down to the CHUNK the water was in, not to the water
+
+The biggest single piece of flat world left after the geography overhaul was diagnosed twice from
+different directions, and both diagnoses named the same two levers - widen `TERRAIN.shore`, or thin the
+bay columns. **Measured, neither one can move it by a centimetre**, and finding that out is most of
+the work this entry records.
+
+`terrain.js under()` masks the land by `k = fade(d/S)`, where `d` is a ring count to the nearest chunk
+with any water in it. Across one 9-chunk bay period that count reads `0 0 1 2 3 4 3 2 1 0` - **two
+adjacent corners at exactly zero**, which are the bay chunk's own two edges, and the city's streets run
+along chunk edges. A zero in `d` is a zero in `k` at every `S` from 1 to 8; all `S` changes is how much
+of its hills the REST of the city keeps (0.316 of them at `S`=8). With the mask switched off entirely
+the same waterfront carries 2.28% of median gradient and a 236 m level run, so none of the geography was
+ever missing. The mask was multiplying it by zero, for 816 m at a time, on one in three north-south
+arterials.
+
+What the ring count is actually wrong about is **how wide the water is**. `world.js surface()` paints a
+Bluewater Bay chunk as an 11 m channel down the middle with a beach either side; a lake and the ocean
+keep a 13 m beach inside their block; every river and canal is a band that `hydrology.js CH` already
+declares, "read straight off world.js surface(), the one place that decides what is water". A street
+18.5 m from an 11 m channel was being told it was standing in it. So `world.js` now exports `BAY` and
+`SHORE` - the same numbers `surface()` paints with, hoisted rather than copied - and the mask measures
+its fade from the water's own edge. That is "thin the bay columns" done without moving one chunk of
+water: `tools/flowline.mjs` still measures 0.000 m of climb over 41 watercourses and 0.0000 m out of
+level across every channel.
+
+Three things cost a measurement each:
+
+- **A smoothstep is the wrong shape for a bank.** It leaves the water with zero slope and spends its
+  first third going nowhere, so a street 18.5 m out got 4% of the hill behind it however long the fade
+  was. `scenic.js ramp` - the surveyor's run-in, constant grade, run-out - delivers 20% at the same
+  length and has a LOWER peak gradient (1.25x its average against 1.5x). It is exported now.
+- **A two-stage mask is a crest.** A short quay curve in front of the long fade read well on every
+  gradient table and put the car in the air: 0.10 take-offs per km, from nothing.
+- **Nothing in this repository had ever measured a road ACROSS its width.** The bank that makes the
+  waterfront interesting tipped every waterfront street into the water - 13.73% of cross slope at the
+  median and 119% at the worst, against a 1-2.5% camber budget - while `geography`, `notflat`, `curb`,
+  `lanes` and `alignment` stayed green, because all of them look along a road or at a patch.
+  `tools/crossfall.mjs` is the new instrument (4 m either side of the centre line, symmetric, so the
+  crown cancels) and the mask is now read at the road's own centre line, which benches the carriageway.
+  Benching BOTH axes at a crossroads makes a level pad on a grade, which is a step, which launched the
+  car at 816,1732 - so the two axes share one unit of projection between them.
+
+**Where it ended up**, seeds 413 and 4242: the worst level run in the world 816 m -> 392 m (and the one
+that is left is not a shore - see below); shore roads 0.00% -> 0.61% of median gradient, 72% -> 28%
+benched, longest shore level run 816 m -> 248 m; cross slope on the whole network better than before at
+every percentile but the last (median 2.59% -> 2.44%, p90 13.34% -> 11.79%); 0.00 take-offs per km
+kept, body 0.473g -> 0.543g rms against a 0.6 limit, wander over 300 m 5.0 m -> 2.4 m; chunk seams
+unchanged at 0.00e+0 m over 32,500 shared grid nodes.
+
+**And what it cost, because this is a trade and not a free win.** `tools/basins.mjs` measures the spread
+of elevation between city districts and it falls from 17.7 m to 12.9 m, under its 16 m floor. Nothing
+sank: the waterfront districts ROSE, Downtown from 2.2 m to 7.2 m, because about five metres of that
+spread was never landform - it was the mask pressing the districts nearest the water flat onto the
+datum. At the old three-chunk fade the same change measures 16.4 m and passes, so the whole of the loss
+is the shortening, and the ceiling GEOGRAPHY.md describes has gone up by the same amount: the spread
+wants to come from `region.js`'s macro amplitude now, which is where it always belonged.
+`tools/districts.mjs` also went red, by a different route and at every fade length: the Old town's
+boulevard merge rate moved 29% -> 34% because a landmark moved, because `cityDirectory` reads the
+ground, and that check asks the five districts' merge rates to differ by more than 8 points when they
+differed by 10. Both are in `region.js`/`roads.js` territory, not the mask's.

@@ -3,8 +3,17 @@ import {preserve} from './outdoors.js'
 // displacement field on either side of every parcel, even before it streams.
 import {landmark,zone} from './world.js'
 import {mix,tutorial,bypass,skyBlock} from './region.js'
+import {overlays} from './roads.js'
+import {coastChunk,soundChunk} from './breakwater.js'
 const streets=new Set(['Downtown','Sunset Strip','Old town','Freight yards','The Heights','Orchards','Pine forest','Dry lake'])
 const B=48,cache=new Map()
+// Chunk indices are packed into ONE NUMBER rather than a string. Every map in this file is keyed by a
+// chunk, and this file is on the hottest path in the game - terrain.js asks `roadDistance` for every
+// one of the 169 samples in every chunk of ground mesh, and each of those runs the street warp's
+// fixed-point solve, which is six more lookups. A key of `i+','+j` allocates a string and hashes it
+// every time; a number does neither. Chunk indices in this world are tens of thousands at the most,
+// so the pack is exact well inside a double's 53 bits.
+const K=(i,j)=>i*8388608+j
 export const CELL=4   // the displacement lattice's spacing, in metres (13 nodes across a 48 m chunk)
 const smooth=t=>t*t*(3-2*t)
 const across=d=>d<=8?0:d>=40?1:smooth((d-8)/32)
@@ -12,12 +21,13 @@ function data(seed){
  let m=cache.get(seed)
  if(!m){
   if(cache.size>=8)cache.delete(cache.keys().next().value)
-  cache.set(seed,m={lots:new Map(),edges:new Map(),meshes:new Map()})
+  cache.set(seed,m={lots:new Map(),edges:new Map(),meshes:new Map(),
+   nodes:new Map(),steep:new Map(),rows:new Map(),fields:new Map(),tiles:new Map(),over:new Map(),back:new Map()})
  }
  return m
 }
 function allowed(m,s,i,j){
- const key=i+','+j
+ const key=K(i,j)
  if(m.lots.has(key))return m.lots.get(key)
  // Special corridors, the tutorial, and graded highway approaches have
  // their own centerlines. Ease down to zero at their exact boundaries.
@@ -37,7 +47,7 @@ function junction(m,s,i,j){
 // At a fixed corridor the end tangent is zero and the first control is
 // attenuated to keep the transition within the steering budget.
 function segment(m,s,i,j,vertical){
- const key=i+','+j+(vertical?'v':'h')
+ const key=K(i,j)*2+(vertical?1:0)
  if(m.edges.has(key))return m.edges.get(key)
  let seg=null
  if(allowed(m,s,i,j)&&allowed(m,s,i-(vertical?1:0),j-(vertical?0:1))){
@@ -77,18 +87,49 @@ function sample(seed,x,y){
 }
 // Match the renderer's 4 m triangles even at the boundary between parcels.
 // Cache displacements, never per-frame world coordinates.
+// A ONE-ENTRY MEMO IN FRONT OF IT, which is worth more here than it looks. `logical` iterates to a
+// fixed point and every iteration lands within a metre or two of the last, so all six of them ask for
+// the same chunk's lattice - and then the NEXT sample of the same mesh asks for it again. Remembering
+// the last answer turns six map lookups a sample into roughly one, and it cannot change an answer: the
+// lattice is a pure function of the seed and the chunk.
+let lsd=NaN,lsi=NaN,lsj=NaN,lsv=null
 export function lattice(seed,i,j){
- const m=data(seed),key=i+','+j
- if(m.meshes.has(key))return m.meshes.get(key)
+ if(i===lsi&&j===lsj&&seed===lsd)return lsv
+ const m=data(seed),key=K(i,j)
+ if(m.meshes.has(key)){lsd=seed;lsi=i;lsj=j;return lsv=m.meshes.get(key)}
  let grid=null
  if(allowed(m,seed,i,j)&&(segment(m,seed,i,j,true)||segment(m,seed,i,j,false)||segment(m,seed,i+1,j,true)||segment(m,seed,i,j+1,false))){
   grid=new Float32Array(13*13*2)
   for(let y=0;y<=12;y++)for(let x=0;x<=12;x++)
    grid.set(sample(seed,i*B+x*CELL,j*B+y*CELL),(y*13+x)*2)
+  // AND WRITE DOWN THE ANSWER TO THE QUESTION terrain.js IS ABOUT TO ASK 169 TIMES.
+  //
+  // `terrain.js grid()` takes this warp, adds it to each of the 13 x 13 lattice points, and asks
+  // `height()` for the ground at the result. `height` asks `under`, `under` asks `roadDistance`, and
+  // `roadDistance` calls `logical` to work out WHICH LATTICE POINT THAT WAS - inverting, with a
+  // fixed-point solve that costs six evaluations of this same warp, something the caller knew before
+  // it asked. Measured: 6.2 solver steps for every one of the 169 samples in every chunk of mesh, on
+  // the hottest path in the game, and `tools/freshstart.mjs` counts it as 14 seconds of black screen
+  // before the game starts, because finding a place to begin streams ninety chunks.
+  //
+  // So the forward map is recorded here as it is built, and `logical` looks in it first. The key is
+  // the warped position rounded to 1/16 m - lattice points are 4 m apart, so no two can share one -
+  // and the entry carries the exact position it came from, which is compared bit for bit before the
+  // answer is used. A point that is not a lattice point therefore never gets a lattice point's answer;
+  // it falls through to the solve, as before. This is a memo and not an approximation: the world is
+  // identical to the last bit, which is why `tools/alignment.mjs` still reports the same drift and the
+  // same peak acceleration to seventeen digits.
+  const bk=m.back
+  if(bk.size>6000)bk.clear()
+  for(let y=0;y<=12;y++)for(let x=0;x<=12;x++){
+   const u=i*B+x*CELL,v=j*B+y*CELL,k=(y*13+x)*2,px=u+grid[k],py=v+grid[k+1]
+   bk.set(Math.round(px*16)*8388608+Math.round(py*16),[u,v,px,py])
+  }
  }
- if(m.meshes.size>1600)m.meshes.delete(m.meshes.keys().next().value)
+ if(m.meshes.size>1600){m.meshes.delete(m.meshes.keys().next().value);lsi=NaN}
  m.meshes.set(key,grid)
- return grid
+ lsd=seed;lsi=i;lsj=j
+ return lsv=grid
 }
 export function shift(seed,x,y){
  const i=Math.floor(x/B),j=Math.floor(y/B),grid=lattice(seed,i,j)
@@ -102,6 +143,8 @@ export function project(seed,x,y){
  return [x+dx,y+dy]
 }
 export function logical(seed,x,y){
+ const e=data(seed).back.get(Math.round(x*16)*8388608+Math.round(y*16))
+ if(e!==undefined&&e[2]===x&&e[3]===y)return e            // (exact: it is a lattice point we warped)
  let u=x,v=y
  for(let k=0;k<16;k++){
   const [dx,dy]=shift(seed,u,v)
@@ -110,14 +153,96 @@ export function logical(seed,x,y){
  }
  return [u,v]
 }
+// EVERY STREET THAT IS NOT ON THE 48 M GRID USED TO BE A PAINTED STRIPE ON OFF-ROAD GROUND.
+// `terrain.js under()` lays a road's crown, its roll and its wheel tracks at the distance this function
+// returns, and this function knew the 48 m grid and the diagonal avenues and nothing else - so every
+// crescent, cul-de-sac, sweep, scenic bend and bypass in the world was laid over the OFF-road detail,
+// the term the height field adds precisely because nobody is supposed to drive there. Measured by the
+// roads agent at 14 m/s over three seeds: a grid road gives the body 0.041 g rms and kinks 1.7 cm
+// between one metre and the next; a crescent 0.529 g and 19.1 cm, a cul-de-sac 0.873 g, a scenic pass
+// 0.572 g. `tools/notflat.mjs`'s limit for a whole world is 0.6 g. It was also getting worse with every
+// improvement to the terrain's grain, because it scales with exactly the detail those improvements add.
+//
+// `roads.js overlays()` has the geometry, in a chunk's own 0..48 coordinates, which is the SAME frame
+// this function works in - these are logical positions, before the street warp. So:
+//
+//  - the distance is measured to the street's CENTRE LINE, not to its edge, because that is what `e`
+//    means everywhere else, and then divided by the street's own half width over an ordinary road's, so
+//    a 9.4 m crescent gets a crown shaped for a 9.4 m crescent. `breakwater.js`'s coast town already
+//    does exactly this (`bwCoast`), and it is why `roads.js overlayNear` is not called here: it
+//    measures to the edge, so the width it divided by cannot be recovered afterwards.
+//  - a cul-de-sac's bulb is a disc of radius 7.2 and a roundabout is a RING at radius 9.8 between its
+//    5.6 m island and its 14 m kerb - a ring, because the middle of a roundabout is not road.
+//  - the search carries the best distance so far, so a chunk whose streets cannot beat it is rejected
+//    on a bounding box before any geometry is touched, and a chunk with no pattern costs one null.
+//    The grid distance is never more than 24 m, so an overlay further off than that can never win -
+//    which means the cut-off introduces no step in `e`, only work not done.
+const EDGE=6.6   // (= TERRAIN.roadEdge, a road's half width. tools/cutfill.mjs asserts the two agree)
+function kerbed(m,seed,i,j){
+ const key=K(i,j)
+ if(m.over.has(key))return m.over.get(key)
+ // THE COAST TOWN IS NOT ASKED, AND IT IS NOT AN OPTIMISATION. `overlays` hands a coast chunk to
+ // `breakwater.js bwOverlay`, which calls `plan(seed)`, which lays the town out ON the ground - so it
+ // asks `baseHeight`, which asks `under`, which asks this, which asks `overlays` again: the stack
+ // overflows on the first sample of the first coast chunk. It is also the right answer regardless. The
+ // coast town already crowns and benches its own streets off its own distance-to-the-road (`bwNear`,
+ // `bwCoast`), and a second mechanism measuring the same streets a different way is the one thing this
+ // whole area of the code is not allowed to grow.
+ let g=null
+ const ov=coastChunk(i,j)||soundChunk(i,j)?null:overlays(seed,i,j)
+ if(ov){
+  const X=i*B,Y=j*B,poly=[],disc=[],ring=[]
+  let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0,kmin=1/0
+  const box=(a,b,r)=>{if(a-r<x0)x0=a-r;if(a+r>x1)x1=a+r;if(b-r<y0)y0=b-r;if(b+r>y1)y1=b+r}
+  for(const L of ov.lines||[]){
+   const n=L.pts.length,p=new Float64Array(n*2)
+   for(let q=0;q<n;q++){const a=X+L.pts[q][0],b=Y+L.pts[q][1];p[q*2]=a;p[q*2+1]=b;box(a,b,0)}
+   const k=EDGE/Math.max(3,L.w/2);kmin=Math.min(kmin,k)
+   if(n>1)poly.push([k,p])
+   if(L.bulb){const a=X+L.bulb[0],b=Y+L.bulb[1],kb=EDGE/7.2;disc.push([a,b,kb]);kmin=Math.min(kmin,kb);box(a,b,7.2)}
+  }
+  for(const r of ov.rb||[]){const a=X+r[0],b=Y+r[1],kr=EDGE/4.2;ring.push([a,b,9.8,kr]);kmin=Math.min(kmin,kr);box(a,b,14)}
+  if(poly.length||disc.length||ring.length)g={x0,y0,x1,y1,kmin,poly,disc,ring}
+ }
+ if(m.over.size>6000)m.over.clear()
+ m.over.set(key,g)
+ return g
+}
+function overlayRoad(m,seed,u,v,best){
+ const ci=Math.floor(u/B),cj=Math.floor(v/B),p=u-ci*B,q=v-cj*B
+ // (the widest a street's half width can make the normalised distance SHORTER than the raw one is the
+ //  7.2 m bulb of a cul-de-sac, k = 6.6/7.2; so a chunk further off than best/that can never win, and
+ //  the usual case - a point in the middle of its own block - looks at one chunk rather than nine)
+ const r=best*1.1
+ for(let a=p<r?-1:0;a<=(48-p<r?1:0);a++)for(let b=q<r?-1:0;b<=(48-q<r?1:0);b++){
+  const g=kerbed(m,seed,ci+a,cj+b)
+  if(!g)continue
+  const r=best/g.kmin
+  if(u<g.x0-r||u>g.x1+r||v<g.y0-r||v>g.y1+r)continue
+  for(const [k,p] of g.poly){
+   let q=1/0
+   for(let n=0;n+3<p.length;n+=2){
+    const ax=p[n],ay=p[n+1],dx=p[n+2]-ax,dy=p[n+3]-ay,ll=dx*dx+dy*dy
+    let t=ll>0?((u-ax)*dx+(v-ay)*dy)/ll:0;t=t<0?0:t>1?1:t
+    const ex=u-ax-t*dx,ey=v-ay-t*dy,s=ex*ex+ey*ey
+    if(s<q)q=s
+   }
+   const d=Math.sqrt(q)*k;if(d<best)best=d
+  }
+  for(const c of g.disc){const d=Math.hypot(u-c[0],v-c[1])*c[2];if(d<best)best=d}
+  for(const c of g.ring){const d=Math.abs(Math.hypot(u-c[0],v-c[1])-c[2])*c[3];if(d<best)best=d}
+ }
+ return best
+}
 export function roadDistance(seed,x,y,avenue){
  const [u,v]=logical(seed,x,y)
- const d=Math.min(Math.abs(u-B*Math.round(u/B)),Math.abs(v-B*Math.round(v/B)))
- if(!avenue||d<1e-6)return d
- const i=Math.floor(u/B),j=Math.floor(v/B),dir=avenue(seed,i,j)
- if(!dir)return d
- const a=u-i*B,b=v-j*B
- return Math.min(d,Math.abs(dir===1?a-b:a+b-B)*Math.SQRT1_2)
+ let d=Math.min(Math.abs(u-B*Math.round(u/B)),Math.abs(v-B*Math.round(v/B)))
+ if(d<1e-6)return d
+ if(avenue){
+  const i=Math.floor(u/B),j=Math.floor(v/B),dir=avenue(seed,i,j)
+  if(dir){const a=u-i*B,b=v-j*B;d=Math.min(d,Math.abs(dir===1?a-b:a+b-B)*Math.SQRT1_2)}
+ }
+ return overlayRoad(data(seed),seed,u,v,d)
 }
 export function alignBlock(seed,b){
  if(!lattice(seed,b.i,b.j))return
@@ -179,4 +304,216 @@ export function trace(seed,points){
   line.push(project(seed,u,v))
  }
  return line
+}
+
+// ===========================================================================
+// EARTHWORKS: how a road meets ground that does not suit it (GEOGRAPHY.md 17)
+//
+// A road crossing a landscape has three honest answers, and real roads use all
+// three: FOLLOW the ground where it is gentle enough, CUT through high ground,
+// or ride an EMBANKMENT over low ground. Which one it is has to be decided by
+// the land rather than by a switch, because the places where one becomes
+// another are the most characterful geography a landscape has.
+//
+// It is ONE scalar field, and that is the point. There is no second grading
+// mechanism beside terrain.js's crown and roll: `under` hands its pre-road
+// ground to `corridor` here, gets graded ground back, and lays the same crown,
+// roll, wheel settle and junction dip on top of it as it always did. Both
+// measure "how far from the road" with the same `e`, so the two cannot
+// disagree about where the road is.
+//
+//   N(x,y)  the natural ground, as if no road had ever been built there -
+//           `under` sampled past every road fade (useGround, below)
+//   D - N   how far the DESIGN surface sits above the land: N with everything
+//           shorter than about 150 m taken out of it, less N itself, so a road
+//           laid on it keeps the hill it is climbing and loses the
+//           corrugations on the way up
+//   G(x,y)  how much of that to use, 0..1, from how steep the natural ground
+//           is over 48 m. Gentle land is followed exactly (G = 0) and nothing
+//           is dug at all; steep land is cut and filled (G = 1). This is what
+//           keeps cuttings rare and meaningful instead of a corrugation of
+//           little trenches every time the ground twitches.
+//   d = G*(D - N)      positive is fill, negative is cut
+//   w(e,d)  how much of it survives e metres out from the centre line: all of
+//           it across the built platform, then down a graded slope to nothing.
+//           w AND dw/de are both zero where it meets natural ground, so there
+//           is no seam - the one failure GEOGRAPHY.md names explicitly.
+//
+// Three properties that are structural rather than tuned, and so cannot be
+// broken by re-tuning the numbers:
+//
+//  - D is a field over the PLANE, not a profile belonging to a road. Two roads
+//    that pass within a metre of each other therefore agree about the ground
+//    between them instead of fighting over it, and so do the two streets at a
+//    crossroads - an intersection is continuous by construction. That is the
+//    bug AUDIT.md records in the market bypass, where one lap of a road that
+//    doubled back was benched 0.75 m under the other and buried its tarmac.
+//  - The corridor reaches at most PLATFORM + the longest toe = 20.2 m from a
+//    centre line, and streets are 48 m apart, so no road can grade past the
+//    middle of its own block. "Do not flatten a neighbourhood for one road" is
+//    not a thing to remember here: there is no term that can reach that far.
+//  - Every node of the design lattice is a whole number of 24 m steps from the
+//    world origin, so two chunks either side of an edge read the same nodes
+//    and get the same height without talking to each other.
+//
+// And the reason there is no re-entrancy guard even though `corridor` samples
+// the very function that calls it: the sample is taken at e = FAR, and the
+// first thing `corridor` does is hand back ground untouched past REACH. The
+// recursion is two deep and stops on arithmetic, not on a flag.
+const GRADE={
+ node:24,            // the design lattice, metres: two nodes to a chunk, so every chunk edge lands on one
+ taps:4,sigma:1.7,   // the low pass over it: a Gaussian 41 m wide, cut off at 2.4 of those - and the
+                     // CUT-OFF is a performance number, not an aesthetic one. Every node of this lattice
+                     // is one more evaluation of the natural ground, and a chunk needs them over its own
+                     // 48 m PLUS the kernel's reach either side, so the halo is most of the work. At six
+                     // taps a chunk landing on cold ground cost 103 extra ground samples on top of the
+                     // 169 its mesh takes (+20% of a streamed chunk, counted - tools/freshstart.mjs reads
+                     // that cost as the black screen before the game starts, because finding a place to
+                     // begin streams ninety scattered chunks and each one pays a fresh halo). Four taps
+                     // is 169 nodes a cold chunk against 289, for a kernel that is 41 m wide instead of
+                     // 48 and removes the same 48-150 m band the earthworks exist to take out.
+ steep:[.055,.15],   // natural grade (over 48 m) where cutting starts, and where it is total
+ platform:11.2,      // carriageway, kerb and footway: the built platform, all at the road's level
+ toe:[5,4,2.5],      // the slope beyond it: this long, plus this much more, over this depth of earthwork
+ ditch:[.26,1.3,3.2],// drainage at the toe of a cut: how deep, how far past the platform, half width
+ deep:3.6,           // earthworks saturate here: past this the face is a retaining wall, not a slope
+}
+const FAR=1e4         // an `e` past every road fade: `under` at this is the ground with no road on it
+export const REACH=GRADE.platform+GRADE.toe[0]+GRADE.toe[1]   // 20.2 m: nothing is graded further out
+// ...and the platform itself, for city/terrain.js, which fades its off-road detail and its water-mask
+// bench over exactly this band - from the back of the built street section to the far toe of the
+// earthworks. Two files used to disagree about how wide a road is (GEOGRAPHY.md, "Street level"): the
+// earthworks held 11.2 m of platform while terrain.js let go at the 6.6 m kerb, so the footway rode the
+// hillside while the tarmac beside it was level. One number, declared here, read there.
+export const PLATFORM=GRADE.platform
+const clamp01=t=>t<0?0:t>1?1:t
+// the kernel, normalised once (exp(-a^2/2s^2) out to +-taps nodes)
+const KERN=(()=>{
+ const k=[];let s=0
+ for(let a=-GRADE.taps;a<=GRADE.taps;a++){const w=Math.exp(-a*a/(2*GRADE.sigma*GRADE.sigma));k.push(w);s+=w}
+ return k.map(w=>w/s)
+})()
+// terrain.js hands the ground over (useGround), the way it already does for breakwater.js - and this is a
+// `var` with no initialiser rather than a `let`, deliberately. This file, world.js and terrain.js are a
+// cycle (alignment -> world -> terrain -> alignment), so when something imports THIS file first - and
+// tools/alignment.mjs does - terrain.js's body runs, and calls useGround, before execution ever reaches
+// this line. A `let` is in its temporal dead zone then and the whole game dies on the import with
+// "Cannot access 'natural' before initialization"; a `var` is hoisted, and with no initialiser there is
+// nothing here to overwrite what was handed over. AUDIT.md records the same trap in curb.js/roads.js.
+var natural
+export function useGround(fn){natural=fn}
+const keep=(map,cap)=>{if(map.size>cap)map.clear()}
+// N at a lattice node
+function natAt(m,seed,ni,nj){
+ const key=K(ni,nj);let v=m.nodes.get(key)
+ if(v===undefined){v=natural(seed,ni*GRADE.node,nj*GRADE.node);keep(m.nodes,160000);m.nodes.set(key,v)}
+ return v
+}
+// how steep the natural ground is at a node, 0..1 - measured over two nodes (48 m), which is the scale a
+// road is laid out at, not the scale it is paved at
+function steepAt(m,seed,ni,nj){
+ const key=K(ni,nj);let v=m.steep.get(key)
+ if(v===undefined){
+  const g=Math.hypot(natAt(m,seed,ni+1,nj)-natAt(m,seed,ni-1,nj),natAt(m,seed,ni,nj+1)-natAt(m,seed,ni,nj-1))/(2*GRADE.node)
+  const t=clamp01((g-GRADE.steep[0])/(GRADE.steep[1]-GRADE.steep[0]))
+  v=t*t*(3-2*t);keep(m.steep,160000);m.steep.set(key,v)
+ }
+ return v
+}
+// the kernel along x, then along y: separable, so 13+13 reads a node instead of 169
+function rowAt(m,seed,ni,nj){
+ const key=K(ni,nj);let v=m.rows.get(key)
+ if(v===undefined){
+  let h=0,g=0
+  for(let a=-GRADE.taps;a<=GRADE.taps;a++){const w=KERN[a+GRADE.taps];h+=w*natAt(m,seed,ni+a,nj);g+=w*steepAt(m,seed,ni+a,nj)}
+  v=[h,g];keep(m.rows,120000);m.rows.set(key,v)
+ }
+ return v
+}
+function fieldAt(m,seed,ni,nj){
+ const key=K(ni,nj);let v=m.fields.get(key)
+ if(v===undefined){
+  let h=0,g=0
+  for(let b=-GRADE.taps;b<=GRADE.taps;b++){const w=KERN[b+GRADE.taps],r=rowAt(m,seed,ni,nj+b);h+=w*r[0];g+=w*r[1]}
+  v=[h,g];keep(m.fields,120000);m.fields.set(key,v)
+ }
+ return v
+}
+// D and G are read through a cubic B-spline over the lattice, which is C2 - the ground's rate of climb
+// never steps, so game.js's launch rule has nothing to fire on. One cached tile a chunk holds the 5 x 5
+// nodes every point in that chunk can ask for, so a sample is one map lookup and then arithmetic.
+function tile(m,seed,ci,cj){
+ const key=K(ci,cj);let t=m.tiles.get(key)
+ if(t===undefined){
+  t=new Float32Array(75)
+  for(let b=0;b<5;b++)for(let a=0;a<5;a++){
+   const ni=2*ci-1+a,nj=2*cj-1+b,f=fieldAt(m,seed,ni,nj),k=(b*5+a)*3
+   t[k]=natAt(m,seed,ni,nj);t[k+1]=f[0];t[k+2]=f[1]
+  }
+  if(m.tiles.size>2400)m.tiles.clear()
+  m.tiles.set(key,t)
+ }
+ return t
+}
+// (the uniform cubic B-spline basis, written as B1 and its mirror so the two halves cannot drift apart)
+const spline=t=>{const s=1-t;return [s*s*s/6,(4-6*t*t+3*t*t*t)/6,(4-6*s*s+3*s*s*s)/6,t*t*t/6]}
+// How far the design surface sits above the land, and how much of that to use: [lift, 0..1].
+//
+// Both halves of the lift come off the SAME lattice - the raw nodes read back through the spline, and the
+// nodes with a 48 m Gaussian over them - so the difference is a clean band pass of the natural ground
+// between about 48 m and 150 m, and nothing else. It does not matter whether the point being graded is on
+// the carriageway or out on the verge, which it would if the lift were measured against the ground at the
+// point: `under` puts the off-road detail and the coast roll on one and not the other, and measuring
+// against it lifted every road beside a lake by half a metre for no geographical reason at all.
+// Returns [lift, 0..1 how much of it to use].
+function designAt(m,seed,x,y){
+ const S=GRADE.node,ci=Math.floor(x/(2*S)),cj=Math.floor(y/(2*S)),T=tile(m,seed,ci,cj)
+ const n=Math.floor(x/S),p=Math.floor(y/S)
+ const wx=spline(x/S-n),wy=spline(y/S-p),a0=n-2*ci,b0=p-2*cj
+ let r=0,h=0,g=0
+ for(let b=0;b<4;b++){
+  const wb=wy[b],row=(b0+b)*5
+  for(let a=0;a<4;a++){const w=wb*wx[a],k=(row+a0+a)*3;r+=w*T[k];h+=w*T[k+1];g+=w*T[k+2]}
+ }
+ return [h-r,g]
+}
+// The whole earthwork at a point: `base` is the natural ground there, `e` how far it is from the nearest
+// road's centre line. Everything in here is continuous in x and y, including where cut becomes fill:
+// d*w(|d|) has the same spatial gradient from either side at d = 0, because w's dependence on |d| is
+// multiplied by a d that is zero there.
+export function corridor(seed,x,y,e,dry,base){
+ if(!(e<REACH)||!natural)return base
+ // NOTHING IS BUILT ON A FORESHORE. `dry` is terrain.js's own shore mask - 0 inside a chunk with water in
+ // it, 1 once the land is clear of it - and without this gate the fill reached out over the bay and the
+ // lakes and stood 1.12 m of embankment up through the water at 95 of 3662 water samples on seed 413.
+ // Scaled so the earthworks are fully themselves once the shore is half risen, not only at the far end.
+ const lay=clamp01(dry*2),wet=lay*lay*(3-2*lay)
+ if(!wet)return base
+ const m=data(seed),[lift,G]=designAt(m,seed,x,y)
+ // past `deep` an earthwork stops growing: a face that steep is held by a wall, not by a slope
+ const d=GRADE.deep*Math.tanh(wet*G*lift/GRADE.deep),a=Math.abs(d)
+ // (no early-out on a small `d`: it would be a micrometre of step in the ground, which is nothing a
+ //  player could meet - and a file whose whole argument is that every term is continuous should not
+ //  have one term in it that is not, however small, because the next person will copy the shape of it)
+ // the slope out from the platform: longer the deeper the earthwork, and tangent to both the platform
+ // and the natural ground it lands on, so neither edge is a seam
+ const L=GRADE.toe[0]+GRADE.toe[1]*Math.tanh(a/GRADE.toe[2])
+ const t=clamp01((e-GRADE.platform)/L),w=1-t*t*(3-2*t)
+ // and a drainage channel at the toe of a cut, which an embankment has no use for. Compact support, so
+ // it is exactly zero before REACH rather than nearly zero: a hair's step in the ground is still a step.
+ const [dz,dout,dw]=GRADE.ditch,cut=Math.max(0,-d)
+ const u=(e-GRADE.platform-dout)/dw,q=u>-1&&u<1?1-u*u:0
+ return base+d*w-dz*Math.tanh(cut/1.2)*q*q
+}
+// What the earthwork is doing at a point, for checks and for whatever ends up placing retaining walls and
+// ditch furniture: metres of fill (positive) or cut (negative), the face's gradient, and whether that face
+// is steeper than tipped earth will stand at - which is where a wall belongs.
+export function earthwork(seed,x,y,e,dry=1){
+ if(!(e<REACH)||!natural)return {d:0,face:0,wall:false}
+ const lay=clamp01(dry*2),wet=lay*lay*(3-2*lay)
+ const m=data(seed),[lift,G]=designAt(m,seed,x,y)
+ const d=GRADE.deep*Math.tanh(wet*G*lift/GRADE.deep),a=Math.abs(d)
+ const L=GRADE.toe[0]+GRADE.toe[1]*Math.tanh(a/GRADE.toe[2])
+ const face=1.5*a/L
+ return {d,face,wall:face>.8}
 }

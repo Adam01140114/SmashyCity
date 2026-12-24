@@ -16,6 +16,8 @@ import {passMap} from './pass.js'
 import {line as passLine} from './pass.js'
 import {tripLine} from './roadtrip.js'
 import {generate,B} from './world.js'
+import {paintRelief,reliefLegend} from './relief.js'
+import {ground} from './terrain.js'
 import {U,V} from './models.js'
 const {hypot,round,abs,sign,atan2,sin,cos,PI}=Math
 // (the city's landmarks on the map, each its color: world.js landmark)
@@ -73,16 +75,14 @@ export class Nav{
   const trip=g.tour,stop=trip?.views[trip.i]
   if(trip?.id==='hills'&&stop&&stop.name===T.label&&body.x<=-370){
    this.route=heights.guide(g.seed,body,stop)
-   this.left=0
-   for(let i=1;i<this.route.length;i++)this.left+=hypot(this.route[i][0]-this.route[i-1][0],this.route[i][1]-this.route[i-1][1])
+   this.left=routeLength(g.seed,this.route)
    this.next=stop.name
    return null
   }
   if((trip?.id==='frontier'||trip?.id==='starfall'||trip?.id==='north')&&stop&&T.label===stop.name&&body.y>=428){
    const line=[[body.x,body.y]],dir=Math.sign(stop.y-body.y)
    for(let y=body.y+dir*4;dir*(stop.y-y)>2;y+=dir*4)line.push([(stop.alder?northCoast.lakeRoad:stop.trail?branch:y>864?northCoast.line:passLine)(g.seed,y),y])
-   line.push([stop.x,stop.y]);this.route=line;this.left=0
-   for(let i=1;i<line.length;i++)this.left+=hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
+   line.push([stop.x,stop.y]);this.route=line;this.left=routeLength(g.seed,line)
    this.next=stop.name
    return null
   }
@@ -90,16 +90,14 @@ export class Nav{
    const line=[[body.x,body.y]],dir=Math.sign(stop.x-body.x)
    for(let x=body.x+dir*4;dir*(stop.x-x)>2;x+=dir*4)line.push([x,bend(g.seed,x)+offset(g.seed,x)])
    line.push([stop.x,stop.y])
-   this.route=line;this.left=0
-   for(let i=1;i<line.length;i++)this.left+=hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
+   this.route=line;this.left=routeLength(g.seed,line)
    this.next=stop.name
    return null
   }
   if(trip?.id==='trip'&&stop&&T.label===stop.name){
    const line=tripLine(g.seed,trip,body)
    if(line){
-    this.route=line;this.next=stop.name;this.left=0
-    for(let i=1;i<line.length;i++)this.left+=hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
+    this.route=line;this.next=stop.name;this.left=routeLength(g.seed,line)
     return null
    }
   }
@@ -126,8 +124,7 @@ export class Nav{
     if(k===3&&body.x>X+64&&body.y<282)start=0
     if(best<6&&start+1<path.length)start++
     this.route=[[body.x,body.y],...path.slice(start)]
-    this.left=0
-    for(let i=1;i<this.route.length;i++)this.left+=hypot(this.route[i][0]-this.route[i-1][0],this.route[i][1]-this.route[i-1][1])
+    this.left=routeLength(g.seed,this.route)
     this.next=k===9?'Follow the switchbacks':stop.name
     return null
    }
@@ -166,9 +163,7 @@ export class Nav{
   for(let i=1;i<pts.length;i++){const a=out[out.length-1];if(hypot(pts[i][0]-a[0],pts[i][1]-a[1])>.5)out.push(pts[i])}
   if(out.length<2)return null
   this.route=valley||scenic?out:trace(g.seed,out)
-  const r=this.route
-  let len=0;for(let i=1;i<r.length;i++)len+=hypot(r[i][0]-r[i-1][0],r[i][1]-r[i-1][1])
-  this.left=len
+  this.left=routeLength(g.seed,this.route)
   // Merge consecutive graph edges on the same street for instructions.
   // Keep the dense projected polyline for the actual route and distances.
   for(let k=1;k<out.length-1;){
@@ -210,6 +205,33 @@ function grid(road,a,b,m=5){
  const out=[];for(let c=[bi,bj];c;c=prev.get(key(c[0],c[1])))out.unshift([c[0]*B,c[1]*B])
  // only the corners where it turns
  return out.filter((p,k)=>k===0||k===out.length-1||(out[k-1][0]===p[0])!==(p[0]===out[k+1][0]))
+}
+// HOW FAR IT REALLY IS, now that the world has hills in it.
+//
+// A route's length was measured in plan, as though the world were a table: a street that climbs 60 m
+// over 300 m of map is 306 m of road, and the sat-nav called it 300. On the flat that is exactly
+// right and on a hillside it is a lie that grows with the hill - and it is the number a player reads
+// to decide whether to walk it, turn off, or take the long way round. So the climb goes in.
+//
+// Sampled every CLIMB_STEP metres rather than at every point. `trace()` hands back a dense projected
+// polyline - a cross-town route is kilometres of short segments - and this is recomputed three times a
+// second for every player. 24 m is far finer than anything the ground can do between two samples: the
+// height field is drawn off a 4 m grid and its shortest real wavelength is tens of metres, so a
+// coarser walk along the same line loses no hill that exists.
+const CLIMB_STEP=24
+export function routeLength(seed,pts){
+ if(!pts||pts.length<2)return 0
+ let flat=0,climb=0,run=0,markH=ground(seed,pts[0][0],pts[0][1])
+ for(let i=1;i<pts.length;i++){
+  const d=hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])
+  flat+=d;run+=d
+  if(run>=CLIMB_STEP||i===pts.length-1){
+   const h=ground(seed,pts[i][0],pts[i][1])
+   climb+=hypot(run,h-markH)-run                 // only the EXTRA the slope adds, never the flat twice
+   markH=h;run=0
+  }
+ }
+ return flat+climb
 }
 export const dist=m=>m<1000?round(m/10)*10+' m':(m/1000).toFixed(1)+' km'
 // the route and the pins, on a canvas already set up in world units (k: pixels a world unit, so they stay this wide)
@@ -258,7 +280,7 @@ export class MapScreen{
  }
  // the map's drawing of chunks i0..i1 x j0..j1 (world units, through whatever transform c has): ground colours,
  // water, buildings and landmarks (from zoom s > .8), the road lines (lw wide) - the 2D map and the 3D map's painting
- paintChunks(c,g,i0,i1,j0,j1,s,lw){
+ paintChunks(c,g,i0,i1,j0,j1,s,lw,rel){
   let bwSeen=false
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
    const b=this.chunk(g.seed,i,j),x=b.x,y=b.y
@@ -280,6 +302,14 @@ export class MapScreen{
    }
   }
   if(bwSeen)c.drawImage(bwWater(g.seed,'#2fa8cc'),X0,Y0,X1-X0,Y1-Y0)
+  // THE LAND'S HEIGHT, over the district colours and under the roads (city/relief.js). On the paper
+  // map that is hillshade, the height ramp and contour lines; on the 3D map's painted ground it is
+  // the ramp and the contours only, because that ground is a real heightfield with its own sun on it
+  // and a second hillshade on top of the first reads as dirt rather than as depth.
+  if(rel!==false){
+   const o=rel||{px:s}
+   paintRelief(c,g.seed,i0*B,j0*B,(i1+1)*B,(j1+1)*B,{contour:true,...o})
+  }
   // the road lines, every chunk edge (none across the coast and its sound: their own, after)
   c.save();c.beginPath();c.rect(i0*B-B,j0*B-B,(i1-i0+3)*B,(j1-j0+3)*B);c.rect(...BW_INNER);c.rect(432,-144,432,288);c.rect(864,-288,1728,576);c.clip('evenodd')
   c.strokeStyle='#f2d27a';c.lineWidth=lw;c.globalAlpha=.55;c.beginPath()
@@ -314,9 +344,9 @@ export class MapScreen{
   c.globalAlpha=1
  }
  // the same over a world rectangle, with the route (the 3D map: map3d.js)
- paintArea(c,g,nav,xa,ya,xb,yb,lw){
+ paintArea(c,g,nav,xa,ya,xb,yb,lw,rel){
   const i0=Math.floor(xa/B),i1=Math.floor((xb-1)/B),j0=Math.floor(ya/B),j1=Math.floor((yb-1)/B)
-  this.paintChunks(c,g,i0,i1,j0,j1,2,lw);drawRoute(c,nav,1.2)
+  this.paintChunks(c,g,i0,i1,j0,j1,2,lw,rel);drawRoute(c,nav,1.2)
  }
  draw(g,nav,me){
   const el=this.el,W=el.clientWidth||800,H=el.clientHeight||500,ratio=Math.min(devicePixelRatio||1,2)
@@ -329,7 +359,7 @@ export class MapScreen{
   const i0=Math.floor(Math.min(...cs.map(p=>p[0]))/B)-1,i1=Math.floor(Math.max(...cs.map(p=>p[0]))/B)+1
   const j0=Math.floor(Math.min(...cs.map(p=>p[1]))/B)-1,j1=Math.floor(Math.max(...cs.map(p=>p[1]))/B)+1
   if((i1-i0)*(j1-j0)>4000)return
-  this.paintChunks(c,g,i0,i1,j0,j1,s,1.2)
+  this.paintChunks(c,g,i0,i1,j0,j1,s,1.2,{px:s,tint:.85})
   drawRoute(c,nav,s)
   // the crew, and the cops nearby
   c.resetTransform()
@@ -350,5 +380,8 @@ export class MapScreen{
    c.lineWidth=2*r;c.strokeStyle='#fff';c.stroke();c.beginPath();c.arc(X,Y-18*r,3.4*r,0,2*PI);c.fillStyle='#fff';c.fill()
    c.font='700 '+11*r+'px Mont,Arial';c.textAlign='center';c.fillStyle='#fff';c.fillText(p.label+(p===nav.target?' ★':''),X,Y-32*r)
   }
+  // the height ramp with its numbers: without it the tint is decoration, and with it a player can
+  // read a height off the map and tell one district's level from the next
+  reliefLegend(c,el.width-92*ratio,el.height*.5-100*ratio,80*ratio,200*ratio,ratio)
  }
 }

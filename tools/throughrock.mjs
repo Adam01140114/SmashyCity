@@ -19,13 +19,19 @@
 // Both are the same mistake, and world.js inWay() is the one answer to it. This check measures both directions
 // against the real terrain, so it fails on the old test however the old test was written.
 //
-// MUTATION TESTED: with inWay() put back to what game.js:605 used to say - `dz = o.g!=null && G!=null ? o.g-G : 0`
-// - part 1 fails with 69 of 100 rocks flown straight through (the first is an 8 m boulder standing 16.2 m up the
-// slope) and part 2 fails with 57 of 57 rocks below your wheels still blocking. Both halves really can fail.
+// MUTATION TESTED, on an rsync'd copy of the tree, one mutation at a time (AUDIT.md "mutate a copy, never
+// the tree"); the control passed on the copy first:
+//   inWay() back to what game.js:605 used to say, `dz = o.g!=null && G!=null ? o.g-G : 0`
+//                                                  -> part 1 red, 72 of 94 rocks flown straight through
+//   inWay() returns false whenever the two grounds are EQUAL (`dz!==0 && ...`)
+//                                                  -> part 3 red, 339 of 339 rocks no longer in anybody's way,
+//                                                     with parts 1 and 2 still green, so part 3 is what caught it
+// Part 2 is unchanged from the version whose record this replaces: the same one-ground mutation failed it with
+// 57 of 57 rocks below your wheels still blocking (part 1 now fails first, so that run stops before reaching it).
 import assert from 'node:assert/strict'
 import {World} from '../city/world.js'
 import {ground as groundAt} from '../city/terrain.js'
-import {car,move,resolve,impulse} from '../city/physics.js'
+import {car,move,resolve,impulse,autos} from '../city/physics.js'
 
 const seed=413,w=new World(seed)
 const ROCK=['boulder','crag','basalt','mesa','butte','spike','mesaRock','seaStack']
@@ -43,20 +49,36 @@ const rocks=[]
   }
  }}
 assert(rocks.length>200,'only '+rocks.length+' rocks found, so this proves little')
-const uphill=rocks.filter(r=>r.rise>1.4&&r.o.h>1.2)
-assert(uphill.length>20,'only '+uphill.length+' rocks stand on ground more than 1.4 m above the ground a car '
- +'would come at them from - the hills this is about are not in the sweep')
+
+// THE STEP THAT MATTERS IS THE ONE UNDER THE BUMPER, not the one 12 m out.
+//
+// `rise` above is the ground under the rock against the ground 12 m + half a rock downhill. The collision
+// test never sees that number: a car is stopped when its BOX meets the rock's box, which happens about
+// (rock half-length + car half-length) short of the middle, and the only height difference inWay() can get
+// wrong is the one between those two grounds. On gentle country the two numbers are the same thing. On the
+// world the geography overhaul is building they are not: of 93 rocks the old `rise>1.4` filter picked,
+// 13 had no step at all left at the bumper (the car had driven up the 2.8 m in between), and three of
+// those had the ground BESIDE the rock more than a metre ABOVE the rock's own ground. Part 1 was asking the
+// collision test to find a step that was not there and reporting the shortfall as a car driving through
+// solid rock - the exact shape of AUDIT.md's "a check pinned to a PLACE".
+//
+// So the slope is measured where the test uses it, and the car is flown at a height inside the window that
+// step opens: over the rock's own h (so the one-ground test calls it clear) and under the rock's real top.
+const HALF=autos.sedan.l*.5
+for(const r of rocks)r.step=r.gr-groundAt(seed,r.o.x,r.o.y-(r.o.l/2+HALF+.2))
+const uphill=rocks.filter(r=>r.step>.6&&r.o.h>1.2)
+assert(uphill.length>20,'only '+uphill.length+' rocks stand more than 0.6 m above the ground under a car that '
+ +'has just reached them - the step this check is about is not in the sweep, so it proves nothing')
 
 // 1. YOU CANNOT FLY THROUGH A ROCK. The car is in the air at a height the old test read as "over it" (just past
 //    the rock's own h) but which is really below the rock's top, because the rock stands further up the slope.
 //    It has to hit it.
 {
  const through=[]
- for(const {o,gr,gc} of uphill){
+ for(const {o,step} of uphill){
   w.key=null;w.stream(o.x,o.y,1)
   const a=car(1,'player','sedan',o.x,o.y-(o.l/2+12),0,26)
-  const air=o.h+.3                                   // the old test's blind spot: above h, below gr+h-gc
-  if(air>=gr-gc+o.h)continue                          // genuinely over the top of it: nothing to hit
+  const air=o.h+step/2        // the one-ground test's blind spot: over the rock's h, under its real top
   let hit=false
   for(let n=0;n<300&&!hit;n++){
    a.G=groundAt(seed,a.x,a.y);a.z=air;a.vz=0;a.floor=air
@@ -68,7 +90,8 @@ assert(uphill.length>20,'only '+uphill.length+' rocks stand on ground more than 
    }
    if(a.y>o.y+o.l/2+2)break
   }
-  if(!hit)through.push(o.type+' '+o.id+' h'+o.h.toFixed(1)+' on ground '+(gr-gc).toFixed(1)+' m up the slope')
+  if(!hit)through.push(o.type+' '+o.id+' h'+o.h.toFixed(1)+' standing '+step.toFixed(1)+' m above the ground '
+   +'under the car that reached it')
  }
  assert.equal(through.length,0,through.length+' of '+uphill.length+' rocks standing up a slope are flown '
   +'straight through by a car with its own height of air under it: '+through.slice(0,4).join(' · '))
@@ -85,12 +108,28 @@ assert(uphill.length>20,'only '+uphill.length+' rocks stand on ground more than 
   +walls.slice(0,4).map(({o,gr,gc})=>o.type+' '+o.id+' top '+(gr+o.h-gc).toFixed(1)+' m below you').join(' · '))
 }
 
-// 3. On the flat, where nearly all of the game is, nothing changed: a rock on your own ground is in your way.
+// 3. ON ONE GROUND NOTHING CHANGED, which is nearly all of the game: a rock standing on the ground you are
+//    standing on is in your way, and the air over its top is not.
+//
+//    This used to pick the rocks that HAPPEN to stand on level ground and ask the question of those. As the
+//    world got hillier that sample starved - 33 of them today, and 19 and 13 earlier the same afternoon, on
+//    terrain three other agents were moving - so the check's pass or fail hung on the weather rather than on
+//    the behaviour. It is not a check about level ground: the question is that where the two grounds are the
+//    SAME, inWay() still answers the plain height test, and that can be asked at every rock's own ground. It
+//    holds for all of them and it can never run out of sample. Lowering the 20 would have been the other way
+//    out, and it would have left a check that tests less every time the hills grow.
 {
- const flat=rocks.filter(r=>Math.abs(r.rise)<.2)
- assert(flat.length>20,'only '+flat.length+' rocks on level ground')
- const missed=flat.filter(({o,gc})=>!w.inWay(o,0,gc))
- assert.equal(missed.length,0,missed.length+' rocks on level ground are no longer in the way at all')
+ const level=rocks.filter(r=>Math.abs(r.rise)<.2).length      // reported, not asserted on
+ const standable=rocks.filter(({o})=>(o.z0||0)<1.5)           // (nothing overhead you drive under)
+ assert(standable.length>200,'only '+standable.length+' rocks have their bottom at ground level')
+ const missed=standable.filter(({o})=>!w.inWay(o,0,w.base(o)))
+ assert.equal(missed.length,0,missed.length+' of '+standable.length+' rocks are not in the way of a car '
+  +'standing on their own ground at all: '+missed.slice(0,4).map(({o})=>o.type+' '+o.id+' h'+o.h).join(' \u00b7 '))
+ const solid=standable.filter(({o})=>w.inWay(o,o.h+.3,w.base(o)))
+ assert.equal(solid.length,0,solid.length+' of '+standable.length+' rocks still block a car 30 cm over their '
+  +'own top, on their own ground: '+solid.slice(0,4).map(({o})=>o.type+' '+o.id+' h'+o.h).join(' \u00b7 '))
+ console.log('  on one ground: all '+standable.length+' rocks block a car on their own ground and none blocks the '
+  +'air over it ('+level+' of them happen to stand on level country)')
 }
 
 // 4. A LONG VEHICLE's nose reaches past the window the check looked through. A bus is 7.45 m and a tanker 8.2 m
@@ -105,6 +144,6 @@ assert(uphill.length>20,'only '+uphill.length+' rocks stand on ground more than 
   'the '+autos[k].name+' is '+autos[k].l+' m long and the collision window still stops at its middle plus 3.4 m')
 }
 
-console.log('rocks: '+rocks.length+' real rocks in the hills · '+uphill.length+' of them stand on ground over a '
- +'metre above the approach, and none is flown through · 0 invisible walls over the '
- +rocks.filter(r=>r.rise<-(r.o.h+1.2)).length+' that sit below one · unchanged on the flat')
+console.log('rocks: '+rocks.length+' real rocks in the hills \u00b7 '+uphill.length+' of them stand over 0.6 m above '
+ +'the ground under the car that reaches them, and none is flown through \u00b7 0 invisible walls over the '
+ +rocks.filter(r=>r.rise<-(r.o.h+1.2)).length+' that sit below one \u00b7 unchanged on one ground')

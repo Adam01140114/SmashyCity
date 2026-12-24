@@ -7,6 +7,7 @@ import {shotFoot,hurtFoot,scareDogs} from './foot.js'
 import {ignite,shed} from './destruction.js'
 import {impact} from './dynamics.js'
 import {U,V} from './models.js'
+import {ground as groundAt} from './terrain.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
 // Base walking speed, before terrain and character modifiers.
@@ -106,6 +107,75 @@ export function gait(a,mx,my){
 // instant to feel direct, slow enough that a flick of the mouse swings the shoulders round rather
 // than teleporting them. The SHOT is not smoothed - that goes exactly where the crosshair is.
 export const TURN_STILL=15,TURN_RUN=6.4,TURN_AIM=17
+
+// A GRADIENT COSTS A PERSON SPEED. The world gained real hills and nothing on two legs noticed: an
+// officer measured over the steepest ground on seed 413 ran 7.13 m/s up a slope of more than 15% and
+// 6.99 on the level - uphill was FASTER, by the rounding. The player on foot was the same. A hillside
+// that a car labours up and a person strolls up at a constant 12.75 m/s is a painted hill.
+//
+// The shape is Tobler's hiking function, which is the measured thing rather than a guess: speed falls
+// off exponentially either side of a gentle DOWNhill optimum, because a descent costs a person
+// something too once it is steep enough to have to brake against. Two exponents rather than Tobler's
+// one, because a climb is much dearer than a descent of the same angle and one exponent cannot say so.
+//
+//   BEST   the gradient a person is quickest on - gently downhill, as Tobler has it
+//   UP     how fast the cost climbs on an ascent     DOWN  the same on a descent
+//   MIN    the floor. On a 45 degree cliff face this is 1.5 m/s - impractical, deliberately, so a
+//          cliff reads as a cliff and you go round it; never zero, so nothing is ever STUCK on one.
+//   MAX    the gain on that gentle downhill. Small on purpose: a run downhill should feel loose, not
+//          like a speed boost.
+//
+// Measured against seed 413's street grades: 4% (downtown's steepest) costs 8%, 12% (a hillside
+// street) costs 23%, 20% (an exceptional steep street) costs 36%.
+export const SLOPE_BEST=-.05,SLOPE_UP=2.2,SLOPE_DOWN=1.5,SLOPE_MIN=.12,SLOPE_MAX=1.12
+const SLOPE_NORM=Math.exp(SLOPE_UP*SLOPE_BEST)          // so that a level walk is exactly 1
+export const slopePace=S=>{
+ const d=S-SLOPE_BEST
+ return clamp(Math.exp(-(d>0?SLOPE_UP:SLOPE_DOWN)*Math.abs(d))/SLOPE_NORM,SLOPE_MIN,SLOPE_MAX)
+}
+// The gradient the body is standing on, [dh/dx, dh/dy] - taken back out of the pitch and roll that
+// game.js terrain() has ALREADY measured for it this frame, so a pedestrian costs no extra terrain
+// sample. game.js sets tpitch = atan(sx*sin a + sy*cos a) and troll = atan(sx*cos a - sy*sin a); that
+// matrix [[sin a, cos a],[cos a, -sin a]] is its own inverse, so the same multiplication undoes it.
+// On a deck this is the DECK'S slope, which is right: a bridge ramp is a hill to walk up as well.
+export function groundSlope(b){
+ const s=Math.sin(b.a||0),c=Math.cos(b.a||0),p=Math.tan(b.tpitch||0),r=Math.tan(b.troll||0)
+ return [p*s+r*c,p*c-r*s]
+}
+// ...and the gradient along a direction of travel: + climbing, - descending, 0 along the contour.
+// Walking ACROSS a slope has to be near enough free, or a hillside becomes a tax on every direction
+// rather than a shape with an easy way up it.
+export function grade(b,mx,my){
+ const n=Math.hypot(mx,my)
+ if(!n)return 0
+ const [sx,sy]=groundSlope(b)
+ return (sx*mx+sy*my)/n
+}
+
+// TWO GROUNDS, NOT ONE - BETWEEN TWO BODIES.
+//
+// AUDIT.md records this fault for a world item against a car: the item's `h` is measured above the
+// ground under ITSELF, the car's `z` above the ground under IT, and comparing the two directly is
+// only right on the flat. `world.inWay()` is the answer to that, and it is used everywhere it should
+// be - city/walker.js and city/foot.js both ask it about walls, rocks and trees.
+//
+// Every comparison of one BODY against another had exactly the same fault and nothing had caught it,
+// because until the city had hills there was nothing to catch. An officer's z and yours are each
+// measured from the ground under that body, so two people standing either side of a 3 m bank both
+// read z = 0 and the game called them level. Measured on seed 413 over the 24 steepest places in a
+// 1 km square: in 61 of 7,212 frames with an officer inside grabbing range the old test said "level"
+// while the two of them were as much as 2.26 m apart in real height, and 932 of 13,400 frames of
+// officers shouldering each other aside were decided on the wrong height. That is an arm through an
+// embankment, a car running you over from a road below you, and two officers standing in each other
+// on a terrace.
+//
+// `high(b,g)` is a body's height above sea level, the one number two bodies can be compared in. It
+// costs nothing in the game: every car, walker and officer already carries the ground under it as
+// `b.G`, sampled this frame by game.js and foot.js. The fallback samples the terrain, and is there
+// for the few bodies nothing records a ground for (an aircraft, the UFO) and for a body stepped
+// outside the main loop - never silently zero, which would read as sea level on a mountainside.
+export const high=(b,g)=>(b.G??(g?.world?groundAt(g.world.seed,b.x,b.y):0))+(b.z||0)
+export const apart=(a,b,g)=>Math.abs(high(a,g)-high(b,g))
 export function step(g,w,cmd,h){
  w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h);w.inv=Math.max(0,w.inv-h)
  if(w.downed){cmd={};w.down=Math.max(w.down,1);w.inv=Math.max(w.inv,1)}     // (downed: lying there, nothing touches you)
@@ -132,9 +202,12 @@ export function step(g,w,cmd,h){
  const speed=w.p.speed*(w.swim?(w.under?.5:.55):ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?SPRINT_X:1)*(w.chute&&w.z>0?.5:1)
  // (on ice your feet slide: slow to get going, slow to stop)
  const grip=w.z>(w.floor||0)+.05?.6:ground==='ice'?2.2:n>.15?9.5:12.5
+ // THE HILL YOU ARE WALKING UP (slopePace above). Only with your feet on something: swimming, falling
+ // and hanging under a parachute all happen over a slope that has nothing to do with how you move.
+ w.grade=w.swim||w.chute||w.z>(w.floor||0)+.05?0:grade(w,mx,my)
  // a step across or backwards is shorter than a stride forward (gait), measured against where the
  // body is actually pointed - so turning to face your run is itself a little acceleration
- const pace=speed*gait(w.a,mx,my)
+ const pace=speed*gait(w.a,mx,my)*slopePace(w.grade)
  w.vx=smooth(w.vx,mx*pace,h*grip);w.vy=smooth(w.vy,my*pace,h*grip)
  w.moving=n>.15&&!w.down
  // THE BODY TURNS, it does not cut. Both of these used to be assignments, so the shoulders snapped
@@ -190,7 +263,7 @@ export function step(g,w,cmd,h){
  // (invulnerable after a hit: cars - parked or moving - pass straight through you)
  if(w.inv<=0&&w.z-fl<1.5)for(let a of g.cars){     // (up in the air - a parachute, a jump - cars pass under you)
   if(a.hp<=0&&a.v<1)continue
-  if(Math.abs(a.x-w.x)>4||Math.abs(a.y-w.y)>4||Math.abs(a.z-w.z)>1.2)continue
+  if(Math.abs(a.x-w.x)>4||Math.abs(a.y-w.y)>4||apart(a,w,g)>1.2)continue   // (real heights, not z against z: `high` above)
   const s=Math.sin(a.a),c=Math.cos(a.a),lx=(w.x-a.x)*c-(w.y-a.y)*s,ly=(w.x-a.x)*s+(w.y-a.y)*c
   const hx=a.p.w/2+w.r,hy=a.p.l/2+w.r
   if(Math.abs(lx)>=hx||Math.abs(ly)>=hy)continue
@@ -210,8 +283,8 @@ export function step(g,w,cmd,h){
  }
  // coins and repair kits
  for(let o of g.world.near(w.x,w.y,1.6)){
-  if(o.type==='coin'&&Math.abs(w.z-(o.z||0))<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#8dff9e',7,.14);g.emit('coin')}
-  else if(o.type==='repair'&&w.hp<w.maxHp&&Math.abs(w.z-(o.z||0))<1.9){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair');g.healed?.(w)}
+  if(o.type==='coin'&&Math.abs(high(w,g)-g.world.base(o))<1.9){g.world.break(o);g.coins+=w.perk.coins;g.score+=50*w.perk.coins;g.spray(o.x,o.y,'#8dff9e',7,.14);g.emit('coin')}
+  else if(o.type==='repair'&&w.hp<w.maxHp&&Math.abs(high(w,g)-g.world.base(o))<1.9){g.world.break(o);w.hp=Math.min(w.maxHp,w.hp+40);g.award(50,'Patched up');g.emit('repair');g.healed?.(w)}
  }
  // the Acorn Blaster
  if(cmd.fire&&w.cool<=0&&!w.down&&!w.swim){
@@ -421,7 +494,7 @@ export function driverDown(g,a){
 export function carNear(g,w){
  let best=null,bd=1e9
  for(let a of g.cars){
-  if(a.who==='legend'||a.hp<=0||(a.who==='player'&&!a.parked)||Math.abs(a.z-w.z)>.9||a.z-(a.floor||0)>.5)continue
+  if(a.who==='legend'||a.hp<=0||(a.who==='player'&&!a.parked)||apart(a,w,g)>.9||a.z-(a.floor||0)>.5)continue
   const d=distance(a,w);if(d<a.p.l/2+1.9&&d<bd){bd=d;best=a}
  }
  if(!w.inside&&Math.abs(w.z||0)<.9)for(const o of g.world?.near?.(w.x,w.y,5)||[]){

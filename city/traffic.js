@@ -4,7 +4,7 @@ import {policeDrive,pressureLine} from './pursuit.js'
 import {through,median} from './network.js'
 import {trace,project,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
-import {assignDriver,highway,makeRoom,rush,streetLane,lanes,MEDIAN} from './motorists.js'
+import {assignDriver,highway,makeRoom,rush,streetLane,lanes,gradeSpeed,MEDIAN} from './motorists.js'
 import {exitBlocked} from './civic.js'
 import {bend} from './earth.js'
 import {divert} from './happenings.js'
@@ -22,7 +22,7 @@ import {car,clamp,distance,rng,units,roadLimit,autos} from './physics.js'
 // being simulated at once, so the cap moves with it: the ring got 26% deeper, and 52 cars spread
 // over it would have been a thinner city than before, which was not the ask.
 // tools/popin.mjs holds these three and third.js's fog to each other.
-export const SPAWN_NEAR=174,SPAWN_FAR=210,KEEP=222,TRAFFIC_CAP=64
+export const SPAWN_NEAR=174,SPAWN_FAR=210,KEEP=222,TRAFFIC_CAP=64,STRAND=26
 import {skyX} from './region.js'
 import {exits} from './routes.js'
 import {sweep,sees,intercept} from './escape.js'
@@ -117,8 +117,17 @@ export function valid(w,cars,c){
  !w.near(c.x,c.y,4).some(o=>o.block&&Math.abs(o.x-c.x)<o.w/2+(o.type==='curbCar'?1.4:2.8)&&Math.abs(o.y-c.y)<o.l/2+(o.type==='curbCar'?1.4:2.8))
 }
 const tip=(a,n,dir=0)=>({x:a.x+Math.sin(a.a+dir)*n,y:a.y+Math.cos(a.a+dir)*n})
-// a curved road's points (routes.js: an avenue's, the coast road's) moved into the lane on the right, 2.7 m off the
-// middle (both ways used to share the middle and meet head on); from: where it starts (the junction)
+// A CURVED ROAD's points (routes.js: an avenue's, the coast road's) moved into the lane on the right, 2.7 m
+// off the middle (both ways used to share the middle and meet head on); from: where it starts (the junction).
+//
+// 2.7 HERE IS NOT THE STALE CONSTANT the one in bypass() was, and it was handed on as if it were. The bug
+// there was a mismatch: on a grid road cars drive at the lane offsets the paint uses (roads.js laneOffsets -
+// 1.65 and 4.95 on a 13.2 m carriageway) and a window written round 2.7 m excluded them. A curved road is a
+// different road. An avenue is 11 m wide (roads.js overlays, w:11) and a scenic line 9.4 to 13.2; none of
+// them is marked in four lanes, nothing on them drives at 1.65 or 4.95, and civil() steers them to the same
+// 2.7 m this builds the path at. Path and driver agree, so no car is outside any window. Measured, not
+// assumed: the widths are in roads.js overlays, scenic.js surface() and earth.js valleySurface() (+-6.6 m).
+// Move it only together with civil()'s coast and valley branches and the offsets in spawn().
 export function laneOf(path,from){
  return path.map((p,k)=>{const a=k?path[k-1]:from,b=path[Math.min(path.length-1,k+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return [p[0]+dy/l*2.7,p[1]-dx/l*2.7]})
 }
@@ -175,10 +184,22 @@ export class Traffic{
    const lead=Math.min(35,(p.v||0)*1.7)
    const dist=56+r()*(throughLane?15:37)+(!side&&d!==sign?lead:0)
    const horizontal=side?!across:across
-   // BOTH LANES, and the other one if the first is taken. valid() will not put a car down within
-   // 2.5 m of a parked one, and the kerb lane runs 0.44 m from them, so drawing a lane and giving up
-   // on it threw away more than half the attempts on any street with parking - measured as a 5.2 s
-   // gap between cars in the Orchards becoming 7.7 (tools/curb.mjs holds that number).
+   // BOTH LANES, and the other one if the first is taken. valid() will not put a car down within 2.5 m
+   // of a parked one and the kerb lane runs 0.44 m from them, so drawing a lane and giving up on it
+   // throws away attempts on any street with parking - which is true, and makes NO MEASURABLE
+   // DIFFERENCE to how empty a street feels.
+   //
+   // This comment used to claim it was worth "a 5.2 s gap between cars in the Orchards becoming 7.7,
+   // tools/curb.mjs holds that number". It does not. Cut back to one lane on a copy of the tree and
+   // measured over the SAME 48 validated rails on seeds 413 and 42 - 364 m each, every sample checked
+   // to be on a road - the longest hole came out at a median of 7.4 s against 7.8 with the retry in,
+   // mean 8.83 against 8.23, 29 rails over 7 s against 30. That is the same number twice.
+   //
+   // What the old claim actually measured was ONE rail: curb.mjs's Orchards street reads 8.1 s with the
+   // retry and 6.3 s without, and the difference is the random stream being reshuffled by the extra
+   // valid() calls, not a mechanism - which is exactly how a single-rail measurement lies (AUDIT: "two
+   // fill runs that agree can agree on the same mistake"). The retry stays because placing a car in the
+   // lane that is free is right; it is not load-bearing, and nothing should be tuned against it.
    const first=r()<.42?0:1
    let a=null,ix=first,off=0,x=0,y=0,dx=0,dy=0
    for(const n of [0,1]){
@@ -250,6 +271,8 @@ export class Traffic{
   if(!kind&&r()<(p.deck?.w>=14?.76:.3)){const v=this.onDeck(p);if(v)return v}
   // (down on the coast - breakwater.js: on its road, there being no others)
   if(!kind&&p.x>X0-60&&p.x<X1+60&&p.y>Y0&&p.y<Y1+60&&r()<.75){const v=this.onCoast(p);if(v)return v}
+  // the road under the player first, when it is thin (onStreet declines when it is not)
+  if(!kind&&r()<.8){const v=this.onStreet(p);if(v)return v}
   for(let j=0;j<(kind&&g.inView?28:16);j++){
    // Where a police car is allowed to appear, which is not where it was being ASKED to appear.
    //
@@ -274,13 +297,18 @@ export class Traffic{
    const first=r()<.42?0:1
    let ix=first,off=lanes(0)[ix]
    if(across)y=nearest(y)-dx*off;else x=nearest(x)+dy*off
+   // the coast road and the valley road are single-lane-each-way curves, not the four-lane grid: the car
+   // goes to THEIR lane, and a.lane has to say so. Setting it to a grid offset the car is not in left
+   // bypass() and avoidSite() measuring this car against a lane 2.25 m from where it actually was.
+   const CURVE=2.7
+   let curved=false
    if(y>876&&y<5460&&Math.abs(x)<265){
     if(across)continue
-    x=northCoast.line(g.seed,y)+dy*2.7
+    x=northCoast.line(g.seed,y)+dy*CURVE;off=CURVE;ix=0;curved=true
    }
    if(!kind&&x>438&&x<2586&&Math.abs(y)<(x>864?274:133)){
     if(!across)continue
-    y=bend(g.seed,x)-dx*2.7
+    y=bend(g.seed,x)-dx*CURVE;off=CURVE;ix=0;curved=true
     dir=dx>0?1:3
    }
    const [fx,fy]=project(g.seed,x+dx*4,y+dy*4)
@@ -291,14 +319,83 @@ export class Traffic{
    const k=kind||streetModel(r(),this.zoneHere())
    const yaw=y>876&&y<5460&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
    let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:paintFor(k,autos[k]?.kind,r()),true)
-   if(!v){
-    // the other lane, same spot: the kerb lane is often taken by a parked car (see local() above)
+   if(!v&&!curved){
+    // the other lane, same spot: the kerb lane is often taken by a parked car (see local() above).
+    // Not on a curved road - it has only the one lane each way, and shifting across would put the car
+    // in the verge rather than in the other half of a carriageway that is not there.
     ix=1-first;const other=lanes(0)[ix]
     if(across)y+=dx*(off-other);else x+=dy*(other-off)
     off=other
     v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:paintFor(k,autos[k]?.kind,r()),true)
    }
    if(v){v.laneIx=ix;v.lane=off;return v}
+  }
+  return false
+ }
+ // THE STREET THE PLAYER IS ACTUALLY ON, which the spawner had no opinion about.
+ //
+ // spawn() fires its attempts at a random bearing around the player and snaps whatever it hits onto the
+ // nearest line of the 48 m grid. Over the 174-210 m ring that is five or six different streets, so the
+ // one you are driving along gets about a sixth of the draw and the rest populates roads you are not on.
+ // Measured over 48 validated rails on seeds 413 and 42 - an observer held in the kerb lane for 364 m,
+ // every sample checked to be on a road (AUDIT: a rail only measures traffic while it is still on a
+ // road) - the longest stretch with nothing within 15 m ran to a MEDIAN of 7.8 s, and 30 of the 48 rails
+ // had a hole of 7 s or more. Hilly rails and level ones were the same (7.4 s against 8.3 s), so this is
+ // not the new geography: the cars were there all along, on the next street over.
+ //
+ // So part of the draw goes to the road under the player, placed past the far edge of the fog (SPAWN_NEAR
+ // - Robert: "i never wanna see cars spawning out of thin air right in front of me") in the lane coming
+ // the other way, and given a destination past the player so it holds the street instead of turning off
+ // at the first junction. It declines when that street already has traffic on it, so it tops a thin road
+ // up rather than running a convoy down a busy one.
+ onStreet(p){
+  const g=this.g,r=this.r,seed=g.world.seed
+  if(p.deck||p.inside||!localRoad(g,p))return false
+  const [u,v]=logical(seed,p.x,p.y)
+  const across=Math.abs(v-nearest(v))<Math.abs(u-nearest(u))
+  const line=across?nearest(v):nearest(u), off=(across?v:u)-line
+  if(Math.abs(off)>7.5)return false                       // between two streets, not on one
+  // the lane coming the OTHER WAY: opposite the player's heading, falling back to the side of the line
+  // they are sitting on when they are not moving. s is that lane's direction along the street.
+  const s=-(Math.sign(across?Math.sin(p.a):Math.cos(p.a))||(off>0?-1:1))
+  const alongP=across?u:v
+  // IS ANYTHING ACTUALLY COMING? Not "are there cars near this street" - the first version of this counted
+  // every traffic car within 118 m whose offset from the centre line was under 8 m, and on an Orchards rail
+  // that was a median of five, so it declined 53 of 55 times while the street in front of the player had a
+  // 7.9 s hole in it. Cars parked up, cars behind, cars going the same way at the same speed: none of them
+  // is a car you MEET. What you meet is a car ahead of you coming the other way, so that is what is counted.
+  let coming=0,front=1e9
+  for(const b of g.cars){
+   if(b.who!=='traffic'||b.hp<=0||b.parked||b.deck||b.v<2)continue
+   const [bu,bv]=logical(seed,b.x,b.y)
+   if(Math.abs((across?bv:bu)-line)>8)continue
+   const d=((across?bu:bv)-alongP)*s                 // + = ahead of the player, in the oncoming lane's own sense
+   if(d>0&&d<165){coming++;front=Math.min(front,d)}   // 165 m is third.js FOG_FAR: as far as you can see
+  }
+  // Two in sight AND one of them close. Two both near the limit of sight is not a busy street, it is a hole
+  // about to open: a car born at SPAWN_NEAR takes seven seconds to reach you however eagerly it is drawn, so
+  // the replacement has to be sent while there is still something in front of you.
+  if(coming>=2&&front<110)return false
+  const med=median(seed,across?Math.floor(u/B):Math.round(line/B),across?Math.round(line/B):Math.floor(v/B),!across)?MEDIAN:0
+  for(let n=0;n<6;n++){
+   const ix=r()<.42?0:1, off2=lanes(med)[ix]
+   const rad=SPAWN_NEAR+9+r()*(SPAWN_FAR-SPAWN_NEAR-18)
+   const a0=alongP-s*rad                                  // ahead of the player, coming back toward them
+   const lat=line-s*off2
+   const [x,y]=project(seed,across?a0:lat,across?lat:a0)
+   const [fx,fy]=project(seed,across?a0+s*5:lat,across?lat:a0+s*5)
+   const d=Math.hypot(x-p.x,y-p.y)
+   if(d<SPAWN_NEAR||d>SPAWN_FAR)continue
+   if(g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88))continue
+   if(!['road','bridge'].includes(g.world.surface(x,y)))continue
+   const k=streetModel(r(),this.zoneHere())
+   const a=this.add(k,x,y,Math.atan2(fx-x,fy-y),9+r()*4,paintFor(k,autos[k]?.kind,r()),true)
+   if(!a)continue
+   a.laneIx=ix;a.lane=off2;a.throughLane=true
+   a.destination=project(seed,across?alongP+s*120:lat,across?lat:alongP+s*120)
+   a.destination={x:a.destination[0],y:a.destination[1]}
+   a.tripAttempt=a.attempts
+   return a
   }
   return false
  }
@@ -461,7 +558,13 @@ export class Traffic{
    if(!queue||a.heldNode!==a.node){a.heldNode=queue?a.node:null;a.heldSince=this.g.t}
    const blocked=st==='green'&&queue&&this.g.t-a.heldSince<10
    if(blocked||st==='red'||st==='amber'&&to>13){
-    speed=Math.min(speed,Math.max(0,(to-9.4)*1.3))
+    // THE STOP LINE ON A SLOPE. The ramp down to the line was written for level ground: a car
+    // descending into a junction has gravity (slope*9 m/s^2, game.js terrain) added to whatever the
+    // brakes are doing and arrives over the line. a.grade is the gradient under the car, measured one
+    // decision ago by motorists.js gradeSpeed - a metre behind where it is now, which is near enough
+    // for a brake point and costs nothing. A 20% descent starts the braking 1.7 times as early.
+    const fall=Math.max(0,-(a.grade||0))
+    speed=Math.min(speed,Math.max(0,(to-9.4)*1.3/(1+3.4*fall)))
     if(speed<.5)a.state='Waiting'
    }
   }
@@ -678,7 +781,10 @@ export class Traffic{
  decide(a){
   if(a.hp<=0)return
   if(a.stuck>(a.state==='Waiting'||a.state==='Yielding'||a.state==='Queued'?8:1.25)){
-   a.stuck=0;a.attempts++;a.reverse=.76+this.r()*.5;a.escape=this.r()<.5?-1:1
+   // Back further each time it has to try again. One second of reverse frees a car that has nosed into
+   // a kerb; it does not free one that has been shunted sideways into a wall on a slope, and the old
+   // fixed window simply ran the same failed second over and over.
+   a.stuck=0;a.attempts++;a.reverse=(.76+this.r()*.5)*(1+Math.min(1.2,a.attempts*.35));a.escape=this.r()<.5?-1:1
    if(a.who==='traffic')this.route(a);else a.role=roles[(a.id+a.attempts)%5]
   }
   if(a.reverse>0){a.state='Reversing';a.ctrl={turn:a.escape,gas:0,brake:1};return}
@@ -701,6 +807,9 @@ export class Traffic{
    streetGoal(this.g,a,goal)
    divert(this.g,a,goal)
    this.avoidSite(a,goal,others)
+   // the hill, last of the lot: everything above decides WHERE, this decides how fast the gradient
+   // there lets a driver take it (motorists.js gradeSpeed)
+   gradeSpeed(this.g,a,goal)
    const r=ambulance(this.g)
    if(r&&!a.deck&&Math.hypot(a.x-r.x,a.y-r.y)<15){
     goal.speed=Math.min(goal.speed,5)
@@ -709,6 +818,7 @@ export class Traffic{
     }
    }
   }
+  else gradeSpeed(this.g,a,goal,true)      // a cruiser gets the brow rule only, never the comfortable speed
   const angle=Math.atan2(goal.x-a.x,goal.y-a.y)-a.a,delta=Math.atan2(Math.sin(angle),Math.cos(angle))
   let speed=Math.min(goal.speed,Math.max(6,a.p.speed/(1+2.1*Math.abs(delta)))),turn=clamp(delta*1.8-a.omega*.21,-1,1)
   let obstructed=false
@@ -720,6 +830,9 @@ export class Traffic{
    speed=Math.min(speed,8);obstructed=true;a.state='Avoiding'
   }
   let s=Math.sin(a.a),c=Math.cos(a.a)
+  // (A term was tried in the following distance below that widened it by the gradient. Mutation said it was
+  //  worth ONE CENTIMETRE of clearance on a 28% street - the crawl window at the bottom of this method is
+  //  what actually keeps a queue apart on a hill - so it came out rather than stay in as comfort.)
   // (the crew on foot too: traffic slows for them; the police don't)
   for(let b of others){
    if(a===b||cop&&b.who==='player')continue
@@ -761,7 +874,17 @@ export class Traffic{
    else{a.ctrl={turn:0,gas:0,brake:1,lock:true,hand:true};return}
   }
   if(cop){a.ctrl=policeDrive(this.g,a,delta,goal,turn,speed,obstructed);return}
-  if(speed<.25&&a.forward<.35){a.ctrl={turn,gas:0,brake:1,lock:true};return}
+  // HOLDING STILL ON A HILL, which the proportional brake above cannot do.
+  //
+  // The brake command is (forward - target) * .24, so a car creeping at 0.7 m/s asks for 0.17 of the
+  // brake - and on a 41% street 0.17 of the brake is exactly what gravity along the slope (grade*9 m/s^2,
+  // game.js terrain) cancels. The car then creeps at a steady 0.7 m/s for ever: it never reaches the old
+  // .35 m/s window, so the full-brake hold never fired. Measured by driving each vehicle at a stop line
+  // down a constant grade: at 10% a sedan ran 1.2 m past the line and never stopped, at 20% 3.9 m, at 41%
+  // 10.2 m, and a Fuelcarrier 19.6 m - straight through a red light and into the junction. Widening the
+  // window to a crawl rather than a standstill stops all five vehicles 0.3-0.4 m SHORT of the line at
+  // every gradient to 41%. No handbrake needed: brake 1 was always enough force, it was never asked for.
+  if(speed<.25&&a.forward<2.2){a.ctrl={turn,gas:0,brake:1,lock:true};return}
   a.ctrl={turn,gas:clamp((speed-a.forward)*.47,0,1),brake:clamp((a.forward-speed)*.24,0,1),lock:true,hand:false}
  }
  step(h){
@@ -791,7 +914,19 @@ export class Traffic{
     const p=g.nearest(a),x=a.x-p.x,y=a.y-p.y
     return x*x+y*y>126**2&&x*a.vx+y*a.vy>0&&!g.inView?.(a.x,a.y,a.z)
    }
-   const keep=a=>a.who==='legend'?true:a.remove||departing(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):KEEP)&&a.wet<1.5
+   // A CAR THAT STOPPED AND STAYED STOPPED, wherever it is and whatever stopped it.
+   //
+   // The one thing the geography overhaul is not allowed to reintroduce is a permanent deadlock: "a car
+   // stuck forever on a slope is worse than a flat world". Nothing measured here can stall on a gradient -
+   // a Fuelcarrier holds 13.4 m/s up a 41% street at full throttle - but a shunt, a kerb, a wreck across
+   // a lane or an unlucky queue can still leave one standing, and on a hill it has gravity helping it stay
+   // there. STRAND is two full light cycles (roads.js light() is 10 s) plus the 8 s a queued car waits
+   // before it tries to reverse out, plus margin, so nothing that is merely WAITING is ever caught by it.
+   // Out of sight and well clear of every player, so a car never disappears while anyone is looking at it,
+   // and fill() puts another in its place on the same tick.
+   const stranded=a=>a.who==='traffic'&&!a.parked&&!a.home&&!a.mission&&a.hp>0&&(a.standing||0)>STRAND&&
+    !g.inView?.(a.x,a.y,a.z)&&distance(a,g.nearest(a))>52
+   const keep=a=>a.who==='legend'?true:a.remove||departing(a)||stranded(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):KEEP)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()
@@ -807,6 +942,10 @@ export class Traffic{
    }
    a.reverse-=h;a.think-=h
    if(a.v<1.85&&a.reverse<=0&&a.hp>0&&a.state!=='Waiting'&&a.state!=='Queued'&&!(a.stopUntil>g.t))a.stuck+=h;else a.stuck=Math.max(0,a.stuck-h*2)
+   // How long this car has been STANDING, whatever its reason - a red light, a queue, a kerb, a hill.
+   // a.stuck is reset by every recovery and excused for anything that is waiting on purpose, so it can
+   // never answer "has this car been still for half a minute", which is the question keep() asks below.
+   if(a.v<1.2&&a.hp>0&&!(a.stopUntil>g.t))a.standing=(a.standing||0)+h;else a.standing=0
    if(a.think<=0){
     this.decide(a)
     const p=g.nearest(a)

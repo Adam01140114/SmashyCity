@@ -17,6 +17,12 @@ import {WATER,BANK,POSTS,BARGE,BERTH} from '../city/canal.js'
 // boundary silently replaced every fence in the orchards and the old town; taking 'bollard' here would
 // have replaced every one in Port Luma, because canalModel sits in the same dispatch chain. Third time
 // tonight, so it is a check now and not a thing to remember.
+// (A NAME IS ONLY TAKEN WHEN SOMETHING ELSE DRAWS IT. This used to grep the other files for the bare
+// string, and that goes wrong as soon as a file simply NAMES a type without drawing it: civic.js keeps a
+// NOWORKS set of the things that need no groundworks, 'mooring' is in it because a mooring post has none,
+// and this check called that a stolen name and failed. What matters is the dispatch chain - two model
+// functions answering to one name - so what is looked for in the other files is the test a model function
+// makes, o.type==='x', and not a mention.)
 {
  const src=await readFile(new URL('../city/canal.js',import.meta.url),'utf8')
  const mine=[...src.matchAll(/o\.type===?'([a-z]+)'|type:'([a-z]+)'/g)].map(m=>m[1]||m[2])
@@ -27,7 +33,7 @@ import {WATER,BANK,POSTS,BARGE,BERTH} from '../city/canal.js'
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of new Set(mine)){
    if(f==='third.js'||f==='models.js'||f==='catalogue.js')continue
-   assert(!new RegExp("'"+t+"'").test(other),"canal.js draws '"+t+"' and so does "+f+", which means one quietly replaces the other")
+   assert(!new RegExp("o\\.type===?'"+t+"'").test(other),"canal.js draws '"+t+"' and so does "+f+", which means one quietly replaces the other")
   }
  }
 }

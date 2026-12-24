@@ -227,12 +227,19 @@ export function move(a,cmd,ground,h=step){
  a.slip=flat?clamp((a.drift-1.3)/3.6,0,1)*clamp(a.v/8,0,1):0
  const sw=(H.sway||1)*(driver?rubber.travel:1)
  a.forward=f
+ // WEIGHT ON A HILL, on top of the weight under acceleration. Standing on a grade the car's own weight
+ // sits on the downhill springs: nose up on a climb, nose down on a descent. `tgrade` is the smoothed
+ // grade under the wheels (crestLift keeps it), so this is the hill and never a bump. It is a degree or
+ // so at 10% - small on purpose, because the car is ALREADY tilted with the road by tpitch and this is
+ // only the suspension's share of it - and feel.js drivingSound reads the same angle, so the engine
+ // sounds like it is working on the way up without a line anywhere that knows about hills.
+ const sag=flat?clamp((a.tgrade||0)*.18*sw,-.05,.05):0
  if(driver){
   const load=flat?clamp(-a.omega*f*.0026*sw,-.16,.16)*(1-.27*a.slideMix):0
-  body(a,load,flat?clamp(acc*.0048*sw,-.115,.09):0,tune.hz/Math.sqrt(sw),h)
+  body(a,load,sag+(flat?clamp(acc*.0048*sw,-.115,.09):0),tune.hz/Math.sqrt(sw),h)
  }else{
  a.lean=smooth(a.lean,clamp(-a.omega*f*.0026*sw,-.15*sw,.15*sw),h*7/sw)
- a.pitch=smooth(a.pitch,clamp(acc*.0048*sw,-.12*sw,.09*sw),h*8/sw)
+ a.pitch=smooth(a.pitch,sag+clamp(acc*.0048*sw,-.12*sw,.09*sw),h*8/sw)
  }
  // IN THE AIR you had no steering at all: the grip block above only runs when the wheels are down, so
  // a car that got flung kept whatever spin it left with and you watched it land however it liked.
@@ -435,4 +442,88 @@ export function rampOff(a){
  if(Math.abs(dx)>hw&&Math.sign(dx)*a.vx>0||Math.abs(dy)>hl&&Math.sign(dy)*a.vy>0)return true
  if(Math.abs(dx)>hw+a.ext+a.r||Math.abs(dy)>hl+a.ext+a.r)a.ramped=null
  return false
+}
+
+// ---------------------------------------------------------------- the ground under the wheels
+// WHAT THE CAR RIDES ON. Three things decide whether the geography is FELT rather than merely seen,
+// and all three used to be worked out from ONE terrain sample taken under the middle of the car:
+//
+//   the way it sits      pitch and roll on the slope (third.js draws it, cockpit.js looks through it)
+//   gravity              downhill it gathers speed, uphill it loses it, across a camber it drifts
+//   leaving the ground   a crest taken fast enough that gravity cannot hold the wheels on it
+//
+// One sample under the middle is the wrong place to take any of them. The ground is drawn and driven
+// on as 4 m triangles (terrain.js ground(): each cell split corner to corner), so its HEIGHT is
+// continuous but its SLOPE steps at every triangle edge - seven and a half of them a second at 30 m/s.
+// A real car cannot feel that step: it stands on two axles about 2.8 m apart and a track about 1.7 m
+// wide, and that span averages the facets out before the body ever hears about them. Four samples
+// under the WHEELS cost exactly what slope() cost (it is four samples of its own) and they are the
+// difference between a road with hills on it and a road paved with facets.
+//
+// GEOGRAPHY.md's rule - elevation is not roughness - is enforced right here. Every one of these three
+// reads a span, not a point, so making the world hillier adds elevation to all three and roughness to
+// none of them.
+export const GROUND_PULL=9   // gravity along the surface, ACROSS the car: the camber drift. Unchanged.
+export const CLIMB_PULL=14   // ...and ALONG it. A hill you can see has to be a hill you feel in the
+                             // throttle, and this is the component that costs nothing to steer
+                             // against - so it is the one that grew. The cross component is what you
+                             // fight at the wheel, and a road you have to fight is the one thing
+                             // ordinary driving must never become.
+export const SEPARATE=18     // the fall rate move() integrates: what a crest has to beat to throw you
+export const CHORD=6         // metres of travel the grade is smoothed over before curvature is read
+
+// Where the wheels are and what the ground does under them. `gnd` is the height field and `G` the
+// height under the middle, which the caller has already sampled. A body with no `p` (a walker) gets
+// the 1.5 m span slope() used to use, so nothing about it changes.
+//
+//   pitch, roll   the contact plane, in radians, in the same sense game.js has always used
+//   grade, cross  its gradient along the car and across it
+//   lift          how far the axles sit ABOVE the point under the middle. Positive in a dip, zero
+//                 over a crest. This is what a crowned, rutted, rolling road gives the suspension to
+//                 breathe on, and dynamics.js ride() is the only thing that reads it.
+export function axlePose(a,gnd,G){
+ const s=Math.sin(a.a),c=Math.cos(a.a)
+ const half=a.p?Math.max(.9,a.p.l*.31):.75,wide=a.p?Math.max(.55,a.p.w*.37):.75
+ const gf=gnd(a.x+s*half,a.y+c*half),gb=gnd(a.x-s*half,a.y-c*half)
+ const gr=gnd(a.x+c*wide,a.y-s*wide),gl=gnd(a.x-c*wide,a.y+s*wide)
+ const grade=(gf-gb)/(2*half),cross=(gr-gl)/(2*wide)
+ return {pitch:Math.atan(grade),roll:Math.atan(cross),grade,cross,
+  lift:Math.max(0,Math.max((gf+gb)*.5,(gr+gl)*.5)-G)}
+}
+// Gravity along the surface, resolved in the car's own frame so the two components can differ.
+// Identical to the old `vx -= sx*9*h` when both constants are 9.
+export function slopePush(a,grade,cross,h){
+ const s=Math.sin(a.a),c=Math.cos(a.a)
+ const along=-CLIMB_PULL*grade*h,side=-GROUND_PULL*cross*h
+ a.vx+=along*s+side*c
+ a.vy+=along*c-side*s
+}
+// LEAVING THE GROUND. A car stops following the ground when the ground curves away from under it
+// faster than gravity can pull it down - v squared over the radius of the crest, against gravity - and
+// when it goes it keeps the vertical speed it already had, v times the grade, and arcs.
+//
+// The rule this replaces asked whether the ground's RATE of climb had dropped by more than 1 m/s since
+// the previous frame, which is the speed times the STEP IN SLOPE at a triangle edge: a quantity the
+// terrain does not have and the facets do. Measured over 34 straight roads at 30 m/s it threw the car
+// off the ground 4.3 times per kilometre, every one of them at a facet edge - while a genuine 150 m
+// hill crest, the shape this whole update is built out of, needed a radius under 8 m before the rule
+// noticed it. Wrong in both directions at once: it flew the car off the flat and drove it through the
+// hills. And it left the ground with the SIZE of that step as its upward speed, so a crest punched the
+// car into the air instead of letting it fly off the top.
+//
+// `grade` is the axle grade from axlePose, already averaged across the wheelbase; this filters it
+// again over CHORD metres of travel and reads the curvature off the lag, which for a steady crest is
+// exactly 1/R and for a single facet edge is almost nothing. Returns the vertical speed to leave with,
+// or null to stay on the ground. The filter re-seeds itself after a quarter of a second off the
+// ground rule (a teleport, a deck, a spell indoors), so no caller has to remember to clear it.
+export function crestLift(a,grade,v,h){
+ const ds=v*h
+ if(!(ds>1e-4)){a.tgrade=grade;a.tgradeAt=a.age;return null}
+ if(a.tgrade===undefined||a.age-(a.tgradeAt??-9)>.25)a.tgrade=grade
+ a.tgradeAt=a.age
+ const prev=a.tgrade
+ a.tgrade=prev+(grade-prev)*Math.min(1,ds/CHORD)
+ const curve=(a.tgrade-prev)/ds                       // 1/R: negative over a crest
+ if(v<7||curve>=0||v*v*-curve<SEPARATE)return null
+ return Math.max(0,Math.min(v*a.tgrade,v*.6))
 }

@@ -19,7 +19,7 @@ import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
 import {streetStep} from './streets.js'
-import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance,PROP_VEHICLES,rampRide,rampOff} from './physics.js'
+import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance,PROP_VEHICLES,rampRide,rampOff,axlePose,slopePush,crestLift} from './physics.js'
 import {World,B} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate,roadblock} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
@@ -266,7 +266,9 @@ export class Getaway{
   //  a body that way clears its gx; a steep drop under a deck or off a cliff is real, and followed)
   const sd=this.world.seed,G=groundAt(sd,a.x,a.y),fresh=a.gx===undefined,dG=fresh?0:G-(a.gh??G),jump=fresh?0:Math.hypot(a.x-a.gx,a.y-a.gy);a.gh=G;a.gx=a.x;a.gy=a.y
   if(fresh||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
-  if(a.inside){a.z-=dG;a.gv=0;a.tpitch=a.troll=0;return}
+  // (a floor and a bridge deck are flat BY DECISION - GEOGRAPHY.md - so neither gives the suspension
+  //  anything to breathe on, and the terrain's last reading must not go on doing it from under them)
+  if(a.inside){a.z-=dG;a.gv=0;a.tpitch=a.troll=0;a.axleLift=0;a.tgrade=0;return}
   // The floor was queried before the move. Catch a tyre crossing the
   // lip this step before the grade detector sees the trench beneath it.
   if(!a.deck&&a.z<=.02&&atLip(a.x,a.y)){
@@ -277,7 +279,10 @@ export class Getaway{
   // (on a deck - roads.js: it sits on the deck's slope, rolls down it; the ground passing under changes z)
   if(a.deck&&a.z-a.floor<.3){
    const d=a.deck,k=(d.a1-d.a0)/(d.ax==='x'?d.w:d.l),sx=d.ax==='x'?k:0,sy=d.ax==='x'?0:k
-   a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s);a.z=Math.max(0,a.z-dG)
+   a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s);a.z=Math.max(0,a.z-dG);a.axleLift=0
+   // the deck's own grade, so the car sags on its springs climbing a bridge too - and not on the grade
+   // of the hill it drove on from. crestLift re-seeds from the terrain on the far side by itself.
+   a.tgrade=sx*s+sy*c
    if(d.hill)a.z=a.x<=d.start||a.x>=d.end?0:Math.max(0,deckAt(d,a.x,a.y)-G)
    // Sample a new grade on leaving the deck. The ground below it
    // is not the grade the tyres were following.
@@ -285,13 +290,16 @@ export class Getaway{
    if(!walker){a.vx-=sx*9*h;a.vy-=sy*9*h}
    return
   }
-  const [sx,sy]=slopeAt(sd,a.x,a.y)
-  a.tpitch=Math.atan(sx*s+sy*c);a.troll=Math.atan(sx*c-sy*s)
+  // The pose, the gravity and the launch all read the ground under the WHEELS now, not one sample
+  // under the middle - physics.js axlePose/slopePush/crestLift, which is where the reasoning lives.
+  const pose=axlePose(a,(x,y)=>groundAt(sd,x,y),G)
+  a.tpitch=pose.pitch;a.troll=pose.roll;a.axleLift=pose.lift
   if(a.z>.02||a.vz>.01){a.z=Math.max(0,a.z-dG);a.gv=0;return}
   if(walker)return
-  const gv=dG/h,pg=a.gv??gv;a.gv=gv
-  if(pg-gv>1&&a.v>9){a.vz=Math.min(pg-gv,a.v*.6);a.z=.03;a.air=0;return}
-  a.vx-=sx*9*h;a.vy-=sy*9*h
+  a.gv=dG/h
+  const lift=crestLift(a,pose.grade,a.v,h)
+  if(lift!==null){a.vz=lift;a.z=.03;a.air=0;return}
+  slopePush(a,pose.grade,pose.cross,h)
  }
  award(points,label){
   if(['Clean landing','Close pass','Drift'].includes(label)){

@@ -1,5 +1,7 @@
 import {remains} from './aftermath.js'
 import {steeringBias} from './physics.js'
+import {mix} from './region.js'
+import {shrubPalette} from './models-planting.js'
 // Run-local damage. Only lightweight scenery can propagate an impact.
 const fragile=new Set(['fence','crate','glass','stall','hay','cone','barrel','bin','woodpile','sign','banner'])
 const facades=new Set(['shop','diner','office'])
@@ -52,6 +54,12 @@ function firstHit(g,f,travel){
  return target
 }
 export function wreck(g,a,o,n){
+ // A PLANT COMES APART INTO ITS OWN FOLIAGE, wherever it stands. This is at the top of wreck()
+ // rather than down in the branch that handles bushes because every kind of plant takes a different
+ // way out of this function - a hedge is not `fragile`, so it returns three lines below - and the
+ // rule is the same for all of them. The road divider you can drive through (happenings.js
+ // brushThrough) calls exactly this, which is the point: one burst, one look, two ways to earn it.
+ if(leafy.has(o.type))leafBurst(g,o,a.vx,a.vy,Math.hypot(a.vx,a.vy))
  const front=facades.has(o.type)
  if(front){
   if(o.wreck||n.speed*Math.sqrt(a.p.mass)<15||a.z>2)return
@@ -79,6 +87,135 @@ export function wreck(g,a,o,n){
  }
  else if(g.mine(a))smashScore(g,o)
 }
+// ---------------------------------------------------------------------------------------------
+// DRIVING THROUGH A BUSH, AND THE BUSH GOING EVERYWHERE
+//
+// Robert: "the green nature road dividers should be bushes that you can drive through and it would
+// have a cool visual effect as you drive through it showing that the bush went everywhere after
+// being collided".
+//
+// WHY THE BUSH IS STILL STANDING AFTERWARDS, which is the one decision here worth arguing about.
+// A bush is BAKED INTO ITS CHUNK'S MESH (AUDIT.md, "What a chunk mesh can and cannot do"): what a
+// static thing looks like may depend on WHERE it is, never on WHEN, because the mesh is built once
+// and kept. So a bush in that mesh cannot be flattened and cannot regrow. The alternative is to draw
+// the divider's plants per frame instead of baking them, and the reason that is not what happened is
+// a number: on seed 413 there are 45 divider bushes within the 125 m the street painter reaches, 81
+// at the worst spot, and the shrub is 13 boxes - 585 boxes a frame typically, over a thousand at
+// worst, out of the 4,100 the whole of street life is allowed, paid every frame forever so that the
+// one you actually hit can lie down.
+//
+// So the burst is purely ADDITIVE. The bush shrugs the hit off and keeps standing, and 26 pieces of
+// it go flying - which has a second virtue that matters more than the honesty of a flattened bush:
+// it is REPEATABLE. Come back down the same divider and you can do it again, which is the whole
+// point of something a player aims at.
+//
+// WHAT IT MUST NOT LOOK LIKE is the dust plume, which was once a seven-metre cube of one colour in
+// front of the car. So: no particle is bigger than a hand's breadth except three clumps of bush, and
+// the colours are not a colour of mine at all - leafBurst asks the shrub model for the palette THAT
+// BUSH is drawn in (models-planting.js shrubPalette), so the leaves in the air are the greens, the
+// bloom and the twig brown of the thing they came off.
+//
+// WHAT IT MUST NOT FEEL LIKE is a collision, and that is settled in city/curb.js, not here: a
+// divider bed does not block, so no code path in game.js ever resolves a contact against it. There
+// is no speed loss, no push-out, no yaw, no camera shake, because there is no collision at all.
+//
+// NOTHING IS STEPPED. Each piece is a closed form of its own age, so this costs nothing per frame
+// beyond the boxes, nothing can drift, and it does not matter that the painter runs once per chunk.
+const leafy=new Set(['shrub','hedgewreck','tumbleweed'])
+export const LEAF_BURSTS=9        // at most this many bushes in the air at once: 9 x 30 = 270 boxes
+export const LEAF_PIECES=30       // what one bush comes apart into
+export const LEAF_LIFE=2.4        // seconds from the hit to the last piece gone
+export const LEAF_G=17            // gravity on a piece: heavier than real, so leaves fall rather than float
+const LEAF_FADE=.42               // the last of its life, spent shrinking to nothing where it lies
+// How long before the same bush can be burst again. Short enough that a second pass down the divider
+// is a second burst, long enough that one car's nose and tail are one event rather than two.
+export const LEAF_AGAIN=.55
+// the drag on a piece, by what it is: a leaf stops in a metre, a branch carries, a clump of bush flies
+const DRAG={leaf:2.9,twig:1.9,clump:1.2,bloom:3.2}
+// Everything about the SHAPE of a burst is hashed off the bush's own position, so one bush always
+// comes apart into the same leaves - a before/after on it is honest, and two bushes on one divider
+// come apart differently. Only the THROW comes from the car, which is what varies in play.
+export function leafBurst(g,o,vx,vy,speed){
+ const list=g.leaves??=[]
+ while(list.length&&g.t-list[0].t0>LEAF_LIFE)list.shift()
+ if(list.length>=LEAF_BURSTS)list.shift()
+ const pal=shrubPalette(o.x,o.y),w=o.w||1.3,l=o.l||1.1,h=o.h||1.1
+ const v=Math.hypot(vx,vy)||1
+ const ux=vx/v,uy=vy/v
+ const drive=Math.min(13,2.4+speed*.62)          // how hard it is thrown, from how fast you came
+ // A BUSH'S WORTH OF LEAVES COMES OFF A BUSH. The same burst off the half-metre bed of flowers
+ // between the bushes would be more foliage than the bed contains, so the count comes down with the
+ // volume - never below ten, which is the fewest that still reads as bursting rather than as losing
+ // a few leaves.
+ const scale=Math.min(1,(w*l*h)/1.573)
+ const count=Math.max(10,Math.round(LEAF_PIECES*(.35+.65*scale)))
+ const sz=.62+.38*scale                          // and the pieces themselves come down with it
+ const pieces=[]
+ for(let k=0;k<count;k++){
+  const n=mix(pal.n^0x1eaf,k,k*7+1)
+  // the mix of a burst, as fractions rather than counts, so a smaller plant still throws some of
+  // each: eighteen leaves, six twigs, four clumps of bush and two flower heads out of thirty
+  const f=k/count
+  const kind=f<.6?'leaf':f<.8?'twig':f<.933?'clump':'bloom'
+  const ang=((n>>>3)%628)/100, co=Math.cos(ang), si=Math.sin(ang)
+  const reach=.3+((n>>>13)%7)/9                  // how far out of the bush this piece started
+  let pw,pl,ph,col
+  // THE SIZES ARE WHAT THE FIRST VERSION GOT WRONG, in the direction nobody expects. Leaves of 13 to
+  // 26 cm are the right size for leaves and they photographed as CONFETTI: at the distance a divider
+  // is seen from, past a car that is 2.1 m wide, a hand-sized fleck is three pixels. A quarter of a
+  // bush is 0.46 m, and a bush coming apart into quarters is what "the bush went everywhere" looks
+  // like from a car. The ceiling on this is tools/bushburst.mjs: nothing here may be a slab or have
+  // any bulk to it, because that is the road the dust plume went down.
+  if(kind==='leaf'){const s=.17+((n>>>5)%9)*.019;pw=s;pl=s*.82;ph=.05;col=pal.greens[k&3]}
+  else if(kind==='twig'){const s=.34+((n>>>5)%7)*.05;pw=s;pl=.06;ph=.055;col=pal.twig}
+  else if(kind==='clump'){const s=.3+((n>>>5)%5)*.04;pw=s;pl=s*.9;ph=s*.8;col=pal.greens[(n>>>9)%4]}
+  else{pw=pl=ph=.17;col=pal.bloom}
+  pieces.push({
+   ox:co*w*.36*reach, oy:si*l*.36*reach, oz:h*(.2+((n>>>17)%8)/10),
+   vx:ux*drive*(.55+((n>>>19)%9)/11)+co*(1.2+((n>>>21)%7)*.45),
+   vy:uy*drive*(.55+((n>>>19)%9)/11)+si*(1.2+((n>>>21)%7)*.45),
+   vz:(kind==='clump'?2:3.4)+((n>>>25)%9)*.46,
+   dg:DRAG[kind], w:pw*sz, l:pl*sz, h:ph*sz, col,
+   sp:(n&1?1:-1)*(3+((n>>>11)%9)*.9),            // how fast it tumbles, and which way
+   ph:((n>>>7)%628)/100,                         // and where in the tumble it started
+   fl:kind==='leaf'||kind==='bloom'               // a flake flips over; a twig and a clump just turn
+  })
+ }
+ // `own` is which chunk draws it, and it is the item's owner rather than the square the burst's
+ // coordinates fall in. THE TWO ARE NOT THE SAME THING: where the street lattice bends a road
+ // (city/alignment.js project) a divider bed sits up to a couple of metres OUTSIDE its own chunk's
+ // nominal 48 m square, and on the first version of this, every burst on every aligned chunk - which
+ // is most of the city - was drawn by nobody at all. The item knows who owns it; ask it.
+ list.push({x:o.x,y:o.y,z:g.world.base(o),t0:g.t,own:o.owner??null,pieces})
+}
+// WHERE ONE PIECE IS, AND WHAT SHAPE IT IS IN, at age u. Called by the painter (happenings.js) and by
+// tools/bushburst.mjs, so the check measures the same flight the game draws rather than its own idea
+// of one. Returns null once the piece is gone.
+// Horizontal: exponential drag, so it goes out hard and settles rather than sliding for ever.
+// Vertical: ballistic to the ground, then two quick hops that die away - it lands, it does not float.
+export function leafAt(b,p,u){
+ if(u<0||u>LEAF_LIFE)return null
+ const s=(1-Math.exp(-p.dg*u))/p.dg
+ const x=b.x+p.ox+p.vx*s, y=b.y+p.oy+p.vy*s
+ const rest=b.z+p.h*.3                            // lying on the ground, not sunk into it
+ const top=p.oz+p.vz*u-.5*LEAF_G*u*u              // height above rest while it is still in the air
+ const land=(p.vz+Math.sqrt(p.vz*p.vz+2*LEAF_G*p.oz))/LEAF_G
+ let z=rest,air=1
+ if(u<land)z=rest+top
+ else{
+  const d=u-land, hit=p.vz-LEAF_G*land             // how fast it was coming down (negative)
+  z=rest+Math.abs(Math.sin(d*9))*Math.abs(hit)*.085*Math.exp(-d*4.4)
+  air=Math.max(0,1-d*2.6)                          // the tumble stops: a leaf on the ground lies flat
+ }
+ // the last of its life it shrinks away where it lies, so nothing ever pops out of existence
+ const fade=u>LEAF_LIFE-LEAF_FADE?Math.max(0,(LEAF_LIFE-u)/LEAF_FADE):1
+ const turn=p.ph+p.sp*Math.min(u,land+.4)
+ // The tumble, cubey: a flake rotating about a horizontal axis is thin side-on and tall edge-on, so
+ // its silhouette changes without needing a rotation the painter does not have (it yaws only).
+ const flip=p.fl?Math.abs(Math.sin(turn))*air:0
+ const sw=p.w*(1-.62*flip)*fade, sl=p.l*fade, sh=(p.h+(p.fl?p.w*.66*flip:0))*fade
+ return {x,y,z,w:Math.max(.02,sw),l:Math.max(.02,sl),h:Math.max(.02,sh),yaw:turn*.7,col:p.col}
+}
 export function pileup(g,a,b,speed){
  if(speed<8)return
  const direct=g.mine(a)||g.mine(b)
@@ -103,6 +240,8 @@ export function debrisStep(g){
   for(const v of g.cars)if(v.who==='traffic'&&v.hp<=0&&!v.deck&&!v.shot&&!g.mine(v)&&nearby(v))v.remove=true
  }
  while(g.scrap.length&&g.scrap[0].until<=g.t)g.scrap.shift()
+ // the bushes that have been driven through (leafBurst): nothing to step, only to let go of
+ while(g.leaves?.length&&g.t-g.leaves[0].t0>LEAF_LIFE)g.leaves.shift()
  for(let i=g.debrisHits.length-1;i>=0;i--){
   const f=g.debrisHits[i],dt=Math.min(f.until,g.t)-f.t,travel=f.speed*dt
   const b=firstHit(g,f,travel)

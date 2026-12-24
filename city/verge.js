@@ -4,6 +4,9 @@ import {mix} from './region.js'
 import {project} from './alignment.js'
 import {standing,snowAt} from './alpine.js'
 import {SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS} from './world.js'
+// whether this chunk's streets carry a kerb - asked of the file that builds it, so there is one
+// answer to that question in the project rather than two (city/curb.js kerbed)
+import {kerbed} from './curb.js'
 const B=48
 
 // The side of a country road.
@@ -33,17 +36,29 @@ export const VIEW=13
 // Whether the chunk at (i, j) is one of the spots a lay-by goes: it has the view, and it is every
 // other chunk of however far the view runs back down the road. Pure, and taking the chunk rather than
 // a block, so a chunk can ask the same question about its neighbours.
+// (BACK is how far down the road this walk is willing to look, and it is a cost limit: every step
+//  is a vista(), which is seven ground samples. The parity below is what thins a row of viewpoints
+//  to every other chunk, and while the walk finds the start of the run it does that exactly - `back`
+//  is j minus the run's first chunk, so it alternates with j. STOPPING AT THE LIMIT MAKES IT STOP
+//  ALTERNATING: every chunk of a run longer than BACK reports the same number, so every chunk of it
+//  is "even" and takes a lay-by, which is a row of them 48 m apart - a car park, which is exactly
+//  what tools/verge.mjs calls it. It only showed once the land started rolling far enough for a view
+//  to run twelve chunks (seed 9001, column 6, j 27 to 34: eight chunks in a row all wanting one).
+//  Past the limit the run's start is not known, so the parity falls back to the chunk's own, which
+//  alternates by construction however long the run is. The two rules meet safely: the chunk below a
+//  capped one reports BACK-1, which is odd, so it never takes one either way.)
+const BACK=12
 export function wants(seed,i,j,groundAt){
  const spot=(a,b)=>project(seed,a*B+EDGE+5.2,b*B+24)
  const [vx,vy]=spot(i,j)
  if(vista(seed,vx,vy,groundAt)<VIEW)return false
  let back=0
- while(back<12){
+ while(back<BACK){
   const [px,py]=spot(i,j-back-1)
   if(vista(seed,px,py,groundAt)<VIEW)break
   back++
  }
- return back%2===0
+ return back<BACK?back%2===0:((j%2)+2)%2===0
 }
 export function vista(seed,x,y,groundAt){
  const h=groundAt(seed,x,y)
@@ -62,7 +77,14 @@ const at=(seed,b,u,v)=>project(seed,b.x+u,b.y+v)
 // the *other* item's half width, the way city/curb.js does for parked cars - which is fine for a bin
 // and wrong for a six-metre fence section, because the section can clear the other item's centre by a
 // metre and still have three metres of itself inside a barn. One did. Both sizes go in now.
-const clear=(b,x,y,w,l,pad=0)=>!b.items.some(o=>!o.gone&&
+// ...and the KERB is not something to make room for. city/curb.js now lays a kerb, a gutter channel
+// and a retaining wall down the roadside as long thin items flagged `pave`, and this test is
+// axis-aligned: a 17 m run beside a road refuses everything in a band as wide as the run is long.
+// The zone sign is 5.4 m across and stands 3.4 m behind the kerb line - it does not touch the kerb
+// by 40 cm, and the half-widths plus this pad refused it anyway, so 13 of 14 district signs in a
+// 361-chunk sweep stopped being placed. They are flat strips at known lines that nothing on the
+// verge stands in; skipping them puts every one of those props back.
+const clear=(b,x,y,w,l,pad=0)=>!b.items.some(o=>!o.gone&&!o.pave&&
  Math.abs(x-o.x)<(w+o.w)/2+pad&&Math.abs(y-o.y)<(l+o.l)/2+pad)
 
 export const roadside=b=>!!b.rural&&!b.lake&&!b.landmark&&!b.over&&!b.secret&&!b.hw&&!b.hw2&&!b.bw&&
@@ -123,13 +145,29 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // Somewhere to pull over where the road has earned it: a wall to lean on, a bench, and one of the
  // coin telescopes from the headlands. The point of a view is that somebody built a place to look at
  // it from - an empty verge over a drop is just a verge.
- {
-  let vx,vy,room=false
+ // A LAY-BY IS WHERE YOU PULL OFF A COUNTRY ROAD, AND A KERBED STREET HAS NOWHERE TO PULL OFF.
+ //
+ // `b.rural` reads like "country" and is not: world.js sets it for The Heights, the Orchards, the
+ // Pine forest and the Dry lake as well as for the themed biomes - and those four have a city street
+ // grid with a kerb, a gutter and two car widths of pavement down every edge (city/curb.js). The
+ // lay-by stands 11.8 m out from the chunk edge, which on such a street is the planted verge, and it
+ // is 2.2 m wide, so it lapped over the back of the footway: tools/footway.mjs found a 9.4 m stone
+ // wall and a coin telescope standing on the pavement of a Heights street. Nothing else this file
+ // puts down is in that position - a pole, a sign or a post box ON a pavement is street furniture
+ // and belongs there - but a lay-by is a piece of road, and a piece of road across the footway is
+ // not furniture, it is an obstruction.
+ //
+ // The test is `kerbed()`, imported from the file that BUILDS the kerb, so there is one answer to
+ // "does this street have a kerb" rather than two that can drift apart. On seed 413 it takes the
+ // lay-bys off the 118 Heights chunks, the 96 Pine forest, the 10 Orchards and the 9 Dry lake, and
+ // leaves every one in the open country the feature was written for.
+ if(!kerbed(b)){
+  let vx,vy,room=false,spot=24
   // the lay-by is 9 m long, so with both sizes measured honestly it often does not fit at the middle
   // of the chunk; it tries either side of that before giving up
   for(const along of [24,17,31]){
    ;[vx,vy]=at(seed,b,EDGE+5.2,along)
-   if(clear(b,vx,vy,2.2,9.4,1.1)){room=true;break}
+   if(clear(b,vx,vy,2.2,9.4,1.1)){room=true;spot=along;break}
   }
   // A ridge runs both ways. Thinning only along the road left three lay-bys 48 m apart across three
   // neighbouring columns of the same escarpment, which is the same car park turned sideways: the
@@ -138,8 +176,14 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    b.items.push({type:'vista',snow:snowy,owner:b.id,id:b.id+'/v'+b.items.length,x:vx,y:vy,w:2.2,l:9.4,h:.95,
     g:groundAt(seed,vx,vy),block:true,mat:'stone'})
    let scope=null
-   for(const along of [19.5,28.5,16]){
-    const [tx,ty]=at(seed,b,EDGE+3.6,along)
+   // THE TELESCOPE STANDS BESIDE THE LAY-BY IT BELONGS TO. These three offsets used to be absolute
+   // positions along the chunk - 19.5, 28.5, 16 - while the lay-by itself had moved to 17 or 31 to
+   // find room. A lay-by at 31 with its telescope at 19.5 is 11.5 m away, which is across the next
+   // two parking bays and out of sight of the view it is pointed at; tools/verge.mjs measures the
+   // gap at 9 m and found ten of them in three worlds. Offsets from the lay-by's OWN position
+   // cannot come apart from it however far it had to move.
+   for(const d of [-4.5,4.5,-8]){
+    const [tx,ty]=at(seed,b,EDGE+3.6,Math.min(44,Math.max(4,spot+d)))
     if(clear(b,tx,ty,.8,.8,.6)){scope=[tx,ty];break}
    }
    if(scope)b.items.push({type:'viewer',owner:b.id,id:b.id+'/t'+b.items.length,x:scope[0],y:scope[1],w:.8,l:.8,h:1.7,

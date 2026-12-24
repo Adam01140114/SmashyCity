@@ -13,15 +13,24 @@
 // drivable becomes drivable by adding one entry.
 //
 // MUTATION TESTED, one at a time:
-//   PROP_VEHICLES={}                               -> part 2 fails (nothing at the base is enterable)
-//   parkTick leaves the prop in place              -> part 3 fails (two tanks in one spot)
-//   HANDLING.tank removed                          -> part 4 fails (it handles like a car)
-//   mainGun's reload not set                       -> part 5 fails (one press empties the magazine)
-//   chaos.js tank list back to every model==='tank' -> part 6 fails (a parked tank shells you; your own shells you)
+//   PROP_VEHICLES={}                               -> part 3 fails (nothing at the base is enterable)
+//   parkTick leaves the prop in place              -> part 4 fails (two tanks in one spot)
+//   HANDLING.tank removed                          -> part 5 fails (it handles like a car)
+//   mainGun's reload not set                       -> part 6 fails (one press empties the magazine)
+//   chaos.js tank list back to every model==='tank' -> part 7 fails (a parked tank shells you; your own shells you)
+// and, re-measured on an rsync'd copy of the tree after parts 2 and 3 were re-aimed (AUDIT.md "mutate a copy,
+// never the tree" - the control passed on the copy first, finding the Army base tank at 1234,-1321):
+//   'military' dropped from READY in world.js      -> part 2 red: "no military region in the ring of 12 regions
+//                                                     round the start ... The ring holds: candy, city, desert,
+//                                                     medieval, snow, volcano, windmill"
+//   parkTick blind to prop vehicles (prop=undefined) -> part 3 red: "parkTick parked 0 tanks, none of them this
+//                                                     prop's"
+//   the old fixed sweep box (i -30..30, j -14..60)  -> finds no tank on seed 413 at all, which is how this
+//                                                     check came to say the tank had been lost; see part 3
 import assert from 'node:assert/strict'
 const h={get:(t,k)=>k in t?t[k]:(t[k]=new Proxy(function(){return new Proxy({},h)},h)),construct:()=>new Proxy({},h),apply:()=>new Proxy({},h)}
 globalThis.window={THREE:new Proxy({},h)};globalThis.THREE=globalThis.window.THREE
-const {World}=await import('../city/world.js')
+const {World,biome,zone,REG}=await import('../city/world.js')
 const {autos,garage,PROP_VEHICLES,HANDLING,car,move,step}=await import('../city/physics.js')
 const {tires}=await import('../city/tires.js')
 const {Getaway}=await import('../city/game.js')
@@ -36,31 +45,67 @@ for(const [type,model] of Object.entries(PROP_VEHICLES)){
 }
 assert(PROP_VEHICLES.tank==='tank','the tank at the army base is still only scenery')
 
-// 2. THE ARMY BASE REALLY PLACES THEM, and a player walking up to one can get in. This drives the actual
-//    parkTick() off the actual world, and asks walker.js's own carNear() - the function E goes through.
+// 2. THE MILITARY COUNTRY IS STILL ON THE MAP. Asked first, and separately, because "the army base is
+//    gone" and "the tank is gone from the army base" are different bugs and used to give the same
+//    sentence. biome() puts each of the ready biomes in the ring of regions round the start, so the
+//    player meets every one of them close to home; if military ever drops out of that ring, THIS is
+//    the line that says so.
 const seed=413,w=new World(seed)
+{
+ const ring=[]
+ for(let ri=-2;ri<=1;ri++)for(let rj=-2;rj<=1;rj++)if(!(ri>=-1&&ri<=0&&rj>=-1&&rj<=0))ring.push([ri,rj,biome(seed,ri,rj)])
+ const mil=ring.filter(r=>r[2]==='military')
+ assert(mil.length>0,'no military region in the ring of 12 regions round the start - the army base is gone from '
+  +'world generation, which is a world bug and nothing to do with the tank. The ring holds: '
+  +[...new Set(ring.map(r=>r[2]))].sort().join(', '))
+}
+
+// 3. THE ARMY BASE REALLY PLACES THEM, and a player walking up to one can get in. This drives the actual
+//    parkTick() off the actual world, and asks walker.js's own carNear() - the function E goes through.
+//
+//    WHERE TO LOOK IS ASKED, NOT GUESSED. This used to sweep a fixed box of chunks - i -30..30, j -14..60
+//    - and the box stopped holding a military region: on seed 413 the two military regions of the ring
+//    sit at region row -2 (chunks -48..-25) and the box began at chunk -14, one row short of them. The
+//    base was never gone - 1,140 military chunks and 88 parked tanks stand just outside that box - but
+//    the check said "no tank is placed anywhere in a sweep of seed 413", which reads like the tank
+//    work had been lost. A check pinned to a PLACE stops testing when the world moves (AUDIT.md), so
+//    the base is now found by asking zone() - the same function the generator asks - and the chunks
+//    are tried nearest the start first, which is the one a player actually meets.
+const bases=[]
+for(let i=-4*REG;i<=4*REG;i++)for(let j=-4*REG;j<=4*REG;j++)if(zone(seed,i,j)==='Army base')bases.push([i,j])
+assert(bases.length>0,'zone() names no Army base chunk in 8 x 8 regions round the start, though a military region '
+ +'is there - the army base stopped being built inside its own biome')
+bases.sort((a,b)=>(a[0]*a[0]+a[1]*a[1])-(b[0]*b[0]+b[1]*b[1]))
 let spot=null
-for(let i=-30;i<=30&&!spot;i+=3)for(let j=-14;j<=60&&!spot;j+=3){
+for(const [i,j] of bases){
+ if(spot)break
  w.key=null
- try{w.stream(i*48,j*48,1)}catch(e){continue}
+ try{w.stream(i*48+24,j*48+24,1)}catch(e){continue}
  for(const b of w.chunks.values())for(const o of b.items)if(o.type==='tank'&&!o.gone){spot={o:{...o},chunk:b.id,zone:b.zone};break}
 }
-assert(spot,'no tank is placed anywhere in a sweep of seed 413, so there is nothing to make drivable')
+assert(spot,'there are '+bases.length+' Army base chunks on seed 413 and not one of them has a tank standing in it, '
+ +'so there is nothing to make drivable')
 const g=Object.create(Getaway.prototype)
 Object.assign(g,{world:w,cars:[],players:[{idx:0,out:'',car:null,walker:null}],spawned:new Set,vid:0,gen:-1,t:9,nextPark:0})
 w.key=null;w.stream(spot.o.x,spot.o.y,1)
-const item=w.near(spot.o.x,spot.o.y,2).find(o=>o.type==='tank')
+const item=w.near(spot.o.x,spot.o.y,2).find(o=>o.id===spot.o.id)
 assert(item,'the tank is placed but is not in the collision grid')
 g.players[0].walker={x:item.x,y:item.y-2.4,z:0,floor:0}
 g.nearest=()=>g.players[0].walker
 g.parkTick()
-const tank=g.cars.find(a=>a.model==='tank')
-assert(tank,'walking up to the tank at the army base spawns nothing to get into')
+// THE tank, not A tank. parkTick() parks every prop vehicle within 211 m, and an army base is three chunks
+// of them, so `find(a=>a.model==='tank')` picked whichever chunk streamed first and then asked whether it
+// stood where a different prop had been. Each parked car carries `home` - the id of the prop it replaced -
+// which is the only honest way to ask "is the thing I can drive the thing I could see".
+const tank=g.cars.find(a=>a.home===item.id)
+assert(tank,'walking up to the tank at the army base spawns nothing to get into (parkTick parked '
+ +g.cars.filter(a=>a.model==='tank').length+' tanks, none of them this prop\'s)')
+assert.equal(tank.model,'tank','the army base parked a '+tank.model+' where its tank stood')
 assert(Math.hypot(tank.x-spot.o.x,tank.y-spot.o.y)<.01,'the tank you can drive is not where the one you can see was')
 const found=carNear(g,g.players[0].walker)
 assert(found===tank,'carNear() - what pressing E asks - does not find the tank you are standing beside')
 
-// 3. ONE TANK, NOT TWO. The prop has to give up its place, or the base holds a drivable tank standing inside a
+// 4. ONE TANK, NOT TWO. The prop has to give up its place, or the base holds a drivable tank standing inside a
 //    scenery tank.
 assert(item.gone,'the scenery tank is still there with a real one inside it')
 assert(!w.near(item.x,item.y,3).some(o=>o.type==='tank'),'the scenery tank is still in the collision grid')
@@ -70,7 +115,7 @@ g.parkTick()
 assert(!w.near(item.x,item.y,3).some(o=>o.type==='tank'&&!o.gone)||g.cars.some(a=>a.model==='tank'),
  'with the car culled the army base is left with no tank at all, neither prop nor vehicle')
 
-// 4. IT DRIVES LIKE SIX TONNES OF TANK, not like a car with a different name. Heaviest thing you can take off the
+// 5. IT DRIVES LIKE SIX TONNES OF TANK, not like a car with a different name. Heaviest thing you can take off the
 //    forecourt, slowest, and on tracks: it will not slide and the ground barely matters to it.
 const p=autos.tank
 assert(HANDLING.tank,'the tank has no handling of its own, so it corners like whatever the default is')
@@ -92,7 +137,7 @@ assert(roadLimit(p)<Math.min(...drivable.filter(k=>k!=='tank').map(k=>roadLimit(
 assert(roadLimit(p)<22,'the tank still does '+Math.round(roadLimit(p)*2.237)+' mph flat out')
 assert(grass>road*.8,'the tank loses '+(100-grass/road*100).toFixed(0)+'% of its speed on grass - tracks should not care')
 
-// 5. THE MAIN GUN fires on the button, lands a shell, and has to reload.
+// 6. THE MAIN GUN fires on the button, lands a shell, and has to reload.
 {
  assert(GUNS.tank,'the tank has no gun, so the fire button does nothing in it')
  const shots=[]
@@ -116,7 +161,7 @@ assert(grass>road*.8,'the tank loses '+(100-grass/road*100).toFixed(0)+'% of its
  for(const k of Object.keys(GUNS))assert(autos[k],'GUNS names '+k+', which is not a vehicle')
 }
 
-// 6. WHO SHELLS WHOM. chaos.js lays the army's shells. A tank standing at the base, and the one you are driving,
+// 7. WHO SHELLS WHOM. chaos.js lays the army's shells. A tank standing at the base, and the one you are driving,
 //    must not be in that list - the first would shell passers-by unmanned, the second would shell you.
 {
  const src=await import('node:fs').then(fs=>fs.readFileSync(new URL('../city/chaos.js',import.meta.url),'utf8'))

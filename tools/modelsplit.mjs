@@ -156,6 +156,7 @@ for(const f of FILES){
  globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
   Color:class{setStyle(){return this}convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
  const {prop}=await import('../city/models.js')
+ const {streetProp}=await import('../city/curb.js')
  const {World}=await import('../city/world.js')
  // real placed items, so each model is built at the size and style the world actually gives it
  const B=48,w=new World(413),eg=new Map()
@@ -163,18 +164,49 @@ for(const f of FILES){
   let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
   if(c)for(const o of c.items||[])if(o.type&&!eg.has(o.type))eg.set(o.type,{...o})
  }
- const rec=()=>{const m={ox:0,oy:0,oz:0,n:0,cols:new Set(),
-  box(x,y,z,bw,bl,bh,col){if(col&&bw>0&&bl>0){m.n++;m.cols.add(String(col).slice(0,7))}},
-  line(col){if(col)m.cols.add(String(col).slice(0,7))},poly(col){if(col)m.cols.add(String(col).slice(0,7))},
+ // the draw calls IN ORDER, because which came first is what separates the model from the mural
+ // somebody else painted on it - see the note above the sweep below
+ const rec=()=>{const m={ox:0,oy:0,oz:0,n:0,seq:[],
+  box(x,y,z,bw,bl,bh,col){if(col&&bw>0&&bl>0){m.n++;m.seq.push(String(col).slice(0,7))}},
+  line(col){if(col)m.seq.push(String(col).slice(0,7))},poly(col){if(col)m.seq.push(String(col).slice(0,7))},
   text(){},pose(){},tri(){},quad(){},cyl(){},geometry(){return null},texts:[]};return m}
+ // WHAT THE MODEL DRAWS, AND WHAT IS PAINTED ONTO IT BY SOMEBODY ELSE.
+ //
+ // models.js prop() asks curb.js streetProp() FIRST. For a kerb run, a verge bank, an adboard or a
+ // pile of scraps that IS the item, and streetProp returns true. But for ANY item carrying a `tag` it
+ // paints a small pixel-art mural on the blank side wall - eighteen boxes in three colours - and then
+ // returns FALSE, and the model draws itself on top. The mural goes into the same chunk mesh, so this
+ // check used to count those three colours against the building underneath.
+ //
+ // THAT IS THE WRONG QUESTION, and it had already cost one model real detail. RENOVATION.md's ceiling
+ // asks whether ONE MODEL reads as one object. A mural the street-dressing code paints on a third of
+ // all tagged buildings is not part of the model's design, its author can neither spend it nor save
+ // it, and the same model measures three colours lower on a plot where no mural landed. Measured:
+ // house 12 of which 9 are its own, depot 11 of which 9 are its own. BOTH WERE INSIDE ROBERT'S FIVE
+ // TO TEN ALL ALONG. The only ways past the check were to fold real detail out of the model to make
+ // room for the mural - the check making the model worse, which is what happened to the depot's brick
+ // scuff course - or to write a per-model declaration, which is a rule for one thing and would have
+ // been needed again for every tagged model after it.
+ //
+ // So the dressing is measured separately. prop() calls streetProp first, so the mural's draw calls
+ // are the FIRST ones recorded: run streetProp alone on the same item to learn how many there are,
+ // then skip that many. The model's own palette is held to five to ten exactly as before, and the two
+ // TOGETHER are held to a hard stop, so splitting the bill cannot turn a building into a riot.
+ const dressed=o=>{const d=rec()
+  try{if(streetProp(d,o))return 0}catch(e){return 0}   // it claimed the item: those colours ARE the model
+  return d.seq.length}
  const thin=[]
  for(const f of FILES)for(const m2 of read(f).matchAll(/t===['"]([a-zA-Z]+)['"]/g)){
   const t=m2[1],o=eg.get(t)
   if(!o)continue                      // not placed in the swept area; nothing honest to measure
-  const r=rec();prop(r,{...o,x:0,y:0,z0:0,g:0,base:0})
+  const built={...o,x:0,y:0,z0:0,g:0,base:0}
+  const r=rec();prop(r,built)
   assert(r.n>0,t+' is claimed by a category file and draws nothing at all')
-  thin.push([t,r.cols.size,r.n])
-  assert(r.cols.size>=5,t+' is renovated into a category file but uses only '+r.cols.size+' colour(s) '
+  const k=dressed(built)                              // draw calls made by curb.js before the model ran
+  const cols=new Set(r.seq.slice(k))                  // the model's OWN palette
+  const everything=new Set(r.seq)                     // and the wall as the player sees it, mural included
+  thin.push([t,cols.size,r.n])
+  assert(cols.size>=5,t+' is renovated into a category file but uses only '+cols.size+' colour(s) '
    +'across '+r.n+' boxes. Robert set the palette at five to ten: below five it reads as one colour '
    +'with detail scratched into it (RENOVATION.md)')
   // THE CEILING, AND THE ESCAPE HATCH RENOVATION.md ALREADY PROMISED. The standard says five to ten,
@@ -192,10 +224,16 @@ for(const f of FILES){
   const owner=FILES.find(f=>new RegExp("t===['\"]"+t+"['\"]").test(read(f)))
   const dec=owner&&new RegExp('//\\s*PALETTE\\s+'+t+'\\s+(\\d+)\\s*-\\s*(\\S.*)').exec(raw(owner))
   const cap=dec?Math.min(14,+dec[1]):10
-  assert(r.cols.size<=cap,t+' uses '+r.cols.size+' colours against a ceiling of '+cap+'. '
+  assert(cols.size<=cap,t+' uses '+cols.size+' colours of its own against a ceiling of '+cap+'. '
    +(dec?'It declares '+dec[1]+' ("'+dec[2].trim()+'") and has gone past its own declaration.'
        :'Above ten it stops reading as one object. If it genuinely wants more, say so where you '
-       +'write it: a line `// PALETTE '+t+' '+r.cols.size+' - <why>` in '+(owner||'its file')+'.'))
+       +'write it: a line `// PALETTE '+t+' '+cols.size+' - <why>` in '+(owner||'its file')+'.'))
+  // AND THE WALL AS THE PLAYER ACTUALLY SEES IT. Splitting the model from the mural must not become a
+  // way of smuggling colour past the standard: a building wearing one is still a building wearing one,
+  // and fourteen is where RENOVATION.md says nothing reads as one object whatever the reason.
+  assert(everything.size<=14,t+' and the street dressing painted on it come to '+everything.size+
+   ' colours on one wall ('+cols.size+' of them the model\u2019s own). Past fourteen nothing reads as one '
+   +'object whatever the reason - take it up with the mural in city/curb.js streetProp(), not with '+t)
  }
  globalThis.__palette=thin
 }
