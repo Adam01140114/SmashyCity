@@ -25,6 +25,8 @@
 //   --wait S       seconds to settle after everything else (default 2.5)
 //   --seed N       world seed (default 413 - PIN IT, or two shots are two different cities)
 //   --url U        a different page entirely, e.g. the model catalogue
+//   --ready "expr" how THAT page says it is ready (default: loaded, and its loading note gone).
+//                  It waits for this and fails rather than photograph a half-built page.
 //   --size WxH     default 1280x800
 //
 // It also counts REAL animation frames over a second and prints them with the rest. Headless, on a
@@ -82,6 +84,25 @@ try{
    await b.eval(`for(const t of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(t,{code:'KeyE',key:'e',bubbles:true}));return 1`)
    await sleep(1600)
   }
+ }
+ // A PAGE THAT IS STILL LOADING PHOTOGRAPHS PERFECTLY, which is the same trap as a paused game and
+ // this tool already refuses that one. Given --url it used to sleep a fixed number of seconds and
+ // shoot whatever was there: on a loaded machine the model catalogue was caught mid-build and the
+ // picture was the words "Streaming the world and building one of every model...". So wait for the
+ // page to say it is ready, and FAIL rather than hand back a photograph of a loading screen.
+ if(arg('url')){
+  const ready=arg('ready')
+  const test=ready&&ready!==true?String(ready)
+   :"document.readyState==='complete'&&!document.getElementById('load')&&document.body.innerText.length>40"
+  let ok=false
+  for(let i=0;i<80;i++){
+   if(await b.eval('return !!('+test+')').catch(()=>false)){ok=true;break}
+   await sleep(500)
+  }
+  if(!ok)throw new Error('the page never became ready in 40 s. It is still loading, and a photograph '
+   +'of a loading screen is worse than no photograph. Pass --ready "<expression>" if this page says '
+   +'it is ready some other way')
+  await sleep(600)                      // one settle, so the last frame has drawn
  }
  const js=arg('js')
  if(js&&js!==true){const r=await b.eval(String(js));if(r!==undefined)console.log('js ->',JSON.stringify(r))}

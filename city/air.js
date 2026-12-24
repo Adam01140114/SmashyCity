@@ -7,6 +7,7 @@
 // Your aircraft shot to nothing: the engine dies and it glides down smoking - jump out (your parachute opens,
 // city/walker.js) or go down with it; hit it more on the way down and it blows up in the air.
 import {car,clamp,smooth,distance} from './physics.js'
+import {ignite,FUSE,FLAMES,CATCH} from './destruction.js'
 const TAU=Math.PI*2
 export const AIR={speed:64,range:72,burst:.65,pause:1.6,rate:.13,dmg:5,gun:115,gunRate:.085,gunDmg:7,first:6}
 export const aircraft=a=>a.p.cls==='plane'||a.p.cls==='heli'
@@ -164,7 +165,11 @@ function fall(g,a,h){
 // `hurt` is what this blast takes off a car at its centre. It used to be 60 for everything, which is
 // why a mine - which you drive straight over, so the distance falloff never helps you - took two to
 // kill a car with full health. Each kind of explosion states its own now (chaos.js MINE_HURT).
-export function boom(g,x,y,z=0,big=1,hurt=60,hot=''){
+// `fire` says whether this blast SETS VEHICLES ALIGHT as well as denting them - a vehicle going up is
+// a burning fuel tank thrown over everything beside it, and a land mine is not. Only the kinds that
+// state it spread; a mine still has to wreck a car outright to make it explode, which is what keeps
+// "three mines are survivable and four are not" (tools/mines.mjs) true.
+export function boom(g,x,y,z=0,big=1,hurt=60,hot='',fire=0){
  // AN EXPLOSION, PROPERLY. Robert: "right now its just like some cheap orangle circle effect, i want
  // real detailed explosisons". It was two spheres - a yellow core inside an orange glow - growing and
  // fading together, which is exactly one orange circle however big you make it.
@@ -211,7 +216,15 @@ export function boom(g,x,y,z=0,big=1,hurt=60,hot=''){
  puff(Math.round(14*big),FIRE[1],11*big,1.15*big,.72,2.6)       // yellow fire
  puff(Math.round(16*big),FIRE[2],15*big,1.35*big,1.05,2.2)      // orange, thrown furthest
  puff(Math.round(10*big),FIRE[3],12*big,1.5*big,1.35,1.4)       // the dull red edge
- puff(Math.round(14*big),'#3a3740',5*big,2.1*big,2.4,3.4,true)   // and smoke, outliving all of it
+ // AND THE SMOKE, which outlives all of it - and which was the explosion's version of the fault
+ // Robert found in the dust plume: fourteen cubes up to 3.5 m each, every one the same flat #3a3740,
+ // hanging for two and a half seconds. Overlapping cubes of one value do not read as smoke, they
+ // merge into a dark slab laid over the wreck with no edges anywhere inside it - the same reason a
+ // one-colour dust cloud read as a lump. Smaller pieces, more of them, in four shades so the cloud
+ // has an inside: the pale edge the fire is still lighting, through to the cold core.
+ for(const [n,col,sz,dur,up] of [[9,'#5a5560',1.0,1.9,3.8],[9,'#46424e',1.15,2.3,3.4],
+   [7,'#36333d',1.25,2.7,3.0],[5,'#2a2831',1.1,3.1,2.6]])
+  puff(Math.round(n*big),col,5*big,sz*big,dur,up,true)
  // debris: panels and lumps thrown out hard and low, tumbling
  for(let k=0;k<Math.round(14*big);k++){
   const a2=Math.random()*Math.PI*2,sp=.4+Math.random()*.5
@@ -231,6 +244,22 @@ export function boom(g,x,y,z=0,big=1,hurt=60,hot=''){
   if(a.who==='air'||a.who==='ufo')continue
   const d=Math.hypot(a.x-x,a.y-y);if(d>R||Math.abs((a.z||0)-z)>6)continue
   const k=1-d/R;a.hp=Math.max(0,a.hp-k*hurt);a.hit=.3;a.vx+=(a.x-x)/(d||1)*k*12;a.vy+=(a.y-y)/(d||1)*k*12
+  const took=k*hurt
+  // THE CHAIN. A blast dented the cars round it and always did - but it took the health off by hand
+  // rather than through damage(), so a car it destroyed outright just stopped where it was and never
+  // went up, however it died. That is the first line: any wreck a blast makes gets a fuse.
+  //
+  // The second is spreading fire, and only the kinds of explosion that state `fire` do it: a vehicle
+  // going up throws a burning tank over whatever is beside it. CATCH is about an eighth of a car, which
+  // reaches 6.8 m from a car and 18.7 m from a tanker; kerbside cars are parked 5.6-7.9 m apart
+  // (city/curb.js), so the ones genuinely parked close go one after the other and the roomier ones do
+  // not. A mine passes no fire, so driving over one still only dents you.
+  //
+  // It cannot run away: ignite() sets `boomed` and never clears it, so no vehicle is lit twice, and
+  // each explosion reaches R metres and no further. The fuse is what makes it read as a chain rather
+  // than one big bang - you see the next one catch, then go.
+  if(a.hp<=0)ignite(g,a,FUSE.chain+Math.random()*FUSE.chainSpread)
+  else if(fire&&(took>CATCH||a.hp<FLAMES))ignite(g,a,FUSE.caught+Math.random()*FUSE.caughtSpread)
  }
  for(const q of g.players){
   const w=q.walker;if(!w||q.out||w.downed||w.inv>0)continue

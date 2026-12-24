@@ -36,9 +36,27 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const cdpChromes=()=>{
  try{
   return (spawnSync('/bin/sh',['-c',"ps -eo pid,ppid,args | grep sc-cdp | grep -v grep"],{encoding:'utf8'}).stdout||'')
-   .split('\n').filter(Boolean).map(l=>l.trim().split(/\s+/)).map(([pid,ppid])=>({pid:+pid,ppid:+ppid}))
+   .split('\n').filter(Boolean).map(l=>{
+    const t=l.trim(),m=/^(\d+)\s+(\d+)\s+(.*)$/.exec(t);if(!m)return null
+    // the PROFILE DIRECTORY is the browser's identity. One browser is one directory and a whole
+    // family of processes - renderers, GPU, network, utility - and every one of them inherits the
+    // --user-data-dir argument, so counting PROCESSES counts a browser six or more times over.
+    const d=/sc-cdp-[A-Za-z0-9]+/.exec(m[3])
+    return {pid:+m[1],ppid:+m[2],dir:d?d[0]:null}
+   }).filter(Boolean)
  }catch{return []}
 }
+// HOW MANY BROWSERS ARE ACTUALLY UP - distinct profile directories, not processes.
+//
+// This counted processes at first and it deadlocked the entire swarm. Measured on this machine while
+// it was happening: 18 matching processes for 3 real browsers, so three browsers counted as eighteen
+// against a cap of six and nobody could ever start one. An agent lost forty minutes to it and had to
+// go round the tool with its own launcher to get a single screenshot.
+//
+// The irony is worth keeping: a cap written to stop the swarm eating the machine instead stopped the
+// swarm doing anything, and it did it silently - every call just sat in the wait loop. A limit you
+// cannot measure correctly is worse than no limit, because no limit at least fails loudly.
+const browserCount=live=>new Set(cdpChromes().filter(c=>c.dir&&(!live||c.ppid!==1)).map(c=>c.dir)).size
 // A Chrome whose parent is launchd (ppid 1) is one whose script is gone - crashed, timed out or
 // killed before its handler could run. Nothing will ever close it, so anyone starting one may.
 function sweepOrphans(){
@@ -59,7 +77,7 @@ async function claimSlot(){
  sweepOrphans()
  const cap=filmPlaying()?3:6
  for(let i=0;i<150;i++){
-  const n=cdpChromes().filter(c=>c.ppid!==1).length
+  const n=browserCount(true)
   if(n<cap)return
   if(i===0)console.error('cdp: '+n+' headless browsers already up (cap '+cap
    +(cap===3?', a film is playing on this machine':'')+') - waiting for one to finish')
