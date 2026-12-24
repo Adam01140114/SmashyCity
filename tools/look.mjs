@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+// LOOKING AT THE GAME WITHOUT A BROWSER WINDOW.
+//
+// Robert: "isnt there a way to do this headless and get screenshots to view their work?"
+//
+// There is, and this is it. The house rule is that nothing is done until you have LOOKED at it in
+// the real game - numbers that agree can agree on the same mistake. But with a swarm of agents there
+// are only so many browser windows to go round, and an agent that cannot look is an agent whose
+// report I cannot trust. So: headless Chrome, driven over the DevTools protocol with no dependency
+// at all (tools/cdp.mjs - node's own WebSocket, Chrome's own debugging port). Every agent can have
+// one at the same time, and they cost nothing but a process.
+//
+// USE IT LIKE THIS:
+//   node tools/look.mjs --name mytree --at 1140,1546 --clock noon --out-of-car
+//   node tools/look.mjs --name night --clock night --view 4
+//   node tools/look.mjs --name afterfix --js "__dev.g.p.hp=40" --wait 2
+//
+//   --name N       what to call the picture (tools/.out/N.png). Required.
+//   --at X,Y       teleport there first (and stream the chunks round it, which go() does not)
+//   --clock C      noon | night | golden - PINNED, which setting g.hour does not do
+//   --view N       camera: 0 Chase, 1 Close, 2 Wide, 3 Overhead, 4 Behind, 5 Cockpit
+//   --weather W    clear | rain | storm | fog
+//   --out-of-car   get out and stand there, for anything you judge on foot
+//   --js "expr"    run this in the page before the picture (window.__dev is there)
+//   --wait S       seconds to settle after everything else (default 2.5)
+//   --seed N       world seed (default 413 - PIN IT, or two shots are two different cities)
+//   --url U        a different page entirely, e.g. the model catalogue
+//   --size WxH     default 1280x800
+//
+// It prints the path of the picture and anything the page logged or threw. A page error is a
+// failure: it exits non-zero, because a screenshot of a broken page is worse than no screenshot.
+import {open,sleep} from './cdp.mjs'
+
+const A=process.argv.slice(2)
+const arg=(k,d=null)=>{const i=A.indexOf('--'+k);return i<0?d:(A[i+1]&&!A[i+1].startsWith('--')?A[i+1]:true)}
+const name=arg('name')
+if(!name){console.error('node tools/look.mjs --name <what to call it> [--at X,Y] [--clock noon|night] '
+ +'[--view 0-5] [--weather clear|rain|storm|fog] [--out-of-car] [--js "expr"] [--wait S] [--url U]')
+ process.exit(2)}
+const seed=arg('seed','413')
+const [W,H]=String(arg('size','1280x800')).split('x').map(Number)
+const url=arg('url')||('http://127.0.0.1:5502/index.html?seed='+seed+'&dev=1&v='+Date.now())
+// the cache-buster on the end is not decoration: this browser caches as hard as any other, and a
+// screenshot of the version before your edit is the most convincing wrong answer there is.
+
+const b=await open(url,{w:W,h:H})
+try{
+ if(!arg('url')){
+  // start the game the way a player does - the Play button in the garage, by its real id
+  const started=await b.eval(`
+   const el=document.getElementById('crewGo')||[...document.querySelectorAll('button')]
+     .find(x=>x.textContent.trim().toLowerCase()==='play')
+   if(el)el.click()
+   return !!el`)
+  if(!started)console.error('note: no Play button found - the page may already be running')
+  // wait for the clock to actually move. A game that is paused photographs perfectly and tells you
+  // nothing, and this is the failure that looks most like success.
+  let ran=false
+  for(let i=0;i<40;i++){
+   await sleep(250)
+   if(await b.eval('!!(window.__dev&&window.__dev.g&&window.__dev.g.t>0.2)').catch(()=>false)){ran=true;break}
+  }
+  if(!ran)throw new Error('the game never started: __dev.g.t stayed at 0 after 10 s. A paused game '
+   +'photographs perfectly and tells you nothing')
+
+  const at=arg('at'),clock=arg('clock'),view=arg('view'),weather=arg('weather')
+  if(clock)await b.eval(`window.__dev.clock(${JSON.stringify(clock)})`)
+  if(weather)await b.eval(`window.__dev.prefs.weather=${JSON.stringify(weather)}`)
+  if(view!=null&&view!==true)await b.eval(`window.__dev.prefs.view=${Number(view)}`)
+  if(at){
+   const [x,y]=String(at).split(',').map(Number)
+   // go() streams at radius 0, so the world round you is NOT there until you stream it yourself -
+   // this has caught several people, and the symptom is a photograph of empty ground
+   await b.eval(`window.__dev.go(${x},${y});window.__dev.g.world.stream(${x},${y},3);return 1`)
+   await sleep(1200)
+  }
+  if(arg('out-of-car')===true){
+   await b.eval(`for(const t of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(t,{code:'KeyE',key:'e',bubbles:true}));return 1`)
+   await sleep(1600)
+  }
+ }
+ const js=arg('js')
+ if(js&&js!==true){const r=await b.eval(String(js));if(r!==undefined)console.log('js ->',JSON.stringify(r))}
+ await sleep(Number(arg('wait',2.5))*1000)
+ const file=await b.shot(name)
+ console.log('picture: '+file)
+ if(!arg('url')){
+  const where=await b.eval(`const d=window.__dev,p=d.g.p||d.g.players[0].walker
+   return {at:[Math.round(p.x),Math.round(p.y)],zone:(d.g.world.at(p.x,p.y)||{}).zone,
+    onFoot:!!d.g.players[0].walker,hour:Math.round(d.g.hour),cars:d.g.cars.length,fps:Math.round(d.g.fps||0)}`)
+  console.log('where: '+JSON.stringify(where))
+ }
+ for(const l of b.logs.slice(-5))console.log('page log: '+l)
+ if(b.errors.length){
+  for(const e of b.errors.slice(0,3))console.error('PAGE ERROR: '+e)
+  throw new Error(b.errors.length+' error(s) on the page - a screenshot of a broken page is worse '
+   +'than no screenshot')
+ }
+}finally{await b.close()}
