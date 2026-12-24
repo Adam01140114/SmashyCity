@@ -183,6 +183,46 @@ well enough to hand it off.**
 
 ---
 
+## Keeping ten live
+
+Robert: *"in the future recycle and repurpose agents that arent working on anything. i want 10 agents
+who are al working constantly unless there truly are not 10 individual tasks to complete."*
+
+So idleness is a bug, including mine. The discipline:
+
+- **Keep a QUEUE, not a plan.** The moment an agent reports, the next task on the queue goes out -
+  either as a follow-up message to that same agent, which keeps everything it learned about the
+  codebase, or as a fresh one if the next task is nowhere near what it was doing.
+- **Prefer recycling to spawning.** An agent that has just spent twenty minutes in `city/roads.js`
+  is the cheapest possible agent for the next job in `city/roads.js`: it has read the file, it knows
+  the traps, and it costs no fresh context. Send it a follow-up rather than starting someone new.
+- **A finished agent FREES ITS FILES.** That is usually what unblocks the next item - most of the
+  queue is blocked on file ownership rather than on knowledge. When one reports, re-check the queue
+  against who owns what now, not against who owned what when the queue was written.
+- **The last slot is the honest one.** His own words leave the door open: *unless there truly are not
+  ten individual tasks.* Do not invent a tenth task that collides with a running one just to fill the
+  number - two agents in one file is slower than one agent in one file, and it can lose work
+  outright. If the queue is genuinely empty of non-colliding work, say so and say what it is waiting
+  on.
+
+### The queue, as it stands
+
+The thing to understand about this queue is that almost nothing on it is blocked on knowledge. It is
+blocked on FILE OWNERSHIP, which means a finished agent is usually worth more than a new one.
+
+| next | needs | blocked by |
+|---|---|---|
+| split the tail of `prop()` in `models.js` into per-category files | nothing | the proportions agent and the ramp agent, who are both in `models.js` |
+| the model renovation itself, category by category | the split above | Robert approving the Importance list, and then the split |
+| skyscraper exterior windows | `models.js` | the same two |
+| pedestrians with somewhere to be | `living.js` | the interiors agent |
+
+**The model renovation is the big one and it is double-blocked** - on Robert's approval, and on
+`models.js` being one 1,434-line file. The split is what turns one agent's queue into six agents'
+work, which is why it sits at the top.
+
+---
+
 ## The order of a swarm turn
 
 1. Read everything Robert asked for. Separate what is **gated on his approval** from what is not - the
