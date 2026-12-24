@@ -27,6 +27,10 @@
 //   --url U        a different page entirely, e.g. the model catalogue
 //   --size WxH     default 1280x800
 //
+// It also counts REAL animation frames over a second and prints them with the rest. Headless, on a
+// machine running a swarm, so it is indicative rather than a benchmark - but it is a measurement
+// rather than a field that does not exist, which is what it printed before.
+//
 // It prints the path of the picture and anything the page logged or threw. A page error is a
 // failure: it exits non-zero, because a screenshot of a broken page is worse than no screenshot.
 import {open,sleep} from './cdp.mjs'
@@ -85,10 +89,17 @@ try{
  const file=await b.shot(name)
  console.log('picture: '+file)
  if(!arg('url')){
+  // FRAMES, COUNTED. The first version of this read `g.fps`, which does not exist, so it reported 0
+  // every time - a number that looks like a measurement and is not one. Several agents are being
+  // asked what their models cost in frames, so this counts real animation frames over a real second.
+  // It is a headless browser on a machine running a swarm, so treat it as indicative and say so.
+  const fps=await b.eval(`return await new Promise(res=>{let n=0;const t0=performance.now()
+   const tick=()=>{n++;performance.now()-t0<1000?requestAnimationFrame(tick):res(Math.round(n*1000/(performance.now()-t0)))}
+   requestAnimationFrame(tick)})`)
   const where=await b.eval(`const d=window.__dev,p=d.g.p||d.g.players[0].walker
    return {at:[Math.round(p.x),Math.round(p.y)],zone:(d.g.world.at(p.x,p.y)||{}).zone,
-    onFoot:!!d.g.players[0].walker,hour:Math.round(d.g.hour),cars:d.g.cars.length,fps:Math.round(d.g.fps||0)}`)
-  console.log('where: '+JSON.stringify(where))
+    onFoot:!!d.g.players[0].walker,hour:Math.round(d.g.hour),cars:d.g.cars.length}`)
+  console.log('where: '+JSON.stringify({...where,fps}))
  }
  for(const l of b.logs.slice(-5))console.log('page log: '+l)
  if(b.errors.length){
