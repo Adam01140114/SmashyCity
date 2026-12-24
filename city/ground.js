@@ -3,13 +3,16 @@ import * as northCoast from './scenic.js'
 import {paintCourt} from './civic.js'
 import {paintValley} from './earth.js'
 import {paintPass} from './pass.js'
-import {paintOver} from './roads.js'
+import {paintOver,laneMarks,MEDIAN} from './roads.js'
 import {paintGorge} from './canyon.js'
 import {rng} from './physics.js'
 import {plan,AREA} from './breakwater.js'
 import {ground as groundH,TERRAIN} from './terrain.js'
 // where the verge ends and the footway starts, and where the footway ends and the block begins
 const FW=TERRAIN.kerb+TERRAIN.footway, GV=FW+TERRAIN.verge
+// Whether the road along one edge of this chunk has a planted divider down it, and how wide it is. The
+// bitmask is worked out once per chunk in city/curb.js, in the order the painting below walks the sides.
+const med=(lot,s)=>((lot.median||0)>>'senw'.indexOf(s)&1)?MEDIAN:0
 // a lake chunk: open water, and on the lake's outer sides the road round it, a curb, the beach, the shallows
 function lakeGround(c,lot,detail,rect,r){
  const {ci,cj,island}=lot.lake
@@ -31,7 +34,7 @@ function lakeGround(c,lot,detail,rect,r){
  for(const s of sides)band(s,6.6,12.6,'#ffdf9b')}
  for(const s of sides){band(s,-.12,6.6,'#66697a');band(s,6.47,6.85,'#d5cbbc')}     // (from -.12 across too, for the same reason)
  // the road's yellow dashes along the lake's edge (the neighbouring chunk has the other half of the road)
- for(const s of sides)for(let k=0;k<9;k++){const t=8.7+k*3.565;if(s==='w')rect(-.05,t,.22,2.08,'#ffd35c');else if(s==='e')rect(47.83,t,.22,2.08,'#ffd35c');else if(s==='s')rect(t,-.05,2.08,.22,'#ffd35c');else rect(t,47.83,2.08,.22,'#ffd35c')}
+ for(const s of sides)laneMarks(rect,s,'#ffd35c',med(lot,s))
  if(island){c.fillStyle='#52dacc';c.beginPath();c.arc(24,24,17,0,Math.PI*2);c.fill();c.fillStyle='#ffdf9b';c.beginPath();c.arc(24,24,15,0,Math.PI*2);c.fill();c.fillStyle='#96d966';c.beginPath();c.arc(24,24,9,0,Math.PI*2);c.fill()}
  // ripples on the open water
  if(detail)for(let k=0;k<26;k++){const x=r()*48,y=r()*48;if(island&&Math.hypot(x-24,y-24)<18)continue;rect(x,y,.9+r()*1.4,.13,lot.lake.ocean?'#7fd3e6':'#8ce7db')}
@@ -42,7 +45,7 @@ function aptGround(c,lot,detail,rect,r){
  for(let k=0;k<4;k++){
   if(!lot.apt.edges.includes('senw'[k]))continue
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
-  rect(-.12,-.12,48.24,6.72,'#66697a');for(let i=0;i<13;i++)rect(-1.5+i*3.9,-.05,2.08,.22,'#ffd35c');rect(-.12,6.47,48.24,.4,'#d5cbbc')
+  rect(-.12,-.12,48.24,6.72,'#66697a');laneMarks(rect,'s');rect(-.12,6.47,48.24,.4,'#d5cbbc')
   c.restore()
  }
  if(lot.over)paintOver(c,lot.over,detail)
@@ -54,7 +57,7 @@ function desertGround(c,lot,detail,rect,r){
  rect(-.12,-.12,48.24,48.24,'#6c6e7b')
  for(let k=0;k<4;k++){
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
-  for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffd35c')
+  laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]))
   if(detail)for(let i=0;i<6;i++){c.fillStyle=sand+'aa';c.beginPath();c.ellipse(9+i*6+r()*2,6.4,1.6+r()*1.8,.55+r()*.3,0,0,Math.PI*2);c.fill()}
   c.restore()
  }
@@ -87,7 +90,7 @@ function snowGround(c,lot,detail,rect,r){
   if(edges&&!edges.includes('senw'[k]))continue
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
   if(edges)rect(-.12,-.12,48.24,6.72,'#5f6371')
-  for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffe08a')
+  laneMarks(rect,'s','#ffe08a',med(lot,'senw'[k]))
   c.fillStyle='#e8eef5';for(let i=0;i<8;i++){c.beginPath();c.ellipse(8+i*4.6+r()*1.5,6.35,2.2+r()*.8,.75,0,0,Math.PI*2);c.fill()}
   if(detail)for(let i=0;i<10;i++)rect(r()*44+2,4.5+r()*1.5,.8+r(),.2,'#cfd8e3')
   c.restore()
@@ -109,7 +112,7 @@ function snowGround(c,lot,detail,rect,r){
 function windGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#6a6e7c')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffd35c');c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]));c.restore()}
  c.fillStyle='#8fcf5e';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  if(z==='Tulip fields'){
   const cols=['#e8434f','#ffd23f','#f78fb3','#8e5bd6','#ffffff','#ff8c42'],across=lot.key.endsWith('1')
@@ -133,7 +136,7 @@ function volcGround(c,lot,detail,rect,r){
   for(let n=0;n<7;n++)rect(8+n*5,5.2,1,.12,'#c49d75')
   c.restore()
  }
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffcf5c');c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffcf5c',med(lot,'senw'[k]));c.restore()}
  c.fillStyle=ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  if(ash){for(let k=0;k<8;k++){c.fillStyle=k%2?'#b3aeae':'#7d7878';c.beginPath();c.ellipse(9+r()*30,9+r()*30,2+r()*3,1+r(),r()*3,0,Math.PI*2);c.fill()}}
  else{
@@ -154,7 +157,7 @@ function volcGround(c,lot,detail,rect,r){
 function candyGround(c,lot,detail,rect,r){
  const z=lot.zone,tint=['#ffc9de','#c4f5dd','#e2d2ff'][+lot.key.slice(-1)||0]
  rect(-.12,-.12,48.24,48.24,'#7d7290')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#fff7f0')
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#fff7f0',med(lot,'senw'[k]))
   for(let i=0;i<17;i++)rect(6.6+i*2.05,5.95,2.05,.65,i%2?'#fff7f0':'#ff3b4e');c.restore()}
  c.fillStyle=tint;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  if(detail)for(let k=0;k<60;k++){c.save();c.translate(7.5+r()*33,7.5+r()*33);c.rotate(r()*3.14);rect(-.25,-.06,.5,.12,['#ff4d6d','#4dd9ff','#ffd23f','#7cff6b','#9b5de5','#ffffff'][k%6]);c.restore()}
@@ -165,7 +168,7 @@ function candyGround(c,lot,detail,rect,r){
 function milGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#80838a')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#f2f2ea');for(let i=0;i<8;i++)rect(i*6,0,.08,6.6,'#6c6f76');c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#f2f2ea',med(lot,'senw'[k]));for(let i=0;i<8;i++)rect(i*6,0,.08,6.6,'#6c6f76');c.restore()}
  c.fillStyle=z==='Solar farm'?'#a7ad6c':'#b5a77a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.2);c.fill()
  if(z!=='Solar farm')for(let k=0;k<4;k++){c.strokeStyle='#9c8f64';c.lineWidth=.35;const y=10+r()*28;c.beginPath();c.moveTo(7,y);c.bezierCurveTo(18,y+r()*8-4,30,y+r()*8-4,41,y+r()*6-3);c.stroke()}
  if(z==='Rail line'){rect(16,6.6,16,34.8,'#8d8270');for(let k=0;k<24;k++)rect(19,7+k*1.45,10,.45,'#6b5236');for(const u of [22.4,25.6])rect(u,6.6,.25,34.8,'#c9ccd2')}
@@ -175,7 +178,7 @@ function milGround(c,lot,detail,rect,r){
 function medGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#7e7a72')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#e8dcc0');c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#e8dcc0',med(lot,'senw'[k]));c.restore()}
  c.fillStyle='#8bc45a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.4);c.fill()
  if(detail)for(let k=0;k<30;k++)rect(7+r()*34,7+r()*34,.5,.18,'#6fa846')
  if(z==='Fields'){const across=lot.key.endsWith('1');for(let k=0;k<8;k++){const a=7.4+k*4.2,col=k%2?'#c9a94a':'#7a9a3a';if(across)rect(a,7.4,3.9,33.2,col);else rect(7.4,a,33.2,3.9,col)}}
@@ -240,9 +243,9 @@ function bwGround(c,lot,detail,rect,r){
  const {i0,i1,j1}=AREA,band=[]
  if(lot.j===j1)band.push('n');if(lot.i===i0)band.push('w');if(lot.i===i1)band.push('e')
  for(const sd of band){
-  if(sd==='n'){rect(-.12,41.4,48.24,6.72,'#66697a');rect(-.12,41.27,48.24,.4,'#d5cbbc');for(let k=0;k<9;k++)rect(8.7+k*3.565,47.83,2.08,.22,'#ffd35c')}
-  if(sd==='w'){rect(-.12,-.12,6.72,48.24,'#66697a');rect(6.33,-.12,.4,48.24,'#d5cbbc');for(let k=0;k<9;k++)rect(-.05,8.7+k*3.565,.22,2.08,'#ffd35c')}
-  if(sd==='e'){rect(41.4,-.12,6.72,48.24,'#66697a');rect(41.27,-.12,.4,48.24,'#d5cbbc');for(let k=0;k<9;k++)rect(47.83,8.7+k*3.565,.22,2.08,'#ffd35c')}
+  if(sd==='n'){rect(-.12,41.4,48.24,6.72,'#66697a');rect(-.12,41.27,48.24,.4,'#d5cbbc');laneMarks(rect,'n')}
+  if(sd==='w'){rect(-.12,-.12,6.72,48.24,'#66697a');rect(6.33,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'w')}
+  if(sd==='e'){rect(41.4,-.12,6.72,48.24,'#66697a');rect(41.27,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'e')}
  }
  if(detail)for(let k=0;k<70;k++){const x=r()*48,y=r()*48,dx=P.side>0?lot.x+x:48-lot.x-x;if(P.sea(dx,lot.y+y)>-1)continue;rect(x,y,.14+r()*.28,.1+r()*.1,r()<.4?'#fffbbd55':'#52494920')}
 }
@@ -269,8 +272,8 @@ export function ground(c,lot,detail){
  rect(-.12,-.12,48.24,48.24,'#66697a')
  for(let k=0;k<4;k++){
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
-  for(let i=0;i<9;i++)rect(8.7+i*3.565,-.05,2.08,.22,'#ffd35c')
-  rect(7.26,5.96,33.48,.112,'#dad6cb');rect(0,2.92,48,.77,'#3234470e')
+  laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]))
+  rect(0,2.92,48,.77,'#3234470e')
   if(!rural){
    for(let t=0;t<6;t++){rect(6.66,.32+t*.976,1.88,.59,'#f4efdd');rect(39.46,.32+t*.976,1.88,.59,'#f4efdd')}
    rect(9,0,.154,6,'#ece6d9');rect(38.85,0,.154,6,'#ece6d9')
@@ -390,6 +393,15 @@ export function ground(c,lot,detail){
     if(!onRoad(x,y))continue
     rect(x,y,.6+cr()*1.5,1.4+cr()*3,'#26262a44')
    }
+  }
+  // PUT THE LANES BACK ON TOP. A district's road signature is painted over the whole carriageway, so
+  // the cobbles of the Old town and the sand of the Strip buried the markings under them - drive
+  // through the Old town and there were no lane lines at all. Paint is the last thing that goes on a
+  // road, and it is the thing Robert asked for, so it goes on after the surface rather than under it.
+  for(let k=0;k<4;k++){
+   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
+   laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]))
+   c.restore()
   }
  }
  if(detail){

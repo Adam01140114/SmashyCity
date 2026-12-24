@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// TOOL, not a check - the suite does not run this one (it takes arguments and does work).
 // LOOKING AT A SHAPE WITHOUT A BROWSER.
 //
 // Project every box a model draws onto a plane and print the silhouette as text. It is not a

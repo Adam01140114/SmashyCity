@@ -7,6 +7,7 @@ const {Getaway}=await import('../city/game.js')
 import {generate} from '../city/world.js'
 import {crowds} from '../city/curb.js'
 import {logical,project} from '../city/alignment.js'
+import {lanes} from '../city/motorists.js'
 const {carNear}=await import('../city/walker.js')
 const models=new Set(),paints=new Set(),types=new Set()
 let total=0,lots=0,people=0,tags=0
@@ -69,7 +70,11 @@ for(const [seed,i,j] of [[413,-6,-1],[42,-3,2]]){
  sim.inView=(x,y)=>Math.hypot(x-p.x,y-p.y)<48
  let gap=0,longest=0
  for(let k=0;k<13*120;k++){
-  const [x,y]=project(seed,b.x+2.7,b.y+24+k/120*14)
+  // IN A LANE, not on the line between two. Until the roads had four lanes, 2.7 m from the centre was
+  // where every car drove and so it was where the observer drove. Now the lanes are at 1.65 and 4.95
+  // and 2.7 is a painted line, which nothing drives down - and sampled from there the gap between cars
+  // reads 7.3 s against 6.5 from the kerb lane, where the traffic actually is.
+  const [x,y]=project(seed,b.x+lanes(0)[1],b.y+24+k/120*14)
   Object.assign(p,{x,y,v:14,vx:0,vy:14,a:0})
   sim.step({gas:.2})
   if(k%12||sim.t<7)continue

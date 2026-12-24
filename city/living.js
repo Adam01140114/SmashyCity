@@ -7,6 +7,7 @@ import {finish,work,hint,visuals} from './careers.js'
 import {incidentStep,localCounter,assist} from './neighborhood.js'
 import {restore} from './destruction.js'
 import {mix} from './region.js'
+import {insideStep,insideArt} from './interiors.js'
 
 // Keep the six stops on connected streets, shuffle their order for each city.
 const stops=[
@@ -134,6 +135,8 @@ export function useStop(g){
 }
 export function lifeStep(g){
  const l=g.life,j=l.job,a=g.p
+ // the lifts, and which floor of a tower whoever is on the stairs has climbed to (interiors.js)
+ insideStep(g)
  if(g.end)return
  metroStep(g)
  incidentStep(g)
@@ -199,6 +202,9 @@ export function trainX(t){
  return -351+222*(.5-.5*Math.cos(Math.PI*u))
 }
 export function transit(s,g,f,ground){
+ // what moves inside a building: the lift, the people in the rooms, the doors (interiors.js). First,
+ // because the rest of this function gives up early once you are away from the elevated railway.
+ insideArt(s,g,f)
  const chop=g.life.job?.kind==='chop'
  if(chop)chopArt(s,g,ground,g.life.job)
  handoffs(s,g,ground)

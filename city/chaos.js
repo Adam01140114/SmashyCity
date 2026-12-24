@@ -52,7 +52,9 @@ export function chaos(g,h){
  }
  if(g.mines.some(m=>m.gone))g.mines=g.mines.filter(m=>!m.gone)
  // tanks
- const T=CHAOS.tank,tanks=g.cars.filter(a=>a.model==='tank'&&a.hp>0)
+ // (ARMY tanks only. A tank standing at the base is scenery with tracks until somebody gets in it, and one the
+ //  player is driving must not shell the player - which is what the unfiltered list did to both.)
+ const T=CHAOS.tank,tanks=g.cars.filter(a=>a.model==='tank'&&a.hp>0&&a.who==='police')
  if(lvl>=T.from){
   g.tankT=(g.tankT??2)-h
   if(g.tankT<=0&&tanks.length<T.max[Math.min(6,lvl)]){g.tankT=T.every[0]+Math.random()*(T.every[1]-T.every[0]);if(g.traffic.spawn('tank')&&!g.tanksSeen){g.tanksSeen=true;g.emit('chaos',{what:'tanks'})}}
@@ -94,6 +96,27 @@ function tankGun(g,a,bodies,h){
  const s=Math.sin(a.a),c=Math.cos(a.a),z0=2.1
  g.shells.push({x:a.x+s*3.4,y:a.y+c*3.4,z:z0,vx:dx/d*S,vy:dy/d*S,vz:(9.8*tt/2)-(z0-.6)/tt,age:0,from:a})
  g.spray(a.x+s*3.8,a.y+c*3.8,'#ffd46a',6,.3,false,z0);g.spray(a.x+s*3.8,a.y+c*3.8,'#6b6774',6,.9,true,z0)
+ g.emit('tankfire',{})
+}
+// THE SAME GUN, FIRED BY A PERSON. Robert, of the tank at the army base: "if youre gonna put it in the military
+// base then you might as well consider it a vehicle". A tank you can drive and cannot shoot is half a tank, so the
+// fire button lays a shell exactly as the army's does - straight down the barrel at a fixed elevation, because the
+// turret is drawn pointing forward and nothing turns it: you aim a tank by pointing the tank. Slower to reload
+// than the army's, and it does not lead a target for you. Anything else with a GUN figure gets this for free.
+export const GUNS={tank:{reload:2.6,speed:CHAOS.tank.speed,lift:.055,muzzle:3.4,z:2.1}}
+export function mainGun(g,a,h){
+ const G=GUNS[a.model]
+ if(!G||a.hp<=0||a.flip>0)return
+ a.gunT=(a.gunT??0)-h
+ if(a.gunT>0)return
+ a.gunT=G.reload
+ g.shells??=[]
+ const s=Math.sin(a.a),c=Math.cos(a.a),S=G.speed
+ g.shells.push({x:a.x+s*G.muzzle,y:a.y+c*G.muzzle,z:(a.z||0)+G.z,vx:s*S+(a.vx||0),vy:c*S+(a.vy||0),vz:S*G.lift,age:0,from:a})
+ g.spray(a.x+s*(G.muzzle+.4),a.y+c*(G.muzzle+.4),'#ffd46a',6,.3,false,(a.z||0)+G.z)
+ g.spray(a.x+s*(G.muzzle+.4),a.y+c*(G.muzzle+.4),'#6b6774',6,.9,true,(a.z||0)+G.z)
+ // the recoil: six tonnes shoved back a little on its tracks
+ a.vx-=s*1.4;a.vy-=c*1.4;g.shake=Math.max(g.shake||0,.22)
  g.emit('tankfire',{})
 }
 // the UFO (a 'car' that flies itself - who:'ufo'): down over you at 6 stars, gone again after a while

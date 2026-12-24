@@ -11,7 +11,14 @@
 #   sh tools/suite.sh rail     only the ones whose name contains "rail"
 cd "$(dirname "$0")/.." || exit 1
 PICK="${1:-}"
-LIST=$(ls tools/*.mjs | { [ -n "$PICK" ] && grep -- "$PICK" || cat; })
+# SOME FILES IN HERE ARE TOOLS, NOT CHECKS. The suite used to run every tools/*.mjs, so it ran the
+# instruments too: look.mjs with no arguments LAUNCHES A HEADLESS BROWSER, and the suite was one of
+# the things filling this machine with Chromes. They also "failed" every run, because a tool with no
+# arguments exits non-zero, which trained everyone to read past a red suite. A tool declares itself
+# by putting the word TOOL in a comment on one of its first three lines; the rest are checks.
+LIST=$(ls tools/*.mjs | { [ -n "$PICK" ] && grep -- "$PICK" || cat; } | while read -r f; do
+  head -3 "$f" | grep -q '^//.*\bTOOL\b' || echo "$f"
+done)
 N=$(printf '%s\n' "$LIST" | grep -c .)
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 OUT=$(mktemp -d)

@@ -41,6 +41,7 @@ import {ground} from './ground.js'
 import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
 import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
 import {swellAmp,swellAt} from './swell.js'
+import {reefNear,fishNear,REEF_DEPTH} from './sea.js'   // what is under the water when you dive
 import {blocked} from './occlude.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
@@ -105,6 +106,17 @@ const TREE_CANOPY=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
 // and at .58 the four that did fade still drew 42% of themselves. uOccK is a dither threshold, so .9
 // leaves a tenth of the tree: you can see it is there and see straight through it.
 const OCCLUDERS=8, OCC_FADE=.9
+// HOW MANY THINGS CAN STAND IN THE HEADLIGHTS at once, and how far down the beam they are looked for.
+// The ground shader paints the pool of light from a handful of numbers and knows nothing of the world,
+// so the pool lay flat across kerbs, fences and walls as if none of them were there. These are the
+// boxes handed to it; ten is past the point where another one changes a frame, because a shadow that
+// far out is already inside the light's own falloff.
+const BEAM_BLOCKERS=10, BEAM_REACH=34
+// The slots are written out rather than walked with a loop, for the same reason the cutaway's
+// occluders are: a loop index into a uniform array is a constant-index-expression that GLSL ES 1.0
+// only barely allows, and drivers differ on it. Constant indices work everywhere.
+const BEAM_SHADOW=Array.from({length:BEAM_BLOCKERS},(_,i)=>
+ '      if(uBlockN>'+i+'.5)sh=max(sh,beamBlock(uBlockXZ['+i+'].x,uBlockXZ['+i+'].y,uBlockXZ['+i+'].z,uBlockXZ['+i+'].w,uBlockY['+i+'].x,uBlockY['+i+'].y,uBeam.x,uBeam.y,uBeam.z,rel.x,rel.y,rel.z));').join('\n')
 const FAR_WATER=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
 function farColour(seed,z,i,j,edge){
  if(z==='Open ocean'||z==='The Sound')return edge?'#e8d29a':'#2fa0cf'
@@ -147,7 +159,12 @@ export class Third{
   this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uBasin:{value:new T.Vector3},uPool:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},
    uOccN:{value:0},uOccK:{value:0},
    uOccXZ:{value:Array.from({length:8},()=>new T.Vector4)},
-   uOccY:{value:Array.from({length:8},()=>new T.Vector2)}}
+   uOccY:{value:Array.from({length:8},()=>new T.Vector2)},
+   // what stands in the headlights (beamBoxes below): footprint in the scene's x/z, and the bottom
+   // and top of the box in the scene's y, on the same datum as uBeam
+   uBlockN:{value:0},
+   uBlockXZ:{value:Array.from({length:BEAM_BLOCKERS},()=>new T.Vector4)},
+   uBlockY:{value:Array.from({length:BEAM_BLOCKERS},()=>new T.Vector2)}}
   this.env=reflection(T)
   Object.assign(this.cut,this.env.uniforms)
   this.coated=this.flat.clone()
@@ -193,7 +210,80 @@ export class Third{
     uniform vec3 uBeam;
     uniform vec2 uAxis;
     uniform float uLight,uWet,uPool,uMist,uWind,uGold,uCover;
-    uniform vec3 uHaze;`)
+    uniform vec3 uHaze;
+    uniform float uBlockN;
+    uniform vec4 uBlockXZ[${BEAM_BLOCKERS}];
+    uniform vec2 uBlockY[${BEAM_BLOCKERS}];
+    // HOW BRIGHT THE POOL OF LIGHT IS on the ground: ahead metres down the beam from the lamp, side
+    // metres across it, rise metres above it.
+    //
+    // It used to be a wedge with a flat top and a smoothstep for a rim - full brightness right across
+    // the middle, then nothing over a metre and a bit. A flat top with a rim is a SHAPE, and a shape
+    // is what Robert saw: "why arent these beams of light transparent? it looks ugly". Light has no
+    // rim. This is a bell: brightest on the axis, falling away from there with no edge anywhere in it.
+    //
+    // PLAIN SCALAR ARITHMETIC ON PURPOSE. tools/beams.mjs lifts these three functions straight out of
+    // this file and runs them, which is the only way to measure a shader without a GPU - so keep to
+    // floats and to smoothstep, clamp, abs, min, max, exp and sqrt. A vec in here and the check stops
+    // being able to read it, and it is written to fail loudly rather than quietly pass when that
+    // happens.
+    float headBeam(float ahead,float side,float rise){
+     float spread=1.4+.33*max(0.,ahead);
+     float t=side/spread;
+     float across=exp(-2.6*t*t);
+     float along=smoothstep(-.5,3.2,ahead)*(1.-smoothstep(3.,42.,ahead));
+     float lift=1.-smoothstep(1.1,3.+.11*max(0.,ahead),abs(rise+.6));
+     return across*along*lift;
+    }
+    // How much a surface of brightness lit takes from the beam. Mostly proportional to the surface, so
+    // the pool reads as the road being lit rather than as yellow paint laid over it; the small constant
+    // is the bounce that lifts even black tarmac. It cannot run away either: the old term reached 1.16
+    // on a white road marking, which clips, and a clipped gradient is exactly what draws a hard outline
+    // around something that was meant to fade.
+    float beamGain(float lit){return .11+.4*(1.-exp(-lit*3.2));}
+    // Does the box x0..x1 by z0..z1, standing from yb up to yt, stand between the lamp at (lx,ly,lz)
+    // and this fragment (the lamp plus d)? city/occlude.js has ray-tested the 2D glows against exactly
+    // this shape on the CPU for a while, which is why a headlight behind a wall stopped showing
+    // through it and the pool on the road did not.
+    //
+    // The answer is not a yes or a no. It is how far the line passes from the box MEASURED ACROSS the
+    // beam, in metres, so a line that goes near one gets a share of its shadow and the shadow's own
+    // edge comes out soft instead of being a second hard line drawn across the road. That is also
+    // what a real penumbra does: it widens with the distance from the thing casting it, because the
+    // half metre here is measured at the box and the fragment is further on.
+    //
+    // (It was the chord - how far the line runs INSIDE the footprint - for about an hour, which reads
+    //  the same on a parked car and is wrong on everything thin: a 15 cm fence has 15 cm of chord
+    //  however squarely the light hits it, so a fence would have cast a shadow a third as dark as the
+    //  wall beside it. How far the line passes from the box does not care how deep the box is.)
+    float beamBlock(float x0,float x1,float z0,float z1,float yb,float yt,
+                    float lx,float ly,float lz,float dx,float dy,float dz){
+     float len2=dx*dx+dz*dz;
+     if(len2<1e-4)return 0.;
+     float cx=(x0+x1)*.5-lx;
+     float cz=(z0+z1)*.5-lz;
+     // where the box stands along the line: 0 at the lamp, 1 at the fragment
+     float t=(cx*dx+cz*dz)/len2;
+     if(t<.02)return 0.;
+     if(t>.995)return 0.;
+     // how high the light is as it goes by. This is the whole of the kerb question: a lamp .8 m up
+     // clears a 15 cm kerb 2 m away and only shades the ground right behind it, which is what a kerb
+     // really does - it does not stripe the road to the horizon.
+     float h=ly+dy*t;
+     if(h>yt)return 0.;
+     if(h<yb)return 0.;
+     float il=1./sqrt(len2);
+     float nx=-dz*il;
+     float nz=dx*il;
+     float p0=(x0-lx)*nx+(z0-lz)*nz;
+     float p1=(x1-lx)*nx+(z0-lz)*nz;
+     float p2=(x0-lx)*nx+(z1-lz)*nz;
+     float p3=(x1-lx)*nx+(z1-lz)*nz;
+     // every corner on one side of the line and it misses by that much; corners either side and the
+     // line goes through the box, which is a gap of nothing
+     float gap=max(min(min(p0,p1),min(p2,p3)),-max(max(p0,p1),max(p2,p3)));
+     return 1.-clamp(gap/.5,0.,1.);
+    }`)
     .replace('#include <encodings_fragment>',`
      ${this.gl.capabilities.isWebGL2?lighting:''}
      ${this.gl.capabilities.isWebGL2&&lift<0?`
@@ -220,10 +310,15 @@ export class Third{
      vec3 rel=vWorld-uBeam;
      float ahead=dot(rel.xz,uAxis);
      float side=abs(dot(rel.xz,vec2(-uAxis.y,uAxis.x)));
-     float cone=1.-smoothstep(.48,1.,abs(side-.87)/max(.55,1.1+.235*ahead));
-     float beam=cone*smoothstep(0.,2.,ahead)*(1.-smoothstep(8.,39.,ahead));
-     beam*=1.-smoothstep(1.5,3.+.11*max(0.,ahead),abs(rel.y+.6));
-     gl_FragColor.rgb+=uLight*beam*vec3(1.,.91,.64)*(.31+gl_FragColor.rgb*.85);
+     float beam=headBeam(ahead,side,rel.y);
+     // and it stops at what stands in it (beamBoxes below gathers them). Only where there is light to
+     // take away: the test is a dozen slab intersections, and most of the screen is not in the beam.
+     if(beam>.002&&uBlockN>.5){
+      float sh=0.;
+${BEAM_SHADOW}
+      beam*=1.-.94*sh;
+     }
+     gl_FragColor.rgb+=uLight*beam*vec3(1.,.91,.64)*vec3(beamGain(gl_FragColor.r),beamGain(gl_FragColor.g),beamGain(gl_FragColor.b));
      ${lift>0?`
      // Steep ground is bare rock, and snow lies over it above the line (city/alpine.js). Rock first:
      // snow settles on the face, not under it.
@@ -747,6 +842,171 @@ export class Third{
  // it. These two stay as the methods the rest of this file already calls.
  waveAmp(x,y){return swellAmp(this.world,this.seed,x,y,this._fetch||(this._fetch=new Map()))}
  waveAt(x,y,t){return swellAt(this.world,this.seed,x,y,t,this._fetch||(this._fetch=new Map()))}
+ // THE WATERLINE. A ring of foam lying flat on the surface where a swimmer breaks it, drawn from a
+ // small pool (foamReset before the swimmers, foamSweep after them: the keys would otherwise grow with
+ // every officer who ever got out of a car). Two rings, one inside the other, breathing slowly.
+ //
+ // This is here because clear water is honest water and that is the problem: waterOf's alpha tops out
+ // at .78 and sits nearer .1 over most of a swell, so a body in it is fully visible through it and
+ // nothing says where the surface is. Every game that draws cartoon water draws this ring; without it
+ // a swimmer reads as hovering however deep you sink them.
+ // WHERE A SWIMMER'S WATERLINE IS. Not simply waveAt: a chunk's water is PAINTED on the ground mesh,
+ // flat at the terrain height, and only the swell sheet over it moves - and that sheet is see-through
+ // (waterOf). So a body floated on the full swell of the open ocean (amp 1.35 m) rides up to 1.4 m
+ // clear of the water you can actually see, which is exactly the "standing on the sea" Robert sent a
+ // screenshot of. Ordinary water - a lake, a bay, a river, where the swell is 0.1 to 0.4 m - rides it
+ // exactly; past that the body keeps only a quarter of the extra, so the flat paint still covers it.
+ swimTop(x,y,t){const w=this.waveAt(x,y,t);return this.gnd(x,y)+Math.min(w,.42+w*.2)}
+ foamReset(){this.foamN=0}
+ foam(x,y,top,t,alpha,scale=1){
+  const pool=this.foamPool||(this.foamPool=[])
+  let o=pool[this.foamN]
+  if(!o){
+   o=new T.Group
+   for(const [r0,r1,a] of [[.52,.86,.5],[.86,1.34,.26]]){
+    const m=new T.Mesh(new T.RingGeometry(r0,r1,26).rotateX(-Math.PI/2),
+     keepAlpha(new T.MeshBasicMaterial({color:0xeaf9ff,transparent:true,opacity:a,depthWrite:false,side:T.DoubleSide})))
+    o.add(m)
+   }
+   this.scene.add(o);pool[this.foamN]=o
+  }
+  this.foamN++
+  o.visible=alpha>.02
+  if(!o.visible)return
+  const pulse=1+.12*Math.sin(t*2.3)
+  o.position.set(x,top+.045,-y);o.scale.set(scale*pulse,1,scale*pulse)
+  o.children[0].material.opacity=.5*alpha
+  o.children[1].material.opacity=.26*alpha*(1.1-.3*Math.sin(t*1.7))
+ }
+ foamSweep(){const pool=this.foamPool;if(pool)for(let i=this.foamN||0;i<pool.length;i++)pool[i].visible=false}
+ // ======================================================================== UNDER THE WATER
+ // Robert: "being able to swim under water and see fish and coral and stuff like that. i want the
+ // water sections to be 3dimensial and filled with life."
+ //
+ // The world has no sea bed to dive to. city/terrain.js puts water AT ZERO - the painted water of a
+ // chunk and the ground beneath it are one surface - so there is nothing below the swimmer to look
+ // at and no chunk that could carry anything. The reef is therefore its own small world, generated
+ // from the seed and the position (city/sea.js, which needs no renderer so tools/reef.mjs can check
+ // it) and built HERE, round whoever is under the water, following them as they swim.
+ //
+ // Four things make it read as being underwater rather than as a room with fish in it:
+ //   THE BED below, sand, which the swell shadow falls on;
+ //   THE CEILING above - the surface seen from beneath, which the water shader cannot give you
+ //     because waterOf draws front faces only and so is simply absent from below;
+ //   THE WATER ITSELF, a dome of blue-green round you that everything is seen through, deepening
+ //     with how far down you are - this is what makes distance read;
+ //   LIFE: coral standing on the bed, weed swaying, and shoals of fish circling.
+ // All of it is hidden the moment you surface, and costs nothing while you are not under.
+ REEF_REACH=30
+ reefKit(){
+  if(this.rk)return this.rk
+  const geo={
+   brain:new T.SphereGeometry(.5,7,5),
+   fan:new T.BoxGeometry(1,1,.16),
+   pillar:new T.CylinderGeometry(.34,.46,1,6),
+   weed:new T.BoxGeometry(.22,1,.22),
+   rock:new T.BoxGeometry(1,1,1),
+   star:new T.BoxGeometry(1,.16,.3),
+   fish:new T.BoxGeometry(.6,.4,1.25)
+  }
+  const mats=new Map
+  const mat=hex=>{let m=mats.get(hex);if(!m){m=new T.MeshBasicMaterial({color:new T.Color(hex).convertSRGBToLinear(),fog:false});mats.set(hex,m)}return m}
+  return this.rk={geo,mat}
+ }
+ reef(g,w,t){
+  const under=!!(w&&w.swim&&(w.dive||0)>.3)
+  if(!under){if(this.reefG)this.reefG.visible=false;return}
+  const {geo,mat}=this.reefKit()
+  let R=this.reefG
+  if(!R){
+   R=this.reefG=new T.Group;R.frustumCulled=false
+   // the bed, the surface seen from below, and the body of water between them
+   R.userData.bed=new T.Mesh(new T.CircleGeometry(this.REEF_REACH+9,40).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({color:new T.Color(0xd8cda4).convertSRGBToLinear(),fog:false}))
+   R.userData.sky=new T.Mesh(new T.CircleGeometry(this.REEF_REACH+34,44).rotateX(Math.PI/2),
+    keepAlpha(new T.MeshBasicMaterial({color:0xbfeeff,transparent:true,opacity:.42,depthWrite:false,fog:false,side:T.DoubleSide})))
+   // HOW FAR YOU CAN SEE. Two domes round you, seen from the inside. The outer one is SOLID and is
+   // the horizon: without it the city on the shore, eighty metres off and knowing nothing about being
+   // underwater, hangs over the reef like a painted backdrop - a transparent dome at .93 still left a
+   // ghost of it hanging there. The inner one is the murk, and is what makes near and far read apart.
+   R.userData.haze=new T.Mesh(new T.SphereGeometry(this.REEF_REACH+11,22,16),
+    new T.MeshBasicMaterial({color:new T.Color(0x14647f).convertSRGBToLinear(),fog:false,side:T.BackSide}))
+   R.userData.murk=new T.Mesh(new T.SphereGeometry(this.REEF_REACH*.72,18,12),
+    keepAlpha(new T.MeshBasicMaterial({color:0x1b86a6,transparent:true,opacity:.26,depthWrite:false,fog:false,side:T.BackSide})))
+   R.add(R.userData.bed,R.userData.sky,R.userData.haze,R.userData.murk)
+   R.userData.coral=new T.Group;R.userData.fish=new T.Group;R.userData.motes=new T.Group
+   R.add(R.userData.coral,R.userData.fish,R.userData.motes)
+   R.userData.pool=[];R.userData.fishPool=[];R.userData.motePool=[]
+   this.scene.add(R)
+  }
+  R.visible=true
+  const U=R.userData
+  const surf=this.swimTop(w.x,w.y,t),bed=surf-REEF_DEPTH,deep=Math.min(1,(w.dive||0)/REEF_DEPTH)
+  U.bed.position.set(w.x,bed,-w.y)
+  U.sky.position.set(w.x,surf-.02,-w.y)
+  U.haze.position.set(w.x,surf-REEF_DEPTH*.5,-w.y)
+  U.murk.position.copy(U.haze.position)
+  // deeper down, less light and more water in the way
+  // Nearly solid on purpose. It is not a tint, it is HOW FAR YOU CAN SEE: the city on the shore is
+  // 80 m off and would otherwise hang over the reef like a painted backdrop, because the chunk meshes
+  // know nothing about being underwater. At .9 nothing past the dome's 37 m comes through, and
+  // everything inside it keeps its own colour (the dome is behind them and depth-tested away).
+  U.murk.material.opacity=.2+deep*.22
+  U.haze.material.color.setHex(0x14647f).convertSRGBToLinear().multiplyScalar(1-deep*.35)
+  U.sky.material.opacity=.5-deep*.26
+  U.bed.material.color.setHex(0xd8cda4).convertSRGBToLinear().multiplyScalar(1-deep*.3)
+  // THE CORAL. Rebuilt only when you have swum a cell away from where it was built - this is a few
+  // hundred meshes and doing it every frame would cost more than the rest of the view put together.
+  const key=Math.round(w.x/4)+','+Math.round(w.y/4)+','+this.seed
+  if(U.key!==key){
+   U.key=key
+   const list=reefNear(this.seed,w.x,w.y,this.REEF_REACH)
+   let n=0
+   for(const o of list){
+    let m=U.pool[n]
+    if(!m){m=new T.Mesh(geo.rock,mat(0xffffff));U.coral.add(m);U.pool[n]=m}
+    n++
+    m.visible=true;m.material=mat(o.col);m.geometry=geo[o.kind]||geo.rock
+    const h=o.h,base=bed+o.lift*0+h*.5
+    m.position.set(o.x,base,-o.y)
+    m.rotation.set(0,o.turn,0)
+    if(o.kind==='fan'){m.scale.set(o.w*1.5,h*1.3,1.9);m.position.y=bed+h*.65;m.rotation.x=.14}
+    else if(o.kind==='weed'){m.scale.set(1,h,1);m.position.y=bed+h*.5}
+    else if(o.kind==='pillar'){m.scale.set(o.w,h*1.6,o.w);m.position.y=bed+h*.8}
+    else if(o.kind==='star'){m.geometry=geo.brain;m.scale.set(o.w*1.5,h*1.1,o.w*1.5);m.position.y=bed+h*.2}
+    else if(o.kind==='brain'){m.scale.set(o.w*1.9,h*1.5+.5,o.w*1.9);m.position.y=bed+h*.5}
+    else {m.scale.set(o.w,h,o.w);m.position.y=bed+h*.4}
+    m.userData.sway=o.kind==='weed'||o.kind==='fan'?o.sway:0
+    m.userData.phase=o.turn
+   }
+   for(let i=n;i<U.pool.length;i++)U.pool[i].visible=false
+   U.n=n
+  }
+  // the weed and the fans lean with the water
+  for(let i=0;i<(U.n||0);i++){const m=U.pool[i],s=m.userData.sway
+   if(s)m.rotation.z=Math.sin(t*.9+m.userData.phase)*s*.3}
+  // THE FISH, every frame: they are the thing that makes it alive rather than a diorama
+  const fish=fishNear(this.seed,w.x,w.y,t,this.REEF_REACH-3)
+  let k=0
+  for(const f of fish){
+   const z=surf+f.z
+   if(z<bed+.3)continue
+   let m=U.fishPool[k]
+   if(!m){m=new T.Mesh(geo.fish,mat(0xffffff));U.fish.add(m);U.fishPool[k]=m}
+   k++
+   m.visible=true;m.material=mat(f.col)
+   m.position.set(f.x,z,-f.y);m.rotation.set(0,-f.a,0);m.scale.setScalar(f.size*3.2)
+  }
+  for(let i=k;i<U.fishPool.length;i++)U.fishPool[i].visible=false
+  // and the specks of stuff in the water, drifting up past you - nothing else says "in" like these
+  for(let i=0;i<40;i++){
+   let m=U.motePool[i]
+   if(!m){m=new T.Mesh(geo.rock,mat(0xeaf7ff));m.scale.setScalar(.055);U.motes.add(m);U.motePool[i]=m}
+   const a=i*2.39,r=2+((i*7)%11)
+   m.visible=true
+   m.position.set(w.x+Math.cos(a)*r,bed+((t*(.3+(i%5)*.07)+i*1.7)%REEF_DEPTH),-(w.y+Math.sin(a)*r))
+  }
+ }
  waterOf(b){
   const w=this.world;if(!w||b.divide&&(b.i<27||b.j>=2))return null
   const n=24,c=CHUNK/n,pos=[],wet=[],amp=[],idx=[];let any=false
@@ -820,6 +1080,43 @@ void main(){
   if(F){F.geometry.dispose();F.geometry=geo}else{this.farM=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(this.farM)}
   this.farM.userData={seed,cx,cy,x0,y0,hs}
  }
+ // WHAT STANDS IN THE HEADLIGHTS, handed to the ground shader as boxes.
+ //
+ // The 2D glows have been ray-tested against the things near you since city/occlude.js, which is why a
+ // headlight behind a wall stopped showing through it. The POOL on the road had no such test: the
+ // shader knows the world only through its uniforms, so it painted its wedge flat across kerbs, fences
+ // and walls as if none of them were there. Robert, at a night shot: "why do the lights just go throuhg
+ // buildings it looks so glitchy, we need to fix this even if it means rebuilding the light system."
+ //
+ // So the few things actually inside the cone are measured once a frame and sent over as footprints
+ // with a bottom and a top, and the shader tests the line from the lamp to each fragment against them.
+ // Nearest first - a near box shadows far more ground than a far one, and anything past BEAM_REACH is
+ // already inside the beam's own falloff.
+ beamBoxes(g,ax,ay){
+  const cut=this.cut,bx=cut.uBeam.value.x,by=-cut.uBeam.value.z
+  const near=this.beamNear||(this.beamNear=[])
+  let n=0
+  for(const o of g.world.near(bx+ax*BEAM_REACH*.5,by+ay*BEAM_REACH*.5,BEAM_REACH*.62)){
+   if(o.gone||o.inner||!o.block||!(o.h>.25))continue
+   const ex=o.x-bx,ey=o.y-by,d=ex*ax+ey*ay
+   if(d<.8||d>BEAM_REACH)continue
+   // inside the cone, give or take the thing's own width: the cone opens as headBeam says it does
+   if(Math.abs(ey*ax-ex*ay)>2.6+.45*d+Math.max(o.w,o.l)*.5)continue
+   let k=n<BEAM_BLOCKERS?n++:-1
+   if(k<0){let far=0;for(let i=1;i<n;i++)if(near[i].d>near[far].d)far=i;if(near[far].d<=d)continue;k=far}
+   near[k]={o,d}
+  }
+  for(let i=0;i<n;i++){
+   const o=near[i].o
+   // (a bridge or a ramp carries where its deck is, not a height off the ground - as hidden() reads it)
+   let lo,hi
+   if(o.type==='span'){lo=Math.min(o.a0,o.a1)-.6;hi=Math.max(o.a0,o.a1)+.05}
+   else{const base=this.gnd(o.x,o.y)+(o.z||0);lo=base+(o.z0||0);hi=base+o.h}
+   cut.uBlockXZ.value[i].set(o.x-o.w/2,o.x+o.w/2,-(o.y+o.l/2),-(o.y-o.l/2))
+   cut.uBlockY.value[i].set(lo,hi)
+  }
+  cut.uBlockN.value=n
+ }
  sync(g,t,f=g.p,reach=150){
   const car=f.driveCar||f
   this.env.refresh(g,f,this.st)
@@ -830,11 +1127,13 @@ void main(){
   this.cut.uPool.value=this.st?.wet||0
   this.cut.uWet.value=Math.max(this.st?.rain||0,this.cut.uPool.value*.84)
   this.cut.uLight.value=0
+  this.cut.uBlockN.value=0
   if(car.hp>0&&car.p?.cls==='car'){
    const a=car.a+(car.steer||0)*.085
    this.cut.uBeam.value.set(car.x+Math.sin(car.a)*car.p.l*.44,this.gnd(car.x,car.y)+(car.z||0)+.8,-car.y-Math.cos(car.a)*car.p.l*.44)
    this.cut.uAxis.value.set(Math.sin(a),-Math.cos(a))
    this.cut.uLight.value=Math.max(this.st?.night||0,this.cut.uWet.value*.45)
+   if(this.cut.uLight.value>.02)this.beamBoxes(g,Math.sin(a),Math.cos(a))
   }
   this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
   for(const e of this.chunks.values()){for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail;for(const s of e.beams||[])s.rotation.y=t*.75}
@@ -858,7 +1157,13 @@ void main(){
     if(e.shadow.userData.sun!==this.shadowKey&&relit<4){
      this.shadowsOf(b,e.shadow);relit++
     }
-    for(const ch of e.group.children)if(ch.userData.spin){ch.rotation.y=t*1.6;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ch.position.x)*.12}continue}
+    // Pick-ups turn and bob. The BOB was already phased off each one's x; the SPIN was not, so every
+    // coin on a street faced the same way at the same moment and a row of them read as one object
+    // rotating rather than as a row of coins. Same phase term, so the two motions stay in step with
+    // each other on any given pick-up. (Found by the agent that renovated them, which could not fix
+    // it - this file was not theirs.)
+    for(const ch of e.group.children)if(ch.userData.spin){const ph=ch.position.x+ch.position.z*.7
+     ch.rotation.y=t*1.6+ph;ch.position.y=(ch.userData.base||0)+(ch.userData.lift??.45)+Math.sin(t*3+ph)*.12}continue}
    pending.push({b,d,priority:d-front*.48-(b.pass!=null&&b.i===0&&b.j===13?78:0)})
   }
   pending.sort((a,b)=>a.priority-b.priority)
@@ -973,20 +1278,38 @@ void main(){
   }
   for(const [k,m] of this.cars)if(!seen.has(k)){m.userData.privateGeo?.dispose();if(m.userData.stock&&m.geometry!==m.userData.stock)m.geometry.dispose();this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
   // the crew: their fighters, walking and aiming (and riding their motorcycles)
-  const crew=new Set
+  this.foamReset()
+  // (`f` is sync's focus body HERE; inside the loop below `f` is the fighter's model and shadows
+  //  it, which is why the focus is taken now - comparing against the shadowed one is always false)
+  const crew=new Set,focus=f;let diver=null
   for(const q of g.players||[]){
    const w=q.walker,bike=q.car&&(q.car.p.cls==='bike'||q.car.p.kind==='jetski')?q.car:null,b=w||bike
    // (out - but your body stays where you fell while the death camera's on it: dead)
    if(!b||q.out&&this.dead!==q.idx)continue
    const key=q.idx+'|'+q.ch+'|'+q.pal;crew.add(key)
    let f=this.fighters.get(key);if(!f){f=fighter(q.ch,q.pal);f.group.scale.setScalar(1.15);this.fighters.set(key,f);this.scene.add(f.group)}
-   // (swimming: on the water's moving surface - waveAt - lying forward in it doing the crawl as you go, rolling side
-   //  to side; upright to the shoulders, bobbing, treading water when you don't - crew.js swimPose)
+   // SWIMMING, on the water's own moving surface (waveAt). crew.js poses the body and hands back how
+   // far into the crawl it is - 0 treading water, 1 swimming along - and everything here is read off
+   // that one number, so there is no frame where the body is half in one pose and half in the other.
+   //
+   // HOW DEEP IT FLOATS was the other half of Robert's complaint. Treading water the old code sank the
+   // model .88 m, which on a 1.15-scale fighter leaves the chest, the belly and both hips out of the
+   // water - and because this water is nearly clear (waterOf: alpha tops out well under 1, so you see
+   // straight through it) the legs show too, and the whole thing read as standing ON the sea. SHOULDER
+   // is the depth that puts the waterline under the chin and nothing else above it.
    f.group.rotation.order='YXZ'
    if(w&&w.swim){
-    const go=w.moving,top=this.gnd(b.x,b.y)+this.waveAt(b.x,b.y,t)
-    f.group.position.set(b.x,top-(go?.5:.88-.05*Math.sin(t*4)),-b.y);f.group.rotation.set(go?-1.12:-.1,-b.a,0)
-    swimPose(f,go,t)
+    const k=swimPose(f,w.moving,t),lerp=(a,b)=>a+(b-a)*k
+    const top=this.swimTop(b.x,b.y,t)
+    const SHOULDER=1.02,CRAWL=.46
+    const dip=Math.min(1,(w.dive||0)/1.2)
+    f.group.position.set(b.x,top-lerp(SHOULDER,CRAWL)-(w.dive||0),-b.y)
+    // upright to tip forward into the crawl, and nose-down again while you are going under
+    f.group.rotation.set(Math.max(-1.55,lerp(-.07,-1.12)-dip*.5),-b.a,0)
+    // the waterline itself: a ring of foam round you where you break the surface, so that being IN the
+    // water is unmistakable even where the water is clear enough to see your legs through
+    this.foam(b.x,b.y,top,t,1-dip,.62+.18*k)
+    if(b===focus||w===focus)diver=w     // the reef is built round whoever this view is following
    }else{
     unswim(f)
     f.group.position.set(b.x,this.gnd(b.x,b.y)+(b.z||0)+(bike?.55:0),-b.y);f.group.rotation.set(0,-b.a,0)
@@ -1008,6 +1331,7 @@ void main(){
    f.group.visible=!(w&&w.inv>0&&!w.downed&&Math.sin(t*40)>0)
   }
   for(const [k,f] of this.fighters)if(!crew.has(k)){this.scene.remove(f.group);this.fighters.delete(k)}
+  this.reef(g,diver,t)
   // the last wanted levels (chaos.js): the mines on the road - plain to see, from well off: a dark mine in a yellow
   // hazard ring, a red light blinking on top, and a red danger ring pulsing on the road round it - and tanks' shells
   const mp=this.minePool||(this.minePool=[]);let nm=0
@@ -1033,10 +1357,23 @@ void main(){
   for(const f of g.foot||[]){
    onFoot.add(f.id);let m=fm.get(f.id)
    if(!m){m=f.kind==='dog'?k9():officer();m.group.scale.setScalar(f.kind==='dog'?.98:1.12);fm.set(f.id,m);this.scene.add(m.group)}
-   m.group.position.set(f.x,this.gnd(f.x,f.y)+f.z,-f.y);m.group.rotation.set(0,-f.a,f.down>0?1.3:0)
-   pose(m,f.phase,f.moving)
+   // in deep water they swim, exactly as the crew do (foot.js f.swim) - the thing Robert caught them
+   // not doing. Nothing here lets one stand on open sea: the walking branch is the else.
+   m.group.rotation.order='YXZ'
+   if(f.swim){
+    const k=swimPose(m,f.moving,t),lerp=(a,b)=>a+(b-a)*k
+    const top=this.swimTop(f.x,f.y,t)
+    m.group.position.set(f.x,top-lerp(1.02,.46),-f.y)
+    m.group.rotation.set(lerp(-.07,-1.12),-f.a,0)
+    this.foam(f.x,f.y,top,t,1,.58+.18*k)
+   }else{
+    unswim(m)
+    m.group.position.set(f.x,this.gnd(f.x,f.y)+f.z,-f.y);m.group.rotation.set(0,-f.a,f.down>0?1.3:0)
+    pose(m,f.phase,f.moving)
+   }
   }
   for(const [id,m] of fm)if(!onFoot.has(id)){this.scene.remove(m.group);fm.delete(id)}
+  this.foamSweep()
   // shots: tracers from the gun to what they hit
   // the 2D view's particles (game.js spray: sparks, dust, smoke, embers): little boxes in one instanced mesh, shrinking
   // as they fade (three r128: colour every slot once while count is the whole capacity, then change count)
@@ -1229,11 +1566,19 @@ void main(){
   const want=new T.Vector3(a.x-fx*dist,S.y+up+S.bob-S.surge*.11,-(a.y-fy*dist))
   // out of the buildings (and the decks over you): pull in toward the car - at once (never inside a wall), then eased
   // back out once it's past, not snapped
+  //
+  // INNER walls are skipped - a building's own partitions, which from outside are inside something
+  // you cannot see into anyway, and testing them would haul the camera in every time you drove past
+  // a shop. But ONCE YOU ARE IN THERE they are the only walls there are, and skipping them put the
+  // camera outside the room looking in, or filled the frame with one wall. The agent that rebuilt
+  // the interiors called this the single biggest thing making them look worse than they are, and it
+  // is this one condition: inside a building, a partition blocks the camera like anything else.
+  const inside=!!(a&&a.inside)
   const step=want.clone().sub(pivot),len=step.length();step.divideScalar(len)
   let room=len
   for(let d=1;d<len;d+=.5){
    const x=pivot.x+step.x*d,y=-(pivot.z+step.z*d),z=pivot.y+step.y*d,zr=z-this.gnd(x,y)
-   if(g.world.near(x,y,1).some(o=>o.block&&!o.inner&&(o.type==='span'?z<Math.max(o.a0,o.a1)+.3&&z>Math.min(o.a0,o.a1)-.8:zr<o.h+.3&&zr>(o.z0||0)-.3)&&Math.abs(x-o.x)<o.w/2+.4&&Math.abs(y-o.y)<o.l/2+.4)){room=Math.max(1.6,d-.5);break}
+   if(g.world.near(x,y,1).some(o=>o.block&&(inside||!o.inner)&&(o.type==='span'?z<Math.max(o.a0,o.a1)+.3&&z>Math.min(o.a0,o.a1)-.8:zr<o.h+.3&&zr>(o.z0||0)-.3)&&Math.abs(x-o.x)<o.w/2+.4&&Math.abs(y-o.y)<o.l/2+.4)){room=Math.max(1.6,d-.5);break}
   }
   S.d=S.d==null||room<S.d?room:S.d+(room-S.d)*Math.min(1,dt*2.4)
   if(S.d<len-.01)want.copy(pivot).addScaledVector(step,S.d)
@@ -1346,7 +1691,11 @@ void main(){
   // (under a parachute: further back and a little higher, to see the canopy over you and the ground coming up)
   // (swimming: lower down and a little further back - you're lying in the water, not standing over it)
   const chute=!!(w.chute&&w.z>0),swim=!!w.swim&&!chute
-  const pivot=new T.Vector3(w.x,this.gnd(w.x,w.y)+(w.z||0)+(swim?1.05:1.9)+(w.down>0?.8:chute?1.6:0),-w.y)
+  // (diving - walker.js w.dive: the camera goes down with you, so you are looking at the reef and not
+  //  at the back of the swell from above. Below about a metre it is the camera that is underwater too,
+  //  which is what `sub` turns on: no horizon, and the clear colour becomes the sea.)
+  const dive=swim?(w.dive||0):0,sub=dive>1
+  const pivot=new T.Vector3(w.x,this.gnd(w.x,w.y)+(w.z||0)+(swim?1.05:1.9)+(w.down>0?.8:chute?1.6:0)-dive,-w.y)
   // (inside a building - inside.js: a bit closer in, a bit over the shoulder)
   const dist=w.down>0?5.5:chute?9:w.inside?3.3:swim?5.2:4.4,side=w.down>0||chute?0:w.inside?.75:swim?.8:1.25
   const want=pivot.clone().addScaledVector(dir,-dist).addScaledVector(right,side)
@@ -1358,7 +1707,9 @@ void main(){
    const pad=w.inside?.5:.25
    if(g.world.near(x,y,.9).some(o=>o.block&&zr<o.h+.2&&zr>(o.z0||0)-.2&&Math.abs(x-o.x)<o.w/2+pad&&Math.abs(y-o.y)<o.l/2+pad)){want.copy(pivot).addScaledVector(step,Math.max(.4,d-.35));break}
   }
-  const fy=this.gnd(w.x,w.y)+(w.floor||0)+.4;if(want.y<fy)want.y=fy
+  // (the floor the camera must stay above - but NOT while you are under the water: that floor is the
+  //  sea bed as far as the terrain is concerned, and it would pin the camera at the surface)
+  const fy=this.gnd(w.x,w.y)+(w.floor||0)+.4;if(want.y<fy&&!dive)want.y=fy
   // the swoop from the car view down behind your shoulder (look.blend: 0 high above, 1 behind you)
   const b=look.blend??1,e=b*b*(3-2*b)
   if(e<1){
@@ -1380,13 +1731,20 @@ void main(){
   cam.aspect=view.w/view.h;cam.fov=66+(w.moving?4:0);cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
-  gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
+  // under the water there is no sky to clear to and no horizon to draw: it is sea in every direction
+  this.sea??=new T.Color(0x12566f).convertSRGBToLinear()
+  gl.setClearColor(sub?this.sea:this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
   // (the camera pushed right up behind you by a wall: you'd fill the view - hidden for this view while it is)
   const f=this.fighters.get(q.idx+'|'+q.ch+'|'+q.pal),was=f?.group.visible
   if(f&&cam.position.distanceTo(pivot)<1.25)f.group.visible=false
   cam.far=1100;cam.updateProjectionMatrix()
   this.horizon??=new Horizon(this.scene)
-  this.horizon.render(gl,cam,g.seed,this.chunks,this.st,g.world)
+  if(!sub)this.horizon.render(gl,cam,g.seed,this.chunks,this.st,g.world)
+  else{// (the skyline, the far lots and the far land belong to Horizon and are hidden at the end of
+   //  its own render - make sure of it here, because under the water they would be a band of city
+   //  floating in the sea)
+   const H=this.horizon;if(H.sky)H.sky.visible=H.lots.visible=H.land.visible=false
+   const fog=this.scene.fog;this.scene.fog=null;gl.render(this.scene,cam);this.scene.fog=fog}
   this.lights(g,view,cam,q.walker)
   if(f)f.group.visible=was
  }

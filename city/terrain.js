@@ -80,8 +80,7 @@ function shape(seed,bio,x,y,e){
   macro+=(bio==='volcano'?8:5)*(1+Math.sin(x/93+phase)*Math.cos(y/83-phase))
  }
  const off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
- const road=roadSurface(s,P,x,y,e,1-off)
- if(!off)return macro+road
+ if(!off)return macro
  let d=(vnoise(s+3,x/55,y/55)*.7+vnoise(s+5,x/23,y/23)*.3)*P.detail
  // dunes: long ridges across the wind, crisp on top
  if(P.dunes){const r=1-Math.abs(vnoise(s+9,x/70+y/160,y/38));d+=(r*r-.4)*P.detail*1.6}
@@ -90,7 +89,7 @@ function shape(seed,bio,x,y,e){
   const mass=vnoise(s+811,x/72,y/72)
   d+=knoll*Math.max(0,.32+mass)*(bio==='volcano'?7:3)
  }
- return macro+d*off+road
+ return macro+d*off
 }
 // The road surface itself. A real road is never a flat plane: it settles over the years, it gets resurfaced in
 // patches, and it is built with a crown down the middle to shed water. A road with none of that reads as a painted
@@ -109,15 +108,52 @@ function shape(seed,bio,x,y,e){
 // needed only 13 cm to throw half a g, which is a judder, not a road. Lengthening it to 40 m buys back the amplitude.
 // City roads land around a quarter of a g at speed; the roughest back roads about half. cap is what stops a desert
 // road becoming a rally stage.
-export const ROAD={roll:[74,.45],heave:[40,.12],crown:.09,floor:.55,cap:1.1}
-function roadSurface(s,P,x,y,e,on){
+//
+// The rest of the knobs shape the road rather than roughen it, and they are read where they are used below:
+// crown (the camber), settle and rut (the dish the wheels wear, and how far out it sits), dip and cross (the bowl
+// at a crossroads and how wide it is), flatten (how much of the crown that crossroads takes away) and gate (how
+// widely the junction shaping fades out where the road is not on the plain street grid).
+export const ROAD={roll:[74,.45],heave:[40,.12],crown:.09,floor:.55,cap:1.1,settle:.03,rut:4.2,dip:.05,cross:17,flatten:1,gate:[.5,6]}
+function roadSurface(s,P,x,y,e,on,crownK=1){
  if(on<=0)return 0
  const rough=Math.min(ROAD.cap,Math.max(ROAD.floor,P.detail))
  const [wr,ar]=ROAD.roll,[wh,ah]=ROAD.heave
  const roll=(vnoise(s^0x2d10,x/wr,y/wr)*ar+vnoise(s^0x5a21,x/wh,y/wh)*ah)*rough
  // the crown: highest along the centre line, falling away to the gutters - a parabola, as it is on the real thing
  const t=Math.min(1,e/TERRAIN.roadEdge)
- return (roll+ROAD.crown*(1-t*t))*on
+ return (roll+ROAD.crown*(1-t*t)*crownK)*on
+}
+// What the 4 m sample grid can and cannot hold is the whole shape of this function, so say it plainly: the mesh and
+// the physics read one height every 4 m, which means a wheel rut 1.2 m across - the real thing - cannot be drawn at
+// all. It would alias into noise and the car would judder on it. What a 13.2 m road CAN hold is the sample on the
+// centre line and the one 4 m out, so the lane reads as a shallow dish between the crown and the kerb: the settle.
+// That is where a road wears - under the wheels, not in the middle and not in the gutter - and it deepens and eases
+// along the road over about 70 m, the way a road resurfaced in patches does.
+//
+// At a crossroads the two roads' crowns cannot both win. A real junction flattens its camber and settles into a
+// shallow bowl the gutters drain into, so here the crown fades out over the corner (crownK) and the bowl takes its
+// place: a dip you feel through the car, not a pothole. Both shapes are smooth and periodic across the chunk grid,
+// so neighbouring chunks draw the same junction.
+const bowl=(u,v)=>{const t=Math.hypot(u,v)/ROAD.cross;if(t>=1)return 0;const q=1-t*t;return q*q}
+// (every term here is continuous in x and y, and that is not a style note: game.js launches a car when the ground's
+//  rate of climb drops by more than 1 m/s in a frame, so a step of a centimetre and a half - a noise field that
+//  switched from reading along x to reading along y at the diagonal, say - is a kerb the car takes off over. That
+//  one cost a measurement: 13 take-offs over 10 km became 44.)
+function roadWear(s,x,y,u,v,on){
+ if(on<=0)return 0
+ const c=Math.min(u,v)
+ const dish=Math.exp(-(((c-ROAD.rut)/2.4)**2))*(.55+.45*(vnoise(s^0x4f19,x/70,y/70)*.5+.5))
+ return -(bowl(u,v)*ROAD.dip+dish*ROAD.settle)*on
+}
+// The roll that is left where the shore mask has taken the hills away. Long, low, and never negative: it only ever
+// lifts the land, so no beach is pushed under the sea by it.
+function coastRoll(s,x,y,D){
+ // three octaves, not two: two can come out near enough to a straight line over any one patch of ground, and a
+ // patch of ground that happens to be a plane is the thing this whole file exists to prevent. The shortest is the
+ // same 21 m scale the ordinary off-road detail already uses, and it is off-road only, so it is nothing a car
+ // meets on a road.
+ const a=(vnoise(s,x/58,y/58)*.55+vnoise(s+131,x/33,y/33)*.3+vnoise(s+977,x/21,y/21)*.15)*.5+.5
+ return a*Math.min(.45,Math.max(.22,D*.6))
 }
 // the water mask at a chunk corner: how many chunks out the nearest water is (0 when a chunk touching the corner has
 // some), over TERRAIN.shore, 0..1 (cached; the chunks' zones are cached too)
@@ -153,7 +189,7 @@ function hillOf(seed,bx,by){
 }
 export const hillAt=(seed,ci,cj)=>hillOf(seed,Math.floor(ci/3),Math.floor(cj/3))
 import {relief} from './region.js'
-import {coastChunk,soundChunk,bwHeight,useBase} from './breakwater.js'
+import {coastChunk,soundChunk,bwHeight,bwNear,useBase} from './breakwater.js'
 // the height at (x, y): the coast south of the start (breakwater.js) works its own out from the town's round it; the
 // sound beyond it is all water
 const ends=new Map(),northEnds=new Map()
@@ -209,7 +245,18 @@ export function height(seed,x,y){
   }
   return passHeight(seed,x,y,h,ends.get(seed)[y>648?1:0])
  }
- return coastChunk(ci,cj)?bwHeight(seed,x,y,h):h
+ return coastChunk(ci,cj)?bwCoast(seed,x,y,bwHeight(seed,x,y,h)):h
+}
+// The coast town's own surface. Its streets come out of bwHeight as level benches, so they get the same crown and
+// roll as every other road in the world, measured in ITS road's half width rather than a city street's. Off the
+// road the ground rolls too - but only once it is clear of the water, because the town tells sand from sea by
+// height (bwSurface), and a foreshore nudged up by a hand's breadth would come out as sand standing in the harbour.
+// The road itself needs no such care: a point within a road's width is that road's surface whatever its height.
+function bwCoast(seed,x,y,h){
+ const n=bwNear(seed,x,y),e=n?n.d*TERRAIN.roadEdge/Math.max(3,n.w/2):TERRAIN.detailFrom
+ const off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e)
+ return h+roadSurface(seed^0x7e44,TERRAIN.city,x,y,e,1-off)
+  +off*smooth(.35,1.6,h)*coastRoll(seed^0x3c71,x,y,TERRAIN.city.detail)
 }
 useBase((seed,x,y)=>baseHeight(seed,x,y))
 // the ground before any mountain, hill or gorge on it (mountain.js lays its road on this: under)
@@ -218,11 +265,11 @@ export function under(seed,x,y,e=roadDistance(seed,x,y,diag)){
  const R=REG*B,fx=x/R-.5,fy=y/R-.5,i=Math.floor(fx),j=Math.floor(fy)
  const tx=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fx-i),ty=smooth(TERRAIN.blend[0],TERRAIN.blend[1],fy-j)
  const b00=biome(seed,i,j),b10=biome(seed,i+1,j),b01=biome(seed,i,j+1),b11=biome(seed,i+1,j+1)
- let h,A
- if(b00===b10&&b00===b01&&b00===b11){h=shape(seed,b00,x,y,e);A=(TERRAIN[b00]||TERRAIN.city).amp}
+ let h,A,D
+ if(b00===b10&&b00===b01&&b00===b11){h=shape(seed,b00,x,y,e);A=(TERRAIN[b00]||TERRAIN.city).amp;D=(TERRAIN[b00]||TERRAIN.city).detail}
  else{
-  const w=[(1-tx)*(1-ty),tx*(1-ty),(1-tx)*ty,tx*ty],bs=[b00,b10,b01,b11],seen={};h=0;A=0
-  for(let k=0;k<4;k++){if(!w[k])continue;const b=bs[k];seen[b]??=shape(seed,b,x,y,e);h+=w[k]*seen[b];A+=w[k]*(TERRAIN[b]||TERRAIN.city).amp}
+  const w=[(1-tx)*(1-ty),tx*(1-ty),(1-tx)*ty,tx*ty],bs=[b00,b10,b01,b11],seen={};h=0;A=0;D=0
+  for(let k=0;k<4;k++){if(!w[k])continue;const b=bs[k];seen[b]??=shape(seed,b,x,y,e);h+=w[k]*seen[b];A+=w[k]*(TERRAIN[b]||TERRAIN.city).amp;D+=w[k]*(TERRAIN[b]||TERRAIN.city).detail}
  }
  // water: the land comes down to it - over more ground the bigger the hills (shore), so banks stay drivable
  const ci=Math.floor(x/B),cj=Math.floor(y/B),u=x/B-ci,v=y/B-cj,[s0,s1,per]=TERRAIN.shore,S=Math.min(s1,Math.max(s0,A/per))
@@ -231,8 +278,30 @@ export function under(seed,x,y,e=roadDistance(seed,x,y,diag)){
  //  a beach ocean, the bay, a lake, a canal - over CLIFF_OFF chunks, so that stays at sea level with no wall up to it)
  let cl=cliffHeight(seed,x,y)
  if(cl>0){const e=dry2(seed,ci,cj)*(1-u)*(1-v)+dry2(seed,ci+1,cj)*u*(1-v)+dry2(seed,ci,cj+1)*(1-u)*v+dry2(seed,ci+1,cj+1)*u*v,f=Math.min(1,e/CLIFF_OFF);cl*=f*f*(3-2*f)}
- const m=Math.min(1,d/S)
- return (h+relief(seed,x,y))*m*m*(3-2*m)+cl
+ const m=Math.min(1,d/S),k=m*m*(3-2*m)
+ // A road's surface belongs to the road, not to how high the land is - and the shore mask used to iron it flat
+ // along with the hills. Every block beside a lake, a canal or the bay came out as one sheet of glass with a
+ // painted stripe on it, which is exactly what Robert was looking at: 200 m of road at height 0.000 with nothing
+ // on it at all. So the surface goes on AFTER the mask, and off the road a low roll takes the place of the hills
+ // the mask removed. A shore flat is still a rolling flat.
+ const off=smooth(TERRAIN.roadEdge,TERRAIN.detailFrom,e),on=1-off
+ const ru=Math.abs(x-B*Math.round(x/B)),rv=Math.abs(y-B*Math.round(y/B))
+ // (the junction and the wheel tracks are shaped off the street grid, so they go on only where the nearest road
+ //  IS a grid road at these coordinates: on a diagonal avenue, or in a block whose streets are warped off the
+ //  grid - alignment.js - e is a distance to a line this one knows nothing about, and the crown and the roll,
+ //  which are measured from e itself, are all the road gets. Asking alignment.js for the logical position here
+ //  would be the obvious fix and it deadlocks: logical -> lattice -> landmark -> cityDirectory -> under.
+ //  Faded in over the disagreement rather than switched on it, and faded WIDELY: a boolean here is a 17 cm step
+ //  in the ground wherever it flips and the car takes off over it, and a narrow fade is the same step with a
+ //  ramp on it. Measured, at 30 m/s over 10 km of straight road: a boolean gate took the car off the ground 44
+ //  times, a 55 cm fade 38, a 7 cm fade 52, and this one 16 - against 13 for the terrain before any of this
+ //  existed. Wider is smoother; the cost is that where the nearest road is a diagonal avenue the junction is
+ //  shaped at the grid corner instead, which is two centimetres in the wrong place.)
+ const onGrid=1-smooth(ROAD.gate[0],ROAD.gate[1],Math.min(ru,rv)-e)
+ return (h+relief(seed,x,y))*k+cl
+  +off*(1-k)*coastRoll(seed^0x3c71,x,y,D)
+  +roadSurface(seed^0x7e44,{detail:D},x,y,e,on,1-onGrid*bowl(ru,rv)*ROAD.flatten)
+  +onGrid*roadWear(seed,x,y,ru,rv,on)
 }
 function baseHeight(seed,x,y){
  const out=under(seed,x,y),ci=Math.floor(x/B),cj=Math.floor(y/B)

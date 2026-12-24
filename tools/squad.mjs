@@ -6,21 +6,26 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {generate} from '../city/world.js'
 import {mix} from '../city/region.js'
-import {eventArt} from '../city/happenings.js'
+import {eventArt,SOLDIER_W} from '../city/happenings.js'
 
 // 168 chunks of training ground - 840 sandbags, 504 targets - and nobody to use any of it. A range with
 // no one on it is a field of posts.
 //
-// Counts the TORSO BOX (0x5d6b3c, .34 wide, one per soldier). The first version used s.person and this
-// check passed on it - but s.person is the street renderer's pedestrian helper, which detours figures
-// onto pavements, and out on a range it drew nothing at all. The check could not tell, because it was
-// counting the CALL rather than anything that reaches a screen.
+// Counts the TORSO BOX (0x5d6b3c, SOLDIER_W wide, one per soldier). The first version used s.person and
+// this check passed on it - but s.person is the street renderer's pedestrian helper, which detours
+// figures onto pavements, and out on a range it drew nothing at all. The check could not tell, because
+// it was counting the CALL rather than anything that reaches a screen.
+//
+// The width is IMPORTED rather than typed in. It was typed in as .34, and when the soldier was rebuilt
+// at the player's scale (SOLDIER_W became .4) this check would have found no torsos at all and reported
+// "only 0 chunks ever had a squad" - a true-sounding failure about the wrong thing. tools/scale.mjs is
+// what holds the soldier to the player's height; this file only has to find him.
 const src=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
 assert(/\n *if\(b\.zone==='Training ground'\)\{/.test(src),'the training ground lost its squad')
 
 const draw=(b,n,t)=>{
  const out=[]
- eventArt({box:(x,y,z,w,l,h,c)=>{if(c===0x5d6b3c&&w===.34)out.push({x,y})},person:()=>{},sky:{reduce:false,graphics:'high'}},
+ eventArt({box:(x,y,z,w,l,h,c)=>{if(c===0x5d6b3c&&w===SOLDIER_W)out.push({x,y})},person:()=>{},sky:{reduce:false,graphics:'high'}},
   {t,seed:413,night:0,cards:new Set(),players:[{}],world:{surface:()=>'dirt'}},b,n,()=>0)
  return out
 }

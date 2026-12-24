@@ -83,7 +83,7 @@ export function block(seed,i,j){
   const v=center+16*k,side=k%2?1:-1
   if(center===3588&&side===-1)continue
   if(center===4188){
-   road(k===0?'barn':k===2?'tower':'farmhouse',v,side*19,10,9,8,'stone',k+2)
+   road(k===0?'barn':k===2?'tower':'farmhouse',v,side*19,10,9,k===0?8:10.8,'stone',k+2)
    for(let r=0;r<4;r++)road('hay',v+r*2.4,-side*13,2,2,1.4,'wood',r)
   }else if(center===4344&&k===0){
    road('diner',v,-19,10,10,6,'stone',2)

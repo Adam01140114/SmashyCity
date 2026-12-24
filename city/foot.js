@@ -10,14 +10,28 @@ import {deckFloor} from './roads.js'
 import {ground as groundAt} from './terrain.js'
 import {roomAt,via,build,floorsOf} from './inside.js'
 // (an officer a little slower than you run; a dog faster - but not than you sprint: walker.js RUN, SPRINT_X)
-const COP=7.4,DOG=12.6
+export const COP=7.4,DOG=12.6
+// DEEP WATER. Robert, with a screenshot of four officers standing upright in the open sea: "also the
+// cops dont even swim they just walk on water". They had no notion of water at all - `footStep` asked
+// the world for the ground only to find a deck under them, so the sea was a floor like any other.
+//
+// They SWIM, rather than turning back at the shoreline, and that was a choice worth stating. Turning
+// back is less work and it looks fine from the beach - but it would make every stretch of water in the
+// world a place the police cannot follow you to, which is to say a free parking space two steps from
+// any chase. The player can already swim; making the water a one-sided sanctuary would be the bigger
+// break in the fiction than a dog paddling. So: in the water they slow right down (a swimming officer
+// is no faster than a swimming player, and markedly slower than one running), they sit low in it with
+// only head and shoulders out, and they use the same crawl and tread as the crew (city/crew.js).
+// Walking on open sea is impossible: f.swim is read by third.js and by nothing else that walks.
+export const SWIM=.42
 let ids=0
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 // one of them, out of a police car (side: which side of it)
 function out(g,a,kind){
  const s=Math.sin(a.a),c=Math.cos(a.a),side=(kind==='dog'?-1:1)*(a.p.w/2+.9)
  const f={id:++ids,kind,x:a.x-c*side,y:a.y+s*side,z:a.z||0,vx:a.vx*.3,vy:a.vy*.3,vz:0,a:a.a,hp:kind==='dog'?1:100,down:0,inside:null,door:null,
-  phase:0,moving:false,cool:0,scared:0,wait:0,car:a.id,r:kind==='dog'?.35:.42,floor:a.floor||0,deck:null,born:g.t}
+  phase:0,moving:false,cool:0,scared:0,wait:0,car:a.id,r:kind==='dog'?.35:.42,floor:a.floor||0,deck:null,born:g.t,
+  surface:'road',swim:false}
  g.foot.push(f);return f
 }
 // who they're after: the nearest of the crew (on foot or not)
@@ -38,8 +52,10 @@ function steer(g,f,x,y,speed,h){
 // walls, posts, furniture at their own height: step round them (as the crew do: walker.js)
 function slide(g,f){
  for(const o of g.world.near(f.x,f.y,2.5)){
-  const dz=o.g!=null&&f.G!=null?o.g-f.G:0
-  if(!o.block||f.z>o.h+dz||f.z+1.6<(o.z0||0)+dz)continue
+  // TWO GROUNDS, NOT ONE - see the same note in city/walker.js. `o.g` is set by a handful of
+  // generators and missing from boulders, crags and trees, so in the hills an officer was stopped by
+  // rock that was not there and walked through rock that was.
+  if(!o.block||!g.world.inWay(o,f.z,f.G,1.6))continue
   const dx=f.x-Math.max(o.x-o.w/2,Math.min(o.x+o.w/2,f.x)),dy=f.y-Math.max(o.y-o.l/2,Math.min(o.y+o.l/2,f.y)),d=Math.hypot(dx,dy)
   if(d<f.r){if(d>1e-4){f.x+=dx/d*(f.r-d);f.y+=dy/d*(f.r-d)}else{const ex=o.w/2-Math.abs(f.x-o.x),ey=o.l/2-Math.abs(f.y-o.y);if(ex<ey)f.x+=Math.sign(f.x-o.x||1)*(ex+f.r);else f.y+=Math.sign(f.y-o.y||1)*(ey+f.r)}}
  }
@@ -68,7 +84,7 @@ export function footStep(g,h){
   if(f.down>0){f.down-=h;f.vx*=1-h*5;f.vy*=1-h*5;if(f.down<=0)f.hp=60}
   else{
    // where to: you, through the door you went in by, out by the way out, room to room, floor to floor (inside.js)
-   let gx=p.x,gy=p.y,speed=f.kind==='dog'?DOG:COP
+   let gx=p.x,gy=p.y,speed=(f.kind==='dog'?DOG:COP)*(f.swim?SWIM:1)
    const goal=lost?{x:g.hunt.x,y:g.hunt.y}:route(g,f,p,h);if(goal){gx=goal.x;gy=goal.y}
    const d=near(f,{x:gx,y:gy})
    if(f.kind==='dog'&&f.scared>0){gx=f.x*2-p.x;gy=f.y*2-p.y;speed=12}
@@ -76,7 +92,10 @@ export function footStep(g,h){
    steer(g,f,gx,gy,speed,h)
    // up close: an officer grabs you (you can't run while held: stand still and you're busted - game.js);
    // a dog knocks you over
-   const same=g.hunt?.phase!=='free'&&p===q.walker&&(f.inside||null)===(p.inside||null)&&Math.abs(p.z-f.z)<1.5
+   // (nobody cuffs anybody in open water: in it they follow and herd you, and it is the breath you are
+   //  running out of that is the danger - walker.js. Out of the water the grab and the dog work as before.)
+   const dry=!f.swim&&!p.swim
+   const same=dry&&g.hunt?.phase!=='free'&&p===q.walker&&(f.inside||null)===(p.inside||null)&&Math.abs(p.z-f.z)<1.5
    if(same&&near(f,p)<1.35&&f.kind==='cop'){const k=Math.exp(-h*5);p.vx*=k;p.vy*=k;f.grab=true}else f.grab=false
    if(same&&near(f,p)<1.15&&f.kind==='dog'&&f.cool<=0&&f.scared<=0&&!p.down&&!(p.inv>0)){
     p.down=.9;p.hp=Math.max(1,p.hp-6);p.hit=.5;p.inv=1.6;f.cool=2.6;p.vx+=f.vx*.4;p.vy+=f.vy*.4;f.vx*=-.5;f.vy*=-.5
@@ -102,6 +121,12 @@ export function footStep(g,h){
   // what's underfoot: a deck, an inside's floor, or the ground
   const G=f.G=groundAt(g.world.seed,f.x,f.y);[f.floor,f.deck]=deckFloor(g.world.near(f.x,f.y,1),f,G,.6)
   f.vz-=20*h;f.z+=f.vz*h;if(f.z<=f.floor||f.deck&&f.z<=f.floor+.3&&f.vz<.5){f.z=f.floor;f.vz=0}
+  // what they are standing in, if anything (inside a building: a floor, as the crew have it)
+  const wasWet=f.swim
+  f.surface=f.inside?'road':g.world.surface(f.x,f.y)
+  f.swim=!f.inside&&f.surface==='water'&&f.z<=f.floor+.3&&!f.deck
+  if(f.swim&&!wasWet)g.spray(f.x,f.y,'#eafcff',7,.18,false,.3)
+  if(f.swim&&f.moving&&Math.random()<h*5)g.spray(f.x-Math.sin(f.a)*.7,f.y-Math.cos(f.a)*.7,'#eafcff',1,.1,true,.2)
   g.terrain(f,h,true)
   f.v=Math.hypot(f.vx,f.vy);f.moving=f.v>.8;if(f.moving)f.a=Math.atan2(f.vx,f.vy);f.phase+=h*f.v*(f.kind==='dog'?1.1:1.6)
  }

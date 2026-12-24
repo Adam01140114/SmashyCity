@@ -33,7 +33,8 @@ export const CATEGORIES=[
   why:'The ground, and everything growing out of it. More of the frame than anything else, in every zone outside the city.',
   types:['oak','pine','palm','snowpine','willowrow','deadtree','cypressHill','shrub','cactus','canopy',
    'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike',
-   'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin']},
+   'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin',
+   'seaStack']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
@@ -45,7 +46,8 @@ export const CATEGORIES=[
    'bin','dumpster','cone','hydrant','busstop','postbox','rlight','signal','adboard','banner','reflector',
    'hazardrail','mesh','wirefence','ironfence','candyfence','sandfence','fieldfence','snowpole',
    'drystone','wall','col','hitch','guard','vent','scraps','glass','solar','ramp','deck','mooring','vista','viewer',
-   'directory','guideStone','trailPost','pump','premiumPump','pricesign','helipad','target','grave']},
+   'directory','guideStone','trailPost','pump','premiumPump','pricesign','helipad','target','grave',
+   'bench','bollard','jumpPost','startline','strip','railtrack','tideSign','trailSign','windflag','scope','fishStand']},
 
  {id:'buildings',name:'Buildings and structures',rank:5,
   why:'The skyline, and what you crash into. Robert: "some buildings for example are just like miniuture compared ot the player."',
@@ -54,7 +56,16 @@ export const CATEGORIES=[
    'firehall','policehq','hospital','garage','terrace','haunted','ginger','keep','ruin','playset',
    'watchtower','firetower','watertower','tower','turret','silo','windmill','well','obelisk','column','arch',
    'minipyramid','roofdoor','troof','span','pier','railPier','dock','footbridge','crane','scaffold','girders',
-   'pylon','gantry','skilift','tportal']},
+   'pylon','gantry','skilift','tportal',
+   // the venues (city/models-venues.js) - these were renovated and then missing from this page for
+   // hours, because tools/catalogue.mjs sweeps a fixed set of chunks and none of theirs came up in
+   // it. A model nobody can see on the catalogue is a model nobody checks.
+   'school','grandstand','pyramid','roadsideInn','shuttered','workbay','bayWall',
+   // NOT 'parkade': models-venues.js draws one, but no generator ever places one. Two independent
+   // sweeps agree - 9,211 chunks and 6,561 chunks, no parkade in either. The model is kept (and was
+   // renovated) so whoever wires it up gets a finished one, but a page of what is in the game should
+   // not show a building the game never builds.
+   'adit','beacon','beaconHouse','diner','headframe','icehut','kiln','landing','mast','millWheel','palace','receiver','ridgeHouse','skyarch','staithe','suspension','villa','windpump','oreRail']},
 
  {id:'interiors',name:'Inside buildings',rank:6,
   why:'Robert: "the staitrs are fake and the elevator is fake... these building dont even have real doors." Every one of these is a room you can walk into.',
@@ -64,7 +75,8 @@ export const CATEGORIES=[
   why:'Pick-ups, camp gear, set dressing and the sweet-shop zones. Small, numerous, and usually underfoot.',
   types:['coin','repair','crate','container','barrel','woodpile','logstack','sandbag','stall','farmstall',
    'tent','flag','windsock','umbrella','parasol','snowman','candycane','lollipop','gumdrop','marshmallow',
-   'icecream','cupcake']},
+   'icecream','cupcake',
+   'bivouac','campfire','oreCart','rowboat','skiff','tires','trailCache']},
 ]
 
 // The interior layouts, which are models in every sense that matters even though the world files them

@@ -14,15 +14,31 @@ export const ENTER={pyramid:'tomb',minipyramid:'tomb',house:'home',cabin:'home',
  ginger:'home',barn:'barn',shop:'shop',mart:'shop',diner:'diner',saloon:'saloon',office:'office',school:'office',
  firehall:'office',barracks:'office',policehq:'police',hospital:'hospital',haunted:'haunted',keep:'hall',skyscraper:'tower',roofdoor:'tower'}
 const H=4.2
+// a tower's storeys: floor to floor, so a flight of stairs genuinely spans one (see STAIR below)
+export const LEVEL=6.4
+// the window band in a wall: sill at SILL, head at HEAD, and a second band up a double-height wall
+const SILL=1,HEAD=2.85
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0}
-// the building beside a walker that has a way in (within 1.4 m of its walls, outside them), or null
+// WHERE A BUILDING'S DOOR IS. Every building you can go into is entered at the middle of its front
+// (the -y face: the side every model paints its front on - models.js `facing(m,0,-1)`, and the side a
+// skyscraper's canopy sticks out over). The door is drawn there (interiors.js doorArt), and this is
+// the only way in, because an invisible trigger round all four walls is what made Robert say these
+// buildings "don't even have real doors".
+export const doorPoint=o=>({x:o.x,y:o.y-o.l/2,z:o.z0||0})
+// the building whose door a walker is standing at (within REACH of it, outside it), or null
+const REACH=2.9
 export function doorNear(g,w){
  if(w.inside)return null
- let best=null,bd=1.4
+ let best=null,bd=REACH
  for(const o of g.world.near(w.x,w.y,4)){
-  // (at its foot - or a skyscraper's roof door, up on its roof)
+  // (at its foot - or a skyscraper's roof door, up on its roof, which is a hut you reach from any side)
   if(o.gone||!o.block||!ENTER[o.type]||Math.abs(w.z-(o.z0||0))>1.2)continue
-  const dx=Math.max(0,Math.abs(w.x-o.x)-o.w/2),dy=Math.max(0,Math.abs(w.y-o.y)-o.l/2),d=Math.hypot(dx,dy)
+  let d
+  if(o.type==='roofdoor'){
+   const dx=Math.max(0,Math.abs(w.x-o.x)-o.w/2),dy=Math.max(0,Math.abs(w.y-o.y)-o.l/2);d=Math.hypot(dx,dy)-1.5
+  }else{
+   const p=doorPoint(o);d=Math.hypot(w.x-p.x,w.y-p.y)
+  }
   if(d<bd){bd=d;best=o}
  }
  return best
@@ -76,7 +92,9 @@ function layout(kind,o,level=0,top=0){
    [0,-dir*.26,.2,.4,.2,.26,'#39415a'],        // legs under it
   ],false)
  }
- // and somebody on their feet, mid-stride, for a lobby or a corridor
+ // and somebody on their feet at a counter - standing, both feet down. They used to be frozen in
+ // mid-stride, which is what a person who is never going to move looks like; the ones who DO move are
+ // drawn every frame instead (interiors.js crowd), so the still ones should read as standing still.
  const standing=(x,y,n)=>{
   const sh=SHIRT[n%7],sk=SKIN[(n>>>3)%4],hair=n%3?'#433032':'#d99139'
   F(x,y,.5,.5,1.75,[
@@ -84,7 +102,7 @@ function layout(kind,o,level=0,top=0){
    [0,0,1.38,.4,.4,.34,sk],
    [0,0,1.57,.44,.44,.13,hair],
    [-.28,0,.86,.13,.13,.5,sh],[.28,0,.86,.13,.13,.5,sh],
-   [-.12,n%2?.1:-.1,0,.17,.22,.84,'#39415a'],[.12,n%2?-.1:.1,0,.17,.22,.84,'#39415a'],
+   [-.12,0,0,.17,.22,.84,'#39415a'],[.12,0,0,.17,.22,.84,'#39415a'],
   ],false)
  }
  if(kind==='home'||kind==='barn'){
@@ -146,14 +164,33 @@ function layout(kind,o,level=0,top=0){
   for(let n=0;n<6;n++)F(-6.6+(n%2)*13.2,-4+n*2,.1,.9,.9,[[0,0,2.4,.04,.9,.9,'#d9d9e6']],false)
   L.cash.push([3.5,4],[-6.2,6.2],[6.3,-1])
  }else if(kind==='tower'){
-  // a skyscraper's floor: the lobby (level 0: reception, the way out) or offices; the lift lobby; the stairwell
-  const lobby=level===0
-  const a=room(-9,-9,9,3,lobby?'#d9d4c8':'#b9c3cf',lobby?'#ece6da':'#e9eef2',lobby?'Lobby':'Floor '+level),b=room(-9,3,3,9,'#c9ccd2','#dfe3e8','Lifts'),c=room(3,3,9,9,'#9aa0a8','#cfd3d8',level===top?'Stairs (up to the roof)':'Stairs')
+  // A SKYSCRAPER'S FLOOR: the office floor (level 0 its lobby, with the way out), the lift lobby with
+  // the shaft in it, and the stairwell - which is a SHAFT, not a room: it has no ceiling, its walls
+  // run the full storey, and the only floor in it is the landing you arrive on. Two flights and a
+  // half landing climb LEVEL metres from this floor to the next one's landing, and you walk up them.
+  const lobby=level===0,topFloor=level===top
+  const a=room(-9,-9,9,3,lobby?'#d9d4c8':'#b9c3cf',lobby?'#ece6da':'#e9eef2',lobby?'Lobby':'Floor '+level),b=room(-9,3,3,9,'#c9ccd2','#dfe3e8','Lifts'),c=room(3,3,9,9,'#9aa0a8','#cfd3d8',topFloor?'Stairs (up to the roof)':'Stairwell')
   L.links.push([a,b,-3,3],[a,c,6,3],[b,c,3,6]);L.door=lobby?0:-1
-  for(const x of [-7.2,-4.2,-1.2])F(x,8.75,2,.3,2.6,[[0,0,0,2,.3,2.6,'#8d949c'],[0,-.16,0,1.7,.02,2.4,'#b9c0c8'],[0,-.17,.05,.03,.02,2.3,'#6b7380'],[.95,-.17,1.3,.12,.02,.25,'#ffd23f']])
-  F(-4.2,4.2,1.2,.5,1,[[0,0,0,1.2,.5,1,'#6b7380']],false)
-  for(let k=0;k<6;k++)F(8.4,4.4+k*.75,1.2,.75,.25*(k+1),[[0,0,0,1.2,.75,.25*(k+1),'#b5b0a4']],false)
-  F(6,8.85,2.6,.1,.5,[[0,0,2.2,1,.06,.4,'#2f9e44'],[-.2,-.04,2.3,.5,.02,.2,'#ffffff'],[1.2,0,2.2,1,.06,.4,level?'#d8473d':'#2f9e44']],false)
+  // the lift shaft: a box against the lift lobby's back wall, open at the front where the cab's doors are
+  L.shaft={x0:-6.4,y0:6.4,x1:-2,y1:9,door:2.2,top:topFloor}
+  // the stairwell's walls go the whole storey, and it has no ceiling - it is one shaft up the building
+  // (and at the very top it is capped, so the shaft is not open to the void above the building)
+  L.tall=[c];L.ceilOf={[c]:topFloor?[[3,3,9,9]]:null}
+  // the floor plates with their holes: the lift shaft passes through the lift lobby's, and the stair
+  // flights through the stairwell's (which is why a stairwell is mostly hole)
+  L.floorOf={
+   [b]:[[-9,3,3,6.4],[-9,6.4,-6.4,9],[-2,6.4,3,9]],
+   [c]:lobby?[[3,3,9,9]]:[[3,3,6,9],[6,3,9,3.95]]
+  }
+  if(!topFloor)L.stairs={x0:3,y0:3,x1:9,y1:9,rise:LEVEL}
+  // the signs over the stair door: a box on the wall with a lit face, not two plates painted on it
+  F(5.6,8.72,1.5,.5,2.9,[[0,0,2.08,1.3,.34,.1,'#39404a'],[0,0,2.18,1.34,.38,.52,'#2a3038'],
+   [0,-.2,2.26,1.02,.08,.34,'#48e08a'],[-.26,-.24,2.34,.3,.03,.16,'#eafff2'],[.2,-.24,2.3,.14,.03,.24,'#eafff2'],
+   [0,0,2.7,1.34,.38,.08,'#39404a']],false)
+  F(7.6,8.72,1.5,.5,2.9,[[0,0,2.08,1.3,.34,.1,'#39404a'],[0,0,2.18,1.34,.38,.52,'#2a3038'],
+   [0,-.2,2.26,1.02,.08,.34,level?'#ff6a5e':'#48e08a'],[0,-.24,2.3,.5,.03,.2,'#fff0ee'],
+   [0,0,2.7,1.34,.38,.08,'#39404a']],false)
+  L.glow.push([6.6,8.4,2.3,'#bfffd8'])
   if(lobby){seated(0,-2.6,hash(o.id+'rec'),-1)
    for(let k=0;k<3;k++){const w=hash(o.id+'lob'+k);standing(-6+(w%11),-6+(w>>>5)%7,w>>>9)}
    F(0,-3.5,6,1.2,1.15,[[0,0,0,6,1.2,1.1,'#2f3a4f'],[0,0,1.1,6.1,1.3,.08,'#e8e2d4']]);for(const x of [-7,7])F(x,-7,2.6,1,1,[[0,0,0,2.6,1,.45,'#3d6b8a'],[0,.4,.45,2.6,.2,.5,'#3d6b8a']]);plant(-8.2,2);plant(8.2,-8.2);F(0,2.7,8,.2,3,[[0,0,.6,8,.2,2.2,'#c9a86a']],false)}
@@ -163,8 +200,11 @@ function layout(kind,o,level=0,top=0){
    const who=hash(o.id+'w'+level+d)
    if(who%5)seated(x,y-1,who>>>3,1)
    d++}plant(8.2,-8.2);L.cash.push([level%2?-8:8,1.6])}
-  lamp(-8.3,-8.3)
-  L.lift=[-4.2,7.2];L.up=level<top?[7.8,8]:level===top?[7.8,8]:null;L.down=level>0?[4.2,8]:null
+  lamp(-8.3,-8.3);lamp(-4.2,4.6)
+  // where you stand to use the lift - inside the cab, or just outside its doors (both within reach)
+  L.lift=[-4.2,7.7]
+  // at the very top, the stairs carry on out onto the roof; everywhere else you simply climb them
+  L.up=topFloor?[4.6,8]:null;L.down=null
  }else if(kind==='hall'){
   const a=room(-9,-7,9,6,'#8f8a80','#b9b2a4','Great hall');L.door=0
   for(const x of [-6,-2,2,6])for(const y of [-3,2])F(x,y,.9,.9,H,[[0,0,0,.9,.9,H,'#a39b8c']])
@@ -193,59 +233,190 @@ function layout(kind,o,level=0,top=0){
  for(const k of L.links){k[2]*=S;k[3]*=S}
  for(const f of L.furn){f.x*=S;f.y*=S}
  for(const list of [L.cash,L.beds,L.glow])for(const p of list){p[0]*=S;p[1]*=S}
+ for(const k of ['lift','up','down'])if(L[k]){L[k][0]*=S;L[k][1]*=S}
+ for(const r of Object.values(L.floorOf||{}))for(const q of r)for(let k=0;k<4;k++)q[k]*=S
+ for(const o of [L.shaft,L.stairs])if(o)for(const k of ['x0','y0','x1','y1'])o[k]*=S
  L.doorX=L.door<0?0:(L.rooms[L.door][0]+L.rooms[L.door][2])/2
  return L
+}
+// A FLIGHT OF STAIRS, step by step. Two flights and a half landing climb one storey inside the
+// stairwell `s` ({x0,y0,x1,y1,rise}); each tread is a deck you stand on (roads.js deckFloor takes any
+// span), .25 m thick and .246 high, so one tread's slab meets the next with no gap and the run reads
+// as a solid cubey staircase - and you climb it a step at a time instead of standing on a block that
+// teleports you. Returns [treads, rails]: treads [cx,cy,w,l,topZ], rails as ifurn part lists.
+const RUN=.355,UP=13,DOWN=12                      // 13 up to the half landing, 12 back, 1 onto the floor
+export function flights(s){
+ const rise=s.rise/(UP+DOWN+1),treads=[],rails=[]
+ const wx=(s.x1-s.x0)/2-.3                        // each flight a little under half the well wide
+ const west=s.x0+.25+wx/2,east=s.x1-.25-wx/2
+ const foot=s.y0+.45,head=foot+(UP-1)*RUN          // the last tread of the first flight
+ for(let k=0;k<UP;k++)treads.push([west,foot+k*RUN,wx,RUN,(k+1)*rise])
+ const land=head+RUN/2                             // the half landing, across the top of the well
+ treads.push([(s.x0+s.x1)/2,land+.43,s.x1-s.x0-.5,.86,UP*rise])
+ for(let k=0;k<DOWN;k++)treads.push([east,head-k*RUN,wx,RUN,(UP+k+1)*rise])
+ // a cubey balustrade down the open side of each flight, one item per flight
+ for(const [x,n,dir,z0] of [[west+wx/2+.16,UP,1,0],[east-wx/2-.16,DOWN,-1,UP*rise]]){
+  const parts=[],y0=dir>0?foot:head
+  for(let k=0;k<n;k+=2){
+   const y=(dir>0?foot+k*RUN:head-k*RUN)-y0,z=z0+(k+1)*rise
+   parts.push([0,y,z,.14,.14,.95,'#8d949c'],[0,y,z+.95,.2,RUN*2.4,.12,'#c9ccd2'])
+  }
+  rails.push({x,y:y0,parts})
+ }
+ return {treads,rails,rise,well:[(s.x0+s.x1)/2,s.y0+.95]}
 }
 const shade=c=>{const n=parseInt(c.slice(1),16),k=.75;return '#'+[16,8,0].map(s=>Math.round(((n>>s)&255)*k).toString(16).padStart(2,'0')).join('')}
 // ---------------------------------------------------------------- built into the world
 // the inside of building o (made the first time anyone goes in): its items, put in its chunk; where you come in,
 // where the way out is, where outside you come back out
- // (a skyscraper has floors: level 0 its lobby, up to `top`, each its own inside, 9 m apart down there)
+ // (a skyscraper has floors: level 0 its lobby, up to `top`, each its own inside, LEVEL metres apart -
+ //  and the right way up, floor 3 above floor 2, because the stairs between them are real now)
 export const floorsOf=o=>Math.max(4,Math.min(10,Math.round(o.h/6)))
+// the floor of building o's level, as a height above sea level. Each building gets its own 80 m band
+// down there, which is room for ten storeys of tower without meeting the next building's inside.
+export const floorAt=(seed,o,level=0)=>ground(seed,o.x,o.y)-660+(hash(o.id)%6)*80+level*LEVEL
 export function build(world,o,level=0){
  const have=world.insides||(world.insides=new Map),key=o.id+(level?'#'+level:'')
  if(have.has(key))return have.get(key)
  const b=world.chunks.get(o.owner);if(!b)return null
  const seed=world.seed,kind=o.shop?(['food','coffee'].includes(o.shop.kind)?'diner':'shop'):ENTER[o.type],top=kind==='tower'?floorsOf(o):0,L=layout(kind,o,level,top)
  if(o.shop)L.rooms[0][6]=o.shop.name
- const FA=ground(seed,o.x,o.y)-300-(hash(o.id)%6)*9-level*9,items=[];let n=0
+ const FA=floorAt(seed,o,level),items=[];let n=0
  const G=(x,y)=>ground(seed,x,y)
  const put=it=>{it.id=o.id+'/in'+(level?level+'.':'')+(n++);it.owner=o.owner;it.inner=true;items.push(it);return it}
  // (a block from the floor up to h, as the walls and furniture are: z0/h above the ground at its middle)
  const solid=(x,y,w,l,z0,z1,type,extra)=>{const g=G(x,y);return put({type,x,y,w,l,g,z0:FA+z0-g,h:FA+z1-g,base:FA-g,block:true,mat:'stone',...extra})}
  const X=x=>o.x+x,Y=y=>o.y+y
- for(const [x0,y0,x1,y1,floor,wall] of L.rooms){
+ // a piece of floor you stand on, at `up` metres above this storey's slab (a deck: roads.js deckFloor)
+ const plate=(x0,y0,x1,y1,floor,up=0)=>{
   const cx=X((x0+x1)/2),cy=Y((y0+y1)/2),g=G(cx,cy)
-  put({type:'span',x:cx,y:cy,w:x1-x0,l:y1-y0,ax:'y',a0:FA,a1:FA,g,h:FA-g,block:false,floor})
-  solid(cx,cy,x1-x0+.6,y1-y0+.6,H,H+.18,'iceil',{col:shade(wall)})
+  return put({type:'span',x:cx,y:cy,w:x1-x0,l:y1-y0,ax:'y',a0:FA+up,a1:FA+up,g,h:FA+up-g,block:false,floor})
+ }
+ const furn=(x,y,w,l,h,parts,block=false)=>{const g=G(X(x),Y(y));return put({type:'ifurn',x:X(x),y:Y(y),w,l,g,base:FA-g,z0:FA-g,h:FA-g+h,parts,block,mat:block?'stone':undefined})}
+ L.rooms.forEach(([x0,y0,x1,y1,floor,wall],ri)=>{
+  for(const [a0,b0,a1,b1] of L.floorOf?.[ri]||[[x0,y0,x1,y1]])plate(a0,b0,a1,b1,floor)
+  const ceil=L.ceilOf&&ri in L.ceilOf?L.ceilOf[ri]:[[x0,y0,x1,y1]]
+  for(const [a0,b0,a1,b1] of ceil||[])solid(X((a0+a1)/2),Y((b0+b1)/2),a1-a0+.6,b1-b0+.6,H,H+.18,'iceil',{col:shade(wall)})
+ })
+ // WINDOWS. A wall with nothing behind it is an outside wall, and an outside wall gets glass: a sill
+ // band, a head band, piers between the lights, and - because an interior is 600 m underground and
+ // there is no city out there to see - a daylight panel and two tower silhouettes set just beyond the
+ // opening, which is what you see through it. Without this an inside is a sealed box, which is how
+ // every one of them read.
+ const glazed=kind!=='tomb'&&kind!=='haunted'
+ const beyond=(x,y)=>!L.rooms.some(r=>x>r[0]-.1&&x<r[2]+.1&&y>r[1]-.1&&y<r[3]+.1)
+ const DAY='#cfe9f8',FAR='#9dc0da',NEAR='#7fa6c6',TRIM='#eef3f7'
+ const light=(ax,out,c,a,wide,z0,z1,high)=>{
+  // a local frame: u along the wall, v outwards
+  const au=ax==='y'?[1,0]:[0,1],ov=ax==='y'?[0,Math.sign(out)]:[Math.sign(out),0]
+  const parts=[],hh=z1-z0
+  const P=(u,v,z,wu,wv,h,col)=>parts.push([au[0]*u+ov[0]*v,au[1]*u+ov[1]*v,z,
+   Math.abs(au[0])*wu+Math.abs(ov[0])*wv,Math.abs(au[1])*wu+Math.abs(ov[1])*wv,h,col])
+  P(0,.04,z0-.1,wide+.5,.44,.14,TRIM);P(0,.04,z1-.04,wide+.5,.44,.14,TRIM)              // sill and head
+  for(const s of [-1,1])P(s*(wide/2+.13),.04,z0,.26,.42,hh,TRIM)                         // jambs
+  if(wide>1.6)P(0,.06,z0,.12,.34,hh,TRIM)                                                // a centre mullion
+  P(-wide*.26,.14,z0+.08,wide*.2,.04,hh-.16,'#eaf6ff')                                   // the glass catching the light
+  // and the world outside: sky, two towers in it, the ground far below
+  P(0,2.9,z0-2.2,wide+3.4,.3,hh+4.4,DAY)
+  P(-wide*.3,2.5,z0-2.2,wide*.5,.3,hh*(high?1.9:1.2),FAR)
+  P(wide*.32,2.4,z0-2.2,wide*.42,.3,hh*(high?2.6:.8),NEAR)
+  P(0,2.2,z0-2.2,wide+3,.3,high?.5:1.1,high?'#8fb7d2':'#6f7f8c')
+  if(!high)P(wide*.1,2,z0-1,wide*.4,.3,1.3,'#4f9a5a')                                    // a tree in the street
+  if(z0<1.4)P(0,-1.5,.012,wide+.5,2.4,.02,'#fcf4d6')                                     // daylight on the floor
+  const x=ax==='y'?X(c):X(a+out),y=ax==='y'?Y(a+out):Y(c)
+  const g=G(x,y)
+  put({type:'ifurn',x,y,w:wide+3.6,l:wide+3.6,g,base:FA-g,z0:FA-g,h:FA-g+z1,parts,block:false})
  }
  // the walls: each room's four sides, gaps for the doorways (1.7 m) and the way in
  L.rooms.forEach(([x0,y0,x1,y1,,wall],ri)=>{
   const gaps=L.links.filter(k=>k[0]===ri||k[1]===ri).map(k=>[k[2],k[3]])
   if(ri===L.door)gaps.push([L.doorX,y0])
+  const tall=L.tall?.includes(ri),TOP=tall?LEVEL:H
+  // one run of wall from s to e: solid, or glazed when there is nothing behind it
+  const run=(ax,a,out,s,e)=>{
+   const W=(m,len,z0,z1)=>{if(len>.04&&z1-z0>.02){if(ax==='y')solid(X(m),Y(a+out),len,.3,z0,z1,'iwall',{col:wall});else solid(X(a+out),Y(m),.3,len,z0,z1,'iwall',{col:wall})}}
+   const m=(s+e)/2
+   const probe=d=>ax==='y'?beyond(m,a+Math.sign(out)*d):beyond(a+Math.sign(out)*d,m)
+   if(!glazed||e-s<2.3||!probe(1.2)||!probe(3.4))return W(m,e-s,0,TOP)
+   const bands=tall?[[SILL,HEAD],[SILL+3.4,HEAD+3.2]]:[[SILL,HEAD]]
+   const lights=Math.max(1,Math.round((e-s-.8)/2.7)),pier=.62,wide=(e-s-pier*(lights+1))/lights
+   let low=0
+   for(const [z0,z1] of bands){
+    W(m,e-s,low,z0)
+    for(let k=0;k<=lights;k++)W(s+pier/2+k*(wide+pier),pier,z0,z1)
+    for(let k=0;k<lights;k++)light(ax,out,s+pier+wide/2+k*(wide+pier),a,wide,z0,z1,tall||level>0)
+    low=z1
+   }
+   W(m,e-s,low,TOP)
+  }
   for(const [ax,a,b0,b1,along,out] of [['y',y0,x0,x1,'x',-.15],['y',y1,x0,x1,'x',.15],['x',x0,y0,y1,'y',-.15],['x',x1,y0,y1,'y',.15]]){
    const cuts=gaps.filter(([gx,gy])=>ax==='y'?Math.abs(gy-a)<.01:Math.abs(gx-a)<.01).map(([gx,gy])=>along==='x'?gx:gy).sort((p,q)=>p-q)
    let s=b0-.3
    for(const c of [...cuts,b1+.3+.85]){
     const e=Math.min(c-.85,b1+.3)
-    if(e-s>.05){const m=(s+e)/2;if(ax==='y')solid(X(m),Y(a+out),e-s,.3,0,H,'iwall',{col:wall});else solid(X(a+out),Y(m),.3,e-s,0,H,'iwall',{col:wall})}
-    // (over each doorway, the wall goes on above the door)
-    if(c<b1+.3){if(ax==='y')solid(X(c),Y(a+out),1.75,.3,2.65,H,'iwall',{col:wall});else solid(X(a+out),Y(c),.3,1.75,2.65,H,'iwall',{col:wall})}
+    if(e-s>.05)run(ax,a,out,s,e)
+    // (over each doorway, the wall goes on above the door - and the doorway gets a lining and a leaf
+    //  standing open against it, so a way through reads as a door and not a hole)
+    if(c<b1+.3){
+     if(ax==='y')solid(X(c),Y(a+out),1.75,.3,2.65,TOP,'iwall',{col:wall});else solid(X(a+out),Y(c),.3,1.75,2.65,TOP,'iwall',{col:wall})
+     const dx=ax==='y'?c:a+out,dy=ax==='y'?a+out:c,sw=ax==='y'?1:0
+     furn(dx,dy,2.3,2.3,2.8,[
+      [sw?0:-.95,sw?-.95:0,0,sw?.42:.16,sw?.16:.42,2.68,TRIM],[sw?0:.95,sw?.95:0,0,sw?.42:.16,sw?.16:.42,2.68,TRIM],
+      [0,0,2.68,sw?.42:2.1,sw?2.1:.42,.16,TRIM],
+      [sw?.14:-.78,sw?-.78:.14,.02,sw?.5:.1,sw?.1:.5,2.5,'#9a7a56'],      // the leaf, folded back open
+      [sw?.14:-.72,sw?-.72:.14,.95,sw?.12:.1,sw?.1:.12,.1,'#e2b13c']
+     ])
+    }
     s=c+.85
    }
   }
  })
  // the door you came in by (shut behind you: press E by it to go out) - a tower's upper floors have none
  const r0=L.rooms[Math.max(0,L.door)],ex=X(L.doorX),ey=Y(r0[1])
- if(L.door>=0)solid(ex,ey-.15,1.9,.2,0,2.6,'idoor')
- for(const f of L.furn){const g=G(X(f.x),Y(f.y));put({type:'ifurn',x:X(f.x),y:Y(f.y),w:f.w,l:f.l,g,base:FA-g,z0:FA-g,h:FA-g+f.h,parts:f.parts,block:f.solid,mat:f.solid?'stone':undefined})}
+ if(L.door>=0){
+  solid(ex,ey-.15,1.9,.2,0,2.6,'idoor')
+  furn(L.doorX,r0[1]-.15,2.8,.9,3,[                      // its frame, glass and push bar
+   [-1.18,0,0,.3,.42,2.95,TRIM],[1.18,0,0,.3,.42,2.95,TRIM],[0,0,2.8,2.66,.42,.18,TRIM],
+   [0,0,0,.08,.42,2.6,TRIM],[-.5,-.14,.4,.74,.06,1.8,'#bcdcee'],[.5,-.14,.4,.74,.06,1.8,'#bcdcee'],
+   [-.5,-.2,1.05,.6,.07,.09,'#d8dde2'],[.5,-.2,1.05,.6,.07,.09,'#d8dde2']])
+ }
+ // THE STAIRS: tread by tread, up one whole storey to the floor above (see flights()).
+ if(L.stairs){
+  const F=flights(L.stairs)
+  for(const [cx,cy,w,l,z] of F.treads)plate(cx-w/2,cy-l/2,cx+w/2,cy+l/2,'#b9bec6',z)
+  for(const r of F.rails)furn(r.x,r.y,.4,L.stairs.y1-L.stairs.y0,L.stairs.rise+1.2,r.parts)
+ }
+ // and the well they come up through, with a parapet along its edge so you do not walk into it
+ if(kind==='tower'&&level>0)solid(X(6),Y(6.48),.22,5.05,0,1.05,'iwall',{col:'#aab0b8'})
+ // THE LIFT SHAFT: a box you cannot walk into, open at the front where the cab's doors are. The cab
+ // itself, its doors and the floor it is at are drawn every frame (interiors.js) - they move.
+ if(L.shaft){
+  const S=L.shaft,cx=(S.x0+S.x1)/2,TOP=LEVEL
+  solid(X(S.x0-.15),Y((S.y0+S.y1)/2),.3,S.y1-S.y0,0,TOP,'iwall',{col:'#8d949c'})
+  solid(X(S.x1+.15),Y((S.y0+S.y1)/2),.3,S.y1-S.y0,0,TOP,'iwall',{col:'#8d949c'})
+  for(const s of [-1,1])solid(X(cx+s*(S.door/2+(S.x1-S.x0-S.door)/4)),Y(S.y0-.15),(S.x1-S.x0-S.door)/2,.3,0,TOP,'iwall',{col:'#8d949c'})
+  solid(X(cx),Y(S.y0-.15),S.door,.3,2.55,TOP,'iwall',{col:'#8d949c'})
+  if(S.top)solid(X(cx),Y((S.y0+S.y1)/2),S.x1-S.x0+.6,S.y1-S.y0+.6,LEVEL,LEVEL+.2,'iceil',{col:'#6b7380'})
+  // the surround of the landing doors, and the call button beside them
+  furn(cx,S.y0-.3,S.door+1,.6,2.9,[
+   [-S.door/2-.22,0,0,.3,.34,2.74,'#c9ccd2'],[S.door/2+.22,0,0,.3,.34,2.74,'#c9ccd2'],
+   [0,0,2.6,S.door+.8,.34,.18,'#c9ccd2'],
+   [S.door/2+.62,-.08,1.05,.26,.14,.42,'#50565f'],[S.door/2+.62,-.14,1.18,.12,.06,.12,'#ffd23f']])
+ }
+ for(const f of L.furn)furn(f.x,f.y,f.w,f.l,f.h,f.parts,f.solid)
  for(const [x,y,z,col] of L.glow){const g=G(X(x),Y(y));put({type:'iglow',x:X(x),y:Y(y),w:.1,l:.1,g,base:FA-g,z,col,h:FA-g+z,block:false})}
  for(const [x,y] of L.cash){const g=G(X(x),Y(y));put({type:'coin',x:X(x),y:Y(y),w:1.2,l:1.2,h:.6,g,z:FA-g,block:false})}
  // (cash already picked up stays picked up: the world's changes, as for everything else)
  for(const it of items){Object.assign(it,world.changes.get(it.id));b.items.push(it);if(!it.gone)world.place(it)}
  const rec={o,kind,FA,items,rooms:L.rooms.map(([x0,y0,x1,y1,,,name])=>({x0:X(x0),y0:Y(y0),x1:X(x1),y1:Y(y1),name})),links:L.links.map(([a,c,x,y])=>({a,b:c,x:X(x),y:Y(y)})),
   entry:{x:ex,y:ey+1.4},exit:L.door>=0?{x:ex,y:ey+.6}:null,beds:L.beds.map(([x,y])=>({x:X(x),y:Y(y)})),title:L.rooms[0][6]}
- if(kind==='tower'){rec.tower={o,level,top};for(const k of ['lift','up','down'])rec[k]=L[k]?{x:X(L[k][0]),y:Y(L[k][1])}:null}
+ if(kind==='tower'){
+  rec.tower={o,level,top}
+  for(const k of ['lift','up','down'])rec[k]=L[k]?{x:X(L[k][0]),y:Y(L[k][1])}:null
+  const S=L.shaft
+  rec.shaft={x:X((S.x0+S.x1)/2),y:Y((S.y0+S.y1)/2),w:S.x1-S.x0,l:S.y1-S.y0,door:S.door,front:Y(S.y0)}
+  if(L.stairs)rec.stairs=flights(L.stairs)
+ }
  have.set(key,rec);b.insides=(b.insides||0)+1
  return rec
 }

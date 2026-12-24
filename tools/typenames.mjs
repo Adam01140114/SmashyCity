@@ -52,7 +52,32 @@ const MODELS={vergeModel,railModel,canalModel,tulipsModel,lavaBankModel,riversid
  // parallel (city/models-*.js, and tools/modelsplit.mjs). They join the chain exactly like the
  // others do, which means this check guards them exactly like the others - and that is the whole
  // reason the split is safe to do with several agents at once.
- treesModel,rockModel,plantingModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel}
+ treesModel,rockModel,plantingModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,
+ homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,
+ sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel}
+// THE LAST FOUR WERE IMPORTED AND NEVER ASKED. I added those files and wired them into the chain in
+// city/models.js, imported them here, and left them out of this object - so for several hours they
+// were in the game and outside the net. modelsplit.mjs §3 holds the category files against EACH
+// OTHER, so a clash between two of them was still caught; what was not was a clash between one of
+// those four and a chain function that is not a category file - vergeModel, streetProp, landmark.
+// Found by the agent that renovated the interiors, reading the tool rather than trusting it.
+//
+// A check is itself code, and a list you have to remember to add to is a list somebody will forget.
+// The guard below is why that cannot happen again quietly.
+{
+ const imported=Object.keys(MODELS).length
+ const files=readdirSync(new URL('../city/',import.meta.url)).filter(f=>/^models-.*\.js$/.test(f)&&!/^models-v-/.test(f))
+ const asked=Object.keys(MODELS)
+ for(const f of files){
+  const fn=(readFileSync(new URL('../city/'+f,import.meta.url),'utf8').match(/export function (\w+Model)\s*\(/)||[])[1]
+  assert(fn,f+' exports no model function this check can find')
+  assert(asked.includes(fn),'city/'+f+' is in the model chain and this check never asks it about '
+   +'anything. Add '+fn+' to MODELS above - until you do, nothing here can tell you when it claims a '
+   +'name another model function already draws, which is the one fault in this chain that throws '
+   +'nothing and simply stops drawing.')
+ }
+ assert(imported>=20,'only '+imported+' model functions asked - the chain has more than that')
+}
 
 // a model that records nothing: all we want is the yes or no
 const stub=()=>{const m={ox:0,oy:0,oz:0,box(){},line(){},poly(){},text(){},pose(){},
@@ -72,7 +97,14 @@ assert(types.size>25,'only '+types.size+' item types found - the sweep is wrong,
 // last and handles everything the chain declined. So asking only the chain says "no clash" while
 // vergeModel and prop's body both answer to 'stall', which is EXACTLY the bug this check exists for.
 // The body tests its types by name, so its names can simply be read.
-const body=readFileSync(new URL('../city/models.js',import.meta.url),'utf8')
+// COMMENTS ARE NOT CODE - the second time this exact fault has been found, after the same one in
+// tools/modelsplit.mjs. An agent documented a fix in prose, quoting the line it had replaced
+// (`// This read \`t==='office'?Math.floor(h/3.34):1\``), and this check read that sentence as a
+// claim and reported office as drawn in two places. The agents here write good comments and good
+// comments quote code; a check that punishes that teaches everyone to stop writing them.
+const strip=src=>src.replace(/\/\*[\s\S]*?\*\//g,'').split('\n')
+ .map(l=>{const i=l.indexOf('//');return i<0?l:l.slice(0,i)}).join('\n')
+const body=strip(readFileSync(new URL('../city/models.js',import.meta.url),'utf8'))
 const MAIN=new Set([...body.matchAll(/(?:^|[^.\w])t==='([a-zA-Z][a-zA-Z0-9]*)'/g)].map(m=>m[1])
  .concat([...body.matchAll(/o\.type==='([a-zA-Z][a-zA-Z0-9]*)'/g)].map(m=>m[1])))
 // THE GUARD, REBASED - and the reason is worth keeping, because the first version of it went red for
@@ -90,7 +122,7 @@ const MAIN=new Set([...body.matchAll(/(?:^|[^.\w])t==='([a-zA-Z][a-zA-Z0-9]*)'/g
 const CATFILES=readdirSync(new URL('../city/',import.meta.url)).filter(f=>/^models-.*\.js$/.test(f))
 const CATNAMES=new Set()
 for(const f of CATFILES)
- for(const m of readFileSync(new URL('../city/'+f,import.meta.url),'utf8')
+ for(const m of strip(readFileSync(new URL('../city/'+f,import.meta.url),'utf8'))
   .matchAll(/(?:^|[^.\w])t===['"]([a-zA-Z][a-zA-Z0-9]*)['"]/g))CATNAMES.add(m[1])
 const SEEN=MAIN.size+CATNAMES.size
 assert(SEEN>100,'only '+SEEN+' model names visible in total - '+MAIN.size+' in the ladder at the end '

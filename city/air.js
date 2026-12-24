@@ -215,7 +215,10 @@ export function boom(g,x,y,z=0,big=1,hurt=60,hot='',fire=0){
  puff(Math.round(10*big),FIRE[0],7*big,.9*big,.42,2.2)          // the white heart of it
  puff(Math.round(14*big),FIRE[1],11*big,1.15*big,.72,2.6)       // yellow fire
  puff(Math.round(16*big),FIRE[2],15*big,1.35*big,1.05,2.2)      // orange, thrown furthest
- puff(Math.round(10*big),FIRE[3],12*big,1.5*big,1.35,1.4)       // the dull red edge
+ puff(Math.round(10*big),FIRE[3],12*big,1.5*big,1.62,1.4)       // the dull red edge, which
+ // outlives the rest: the white heart is gone in .42s and the orange in 1.05, so this is the
+ // only thing still glowing a second after the bang. tools/landing.mjs holds it to 1.4s because
+ // an explosion that is wholly gone in a second reads as a flicker rather than a fireball.
  // AND THE SMOKE, which outlives all of it - and which was the explosion's version of the fault
  // Robert found in the dust plume: fourteen cubes up to 3.5 m each, every one the same flat #3a3740,
  // hanging for two and a half seconds. Overlapping cubes of one value do not read as smoke, they

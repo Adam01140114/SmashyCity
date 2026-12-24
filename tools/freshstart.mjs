@@ -90,3 +90,37 @@ assert(worst<4000,'finding the start took '+worst+' ms even allowing for a loade
 console.log('freshstart: '+spots.size+'/'+SEEDS.length+' distinct starts, '+drives.size+'/'+SEEDS.length
  +' distinct drives north, at most '+tries+' places tried ('+worst+' ms, machine-dependent)')
 for(const r of runs)console.log('       '+String(r.seed).padStart(9)+'  '+(r.p.zone||'-').padEnd(13)+'  '+r.drive.join(' > '))
+
+// ====================================================================================================
+// THE OPENING TRAFFIC HAS TO BE WHERE THE PLAYER IS.
+//
+// This file exists because the start was hard-coded and every run looked the same. The start was
+// made per-seed - and the eight hand-placed cars in Traffic's constructor, the first traffic you
+// ever see, were left behind in absolute coordinates at the old world origin. On seed 413 that is
+// 752 m from where the run begins. So the fix to THIS bug was half-applied for as long as it has
+// existed: the player moved and the hand-authored street did not, and what you actually saw at the
+// start of every run was whatever fill() happened to scatter.
+//
+// Nothing noticed, because every check here asks about the ground and none asked where the cars are.
+{
+ const {Traffic}=await import('../city/traffic.js')
+ const realFill=Traffic.prototype.fill
+ Traffic.prototype.fill=function(){}            // fill() is the scatter; this is about the hand-placed
+ try{
+  const far=[]
+  for(const seed of [413,1,7,99,20260101,20251,88]){
+   const world=new World(seed),start=startSpot(world,seed)
+   const g={seed,world,start,cars:[],level:0,night:0,t:0,hour:12,
+    p:{x:start.x+LANE,y:start.y}}
+   new Traffic(g)
+   assert(g.cars.length,'seed '+seed+': not one of the hand-placed opening cars survived placement')
+   const d=g.cars.map(a=>Math.hypot(a.x-g.p.x,a.y-g.p.y))
+   const worst=Math.max(...d)
+   if(worst>120)far.push('seed '+seed+': furthest opening car is '+Math.round(worst)+' m away')
+  }
+  assert(!far.length,'the hand-placed opening traffic is not where the run begins:\n  '+far.join('\n  ')
+   +'\n  They are written as offsets from g.start for exactly this reason - something has gone back '
+   +'to absolute coordinates, and the first thing the player sees is an empty street.')
+  console.log('opening traffic: hand-placed cars land within 120 m of the start on all 7 seeds tried')
+ }finally{Traffic.prototype.fill=realFill}
+}

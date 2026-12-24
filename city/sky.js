@@ -91,9 +91,32 @@ export function atmosphere(st,region,previous){
  const fade=previous?1-Math.exp(-Math.max(0,Math.min(.25,st.time-previous.time))*1.8):1
  const hue=previous?mixC(previous.hue,tint,fade):tint
  const gold=low*(1-cover)
+ // Which golden hour this is. Dawn and dusk are not the same colour and never have been: the morning
+ // one is cool and pink because the air is clean and the ground is cold, the evening one is orange
+ // because the day's dust is still up in it. One number, 1 at dawn and 0 at dusk, so the sky can tell
+ // them apart; it only matters where gold is non-zero, which is the two hours it describes.
+ const dawn=sm((Math.abs(h-18.45)/1.85-Math.abs(h-6)/1.55)*1.4+.5)
+ // The warm band thrown back down off the underside of the air by a city's own lights, after dark.
+ // Nothing to do with the sun: it is strongest when the sky is darkest, and cloud cover makes it
+ // worse rather than better, because the light has something low to bounce off.
+ const glow=st.night*(.52+.48*cover)
  const horizon=mixC(mixC(hue,[1,.47,.25],gold),[.12,.16,.32],st.night)
- const haze=mixC(horizon,[.42,.51,.61],cover*(1-st.night*.8))
- return {time:st.time,hue,gold,cover,haze,sunHeight:.206+.73*sm(1-Math.abs(h-12.25)/6.5)}
+ const haze=mixC(mixC(horizon,[.42,.51,.61],cover*(1-st.night*.8)),[.28,.16,.1],glow*.3)
+ return {time:st.time,hue,gold,dawn,glow,cover,haze,sunHeight:.206+.73*sm(1-Math.abs(h-12.25)/6.5)}
+}
+
+// Where the moon is, as a direction. The sun's own arc (finish.js sunlight) half a day later, so the
+// two are never in the same part of the sky and the moon is actually up when it is dark: low in the
+// east at nine, overhead near midnight, sinking west before dawn. A moon pinned to one spot - which
+// is what this sky had - is a lamp, not a moon, and you notice within a minute of driving.
+export function moonlight(hour){
+ const m=(hour+12)%24,a=Math.PI*Math.max(0,Math.min(1,(m-5.5)/14))
+ return [Math.cos(a)*.42-.03,.07+Math.sin(a)*.92,-.9]
+}
+// How full it is: a quarter of a lunar month per in-game day, from the seed, so a world's moon is its
+// own and it changes shape over a run rather than being the same disc every night. 0 is full.
+export function moonPhase(seed,t){
+ return Math.sin((seed%997)/997*Math.PI*2+t/(HOUR*24)*1.63)*1.45
 }
 
 // Camera response is based on measured motion, independent of throttle bindings.

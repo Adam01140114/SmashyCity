@@ -1,9 +1,10 @@
 import * as heights from './hills.js'
+import {BACK} from './start.js'
 import {policeDrive,pressureLine} from './pursuit.js'
-import {through} from './network.js'
+import {through,median} from './network.js'
 import {trace,project,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
-import {assignDriver,highway,makeRoom,rush} from './motorists.js'
+import {assignDriver,highway,makeRoom,rush,streetLane,lanes,MEDIAN} from './motorists.js'
 import {exitBlocked} from './civic.js'
 import {bend} from './earth.js'
 import {divert} from './happenings.js'
@@ -127,8 +128,21 @@ export class Traffic{
  constructor(g){
   this.nextStop=10;this.delivery=true
   this.g=g;this.r=rng(g.seed+724);this.id=this.failed=this.approved=this.cool=0
-  if(g.level){this.add('patrol',1.45,-20.7,.145,12);this.add('patrol',-2.84,-27.2,.054,13)}
-  for(let [k,x,y,d,v,col] of [['mini',-14.5,-2.72,1,7.8,'#3cb8f2'],['sedan',-2.7,12,2,9,'#ffd33c'],['van',19.2,2.72,-1,7.1,'#f9f2db'],['pickup',-26,2.72,-1,12,'#e34c41'],['sedan',2.72,35,0,9,'#8a83db'],['mini',-2.72,-36,2,13,'#f46862']])this.add(k,x,y,d*Math.PI*.5,v,col)
+  // THE OPENING TRAFFIC FOLLOWS THE PLAYER. These eight cars are hand-placed - the first thing you
+  // see when a run begins, laid out by hand so the street is already alive. They were written as
+  // ABSOLUTE coordinates back when every run started at the world origin. Once start.js began
+  // picking a road per seed they stayed where they were: on seed 413 the player starts 752 m away,
+  // so the hand-authored opening traffic was somewhere nobody is, in every run, and what you saw
+  // instead was whatever fill() happened to scatter. Found because tools/chop.mjs planted its test
+  // car at the same stale origin and crashed.
+  //
+  // The start is always on the chunk grid facing +y, exactly as the origin was, so the layout
+  // carries over unchanged as an offset. check=true: a hand-placed car that lands in a wall on some
+  // seed's road is dropped rather than embedded - fill() puts traffic there anyway.
+  const ox=g.start?g.start.x:0, oy=g.start?g.start.y+BACK:0
+  if(g.level){this.add('patrol',ox+1.45,oy-20.7,.145,12,undefined,true)
+              this.add('patrol',ox-2.84,oy-27.2,.054,13,undefined,true)}
+  for(let [k,x,y,d,v,col] of [['mini',-14.5,-2.72,1,7.8,'#3cb8f2'],['sedan',-2.7,12,2,9,'#ffd33c'],['van',19.2,2.72,-1,7.1,'#f9f2db'],['pickup',-26,2.72,-1,12,'#e34c41'],['sedan',2.72,35,0,9,'#8a83db'],['mini',-2.72,-36,2,13,'#f46862']])this.add(k,ox+x,oy+y,d*Math.PI*.5,v,col,true)
   this.fill()
  }
  get cops(){return this.g.cars.filter(a=>a.who==='police'&&a.hp>0)}
@@ -161,17 +175,28 @@ export class Traffic{
    const lead=Math.min(35,(p.v||0)*1.7)
    const dist=56+r()*(throughLane?15:37)+(!side&&d!==sign?lead:0)
    const horizontal=side?!across:across
-   const x=horizontal?(across?u:nearest(u))-d*dist:(across?junction:nearest(u))+d*2.73
-   const y=horizontal?(across?nearest(v):junction)-d*2.73:(across?nearest(v):v)-d*dist
-   const [px,py]=project(seed,x,y)
-   if(Math.abs((horizontal?x:y)-nearest(horizontal?x:y))<10||g.inView?.(px,py,0)||
-      g.bodies.some(a=>Math.hypot(a.x-px,a.y-py)<53)||
-      g.cars.some(a=>Math.hypot(a.x-px,a.y-py)<16))continue
-   const dx=horizontal?d:0,dy=horizontal?0:d
-   const [fx,fy]=project(seed,x+dx*5,y+dy*5)
-   const m0=streetModel(r(),this.zoneHere())
-   const a=this.add(m0,px,py,Math.atan2(fx-px,fy-py),10+r()*4,paintFor(m0,autos[m0]?.kind,r()),true)
+   // BOTH LANES, and the other one if the first is taken. valid() will not put a car down within
+   // 2.5 m of a parked one, and the kerb lane runs 0.44 m from them, so drawing a lane and giving up
+   // on it threw away more than half the attempts on any street with parking - measured as a 5.2 s
+   // gap between cars in the Orchards becoming 7.7 (tools/curb.mjs holds that number).
+   const first=r()<.42?0:1
+   let a=null,ix=first,off=0,x=0,y=0,dx=0,dy=0
+   for(const n of [0,1]){
+    ix=n?1-first:first;off=lanes(0)[ix]
+    x=horizontal?(across?u:nearest(u))-d*dist:(across?junction:nearest(u))+d*off
+    y=horizontal?(across?nearest(v):junction)-d*off:(across?nearest(v):v)-d*dist
+    const [px,py]=project(seed,x,y)
+    if(Math.abs((horizontal?x:y)-nearest(horizontal?x:y))<10||g.inView?.(px,py,0)||
+       g.bodies.some(b=>Math.hypot(b.x-px,b.y-py)<53)||
+       g.cars.some(b=>Math.hypot(b.x-px,b.y-py)<16))continue
+    dx=horizontal?d:0;dy=horizontal?0:d
+    const [fx,fy]=project(seed,x+dx*5,y+dy*5)
+    const m0=streetModel(r(),this.zoneHere())
+    a=this.add(m0,px,py,Math.atan2(fx-px,fy-py),10+r()*4,paintFor(m0,autos[m0]?.kind,r()),true)
+    if(a)break
+   }
    if(!a)continue
+   a.laneIx=ix;a.lane=off
    a.destination={x:x+dx*(dist+95),y:y+dy*(dist+95)}
    if(throughLane)a.throughLane=true
    a.tripAttempt=a.attempts
@@ -246,7 +271,9 @@ export class Traffic{
    let dir=across?(x>p.x?3:1):(y>p.y?2:0)
    if(!kind&&r()<.28)dir=(dir+2)%4
    const [dx,dy]=dirs[dir]
-   if(across)y=nearest(y)-dx*2.73;else x=nearest(x)+dy*2.73
+   const first=r()<.42?0:1
+   let ix=first,off=lanes(0)[ix]
+   if(across)y=nearest(y)-dx*off;else x=nearest(x)+dy*off
    if(y>876&&y<5460&&Math.abs(x)<265){
     if(across)continue
     x=northCoast.line(g.seed,y)+dy*2.7
@@ -264,7 +291,14 @@ export class Traffic{
    const k=kind||streetModel(r(),this.zoneHere())
    const yaw=y>876&&y<5460&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
    let v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:paintFor(k,autos[k]?.kind,r()),true)
-   if(v)return v
+   if(!v){
+    // the other lane, same spot: the kerb lane is often taken by a parked car (see local() above)
+    ix=1-first;const other=lanes(0)[ix]
+    if(across)y+=dx*(off-other);else x+=dy*(other-off)
+    off=other
+    v=this.add(k,x,y,yaw,kind?16+r()*5:9+r()*4,kind?null:paintFor(k,autos[k]?.kind,r()),true)
+   }
+   if(v){v.laneIx=ix;v.lane=off;return v}
   }
   return false
  }
@@ -310,6 +344,7 @@ export class Traffic{
   a.node=node(x,y)
   if(dx*(a.node.x-x)+dy*(a.node.y-y)<2.5){a.node.x+=dx*B;a.node.y+=dy*B}
   a.next=a.dir;a.planned=false
+  a.lane??=lanes(0)[1]
  }
  civil(a){
   const hill=heights.traffic(this.g.seed,a)
@@ -361,7 +396,7 @@ export class Traffic{
    }
    const cost=o=>{
     const [ex,ey]=o.end,[mx,my]=project(seed,(ex+n.x)/2,(ey+n.y)/2)
-    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-mx,b.y-my)<9&&(!a.throughLane||Math.abs((b.x-mx)*y-(b.y-my)*x-2.73)<2.3))
+    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-mx,b.y-my)<9&&(!a.throughLane||Math.abs((b.x-mx)*y-(b.y-my)*x-(a.lane??2.73))<2.3))
     return Math.hypot(ex-a.destination.x,ey-a.destination.y)+(blocked?120:0)
    }
    let best,bestCost=Infinity
@@ -372,7 +407,7 @@ export class Traffic{
    }
    if(best?.curve&&!rb){
     if(dist>=8){
-     const [tx,ty]=project(seed,n.x+y*2.7,n.y-x*2.7)
+     const [tx,ty]=project(seed,n.x+y*(a.lane??2.7),n.y-x*(a.lane??2.7))
      return {x:tx,y:ty,speed:10}
     }
     // Follow a continuous avenue without snapping to a cardinal lane
@@ -406,7 +441,7 @@ export class Traffic{
    if(!a.rb){a.rb=true;a.rbAt=t}
    if(left>.5||t-a.rbAt<.8){a.state='Roundabout';const [x,y]=project(seed,n.x+Math.cos(th+.8)*9.6,n.y+Math.sin(th+.8)*9.6);return {x,y,speed:8}}
    a.rb=false;a.dir=a.next;a.node={x:n.x+ex*B,y:n.y+ey*B};a.planned=false
-   const [tx,ty]=project(seed,n.x+ex*14+ey*2.7,n.y+ey*14-ex*2.7);return {x:tx,y:ty,speed:a.preferred}
+   const L=a.lane??2.7,[tx,ty]=project(seed,n.x+ex*14+ey*L,n.y+ey*14-ex*L);return {x:tx,y:ty,speed:a.preferred}
   }
   if(dist<(a.dir===a.next?1:(a.next-a.dir+4)%4===1?5.2:1.8)){
    a.dir=a.next;let [u,v]=dirs[a.dir];a.node={x:n.x+u*B,y:n.y+v*B};a.planned=false
@@ -430,8 +465,40 @@ export class Traffic{
     if(speed<.5)a.state='Waiting'
    }
   }
+  // WHICH OF THE TWO LANES THIS WAY. A road running north-south is known by the column it runs down and
+  // the row the car is in; east-west, the other way about. Both sides of the road work out the same
+  // answer, so the divider the ground paints and the lanes the traffic drives are never out of step.
+  const ns=dx===0
+  const med=median(seed,ns?I:Math.floor(ax/B),ns?Math.floor(ay/B):J,ns)?MEDIAN:0
+  // Is there something standing in the kerb lane ahead? Parked cars live against the kerb (city/curb.js
+  // puts them 5.39 m out) and the kerb lane's middle is 4.95, so a car that simply kept right would
+  // drive into the back of every one of them. Looked at four times a second, not every frame, and only
+  // as far as the junction - past it the furniture on the cross street would read as an obstruction.
+  const W=this.g.world
+  if(this.g.t>=(a.laneCheck||0)){
+   a.laneCheck=this.g.t+.4;a.laneBlocked=false
+   const kerb=lanes(med)[1]
+   // 3 m is almost under the front wheels on purpose: looking only 9 m and further ahead, a car that
+   // drew level with a parked car as the junction cut the lookahead short went straight back in.
+   // The first of these is BEHIND the car. Without it a car drew level with a parked one, lost sight of
+   // it as it went by, and swung back into the kerb lane while its own back half was still beside it.
+   for(const ahead of [-4,3,9,18,27]){
+    if(ahead>to)break
+    // IN THE ROAD'S FRAME, not the car's: the lane is an offset from the centre line, which is where
+    // the junction is, and adding it to the car's own position put the probe at twice the offset -
+    // out in the verge, where it found trees and bins and called the lane blocked. tools/lanes.mjs
+    // catches it by driving a car past a parked one and watching what it aims at.
+    const off=to-ahead
+    const [px,py]=project(seed,a.node.x+dy*kerb-dx*off,a.node.y-dx*kerb-dy*off)
+    if(W.near?.(px,py,3).some(o=>o.block&&!o.gone&&o.type!=='span'&&
+       Math.abs(px-o.x)<o.w/2+1.35&&Math.abs(py-o.y)<o.l/2+1.35)){a.laneBlocked=true;break}
+   }
+  }
+  // and a left turn is taken from the inner lane, signalled in good time, like anybody else's
+  const turningLeft=a.planned&&(a.next-a.dir+4)%4===3&&to<34
+  a.lane=streetLane(this.g,a,{med,blocked:a.laneBlocked,left:turningLeft})
   const back=Math.max(0,to-Math.max(10,a.v*.85))
-  const [tx,ty]=project(seed,a.node.x+dy*2.7-dx*back,a.node.y-dx*2.7-dy*back)
+  const [tx,ty]=project(seed,a.node.x+dy*a.lane-dx*back,a.node.y-dx*a.lane-dy*back)
   return {x:tx,y:ty,speed}
  }
  chase(a){
@@ -512,17 +579,37 @@ export class Traffic{
    return {x,y}
   }
   if(a.pass&&(a.pass.dir!==a.dir||t>a.pass.until||here>a.pass.end+9))a.pass=null
-  if(!a.pass&&to>18&&to<B-5&&Math.abs(side(a)-2.7)<1.6){
+  // THE LANE THIS CAR IS IN, not a lane number. Until the roads had four lanes every moving car sat at
+  // 2.7 m, so a literal 2.7 meant "in its lane" and "in my path". With lanes at 1.65 and 4.95 it means
+  // neither: a car in the KERB lane was 2.25 m outside the window and could never plan a pass at all, so
+  // anything stopped in the kerb lane stopped that lane for good and the queue behind it never moved.
+  const mine=a.lane??lanes(0)[1]
+  // ANYWHERE ON ITS OWN CARRIAGEWAY, and a blocker IN ITS OWN PATH. Both of these were the literal 2.7,
+  // which on a two-lane road was the one place a car could be and so meant both things at once. With
+  // lanes at 1.65 and 4.95 it means neither: a car in the KERB lane sat 2.25 m outside the window and
+  // could never plan a pass at all, so anything standing in the kerb lane stopped that lane for good and
+  // the queue behind it never moved. The edge comes from the lane table (roads.js laneOffsets, by way of
+  // lanes): the kerb lane's middle plus half a lane is the kerb, whether or not the road has a divider.
+  // Measured against a.lane instead - the lane the car is STEERING for - this goes wrong the other way:
+  // a car that has decided to pull out is no longer "in" either lane, and waits until it has stopped.
+  const L=lanes(0), edge=L[1]+(L[1]-L[0])/2
+  // A car that has already stopped closer than 13 m stays where it is on purpose and queues: pulling out
+  // from right beside a standing car is how you scrape it, and tools/traffic.mjs holds that rule over
+  // three gaps. decide() lets it reverse and try again once it has been stuck 8 s.
+  if(!a.pass&&to>18&&to<B-5&&side(a)>.4&&side(a)<edge){
    let block,dist=21
    for(const b of others){
     const d=along(b)-here
-    if(b===a||!b.p||b.v>1||d<13||d>=dist||to-d<10||Math.abs(b.z-a.z)>2||Math.abs(side(b)-2.7)>a.r+b.r+.35)continue
+    if(b===a||!b.p||b.v>1||d<13||d>=dist||to-d<10||Math.abs(b.z-a.z)>2||Math.abs(side(b)-side(a))>a.r+b.r+.35)continue
     if(b.state==='Waiting'||b.state==='Yielding'||b.state==='Queued')continue
     block=b;dist=d
    }
    if(block){
     const end=dist+(a.p.l+block.p.l)*.5+1
-    for(const sign of [-1,1]){
+    // Out towards the kerb first and over the middle only if that fails. On a two-lane road there was
+    // never anything to the right - 2.7+3.5 fell outside the carriageway - so the order never mattered;
+    // with four lanes the car has its own side to use and should not meet oncoming traffic instead.
+    for(const sign of [1,-1]){
      const lane=side(block)+sign*(a.r+block.r+1.55)
      if(Math.abs(lane)>5.5)continue
      const entry=point(Math.min(7,dist),lane),exit=point(end,lane)
@@ -532,7 +619,7 @@ export class Traffic{
      if(others.some(b=>{
       if(b===a||b===block||Math.abs((b.z||0)-a.z)>2.5)return false
       const f=along(b)-here,v=b.vx*dx+b.vy*dy,l=side(b)
-      return (Math.abs(l-lane)<a.r+b.r+.8||Math.abs(l-2.7)<a.r+b.r+.4&&f>dist)&&
+      return (Math.abs(l-lane)<a.r+b.r+.8||Math.abs(l-mine)<a.r+b.r+.4&&f>dist)&&
        f+Math.max(0,v)*1.6>-5&&f+Math.min(0,v)*3<end+7
      }))continue
      a.pass={id:block.id,dir:a.dir,sign,lane,end:here+end,until:t+6}
@@ -542,7 +629,7 @@ export class Traffic{
   }
   if(!a.pass)return
   const p=a.pass,back=here>=p.end
-  Object.assign(goal,point(back?7:4,back?2.7:p.lane))
+  Object.assign(goal,point(back?7:4,back?mine:p.lane))
   goal.speed=Math.min(goal.speed,back?10:7)
   a.state=back?'Merging':'Passing'
   a.indicator=back?-p.sign:p.sign;a.blinkUntil=t+.45
@@ -566,8 +653,9 @@ export class Traffic{
    const gap=Math.min(f,end)-here[0]-q.r,tail=Math.max(f,end)-here[0]+q.r
    if(gap>nearest||tail< -a.p.l*.65||Math.min(f,end)>3)continue
    const pad=q.r+a.p.w*.5+.54,lo=Math.min(l,r)-pad,hi=Math.max(l,r)+pad
-   if(lo>2.7||hi<2.7)continue
-   const lane=Math.abs(lo-2.7)<Math.abs(hi-2.7)?lo:hi
+   const home=a.lane??2.7
+   if(lo>home||hi<home)continue
+   const lane=Math.abs(lo-home)<Math.abs(hi-home)?lo:hi
    nearest=gap;target={lane,tail}
   }
   if(!target)return
@@ -584,7 +672,7 @@ export class Traffic{
    return
   }
   goal.x=x;goal.y=y;goal.speed=Math.min(goal.speed,8)
-  a.indicator=lane<2.7?-1:1;a.blinkUntil=t+.4
+  a.indicator=lane<(a.lane??2.7)?-1:1;a.blinkUntil=t+.4
   a.state='Avoiding debris'
  }
  decide(a){

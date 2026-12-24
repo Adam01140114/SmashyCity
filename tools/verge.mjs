@@ -399,3 +399,93 @@ console.log('verge: '+lines+' lines of '+poles+' poles, '+posts+' marker posts, 
   +'moved, so the poles will come back and the wire will run through the canal frontage')
  console.log('canal town: '+town+' chunks, 0 poles, '+gables+' canal houses standing where a pole would go - ok')
 }
+
+// ====================================================================================================
+// THE PALETTE AND BOX CENSUS FOR EVERYTHING vergeModel() DRAWS.
+//
+// Nothing in this repository held verge.js's 22 models to the five-to-ten colour rule, because
+// tools/modelsplit.mjs section 5 only sweeps city/models-*.js and verge.js is not one of those. So
+// 22 models sat outside every palette check in the project - and 18 of their 44 type/style variants
+// turned out to be UNDER the five-colour floor when somebody finally looked.
+//
+// Built at a GRID of world positions, never one. A hash field pulled out with a bare `>>` instead of
+// `>>>` only goes negative above 2^31, so it loses its colour at SOME positions and not others: a
+// census taken at one spot reports a model that is broken a third of the time as perfect.
+//
+// This is a port of the census the agent who renovated verge.js wrote in its scratchpad - the thing
+// that found both of that file's real bugs (a snow pole that was never drawn, and army fence posts
+// standing a metre off the ground). It was going to be deleted with the scratchpad.
+{
+ const Shape=class{scale(){return this}translate(){return this}}
+ const prev=globalThis.window
+ globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
+  Color:class{setStyle(){return this}convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
+ const {prop}=await import('../city/models.js')
+
+ // One real example of each type verge.js draws, taken from the world rather than typed in here, so
+ // a type that stops being placed shows up as missing instead of being quietly checked forever.
+ const src=await readFile(new URL('../city/verge.js',import.meta.url),'utf8')
+ // verge.js spells it `type==='x'`, not `t==='x'`. The first version of this looked for `t===` and
+ // found NOTHING, which made WANT empty - and an empty WANT made the sweep's own `eg.size<WANT.length`
+ // guard false on the first test, so the loop never ran a single iteration and the check reported
+ // "no verge items in 6,561 chunks". Accept both spellings, and never let an empty list look like a
+ // completed sweep.
+ const WANT=[...new Set([...src.replace(/\/\/[^\n]*/g,'')
+  .matchAll(/\b(?:o\.)?(?:type|t)===['"]([a-zA-Z]+)['"]/g)].map(m=>m[1]))]
+ assert(WANT.length>5,'only '+WANT.length+' type names were read out of city/verge.js - the pattern '
+  +'this census uses to find them no longer matches how that file dispatches, so it would sweep for '
+  +'nothing and pass')
+ // STOP WHEN EVERY TYPE HAS AN EXAMPLE, NOT WHEN THE MAP IS BIG ENOUGH. The first version of this
+ // ran `eg.size<WANT.length`, and eg is keyed by type AND style while WANT counts types - so a few
+ // types with several styles each filled the quota and the sweep quit early. It quit before it ever
+ // reached a snow pole, and a mutation that made the snow pole's branch unreachable - the real bug
+ // this file had - PASSED. The census was green about a model it had never built.
+ const w=new World(413),eg=new Map(),seen=new Set()
+ for(let i=-40;i<=40&&seen.size<WANT.length;i++)for(let j=-40;j<=40;j++){
+  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
+  for(const o of c&&c.items||[]){
+   if(!WANT.includes(o.type))continue
+   seen.add(o.type)
+   const k=o.type+'/'+(o.style||0)
+   if(!eg.has(k))eg.set(k,o)}}
+ // Finding nothing must never be able to look like finding nothing wrong.
+ const missing=WANT.filter(t=>!seen.has(t))
+ assert(!missing.length,missing.length+' type(s) that city/verge.js draws were never found in the '
+  +'world, so this census silently skipped them: '+missing.join(', ')+'. Either the world stopped '
+  +'placing them or the sweep no longer reaches their zones - either way, do not read a pass from a '
+  +'run that never built them.')
+
+ const rec=()=>{const m={ox:0,oy:0,oz:0,n:0,cols:new Set(),
+  box(x,y,z,bw,bl,bh,c){if(c&&bw>0&&bl>0){m.n++;m.cols.add(String(c).slice(0,7))}},
+  line(c){if(c)m.cols.add(String(c).slice(0,7))},
+  poly(c){if(c)m.cols.add(String(c).slice(0,7))},
+  text(){},pose(){},tri(){},quad(){},cyl(){},geometry(){return null},texts:[]};return m}
+
+ const PTS=[]
+ for(let a=0;a<8;a++)for(let b=0;b<8;b++)PTS.push([a*137.25+.5,b*211.75+.25])
+
+ const bad=[]
+ let worstLo=99,worstHi=0
+ for(const [key,base] of eg){
+  let lo=99,hi=0,snowHi=0,nLo=1e9
+  for(const [x,y] of PTS)for(const snow of [false,true]){
+   const r=rec()
+   prop(r,{...base,x,y,z0:0,g:0,base:0,snow:base.snow===undefined?undefined:snow})
+   if(snow){snowHi=Math.max(snowHi,r.cols.size);continue}
+   lo=Math.min(lo,r.cols.size);hi=Math.max(hi,r.cols.size);nLo=Math.min(nLo,r.n)
+  }
+  worstLo=Math.min(worstLo,lo);worstHi=Math.max(worstHi,Math.max(hi,snowHi))
+  // A model that falls back to prop()'s generic `else` draws ONE box in two or three colours. That
+  // is the signature of a branch the chain can never reach - how the snow pole hid for months.
+  if(nLo<=1&&lo<=3)bad.push(key+' draws '+nLo+' box in '+lo+' colours, which is the signature of '
+   +'prop()\'s generic fallback - its branch in verge.js is unreachable')
+  else if(lo<5)bad.push(key+' is '+lo+' colours at some positions (floor is 5)')
+  else if(Math.max(hi,snowHi)>10)bad.push(key+' reaches '+Math.max(hi,snowHi)+' colours'
+   +(snowHi>hi?' under snow':'')+' (ceiling is 10)')
+ }
+ assert(!bad.length,bad.length+' verge model(s) outside five-to-ten:\n  '+bad.join('\n  '))
+ console.log('verge palette: '+eg.size+' models verge.js draws, built at '+PTS.length
+  +' world positions each with and without snow - every one inside five-to-ten ('
+  +worstLo+' at the lowest, '+worstHi+' at the highest)')
+ globalThis.window=prev
+}

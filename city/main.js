@@ -438,6 +438,8 @@ function events(kind,d){
   // a police helicopter's gun (quieter, further off); an explosion: a deep boom falling away, and a crackle
   if(kind==='airshot'){note(330,.05,.035,0,'square',140)}
   if(kind==='wasted'){note(110,1.6,.2,0,'sawtooth',40);note(55,2.2,.24,.15,'triangle',28);note(220,.9,.07,.05,'square',90)}
+  // busted: not a death knell - two siren notes over the cars pulling up, and the door
+  if(kind==='busted'){note(740,.42,.15,0,'square',760);note(600,.42,.15,.4,'square',620);note(740,.42,.13,.84,'square',760);note(90,.7,.2,1.3,'triangle',44)}
   if(kind==='tankfire'){note(60,.55,.22,0,'sawtooth',28);note(150,.2,.12,0,'square',50)}
   if(kind==='splash'){note(150,.45,.2,0,'sine',90);note(520,.7,.07,.03,'triangle',220);audio.fx?.('hit',{force:.3})}
   if(kind==='boom'){const k=.35+.65*(d.force||.5);note(70,1.1,.34*k,0,'sawtooth',24);note(120,.6,.22*k,0,'square',30);note(1900,.35,.05*k,.05,'square',300);audio.fx('hit',{force:k})}
@@ -754,7 +756,7 @@ function newWorld(force=false){
 function play(restart=false){
  init()
  // (out of the death camera, whatever starts the next run)
- if(wasted){g.cinema=false;third.dead=null;wasted=null;document.body.classList.remove('wasted');$('wastedBox').hidden=true}
+ if(wasted){g.cinema=false;third.dead=null;document.body.classList.remove(wasted.kind);wasted=null;$('wastedBox').hidden=true}
  if(net.role==='guest'){menu.close();launch();volume();return}
  if(restart||g.end||changed()){
   for(const n of navs){n.clear();n.gk=null}
@@ -1491,7 +1493,10 @@ function phud(el,q,v){
   const r=exitNear(g,w),tn=!r&&towerNear(g,w),d=!r&&!tn&&!carNear(g,w)&&doorNear(g,w),E='Press '+actKey(q.idx)
   if(r)tip=E+' to go out'
   // (a skyscraper: the lift, the stairs, the roof - inside.js)
-  else if(tn){const [k,t]=tn,{level,top}=t.tower;tip=E+(k==='lift'?(level<top?' to take the lift to the top floor':' to take the lift down to the lobby'):k==='up'?(level<top?' to go up the stairs':' to go up onto the roof'):' to go down the stairs')}
+  // (the lift used to teleport you to the top floor or the lobby, and the prompt said so. It picks
+  //  the NEXT floor per press now and announces which on the message line - city/interiors.js - so
+  //  the prompt has to stop promising the old behaviour)
+  else if(tn){const [k,t]=tn,{level,top}=t.tower;tip=E+(k==='lift'?' to call the lift · press again to pick a floor':k==='up'?(level<top?' to go up the stairs':' to go up onto the roof'):' to go down the stairs')}
   else if(d)tip=!openAt(d,g.hour)?closedText(d):d.shop?E+' to enter '+d.shop.name:E+(d.type==='roofdoor'?' to go back inside':' to go in')
  }
  if(w&&!tip){
@@ -1722,8 +1727,11 @@ function frame(now){
  if(net.role==='guest'){net.mirror(g,elapsed)}
  else if(!menu.open&&running&&(!g.end||wasted)&&input){
   const slow=prefs.crashSlow&&!prefs.reduce&&!net.role&&g.players.length===1&&g.slowUntil>g.t
+  // (the death camera runs the world on at a third of speed; the arrest holds it still - ENDINGS.live)
+  const live=!wasted||ENDINGS[wasted.kind].live
   acc+=elapsed*(wasted?.3:slow?.34:1)
-  while(acc>=step&&(!g.end||wasted)){g.step(input);acc-=step}
+  while(acc>=step&&(!g.end||wasted)&&live){g.step(input);acc-=step}
+  if(!live)acc=0
   if(diff>=3){frames.push(diff);times.push(performance.now()-start);if(frames.length>300){frames.shift();times.shift()}}
   try{mix()}catch{}
   net.send(g)
@@ -1737,8 +1745,9 @@ function frame(now){
  // driving: the 2D view (city/scene.js) - or, with the 3D driving view on (PROGRESS-LOOP.md), the same camera through
  // city/third.js
  const r3=view3d(),behind=r3&&POVS[prefs.view%POVS.length]?.behind
- // (wasted: the death camera, the whole screen - the 3D view's; the 2D view just stays on where you fell)
- if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,age-wasted.t);wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
+ // (an ending: the death camera or the arrest camera, the whole screen - the 3D view's; the 2D view just stays on
+ //  where you fell or where they took you)
+ if(wasted&&r3){third.resize(city.w,city.h);third.clear();third.canvas.hidden=third.over.hidden=false;third.deathCam(g,{i:0,x0:0,y0:0,w:city.w,h:city.h},wasted,age,endCam(wasted));wastedTick();draws.push(0);lastDraw=now;dirty=false;return}
  if(wasted)wastedTick()
  // the light and the weather (sky.js): the same for everyone in the world at this moment - more fog on the coast
  {const me=focus(mine()),z=g.world.at(me.x,me.y)?.zone;sky=skyState(g.seed,g.t,g.midnight?g.race:g.tour||{tod:prefs.tod,weather:g.weather},z==='Breakwater'||z==='The Sound',me);
@@ -1814,32 +1823,59 @@ function frame(now){
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
  if(wantShot){const copy=wantShot!=='pause';wantShot=false;takeShot(copy)}
  lastDraw=now;dirty=false;hud()
- if(g.end&&!menu.open&&!wasted){if(diedEnd())startWasted();else pause()}
+ if(g.end&&!menu.open&&!wasted){const k=endKind();if(k)startEnd(k);else pause()}
 }
-// ---------------------------------------------------------------- wasted: the death camera
-// You die (shot, blown up, run down on foot - anything but busted): the picture drains to black and white, the world
-// goes on in slow motion, the camera swings slowly round your body drawing back, and WASTED comes up over it; then
-// Continue (Enter, Space, E, A or Start, or a click) and you're straight into a new run - Results shows the end screen.
+// ---------------------------------------------------------------- the two endings: the death camera and the arrest
+// A run can end two ways, and they are not the same thing happening twice.
+//
+// WASTED - you die (shot, blown up, run down on foot): the picture drains to black and white, the world GOES ON in
+// slow motion, the camera swings slowly round your body DRAWING BACK and up, and WASTED comes up in red.
+//
+// BUSTED - they take you. Robert: "getting busted should show an animation similar to how getting wasted works."
+// Similar, and clearly a different fate: nobody died, so nothing drains away and nothing keeps moving. The world
+// STOPS DEAD - the cruisers hold exactly where they pinned you, which is the whole picture of an arrest - the colour
+// goes cold and a blue and red light washes over the frame from the cars around you, and the camera does the
+// opposite of the death camera: it starts WIDE and high and CLOSES IN on the car, settling low beside it, while
+// BUSTED comes up in police blue.
+//
+// Both then offer Continue (Enter, Space, E, A or Start, or a click) straight into a new run, and Results for the end
+// screen. One state object runs both, so anything either one grows the other can have: `kind` is the only branch.
 let wasted=null
-const diedEnd=()=>!net.role&&g.players.some(q=>q.out&&q.out!=='Busted')
-function startWasted(){
- const q=g.players.find(q=>q.out&&q.out!=='Busted')||g.players[0],b=q.walker||q.car||g.p
- if(q.walker){q.walker.down=Math.max(q.walker.down||0,99);q.walker.vx=q.walker.vy=0}
- wasted={t:age,x:b.x,y:b.y,z:q.walker?0:(b.z||0),a0:(b.a||0)+Math.PI*.8,q,score:g.score,shown:false,ready:false};third.dead=q.idx;g.cinema=true
- document.body.classList.add('wasted');put('wastedWhy',q.out==='Wasted'?'':q.out);$('wastedBox').hidden=false;$('wastedBox').classList.remove('show','ready')
- clear();if(document.pointerLockElement)document.exitPointerLock();events('wasted',{})
+const ENDINGS={
+ wasted:{word:'WASTED',why:q=>q.out==='Wasted'?'':q.out,show:1.1,ready:2.4,live:true},
+ busted:{word:'BUSTED',why:()=>'Arrested',show:1.3,ready:2.9,live:false}
+}
+const endKind=()=>net.role?'':g.players.some(q=>q.out&&q.out!=='Busted')?'wasted':g.players.some(q=>q.out==='Busted')?'busted':''
+// How far round and back the camera is, in the units third.deathCam() reads as seconds since the death: that
+// number only ever grows for a death, so the camera eases outward and up. The arrest feeds it the same number
+// running BACKWARDS, from wide down to a settled distance, so the same camera closes in instead - and it stops
+// at BUST_CLOSE rather than running down to nothing, which would end up inside the car's own bodywork.
+const BUST_WIDE=4.2, BUST_CLOSE=1.25
+const endCam=e=>e.kind==='busted'?BUST_CLOSE+(BUST_WIDE-BUST_CLOSE)*Math.exp(-(age-e.t)*1.05):age-e.t
+function startEnd(kind){
+ const E=ENDINGS[kind]
+ const q=g.players.find(q=>kind==='busted'?q.out==='Busted':q.out&&q.out!=='Busted')||g.players[0],b=q.walker||q.car||g.p
+ if(q.walker&&kind==='wasted'){q.walker.down=Math.max(q.walker.down||0,99);q.walker.vx=q.walker.vy=0}
+ // (the arrest looks at the near side of the car rather than over its tail: you are being taken out of it)
+ wasted={kind,t:age,x:b.x,y:b.y,z:q.walker?0:(b.z||0),a0:(b.a||0)+(kind==='busted'?Math.PI*.42:Math.PI*.8),
+  q,score:g.score,shown:false,ready:false}
+ third.dead=q.idx;g.cinema=E.live
+ document.body.classList.add(kind);put('wastedWhy',E.why(q));put('wastedWord',E.word)
+ $('wastedBox').hidden=false;$('wastedBox').classList.remove('show','ready')
+ clear();if(document.pointerLockElement)document.exitPointerLock();events(kind,{})
 }
 function wastedTick(){
- const k=age-wasted.t
- if(k>1.1&&!wasted.shown){wasted.shown=true;$('wastedBox').classList.add('show')}
- if(k>2.4&&!wasted.ready){wasted.ready=true;$('wastedBox').classList.add('ready');$('wastedGo').focus({preventScroll:true})}
+ const k=age-wasted.t,E=ENDINGS[wasted.kind]
+ if(k>E.show&&!wasted.shown){wasted.shown=true;$('wastedBox').classList.add('show')}
+ if(k>E.ready&&!wasted.ready){wasted.ready=true;$('wastedBox').classList.add('ready');$('wastedGo').focus({preventScroll:true})}
  // (a pad's A or Start continues)
  if(wasted.ready)for(const p of pads)if(p?.buttons[0]?.pressed||p?.buttons[9]?.pressed){wastedEnd(true);break}
 }
 function wastedEnd(again){
  if(!wasted)return
- g.score=wasted.score;g.cinema=false;third.dead=null;wasted=null
- document.body.classList.remove('wasted');$('wastedBox').hidden=true
+ g.score=wasted.score;g.cinema=false;third.dead=null
+ document.body.classList.remove(wasted.kind);wasted=null
+ $('wastedBox').hidden=true
  if(again){if(!modified){prefs.best[g.mode]=Math.max(Math.floor(g.score),prefs.best[g.mode]||0);prefs.updated=Date.now();save()}newWorld()}
  else pause()
 }

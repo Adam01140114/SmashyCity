@@ -67,3 +67,27 @@ to it - that is how a whole street ends up half scale together and looks fine un
   exactly the bits a multiply cannot mix.
 - **Two model functions claiming one type name** is not an error - it is one of them silently never
   drawing again. `tools/typenames.mjs` is the only thing that catches it.
+
+## Two ways a model comes apart that the box count never shows
+
+Both of these were found by `tools/connected.mjs` after the renovation, in models whose counts were
+perfect, and both were caused by an agent making the model *better*.
+
+**A band is only connected to a box of its own dimensions.** `band()` lays its strips flush against
+the box it is GIVEN. Ring `w+.24` round a `w` wall and every strip stands 12 cm clear of it — a
+parapet floating off its own roof, and whether the building stayed in one piece came down to a
+floating-point comparison landing on `<=`. If you ring a box, ring the box.
+
+**A part pinned to a constant, on a thing whose shape varies, eventually springs from nothing.** The
+barn's hoist beam sat at `wh+2.3`; by that height the gambrel has stepped in a metre and a half, so
+the beam started in mid-air. Anything bolted to a wall must be placed off the function that drew the
+wall, not off a number that happened to be right for the barn you were looking at.
+
+## Your model is not the only thing drawn on your building
+
+`city/civic.js architecture()` and `streetDetail()`, and `city/curb.js streetProp()`, draw into the
+same chunk mesh as the building they stand on — the advertising hoarding bolts onto about a third of
+all depots. So `tools/modelsplit.mjs` counts their colours as yours, and a palette that reads as
+eleven may be nine of yours plus two somebody else drew. **Measure the model box by box before you
+fold a colour to get under ten**, and remember that folding a list the model picks ONE entry from
+changes no count at all — it only costs you the variety between two sheds on one street.

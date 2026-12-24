@@ -5685,3 +5685,470 @@ files and holds them to each other, and the fault it catches is the kind every s
 this repository is blind to by construction.
 
 133 checks pass.
+
+---
+
+## Ramps slope on all four sides
+
+Robert: *"also lets make the ramps have diagnol walls on all 4 sides not just the 2."*
+
+The ramp was a tent. It rose along y from both ends to a ridge across the middle, and the two sides
+along x were **sheer triangular walls**. What made that worse than it sounds: **a ramp is not a solid
+block.** `block:!!mat` in `world.js`, and a ramp has no material - so driving at one of those walls
+did not stop the car. `ramp()` planted the car on whatever height was under its nose, and from the
+side that height was already the full 1.55 m. Measured, driving a sedan at 24 m/s at the old ramp:
+
+| from | what the old ramp did |
+|---|---|
+| south | 10.2 m/s of lift, 6.5 m up, 37.9 m of air - the one approach that worked |
+| north | 3 m/s and nothing else. Touching the north lip set `ramped`, and the launch test (`a.y - o.y > l/2`) was true on the spot, so **arriving** fired the launch and then forgot the ramp |
+| east, west | **teleported 1.55 m upward in a single tick**, no lift, no jump |
+
+It is a low four-sided mound now - up from every edge to a 1.06 m square lip - and the box is square,
+**5.9 x 5.9 x 1.55** (was 4.2 x 5.9), so the climb is the same whichever way you come at it. Through
+the new code, from all four sides at 24 m/s: **10.2 m/s, 7.23 m up, 38.97 m long, identical to the
+centimetre.** At 8 m/s off the throttle: **3 m/s, 2.11 m up, 3.23 m**, again all four the same. The
+climb the slope is worth is 0.64 m per metre travelled, where the tent's ends were 0.53 and its walls
+were a vertical metre and a half.
+
+**One formula, in one place.** `rampTop()` in `city/physics.js` is the surface; `models.js` builds its
+four faces out of it and `game.js` rides it. That mattered because the old pair could drift: the model
+drew a tent and the physics described a tent, in two separate expressions, and nothing compared them.
+`tools/ramps.mjs` now paints the ramp into a recorder, turns the triangles it gets into a height field,
+and compares that field with `rampTop()` over 1681 points - **agreement to 0.03 m**. A regex can only
+say the right words are in the file. Seven mutations were tried against it and all seven go red,
+including "put the box back to 4.2 x 5.9", which the jump numbers alone miss: the launch clamps lift
+into 3..10.2 m/s and at road speed that hides a side slope 40% steeper than the end slope. The check
+measures the gradient itself as well as the jump.
+
+**And a pine in the middle of a ramp is a post you hit halfway up.** 17 of 106 ramps in a sweep of
+seed 413 had something solid standing in them, 14 of them pines - squaring the box off would have made
+that worse. `generate()` in `world.js` now clears a ramp's own footprint of anything that fits inside
+it; a 6 m guard rail crossing one is a railing along a drop and stays.
+
+The model: four sloped faces instead of two, nine treads each with a pale nosing line along every step,
+chevrons on **all four** approaches instead of two, orange kerbs up the four hip ridges, a flat lip
+plate on top to aim at, and an apron of paint round the foot. 196 triangles where the tent was about
+50. Eight variants by `mix()` of the position - stripe phase, two or three chevron rows, lip colour -
+so two ramps on one street are not the same ramp.
+
+## Shoot a car for long enough and it blows up
+
+Robert: *"also if you shoot at a car for long enought then it should explode and cause an explosion."*
+
+**It did not, and none of the machinery was missing.** The explosion (`air.js boom`), the fuse
+(`a.blowAt`) and the timer that fires it (`game.js fuses`) all worked, and a CRASH lit them. Measured
+in the running game first, because guessing at this would have had me rebuilding something that was
+already there: holding the fire button took a parked saloon from 100 health to 0 in **1.6 seconds,
+eight rounds** - and then it sat in the road, undented, unsmoking, looking exactly as it had at full
+health. `blowAt` was never set.
+
+The cause is that three different paths can wreck a vehicle and each had its own copy of "it is dead
+now": `game.js damage()` for a crash, `walker.js shoot()` for a shot, `air.js boom()` for a blast.
+Only `damage()` had a consequence attached. The tanker was the only vehicle in the game gunfire could
+blow up, and only because it has a leak path of its own.
+
+And a second fault underneath it, which would have made the fix look broken anyway: **a car parked at
+the kerb is not in `g.cars` at all.** `curb.js` bakes them into the parcel mesh as props of material
+`stone`; a shot found a "thing", threw a puff of dust and did nothing. Those are most of the cars a
+player walks past.
+
+So:
+
+- **One fuse, in `destruction.js ignite()`**, and all three paths call it. It covers any vehicle with
+  wheels or a hull, not just `cls==='car'` - a motorbike and a speedboat have a tank too. Aircraft are
+  left out on purpose: `air.js` already smokes them, spins them down and blows them where they land,
+  and a ground fuse would go off under one still flying.
+- **Shooting a kerbside car unparks it**, exactly as driving into one always has.
+- **The damage builds.** A car at 12 health used to look like a car at 100. Now the bullet crumples
+  the panel where it went in and the car sheds its bumper, then its door, then a wheel - the same
+  `impact()` and `shed()` a crash uses - and `burning()` paints the rest: a pale wisp at half health,
+  black smoke and the first flames at a third, properly alight at a sixth, burning hard once the fuse
+  is lit. You can see you are winning, and you can see when to get clear.
+- **The blast is sized by what is going up** - `.52 + length * .095`, so a bus goes up bigger than a
+  mini and nothing needs a rule of its own. The tanker keeps its 2.6.
+- **It chains.** A blast that wrecks a vehicle gives it a fuse whatever killed it, and a VEHICLE going
+  up also sets alight anything it leaves burning. `curb.js` parks cars 5.6-7.9 m apart, so `CATCH`
+  (12, about an eighth of a car) was chosen to reach **6.8 m**: a pair genuinely parked close goes one
+  after the other, a roomier pair does not, and a chain cannot run down a block.
+- **A mine is not a burning fuel tank.** `boom()` takes a `fire` argument now, like `hurt` before it,
+  and only a vehicle exploding passes it. Without that, driving over one mine would set a healthy car
+  alight and "three mines are survivable, four are not" would have quietly become "one is a kill".
+
+**The balance is unchanged on purpose.** `DAMAGE` is still 9, so a civilian car still takes **eight
+rounds** and a police car ten (its driver gives
+up first, and the car it leaves behind takes the heavier civilian hit) - about one and a half seconds of continuous fire, during
+which you are standing still in the open. The explosion is the payoff, not a shortcut, and it is its
+own risk: the fireball reaches 8.5 m, takes up to 40 health off anyone on foot inside it and knocks
+them flat. The gun did not get stronger; the consequence got real.
+
+Live in the game, on foot with the behind-the-shoulder camera: the dent appears on the first round,
+the bumper leaves at the third, the door at the fifth, a wheel at the seventh, smoke is up before
+that - and the car goes up a second later. A second car parked 6 m away caught, and went **1.78
+seconds after the first**, which is the gap that makes it read as a chain rather than one big bang.
+
+`tools/carboom.mjs` fires real shots from the real gun at real vehicles and watches all of it: the
+round count, the fuse, the explosion, the three stages of the build-up, the damage and shove on a car
+3 m away, a car 30 m away untouched, the player knocked flat, the 6 m chain and the 8 m non-chain, a
+mine that does not spread fire, bikes and boats and buses and tanks all catching, aircraft never, and
+nothing going up twice. Sixteen mutations were run against it; every one goes red.
+
+## Four lanes on every road
+
+Robert: *"lets make it so that all roads have 4 lanes totoal, two going up two going down, with an
+occasional nature divider like bushes or flowers or smthn. similar to the real smashy road."* He sent
+a Smashy Road screenshot with it: a wide dark road, a solid white line down each outer edge, yellow
+dashes on every lane boundary, nothing else on the asphalt.
+
+**The road did not need widening, and that was the surprise.** A grid road is `TERRAIN.roadEdge`
+either side of the chunk edge it runs along, which is **13.2 m**, and a car is 2.14 m wide. Four
+lanes of that road are **3.3 m** each: a lane and a half to a car, generous rather than tight, which
+is the proportion in the picture. What was missing was the paint and the traffic, not the tarmac.
+(Widening was not available anyway. `tools/districts.mjs` already records why: `TERRAIN.roadEdge` has
+about seventy literal uses across eight files, `city/ground.js` and `city/world.js` among them, so the
+width is a refactor rather than a marking change. Two of those files belonged to other agents this
+tick.)
+
+So the change is three things.
+
+**The paint.** `city/roads.js laneMarks()` draws one half of a road's markings in a frame where the
+centre line is the chunk edge and the chunk is inside it: nine centre dashes, eight staggered dashes
+on the boundary between this side's two lanes, and a solid white line 5.94 m out, just inside the
+kerb. Every biome's ground calls the same function for each of its four edges - thirteen one-line
+sites in `ground.js` that each used to draw their own centre dashes - so the markings are defined
+once and a road in the desert is marked like a road downtown. The run stops 8.7 m short of each
+corner, which is the junction, exactly as the old dashes did.
+
+Two things were found by looking rather than by reasoning. The staggered lane dashes ran 1.16 m past
+the end of the run into the junction, because half a pitch of stagger needs one dash fewer. And **a
+district's road signature is painted over the whole carriageway**, so the Old town's cobbles and the
+Strip's blown sand buried the markings underneath them - drive through the Old town and there were no
+lane lines at all, and there had been none before this either. Paint is the last thing that goes onto
+a road, so it is painted again after the surface.
+
+**The traffic.** `city/motorists.js` holds the two lane middles (`lanes(med)`, from the same
+`laneOffsets` the paint uses) and `streetLane()`, which keeps right: a car sits in the kerb lane
+unless something is parked in it or it is about to turn left, and racers and aggressive drivers hold
+the inner one, which is why you see traffic in both on an empty road. Every "2.7" home lane in
+`traffic.js` - `civil()`, `bypass()`, `avoidSite()`, the roundabout exit, both spawners - now reads
+`a.lane`.
+
+**The lesson that cost the most here:** parked cars sit 5.39 m from the centre line and the kerb
+lane's middle is 4.95, so a car that simply kept right would drive into the back of every parked car
+in town. The traffic looks ahead along its own lane four times a second and moves over. Getting that
+probe right took two goes and `tools/lanes.mjs` found both: the first version added the lane offset to
+the CAR's position instead of the road's, which put the probe at twice the offset - out in the verge,
+finding trees and bins and calling the lane blocked. The second looked only forwards, so a car drew
+level with a parked one, lost sight of it and swung back in with its own back half still beside it.
+The probe now runs from the junction back down the road, and the nearest sample is 4 m BEHIND the car.
+
+**The divider.** `city/network.js median()` settles it per road and per block of six chunks - 288 m at
+a time, about one road in seven - and `city/curb.js` plants it: bushes 2.3 m apart with flower beds
+between them, on a kerbed strip 1.1 m either side of the middle that the paint draws instead of a
+centre line. It is `stone`, not `leaves`, because a divider you can smash through in a hatchback is a
+painted line with twigs on it, and because `world.clear()` - which is how the traffic decides whether
+a path exists - only counts stone and metal. The lanes on a divided road shuffle out to 2.48 and 5.23
+and it gets no kerb parking, because a parked car would be standing in the moving lane.
+
+Three things about it had to be learned the hard way, all three caught by `tools/lanes.mjs` measuring
+the widest hole in the world and failing on one a vehicle could fit through:
+
+- **Skipping a bed leaves a hole you can drive through.** Where a crescent crossed the road the beds
+  were skipped one by one and left a 13.6 m opening. A stretch that cannot be planted end to end is
+  abandoned instead, and the road is left as an ordinary one.
+- **Spacing is a distance on the ground, not along the chunk's own ruler.** Where the street lattice
+  bends a road, stepping by `t` stretched the beds to 1.43 m apart, and the narrowest thing in the
+  game is a 0.86 m motorbike.
+- **The junction opening is measured to where the junction IS**, which on a bent street is not the
+  chunk's nominal corner.
+
+**What this moved that had nothing to do with lanes.** `tools/curb.mjs` rails an observer up an
+Orchards street and asserts a car passes it at least every 7 s. It railed at 2.7 m from the centre -
+which used to be the lane and is now the painted line between two lanes, where nothing drives - and
+read 7.3 s from there against 6.5 from the kerb lane. It rails in a lane now. `tools/alignment.mjs`
+and `tools/roadplan.mjs` both asserted the lane was 2.7 exactly; they hold it to the lane table
+instead, and roadplan measures the car holding the kerb lane to within **5.6 cm** over 144 m.
+
+`tools/lanes.mjs` checks the lot: the markings on all four edges of a chunk, that the traffic's lanes
+are the middles of the painted ones and wide enough for a car with room, that dividers are occasional
+and run in stretches, that the planting blocks and opens at every junction, and that a car gives up
+the kerb lane for a parked car and takes it back afterwards. Thirteen mutations were run against it and
+every one goes red.
+
+
+# Water you can drown in, and a reef under it
+
+Robert, with two screenshots: "i dont like how even if they are in the water and not moving they just
+stay in this stupid pose with their arms out. also the cops dont even swim they just walk on water. we
+need this water to actually be realsitc. what means drowning if you dont swim and also being able to
+swim under water and see fish and coral and stuff like that. i want the water sections to be
+3dimensial and filled with life."
+
+Four faults, and they were four different files.
+
+**The treading pose** (`city/crew.js`). The still branch of `swimPose` set both arms to a fixed Euler
+that - worked out rather than eyeballed - put each HAND ABOVE ITS OWN SHOULDER. It was a T, with a
+0.35 rad wobble on it, and `m.body.position.y=0` every frame, so nothing on the body moved at all.
+There was also no blend: `moving` picked one pose or the other, so the first frame of a key press
+threw the body from a crucifix into a racing dive. `swimPose` now returns 0..1, travels at
+SWIM_BLEND a second, and interpolates every number across it - including the two the renderer needs,
+how far the body is tipped and how deep it floats. The hands scull low and forward in a flat figure
+of eight and never break the surface; the legs run an eggbeater; the body rises and falls 11 cm on
+the swell. A squirrel's tail is laid back along the water instead of standing up out of it like a
+sail - at 1.02 rad upright and **2.62** in the crawl, because the body is itself pitched 1.12 forward
+by then and mixing toward the upright figure stood a transparent tail straight up out of the sea.
+
+**How deep it floats** (`third.js`, the swimmer block). 0.88 m on a 1.15-scale fighter leaves the
+chest, the hips and both feet in the air. It is 1.02 treading and 0.46 in the crawl now, which puts
+the waterline under the chin, and there is a ring of foam where the body breaks the surface - without
+it a swimmer reads as hovering, because this water is clear enough to see straight through. See the
+new AUDIT.md note on the two water levels: that is the whole reason the old depth looked fine in a
+lake and absurd in the ocean.
+
+**The police** (`city/foot.js`). They had no notion of water whatsoever - `footStep` asked the world
+for a floor and the sea was one. They SWIM now, at 42% of their walking speed, low in the water, in
+the same crawl the crew use. Swimming rather than turning back at the shoreline was a choice: turning
+back looks fine from the beach and would make every stretch of water in the world a place the police
+cannot follow you to, which is a free parking space two steps from any chase. Nobody cuffs anybody in
+open water, though - the grab and the dog only work when both of you are dry, so what the water costs
+you is breath, not freedom.
+
+**Drowning** (`city/walker.js`). There was a comment saying "deep water: you can swim a little, not
+for long" directly over the line `w.wet=0`, and `w.wet` was never anything else - so you could swim to
+the far side of the ocean and arrive fresh. `w.wet` turns out to be the number `main.js` already draws
+the red **"Deep water!"** bar from, for anyone on foot, at `w.wet/2.6`; it was drawing zero for ever.
+Now: 26 s of breath at the surface, 2.2x that under it, the bar starts to fill after the first fifth
+of a lungful, the game says so out loud twice, and the breath running out drains 11 hp a second. A
+full fighter therefore gets 15 s before the first warning, 11 s between the warning and the first
+harm, and 9 s of swimming after that - and no single step ever takes more than a tenth of a hit
+point. Out of the water the breath comes back in about seven seconds.
+
+**Underwater.** Hold the jump key (or look down and swim) and you go under, to 5.2 m; let go and you
+float back up, because a body does. Out of breath you sink whether you like it or not. The camera goes
+with you, the horizon and the sky stop being drawn, and `city/sea.js` grows a reef: a sand bed 8.2 m
+down, coral in six kinds and six palettes, weed that sways, starfish, shoals of fish circling, specks
+drifting up past you, the surface seen from beneath, and two domes that decide how far you can see.
+The outer dome is **solid**: a transparent one at .93 still left a ghost of the city on the shore
+hanging over the reef, because the chunk meshes know nothing about being underwater.
+
+None of the reef is a world item and none of it is streamed - there is no sea bed in this world to put
+it on (AUDIT.md) - so it is generated from the seed and the position in `city/sea.js`, which needs no
+renderer, and `tools/reef.mjs` can therefore inspect every piece of it. Nothing on the bed is wider
+than a 1.9 m fighter, which is what makes the diver look the size they are.
+
+`tools/swimming.mjs` (15 mutations, all red) and `tools/reef.mjs` (10 mutations, all red). The one
+worth naming: `sync()`'s focus body is `f`, and the crew loop declares its own `f` for the fighter
+model - so `b===f` was false every frame and the reef was built and never drawn, silently. Both the
+AUDIT.md note and `tools/reef.mjs` now fail on it by name.
+
+---
+
+## The country road's twenty-two models, renovated (city/verge.js)
+
+Everything `vergeModel()` draws, which is every made thing beside a road out of town: the edging
+(fieldfence, drystone, sandfence, candyfence, wirefence, hazardrail, willowrow), the furniture
+(markerpost, snowpole, linepole, zonesign, busstop, postbox, bale, vista) and the set-pieces
+(roadbarn, silo, windpump, firetower, logstack, farmstall, hedgewreck). Measured over 2,401 chunks of
+seed 413: **10,681 boxes before, 25,831 after** - 4.4 per chunk to 10.8, which is where
+`models-barriers.js` left the barriers (11.1). Worst chunk 181 -> 268. Of the 44 type/style variants,
+**eighteen were under Robert's five-colour floor** before this and none are now; the whole range is
+5 to 10 with the snow cap counted.
+
+**The box budget, because this category is the one where it bites.** `models-barriers.js` worked the
+same trade out and spent six boxes on each of 3,493 concrete parapets and twenty-six on each of 130
+graveyard railings. Here the repeated units are the marker post (808 in the sweep), the field fence
+(427) and the power pole (316), and they got **8, 12 and 13** - while the things there are a handful
+of got 21 to 38. The marker post is the interesting one: at 808 it sits between the parapet and the
+railing, but unlike a parapet it is the thing the car passes **within a metre of**, five times a
+chunk, so it is worth eight - and what actually fixes eight hundred identical posts is not the eighth
+box, it is that no two of them are the same eight.
+
+**What it costs in frames: measured, not assumed.** On the country road at seed 413 (1158,-1100,
+Fields - drystone wall, marker posts and a pole line in view) the renderer draws **448,194 triangles
+a frame at 60 fps**; the city centre at 0,0 draws 377,316 at 52. The renovation added 187,182
+triangles across 2,401 chunks, which is 78 a chunk, or about **3,800 of those 448,194 - under 1% of
+the frame**. `look.mjs`'s fps is too noisy on a swarm machine to read finer than that: the identical
+shot of Lollipop forest came back 40 and then 54 on the same build.
+
+**Nothing is drawn from one recipe any more.** Every model varies by `H(o,k)` = `mix()` of the
+position on a quarter-metre grid, with every field pulled out using `>>>`. `drystone` is the one to
+look at: it already had 30 boxes and 5 colours and passed the standard, and all 83 walls in the world
+were nevertheless THE SAME WALL, because each stone's grey, height and set-back came off `k`, its
+index in the run. Stone 7 of every wall was the same grey, the same height, the same amount proud of
+the line. Meeting the standard and being identical are different things, and only one of them is
+checkable by counting.
+
+**Two engine bugs found by counting boxes, both written up in AUDIT.md.** The wire fence's posts were
+drawn from 0.95 m to 2.85 m - `z` is the bottom of a box - so every army-base perimeter fence had a
+metre of daylight under it. And the snow pole's branch sat BELOW `vergeModel`'s
+`if(o.type!=='linepole'&&o.type!=='markerpost')return false`, so it never ran: every snow pole in the
+game was being painted by the generic `else` at the end of `prop()` as one brown-orange box with two
+stripes. Both were invisible to every check in the repository, and both showed up instantly in a
+census that builds each type and prints its box and colour count.
+
+Four mutations, all red: the `>>` trap on drystone's grey (32 boxes -> 25-31, stones silently
+undrawn), the whole field-fence palette folded to one timber (7-9 colours -> 1), the snow pole's
+guard put back (13-15 boxes -> 3), and the wire fence's posts floated again (caught by name). Worth
+recording: **folding only the three timber colours of the field fence left it at 5 colours and would
+have passed a five-colour floor.** Once a model has a dozen parts the palette floor stops being a
+sensitive detector; the box count and the per-position colour UNION are what catch a regression.
+
+
+## The nature divider was planted across three of the game's own ways
+
+`tools/metro.mjs`, `tools/midnight.mjs` and `tools/underground.mjs` were all red, on three features
+that have nothing to do with each other, and all three named the same offender: a blocking `shrub`
+1.7 m across with `/med` in its id. A census over the route polylines put numbers on it - **699
+blocked samples on the midnight courses and 17,714 on the underground street route across 64 seeds,
+and every single one a shrub** - plus **56 of 500 seeds** whose Lantern Alley had one standing in the
+corridor `metro.mjs` walks.
+
+One cause: the divider from the four-lane work. `city/curb.js planting()` lays a kerbed hedge down the
+centre line of about one road in seven, and the centre line of a road is a chunk edge - which is
+exactly where `midnight.js course()` and `underground.js route()` lay their polylines, and where the
+alley landmark's own through-way meets the road at each end.
+
+**It is a placement bug, not a check that drifted, and the thing that settles it is the rival.**
+`underground.js drive()` holds its non-contact rival at **1.55 m** off the middle, and swings to 1.6
+the other side to pass traffic. A 2.14 m car at 1.55 m spans 0.48 to 2.62 m; a bed spans ±0.85. The
+rival drives through the hedge for the length of every divided stretch. (The tempting opposite reading
+- that the polyline is only a reference and the player drives in a lane - survives the gates, which
+are 10 m across and none of 832 of which landed in a bed, but not that.)
+
+The fix is the escape hatch the feature already has. A stretch that cannot be planted end to end is
+abandoned and the road goes back to being an ordinary four-lane road, because a divider with a
+car-sized hole in it is worse than no divider. That refusal now also covers a chunk one of the game's
+own ways runs through - the city stops from `cityDirectory()` and the night routes from their own
+generators, never a list of names typed out here. It sits in `open()` beside `overlays()` rather than
+inside `planting()`, because `divided[]` is deliberately a pure function of the two chunks either side
+of a road: both of them paint half of the same kerbed strip, and `planting()` returning a failed bit
+clears only its own chunk's half. Cost on seed 413: **131 painted chunks to 118, 1033 beds to 955** -
+one divider in ten given up, and `tools/lanes.mjs` still counts 67 planted stretches.
+
+Four mutations. The way test taken out of `open()` - the code as it stood - turns all three red. The
+night routes dropped, keeping the city stops: midnight and underground red, metro green. The city
+stops dropped, keeping the routes: metro red, the other two green. Both halves are load-bearing and
+each is caught by the check it belongs to.
+
+**The two things learned the hard way**, both now in `AUDIT.md`: a `const` imported across a module
+cycle cannot be read at the top level (`const WAY=MEDIAN+BED` beside the other constants threw
+`Cannot access 'MEDIAN' before initialization`, but only for entry points reaching `curb.js` first -
+so two of the three checks were green and the third died on the import); and a mutation that stays
+green is information. The first version reserved a margin round each sample; collapsing it to zero
+left all three green, because reserving *either* chunk beside a road turns that road off. It was code
+nothing could test, so it came out instead of being left in as comfort.
+
+
+## The Orchards went quiet because the breakdown was parked on the chunk grid, not on the road
+
+`tools/curb.mjs` drives an observer 182 m down the kerb lane of an Orchards street and records the
+longest stretch with nothing passing within 15 m. The limit is 7.0 s and it had been reading **11.0**
+- which is the whole sample window: on seed 413 not one moving car came within 15 m of the observer
+in eleven seconds.
+
+**The obvious reading was that four lanes had thinned the traffic**, the same cars spread over twice
+as many lanes, and it is wrong. Suppressing nothing but the roadside incident (`g.life.next` held
+out of reach) on the tree as it stood took the same street from 11.0 s to **6.0** - and 6.5 is the
+number the check's own comment records from the kerb lane when it was written. Nothing was wrong with
+the spawn rate, the cap or the lane assignment. Doubling the traffic target and the cap on the broken
+tree does drag the reading down to 6.7, which is worth knowing: traffic density can MASK a jam, and a
+reading that responds to density is not thereby a density problem.
+
+**What was actually wrong.** `neighborhood.js incidentStep()` placed the stricken car at
+`Math.round(p.x/48)*48 - 3.7` - 3.7 m from the middle of the **undisplaced chunk grid**, used
+straight as a world position. Two separate things were stale in that one line. 3.7 m was one lane's
+width on a two-lane road and is the painted line between the lanes on a four-lane one; and the grid
+is not the road - `alignment.js` displaces every street away from it, by a couple of metres here and
+there. Measured over 1009 road chunks across all eight street zones, the old line put the casualty
+**in a lane 22% of the time and across the line between the two incoming lanes 74%**, and on the
+streets the check samples it landed anywhere from 1.0 m to 4.3 m off the centre line. 1.0 m is the
+**inner lane** - the through lane - and the kerb lane beside it is where the cars are parked, so
+there was nowhere to go: the queue behind it never cleared and that side of the street stood still.
+Fixed offsets, projected onto the road, show the same thing from the other end: a casualty at 1.65 or
+2.7 m reads 8.1 s and fails, at 3.3 to 4.95 m reads 5.0 s and passes.
+
+So the incident now stands in the **kerb lane**, from the same table the paint comes from
+(`roads.js laneOffsets` by way of `motorists.js lanes`, so a divided road gets that road's kerb lane),
+and the position goes through `project()` like every other road position in the game. It lands in a
+lane on 100% of those 1009 chunks and across the line on none of them. The response van goes 10 m
+along the same lane in the same frame. It is placed exactly as often as before - 13 incidents over
+480 s of driving on eight streets, both ways - so the feature did not get rarer, it got put where a
+car with its hazards on belongs. **This was never an Orchards problem**: the placement is the same
+line of code in every zone, Downtown included, and the sweep above is every street zone.
+
+While in there, the overtake planner had the same two-lane number in it. `traffic.js bypass()` only
+considered a car within 1.6 m of **2.7** and only looked for an obstruction at 2.7, which on a
+two-lane road meant "in its lane" and "in my path" at once and now means neither: a car in the kerb
+lane at 4.95 was 2.25 m outside the window and **could never plan a pass at all**. It now asks whether
+the car is anywhere on its own carriageway (the kerb being the kerb lane plus half a lane, off the
+same table) and whether the obstruction is in that car's own path. Over six 30-second runs that took
+passes planned from **2 to 13**, ten of the thirteen from the kerb lane, and cars left standing at the
+end from 33 to 26. It does not move the check either way - reverting it alone leaves the check green -
+so it is here on its own measurement, not on this one.
+
+**Mutations, each on an `rsync` copy, each confirmed to have applied.** Control green. The placement
+back in the grid frame: red, 11.0 s - and back in the grid frame *with the kerb lane number*: still
+red, 11.0, which is what proves it was the frame and not only the offset. The casualty moved to the
+inner lane: red, 8.1. Half the traffic: red, 8.0. No incident at all: green, so the check is not
+simply allergic to the feature. The overtake planner back on 2.7: green.
+
+**Tried and dropped.** Teaching `civil()`'s kerb-lane probe to see stopped CARS as well as parked
+props sounds like the general form of this and measures worse: cars left standing went 26 to 33,
+passes planned 13 to 9, and two detours crossed the middle where none had before. It pulls cars out of
+the kerb lane for anything stationary - a car at a light, the queue itself - and leaves them out of
+lane, where the pass planner cannot help them. Also dropped: letting a car that has already stopped
+closer than 13 m plan its way out. It does unstick cars, but `tools/traffic.mjs` holds the opposite
+rule over three gaps on purpose - pulling out from beside a standing car is how you scrape it - and
+the game's answer to that deadlock is the 8-second stuck-and-reverse in `decide()`.
+
+**Two things found and not fixed.** `local()`'s comment says drawing one lane and giving up on it
+measured a 5.2 s gap becoming 7.7; with the loop cut back to one lane today the check reads 5.0 and
+6.4, so that mitigation is now worth nothing by this measurement and the comment's numbers no longer
+reproduce. And the hole is not gone from the world: over 47 rails that stay on a road the whole 13 s,
+seven still read 7.0 s or worse and the worst is 8.9 - before the fix it was nine of 47 and the same
+8.9. The check samples two streets; those two are now 5.0 and 6.3.
+
+
+## The mountain's guard posts, moved off the road they guard
+
+`tools/backcountry.mjs`: `post near gate 18`. It arrived labelled as more of the divider work - a prop
+standing in a route - and it was neither the same generator nor, in the end, a prop standing in a
+route. The census came first: **one** blocking overlap across four seeds and both freight runs, a
+`post` from `city/mountain.js` (id `7,6/m15`), and **0 of 8,480** guard posts in forty seeds standing
+inside the serpentine. The divider fix was reverted to be sure, and the check failed identically with
+it gone.
+
+What the measurement actually showed: the truck was **2.70 m** from a 6 m road's centre line - on the
+road, at its outer edge, on a hairpin - and the post was **4.05 m** out. All four seeds squeeze past
+that same post with 0.155, 0.124, 0.068 and **-0.003** m of slack. The check's cushion is `o.w/2+1`
+from the car's *centre*, which for a 2.14 m truck is 7 cm tighter than the truck's own body, so seven
+centimetres of slack was seven centimetres from a real collision. `mountain.js` and `freight.js` had
+not changed since Dec 18 and Dec 21; `game.js` and `physics.js` had changed that day. **The world did
+not move - the truck's line did**, onto a margin that had never been more than a few centimetres.
+
+The fix is in the placement, and it is two things. The shoulder is derived rather than typed: a post
+stands clear of the carriageway by its own half-width, plus half the widest car in the game, plus half
+the post, so nothing a car can be - the tank included - can touch one while using the full width of
+the road. And it is a distance to **the road**, measured with `onRoad`, not a distance along a
+segment's normal: a constant offset from the chords lands inside the true offset curve, so the 4.3 m
+that was asked for came out as 4.05 at the tightest bend, which is precisely where a vehicle runs
+wide. Each post steps outwards until `onRoad` agrees, and is dropped only if it cannot be made clear -
+and because `onRoad` measures the nearest leg, that one test also stops a post being pushed out of one
+bend into the switchback above.
+
+Result: the binding post moved from 4.05 m to 4.97 m, and the worst slack across the four seeds went
+from `-0.003 … 0.155` m to **`0.639 … 0.897`** m. The rail is not holed by it: walking the road metre
+by metre, the longest unrailed run is 31 m before and 32 m after - the same stretch, pre-existing -
+and coverage goes 90.4% to 85.9%, for 132 posts out of 2,544.
+
+Mutations, control first (the original placement restored verbatim: red, as it must be):
+
+- the step-out loop removed, the post placed at the new distance along the normal and never measured -
+  **red**. This is the half that matters: enlarging the number is not what fixes it, *measuring* is.
+- the clearance taken from the narrowest car instead of the widest - **green**, and reported as green.
+  Anything from about 4.1 m up passes; the original failed at 4.05. The derivation earns its keep by
+  saying what the number means and by moving if the road or the cars do, not by being load-bearing.
+- the road-clearance test put back behind `M.alpine`, as it was - **green**, because `preserve()` is
+  the whole of a massif's existence condition, so **every massif in this world is alpine**: 60 of 60
+  sampled. The `M.alpine?6:7` road width and the non-alpine branch of the overlay above it are
+  unreachable code that no check can exercise. Worth knowing before anyone trusts a green run there.

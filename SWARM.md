@@ -319,3 +319,24 @@ work, which is why it sits at the top.
 8. Commit once, with a message that says what each piece was and what the measurement showed.
 9. Tell Robert what landed, what did not, and what I did not get to - **plainly, including the parts
    that did not work.**
+
+## The scratchpad is shared
+
+Every agent gets the same scratchpad path. Two of them wrote `count.mjs` and each silently ran the
+other's; one noticed only because its box counter printed somebody's interior-prop audit. Tell every
+agent to put its scratch files in a subdirectory of its own, named for its task.
+
+## Mutate a copy — in a swarm this is not a style preference
+
+One agent ran its mutations directly in the shared checkout: `perl -0pi -e 's/const WAY=MEDIAN+BED/
+const WAY=0/' city/curb.js`, on the real tree. `curb.js` is in `world.js`'s import graph, so for the
+length of that window **every other agent's check could go red, or hang, for a reason that was not
+theirs**. One agent's `notflat` run sat for 62 minutes; killed and re-run alone, the identical
+command finished in 3.6 seconds.
+
+The cost is not only the lost hour. It is that a red check which is not yours is indistinguishable
+from a red check which is, so the whole swarm starts mistrusting its instruments at once.
+
+`rsync -a --exclude=.git ./ $COPY/`, mutate the copy, run the copy, delete the copy. Verify the
+control run passes on the copy **first** — one agent this session mutated a copy it had taken while
+a mutation was still applied to the live tree, so its "pristine" was already broken.

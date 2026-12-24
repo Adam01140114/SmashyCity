@@ -109,6 +109,24 @@ The owner's mission, condensed section by section. Status marks: [ ] to do, [~] 
       - A canyon's gorge wandered into the streets beside it (they fell away sideways at 200%): it wanders less and
         never goes under them; its painting stops at their kerbs.
 
+## Nothing is perfectly flat (Dec 23 2026)
+
+The owner's fundamental rule for terrain, roads included. The flat ground was not in the biome profiles - it was
+the shore mask in `terrain.js under()`, which brings land down to the water by multiplying the height, and so
+multiplied the hills, the off-road detail and the road's own crown and roll down to exactly zero in every chunk
+that touches water. 184 of 2290 patches of walkable ground were planes to within a centimetre over 20 m, among
+them 200 m of road reading 0.000 at every sample.
+
+- The road surface is laid on AFTER the shore mask: it belongs to the road, not to how high the land is.
+- Off the road, a low, always-positive roll replaces the hills the mask removes - a shore flat still rolls, and
+  nothing is pushed under the sea by it.
+- Roads got the shapes a real road has, at the scale the 4 m sample grid can hold: a crown down the middle, a
+  shallow dish where the wheels run, and at a crossroads the camber fading out into a shallow bowl.
+- The hand-built coast town you start in (`breakwater.js`) cuts level benches for its streets; those now carry the
+  same surface (`bwNear`).
+- `tools/notflat.mjs` holds the rule from both sides: no sizeable patch of non-water ground may be a plane, AND
+  the result must not throw the car - measured with game.js's own launch rule and a quarter car on real roads.
+
 ## Deliberately not done (and why)
 - A full rewrite of how the world is built (per-wheel suspension, LOD tiers, quality presets that re-mesh terrain,
   the 28 scripted scenario tests as written): the game's driving, streaming and co-op all sit on the chunk grid and

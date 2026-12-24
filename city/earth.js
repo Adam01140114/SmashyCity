@@ -232,10 +232,21 @@ export function habitat(m,b,seed,G){
   if(o.type==='snowpine'){
    for(let j=-1;j<2;j++)m.box(j*.93,.5*j,-.32,1.65,1.8,.77-Math.abs(j)*.21,'#e3eff8')
   }else if(o.type==='boulder'&&(b.desert||b.volc||b.zone==='Copper Gorge')){
+   // A DESERT BOULDER IS RED, AND THIS IS HOW IT WAS SAID: by drawing four tiers of red stone at up
+   // to 1.21x the boulder's own width, from the ground to its full height. That worked when a
+   // boulder was ONE GREY CUBE - the collar simply was the boulder, in the local stone.
+   //
+   // It is now seventeen boxes of unequal strata, a pale seam, a split, a cap, a perched block and
+   // lichen, and the collar swallowed all of it: 21% of every boulder in the world renovated and
+   // invisible, with nothing thrown and nothing to see in a diff. The first screenshot the agent who
+   // rebuilt them took was of exactly this, and it looked like their own work had failed.
+   //
+   // So: a weathered APRON round the foot, in the region's stone, which is what the colour was for -
+   // this boulder belongs to a red desert - and the boulder itself shows above it.
    const rock=b.volc?['#453e49','#63535a','#332f3c']:['#bb5937','#e4894e','#874233']
-   for(let k=0;k<4;k++){
-    const d=1.21-k*.065
-    m.box(0,0,k*o.h*.25,o.w*d,o.l*d,o.h*.26,rock[k%3])
+   for(let k=0;k<2;k++){
+    const d=1.14-k*.1
+    m.box(0,0,k*o.h*.11,o.w*d,o.l*d,o.h*.13,rock[k%3])
    }
   }
  }

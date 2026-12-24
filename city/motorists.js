@@ -1,5 +1,36 @@
 import {project,logical} from './alignment.js'
 import {mix} from './region.js'
+import {laneOffsets,MEDIAN} from './roads.js'
+
+// TWO LANES EACH WAY ON AN ORDINARY STREET.
+//
+// The carriageway is 13.2 m and is marked as four lanes (city/roads.js laneMarks), so the middle of a
+// lane is 1.65 m or 4.95 m right of the centre line - lane 0 against the middle of the road, lane 1
+// against the kerb. On a road with a planted divider the strip takes 1.1 m and the lanes shuffle out to
+// 2.48 and 5.23. Both come from the same place the paint comes from, so a car is always in a painted
+// lane and not beside one.
+//
+// KEEP RIGHT, and the kerb lane is where a car belongs. It pulls out into the inner lane for exactly two
+// reasons - something is parked or dumped in the kerb lane ahead, or it is about to turn left across the
+// road - and goes back afterwards. Racers and the impatient hold the inner lane, which is why you see
+// traffic in both of them on an empty road rather than one obedient file.
+//
+// The hold after a change is what stops a car weaving: having moved, it stays for a beat whatever the
+// lane it left is doing. Without it a car beside a line of parked cars changes lane at every gap.
+export const lanes=med=>laneOffsets(med)
+export function streetLane(g,a,{med=0,blocked=false,left=false}={}){
+ const L=lanes(med)
+ a.laneIx??=1
+ const hold=a.driver==='racer'||a.driver==='aggressive'
+ const want=blocked||left||hold?0:1
+ if(want!==a.laneIx&&g.t>=(a.laneUntil||0)){
+  a.laneIx=want
+  a.laneUntil=g.t+(want?2.4:1.2)
+  a.indicator=want?1:-1;a.blinkUntil=g.t+.9
+ }
+ return L[a.laneIx]
+}
+export {MEDIAN}
 
 const quick=new Set(['sport','bolt','thunder','rocket','cometGT','nova','viper','phantom','aurora'])
 // Keep the world's random stream independent of driver decisions.

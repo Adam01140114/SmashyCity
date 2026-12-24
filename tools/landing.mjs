@@ -75,8 +75,23 @@ if(Math.abs(legend.a-a0)>Math.abs(turn.a-drift.a)*.5)
  fail('a legend racer steers in the air nearly as much as the player does')
 
 // --- the kerb must honour the window ----------------------------------------------------------------
-if(!/if\(climb>0&&!\(a\.settle>0\)\)/.test(readFileSync('city/game.js','utf8')))
- fail('ramp() ignores the settle window, so landing on a ramp flings you again the same frame - the pogo')
+// Asked of WHICHEVER file applies the ramp's climb, not of a named one. This used to grep
+// city/game.js; the ramp code then moved to city/physics.js rampRide() with the guard intact, and
+// this failed about a pogo that could not happen - a check pinned to a file somebody is free to
+// refactor. Find the line that applies climb, wherever it lives, and insist the window guards it.
+{
+ const {readdirSync}=await import('node:fs')
+ const files=readdirSync('city').filter(f=>f.endsWith('.js'))
+  .map(f=>['city/'+f,readFileSync('city/'+f,'utf8')])
+ const appliers=files.filter(([,src])=>/a\.vz\s*=\s*Math\.max\(a\.vz\s*,\s*climb\)/.test(src))
+ if(appliers.length!==1)
+  fail('the ramp climb is applied in '+(appliers.length?appliers.map(a=>a[0]).join(' and ')
+   :'no file at all')+' - this check can only guard one of them')
+ if(!/if\(climb>0&&!\(a\.settle>0\)\)\s*a\.vz\s*=\s*Math\.max\(a\.vz\s*,\s*climb\)/
+   .test(appliers[0][1]))
+  fail('the ramp climb in '+appliers[0][0]+' is applied without the settle window guarding it, so '
+   +'landing on a ramp flings you again the same frame - the pogo')
+}
 
 // --- explosions: bigger, and a mine is not the smallest one in the game ------------------------------
 const air=readFileSync('city/air.js','utf8')

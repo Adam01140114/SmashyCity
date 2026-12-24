@@ -11,6 +11,8 @@ import {World,generate} from '../city/world.js'
 import {Traffic} from '../city/traffic.js'
 import {car,move} from '../city/physics.js'
 import {Nav} from '../city/nav.js'
+import {lanes,MEDIAN} from '../city/motorists.js'
+import {median as hasMedian} from '../city/network.js'
 
 const angles=[],types=new Set(['office','shop','depot','house','diner','policehq','firehall','hospital','school','mart','skyscraper'])
 let peak=0,drift=0,buildings=0,clearance=Infinity
@@ -56,7 +58,10 @@ assert(buildings>2000&&clearance>.4,'check building setback')
 // physics and navigation still run on the real road.
 const seed=413,world=new World(seed),g={seed,world,t:0,hour:13,cars:[],players:[]}
 const ai=Object.assign(Object.create(Traffic.prototype),{g,r:()=>.5})
-const a=car(1,'traffic','sedan',...project(seed,-192+2.7,96),0,11)
+// FOUR LANES: the car keeps right, so the lane it holds is the kerb one. Nothing is parked in this
+// world (no chunk is streamed, so world.near finds nothing), so it never has a reason to pull out.
+const med=hasMedian(seed,-4,2,true)?MEDIAN:0, home=lanes(med)[1]
+const a=car(1,'traffic','sedan',...project(seed,-192+home,96),0,11)
 g.cars.push(a)
 ai.route(a)
 a.preferred=12
@@ -64,7 +69,13 @@ const nav=new Nav(),pin=project(seed,-192,240)
 nav.add(...pin)
 nav.update(g,a,.1)
 assert(nav.route.length>=37&&!nav.next.includes('Turn'))
-for(const [x,y] of nav.route.slice(1))assert(Math.abs(logical(seed,x,y)[0]+192)<.001)
+// The route's first points are the lead-in from where the car is standing onto the road itself. It
+// now starts in the kerb lane, 4.95 m off the middle rather than 2.7, which is far enough that Nav
+// draws a step in between - so find where the route reaches the road and hold it to the middle from
+// there, which is what the check was always about.
+const onRoad=nav.route.findIndex(([x,y])=>Math.abs(logical(seed,x,y)[0]+192)<.001)
+assert(onRoad>=0&&onRoad<=2,'the route takes '+onRoad+' steps to reach the road')
+for(const [x,y] of nav.route.slice(onRoad))assert(Math.abs(logical(seed,x,y)[0]+192)<.001)
 assert(Math.hypot(nav.route.at(-1)[0]-pin[0],nav.route.at(-1)[1]-pin[1])<.001)
 let laneError=0
 for(let k=0;k<4800&&a.y<pin[1];k++){
@@ -72,7 +83,7 @@ for(let k=0;k<4800&&a.y<pin[1];k++){
  if(k%12===0){a.next=0;a.planned=true;ai.decide(a)}
  move(a,a.ctrl,'road')
  const [u]=logical(seed,a.x,a.y)
- laneError=Math.max(laneError,Math.abs(u+192-2.7))
+ laneError=Math.max(laneError,Math.abs(u+192-home))
 }
 assert(a.y>=pin[1]&&laneError<.4)
 console.log({junctions:angles.length,median,drift,peak,bends,buildings,clearance,laneError})

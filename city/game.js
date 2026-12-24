@@ -11,7 +11,7 @@ import {newHunt,updateHunt} from './escape.js'
 import {closePass} from './motorists.js'
 import {sceneCollision} from './happenings.js'
 import {respond} from './rhythm.js'
-import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore} from './destruction.js'
+import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore,ignite,burning,blastSize} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
 import {gearbox,ride,wheelSpray,impact,FX_POOL,FX_TICK} from './dynamics.js'
 import {launch,flight,explore} from './discovery.js'
@@ -19,15 +19,16 @@ import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
 import {streetStep} from './streets.js'
-import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance} from './physics.js'
+import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance,PROP_VEHICLES,rampRide,rampOff} from './physics.js'
 import {World,B} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate,roadblock} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
 import {air,boom} from './air.js'
 import {sea} from './sea.js'
-import {chaos,flying} from './chaos.js'
+import {chaos,flying,mainGun,GUNS} from './chaos.js'
 import {deckFloor,deckAt} from './roads.js'
 import {doorNear,exitNear,towerNear,floorsOf,build as buildInside} from './inside.js'
+import {liftUse} from './interiors.js'
 import {footStep} from './foot.js'
 import {ground as groundAt,slope as slopeAt} from './terrain.js'
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc'],drystone:[.5,22,'#b9b3a2']}
@@ -85,14 +86,26 @@ export class Getaway{
   if(this.gen===w.generated&&this.t<this.nextPark)return
   this.gen=w.generated;this.nextPark=this.t+.5
   for(const b of w.chunks.values())for(const o of b.items){
-   if(o.type!=='vehicle'||this.spawned.has(o.id))continue
+   // A 'vehicle' spot is an invisible marker that says "a vehicle waits here". A PROP_VEHICLE (physics.js) is
+   // scenery that IS a vehicle - the tanks at the army base - and it gets the same treatment, except that the
+   // prop has to give up its place to the real thing, or the base would hold two tanks in one spot.
+   const prop=PROP_VEHICLES[o.type]
+   if(o.type!=='vehicle'&&!prop)continue
+   // Its car was taken away again for being far off (traffic.js forgets the spot when it culls one), so the
+   // scenery comes back and stands there until somebody is near enough for the real thing again. Without this
+   // the army base would be short a tank from the first time you drove past it.
+   if(prop&&o.gone&&!this.spawned.has(o.id)&&!this.cars.some(c=>c.home===o.id)){w.update(o,{gone:false});w.place(o)}
+   if(o.gone||this.spawned.has(o.id))continue
    if(distance(o,this.nearest(o))>211)continue
    this.spawned.add(o.id)
-   const a=car(5000+(++this.vid),'parked',o.model,o.x,o.y,o.dir||0,0)
+   // (a prop drawn broadside - the tank model lies along x - starts pointing the way it was drawn)
+   const dir=(o.dir||0)+(prop&&!o.dir&&o.w>o.l?Math.PI/2:0)
+   const a=car(5000+(++this.vid),'parked',o.model||prop,o.x,o.y,dir,0)
    a.z=o.z||0     // (a helicopter on a skyscraper's roof: up there - inside.js roofOf)
    if(o.find){a.find=true;a.hp=56;a.paint='#945a3e';a.glass=.48;a.dent='LF'}
-   if(units.includes(o.model))a.cop=true     // (a police car parked at the station: still a police car)
+   if(units.includes(a.model))a.cop=true     // (a police car parked at the station: still a police car)
    Object.assign(a,{parked:true,home:o.id,ctrl:{turn:0,gas:0,brake:1,lock:true}});this.cars.push(a)
+   if(prop){a.prop=o.id;w.place(o,true);w.update(o,{gone:true})}
   }
  }
  // Mark where the crew has been, for the map. A set of chunk keys, nothing more - it is read by the
@@ -141,11 +154,11 @@ export class Getaway{
   w.inside=r;Object.assign(w,{x:p.x+(p===r.up?-1.2:p===r.down?1.2:0),y:p.y-1.2,vx:0,vy:0,vz:0,gx:undefined,deck:null})
   w.G=groundAt(this.world.seed,w.x,w.y);w.z=w.floor=r.FA-w.G
  }
- // in a skyscraper (inside.js): the lift - up to the top floor, or (from the top) down to the lobby; the stairs, a
- // floor up or down - and from the top floor up onto the roof
+ // in a skyscraper (inside.js): the lift - a cab you ride, which is interiors.js's business now (it
+ // closes its doors, travels and carries you) - and from the top floor, the stairs on up onto the roof
  climb(q,how,r){
   const w=q.walker,{o,level,top}=r.tower
-  if(how==='lift'){const n=level<top?top:0,r2=buildInside(this.world,o,n);if(r2)this.place(w,r2,r2.lift)}
+  if(how==='lift'){liftUse(this,q,r);return}
   else if(how==='down'){const r2=buildInside(this.world,o,level-1);if(r2)this.place(w,r2,r2.up)}
   else if(level<top){const r2=buildInside(this.world,o,level+1);if(r2)this.place(w,r2,r2.down)}
   else{
@@ -215,6 +228,12 @@ export class Getaway{
    const w=q.walker;Object.assign(w,{downed:true,down:99,inv:99,vx:w.vx*.3,vy:w.vy*.3,wet:0})
    q.down={why,left:45,rev:0};q.capture=0;this.emit('down',{q,why});return
   }
+  // Whatever took you out, you are not driving any more. A player's car keeps the controls it was handed on the
+  // last step it was theirs (the loop below skips an out player before it hands them over), so without this the
+  // throttle stays where your thumb left it and the car drives itself off under the ending's camera - which is
+  // most obvious in an arrest, where the car is meant to be standing still with the cruisers around it.
+  if(q.car)q.car.ctrl={turn:0,gas:0,brake:1,lock:true}
+  if(q.walker){q.walker.vx*=.2;q.walker.vy*=.2}
   q.out=why;q.down=null;this.emit('out',{q,why})
  }
  // a friend beside a downed player (on foot, or stopped in a car right by them) picks them up
@@ -377,25 +396,31 @@ export class Getaway{
   if(!a.hp&&a.who==='police'&&distance(a,this.nearest(a))<12)this.award(175,'Wipeout')
   // wrecked: it catches, and goes up a moment later. You see the car crumple, THEN it goes - instantly
   // would read as the explosion being the crash rather than its consequence.
-  if(!a.hp&&hp>0&&a.p.cls==='car'&&!a.boomed){
-   a.boomed=true
-   a.blowAt=this.t+(a.p.tanker?.5:.9+Math.random()*.6)
-  }
+  // The fuse itself lives in destruction.js (ignite), because the gun (walker.js shoot) and a blast
+  // going off alongside (air.js boom) light exactly the same one. It covers every vehicle, not just
+  // cars: a motorbike and a speedboat have a tank too.
+  if(!a.hp&&hp>0)ignite(this,a)
   // AND A TANKER HIT HARD. It does not have to be wrecked: several tonnes of fuel rammed at speed is
   // its own argument. Under that it only springs a leak, which is the warning.
   if(a.p.tanker&&a.hp>0&&!a.blowAt){
-   if(v>13)a.blowAt=this.t+.45
+   if(v>13)ignite(this,a,.45)
    else if(v>8){a.leak=(a.leak||0)+1;this.spray(n.x,n.y,'#e8e2c8',6,.22,false,(a.z||0)+.7)
-    if(a.leak>=3)a.blowAt=this.t+1.1}
+    if(a.leak>=3)ignite(this,a,1.1)}
   }
  }
  // the wrecks that are about to go up - checked each step, so one can be set off by anything
  fuses(h){
   for(const a of this.cars){
    if(!a.blowAt||this.t<a.blowAt)continue
-   a.blowAt=0
-   boom(this,a.x,a.y,a.z||0,a.p.tanker?2.6:.95)
+   // `blewAt` is when it went: the hull smoulders from here (burning), and ignite will never light
+   // this one again - `boomed` stays set, so nothing can blow the same vehicle twice.
+   a.blowAt=0;a.blewAt=this.t
+   // out of the body of the thing rather than from under it, sized by what is going up, and with
+   // fire: a vehicle exploding sets alight the vehicles parked against it, which a mine does not
+   boom(this,a.x,a.y,(a.z||0)+.35,blastSize(a),60,'',1)
   }
+  // smoke, then fire, then a vehicle properly alight: the warning that one of these is coming
+  burning(this,h)
  }
  collide(a,o){
   const n=resolve(a,o)
@@ -435,23 +460,19 @@ export class Getaway{
  // A ramp rises along +y, its low end at y-l/2. A car rides up its surface from the moment its front wheels reach it
  // (its height follows the slope, climbing at the slope's rate) and leaves the lip with that lift (step: the kick).
  // Coming at the high end, it's bumped up onto the top instead of driving through it.
- ramp(a,o){
-  const hl=o.l/2,dx=a.x-o.x,dy=a.y-o.y
-  if(Math.abs(dx)>o.w/2+a.r*.5)return
-  if(Math.abs(dy)>hl+a.ext)return
-  // the surface: a tent, highest at the middle and down to nothing at either end
-  const at=y=>o.h*Math.max(0,1-Math.abs(y)/hl)
-  // where the nose is, which is what meets the slope first
-  const nose=dy+Math.cos(a.a)*a.p.l*.32*Math.sign(a.vy||1)
-  const surf=at(Math.max(-hl,Math.min(hl,nose)))
-  if(a.z>surf+.6)return                                  // flying over it
-  a.z=Math.max(a.z,surf)
-  a.ramped=o
-  // climbing: how fast the ground under you is rising. Going down the far side it is negative and you
-  // just follow the slope, which is what a ramp does on the way off.
-  const climb=-Math.sign(nose)*Math.abs(a.vy)*o.h/hl
-  if(climb>0&&!(a.settle>0))a.vz=Math.max(a.vz,climb)
- }
+ // A ramp slopes up from ALL FOUR of its edges to a flat lip on top (Robert: "lets make the ramps
+ // have diagnol walls on all 4 sides not just the 2"). A car rides up whichever face it meets and
+ // leaves by whichever lip it reaches, with the lift that face's climb was worth.
+ //
+ // This used to describe a TENT - up along y, sheer walls along x - in an expression of its own, and
+ // models.js drew a tent in a second expression, and nothing compared the two. They are one shape in
+ // one place now: rampTop/rampRide in city/physics.js, which models.js reads to draw from.
+ //
+ // Worth knowing what the sheer walls actually did, because it was worse than it looks. A ramp has no
+ // material, so world.js never made it block: driving at one of those walls did not stop you, it
+ // planted the car on the height under its nose - already the full 1.55 m - and teleported it
+ // straight up in a single tick, with no jump at the end of it.
+ ramp(a,o){rampRide(a,o)}
  animate(h){
   for(const list of [this.fx,this.loose])for(let i=list.length-1;i>=0;i--){
    let o=list[i];o.age+=h
@@ -523,6 +544,10 @@ export class Getaway{
    if(cmd.act&&!q.act)this.act(q)
    q.act=!!cmd.act
    if(q.car)q.car.ctrl=cmd
+   // THE MAIN GUN. Anything whose gun chaos.js knows how to lay (a tank) fires it for whoever is driving, on the
+   // fire button, straight down the barrel - the turret is drawn pointing forward and nothing here turns it, so
+   // the aim is where the hull is aimed. The shell is the same one the army fires at you (chaos.js flying()).
+   if(q.car&&cmd.fire)mainGun(this,q.car,h)
   }
   // the police boats after anyone afloat: their controls for this step (city/sea.js)
   sea(this,h)
@@ -598,11 +623,15 @@ export class Getaway{
    if(!a.z&&a.surface==='lava'&&a.hp>0){a.hp=Math.max(0,a.hp-h*42);a.hit=.1;if(Math.random()<h*24)this.spray(a.x,a.y,Math.random()<.5?'#ff7a2a':'#ffc04a',1,.45,true,.8)}
    if(cls==='car'||cls==='bike'){
     sceneCollision(this,a)
-    for(const o of w.rocks)if(o.block&&a.z<o.h&&!a.deck&&Math.abs(o.x-a.x)<5&&Math.abs(o.y-a.y)<5)this.collide(a,o)
+    // (a rockslide's boulders - runoff.js - are not world items, so they are not in the grid: same test, own list)
+    for(const o of w.rocks)if(o.block&&!a.deck&&w.inWay(o,a.z,a.G)&&Math.abs(o.x-a.x)<o.w/2+a.p.l*.5&&Math.abs(o.y-a.y)<o.l/2+a.p.l*.5)this.collide(a,o)
    }
-   for(let o of w.near(a.x,a.y,3.7)){
+   for(let o of w.near(a.x,a.y,Math.max(3.7,a.p.l*.5+.5))){
     // (a boat goes under a bridge: its railings are up on the deck)
-    if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;const dz=o.g!=null&&a.G!=null?o.g-a.G:0;if(a.z<o.h+dz&&a.z+1.5>(o.z0||0)+dz&&Math.abs(o.x-a.x)<o.w/2+3.4&&Math.abs(o.y-a.y)<o.l/2+3.4)this.collide(a,o);continue}
+    // Is it in the way? w.inWay() compares the item's height to the car's, each above its OWN ground - see the
+    // note on it in world.js. The reach is the car's own half-length, not a fixed 3.4 m: a bus and a tanker are
+    // over eight metres long and their noses used to reach past the window this check looked through.
+    if(o.block){if(cls==='boat'&&o.type==='rail'&&ground!=='road')continue;const reach=Math.max(3.4,a.p.l*.5+.2);if(w.inWay(o,a.z,a.G)&&Math.abs(o.x-a.x)<o.w/2+reach&&Math.abs(o.y-a.y)<o.l/2+reach)this.collide(a,o);continue}
     if(Math.abs(a.x-o.x)>o.w/2+a.r||Math.abs(a.y-o.y)>o.l/2+a.r)continue
     if(o.type==='ramp'){if(cls==='car'||cls==='bike')this.ramp(a,o);continue}
     const mine=this.mine(a),q=mine&&this.players.find(q=>q.car===a)
@@ -626,7 +655,9 @@ export class Getaway{
    }else a.lap=null
   }
   // off the top of a ramp: the lift the slope gave it (the same air as before, now from the lip, not the middle)
-  for(let a of this.cars)if(a.ramped&&a.y-a.ramped.y>a.ramped.l/2){
+  // (off a lip, any of the four - rampOff. The old test was y-only, so it fired on ARRIVING at the
+  //  north edge and handed you lift for touching it, and it never let go of a ramp you drove past)
+  for(let a of this.cars)if(rampOff(a)){
    launch(this,a,a.ramped)
    a.vz=clamp(a.vz,3,10.2);a.ramped=null;a.nextJump=a.age+.4
    if(this.mine(a))this.emit('jump')

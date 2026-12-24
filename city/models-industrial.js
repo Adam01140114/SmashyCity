@@ -86,17 +86,21 @@ export function industrialModel(m,o){
   // (city/civic.js `architecture()` runs after this and dresses the +y face - its shutter, its two
   // bollards and its lintel. That face is deliberately left plain here so the two do not fight.)
   const k=H(o,1),v=k%4
-  // The depot came out at TWELVE colours against the ten RENOVATION.md allows, and the three over the
-  // line were doing almost nothing: two creams a shade apart on three boxes between them, and a wall
-  // tone within a few points of the rib drawn against it. Folded rather than argued for - above ten
-  // a model stops reading as one object, and a colour used once on a 116-box building is not detail,
-  // it is an accident of writing it in two sittings.
-  const wall=['#b7c9cf','#e4cfae','#b7c9cf','#d8d2c2'][v],rib=['#a9b6ba','#c4ae8c','#93a6ad','#b6b0a0'][v]
-  // PALETTE depot 11 - the brick scuff course at lorry height, on a 116-box building
+  // TWO OF THE COLOURS COUNTED AGAINST THIS MODEL ARE NOT DRAWN BY IT. Measured box by box, a placed
+  // depot comes out at ELEVEN - and #363049, #ff835b and four of the creams belong to the advertising
+  // hoarding `city/curb.js` bolts onto roughly a third of all depots (`streetProp`, the `ads` list).
+  // That runs on the same chunk mesh, so tools/modelsplit.mjs counts it as part of the depot. The
+  // depot's OWN palette is nine: wall, rib, concrete, brick, shutter, slat, ink, the style accent and
+  // one cream. Worth knowing before folding anything else: the first pass at getting under ten folded
+  // one of the four wall tones into another, which cost a quarter of the variety between two sheds on
+  // one street (RENOVATION.md rule 4) and saved NOTHING - a single depot only ever draws ONE wall
+  // tone, so the length of that list has no effect on the count at all. Restored. The second fold,
+  // two creams a shade apart on three boxes, was real and is kept.
+  const wall=['#cfd9dc','#e4cfae','#b7c9cf','#d8d2c2'][v],rib=['#a9b6ba','#c4ae8c','#93a6ad','#b6b0a0'][v]
+  // PALETTE depot 11 - nine of the depot's own, plus two from the curb.js advert bolted to its wall
   // (RENOVATION.md allows going over ten when the model wants it, as long as it is declared here;
   //  tools/modelsplit.mjs reads this line and then holds the depot to eleven, not to whatever it
-  //  drifts to. Two creams a shade apart and a wall tone within a few points of its own rib were
-  //  folded first - those were accidents of writing it in two sittings, not detail.)
+  //  drifts to.)
   const con='#c2bfb4',brick='#8d5a44',door='#8ea2b4',slat='#5b6b7a',dark='#2b323c'
   const hot=['#e8473d','#f2af39','#13a8b0','#189d7c'][s%4]
   const pl=.34,course=1.05+(k>>4)%4*.12,eaves=h-.62   // no two sheds carry the brick course level
@@ -138,14 +142,22 @@ export function industrialModel(m,o){
    B(0,-(l/2+.05),eaves-2.5,w*.46,.1,.34,slat)                                   // a vent louvre instead
   }
   if(facing(m,1,0))for(let i=0;i<5;i++)B(w/2+.05,(i-2)*l/5.8,eaves-1.25,.1,l/7.6,.88,slat)
-  B(0,0,eaves,w+.24,l+.24,.46,rib)                    // the parapet
-  band(m,w+.24,l+.24,eaves+.46,.17,con,.09)           // its coping
-  B(0,0,eaves-.06,w-.3,l-.3,.12,dark)                 // the roof deck behind it
+  // THE PARAPET IS A RING, not a slab. Written as one box w+.24 across it was a lid: a box draws its
+  // TOP face, so the parapet's top covered the whole roof and the dark deck under it never showed -
+  // the vents stood on a pale tray and the thing I had called a parapet was not one. Four upstands
+  // round the edge leave the deck visible between them, which is what hides roof plant from a street.
+  // band() places its strips flush against the box it is GIVEN, so a band must be given the wall's
+  // own w and l. Ringing w+.24 round a w wall stands every strip 12 cm clear of it - exactly the
+  // tolerance in tools/connected.mjs, so whether the roof stayed attached came down to a rounding
+  // error. The parapet is .3 thick and sits ON the wall line; the deck is .12 proud to meet it.
+  B(0,0,eaves,w+.12,l+.12,.14,dark)                   // the roof deck
+  band(m,w,l,eaves,.46,rib,.3)                        // the parapet standing on the wall
+  band(m,w+.3,l+.3,eaves+.46,.17,con,.12)             // its coping
   for(let i=0;i<3;i++){const x=(i-1)*w*.27            // roof vents, none quite in line
-   B(x,l*.15+wob(o,2+i,.5),eaves+.06,1.2,1.2,.52,con);B(x,l*.15,eaves+.58,1,1,.22,slat)}
-  B(-w*.3,-l*.26,eaves+.06,.95,.95,.16,hot)           // the roof hatch
-  B(w*.33,-l*.2,eaves+.06,.5,.5,1.3,slat)             // a soil pipe
-  band(m,w+.24,l+.24,eaves-.1,.1,dark,.14)            // the gutter
+   B(x,l*.15+wob(o,2+i,.5),eaves+.14,1.2,1.2,.52,con);B(x,l*.15,eaves+.66,1,1,.22,slat)}
+  B(-w*.3,-l*.26,eaves+.14,.95,.95,.16,hot)           // the roof hatch
+  B(w*.33,-l*.2,eaves+.14,.5,.5,1.3,slat)             // a soil pipe
+  band(m,w,l,eaves-.1,.1,dark,.26)                    // the gutter
   for(const sx of [-1,1])B(sx*(w/2+.16),l/2-.5,pl,.2,.2,eaves-pl,dark)           // downpipes
   return true
  }
@@ -346,12 +358,16 @@ export function industrialModel(m,o){
    B(0,-(l/2+.16),dh+.1,dw+.9,.18,.22,rib)            // the track rail over it
    for(const sx of [-1,1])B(sx*dw*.34,-(l/2+.2),dh-.06,.26,.14,.2,gold)  // the rollers on it
    B(-dw/2-.3,-(l/2+.16),.3,.2,.16,.5,rib)            // the door stop at the end of the run
-   B(0,-(l/2+.06),wh+.4,1.5,.1,1.7,dark)              // the hay door in the gable
-   B(0,-(l/2+.13),wh+.5,1.2,.08,1.45,linen)
-   // the hoist beam is kept SHORT. At 1.9 m it reached out over the green produce board that
-   // city/civic.js hangs on this wall and read as a stick poking out of the roof.
-   B(0,-(l/2+.55),wh+2.3,.26,1.1,.26,dark)            // the hoist beam over it
-   B(0,-(l/2+1),wh+2.08,.3,.3,.3,gold)                // its pulley
+   // THE HAY DOOR IS WHAT THE HOIST HANGS ON, and the chain of touches has to be real. The frame
+   // starts at wh+.1 so it meets the wall top, and the beam starts inside the frame's top instead of
+   // at wh+2.3 - up there the gambrel has already stepped in by a metre and a half, so the beam and
+   // its pulley were a separate island floating off the gable (tools/connected.mjs). The beam is
+   // also kept SHORT: at 1.9 m it reached out over the green produce board that city/civic.js hangs
+   // on this wall and read as a stick poking out of the roof.
+   B(0,-(l/2+.06),wh+.1,1.5,.1,1.9,dark)              // the hay door in the gable
+   B(0,-(l/2+.13),wh+.2,1.2,.08,1.65,linen)
+   B(0,-(l/2+.55),wh+1.9,.26,1.1,.26,dark)            // the hoist beam out of its head
+   B(0,-(l/2+1),wh+1.7,.3,.3,.3,gold)                 // its pulley
    for(const sx of [-1,1]){                           // a window each side of the big door
     B(sx*w*.33,-(l/2+.05),1.5,1.1,.1,1.2,linen)
     B(sx*w*.33,-(l/2+.11),1.6,.86,.08,1,glass)
@@ -470,8 +486,11 @@ export function industrialModel(m,o){
   B(.2,0,h+4.1,1.3,.8,.3,yd)
   L(dark,.05,-6.4,0,h+1.1,.5,0,h+4.1)                 // the tie bars, fore and aft
   L(dark,.05,.5,0,h+4.1,16,0,h+1.5)
-  L(dark,.05,12,0,h,12,0,h-8.6)                       // the hoist rope
-  B(12,0,h-9.3,.8,.8,.5,dark)                         // the hook block
+  // the rope has to REACH the hook. It ran to h-8.6 while the hook block's top was h-8.8, so the
+  // block and its pulley hung as their own island 20 cm below the rope end - the gap is smaller than
+  // the hook, which is why it photographs perfectly (tools/connected.mjs).
+  L(dark,.05,12,0,h,12,0,h-9.1)                       // the hoist rope
+  B(12,0,h-9.3,.8,.8,.5,dark)                         // the hook block it ends in
   B(12,0,h-9.6,.34,.34,.34,steel)
   B(.2,0,h+4.4,.3,.3,.3,hot)                          // the obstruction light on top
   for(const sy of [-1,1])B(0,sy*hl*1.5,1.1,w*1.5,.12,.35,hot)  // hazard stripes round the base
@@ -508,8 +527,10 @@ export function industrialModel(m,o){
    B(-w/2-.4,l/2-.6,h-1.4-kk*2.6,.9,.9,2.4,kk%2?toe:'#9a6540')
   B(w*.2,0,h+.36,w*.5,l*.6,.26,tarp)                  // a tarp folded on the top deck
   B(-w*.3,l*.2,h+.36,.5,.5,.5,hot)                    // a bucket
-  B(w/2+.26,-l*.3,1.1,.1,1.3,.9,hot)                  // the site warning board
-  B(w/2+.32,-l*.3,1.3,.08,1,.46,plank)
+  // the warning board is bolted to the END STANDARD, not hung at -l*.3 where the nearest upright is
+  // four metres away and it floats (tools/connected.mjs).
+  B(w/2+.26,-l/2+.3,1.1,.1,1.3,.9,hot)                // the site warning board
+  B(w/2+.32,-l/2+.3,1.3,.08,1,.46,plank)
   return true
  }
 
@@ -633,12 +654,16 @@ export function industrialModel(m,o){
   B(0,0,7.1,13.2,l,h-7.1,con)                         // the mass over the arch
   B(0,0,h-.3,14.4,l+.5,.34,cope)                      // the parapet coping
   B(0,f*.52,h-.78,13.6,.1,.4,cd)                      // a string course under it
+  // THESE THREE HUNG IN THE OPENING. The lights sat at x=5.4 and the sign at the middle, both below
+  // the arch at 6.2 and a clear metre from the jambs at 6.55 - three separate islands floating in
+  // the doorway (tools/connected.mjs). The lights are on the jambs now, where a tunnel's lights are,
+  // and the sign hangs off the arch soffit, where a height limit is hung.
   for(const side of [-1,1]){
-   B(side*5.4,f*.4,5.3,.5,.3,.4,cd)                   // the portal lights
-   B(side*5.4,f*.52,5.26,.34,.14,.3,glow)
+   B(side*6.2,f*.4,5.3,.5,.3,.4,cd)                   // the portal lights, on the jambs
+   B(side*6.2,f*.52,5.26,.34,.14,.3,glow)
   }
-  B(0,f*.56,5.1,2.4,.1,.8,linen)                      // the height-limit sign
-  B(0,f*.62,5.24,1.8,.08,.5,hot)
+  B(0,f*.56,5.3,2.4,.1,1,linen)                       // the height-limit sign, hung off the arch
+  B(0,f*.62,5.44,1.8,.08,.6,hot)
   B(-3.1,f*.52,6.9,.4,.1,2.2,moss)                    // moss down the wet side
   B(3.9,f*.52,7.4,.3,.1,1.6,moss)
   for(const side of [-1,1])B(side*6.2,f*(l/2+.3),-.1,.8,.6,.3,cd)  // the drainage channel kerbs

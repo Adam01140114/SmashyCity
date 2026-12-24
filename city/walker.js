@@ -4,6 +4,8 @@
 // (a hit at speed knocks them flying); deep water drowns them; coins and repair kits work on foot too.
 import {autos,clamp,distance,smooth} from './physics.js'
 import {shotFoot,hurtFoot,scareDogs} from './foot.js'
+import {ignite,shed} from './destruction.js'
+import {impact} from './dynamics.js'
 import {U,V} from './models.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
@@ -21,12 +23,32 @@ export const AIR_RANGE=110   // see the note above: the police helicopter's own 
 // starts filling again (full in 12 s: REFILL a second); run it dry and you're out of breath till there's a little
 // back (BREATH seconds' worth)
 export const SPRINT=30,SPRINT_X=1.7,REFILL=2.5,BREATH=3
+// DEEP WATER. There was a comment here saying "deep water: you can swim a little, not for long" over
+// a line that read `w.wet=0`, and `w.wet` was never anything else - so you could swim to the far side
+// of the ocean and arrive fresh. Robert: "what means drowning if you dont swim".
+//
+// So swimming costs BREATH, and running out of it is what drowns you. It is deliberately not a trap:
+//
+//   AIR       seconds of swimming on one lungful at the surface. A long way - you can cross the bay.
+//   DIVE_AIR  the extra cost per second of being UNDER the surface: diving is three times as dear.
+//   AIR_BACK  breath back per second once you are out of the water (full again in about seven).
+//   DROWN     hit points a second once the breath is gone. 100 hp and 11 a second is nine seconds of
+//             warning you can still swim through - there is no frame in which the game kills you.
+//   AIR_WARN  the share of the breath left when the game says so out loud.
+//
+// `w.wet` is the number the HUD already draws: main.js shows a red "Deep water!" bar at w.wet/2.6 for
+// anyone on foot, and it was drawing 0 for ever. It is filled here, after a few seconds' grace so that
+// wading out and back does not flash a warning at you.
+export const AIR=26,DIVE_AIR=2.2,AIR_BACK=3.8,DROWN=11,AIR_GRACE=.22,AIR_WARN=.42,WET_FULL=2.6
+// How deep you can get, and how fast. Hold the jump key (or look down and swim) to go under; let go
+// and you float back up, because a body does. Out of breath you sink whether you like it or not.
+export const DIVE_MAX=5.2,DIVE_DOWN=2.5,DIVE_UP=2.1,SINK=1.35
 // what each fighter is good at (characters.js CHARS[].power)
 export const perks=ch=>({hp:ch===1?250:100,run:ch===3?1.3:1,guns:ch===2?2:1,coins:ch===0?2:1,bust:ch===4?.5:1,lives:ch===5?1:0,hop:ch===6})
 export function walker(id,x,y,a,ch,pal=0){
  const k=perks(ch)
  return {id,who:'player',walker:true,ch,pal,x,y,z:0,vx:0,vy:0,vz:0,a,aim:a,v:0,forward:0,r:.42,ext:0,hp:k.hp,maxHp:k.hp,hit:0,
-  p:{mass:85,w:.8,l:.8,armor:1,name:CHARS[ch]?.name||'On foot',speed:RUN*k.run},phase:0,moving:false,cool:0,surface:'road',wet:0,inv:0,
+  p:{mass:85,w:.8,l:.8,armor:1,name:CHARS[ch]?.name||'On foot',speed:RUN*k.run},phase:0,moving:false,cool:0,surface:'road',wet:0,inv:0,air:AIR,dive:0,under:false,swim:false,warned:0,
   drift:0,age:0,flip:0,down:0,ctrl:{},perk:k,stam:SPRINT,sprint:false,tired:false}
 }
 // the screen's directions on the ground: right is (U, V), up the screen is (-V, U) (models.js)
@@ -89,9 +111,12 @@ export function step(g,w,cmd,h){
  if(w.downed){cmd={};w.down=Math.max(w.down,1);w.inv=Math.max(w.inv,1)}     // (downed: lying there, nothing touches you)
  // (inside a building: a floor - inside.js)
  const ground=w.inside?'road':g.world.surface(w.x,w.y);w.surface=ground
- // in deep water you swim: slower, head and shoulders above it, the gun kept dry (no drowning: swim to the shore,
- // or to a boat or a jet ski and climb aboard)
+ // in deep water you swim: slower, head and shoulders above it, the gun kept dry. Swim too long and you
+ // drown (see AIR above); hold the jump key to dive under it (and see what is down there - third.js).
+ const wasSwim=w.swim
  w.swim=ground==='water'&&w.z<.3
+ if(w.swim&&!wasSwim)g.spray(w.x,w.y,'#eafcff',9,.2,false,.3)
+ water(g,w,cmd,h)
  // lava burns: you don't last long in it
  if(ground==='lava'&&w.z<.3&&!w.downed){w.hp=Math.max(0,w.hp-h*70);w.hit=.3;if(Math.random()<h*25)g.spray(w.x,w.y,'#ff7a2a',1,.35,true,.6)}
  // moving: the stick (or keys) in screen terms; knocked down, you lie there a moment
@@ -104,7 +129,7 @@ export function step(g,w,cmd,h){
  if(cmd.sprint&&n>.15&&!w.down&&!w.swim&&!w.tired&&!w.chute&&w.stam>0){w.sprint=true;w.stam=Math.max(0,w.stam-h);if(w.stam<=0)w.tired=true}
  else{w.sprint=false;w.stam=Math.min(SPRINT,w.stam+h*REFILL);if(w.tired&&w.stam>=BREATH)w.tired=false}
  // (under a parachute you steer it gently, at half a run)
- const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?SPRINT_X:1)*(w.chute&&w.z>0?.5:1)
+ const speed=w.p.speed*(w.swim?(w.under?.5:.55):ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?SPRINT_X:1)*(w.chute&&w.z>0?.5:1)
  // (on ice your feet slide: slow to get going, slow to stop)
  const grip=w.z>(w.floor||0)+.05?.6:ground==='ice'?2.2:n>.15?9.5:12.5
  // a step across or backwards is shorter than a stride forward (gait), measured against where the
@@ -143,18 +168,24 @@ export function step(g,w,cmd,h){
  }
  w.v=Math.hypot(w.vx,w.vy);w.forward=w.v
  // walls, trees, posts: step round them
+ //
+ // TWO GROUNDS, NOT ONE - the same fault the cars had, which is why you could jump through a boulder
+ // standing up the slope from you and be stopped by one floating in the air down the slope. A thing's
+ // h and z0 are heights above the ground under ITS OWN middle; your z is your height above the ground
+ // under YOU. They are only equal on the flat, and `o.g` - which is what this used to compare - is
+ // recorded by a handful of generators and missing from boulders, crags and trees, which is to say
+ // from everything in the hills where the two differ by metres. world.inWay() samples the ground
+ // under the thing itself and is the one answer the cars, the rockslides and the AI's routes all use.
  for(let o of g.world.near(w.x,w.y,2.5)){
-  const dz=o.g!=null&&w.G!=null?o.g-w.G:0
-  if(!o.block||w.z>o.h+dz||w.z+1.7<(o.z0||0)+dz)continue
+  if(!o.block||!g.world.inWay(o,w.z,w.G,1.7))continue
   const dx=w.x-clamp(w.x,o.x-o.w/2,o.x+o.w/2),dy=w.y-clamp(w.y,o.y-o.l/2,o.y+o.l/2),d=Math.hypot(dx,dy)
   if(d<w.r){
    if(d>1e-4){w.x+=dx/d*(w.r-d);w.y+=dy/d*(w.r-d)}
    else{const ex=o.w/2-Math.abs(w.x-o.x),ey=o.l/2-Math.abs(w.y-o.y);if(ex<ey)w.x+=Math.sign(w.x-o.x||1)*(ex+w.r);else w.y+=Math.sign(w.y-o.y||1)*(ey+w.r)}
   }
  }
- // deep water: you can swim a little, not for long
- w.wet=0
- if(w.swim&&w.moving&&Math.random()<h*6)g.spray(w.x-Math.sin(w.a)*.6,w.y-Math.cos(w.a)*.6,'#eafcff',1,.3,true)
+ // (the wake you push: a little spray off your shoulders as you go)
+ if(w.swim&&w.moving&&Math.random()<h*6)g.spray(w.x-Math.sin(w.a)*.75,w.y-Math.cos(w.a)*.75,'#eafcff',1,.11,true,.2)
  // cars: a slow one pushes you aside, a fast one runs you over
  // (invulnerable after a hit: cars - parked or moving - pass straight through you)
  if(w.inv<=0&&w.z-fl<1.5)for(let a of g.cars){     // (up in the air - a parachute, a jump - cars pass under you)
@@ -187,6 +218,55 @@ export function step(g,w,cmd,h){
   w.cool=SHOT
   for(let gun=0;gun<w.perk.guns;gun++)shoot(g,w,w.aim+(gun?.06:0)+(w.perk.guns>1?-.03:0),gun,w.lift||0)
  }
+}
+// WATER, BREATH AND DROWNING - everything that happens to a body in deep water, in one place so that
+// tools/swimming.mjs can run it without a renderer.
+//
+// The depth is its own field, `w.dive`, and NOT `w.z`. This is the same trap tools/drowning.mjs
+// records for cars: the terrain follower clamps a body's height at its floor every frame
+// (`w.z=fl` in step above), so there is no way to push anything below the ground through the physics,
+// and an hour was lost to a "sunk" car that sat on the surface. The renderer subtracts `dive`.
+export function water(g,w,cmd={},h=0){
+ if(w.air==null)w.air=AIR
+ if(w.dive==null)w.dive=0
+ if(!w.swim){
+  // out of it: your breath comes back, and you are at the surface
+  w.air=Math.min(AIR,w.air+h*AIR_BACK)
+  w.dive=Math.max(0,w.dive-h*DIVE_UP*2.5)
+  w.wet=Math.max(0,(w.wet||0)-h*WET_FULL*.85)
+  w.under=false
+  if(w.air>AIR*AIR_WARN)w.warned=0
+  return
+ }
+ // DOWN while you hold the jump key - or look down and swim, which is what a mouse wants to do - and
+ // UP the moment you let go, because a body floats. Knocked down, or out of breath, you have no say.
+ const spent=w.air<=0
+ const want=w.downed||w.down>0?0:cmd.hand?1:(cmd.lift||0)<-.45&&w.moving?1:0
+ if(spent)w.dive=Math.min(DIVE_MAX,w.dive+h*SINK)
+ else if(want)w.dive=Math.min(DIVE_MAX,w.dive+h*DIVE_DOWN)
+ else w.dive=Math.max(0,w.dive-h*DIVE_UP)
+ w.under=w.dive>.55                      // the head is below the surface: no air, and the reef view
+ w.air=Math.max(0,w.air-h*(w.under?DIVE_AIR:1))
+ // the HUD's "Deep water!" bar (main.js reads w.wet/2.6): nothing for the first few seconds, then it
+ // fills steadily for the rest of the lungful, so the warning arrives with time left to act on it
+ const used=1-w.air/AIR
+ w.wet=used<=AIR_GRACE?0:WET_FULL*Math.min(1,(used-AIR_GRACE)/(1-AIR_GRACE))
+ // said out loud as well, once each per swim - a bar you have never seen before is not a warning
+ const step=spent?2:w.air<=AIR*AIR_WARN?1:0
+ if(step>(w.warned||0)){
+  w.warned=step
+  g.emit?.('dispatch',{text:step>1?'Out of breath! Get to shore - you are drowning':'Running out of breath - head for the shore'})
+ }
+ // DROWNING. Not a death: a drain, at DROWN a second, so a full fighter has nine seconds of swimming
+ // left after the warning and reaching any shore in that time saves them. game.js turns hp 0 on foot
+ // into the ordinary Wasted, so there is one death in the game and it already has a camera.
+ if(spent&&!w.downed){
+  w.hp=Math.max(0,w.hp-h*DROWN);w.hit=Math.max(w.hit,.25)
+  if(Math.random()<h*10)g.spray?.(w.x+(Math.random()-.5)*.6,w.y+(Math.random()-.5)*.6,'#dff2fb',1,.2,true,.45)
+ }
+ // bubbles off you while you are under
+ if(w.under&&Math.random()<h*(5+(w.moving?6:0)))
+  g.spray?.(w.x+(Math.random()-.5)*.5,w.y+(Math.random()-.5)*.5,'#dff2fb',1,.14,true,.3)
 }
 // The first thing a line meets: a car, an officer, or something solid in the world. Run twice for
 // every shot - once down the CAMERA'S centre line, to find out what the crosshair is actually sitting
@@ -256,7 +336,13 @@ export function shoot(g,w,aim,gun=0,lift=0){
   const vx=eye.x+sx*d-x0,vy=eye.y+sy*d-y0,vz=eye.z+sh*d-z0,n=Math.hypot(vx,vy,vz)||1
   sx=vx/n;sy=vy/n;sh=vz/n
  }
- const {best,hit,kind}=trace(g,x0,y0,z0,sx,sy,sh,w.z)
+ let {best,hit,kind}=trace(g,x0,y0,z0,sx,sy,sh,w.z)
+ // A CAR PARKED AT THE KERB is not one of g.cars at all: it is a world prop with mat 'stone', so every
+ // shot at one threw a puff of dust and did nothing - no health, no sparks, no wreck, no explosion.
+ // The streets are full of them, so "shoot a car until it blows up" failed on nearly every car a
+ // player walks past. Driving into one has always turned it into a real car (game.js collide ->
+ // unpark); shooting it does the same now, and everything below then treats it as the car it is.
+ if(kind==='thing'&&hit&&hit.type==='curbCar'&&!hit.gone&&g.unpark){hit=g.unpark(hit);kind='car'}
  const x1=x0+sx*best,y1=y0+sy*best,z1=z0+sh*best
  // THE SHOT ITSELF. It used to be one thin line and nothing else, which is why it read as cheap.
  // Now: a bright core with a wider warm halo behind it, a muzzle flash at the barrel, and sparks and
@@ -296,15 +382,25 @@ export function shoot(g,w,aim,gun=0,lift=0){
    // a hit on the tank: fuel out, and a short fuse. Shooting it again shortens it.
    a.leak=(a.leak||0)+1
    g.spray(x1,y1,'#e8e2c8',5,.2,false,(a.z||0)+.7)
-   if(a.leak>=2)a.blowAt=g.t+Math.max(.35,1.4-a.leak*.3)
+   if(a.leak>=2)ignite(g,a,Math.max(.35,1.4-a.leak*.3))
   }
   if(a.hp>0){
-   a.hp=Math.max(0,a.hp-DAMAGE*(a.who==='police'?1:1.4));a.hit=.2
+   const was=a.hp
+   a.hp=Math.max(0,was-DAMAGE*(a.who==='police'?1:1.4));a.hit=.2
+   // The panel crumples WHERE the bullet went in, and the car sheds its bumper, then its door, then a
+   // wheel on the way down - the same marks a crash leaves, through the same two functions. A shot
+   // used to leave nothing but sparks, so a car one shot from gone looked exactly like a car nobody
+   // had touched. (A deltaV of 0: a bullet dents a panel, it does not bend the steering rack.)
+   if(a.p.cls==='car'){impact(g,a,{x:x1,y:y1},was,0);shed(g,a,was)}
    if(a.who==='traffic'){a.scared=g.t;a.preferred=24}
    if(g.level&&a.who!=='police')g.heat+=.15
    if(!a.hp){
     g.spray(a.x,a.y,a.paint,8,.48);g.spray(a.x,a.y,'#626478',6,.6,true)
     if(a.who==='police'){g.award(150,'Cop car down');g.heat+=1.2}else g.award(40,'Wrecked it')
+    // AND IT GOES UP. Robert: "if you shoot at a car for long enought then it should explode". The
+    // absence of this one call was the whole bug - the fuse and the explosion were both already here,
+    // and a crash lit them while sustained gunfire did not.
+    ignite(g,a)
    }
   }
  }else if(kind==='thing'){

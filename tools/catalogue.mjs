@@ -36,7 +36,11 @@ import {autos} from '../city/physics.js'
 
 // 3. EVERY TYPE THE WORLD MAKES IS IN IT. This is the half that rots.
 const B=48,w=new World(413),made=new Map()
-for(let i=-30;i<=30;i+=2)for(let j=-30;j<=30;j+=2){
+// THE SWEEP USED TO STEP TWO CHUNKS AT A TIME, so it had never looked at half the world, and this
+// check passed on a catalogue that was missing eight renovated building types purely because none
+// of their chunks happened to land on an even number. A sampling check that reports "the catalogue
+// names models the world never places" is only as true as its sample. Step one, and go further out.
+for(let i=-40;i<=40;i++)for(let j=-40;j<=40;j++){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(!c)continue
  for(const o of c.items||[])if(o.type)made.set(o.type,(made.get(o.type)||0)+1)

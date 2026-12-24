@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// TOOL, not a check - the suite does not run this one (it takes arguments and does work).
 // LOOKING AT THE GAME WITHOUT A BROWSER WINDOW.
 //
 // Robert: "isnt there a way to do this headless and get screenshots to view their work?"
@@ -52,8 +53,22 @@ const url=arg('url')||('http://127.0.0.1:5502/index.html?seed='+seed+'&dev=1&v='
 const b=await open(url,{w:W,h:H})
 try{
  if(!arg('url')){
-  // start the game the way a player does - the Play button in the garage, by its real id
+  // start the game the way a player does - the Play button in the garage, by its real id.
+  //
+  // WAIT FOR window.SC FIRST. The button is in the DOM before the page has finished building the
+  // garage, and main.js assigns window.SC at the very END of its setup - so clicking the moment the
+  // button exists is clicking too early, and under load this tool reported "the game never started",
+  // which is a true statement about a false cause. Several agents lost hours to it. Poll for SC.
+  let ready=false
+  for(let i=0;i<120;i++){
+   if(await b.eval('!!window.SC').catch(()=>false)){ready=true;break}
+   await sleep(250)
+  }
+  if(!ready)throw new Error('window.SC never appeared after 30 s, so the page had not finished '
+   +'loading and there was nothing to start. On a busy machine give it longer, or serve the page '
+   +'from a quieter moment - but do not read this as the game refusing to run.')
   const started=await b.eval(`
+   if(window.SC&&typeof window.SC.crewGo==='function'){window.SC.crewGo();return true}
    const el=document.getElementById('crewGo')||[...document.querySelectorAll('button')]
      .find(x=>x.textContent.trim().toLowerCase()==='play')
    if(el)el.click()
@@ -76,9 +91,26 @@ try{
   if(at){
    const [x,y]=String(at).split(',').map(Number)
    // go() streams at radius 0, so the world round you is NOT there until you stream it yourself -
-   // this has caught several people, and the symptom is a photograph of empty ground
-   await b.eval(`window.__dev.go(${x},${y});window.__dev.g.world.stream(${x},${y},3);return 1`)
-   await sleep(1200)
+   // this has caught several people, and the symptom is a photograph of empty ground.
+   //
+   // AND THE TELEPORT DOES NOT ALWAYS TAKE. Under load two agents got a picture that exited 0, wrote
+   // a file, and reported zone "Downtown" - a photograph of THE WRONG PLACE, which is the same trap
+   // as a paused game and a loading page: it photographs perfectly and tells you nothing. A chase or
+   // an arrest cutscene has hold of the car and moves it straight back. So: clear the heat first,
+   // then go, then READ BACK where the car actually ended up and say so if it is not there.
+   for(let tryN=1;;tryN++){
+    await b.eval(`const d=window.__dev;d.g.level=0;d.g.heat=0;d.g.chopper=null;`
+     +`if(d.g.cops)d.g.cops.length=0;d.g.capture=0;return 1`)
+    await b.eval(`window.__dev.go(${x},${y});window.__dev.g.world.stream(${x},${y},3);return 1`)
+    await sleep(1200)
+    const p=await b.eval(`const b=window.__dev.g.p;return [b.x,b.y]`)
+    const off=Math.hypot(p[0]-x,p[1]-y)
+    if(off<=12)break
+    if(tryN>=3)throw new Error(`the teleport to ${x},${y} did not take - the car is `
+     +`${off.toFixed(0)} m away, at ${p.map(Math.round)}. A picture from here would be of somewhere `
+     +`else entirely, so none was taken.`)
+    await sleep(900)
+   }
   }
   if(arg('out-of-car')===true){
    await b.eval(`for(const t of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(t,{code:'KeyE',key:'e',bubbles:true}));return 1`)

@@ -97,3 +97,107 @@ function fire(g,a,t,d){
  t.hp=Math.max(0,t.hp-SEA.dmg);t.hit=.12;g.spray(t.x,t.y,'#ffcb3c',2,.12,false,(t.z||0)+.7)
  if(g.mine(t)){g.shake=Math.max(g.shake||0,.12);g.emit('hit',{force:.12,who:t})}
 }
+
+// ======================================================================================= THE REEF
+// What is under the water when you dive. Robert: "being able to swim under water and see fish and
+// coral and stuff like that. i want the water sections to be 3dimensial and filled with life."
+//
+// There is no sea bed in the world's terrain: "water sits at 0" (city/terrain.js), so the painted
+// water and the ground under it are the same surface. Nothing can be placed below it by the ordinary
+// chunk machinery, and nothing is. So the reef is worked out HERE from the seed and the position
+// alone - no chunk, no streaming, no world items - and third.js draws it round whoever is under the
+// water. That also means every check of it can run without a renderer: tools/reef.mjs.
+//
+// The hash goes through `mix` and not a hand-rolled multiply. AUDIT.md: a position in metres fed to
+// `a*K1 + b*K2` lands every sample in ONE bucket of four, because the low bits cancel and `%` reads
+// exactly those bits. That cost a session once already; it is not costing another.
+import {mix} from './region.js'
+
+export const REEF_CELL=5        // metres between one thing on the bed and the next
+export const REEF_DEPTH=8.2     // how far the bed lies below the surface
+export const REEF_KINDS=['brain','fan','pillar','weed','rock','star']
+// vivid, and each kind its own family of colours - this is a cartoon reef, not a documentary
+const REEF_COL={
+ brain:[0xff7a9e,0xff5c7a,0xff9ec2],
+ fan:[0xffb13a,0xff7f3a,0xffd45e],
+ pillar:[0x8d6cff,0xc06cff,0x6c8dff],
+ weed:[0x3fd98a,0x2fae6b,0x7ae8a6],
+ rock:[0x7c8794,0x5f6a77,0x93a0ad],
+ star:[0xff4d4d,0xffd23f,0xff8a3a]
+}
+export const reefColours=k=>REEF_COL[k]
+
+// The one hash the reef is built on, exported so tools/reef.mjs can bucket it directly. Everything
+// below reads bits out of this, including the LOW bits (whether a cell has anything in it at all),
+// which is exactly where a hand-rolled multiply hash goes wrong - see AUDIT.md.
+export const reefHash=(seed,i,j)=>mix(seed,i*2+1,j*2+1)
+// one cell of the bed: nothing, or one thing standing on it. Deterministic in (seed, cell).
+export function reefAt(seed,i,j){
+ const n=reefHash(seed,i,j)
+ // two in five cells are bare: a reef with something in every square is a carpet, not a reef
+ if(n%7<2)return null
+ const kind=REEF_KINDS[(n>>>3)%REEF_KINDS.length]
+ const cols=REEF_COL[kind]
+ const r=(s,m)=>((n>>>s)&1023)/1023*m
+ return {kind,
+  x:i*REEF_CELL+REEF_CELL*.5+(r(13,1)-.5)*REEF_CELL*.72,
+  y:j*REEF_CELL+REEF_CELL*.5+(r(17,1)-.5)*REEF_CELL*.72,
+  // SIZE, AGAINST THE PLAYER. A fighter stands about 1.9 m; the first pass had sea fans four metres
+  // across, which read as scenery flats rather than as coral. Nothing here is taller than a diver
+  // except the odd pillar, which is what makes the diver look the size they are.
+  w:kind==='weed'?.34+r(21,.4):kind==='pillar'?.42+r(21,.5):.55+r(21,.95),
+  h:kind==='weed'?1.3+r(25,2.1):kind==='pillar'?1.2+r(25,1.9):kind==='star'?.22+r(25,.2):.6+r(25,1.1),
+  turn:r(5,6.283),
+  col:cols[(n>>>11)%cols.length],
+  // how far it stands off the bed's own level: a reef is lumpy, never a tabletop
+  lift:(r(27,1)-.5)*1.1,
+  sway:.4+r(23,.8)}
+}
+// every cell within `reach` metres of a point, nearest first - what third.js builds round a diver
+export function reefNear(seed,x,y,reach=34){
+ const out=[],c=REEF_CELL,i0=Math.floor((x-reach)/c),i1=Math.floor((x+reach)/c),j0=Math.floor((y-reach)/c),j1=Math.floor((y+reach)/c)
+ for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+  const o=reefAt(seed,i,j);if(!o)continue
+  const d=Math.hypot(o.x-x,o.y-y);if(d>reach)continue
+  o.d=d;out.push(o)
+ }
+ return out.sort((a,b)=>a.d-b.d)
+}
+
+// FISH. Shoals, not individuals: a shoal is one slow circle of water with a dozen fish around it, so
+// a hundred fish cost a dozen decisions. Pure in (seed, cell, t): the same fish at the same moment
+// however you got there, which is what lets a check watch them swim.
+export const SHOAL_CELL=19, SHOAL_R=[3,7.5], FISH_PER=[7,18]
+export function shoalAt(seed,i,j){
+ const n=mix(seed,i*2,j*2+7)
+ if(n%3===0)return null                       // two shoals in three cells
+ const r=(s,m)=>((n>>>s)&1023)/1023*m
+ return {x:i*SHOAL_CELL+SHOAL_CELL*.5+(r(13,1)-.5)*SHOAL_CELL*.7,
+  y:j*SHOAL_CELL+SHOAL_CELL*.5+(r(17,1)-.5)*SHOAL_CELL*.7,
+  n:Math.round(FISH_PER[0]+r(3,FISH_PER[1]-FISH_PER[0])),
+  r:SHOAL_R[0]+r(7,SHOAL_R[1]-SHOAL_R[0]),
+  z:-1.6-r(21,REEF_DEPTH-3),                  // under the surface, above the bed
+  spin:(n&1?1:-1)*(.17+r(25,.3)),             // radians a second round the ring
+  col:[0xffc93a,0xff7a3a,0x3ad7ff,0x7affd0,0xff5ca8,0xe8f0ff][(n>>>11)%6],
+  size:.3+r(27,.4),
+  rise:.5+r(19,1.1)}
+}
+// every fish near a point at time t, as {x,y,z,a,size,col}
+export function fishNear(seed,x,y,t,reach=30){
+ const out=[],c=SHOAL_CELL
+ for(let i=Math.floor((x-reach)/c);i<=Math.floor((x+reach)/c);i++)
+ for(let j=Math.floor((y-reach)/c);j<=Math.floor((y+reach)/c);j++){
+  const s=shoalAt(seed,i,j);if(!s)continue
+  if(Math.hypot(s.x-x,s.y-y)>reach+s.r)continue
+  for(let k=0;k<s.n;k++){
+   // each fish keeps its own place in the ring and its own wobble, so the shoal is a crowd
+   const ph=k/s.n*6.283+k*.37, a=s.spin*t+ph
+   const rr=s.r*(.72+.28*Math.sin(ph*3+t*.6))
+   out.push({x:s.x+Math.cos(a)*rr, y:s.y+Math.sin(a)*rr,
+    z:s.z+Math.sin(t*s.rise+ph)*.65,
+    a:a+(s.spin>0?Math.PI/2:-Math.PI/2),     // nose along the ring
+    size:s.size*(.8+.4*((k*7)%5)/4), col:s.col})
+  }
+ }
+ return out
+}

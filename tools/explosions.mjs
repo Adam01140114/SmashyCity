@@ -18,6 +18,7 @@ const third=readFileSync('city/third.js','utf8')
 const game=readFileSync('city/game.js','utf8')
 const walker=readFileSync('city/walker.js','utf8')
 const traffic=readFileSync('city/traffic.js','utf8')
+const destr=readFileSync('city/destruction.js','utf8')
 
 // --- the explosion is layers that differ ------------------------------------------------------------------
 const body=air.slice(air.indexOf('export function boom('),air.indexOf('const near=g.players.map'))
@@ -58,11 +59,17 @@ if(/f\.boom&&nb<6/.test(third))fail('only 6 explosion layers can be drawn at onc
  +'two at once would lose most of the second')
 
 // --- explosions happen when you wreck a car -------------------------------------------------------------------
-if(!/if\(!a\.hp&&hp>0&&a\.p\.cls==='car'&&!a\.boomed\)/.test(game))
+// The fuse itself now lives in destruction.js ignite(), because three paths light the same one: a
+// crash (game.js damage), sustained gunfire (walker.js shoot - it did NOT, which was Robert's "if you
+// shoot at a car for long enought then it should explode") and a blast going off alongside (air.js
+// boom, which is the chain). tools/carboom.mjs fires real shots at real vehicles and watches it.
+if(!/if\(!a\.hp&&hp>0\)ignite\(this,a\)/.test(game))
  fail('wrecking a car no longer sets it on fire - explosions would be back to mines and aircraft only')
+if(!/\n[ \t]*ignite\(g,a\)/.test(walker))fail('shooting a vehicle to pieces no longer lights its fuse')
 if(!/ fuses\(h\)\{/.test(game))fail('nothing ever lights the fuses')
 if(!/this\.fuses\(h\)/.test(game))fail('fuses() is written and never called')
-if(!/a\.blowAt=this\.t\+\(a\.p\.tanker\?/.test(game))fail('a tanker goes up on the same fuse as a hatchback')
+if(!/\n[ \t]*burning\(this,h\)/.test(game))fail('nothing draws the smoke and fire that warn one is coming')
+if(!/a\.p\.tanker\?FUSE\.tanker/.test(destr))fail('a tanker goes up on the same fuse as a hatchback')
 
 // --- the tanker ---------------------------------------------------------------------------------------------
 if(!autos.tanker)fail('there is no tanker')
@@ -71,7 +78,7 @@ if(!(autos.tanker.l>7))fail('the tanker is '+autos.tanker.l+' m long - that is a
 if(!(autos.tanker.speed<28))fail('the tanker tops '+autos.tanker.speed+' m/s: it should be slow enough that '
  +'meeting one is a decision, not a surprise')
 if(!/a\.p\.tanker&&!a\.blowAt/.test(walker))fail('shooting a tanker does nothing')
-if(!/if\(v>13\)a\.blowAt/.test(game))fail('ramming a tanker at speed does nothing')
+if(!/if\(v>13\)ignite\(this,a,\.45\)/.test(game))fail('ramming a tanker at speed does nothing')
 if(!/a\.leak=\(a\.leak\|\|0\)\+1/.test(game)||!/a\.leak=\(a\.leak\|\|0\)\+1/.test(walker))
  fail('there is no leak before the bang - a tanker that goes up with no warning is just unfair')
 if(!/'tanker'/.test(traffic))fail('tankers never appear in traffic, so nobody will ever meet one')

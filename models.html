@@ -76,7 +76,12 @@ const holder=new T.Group();scene.add(holder)
 // these are the models as the game makes them - sizes, styles and all - rather than something built
 // to flatter them on a page.
 const B=48,w=new World(413),example=new Map(),tally=new Map()
-for(let i=-26;i<=26&&example.size<400;i+=2)for(let j=-26;j<=26;j+=2){
+// THIS SWEEP USED TO STEP TWO CHUNKS AT A TIME, so the catalogue had never looked at half the
+// world, and six renovated models (watchtower, obelisk, column, arch, minipyramid, ruin - castle and
+// desert-ruins zones) could not appear on this page at all. The page the whole renovation is
+// organised around was quietly incomplete, so nobody renovated what it did not show. tools/
+// catalogue.mjs had the same bug in the same shape; fixing it there took 169 types to 214.
+for(let i=-40;i<=40&&example.size<600;i++)for(let j=-40;j<=40;j++){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(!c)continue
  for(const o of c.items||[]){

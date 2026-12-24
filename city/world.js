@@ -302,17 +302,42 @@ export function lakeSurface(seed,x,y){
  if(island(seed,bi,bj)&&Math.hypot(lx-LAKE/2,ly-LAKE/2)<15)return 'sand'
  return 'water'
 }
+// HOW TALL A BUILDING IS, AND WHY (tools/scale.mjs keeps it honest)
+//
+// Robert: "some buildings for example are just like miniuture compared ot the player." The player is
+// 1.7 m (walker.js collides a body from w.z to w.z+1.7), and the façade models.js building() draws is
+// on a 3.34 m storey pitch - one row of windows at .74 to 3.05, the next 3.34 m above it. So the only
+// heights that read as a whole number of floors are multiples of that pitch plus a parapet:
+//
+//     one storey   3.5      two storeys  6.8      three storeys 10.2
+//
+// `h` here is the EAVES, not the ridge: a house adds about 2.5 m of pitched roof and a chimney on top
+// of it, so 6.8 draws to 9.3 at the ridge. The footprint says how many floors a thing should have -
+// nobody builds an eleven-metre-wide house one storey high - and these were the ones that did not:
+//
+//     house     11 x 10   5.1 -> 6.8   one window row and two metres of blank wall over it
+//     shop      12 x 11   5.7 -> 6.8   a shopfront with a flat above it, which is what a shop is
+//     barracks  15 x 8    4.4 -> 6.8   a barrack block sleeps two floors; 4.4 was a garden shed 15 m long
+//     hut        2.6 x 2.2 2.5 -> 3.9  its walls are h*.68, so 2.5 gave 1.7 m walls and a 1.5 m door
+//                                      the 1.7 m player could not have walked through
+//
+// Left alone on purpose, because they measure right for what they are: mart 4.6 (one tall retail
+// storey, 2.6 m glass front), canopy 5.0 (a forecourt roof you drive under, 4.4 m clear), cabin 6.2
+// and tudor 7.5 (3.1 and 4.1 m walls under a steep roof), saloon 7.5 (5.3 m body, false front over
+// it), ruin 1.2 (rubble, not a building). Height is also the safe axis to change: widening a building
+// can push it into a road or a neighbour, raising it cannot.
 const sizes={
  kiln:[6,6,27,'stone'],receiver:[6,6,19,'stone'],windflag:[.3,.3,11,'metal'],scope:[.8,1.8,2,'metal'],jumpPost:[1,1,9,'stone'],
  terminal:[40,13,7,'stone'],atctower:[5,5,17,'stone'],windsock:[.4,.4,5,null],rlight:[.3,.3,.4,null],
  grandstand:[20,4,4.2,'stone'],tires:[.9,.9,.8,'metal'],startline:[1,10,5,null],
- house:[11,10,5.1,'stone'],shop:[12,11,5.7,'stone'],diner:[13.2,10.8,5.4,'stone'],office:[12,11,11,'stone'],barn:[13,11,7,'stone'],depot:[14,12,7.2,'stone'],tower:[5,5,12,'stone'],
+ house:[11,10,6.8,'stone'],shop:[12,11,6.8,'stone'],diner:[13.2,10.8,5.4,'stone'],office:[12,11,11,'stone'],barn:[13,11,7,'stone'],depot:[14,12,7.2,'stone'],tower:[5,5,12,'stone'],
  palm:[.6,.6,6,'wood'],oak:[.86,.86,5.5,'wood'],pine:[.65,.65,6,'wood'],shrub:[1.25,1.05,1.1,'leaves'],
  lamp:[.4,.4,4.7,'metal'],bin:[.79,.79,1.06,'plastic',1],crate:[1.38,1.38,1.3,'wood'],cone:[.62,.62,.87,'plastic',1],
  sign:[.58,.58,2.7,'wood'],hydrant:[.56,.56,1,'metal'],fence:[3,.22,1.24,'wood'],dumpster:[2.2,1.54,1.6,'metal',1],
  glass:[2.55,.28,2.2,'glass'],umbrella:[.32,.32,2.85,'wood'],cactus:[1,.8,2.84,'leaves'],boulder:[2.7,2.34,1.9,'stone'],hay:[2,1.58,1.65,'wood',1],
  beacon:[5,5,17,'stone'],container:[8,3.6,3.6,'stone'],
- ramp:[4.2,5.9,1.55],coin:[1,1,1],repair:[1,1,1],rail:[4.6,.36,1.08,'metal'],
+ // a ramp is square because it now slopes up all four sides: the same gradient whichever way you come at it
+ ramp:[5.9,5.9,1.55],coin:[1,1,1],repair:[1,1,1],rail:[4.6,.36,1.08,'metal'],
  // the desert's
  pyramid:[33,33,22,'stone'],minipyramid:[17,17,11,'stone'],obelisk:[1.7,1.7,9.5,'stone'],column:[1.3,1.3,5.2,'stone'],ruin:[3.2,1.6,1.2,'stone'],
  roadsideInn:[21,10,6,'stone'],mesa:[16,13,9.5,'stone'],butte:[7,7,13,'stone'],saloon:[14,10,7.5,'stone'],watertower:[4.2,4.2,10,'wood'],barrel:[.9,.9,1.1,'wood',1],
@@ -322,7 +347,7 @@ const sizes={
  mart:[10,9,4.6,'stone'],pricesign:[2.2,.5,7,'metal'],crane:[3,3,26,'metal'],scaffold:[14,10,12,'metal'],girders:[6,2,1,'metal'],parkade:[30,30,10,'stone'],
  skyscraper:[22,22,60,'stone'],haunted:[16,12,11,'stone'],grave:[1,.4,1.1,'stone'],ironfence:[3,.15,1.8,'metal'],flag:[.3,.3,8,'metal'],
  // the military's
- barracks:[15,8,4.4,'stone'],hangar:[18,14,8,'stone'],watchtower:[3.2,3.2,8,'wood'],tank:[7.4,3.8,2.8,'metal'],solar:[6.4,2.4,1.5,'glass'],sandbag:[3.2,1.1,1.1,'leaves'],target:[1.6,.4,2.2,'wood'],mesh:[3,.15,2.3,'metal'],loco:[3.6,14,4.4,'metal'],flatcar:[3.2,12,2.4,'metal'],
+ barracks:[15,8,6.8,'stone'],hangar:[18,14,8,'stone'],watchtower:[3.2,3.2,8,'wood'],tank:[7.4,3.8,2.8,'metal'],solar:[6.4,2.4,1.5,'glass'],sandbag:[3.2,1.1,1.1,'leaves'],target:[1.6,.4,2.2,'wood'],mesh:[3,.15,2.3,'metal'],loco:[3.6,14,4.4,'metal'],flatcar:[3.2,12,2.4,'metal'],
  // the medieval's
  keep:[16,16,15,'stone'],turret:[5,5,12,'stone'],wall:[12,2.4,6.5,'stone'],tudor:[8,7,7.5,'stone'],stall:[3.6,2.6,2.8,'wood'],banner:[.3,.3,5.4,'wood'],
  // candy land's
@@ -330,14 +355,26 @@ const sizes={
  // volcano land's
  crag:[5,5,10,'stone'],volcano:[32,32,26,'stone'],basalt:[2.7,2.34,1.9,'stone'],deadtree:[.6,.6,4.6,'wood'],vent:[1.4,1.4,.35],spike:[1.8,1.8,4.2,'stone'],
  // windmill country's
- windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,7,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],
+ windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,9.8,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],
  // the snow's
- cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,2.5,'wood'],sled:[1.7,.8,.5,'wood',1],
+ cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  workbay:[16,14,6],bayWall:[.45,14,5.8,"stone"],shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
+// A ramp is a thing you drive AT, now from any of its four sides, so nothing solid stands in it. A
+// pine or a bollard whose centre is inside a ramp's footprint is a post you hit halfway up the climb,
+// and it was happening before the ramp was squared off - 17 of 106 ramps in a 17 x 44 chunk sweep of
+// seed 413 had one, 14 of them pines. Only things that FIT inside the ramp go: a 6 m guard rail that
+// merely crosses one is a railing along a drop and it stays.
+function clearRamps(b){
+ const ramps=b.items.filter(o=>o.type==='ramp')
+ if(!ramps.length)return b
+ b.items=b.items.filter(o=>o.type==='ramp'||!o.block||!ramps.some(r=>
+  o.w<=r.w&&o.l<=r.l&&Math.abs(o.x-r.x)<r.w/2&&Math.abs(o.y-r.y)<r.l/2))
+ return b
+}
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
 // Every chunk, however it was built, then has the treeline applied (city/alpine.js).
-export function generate(seed,i,j){return obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt)}
+export function generate(seed,i,j){return clearRamps(obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
@@ -773,6 +810,27 @@ export class World{
   }
   return out
  }
+ // WHERE A THING REALLY STANDS, and whether it is in your way.
+ //
+ // Robert, with a screenshot: "theres a gltich where the users car can just go throuhg objects like rocks."
+ //
+ // An item's `h` and `z0` are heights ABOVE THE GROUND UNDER ITS OWN MIDDLE - that is what third.js draws from
+ // (`base=gnd(o.x,o.y)+(o.z||0)`). A car's `z` is its height above the ground under IT. Those are two different
+ // grounds, and the collision test used to compare them as if they were one, because the ground under an item
+ // (`o.g`) is recorded by only a handful of the generators - decks, piers, the breakwater, interiors - and is
+ // missing from boulders, crags, trees, walls and nearly everything else. On the flat the two grounds are equal
+ // and nothing shows. In the hills, which is exactly where the rocks are, they differ by metres: a car with any
+ // air under it sails through a rock standing on higher ground (its own 2 m of air "clears" the rock's 1.9 m of
+ // height), and a car on the flat below a rock is stopped by a box floating in the air above it.
+ //
+ // So nothing asks for `o.g` any more. This does, for everything, and caches the answer on the item - items do
+ // not move, so one terrain sample each is the whole cost. `o.g` is still believed where a generator set it.
+ base(o){return (o.g??(o.gz??=groundAt(this.seed,o.x,o.y)))+(o.z||0)}
+ // z: how far the body is above the ground under IT. G: that ground. tall: how tall the body is.
+ inWay(o,z,G,tall=1.5){
+  const dz=G==null?0:this.base(o)-G
+  return z<o.h+dz&&z+tall>(o.z0||0)+dz
+ }
  update(o,patch,remote=false){
   Object.assign(o,patch);this.changes.set(o.id,{...this.changes.get(o.id),...patch})
   if(o.siteDamage){this.sites.set(o.id,o.siteDamage);this.scars.set(o.id,this.changes.get(o.id))}
@@ -866,7 +924,9 @@ export class World{
   for(let i=1;i<=n;i++){
    let x=a.x+dx*i/n,y=a.y+dy*i/n
    if(z<2&&!a.inside&&this.surface(x,y)==='water')return false
-   for(let o of this.near(x,y,r))if(o.block&&(o.mat==='stone'||o.mat==='metal')&&z<o.h&&z+1.5>(o.z0||0)&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(y-o.y)<o.l/2+r)return false
+   // (the same "is it in my way" as the collisions use - inWay() - so a route is blocked by exactly the things
+   //  that would stop the car, and not by a box floating over a rock further down the hill)
+   for(let o of this.near(x,y,r))if(o.block&&(o.mat==='stone'||o.mat==='metal')&&this.inWay(o,z,a.G)&&Math.abs(x-o.x)<o.w/2+r&&Math.abs(y-o.y)<o.l/2+r)return false
   }
   return true
  }

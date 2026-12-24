@@ -295,158 +295,379 @@ export function vergeIn(seed,b,groundAt,zoneAt){
 }
 
 const SNOWCAP='#eef3f8'
+// A NUMBER FROM WHERE A THING STANDS, so that two of the same model beside each other are not the
+// same model twice (RENOVATION.md rule 4). This is the whole job for the country road: 808 marker
+// posts, 427 fence sections, 316 poles and 83 walls in 2,401 chunks of seed 413, and before this
+// every one of them was drawn from one recipe with no difference at all - which is exactly what
+// makes a world read as generated.
+//
+// Through mix(), because a world coordinate in metres hand-hashed with a multiply leaves the low
+// bits unmixed and every point lands in one bucket (AUDIT.md, "Hashing a position"); on a quarter
+// metre grid, so the three posts of one fence section still differ from the next section's. And
+// never Math.random(): the chunk mesh is built once and kept, so appearance that depends on WHERE
+// works and appearance that depends on WHEN does not.
+//
+// EVERY FIELD IS PULLED OUT OF IT WITH >>>, NEVER A BARE >>. mix() ends in >>>0, so half of all
+// positions come back above 2^31; `n>>3` reads that as a signed int32 and returns a NEGATIVE number,
+// `%3` of which is 0, -1 or -2, and `PALETTE[-1]` is undefined - which box() quietly declines to
+// draw. Nothing throws and the part is simply absent on half the world. That has cost two agents
+// here half their work (AUDIT.md, "And then shift it with >>>, not >>").
+const H=(o,k)=>mix(k,Math.round((o.x||0)*4),Math.round((o.y||0)*4))
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
+ const B=m.box.bind(m)
  if(o.type==='bale'&&o.snow)m.box(0,0,1.34,1.14,1.14,.1,SNOWCAP)
  // A SILO. The tallest thing for a mile and the reason you can see a farm before you reach it - a
  // pale cylinder, which at this scale is a stepped column, with a domed cap and a ladder up one side.
  if(o.type==='silo'){
-  const pale=['#d8d2c2','#cdc6b4','#e2ddcd'][o.style||0], cap='#8d8d92', rust='#8a6a52'
+  // It was NINETEEN BOXES IN THREE COLOURS and every silo in the world was the same silo: five
+  // courses, a three-tier cap, a ladder and a chute, with nothing to say what it is or whose it is.
+  // Parts: the concrete pad it is cast on, five stepped courses, the banding hoop at each joint
+  // between them - which is what a real stave silo is held together by - the three-tier cap, the
+  // filling hatch on it with its handle, the vent, the filler pipe running up the side, the ladder
+  // with its safety hoops, the chute at the foot and the discharge door in it, the rust streak under
+  // the hatch, and the painted name band round the middle that tells you whose farm it is.
+  const PALE=['#d8d2c2','#cdc6b4','#e2ddcd'], cap='#8d8d92', rust='#8a6a52', n=H(o,0x1e7)
+  const pale=PALE[(n>>>3)%3], hoop='#b9b2a0', pipe='#7d848c'
+  const cz=(o.h-1.4)/5
+  B(0,0,-.12,o.w+.5,o.w+.5,.2,cap)                          // the concrete pad it is cast on
   // the stepping is what turns a box into something round at a distance
   for(let k=0;k<5;k++){const w2=o.w*(k===0?1:k===4?.86:.94)
-   m.box(0,0,k*(o.h-1.4)/5,w2,w2,(o.h-1.4)/5+.02,pale)}
-  m.box(0,0,o.h-1.4,o.w*.92,o.w*.92,.5,cap)
-  m.box(0,0,o.h-.9,o.w*.62,o.w*.62,.5,cap)
-  m.box(0,0,o.h-.4,o.w*.3,o.w*.3,.4,cap)
-  for(let k=0;k<Math.floor(o.h/1.1);k++)m.box(o.w*.52,0,.5+k*1.1,.1,.46,.1,rust)   // the ladder
-  m.box(0,-o.w*.5,.4,o.w*.5,.2,1.9,rust)                                           // the chute at the foot
-  if(o.snow)m.box(0,0,o.h,o.w*.34,o.w*.34,.12,SNOWCAP)
+   B(0,0,k*cz,w2,w2,cz+.02,k===((n>>>5)%5)?PALE[(n>>>7)%3]:pale)   // one course repainted
+   if(k)B(0,0,k*cz-.07,w2+.07,w2+.07,.14,hoop)}             // the banding hoop at each joint
+  B(0,0,o.h-1.4,o.w*.92,o.w*.92,.5,cap)
+  B(0,0,o.h-.9,o.w*.62,o.w*.62,.5,cap)
+  B(0,0,o.h-.4,o.w*.3,o.w*.3,.4,cap)
+  // EVERY FITTING HAS TO STAND PROUD OF THE COURSE IT IS ON or it is inside the silo and invisible.
+  // The body is o.w*.94 wide (half 1.69 m on a 3.6 m silo) and the cap's first tier o.w*.92, so the
+  // hatch, the streak, the pipe and the ladder are all placed off o.w rather than typed in.
+  B(o.w*.44,0,o.h-1.1,.42,.42,.16,'#4a4c52')                // the filling hatch
+  B(o.w*.44,.26,o.h-.95,.1,.1,.18,hoop)                     // and its handle
+  B(0,0,o.h,.16,.16,.34,pipe)                               // the vent out of the top
+  B(-o.w*.46,0,.3,.22,.22,o.h-1.8,pipe)                     // the filler pipe up the side
+  const rungs=Math.floor(o.h/1.1)
+  for(let k=0;k<rungs;k++)B(o.w*.52,0,.5+k*1.1,.1,.46,.1,rust)      // the ladder
+  for(let k=2;k<rungs;k+=3)B(o.w*.56,0,.5+k*1.1,.26,.62,.08,hoop)   // its safety hoops
+  B(0,-o.w*.5,.4,o.w*.5,.2,1.9,rust)                        // the chute at the foot
+  B(0,-o.w*.56,.5,o.w*.3,.1,.8,'#4a4c52')                   // the discharge door in it
+  B(o.w*.45,.03,o.h*.46,.12,o.w*.14,o.h*.24,rust)           // the rust streak washed down the side
+  B(0,0,o.h*.42,o.w*1.01,o.w*1.01,.7,'#2f6f84')             // the painted name band
+  if(o.snow)B(0,0,o.h+.34,o.w*.34,o.w*.34,.12,SNOWCAP)
   return true
  }
  // A WINDPUMP - the skeleton tower and the fan on top, which is the most recognisable thing in open
  // farmland and costs about a dozen boxes.
  if(o.type==='windpump'){
-  const steel='#8d8d92', vane='#dfe4e8'
-  for(const dx of [-1,1])for(const dy of [-1,1]){
-   m.box(dx*o.w*.3,dy*o.w*.3,0,.12,.12,o.h*.78,steel)
-   m.box(dx*o.w*.3,0,o.h*.33,.08,o.w*.56,.08,steel)
-   m.box(0,dy*o.w*.3,o.h*.58,o.w*.56,.08,.08,steel)
+  // It was TWENTY-ONE BOXES IN TWO COLOURS - one steel and one white - so the whole thing read as a
+  // single grey scribble against the sky with a white smudge on top.
+  // Parts: a concrete footing under each leg, four legs, girts at two heights round all four sides,
+  // the gearbox housing on top, twelve vanes in two whites rather than six in one, the hub, the tail
+  // boom and the vane on the end of it with the farm's initial on, the pump rod running down the
+  // middle of the tower, and the galvanised stock tank at the foot with water in it and the mud the
+  // cattle have made round the edge - which is what a windpump is FOR and the thing that was missing.
+  const steel='#8d8d92', VANE=['#dfe4e8','#c7ced6'], top=o.h*.78, n=H(o,0x1c1)
+  for(const dx of [-1,1])for(const dy of [-1,1])
+   B(dx*o.w*.3,dy*o.w*.3,-.14,.4,.4,.2,'#9a948a')          // the concrete footings
+  for(const dx of [-1,1])for(const dy of [-1,1])
+   B(dx*o.w*.3,dy*o.w*.3,0,.12,.12,top,steel)
+  for(const zg of [o.h*.33,o.h*.58])for(const dx of [-1,1]){
+   B(dx*o.w*.3,0,zg,.08,o.w*.56,.08,steel)                 // the girts round all four sides
+   B(0,dx*o.w*.3,zg,o.w*.56,.08,.08,steel)
   }
-  m.box(0,0,o.h*.78,.5,.5,.44,steel)
-  // the fan: six vanes round a hub, flat to the wind
-  for(let k=0;k<6;k++){const a2=k/6*Math.PI*2
-   m.box(Math.cos(a2)*.72,.12,o.h*.78+.22+Math.sin(a2)*.72,.42,.07,.42,vane)}
-  m.box(0,.3,o.h*.78+.22,.26,.5,.26,steel)
-  m.box(0,-.9,o.h*.78+.1,.1,1.3,.62,vane)                 // the tail that keeps it facing the wind
-  if(o.snow)m.box(0,0,o.h*.78+.44,.48,.48,.1,SNOWCAP)
+  B(0,0,.3,.09,.09,top-.3,'#6e747c')                       // the pump rod down the middle of the tower
+  B(0,0,top,.5,.5,.44,steel)                               // the gearbox housing
+  // the fan: TWELVE vanes round the hub rather than six, in two whites so the wheel reads as a wheel
+  for(let k=0;k<12;k++){const a2=k/12*Math.PI*2
+   B(Math.cos(a2)*.76,.12,top+.22+Math.sin(a2)*.76,.34,.07,.34,VANE[k%2])}
+  B(0,.3,top+.22,.26,.5,.26,steel)                         // the hub
+  B(0,-.5,top+.2,.07,.9,.07,steel)                         // the tail boom
+  B(0,-1.1,top+.1,.1,.9,.62,VANE[(n>>>3)&1])               // and the vane on the end of it
+  B(0,-1.08,top+.26,.11,.34,.26,'#c8453c')                 // the farm's initial painted on it
+  // The stock tank sits at the EDGE of the tower's own box rather than out in the field: a solid
+  // looking thing two metres clear of what you actually collide with is a thing you drive through.
+  {const q=(n>>>5)%4, tx=(q<2?1:-1)*o.w*.5, ty=((q%2)?1:-1)*o.w*.45
+   B(tx,ty,-.1,1.7,1.7,.16,'#7a6a52')                      // the mud the cattle have made
+   B(tx,ty,0,1.3,1.3,.54,steel)                            // the galvanised stock tank
+   B(tx,ty,.42,1.14,1.14,.1,'#4e7a86')}                    // the water in it
+  if(o.snow)B(0,0,top+.44,.48,.48,.1,SNOWCAP)
   return true
  }
  // A BARN. The silhouette is the whole thing at the distance you pass one: a long gabled shed with
  // big doors in the end, standing in its own yard. Red where the farm is tidy, grey where it is not.
  if(o.type==='roadbarn'){
-  const red=['#9c4038','#8a3a33','#6e5a4a'][o.style||0], roof='#4a4c52', trim='#e4ddc8'
-  m.box(0,0,0,o.w,o.l,4.2,red)
+  // It was ELEVEN BOXES IN THREE COLOURS - a red shed, a stepped roof and three pieces of white trim -
+  // which from the road is a red brick with a hat on.
+  // Parts: the stone plinth course it stands on (every barn has one: timber off the wet ground), the
+  // body, the five-step gable, the big sliding doors with their centre join and the diagonal brace
+  // across each leaf, the rail they run on, the hay door above with its hoist beam, a window with a
+  // dark pane each side of the doors, a rail down each long side, the ridge cap, a patch where the
+  // roof has rusted through, the lean-to along one side with its own roof, an oil drum at the corner
+  // and the mud of the yard in front of the doors.
+  const RED=['#9c4038','#8a3a33','#6e5a4a'], roof='#4a4c52', trim='#e4ddc8', n=H(o,0x1d3)
+  const red=RED[(n>>>3)%3], stone='#5e6168', pane='#2a2530'
+  B(0,0,-.1,o.w+.3,o.l+.3,.42,stone)                       // the stone plinth course
+  B(0,0,.3,o.w,o.l,3.9,red)
   // The gable. Three steps read as a ziggurat when you stand next to one - looked at it, and the
   // layers were separately visible. Five thinner ones read as a pitch at the distance you pass a
   // barn and still as a roof when you are beside it.
-  for(let k=0;k<5;k++)m.box(0,0,4.2+k*.42,o.w*(1-k*.15),o.l+.5,.42,roof)
-  m.box(0,o.l*.5,0,o.w*.46,.2,3.2,trim)                    // the big doors in the end
-  m.box(0,o.l*.5,0,.14,.24,3.2,red)                        // their centre join
-  m.box(0,o.l*.5,3.5,.9,.3,.9,trim)                        // the hay door above them
-  for(const d of [-1,1])m.box(d*o.w*.5,0,1.1,.16,o.l*.8,.2,trim)   // a rail down each side
-  if(o.snow)for(let k=0;k<5;k++)m.box(0,0,4.62+k*.42,o.w*(1-k*.15)-.1,o.l+.4,.1,SNOWCAP)
+  for(let k=0;k<5;k++)B(0,0,4.2+k*.42,o.w*(1-k*.15),o.l+.5,.42,roof)
+  B(0,0,6.3,o.w*.3,o.l+.6,.2,stone)                        // the ridge cap along the top
+  // A patch rusted through - and not under snow, which is both true and what keeps a snowy barn at
+  // nine colours rather than ten.
+  if(!o.snow&&((n>>>5)&1))B(o.w*.26,o.l*.2,4.6,o.w*.2,2.2,.44,'#8a5a3c')
+  B(0,o.l*.5,.3,o.w*.46,.2,3.2,trim)                       // the big doors in the end
+  B(0,o.l*.5,.3,.14,.24,3.2,red)                           // their centre join
+  for(const d of [-1,1])                                   // the diagonal brace across each leaf
+   m.poly(red,d*.1,o.l*.5+.11,.4,d*o.w*.22,o.l*.5+.11,3.4,d*o.w*.22,o.l*.5+.11,3.2,d*.1,o.l*.5+.11,.3)
+  B(0,o.l*.5,3.52,o.w*.5,.26,.16,trim)                     // the rail the doors run on
+  B(0,o.l*.5,3.7,.9,.3,.9,trim)                            // the hay door above them
+  B(0,o.l*.5+.3,4.66,.22,.7,.22,'#6b5238')                 // the hoist beam out over it
+  for(const d of [-1,1]){
+   B(d*o.w*.3,o.l*.5,1.5,.9,.14,1,trim)                    // a window each side of the doors
+   B(d*o.w*.3,o.l*.5+.03,1.6,.72,.12,.8,pane)
+   B(d*o.w*.5,0,1.4,.16,o.l*.8,.2,trim)                    // a rail down each long side
+  }
+  {const d=((n>>>7)&1)?1:-1                                // the lean-to along one side
+   B(d*(o.w*.5+.9),0,.3,1.8,o.l*.6,2.3,RED[(n>>>9)%3])
+   B(d*(o.w*.5+.9),0,2.6,2.1,o.l*.62,.24,roof)
+   B(d*(o.w*.5+1.3),o.l*.34,.3,.6,.6,.9,stone)}            // an oil drum at its corner
+  B(0,o.l*.5+2.2,-.12,o.w*.8,4,.14,'#7a6a52')              // the mud of the yard in front of the doors
+  if(o.snow)for(let k=0;k<5;k++)B(0,0,4.62+k*.42,o.w*(1-k*.15)-.1,o.l+.4,.1,SNOWCAP)
   return true
  }
  // A STACK OF LOGS at the roadside, cut and waiting for the lorry. Two courses of trunks end-on,
  // which is how a stack actually looks, with a post at each end holding them in.
  if(o.type==='logstack'){
-  const bark='#6b543c', cut='#c8a877'
+  // It was TWENTY BOXES IN TWO COLOURS: nine identical logs of one bark with nine identical pale ends,
+  // and all 18 stacks in the world the same stack.
+  // Parts: the bed of bark chips and sawdust the stack was built on, nine logs in three barks at three
+  // diameters, their sawn ends - two of them showing the darker heartwood ring - the forester's paint
+  // mark sprayed on one end, the two uprights holding the stack in, and the odd log that rolled off
+  // and is lying in the grass beside it.
+  const BARK=['#6b543c','#7a6145','#5d4a35'], cut='#c8a877', n=H(o,0x163)
+  B(0,.33,-.06,2.5,2.9,.12,'#c0ab82')                       // the bed of chips and sawdust under it
   for(let row=0;row<3;row++)for(let k=0;k<4-row;k++){
-   const z=.3+row*.62, y=(k-(3-row)/2)*.66+.33
-   m.box(0,y,z,2.2,.6,.6,bark)
-   m.box(1.1,y,z,.04,.56,.56,cut)                          // the sawn end, pale against the bark
+   const q=H(o,0x169+row*5+k)
+   const z=.3+row*.62, y=(k-(3-row)/2)*.66+.33, d=.54+(q%4)*.03
+   B(((q>>>5)%5-2)*.03,y,z,2.2,d+.06,d,BARK[(q>>>7)%3])
+   B(1.1,y,z,.04,d+.02,d-.02,cut)                           // the sawn end, pale against the bark
+   if((q&3)===0)B(1.13,y,z+d*.3,.03,d*.4,d*.4,'#a07a4e')    // the heartwood ring in a couple of them
   }
-  for(const d of [-1,1])m.box(d*1.25,0,0,.16,.16,2.1,bark)  // the uprights
-  if(o.snow)m.box(0,.33,2.16,2.1,1.4,.12,SNOWCAP)
+  {const q=H(o,0x17f),row=q%3,k=(q>>>3)%(4-row)             // the forester's paint mark on one end
+   B(1.14,(k-(3-row)/2)*.66+.33,.42+row*.62,.03,.2,.2,((q>>>5)&1)?'#ff6d27':'#2f6f84')}
+  for(const d of [-1,1])B(d*1.25,0,0,.16,.16,2.1,BARK[(n>>>3)%3])   // the uprights
+  B(-1.55,.1+((n>>>5)%3)*.9,.02,.5,2,.5,BARK[(n>>>7)%3])    // the one that rolled off
+  B(-1.3,.1+((n>>>5)%3)*.9,.02,.04,.46,.46,cut)             // and its end
+  if(o.snow)B(0,.33,2.16,2.1,1.4,.12,SNOWCAP)
   return true
  }
  // A FIRE LOOKOUT on the ridge - four legs, a cabin and a rail. Tall enough to see over the trees,
  // which is the point of it and the reason it reads from a long way off.
  if(o.type==='firetower'){
-  const leg='#6b5238', cab='#8a7a5e', roof='#55504a'
+  // It was FIFTEEN BOXES IN THREE COLOURS and one tier of bracing, which reads as a table with a shed
+  // on it rather than as a tower.
+  // Parts: a concrete footing under each leg, four legs, bracing at THREE heights rather than one, a
+  // ladder up one leg with seven rungs, the deck, the cabin, its band of windows - which is what a
+  // lookout is FOR - the door, the roof, the rail round all four sides, the stove flue out of the roof
+  // and the lightning rod above it.
+  const leg='#6b5238', cab='#8a7a5e', roof='#55504a', n=H(o,0x191)
   for(const dx of [-1,1])for(const dy of [-1,1]){
-   m.box(dx*1.2,dy*1.2,0,.2,.2,7,leg)
-   m.box(dx*1.2,0,3.4,.16,2.4,.12,leg)                     // the cross-bracing, which says "tower"
+   B(dx*1.2,dy*1.2,-.12,.42,.42,.18,'#9a948a')             // the concrete footing
+   B(dx*1.2,dy*1.2,0,.2,.2,7,leg)
   }
-  m.box(0,0,7,3.2,3.2,.16,cab)                             // the deck
-  m.box(0,0,7.16,2.4,2.4,1.5,cab)                          // the cabin
-  m.box(0,0,8.66,3.4,3.4,.3,roof)
-  for(const d of [-1,1]){m.box(d*1.55,0,7.16,.08,3.1,.7,leg);m.box(0,d*1.55,7.16,3.1,.08,.7,leg)}
-  if(o.snow)m.box(0,0,8.96,3.3,3.3,.12,SNOWCAP)
+  // Bracing at three heights rather than one. It hangs off dx alone, so it is drawn OUTSIDE the dy
+  // loop: the old version had it inside, which drew each brace twice in the same place.
+  for(const dx of [-1,1])for(const zb of [1.9,3.9,5.8]){
+   B(dx*1.2,0,zb+((n>>>3)&3)*.06,.16,2.4,.12,leg)
+   B(0,dx*1.2,zb+((n>>>5)&3)*.06,2.4,.16,.12,leg)             // and on the other two faces
+  }
+  for(let k=0;k<7;k++)B(-1.42,1.2,.5+k*.9,.34,.08,.08,'#7a6145')    // the ladder up one leg
+  B(0,0,7,3.2,3.2,.16,cab)                                 // the deck
+  B(0,0,7.16,2.4,2.4,1.5,cab)                              // the cabin
+  B(0,0,7.74,2.46,2.46,.56,'#3f4c55')                      // the band of windows it is all for
+  B(-1.23,.6,7.16,.08,.8,1.4,'#6e5f45')                    // the door
+  B(0,0,8.66,3.4,3.4,.3,roof)
+  for(const d of [-1,1]){B(d*1.55,0,7.16,.08,3.1,.7,leg);B(0,d*1.55,7.16,3.1,.08,.7,leg)}
+  B(.7,-.7,8.96,.22,.22,.9,'#9aa3ae')                      // the stove flue
+  B(-.6,.6,8.96,.07,.07,1.2,'#9aa3ae')                     // the lightning rod
+  if(o.snow)B(0,0,8.96,3.3,3.3,.12,SNOWCAP)
   return true
  }
  // A ROADSIDE STALL - a trestle under an awning with the day's produce on it. The awning stripe is
  // what you see; the fruit is what tells you it is a stall and not a bus shelter.
  if(o.type==='farmstall'){
-  const stripe=['#c8453c','#2f6f84','#4a7a3c'][o.style||0]
-  for(const dx of [-1,1])for(const dy of [-1,1])m.box(dx*1.4,dy*1,0,.1,.1,2.1,'#7a6448')
-  m.box(0,0,2.1,3.2,2.3,.12,'#efe6d2')
-  for(let k=-2;k<=2;k++)m.box(k*.62,0,2.22,.4,2.4,.08,k%2?stripe:'#efe6d2')
-  m.box(0,-.2,.9,2.8,1.1,.12,'#9a7a4c')                    // the trestle
+  // NINE COLOURS ALREADY, so the palette was the one thing here that did not need touching - and at
+  // nine there is room for exactly one more and no more. What it did need: every stall in the world
+  // laid out the same six fruit in the same order, and nothing held the awning up but four sticks.
+  // Added, inside the one spare colour: the trestle's legs, the awning's valance, a hand-chalked
+  // price board, and a sack leaning against the crates - and the produce now runs in a different
+  // order, at different heights, with one gap where something has been sold, per position.
+  const stripe=['#c8453c','#2f6f84','#4a7a3c'][o.style||0], n=H(o,0x1a7)
+  const cream='#efe6d2'
+  for(const dx of [-1,1])for(const dy of [-1,1])B(dx*1.4,dy*1,0,.1,.1,2.1,'#7a6448')
+  B(0,0,2.1,3.2,2.3,.12,cream)
+  for(let k=-2;k<=2;k++)B(k*.62,0,2.22,.4,2.4,.08,(k+((n>>>3)&1))%2?stripe:cream)
+  B(0,-1.14,1.86,3.1,.1,.3,stripe)                         // the valance along the front of the awning
+  B(0,-.2,.9,2.8,1.1,.12,'#9a7a4c')                        // the trestle
+  for(const dx of [-1,1])B(dx*1.2,-.2,0,.1,.9,.9,'#7a6448')// its legs
   const fruit=['#d8622c','#c8a82c','#7a9a3c','#b43c4c']
-  for(let k=0;k<6;k++)m.box(-1.1+k*.44,-.2,1.02,.3,.5,.26,fruit[k%4])
-  m.box(0,.9,0,2.4,.18,1.1,'#8a7458')                      // crates stacked behind
+  const gap=(n>>>5)%7
+  for(let k=0;k<6;k++){if(k===gap)continue                 // one tray sold out
+   B(-1.1+k*.44,-.2,1.02,.3,.5,.22+((n>>>(7+k))&3)*.04,fruit[(k+((n>>>19)%4))%4])}
+  B(-1.3,-.78,1.02,.5,.06,.4,'#7a6448')                    // the chalked price board
+  B(0,.9,0,2.4,.18,1.1,'#8a7458')                          // crates stacked behind
+  B(1.1,.62,0,.44,.3,.7,'#9a7a4c')                         // a sack leaning against them
   return true
  }
  // A CAR NOBODY CAME BACK FOR, down in the grass with the roof caved and the wheels gone. Every
  // country road has one, and it is the cheapest story in the game.
  if(o.type==='hedgewreck'){
-  const rust=['#7a4a32','#6a5240','#5e4a3e'][o.style||0]
-  m.box(0,0,.18,1.9,4.2,.8,rust)
-  m.box(0,-.3,.98,1.7,2,.5,rust)                           // the cabin, sitting low
-  m.box(0,-.3,1.4,1.5,1.7,.08,'#4a3c34')                   // the roof, caved in
-  m.box(0,2.2,.5,1.5,.2,.4,'#3e342e')                      // where the grille was
-  for(const d of [-1,1])m.box(d*.95,1.2,.5,.1,.5,.4,'#4a3c34')
-  m.box(.7,-1.6,.6,.5,.5,.5,'#3e342e')                     // a wheel arch with nothing in it
-  if(o.snow)m.box(0,-.3,1.48,1.44,1.64,.1,SNOWCAP)
+  // It was SEVEN BOXES IN THREE COLOURS - a body, a cabin, a slab of roof and a few dark patches - and
+  // the nine of them in the world were nine of the same car.
+  // Parts: the body, the sill rotted out along the bottom, the cabin, the caved roof, the windscreen
+  // gone to green glass, the grille, two headlamp holes, the chrome bumper hanging off one end, the
+  // bare brake drum where a wheel used to be, the door standing open, the bonnet up with nettles
+  // growing out of the engine bay, and the tyre somebody took off and left beside it.
+  const RUST=['#7a4a32','#6a5240','#5e4a3e'], hole='#3e342e', black='#262327', n=H(o,0x1b3)
+  const rust=RUST[(n>>>3)%3]
+  B(0,0,.18,1.9,4.2,.8,rust)
+  B(0,0,.14,1.96,4.1,.2,RUST[(n>>>5)%3])                   // the sill, rotted out along the bottom
+  B(0,-.3,.98,1.7,2,.5,rust)                               // the cabin, sitting low
+  B(0,-.3,1.4,1.5,1.7,.08,hole)                            // the roof, caved in
+  B(0,.74,1.04,1.5,.1,.36,'#7e9aa0')                       // the windscreen, gone to green glass
+  B(0,2.2,.5,1.5,.2,.4,hole)                               // where the grille was
+  for(const d of [-1,1])B(d*.95,1.2,.5,.1,.5,.4,hole)      // the headlamp holes
+  // The bumper is drawn on EVERY wreck - the door, the bonnet and the nettles are all decided by the
+  // position, and with the bumper conditional too a wreck could come out at four colours.
+  B(0,((n>>>7)&1)?2.3:-2.3,.26,1.8,.14,.18,'#9aa3ae')      // the bumper, hanging off one end
+  B(.7,-1.6,.6,.5,.5,.5,hole)                              // a wheel arch with nothing in it
+  B(.72,-1.6,.5,.3,.3,.3,black)                            // and the bare brake drum inside it
+  if(((n>>>9)%3)===0)B(-1.1,.3,.5,.3,1.5,.9,rust)          // the door standing open
+  if(((n>>>11)&1)){
+   B(0,1.5,.95,1.6,1.3,.1,RUST[(n>>>13)%3])                // the bonnet up
+   B(0,1.5,.6,1.1,1,.5,'#5f7a46')                          // nettles in the engine bay
+  }
+  B(-1.2,-1.9+((n>>>15)%3)*.7,0,.66,.3,.66,black)          // the tyre somebody left beside it
+  if(o.snow)B(0,-.3,1.48,1.44,1.64,.1,SNOWCAP)
   return true
  }
  if(o.type==='busstop'){
-  // an open shelter - back wall, roof, a bench in it - and the flag on its pole out at the kerb
-  const post='#53606f',panel=['#dfe3e6','#e8dfcc','#d9e6e2'][o.style||0]
-  for(const d of [-1,1])m.box(.78,d*1.5,0,.14,.14,2.3,post)
-  m.box(.84,0,0,.1,3.2,2.1,panel)
-  m.box(.55,0,2.3,1.9,3.5,.14,'#6c7784')
-  if(o.snow)m.box(.55,0,2.44,1.86,3.44,.1,SNOWCAP)
-  m.box(.62,0,.42,.5,2.7,.12,'#8a6a4e')
-  for(const d of [-1,1])m.box(.62,d*1.1,0,.12,.12,.42,'#6b5238')
-  m.box(-.95,0,0,.12,.12,2.2,post)
-  m.box(-.95,0,1.72,.09,.62,.44,'#2f6f54')
+  // THE COUNTRY BUS SHELTER - 36 of them, one road in five, and the thing on a country road that says
+  // people live along it and wait here. It was NINE boxes: two posts, a flat back panel, a flat roof,
+  // a bench and a flag, and every one of the thirty-six identical.
+  // Parts: a concrete pad under each post, the two posts, the back panel with its timber frame - two
+  // stiles and a mid rail - the roof, the fascia board along its front edge, the bench with its two
+  // legs and a back slat, a kerb slab at the front where you step off, the timetable case with its
+  // sheet, a crate somebody left in the corner, and the flag on its pole out at the road with STOP on
+  // it. Nothing says a shelter has been used for thirty years like the crate and the moss.
+  const n=H(o,0x8b)
+  const post='#53606f', panel=['#dfe3e6','#e8dfcc','#d9e6e2'][o.style||0]
+  const roof='#6c7784', pad='#9a948a', timber='#8a6a4e', dark='#6b5238'
+  const lean=(((n>>>3)%5)-2)*.012
+  for(const d of [-1,1]){
+   B(.78,d*1.5,-.07,.4,.42,.1,pad)                            // the concrete pad
+   B(.78+lean*d,d*1.5,0,.14,.14,2.3,post)                     // the post
+  }
+  B(.84,0,0,.1,3.2,2.1,panel)                                 // the back panel
+  for(const d of [-1,1])B(.8,d*1.56,0,.13,.14,2.12,dark)      // the stiles that frame it
+  B(.79,0,1.02+((n>>>5)%4)*.04,.13,3.2,.1,dark)               // and the mid rail across it
+  B(.55,0,2.3,1.9,3.5,.14,roof)                               // the roof
+  B(-.33,0,2.16,.14,3.5,.18,post)                             // the fascia along its front edge
+  if(((n>>>7)&3)===0)B(.55,1.6,2.44,1.86,.3,.05,'#5f7a46')    // moss along one end of the roof
+  if(o.snow)B(.55,0,2.44,1.86,3.44,.1,SNOWCAP)
+  B(.62,0,.42,.5,2.7,.12,timber)                              // the bench
+  for(const d of [-1,1])B(.62,d*1.1,0,.12,.12,.42,dark)       // its legs
+  B(.79,0,.6,.09,2.6,.22,timber)                              // the slat you lean back on
+  B(-.18,0,-.06,.34,3.3,.11,pad)                              // the kerb slab you step off onto
+  B(.76,-1.02,1.3,.08,.62,.46,panel)                          // the timetable case
+  B(.72,-1.02,1.36,.03,.5,.34,roof)                           // the sheet behind its glass
+  if(((n>>>9)%3)===0)B(.56,1.18,.54,.42,.44,.4,timber)        // a crate left in the corner
+  B(-.95,0,0,.12,.12,2.2,post)                                // the flag pole out at the road
+  B(-.95,0,1.72,.09,.62,.44,'#2f6f54')
   m.text('STOP',-1.02,0,1.94,.2,'#f4f7fb',.56)
   return true
  }
  if(o.type==='postbox'){
-  // a post box on a leaning wooden stake, the flag up or down
-  m.box(0,0,0,.13,.13,1.06,'#6b5238')
-  m.box(0,0,1.04,.42,.3,.31,o.style===1?'#2f6f54':o.style===2?'#8d3b35':'#49566a')
-  m.box(.22,0,1.1,.06,.2,.2,'#d8d2c4')
-  if(o.style!==2)m.box(-.2,.1,1.2,.05,.05,.34,'#c8302c')
+  // THE SMALLHOLDING'S POST BOX out at the road - 29 of them, one at every field gate. It was FOUR
+  // boxes: a stake, a box, a white blob for the door and a red flag.
+  // Parts: the stone the stake is wedged into, the stake itself (leaning, because every one of them
+  // does), the box, its lid standing a little proud, the door with its latch knob, the flag on its arm
+  // - up on one box in three, which is how you know somebody has post waiting - the name plate screwed
+  // to the side, and the newspaper tube slung underneath it.
+  const n=H(o,0x9d)
+  const lean=(((n>>>3)%5)-2)*.035
+  const body=o.style===1?'#2f6f54':o.style===2?'#8d3b35':'#49566a'
+  const stake=((n>>>5)&1)?'#6b5238':'#5c452c'
+  const up=((n>>>7)%3)===0
+  B(0,0,-.08,.3,.32,.12,'#8d8775')                             // the stone the stake is wedged into
+  B(0,0,-.02,.13,.13,1.06,stake)                               // the stake
+  B(lean,lean*.6,1.04,.42,.3,.28,body)                         // the box
+  B(lean,lean*.6,1.32,.44,.32,.05,'#2f3138')                   // its lid, standing proud
+  B(lean+.22,lean*.6,1.09,.06,.2,.19,'#d8d2c4')                // the door
+  B(lean+.26,lean*.6,1.16,.04,.05,.05,'#2f3138')               // its latch knob
+  B(lean-.2,.11,up?1.2:1.04,.05,.05,.3,'#c8302c')              // the flag, up or down
+  B(lean-.2,.11,up?1.5:1.34,.09,.03,.14,'#c8302c')             // its blade
+  B(lean,lean*.6-.16,1.1,.2,.03,.08,'#d8d2c4')                 // the name plate on the side
+  if(((n>>>11)&1))B(lean,lean*.6,.86,.14,.3,.14,'#6f7a84')     // the newspaper tube slung under it
   return true
  }
  if(o.type==='bale'){
-  // a round bale, cubey: a stack of squares turned a little against each other
-  const straw=['#d8b865','#cfae5c','#e0c078'][o.style||0]
-  for(let k=0;k<4;k++){const w=1.5-Math.abs(k-1.5)*.26
-   m.box(0,0,k*.3,w,1.46,.3,k%2?straw:'#c9a654')}
-  m.box(0,0,1.2,1.1,1.1,.14,'#bb9a4c')
+  // A ROUND BALE, cubey: a stack of squares turned a little against each other. It was FIVE boxes in
+  // three straws, and all 42 of them in the world were the same five.
+  // Parts: the stubble crushed flat under it, four courses of straw - each a different width so the
+  // silhouette rounds off - the darker core showing in the end, two plastic twines round it, the cut
+  // top, and the wisp of straw pulled out of the side where something has been at it.
+  const n=H(o,0xb3)
+  const straw=['#d8b865','#cfae5c','#e0c078'][(n>>>3)%3], dark='#c9a654'
+  B(0,0,-.05,1.66,1.62,.08,'#9c8a52')                          // the stubble crushed under it
+  for(let k=0;k<4;k++){const w=1.5-Math.abs(k-1.5)*.26-((n>>>(5+k))&1)*.04
+   B(((n>>>(9+k))&1)*.03,0,k*.3,w,1.46,.3,k%2?straw:dark)}
+  B(.76,0,.3,.04,1.3,.6,'#a98c43')                             // the darker core showing in the end
+  // The twines. Drawn as the strand over the TOP of the bale and the bit of it that comes down the
+  // near side - NOT as a box the size of the bale that is thin in y, which is what the first version
+  // was: viewed from the end that is not a twine, it is a blue plate across the whole bale.
+  for(const d of [-1,1]){
+   B(0,d*.42,1.18,1.2,.07,.06,'#3f6f96')
+   B(-.73,d*.42,.3,.06,.07,.72,'#3f6f96')
+  }
+  B(0,0,1.2,1.1,1.1,.14,'#bb9a4c')                             // the cut top
+  B(-.7,.3+((n>>>13)%3)*.2,.5,.22,.26,.2,'#e8d79a')            // a wisp pulled out of the side
   return true
  }
  if(o.type==='wirefence'){
-  // Chain link on steel posts: the mesh is drawn as the wires you actually see from a car - the line
-  // posts, the top and bottom rails and a few strands between - rather than as a solid panel, which at
-  // this scale would read as a wall. A cranked arm at the top, leaning out, with two strands on it.
-  const post='#8e9298',wire='#a9aeb4',rise=o.rise||0
+  // THE ARMY-BASE PERIMETER on a country road - chain link on steel posts, 1.98 m, taller than the
+  // 1.7 m player, which is the point of it. The mesh stays as STRANDS rather than a solid panel: at
+  // this scale a panel reads as a wall.
+  //
+  // IT WAS DRAWN FLOATING. Every post was `box(0,t,z(t)+.95,.13,.13,1.9)` - and z is the BOTTOM of a
+  // box in this engine, not its middle (city/third.js Mesher.box, city/models.js Model.box), so the
+  // posts ran from 0.95 m to 2.85 m: a metre of daylight under every one of them, with the mesh
+  // strands drawn at the right heights beside them. Nothing caught it, because tools/sizes.mjs only
+  // measures WIDTH against the item's box and tools/verge.mjs only reads the item.
+  //
+  // Parts: a concrete footing at each post, three posts, their caps, the cranked arm leaning out over
+  // the verge with two barbed strands on it, three line wires and two of the mesh's own verticals, the
+  // yellow warning tag, rust creeping up one post's foot, grass grown through the bottom of the mesh,
+  // and - on one fence in four - the flap where somebody has cut their way in at the bottom.
+  const post='#8e9298',wire='#a9aeb4',cap='#5e6770',rise=o.rise||0,n=H(o,0xc1)
   const z=t=>rise*(t/6)
   for(const t of [-3,0,3]){
-   m.box(0,t,z(t)+.95,.13,.13,1.9,post)
-   m.box(.07,t,z(t)+1.96,.18,.1,.34,post)   // the cranked arm, leaning out over the verge
+   const q=H(o,0xc7+t), lean=((q%5)-2)*.014
+   B(0,t,z(t)-.12,.34,.36,.16,'#9a948a')                       // the concrete footing
+   B(lean,t,z(t),.13,.13,1.9+((q>>>5)&3)*.02,post)             // the post, standing on the ground
+   B(lean,t,z(t)+1.9+((q>>>5)&3)*.02,.17,.17,.07,cap)          // its cap
+   B(lean+.07,t,z(t)+1.96,.18,.1,.34,post)                     // the cranked arm, leaning out
   }
   for(const h of [.14,.94,1.78])m.poly(wire,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+.05,0,-3,z(-3)+h+.05)
-  for(let k=-2;k<=2;k++)m.box(0,k*1.2,z(k*1.2)+.96,.04,.04,1.64,wire)
+  for(const k of [-1.5,1.5])B(0,k,z(k)+.02,.04,.04,1.74,wire)  // two of the mesh's own verticals
   for(const h of [2.04,2.16])m.poly(wire,.13,-3,z(-3)+h,.13,3,z(3)+h,.13,3,z(3)+h+.04,.13,-3,z(-3)+h+.04)
+  B(-.08,-1.1+((n>>>3)%4)*.9,z(0)+.86,.05,.34,.26,'#ffae32')   // the warning tag
+  B(0,3,z(3),.17,.18,.3+((n>>>7)&3)*.08,'#7a5a44')             // rust creeping up a post foot
+  B(.06,-.6+((n>>>11)%5)*1.1,z(0)-.02,.2,.4,.22+((n>>>15)&3)*.06,'#6f8a46')   // grass through the mesh
+  if(((n>>>19)&3)===0)B(-.1,1.9,z(1.9)+.02,.12,.5,.44,wire)    // the flap somebody cut their way in by
   if(o.snow){
    m.poly(SNOWCAP,0,-3,z(-3)+1.83,0,3,z(3)+1.83,0,3,z(3)+1.9,0,-3,z(-3)+1.9)
-   for(const t of [-3,0,3])m.box(0,t,z(t)+1.91,.17,.17,.06,SNOWCAP)
+   for(const t of [-3,0,3])B(0,t,z(t)+1.99,.19,.19,.06,SNOWCAP)
   }
   return true
  }
@@ -454,16 +675,27 @@ export function vergeModel(m,o){
   // Barley-sugar posts - white with a red twist - and a liquorice rail between them. The twist is three
   // short bands rather than a spiral, because a spiral on a 15 cm post is invisible from a car and three
   // bands read as one from any distance.
-  const white='#f6eee4',red='#d8402f',liq='#3a2b31',rise=o.rise||0
+  // 75 sections in 2,401 chunks, and it was FIFTEEN BOXES IN THREE COLOURS - the same three sweets
+  // over and over, which in candy country is the one thing that must not happen.
+  // Parts: the icing the post is bedded in, four twist bands up each post, the collar, the gumdrop
+  // finial - a DIFFERENT sweet on each of the three posts, picked off the position - two liquorice
+  // rails, and the hundreds-and-thousands spilt along the foot.
+  const white='#f6eee4',red='#d8402f',liq='#3a2b31',ice='#f9d9e4',rise=o.rise||0,n=H(o,0xd7)
+  const SWEET=['#ffb347','#7ad6c0','#c77dff']
   const z=t=>rise*(t/6)
   for(const t of [-3,0,3]){
-   for(let k=0;k<4;k++)m.box(0,t,z(t)+k*.29,.15,.15,.29,k%2?red:white)
-   m.box(0,t,z(t)+1.16,.21,.21,.08,red)
+   const q=H(o,0xdd+t)
+   B(0,t,z(t)-.07,.28,.3,.1,ice)                               // the icing it is bedded in
+   for(let k=0;k<4;k++)B(((q>>>(3+k))&1)*.012,t,z(t)+k*.29,.15,.15,.29,(k+(q>>>7&1))%2?red:white)
+   B(0,t,z(t)+1.16,.21,.21,.08,red)                            // the collar
+   B(0,t,z(t)+1.24,.17,.17,.15+((q>>>9)&3)*.02,SWEET[q%3])     // the gumdrop finial on top
   }
   for(const h of [.44,.92])m.poly(liq,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+.1,0,-3,z(-3)+h+.1)
+  // the hundreds-and-thousands spilt along the foot, in whichever two sweets this stretch of fence is
+  for(const k of [0,1])B(.08,-1.9+((n>>>(3+k*4))%5)*1.2,-.05,.22,.3,.06,SWEET[(n>>>(11+k*3))%3])
   if(o.snow){
    m.poly(SNOWCAP,0,-3,z(-3)+1.02,0,3,z(3)+1.02,0,3,z(3)+1.09,0,-3,z(-3)+1.09)
-   for(const t of [-3,0,3])m.box(0,t,z(t)+1.24,.23,.23,.07,SNOWCAP)
+   for(const t of [-3,0,3])B(0,t,z(t)+1.4,.19,.19,.07,SNOWCAP)
   }
   return true
  }
@@ -471,14 +703,34 @@ export function vergeModel(m,o){
   // A desert road is edged with a slatted sand fence, not a field boundary: upright slats with daylight
   // between them, which is what lets it slow the wind and drop the sand instead of being buried by it.
   // Pale and sun-bleached, and lower than a fence meant to hold stock in.
-  const post='#b49c76',slat='#d9c7a0',rise=o.rise||0
+  // It was SIXTEEN BOXES IN TWO COLOURS: three posts and thirteen identical slats at identical
+  // spacing, which is a comb, not a fence that has stood in a sandstorm.
+  // Parts: the drift the fence has done its job and caught on the windward side, with its own shadowed
+  // step; three posts, each leaning its own way, one of them weathered to bone; thirteen slats of three
+  // timbers at three heights, one in eight missing altogether and the rest knocked out of plumb; the
+  // wire lacing them; and a clump of desert grass growing in the drift.
+  const post='#b49c76',BONE='#cbb998',rise=o.rise||0,n=H(o,0xe9)
+  const SLAT=['#d9c7a0','#c8b58d','#e3d3ae']
   const z=t=>rise*(t/6)
-  for(const t of [-3,0,3])m.box(0,t,z(t),.13,.13,1.04,post)
-  for(let v=-2.72;v<=2.72;v+=.44)m.box(0,v,z(v)+.1,.07,.19,.82,slat)
-  for(const h of [.34,.9])m.poly(post,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+.08,0,-3,z(-3)+h+.08)
+  // The drift stays within 3.6x the item's own 26 cm width, which is what tools/sizes.mjs allows a
+  // model to overhang the box you collide with before you start driving through the thing.
+  B(.12,0,-.06,.38+((n>>>3)&3)*.03,6,.2+((n>>>5)&3)*.05,'#e2cfa4')    // the drift it has caught
+  B(.26,.6,-.06,.14,4.4,.1,'#cdb787')                                 // and the shadowed step off it
+  for(const t of [-3,0,3]){
+   const q=H(o,0xef+t), lean=((q%5)-2)*.02
+   B(lean,t,z(t),.13,.13,1.04+((q>>>5)&3)*.03,((q>>>9)&3)?post:BONE)
+  }
+  let si=0
+  for(let v=-2.72;v<=2.72;v+=.44){
+   const q=H(o,0xf7+(si++))
+   if((q&7)===0)continue                                              // one slat in eight is gone
+   B(((q>>>3)%5-2)*.014,v,z(v)+.08+((q>>>7)&3)*.015,.07,.19,.76+((q>>>11)&3)*.05,SLAT[q%3])
+  }
+  for(const h of [.34,.9])m.poly('#8d8575',0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+.05,0,-3,z(-3)+h+.05)
+  if(!o.snow)B(.2,-2+((n>>>7)%5)*1.1,-.02,.26,.34,.3+((n>>>11)&3)*.08,'#9aa05e')   // grass in the drift
   if(o.snow){
    m.poly(SNOWCAP,0,-3,z(-3)+.98,0,3,z(3)+.98,0,3,z(3)+1.05,0,-3,z(-3)+1.05)
-   for(const t of [-3,0,3])m.box(0,t,z(t)+1.04,.17,.17,.07,SNOWCAP)
+   for(const t of [-3,0,3])B(0,t,z(t)+1.14,.17,.17,.07,SNOWCAP)
   }
   return true
  }
@@ -486,16 +738,31 @@ export function vergeModel(m,o){
   // A road across a lava field is edged with a low steel guard rail, with a reflector on each post -
   // the one thing that is actually there on a road over cooled lava, and the only warning you get at
   // night. Metal, so it takes more than a fence post to flatten, but it still goes.
-  const post='#6b7380',rail='#9fa8b4',rise=o.rise||0
+  // It was SIX BOXES IN THREE COLOURS - three posts, three reflectors and a flat beam - and every rail
+  // over every lava field in the world was the same six.
+  // Parts: a bolted base plate and a post at each end and the middle, the yellow bolt cap on each, the
+  // beam with a bright line along its top edge, the lower rail under it that gives the silhouette
+  // something to read at speed, the orange reflector on each post, the basalt grit heaped at one foot,
+  // and the band where the rail has been heat-blued by what it stands over.
+  const post='#6b7380',rail='#9fa8b4',rise=o.rise||0,n=H(o,0x10b)
   const z=t=>rise*(t/6)
   for(const t of [-3,0,3]){
-   m.box(0,t,z(t),.12,.12,.92,post)
-   m.box(0,t,z(t)+.84,.15,.15,.11,'#ff8f3c')
+   const q=H(o,0x113+t), lean=((q%5)-2)*.013
+   B(0,t,z(t)-.05,.3,.32,.08,'#4e555f')                        // the base plate, bolted down
+   B(lean,t,z(t),.12,.12,.92+((q>>>5)&3)*.02,post)             // the post
+   B(lean,t,z(t)+.94+((q>>>5)&3)*.02,.16,.16,.05,'#ffd34d')    // its bolt cap
+   // The reflector stands OUT of the post's road face: at -.06 it was inside the 12 cm post and
+   // invisible, which is the "drawn and invisible" half of AUDIT.md's pair.
+   B(lean-.1,t,z(t)+.84,.06,.15,.11,'#ff8f3c')                 // the reflector facing the road
   }
   m.poly(rail,0,-3,z(-3)+.5,0,3,z(3)+.5,0,3,z(3)+.78,0,-3,z(-3)+.78)
+  m.poly('#dfe4ea',0,-3,z(-3)+.78,0,3,z(3)+.78,0,3,z(3)+.81,0,-3,z(-3)+.81)   // the bright top edge
+  m.poly(post,0,-3,z(-3)+.3,0,3,z(3)+.3,0,3,z(3)+.4,0,-3,z(-3)+.4)            // the lower rail
+  B(0,((n>>>3)&1)?2.4:-2.4,z(0)-.05,.34,1,.22+((n>>>5)&3)*.05,'#3a3338')      // basalt grit at a foot
+  B(-.02,-1.2+((n>>>7)%4)*.9,z(0)+.52,.06,1.1,.24,'#5a6a86')   // where the beam has been heat-blued
   if(o.snow){
-   m.poly(SNOWCAP,0,-3,z(-3)+.78,0,3,z(3)+.78,0,3,z(3)+.85,0,-3,z(-3)+.85)
-   for(const t of [-3,0,3])m.box(0,t,z(t)+.95,.16,.16,.07,SNOWCAP)
+   m.poly(SNOWCAP,0,-3,z(-3)+.81,0,3,z(3)+.81,0,3,z(3)+.88,0,-3,z(-3)+.88)
+   for(const t of [-3,0,3])B(0,t,z(t)+1.01,.17,.17,.06,SNOWCAP)
   }
   return true
  }
@@ -503,110 +770,311 @@ export function vergeModel(m,o){
   // One six-metre run of dry wall, laid as fourteen stones of three heights in two courses, each one a
   // little proud or shy of the line and shaded from one of three greys - which is the whole trick, since
   // a wall built of one box at one colour reads as a kerb. Follows the fall of the ground like the fence.
-  const rise=o.rise||0,z=t=>rise*(t/6)
+  // THIRTY BOXES AND FIVE COLOURS ALREADY, which is the standard met - and yet all 83 walls in the
+  // world were THE SAME WALL. Every stone's grey, height and offset came off `k`, its index in the
+  // run, so stone 7 of every wall in the game was the same grey at the same height proud of the same
+  // line. A wall built of thirty boxes repeated 83 times reads as generated exactly as hard as one
+  // built of three. So the only thing changed here is that `k` is now H(o, 101+k) - the stone's grey,
+  // height, thickness and how far it stands proud come off WHERE THE WALL IS - plus three parts a dry
+  // waller would name: a THROUGH STONE laid across the width to tie the two faces together, the GAP
+  // where a stone has come out with the stone itself lying in the grass at the foot, and the moss on
+  // the shaded side.
+  const rise=o.rise||0,z=t=>rise*(t/6),n=H(o,0x12d)
   const GREY=['#b4ae9d','#a9a392','#bdb7a6']
+  const hole=(n>>>3)%17                                        // which stone has come out, if any
   for(let k=0;k<14;k++){
-   const t=-3+k*(6/14)+.21,n=(k*7)%3,hi=.44+((k*5)%3)*.11
-   m.box(((k%2)?.055:-.055),t,z(t),.52,6/14*.94,hi,GREY[n])
+   const q=H(o,101+k)
+   const t=-3+k*(6/14)+.21, hi=.4+(q%4)*.09
+   if(k===hole)continue                                        // the gap where one has come out
+   B(((q>>>5)&1?.055:-.055)+((q>>>7)%3-1)*.015,t,z(t),.5+((q>>>9)&3)*.02,6/14*.94,hi,GREY[(q>>>11)%3])
   }
   for(let k=0;k<9;k++){
-   const t=-3+k*(6/9)+.33,n=(k*4)%3
-   m.box(((k%2)?-.05:.05),t,z(t)+.52,.46,6/9*.9,.3,GREY[n])
+   const q=H(o,151+k)
+   const t=-3+k*(6/9)+.33
+   B(((q>>>5)&1?-.05:.05),t,z(t)+.5+(q%3)*.02,.46,6/9*.9,.28+(q%3)*.03,GREY[(q>>>11)%3])
   }
-  // The capstones a dry wall is finished with, set on edge across the top.
-  for(let k=0;k<7;k++){const t=-3+k*(6/7)+.43
-   m.box(0,t,z(t)+.82,.56,6/7*.8,.12,(k%2)?'#c3bcab':'#b8b1a0')}
+  // A THROUGH STONE, laid right across the wall to tie its two faces together - the one stone in a dry
+  // wall that sticks out of both sides, and the reason the thing stands up at all.
+  {const q=H(o,0x139),t=-3+(q%5)*1.2+.6
+   B(0,t,z(t)+.5,.68,.42,.22,'#9e9887')}
+  // The capstones, set on edge across the top - one of them a little thicker, one knocked askew.
+  for(let k=0;k<7;k++){const q=H(o,181+k),t=-3+k*(6/7)+.43
+   B(((q>>>3)%3-1)*.02,t,z(t)+.82,.54+((q>>>5)&3)*.02,6/7*.8,.1+((q>>>7)&3)*.015,(q&1)?'#c3bcab':'#b8b1a0')}
+  B(((n>>>7)&1?.3:-.3),-2.2+((n>>>9)%4)*1.4,-.04,.34,.44,.18,GREY[(n>>>11)%3])   // the fallen stone
+  B(((n>>>13)&1?.27:-.27),-1.6+((n>>>15)%4)*1.1,z(0)+.18,.06,.7,.3,'#5f7a46')    // moss on the shaded side
   if(o.snow)for(let k=0;k<7;k++){const t=-3+k*(6/7)+.43
-   m.box(0,t,z(t)+.94,.6,6/7*.82,.07,SNOWCAP)}
+   B(0,t,z(t)+.94,.6,6/7*.82,.07,SNOWCAP)}
   return true
  }
  if(o.type==='willowrow'){
   // Two pollarded willows in a six-metre run: a short fat trunk, the knuckle where it has been cut back
   // to the same place for fifty years, and a crown of thin shoots out of the knuckle. Pollarding is why
   // they look like that, and why two of them beside a road is unmistakably the Low Countries.
+  // It was TWENTY BOXES IN THREE COLOURS, and `((k*3)%3)` - which is ZERO for every k - meant all
+  // seven shoots on every willow in the polder were exactly the same length. 59 runs of identical
+  // trees down a canal road.
+  // Parts per tree: the earth of the ditch bank it stands on, the trunk in two tones of bark, the
+  // knuckle, the pale scar where the last crop of poles was cut off it, seven shoots of five lengths
+  // in two greens, the crown, and the moss up the shaded side of the trunk.
   const rise=o.rise||0,z=t=>rise*(t/6)
-  const BARK='#6f6350',KNUCK='#5e5342',SHOOT='#8fa84e'
+  const BARK=['#6f6350','#776a55'],KNUCK='#5e5342',SHOOT=['#8fa84e','#7d9a45'],SCAR='#a99a7c'
   for(const t of [-1.5,1.5]){
-   const b0=z(t)
-   m.box(0,t,b0,.44,.44,1.26,BARK)
-   m.box(0,t,b0+1.26,.62,.62,.34,KNUCK)
-   // the shoots, fanned out of the knuckle - thin, so the crown reads as twigs and not as a hedge
+   const q=H(o,0x14b+(t>0?1:0)), b0=z(t)
+   const lean=((q%5)-2)*.02, trunk=1.16+((q>>>5)&3)*.07
+   B(0,t,b0-.1,.72,.76,.16,'#6b5f44')                          // the ditch bank it stands on
+   B(0,t,b0,.44,.44,trunk*.6,BARK[(q>>>7)&1])                  // the trunk
+   B(lean,t,b0+trunk*.6,.4,.4,trunk*.4,BARK[(q>>>9)&1])        // and its upper half, a touch off true
+   B(lean,t,b0+trunk,.62,.62,.34,KNUCK)                        // the knuckle it is cut back to
+   B(lean+.3,t,b0+trunk+.1,.06,.3,.16,SCAR)                    // the scar where the last poles came off
    for(let k=0;k<7;k++){
-    const a=k*.9,dx=Math.cos(a)*.22,dy=Math.sin(a)*.22
-    m.box(dx,t+dy,b0+1.6,.1,.1,.62+((k*3)%3)*.14,SHOOT)
+    const r=H(o,0x157+k+(t>0?9:0))
+    const a=k*.9+((r>>>3)%5)*.06, dx=Math.cos(a)*.22, dy=Math.sin(a)*.22
+    B(lean+dx,t+dy,b0+trunk+.34,.1,.1,.5+((r>>>7)%5)*.13,SHOOT[(r>>>11)&1])
    }
-   m.box(0,t,b0+2.18,.78,.78,.24,SHOOT)
+   B(lean,t,b0+trunk+.92,.78,.78,.24,SHOOT[(q>>>11)&1])        // the crown over them
+   B(-.25,t,b0+.1,.05,.3,trunk*.5,'#5f7a46')                   // moss up the shaded side
   }
-  if(o.snow)for(const t of [-1.5,1.5])m.box(0,t,z(t)+1.6,.66,.66,.07,SNOWCAP)
+  if(o.snow)for(const t of [-1.5,1.5])B(0,t,z(t)+1.6,.66,.66,.07,SNOWCAP)
   return true
  }
  if(o.type==='fieldfence'){
-  // one six-metre section: posts at each end and the middle, two rails, following the fall of the
-  // ground across it. The gate section gets taller posts and a third bar.
-  const wood='#7d6248',rail='#8f7357',rise=o.rise||0,gate=o.style===1
-  const z=t=>rise*(t/6)
-  for(const t of [-3,0,3]){
-   if(gate&&!t)continue
-   m.box(0,t,z(t),gate&&Math.abs(t)===3?.26:.15,gate&&Math.abs(t)===3?.26:.15,gate?1.52:1.26,gate&&Math.abs(t)===3?'#6b5238':wood)
+  // THE FIELD BOUNDARY - 427 sections in 2,401 chunks of seed 413, the longest line in the
+  // countryside, and the thing the eye follows out of the windscreen for whole minutes at a time. It
+  // was THREE BOXES IN ONE TIMBER: three identical posts and two flat rails, repeated without a
+  // single difference for as far as the road ran.
+  //
+  // WHY THE HORIZONTALS ARE POLYGONS AND THE REST ARE BOXES. A box in this engine is axis aligned and
+  // cannot tilt, and a fence has to follow the fall of the ground across its six metres (`rise`) or it
+  // floats at one end and is buried at the other. So the strands and the top rail are sloping quads -
+  // which are a sixth of a box each in triangles - and every part that stands UP is a real box.
+  //
+  // THE BOX BUDGET. Twelve a section, 5,100 over the sweep. models-barriers.js spent six on each of
+  // 3,493 parapets and twenty-six on each of 130 railings; a fence at 427 can carry twelve, and the
+  // half of them that are droppers are what let a stock fence read as wire rather than as a plank.
+  //
+  // Parts: the soil mounded round the end post, the post - one section in six is a STRAINING post,
+  // thicker and braced back on the diagonal - the frost-split head of it in two halves, the galvanised
+  // staple the top wire is nailed through, the mid post and its sawn cap, four droppers holding the
+  // strands apart, three wire strands with a sag between the posts, the top rail, a tuft of grass the
+  // mower missed and - on one fence in five - the tuft of wool a sheep left on the top wire.
+  const rise=o.rise||0, z=t=>rise*(t/6), gate=o.style===1, n=H(o,0x3f)
+  const WOOD=['#7d6248','#8a6b4c','#6e563f'], PALE='#9c8362', STEEL='#9aa3ae'
+  const soil=((n>>>21)&1)?'#6e5f45':'#7a6a4e', rail=((n>>>23)&1)?'#8f7357':'#a8906e'
+  const post=WOOD[n%3]
+  if(gate){
+   // THE FIVE-BAR GATE, one chunk in seven, and the way into somebody's field. It was TWO boxes - a
+   // heavy post at each end and nothing hung between them, which is a gateway, not a gate.
+   // Parts: the two hanging posts with their sawn caps and the soil rammed round them, the hanging
+   // stile and the shutting stile, three bars and the diagonal brace that stops a gate dropping, two
+   // hinge straps, the latch, and the chain looped over the shutting post.
+   const sag=((n>>>3)%4)*.02                                  // a gate that has been hung a while drops
+   for(const d of [-1,1]){
+    B(0,d*3,z(d*3)-.12,.46,.5,.16,soil)                       // the soil rammed round the post
+    B(0,d*3,z(d*3),.26,.26,1.52,'#6b5238')                    // the heavy post
+    B(0,d*3,z(d*3)+1.52,.31,.31,.08,PALE)                     // its sawn cap
+   }
+   B(0,-2.7,z(-2.7)+.3,.11,.12,1.1,'#8a6b4c')                 // the hanging stile
+   B(0,2.6,z(2.6)+.3-sag,.11,.12,1.08,'#8a6b4c')              // the shutting stile
+   for(const h of [.42,.88,1.34])
+    m.poly(rail,0,-2.7,z(-2.7)+h,0,2.6,z(2.6)+h-sag,0,2.6,z(2.6)+h-sag+.09,0,-2.7,z(-2.7)+h+.09)
+   m.poly(rail,0,-2.7,z(-2.7)+.42,0,2.6,z(2.6)+1.34-sag,0,2.6,z(2.6)+1.26-sag,0,-2.7,z(-2.7)+.34)  // the brace
+   for(const h of [.5,1.22])B(0,-2.86,z(-2.86)+h,.06,.44,.1,'#6e7883')     // the hinge straps
+   B(0,2.76,z(2.76)+.92,.07,.3,.13,STEEL)                     // the latch
+   B(.08,2.9,z(2.9)+1.1,.06,.14,.3,'#c9ced6')                 // the chain looped over the post
+   if(o.snow){
+    m.poly(SNOWCAP,0,-2.7,z(-2.7)+1.43,0,2.6,z(2.6)+1.43-sag,0,2.6,z(2.6)+1.43-sag+.07,0,-2.7,z(-2.7)+1.5)
+    for(const d of [-1,1])B(0,d*3,z(d*3)+1.6,.32,.32,.07,SNOWCAP)
+   }
+   return true
   }
-  for(const h of gate?[.42,.88,1.34]:[.55,1.06])
-   m.poly(gate?'#a8906e':rail,0,-3,z(-3)+h,0,3,z(3)+h,0,3,z(3)+h+(gate?.09:.11),0,-3,z(-3)+h+(gate?.09:.11))
-  // a line of snow along the top rail, and a cap on each post
+  const strain=((n>>>5)%6)===0                                // one section in six strains the wire
+  const pw=strain?.21:.14
+  const lean=(((n>>>7)%5)-2)*.022
+  const top=1.26+((n>>>9)%4)*.035                             // no two posts the same height
+  const mid=1.18+((n>>>11)%4)*.04
+  B(0,-3,z(-3)-.11,pw+.24,.36,.15,soil)                       // the soil mounded round the end post
+  B(0,-3,z(-3),pw,pw,top,post)                                // the post itself
+  // its head, split in two by fifty winters of frost - pale where the sapwood is open to the weather
+  B(-.036+lean,-3,z(-3)+top,pw*.44,pw,.18+((n>>>13)%3)*.03,PALE)
+  B(.036+lean*1.5,-3,z(-3)+top,pw*.44,pw,.13+((n>>>15)%3)*.03,PALE)
+  B(-.075,-3,z(-3)+top*.63,.05,.07,.1,STEEL)                  // the staple the top wire is nailed through
+  // The diagonal brace. A strainer braces back ALONG the fence line into the last span, not out
+  // across the verge - which is what a real one does, and also what keeps the model inside the box the
+  // car collides with (tools/sizes.mjs allows 3.6x the item's 34 cm width).
+  if(strain)
+   m.poly('#6e563f',.05,-2.94,z(-2.94)+top*.76,.05,-1.65,z(-1.65),.05,-1.5,z(-1.5),.05,-2.94,z(-2.94)+top*.68)
+  B(lean*.6,0,z(0),.12,.12,mid,post)                          // the mid post, leaning its own way
+  B(lean*.6,0,z(0)+mid,.15,.15,.055,PALE)                     // its sawn cap
+  for(const k of [-2,-1,1,2]){                                // the droppers, keeping the strands apart
+   const q=(n>>>(17+k+2))&3
+   B(lean*.3,k*1.02,z(k*1.02)+.3+q*.02,.05,.05,top-.42,'#5e4a35')
+  }
+  for(const h of [.42+((n>>>25)%3)*.02,.78,top-.1]){           // the strands, sagging between the posts
+   const d0=z(-3)+h, d1=z(3)+h, dm=(d0+d1)/2-.055
+   m.poly(STEEL,0,-3,d0,0,0,dm,0,0,dm+.04,0,-3,d0+.04)
+   m.poly(STEEL,0,0,dm,0,3,d1,0,3,d1+.04,0,0,dm+.04)
+  }
+  m.poly(rail,0,-3,z(-3)+top-.06,0,3,z(3)+top-.06,0,3,z(3)+top+.05,0,-3,z(-3)+top+.05)   // the top rail
+  B(.1,-2.1+((n>>>27)%4)*1.4,-.04,.2,.3,.2+((n>>>29)%3)*.07,'#6f8a46')   // a tuft the mower missed
+  // The tuft of wool a sheep left on the top wire, on one fence in five - and not under snow, which is
+  // both true and what keeps a snowy section at nine colours rather than ten.
+  if(!o.snow&&((n>>>19)%5)===0)B(-.06,1.2,z(1.2)+top*.62,.1,.17,.12,'#efeade')
   if(o.snow){
-   const top=gate?1.43:1.17
-   m.poly(SNOWCAP,0,-3,z(-3)+top,0,3,z(3)+top,0,3,z(3)+top+.07,0,-3,z(-3)+top+.07)
-   for(const t of [-3,0,3]){if(gate&&!t)continue;m.box(0,t,z(t)+(gate?1.52:1.26),.19,.19,.07,SNOWCAP)}
+   m.poly(SNOWCAP,0,-3,z(-3)+top+.05,0,3,z(3)+top+.05,0,3,z(3)+top+.12,0,-3,z(-3)+top+.12)
+   B(0,-3,z(-3)+top+.19,.22,.22,.07,SNOWCAP)
+   B(lean*.6,0,z(0)+mid+.055,.18,.18,.07,SNOWCAP)
   }
   return true
  }
  if(o.type==='vista'){
-  // a low drystone wall along the lip, and a bench set back from it facing out
-  for(let k=0;k<7;k++){const t=-4.2+k*1.4
-   m.box(.7,t,0,1.1,1.36,.78+(k%3)*.09,k%2?'#8d8779':'#9b9487')}
-  m.box(.7,0,.87,1.24,9.3,.16,'#a9a295')
-  for(const d of [-1,1]){m.box(.7,d*4.7,0,1.2,1.2,1.15,'#948d80');m.box(.7,d*4.7,1.15,1.3,1.3,.18,'#b3ab9d')}
-  for(const d of [-1,1])m.box(-1.1,d*1.05,0,.16,.16,.45,'#6d5340')
-  m.box(-1.1,0,.45,1.26,2.5,.13,'#8a6a4e')
-  m.box(-1.55,0,.58,.16,2.5,.46,'#8a6a4e')
+  // THE LAY-BY somebody built because the land falls away here - 14 of them in the world, which is few
+  // enough to buy twenty-eight boxes. It was SIXTEEN: a wall of seven stones, a coping, two piers and
+  // a plank bench.
+  // Parts: the wall along the lip, laid as seven stones whose grey, height and set-back come off where
+  // the lay-by IS rather than off the stone's number in the run; the coping over them; a pier at each
+  // end with its cap; the bench - two legs, a seat of three separate planks and a back, with the worn
+  // patch in the middle of the seat where everybody sits; the cast plaque on the wall naming what you
+  // are looking at; and the moss down the shaded side of one pier.
+  const GREY=['#8d8779','#9b9487','#948d80'], n=H(o,0x203)
+  for(let k=0;k<7;k++){const q=H(o,211+k),t=-4.2+k*1.4
+   B(.7+((q>>>3)%3-1)*.03,t,0,1.1,1.36,.74+(q%4)*.07,GREY[(q>>>7)%3])}
+  B(.7,0,.87,1.24,9.3,.16,'#a9a295')                        // the coping over them
+  for(const d of [-1,1]){B(.7,d*4.7,0,1.2,1.2,1.15,GREY[2]);B(.7,d*4.7,1.15,1.3,1.3,.18,'#b3ab9d')}
+  B(.14,((n>>>3)&1)?4.7:-4.7,.1,.1,1.1,.9,'#5f7a46')        // moss down the shaded side of a pier
+  B(.07,-1.2+((n>>>5)%3)*1.2,.4,.07,.5,.34,'#6d5340')       // the cast plaque naming the view
+  for(const d of [-1,1])B(-1.1,d*1.05,0,.16,.16,.45,'#6d5340')         // the bench legs
+  for(const k of [-1,0,1])                                  // the seat, three planks with gaps
+   B(-1.1+k*.42,0,.45,.38,2.5,.11+((n>>>(9+k+1))&1)*.02,'#8a6a4e')
+  B(-1.1,((n>>>13)%3-1)*.5,.56,1.1,.8,.03,'#9c7a56')        // worn pale where everybody sits
+  B(-1.55,0,.58,.16,2.5,.46,'#8a6a4e')                      // the back
   return true
  }
  if(o.type==='zonesign'){
   // The board faces the driver, so it is wide across x and thin along y - the way city/models.js draws
   // a street sign's blade. Built the other way round first, which left the lettering on a 30 cm edge
   // nobody can see: a sign the width of the road with nothing on it.
-  const white='#f4f7fb'
-  for(const d of [-1,1])m.box(d*2.3,0,0,.2,.2,2.7,'#4b5361')
-  if(o.snow)m.box(0,0,4.05,5.3,.3,.08,SNOWCAP)
-  m.box(0,0,2.55,5.4,.26,1.5,'#1b6b53')
-  m.box(0,0,2.63,5.08,.32,1.3,'#2a8566')
+  // 83 of them in the world, naming the country ahead and the country behind, and it was FOUR BOXES:
+  // two legs, a green board and a slightly greener board on it.
+  // Parts: a concrete footing and the mud splashed up each leg, two legs with bolt caps, the board,
+  // the lighter inner panel with a white border round it, two fixing bolts, the county crest plate at
+  // the top, and the strip of white reflective tape low on each leg that is the only thing you see of
+  // a sign like this at night.
+  const white='#f4f7fb', frame='#4b5361', n=H(o,0x1f3)
+  const lean=(((n>>>3)%5)-2)*.012
+  for(const d of [-1,1]){
+   B(d*2.3,0,-.12,.5,.52,.18,'#9a948a')                     // the concrete footing
+   B(d*2.3+lean*d,0,0,.2,.2,2.7,frame)                      // the leg
+   B(d*2.3,0,0,.22,.22,.26+((n>>>(7+d))&3)*.05,'#6e5f45')   // mud splashed up it
+   B(d*2.3,-.11,.9,.16,.04,.22,white)                       // the reflective tape
+   B(d*2.3+lean*d,0,2.7,.25,.25,.08,'#6e7883')              // its bolt cap
+  }
+  if(o.snow)B(0,0,4.05,5.3,.3,.08,SNOWCAP)
+  B(lean,0,2.55,5.4,.26,1.5,'#1b6b53')                      // the board
+  B(lean,0,2.6,5.16,.3,1.4,white)                           // the white border round the panel
+  B(lean,0,2.63,5.08,.32,1.3,'#2a8566')                     // and the panel itself
+  for(const d of [-1,1])B(lean+d*2.3,-.14,2.9,.12,.04,.12,'#6e7883')   // the fixing bolts
+  B(lean,-.15,4.05,.6,.06,.34,'#d8ae4e')                    // the county crest plate on top
   m.text(o.txt[0],0,-.19,3.3,.6,white,4.7)
   m.pose(Math.PI);m.text(o.txt[1],0,-.19,3.3,.6,white,4.7);m.pose(0)
   return true
  }
- if(o.type!=='linepole'&&o.type!=='markerpost')return false
- const B=m.box.bind(m),pole='#6b4a32',dark='#4e3523',steel='#9aa3ae'
- if(o.snow&&o.type==='linepole')B(0,0,7.24,.16,2.6,.09,SNOWCAP)
+ const pole='#6b4a32',dark='#4e3523',steel='#9aa3ae'
+ // THE SNOW POLE WAS NOT BEING DRAWN AT ALL, and nothing said so. This branch used to sit BELOW a
+ // `if(o.type!=='linepole'&&o.type!=='markerpost')return false` guard, so vergeModel() answered no to
+ // every snow pole in the world and the chain fell through to the generic `else` at the end of
+ // models.js prop() - which paints an unclaimed item as a plain box in '#c48744' with two stripes.
+ // Every snow pole in the game was a brown-orange post. Nothing threw, nothing warned, tools/verge.mjs
+ // was green because it checks the ITEM (its height, its zone, its snow flag) and never the model, and
+ // a screenshot of a wrong post looks exactly like a screenshot of a right one unless you know what it
+ // should be. The branch is now ABOVE the guard, and the type it claims is its own.
+ // (AUDIT.md, "When you cannot see the thing you just added" - this was the first case, not drawn at
+ // all, and the thing that found it was counting the boxes a built model actually emits.)
  if(o.type==='snowpole'){
-  // Tall enough to stand clear of a ploughed bank, banded so it reads against white rather than
-  // disappearing into it, with an orange reflector near the top. Eight bands rather than a stripe
-  // because a stripe on a 14 cm pole is a smudge at any distance you would actually see it from.
-  for(let k=0;k<8;k++)B(0,0,k*.28,.14,.14,.28,k%2?'#d94f3a':'#f3f1ea')
-  B(0,0,2.1,.18,.18,.16,'#ff8a3c')
-  if(o.snow)B(0,0,2.28,.2,.2,.07,SNOWCAP)
+  // THE SNOW POLE - the 2.35 m banded pole that marks the verge where a plough has buried it. Tall
+  // enough to stand clear of a ploughed bank, banded so it reads against white rather than
+  // disappearing into it. Parts: the driven foot and the grit rammed round it, seven to nine bands
+  // (never the same number twice running, and never starting on the same colour), the steel ferrule
+  // that stops the head splitting, a black collar, the orange reflector near the top and the painted
+  // tip above it.
+  const n=H(o,0x5c)
+  const bands=7+((n>>>3)&1)*2, bz=(o.h-.3)/bands, first=(n>>>5)&1
+  const lean=(((n>>>7)%5)-2)*.01
+  B(0,0,-.06,.34,.34,.1,((n>>>9)&1)?'#9a9382':'#8d8775')            // the grit rammed round the foot
+  B(0,0,0,.17,.17,.16,'#4a4e55')                                    // the driven steel foot
+  for(let k=0;k<bands;k++)
+   B(lean*k/bands,0,.16+k*bz,.14,.14,bz+.01,(k+first)%2?'#d94f3a':'#f3f1ea')
+  B(lean,0,o.h-.14,.17,.17,.05,steel)                               // the ferrule round the head
+  B(lean,0,o.h-.32,.16,.16,.07,'#2f3138')                           // the collar under the reflector
+  B(lean,0,o.h-.25,.19,.19,.14,'#ff8a3c')                           // the reflector
+  B(lean,0,o.h-.09,.13,.13,.1,'#ffe14d')                            // the painted tip
+  if(o.snow){
+   B(lean,0,o.h,.16,.16,.07,SNOWCAP)
+   B(0,0,-.06,.46,.46,.22+((n>>>11)&3)*.05,SNOWCAP)                 // the bank ploughed up against it
+  }
   return true
  }
  if(o.type==='markerpost'){
-  B(0,0,0,.14,.14,1.05,'#eceadf')
-  B(0,0,.78,.17,.17,.2,o.style?'#d94f3a':'#f2f2ef')
+  // THE ROADSIDE DELINEATOR - 808 of them in 2,401 chunks of seed 413, five to every country road,
+  // and the most numerous thing this file puts down. It was TWO boxes in two near-identical whites: a
+  // white stick with a slightly whiter stick on top, and eight hundred of them identical to the
+  // centimetre down every road in the world. That is the repetition problem in its purest form.
+  //
+  // THE BOX BUDGET, and it is the same arithmetic models-barriers.js did for the parapet. That file
+  // gave 3,493 concrete parapets SIX boxes and 130 graveyard railings TWENTY-SIX, on the grounds that
+  // a flat wall at speed shows nothing a driver sees. A marker post sits between the two at 808 - but
+  // unlike a parapet it is the thing the car passes WITHIN A METRE of, at eye level, five times a
+  // chunk, so it gets eight: 6,464 boxes over the sweep, against the parapets' 20,958. What fixes a
+  // thousand identical posts is not the eighth box, it is that no two of them are the same eight.
+  //
+  // Parts: the grit it is driven into, the post leaning a degree off true, the mud traffic has thrown
+  // up its foot, the black collar, the reflector on the road face and the one on the back, the cap -
+  // greyed off on one post in four and chipped on another - and the grass grown up against it.
+  const n=H(o,0x6d)
+  const lean=(((n>>>3)%5)-2)*.013
+  const body=((n>>>7)&3)?'#eceadf':'#dad5c6'                        // one post in four has greyed off
+  const top=o.h-.05-((n>>>11)&3)*.025
+  B(0,0,-.07,.28+((n>>>13)&3)*.03,.3,.11,((n>>>17)&1)?'#9a9382':'#8d8775')  // the grit round its foot
+  B(0,0,-.02,.14,.14,top,body)                                      // the post
+  B(lean,lean,-.02,.145,.145,.16+((n>>>19)&3)*.035,'#86764f')       // mud thrown up the foot
+  B(lean,lean,top*.72,.16,.16,.09,'#2f3138')                        // the black collar
+  B(lean,-.085,top*.72+.09,.12,.03,.21,o.style?'#d94f3a':'#f7f3e4') // the reflector, road face
+  B(lean,.085,top*.72+.09,.12,.03,.21,o.style?'#f7f3e4':'#d94f3a')  // and the one facing back
+  B(lean*1.7,lean*1.7,top,.17,.17,.055,((n>>>23)&3)?'#c9c5b6':'#a79e8c')   // the cap
+  B(.09,-.07,-.05,.19,.23,.16+((n>>>27)&3)*.05,'#6f8a46')           // grass grown up against it
+  if(o.snow)B(lean*1.7,lean*1.7,top+.055,.19,.19,.06,SNOWCAP)
   return true
  }
- // a wooden pole, its crossarm turned across the road, and the wire sagging away to the next one
- B(0,0,0,.26,.26,8.4,pole)
- B(0,0,7.1,.1,2.5,.14,dark)
+ if(o.type!=='linepole')return false
+ if(o.snow)B(0,0,7.24,.16,2.6,.09,SNOWCAP)
+ // THE POWER POLE - 316 of them, two to a country road, and the thing that gives the road its spine
+ // and its sense of speed. It was FOUR boxes: one 8.4 m stick, a crossarm and two insulators, every
+ // pole in the world the same stick.
+ // Parts: the earth mounded round the foot, the creosoted lower third (which is why the bottom of a
+ // real pole is almost black), the splice collar, the shaft above it, the crossarm with a timber brace
+ // under each end, four insulators on their steel pins, the pole's number plate at eye height, two
+ // step bolts, and - where the line steps down to a farm - the transformer can and its second arm.
+ const n=H(o,0x77)
+ const lean=(((n>>>3)%5)-2)*.02, tar=2.1+((n>>>5)%4)*.18, splice=5.2+((n>>>7)%4)*.22
+ B(0,0,-.1,.72,.72,.14,((n>>>9)&1)?'#7a6a4e':'#6e5f45')          // the earth mounded round the foot
+ B(0,0,0,.3,.3,tar,'#3f2d1f')                                    // the creosoted butt
+ B(0,0,tar,.28,.28,splice-tar,pole)                              // the shaft
+ B(lean*.4,lean*.4,splice,.3,.3,.08,steel)                       // the splice collar
+ B(lean,lean,splice+.08,.24,.24,8.4-splice-.08,pole)             // and the top section, narrower
+ B(lean,lean,7.1,.1,2.5,.14,dark)                                // the crossarm, turned across the road
  for(const d of [-1,1]){
-  B(0,d*.92,7.3,.13,.13,.3,steel)
-  if(o.style)B(0,d*.42,6.2,.5,.12,.5,'#3d4654')
+  m.poly(dark,lean,d*.3,6.68,lean,d*1.05,7.1,lean,d*1.05,7.16,lean,d*.3,6.74)   // its timber brace
+  B(lean,d*.92,7.24,.13,.13,.3,steel)                            // the insulator pin
+  B(lean,d*.92,7.44,.17,.17,.12,'#d8d2c4')                       // the porcelain insulator on it
+  if(o.style){                                                   // the step down to a farm
+   B(lean,d*.42,6.2,.5,.12,.5,'#3d4654')                         // the transformer can
+   B(lean,d*.42,6.7,.14,.14,.1,steel)                            // its bushing
+  }
  }
+ B(.16,0,1.52+((n>>>11)%5)*.12,.05,.3,.22,'#d8d2c4')             // the pole's number plate, at eye height
+ for(const k of [0,1])B(-.16,0,.95+k*.52,.07,.16,.05,steel)      // the step bolts
+ // Nettles at the foot of one pole in four - and only where there is no snow, which is both true of
+ // nettles and what keeps a snowy transformer pole at nine colours rather than eleven.
+ if(!o.snow&&((n>>>13)&3)===0)B(.1,.1,0,.34,.34,.5+((n>>>17)%4)*.14,'#6f8a46')
  // Half a span each way. Sag is a fraction of the span, so the wire hangs the same whatever the poles
  // are standing on, and the half stops at the midpoint with the dip a full span would have there.
  const half=(dx,dy,dz)=>{

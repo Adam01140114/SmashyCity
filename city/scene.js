@@ -316,11 +316,15 @@ export class City{
    const [hx,hy]=this.map(o.x,o.y,8)
    c.save()
    if(Math.hypot(hx-px,hy-py)<s*6.1)c.globalAlpha=.25
+   // THE THIRD COPY OF THE SAME HELICOPTER, and the one that had quietly drifted. This was eight
+   // hand-written boxes of a 2.36 x 3.75 shell - the pursuit chopper as it looked before the
+   // aircraft were renovated - so the flat view and the 3D view were drawing two different
+   // machines. models.js heli() is the one implementation (city/third.js:1461 reaches it the same
+   // way, by calling the method directly with p:{} because that call has no class for the chain to
+   // match on). Give it the same shape of item and it draws the same helicopter here.
    local(o.x,o.y,7+.31*sin(t*3));m.pose(Math.atan2(p.x-o.x,p.y-o.y))
-   m.box(0,-2.9,.56,.384,4,.46,'#3a495c');m.box(0,-4.54,.47,.245,.893,1.23,'#fe6045')
-   m.box(0,0,.21,2.36,3.75,1.49,'#26354d');m.box(0,.93,.74,2.45,2.74,.84,'#588ba2')
-   m.box(0,0,1.67,1.89,2.9,.36,white);m.box(0,0,2,.24,.23,.59,'#232440')
-   m.pose(t*19);m.box(0,0,2.59,9.78,.288,.054,'#33304a');m.box(0,0,2.6,.274,9.78,.053,'#343049');c.restore()
+   m.heli({a:0,pitch:0,lean:0,hp:100,who:'police',paint:'#26354d',p:{},rotor:t*19,z:1,v:1,id:1},t)
+   c.restore()
   }
   const T=view.nav?.target
   if(T&&visible(T.x,T.y,4,30)){

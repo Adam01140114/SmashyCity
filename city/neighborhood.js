@@ -1,6 +1,9 @@
 import {openAt} from './shops.js'
 import {respond} from './rhythm.js'
 import {mix} from './region.js'
+import {logical,project} from './alignment.js'
+import {lanes,MEDIAN} from './motorists.js'
+import {median} from './network.js'
 
 // Services follow the actual building. A demolished pump or storefront closes.
 export function counter(o){
@@ -56,11 +59,33 @@ export function incidentStep(g){
  l.next=g.t+2
  // Use the incoming lane so the player has room to react. Never place
  // an incident in the tutorial block, an intersection or on a ramp.
+ //
+ // IN A LANE, AND IN THE ROAD'S OWN FRAME. This stood at a flat 3.7 m from the middle of the
+ // undisplaced 48 m chunk grid, used straight as a world position - and the grid is not the road.
+ // alignment.js displaces every street away from it, so the casualty landed anywhere from 1.0 m to
+ // 4.3 m off the real centre line depending on where along the street it fell: in a lane 22% of the
+ // time and across the line between the two incoming lanes 74%, over 1009 road chunks in all eight
+ // street zones. 1.0 m is the INNER lane, the through lane, and the kerb lane beside it is where the
+ // cars are parked - so there was nowhere to go, the queue behind it never cleared, and that side of
+ // the street stood still. On the Orchards rail in tools/curb.mjs the longest stretch with nothing
+ // passing was the whole 11 s sample window; with the incident suppressed and nothing else changed,
+ // 6.0 s. Putting the kerb lane's own number into the grid-frame expression does NOT fix it - still
+ // 11 s - so it is the frame that matters, not only the offset.
+ //
+ // So it stands in the KERB lane, which is where a car with its hazards on belongs, and the inner lane
+ // stays open for the traffic to flow past. The lane comes from the same table the paint does
+ // (roads.js laneOffsets by way of motorists.js lanes), so a road with a planted divider puts it where
+ // THAT road's kerb lane is, and the position goes out through project() like every other road
+ // position in the game. It is placed exactly as often as before: 13 incidents over 480 s of driving
+ // on eight streets, either way.
  const vertical=Math.abs(Math.cos(p.a))>=Math.abs(Math.sin(p.a))
  const sign=Math.sign(vertical?Math.cos(p.a):Math.sin(p.a))||1
- const lane=Math.round((vertical?p.x:p.y)/48)*48+(vertical?-1:1)*sign*3.7
- const mid=Math.floor(((vertical?p.y:p.x)+sign*103)/48)*48+24
- const x=vertical?lane:mid,y=vertical?mid:lane
+ const seed=g.world.seed,[pu,pv]=logical(seed,p.x,p.y)
+ const centre=Math.round((vertical?pu:pv)/48)*48
+ const mid=Math.floor(((vertical?pv:pu)+sign*103)/48)*48+24
+ const med=median(seed,vertical?centre/48:Math.floor(mid/48),vertical?Math.floor(mid/48):centre/48,vertical)?MEDIAN:0
+ const lane=centre+(vertical?-1:1)*sign*lanes(med)[1]
+ const [x,y]=project(seed,vertical?lane:mid,vertical?mid:lane)
  const b=g.world.at(x,y)
  if(!b||b.hw||b.hw2||b.lake||b.mtn||b.bw||Math.hypot(x,y)<75||g.world.surface(x,y)!=='road')return
  const kind=(mix(g.seed,3,13)%3+l.serial)%3,angle=Math.atan2(vertical?0:-sign,vertical?-sign:0)
@@ -69,7 +94,9 @@ export function incidentStep(g){
  a.parked=true
  let van
  if(kind===1){
-  van=g.traffic.add('van',x-Math.sin(angle)*10,y-Math.cos(angle)*10,angle,0,'#f4f7ff',true)
+  // the response van ten metres along the same lane, in the road's frame like the casualty
+  const [vx,vy]=project(seed,vertical?lane:mid+sign*10,vertical?mid+sign*10:lane)
+  van=g.traffic.add('van',vx,vy,angle,0,'#f4f7ff',true)
   if(van)van.parked=true
   else{g.cars.splice(g.cars.indexOf(a),1);return}
   respond(g,a);a.hp=54;a.dent='LF';a.glass=.5

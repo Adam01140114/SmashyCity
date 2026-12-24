@@ -27,7 +27,19 @@ for(let seed=1;seed<=100;seed++){
  assert(len>1150&&len<1500,'seed '+seed+': the road is '+len.toFixed(0)+' m')
  for(const r of P.roads){
   if(r.deck)continue
-  for(let k=0;k<r.pts.length;k+=2){
+  // No road may run close enough to ITSELF to fight over its own ground. bwHeight benches a road level for 5.7 m
+  // either side and blends back over another 5.5, so two stretches of one road nearer than 11.2 m share those cells
+  // and the ground can only be cut to one of them - which buries the other one's tarmac. (The market bypass was laid
+  // out from a mix of XT and X1 offsets that crossed over, so it doubled back and ran within 0.3 m of itself, two
+  // laps at different heights; the tightest thing here that is MEANT to double back, the hairpins, keeps 18 m.)
+  for(let a=0;a<r.pts.length;a+=2)for(let b=a+2;b<r.pts.length;b+=2){
+   if(r.L[b]-r.L[a]<24)continue
+   const d=hypot(r.pts[a][0]-r.pts[b][0],r.pts[a][1]-r.pts[b][1])
+   assert(d>11.2,`seed ${seed}: the ${r.name} road doubles back to ${d.toFixed(1)} m of itself at ${P.world(r.pts[a][0]).toFixed(0)},${r.pts[a][1].toFixed(0)}`)
+  }
+  // (every point of it, not every other: half the road went unmeasured, and the bypass's worst points were in the
+  //  half nobody looked at on 10 of the first 100 seeds)
+  for(let k=0;k<r.pts.length;k++){
    const [dx,y,h]=r.pts[k],x=P.world(dx),G=ground(seed,x,y),s=W.surface(x,y)
    // (where two roads meet the ground's between their heights: a little more room there)
    const joint=P.roads.some(q=>q!==r&&!q.deck&&q.pts.some(p=>hypot(p[0]-dx,p[1]-y)<12))

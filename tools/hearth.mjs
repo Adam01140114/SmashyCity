@@ -5,6 +5,7 @@
 // every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {readFileSync,readdirSync} from 'node:fs'
 import {World,B} from '../city/world.js'
 
 // 319 log cabins in the snow village, every one modelled with a stone chimney - models.js draws it -
@@ -46,6 +47,19 @@ const CABIN_ZONES=new Set([
 for(const z of zones)assert(CABIN_ZONES.has(z),'cabins have turned up in "'+z+'", which places none on '
  +'purpose - either something is scattering them or a new zone needs adding to this list with its reason')
 // And the model still draws the chimney the smoke is meant to come out of.
-const models=await readFile(new URL('../city/models.js',import.meta.url),'utf8')
-assert(/a log cabin: log walls[^\n]*stone chimney/.test(models),'the cabin lost its chimney')
+// THE CABIN HAS A CHIMNEY FOR THE SMOKE TO COME OUT OF - asked of whatever file draws the cabin.
+//
+// This used to assert that city/models.js contained the COMMENT "a log cabin: log walls ... stone
+// chimney". When the homes were renovated the cabin moved to city/models-homes.js and was rewritten,
+// so the sentence existed nowhere and this failed - about a chimney that was still there, still
+// called, still smoking. A check pinned to a line of prose in a named file has two silent off
+// switches in it: somebody moving the code, and somebody rewording the comment.
+const cdir=new URL('../city/',import.meta.url)
+const owners=readdirSync(cdir).filter(f=>/^models.*\.js$/.test(f))
+ .map(f=>[f,readFileSync(new URL(f,cdir),'utf8')])
+ .filter(([,src])=>/t===['"]cabin['"]/.test(src.replace(/\/\/[^\n]*/g,'')))
+assert(owners.length===1,'the cabin is drawn by '+(owners.length?owners.map(o=>o[0]).join(' and ')
+ :'nothing at all')+' - one of them would silently never draw, and the smoke would have no stack')
+assert(/chimney\s*\(/.test(owners[0][1]),'the cabin in city/'+owners[0][0]+' no longer builds a '
+ +'chimney, so the hearth smoke rises out of a roof with no stack on it')
 console.log('hearth: '+cabins+' cabins in the '+[...zones][0]+', all roofed, all with a chimney drawn and now lit - ok')

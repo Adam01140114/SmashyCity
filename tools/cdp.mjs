@@ -1,3 +1,4 @@
+// TOOL, not a check - the suite does not run this one (it takes arguments and does work).
 // A browser for the checks, with no dependencies: launch Chrome with the DevTools
 // protocol open and talk to it over node's own WebSocket. tools/harness.js needs
 // puppeteer-core, which is not installed on this machine; this needs nothing.
@@ -121,7 +122,9 @@ export async function open(url,{w=1280,h=800,headless=true}={}){
  proc.stderr.on('data',d=>{const m=/ws:\/\/127\.0\.0\.1:(\d+)\//.exec(d.toString());if(m&&!port)port=m[1]})
  proc.on('exit',c=>{dead='chrome exited '+c})
  const f=path.join(dir,'DevToolsActivePort')
- for(let i=0;i<300&&!port;i++){
+ // 90 s, not 30: with a dozen agents' browsers on this machine Chrome has taken over a minute to open its
+ // port, and the shorter wait failed as "chrome did not start", which reads like a broken check.
+ for(let i=0;i<900&&!port;i++){
   if(dead)throw new Error(dead)
   try{const t=fs.readFileSync(f,'utf8').split('\n')[0].trim();if(t)port=t}catch{}
   if(!port)await sleep(100)

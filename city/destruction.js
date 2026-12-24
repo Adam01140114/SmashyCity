@@ -147,3 +147,89 @@ export function restore(a){
  if(a.hp>=68){a.lostBumper=0;a.glass=0}
  if(a.hp>=80){a.dent=null;a.crush=null}
 }
+
+// ── A VEHICLE ON FIRE ────────────────────────────────────────────────────────────────────────────
+// Robert: "if you shoot at a car for long enought then it should explode and cause an explosion."
+//
+// It did not, and none of the machinery was missing. The fuse worked (game.js blowAt / fuses) and the
+// explosion worked (air.js boom). NOTHING LIT THE FUSE. A crash goes through game.js damage(), which
+// sets blowAt. A SHOT goes through walker.js shoot(), which took the health off by hand and, at zero,
+// sprayed some paint and awarded forty points. Measured in the game before the fix: eight shots took
+// a saloon from 100 to 0 in 1.6 seconds, and then it sat there looking exactly as it had at full
+// health. The tanker was the only vehicle in the game gunfire could blow up, and only because it has
+// a leak path of its own.
+//
+// So the fuse lives here, in one place, and every path that can wreck a vehicle calls it: the crash,
+// the shot, and another explosion going off beside it - which is what makes a chain.
+export const FUSE={lit:.95,spread:.55,tanker:.5,chain:.3,chainSpread:.5,caught:1.1,caughtSpread:.9}
+// WHAT CATCHES FIRE: anything with wheels or a hull. Not aircraft - city/air.js owns those, and it
+// already smokes them, spins them down and blows them where they land; a fuse here would go off in
+// mid-air underneath a helicopter that is still flying.
+export const flammable=a=>!!a&&!!a.p&&a.p.cls!=='plane'&&a.p.cls!=='heli'&&a.who!=='air'&&a.who!=='ufo'
+// How big the fireball is: the SIZE of the thing going up, not the kind of thing it is - a motorbike's
+// tank is not a bus's, and neither needs a rule of its own. The tanker keeps the 2.6 it always had.
+export function blastSize(a){
+ const p=a.p||{}
+ return p.tanker?2.6:Math.max(.55,Math.min(1.8,.52+(p.l||4.5)*.095))
+}
+// LIGHT THE FUSE. It catches first and goes a moment later: instantly would read as the explosion
+// being the shot rather than its consequence, which is the same reason the crash path waits.
+// Returns true only when this call is what lit it, so a caller can score it once. Every vehicle goes
+// up at most once - `boomed` is set here and never cleared.
+export function ignite(g,a,fuse){
+ if(!flammable(a)||a.boomed||a.blowAt)return false
+ a.boomed=true
+ a.blowAt=g.t+(fuse??(a.p.tanker?FUSE.tanker:FUSE.lit+Math.random()*FUSE.spread))
+ a.alight=g.t
+ return true
+}
+// THE BUILD-UP. game.js fuses() runs this every step.
+//
+// Before this, a car at 12 health looked exactly like a car at 100: nothing about a vehicle showed
+// how close it was to gone. You could not tell you were winning, and - now that they explode - you
+// could not tell when to get clear. So the damage shows, in stages, a long way before the bang:
+//
+//   SMOKES  half gone     a thin pale wisp off the bonnet (pale, so it still reads under the night
+//                         grade, which flattens anything dark into the road - see AUDIT.md)
+//   FLAMES  two thirds    the smoke goes black and the first flames lick out
+//   ALIGHT  seven eighths properly alight: fire you can see from across the street. One more shot.
+//   a lit fuse            burning hard, whatever the health - this is the last second
+//
+// A hull that has already gone up smoulders for SMOULDER seconds and then stops: a city of
+// permanently smoking wrecks is noise, not drama.
+// CATCH is how much damage a single blast has to do to a vehicle to leave it burning: about an eighth
+// of a car. air.js boom() uses it for the chain. The number was picked off the street rather than out
+// of the air: city/curb.js parks cars 5.6-7.9 m apart along a kerb, and at 12 a car going up reaches
+// 6.8 m - so the pairs genuinely parked close go one after the other and the roomier ones do not.
+export const SMOKES=58,FLAMES=34,ALIGHT=16,SMOULDER=14,BURN_SEE=118,CATCH=12
+export function burning(g,h){
+ for(const a of g.cars){
+  if(!flammable(a))continue
+  const lit=a.blowAt>0
+  const after=a.blewAt?g.t-a.blewAt:-1
+  const cooling=after>=0&&after<SMOULDER
+  // a wreck that never caught (drowned, burnt out on lava) is not on fire, and must not smoke for ever
+  if(!lit&&!cooling&&!(a.hp>0&&a.hp<=SMOKES))continue
+  const b=g.nearest(a)
+  if(b&&(b.x-a.x)**2+(b.y-a.y)**2>BURN_SEE*BURN_SEE)continue   // the particle pool is shared: spend it on what is on screen
+  const s=Math.sin(a.a||0),c=Math.cos(a.a||0),f=(a.p.l||4.4)*.33
+  const bx=a.x+s*f,by=a.y+c*f,bz=(a.z||0)+.78                   // off the bonnet, not out of the road
+  // SIZE, carefully. third.js grows a smoke particle to `size*(1+age*2.25)` over its life, so whatever
+  // is written here is a QUARTER of the cube that ends up on screen - which is how the dust plume came
+  // to draw a seven-metre box in front of the car (AUDIT.md). A tenth of a metre here is most of half
+  // a metre there; .67 ends up about 2.1 m, which is a plume over a car rather than a wall beside it.
+  if(cooling){
+   const k=1-after/SMOULDER
+   if(Math.random()<h*8*k)g.spray(a.x,a.y,'#4b4752',1,.45+k*.45,true,(a.z||0)+.55)
+   if(k>.55&&Math.random()<h*6)g.spray(bx,by,'#ff8a2a',1,.2,false,bz-.2)
+   continue
+  }
+  const k=lit?1:1-Math.max(0,a.hp)/SMOKES                       // 0 at the first wisp, 1 when it is gone
+  if(Math.random()<h*(5+k*17))
+   g.spray(bx,by,k<.42?'#dae2e9':k<.72?'#8d8a97':'#3c3944',1,.22+k*.45,true,bz)
+  if((lit||a.hp<FLAMES)&&Math.random()<h*(lit?34:a.hp<ALIGHT?22:9))
+   g.spray(bx,by,Math.random()<.5?'#ff9a3a':'#ffd24a',1,.22+(lit?.2:0),false,bz+.1)
+  if((lit||a.hp<ALIGHT)&&Math.random()<h*(lit?17:6))
+   g.spray(bx+(Math.random()-.5)*(a.p.w||2)*.7,by+(Math.random()-.5)*.9,'#fff0b0',1,.3,false,bz+.34)
+ }
+}

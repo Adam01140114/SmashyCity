@@ -15,7 +15,7 @@
 // visual state only - nothing here moves a car or consumes the world's RNG, so a second viewport in
 // split screen recomputes the same fall instead of disagreeing with the first.
 import assert from 'assert'
-import {readFileSync} from 'fs'
+import {readFileSync,readdirSync} from 'fs'
 import {prepare,struck,react,DOWN,UP} from '../city/reactions.js'
 import {GROUND_ANIMALS} from '../city/happenings.js'
 
@@ -163,7 +163,32 @@ const SPEED=20
  const bar=+m[1]
  assert(bar>7&&bar<16,'a rider comes off at '+bar+' m/s, which is either every bump or never')
  const models=readFileSync(new URL('../city/models.js',import.meta.url),'utf8')
- const moto=models.slice(models.indexOf(' moto(a,t,detail){'),models.indexOf('\n jetski('))
+ // FIND THE FILE THAT CLAIMS THE BIKE, rather than assuming it is models.js.
+ //
+ // This used to slice models.js between ' moto(a,t,detail){' and '\n jetski(' - and when the vehicle
+ // models were split into city/models-v-*.js both of those went missing, indexOf returned -1 twice,
+ // and slice handed back an EMPTY STRING. All four assertions below then ran against nothing.
+ //
+ // The failure mode is worth more than the fix. It went RED here, loudly, which is lucky: it had
+ // already been silently measuring an empty string from the moment `jetski(` moved out, one agent
+ // earlier, and if the bike had moved in the same pass this check would have gone green while
+ // testing nothing at all. A locator that assumes which file holds the code is a check with a
+ // silent off switch in it.
+ //
+ // So: ask every model file which one claims the bike. Two claimants means one of them silently
+ // never draws, which is the very fault tools/typenames.mjs exists for - fail. No claimant means
+ // nobody draws a bike - fail. Either way it fails loudly instead of passing at nothing.
+ const mdir=new URL('../city/',import.meta.url)
+ const claims=readdirSync(mdir).filter(n=>/^models.*\.js$/.test(n))
+  .map(n=>[n,readFileSync(new URL(n,mdir),'utf8')])
+  // `cls==='bike'` or `cls!=='bike'` - a bang and TWO equals, not three, which the first version of
+  // this pattern got wrong and so found no claimant at all
+  .filter(([,src])=>/cls\s*[!=]==\s*['"]bike['"]/.test(src))
+ assert(claims.length,'no file in city/ claims the bike at all, so nothing draws one - and this '
+  +'check would have measured an empty string and passed')
+ assert(claims.length===1,'the bike is claimed by '+claims.map(c=>c[0]).join(' and ')+'. The model '
+  +'chain asks each in turn and the first to say yes wins, so one of them silently never draws')
+ const moto=claims[0][1]
  assert(/a\.ejected/.test(moto),'the bike still draws its rider seated whatever has happened to them')
  assert(/const age=Math.max\(0,t-e\.at\)/.test(moto),'the ejection is not played out over time, so '
   +'the rider teleports instead of being thrown')

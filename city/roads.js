@@ -13,7 +13,7 @@ import {preserve} from './outdoors.js'
 import {skyway} from './skyway.js'
 import {bypass,mix,skyBlock} from './region.js'
 import {B,mod,biomeAt,zone,ocean,OC,OCEAN,landmark} from './world.js'
-import {ground} from './terrain.js'
+import {ground,TERRAIN} from './terrain.js'
 import {coastChunk,soundChunk,bwOverlay} from './breakwater.js'
 const W=15,CLEAR=5.8,RAMP0=8
 // (no pier stands in the water: the deck spans the bay's channel, a canal, a river - boats pass under it)
@@ -83,12 +83,20 @@ export const deckAt=(o,x,y)=>o.a0+(o.a1-o.a0)*Math.min(1,Math.max(0,o.ax==='x'?(
 // ground G), as a height above the ground - 0 when it's on no deck. Also its slope, for how a car sits on it.
 export function deckFloor(near,a,G,step=.7){
  let f=-Infinity,deck=null;const z=a.z||0
+ // INSIDE A BUILDING THE GROUND IS 600 M AWAY. An inside's floors are decks, hundreds of metres under
+ // the street (inside.js), so "no deck under you" there does not mean the ground - it means a hole in
+ // a floor, over a stairwell or a lift shaft. Fall through one with the ordinary rule and you are not
+ // falling at all: you snap to z=0, which is the pavement, inside the building you were standing in.
+ // So inside, look much further down for what you are over, and when there is nothing, stand on this
+ // storey's own floor (interiors.js then steps you back out of the shaft).
+ const drop=a.inside?12:3
  for(const o of near){
   if(o.type!=='span'||o.gone||Math.abs(a.x-o.x-(o.shear||0)*(a.y-o.y)/o.l)>o.w/2||Math.abs(a.y-o.y-(o.shiftY||0)*(a.x-o.x)/o.w)>o.l/2)continue
   const s=deckAt(o,a.x,a.y)-G
-  if(s<=z+step&&s>=z-3&&s>f){f=s;deck=o}
+  if(s<=z+step&&s>=z-drop&&s>f){f=s;deck=o}
  }
  // (no deck: the ground - unless it's one of the decks in the ground's place, an inside's floor: inside.js)
+ if(!deck&&a.inside)return [a.inside.FA-G,null]
  return deck&&(f>0||deck.floor)?[f,deck]:[0,null]
 }
 // the decks, railings, piers, ramps and signs in chunk (i, j) (appended to what the chunk already has; whatever stood
@@ -338,6 +346,52 @@ export function patternsIn(seed,i,j,b){
   b.items.push({id:id+'/rb',owner:id,type:'island',x,y,w:11,l:11,h:1.2,g:ground(seed,x,y),block:false,style:hh(seed,i,j)%3})
   for(const [w,l,k] of [[9.6,5.4,0],[5.4,9.6,1]])b.items.push({id:id+'/rb'+k,owner:id,type:'col',x,y,w,l,h:1.1,block:true,mat:'stone'})
  }
+}
+// FOUR LANES, marked the way Robert's Smashy Road reference marks them: one solid WHITE line down each
+// outer edge, YELLOW DASHES on every lane boundary including the middle, and nothing else on the asphalt.
+//
+// The road did not need widening to carry four of them, which was the surprise when it was measured. A
+// grid road is TERRAIN.roadEdge either side of the chunk edge it runs along - 13.2 m - and a car is
+// 2.14 m wide, so four lanes come out at 3.3 m each: a lane and a half to a car, generous rather than
+// tight, which is the proportion in the picture. What was missing was the paint and the traffic, not the
+// tarmac. (Widening it was not on the table anyway: TERRAIN.roadEdge has about seventy literal uses
+// across eight files - city/ground.js and city/world.js among them - so the width is a refactor, not a
+// marking change. tools/districts.mjs says the same thing about changing it per district.)
+//
+// Drawn in a frame where the road's centre line is the chunk edge and the chunk itself is inside it, so
+// one definition serves all four edges and every biome's ground. Each chunk paints its own half and the
+// chunk the other side paints the mirror image, which is how the centre dashes meet across the seam.
+// The run stops 8.7 m short of each corner: that is the junction, and markings do not cross a junction.
+//
+// med > 0 is a road with a planted divider (city/network.js median): the middle is a kerbed strip med
+// metres wide with the planting standing in it instead of a dashed line, and the four lanes share what
+// is left of the carriageway.
+const DASH=2.08, PITCH=3.565, FROM=8.7, RUN=9   // one dash, the pitch to the next, where they start, how many
+// How wide the planted strip is, when a road has one. 1.1 m either side of the middle: enough to stand a
+// bush in (the shrub model is 1.6 m across) and still leave the four lanes 2.75 m each, which a 2.14 m car
+// clears by 30 cm on both sides.
+export const MEDIAN=1.1
+export const laneWidth=med=>(TERRAIN.roadEdge-med)/2
+// the middles of the two lanes on one side, from the centre line: inner first, then the kerb lane
+export const laneOffsets=med=>{const w=laneWidth(med);return [med+w*.5,med+w*1.5]}
+export function laneMarks(rect,side='s',col='#ffd35c',med=0){
+ const H=TERRAIN.roadEdge, len=RUN*PITCH-(PITCH-DASH)
+ // (t along the road, d out from the centre line into this chunk - put onto whichever edge is being painted)
+ const mark=(t,l,d,th,c)=>side==='s'?rect(t,d,l,th,c):side==='n'?rect(t,48-d-th,l,th,c)
+  :side==='w'?rect(d,t,th,l,c):rect(48-d-th,t,th,l,c)
+ if(med>0){
+  mark(FROM,len,-.02,med,'#6f7d5a')          // the soil the bushes and flowers stand in
+  mark(FROM,len,med-.26,.26,'#d5cbbc')       // and the kerb that holds it off the carriageway
+ }
+ const split=med+laneWidth(med)              // where this side's two lanes meet
+ for(let i=0;i<RUN;i++){
+  const t=FROM+i*PITCH
+  if(!med)mark(t,DASH,-.05,.22,col)          // the centre line: half of it here, half on the other side
+  // between this side's two lanes, half a pitch out of step with the middle so the road does not read
+  // as a ladder - which is one dash fewer, or the last of them would run out into the junction
+  if(i<RUN-1)mark(t+PITCH*.5,DASH,split-.11,.22,col)
+ }
+ mark(FROM,len,H-.66,.3,'#f4efdd')           // the solid white line along the outer edge
 }
 // the patterns drawn into the chunk's ground (ground.js; c in the chunk's coordinates)
 export function paintOver(c,ov,detail){

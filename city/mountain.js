@@ -11,6 +11,7 @@
 import {B,mod,zone} from './world.js'
 import {preserve} from './outdoors.js'
 import {under} from './terrain.js'
+import {autos} from './physics.js'
 const R=72,cache=new Map
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
 const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
@@ -143,12 +144,38 @@ export function mountainIn(seed,i,j,b,ground){
   }
  }
  // posts along the serpentine's downhill side (its outer edge, away from the peak): no invisible drops
+ // A post stands CLEAR of the carriageway: its own half-width, plus half the widest car in the game, plus
+ // half the post - so nothing a car can be, using the full width of the road, can touch one.
+ // 4.3 m used to be typed here instead, which is the right answer for a 6 m road and a 2.14 m car and
+ // stops being one the moment either changes. The width is read off the same branch the overlay above
+ // uses, so the shoulder follows the road rather than being kept in step with it by hand. (In this world
+ // every massif is alpine - massifs only exist where preserve() is true, and that is the whole of its
+ // condition - so the 7 m road is unreachable today. It is written this way round so that it stays
+ // correct if that ever stops being true, which a typed 4.3 would not.)
+ //
+ // And it is a distance to THE ROAD, measured with onRoad, not a distance along a segment's normal. On a
+ // hairpin a constant offset from the chords lands inside the true offset curve - 4.05 m out of the 4.3
+ // asked for, at the tightest bend of the serpentine - and the outside of a hairpin is exactly where a
+ // vehicle runs wide. A truck on the freight run came within 7 cm of a post there in all four of the
+ // seeds tools/backcountry.mjs drives, and on 413 it finally touched one.
+ //
+ // So each post is stepped outwards until onRoad agrees it is clear, and dropped only if it cannot be
+ // made so. onRoad measures the NEAREST leg of the serpentine, so that one test holds both sides at once:
+ // stepping out of this bend eventually crowds the leg of the switchback above, and the distance stops
+ // improving rather than quietly swapping one obstruction for another.
+ const ROADW=M.alpine?6:7, POST=.45
+ const CLEAR=ROADW/2+Math.max(...Object.values(autos).filter(a=>a.cls==='car').map(a=>a.w))/2+POST/2
  for(let k=4;k<M.pts.length-3;k++){
   const [ax,ay]=M.pts[k-1],[bx,by]=M.pts[k],L=Math.hypot(bx-ax,by-ay);if(L<.5)continue
   let nx=-(by-ay)/L,ny=(bx-ax)/L;if(nx*(bx-M.xc)+ny*(by-M.yc)<0){nx=-nx;ny=-ny}
-  for(let t=0;t<L;t+=2.6){const px=ax+(bx-ax)*t/L+nx*4.3,py=ay+(by-ay)*t/L+ny*4.3;if(px<x||px>=x+B||py<y||py>=y+B)continue
-   if(M.alpine&&onRoad(M,px,py)[0]<3.35)continue
-   put({type:'post',x:px,y:py,w:.45,l:.45,h:.95,block:true,mat:'stone'})}
+  for(let t=0;t<L;t+=2.6){
+   let px=0,py=0,ok=false
+   for(let off=CLEAR;off<CLEAR+4;off+=.15){
+    px=ax+(bx-ax)*t/L+nx*off;py=ay+(by-ay)*t/L+ny*off
+    if(onRoad(M,px,py)[0]>=CLEAR){ok=true;break}
+   }
+   if(!ok||px<x||px>=x+B||py<y||py>=y+B)continue
+   put({type:'post',x:px,y:py,w:POST,l:POST,h:.95,block:true,mat:'stone'})}
  }
  if(preserve(seed,i,j)&&i===M.ai*3&&j===6){
   b.falls=true

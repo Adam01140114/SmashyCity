@@ -117,6 +117,13 @@ export const windX=t=>Math.cos(windAt(t))
 export const windY=t=>Math.sin(windAt(t))
 
 // Everything somebody lives in, and might therefore have a fire lit in.
+// THE SOLDIER'S SIZE, IN ONE PLACE. The training-ground squad is drawn from boxes right here rather
+// than through s.person (see the squad below for why), so its height is not stated anywhere a check
+// could read it - which is exactly how it drifted to 1.43 m against a 1.7 m player without anything
+// noticing. Both numbers are exported so the drawing, tools/squad.mjs and tools/scale.mjs read the
+// same ones: SOLDIER_H is the top of the helmet above the ground, SOLDIER_W the torso's width, which
+// is how squad.mjs picks a torso box out of the frame.
+export const SOLDIER_H=1.77,SOLDIER_W=.4
 export const DWELLINGS=new Set(['house','farmhouse','cabin'])
 
 export const GROUND_ANIMALS=['ewe','deer','camel','reindeer','cow']
@@ -632,13 +639,23 @@ export function eventArt(s,g,b,n,G){
    if(phase<0||phase>15)continue
    const a=x+side*(12+(i%2)*1.4),v=y+1+phase*3
    const h=G(g.seed,a,v),stride=Math.sin(t*5.4+i*1.1)
-   s.box(a,v,h+.62,.34,.26,.54,0x5d6b3c)
-   s.box(a,v,h+1.16,.26,.24,.24,0xc9a07a)
-   s.box(a,v,h+1.34,.3,.3,.09,0x4a5530)
+   // SOLDIER, AT THE PLAYER'S SCALE. Robert: "these tiny men in green, they are super tiny as well."
+   // The first version topped out at 1.43 m - and worse, its lowest box started .16 m up, so the whole
+   // figure hovered with no feet on the ground and read as 1.27 m of man. The player is 1.7 m
+   // (walker.js collides a body from w.z to w.z+1.7) and the street's pedestrian is 1.84 m to the
+   // crown, so a soldier belongs between them. Every box below is quoted as its height above the
+   // ground it stands on, and the numbers are chosen to stack without a gap:
+   //   boots  0    -> .13   legs .11 -> .75   torso .73 -> 1.39   head 1.39 -> 1.70  helmet -> SOLDIER_H
+   // Nothing here is a scale factor on the old numbers: the figure was rebuilt against the player,
+   // which is the only yardstick that means anything (tools/scale.mjs holds it to that).
    for(const d of [-1,1]){
-    s.box(a+d*.22,v-.04,h+.78,.1,.1,.34,0x5d6b3c)
-    s.box(a+d*.11,v+d*stride*.22,h+.16,.11,.13,.5,0x3f4a2c)
+    s.box(a+d*.13,v+d*stride*.26,h,.15,.26,.13,0x2a2f1e)        // boots
+    s.box(a+d*.13,v+d*stride*.26,h+.11,.13,.16,.64,0x3f4a2c)    // legs
    }
+   s.box(a,v,h+.73,SOLDIER_W,.32,.66,0x5d6b3c)                  // torso
+   for(const d of [-1,1])s.box(a+d*.26,v-.05,h+.92,.12,.12,.42,0x5d6b3c) // arms
+   s.box(a,v,h+1.39,.3,.29,.31,0xc9a07a)                        // head
+   s.box(a,v,h+1.63,.36,.36,.14,0x4a5530)                       // helmet
   }
  }
  // The army base: 249 chunks, 324 parked tanks, 306 barracks and 249 watchtowers, and not one thing in

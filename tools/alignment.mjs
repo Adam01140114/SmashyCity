@@ -4,6 +4,8 @@ import {World,generate} from '../city/world.js'
 import {grid,ground} from '../city/terrain.js'
 import {Traffic} from '../city/traffic.js'
 import {car} from '../city/physics.js'
+import {lanes,MEDIAN} from '../city/motorists.js'
+import {median} from '../city/network.js'
 
 let count=0,peak=0,drift=0,curves=0
 for(let seed=1;seed<=24;seed++){
@@ -41,7 +43,14 @@ const [x,y]=project(seed,-192+2.7,153)
 const a=car(1,'traffic','sedan',x,y,0,10)
 ai.route(a);a.preferred=12;a.planned=true
 const target=ai.civil(a),[lane]=logical(seed,target.x,target.y)
-assert(Math.abs(lane+192-2.7)<.001)
+// FOUR LANES. Traffic keeps right in one of the two lanes its way, and the middles of those lanes come
+// from the same numbers the paint uses (city/roads.js laneOffsets, by way of motorists.js lanes), so a
+// car is always IN a marked lane rather than beside one. This used to read `== 2.7` because there was
+// one lane each way; what it has to hold now is that whichever of the two the car chose is a real one.
+const med=median(seed,-4,3,true)?MEDIAN:0
+const want=lanes(med)
+assert(want.some(o=>Math.abs(lane+192-o)<.001),
+ 'traffic is '+(lane+192).toFixed(3)+' m right of the centre line, which is not one of the lanes '+want)
 const path=trace(seed,[[-192,96],[-192,240]])
 assert(path.length>5&&path.some(([x])=>Math.abs(x+192)>.5))
 console.log({samples:count,curves,drift,peakGat30:peak})

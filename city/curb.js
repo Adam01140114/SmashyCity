@@ -3,8 +3,13 @@ import {ground} from './terrain.js'
 import {openAt} from './shops.js'
 import {mix,tutorial} from './region.js'
 import {project} from './alignment.js'
+import {median} from './network.js'
+import {MEDIAN} from './roads.js'
 import {autos,rng} from './physics.js'
-import {overAt} from './roads.js'
+import {overAt,overlays} from './roads.js'
+import {course} from './midnight.js'
+import {route} from './underground.js'
+import {cityDirectory} from './world.js'
 
 const occupancy={'Old town':.82,Downtown:.78,'Sunset Strip':.72,'Freight yards':.45,'The Heights':.55,Orchards:.27,'Pine forest':.14,'Bluewater Bay':.5,'West End':.72}
 const paint=['#f1f0e8','#c0c7d0','#425063','#932e40','#325e72','#273044','#dcac48','#8dc4be','#e66645','#627856','#616074','#f6f0d8']
@@ -14,15 +19,93 @@ const pick=(r,list)=>list[Math.floor(r()*list.length)]
 const free=(b,x,y,w,l,pad)=>!b.items.some(o=>!o.gone&&Math.abs(x-o.x)<(w+(o.type==='vehicle'?5.4:o.w))/2+pad&&Math.abs(y-o.y)<(l+(o.type==='vehicle'?6:o.l))/2+pad)
 const at=(seed,b,u,v)=>b.aligned?project(seed,b.x+u,b.y+v):[b.x+u,b.y+v]
 
+// THE MIDDLE OF A ROAD IS NOT ALWAYS SPARE.
+//
+// A divider is a wall down the centre line, and the game lays its own set pieces down centre lines too:
+// the five city stops (world.js cityDirectory - Lantern Alley is DRIVEN down the middle of its chunk and
+// out over the road at each end, metro.js) and the night routes (midnight.js course, underground.js
+// route), which are polylines along the grid and whose rival cars run 1.55 m off the middle - inside a
+// bed that is BED/2 either side of it. A hedge planted there is a wall across a way the game itself
+// tells the player to drive, which is what tools/metro.mjs, tools/midnight.mjs and tools/underground.mjs
+// were all reporting: the same shrub, from here, on three different ways.
+//
+// This is settled per CHUNK rather than per bed, and that is the whole point. The mask has to be a pure
+// function of the two chunks either side of a road, or one of them paints half a kerbed strip and leaves
+// the rest to a neighbour that has decided differently (see the note at the top of curbside). So a chunk
+// a way runs through loses the divider on all four of its edges and goes back to being an ordinary
+// four-lane road - the same all-or-nothing an avenue crossing gets, for the same reason.
+//
+// The chunk a way passes through is the ONLY one that has to be named, and it is worth knowing why,
+// because the obvious belt-and-braces version is dead weight. A road belongs to the two chunks either
+// side of it and needs open() to be true of BOTH, so reserving either one turns it off - and reserving
+// a chunk turns off all four of its edges. A margin round each sample, reserving the neighbours too,
+// therefore only reaches roads one chunk further out, where no bed can be within a divider's width of
+// the way. It was written that way first; collapsing the margin to zero left all three checks green,
+// which is the definition of a line nothing is testing, so it came out.
+//
+// A way is walked a bed at a time, which cannot step over a chunk, so no chunk a way crosses is missed.
+const BED=1.7
+const wayCache=new Map()
+function wayChunks(seed){
+ let set=wayCache.get(seed)
+ if(set)return set
+ set=new Set()
+ const mark=(x,y)=>set.add(Math.floor(x/48)+','+Math.floor(y/48))
+ const walk=pts=>{
+  for(let k=1;k<pts.length;k++){
+   const [x,y]=pts[k-1],[u,v]=pts[k],n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/BED))
+   for(let s=0;s<=n;s++)mark(x+(u-x)*s/n,y+(v-y)*s/n)
+  }
+ }
+ for(const stage of [0,1])walk(course(seed,stage).gates)
+ for(let id=0;id<3;id++)walk(route(seed,id).path)
+ for(const p of cityDirectory(seed))set.add(p.i+','+p.j)
+ if(wayCache.size>=32)wayCache.clear()
+ wayCache.set(seed,set)
+ return set
+}
+
 // Each parcel owns only its side of each road. Work in street coordinates,
 // then use the local tangent so cars follow bends without entering a lane.
 export function curbside(seed,b){
+ // THE PLANTED DIVIDER down the middle of some roads - Robert: "with an occasional nature divider like
+ // bushes or flowers or smthn". Which roads have one is network.js median(), a pure function of the road,
+ // so the two chunks either side of a road always agree and so does the traffic driving down it.
+ //
+ // The mask is worked out for all four of this chunk's edges FIRST, before any of the reasons a chunk
+ // might not get parked cars, because the ground painting (city/ground.js, city/roads.js laneMarks) reads
+ // it and the chunk across the road paints the other half of the same strip. A chunk that bailed out
+ // early here would paint half a divider and leave the other half to its neighbour.
+ //
+ // A road with a crescent, an avenue or a cul-de-sac running into it is NOT divided, and the test is a
+ // pure function of the two chunks either side so both of them reach the same answer. This is the whole
+ // reason the rule is here rather than "plant it and skip the beds that do not fit": skipping leaves a
+ // 13.6 m hole where the overlay crosses, and a divider with a car-sized hole in it is a worse thing
+ // than a road with no divider. tools/lanes.mjs measures the widest hole in the world and fails on one
+ // a vehicle could fit through.
+ // ...nor on a chunk one of the game's own ways runs through - see wayChunks above.
+ const ways=wayChunks(seed)
+ const open=(i,j)=>!overlays(seed,i,j)&&!ways.has(i+','+j)
+ const divided=[0,1,2,3].map(side=>side<2
+  ?median(seed,b.i+side,b.j,true)&&open(b.i+side-1,b.j)&&open(b.i+side,b.j)
+  :median(seed,b.i,b.j+side-2,false)&&open(b.i,b.j+side-3)&&open(b.i,b.j+side-2))
+ // (the painter walks its sides in the order south, east, north, west; the loop below in west, east,
+ //  south, north - hence the shuffle rather than a straight bitmask)
+ // ...and nowhere a chunk has no ordinary road down its edges at all: a highway deck, a lake, a
+ // breakwater, an airport, a roundabout, a block the boulevard planner merged, the tutorial streets.
+ const roadless=!!(b.hw||b.hw2||b.bw||b.lake||b.apt||b.coast||b.merge||b.secret||b.site||b.trail||b.vines||
+  b.over?.rb?.length||tutorial(b.i,b.j))
+ b.median=roadless?0:(divided[2]?1:0)|(divided[1]?2:0)|(divided[3]?4:0)|(divided[0]?8:0)
+ if(!roadless)b.median&=~planting(seed,b,divided)
  const rate=b.neighborhood?.58:occupancy[b.zone]
  if(!rate||['alley','parkade','gas','construction','racetrack','skyscraper'].includes(b.landmark)||tutorial(b.i,b.j)||b.hw||b.hw2||b.bw||b.lake||b.merge||b.secret||b.site||b.trail||b.vines||b.over?.rb?.length)return
  const r=rng(mix(seed^0x5eed,b.i,b.j))
  for(let side=0;side<4;side++){
   const vertical=side<2,far=side%2
   if(b.coast&&!vertical)continue
+  // No kerb parking on a divided road: its kerb lane sits 5.23 m out and a parked car's flank is at
+  // 4.32, so one would be stood in the moving lane rather than beside it.
+  if(divided[side])continue
   const point=(t,d)=>vertical?[far?48-d:d,t]:[t,far?48-d:d]
   const busy=rate*(.64+r()*.72)
   for(let t=11.5+r()*3;t<37;t+=5.6+r()*2.25){
@@ -38,6 +121,63 @@ export function curbside(seed,b){
   }
  }
  streetFurniture(seed,b)
+}
+
+// The divider itself: a line of bushes down the middle of the road, with flowers between them, standing
+// in the strip the ground paints under them (city/roads.js laneMarks).
+//
+// It has to BLOCK - the whole point of a divider is that you cannot cross it - so the bushes are set
+// 2.55 m apart, which is closer than any vehicle is wide: there is no gap to thread. They are 'stone'
+// rather than 'leaves' because a divider you can smash through in a hatchback is a painted line with
+// twigs on it, and because world.clear() - which is how the traffic decides whether a path exists -
+// only counts stone and metal.
+//
+// AND IT HAS TO OPEN AT THE JUNCTIONS, or nothing could ever turn. The run is 8.7 to 39.3 m along the
+// chunk, exactly the span the markings use, which leaves 17.4 m of open middle at every crossroads.
+//
+// Only the chunk's west and south edges are planted, so each stretch of road is planted once: the road
+// along a chunk's east edge is the west edge of the chunk beyond it.
+const PLANT=[8.7,39.3], STEP=2.3
+// It returns the edges it could NOT plant, and the caller takes those off the chunk's painted mask. ALL
+// OR NOTHING down one edge is the point: a bed that cannot go down because a guard post or an avenue is
+// standing there leaves a 3.4 m hole, which is a gap a car drives straight through, so the stretch is
+// abandoned instead and the road is left as an ordinary one. tools/lanes.mjs measures the widest hole in
+// the world and fails on any a vehicle could fit through, which is how the first version was caught
+// putting a 13.6 m opening in a mountain road.
+function planting(seed,b,divided){
+ const at=(u,v)=>b.aligned?project(seed,b.x+u,b.y+v):[b.x+u,b.y+v]
+ let failed=0
+ for(const [side,vertical,bit] of [[0,true,8],[2,false,1]]){
+  if(!divided[side])continue
+  // STEP is a distance ON THE GROUND, not along the chunk's own ruler. Where the street lattice bends a
+  // road (city/alignment.js project), stepping by t stretched the beds to 1.43 m apart - and the
+  // narrowest thing in the game is a 0.86 m motorbike, so that was a hole somebody could ride through.
+  const beds=[]
+  let n=0,ok=true,last=null
+  for(let t=PLANT[0]+STEP*.5;t<PLANT[1];t+=.05){
+   const u=vertical?0:t,v=vertical?t:0
+   const [x,y]=at(u,v)
+   if(last&&Math.hypot(x-last[0],y-last[1])<STEP)continue
+   if(b.over&&overAt(b.over,u,v,3)){ok=false;break}  // an avenue or a crescent crosses here
+   if(!free(b,x,y,BED,BED,.1)){ok=false;break}
+   beds.push({x,y,n,t});last=[x,y];n++
+  }
+  if(!ok){failed|=bit;continue}
+  for(const {x,y,n,t} of beds){
+   b.items.push({type:'shrub',owner:b.id,id:b.id+'/med'+b.items.length,x,y,w:BED,l:BED,h:1.2,
+    block:true,mat:'stone',style:n%4})
+   // A bed of flowers between every third pair of bushes, so the strip reads as planting and not as a
+   // hedge. Only on the east-west ones: vergeBloom spreads 1.5 m along its own x and 0.7 across, which
+   // lies along an east-west road and sticks out of a north-south one into the traffic. It draws
+   // without posing itself and models.js is not this task's file to change.
+   if(vertical||n%3!==1)continue
+   const [fx,fy]=at(t+STEP*.5,0)
+   if(free(b,fx,fy,.5,.5,.02))
+    b.items.push({type:'vergeBloom',owner:b.id,id:b.id+'/mef'+b.items.length,x:fx,y:fy,w:.5,l:.5,h:.5,
+     block:false,style:n%5,field:true})
+  }
+ }
+ return failed
 }
 
 // Low-poly cars are baked into the parcel mesh. The full physics model

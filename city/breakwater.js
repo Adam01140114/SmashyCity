@@ -160,7 +160,12 @@ export function plan(seed){
  // short of the east edge street - round the market's delivery traffic
  const mAt=(x,y)=>{let b=mainPts[0],bd=1e9;for(const q of mainPts){const d=hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;b=q}}return b}
  const b0=mAt(XT+54,-962),b1=mAt(X1-26,-961)
- const bypass=[[b0[0],b0[1],b0[2]],at(XT+66,-950,null),at(XT+84,-938,null),at((XT+84+X1-60)/2,-933,null),at(X1-60,-934,null),at(X1-44,-940,null),at(X1-33,-950,null),[b1[0],b1[1],b1[2]]]
+ // (laid out between its OWN two ends - fractions of the way along, bowing 28 m north - and not from a mix of
+ //  XT and X1 offsets: those crossed over, so the arc doubled back and lay on top of itself, two laps a metre
+ //  apart at different heights. The ground can only be benched to one of them, which buried the other's tarmac
+ //  by up to 0.8 m. x rises with t and y is one hump, so no seed can fold it.)
+ const bArc=t=>at(b0[0]+(b1[0]-b0[0])*t,b0[1]+(b1[1]-b0[1])*t+28*sin(PI*t),null)
+ const bypass=[[b0[0],b0[1],b0[2]],...[.16,.33,.5,.67,.84].map(bArc),[b1[0],b1[1],b1[2]]]
  for(const p of bypass)if(p[2]==null)p[2]=natural(p[0],p[1])
  const gPts=limit(smoothH(smoothH(spline(gravel),4),2),.22)
  for(const p of gPts){let bd=1e9,bh=0;for(const q of mainPts){const d=hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;bh=q[2]}}if(bd<11)p[2]=bh+(p[2]-bh)*sm((bd-3)/8)}
@@ -212,6 +217,14 @@ export function bwHeight(seed,x,y,base){
   if(r.d<hw+bl){const t=sm((r.d-hw)/bl);h=r.h*(1-t)+h*t}
  }
  return h
+}
+// The coast town's nearest road at (x, y): how far from its centre line, and how wide it is. bwHeight cuts a level
+// bench for every street - level across AND along, since the heights come from the road's own control points - so
+// the town's streets were the flattest ground in the game, and they are the ones the player starts on. terrain.js
+// asks this so it can lay the same crown and roll over them as it lays on every other road.
+export function bwNear(seed,x,y){
+ const P=plan(seed),dx=P.side>0?x:48-x,r=P.near(dx,y)
+ return r&&!r.r.deck?{d:r.d,w:r.r.w}:null
 }
 // the road's centre line samples (world coordinates) - for routes, traffic and the tests
 export function bwRoad(seed,name='main'){

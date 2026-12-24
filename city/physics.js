@@ -74,7 +74,16 @@ export const HANDLING={
  sedan:{limit:5,slide:.78},van:{limit:4,slide:.82,sway:1.45},truck:{limit:4.2,slide:.8,sway:1.6,dirt:1.25},
  buggy:{limit:4.4,slide:.75,turn:1.15,sway:1.5,dirt:1.35},
  tanker:{limit:3.4,slide:.86,sway:1.9,dirt:1.1},viscount:{limit:5.6,slide:.6},sprint:{limit:6.8,slide:.44},muscle:{limit:4.6,slide:.52},hypercar:{limit:7.6,slide:.42},
+ // TRACKS, not tyres. Six tonnes on steel: it will not slide at all (a very low limit with nothing left past
+ // it), the hull barely leans, and the ground makes no difference to it - the dirt figure is what lets it go
+ // over country at the same speed it does a road, which is the whole point of the thing.
+ tank:{limit:2.2,slide:.1,turn:.72,sway:.55,dirt:1.6,top:17},
  'gold edition':{limit:7.2,slide:.48}}
+// THINGS ON THE MAP THAT ARE VEHICLES, drawn as scenery. Robert's rule: "we need to give the user the ability to
+// interact with any vehicles or planes on the map" - so a world item that DEPICTS a vehicle is one, and game.js
+// parkTick() puts the real thing where the prop stood. The key is the world item's type, the value the model it
+// is; add a line here and that piece of scenery becomes a vehicle everywhere it is placed, with no other change.
+export const PROP_VEHICLES={tank:'tank'}
 const handling=p=>HANDLING[p.label?.toLowerCase()]||HANDLING[p.kind]||{}
 // Seconds to empty the turbo bar flat out, and seconds to fill it from empty - Robert's numbers: ten
 // seconds of boost, twenty to earn it back. The gap between them is the whole feel of it. The bar is
@@ -95,8 +104,11 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
 export let WET=0
 export const setWet=k=>{WET=k}
 export const traction={road:1,bridge:1,stone:.93,grass:.63,gravel:.76,dirt:.67,rock:.34,ford:.48,sand:.5,mud:.41,water:.27,snow:.56,ice:.19,lava:.45}
-// Dry road target in m/s. AI cruise speeds and aircraft retain their own tuning.
-export const roadLimit=p=>p.cls==='car'?Math.max(44,44+(p.speed-24)*.47+(p.accel-7)*.12):p.speed
+// Dry road target in m/s. Everything on four wheels is brought up to at least 44 - the game is a chase and a
+// saloon that cannot keep up is no fun - unless its handling declares a `top` of its own. The tank does: six
+// tonnes on tracks does about sixty on a road and nothing is gained by letting it do a hundred and sixty.
+export const roadLimit=p=>(HANDLING[p.label?.toLowerCase()]||HANDLING[p.kind])?.top
+ ?? (p.cls==='car'?Math.max(44,44+(p.speed-24)*.47+(p.accel-7)*.12):p.speed)
 // Signed bias at road speed, shared with the damage readout.
 export function steeringBias(a){
  const wheel=a.lostWheel||a.flat
@@ -367,4 +379,60 @@ export function impulse(a,b,n,mass=b.p?.mass||Infinity,smash=false){
  }
  apply(a,1);if(b.p)apply(b,-1)
  return j
+}
+
+// ---------------------------------------------------------------- ramps
+// A ramp is a low FOUR-SIDED mound: it slopes up from every edge to a small flat lip on top, so you
+// can take it head on, from behind, or from either side.
+//
+// It used to be a tent - sloped along y, with two sheer triangular walls along x. Driving at one of
+// those walls did not stop you (a ramp is not a solid block): it snapped the car a metre and a half
+// into the air with no climb at all, which is a wall dressed up as a ramp. Robert: "lets make the
+// ramps have diagnol walls on all 4 sides not just the 2."
+//
+// city/models.js DRAWS this surface and game.js RIDES it, so the formula lives here once and both
+// read it. tools/ramps.mjs samples the triangles models.js paints against rampTop() and fails if the
+// two ever part company, which is the only way a ramp can lie to the player about where its sides are.
+export const RAMP_LIP=.18                      // the flat top, as a fraction of each half-extent
+const rampFace=(d,half,flat)=>Math.max(0,Math.min(1,(half-Math.abs(d))/(half-flat)))
+// the height of a ramp's surface at (dx, dy) from its centre - 0 at every edge, o.h on the lip
+export function rampTop(o,dx,dy){
+ const hw=o.w/2,hl=o.l/2
+ return o.h*Math.min(rampFace(dx,hw,RAMP_LIP*hw),rampFace(dy,hl,RAMP_LIP*hl))
+}
+// How fast that surface rises under something crossing it: the gradient of whichever face it is on
+// times its speed along that face's axis. Flat on the lip, and negative on the way down - which is
+// how a ramp lets go of you.
+export function rampClimb(o,dx,dy,vx,vy){
+ const hw=o.w/2,hl=o.l/2,fx=RAMP_LIP*hw,fy=RAMP_LIP*hl
+ const kx=rampFace(dx,hw,fx),ky=rampFace(dy,hl,fy)
+ if(kx>=1&&ky>=1)return 0
+ return kx<ky?-Math.sign(dx)*vx*o.h/(hw-fx):-Math.sign(dy)*vy*o.h/(hl-fy)
+}
+// Ride one. Called for each ramp near the car: it plants the car on the surface and gives it the lift
+// the slope under its nose is worth. The nose is whichever end of the car meets the slope first, which
+// is the back of it when you are reversing up one.
+export function rampRide(a,o){
+ const hw=o.w/2,hl=o.l/2,dx=a.x-o.x,dy=a.y-o.y
+ if(Math.abs(dx)>hw+a.ext||Math.abs(dy)>hl+a.ext)return
+ const fwd=Math.sign(a.vx*Math.sin(a.a)+a.vy*Math.cos(a.a)||1),lead=a.p.l*.32*fwd
+ const nx=Math.max(-hw,Math.min(hw,dx+Math.sin(a.a)*lead)),ny=Math.max(-hl,Math.min(hl,dy+Math.cos(a.a)*lead))
+ const surf=rampTop(o,nx,ny)
+ if(surf<=0)return                              // the nose is past a corner, alongside it, not on it
+ if(a.z>surf+.6)return                          // flying over it
+ a.z=Math.max(a.z,surf)
+ a.ramped=o
+ const climb=rampClimb(o,nx,ny,a.vx,a.vy)
+ if(climb>0&&!(a.settle>0))a.vz=Math.max(a.vz,climb)
+}
+// Has the car just gone off one of the four lips? OUTWARD only: arriving at a lip is not leaving by
+// it, and the old y-only test could not tell the difference - touching the north edge of a ramp handed
+// you 3 m/s of lift for nothing. It also forgets a ramp the car merely drove past, so nothing
+// downstream (dynamics.js) goes on thinking the car is still on one.
+export function rampOff(a){
+ const o=a.ramped;if(!o)return false
+ const dx=a.x-o.x,dy=a.y-o.y,hw=o.w/2,hl=o.l/2
+ if(Math.abs(dx)>hw&&Math.sign(dx)*a.vx>0||Math.abs(dy)>hl&&Math.sign(dy)*a.vy>0)return true
+ if(Math.abs(dx)>hw+a.ext+a.r||Math.abs(dy)>hl+a.ext+a.r)a.ramped=null
+ return false
 }

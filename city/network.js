@@ -72,3 +72,14 @@ export function through(seed,i,j){
  const r=boulevard(seed,i,j)
  return r?.i===i&&j>r.start
 }
+// A PLANTED DIVIDER down the middle of a road - Robert: "with an occasional nature divider like bushes
+// or flowers or smthn". OCCASIONAL, and in runs: a strip that appeared and vanished every 48 m would
+// read as litter rather than as a road somebody built that way, so it is settled per road and per block
+// of six chunks along it - 288 m of divided road at a time, about one road in seven.
+//
+// ns: the road runs north-south along x = i*B. Otherwise it runs east-west along y = j*B. i and j are
+// the chunk the stretch belongs to, so the chunks either side of the road agree about it, and so does
+// the traffic driving along it (city/traffic.js) and the ground painting it (city/roads.js laneMarks).
+export function median(seed,i,j,ns){
+ return mix(seed^0x6d1a,ns?i:Math.floor(i/6),ns?Math.floor(j/6):j)%7===0
+}
