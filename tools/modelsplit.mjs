@@ -22,8 +22,23 @@ import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'fs'
 
 const dir=new URL('../city/',import.meta.url)
-const read=f=>readFileSync(new URL(f,dir),'utf8')
-const FILES=readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f))
+const raw=f=>readFileSync(new URL(f,dir),'utf8')
+// COMMENTS ARE NOT CODE. Every pattern below hunts for `t==='something'`, and the agents working in
+// these files write good comments - which means they quote the very code this check is looking for.
+// One of them explained in prose why `t==='house'` is safe to claim, and this check reported house as
+// claimed twice in one file. Punishing a comment for describing the code is the fastest way to teach
+// everybody to stop writing them, so: strip them first, and read only what runs.
+const strip=src=>src.replace(/\/\*[\s\S]*?\*\//g,'').split('\n')
+ .map(l=>{const i=l.indexOf('//');return i<0?l:l.slice(0,i)}).join('\n')
+const read=f=>strip(raw(f))
+// Two kinds of file match models-*.js and they join DIFFERENT dispatch lists, so asking the same
+// question of both is how this check started failing on perfectly good work: the vehicle files were
+// reported as "never asked" because the check looked for them in CATEGORY, which is for props.
+//   models-v-*.js  -> vehicles, asked from the VEHICLE list inside auto()
+//   models-*.js    -> props,    asked from the CATEGORY list inside prop()
+const ALL=readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f))
+const VFILES=ALL.filter(f=>/^models-v-/.test(f))
+const FILES=ALL.filter(f=>!/^models-v-/.test(f))
 
 // 1. the files exist and are wired in. A category file nobody calls is a renovation nobody sees.
 {
@@ -31,14 +46,14 @@ const FILES=readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f))
   +'have not been split, so the renovation is still one agent at a time')
  const models=read('models.js')
  for(const f of FILES){
-  const fn=read(f).match(/export function (\w+)\s*\(/)
-  assert(fn,f+' exports no model function')
+  const names=[...read(f).matchAll(/export function (\w+)\s*\(/g)].map(m=>m[1])
+  assert(names.length,f+' exports no function at all')
   const list=models.match(/const CATEGORY=\[([^\]]*)\]/)
   assert(list,'city/models.js no longer has the CATEGORY list - nothing says which category files '
    +'the chain asks, so a file can be added and never drawn from')
-  assert(list[1].split(',').map(x=>x.trim()).includes(fn[1]),
-   'city/models.js never asks '+fn[1]+'() from '+f+'. The file would sit there looking renovated and '
-   +'nothing in the game would draw from it')
+  const want=new Set(list[1].split(',').map(x=>x.trim()))
+  assert(names.some(n=>want.has(n)),'city/models.js never asks any of '+names.join(', ')+' from '+f
+   +'. The file would sit there looking renovated and nothing in the game would draw from it')
   assert(models.includes("from './"+f.replace(/\.js$/,'.js')+"'"),'models.js does not import '+f)
  }
  // and the chain has to be asked BEFORE the tail, or the tail answers first and the files are dead
@@ -48,13 +63,55 @@ const FILES=readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f))
   +'every type still in the ladder wins and the new files never draw')
 }
 
+// 1b. the vehicle files, held to their own list for the same reasons
+{
+ const models=read('models.js')
+ const list=models.match(/const VEHICLE=\[([^\]]*)\]/)
+ assert(list,'city/models.js no longer has the VEHICLE list, so nothing says which vehicle files '
+  +'auto() asks - a file can be added and never drawn from')
+ // ANY export of the file may be the one in the list, not just the first. A file is free to export a
+ // helper above its model function - models-v-cars.js exports carShape() before carsVehicle() - and
+ // reading only the first export reported a perfectly wired file as "never asked".
+ const asked=new Set(list[1].split(',').map(x=>x.trim()))
+ for(const f of VFILES){
+  const names=[...read(f).matchAll(/export function (\w+)\s*\(/g)].map(m=>m[1])
+  assert(names.length,f+' exports no function at all')
+  assert(names.some(n=>asked.has(n)),'city/models.js never asks any of '+names.join(', ')+' from '+f
+   +'. The file would sit there looking renovated and nothing in the game would draw from it')
+  assert(models.includes("from './"+f+"'"),'models.js does not import '+f)
+ }
+ // The chain must be the FIRST thing auto() does, or anything auto() still handles itself wins and
+ // the new files never draw. Measured inside auto()'s own body - looking for the old class dispatch
+ // anywhere in models.js was wrong twice over: it can appear in a comment, and once every vehicle
+ // has moved out the dispatch is GONE, which is the work finishing, not the check's premise failing.
+ const body=models.slice(models.indexOf(' auto(a,t,detail=true){'))
+ const end=body.indexOf('\n }\n')
+ const inside=body.slice(0,end<0?2000:end)
+ assert(/for\(const f of VEHICLE\)/.test(inside),'auto() does not ask the VEHICLE chain at all')
+ const chain=inside.indexOf('for(const f of VEHICLE)')
+ const own=inside.search(/if\((?:cls|a\.p\.(?:cls|kind))===/)
+ assert(own<0||chain<own,'auto() handles a vehicle class itself BEFORE asking the VEHICLE chain, so '
+  +'that class wins and the file that claims it never draws')
+}
+
 // 2. NOTHING IS CLAIMED TWICE. This is the whole point.
 {
  const models=read('models.js')
  const tail=models.slice(models.indexOf("const {type:t,w,l,h,style:s}=o"))
  const ladder=new Set([...tail.matchAll(/t===['"]([a-zA-Z]+)['"]/g)].map(m=>m[1]))
- assert(ladder.size>20,'the check can no longer tell which types the tail of prop() draws - it found '
-  +ladder.size+', and it must not pass by finding nothing')
+ // REBASED, for the same reason typenames.mjs's guard had to be. This used to insist the ladder held
+ // more than twenty names, on the grounds that a check finding nothing passes at nothing. But the
+ // ladder DRAINING is the work succeeding - it is down to single figures now - so that guard was
+ // guaranteed to fire the moment the split finished, and a guard that fires on success is a guard
+ // somebody deletes. What it was protecting is "this check can still see the models": count them
+ // wherever they live.
+ const claimed=new Set()
+ for(const f of FILES)for(const m2 of read(f).matchAll(/t===['"]([a-zA-Z]+)['"]/g))claimed.add(m2[1])
+ const visible=ladder.size+claimed.size
+ assert(visible>100,'only '+visible+' model types visible in total - '+ladder.size+' left in the '
+  +'ladder and '+claimed.size+' across '+FILES.length+' category files. The patterns have stopped '
+  +'matching how models are declared, so this check would find no duplicates because it can see no '
+  +'models, which is the one way it fails silently')
  for(const f of FILES){
   const mine=[...read(f).matchAll(/t===['"]([a-zA-Z]+)['"]/g)].map(m=>m[1])
   for(const t of mine)
@@ -67,10 +124,16 @@ const FILES=readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f))
 // 3. and no two category files claim the same name either - typenames.mjs covers this, but it only
 //    sweeps the types the WORLD currently makes, and a renovation can land before its placement does
 {
+ // TWO FILES, not two branches. A file is free to claim one type several times with different
+ // guards - models-trees.js has `t==='pine'&&o.grove==='redwood'`, then amber, then plain pine
+ // falling through - and that is ordinary code whose author can see all three at once. The danger
+ // this check exists for is two SEPARATE files claiming a name: the chain picks whichever it asks
+ // first and the other silently never draws, and nobody reading either file can tell.
  const seen=new Map()
  for(const f of FILES)for(const m of read(f).matchAll(/t===['"]([a-zA-Z]+)['"]/g)){
   const t=m[1]
-  assert(!seen.has(t),"'"+t+"' is claimed by both "+seen.get(t)+' and '+f)
+  assert(!seen.has(t)||seen.get(t)===f,"'"+t+"' is claimed by both "+seen.get(t)+' and '+f
+   +'. One of them will never draw, and which one depends on the order of a line nobody reads')
   seen.set(t,f)
  }
 }
@@ -78,10 +141,9 @@ const FILES=readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f))
 // 4. every category file names its category and points at the standard, because six agents given
 //    "make it more detailed" with nothing written down return six house styles
 for(const f of FILES){
- const src=read(f)
- assert(/RENOVATION\.md/.test(src),f+' does not point at RENOVATION.md, which is the only thing '
+ assert(/RENOVATION\.md/.test(raw(f)),f+' does not point at RENOVATION.md, which is the only thing '
   +'making several agents\u2019 work look like one game')
- assert(/catalogue\.js/.test(src),f+' does not say which category in city/catalogue.js it is')
+ assert(/catalogue\.js/.test(raw(f)),f+' does not say which category in city/catalogue.js it is')
 }
 
 // 5. THE PALETTE. Robert set it at five to ten colours per model: below five a renovated model comes
@@ -115,8 +177,25 @@ for(const f of FILES){
   assert(r.cols.size>=5,t+' is renovated into a category file but uses only '+r.cols.size+' colour(s) '
    +'across '+r.n+' boxes. Robert set the palette at five to ten: below five it reads as one colour '
    +'with detail scratched into it (RENOVATION.md)')
-  assert(r.cols.size<=10,t+' uses '+r.cols.size+' colours. Above ten it stops reading as one object. '
-   +'If this model genuinely wants more - a market stall, a fairground - say so where you write it')
+  // THE CEILING, AND THE ESCAPE HATCH RENOVATION.md ALREADY PROMISED. The standard says five to ten,
+  // and then: "If a model genuinely wants more than ten - a market stall, a fairground - say so where
+  // you write it rather than quietly going over." This check had no way to honour that, so the only
+  // way past it was to fold colours together - and the first thing that pressure does is delete real
+  // detail. A 116-box depot lost a brick scuff course at lorry height to get under the line, which is
+  // the check making the model worse.
+  //
+  // So a file may declare it, in the file, next to the model, in a form that cannot be written by
+  // accident:   // PALETTE depot 11 - the brick scuff course at lorry height
+  // The number is a ceiling of its own: going over what you declared still fails, so a declaration
+  // is a commitment rather than a blank cheque. Fourteen is the hard stop; past that nothing reads
+  // as one object whatever the reason.
+  const owner=FILES.find(f=>new RegExp("t===['\"]"+t+"['\"]").test(read(f)))
+  const dec=owner&&new RegExp('//\\s*PALETTE\\s+'+t+'\\s+(\\d+)\\s*-\\s*(\\S.*)').exec(raw(owner))
+  const cap=dec?Math.min(14,+dec[1]):10
+  assert(r.cols.size<=cap,t+' uses '+r.cols.size+' colours against a ceiling of '+cap+'. '
+   +(dec?'It declares '+dec[1]+' ("'+dec[2].trim()+'") and has gone past its own declaration.'
+       :'Above ten it stops reading as one object. If it genuinely wants more, say so where you '
+       +'write it: a line `// PALETTE '+t+' '+r.cols.size+' - <why>` in '+(owner||'its file')+'.'))
  }
  globalThis.__palette=thin
 }
