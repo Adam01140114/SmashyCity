@@ -157,6 +157,37 @@ style, naming, the shape of a check, the voice of a comment.
 
 ---
 
+## A swarm multiplies everything you hand it, including what you did not count
+
+I gave thirty agents a tool that launches a headless Chrome, and never asked what thirty of those
+would come to. The answer was **372 browsers, 16.7 GB on a 16 GB Mac, 189 MB free, and the machine
+swapping 300 MB/s in both directions**.
+
+Every check in this repository was green the whole time. The thing that noticed was another session
+telling me the user's film had started stuttering on his phone, because the media server's memory had
+been swapped out from under it.
+
+I had thought carefully about agents colliding in FILES and not at all about them colliding in
+MEMORY. So, before handing a tool to a swarm:
+
+- **Multiply its cost by the number of agents, and say the number out loud.** Half a gigabyte is
+  nothing. Half a gigabyte times thirty is the machine.
+- **Cap it inside the tool, not in the brief.** A brief that says "use this sparingly" is a brief
+  thirty agents will each interpret as "once more will not matter", and each of them will be right.
+  `tools/cdp.mjs` waits for a slot now; it does not ask anyone to be careful.
+- **Assume the script dies.** Anything a tool starts must be killed on exit, SIGINT, SIGTERM and an
+  uncaught throw - and because none of those fire when a process is hard-killed, a launch must also
+  sweep what earlier runs orphaned. Roughly 45 browsers were parented to launchd, which is to say
+  nothing was ever going to close them.
+- **Leave room for the person whose machine it is.** The cap asks whether a film is playing and drops
+  from six to three if one is. His machine is not a build farm, and a stuttering film is a real cost
+  that no check here would ever have reported.
+
+The general version: **the swarm's resource use is a design input, not an emergent property.** If you
+cannot say what N agents cost, you do not know whether N is safe.
+
+---
+
 ## Serial chokepoints - know them, do not fight them
 
 - **The suite.** One at a time. See above.

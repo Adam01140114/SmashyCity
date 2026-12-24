@@ -14,7 +14,7 @@
 // one of them answers. A model is asked with a plain item - the question is "do you claim this name",
 // and a function that needs more than that to decide is answering a different question.
 import assert from 'assert'
-import {readFileSync} from 'fs'
+import {readFileSync,readdirSync} from 'fs'
 import {World} from '../city/world.js'
 import {vergeModel} from '../city/verge.js'
 import {railModel} from '../city/rail.js'
@@ -41,6 +41,10 @@ import {pickupsModel} from '../city/models-pickups.js'
 import {cargoModel} from '../city/models-cargo.js'
 import {campModel} from '../city/models-camp.js'
 import {sweetsModel} from '../city/models-sweets.js'
+import {railyardModel} from '../city/models-rail.js'
+import {venuesModel} from '../city/models-venues.js'
+import {interiorpropsModel} from '../city/models-interiorprops.js'
+import {campfireModel} from '../city/models-campfire.js'
 
 const MODELS={vergeModel,railModel,canalModel,tulipsModel,lavaBankModel,riversideModel,
  streetProp,landmark,northCoastProp:northCoast.prop,
@@ -71,7 +75,28 @@ assert(types.size>25,'only '+types.size+' item types found - the sweep is wrong,
 const body=readFileSync(new URL('../city/models.js',import.meta.url),'utf8')
 const MAIN=new Set([...body.matchAll(/(?:^|[^.\w])t==='([a-zA-Z][a-zA-Z0-9]*)'/g)].map(m=>m[1])
  .concat([...body.matchAll(/o\.type==='([a-zA-Z][a-zA-Z0-9]*)'/g)].map(m=>m[1])))
-assert(MAIN.size>40,'only '+MAIN.size+' names read out of the main model body - the pattern is wrong')
+// THE GUARD, REBASED - and the reason is worth keeping, because the first version of it went red for
+// every agent at once and took the "one thing, one name" net down with it.
+//
+// It used to say `MAIN.size > 40`: if the ladder at the end of prop() holds fewer than forty names,
+// the regex must have stopped matching and this check would be passing by finding nothing. That was
+// right when the ladder was the only place a model could live. It is wrong now: the props are being
+// moved out into city/models-*.js one at a time, so the ladder DRAINING is the work succeeding, and
+// a guard that fires on success is a guard that gets deleted.
+//
+// What it was actually protecting is "this check can still see the models". So count the models it
+// can see ANYWHERE - the ladder plus every category file - and hold that number up instead. It stays
+// high however far the split goes, and it still falls to zero the moment the patterns stop matching.
+const CATFILES=readdirSync(new URL('../city/',import.meta.url)).filter(f=>/^models-.*\.js$/.test(f))
+const CATNAMES=new Set()
+for(const f of CATFILES)
+ for(const m of readFileSync(new URL('../city/'+f,import.meta.url),'utf8')
+  .matchAll(/(?:^|[^.\w])t===['"]([a-zA-Z][a-zA-Z0-9]*)['"]/g))CATNAMES.add(m[1])
+const SEEN=MAIN.size+CATNAMES.size
+assert(SEEN>100,'only '+SEEN+' model names visible in total - '+MAIN.size+' in the ladder at the end '
+ +'of prop() and '+CATNAMES.size+' across '+CATFILES.length+' category files. The patterns have '
+ +'stopped matching how models are declared, so this check would report "no clash" by finding '
+ +'nothing, which is the one way it can fail silently')
 
 // KNOWN, and found by this check on its first proper run rather than reasoned about beforehand.
 //

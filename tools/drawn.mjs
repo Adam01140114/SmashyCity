@@ -30,6 +30,7 @@ const DRAWN = `
  finish.js:verge               2  -
  frontier.js:life              7  ribbon tower / Kestrel Canyon - the hovering kestrels
  glasswater.js:glasswaterFalls 3  -
+ interiors.js:insideStep      17  everything inside a building that MOVES: the lift cab and its doors travelling between floors, the front doors sliding apart as you walk up, and the people walking room to room. Drawn per frame on purpose - the rooms themselves are placed items (inside.js) and a chunk mesh is built once, so nothing that depends on WHEN can live there
  happenings.js:eventArt       50  Rail line - the train and the LEVEL CROSSING; Army base - the watchtower SEARCHLIGHTS; deer, reindeer, cattle, sheep, camels, gummy bears, festivals, treasure
  happenings.js:knocked         1  wildlife that has been run over: one animal's boxes pivoted about its feet so it topples, keyed off reactions.js struck (deer and sheep so far)
  happenings.js:skyScene        3  -
