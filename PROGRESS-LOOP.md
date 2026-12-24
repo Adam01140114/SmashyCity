@@ -5618,3 +5618,70 @@ The forest floor now has four things on it - litter, thickets, log piles and dea
 week ago it had grass.
 
 130 checks pass.
+
+### Iteration 197 - five things Robert could see, and the measurements that found each one
+
+Five reports in one go, every one of them about something he was looking at. All five turned out to
+be a number set in one file disagreeing with a number set in another, and in every case both files
+were internally consistent - which is why every check in the suite passed throughout.
+
+**The dust cloud was four times too big and one colour.** "the big dirt cloud behind us is too big
+and blocks off a lot of the charcters car... right now its all one color so it all blends in
+together." The spawn size was 3.3 m, which sounded reasonable. But a smoke particle GROWS as it ages
+(`third.js`: `size*(1+age*2.25)`), so halfway through its two and a half seconds it passed **seven
+metres across** - a cube wider than the road, parked between the chase camera and the car.
+`tools/dustplume.mjs` had measured the plume against ITSELF for a year (is the trail bigger than the
+body?) and never once against the car it was trailing off. It now measures `widest`, the size on
+screen over a particle's whole life, against the 2.14 m width of a sedan. Live in the game: **1.65 m
+where it used to be about 7.**
+
+The colour had a second trap in it. Five shades, all lifted toward the light, read beautifully on
+grass - and did **nothing at all** on sand, whose dust is `#fff6e0`: five lifts of a near-white are
+five near-whites. The shades now run away from whichever end the colour already sits against, pale
+dust taking shadow and tilting cool, everything else taking light. The check that caught it reads
+every surface's palette, not the one I happened to try.
+
+**The bust was a switch with a hair trigger.** "its away to easy to be surrounded by cops and just
+get away by doing bare mimum movments to reset the boxed in thing." Under 3.2 m/s with a cruiser
+alongside the bar filled; one metre per second more and it stopped filling AND drained two and a
+half times faster than it had ever filled. Rocking back and forth inside a four-car box was a
+complete answer to being surrounded. Being hemmed in is a matter of degree now - it takes 8.6 m/s to
+break the hold at all - and the bar only drains quickly once you are genuinely CLEAR of them, at
+0.74/s against 0.22/s while they still have you. `tools/boxedin.mjs` plays the exploit rather than
+checking the constants: ten seconds of shuffling inside four cruisers is now an arrest in 0.8 s.
+
+**On foot you could only run eight ways.** "its like they are limitsed to just up down left right
+and diagnolly. we need to have this be professionally done." Forward was 1 or 0 and sideways was 1
+or 0, so the pair could only ever name the eight corners of a square. Every angle between them
+existed in the maths and no keyboard could reach one. The keys now drive a virtual stick, each axis
+travelling toward what is held - and crucially the ramp is applied to the DIGITAL half only, because
+a thumb on a real stick is already giving a continuous value and ramping it too would have read as
+fixed in a screenshot while putting 190 ms of treacle between a controller and the game. The body
+also turns now instead of cutting, and a side-step is 0.82 of a stride where a back-step is 0.62.
+Measured in the running game: holding W and tapping A sweeps the walker's real velocity from 107 to
+152 degrees through ten directions, seven of them angles a keyboard could not previously name.
+
+**The shot did not go where the crosshair was.** "its like the bullet isnt going dirtectly where the
+crosshair is." Nothing about the heading was wrong, which is exactly why every angle check in
+`tools/shooting.mjs` passed while he watched his shots land beside what he was pointing at. The
+crosshair is the centre line of a camera **4.4 m behind the shoulder and 1.25 m to the right of it**;
+the gun is at the shoulder. Two parallel lines a metre apart never meet, so the miss was the same
+metre at every range - which reads as the game ignoring you rather than as a miss. The gun now looks
+down the camera's line first, finds the POINT the crosshair is on, and fires at that. Live in the
+game: the crosshair was on a wall 8.75 m away and the shot landed **0.33 m from it, where the bare
+heading landed 7.74 m away.**
+
+**And cars appeared out of nothing.** "i never wanna see cars spawning out of thin air right in front
+of me." Two files had to agree and nothing made them: `third.js` washed the world out at 150 m,
+`traffic.js` was born at 117 and recycled at **198** - so a car appeared in plain sight ahead of you,
+and the same car could be deleted behind you at a distance it was perfectly willing to be created at.
+Traffic is now born at 174-210 m, past the far edge of the fog, and kept to 222. The ring got 26%
+deeper, so the cap went 52 -> 64 to hold the density - a draw-distance change that quietly thinned
+the streets would not have been the ask. Measured live: **30 cars born over twelve seconds, every
+one between 175 and 209 m, at 60 fps.**
+
+`tools/popin.mjs` is the one I would keep if I could keep only one. It is a check that reads two
+files and holds them to each other, and the fault it catches is the kind every single-file check in
+this repository is blind to by construction.
+
+133 checks pass.

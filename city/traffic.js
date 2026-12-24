@@ -10,6 +10,18 @@ import {divert} from './happenings.js'
 import {flow,streetGoal,ambulance} from './rhythm.js'
 import {crossing} from './roadtrip.js'
 import {car,clamp,distance,rng,units,roadLimit,autos} from './physics.js'
+// HOW FAR OUT TRAFFIC LIVES. Robert: "i never wanna see cars spawning out of thin air right in front
+// of me, that takes away from the realism". He was watching exactly that: cars were born 117 m away
+// and the world only washes out at 165 (third.js FOG_FAR), so every one of them arrived in plain
+// sight. Worse, they were RECYCLED at 198 m - further out than they were born - so the same car
+// could pop in ahead of you and vanish behind you while you could still see both.
+//
+// So traffic is now born past the far edge of the fog, where there is nothing to see it appear out
+// of, and kept until it is comfortably past where it could ever be born. KEEP sets how much world is
+// being simulated at once, so the cap moves with it: the ring got 26% deeper, and 52 cars spread
+// over it would have been a thinner city than before, which was not the ask.
+// tools/popin.mjs holds these three and third.js's fog to each other.
+export const SPAWN_NEAR=174,SPAWN_FAR=210,KEEP=222,TRAFFIC_CAP=64
 import {skyX} from './region.js'
 import {exits} from './routes.js'
 import {sweep,sees,intercept} from './escape.js'
@@ -207,7 +219,7 @@ export class Traffic{
   // round one of the crew (police: the one in a car, if anyone is)
   const r=this.r,g=this.g,{cars,bodies}=g,driving=bodies.filter(b=>!b.walker)
   const pool=kind&&driving.length?driving:bodies,p=pool[~~(r()*pool.length)]||this.g.p
-  if(cars.filter(a=>!a.home||!a.parked).length>=52)return false
+  if(cars.filter(a=>!a.home||!a.parked).length>=TRAFFIC_CAP)return false
   // up on an expressway or a bridge (roads.js): the police come along it; some traffic drives it too
   if(kind&&p.deck&&p.floor>2)return this.onDeck(p,kind)
   if(!kind&&r()<(p.deck?.w>=14?.76:.3)){const v=this.onDeck(p);if(v)return v}
@@ -229,7 +241,7 @@ export class Traffic{
    // What IS clear is the front quarters - +-0.79 and +-0.87 measured 0 blocked out of 4 - so that is
    // where they come from now: off your shoulders and abeam, out of sight, converging on you. You
    // meet them at the next junction instead of only in the mirror.
-   let a=p.a+(kind&&j<7?copBearing(r):r()*6.283),rad=g.t===0?65+r()*24:kind?96+r()*36:125+r()*46
+   let a=p.a+(kind&&j<7?copBearing(r):r()*6.283),rad=g.t===0?65+r()*24:kind?96+r()*36:SPAWN_NEAR+7+r()*(SPAWN_FAR-SPAWN_NEAR-14)
    let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
    let dir=across?(x>p.x?3:1):(y>p.y?2:0)
    if(!kind&&r()<.28)dir=(dir+2)%4
@@ -247,7 +259,7 @@ export class Traffic{
    const [fx,fy]=project(g.seed,x+dx*4,y+dy*4)
    ;[x,y]=project(g.seed,x,y)
    const d=Math.hypot(x-p.x,y-p.y)
-   if(d<(g.t===0?64:kind?90:117)||d>183||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
+   if(d<(g.t===0?64:kind?90:SPAWN_NEAR)||d>SPAWN_FAR||g.bodies.some(b=>b!==p&&Math.hypot(x-b.x,y-b.y)<88)){this.failed++;continue}
    if(kind&&g.inView?.(x,y,0))continue
    const k=kind||streetModel(r(),this.zoneHere())
    const yaw=y>876&&y<5460&&Math.abs(x)<80?Math.atan2(northCoast.line(g.seed,y+dy*6)-northCoast.line(g.seed,y),6*dy):Math.atan2(fx-x,fy-y)
@@ -259,7 +271,7 @@ export class Traffic{
  // a car in a lane of a deck 60-100 m from p (roads.js): keeping right, coming toward p if it's the police
  onDeck(p,kind){
   const g=this.g,w=g.world,r=this.r,spans=[]
-  for(const b of w.chunks.values())for(const o of b.items)if(o.type==='span'&&!(o.sound&&o.low)&&(o.ax==='y'?o.w>12:o.l>9)){const d=Math.hypot(o.x-p.x,o.y-p.y);if(d>(g.t===0?50:kind?96:116)&&d<176)spans.push(o)}
+  for(const b of w.chunks.values())for(const o of b.items)if(o.type==='span'&&!(o.sound&&o.low)&&(o.ax==='y'?o.w>12:o.l>9)){const d=Math.hypot(o.x-p.x,o.y-p.y);if(d>(g.t===0?50:kind?96:SPAWN_NEAR)&&d<SPAWN_FAR)spans.push(o)}
   for(let n=0;n<6&&spans.length;n++){
    const o=spans[~~(r()*spans.length)],Y=o.ax==='y',along=(r()-.5)*(Y?o.l:o.w)*.8
    let d=r()<.5?1:-1
@@ -279,7 +291,7 @@ export class Traffic{
   const g=this.g,r=this.r,pts=this.coast??=bwRoad(g.seed)
   for(let n=0;n<8;n++){
    const k=4+Math.floor(r()*(pts.length-8)),[x0,y0]=pts[k],d=Math.hypot(x0-p.x,y0-p.y)
-   if(d<100||d>170||g.bodies.some(b=>Math.hypot(x0-b.x,y0-b.y)<88)||g.cars.some(a=>Math.hypot(a.x-x0,a.y-y0)<14))continue
+   if(d<SPAWN_NEAR||d>SPAWN_FAR||g.bodies.some(b=>Math.hypot(x0-b.x,y0-b.y)<88)||g.cars.some(a=>Math.hypot(a.x-x0,a.y-y0)<14))continue
    const fwd=r()<.5,rest=fwd?pts.slice(k+1):pts.slice(0,k).reverse(),lane=laneOf(rest.map(q=>[q[0],q[1]]),[x0,y0])
    const [x,y]=lane[0],[nx,ny]=lane[Math.min(3,lane.length-1)]
    // (the coast road - this one was missed on the first pass and spawns vans and flatbeds, which is
@@ -691,7 +703,7 @@ export class Traffic{
     const p=g.nearest(a),x=a.x-p.x,y=a.y-p.y
     return x*x+y*y>126**2&&x*a.vx+y*a.vy>0&&!g.inView?.(a.x,a.y,a.z)
    }
-   const keep=a=>a.who==='legend'?true:a.remove||departing(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):198)&&a.wet<1.5
+   const keep=a=>a.who==='legend'?true:a.remove||departing(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):KEEP)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()

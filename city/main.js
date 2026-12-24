@@ -36,7 +36,7 @@ import {rockWarning} from './runoff.js'
 import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
 import {Turntable,CHARS} from './crew.js'
-import {carNear,screenDir,SPRINT} from './walker.js'
+import {carNear,screenDir,moveAxes,SPRINT} from './walker.js'
 import {doorNear as _doorNear,exitNear as _exitNear,towerNear as _towerNear} from './inside.js'
 import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
@@ -1198,31 +1198,42 @@ function control(i,split,pi=i){
  if(walking){
   // on foot, behind your shoulder: the mouse (or the right stick) turns your head and aims; WASD (the left stick)
   // moves you the way you face, strafing sideways; the second player on the keyboard turns with left and right
-  let f=(Up?1:0)-(Dn?1:0)-sy+btn(12)-btn(13),r=sx+btn(15)-btn(14)
-  if(i===0)r+=Number(R)-Number(L);else LK.yaw-=(Number(R)-Number(L))*2.6*dtNow
+  // the keys and the d-pad, which are on or off, kept apart from the stick, which is not: only the
+  // first of the two gets ramped into a virtual stick (walker.js moveAxes)
+  let dF=(Up?1:0)-(Dn?1:0)+btn(12)-btn(13),dR=btn(15)-btn(14),aF=-sy,aR=sx
+  if(i===0)dR+=Number(R)-Number(L);else LK.yaw-=(Number(R)-Number(L))*2.6*dtNow
   LK.yaw-=ax*3*dtNow;LK.pitch=clamp(LK.pitch-ay*1.8*dtNow,PMIN,PMAX)
   // the phone's twin stick: the left one walks (screen-relative, so up is away from you), the right one points
   // you and fires while it is pushed - no aim button to hunt for with a thumb already busy walking
   if(isTouch&&i===0){
-   f+=-TC.my;r+=TC.mx
+   aF+=-TC.my;aR+=TC.mx
    if(Math.hypot(TC.ax,TC.ay)>.3){LK.yaw=Math.atan2(-TC.ax,-TC.ay);fire=true}
   }
+  // A KEY IS ON OR OFF; A STICK IS NOT. Forward was 1 or 0 and sideways was 1 or 0, so the pair could
+  // only ever name the eight corners of a square, which is exactly what running on foot looked like.
+  // The keys now travel toward what is held instead of snapping to it, so W and then A sweeps the
+  // vector through every angle between ahead and the diagonal (walker.js moveAxes). `raw` is what
+  // still asks whether a key is DOWN rather than how far: launching the game, and holding a sprint.
+  const raw=Math.min(1,Math.hypot(dF+aF,dR+aR))
+  const mv=moveAxes(LK.mv||(LK.mv={f:0,r:0}),{f:dF,r:dR},{f:aF,r:aR},Math.min(dtNow,.1))
+  let f=mv.f,r=mv.r
   // In a flat view there is no mouse-look to turn your head with, so the keys themselves point you:
   // push a direction and you face it, exactly as the phone's left stick already works. The screen is
-  // turned by ISO, so the stick's direction is rotated into the world by it.
+  // turned by ISO, so the stick's direction is rotated into the world by it - and because that
+  // direction now sweeps, the fighter turns through the angles between rather than clicking round.
   if(!lookCam()&&(f||r))LK.yaw=-walkHeading(f,r)
   const a=-LK.yaw,n=Math.hypot(f,r)||1,k=Math.min(1,Math.hypot(f,r))
   fire=fire||btn(7)>.4
   // sprint: click the left stick - it stays on while you run, until you stop or you're out of breath (walker.js
   // SPRINT); on the keyboard, hold left Shift (player 2: the full stop)
   if(press(10))sprintOn[pi]=!sprintOn[pi]
-  if(k<.12||q.walker.tired)sprintOn[pi]=false
+  if(raw<.12||q.walker.tired)sprintOn[pi]=false
   if(i===0){
    if(q.walker.tired)runKey=false
    hand=hand||tap(K.hand)||performance.now()<jumpUntil
   }
   const sprint=sprintOn[pi]||any(K.sprint)||(i===0&&runKey&&keys.has('KeyW'))
-  if(!running&&(Math.abs(f)>.12||Math.abs(r)>.12||hand)){init();launch()}
+  if(!running&&(raw>.12||hand)){init();launch()}
   return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,lift:LK.pitch,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
  if(i===0){runKey=false;lastForward=-Infinity;jumpUntil=0}

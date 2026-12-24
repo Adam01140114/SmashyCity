@@ -6,7 +6,7 @@ import {claimed} from './chop.js'
 import {ringStep} from './phone.js'
 import {rollOver} from './aftermath.js'
 import {openAt,closedText} from './shops.js'
-import {sideways,policeGearbox} from './pursuit.js'
+import {sideways,policeGearbox,captureDelta} from './pursuit.js'
 import {newHunt,updateHunt} from './escape.js'
 import {closePass} from './motorists.js'
 import {sceneCollision} from './happenings.js'
@@ -347,8 +347,8 @@ export class Getaway{
    for(const a of cops)if(!sideways(a)&&distance(a,b)<5.6&&Math.abs((a.z||0)-(b.z||0))<2.5)c++
    // (an officer holding you, on foot - foot.js)
    if(q.walker)for(const f of this.foot||[])if(f.kind==='cop'&&f.grab&&f.down<=0)c++
-   const pinned=c&&b.v<(q.walker?1.2:3.2)&&b.z<.05&&this.t>3.5,rate=(c>1?.48:.35)*(q.walker?1.6:1)*perks(q.ch).bust
-   q.capture=clamp(q.capture+(pinned?h*rate:-h*.86),0,1)
+   const boxed=b.z<.05&&this.t>3.5?c:0
+   q.capture=clamp(q.capture+captureDelta(boxed,b.v,!!q.walker,perks(q.ch).bust)*h,0,1)
   }
   this.capture=Math.max(0,...this.players.filter(q=>!q.out).map(q=>q.capture))
  }

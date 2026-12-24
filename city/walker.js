@@ -31,6 +31,59 @@ export function walker(id,x,y,a,ch,pal=0){
 }
 // the screen's directions on the ground: right is (U, V), up the screen is (-V, U) (models.js)
 export const screenDir=(right,up)=>({x:U*right-V*up,y:V*right+U*up})
+
+// A KEY IS ON OR OFF. A STICK IS NOT.
+//
+// Robert, on the chase camera: "right now it feels lazy cause you cant go in all directions, its like
+// they are limitsed to just up down left right and diagnolly". He was right, and it was not the
+// camera: forward was 1 or 0 and sideways was 1 or 0, so the pair could only ever name the eight
+// corners of a square. Every angle between them existed in the maths and no keyboard could reach one.
+//
+// So the keys drive a VIRTUAL STICK: each axis travels toward what is held rather than snapping to
+// it, which means pressing W and then A sweeps the vector through every angle between straight ahead
+// and the diagonal, and releasing A sweeps it back. A real stick is already analog and is barely
+// touched by this, because the rates are faster than a thumb: 0 to full in 130 ms pushing, 75 ms
+// letting go or reversing, which is quicker than any of the three ways a human can move a stick.
+// (named analogStick, not stick: main.js already has a `stick` of its own for the phone's on-screen
+//  thumbsticks, and two things of one name in one file is a whole session - see AGENTS.md on isOptions)
+export const STICK_RISE=5.2,STICK_FALL=9.5
+export function analogStick(s,f,r,h){
+ const to=(cur,want)=>{
+  const step=(Math.abs(want)>Math.abs(cur)&&want*cur>=0?STICK_RISE:STICK_FALL)*h
+  return Math.abs(want-cur)<=step?want:cur+Math.sign(want-cur)*step
+ }
+ s.f=to(s.f||0,clamp(f,-1,1));s.r=to(s.r||0,clamp(r,-1,1))
+ return s
+}
+// What main.js actually asks for. The ramp is for KEYS - a thumb on a real stick is already giving a
+// continuous value and has every right to be obeyed the instant it moves - so the two kinds of input
+// are kept apart and only the digital half is ramped. Ramping both would have been the lazy version
+// of this fix and would have put 190 ms of treacle between a controller and the game.
+export function moveAxes(s,digital,analog,h){
+ analogStick(s,digital.f,digital.r,h)
+ return {f:clamp(s.f+analog.f,-1,1),r:clamp(s.r+analog.r,-1,1)}
+}
+// the shortest way round from one heading to another
+export const turnTo=(from,to,rate,h)=>{
+ const d=((to-from+Math.PI)%TAU+TAU)%TAU-Math.PI,m=rate*h
+ return from+(Math.abs(d)<=m?d:Math.sign(d)*m)
+}
+// A person does not back-pedal or side-step as fast as they run. Scaled by the angle between where
+// you are pointed and where you are going: full ahead, four fifths across, three fifths backwards -
+// and every angle between those is its own speed, which is the other half of what a full analog
+// direction is worth. With eight directions it could only ever have been three numbers.
+export const BACKSTEP=.62,SIDESTEP=.82
+export function gait(a,mx,my){
+ const n=Math.hypot(mx,my)
+ if(!n)return 1
+ const d=(Math.sin(a)*mx+Math.cos(a)*my)/n              // 1 straight ahead, 0 across, -1 behind
+ return d>=0?SIDESTEP+(1-SIDESTEP)*d:SIDESTEP+(SIDESTEP-BACKSTEP)*d
+}
+// How fast the body comes round. Quick on the spot, lazier at a run - a sprinting person turns in an
+// arc, they do not pivot. AIM is the body following the camera when you are aiming: near enough to
+// instant to feel direct, slow enough that a flick of the mouse swings the shoulders round rather
+// than teleporting them. The SHOT is not smoothed - that goes exactly where the crosshair is.
+export const TURN_STILL=15,TURN_RUN=6.4,TURN_AIM=17
 export function step(g,w,cmd,h){
  w.age+=h;w.hit=Math.max(0,w.hit-h);w.cool-=h;w.down=Math.max(0,w.down-h);w.inv=Math.max(0,w.inv-h)
  if(w.downed){cmd={};w.down=Math.max(w.down,1);w.inv=Math.max(w.inv,1)}     // (downed: lying there, nothing touches you)
@@ -53,15 +106,21 @@ export function step(g,w,cmd,h){
  // (under a parachute you steer it gently, at half a run)
  const speed=w.p.speed*(w.swim?.55:ground==='sand'||ground==='mud'||ground==='snow'?.8:1)*(w.sprint?SPRINT_X:1)*(w.chute&&w.z>0?.5:1)
  // (on ice your feet slide: slow to get going, slow to stop)
- const grip=w.z>(w.floor||0)+.05?.6:ground==='ice'?2.2:14
- w.vx=smooth(w.vx,mx*speed,h*grip);w.vy=smooth(w.vy,my*speed,h*grip)
+ const grip=w.z>(w.floor||0)+.05?.6:ground==='ice'?2.2:n>.15?9.5:12.5
+ // a step across or backwards is shorter than a stride forward (gait), measured against where the
+ // body is actually pointed - so turning to face your run is itself a little acceleration
+ const pace=speed*gait(w.a,mx,my)
+ w.vx=smooth(w.vx,mx*pace,h*grip);w.vy=smooth(w.vy,my*pace,h*grip)
  w.moving=n>.15&&!w.down
- if(cmd.face&&cmd.aim!=null&&!w.down)w.a=cmd.aim
- else if(w.moving)w.a=Math.atan2(mx,my)
+ // THE BODY TURNS, it does not cut. Both of these used to be assignments, so the shoulders snapped
+ // from one heading to the next between frames - which is the other half of why running on foot read
+ // as eight fixed directions even once the stick could name all of them.
+ if(cmd.face&&cmd.aim!=null&&!w.down)w.a=turnTo(w.a,cmd.aim,TURN_AIM,h)
+ else if(w.moving)w.a=turnTo(w.a,Math.atan2(mx,my),TURN_STILL-(TURN_STILL-TURN_RUN)*Math.min(1,w.v/Math.max(1,w.p.speed)),h)
  // facing: where you aim if you are aiming, else where you run
  w.aim=cmd.aim!=null?cmd.aim:w.a
  w.lift=cmd.lift!=null?cmd.lift:0
- if(cmd.aim!=null&&!w.moving)w.a=cmd.aim
+ if(cmd.aim!=null&&!w.moving)w.a=turnTo(w.a,cmd.aim,TURN_AIM,h)
  w.phase+=h*Math.hypot(w.vx,w.vy)*1.6
  // One jump per press. The duck keeps the higher leap.
  // (w.floor: a deck under you - roads.js - or 0, the ground)
@@ -129,19 +188,11 @@ export function step(g,w,cmd,h){
   for(let gun=0;gun<w.perk.guns;gun++)shoot(g,w,w.aim+(gun?.06:0)+(w.perk.guns>1?-.03:0),gun,w.lift||0)
  }
 }
-// one shot: along the aim from the gun, to the first car, thing or wall it meets
-export function shoot(g,w,aim,gun=0,lift=0){
- // A shot goes where the CROSSHAIR points, up as well as along. `aim` is only a compass direction; the
- // camera's pitch used to be thrown away here, so every bullet left flat and a police helicopter
- // directly overhead was literally unhittable - you could put the crosshair dead on it and the shot
- // would leave horizontally.
- //
- // The lift is clamped: looking straight down should not put a bullet through your own feet.
- const up=Math.max(-.9,Math.min(1.35,lift))
- const ch=Math.cos(up),sh=Math.sin(up)
- const sx=Math.sin(aim)*ch,sy=Math.cos(aim)*ch,side=gun?-1:1
- const x0=w.x+sx*.7+Math.cos(aim)*.25*side,y0=w.y+sy*.7-Math.sin(aim)*.25*side
- const z0=(w.z||0)+1.05
+// The first thing a line meets: a car, an officer, or something solid in the world. Run twice for
+// every shot - once down the CAMERA'S centre line, to find out what the crosshair is actually sitting
+// on, and once from the muzzle, which is where the bullet really leaves from. `min` skips the stretch
+// of the camera's line that runs through you and past your own shoulder.
+function trace(g,x0,y0,z0,sx,sy,sh,wz,min=0){
  let best=AIR_RANGE,hit=null,kind=''
  for(let a of g.cars){
   if(a.who==='player'&&!a.parked)continue
@@ -149,7 +200,7 @@ export function shoot(g,w,aim,gun=0,lift=0){
   // how far along the shot this thing lies, and how far off the line it sits - in THREE dimensions, so
   // something above you is found by looking up at it rather than ignored
   const along=dx*sx+dy*sy+dz*sh
-  if(along<0||along>best)continue
+  if(along<min||along>best)continue
   const ox=dx-sx*along, oy=dy-sy*along, oz=dz-sh*along
   const off=Math.hypot(ox,oy,oz)
   // an aircraft is a big target and a long way off, so it gets a little help; a car on the road does not
@@ -161,15 +212,51 @@ export function shoot(g,w,aim,gun=0,lift=0){
   if(off<room){best=along;hit=a;kind='car'}
  }
  // (the police on foot: foot.js)
- {const [b,f]=shotFoot(g,x0,y0,sx,sy,w.z,best);if(f){best=b;hit=f;kind='foot'}}
+ {const [b,f]=shotFoot(g,x0,y0,sx,sy,wz,best);if(f&&b>=min){best=b;hit=f;kind='foot'}}
  // walls and things, now walked in three dimensions as well: a shot angled up over a fence clears it
  // instead of stopping dead against it, which is what you expect when you are aiming over something.
  // walls only ever need checking over the ground range: a shot into open sky meets nothing
- for(let d=1;d<Math.min(best,RANGE);d+=.6){
+ for(let d=Math.max(1,min);d<Math.min(best,RANGE);d+=.6){
   const x=x0+sx*d,y=y0+sy*d,z=z0+sh*d
   const o=g.world.near(x,y,.8).find(o=>o.block&&o.type!=='ramp'&&Math.abs(x-o.x)<o.w/2+.15&&Math.abs(y-o.y)<o.l/2+.15&&(o.z0||0)+o.h>z&&(o.z0||0)<z)
   if(o){best=d;hit=o;kind='thing';break}
  }
+ return {best,hit,kind}
+}
+// one shot: at whatever the crosshair is on, from the gun, to the first car, thing or wall it meets
+export function shoot(g,w,aim,gun=0,lift=0){
+ // A shot goes where the CROSSHAIR points, up as well as along. `aim` is only a compass direction; the
+ // camera's pitch used to be thrown away here, so every bullet left flat and a police helicopter
+ // directly overhead was literally unhittable - you could put the crosshair dead on it and the shot
+ // would leave horizontally.
+ //
+ // The lift is clamped: looking straight down should not put a bullet through your own feet.
+ const up=Math.max(-.9,Math.min(1.35,lift))
+ const ch=Math.cos(up)
+ let sx=Math.sin(aim)*ch,sy=Math.cos(aim)*ch,sh=Math.sin(up)
+ const side=gun?-1:1
+ const x0=w.x+sx*.7+Math.cos(aim)*.25*side,y0=w.y+sy*.7-Math.sin(aim)*.25*side
+ const z0=(w.z||0)+1.05
+ // THE PARALLAX, which is what made a shot land beside what you were pointing at. The crosshair is the
+ // centre line of a camera 4.4 m behind your shoulder and 1.25 m to the right of it (third.js). Firing
+ // along the same HEADING from the muzzle draws a line parallel to that one - a metre to its left and
+ // most of a metre below it, at ten metres and at thirty alike. Nothing about the heading was wrong,
+ // which is why looking at the angles never found it.
+ //
+ // So: look down the camera's line first and find the POINT the crosshair is on, then fire the gun at
+ // that point. Dead on at every range, which is what every third-person shooter does and what the
+ // player has every right to expect. Without an eye - a flat view, or the crew and the tests, which
+ // call this straight - the shot keeps its heading exactly as before.
+ const eye=g.eye&&g.eye[w.id]
+ if(eye&&g.t-(eye.t||0)<.3){
+  const gap=Math.hypot(eye.x-w.x,eye.y-w.y,eye.z-(w.z||0)-1.05)
+  const look=trace(g,eye.x,eye.y,eye.z,sx,sy,sh,eye.z-1.05,gap+.6)
+  // what it is on, or - pointed at open sky - a point far enough out that the gun lines up with it
+  const d=look.hit?look.best:RANGE*2.4
+  const vx=eye.x+sx*d-x0,vy=eye.y+sy*d-y0,vz=eye.z+sh*d-z0,n=Math.hypot(vx,vy,vz)||1
+  sx=vx/n;sy=vy/n;sh=vz/n
+ }
+ const {best,hit,kind}=trace(g,x0,y0,z0,sx,sy,sh,w.z)
  const x1=x0+sx*best,y1=y0+sy*best,z1=z0+sh*best
  // THE SHOT ITSELF. It used to be one thin line and nothing else, which is why it read as cheap.
  // Now: a bright core with a wider warm halo behind it, a muzzle flash at the barrel, and sparks and

@@ -16,6 +16,29 @@ export function policeGearbox(a,h){
  gearbox(box,a,h)
 }
 
+// GETTING BOXED IN. Robert: "we need to make getting boxed in/arrested less forgiving, right now its
+// away to easy to be surrounded by cops and just get away by doing bare mimum movments to reset the
+// boxed in thing".
+//
+// He was describing a SWITCH. A cruiser alongside while you were under 3.2 m/s filled the bar; a
+// single metre per second more and the fill stopped dead and the bar drained at .86 a second, two and
+// a half times faster than it had ever filled. So the way out of a four-car box was to rock back and
+// forth inside it. You never escaped and you were never taken - the bar just breathed.
+//
+// Two changes, and the second is the one that matters. Being hemmed in is now a MATTER OF DEGREE:
+// shuffling at 5 m/s inside a ring of cars still counts, just more slowly, and it takes a real run -
+// 8.6 m/s, about 31 km/h - before it stops counting at all. And the bar only drains quickly once you
+// are genuinely CLEAR of them; while they still have you it ebbs at a fifth of that, so wriggling
+// buys a little and breaking out buys the rest. More cars on you also fills it faster, which it
+// never did past the second one.
+export const BOX_SLOW=3.2, BOX_FREE=8.6, SHAKE=.22, CLEAR=.74
+export function captureDelta(cops,v,walker=false,bust=1){
+ const slow=walker?1.2:BOX_SLOW, free=walker?3:BOX_FREE
+ const hold=cops>0?Math.max(0,Math.min(1,(free-v)/(free-slow))):0
+ if(hold<=0)return -(cops>0?SHAKE:CLEAR)
+ return (.23+.12*Math.min(4,cops))*(walker?1.6:1)*bust*hold
+}
+
 export function sideways(a){
  return a.v>5&&Math.abs(a.tireAngle||0)>.98&&!a.air
 }

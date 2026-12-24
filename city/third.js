@@ -8,6 +8,12 @@ import * as northCoast from './scenic.js'
 import {architecture,streetDetail} from './civic.js'
 import {divide as inRange,surface as rangeSurface} from './divide.js'
 import {habitat} from "./earth.js"
+// How far you can see. Past FOG_FAR the world is pure fog colour, which is to say gone - so it is
+// also the line a car has to be born beyond, or the player watches it arrive out of nothing. Robert:
+// "i never wanna see cars spawning out of thin air right in front of me, that takes away from the
+// realism". He was right and it was not subtle: traffic was spawning at 117 m, half a fog's depth
+// inside where he could see, and being recycled at 198 m, which is further out than it was born.
+export const FOG_NEAR=74,FOG_FAR=165
 // On foot, in 3D: the camera behind your fighter's shoulder, mouse to look and aim anywhere, WASD the way you face
 // (the feel of Bogo GTA's on-foot camera: 4.4 m back, 1.25 m to the right, pivot 1.9 m up, pitch -1.1..0.85).
 // The city is the same one city/scene.js draws: its buildings, props, cars and ground come from the very same model
@@ -129,7 +135,7 @@ export class Third{
   this.canvas.after(this.gradeEl,this.veilEl,this.glow)
   this.gl=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true});this.gl.outputEncoding=T.sRGBEncoding
   this.gl.setClearColor(0,0);this.gl.autoClear=false
-  this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,70,150)
+  this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,FOG_NEAR,FOG_FAR)
   this.scene.add(new T.HemisphereLight(0xfff6e4,0x6a7890,1.05))
   const sun=new T.DirectionalLight(0xffffff,.9);sun.position.set(-30,60,40);this.scene.add(sun)
   this.neon=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false})
@@ -294,7 +300,10 @@ export class Third{
   if(this.veilKey!==veil){this.veilKey=veil;this.veilEl.style.backgroundColor=veil;this.veilEl.hidden=veil==='transparent'}
   if(this.shade)this.shade.opacity=.216*(1-.53*st.air.cover-.27*st.night)
   const lit=Math.max(st.night,st.air.gold*.42,(st.fog+st.rain)*.35)>=.04;if(this.glow.hidden===lit)this.glow.hidden=!lit
-  const f=this.scene.fog;f.near=70-st.fog*48;f.far=150-st.fog*62
+  // FOG_NEAR / FOG_FAR: where the world starts to wash out and where it is gone entirely. Traffic has
+  // to be born past the far one or the player watches it appear (traffic.js SPAWN_NEAR, and
+  // tools/popin.mjs, which holds the two files to each other).
+  const f=this.scene.fog;f.near=FOG_NEAR-st.fog*48;f.far=FOG_FAR-st.fog*62
  }
  // the lights at night (and in fog and rain, a little): street lamps, windows, cars' headlights and tail lights, the
  // lighthouse - soft glows added over the darkened view where they show (cam: the view's camera), and on wet roads
@@ -1359,6 +1368,14 @@ void main(){
   cam.position.copy(want)
   const target=e<1?pivot.clone().lerp(want.clone().add(dir),e):want.clone().add(dir)
   cam.lookAt(target)
+  // WHERE THE CROSSHAIR IS LOOKING FROM. The crosshair is this camera's centre line, and this camera
+  // is 4.4 m behind you and 1.25 m to the right of you. The gun is not: it is at your shoulder. A
+  // shot fired along the same compass heading therefore runs PARALLEL to the line the crosshair
+  // draws, about a metre to its left and most of a metre below it - at every range, which is why it
+  // never looked like a miss, just like the game ignoring you. walker.js shoot() reads this eye and
+  // fires at the point the crosshair is on instead. Stamped with the time: in a flat view there is no
+  // shoulder camera at all, and a stale eye would be worse than none.
+  ;(g.eye||(g.eye={}))[w.id]={x:cam.position.x,y:-cam.position.z,z:cam.position.y,t:g.t}
   if(g.shake>.02){cam.position.x+=(Math.random()-.5)*g.shake*.5;cam.position.y+=(Math.random()-.5)*g.shake*.35}
   cam.aspect=view.w/view.h;cam.fov=66+(w.moving?4:0);cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height

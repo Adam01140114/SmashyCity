@@ -16,6 +16,40 @@ export const FX_POOL=240
 export const FX_TICK=.05
 
 export const loose={rock:'#cfe2ea',ford:'#cefbff',dirt:'#e0a978',gravel:'#d6c4a6',sand:'#fff6e0',grass:'#d9caa0',mud:'#9c6540',snow:'#ffffff'}
+// ONE colour is why the plume read as a single tan lump stuck to the back of the car: every puff the
+// same value, overlapping into one silhouette with no edges anywhere inside it, so it hid the car
+// instead of trailing off it. Dust is not one colour - the soil thrown off the tyre is the darkest of
+// it and what hangs in the air is pale and catches the light - so each puff takes a SHADE of the
+// surface. The shades are cut once per surface and kept: this runs twenty times a second.
+// Each shade LIFTS toward the light and tilts a little warm or cool. Lifting only upward is not
+// timidity: dust is paler than every ground it comes off (check 6 in tools/dustplume.mjs measures
+// exactly that, ground colour by ground colour), and a shade darker than the surface vanishes into
+// it - mud is the tight one, its dust only 69 apart from the mud it is thrown off. The warm/cool
+// tilt is what carries the variety where the colour is already pale and lifting it runs into white.
+const tint=(hex,lift,warm)=>'#'+[1,3,5].map((i,c)=>{
+ const v=parseInt(hex.slice(i,i+2),16)/255,k=lift+(c===0?warm:c===2?-warm:0)
+ return Math.round(clamp(k>0?v+(1-v)*k:v*(1+k),0,1)*255).toString(16).padStart(2,'0')
+}).join('')
+// WHICH WAY TO SHADE. Lifting works for a tan or a brown and does nothing at all for sand, whose
+// dust is #fff6e0 - five lifts of that are five all but identical near-whites, which is how the first
+// version of this passed its own colour check on grass and still drew sand as one flat lump. So the
+// shades run away from whichever end the colour is already against: pale dust takes shadow, and
+// everything else takes light. Darkening is the stronger of the two by eye, so it goes half as far.
+const LIFT=[[0,0],[.11,.05],[.21,-.06],[.32,.06],[.44,-.05]]
+const SHADES=new Map()
+export function shades(col){
+ let s=SHADES.get(col)
+ if(!s){
+  const lum=[1,3,5].reduce((m,i)=>m+parseInt(col.slice(i,i+2),16),0)/765
+  // Shading downward also tilts COOL rather than warm, which is both what a shadow does and what
+  // keeps a pale dust away from the warm sand or snow it is being thrown off - tilting it warm sent
+  // sand's shades straight toward the ground colour, 34 apart from it.
+  const k=lum>.85?-.5:1
+  s=LIFT.map(([l,w])=>l||w?tint(col,l*k,k<0?-Math.abs(w):w):col)
+  SHADES.set(col,s)
+ }
+ return s
+}
 // `rate` scales how much this car emits: 1 for the player, less for traffic, so the shared
 // effect pool is not emptied by cars you are barely looking at.
 export function wheelSpray(g,a,rate=1){
@@ -38,6 +72,7 @@ export function wheelSpray(g,a,rate=1){
  if(!col||a.air||a.v<floor||a.flip)return
  const s=Math.sin(a.a),c=Math.cos(a.a),r=g.decoration
  const mud=a.surface==='mud',dust=!mud&&!['gravel','ford','rock'].includes(a.surface)
+ const pal=shades(col)
  // 0 at the speed the plume starts, 1 by 26 m/s - and a slide throws far more than rolling does
  const hard=Math.min(1,(a.v-floor)/20)*(1+Math.min(1.1,(a.slip||0)*1.5))
  const back=-a.forward*.18
@@ -46,26 +81,30 @@ export function wheelSpray(g,a,rate=1){
   const x=a.x+c*u+s*v,y=a.y-s*u+c*v
   // the grit off the tyre itself: fast, low, thrown sideways out of the arch
   if(r()<.6+.4*hard){
-   g.spray(x,y,col,1,(dust?.23:.12)*(1+.9*hard),dust,a.z+.14)
+   g.spray(x,y,pal[r()<.6?0:1],1,(dust?.2:.11)*(1+.8*hard),dust,a.z+.14)
    const f=g.fx.at(-1),kick=side*(1+r()*2)*(1+hard)
    f.vx=c*kick+s*back;f.vy=-s*kick+c*back;f.vz=1+r()*(dust?1.3:3)
    f.dur=.28+r()*.35
   }
   // the body of the plume: bigger, slower, rising - this is the part you actually read as a cloud
   if(dust&&hard>.3&&r()<.5*hard){
-   g.spray(x-s*.9,y-c*.9,col,1,.7+1.15*hard,true,a.z+.3+.3*r())
+   g.spray(x-s*.9,y-c*.9,pal[1+((r()*3)|0)],1,.3+.34*hard,true,a.z+.26+.26*r())
    const f=g.fx.at(-1)
    f.vx=a.vx*.16+(r()-.5)*2.2;f.vy=a.vy*.16+(r()-.5)*2.2
    f.vz=.5+r()*1.1
-   f.dur=.9+r()*1.1*hard
+   f.dur=.72+r()*.78*hard
   }
  }
  // and the cloud left hanging in the air behind you, which is what makes a dust trail a trail
  if(dust&&hard>.5&&r()<.38*hard){
-  g.spray(a.x-s*a.p.l*.8,a.y-c*a.p.l*.8,col,1,1.4+1.9*hard,true,a.z+.55+.5*r())
+  // further back than the body, because a smoke particle GROWS as it ages (third.js: size*(1+age*2.25))
+  // and this is the one with the life to grow. At the old 3.3 m it passed 7 m across halfway through
+  // its two and a half seconds, which put a cube wider than the road between the chase camera and the
+  // car - the plume was not drawn too often, it was drawn far too big.
+  g.spray(a.x-s*a.p.l*1.08,a.y-c*a.p.l*1.08,pal[2+((r()*3)|0)],1,.5+.48*hard,true,a.z+.4+.34*r())
   const f=g.fx.at(-1)
   f.vx=(r()-.5)*1.5;f.vy=(r()-.5)*1.5;f.vz=.22+r()*.5
-  f.dur=1.5+r()*1.05
+  f.dur=1.25+r()*.85
  }
 }
 // Spring travel is relative to the wheels. Ground contact stays with the physics body.

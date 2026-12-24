@@ -29,10 +29,12 @@ if(!/shoot\(g,w,[\s\S]{0,60}gun,w\.lift\|\|0\)/.test(walker))fail('the lift is n
 if(!/export function shoot\(g,w,aim,gun=0,lift=0\)/.test(walker))fail('shoot() does not take a lift')
 
 // --- the shot must actually leave at an angle --------------------------------------------------------------
-const body=walker.slice(walker.indexOf('export function shoot('),walker.indexOf('g.emit(\'shot\''))
-if(!/const ch=Math\.cos\(up\),sh=Math\.sin\(up\)/.test(body))
+// (from trace(), not shoot(): the hit search the shot runs is shared with the one run down the
+// camera's centre line to find what the crosshair is on - see the parallax check at the end)
+const body=walker.slice(walker.indexOf('function trace('),walker.indexOf('g.emit(\'shot\''))
+if(!/const ch=Math\.cos\(up\)\n/.test(body)||!/sh=Math\.sin\(up\)/.test(body))
  fail('the lift is taken and never turned into a direction')
-if(!/const sx=Math\.sin\(aim\)\*ch/.test(body))
+if(!/sx=Math\.sin\(aim\)\*ch/.test(body))
  fail('the horizontal part of the shot is not scaled by the pitch, so aiming up would not shorten the reach')
 if(!/dz=\(a\.z\|\|0\)/.test(body))fail('targets are still compared without their height')
 if(/Math\.abs\(a\.z-w\.z\)<2\.5/.test(body))
@@ -130,7 +132,45 @@ g.cars.push(car)
 shoot(g,me,Math.atan2(car.x-me.x,car.y-me.y),0,1.2)
 if(car.hp<100)fail('a shot aimed 69 degrees up still hit a car on the ground 3 m away')
 
+// --- THE PARALLAX ------------------------------------------------------------------------------
+// Robert, on the chase camera: "theres a gltich where the place im aiming and the place the bullet
+// is landing is not the same, its like the bullet isnt going dirtectly where the crosshair is".
+//
+// Nothing about the heading was wrong, which is why every angle check above passed while he was
+// watching his shots land beside what he was pointing at. The crosshair is the centre line of a
+// camera 4.4 m BEHIND his shoulder and 1.25 m to the RIGHT of it; the gun is at the shoulder. Two
+// parallel lines a metre apart never meet, so the miss was the same metre at every range.
+//
+// This fires at a target sitting exactly on the camera's line and nowhere near the gun's heading.
+{
+ const eye={x:me.x-1.0,y:me.y-4.3,z:(me.z||0)+1.9,t:g.t}
+ // a car straight out in front of the EYE, 20 m along its line - which the old code, firing that
+ // heading from the muzzle, would have passed a metre to the side of
+ const look=Math.atan2(0,1)
+ const aimA=0                              // due north, in this game's atan2(x,y) terms
+ const tgt={x:eye.x,y:eye.y+20,z:0,a:0,who:'traffic',hp:100,p:{w:1.8,l:4.4,cls:'car'}}
+ g.cars.push(tgt)
+ g.eye={[me.id]:eye}
+ shoot(g,me,aimA,0,0)
+ if(tgt.hp>=100)fail('a car dead on the crosshair\u2019s line was missed: the shot is still fired along '
+  +'the heading from the muzzle, which runs parallel to that line about a metre to its left')
+ const withEye=100-tgt.hp
+ // and with no eye - a flat view, the crew, these tests - it must behave exactly as it always did
+ tgt.hp=100;delete g.eye
+ shoot(g,me,aimA,0,0)
+ if(tgt.hp<100)fail('this test proves nothing: the gun\u2019s own heading already hit the target, so the '
+  +'parallax it is meant to measure is not there')
+ // a stale eye is worse than none: in a flat view there is no shoulder camera at all
+ tgt.hp=100;g.eye={[me.id]:{...eye,t:g.t-5}}
+ shoot(g,me,aimA,0,0)
+ if(tgt.hp<100)fail('a five-second-old camera position is still being aimed through')
+ delete g.eye
+ var parallax=withEye.toFixed(0)
+}
+
 console.log('shooting: a helicopter 14 m up takes '+damage+' damage when aimed at and nothing when aimed '
  +'flat; a shot aimed at the sky misses a car at your feet · the crosshair pitch reaches the shot through the whitelist, the shot leaves at '
- +'an angle and tests targets in 3D with aircraft as targets, walls are walked in 3D, and the shot is '
+ +'an angle and tests targets in 3D with aircraft as targets, walls are walked in 3D, the gun fires at '
+ +'the point under the crosshair rather than along its heading (a car on that line 20 m out takes '
+ +parallax+' damage where the bare heading misses it), and the shot is '
  +flashes+' pieces with sparks and a flash · the renderer reads colour and width')
