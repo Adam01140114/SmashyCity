@@ -23,7 +23,7 @@ import {obsidianModel,SHEETS,SPAN,RISE,EDGE,FACETS,GLASS,BRIGHT} from '../city/o
  assert(mine.length,'the check cannot tell which types obsidian.js draws')
  const dir=new URL('../city/',import.meta.url)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='obsidian.js'||f==='models.js'||f==='third.js')continue
+  if(!f.endsWith('.js')||f==='obsidian.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of mine)assert(!new RegExp("'"+t+"'").test(other),"obsidian.js draws '"+t+"' and so does "+f)
  }

@@ -25,8 +25,10 @@ import {FIRST,BEDS,PITCH,WIDE,LONG,SORTS} from '../city/tulips.js'
  const mine=[...new Set([...src.matchAll(/o\.type===?'([a-z]+)'|type:'([a-z]+)'/g)].map(m=>m[1]||m[2]))]
  assert(mine.length,'the check can no longer tell which types tulips.js draws')
  const dir=new URL('../city/',import.meta.url)
+ // (models.js and third.js name every type in the game because they dispatch on them, and
+ //  catalogue.js is the model catalogue's list - city/catalogue.js draws nothing at all)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='tulips.js'||f==='models.js'||f==='third.js')continue
+  if(!f.endsWith('.js')||f==='tulips.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of mine)
    assert(!new RegExp("'"+t+"'").test(other),"tulips.js draws '"+t+"' and so does "+f+", so one replaces the other")

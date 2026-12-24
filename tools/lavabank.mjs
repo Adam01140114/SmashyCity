@@ -29,7 +29,7 @@ import {VOLCS,DESERTS} from '../city/world.js'
  assert(mine.length,'the check can no longer tell which types lavabank.js draws')
  const dir=new URL('../city/',import.meta.url)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='lavabank.js'||f==='models.js'||f==='third.js')continue
+  if(!f.endsWith('.js')||f==='lavabank.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of mine)
    assert(!new RegExp("'"+t+"'").test(other),"lavabank.js draws '"+t+"' and so does "+f)

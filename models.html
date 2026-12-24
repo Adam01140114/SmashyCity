@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Smashy City · model catalogue</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<style>
+ :root{--bg:#141a2b;--panel:#1c2438;--line:#2b3550;--ink:#eef2fb;--dim:#93a0bd;--hot:#ffb62d;--ok:#5ad68a}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Mont",system-ui,Arial,sans-serif}
+ header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#141a2bf2,#141a2bd0);
+  border-bottom:1px solid var(--line);padding:14px 22px;display:flex;align-items:baseline;gap:16px;backdrop-filter:blur(6px)}
+ h1{margin:0;font-size:19px;letter-spacing:.3px}
+ header .sub{color:var(--dim);font-size:13px}
+ header a{margin-left:auto;color:var(--hot);text-decoration:none;font-size:13px}
+ nav{display:flex;gap:6px;padding:12px 22px 0;flex-wrap:wrap}
+ nav button{background:var(--panel);border:1px solid var(--line);color:var(--dim);padding:8px 14px;
+  border-radius:9px;cursor:pointer;font:600 13px/1 inherit}
+ nav button:hover{color:var(--ink)}
+ nav button.on{background:var(--hot);border-color:var(--hot);color:#20160a}
+ nav button.first{margin-right:14px;border-color:var(--hot);color:var(--hot)}
+ nav button.first.on{color:#20160a}
+ main{padding:18px 22px 80px}
+ .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+ .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  display:flex;flex-direction:column}
+ .card canvas{width:100%;aspect-ratio:1/1;display:block;background:radial-gradient(circle at 50% 38%,#26314b,#171f33)}
+ .card .meta{padding:8px 10px 10px;border-top:1px solid var(--line)}
+ .card b{display:block;font-size:13.5px;letter-spacing:.2px}
+ .card span{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+ .pill{display:inline-block;font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--dim);margin-top:5px}
+ h2{margin:26px 0 8px;font-size:15px;letter-spacing:.3px}
+ h2 em{font-style:normal;color:var(--hot)}
+ .why{color:var(--dim);font-size:13px;max-width:78ch;margin:0 0 12px}
+ ol.rank{list-style:none;margin:0;padding:0;counter-reset:r}
+ ol.rank>li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 10px}
+ ol.rank>li .hd{display:flex;align-items:baseline;gap:10px}
+ ol.rank>li .no{color:var(--hot);font-weight:800;font-size:20px;min-width:1.4em}
+ ol.rank>li .names{color:var(--dim);font-size:12.5px;margin-top:8px;line-height:1.9}
+ ol.rank>li .names code{background:#0f1526;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:#cfe0ff;font:inherit;font-size:12px}
+ .count{color:var(--dim);font-weight:400;font-size:13px}
+ #load{color:var(--dim);padding:40px 22px}
+</style>
+<header>
+ <h1>Model catalogue</h1>
+ <div class="sub" id="tally">counting…</div>
+ <a href="./index.html">back to the game</a>
+</header>
+<nav id="tabs"></nav>
+<main><div id="load">Streaming the world and building one of every model…</div><div id="body"></div></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import {CATEGORIES,CREW,FOOT,ANIMALS,INTERIORS,categoryOf} from './city/catalogue.js'
+import {World} from './city/world.js'
+import {autos} from './city/physics.js'
+import {paintFor} from './city/traffic.js'
+import {prop} from './city/models.js'
+import {Mesher} from './city/third.js'
+
+const T=window.THREE
+// One renderer for the whole page: every card is a 2D canvas the renderer is blitted into, which is
+// how the garage turntable already does it (crew.js). 235 live WebGL contexts is not a thing.
+const gl=new T.WebGLRenderer({antialias:true,alpha:true})
+gl.setPixelRatio(Math.min(devicePixelRatio||1,2))
+gl.outputEncoding=T.sRGBEncoding
+const scene=new T.Scene()
+// The same material the game draws its world with: the Mesher bakes the shading into the vertex
+// colours itself (a box's sides come out darker than its top), so a lit material would light what is
+// already lit - and an unlit one with the wrong encoding comes out white, which is what the first
+// version of this page drew: 47 correct car silhouettes in pure white.
+const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+const cam=new T.PerspectiveCamera(34,1,.05,400)
+const holder=new T.Group();scene.add(holder)
+
+// A REAL ONE OF EACH. Streaming the actual world and taking the first instance of every type means
+// these are the models as the game makes them - sizes, styles and all - rather than something built
+// to flatter them on a page.
+const B=48,w=new World(413),example=new Map(),tally=new Map()
+for(let i=-26;i<=26&&example.size<400;i+=2)for(let j=-26;j<=26;j+=2){
+ let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
+ if(!c)continue
+ for(const o of c.items||[]){
+  if(!o.type)continue
+  tally.set(o.type,(tally.get(o.type)||0)+1)
+  if(!example.has(o.type))example.set(o.type,{...o})
+ }
+}
+
+const mesher=new Mesher()
+const geoCache=new Map()
+function geoFor(o){
+ const key=o.type+'|'+(o.style||0)
+ let e=geoCache.get(key)
+ if(e)return e
+ mesher.ox=mesher.oy=mesher.oz=0;mesher.pose(0)
+ try{prop(mesher,{...o,x:0,y:0,z0:0,g:0,base:0})}catch(err){}
+ const g=mesher.geometry();mesher.texts=[]
+ g.computeBoundingBox()
+ e={g,box:g.boundingBox};geoCache.set(key,e)
+ return e
+}
+function carGeo(model){
+ const key='car:'+model
+ let e=geoCache.get(key);if(e)return e
+ const p=autos[model]
+ mesher.ox=mesher.oy=mesher.oz=0;mesher.pose(0)
+ // each car in a paint the game would actually give it, so the page looks like the game rather than
+ // like a parts catalogue (a stable hash of the name, so a card does not change colour on reload)
+ let h=0;for(let i=0;i<model.length;i++)h=(h*31+model.charCodeAt(i))>>>0
+ const paint=paintFor(model,p.kind,(h%1000)/1000)||'#d94f45'
+ try{mesher.auto({model,p,paint,a:0,pitch:0,lean:0,roll:0,glass:0,z:0,vz:0,flip:0,age:0,
+  forward:0,brake:0,rotor:0,prop:0,hp:100,who:'traffic',bare:true},0,true)}catch(err){}
+ const g=mesher.geometry();mesher.texts=[];g.computeBoundingBox()
+ e={g,box:g.boundingBox};geoCache.set(key,e)
+ return e
+}
+
+const live=[]        // cards currently on screen, redrawn each frame
+function card(label,sub,pill,make){
+ const el=document.createElement('div');el.className='card'
+ const cv=document.createElement('canvas')
+ el.appendChild(cv)
+ const meta=document.createElement('div');meta.className='meta'
+ meta.innerHTML='<b></b><span></span>'+(pill?'<i class="pill"></i>':'')
+ meta.querySelector('b').textContent=label
+ meta.querySelector('span').textContent=sub
+ if(pill)meta.querySelector('i').textContent=pill
+ el.appendChild(meta)
+ let entry=null
+ const io=new IntersectionObserver(es=>{for(const e of es){
+  if(e.isIntersecting&&!entry){const g=make();if(!g||!g.box)return;entry={cv,...g,spin:Math.random()*6};live.push(entry)}
+  else if(!e.isIntersecting&&entry){live.splice(live.indexOf(entry),1);entry=null}
+ }},{rootMargin:'300px'})
+ io.observe(el)
+ return el
+}
+// The mesh is seeded with a geometry that ALREADY has a colour attribute. three compiles a material's
+// shader against the first geometry it sees and caches it, so a mesh born with an empty geometry gets
+// a program with no vertex colours in it - and every model afterwards draws pure white however
+// carefully it was coloured. That is what the first version of this page did: 47 correct silhouettes,
+// all of them blank.
+const seed=new T.BufferGeometry()
+seed.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,0,0,0,0,0],3))
+seed.setAttribute('color',new T.Float32BufferAttribute([1,1,1,1,1,1,1,1,1],3))
+const mesh=new T.Mesh(seed,mat);holder.add(mesh)
+function tick(t){
+ for(const e of live){
+  const b=e.box,sx=b.max.x-b.min.x,sy=b.max.y-b.min.y,sz=b.max.z-b.min.z
+  const span=Math.max(sx,sy,sz,.4)
+  mesh.geometry=e.g
+  mesh.position.set(-(b.min.x+b.max.x)/2,-(b.min.y+b.max.y)/2,-(b.min.z+b.max.z)/2)
+  holder.rotation.set(0,e.spin+t*.00042,0)
+  const d=span*2.25
+  cam.position.set(d*.62,span*.52,d*.78);cam.lookAt(0,0,0)
+  cam.aspect=1;cam.updateProjectionMatrix()
+  const px=Math.min(320,Math.round((e.cv.clientWidth||168)*Math.min(devicePixelRatio||1,2)))
+  if(e.cv.width!==px){e.cv.width=e.cv.height=px}
+  gl.setSize(px,px,false);gl.render(scene,cam)
+  const c=e.cv.getContext('2d');c.clearRect(0,0,px,px);c.drawImage(gl.domElement,0,0)
+ }
+ requestAnimationFrame(tick)
+}
+
+const fmt=o=>[o.w,o.l,o.h].map(v=>(+v||0).toFixed(1)).join(' × ')+' m'
+const tabs=document.getElementById('tabs'),body=document.getElementById('body')
+const VIEWS=[]
+
+// -------- the Importance tab, which is the one Robert actually has to approve
+VIEWS.push({id:'importance',name:'Importance',first:true,build(){
+ const el=document.createElement('div')
+ const total=CATEGORIES.reduce((n,c)=>n+c.types.length,0)+Object.keys(autos).length+CREW.length+INTERIORS.length
+ el.innerHTML='<p class="why">The order to renovate them in, most important first — "cars go first '
+  +'then nature stuff then npcs then city stuff, then inside buildings, then eveeything else". '
+  +total+' models in all. Every model keeps the cubey, vibrant look; the work is more cubes in each '
+  +'one, not fewer.</p>'
+ const ol=document.createElement('ol');ol.className='rank'
+ for(const c of CATEGORIES){
+  const li=document.createElement('li')
+  const names=c.id==='vehicles'?Object.keys(autos).concat(c.types)
+   :c.id==='npcs'?CREW.concat(FOOT,ANIMALS)
+   :c.id==='interiors'?INTERIORS.concat(c.types):c.types
+  li.innerHTML='<div class="hd"><span class="no">'+c.rank+'</span><div><b>'+c.name
+   +'</b> <span class="count">'+names.length+' models</span></div></div>'
+   +'<p class="why" style="margin:8px 0 0">'+c.why+'</p>'
+   +'<div class="names">'+names.map(n=>'<code>'+n+'</code>').join(' ')+'</div>'
+  ol.appendChild(li)
+ }
+ el.appendChild(ol)
+ return el
+}})
+
+// -------- one tab per category
+for(const c of CATEGORIES)VIEWS.push({id:c.id,name:c.name,build(){
+ const el=document.createElement('div')
+ el.innerHTML='<p class="why">'+c.why+'</p>'
+ const grid=document.createElement('div');grid.className='grid'
+ if(c.id==='vehicles'){
+  for(const [model,p] of Object.entries(autos))
+   grid.appendChild(card(p.name||model,[p.w,p.l].map(v=>(+v||0).toFixed(1)).join(' × ')+' m · '+(p.cls||''),
+    p.kind||p.cls,()=>carGeo(model)))
+ }
+ if(c.id==='npcs'){
+  const note=document.createElement('p');note.className='why'
+  note.textContent='Drawn by crew.js and foot.js rather than placed in the world: '
+   +CREW.concat(FOOT,ANIMALS).join(', ')+'.'
+  el.appendChild(note)
+ }
+ for(const t of c.types){
+  const o=example.get(t);if(!o)continue
+  grid.appendChild(card(t,fmt(o)+' · '+(tally.get(t)||0)+' in the world',null,()=>geoFor(o)))
+ }
+ el.appendChild(grid)
+ return el
+}})
+
+for(const v of VIEWS){
+ const b=document.createElement('button');b.textContent=v.name
+ if(v.first)b.className='first'
+ b.onclick=()=>show(v.id)
+ tabs.appendChild(b);v.btn=b
+}
+function show(id){
+ live.length=0
+ body.innerHTML=''
+ for(const v of VIEWS){v.btn.classList.toggle('on',v.id===id)}
+ const v=VIEWS.find(v=>v.id===id)
+ body.appendChild(v.build())
+ location.hash=id
+}
+document.getElementById('load').remove()
+document.getElementById('tally').textContent=
+ example.size+' model types in the world · '+Object.keys(autos).length+' vehicles · '+CREW.length
+ +' characters · '+INTERIORS.length+' interiors'
+show(location.hash.slice(1)||'importance')
+requestAnimationFrame(tick)
+</script>

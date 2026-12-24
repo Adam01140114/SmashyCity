@@ -659,7 +659,7 @@ $('dispatch').ontoggle=()=>{if($('dispatch').open)dispatch()}
 // it from a keypress handler and you get the 2D city with a hole punched where the 3D was. So Q only
 // raises a flag, and the capture happens at the end of the very next completed draw.
 let wantShot=false
-function takeShot(){
+function takeShot(copy=true){
  const src=document.getElementById('road')
  if(!src)return
  const w=src.width,h=src.height
@@ -685,13 +685,13 @@ function takeShot(){
  if(glow&&!glow.hidden&&glow.width){c.save();c.globalCompositeOperation='lighter';c.drawImage(glow,0,0,w,h);c.restore()}
  shot.toBlob(blob=>{
   if(!blob)return
-  showShot(shot,blob)
+  showShot(shot,blob,copy)
  },'image/png')
 }
 // the preview, and the copy. Writing to the clipboard needs the page to be allowed to; if it is not -
 // an insecure origin, a browser that refuses, the user saying no - the preview still comes up and says
 // so, because losing the screenshot entirely over a permission is worse than not having it copied.
-function showShot(shot,blob){
+function showShot(shot,blob,copy=true){
  pause()
  let box=document.getElementById('shotBox')
  if(!box){
@@ -703,8 +703,12 @@ function showShot(shot,blob){
  if(box.dataset.url)URL.revokeObjectURL(box.dataset.url)
  const url=URL.createObjectURL(blob);box.dataset.url=url;img.src=url
  box.hidden=false
- note.textContent='Copying...'
  const done=t=>{note.textContent=t}
+ // Q copies the picture as well as showing it. PAUSING only shows it: taking somebody's clipboard
+ // off them every time they hit Escape is not what the screenshot is for, and whatever they had
+ // copied is gone without their ever asking for a picture.
+ if(!copy){done('Press Q for a screenshot you can paste');return}
+ note.textContent='Copying...'
  try{
   if(navigator.clipboard&&window.ClipboardItem){
    navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
@@ -714,6 +718,16 @@ function showShot(shot,blob){
  }catch(e){done('On screen, but the clipboard refused it')}
 }
 
+// PAUSING TAKES THE PICTURE. Robert: "the pause button should always have the screenshot as if i
+// pressed q." Pausing with the picture of the moment you paused is strictly better than pausing
+// without it, and it costs one frame: wantShot is picked up by the render loop, which takes the shot
+// and calls showShot, which pauses. So the ONLY difference from pressing Q is what started it.
+// (the end screen, an already-open menu, or a dead canvas: pause the plain way, there is nothing to
+//  photograph and a missing picture must never cost you the pause)
+function pauseShot(show=false){
+ if(show||menu.open||crew.open||g.end||!g.t){pause(show);return}
+ wantShot='pause';dirty=true
+}
 function pause(show=false){
  // (already paused, or on the end screen: the car shop button goes straight to the shop)
  if(menu.open&&show){panel(true);return}
@@ -927,7 +941,7 @@ function setup(){
   catch { $('seed').select() }
  }
  $('resume').onclick=()=>g.end&&!changed()?newWorld():play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
- $('phoneBtn').onclick=()=>{pause();$('phone').open=true;phonebook()}; $('pauseBtn').onclick=()=>pause();$('garage').onclick=()=>pause(true);$('menuCrew').onclick=()=>pick()
+ $('phoneBtn').onclick=()=>{pause();$('phone').open=true;phonebook()}; $('pauseBtn').onclick=()=>pauseShot();$('garage').onclick=()=>pause(true);$('menuCrew').onclick=()=>pick()
  $('audio').onclick=mute;$('fullBtn').onclick=full
  {const vb=$('view');let held=0
   vb.onclick=()=>{if(held){held=0;return}view()}
@@ -1036,7 +1050,7 @@ addEventListener('keydown',e=>{
  else if(code==='BracketLeft'||code==='BracketRight')tune(code==='BracketRight'?1:-1)
  else if(code==='KeyF')full()
  else if(code==='KeyQ'&&!g.end){e.preventDefault();wantShot=true;dirty=true}
- else if(code==='KeyP'||code==='Escape'){e.preventDefault();pause()}
+ else if(code==='KeyP'||code==='Escape'){e.preventDefault();pauseShot()}
  else if(code==='KeyX'){pause();$('dispatch').open=true;dispatch()}
  else if(code==='KeyG')pause(true)
  else if(code==='KeyR'&&net.role!=='guest')play(true)
@@ -1798,7 +1812,7 @@ function frame(now){
   lastRadar=age
  }
  draws.push(performance.now()-begin);if(draws.length>300)draws.shift()
- if(wantShot){wantShot=false;takeShot()}
+ if(wantShot){const copy=wantShot!=='pause';wantShot=false;takeShot(copy)}
  lastDraw=now;dirty=false;hud()
  if(g.end&&!menu.open&&!wasted){if(diedEnd())startWasted();else pause()}
 }

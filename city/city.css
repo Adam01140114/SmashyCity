@@ -402,3 +402,9 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
 #shotBox p,.shotBox p{
   margin:8px 0 0;font-size:13px;letter-spacing:.02em;opacity:.78;
 }
+
+/* the pause menu's link out to the model catalogue (models.html) - a row that looks like a setting
+   but goes somewhere, so it reads as part of the menu rather than as a stray link */
+#modelsLink{text-decoration:none;color:inherit;cursor:pointer}
+#modelsLink span{opacity:.72;font-size:.92em}
+#modelsLink:hover span{opacity:1;color:#ffb62d}

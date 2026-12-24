@@ -31,7 +31,7 @@ import {riversideModel,WATER,DECK,BOAT,BERTH,REACH} from '../city/riverside.js'
  assert(mine.length>=2,'the check can no longer tell which types riverside.js draws')
  const dir=new URL('../city/',import.meta.url)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='riverside.js'||f==='models.js'||f==='third.js')continue
+  if(!f.endsWith('.js')||f==='riverside.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of mine)
    assert(!new RegExp("'"+t+"'").test(other),"riverside.js draws '"+t+"' and so does "+f)

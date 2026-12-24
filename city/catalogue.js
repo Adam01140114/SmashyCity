@@ -1,0 +1,82 @@
+// EVERY 3D MODEL IN THE GAME, NAMED AND SORTED.
+//
+// Robert: "first make a list of all the 3d models in the game. then create a page that shows all of
+// them, labelled and organized by category... that way i can see all the assests in our game."
+//
+// This file is the list. models.html draws from it, and tools/catalogue.mjs holds it to the world:
+// anything the world actually places that is not named here fails the suite, so the catalogue cannot
+// quietly fall behind the game. That matters more than it sounds - the renovation is going to be
+// worked through category by category, and a model missing from the list is a model nobody renovates.
+//
+// `renovate` is the order Robert asked for, most important first: "cars go first then nature stuff
+// then npcs then city stuff, then inside buildings, then eveeything else" - which is the order of how
+// much of each a player is looking at, and how close they get to it.
+
+// The vehicles, in the order a player meets them: what you drive, then what you drive past, then what
+// you have to go somewhere to find. (The models themselves are in city/models.js auto(); their sizes
+// and handling in city/physics.js autos.)
+export const VEHICLE_GROUPS=[
+ {id:'player',name:'Cars you can own',why:'On screen every second you are driving, filling a third of the frame'},
+ {id:'traffic',name:'Street traffic',why:'What the city is made of; you are alongside them constantly'},
+ {id:'service',name:'Police, emergency and heavy',why:'The chase is the game, and a cruiser is a metre from your window'},
+ {id:'water',name:'Boats and jet skis',why:'Whole zones are water'},
+ {id:'air',name:'Aircraft',why:'Seen from below and from the cockpit'},
+ {id:'other',name:'Everything else on wheels',why:'Rare, but enterable - every vehicle on the map is'},
+]
+
+export const CATEGORIES=[
+ {id:'vehicles',name:'Vehicles',rank:1,
+  why:'You are inside one for most of the game and looking straight at its back. Nothing else on this list is on screen as long or as close.',
+  types:['vehicle','curbCar','barge','bushPlane','sled','tank']},
+
+ {id:'nature',name:'Nature and terrain',rank:2,
+  why:'The ground, and everything growing out of it. More of the frame than anything else, in every zone outside the city.',
+  types:['oak','pine','palm','snowpine','willowrow','deadtree','cypressHill','shrub','cactus','canopy',
+   'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike',
+   'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin']},
+
+ {id:'npcs',name:'People and creatures',rank:3,
+  why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
+  types:[]},
+
+ {id:'street',name:'City streets',rank:4,
+  why:'The furniture of every road you drive down, at bonnet height and a metre away.',
+  types:['lamp','sign','streetsign','zonesign','markerpost','marker','post','rail','crail','fence','linepole',
+   'bin','dumpster','cone','hydrant','busstop','postbox','rlight','signal','adboard','banner','reflector',
+   'hazardrail','mesh','wirefence','ironfence','candyfence','sandfence','fieldfence','snowpole',
+   'drystone','wall','col','hitch','guard','vent','scraps','glass','solar','ramp','deck','mooring','vista','viewer',
+   'directory','guideStone','trailPost','pump','premiumPump','pricesign','helipad','target','grave']},
+
+ {id:'buildings',name:'Buildings and structures',rank:5,
+  why:'The skyline, and what you crash into. Robert: "some buildings for example are just like miniuture compared ot the player."',
+  types:['house','gable','tudor','cabin','farmhouse','lodge','hut','shop','mart','northShop','ridgeCafe',
+   'office','skyscraper','depot','barracks','hangar','terminal','atctower','barn','roadbarn','saloon',
+   'firehall','policehq','hospital','garage','terrace','haunted','ginger','keep','ruin','playset',
+   'watchtower','firetower','watertower','tower','turret','silo','windmill','well','obelisk','column','arch',
+   'minipyramid','roofdoor','troof','span','pier','railPier','dock','footbridge','crane','scaffold','girders',
+   'pylon','gantry','skilift','tportal']},
+
+ {id:'interiors',name:'Inside buildings',rank:6,
+  why:'Robert: "the staitrs are fake and the elevator is fake... these building dont even have real doors." Every one of these is a room you can walk into.',
+  types:['ifurn','iglow']},
+
+ {id:'props',name:'Everything else',rank:7,
+  why:'Pick-ups, camp gear, set dressing and the sweet-shop zones. Small, numerous, and usually underfoot.',
+  types:['coin','repair','crate','container','barrel','woodpile','logstack','sandbag','stall','farmstall',
+   'tent','flag','windsock','umbrella','parasol','snowman','candycane','lollipop','gumdrop','marshmallow',
+   'icecream','cupcake']},
+]
+
+// The interior layouts, which are models in every sense that matters even though the world files them
+// all under one type. These are the rooms you walk into.
+export const INTERIORS=['home','barn','shop','diner','saloon','office','police','hospital','haunted','tower','hall','tomb']
+
+// The characters, and the things on two or four legs that are not you. Drawn by city/crew.js and
+// city/foot.js rather than placed as world items, so no sweep of the world will ever find them.
+export const CREW=['Bogo','Panda','Jojo','Soto','Bearito','Mormo','DJ Duck']
+export const FOOT=['officer','K9 dog','pedestrian','soldier']
+export const ANIMALS=['gull','owl','dolphin','duck','horse','fish']
+
+export const byRank=()=>[...CATEGORIES].sort((a,b)=>a.rank-b.rank)
+export const categoryOf=type=>CATEGORIES.find(c=>c.types.includes(type))?.id||null
+export const ALL_TYPES=CATEGORIES.flatMap(c=>c.types)

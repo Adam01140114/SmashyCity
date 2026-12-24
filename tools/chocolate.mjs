@@ -23,7 +23,7 @@ import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS} from '../city/cho
  assert(mine.length,'the check cannot tell which types chocolate.js draws')
  const dir=new URL('../city/',import.meta.url)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='chocolate.js'||f==='models.js'||f==='third.js')continue
+  if(!f.endsWith('.js')||f==='chocolate.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of mine)assert(!new RegExp("'"+t+"'").test(other),"chocolate.js draws '"+t+"' and so does "+f)
  }

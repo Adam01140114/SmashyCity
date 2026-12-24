@@ -26,7 +26,7 @@ import {WATER,BANK,POSTS,BARGE,BERTH} from '../city/canal.js'
   if(!f.endsWith('.js')||f==='canal.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of new Set(mine)){
-   if(f==='third.js'||f==='models.js')continue
+   if(f==='third.js'||f==='models.js'||f==='catalogue.js')continue
    assert(!new RegExp("'"+t+"'").test(other),"canal.js draws '"+t+"' and so does "+f+", which means one quietly replaces the other")
   }
  }

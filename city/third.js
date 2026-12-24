@@ -53,7 +53,7 @@ const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')===
 function col(hex){let c=lin.get(hex);if(!c){const k=new T.Color();k.setStyle(hex.length>7?hex.slice(0,7):hex);k.convertSRGBToLinear();c=[k.r,k.g,k.b];lin.set(hex,c)}return c}
 const shadeOf=(c,k)=>[c[0]*k,c[1]*k,c[2]*k]
 // ---------------------------------------------------------------- Model's calls, into triangles
-class Mesher extends Model{
+export class Mesher extends Model{
  constructor(){super(null,.666);this.P=[];this.C=[];this.ox=0;this.oy=0;this.oz=0}
  pose(a,pitch=0,lean=0){super.pose(a,pitch,lean);this.ca=Math.cos(a);this.sa=Math.sin(a);this.ang=a}
  at(x,y,z){return [this.ox+x*this.ca+y*this.sa,this.oz+z,-(this.oy-x*this.sa+y*this.ca)]}
