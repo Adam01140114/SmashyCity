@@ -7,7 +7,7 @@ import {openAt,closedText} from './shops.js'
 import {handlingLabel,tires} from './tires.js'
 import {huntLabel,pursuitMusic} from './escape.js'
 import {STATIONS,radio,playing,turn,stationOf} from './radio.js'
-import {showroom,trophies,earn,acquire,prices as SHOP} from './collection.js'
+import {showroom,trophies,earn,acquire,prices as SHOP,milestones as MILES} from './collection.js'
 import {bend} from './earth.js'
 import {roadLimit} from './physics.js'
 import {ambience} from './rhythm.js'
@@ -32,6 +32,7 @@ import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
 import {Model} from './models.js'
 import {Getaway} from './game.js'
+import {stuntRate} from './stuntcam.js'
 import {rockWarning} from './runoff.js'
 import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
@@ -805,7 +806,9 @@ function crewPaint(){
   s.el.querySelector('.cpower').textContent=CHARS[ch].power
   s.el.querySelector('.keys').textContent=prefs.online?'':who>1?(i?(prefs.p2cpu?'Plays itself: keeps with you, gets in and out with you, picks you up when you\'re down, shoots at the police':'Arrows / gamepad 2 · Enter: in or out · / or Right Ctrl: shoot'):(prefs.p2cpu?'WASD or arrows / gamepad · E: in or out · Q or mouse: shoot':'WASD / gamepad 1 · E: in or out · Q or mouse: shoot')):'WASD or arrows · E: get in or out · mouse or Q: shoot'
   Array.from(s.roster.children).forEach((b,k)=>{b.setAttribute('aria-pressed',k===ch);b.disabled=prefs.online&&i!==(net.role==='guest'?1:0)})
-  Array.from(s.el.querySelector('.rides').children).forEach((b,k)=>{b.setAttribute('aria-pressed',garage[k]===prefs.models[i]);b.disabled=!owns(garage[k])||prefs.online&&i!==(net.role==='guest'?1:0)})
+  // (the ride tiles themselves - state line, lock, focus, enabled - are seatShop()'s, below: a tile you
+  //  do NOT own stays pressable so its price and the buy button can appear. Setting `disabled` here as
+  //  well would have switched that straight back off, since crewPaint runs after shopPaint.)
   s.spin.show(ch,i)
  })
  $('online').hidden=!prefs.online
@@ -883,7 +886,83 @@ function shopPaint(){
   el.querySelector('.price').textContent=on?'Driving':own?'Owned · drive it':trophies[k]||(ask?'Press again: buy for '+price:'Buy · '+price.toLocaleString('en-US'))
  })
  for(const o of $('model').options)o.disabled=!owns(o.value)
- for(const [seat,st2] of seats.entries())Array.from(st2.el.querySelector('.rides').children).forEach((b,k)=>{const own=owns(garage[k]);b.classList.toggle('locked',!own);b.disabled=!own||prefs.online&&seat!==(net.role==='guest'?1:0);if(!own){b.disabled=true;b.title=trophies[garage[k]]|| (prizes[garage[k]]?prizes[garage[k]]:finds[garage[k]]?'Find at '+finds[garage[k]]:garage[k]==='aurora'?'Win Cloudcap Drop':autos[garage[k]].name+' · in the car shop for '+SHOP[garage[k]])}})
+ seatShop()
+}
+// THE CAR SHOP INSIDE EACH SEAT - the whole of the collection panel, folded into the row that already
+// asks the question. Robert, looking at a two-player start screen: "get rid of the 'CAR COLLECTION ...'
+// thing and just integrate it into where we show the cars here".
+//
+// With two players the catalogue was listed THREE times: once in #collection's grid and once in each
+// seat's .rides. The panel goes with 2+ players (city.css: `#crew:not(.solo) #collection{display:none}`)
+// and everything it was the only source of moves into the seat:
+//   * the per-car state - ✓ Driving / Owned / Legend / the PRICE - is a line on the tile itself
+//   * tapping any tile, owned or not, FOCUSES that car in that seat; an owned one is selected too
+//   * .ridePick carries the focused car's name, its spec line and the buy control (the old #collect)
+//   * .rtip carries what #carHint said: the drift tip on your own RWD car, or how to get this one
+//   * #purse carries the two things that belong to the screen and not to one seat - the 21 / 41 count
+//     and the next cash reward
+// SOLO KEEPS THE PANEL. There is one seat in solo, .rides is display:none there, and the panel is the
+// only place in the game to browse and buy; a 41-tile grid beside one character is the same screen
+// either way, and the panel's large preview is a better shop than a tile.
+//
+// ONE PURSE, and the screen says so. prefs.owned and prefs.bank are shared, so a car player 2 buys is
+// paid for out of the same bank and appears as Owned in every seat at once - which is why the buy
+// control is live in every seat rather than player one's alone. Two seats may hold the SAME car; they
+// always could (prefs.models is per seat, player 2's is painted blue) and nothing here changes that.
+function seatShop(){
+ const solo=!prefs.online&&prefs.players===1,cash=prefs.stats.cash||0
+ const next=Object.keys(MILES).find(k=>!owns(k)&&cash<MILES[k])
+ $('purse').hidden=solo
+ put('purse',prefs.owned.length+' / '+garage.length+' cars · one garage and one bank between you · '
+  +(next?'earn $'+(MILES[next]-cash)+' more for the '+autos[next].name:'all cash rewards collected'))
+ for(const [i,st] of seats.entries()){
+  const mine=!prefs.online||i===(net.role==='guest'?1:0)
+  if(!garage.includes(st.focus))st.focus=prefs.models[i]||prefs.model
+  const k=st.focus,a=autos[k],has=owns(k),cost=SHOP[k]??0,on=prefs.models[i]===k
+  Array.from(st.el.querySelector('.rides').children).forEach((b,j)=>{
+   const key=garage[j],own=owns(key)
+   b.classList.toggle('locked',!own);b.classList.toggle('focus',key===k)
+   b.setAttribute('aria-pressed',String(key===prefs.models[i]))
+   // pressable whether or not you own it: pressing it is how you find out what it costs
+   b.disabled=!mine
+   const tag=b.lastElementChild
+   if(tag&&tag.tagName==='SMALL')tag.textContent=prefs.models[i]===key?'✓ Driving':own?'Owned':trophies[key]?'Legend':'$'+(SHOP[key]??0)
+   b.title=autos[key].name+' · '+handlingLabel(tires[key])+(own?'':' · '+(trophies[key]||prizes[key]||(finds[key]?'Find at '+finds[key]:key==='aurora'?'Win Cloudcap Drop':'in the car shop for '+SHOP[key])))
+  })
+  const set=(sel,v)=>{const n=st.el.querySelector(sel);if(n&&n.textContent!==String(v))n.textContent=v}
+  set('.rname',a.name)
+  set('.rspec',a.label+' · '+handlingLabel(tires[k])+' · '+Math.round(roadLimit(a)*2.237)+' mph')
+  let tip=has?'Steal cars to keep them. Cash survives every run.':trophies[k]||(MILES[k]?'Earn $'+MILES[k]+' lifetime, steal it or buy it':'Steal it in the city or buy it here')
+  if(has&&on&&tires[k].drive==='RWD')tip='Tap the handbrake while turning. Stay on the gas and tap opposite steer to hold. Lift to straighten.'
+  set('.rtip',tip)
+  const buy=st.el.querySelector('.rbuy')
+  if(buy){
+   buy.textContent=has?on?'Selected':'Drive':trophies[k]?'Champion prize':prefs.bank<cost?'Need $'+(cost-prefs.bank):'Buy · $'+cost
+   buy.disabled=!mine||(has?on:!!trophies[k]||prefs.bank<cost)
+  }
+ }
+}
+// pressing a car in a seat: it becomes that seat's focus (so its price and spec show), and if the
+// player owns it, that seat's car as well
+function seatFocus(i,k){
+ if(!garage.includes(k))return
+ seats[i].focus=k
+ if(owns(k)){prefs.updated=Date.now();prefs.models[i]=k;if(!i){prefs.model=k;$('model').value=k}save();net.pick()}
+ crewPaint();seatShop()
+}
+// the seat's buy control: drive one you own, buy one you do not out of the shared bank
+function seatBuy(i){
+ const k=seats[i].focus
+ if(!garage.includes(k))return
+ if(!owns(k)){
+  if(trophies[k])return notice(trophies[k])
+  const cost=SHOP[k]??0
+  if(prefs.bank<cost)return notice('The '+autos[k].name+' costs '+cost+' - you have '+prefs.bank)
+  if(!acquire(prefs,k,true))return
+  notice('You bought the '+autos[k].name+'!');events('bought',{})
+ }
+ prefs.updated=Date.now();prefs.models[i]=k;if(!i){prefs.model=k;$('model').value=k}
+ save();update();net.pick();crewPaint();seatShop()
 }
 function shopPress(k,el){
  if(!garage.includes(k))return
@@ -965,14 +1044,20 @@ function setup(){
  $('mapClear').onclick=()=>{navs[mapFor].clear();drawMap()}
  $('map3dBtn').onclick=()=>{prefs.map2d=!prefs.map2d;save();drawMap()}
  $('mapFriend').onclick=()=>{const f=g.players.find(q=>q.idx!==mapFor&&!q.out);if(f){navs[mapFor].follow(g,f.idx,'P'+(f.idx+1));drawMap()}}
- // the car each player starts in (the garage's, drawn small)
+ // the car each player starts in (the garage's, drawn small). Every tile now carries its own STATE -
+ // Driving, Owned, Legend or the price - because with the collection panel gone from the 2+ player
+ // screen a bare name cannot tell a player that Thunder costs $220 and they do not own it. A tile you
+ // do not own is still pressable: it focuses the car in that seat so its price, spec and the buy
+ // button appear, which is the one thing deleting the panel would otherwise have taken away.
  seats.forEach((st,i)=>{
   const row=st.el.querySelector('.rides')
   for(const k of garage){
    const b=document.createElement('button'),img=document.createElement('canvas');b.type='button';b.title=autos[k].name+' · '+handlingLabel(tires[k])
    img.width=140;img.height=96;const c=img.getContext('2d');c.setTransform(19,0,0,19,70,60);new Model(c).auto(car(0,'player',k,0,0,0,0,i?'#31a5ee':undefined),0)
-   b.append(img,autos[k].name);b.onclick=()=>{if(!owns(k))return;prefs.updated=Date.now();prefs.models[i]=k;if(!i){prefs.model=k;$('model').value=k}save();crewPaint();net.pick()};row.append(b)
+   const tag=document.createElement('small')
+   b.append(img,autos[k].name,tag);b.onclick=()=>{seatFocus(i,k)};row.append(b)
   }
+  st.el.querySelector('.rbuy').onclick=()=>seatBuy(i)
  })
  $('netHost').onclick=()=>{net.host();crewPaint()}
  $('netJoinForm').onsubmit=e=>{e.preventDefault();net.join($('netCode').value);crewPaint()}
@@ -1622,8 +1707,22 @@ function hud(){
  put('fault',walking?'':damageLabel(p))
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3&&tach.hidden?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  const card=$('circuit')
+ // Robert: "get rid of the drift button". One button carries Space, and Space is the handbrake in a vehicle
+ // but JUMP on foot - so deleting it would have taken jumping away from every phone player. It is a Jump
+ // button only now: there on your feet, gone while you are driving.
+ //
+ // AND A BUTTON THAT VANISHES UNDER A THUMB NEVER GETS ITS POINTERUP. `hidden` is `display:none!important`
+ // (city/city.css), which does NOT release a pointer capture and does NOT fire pointerup or
+ // lostpointercapture - so `Space` would stay in `touches` with the handbrake locked on for the rest of the
+ // drive. Clear the press by hand whenever it goes away.
  const touchJump=document.querySelector('[data-control=Space]')
- if(touchJump&&touchJump.textContent!==(walking?'Jump':'Drift'))touchJump.textContent=walking?'Jump':'Drift'
+ if(touchJump&&touchJump.hidden!==!walking){
+  touchJump.hidden=!walking
+  if(!walking){
+   for(const [id,c] of touches)if(c==='Space')touches.delete(id)
+   touchJump.classList.remove('pressed')
+  }
+ }
  // the steering halves belong to the car and the sticks to your feet: never both at once
  if(isTouch){
   document.body.classList.toggle('driving',!walking)
@@ -1726,10 +1825,21 @@ function frame(now){
  const start=performance.now()
  if(net.role==='guest'){net.mirror(g,elapsed)}
  else if(!menu.open&&running&&(!g.end||wasted)&&input){
-  const slow=prefs.crashSlow&&!prefs.reduce&&!net.role&&g.players.length===1&&g.slowUntil>g.t
+  // WHO MAY HAVE SLOW MOTION AT ALL. One player, nobody online, the setting on, and not somebody who
+  // has asked the system for less motion. The near miss has been gated on exactly this for good
+  // reasons and the stunt cinematic (city/stuntcam.js) shares it: g.stuntOK is read fresh by the game
+  // every tick rather than captured when a jump starts, so turning the setting off, or a second
+  // player joining, ends one that is already in the air.
+  const soloSlow=prefs.crashSlow&&!prefs.reduce&&!net.role&&g.players.length===1
+  g.stuntOK=soloSlow&&!wasted
+  const slow=soloSlow&&g.slowUntil>g.t
   // (the death camera runs the world on at a third of speed; the arrest holds it still - ENDINGS.live)
   const live=!wasted||ENDINGS[wasted.kind].live
-  acc+=elapsed*(wasted?.3:slow?.34:1)
+  // A STUNT JUMP taken at speed: the world runs at stuntRate() for the length of the arc - .45 at its
+  // slowest, eased in and handed back before the wheels touch, with a hard ceiling on both the game
+  // time and the wall clock inside that function. It takes REAL seconds, and it is only called from
+  // here - which is also why a pause does not burn its ceiling down: this line does not run then.
+  acc+=elapsed*(wasted?.3:g.stunt?stuntRate(g,elapsed):slow?.34:1)
   while(acc>=step&&(!g.end||wasted)&&live){g.step(input);acc-=step}
   if(!live)acc=0
   if(diff>=3){frames.push(diff);times.push(performance.now()-start);if(frames.length>300){frames.shift();times.shift()}}
@@ -1860,6 +1970,9 @@ function startEnd(kind){
  wasted={kind,t:age,x:b.x,y:b.y,z:q.walker?0:(b.z||0),a0:(b.a||0)+(kind==='busted'?Math.PI*.42:Math.PI*.8),
   q,score:g.score,shown:false,ready:false}
  third.dead=q.idx;g.cinema=E.live
+ // the stunt cinematic cannot outlive the run. An ARREST holds the world still (ENDINGS.live false),
+ // so game.js step() returns before stuntTick() can end one - this is the exit for that case.
+ if(g.stunt){g.stunt.over='the run ended';g.stuntOver=g.stunt;g.stunt=null}
  document.body.classList.add(kind);put('wastedWhy',E.why(q));put('wastedWord',E.word)
  $('wastedBox').hidden=false;$('wastedBox').classList.remove('show','ready')
  clear();if(document.pointerLockElement)document.exitPointerLock();events(kind,{})

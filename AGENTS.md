@@ -25,6 +25,10 @@ police off and the HUD hidden, purely out of curiosity about what is round the n
    Written for whoever is coordinating, but read the file-ownership part if you are one of several.
 6. [`PROGRESS-LOOP.md`](PROGRESS-LOOP.md) - what has been done and why, newest at the end. The
    reasoning behind a decision is usually in here rather than in the code.
+7. [`MACHINE.md`](MACHINE.md) - **the shared Mac.** One suite at a time, why every waiting check
+   needs its own watchdog, and how to reap the orphans. Read it before you run anything long or
+   quote any timing. Nothing here times out, so left alone this repo fills the machine with dead
+   processes until agents start stalling - which is not a bug in the agent.
 
 ---
 
@@ -59,6 +63,19 @@ enforce this; any new world-generation system is expected to pass them.
 - **Never add a check that cannot fail.** Every new check is mutation tested: break the thing on
   purpose and confirm the check goes red. A green light with nothing behind it is worse than no light.
 - **Never commit or push unless asked.** When several agents are working, ONE of them commits.
+- **Never run `./tools/suite.sh` while other agents are working.** It clears its own output
+  directory, so two runs wipe and interleave each other's logs and every failing list read off one
+  is a mixture. Run `node tools/<name>.mjs` for the checks that bear on your change; the
+  coordinator runs the suite centrally. The script now holds a lock and will refuse you, which is
+  the rule being enforced rather than remembered. [`MACHINE.md`](MACHINE.md).
+- **Never leave a process running when you finish.** `timeout` does not exist on this Mac, nothing
+  in this repo times out, and a check waiting on a reply that never comes burns a core until a
+  human notices - 36 were once found hung for 5 to 23 hours, half of every node process on the
+  machine. Record the PID of anything long and stop that PID. `node tools/reap.mjs` lists the
+  orphans, `--kill` stops them. Never kill by name pattern while others are live: that has already
+  killed live checks mid-run and produced a page of failures that did not exist.
+- **Never let a watchdog report a failure.** A check that times out ASSERTED NOTHING, which is not
+  the same as finding a bug. Say "nothing was asserted" and name the phase it died in.
 
 ---
 

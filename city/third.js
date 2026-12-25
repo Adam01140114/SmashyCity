@@ -47,13 +47,14 @@ import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
 import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
 import {swellAmp,swellAt} from './swell.js'
 import {reefNear,fishNear,REEF_DEPTH} from './sea.js'   // what is under the water when you dive
-import {blocked} from './occlude.js'
+import {blocked,fogFade,blockerReach} from './occlude.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 import {followCar,suspension} from './feel.js'
 import {reflection,coat,common,roadLight,lighting,sunDiffuse,sunlit} from './finish.js'
 import {cockpit} from './cockpit.js'
 import {eyeBack} from './eyeline.js'
+import {stuntFrame,cineEye} from './stuntcam.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
 const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')==='debug'
@@ -422,21 +423,59 @@ ${BEAM_SHADOW}
   const k=Math.max(st.night,st.air.gold*.42,(st.fog+st.rain)*.35);if(k<.04)return
   const c=this.glowC,x0=view.x0||0,y0=view.y0||0,w=view.w,h=view.h,P=new T.Vector3,Q=new T.Vector3,wet=st.rain
   c.save();c.beginPath();c.rect(x0,y0,w,h);c.clip();c.globalCompositeOperation='lighter'
-  const at=(x,y,z)=>{P.set(x,z,-y);const d=P.distanceTo(cam.position);P.project(cam);return P.z>1||P.z<-1?null:[x0+(1+P.x)*w/2,y0+(1-P.y)*h/2,d]}
+  // p[2] is the straight-line distance from the camera - which is what a glow's RADIUS wants, since
+  // that is how big the thing looks. p[3] is something else and the fog needs it: the view depth,
+  // -mvPosition.z, the distance along the camera's own forward axis. That is the number three.js
+  // hands its fog shader, and at the edge of a 66 degree view the two differ by nearly 40%, so a
+  // glow faded by the wrong one is visibly less fogged than the wall behind it at the screen edge.
+  // `project()` IS these two matrices in this order, so reading the depth out between them is free.
+  const at=(x,y,z)=>{P.set(x,z,-y);const d=P.distanceTo(cam.position)
+   P.applyMatrix4(cam.matrixWorldInverse);const depth=-P.z
+   P.applyMatrix4(cam.projectionMatrix)
+   return P.z>1||P.z<-1?null:[x0+(1+P.x)*w/2,y0+(1-P.y)*h/2,d,depth]}
   const ortho=!!cam.isOrthographicCamera,scale=ortho?h/Math.max(1,cam.top-cam.bottom):h
+  // HOW FAR THE WEATHER LETS A GLOW REACH (city/occlude.js fogFade, and the account of the third
+  // report is there too). The scene's own fog is the authority: past `fog.far` the world is pure fog
+  // colour, so a light out there has to be pure fog colour as well - which, added with `lighter`,
+  // means not painted at all. Nothing in here consulted the fog before, so a headlight at 120 m was
+  // painted exactly as brightly as one at 20 m, floating over a world that had washed out at 103 m.
+  //
+  // The ORTHOGRAPHIC view is exempt, and that is not a shortcut: `drive()` renders it with
+  // `this.scene.fog=null`, so there is no fog in that picture for a glow to be out of step with.
+  const fg=this.scene.fog
+  const fogNear=ortho?0:fg?fg.near:0, fogFar=ortho?0:fg?fg.far:0
+  const fade=d=>ortho||!fg?1:fogFade(d,fogNear,fogFar)
   // The glows are painted on a 2D canvas over the finished scene, so nothing depth-tests them: a
   // headlight on the far side of a wall shone straight through it. There is no depth buffer to consult
   // here, so the blockers are gathered once a frame and each light is ray-tested against them.
   //
-  // Only things that actually block and stand above a metre - a kerb does not hide a street lamp - and
-  // only within 90 m, which is further than any glow is legible anyway. Gathered ONCE because the
-  // alternative is asking the world per light per frame, and there are dozens of lights.
+  // Only things that actually block and stand above a metre - a kerb does not hide a street lamp.
+  // Gathered ONCE because the alternative is asking the world per light per frame, and there are
+  // dozens of lights.
+  //
+  // HOW FAR OUT, and this is the half of the third report that really was a light shining through a
+  // building. The radius used to be 90 m "which is further than any glow is legible anyway" - a
+  // guess, and a wrong one, because glows were drawn for every chunk within 170 m with no distance
+  // cap on them at all. Anything between 90 and ~200 m could only ever be hidden by something inside
+  // 90 m. Measured on seed 413 at the Old town spot in the screenshots: a 92 m SKYSCRAPER standing
+  // 96 m away, squarely in front of a street lamp at 172 m, was not in the list and blocked nothing.
+  //
+  // So the two agree now, and the glow's own reach decides: `fade` paints nothing at or past the
+  // fog's far plane, a blocker has to stand between the camera and the light so it is always nearer
+  // than the furthest light, and a chunk's items sit up to 34 m from its centre (CHUNK_SPAN), which
+  // the chunk sweep has to allow for or an item inside the radius is dropped for being in the wrong
+  // chunk. Thick fog pulls fog.far in to 103 m, so bad weather makes this CHEAPER, not dearer.
+  // Cost, measured rather than guessed - see PROGRESS-LOOP.md: the gather goes 0.138 -> 0.226 ms a
+  // frame and the ray tests 0.33 -> 0.39 ms worst case (nothing blocking, so every list is scanned
+  // whole), against which skipping every glow past fog.far saves 44 radial gradients of 155 at that
+  // same spot in fog.
+  const [chunkR,itemR]=blockerReach(ortho?90:Math.max(60,fogFar))
   const blockers=[]
   if(this.world)for(const b of (this.world.chunks?.values?.()||[])){
-   if(Math.hypot(b.x+24-focus.x,b.y+24-focus.y)>120)continue
+   if(Math.hypot(b.x+24-focus.x,b.y+24-focus.y)>chunkR)continue
    for(const o of b.items){
     if(!o.block||o.gone||!(o.h>1))continue
-    if(Math.hypot(o.x-focus.x,o.y-focus.y)>90)continue
+    if(Math.hypot(o.x-focus.x,o.y-focus.y)>itemR)continue
     // A TREE'S BOX IS ITS TRUNK. A 13 m pine claims 0.65 x 0.65 - the pole - while the canopy that
     // actually stands between you and a headlight is several metres across and modelled, not boxed.
     // Taking the item at its word let every glow shine straight through the foliage.
@@ -453,11 +492,16 @@ ${BEAM_SHADOW}
   //  invisible to it: a wall at 40 m needed to be 6.4 m thick to be noticed.)
   const hidden=(x,y,z)=>blocked(blockers,x,y,z,camX,camY,camZ)
   const glow=(x,y,z,col,size,a)=>{const p=at(x,y,z);if(!p||p[0]<x0-80||p[0]>x0+w+80||p[1]<y0-80||p[1]>y0+h+80)return
+   // The fog BEFORE the ray test, because a glow the weather has already taken costs nothing to skip
+   // and a ray test costs something. `lighter` adds, so below about a thousandth of full strength
+   // there is no pixel in it either way.
+   const f=fade(p[3]);if(f<=.004)return
    if(hidden(x,y,z))return
+   const kf=k*f
    const r=Math.max(2,Math.min(114,ortho?size*scale:size*h/Math.max(4,p[2])))
-   const gr=c.createRadialGradient(p[0],p[1],0,p[0],p[1],r);gr.addColorStop(0,'rgba('+col+','+(a*k).toFixed(3)+')');gr.addColorStop(.45,'rgba('+col+','+(a*k*.27).toFixed(3)+')');gr.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr;c.fillRect(p[0]-r,p[1]-r,r*2,r*2)
+   const gr=c.createRadialGradient(p[0],p[1],0,p[0],p[1],r);gr.addColorStop(0,'rgba('+col+','+(a*kf).toFixed(3)+')');gr.addColorStop(.45,'rgba('+col+','+(a*kf*.27).toFixed(3)+')');gr.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr;c.fillRect(p[0]-r,p[1]-r,r*2,r*2)
    // (a wet road: the light's reflection, a streak down from it)
-   if(wet>.1&&z>1.5&&!ortho){const q=at(x,y,this.gnd(x,y));if(q&&q[1]>p[1]){const rw=r*.19,gr2=c.createLinearGradient(0,p[1],0,q[1]+r*.6);gr2.addColorStop(0,'rgba('+col+',0)');gr2.addColorStop(.75,'rgba('+col+','+(a*k*wet*.32).toFixed(3)+')');gr2.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr2;c.fillRect(q[0]-rw,p[1],rw*2,q[1]-p[1]+r*.6)}}}
+   if(wet>.1&&z>1.5&&!ortho){const q=at(x,y,this.gnd(x,y));if(q&&q[1]>p[1]){const rw=r*.19,gr2=c.createLinearGradient(0,p[1],0,q[1]+r*.6);gr2.addColorStop(0,'rgba('+col+',0)');gr2.addColorStop(.75,'rgba('+col+','+(a*kf*wet*.32).toFixed(3)+')');gr2.addColorStop(1,'rgba('+col+',0)');c.fillStyle=gr2;c.fillRect(q[0]-rw,p[1],rw*2,q[1]-p[1]+r*.6)}}}
   const near=this.world?[...this.world.chunks.values()].filter(b=>Math.hypot(b.x+24-focus.x,b.y+24-focus.y)<170):[]
   // The lamp tubes themselves stay bright after the scene's night tint.
   const tube=(a,b,color,width)=>{
@@ -465,7 +509,10 @@ ${BEAM_SHADOW}
    c.strokeStyle=color;c.lineCap='round';c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1])
    for(const [size,opacity] of [[5,.09],[2,.22],[1,.81]]){
     c.lineWidth=Math.min(8,Math.max(.75,width*h/Math.max(1,a[2])))*size
-    c.globalAlpha=opacity*st.night*Math.min(1,(70-a[2])/24);c.stroke()
+    // ...and the same fog as everything else: a lit tube is a glow painted over the scene too, and
+    // its own (70-d)/24 ramp knows nothing about the weather. In thick fog the world is gone at
+    // 103 m and this had a tube at 69 m still drawing.
+    c.globalAlpha=opacity*st.night*Math.min(1,(70-a[2])/24)*fade(a[3]);c.stroke()
    }
    c.globalAlpha=1
   }
@@ -1068,8 +1115,19 @@ void main(){
  // desert sand, the snow white, the city grey...), at the terrain's height but a metre and a half under it - so the real
  // ground always covers it - lit as the chunks are. It's what you see at the very edge zoomed right out up in a plane,
  // or while the next chunks are still being built: never black. Rebuilt round you every 200 m.
- far(g,cx,cy){
-  const seed=g.world.seed,F=this.farM
+ // ONE OF THESE PER VIEW, not one shared between them. It used to be a single mesh cached on a single
+ // centre, and in split screen the two views asked for it from two places: with the players more than
+ // 200 m apart, view 0 rebuilt it round player 1, then view 1 rebuilt it round player 0, EVERY FRAME,
+ // for ever - two whole 6,561-vertex terrain relief meshes a frame, each one 6,561 height() samples
+ // plus a zone(), a colour and a new BufferGeometry uploaded to the GPU. Measured at 34 ms per call,
+ // 135 ms a frame, which is the whole of the two-player lag: the frame-rate governor sat on its 0.6
+ // floor and the picture was drawn at 768x428 on a 1280x800 window. One mesh per view costs half a
+ // megabyte each and each view's own previous samples are there to be reused, which is what made the
+ // "rebuilt round you every 200 m" line above true again. Only the view being drawn has its own
+ // visible - two reliefs of two places in one scene would fight each other for the same distance.
+ far(g,cx,cy,vi=0){
+  const seed=g.world.seed,M=this.farM||(this.farM=[]),F=M[vi]
+  for(let k=0;k<M.length;k++)if(M[k])M[k].visible=k===vi
   if(F&&F.userData.seed===seed&&Math.hypot(cx-F.userData.cx,cy-F.userData.cy)<200)return
   const N=80,C=16,A=N*C,x0=Math.round((cx-A/2)/C)*C,y0=Math.round((cy-A/2)/C)*C,hs=new Float32Array((N+1)*(N+1)),pos=[],col=[],idx=[],c=new T.Color
   // Reuse overlapping samples when the distant terrain follows the car.
@@ -1091,8 +1149,8 @@ void main(){
   }
   for(let a=0;a<N;a++)for(let k=0;k<N;k++){const i=a*(N+1)+k;idx.push(i,i+1,i+N+2,i,i+N+2,i+N+1)}
   const geo=new T.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
-  if(F){F.geometry.dispose();F.geometry=geo}else{this.farM=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(this.farM)}
-  this.farM.userData={seed,cx,cy,x0,y0,hs}
+  if(F){F.geometry.dispose();F.geometry=geo}else{M[vi]=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(M[vi])}
+  M[vi].userData={seed,cx,cy,x0,y0,hs};M[vi].visible=true
  }
  // WHAT STANDS IN THE HEADLIGHTS, handed to the ground shader as boxes.
  //
@@ -1131,7 +1189,10 @@ void main(){
   }
   cut.uBlockN.value=n
  }
- sync(g,t,f=g.p,reach=150){
+ // vi: WHICH VIEW is about to be drawn. Everything in here that is kept from one frame to the next and
+ // keyed on where the camera is - the far relief for now - needs one copy per view, or two split-screen
+ // cameras standing in two places throw each other's cache away once a frame each. See far().
+ sync(g,t,f=g.p,reach=150,vi=0){
   const car=f.driveCar||f
   this.env.refresh(g,f,this.st)
   this.shadowKey=Math.round((this.st?.hour??13)*6)
@@ -1159,8 +1220,8 @@ void main(){
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
   // Build the nearest 84 metres immediately, then favour the direction of travel.
   const want=new Set,R=Math.max(150,reach*(this.st?.graphics==='low'?.78:this.st?.graphics==='high'?1.08:1)),pending=[];let built=0
-  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){this.scene.remove(this.farM);this.farM.geometry.dispose();this.farM.material.dispose();this.farM=null}}
-  this.far(g,f.x,f.y)
+  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){for(const F of this.farM)if(F){this.scene.remove(F);F.geometry.dispose();F.material.dispose()}this.farM=null}}
+  this.far(g,f.x,f.y,vi)
   for(const b of g.world.chunks.values()){
    const dx=b.x+24-f.x,dy=b.y+24-f.y,d=Math.hypot(dx,dy)
    const front=f.a==null?0:Math.max(0,dx*Math.sin(f.a)+dy*Math.cos(f.a))
@@ -1508,7 +1569,7 @@ void main(){
   // sin(el)), plus a chunk: the chunks to have built - and loaded (g.viewReach: game.js streams that far)
   const reach=Math.hypot(Math.max(-cam.left,cam.right),Math.max(cam.top,-cam.bottom)/Math.sin(el))+CHUNK*.6
   ;(this.reachV||(this.reachV=[]))[i]=reach;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,{x:cam2.x,y:cam2.y,driveCar:view.q?.car},reach)
+  this.sync(g,t,{x:cam2.x,y:cam2.y,driveCar:view.q?.car},reach,i)
   const b=view.q&&(view.q.car||view.q.walker)
   // the see-through hole round you: only while something really hides you from the camera (hidden: a building, a
   // tree, a deck or a roof over you, a hill), just big enough for you, swelling in and shrinking away
@@ -1563,7 +1624,7 @@ void main(){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[i]=264;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,a,238);this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
+  this.sync(g,t,a,238,i);this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
   const turnTo=(x,y)=>((y-x+Math.PI)%TAU+TAU)%TAU-Math.PI
   const S=(this.chaseS||(this.chaseS=[]))[i]||(this.chaseS[i]={yaw:a.a,t,y:null,id:a.id})
@@ -1577,7 +1638,26 @@ void main(){
   if(!carView)S.yaw+=turnTo(S.yaw,head)*Math.min(1,dt*(3+Math.min(v,40)*.05))
   const cls=a.p.cls,air=cls==='plane'||cls==='heli',boat=cls==='boat',k=1/Math.max(.45,zoom)
   ride(S,a,v,dt,view.reduce||air||boat)
-  const dist=((air?14:boat?10:8.7)+S.surge*.46+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?4.1:4.45+Math.min(v,40)*.023)*Math.sqrt(k)
+  let dist=((air?14:boat?10:8.7)+S.surge*.46+Math.min(v,45)*(air?.1:.06)+Math.max(0,(a.p.l||4.5)-4.5)*.7)*k,up=(air?4.6:boat?4.1:4.45+Math.min(v,40)*.023)*Math.sqrt(k)
+  // THE STUNT CINEMATIC (city/stuntcam.js). A jump taken at real speed off a ramp slows the world
+  // down; this is what the camera does with that time - swings out wide, drops low, orbits round the
+  // arc, and aims nearer the car so the landing sits in the bottom of the frame.
+  //
+  // It is OFFSETS ON THIS CAMERA, not a camera of its own, and that is the whole safety argument: the
+  // building sweep, the hillside lift, the ground clearance and the floor clamp below all still apply
+  // to it, so a cinematic can never put the eye somewhere the ordinary chase camera would have
+  // refused. The only thing it owns outright is `cineEye()`, which is where the eye ends up.
+  //
+  // S.cine is EASED here rather than read straight off g.stunt, so whatever ends the cinematic - the
+  // landing, a crash, water, a pause, a ceiling, the run ending - the camera comes back smoothly
+  // instead of snapping. It is a property of the view, so the second screen in co-op has its own (and
+  // co-op never arms one anyway).
+  const cineOn=!!(g.stunt&&g.stunt.car===a&&!view.reduce&&carView)
+  if(cineOn){S.cineK=g.stunt.game;S.cineSide=g.stunt.side}
+  S.cine=(S.cine||0)+((cineOn?1:0)-(S.cine||0))*Math.min(1,dt*(cineOn?6:3.4))
+  if(S.cine<.003)S.cine=0
+  const CINE=stuntFrame(S.cine,S.cineK||0,S.cineSide||1,(a.z||0)-(a.floor||0))
+  up+=CINE.up
   const base=this.gnd(a.x,a.y)+(a.z||0)
   if(view.cockpit&&cls==='car'&&!a.flip){
    this.horizon??=new Horizon(this.scene)
@@ -1610,7 +1690,10 @@ void main(){
   const peek=air||boat||a.deck?0:14+Math.min(v,45)*.36
   const grade=peek?this.gnd(a.x+fx*peek,a.y+fy*peek)-this.gnd(a.x,a.y):0
   S.climb=(S.climb||0)+(Math.max(-1.5,Math.min(1.5,grade*.13))-(S.climb||0))*Math.min(1,dt*2.2)
-  const want=new T.Vector3(a.x-fx*dist,S.y+up+S.bob-S.surge*.11+S.climb,-(a.y-fy*dist))
+  // (the eye. In the cinematic cineEye() swings it round the car and pushes it further back; with no
+  //  cinematic running CINE is the identity and this is exactly the line it always was.)
+  const E=cineEye(a.x,a.y,S.y+up+S.bob-S.surge*.11+S.climb,S.yaw,dist,CINE)
+  const want=new T.Vector3(E.x,E.z,-E.y)
   // out of the buildings (and the decks over you): pull in toward the car - at once (never inside a wall), then eased
   // back out once it's past, not snapped
   //
@@ -1654,13 +1737,17 @@ void main(){
   // (looking a little into a bend: toward where the car's going, ahead of where the camera's swung to - none with
   //  reduced motion)
   const into=view.reduce?0:carView?look:turnTo(S.yaw,head)*.55,lx=Math.sin(S.yaw+into),ly=Math.cos(S.yaw+into)
-  cam.lookAt(a.x+lx*9,S.y+(air?1.4:.9)+S.rise,-(a.y+ly*9))
+  // (in the cinematic it aims NEARER the car and a little lower: the eye has swung out to the side,
+  //  so a target 9 m up the road would push the car off the edge of the frame, and the ground the car
+  //  is about to land on is what the shot is for)
+  const aim=9-CINE.closer
+  cam.lookAt(a.x+lx*aim,S.y+(air?1.4:.9)+S.rise-CINE.lower,-(a.y+ly*aim))
   cam.far=1100
   // (wider the faster you go - not with reduced motion)
   const pull=air||boat?0:Math.min(1,v/32)*(a.gas||0)
   S.pull=(S.pull||0)+(pull-(S.pull||0))*Math.min(1,dt*4)
   if(!view.reduce&&!air&&!boat)cam.rotateZ(carView?S.bank:Math.max(-.025,Math.min(.025,(a.lean||0)*.19)))
-  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*(cls==='car'?.37:.3)+S.pull*4+S.surge*1.6);cam.updateProjectionMatrix()
+  cam.aspect=view.w/view.h;cam.fov=view.reduce?64:Math.min(80,60+Math.min(v,45)*(cls==='car'?.37:.3)+S.pull*4+S.surge*1.6)+CINE.fov;cam.updateProjectionMatrix()
   const gl=this.gl,H=this.canvas.height
   gl.setScissorTest(true);gl.setViewport(view.x0,H-view.y0-view.h,view.w,view.h);gl.setScissor(view.x0,H-view.y0-view.h,view.w,view.h)
   gl.setClearColor(this.sky,1);gl.clear(true,true,true);gl.setClearColor(0,0)
@@ -1675,7 +1762,7 @@ void main(){
  deathCam(g,view,p,t,k){
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=150
-  this.sync(g,t,p);this.cut.uCut.value=0;this.cut.uOccN.value=0
+  this.sync(g,t,p,150,i);this.cut.uCut.value=0;this.cut.uOccN.value=0
   const cam=this.camFor(i),base=this.gnd(p.x,p.y)+(p.z||0),e=1-Math.exp(-k*.55)
   const ang=p.a0+k*.32,r=3.4+e*6.5,h=1.1+e*5.2
   cam.position.set(p.x+Math.sin(ang)*r,base+h,-(p.y+Math.cos(ang)*r));cam.lookAt(p.x,base+.45,-p.y)
@@ -1745,7 +1832,7 @@ void main(){
   const w=q.walker;if(!w)return
   ;(this.rects||(this.rects=[]))[view.i||0]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
   ;(this.reachV||(this.reachV=[]))[view.i||0]=240;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,w,190)
+  this.sync(g,t,w,190,view.i||0)
   this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
   const cam=this.camFor(view.i||0),yaw=look.yaw,pitch=look.pitch
   const dir=new T.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))

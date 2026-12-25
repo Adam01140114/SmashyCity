@@ -48,23 +48,61 @@ const at=(seed,b,u,v)=>b.aligned?project(seed,b.x+u,b.y+v):[b.x+u,b.y+v]
 // the way. It was written that way first; collapsing the margin to zero left all three checks green,
 // which is the definition of a line nothing is testing, so it came out.
 //
-// A way is walked a bed at a time, which cannot step over a chunk, so no chunk a way crosses is missed.
+// A way is walked in strides of STRIDE (see walk(), below), far shorter than a 48 m chunk, so no
+// chunk a way crosses is missed.
 //
 // SINCE THEN THE BEDS STOPPED BLOCKING (see planting below), so a bed on a way is no longer a wall -
 // it is a bush the rival car drives through. This mask stays, and should: a way the game tells you to
 // drive is a racing line, and a racing line planted with shrubs is one the player cannot read. What
 // it is NOT any more is the thing keeping tools/metro.mjs, tools/midnight.mjs and tools/underground.mjs
 // green, so do not expect those to fail if it is taken out - look at the route instead.
-const BED=1.7
+// HOW BIG A DIVIDER BUSH IS. Robert, on the phone: "the bushes should be a bit bigger".
+//
+// BED is the bush's footprint and BUSH_H its height, and the two are equal on purpose: a bush that is
+// as tall as it is wide is the proportion that stops the thing reading as a stack of flat layers from
+// a car (city/models-planting.js, and tools/notmoney.mjs holds it). It used to be 1.7 across and 1.2
+// tall - wider than it was high, which is a pancake.
+//
+// 2.05 is not a round number pulled out of the air, it is the widest the strip will take. A divided
+// road's planted middle is MEDIAN = 1.1 m either side of the centre line (city/roads.js), the shrub
+// model reaches w/2 to either side, and 2.05/2 = 1.025 keeps every leaf inside the kerb that holds the
+// bed off the carriageway. The old 1.7 m bed drew 1.2 m to each side and hung OVER that kerb.
+//
+// THE THING THAT COULD HAVE GONE WRONG HERE AND DID NOT, because a bigger bed is also a bigger
+// footprint for free() to refuse, and planting is ALL OR NOTHING down a chunk edge (see planting
+// below): one bed that will not fit takes a whole 30 m stretch of divider with it and the road
+// quietly goes back to being an undivided one. Nobody would see that as a bug; they would see a city
+// with less divider in it than it used to have.
+//
+// So it was measured rather than argued, over 8,000 chunks on five seeds (413, 7, 1234, 99991, 55):
+//
+//              planted stretches   beds
+//   1.7 m bed        405           5,301
+//   2.05 m bed       405           5,301
+//
+// Not one stretch lost, because the middle of a road where a divider gets planted is empty anyway.
+// A separate smaller footprint for the free() test was written first and taken out again for exactly
+// the reason AUDIT.md gives for the wayChunks margin: it changed nothing anywhere, which is the
+// definition of a line nothing is testing. The test IS live - widened to 6 m it costs 75 of 188
+// stretches over 2,880 chunks - it simply does not bite until about 2.6 m, where it costs 1.
+const BED=2.05, BUSH_H=2.05
 const wayCache=new Map()
 function wayChunks(seed){
  let set=wayCache.get(seed)
  if(set)return set
  set=new Set()
  const mark=(x,y)=>set.add(Math.floor(x/48)+','+Math.floor(y/48))
+ // HOW FINELY A WAY IS WALKED. This used to be BED, on the reasoning that a way is walked "a bed at
+ // a time" - and that quietly tied which CHUNKS a way reserves to how big a bush is. Making the bush
+ // bigger made the stride longer, and a longer stride can step straight over the corner of a chunk a
+ // way clips through, which un-reserves it and lets a divider be planted across a line the game
+ // itself tells somebody to drive. Nothing would have reported that: the beds do not block, so no
+ // route check would have gone red, and the only symptom is a racing line with shrubs on it.
+ // It is a sampling step, it has nothing to do with planting, and it gets a number of its own.
+ const STRIDE=1.2
  const walk=pts=>{
   for(let k=1;k<pts.length;k++){
-   const [x,y]=pts[k-1],[u,v]=pts[k],n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/BED))
+   const [x,y]=pts[k-1],[u,v]=pts[k],n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/STRIDE))
    for(let s=0;s<=n;s++)mark(x+(u-x)*s/n,y+(v-y)*s/n)
   }
  }
@@ -157,10 +195,13 @@ export function curbside(seed,b){
 // how the traffic decides whether a path exists - only counts stone and metal, so the divider was
 // also a wall across three of the game's own ways, which is why wayChunks() above exists.
 //
-// The beds are still set 2.55 m apart, closer than any vehicle is wide, and tools/lanes.mjs still
-// fails on a hole one could fit through. That is no longer about stopping a car: it is what makes
-// the planting read as a continuous strip of green down the middle of the road from a distance, and
-// it is what guarantees that crossing the divider anywhere crosses a bush rather than a gap in one.
+// The beds are still set STEP apart - 2.3 m centre to centre, so 0.25 m of daylight between a 2.05 m
+// bed and the next one - and tools/lanes.mjs still fails on a hole a vehicle could fit through, the
+// narrowest being a 0.86 m motorbike. That is no longer about stopping a car: it is what makes the
+// planting read as a continuous strip of green down the middle of the road from a distance, and it
+// is what guarantees that crossing the divider anywhere crosses a bush rather than a gap in one.
+// (Widening the bed from 1.7 to 2.05 narrowed that daylight from 0.6 m to 0.25 m, which is the one
+// place a bigger bush makes this SAFER rather than riskier.)
 //
 // AND IT HAS TO OPEN AT THE JUNCTIONS, or nothing could ever turn. The run is 8.7 to 39.3 m along the
 // chunk, exactly the span the markings use, which leaves 17.4 m of open middle at every crossroads.
@@ -194,7 +235,7 @@ function planting(seed,b,divided){
   }
   if(!ok){failed|=bit;continue}
   for(const {x,y,n,t} of beds){
-   b.items.push({type:'shrub',owner:b.id,id:b.id+'/med'+b.items.length,x,y,w:BED,l:BED,h:1.2,
+   b.items.push({type:'shrub',owner:b.id,id:b.id+'/med'+b.items.length,x,y,w:BED,l:BED,h:BUSH_H,
     block:false,mat:'leaves',style:n%4})
    // A bed of flowers between every third pair of bushes, so the strip reads as planting and not as a
    // hedge. Only on the east-west ones: vergeBloom spreads 1.5 m along its own x and 0.7 across, which

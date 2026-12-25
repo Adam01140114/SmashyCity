@@ -153,10 +153,26 @@ export function knocked(s,g,key,x,y,ground){
 // 8.2 m tanker sweep very different amounts of divider, and a bush brushed by the flank of a bus
 // should go up just as a bush under its nose does.
 //
-// Not for a car nobody can see. A burst is 30 boxes drawn by the street painter, which only reaches
-// 125 m, so traffic ploughing through a hedge on the far side of town would cost us the pieces and
-// show nobody anything. 132 m leaves a margin for a car driving towards the player.
+// Not for a car nobody can see. A burst is a few dozen boxes drawn by the street painter, which only
+// reaches 125 m, so traffic ploughing through a hedge on the far side of town would cost us the pieces
+// and show nobody anything. 132 m leaves a margin for a car driving towards the player.
 const BRUSH_SEE=132
+// HOW FAR AHEAD OF ITSELF THE CAR LOOKS, in SECONDS of travel rather than in metres.
+//
+// Robert: "my car can be seen phasing through a bush". The bush is baked into its chunk's mesh and
+// cannot be flattened or hidden (AUDIT.md, "What a chunk mesh can and cannot do", and the essay at
+// the top of city/destruction.js) - so the only thing that can cover the clipping is the burst, and
+// the burst was arriving too late to do it. The test below was the car's own footprint against the
+// bush's, which means the leaves did not start moving until the car was ALREADY INSIDE the bush:
+// the one frame you most want covered is the one frame that was never covered.
+//
+// A time, not a distance, because that is what the eye is actually measuring. At 26 m/s a tenth of a
+// second is 3.4 m of road and the burst is in the air before the nose arrives; at walking pace it is
+// 15 cm and nothing changes, which is right - a car creeping into a bush should not fire leaves a
+// metre ahead of itself. The box is grown FORWARD only (the centre moves half the lead, the half
+// length grows by the same half), so the back of the car still sweeps exactly what it used to and a
+// bush already passed is not re-burst from behind.
+const LOOK_AHEAD=.13
 export function brushThrough(g,a){
  if(a.hp<=0||a.deck||a.z>2.2)return
  const v=Math.hypot(a.vx,a.vy)
@@ -174,10 +190,19 @@ export function brushThrough(g,a){
  if(typeof g.nearest!=='function')return
  const p=g.nearest(a)
  if(!p||Math.abs(p.x-a.x)>BRUSH_SEE||Math.abs(p.y-a.y)>BRUSH_SEE)return
- const s=Math.sin(a.a),c=Math.cos(a.a),half=(a.p.l||4)*.5,wide=(a.p.w||2)*.5
- for(const o of g.world.near(a.x,a.y,half+1.2)){
+ // The heading the box is swept along is the car's own `a`, but the lead has to follow where the car
+ // is actually GOING: a car sliding sideways out of a corner would otherwise look ahead of its nose
+ // and leave the bush it is about to hit with its flank until it was inside it. So the lead runs
+ // along the velocity, resolved into the car's frame.
+ const s=Math.sin(a.a),c=Math.cos(a.a)
+ const lead=Math.min(4,v*LOOK_AHEAD)
+ const fwd=(a.vx*s+a.vy*c)/v*lead, side=(a.vx*c-a.vy*s)/v*lead
+ const half=(a.p.l||4)*.5+Math.abs(fwd)*.5, wide=(a.p.w||2)*.5+Math.abs(side)*.5
+ // the centre of the swept box, in world coordinates: half the lead out along the way it is moving
+ const cx=a.x+a.vx/v*lead*.5, cy=a.y+a.vy/v*lead*.5
+ for(const o of g.world.near(cx,cy,half+1.4)){
   if(o.block||o.gone||!PASSABLE.has(o.type)||g.t-(o.brush||-99)<LEAF_AGAIN)continue
-  const dx=o.x-a.x,dy=o.y-a.y
+  const dx=o.x-cx,dy=o.y-cy
   if(Math.abs(dx*s+dy*c)>half+o.l*.35||Math.abs(dx*c-dy*s)>wide+o.w*.35)continue
   o.brush=g.t
   leafBurst(g,o,a.vx,a.vy,v)

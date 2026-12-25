@@ -39,7 +39,6 @@ const DRAWN = `
  mesa.js:life                  2  bloom dish
  metro.js:cityDetails          1  garage
  neighborhood.js:blockLife     1  crane island stall house
- neighborhood.js:incidentArt   1  -
  nightlife.js:nightCrowd      10  stall
  outdoors.js:outdoors          1  -
  rhythm.js:blockArt            1  office

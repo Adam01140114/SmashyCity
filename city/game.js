@@ -15,6 +15,7 @@ import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore,ignite,burnin
 import {initLife,lifeStep} from './living.js'
 import {gearbox,ride,wheelSpray,impact,FX_POOL,FX_TICK} from './dynamics.js'
 import {launch,flight,explore} from './discovery.js'
+import {stuntArm,stuntTick} from './stuntcam.js'
 import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
@@ -48,6 +49,8 @@ export class Getaway{
   this.found=new Set()
   this.skills=new Map()
   this.nextBreak=26
+  // the stunt cinematic (city/stuntcam.js): never carried over from the last run
+  this.stunt=null;this.stuntOver=null;this.stuntOK=false
   this.world=new World(seed);this.cars=[];this.players=[];this.crew=crew;this.spawned=new Set;this.vid=0;this.gen=-1
   // Where the run begins - a different road in a different place for every seed (city/start.js).
   // It used to be the same hard-coded spot every time, which is why the world looked identical run
@@ -669,6 +672,12 @@ export class Getaway{
    launch(this,a,a.ramped)
    a.vz=clamp(a.vz,3,10.2);a.ramped=null;a.nextJump=a.age+.4
    if(this.mine(a))this.emit('jump')
+   // ...and if it left fast enough, and is going to be up there long enough, the stunt cinematic
+   // (city/stuntcam.js): the world drops to .45 speed and the camera swings out wide and low for the
+   // arc. Armed HERE, at the lip, because a cinematic that starts half a second into the jump has
+   // missed the jump - and armed with the lift already clamped, which is the lift it will really fly
+   // with. Everything that decides and everything that ends it is in that one module.
+   stuntArm(this,a,true)
   }
   // the air war: police helicopters after anyone flying, your guns, things shot down (city/air.js)
   air(this,h)
@@ -767,5 +776,10 @@ export class Getaway{
    else if(q.capture>=1)this.lose(q,'Busted')
   }
   if(this.players.every(q=>q.out))this.end=this.players.length>1?'Game over':this.players[0].out
+  // THE STUNT CINEMATIC, ended (or armed for a jump that came off something other than a ramp) -
+  // city/stuntcam.js. Last thing in the step, so it sees the landing, the crash, the water and the
+  // end of the run that this very step decided on, and so there is exactly one place that can stop
+  // it. A slow motion that gets stuck is the worst thing this feature could do.
+  stuntTick(this,h)
  }
 }

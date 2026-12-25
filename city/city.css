@@ -32,9 +32,35 @@ html,body{-webkit-text-size-adjust:100%}
 .tool{width:2.97em;height:2.97em}
 .tool svg{width:1.38em;height:1.38em;stroke-width:2.25}
 .tool:hover{background:#374866}
-.radarWrap{left:var(--edge);bottom:calc(var(--vert) + .56em);width:10.15em;display:flex;align-items:center;flex-direction:column;filter:drop-shadow(0 3px 2px #15203850)}
+/* THE REGION NAME IS A FLOW ITEM, NOT A HANGING ONE. Robert: "put the name of the location fully
+   below the minimap instead of clipping the bottom of it." The label used to be position:absolute
+   at bottom:-.94em, so it hung OUTSIDE the wrap's own box - the wrap's height was the circle's
+   height, the wrap is pinned by `bottom`, and the pill therefore stuck out past the bottom of the
+   screen and was cut off by the edge. Nothing in the layout could know it was there.
+   It is a flex item in the column now: the wrap's height includes it, so pinning the wrap's bottom
+   pins the LABEL's bottom and the circle moves up by exactly the label's height. Nothing overlaps
+   because a flex column cannot overlap itself.
+   `--radar` is the CIRCLE's diameter, and the four phone/landscape overrides below set that instead
+   of the wrap's width - because the label may now be WIDER than the circle. The wrap stays pinned at
+   the circle's width so the minimap never moves when you drive into a longer-named region.
+   THE PILL IS LEFT-ALIGNED WITH THE CIRCLE, NOT CENTRED UNDER IT, and that is forced, not a taste:
+   the wrap sits at `left:var(--edge)`, so a centred pill has exactly `--radar + 2*--edge` of room
+   before it crosses the LEFT screen edge. In landscape on a phone --radar is 7em and the longest name
+   the game has ('Twin Tides Bridge') needs about 112 px against 105 px of room - centred, it cannot
+   fit, and a place name with an ellipsis through it is not "fully below the minimap" either. Aligned
+   to the wrap's left edge the pill starts at --edge and grows into open space, so it can never leave
+   the screen on the left and no name is ever cut.
+   DO NOT WRITE THE CLAMP WITH `var(--radar)`. A custom property is substituted as TEXT and its `em`
+   then resolves against the element that USES it - here the span, whose font-size is .874em - so
+   `calc(var(--radar) + ...)` came out a third short and the first run of tools/crewhud.mjs went red
+   on 'Twin Tides Bridge' needing 98 px in a 95 px box. The bound is 50vw because half the screen is
+   the narrowest view the game ever gives one player (city/main.js views(), pinned by
+   tools/fourplayer.mjs), and in split screen each radar is a clone placed inside its own half.
+   tools/crewhud.mjs measures the rendered rectangle - CSS that reads correctly is exactly how this
+   bug looked for months. */
+.radarWrap{--radar:10.15em;left:var(--edge);bottom:calc(var(--vert) + .56em);width:var(--radar);display:flex;align-items:center;flex-direction:column;filter:drop-shadow(0 3px 2px #15203850)}
 .radarWrap canvas{border-radius:100%;width:100%;aspect-ratio:1;border:4px solid #1d293d;box-shadow:0 0 0 2.5px #fffdf6,0 0 0 5px #17253b;background:var(--glass)}
-.radarWrap span{position:absolute;bottom:-.94em;white-space:nowrap;border:2px solid #18243a;font-size:.874em;padding:.49em .93em;background:#1d2c43;border-radius:.62em}
+.radarWrap span{align-self:flex-start;margin-top:.46em;max-width:calc(50vw - 2*var(--edge));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:2px solid #18243a;font-size:.874em;padding:.49em .93em;background:#1d2c43;border-radius:.62em}
 #status{right:var(--edge);bottom:var(--vert);filter:drop-shadow(0 3px 0 #192238de)}
 #pace{gap:.8em;justify-content:flex-end;align-items:baseline;text-shadow:0 1px 2px #203046}
 #speed{font:italic 700 4.35em/.99 Barlow,sans-serif}
@@ -75,16 +101,28 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 .primary{color:#19212f;background:#ffc234;box-shadow:0 3px #ca7d17}.primary:hover{background:#ffd452}
 #debug{position:absolute;left:2em;top:20%;color:#c0faff;background:#172236ea;padding:1em;z-index:9;font-size:12px;pointer-events:none}
 @media(max-width:970px),(max-height:630px){
- #game{font-size:11px}#guide{gap:.82em;font-size:12px}#health i{width:.86em}.radarWrap{width:8.8em}
+ #game{font-size:11px}#guide{gap:.82em;font-size:12px}#health i{width:.86em}.radarWrap{--radar:8.8em}
  :root{--edge:18px;--vert:18px}
 }
 @media(max-width:730px){#guide{font-size:10px;gap:.52em}#game{font-size:10px}.tools{gap:.46em}#points svg{display:none}}
 @media(pointer:coarse),(max-width:620px){
  :root{--edge:14px;--vert:max(13px,env(safe-area-inset-top))}
  .radarWrap{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(86px,12vw,108px))}
- #touch .drift{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vw,108px);right:0;width:4.5em;height:3em}
+ /* EVERY BUTTON IN THIS HUD SITS ABOVE THE STEERING ZONES, and nothing here may be left to z-index:auto.
+    Robert: "the in/out button doesnt seem to work on mobile while in a boat". It did not work in anything:
+    `#touch` is position:absolute with NO z-index, so it is not a stacking context, and `#tsteer` inside it
+    has z-index:1 - which puts the two invisible steering halves in a layer ABOVE their positioned siblings,
+    the button row, which paint at z-index:auto. The right-hand half covers the In/Out button completely and
+    `pointer-events:auto` means it swallows the tap. The button was never broken; nothing ever reached it.
+    Measured at 390x844: the button's centre (287,731) returned `div.half[data-side=r]` from
+    elementFromPoint, not the button. tools/thumbreach.mjs asks the DOM that question on every control. */
+ #touch button{z-index:2}
+ #touch .jump{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vw,108px);right:5.2em;width:4.5em;height:3em}
  #touch .act,#touch .fire{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vw,108px);width:4.5em;height:3em}
- #touch .act{right:5.2em}#touch .fire{right:10.4em;background:#d8342ac9}
+ /* In/Out owns the corner in BOTH states. It used to sit inboard of Drift, so losing Drift would have left
+    it beside an empty corner while driving and moved it every time you got out of the car. A control that
+    changes place between states is worse on a phone than one that is always under the same thumb. */
+ #touch .act{right:0}#touch .fire{right:10.4em;background:#d8342ac9}
  #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(126px,17vw,158px))}
  #guide{display:none}
 }
@@ -92,12 +130,12 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
  #speed{font-size:3.48em}#heat{top:calc(var(--vert) + 4.25em)}
  .clock{font-size:1.42em}#stars svg{height:2.3em;width:2.3em}#points svg{display:block}
  .tool{width:3.4em;height:3.4em}.tool svg{width:1.72em;height:1.72em}
- #notice{top:22%}.radarWrap{width:8.4em}
+ #notice{top:22%}.radarWrap{--radar:8.4em}
  dialog{padding:1.2rem}.stats strong{font-size:.88rem}.stats span{letter-spacing:.05em}#capture{bottom:25%}
 }
 @media(max-height:540px) and (pointer:coarse){
- #status{bottom:116px;font-size:8px}.radarWrap{bottom:96px;width:7em}
- #touch .drift{right:20vw;bottom:0}#touch button{height:49px;width:53px}
+ #status{bottom:116px;font-size:8px}.radarWrap{bottom:96px;--radar:7em}
+ #touch .jump{right:20vw;bottom:0}#touch button{height:49px;width:53px;z-index:2}
  #heat{top:12px}#stars svg{width:2.2em;height:2.2em}
 }
 @media(max-width:385px){.choices button{font-size:.76rem;padding:.54rem .42rem}.actions button{font-size:.84rem}}
@@ -191,7 +229,10 @@ body.padnav dialog :focus{outline:3px solid #ffc234;outline-offset:2px}
 #cars button[aria-pressed=true] .price{color:#7dff9b}
 #cars button.locked canvas{filter:saturate(.35) brightness(.8)}
 #cars button.locked.dear .price{color:#8fa1bc}
-.rides button.locked{opacity:.4;cursor:not-allowed}
+/* a car you do not own: dimmed, but pressable - pressing it is how you see its price and buy it
+   (city/main.js seatFocus). It was `cursor:not-allowed` and opacity .4 while it was a dead tile. */
+.rides button.locked{opacity:.62;cursor:pointer}
+.rides button.locked:disabled{cursor:default}
 
 /* the account box in the car shop (main.js, city/cloud.js) */
 #account{background:#1b2638;border-radius:12px;padding:.7rem .8rem;margin:0 0 1rem;font-size:.8rem}#account[hidden],#account [hidden]{display:none}
@@ -283,10 +324,46 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #startAccount #account{margin:.6rem 0;max-width:520px}
 #startLayout{display:grid;grid-template-columns:minmax(0,1.33fr) minmax(0,1fr);gap:1rem}
 #crew:not(.solo) #startLayout{display:block}
-#crew:not(.solo) #collection{margin-bottom:1rem}
-#crew.solo .rides{display:none}
+/* ONE CAR LIST PER SCREEN, NOT THREE. With two players the catalogue appeared once in #collection and
+   once in every seat. The panel goes with 2+ players and its contents move into the seat (city/main.js
+   seatShop); solo keeps it, and in solo the seat's own list is the thing that hides. tools/crewhud.mjs
+   measures which of them is on screen - these two rules are exact opposites and a typo in either one
+   would show both at once, which is the screen Robert asked to be rid of. */
+#crew:not(.solo) #collection{display:none}
+#crew.solo .rides,#crew.solo .ridePick,#crew.solo .rtip{display:none}
 #crew .spin{height:clamp(93px,18vh,168px)}
 #crew .rides{max-height:198px;overflow:auto;grid-template-columns:repeat(4,minmax(0,1fr))}
+/* AND THE SEAT HAS TO FIT, or the merge has only moved the problem. Taking the panel away and giving
+   the seat the car list made each seat taller than the dialog, so on a 1280x800 window the first row
+   of cars sat BELOW the sticky Play bar and a player had to scroll to find the thing they came here
+   to choose - less on screen, more work to use, which is not what Robert asked for. The fighter is
+   the part that can afford to shrink: with two or more players the turntable, the name, the power
+   line and the seat's own padding all come down, and the car list rises into view. Solo is untouched
+   (it has one seat and the whole left column). */
+#crew:not(.solo) h1{font-size:clamp(1.4rem,2.6vw,1.75rem)}
+#crew:not(.solo) .spin{height:clamp(72px,9.5vh,112px)}
+#crew:not(.solo) .seat{padding:.55rem .6rem .65rem;gap:.22rem}
+#crew:not(.solo) .seat .cname{font-size:1.16rem}
+#crew:not(.solo) .seat .cpower{min-height:1.1em;font-size:.74rem;line-height:1.25}
+#crew:not(.solo) .seat .keys{margin-top:.1rem;font-size:.68rem}
+#crew:not(.solo) .rtip{min-height:1.9em}
+#purse{width:100%;margin:0 0 .7rem;font-size:.78rem;color:#bdcde2;text-align:center}
+/* The focused car in a seat: the old #selection, one per player. It sits ABOVE the car grid in the
+   markup, not below it, because the grid scrolls and the dialog does too: below the grid, the name,
+   the spec and the BUY BUTTON landed under the sticky Play bar on a 1280x800 window, and the buy
+   control is the single thing taking the panel away would otherwise have lost. Above it, what you
+   have chosen is always the first thing under the fighter and the grid scrolls beneath it. */
+.ridePick{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:.45rem 0 .15rem}
+.ridePick b{font:italic 800 1.18rem Barlow,sans-serif}
+.ridePick small{display:block;color:#b1c5df;font-size:.7rem}
+.rbuy{color:#182439;background:#ffbf2d;padding:.42rem .7rem;border-radius:9px;font-size:.78rem;white-space:nowrap}
+.rbuy:disabled{background:#334966;color:#becfe5}
+.rtip{font-size:.72rem;color:#bdcde2;margin:.1rem 0 0;text-align:center;min-height:2.4em}
+/* the state line on a ride tile: its price in gold until you own it, then green */
+.rides small{display:block;color:#ffce6a;font-size:.6rem;line-height:1.25}
+.rides button:not(.locked) small{color:#78efae}
+.rides button.focus{border-color:#ffbf2d}
+.rides button[aria-pressed=true].focus{border-color:#52eda2}
 #collection{background:#101b30;border-radius:16px;padding:.85rem;min-width:0}
 .collectionTop{font-size:.74rem;letter-spacing:.12em;font-weight:800;margin-bottom:.6rem}
 #carCount{color:#ffc747}

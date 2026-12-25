@@ -33,6 +33,7 @@ import {coastIn} from './coast.js'
 import {airportIn,aptRoad} from './airport.js'
 import {ground as groundAt,under,TERRAIN} from './terrain.js'
 import {clearUnder,OPEN,spanAt,ATGRADE} from './layers.js'
+import {stuntsIn} from './stunts.js'
 // The city block, derived from the street section rather than typed in. `face` is the building line -
 // kerb, planted verge, footway - measured from the chunk edge; `room` is one building's footprint once
 // the pair and the gap between them have shared what is left; `at`/`step` place the 2x2 symmetrically,
@@ -699,20 +700,46 @@ const sizes={
 // and it was happening before the ramp was squared off - 17 of 106 ramps in a 17 x 44 chunk sweep of
 // seed 413 had one, 14 of them pines. Only things that FIT inside the ramp go: a 6 m guard rail that
 // merely crosses one is a railing along a drop and it stays.
+//
+// ...AND IT SAYS WHAT IT TOOK, in `b.ate`. That is not bookkeeping for its own sake. A ramp dropped
+// on top of a watchtower or a lay-by telescope removes it and leaves NO TRACE: the ramp measures
+// perfectly from every angle, and the chunk simply no longer contains the thing its builder put
+// there. `tools/searchlight.mjs` and `tools/verge.mjs` each went red over exactly that - and they are
+// only the two that happened to be looking, so anything else a ramp can swallow goes in silence.
+// `tools/stuntspots.mjs` asserts that nothing city/stunts.js placed is ever in this list, which is
+// the only way that class of fault can be seen from outside at all.
 function clearRamps(b){
  const ramps=b.items.filter(o=>o.type==='ramp')
  if(!ramps.length)return b
- b.items=b.items.filter(o=>o.type==='ramp'||!o.block||!ramps.some(r=>
-  o.w<=r.w&&o.l<=r.l&&Math.abs(o.x-r.x)<r.w/2&&Math.abs(o.y-r.y)<r.l/2))
+ const ate=[]
+ b.items=b.items.filter(o=>{
+  if(o.type==='ramp'||!o.block)return true
+  const r=ramps.find(r=>o.w<=r.w&&o.l<=r.l&&Math.abs(o.x-r.x)<r.w/2&&Math.abs(o.y-r.y)<r.l/2)
+  if(!r)return true
+  ate.push({type:o.type,x:o.x,y:o.y,ramp:r.id,stunt:!!r.stunt})
+  return false
+ })
+ if(ate.length)b.ate=ate
  return b
+}
+// WHERE a jump goes is city/stunts.js's question; WHAT a ramp is stays here, in the size table
+// above, so the two cannot drift apart. stuntsIn gets this to build with, and nothing else.
+const stuntItem=(b,type,x,y,style=0)=>{
+ const [w,l,h,mat,mobile]=sizes[type]
+ const o={id:b.id+'/j'+b.items.length,owner:b.id,type,x,y,w,l,h,mat,mobile,block:!!mat,style}
+ b.items.push(o)
+ return o
 }
 // a chunk, with the stacked roads through it (roads.js: expressways, ocean bridges)
 // Every chunk, however it was built, then has the treeline applied (city/alpine.js), and then anything
 // that was growing up through a deck over it is cut down to fit under it (city/layers.js clearUnder).
+// (stuntsIn where the land will carry a jump - city/stunts.js - LAST of the things that add items and
+//  just inside clearRamps, so it can see everything already standing before it picks a site, and so
+//  anything solid that ends up inside one of its ramps is still cleared out of it.)
 // (stoopsIn LAST: every enterable building gets the steps, landing or ramp the ground in front of its
 //  door demands - city/inside.js. After clearUnder, because a doorstep is not a bridge and nothing
 //  standing in a front garden should be cleared away under one.)
-export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt)),(x,y)=>groundAt(seed,x,y)))}
+export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y)))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]

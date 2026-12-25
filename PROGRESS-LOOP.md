@@ -6972,3 +6972,401 @@ wants to come from `region.js`'s macro amplitude now, which is where it always b
 boulevard merge rate moved 29% -> 34% because a landmark moved, because `cityDirectory` reads the
 ground, and that check asks the five districts' merge rates to differ by more than 8 points when they
 differed by 10. Both are in `region.js`/`roads.js` territory, not the mask's.
+
+## The In/Out button on a phone, and the end of the Drift button
+
+Robert: *"The in/out button doesn't seem to work on mobile while in a boat also get rid of the drift
+button"*.
+
+**It was never about boats.** The In/Out button was unreachable in every vehicle and on foot, and the
+button was not the problem: `#touch` is `position:absolute` with no z-index, so it is not a stacking
+context, and `#tsteer` inside it has `z-index:1`. The two invisible steering halves therefore paint
+*above* the button row, which sits at `z-index:auto`, and `pointer-events:auto` means the right-hand
+half ate the tap. `document.elementFromPoint` at the dead centre of the button, 287,731 on a 390x844
+phone, returned `div.half[data-side=r]`. One line fixes it - `#touch button{z-index:2}` - and it is
+written for every button in the HUD, present and future, rather than for In/Out.
+
+**The Drift button is gone, and jumping is not.** The same `data-control="Space"` button was the
+handbrake in a vehicle and JUMP on foot, relabelled every frame by `hud()`. Deleting it would have
+taken jumping away from every phone player, so it is a Jump button only now: `hidden` while driving,
+there on your feet. A button that vanishes under a thumb never gets its `pointerup` - `hidden` is
+`display:none!important` and that releases no pointer capture - so `hud()` clears `Space` out of the
+`touches` registry by hand whenever it hides it, or the handbrake would stay locked on for the rest of
+the drive.
+
+**And In/Out moved to the corner in BOTH states** (`.act{right:0}`, Jump at `5.2em` beside it). It used
+to sit inboard of Drift; losing Drift would have left it beside an empty corner while driving and moved
+it every time you got out of the car. A control that changes place between states is worse on a phone
+than one that is always under the same thumb.
+
+`tools/thumbreach.mjs` is the new check and the reason this shipped broken in the first place is worth
+keeping: `tools/touch.mjs` greps `city/main.js`, and **a grep cannot see a z-index collision**. The new
+one loads the real page in headless Chrome at 390x844 and 360x640, makes it a phone before the first
+navigation so the game's own `isTouch` comes out true, gets out of the car by pressing E, and asks
+`document.elementFromPoint()` at the centre of every control it finds - 14 of them across both
+viewports and both states. Mutation tested on an rsync'd copy, control green first: put the z-index
+back and it names the button and `div.half[data-side=r]` with the whole stacking chain; bring the Drift
+button back and it names that. See `AUDIT.md`, "A control can be perfect and unreachable".
+
+Honest gap: `#touch .fire` is dead CSS. No element has that class - shooting on foot is the right
+stick now (`stick('tAim',...,true)`) - so there was no fire button to line up. The census would pick
+one up the day it came back.
+
+## The roadside breakdowns are gone (December)
+
+Robert: *"get rid of the activities where youre supposed to bring a working car, those are really
+boring"*, and then, correcting a wrong guess: *"No I was talking about the ones where it's people
+broken down on the road and it says bring a working car"*.
+
+That is `incidentStep()` in `city/neighborhood.js`: while you drove, the game parked a traffic car
+with its hazards on in the kerb lane about a hundred metres ahead of you, every couple of seconds,
+and asked you to stop for it - Road works ($15), Crash response ($25), or a courier's parcel to run
+to West Motors ($65). Driving somewhere, being interrupted, pressing one button for fifteen dollars.
+Gone, with its artwork, its minimap diamond and the `parcel` job it handed out.
+
+**Do not put it back,** and do not put back a version of it under another name. `tools/neighborhood.mjs`
+section 3 drives 32 worlds and fails on either - on `g.life.incident` being set, and separately on a
+parked traffic car simply appearing beside the player.
+
+**Kept on purpose:** the `Roadside SOS` city stop. The reasoning is in AUDIT.md - the West End is six
+service lots, and the sixth lot, the railway's piers, the chunk cache keys and five modules' `b.site`
+tests all assume one business per block, so dropping one is a change to the city rather than to an
+activity. If that one should go too it is its own job, and the AUDIT.md entry lists exactly what has
+to move with it.
+
+Also kept, because none of them is a breakdown: `counter()` / `localCounter()` (a pump, firehall,
+body shop or garage you can use), `blockLife()`, the Atlas tow (that car IS broken, which is the
+point), the barn finds and the Chop Shop.
+
+## The stunt cinematic
+
+Robert: *"Going through a stunt jump in high speed will slow down the camera in a cinamatic way just
+like the new gta 6 does it"*.
+
+Take a ramp fast enough and the world drops to 45% speed while the camera pulls back, drops low,
+swings round the arc on a longer lens, and hands the car back at full speed before the wheels touch.
+It is one new file - `city/stuntcam.js` - plus three small wirings: `game.js` arms it at the ramp's
+lip and ticks it at the end of every step, `main.js` multiplies the frame's time by `stuntRate()`
+exactly where it already multiplies by `.34` for a near miss, and `third.js chase()` places the eye
+through `cineEye()` instead of inline.
+
+**Why a module and not a block inside `third.js`.** AUDIT.md's entry "the camera's own geometry had
+nowhere to be checked" is the whole argument: numbers that decide where an eye goes, living inside a
+render method, can only be tested by looking at a screen. `city/eyeline.js` is the precedent. The
+state machine and the eye placement are both pure functions of plain numbers now, and
+`tools/stuntcam.mjs` drives them over the real `move()`/`rampRide()`/`rampOff()` with no browser.
+
+**What qualifies**, measured rather than guessed. Off a ramp's lip: 20 m/s over the ground (45 mph)
+AND 0.95 s of predicted hang. Any other way into the air - a crest, a bank, the land falling away -
+has to clear 26 m/s and 1.25 s, because nobody declared it a jump. Hang time is PREDICTED at the
+launch instant from the climb rate and the height, which matches the real flight to a hundredth of a
+second; the camera has to commit at the lip, because a cinematic that starts half a second into the
+arc has missed the arc. Measured on a real ramp: 6 m/s gives 0.33 s of air, 12 gives 0.78, 18 gives
+1.11, and everything from 24 m/s up gives 1.47 because `rampOff` clamps the lift to 10.2 m/s.
+
+**How long.** A 1.57 s flight costs the player 2.63 s of wall clock, measured in the real page. The
+first version held .45 for the whole arc and would have cost 3.5 s - the punishment Robert's brief
+names - so the hand-back starts a full second of game time before the landing and the speed is most
+of the way back by the time the wheels touch. The ceilings (1.8 s of game time, 3.2 s of wall clock)
+are a safety net for a car that never lands, not the normal path, and `tools/stuntcam.mjs` fails if a
+ceiling is what ends an ordinary jump.
+
+**The lens goes LONG, not wide, and only a photograph could have said so.** The first version widened
+the FOV by 5 degrees on top of a chase camera already at 83 degrees at 36 m/s, with the eye pulled
+back 16 m. Every numeric check passed; the picture showed the car as a dot in a townscape. It is -10
+degrees now, the pull-back is 42% rather than 52%, and the car is its proper size while the orbit
+reads as the world turning.
+
+**And the drop is scaled by how high the car is.** A flat 1.7 m drop put the eye 0.64 m UNDERGROUND
+on the back half of a long jump coming down onto a rising hillside, where the ordinary chase camera
+still had 1.9 m of daylight. Fading it out below 3.4 m of height puts the low angle where the arc is
+and makes the hand-back look deliberate. The cinematic eye now clears the ground unaided on 100% of a
+real flight, worst 2.22 m against the plain camera's 1.90.
+
+Gated on `prefs.crashSlow`, solo, offline, not `prefers-reduced-motion` - the same four conditions the
+near-miss slow motion uses, read fresh every tick so turning the setting off ends one in mid-air. The
+physics is untouched: the same fixed 1/120 s steps, fewer of them per real second, so braking distance
+and spin rate are unchanged in game terms and the player gets MORE real time to point the car.
+
+---
+
+## WHERE THE JUMPS ARE - `city/stunts.js`
+
+Robert: "Add in a lot more opportunities for stunt jumps."
+
+The shape of a ramp was finished work and none of it changed: `physics.js` still owns
+`rampTop`/`rampClimb`/`rampRide`/`rampOff`, `game.js` still scores the air, and `tools/ramps.mjs`
+still holds all of it shut. What was missing was OPPORTUNITY. A ramp was a coin flip on a typed-in
+spot, one line per zone - `if(r()<.115)add('ramp',2.72,24)` and nine more like it - so the land a ramp
+stood on had no say in whether a jump was there or whether it was any good. **69 ramps per square
+kilometre on seed 413, and a driver standing on dry land was a median 23 m from one only because the
+measurement did not exist yet.**
+
+`city/stunts.js` asks one question of every chunk in the world - where would a jump work HERE? - and
+answers it from the height field. At each site on an 8 m lattice it reads the FALL (how far the ground
+drops over the next 16 m, in whichever of four directions drops fastest), the LANDING (the whole 56 m
+of the flight, refused if the ground climbs back above the lip, falls past 9 m, drops 3.5 m in one
+stride, banks up under the landing, or is water), the RUN-UP, and the SIGHT LINE to the nearest
+street. Two ways a site is taken, and both are about the land: a kicker the land makes (the fall does
+the work and the ramp costs nothing), or a kicker somebody built (level open ground with nothing
+downrange, which is a yard, a lot, a dry lake or waste ground). The ZONE only sets an appetite - how
+many a place of that character would have at all - and the land decides how many exist and where.
+
+**Measured in `tools/stuntspots.mjs`'s own 1.14 km2 sweep per seed: 107 / 110 / 111 ramps before and
+419 / 447 / 329 after, which is 94-98 per km2 against 290-394. The "before" is not from memory - it is
+the MUTATION of the check, with `stuntsIn` lifted out of `generate()` in a copy of the tree. Median
+distance from one jump to the next 25 m (47 at p90); from an ordinary place on dry land to the nearest
+one, 21 m (53 at p90). In a 60-degree, 160 m camera frustum taken from a ramp and pointed eight ways,
+the WORST case went from 10 ramps to 22, and the whole item count in that frustum is 279 of every
+kind, so the jumps are a tenth of it. 23.4 items per chunk against 22.0.**
+
+**What it costs to generate, interleaved against HEAD in one process so the load is shared: a
+`stream(x,y,3)` of 49 contiguous cold chunks - what the game actually does when you arrive somewhere -
+is 23-40% dearer across runs on a machine at load 25-50, and a chunk generated entirely ON ITS OWN is
+14-30% dearer. Neither is a quiet-machine number and both should be taken again when one is available.**
+
+Four things in it are decisions rather than tuning, and each cost a measurement:
+
+**Spacing is a CELL, not a local maximum.** The first version kept a site only if no better site stood
+within 34 m of it in the 3x3 chunks around it. That reads as a spacing rule and is not one: the score
+is a smooth function of the land, so its local maxima are spaced by the LAND's correlation length and
+not by the radius at all. It left 0.32 jumps per chunk - 145 per km2, barely more than the world it
+replaced. The world is divided into 24 m cells now and at most one jump stands in each.
+
+**...and the cell comparison stops at the chunk's own edge, which is a performance decision with a
+measurement under it.** Comparing against the eight cells around each one wherever they fell meant
+that generating ONE chunk scanned the land of all nine, and a chunk generated on its own went from
++30% to +134% against HEAD. What it bought was nothing: the median distance from one jump to the next
+is 25 m with it and 25 m without, because the cell grid was already doing the spacing. The price is an
+occasional pair of jumps a little close together across a chunk edge.
+
+**A chunk cannot see its neighbour's items, so it reads the SHAPE OF THE LAND those items stand on.**
+A flight is 56 m and a chunk is 48 m, so most landings are in somebody else's chunk, and looking would
+mean generating all nine chunks around every chunk in the world. Three substitutes, all pure functions
+of (seed, i, j): a sudden edge (3.5 m in one 8 m stride) is a gorge rim, a sea cliff or a retaining
+wall, and every one of those has a stone guard rail on it; `expressway`, `expresswayEW`, `bridgeRow`
+and `gorge` say which chunks their builders line with railings; and in a town block - `b.rural` is
+world.js's own word for the other kind - the flight has to run inside the CARRIAGEWAY for its whole
+length, because the kerb line is where the parked cars, the lamp posts and the hydrants are.
+
+**A jump never deletes anything, and getting that wrong is invisible from the ramp's own side.**
+`world.js clearRamps()` deletes anything solid that FITS inside a ramp, so the first version of this
+file let a site stand over a sapling: it is simply cleared, as it has been for every ramp in the game,
+and refusing them turned 675 good sites into 346. That is fine until the thing standing there is a
+WATCHTOWER (3.2 m square, one on every army base chunk) or a LAY-BY TELESCOPE. Both fit. Both were
+eaten in silence - `tools/ramps.mjs` stayed green throughout, because the ramp really does have
+nothing standing in it once it has swallowed it - and `tools/searchlight.mjs` and `tools/verge.mjs`
+went red only because they happen to count that furniture. So the rule is the general one: nothing
+solid may stand in a jump's footprint. It costs about 12% of the jumps and RAISES the share that work
+on the line they were built for from 84% to 93%. `clearRamps` now records what it took in `b.ate`,
+and `tools/stuntspots.mjs` asserts nothing stunts.js placed is ever in that list.
+
+**What stops a car on the run-up** is `world.clear()`'s own test - block, and stone or metal - because
+wood, leaves and plastic are a pine, a fence, a barrel or a cone, all of which this game knocks flat.
+Vetoing a jump over a sapling it can drive through cost 357 of 970 candidate flights.
+
+**A marker is a prop.** Off the carriageway a jump gets a tyre wall each side and, on the best of them,
+an 8 m flagpole whose cloth moves - the one thing in the catalogue you can pick out from a street
+away. ON the carriageway it gets traffic cones instead, because `tires` and `flag` are metal and
+blocking and `world.clear()` - what traffic and the police navigate with - refuses a route through
+anything blocking made of stone or metal. The same fact is why no jump goes in an alley block at all:
+`tools/metro.mjs` refuses any blocking prop near the lit alley's centre line, and a cone marking a
+ramp turned it red. 99% of land-placed jumps have something standing beside them.
+
+## One car list per start screen, and a region name that is on the screen
+
+Robert, looking at a two-player start screen: *"when playing with 2 or more players, get rid of the
+'CAR COLLECTION ...' thing and just integrate it into where we show the cars here"*, and of the HUD:
+*"put the name of the location fully below the minimap instead of clipping the bottom of it."*
+
+**The catalogue was on that screen three times.** Once in `#collection`'s grid and once in every seat's
+`.rides` - 123 car tiles with two players. The panel is `display:none` for 2+ players now and
+everything it was the only source of moved into the seat (`seatShop()` in `city/main.js`): the state
+line on each tile (✓ Driving / Owned / Legend / **the price**), the focused car's name and spec, the
+hint, and a live buy control per seat. A tile you do not own is **pressable** now - that is how you see
+what it costs, and it was a dead tile before, because the panel was where you looked at a car you could
+not afford. Solo keeps the panel: there is one seat, `.rides` is `display:none` there anyway, and the
+panel is the only place in the game to browse and buy. Two seats share one `prefs.owned` and one
+`prefs.bank`, so the line above the seats says so in words - *"one garage and one bank between you"* -
+and either player may spend it.
+
+**The region label hung outside its own box.** `position:absolute;bottom:-.94em` meant the wrap's
+height was the circle's height, and since the wrap is pinned by `bottom` the pill stuck out past the
+bottom of the screen. It is a flex item in the column now, so the wrap's height includes it and the
+circle moves up by exactly the label's height. It is aligned to the wrap's **left** edge rather than
+centred, and that is forced rather than taste: the wrap sits at `left:var(--edge)`, so a centred pill
+has only `--radar + 2*--edge` of room before it crosses the left edge of the screen, and in landscape
+on a phone (`--radar:7em`) the longest name the game has, *Twin Tides Bridge*, needs about 112 px
+against 105 px of room. Left-aligned it starts at `--edge` and grows into open space, so no name is
+ever cut and nothing ever leaves the screen.
+
+Two traps came out of this and are written up in `AUDIT.md`: a custom property's `em` resolves against
+whoever **uses** it (the first clamp was a third short, and hand arithmetic on the same CSS said it
+would fit), and `cdp.mjs`'s `b.eval` can hang for ever, which makes every `for(...){await b.eval(...)}`
+polling loop in `tools/` a one-iteration loop against a wedged renderer.
+
+## Headlights through solid objects, the third report: the glows were never fogged
+
+Robert, with a daytime fog screenshot of Old town - the world washed out to pale blue-grey, bright
+soft white blobs sitting on top of the buildings in the middle distance: *"i feel like there is still
+an issue in which when its foggy the headlights just start to appear through solid objects"*.
+
+**The first two reports were occlusion and both fixes were occlusion. This one is not.** `blocked()`
+in `city/occlude.js` is right, and `tools/lightwall.mjs` was proving it was right, over and over,
+while the complaint stayed true - because every assertion in that file tested `blocked()` **on its
+own, against a hand-written blocker list, at a fixed 40 m camera**. Neither fault was in `blocked()`.
+Both were in how `lights()` used it, and a check that watches one function cannot see a fault in how
+that function is called.
+
+**Fault A: nothing in the glow layer consulted the weather.** The glows are painted on a 2D canvas
+with `lighter` blending after the scene is finished, and a glow's alpha was `a*k` - no distance term
+of any kind. `r=...size*h/p[2]` shrinks a distant glow but never fades it. Meanwhile the scene's own
+fog in thick fog starts at 26 m and has washed the world to flat fog colour by 103 m. So a headlight
+at 120 m was painted at exactly the strength of one at 20 m, in front of a fog bank with nothing
+behind it. That is what "appearing through solid objects" looks like: the object is not being seen
+through, it is simply gone, and the light in front of it is not.
+
+**Fault B: the blocker list was shorter than the glow list.** Blockers within 90 m of the player -
+"further than any glow is legible anyway", which was a guess - while glows were drawn for every chunk
+within 170 m with no distance cap at all. Anything from 90 m out could only be hidden by something
+inside 90 m. On seed 413 at the spot in the screenshots the case is a **92 m skyscraper standing 96 m
+away, squarely in front of a street lamp at 172 m**, not in the list, blocking nothing.
+
+**The fix copies the scene's arithmetic rather than inventing a second opinion about fog.** Grepped
+out of the exact `three.min.js` `index.html` loads (r128, `fog_fragment.glsl`):
+
+    fogFactor = smoothstep( fogNear, fogFar, fogDepth )
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor )
+
+Two things there are easy to get wrong and both of them matter. **It is smoothstep, not a straight
+ramp** - the ramp is out by up to .096 of the picture a fifth of the way in (79% of the world's own
+colour left against the scene's 89%). And **`fogDepth = -mvPosition.z` is view depth**, the distance
+along the camera's forward axis, not the straight-line distance to the camera; at the edge of a 66
+degree view those differ by nearly 40%, so a glow faded by its radial distance is visibly less fogged
+at the screen edge than the wall behind it. `at()` now returns both - `p[2]` the straight-line
+distance, which is what the glow's RADIUS wants, and `p[3]` the view depth, which is what the fog
+wants - and reading the depth out costs nothing, because `project()` is those same two matrices in
+that order. The ortho (2.5D driving) view is exempt and that is not a shortcut: `drive()` renders it
+with `this.scene.fog=null`, so there is no fog there to be out of step with.
+
+With the fade in front of it the glow's reach is exactly the fog's far plane, so the blocker gather
+is no longer a guess either: `blockerReach(fog.far)` out to the far plane, plus `CHUNK_SPAN` (34 m,
+the corner of a 48 m chunk) on the chunk sweep so an item inside the radius is not dropped for being
+in the wrong chunk. **Thick fog pulls the far plane in to 103 m, so bad weather makes this cheaper
+rather than dearer.**
+
+**Measured, seed 413, Old town at -744,-648 looking south, thick fog**, counting the glows `lights()`
+would paint: **65 painted before, 44 of them at or past the 103 m where the world has ended; 21
+painted after, none past it.** Additive light laid down over the picture 65.0 -> 9.3. In clear
+weather (fog 74..165 m): 65 -> 40 painted, of which **8 are now hidden by buildings between 90 and
+165 m that the old gather could not see**, and light laid down 65.0 -> 28.8. Blocker list 216 -> 312
+in thick fog, 216 -> 855 clear.
+
+**And measured in the running game, off the glow canvas itself**, on a before/after pair pinned to
+`git archive HEAD` with my patch applied to one half and nothing else different, both halves shot in
+one browser one after the other with a witness line each (identical to the digit on position, zone,
+ground, hour, fog, fog.near/far, camera, render size and quality):
+
+| | lit glow pixels | light laid down | mean alpha | topmost lit row |
+|---|---|---|---|---|
+| daytime fog, before | 18,755 | 1,216 | 16.5 | 53 |
+| daytime fog, after | 11,602 | 651 | 14.3 | **90** |
+| night fog, before | 35,187 | 4,117 | 29.8 | 47 |
+| night fog, after | 20,335 | 1,917 | 24.0 | **82** |
+| night rain, before | 35,902 | 5,377 | 38.2 | 47 |
+| night rain, after | 32,552 | 3,695 | 28.9 | **82** |
+| clear night, before | 35,940 | 4,243 | 30.1 | 47 |
+| clear night, after | 26,922 | 2,930 | 27.7 | **82** |
+
+The row number is the one that matters: the topmost lit pixel drops 37 rows of 428 in the day and 35
+at night. That is the blobs coming off the skyline - the high, far glows over the buildings, which
+are the ones Robert photographed.
+
+The clear night is the regression check rather than the fix, and it is the one to look at twice: a
+clear night still fogs between 74 and 165 m, so lights out there now fade the way the geometry beside
+them fades - 31% less light laid down. The picture still reads as a lit city (`clearnight2-after.png`
+against `clearnight2-before.png`: lamp halos, the warm pool on the road, shop fronts, lit tower
+windows, all there), because what went is the far half of the range, which is where the buildings had
+already half gone. The ORTHO 2.5D driving view is untouched by design and measured to be: view 0 in
+the same fog, 820 -> 717 light laid down and the topmost lit row identical at 35, the small drop being
+the chunk sweep going 120 -> 124 m so that an item 90 m away in the corner of its chunk is no longer
+dropped for being in the wrong one.
+
+**Frame cost.** The gather is 0.138 -> 0.226 ms a frame at that spot (888 blockers against 216), and
+the ray tests 0.33 -> 0.39 ms worst case, which is the case where nothing blocks anything so every
+list is scanned whole. Against that, every glow past `fog.far` is now skipped BEFORE its ray test and
+before its radial gradient - 44 gradients of 155 at that spot in fog. On this machine, with a swarm
+on it, none of these numbers is quotable to better than a factor of two; what they say is that the
+change is in the noise either way, not that it is free.
+
+**A third thing, found and deliberately not changed.** `this.canvas.after(this.gradeEl,this.veilEl,
+this.glow)` puts the glow canvas ON TOP of the fog veil, so the veil that washes the scene in fog -
+`rgba(222,228,234,fog*.3)` - cannot touch the glows. That is the structural reason the DAYTIME case
+looked worst: `k=max(night,gold*.42,(fog+rain)*.35)` turns the whole layer on at .35 with the sun up,
+and `lighter` blending onto an already near-white background is pure additive white, which is exactly
+"soft white blobs". The fog fade cuts that case by 46% of the light laid down and the after picture
+no longer shows blobs, so `k` has been left alone - retuning it would be a second change chasing the
+same symptom. The layer order is a one-line change in the constructor, outside this task's territory,
+and worth a look by whoever owns it next.
+
+---
+
+## Two-player lag: one cache, two cameras, and 58 ms a frame
+
+Robert: *"this game is lagging quite a bit on local 2 player please fix that."*
+
+It was not two views costing what two views cost. **Two split-screen players more than 200 m apart
+rebuilt the whole distant-terrain relief twice every frame, for ever.**
+
+`third.js far()` draws the land beyond the built chunks as one big relief mesh - 81 x 81 height
+samples on a 16 m grid, 12,800 triangles - and kept ONE of them, cached on ONE centre, rebuilt when
+the camera got 200 m away from it. It is called once per view. With the players apart, view 0 threw
+away the relief built round player 1 and rebuilt it round player 0; view 1 threw that away and
+rebuilt it round player 1; and the next frame did it again. Each rebuild is 6,561 `height()` calls,
+6,561 `zone()`/colour lookups and a brand new `BufferGeometry` uploaded to the GPU.
+
+The fix is one relief per view (`far(g,cx,cy,vi)`, `sync(...,vi)`), the same per-view-index idiom the
+file already uses for `cams`, `ortho`, `rects`, `reachV`, `cutK` and `occHold`. Half a megabyte each.
+Only the view being drawn has its own visible, because two reliefs of two places would fight for the
+same distance. And each view's own previous samples are back in reach, which is what made the
+"rebuilt round you every 200 m" comment above `far()` true again.
+
+Measured in Chrome at 1280x800, seed 413, both cars stopped, the same tree with and without the fix
+minutes apart, **machine load average 14 - 16** (quoted because nothing on this Mac is quotable
+without it):
+
+| two players, 700 m apart | one shared relief | one per view |
+|---|---|---|
+| p50 frame time | **77.5 ms** | **16.7 ms** |
+| p95 / p99 | 90.9 / 105.4 ms | 18.9 / 22.4 ms |
+| animation frames a second | 13.3 | 60.1 |
+| `city.quality` | 0.6 - the floor | 1.0 |
+| pixels drawn | 768 x 428 | 1280 x 713 |
+| `far()` per call | 15.54 ms | 0.001 ms |
+| `far()` per frame | 58.65 ms | 0.00 ms |
+| whole render (`drive`) per frame | 67.51 ms | 3.87 ms |
+
+Four players in four districts: p50 **145.2 ms -> 18.7 ms**, 7.4 -> 50.3 fps.
+
+**Robert was seeing both halves of it.** 77.5 ms a frame is thirteen frames a second - those are
+dropped frames, and plenty of them. And the governor had spent everything it had defending the frame
+rate it could not defend: `city.quality` on its 0.6 floor, a 1280x800 window drawn at 768x428. So the
+game was juddering AND blurry, and the fps counter would have told you about neither.
+
+**What two views actually cost, now that this is out of the way**, at the same place and load:
+one player 16.7 ms p50 at quality 1.0; two players together 16.6 ms at quality 1.0; two players
+700 m apart 16.7 ms at quality 1.0. Two views are two views - 324 draw calls become 792 - and there
+is headroom for them. Nothing was traded away to get this: the after picture is the same world at
+1280x713 instead of 768x428 (`tools/.out/split2-before.png`, `tools/.out/split2-after.png`).
+
+**What is left, named rather than fixed.** Four players in four districts still dips to quality 0.8,
+and the biggest item is chunk-mesh building at 29.7 ms a frame. `sync()` gives each view its own
+"three meshes or 2.5 ms" build budget, so four views build at four times the rate of one player -
+which is arguably right (there is four times as much world arriving) and is transient, since a built
+chunk is kept. Making the budget per frame instead of per view would smooth the arrival at the cost
+of slower pop-in in split screen: a trade, and not one to make without asking.
+
+`tools/splitcost.mjs` holds it: two players 700 m apart in a real browser, counting rebuilds of the
+far relief per frame. Mutation tested - with `vi` forced back to 0 it says *"the far relief was
+rebuilt 196 times in 98 frames ... 2.00 whole terrain reliefs a frame, 38.6 ms of every frame"*.
+

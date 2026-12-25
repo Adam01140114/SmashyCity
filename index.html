@@ -57,7 +57,10 @@
       <div class="stick" id="tMove"><i></i><em>MOVE</em></div>
       <div class="stick aim" id="tAim"><i></i><em>AIM</em></div>
     </div>
-    <div><button data-control="KeyE" class="act">In/Out</button><button data-control="Space" class="drift">Drift</button></div>
+    <!-- Space is the handbrake in a vehicle and JUMP on foot. Robert asked for the Drift button to go, so it
+         is only ever a Jump button now: hidden while driving (city/main.js drives `hidden` off `walking`), and
+         there when you are on your feet, because jumping on a phone is not optional. -->
+    <div><button data-control="KeyE" class="act">In/Out</button><button data-control="Space" class="jump" hidden>Jump</button></div>
   </div>
   <div class="cross" id="cross0" hidden></div><div class="cross" id="cross1" hidden></div><div class="cross" id="cross2" hidden></div><div class="cross" id="cross3" hidden></div>
   <div class="enterTip" id="enter0" hidden></div><div class="enterTip" id="enter1" hidden></div><div class="enterTip" id="enter2" hidden></div><div class="enterTip" id="enter3" hidden></div>
@@ -164,11 +167,12 @@
       <button type="button" id="netShare" title="Copy the link to your room">Copy link</button></div>
     <p id="netStatus" class="hint"></p>
   </div>
+  <p id="purse" hidden></p>
   <div id="seats">
-    <section class="seat" id="seat0"><h3></h3><canvas class="spin" aria-label="Your fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
-    <section class="seat" id="seat1" hidden><h3></h3><div class="p2kind" hidden role="group" aria-label="Player 2 is"><button type="button">Person</button><button type="button">Computer</button></div><canvas class="spin" aria-label="Player 2's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
-    <section class="seat" id="seat2" hidden><h3></h3><canvas class="spin" aria-label="Player 3's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
-    <section class="seat" id="seat3" hidden><h3></h3><canvas class="spin" aria-label="Player 4's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="rides"></div><p class="keys"></p></section>
+    <section class="seat" id="seat0"><h3></h3><canvas class="spin" aria-label="Your fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="ridePick"><div><b class="rname"></b><small class="rspec"></small></div><button class="rbuy" type="button"></button></div><div class="rides"></div><p class="rtip"></p><p class="keys"></p></section>
+    <section class="seat" id="seat1" hidden><h3></h3><div class="p2kind" hidden role="group" aria-label="Player 2 is"><button type="button">Person</button><button type="button">Computer</button></div><canvas class="spin" aria-label="Player 2's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="ridePick"><div><b class="rname"></b><small class="rspec"></small></div><button class="rbuy" type="button"></button></div><div class="rides"></div><p class="rtip"></p><p class="keys"></p></section>
+    <section class="seat" id="seat2" hidden><h3></h3><canvas class="spin" aria-label="Player 3's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="ridePick"><div><b class="rname"></b><small class="rspec"></small></div><button class="rbuy" type="button"></button></div><div class="rides"></div><p class="rtip"></p><p class="keys"></p></section>
+    <section class="seat" id="seat3" hidden><h3></h3><canvas class="spin" aria-label="Player 4's fighter, turning (drag to turn)"></canvas><b class="cname"></b><small class="cpower"></small><div class="roster"></div><div class="ridePick"><div><b class="rname"></b><small class="rspec"></small></div><button class="rbuy" type="button"></button></div><div class="rides"></div><p class="rtip"></p><p class="keys"></p></section>
   </div>
   </div></div><div class="actions"><button id="crewGo" class="primary" type="button"><svg><use href="#play"/></svg><span>Play</span></button></div>
 </dialog>

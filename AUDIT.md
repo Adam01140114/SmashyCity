@@ -834,6 +834,9 @@ rather than being left in as comfort.
 
 ## A position worked out on the chunk grid is not a position on the road
 
+(The roadside breakdowns themselves were removed in December - see "Robert asked for the roadside
+breakdowns to go" at the end of this file. The lesson is general and stands.)
+
 `neighborhood.js` placed the roadside breakdown at `Math.round(p.x/48)*48 - 3.7`: 3.7 m from the
 nearest line of the 48 m chunk grid. The grid is not where the road is. `alignment.js` displaces
 every street away from it, so the same expression put the casualty anywhere from 1.0 m to 4.3 m off
@@ -3113,3 +3116,452 @@ asks for a crawl" is the promise this rule may not break, and the alternative is
 clears. Those are the chunks `gradient.mjs` sections 1 and 6 already exclude as a fault in the height
 field rather than a hill, and 3c excludes them for the same reason and says so in full. A car flying
 off a 222% slope is the physics being right.
+
+## A control can be perfect and unreachable, and no grep will ever tell you
+
+Robert, on his iPhone: *"The in/out button doesn't seem to work on mobile while in a boat"*. It did not
+work in anything - car, boat, bike, on foot - and nothing was wrong with the button, its handler, or
+boats. `#touch` is `position:absolute` with **no z-index**, so it is not a stacking context; `#tsteer`
+inside it carries `z-index:1`. That puts the two invisible steering halves in a layer **above** their
+positioned siblings, the button row, which paint at `z-index:auto`. `pointer-events:auto` on the halves
+meant the right-hand one swallowed every tap aimed at In/Out. Measured at 390x844:
+`document.elementFromPoint(287,731)`, the dead centre of the button, returned `div.half[data-side=r]`.
+
+`tools/touch.mjs` passed the whole time, and it was right to: **it is a grep of `city/main.js`, and a
+grep cannot see a z-index collision.** Nor can anything that reasons about the CSS by reading it - the
+answer depends on layout, on the viewport, on which `em` resolves against which font-size, and on paint
+order. There is one instrument that answers it, and it is to ask the browser:
+
+> **Put the real page at a real phone's size, find the control, and ask `document.elementFromPoint()`
+> what is at the middle of it.** That is the question a thumb asks, and it is the only one that matters.
+
+`tools/thumbreach.mjs` does exactly that, at 390x844 and 360x640, driving and on foot, over every
+control it finds by census rather than by a hard-coded list. Three things it had to get right:
+
+- **Become a phone BEFORE the first navigation.** `isTouch` in `city/main.js` is computed once as the
+  module loads. `Emulation.setDeviceMetricsOverride{mobile:true}` + `Emulation.setTouchEmulationEnabled`
+  on `about:blank`, *then* navigate, and `(pointer:coarse) and (hover:none)` is true, the game sets
+  `body.touch` itself, and the check exercises the real code path instead of classes it set by hand.
+  Emulate after the load and the page has already answered "laptop" - you would be measuring a layout
+  no phone ever sees, and it would pass.
+- **A button standing on its own patch of a steering half is the fix working, not a hole in it.** The
+  first version sampled each half's face and failed on any point that was not the half; it went red on
+  the In/Out button covering 2 of 35 points, which is the entire point of the change. What it must
+  fail on is a point covered by something that is *not* a HUD control, and on losing more than a fifth
+  of the face.
+- **`b.eval` can wait for ever.** It is a `Runtime.evaluate` with `awaitPromise` and cdp.mjs times
+  nothing out. At load 42, with a dozen other agents' browsers up, Chrome came up, used 1.09 s of CPU
+  in fifteen minutes and never ran the page - the check sat asleep on a reply that was never coming.
+  The suite runs its checks under `xargs` with no timeout of its own, so one wedged browser holds the
+  whole four-minute suite open indefinitely. Any check that drives a browser needs a watchdog that
+  exits non-zero saying **"could not run, nothing was asserted"**; that sentence is not the same as a
+  failure and must not read like one.
+
+And one for the swarm: **a control run that fails tells you about the copy, not about your mutation.**
+The first mutation run here came back `window.SC never appeared in 40 s` for the control *and* the
+mutant - identical output, and nothing to tell them apart. It was not the tree and not the mutation:
+the machine was at load 40 and 40 s was not enough for the page to boot. A boot budget sized on a quiet
+machine turns into a phantom failure on a busy one.
+
+## Robert asked for the roadside breakdowns to go, and the thing he quoted is said by two features
+
+Robert, December, after I guessed wrong once already: *"No I was talking about the ones where it's
+people broken down on the road and it says bring a working car"* - *"those are really boring."*
+
+**What went.** The random roadside breakdowns: `incidentStep()` in `city/neighborhood.js` dropped a
+parked traffic car with its hazards on into the kerb lane about 103 m ahead of you, every two seconds
+of eligible driving, in three flavours - Road works ($15), Crash response ($25) and Stranded courier
+(a `parcel` job to West Motors, $65). With it went `assist()`, `clear()`, `incidentArt()`, the names
+table, the `parcel` job kind, the amber diamond on the minimap (`scene.js`), the per-frame art call
+(`streets.js`), and `g.life.incident`, `g.life.next` and `g.life.serial`. `counter()`,
+`localCounter()` and `blockLife()` stay: a pump, a firehall, a body shop or a garage is a service you
+can use, and was never a breakdown.
+
+**What did NOT go, and the judgement call.** The fixed city stop `['rescue','Roadside SOS','Help the
+driver']` in `living.js` is still there. It is one of SIX named businesses that the whole West End is
+built around, and the six are load-bearing in a way that is not obvious from the table:
+
+| what depends on there being six | where |
+|---|---|
+| one service lot per block, `i` = -3 to -8 | `districtLot()` indexes `directory(seed)[-3-i]` - a fifth entry leaves the sixth lot with `undefined` |
+| the elevated railway's piers | `add('railPier',24,37)` happens once per `j=0` lot, and `world.js` sets each pier's height to the viaduct's |
+| the chunk's cache key | `key:'west'+(block.site?.kind??block.theme)` - a lot with neither reuses another lot's ground texture |
+| `b.site` as "this block is a forecourt, not a street" | `curb.js` (kerbs and parked cars), `shops.js`, `civic.js`, `earth.js`, `rhythm.js`. A west block with no `site` and no `neighborhood` is a shape the generator has never produced, and `curbside()` would lay kerbs and parked cars on a block that has no roads |
+| the guide's cycle, and the career contracts' endpoints | `browse()` steps `%7`; `careers.js` picks `sites[n]`, `sites[(n+3+rank%2)%6]` and `sites[(n+1)%6]` |
+
+So removing that stop is a change to the CITY, not to an activity, and it needs its own decision.
+What was removed here is the thing that happens to you on the road while you are driving somewhere
+else - which is what "on the road" names, and what makes it boring: a low-value interruption placed
+in your own lane, that you then crash into, after which the prompt reads "Bring a working car".
+
+**The message is a guard, not an activity, and it is still right.** `living.js`
+`if(a.p?.cls!=='car'||a.hp<=0)return tell(g,'Bring a working car')` sits in `useStop` in front of
+EVERY city stop. It fired for the breakdowns because `nearby()` returned the incident first and the
+assist came one line below it. On foot at Pit Stop or Jet Fuel it is the only sensible answer, so it
+stays - `tools/neighborhood.mjs` section 4 now pins that wording, so nobody deletes it as a leftover.
+
+**A removal check must assert on the WORLD, not on the function's name.** `tools/neighborhood.mjs`
+section 3 drives twelve headings on each of 32 seeds and asserts three things: `g.life.incident` is
+never set, no parked traffic car appears beside the player, and the HUD never offers "Assist crew" /
+"Help driver" / "Take parcel". Mutation tested on a copy, control green first: putting all four files
+back as they were goes red on the first (seed 1), and putting them back but renaming
+`l.incident` to `l.sideshow` - the same breakdown under another name, which an assertion on
+`g.life.incident` alone would miss - goes red on the second. Breaking the wreck guard in `counter()`,
+breaking `localCounter`'s radius and rewording the guard go red on sections 1, 2 and 4 respectively.
+
+
+## The live world's ramps are not where `generate()` puts them
+
+Writing the screenshot script for the stunt cinematic, I asked `generate(413,i,j)` offline for a ramp
+to drive at, got `(56, -104)`, teleported there and drove through it at 34 m/s. Nothing happened. The
+LIVE world, asked `g.world.near(p.x, p.y, 120)` in the page, has no ramp anywhere near that point -
+its nearest are `(50.7, -216)`, `(98.3, -72.5)`, `(118.8, -136.4)`. `city/alignment.js project()`
+bends what is laid along a road, and the bend moves an item tens of metres, not the 20 cm that the
+`eventArt()` entry above is about.
+
+This is the same family as "a position worked out on the chunk grid is not a position on the road",
+and the failure mode is the usual one: **the car drives through empty tarmac and the picture comes
+back looking fine.** It cost half an hour and two photo sets of a car that never jumped.
+
+- A CHECK driving raw `generate()` items is self-consistent and fine - `tools/ramps.mjs` and
+  `tools/stuntcam.mjs` both do it, because they drive the physics against the same coordinates they
+  read.
+- Anything that has to meet the item IN THE GAME - a screenshot, a probe, a `--js` - must ask
+  `g.world.near()` in the page and use what it answers.
+
+### And a screenshot stops the clock, so the run you photograph is not the run you time
+
+`b.shot()` is a round trip of a few hundred milliseconds and the page's `requestAnimationFrame` does
+not run while it is in flight. Photographing a 2.6 s cinematic produced a page-side measurement of
+**8.17 s and then 13.44 s for the identical feature**, with nine-second gaps between consecutive rAF
+samples. Both numbers are measurements of the camera, not of the game.
+
+Time it in one run with no pictures (2.63 s, repeatable), photograph it in another, and say in the
+report that they were two runs. A single run that does both is a number nobody should quote.
+
+## Three ways a mutation test can be green about nothing
+
+All three turned up in one afternoon on `tools/stuntcam.mjs`, and each one is general:
+
+| the mutation | why the check stayed green | the fix |
+|---|---|---|
+| removed the per-flight lock from `stuntArm()` | **the same rule was enforced a second time** in `stuntTick()`, so breaking one copy changed no behaviour | delete the second copy. A rule enforced twice is a rule nothing can test, and the redundancy is not safety - it is a blindfold |
+| set `ORBIT_MAX` to 9 rad | the assertion READ `STUNT.ORBIT_MAX` and compared the camera against it, so moving the constant moved the test with it | keep the relative assertion AND add an absolute one with a reason attached ("past 45 degrees the car's own body hides the landing") |
+| commented out `stuntTick(this,h)` in game.js | the check grepped for the bare string, and `//stuntTick(this,h)` contains it | anchor the pattern to the start of a line: `/^\s*stuntTick\(this,h\)/m` |
+
+The middle one is the subtle one and it applies to every check in this repository that imports a
+constant from the module it is checking. **A check that reads its own threshold can only catch the
+code moving away from the threshold, never the threshold moving away from the game.**
+
+## Mirroring the camera's protections in a check invents faults that are not there
+
+To assert "the stunt camera never ends up inside a building", the first version of `tools/stuntcam.mjs`
+re-implemented `third.js chase()`'s occlusion sweep, hillside lift and floor clamp so it could measure
+the FINAL eye. It reported the camera **12.4 m inside its own car** and **216 of 2,172 placements
+inside buildings**. Neither was real: the mirror stepped the sweep at 1 m where the game steps at 0.5,
+and its box test carried a margin the game's does not, so the two disagreed about where the sweep
+stopped.
+
+This is `tools/lanes.mjs` again - a second copy of a geometry, reporting a fault that names a real
+feature, so nobody doubts it. The rule that comes out of it:
+
+**A check measures the thing its module is responsible for, and asserts by POSITION IN THE FILE that
+the protections still run after it.** `tools/stuntcam.mjs` measures the raw cinematic eye - further
+out than the plain one, above the ground unaided on 100% of a real flight, inside a building on 0.76%
+of samples against the plain camera's 0.28% - and separately asserts that `cineEye()` is followed by
+the hillside lift and then by the floor clamp, by `indexOf` ordering. No second copy of anything.
+
+### ...and two runs that stop on different conditions are not a before/after
+
+The same file's fairness test drove one jump with the cinematic and one without, and reported the two
+cars **48.36 m apart** - which reads exactly like slow motion changing the physics. It is not: the run
+with a cinematic broke out of its loop when the cinematic ended, and the run without it kept going for
+another second and a half. Both runs now take a `hold` flag and run the same number of ticks. With
+that, they land within 1e-6 m and the same heading to 1e-9 rad.
+
+## A local maximum is not a spacing rule, and on smooth ground it is barely a rule at all
+
+`city/stunts.js` has to put jumps a sensible distance apart without any chunk being able to see what
+its neighbours chose. The obvious answer - keep a site only if no better site stands within APART
+metres of it, over the 3x3 chunks around it, which is a pure function of the site and so needs no
+talking - reads exactly like "nothing closer than APART" and is something else entirely.
+
+**It leaves one jump per correlation length of the LAND, not one per APART.** The score is a smooth
+function of the height field, and a smooth field has one local maximum per hill, however small you
+make the radius. Measured on seed 413: 17 viable sites per chunk went to **0.32 kept per chunk** -
+about 145 per km2 against a target of three to four hundred - and three separate attempts to fix it by
+raising the appetite and shrinking the radius each moved the number by under 2%, because neither lever
+was the one holding it.
+
+What works is a question with a known answer: divide the world into cells and keep **at most one jump
+per cell**, the best the land offers inside it, then let a cell's jump give way to a better one within
+APART in the eight cells around it. One per cell is one per cell whatever shape the land is.
+
+The general form, which is worth more than the instance: **a rule whose output you cannot predict from
+its parameters is not a parameter.** "No two closer than 20 m" sounds like it sets a density and does
+not; "one per 24 m cell" sets one exactly.
+
+## A placement rule that re-asks a question the world already answers refuses half the world
+
+The same file would not put a ramp anywhere a solid prop stood inside its footprint. `world.js
+clearRamps()` has DELETED anything solid that fits inside a ramp since the ramp was squared off, so
+every one of those sites was fine and the test was refusing them for a pine it was about to remove:
+**675 candidate sites became 346, and most of what went was one tree.** The real test is narrower -
+what will NOT fit and so will not be cleared, a parked car (which clearRamps leaves, because it does
+not block), and anything structural.
+
+And the matching mistake on the run-up: it refused a flight that passed anything in `b.items` at all,
+including trees. What actually stops a car in this game is `world.clear()`'s own test - block, and
+stone or metal - because wood, leaves and plastic are a pine, a fence, a barrel or a cone, every one
+of which `city/destruction.js` knocks flat. **357 of 970 candidate flights were being vetoed by
+scenery a car drives through.**
+
+Before adding a guard to a placement rule, find out what the chain already does after it.
+
+## Terrain has no collision, so "it landed on a steep bank" is not a crash
+
+`tools/stuntspots.mjs` scored a jump as failed when the ground at the landing rose faster than 45%,
+on the reasoning that flying into a bank at 20 m/s is a crash. **It is not a crash in this game at
+all.** `ground()` is a surface and nothing in `physics.js` collides with it: the car lands on whatever
+gradient is there, scrubs a little speed through `settle`, and drives on. The test marked down **50 of
+384 good jumps** and sent the placement rule chasing a fault that did not exist.
+
+What a steep landing can really do is STOP the car - leave it on a slope it cannot climb out of, or on
+its roof - so the check keeps driving for one second after the wheels touch, on the throttle, and asks
+whether the car is still moving. That is measured instead of assumed, and it caught three real ones
+(1.0, 1.1 and 2.4 m/s) that the gradient test had passed.
+
+**One second, not two.** At two the car covers forty more metres and starts finding water and
+shopfronts that have nothing to do with the ramp it took - eight good jumps lost to the driver's own
+subsequent decisions. A check that follows the consequences far enough will always find one.
+
+### ...and a big drop is a GOOD jump, which the same check had backwards
+
+It also failed any landing more than 14 m below the lip. A car in this game is not hurt by a fall -
+`move()` scrubs speed and compresses the springs, and `game.js` pays Big air for exactly that - so the
+bar belongs where a landing stops being a landing, which is a cliff face rather than ground you can
+drive away from. At 16 m the spectacular ones count and the 93 m dive into a canyon still does not.
+
+## A jump is a ground-to-air-to-ground ARC, and looking for one moment of it finds nothing on a hill
+
+The same check looked for the first frame where the car was both off the ground AND still rising. On
+a hillside that frame never arrives. `a.z` is height over the LOCAL ground and `game.js terrain()`
+takes the change in ground height out of it while the car is airborne, so a car thrown off a
+mountainside is already falling by the time it is a metre up. **Six jumps that reached 4 to 22 m of
+air came back as "never left a lip"** - and because the loop was waiting for a launch that never
+registered, it ran its full 600 steps and let the car accelerate to 43 m/s down the hill, which is a
+second wrong number from the same cause.
+
+Watch for the TRANSITION, both ways, and take the first flight whose peak clears a hop.
+
+## A prop that MARKS a feature is still a prop
+
+Stunt ramps are not blocking (`ramp` has no material), so adding several hundred of them could not
+block a route. The tyre wall, the traffic cone and the flagpole that make one visible all are, and one
+cone standing near the lit alley's centre line turned `tools/metro.mjs` red - a check about walking
+through an alley, failing because of a stunt jump two streets of code away. The heading further up
+this file already says it: a prop that blocks the centre line is a wall across every way the game lays
+on it. It applies to the decoration as much as to the thing being decorated, and the decoration is the
+part nobody counts.
+
+## A custom property's `em` belongs to whoever USES it, not to whoever declared it
+
+A custom property is substituted as TEXT. `--radar:10.15em` declared on `.radarWrap` and read back in
+`.radarWrap span{max-width:calc(var(--radar) + 2*var(--edge) - 2px)}` does not mean "the wrap's width":
+the `em` resolves against the **span**, whose `font-size` is `.874em`, so on a 390 px phone (where
+`#game` is 10 px and `--radar` is 8.4em) the clamp came out **99 px instead of the 112 px the wrap
+actually is** - a third short. The region label was then cut off by an ellipsis inside its own pill,
+which is a different bug with the same symptom as the one being fixed.
+
+Either keep the property in px, or express the bound in units that belong to the element you are
+bounding: `max-width:calc(100% + ...)` resolves against the containing block, which IS the wrap, and
+`50vw` resolves against the screen. `tools/crewhud.mjs` caught this on its first real run, by
+measuring `scrollWidth` against `clientWidth`, and arithmetic done by hand on the same CSS had said it
+would fit.
+
+## `cdp.mjs`'s `b.eval` can wait for ever, and a polling loop cannot poll while it does
+
+`b.eval` is a `Runtime.evaluate` with `awaitPromise`. A renderer that wedges never resolves it **and
+never rejects it**, so the pattern every browser check in `tools/` uses -
+`for(let i=0;i<480;i++){if(await b.eval('!!window.SC').catch(()=>false))break;await sleep(250)}` - is
+not a 120-second poll. It is stuck on iteration one, for ever. The first run of `tools/crewhud.mjs` on
+a machine at load 48 spent its entire nine-minute watchdog asleep inside that one call, and reported
+"could not run" with nothing measured.
+
+Give every evaluate its own guard, so a wedged call becomes a **rejection the loop can retry**:
+
+    const ev=async(expr,ms=60000)=>{let t
+     const guard=new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('did not answer in '+ms+'ms')),ms)})
+     try{return await Promise.race([b.eval(expr),guard])}finally{clearTimeout(t)}}
+
+A browser that is merely slow then recovers in seconds and only a browser that is truly gone reaches
+the watchdog. And once each call can reject, **bound the polling loops by the clock, not by a count of
+tries** - 480 tries that each cost up to 10 s is an hour, which reaches the watchdog's vague message
+instead of the exact one the loop was written to print.
+
+## A check that watches one function cannot see a fault in how it is called
+
+Robert reported headlights showing through walls three times. The first two were occlusion, and the
+fix each time was occlusion. `tools/lightwall.mjs` was written to hold it shut and it did hold shut
+the thing it watched: nine assertions, every one of them `blocked()` in `city/occlude.js` on its own,
+against a hand-written blocker list, at a fixed camera 40 m from the light. **Every one of them
+passes on the build in Robert's third screenshot**, and `blocked()` was not wrong either time.
+
+Both faults were one level up, in `third.js lights()`, in how the right function was used:
+
+- the glow's alpha was `a*k`, no distance term, while the scene it was painted over had washed out
+  to flat fog colour by 103 m. The ray test cannot see that.
+- blockers were gathered within 90 m of the player while glows were drawn out to ~200 m. The ray
+  test cannot see that either: it is handed a list and asked about that list, and it answered
+  correctly about a list that was missing the building.
+
+**When a check keeps passing while the complaint keeps coming back, the thing it is watching is not
+the thing that is wrong.** Ask what the check would have to see to catch what the user saw, and if
+the answer is "the caller", test the caller - behaviourally where you can, and by reading the source
+where you cannot, with an assertion that says what to put back rather than only that it failed.
+`lightwall.mjs` now does both: the fade and the gather radius are real functions exported from
+`occlude.js` and tested against the real `FOG_NEAR`/`FOG_FAR` read out of `third.js` (never copied),
+and five source-shape assertions check that `lights()` actually uses them.
+
+Mutation tested six ways on a copy, control green first and green again after: the fade thrown away
+(red), the 90 m radius put back (red), `smoothstep` replaced by a straight ramp (red), `blockerReach`
+returning the old 120/90 (red), the fade floored so it never reaches zero (red), and the whole check
+run against `git archive HEAD` - the build Robert photographed - with only the new `occlude.js` in
+place (red: "third.js does not import fogFade").
+
+### Timing assertions go red by luck on this machine; count the work instead
+
+The first version of the new perf assertion compared the time for 216 blockers against the time for
+900 and asserted the ratio. The identical loop measured 1.32x on one run and **16.43x on the next**
+with nothing changed, because the machine was running a swarm. That is `districts.mjs` over again: an
+assertion on a noisy quantity fails for whoever runs it next, not for whoever broke it.
+
+What is not noisy is how many blockers the test actually looks at. A `Proxy` over the blocker array
+counting numeric index reads turns "is this one linear pass?" into an exact integer - 240 lights
+against 900 blockers reads exactly 216,000 entries, on any machine, under any load. Anything
+quadratic, any second pass, any sort or per-blocker copy moves it. The wall clock is kept only as a
+loose backstop, taken as the **best of seven runs** because the minimum is the sample least
+contaminated by whatever else is running.
+
+### A before/after pair needs a witness, and the pair should be pinned, not just the seed
+
+Both halves of the fog pair came from `git archive HEAD` - one untouched, one with this session's
+patch applied by exact-string replacement and nothing else - served on their own ports and
+photographed by one browser, one after the other. Both halves print a witness: position, zone, ground
+height, hour, weather, `st.fog`, `fog.near`/`fog.far`, camera, render size, `city.quality`, and the
+glow canvas's own pixel count. That is what proved the daytime and night-fog pairs were pairs.
+
+That method is `tools/abshot.mjs` now, so the next agent does not have to rebuild it: give it a
+directory holding `before/` and `after/` and it serves each on its own port, drives both from one
+browser, and prints the witness.
+
+It also caught one that was not. The night-RAIN pair came back with the before half drawn at 896x499
+and the after at 768x428, because `main.js`'s resolution governor had reacted to machine load
+differently in the two halves - so the glow-pixel counts were counts over canvases of different
+sizes, and comparing them would have been a measurement of the load. The shooter now forces
+`city.quality` to its floor of 0.6 in both halves before measuring: from the floor the governor can
+only climb, and only after nine good seconds.
+
+## A spacing rule that reaches into the next chunk costs nine chunk scans and buys nothing
+
+`city/stunts.js` picks one jump per 24 m cell and then lets a cell's jump give way to a better one
+within 20 m. Doing that against the eight cells AROUND each one, wherever they fall, is the obviously
+correct version: a cell on a chunk's border reaches into its neighbours, so it is a pure function of
+the site and two chunks agree about their shared edge without talking.
+
+It is also nine times the work. Generating a single chunk meant scanning the LAND of all nine, and
+`ground()` is the real height field with the street warp's fixed-point solve inside it. Measured
+interleaved against HEAD in one process, so both halves share the same machine load: **a chunk
+generated on its own went from +30% to +134%** - and that is exactly the shape `tools/metro.mjs`
+generates 2500 chunks in.
+
+**And the median distance from one jump to the next was 25 m either way.** The cell grid was already
+doing all of the spacing; the cross-chunk pass only ever caught a pair at a shared edge, which is
+about one jump in twenty. Nine times the cost for a tail.
+
+The rule: before paying for correctness at a boundary, measure what the boundary case is actually
+worth. An occasional pair of props a little close together is cheap; a world that generates at a
+third of the speed is not.
+
+### How to measure one of these at all, on a machine with sixteen agents on it
+
+Two trees, two `import`s of `city/world.js`, ONE node process, and the two runs **interleaved** -
+A then B, then B then A, alternating - with the median of a dozen rounds. Each module keeps its own
+caches, so they do not contaminate each other. Sequential `node` runs of two trees on this machine
+reported 170 ms and 311 ms for the SAME tree ten minutes apart; interleaved in one process the same
+comparison was stable to a few per cent within a round. Even then, quote the load average with the
+number and say it is not a quiet-machine measurement.
+
+## A cache with one slot and two callers is not a cache, and only the second player ever finds out
+
+The worst frame-time fault this game has had was invisible to every check and every performance
+number in the repository, because all of them had one player. `third.js far()` keeps the distant
+terrain as one mesh cached on one centre and is called once per view. One player: a rebuild every
+200 m of driving, which is what its comment says. Two players 700 m apart: **two full rebuilds every
+frame, for ever** - 58.65 ms of a 77.5 ms frame, thirteen frames a second, the governor sitting on
+its 0.6 floor drawing a 1280x800 window at 768x428.
+
+Three things in that are general, and each of them cost a wrong first answer here.
+
+**The scenario you did not run is the one with the bug in it.** "Two players" is not one scenario.
+Two players TOGETHER measured 16.6 ms p50 at quality 1.0 - identical to one player, four players
+together too. The fault needs them more than 200 m apart, which is where two people on a couch spend
+most of their time and where no check had ever put them. The first measurement taken for this task
+was two players together and it said the game was healthy.
+
+**Instrument the function, not the data structure.** The obvious way to count the rebuilds was to
+read the per-view array the fix introduces - which would have counted ZERO on the broken code, where
+there is no such array, and passed the check on the bug. `tools/splitcost.mjs` wraps `far()` and
+times it instead, so it measures both shapes of the code. **A check that can only see the fixed
+version's own bookkeeping is a check that cannot fail**, and it fails in the flattering direction.
+
+**Timing can be a classifier even where it is not a measurement.** Nothing timed on this Mac is
+quotable to better than a factor of two. But a far-relief rebuild is 15 - 35 ms and a cache hit is
+0.001 - 0.004 ms, four orders of magnitude apart, so "did this call rebuild?" is answerable with a
+3 ms threshold on any machine at any load. The check asserts a COUNT of rebuilds per frame, which is
+deterministic; the stopwatch only sorts calls into two bins that nothing could confuse.
+
+And one that is only about this machine: the before and after of a split-screen timing must be
+**the same tree, minutes apart**, not "the tree this morning" against "the tree now". `city/terrain.js`
+was rewritten by another agent at 23:08 - between the first before run and the first after run - and
+`far()` is 6,561 `height()` calls, so every one of those numbers was contaminated. The figures above
+are from one copy of the tree measured with the fix and then with `vi` forced back to 0, fifteen
+seconds of browser apart, at load 14 - 16.
+
+## A prop a ramp DELETES leaves no trace, and the ramp measures perfectly afterwards
+
+`world.js clearRamps()` removes anything solid that FITS inside a ramp. It exists for a good reason -
+a pine standing in one is a post you hit halfway up the climb - and `city/stunts.js` leaned on it:
+a site was refused only for something that would NOT fit and would therefore stay standing. One
+sapling is nothing, and that reasoning bought back half the jumps in the world (675 candidate sites
+against 346).
+
+It is nothing right up until the thing standing there is a **watchtower**. Every army base chunk puts
+one at its north-east corner; it is 3.2 m square and a 5.9 m ramp swallows it whole. Seed 413, chunk
+-19,-215: `hangar tank mesh mesh mesh mesh linepole linepole wirefence markerpost x4 ramp[stunt] cone
+cone` - and no watchtower. The same thing ate a lay-by's telescope on a verge.
+
+**The fault is invisible from the ramp's own side.** `tools/ramps.mjs` was green throughout: the ramp
+is four-sided, drawn where it is ridden, launches the same from every direction, and has nothing
+standing in it - of course it has nothing standing in it, it ate what was there. Two checks went red,
+`searchlight.mjs` and `verge.mjs`, and they are red only because they happen to COUNT the furniture
+of a landmark. Nothing else in the repository counts a well, a windmill, a hitching rail or a grave,
+so every one of those a ramp can swallow goes in silence.
+
+Two rules out of it:
+
+**A placement rule may not rely on a later pass deleting the obstacle.** The chain's clean-up exists
+to protect the ramp from the world, not to clear the world out of the ramp's way. `city/stunts.js`
+now refuses a site with anything solid in its footprint at all - not a list of types to protect
+(`no-hard-coding`), the general statement: the world is entitled to keep what it put there, and the
+jump is the optional one. It cost about 12% of the jumps (290-394 per km2 to 258-349) and RAISED the
+share that work on the line they were built for from 84% to 93%, because a site with something
+standing in it was usually a site with something downrange too.
+
+**A deletion has to be observable or it cannot be checked.** `clearRamps` now records what it took in
+`b.ate` - type, position, which ramp, and whether that ramp was placed by `stunts.js` -
+and `tools/stuntspots.mjs` asserts nothing placed by `stunts.js` is ever in it. Mutation tested by
+putting the loose footprint rule back in a copy: **control exit 0, mutant "FAIL: 105 thing(s) the
+world put there were DELETED by a jump, the first a deadtree at -346.0, 278.0 in chunk 413:-8,5"**.
+Before that field existed there was no way to see this from outside at all: the post-condition of
+`clearRamps` is trivially true for the items that survive it.

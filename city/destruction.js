@@ -100,12 +100,14 @@ export function wreck(g,a,o,n){
 // and kept. So a bush in that mesh cannot be flattened and cannot regrow. The alternative is to draw
 // the divider's plants per frame instead of baking them, and the reason that is not what happened is
 // a number: on seed 413 there are 45 divider bushes within the 125 m the street painter reaches, 81
-// at the worst spot, and the shrub is 13 boxes - 585 boxes a frame typically, over a thousand at
-// worst, out of the 4,100 the whole of street life is allowed, paid every frame forever so that the
-// one you actually hit can lie down.
+// at the worst spot, and the shrub was 13 boxes then - 585 boxes a frame typically, over a thousand
+// at worst, out of the 4,100 the whole of street life is allowed, paid every frame forever so that
+// the one you actually hit can lie down. The shrub is 17 boxes now (it was redrawn so it stops
+// reading as a stack of banknotes), which only makes that arithmetic worse: 765 typically and 1,377
+// at the worst spot. The decision stands, and the burst below is what has to carry the look.
 //
-// So the burst is purely ADDITIVE. The bush shrugs the hit off and keeps standing, and 26 pieces of
-// it go flying - which has a second virtue that matters more than the honesty of a flattened bush:
+// So the burst is purely ADDITIVE. The bush shrugs the hit off and keeps standing, and a bush's
+// worth of it goes flying - which has a second virtue that matters more than a flattened bush:
 // it is REPEATABLE. Come back down the same divider and you can do it again, which is the whole
 // point of something a player aims at.
 //
@@ -121,9 +123,25 @@ export function wreck(g,a,o,n){
 //
 // NOTHING IS STEPPED. Each piece is a closed form of its own age, so this costs nothing per frame
 // beyond the boxes, nothing can drift, and it does not matter that the painter runs once per chunk.
+// HOW BIG THE BURST IS, AND WHY IT GREW. Robert: "my car can be seen phasing through a bush ... have
+// them kinda explode on impact and send leaves everywhere so that way it looks like my car is plowing
+// through them instead of glitching through them."
+//
+// The clipping cannot be removed - the bush is in the chunk mesh and stays standing, see above - so
+// the burst has to be what the eye lands on instead, and at 30 pieces it was not. It is 46 now, and
+// city/happenings.js fires it a tenth of a second BEFORE the nose arrives rather than once the car is
+// already inside the bush, so the leaves are rising through the windscreen during the pass instead of
+// appearing behind the back bumper after it.
+//
+// THE BUDGET. These are boxes the street painter draws every frame it draws them, out of the 4,100
+// the whole of street life is allowed (city/streets.js: `if(d<125&&this.count<4100)eventArt(...)`).
+// Worst case is BURSTS x PIECES = 10 x 46 = 460 boxes, 11% of the budget, and only for the 2.4 s a
+// burst lives; it was 9 x 30 = 270. The STANDING bushes are not in this budget at all - they are
+// baked into their chunk's mesh and cost nothing per frame, which is the whole reason they cannot
+// lie down.
 const leafy=new Set(['shrub','hedgewreck','tumbleweed'])
-export const LEAF_BURSTS=9        // at most this many bushes in the air at once: 9 x 30 = 270 boxes
-export const LEAF_PIECES=30       // what one bush comes apart into
+export const LEAF_BURSTS=10       // at most this many bushes in the air at once: 10 x 46 = 460 boxes
+export const LEAF_PIECES=46       // what one bush comes apart into
 export const LEAF_LIFE=2.4        // seconds from the hit to the last piece gone
 export const LEAF_G=17            // gravity on a piece: heavier than real, so leaves fall rather than float
 const LEAF_FADE=.42               // the last of its life, spent shrinking to nothing where it lies
@@ -142,7 +160,12 @@ export function leafBurst(g,o,vx,vy,speed){
  const pal=shrubPalette(o.x,o.y),w=o.w||1.3,l=o.l||1.1,h=o.h||1.1
  const v=Math.hypot(vx,vy)||1
  const ux=vx/v,uy=vy/v
- const drive=Math.min(13,2.4+speed*.62)          // how hard it is thrown, from how fast you came
+ // HOW HARD IT IS THROWN, from how fast you came. The ceiling used to be 13 m/s, which is half the
+ // speed of a car at full tilt - so everything the bush threw fell behind the back bumper and the
+ // pass itself was never covered. 20 m/s is still slower than the car (leaves do not keep up with a
+ // car; they should not) but it is close enough that the first half-second of the throw travels WITH
+ // the windscreen rather than away from it.
+ const drive=Math.min(20,2.4+speed*.72)
  // A BUSH'S WORTH OF LEAVES COMES OFF A BUSH. The same burst off the half-metre bed of flowers
  // between the bushes would be more foliage than the bed contains, so the count comes down with the
  // volume - never below ten, which is the fewest that still reads as bursting rather than as losing
@@ -154,9 +177,15 @@ export function leafBurst(g,o,vx,vy,speed){
  for(let k=0;k<count;k++){
   const n=mix(pal.n^0x1eaf,k,k*7+1)
   // the mix of a burst, as fractions rather than counts, so a smaller plant still throws some of
-  // each: eighteen leaves, six twigs, four clumps of bush and two flower heads out of thirty
+  // each: twenty-eight leaves, nine twigs, six clumps of bush and three flower heads out of forty-six
   const f=k/count
   const kind=f<.6?'leaf':f<.8?'twig':f<.933?'clump':'bloom'
+  // A THIRD OF THE BURST GOES UP AND FORWARD INTO WHERE THE CAR IS ABOUT TO BE, and the rest goes
+  // out of the bush the way it always did. That split is what fills a windscreen: a burst thrown
+  // evenly in every direction is a ring the car drives through the middle of, and the middle is the
+  // one place it leaves empty. These are the pieces that are still in front of your eyes at the
+  // moment the standing bush is scraping down the bonnet, which is the frame Robert was looking at.
+  const ahead=(n>>>29)%3===0
   const ang=((n>>>3)%628)/100, co=Math.cos(ang), si=Math.sin(ang)
   const reach=.3+((n>>>13)%7)/9                  // how far out of the bush this piece started
   let pw,pl,ph,col
@@ -172,9 +201,9 @@ export function leafBurst(g,o,vx,vy,speed){
   else{pw=pl=ph=.17;col=pal.bloom}
   pieces.push({
    ox:co*w*.36*reach, oy:si*l*.36*reach, oz:h*(.2+((n>>>17)%8)/10),
-   vx:ux*drive*(.55+((n>>>19)%9)/11)+co*(1.2+((n>>>21)%7)*.45),
-   vy:uy*drive*(.55+((n>>>19)%9)/11)+si*(1.2+((n>>>21)%7)*.45),
-   vz:(kind==='clump'?2:3.4)+((n>>>25)%9)*.46,
+   vx:ux*drive*((ahead?1:.55)+((n>>>19)%9)/11)+co*(1.2+((n>>>21)%7)*.45)*(ahead?.35:1),
+   vy:uy*drive*((ahead?1:.55)+((n>>>19)%9)/11)+si*(1.2+((n>>>21)%7)*.45)*(ahead?.35:1),
+   vz:(kind==='clump'?2.4:4)+((n>>>25)%9)*.5+(ahead?1.8:0),
    dg:DRAG[kind], w:pw*sz, l:pl*sz, h:ph*sz, col,
    sp:(n&1?1:-1)*(3+((n>>>11)%9)*.9),            // how fast it tumbles, and which way
    ph:((n>>>7)%628)/100,                         // and where in the tumble it started

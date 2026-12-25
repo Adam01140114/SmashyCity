@@ -4,7 +4,7 @@ import {metroStep,metroHint,counterAction} from './metro.js'
 import {raceStep,raceHint,finishLegend} from './legends.js'
 import {freightStep,freightHint} from './freight.js'
 import {finish,work,hint,visuals} from './careers.js'
-import {incidentStep,localCounter,assist} from './neighborhood.js'
+import {localCounter} from './neighborhood.js'
 import {restore} from './destruction.js'
 import {mix} from './region.js'
 import {insideStep,insideArt} from './interiors.js'
@@ -74,7 +74,7 @@ export function districtLot(seed,i,j,add){
  return {site}
 }
 export function initLife(g){
- g.life={next:3,serial:0,incident:null,sites:directory(g.seed),cursor:-1,index:-1,cool:{},job:null,discoveries:new Set()}
+ g.life={sites:directory(g.seed),cursor:-1,index:-1,cool:{},job:null,discoveries:new Set()}
 }
 export const distanceTo=(a,p)=>Math.hypot(a.x-p.x,a.y-p.y)
 const tell=(g,text,point)=>g.emit('local',{text,point})
@@ -91,8 +91,6 @@ export function browse(g){
 export function nearby(g){
  const a=g.p
  if(!a||a.deck||a.z>2)return
- const e=g.life.incident
- if(e&&distanceTo(a,e)<11)return e
  return g.life.sites.find(p=>distanceTo(a,p)<13)||localCounter(g,a)
 }
 export function useStop(g){
@@ -113,7 +111,6 @@ export function useStop(g){
   return g.emit('dealership',{})
  }
  if(a.p?.cls!=='car'||a.hp<=0)return tell(g,'Bring a working car')
- if(p.car)return assist(g,p)
  if(p.kind==='repair'){
   if(a.hp>=100&&!a.glass)return tell(g,'Already in good shape')
   a.hp=100;restore(a);g.healed(a,g.players[0]);g.emit('repair')
@@ -139,7 +136,6 @@ export function lifeStep(g){
  insideStep(g)
  if(g.end)return
  metroStep(g)
- incidentStep(g)
  if(!l.discoveries.has('fox')&&g.players.length===1&&a.x< -96&&a.x> -384&&a.y>83&&a.y<92){
   const b=g.world.at(a.x,a.y)
   if(b?.theme===5&&Math.abs(a.x-b.x-18)<6&&a.z<1){
@@ -160,7 +156,7 @@ export function lifeStep(g){
  if(j.kind!=='sprint'&&a.v>3)return
  if(++j.index<j.points.length){tell(g,null,j.points[j.index]);return}
  l.cool[j.kind]=g.t+60;l.job=null;g.coins+=j.pay
- g.award(j.pay*15,(j.kind==='sprint'?'Street sprint':j.kind==='parcel'?'Parcel delivered':j.kind==='rescue'?'Driver rescued':'Lunch delivered')+' · $'+j.pay)
+ g.award(j.pay*15,(j.kind==='sprint'?'Street sprint':j.kind==='rescue'?'Driver rescued':'Lunch delivered')+' · $'+j.pay)
  tell(g,'Job complete',null)
 }
 export function lifeHint(g){

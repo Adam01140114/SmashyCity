@@ -78,27 +78,58 @@ export function plantingModel(m,o){
  // SHRUB. The catalogue counts 1,040 in the world and nothing in this file is placed more often.
  // They are what fills the ground between the bigger things, so a verge of identical bushes is the
  // single loudest "this world was generated" there is.
- // Separate clumps that have grown into each other, a bare twig through them, a patch gone dry, and
- // a few flower heads - every offset keyed on where it stands.
+ //
+ // WHY THIS WAS REDRAWN: "the bushes look like stacks of money from far away" (Robert, on the road
+ // dividers). He was describing the model exactly. It was four WIDE FLAT layers - each one about
+ // half as tall as it was across - piled up in a neat gradient of greens, light at the top. Four
+ // flat slabs of slightly different green in a pile is a bundle of banknotes, and no amount of
+ // horizontal jitter fixes it, because the thing the eye reads is the FLATNESS and the GRADIENT,
+ // not where the layers sit.
+ //
+ // So three rules now hold this shape, and tools/notmoney.mjs measures all three on the model that
+ // actually gets BUILT:
+ //  1. NO CLUMP IS A SLAB. Every clump is at least as tall as it is wide (0.72 x its own footprint
+ //     is the bar), so the silhouette is made of lumps rather than of layers.
+ //  2. THE BUSH FILLS ITS BOX UPWARDS, not outwards: it draws to the top of h and reaches no more
+ //     than half of w to either side, where it used to draw 1.4 box-widths across and one box-height
+ //     tall. That ratio is what "a bush, not a pancake" means at the 25 m a divider is seen from.
+ //  3. THE GREENS DO NOT RUN IN A GRADIENT UP THE BUSH. A light clump sits low, a dark one sits in
+ //     the middle, another dark sprig sits near the crown. Reading the clumps bottom to top the
+ //     shade goes down three separate times, which is what stops the pile reading as a stack of
+ //     anything. Keep that when you move a colour: the check counts the descents.
+ //
+ // Everything is still keyed on where the plant stands (seedAt), still boxes only, and still the
+ // same nine colours - the four greens, the twig brown, the soil, the dry patch, the bloom and the
+ // berry - because the leaf burst is drawn out of exactly this palette (shrubPalette, above).
  if(t==='shrub'){
   const n=seedAt(o),g=SHRUB_GREENS[n%4],bloom=SHRUB_BLOOM[(n>>>3)%6]
-  const jx=wob(n,6,.16)*w,jy=wob(n,10,.16)*l,lean=wob(n,14,.1)
-  B(0,0,-.1,w*.66,l*.66,.2,SOIL)                                   // the earth mound it grows out of
-  // the MID green goes on the biggest box, not the darkest: seen from a car the main clump is most
-  // of the silhouette, and a dark one reads as a hole in the verge rather than as a bush
-  B(-w*.22+jx,-l*.12+jy,.02,w*.66,l*.66,h*.5,g[1])                 // the main clump
-  B(w*.24-jx,l*.15-jy,h*.08,w*.54,l*.58,h*.4,g[0])                 // the second clump, in its shade
-  B(jx*.5+lean,jy*.5,h*.44,w*.56,l*.5,h*.38,g[2])                  // the upper clump
-  B(-w*.1+lean*2,l*.08,h*.74,w*.34,l*.32,h*.26,g[3])               // the crown sprig
-  B(w*.3,-l*.22,h*.2,w*.26,l*.24,h*.3,g[2])                        // a low side shoot
-  B(-w*.26+jx,l*.24,h*.06,.08,.08,h*.7,TWIG)                       // a bare twig up through the leaves
-  B(-w*.08+jx,l*.24,h*.6,.3,.07,.07,TWIG)                          //   and the fork off it
-  B(w*.2-jx,-l*.3+jy,h*.3,w*.22,l*.2,h*.14,'#b3923f')              // the patch that has gone dry
+  // the jitter is smaller than it was ON PURPOSE: the clumps are offset by design now, and the
+  // budget for how far anything may stick out sideways is spent on those offsets rather than on a
+  // wobble. Nothing below reaches past w*.5 from the middle, which is what keeps a bed of this size
+  // inside the 1.1 m kerbed strip a divided road gives it (city/roads.js MEDIAN).
+  const jx=wob(n,6,.06)*w,jy=wob(n,10,.06)*l,lean=wob(n,14,.06)*w
+  B(0,0,-.1,w*.5,l*.5,.2,SOIL)                                     // the earth mound it grows out of
+  // the dark heart of the bush: a tall narrow mass the clumps grow out of, which is what gives the
+  // silhouette its height. Dark, because almost none of it is ever lit - it is inside the foliage.
+  B(jx*.4,jy*.4,.02,w*.34,l*.32,h*.78,g[0])                        // the woody heart
+  // the MID green goes on the biggest clump, not the darkest: seen from a car the main clump is
+  // most of the silhouette, and a dark one reads as a hole in the verge rather than as a bush
+  B(-w*.17+jx,-l*.13+jy,h*.02,w*.52,l*.5,h*.44,g[1])               // the main clump, low and to one side
+  B(w*.18-jx,l*.16+jy,h*.1,w*.48,l*.46,h*.42,g[2])                 // a LIGHT clump low down, out the other way
+  B(-w*.16+lean,l*.19-jy,h*.34,w*.46,l*.44,h*.46,g[0])             // a dark one in the middle, in the shade
+  B(w*.16+lean,-l*.17+jy,h*.42,w*.44,l*.42,h*.44,g[3])             // the brightest one mid-height, catching the sun
+  B(-w*.1+lean*2,-l*.06,h*.62,w*.42,l*.4,h*.4,g[1])                // the upper clump
+  B(w*.17-jx,l*.12,h*.68,w*.3,l*.28,h*.3,g[0])                     // a dark sprig up by the crown
+  B(jx+lean,jy,h*.84,w*.34,l*.32,h*.2,g[3])                        // the crown
+  B(w*.26,-l*.24,h*.06,w*.24,l*.22,h*.3,g[2])                      // a low side shoot
+  B(-w*.22+jx,l*.2,h*.06,.08,.08,h*.86,TWIG)                       // a bare twig up through the leaves
+  B(-w*.08+jx,l*.2,h*.74,.3,.07,.07,TWIG)                          //   and the fork off it
+  B(w*.18-jx,-l*.24+jy,h*.3,w*.22,l*.2,h*.14,'#b3923f')            // the patch that has gone dry
   // the flowers sit ON the clumps, not inside them - at half height they are buried in the foliage
   // and the whole bush reads as one green lump from the road, which is where it is seen from
   for(let k=0;k<3;k++)
-   B(((n>>>(16+k*2))%7-3)*w*.13,((n>>>(22+k))%5-2)*l*.12,h*(.62+k*.17),.15,.15,.12,bloom)
-  B(w*.34,l*.3,h*.46,.12,.12,.1,'#c8402f')                         // one berry on the side
+   B(((n>>>(16+k*2))%7-3)*w*.11,((n>>>(22+k))%5-2)*l*.1,h*(.62+k*.17),.15,.15,.12,bloom)
+  B(w*.3,l*.26,h*.5,.12,.12,.1,'#c8402f')                          // one berry on the side
   return true
  }
 

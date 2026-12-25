@@ -369,6 +369,13 @@ edits in five places rather than five edits to one line.
 
 ### The swarm ate the machine, and then nobody could measure anything
 
+> **The rules this section argues for are now ENFORCED, and they live in
+> [`MACHINE.md`](MACHINE.md).** `tools/suite.sh` holds a lock and refuses a second run; every check
+> it runs has a watchdog and a check that is killed is reported as `TIMED OUT - nothing was
+> asserted`, kept separate from the failures; and `node tools/reap.mjs` finds orphaned checks by age
+> and stops them. Read MACHINE.md for what to do; read on here for how it felt when none of that
+> existed, which is the part that makes anyone believe it.
+
 At its worst: **load average 158, 120 concurrent `node tools/*` processes, eleven simultaneous runs of
 `notflat.mjs`** (a 3–5 minute check, each run taking over an hour under that load).
 
@@ -450,3 +457,118 @@ What to do instead, and it costs almost nothing:
 The general rule: **a coordinator's brief should carry provenance, not just numbers.** "Agent X
 measured 4.2 m on bf4cde1 with the check's own section 2" survives being wrong. "It was 4.2 m" does
 not - it just becomes the next agent's premise.
+
+### Five more ways the machine costs you a result, all measured in one session
+
+The section above has the budget rule. These are the traps *inside* it — every one of them cost me a
+measurement on a run at load average 100–142 on a 10-core machine, where a node check got 2.8–4.4%
+of a core and a 90-second check took eight to twenty minutes.
+
+- **A foreground `sleep` does not wait.** The harness moves a command to the background at 180 s, so
+  "sleep 890, then poll" actually polls every three minutes and burns a turn doing it. For an hour I
+  read that as *the job is stuck* when it was merely starved, and nearly killed a healthy run over
+  it. Block on the thing instead and let the completion notification wake you:
+  `while pgrep -f "<your own absolute path>" >/dev/null; do sleep 20; done; cat <log>`.
+- **Diagnostics are expensive too.** `ps aux` took **over 120 seconds** at load 120 and `uptime`
+  reported a clock three minutes stale. Polling the machine to find out why it is slow is part of
+  why it is slow. One check, then wait.
+- **`rsync` of the shared tree is not atomic, and a corrupt copy fails exactly like a real failure.**
+  Two of my mutation rounds were void: one copied a `world.js` another agent had mid-edit (duplicate
+  `const`), one a tree with `city/foot.js` missing, because files were being rewritten under the
+  copy. Both came back *"RED, no assertion text"* — **the same signature as a killed process**, which
+  the section above warns teaches the swarm to discount red lights. So: `--exclude` what you do not
+  need, `test -f` every file you are about to mutate, retry the copy, and **run the control on the
+  copy before any mutation** — "mutate a copy" is not enough advice if the copy itself can be broken.
+  Report a mutation whose control did not go green as *unrun*, never as red.
+- **Iterate on a cut-down harness, not the whole check.** A ten-mutation sweep of a 90-second check
+  did not finish in ninety minutes. A 40-line harness holding the same two behavioural asserts, with
+  the same thresholds, ran the whole sweep. Say in the harness that the thresholds are identical, so
+  the next reader can see it is a cheaper instrument and not a lowered bar.
+- **A before/after is worthless if the world moved between the halves.** The ground at one point read
+  34.71 m and 30.94 m in two runs minutes apart, because another agent was reshaping the height
+  field — not because of anything I changed. Shoot or measure both halves back to back, and **print a
+  witness in each** (`look.mjs` already prints `groundM`): without it a reader cannot tell your
+  before/after from somebody else's terrain edit. Of my four pairs only the one whose two runs agree
+  on `groundM` is worth showing, and the report says which.
+
+---
+
+## A copy is stale in its IMPORTS long before it looks stale
+
+I nearly reported a catastrophic bug in my own cache because of this, so it is worth the paragraph.
+
+To prove a cache changed nothing I compared the live `terrain.js` against a cache-free twin of it. The
+twin came back **19,971 of 20,280 samples different, worst 13.8 m** - which reads as a cache handing
+back the wrong cell, the worst thing it could do. It was not. The twin had been generated hours
+earlier from a copy of the tree, and its `import` lines had been rewritten to resolve into that copy.
+`terrain.js` had not changed in any way I cared about - **its own profile line was character-for-character
+identical, which is what made the diff so convincing** - but `hydrology.js`, `airport.js` and
+`scenic.js` had all been edited by other agents in the meantime, and one of those edits moves ground
+by metres. I was diffing two different worlds and reading it as a cache fault.
+
+Rebuilt from the live file, the same check reported 0 of 20,280 in three sampling orders.
+
+So: **a generated twin is only valid against the tree it was generated from, and in a swarm that tree
+is a few minutes old.** Regenerate it in the same command that uses it, never reuse one from earlier
+in the session, and when a comparison comes back wildly wrong, check that both sides are the same
+world before you believe it is a bug. Comparing the file you edited is not enough - what it imports
+is part of the measurement.
+
+## Keeping the Mac usable, measured
+
+Written after a night where the load average sat between 120 and 170 with sixteen agents on a 16 GB
+Mac, free memory was 101 MB, swap was 9.6 GB, and **nothing anybody started finished**. A check that
+takes 3.6 seconds alone took an hour. Every one of the rules below cost something that night, and the
+first four are about the agents, not the machine.
+
+**Eight agents were running `notflat` at the same time.** That is the single biggest thing that
+happened. `notflat` is a four-minute check; eight of them on ten cores is thirty-two minutes of work
+and a machine that can do nothing else, and because each one is slow the agents running them conclude
+they need to start another. Same for `perf.mjs` and anything that opens a browser.
+
+**And the feedback loop that makes it exponential rather than linear.** A census of what was running
+one hour in, by `ps -eo command | grep "[n]ode tools/" | awk '{print $2}' | sort | uniq -c | sort -rn`:
+
+    5 tools/sizes.mjs      4 tools/squad.mjs     4 tools/solar.mjs
+    4 tools/sailboat.mjs   4 tools/roadplan.mjs  3 tools/underground.mjs
+
+Five copies of the same check, started 55 minutes apart and all still going. Nobody decided to run
+`sizes` five times. Each copy was started because the previous one had not finished — and it had not
+finished because of the copies. That is the whole mechanism: **contention looks exactly like a hang,
+and the natural response to a hang makes the contention worse.** So when a check is taking far longer
+than it should, the first move is `ps`, never a re-run. If yours is already in there, you are waiting
+on it whether you like it or not.
+
+- **Before starting a check that takes minutes, look.** `ps -eo pid,etime,command | grep "[n]ode
+  tools/"` costs nothing and tells you whether four other people are already running the thing you are
+  about to run. If one is already in flight, its answer is about the same tree yours is: wait for the
+  manager to relay it rather than starting a ninth.
+- **One slow thing at a time, per agent.** Not one per task you have thought of. If you have three
+  checks to run, chain them in ONE command with `&&` and let them go serially. Three background jobs
+  from one agent is that agent behaving like three.
+- **Kill your own duplicates the moment they are superseded.** I had a spectrum run and a ride A/B
+  still burning cores after other runs had already answered both questions. `pkill -f` on *your own*
+  script name, never on a bare tool name that would take someone else's run with it.
+- **Polling is a process.** Every `sleep 120; cat file` is a shell. Waiting on four things with four
+  pollers is four more processes on a machine that already cannot breathe. One `until` loop that waits
+  for all of them, or `run_in_background` and the notification, costs one.
+
+**And then the half that is about the measurement rather than the machine:**
+
+- **Ask the question of the cheapest thing that can answer it.** An identity check comparing two
+  height fields went through `height()` and took 22 minutes; `height()` drags in `alignment.js`'s
+  16-iteration `logical()` solve at 190 microseconds a call, which has nothing to do with the question.
+  The same check through `under()` with `e` given answers in seconds. Before you start a long run, ask
+  which layer actually contains the thing you are testing.
+- **A measurement that needs no machine beats one that does.** The question "how much did my change
+  cost world generation" was unanswerable by `perf.mjs` all night - it kept declaring its own CPU probe
+  UNUSABLE at 55% spread, correctly. Counting lattice hashes settled it exactly, in a second, and was
+  immune to the load. Where a cost is arithmetic, count the arithmetic.
+- **A number you cannot trust is worse than no number**, because you will act on it. Timings taken at
+  load 150 with 9 GB of swap are not slow versions of the right answer; normalising by a CPU probe
+  cancels CPU share and does nothing about memory pressure. `PERFORMANCE.md` says this; believe it.
+
+**What the machine should be able to do while you work:** `tools/cdp.mjs` caps browsers at six and
+drops to three if a film is playing, which is right, but six browsers plus sixteen `node` processes is
+still the whole Mac. The cap that is missing is on the long CPU-bound checks, and until something
+enforces it the discipline above is what stands in for it. It is somebody's actual computer.

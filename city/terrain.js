@@ -148,11 +148,31 @@ function vnoise(s,x,y){
 // world is the same world, and two neighbouring chunks still agree at their shared edge without talking.
 // Two call sites that alternate must not share one, which is why there is an instance per field rather
 // than one memo inside vnoise - sharing the swell's two memos with the warp's cost all of the benefit.
+//
+// SIXTEEN SLOTS AND NOT ONE, and the reason is a hole in how the first version was measured. A single
+// slot is perfect for grid(), which walks a chunk row by row so every sample lands in the cell the last
+// one did - and that is the walk the first hash count used, so it reported the whole change costing 8%.
+// But grid() is not the only caller: props, roads and placement ask for heights at scattered points,
+// and a one-slot memo misses on every one of those AND adds a compare. Counted on both walks:
+//
+//                              before these layers   one slot   sixteen slots
+//   row by row, as grid() walks        21.9            25.5         20.2
+//   scattered, as props ask            47.5            94.7         47.6
+//
+// So the one-slot version doubled the cost of every scattered height in the world while the number I
+// had quoted said 8%. The lesson is the one AUDIT.md keeps repeating in other words: when a measurement
+// samples, the ORDER it samples in is part of the assertion. Measure the access pattern the code has,
+// not the one that flatters the cache.
 function octave(){
- let ki=NaN,kj=NaN,ks=NaN,a=0,b=0,c=0,d=0
+ const S=16,M=S-1
+ const ki=new Int32Array(S).fill(0x7fffffff),kj=new Int32Array(S),ks=new Float64Array(S)
+ const va=new Float64Array(S),vb=new Float64Array(S),vc=new Float64Array(S),vd=new Float64Array(S)
  return (s,x,y)=>{
-  const i=Math.floor(x),j=Math.floor(y)
-  if(i!==ki||j!==kj||s!==ks){ki=i;kj=j;ks=s;a=rnd(s,i,j);b=rnd(s,i+1,j);c=rnd(s,i,j+1);d=rnd(s,i+1,j+1)}
+  const i=Math.floor(x),j=Math.floor(y),h=(i*7+j*13)&M
+  let a,b,c,d
+  if(ki[h]===i&&kj[h]===j&&ks[h]===s){a=va[h];b=vb[h];c=vc[h];d=vd[h]}
+  else{a=rnd(s,i,j);b=rnd(s,i+1,j);c=rnd(s,i,j+1);d=rnd(s,i+1,j+1)
+       ki[h]=i;kj[h]=j;ks[h]=s;va[h]=a;vb[h]=b;vc[h]=c;vd[h]=d}
   const fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy)
   return (a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v)*2-1
  }

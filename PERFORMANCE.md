@@ -278,6 +278,29 @@ three.js resets `info` at the start of every `render()` while `autoReset` is on,
 renders the world and then the chase camera over it. The probe switches `autoReset` off, resets once
 per frame itself, and puts it back afterwards - so `calls` is the whole frame rather than its tail.
 
+**9. One player is not a small split screen, and "two players" is not one scenario.** Everything in
+this file was measured with one player, and all of it missed the worst performance fault in the game.
+Two split-screen cameras share one renderer and one scene, so every cache in `third.js` that is kept
+between frames and keyed on WHERE THE CAMERA IS gets asked from two places a frame - and a cache with
+one slot and two callers is not a cache, it is a rebuild. `far()`'s distant-terrain relief was exactly
+that: 58.65 ms of every frame, 77.5 ms per frame, `city.quality` pinned to its 0.6 floor, with two
+players 700 m apart (PROGRESS-LOOP.md, "Two-player lag"). **And it only appears when they are APART.**
+Two players standing together, and even four, measured 16.6 ms p50 at quality 1.0 - indistinguishable
+from one player. A two-player measurement that does not separate "together" from "far apart" would
+have reported the game as healthy, which is what every number in this file did.
+
+So any performance claim about this game states the player count AND how far apart they are, and
+`tools/splitcost.mjs` is the check that holds the far relief to one rebuild per view per arrival.
+Before adding a kept-between-frames cache keyed on a position to `third.js`, give it one slot per
+view index - the file already does this for `cams`, `ortho`, `rects`, `reachV`, `cutK` and `occHold`.
+
+**10. The governor's floor hides the difference you came to measure.** `city.quality` is the canary,
+but on a Mac at load 25 - 50 it sits at 0.6 in EVERY configuration, one player included, because the
+governor is reacting to the machine and not to the game. At load 14 - 16 the same runs separated
+cleanly: 1.0 for one player and for two together, 0.6 for two apart. A quality reading is only a
+statement about the game when the machine is quiet enough for an idle configuration to reach 1.0 -
+say what the load was, and if nothing in the run reached 1.0, say that the canary was not breathing.
+
 ---
 
 ## Measuring anything at all on a machine running sixteen agents

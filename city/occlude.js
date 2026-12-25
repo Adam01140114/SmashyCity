@@ -54,3 +54,69 @@ export function blocked(blockers,lx,ly,lz,cx,cy,cz){
  }
  return false
 }
+
+// ---------------------------------------------------------------------------------------------
+// THE WEATHER, for a light that is painted OVER the scene instead of standing in it.
+//
+// Robert, a third time, with a daytime fog screenshot of Old town: "i feel like there is still an
+// issue in which when its foggy the headlights just start to appear through solid objects". Bright
+// soft white blobs sitting on top of the buildings in the middle distance.
+//
+// Both of the first two reports were read as occlusion and both fixes were occlusion, and the
+// occlusion is now right. This third one is not the same fault at all. The glows are painted on a 2D
+// canvas with `lighter` blending AFTER the scene is finished and AFTER the fog veil has washed it,
+// and NOTHING about them consulted the weather: a glow's alpha was `a*k` with no distance term in
+// it, so a headlight 120 m away was painted at exactly the strength of one at 20 m. In thick fog the
+// scene's own fog reaches nothing at all past 103 m, so the world behind that headlight had washed
+// out completely while the headlight itself stayed at full brightness - a bright blob floating in
+// front of a fog bank, which is precisely what "appearing through solid objects" looks like. The
+// object is not being seen through; it is simply gone, and the light in front of it is not.
+//
+// So the glow has to be faded by the SAME curve the scene uses, which means copying the scene's
+// arithmetic rather than inventing a second opinion about fog:
+//
+//   three.js r128, fog_fragment.glsl  (grepped out of the exact three.min.js index.html loads)
+//     fogFactor = smoothstep( fogNear, fogFar, fogDepth )
+//     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor )
+//
+// TWO THINGS THERE ARE EASY TO GET WRONG, and getting either one wrong gives you a fade that looks
+// about right and does not actually agree with the picture:
+//
+//  1. IT IS SMOOTHSTEP, NOT A STRAIGHT RAMP. t*t*(3-2t) over the clamped near..far range. A linear
+//     fade is up to 10 points of fog off through the middle of the range - at the midpoint the
+//     linear one says half gone and the scene says half gone, but a third of the way in the linear
+//     one says 67% left where the scene says 81%.
+//  2. fogDepth = -mvPosition.z IS VIEW DEPTH, the distance along the camera's own forward axis - it
+//     is NOT the straight-line distance from the camera to the point. At the edge of a 66 degree
+//     view those differ by nearly 40%, so a glow faded by its radial distance is noticeably more
+//     fogged at the edges of the screen than the wall behind it. The caller has to hand this the
+//     same number the shader gets.
+//
+// `fogFade` is the share of a light that still reaches the eye: 1 in clear air, 0 once the scene has
+// washed out entirely. A light at or past `far` contributes NOTHING - the scene there is pure fog
+// colour, so a light there has to be pure fog colour too, which over a `lighter` composite means it
+// is not painted at all.
+const smoothstep=(e0,e1,x)=>{const t=Math.min(1,Math.max(0,(x-e0)/(e1-e0)));return t*t*(3-2*t)}
+export function fogFade(depth,near,far){
+ if(!(far>near))return depth<near?1:0      // a degenerate fog: visible up to near, gone after it
+ return 1-smoothstep(near,far,depth)
+}
+
+// ---------------------------------------------------------------------------------------------
+// HOW FAR OUT THE BLOCKERS HAVE TO BE GATHERED.
+//
+// The second half of the third report, and the reason a building really was being shone through.
+// `lights()` gathered blockers within 90 m of the player and then drew glows for every chunk within
+// 170 m, with no distance cap on the glow at all - so any light between 90 and ~200 m could only be
+// hidden by something inside 90 m. A building standing at 100 m in front of a lamp at 140 m was not
+// in the list and never blocked anything. The two lists have to agree, and the one that decides how
+// far is the GLOW's reach, not an opinion about what is "legible": with `fogFade` in front of it
+// that reach is exactly the fog's far plane, because past it nothing is painted.
+//
+// A blocker has to stand BETWEEN the camera and the light, so it is always nearer than the furthest
+// light - gathering out to the same radius as the furthest glow misses nothing. Chunks are 48 m
+// square, so an item can sit 34 m from the centre of the chunk that holds it, and the chunk sweep
+// has to allow for that or an item inside the radius is dropped because its chunk's middle is not.
+export const CHUNK_SPAN=34
+// -> [how far out to sweep chunks, how far out to keep an item], both from the player
+export const blockerReach=glowFar=>[glowFar+CHUNK_SPAN,glowFar]

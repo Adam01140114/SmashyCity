@@ -16,7 +16,7 @@ import {glasswaterFalls} from './glasswater.js'
 import {verge} from './finish.js'
 import {blockArt,wildlife,emergencyArt} from './rhythm.js'
 import {channel} from './roadtrip.js'
-import {blockLife,incidentArt} from './neighborhood.js'
+import {blockLife} from './neighborhood.js'
 import {duel,elevation,gateAngle} from './underground.js'
 import {transit,streetLife} from './living.js'
 import {nightCrowd} from './nightlife.js'
@@ -175,7 +175,6 @@ export class Streets {
     }
     cascade(this,g,focus,ground)
     glasswaterFalls(this,g,focus,ground)
-    incidentArt(this,g,ground)
     emergencyArt(this,g,ground)
     transit(this,g,focus,ground)
     drawSites(g.world,g.t,focus,(x,y,z,...args)=>this.box(x,y,ground(g.seed,x,y)+z,...args),this.sky.reduce)
