@@ -156,7 +156,9 @@
         "a 92 m skyscraper 96 m away, squarely in front of a lamp at 172 m, was blocking nothing; 22 of 65 painted glows were wrongly unoccluded",
         "6 mutations all red, including the new check run against the exact commit Robert photographed",
         "both halves of every picture pinned to one commit with witness lines identical to the digit"
-      ]
+      ],
+      "third_fault_resolved": "MEASURED FIRST, and it was already nearly gone. On the shipped build the glow layer lifts the daytime-fog frame by at most 20 of 255 anywhere, 3.4 on average, nothing above row 151 of 713 - about TWELVE TIMES weaker than the same layer on a clear night. The blobs were already fixed by the two changes that shipped. The layer order was changed anyway (one line) because it is an inconsistency - everything else in the view sits behind the fog veil, so a light should too - and because it costs the clear-weather cases nothing by construction. Daytime fog 18.6% less light, night fog 6.8% less, night rain 0.7%, clear night zero. k left alone: at noon in fog it is already a third of midnight on the canvas and a twentieth on screen, and it also gates the whole layer and the shop neon, so turning it down in fog turns headlights off in the weather they exist for.",
+      "correction_to_the_earlier_mechanism": "The previous agent's conclusion was right and its mechanism was wrong. `lighter` is how glows combine WITHIN the canvas; the canvas reaches the page through mix-blend-mode:screen. Screen over a near-white fog bank has almost no headroom, which is why daytime fog is the WEAKEST case on screen despite k=0.35 - 'additive white on white' predicted it would be the strongest."
     },
     {
       "id": 9,
@@ -220,7 +222,16 @@
         "Four players in four districts still dips to quality 0.8-0.9; the biggest remaining item is chunk-mesh building at 29.7 ms a frame, because sync() gives each view its own build budget. Making it per-frame would smooth arrival at the cost of slower pop-in in split screen - a trade, not taken unasked.",
         "env.refresh (the reflection probe) caches on TIME, not position, so in split screen both players share player 1's environment map. A correctness smell worth 0.004 ms.",
         "streets.draw rebuilds a 5,200-instance batch per view by construction; 1.1-2.0 ms per call, the next render item after the fix."
-      ]
+      ],
+      "second_fix": "A SECOND BUG, bigger than the trade it was sent to make. sync() decides what to build and what to let go in one pass, and the two tests disagreed by 20 m: a pass-deck chunk was added to `want`, built, and binned by the drop loop in the SAME FRAME, for ever. Seed 413, two players 815 m apart: three chunks built 323, 323 and 317 times in six seconds - 1.9 s of CPU out of 6, for chunks nobody had moved. Split screen only, because `want` is per view and the drop loop only considers chunks the view being drawn does not want; with one view, or with all players together, every view wants what it built.",
+      "second_fix_numbers": {
+        "2 players apart, parked - chunk ms/frame": "5.68 -> 0.90",
+        "2 players apart - far-chunk builds per 8 s": "1367 -> 49",
+        "4 players arriving - p50 frame": "24.1 ms -> 16.6 ms",
+        "4 players driving at 60 m/s - p50 frame": "69-85 ms -> 21-25 ms",
+        "1 player": "unmoved in every row, which is what a split-screen fix should look like"
+      },
+      "trade_refused": "The per-frame chunk budget I asked for was BUILT, measured both ways, and REFUSED. It buys a halved peak and nothing else: city.quality does not move at all and p50's ranges overlap, which by PERFORMANCE.md's own rule is 'cannot tell'. It costs 47 m of draw distance at p10, and in the on-foot view the world finishes building at ~102 m instead of ~184 m - 63 m INSIDE the fog plane, where you can see it. Capping per frame defers work rather than removing it, so a lower peak is the only thing it can ever buy, and once the churn was gone the peak was no longer what was wrong. A comment in third.js records the refusal so nobody re-makes it blind."
     },
     {
       "id": 14,
@@ -294,7 +305,10 @@
     "WHEN A MEASUREMENT SAMPLES, THE ORDER IT SAMPLES IN IS PART OF THE ASSERTION. An agent counted lattice hashes per height sample - exact and machine-independent, so it trusted that over any stopwatch on a loaded Mac - but counted them walking a chunk ROW BY ROW, the way grid() walks. A one-entry memo is perfect for that and useless for the scattered queries props, roads and placement actually make. Row-walk: 21.9 before, 25.5 after. Scattered: 47.5 before, 94.7 after. It reported '8% dearer' for something that DOUBLED every scattered height in the world. perf.mjs --cheap had been showing it all along (72 cold chunks at 567-1424 ms vs 271-389 ms) and was discounted because the tool declares its own CPU probe unusable at a 56% spread. The stopwatch was right; the exact count was taken on the wrong walk. Fixed with a 16-slot direct-mapped cache per field: parity on scattered, 8% cheaper on the grid walk, profile unchanged.",
     "A pure cache is only pure if the key is compared exactly before the stored value is reused: the 16-slot cache holds i, j and the seed, so a collision evicts and recomputes and can never hand back another cell's value.",
     "I RELAYED AN UNVERIFIED RED AS FACT, AGAIN. I measured metro.mjs green on a pristine HEAD myself - that part was real - and then attached that measurement to another agent's claim that it was red on the live tree, which made a second-hand claim look twice as solid as it was, and sent it to the stunt-jump agent as probably its fault. metro passes on the live tree. The false red came from two sources: a mutation that set a derived constant to 0 so a sampling step became Math.ceil(dist/0) = Infinity and metro SPUN rather than failing, and tools/.out/suite/failed, which is an APPEND log read out of a suite that had been running nine and a half hours. A half-measured claim is more dangerous than an unmeasured one, because the measured half lends its authority to the other.",
-    "An orphaned ./tools/suite.sh was found running 9h41m under xargs -P 10, parent pid 1, using the pre-lock inline version of the script. It was the largest single load source on the machine. Stopped by PID; load fell 42 -> 26."
+    "An orphaned ./tools/suite.sh was found running 9h41m under xargs -P 10, parent pid 1, using the pre-lock inline version of the script. It was the largest single load source on the machine. Stopped by PID; load fell 42 -> 26.",
+    "A PROGRAM THAT HAS FINISHED AND NOT EXITED LOOKS EXACTLY LIKE A HUNG ONE, and reap.mjs's age-and-duplicates test structurally cannot tell them apart. tools/abshot.mjs never exited: srv.close() leaves Chrome's keep-alive sockets holding the event loop, so a finished run sat until its 900 s watchdog. Five were found alive at once, all finished, load 5.5 -> 9.5. Fixed with closeAllConnections() + process.exit(0). Any tool that opens a server must prove it exits.",
+    "THE GLOW CANVAS CANNOT SEE A COMPOSITING CHANGE. A layer-order pair produces bit-identical witnesses, because what was PAINTED is unchanged - only how it reaches the page differs. tools/abshot.mjs now has --lift, which shoots the finished frame with and without the glow layer and decodes both PNGs (decoder cross-checked against Apple's ImageIO over 12,000 pixels, worst disagreement 0 of 255).",
+    "city/main.js has a 16 ms setInterval BESIDE requestAnimationFrame. Killing rAF alone to freeze the game left 95,393 pixels still moving; closing both (and faking document.hidden) gives a control of 0. A measurement that needs a frozen world must verify g.t has stopped and throw if it has not, or it is measuring the traffic."
   ],
   "gates_before_push": [
     "ALL CLEARED - pushed as 543872e on 2026-12-25."

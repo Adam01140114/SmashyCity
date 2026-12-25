@@ -374,3 +374,103 @@ Read the comparison in this order:
 
 And if the comparison says "CANNOT TELL" on everything you care about, **that is a result**: write it
 down as "I could not measure a difference", not as "it was free".
+
+---
+
+## Split screen, measured properly: what four players cost after the chunk churn was fixed
+
+Trap 9 says a performance claim about this game must state the player count AND how far apart they
+are. This section is what that looks like when the numbers are taken that way. Everything here is
+seed 413 in a real Chrome at 1280x800, the flat chase camera, police off, noon, clear - and every
+configuration was measured on **one copy of the tree with and without the patch, interleaved**, so
+machine drift falls on both halves rather than on one. Load average is quoted with every row because
+nothing on this Mac is quotable without it. The instrument is in the session scratchpad rather than in
+`tools/` - it wraps `third.chunk` and `third.sync`, counts builds per chunk id, and samples the
+distance to the nearest chunk the world has not finished building.
+
+### The fix: the want test and the drop test must use the same reach
+
+`sync()` wanted a `pass` chunk out to `R+65` and kept chunks only to `max(R,viewReach)+45`, so a pass
+deck in the band between the two was built and thrown away inside the same call, once a frame, for
+ever. `AUDIT.md`, "The 29.7 ms that were not four views building four views' worth of world".
+
+| configuration | metric | before | after | load |
+|---|---|---|---|---|
+| 1 player | chunk-mesh ms a frame | 0.29 | 0.28 | 6-7 |
+| 1 player | `city.quality` | 1.0 | 1.0 | 6-7 |
+| 2 players 815 m apart, parked | chunk-mesh ms a frame | **5.68** | **0.90** | 6-7 |
+| 2 players 815 m apart, parked | far-chunk builds in 8 s | 1,367 | 49 | 6-7 |
+| 4 players, 4 districts, arriving | p50 frame | **24.1 ms** | **16.6 ms** | 11-12 |
+| 4 players, 4 districts, arriving | chunk-mesh ms a frame | 9.6 | 1.15 | 11-12 |
+| 2 players apart, driving 22 m/s | chunk-mesh ms a frame | 5.06-5.61 | 0.65-0.94 | 12-14 |
+| 2 players apart, driving 22 m/s | worst chunk-build frame | 32.5 ms | 9.5-16.1 ms | 12-14 |
+| **4 players apart, driving 60 m/s** | **p50 frame** | **69-85 ms** | **21-25 ms** | 8-12 |
+| 4 players apart, driving 60 m/s | chunk-mesh ms a frame | 9.1-10.4 | 2.3-4.5 | 8-12 |
+
+One player does not move in any row, which is what a split-screen fix should look like.
+
+### The per-frame build budget: measured, and not shipped
+
+Making `sync()`'s "three meshes or 2.5 ms" a budget per FRAME rather than per VIEW was built on top of
+that fix, with the frame's first claim rotating between the views so none can be starved, and measured
+the same way: six runs of each half, three places, paired place by place, four players driving at
+60 m/s - the only configuration in which the budget ever binds at all.
+
+| | per view (shipped) | per frame (not shipped) |
+|---|---|---|
+| frames where >1 view built a distant chunk | 15-23 | **0** |
+| chunk-mesh ms a frame (median of 6 runs) | 5.5 | 3.4 |
+| worst chunk-build frame | 13-18 ms | 7-8 ms |
+| p50 frame | 18-100 ms, median 27 | 18-28 ms, median 24 |
+| **`city.quality`, 4 players** | **0.6** | **0.6** |
+| nearest unbuilt chunk AHEAD, median | 174 m | 167 m |
+| **nearest unbuilt chunk AHEAD, 10th percentile** | **152 m** | **105 m** |
+| chunks built inside the 84 m close zone, per 10 s run | 18 (median) | 49 (median) |
+
+Read it in this order. **`quality` does not move**, and `quality` is the canary this file exists to
+promote - the governor had been spending resolution long before the frame rate noticed, and it spends
+exactly as much either way. The p50 ranges overlap, so by this file's own rule that is CANNOT TELL.
+What is left on the buying side is a halved peak - a real thing, worth about one dropped frame when
+the world arrives in a lump.
+
+And the cost is not noise. The count that confirms the distances independently is the last row:
+chunks that reached the 84 m close zone **still unbuilt** roughly tripled, which is the frontier
+falling back far enough that the world is finishing its build inside the zone meant to be already
+done.
+
+**Whether the player SEES that depends on the camera, and the table above is the camera that sees
+least.** The flat split-screen driving view draws about 45 m of ground - `reachV` measures 70-80 m,
+which is its corners plus six tenths of a chunk - so neither a 152 m frontier nor a 105 m one is in
+shot there. The views that do see that far are the chase camera (`reach` 238, `reachV` 264) and the
+on-foot over-the-shoulder view (`reach` 190, `reachV` 240), where the world is drawn out to the fog
+plane at `FOG_FAR`=**165 m** and anything unbuilt inside it shows as flat relief with no buildings on
+it. Measured there, four players, 60 m/s, two runs each, paired by place:
+
+| nearest unbuilt chunk AHEAD, on-foot view (R=190) | per view | per frame |
+|---|---|---|
+| median | 186, 184, 180, 184 m | **106, 100, 108, 95 m** |
+| chunks built inside the 84 m close zone, per run | 100-286 | 182-332 |
+| chunks built beyond 84 m, per run | 76-169 | 11-25 |
+
+Per view the world finishes building at ~184 m, just past the fog plane - out of sight, which is
+where it belongs. Per frame it finishes at ~102 m, **63 m inside the fog plane**, and almost all the
+building has been pushed into the close zone. Robert has already ruled that out in another file's
+words - *"i never wanna see cars spawning out of thin air right in front of me, that takes away from
+the realism"* - and `tools/popin.mjs` exists to hold the spawner to that line.
+
+**One caveat on those four runs, stated rather than buried:** four players at 60 m/s in a 240 m view
+renders at about three frames a second on this Mac, so the absolute metres are a stress case, not a
+figure to quote about ordinary play. Both halves ran in that same configuration, paired place by
+place, and all four runs moved the same way; it is the direction that is being read, not the value.
+
+**So: a lower peak that `quality` cannot see, paid for in draw distance that two of the three cameras
+can. Not shipped.**
+
+The general lesson is trap 11.
+
+**11. A deferral is not a saving, and the figure that justifies a trade may be mostly somebody else's
+bug.** The per-frame budget was proposed against "29.7 ms a frame of chunk-mesh building", and about
+nine tenths of that number was a build-and-drop oscillation in the same function. With that gone
+there was nothing for the budget to buy: capping work per frame does not remove the work, it moves it
+later, so the only thing it can reduce is the peak - and peaks were no longer what was wrong. **Fix
+everything else inside a number before you spend anything to improve it.**

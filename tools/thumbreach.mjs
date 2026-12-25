@@ -34,7 +34,7 @@
 //
 // MUTATION TESTED: with `#touch button{z-index:2}` taken back out in an rsync'd copy, this goes red
 // naming the In/Out button and `div.half[data-side=r]` as the thing covering it.
-import {open,serve,sleep} from './cdp.mjs'
+import {open,serve,sleep,until,noAnswer} from './cdp.mjs'
 
 const fail=m=>{console.error('FAIL: '+m);process.exit(1)}
 const VIEWS=[[390,844,'a phone'],[360,640,'a small phone']]
@@ -136,20 +136,24 @@ try{
  phase='loading the page'
  await b.send('Page.navigate',{url:s.url+'/index.html?seed=413&dev=1'})
 
- let up=false
- for(let i=0;i<480;i++){if(await b.eval('!!window.SC').catch(()=>false)){up=true;break}await sleep(250)}
- if(!up)fail('window.SC never appeared in 120 s - the page had not finished loading, and a HUD that is '
-  +'not built yet measures as perfect. Nothing was asserted. On a machine carrying a dozen other '
-  +'agents\' browsers this is what it looks like: check the load before reading it as a page fault.')
+ // 480 TRIES WAS NEVER 120 SECONDS. b.eval could wait for ever, so this exact line is the one that
+ // left the first run of crewhud.mjs asleep for its whole nine-minute watchdog on a machine at load
+ // 48. Bounded by the clock now, each probe on cdp.mjs's short budget, and until() reports a wedged
+ // browser and an unready page as the different things they are.
+ const up=await until(()=>b.probe('!!window.SC'),{ms:120000,what:'window.SC'})
+ if(!up.ok)fail(up.explain()+(up.why==='said no'
+  ? ' A HUD that is not built yet measures as perfect, so nothing was asserted. On a machine carrying '
+    +"a dozen other agents' browsers this is what it looks like: check the load before reading it as a "
+    +'page fault.':''))
  phase='clicking Play'
  await b.eval(`if(window.SC&&typeof SC.crewGo==='function'){SC.crewGo();return 1}
   const e=[...document.querySelectorAll('button')].find(x=>x.textContent.trim().toLowerCase()==='play')
   if(e)e.click();return !!e`)
  phase='waiting for the game to start'
- let ran=false
- for(let i=0;i<120;i++){await sleep(250);if(await b.eval('!!(window.__dev&&__dev.g&&__dev.g.t>0.2)').catch(()=>false)){ran=true;break}}
- if(!ran)fail('the game never started: __dev.g.t stayed at 0 after 30 s. A paused game draws a perfect '
-  +'HUD and tells you nothing. Nothing was asserted.')
+ const ran=await until(()=>b.probe('!!(window.__dev&&__dev.g&&__dev.g.t>0.2)'),
+  {ms:30000,what:'the game clock (__dev.g.t)'})
+ if(!ran.ok)fail(ran.explain()+(ran.why==='said no'
+  ? ' A paused game draws a perfect HUD and tells you nothing. Nothing was asserted.':''))
 
  // the game must have decided for itself that this is a phone - if the check has to force the classes
  // on, it is no longer testing what a phone gets
@@ -227,12 +231,11 @@ try{
  // the layout instead of the game's.
  phase='getting out of the car'
  await b.eval(`for(const t of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(t,{code:'KeyE',key:'e',bubbles:true}));return 1`)
- let walking=false
- for(let i=0;i<24;i++){await sleep(250)
-  if(await b.eval('return !!(window.__dev&&__dev.g&&__dev.g.players&&__dev.g.players[0]&&__dev.g.players[0].walker)').catch(()=>false)){walking=true;break}}
- if(!walking)fail('pressing E did not get the player out of the car in 6 s, so the on-foot HUD was '
-  +'never shown and half of this check did not run. It refuses to report a pass on the driving half '
-  +'alone - a check that silently tests less than it says is worse than no check.')
+ const walking=await until(()=>b.probe('return !!(window.__dev&&__dev.g&&__dev.g.players&&__dev.g.players[0]&&__dev.g.players[0].walker)'),
+  {ms:6000,what:'the player on foot after pressing E'})
+ if(!walking.ok)fail(walking.explain()+(walking.why==='said no'
+  ? ' The on-foot HUD was never shown, so half of this check did not run. It refuses to report a pass '
+    +'on the driving half alone - a check that silently tests less than it says is worse than no check.':''))
  await sleep(600)
  for(const [w,h,label] of VIEWS)seen.push([label,w,h,'on foot',await run('on foot',w,h,label)])
 
@@ -252,4 +255,12 @@ try{
  console.log('  nothing labelled or classed Drift anywhere in the HUD ('+drifts+' found), and no Space '
   +'button at all while driving · Jump present on foot')
  for(const n of notes)console.log('  note: '+n)
+}catch(e){
+ // There was only a `finally` here, so a call that did not answer left node printing a stack trace -
+ // which reads like a broken check rather than a browser that never replied. Now that cdp.mjs
+ // rejects instead of hanging, that case actually arrives, and it must say what it is.
+ if(noAnswer(e))console.error('COULD NOT RUN - NOTHING WAS ASSERTED. '+e.message
+  +' No HUD geometry was measured. Check `uptime` and `ps -eo pid,ppid,args | grep sc-cdp`.')
+ else console.error('FAIL: '+(e&&e.message||e))
+ process.exitCode=1
 }finally{clearTimeout(watchdog);await b.close();s.srv.close()}

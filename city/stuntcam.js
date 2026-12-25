@@ -71,7 +71,47 @@ export const STUNT={
  // did. A stunt shot is a LONG lens. It compresses the distance, keeps the car its proper size while
  // the eye pulls away, and makes the orbit read as the world turning rather than as the car shrinking.
  FOV:-10,
+ // --- ...AND THE SAME SHOT IN THE FOUR ORTHOGRAPHIC VIEWS (stuntOrtho() at the foot of this file) --
+ // Everything above this line is read only by city/third.js chase(), which runs in Behind and Cockpit
+ // alone - two of the six views. prefs.view DEFAULTS TO 0, which is Chase, and Chase, Close, Wide and
+ // Overhead are drawn by third.js drive() through an orthographic camera that has no field of view to
+ // change and nothing to gain from an eye that moves. These four numbers are that camera's own shot.
+ // AND THEY WERE SET BY LOOKING, not by taste. The first set (.22 / .45 s / .32) was photographed
+ // through a real jump off the ramp at -103,-161 with tools/stuntshots.mjs, and at the apex the car
+ // was small and shoved into the bottom-left corner - because the drift ADDS to the 0.345 s of lead
+ // scene.js already has, and at 38 m/s those two together put the car 30 m behind the middle of a
+ // 105 m frame. The lead is a nudge that reveals the landing, not a shove that corners the car.
+ O_WIDE:.18,          // how much wider the frustum goes at full blend
+ O_LEAD:.28,          // s of extra travel the frame looks ahead by, ON TOP of scene.js's own 0.345
+ O_FRAME:.3,          // ...but never more than this much of the view's own SMALLER half (see below)
+ EASE_UP:6,           // blend/s the shot arrives at. third.js chase() has the same figure inline, and
+                      // tools/stuntcam.mjs reads it back out of third.js so the two cannot part.
  G:18,                // gravity, as physics.js move() applies it
+ // --- WHAT THE SOUND DOES (sound.js duck(), handed stuntMix() by city/main.js every frame) --------
+ // The camera and the clock were only half of the brief. GTA's version ducks the music, drops a
+ // filter over it and punches back in on the landing, and THAT is most of why theirs reads as "the
+ // game is doing something for you" rather than "the game got slow". So the world's own sound - the
+ // weather, the tyres, the passing traffic, the radio, the city, the surf - comes down and a lowpass
+ // closes over it for the length of the flight. The ENGINE is not on that bus: you are still in the
+ // car, and it is the one thing that should stay with you while everything else steps back.
+ //
+ // AND THE DEPTH IS NOT `k`. The slow motion hands time back over the last second of the flight, so
+ // by the wheels touching k is already 0 - an envelope that followed it would fade the world back up
+ // BEFORE the landing and leave nothing to punch back from. The duck is full depth for as long as the
+ // cinematic is running and lifts on the instant it ends, which is the shape the brief asks for: down
+ // on the launch, held through the air, punched back on the landing.
+ DUCK:.72,            // how far the world's own sound comes down: a little over a quarter is left
+ VEIL:420,            // Hz the lowpass closes to - a hand over the world, not a mute
+ OPEN:19000,          // Hz = wide open. Above hearing, so at rest the filter is doing nothing at all
+ PUNCH:.22,           // how far ABOVE normal the world comes back on a landing, at full strength
+ PUNCH_FOR:.3,        // real seconds the punch lasts before it settles back to normal
+ // --- AND WHAT THE LANDING DOES -------------------------------------------------------------------
+ // "It ends by simply being over." The shot used to ease back over about a second and a half whatever
+ // had happened, so the touchdown - the thing the whole shot is framed around - had nothing of its
+ // own. A short shake and a fast return close it.
+ SHAKE:.44,           // camera shake on a full-blooded stunt landing (an ordinary Big air gives .16)
+ SNAP:15,             // blend/s the shot comes back at, once the wheels are down...
+ EASE_BACK:3.4,       // ...against this for every other ending. third.js chase() reads both from here.
 }
 // How long a body will stay up: it rises for vz/G, then falls from (its height + what it gained).
 // Solving s = -G t^2/2 + vz t + z for t = 0 gives this. z is height above whatever it will land on.
@@ -154,10 +194,60 @@ export function stuntTick(g,h){
   b.hp<=0 ? 'the car was wrecked' :
   (b.hit||0)>0 ? 'it hit something' :
   (b.wet||0)>.05 ? 'it went into the water' :
-  !(b.air>0) ? 'it landed' :
+  !(b.air>0) ? LANDED :
   s.game>=STUNT.MAX_GAME ? 'the '+STUNT.MAX_GAME+' s ceiling on game time' : ''
- if(why){s.over=why;g.stunt=null;g.stuntOver=s;return}
+ if(why){
+  s.over=why;s.landed=why===LANDED
+  g.stunt=null;g.stuntOver=s
+  // THE LANDING, PUNCTUATED. The shot comes back fast (stuntBack), the mix punches back through
+  // normal (stuntMix), and the car thumps. Set HERE because this is the one place in the game that
+  // knows a cinematic has just ended and which ending it was - and max() because game.js has already
+  // awarded the ordinary Big air shake earlier in this same step, so a stunt landing can never be
+  // quieter than the landing it would have had with no cinematic at all.
+  const p=stuntLand(s)
+  if(p>0)g.shake=Math.max(g.shake||0,STUNT.SHAKE*p)
+  return
+ }
  s.left=hangTime(b.vz,(b.z||0)-(b.floor||0))
+}
+// The one ending that is a SUCCESS, named once so the message the player's check reads and the test
+// the punctuation makes cannot drift apart. AUDIT.md has the entry for a CHECK pinned to a spelling
+// having a silent off switch; this is the same trap inside the code, and `s.landed` is how it is
+// avoided - nothing downstream of here ever compares a string.
+const LANDED='it landed'
+// HOW HARD THE LANDING LANDED, 0 to 1, and 0 for a cinematic that ended any other way. A crash, the
+// water, a wreck, the run ending or a ceiling has nothing to punctuate: punching the mix back up and
+// kicking the camera after one of those would be the game congratulating you for being in the sea.
+export function stuntLand(s){
+ if(!s||!s.landed)return 0
+ const v=Math.min(1,Math.max(0,((s.v0||0)-STUNT.V)/22))    // the gate is 20 m/s; flat out is about 42
+ const air=Math.min(1,Math.max(0,(s.hang||0)/1.6))         // a real ramp taken flat out gives ~1.47 s
+ return Math.min(1,.4+.3*v+.35*air)
+}
+// HOW FAST THE SHOT COMES BACK, in blend per second, read by city/third.js chase(). Every ending
+// other than the landing eases back over about a second and a half, which is the right shape for
+// something having gone wrong - you are being handed the car back, not shown anything. A LANDING is
+// the end of the story and wants to be over: the lens, the width and the drop come back in about four
+// tenths of a second, under the shake, so the touchdown CLOSES the shot instead of the shot quietly
+// expiring half a second after the interesting part finished.
+export function stuntBack(g){
+ return (g&&g.stuntOver&&g.stuntOver.landed)?STUNT.SNAP:STUNT.EASE_BACK
+}
+// WHAT THE MIX DOES, as plain numbers, every frame. city/main.js hands the result to sound.js duck().
+//
+// The property that matters most is the one that would be easiest to lose: with no cinematic running
+// this returns the IDENTITY - full gain, filter wide open, no punch. The target is written every
+// frame out of the game's own state, so an un-ducked mix is what the game SAYS whenever nothing is
+// happening, and every exit in stuntTick() above releases the mix for free without knowing the mix
+// exists. A stuck duck is the audio twin of a stuck slow motion, and the way you make one impossible
+// is to stop treating the release as an event that something has to remember to send.
+//
+// `top` is where the world goes THROUGH on its way back up, and it is earned: only a landing gets it,
+// and only in proportion to the speed and the air. Everything else releases straight to normal.
+export function stuntMix(g){
+ const k=(g&&g.stunt)?1:0
+ const p=k?0:stuntLand(g&&g.stuntOver)        // what the LAST cinematic earned on its way out
+ return {k,gain:1-STUNT.DUCK*k,hz:k?STUNT.VEIL:STUNT.OPEN,top:1+STUNT.PUNCH*p,hold:STUNT.PUNCH_FOR,punch:p}
 }
 // How fast the world should run this frame, 1 being normal. city/main.js multiplies its frame time by
 // this, exactly as it already does by .34 for a near miss - so the PHYSICS is untouched: the same
@@ -215,4 +305,98 @@ export function stuntFrame(e,k,side=1,airZ=9){
 export function cineEye(x,y,eyeZ,yaw,dist,F){
  const d=dist*(F?F.dist:1),a=yaw+(F?F.yaw:0)
  return {x:x-Math.sin(a)*d,y:y-Math.cos(a)*d,z:eyeZ+(F?F.up:0),dist:d}
+}
+// ====================================================================================================
+// THE SAME SHOT, FOR A CAMERA WITH NO LENS.
+//
+// Everything above is consumed by city/third.js chase(), and city/main.js only calls chase() for a
+// view with `behind` set - which is Behind and Cockpit, two of the six. prefs.view DEFAULTS TO 0,
+// which is Chase, and Chase, Close, Wide and Overhead all go to third.js drive(), which renders them
+// with a T.OrthographicCamera. So on a default install the slow motion worked, the duck worked, and
+// THE CAMERA DID NOTHING AT ALL - which is the headline of the brief, invisible in the view most
+// people play in. Every move stuntFrame() produces is either meaningless or free to one of these:
+//
+//   the dolly out  sliding an orthographic eye along its own line of sight moves NOTHING. city/eyeline.js
+//                  measured it: 350 m back along the axis shifts forty world points by 7e-13 of a pixel.
+//   the drop       the eye's height is sin(el) * back, and `back` is the thing that does not matter.
+//   the orbit      the view's direction is pinned to the isometric axes (U, V). Turning it would part
+//                  company with the sprites, the minimap, the mouse and the 2D painter, all of which
+//                  share those two numbers - so the one move an ortho camera could make is the one it
+//                  must not.
+//   the lens       an orthographic camera has no field of view.
+//
+// WHAT IT DOES HAVE is the frustum - how many metres of world fit across the screen - and where in
+// that frustum the car sits. Two moves, and they are the two the shot is actually made of:
+//
+//   THE FRAME OPENS  (zoom) the frustum widens, so the arc and the ground it is coming down on are in
+//                    the same picture. MODEST, and that is the part that needed measuring rather than
+//                    guessing: the drive camera already widens with height on its own account -
+//                    scene.js clamps its scale by 1-z*.022 down to a floor of .66, so a car 15 m up
+//                    is looking at a frame 1.52x as wide before this function has done anything - and
+//                    it widens with speed as well. The cinematic is not there to repeat that. It is
+//                    there to COMMIT AT THE LIP, where the car's height is still nothing and the
+//                    camera's own widening has not begun (it is smoothed at 4.4/s, so it arrives late
+//                    and leaves late). A sixth of the frame, arriving in an eye-blink and gone on the
+//                    landing, reads as a shot. Half the frame, on top of the 1.52x the camera is about
+//                    to add by itself, is the car as a speck in a townscape - which is the bug the
+//                    perspective version shipped, was photographed, and had to take back. STUNT.FOV
+//                    is negative for exactly the same reason, and tools/stuntcam.mjs holds this one to
+//                    the camera's OWN floors so the two cannot gang up.
+//   THE FRAME LEADS  (drift) the picture slides along the way the car is travelling, so the car sits
+//                    back in frame and what you are looking at is the ground it is coming down on.
+//                    This is the move that costs nothing - no apparent size, no clearance, no lens -
+//                    and it is what makes the arc readable rather than merely smaller. The camera
+//                    already leads by 0.345 s of travel (scene.js `look`); the shot adds O_LEAD more.
+//
+// AND THE DRIFT IS CAPPED BY THE FRAME ITSELF, never by a number of metres. A figure that frames a
+// jump beautifully at 1280 px in Chase puts the car off the edge of a split-screen quarter; Close is
+// half again as tight as Chase at any size; and TWO players get a view the full width of the window
+// and HALF ITS HEIGHT, where a drift sized off the width would run the car out of the bottom of the
+// picture. So the cap is a fraction of this view's own SMALLER half - min(w, h)/2 in metres - which
+// keeps the car inside its own picture at every view, every window and every split, and is per-view
+// for free, because that half is.
+//
+// (The smaller half is the one that binds whichever way the car is going: in the isometric projection
+// a metre of travel is about 0.54 of a metre across the screen and 0.56 down it, near enough the same,
+// so the tighter of the two screen dimensions decides.)
+//
+// IT TAKES THE VIEW'S PIXELS AND SCALE, NOT THE HALF-EXTENT, and that is deliberate. The first version
+// took the half-extent and left third.js to decide WHICH half to measure - and a mutation that changed
+// the renderer back to the width alone passed the whole check, because the check could only drive this
+// function and this function was handed the answer. AUDIT.md: "a check that can only see the fixed
+// version's own bookkeeping is a check that cannot fail". So the choice lives in here, where it can be
+// asked a question: w and h are the view's size in canvas pixels, s is pixels per metre.
+export function stuntOrtho(e,vx,vy,w,h,s){
+ const b=Math.max(0,Math.min(1,e||0))
+ if(!b)return {zoom:1,dx:0,dy:0,lead:0,e:0}
+ const zoom=1/(1+STUNT.O_WIDE*b)                    // multiplier on pixels-per-metre: under 1 widens
+ const half=Math.min(w||0,h||0)/2/Math.max(1e-6,s||0)
+ const wide=Math.max(0,half)/zoom                   // that half-extent once it HAS widened
+ const v=Math.hypot(vx||0,vy||0)
+ const lead=Math.min(STUNT.O_LEAD*v,STUNT.O_FRAME*wide)*b
+ const n=v>1e-6?lead/v:0
+ return {zoom,dx:(vx||0)*n,dy:(vy||0)*n,lead,half:wide,e:b}
+}
+// WHOSE CAMERA MOVES. Each view asks about ITS OWN car, never about the game: one player's jump must
+// not move everybody's camera. g.stuntOK is false in split screen anyway (city/main.js: solo, nobody
+// online, not reduced motion), so this guard protects a case that cannot arise today - which is the
+// reason it has to be a guard and not a comment. AUDIT.md: "a cache with one slot and two callers is
+// not a cache, and only the second player ever finds out" - 58 ms of a 77 ms frame, invisible to every
+// check in the repository because all of them had one player.
+//
+// `reduce` is the view's prefs.reduce. It suppresses the move here for the same reason it suppresses
+// the orbit, the bank and the lead on the perspective path: somebody who asked the system for less
+// motion did not ask for a camera that swings about.
+export const stuntOrthoOn=(g,car,reduce)=>!!(g&&g.stunt&&car&&g.stunt.car===car&&!reduce)
+// HOW FAR INTO THE SHOT THIS VIEW IS, eased, 0..1. Kept here rather than in the renderer so a check can
+// drive it over a real flight with no browser: the whole reason city/stuntcam.js exists as a module is
+// that "the camera's own geometry had nowhere to be checked, so none of it ever was".
+//
+// `back` is stuntBack()'s answer, so a landing closes the shot in about four tenths of a second and
+// every other ending hands the car back quietly over a second and a half - the ortho shot ends the way
+// the perspective one does, out of the same function, rather than out of a number typed twice. dt is
+// REAL seconds: the move is about what the eye sees, and the game clock is crawling at RATE.
+export const stuntBlend=(e,on,dt,back)=>{
+ const k=(e||0)+((on?1:0)-(e||0))*Math.min(1,Math.max(0,dt||0)*(on?STUNT.EASE_UP:back||STUNT.EASE_BACK))
+ return k<.003?0:k
 }

@@ -25,7 +25,7 @@
 //   * `bottom:-.94em` put back on `.radarWrap span`  -> the label half goes red naming the overflow in px
 //   * `#crew:not(.solo) #collection{display:none}` taken back out -> the merge half goes red naming
 //     the panel that is on screen next to the seats
-import {open,serve,sleep} from './cdp.mjs'
+import {open,serve,sleep,until,noAnswer} from './cdp.mjs'
 
 const fail=m=>{console.error('FAIL: '+m);process.exit(1)}
 // the longest name the game ever puts in that pill (game.js sets 'Twin Tides Bridge' on the sound
@@ -114,12 +114,12 @@ const notes=[],lines=[]
 // loop every check in here uses cannot poll - it is stuck on iteration one. A guard turns that into a
 // rejection the loop can retry, so a browser that is merely slow recovers in seconds and only a
 // browser that is truly gone reaches the nine-minute watchdog.
-const ev=async(expr,ms=60000)=>{
- let t
- const guard=new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('Runtime.evaluate did not answer in '
-  +(ms/1000)+' s - the renderer is wedged or the machine is saturated')),ms)})
- try{return await Promise.race([b.eval(expr),guard])}finally{clearTimeout(t)}
-}
+// THE GUARD NOW LIVES IN cdp.mjs, where every call gets it - this local race only ever covered
+// b.eval, which left Page.navigate, Emulation.setDeviceMetricsOverride and Page.captureScreenshot
+// (all of them used below) free to hang. Kept as a one-liner so the twenty-odd call sites and their
+// explicit budgets read exactly as before, and so a timeout here is now a CdpTimeout that
+// noAnswer() recognises rather than a plain Error indistinguishable from a page fault.
+const ev=(expr,ms=60000)=>b.eval(expr,{timeoutMs:ms})
 try{
  // A PHONE BEFORE THE FIRST NAVIGATION. `isTouch` in city/main.js is computed once as the module
  // loads, so emulation applied after the page is up has already answered "laptop" and the game never
@@ -137,15 +137,17 @@ try{
  // bounded by the CLOCK, not by a count of tries: with a guard on each eval a wedged renderer rejects
  // every 10 s instead of hanging, so a loop of 480 tries would run for an hour and reach the watchdog
  // with its vaguer message rather than the exact one below.
- for(const end=Date.now()+150000;Date.now()<end;){if(await ev('!!window.SC',10000).catch(()=>false)){up=true;break}await sleep(250)}
- if(!up)fail('window.SC never appeared in 150 s - the page had not finished loading, and a start screen '
-  +'that is not built yet measures as perfect. Nothing was asserted. On a machine carrying other agents\' '
-  +'browsers this is what it looks like: check the load before reading it as a page fault.')
+ const upR=await until(()=>b.probe('!!window.SC'),{ms:150000,what:'window.SC'})
+ up=upR.ok
+ if(!up)fail(upR.explain()+(upR.why==='said no'
+  ? ' A start screen that is not built yet measures as perfect, so nothing was asserted. On a machine '
+    +"carrying other agents' browsers this is what it looks like: check the load before reading it as "
+    +'a page fault.':''))
 
  // the crew screen opens itself at load (main.js: `if(!picked)pick()`); make sure it really is open,
  // because every assertion in part one is about what that dialog is showing
  phase='opening the crew screen'
- for(let i=0;i<40;i++){if(await ev(`return document.getElementById('crew').open`,10000).catch(()=>false))break;await sleep(250)}
+ await until(()=>b.probe("return document.getElementById('crew').open"),{ms:10000,what:'the crew screen'})
  if(!await ev(`return document.getElementById('crew').open`))
   fail('the crew screen never opened, so nothing about the start screen was measured at all.')
 
@@ -370,10 +372,11 @@ try{
  // different `bottom` and therefore a different answer. Press E, the way a player does.
  phase='getting out of the car'
  await ev(`for(const t of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(t,{code:'KeyE',key:'e',bubbles:true}));return 1`)
- let walking=false
- for(let i=0;i<24;i++){await sleep(250)
-  if(await ev('return !!(window.__dev&&__dev.g&&__dev.g.players&&__dev.g.players[0]&&__dev.g.players[0].walker)',10000).catch(()=>false)){walking=true;break}}
- if(!walking)fail('pressing E did not get the player out of the car in 6 s, so the on-foot HUD - where '
+ const walkR=await until(()=>b.probe('return !!(window.__dev&&__dev.g&&__dev.g.players&&__dev.g.players[0]&&__dev.g.players[0].walker)'),
+  {ms:6000,what:'the player on foot after pressing E'})
+ const walking=walkR.ok
+ if(!walking)fail((walkR.why==='no answer'?walkR.explain()+' ':'')
+  +'pressing E did not get the player out of the car in 6 s, so the on-foot HUD - where '
   +'the radar is lifted clear of the sticks, a different `bottom` and a different answer - was never '
   +'measured. This check refuses to report a pass on the driving layout alone.')
  await sleep(700)
@@ -419,4 +422,11 @@ try{
  console.log('  solo: the panel stays and the seat\'s own list is the thing that hides')
  for(const l of lines)console.log(l)
  for(const n of notes)console.log('  note: '+n)
+}catch(e){
+ // There was only a `finally` here, so a call that did not answer left node printing a stack trace -
+ // which reads like a broken check rather than a browser that never replied.
+ if(noAnswer(e))console.error('COULD NOT RUN - NOTHING WAS ASSERTED. '+e.message
+  +' No start-screen or HUD geometry was measured. Check `uptime` and the headless browsers up.')
+ else console.error('FAIL: '+(e&&e.message||e))
+ process.exitCode=1
 }finally{clearTimeout(watchdog);await b.close();s.srv.close()}

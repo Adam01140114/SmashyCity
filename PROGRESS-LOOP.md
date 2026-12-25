@@ -7370,3 +7370,547 @@ of slower pop-in in split screen: a trade, and not one to make without asking.
 far relief per frame. Mutation tested - with `vi` forced back to 0 it says *"the far relief was
 rebuilt 196 times in 98 frames ... 2.00 whole terrain reliefs a frame, 38.6 ms of every frame"*.
 
+
+---
+
+## The third fog fault: the veil was painted underneath the lights
+
+Robert, for the third time: *"when its foggy the headlights just start to appear through solid
+objects"*. Two faults were fixed and shipped in 543872e - the glows were never fogged at all, and
+the blocker list was shorter than the glow list. A **third** was found while doing that, measured,
+and deliberately left because it sat outside that agent's territory: `this.canvas.after(this.gradeEl,
+this.veilEl,this.glow)` put the glow canvas **on top of the fog veil**, so the wash that puts fog
+over the picture - `rgba(222,228,234,fog*.3)` - was underneath the lights and structurally could not
+touch them. It washed the city and left the lamps standing in it at full strength.
+
+### Measured BEFORE changing anything, because "leave it" was a real answer
+
+The brief was explicit that the right outcome might be no change at all, so the shipped build was
+measured first. **It is nearly fixed already.** On 543872e, seed 413, Old town at -744,-648, noon,
+thick fog, view 4, the glow layer lifts the finished frame by **at most 20 of 255 anywhere in it**,
+**3.4 on average**, and only **0.12% of the frame by more than 8**. The amplified difference image
+(`tools/.out/fogday-before.png` against `fogday-before-noglow.png`) shows the lights sitting on the
+shops and lamps at street level with **nothing above row 151 of 713** - no blobs on the skyline. The
+fade and the blocker gather had done the job; what was left of the third fault was small.
+
+It was still changed, for two reasons that are not "it looked a bit bright": it is an
+**inconsistency** - everything else in the view is behind the veil, so a light has to be too - and
+the fix costs the regression cases **nothing by construction**, because `atmos()` leaves the veil
+transparent when there is no fog. One line:
+
+    this.canvas.after(this.gradeEl,this.glow,this.veilEl)
+
+`k` was NOT retuned, and that was the other candidate. At noon in fog
+`k=max(night,gold*.42,(fog+rain)*.35)` is **0.35** - a daylight glow is already painted at a third
+of its midnight strength on the canvas, and on screen it is a twentieth, because `#glow3d` is
+`mix-blend-mode:screen` and a screen layer has almost no headroom left over a near-white fog bank.
+`k` also gates the whole layer (`k<.04`) and the shop neon tubes (`k>.1`), so turning it down in fog
+turns headlights off in the weather they exist for. `tools/lightwall.mjs` now pins it from both
+sides: at most half of midnight, at least a fifth of it.
+
+### What the change is worth, predicted and then measured
+
+The prediction comes from the CSS compositing spec rather than from a screenshot - a `screen` layer
+of alpha a and colour Cs over an opaque backdrop Cb gives `R = Cb + a*Cs*(1-Cb)`, and a normal layer
+over that gives `R*(1-av) + av*Cv`, so the glow's lift is `a*Cs*(1-Cb)` and the only questions are
+which backdrop it sees and what happens to it afterwards. Both halves of every pair came from
+`git archive HEAD` (cb85557) with **one line** different, served on their own ports and photographed
+by one browser, with the game **frozen** so that the two shots differ by nothing but the glow layer
+(control: **0 pixels**, exactly, in every pair).
+
+| | predicted keep | measured keep | lift before -> after |
+|---|---|---|---|
+| **daytime fog**, view 4 | 80.7% | **81.4%** | 492 -> 399 |
+| **night fog**, view 4 | 93.8% | **92.3%** | 2713 -> 2528 |
+| **night rain**, view 4 | 98.6% | **99.2%** | 5067 -> 5032 |
+| **clear night**, view 4 | 100% | **99.6%** | 5352 -> 5215 |
+
+"Measured keep" divides each half's own within-frame lift by that half's `glowLight`, because the
+two halves are different frames with different traffic in them. The clear-night row is why that
+normalisation is trustworthy rather than convenient: there the true answer is known to be exactly
+1.000, and the raw ratio reads 0.974 while the normalised one reads 0.996.
+
+**Night is dimmed, and by how much is worth saying plainly rather than rounding to zero: night fog
+loses 6.8% of the light the glows put on the screen (7.7% once normalised), night rain 0.7%, and a clear night nothing
+measurable.** The pictures still read: `tools/.out/clearnight-after.png` has the lamp halo, the warm
+pool on the road, lit shop fronts, lit tower windows and house windows, all of them. Blobs at the
+gate that tracks them (a lift over 8 of 255) go 1050 -> 733 pixels in the day and 1879 -> 1687 at
+night, and the topmost lit row does not move in any weather - that part was already won by the fade.
+
+**The 2.5D view is NOT untouched, and the brief expected it to be.** `drive()` renders it with
+`scene.fog=null` so it has no scene fog, and its glow CANVAS is indeed identical - the same radii,
+13,288 against 13,068 lit pixels, topmost lit row 34 in both halves. But the veil is a screen-space
+layer that covers the view whatever camera drew it, so in thick daytime fog it now damps the ortho
+glows too: lift **566 -> 482 on a pair matched to 1.8%, 13% less light** (view 0, same spot, same
+hour). That is the same consistency argument rather than an exception to it - the ortho picture IS
+veiled, so the lights in it should be - but it is a change to that view and it is not what the brief
+predicted, so it is written here rather than left for somebody to find.
+
+Two earlier ortho pairs were thrown away before that one: their halves held 54 and 56 cars against
+51, their glow canvases differed by 39% and 13%, and the ratios they reported were 1.019 and 0.682.
+**The ortho view carries far more traffic in frame than the chase view** - it draws headlights AND
+tail lights for every car rather than one set - so its lift swings with where the cars happen to be,
+and the normalisation that works at 1% of canvas mismatch does not work at 39%. Three pairs to get
+one, and the two that disagreed were discarded rather than averaged.
+
+### What the instruments learned
+
+The first night-fog pair was thrown away: its halves had 56 and 48 cars and their glow canvases
+differed by 9%, so the lift ratio it reported (0.839) was partly a count of traffic. Re-shot matched
+to 1%, it reads 0.932. A pair whose halves disagree is not a pair, even when every world field in
+the witness matches.
+
+Three things went into `tools/abshot.mjs` and one into the machine's rules; all four are written up
+in `AUDIT.md` and `MACHINE.md`. The short version: the glow canvas cannot see a compositing change
+at all, so `--lift` reads the finished screen instead; freezing the game needs the 16 ms
+`setInterval` in `city/main.js` closed as well as `requestAnimationFrame`, or the control still has
+95,393 pixels moving in it; and a tool that holds a socket has to exit on purpose, or it finishes
+its work and then sits until its watchdog calls it a hang.
+
+---
+
+# The stunt cinematic, finished: the mix, the landing, and a setting of its own
+
+The camera and the slow motion shipped in 543872e, and the agent that built them said plainly what
+was missing. Robert agreed, in the sense that counts: he told the coordinator off for calling the
+request done. Three things, all of them now in.
+
+## 1. The sound
+
+The judgement the last agent left behind, and it is the right one: *"GTA's version ducks the music,
+drops a filter over it and punches back in on the landing. That is most of why theirs reads as 'the
+game is doing something for you' rather than 'the game got slow'."*
+
+**What this codebase actually has.** There are no music stems to duck. Everything is synthesised
+live: `sound.js` holds the engine harmonics, the tyres, the wind, the weather, the surf, the turbo
+and the passing cars as persistent nodes, and `city/main.js` plays the radio, the chase score, the
+siren, the wildlife, the thunder and the deck joints as one-shot oscillators through `note()`. There
+is no "music bus" to reach for, and the only shared point in the whole graph is `master`, which is
+the mute button's own control.
+
+**So the treatment is a world bus.** `sound.js init()` now builds a gain and a lowpass between every
+one of those voices and `master`:
+
+```
+everything the world makes ──► bus (gain) ──► veil (lowpass) ──► master ──► limiter ──► out
+the engine  motor ──► lp ─────────────────────────────────────► master
+```
+
+- The **engine does not go through it.** You are still in the car, and the car is the one thing that
+  should stay with you while the world steps back. Ducking it makes a jump sound like the sound card
+  gave up. (Its tunnel echo *is* ducked, which is right - the echo is the tunnel, not the car.)
+- **`master` is above both**, so the mute button still takes everything to silence and the duck can
+  never fight it or outlive it. `duck()` is asserted never to schedule anything on `master.gain`.
+- `city/main.js`'s `voice()` now connects to `audio.bus`, so the radio and the score duck with
+  everything else - they were the loudest thing there was to duck.
+
+**And the depth is NOT the slow motion's `k`.** That was the thing worth getting right. `stuntRate()`
+hands time back over the last game-second of the flight, so by the wheels touching `k` is already 0 -
+an envelope that followed it would have faded the world back up *before* the landing and left nothing
+to punch. So the duck is full depth for as long as the cinematic is running and lifts on the instant
+it ends: **down on the launch, held through the air, punched back on the landing**, which is the
+shape the brief named.
+
+Measured on the real page, seed 413, the ramp at (344, 200), 272 animation frames, `prefs.view=4`:
+
+| | world bus gain | lowpass |
+|---|---|---|
+| at rest | 1.000 | 19 000 Hz |
+| +0.23 s after the launch | 0.312 | 1 014 Hz |
+| held, the whole 2.41 s flight | **0.280** | **420 Hz** |
+| +0.11 s after touchdown | **1.205** | 18 767 Hz |
+| +0.30 s after touchdown | 1.000 | 19 000 Hz |
+
+The punch is **earned**: `stuntLand()` returns 0 for every ending that is not a landing, so a crash,
+the water, a wreck, the run ending and both ceilings all release straight to normal. Punching the mix
+back up after going into the sea would be the game applauding you for crashing.
+
+**A stuck duck is the audio twin of stuck slow motion**, so the release is built so it cannot happen
+two ways over: the depth is a pure function of whether a cinematic is running and is written every
+frame, and the punch - the only scheduled thing - ends at an absolute 1 at a known time. Neither on
+its own is enough, and `AUDIT.md` now has the entry explaining why.
+
+## 2. The landing
+
+*"It ends by simply being over."* It did: `S.cine` eased back at 3.4 per second whatever had
+happened, so the touchdown - the thing the whole shot is framed around - had nothing of its own, and
+the wide low long-lens shot was still unwinding **1.71 s** after the interesting part finished.
+
+- `stuntBack()` now says how fast the shot comes back. A landing: **15 per second, 0.39 s**. Every
+  other ending keeps the old 3.4 and its 1.71 s, because a crash is not a punctuation mark - there
+  you are being handed the car back, not shown anything.
+- `stuntTick()` kicks the camera on a landing, scaled by the jump: `.4 + .3 x speed + .35 x air`,
+  times `SHAKE` of .44. Measured on the page: **0.426** at touchdown, decayed under .02 within half a
+  second. An ordinary Big air landing gives .16 and the heaviest crash in the game gives .82, so this
+  sits where a reward should: unmistakable, nothing like a wreck. It is a `max()` over whatever
+  `game.js` already awarded, so a stunt landing is never quieter than the landing it would have had.
+
+## 3. Its own setting
+
+`g.stuntOK` read `prefs.crashSlow`, whose label is **"Near miss slow motion (solo)"** - so a player
+who turned off the thing that happens TO them in traffic silently lost a reward for doing something
+well. `prefs.stuntSlow` now exists beside it, defaulting ON, with its own box in `index.html` and its
+own entry in the save list in `city/main.js` (the easy one to miss: without it the box ticks, the
+setting works for the rest of the session and is gone on the next reload). The three conditions both
+kinds share - reduced motion, nobody online, one player - stay shared, in one `const solo`.
+
+## What the check does now
+
+`tools/stuntcam.mjs` gained two sections rather than a new file, because this is the same feature.
+Section 8 builds a **recording `AudioContext`** - it records what `sound.js` schedules on each
+`AudioParam` and replays the automation curve - and runs the **real `AudioRig`** over the real
+physics, once per rendered frame, exactly as `main.js` drives it. It asserts the routing by walking
+the graph (the engine reaches `master` without the bus; every world voice cannot), the envelope over
+every one of the seven exits, that nothing is ducked before a cinematic arms or when the setting is
+off, that the mute button still wins, and that the mix is flat again **with the frames cut off at the
+release**. Section 9 holds the landing: the kick, who earns it, and how fast the shot comes back.
+
+**26 mutations, 26 red** - after two of them came back green and had to be fixed first. Both are in
+`AUDIT.md`: a tail read while something was still driving the mix could not see a release that never
+terminated, and a `/audio\.bus/` grep was satisfied by the comment above the line it was checking.
+
+---
+
+## Split screen, part two: the chunk a view asked for and the same view threw away
+
+Robert, again: *"this game is lagging quite a bit on local 2 player please fix that."*
+
+The far-relief fix above took two players 700 m apart from 77.5 ms a frame to 16.7. What it left
+behind was named rather than measured: *"the biggest remaining item is chunk-mesh building at 29.7 ms
+a frame - `sync()` gives each view its own 'three meshes or 2.5 ms' budget, so four views build at
+four times one player's rate."* That reading was wrong, and the way it was wrong is the interesting
+part: **almost none of those 29.7 ms were four views building four views' worth of world. They were
+the same three chunks being built and thrown away, once a frame, for ever.**
+
+### What it was
+
+`sync()` decides what to build and what to let go in one pass, and the two tests did not agree:
+
+| | reach |
+|---|---|
+| want: `if(d>R+(b.pass!=null?65:0)+72*front/d)continue` | R + 65 for a pass deck, + up to 72 dead ahead |
+| drop: `Math.hypot(...)<Math.max(R,g.viewReach||0)+45` | R + 45, flat |
+
+So an expressway or mountain-pass chunk in the 20 m band between `R+45` and `R+65` was **added to
+`want` and built by the loop above, then dropped by the loop below, inside the same call.** Next
+frame, the same. `AUDIT.md` states the invariant this breaks in so many words - *"third.js builds one
+mesh per chunk and keeps it"* - and in split screen that sentence had been false for as long as the
+two radii have disagreed.
+
+**One player never meets it, and the reason is not the one I wrote down first.** My first explanation
+was that a full-screen view's `R` is bigger, putting the band outside the streamed world. That was
+wrong - `R` floors at 150 in every view, split screen or not, because `viewReach` in the flat driving
+view is only 70-80 m. The real reason is simpler and is the same family as `far()`: **`want` is per
+view, and the drop loop only ever considers chunks the view BEING DRAWN does not want.** With one
+view, everything that has been built is wanted, so the drop loop never looks at any of it and the
+mismatch between the two radii cannot fire. A second player far enough away is what makes view 1's
+`want` exclude the chunk view 0 has just built - and then the keep test is the only thing between it
+and the bin.
+
+The three measurements that settle it, all on seed 413:
+
+| | chunk `-5,19` (a pass deck ~200 m from the player at (-360,1080)) |
+|---|---|
+| one player, that same place | built **once** in six seconds |
+| four players standing together | no chunk built more than once - every view wants the same chunks |
+| two players 815 m apart | built **323 times** in six seconds (with `1,13` at 323 and `-5,25` at 317) |
+
+That is 1.9 s of CPU out of 6, for three chunks nobody had moved. And it is **ordinary chunks too**,
+not only pass decks, in any view whose focus carries a heading: the flat driving view passes a camera
+centre with no heading, so its want radius is just `R`, but the chase and on-foot views pass the body
+itself and the front term takes them to `R+72` - 222 m against a keep radius of 195.
+
+That is the same shape of fault as `far()` one level down, and it hid in the same place: a
+one-player measurement cannot see it, and a check that counts work *per view* calls it correct.
+
+### The fix
+
+One function, two call sites, so the two radii cannot drift apart again:
+
+    const overR=(b,dx,dy,heading,d)=>(b.pass!=null?65:0)
+     +(heading==null?0:72*Math.max(0,dx*Math.sin(heading)+dy*Math.cos(heading))/Math.max(1,d))
+
+The want test is `d>R+overR(b,dx,dy,f.a,d)`; the drop test keeps anything within
+`max(R,viewReach)+45+overR(b,dx,dy,a.a,d)` of any player - the same reach plus 45 m of hysteresis. It
+keeps exactly what some view could ask for next frame and nothing more, so no extra meshes are held.
+
+Measured on one copy of the tree with and without the patch, interleaved so machine drift falls on
+both halves, seed 413, **load average 6-15** (quoted because nothing here is quotable without it):
+
+| | before | after |
+|---|---|---|
+| 2 players 815 m apart, parked: chunk-mesh ms a frame | **5.68** | **0.90** |
+| ... far-chunk builds in 8 s | 1,367 | 49 |
+| ... chunks built more than 3 times | 3 | 0 |
+| 4 players in 4 districts, arriving: p50 frame | **24.1 ms** | **16.6 ms** |
+| ... chunk-mesh ms a frame | 9.6 | 1.15 |
+| 2 players apart, driving 22 m/s: chunk-mesh ms a frame | 5.06-5.61 | 0.65-0.94 |
+| ... chunks built more than 3 times | 34 and 9 | 0 and 0 |
+| **4 players apart, driving 60 m/s: p50 frame** | **69-85 ms** | **21-25 ms** |
+| ... chunk-mesh ms a frame | 9.1-10.4 | 2.3-4.5 |
+| 1 player, any of the above | no change | no change |
+
+Four players driving at speed is the honest headline: **69-85 ms a frame became 21-25.** One player
+is untouched in every configuration, which is what a split-screen fix should look like.
+
+### And the trade that was NOT made
+
+The per-frame budget the last agent described was then built, measured on top of this fix, and **not
+shipped.** It works exactly as advertised - with the budget shared, the number of frames in which
+more than one view builds a distant chunk goes from 15-23 to 0 - but with the churn gone there is
+nothing left for it to buy, and what it costs is the one thing Robert has already ruled out. The
+numbers are in `PERFORMANCE.md`; the short version is that it defers work rather than removing it,
+so the world finishes building **47 m closer** at the tenth percentile in the flat driving view
+(152 m to 105 m) and, in a view that actually sees that far - on foot, R=190, with the fog plane at
+165 m - from about 184 m, just out of sight, to about **102 m, well inside it**. Chunks arriving in
+the 84 m close zone still unbuilt roughly triple, and `city.quality` at four players does not move at
+all: 0.6 either way.
+
+`tools/splitcost.mjs` grew a second phase to hold the churn shut: it counts, it counts by wrapping
+`third.chunk` and `third.chunks.delete` - which exist on both shapes of the code, so it would have
+gone red on the broken build rather than reading a structure only the fix has - and it refuses to
+believe a clean count unless a pass deck is actually streamed in the band, because a check pinned to
+a place stops testing when the districts move. Three mutations, three red.
+
+---
+
+## Nothing in `tools/` waits for ever any more (2026-12-25)
+
+The root cause of 2026-12-24 - thirty-six check processes hung for five to twenty-three hours, half of
+every node process on this Mac, load average 42, Chrome refusing to start - was one line of library
+code and one habit built on top of it. `b.eval` is a `Runtime.evaluate` with `awaitPromise`, so a
+wedged renderer **never resolves it and never rejects it**, and
+`for(let i=0;i<480;i++){await b.eval(...).catch(()=>false)}` is therefore not a 120-second poll. It is
+iteration one, for ever. It was left alone that day because several agents were driving `cdp.mjs` at
+that moment; this is the quiet window being taken.
+
+**Measured before choosing a number**, because this repo has already killed two honest checks with a
+watchdog set from a stale comment. Worst of every sample, at load 7.7-22.1 with three headless
+browsers up: trivial eval 115 ms, small DOM read 134 ms, screenshot 1.5 s, `world.stream(r=7)` into
+virgin ground 591 ms, chrome launch to page-ready 3.7 s. The ceiling is not set by any of those: it is
+set by the calls that deliberately ask the *page* to wait, and the longest is `busted.mjs`'s arrest
+test, **six hundred animation frames inside a single evaluate, 10.2 s**. So `CALL_MS` is 120 s - 80x
+the worst round trip, 12x the worst honest wait - and `PROBE_MS`, for the inside of a poll, is 10 s.
+Callers that knowingly ask for longer pass their own budget.
+
+**What changed.** The guard is on `send`, the funnel every reply comes through, not on `eval`:
+`crewhud.mjs` already had a `Promise.race` around its evals and was still exposed, because
+`Page.navigate`, `Emulation.setDeviceMetricsOverride` and `Page.captureScreenshot` do not go through
+`eval` and it makes all three calls. A dying socket - every pending id a promise nobody will settle -
+now rejects too, which was a second road to for-ever that the diagnosis had not noticed. A non-answer
+is its own type (`CdpTimeout`, `CdpGone`, both true to `noAnswer()`); a page that *throws* stays a
+plain `Error`, because that is an answer. And all **fifteen** count-bounded polls - fourteen across
+`look.mjs`, `thumbreach.mjs`, `crewhud.mjs`, `splitcost.mjs`, `abshot.mjs`, `perf.mjs` and one in
+`cdp.mjs` itself - are bounded by the clock through `until()`, which reports *"the page said no"* and
+*"chrome never answered"* as the different things they are.
+
+**Shown on a real wedge**, not on a deleted line: a page blocked in `for(;;){}`, so Chrome genuinely
+cannot answer. Before, the repo's own polling loop was still on **iteration 1 of 480 after ninety
+seconds**. After, each call rejects naming what did not answer, and a clock-bounded loop gives up at
+its own deadline saying nothing was asserted.
+
+**`tools/cdpguard.mjs`** holds both halves shut in about 50 s and is a check, so the suite runs it. It
+asserts the shape - no count-bounded loop in `tools/` may poll the page through an evaluate, which
+**fails on the old build in fourteen places at once** - then six properties of the guard against a
+genuinely wedged renderer. Mutation tested: control green, the timeout deleted (red, by its own
+watchdog, which is the lesson - without a guard the only way to discover the guard is missing is to
+hang), the old loop put back in one tool (red, naming the file), and `cdpNoAnswer=false` so the
+rejection still fires but no longer declares itself a non-answer (red).
+
+**That last mutation is the one worth remembering.** With it, a wedged renderer is reported as
+*"chrome answered 3 times, so the page WAS observed and this is a measurement of it."* Every word is
+false and all of it reads like a verdict on the game. Deleting a timeout makes a demonstration hang,
+which is obvious; making a timeout indistinguishable from a verdict is how a check starts lying, and
+only the second mutation finds it.
+
+**Still true, and written into MACHINE.md rather than only here:** the guard bounds a *call*, not a
+*check*, so every check that waits still needs its own watchdog; a wedged renderer now burns a core
+for up to `CALL_MS` per call instead of for ever, which is the price of a ceiling generous enough
+never to fire on honest work; and none of this reaps anything, so the cap and `reap.mjs` matter
+exactly as much as they did.
+
+---
+
+## The stunt cinematic, in the view most people play in
+
+Robert's brief was *"Going through a stunt jump in high speed will slow down the camera in a cinamatic
+way just like the new gta 6 does it"*. The slow motion worked, the audio duck worked, and **the camera
+move did not happen on a default install.** `prefs.view` defaults to 0 - Chase - and `city/main.js`
+only calls `third.chase()` for a view with `behind` set, so Chase, Close, Wide and Overhead (four of
+the six) are drawn by `third.drive()` through a `T.OrthographicCamera`. Everything `stuntFrame()`
+produces - a dolly out, a drop, an orbit, a change of lens - that camera either ignores or cannot do.
+
+So the four orthographic views have a shot of their own now: **the same state machine, a second
+presentation of it.** `g.stunt`, `stuntArm`, `stuntTick`, `stuntRate`, `stuntBack` and every exit are
+untouched; what is new is `stuntOrtho()`, `stuntOrthoOn()` and `stuntBlend()` in `city/stuntcam.js`,
+and about thirty lines in `drive()` that apply them.
+
+**The move.** An orthographic camera has no lens and nothing to gain from an eye that moves, but it
+has a frustum and a position in it:
+
+- **the frame opens** - the frustum widens by `O_WIDE` (.18), eased in at the lip
+- **the frame leads** - the picture slides `O_LEAD` (.28 s) of the car's own travel ahead, so the car
+  sits back in frame and what you are looking at is the ground it is coming down on
+
+The drift is capped at `O_FRAME` (.3) of **the view's own smaller half-extent**, which is what keeps
+the car inside its own picture whatever the window and whatever the split.
+
+**Why the opening is modest, which is the part that needed measuring.** `city/scene.js` already
+shrinks the drive camera's scale with the car's height (floor .66) and its speed (floor .84), so at
+the apex of a fast jump the frame is up to 1.52x wide of its own accord - and that widening is
+smoothed at 4.4/s, so it arrives late. Photographed off a real ramp: **at the lip the camera's own
+widening had done 9.7% and the cinematic 15%; by the apex the camera had overtaken it.** The
+cinematic's job is the commitment at the lip. Repeating the camera's own opening just makes the car
+smaller, which is the bug the perspective version shipped and had to take back.
+
+**The numbers were set by looking.** The first set (.22 / .45 s / .32, capped off the view's *width*)
+was photographed through a real jump with the new `tools/stuntshots.mjs`, and at the apex the car was
+small and shoved into the bottom-left corner - because the lead ADDS to the 0.345 s of lead
+`scene.js` already applies. Trimmed to .18 / .28 s / .3 and re-shot.
+
+**Per view, deliberately.** The blend lives in `this.driveS[i]` beside `this.ortho[i]` and
+`this.reachV[i]`, and `stuntOrthoOn()` asks about *this view's* car rather than about the game.
+`g.stuntOK` is false in split screen today, so this guards a case that cannot arise - which is
+exactly why it is a guard and not a comment: `AUDIT.md`'s one-cache-two-callers fault cost 58 ms of a
+77 ms frame and was invisible to every check in the repository because all of them had one player.
+
+**`tools/stuntcam.mjs` section 10** is the assertion that would have caught the gap: it reads `POVS`
+out of `scene.js` and `prefs.view`'s default out of `main.js`, works out which views a default
+install uses, and fails if they have no shot. Then: the identity at blend 0, that it is a shot at
+all, two bounds on the opening (an absolute one, and one against `scene.js`'s own floors read out of
+`scene.js`), the drift capped by the frame and driven by the speed, nine real flights for the
+envelope, the close on the landing against the slow hand-back after a crash, and the per-view gate.
+Nineteen mutations, each red with its own sentence.
+
+**Two of those mutations found holes in the check rather than in the game**, and both are in
+`AUDIT.md`: a decision taken inside `drive()` could not be tested at all until it moved into
+`stuntOrtho()`, and `drive()`'s own *comment* satisfied the regex asking whether `drive()` calls
+`stuntOrtho()`.
+
+**`tools/stuntshots.mjs`** is new: one page, one real jump, a burst of screenshots through the
+flight, each labelled with the blend, the frustum in metres and where the car actually lands on
+screen. It is a TOOL, so the suite skips it. Its honest limitation is written into its header and
+into `AUDIT.md`: a screenshot stalls `requestAnimationFrame` and `main.js` caps a frame at 0.25 s, so
+photographing a whole flight always ends the cinematic on its 3.2 s wall-clock ceiling rather than on
+its landing - `--land` exists for that, and photographs the touchdown without stalling the flight.
+
+---
+
+## The pure-node hangs, diagnosed - and the tidy story taken back (2026-12-25)
+
+Three places in this repo said the pile of 2026-12-24 had one root cause and that the cause was
+`cdp.mjs` never timing anything out. `MACHINE.md`'s opening, this file's own entry above
+(*"was one line of library code"*), and `tools/reap.mjs`'s header all said it. **Of the processes
+anybody named in that pile - acoustics six times over, discovery at 23 h, midnight at 22 h, metro
+seven times, a perf.mjs at 20 h - exactly one drives a browser.** The rest never import `cdp.mjs`.
+That fix would have bounded one of thirty-six. All three places now say so.
+
+**How the five were measured, because running one and waiting is what made the pile.** Each was run
+under node's own inspector (`node --inspect=<port> <check>`) and paused periodically with
+`Debugger.pause`, which interrupts a spinning JS loop and names the function and line. Repeated
+samples at different places mean it is advancing; the same frame every time means it is pinned. One
+check at a time, load average 4.9-8.2.
+
+| check | wall | CPU | verdict |
+|---|---|---|---|
+| `midnight.mjs` | 12.2 s | ≈ wall, 90-95% | terminates, and is fast |
+| `discovery.mjs` | 17.4 s | ≈ wall | terminates, and is fast |
+| `acoustics.mjs` | 242.2 s | 3 m 45 s, 89-91% | terminates; honestly slow; ~1 GB resident |
+| `kestrel.mjs` | 450.9 s | ≈ wall, 94% | terminates; honestly slow |
+| `wildlife.mjs` | 637.4 s | ≈ wall, 93% | terminates; the slowest check here |
+
+**And then the same two against the tree of that night** (`git archive bf4cde1`, which was HEAD for
+the first half of the window those processes were started in): `discovery.mjs` **2.0 s**,
+`midnight.mjs` **2.7 s**. So the discovery found at 23 hours was a two-second check and the midnight
+found at 22 hours was a three-second one - a factor of about **forty thousand**. The worst contention
+ever measured on this Mac (SWARM.md, load 158) stretched a check twelve to twenty times. Contention
+is not within four orders of magnitude of explaining those two.
+
+**So, in three parts, and the third one is an admission.**
+
+1. **The duplicates are explained and are not a bug at all.** `acoustics` honestly takes four
+   minutes. **This harness backgrounds a foreground command at 120-180 s**, so a check that honestly
+   runs for minutes never returns to the agent that started it: the agent gets no result, cannot tell
+   slow from hung, and starts it again. `reap.mjs` already said *nobody chose to run it five times*
+   without naming the mechanism. Six copies at ~1 GB each is ~6 GB of the 13.6 GB that filled this
+   Mac. (This was watched happening live while doing the work: three commands here were backgrounded
+   at 120 s, and two checks started by accident had to be killed by PID.)
+2. **`metro`'s seven** already had their cause written down in MACHINE.md rule 3a.
+3. **The two long singletons are NOT explained, and the evidence is gone.** `discovery` at 23 h with
+   1,133 minutes of CPU burnt was spinning rather than starving - a starved process accumulates
+   little CPU - but both committed states on either side of that window terminate in seconds, the
+   working tree of the moment (several agents mid-swarm, uncommitted) cannot be recovered, and the
+   raw `ps` census was never saved. Rule 3a's shape fits, and so does a half-written module imported
+   mid-edit from the shared checkout. **Neither can be shown, so neither is claimed.** Better a gap
+   in the account than a second story that has to be withdrawn.
+
+**The `Math.ceil(dist/0)` family was swept across `city/` and `tools/`.** Nothing is reachable from
+any seed or world state. `city/distance.js:167` (`R=Math.ceil(far/B)` used as a loop bound) is the one
+unguarded member and spins only if a mutation sets the chunk size to zero; `city/relief.js:180` has
+the same shape and is already bounded by `count<24`; `city/rail.js:123` throws rather than spinning;
+`city/routes.js:72` is already written `Math.sign(...)||1`. **None was changed**, deliberately: a
+clamp turns a mutation's hang into a silent wrong answer, which is worse than either. The general
+protection is the budget, which bounds every such site at once including the ones the sweep missed.
+
+### What was built: `tools/deadline.mjs`, and why the obvious version does not work
+
+**A `setTimeout` watchdog cannot guard a sweep, and MACHINE.md used to tell you to copy one.** A
+sweep is one synchronous stretch of JavaScript; the event loop does not turn until it ends, so the
+timer waits in the queue behind the thing it was meant to interrupt. Measured, node v25.6.1: a
+10-second timer set before a 60-second synchronous loop printed at **60.01 s**. That is very probably
+why none of these checks ever had a watchdog - the advice on offer did not work and would have looked
+like it did.
+
+So the check runs on a **worker thread** and the empty main thread holds the clock. An empty main
+thread still turns its loop, and `worker.terminate()` stops a thread spinning in `for(;;){}` through
+the same V8 interrupt that lets DevTools pause an infinite loop - measured, terminated at **5.00 s**
+of a 5-second budget. A budget checked *inside* the loop fires only between iterations and would have
+been blind to exactly the `metro` failure. It is still one process: worker threads live inside the
+process that made them, so `ps`, `reap.mjs` and `budget.sh` see what they always saw. Progress goes
+through a `SharedArrayBuffer` rather than a message, because the thread that has to report where it
+is, is the thread about to stop turning its loop - the first version throttled messages and reported
+*"world 29 of 64"* for a spin that was in world 30.
+
+A fired budget prints **NOTHING WAS ASSERTED**, names how far it got, prints the load average, and
+exits **3**. `tools/run-one.sh` now files a 3 under `timedout` beside the 137 of its own SIGKILL, so
+the suite reports it as TIMED OUT and never as a failure.
+
+**Mutation tested, control first, on an `rsync` copy** (`--exclude=.git --exclude='tools/.out'`):
+
+- control on the copy, twice: `Passed 64 worlds: both courses, clearance, ghost, retries, rewards and exit`, exit 0.
+- a spin of the `metro` shape (`Math.ceil(100/0)`) inside **one iteration**, on seed 30:
+  `midnight: OUT OF BUDGET after 20.0 s of a 20 s budget ... NOTHING WAS ASSERTED past this point ... it got as far as: world 30 of 64`, **exit 3**. It names the exact input.
+- the same mutation with the budget **taken back out**: never terminates. Sampled at 45 s and 100 s,
+  pinned on the same frame both times (`course @ city/midnight.js`), 1 m 32 s of CPU in 100 s of
+  wall, killed from outside. That is the counter-control, and it is what the old build does.
+- a genuine fault (stage-one reward 40 -> 39): `AssertionError ... 39 !== 40` with the file and line,
+  **exit 1**, filed by `run-one.sh` under `failed`. The wrapper does not swallow a verdict.
+- the fired budget through `run-one.sh`: filed under `timedout`, log ends
+  `[suite] ran out of its OWN budget (exit 3) - NOTHING WAS ASSERTED by this check`.
+
+Budgets: `midnight` 300 s, `discovery` 300 s, `acoustics` 1000 s, `kestrel` 1800 s, `wildlife`
+2400 s - about four times each measured runtime, floored at 300 s and kept under the 45 minutes at
+which `reap.mjs` would collect them. `SWEEP_BUDGET=<secs>` raises one on purpose. **The cost, named
+rather than hidden:** four times is not generous against load 158, so under that contention these
+will fire on honest work - but a budget **exits**, and one extra live process is not an accumulating
+pile. Seventeen minutes ending in an honest *nothing was asserted* beats twenty-three hours ending in
+nothing at all.
+
+Also corrected while in here: MACHINE.md rule 3 still claimed *"the slowest legitimate check in this
+repo is `wildlife.mjs` at 43 seconds"* and drew the conclusion that *"anything running for more than
+a few minutes is hung, not busy"* - two paragraphs above its own correction of that same figure. It
+is 637 s. That sentence would have had somebody reap an honest `wildlife` every time.
+
+**Generation itself was fuzzed too**, since these checks are mostly `generate()`: 6,864 chunks timed
+one by one across 572 seeds and a 140 x 900 chunk window - median **18 ms**, p99 **116 ms**, worst
+**258 ms** (seed 2059, chunk -68,140), **nothing over a second**. No seed or chunk in that sample
+fails to terminate. By-product worth keeping: that is ~6x a sweep's 2.8 ms a chunk, because a sweep
+walks neighbours and hits the `terrain.js` memos while random access misses every one. **A per-chunk
+cost measured by jumping about is not the cost a sweep pays.**
+
+**Still not budgeted, named so it is a known gap:** twenty-five more checks in `tools/` have the same
+shape - `canal`, `chocolate`, `cockpit`, `composition`, `dolphins`, `ducks`, `frontier`, `hearth`,
+`hills`, `horses`, `icefishing`, `lavabank`, `obsidian`, `rail`, `reef`, `riverside`, `sailboat`,
+`scale`, `searchlight`, `sizes`, `solar`, `squad`, `tulips`, `tumbleweed`, `verge`. Wiring one is two
+lines; **setting its number is the work**, and it must be measured rather than guessed, a few at a
+time. MACHINE.md carries the list.

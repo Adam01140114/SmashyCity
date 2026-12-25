@@ -12,10 +12,18 @@
 // Half of every node process on the machine was dead work. Killing those 36 by PID took the load
 // from 24 to 13.6.
 //
-// The root cause is in MACHINE.md and it is one sentence: NOTHING IN THIS REPO TIMES OUT. cdp.mjs
-// times nothing out, suite.sh ran its checks under xargs with no limit, and `timeout` does not
-// exist on this Mac (nor gtimeout), so a check waiting on a reply that never comes burns a core
-// until a human happens to look.
+// THE ROOT CAUSE IS NOT ONE SENTENCE, and this header used to say it was. "cdp.mjs times nothing
+// out" cannot explain any of the four named above: only perf.mjs drives a browser. acoustics,
+// discovery and midnight never import cdp.mjs. Measured on 2026-12-25, the duplicates are honest
+// work the harness backgrounds before it finishes (acoustics takes 4 minutes, so the agent that
+// started it never sees it end and starts it again), and the two long singletons - discovery at 23 h
+// with 1,133 minutes of CPU burnt, midnight at 22 h - were a TWO-second and a THREE-second check on
+// the tree of that night. Nothing within four orders of magnitude of contention explains those, and
+// the working tree that produced them is unrecoverable. MACHINE.md § "What the 36 actually were"
+// has the numbers and says plainly which part is still unexplained.
+//
+// What IS one sentence: `timeout` does not exist on this Mac (nor gtimeout), so nothing can be
+// wrapped from outside, and a check that waits burns a core until a human happens to look.
 //
 // SELECTION IS BY AGE AND ONLY BY AGE. Killing by name pattern has already been done here once and
 // it killed live agents' checks mid-run, producing a page of "FAILED with no assertion text"

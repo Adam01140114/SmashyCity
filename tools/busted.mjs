@@ -20,7 +20,7 @@
 //   the body class left as the death's               -> 'the page is dressed as "driving wasted" - an arrest
 //                                                       must not wear the death grade'
 import assert from 'node:assert/strict'
-import {open,serve,sleep} from './cdp.mjs'
+import {open,serve,sleep,noAnswer} from './cdp.mjs'
 
 const {srv,url}=await serve()
 const b=await open(url+'/index.html?seed=413&dev=1&nocloud=1&cb='+Date.now())
@@ -44,7 +44,13 @@ try{
   for(let i=0;i<600;i++){await new Promise(r=>requestAnimationFrame(r));peak=Math.max(peak,q.capture);if(q.out)break}
   clearInterval(hold)
   return {out:q.out,peak:+peak.toFixed(2),cops:cops.length}
- `)
+ `,
+ // ITS OWN BUDGET: this is the longest single evaluate in the repo - six hundred animation frames,
+ // measured at 10.2 s on this Mac at load 22 with three browsers on it. 300 s is the same six hundred
+ // frames at two frames a second, so the guard cannot fire on an honest arrest even on a machine far
+ // worse than any yet measured here. cdp.mjs's ceiling covers a round trip, not a wait the caller
+ // deliberately asked the page for.
+ {timeoutMs:300000})
  assert.equal(taken.out,'Busted','two cruisers beside a stopped car never made an arrest (the bar peaked at '
   +taken.peak+') - the rest of this check has nothing to look at')
  await sleep(400)
@@ -115,4 +121,17 @@ try{
   +'the world held still, and the camera closing from '+near.first+' m to '+near.then+' m · a death is still a '
   +'death: WASTED in red, the world running on, the camera drawing back from '+far.first+' m to '+far.then+' m')
  await done(0)
-}catch(e){console.error(e.message||e);await done(1)}
+}catch(e){
+ // A NON-ANSWER IS NOT A FAILURE (AGENTS.md: never let a watchdog report a failure). If chrome never
+ // replied, this check asserted NOTHING about the arrest screen, and printing it like a failed
+ // assertion sends the next agent hunting a bug that no evidence points at. Every call in this file
+ // goes through cdp.mjs's guard now, so that case arrives here as a CdpTimeout or a CdpGone rather
+ // than as a process that never returns - which is what it used to be.
+ if(noAnswer(e)){
+  console.error('COULD NOT RUN - NOTHING WAS ASSERTED. '+e.message
+   +' This is the machine or a wedged renderer, not the game: check `uptime` and '
+   +'`ps -eo pid,ppid,args | grep sc-cdp` for browsers whose script is gone.')
+  await done(3)
+ }
+ console.error(e.message||e);await done(1)
+}

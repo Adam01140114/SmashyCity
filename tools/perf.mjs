@@ -75,7 +75,7 @@
 // scenario run a second time, unchanged, in the same browser. The gap between `cruise` and `noise`
 // is this harness's own repeatability, and it is the number that tells you how large a real change
 // has to be before this tool could see it. Read that one first.
-import {open,sleep} from './cdp.mjs'
+import {open,sleep,until,noAnswer} from './cdp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -463,9 +463,15 @@ async function runRepeat(n,order){
  const rep={repeat:n,order,machineBefore:before,scenarios:{},errors:[]}
  try{
   // the page is up; wait for the game to be startable the way look.mjs learned to
-  let ready=false
-  for(let i=0;i<320;i++){if(await b.eval('!!window.SC').catch(()=>false)){ready=true;break};await sleep(250)}
+  // Clock-bounded, each probe on cdp.mjs's short budget. 320 tries of a call that could wait for
+  // ever was not an 80-second poll, and THIS tool reports timings: a hang that reads as a slow
+  // machine is the single most misleading thing it could produce.
+  const readyR=await until(()=>b.probe('!!window.SC'),{ms:80000,what:'window.SC'})
+  const ready=readyR.ok
   if(!ready){
+   // A THIRD CAUSE, and it is neither of the two below: chrome never answered at all. That asserts
+   // nothing about the machine OR the build, so it must not be reported as either of them.
+   if(readyR.why==='no answer')throw new Error(readyR.explain())
    // TWO VERY DIFFERENT CAUSES WEAR THIS ONE SYMPTOM, and telling them apart is most of the value of
    // this message. Either the machine is too busy to finish loading the page (fifteen other agents,
    // several of them driving browsers) - or somebody has just broken `city/`, and a module that
@@ -491,11 +497,10 @@ async function runRepeat(n,order){
     const el=document.getElementById('crewGo')||[...document.querySelectorAll('button')]
      .find(x=>x.textContent.trim().toLowerCase()==='play')
     if(el)el.click();return !!el`)
-   let ran=false
-   for(let i=0;i<60;i++){await sleep(250)
-    if(await b.eval('!!(window.__dev&&__dev.g&&__dev.g.t>0.2)').catch(()=>false)){ran=true;break}}
-   if(!ran)throw new Error('the game never started: __dev.g.t stayed at 0. A paused game measures '
-    +'beautifully and tells you nothing')
+   const ranR=await until(()=>b.probe('!!(window.__dev&&__dev.g&&__dev.g.t>0.2)'),
+    {ms:15000,what:'the game clock (__dev.g.t)'})
+   if(!ranR.ok)throw new Error(ranR.explain()+(ranR.why==='said no'
+    ? ' A paused game measures beautifully and tells you nothing.':''))
    // the behind-the-car view, noon, so every repeat draws the same kind of picture
    await b.eval(`__dev.prefs.view=4;__dev.clock('noon');return 1`)
    await sleep(800)
@@ -561,7 +566,11 @@ async function scenario(b,name,s){
  //
  // So: stand still at the arrival point, settle, and read the geometry there. THIS is the sample a
  // later run should be compared against first, and it is the only one that can repeat exactly.
- const still=await b.eval(FRAME_PROBE(1500))
+ // ITS OWN BUDGET, because this call deliberately asks the PAGE to wait. cdp.mjs's measured ceiling
+ // covers a round trip, not a sampling window the caller chose: a probe is the time it was asked for
+ // plus the standard slack, so --seconds can be raised without the guard turning honest work into a
+ // timeout. That mistake has already killed two honest checks in this repo (MACHINE.md).
+ const still=await b.eval(FRAME_PROBE(1500),{timeoutMs:1500+120000})
 
  // ---- THEN THE MOVING SAMPLE ----------------------------------------------------------------
  // Throttle held, so physics, traffic, the police AI and chunk streaming are all doing their work
@@ -587,7 +596,7 @@ async function scenario(b,name,s){
  if(s.speed)await b.eval(`const p=window.__dev.g.p;p.v=Math.max(p.v,${s.speed});return Math.round(p.v)`)
  await sleep(400)
  const cpu=await b.eval(CPU_PROBE)           // what the machine was giving us AT THIS MOMENT
- const moving=await b.eval(FRAME_PROBE(Math.round(SECONDS*1000)))
+ const moving=await b.eval(FRAME_PROBE(Math.round(SECONDS*1000)),{timeoutMs:Math.round(SECONDS*1000)+120000})
  await b.eval(`for(const t of ['keyup'])window.dispatchEvent(new KeyboardEvent(t,{code:'KeyW',key:'w',bubbles:true}))
   const p=window.__dev.g.p;p.v=0;p.vx=0;p.vy=0;return 1`)
 

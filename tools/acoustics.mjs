@@ -6,6 +6,16 @@
 import assert from 'node:assert/strict'
 import {car,garage,autos} from '../city/physics.js'
 import {engine,passing,scene} from '../city/acoustics.js'
+// A BUDGET OF ITS OWN (tools/deadline.mjs). 242.2 s measured on 2026-12-25 at load 5-6, nearly all of
+// it in the 86,733-chunk sweep at the end. SIX copies of this check were found alive at once on
+// 2026-12-24, aged five to twenty-three hours, each holding about a gigabyte - six gigabytes of the
+// 13.6 GB that took this Mac to load 42. Four minutes of honest work does not become five hours by
+// itself; but six copies of four minutes, started one after another because none of them had been
+// seen to finish, will fill a machine until none of them can. A setTimeout cannot stop the sweep (the
+// event loop never turns inside it), so budget() runs this check on a worker thread and keeps the
+// clock on the empty main thread; clock.at() only tells that thread how far it has got.
+import {budget} from './deadline.mjs'
+const clock=await budget('acoustics',1000,'the 86,733-chunk sweep for a region with no air sound')
 for(const id of garage){
  const v=engine(autos[id],id)
  assert(v.tone>0&&v.bands.every(x=>x>0))
@@ -57,8 +67,10 @@ console.log('Garage voices, passing pitch, pan, cover and district transitions p
  assert(/air\[zone\]\|\|country\(zone\)/.test(live),'the country fallback is not wired in, or the table no longer wins')
 
  const seen=new Map()
- for(const seed of [7,1,413])for(let i=-34;i<=34;i++)for(let j=-18;j<=400;j++){
-  const b=generate(seed,i,j);seen.set(b.zone,(seen.get(b.zone)||0)+1)}
+ for(const seed of [7,1,413])for(let i=-34;i<=34;i++){
+  clock.at('seed '+seed+', column '+i+' of -34..34')
+  for(let j=-18;j<=400;j++){
+   const b=generate(seed,i,j);seen.set(b.zone,(seen.get(b.zone)||0)+1)}}
  let chunks=0,silent=[]
  for(const [z,n] of seen){
   chunks+=n

@@ -7,6 +7,14 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {generate} from '../city/world.js'
 import {life,line} from '../city/frontier.js'
+// A BUDGET OF ITS OWN (tools/deadline.mjs). 450.9 s measured on 2026-12-25 at load 5-6, which matches
+// the 7 min 08 s in MACHINE.md: this check is HONESTLY slow, and sampled through node's inspector it
+// was progressing the whole way, never pinned. The budget is here so that if it ever stops
+// progressing it says so instead of burning a core until somebody looks. A setTimeout cannot stop
+// these sweeps (the event loop never turns inside them), so budget() runs this check on a worker
+// thread and keeps the clock on the empty main thread; clock.at() only reports how far it has got.
+import {budget} from './deadline.mjs'
+const clock=await budget('kestrel',1800,'three seeds of canyon chunks, then three neighbouring districts')
 
 // Kestrel Canyon: 144 chunks of red rock and stone arches named after a bird of prey, with nothing alive
 // in it. The census that found it counted every registered drawing layer (tools/drawn.mjs) and not just
@@ -29,7 +37,9 @@ const draw=(b,t,sd=413)=>{
 }
 let canyon=0,checked=0,roadside=0
 for(const sd of [413,9001,7]){
- for(let i=-30;i<=30;i++)for(let j=0;j<=430;j++){
+ for(let i=-30;i<=30;i++){
+  clock.at('seed '+sd+', column '+i+' of -30..30, '+checked+' chunks checked so far')
+  for(let j=0;j<=430;j++){
   const b=generate(sd,i,j)
   if(b.zone!=='Kestrel Canyon')continue
   canyon++
@@ -73,6 +83,7 @@ for(const sd of [413,9001,7]){
   const far=draw(b,7.3+34,sd).filter(k=>k.c===BODY)
   const moved=Math.max(...birds.map((k,n)=>Math.hypot(k.x-far[n].x,k.y-far[n].y)))
   assert(moved>2,'a kestrel sat in the same spot for 34 s, which is a kite not a bird')
+  }
  }
 }
 assert(canyon>300,'the scan found only '+canyon+' canyon chunks, so this rule is untested')
@@ -81,9 +92,12 @@ assert(roadside>30,'only '+roadside+' canyon chunks have the road in them, so th
 // And it must stay OUT of the neighbouring districts, which have their own thing going on.
 for(const z of ['Giant Fern Park','Juniper Ranch','Whale Sound']){
  let seen=0
- for(let i=-30;i<=30&&seen<1;i++)for(let j=0;j<=430;j++){
+ for(let i=-30;i<=30&&seen<1;i++){
+  clock.at('checking that '+z+' has no kestrels, column '+i)
+  for(let j=0;j<=430;j++){
   const b=generate(413,i,j); if(b.zone!==z)continue
   if(draw(b,7.3).some(k=>k.c===BODY)){seen++;break}
+  }
  }
  assert.equal(seen,0,'kestrels drawn in '+z+', which is not the canyon')
 }

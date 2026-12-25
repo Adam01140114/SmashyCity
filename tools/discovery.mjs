@@ -5,7 +5,15 @@ globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometr
  Color:class{convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
 const {Getaway}=await import('../city/game.js')
 import {hideouts} from '../city/world.js'
+// A BUDGET OF ITS OWN (tools/deadline.mjs). 17.4 s measured on 2026-12-25 at load 5-6; a copy of this
+// check was once found alive at 23 HOURS with 1133 minutes of CPU burnt, which no amount of
+// contention explains. A setTimeout cannot stop a sweep like the 250-seed one below - the event loop
+// never turns inside it - so budget() runs this check on a worker thread and keeps the clock on the
+// empty main thread; clock.at() only tells that thread how far it has got.
+import {budget} from './deadline.mjs'
+const clock=await budget('discovery',300,'250 seeds of hideouts, ramps and gates')
 for(const seed of [413,41,1])for(const n of [3,4]){
+clock.at('the jump trial: seed '+seed+', secret'+n)
 const g=new Getaway(()=>{},{mode:'Cruise',seed,density:0})
 const {i,j}=hideouts(seed).find(s=>s.n===n)
 g.world.stream(i*48,j*48)
@@ -34,6 +42,7 @@ import {generate} from '../city/world.js'
 import {secrets,explore,flight,launch} from '../city/discovery.js'
 import {garage} from '../city/physics.js'
 for(let seed=1;seed<=250;seed++){
+ clock.at('seed '+seed+' of 250, checking hideouts and gates')
  const list=hideouts(seed)
  assert.equal(new Set(list.map(s=>s.n)).size,5)
  for(const {n,i,j} of list){
@@ -60,6 +69,7 @@ for(let seed=1;seed<=250;seed++){
 }
 const g=new Getaway(()=>{},{mode:'Cruise',seed:413}),a=g.p
 for(const {n,i,j} of hideouts(413)){
+ clock.at('scoring secret'+n+' on seed 413')
  g.world.stream(i*48,j*48)
  const b=g.world.chunks.get(i+','+j),before=g.coins
  Object.assign(a,{x:b.secret.x,y:b.secret.y,v:10})

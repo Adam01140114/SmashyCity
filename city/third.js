@@ -54,10 +54,36 @@ import {followCar,suspension} from './feel.js'
 import {reflection,coat,common,roadLight,lighting,sunDiffuse,sunlit} from './finish.js'
 import {cockpit} from './cockpit.js'
 import {eyeBack} from './eyeline.js'
-import {stuntFrame,cineEye} from './stuntcam.js'
+import {stuntFrame,cineEye,stuntBack,stuntOrtho,stuntOrthoOn,stuntBlend} from './stuntcam.js'
 const T=window.THREE,T3=T,TAU=Math.PI*2
 export const PMIN=-1.1,PMAX=.85,LOOK=.0022
 const lin=new Map,DEBUG_T=new URLSearchParams(location.search).get('terrain')==='debug'
+// HOW MUCH FURTHER THAN R A VIEW ASKS FOR A CHUNK, and the one formula both of sync()'s tests use.
+// An expressway or mountain-pass deck is wanted further out than ordinary ground - you see the road
+// running away ahead of you - and so is anything dead ahead of a camera with a heading of its own (the
+// chase and on-foot views pass the body itself as their focus; the flat driving view passes a camera
+// centre with no heading, so its front term is zero there).
+//
+// IT IS ONE FUNCTION BECAUSE IT USED TO BE TWO NUMBERS. sync() wanted a pass chunk out to R+65 while
+// the drop loop under it kept chunks only to max(R,viewReach)+45 - 215 m against 195 - so every pass
+// deck in that 20 m band was built and thrown away once a frame, for ever.
+//
+// WHY ONLY IN SPLIT SCREEN, which is not where you would first look. `want` is per view and the drop
+// loop only ever considers chunks the view BEING DRAWN does not want. With one view, everything that
+// has been built is in that view's want, so the drop loop never looks at any of it and the mismatch
+// is unreachable - one player parked at (-360,1080) builds chunk -5,19 once and keeps it, with the
+// same two radii. Put a second player 815 m away and view 1's want excludes what view 0 just built,
+// so the drop loop does look at it, and the keep test is the only thing between it and the bin.
+// Measured on seed 413: chunks -5,19 / 1,13 / -5,25 built 323, 323 and 317 times in six seconds -
+// 1.9 s of CPU out of 6, for three chunks nobody had moved. Four players standing TOGETHER do not
+// show it either, because every view wants the same chunks.
+//
+// Ordinary chunks were safe in the flat driving view, whose focus is a camera centre with no heading
+// and so wants only to R; the chase and on-foot views pass the body itself, so the front term takes
+// their want radius to R+72 and exposes anything dead ahead. The keep test covers both now.
+// tools/splitcost.mjs holds it shut.
+const overR=(b,dx,dy,heading,d)=>(b.pass!=null?65:0)
+ +(heading==null?0:72*Math.max(0,dx*Math.sin(heading)+dy*Math.cos(heading))/Math.max(1,d))
 function col(hex){let c=lin.get(hex);if(!c){const k=new T.Color();k.setStyle(hex.length>7?hex.slice(0,7):hex);k.convertSRGBToLinear();c=[k.r,k.g,k.b];lin.set(hex,c)}return c}
 const shadeOf=(c,k)=>[c[0]*k,c[1]*k,c[2]*k]
 // ---------------------------------------------------------------- Model's calls, into triangles
@@ -154,12 +180,25 @@ export class Third{
   this.canvas=document.createElement('canvas');this.canvas.id='road3d';(host.querySelector('#road')||host).after(this.canvas)
   // (and over it, for the driving view: the 2D view's screen effects - falling snow, the red flash of a hit)
   this.over=document.createElement('canvas');this.over.id='over3d';this.canvas.after(this.over);this.overC=this.over.getContext('2d')
-  // (the light and the weather - sky.js: a colour multiplied over the view (the time of day, rain), a veil over that
-  //  (fog, lightning), and the lights at night drawn on top, adding light: atmos, lights)
+  // (the light and the weather - sky.js: a colour multiplied over the view (the time of day, rain), the lights at
+  //  night over that, adding light, and the veil of fog or lightning over the lot: atmos, lights)
   const layer=(tag,id)=>{const el=document.createElement(tag);el.id=id;el.className='sky3d';return el}
   this.gradeEl=layer('div','grade3d');this.veilEl=layer('div','veil3d');this.glow=layer('canvas','glow3d');this.glowC=this.glow.getContext('2d')
   this.gradeEl.hidden=this.veilEl.hidden=this.glow.hidden=true
-  this.canvas.after(this.gradeEl,this.veilEl,this.glow)
+  // THE VEIL GOES OVER THE GLOWS, and the order of these three arguments is the whole of it: a later
+  // sibling with no z-index paints on top of an earlier one. This read `(gradeEl, veilEl, glow)` and
+  // so put the lights ABOVE the wash that puts fog over the picture - the veil washed the city and
+  // could not touch the lamps standing in it. That is the third and last fault in Robert's "when its
+  // foggy the headlights just start to appear through solid objects", after the missing fog fade and
+  // the short blocker list (city/occlude.js). Everything else in the view is behind the veil, so a
+  // light has to be behind it too.
+  //
+  // It costs the DAYTIME case most and the night almost nothing, which is the case that was wrong:
+  // `#glow3d` is `mix-blend-mode:screen`, and a screen layer has little headroom left over a
+  // near-white fog bank and plenty over a dark street. In CLEAR weather it costs exactly nothing,
+  // because `atmos()` leaves the veil transparent when there is no fog. Measured in tools/lightwall.mjs
+  // from the compositing arithmetic, and in the game with tools/abshot.mjs --lift.
+  this.canvas.after(this.gradeEl,this.glow,this.veilEl)
   this.gl=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true});this.gl.outputEncoding=T.sRGBEncoding
   this.gl.setClearColor(0,0);this.gl.autoClear=false
   this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,FOG_NEAR,FOG_FAR)
@@ -1225,7 +1264,7 @@ void main(){
   for(const b of g.world.chunks.values()){
    const dx=b.x+24-f.x,dy=b.y+24-f.y,d=Math.hypot(dx,dy)
    const front=f.a==null?0:Math.max(0,dx*Math.sin(f.a)+dy*Math.cos(f.a))
-   if(d>R+(b.pass!=null?65:0)+72*front/Math.max(1,d))continue
+   if(d>R+overR(b,dx,dy,f.a,d))continue
    want.add(b.id)
    const e=this.chunks.get(b.id)
    if(e&&e.ver===this.ver(b)){
@@ -1242,17 +1281,31 @@ void main(){
    pending.push({b,d,priority:d-front*.48-(b.pass!=null&&b.i===0&&b.j===13?78:0)})
   }
   pending.sort((a,b)=>a.priority-b.priority)
+  // THIS BUDGET IS PER VIEW, AND THAT WAS MEASURED RATHER THAN ASSUMED. Making it one budget per
+  // FRAME, shared between the split-screen views with the first claim rotating so none can be
+  // starved, was built and measured and NOT shipped: capping work per frame defers it rather than
+  // removing it, so all it can buy is a lower peak, and once the build-and-drop churn above was out of
+  // the way the peak was no longer what was wrong. At four players driving at 60 m/s it moved
+  // `city.quality` not at all (0.6 either way) and p50 inside the noise, while the world finished
+  // building 47 m closer at the tenth percentile (152 m to 105 m) in the flat driving view, and in a
+  // view that actually sees that far - on foot, R=190, fog plane at 165 - from ~184 m, just out of
+  // sight, to ~102 m, well inside it. Chunks reaching this 84 m close zone still unbuilt roughly
+  // tripled. The whole table is in PERFORMANCE.md, "Split screen, measured properly". Do not re-make
+  // that trade without re-measuring it: the figure it was first proposed against was nine tenths
+  // somebody else's bug.
   const buildStart=performance.now()
   for(const {b,d} of pending){
    if(d>84&&built&&(built>=3||performance.now()-buildStart>2.5))continue
    this.chunk(b);built++
   }
-  // Keep the other split-screen player's meshes and a margin behind turns.
+  // Keep the other split-screen player's meshes and a margin behind turns - and keep ANYTHING a view
+  // is still asking for: the same overR() the want test above uses, plus 45 m of hysteresis.
   for(const [id,e] of this.chunks)if(!want.has(id)){
    const b=g.world.chunks.get(id)
    if(b&&g.players.some(q=>{
-    const a=q.car||q.walker
-    return a&&Math.hypot(a.x-b.x-24,a.y-b.y-24)<Math.max(R,g.viewReach||0)+45
+    const a=q.car||q.walker;if(!a)return false
+    const dx=b.x+24-a.x,dy=b.y+24-a.y,d=Math.hypot(dx,dy)
+    return d<Math.max(R,g.viewReach||0)+45+overR(b,dx,dy,a.a,d)
    }))continue
    this.dropChunk(e)
    this.chunks.delete(id)
@@ -1550,8 +1603,52 @@ void main(){
  // hills, bridges, tunnels and stacked roads can be drawn right.
  drive(g,view,cam2,t){
   const i=view.i||0,x0=view.x0||0,y0=view.y0||0;(this.rects||(this.rects=[]))[i]={x0,y0,w:view.w,h:view.h}
-  const cam=(this.ortho||(this.ortho=[]))[i]||(this.ortho[i]=new T.OrthographicCamera(-1,1,1,-1,1,1200)),s=cam2.s
-  const el=Math.asin(Math.min(.99,cam2.k||.666)),P=new T.Vector3(cam2.x,0,-cam2.y)
+  const cam=(this.ortho||(this.ortho=[]))[i]||(this.ortho[i]=new T.OrthographicCamera(-1,1,1,-1,1,1200))
+  // THE STUNT CINEMATIC, FOR A CAMERA WITH NO LENS (city/stuntcam.js stuntOrtho, which has the whole
+  // argument). chase() gets a dolly, a drop, an orbit and a long lens; an orthographic camera can use
+  // none of those - so this view's share of the same shot is the two things it DOES have: the frustum
+  // opens (STUNT.O_WIDE, about a sixth), and the picture leads along the way the car is going so the
+  // car sits back in frame and you look at the ground it is coming down on. Same state machine, same
+  // stuntBack() - a second presentation of g.stunt, not a second g.stunt.
+  //
+  // PER VIEW, like far()'s meshes and this.ortho above it, and for the same reason: one slot shared by
+  // two callers is the fault AUDIT.md records at 58 ms of a 77 ms frame, which every check in the
+  // repository missed because all of them had one player. Here it would be one player's jump moving
+  // everybody's camera - stuntOrthoOn() asks about THIS view's own car, and the blend, the clock and
+  // the frame that caps the drift are all this view's own.
+  const DS=(this.driveS||(this.driveS=[]))[i]||(this.driveS[i]={t,e:0})
+  const dSt=Math.min(.1,Math.max(0,t-DS.t));DS.t=t
+  const cineCar=view.q&&view.q.car
+  DS.e=stuntBlend(DS.e,stuntOrthoOn(g,cineCar,view.reduce),dSt,stuntBack(g))
+  // (it is handed this view's PIXELS and scale rather than a frame size worked out here: which half of
+  //  the view caps the drift is a decision, and a decision taken in a render method is one no check can
+  //  ask a question of. It lives in stuntOrtho().)
+  const CINE=stuntOrtho(DS.e,cineCar&&cineCar.vx,cineCar&&cineCar.vy,view.w,view.h,cam2.s)
+  const s=cam2.s*CINE.zoom
+  // THE WIDTH, HANDED OVER WITHOUT COMPOUNDING. cam2.s itself is smoothed from its own last value, so
+  // writing the zoom into it would multiply again every frame - which is why the drift above goes back
+  // into ox/oy and the width does not. But city/main.js aimAt() and g.inView still map screen to world
+  // through cam2.s, so for the second or so a shot is on they were working off a frame up to 18%
+  // narrower than the one actually drawn: the mouse aimed slightly wrong and inView answered about the
+  // wrong rectangle. Recording the factor in a field of its own carries it across with no feedback
+  // path, because nothing reads cine back into the camera. Written EVERY frame, including the 1, so it
+  // can never be left stale from an earlier flight.
+  cam2.cine=CINE.zoom
+  // THE DRIFT MOVES THE WINDOW, NOT THE EYE. ox/oy are where the followed point lands on the canvas, so
+  // shifting them by the drift's own screen offset slides the picture by exactly the same amount as
+  // moving the camera's world centre would - and leaves P, eyeBack() and the chunk streaming centred on
+  // the point scene.js chose. That is not tidiness: city/eyeline.js SOLVES how far back the eye must sit
+  // for the ground under it, and an eye placed for one point while the clearance was worked out for
+  // another, 13 m away on a hillside, is the fault tools/camclear.mjs exists to catch.
+  const kk=Math.min(.99,cam2.k||.666)
+  const ox=cam2.ox-(U*CINE.dx+V*CINE.dy)*s,oy=cam2.oy-(V*CINE.dx-U*CINE.dy)*kk*s
+  // ...and the mouse aims through cam2.ox/oy (city/main.js aimAt), so while the shot is on, the drift
+  // is written back there: the player aims at the picture in front of them. Safe to write because
+  // scene.js builds both from scratch every frame (vx+w*.5+shake), smoothing neither, so nothing feeds
+  // back into itself. The WIDTH cannot be handed over the same way - cam.s IS smoothed from its own
+  // last value, so writing to it would compound - which is noted in AUDIT.md with what it costs.
+  if(CINE.e){cam2.ox=ox;cam2.oy=oy}
+  const el=Math.asin(kk),P=new T.Vector3(cam2.x,0,-cam2.y)
   // HOW FAR BACK ALONG ITS OWN LINE OF SIGHT THE EYE SITS. This was a fixed 400 m, which put it
   // 400*sin(el) above SEA LEVEL - 266 m in Chase, 240 in Close, 372 in Overhead - and the world has
   // summits at 250 m (seed 413, Twin Forks). Drive up one of those in Close or Chase and the eye is
@@ -1564,7 +1661,9 @@ void main(){
   const back=eyeBack(this,cam2.x,cam2.y,el)
   cam.position.set(P.x+V*Math.cos(el)*back,Math.sin(el)*back,P.z+U*Math.cos(el)*back);cam.up.set(0,1,0);cam.lookAt(P)
   cam.far=Math.max(1200,back+600)
-  cam.left=-(cam2.ox-x0)/s;cam.right=(x0+view.w-cam2.ox)/s;cam.top=(cam2.oy-y0)/s;cam.bottom=-(y0+view.h-cam2.oy)/s;cam.updateProjectionMatrix()
+  // (ox/oy and s are the cinematic's, and with no cinematic running they are cam2's own three numbers
+  //  and this is exactly the line it always was - CINE is the identity, zoom 1 and no drift at all)
+  cam.left=-(ox-x0)/s;cam.right=(x0+view.w-ox)/s;cam.top=(oy-y0)/s;cam.bottom=-(y0+view.h-oy)/s;cam.updateProjectionMatrix()
   // how far out the view sees on the ground (its corners - the up-down of the screen is the ground squashed by
   // sin(el)), plus a chunk: the chunks to have built - and loaded (g.viewReach: game.js streams that far)
   const reach=Math.hypot(Math.max(-cam.left,cam.right),Math.max(cam.top,-cam.bottom)/Math.sin(el))+CHUNK*.6
@@ -1654,7 +1753,10 @@ void main(){
   // co-op never arms one anyway).
   const cineOn=!!(g.stunt&&g.stunt.car===a&&!view.reduce&&carView)
   if(cineOn){S.cineK=g.stunt.game;S.cineSide=g.stunt.side}
-  S.cine=(S.cine||0)+((cineOn?1:0)-(S.cine||0))*Math.min(1,dt*(cineOn?6:3.4))
+  // ...and how fast it comes BACK is stuntBack()'s to say, not a number here: a landing closes the
+  // shot in about four tenths of a second, under the shake, while every other ending eases the car
+  // back over a second and a half. Before that the shot simply expired, whatever had happened.
+  S.cine=(S.cine||0)+((cineOn?1:0)-(S.cine||0))*Math.min(1,dt*(cineOn?6:stuntBack(g)))
   if(S.cine<.003)S.cine=0
   const CINE=stuntFrame(S.cine,S.cineK||0,S.cineSide||1,(a.z||0)-(a.floor||0))
   up+=CINE.up

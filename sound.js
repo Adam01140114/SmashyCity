@@ -8,6 +8,21 @@ export class AudioRig{
     let limit=ac.createDynamicsCompressor();
     limit.threshold.value=-14;limit.knee.value=17;limit.ratio.value=5;
     master.connect(limit).connect(ac.destination);
+    // THE WORLD BUS, and the stunt cinematic's duck on it (city/stuntcam.js stuntMix, applied by
+    // duck() below). EVERYTHING the world makes goes through this gain and this filter - the weather,
+    // the tyres, the passing traffic, the radio, the city, the surf, the echo, and every one-shot out
+    // of fx() and main.js note(). The ENGINE does not: this.motor goes straight to master, because
+    // you are still in the car and the car is the one thing that should stay with you.
+    //
+    // `master` sits ABOVE both of them, which is the whole safety argument for the mute button: a
+    // duck can only ever scale what master then scales, and volume(false) still takes the lot to
+    // silence whatever the duck is doing.
+    const bus=this.bus=ac.createGain();bus.gain.value=1;
+    const veil=this.veil=ac.createBiquadFilter();
+    // Q .6 rather than the default 1: a resonant peak at the corner would make the duck sing as it
+    // closed, and this is meant to be a hand over the world rather than a sweep effect.
+    veil.type='lowpass';veil.Q.value=.6;veil.frequency.value=19000;
+    bus.connect(veil).connect(master);
     const noise=this.noise=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),channel=noise.getChannelData(0);
     for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1;
     this.motor=ac.createGain();this.motor.gain.value=.18;
@@ -22,17 +37,17 @@ export class AudioRig{
     const road=(filter,hz,q)=>{
       let src=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain();
       src.buffer=noise;src.loop=true;f.type=filter;f.frequency.value=hz;f.Q.value=q;v.gain.value=0;
-      src.connect(f).connect(v).connect(master);src.start(0,Math.random()*2);return {src,f,v}
+      src.connect(f).connect(v).connect(bus);src.start(0,Math.random()*2);return {src,f,v}
     };
     // (an echo for tunnels - Smashy City's Breakwater Run: the engine and the tyres coming back off the walls)
     this.echo=ac.createDelay(.5);this.echo.delayTime.value=.085;this.fb=ac.createGain();this.fb.gain.value=.38;this.wet=ac.createGain();this.wet.gain.value=0
-    this.lp.connect(this.echo);this.echo.connect(this.fb).connect(this.echo);this.echo.connect(this.wet).connect(master)
+    this.lp.connect(this.echo);this.echo.connect(this.fb).connect(this.echo);this.echo.connect(this.wet).connect(bus)
     this.air=road('bandpass',600,1)
     // Two persistent voices, one on each side. No new sound nodes per frame.
     this.neighbours=[-1,1].map(side=>{
       const osc=ac.createOscillator(),gain=ac.createGain(),pan=ac.createStereoPanner()
       osc.type='triangle';gain.gain.value=0;pan.pan.value=side
-      osc.connect(gain).connect(pan).connect(master);pan.connect(this.echo);osc.start()
+      osc.connect(gain).connect(pan).connect(bus);pan.connect(this.echo);osc.start()
       return {osc,gain,pan}
     })
     this.wind=road('lowpass',980,.66);
@@ -49,7 +64,61 @@ export class AudioRig{
   }
   volume(active){
     this.live=active;
-    if(this.ctx)this.master.gain.setTargetAtTime(active?.74:0,this.ctx.currentTime,.043)
+    if(!this.ctx)return;
+    this.master.gain.setTargetAtTime(active?.74:0,this.ctx.currentTime,.043)
+    // THE STUNT DUCK NEVER SURVIVES THE SOUND GOING OFF. It is not a sound of its own, and update()
+    // is not called while the game is muted or paused - so a cinematic that was running when the
+    // menu opened would leave duck() holding a stale "it was ducked" and fire the landing punch the
+    // moment you came back. Put flat here, which is also the state anything that forgets to release
+    // falls back to.
+    if(!active&&this.bus){
+      const t=this.ctx.currentTime
+      this.duckK=0;this.popUntil=0
+      this.bus.gain.cancelScheduledValues(t);this.bus.gain.setValueAtTime(1,t)
+      this.veil.frequency.cancelScheduledValues(t);this.veil.frequency.setValueAtTime(19000,t)
+    }
+  }
+  // THE STUNT CINEMATIC'S DUCK. `d` is city/stuntcam.js stuntMix(): {k, gain, hz, top, hold}, handed
+  // in fresh every frame by city/main.js mix(). The world bus comes down and the lowpass closes over
+  // it while the cinematic runs; on the landing both open again and the gain goes THROUGH normal on
+  // the way, which is the part that reads as the game doing something for you rather than the game
+  // having gone quiet. The engine is not on this bus, and `master` is above it, so the mute button
+  // still wins over everything here.
+  //
+  // WHY THE TARGET IS WRITTEN EVERY FRAME RATHER THAN ON AN EVENT. A stuck duck is the audio twin of
+  // stuck slow motion, which is the worst outcome this whole feature has. The depth is a pure
+  // function of whether a cinematic is running, so NOT ducked is what the game says on every frame
+  // that nothing is happening: a release that gets lost costs one frame instead of becoming a state,
+  // and every exit stuntTick() has - the landing, a crash, the water, a wreck, the run ending, both
+  // ceilings - releases the mix without knowing the mix exists.
+  //
+  // The punch is the one scheduled thing in here, and its LAST event is an absolute ramp to 1 at a
+  // known time, so even a punch that nothing ever follows up ends at normal by itself.
+  duck(d){
+    if(!this.ctx||!this.bus)return
+    const t=this.ctx.currentTime,k=Math.max(0,Math.min(1,+d?.k||0)),was=this.duckK||0
+    const gain=this.bus.gain,hz=this.veil.frequency
+    this.duckK=k
+    if(was>.5&&k<=.5){
+      // it just ended. `top` is 1 for every ending but a landing, so a crash releases straight to
+      // normal and nothing congratulates you for being in the sea.
+      const top=Math.max(1,+d?.top||1),hold=Math.max(.05,+d?.hold||.3)
+      gain.cancelScheduledValues(t)
+      gain.setTargetAtTime(top,t,.018)
+      gain.setValueAtTime(top,t+hold*.45)
+      gain.linearRampToValueAtTime(1,t+hold)
+      this.popUntil=t+hold
+      hz.cancelScheduledValues(t);hz.setTargetAtTime(Math.max(60,+d?.hz||19000),t,.028)
+      return
+    }
+    if(t<(this.popUntil||0))return      // let a punch finish - it ends at 1 on its own
+    // THE RESTING TARGET, written every frame. Only the FIRST frame of a duck gets the quick
+    // constant; every frame after it re-targets with the slower one, so what actually shapes the
+    // attack is .08 - about -8 dB by 0.15 s and the floor by half a second, measured on the page.
+    // That is a duck arriving with the launch rather than a cut, which is what was wanted; the pair
+    // is kept rather than collapsed because a lift back up should not be as quick as a drop.
+    gain.setTargetAtTime(Math.max(0,+d?.gain??1),t,k>was?.042:.08)
+    hz.setTargetAtTime(Math.max(60,+d?.hz||19000),t,k>was?.05:.07)
   }
   update(g){
     if(!this.live||!this.ctx)return;
@@ -95,7 +164,7 @@ export class AudioRig{
   fx(kind,o){
     const ac=this.ctx;if(!ac||!this.live)return;
     const now=ac.currentTime,src=ac.createBufferSource(),filter=ac.createBiquadFilter(),v=ac.createGain(),pan=ac.createStereoPanner();
-    src.buffer=this.noise;src.connect(filter).connect(v).connect(pan).connect(this.master);
+    src.buffer=this.noise;src.connect(filter).connect(v).connect(pan).connect(this.bus);
     let len=.4,vol=.3;
     if(kind==='stone'){
       pan.pan.value=Math.random()*1.8-.9
@@ -117,7 +186,7 @@ export class AudioRig{
       amp.gain.setValueAtTime(.001,now)
       amp.gain.linearRampToValueAtTime(.05+.3*force,now+.007)
       amp.gain.exponentialRampToValueAtTime(.001,now+.21)
-      thud.connect(amp).connect(this.master);thud.start(now);thud.stop(now+.22)
+      thud.connect(amp).connect(this.bus);thud.start(now);thud.stop(now+.22)
       filter.type='lowpass';filter.frequency.setValueAtTime(o.side?1500:930,now);filter.frequency.exponentialRampToValueAtTime(100,now+.19);vol=.72+o.force*1.05;len=.41
     }else if(kind==='break'){
       filter.type='lowpass';filter.frequency.value=480;len=.14
@@ -130,7 +199,7 @@ export class AudioRig{
       amp.gain.setValueAtTime(.0001,now)
       amp.gain.linearRampToValueAtTime(o.up?.092:.064,now+.017)
       amp.gain.exponentialRampToValueAtTime(.0001,now+.156)
-      pulse.connect(amp).connect(this.master);amp.connect(this.echo)
+      pulse.connect(amp).connect(this.bus);amp.connect(this.echo)
       pulse.start(now);pulse.stop(now+.16)
       filter.type='lowpass';filter.frequency.setValueAtTime(o.up?460:240,now);filter.frequency.exponentialRampToValueAtTime(o.up?96:520,now+.11);vol=.33;len=.14
     }else return;

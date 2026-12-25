@@ -6,6 +6,18 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {calls,living,awake,carry,wild,hash,flying,KINDS} from '../city/wildlife.js'
+// A BUDGET OF ITS OWN (tools/deadline.mjs). 637.4 s measured on 2026-12-25 at load 5-6 - the slowest
+// check in this repo, and HONESTLY slow: sampled through node's own inspector it was progressing the
+// whole way, never pinned on one spot. Below are three sweeps of 54,510 chunks (2 seeds x 69
+// columns x 395 rows) and three of 19,521 (3 x 27 x 241) - about 222,000 chunks in all. A setTimeout
+// cannot stop any of them (the event loop never turns inside a synchronous sweep), so budget() runs
+// this check on a worker thread and keeps the clock on the empty main thread. The clock.at() call
+// appended to each innermost loop is not the guard - it is how the worker tells that thread where it
+// is, through shared memory, so a budget that fires names the exact chunk.
+// 2400 s is about four times the honest runtime; inside the suite SUITE_LIMIT (1200 s) still bites
+// first, which is unchanged behaviour and is reported as TIMED OUT either way.
+import {budget} from './deadline.mjs'
+const clock=await budget('wildlife',2400,'six sweeps of herds, flocks and caravans, ~222,000 chunks')
 
 const HOURS=[0,3,5,6,8,11,14,17,19,21,23]
 const WOODS='Pine forest', COAST='Bluewater Bay', DESERT='Dune sea', CITY='Downtown'
@@ -189,7 +201,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const barren=z=>VOLCS.includes(z)||DESERTS.includes(z)||CANDIES.includes(z)
  const herd=(b,n)=>b.rural&&!barren(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
  let total=0,wrong=0,snow=0,sawBarren=0
- for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){
+ for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){clock.at('the barren-country sweep: seed '+sd+', column '+i+', row '+j)
   const b=generate(sd,i,j)
   if(barren(b.zone))sawBarren++
   if(!herd(b,mix(sd,i,j)))continue
@@ -213,7 +225,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const SANDY=z=>DESERTS.includes(z)&&z!=='Western town'
  const caravan=(b,n)=>SANDY(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%5===2
  let camels=0,inTown=0,sawSand=0,zones=new Set()
- for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){
+ for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){clock.at('the caravan sweep: seed '+sd+', column '+i+', row '+j)
   const b=generate(sd,i,j)
   if(SANDY(b.zone))sawSand++
   if(!caravan(b,mix(sd,i,j)))continue
@@ -265,7 +277,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const SWEET=z=>CANDIES.includes(z)&&z!=='Chocolate river'
  const sweets=(b,n)=>SWEET(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%4===2
  let gum=0,sawSweet=0,gz=new Set()
- for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){
+ for(const sd of [7,2])for(let i=-34;i<=34;i++)for(let j=-34;j<=360;j++){clock.at('the gummy-herd sweep: seed '+sd+', column '+i+', row '+j)
   const b=generate(sd,i,j)
   if(SWEET(b.zone))sawSweet++
   if(!sweets(b,mix(sd,i,j)))continue
@@ -328,7 +340,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const cattle=(b,n)=>b.rural&&PASTURE(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
  const DEERHIDE=[0xb67643,0xd39a61,0x794829,0x603e31]
  let pasture=0,herds=0,heads=new Set(),sawZone=new Set()
- for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){clock.at('the deer/cow roadside sweep: seed '+sd+', column '+i+', row '+j)
   const b=generate(sd,i,j)
   if(!PASTURE(b.zone))continue
   pasture++;sawZone.add(b.zone)
@@ -380,7 +392,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const DEERHIDE=[0xb67643,0xd39a61,0x794829,0x603e31]
  const ANTLER=0x6b5a46
  let snow=0,files=0,zones=new Set()
- for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){clock.at('the brown-deer sweep: seed '+sd+', column '+i+', row '+j)
   const b=generate(sd,i,j)
   if(!SNOWY(b.zone))continue
   snow++
@@ -431,7 +443,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const flock=(b,n)=>b.rural&&MEADOW(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
  const DEERHIDE=[0xb67643,0xd39a61,0x794829,0x603e31]
  let meadow=0,flocks=0,zones=new Set(),spreads=[]
- for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){
+ for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){clock.at('the sheep sweep: seed '+sd+', column '+i+', row '+j)
   const b=generate(sd,i,j)
   if(!MEADOW(b.zone))continue
   meadow++

@@ -42,7 +42,7 @@
 //
 // It prints the path of the picture and anything the page logged or threw. A page error is a
 // failure: it exits non-zero, because a screenshot of a broken page is worse than no screenshot.
-import {open,sleep} from './cdp.mjs'
+import {open,sleep,until} from './cdp.mjs'
 
 const A=process.argv.slice(2)
 const arg=(k,d=null)=>{const i=A.indexOf('--'+k);return i<0?d:(A[i+1]&&!A[i+1].startsWith('--')?A[i+1]:true)}
@@ -85,14 +85,16 @@ try{
   // garage, and main.js assigns window.SC at the very END of its setup - so clicking the moment the
   // button exists is clicking too early, and under load this tool reported "the game never started",
   // which is a true statement about a false cause. Several agents lost hours to it. Poll for SC.
-  let ready=false
-  for(let i=0;i<120;i++){
-   if(await b.eval('!!window.SC').catch(()=>false)){ready=true;break}
-   await sleep(250)
-  }
-  if(!ready)throw new Error('window.SC never appeared after 30 s, so the page had not finished '
-   +'loading and there was nothing to start. On a busy machine give it longer, or serve the page '
-   +'from a quieter moment - but do not read this as the game refusing to run.')
+  // BOUNDED BY THE CLOCK, not by a count of tries (MACHINE.md), and each probe on cdp.mjs's short
+  // budget. The count version was not a 30-second poll at all: b.eval could wait for ever, so a
+  // wedged renderer left this loop asleep on ITERATION ONE and the tool reported "never started",
+  // which is a true statement about a false cause - the very thing the comment above warns of.
+  // until() also tells "the page said no" apart from "chrome never answered", which must never wear
+  // the same sentence.
+  const ready=await until(()=>b.probe('!!window.SC'),{ms:30000,what:'window.SC'})
+  if(!ready.ok)throw new Error(ready.explain()+(ready.why==='said no'
+   ? ' There was nothing to start. On a busy machine give it longer, or serve the page from a '
+     +'quieter moment - but do not read this as the game refusing to run.':''))
   const started=await b.eval(`
    if(window.SC&&typeof window.SC.crewGo==='function'){window.SC.crewGo();return true}
    const el=document.getElementById('crewGo')||[...document.querySelectorAll('button')]
@@ -102,13 +104,10 @@ try{
   if(!started)console.error('note: no Play button found - the page may already be running')
   // wait for the clock to actually move. A game that is paused photographs perfectly and tells you
   // nothing, and this is the failure that looks most like success.
-  let ran=false
-  for(let i=0;i<40;i++){
-   await sleep(250)
-   if(await b.eval('!!(window.__dev&&window.__dev.g&&window.__dev.g.t>0.2)').catch(()=>false)){ran=true;break}
-  }
-  if(!ran)throw new Error('the game never started: __dev.g.t stayed at 0 after 10 s. A paused game '
-   +'photographs perfectly and tells you nothing')
+  const ran=await until(()=>b.probe('!!(window.__dev&&window.__dev.g&&window.__dev.g.t>0.2)'),
+   {ms:10000,what:'the game clock (__dev.g.t)'})
+  if(!ran.ok)throw new Error(ran.explain()+(ran.why==='said no'
+   ? ' A paused game photographs perfectly and tells you nothing.':''))
 
   const at=arg('at'),clock=arg('clock'),view=arg('view'),weather=arg('weather')
   if(clock)await b.eval(`window.__dev.clock(${JSON.stringify(clock)})`)
@@ -199,14 +198,13 @@ try{
   const ready=arg('ready')
   const test=ready&&ready!==true?String(ready)
    :"document.readyState==='complete'&&!document.getElementById('load')&&document.body.innerText.length>40"
-  let ok=false
-  for(let i=0;i<80;i++){
-   if(await b.eval('return !!('+test+')').catch(()=>false)){ok=true;break}
-   await sleep(500)
-  }
-  if(!ok)throw new Error('the page never became ready in 40 s. It is still loading, and a photograph '
-   +'of a loading screen is worse than no photograph. Pass --ready "<expression>" if this page says '
-   +'it is ready some other way')
+  // clock-bounded, each probe on cdp.mjs's short budget. 80 tries of a call that could wait for ever
+  // was not a 40-second wait, and the whole point of this block is to refuse to photograph a page
+  // that is not ready - a wedge here handed back the loading screen it exists to prevent.
+  const ok=await until(()=>b.probe('return !!('+test+')'),{ms:40000,what:'the page saying it is ready'})
+  if(!ok.ok)throw new Error(ok.explain()+(ok.why==='said no'
+   ? ' A photograph of a loading screen is worse than no photograph. Pass --ready "<expression>" if '
+     +'this page says it is ready some other way.':''))
   await sleep(600)                      // one settle, so the last frame has drawn
  }
  const js=arg('js')

@@ -32,6 +32,107 @@ const CHROME=process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS
 const OUT=path.join(path.dirname(new URL(import.meta.url).pathname),'.out')
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 
+// ========================= NOTHING HERE WAITS FOR EVER =========================
+//
+// Every call in this file goes through `send`, and `send` used to wait on a reply that might never
+// come. `b.eval` is a Runtime.evaluate with awaitPromise, so a renderer that wedges never resolves it
+// AND never rejects it - which means the
+//   for(let i=0;i<480;i++){if(await b.eval('!!window.SC').catch(()=>false))break;await sleep(250)}
+// pattern that every browser check in tools/ used is NOT a 120-second poll. It is stuck on iteration
+// one, for ever. Measured against this file as it was, on a wedged renderer: ninety seconds in, the
+// loop was still on ITERATION 1 of 480.
+//
+// It did NOT cost the thirty-six hung checks of 2026-12-24, which this comment used to claim and
+// which was wrong. Of the processes anybody named in that pile, exactly one - a perf.mjs - drives a
+// browser; acoustics, discovery, midnight and metro never import this file. This guard would have
+// bounded one of thirty-six. MACHINE.md § "What the 36 actually were" has what the rest were, and
+// which part of it is still unexplained. The hole below is real and worth closing on its own terms.
+//
+// The guard is on `send`, NOT on `eval`. Guarding eval alone leaves Page.navigate,
+// Page.captureScreenshot, Emulation.setDeviceMetricsOverride and Runtime.enable free to hang, and the
+// checks in here use all of them.
+//
+// A TIMEOUT ASSERTS NOTHING, and must never read like a verdict. "Chrome did not answer" and "the
+// page said false" are different sentences, and conflating them is how a check starts lying
+// (MACHINE.md). So a non-answer is its own error type, and `noAnswer(e)` tells the two apart. A page
+// that throws is a plain Error, because that IS an answer.
+export class CdpTimeout extends Error{
+ constructor(method,ms,detail){
+  super('chrome did not answer '+method+' in '+(ms/1000)+' s'+(detail?' - '+detail:'')
+   +'. NOTHING WAS ASSERTED: the renderer is wedged or this machine is saturated.')
+  this.name='CdpTimeout';this.cdpNoAnswer=true;this.method=method;this.ms=ms
+ }
+}
+export class CdpGone extends Error{
+ constructor(why){
+  super('chrome stopped answering: '+why+'. NOTHING WAS ASSERTED.')
+  this.name='CdpGone';this.cdpNoAnswer=true
+ }
+}
+// "chrome failed to answer" as opposed to "the page answered - with false, or by throwing".
+export const noAnswer=e=>!!(e&&e.cdpNoAnswer)
+
+// THE CEILING IS MEASURED, NOT GUESSED. This repo has already killed two honest checks with a number
+// taken from a comment: a 600 s watchdog set against a header claiming the slowest check was 43 s,
+// when wildlife.mjs actually takes 12 min 57 s (MACHINE.md). So, measured on 2026-12-25 at load 7.7
+// to 22.1 with three headless browsers on this Mac - worst of every sample:
+//
+//   trivial eval 1+1 ............... 115 ms      Page.captureScreenshot ......... 1499 ms
+//   small DOM/state read .......... 134 ms      world.stream(r=7), virgin ground  591 ms
+//   chrome launch + nav + ready ... 3714 ms
+//   busted.mjs's 600 animation frames IN ONE eval ................ 10165 ms
+//   perf.mjs's 6-second frame probe ............................... 6194 ms
+//
+// The last two are calls that deliberately ask the PAGE to wait, and they are the real ceiling: a
+// round trip is milliseconds, a deliberate wait is seconds. 120 s is eighty times the worst honest
+// round trip and twelve times the worst honest wait, so it cannot fire on honest work even if this
+// Mac becomes ten times slower than it was measured. What that costs, named rather than hidden: a
+// genuinely wedged renderer now burns a core for up to 120 s per call instead of for ever - and
+// because the loops below are bounded by the clock, the check as a whole now ends at its own
+// deadline rather than at a human noticing tomorrow.
+//
+// A caller that knowingly asks the page for more than this passes its own budget - see perf.mjs
+// (its sample length plus the standard slack) and busted.mjs (600 frames at two frames a second).
+export const CALL_MS=Number(process.env.CDP_TIMEOUT_MS||120000)
+// A POLL PROBE is a different number, and a short one: the loop around it wants to RETRY, not to sit
+// through the full ceiling once. 10 s is eighty-seven times the worst measured '!!window.SC'.
+export const PROBE_MS=Number(process.env.CDP_PROBE_MS||10000)
+
+// A POLLING LOOP IS BOUNDED BY THE CLOCK, NEVER BY A COUNT OF TRIES (MACHINE.md). A count of tries
+// assumes each try costs roughly what you think it does; now that a call can reject after PROBE_MS,
+// 480 tries is eighty minutes, which reaches the check's watchdog and its vague message instead of
+// the exact one the loop was written to print.
+//
+// It also keeps the distinction this whole exercise is about, because `ok:false` is not one thing:
+//   why:'said no'    - chrome answered every time and the page never became ready. A VERDICT.
+//   why:'no answer'  - chrome never answered at all. NOTHING WAS ASSERTED.
+// `explain()` writes the right sentence for each, so a check cannot accidentally report a saturated
+// machine as a fault in the game.
+export async function until(fn,{ms=150000,every=250,what='the page'}={}){
+ const t0=Date.now(),end=t0+ms
+ let answers=0,noAnswers=0,last=null
+ for(;;){
+  try{
+   const v=await fn()
+   answers++
+   if(v)return {ok:true,value:v,answers,noAnswers,elapsedMs:Date.now()-t0,what,explain:()=>''}
+  }catch(e){last=e;noAnswer(e)?noAnswers++:answers++}
+  if(Date.now()>=end)break
+  await sleep(every)
+ }
+ const elapsedMs=Date.now()-t0,secs=Math.round(elapsedMs/1000)
+ const why=answers===0&&noAnswers>0?'no answer':'said no'
+ const explain=()=>why==='no answer'
+  ? 'chrome never answered while waiting for '+what+': '+noAnswers+' calls in '+secs
+    +' s and not one of them came back'+(last?' ('+last.message+')':'')+'. NOTHING WAS ASSERTED - read '
+    +'this as "could not run", not as a fault in the game. Check the machine first: "uptime" and '
+    +'"ps -eo pid,ppid,args | grep sc-cdp" for browsers whose script is gone.'
+  : what+' never became ready in '+secs+' s. chrome answered '+answers+' time'+(answers===1?'':'s')
+    +(noAnswers?' and failed to answer '+noAnswers+' time'+(noAnswers===1?'':'s'):'')
+    +', so the page WAS observed and this is a measurement of it.'
+ return {ok:false,why,answers,noAnswers,last,elapsedMs,what,explain}
+}
+
 // Every sc-cdp Chrome on the machine, with its parent. Counted by ps rather than in this process,
 // because the agents are separate processes and share nothing else.
 const cdpChromes=()=>{
@@ -77,10 +178,13 @@ function filmPlaying(){
 async function claimSlot(){
  sweepOrphans()
  const cap=filmPlaying()?3:6
- for(let i=0;i<150;i++){
+ // five minutes by the CLOCK. 150 turns of a 2 s sleep is five minutes only if nothing else on this
+ // Mac delays a timer, and the machine this runs on is the one case where that is not true.
+ let said=false
+ for(const end=Date.now()+300000;Date.now()<end;){
   const n=browserCount(true)
   if(n<cap)return
-  if(i===0)console.error('cdp: '+n+' headless browsers already up (cap '+cap
+  if(!said&&(said=true))console.error('cdp: '+n+' headless browsers already up (cap '+cap
    +(cap===3?', a film is playing on this machine':'')+') - waiting for one to finish')
   sweepOrphans()
   await new Promise(r=>setTimeout(r,2000))
@@ -124,7 +228,9 @@ export async function open(url,{w=1280,h=800,headless=true}={}){
  const f=path.join(dir,'DevToolsActivePort')
  // 90 s, not 30: with a dozen agents' browsers on this machine Chrome has taken over a minute to open its
  // port, and the shorter wait failed as "chrome did not start", which reads like a broken check.
- for(let i=0;i<900&&!port;i++){
+ // 90 s by the CLOCK rather than 900 turns of a 100 ms sleep - under load those are not the same
+ // ninety seconds, and this wait is the one that reports "chrome did not start".
+ for(const end=Date.now()+90000;!port&&Date.now()<end;){
   if(dead)throw new Error(dead)
   try{const t=fs.readFileSync(f,'utf8').split('\n')[0].trim();if(t)port=t}catch{}
   if(!port)await sleep(100)
@@ -135,31 +241,65 @@ export async function open(url,{w=1280,h=800,headless=true}={}){
  const ws=new WebSocket(page.webSocketDebuggerUrl)
  await new Promise(r=>ws.addEventListener('open',r,{once:true}))
  let id=0;const waiting=new Map(),logs=[],errors=[]
+ // A DEAD SOCKET IS THE OTHER WAY TO WAIT FOR EVER. Every id left in `waiting` when the connection
+ // goes is a promise nobody will ever settle, so a closed socket hung a check in exactly the same way
+ // a wedged renderer did, and just as silently - no error, anywhere.
+ let gone=null
+ const flush=why=>{
+  if(!gone)gone=why
+  for(const [n,w] of [...waiting]){waiting.delete(n);w.rej(new CdpGone(why))}
+ }
  ws.addEventListener('message',e=>{
   const m=JSON.parse(e.data)
   if(m.id&&waiting.has(m.id)){const{res,rej}=waiting.get(m.id);waiting.delete(m.id);m.error?rej(new Error(m.error.message)):res(m.result)}
   if(m.method==='Runtime.consoleAPICalled')logs.push(m.params.args.map(a=>a.value??a.description??'').join(' '))
   if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)
  })
- const send=(method,params={})=>new Promise((res,rej)=>{const n=++id;waiting.set(n,{res,rej});ws.send(JSON.stringify({id:n,method,params}))})
+ ws.addEventListener('close',()=>flush('the devtools socket closed'))
+ ws.addEventListener('error',()=>flush('the devtools socket errored'))
+ proc.on('exit',c=>flush('chrome exited '+c))
+ // EVERY DevTools call, guarded - not just eval. `timeoutMs` lets a caller that deliberately asks the
+ // page to wait pass its own budget; everything else gets the measured ceiling.
+ const send=(method,params={},{timeoutMs=CALL_MS,detail=''}={})=>new Promise((res,rej)=>{
+  if(gone)return rej(new CdpGone(gone))
+  const n=++id
+  // unref'd: a guard still pending must never be the reason node stays alive once a check is done.
+  // Map.delete returns false if the reply already arrived, which is what stops a double settle.
+  const t=setTimeout(()=>{if(waiting.delete(n))rej(new CdpTimeout(method,timeoutMs,detail))},timeoutMs)
+  t.unref?.()
+  waiting.set(n,{res:v=>{clearTimeout(t);res(v)},rej:e=>{clearTimeout(t);rej(e)}})
+  try{ws.send(JSON.stringify({id:n,method,params}))}
+  catch(e){waiting.delete(n);clearTimeout(t);rej(new CdpGone('could not send '+method+' - '+e.message))}
+ })
  await send('Runtime.enable');await send('Page.enable')
  const b={logs,errors,send,proc,
-  async eval(expr){
+  async eval(expr,{timeoutMs=CALL_MS}={}){
    // a bare expression gets a `return`; anything with a statement in it (a `;` or a `return`) is a body already
    const body=/return|;/.test(expr)?expr:'return ('+expr+')'
-   const r=await send('Runtime.evaluate',{expression:'(async()=>{'+body+'})()',awaitPromise:true,returnByValue:true})
+   const r=await send('Runtime.evaluate',{expression:'(async()=>{'+body+'})()',awaitPromise:true,returnByValue:true},
+    {timeoutMs,detail:'evaluating '+JSON.stringify(expr.replace(/\s+/g,' ').trim().slice(0,80))})
    if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text)
    return r.result.value
   },
-  async shot(name){
+  // the SHORT budget, for the inside of an `until` loop: a probe wants to retry, not to sit out the
+  // full ceiling once. Anything that is not a poll should use eval() and the measured ceiling.
+  probe(expr,ms=PROBE_MS){return b.eval(expr,{timeoutMs:ms})},
+  async shot(name,{timeoutMs=CALL_MS}={}){
    fs.mkdirSync(OUT,{recursive:true})
-   const r=await send('Page.captureScreenshot',{format:'png'})
+   const r=await send('Page.captureScreenshot',{format:'png'},{timeoutMs,detail:'screenshot '+name})
    const f=path.join(OUT,name+'.png');fs.writeFileSync(f,Buffer.from(r.data,'base64'));return f
   },
   async close(){try{ws.close()}catch{};stop();await sleep(150);try{fs.rmSync(dir,{recursive:true,force:true})}catch{}}}
  await send('Page.navigate',{url})
  await sleep(400)
- for(let i=0;i<120;i++){if(await b.eval('!!window.SC&&!document.body.classList.contains("loading")').catch(()=>false))break;await sleep(250)}
+ // THIS LINE WAS THE HANG. Clock-bounded now, each probe on the short budget, so a wedged renderer
+ // rejects every PROBE_MS instead of parking open() here for the rest of the day.
+ //
+ // Its RESULT IS DELIBERATELY IGNORED, exactly as the old loop ignored it: several checks poll for
+ // the page again themselves and print their own precise message about it, and throwing here would
+ // replace that message with this one. open() has never promised a loaded page.
+ await until(()=>b.probe('!!window.SC&&!document.body.classList.contains("loading")'),
+  {ms:30000,what:'window.SC after '+url})
  return b
 }
 export {sleep}

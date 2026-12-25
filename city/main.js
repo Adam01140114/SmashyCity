@@ -32,7 +32,7 @@ import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
 import {Model} from './models.js'
 import {Getaway} from './game.js'
-import {stuntRate} from './stuntcam.js'
+import {stuntRate,stuntMix} from './stuntcam.js'
 import {rockWarning} from './runoff.js'
 import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
 import {pace,levels,budget} from './traffic.js'
@@ -58,7 +58,7 @@ const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- crashSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,radio:'neon',quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
+ crashSlow:true,stuntSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,radio:'neon',quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3,1,2],players:1,models:['sport','sedan','pickup','van'],zoom:[1,1,1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
@@ -159,7 +159,7 @@ const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...pre
 // without driving to it: `__dev.go(x,y)` moves the car there. Every visual feature before this was
 // checked by reading the code and hoping, because nothing could reach the world from outside - and a
 // thing that draws correctly and is invisible has cost this project whole sessions. Off unless asked for.
-if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,get third(){return third},
+if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,audio,get third(){return third},
  // Put the car (and the avatar, if you got out) at x,y and tell me what country that is.
  go(x,y){
   Object.assign(g.p,{x,y,v:0,vx:0,vy:0})
@@ -244,7 +244,10 @@ let lastForward=-Infinity,runKey=false,jumpUntil=0
 const keys=new Set(),taps=new Set(),touches=new Map(),mouse={x:0,y:0,on:false,fire:false,t:-9}
 function voice(type,hz){
  let ac=audio.ctx,src=ac.createOscillator(),v=ac.createGain()
- src.type=type;src.frequency.value=hz;v.gain.value=0;src.connect(v).connect(audio.master);src.start()
+ // ...onto audio.bus, not audio.master: every note the game plays - the radio, the chase music, the
+ // siren, the wildlife, the thunder, the expansion joints - is the WORLD, and the world is what the
+ // stunt cinematic ducks. The engine is the only thing that stays at full level through a jump.
+ src.type=type;src.frequency.value=hz;v.gain.value=0;src.connect(v).connect(audio.bus||audio.master);src.start()
  return {src,vol:v.gain}
 }
 function note(hz,len,gain,delay=0,type='sine',end=hz){
@@ -290,6 +293,10 @@ function mix(){
   if(['gravel','mud','grass','sand'].includes(p.surface))note(95,.075,.034,0,'triangle',46)
   if(p.surface==='bridge')note(127,.08,.028,0,'sine',66)
  }
+ // THE STUNT CINEMATIC'S DUCK (city/stuntcam.js stuntMix, sound.js duck). Handed the game's own
+ // state every frame rather than told about a launch and a landing, so there is no event anything
+ // can miss and no way to leave the mix ducked.
+ audio.duck(stuntMix(g))
  audio.update({environment,traffic,walking:!drive,feedback:drive&&['car','bike'].includes(p.p.cls)?drivingSound(p):null,voice:drive&&['car','bike'].includes(p.p.cls)?engine(p.p,p.model):null,turbo:drive&&p.p.cls==='car'&&p.p.speed>=37,rough:drive&&!p.air&&!p.flip&&['grass','mud','gravel','rock','ford','dirt','sand','snow'].includes(p.surface),v:drive?p.v*2:0,gas:drive?p.gas:0,brake:drive?p.brake:0,t,rpm:drive?g.rpm:850,shift:g.shift,lean:0,echo:environment.echo,rain:sky?.rain||0,surf:Math.max(g.surfK||0,Math.abs(p.x-648)<85?.82*Math.max(0,1-Math.hypot(p.x-648,p.y-bend(g.seed,648)-18)/75):0)})
  // (thunder: a while after the flash, a long low roll)
  if(sky?.thunder&&!g.thunderAt)g.thunderAt=t+.6+Math.random()*1.4
@@ -999,7 +1006,7 @@ function setup(){
    const o=document.createElement('option');o.value=st.id;o.textContent=st.tag?st.name+' · '+st.tag:st.name
    sel.append(o)
   }}
- for(let k of ['crashSlow','reduce','detail','graphics','classic2d','music','radio','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
+ for(let k of ['crashSlow','stuntSlow','reduce','detail','graphics','classic2d','music','radio','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
   const el=$(k),box=el.type==='checkbox',number=['range','number'].includes(el.type)
   el[box?'checked':'value']=prefs[k]
   el.onchange=()=>{
@@ -1250,7 +1257,12 @@ function views(){
 function aimAt(v,b){
  const cam=city.cams[v.i];if(!cam||!cam.s)return null
  const r=road.getBoundingClientRect(),X=(mouse.x-r.left)*city.w/r.width,Y=(mouse.y-r.top)*city.h/r.height
- const a=(X-cam.ox)/cam.s,bb=(Y-cam.oy)/(cam.k*cam.s),U0=Math.cos(.575),V0=Math.sin(.575)
+ // The stunt cinematic widens the orthographic frustum, and third.js drive() cannot write that back into
+ // cam.s (it is smoothed from its own last value, so it would compound every frame). It records the
+ // factor in cam.cine instead. Without this the mouse aimed through a frame up to 18% narrower than the
+ // one on screen for the second or so a shot was running - you would be aiming at a picture nobody drew.
+ const S=cam.s*(cam.cine||1)
+ const a=(X-cam.ox)/S,bb=(Y-cam.oy)/(cam.k*S),U0=Math.cos(.575),V0=Math.sin(.575)
  const u=U0*a+V0*bb,w=V0*a-U0*bb
  return Math.atan2(cam.x+u-b.x,cam.y+w-b.y)
 }
@@ -1825,13 +1837,19 @@ function frame(now){
  const start=performance.now()
  if(net.role==='guest'){net.mirror(g,elapsed)}
  else if(!menu.open&&running&&(!g.end||wasted)&&input){
-  // WHO MAY HAVE SLOW MOTION AT ALL. One player, nobody online, the setting on, and not somebody who
-  // has asked the system for less motion. The near miss has been gated on exactly this for good
-  // reasons and the stunt cinematic (city/stuntcam.js) shares it: g.stuntOK is read fresh by the game
-  // every tick rather than captured when a jump starts, so turning the setting off, or a second
-  // player joining, ends one that is already in the air.
-  const soloSlow=prefs.crashSlow&&!prefs.reduce&&!net.role&&g.players.length===1
-  g.stuntOK=soloSlow&&!wasted
+  // WHO MAY HAVE SLOW MOTION AT ALL. One player, nobody online, and not somebody who has asked the
+  // system for less motion: those three are the same for both kinds, and g.stuntOK is read fresh by
+  // the game every tick rather than captured when a jump starts, so a second player joining ends one
+  // that is already in the air.
+  //
+  // TWO SETTINGS, NOT ONE. They used to share prefs.crashSlow, whose label is "Near miss slow
+  // motion" - so a player who turned off the near miss (which happens TO you, in traffic, when you
+  // were not asking for anything) also silently lost the stunt cinematic, which is a reward for
+  // doing something well and has nothing to do with near misses. Robert found that. Each has its own
+  // box now, both on by default.
+  const solo=!prefs.reduce&&!net.role&&g.players.length===1
+  const soloSlow=prefs.crashSlow&&solo
+  g.stuntOK=prefs.stuntSlow&&solo&&!wasted
   const slow=soloSlow&&g.slowUntil>g.t
   // (the death camera runs the world on at a third of speed; the arrest holds it still - ENDINGS.live)
   const live=!wasted||ENDINGS[wasted.kind].live
@@ -1878,7 +1896,8 @@ function frame(now){
   if(solid.includes(v)||behind&&v.q.car&&!v.q.out)
    return !!third.project(i,x,y,z+1)||!!(behind&&POVS[prefs.view].cockpit&&v.q.car?.p.cls==='car'&&third.inMirror(i,x,y,z+1))
   const c=city.cams[i]
-  return c?.s&&Math.hypot(x-c.x,y-c.y)<Math.hypot(v.w,v.h)/(2*c.s*city.k)+9
+  // (c.cine: the stunt cinematic's frustum, as in aimAt above - the drawn frame, not the smoothed one)
+  return c?.s&&Math.hypot(x-c.x,y-c.y)<Math.hypot(v.w,v.h)/(2*c.s*(c.cine||1)*city.k)+9
  })
  // Clear additive lights once even when every viewport is on foot.
  if(r3||solid.length){third.resize(city.w,city.h);third.clear()}

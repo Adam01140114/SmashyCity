@@ -283,3 +283,156 @@ console.log('lightwall: and the third report - the glow is faded by three.js r12
  +'90 m gather left it shining; lights() does all three; 240 lights read exactly '+passes.join(' and ')
  +' blockers (list length -> entries looked at), one linear pass each, the 900 case in '
  +fastest.toFixed(2)+' ms a frame at best of seven')
+
+// =================================================================================================
+// 15. AND THE FOG VEIL HAS TO BE ABLE TO REACH THE GLOWS.
+//
+// The third report had THREE faults in it, not two. The fade and the blocker gather above are the
+// first two. The third is one line in third.js's constructor: the overlay layers were added as
+// `this.canvas.after(this.gradeEl,this.veilEl,this.glow)`, and later siblings paint over earlier
+// ones - so the glow canvas sat ON TOP of the fog veil. The veil is the wash that puts fog over the
+// whole picture, `rgba(222,228,234,fog*.3)`, and it was underneath the lights. It washed the city
+// and could not touch the lamps in it.
+//
+// That is not a tuning complaint, it is an inconsistency: every other thing in the view is behind
+// the veil, so a light has to be behind it too. The glow is already faded by the scene's own fog
+// curve at its own depth (section 10); the veil is a SECOND wash that the scene gets and the glow
+// did not.
+//
+// MEASURED BEFORE IT WAS CHANGED, because the honest answer might have been "leave it". On the
+// build that shipped in 543872e, seed 413, Old town at -744,-648, noon, thick fog, with the game
+// frozen so that two screenshots differ by nothing but the glow layer: the glow lifts the finished
+// frame by at most 20 of 255 anywhere in it, 3.4 on average, and only 0.12% of the frame by more
+// than 8. The blobs were already gone. Putting the veil over the glows takes a further 19% of that
+// light out (492 -> 399 summed lift) and 30% of the pixels it lifts by more than 8 (1050 -> 733),
+// and - this is the point of doing it rather than touching `k` - it takes NOTHING out of a clear
+// night, because in clear weather there is no veil at all.
+//
+// The two assertions below are deliberately different things, and that difference is the lesson
+// from the first nine assertions in this file:
+//   - the ORDER, which catches the change being put back;
+//   - the CONSEQUENCE, which catches the order being kept and quietly made worthless. A z-index on
+//     a sky layer, a blend mode on the veil, or a veil with no alpha in it all leave the order
+//     exactly as written and stop it doing anything.
+
+// The layers, and the names they are known by in the CSS: the order below is about `this.glow` and
+// `this.veilEl`, and the compositing is about `#glow3d` and `#veil3d`. Tie the two together or the
+// check is reading two unrelated things.
+assert(/this\.glow=layer\('canvas','glow3d'\)/.test(third),"third.js's glow canvas is no longer the "
+ +'element with id `glow3d`, so the CSS assertions below are about some other element')
+assert(/this\.veilEl=layer\('div','veil3d'\)/.test(third),"third.js's fog veil is no longer the "
+ +'element with id `veil3d`, so the CSS assertions below are about some other element')
+const om=/this\.canvas\.after\(([^)]*this\.gradeEl[^)]*)\)/.exec(third)
+assert(om,'third.js no longer adds the three sky layers with one `this.canvas.after(...)` naming '
+ +'this.gradeEl, so the order they paint in cannot be read here. Whatever replaces it has to leave '
+ +'the fog veil painting OVER the glow canvas')
+const order=om[1].split(',').map(s=>s.trim())
+const gi=order.indexOf('this.glow'),vi=order.indexOf('this.veilEl'),di=order.indexOf('this.gradeEl')
+assert(gi>=0&&vi>=0&&di>=0,'the sky layers are no longer all three added in one call - got ['
+ +order.join(', ')+'] - so which paints on top is decided somewhere this check cannot see')
+
+// 15a. THE ORDER. `after(a,b,c)` puts a, b, c after the canvas in that order, and a later sibling
+//      with no z-index paints on top of an earlier one.
+assert(gi<vi,'THE GLOW CANVAS IS BACK ON TOP OF THE FOG VEIL. `this.canvas.after(this.gradeEl,'
+ +'this.veilEl,this.glow)` paints the lights above the wash that puts fog over the picture, so the '
+ +'veil washes the city and cannot touch the lamps standing in it - which is the structural half of '
+ +'Robert\'s third report, the one that made the DAYTIME case the worst of them. Put '
+ +'`this.canvas.after(this.gradeEl,this.glow,this.veilEl)` back')
+assert(di<gi&&di<vi,'the grade layer is no longer underneath the other two. It is a multiply over '
+ +'the finished view - the time of day - and both the veil and the glows belong above it')
+
+// 15b. THE CONSEQUENCE. Each of these leaves the order above exactly as written and makes it mean
+//      nothing, which is why the order on its own is not enough to assert.
+// (read, never copied - and if the stylesheet moves, say so as an assertion rather than dying with
+//  an ENOENT that reads like a broken check instead of a moved file)
+let css=''
+try{css=readFileSync(new URL('../city/city.css',import.meta.url),'utf8')}catch(e){}
+assert(/\.sky3d\{/.test(css),'city/city.css no longer holds the .sky3d rules, so how the overlay '
+ +'layers are composited cannot be read here and the layer order above is being asserted without '
+ +'knowing whether it still decides anything')
+assert(/#glow3d\{[^}]*mix-blend-mode:\s*screen/.test(css),'#glow3d is no longer composited with '
+ +'mix-blend-mode:screen. The whole arithmetic below - and the measurement that decided this change '
+ +'was worth making at all - is about a screen layer over an opaque backdrop')
+const veilCss=/#veil3d\s*\{([^}]*)\}/.exec(css)
+assert(!veilCss||!/mix-blend-mode/.test(veilCss[1]),'#veil3d has been given a blend mode of its own '
+ +'('+(veilCss?veilCss[1]:'')+'). It is composited NORMALLY today, which is the only reason painting '
+ +'it after the glow damps the glow: `screen` or `lighter` over the top would add light instead')
+for(const sel of ['\\.sky3d','#glow3d','#veil3d','#grade3d']){
+ const r=new RegExp(sel+'\\s*\\{([^}]*)\\}').exec(css)
+ assert(!r||!/z-index/.test(r[1]),'a sky layer ('+sel.replace('\\','')+') has been given a z-index, '
+  +'so the order they are added in no longer decides which paints on top and assertion 15a is '
+  +'asserting about nothing')
+}
+const veilLine=/const veil=[^\n]*/.exec(third)
+assert(veilLine&&/'transparent'/.test(veilLine[0]),'the fog veil no longer falls back to transparent '
+ +'when there is no fog. It sits over the glows now, so a veil that is always there would dim a '
+ +'CLEAR night - the one case this change was chosen precisely because it cannot touch')
+const vm=/st\.fog>\.02\?'rgba\((\d+),(\d+),(\d+),'\+\(st\.fog\*([\d.]+)\)/.exec(third)
+assert(vm,'third.js no longer builds the fog veil as rgba(r,g,b, st.fog*n), so how much of a glow '
+ +'the veil can take is not readable here and the arithmetic below would be numbers of its own')
+const VEIL=[+vm[1],+vm[2],+vm[3]].map(v=>v/255),VEIL_K=+vm[4]
+const fogCol=/new T\.Fog\(0x([0-9a-fA-F]{6})/.exec(third)
+assert(fogCol,'third.js no longer declares the scene fog with a plain 0xrrggbb colour, so what the '
+ +'picture washes out TO cannot be read and the daytime case below cannot be stated')
+const lumOf=c=>.2126*c[0]+.7152*c[1]+.0722*c[2]
+const FOG_LUM=lumOf([0,2,4].map(i=>parseInt(fogCol[1].substr(i,2),16)/255)),VEIL_LUM=lumOf(VEIL)
+
+// The CSS compositing arithmetic, written out from the spec rather than measured off a screenshot:
+//   a `screen` layer, alpha a, colour Cs, over an OPAQUE backdrop Cb:  R = Cb + a*Cs*(1-Cb)
+//   a normal layer, alpha av, colour Cv, over that:                    R = R*(1-av) + av*Cv
+// so a glow's lift is a*Cs*(1-Cb) and the only questions are which backdrop it sees and what is
+// done to it afterwards. Both of these are per unit of a*Cs, so the glow's own alpha cancels.
+const underVeil=(scene,av)=>(1-av)*(1-scene)              // glow painted first, veil washing it
+const overVeil=(scene,av)=>1-(scene*(1-av)+av*VEIL_LUM)   // what shipped: veil first, glow on top
+const keeps=(scene,av)=>underVeil(scene,av)/overVeil(scene,av)
+
+// THE DAYTIME CASE: thick fog with the sun up, where the picture has washed out to the fog colour.
+// Swept over a range of backdrops rather than asserted at one number, so this is a claim about
+// bright backdrops and not a constant somebody has to maintain.
+let dayWorst=0
+for(let s=FOG_LUM-.06;s<=Math.min(.97,FOG_LUM+.06);s+=.005)dayWorst=Math.max(dayWorst,keeps(s,VEIL_K))
+assert(dayWorst<.85,'putting the veil over the glows takes almost nothing out of the daytime fog '
+ +'case - a glow keeps '+(100*dayWorst).toFixed(1)+'% of its lift, against a picture washed out to '
+ +'the fog colour (luminance '+FOG_LUM.toFixed(3)+'). If that is right then this change is not '
+ +'worth its line and `k` was the thing to look at after all')
+assert(dayWorst>.55,'the veil now takes nearly half of a daytime glow ('+(100*dayWorst).toFixed(1)
+ +'% kept). That is a retune wearing a layer order, not a consistency fix, and headlights are most '
+ +'needed in exactly this weather')
+
+// AND IT MUST NOT DIM THE NIGHT. Same arithmetic, over every dark backdrop a night picture has.
+let nightWorst=1
+for(let s=0;s<=.3;s+=.005)nightWorst=Math.min(nightWorst,keeps(s,VEIL_K))
+assert(nightWorst>.9,'the same change takes '+((1-nightWorst)*100).toFixed(1)+'% out of a glow on a '
+ +'DARK backdrop, which is a night in fog. Lamps, shop fronts, lit tower windows, headlight pools '
+ +'and wet-road streaks all have to still read at night - that is the bar this change was held to')
+assert(nightWorst>dayWorst,'the veil over the glows does not hit the bright daytime picture harder '
+ +'than the dark night one. It is supposed to: a screen layer has little headroom left over a '
+ +'near-white fog bank and plenty over a dark street, which is why this helps the case Robert '
+ +'photographed and barely touches the one he did not')
+
+// CLEAR WEATHER IS UNTOUCHED, EXACTLY. No veil, no damping - not "almost none", none.
+for(let s=0;s<=1.0001;s+=.05)assert(keeps(s,0)===1,'with no veil at all the glow is still being '
+ +'changed by this (keeps '+keeps(s,0)+' at backdrop '+s.toFixed(2)+'). Clear weather has to be '
+ +'bit-for-bit what it was, because that is the regression case')
+
+// AND THE PREMISE OF THE COMPLAINT, which is about `k` and is deliberately NOT being retuned:
+// a glow in daylight fog is painted at a fraction of its midnight strength on the canvas, before
+// any of the compositing above. It must stay a fraction - and must not fall so far that headlights
+// go out in the weather they exist for.
+const km=/const k=Math\.max\(st\.night,st\.air\.gold\*[\d.]+,\(st\.fog\+st\.rain\)\*([\d.]+)\)/.exec(lights)
+assert(km,'lights() no longer works its overall strength out as max(night, gold, (fog+rain)), so '
+ +'how strong a headlight is in daylight fog relative to midnight cannot be read here')
+const K_FOG=+km[1]
+assert(K_FOG<=.5,'a headlight glow in thick daylight fog is painted at '+K_FOG+' of its midnight '
+ +'strength on the glow canvas. A light in daylight should not be as strong as the same light at '
+ +'midnight, which is the premise of the third report')
+assert(K_FOG>=.2,'a headlight glow in thick daylight fog is down to '+K_FOG+' of its midnight '
+ +'strength. Fog is the weather headlights exist for; turning them down until they are not there '
+ +'fixes the screenshot by removing the feature')
+
+console.log('lightwall: and the veil reaches the glows - the sky layers paint ['+order.join(' ')
+ +'], so the fog veil washes the lights as it washes everything else; #glow3d screens, #veil3d '
+ +'composites normally, none of them has a z-index, and the veil is transparent with no fog. A '
+ +'glow keeps '+(100*dayWorst).toFixed(1)+'% of its lift against a daytime fog bank (luminance '
+ +FOG_LUM.toFixed(3)+') and '+(100*nightWorst).toFixed(1)+'% against a dark night, and exactly '
+ +'100% in clear weather. On the canvas, daylight fog paints a glow at '+K_FOG+' of midnight')

@@ -32,6 +32,17 @@ if [ "$rc" -eq 137 ]; then
   echo "$b" >>"$OUT/timedout"
   echo "" >>"$OUT/$b.log"
   echo "[suite] killed after ${SUITE_LIMIT}s - NOTHING WAS ASSERTED by this check" >>"$OUT/$b.log"
+# EXIT 3 IS A CHECK SAYING THE SAME THING ABOUT ITSELF. A pure-node sweep cannot be stopped by a
+# setTimeout - the event loop never turns while it runs - so tools/deadline.mjs runs one on a worker
+# thread and holds the clock on the empty main thread, and that budget exits 3 (the code abshot.mjs
+# and stuntshots.mjs already use for a watchdog). Filing a 3 under `failed` would be the conflation
+# the 137 branch above
+# exists to prevent, arriving from the other side: a budget that fires ASSERTED NOTHING and must not
+# be reported as a verdict on the game. MACHINE.md rule 2.
+elif [ "$rc" -eq 3 ]; then
+  echo "$b" >>"$OUT/timedout"
+  echo "" >>"$OUT/$b.log"
+  echo "[suite] ran out of its OWN budget (exit 3) - NOTHING WAS ASSERTED by this check" >>"$OUT/$b.log"
 elif [ "$rc" -ne 0 ]; then
   echo "$b" >>"$OUT/failed"
 fi

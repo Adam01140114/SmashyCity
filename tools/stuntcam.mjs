@@ -23,7 +23,8 @@
 import {readFileSync} from 'node:fs'
 import {car,move,step,clamp,rampRide,rampOff,axlePose,slopePush,crestLift} from '../city/physics.js'
 import {ground as groundAt} from '../city/terrain.js'
-import {STUNT,hangTime,stuntArm,stuntTick,stuntRate,stuntFrame,cineEye,stuntWhyNot} from '../city/stuntcam.js'
+import {STUNT,hangTime,stuntArm,stuntTick,stuntRate,stuntFrame,cineEye,stuntWhyNot,stuntMix,stuntLand,stuntBack,
+ stuntOrtho,stuntOrthoOn,stuntBlend} from '../city/stuntcam.js'
 globalThis.window={THREE:{}}
 const {generate}=await import('../city/world.js')
 
@@ -506,6 +507,8 @@ phase='reading game.js, main.js and third.js'
 // ============================================================ 7. and the game asks all of it
 const game=readFileSync(new URL('../city/game.js',import.meta.url),'utf8')
 const main=readFileSync(new URL('../city/main.js',import.meta.url),'utf8')
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
+const soundSrc=readFileSync(new URL('../sound.js',import.meta.url),'utf8')
 if(!/^\s*stuntArm\(this,a,true\)/m.test(game))fail('city/game.js no longer arms the cinematic at a ramp\'s '
  +'lip, so no jump can ever start one')
 // (anchored to the start of a line and refusing a comment marker, because `//stuntTick(this,h)` is
@@ -514,15 +517,54 @@ if(!/^\s*stuntTick\(this,h\)/m.test(game))fail('city/game.js no longer ticks the
  +'ends one - the slow motion would stick')
 if(!/stuntRate\(g,elapsed\)/.test(main))fail('city/main.js no longer asks stuntRate() for the frame\'s '
  +'time scale, so the cinematic no longer slows anything down')
-if(!/g\.stuntOK=/.test(main))fail('city/main.js no longer sets g.stuntOK, so nothing gates the '
- +'cinematic on the setting, on reduced motion, on being online or on being solo')
-if(!/prefs\.crashSlow&&!prefs\.reduce&&!net\.role&&g\.players\.length===1/.test(main))
- fail('the gate on who may have slow motion at all has changed shape: it has to stay the same four '
-  +'conditions the near-miss slow motion uses - the setting, reduced motion, nobody online, solo')
+// WHO MAY HAVE IT, AND OFF WHICH SETTING. Three conditions are shared with the near-miss slow
+// motion - reduced motion, nobody online, one player - and they have to stay shared, because they
+// are about whether slowing time down is safe at all rather than about this feature.
+if(!/!prefs\.reduce&&!net\.role&&g\.players\.length===1/.test(main))
+ fail('the three conditions both kinds of slow motion share - reduced motion, nobody online, solo - '
+  +'are no longer in city/main.js in one piece, so the cinematic may now fire in co-op, online, or '
+  +'for somebody who has asked the system for less motion')
+// ...but the SETTING is its own. It used to read prefs.crashSlow, whose label in index.html is "Near
+// miss slow motion (solo)" - so a player who turned off the thing that happens TO them in traffic
+// also silently lost a reward for doing something well. Robert found that.
+{
+ const m=/g\.stuntOK=([^\n]*)/.exec(main)
+ if(!m)fail('city/main.js no longer sets g.stuntOK, so nothing gates the cinematic on the setting, '
+  +'on reduced motion, on being online or on being solo')
+ if(!/\bprefs\.stuntSlow\b/.test(m[1]))fail('g.stuntOK is not gated on prefs.stuntSlow - it reads '
+  +'"'+m[1].trim()+'". The stunt cinematic has to have its own setting.')
+ if(/\bprefs\.crashSlow\b/.test(m[1]))fail('g.stuntOK still reads prefs.crashSlow ("'+m[1].trim()
+  +'"), so turning off NEAR MISS slow motion still turns off the stunt cinematic as well')
+}
+if(!/const soloSlow=prefs\.crashSlow/.test(main))fail('the NEAR MISS slow motion no longer reads '
+ +'prefs.crashSlow, so splitting the two settings has taken the old one away from the feature it '
+ +'belongs to')
+// ...and the setting has to exist, default ON, and be SAVED. The save list is the easy one to miss:
+// without it the box ticks, the setting works for the rest of the session, and is gone on reload.
+if(!/<input id="stuntSlow"[^>]*type="checkbox"/.test(html)||!/for="stuntSlow"/.test(html))
+ fail('index.html has no labelled "stuntSlow" checkbox, so there is nothing for a player to turn off')
+if(!/\bstuntSlow:true\b/.test(main))fail('prefs.stuntSlow does not default to true in city/main.js. '
+ +'A reward feature that is off until you find the box is a feature nobody finds.')
+{
+ const lists=[...main.matchAll(/for\(let k of \[([^\]]*)\]\)/g)].map(m=>m[1])
+ const list=lists.find(l=>/'crashSlow'/.test(l))
+ if(!list)fail('city/main.js no longer has the list that wires each settings checkbox to prefs and '
+  +'saves it, so this cannot tell whether the new setting is saved')
+ if(!/'stuntSlow'/.test(list))fail('"stuntSlow" is missing from the list in city/main.js that wires a '
+  +'settings box to prefs and calls save(). The box would tick, the setting would work for the rest '
+  +'of the session, and be gone on the next reload.')
+}
 if(!/cineEye\(a\.x,a\.y,/.test(third))fail('city/third.js chase() no longer places the eye with '
  +'cineEye(), so everything measured in section 5 is a module the game does not use')
 if(!/stuntFrame\(S\.cine/.test(third))fail('city/third.js no longer blends the shot with stuntFrame(), '
  +'so the camera either snaps into the cinematic or never enters it')
+if(!/stuntBack\(g\)/.test(third))fail('city/third.js no longer asks stuntBack() how fast to bring the '
+ +'shot back, so a landing no longer closes it - the wide low long-lens shot would ease away over a '
+ +'second and a half whatever had happened, which is the "it ends by simply being over" this feature '
+ +'was told off for')
+if(!/^\s*audio\.duck\(stuntMix\(g\)\)/m.test(main))fail('city/main.js no longer hands sound.js the '
+ +'cinematic\'s mix, so the world does not duck, does not filter and does not punch back on the '
+ +'landing. (Anchored to the start of a line: "//audio.duck(stuntMix(g))" matches the bare string.)')
 // the floor clamp and the hillside lift have to come AFTER the cinematic moves the eye, or the
 // cinematic is outside the only protections the chase camera has
 {
@@ -532,6 +574,661 @@ if(!/stuntFrame\(S\.cine/.test(third))fail('city/third.js no longer blends the s
   +'would be the one camera in the game with nothing keeping it above the ground')
  if(!/S\.lift=\(S\.lift\|\|0\)\+\(Math\.min\(dip,LIFT_MAX\)/.test(third.slice(at,clamp)))
   fail('the hillside lift no longer runs between cineEye() and the floor clamp')
+}
+
+phase='building a recording audio context'
+// ============================================================ 8. THE MIX
+// Robert's brief was never only the camera. The agent that built the cinematic said so itself: "GTA's
+// version ducks the music, drops a filter over it and punches back in on the landing. That is most of
+// why theirs reads as 'the game is doing something for you' rather than 'the game got slow'."
+//
+// So the world's own sound - the weather, the tyres, the traffic, the radio, the city, the surf - goes
+// through a bus that comes down and has a lowpass closed over it for the length of the flight, and
+// punches back through normal on the landing. The engine is NOT on that bus.
+//
+// The thing this section is really for is the same thing the rest of the file is for: a stuck duck is
+// the audio twin of a stuck slow motion. So every exit the cinematic has is driven here, and after
+// each one the mix is asked what it will be a second later with NOTHING calling duck() at all.
+//
+// WHAT THE STUB BELOW IS AND IS NOT. It is not a model of the browser's audio engine and it decides
+// nothing that city/stuntcam.js or sound.js decides - it records what sound.js schedules on each
+// AudioParam and replays the automation by the Web Audio rules, which is the only part this check
+// needs. (AUDIT.md, "mirroring the camera's protections in a check invents faults that are not
+// there": the thing you must never re-implement is a DECISION the code under test makes. A platform's
+// own automation curve is not one.) The real envelope is sampled off the running page as well, and
+// both sets of numbers are quoted in the report.
+const made=[]
+const param=v=>({value:v,ev:[],
+ setValueAtTime(x,t){this.ev.push({k:'set',v:x,t});return this},
+ linearRampToValueAtTime(x,t){this.ev.push({k:'lin',v:x,t});return this},
+ exponentialRampToValueAtTime(x,t){this.ev.push({k:'exp',v:x,t});return this},
+ setTargetAtTime(x,t,c){this.ev.push({k:'tgt',v:x,t,c});return this},
+ cancelScheduledValues(t){this.ev=this.ev.filter(e=>e.t<t);return this}})
+const node=(kind,extra)=>{const n={kind,outs:[],connect(x){n.outs.push(x);return x},disconnect(){}}
+ Object.assign(n,extra);made.push(n);return n}
+// The value an AudioParam's automation gives at time t: a setTarget runs until the next event, a
+// linear ramp interpolates from the value at the previous one.
+function curve(p,t){
+ const ev=[...p.ev].sort((a,b)=>a.t-b.t)
+ let cur=p.value,curT=null
+ for(let i=0;i<ev.length;i++){
+  const e=ev[i]
+  if(e.t>t){
+   if(e.k==='lin'&&curT!=null&&e.t>curT)return cur+(e.v-cur)*Math.max(0,Math.min(1,(t-curT)/(e.t-curT)))
+   return cur
+  }
+  if(e.k==='tgt'){
+   const nxt=ev[i+1],end=nxt&&nxt.t<t?nxt.t:t
+   cur=e.v+(cur-e.v)*Math.exp(-(end-e.t)/e.c);curT=end
+   if(!(nxt&&nxt.t<t))return cur
+   continue
+  }
+  cur=e.v;curT=e.t
+ }
+ return cur
+}
+class FakeCtx{
+ constructor(){this.now=0;this.sampleRate=8000;this.state='running';this.destination=node('dest')}
+ get currentTime(){return this.now}
+ resume(){return Promise.resolve()}
+ createGain(){return node('gain',{gain:param(1)})}
+ createBiquadFilter(){return node('filter',{type:'',frequency:param(350),Q:param(1),detune:param(0)})}
+ createDynamicsCompressor(){return node('comp',{threshold:param(-24),knee:param(30),ratio:param(12),
+  attack:param(.003),release:param(.25)})}
+ createDelay(){return node('delay',{delayTime:param(0)})}
+ createStereoPanner(){return node('pan',{pan:param(0)})}
+ createOscillator(){return node('osc',{type:'',frequency:param(440),detune:param(0),start(){},stop(){}})}
+ createBufferSource(){return node('src',{buffer:null,loop:false,playbackRate:param(1),start(){},stop(){}})}
+ createBuffer(ch,len,rate){return {length:len,sampleRate:rate,getChannelData:()=>new Float32Array(len)}}
+}
+globalThis.AudioContext=globalThis.window.AudioContext=FakeCtx
+const {AudioRig}=await import('../sound.js')
+const newRig=()=>{const r=new AudioRig();r.init()
+ if(!r.ctx||!r.bus||!r.veil)fail('sound.js built no world bus (this.bus / this.veil), so there is '
+  +'nothing for the cinematic to duck and the mix cannot do anything on a jump')
+ r.volume(true);return r}
+
+phase='reading the audio graph the game builds'
+// 8a. THE ROUTING, asked of the real graph rather than grepped for. Three separate claims:
+//     the mute button is ABOVE the duck, the ENGINE is outside it, and the world is inside it.
+{
+ const r=newRig(),ac=r.ctx
+ const reaches=(from,to,avoid)=>{
+  const seen=new Set(),stack=[from]
+  while(stack.length){
+   const n=stack.pop()
+   if(n===to)return true
+   if(!n||seen.has(n))continue
+   seen.add(n)
+   if(n===avoid)continue
+   for(const o of n.outs||[])stack.push(o)
+  }
+  return false
+ }
+ if(!reaches(r.bus,r.master))fail('the ducked world bus does not reach master at all, so nothing on it '
+  +'is audible')
+ if(reaches(r.master,r.bus))fail('master feeds INTO the duck, so the mute button is underneath the '
+  +'cinematic rather than over it')
+ if(reaches(r.bus,ac.destination,r.master))fail('the world bus reaches the speakers on a path that '
+  +'skips master, so the mute button would not silence it')
+ if(!reaches(r.motor,r.master,r.bus))fail('the ENGINE is on the ducked bus. You are still in the car: '
+  +'the world steps back, the car does not. Ducking the engine makes a jump sound like the sound card '
+  +'gave up.')
+ for(const [what,v] of [['the wind',r.wind],['the environment air',r.air],['the rain',r.rain],
+  ['the surf',r.surf],['the tyres',r.tires],['the road grit',r.grit],['the skid',r.skid],
+  ['the turbo spool',r.spool]])
+  if(reaches(v.v,r.master,r.bus))fail(what+' reaches the mix on a path that skips the duck, so it '
+   +'stays at full volume straight through the cinematic')
+ if(reaches(r.neighbours[0].gain,r.master,r.bus))fail('a passing car reaches the mix on a path that '
+  +'skips the duck')
+ // and every one-shot - fx() and the notes city/main.js plays through audio.bus - has to be on it too,
+ // because the radio, the siren, the wildlife and the music are the loudest things in the world
+ if(!/connect\(pan\)\.connect\(this\.bus\)/.test(soundSrc))fail('sound.js fx() no longer goes through '
+  +'the world bus, so every stone, flyby, thump and gear change plays at full volume over the duck')
+ // (comments stripped first: the sentence above that line in main.js says the words "audio.bus", and
+ //  a mutation that routed the notes back to master left the check green on the strength of the
+ //  comment. AUDIT.md has the entry - "a name check that reads the TEXT cannot tell drawing from
+ //  mentioning".)
+ if(!/\.connect\(audio\.bus/.test(main.replace(/^[ \t]*\/\/.*$/mg,'')))
+  fail('city/main.js no longer plays its notes through audio.bus, so the radio, the chase music, the '
+   +'siren, the wildlife and the thunder are all outside the duck - which is most of what there is '
+   +'to duck')
+}
+
+phase='driving the mix over real flights, every exit'
+// 8b. THE ENVELOPE, over the real physics, through every exit the cinematic has.
+// Driven exactly as city/main.js drives it: stuntMix(g) handed to duck() once per RENDERED frame -
+// sixty a second of the player's life, not once per physics step - on a clock running at the rate the
+// cinematic is holding the world to.
+// `stop` cuts the mix off the instant the cinematic ends - one last duck() on the release and then
+// nothing at all, which is what a player gets when the menu opens, the tab goes to the background or
+// the frame loop simply hiccups. That is the state in which a duck would STICK, and it is the only
+// state in which the tail below proves anything: driven continuously, a mix that never terminates its
+// own release gets quietly corrected by the next frame's target and the check sees nothing.
+function mixRun(o,v,opts={}){
+ const r=newRig(),ac=r.ctx
+ let real=0,nextFrame=0,armed=false,done=false,shakeOnEnd=null,cut=null
+ const trace=[]
+ const res=jump(o,v,{...opts,hold:true,steps:opts.steps||1200,onTick:(a,g,n)=>{
+  if(opts.onTick)opts.onTick(a,g,n)
+  if(g.stunt)armed=true
+  if(armed&&!g.stunt&&!done){done=true;shakeOnEnd=g.shake||0}
+  // one cinematic per run: this section is about what ONE of them does to the mix, and a second
+  // arming off a crest in the tail would be measuring two overlapping envelopes as one.
+  if(done)g.stuntOK=false
+  real+=H/(g.stunt?STUNT.RATE:1)
+  if(cut!=null)return
+  if(real>=nextFrame){
+   nextFrame=real+1/60;ac.now=real
+   r.duck(stuntMix(g))
+   trace.push({t:real,k:g.stunt?1:0,gain:curve(r.bus.gain,real),hz:curve(r.veil.frequency,real)})
+   if(opts.stop&&done)cut=real
+  }
+ }})
+ // ...and then well over a second of the player's life with NOTHING calling duck() at all.
+ const from=cut??real,after=[]
+ for(let i=1;i<=70;i++){const t=from+i*.02;after.push({t,gain:curve(r.bus.gain,t),hz:curve(r.veil.frequency,t)})}
+ return {...res,rig:r,trace,after,real,cut,shakeOnEnd}
+}
+const EXITS=[
+ ['the landing',{},true],
+ ['a crash',{onTick:(a,g)=>{if(g.stunt&&g.stunt.game>.3)a.hit=.2}},false],
+ ['the water',{onTick:(a,g)=>{if(g.stunt&&g.stunt.game>.3)a.wet=.5}},false],
+ ['being wrecked',{onTick:(a,g)=>{if(g.stunt&&g.stunt.game>.3)a.hp=0}},false],
+ ['the run ending',{onTick:(a,g)=>{if(g.stunt&&g.stunt.game>.3)g.end='Busted'}},false],
+ ['the setting going off',{onTick:(a,g)=>{if(g.stunt&&g.stunt.game>.3)g.stuntOK=false}},false],
+ ['a ceiling',{onTick:(a,g)=>{if(a.air>0&&g.stunt){a.z=40;a.vz=0;a.air=.5}}},false],
+]
+let envelope=null,kicks=[]
+for(const [what,opts,earnsPunch] of EXITS){
+ const run=mixRun(ramps[0],30,opts)
+ if(!run.armed)fail('the "'+what+'" run never armed a cinematic, so it measured nothing')
+ if(!run.trace.some(f=>f.k))fail('the "'+what+'" run armed a cinematic and the mix was never told: no '
+  +'frame of it had the duck on')
+ const quiet=run.trace.filter(f=>f.k)
+ if(quiet.length<20)fail('only '+quiet.length+' frames of the "'+what+'" flight had the mix driven, '
+  +'so this proves little about the envelope')
+ const deepest=Math.min(...quiet.map(f=>f.gain)),closed=Math.min(...quiet.map(f=>f.hz))
+ // (i) it has to be a DUCK and a FILTER, not a trim. Absolute bars with reasons, because a bar read
+ //     off STUNT.DUCK would move wherever somebody moved the constant (AUDIT.md: "a check that reads
+ //     its own threshold can only catch the code moving away from the threshold").
+ if(deepest>.5)fail('on the "'+what+'" flight the world only came down to '+deepest.toFixed(2)+' of '
+  +'its level. A duck you cannot hear is not a duck: what makes GTA\'s read is the world stepping '
+  +'right back and leaving you with the car, and half a step is just a quieter game.')
+ if(closed>2500)fail('on the "'+what+'" flight the lowpass only closed to '+closed.toFixed(0)+' Hz, '
+  +'which leaves the whole top of the mix where it was. The filter is the difference between "quieter" '
+  +'and "somewhere else" - that is the half of this the brief named.')
+ // (ii) NOT OTHERWISE. Nothing may be ducked before the cinematic arms.
+ const firstOn=run.trace.findIndex(f=>f.k)
+ for(const f of run.trace.slice(0,firstOn))
+  if(f.gain<.999||f.hz<15000)fail('on the "'+what+'" run the mix was already ducked '+f.t.toFixed(2)
+   +' s before anything armed (gain '+f.gain.toFixed(3)+', filter '+f.hz.toFixed(0)+' Hz). The duck '
+   +'arms with the cinematic and at no other time.')
+ // (iii) it RELEASES. A fifth of a second after the cinematic ended the world is back.
+ const lastOn=run.trace.map(f=>f.k).lastIndexOf(1),endT=run.trace[lastOn].t
+ const back=run.trace.filter(f=>f.t>endT+.25)
+ if(!back.length)fail('the "'+what+'" run stopped driving the mix before the release could be measured')
+ for(const f of back)
+  if(f.gain<.9||f.hz<12000)fail('a quarter of a second after "'+what+'" ended the cinematic the world '
+   +'is still at '+f.gain.toFixed(2)+' with a '+f.hz.toFixed(0)+' Hz lid on it. Every exit has to hand '
+   +'the mix back, not just the landing.')
+ // (iv) THE RELEASE HAS TO BE SELF-TERMINATING, and the punch has to be earned. Both measured on the
+ //      same flight driven again with the mix CUT OFF at the release - one last call and then
+ //      nothing, the way a menu opening or a backgrounded tab leaves it.
+ const cut=mixRun(ramps[0],30,{...opts,stop:true})
+ if(cut.cut==null)fail('the cut-off "'+what+'" run never reached its release, so nothing was measured '
+  +'about what the mix does when the frames stop')
+ const peak=Math.max(...cut.after.map(f=>f.gain))
+ if(earnsPunch&&peak<1.05)fail('the landing brought the mix back to '+peak.toFixed(3)+' and no '
+  +'further. Coming back to exactly normal is the mix stopping, not the mix returning - the punch '
+  +'through normal is most of why this reads as the game doing something for you.')
+ if(!earnsPunch&&peak>1.01)fail('"'+what+'" punched the mix '+peak.toFixed(3)+' above normal. Only a '
+  +'landing earns that: punching back after a crash or a trip into the sea is the game applauding you '
+  +'for crashing.')
+ for(const f of cut.after.filter(f=>f.t>cut.cut+.6))
+  if(Math.abs(f.gain-1)>.01||f.hz<15000)fail((f.t-cut.cut).toFixed(2)+' s after the last duck() call '
+   +'of the "'+what+'" run - nothing driving the mix at all, which is what a menu opening or a '
+   +'backgrounded tab looks like - the world bus is at '+f.gain.toFixed(3)+' with the filter at '
+   +f.hz.toFixed(0)+' Hz. THIS IS THE ONE THAT MATTERS: a mix left ducked is the audio twin of a slow '
+   +'motion that sticks, and unlike the gain target it does not fix itself on the next frame. Every '
+   +'release has to end at an absolute value, not at a target something else has to keep writing.')
+ kicks.push([what,run.shakeOnEnd,earnsPunch])
+ if(earnsPunch)envelope={what,deepest,closed,peak,endT,trace:run.trace,cut}
+}
+if(!envelope)fail('the landing run did not produce an envelope to report')
+
+phase='the mix with no cinematic, and under the mute button'
+// 8c. AND NOT OTHERWISE - a jump too slow to qualify, and the setting turned off, must never touch it
+for(const [what,v,extra] of [['a 12 m/s run over the same ramp',12,{}],
+ ['a 32 m/s run with the setting off',32,{stuntOK:false}]]){
+ const run=mixRun(ramps[0],v,{extra})
+ if(run.armed)fail(what+' armed a cinematic, so it tests nothing about the mix being left alone')
+ for(const f of run.trace.concat(run.after))
+  if(Math.abs(f.gain-1)>1e-6||f.hz<15000)fail(what+' ducked the world anyway (gain '+f.gain.toFixed(3)
+   +', filter '+f.hz.toFixed(0)+' Hz) - the setting and the gates have to govern the sound exactly as '
+   +'they govern the camera')
+}
+// 8d. THE MUTE BUTTON STILL WINS, and the duck never reaches for its control
+{
+ const r=newRig()
+ r.ctx.now=0;r.duck(stuntMix({stunt:{}}))
+ r.ctx.now=.3
+ if(curve(r.bus.gain,.3)>.5)fail('the duck did not take hold at all, so this cannot test the mute')
+ const before=r.master.gain.ev.length
+ r.volume(false)
+ if(r.master.gain.ev.length<=before)fail('volume(false) no longer takes master to silence')
+ if(Math.abs(curve(r.bus.gain,.31)-1)>.01||curve(r.veil.frequency,.31)<15000)
+  fail('turning the sound off mid-cinematic left the world bus ducked at '+curve(r.bus.gain,.31).toFixed(3)
+   +' with the filter at '+curve(r.veil.frequency,.31).toFixed(0)+' Hz. The duck is not a sound of its '
+   +'own and update() is not called while the game is muted or paused, so it has to go flat here.')
+ // the duck must never write master.gain: that is the mute button's own control, and automation
+ // scheduled on it by this feature could fight the mute or outlive it
+ const r2=newRig(),evs=r2.master.gain.ev.length
+ r2.ctx.now=0;r2.duck(stuntMix({stunt:{}}))
+ r2.ctx.now=1;r2.duck(stuntMix({stunt:null,stuntOver:{landed:true,v0:34,hang:1.5}}))
+ if(r2.master.gain.ev.length!==evs)fail('duck() schedules automation on master.gain, which belongs to '
+  +'the mute button. A duck that writes there can fight the mute or outlive it.')
+ // ...and coming back from a mute must not fire a landing punch at a moment nothing landed
+ const r3=newRig()
+ r3.ctx.now=0;r3.duck(stuntMix({stunt:{}}))
+ r3.volume(false);r3.volume(true)
+ r3.ctx.now=1;r3.duck(stuntMix({stunt:null,stuntOver:{landed:true,v0:34,hang:1.5}}))
+ const peak=Math.max(...Array.from({length:60},(_,i)=>curve(r3.bus.gain,1+i*.01)))
+ if(peak>1.01)fail('muting during a cinematic and coming back after it ended punched the mix '
+  +peak.toFixed(3)+' above normal - a landing noise at a moment nothing landed')
+ // ...and the mix has to come back from a PARTIAL release as well. A depth that falls without ever
+ // crossing the halfway mark fires no landing edge, so the only thing that can bring it back is the
+ // target being written every frame out of the game's state. Nothing hands duck() a fractional depth
+ // today - stuntMix() is 1 or 0 - but the day somebody eases it, a release that is only ever an EDGE
+ // becomes a duck that sticks half on, and nothing else here would say so.
+ const r4=newRig()
+ r4.ctx.now=0;r4.duck({k:.4,gain:.7,hz:3000,top:1,hold:.3})
+ r4.ctx.now=.5;r4.duck({k:0,gain:1,hz:19000,top:1,hold:.3})
+ const rest=curve(r4.bus.gain,1.5),restHz=curve(r4.veil.frequency,1.5)
+ if(Math.abs(rest-1)>.01||restHz<15000)fail('a duck that was only part way on when it was released is '
+  +'still at '+rest.toFixed(3)+' with the filter at '+restHz.toFixed(0)+' Hz a second later. duck() '
+  +'has to write the resting target every frame, not only on the frame the depth crosses the halfway '
+  +'mark - otherwise a release that misses the edge is a mix that stays half ducked for ever.')
+}
+// 8e. and the identity, directly: with nothing running stuntMix() has to change nothing at all
+{
+ const off=stuntMix({stunt:null,stuntOver:null})
+ if(off.k!==0||off.gain!==1||off.top!==1||off.punch!==0)fail('with no cinematic running stuntMix() '
+  +'still moves the mix ('+JSON.stringify(off)+'), so the world would be ducked for the whole game')
+ if(off.hz<15000)fail('with no cinematic running stuntMix() leaves a '+off.hz+' Hz lid over the entire '
+  +'game - a lowpass at rest is a lowpass nobody asked for')
+ const on=stuntMix({stunt:{},stuntOver:null})
+ if(!(on.gain<.5&&on.hz<2500))fail('fully ducked the world is at '+on.gain.toFixed(2)+' with a '+on.hz
+  +' Hz lid - that is a trim, not the world stepping back')
+ if(on.top!==1||on.punch!==0)fail('stuntMix() offers a punch while the cinematic is still running, so '
+  +'a frame hiccup could fire it in mid-air')
+}
+
+phase='the landing punctuation'
+// ============================================================ 9. THE LANDING LANDS
+// "It ends by simply being over. A short shake plus a snap back to the normal FOV on touchdown would
+// close it." Both are measured here. (The shake numbers come out of section 8's runs: in the real
+// game city/game.js has already awarded the ordinary Big air shake of .16 earlier in the same step
+// and this is a max() over it, so what is measured on a bare game object is the cinematic's own
+// contribution, which is the thing this file is responsible for.)
+for(const [what,shake,earnsPunch] of kicks){
+ if(earnsPunch){
+  if(!(shake>.17))fail('a stunt landing kicked the camera by '+Number(shake).toFixed(3)+'. An ordinary '
+   +'Big air landing already shakes it by .16, so anything at or under that adds nothing a player can '
+   +'tell apart from a jump with no cinematic at all - which is the "it ends by simply being over".')
+  if(shake>.82)fail('a stunt landing kicked the camera by '+Number(shake).toFixed(2)+', which is what '
+   +'the heaviest crash in the game gets. A reward must not feel like a wreck.')
+ }else if(shake)fail('"'+what+'" kicked the camera by '+Number(shake).toFixed(3)+'. Only a landing is '
+  +'punctuated: shaking the camera because you went into the sea is the game applauding a crash.')
+}
+// --- and the shot comes BACK fast on a landing, slowly on everything else ---------------------------
+{
+ const landed={stuntOver:{landed:true}},other={stuntOver:{landed:false}}
+ if(stuntBack(other)!==stuntBack({})||stuntBack(other)!==stuntBack({stuntOver:null}))
+  fail('stuntBack() treats "no cinematic has ever ended" differently from an ordinary ending')
+ if(!(stuntBack(landed)>stuntBack(other)*2.5))fail('the shot comes back at '+stuntBack(landed)
+  +' blend/s after a landing against '+stuntBack(other)+' after everything else. That is not a snap, '
+  +'it is the same fade with a different name.')
+ // absolute bars, because the line above reads both constants and would move with them
+ const secs=k=>Math.log(1/.003)/k
+ if(secs(stuntBack(landed))>.7)fail('a landing takes '+secs(stuntBack(landed)).toFixed(2)+' s to '
+  +'unwind the lens, the width and the drop. The touchdown is the end of the story: past about three '
+  +'quarters of a second the shot is still coming apart long after the interesting part finished, '
+  +'which is exactly the ending this was told off for.')
+ if(secs(stuntBack(other))<.9)fail('every OTHER ending now snaps the shot back too ('
+  +secs(stuntBack(other)).toFixed(2)+' s). A crash is not a punctuation mark - there the camera should '
+  +'hand the car back quietly rather than applaud.')
+}
+// --- and the punctuation is EARNED, in proportion to the jump ---------------------------------------
+{
+ if(stuntLand(null)!==0)fail('stuntLand() punctuates a cinematic that never happened')
+ if(stuntLand({landed:false,v0:42,hang:1.8})!==0)fail('stuntLand() punctuates an ending that was not a '
+  +'landing, so a crash would get the shake and the punch')
+ const weak=stuntLand({landed:true,v0:STUNT.V,hang:STUNT.HANG})
+ const strong=stuntLand({landed:true,v0:42,hang:1.8})
+ if(!(strong>weak))fail('a 42 m/s jump with 1.8 s of air lands no harder ('+strong.toFixed(2)+') than '
+  +'one scraping the gate ('+weak.toFixed(2)+'), so the punctuation says nothing about the jump')
+ if(weak<=0||strong>1)fail('stuntLand() left the 0..1 it is documented to return: '+weak+' to '+strong)
+}
+
+phase='the orthographic views - the shot in the view most people play in'
+// ============================================================ 10. THE FOUR ORTHOGRAPHIC VIEWS
+//
+// EVERYTHING ABOVE THIS LINE WAS TRUE AND THE FEATURE WAS STILL INVISIBLE TO MOST PLAYERS.
+//
+// city/main.js calls third.js chase() only for a view with `behind` set, which is Behind and Cockpit -
+// two of the six. prefs.view DEFAULTS TO 0, which is Chase, and Chase, Close, Wide and Overhead all go
+// to third.js drive(), an ORTHOGRAPHIC camera. Every move section 5 measures - the dolly out, the
+// drop, the orbit, the long lens - is either meaningless to one (sliding an orthographic eye along its
+// own line of sight moves nothing at all; it has no field of view) or forbidden (its direction is
+// pinned to the isometric axes the sprites, the minimap and the mouse all share). So the slow motion
+// ran, the duck ran, and the CAMERA DID NOTHING on a default install.
+//
+// Nothing here could have said so. Section 5 sweeps cineEye() over real flights and section 7 checks
+// that chase() calls it - both perfectly true of a game where three quarters of the views get no shot.
+// THIS SECTION IS THE ASSERTION THAT WOULD HAVE CAUGHT IT: the view prefs.view defaults to has to get
+// a cinematic of its own, it has to be bounded, it has to end on the landing, and it has to be the
+// view's and not the game's.
+const scene=readFileSync(new URL('../city/scene.js',import.meta.url),'utf8')
+
+// 10a. WHICH VIEWS NEED ONE, read off the game rather than assumed -----------------------------------
+let orthoViews=0,behindViews=0,defaultIsOrtho=false
+{
+ const m=/export const POVS=\[([^\]]*)\]/.exec(scene)
+ if(!m)fail('city/scene.js no longer declares POVS, so this check cannot tell which views are drawn by '
+  +'the orthographic path and which by chase()')
+ const povs=m[1].split('},{')
+ orthoViews=povs.filter(p=>!/behind:/.test(p)).length
+ behindViews=povs.length-orthoViews
+ if(orthoViews<1)fail('no view in POVS is drawn by the orthographic path any more, so this section has '
+  +'nothing to check - if that is true the whole of drive() is dead code')
+ const dv=/\bprefs=\{[^\n]*?\bview:(\d+)/.exec(main)
+ if(!dv)fail('city/main.js no longer gives prefs.view a default, so this cannot tell which view a '
+  +'player who has changed nothing is actually in')
+ defaultIsOrtho=!/behind:/.test(povs[+dv[1]]||'behind:')
+ if(!defaultIsOrtho)fail('prefs.view defaults to '+dv[1]+', which is a `behind` view - if that is '
+  +'deliberate this check needs rewriting, but it has always been 0 (Chase) and Chase is orthographic')
+ // ...and that the ortho views really do go to drive() while only `behind` goes to chase()
+ if(!/behind&&v\.q\.car&&!v\.q\.out\)third\.chase\(/.test(main)||!/else if\(r3\)third\.drive\(/.test(main))
+  fail('city/main.js no longer sends `behind` views to chase() and the rest to drive(), so this check '
+   +'can no longer tell which code path the default view takes')
+}
+// 10b. AND THE ORTHO PATH ASKS FOR THE SHOT, AND APPLIES IT ------------------------------------------
+// "a module nothing asks is a feature that does not exist" - section 7's rule, applied to the path
+// that had nothing asking.
+{
+ const at=third.indexOf(' drive(g,view,cam2,t){')
+ const end=third.indexOf(' chase(g,view,q,t,zoom=1){')
+ if(at<0||end<at)fail('city/third.js no longer has drive() ahead of chase(), so this cannot read the '
+  +'orthographic camera path at all')
+ // COMMENTS STRIPPED FIRST. drive()'s own comment says the words "stuntOrtho()", and a mutation that
+ // renamed the real call left every presence check below green on the strength of that sentence - the
+ // same trap this file already records for city/main.js's audio.bus: a name check that reads the TEXT
+ // cannot tell doing from mentioning.
+ const d=third.slice(at,end).replace(/^[ \t]*\/\/.*$/mg,'')
+ for(const [re,what] of [[/stuntOrtho\(/,'stuntOrtho() for the shot itself'],
+  [/stuntOrthoOn\(/,'stuntOrthoOn() to ask whether THIS view\'s car is the one in the air'],
+  [/stuntBlend\(/,'stuntBlend() to ease the shot in and out'],
+  [/stuntBack\(g\)/,'stuntBack() for how fast to bring it back']])
+  if(!re.test(d))fail('city/third.js drive() does not call '+what+'. The four orthographic views - '
+   +'including the one prefs.view defaults to - would get the slow motion and the duck with no camera '
+   +'move at all, which is the gap this section exists to close.')
+ // the frustum has to be built off the cinematic's numbers, not straight off the painter's camera.
+ // This is the one that fails on the OLD build: drive() used to read cam2.ox and cam2.s directly.
+ if(/cam\.left=-\(cam2\.ox/.test(d)||/cam\.top=\(cam2\.oy/.test(d))
+  fail('drive() still builds its frustum straight off cam2.ox/cam2.oy, so the drift moves nothing: the '
+   +'cinematic would be computed and thrown away')
+ if(!/\*\s*CINE\.zoom/.test(d))fail('nothing in drive() multiplies the scale by the cinematic\'s zoom, '
+  +'so the frame never opens')
+ if(!/CINE\.dx/.test(d)||!/CINE\.dy/.test(d))fail('nothing in drive() uses the cinematic\'s drift, so '
+  +'the car never moves back in frame and the landing never comes into it')
+ // ...and it has to hand over THIS VIEW'S pixels and THIS VIEW'S scale. Everything else in this
+ // section drives stuntOrtho() directly, so nothing else here can see what the renderer passes it: a
+ // call handed the whole canvas, or a scale of 1, would cap the drift against a frame that does not
+ // exist and every assertion below would still be green. (It was: a mutation passing `1` for the
+ // scale passed the entire check.)
+ if(!/stuntOrtho\([^)]*\bview\.w\b[^)]*\bview\.h\b[^)]*\bcam2\.s\b\)/.test(d))
+  fail('drive() does not hand stuntOrtho() this view\'s own width, height and scale (view.w, view.h, '
+   +'cam2.s, in that order). The cap that keeps the car inside its own picture is worked out from '
+   +'those three, so a call given anything else is capped against a frame nobody is looking at - and '
+   +'in split screen that is the difference between a nudge and the car leaving the bottom of its '
+   +'quarter of the screen.')
+ // ...and the blend has to be kept PER VIEW. Read the variable the code actually assigns, so this
+ // cannot be fooled by what it is called: AUDIT.md's "a cache with one slot and two callers" cost
+ // 58 ms of a 77 ms frame and was invisible to every check because all of them had one player.
+ const asg=/([A-Za-z_$][\w$.]*)\s*=\s*stuntBlend\(/.exec(d)
+ if(!asg)fail('nothing in drive() assigns the result of stuntBlend(), so the shot cannot ease in or out')
+ const holder=asg[1].split('.')[0]
+ if(!new RegExp(holder.replace(/\$/g,'\\$')+'\\s*(\\[i\\]|=[^\\n]*\\[i\\])').test(d))
+  fail('drive() keeps the orthographic cinematic\'s blend in `'+holder+'`, which is not indexed by the '
+   +'view anywhere in the method. Four players in four ortho views would share one blend, so one '
+   +'player\'s jump would move everybody\'s camera - which is this.ortho[i], far()\'s meshes and '
+   +'this.reachV[i] all over again.')
+ // and the same number eases the shot in on both paths, or they quietly part company
+ const up=/dt\*\(cineOn\?([\d.]+):stuntBack\(g\)\)/.exec(third)
+ if(!up)fail('city/third.js chase() no longer eases the perspective shot in at a rate this can read, '
+  +'so the two presentations cannot be held to the same one')
+ if(+up[1]!==STUNT.EASE_UP)fail('chase() eases its shot in at '+up[1]+' blend/s and the orthographic '
+  +'path at STUNT.EASE_UP = '+STUNT.EASE_UP+'. Same state machine, same state, two different speeds of '
+  +'arrival: switching camera mid-jump would change the timing of the shot.')
+}
+// 10c. THE IDENTITY, AND THAT IT IS A SHOT AT ALL ----------------------------------------------------
+// THE VIEWS, as city/third.js drive() hands them over: canvas pixels and pixels-per-metre, never a
+// frame size worked out here. All four measured off the running game with tools/stuntshots.mjs, which
+// prints the frustum and the scale on every photographed frame:
+//   apex       Chase, one player, at the top of a 38 m/s jump - THE DEFAULT INSTALL (24.4 m of
+//              smaller half-extent, scene.js's own height and speed zoom-outs already applied)
+//   rest       the same view with the car on the ground (18.9 m)
+//   quarter    one of four split-screen views in the same window (16.1 m)
+//   letterbox  TWO players: the full width of the window and HALF its height (15.0 m). This is the
+//              one a cap taken off the WIDTH gets wrong - 640 px of half-width over 178 of half-height.
+const VIEWS={
+ apex:     {w:1280,h:713,s:14.62},
+ rest:     {w:1280,h:713,s:18.84},
+ quarter:  {w:640, h:356,s:11.03},
+ letterbox:{w:1280,h:356,s:11.87},
+}
+// what the frame REALLY is, measured here rather than taken from what the function was handed - a
+// check that asks the code under test how big its own frame was cannot catch the code measuring the
+// wrong one. (The mutation that proved this: the renderer passing the view's width.)
+const halfOf=V=>Math.min(V.w,V.h)/2/V.s
+const shot=(e,vx,vy,V)=>stuntOrtho(e,vx,vy,V.w,V.h,V.s)
+{
+ const R=VIEWS.rest
+ const off=shot(0,0,30,R)
+ if(off.zoom!==1||off.dx!==0||off.dy!==0||off.lead!==0)
+  fail('with the blend at 0 the orthographic cinematic still moves the camera ('+JSON.stringify(off)
+   +'), so the ordinary driving view is no longer the ordinary driving view')
+ const on=shot(1,0,30,R)
+ if(!(on.zoom<1))fail('fully blended the frustum does not widen at all (zoom '+on.zoom+'), so nothing '
+  +'opens up round the car')
+ if(!(on.lead>3))fail('fully blended the picture leads the car by only '+on.lead.toFixed(2)+' m. An '
+  +'orthographic camera cannot dolly, drop, orbit or change lens - if it does not lead either, there '
+  +'is no shot here, just slow motion.')
+ // the drift has to go the way the car is TRAVELLING - that is the whole point of it
+ const east=shot(1,30,0,R)
+ if(!(east.dx>3&&Math.abs(east.dy)<1e-9)||!(on.dy>3&&Math.abs(on.dx)<1e-9))
+  fail('the drift does not follow the car\'s own direction of travel (north gave '+JSON.stringify(on)
+   +', east gave '+JSON.stringify(east)+'), so the frame leads somewhere the car is not going')
+ if(shot(1,0,0,R).lead!==0)fail('a car with no velocity at all is still led somewhere')
+}
+// 10d. BOUNDED - "no frustum so wide the car becomes a dot" -------------------------------------------
+// The perspective version shipped a wide lens on top of a 16 m dolly-out, was photographed, and had to
+// take it back: STUNT.FOV is negative for that reason and section 5d fails if it ever goes positive.
+// An orthographic camera has only the one move, so the bound here cannot be a direction - it has to be
+// a number, and TWO of them, because the shot is not the only thing widening the frame.
+{
+ let minZoom=1
+ for(let b=0;b<=1.0001;b+=.01)minZoom=Math.min(minZoom,shot(b,0,32,VIEWS.rest).zoom)
+ // (i) an absolute bar on the cinematic's own share, not read off O_WIDE - "a check that reads its own
+ //     threshold can only catch the code moving away from the threshold".
+ if(minZoom<.75)fail('the cinematic alone draws the car at '+(minZoom*100).toFixed(0)+'% of its resting '
+  +'size (the frustum is '+(1/minZoom).toFixed(2)+'x wider). Past a quarter the subject of the shot is '
+  +'being traded for scenery, and in an orthographic view there is no long lens to get it back: '
+  +'STUNT.O_WIDE is '+STUNT.O_WIDE+'.')
+ // (ii) ...and against the camera's OWN zoom-outs, which the shot has to share the frame with. Read out
+ //      of city/scene.js so the two cannot gang up in silence: the drive camera's scale is already
+ //      clamped down by the car's HEIGHT and by its SPEED, and a stunt jump is the one moment both
+ //      floors are reached at once.
+ const floorOf=(re,what)=>{const m=re.exec(scene);if(!m)fail('city/scene.js no longer clamps the drive '
+  +'camera\'s scale by '+what+', so this check cannot hold the cinematic to the camera\'s own floors '
+  +'any more');return +m[1]}
+ const zFloor=floorOf(/clamp\(1-\(p\.z\|\|0\)\*[\d.]+,([\d.]+),1\)/,'the car\'s height')
+ const vFloor=floorOf(/clamp\(1-\(p\.v-[\d.]+\)\*[\d.]+,([\d.]+),[\d.]+\)/,'the car\'s speed')
+ const together=zFloor*vFloor*minZoom
+ if(together<.42)fail('high and fast - which is every stunt jump - city/scene.js has already taken the '
+  +'drive camera\'s scale to '+(zFloor*vFloor).toFixed(3)+' of its resting value on its own account '
+  +'(height floor '+zFloor+', speed floor '+vFloor+'), and the cinematic\'s '+minZoom.toFixed(3)
+  +' on top of that draws the car at '+(together*100).toFixed(0)+'% of resting size. At 1280 px in '
+  +'Chase a sedan is about 90 px long at rest; under about two fifths of that it has stopped being the '
+  +'subject of the shot and become a token in a townscape, which is the bug the perspective version '
+  +'shipped. Lower STUNT.O_WIDE.')
+ globalThis.__ortho={minZoom,zFloor,vFloor,together}
+}
+// (iii) THE DRIFT IS CAPPED BY THE FRAME, NOT BY A NUMBER OF METRES. A lead that frames a jump at
+//       1280 px in Chase puts the car clean off the edge of a split-screen quarter, which is a third
+//       as wide - and Close is half again as tight as Chase at any size. So the cap is a fraction of
+//       the view's own half-width, which is the only thing that is right at every view and every
+//       window size. Both halves are asserted, because a mutation can drop either from the min().
+{
+ for(const [what,V] of Object.entries(VIEWS)){
+  const F=shot(1,0,32,V)
+  const wide=halfOf(V)/F.zoom
+  if(F.lead>wide*.35)fail('in a '+what+' frame ('+V.w+'x'+V.h+' px at '+V.s+' px per metre, so '
+   +halfOf(V).toFixed(1)+' m from the middle to the nearest edge and '+wide.toFixed(1)+' m once the '
+   +'shot has opened it) the picture leads the car by '+F.lead.toFixed(1)+' m, which is '
+   +(100*F.lead/wide).toFixed(0)+'% of the way from the middle of the frame to its edge. Past about a '
+   +'third the car is leaving its own picture - and two players get a view the full width of the '
+   +'window and HALF its height, which is the one a cap taken off the width gets wrong.')
+ }
+ const narrow=shot(1,0,32,VIEWS.letterbox).lead,wideF=shot(1,0,32,VIEWS.apex).lead
+ if(!(narrow<wideF*.8))fail('a two-player letterbox view is led '+narrow.toFixed(1)+' m and a '
+  +'full-screen one '+wideF.toFixed(1)+' m - near enough the same, so the drift is NOT being capped by '
+  +'the frame it is drawn in. That is the bug where one metre figure suits one window size: '
+  +'STUNT.O_FRAME is meant to keep the car inside whatever picture it has.')
+ const slow=shot(1,0,20,VIEWS.apex).lead,fast=shot(1,0,30,VIEWS.apex).lead
+ if(!(fast>slow*1.2))fail('a jump at 30 m/s is led '+fast.toFixed(1)+' m and one at 20 m/s '
+  +slow.toFixed(1)+' m. The lead is meant to be SECONDS of the car\'s own travel (STUNT.O_LEAD), so a '
+  +'faster jump looks further ahead; a lead that ignores the speed frames a flat-out jump the same way '
+  +'as one scraping the gate.')
+}
+// 10e. OVER REAL FLIGHTS: it commits at the lip, holds the arc, AND ENDS ON THE LANDING ---------------
+// Driven the way city/third.js drive() drives it - once per RENDERED frame, on a clock running in the
+// player's own seconds while the game crawls at RATE - over the real physics off the world's own ramps.
+function orthoRun(o,v,opts={}){
+ // The default install's own frame with the car on the ground: Chase, one player, a 1280x713 canvas
+ // at 18.84 px per metre, measured off the running game with tools/stuntshots.mjs. Handed over as
+ // pixels and scale, exactly as city/third.js drive() hands it.
+ const V=opts.view??VIEWS.rest
+ const frames=[];let real=0,last=0,next=0,e=0,was=false,endedAt=null,landed=false,lipAt=null
+ const res=jump(o,v,{...opts,hold:true,steps:opts.steps||900,onTick:(a,g,n)=>{
+  if(opts.onTick)opts.onTick(a,g,n)
+  real+=H/(g.stunt?STUNT.RATE:1)
+  if(g.stunt){if(!was)lipAt=real;was=true}
+  else if(was&&endedAt==null){endedAt=real;landed=!!(g.stuntOver||{}).landed}
+  // one cinematic per run: a second arming off a crest in the tail would be two envelopes read as one
+  if(endedAt!=null)g.stuntOK=false
+  if(real<next)return
+  const dt=real-last;last=real;next=real+1/60
+  e=stuntBlend(e,stuntOrthoOn(g,a,opts.reduce),dt,stuntBack(g))
+  const F=stuntOrtho(e,a.vx,a.vy,V.w,V.h,V.s)
+  frames.push({t:real,e,zoom:F.zoom,lead:F.lead,on:g.stunt?1:0,z:(a.z||0)-(a.floor||0)})
+ }})
+ return {...res,frames,real,endedAt,landed,lipAt,view:V}
+}
+let flights=0,fullest=0,worstZoom=1,worstFrac=0,landClose=null,crashOpen=null
+for(const o of ramps.slice(0,3))for(const v of [24,32,40]){
+ const run=orthoRun(o,v)
+ if(!run.armed)continue
+ flights++
+ const live=run.frames.filter(f=>f.on)
+ if(live.length<20)fail('only '+live.length+' rendered frames of a '+v+' m/s flight had the cinematic '
+  +'on, so this measures nothing about the shot')
+ const peak=Math.max(...live.map(f=>f.e))
+ fullest=Math.max(fullest,peak)
+ if(peak<.85)fail('over a '+v+' m/s jump the orthographic shot never got past '+peak.toFixed(2)+' of '
+  +'the way in. It has to COMMIT: a shot that is still arriving when the car lands is a shot the '
+  +'player never saw.')
+ // the first frame of the shot must be within a tenth of a second of the lip, not half a second in
+ const first=live[0]
+ if(first.t-run.lipAt>.12)fail('the orthographic shot\'s first frame is '+(first.t-run.lipAt).toFixed(2)
+  +' s after the lip. It has to commit at the launch, like the perspective one.')
+ for(const f of live){
+  worstZoom=Math.min(worstZoom,f.zoom)
+  worstFrac=Math.max(worstFrac,f.lead/(halfOf(run.view)/f.zoom))
+ }
+ if(run.landed&&landClose==null){
+  // IT ENDS ON THE LANDING. stuntBack() says a landing closes the shot in about four tenths of a
+  // second; nothing may still be unwinding half a second later.
+  const at=T=>run.frames.find(f=>f.t>=T)
+  const onEnd=run.frames.filter(f=>f.t<=run.endedAt).pop()
+  if(!onEnd||onEnd.e<.5)fail('by the time the wheels touched, the orthographic shot had already decayed '
+   +'to '+(onEnd?onEnd.e.toFixed(2):'nothing')+'. The whole arc is the shot - one that has expired '
+   +'before the landing has nothing to close.')
+  const after=at(run.endedAt+.5)
+  if(!after)fail('the flight stopped being driven before the close could be measured')
+  if(after.e>.02)fail('half a second after the landing the orthographic shot is still '
+   +after.e.toFixed(3)+' of the way in and the frame is still '+(1/after.zoom).toFixed(2)+'x wide. '
+   +'stuntBack() closes a landing in '+(Math.log(1/.003)/STUNT.SNAP).toFixed(2)+' s: the touchdown is '
+   +'meant to CLOSE this shot, not to be followed by it quietly expiring.')
+  landClose={at:+(run.endedAt).toFixed(2),e:+onEnd.e.toFixed(2),after:+after.e.toFixed(3)}
+ }
+}
+if(flights<4)fail('only '+flights+' flights drove the orthographic shot, so this proves little about '
+ +'the jumps the game actually places')
+if(worstZoom<.75)fail('over a real flight the frustum reached '+(1/worstZoom).toFixed(2)+'x its resting '
+ +'width, past the quarter this shot is allowed')
+if(worstFrac>.35)fail('over a real flight the car was led '+(100*worstFrac).toFixed(0)+'% of the way to '
+ +'the edge of its own frame')
+// ...and every OTHER ending hands the shot back quietly rather than snapping it shut. Same function,
+// same two speeds as the perspective path - this is what reusing stuntBack() buys.
+{
+ const run=orthoRun(ramps[0],32,{onTick:(a,g)=>{if(g.stunt&&g.stunt.game>.3)a.hit=.2}})
+ if(!run.armed||run.endedAt==null)fail('the crashed orthographic run never armed or never ended')
+ if(run.landed)fail('the crashed run was recorded as a landing, so it tests nothing about the other exits')
+ const at=T=>run.frames.find(f=>f.t>=T)
+ const half=at(run.endedAt+.5),late=at(run.endedAt+2.4)
+ if(!half||!late)fail('the crashed run stopped being driven before its release could be measured')
+ if(half.e<=.08)fail('half a second after a mid-air crash the orthographic shot is already gone ('
+  +half.e.toFixed(3)+'). A crash is not a punctuation mark: the camera is meant to hand the car back '
+  +'over about a second and a half, which is what stuntBack() says and what the perspective path does.')
+ if(late.e!==0)fail('two and a half seconds after a crash the orthographic shot is STILL '
+  +late.e.toFixed(3)+' of the way in. Every ending has to put the camera back, not just the landing.')
+ crashOpen={half:+half.e.toFixed(3)}
+}
+// 10f. AND IT IS THE VIEW'S, NOT THE GAME'S ----------------------------------------------------------
+// The reason this is a guard and not a comment: g.stuntOK is false in split screen today (city/main.js
+// wants one player, nobody online), so nothing in the game can reach the two-view case - which is
+// exactly the shape of the fault AUDIT.md records at 58 ms of a 77 ms frame, invisible to every check
+// in the repository because all of them had one player.
+{
+ const a=car(1,'player','sedan',0,0,0,30);a.vx=0;a.vy=30;a.vz=10;a.z=5;a.air=.1
+ const b=car(2,'other','sedan',60,0,0,30);b.vx=0;b.vy=30;b.vz=10;b.z=5;b.air=.1
+ const g=mkG(a)
+ if(!stuntArm(g,a,true))fail('could not arm a cinematic by hand for the per-view test')
+ if(!stuntOrthoOn(g,a,false))fail('the view following the car that is in the air is told there is no '
+  +'cinematic, so the one view that should move is the one that does not')
+ if(stuntOrthoOn(g,b,false))fail('a SECOND view, following a different car entirely, is told the '
+  +'cinematic is on. One player\'s jump would swing all four cameras in split screen.')
+ if(stuntOrthoOn(g,null,false))fail('a view with no car in it at all is told the cinematic is on')
+ if(stuntOrthoOn(g,a,true))fail('reduced motion does not suppress the orthographic shot. Somebody who '
+  +'asked the system for less motion gets the slow motion ended by city/main.js and would still have '
+  +'the frame open and slide around them.')
+ if(stuntOrthoOn({stunt:null},a,false))fail('stuntOrthoOn() says yes with nothing in the air')
+ // ...and two views' blends, driven off the same game, stay their own
+ let eA=0,eB=0
+ for(let n=0;n<90;n++){
+  eA=stuntBlend(eA,stuntOrthoOn(g,a,false),1/60,stuntBack(g))
+  eB=stuntBlend(eB,stuntOrthoOn(g,b,false),1/60,stuntBack(g))
+ }
+ if(!(eA>.9))fail('a second and a half into the jump the jumping player\'s own view is only '
+  +eA.toFixed(2)+' of the way into the shot')
+ if(eB!==0)fail('the second view eased '+eB.toFixed(3)+' into a cinematic for a jump its own car was '
+  +'not taking')
+ // and reduced motion holds a blend at nothing however long it runs
+ let eR=0
+ for(let n=0;n<90;n++)eR=stuntBlend(eR,stuntOrthoOn(g,a,true),1/60,stuntBack(g))
+ if(eR!==0)fail('with reduced motion on, the orthographic blend still reached '+eR.toFixed(3))
 }
 
 clearTimeout(watchdog)
@@ -544,4 +1241,20 @@ console.log('stuntcam: armed on '+armedOn+'/'+triedOn+' of the world\'s ramps at
  +'never nearer the car than '+minDist.toFixed(1)+' m, in a building on '+(100*inside/samples).toFixed(2)
  +'% against the plain camera\'s '+(100*insidePlain/samples).toFixed(2)+'%, orbit to '
  +(maxOrbit*57.3).toFixed(0)+' degrees · the same jump lands in the same place with and without it · a '
- +globalThis.__profile.game+' s flight costs the player '+globalThis.__profile.real+' s of wall clock')
+ +globalThis.__profile.game+' s flight costs the player '+globalThis.__profile.real+' s of wall clock'
+ +' · the mix ducks to '+envelope.deepest.toFixed(2)+' behind a '+envelope.closed.toFixed(0)+' Hz lid '
+ +'with the engine outside it, punches back to '+envelope.peak.toFixed(2)+' on the landing, and is '
+ +'flat again on all '+EXITS.length+' exits with nothing driving it · the landing kicks the camera by '
+ +kicks[0][1].toFixed(2)+' and closes the shot in '+(Math.log(1/.003)/STUNT.SNAP).toFixed(2)+' s '
+ +'against '+(Math.log(1/.003)/STUNT.EASE_BACK).toFixed(2)+' s for every other ending')
+console.log('stuntcam (orthographic): '+orthoViews+' of '+(orthoViews+behindViews)+' views are drawn by '
+ +'third.js drive() - including the one prefs.view defaults to - and they get a shot of their own: the '
+ +'frustum opens to '+(1/globalThis.__ortho.minZoom).toFixed(2)+'x (the car at '
+ +(100*globalThis.__ortho.minZoom).toFixed(0)+'% of its drawn size, and '
+ +(100*globalThis.__ortho.together).toFixed(0)+'% once scene.js\'s own height and speed floors of '
+ +globalThis.__ortho.zFloor+' and '+globalThis.__ortho.vFloor+' are counted with it) and leads the car '
+ +'by at most '+(100*worstFrac).toFixed(0)+'% of the way to the edge of its own frame · driven over '
+ +flights+' real flights it reaches '+fullest.toFixed(2)+' of the way in, is still '+landClose.e
+ +' at the touchdown and '+landClose.after+' half a second later, while a mid-air crash is still '
+ +crashOpen.half+' at that point · one view\'s jump does not move another view\'s camera, and reduced '
+ +'motion holds it at nothing')

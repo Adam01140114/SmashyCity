@@ -76,6 +76,11 @@ enforce this; any new world-generation system is expected to pass them.
   killed live checks mid-run and produced a page of failures that did not exist.
 - **Never let a watchdog report a failure.** A check that times out ASSERTED NOTHING, which is not
   the same as finding a bug. Say "nothing was asserted" and name the phase it died in.
+- **Never guard a sweep with a `setTimeout`.** A sweep is one synchronous stretch of JavaScript, so
+  the event loop never turns and the timer waits behind the very thing it was meant to interrupt -
+  measured, a 10 s timer before a 60 s loop fired at 60.01 s. It looks exactly like a guard that was
+  never needed. Use `tools/deadline.mjs`, which holds the clock on another thread, and
+  **mutation-test the guard itself**: make it hang on purpose and watch it fire.
 
 ---
 

@@ -569,7 +569,9 @@ export function patternsIn(seed,i,j,b){
 // is left of the carriageway.
 const DASH=2.08, PITCH=3.565, FROM=8.7, RUN=9   // one dash, the pitch to the next, where they start, how many
 // How wide the planted strip is, when a road has one. 1.1 m either side of the middle: enough to stand a
-// bush in (the shrub model is 1.6 m across) and still leave the four lanes 2.75 m each, which a 2.14 m car
+// bush in (the shrub bed is 2.05 m across - city/curb.js BED, raised from 1.7 when Robert said the bushes
+// looked like stacks of money; the model itself reaches w/2, so 1.025 m, and every leaf stays inside the
+// kerb) and still leave the four lanes 2.75 m each, which a 2.14 m car
 // clears by 30 cm on both sides.
 export const MEDIAN=1.1
 export const laneWidth=med=>(TERRAIN.roadEdge-med)/2

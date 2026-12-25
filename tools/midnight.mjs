@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import {World} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {toggleSeries,course,raceStep,paceCar} from '../city/midnight.js'
+// A BUDGET OF ITS OWN (tools/deadline.mjs). 12.2 s measured on 2026-12-25 at load 5-6, and 2.7 s on
+// the tree of 2026-12-23 - yet a copy of this check was found alive at 22 HOURS on 2026-12-24. No
+// contention stretches twelve seconds to twenty-two hours. A setTimeout cannot stop the sweep below
+// (the event loop never turns inside it), so budget() runs this check on a worker thread and keeps
+// the clock on the empty main thread; clock.at() only tells that thread how far it has got.
+import {budget} from './deadline.mjs'
+const clock=await budget('midnight',300,'64 worlds of both Midnight Series courses')
 for(let seed=1;seed<=64;seed++){
+ clock.at('world '+seed+' of 64')
  const w=new World(seed)
  w.stream(-48,124,4)
  const original={name:'Day'},a={hp:100,v:14,p:{cls:'car'}}
