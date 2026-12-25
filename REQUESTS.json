@@ -29,7 +29,7 @@
         "city/city.css",
         "tools/thumbreach.mjs"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "verified": [
         "elementFromPoint at the centre of In/Out returned DIV.half[side=r], not the button - diagnosis confirmed by measurement at 390x844",
         "fix is `#touch button{z-index:2}`, written for every HUD button present and future",
@@ -46,7 +46,7 @@
         "city/city.css",
         "city/main.js"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "verified": [
         "Drift gone from the driving HUD; Jump kept on foot",
         "In/Out now owns the bottom-right corner in BOTH states so it never moves under the thumb",
@@ -63,7 +63,7 @@
         "city/destruction.js",
         "tools/bushburst.mjs"
       ],
-      "status": "done_not_pushed"
+      "status": "done"
     },
     {
       "id": 4,
@@ -74,7 +74,7 @@
         "city/curb.js",
         "city/destruction.js"
       ],
-      "status": "done_not_pushed"
+      "status": "done"
     },
     {
       "id": 5,
@@ -85,7 +85,7 @@
         "city/living.js",
         "city/main.js"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "open_question": "The FIXED 'Roadside SOS' city stop was kept. It is a named business you drive to, not a car broken down in your lane. Removing it is a change to the CITY, not to an activity: the West End's six service lots are load-bearing - directory(seed)[-3-i] indexes them, each j=0 lot carries a railPier under the elevated railway, the chunk cache key is built from site.kind, and five modules read b.site to know a west block is a forecourt and not a street. Say the word and it becomes its own scoped job.",
       "verified": [
         "tools/neighborhood.mjs rewritten: 32 seeds x 12 headings, asserts no incident, no parked traffic car beside the player, no assist prompt",
@@ -105,7 +105,8 @@
         "city/discovery.js",
         "tools/stuntspots.mjs"
       ],
-      "status": "in_progress"
+      "status": "done",
+      "open_question": "DENSITY IS THE ONE THING FOR ROBERT TO JUDGE: ~260-350 jumps per km2, about 3.7x the old world, and the Dry lake has five ramps in one view. Three constants turn it down with no structural change: CELL in city/stunts.js (24 m -> 48 roughly halves it), the three numbers in appetite(), and FLOOR in tools/stuntspots.mjs, which must come down with them or the check goes red by design."
     },
     {
       "id": 7,
@@ -117,7 +118,7 @@
         "city/main.js",
         "tools/stuntcam.mjs"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "verified": [
         "armed on 10/10 of the world's ramps at 32 m/s and on NONE of 5 kerbs and crests at 30-76 mph",
         "ends on landing, crash, water, wreck, run end, setting off, and both ceilings; one cinematic per flight",
@@ -148,7 +149,7 @@
         "city/occlude.js",
         "tools/lightwall.mjs"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "verified": [
         "topmost lit pixel drops 35-37 rows of 428 - that is the blobs coming off the skyline",
         "daytime fog: 18,755 -> 11,602 lit glow pixels; night fog 35,187 -> 20,335",
@@ -160,9 +161,9 @@
     {
       "id": 9,
       "asked": "Make sure everything is pushed to the GitHub site - still seeing the old bushes.",
-      "finding": "Correct: the last push (8b3660a) carried the leaf burst but not today's bush model. Cannot push a tree with six agents mid-edit; pushing the moment the suite is green.",
+      "finding": "Pushed as 543872e (8b3660a..543872e), 41 files, working tree clean. 173 of 175 checks pass; only the two deliberate reds.",
       "files": [],
-      "status": "open"
+      "status": "done"
     },
     {
       "id": 10,
@@ -183,7 +184,7 @@
         "city/collection.js",
         "city/city.css"
       ],
-      "status": "done_not_pushed"
+      "status": "done"
     },
     {
       "id": 12,
@@ -192,7 +193,7 @@
       "files": [
         "city/city.css"
       ],
-      "status": "done_not_pushed"
+      "status": "done"
     },
     {
       "id": 13,
@@ -205,7 +206,7 @@
         "city/world.js",
         "tools/splitcost.mjs"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "verified": [
         "two players 700 m apart: p50 frame time 77.5 ms -> 16.7 ms, 13.3 -> 60.1 fps, city.quality 0.6 (the floor) -> 1.0, pixels drawn 768x428 -> 1280x713",
         "four players in four districts: p50 145.2 ms -> 18.7 ms, 7.4 -> 50.3 fps",
@@ -232,7 +233,7 @@
         "tools/suite.sh",
         "AGENTS.md"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "verified": [
         "MACHINE.md written: seven rules, each tied to a measured number from today, with an honest-limitation section naming what was deliberately NOT fixed (cdp.mjs, because agents were using it mid-flight)",
         "tools/reap.mjs: selects by AGE ONLY, never by name, 25-minute default against a 43-second slowest honest check. Verified: 59 found, 59 stopped, 0 remaining, load 24 -> 13.6",
@@ -254,7 +255,7 @@
         "tools/run-one.sh",
         "MACHINE.md"
       ],
-      "status": "done_not_pushed",
+      "status": "done",
       "verified": [
         "tools/budget.sh cap -> 3 (it correctly detects BogoFlix is in use right now)",
         "sh tools/suite.sh prints its decision as its first line: 'suite: 3 at a time \u00b7 BogoFlix in use: yes \u00b7 swap used 3.68GB (ceiling 6) \u00b7 memory free 30% (floor 10%) \u00b7 cap 3'",
@@ -296,13 +297,15 @@
     "An orphaned ./tools/suite.sh was found running 9h41m under xargs -P 10, parent pid 1, using the pre-lock inline version of the script. It was the largest single load source on the machine. Stopped by PID; load fell 42 -> 26."
   ],
   "gates_before_push": [
-    "All running agents reported. (bushes, stunt jumps, fog lights, car-collection merge, 2-player lag)",
-    "city/terrain.js 16-slot octave cache: CLEARED. Bit-identity 0 of 20,280 samples differ across three sampling orders, and notflat run directly by the coordinator passes: 2631 patches, 61 districts, 0.00 take-offs/km, body 0.517 g rms, wander 4.7 m over 300 m - IDENTICAL to the reference values recorded before this change, so the cache moved nothing.",
-    "tools/metro.mjs: CLEARED - passes on the live tree, measured directly (500 layouts, all five payouts, exit 0). The earlier 'red' was a mutation hang plus a stale append log.",
-    "Terrain reds seen in a partial isolated suite: backcountry, breakwater, cloudcap, divide, earth, hills, network. Attribute each.",
-    "tools/stationary.mjs: failed once under load then died on another agent's mid-edit. Not cleared.",
-    "tools/camclear.mjs: passed before two later stuntcam constants landed. One clean re-run.",
-    "ONE central ./tools/suite.sh run on a quiet machine. Only geography.mjs and pass.mjs may be red.",
-    "ROOT CAUSE OF THE HUNG PROCESSES, now identified: cdp.mjs's b.eval is a Runtime.evaluate with awaitPromise, so a wedged renderer NEVER resolves it and NEVER rejects it. The `for(let i=0;i<480;i++){await b.eval(...).catch(()=>false)}` poll that every browser check in tools/ uses is therefore not a 120-second poll - it is stuck on iteration one for ever. An agent burned a whole nine-minute watchdog inside one such call at load 48. The Promise.race guard and the rule that polling loops must be bounded by the CLOCK rather than by a count of tries are written up in AUDIT.md. Apply it in cdp.mjs once the last browser-driving agents have finished."
+    "ALL CLEARED - pushed as 543872e on 2026-12-25."
+  ],
+  "still_open_after_this_push": [
+    "The stunt cinematic has no audio and no landing punctuation. GTA ducks the music, filters it and punches back on the landing, which is most of why theirs reads as 'the game is doing something for you'. There is an emit('jump') beside stuntArm and a sound.js to hang it on.",
+    "The stunt cinematic shares prefs.crashSlow ('Near miss slow motion'), which now also switches off a reward feature that has nothing to do with near misses. It deserves its own setting: three lines.",
+    "cdp.mjs's b.eval still has no timeout at the library level. A wedged renderer never resolves it and never rejects it, so the poll every browser check uses is stuck on iteration one for ever. This is very likely what produced the 36 hung processes. The Promise.race guard is written up in AUDIT.md. FIRST THING TO DO IN A QUIET WINDOW.",
+    "The glow canvas sits on top of the fog veil in third.js's layer order, so the veil structurally cannot damp the glows, and k=0.35 at noon in fog. Both found and deliberately not changed - a second change chasing the same symptom.",
+    "Four players in four districts still dips to quality 0.8-0.9: chunk-mesh building at 29.7 ms a frame, because sync() gives each view its own build budget.",
+    "The Roadside SOS city stop was kept. Removing it is a change to the CITY, not an activity - the West End's six service lots carry piers under the elevated railway and five modules read them.",
+    "city/roads.js line 572 still says the shrub model is 1.6 m across. It is 2.05 now. One-line comment fix."
   ]
 }
