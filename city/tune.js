@@ -46,4 +46,7 @@ export const resetTune=()=>{for(const k in DEFAULTS)setTune(k,DEFAULTS[k])}
 export const tuneDefaults=()=>({...DEFAULTS})
 // true when nothing has been touched - so a check, a seed share or a bug report can say whether the
 // world being looked at is the shipped one
-export const tuned=()=>Object.keys(DEFAULTS).some(k=>TUNE[k]!==DEFAULTS[k])
+// (named worldTuned, not `tuned`: city/radio.js already exports a `tuned`, and two modules exporting
+//  one name is a page that dies on load with "Identifier has already been declared" and no stack
+//  worth reading - tools/exports.mjs exists for exactly that and caught this one.)
+export const worldTuned=()=>Object.keys(DEFAULTS).some(k=>TUNE[k]!==DEFAULTS[k])

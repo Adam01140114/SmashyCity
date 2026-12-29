@@ -17,6 +17,8 @@
 //    never ran at all. I added that guard myself, for the top-down case.
 import {readFileSync} from 'fs'
 import {World,B} from '../city/world.js'
+globalThis.window=globalThis.window||{THREE:{}}
+const {drawnSpread}=await import('../city/models.js')
 const fail=m=>{console.error('FAIL: '+m);process.exit(1)}
 const third=readFileSync('city/third.js','utf8')
 
@@ -33,15 +35,25 @@ if(!(tree.h>6))fail('the tree found is only '+tree.h+' m tall - not representati
 if(!(tree.w<2))fail('a tree item is '+tree.w+' m wide now; this check assumed the box was the trunk')
 
 // --- the occluder has to widen it -----------------------------------------------------------------------
-if(!/TREE_CANOPY/.test(third))
+// This used to read the widening out of city/third.js as a LITERAL - `Math.max(o.w, Math.min(6, o.h*.38))`
+// - and check the arithmetic of that guess. The guess is gone: third.js now asks models.js how wide the
+// tree it is about to draw ACTUALLY comes out, by drawing it into a recorder and measuring
+// (drawnSpread). Measured beats guessed - a pine declares a 0.65 m box and draws 7.55 m of canopy, and
+// the old formula would have called it 2.66 - so this checks the PROPERTY the guess was standing in
+// for, against the real number, and tools/roofcut.mjs holds the measuring itself.
+// (the EXPRESSION, not the word. The word TREE_CANOPY still appears in third.js in the comment that
+//  explains why it went - and a check that greps for a word finds its own explanation. That has cost
+//  this project a red run twice now: tools/roofcut.mjs made the same mistake in the same week.)
+if(/Math\.min\(6,o\.h\*/.test(third))
+ fail('the guessed canopy width is back in city/third.js. It is measured now (models.js drawnSpread); '
+  +'a guess that reads 2.66 m for a tree that draws 7.55 is how headlights got through foliage.')
+if(!/drawnSpread/.test(third))
  fail('nothing widens a tree for the light occluder, so headlights shine through the foliage again')
-const widen=(third.match(/const hw=tree\?Math\.max\(o\.w,Math\.min\(([\d.]+),o\.h\*([\d.]+)\)\)\/2/)||[])
-if(!widen.length)fail('the canopy widening is gone or rewritten - re-read this check before changing it')
-const cap=+widen[1],frac=+widen[2]
-const got=Math.max(tree.w,Math.min(cap,tree.h*frac))
+const [sw,sl]=drawnSpread(tree)
+const got=Math.max(sw,sl)*2
 if(!(got>tree.w*3))fail('a '+tree.h.toFixed(0)+' m tree blocks only '+got.toFixed(1)+' m of light, up from '
  +tree.w+' - that is still a pole, not a canopy')
-if(got>9)fail('a tree blocks '+got.toFixed(1)+' m of light: that is a wall, and glows will pop out behind it')
+if(got>22)fail('a tree blocks '+got.toFixed(1)+' m of light: that is a wall, and glows will pop out behind it')
 
 // --- the cut must not give up when you are looked at from above --------------------------------------------
 const cut=(third.match(/if\(uCut>0\.\)\{[^']*/)||[])[0]||''

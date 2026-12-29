@@ -14,7 +14,7 @@
 // So: every default is compared against values measured from the shipped build and frozen here,
 // and every knob has to MOVE the world when it is turned.
 import assert from 'node:assert/strict'
-import {TUNE,TUNE_RANGE,TUNE_LABEL,setTune,resetTune,tuneDefaults,tuned} from '../city/tune.js'
+import {TUNE,TUNE_RANGE,TUNE_LABEL,setTune,resetTune,tuneDefaults,worldTuned} from '../city/tune.js'
 import {ground} from '../city/terrain.js'
 import {generate} from '../city/world.js'
 import {readFileSync} from 'node:fs'
@@ -28,7 +28,7 @@ const land=()=>spots.map(([x,y])=>+ground(SEED,x,y).toFixed(6))
 const parked=()=>{let n=0;for(let i=0;i<6;i++)for(let j=0;j<6;j++)n+=generate(SEED,i,j).items.filter(o=>o.type==='curbCar').length;return n}
 
 resetTune()
-assert(!tuned(),'tuned() says the world is tuned when nothing has been touched')
+assert(!worldTuned(),'tuned() says the world is tuned when nothing has been touched')
 
 // 1. EVERY DEFAULT IS 1, and 1 is the shipped world. These heights were measured on the build
 //    before tune.js existed; if a knob's neutral value drifts, or a multiplier is applied where it

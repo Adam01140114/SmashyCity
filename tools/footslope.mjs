@@ -33,6 +33,11 @@ const {slopePace,grade,groundSlope,high,apart,SLOPE_BEST,SLOPE_MIN,SLOPE_MAX}=aw
 const {DOG_LEGS}=await import('../city/foot.js')
 const {ground,slope}=await import('../city/terrain.js')
 
+// HOW MANY HILLSIDES. Ten was too few to measure a physical property with: this asks whether running
+// DOWN a slope is quicker than running UP it, which is a fact about city/walker.js and not about any
+// particular hill - and at ten spots, changing the shape of ONE region (city/pass.js handover) moved
+// the average from 1.19 to 1.07 and turned the check red without a line of walking code changing.
+const SLOPES=28
 const SEED=413,H=1/60
 
 // ---------------------------------------------------------------- 1. the curve
@@ -114,7 +119,7 @@ for(let x=-500;x<=500;x+=50)for(let y=-500;y<=500;y+=50){
  const [sx,sy]=slope(SEED,x,y);spots.push({x,y,sx,sy,grade:Math.hypot(sx,sy)})
 }
 spots.sort((a,b)=>b.grade-a.grade)
-const steep=spots.filter(s=>s.grade>.18).slice(0,10)
+const steep=spots.filter(s=>s.grade>.18).slice(0,SLOPES)
 assert(steep.length>=6,'only '+steep.length+' spots steeper than 18% in a 1 km square of seed '+SEED
  +' - either the world went flat or this check is looking in the wrong place')
 

@@ -17,7 +17,15 @@ for(let seed=1;seed<=64;seed++){
   last=z
   for(const o of w.near(x,y,6))if(o.block)assert.ok(Math.hypot(o.x-x,o.y-y)>5,seed+' '+o.id)
  }
- assert.deepEqual(generate(seed,12,0),w.at(600,12))
+ // A CHUNK GENERATED ALONE IS THE SAME CHUNK, except for what it cannot know alone.
+ //
+ // city/parapet.js rails a road shoulder that falls away steeply, and whether a shoulder falls away
+ // is a question about the ground in the NEXT chunk - so World.parapets() runs once a chunk has all
+ // four neighbours streamed, and a chunk generated on its own has no rails on it. That is a property
+ // of the rails, not a difference between two answers to the same question, so the comparison takes
+ // them off both sides and everything else still has to match item for item.
+ const bare=b=>{const {parapets,...rest}=b;return {...rest,items:(b.items||[]).filter(o=>!o.parapet)}}
+ assert.deepEqual(bare(generate(seed,12,0)),bare(w.at(600,12)))
 }
 console.log(layouts.size,grade)
 assert.ok(layouts.size>30&&grade<.35)

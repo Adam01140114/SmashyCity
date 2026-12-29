@@ -99,7 +99,9 @@ export function parapetIn(seed,b,groundAt,surfaceAt){
     if((b.items||[]).some(o=>o.type==='guard'&&Math.abs(o.x-gx)<4&&Math.abs(o.y-gy)<4))continue
     const g=groundAt(seed,gx,gy)
     ;(b.items||(b.items=[])).push({
-     id:b.id+'/pp'+(k++),owner:b.id,type:'guard',x:gx,y:gy,
+     // `parapet:1` marks it as a rail that only a chunk with its neighbours around it can have - see
+     // tools/earth.mjs, which compares a chunk generated alone against the same chunk streamed.
+     id:b.id+'/pp'+(k++),owner:b.id,type:'guard',parapet:1,x:gx,y:gy,
      w:axis?POST:.4, l:axis?.4:POST,
      g,z0:0,h:1,top:0,block:true,mat:'stone',
      // WHICH ROAD IT IS GUARDING, so a check can measure the rail against that road rather than

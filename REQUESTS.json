@@ -340,6 +340,30 @@
    "asked": "Add a developer menu for world generation - switch the weather off, switch the day/night cycle off, adjust how flat the roads are, and similar - for more control as a developer.",
    "status": "done",
    "notes": "Done: a World generation (developer) section in Settings - terrain relief, road levelling, traffic density, parked cars - built from the TUNE table in city/tune.js so a knob cannot exist without a slider. Every default is 1 and 1 is bit-identical to the committed build. Moving one rebuilds the world. tools/tune.mjs, mutation-tested five ways."
+  },
+  {
+   "id": 27,
+   "request": "Add 10 new sports cars to the roster.",
+   "status": "open",
+   "notes": "Ten more, playable and buyable like the rest - models, stats, paint, shop entries, and whatever check covers the catalogue has to cover them too."
+  },
+  {
+   "id": 28,
+   "request": "Make the police harder to get away from at 1-3 stars specifically.",
+   "status": "open",
+   "notes": "The earlier pass raised chase speed across the board and 1-3 stars are STILL too easy. This one is aimed at the low stars: how fast they are, how many, how they cut you off. Needs a check that fails on today's build for an easy 1-star."
+  },
+  {
+   "id": 29,
+   "request": "Ramps are clustered in places - they should be rare and spaced apart.",
+   "status": "open",
+   "notes": "A minimum spacing between ramps and a cap on how many land in an area. Needs a check that fails on today's build where a cluster exists."
+  },
+  {
+   "id": 30,
+   "request": "Bring back the old ramp design: two slanted sides, not four.",
+   "status": "open",
+   "notes": "The ramp model regressed to a four-sided slope; he wants the earlier two-slanted-side shape back."
   }
  ],
  "known_red_checks": [
