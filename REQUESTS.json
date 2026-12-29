@@ -368,32 +368,50 @@
   {
    "id": 31,
    "request": "Every car in the CAR COLLECTION should show its stats - weight, speed, acceleration, handling, traction and so on - and for now they should be ADJUSTABLE SLIDERS that save to the account, so Robert can mess around with them.",
-   "status": "open",
-   "notes": "Sliders built and verified in the worktree; merging next."
+   "status": "done",
+   "notes": "Done: eight live sliders per car in the collection - weight, speed, acceleration, braking, handling, traction, off-road, toughness - saved to the account and driving the real car. tools/cartune.mjs."
   },
   {
    "id": 32,
-   "status": "open",
+   "status": "done",
    "request": "Clicking an entry in the Model catalogue should open that 3D model full screen, and dragging with the mouse should turn it so every angle can be seen.",
-   "notes": "Today a catalogue tile is a static thumbnail and clicking it does nothing. Wants a full-screen view of the one model, mouse-drag to orbit."
+   "notes": "Done: clicking a card opens the model full screen; drag turns it, scroll zooms, Esc or the X closes. Same geometry the tile uses."
   },
   {
    "id": 33,
-   "status": "open",
+   "status": "done",
    "request": "Every model preview in the catalogue should actually draw - a lot of the tiles are blank.",
-   "notes": "Reproduced: 78 of 276 tiles blank after walking the tabs. Tracing it."
+   "notes": "Done: 78 of 276 blank became 1 (col, which draws nothing by design and now says so). The page drew every on-screen card every frame; it draws each once. tools/modelcards.mjs."
   },
   {
    "id": 34,
-   "status": "open",
+   "status": "done",
    "request": "Weather set to \"Always clear\" and it is still snowing.",
-   "notes": "Screenshot shows Weather: Always clear with snow falling and snow on the ground."
+   "notes": "Done: falling snow asked the chunk, never the setting. 'Always clear' now stops what falls and leaves the snow on the ground. tools/weatherset.mjs."
   },
   {
    "id": 35,
-   "status": "open",
+   "status": "done",
    "request": "Turn the fullscreen icon at the top of the pause menu into an X that closes the menu.",
-   "notes": "Top-right of the PAUSED panel."
+   "notes": "Done: the pause panel's corner is an X that closes it; F still goes fullscreen."
+  },
+  {
+   "id": 36,
+   "status": "open",
+   "request": "Police barricades: the police park their cars across the road to block it.",
+   "notes": "Reference shot: four cruisers nose-to-tail across both lanes with officers standing behind them."
+  },
+  {
+   "id": 37,
+   "status": "open",
+   "request": "Police on foot should shoot at your car and damage it.",
+   "notes": "Officers out of their cars, firing at the player's vehicle, hull coming down."
+  },
+  {
+   "id": 38,
+   "status": "open",
+   "request": "A car damaged to zero health should blow up and count as wasted.",
+   "notes": "Must not fire on the ordinary scrapes that already drain hull."
   }
  ],
  "known_red_checks": [

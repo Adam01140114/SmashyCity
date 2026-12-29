@@ -27,6 +27,10 @@ export const POVS=[{name:'Chase',k:.666,zoom:1},{name:'Close',k:.6,zoom:1.42},{n
 const {min,max,sin,cos,abs,PI}=Math,dep=(x,y)=>V*x-U*y
 function surface(w,h){let e=document.createElement('canvas');e.width=Math.ceil(w);e.height=Math.ceil(h);return e}
 // (props whose look depends on their style - how many kinds - and which way they face: each kind its own sprite)
+// Is anything coming out of the sky? `clear` means no. A tour or a midnight race carries its own
+// weather and that wins, exactly as it does for the sky itself (city/main.js hands the same object
+// to skyState), so a scripted snowy event still snows while the player's own setting is Always clear.
+const falling=g=>((g.midnight?g.race:g.tour)||{weather:g.weather}).weather!=='clear'
 const STYLED={umbrella:4,tent:4,hut:4,snowman:4,windmill:4,farmhouse:4,cow:2,saloon:4,cabin:4,gable:6,ginger:4,lollipop:5,gumdrop:5,cupcake:4,icecream:5,cotton:5,tudor:4,stall:4,banner:4,skyscraper:4}
 const lights={},FLAT=['ramp','dock','helipad','strip','deck','footbridge']
 for(let [key,col] of Object.entries({red:'#ff253b',blue:'#007bff',gold:'#ffbb26',black:'#302439',green:'#2bff6a'})){
@@ -359,7 +363,14 @@ export class City{
    for(let n=0;n<160;n++){const sp=.6+(n%5)/5,x=vx+(((n*157.3+dir*t*420*sp)%w)+w)%w,y=vy+(((n*83.1+t*30*sp+sin(t+n)*20*u)%h)+h)%h,l=(18+n%4*10)*u;c.moveTo(x,y);c.lineTo(x-dir*l,y+l*.12)}
    c.stroke()
   }
-  if(g.world.at?.(p.x,p.y)?.snow&&!prefs.reduce){
+  // SNOW FALLS WHEN THE WEATHER SAYS SO, not merely because the ground is white.
+  //
+  // Robert: "i set weather to always clear and yet it still shows its snowing". He was in Snow
+  // village with Weather on Always clear, and it was snowing on him - because this asked the CHUNK
+  // whether it was a snow chunk and never asked the setting at all. A snow region still has snow on
+  // the ground under Always clear, which is right: that is the landscape. What stops is the stuff
+  // falling out of the sky, which is weather, and which is what the setting is about.
+  if(g.world.at?.(p.x,p.y)?.snow&&!prefs.reduce&&falling(g)){
    const u=max(w,h)/1000;c.fillStyle='#ffffffd0'
    for(let k=0;k<150;k++){const sp=.5+(k%7)/7,x=vx+(((k*137.5+t*16*sp+sin(t*.7+k)*14*u)%w)+w)%w,y=vy+(((k*71.3+t*60*sp)%h)+h)%h,r=(1+k%3)*u*1.3;c.fillRect(x,y,r,r)}
   }

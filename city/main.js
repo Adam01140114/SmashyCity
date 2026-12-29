@@ -30,6 +30,7 @@ import {startTour,TOURS} from './tours.js'
 import {roadCard} from './records.js'
 import {City,POVS,walkHeading} from './scene.js'
 import {walkWorld} from './flatview.js'
+import {setTuning,tuningState} from './tuning.js'
 import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
 import {Model} from './models.js'
@@ -69,6 +70,10 @@ try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){loca
 // panel shows all four with their numbers, so a world left tuned says so plainly. Written before the
 // first chunk is built, which is the only time it is free: everything after would want a rebuild.
 try{const t=prefs.tune;if(t&&typeof t==='object')for(const k in t)setTune(k,t[k])}catch{}
+// ...and the per-car stats he dragged (city/tuning.js). Before anything reads a car - the shop's
+// pictures, the first chunk of traffic, the police - so there is never a frame where the game is
+// driving one car and describing another.
+try{setTuning(prefs.cars)}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
 // the car shop: what each car costs in banked cash (the cash you pick up goes in the bank as you go); you start with the
 // Comet and the Cruiser - and keep whatever you were driving before there was a shop
@@ -495,7 +500,7 @@ const view3d=()=>VIEW3D==='1'||VIEW3D!=='0'&&!prefs.classic2d
 // every other view you step out and keep the camera you were driving with.
 const lookCam=()=>view3d()&&!!POVS[prefs.view%POVS.length]?.behind
 
-async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('fullBtn').hidden=true}}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}}
 function launch(){
  if(menu.open||crew.open||running)return
  if(!picked){pick();return}
@@ -1077,12 +1082,17 @@ function setup(){
  }
  $('resume').onclick=()=>g.end&&!changed()?newWorld():play();$('retry').onclick=()=>play(true);$('back').onclick=()=>panel()
  $('phoneBtn').onclick=()=>{pause();$('phone').open=true;phonebook()}; $('pauseBtn').onclick=()=>pauseShot();$('garage').onclick=()=>pause(true);$('menuCrew').onclick=()=>pick()
- $('audio').onclick=mute;$('fullBtn').onclick=full
+ $('audio').onclick=mute
+ // THE CORNER OF THE PAUSE PANEL CLOSES IT. Robert: "turn this fullscreen icon into an X icon to
+ // close out of the menu." It was a fullscreen toggle, which is a thing you want once and a thing
+ // that sits where every other dialog in the world puts its close button. Fullscreen is still on F,
+ // which is where the title said it was all along.
+ $('closeBtn').onclick=dismiss
  {const vb=$('view');let held=0
   vb.onclick=()=>{if(held){held=0;return}view()}
   vb.onpointerdown=()=>{held=0;vb._t=setTimeout(()=>{held=1;cycle()},480)}
   vb.onpointerup=vb.onpointercancel=vb.onpointerleave=()=>clearTimeout(vb._t)}
- $('fullBtn').hidden=!document.fullscreenEnabled;volume()
+ volume()
  Array.from($('who').children).forEach((b,i)=>b.onclick=()=>{
   // Solo, 2, 3, 4, Online - Online is the LAST button, whatever the count goes up to
   const last=$('who').children.length-1
@@ -2102,6 +2112,13 @@ paintGarage=showroom(prefs,k=>{
  else prefs.models[0]=k
  prefs.model=$('model').value=k
  prefs.updated=Date.now();save();crewPaint();net.pick()
+},()=>{
+ // A DRAGGED STAT IS SAVED THE SAME WAY EVERYTHING ELSE IS. Robert asked for sliders that "save to
+ // your account", so they ride in prefs and go out through save() - the same call that carries the
+ // cars he owns and the cash he has, to localStorage and to the cloud profile behind it. Nothing
+ // special, which is the point: a tuned car is still tuned after a reload, on this machine or the
+ // next one he signs in on.
+ prefs.cars=tuningState();prefs.updated=Date.now();save()
 })
 addEventListener('pagehide',()=>{bankCash();cloud.flush()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bankCash();cloud.flush()}})

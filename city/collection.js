@@ -1,3 +1,4 @@
+import {FIELDS,rangeOf,statOf,setStat,resetCar,carTuned} from './tuning.js'
 import {handlingLabel,tires} from './tires.js'
 import {autos,garage,roadLimit,car} from './physics.js'
 import {Model} from './models.js'
@@ -23,7 +24,7 @@ export function acquire(p,k,buy=false){
  p.owned.push(k)
  return true
 }
-export function showroom(p,choose){
+export function showroom(p,choose,keep=()=>{}){
  const el=id=>document.getElementById(id),list=el('catalog'),action=el('collect')
  let focus=p.model
  for(const k of garage){
@@ -57,7 +58,42 @@ export function showroom(p,choose){
    b.classList.toggle('mine',own)
   })
  }
+ // THE STATS, AND THEY MOVE. Robert: "each entry ... should have stats like weight, speed,
+ // acceleration, handling, traction, ect. for now lets make these adjustable sliders that save to
+ // your account so i can mess around."
+ //
+ // Built from city/tuning.js's own FIELDS table rather than written out here, for the same reason the
+ // world knobs are (city/tune.js): a stat that exists with no slider, or a slider for a stat that has
+ // gone, is a thing nobody notices until it is wrong. Dragging one writes straight into `autos`,
+ // which is what the physics, the traffic, the police and the line above this panel all read - so
+ // the mph figure on the card moves as you drag, because it is the same number.
+ const rows=el('statRows'),resetBtn=el('statReset')
+ function stats(){
+  if(!rows)return
+  rows.textContent=''
+  for(const [field,name,show] of FIELDS){
+   const [lo,hi]=rangeOf(focus,field)
+   const row=document.createElement('div');row.className='statRow'
+   const lab=document.createElement('label');lab.setAttribute('for','stat_'+field);lab.textContent=name
+   const out=document.createElement('b');out.textContent=show(statOf(focus,field))
+   const sl=document.createElement('input')
+   Object.assign(sl,{type:'range',id:'stat_'+field,min:lo,max:hi,step:(hi-lo)/120,value:statOf(focus,field)})
+   sl.oninput=()=>{out.textContent=show(setStat(focus,field,sl.value));spec()}
+   sl.onchange=()=>{keep();paint()}
+   row.append(lab,sl,out);rows.append(row)
+  }
+  if(resetBtn)resetBtn.disabled=!carTuned(focus)
+ }
+ // the one line under the name, which has to follow the sliders as they move
+ function spec(){
+  const a=autos[focus]
+  el('carSpec').textContent=a.label+' · '+handlingLabel(tires[focus])+' · '
+   +Math.round(roadLimit(a)*2.237)+' mph'+(carTuned(focus)?' · tuned':'')
+ }
+ if(resetBtn)resetBtn.onclick=()=>{resetCar(focus);keep();stats();paint()}
  action.onclick=()=>{if(!action.disabled)choose(focus)}
+ const was=paint
+ paint=function(reset){was(reset);stats();spec()}
  paint()
  return paint
 }

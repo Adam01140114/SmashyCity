@@ -39,6 +39,22 @@
  ol.rank>li .names code{background:#0f1526;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:#cfe0ff;font:inherit;font-size:12px}
  .count{color:var(--dim);font-weight:400;font-size:13px}
  #load{color:var(--dim);padding:40px 22px}
+
+/* THE ONE-MODEL VIEW. Robert: "clicking an entry here should show the 3d model in full screen and i
+   should be able to see different angles of it by dragging with my mouse." */
+#viewer{position:fixed;inset:0;background:rgba(9,13,22,.94);display:none;z-index:50;
+ align-items:center;justify-content:center;flex-direction:column;cursor:grab}
+#viewer.on{display:flex}
+#viewer.turning{cursor:grabbing}
+#viewer canvas{max-width:min(86vw,86vh);max-height:min(86vw,86vh);width:min(86vw,86vh);
+ height:min(86vw,86vh);touch-action:none;display:block}
+#viewerName{position:absolute;top:22px;left:28px;font-weight:700;font-size:20px;letter-spacing:.2px}
+#viewerSub{position:absolute;top:50px;left:28px;color:#8894ad;font-size:13px}
+#viewerHint{position:absolute;bottom:22px;left:0;right:0;text-align:center;color:#8894ad;font-size:13px}
+#viewerClose{position:absolute;top:18px;right:22px;background:none;border:0;color:#cdd6e6;
+ font-size:26px;line-height:1;cursor:pointer;padding:6px 12px}
+#viewerClose:hover{color:#fff}
+.card{cursor:pointer}
 </style>
 <header>
  <h1>Model catalogue</h1>
@@ -46,7 +62,13 @@
  <a href="./index.html">back to the game</a>
 </header>
 <nav id="tabs"></nav>
-<main><div id="load">Streaming the world and building one of every model…</div><div id="body"></div></main>
+<main><div id="load">Streaming the world and building one of every model…</div><div id="viewer" hidden>
+ <b id="viewerName"></b><span id="viewerSub"></span>
+ <button id="viewerClose" type="button" aria-label="Close">&times;</button>
+ <canvas id="viewerCanvas"></canvas>
+ <p id="viewerHint">Drag to turn it &middot; scroll to zoom &middot; Esc to go back</p>
+</div>
+<div id="body"></div></main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module">
@@ -120,7 +142,7 @@ function carGeo(model){
  return e
 }
 
-const live=[]        // cards currently on screen, redrawn each frame
+
 function card(label,sub,pill,make){
  const el=document.createElement('div');el.className='card'
  const cv=document.createElement('canvas')
@@ -131,12 +153,26 @@ function card(label,sub,pill,make){
  meta.querySelector('span').textContent=sub
  if(pill)meta.querySelector('i').textContent=pill
  el.appendChild(meta)
- let entry=null
- const io=new IntersectionObserver(es=>{for(const e of es){
-  if(e.isIntersecting&&!entry){const g=make();if(!g||!g.box)return;entry={cv,...g,spin:Math.random()*6};live.push(entry)}
-  else if(!e.isIntersecting&&entry){live.splice(live.indexOf(entry),1);entry=null}
- }},{rootMargin:'300px'})
- io.observe(el)
+ // EVERY CARD IS DRAWN, ONCE, AND NOBODY HAS TO BE LOOKING AT IT.
+ //
+ // This used to be lazy: an IntersectionObserver added a card to a list of things re-rendered every
+ // animation frame while it was on screen, and dropped it again when it scrolled off. That is how a
+ // card ended up blank - a card that was on the list for a frame or two during a fast scroll, or one
+ // whose tab was rebuilt around it, could leave without ever having been drawn, and nothing came
+ // back for it. Measured on Robert's grid: 78 of 276 blank after walking the eight tabs, scattered
+ // through the rows rather than grouped, which is what made it look like particular MODELS were
+ // broken when it was the schedule.
+ //
+ // A card is a picture of one model. There are about thirty on a tab, each needs exactly one render,
+ // and the whole tab costs less than a second of the frames the old version spent every second. So
+ // they are queued when the tab is built and drawn a few per frame - no observer, no eviction, no
+ // way for one to be missed.
+ queue.push({cv,make})
+ pump()
+ // ...and clicking it opens the one-model view
+ el.onclick=()=>openViewer(label,sub,make)
+ el.tabIndex=0
+ el.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openViewer(label,sub,make)}}
  return el
 }
 // The mesh is seeded with a geometry that ALREADY has a colour attribute. three compiles a material's
@@ -148,22 +184,120 @@ const seed=new T.BufferGeometry()
 seed.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,0,0,0,0,0],3))
 seed.setAttribute('color',new T.Float32BufferAttribute([1,1,1,1,1,1,1,1,1],3))
 const mesh=new T.Mesh(seed,mat);holder.add(mesh)
-function tick(t){
- for(const e of live){
-  const b=e.box,sx=b.max.x-b.min.x,sy=b.max.y-b.min.y,sz=b.max.z-b.min.z
-  const span=Math.max(sx,sy,sz,.4)
-  mesh.geometry=e.g
-  mesh.position.set(-(b.min.x+b.max.x)/2,-(b.min.y+b.max.y)/2,-(b.min.z+b.max.z)/2)
-  holder.rotation.set(0,e.spin+t*.00042,0)
-  const d=span*2.25
-  cam.position.set(d*.62,span*.52,d*.78);cam.lookAt(0,0,0)
-  cam.aspect=1;cam.updateProjectionMatrix()
-  const px=Math.min(320,Math.round((e.cv.clientWidth||168)*Math.min(devicePixelRatio||1,2)))
-  if(e.cv.width!==px){e.cv.width=e.cv.height=px}
-  gl.setSize(px,px,false);gl.render(scene,cam)
-  const c=e.cv.getContext('2d');c.clearRect(0,0,px,px);c.drawImage(gl.domElement,0,0)
+const queue=[]        // cards waiting for their one render
+let pumping=false
+function pump(){
+ if(pumping)return
+ pumping=true
+ requestAnimationFrame(function run(){
+  // a few per frame, so building a tab never stalls the page
+  for(let n=0;n<PER_FRAME&&queue.length;n++){
+   const q=queue.shift()
+   if(!q.cv.isConnected)continue              // its tab was replaced before we got to it
+   if(!q.cv.clientWidth){queue.push(q);break} // not laid out yet - look again next frame
+   try{draw(q)}catch(err){}                   // one bad model may not stop the rest
+  }
+  pumping=false
+  if(queue.length)pump()
+ })
+}
+const PER_FRAME=4
+function draw(q){
+ const g=q.make();if(!g||!g.box){blankCard(q.cv);return}
+ if(!q.cv.isConnected||!q.cv.clientWidth)return
+ const b=g.box,sx=b.max.x-b.min.x,sy=b.max.y-b.min.y,sz=b.max.z-b.min.z
+ // A MODEL THAT DRAWS NOTHING leaves an EMPTY bounding box, whose extents are -Infinity. That puts
+ // NaN in the camera, and a NaN camera does not fail loudly - it renders an empty frame. `col` is
+ // one on purpose (the pier draws it), so this is a real state and not only a mistake.
+ if(!Number.isFinite(sx)||!Number.isFinite(sy)||!Number.isFinite(sz)){blankCard(q.cv);return}
+ const span=Math.max(sx,sy,sz,.4)
+ mesh.geometry=g.g
+ mesh.position.set(-(b.min.x+b.max.x)/2,-(b.min.y+b.max.y)/2,-(b.min.z+b.max.z)/2)
+ holder.rotation.set(0,TILE_TURN,0)
+ const d=span*2.25
+ cam.position.set(d*.62,span*.52,d*.78);cam.lookAt(0,0,0)
+ cam.aspect=1;cam.updateProjectionMatrix()
+ const px=Math.max(64,Math.min(320,Math.round(q.cv.clientWidth*Math.min(devicePixelRatio||1,2))))
+ if(q.cv.width!==px){q.cv.width=q.cv.height=px}
+ gl.setSize(px,px,false);gl.render(scene,cam)
+ const c=q.cv.getContext('2d');c.clearRect(0,0,px,px);c.drawImage(gl.domElement,0,0)
+}
+// the angle every tile is shown at: one angle for all of them, so the grid reads as a set rather than
+// as a shelf of things caught mid-turn. Turning one is what the full-screen view is for.
+const TILE_TURN=1.1
+// SOME TYPES DRAW NOTHING, ON PURPOSE. `col` is a column the pier paints: it is a real entry in the
+// world with a real footprint and no geometry of its own. A blank square says "this page is broken";
+// saying so says "this is what this is".
+function blankCard(cv){
+ const px=Math.max(64,Math.min(320,Math.round((cv.clientWidth||168)*Math.min(devicePixelRatio||1,2))))
+ if(cv.width!==px){cv.width=cv.height=px}
+ const c=cv.getContext('2d');c.clearRect(0,0,px,px)
+ c.fillStyle='#8894ad';c.font=Math.round(px*.075)+'px system-ui,sans-serif'
+ c.textAlign='center';c.textBaseline='middle'
+ c.fillText('draws nothing',px/2,px/2-px*.04)
+ c.fillText('on its own',px/2,px/2+px*.07)
+}
+
+// ====================================================================== ONE MODEL, FULL SCREEN
+//
+// Robert: "clicking an entry here should show the 3d model in full screen and i should be able to
+// see different angles of it by dragging with my mouse."
+//
+// The same renderer and the same geometry the tile used - it is handed the card's own `make`, so
+// there is no second way of building a model that could disagree with the grid. The grid shows every
+// model at one angle (TILE_TURN) because a wall of things caught mid-turn is hard to read; here
+// there is one model and a reason to turn it, so it turns where you drag it.
+const vEl=document.getElementById('viewer'),vCv=document.getElementById('viewerCanvas')
+let vGeo=null,vYaw=.9,vPitch=.42,vZoom=1,vRaf=0
+function openViewer(name,sub,make){
+ const g=make();if(!g||!g.box)return
+ vGeo=g;vYaw=.9;vPitch=.42;vZoom=1
+ document.getElementById('viewerName').textContent=name
+ document.getElementById('viewerSub').textContent=sub||''
+ vEl.hidden=false;vEl.classList.add('on')
+ drawViewer()
+}
+function closeViewer(){vEl.classList.remove('on');vEl.hidden=true;vGeo=null}
+function drawViewer(){
+ if(!vGeo)return
+ const b=vGeo.box,sx=b.max.x-b.min.x,sy=b.max.y-b.min.y,sz=b.max.z-b.min.z
+ if(!Number.isFinite(sx)||!Number.isFinite(sy)||!Number.isFinite(sz))return
+ const span=Math.max(sx,sy,sz,.4)
+ mesh.geometry=vGeo.g
+ mesh.position.set(-(b.min.x+b.max.x)/2,-(b.min.y+b.max.y)/2,-(b.min.z+b.max.z)/2)
+ holder.rotation.set(0,vYaw,0)
+ const d=span*2.25*vZoom
+ // pitch rides the camera rather than the model, so the ground stays the ground however far it turns
+ cam.position.set(Math.cos(vPitch)*d*.9,Math.sin(vPitch)*d,Math.cos(vPitch)*d*.42)
+ cam.lookAt(0,0,0);cam.aspect=1;cam.updateProjectionMatrix()
+ const px=Math.max(240,Math.min(1024,Math.round(vCv.clientWidth*Math.min(devicePixelRatio||1,2))))
+ if(vCv.width!==px){vCv.width=vCv.height=px}
+ gl.setSize(px,px,false);gl.render(scene,cam)
+ const c=vCv.getContext('2d');c.clearRect(0,0,px,px);c.drawImage(gl.domElement,0,0)
+}
+// drawn on the next frame rather than on every mouse event, so a fast drag costs one render a frame
+function viewerDirty(){if(vRaf)return;vRaf=requestAnimationFrame(()=>{vRaf=0;drawViewer()})}
+{
+ let turning=false,lx=0,ly=0
+ const down=e=>{turning=true;lx=e.clientX;ly=e.clientY;vEl.classList.add('turning');vEl.setPointerCapture?.(e.pointerId)}
+ const move=e=>{
+  if(!turning)return
+  vYaw+=(e.clientX-lx)*.011
+  // stopped short of straight up and straight down, where the model would roll over on itself
+  vPitch=Math.max(-1.35,Math.min(1.45,vPitch+(e.clientY-ly)*.009))
+  lx=e.clientX;ly=e.clientY;viewerDirty()
  }
- requestAnimationFrame(tick)
+ const up=e=>{turning=false;vEl.classList.remove('turning');vEl.releasePointerCapture?.(e.pointerId)}
+ vEl.addEventListener('pointerdown',down)
+ vEl.addEventListener('pointermove',move)
+ vEl.addEventListener('pointerup',up)
+ vEl.addEventListener('pointercancel',up)
+ vEl.addEventListener('wheel',e=>{e.preventDefault();vZoom=Math.max(.35,Math.min(3,vZoom*(1+Math.sign(e.deltaY)*.12)));viewerDirty()},{passive:false})
+ document.getElementById('viewerClose').onclick=closeViewer
+ // clicking the backdrop closes it; clicking the model does not, because that is where you drag
+ vEl.addEventListener('click',e=>{if(e.target===vEl)closeViewer()})
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&vGeo)closeViewer()})
+ addEventListener('resize',()=>{if(vGeo)viewerDirty()})
 }
 
 const fmt=o=>[o.w,o.l,o.h].map(v=>(+v||0).toFixed(1)).join(' × ')+' m'
@@ -225,7 +359,9 @@ for(const v of VIEWS){
  tabs.appendChild(b);v.btn=b
 }
 function show(id){
- live.length=0
+ // the old tab's cards are about to be thrown away, so anything still waiting to be drawn for them
+ // is work nobody will see. (This used to clear the render list; the list is a queue now.)
+ queue.length=0
  body.innerHTML=''
  for(const v of VIEWS){v.btn.classList.toggle('on',v.id===id)}
  const v=VIEWS.find(v=>v.id===id)
