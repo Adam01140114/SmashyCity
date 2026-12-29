@@ -57,8 +57,14 @@ export const STUNT={
  MAX_REAL:3.2,        // wall-clock seconds. Whatever else happens, this is the longest it can last.
  MAX_GAME:1.8,        // game seconds - a car that never lands (off a cliff, into the sea) hits this
  // --- the shot ------------------------------------------------------------------------------------
- WIDE:.42,            // how much further back the eye goes, as a fraction of the chase distance
- DROP:1.7,            // m: how much lower, so the arc reads against the sky instead of down at a roof
+ WIDE:.38,            // how much further back the eye goes, as a fraction of the chase distance
+ // DROP and WIDE came down (1.7 -> 1.3, .42 -> .38) when the jumps moved. Ramps are rare and spaced
+ // now, so the ones that remain are the ones the LAND makes, and the land makes them on hillsides and
+ // at the edges of blocks - the cinematic's eye was inside a building on 1.54% of its placements
+ // against the ordinary chase camera's 0.48%, and its worst flight cost 6.83 m of ground clearance
+ // against a 6 m rescue. These two numbers are the shot paying for that itself rather than third.js
+ // being asked for a bigger rescue, because a shot that lives inside its rescue is framed by it.
+ DROP:1.3,            // m: how much lower, so the arc reads against the sky instead of down at a roof
  DROP_AT:3.4,         // m of height at which the full drop applies - faded out below it
  ORBIT:.2,            // rad the eye has swung round by the time it is fully in
  ORBIT_RATE:.42,      // rad/s it keeps swinging

@@ -59,7 +59,7 @@ export const tires={
  onyx:   spec('AWD',.6,1.06,10,.84,1.14,1.02),
  volt:   spec('AWD',.5,1.24,12,.95,1.12,.92),
  scout:  spec('4WD',.5,1.12,14,1.0,1.05,1.3),
- banshee:spec('RWD',1,.79,8,1.34,.86,1.0),
+ banshee:spec('RWD',1,.82,9,1.21,.93,1.0),
  zenith: spec('AWD',.52,1.18,13,1.0,1.18,.78),
  riviera:spec('RWD',1,.9,9,1.18,.92,1.05),
  apex:   spec('RWD',1,1.0,15,.92,1.26,.7)

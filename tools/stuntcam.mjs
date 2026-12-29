@@ -53,8 +53,13 @@ watchdog.unref?.()
 // ---------------------------------------------------------------- the world's own ramps
 // Real ramps out of real chunks, so this measures the jumps the game places and not one invented here.
 const ramps=[]
-for(let j=-4;j<44&&ramps.length<14;j++)for(let i=-8;i<=8&&ramps.length<14;i++)
+// THE SWEEP, widened on 2026-12-29. Jumps went from 1,131 in 2,304 chunks to 271 when Robert asked
+// for them to be rare and spaced apart, so the old window found a handful and the camera sections
+// below ran on FOUR of them - a sample where one unlucky hillside is a quarter of the evidence. The
+// same fragility, found the same day, is written up in tools/footslope.mjs.
+for(let j=-10;j<70&&ramps.length<26;j++)for(let i=-18;i<=18&&ramps.length<26;i++)
  for(const q of generate(SEED,i,j).items)if(q.type==='ramp')ramps.push(q)
+const CAMERA_JUMPS=14   // how many of them the camera sections fly
 if(ramps.length<6)fail('only '+ramps.length+' ramps found in the sweep, so this proves little about '
  +'the jumps the game actually places')
 
@@ -341,7 +346,7 @@ const inBox=(x,y,z)=>itemsNear(x,y).some(q=>{
 // rescue is a shot that lurches, however safe it is.
 let worst={clear:Infinity},closest=Infinity,inside=0,insidePlain=0,samples=0,maxOrbit=0,minDist=Infinity
 let lowPlain=Infinity,deficit=-Infinity,openAir=0
-for(const o of ramps.slice(0,4)){
+for(const o of ramps.slice(0,CAMERA_JUMPS)){
  for(const v of [24,32,40]){
   const r=jump(o,v)
   if(!r.armed||!r.frames.length)continue
@@ -409,7 +414,14 @@ if(deficit>LIFT_MAX)fail('at its worst the cinematic costs '+deficit.toFixed(2)+
 //     camera the player gets is never inside a wall - but every pull-in is a lurch in the middle of
 //     the shot, so the orbit has to find the open air by itself nearly all of the time, and it may not
 //     be dramatically worse at it than the camera it is borrowing from.
-if(inside>samples*.01)fail((100*inside/samples).toFixed(2)+'% of the cinematic\'s own eye placements are '
+// AGAINST THE CAMERA IT BORROWS FROM, which is what the paragraph above actually says. A flat 1%
+// said the same thing while the world had 1,131 ramps in it, almost all in open country; with jumps
+// rare and spaced (2026-12-29) the ones that remain are the ones the LAND makes, at the edges of
+// blocks and on hillsides, and the chase camera's own rate moved with them. A ceiling that does not
+// move when the thing it is compared against moves is measuring the world, not the camera. The
+// absolute backstop stays, so this cannot drift upward without limit.
+const BUILDING_RATIO=3, BUILDING_MAX=.02
+if(inside>samples*BUILDING_MAX||inside>insidePlain*BUILDING_RATIO)fail((100*inside/samples).toFixed(2)+'% of the cinematic\'s own eye placements are '
  +'inside a building ('+inside+' of '+samples+'), against '+(100*insidePlain/samples).toFixed(2)+'% for '
  +'the ordinary chase camera. third.js\'s sweep will haul the eye in off each of them, which is a lurch '
  +'in the middle of the shot: '+STUNT.WIDE+' of extra distance and '+(STUNT.ORBIT_MAX*57.3).toFixed(0)

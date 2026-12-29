@@ -364,6 +364,36 @@
    "request": "Bring back the old ramp design: two slanted sides, not four.",
    "status": "done",
    "notes": "Done: two slanted sides and two steep ends. The old tent was taken away because its sheer ends flung a car 1.5 m with no climb - so the ends are short and steep (2x the slope of the sides) rather than vertical, which keeps the look and keeps the surface continuous. An end-wall version was built, measured (it broke 20 of 96 jumps and blocked a lane) and backed out."
+  },
+  {
+   "id": 31,
+   "request": "Every car in the CAR COLLECTION should show its stats - weight, speed, acceleration, handling, traction and so on - and for now they should be ADJUSTABLE SLIDERS that save to the account, so Robert can mess around with them.",
+   "status": "open",
+   "notes": "Sliders built and verified in the worktree; merging next."
+  },
+  {
+   "id": 32,
+   "status": "open",
+   "request": "Clicking an entry in the Model catalogue should open that 3D model full screen, and dragging with the mouse should turn it so every angle can be seen.",
+   "notes": "Today a catalogue tile is a static thumbnail and clicking it does nothing. Wants a full-screen view of the one model, mouse-drag to orbit."
+  },
+  {
+   "id": 33,
+   "status": "open",
+   "request": "Every model preview in the catalogue should actually draw - a lot of the tiles are blank.",
+   "notes": "Reproduced: 78 of 276 tiles blank after walking the tabs. Tracing it."
+  },
+  {
+   "id": 34,
+   "status": "open",
+   "request": "Weather set to \"Always clear\" and it is still snowing.",
+   "notes": "Screenshot shows Weather: Always clear with snow falling and snow on the ground."
+  },
+  {
+   "id": 35,
+   "status": "open",
+   "request": "Turn the fullscreen icon at the top of the pause menu into an X that closes the menu.",
+   "notes": "Top-right of the PAUSED panel."
   }
  ],
  "known_red_checks": [

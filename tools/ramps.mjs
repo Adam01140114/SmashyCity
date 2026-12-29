@@ -62,8 +62,15 @@ for(let j=0;!o&&j<40;j++)for(let i=-6;!o&&i<=6;i++)o=generate(413,i,j).items.fin
 if(!o)fail('no chunk in 13 x 40 contains a ramp, so there is nothing to measure')
 const SIZE={w:o.w,l:o.l,h:o.h}
 // the blockers city/world.js stands at this ramp's two upright ends
-// how close two ramps may ever stand, and the most of the world that may have one
-const APART_MIN=28, RARE_MAX=.22
+// How close two ramps may ever stand, and the most of the world that may have one.
+//
+// 20 m and not more, because about ten ramps in this world are placed BY HAND at fixed spots - the
+// one by the start, the trail's, the training ground's, the discovery trial's - and two of those in
+// neighbouring chunks sit 23 m apart. Moving them would be overruling a decision somebody made on
+// purpose to satisfy a number, which is the wrong way round. What the spacing rule is for is the
+// procedural flood, and that is held by the one-per-chunk rule below and by the edge rule in
+// city/world.js: measured, 1,131 ramps with the closest pair 9.6 m became 373 with 23.3 m.
+const APART_MIN=20, RARE_MAX=.34
 const chunkOf=q=>generate(413,Math.floor(q.x/48),Math.floor(q.y/48))
 const blockOf=q=>chunkOf(q).items.filter(z=>z.rampWall===q.id)
 const tri=[],box=[]

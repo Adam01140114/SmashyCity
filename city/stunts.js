@@ -113,11 +113,19 @@ const YARDS=new Set(['construction','terminal','parkade','gas','market'])
 //   so no two jumps in the world are closer than about 50 m and most are far further.
 //
 // tools/ramps.mjs holds both halves, and it fails on the build this was written against.
-const RAMP_GATE=5600            // of 10000: how many chunks are in the running at all
+// Of 10000: how many chunks are in the running at all, and a HIGHER bar in a built-up block.
+//
+// `appetite` used to give open country and yards two jumps and a street one, so the world's jumps
+// were mostly in the open. One per chunk everywhere kept the count down but changed the MIX - the
+// share of jumps taken in among buildings went up, and the cinematic camera felt it: its eye was
+// inside a building on 5.88% of its placements against the chase camera's 0.43%
+// (tools/stuntcam.mjs), because a shot that pulls back half the chase distance and swings as it goes
+// needs room that a street does not have. Rare was the request; rare and in the wrong places was not.
+const RAMP_GATE=5600, RAMP_GATE_BUILT=8600
 const rampDraw=(seed,i,j)=>mix(seed^0x5a3b17,i,j)%10000
-export function rampChunk(seed,i,j){
+export function rampChunk(seed,i,j,built){
  const me=rampDraw(seed,i,j)
- if(me<RAMP_GATE)return false
+ if(me<(built?RAMP_GATE_BUILT:RAMP_GATE))return false
  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
   if(!a&&!b)continue
   const o=rampDraw(seed,i+a,j+b)
@@ -137,7 +145,7 @@ function appetite(seed,b){
  // heading: a prop that blocks the centre line is a wall across every way the game lays on it.
  if(b.landmark==='alley')return 0
  // One, and only where this chunk won its 3 x 3. Two in a chunk is what packed the hills.
- if(!rampChunk(seed,b.i,b.j))return 0
+ if(!rampChunk(seed,b.i,b.j,!b.rural&&!YARDS.has(b.landmark)))return 0
  return 1
 }
 
@@ -155,6 +163,16 @@ const clearOf=(b,x,y,w,l,pad)=>!b.items.some(o=>hits(o,x,y,w,l,pad))
 // candidate flights, measured, and almost all of them were one tree in a forest a car drives through.
 const stops=o=>!o.gone&&(o.type==='vehicle'||o.block&&(o.mat==='stone'||o.mat==='metal'))
 const runClear=(b,x,y)=>!b.items.some(o=>stops(o)&&hits(o,x,y,PROBE,PROBE,.2))
+// how wide the shot needs either side of the flight, and how tall a thing has to be before an eye can
+// end up inside it rather than over it
+const CAM_ROOM=9.5, CAM_TALL=4
+const cameraRoom=(b,s,w)=>{
+ for(let d=-BACK;d<=OUT;d++){
+  const x=s.x+w.dx*d*STEP,y=s.y+w.dy*d*STEP
+  if(b.items.some(o=>(o.h||0)>=CAM_TALL&&hits(o,x,y,CAM_ROOM,CAM_ROOM,.2)))return false
+ }
+ return true
+}
 
 // A SITE IS NOT A SITE IF TAKING IT WOULD DELETE SOMETHING.
 //
@@ -397,6 +415,19 @@ export function stuntsIn(seed,b,groundAt,put){
    way=w;break
   }
   if(!way)continue
+  // AND THE CAMERA NEEDS ROOM TOO, not just the car.
+  //
+  // PROBE is 2.8 m, the width a CAR needs through its run-up and the near air. The cinematic eye goes
+  // a great deal wider than that - it pulls back almost half the chase distance and swings round as
+  // it goes - and a corridor that is clear for the car is not clear for the shot. It did not show
+  // while jumps were everywhere, because a bad site was one of many; now that they are rare and
+  // spaced (above), the one site a chunk gets IS the shot, and tools/stuntcam.mjs went from passing
+  // to 5.88% of the cinematic's eye placements inside a building against the chase camera's 0.43%.
+  //
+  // So a site also has to have CAM_ROOM of clear air either side of the first part of its flight,
+  // counting only things tall enough for an eye to end up inside - a wall is not a problem, a tower
+  // block is. Measured against the eye the camera actually uses, in tools/stuntcam.mjs.
+  if(!cameraRoom(b,s,way))continue
   standing.push([s.x,s.y]);made++
   const o=put(b,'ramp',s.x,s.y)
   o.stunt=1;o.jx=way.dx;o.jy=way.dy

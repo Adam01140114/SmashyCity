@@ -721,13 +721,32 @@ const sizes={
 // within RAMP_EDGE of the boundary, which is what spaces them across one without any chunk ever
 // having to look. tools/ramps.mjs measures both.
 const RAMP_MIN=34, RAMP_EDGE=11
+// A HAND-PLACED RAMP IS NOT THE PROBLEM AND IS NOT TOUCHED. There are about ten of them in the world
+// - the one by the start at 2.72,24, the one on the mountain trail, the one in the discovery trial -
+// and they are where they are on purpose. The flood this exists to stop is the PROCEDURAL one, which
+// is the stunt sites city/stunts.js scores. Applying the edge rule to everything deleted the starting
+// ramp (it sits 2.72 m from its chunk's west edge) and took three checks with it, which is what a
+// spacing rule looks like when it cannot tell deliberate from automatic.
+//
+// So: the scripted ones are kept first and unconditionally, and the stunt ones have to find room
+// around them - RAMP_MIN from anything already standing, and RAMP_EDGE clear of the boundary, which
+// is what spaces them ACROSS a chunk edge without any chunk having to generate its neighbours.
 function spaceRamps(b){
+ // The scripted ones go down first and keep their places: the starting ramp at 2.72,24, the trail
+ // ramp, the training ground's, the discovery trial's. They are where they are on purpose, and an
+ // earlier version of this applied the edge rule to them too - which deleted the starting ramp,
+ // because it stands 2.72 m from its chunk's west edge, and took three checks down with it.
  const kept=[]
+ for(const o of b.items)if(o.type==='ramp'&&!o.stunt)kept.push([o.x,o.y])
  b.items=b.items.filter(o=>{
   if(o.type!=='ramp')return true
+  // ...but NOTHING stands on top of anything else, scripted or not
+  if(kept.some(([x,y])=>(x!==o.x||y!==o.y)&&Math.hypot(o.x-x,o.y-y)<RAMP_MIN))return false
+  if(!o.stunt)return true
+  // and a stunt site keeps clear of the boundary, which is what spaces them ACROSS a chunk edge
+  // without any chunk having to generate its neighbours to find out
   const u=o.x-b.i*B,v=o.y-b.j*B
   if(u<RAMP_EDGE||u>B-RAMP_EDGE||v<RAMP_EDGE||v>B-RAMP_EDGE)return false
-  if(kept.some(([x,y])=>Math.hypot(o.x-x,o.y-y)<RAMP_MIN))return false
   kept.push([o.x,o.y]);return true
  })
  return b

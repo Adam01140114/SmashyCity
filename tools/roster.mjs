@@ -35,8 +35,14 @@ for(const id of sold){
 // 2. AND EVERY ONE OF THEM IS BEST AT SOMETHING. Not fastest overall - best, on at least one axis, of
 //    the cars that cost the same or less. That is what makes a shop a ladder you climb rather than a
 //    list you skip to the end of: there is always a reason to buy the cheaper one.
+// WHAT A CAR CAN BE BEST AT. The last two are not in the stat table - they are the tyres, and leaving
+// them out got this check wrong about a real car: the Banshee is a drift car, its whole reason to
+// exist is that it steps out further and holds the slide longer than anything cheaper, and measured
+// only on speed/accel/brake/yaw/grip/offroad/armor it looked like a worse Phantom. A car's feel is a
+// reason to own it. `looseness` is the same number handlingLabel() prints in the shop.
 const AXES=[['speed',a=>roadLimit(a)],['acceleration',a=>a.accel],['braking',a=>a.brake],
- ['turning',a=>a.yaw],['grip',a=>a.grip],['off the road',a=>a.offroad],['toughness',a=>a.armor]]
+ ['turning',a=>a.yaw],['grip',a=>a.grip],['off the road',a=>a.offroad],['toughness',a=>a.armor],
+ ['how far it steps out',(a,id)=>tires[id].edge],['how loose it is',(a,id)=>tires[id].yaw/tires[id].bite]]
 const pointless=[]
 for(const id of sold){
  const mine=autos[id],cost=prices[id]
@@ -48,7 +54,7 @@ for(const id of sold){
  // the outright BEST at something among everything cheaper, which is a far harsher bar - it failed 11
  // cars that were in the game long before today, including the Viscount and the Sprint, and a check
  // that red-flags a roster nobody has complained about is measuring its author's taste.)
- const beaten=cheaper.find(q=>AXES.every(([,f])=>f(autos[q])>=f(mine))&&AXES.some(([,f])=>f(autos[q])>f(mine)))
+ const beaten=cheaper.find(q=>AXES.every(([,f])=>f(autos[q],q)>=f(mine,id))&&AXES.some(([,f])=>f(autos[q],q)>f(mine,id)))
  if(beaten&&!KNOWN.has(id))pointless.push(id+' ($'+cost+') is beaten by '+beaten+' ($'+prices[beaten]+')')
 }
 assert(!pointless.length,'these cars are worse than something cheaper at everything, so nobody has a '
