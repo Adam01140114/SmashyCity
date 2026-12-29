@@ -430,6 +430,49 @@ assert(K_FOG>=.2,'a headlight glow in thick daylight fog is down to '+K_FOG+' of
  +'strength. Fog is the weather headlights exist for; turning them down until they are not there '
  +'fixes the screenshot by removing the feature')
 
+// --- A TREE IS NOT A POLE -------------------------------------------------------------------
+//
+// Robert, after all of the above: "also lioght sources seem to still go throuigh objects look at my
+// screenshot."
+//
+// The slab test was right; what it was being HANDED was not. A blocker's box came from the item's
+// own w and l, and a tree's box is its TRUNK - a pine claims 0.65 m and DRAWS 7.55, so the canopy
+// standing between you and the glow was not in the test at all. third.js papered over that with a
+// guess for anything whose type name matched a tree pattern, max(w, min(6, h*0.38)), which gave a
+// palm 0.76 m against the 4.98 m it draws and did nothing whatever for a signal (0.4 -> 12.2 m) or
+// a crane (3 -> 34.9 m), neither of which is called a tree.
+//
+// The boxes are measured off the model now (models.js drawnSpread). This is the difference that
+// makes, on the real numbers: a glow behind a pine canopy, 9 m the far side of the trunk.
+{
+ const [ground,treeH]=[0,13]
+ // the light, the eye, and a pine between them
+ const lx=0,ly=9,lz=1.2            // a brake light 9 m beyond the trunk
+ const cx=0,cy=-9,cz=7             // the camera, 9 m this side of it
+ const trunk=.65/2, canopy=7.55/2  // claimed half-width, drawn half-width (measured, seed 413)
+ const asTrunk=[[-trunk,trunk,-trunk,trunk,ground+treeH]]
+ const asDrawn=[[-canopy,canopy,-canopy,canopy,ground+treeH]]
+ assert.equal(blocked(asTrunk,lx,ly,lz,cx,cy,cz),true,
+  'even the trunk should block a light dead behind it - the fixture is wrong')
+ // and off to the side, where the canopy is but the trunk is not: this is the case in the screenshot
+ const offX=2.6
+ assert.equal(blocked(asTrunk,offX,ly,lz,offX,cy,cz),false,
+  'the trunk-sized box blocks a light 2.6 m off the trunk, so this fixture proves nothing')
+ assert.equal(blocked(asDrawn,offX,ly,lz,offX,cy,cz),true,
+  'a light behind the CANOPY, 2.6 m off the trunk, still shines through - the blocker box is the '
+  +'trunk again rather than what the tree draws')
+ // the old guess, for the record: a palm draws 4.98 m across and the guess gave it 0.76
+ const palmGuess=Math.max(.33,Math.min(6,2*.38))/2, palmDrawn=4.98/2
+ assert(palmDrawn>palmGuess*3,'the palm numbers in this note no longer hold')
+ assert.equal(blocked([[-palmGuess,palmGuess,-palmGuess,palmGuess,4]],1.4,6,1.2,1.4,-6,5),false,
+  'the old guess already covered a palm - then it was not the bug it is recorded as')
+ assert.equal(blocked([[-palmDrawn,palmDrawn,-palmDrawn,palmDrawn,4]],1.4,6,1.2,1.4,-6,5),true,
+  'the measured palm box does not block a light under its own fronds')
+}
+
+console.log('lightwall: a glow 2.6 m off a pine trunk is hidden by the 7.55 m canopy it actually '
+ +'draws and was not by the 0.65 m trunk it claims; a palm blocks at its measured 4.98 m and did '
+ +'not at the guessed 0.76')
 console.log('lightwall: and the veil reaches the glows - the sky layers paint ['+order.join(' ')
  +'], so the fog veil washes the lights as it washes everything else; #glow3d screens, #veil3d '
  +'composites normally, none of them has a z-index, and the veil is transparent with no fog. A '

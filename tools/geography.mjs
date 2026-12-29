@@ -52,8 +52,53 @@
 //    guard at the bottom of the file says so instead of the file measuring surface texture all day.
 import assert from 'node:assert/strict'
 import {ground,grid,ROAD,TERRAIN} from '../city/terrain.js'
-import {B,World,zone} from '../city/world.js'
+import {B,World,zone,generate as genChunk} from '../city/world.js'
 import {project} from '../city/alignment.js'
+import {deckAt} from '../city/roads.js'
+
+// WHAT THE PLAYER DRIVES ON IS NOT ALWAYS THE GROUND. Where a street crosses a canyon it goes over on
+// a deck (canyon.js crossings, models-spans.js), and the ground beneath that deck is the gorge floor,
+// twenty metres down. Reading ground() there measures the canyon, not the road: on seed 413 it called
+// the bridge at -1392,1210 a 536% gradient - a 21 m fall across 4 m of carriageway - when the deck
+// over it is level with the street at either end. 162 road samples on that seed were being read this
+// way, and the fix is not to exempt them but to ASK THE RIGHT SURFACE: the same deckAt() the car's own
+// physics uses (city/roads.js), over the same span items the world placed.
+//
+// A deck is an item, so this walks the chunks once and keeps the spans. Anything this misses falls
+// back to the ground, which is the conservative direction - a missed deck reads as a cliff and fails.
+const decks=new Map()
+const decked=[0,0]   // samples taken off a deck, and of those the ones over 2 m from the ground
+function spansIn(w,seed,ci,cj){
+ const key=ci+','+cj;let v=decks.get(key)
+ if(v===undefined){
+  let b=null;try{b=w.chunk?w.chunk(ci,cj):null}catch{}
+  if(!b){try{b=genChunk(seed,ci,cj)}catch{b=null}}
+  v=b&&b.items?b.items.filter(o=>o.type==='span'&&o.a0!==undefined):[]
+  decks.set(key,v)
+ }
+ return v
+}
+// THE DRIVABLE HEIGHT, FOLLOWING THE ROAD YOU ARE ON. A point can have several surfaces stacked over
+// it - the ground, a bridge deck across a canyon, a flyover passing overhead - and which one you are
+// driving on is not decided by the point. It is decided by where you came from.
+//
+// Both wrong answers were measured here. Take any covering deck and a rail structure three storeys
+// BELOW the street becomes the road: a 1547% cliff out of nothing. Take the lowest deck at or above
+// the ground and an overpass 14 m overhead becomes the road: 657%. Take the candidate nearest the
+// height of the previous sample along the same street and both go away, because that is what
+// "continuous with the road you are on" means.
+function drive(w,seed,x,y,prev){
+ const ci=Math.floor(x/B),cj=Math.floor(y/B),g=ground(seed,x,y)
+ if(prev===undefined||prev===null)return g
+ let best=g,gap=Math.abs(g-prev)
+ for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++)
+  for(const o of spansIn(w,seed,ci+di,cj+dj)){
+   if(Math.abs(x-o.x)>o.w/2||Math.abs(y-o.y)>o.l/2)continue
+   const z=deckAt(o,x,y),q=Math.abs(z-prev)
+   if(q<gap){gap=q;best=z;decked[0]++;if(Math.abs(z-g)>2)decked[1]++}
+  }
+ return best
+}
 
 const SEEDS=[413,4242]
 const STEP=2                 // metres along a road. A car at 30 m/s covers 2 m in 67 ms - four frames.
@@ -282,7 +327,7 @@ function walk(w,seed,vertical,line,from,to){
   }
   if(!cur){cur={x:[],y:[],z:[],s:[],zone:[]};out.push(cur)}
   const n=cur.s.length
-  cur.x.push(x);cur.y.push(y);cur.z.push(ground(seed,x,y))
+  cur.x.push(x);cur.y.push(y);cur.z.push(drive(w,seed,x,y,cur.z.length?cur.z[cur.z.length-1]:null))
   cur.s.push(n?cur.s[n-1]+Math.hypot(x-cur.x[n-1],y-cur.y[n-1]):0)
   cur.zone.push(zone(seed,Math.floor(x/B),Math.floor(y/B)))
  }
@@ -325,7 +370,14 @@ function profile(seed,run){
   // and the grade between THIS sample and the last one, 2 m back. An 80 m fit averages a cliff away;
   // a wall across a carriageway is a 2 m number and nothing else in this file would see it.
   const d=S[k]-S[k-1]
-  if(k>i0&&d>.5)stepGrade.push({g:Math.abs(Z[k]-Z[k-1])/d*100,x:x[k],y:y[k],z:zs[k],seed})
+  // BOTH ENDS, not just one. A pair is reported by where it ENDED, and chasing the worst one on seed
+  // 4242 cost an hour of probing a point whose ground was perfectly smooth in every direction: the
+  // other end of the pair was somewhere else entirely, because a street is walked in LOGICAL
+  // coordinates and projected out, so two samples 2 m apart along the street can land far apart in the
+  // world when the lattice warp moves between them. A number you cannot go and look at is a number you
+  // cannot fix.
+  if(k>i0&&d>.5)stepGrade.push({g:Math.abs(Z[k]-Z[k-1])/d*100,x:x[k],y:y[k],z:zs[k],seed,
+   from:[x[k-1],y[k-1]],to:[x[k],y[k]],za:Z[k-1],zb:Z[k],gap:d})
  }
  // 3. curvature, from the projected line itself: heading change over a 20 m chord either side
  for(let k=i0+10;k<=i1-10;k++){
@@ -355,7 +407,7 @@ function verge(w,seed,vertical,line,from,to){
   let skip=sf==='bridge'
   for(const e of FLAT_BY_DESIGN)if(e.surface(sf))skip=true
   if(skip){flush();continue}
-  zs.push(ground(seed,x,y));ss.push(t)
+  zs.push(drive(w,seed,x,y,zs.length?zs[zs.length-1]:null));ss.push(t)
  }
  flush()
 }
@@ -529,6 +581,9 @@ console.log('=== geography: is this a landscape, or a table with buildings on it
 console.log('seeds '+SEEDS.join(', ')+' | '+(walked/1000).toFixed(1)+' km of street line walked at '+STEP
  +' m, '+(roadMetres/1000).toFixed(1)+' km of it road in '+runs+' runs long enough to profile'
  +' | smoothing '+SMOOTH.toFixed(0)+' m (from ROAD.roll '+ROLL+' m) | '+(roadTime/1000).toFixed(1)+' s')
+console.log('what the player drives on: '+decked[0]+' samples taken off a bridge deck rather than the '
+ +'ground under it, '+decked[1]+' of them more than 2 m apart - a street crossing a canyon is on the '
+ +'deck, and the ground there is the gorge floor')
 console.log('the core - every street line within '+CORE+' chunks of the origin, step 1 - is a census; '
  +'beyond it, '+SITES+' sites per district class, '+REACH+' chunks of street each way, are a SAMPLE of the '
  +'far world and are not claimed to be more. A worst case found out there is a worst case that was found.')
@@ -654,8 +709,11 @@ need(steep<=STEEPEST,'the 99th percentile of road gradient is '+fx(steep)+'%, pa
  +'allows ("exceptional steep street" in GEOGRAPHY.md tops out at 20%). Elevation is not roughness and it is '
  +'not a wall either: one percent of the network is a kilometre of road nobody can climb.')
 
-need(!(cliff.g>CLIFF),'the ground drops '+fx(cliff.g)+'% between two road samples '+STEP+' m apart at '
- +fx(cliff.x,0)+','+fx(cliff.y,0)+' ('+cliff.z+', seed '+cliff.seed+'), past the '+CLIFF+'% this check allows. '
+need(!(cliff.g>CLIFF),'the ground drops '+fx(cliff.g)+'% between two road samples at '
+ +(cliff.from?fx(cliff.from[0],0)+','+fx(cliff.from[1],0)+' ('+fx(cliff.za)+' m) and '
+   +fx(cliff.to[0],0)+','+fx(cliff.to[1],0)+' ('+fx(cliff.zb)+' m), '+fx(cliff.gap)+' m apart, '
+  :fx(cliff.x,0)+','+fx(cliff.y,0)+' ')
+ +'('+cliff.z+', seed '+cliff.seed+'), past the '+CLIFF+'% this check allows. '
  +'An 80 m gradient fit averages a cliff away; this is the number that sees one. A road is a road all the way '
  +'across - if the land there wants to be a cliff, the road has to be benched into it or routed round it.')
 

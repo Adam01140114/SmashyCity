@@ -54,6 +54,23 @@ enforce this; any new world-generation system is expected to pass them.
 
 ## Never
 
+- **Never hand Robert a problem instead of a fix.** A diagnosis is an INPUT to your work, not an
+  output to him. "I found the cause, it is in `alignment.js`, it needs the full suite behind it" is
+  not a result - it is the part that comes *before* a result. He has said this three times, the last
+  time: *"i am sick and tired of you telling me whats wrong and not actually fixing it."*
+  - "It is a big change", "it needs a suite run", "it needs retuning", "it is risky" are **not**
+    reasons to stop. They are the job. He has said so outright: *"i dont care if you need to do a
+    full suite and havy coding and rework eveyrhting, thats your job."*
+  - If you break something doing it, that is yours to find and fix, not his to be warned about.
+  - The ONLY unfinished thing worth raising is one you are genuinely **blocked** on - something only
+    he can decide or only he has access to. Record it in `REQUESTS.json` as `blocked` with a
+    `needs_from_robert` field saying exactly what you need. Anything else is `open` and you keep
+    working.
+  - `node tools/requests.mjs` enforces this and runs in the suite: a request that is neither `done`
+    nor properly `blocked` fails the build, so "diagnosed but not fixed" cannot be left behind
+    quietly.
+
+
 - **Never claim a check you did not run**, or describe a result you did not see.
 - **Never write a rule for one thing.** Every fix is general.
 - **Never leave the game broken.** A piece of work that is half done must still run.
@@ -92,7 +109,7 @@ enforce this; any new world-generation system is expected to pass them.
 | Every check | `tools/*.mjs`, all of them run by `./tools/suite.sh` (about four minutes) |
 | The model catalogue | `models.html` - every model in the game, rendered live, grouped and ranked. Reachable from the pause menu |
 | The model list itself | `city/catalogue.js`, held to the world by `tools/catalogue.mjs` |
-| A local server | `python3 -m http.server 5502` from the repo root |
+| A local server | `node tools/serve.mjs` (port 5502) from the repo root |
 | Live | https://adam01140114.github.io/SmashyCity/ |
 
 ### The dev handles
@@ -129,3 +146,13 @@ Open `index.html?seed=413&dev=1` and click Play. Then `window.__dev` gives you
   checked, what he saw, and where the two differ. Then close the gap for good - a fix, a check that
   fails on the old build, and a note in `PROGRESS-LOOP.md`.
 - Explanations in plain English. He reads the result, not the code.
+
+## Traps
+
+- **Serve with `node tools/serve.mjs`, not `python3 -m http.server`.** Python sends no cache headers,
+  so a browser keeps whatever it has: `index.html` comes back fresh while `city/rhythm.js` is the
+  copy from an hour ago, and the page dies on *"does not provide an export named ambulanceSolid"* for
+  code that is correct on disk. Worse when it does not die - the game runs and your change simply is
+  not in it. That has cost this project two sessions: a correct walking fix reverted on the strength
+  of a cached `city/main.js`, and an hour chasing a dead module export. `serve.mjs` sends
+  `no-store`.

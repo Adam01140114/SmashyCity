@@ -14,13 +14,18 @@
 // and W just drifts a bit sideways forever. So this check pushes each direction through the real
 // mapping and the real projection and insists the result lands on the screen axis it should.
 import assert from 'assert'
-import {walkHeading,toScreen,ISO} from '../city/flatview.js'
+import {readFileSync} from 'node:fs'
+import {walkHeading,walkWorld,toScreen,ISO} from '../city/flatview.js'
 
 const dirs=[['W',1,0,[0,-1]],['S',-1,0,[0,1]],['A',0,-1,[-1,0]],['D',0,1,[1,0]]]
 const lines=[]
 for(const [name,f,r,want] of dirs){
- const a=walkHeading(f,r)
- const [sx,sy]=toScreen(Math.sin(a),Math.cos(a),.666)
+ // THROUGH THE EXPRESSION THE GAME SHIPS. This used to push walkHeading's angle straight into
+ // toScreen - (sin a, cos a) - which is NOT what main.js computed. main.js rotated (f, r) by that
+ // same angle again, so A and D came out straight down the screen while this check, measuring a
+ // different formula, stayed green. walkWorld is now the only copy and both go through it.
+ const d=walkWorld(f,r)
+ const [sx,sy]=toScreen(d.x,d.y,.666)
  const n=Math.hypot(sx,sy)||1, got=[sx/n,sy/n]
  lines.push(name+' -> screen '+got[0].toFixed(2)+','+got[1].toFixed(2))
  assert(Math.abs(got[0]-want[0])<.02&&Math.abs(got[1]-want[1])<.02,
@@ -33,6 +38,16 @@ const ang=(a,b)=>{let d=Math.abs(a-b)%(2*Math.PI);return d>Math.PI?2*Math.PI-d:d
 assert(Math.abs(ang(h.W,h.S)-Math.PI)<1e-9,'W and S are not opposite')
 assert(Math.abs(ang(h.A,h.D)-Math.PI)<1e-9,'A and D are not opposite')
 assert(Math.abs(ang(h.W,h.D)-Math.PI/2)<1e-9,'W and D are not square')
+
+// AND THE GAME USES IT. All of the above is geometry in a file nobody renders; if main.js goes back
+// to working the direction out for itself, the measurement stays perfect and the game stays broken -
+// which is exactly what happened. Read for the call.
+{
+ const main=readFileSync(new URL('../city/main.js',import.meta.url),'utf8').replace(/\s+/g,'')
+ assert(/constflat=!lookCam\(\)\?walkWorld\(f,r\):null/.test(main),
+  'city/main.js is not taking its on-foot direction from walkWorld() - the double rotation is back')
+ assert(main.includes('mx:(flat?flat.x:'),'main.js is not using the flat-view direction it worked out')
+}
 
 console.log('onfoot: screen-relative walking is square to the view (ISO '+ISO.toFixed(3)+' rad, '
  +(ISO*57.3).toFixed(1)+' degrees) - '+lines.join(', '))

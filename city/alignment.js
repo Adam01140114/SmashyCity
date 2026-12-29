@@ -1,4 +1,5 @@
 import {preserve} from './outdoors.js'
+import {TUNE} from './tune.js'
 // Street topology stays on integer nodes. Positions in metres use the same
 // displacement field on either side of every parcel, even before it streams.
 import {landmark,zone} from './world.js'
@@ -377,6 +378,16 @@ const GRADE={
  toe:[5,4,2.5],      // the slope beyond it: this long, plus this much more, over this depth of earthwork
  ditch:[.26,1.3,3.2],// drainage at the toe of a cut: how deep, how far past the platform, half width
  deep:3.6,           // earthworks saturate here: past this the face is a retaining wall, not a slope
+ // A ROAD HAS A MAXIMUM GRADE. The design surface above is a 41 m low pass of the land, and a low pass
+ // does not do this job: it takes the wiggles out of a hillside and leaves the hillside, so a street laid
+ // on a sustained 45% slope came out at 45%. Measured on the shipped build: 162 road samples on seed 413
+ // steeper than 40% over 2 m, the worst of them 536% - which is not a gradient, it is a cliff crossing
+ // the carriageway, and it is what Robert photographed as "the road is raised high above the ground".
+ //
+ // What caps a sustained grade is a Lipschitz cap, not a blur: the design height is replaced by the
+ // lowest cone of slope `grade` that still covers it, then by the highest that still fits under it. The
+ // pair is symmetric, so a road is not dragged down into every valley it passes. Its reach is `span`
+ // nodes, so the cap holds over that distance and the surface stays local.
 }
 const FAR=1e4         // an `e` past every road fade: `under` at this is the ground with no road on it
 export const REACH=GRADE.platform+GRADE.toe[0]+GRADE.toe[1]   // 20.2 m: nothing is graded further out
@@ -491,7 +502,14 @@ export function corridor(seed,x,y,e,dry,base){
  if(!wet)return base
  const m=data(seed),[lift,G]=designAt(m,seed,x,y)
  // past `deep` an earthwork stops growing: a face that steep is held by a wall, not by a slope
- const d=GRADE.deep*Math.tanh(wet*G*lift/GRADE.deep),a=Math.abs(d)
+ //
+ // THE ROAD-LEVELLING KNOB (tune.js) scales the earthwork, which is most of what "how flat is this
+ // road laid" means: at 0 nothing is cut or filled and a street follows the land it crosses, at 2
+ // it is cut and filled twice as hard. It goes INSIDE the tanh, so the saturation still applies -
+ // turning it up cannot build a face steeper than earth stands at, it only reaches that sooner.
+ // (The knob also scales the water-mask bench in terrain.js, which is the other, smaller half:
+ //  0.278 m at its worst against metres here.)
+ const d=GRADE.deep*Math.tanh(wet*G*lift*TUNE.roadFlat/GRADE.deep),a=Math.abs(d)
  // (no early-out on a small `d`: it would be a micrometre of step in the ground, which is nothing a
  //  player could meet - and a file whose whole argument is that every term is continuous should not
  //  have one term in it that is not, however small, because the next person will copy the shape of it)

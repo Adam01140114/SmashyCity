@@ -1329,3 +1329,61 @@ all but the SHAPE: the mask multiplies the land's relief by `k` as well as its l
 80 m from a river loses two thirds of its street-scale relief to buy a bank it does not need there.
 Separating the level the mask brings down from the relief it should leave alone means splitting
 `shape()`'s return, which is terrain.js's own to do and wants its own session.
+
+## A handover is as long as the height it hands back
+
+A region that shapes its own ground - the pass, the mesa, the coast town - has to give that height
+back to the ordinary world at its edge. Done over a FIXED distance, the handover is a cliff exactly
+where the region stands tallest, and it is a cliff with a road on it, because a region's own road
+leaves by its edge.
+
+Measured: `pass.js` handed back over 36 m whatever it stood at. At y = 528 on seed 413 it stood
+13.8 m over the country outside, and a smoothstep delivers up to 1.5x its average - 57% across
+ground the world calls 'road' the whole way. It was the worst gradient `tools/geography.mjs` could
+find on that seed, and it is what a raised road with a drop off the side of it looks like from the
+car. The run is now `max(36, give / HANDOVER)` with `HANDOVER = .17`, so the ceiling the ground
+actually meets is 1.5 x .17 = 25%. Cedar Pass measures 29% end to end now, against 57%.
+
+**Any region with a `blend` at its edge owes the same arithmetic.** `mesa.js` still blends over a
+fixed 90/75/125 m.
+
+## A check that reads the ground is not reading the road
+
+Where a street crosses a canyon it goes over on a deck (`canyon.js` crossings): the ground beneath
+is the gorge floor, twenty metres down. `tools/geography.mjs` now asks `deckAt()` - the same
+function the car's own physics uses - and 126 of its samples come off a deck, 50 of them more than
+2 m from the ground under them.
+
+Getting that right took three tries, and the two wrong ones are worth keeping:
+
+- **Any covering deck wins** -> a rail structure three storeys BELOW a street became the street:
+  a 1547% cliff invented out of nothing.
+- **The lowest deck at or above the ground wins** -> a flyover 14 m overhead became the street: 657%.
+- **The candidate nearest the previous sample along the same street wins** -> correct, because
+  which surface you are on is not a property of the point. It is a property of where you came from.
+
+## What is still open
+
+`tools/geography.mjs` has never passed. It was committed on 2026-12-24 already failing - it is a
+target, not a regression - and two of its findings are still real:
+
+- **~52% on a street at 864,64 (Fernwood, seed 4242)**, and about 0.2% of road samples over 40%.
+- **314 m of road inside a 0.5 m window** at 960,1480 (seed 413), against a 300 m limit.
+
+These two pull against each other and neither yields to the levers that exist. Measured, against
+the 52% case: the earthwork's depth (3.6, 6, 9 m - no change), its foreshore gate (forced open: 53%
+-> 69%, WORSE), the shore bank's length, and a design lattice widened on steep ground (the design
+nodes went 15.6% -> 7.7% and the ground did not move). The reason is structural: the design surface
+is a BAND PASS of the land, so on a slope broader than its kernel the design and the land are the
+same surface and the earthwork has nothing to correct.
+
+Benching the carriageway along itself does fix it - 53% -> 29%, a ramp instead of a step - but a
+mean is a smoother, and it took the longest level run from 330 m to 388 m. Gating that bench by
+grade does not work either: read at the bench's own reach the gate rises and falls across the very
+escarpment it is easing, and a smoother whose strength changes that fast SHARPENS it (29% -> 56%);
+read over the hill instead, a 12 m step inside 140 m of flat averages to 10% and the gate never
+opens. A clamp toward the mean cannot do it at all - a straight ramp IS its own mean.
+
+No local operator reduces a sustained gradient between two fixed endpoints. A real road does not
+try: it takes a longer path. **The fix is to route streets around ground they cannot climb** - grid
+warping or switchbacks in `alignment.js` - and that is a piece of work of its own, not a constant.

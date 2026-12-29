@@ -74,6 +74,43 @@ export function ambulance(g){
  const back=Math.max(0,-wait*12)
  return {...r,x:r.x-back*r.dx,y:r.y-back*r.dy,wait,parked:wait>=0&&wait<=14}
 }
+// THE AMBULANCE IS A SOLID THING. Robert: "my car can still go right through certain objects like
+// an ambulance for example, that cannot happen."
+//
+// He is right, and the reason is that the ambulance was never anything to hit. It is drawn by
+// emergencyArt below, straight out of `g.response` - it is not a car in g.cars and it is not an
+// item in the world, so no collision path in the game has ever had anything to resolve against. It
+// is scenery that happens to be car-shaped, and you drove through it exactly the way you drive
+// through a painted road marking.
+//
+// The fix uses the mechanism the game already has for a temporary solid: the police roadblock in
+// game.js puts real items into the world with world.place() and takes them out again. So does this.
+// One item, placed when the ambulance parks, moved if it creeps forward, removed the moment the
+// scene ends - and because it is a real item it blocks cars, blocks people, casts into near() and
+// turns up in every check that sweeps the world, rather than needing a rule of its own.
+//
+// Its box is the body the art draws: 2.28 m across, 5.4 long, 2.4 tall to the top of the light bar.
+export const AMBULANCE_BOX={w:2.28,l:5.4,h:2.4}
+export function ambulanceSolid(g){
+ const r=ambulance(g)
+ const held=g.ambuSolid
+ // gone, or driving away: take it out. A moving ambulance is not something to park a wall in front
+ // of - it is leaving, and a solid that slides is a solid that shunts you off the road.
+ if(!r||!r.parked){
+  if(held){g.world.place(held,true);g.ambuSolid=null}
+  return null
+ }
+ const {w,l,h}=AMBULANCE_BOX
+ const across=Math.abs(r.dx)>Math.abs(r.dy)
+ const bw=across?l:w, bl=across?w:l
+ if(held&&Math.abs(held.x-r.x)<.01&&Math.abs(held.y-r.y)<.01)return held
+ if(held)g.world.place(held,true)
+ const o={type:'ambulance',id:'response/ambulance',x:r.x,y:r.y,w:bw,l:bl,h,block:true,mat:'metal'}
+ g.world.place(o)
+ g.ambuSolid=o
+ return o
+}
+
 export function emergencyArt(s,g,ground){
  const r=ambulance(g)
  if(!r)return

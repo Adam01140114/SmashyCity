@@ -1,6 +1,7 @@
 import * as heights from './hills.js'
 import {BACK} from './start.js'
-import {policeDrive,pressureLine} from './pursuit.js'
+import {policeDrive,pressureLine,chaseSpeed} from './pursuit.js'
+import {TUNE} from './tune.js'
 import {through,median} from './network.js'
 import {trace,project,logical} from './alignment.js'
 import * as northCoast from './scenic.js'
@@ -108,9 +109,40 @@ const localRoad=(g,p)=>{
 // shoulder or the other, never the cone dead ahead and never the mirror. The numbers are measured,
 // not chosen - see the long note at the spawn site. Exported so tools/copcone.mjs can hold the rule.
 export const COP_CONE_MIN=.62, COP_CONE_MAX=1.48
-export const copBearing=r=>(COP_CONE_MIN+r()*(COP_CONE_MAX-COP_CONE_MIN))*(r()<.5?-1:1)
+// AND IT TIGHTENS AS YOU GO FASTER. Robert: "right now all the cops seem to be chasing behind me,
+// and i rarely ever get a cop coming right at me from the front."
+//
+// The cone was already aimed ahead - that is not where this went wrong. What decides whether you
+// MEET a car is not its bearing but its LEAD: how far up your own road it lands, which is
+// cos(bearing) x radius. At the wide end of the cone, 1.48 rad, that is a twelfth of the radius -
+// 11 m at 96. A car 11 m up the road when you are doing 40 m/s is a car you have passed before it
+// has finished turning, and from then on it is behind you for the rest of its life. Every
+// reinforcement was a tail because every reinforcement was placed abeam.
+//
+// So at a standstill the cone is what it was, and by 34 m/s it has closed to .62-.80 - the two
+// bearings the live measurement found completely clear of the screen (see tools/copcone.mjs). With
+// the longer radius below that is 108-126 m of lead: about three seconds, which is the time it
+// takes one to get into your road and turn to face you.
+export const COP_CONE_FAST=.80
+export const copBearing=(r,v=0)=>{
+ const tight=Math.max(0,Math.min(1,(v-12)/22))
+ const max=COP_CONE_MAX+(COP_CONE_FAST-COP_CONE_MAX)*tight
+ return (COP_CONE_MIN+r()*(max-COP_CONE_MIN))*(r()<.5?-1:1)
+}
 
-export const costs=[1,2,2,3,5,3],budget=[0,2,5,9,15,21,29],caps=[0,2,3,5,7,9,11],levels=[0,0,33,88,170,300,476]
+// HOW MANY, HOW SOON, AND HOW MUCH THEY ARE WORTH. Robert: "we need to make the cops spawning
+// harder, right now 1-4 stars is really easy."
+//
+// The pace they drive at is the bigger half of that and it is in pursuit.js. This is the other
+// half: at one star TWO cars could ever be on you, and the next one took 3.1 seconds to be called
+// even when the road was clear. Two cars that cannot catch you is not a police force, it is a
+// cutscene. Every level now carries one more car than it did and calls the next one sooner, and
+// the budget moves with the caps so the extra car can actually be a car rather than the level
+// hitting a spending limit nobody can see. The last two stars move least - they were never the
+// complaint, and they are bounded by TRAFFIC_CAP and by the frame rate.
+//
+// was: budget [0,2,5,9,15,21,29]  caps [0,2,3,5,7,9,11]  spawn [0,3.1,2.6,2,1.65,1.36,1.22]
+export const costs=[1,2,2,3,5,3],budget=[0,3,7,11,17,23,31],caps=[0,3,4,6,8,10,12],levels=[0,0,33,88,170,300,476]
 export const pace={Classic:1,Relaxed:.64,Hardcore:1.55,Mayhem:3.7,Cruise:0}
 export function valid(w,cars,c){
  return w.at(c.x,c.y)&&['road','bridge'].includes(w.surface(c.x,c.y))&&!cars.some(a=>distance(a,c)<9)&&
@@ -242,7 +274,10 @@ export class Traffic{
      }else p.flowAt=g.t+.7
     }
     const local=cars.filter(a=>a.hp>0&&!a.parked&&a.v>2&&Math.hypot(a.x-p.x,a.y-p.y)<82).length
-    const goal=Math.round((g.density===2?10:7)*scale)
+    // THE TRAFFIC KNOB (tune.js): how many cars the streets are kept topped up to. The caps above
+    // are untouched, so turning it up cannot put more cars in the world than the engine budgets
+    // for - it changes how hard the streets are filled toward them, not the ceiling.
+    const goal=Math.round((g.density===2?10:7)*scale*TUNE.traffic)
     for(let k=0;k<Math.min(p.v<2?1:4,goal-local)&&total<Math.min(target+5,41)&&g.cars.filter(a=>!a.home||!a.parked).length<52;k++){
      if(p.v<2&&cars.some(a=>a.throughLane&&Math.hypot(a.x-p.x,a.y-p.y)<75)&&local>=4)break
      if(!this.local(p))break
@@ -289,7 +324,11 @@ export class Traffic{
    // What IS clear is the front quarters - +-0.79 and +-0.87 measured 0 blocked out of 4 - so that is
    // where they come from now: off your shoulders and abeam, out of sight, converging on you. You
    // meet them at the next junction instead of only in the mirror.
-   let a=p.a+(kind&&j<7?copBearing(r):r()*6.283),rad=g.t===0?65+r()*24:kind?96+r()*36:SPAWN_NEAR+7+r()*(SPAWN_FAR-SPAWN_NEAR-14)
+   // FURTHER OUT FOR A CRUISER, 118-192 m against the old 96-132. The bearing decides the
+   // direction, the radius decides the LEAD, and the lead is what makes a meeting rather than a
+   // tail. It cannot go much past this: a police car out of sight is culled at 205 m (keep,
+   // below), so anything born past that is born dead.
+   let a=p.a+(kind&&j<7?copBearing(r,p.v||0):r()*6.283),rad=g.t===0?65+r()*24:kind?118+r()*74:SPAWN_NEAR+7+r()*(SPAWN_FAR-SPAWN_NEAR-14)
    let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
    let dir=across?(x>p.x?3:1):(y>p.y?2:0)
    if(!kind&&r()<.28)dir=(dir+2)%4
@@ -657,10 +696,13 @@ export class Traffic{
    }
    if(q)target=q
   }
-  const goal={...target,speed:a.role==='Reserve'&&d<16?Math.max(6,p.v*.84):a.p.speed*a.nerve}
-  // A patrol with a clear view down the straight can use the same
-  // top end as a stolen cruiser. Back off as soon as the gap closes.
-  if(sight&&a.model==='patrol'&&a.role!=='Reserve'&&d>10&&p.v>30){
+  const goal={...target,speed:a.role==='Reserve'&&d<16?Math.max(6,p.v*.84):chaseSpeed(a,this.g.level)}
+  // AND A CLEAR VIEW DOWN A STRAIGHT LETS ANY OF THEM FLOOR IT, not only a patrol. This was
+  // written for the patrol alone, because the patrol was the one that visibly could not keep up -
+  // but the cause was the goal speed above being the car's STAT rather than its road limit, which
+  // was true of every unit. With that fixed this is what it always meant: on an open road with you
+  // pulling away, a cruiser stops driving sensibly. It still backs off the moment the gap closes.
+  if(sight&&a.role!=='Reserve'&&d>10&&p.v>30){
    const away=((p.x-a.x)*p.vx+(p.y-a.y)*p.vy)/d
    const open=clamp((away-30)/8,0,1)*clamp((d-10)/12,0,1)
    goal.speed+=(roadLimit(a.p)*(.8+.2*a.nerve)-goal.speed)*open
@@ -926,7 +968,7 @@ export class Traffic{
    // and fill() puts another in its place on the same tick.
    const stranded=a=>a.who==='traffic'&&!a.parked&&!a.home&&!a.mission&&a.hp>0&&(a.standing||0)>STRAND&&
     !g.inView?.(a.x,a.y,a.z)&&distance(a,g.nearest(a))>52
-   const keep=a=>a.who==='legend'?true:a.remove||departing(a)||stranded(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:162):KEEP)&&a.wet<1.5
+   const keep=a=>a.who==='legend'?true:a.remove||departing(a)||stranded(a)?false:a.who==='air'||a.who==='sea'||a.who==='ufo'?true:a.shot&&!a.boomed||g.mine(a)||distance(a,g.nearest(a))<(a.home?235:a.hp<=0||a.attempts>5||a.parked?134:a.who==='police'?(g.inView?.(a.x,a.y,a.z)?250:205):KEEP)&&a.wet<1.5
    for(const a of g.cars)if(a.home&&!keep(a))g.spawned?.delete(a.home)
    this.cool=.44;g.cars=g.cars.filter(keep)
    this.fill()

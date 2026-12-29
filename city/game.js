@@ -10,7 +10,7 @@ import {sideways,policeGearbox,captureDelta} from './pursuit.js'
 import {newHunt,updateHunt} from './escape.js'
 import {closePass} from './motorists.js'
 import {sceneCollision} from './happenings.js'
-import {respond} from './rhythm.js'
+import {respond,ambulanceSolid} from './rhythm.js'
 import {pileup,initDamage,smashScore,wreck,debrisStep,shed,restore,ignite,burning,blastSize} from './destruction.js'
 import {initLife,lifeStep} from './living.js'
 import {gearbox,ride,wheelSpray,impact,FX_POOL,FX_TICK} from './dynamics.js'
@@ -347,7 +347,8 @@ export class Getaway{
   }
   if(this.pressure>.77&&this.breath<=0)this.breath=4.6
   if(active&&this.breath<=0&&this.spawn<=0&&near<6&&cops.length<caps[n]){
-   this.spawn=[0,3.1,2.6,2,1.65,1.36,1.22][n]
+   // sooner at every level: see the note on caps/budget in traffic.js
+   this.spawn=[0,2.35,2.05,1.75,1.5,1.28,1.16][n]
    const options=units.slice(0,n).filter((k,i)=>costs[i]+this.used<=budget[n]&&cops.filter(a=>a.model===k).length<(i>=4?1:4))
    let k=options.includes(units[n-1])&&!cops.some(a=>a.model===units[n-1])?units[n-1]:options[~~(r()*options.length)]
    if(k&&this.traffic.spawn(k))this.used+=costs[units.indexOf(k)]
@@ -764,6 +765,11 @@ export class Getaway{
   this.shift-=h
   gearbox(this,p,h)
   for(const a of this.cars)if(a.who==='police'&&a.hp>0)policeGearbox(a,h)
+  // THE AMBULANCE IS SOMETHING TO HIT. It is drawn out of `g.response` and was never a car or an
+  // item, so nothing in the game had anything to resolve a collision against and you drove through
+  // it. rhythm.js puts a real blocking item where it parks and takes it away again, the same way
+  // the police roadblock does - so it blocks cars and people and is visible to every sweep.
+  ambulanceSolid(this)
   for(const q of this.players)if(q.car&&q.car!==p){
    const box=q.box??={gear:1,rpm:900,shift:0,emit(){}}
    box.shift-=h;gearbox(box,q.car,h)

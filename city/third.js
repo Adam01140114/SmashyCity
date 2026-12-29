@@ -34,7 +34,7 @@ import {Rubber} from './rubber.js'
 import {Horizon} from './horizon.js'
 import {SNOW_GLSL,ROCK_GLSL} from './alpine.js'
 import {Streets} from './streets.js'
-import {Model,U,V,big,prop,siren,sails} from './models.js'
+import {Model,U,V,big,prop,siren,sails,drawnTop,drawnSpread} from './models.js'
 import {lavaGlow,poolGlow} from './lavabank.js'
 // a cracked windscreen's web of cracks (drawn once), laid over the glass of a car that's been shot
 let crackTex=null
@@ -132,7 +132,6 @@ const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.
 const keepAlpha=m=>Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
 // the far relief's colours (far): water, then each kind of place, the streets round a chunk's edge darker
 // things whose drawn canopy is far wider than the box the item claims
-const TREE_CANOPY=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
 // How many things between the camera and your car can be faded at once, and how much of one is taken
 // away. Both were tuned for a STREET - a building, a sign, a van - and both are why Robert reported
 // twice that trees do not go transparent: in a wood there are a dozen trunks in the way, not four,
@@ -241,7 +240,7 @@ export class Third{
    const grade=lift>0?'\nattribute float grade;varying float vGrade;':''
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uReach;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>yr.x+.35&&vWorld.y<yr.y+.4)')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uReach;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>max(yr.x+.35,uFocus.y-.6)&&vWorld.y<yr.y+.4)')
     .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+uLift;bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
@@ -249,6 +248,19 @@ export class Third{
      // to the world's things - the ground shares this shader and must never be holed under a building.
      // A deck or a roof shares it too, though, and one of those over your head SHOULD be holed: that is
      // the `vWorld.y>uFocus.y+1.` arm. Under you it is ground; above you it is a ceiling.
+     //
+     // AND NOTHING BELOW YOU IS HOLED AT ALL - the max() against uFocus in IN_OCC above. Robert:
+     // "theres a gltich where the road can become transparent even though youre driving on it."
+     // The band used to start at the BOX's own base, which is fine while a box is the item's own
+     // w by l - a tree trunk, a lamp post. It stopped being fine when the boxes were widened to
+     // what each model actually DRAWS (models.js drawnSpread, for the trees that were hiding the
+     // car): a crane measures 34.9 m across, a skyway arch 35.2, a signal gantry 12.2, and all
+     // three stand on the ground. So their footprint covers a plaza, and every fragment in it from
+     // 0.35 m upward - road, kerbs, markings, the lot - was dithered away.
+     //
+     // A camera above the car cannot be hidden by anything below the car. Starting the band at the
+     // car instead of at the box's base costs nothing that was ever doing any work, and the thing
+     // the widening was FOR - a canopy over your head - is entirely above it.
      // The four boxes are written out rather than walked with a loop: a loop index into a uniform array is a
      // constant-index-expression that GLSL ES 1.0 only barely allows, and drivers differ on it. Constant
      // indices work everywhere.
@@ -518,10 +530,14 @@ ${BEAM_SHADOW}
     // A TREE'S BOX IS ITS TRUNK. A 13 m pine claims 0.65 x 0.65 - the pole - while the canopy that
     // actually stands between you and a headlight is several metres across and modelled, not boxed.
     // Taking the item at its word let every glow shine straight through the foliage.
-    const tree=TREE_CANOPY.test(o.type||'')
-    const hw=tree?Math.max(o.w,Math.min(6,o.h*.38))/2:o.w/2
-    const hl=tree?Math.max(o.l,Math.min(6,o.h*.38))/2:o.l/2
-    blockers.push([o.x-hw,o.x+hw,o.y-hl,o.y+hl,(o.g||0)+o.h])
+    //
+    // THIS USED TO BE A GUESS: max(w, min(6, h*0.38)). One number had to be right for a palm, a
+    // redwood and a willow at once, it only applied to names the TREE_CANOPY pattern knew, and it
+    // was capped at 6 m - which the biggest canopies are not. drawnSpread asks the model what it
+    // actually draws, so every shape answers for itself and a new one needs no pattern entry.
+    // The HEIGHT is measured the same way: a roof over a light blocks it, and `h` is not the roof.
+    const [hw,hl]=drawnSpread(o)
+    blockers.push([o.x-hw,o.x+hw,o.y-hl,o.y+hl,(o.g||0)+drawnTop(o)])
    }
   }
   // camera in world terms: the scene holds y up and z as -world y
@@ -846,7 +862,7 @@ ${BEAM_SHADOW}
   return m
  }
  // what changed on a chunk since it was built: things broken, things knocked somewhere else
- ver(b){let n=b.items.length*100003;for(const o of b.items)n+=(o.gone?1:0)+(o.wreck?37:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
+ ver(b){let n=b.items.length*100003;for(const o of b.items)n+=(o.gone?1:0)+(o.wreck?37:0)+(o.squash?53:0)+(o.mobile?Math.round(o.x*7+o.y*13):0);return n}
  // (the coast's ground tiles are each its own - breakwater.js: the oldest not in use let go past 60 of them)
  bwUsed(b){
   const q=this.bwKeys??=[];const k=b.pass!=null?b.key+'r':b.key,at=q.indexOf(k);if(at>=0)q.splice(at,1);q.push(k)
@@ -1222,7 +1238,10 @@ void main(){
    // (a bridge or a ramp carries where its deck is, not a height off the ground - as hidden() reads it)
    let lo,hi
    if(o.type==='span'){lo=Math.min(o.a0,o.a1)-.6;hi=Math.max(o.a0,o.a1)+.05}
-   else{const base=this.gnd(o.x,o.y)+(o.z||0);lo=base+(o.z0||0);hi=base+o.h}
+   // The top of the box is what is DRAWN, not the height the world gives the thing - see hidden()
+   // below for the measurement. A roof shades the headlight pool exactly as a wall does, and a
+   // house draws 3.26 m higher than it declares.
+   else{const base=this.gnd(o.x,o.y)+(o.z||0);lo=base+(o.z0||0);hi=base+drawnTop(o)}
    cut.uBlockXZ.value[i].set(o.x-o.w/2,o.x+o.w/2,-(o.y+o.l/2),-(o.y-o.l/2))
    cut.uBlockY.value[i].set(lo,hi)
   }
@@ -1887,8 +1906,29 @@ void main(){
    if(o.gone||o.inner||!(o.h>1.6)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
    let lo,hi
    if(o.type==='span'){lo=Math.min(o.a0,o.a1)-.6;hi=Math.max(o.a0,o.a1)+.05}
-   else{const base=this.gnd(o.x,o.y)+(o.z||0);lo=base+(o.z0||0);hi=base+o.h}
-   const bx=boxes[n]||(boxes[n]=new Float64Array(6));bx[0]=o.x-o.w/2;bx[1]=o.x+o.w/2;bx[2]=o.y-o.l/2;bx[3]=o.y+o.l/2;bx[4]=lo;bx[5]=hi;n++
+   // THE TOP OF THE BOX IS WHAT IS DRAWN, not what the world says. Robert: "going behind a
+   // building makes the walls of the building transparent but not the roof". `o.h` is the height
+   // the WORLD gives a thing - collision, streaming, placement - and it is not what gets drawn: a
+   // house declares 6.8 m and draws 10.06. Measured over a 16 x 16 sweep of seed 413, THIRTY-TWO
+   // OF SEVENTY placed types are drawn more than the shader's 0.4 m of padding above their box,
+   // worst of all the ones you drive under - beacon +7.35 m, skyscraper +5.80, office +5.26,
+   // house +3.26. So the walls faded and the roof, the part actually over your head, never did.
+   //
+   // drawnTop() asks the MODEL, and caches the overhang by shape (models.js), so a roof that is
+   // raised tomorrow is measured rather than listed somewhere that can go stale.
+   // tools/roofcut.mjs reads for this call: without it the measurement happens and changes nothing.
+   else{const base=this.gnd(o.x,o.y)+(o.z||0);lo=base+(o.z0||0);hi=base+drawnTop(o)}
+   // AND ITS FOOTPRINT IS WHAT IS DRAWN TOO. Robert: "there are still situation in the chase
+   // camera mode where the car can be hidden behind a tree."
+   //
+   // A TREE'S BOX IS ITS TRUNK. A 13 m pine claims 0.65 x 0.65 m - the pole - and its canopy, the
+   // thing actually standing between you and the camera, is several metres across and modelled
+   // rather than boxed. So the ray below missed the canopy entirely and a tree was never found as
+   // an occluder at all; even when one was, IN_OCC would have dithered a 0.65 m column out of it.
+   // drawnSpread measures the drawing (models.js), which is the same answer for a palm, a redwood
+   // and a willow without three numbers to keep right.
+   const [shw,shl]=drawnSpread(o)
+   const bx=boxes[n]||(boxes[n]=new Float64Array(6));bx[0]=o.x-shw;bx[1]=o.x+shw;bx[2]=o.y-shl;bx[3]=o.y+shl;bx[4]=lo;bx[5]=hi;n++
   }
   const slab=(p,d,a,c,r)=>{if(Math.abs(d)<1e-6){if(p<a||p>c)r[0]=1e9;return}let u=(a-p)/d,v=(c-p)/d;if(u>v){const q=u;u=v;v=q}if(u>r[0])r[0]=u;if(v<r[1])r[1]=v}
   const r=this.ray||(this.ray=[0,0])

@@ -2,6 +2,7 @@
 // Nothing here can move a car, set its yaw, change grip or roll a crash.
 import {clamp} from '../drive.js'
 import {gearbox} from './dynamics.js'
+import {roadLimit} from './physics.js'
 
 // Keep clutch timing without playing the player's shift sound or touching
 // their tachometer. A removed cruiser takes its transmission state with it.
@@ -37,6 +38,29 @@ export function captureDelta(cops,v,walker=false,bust=1){
  const hold=cops>0?Math.max(0,Math.min(1,(free-v)/(free-slow))):0
  if(hold<=0)return -(cops>0?SHAKE:CLEAR)
  return (.23+.12*Math.min(4,cops))*(walker?1.6:1)*bust*hold
+}
+
+// HOW FAST A CRUISER IS ALLOWED TO WANT TO GO.
+//
+// Robert: "we need to make the cops spawning harder, right now 1-4 stars is really easy. lets make
+// the cops speed faster".
+//
+// He is describing an arithmetic fact rather than a feeling. A chasing cruiser's goal speed was
+// `a.p.speed * a.nerve` - the car's STAT, times a timidity factor of .77 to .99. A patrol's stat is
+// 35 m/s, so it asked for 27 to 34.6. The player's car is not capped by that stat at all:
+// physics.js roadLimit brings everything on four wheels to at least 44 m/s, and an ordinary saloon
+// comes out at 49.8. The police were asking for two thirds of what you were doing, so on any
+// straight you simply left, and no amount of driving skill was involved.
+//
+// So a cruiser is held to the SAME number the player's car is - its roadLimit - scaled by how
+// serious the level is. One star is deliberately beatable in a quick car (.86 of it, about 42 m/s
+// against a saloon's 49.8); by four stars they match you and past that they have the edge, which is
+// what the last two stars are FOR. Nerve still varies a driver, but over a tenth of the range
+// rather than a quarter: a nervous officer drives differently, he does not drive a slower car.
+export const PURSUIT_PACE=[0,.86,.91,.96,1,1.045,1.09]
+export function chaseSpeed(a,level){
+ const k=PURSUIT_PACE[Math.max(0,Math.min(PURSUIT_PACE.length-1,level|0))]??1
+ return roadLimit(a.p)*k*(.93+.07*(a.nerve??.88))
 }
 
 export function sideways(a){

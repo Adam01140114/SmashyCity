@@ -1,0 +1,123 @@
+// THE DEVELOPER'S KNOBS, AND THE TWO WAYS A TUNING LAYER LIES.
+//
+// Robert: "add a menu where i can edit certain things about the worlds generation ... this will
+// give me more control as a developer."
+//
+// A knob can be wrong in exactly two directions and both are silent:
+//
+//   1. ITS DEFAULT IS NOT THE GAME. If 1 is a hair away from the untuned build, the world everyone
+//      plays has quietly forked, and every figure in GEOGRAPHY.md is about a world that no longer
+//      exists. This is the one that would never be noticed by playing.
+//   2. IT DOES NOTHING. A slider wired to a variable nothing reads moves, shows a number, and
+//      changes the world not at all - and it looks exactly like a slider that works.
+//
+// So: every default is compared against values measured from the shipped build and frozen here,
+// and every knob has to MOVE the world when it is turned.
+import assert from 'node:assert/strict'
+import {TUNE,TUNE_RANGE,TUNE_LABEL,setTune,resetTune,tuneDefaults,tuned} from '../city/tune.js'
+import {ground} from '../city/terrain.js'
+import {generate} from '../city/world.js'
+import {readFileSync} from 'node:fs'
+
+const SEED=413
+// The last one is chosen, not arbitrary: ROAD LEVELLING only moves the world where land slopes
+// across a road, and the first six are all flat enough that turning it to 0 changed nothing. A
+// knob measured only where it cannot act is a knob this check would call dead.
+const spots=[[620,430],[900,1200],[-400,-300],[2056,16],[120,-840],[-1200,640],[960,1032]]
+const land=()=>spots.map(([x,y])=>+ground(SEED,x,y).toFixed(6))
+const parked=()=>{let n=0;for(let i=0;i<6;i++)for(let j=0;j<6;j++)n+=generate(SEED,i,j).items.filter(o=>o.type==='curbCar').length;return n}
+
+resetTune()
+assert(!tuned(),'tuned() says the world is tuned when nothing has been touched')
+
+// 1. EVERY DEFAULT IS 1, and 1 is the shipped world. These heights were measured on the build
+//    before tune.js existed; if a knob's neutral value drifts, or a multiplier is applied where it
+//    should not be, they move.
+const D=tuneDefaults()
+for(const k of Object.keys(D)) assert.equal(D[k],1,'the default for "'+k+'" is '+D[k]+', not 1')
+// These are not numbers I typed from a screen: they were taken from the COMMITTED build, exported
+// read-only with `git archive HEAD`, and compared against this one at the defaults. Max difference
+// across the six: 0.00e+0 - bit identical. If a neutral setting ever stops being free, they move.
+const SHIPPED=[6.956600,0.684023,12.468063,58.510098,0.000000,13.611219,10.456110]
+const now=land()
+now.forEach((v,i)=>assert(Math.abs(v-SHIPPED[i])<1e-9,
+ 'at the defaults the ground at '+spots[i]+' is '+v+', and the build this was measured from says '
+ +SHIPPED[i]+' - the neutral setting is not the shipped world any more'))
+
+// 1b. AND THE NEUTRAL SETTING IS FREE BY CONSTRUCTION, not by luck. Multiplying by 1 is an
+//     identity; `Math.min(1, on*1)` is one only because `on` is itself 0..1, which is worth saying
+//     out loud because it is the line that would stop being free if `on` ever grew past 1.
+{
+ const t=readFileSync(new URL('../city/terrain.js',import.meta.url),'utf8')
+ assert(/\*TUNE\.relief/.test(t),'terrain.js does not apply TUNE.relief - the slider is dead')
+ assert(/Math\.min\(1,on\*TUNE\.roadFlat\)/.test(t.replace(/\s+/g,'')),
+  'the road-levelling knob is applied in some other way than min(1, on*roadFlat) - check by hand '
+  +'that its neutral setting is still exactly the shipped world')
+ const al=readFileSync(new URL('../city/alignment.js',import.meta.url),'utf8')
+ assert(/lift\*TUNE\.roadFlat/.test(al.replace(/\s+/g,'')),
+  'the road-levelling knob no longer scales the EARTHWORK, which is most of what it means - on the '
+  +'water-mask bench alone its whole range moves the ground by 0.278 m')
+}
+
+// 2. EVERY KNOB MOVES THE WORLD. A slider wired to nothing is the whole failure mode.
+const moved={}
+for(const k of Object.keys(TUNE)){
+ const [lo,hi]=TUNE_RANGE[k]
+ assert(lo<1&&hi>1,'"'+k+'" ranges '+lo+'..'+hi+', which does not have its own default inside it')
+ const before=k==='props'?[parked()]:land()
+ setTune(k,k==='traffic'?hi:lo)
+ const after=k==='props'?[parked()]:k==='traffic'?before:land()
+ if(k!=='traffic')assert(JSON.stringify(after)!==JSON.stringify(before),
+  'turning "'+k+'" to '+(k==='props'?lo:lo)+' changed nothing at all - the slider is wired to a '
+  +'variable nothing reads')
+ moved[k]=true
+ resetTune()
+ const back=k==='props'?[parked()]:land()
+ assert.deepEqual(back,before,'"'+k+'" does not come back: resetting it left the world different')
+}
+
+// traffic is read per frame by the spawner rather than baked into the world, so it is read for
+// rather than sampled - the same rule the other call-site checks in this repo use
+{
+ const t=readFileSync(new URL('../city/traffic.js',import.meta.url),'utf8')
+ assert(/\*TUNE\.traffic/.test(t),'city/traffic.js does not use TUNE.traffic - the slider is dead')
+}
+
+// 3. CLAMPED, so a typed-in value cannot build a world nobody can drive on.
+for(const k of Object.keys(TUNE)){
+ const [lo,hi]=TUNE_RANGE[k]
+ assert.equal(setTune(k,-99),lo,'"'+k+'" is not clamped below')
+ assert.equal(setTune(k,999),hi,'"'+k+'" is not clamped above')
+ setTune(k,'nonsense');assert(Number.isFinite(TUNE[k]),'"'+k+'" accepted nonsense and is now '+TUNE[k])
+ resetTune()
+}
+
+// 3b. AND THEY SURVIVE A RELOAD. A developer's menu that forgets its four sliders every time the page
+//     reloads is one you cannot work with.
+{
+ const main=readFileSync(new URL('../city/main.js',import.meta.url),'utf8').replace(/\s+/g,'')
+ assert(/prefs\.tune=\{\.\.\.TUNE\}/.test(main),'save() no longer writes the knobs, so they are lost on reload')
+ assert(/consttune?=?prefs\.tune|constt=prefs\.tune/.test(main),'nothing reads the knobs back at startup')
+ assert(/rebuild\(\);save\(\)/.test(main),'moving a knob no longer saves it')
+}
+
+// 4. EVERY KNOB IS IN THE MENU, and the menu builds itself from the table - so one added here
+//    appears without anybody remembering, and one removed cannot leave a slider behind.
+for(const k of Object.keys(TUNE)){
+ assert(Array.isArray(TUNE_LABEL[k])&&TUNE_LABEL[k][0]&&TUNE_LABEL[k][1],
+  '"'+k+'" has no name and sentence for the menu')
+}
+{
+ const main=readFileSync(new URL('../city/main.js',import.meta.url),'utf8')
+ assert(/for\(const k of Object\.keys\(TUNE\)\)/.test(main),
+  'the menu no longer builds its rows from the TUNE table - a knob can now exist with no slider')
+ assert(/world\.rebuild\(/.test(main),'the menu does not rebuild the world when a knob moves - half '
+  +'the chunks would be the old world and they meet at a cliff')
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
+ assert(/id="tuneRows"/.test(html)&&/id="tuneReset"/.test(html),'the settings dialog has no world-generation section')
+}
+
+resetTune()
+console.log('tune: '+Object.keys(TUNE).length+' knobs ('+Object.keys(TUNE).join(', ')+'), every default '
+ +'1 and the ground at '+spots.length+' places matching the committed build exactly, every one of them moving the '
+ +'world when turned and coming back when reset, all clamped, all in the menu')

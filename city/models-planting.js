@@ -108,6 +108,40 @@ export function plantingModel(m,o){
   // wobble. Nothing below reaches past w*.5 from the middle, which is what keeps a bed of this size
   // inside the 1.1 m kerbed strip a divided road gives it (city/roads.js MEDIAN).
   const jx=wob(n,6,.06)*w,jy=wob(n,10,.06)*l,lean=wob(n,14,.06)*w
+  // FLATTENED, once something has driven over it. Robert: "when i hit a bush that bush should turn
+  // into a squshied pile of sticks/leaves, right now the bush just stays."
+  //
+  // The leaf burst that fires on impact is thrown by happenings.js and lives 2.4 seconds; what was
+  // missing is that the bush it came off was untouched a moment later, so ploughing a whole divider
+  // left it exactly as it was found. This is the other half: the same greens, the same bloom and
+  // the same twig brown as the standing bush, laid out WIDE AND LOW instead of tall - a fifth of
+  // the height, spread past where it stood, with the twigs lying ACROSS the pile rather than
+  // standing up through it. Fourteen boxes against the standing bush's seventeen, so a crushed
+  // divider is not a more expensive divider.
+  //
+  // A chunk mesh cannot animate - but it IS rebuilt when an item's state changes, and third.js
+  // ver() has counted `gone` and `wreck` since long before this; that is how a smashed fence works.
+  // The squash flag joins them, so a crushed bush is re-drawn flat ONCE and then costs nothing,
+  // rather than being drawn every frame the way the flying leaves are.
+  if(o.squash){
+   const flat=Math.max(.16,h*.19)
+   B(0,0,-.1,w*.56,l*.56,.2,SOIL)                                  // the mound, scuffed wider
+   B(jx*.3,jy*.3,0,w*.78,l*.72,flat*.5,g[0])                       // the crushed heart, spread out
+   B(-w*.3+jx,-l*.22+jy,0,w*.56,l*.5,flat*.8,g[1])                 // the clumps, pressed outward
+   B(w*.32-jx,l*.26+jy,0,w*.52,l*.48,flat*.7,g[2])
+   B(-w*.26+lean,l*.3-jy,0,w*.5,l*.46,flat*.62,g[0])
+   B(w*.28+lean,-l*.3+jy,0,w*.48,l*.44,flat*.74,g[3])
+   B(jx,jy,flat*.7,w*.42,l*.4,flat*.5,g[1])                        // what is left of the crown
+   // the sticks, lying across the pile now rather than standing up through it
+   B(-w*.1+jx,l*.16,flat*.5,w*.9,.09,.09,TWIG)
+   B(w*.2,-l*.1+jy,flat*.34,.1,l*.86,.1,TWIG)
+   B(-w*.24+lean,-l*.2,flat*.66,w*.5,.08,.08,TWIG)
+   B(w*.1-jx,-l*.28+jy,flat*.3,w*.2,l*.18,flat*.4,'#b3923f')       // the dry patch, torn open
+   for(let k=0;k<2;k++)                                            // a couple of blooms shaken loose
+    B(((n>>>(16+k*2))%7-3)*w*.14,((n>>>(22+k))%5-2)*l*.14,flat*.8,.14,.14,.1,bloom)
+   B(-w*.34,l*.3,flat*.4,.12,.12,.09,'#c8402f')                    // the berry, knocked off to one side
+   return true
+  }
   B(0,0,-.1,w*.5,l*.5,.2,SOIL)                                     // the earth mound it grows out of
   // the dark heart of the bush: a tall narrow mass the clumps grow out of, which is what gives the
   // silhouette its height. Dark, because almost none of it is ever lit - it is inside the foliage.

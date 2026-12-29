@@ -1,0 +1,96 @@
+// YOU CANNOT DRIVE THROUGH AN AMBULANCE.
+//
+// Robert: "my car can still go right through certain objects like an ambulance for example, that
+// cannot happen."
+//
+// He was right, and the cause was not a collision bug - there was no collision at all. The
+// ambulance is drawn by rhythm.js emergencyArt straight out of `g.response`. It is not a car in
+// g.cars and it is not an item in the world, so NO code path in the game had anything to resolve
+// against: it was scenery that happened to be car-shaped, exactly as solid as a painted line.
+//
+// So the test is not "does the push-out work". It is "is there anything there at all", asked of
+// the world the way the game asks it - world.near(), the same call city/physics.js and every
+// walker use - and asked again once the scene is over, because a solid left behind is an invisible
+// wall in the middle of a street.
+import assert from 'node:assert/strict'
+import {ambulance,ambulanceSolid,AMBULANCE_BOX,respond} from '../city/rhythm.js'
+
+// a stub world that records what is placed, and answers near() out of it - the same shape of
+// harness tools/bushburst.mjs uses, for the same reason: drive the real entry point
+function stubWorld(){
+ const items=new Set()
+ return {
+  items,
+  place(o,remove=false){remove?items.delete(o):items.add(o)},
+  near(x,y,r){return [...items].filter(o=>Math.abs(o.x-x)<r+o.w&&Math.abs(o.y-y)<r+o.l)},
+  base:o=>0, surface:()=>'road', at:()=>({items:[]})
+ }
+}
+const game=(resp,t)=>({t,seed:413,response:resp,world:stubWorld(),cars:[],players:[],emit(){},spray(){}})
+
+// a scene on an east-west street: dx=1, dy=0, long enough to run its full course
+const SPAN=48, R={x:400,y:200,dx:1,dy:0,time:0,span:SPAN}
+const dur=SPAN/12
+
+// 1. WHILE IT IS PARKED THERE IS SOMETHING THERE. Walk the whole scene and find the parked window.
+let parkedFrames=0, solidFrames=0, box=null, placedAt=null
+const g=game(R,0)
+for(let t=0;t<dur+40;t+=.25){
+ g.t=t
+ const r=ambulance(g)
+ const o=ambulanceSolid(g)
+ if(r&&r.parked){
+  parkedFrames++
+  if(o)solidFrames++
+  if(o){box=o;placedAt={x:r.x,y:r.y}}
+  // and the world agrees: asking it the way the game does finds a blocker right there
+  const found=g.world.near(r.x,r.y,2).filter(q=>q.block)
+  assert(found.length>0,'the ambulance is parked at '+r.x.toFixed(0)+','+r.y.toFixed(0)+
+   ' and world.near() finds nothing solid there - you drive straight through it')
+ }
+}
+assert(parkedFrames>20,'the scene never parked ('+parkedFrames+' frames) - the fixture is wrong, not the game')
+assert.equal(solidFrames,parkedFrames,'the ambulance was parked for '+parkedFrames+' samples and solid for '+solidFrames)
+
+// 2. IT IS AMBULANCE-SHAPED, not a point and not a building. Across the street it is its width;
+//    along it, its length - and the art draws a 5.4 m body, so a 2 m box would let you clip the nose.
+assert(box,'nothing was ever placed')
+assert(box.block===true,'the ambulance item does not block')
+assert(Math.abs(box.w-AMBULANCE_BOX.l)<.01&&Math.abs(box.l-AMBULANCE_BOX.w)<.01,
+ 'an ambulance lying east-west measures '+box.w.toFixed(2)+' x '+box.l.toFixed(2)+
+ ' - it should be '+AMBULANCE_BOX.l+' along the street by '+AMBULANCE_BOX.w+' across')
+assert(box.h>1.9,'the ambulance box is '+box.h+' m tall; the art draws a light bar at 2.4')
+
+// 3. AND IT IS TAKEN AWAY. A solid left behind is worse than no solid: an invisible wall in a
+//    street, with nothing drawn where it is.
+g.t=0; ambulanceSolid(g)                      // (place one again)
+g.t=dur+60                                    // past the end of the scene
+ambulanceSolid(g)
+assert.equal([...g.world.items].filter(o=>o.block).length,0,
+ 'the ambulance scene is over and its solid is still in the world - an invisible wall in the street')
+
+// 4. IT DOES NOT BLOCK WHILE IT IS MOVING. It arrives and it leaves; a wall that slides down the
+//    road would shunt anyone beside it.
+{
+ const g2=game(R,0)
+ let movingWithSolid=0
+ for(let t=0;t<dur+40;t+=.25){
+  g2.t=t
+  const r=ambulance(g2), o=ambulanceSolid(g2)
+  if(r&&!r.parked&&o)movingWithSolid++
+ }
+ assert.equal(movingWithSolid,0,'the ambulance is solid for '+movingWithSolid+' samples while it is still moving')
+}
+
+// 5. AND THE GAME CALLS IT. All of the above is a function nobody runs unless the step does.
+{
+ const {readFileSync}=await import('node:fs')
+ const src=readFileSync(new URL('../city/game.js',import.meta.url),'utf8')
+ // a LIVE call, not a commented-out one: /ambulanceSolid\(this\)/ matches "//ambulanceSolid(this)"
+ // just as happily, and a check that passes on commented-out code is not checking anything
+ const live=src.split('\n').some(L=>/ambulanceSolid\(this\)/.test(L)&&!/^\s*\/\//.test(L))
+ assert(live,'city/game.js never calls ambulanceSolid - the ambulance is scenery again')
+}
+
+console.log('ambulance: solid for all '+parkedFrames+' parked samples ('+box.w.toFixed(2)+' x '+box.l.toFixed(2)
+ +' x '+box.h+' m), never while moving, and gone from the world when the scene ends')

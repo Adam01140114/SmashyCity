@@ -109,6 +109,12 @@
     <div class="setting"><label for="quiet">Quiet free roam (only speed, map, route)</label><input id="quiet" type="checkbox"></div>
     <div class="setting"><label for="keepWorld">Keep this world (New world still makes one)</label><input id="keepWorld" type="checkbox"></div>
     <div class="setting"><label for="seed">Map seed</label><input id="seed" type="number" min="1" max="9999999"></div>
+    <details id="worldTune"><summary>World generation (developer)</summary>
+     <p class="hint">Time of day and Weather are above - these change how the world is BUILT. Each one
+      is 1 for the world as shipped; moving any of them rebuilds the map around you.</p>
+     <div id="tuneRows"></div>
+     <button type="button" id="tuneReset">Put them all back to 1</button>
+    </details>
     <div class="keys">
       <span><kbd>W</kbd>Accelerate</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span>
       <span><kbd>S</kbd>Brake / reverse</span><span><kbd>T</kbd>Auto gas</span>

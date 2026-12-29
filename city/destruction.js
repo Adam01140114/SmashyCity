@@ -148,6 +148,10 @@ const LEAF_FADE=.42               // the last of its life, spent shrinking to no
 // How long before the same bush can be burst again. Short enough that a second pass down the divider
 // is a second burst, long enough that one car's nose and tail are one event rather than two.
 export const LEAF_AGAIN=.55
+// What is left on a bush that has already been flattened: a bit over a third of a burst. Not zero -
+// a divider you have been down once is still worth going down again - and visibly less, because the
+// first pass took most of it.
+export const LEAF_AGAIN_SCALE=.42
 // the drag on a piece, by what it is: a leaf stops in a metre, a branch carries, a clump of bush flies
 const DRAG={leaf:2.9,twig:1.9,clump:1.2,bloom:3.2}
 // Everything about the SHAPE of a burst is hashed off the bush's own position, so one bush always
@@ -171,7 +175,11 @@ export function leafBurst(g,o,vx,vy,speed){
  // volume - never below ten, which is the fewest that still reads as bursting rather than as losing
  // a few leaves.
  const scale=Math.min(1,(w*l*h)/1.573)
- const count=Math.max(10,Math.round(LEAF_PIECES*(.35+.65*scale)))
+ // AND A BUSH THAT IS ALREADY A PILE HAS LESS LEFT TO THROW. Hitting one again still does
+ // something - the divider stays worth driving down, which is the whole reason the burst is
+ // repeatable - but the second pass is visibly the smaller one, because the first took the bush.
+ const again=o.squash?LEAF_AGAIN_SCALE:1
+ const count=Math.max(10,Math.round(LEAF_PIECES*(.35+.65*scale)*again))
  const sz=.62+.38*scale                          // and the pieces themselves come down with it
  const pieces=[]
  for(let k=0;k<count;k++){

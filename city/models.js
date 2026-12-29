@@ -446,3 +446,126 @@ export function prop(m,o){
   for(let i of [-1,1])B(i*w*.34,0,0,.11,l+.04,h+.04,'#ffd487')
  }
 }
+
+// ====================================================================== HOW TALL IS IT, REALLY
+//
+// Robert: "going behind a building makes the walls of the building transparent but not the roof".
+//
+// He is describing an exact mismatch. The see-through cutaway (city/third.js hidden) fades every
+// fragment standing inside an occluder's box, and it takes that box from the item's own `h` - the
+// height the WORLD gives it, which is what collision, streaming and placement use. What is DRAWN
+// is a different number: a house declares 6.8 m and draws 10.06, so 3.26 m of roof sits above the
+// box and is never faded. The walls go, the roof stays, and the roof is the part over your head.
+//
+// Measured across a 16 x 16 sweep of seed 413 - 3,463 items - THIRTY-TWO OF SEVENTY TYPES are drawn
+// more than the cutaway's 0.4 m of padding above their box. The worst are the ones you drive under:
+//
+//   beacon +7.35   skyscraper +5.80   office +5.26   gantry +4.76   crane +4.70
+//   house +3.26    shop +3.23         diner +3.23    garage +2.97   barn +2.86
+//
+// So this asks the model itself. A recorder stands in for the renderer, the real prop() draws into
+// it, and the tallest thing it drew is the answer. A TABLE OF HEIGHTS would have been half the code
+// and would go stale the first time somebody raises a roof - this cannot, because it is measured
+// from the drawing every time a new shape appears.
+//
+// IT IS CACHED, because prop() is forty-odd box calls and hidden() runs every frame. The key is the
+// type and the size, rounded: a model's roof may scale with the box it is given (a tall office has
+// a taller parapet), and rounding keeps the cache to a few hundred entries for a whole session
+// rather than one per item.
+class Tallest extends Model{
+ constructor(){super(null,.666);this.top=-1e9;this.hw=0;this.hl=0}
+ wide(x,y,w,l){if(Math.abs(x)+w/2>this.hw)this.hw=Math.abs(x)+w/2;if(Math.abs(y)+l/2>this.hl)this.hl=Math.abs(y)+l/2}
+ box(x,y,z,w,l,h,color){if(!color||w<=0||l<=0)return;if(z+Math.max(h,0)>this.top)this.top=z+Math.max(h,0);this.wide(x,y,w,l)}
+ poly(color,...p){for(let i=0;i+2<p.length;i+=3){if(p[i+2]>this.top)this.top=p[i+2];this.wide(p[i],p[i+1],0,0)}}
+ line(c,w,x,y,z,a,b,d){if(z>this.top)this.top=z;if(d>this.top)this.top=d;this.wide(x,y,w,w);this.wide(a,b,w,w)}
+ text(){}
+}
+// WHAT IS CACHED IS THE OVERHANG, not the height. Caching the absolute top keyed on a ROUNDED size
+// left eight types still short - a house that draws to 10.06 m being given the 9.58 m box measured
+// off a slightly smaller house. The roof is the same roof; what varies between two houses is the
+// wall under it. So the cache holds `top - h` for the shape, and the answer is THIS item's own
+// exact h plus that, which takes the rounding out of the term that dominates.
+//
+// The per-TYPE figure is a running MAXIMUM, and that is the safe direction. A box a little too
+// tall fades some empty air above a roof - and IN_OCC tests the footprint too, so that air is over
+// this item and nothing else. A box too SHORT is the bug being fixed.
+const tallCache=new Map()     // shape -> {over, outW, outL} measured for it
+const typeOver=new Map()      // type  -> the largest overhang any of its shapes has shown
+const typeOut=new Map()       // type  -> the largest sideways reach past the claimed box, per axis
+
+// AND THE SAME QUESTION SIDEWAYS. Robert: "there are still situation in the chase camera mode
+// where the car can be hidden behind a tree."
+//
+// A TREE'S BOX IS ITS TRUNK. A 13 m pine claims 0.65 x 0.65 m - the pole - while the canopy that
+// actually stands between you and the camera is several metres across and modelled, not boxed. So
+// the cutaway never even FOUND a tree as an occluder, and the light blockers only found one
+// because third.js widened them with a guess: max(w, min(6, h*0.38)). A guess is a constant that
+// has to be right for a palm, a redwood and a willow at once, and it is capped at 6 m, which the
+// biggest canopies are not.
+//
+// drawnBox measures it instead, out of the same drawing the player is looking at.
+
+// `drawnTop(o)` is the item's drawn height above its own base, in metres, never less than o.h.
+// A model that throws - one that wants a real canvas, say - gets its declared height back rather
+// than a guess, and tools/roofcut.mjs is what insists no PLACED type does that.
+// WHAT IS CACHED IS THE EXCESS, in every axis, for the same reason the height does it: the cache
+// key rounds the item's size, so holding the ABSOLUTE reach gives a slightly bigger item the
+// measurement taken off a slightly smaller one - which left twelve types still short, a signal by
+// 5.64 m. What varies between two signals is the box they claim; the arm hanging off it is the
+// same arm. So the answer is THIS item's own box plus the excess measured for the shape.
+//
+// Per AXIS, not one number for both. A signal reaches 12 m across its gantry and nothing along it;
+// one figure applied to both would blank out glows the length of a junction, and over-blocking a
+// light is as wrong as under-blocking one.
+function measured(o){
+ const h=o.h||0
+ const hw=(o.w||0)/2,hl=(o.l||0)/2
+ // THE KEY ROUNDS TO A QUARTER OF A METRE, not to a whole one. A whole metre was enough while
+ // this only answered about HEIGHT, where the roof is the same roof on two houses of slightly
+ // different wall height. Sideways it is not: a signal's gantry arm LENGTHENS with the box it is
+ // given, so the excess measured on a small one does not describe a big one, and seven types were
+ // still short - a signal by 5.64 m. At a quarter metre each distinct shape measures itself.
+ // AND WHICH WAY IT FACES. Two signals with identical w, l and h draw their gantry arm along
+ // DIFFERENT axes - one reaches 6.10 m in x and 0.46 in y, the next the other way round - because
+ // the model reads `dir`. Keyed on size alone the first one measured stands in for both, and the
+ // second is 5.64 m wider than the footprint it is given. Everything the model branches on has to
+ // be in the key: the orientation fields are listed rather than guessed, and anything that grows
+ // a new one fails tools/roofcut.mjs rather than going quietly wrong.
+ const q=v=>Math.round((v||0)*4)/4
+ const key=o.type+'|'+q(h)+'|'+q(o.w)+'|'+q(o.l)+'|'+(o.style??'')+'|'+(o.floors??'')
+  +'|'+(o.dir??'')+'|'+(o.side??'')+'|'+(o.flip??'')+'|'+(o.kind??'')+'|'+(o.variant??'')
+ let m=tallCache.get(key)
+ if(!m){
+  m={over:0,outW:0,outL:0}
+  const r=new Tallest()
+  try{prop(r,o);if(r.top>-1e8){m.over=Math.max(0,r.top-h);m.outW=Math.max(0,r.hw-hw);m.outL=Math.max(0,r.hl-hl)}}catch(e){}
+  tallCache.set(key,m)
+  if(m.over>(typeOver.get(o.type)||0))typeOver.set(o.type,m.over)
+  const t=typeOut.get(o.type)||[0,0]
+  typeOut.set(o.type,[Math.max(t[0],m.outW),Math.max(t[1],m.outL)])
+ }
+ return m
+}
+export function drawnTop(o){
+ if(!o.type)return o.h||0
+ return (o.h||0)+Math.max(measured(o).over,typeOver.get(o.type)||0)
+}
+// How far the drawing reaches from the item's own centre, in metres - never less than the box it
+// claims. A pine's trunk is 0.65 m and its canopy is several metres; this is the several metres.
+// AND A MARGIN FOR WHAT THE CACHE CANNOT HOLD. Some models read the item's POSITION - a hash for
+// a wind-blown lean, the neighbour a power line runs to - and position cannot go in a bounded
+// cache without making it one entry per item. Measured across a 16 x 16 sweep of seed 413, that
+// residual is at most 0.64 m (linepole), and the six types that show it at all sit between 0.24
+// and 0.64. This is a little over TWICE that, and it is a measurement rather than a fudge because
+// tools/roofcut.mjs measures the residual for itself and fails if it ever passes HALF of this -
+// so the margin is a bound being enforced, not a number quietly absorbing whatever turns up.
+export const SPREAD_MARGIN=1.5
+export function drawnSpread(o){
+ const hw=(o.w||0)/2,hl=(o.l||0)/2
+ if(!o.type)return [hw,hl]
+ const m=measured(o),t=typeOut.get(o.type)||[0,0]
+ return [hw+Math.max(m.outW,t[0])+SPREAD_MARGIN,hl+Math.max(m.outL,t[1])+SPREAD_MARGIN]
+}
+// for the checks: how many shapes have been measured, and a way to start again
+export const drawnTopStats=()=>({cached:tallCache.size,types:typeOver.size,spread:typeOut.size})
+export const forgetDrawnTops=()=>{tallCache.clear();typeOver.clear();typeOut.clear()}

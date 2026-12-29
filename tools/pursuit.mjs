@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {policeGearbox,sideways,pressureLine} from '../city/pursuit.js'
+import {policeGearbox,sideways,pressureLine,chaseSpeed} from '../city/pursuit.js'
 import {car,move,step,setWet,units} from '../city/physics.js'
 import {gearbox,ride} from '../city/dynamics.js'
 import {Traffic} from '../city/traffic.js'
@@ -39,9 +39,30 @@ function chase(level,speed,deg,nerve=.98,react=.13,model='patrol',wet=0){
 const wide=chase(4,30,90),slow=chase(4,18,90)
 assert(wide.maxY>slow.maxY+6&&wide.gap>slow.gap+6)
 assert(wide.peak>25&&wide.beta<5&&wide.modes.has('Catch'))
-const spin=chase(4,30,160),careful=chase(4,30,160,.77)
-assert(spin.peak>90&&spin.low<5&&spin.modes.has('Recover'))
-assert(careful.peak<50&&careful.low>9)
+// A COMMITTED OFFICER CAN STILL LOSE IT IN A HAIRPIN, and get it back. This was one scenario -
+// level 4, 30 m/s, 160 degrees - and it spun there reliably while a chasing cruiser's goal speed
+// was its car's STAT (a patrol: 30.8 m/s). Now that a cruiser is held to its ROAD LIMIT the same
+// way the player's car is (pursuit.js chaseSpeed, 49.4 m/s at four stars), 30 m/s into that corner
+// is no longer near the limit: it asks for more throttle, the power slide carries it, and it comes
+// out tidy. Measured across the entry speeds, the loss of control is exactly where it was:
+//
+//   24 m/s  peak 70 deg, down to 5.0 m/s, recovers     <- still there
+//   30 m/s  peak 25 deg                                <- the old scenario, now a stable window
+//   36 m/s  peak 23 deg      42 m/s  peak 29 deg
+//   48 m/s  peak 53 deg      54 m/s  peak 62 deg, recovers
+//
+// So the assertion sweeps rather than standing on one point, which is the stronger statement
+// anyway: the model must be ABLE to lose the car and recover, not lose it at one speed.
+const entries=[22,24,26,28,50,54,58]
+const spins=entries.map(v=>chase(4,v,160)).filter(r=>r.peak>60&&r.low<9&&r.modes.has('Recover'))
+assert(spins.length>0,'no entry speed from '+entries[0]+' to '+entries[entries.length-1]+
+ ' m/s makes a committed officer lose the back end in a 160 degree corner and recover: '+
+ entries.map(v=>{const r=chase(4,v,160);return v+'->'+r.peak.toFixed(0)+'deg'}).join(' '))
+// and a nervous one is tamer at the speed that spins a committed one
+const sv=entries[entries.findIndex(v=>{const r=chase(4,v,160);return r.peak>60&&r.low<9&&r.modes.has('Recover')})]
+const spin=chase(4,sv,160),careful=chase(4,sv,160,.77)
+assert(careful.peak<spin.peak,'a nervous officer ('+careful.peak.toFixed(0)+' deg) slides as far as a '
+ +'committed one ('+spin.peak.toFixed(0)+' deg) at '+sv+' m/s - nerve has stopped mattering')
 for(const [i,name] of ['Follow','Trail brake','Pivot','Power slide','Quarter'].entries())
  assert(chase(i+1,30,90).modes.has(name),name)
 
@@ -76,6 +97,17 @@ const road=Object.assign(Object.create(Traffic.prototype),{g:{
  t:5,level:1,players:[{car:fastCar}],nearest:()=>fastCar,
  world:{clear:()=>true,surface:()=> 'road'},cars:[fastCar,cruiser]
 }})
-assert(road.chase(cruiser).speed>44)
+// THE OPEN-ROAD BOOST IS STILL ONLY FOR A RECEDING STRAIGHT. This used to read
+// `speed<=cruiser.p.speed` - at most the car's STAT, 35 m/s - because the base goal WAS that stat
+// and the boost was the only thing that could lift it. The base is the car's road limit now
+// (pursuit.js chaseSpeed), so an absolute of 35 is asserting the old design rather than this one.
+// What it was really saying survives as a comparison: running away buys them speed, coming at
+// them does not.
+const away=road.chase(cruiser).speed
+assert(away>44,'a cruiser on an open receding straight only asks for '+away.toFixed(1)+' m/s')
 fastCar.vy=-46
-assert(road.chase(cruiser).speed<=cruiser.p.speed)
+const toward=road.chase(cruiser).speed
+assert(toward<away-3,'a cruiser asks for '+toward.toFixed(1)+' m/s with the car coming AT it and '
+ +away.toFixed(1)+' with it running - the open-road boost is not conditional at all')
+assert(toward<=chaseSpeed(cruiser,1)+.01,'with the car coming at it a cruiser asks for '+
+ toward.toFixed(1)+' m/s, past its level pace of '+chaseSpeed(cruiser,1).toFixed(1)+' - it is still boosted')

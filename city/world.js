@@ -1,6 +1,7 @@
 import * as heights from './hills.js'
 import {alpineIn} from './alpine.js'
 import {vergeIn} from './verge.js'
+import {parapetIn} from './parapet.js'
 import {railIn} from './rail.js'
 import {canalIn} from './canal.js'
 import {tulipsIn} from './tulips.js'
@@ -739,6 +740,9 @@ const stuntItem=(b,type,x,y,style=0)=>{
 // (stoopsIn LAST: every enterable building gets the steps, landing or ramp the ground in front of its
 //  door demands - city/inside.js. After clearUnder, because a doorstep is not a bridge and nothing
 //  standing in a front garden should be cleared away under one.)
+// ...and a rail wherever a road stands above the land beside it (parapet.js). It goes on LAST, after
+// every feature that edges its own geometry - canyon.js, coast.js, breakwater.js - so it fills the
+// gaps they leave rather than doubling what they already put down.
 export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y)))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
@@ -1154,6 +1158,17 @@ export class World{
  // the chunks round one point, or round each of several (co-op: every player's surroundings)
  // R: how many chunks out from each of them to keep loaded - 3 (7 x 7) driving about; more when the view takes in
  // more (zoomed right out, high up in a plane: game.js viewReach)
+ // THROW EVERYTHING AWAY AND BUILD IT AGAIN. The world-generation knobs (city/tune.js) change what
+ // the ground IS, so the chunks already built are of a different world - and a chunk of the old one
+ // beside a chunk of the new one meets at a cliff. This is also why it is a method here rather than
+ // three lines in the menu: stream() MEMOISES its last call (`this.key`), so clearing the chunks
+ // without clearing that leaves it certain there is nothing to do, and the world stays empty - a
+ // player standing on nothing. Measured exactly that way: chunks 0 after the slider moved.
+ rebuild(x,y,R=3){
+  for(const b of this.chunks.values())for(const o of b.items)if(!o.gone)this.place(o,true)
+  this.chunks.clear();this.grid.clear();this.key=null
+  this.stream(x,y,R)
+ }
  stream(x,y,R=3){
   if(Array.isArray(x)){R=y??3}     // (stream([bodies], R) or stream(x, y, R))
   const pts=Array.isArray(x)?x:[{x,y}],cells=pts.map(p=>[floor(p.x/B),floor(p.y/B)]),key=cells.join(';')+'|'+R
@@ -1166,8 +1181,34 @@ export class World{
   }
   for(const [i,j] of cells)for(let u=i-R;u<=i+R;u++)for(let v=j-R;v<=j+R;v++){
    if(this.chunks.has(u+','+v))continue
-   let b=generate(this.seed,u,v);this.generated++;this.chunks.set(b.id,b)
+   let b=generate(this.seed,u,v);this.generated++
+   this.chunks.set(b.id,b)
    for(let o of b.items){Object.assign(o,this.scars.get(o.id)||this.changes.get(o.id));if(o.siteDamage)this.sites.set(o.id,o.siteDamage);if(!o.gone)this.place(o)}
+  }
+  this.parapets()
+ }
+ // A RAIL WHEREVER A ROAD STANDS ABOVE THE LAND BESIDE IT (parapet.js).
+ //
+ // AFTER the streaming loop, and that is the whole of why this is a method rather than two lines
+ // inside it. The rail has to ask what is actually ROAD, and only surface() knows - the grid lines
+ // are not an answer, because an overlay road, an avenue or the coast road is a carriageway nowhere
+ // near a chunk edge (a rail judged clear at 827,345 turned out to be standing in one). But
+ // surface() asked while a chunk is still being built reaches into NEIGHBOURS THAT DO NOT EXIST
+ // YET and gives a different answer once they arrive. So it runs when the batch is complete and
+ // every neighbour is there.
+ //
+ // Adding items later is safe and costs one mesh: third.js keeps a chunk's mesh until ver(b)
+ // changes, and ver() counts b.items.length - so a chunk that grows a rail is rebuilt with it.
+ parapets(){
+  for(const b of this.chunks.values()){
+   if(b.parapets!==undefined)continue
+   // all four neighbours present, or surface() is answering about ground nobody has built
+   if(!this.chunks.has((b.i+1)+','+b.j)||!this.chunks.has((b.i-1)+','+b.j)
+    ||!this.chunks.has(b.i+','+(b.j+1))||!this.chunks.has(b.i+','+(b.j-1)))continue
+   const before=b.items.length
+   parapetIn(this.seed,b,groundAt,(x,y)=>this.surface(x,y))
+   b.parapets=b.parapets||0
+   for(let k=before;k<b.items.length;k++)this.place(b.items[k])
   }
  }
  near(x,y,r){

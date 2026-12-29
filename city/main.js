@@ -1,4 +1,5 @@
 import {leagues,meetLegend,nearLegend,challenge} from './legends.js'
+import {TUNE,TUNE_LABEL,TUNE_RANGE,setTune,resetTune} from './tune.js'
 import {startChop,canSell,match,quote} from './chop.js'
 import {CONTACTS as PHONEBOOK,DISCOUNT,quote as callQuote,dial,phone as handset,ringLabel,answer,decline} from './phone.js'
 import {cry} from './reactions.js'
@@ -27,7 +28,7 @@ import {ridgeI} from './outdoors.js'
 import {tripHint} from './roadtrip.js'
 import {startTour,TOURS} from './tours.js'
 import {roadCard} from './records.js'
-import {City,POVS,walkHeading} from './scene.js'
+import {City,POVS,walkHeading,walkWorld} from './scene.js'
 import {buddy} from './buddy.js'
 import * as cloud from './cloud.js'
 import {Model} from './models.js'
@@ -61,6 +62,12 @@ const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport'
  crashSlow:true,stuntSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,radio:'neon',quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3,1,2],players:1,models:['sport','sedan','pickup','van'],zoom:[1,1,1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
+// THE WORLD-GENERATION KNOBS SURVIVE A RELOAD (city/tune.js). A developer's menu that forgets what it
+// was set to the moment the page reloads is a menu you cannot work with - you would set the same four
+// sliders again every time you tested anything. They ride in prefs like every other setting, and the
+// panel shows all four with their numbers, so a world left tuned says so plainly. Written before the
+// first chunk is built, which is the only time it is free: everything after would want a rebuild.
+try{const t=prefs.tune;if(t&&typeof t==='object')for(const k in t)setTune(k,t[k])}catch{}
 if(!garage.includes(prefs.model))prefs.model='sport'
 // the car shop: what each car costs in banked cash (the cash you pick up goes in the bank as you go); you start with the
 // Comet and the Cruiser - and keep whatever you were driving before there was a shop
@@ -78,7 +85,7 @@ prefs.players=Math.min(4,Math.max(1,Math.round(+prefs.players||1)))
 // each player's own zoom on the driving camera (the right stick in a vehicle, the mouse wheel; R3 puts it back)
 const ZOOM=[.45,1.8];if(!Array.isArray(prefs.zoom))prefs.zoom=[1,1];prefs.zoom=[0,1].map(k=>Math.min(ZOOM[1],Math.max(ZOOM[0],+prefs.zoom[k]||1)))
 if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)&&prefs.owned.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
-const save=()=>{const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{};cloud.write(progress())}
+const save=()=>{prefs.tune={...TUNE};const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{};cloud.write(progress())}
 // your progress, as the cloud keeps it (city/cloud.js): the bank, the cars, your bests and totals
 const progress=()=>({bank:prefs.bank,owned:prefs.owned,model:prefs.model,best:prefs.best,stats:prefs.stats,stamp:prefs.updated||0})
 // the cloud's copy against this device's: the newer one's bank, car and totals; every car either owns; the best bests
@@ -1024,6 +1031,45 @@ function setup(){
  menu.oncancel=e=>{e.preventDefault();dismiss()}
  crew.oncancel=e=>{e.preventDefault();if(picked&&!prefs.online){crew.close();volume()}}
  $('fresh').onclick=()=>newWorld(true)
+ // THE WORLD-GENERATION KNOBS (city/tune.js). Robert asked for "a menu where i can edit certain
+ // things about the worlds generation ... this will give me more control as a developer".
+ //
+ // The rows are BUILT FROM THE TABLE rather than written out here, so a knob added to tune.js
+ // appears without anybody remembering to add a slider - and the reverse, which matters more: a
+ // slider cannot outlive the thing it drives.
+ //
+ // Every change REBUILDS THE WORLD around you. Terrain is cached per chunk and so are a chunk's
+ // items, so turning the relief down without dropping them leaves the old ground's trees standing
+ // in mid air, and the halves meet at a chunk edge, which is a cliff. Dropping the chunks is
+ // cheaper than it sounds - this is the same path a `New world` takes.
+ {
+  const rows=$('tuneRows')
+  const rebuild=()=>{
+   if(!g?.world)return
+   const me=focus(mine())
+   // world.rebuild, not chunks.clear + stream: stream() memoises its last call, so clearing the
+   // chunks alone leaves it certain there is nothing to do and the world stays EMPTY - measured,
+   // chunks went to 0 and stayed there with the player standing on nothing.
+   g.world.rebuild(me.x,me.y,3)
+  }
+  const draw=()=>{
+   rows.innerHTML=''
+   for(const k of Object.keys(TUNE)){
+    const [name,why]=TUNE_LABEL[k],[lo,hi]=TUNE_RANGE[k]
+    const row=document.createElement('div');row.className='setting'
+    const lab=document.createElement('label');lab.setAttribute('for','tune_'+k)
+    lab.textContent=name;lab.title=why
+    const val=document.createElement('b');val.id='tuneVal_'+k;val.textContent=TUNE[k].toFixed(2)
+    const sl=document.createElement('input')
+    Object.assign(sl,{type:'range',id:'tune_'+k,min:lo,max:hi,step:.05,value:TUNE[k]})
+    sl.oninput=()=>{val.textContent=setTune(k,sl.value).toFixed(2)}
+    sl.onchange=()=>{rebuild();save();notice(name+' · '+TUNE[k].toFixed(2))}
+    row.append(lab,sl,val);rows.append(row)
+   }
+  }
+  draw()
+  $('tuneReset').onclick=()=>{resetTune();draw();rebuild();save();notice('World generation back to default')}
+ }
  $('copySeed').onclick=async()=>{
   try {await navigator.clipboard.writeText(String(g.seed));$('copySeed').textContent='Copied '+g.seed}
   catch { $('seed').select() }
@@ -1347,7 +1393,25 @@ function control(i,split,pi=i){
   }
   const sprint=sprintOn[pi]||any(K.sprint)||(i===0&&runKey&&keys.has('KeyW'))
   if(!running&&(raw>.12||hand)){init();launch()}
-  return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,lift:LK.pitch,face:true,mx:(Math.sin(a)*f+Math.cos(a)*r)/n*k,my:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
+  // IN A FLAT VIEW THE ROTATION WAS APPLIED TWICE. Robert: "if i just hold down the D or A button
+  // and nothing else, i somehow end up moving down rather than right/left" - and POVS[0], the view
+  // he was in, is the one called 'Chase'.
+  //
+  // With no mouse-look the keys POINT you, so LK.yaw is set from (f, r) by flatview.js walkHeading -
+  // and then this line rotates (f, r) by that same angle a second time. Straight ahead survives the
+  // double rotation by luck: f=1, r=0 gives (-V, U), which is screen-up and right. Sideways does
+  // not. f=0, r=1 gives (V, -U), and through the view's own projection (flatview.js toScreen) that
+  // is screen x = U*V - V*U = 0 and screen y = V*V + U*U = 1 - STRAIGHT DOWN THE SCREEN. Measured
+  // in the running game before this: D and A both 0.00 right / +1.00 down, W and S both straight up.
+  // The two axes had collapsed into one.
+  //
+  // screenDir is that rotation applied ONCE, and it is what the 2D view has always used for a stick
+  // (walker.js passes the phone's left thumbstick through it). The behind-the-shoulder views are
+  // left alone: they aim with the mouse, and measured there D is already 1.00 screen-right.
+  const flat=!lookCam()?walkWorld(f,r):null
+  return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,lift:LK.pitch,face:true,
+   mx:(flat?flat.x:Math.sin(a)*f+Math.cos(a)*r)/n*k,
+   my:(flat?flat.y:Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
  if(i===0){runKey=false;lastForward=-Infinity;jumpUntil=0}
  sprintOn[pi]=false

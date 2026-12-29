@@ -48,6 +48,45 @@ assert(behind===0,behind+' of '+n+' police bearings point behind the player - th
 assert(ahead===n,'only '+ahead+' of '+n+' police bearings are ahead of the beam')
 assert(maxSeen-minSeen>.5,'the cone is too narrow to vary: every reinforcement would arrive on the same line')
 
+// 3. AND THEY LAND FAR ENOUGH UP THE ROAD TO BE MET. Robert, after the cone was already aimed
+//    ahead: "right now all the cops seem to be chasing behind me, and i rarely ever get a cop
+//    coming right at me from the front."
+//
+//    The bearing was never the whole question. What decides whether you MEET a car is its LEAD -
+//    how far up your own road it lands, cos(bearing) x radius. At the wide end of the cone that is
+//    a twelfth of the radius: 11 m at 96. A car 11 m ahead of you at 40 m/s is a car you have gone
+//    past before it finishes turning, and a tail for the rest of its life.
+//
+//    So the cone tightens with speed and the radius grew. Measured here as seconds of lead, which
+//    is the thing that matters: three seconds is about what it takes one to get into your road and
+//    turn to face you.
+{
+ const RAD_MIN=118,RAD_MAX=192                 // traffic.js spawn(): kind?118+r()*74
+ const lead=(v,q)=>{
+  const out=[]
+  for(let k=0;k<20000;k++)out.push(Math.cos(copBearing(rng,v))*(RAD_MIN+rng()*(RAD_MAX-RAD_MIN)))
+  out.sort((a,b)=>a-b)
+  return out[Math.floor(out.length*q)]
+ }
+ // standing still, the cone is wide and it does not matter: you are not outrunning anything
+ const still=lead(0,.5)
+ assert(still>50,'a reinforcement lands only '+still.toFixed(0)+' m up the road even at a standstill')
+ // at speed it has to be a real lead, and the WORST tenth has to be a real lead too - the median
+ // can look healthy while a third of them still arrive beside you
+ for(const [v,med,p10] of [[20,70,40],[30,95,70],[40,100,80]]){
+  const m=lead(v,.5),t=lead(v,.1)
+  assert(m>med,'at '+v+' m/s the median reinforcement lands '+m.toFixed(0)+' m ahead, wanted over '+med)
+  assert(t>p10,'at '+v+' m/s the worst tenth land '+t.toFixed(0)+' m ahead, wanted over '+p10)
+  assert(m/v>2.2,'at '+v+' m/s that is only '+(m/v).toFixed(1)+' seconds of lead - not long enough to get in front of you')
+ }
+ // and the cone really does tighten: if it did not, none of the above would be speed-dependent
+ const wide=lead(0,.5),fast=lead(40,.5)
+ assert(fast>wide*1.25,'the cone does not tighten with speed - lead at 40 m/s ('+fast.toFixed(0)+
+  ' m) is no better than at a standstill ('+wide.toFixed(0)+' m)')
+}
+
 console.log('copcone: '+n+' bearings, all ahead of the beam, none in the blind cone straight ahead; '
  +'spread '+minSeen.toFixed(2)+' to '+maxSeen.toFixed(2)+' rad off the heading '
- +'('+(minSeen*57.3).toFixed(0)+' to '+(maxSeen*57.3).toFixed(0)+' degrees)')
+ +'('+(minSeen*57.3).toFixed(0)+' to '+(maxSeen*57.3).toFixed(0)+' degrees); lead at 40 m/s '
+ +(()=>{const o=[];for(let k=0;k<20000;k++)o.push(Math.cos(copBearing(rng,40))*(118+rng()*74));o.sort((a,b)=>a-b)
+   return o[10000].toFixed(0)+' m median, '+o[2000].toFixed(0)+' m worst tenth'})())

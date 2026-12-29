@@ -205,7 +205,22 @@ export function brushThrough(g,a){
   const dx=o.x-cx,dy=o.y-cy
   if(Math.abs(dx*s+dy*c)>half+o.l*.35||Math.abs(dx*c-dy*s)>wide+o.w*.35)continue
   o.brush=g.t
+  // AND IT STAYS DOWN. The burst is 2.4 seconds of leaves in the air; the bush they came off was
+  // untouched a moment later, which is what Robert saw - "right now the bush just stays". The flag
+  // is read by the shrub model (models-planting.js) and counted by third.js ver(), so the chunk
+  // re-draws it as a flattened pile exactly the way a smashed fence re-draws as wreckage.
+  //
+  // It is not undone: a divider you have ploughed stays ploughed. Hitting a pile again still
+  // throws what is left of it - destruction.js LEAF_AGAIN_SCALE, a bit over a third of a burst -
+  // because the repeatability is the point of something a player aims at, and tools/bushburst.mjs
+  // has held that since the burst was written. What changes on the second pass is that there is
+  // visibly less of it.
+  // AFTER the burst, not before it. leafBurst reads this flag to know there is less left to throw,
+  // so setting it first made the very FIRST hit the small one - 19 pieces where 46 is the design,
+  // which tools/bushburst.mjs caught immediately. The first pass takes the bush; the flag is what
+  // it leaves behind.
   leafBurst(g,o,a.vx,a.vy,v)
+  o.squash=1
  }
 }
 // The plants a vehicle drives through rather than into. Kept beside the test rather than asked of

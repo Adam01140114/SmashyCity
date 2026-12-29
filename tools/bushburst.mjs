@@ -19,12 +19,15 @@
 // for every car on the ground, and eventArt(), which is what streets.js calls for every chunk in
 // sight - so deleting either call site fails this check rather than passing it with the feature dead.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {generate} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {autos} from '../city/physics.js'
 import {sceneCollision,eventArt} from '../city/happenings.js'
 import {leafAt,LEAF_LIFE,LEAF_AGAIN,LEAF_PIECES,LEAF_BURSTS} from '../city/destruction.js'
 import {shrubPalette} from '../city/models-planting.js'
+import {LEAF_AGAIN_SCALE} from '../city/destruction.js'
+import {Model,prop} from '../city/models.js'
 
 const SEED=413
 
@@ -62,9 +65,10 @@ const driver=(x,y,ang,v)=>{
  return {id:1,who:'player',hp:100,z:0,a:ang,x,y,vx:Math.sin(ang)*v,vy:Math.cos(ang)*v,v,p,ext:p.l*.3,r:p.w*.5}
 }
 const game=()=>{
- // a bush remembers when it was last burst (o.brush), and these are the real shared items, so each
- // section starts by forgetting that - otherwise section 2 is testing section 1's cooldown
- for(const o of chunk.items)delete o.brush
+ // a bush remembers when it was last burst (o.brush) and whether it has been FLATTENED (o.squash),
+ // and these are the real shared items, so each section starts by forgetting both - otherwise
+ // section 2 is testing section 1's cooldown, and now its wreckage too
+ for(const o of chunk.items){delete o.brush;delete o.squash}
  const g={t:0,seed:SEED,world,cars:[],players:[],hour:13,mine:()=>true,emit(){},spray(){}}
  g.nearest=()=>g.cars[0]
  return g
@@ -214,4 +218,72 @@ const game=()=>{
  assert.equal(paint(chunk,50+LEAF_LIFE+.1).length,0,'the painter is still drawing a burst that is over')
  console.log('bushburst: eventArt drew '+drawn.length+' tumbling pieces for the chunk the bush stands in, '
   +'none for its neighbour, and none once the burst is over')
+}
+
+
+// --- 5. AND THE BUSH IS A FLATTENED PILE AFTERWARDS ---------------------------------------------
+//
+// Robert: "when i hit a bush that bush should turn into a squshied pile of sticks/leaves, right now
+// the bush just stays."
+//
+// The burst above is 2.4 seconds of leaves in the air. What it never did was change the bush they
+// came off, so ploughing a whole divider left it exactly as it was found. Three things have to hold
+// and none of them is visible in a screenshot one frame later:
+//   - the hit marks the bush
+//   - the MODEL draws something different for a marked bush, and draws it LOW
+//   - the chunk is re-drawn, or the flat version is never seen
+{
+ // what the model actually draws, standing and flattened
+ class Shape extends Model{
+  constructor(){super(null,.666);this.top=-1e9;this.wide=0;this.n=0}
+  box(x,y,z,w,l,h,c){if(!c||w<=0||l<=0)return;this.n++
+   this.top=Math.max(this.top,z+Math.max(h,0))
+   this.wide=Math.max(this.wide,Math.abs(x)+w/2,Math.abs(y)+l/2)}
+  poly(c,...p){this.n++;for(let i=2;i<p.length;i+=3)this.top=Math.max(this.top,p[i])}
+  line(c,w,x,y,z,a,b,d){this.n++;this.top=Math.max(this.top,z,d)}
+  text(){}
+ }
+ const g=game(),o=bed[5],a=driver(o.x,o.y,0,18)
+ g.cars.push(a);g.t=1
+
+ const up=new Shape();prop(up,o)
+ assert(up.n>8,'a standing bush draws only '+up.n+' boxes')
+
+ assert(!o.squash,'a bush is marked as flattened before anything has touched it')
+ sceneCollision(g,a)
+ assert(o.squash,'driving through a bush left no mark on it at all - it is still standing')
+
+ const down=new Shape();prop(down,o)
+ assert(down.n>6,'a flattened bush draws '+down.n+' boxes - it has been deleted, not squashed')
+ assert(down.n<=up.n,'the flattened bush costs MORE than the standing one ('+down.n+' against '+up.n+')')
+ // LOW. This is the whole look, and it is the one thing a box count cannot tell you.
+ assert(down.top<up.top*.45,'the flattened bush still stands '+down.top.toFixed(2)+' m, against '
+  +up.top.toFixed(2)+' standing - that is a shorter bush, not a squashed one')
+ // AND SPREAD. Something driven over goes outwards as well as down; a pile that is narrower than the
+ // bush was is a bush that shrank.
+ assert(down.wide>up.wide*.9,'the flattened bush is narrower ('+down.wide.toFixed(2)+' m) than the '
+  +'bush was ('+up.wide.toFixed(2)+' m) - it shrank rather than spread')
+
+ // THE CHUNK HAS TO BE RE-DRAWN, or none of the above is ever seen. third.js keeps one mesh per
+ // chunk and rebuilds it when ver() changes; ver() has counted `gone` and `wreck` for a long time,
+ // and the squash flag has to be in there with them. Read for it: a model that draws a perfect pile
+ // into a mesh nobody rebuilds is a bush that still stands.
+ const third=readFileSync(new URL('../city/third.js',import.meta.url),'utf8')
+ const ver=third.slice(third.indexOf(' ver(b){'),third.indexOf(' ver(b){')+260)
+ assert(/squash/.test(ver),'city/third.js ver() does not count the squash flag, so the chunk is '
+  +'never rebuilt and the flattened bush is never drawn')
+
+ // AND A SECOND PASS STILL THROWS SOMETHING, which is what made this effect worth having in the
+ // first place - a divider you have been down once is still worth going down again.
+ g.t+=LEAF_AGAIN+.1
+ const before=(g.leaves||[]).length
+ sceneCollision(g,a)
+ const L2=(g.leaves||[]).filter(q=>q.x===o.x&&q.y===o.y).pop()
+ assert(L2,'a flattened bush throws nothing at all when you hit it again')
+ assert(L2.pieces.length>=10,'the second pass threw only '+L2.pieces.length+' pieces')
+ assert(L2.pieces.length<LEAF_PIECES*.8,'the second pass threw '+L2.pieces.length+' pieces, as much '
+  +'as the first - the bush is not being taken by the first pass')
+ console.log('bushburst: a hit flattens the bush from '+up.top.toFixed(2)+' m to '+down.top.toFixed(2)
+  +' m and spreads it from '+up.wide.toFixed(2)+' to '+down.wide.toFixed(2)+' m ('+up.n+' boxes -> '+down.n
+  +'), the chunk is rebuilt for it, and a second pass still throws '+L2.pieces.length+' pieces')
 }

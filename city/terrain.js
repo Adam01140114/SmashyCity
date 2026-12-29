@@ -1,4 +1,5 @@
 import * as heights from './hills.js'
+import {TUNE,onTune} from './tune.js'
 import {diag} from './roads.js'
 import {roadDistance,lattice,logical,corridor,useGround,PLATFORM,REACH} from './alignment.js'
 import * as mesa from './mesa.js'
@@ -733,7 +734,12 @@ export function under(seed,x,y,e=roadDistance(seed,x,y,diag)){
  const ru=Math.abs(x-B*Math.round(x/B)),rv=Math.abs(y-B*Math.round(y/B))
  const off=smooth(TERRAIN.platform,TERRAIN.detailFrom,e),on=1-off
  const onGrid=1-smooth(ROAD.gate[0],ROAD.gate[1],Math.min(ru,rv)-e)
- const bench=on*onGrid
+ // THE ROAD-LEVELLING KNOB (tune.js). `bench` is how much a point is read at the road's centre
+ // line instead of at itself, which is exactly "how hard is this road levelled into the land": at 0
+ // every point reads at itself and the street follows the hillside across its width, at 2 it is
+ // benched past the platform. Clamped at 1 inside the projection itself, because reading further
+ // away than the centre line is not "flatter", it is the ground on the far side of the road.
+ const bench=Math.min(1,on*TUNE.roadFlat)*onGrid
  // ACROSS THE NEAREST ROAD, not along it. Benching both axes at once makes a crossroads a level PAD, and
  // a level pad on a grade is a step: it put the car in the air at 816,1732 (tools/notflat.mjs). So the
  // two axes share one unit of projection between them - a partition, not an average - and at a junction
@@ -818,8 +824,13 @@ export function under(seed,x,y,e=roadDistance(seed,x,y,diag)){
  // (the natural ground, before the earthworks cut and fill it - handed to hydrology.js, which needs to
  //  be able to tell a shore that was always low from one that has been filled in; this is the only place
  //  that still has it)
- const nat=(h+relief(seed,x,y))*k+cl+(1-k)*(W.z+W.bank)
-  +off*(1-k)*(1-wet)*coastRoll(seed^0x3c71,x,y,D)
+ // THE RELIEF KNOB (tune.js). It scales the LAND's height and nothing else: the water level, the
+ // cliffs' own base and the road's surface are left exactly where they are, so at 0 the world is a
+ // table with the sea still at the sea's height and the roads still crowned, and at 2 the same
+ // hills twice as tall. Applied to the shaped ground before the water mask, which is where "how
+ // much hill is there" is decided; after it would scale the shore blend too and tear the coast.
+ const nat=((h+relief(seed,x,y))*TUNE.relief)*k+cl+(1-k)*(W.z+W.bank)
+  +off*(1-k)*(1-wet)*coastRoll(seed^0x3c71,x,y,D)*TUNE.relief
  const land=corridor(seed,x,y,e,k,nat)
   +roadSurface(seed^0x7e44,{detail:D},x,y,e,on,1-onGrid*bowl(ru,rv)*ROAD.flatten)
   +onGrid*roadWear(seed,x,y,ru,rv,on)
@@ -892,6 +903,11 @@ function baseHeight(seed,x,y){
 }
 // the per-chunk sample grids (what the ground mesh is built from and what physics stands on)
 const grids=new Map
+// THE DEVELOPER'S KNOBS (city/tune.js). Terrain is cached per chunk, so a knob that changes the
+// ground has to throw those away or the world is half old and half new - and the halves meet at a
+// chunk edge, which is a cliff. Registered once, here, where the cache lives.
+onTune((k)=>{if(k==='relief'||k==='roadFlat')grids.clear()})
+
 export function grid(seed,ci,cj){
  const k=seed+':'+ci+','+cj;let g=grids.get(k)
  if(!g){

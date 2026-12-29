@@ -3916,3 +3916,34 @@ alone - a starved process accumulates little CPU, a spinning one accumulates ~10
 how five checks that had been blamed for a 36-process pile were each shown to terminate, and how the
 two that genuinely had not terminated were separated from the three that were only slow
 (`MACHINE.md` § "What the 36 actually were").
+
+
+## 2026-12-29 - three ways to misread the road, and a server that lies
+
+**A check that reads `ground()` is not reading the road.** Where a street crosses a canyon it goes
+over on a deck (`canyon.js` crossings); the ground beneath is the gorge floor. `tools/geography.mjs`
+now asks `deckAt()`, the same function the car's physics uses. 126 of its samples come off a deck,
+50 of them more than 2 m from the ground under them - 50 readings that were simply of the wrong
+surface.
+
+Getting there took three tries and both wrong ones are worth keeping, because both looked right:
+
+| rule | what happened |
+|---|---|
+| any covering deck wins | a rail structure three storeys BELOW a street became the street: a 1547% cliff out of nothing |
+| the lowest deck at or above the ground wins | a flyover 14 m overhead became the street: 657% |
+| the candidate nearest the previous sample along the same street wins | correct - which surface you are on is not a property of the point, it is a property of where you came from |
+
+**A pair reported by one end cannot be found.** The same check named only where a steep pair ENDED.
+Chasing its worst finding on seed 4242 meant probing a point whose ground was smooth in every
+direction, because the other end was somewhere else entirely: a street is walked in LOGICAL
+coordinates and projected out, so two samples 2 m apart along the street can land far apart in the
+world. It now prints both ends with both heights and the gap.
+
+**`python3 -m http.server` will hand you code you deleted.** It sends no cache headers, so the
+browser keeps what it has: `index.html` came back fresh while `city/rhythm.js` was an older,
+8,939-byte copy, and the page died on *"does not provide an export named ambulanceSolid"* for code
+that is correct on disk - 10,875 bytes with the export in it, confirmed by fetching the same URL
+twice, once with `cache:'reload'` and once without. Worse is when it does not die: earlier in this
+same session a CORRECT walking fix was reverted because a cached `city/main.js` meant the fix was
+never in the page being tested. Serve with `node tools/serve.mjs`, which sends `no-store`.

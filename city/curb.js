@@ -1,4 +1,5 @@
 import {signal,light} from './roads.js'
+import {TUNE} from './tune.js'
 import {ground,TERRAIN} from './terrain.js'
 import {openAt} from './shops.js'
 import {mix,tutorial} from './region.js'
@@ -160,7 +161,10 @@ export function curbside(seed,b){
   // 4.32, so one would be stood in the moving lane rather than beside it.
   if(divided[side])continue
   const point=(t,d)=>vertical?[far?48-d:d,t]:[t,far?48-d:d]
-  const busy=rate*(.64+r()*.72)
+  // THE PARKED-CAR KNOB (tune.js): how thickly the kerbs are lined. It scales the RATE a space is
+  // taken, not the geometry - every other test below still applies, so turning it up cannot park a
+  // car in a junction or on top of another one, it only stops fewer of them being skipped.
+  const busy=rate*(.64+r()*.72)*TUNE.props
   for(let t=11.5+r()*3;t<37;t+=5.6+r()*2.25){
    if(r()>busy||Math.abs(t-24)<3.4)continue
    const d=5.39+r()*.19,[u,v]=point(t,d)

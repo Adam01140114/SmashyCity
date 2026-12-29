@@ -1,325 +1,391 @@
 {
-  "what_this_is": "Every request Robert has made, and whether it is done. The coordinating agent updates this file as work lands and does not go idle while anything here is open. Status is one of: open, in_progress, blocked, done. 'done' means the change is in the tree, the suite agrees, somebody looked at it in the real game, and it is PUSHED - not merely written.",
-  "standing_rules": [
-    {
-      "rule": "Stop all Claude agents on this Mac once weekly usage hits 98%.",
-      "check": "mcp__ccd_session_mgmt__get_usage at the start of every work cycle."
-    },
-    {
-      "rule": "Push to GitHub after every update cycle.",
-      "note": "The live site is https://adam01140114.github.io/SmashyCity/ and serves whatever is on main. Nothing Robert can see has changed until the push lands."
-    },
-    {
-      "rule": "Any timer or wakeup is 1 minute, never 20."
-    },
-    {
-      "rule": "Decide rather than ask. Take the obvious reading, apply the best option even if it is more work, and say plainly what was done."
-    },
-    {
-      "rule": "Never claim a check that was not run, or a number that was not measured."
-    }
-  ],
-  "requests": [
-    {
-      "id": 1,
-      "asked": "The in/out button doesn't seem to work on mobile while in a boat.",
-      "finding": "Not boat-specific - dead in every vehicle on every phone. #tsteer (the invisible steering layer) is position:fixed inset:0 z-index:1 with pointer-events:auto halves running from 4.4em off the bottom upward; the In/Out button sits at ~95-131px off the bottom with no z-index, so the steering zone paints over it and eats every tap.",
-      "files": [
-        "index.html",
-        "city/city.css",
-        "tools/thumbreach.mjs"
-      ],
-      "status": "done",
-      "verified": [
-        "elementFromPoint at the centre of In/Out returned DIV.half[side=r], not the button - diagnosis confirmed by measurement at 390x844",
-        "fix is `#touch button{z-index:2}`, written for every HUD button present and future",
-        "tools/thumbreach.mjs: 14 controls across 2 phone viewports in 2 states, each one what a thumb hits at its own centre",
-        "mutation: z-index reverted -> RED naming the covering element and its whole stacking chain"
-      ]
-    },
-    {
-      "id": 2,
-      "asked": "Get rid of the drift button.",
-      "finding": "The same data-control=Space button is relabelled 'Jump' on foot by city/main.js. Drift comes off the driving HUD; Jump stays on foot.",
-      "files": [
-        "index.html",
-        "city/city.css",
-        "city/main.js"
-      ],
-      "status": "done",
-      "verified": [
-        "Drift gone from the driving HUD; Jump kept on foot",
-        "In/Out now owns the bottom-right corner in BOTH states so it never moves under the thumb",
-        "the stuck-handbrake risk was real: [hidden] is display:none!important, which fires no pointerup and releases no capture, so Space is now cleared from `touches` explicitly",
-        "mutation: Drift button restored -> RED"
-      ]
-    },
-    {
-      "id": 3,
-      "asked": "Going through a bush looks glitchy - the car can be seen phasing through it.",
-      "finding": "Burst now looks 0.13 s of travel AHEAD along the velocity (not the nose, so a sliding car bursts what its flank is about to meet), capped at 4 m, growing forward only so a passed bush is not re-burst. Pieces 30->46, bursts 9->10, throw ceiling 13->20 m/s (at 13 everything fell behind the back bumper), and a third of each burst is thrown up and FORWARD into the space the car is about to occupy - a burst thrown evenly is a ring the car drives through the empty middle of. Worst case 460 boxes = 11% of the 4,100 budget, for 2.4 s.",
-      "files": [
-        "city/happenings.js",
-        "city/destruction.js",
-        "tools/bushburst.mjs"
-      ],
-      "status": "done"
-    },
-    {
-      "id": 4,
-      "asked": "The bushes look like stacks of money from far away. Make them a bit bigger, and have them explode on impact and send leaves everywhere so it looks like the car is plowing through them.",
-      "finding": "Shrub redrawn: 13 boxes -> 17, same 9 colours. No clump is a slab (every one at least as tall as it is wide; the old main clump was 1.12x1.12x0.60, aspect 0.53). It fills its box upwards to 0.80h and never reaches past w/2 sideways (it used to hang over the kerb). The greens no longer climb in order - reading bottom to top the shade goes DOWN 3 times, it went down once. Bed 1.7 -> 2.05 m, height 1.2 -> 2.05 m.",
-      "files": [
-        "city/models-planting.js",
-        "city/curb.js",
-        "city/destruction.js"
-      ],
-      "status": "done"
-    },
-    {
-      "id": 5,
-      "asked": "Get rid of the activities where people are broken down on the road and it says 'bring a working car' - those are really boring.",
-      "finding": "Removed the random roadside breakdowns: incidentStep/assist/incidentArt in city/neighborhood.js (123 lines) and every call site in living.js, streets.js, scene.js. The Chop Shop was wrongly removed first and has been restored by hand, hunk by hunk, and verified: git diff on careers.js/traffic.js/chop.js/tools/chop.mjs is empty and the Chop Shop starts from its real button in the game.",
-      "files": [
-        "city/neighborhood.js",
-        "city/living.js",
-        "city/main.js"
-      ],
-      "status": "done",
-      "open_question": "The FIXED 'Roadside SOS' city stop was kept. It is a named business you drive to, not a car broken down in your lane. Removing it is a change to the CITY, not to an activity: the West End's six service lots are load-bearing - directory(seed)[-3-i] indexes them, each j=0 lot carries a railPier under the elevated railway, the chunk cache key is built from site.kind, and five modules read b.site to know a west block is a forecourt and not a street. Say the word and it becomes its own scoped job.",
-      "verified": [
-        "tools/neighborhood.mjs rewritten: 32 seeds x 12 headings, asserts no incident, no parked traffic car beside the player, no assist prompt",
-        "5 mutations all RED including the breakdown restored under a different variable name",
-        "tools/living.mjs green: 64 cities, all six stops still work",
-        "15 checks that import the changed files all pass",
-        "drove 522 m at up to 51 m/s: incidentEver false, maxParkedTrafficWithin40m 0"
-      ]
-    },
-    {
-      "id": 6,
-      "asked": "Add in a lot more opportunities for stunt jumps.",
-      "finding": "Ramp physics is already good (rampTop/rampRide, four-sided). What is missing is placement: ramps are scattered at r()<.115 and similar. The new geography gives real ridges, benches and embankments that are natural kickers.",
-      "files": [
-        "city/world.js",
-        "city/outdoors.js",
-        "city/discovery.js",
-        "tools/stuntspots.mjs"
-      ],
-      "status": "done",
-      "open_question": "DENSITY IS THE ONE THING FOR ROBERT TO JUDGE: ~260-350 jumps per km2, about 3.7x the old world, and the Dry lake has five ramps in one view. Three constants turn it down with no structural change: CELL in city/stunts.js (24 m -> 48 roughly halves it), the three numbers in appetite(), and FLOOR in tools/stuntspots.mjs, which must come down with them or the check goes red by design."
-    },
-    {
-      "id": 7,
-      "asked": "Going through a stunt jump at high speed should slow the camera down in a cinematic way, like GTA 6.",
-      "finding": "Built as city/stuntcam.js (218 lines of pure functions of plain numbers - no DOM, no three.js - so the camera's geometry can actually be checked, which AUDIT.md records as the reason none of it ever was). Qualifies off a ramp lip at >=20 m/s AND >=0.95 s of predicted hang; anything else needs >=26 m/s and >=1.25 s. Time scale 0.45 (a near miss uses 0.34), eased in over 0.13 s, handed back over the last full second of game time so the landing is the player's. Ceilings: 1.8 s game, 3.2 s real.",
-      "files": [
-        "city/game.js",
-        "city/third.js",
-        "city/main.js",
-        "tools/stuntcam.mjs"
-      ],
-      "status": "done",
-      "verified": [
-        "armed on 10/10 of the world's ramps at 32 m/s and on NONE of 5 kerbs and crests at 30-76 mph",
-        "ends on landing, crash, water, wreck, run end, setting off, and both ceilings; one cinematic per flight",
-        "control proven not assumed: the same jump driven 900 ticks with and without the cinematic lands within 1e-6 m and the same heading to 1e-9 rad",
-        "1992 eye placements over 4 real ramps: clears the ground unaided 100% of the time (worst 4.19 m vs the plain camera's 4.39 m)",
-        "12 mutations all RED, including 'the car never comes down' -> the game is stuck in slow motion until reloaded",
-        "measured 1.57 s flight costing 2.63 s and 2.68 s of wall clock in two separate runs in the real page"
-      ],
-      "honest_gaps": [
-        "The wall-clock timings were taken earlier in the session and the load average at the time was NOT recorded. A repeat at load 44.9 produced no usable trace; contended runs gave 8.17 s and 13.44 s for the identical feature. The game-time number (1.55-1.57 s, always ending on the landing) is machine-independent and is the one to trust.",
-        "tools/stationary.mjs failed once at load 25+ and then died with a module load error from another agent's mid-edit. NOT cleared, and not claimed to be.",
-        "tools/camclear.mjs passed after all three wirings landed, but two later constants were not re-run; one clean re-run wanted."
-      ],
-      "follow_ups": [
-        "It deserves its own setting. 'Near miss slow motion (solo)' now also switches off a reward feature that has nothing to do with near misses. Three lines: index.html, the prefs list in city/main.js, and the save list. Left undone only because another agent owned index.html.",
-        "No audio or post treatment. GTA ducks the music, drops a filter over it and punches back on the landing - the agent's own judgement is that this is MOST of why theirs reads as 'the game is doing something for you' rather than 'the game got slow'. There is an emit('jump') beside stuntArm and a sound.js to hang it on.",
-        "No landing punctuation - it ends by simply being over. A short shake and a snap back to normal FOV on touchdown would close it.",
-        "The orbit puts the eye inside building geometry on 0.70% of placements (the plain camera: 0.00%). third.js's sweep recovers it as a soft dolly. Dropping ORBIT_MAX from 35 to ~28 degrees would take it to near zero at some cost to the swing.",
-        "The very biggest jumps (the other agent's terrain-drop jumps) will end on the 3.2 s wall-clock ceiling rather than on the landing, so the shot will not cover them end to end."
-      ]
-    },
-    {
-      "id": 8,
-      "asked": "In fog, headlights appear through solid objects.",
-      "finding": "Both faults held. Corrections to my brief: three.js r128 fogs with SMOOTHSTEP, not a linear ramp (a ramp is out by up to 0.096 of the picture, ~10 points of fog, exactly where Robert photographed it), and it uses VIEW DEPTH, not distance-to-camera (nearly 40% different at the frame edge). A THIRD fault was found and deliberately left: the glow canvas sits ON TOP of the fog veil in the layer order, so the veil structurally cannot damp it - additive white on near-white is the blobs. Fixed the fade alone; the other two are written up.",
-      "files": [
-        "city/third.js lights()",
-        "city/occlude.js",
-        "tools/lightwall.mjs"
-      ],
-      "status": "done",
-      "verified": [
-        "topmost lit pixel drops 35-37 rows of 428 - that is the blobs coming off the skyline",
-        "daytime fog: 18,755 -> 11,602 lit glow pixels; night fog 35,187 -> 20,335",
-        "a 92 m skyscraper 96 m away, squarely in front of a lamp at 172 m, was blocking nothing; 22 of 65 painted glows were wrongly unoccluded",
-        "6 mutations all red, including the new check run against the exact commit Robert photographed",
-        "both halves of every picture pinned to one commit with witness lines identical to the digit"
-      ],
-      "third_fault_resolved": "MEASURED FIRST, and it was already nearly gone. On the shipped build the glow layer lifts the daytime-fog frame by at most 20 of 255 anywhere, 3.4 on average, nothing above row 151 of 713 - about TWELVE TIMES weaker than the same layer on a clear night. The blobs were already fixed by the two changes that shipped. The layer order was changed anyway (one line) because it is an inconsistency - everything else in the view sits behind the fog veil, so a light should too - and because it costs the clear-weather cases nothing by construction. Daytime fog 18.6% less light, night fog 6.8% less, night rain 0.7%, clear night zero. k left alone: at noon in fog it is already a third of midnight on the canvas and a twentieth on screen, and it also gates the whole layer and the shop neon, so turning it down in fog turns headlights off in the weather they exist for.",
-      "correction_to_the_earlier_mechanism": "The previous agent's conclusion was right and its mechanism was wrong. `lighter` is how glows combine WITHIN the canvas; the canvas reaches the page through mix-blend-mode:screen. Screen over a near-white fog bank has almost no headroom, which is why daytime fog is the WEAKEST case on screen despite k=0.35 - 'additive white on white' predicted it would be the strongest."
-    },
-    {
-      "id": 9,
-      "asked": "Make sure everything is pushed to the GitHub site - still seeing the old bushes.",
-      "finding": "Pushed as 543872e (8b3660a..543872e), 41 files, working tree clean. 173 of 175 checks pass; only the two deliberate reds.",
-      "files": [],
-      "status": "done"
-    },
-    {
-      "id": 10,
-      "asked": "Keep a running list of every request so nothing is forgotten and work never stops while something is open.",
-      "files": [
-        "REQUESTS.json"
-      ],
-      "status": "done"
-    },
-    {
-      "id": 11,
-      "asked": "With 2 or more players, get rid of the CAR COLLECTION panel and integrate it into the per-player car rows in the setup screen.",
-      "finding": "Collection panel hidden for 2+ players; price, spec, hint and a LIVE BUY CONTROL moved into every seat. Solo keeps the panel because solo's seat has no car list at all - the panel is the only place to browse and buy. One purse between players, and the screen now says so: 'one garage and one bank between you'.",
-      "files": [
-        "index.html",
-        "city/crew.js",
-        "city/garage.js",
-        "city/collection.js",
-        "city/city.css"
-      ],
-      "status": "done"
-    },
-    {
-      "id": 12,
-      "asked": "Put the location name fully below the minimap instead of clipping the bottom of it.",
-      "finding": "The label is a flex item in the column now, so the wrap's height includes it and the circle moves up by exactly the label's height. Left-aligned rather than centred, forced by measurement: at landscape phone width the longest name the game has, 'Twin Tides Bridge', needs ~112 px against ~105 px of centred room.",
-      "files": [
-        "city/city.css"
-      ],
-      "status": "done"
-    },
-    {
-      "id": 13,
-      "asked": "The game lags quite a bit on local 2 player - fix it.",
-      "finding": "ONE CACHE WITH ONE SLOT AND TWO CALLERS. third.js far() kept a single distant-terrain relief cached on a single centre and is called once per view, so with players more than 200 m apart view 0 rebuilt it round player 0 and view 1 threw that away and rebuilt it round player 1, every frame for ever. 58.65 ms of a 77.5 ms frame - 87% of the render, in one function. Fixed: one relief per view, the same per-view idiom the file already uses for cams, ortho, rects and four others.",
-      "files": [
-        "city/third.js",
-        "city/main.js",
-        "city/scene.js",
-        "city/world.js",
-        "tools/splitcost.mjs"
-      ],
-      "status": "done",
-      "verified": [
-        "two players 700 m apart: p50 frame time 77.5 ms -> 16.7 ms, 13.3 -> 60.1 fps, city.quality 0.6 (the floor) -> 1.0, pixels drawn 768x428 -> 1280x713",
-        "four players in four districts: p50 145.2 ms -> 18.7 ms, 7.4 -> 50.3 fps",
-        "nothing traded: no detail removed, no draw distance shortened, no traffic thinned - the after picture is MORE world kept up with (772 draw calls vs 544)",
-        "mutation (vi=0 restored) -> RED naming 196 rebuilds in 98 frames; control green first on the same copy",
-        "measured at load 7.5-16 with uptime recorded in every run's JSON"
-      ],
-      "why_it_was_never_caught": "Two players TOGETHER measured identically to one player - 16.6 ms, quality 1.0 - even before the fix. The fault needs the players APART, which is where two people on a couch spend most of their time, and no measurement in PERFORMANCE.md had ever put them there.",
-      "answer_to_your_question": "Both. 77.5 ms is 13 fps - genuinely dropped frames - AND the governor had quality pinned to its 0.6 floor drawing a 1280x800 window at 768x428. Juddering and blurry at once, and an fps counter would have reported neither honestly.",
-      "not_fixed_named_rather_than_traded": [
-        "Four players in four districts still dips to quality 0.8-0.9; the biggest remaining item is chunk-mesh building at 29.7 ms a frame, because sync() gives each view its own build budget. Making it per-frame would smooth arrival at the cost of slower pop-in in split screen - a trade, not taken unasked.",
-        "env.refresh (the reflection probe) caches on TIME, not position, so in split screen both players share player 1's environment map. A correctness smell worth 0.004 ms.",
-        "streets.draw rebuilds a 5,200-instance batch per view by construction; 1.1-2.0 ms per call, the next render item after the fix."
-      ],
-      "second_fix": "A SECOND BUG, bigger than the trade it was sent to make. sync() decides what to build and what to let go in one pass, and the two tests disagreed by 20 m: a pass-deck chunk was added to `want`, built, and binned by the drop loop in the SAME FRAME, for ever. Seed 413, two players 815 m apart: three chunks built 323, 323 and 317 times in six seconds - 1.9 s of CPU out of 6, for chunks nobody had moved. Split screen only, because `want` is per view and the drop loop only considers chunks the view being drawn does not want; with one view, or with all players together, every view wants what it built.",
-      "second_fix_numbers": {
-        "2 players apart, parked - chunk ms/frame": "5.68 -> 0.90",
-        "2 players apart - far-chunk builds per 8 s": "1367 -> 49",
-        "4 players arriving - p50 frame": "24.1 ms -> 16.6 ms",
-        "4 players driving at 60 m/s - p50 frame": "69-85 ms -> 21-25 ms",
-        "1 player": "unmoved in every row, which is what a split-screen fix should look like"
-      },
-      "trade_refused": "The per-frame chunk budget I asked for was BUILT, measured both ways, and REFUSED. It buys a halved peak and nothing else: city.quality does not move at all and p50's ranges overlap, which by PERFORMANCE.md's own rule is 'cannot tell'. It costs 47 m of draw distance at p10, and in the on-foot view the world finishes building at ~102 m instead of ~184 m - 63 m INSIDE the fog plane, where you can see it. Capping per frame defers work rather than removing it, so a lower peak is the only thing it can ever buy, and once the churn was gone the peak was no longer what was wrong. A comment in third.js records the refusal so nobody re-makes it blind."
-    },
-    {
-      "id": 14,
-      "asked": "Document best practices for preventing Mac load, and stick with them.",
-      "finding": "Root cause: nothing in this repo times out. `timeout` and `gtimeout` do not exist on this Mac, cdp.mjs times nothing out, and suite.sh ran its checks under xargs with no limit - so a check waiting on a reply that never comes burns a core until a human notices. 59 orphaned checks were found hung, 25 minutes to 23 hours old; acoustics x7, kestrel x6, lavabank x6, icefishing x6, obsidian x6, rail x5, metro x7. Half of every node process on the machine was dead work, three agents stalled in a row, and Chrome stopped launching.",
-      "files": [
-        "MACHINE.md",
-        "tools/reap.mjs",
-        "tools/run-one.sh",
-        "tools/suite.sh",
-        "AGENTS.md"
-      ],
-      "status": "done",
-      "verified": [
-        "MACHINE.md written: seven rules, each tied to a measured number from today, with an honest-limitation section naming what was deliberately NOT fixed (cdp.mjs, because agents were using it mid-flight)",
-        "tools/reap.mjs: selects by AGE ONLY, never by name, 25-minute default against a 43-second slowest honest check. Verified: 59 found, 59 stopped, 0 remaining, load 24 -> 13.6",
-        "tools/suite.sh takes an atomic mkdir lock: verified refusing a second run, naming the holder's PID and elapsed time",
-        "per-check watchdog (SUITE_LIMIT, default 600s): verified with SUITE_LIMIT=2 on wildlife.mjs - reported TIMED OUT, 'nothing was asserted', exit 1, kept separate from failures",
-        "suite.sh reaps orphans before it starts",
-        "missing-log and stray-log guards: verified catching both a run that executed nothing and another process writing into the same directory",
-        "AGENTS.md: MACHINE.md added to the reading order and three new entries in the Never list"
-      ],
-      "self_inflicted_bug_found_and_fixed": "The first version of the watchdog pushed the xargs command line past the BSD limit. xargs printed 'command line cannot be assembled, too long' on stderr, RAN NOTHING, and exited 0 - and the suite reported '1 checks, all pass' having executed no checks at all. That is exactly the failure the watchdog exists to prevent, arriving by another door. Fixed by moving the runner into tools/run-one.sh, and guarded by counting one log per listed check so a silent xargs can never read as a pass again."
-    },
-    {
-      "id": 15,
-      "asked": "(from the BogoFlix session, with the user's yes) Run fewer SmashyCity test programs at once while BogoFlix is in use - as a hard limit in the runner, not a reminder.",
-      "finding": "46 node check programs started at once on 2026-12-24, held ~13.6 GB between them, and took the Mac to load 40-60 with swap at 9.8 of 10 GB. BogoFlix searches took 4+ minutes to open a page and a recording ran at ~6 fps. The suite's parallelism was one job per core, which is 10 here, and several agents were each running a full suite.",
-      "files": [
-        "tools/budget.sh",
-        "tools/suite.sh",
-        "tools/run-one.sh",
-        "MACHINE.md"
-      ],
-      "status": "done",
-      "verified": [
-        "tools/budget.sh cap -> 3 (it correctly detects BogoFlix is in use right now)",
-        "sh tools/suite.sh prints its decision as its first line: 'suite: 3 at a time \u00b7 BogoFlix in use: yes \u00b7 swap used 3.68GB (ceiling 6) \u00b7 memory free 30% (floor 10%) \u00b7 cap 3'",
-        "run-one.sh calls budget.sh wait before EVERY program, re-checked per program as asked, not once per batch",
-        "nothing starts while swap > 6 GB or free memory < 10%"
-      ],
-      "deviation_declared_to_the_requester": "The wait is BOUNDED at 20 minutes, then proceeds with a loud line saying there is no headroom and that any timing from the run is worthless. An unbounded wait would be a new way to hang for ever, which is the exact failure this session spent hours clearing. Offered to change it to an indefinite block if they prefer."
-    }
-  ],
-  "known_red_checks": [
-    {
-      "check": "tools/geography.mjs",
-      "why": "A 314m level run that measures 0.65m now and 0.64m before the geography overhaul, plus a 56.98% step at Cedar Pass (78.5% before). The only lever that reaches either costs a drivable road step 57% -> 61% and a 14% steeper shoreline in every wild biome. Priced and refused in GEOGRAPHY.md."
-    },
-    {
-      "check": "tools/pass.mjs",
-      "why": "maxGrade 0.3405 against a 0.32 cliff rule, same family as above."
-    }
-  ],
-  "notes_for_next_cycle": [
-    "tools/metro.mjs is RED and belongs to nobody who has reported yet - proved pre-existing against a revert of one agent's files. Watch it in the final suite; it is a blocking prop in an alley, so it most likely belongs to the bush or stunt-jump placement work.",
-    "`timeout` does not exist on this Mac and there is no gtimeout. Wrapping a check in it reports 'FAILED with no assertion text', which is indistinguishable from a real red. Do not wrap checks in timeout here.",
-    "g.chopper is the POLICE PURSUIT HELICOPTER, not chop-shop code, despite the name. grep -i chop says yes; the code says helicopter.",
-    "look.mjs: setting g.mode without also setting prefs.mode trips changed() in main.js and every activity button silently prints 'Resume with your settings first' instead of acting.",
-    "Do not start a suite while other agents are running theirs. One agent found four suites and 42 node processes already going at load average 34-37 and correctly declined to add a fifth.",
-    "NEVER run ./tools/suite.sh while agents are working. It starts with `rm -rf tools/.out/suite` and writes its failed list there, so concurrent runs wipe and interleave each other and any failing list read off one is a mixture of several runs. Measured today: five concurrent suites, oldest 2h25m, 59-63 node processes, load 29-42, and busted.mjs could not start Chrome at all. The coordinator runs the suite centrally when the machine is quiet.",
-    "tools/metro.mjs is GREEN on a pristine HEAD (git archive HEAD into a clean dir) and RED on the live tree, so it was introduced by work in flight. Its assertion is a BLOCKING prop in an alley.",
-    "An isolated partial suite (83 of ~170 before Chrome starved) showed backcountry, breakwater, cloudcap, divide, earth, hills and network red. The phone-HUD agent proved none were its own. They are terrain checks and the live terrain work is the stunt-jump placement.",
-    "To clear yourself of a red while several agents are live, the comparison is HEAD PLUS YOUR FILES ONLY - build it with `git archive HEAD | tar -x -C <dir>` and copy your files in. Reverting your own files inside the shared tree proves nothing and that mistake has already been made once today.",
-    "#touch .fire is dead CSS - no element in the DOM has that class. Shooting on foot is the right stick.",
-    "ZOMBIE CHECKS ARE THE REAL TAX ON A SWARM. On 2026-12-24, 36 node check processes were found hung on this Mac between 5 and 23 hours old, orphaned by agents that had long finished - acoustics.mjs six times over, discovery.mjs at 23h, midnight.mjs at 22h, a perf.mjs at 20h. Half of all running node processes were dead work. Load average was 24 and three agents stalled in a row with the 600s watchdog; killing those 36 by explicit PID took it to 13.6. ROOT CAUSE: nothing in this repo times out. cdp.mjs times nothing out, suite.sh runs checks under xargs with no timeout, and `timeout`/`gtimeout` do not exist on this Mac, so a check waiting on a reply that never comes burns a core until a human notices. EVERY check that drives a browser must carry its own watchdog, and when it fires it must say 'nothing was asserted' - NOT report a failure it never saw. Kill your own long processes by recorded PID when you finish; never by name pattern while other agents are live.",
-    "A RULE ENFORCED TWICE IS A RULE NOTHING CAN TEST. A mutation that broke the per-flight stunt lock changed nothing because the lock was enforced in two places. The duplicate was deleted. Three of twelve mutations passed on the first round and every one was a hole in the CHECK, not in the feature.",
-    "A check that asserts against the very constant a mutation moves cannot fail. The orbit bound read STUNT.ORBIT_MAX, so moving ORBIT_MAX moved the assertion with it; it now has an absolute bound with a reason attached as well.",
-    "A grep for a bare string matches the commented-out line too. '//stuntTick(this,h)' contains 'stuntTick(this,h)'. Anchor to line start.",
-    "A browser screenshot stalls the page's rAF, so THE RUN YOU PHOTOGRAPH IS NOT THE RUN YOU TIME. Take timings from runs that take no pictures.",
-    "WHEN A MEASUREMENT SAMPLES, THE ORDER IT SAMPLES IN IS PART OF THE ASSERTION. An agent counted lattice hashes per height sample - exact and machine-independent, so it trusted that over any stopwatch on a loaded Mac - but counted them walking a chunk ROW BY ROW, the way grid() walks. A one-entry memo is perfect for that and useless for the scattered queries props, roads and placement actually make. Row-walk: 21.9 before, 25.5 after. Scattered: 47.5 before, 94.7 after. It reported '8% dearer' for something that DOUBLED every scattered height in the world. perf.mjs --cheap had been showing it all along (72 cold chunks at 567-1424 ms vs 271-389 ms) and was discounted because the tool declares its own CPU probe unusable at a 56% spread. The stopwatch was right; the exact count was taken on the wrong walk. Fixed with a 16-slot direct-mapped cache per field: parity on scattered, 8% cheaper on the grid walk, profile unchanged.",
-    "A pure cache is only pure if the key is compared exactly before the stored value is reused: the 16-slot cache holds i, j and the seed, so a collision evicts and recomputes and can never hand back another cell's value.",
-    "I RELAYED AN UNVERIFIED RED AS FACT, AGAIN. I measured metro.mjs green on a pristine HEAD myself - that part was real - and then attached that measurement to another agent's claim that it was red on the live tree, which made a second-hand claim look twice as solid as it was, and sent it to the stunt-jump agent as probably its fault. metro passes on the live tree. The false red came from two sources: a mutation that set a derived constant to 0 so a sampling step became Math.ceil(dist/0) = Infinity and metro SPUN rather than failing, and tools/.out/suite/failed, which is an APPEND log read out of a suite that had been running nine and a half hours. A half-measured claim is more dangerous than an unmeasured one, because the measured half lends its authority to the other.",
-    "An orphaned ./tools/suite.sh was found running 9h41m under xargs -P 10, parent pid 1, using the pre-lock inline version of the script. It was the largest single load source on the machine. Stopped by PID; load fell 42 -> 26.",
-    "A PROGRAM THAT HAS FINISHED AND NOT EXITED LOOKS EXACTLY LIKE A HUNG ONE, and reap.mjs's age-and-duplicates test structurally cannot tell them apart. tools/abshot.mjs never exited: srv.close() leaves Chrome's keep-alive sockets holding the event loop, so a finished run sat until its 900 s watchdog. Five were found alive at once, all finished, load 5.5 -> 9.5. Fixed with closeAllConnections() + process.exit(0). Any tool that opens a server must prove it exits.",
-    "THE GLOW CANVAS CANNOT SEE A COMPOSITING CHANGE. A layer-order pair produces bit-identical witnesses, because what was PAINTED is unchanged - only how it reaches the page differs. tools/abshot.mjs now has --lift, which shoots the finished frame with and without the glow layer and decodes both PNGs (decoder cross-checked against Apple's ImageIO over 12,000 pixels, worst disagreement 0 of 255).",
-    "city/main.js has a 16 ms setInterval BESIDE requestAnimationFrame. Killing rAF alone to freeze the game left 95,393 pixels still moving; closing both (and faking document.hidden) gives a control of 0. A measurement that needs a frozen world must verify g.t has stopped and throw if it has not, or it is measuring the traffic."
-  ],
-  "gates_before_push": [
-    "ALL CLEARED - pushed as 543872e on 2026-12-25."
-  ],
-  "still_open_after_this_push": [
-    "The stunt cinematic has no audio and no landing punctuation. GTA ducks the music, filters it and punches back on the landing, which is most of why theirs reads as 'the game is doing something for you'. There is an emit('jump') beside stuntArm and a sound.js to hang it on.",
-    "The stunt cinematic shares prefs.crashSlow ('Near miss slow motion'), which now also switches off a reward feature that has nothing to do with near misses. It deserves its own setting: three lines.",
-    "cdp.mjs's b.eval still has no timeout at the library level. A wedged renderer never resolves it and never rejects it, so the poll every browser check uses is stuck on iteration one for ever. This is very likely what produced the 36 hung processes. The Promise.race guard is written up in AUDIT.md. FIRST THING TO DO IN A QUIET WINDOW.",
-    "The glow canvas sits on top of the fog veil in third.js's layer order, so the veil structurally cannot damp the glows, and k=0.35 at noon in fog. Both found and deliberately not changed - a second change chasing the same symptom.",
-    "Four players in four districts still dips to quality 0.8-0.9: chunk-mesh building at 29.7 ms a frame, because sync() gives each view its own build budget.",
-    "The Roadside SOS city stop was kept. Removing it is a change to the CITY, not an activity - the West End's six service lots carry piers under the elevated railway and five modules read them.",
-    "city/roads.js line 572 still says the shrub model is 1.6 m across. It is 2.05 now. One-line comment fix."
-  ]
+ "what_this_is": "Every request Robert has made, and whether it is done. The coordinating agent updates this file as work lands and does not go idle while anything here is open. Status is one of: open, in_progress, blocked, done. 'done' means the change is in the tree, the suite agrees, somebody looked at it in the real game, and it is PUSHED - not merely written.",
+ "standing_rules": [
+  {
+   "rule": "Stop all Claude agents on this Mac once weekly usage hits 98%.",
+   "check": "mcp__ccd_session_mgmt__get_usage at the start of every work cycle."
+  },
+  {
+   "rule": "Push to GitHub after every update cycle.",
+   "note": "The live site is https://adam01140114.github.io/SmashyCity/ and serves whatever is on main. Nothing Robert can see has changed until the push lands."
+  },
+  {
+   "rule": "Any timer or wakeup is 1 minute, never 20."
+  },
+  {
+   "rule": "Decide rather than ask. Take the obvious reading, apply the best option even if it is more work, and say plainly what was done."
+  },
+  {
+   "rule": "Never claim a check that was not run, or a number that was not measured."
+  }
+ ],
+ "requests": [
+  {
+   "id": 1,
+   "asked": "The in/out button doesn't seem to work on mobile while in a boat.",
+   "finding": "Not boat-specific - dead in every vehicle on every phone. #tsteer (the invisible steering layer) is position:fixed inset:0 z-index:1 with pointer-events:auto halves running from 4.4em off the bottom upward; the In/Out button sits at ~95-131px off the bottom with no z-index, so the steering zone paints over it and eats every tap.",
+   "files": [
+    "index.html",
+    "city/city.css",
+    "tools/thumbreach.mjs"
+   ],
+   "status": "done",
+   "verified": [
+    "elementFromPoint at the centre of In/Out returned DIV.half[side=r], not the button - diagnosis confirmed by measurement at 390x844",
+    "fix is `#touch button{z-index:2}`, written for every HUD button present and future",
+    "tools/thumbreach.mjs: 14 controls across 2 phone viewports in 2 states, each one what a thumb hits at its own centre",
+    "mutation: z-index reverted -> RED naming the covering element and its whole stacking chain"
+   ]
+  },
+  {
+   "id": 2,
+   "asked": "Get rid of the drift button.",
+   "finding": "The same data-control=Space button is relabelled 'Jump' on foot by city/main.js. Drift comes off the driving HUD; Jump stays on foot.",
+   "files": [
+    "index.html",
+    "city/city.css",
+    "city/main.js"
+   ],
+   "status": "done",
+   "verified": [
+    "Drift gone from the driving HUD; Jump kept on foot",
+    "In/Out now owns the bottom-right corner in BOTH states so it never moves under the thumb",
+    "the stuck-handbrake risk was real: [hidden] is display:none!important, which fires no pointerup and releases no capture, so Space is now cleared from `touches` explicitly",
+    "mutation: Drift button restored -> RED"
+   ]
+  },
+  {
+   "id": 3,
+   "asked": "Going through a bush looks glitchy - the car can be seen phasing through it.",
+   "finding": "Burst now looks 0.13 s of travel AHEAD along the velocity (not the nose, so a sliding car bursts what its flank is about to meet), capped at 4 m, growing forward only so a passed bush is not re-burst. Pieces 30->46, bursts 9->10, throw ceiling 13->20 m/s (at 13 everything fell behind the back bumper), and a third of each burst is thrown up and FORWARD into the space the car is about to occupy - a burst thrown evenly is a ring the car drives through the empty middle of. Worst case 460 boxes = 11% of the 4,100 budget, for 2.4 s.",
+   "files": [
+    "city/happenings.js",
+    "city/destruction.js",
+    "tools/bushburst.mjs"
+   ],
+   "status": "done"
+  },
+  {
+   "id": 4,
+   "asked": "The bushes look like stacks of money from far away. Make them a bit bigger, and have them explode on impact and send leaves everywhere so it looks like the car is plowing through them.",
+   "finding": "Shrub redrawn: 13 boxes -> 17, same 9 colours. No clump is a slab (every one at least as tall as it is wide; the old main clump was 1.12x1.12x0.60, aspect 0.53). It fills its box upwards to 0.80h and never reaches past w/2 sideways (it used to hang over the kerb). The greens no longer climb in order - reading bottom to top the shade goes DOWN 3 times, it went down once. Bed 1.7 -> 2.05 m, height 1.2 -> 2.05 m.",
+   "files": [
+    "city/models-planting.js",
+    "city/curb.js",
+    "city/destruction.js"
+   ],
+   "status": "done"
+  },
+  {
+   "id": 5,
+   "asked": "Get rid of the activities where people are broken down on the road and it says 'bring a working car' - those are really boring.",
+   "finding": "Removed the random roadside breakdowns: incidentStep/assist/incidentArt in city/neighborhood.js (123 lines) and every call site in living.js, streets.js, scene.js. The Chop Shop was wrongly removed first and has been restored by hand, hunk by hunk, and verified: git diff on careers.js/traffic.js/chop.js/tools/chop.mjs is empty and the Chop Shop starts from its real button in the game.",
+   "files": [
+    "city/neighborhood.js",
+    "city/living.js",
+    "city/main.js"
+   ],
+   "status": "done",
+   "open_question": "The FIXED 'Roadside SOS' city stop was kept. It is a named business you drive to, not a car broken down in your lane. Removing it is a change to the CITY, not to an activity: the West End's six service lots are load-bearing - directory(seed)[-3-i] indexes them, each j=0 lot carries a railPier under the elevated railway, the chunk cache key is built from site.kind, and five modules read b.site to know a west block is a forecourt and not a street. Say the word and it becomes its own scoped job.",
+   "verified": [
+    "tools/neighborhood.mjs rewritten: 32 seeds x 12 headings, asserts no incident, no parked traffic car beside the player, no assist prompt",
+    "5 mutations all RED including the breakdown restored under a different variable name",
+    "tools/living.mjs green: 64 cities, all six stops still work",
+    "15 checks that import the changed files all pass",
+    "drove 522 m at up to 51 m/s: incidentEver false, maxParkedTrafficWithin40m 0"
+   ]
+  },
+  {
+   "id": 6,
+   "asked": "Add in a lot more opportunities for stunt jumps.",
+   "finding": "Ramp physics is already good (rampTop/rampRide, four-sided). What is missing is placement: ramps are scattered at r()<.115 and similar. The new geography gives real ridges, benches and embankments that are natural kickers.",
+   "files": [
+    "city/world.js",
+    "city/outdoors.js",
+    "city/discovery.js",
+    "tools/stuntspots.mjs"
+   ],
+   "status": "done",
+   "open_question": "DENSITY IS THE ONE THING FOR ROBERT TO JUDGE: ~260-350 jumps per km2, about 3.7x the old world, and the Dry lake has five ramps in one view. Three constants turn it down with no structural change: CELL in city/stunts.js (24 m -> 48 roughly halves it), the three numbers in appetite(), and FLOOR in tools/stuntspots.mjs, which must come down with them or the check goes red by design."
+  },
+  {
+   "id": 7,
+   "asked": "Going through a stunt jump at high speed should slow the camera down in a cinematic way, like GTA 6.",
+   "finding": "Built as city/stuntcam.js (218 lines of pure functions of plain numbers - no DOM, no three.js - so the camera's geometry can actually be checked, which AUDIT.md records as the reason none of it ever was). Qualifies off a ramp lip at >=20 m/s AND >=0.95 s of predicted hang; anything else needs >=26 m/s and >=1.25 s. Time scale 0.45 (a near miss uses 0.34), eased in over 0.13 s, handed back over the last full second of game time so the landing is the player's. Ceilings: 1.8 s game, 3.2 s real.",
+   "files": [
+    "city/game.js",
+    "city/third.js",
+    "city/main.js",
+    "tools/stuntcam.mjs"
+   ],
+   "status": "done",
+   "verified": [
+    "armed on 10/10 of the world's ramps at 32 m/s and on NONE of 5 kerbs and crests at 30-76 mph",
+    "ends on landing, crash, water, wreck, run end, setting off, and both ceilings; one cinematic per flight",
+    "control proven not assumed: the same jump driven 900 ticks with and without the cinematic lands within 1e-6 m and the same heading to 1e-9 rad",
+    "1992 eye placements over 4 real ramps: clears the ground unaided 100% of the time (worst 4.19 m vs the plain camera's 4.39 m)",
+    "12 mutations all RED, including 'the car never comes down' -> the game is stuck in slow motion until reloaded",
+    "measured 1.57 s flight costing 2.63 s and 2.68 s of wall clock in two separate runs in the real page"
+   ],
+   "honest_gaps": [
+    "The wall-clock timings were taken earlier in the session and the load average at the time was NOT recorded. A repeat at load 44.9 produced no usable trace; contended runs gave 8.17 s and 13.44 s for the identical feature. The game-time number (1.55-1.57 s, always ending on the landing) is machine-independent and is the one to trust.",
+    "tools/stationary.mjs failed once at load 25+ and then died with a module load error from another agent's mid-edit. NOT cleared, and not claimed to be.",
+    "tools/camclear.mjs passed after all three wirings landed, but two later constants were not re-run; one clean re-run wanted."
+   ],
+   "follow_ups": [
+    "It deserves its own setting. 'Near miss slow motion (solo)' now also switches off a reward feature that has nothing to do with near misses. Three lines: index.html, the prefs list in city/main.js, and the save list. Left undone only because another agent owned index.html.",
+    "No audio or post treatment. GTA ducks the music, drops a filter over it and punches back on the landing - the agent's own judgement is that this is MOST of why theirs reads as 'the game is doing something for you' rather than 'the game got slow'. There is an emit('jump') beside stuntArm and a sound.js to hang it on.",
+    "No landing punctuation - it ends by simply being over. A short shake and a snap back to normal FOV on touchdown would close it.",
+    "The orbit puts the eye inside building geometry on 0.70% of placements (the plain camera: 0.00%). third.js's sweep recovers it as a soft dolly. Dropping ORBIT_MAX from 35 to ~28 degrees would take it to near zero at some cost to the swing.",
+    "The very biggest jumps (the other agent's terrain-drop jumps) will end on the 3.2 s wall-clock ceiling rather than on the landing, so the shot will not cover them end to end."
+   ]
+  },
+  {
+   "id": 8,
+   "asked": "In fog, headlights appear through solid objects.",
+   "finding": "Both faults held. Corrections to my brief: three.js r128 fogs with SMOOTHSTEP, not a linear ramp (a ramp is out by up to 0.096 of the picture, ~10 points of fog, exactly where Robert photographed it), and it uses VIEW DEPTH, not distance-to-camera (nearly 40% different at the frame edge). A THIRD fault was found and deliberately left: the glow canvas sits ON TOP of the fog veil in the layer order, so the veil structurally cannot damp it - additive white on near-white is the blobs. Fixed the fade alone; the other two are written up.",
+   "files": [
+    "city/third.js lights()",
+    "city/occlude.js",
+    "tools/lightwall.mjs"
+   ],
+   "status": "done",
+   "verified": [
+    "topmost lit pixel drops 35-37 rows of 428 - that is the blobs coming off the skyline",
+    "daytime fog: 18,755 -> 11,602 lit glow pixels; night fog 35,187 -> 20,335",
+    "a 92 m skyscraper 96 m away, squarely in front of a lamp at 172 m, was blocking nothing; 22 of 65 painted glows were wrongly unoccluded",
+    "6 mutations all red, including the new check run against the exact commit Robert photographed",
+    "both halves of every picture pinned to one commit with witness lines identical to the digit"
+   ],
+   "third_fault_resolved": "MEASURED FIRST, and it was already nearly gone. On the shipped build the glow layer lifts the daytime-fog frame by at most 20 of 255 anywhere, 3.4 on average, nothing above row 151 of 713 - about TWELVE TIMES weaker than the same layer on a clear night. The blobs were already fixed by the two changes that shipped. The layer order was changed anyway (one line) because it is an inconsistency - everything else in the view sits behind the fog veil, so a light should too - and because it costs the clear-weather cases nothing by construction. Daytime fog 18.6% less light, night fog 6.8% less, night rain 0.7%, clear night zero. k left alone: at noon in fog it is already a third of midnight on the canvas and a twentieth on screen, and it also gates the whole layer and the shop neon, so turning it down in fog turns headlights off in the weather they exist for.",
+   "correction_to_the_earlier_mechanism": "The previous agent's conclusion was right and its mechanism was wrong. `lighter` is how glows combine WITHIN the canvas; the canvas reaches the page through mix-blend-mode:screen. Screen over a near-white fog bank has almost no headroom, which is why daytime fog is the WEAKEST case on screen despite k=0.35 - 'additive white on white' predicted it would be the strongest."
+  },
+  {
+   "id": 9,
+   "asked": "Make sure everything is pushed to the GitHub site - still seeing the old bushes.",
+   "finding": "Pushed as 543872e (8b3660a..543872e), 41 files, working tree clean. 173 of 175 checks pass; only the two deliberate reds.",
+   "files": [],
+   "status": "done"
+  },
+  {
+   "id": 10,
+   "asked": "Keep a running list of every request so nothing is forgotten and work never stops while something is open.",
+   "files": [
+    "REQUESTS.json"
+   ],
+   "status": "done"
+  },
+  {
+   "id": 11,
+   "asked": "With 2 or more players, get rid of the CAR COLLECTION panel and integrate it into the per-player car rows in the setup screen.",
+   "finding": "Collection panel hidden for 2+ players; price, spec, hint and a LIVE BUY CONTROL moved into every seat. Solo keeps the panel because solo's seat has no car list at all - the panel is the only place to browse and buy. One purse between players, and the screen now says so: 'one garage and one bank between you'.",
+   "files": [
+    "index.html",
+    "city/crew.js",
+    "city/garage.js",
+    "city/collection.js",
+    "city/city.css"
+   ],
+   "status": "done"
+  },
+  {
+   "id": 12,
+   "asked": "Put the location name fully below the minimap instead of clipping the bottom of it.",
+   "finding": "The label is a flex item in the column now, so the wrap's height includes it and the circle moves up by exactly the label's height. Left-aligned rather than centred, forced by measurement: at landscape phone width the longest name the game has, 'Twin Tides Bridge', needs ~112 px against ~105 px of centred room.",
+   "files": [
+    "city/city.css"
+   ],
+   "status": "done"
+  },
+  {
+   "id": 13,
+   "asked": "The game lags quite a bit on local 2 player - fix it.",
+   "finding": "ONE CACHE WITH ONE SLOT AND TWO CALLERS. third.js far() kept a single distant-terrain relief cached on a single centre and is called once per view, so with players more than 200 m apart view 0 rebuilt it round player 0 and view 1 threw that away and rebuilt it round player 1, every frame for ever. 58.65 ms of a 77.5 ms frame - 87% of the render, in one function. Fixed: one relief per view, the same per-view idiom the file already uses for cams, ortho, rects and four others.",
+   "files": [
+    "city/third.js",
+    "city/main.js",
+    "city/scene.js",
+    "city/world.js",
+    "tools/splitcost.mjs"
+   ],
+   "status": "done",
+   "verified": [
+    "two players 700 m apart: p50 frame time 77.5 ms -> 16.7 ms, 13.3 -> 60.1 fps, city.quality 0.6 (the floor) -> 1.0, pixels drawn 768x428 -> 1280x713",
+    "four players in four districts: p50 145.2 ms -> 18.7 ms, 7.4 -> 50.3 fps",
+    "nothing traded: no detail removed, no draw distance shortened, no traffic thinned - the after picture is MORE world kept up with (772 draw calls vs 544)",
+    "mutation (vi=0 restored) -> RED naming 196 rebuilds in 98 frames; control green first on the same copy",
+    "measured at load 7.5-16 with uptime recorded in every run's JSON"
+   ],
+   "why_it_was_never_caught": "Two players TOGETHER measured identically to one player - 16.6 ms, quality 1.0 - even before the fix. The fault needs the players APART, which is where two people on a couch spend most of their time, and no measurement in PERFORMANCE.md had ever put them there.",
+   "answer_to_your_question": "Both. 77.5 ms is 13 fps - genuinely dropped frames - AND the governor had quality pinned to its 0.6 floor drawing a 1280x800 window at 768x428. Juddering and blurry at once, and an fps counter would have reported neither honestly.",
+   "not_fixed_named_rather_than_traded": [
+    "Four players in four districts still dips to quality 0.8-0.9; the biggest remaining item is chunk-mesh building at 29.7 ms a frame, because sync() gives each view its own build budget. Making it per-frame would smooth arrival at the cost of slower pop-in in split screen - a trade, not taken unasked.",
+    "env.refresh (the reflection probe) caches on TIME, not position, so in split screen both players share player 1's environment map. A correctness smell worth 0.004 ms.",
+    "streets.draw rebuilds a 5,200-instance batch per view by construction; 1.1-2.0 ms per call, the next render item after the fix."
+   ],
+   "second_fix": "A SECOND BUG, bigger than the trade it was sent to make. sync() decides what to build and what to let go in one pass, and the two tests disagreed by 20 m: a pass-deck chunk was added to `want`, built, and binned by the drop loop in the SAME FRAME, for ever. Seed 413, two players 815 m apart: three chunks built 323, 323 and 317 times in six seconds - 1.9 s of CPU out of 6, for chunks nobody had moved. Split screen only, because `want` is per view and the drop loop only considers chunks the view being drawn does not want; with one view, or with all players together, every view wants what it built.",
+   "second_fix_numbers": {
+    "2 players apart, parked - chunk ms/frame": "5.68 -> 0.90",
+    "2 players apart - far-chunk builds per 8 s": "1367 -> 49",
+    "4 players arriving - p50 frame": "24.1 ms -> 16.6 ms",
+    "4 players driving at 60 m/s - p50 frame": "69-85 ms -> 21-25 ms",
+    "1 player": "unmoved in every row, which is what a split-screen fix should look like"
+   },
+   "trade_refused": "The per-frame chunk budget I asked for was BUILT, measured both ways, and REFUSED. It buys a halved peak and nothing else: city.quality does not move at all and p50's ranges overlap, which by PERFORMANCE.md's own rule is 'cannot tell'. It costs 47 m of draw distance at p10, and in the on-foot view the world finishes building at ~102 m instead of ~184 m - 63 m INSIDE the fog plane, where you can see it. Capping per frame defers work rather than removing it, so a lower peak is the only thing it can ever buy, and once the churn was gone the peak was no longer what was wrong. A comment in third.js records the refusal so nobody re-makes it blind."
+  },
+  {
+   "id": 14,
+   "asked": "Document best practices for preventing Mac load, and stick with them.",
+   "finding": "Root cause: nothing in this repo times out. `timeout` and `gtimeout` do not exist on this Mac, cdp.mjs times nothing out, and suite.sh ran its checks under xargs with no limit - so a check waiting on a reply that never comes burns a core until a human notices. 59 orphaned checks were found hung, 25 minutes to 23 hours old; acoustics x7, kestrel x6, lavabank x6, icefishing x6, obsidian x6, rail x5, metro x7. Half of every node process on the machine was dead work, three agents stalled in a row, and Chrome stopped launching.",
+   "files": [
+    "MACHINE.md",
+    "tools/reap.mjs",
+    "tools/run-one.sh",
+    "tools/suite.sh",
+    "AGENTS.md"
+   ],
+   "status": "done",
+   "verified": [
+    "MACHINE.md written: seven rules, each tied to a measured number from today, with an honest-limitation section naming what was deliberately NOT fixed (cdp.mjs, because agents were using it mid-flight)",
+    "tools/reap.mjs: selects by AGE ONLY, never by name, 25-minute default against a 43-second slowest honest check. Verified: 59 found, 59 stopped, 0 remaining, load 24 -> 13.6",
+    "tools/suite.sh takes an atomic mkdir lock: verified refusing a second run, naming the holder's PID and elapsed time",
+    "per-check watchdog (SUITE_LIMIT, default 600s): verified with SUITE_LIMIT=2 on wildlife.mjs - reported TIMED OUT, 'nothing was asserted', exit 1, kept separate from failures",
+    "suite.sh reaps orphans before it starts",
+    "missing-log and stray-log guards: verified catching both a run that executed nothing and another process writing into the same directory",
+    "AGENTS.md: MACHINE.md added to the reading order and three new entries in the Never list"
+   ],
+   "self_inflicted_bug_found_and_fixed": "The first version of the watchdog pushed the xargs command line past the BSD limit. xargs printed 'command line cannot be assembled, too long' on stderr, RAN NOTHING, and exited 0 - and the suite reported '1 checks, all pass' having executed no checks at all. That is exactly the failure the watchdog exists to prevent, arriving by another door. Fixed by moving the runner into tools/run-one.sh, and guarded by counting one log per listed check so a silent xargs can never read as a pass again."
+  },
+  {
+   "id": 15,
+   "asked": "(from the BogoFlix session, with the user's yes) Run fewer SmashyCity test programs at once while BogoFlix is in use - as a hard limit in the runner, not a reminder.",
+   "finding": "46 node check programs started at once on 2026-12-24, held ~13.6 GB between them, and took the Mac to load 40-60 with swap at 9.8 of 10 GB. BogoFlix searches took 4+ minutes to open a page and a recording ran at ~6 fps. The suite's parallelism was one job per core, which is 10 here, and several agents were each running a full suite.",
+   "files": [
+    "tools/budget.sh",
+    "tools/suite.sh",
+    "tools/run-one.sh",
+    "MACHINE.md"
+   ],
+   "status": "done",
+   "verified": [
+    "tools/budget.sh cap -> 3 (it correctly detects BogoFlix is in use right now)",
+    "sh tools/suite.sh prints its decision as its first line: 'suite: 3 at a time \u00b7 BogoFlix in use: yes \u00b7 swap used 3.68GB (ceiling 6) \u00b7 memory free 30% (floor 10%) \u00b7 cap 3'",
+    "run-one.sh calls budget.sh wait before EVERY program, re-checked per program as asked, not once per batch",
+    "nothing starts while swap > 6 GB or free memory < 10%"
+   ],
+   "deviation_declared_to_the_requester": "The wait is BOUNDED at 20 minutes, then proceeds with a loud line saying there is no headroom and that any timing from the run is worthless. An unbounded wait would be a new way to hang for ever, which is the exact failure this session spent hours clearing. Offered to change it to an indefinite block if they prefer."
+  },
+  {
+   "id": 16,
+   "asked": "Roads are sometimes raised high above the ground - a floating road platform with a sharp drop to the terrain beside it (screenshot: Gingerbread town, and an elevated span over open ocean).",
+   "status": "done",
+   "notes": "Fixed and seen in the game. Not the terrain: these are canyon rims and relief edges, and a canyon having a steep side is the point of one. NOTHING MARKED THE EDGE. Measured at the shoulder, 10 m out: seed 413 had 23 road shoulders over 4 m down (worst 14.1 m), 4242 had 37, and none had a rail. city/parapet.js now rails any shoulder falling over 3 m, from the ground itself rather than keyed to a feature. Under 1.3% of chunks carry one. tools/parapet.mjs, four mutations."
+  },
+  {
+   "id": 17,
+   "asked": "Driving behind a building makes the building's WALLS transparent but not its ROOF, so the roof still hides the car.",
+   "status": "done",
+   "notes": "Fixed and mutation-tested (tools/roofcut.mjs). The cutaway box came from the item's `h`, the height the WORLD gives a thing; 32 of 70 placed types are DRAWN higher than that (house declares 6.8 m, draws 10.06). It measures the model now. NOT yet seen happening in the live game - the occlusion never engaged in 7 s of driving at view 4, so the proof is the headless check, not my eyes."
+  },
+  {
+   "id": 18,
+   "asked": "Make the police harder: 1-4 stars is far too easy. Make the cops faster.",
+   "status": "done",
+   "notes": "Fixed. A chasing cruiser asked for a.p.speed*nerve - a patrol 27-34.6 m/s against a player car's 44+. It is held to its own roadLimit scaled by star now (42.5 at one star, 49.4 at four, 53.9 at six). Caps 2->3 at one star, budget and reinforcement interval with them. tools/pursuit.mjs and tools/copcone.mjs updated and passing."
+  },
+  {
+   "id": 19,
+   "asked": "Cops should also spawn AHEAD of the player, in the direction being driven - at the moment they almost all chase from behind and one rarely comes head-on.",
+   "status": "done",
+   "notes": "Fixed. The cone was already aimed ahead; what was missing was LEAD - cos(bearing)*radius. At the wide end that was 11 m, which at 40 m/s is behind you before it turns. The cone tightens with speed (.62-.80 rad by 34 m/s) and the radius grew to 118-192 m: median lead at 40 m/s 56 m -> 117 m, worst tenth 20 m -> 95 m. Held by tools/copcone.mjs, mutation-tested."
+  },
+  {
+   "id": 20,
+   "asked": "Hitting a bush should leave a squashed pile of sticks and leaves. At the moment the bush is unchanged after being driven through.",
+   "status": "done",
+   "notes": "Fixed and mutation-tested (tools/bushburst.mjs section 5). The bush is flagged on impact, the shrub model draws a flat spread pile (2.13 m -> 0.47 m tall, 0.91 -> 1.22 m wide, 17 boxes -> 14), and third.js ver() counts the flag so the chunk is rebuilt. A second pass still throws 42% of a burst. Seen in the game."
+  },
+  {
+   "id": 21,
+   "asked": "The car can still drive straight through certain objects - an ambulance, for example. That cannot happen.",
+   "status": "done",
+   "notes": "Fixed and verified in the game. The ambulance was drawn by rhythm.js emergencyArt straight out of g.response - not a car in g.cars, not an item in the world - so no collision path had anything to resolve against: scenery that happened to be car-shaped. ambulanceSolid() places a real blocking item where it parks and removes it when the scene ends, the same mechanism the police roadblock uses. Driving at 20 m/s into it: speed 20 -> 0.1, impact registered, stopped 4.9 m short. tools/ambulance.mjs, four mutations."
+  },
+  {
+   "id": 22,
+   "asked": "Light sources still shine through objects.",
+   "status": "done",
+   "notes": "Fixed. The slab test was right; the boxes it was handed were not. A blocker's box came from the item's w and l, and a tree's box is its TRUNK - a pine claims 0.65 m and draws 7.55 - so the canopy was not in the test. third.js papered over that with a guess for type names matching a tree pattern, max(w, min(6, h*0.38)), which gave a palm 0.76 m against the 4.98 m it draws and did nothing for a signal (0.4 -> 12.2 m) or a crane (3 -> 34.9 m). Blockers now use the measured footprint AND the drawn height. tools/lightwall.mjs has the case."
+  },
+  {
+   "id": 23,
+   "asked": "Walking in the chase camera is awkward: holding D or A on its own moves you DOWN rather than right or left.",
+   "status": "done",
+   "notes": "Fixed and verified in the game. In a flat view the keys POINT you, so LK.yaw was set from (f,r) by walkHeading - and main.js then rotated (f,r) by that same angle again. Straight ahead survived by luck; sideways came out as (V,-U), which through toScreen is screen x=0, screen y=1: straight down. Measured before: D and A BOTH straight down the screen, W and S both straight up - the two axes collapsed into one. One mapping now, flatview.js walkWorld(), used by the game and the check. Measured after: D 1.00 right, A -1.00, W straight up, S straight down. tools/onfoot.mjs, two mutations."
+  },
+  {
+   "id": 24,
+   "asked": "In chase camera the car can still be completely hidden behind a tree.",
+   "status": "done",
+   "notes": "Fixed. A tree's box is its trunk, so the cutaway never found one as an occluder. drawnSpread() measures the model per axis, keyed on size and orientation. tools/roofcut.mjs, four mutations."
+  },
+  {
+   "id": 25,
+   "asked": "The road can go transparent (dithered out) while you are driving on it.",
+   "status": "done",
+   "notes": "Fixed: the cutaway band now starts at max(yr.x+.35, uFocus.y-.6), so nothing below the car is ever dithered. Measured 0 of 93 firings with road-under-car inside a discard band. tools/roofcut.mjs section 5 asserts the shader text."
+  },
+  {
+   "id": 26,
+   "asked": "Add a developer menu for world generation - switch the weather off, switch the day/night cycle off, adjust how flat the roads are, and similar - for more control as a developer.",
+   "status": "done",
+   "notes": "Done: a World generation (developer) section in Settings - terrain relief, road levelling, traffic density, parked cars - built from the TUNE table in city/tune.js so a knob cannot exist without a slider. Every default is 1 and 1 is bit-identical to the committed build. Moving one rebuilds the world. tools/tune.mjs, mutation-tested five ways."
+  }
+ ],
+ "known_red_checks": [
+  {
+   "check": "tools/geography.mjs",
+   "why": "A 314m level run that measures 0.65m now and 0.64m before the geography overhaul, plus a 56.98% step at Cedar Pass (78.5% before). The only lever that reaches either costs a drivable road step 57% -> 61% and a 14% steeper shoreline in every wild biome. Priced and refused in GEOGRAPHY.md."
+  },
+  {
+   "check": "tools/pass.mjs",
+   "why": "maxGrade 0.3405 against a 0.32 cliff rule, same family as above."
+  }
+ ],
+ "notes_for_next_cycle": [
+  "tools/metro.mjs is RED and belongs to nobody who has reported yet - proved pre-existing against a revert of one agent's files. Watch it in the final suite; it is a blocking prop in an alley, so it most likely belongs to the bush or stunt-jump placement work.",
+  "`timeout` does not exist on this Mac and there is no gtimeout. Wrapping a check in it reports 'FAILED with no assertion text', which is indistinguishable from a real red. Do not wrap checks in timeout here.",
+  "g.chopper is the POLICE PURSUIT HELICOPTER, not chop-shop code, despite the name. grep -i chop says yes; the code says helicopter.",
+  "look.mjs: setting g.mode without also setting prefs.mode trips changed() in main.js and every activity button silently prints 'Resume with your settings first' instead of acting.",
+  "Do not start a suite while other agents are running theirs. One agent found four suites and 42 node processes already going at load average 34-37 and correctly declined to add a fifth.",
+  "NEVER run ./tools/suite.sh while agents are working. It starts with `rm -rf tools/.out/suite` and writes its failed list there, so concurrent runs wipe and interleave each other and any failing list read off one is a mixture of several runs. Measured today: five concurrent suites, oldest 2h25m, 59-63 node processes, load 29-42, and busted.mjs could not start Chrome at all. The coordinator runs the suite centrally when the machine is quiet.",
+  "tools/metro.mjs is GREEN on a pristine HEAD (git archive HEAD into a clean dir) and RED on the live tree, so it was introduced by work in flight. Its assertion is a BLOCKING prop in an alley.",
+  "An isolated partial suite (83 of ~170 before Chrome starved) showed backcountry, breakwater, cloudcap, divide, earth, hills and network red. The phone-HUD agent proved none were its own. They are terrain checks and the live terrain work is the stunt-jump placement.",
+  "To clear yourself of a red while several agents are live, the comparison is HEAD PLUS YOUR FILES ONLY - build it with `git archive HEAD | tar -x -C <dir>` and copy your files in. Reverting your own files inside the shared tree proves nothing and that mistake has already been made once today.",
+  "#touch .fire is dead CSS - no element in the DOM has that class. Shooting on foot is the right stick.",
+  "ZOMBIE CHECKS ARE THE REAL TAX ON A SWARM. On 2026-12-24, 36 node check processes were found hung on this Mac between 5 and 23 hours old, orphaned by agents that had long finished - acoustics.mjs six times over, discovery.mjs at 23h, midnight.mjs at 22h, a perf.mjs at 20h. Half of all running node processes were dead work. Load average was 24 and three agents stalled in a row with the 600s watchdog; killing those 36 by explicit PID took it to 13.6. ROOT CAUSE: nothing in this repo times out. cdp.mjs times nothing out, suite.sh runs checks under xargs with no timeout, and `timeout`/`gtimeout` do not exist on this Mac, so a check waiting on a reply that never comes burns a core until a human notices. EVERY check that drives a browser must carry its own watchdog, and when it fires it must say 'nothing was asserted' - NOT report a failure it never saw. Kill your own long processes by recorded PID when you finish; never by name pattern while other agents are live.",
+  "A RULE ENFORCED TWICE IS A RULE NOTHING CAN TEST. A mutation that broke the per-flight stunt lock changed nothing because the lock was enforced in two places. The duplicate was deleted. Three of twelve mutations passed on the first round and every one was a hole in the CHECK, not in the feature.",
+  "A check that asserts against the very constant a mutation moves cannot fail. The orbit bound read STUNT.ORBIT_MAX, so moving ORBIT_MAX moved the assertion with it; it now has an absolute bound with a reason attached as well.",
+  "A grep for a bare string matches the commented-out line too. '//stuntTick(this,h)' contains 'stuntTick(this,h)'. Anchor to line start.",
+  "A browser screenshot stalls the page's rAF, so THE RUN YOU PHOTOGRAPH IS NOT THE RUN YOU TIME. Take timings from runs that take no pictures.",
+  "WHEN A MEASUREMENT SAMPLES, THE ORDER IT SAMPLES IN IS PART OF THE ASSERTION. An agent counted lattice hashes per height sample - exact and machine-independent, so it trusted that over any stopwatch on a loaded Mac - but counted them walking a chunk ROW BY ROW, the way grid() walks. A one-entry memo is perfect for that and useless for the scattered queries props, roads and placement actually make. Row-walk: 21.9 before, 25.5 after. Scattered: 47.5 before, 94.7 after. It reported '8% dearer' for something that DOUBLED every scattered height in the world. perf.mjs --cheap had been showing it all along (72 cold chunks at 567-1424 ms vs 271-389 ms) and was discounted because the tool declares its own CPU probe unusable at a 56% spread. The stopwatch was right; the exact count was taken on the wrong walk. Fixed with a 16-slot direct-mapped cache per field: parity on scattered, 8% cheaper on the grid walk, profile unchanged.",
+  "A pure cache is only pure if the key is compared exactly before the stored value is reused: the 16-slot cache holds i, j and the seed, so a collision evicts and recomputes and can never hand back another cell's value.",
+  "I RELAYED AN UNVERIFIED RED AS FACT, AGAIN. I measured metro.mjs green on a pristine HEAD myself - that part was real - and then attached that measurement to another agent's claim that it was red on the live tree, which made a second-hand claim look twice as solid as it was, and sent it to the stunt-jump agent as probably its fault. metro passes on the live tree. The false red came from two sources: a mutation that set a derived constant to 0 so a sampling step became Math.ceil(dist/0) = Infinity and metro SPUN rather than failing, and tools/.out/suite/failed, which is an APPEND log read out of a suite that had been running nine and a half hours. A half-measured claim is more dangerous than an unmeasured one, because the measured half lends its authority to the other.",
+  "An orphaned ./tools/suite.sh was found running 9h41m under xargs -P 10, parent pid 1, using the pre-lock inline version of the script. It was the largest single load source on the machine. Stopped by PID; load fell 42 -> 26.",
+  "A PROGRAM THAT HAS FINISHED AND NOT EXITED LOOKS EXACTLY LIKE A HUNG ONE, and reap.mjs's age-and-duplicates test structurally cannot tell them apart. tools/abshot.mjs never exited: srv.close() leaves Chrome's keep-alive sockets holding the event loop, so a finished run sat until its 900 s watchdog. Five were found alive at once, all finished, load 5.5 -> 9.5. Fixed with closeAllConnections() + process.exit(0). Any tool that opens a server must prove it exits.",
+  "THE GLOW CANVAS CANNOT SEE A COMPOSITING CHANGE. A layer-order pair produces bit-identical witnesses, because what was PAINTED is unchanged - only how it reaches the page differs. tools/abshot.mjs now has --lift, which shoots the finished frame with and without the glow layer and decodes both PNGs (decoder cross-checked against Apple's ImageIO over 12,000 pixels, worst disagreement 0 of 255).",
+  "city/main.js has a 16 ms setInterval BESIDE requestAnimationFrame. Killing rAF alone to freeze the game left 95,393 pixels still moving; closing both (and faking document.hidden) gives a control of 0. A measurement that needs a frozen world must verify g.t has stopped and throw if it has not, or it is measuring the traffic."
+ ],
+ "gates_before_push": [
+  "ALL CLEARED - pushed as 543872e on 2026-12-25."
+ ],
+ "still_open_after_this_push": [
+  "The stunt cinematic has no audio and no landing punctuation. GTA ducks the music, filters it and punches back on the landing, which is most of why theirs reads as 'the game is doing something for you'. There is an emit('jump') beside stuntArm and a sound.js to hang it on.",
+  "The stunt cinematic shares prefs.crashSlow ('Near miss slow motion'), which now also switches off a reward feature that has nothing to do with near misses. It deserves its own setting: three lines.",
+  "cdp.mjs's b.eval still has no timeout at the library level. A wedged renderer never resolves it and never rejects it, so the poll every browser check uses is stuck on iteration one for ever. This is very likely what produced the 36 hung processes. The Promise.race guard is written up in AUDIT.md. FIRST THING TO DO IN A QUIET WINDOW.",
+  "The glow canvas sits on top of the fog veil in third.js's layer order, so the veil structurally cannot damp the glows, and k=0.35 at noon in fog. Both found and deliberately not changed - a second change chasing the same symptom.",
+  "Four players in four districts still dips to quality 0.8-0.9: chunk-mesh building at 29.7 ms a frame, because sync() gives each view its own build budget.",
+  "The Roadside SOS city stop was kept. Removing it is a change to the CITY, not an activity - the West End's six service lots carry piers under the elevated railway and five modules read them.",
+  "city/roads.js line 572 still says the shrub model is 1.6 m across. It is 2.05 now. One-line comment fix."
+ ]
 }

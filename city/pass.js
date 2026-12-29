@@ -17,6 +17,9 @@ const edge=(x,y)=>Math.min(144-Math.abs(x),y-432,864-y)
 const cliff=(seed,x,y)=>x-line(seed,y)-23-4*Math.sin(y/14)
 const spur=(seed,y)=>line(seed,y)-31*Math.sin(Math.PI*clamp((y-708)/112))**2
 const ramp=x=>528+Math.sign(x)*32*smooth((96-Math.abs(x))/42)
+// the steepest average grade a handover may use; smoothstep peaks at 1.5x its average, so the ground
+// meets at most 1.5 * this. Named here because tools/geography.mjs reads it.
+export const HANDOVER=.17
 export function passHeight(seed,x,y,base,entry=0){
  const d=edge(x,y)
  if(d<=0)return base
@@ -28,7 +31,18 @@ export function passHeight(seed,x,y,base,entry=0){
  const inlet=smooth(cliff(seed,x,y)/11)*smooth((y-644)/40)*smooth((827-y)/32)
  const gorge=1-smooth((river(x,y)-9)/25)
  const h=(high+mountain)*(1-Math.max(inlet,gorge))
- const blend=smooth(d/36)
+ // A REGION HANDS ITS HEIGHT BACK OVER A DISTANCE THAT FITS THE HEIGHT. This used to be a flat 36 m
+ // whatever the pass stood at, and at y = 528 on seed 413 it stood 13.8 m over the country outside it:
+ // 13.8 m given back over 36 m, which a smoothstep delivers at up to 1.5 times its average - 57% at the
+ // steepest, on ground the world calls 'road' the whole way across, because the pass's own road leaves
+ // by exactly here. That is tools/geography.mjs's worst cliff on seed 413 and it is what Robert
+ // photographed as a road raised high above the ground with a drop off the side of it.
+ //
+ // So the handover is as long as it needs to be: HANDOVER is the steepest AVERAGE grade it may use, and
+ // the 1.5 is smoothstep's own peak against that average, so the number below is the real ceiling the
+ // ground meets. Never shorter than the 36 m it always was, so flat country is untouched.
+ const give=Math.abs(h-base)
+ const blend=smooth(d/Math.max(36,give/HANDOVER))
  return base+(h-base)*blend
 }
 export function passSurface(seed,x,y){
