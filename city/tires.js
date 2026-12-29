@@ -44,7 +44,25 @@ export const tires={
  armor:spec('4WD',.5,1,13,.72,1.16,1.1),
  titan:spec('4WD',.66,1.01,10,.85,1,1.17),
  disco:spec('FWD',0,.81,11,.93,1.04,1.07),
- tank:spec('Tracks',.5,1.03,15,.51,1.31,.61)
+ tank:spec('Tracks',.5,1.03,15,.51,1.31,.61),
+ // THE TEN ROBERT ASKED FOR. Every car in the game needs a line here - city/main.js asks
+ // handlingLabel() for each one at startup, and a car without a spec is not a car with defaults, it
+ // is a TypeError on `t.yaw` and a game that never leaves the loading spinner. Every check passed on
+ // the build that did that; the only thing that caught it was starting the game and looking.
+ //
+ // Each one says the same thing its stats do, in the way the car feels: the Banshee is a drift car so
+ // it is rear-driven and loose, the Volt has all its torque at zero revs so it launches hard, the
+ // Scout is the only quick car with suspension travel, the Apex is planted and the Riviera is not.
+ falcon: spec('RWD',1,.98,11,1.02,1.08,.88),
+ talon:  spec('RWD',1,.84,10,1.12,.96,.86),
+ vesper: spec('FWD',0,1.02,13,.88,1.16,.9),
+ onyx:   spec('AWD',.6,1.06,10,.84,1.14,1.02),
+ volt:   spec('AWD',.5,1.24,12,.95,1.12,.92),
+ scout:  spec('4WD',.5,1.12,14,1.0,1.05,1.3),
+ banshee:spec('RWD',1,.79,8,1.34,.86,1.0),
+ zenith: spec('AWD',.52,1.18,13,1.0,1.18,.78),
+ riviera:spec('RWD',1,.9,9,1.18,.92,1.05),
+ apex:   spec('RWD',1,1.0,15,.92,1.26,.7)
 }
 const unit=x=>clamp(x,0,1)
 export function handlingLabel(t){

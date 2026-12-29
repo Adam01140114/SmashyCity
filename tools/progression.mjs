@@ -22,8 +22,13 @@ assert(Object.keys(milestones).every(k=>p.owned.includes(k)))
 assert.equal(earn(p,0).length,0)
 assert(!acquire(p,'heli'))
 // A guard against the garage growing without thought, not a format limit: checked, and the list's
-// only other use is the 'owned / total' counter. Raised from 40 for the tanker and two expensive cars.
-assert(garage.length<=48,'the garage is '+garage.length+' cars - is every one of them worth owning?')
+// only other use is the 'owned / total' counter. Raised from 40 for the tanker and two expensive
+// cars, and from 48 on 2026-12-29 for the ten Robert asked for: "also add 10 sports cars to the
+// game." The question the message asks is the right one and it has an answer - each of the ten is a
+// different thing to drive rather than a different price on one thing (city/physics.js says which),
+// and they are priced across the whole ladder from 195 to 1100 so the roster is climbed and not
+// skipped. Raise this again only with that answer in hand.
+assert(garage.length<=51,'the garage is '+garage.length+' cars - is every one of them worth owning?')
 assert.deepEqual(Object.keys(prices).sort(),garage.slice().sort())
 const pool=new Set(Array.from({length:10000},(_,i)=>streetModel(i/10000)))
 assert(!pool.has(undefined))

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 // cars the low stars may field
 const KEEP_UP=.95, LOW_CARS=5
 import {policeGearbox,sideways,pressureLine,chaseSpeed} from '../city/pursuit.js'
-import {car,move,step,setWet,units,roadLimit,autos} from '../city/physics.js'
+import {car,move,step,setWet,units,roadLimit,autos,garage} from '../city/physics.js'
 import {gearbox,ride} from '../city/dynamics.js'
 import {Traffic,caps} from '../city/traffic.js'
 
@@ -113,9 +113,15 @@ setWet(0)
  }
  for(let L=2;L<=6;L++)assert(chaseSpeed(cop,L)>chaseSpeed(cop,L-1),
   'the police at '+L+' stars are no faster than at '+(L-1)+': the stars have stopped meaning anything')
- const fast=roadLimit(autos['nova'])
- assert(chaseSpeed(cop,6)<fast,'at six stars the police outrun the quickest car in the game, which '
-  +'makes the chase a timer: there is no driving that gets you out of it')
+ // THE FASTEST CAR IN THE ROSTER, found rather than named. Naming one means the next car added can
+ // quietly become the fastest and this stops meaning what it says.
+ let quick=null
+ for(const id of garage){const a=autos[id];if(!a||a.cls!=='car')continue
+  if(!quick||roadLimit(a)>roadLimit(autos[quick]))quick=id}
+ const fast=roadLimit(autos[quick])
+ assert(chaseSpeed(cop,6)<fast,'at six stars the police chase at '+chaseSpeed(cop,6).toFixed(1)
+  +' m/s and the quickest car in the game ('+quick+') does '+fast.toFixed(1)+'. That makes the chase '
+  +'a timer: there is no driving that gets you out of it.')
  for(let L=1;L<=3;L++)assert(caps[L]>=LOW_CARS,'at '+L+' star'+(L>1?'s':'')+' the police may field '
   +caps[L]+' cars. Below '+LOW_CARS+' the low stars are one cruiser and an empty road.')
  console.log('pursuit: police keep up at every star - '+[1,2,3,4,5,6].map(L=>L+'star '

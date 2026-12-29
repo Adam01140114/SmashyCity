@@ -344,26 +344,26 @@
   {
    "id": 27,
    "request": "Add 10 new sports cars to the roster.",
-   "status": "open",
-   "notes": "Ten more, playable and buyable like the rest - models, stats, paint, shop entries, and whatever check covers the catalogue has to cover them too."
+   "status": "done",
+   "notes": "Done: ten sports cars - Falcon, Talon, Vesper, Onyx, Volt, Scout RS, Banshee, Zenith, Riviera, Apex - each with its own handling, tyre spec and price ($195-$1100). tools/roster.mjs: no two cars share handling, none is beaten at everything by something cheaper (it caught three of the ten before they reached the shop), and every car has a tyre spec - the one that was missing made the game hang on the loading spinner with every other check green."
   },
   {
    "id": 28,
    "request": "Make the police harder to get away from at 1-3 stars specifically.",
-   "status": "open",
-   "notes": "The earlier pass raised chase speed across the board and 1-3 stars are STILL too easy. This one is aimed at the low stars: how fast they are, how many, how they cut you off. Needs a check that fails on today's build for an easy 1-star."
+   "status": "done",
+   "notes": "Done: at 1 star the police chased at 42.5 m/s against an ordinary sedan's 49.8 - the player was 17% faster, so escaping was holding the throttle. Now 97% of a sedan at 1 star rising to 112% at 6, with low-star caps 3->5 and spawn 2.35s->1.6s. tools/pursuit.mjs fails on the old numbers."
   },
   {
    "id": 29,
    "request": "Ramps are clustered in places - they should be rare and spaced apart.",
-   "status": "open",
-   "notes": "A minimum spacing between ramps and a cap on how many land in an area. Needs a check that fails on today's build where a cluster exists."
+   "status": "done",
+   "notes": "Done: 1,131 ramps over 2,304 chunks with the closest pair 9.6 m apart, now 261 with the closest 36 m. A 3x3 hash local maximum in stunts.js plus one shared spacing gate in world.js that every placer passes through. tools/ramps.mjs measures both and tools/stuntspots.mjs now has a density BAND, with his earlier 'add a lot more stunt jumps' recorded beside it."
   },
   {
    "id": 30,
    "request": "Bring back the old ramp design: two slanted sides, not four.",
-   "status": "open",
-   "notes": "The ramp model regressed to a four-sided slope; he wants the earlier two-slanted-side shape back."
+   "status": "done",
+   "notes": "Done: two slanted sides and two steep ends. The old tent was taken away because its sheer ends flung a car 1.5 m with no climb - so the ends are short and steep (2x the slope of the sides) rather than vertical, which keeps the look and keeps the surface continuous. An end-wall version was built, measured (it broke 20 of 96 jumps and blocked a lane) and backed out."
   }
  ],
  "known_red_checks": [

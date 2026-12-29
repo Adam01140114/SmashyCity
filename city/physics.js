@@ -18,6 +18,35 @@ tidal:['Tidal',2.36,5.2,2.45,33,11,19,2.21,9,.83,1.4,'#ff835c','Surf camper'],
 rocket:['Rocket',2.18,4.74,1.52,45,16,20,2.65,8.7,.36,1.2,'#ed315c','Street rod'],
 estate:['Nomad',2.21,5,1.72,39,14,21,2.48,10,.8,1.25,'#267bb6','Touring wagon'],
 nova:['Nova',2.14,4.4,1.1,51,17.5,25,3,11.5,.23,1,'#995eff','Track special'],
+// TEN MORE SPORTS CARS. Robert: "add 10 sports cars to the game."
+//
+// Each one has a reason to exist (driving.md), because ten cars that differ only in their paint is
+// one car with ten prices on it. They are spread across what a sports car can BE rather than along a
+// single fast-to-faster line: a featherweight that carries speed through corners it has no business
+// carrying, a turbo that is slow until it is not, an electric with everything at zero revs, a heavy
+// grand tourer that is stable and hates direction changes, a rally-bred one that is the only quick
+// car with any use off the tarmac, a widebody that breaks away on purpose, and a track car that
+// out-corners everything and runs out of top end.
+//
+// Each one's defining number is set so that nothing cheaper beats it at everything - the Falcon has
+// the best grip under $400, the Talon is the fastest thing under $600, bought with the worst acceleration of any quick car, the Onyx stops from speed
+// harder than anything that costs less. tools/roster.mjs is what holds that, and it caught three of
+// these ten being worse-for-more before they ever reached the shop.
+//
+// None of them is faster flat out than the Arrow: it is the halo car and stays
+// that way, and tools/pursuit.mjs reads the fastest car in the roster rather than a name, so the
+// police ladder keeps its meaning whatever is added here.
+falcon:   ['Falcon',2.12,4.42,1.24,45,14.8,23.5,2.85,11.3,.2,.95,'#2ec4b6','Mid-engine'],
+talon:    ['Talon',2.16,4.55,1.33,51,13.2,23,2.6,9.8,.18,.98,'#f26419','Turbo rush'],
+vesper:   ['Vesper',2.02,4.12,1.02,43,16.2,26,3.15,10.8,.22,.88,'#8ac926','Featherweight'],
+onyx:     ['Onyx',2.24,4.78,1.62,47,13.6,26.8,2.35,10.6,.19,1.08,'#1f2041','Grand tourer'],
+volt:     ['Volt',2.1,4.4,1.45,44,18.5,25,2.8,10.4,.21,1,'#00d1ff','Instant torque'],
+scout:    ['Scout RS',2.2,4.5,1.3,42,14.4,23,2.9,9.4,.62,1.02,'#c77dff','All-surface'],
+banshee:  ['Banshee',2.3,4.6,1.4,45,14,22,3.2,9.2,.2,1,'#ff006e','Drift'],
+zenith:   ['Zenith',2.14,4.5,1.18,50,17.2,26.5,3.05,11.8,.16,.9,'#ffd60a','Everything'],
+riviera:  ['Riviera',2.08,4.3,1.12,40,13.4,21,2.95,9.6,.24,.9,'#ef476f','Classic'],
+apex:     ['Apex',2.18,4.46,1.15,49,16.8,27,3.1,12.2,.15,.88,'#06d6a0','Downforce'],
+
 bus:['Metro',2.55,7.45,3.7,24,7,14,1.6,8,.38,1.7,'#26bdae','van'],
 taxi:['Cab',2.14,4.49,1.5,35,12,20,2.45,9,.51,1.04,'#ffba19','sedan'],
 sport:['Comet',2.18,4.5,1.3,39,13,22,2.7,9,.25,1,'#ff5418','Top speed'],
@@ -59,8 +88,11 @@ copboat:['Harbor Patrol',3.3,9,2.6,34,11,10,1.9,3.6,0,1.5,'#f4f1ea','Police boat
 jetski:['Wave Jet',1.15,2.8,.38,40,16,13,3.3,6.5,0,.6,'#ff3b5c','Jet ski'],
 heli:['Buzzard',2.4,7,2.2,34,11,12,1.9,4,1,1.25,'#3a6fd8','Helicopter'],
 plane:['Skylark',1.9,7.4,1.5,54,11,10,1.5,6,1,1,'#f2c94a','Plane']}
-export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','summit','bolt','tidal','rocket','estate','nova','tanker','viscount','sprint','taxi','bus','patrol','ranger','chase','armor','titan','disco','tank','finch','dune','sable','arrow','pulse','kite','badlands'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
-const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={pulse:'sport',kite:'mini',badlands:'pickup',finch:'mini',dune:'pickup',sable:'muscle',arrow:'sport',summit:'suv',bolt:'mini',tidal:'van',rocket:'muscle',estate:'suv',nova:'sport',wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle'}
+export const garage=['sport','mini','pickup','sedan','van','truck','moto','hopper','thunder','viper','phantom','aurora','lynx','marlin','wrecker','cometGT','summit','bolt','tidal','rocket','estate','nova','tanker','viscount','sprint','taxi','bus','patrol','ranger','chase','armor','titan','disco','tank','finch','dune','sable','arrow','pulse','kite','badlands',
+ 'falcon','talon','vesper','onyx','volt','scout','banshee','zenith','riviera','apex'],units=['patrol','ranger','chase','armor','titan','disco'],autos={}
+const classes={moto:'bike',boat:'boat',copboat:'boat',jetski:'boat',heli:'heli',plane:'plane',ufo:'ufo'},kinds={pulse:'sport',kite:'mini',badlands:'pickup',finch:'mini',dune:'pickup',sable:'muscle',arrow:'sport',summit:'suv',bolt:'mini',tidal:'van',rocket:'muscle',estate:'suv',nova:'sport',wrecker:'pickup',cometGT:'sport',jetski:'jetski',tank:'tank',hopper:'buggy',thunder:'muscle',viper:'sport',phantom:'sport',aurora:'sport',lynx:'sport',marlin:'muscle',
+ falcon:'sport',talon:'sport',vesper:'sport',onyx:'viscount',volt:'sport',scout:'sport',
+ banshee:'muscle',zenith:'sprint',riviera:'sport',apex:'sprint'}
 for(let [id,[name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label]] of Object.entries(types))
   autos[id]={name,w,l,mass,speed,accel,brake,yaw,grip,offroad,armor,paint,label,tanker:id==='tanker',cls:classes[id]||'car',kind:kinds[id]||classes[id]||(units.includes(id)||id==='taxi'||id==='bus'?label:id)}
 // How each kind of car handles (driving.md: "give each car a reason to exist"), on top of its numbers above:
