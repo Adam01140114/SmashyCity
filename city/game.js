@@ -348,7 +348,9 @@ export class Getaway{
   if(this.pressure>.77&&this.breath<=0)this.breath=4.6
   if(active&&this.breath<=0&&this.spawn<=0&&near<6&&cops.length<caps[n]){
    // sooner at every level: see the note on caps/budget in traffic.js
-   this.spawn=[0,2.35,2.05,1.75,1.5,1.28,1.16][n]
+   // and how often another one joins. 2.35 s at one star was long enough to be clear of the first
+   // before the second existed; the low stars are nearer the high ones now.
+   this.spawn=[0,1.6,1.5,1.4,1.32,1.24,1.16][n]
    const options=units.slice(0,n).filter((k,i)=>costs[i]+this.used<=budget[n]&&cops.filter(a=>a.model===k).length<(i>=4?1:4))
    let k=options.includes(units[n-1])&&!cops.some(a=>a.model===units[n-1])?units[n-1]:options[~~(r()*options.length)]
    if(k&&this.traffic.spawn(k))this.used+=costs[units.indexOf(k)]

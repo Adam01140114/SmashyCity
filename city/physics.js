@@ -401,17 +401,41 @@ export function impulse(a,b,n,mass=b.p?.mass||Infinity,smash=false){
 // read it. tools/ramps.mjs samples the triangles models.js paints against rampTop() and fails if the
 // two ever part company, which is the only way a ramp can lie to the player about where its sides are.
 export const RAMP_LIP=.18                      // the flat top, as a fraction of each half-extent
+// TWO SIDES SLANTED, TWO ENDS STEEP. Robert, a third time: "bring back the old ramp design where its
+// two sides slanted not 4."
+//
+// The two-sided tent is the shape he wants and it is also the shape this file threw away, because its
+// ends were SHEER: a ramp is not a solid block, so driving at one did not stop the car, it snapped it
+// a metre and a half into the air with no climb at all. Handing that back would be handing back the
+// bug with the shape.
+//
+// So the tent is a tent to look at and continuous to drive on. The two faces along the jump's own axis
+// are the long slopes you take it on, at 0.61 m per metre on a 5.9 m ramp. The two across it rise over
+// the last 42% of their half-extent - about twice the gradient, which from the car reads as an upright
+// end - and are still a SURFACE, not a step. The rule that made the four-sided mound safe is the one
+// rule that does not change, and tools/ramps.mjs still holds it: no vertical step anywhere round the
+// rim. That rule was never about how many sides slope. It was about not promising a wall and
+// delivering a teleport.
+export const RAMP_CHEEK=.58                    // the steep ends: twice the slope of the sides, measured
 const rampFace=(d,half,flat)=>Math.max(0,Math.min(1,(half-Math.abs(d))/(half-flat)))
+// which way a jump is taken: the axis it was laid along, or its longer side when nobody said
+export const rampAxis=o=>o.ax||(Math.abs(o.jx||0)>Math.abs(o.jy||0)?'x':Math.abs(o.jy||0)>0?'y':(o.w>=o.l?'x':'y'))
+// the flat-top fraction for each axis of one ramp: gentle along it, steep across it
+export function rampLips(o){
+ const ax=rampAxis(o)==='x'
+ return [ax?RAMP_LIP:RAMP_CHEEK, ax?RAMP_CHEEK:RAMP_LIP]
+}
 // the height of a ramp's surface at (dx, dy) from its centre - 0 at every edge, o.h on the lip
 export function rampTop(o,dx,dy){
  const hw=o.w/2,hl=o.l/2
- return o.h*Math.min(rampFace(dx,hw,RAMP_LIP*hw),rampFace(dy,hl,RAMP_LIP*hl))
+ const [lx,ly]=rampLips(o)
+ return o.h*Math.min(rampFace(dx,hw,lx*hw),rampFace(dy,hl,ly*hl))
 }
 // How fast that surface rises under something crossing it: the gradient of whichever face it is on
 // times its speed along that face's axis. Flat on the lip, and negative on the way down - which is
 // how a ramp lets go of you.
 export function rampClimb(o,dx,dy,vx,vy){
- const hw=o.w/2,hl=o.l/2,fx=RAMP_LIP*hw,fy=RAMP_LIP*hl
+ const hw=o.w/2,hl=o.l/2,[lx,ly]=rampLips(o),fx=lx*hw,fy=ly*hl
  const kx=rampFace(dx,hw,fx),ky=rampFace(dy,hl,fy)
  if(kx>=1&&ky>=1)return 0
  return kx<ky?-Math.sign(dx)*vx*o.h/(hw-fx):-Math.sign(dy)*vy*o.h/(hl-fy)

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+// what share of an ordinary car's road speed the police must manage at EVERY star, and the fewest
+// cars the low stars may field
+const KEEP_UP=.95, LOW_CARS=5
 import {policeGearbox,sideways,pressureLine,chaseSpeed} from '../city/pursuit.js'
-import {car,move,step,setWet,units} from '../city/physics.js'
+import {car,move,step,setWet,units,roadLimit,autos} from '../city/physics.js'
 import {gearbox,ride} from '../city/dynamics.js'
-import {Traffic} from '../city/traffic.js'
+import {Traffic,caps} from '../city/traffic.js'
 
 // Open skid pad, no contacts. The target has just taken a turn and the
 // officer is ten metres back. Replay the controls in a player car too.
@@ -88,6 +91,37 @@ for(const m of units)for(const wet of [0,1])for(const sign of [-1,1])for(const l
  runs++
 }
 setWet(0)
+// ---------------------------------------------------------------- can you just drive away from them?
+// Robert, twice: "lets make the cops speed faster", and then "make the cops harder to avoid right now
+// stars 1-3 are still way too easy". The second time he was describing arithmetic. At one star a
+// cruiser chased at 42.5 m/s while an ORDINARY sedan does 49.8 - the player was 17% faster than the
+// law, so escaping was holding the throttle down in a straight line and waiting. Two stars was 4.8 m/s
+// slower than a sedan, three was 2.4, and only at four did the police match a mid car.
+//
+// A chase where the fleeing car is simply faster is not difficulty, it is a countdown. So: at every
+// star the police have to be able to STAY WITH a mid-range car, and the quick cars are what a high
+// star is for. This is the check that was missing both times he had to ask.
+{
+ const mid=roadLimit(autos['sedan'])
+ const cop={p:autos['patrol']||autos['cruiser'],who:'police',nerve:.88}
+ for(let L=1;L<=6;L++){
+  const c=chaseSpeed(cop,L),share=c/mid
+  assert(share>=KEEP_UP,'at '+L+' star'+(L>1?'s':'')+' the police chase at '+c.toFixed(1)+' m/s against '
+   +'an ordinary sedan\'s '+mid.toFixed(1)+' - '+(share*100).toFixed(0)+'%, under the '+(KEEP_UP*100)
+   +'% a chase needs. A player who is faster in a straight line does not have to drive, they have to '
+   +'wait, and that is what "stars 1-3 are way too easy" means in numbers.')
+ }
+ for(let L=2;L<=6;L++)assert(chaseSpeed(cop,L)>chaseSpeed(cop,L-1),
+  'the police at '+L+' stars are no faster than at '+(L-1)+': the stars have stopped meaning anything')
+ const fast=roadLimit(autos['nova'])
+ assert(chaseSpeed(cop,6)<fast,'at six stars the police outrun the quickest car in the game, which '
+  +'makes the chase a timer: there is no driving that gets you out of it')
+ for(let L=1;L<=3;L++)assert(caps[L]>=LOW_CARS,'at '+L+' star'+(L>1?'s':'')+' the police may field '
+  +caps[L]+' cars. Below '+LOW_CARS+' the low stars are one cruiser and an empty road.')
+ console.log('pursuit: police keep up at every star - '+[1,2,3,4,5,6].map(L=>L+'star '
+  +(100*chaseSpeed(cop,L)/mid).toFixed(0)+'%').join(', ')+' of a sedan, caps '+caps.slice(1).join('/'))
+}
+
 console.log({runs,slowGap:slow.gap,fastGap:wide.gap,spin:spin.peak,minSpeed:spin.low,careful:careful.peak})
 
 // Use the cruiser's gearing only on a visible, receding straight.

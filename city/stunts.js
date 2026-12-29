@@ -95,7 +95,38 @@ const near48=u=>Math.min(u,B-u)   // how far a lattice offset is from the neares
 // How many jumps a place of this CHARACTER would have, before the land gets a say. Nothing here is a
 // position: every test is about what the chunk is.
 const YARDS=new Set(['construction','terminal','parkade','gas','market'])
-function appetite(b){
+// HOW RARE A JUMP IS, AND HOW FAR THE NEXT ONE IS.
+//
+// Robert: "im noticing there are areas that are packed with ramps, we cant have that ramps should be
+// rare and spaced apart." He was right and the reason is in the two numbers below: APART is 20 m and
+// it only ever looked at THIS chunk's items, and appetite gave open country two. So a run of rural
+// chunks got two jumps every 48 m with nothing at all stopping one landing a metre over the edge from
+// its neighbour, and a drive through the hills was a slalom of them.
+//
+// Spacing cannot be measured against the neighbours' ramps without generating the neighbours, and a
+// chunk generating its eight neighbours to decide one prop is how a world stops streaming. So it is
+// decided from a pure draw instead: every chunk draws a number, and a chunk may hold a jump only if
+// nothing in its own 3 x 3 holds a higher one. That is a LOCAL MAXIMUM of a hash - no generation, no
+// items, nothing but the seed - and it guarantees what the eye actually wants:
+//
+//   at most one jump per chunk, and never two inside the same 3 x 3 block of chunks,
+//   so no two jumps in the world are closer than about 50 m and most are far further.
+//
+// tools/ramps.mjs holds both halves, and it fails on the build this was written against.
+const RAMP_GATE=5600            // of 10000: how many chunks are in the running at all
+const rampDraw=(seed,i,j)=>mix(seed^0x5a3b17,i,j)%10000
+export function rampChunk(seed,i,j){
+ const me=rampDraw(seed,i,j)
+ if(me<RAMP_GATE)return false
+ for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+  if(!a&&!b)continue
+  const o=rampDraw(seed,i+a,j+b)
+  // ties broken by position, so the two chunks never both think they won
+  if(o>=RAMP_GATE&&(o>me||(o===me&&(a<0||(a===0&&b<0)))))return false
+ }
+ return true
+}
+function appetite(seed,b){
  // water, a staged discovery trial with gates of its own, a kart track, a live runway
  if(b.lake||b.secret||b.pond||b.canal||b.zone==='Airport'||b.landmark==='racetrack')return 0
  // ...and a PEDESTRIAN WAY. The alley landmark's whole point is the lit alley down the middle of the
@@ -105,9 +136,9 @@ function appetite(b){
  // all are, and one of them standing in Lantern Alley turned that check red. AUDIT.md says it in a
  // heading: a prop that blocks the centre line is a wall across every way the game lays on it.
  if(b.landmark==='alley')return 0
- if(YARDS.has(b.landmark))return 2   // a yard, a lot, waste ground: somebody built the kicker here
- if(b.rural)return 2                 // open country, where there is room to come down
- return 1                            // a street, or a civic block, where the land offers one
+ // One, and only where this chunk won its 3 x 3. Two in a chunk is what packed the hills.
+ if(!rampChunk(seed,b.i,b.j))return 0
+ return 1
 }
 
 // Is anything already in the way? The same shape of test curb.js uses on street furniture: a parked
@@ -326,7 +357,7 @@ function spaced(seed,i,j,ground){
 }
 // ---------------------------------------------------------------- and what gets built
 export function stuntsIn(seed,b,groundAt,put){
- const want=appetite(b)
+ const want=appetite(seed,b)
  if(!want)return b
  const standing=b.items.filter(o=>o.type==='ramp').map(o=>[o.x,o.y])
  const open=b.rural||YARDS.has(b.landmark)

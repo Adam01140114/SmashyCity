@@ -709,7 +709,31 @@ const sizes={
 // only the two that happened to be looking, so anything else a ramp can swallow goes in silence.
 // `tools/stuntspots.mjs` asserts that nothing city/stunts.js placed is ever in this list, which is
 // the only way that class of fault can be seen from outside at all.
+// ONE SPACING RULE, AND EVERY PLACER OBEYS IT. city/stunts.js keeps jumps a hash-neighbourhood apart,
+// but it is not the only thing that puts a ramp down: outdoors.js lays one on a trail and discovery.js
+// lays one in its trial, and neither asks stunts.js anything. So on a trail chunk a scripted ramp and
+// a stunt ramp landed 9.6 m apart - and 9.6 m was the closest pair in the world, measured over 2,304
+// chunks of seed 413, out of 1,131 ramps. Robert: "im noticing there are areas that are packed with
+// ramps, we cant have that ramps should be rare and spaced apart."
+//
+// Within a chunk it is a plain distance. ACROSS a chunk edge it cannot be - a chunk that generated its
+// eight neighbours to place one prop is a chunk that does not stream - so instead no ramp may stand
+// within RAMP_EDGE of the boundary, which is what spaces them across one without any chunk ever
+// having to look. tools/ramps.mjs measures both.
+const RAMP_MIN=34, RAMP_EDGE=11
+function spaceRamps(b){
+ const kept=[]
+ b.items=b.items.filter(o=>{
+  if(o.type!=='ramp')return true
+  const u=o.x-b.i*B,v=o.y-b.j*B
+  if(u<RAMP_EDGE||u>B-RAMP_EDGE||v<RAMP_EDGE||v>B-RAMP_EDGE)return false
+  if(kept.some(([x,y])=>Math.hypot(o.x-x,o.y-y)<RAMP_MIN))return false
+  kept.push([o.x,o.y]);return true
+ })
+ return b
+}
 function clearRamps(b){
+ spaceRamps(b)
  const ramps=b.items.filter(o=>o.type==='ramp')
  if(!ramps.length)return b
  const ate=[]

@@ -1,5 +1,9 @@
 import {readFileSync} from 'fs'
-import {car,move,clamp,rampTop,rampClimb,rampRide,rampOff,RAMP_LIP} from '../city/physics.js'
+import {car,move,clamp,rampTop,rampClimb,rampRide,rampOff,RAMP_LIP,rampAxis} from '../city/physics.js'
+import {rampChunk} from '../city/stunts.js'
+// the most a face may rise in one 5 cm step before it is a wall rather than a slope; how gentle the two
+// slanted sides have to stay; and how much steeper an end must be to read as an end
+const CLIMB_MAX=1.9, SIDE_MAX=.8, END_RATIO=1.6
 globalThis.window={THREE:{}}
 const {prop}=await import('../city/models.js')
 
@@ -12,12 +16,22 @@ const {prop}=await import('../city/models.js')
 // the car - it snapped it a metre and a half into the air with no climb at all, which is worse than a
 // wall, because the shape promises a wall and the physics gives you a teleport.
 //
-// It is a low four-sided mound now: it slopes up from EVERY edge to a small flat lip, the box is square
-// so the gradient is the same whichever way you come at it, and ONE formula - rampTop() in physics.js -
-// is both what models.js draws and what the car rides. This file holds all of that shut:
+// And now, a third time: "bring back the old ramp design where its two sides slanted not 4."
+//
+// That is the tent again, and the tent is the shape with the bug in it - so it comes back as a shape
+// and not as the bug. The two faces along the jump axis are the long slopes you take it on. The two
+// across it are SHORT AND STEEP rather than sheer: they read as upright ends from the car, they rise
+// at about twice the gradient of the sides, and they are still a surface. The rule that made the
+// four-sided mound safe is the one rule that does not change - NO VERTICAL STEP ANYWHERE ROUND THE
+// RIM - because that rule was never about how many sides slope, it was about not promising a wall and
+// delivering a teleport.
+//
+// ONE formula - rampTop() in physics.js - is both what models.js draws and what the car rides. This
+// file holds all of that shut:
 //   1. what is drawn is what is ridden, sampled triangle by triangle
-//   2. all four sides really do slope - no vertical step anywhere round the rim
-//   3. a car driven at it from each of the four directions gets the same jump
+//   2. no vertical step anywhere round the rim, on any of the four faces
+//   3. the two sides are the gentle ones and the two ends are steeper, by a stated margin, and a car
+//      driven in off an end is BUMPED where one driven up a side is launched
 //   4. game.js actually calls the shared code, instead of keeping a second shape of its own
 const fail=m=>{console.error('FAIL: '+m);process.exit(1)}
 const models=readFileSync('city/models.js','utf8')
@@ -47,6 +61,11 @@ let o=null
 for(let j=0;!o&&j<40;j++)for(let i=-6;!o&&i<=6;i++)o=generate(413,i,j).items.find(q=>q.type==='ramp')||null
 if(!o)fail('no chunk in 13 x 40 contains a ramp, so there is nothing to measure')
 const SIZE={w:o.w,l:o.l,h:o.h}
+// the blockers city/world.js stands at this ramp's two upright ends
+// how close two ramps may ever stand, and the most of the world that may have one
+const APART_MIN=28, RARE_MAX=.22
+const chunkOf=q=>generate(413,Math.floor(q.x/48),Math.floor(q.y/48))
+const blockOf=q=>chunkOf(q).items.filter(z=>z.rampWall===q.id)
 const tri=[],box=[]
 const m={
  poly:(c,...p)=>{const v=[];for(let k=0;k<p.length;k+=3)v.push([p[k],p[k+1],p[k+2]])
@@ -86,6 +105,7 @@ if(worst>.06)fail('what models.js DRAWS and what physics.js RIDES differ by '+wo
 // Walk in from the middle of each of the four edges and watch the height climb. A sheer wall shows up
 // as one big jump between two samples a few centimetres apart; a slope never does.
 const STEP=.05
+const AX=rampAxis(o)
 for(const [name,ax] of [['south',[0,1]],['north',[0,-1]],['west',[1,0]],['east',[-1,0]]]){
  const half=ax[0]?SIZE.w/2:SIZE.l/2
  let prev=0,biggest=0,rise=0
@@ -96,23 +116,29 @@ for(const [name,ax] of [['south',[0,1]],['north',[0,-1]],['west',[1,0]],['east',
  }
  if(rise<SIZE.h*.98)fail('coming in from the '+name+' the surface only ever reaches '+rise.toFixed(2)
   +' m of the ramp\'s '+SIZE.h+' m: that side does not go all the way up')
- if(biggest>STEP*1.2)fail('the '+name+' side rises '+biggest.toFixed(2)+' m in '+STEP+' m - that is a '
-  +'vertical wall, not a diagonal. This is exactly what Robert was complaining about.')
- // and the drawn geometry has to agree about it, not just the formula
+ // THE RULE THAT NEVER CHANGES, whatever shape is asked for. A face may be steep - the two ends are
+ // meant to be - but it may not be a STEP. A ramp is not a solid block, so a step does not stop a
+ // car, it teleports it up a face it never climbed. That is the bug the four-sided mound existed to
+ // fix, and the two-sided shape does not bring it back.
+ if(biggest>STEP*CLIMB_MAX)fail('the '+name+' side rises '+biggest.toFixed(2)+' m in '+STEP+' m - that '
+  +'is a wall, not a face, and a car does not stop against it, it is thrown up it.')
  const edge=drawn(ax[0]?-ax[0]*half+ax[0]*.02:0,ax[1]?-ax[1]*half+ax[1]*.02:0)
  if(edge>.1)fail('the '+name+' edge of the ramp is drawn '+edge.toFixed(2)+' m off the ground: the '
   +'slope starts with a kerb')
 }
-// the four gradients have to MATCH, or the box is not square: a car coming from the side would be
-// thrown harder than one coming up the end. The launch clamps lift into 3..10.2 m/s and at speed that
-// hides it, so measure the slope itself rather than only the jump.
-const grad=ax=>{const d=.35,half=ax?SIZE.l/2:SIZE.w/2
- return (rampTop(o,ax?0:-(half-d),ax?-(half-d):0)-0)/d}
-const grads=[grad(0),grad(1)]
-if(Math.abs(grads[0]-grads[1])/Math.max(...grads)>.05)
- fail('the sides rise at '+grads[0].toFixed(2)+' and the ends at '+grads[1].toFixed(2)+' m per metre: a '
-  +'ramp you can take from any direction has to be the same climb from any direction, which means a '
-  +'square box (city/world.js). This one is '+SIZE.w+' x '+SIZE.l+'.')
+// TWO SIDES SLANTED AND TWO NOT, stated as a number. Measured as the steepest the surface rises
+// anywhere along each axis, because a short face hides from a fixed probe.
+const steepest=ax=>{let m=0,half=ax?SIZE.l/2:SIZE.w/2
+ for(let d=-half;d<=half;d+=.02){
+  const a=ax?rampTop(o,0,d):rampTop(o,d,0),b=ax?rampTop(o,0,d+.02):rampTop(o,d+.02,0)
+  m=Math.max(m,Math.abs(b-a)/.02)}
+ return m}
+const side=steepest(AX==='x'?0:1),end=steepest(AX==='x'?1:0)
+if(!(end>side*END_RATIO))fail('the ends rise at '+end.toFixed(2)+' and the sides at '+side.toFixed(2)
+ +' m per metre. Robert asked for two sides slanted and not four, which means the ends have to read '
+ +'as ends - at least '+END_RATIO+'x the slope of the sides - or it is the four-sided mound again.')
+if(side>SIDE_MAX)fail('the slanted sides rise at '+side.toFixed(2)+' m per metre, which is not a ramp '
+ +'you take, it is one you hit')
 // the lip: a flat top you can aim at, and not so big the thing reads as a plinth
 if(rampTop(o,0,0)!==SIZE.h)fail('the middle of the ramp is not its full height')
 if(!(RAMP_LIP>.05&&RAMP_LIP<.4))fail('the flat lip is '+(RAMP_LIP*100).toFixed(0)+'% of the ramp: either '
@@ -144,16 +170,33 @@ const drive=(name,ang,v)=>{
   dist:+Math.hypot(land[0]-liftAt[0],land[1]-liftAt[1]).toFixed(2)}
 }
 const ways=[['south',0],['north',Math.PI],['west',Math.PI/2],['east',-Math.PI/2]]
+// which two of those four run along the jump's own axis - the slanted sides
+const ALONG=AX==='y'?['south','north']:['west','east']
 let runs=null
 for(const v of [24,8]){                       // fast, where the launch clamp binds, and slow, where it does not
  const set=ways.map(([n,ang])=>drive(n,ang,v))
  for(const r of set)if(r.lift<1)fail('from the '+r.name+' at '+v+' m/s the ramp threw the car only '
   +r.lift+' m/s - that side is not a ramp')
- for(const [what,f] of [['lift',r=>r.lift],['height',r=>r.peak],['distance',r=>r.dist]]){
-  const w=set.map(f),g=(Math.max(...w)-Math.min(...w))/Math.max(...w)
-  if(g>.25)fail('driven at '+v+' m/s the four approaches differ by '+(g*100).toFixed(0)+'% in '+what+': '
-   +set.map(r=>r.name+' '+f(r)).join(', ')+'. A ramp with four sides has to work the SAME on all four.')
- }
+ // OPPOSITE APPROACHES MATCH; THE TWO PAIRS DO NOT, AND THAT IS THE SHAPE.
+ //
+ // This used to insist all four were the same, which was right for a four-sided mound and is wrong
+ // for the two-sided one Robert asked for. What has to hold now is narrower and says more: taking a
+ // jump forwards and backwards along its own axis is the SAME jump either way - that is the rule he
+ // asked for first ("i dont like how one side is angled and the other side is flat") and it has
+ // never stopped being true - while coming in off an END gives you less, because an end is an end.
+ const along=set.filter(r=>ALONG.includes(r.name)),across=set.filter(r=>!ALONG.includes(r.name))
+ for(const [label,pair] of [['the two sides',along],['the two ends',across]])
+  for(const [what,f] of [['lift',r=>r.lift],['height',r=>r.peak],['distance',r=>r.dist]]){
+   const w=pair.map(f),g=(Math.max(...w)-Math.min(...w))/Math.max(...w)
+   if(g>.25)fail('driven at '+v+' m/s '+label+' differ by '+(g*100).toFixed(0)+'% in '+what+': '
+    +pair.map(r=>r.name+' '+f(r)).join(', ')+'. A jump has to be the same jump taken either way along '
+    +'itself - that was the first thing Robert ever asked about these.')
+  }
+ // (and NOT a comparison between the two pairs. This harness drives a bare ramp with no world around
+ //  it, so nothing here can hit the blocker that stands at each end - what stops a car coming in off
+ //  an end is that wall, and section 2 above is what holds the wall to account. Asserting the end
+ //  "throws you less" in a world with no wall in it would be measuring a situation the game never
+ //  puts a player in.)
  if(!runs)runs=set
 }
 
@@ -183,13 +226,78 @@ if(/const at=y=>o\.h\*Math\.max\(0,1-Math\.abs\(y\)\/hl\)/.test(game))
   +"   import ... ,rampRide,rampOff from './physics.js'\n"
   +'   ramp(a,o){rampRide(a,o)}\n'
   +'   for(let a of this.cars)if(rampOff(a)){ ... }')
-if(!/rampRide\(a,o\)/.test(game))fail('game.js does not call rampRide, so nothing rides the four-sided surface')
-if(!/rampOff\(a\)/.test(game))fail('game.js still decides for itself when a car has left a ramp, so it '
- +'can only launch off one of the four lips')
+if(!/rampRide\(a,o\)/.test(game))fail('game.js does not call rampRide, so nothing rides the shared surface')
+if(!/rampOff\(a\)/.test(game))fail('game.js still decides for itself when a car has left a ramp')
 if(/a\.vy<-1\.5&&a\.z<o\.h\*\.8/.test(game))
- fail('the kerb-flick branch is back - that only existed because a side of the ramp was a wall')
+ fail('the kerb-flick branch is back - game.js is second-guessing the shape again')
+// the model builds all four faces, and takes its two lips from the SHARED function - which is what
+// makes two of them long slants and two of them steep ends without the model knowing anything
 if(!/for\(const \[axis,sg\] of/.test(shape))
- fail('the model no longer builds four faces, so two of its sides are flat again')
+ fail('the model no longer builds four faces')
+if(!/rampLips\(o\)/.test(shape))
+ fail('the model no longer takes its lips from rampLips(), so the shape it draws can differ from the '
+  +'shape the car rides - which is the one thing this whole file exists to stop')
 
-console.log('ramps: four sides, one shape · drawn and ridden agree to '+worst.toFixed(3)+' m over 1681 '
+// --- 4. rare, and spaced apart -------------------------------------------------------------------
+// Robert: "im noticing there are areas that are packed with ramps, we cant have that ramps should be
+// rare and spaced apart." On the build this was written against, 2,304 chunks of seed 413 held 1,131
+// ramps and the closest two were 9.6 m apart - two jumps every 48 m through open country, and a
+// scripted trail ramp landing almost on top of a stunt one.
+//
+// Two rules do it, and they are measured here rather than read out of the source, because a spacing
+// rule that is only in a comment is a spacing rule for exactly as long as nobody adds a third placer:
+//   * city/stunts.js: a chunk may hold a jump only if its own draw is the highest in its 3 x 3
+//   * city/world.js: one last gate every placer passes through - RAMP_MIN apart inside a chunk, and
+//     RAMP_EDGE clear of the boundary, which is what spaces them ACROSS one without any chunk ever
+//     having to generate its neighbours
+let sited=[],chunks=0
+for(let i=-18;i<18;i++)for(let j=-18;j<18;j++){
+ chunks++
+ const rs=generate(413,i,j).items.filter(q=>q.type==='ramp')
+ if(rs.length>1)fail('chunk '+i+','+j+' holds '+rs.length+' ramps. One per chunk is the rule - two in '
+  +'a chunk is what packed the hills.')
+ for(const q of rs)sited.push([q.x,q.y])
+}
+let near=1/0,pair=null
+for(let a=0;a<sited.length;a++)for(let b=a+1;b<sited.length;b++){
+ const d=Math.hypot(sited[a][0]-sited[b][0],sited[a][1]-sited[b][1])
+ if(d<near){near=d;pair=[sited[a],sited[b]]}
+}
+const per=sited.length/chunks
+if(near<APART_MIN)fail('two ramps stand '+near.toFixed(1)+' m apart at '+pair[0].map(Math.round)+' and '
+ +pair[1].map(Math.round)+'. They are meant to be rare and spaced out; under '+APART_MIN+' m is a pair '
+ +'you meet as one obstacle.')
+if(per>RARE_MAX)fail('ramps stand in '+(per*100).toFixed(0)+'% of chunks, which is not rare - that is '
+ +'one every '+(48/Math.sqrt(per)/48).toFixed(1)+' chunks in each direction')
+// AND THE RARITY GATE ITSELF, tested as the thing it claims to be. The shared gate in world.js does
+// most of the spacing on its own, so losing the 3 x 3 draw in stunts.js only moves the world from 13%
+// of chunks to 17% - which no honest threshold on `per` can tell apart from a seed with more open
+// country in it. So the gate is tested directly: it is a pure function of the seed, and the property
+// it promises is that no two chunks inside one 3 x 3 both win.
+{
+ let winners=0,clash=null
+ for(let i=-30;i<30&&!clash;i++)for(let j=-30;j<30&&!clash;j++){
+  if(!rampChunk(413,i,j))continue
+  winners++
+  for(let a=-1;a<=1&&!clash;a++)for(let b=-1;b<=1;b++){
+   if((!a&&!b)||!rampChunk(413,i+a,j+b))continue
+   clash=[i,j,i+a,j+b];break
+  }
+ }
+ if(clash)fail('chunks '+clash[0]+','+clash[1]+' and '+clash[2]+','+clash[3]+' are neighbours and BOTH '
+  +'may hold a jump. The 3 x 3 draw in city/stunts.js is what keeps jumps off each other\'s doorstep; '
+  +'without it a run of open country gets one every 48 m again.')
+ if(!winners)fail('no chunk in 60 x 60 passes the rarity gate, so stunts.js can never place a jump')
+ const rate=winners/3600
+ if(rate>.16)fail('the rarity gate lets '+(rate*100).toFixed(0)+'% of chunks hold a jump, which is not '
+  +'a gate, it is a formality')
+}
+const stunts=readFileSync('city/stunts.js','utf8')
+if(!/^\s*if\(!rampChunk\(/m.test(stunts))fail('city/stunts.js no longer asks rampChunk before it '
+ +'places a jump, so the rarity gate is dead code')
+
+if(per<.02)fail('ramps stand in only '+(per*100).toFixed(1)+'% of chunks - rare has become absent, and '
+ +'a stunt car needs something to jump off')
+
+console.log('ramps: two slanted sides and two steep ends, one shape · '+sited.length+' ramps over '+chunks+' chunks ('+(per*100).toFixed(0)+'%), closest pair '+near.toFixed(1)+' m · drawn and ridden agree to '+worst.toFixed(3)+' m over 1681 '
  +'samples · '+ramps+' ramps in the sweep, none with anything solid standing in it · '+runs.map(r=>r.name+' '+r.lift+' m/s, '+r.peak+' m up, '+r.dist+' m long').join(' · '))

@@ -142,7 +142,11 @@ export const copBearing=(r,v=0)=>{
 // complaint, and they are bounded by TRAFFIC_CAP and by the frame rate.
 //
 // was: budget [0,2,5,9,15,21,29]  caps [0,2,3,5,7,9,11]  spawn [0,3.1,2.6,2,1.65,1.36,1.22]
-export const costs=[1,2,2,3,5,3],budget=[0,3,7,11,17,23,31],caps=[0,3,4,6,8,10,12],levels=[0,0,33,88,170,300,476]
+// ...and how MANY of them, which is the other half of "1-3 are too easy": one star used to buy three
+// points of police and a cap of three cars, so a single cruiser you had already outrun was the whole
+// of the law. The low stars get numbers now as well as speed; the top is where it was.
+export const OPEN_ROAD=.075   // how much over its own road limit a cruiser will spend to close on an open road
+export const costs=[1,2,2,3,5,3],budget=[0,6,10,15,19,25,31],caps=[0,5,6,8,9,11,12],levels=[0,0,33,88,170,300,476]
 export const pace={Classic:1,Relaxed:.64,Hardcore:1.55,Mayhem:3.7,Cruise:0}
 export function valid(w,cars,c){
  return w.at(c.x,c.y)&&['road','bridge'].includes(w.surface(c.x,c.y))&&!cars.some(a=>distance(a,c)<9)&&
@@ -702,10 +706,19 @@ export class Traffic{
   // but the cause was the goal speed above being the car's STAT rather than its road limit, which
   // was true of every unit. With that fixed this is what it always meant: on an open road with you
   // pulling away, a cruiser stops driving sensibly. It still backs off the moment the gap closes.
+  // THE OPEN ROAD. A car running flat out away from a cruiser that can see it, with room between
+  // them, is the one case where the police stop driving like traffic and start driving like a chase.
+  //
+  // It used to pull the goal UP TO the cruiser's own road limit, which worked while the chase speed
+  // sat well under it. Now that the police keep up with a sedan at one star (city/pursuit.js), the
+  // goal is already at that limit and the pull did nothing at all - measured, 48.3 m/s with the car
+  // coming at it and 48.3 with it running, which is a condition that no longer conditions anything.
+  // So it lifts the CEILING rather than reaching for it: on an open road they will spend a little
+  // more than their own road limit to close, and nowhere else.
   if(sight&&a.role!=='Reserve'&&d>10&&p.v>30){
    const away=((p.x-a.x)*p.vx+(p.y-a.y)*p.vy)/d
    const open=clamp((away-30)/8,0,1)*clamp((d-10)/12,0,1)
-   goal.speed+=(roadLimit(a.p)*(.8+.2*a.nerve)-goal.speed)*open
+   goal.speed=Math.max(goal.speed,goal.speed+roadLimit(a.p)*OPEN_ROAD*(.8+.2*a.nerve)*open)
   }
   return sight?pressureLine(this.g,a,p,goal,d):goal
  }

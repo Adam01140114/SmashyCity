@@ -31,7 +31,11 @@ const {ground}=await import('../city/terrain.js')
 const {hydro}=await import('../city/hydrology.js')
 
 const SEEDS=[413,7,4242]
-const I0=-8,I1=8,J0=-4,J1=24                      // the sweep, in chunks
+// THE SWEEP, in chunks. Widened on 2026-12-29: jumps went from 264-352 per km2 to 53-59 when Robert
+// asked for them to be rare, and the old window held only three stunt-chosen jumps - a sample where
+// one refusal is 33% and this check swings red and green on noise. Rarity is the point now, so the
+// window has to grow to keep measuring the same number of jumps.
+const I0=-16,I1=16,J0=-10,J1=40
 const B=48, AREA=(I1-I0+1)*(J1-J0+1)*B*B/1e6      // km2 of one seed's sweep
 const H=1/120                                     // the step game.js runs the cars at
 const SPEED=22                                    // a street speed: fast enough to use a lip, not a rocket
@@ -60,17 +64,31 @@ const total=SEEDS.reduce((n,s)=>n+ramps.get(s).length,0)
 console.log('stuntspots: '+total+' ramps over '+(AREA*SEEDS.length).toFixed(2)+' km2 of three seeds · '
  +SEEDS.map((s,k)=>s+': '+ramps.get(s).length+' ('+density[k].toFixed(0)+'/km2)').join(' · '))
 
-// THE FLOOR. Set under what the world measures today (264-352 per km2 on these three seeds) and well
-// over the sparse world this replaced, which measures 94, 97 and 98 on the same sweep - taken by
-// MUTATION, with `stuntsIn` lifted out of world.js's generate() chain in a copy of the tree so only
-// the ten hand-placed `add('ramp',...)` lines were left. So there is room for ordinary tuning here
-// and none at all for the jumps quietly going away again.
-const FLOOR=200
-for(const [k,seed] of SEEDS.entries())if(density[k]<FLOOR)
- fail('seed '+seed+' has '+density[k].toFixed(0)+' jumps per km2, under the floor of '+FLOOR+'. '
-  +'The world is meant to be FULL of stunt jumps (Robert: "Add in a lot more opportunities for stunt '
-  +'jumps"), and city/stunts.js puts them where the land will carry one. '+ramps.get(seed).length
-  +' ramps in '+AREA.toFixed(2)+' km2 is the thin world that came before it.')
+// A BAND, AND ROBERT HAS ASKED FOR BOTH EDGES OF IT.
+//
+// First: "Add in a lot more opportunities for stunt jumps" - and this was a FLOOR of 200 per km2,
+// against a world that measured 264-352 and a sparse one before it at 94-98.
+//
+// Then, 2026-12-29: "im noticing there are areas that are packed with ramps, we cant have that ramps
+// should be rare and spaced apart." The same world he asked to be filled had become one he could not
+// drive through. So the floor comes down and a CEILING goes up beside it, and both numbers stay, so
+// that neither instruction can be lost by somebody tuning in one direction and not reading the other.
+//
+// The world measures 53-59 per km2 now (413, 4242, 7) under the two rules that did it: the 3 x 3
+// rarity draw in city/stunts.js and the shared spacing gate in city/world.js. That is a jump about
+// every 130 m of open country, which is rare enough to be a thing you notice and often enough to be
+// a thing you can look for. tools/ramps.mjs holds the spacing itself.
+const FLOOR=25, CEILING=110
+for(const [k,seed] of SEEDS.entries()){
+ if(density[k]<FLOOR)
+  fail('seed '+seed+' has '+density[k].toFixed(0)+' jumps per km2, under the floor of '+FLOOR+'. Rare '
+   +'is what Robert asked for; absent is not, and a stunt car needs something to jump off. '
+   +ramps.get(seed).length+' ramps in '+AREA.toFixed(2)+' km2.')
+ if(density[k]>CEILING)
+  fail('seed '+seed+' has '+density[k].toFixed(0)+' jumps per km2, over the ceiling of '+CEILING+'. '
+   +'Robert: "im noticing there are areas that are packed with ramps, we cant have that ramps should '
+   +'be rare and spaced apart." At this density a drive through open country is a slalom of them.')
+}
 
 // ---------------------------------------------------------------- 2. how far apart
 // Nearest neighbour from each jump, and - the number a driver actually feels - how far it is to the
@@ -97,8 +115,14 @@ console.log('stuntspots: between one jump and the next '+mid(gaps).toFixed(0)+' 
  +mid(reach).toFixed(0)+' m (median), '+p90(reach).toFixed(0)+' m at p90, over '+reach.length+' places')
 
 // A CEILING on the second one, for the same reason the floor exists. A world can hold the density up
-// and still hide every jump in three valleys.
-const SPREAD=90
+// and still hide every jump in three valleys - that is what this catches, and it still does.
+//
+// Raised from 90 m to 190 m on 2026-12-29, with the density band above and for the same reason: "ramps
+// should be rare and spaced apart". Rare and evenly spread means the walk to the nearest one gets
+// LONGER, and 90 m was a number written when the world held six times as many. It measures 100 m
+// now. What the ceiling is still for is bunching: if every jump ends up in three valleys this goes
+// past 190 m long before the density band notices anything is wrong.
+const SPREAD=190
 if(mid(reach)>SPREAD)fail('from an ordinary place on dry land the nearest jump is '+mid(reach).toFixed(0)
  +' m away at the median, past the '+SPREAD+' m this check allows: the jumps are bunched, so most of '
  +'the world still has none.')

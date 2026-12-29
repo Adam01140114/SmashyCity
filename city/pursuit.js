@@ -57,7 +57,18 @@ export function captureDelta(cops,v,walker=false,bust=1){
 // against a saloon's 49.8); by four stars they match you and past that they have the edge, which is
 // what the last two stars are FOR. Nerve still varies a driver, but over a tenth of the range
 // rather than a quarter: a nervous officer drives differently, he does not drive a slower car.
-export const PURSUIT_PACE=[0,.86,.91,.96,1,1.045,1.09]
+// HOW FAST THE POLICE DRIVE, as a multiple of what their own car will do on a road.
+//
+// Robert: "make the cops harder to avoid right now stars 1-3 are still way too easy." Measured, he was
+// describing arithmetic: at one star a cruiser chased at 42.5 m/s while an ORDINARY sedan does 49.8,
+// so the player was 17% faster than the law and escaping was holding the throttle down in a straight
+// line. Two stars was 4.8 m/s slower, three was 2.4. Only at four did the police match a mid car.
+//
+// So the whole curve goes up and the bottom of it goes up most: one star is 48.4 now, which is a shade
+// under a sedan and over a van, and the gap you have to open has to be opened by driving rather than
+// by waiting. The top is still escapable in the quick cars - six stars is 55.8 against a Nova's 57.9 -
+// because a chase you cannot ever win is not a chase, it is a timer.
+export const PURSUIT_PACE=[0,.98,1.01,1.04,1.07,1.10,1.13]
 export function chaseSpeed(a,level){
  const k=PURSUIT_PACE[Math.max(0,Math.min(PURSUIT_PACE.length-1,level|0))]??1
  return roadLimit(a.p)*k*(.93+.07*(a.nerve??.88))

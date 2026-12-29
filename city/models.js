@@ -40,7 +40,7 @@ import {chocolateModel} from './chocolate.js'
 import {obsidianModel} from './obsidian.js'
 import {display,furnishing} from './civic.js'
 import {mix} from './region.js'
-import {RAMP_LIP} from './physics.js'
+import {RAMP_LIP, rampLips} from './physics.js'
 export const U=Math.cos(.575),V=Math.sin(.575),ink='#1b2840',white='#fffce9',red='#fb493d',glass='#2c5473'
 const shades=new Map
 function shade(col,k){
@@ -411,7 +411,10 @@ export function prop(m,o){
   // faces are built from the same RAMP_LIP, and tools/ramps.mjs samples these triangles against it so
   // the shape and the physics can never part company. (The box is square - city/world.js - so the
   // gradient is the same whichever of the four ways you come at it.)
-  const hw=w/2,hl=l/2,fx=RAMP_LIP*hw,fy=RAMP_LIP*hl
+  // the two lips are not the same any more: gentle along the jump's own axis, steep across it, so the
+  // same four-face loop below paints two long slanted sides and two short upright-looking ends.
+  const [lipX,lipY]=rampLips(o)
+  const hw=w/2,hl=l/2,fx=lipX*hw,fy=lipY*hl
   const n=mix(7,Math.round(o.x*4),Math.round(o.y*4))
   // a point on one face: `t` up the slope (0 at the base edge, 1 at the lip), `e` across it (-1..1).
   // The cross extent narrows as it rises, which is what runs a hip ridge up each of the four corners.
