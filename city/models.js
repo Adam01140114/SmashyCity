@@ -11,6 +11,7 @@ import {treesModel} from './models-trees.js'
 import {rockModel} from './models-rock.js'
 import {shoreModel} from './models-shore.js'
 import {plantingModel} from './models-planting.js'
+import {groundcoverModel} from './models-groundcover.js'
 import {streetlightsModel} from './models-streetlights.js'
 import {signsModel} from './models-signs.js'
 import {streetfurnitureModel} from './models-streetfurniture.js'
@@ -309,7 +310,7 @@ export function sails(m,o,a){
 // The category files, in one list so adding another is one line. They are asked BEFORE the else-if
 // ladder at the end of this function, so a model that has moved out wins and the old branch below is
 // simply unreachable until somebody deletes it (tools/modelsplit.mjs insists nobody leaves one).
-const CATEGORY=[treesModel,rockModel,shoreModel,plantingModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel]
+const CATEGORY=[treesModel,rockModel,shoreModel,plantingModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel]
 export function prop(m,o){
  if(heights.prop(m,o))return
  if(streetProp(m,o))return
