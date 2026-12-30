@@ -1908,7 +1908,23 @@ void main(){
   // which boxes did the hiding: drive() fades those whole, so the lot goes see-through rather than a circle
   const found=this.found||(this.found=new Set());found.clear()
   for(const o of w.near(b.x+hx*18,b.y+hy*18,30)){
-   if(o.gone||o.inner||!(o.h>1.6)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
+   // A THIN SLAB HELD UP IN THE AIR IS A CEILING, NOT A RAMP. Robert, a second time: "why is the
+   // roof of this building not transparent when the rest of the building is?"
+   //
+   // The note below fixed this for a building whose declared height understates what it draws. It
+   // did not fix the case in his picture, which is different: a hospital's HELIPAD IS ITS OWN ITEM,
+   // a slab about half a metre thick sitting on top of the building. The hospital clears 1.6 m and
+   // fades; the slab does not and never enters the list, so the walls dithered away and the roof
+   // stayed solid - a white lid between the camera and the car.
+   //
+   // The 1.6 m test is here to skip things that lie ON the ground, where a flat thing never stands
+   // between you and the camera: a ramp, a dock, a railtrack. city/civic.js says of exactly this
+   // family that when it is "a surface rather than a building (ramp, dock, deck, strip, vista,
+   // helipad), it is held up in the air" - so thickness is the wrong question and height above you
+   // is the right one. Anything whose top clears your head is a ceiling whatever its thickness;
+   // anything lying on the ground still falls out exactly as before.
+   const ceiling=o.h<=1.6&&this.gnd(o.x,o.y)+(o.z||0)+drawnTop(o)>b.z+2.2
+   if(o.gone||o.inner||!(o.h>1.6||ceiling)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
    let lo,hi
    if(o.type==='span'){lo=Math.min(o.a0,o.a1)-.6;hi=Math.max(o.a0,o.a1)+.05}
    // THE TOP OF THE BOX IS WHAT IS DRAWN, not what the world says. Robert: "going behind a

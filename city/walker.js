@@ -10,8 +10,22 @@ import {U,V} from './models.js'
 import {ground as groundAt} from './terrain.js'
 import {CHARS} from '../characters.js'
 const TAU=Math.PI*2
-// Base walking speed, before terrain and character modifiers.
-export const RUN=12.75,SHOT=.17,RANGE=34,DAMAGE=9
+// Base running speed, before terrain and character modifiers. Robert: "make the character able to
+// run faster."
+//
+// 12.75 -> 15.5 on the flat (+22%), and the sprint multiplier 1.7 -> 1.95, so a sprint goes 21.7 ->
+// 30.2 m/s (+39%). Both were raised rather than just one: lifting only the sprint would have left
+// ordinary running - which is most of the time you spend on foot - exactly as it was, and lifting
+// only the base would have made the sprint button matter less.
+//
+// For scale: a mid-range car's top speed is about 39 in these units and a fast one 53, so on foot
+// you now move at about 40% of a car instead of 33%, and a sprint is comfortably quicker than city
+// traffic. That is the point - the gap was wide enough that being on foot felt like a punishment.
+//
+// Nothing in tools/ pins this number: tools/footmove.mjs tests the TURN_ constants and the gait, not
+// the speed, so this is free to tune. What it must not break is the gait's footfall timing, which is
+// a function of speed - see gait() below.
+export const RUN=15.5,SHOT=.17,RANGE=34,DAMAGE=9
 // How far a shot reaches a thing that FLIES. This is the real reason Robert could not shoot a plane
 // down even after the aim became three-dimensional: a shot reached 34 m, a police helicopter cruises
 // at 14 m and is usually further than that away across the ground, so the bullet stopped short of it
@@ -23,7 +37,7 @@ export const AIR_RANGE=110   // see the note above: the police helicopter's own 
 // sprint: 1.7 times a run, off a stamina bar that holds SPRINT seconds of it; the moment you stop sprinting it
 // starts filling again (full in 12 s: REFILL a second); run it dry and you're out of breath till there's a little
 // back (BREATH seconds' worth)
-export const SPRINT=30,SPRINT_X=1.7,REFILL=2.5,BREATH=3
+export const SPRINT=30,SPRINT_X=1.95,REFILL=2.5,BREATH=3
 // DEEP WATER. There was a comment here saying "deep water: you can swim a little, not for long" over
 // a line that read `w.wet=0`, and `w.wet` was never anything else - so you could swim to the far side
 // of the ocean and arrive fresh. Robert: "what means drowning if you dont swim".
