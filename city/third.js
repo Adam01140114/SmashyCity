@@ -249,7 +249,28 @@ export class Third{
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uReach;uniform float uLift;uniform float uFloor;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>max(yr.x+.35,uFocus.y+uFloor)&&vWorld.y<yr.y+.4)')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+max(uLift,uFloor);bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
+     // THE CORRIDOR IS A WEDGE, NOT A WALL. uCut is a vertical-walled corridor running from you to
+     // the camera, and everything in it above uLift used to go - all the way up, for fifty metres.
+     // But the camera is UP as well as back, so what can hide you at `al` metres along that corridor
+     // is only what stands near the line of sight there. A bank three metres high forty metres away,
+     // with the sight line thirty-six metres over it, never hid anything, and stippling it out is the
+     // same mistake as the occluder box one layer down: cutting more than the test ever looked at.
+     // Measured in the game, that is the difference between a stipple band up the whole screen and a
+     // window the size of the car.
+     //
+     // AIMED AT THE CAR, NOT AT A POINT. uFocus is one point a metre off the ground and the thing you
+     // are trying to see is a box a few metres across: the ray to its near-bottom corner runs lower
+     // than the ray to uFocus, and a wedge pinned to uFocus alone leaves a shin of hillside standing
+     // over exactly that corner - which is how the first attempt at this sliced the nose off the car.
+     // So the wedge starts a car-radius lower and a car-radius nearer, and uCut IS that radius: it is
+     // worked out from the car's own length in drive(), so a bus and a hatchback each get their own.
+     // uToCam is a unit vector, so its y over the length of its xz is the tangent of the elevation,
+     // with no new uniform to keep in step.
+     //
+     // It is also deliberately a trim and never a widening: for the first ten metres the old uLift
+     // floor is still the higher of the two and still governs, so close in nothing whatever changes,
+     // and nothing below you is holed - the rule the max() in IN_OCC keeps for the boxes.
+    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+max(uLift,uFloor);bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;over=over&&vWorld.y>uFocus.y-uCut+max(0.,al-uCut)*(uToCam.y/reach);}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
@@ -1937,10 +1958,13 @@ void main(){
    const D={x:V*Math.cos(el),y:-U*Math.cos(el),z:Math.sin(el)},ck=this.cutK||(this.cutK=[]),seen=this.cutSeen||(this.cutSeen=[]),last=this.cutT||(this.cutT=[])
    const dt=Math.min(.1,Math.max(0,t-(last[i]??t)));last[i]=t
    const held=this.occHold||(this.occHold=[])
+   const heldL=this.occHoldLand||(this.occHoldLand=[])
    if(this.hidden(g,b,D)){seen[i]=t
     // keep a copy per view: the fade runs on after you are clear again, and the scratch boxes are long gone
     const h=held[i]||(held[i]=[]);h.length=0
     for(let k=0;k<this.occN;k++)h.push(Float64Array.from(this.occ[k]))
+    // ...and with them WHETHER THE GROUND WAS ONE OF THEM, for the same reason and the same lifetime
+    heldL[i]=this.occLand
    }
    const want=t-(seen[i]??-9)<.3?1:0;ck[i]=(ck[i]||0)+(want-(ck[i]||0))*Math.min(1,dt*(want?8:4))
    const r=b.p?.cls?Math.max(3,(b.p.l||4)*.62+.7):2.1
@@ -1948,6 +1972,19 @@ void main(){
    // A building, a tree, a deck: fade the whole thing. A hillside has no box to fade, so that alone still gets
    // the old porthole - there is nothing else to make see-through.
    const hv=held[i],on=ck[i]>.02,m=on&&hv?Math.min(OCCLUDERS,hv.length):0
+   // AND THE TWO ARE NOT ALTERNATIVES. This used to read `!m` - a box was found, so fade the boxes
+   // and leave the porthole shut, on the reasoning that a box was what hid you. In a mountain tunnel
+   // both hide you at once: hidden() finds the rocks and the cornice standing in the line AND fifty
+   // metres of mountain behind them, and `!m` then switched off the only thing that can see through
+   // the mountain. The boxes dithered away and the hill did not, so the picture was the hillside with
+   // the car buried somewhere inside it - which from the driver's seat is being stuck in the scenery.
+   // (Robert's photograph; reproduced at seed 413, -1104,-2232, and tools/tunnelsight.mjs is the check.)
+   //
+   // The ground's own cut is the bounded cylinder and nothing else - an occluder's BOX must never hole
+   // the terrain, which is the fault tools/throughground.mjs exists for - so what has to change is WHEN
+   // the cylinder comes on, not what it cuts. It comes on whenever hidden() reports that the ground was
+   // one of the things in the way, whether or not something boxed was in the way too.
+   const land=on&&!!heldL[i]
    // A lamp post or a sign is a box with next to no depth - one came through as z -444 to -444, which no
    // fragment can ever be inside - and a wall sitting exactly on the boundary can fall outside it to float
    // rounding. A little padding fixes both.
@@ -1957,7 +1994,7 @@ void main(){
    this.cut.uOccN.value=m
    this.cut.uOccK.value=m?Math.min(OCC_FADE,(ck[i]||0)*OCC_FADE):0
    this.cut.uFloor.value=TUNE.seeThroughFloor
-   this.cut.uCut.value=on&&!m?r*ck[i]:0
+   this.cut.uCut.value=on&&(land||!m)?r*ck[i]:0
   }else{this.cut.uCut.value=0;this.cut.uOccN.value=0}
   // the pin you're heading for: its tall blue beam (as on foot)
   this.pinBeam(view.nav?.target)
@@ -2205,21 +2242,50 @@ void main(){
   }
   const slab=(p,d,a,c,r)=>{if(Math.abs(d)<1e-6){if(p<a||p>c)r[0]=1e9;return}let u=(a-p)/d,v=(c-p)/d;if(u>v){const q=u;u=v;v=q}if(u>r[0])r[0]=u;if(v<r[1])r[1]=v}
   const r=this.ray||(this.ray=[0,0])
+  // WHETHER THE GROUND ITSELF WAS ONE OF THE THINGS HIDING YOU - kept apart from the boxes, because
+  // the two are cut away by two different mechanisms and only one of them can touch the ground.
+  //
+  // Robert, with a photograph from inside a mountain tunnel: "I somehow got stuck inside the mountain
+  // because I went in through this entrance." He was not stuck - the car drove straight through at up
+  // to 114 mph - the CAMERA was. drive() below read this method's one boolean and then asked a second
+  // question it could not answer: a box was found, so fade the boxes; no box, so it must have been a
+  // hillside, punch the porthole. Inside a tunnel BOTH are true at once - four rocks and a snow cornice
+  // on the flank stand in the line, and fifty metres of mountain stands behind them - and the `!m` arm
+  // turned the porthole OFF the moment any box was found. The four rocks dithered away and the mountain
+  // they were sitting on did not, so the frame was the hillside with the car somewhere inside it.
+  //
+  // So: ask the ground EVEN WHEN A BOX HAS ALREADY SAID YES. The return value is unchanged in every
+  // case (it was `any||land` before, with the walk skipped when `any`); what is new is that the answer
+  // to "was it the ground" survives the call.
+  let land=false
   const blocked=(px,py,pz)=>{
    let any=false
    for(let k=0;k<n;k++){const q=boxes[k];r[0]=.35;r[1]=90;slab(px,D.x,q[0],q[1],r);slab(py,D.y,q[2],q[3],r);slab(pz,D.z,q[4],q[5],r);if(r[0]<=r[1]){found.add(k);any=true}}
+   // AS FAR AS THE CUT CAN REACH, AND NO FURTHER - in both directions. uReach bounds the cylinder at
+   // CUT_REACH metres measured ON THE GROUND, while `s` here walks the 3D line, so the two only agree
+   // when the walk is divided by cos(elevation) - `ch`, already worked out above. At the fixed 42 the
+   // Chase view looked 31 m out and cut 50: ground that hid you between those two was never found, and
+   // in Overhead, where cos is 0.37, the walk reached a sixth of what the cut could have taken away.
+   //
+   // THE GROUND IS WALKED BEFORE THE BOXES ARE ANSWERED FOR, and that order is the point: `land` is
+   // read by drive(), so it has to be settled whether or not a box has already said yes. The two
+   // returns below are therefore separate lines rather than one `any||hit` - the answer is identical
+   // either way, and tools/seethrough.mjs pins the second of them as the scan's own contract.
+   let hit=false
+   for(let s=3;s<=CUT_REACH/ch;s+=3)if(this.gnd(px+D.x*s,py+D.y*s)>pz+D.z*s+.3){hit=true;land=true;break}
+   if(hit)return true
    if(any)return true
-   for(let s=3;s<=42;s+=3)if(this.gnd(px+D.x*s,py+D.y*s)>pz+D.z*s+.3)return true
    return false
   }
   const keep=()=>{
    const o=this.occ||(this.occ=[]);let m=0
    for(const k of found){if(m>=OCCLUDERS)break;const q=boxes[k],d=o[m]||(o[m]=new Float64Array(6));d.set(q);m++}
-   this.occN=m;return true
+   this.occN=m;this.occLand=land;return true
   }
   if(blocked(b.x,b.y,zm))return keep()
   const s=Math.sin(b.a||0),c=Math.cos(b.a||0),hl=(b.p?.l||.8)*.42,hw=(b.p?.w||.8)*.42;let k=0
   for(const [u,v] of [[s*hl,c*hl],[-s*hl,-c*hl],[c*hw,-s*hw],[-c*hw,s*hw]])if(blocked(b.x+u,b.y+v,zm)&&++k>=2)return keep()
+  this.occLand=false
   return false
  }
  // the pin you're heading for: a tall blue beam

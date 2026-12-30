@@ -176,17 +176,46 @@ try{
     +'pixel ratio '+box.dpr+' - main.js\u2019s frame-rate governor holds the resolution down when '
     +'frames run long. One dither pixel is then not one image pixel and the pattern below cannot be '
     +'counted, so NOTHING is asserted. Run this on a quieter machine.')
-   const file=await b.shot('throughground-'+spot.seed)
-   const after=await sized()
-   assert(after.buf[0]===box.buf[0]&&after.buf[1]===box.buf[1],'seed '+spot.seed+': the renderer '
-    +'moved from '+box.buf+' to '+after.buf+' while the picture was being taken, so the picture is '
-    +'of two resolutions. Nothing is asserted.')
-   const n=dither(png(file),box.at,box.css)
-   const top=Math.max(...n),rest=n.slice().sort((a,c)=>c-a)[1]
-   results.push({...spot,wit,n,top,rest,file})
+   // TWO CUTS, PHOTOGRAPHED APART. There are two things that can dither a fragment away and only one
+   // of them is allowed anywhere near the terrain: the occluder BOX (uOccN), which is the fault this
+   // check was written for, and the bounded cylinder (uCut), which is the ground's own cut and which
+   // hidden() earns by walking the line to the camera. Until recently the two never ran at once here,
+   // so one picture could be read as "any dither on the ground at all is the box", and the comment
+   // above says as much. That stopped being true when city/third.js was fixed to let the cylinder
+   // come on alongside a box - without that, driving into a mountain tunnel finds a rock in the way,
+   // fades the rock, and leaves fifty metres of mountain standing over the car (Robert's photograph;
+   // tools/tunnelsight.mjs). At both of these spots the gorge wall genuinely stands between the car
+   // and the camera, so the cylinder is now correctly on here too, and a single picture cannot tell
+   // the earned cut from the fault.
+   //
+   // So each is switched off in turn, at the moment of drawing, and photographed on its own. The
+   // wrapper puts the uniform straight back, so nothing else in the frame changes and the game
+   // carries on. A uniform zeroed between frames would simply be written again by drive().
+   await b.eval(`const T=window.__dev.third,gl=T.gl
+    if(!gl.__tg){const orig=gl.render.bind(gl);gl.__tg=true
+     gl.render=(sc,cam)=>{const c=T.cut,uc=c.uCut.value,un=c.uOccN.value
+      if(window.__tgOnly==='box')c.uCut.value=0
+      if(window.__tgOnly==='cyl')c.uOccN.value=0
+      try{orig(sc,cam)}finally{c.uCut.value=uc;c.uOccN.value=un}}}
+    return 1`)
+   const shot=async only=>{
+    await b.eval('window.__tgOnly='+JSON.stringify(only)+';return 1');await sleep(500)
+    const f=await b.shot('throughground-'+spot.seed+'-'+only)
+    const a=await sized()
+    assert(a.buf[0]===box.buf[0]&&a.buf[1]===box.buf[1],'seed '+spot.seed+': the renderer moved from '
+     +box.buf+' to '+a.buf+' while the pictures were being taken, so they are of two resolutions. '
+     +'Nothing is asserted.')
+    return {file:f,n:dither(png(f),box.at,box.css)}
+   }
+   const boxOnly=await shot('box'), cylOnly=await shot('cyl')
+   await b.eval('window.__tgOnly=null;return 1')
+   const topOf=n=>({top:Math.max(...n),rest:n.slice().sort((a,c)=>c-a)[1]})
+   results.push({...spot,wit,box:{...boxOnly,...topOf(boxOnly.n)},cyl:{...cylOnly,...topOf(cylOnly.n)}})
    console.log('throughground: seed '+spot.seed+' '+spot.what+', '+wit.zone+', ground '+wit.ground
-    +' m, '+wit.uOccN+' occluders at '+wit.uOccK+' - dither blocks by corner '+JSON.stringify(n))
-   console.log('  picture: '+file)
+    +' m, '+wit.uOccN+' occluders at '+wit.uOccK+', cylinder '+wit.uCut+' m - dither blocks by '
+    +'corner with ONLY THE BOXES '+JSON.stringify(boxOnly.n)+', with ONLY THE CYLINDER '
+    +JSON.stringify(cylOnly.n))
+   console.log('  pictures: '+boxOnly.file+'  '+cylOnly.file)
    for(const e of b.errors.slice(0,2))console.error('PAGE ERROR: '+e)
    assert.equal(b.errors.length,0,b.errors.length+' error(s) on the page - a measurement off a broken page is worse than none')
   }finally{await b.close()}
@@ -194,14 +223,41 @@ try{
 }finally{srv.close()}
 
 for(const r of results){
- const ceiling=Math.max(FLOOR,r.rest*RUNAWAY)
- assert(r.top<=ceiling,'seed '+r.seed+', '+r.what+': with every mesh but the TERRAIN hidden, '
-  +r.top+' two-by-two blocks of the picture carry the cutaway\u2019s dither in one corner of the '
-  +'grid, against '+r.rest+' in the next busiest corner. That is the ground being stippled out - '
-  +'holes in a hillside that was never between the car and the camera. Look at '+r.file+'. '
-  +'city/third.js: an occluder\u2019s BOX must not hole the ground; the ground has its own cut, '
-  +'the bounded cylinder uCut, and that is the one hidden() earns by walking the line to the camera.')
+ // 1. THE FAULT. With the ground's own cut switched off, nothing may be stippled out of the terrain
+ //    at all: whatever is left is an occluder's BOX holing the ground, which is the canyon-wall
+ //    report and the whole reason for this file.
+ const ceiling=Math.max(FLOOR,r.box.rest*RUNAWAY)
+ assert(r.box.top<=ceiling,'seed '+r.seed+', '+r.what+': with every mesh but the TERRAIN hidden and '
+  +'the ground\u2019s own cylinder switched off, '+r.box.top+' two-by-two blocks of the picture carry '
+  +'the cutaway\u2019s dither in one corner of the grid, against '+r.box.rest+' in the next busiest '
+  +'corner. That is the ground being stippled out by an occluder\u2019s BOX - holes in a hillside '
+  +'that was never between the car and the camera. Look at '+r.box.file+'. city/third.js: a box is a '
+  +'fine stand-in for the thing that fills it and a terrible one for the ground; the ground has its '
+  +'own cut, the bounded cylinder uCut, and that is the one hidden() earns by walking the line to '
+  +'the camera.')
+ // 2. AND THE EARNED CUT MUST STAY A WINDOW. The cylinder is allowed to hole the terrain - that is
+ //    what lets you see your own car through a hillside or a mountain - but it is a corridor a few
+ //    metres wide running at most CUT_REACH metres toward the camera, and it is bounded ABOVE by the
+ //    line of sight as well. Without that last bound it takes the whole column of hillside above the
+ //    corridor, most of which was never between the car and the camera; at the gorge crossing below
+ //    that is a stipple band up the screen rather than a window beside the car.
+ //
+ //    THE CEILING IS MEASURED, NOT GUESSED, and it is mutation tested, which is how it got its value.
+ //    Same spots, same camera, cylinder photographed on its own:
+ //        seed 413   bounded by the line of sight   2,922 blocks      unbounded   5,130
+ //        seed 7     bounded by the line of sight   1,998 blocks      unbounded   2,441
+ //    The first version of this line read 9,000 and the unbounded build sailed under it - a ceiling
+ //    no mutation can reach is a check that cannot fail, which is worse than no check. 4,000 sits
+ //    between the two, and the bounded figure is steady to a third of a per cent across runs
+ //    (2,913 and 2,922 on two of them), because the picture is one parked car on a pinned seed.
+ const WINDOW=4000
+ assert(r.cyl.top<=WINDOW,'seed '+r.seed+', '+r.what+': the ground\u2019s own cylinder is stippling '
+  +r.cyl.top+' two-by-two blocks of the terrain, against a ceiling of '+WINDOW+'. It is meant to be a '
+  +'window about the size of the car punched along the line to the camera, not a band up the screen. '
+  +'Look at '+r.cyl.file+'. city/third.js cutShader(): the corridor is bounded by uReach along the '
+  +'ground and by the line of sight above it, and one of those two is no longer holding.')
 }
-console.log('throughground: the terrain carries no cutaway dither at '+results.length
- +' places where the cutaway is fully on - worst corner '+Math.max(...results.map(r=>r.top))
- +' blocks against '+Math.max(...results.map(r=>r.rest))+' in the next busiest')
+console.log('throughground: at '+results.length+' places where the cutaway is fully on, no '
+ +'occluder\u2019s box holes the terrain (worst corner '+Math.max(...results.map(r=>r.box.top))
+ +' blocks against '+Math.max(...results.map(r=>r.box.rest))+' in the next busiest), and the '
+ +'ground\u2019s own cylinder stays a window (worst '+Math.max(...results.map(r=>r.cyl.top))+' blocks)')

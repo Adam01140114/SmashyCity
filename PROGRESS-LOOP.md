@@ -8510,3 +8510,53 @@ one `roadsIn()` will be called for, and that roads.js's `authored` still consult
 that will catch this coming back, because the regions sit at FIXED chunk ranges and whether a given
 seed's streets happen to run an expressway into one is luck. Mutation tested at `b9b28e2`: red with
 392 declared-but-unbuilt chunks; and red on part one when a predicate is dropped from `authored`.
+## You can see your own car inside a mountain
+
+Robert drove into the tunnel through seed 413's massif and sent a photograph of the Chase view with
+the mountain filling the frame and no car in it: *"I somehow got stuck inside the mountain because I
+went in through this entrance."*
+
+He was not stuck and neither was the camera. The car drives the whole 575 m of that tunnel and comes
+out the far end at up to 114 mph; `terrain.js` carves a real cutting the whole way; the Chase view's
+eye stands a quarter of a kilometre above the summit, and the Behind camera at the same coordinate
+shows the car, the road and the portal ahead. What had gone was the one thing that lets you see
+through a hillside: the ground's cutaway, the bounded cylinder punched along the line from the car
+to the camera.
+
+`third.js drive()` switched it on with `on && !m` - `m` being how many occluder boxes were being
+faded - on the reasoning that a box being in the way meant a box was what hid you. Inside a mountain
+both are in the way at once: a few rocks and a cornice standing in the line, and fifty metres of
+mountain behind them. Finding the rocks turned the cut off, so the rocks faded and the mountain did
+not, and the player was left looking at a hillside with their own car somewhere inside it.
+
+Three things changed, all of them general:
+
+- `hidden()` now walks the ground even when a box has already said yes, and keeps the answer, so
+  drive() can ask the question it was guessing at: **was the ground one of the things in the way?**
+  The cylinder comes on whenever it was, boxes or no boxes.
+- The ground walk goes as far as the cut it earns can reach, `CUT_REACH/cos(elevation)`, instead of
+  a flat 42 m. The two had never agreed: in Chase the test looked 31 m out and the cut removed 50;
+  in Overhead the test reached a sixth of it.
+- The corridor is bounded above by the line of sight, not just by a height over the car. It used to
+  take the whole column of hillside above itself for fifty metres, most of which was never hiding
+  anything - a stipple band up the screen rather than a window beside the car. The bound is offset
+  by a car radius in height and in distance, because the ray to a car's near-bottom corner runs
+  lower than the ray to its centre; pinned to the centre it sliced the nose off the car.
+
+`tools/tunnelsight.mjs` is the new check and it had to be a pixel one. A check that drove every
+portal and asserted the car came out would have passed on the broken build, because the car was
+never the problem. It finds every massif in a sweep of three seeds, takes the tunnel line through
+each, keeps the points where `terrain.js` says the sight line is buried in rock, and at each one
+photographs the frame three times - everything hidden, everything but the car, nothing hidden - to
+measure how much of the car's own silhouette still reaches the screen. Robert's spot: 0.000 before,
+0.68 after. Twelve buried spots now run 0.62 to 0.73, against six open-ground controls at 0.80 to
+0.96. Put `!m` back and it goes red at the first spot it reaches, naming the seed, the coordinate
+and the line.
+
+`tools/throughground.mjs` now photographs the two cuts apart - each switched off in turn inside the
+renderer - because at its own canyon spots the gorge wall genuinely hides the car too, so both cuts
+are correctly on there now and one picture can no longer tell the earned cylinder from an occluder's
+box holing the ground. The box half is the original assertion, unchanged in meaning and sharper in
+practice; the cylinder half is new, and its ceiling was set by mutation rather than by eye after the
+first value turned out to be one the fault could pass under. `AUDIT.md` has the four ways the new
+check measured the wrong thing before it measured the right one.

@@ -4826,3 +4826,91 @@ thing can never find an edge that is missing.
 can be much bigger (a wing, a rotor, a crane jib, a bus's mirrors). Anything that wants to know how
 much room a vehicle takes up has to say which of the two it means, and `tools/airframe.mjs` is the
 pattern for keeping the second honest: measure it off the model and fail when the two drift apart.
+
+## The camera was not inside the mountain, and the fix was one `!` away from the diagnosis
+
+Robert, with a photograph of the Chase view in a mountain tunnel: *"I somehow got stuck inside the
+mountain because I went in through this entrance."* The frame was the mountain's flank, switchback
+roads spiralling over it, and no car anywhere in it.
+
+The first diagnosis was that the EYE was inside the hill - the fault `city/eyeline.js`,
+`eyeBack()` and `tools/camclear.mjs` all exist for, and the one the zone label and the big flat
+grey triangles look exactly like. It was wrong, and measuring it took one probe: the Chase view's
+eye at that spot stands at 261.5 m with the ground under it at 11, so it clears the mountain by a
+quarter of a kilometre, and the Behind view photographed at the same coordinate shows the car, the
+road and the portal ahead perfectly. The eye was never the problem. **A family resemblance is not
+a diagnosis.** Reading the uniforms in the running game took a minute and said the opposite of what
+the picture suggested: `uOccN` 4, `uOccK` 0.9, `uCut` **0**.
+
+The real fault was one character in `third.js drive()`:
+
+    this.cut.uCut.value = on && !m ? r*ck[i] : 0
+
+`m` is how many occluder BOXES were faded. The line reads "a box was found, so a box was what hid
+you", and the comment above it said so outright: *"A hillside has no box to fade, so that alone
+still gets the old porthole."* In a tunnel both are true at once - four rocks and a cornice stand
+in the line AND fifty metres of mountain stands behind them - and `!m` switched the only cut that
+can touch the terrain OFF at exactly the moment it was needed. The rocks dithered away; the
+mountain did not.
+
+`hidden()` could not have answered the question either way: it returned one boolean for "something
+is in the way" and short-circuited with `if(any)return true` before it ever walked the ground, so
+nobody downstream could know whether the ground was one of the things. It now walks the ground
+first, keeps the answer in `this.occLand`, and drive() turns the cylinder on when the GROUND was in
+the way, boxes or no boxes.
+
+**Two numbers worth keeping.** The ground walk ran `for(let s=3;s<=42;s+=3)` while the cut it earns
+is bounded at `CUT_REACH=50` measured ON THE GROUND - and `s` walks the 3D line, so in Chase the
+test looked 31 m out and the cut removed 50, and in Overhead the test reached a sixth of what the
+cut could take. It is now `CUT_REACH/ch`, which is the same distance by construction. And the
+corridor itself was a vertical-walled column taking everything above the car for fifty metres: it
+is now bounded above by the line of sight too, offset by a car radius in both height and distance
+because the ray to a car's near-bottom corner runs lower than the ray to its centre. Pinning it to
+the centre instead sliced the nose off the car in the first photograph of the fix. Measured at the
+gorge crossing in `throughground`, that bound is the difference between 5,130 stippled blocks and
+2,922 - a band up the screen against a window beside the car.
+
+### `tools/tunnelsight.mjs`, and what a check for this has to be
+
+A check that drove every portal and asserted the car came out the far end would have been GREEN on
+the build that produced his photograph. The car was always fine - it did the 575 m at up to 114 mph
+without leaving the ground. What had stopped was the picture, so the check is a pixel one: three
+frames at one pinned camera (everything hidden; everything but the car; nothing hidden), the car's
+silhouette taken as the difference of the first two, and the question is how much of that silhouette
+still shows the car in the third. Robert's spot scored **0.000** before and **0.68** after; the
+twelve buried spots now run 0.622 to 0.726, capped near 0.75 because the cutaway keeps one pixel in
+four, and six controls out on open ground run 0.80 to 0.96.
+
+Four things it cost to get there, all of them the same shape - *the measurement was of something
+other than what it was named after*:
+
+- **Hiding a mesh does not keep it hidden.** 491 meshes hidden, 121 of them visible again 1.2 s
+  later, because the game's own loop streams them back between the hiding and the shutter. The
+  "car on its own" picture had the whole mountain in it. The fix is to force the choice inside a
+  wrapper round the renderer's `render()` and put it straight back afterwards, which no amount of
+  sleeping can defeat. `tools/throughground.mjs` gets away with the simple version only because it
+  shoots almost immediately.
+- **`third.js` records each view's rectangle in the RENDER BUFFER's pixels, not the picture's.**
+  The governor had the buffer at 1024x570 inside a 1280x713 canvas, so "where the camera says the
+  car is" and "where the silhouette is" disagreed by exactly 1.25 and the check failed on a frame
+  that was right. Read the rectangle AFTER forcing the resolution, never before.
+- **The HUD is not one element.** A list of ids that do not exist in `index.html` hides nothing,
+  silently, and the lap clock and the frame-rate readout then move between the three pictures and
+  are counted as the car. Hide everything in `#game` that is not the 3D canvas, and assert that
+  more than a couple of things were hidden.
+- **The control has to be somewhere a control can exist.** A tunnel MOUTH is not open ground - it
+  is the end of a cutting with its own walls and its roof pieces starting overhead, and the car is
+  genuinely half behind them there (measured 9% and 31%, with the car plainly visible in both
+  pictures). A fixed distance out from the massif landed on open WATER on one seed, where there is
+  no car mesh at all. The control is now searched for: the first point on the tunnel's line that
+  is clear of the mountain and is dry land.
+
+### And a ceiling no mutation can reach is not a check
+
+`throughground.mjs` had to change, because both cuts now run at its spots and one picture can no
+longer tell the earned cylinder from the box holing the ground. Each is switched off in turn at the
+moment of drawing and photographed alone, which also pins the original fault more exactly than
+before - mutated back, the box-only picture goes to 6,085 and 10,117 blocks while the cylinder's is
+untouched. The new bound on the cylinder was first written as 9,000 blocks, and the unbounded build
+sailed straight under it at 5,130. **The mutation is what sets the number, not a round figure that
+felt safe.** It is 4,000.
