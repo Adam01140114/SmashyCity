@@ -1,7 +1,7 @@
 // Trees - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// oak pine palm snowpine willowrow deadtree cypressHill canopy
+// oak pine palm snowpine birchstand fallenlog willowrow deadtree cypressHill canopy
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -27,6 +27,23 @@
 //   cypressHill - city/hills.js, inside heights.prop(). heights.prop() is asked BEFORE this chain,
 //                 so a claim here would be dead code that never draws a thing.
 // Claiming either name in this file would not move it, it would break it. Leave them.
+//
+// TWO THINGS THE SECOND PASS OVER THESE MODELS LEARNED, so the third does not learn them again:
+//
+//  1. THE PALETTE IN HERE IS FULL. oak, pine, palm, snowpine and birchstand all sit at exactly ten
+//     colours of their own, which is the ceiling tools/modelsplit.mjs holds them to. There is no room
+//     left for "just one more" - adding a colour means folding two together first, or declaring the
+//     model's own ceiling in the form that check reads (`// PALETTE <type> <n> - <why>`), which is a
+//     commitment rather than a blank cheque. Fourteen is the hard stop whatever the reason.
+//
+//  2. A HASH MAY PICK WHICH PART GOES WHERE. IT MAY NOT PICK HOW FAR OUT. models.js measured() caches
+//     a model's drawn footprint per SHAPE - type, size, style, orientation - and a position is not in
+//     that key, so two trees of identical size that reach different distances differ from their own
+//     cached footprint. tools/roofcut.mjs measures exactly that residual and fails when it passes
+//     half of SPREAD_MARGIN, which is 0.75 m. So every lobe, spray, sprig and frond the hash moves in
+//     here is moved AROUND a circle of fixed radius, or mirrored by j, and never pushed further out:
+//     the silhouette stays the same width while what fills it changes from tree to tree, which is
+//     also what makes two of them read apart (RENOVATION.md rule 4).
 import {mix} from './region.js'
 
 // A TREE'S OWN NUMBER, steady for the life of the world. The chunk mesh is built once and kept, so
@@ -49,38 +66,67 @@ export function treesModel(m,o){
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m)
 
  if(t==='oak'){
-  // A broadleaf in four canopy tiers with three lobes pushed out of the silhouette, on a trunk that
-  // kinks where it forks. Parts you can name: two root flares, the lower trunk, the upper trunk, the
-  // main bough, the stub of one that broke, four canopy tiers, three outer lobes, two clumps hanging
-  // under the skirt, the sunlit cap on the crown. 1,013 of these in the world, so the boxes go on the
-  // silhouette and the tiers, which is what reads at distance - no bark detail nobody gets close to.
+  // A broadleaf in SIX canopy tiers with three lobes and three sprays pushed out of the silhouette,
+  // on a trunk that kinks where it forks. Parts you can name: three root flares, the leaf litter
+  // drifted round them, two bark slabs that give the trunk a lobed section rather than a square one,
+  // the lower trunk, the moss band on its shaded side, the ivy strip climbing it, the burl at the
+  // fork, the upper trunk, the main bough with a branchlet turning up off it, one turning out of it
+  // and the leaf clump on its end, a second bough the other way, the stub of one that broke, six
+  // canopy tiers, three outer lobes, three sprays filling between the tiers, three clumps hanging
+  // under the skirt, two acorn clusters, the bare dead branch out of the crown and the two masses the
+  // sun gets to. 1,013 of these in the world, so the boxes go on the silhouette, the tiers and the
+  // boughs - what reads at distance - and the only close-range detail is at the foot, where you walk.
   const n=seedOf(o,s),j=n&2?1:-1
   const LEAF=n&1?['#4e8a39','#6faa3e','#83be42','#a3d34a','#bfe063']
                 :['#44803a','#639f3d','#7cb641','#9ccb47','#b9de5c']
-  const bk='#9a6343',dk='#7a4d31',lm='#8a5a3c'
+  const bk='#9a6343',dk='#7a4d31',lm='#8a5a3c',mos='#5c7a3a',ac='#c8a24a'
   const fw=Math.max(.5,w*1.3),tw=Math.max(.38,w*.92)
-  B(j*.14*w,-.1*w,-.24,fw,fw*.78,.5,dk)                        // root flare, one slab across the other
-  B(-j*.1*w,.16*w,-.2,fw*.74,fw,.42,bk)
+  B(j*.14*w,-.1*w,-.24,fw,fw*.78,.5,dk)                        // root flare, three slabs across each
+  B(-j*.1*w,.16*w,-.2,fw*.74,fw,.42,bk)                        // other, all sized off the claimed box
+  B(j*.3*w,.26*w,-.18,fw*.5,fw*.52,.34,lm)                     // because alpine.js stunts a tree
+  B(-j*.34*w,-.3*w,-.14,fw*.92,fw*.88,.16,LEAF[0])             // the leaf litter drifted round the foot
+  B(j*.42*w,.3*w,-.12,fw*.6,fw*.66,.14,ac)
   B(0,0,.18,tw,tw*1.03,h*.36,bk)                               // the trunk up to the fork
+  B(j*tw*.56,0,.3,tw*.3,tw*.72,h*.3,dk)                        // two bark slabs: a lobed trunk section
+  B(-j*tw*.54,tw*.1,.26,tw*.28,tw*.68,h*.26,lm)
+  B(-j*tw*.26,-tw*.5,.22,tw*.58,tw*.22,h*.16,mos)              // the moss band on the shaded side
+  B(j*tw*.2,tw*.5,.5,tw*.3,tw*.2,h*.26,mos)                    // and the ivy strip climbing it
+  B(j*.1,-.05,h*.3,tw*1.14,tw*1.1,.34,lm)                      // the burl swollen round the fork
   B(j*.13,-.07,h*.33,tw*.8,tw*.82,h*.3,dk)                     // and on past it, kinked
-  const base=Math.max(SKIRT,h*.28),top=h*.97,sp=Math.max(1.4,top-base),th=sp*.37,gap=(sp-th)/3
+  const base=Math.max(SKIRT,h*.28),top=h*.97,sp=Math.max(1.4,top-base),th=sp*.3,gap=(sp-th)/5
   const R=Math.min(2.5,.9+h*.19)
   B(j*.72,.12,Math.max(SKIRT,h*.4),R*1.3,.3,.26,lm)            // the main bough out of the fork
+  B(j*R*.48,.12,Math.max(SKIRT,h*.44),.26,.22,.5,lm)           // a branchlet turning up off it, and
+  B(j*R*.4,-.3,Math.max(SKIRT,h*.42),.22,.6,.2,lm)             // one turning out of it - both off R,
+  B(j*R*.54,.14,Math.max(SKIRT,h*.47),R*.66,R*.6,th*.8,LEAF[2])// never a constant, since R varies
+  B(-j*.62,.5,Math.max(SKIRT,h*.47),R*1.1,.28,.24,lm)          // the second bough, the other way
   B(-j*.3,-.5,Math.max(SKIRT,h*.52),.24,.8,.22,lm)             // the stub of one that broke off
-  for(let i=0;i<4;i++){
-   const d=2*R*[1,.93,.74,.48][i]
-   B(j*i*.07,-i*.05,base+i*gap,d,d*.95,th,LEAF[i])             // four tiers, each set off the last
+  for(let i=0;i<6;i++){
+   const d=2*R*[1,.97,.9,.8,.66,.46][i]
+   B(j*i*.05,-i*.04,base+i*gap,d,d*.95,th,LEAF[i%5])           // six tiers, each set off the last
   }
-  // Three lobes pushed out of the silhouette, each on its own side and in its own order - this is the
-  // part that tells two oaks on one street apart from twenty metres away.
+  // Three lobes pushed out of the silhouette, each on its own side and in its own order, and three
+  // sprays filling the gaps between the tiers - this is the part that tells two oaks on one street
+  // apart from twenty metres away. The hash picks WHICH lobe goes where, never how far out it sits:
+  // every one of them is inside R, so the footprint models.js drawnSpread() caches does not move
+  // from tree to tree (tools/roofcut.mjs measures that residual and fails on it).
   const dirs=[[1,.35],[-.5,-.9],[.2,.95]]
   for(let i=0;i<3;i++){
    const [ax,ay]=dirs[(i+(n>>>3&3))%3]
    B(j*ax*R*.62,ay*R*.62,base+(i+.4)*gap,R*.95,R*.9,th*.8,LEAF[(i+1)%5])
   }
-  B(j*R*.44,-R*.3,Math.max(SKIRT,base-.36),R*.8,R*.75,.5,LEAF[0])  // clumps under the skirt, so the
-  B(-j*R*.32,R*.4,Math.max(SKIRT,base-.3),R*.7,R*.7,.46,LEAF[1])   // underside is not a flat disc
-  B(j*.18,-.14,Math.max(SKIRT,top-.2),R*.8,R*.75,.42,LEAF[4])      // the sunlit cap on the crown
+  for(let i=0;i<3;i++){
+   const [ax,ay]=dirs[(i+1+(n>>>5&3))%3]
+   B(-j*ax*R*.5,-ay*R*.5,base+(i+1.6)*gap,R*.78,R*.74,th*.7,LEAF[(i+3)%5])
+  }
+  B(j*R*.44,-R*.3,Math.max(SKIRT,base-.36),R*.8,R*.75,.5,LEAF[0])  // three clumps under the skirt, so
+  B(-j*R*.32,R*.4,Math.max(SKIRT,base-.3),R*.7,R*.7,.46,LEAF[1])   // the underside is not a flat disc
+  B(j*R*.05,-R*.5,Math.max(SKIRT,base-.24),R*.6,R*.58,.42,LEAF[2])
+  B(j*R*.34,R*.26,Math.max(SKIRT,base+gap*1.2),.3,.3,.3,ac)        // two acorn clusters on the boughs
+  B(-j*R*.4,-R*.2,Math.max(SKIRT,base+gap*2.1),.26,.26,.26,ac)     // you walk under
+  B(j*R*.46,-R*.22,Math.max(SKIRT,base+gap*3.4),R*.86,.22,.2,dk)   // the bare dead branch in the crown
+  B(j*.18,-.14,Math.max(SKIRT,top-.2),R*.8,R*.75,.42,LEAF[4])      // the two masses the sun gets to
+  B(-j*.26,.2,Math.max(SKIRT,top-.54),R*.62,R*.6,.38,LEAF[3])
   return true
  }
 
@@ -147,92 +193,145 @@ export function treesModel(m,o){
  }
 
  if(t==='pine'){
-  // The ordinary conifer, and the 'fir' grove with it: five needle skirts narrowing to a bare leader
-  // with a lit tip. Parts: two root flares, two trunk segments, five skirts, two boughs pushed out of
-  // the lower ones, the leader, its tip, a cluster of cones. 848 in the world - the skirts and the
-  // leader are the silhouette, and that is where the boxes went.
+  // The ordinary conifer, and the 'fir' grove with it: SEVEN needle skirts narrowing to a bare leader
+  // with a lit tip. Parts: three root flares and the needle litter drifted round them, two trunk
+  // segments, two plates of bark off the side of the lower one, the moss collar on its shaded side,
+  // two bare dead branches hanging below the skirt, seven skirts, four sprigs filling the gaps
+  // between them, four boughs pushed out of the lower skirts, the snag of one that broke, the leader,
+  // the spray under it, its lit tip and two clusters of cones. 848 in the world - the skirts, the
+  // boughs and the leader are the silhouette, and that is where most of the boxes went.
   const n=seedOf(o,s),j=n&2?1:-1
   const NDL=n&1?['#1f5a46','#235549','#276c51','#348359','#5da65d']
                 :['#1d5750','#225857','#277163','#368c71','#63a878']
-  const bk='#795441',dk='#5b3e2f',cone='#6b4a2f'
+  const bk='#795441',dk='#5b3e2f',cone='#6b4a2f',mos='#55713c',dead='#8c7b63'
   const fw=Math.max(.46,w*1.32),tw=Math.max(.34,w*.95)
-  B(j*.13*w,-.1*w,-.22,fw,fw*.8,.46,dk)
-  B(-j*.12*w,.14*w,-.18,fw*.78,fw,.38,bk)
-  B(0,0,.16,tw,tw*1.04,h*.46,bk)
+  B(j*.13*w,-.1*w,-.22,fw,fw*.8,.46,dk)                        // root flare, three slabs, every one of
+  B(-j*.12*w,.14*w,-.18,fw*.78,fw,.38,bk)                      // them sized off the box the item claims
+  B(j*.3*w,.28*w,-.16,fw*.48,fw*.5,.3,dk)
+  B(-j*.36*w,-.3*w,-.12,fw*.9,fw*.86,.14,cone)                 // the needle litter drifted round them
+  B(0,0,.16,tw,tw*1.04,h*.46,bk)                               // the trunk, two segments
+  B(j*tw*.56,0,.24,tw*.28,tw*.7,h*.34,dk)                      // two plates of bark off the side of it
+  B(-j*tw*.52,tw*.12,.2,tw*.26,tw*.66,h*.2,bk)
+  B(-j*tw*.26,-tw*.5,.18,tw*.56,tw*.2,.9,mos)                  // the moss collar on the shaded side
   B(j*.05,-.03,h*.44,tw*.78,tw*.8,h*.34,dk)
-  const base=Math.max(SKIRT,h*.24),top=h*.93,sp=Math.max(1.6,top-base),sh=sp*.3,gap=(sp-sh)/4
+  const base=Math.max(SKIRT,h*.24),top=h*.93,sp=Math.max(1.6,top-base),sh=sp*.22,gap=(sp-sh)/6
   const R=Math.min(2.45,.6+h*.19)
-  for(let i=0;i<5;i++)B(j*i*.04,-i*.03,base+i*gap,2*R*(1-i*.175),2*R*(1-i*.175)*.96,sh,NDL[i])
+  B(j*R*.3,-R*.24,Math.max(SKIRT,base-.5),R*.9,.2,.18,dead)    // two bare dead branches below the skirt
+  B(-j*R*.26,R*.3,Math.max(SKIRT,base-.34),.2,R*.8,.16,dead)
+  for(let i=0;i<7;i++)B(j*i*.04,-i*.03,base+i*gap,2*R*(1-i*.125),2*R*(1-i*.125)*.96,sh,NDL[i%5])
+  for(let i=0;i<4;i++){                                        // sprigs filling the gaps between the
+   const a=i*1.57+(n>>>4&3)*.4                                 // skirts. The hash turns them, it never
+   B(Math.cos(a)*R*.5,Math.sin(a)*R*.5,base+(i+.6)*gap,R*.6,R*.58,sh*.8,NDL[(i+2)%5])
+  }                                                            // pushes them further out than R
   B(j*R*.6,.2,Math.max(SKIRT,base+gap*.5),R*1.15,R*.5,sh*.6,NDL[1])      // a bough out of the second
-  B(-j*R*.5,-R*.55,Math.max(SKIRT,base+gap*1.6),R*.8,R*.7,sh*.55,NDL[2]) // skirt, one out of the third
+  B(-j*R*.5,-R*.55,Math.max(SKIRT,base+gap*1.6),R*.8,R*.7,sh*.55,NDL[2]) // skirt, one out of the third,
+  B(j*R*.44,R*.5,Math.max(SKIRT,base+gap*3),R*.66,R*.6,sh*.5,NDL[3])     // one out of the fifth and one
+  B(-j*R*.4,-R*.36,Math.max(SKIRT,base+gap*4.4),R*.52,R*.5,sh*.45,NDL[0])// out of the sixth
+  B(j*R*.52,-R*.3,Math.max(SKIRT,base+gap*2.4),R*.5,.18,.16,dead)        // the snag of one that broke
   B(j*.04,-.02,top,tw*.62,tw*.6,h*.05,dk)                      // the bare leader
+  B(j*.04,-.02,top-h*.02,R*.44,R*.42,h*.04,NDL[3])             // the last spray under it
   B(j*.04,-.02,top+h*.045,R*.3,R*.3,h*.05,NDL[4])              // and the lit tip on it
-  B(j*R*.4,R*.3,base+gap*2.2,.3,.3,.34,cone)                   // a cluster of cones
+  B(j*R*.4,R*.3,base+gap*2.2,.3,.3,.34,cone)                   // two clusters of cones
   B(j*R*.3,R*.42,base+gap*2.2+.1,.24,.24,.26,cone)
+  B(-j*R*.36,-R*.3,base+gap*4.2,.28,.28,.3,cone)
+  B(-j*R*.28,-R*.42,base+gap*4.2+.08,.22,.22,.24,cone)
   return true
  }
 
  if(t==='palm'){
-  // A fan palm: a leaning trunk of stacked ring segments, a fibrous boot at the foot, eight fronds
-  // that each step out and DOWN in three cubes, two dead fronds still hanging, the coconuts. The
-  // fronds used to be 48 quads and 48 strokes - eight stepped chains of cubes are 24 boxes, so this
-  // is both FEWER draws and more cubey (RENOVATION.md). The trunk follows the item's own height now:
-  // it was fixed at 5.7 m whatever the item claimed, so a 12 m palm on the Strip drew six.
+  // A fan palm: a leaning trunk of stacked ring segments, a three-course fibrous boot at the foot,
+  // two scar rings where a frond came away, a crown boss in two courses with the shag of old frond
+  // bases round it, eight fronds that each step out and DOWN in FOUR cubes, the flower spathe hanging
+  // off the crown, three dead fronds still hanging and four coconuts. The fronds used to be 48 quads
+  // and 48 strokes - eight stepped chains of cubes are boxes, so this is both FEWER draws and more
+  // cubey (RENOVATION.md). The trunk follows the item's own height: it was fixed at 5.7 m whatever
+  // the item claimed, so a 12 m palm on the Strip drew six. EVERY height in the crown is measured off
+  // cz rather than off a number that happened to suit one palm, because the shortest palm the world
+  // places has its crown at 2.8 m and the fourth frond step hangs below it.
   const n=seedOf(o,s),j=n&2?1:-1
   const FR=n&1?['#2c935d','#36ab64','#76c747','#a8d14a']
                :['#27865a','#2f9d60','#69bd43','#9ac948']
-  const tl='#ad7751',td='#986343',bo='#7c5234',dead='#9c7a3e',nut='#5e421f'
+  const tl='#ad7751',td='#986343',bo='#7c5234',dead='#9c7a3e',nut='#5e421f',sp='#efe3b4'
   const H=Math.max(2.2,h-1.4),segs=Math.max(5,Math.min(13,Math.round(H/.76))),sg=H/segs
   const lean=((n>>>3)%3-1)*.4,tw=Math.max(.34,w*.82)
-  B(lean*.1,0,-.2,w*1.35,w*1.3,.5,bo)                          // the fibrous boot round the foot
-  B(lean*.2,0,.28,w*1.1,w*1.05,.44,td)
+  B(lean*.1,0,-.2,w*1.35,w*1.3,.5,bo)                          // the fibrous boot round the foot, in
+  B(lean*.2,0,.28,w*1.1,w*1.05,.44,td)                         // three courses
+  B(lean*.26,0,.66,w*.92,w*.88,.3,bo)
   for(let i=0;i<segs;i++)
    B(lean*i*.14,0,.6+i*sg,tw*(1-i*.012),tw*1.04*(1-i*.012),sg,i%2?td:tl)  // ring segments, two tones
   const cx=lean*segs*.14,cz=.6+segs*sg
+  B(lean*segs*.07,0,.6+segs*sg*.42,tw*1.12,tw*1.1,.18,bo)      // two scar rings up the trunk, where an
+  B(lean*segs*.1,0,.6+segs*sg*.68,tw*1.08,tw*1.06,.16,bo)      // old frond came away
   B(cx,0,cz,tw*1.3,tw*1.25,.4,bo)                              // the crown boss they all come out of
+  B(cx,0,cz+.36,tw*1.05,tw,.3,td)
+  for(let k=0;k<4;k++){                                        // the shag of old frond bases round it
+   const a=k*1.57+((n>>>9)&3)*.4
+   B(cx+Math.cos(a)*tw*.8,Math.sin(a)*tw*.8,cz+.08,.5,.5,.44,dead)
+  }
   for(let f=0;f<8;f++){
    const a=f*Math.PI/4+((n>>>5)&7)*.19,dx=Math.cos(a),dy=Math.sin(a)
-   for(let k=0;k<3;k++){
-    const r=.62+k*.74,d=.74-k*.2
-    B(cx+dx*r,dy*r,cz+.5-k*k*.26,d,d,d*.52,FR[(f+k)%4])        // out and down: the droop, in steps
+   for(let k=0;k<4;k++){
+    const r=.58+k*.6,d=.78-k*.17
+    B(cx+dx*r,dy*r,cz+.5-k*k*.14,d,d,d*.52,FR[(f+k)%4])        // out and down: the droop, in four steps
    }
   }
-  B(cx+j,-.5,cz-.5,.5,.5,.8,dead)                              // two dead fronds, not yet fallen
+  B(cx+j*tw*.9,.3,cz-.2,.3,.3,.9,sp)                           // the flower spathe hung off the crown
+  B(cx+j*tw*1.1,.34,cz-.86,.5,.44,.3,sp)
+  B(cx+j,-.5,cz-.5,.5,.5,.8,dead)                              // three dead fronds, not yet fallen
   B(cx-j*.8,.6,cz-.7,.46,.46,.9,dead)
-  B(cx+.34,.2,cz-.1,.34,.34,.3,nut)                            // the coconuts under the crown
+  B(cx-j*.3,-.9,cz-.62,.44,.5,.82,dead)
+  B(cx+.34,.2,cz-.1,.34,.34,.3,nut)                            // four coconuts under the crown
   B(cx-.3,-.26,cz-.12,.3,.3,.28,nut)
+  B(cx+.1,-.4,cz-.16,.28,.28,.26,nut)
+  B(cx-.38,.3,cz-.14,.26,.26,.24,nut)
   return true
  }
 
  if(t==='snowpine'){
-  // A conifer under snow load. Parts: two root flares and the drift round them, two trunk segments,
-  // four needle skirts each with its own cap of snow, a bough bent down with the weight and the snow
-  // sitting on it, the bare leader, its lit tip, the cap of snow on that. It follows the item's own
-  // height now too - every snowpine used to draw 6.4 m tall, so a 13 m one up the mountain was half
-  // the size of the box it claimed.
+  // A conifer under snow load. Parts: three root flares and the drift banked round them in three,
+  // deepest on the lee side, two trunk segments and a plate of bark off the side of the lower one,
+  // FIVE needle skirts each with its own cap of snow, two boughs bent down with the weight with the
+  // snow sitting on them, two icicles hung off their ends, the bare dead branch under the skirt, the
+  // snow shoulder where a branch came away, two cones below the snow line, the bare leader, its lit
+  // tip, the cap of snow on that and the clump that has slid off the skirt onto the ground. It
+  // follows the item's own height - every snowpine used to draw 6.4 m tall, so a 13 m one up the
+  // mountain was half the size of the box it claimed.
   const n=seedOf(o,s),j=n&2?1:-1
   const NDL=n&1?['#17564a','#1f6b50','#2a7a55','#3a8c5e']
                 :['#1a5244','#24684e','#307f58','#429162']
-  const bk='#7b5236',dk='#5e3d26',sn='#f4f8fc',sh='#dbe8f5'
+  const bk='#7b5236',dk='#5e3d26',sn='#f4f8fc',sh='#dbe8f5',cone='#6b4a2f',dead='#8c7b63'
   const fw=Math.max(.5,w*1.35),tw=Math.max(.36,w*.95)
-  B(j*.13*w,-.1*w,-.2,fw,fw*.8,.42,dk)
-  B(-j*.12*w,.15*w,-.16,fw*.76,fw,.34,bk)
-  B(j*.04*w,0,.2,fw*.8,fw*.78,.14,sn)                          // the drift settled round the foot
+  B(j*.13*w,-.1*w,-.2,fw,fw*.8,.42,dk)                         // root flare, three slabs, all sized off
+  B(-j*.12*w,.15*w,-.16,fw*.76,fw,.34,bk)                      // the box the item claims
+  B(j*.3*w,.26*w,-.14,fw*.5,fw*.52,.28,dk)
+  B(j*.04*w,0,.2,fw*.8,fw*.78,.14,sn)                          // the drift settled round the foot, in
+  B(-j*.4*w,-.3*w,.16,fw*.74,fw*.7,.22,sh)                     // three banks, deepest on the lee side
+  B(j*.46*w,.34*w,.14,fw*.56,fw*.6,.18,sn)
   B(0,0,.24,tw,tw*1.04,h*.4,bk)
+  B(j*tw*.56,0,.3,tw*.28,tw*.7,h*.28,dk)                       // a plate of bark off the side of it
   B(j*.07,-.04,h*.38,tw*.8,tw*.82,h*.3,dk)
-  const base=Math.max(SKIRT,h*.22),top=h*.86,sp=Math.max(1.7,top-base),sk=sp*.34,gap=(sp-sk)/3
+  const base=Math.max(SKIRT,h*.22),top=h*.86,sp=Math.max(1.7,top-base),sk=sp*.28,gap=(sp-sk)/4
   const R=Math.min(2.3,.55+h*.2)
-  for(let i=0;i<4;i++){
-   const d=2*R*(1-i*.2)
-   B(j*i*.05,-i*.04,base+i*gap,d,d*.96,sk,NDL[i])
-   B(j*i*.05,-i*.04,base+i*gap+sk,d*.84,d*.8,.2+(3-i)*.04,i%2?sn:sh)   // and the snow lying on it
+  for(let i=0;i<5;i++){
+   const d=2*R*(1-i*.16)
+   B(j*i*.05,-i*.04,base+i*gap,d,d*.96,sk,NDL[i%4])
+   B(j*i*.05,-i*.04,base+i*gap+sk,d*.84,d*.8,.2+(4-i)*.035,i%2?sn:sh)   // and the snow lying on it
   }
   const bz=Math.max(SKIRT,base+gap*.6)
-  B(j*R*.6,.22,bz,R*1.1,R*.5,sk*.5,NDL[1])                     // the bough the load has bent down
-  B(j*R*.6,.22,bz+sk*.5,R*.95,R*.44,.16,sn)
+  B(j*R*.6,.22,bz,R*1.1,R*.5,sk*.5,NDL[1])                     // the bough the load has bent down, and
+  B(j*R*.6,.22,bz+sk*.5,R*.95,R*.44,.16,sn)                    // the snow sitting on it
+  B(-j*R*.5,-R*.5,bz+gap*1.8,R*.8,R*.6,sk*.45,NDL[2])          // a second one, the other way
+  B(-j*R*.5,-R*.5,bz+gap*1.8+sk*.45,R*.68,R*.52,.14,sh)
+  B(j*R*.9,.22,bz-.3,.16,.16,.34,sh)                           // two icicles off the ends of them
+  B(-j*R*.74,-R*.5,bz+gap*1.8-.26,.14,.14,.3,sh)
+  B(j*R*.3,-R*.3,Math.max(SKIRT,base-.3),R*.74,.18,.16,dead)   // the bare dead branch under the skirt
+  B(j*tw*.7,-tw*.2,h*.36,tw*1.3,tw*.9,.14,sn)                  // the snow shoulder where a branch left
+  B(-j*R*.3,R*.34,base+gap*2.4,.28,.28,.3,cone)                // the cones, below the snow line
+  B(-j*R*.22,R*.44,base+gap*2.4+.08,.22,.22,.24,cone)
   B(j*.03,0,top,tw*.6,tw*.6,h*.07,dk)                          // the bare leader
   B(j*.03,0,top+h*.06,R*.34,R*.34,h*.05,NDL[3])
   B(j*.03,0,top+h*.11,R*.26,R*.26,.22,sn)                      // the snow that caps it
+  B(-j*fw*.6,fw*.5,-.08,fw*.5,fw*.46,.3,sn)                    // the clump that has slid off the skirt
   return true
  }
 
@@ -245,6 +344,97 @@ export function treesModel(m,o){
   B(1.1,0,h*.55+1.2,.22,.22,.14,'#575049')                    // the splintered end of the broken limb
   B(.26,.2,h*.34,.34,.26,.07,'#b9a882');B(.26,.2,h*.34+.07,.26,.2,.05,'#8f8468')   // bracket fungus
   B(-.2,.22,.06,.5,.4,.12,'#5a6b4a')                          // moss at the foot
+  return true
+ }
+
+ if(t==='birchstand'){
+  // A STAND OF BIRCHES, not one tree - three white trunks and a leaning sapling off one root plate,
+  // which is how birch actually grows, and it is the one silhouette a conifer wood here did not have:
+  // pale vertical bars against the dark green. Parts: the mound of root and earth in two steps, two
+  // drifts of fallen gold leaves on it, three trunks of two segments each (pale below the first fork, greyer
+  // above), nine black scars up the white bark, three crowns of three tiers with a lit cap on each,
+  // the leaning sapling and its crown, a bracket fungus on the thickest trunk, two fern clumps at the
+  // foot. THE STAND CLAIMS ONE BOX, so every trunk is placed off w and never off a constant - this is
+  // the only model in the file whose claimed box is the whole group rather than one trunk. The mound
+  // underneath is TWO STEPS sunk to 14 cm above the grass, because one 60 cm slab sitting proud of
+  // the ground read as a plinth with trees on it - looked at in the game, which is the only way that
+  // shows up (the silhouette and every check were happy with it).
+  const n=seedOf(o,s),j=n&2?1:-1
+  const LEAF=n&1?['#8fc24a','#b2d95a','#d8e86a']:['#7db84a','#a5d152','#cfe46a']
+  const pale='#eef1e8',grey='#c6cdc0',scar='#36363a',gold='#c8a24a',fun='#bfae86',fern='#4e7a3c',
+   plate='#6d5b45'
+  const pw=Math.max(.8,w*.95),R=Math.min(1.7,.55+h*.1)
+  B(0,0,-.52,pw,pw*.92,.66,plate)                              // the mound of root and earth they all
+  B(j*.1*w,-.12*w,-.3,pw*.72,pw*.7,.4,plate)                   // stand on - two steps, not a plinth:
+  B(-j*.26*w,.3*w,-.14,pw*.44,pw*.5,.22,gold)                  // 14 cm of it shows above the grass
+  B(j*.34*w,-.3*w,-.12,pw*.38,pw*.42,.18,gold)                 // and two drifts of gold leaves on it
+  for(let k=0;k<3;k++){
+   const dx=j*[.42,-.38,.02][k]*w,dy=[.14,-.34,.42][k]*w
+   const th=h*[1,.86,.72][k],tk=Math.max(.24,w*[.2,.17,.15][k])
+   B(dx,dy,.2,tk,tk*1.04,th*.52,pale)                          // the trunk, pale below the first fork
+   B(dx+j*.06,dy-.04,.2+th*.5,tk*.84,tk*.86,th*.4,grey)        // and greyer above it
+   for(let q=0;q<3;q++)
+    B(dx+j*tk*.54,dy,.5+q*th*.22,tk*.3,tk*.7,.2,scar)          // the black scars up the white bark
+   for(let i=0;i<3;i++){
+    const d=2*R*[1,.8,.56][i]*[1,.9,.8][k]
+    B(dx+j*i*.06,dy-i*.05,Math.max(SKIRT,th*.6)+i*R*.5,d,d*.94,R*.5,LEAF[i])
+   }
+   B(dx,dy,Math.max(SKIRT,th*.6)+R*1.6,R*.7,R*.66,R*.3,LEAF[2])// the lit cap on each crown
+  }
+  B(-j*.62*w,-.3*w,.1,.26,.26,h*.4,pale)                       // the sapling leaning out of the stand,
+  B(-j*.62*w,-.3*w,Math.max(SKIRT,h*.42),R*.8,R*.76,R*.4,LEAF[1])  // clear of the trunk beside it
+  B(j*(.42*w+.28),.14*w,1.1,.3,.24,.08,fun)                    // a bracket fungus standing PROUD of the
+  // thickest trunk - at .3*w it was inside the trunk's own box and nobody would ever have seen it
+  B(j*.34*w,-.34*w,.22,.56,.5,.5,fern)                         // two fern clumps at the foot
+  B(-j*.36*w,.38*w,.2,.5,.46,.44,fern)
+  return true
+ }
+
+ if(t==='fallenlog'){
+  // A WIND-THROWN TRUNK with its root plate torn up on end. A wood is not only trees (city/scenic.js
+  // says so where it places this), and this is the piece of forest floor the game had no model for -
+  // the one thing in this file you drive INTO rather than past, so it blocks and it is low enough to
+  // see over. The log lies along the item's own length and the plate tore up at whichever end the
+  // position hash picks, so two of them never lie the same way round. Parts: three log segments, two
+  // plates of bark lifting off them, the branch still attached, the root plate standing on end with
+  // three root fingers and the clod of soil still gripped in it, the snapped stump it came off with
+  // two splinters standing out of it, two beds of moss along the top, three bracket fungi off the
+  // side, four mushrooms in the litter, two saplings rooted in the rotten wood, and the leaf litter
+  // at either end. Everything is measured off L and d - the log's own length and girth - because the
+  // world places this at more than one size, and nothing reaches far enough sideways to break the
+  // narrow box it claims - which it claims so civic.js groundworks() leaves it alone (city/scenic.js).
+  const n=seedOf(o,s),j=n&2?1:-1
+  const bk='#5a4634',hrt='#9c8468',wea='#7c7a70',mos='#4e7a3c',fun='#cbbb92',cap='#b4553a',
+   sap='#6faa3e',lit='#8a6a3a',soil='#4a3a2c'
+  const L=Math.max(3.4,l||4),d=Math.max(.7,Math.min(1.25,h*.5)),st=j*L*.42
+  B(0,0,.1,d*.92,L*.56,d,bk)                                   // the log itself, three segments
+  B(0,j*L*.3,.14,d*.86,L*.3,d*.9,wea)
+  B(-d*.08,-j*L*.3,.08,d*.8,L*.26,d*.84,bk)
+  B(d*.5,j*L*.06,.3,.18,L*.34,d*.5,hrt)                        // two plates of bark lifting off it
+  B(-d*.46,-j*L*.14,.26,.16,L*.22,d*.44,hrt)
+  B(j*d*.6,-j*L*.1,.1,d*.8,.2,.18,bk)                          // the branch still attached to it
+  B(0,st,0,d*2,d*.46,d*2.1,bk)                                 // the root plate, standing on end
+  B(0,st,d*1.9,d*1.4,d*.4,d*.4,wea)
+  for(let q=0;q<3;q++)                                         // three root fingers out of the plate
+   B([-1,0,1][q]*d*.7,st+j*d*.3,d*(.3+q*.5),d*.34,d*.5,d*.3,bk)
+  B(0,st-j*d*.2,.05,d*1.3,d*.9,d*.5,soil)                      // the clod of soil still gripped in it
+  B(0,-j*L*.44,.05,d*.8,d*.8,d*.8,wea)                         // the snapped stump it came off
+  B(j*d*.2,-j*L*.44+d*.2,d*.75,.22,.2,d*.5,hrt)                // and two splinters standing out of it
+  B(-j*d*.1,-j*L*.44-d*.24,d*.72,.18,.18,d*.42,hrt)
+  B(j*d*.1,j*L*.1,.1+d,d*.7,L*.3,.12,mos)                      // two beds of moss along the top
+  B(-j*d*.14,-j*L*.2,.08+d*.84,d*.6,L*.2,.1,mos)
+  for(let q=0;q<3;q++)                                         // three bracket fungi off the side
+   B(j*d*.52,(q-1)*L*.17,.3+q*.16,d*.4,d*.36,.08,fun)
+  for(let q=0;q<4;q++){                                        // four mushrooms in the leaf litter. The
+   const a=q*1.57+((n>>>4)&3)*.4                               // hash turns the ring, never widens it
+   B(Math.cos(a)*d*.9,Math.sin(a)*L*.3,0,.2,.2,.16,cap)
+  }
+  B(j*d*.06,j*L*.04,.1+d,.18,.18,.9,sap)                       // two saplings rooted in the rotten wood
+  B(j*d*.06,j*L*.04,.1+d+.8,.9,.86,.5,sap)
+  B(-j*d*.1,-j*L*.22,.08+d*.84,.16,.16,.7,sap)
+  B(-j*d*.1,-j*L*.22,.08+d*.84+.6,.7,.66,.42,sap)
+  B(0,st*.55,-.02,d*1.6,L*.2,.12,lit)                          // the leaf litter at either end
+  B(0,-st*.6,-.02,d*1.4,L*.16,.1,lit)
   return true
  }
 
