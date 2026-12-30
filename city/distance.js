@@ -1,5 +1,5 @@
 import {height} from './terrain.js'
-import {zone,DESERTS,SNOWS,WINDS,VOLCS,CANDIES,MILS,MEDS,B} from './world.js'
+import {zone,DESERTS,SNOWS,WINDS,VOLCS,CANDIES,MILS,MEDS,BAMBOOS,B} from './world.js'
 import {west} from './living.js'
 import {snowAt,rockAt,STRATA,BARE} from './alpine.js'
 
@@ -43,6 +43,8 @@ export function landTint(seed,i,j){
  if(CANDIES.includes(z))return z==='Chocolate river'?'#6b3f24':'#d98fb0'
  if(VOLCS.includes(z))return z==='Lava river'?'#d8622a':z==='Ash plains'?'#6e6a6a':'#3b3232'
  if(WINDS.includes(z))return z==='Grand canal'?WATER:z==='Tulip fields'?'#a8506c':'#4d7a52'
+ if(BAMBOOS.includes(z))return z==='Stone bridge river'?WATER:z==='Misty terraces'?'#6fa888'
+  :z==='Karst pillars'?'#8d9180':z==='Tea village'?'#4f7540':'#2f5c34'
  if(SNOWS.includes(z))return z==='Frozen lake'||z==='Frozen river'?'#8fb7cc':'#c9d3de'
  return RURAL.includes(z)?'#43685b':'#5b6270'
 }
@@ -134,7 +136,18 @@ export const TREED={
   'Orchards':5, 'Mountain':5, 'Copper Gorge':5, 'Dry lake':5, 'Downtown':4, 'Freight yards':4,
   'Old town':4, 'Sunset Strip':4, 'Glasswater Falls':4, 'Heron Summit':4, 'Oasis':4,
   'Alder Lake':3, 'Lake':3, 'Ribbon Street':2, 'West End':2, 'Dune sea':2, 'Pacific Steps':1,
-  'Crown Heights':1
+  'Crown Heights':1,
+  // The bamboo forest, measured over the same three seeds and the same window tools/distance.mjs
+  // sweeps: the grove grows nine stands a chunk, the terraces three along their top edge, and the
+  // karst three pines on the towers' shoulders plus the odd stand at their feet.
+  //
+  // TWO OF ITS ZONES ARE DELIBERATELY NOT HERE, and the reason is the rule the check enforces at both
+  // ends. 'Tea village' grows 0.67 a chunk, which is under the 2.5 that makes a region a wood. 'Stone
+  // bridge river' never appears in that sweep at all - a channel column turns up once every eighteen
+  // - and a key the sweep cannot produce FAILS the check outright, so it must stay out until the
+  // sweep can see it. That is also why the river's banks carry two stands and two bushes rather than
+  // four stands: four would make it a wood this table is not allowed to admit to.
+  'Bamboo grove':9, 'Misty terraces':3, 'Karst pillars':3
 }
 export const treesIn=zone=>TREED[zone]||0
 

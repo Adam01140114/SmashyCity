@@ -45,9 +45,19 @@
 //  3. MOVEMENT OFF g.t. A still animal is a lawn ornament.
 //  4. knocked(). See above.
 import {herdsFauna} from './fauna-herds.js'
+import {bambooFauna} from './fauna-bamboo.js'
 
 // The chain, in one list so adding another file is one line.
-const CHAIN=[herdsFauna]
+//
+// ORDER MATTERS AND IT IS NOT ALPHABETICAL: the chain asks each painter in turn and the first to say
+// yes wins, so A ZONE-SPECIFIC GROUP GOES AHEAD OF A CATCH-ALL ONE. herdsFauna's last branch is
+// `herd`, which is "rural and not barren and not snow and not meadow and not pasture" - that is every
+// green chunk in the world that nothing else has claimed, so it swallowed the whole bamboo forest and
+// put a deer herd in the Bamboo grove where the pandas live. Measured, not guessed:
+// tools/faunasplit.mjs reported 'panda' as never drawing in 2,809 chunks, with the predicate
+// accepting three of them. Anything added after herdsFauna whose place is a green zone will be
+// silently eaten the same way.
+const CHAIN=[bambooFauna,herdsFauna]
 
 // Returns the NAME of the group that drew this chunk, or false. The name is what makes
 // tools/faunasplit.mjs able to ask "did this claim ever actually draw anything" - a boolean cannot,

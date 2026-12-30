@@ -82,7 +82,10 @@ export function skyState(seed,t,prefs={},coast=false,location){
 const air={
  city:[.66,.82,.93],coast:[.45,.88,.95],snow:[.81,.92,1],desert:[1,.71,.42],
  volcano:[.93,.44,.31],windmill:[.72,.9,.67],medieval:[.74,.68,.91],
- candy:[1,.67,.86],military:[.74,.78,.62],forest:[.53,.76,.68]
+ candy:[1,.67,.86],military:[.74,.78,.62],forest:[.53,.76,.68],
+ // The bamboo forest: a monsoon haze, which is the one thing every photograph of this country has in
+ // it - green-grey and bright rather than blue, because the air itself is full of water.
+ bamboo:[.69,.84,.74]
 }
 export function atmosphere(st,region,previous){
  const h=st.hour,low=sm(1-Math.min(Math.abs(h-18.45)/1.85,Math.abs(h-6)/1.55))

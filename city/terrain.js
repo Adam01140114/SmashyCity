@@ -83,6 +83,16 @@ export const TERRAIN={
  candy:{amp:28,wave:440,detail:1.2,swell:[1100,10],mid:[280,18],braid:.34,fine:[100,6],vary:1150},
  military:{amp:9,wave:600,detail:.7,swell:[1450,10],mid:[320,12],braid:.32,fine:[105,4],vary:1200},
  medieval:{amp:38,wave:540,detail:1.6,swell:[1150,10],mid:[300,16],braid:.34,fine:[110,5],vary:1200},
+ // THE BAMBOO FOREST is monsoon hill country, and the terraces are the reason for every number here.
+ // A paddy terrace exists because the slope is too steep to farm flat, so this biome must have real
+ // relief or its headline zone is a lie - but limestone karst is a valley FLOOR with towers standing
+ // out of it, not a mountain range, so the hill has to be medium-tall and closely spaced rather than
+ // snow's 78 m of mountain. amp 30 with a 460 m wave gives a slope that turns over every couple of
+ // chunks: a terraced hillside on one side of the road and the next valley visible from the top of
+ // it. `detail` 1.8 and the extra `fine` term are what keep the hillsides from reading as smooth
+ // ramps, which is what a terraced slope must never look like. Between candy (28/440) and medieval
+ // (38/540) on purpose - this is the gentlest of the three genuinely hilly families.
+ bamboo:{amp:30,wave:460,detail:1.8,swell:[980,11],mid:[260,17],braid:.34,fine:[104,6],vary:1180},
  // THE SHORE: the land comes down to the water over amp/6 chunks, at least this many, at most 8 - and the
  // distance is measured from THE WATER'S OWN EDGE (see the mask in under()), not from the edge of the
  // chunk the water is in. The floor was 3 while it meant 'three chunks past the chunk', which for a bay
