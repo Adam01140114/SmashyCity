@@ -47,6 +47,25 @@
 // straight or uniform - vary by a hash of the position, never Math.random(), because the chunk mesh
 // is built once and kept.
 //
+// WHICH INSTRUMENTS CAN SEE THESE MODELS IN SEED 413, because it is not all of them and the next
+// person should not have to find that out twice. tools/connected.mjs and tools/modelsplit.mjs both
+// take their example of each model from a sweep of -20..20 in steps of TWO, and seed 413 has no true
+// desert chunk anywhere in that window - the nearest is i -24, j -26. So both of them SKIP all ten of
+// these: they do not fail, they find no placed example and say nothing, which is the quietest way a
+// check can stop covering something. tools/catalogue.mjs (-40..40, step one), tools/modelcards.mjs
+// (the same) and tools/sizes.mjs (j 0..430) do reach them.
+//
+// So the connectivity, the palette, the height each one reaches and the "is any box sealed inside
+// another" question were all measured by running connected.mjs's own union-find against items pulled
+// out of real desert chunks by hand - which is exactly how the lava crust's floating plate was found
+// and is written up in that file's own note about widening the sweep. It found six real defects that
+// every green check above agreed was fine: a joshua tree whose four fibre skirts were inside a trunk
+// the hash had shoved off centre, six cholla joints dropped inside the trunk, a prickly pear in two
+// objects because its outer tier of pads had no neighbour within reach, a bone heap whose last rib
+// stood outside the sand it is drifted into, fourteen sand-ripple tracks sealed inside a ripple, and
+// a salt pan that was placed in ten chunks of a 197-chunk desert because the placement took the first
+// big ground piece a zone names and no zone names the salt pan first.
+//
 // HOW TO ADD ONE HERE. Claim the name in this file and NOWHERE ELSE: the model chain asks each
 // function in turn and the first to say yes wins, so a name claimed twice means one of the two
 // silently never draws again - no error and nothing wrong-looking in the diff. tools/modelsplit.mjs
@@ -214,37 +233,49 @@ export function drylandsModel(m,o){
   const n=seedAt(o)
   const grit=GRIT[(n>>>4)%3],bl='#7d9d8a',blP='#9cb8a2',blD='#5b7a69'
   const spine='#5c3f30',pole='#a89156',flower='#f2d24a',dead='#b89a62'
-  B(0,0,-.08,w*1.3,l*1.3,.16,grit)                                 // the grit the rosette sits on
-  B(0,0,0,w*.3,l*.3,.22,blD)                                       // the heart the blades come out of
-  const BLADES=8
+  B(0,0,-.08,w*1.06,l*1.06,.16,grit)                               // the grit the rosette sits on
+  B(-w*.42,l*.3,-.06,w*.4,l*.34,.13,grit)                          //   running out one side, so it is not a tray
+  B(0,0,0,w*.38,l*.38,.26,blD)                                     // the heart the blades come out of
+  // THE BLADES ARE THREE BOXES, NOT TWO, and that is the whole difference between a rosette and a
+  // stump. A blade leaves the heart standing up, carries on out, and drops its tip - drawn as a base
+  // and a tip it reads as a thick lump with a dot on it, which is what this was in the catalogue.
+  // The spine goes ON THE TIP, worked out from where the tip ended up, not at a radius of its own.
+  const BLADES=9
   for(let k=0;k<BLADES;k++){
-   const q=part(n,k+3),a=k*.785+vary(q,2,.1)
+   const q=part(n,k+3),a=k*.698+vary(q,2,.12)
    const co=Math.cos(a),si=Math.sin(a)
-   const up=.3+((q>>>5)&7)*.055                                    // no two blades stand at one angle
-   B(co*.28,si*.28,.04,.22,.22,up*.7,k%3===0?blD:bl)               // the thick base of the blade
-   B(co*.58,si*.58,up*.42,.17,.17,up*.8,k%3===1?blP:bl)            //   and the tip it narrows to
-   B(co*.7,si*.7,up*1.1,.09,.09,.1,spine)                          // the black spine on the end of it
+   const up=h*(.1+((q>>>5)&7)*.016)                                // no two blades stand at one height
+   B(co*.22,si*.22,.04,.26,.26,up*.9,k%3===0?blD:bl)               // the thick base, standing out of the heart
+   B(co*.48,si*.48,up*.52,.21,.21,up*.86,k%3===1?blP:bl)           //   the body of the blade, out and up
+   B(co*.74,si*.74,up*.92,.15,.15,up*.5,k%3===2?blD:blP)           //   and the tip, falling away again
+   B(co*.88,si*.88,up*1.3,.09,.09,.12,spine)                       // the black spine on the end of it
   }
-  // THE POLE, four joints so it can lean. Its first joint stands IN the heart, which is what holds
-  // the whole model together as one piece when a blade has wandered.
-  const po=vary(n,9,.05)
+  // THE POLE. Four joints so it can lean, and the lean is worth having: a dead straight mast with
+  // evenly spaced arms is a traffic signal, which is exactly what the first version looked like.
+  const po=vary(n,9,.12)
   const segs=[h*.28,h*.24,h*.21,h*.18]
-  let z=.14
+  const SIDE=[[1,0],[0,1],[-1,0],[0,-1]]
+  let z=.2
   for(let k=0;k<4;k++){
-   B(po*k,po*k*.6,z,.19-k*.02,.19-k*.02,segs[k],k&1?pole:dead)     // one joint of the flower pole
-   if(k>0){                                                        // the flower arms, out of the joint
-    B(po*k+.3,po*k*.6,z+segs[k]*.3,.5,.12,.1,pole)                 //   the arm itself
-    B(po*k+.5,po*k*.6,z+segs[k]*.3-.08,.26,.26,.2,flower)          //   and the ball of flower on it
-    B(po*k-.3,po*k*.6,z+segs[k]*.62,.5,.12,.1,pole)                //   and one out the other side
-    B(po*k-.5,po*k*.6,z+segs[k]*.62-.08,.24,.24,.18,flower)
+   const px=po*k*1.6,py=po*k,q=part(n,k+23)
+   B(px,py,z,.19-k*.02,.19-k*.02,segs[k],k&1?pole:dead)            // one joint of the flower pole
+   if(k>0)for(let s2=0;s2<2;s2++){                                 // the flower arms out of the joint
+    // every arm a different length, at a different height up its joint, with a different sized head
+    // on it, and pointing a different way round the compass - RENOVATION.md rule 4, on the part of
+    // this model you see from furthest away
+    const r2=part(q,s2+1),[ax,ay]=SIDE[(k+s2*2+((n>>>19)&1))%4]
+    const len=.34+((r2>>>4)&3)*.07,up=segs[k]*(.22+((r2>>>8)&3)*.17)
+    const ball=.2+((r2>>>12)&3)*.035
+    B(px+ax*len*.55,py+ay*len*.55,z+up,ax?len:.11,ay?len:.11,.1,pole)
+    B(px+ax*(len+ball*.4),py+ay*(len+ball*.4),z+up-ball*.4,ball,ball,ball*.8,flower)
    }
    z+=segs[k]-.07
   }
-  B(po*3,po*1.8,z,.24,.24,.2,flower)                               // the head of flower on the very top
-  B(-w*.44,-l*.34,0,w*.4,.16,.1,dead)                              // a blade that has dried and fallen off
-  B(-w*.3,-l*.4,0,.16,l*.3,.09,dead)                               //   and another across it
-  B(w*.4,l*.36,0,w*.24,l*.22,.2,blD)                               // a pup coming up beside the parent
-  B(w*.4,l*.36,.18,.14,.14,.14,blP)                                //   with the first of its own blades
+  B(po*4.8,po*3,z,.24,.24,.2,flower)                               // the head of flower on the very top
+  B(-w*.4,-l*.3,0,w*.36,.16,.1,dead)                               // a blade that has dried and fallen off
+  B(-w*.28,-l*.36,0,.16,l*.26,.09,dead)                            //   and another across it
+  B(w*.36,l*.32,0,w*.22,l*.2,.2,blD)                               // a pup coming up beside the parent
+  B(w*.36,l*.32,.18,.14,.14,.16,blP)                               //   with the first of its own blades
   return true
  }
 
@@ -317,7 +348,7 @@ export function drylandsModel(m,o){
  // brown joint, and the bud.
  if(t==='cholla'){
   const n=seedAt(o)
-  const grit=GRIT[(n>>>8)%3],wood='#584331',jt='#8fa36b',jtL='#b3c48a',jtD='#6b7d4e'
+  const grit=GRIT[(n>>>8)%3],wood='#584331',jt='#a3a471',jtL='#cdc595',jtD='#7c8456'
   const spine='#f0e4b4',driedJ='#a5793f',bud='#d8b43c'
   B(0,0,-.08,w*1.4,l*1.4,.16,grit)                                 // the grit it stands in
   B(0,0,0,w*.26,l*.26,h*.26,wood)                                  // the bare woody trunk
@@ -325,15 +356,22 @@ export function drylandsModel(m,o){
   for(let br=0;br<3;br++){
    const q=part(n,br+17),a=br*2.094+vary(q,2,.3)
    const co=Math.cos(a),si=Math.sin(a)
-   let jx=0,jy=0,jz=h*.3
-   const count=br===0?4:3+((q>>>5)&1)                              // one long branch, the others three or four
+   let jx=0,jy=0,jz=h*.28
+   const count=br===0?5:4+((q>>>5)&1)                              // one long branch, the others four or five
+   // MORE JOINTS, SMALLER, AND CAPPED PALE. Drawn as three fat green blocks a cholla is a saguaro,
+   // which is the one model in the desert it must not look like. What tells them apart from a car is
+   // that a cholla is BLONDE - the spines are so dense you see them and not the plant - and that its
+   // outline is knobbly rather than smooth. So each joint is short, shoved sideways off the one
+   // under it, and wearing a spine cap nearly its own width.
    for(let k=0;k<count;k++){
-    const step=.17+((part(q,k)>>>4)&3)*.03
-    jx+=co*step;jy+=si*step
-    const jh=h*(.2-k*.022)
-    B(jx,jy,jz,.28,.28,jh,k%3===0?jtD:k%3===1?jtL:jt)              // one joint of the branch
-    B(jx,jy,jz+jh-.05,.2,.2,.1,spine)                              //   the pale spiny tip of it
-    B(jx+co*.16,jy+si*.16,jz+jh*.4,.12,.12,.12,spine)              //   and a spine clump off its side
+    const r2=part(q,k+1)
+    const step=.15+((r2>>>4)&3)*.025
+    jx+=co*step+((r2>>>9)&3)*.03-.045;jy+=si*step+((r2>>>13)&3)*.03-.045
+    const jh=h*(.17-k*.014)
+    B(jx,jy,jz,.23,.23,jh,k%3===0?jtD:k%3===1?jtL:jt)              // one joint of the branch
+    B(jx,jy,jz+jh-.08,.26,.26,.14,spine)                           //   the spine cap over the end of it
+    B(jx+co*.15,jy+si*.15,jz+jh*.35,.14,.14,.13,spine)             //   a spine clump off one side
+    B(jx-si*.14,jy+co*.14,jz+jh*.6,.12,.12,.11,spine)              //   and one off the other
     jz+=jh-.07
    }
    B(jx,jy,jz,.16,.16,.14,bud)                                     // the bud on the end of the branch
@@ -435,7 +473,7 @@ export function drylandsModel(m,o){
   // bank against.
   for(let k=0;k<6;k++){
    const q=part(n,k+53)
-   const rx=-w*.06+k*w*.11
+   const rx=-w*.06+k*w*.11+vary(q,2,.018)*w
    const rh=h*(.55+((q>>>4)&7)*.055)
    B(rx,vary(q,8,.1)*l+l*.1,.02,.1,.3,rh,k%3===0?boneD:bone)       // a rib standing out of the sand
    B(rx,-l*.14,.02,.1,.26,rh*.72,k%3===1?boneS:bone)               //   and its pair the other side
