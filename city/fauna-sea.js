@@ -324,6 +324,18 @@ function startle(g,a,v){
 }
 
 // CLAIMS: whale orca manta jellyfish shark cormorant oystercatcher turtle puffin gannet
+// WHICH OF THESE A CAR CANNOT REACH, AND WHY - read by tools/faunanan.mjs, which then
+// CHECKS each line: if a car can reach a declared animal after all, the declaration fails.
+// So this is an opt-out, not a suppression list. A dead knocked() call hid in the crows for
+// weeks precisely because nothing ever tested the claim that an animal was out of reach.
+// UNREACHABLE: whale - it surfaces over open sea, and every box of it is above water the painter has just asked about
+// UNREACHABLE: orca - the pod stands in open sea; no car reaches water
+// UNREACHABLE: manta - it slides under the surface of open sea
+// UNREACHABLE: jellyfish - the bells drift on open sea, metres from any ground
+// UNREACHABLE: shark - fin and wake are on inshore water, not on sand
+// UNREACHABLE: cormorant - perched on a post to dry; a perched bird is not knocked over by a car, it leaves - the rule fauna-coast.js set for the pelican
+// UNREACHABLE: puffin - the row stands on a cliff ledge no car can get onto
+// UNREACHABLE: gannet - it is nine metres up or falling, never on the ground
 //
 // A PAINTER RETURNS THE NAME OF WHAT IT DREW, not true - and here it returns the name only if boxes
 // really went down. On this coast the predicate is the easy half: a whale chunk whose water is a

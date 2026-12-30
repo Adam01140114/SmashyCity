@@ -145,6 +145,11 @@ const BAT=0x241f2a, BATWING=0x3a3240, SNAG=0x4a4238
 const CROW=0x15161c, CROWWING=0x242730, BILL=0x3c3f47
 
 // CLAIMS: bats crows
+// WHICH OF THESE A CAR CANNOT REACH, AND WHY - read by tools/faunanan.mjs, which then
+// CHECKS each line: if a car can reach a declared animal after all, the declaration fails.
+// So this is an opt-out, not a suppression list. A dead knocked() call hid in the crows for
+// weeks precisely because nothing ever tested the claim that an animal was out of reach.
+// UNREACHABLE: bats - the colony is eight metres up at its lowest
 //
 // Returns the NAME of what it drew, per city/fauna.js - a boolean cannot tell tools/faunasplit.mjs
 // whether a claim ever actually put a box anywhere.
@@ -227,7 +232,28 @@ export function skyFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   const near=s.hitNear&&nd<1e8
   // Scaled by `day` so the hand-off at dusk is a hand-off and not a switch: a mob that is half way
   // to the roost at twenty past seven lifts lazily and not at all a few minutes later.
-  const alarm=near?clamp((74-nd)/44)*day:0
+  // THE FLUSH TAKES TIME, AND THAT IS THE WHOLE REASON A CAR CAN CATCH THEM.
+  //
+  // This was `clamp((74-nd)/44)` - a pure function of distance, which SATURATES AT 40 M: measured,
+  // the mob is 3.10 m up whenever a car is anywhere within forty metres, and only comes below a
+  // van's roof when the car is sixty metres off. So the knocked() call below could never fire, no
+  // matter what height it was gated on. Raising the gate from 1.5 m to 2.6 m changed nothing, which
+  // is how the distance ramp gave itself away: "the birds are low" and "no car is near" were the
+  // same statement, exactly as they were in the pheasant and in this file's first fix attempt.
+  //
+  // A real mob does not teleport upward as a car crosses an invisible line forty metres out - it
+  // starts to go when the car arrives and takes the better part of a second about it. Clock-driven,
+  // like the heron's and the pheasant's: the first frame the car comes inside FLUSH_AT, note the
+  // time, then ramp over FLUSH_IN seconds. For that first half second the birds are still inside a
+  // bonnet's height and knocked() is reachable - and a driver who is quick gets a crow.
+  const FLUSH_AT=26, FLUSH_IN=.62
+  if(!g.crowUp||g.crowUp.life!==g.life)g.crowUp={life:g.life,at:new Map()}
+  const ckey=b.id+'/crowflush'
+  let began=g.crowUp.at.get(ckey)
+  if(near&&nd<FLUSH_AT){ if(began==null){began=t;g.crowUp.at.set(ckey,t)} }
+  else if(nd>FLUSH_AT*1.8) g.crowUp.at.delete(ckey)
+  const settle=began==null?0:clamp((t-began)/FLUSH_IN)
+  const alarm=near?clamp((74-nd)/44)*day*settle:0
   // which way is away from it
   const awx=near?(cx-nx)/(nd||1):0, awy=near?(cy-ny)/(nd||1):1
   for(let i=0;i<7;i++){
@@ -270,7 +296,13 @@ export function skyFauna({s,g,b,n,G,t,x,y,plain,knocked}){
     // The fix is the one it used: the flush takes time, and for the first metre and a half of it
     // the bird is still inside the box of anything on the road. Below that height it goes through
     // knocked() like anything else; above it, it is genuinely out of reach.
-    const low=lift<1.5
+    // 2.6 m, NOT 1.5 - and the number was wrong for a measurable reason. The alarm ramp is already
+    // near its maximum by the time a car is close enough to touch anything, so the lift is past 1.5 m
+    // on the very frames when the car is adjacent, and the knocked() call below was still out of
+    // reach - a narrower version of the same dead code this fix was written to kill.
+    // 2.6 m is the roof of the tallest thing you can drive here, which is the honest limit: below it
+    // a car's box and the bird's box genuinely intersect, above it they never can.
+    const low=lift<2.6
     const put=low?(knocked(s,g,b.id+'/crow'+i,a2,v2,h)||((bx,by,bz,bw,bl,bh,col)=>s.box(bx,by,bz,bw,bl,bh,col,yaw)))
                  :((bx,by,bz,bw,bl,bh,col)=>s.box(bx,by,bz,bw,bl,bh,col,yaw))
     put(a2,v2,z+.18,.2,.46,.2,CROW)                         // the body

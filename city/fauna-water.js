@@ -244,8 +244,14 @@ export function waterFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    put(a,v-.82,h+.38+roll,.26,.34,.3,DOWN)                  // the tail, cocked up
    // ONE OF THE PAIR HAS ITS WINGS UP - busking, the arched-wings threat display, and the one pose
    // that cannot be mistaken for any other bird on this water.
-   if(i===0&&!down)for(const d of [-1,1])
-    put(a+d*.34,v-.1,h+.56+roll,.26,1.1,.34,PLUME)
+   // A KNOCKED SWAN STILL HAS WINGS. This read `i===0&&!down`, so the two raised plumes simply were
+   // not drawn once the bird went over, and a swan run down by a car lost two boxes - 24 against 26
+   // standing. Being run over was SHRINKING the animal rather than flattening it, the same fault
+   // found the same night in a turkey's fan, a litter of piglets and a rabbit sitting up. The wings
+   // are part of the bird whatever has happened to it; what changes is that they come DOWN, folded
+   // along a body that is now lying over, rather than arched above it.
+   if(i===0)for(const d of [-1,1])
+    put(a+d*(down?.26:.34),v-.1,h+(down?.18:.56)+roll,.26,1.1,down?.16:.34,PLUME)
    // THE NECK, three boxes making the S that is most of a swan: up off the shoulders, forward, and
    // the head on the end of it. Taller than a duck is long.
    const nz=h+.5+roll

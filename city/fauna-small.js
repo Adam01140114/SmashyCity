@@ -950,14 +950,30 @@ function doOtter(s,g,b,n,G,t,plain,knocked){
    q(0,.28,z+.12,.19,.2,.17,OTT)                         // the head, low and out over the water
    q(0,.4,z+.1,.12,.12,.1,OTT_C)                         // the pale muzzle
    q(0,.47,z+.12,.05,.045,.045,OTT_N)                    // the nose
+   // THE THROAT AND THE FOREPAWS WERE ONLY DRAWN IN THE UPRIGHT POSE, and that is how an otter
+   // knocked over lost three parts of itself: `rear` is false once it is down, so being run over
+   // switched it to this pose and quietly deleted the pale throat and both front paws. The same
+   // fault as the swan whose wings vanished and the turkey whose fan shrank. An animal has the same
+   // anatomy in every pose - what a pose changes is where the parts ARE. Nose down the bank the
+   // throat shows under the low head and the forepaws are on the ground in front, which is also
+   // what the animal actually looks like.
+   q(0,.34,z+.05,.12,.12,.1,OTT_C)                       // the pale throat, under the lowered head
    for(const d of [-1,1]){
     q(d*.08,.22,z+.21,.05,.045,.05,OTT_L)                // ears
+    q(d*.075,.36,z+.03,.05,.07,.06,OTT_C)                // the forepaws, planted out in front
     for(const kk of [-1,1])q(d*.105,kk*.14,.05,.06,.08,.1,OTT_L)    // four short legs
    }
    for(let kk=0;kk<4;kk++)                               // the tapering tail, dragging behind
     q(0,-.26-kk*.12,z+.11,.13-kk*.013,.15,.1-kk*.012,kk===3?OTT_N:OTT)
    // and the ring left in the water by the one that is in it
-   if(i===0&&!down)put(at.a-at.dx*.5,at.v-at.dy*.5,ground+.01,.5+Math.abs(slip)*.3,.5,.03,RIPPLE)
+   // ALWAYS DRAWN, COLLAPSED WHEN DOWN, rather than skipped - because skipping a box SHIFTS EVERY
+   // INDEX AFTER IT, and the checks that compare a standing animal with a knocked one box for box
+   // pair them by position in the list. One omitted ripple made all three otters' parts line up
+   // against the wrong counterparts. Same discipline as the turkey's fan, which is always five
+   // feathers whether folded flat or spread: a painter emits the same boxes in the same order every
+   // frame, and what changes is their size and place.
+   if(i===0)put(at.a-at.dx*.5,at.v-at.dy*.5,ground+.01,
+    down?.04:.5+Math.abs(slip)*.3,down?.04:.5,.03,RIPPLE)
   }
  }
  return drew&&'otter'

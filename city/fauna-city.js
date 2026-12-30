@@ -161,6 +161,8 @@ function startled(g,key,t,hard){
 }
 
 // CLAIMS: pigeons strayCat
+// FLEES: pigeons - the flock goes up off the pavement when a car arrives, which is the whole
+// point of putting pigeons in a city. The bird that is struck still goes through knocked().
 //
 // Disjoint on purpose - `n%3` gives the pigeons 0 and the cat 1, and leaves 2 with neither. A chunk
 // draws ONE group, because the chain reports the name of what drew and two names cannot come back

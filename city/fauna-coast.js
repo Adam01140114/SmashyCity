@@ -50,7 +50,16 @@
 // bird now and then and a seal almost never, which is the right answer for a zone that is mostly the
 // road down to the water.
 //
-// WHAT CAN BE RUN OVER. The seal hauled out on the rocks goes through knocked() and every box of it is
+// WHAT CAN BE RUN OVER. The seal's knocked() CALL IS REAL AND ITS REACH IS NOT, and the difference
+// is the whole lesson. Every colony member goes through knocked() - the call below is not dead code
+// in the sense the crows' was - but a haul-out is DEFINED a few lines down as land with water within
+// four metres, with road, bridge and gravel excluded, so a seal only ever sits on rock a car has no
+// way onto. tools/faunanan.mjs drove a car at every box of every seal it could find across the whole
+// +-26 sweep, eight instances deep, and struck nothing. So it is declared UNREACHABLE above, and
+// that declaration is itself checked: the day a seal turns up somewhere a car can reach, the
+// declaration fails rather than the animal quietly becoming unhittable.
+// This comment used to say the hauled-out seal "goes through knocked()" and stop there, which was
+// true and read as a guarantee it could be run over. The seal hauled out on the rocks is
 // drawn through the result, so driving onto a slipway rolls it down the slipway. Nothing else here
 // does, and both exceptions are the honest ones: a pelican gliding a metre off the water is over water,
 // where there is no car, and a pelican hunched on a post is not knocked over by a car - it LEAVES, so
@@ -124,6 +133,12 @@ function startle(g,a,v){
 }
 
 // CLAIMS: pelican seal
+// WHICH OF THESE A CAR CANNOT REACH, AND WHY - read by tools/faunanan.mjs, which then
+// CHECKS each line: if a car can reach a declared animal after all, the declaration fails.
+// So this is an opt-out, not a suppression list. A dead knocked() call hid in the crows for
+// weeks precisely because nothing ever tested the claim that an animal was out of reach.
+// UNREACHABLE: seal - a haul-out is land with water within 4 m and road excluded, so it only ever sits on rock a car has no way onto
+// UNREACHABLE: pelican - perched, and a perched bird leaves rather than being knocked over - this file set that rule
 //
 // A PAINTER RETURNS THE NAME OF WHAT IT DREW, not true - and here it returns the name only if boxes really
 // went down, because on this coast the predicate is the easy half. A pelican chunk whose glide line happens

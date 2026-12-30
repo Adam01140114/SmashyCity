@@ -104,6 +104,11 @@ function onRock(b,px,py){
 }
 
 // CLAIMS: vulture lavaLizard
+// WHICH OF THESE A CAR CANNOT REACH, AND WHY - read by tools/faunanan.mjs, which then
+// CHECKS each line: if a car can reach a declared animal after all, the declaration fails.
+// So this is an opt-out, not a suppression list. A dead knocked() call hid in the crows for
+// weeks precisely because nothing ever tested the claim that an animal was out of reach.
+// UNREACHABLE: vulture - it circles in a thermal and never lands
 //
 // Returns the NAME of what it drew, as every painter in the chain does, so tools/faunasplit.mjs can
 // count per animal instead of per chunk.

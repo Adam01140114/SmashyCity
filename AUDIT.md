@@ -4293,3 +4293,81 @@ two of which were real:
 
 Both faults were invisible to every other instrument: box counts, colours, heights and
 footprints were all correct, and from any distance both photograph perfectly.
+
+## Every fauna check has been measuring a world that does not exist
+
+`city/streets.js` hands each fauna painter `ground` from `city/terrain.js` - the real terrain. The
+checks hand it something else:
+
+| tool | ground it passes |
+|---|---|
+| `faunasplit.mjs` (twice), `nightlife.mjs`, `reached.mjs`, `patrol.mjs`, `sealife.mjs` | `G:()=>0` - a flat plane |
+| `faunanan.mjs` | a sine wave four metres tall |
+
+So **every automated measurement of a fauna file in this repository has been taken on ground that
+is not the game's**. Anything an animal works out from the real world - a goat's crag, a nest on a
+roof, a shadow's footing - lands at its true elevation while `G` reports nearly zero, and every
+comparison against `G` is then wrong by the height of the hill.
+
+Two agents found the two halves of this independently on the same night. From one side, the goats
+measured **52.79 m tall** on a crag and a flock that had gone down perfectly well still measured
+51.72 m. From the other, an agent building snow animals found **shadows hanging 4.98 m off a 25°
+hillside** - invisible to every check, because the checks' world is flat and the game's is not.
+
+`faunanan.mjs` imports `terrainGround` now and its numbers came back sane immediately (0.25 m for a
+crow, not 52 m for a goat). **The other six want the same one-line change.**
+
+## What faunanan was actually asserting, and the five things wrong with it
+
+It had been red on `main` all night - three separate agents reported it and each named a different
+animal, because it aborted at the first failure and the first failure depended on sweep order. Run
+per-claim it reported nine. None of the nine was a bug in the animal it named; all five of these
+were the check:
+
+1. **No opt-out at all.** It demanded every animal be knocked down by a car. A whale, a jellyfish on
+   open sea, a bat eight metres up and a puffin on a ledge are none of them reachable, so it was
+   permanently red. Fixed with `// UNREACHABLE: <name> - <reason>` lines the check reads **and then
+   verifies**: if a car can reach a declared animal after all, the declaration fails. That is what
+   makes it an opt-out and not a suppression list - and it matters, because a dead `knocked()` call
+   hid in the crows for weeks precisely because nothing ever tested the claim of being out of reach.
+2. **It demanded the box count be equal.** Too strong one way (a bird's wings only exist in flight,
+   and a car puts a flock up, so a pigeon flock honestly draws 45 leaving and 27 standing) and
+   useless the other. The real fault, found three times in one night, is always a **loss**: a turkey
+   knocked over drew a smaller fan, a litter of piglets was fewer piglets. An animal may GAIN boxes
+   when hit and may never lose them.
+3. **It counted wakes as anatomy.** Every surface effect here is a sheet 3-4 cm thick lying on the
+   water and every one correctly stops when the animal goes down - a dead otter makes no ripple.
+   Excluded by shape, **classified from the standing pose and carried across by index**: a flattened
+   46 cm lava lizard is indistinguishable by shape from a ripple, and judging each set on its own
+   reported it as losing half of itself.
+4. **It measured height above one shared floor.** Meaningless for a flock spread over fifty metres
+   of crag. Each box is now measured above the ground under that box.
+5. **It took the first instance of each animal it met.** The seal has two forms - hauled out on a
+   rock, where its file says it goes through `knocked()`, and in the water, where the file says it
+   "is not a body at all". The sweep met a swimming one first, so the check drove a car at a wake.
+   It keeps eight instances of each claim now and tries them until one answers. **Third time tonight
+   the variant trap has cost something**, after the eddy buried on one bank only and the tor whose
+   flake floats on one hash in sixteen.
+
+And a sixth, smaller: an animal already flat cannot get flatter. A crow stands 0.25 m and lies 0.29 m;
+below 0.45 m the height test stands down and says so, and the strict displacement test carries it.
+
+### The four real bugs underneath, now fixed
+
+Once the check was asking the right questions it found genuine faults, all the same shape - **a part
+that stops being drawn when the animal goes down**:
+
+- the **swan**'s two raised wing plumes (`i===0&&!down`): a swan run over lost its wings;
+- the **magpies**' two feet (`!down&&!air`): a knocked bird with no feet;
+- the **otter**'s pale throat and both forepaws, which only existed in the upright pose, so being
+  knocked over switched poses and deleted three parts of the animal;
+- the **crows**, whose fix earlier the same night was still wrong. The flee was a pure function of
+  distance and **saturates at 40 m**: measured, the mob is 3.10 m up whenever a car is anywhere
+  within forty metres, and only comes below a van's roof at sixty. Raising the height gate from
+  1.5 m to 2.6 m changed nothing, which is how the distance ramp gave itself away. It is clock-driven
+  now - the flush takes 0.62 s from the moment a car comes inside 26 m - so for that first half
+  second the birds are still inside a bonnet's height and a quick driver gets a crow.
+
+**If you write a flee, the ramp must be driven by a clock, not by distance.** "The animal is low" and
+"no car is near" must not be the same statement. This is the third time that exact sentence has had
+to be written.

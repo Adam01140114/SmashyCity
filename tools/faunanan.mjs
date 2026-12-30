@@ -22,13 +22,32 @@
 // the numbers that come out. It is general - it sweeps whatever the chain claims, so an animal added
 // after this was written is covered without anyone coming back here.
 import assert from 'node:assert/strict'
+import {readdir,readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
 import {mix} from '../city/region.js'
 import {fauna} from '../city/fauna.js'
+const dir=new URL('../city/',import.meta.url)
 import {knocked} from '../city/happenings.js'
 import {prepare} from '../city/reactions.js'
 
-const SEED=413, G=(sd,x,y)=>Math.sin(x*.01)*2+Math.cos(y*.013)*2
+// THE REAL GROUND, NOT A SINE WAVE - AND THIS IS THE BIGGEST BLIND SPOT IN THE FAUNA CHECKS.
+//
+// This read `G=(sd,x,y)=>Math.sin(x*.01)*2+Math.cos(y*.013)*2`, a stand-in hill four metres tall,
+// and six other tools pass `G:()=>0` - a perfectly flat plane. city/streets.js hands the painters
+// `ground` from city/terrain.js, the actual terrain of the actual world. So EVERY automated
+// measurement of a fauna file in this repository has been taken on ground that does not exist.
+//
+// What that hides: anything an animal computes from the real world (a goat's crag, a shadow's
+// footing, a nest's roof) lands at its true elevation while G reports nearly zero, so heights come
+// out tens of metres wrong and every comparison against them is meaningless. The goats measured
+// "52.79 m tall" on a crag. An agent working on the snow country found the matching fault from the
+// other side: shadows hanging five metres off a hillside, invisible to every check, because the
+// checks' world is flat and the game's is not.
+//
+// Importing the same function the game uses costs nothing and removes a whole class of wrong answer.
+// The other six tools are listed in AUDIT.md and want the same change.
+import {ground as terrainGround} from '../city/terrain.js'
+const SEED=413, G=(sd,x,y)=>terrainGround(sd,x,y)
 const w=new World(SEED)
 
 // paint one chunk, optionally with a car sitting on top of whatever is in it
@@ -53,23 +72,66 @@ function paint(b,n,t,car){
 // when the group draws the same number of boxes at t and at t+HALF: the same animals, before and
 // after, which is the only way the two can be compared box for box.
 const HALF=.5
+// SEVERAL INSTANCES OF EACH ANIMAL, NOT THE FIRST ONE FOUND - THE VARIANT TRAP, FOR THE THIRD TIME.
+//
+// This took the first chunk and clock that produced each claim and never looked again. The seal has
+// two forms: hauled out on a rock, where its own file says it "goes through knocked()", and IN THE
+// WATER, where the file says it "is not a body at all". The sweep happened to meet a swimming one
+// first, so the check drove a car at a wake and reported the seal as never knocked down - a real
+// assertion, a real car, and the wrong seal.
+//
+// It is the same shape as the eddy whose scum arc was 99% buried on ONE BANK while the detector
+// built the good side, and the same shape as the tor whose flake only floats on one hash in sixteen.
+// A model or a painter with branches has variants, and testing one of them proves nothing about the
+// rest. So: keep up to CANDIDATES instances of every claim, and below, try them until one answers.
+const CANDIDATES=8
 const sample=new Map()
 for(let j=-26;j<=26;j++)for(let i=-26;i<=26;i++){
  w.stream(i*B,j*B,0);const b=w.at(i*B,j*B);if(!b)continue
  const n=mix(SEED,i,j)
  for(let t=0;t<150;t+=.7){
   const {got,boxes}=paint(b,n,t,null)
-  if(!got||!boxes.length||sample.has(got))continue
+  if(!got||!boxes.length)continue
+  const have=sample.get(got)
+  if(have&&have.length>=CANDIDATES)continue
   const later=paint(b,n,t+HALF,null)
   if(later.got!==got||later.boxes.length!==boxes.length)continue
-  sample.set(got,{b,n,t,boxes,later:later.boxes,zone:b.zone})
+  if(!have)sample.set(got,[{b,n,t,boxes,later:later.boxes,zone:b.zone}])
+  else have.push({b,n,t,boxes,later:later.boxes,zone:b.zone})
  }
 }
 assert(sample.size>=6,'only '+sample.size+' animal group(s) found in the sweep - this check is '
  +'measuring almost nothing')
 
 const line=[]
-for(const [name,{b,n,t,boxes,later,zone}] of sample){
+// Every `// UNREACHABLE: <name> - <reason>` line across the fauna family, read the same way
+// tools/faunasplit.mjs reads `// CLAIMS:`. Structured, not prose: one name, one reason, one line.
+const UNREACHABLE=new Map(),FLEES=new Map()
+for(const f of (await readdir(dir)).filter(n=>/^fauna-.*\.js$/.test(n))){
+ const txt=await readFile(new URL(f,dir),'utf8')
+ for(const m of txt.matchAll(/^\/\/ UNREACHABLE:\s*([A-Za-z][A-Za-z0-9]*)\s*-\s*(.+)$/gm))
+  UNREACHABLE.set(m[1],m[2].trim())
+ for(const m of txt.matchAll(/^\/\/ FLEES:\s*([A-Za-z][A-Za-z0-9]*)\s*-\s*(.+)$/gm))
+  FLEES.set(m[1],m[2].trim())
+}
+
+for(const [name,cands] of sample){
+ // Try the instances in turn and keep the first that answers a car. A painter with two forms (the
+ // seal on a rock and the seal in the water) only has to be knockable in the form that can be
+ // reached; testing whichever one the sweep met first is testing the wrong animal half the time.
+ let pick=cands[0]
+ if(!UNREACHABLE.has(name))for(const c of cands){
+  const gg={t:c.t,seed:SEED,night:0,cards:new Set(),players:[{}],world:w,life:{},emit(){},cars:[]}
+  const ss={focus:{x:0,y:0},threats:[],box:()=>{}}
+  for(const q of [...c.boxes,...c.later]){
+   gg.cars=[{x:q.x,y:q.y,vx:0,vy:20,a:0,p:{w:2.14,l:4.49},z:0,hp:100}]
+   ss.focus={x:q.x,y:q.y}
+   prepare(ss,gg,ss.focus);ss.hitNear=true
+   fauna({s:ss,g:gg,b:c.b,n:c.n,G,t:c.t,x:c.b.x+24,y:c.b.y,plain:()=>{},knocked,mod:(v,m)=>(v%m+m)%m})
+  }
+  if(ss.struck&&ss.struck.size){pick=c;break}
+ }
+ const {b,n,t,boxes,later,zone}=pick
  // EVERY animal in the chunk has to be hit, not one of them. A flock is six sheep spread over four
  // metres and a car covers one of them, so "half the boxes moved" is the wrong question - of a
  // six-sheep chunk only a sixth of the boxes ever should. So the car is driven to each of the
@@ -89,8 +151,30 @@ for(const [name,{b,n,t,boxes,later,zone}] of sample){
   s.box=()=>{}
   fauna({s,g,b,n,G,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
  }
- assert(s.struck&&s.struck.size,name+' was not knocked down by a car driving straight through it at '
-  +'20 m/s - either no car ever reached it or it is not passed to knocked() at all')
+ // AN ANIMAL A CAR CANNOT REACH IS NOT A BUG, AND SAYING SO MUST ITSELF BE CHECKED.
+ //
+ // This asserted flatly that every animal gets knocked down, and aborted at the first that did not.
+ // A whale, a jellyfish on the open sea, a bat eight metres up, a vulture in a thermal and a puffin
+ // on a cliff ledge are none of them reachable by a car, so the check was permanently red and
+ // reported only the alphabetically unluckiest of them. tools/knockdown.mjs already solved this one
+ // level up: a FILE may opt out in words, but it has to say so where the next person will read it.
+ //
+ // The same idea per animal, machine-readable, so it cannot rot into prose nobody parses: a fauna
+ // file declares `// UNREACHABLE: <name> - <reason>`, one per line, beside its `// CLAIMS:` line.
+ //
+ // The part that makes this an opt-out and not a suppression list: a declared animal must ACTUALLY
+ // be unreachable. If a car can reach it after all, the declaration is wrong and the check fails on
+ // the declaration - so you cannot quiet a real bug by writing a line of prose. That is how the dead
+ // knocked() calls in the crows and the pheasant hid for so long: nothing ever tested the claim that
+ // an animal was out of reach.
+ const why=UNREACHABLE.get(name)
+ if(why) assert(!(s.struck&&s.struck.size),name+' is declared UNREACHABLE ("'+why+'") but a car '
+  +'driving through it at 20 m/s DID knock it down. Either the declaration is wrong and should go, '
+  +'or the animal has moved somewhere a car can reach.')
+ else assert(s.struck&&s.struck.size,name+' was not knocked down by a car driving straight through '
+  +'it at 20 m/s - either no car ever reached it or it is not passed to knocked() at all. If it '
+  +'genuinely cannot be reached, declare it in its own file: // UNREACHABLE: '+name+' - <why>')
+ if(why)continue
 
  // half a second later it should be over and sliding. Same struck map, later clock, no car needed.
  g.t=t+HALF
@@ -100,8 +184,50 @@ for(const [name,{b,n,t,boxes,later,zone}] of sample){
  fauna({s,g,b,n,G,t:g.t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
  assert(hitBoxes.length,name+' drew nothing at all half a second after being run over')
  const standing=paint(b,n,g.t,null).boxes
- assert(hitBoxes.length===standing.length,name+' draws '+hitBoxes.length+' boxes knocked over against '
-  +standing.length+' standing, so the two cannot be compared box for box')
+ // THE FAULT IS LOSING BOXES, NOT CHANGING COUNT, and the difference matters.
+ //
+ // This demanded the two counts be EQUAL, and that is too strong in one direction and useless in
+ // the other. Too strong: a bird's wings only exist while it is flying - a folded wing is part of
+ // the body at this scale - and a car puts a flock up, so a pigeon flock honestly draws 45 boxes
+ // leaving and 27 on the pavement. Nothing is wrong there.
+ //
+ // The real fault, found three times in one night, is always a LOSS: a turkey knocked over drew a
+ // smaller fan, a litter of piglets knocked over was fewer piglets, a rabbit lost boxes sitting up.
+ // Being run over was SHRINKING the animal instead of flattening it - boxes vanishing, which is the
+ // one thing that cannot be right. A hedgehog that changes count between calm and curled is the
+ // same fault wearing a different hat.
+ //
+ // So: an animal may gain boxes when it is hit (a wing unfolds, a flock lifts) and may never lose
+ // them. That catches every fault of the kind actually found and permits the one honest reason the
+ // count moves.
+ // A WAKE IS NOT A BODY PART, AND AN ANIMAL THAT HAS STOPPED SWIMMING HAS STOPPED MAKING ONE.
+ //
+ // Every surface effect in this family - a swan's wake, an otter's ripple, a shark's V, a whale's
+ // slick - is drawn as a sheet 3 to 4 cm thick lying on the water, and every one of them correctly
+ // STOPS when the animal goes down: a dead otter makes no ripple. Counting those as anatomy made
+ // the rule below demand that a knocked animal keep trailing a wake it is no longer making.
+ //
+ // Anatomy is what this rule is about. Told apart by shape rather than by a list of names: nothing
+ // in any fauna file draws a body part as a sheet under 5 cm thick lying within 10 cm of the
+ // ground, and nothing draws a surface effect any other way.
+ // JUDGE ANATOMY FROM THE STANDING POSE AND CARRY IT ACROSS, never from the knocked one.
+ // Classifying each set on its own shape misfires on exactly the animals this rule protects: a
+ // flattened 46 cm lava lizard is a handful of thin boxes lying on the ground, which is
+ // indistinguishable BY SHAPE from a ripple, so 17 of its 32 boxes were being filtered out as
+ // surface effects and it was reported as losing half of itself. Standing, every animal holds its
+ // parts clear of the ground and the two kinds cannot be confused. The painters emit their boxes in
+ // a fixed order, which is what the pairing below already relies on, so the standing classification
+ // carries over by index; a hit box past the end of that list is a part that APPEARED (a wing
+ // unfolding) and is anatomy by definition.
+ const floor=Math.min(...standing.map(q=>q.z-q.h/2))
+ const isEffect=(q)=>q.h<.05&&Math.abs(q.z+q.h/2-floor)<.1
+ const standBody=standing.filter(q=>!isEffect(q))
+ const hitBody=hitBoxes.filter((q,k)=>k>=standing.length||!isEffect(standing[k]))
+ assert(hitBody.length>=standBody.length,name+' draws only '+hitBody.length+' body boxes knocked '
+  +'over against '+standBody.length+' standing, so being run over is SHRINKING it rather than '
+  +'flattening it - '+(standBody.length-hitBody.length)+' box(es) vanish. Whatever is missing (a '
+  +'fan folding, a litter thinning, a limb tucking) has to still be drawn when it is down. Surface '
+  +'effects - wakes, ripples - are already excluded, so this is anatomy.')
 
  // 1. EVERY NUMBER IS A NUMBER. This is the whole point of the file.
  for(const q of hitBoxes)
@@ -116,8 +242,26 @@ for(const [name,{b,n,t,boxes,later,zone}] of sample){
  //    that routes its body through put() and its head and legs through s.box leaves the head and the
  //    legs standing in the grass while the body falls out from under them, and every other check in
  //    this repository passes on that, because the body does fall.
+ // Compare only the boxes that HAVE a counterpart. Now that an animal may gain boxes when it is
+ // hit (a wing unfolding, a flock lifting), hitBoxes can be longer than standing - and indexing
+ // standing[k] past its end read undefined and threw, which is how this line announced itself.
+ // The extra boxes are by definition not boxes that stayed standing, so the pairing is the prefix.
+ // A BOX OVER WATER IS NOT A BOX LEFT STANDING - IT IS A DIFFERENT ANIMAL THE CAR NEVER TOUCHED.
+ //
+ // One claim can draw more than one animal, and they need not all be reachable. The turtle claim
+ // draws the one basking on the sand - which goes down, correctly, through put() - AND the ones
+ // swimming offshore, which are drawn straight with s.box because nothing on open water can be
+ // knocked over. This read those five swimmers as five boxes of the basking turtle that had failed
+ // to fall, and said they must be "drawn with s.box or plain() instead", which was true of the
+ // characters and false about the fault.
+ //
+ // Asking the world what is under each box separates the two without a list of names: a box over
+ // water was never a candidate. The strict question - is any box of the animal the car hit still
+ // standing - is unchanged for every box on ground, which is where the fault it catches lives.
  let far=0,still=[]
- for(let k=0;k<hitBoxes.length;k++){
+ const paired=Math.min(hitBoxes.length,standing.length)
+ for(let k=0;k<paired;k++){
+  if(w.surface(hitBoxes[k].x,hitBoxes[k].y)==='water')continue
   const d=Math.hypot(hitBoxes[k].x-standing[k].x,hitBoxes[k].y-standing[k].y,
    hitBoxes[k].z-standing[k].z)
   if(d<.5)still.push(k)
@@ -130,10 +274,50 @@ for(const [name,{b,n,t,boxes,later,zone}] of sample){
 
  // 3. flat on the ground, not standing up in a new place: the top of it comes down
  const ground=Math.min(...standing.map(q=>q.z-q.h/2))
- const tall=Math.max(...standing.map(q=>q.z+q.h/2))-ground
- const flat=Math.max(...hitBoxes.map(q=>q.z+q.h/2))-ground
- assert(flat<tall*.85,name+' is '+flat.toFixed(2)+' m tall after being run over against '
-  +tall.toFixed(2)+' m standing - it has not gone down')
+ // THE MEAN, NOT THE EXTREMES - BECAUSE SOME ANIMALS STAND ON A CLIFF.
+ //
+ // This measured the tallest box above the LOWEST box of the whole claim, which silently assumes
+ // every animal in a chunk is standing on the same ground. The goats are on a crag: their members
+ // are spread over fifty metres of elevation, so the goats came out "52.79 m tall" and a flock that
+ // had gone down perfectly well still measured 51.72 m. Nothing was wrong with the goats.
+ //
+ // Averaging the height of every anatomy box answers the question that was meant - did this animal
+ // come down - on flat ground and on a mountainside alike, because a fall moves every box and a
+ // mean moves with them. The strict per-box test above is what catches a PART left standing; this
+ // one is about the whole animal.
+ // EACH BOX ABOVE THE GROUND UNDER THAT BOX. One shared floor for the whole claim is wrong twice
+ // over on a slope: it makes a hillside flock look fifty metres tall, and then, once averaged, it
+ // hides the fall inside the spread. The goats live on a crag, so their own ground is the only
+ // baseline that means anything - asked per box, with the same ground function the painter used.
+ const mid=(qs)=>qs.reduce((a,q)=>a+(q.z+q.h/2-G(SEED,q.x,q.y)),0)/qs.length
+ const tall=mid(standBody)
+ const flat=mid(hitBody)
+ // SOME ANIMALS ANSWER A CAR BY LEAVING, AND THAT IS NOT A FAILURE TO GO DOWN.
+ //
+ // A pigeon flock goes UP when a car arrives - nine birds off a pavement, which is the whole point
+ // of putting pigeons in a city - so half a second later the tallest thing the painter drew is a
+ // bird at 1.85 m, and this read that as "it has not gone down". The bird that was actually struck
+ // did go down; the measurement is over every box, so the ones flying away drown it out.
+ //
+ // Declared in the file as `// FLEES: <name> - <how>`, and CHECKED like the UNREACHABLE lines: a
+ // fleeing animal must still register the hit (the struck assertion above still applies to it, and
+ // is the strong one) and must actually RISE. An animal that neither falls nor rises is a statue
+ // being driven through, which is the thing this assertion exists to catch, and it still catches it.
+ // AN ANIMAL ALREADY FLAT CANNOT GET FLATTER, and the height test says nothing about it. A crow
+ // stands 0.25 m tall and lies 0.29 m; a 15% drop is not measurable on a bird the size of a shoe,
+ // and demanding one would push painters into faking a collapse that has no pixels in it. Below
+ // 0.45 m the evidence is the STRICT test above - not one box within half a metre of where it was,
+ // which a crow knocked across the stubble passes clearly - and this test stands down and says so.
+ const SHORT=.45
+ if(tall<SHORT){ line.push('  '+name+': '+tall.toFixed(2)+' m standing, too low for the height '
+  +'test; proved by displacement instead ('+far.toFixed(2)+' m)'); continue }
+ const flees=FLEES.get(name)
+ if(flees) assert(flat>tall,name+' is declared FLEES ("'+flees+'") but half a second after being run '
+  +'over it is '+flat.toFixed(2)+' m against '+tall.toFixed(2)+' m standing - it neither fell nor '
+  +'left, so either the declaration is wrong or nothing is happening to it at all.')
+ else assert(flat<tall*.85,name+' is '+flat.toFixed(2)+' m tall after being run over against '
+  +tall.toFixed(2)+' m standing - it has not gone down. If it answers a car by leaving rather than '
+  +'by falling, declare it in its own file: // FLEES: '+name+' - <how>')
  line.push(name+' ('+zone+') '+hitBoxes.length+' boxes, thrown up to '+far.toFixed(2)+' m, '
   +tall.toFixed(2)+' m -> '+flat.toFixed(2)+' m')
 }

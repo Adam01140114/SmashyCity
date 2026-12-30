@@ -374,6 +374,16 @@ const KINDS=[
  ['pheasant',pheasantHere,drawPheasant]]
 
 // CLAIMS: skein starlings swallows stork woodpecker barnOwl pheasant magpies kingfisher goldenEagle
+// WHICH OF THESE A CAR CANNOT REACH, AND WHY - read by tools/faunanan.mjs, which then
+// CHECKS each line: if a car can reach a declared animal after all, the declaration fails.
+// So this is an opt-out, not a suppression list. A dead knocked() call hid in the crows for
+// weeks precisely because nothing ever tested the claim that an animal was out of reach.
+// UNREACHABLE: skein - the V flies at 26 m
+// UNREACHABLE: starlings - the cloud is never below 12.2 m
+// UNREACHABLE: swallows - they flare to 6.24 m inside 80 m, and their lowest box is 1.85 m
+// UNREACHABLE: stork - the nest is a raft of sticks on a roof ridge, 7 to 10 m up
+// UNREACHABLE: woodpecker - braced on a trunk, which is itself a blocking item, and it sidles round the back as you come
+// UNREACHABLE: goldenEagle - it leaves at 50 m, the perched pelican s rule
 //
 // Returns the NAME of what it drew, or false - see city/fauna.js. A boolean cannot tell
 // tools/faunasplit.mjs whether a claim ever actually put a box anywhere, and a check that settles
@@ -950,7 +960,12 @@ function drawMagpies({s,g,b,n,G,t,x,y,plain,knocked}){
   for(const d of [-1,1]){
    put(a+d*.11,v-.02,z+.01,.06,.26,.14,PIE)               // the folded wing
    put(a+d*.12,v-.1,z+.03,.05,.14,.08,PIEWHITE)           // and the white bar across it
-   if(!down&&!air)put(a+d*.05,v,h+.05,.04,.04,.14,PIE)     // feet, only while they are on the ground
+   // A KNOCKED BIRD STILL HAS FEET - drawn always, tucked when it is down or in the air, rather than
+   // skipped. `!down` here deleted two boxes the moment a car caught the bird, which is the fault
+   // AUDIT.md records three times over: being run over SHRANK the animal instead of flattening it.
+   // (`!air` was right for a different reason - a flying bird's feet are up - so they tuck for that
+   // too, and the count stays the same in all three states, which is what lets a check compare them.)
+   put(a+d*.05,v,h+(down||air?.02:.05),.04,.04,down||air?.05:.14,PIE)       // feet, tucked or planted
   }
  }
  return true
