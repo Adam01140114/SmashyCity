@@ -85,14 +85,18 @@ export function valleyBlock(seed,i,j){
   // and driving through one is trees, trees, trees.
   //
   // So one in five of the trees becomes something off the forest floor instead: a dead standing
-  // trunk, a fallen log, or a thicket. Those are the three things actually under a conifer canopy,
-  // and all three already had models. Sized small on purpose so they read as understory rather
+  // trunk, a fallen log, a fern clump, a bramble, or a thicket. The trunk, the log and the thicket
+  // already had models; the fern and the bramble were written for this (city/models-planting.js),
+  // because they are what is actually under a conifer and a wood with neither in it is bare.
+  // Sized small on purpose so they read as understory rather
   // than as a second storey of trees - the point is to break the repetition at eye level, which is
   // where a driver sees it.
   if(n%5===0){
-   const which=(n>>>7)%3
+   const which=(n>>>7)%5
    if(which===0)add('deadtree',u,v,7+n%5,n,{block:true,mat:'wood',w:1.1,l:1.1})
    else if(which===1)add('woodpile',u,v,1.5,n,{block:true,mat:'wood',w:3.4,l:1.7})
+   else if(which===2)add('fernClump',u,v,1.35,n,{w:1.9,l:1.8})
+   else if(which===3)add('bramble',u,v,1.5,n,{w:2.4,l:2.2})
    else add('shrub',u,v,1.9,n,{w:2.6,l:2.4})
    continue
   }
