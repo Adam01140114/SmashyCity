@@ -318,12 +318,68 @@ const BVR=0x4b3626, BVR_L=0x66492f, BVR_T=0x2f2922, BVR_I=0xd9922f, BARK=0x6e5a3
 // out of four its wood was empty and nothing in the repository could tell you. Every walker below is
 // in sight for at least two thirds of its round, and the five animals that stand still (rabbit,
 // marmot, raccoon, otter, beaver) are in sight always.
-const bound=(g,n)=>mod(g.t*1.15+n%19,19)        // squirrel: 16.5 s round, 11.3 in sight
-const trundle=(g,n)=>mod(g.t*.5+n%17,17)        // hedgehog: 34 s round, 26 in sight
-const snuffle=(g,n)=>mod(g.t*.55+n%19,19)       // badger:   34.5 s round, 25.5 in sight
-const flow=(g,n)=>mod(g.t*1.4+n%23,23)          // weasel:   16.4 s round, 12.1 in sight
-const waddle=(g,n)=>mod(g.t*.6+n%19,19)         // opossum:  31.7 s round, 23.3 in sight
-const haul=(g,n)=>mod(g.t*.45+n%23,23)          // beaver:   51 s round, 37.8 in sight
+//
+// AND "IN SIGHT FOR TWO THIRDS OF ITS ROUND" WAS STILL WRONG, measured. Every walker above was
+// `const ph=clock(g,n); if(ph>RUN)return false`, and the third of the round outside that window is a
+// third of the round in which THE CLAIM DRAWS NOTHING AT ALL. Swept over 4,000 clock samples of one
+// chunk apiece, seed 413: the squirrel's verge was empty 34% of the time, the hedgehog's 25%, the
+// opossum's street 24%, the beaver's bank 22% and the badger's wood 19%.
+//
+// THAT IS NOT THE SAME FAULT AS A BOAR IN SIGHT FOR A QUARTER OF ITS ROUND, and it is worse. Three
+// things go wrong and only the first is the one the comment above was about:
+//
+//  1. THE ANIMAL IS NOT THERE. Which is what the paragraph above was already trying to fix.
+//  2. IT CANNOT BE RUN OVER WHILE IT IS AWAY, AND IT COMES BACK UNTOUCHED. knocked() is only asked
+//     about an animal that is being DRAWN. An animal outside its window is never passed to it, so
+//     its key is never recorded, a car cannot hit it, and it walks back on standing up. Worse with a
+//     pair: the badger goes two at a time on staggered phases, so a car through a wood flattens the
+//     leading badger and the second one snuffles back on upright beside it. city/fauna-arctic.js's
+//     lemmings were doing exactly this and the fix is written up in that file's header. And a
+//     knock-down lasts DOWN+UP = 4.1 s (city/reactions.js), so an animal hit in the last second of
+//     its window VANISHES MID-TOPPLE instead of lying there - the one thing city/fauna.js says this
+//     game must never do.
+//  3. THE CHUNK CHANGES SPECIES. city/fauna.js stops at the first painter that returns a NAME, so a
+//     painter that draws nothing and returns false hands the chunk to the next link in the chain.
+//     MEASURED over the 1,807 chunks of seed 413 (+-26) that hold an animal: 55 of them change their
+//     animal over the clock, and this file is in most of them - `badger -> boar` in six woods,
+//     `beaver -> grebe` on a canal bank, `hedgehog -> lynx`, `opossum -> seal`. A wood that is
+//     badgers for twenty-five seconds and wild boar for nine is not something any check in tools/
+//     looks for, and a phase gate is the whole cause of it.
+//
+// SO EVERY WALKER HERE IS DRAWN AT EVERY MOMENT. It walks its run, STANDS at the end of it, walks
+// BACK, and stands again - a cycle with no gap in it and no point at which anything teleports from
+// one end of the verge to the other. `leg` below is that cycle and five of the six walkers use it.
+// What the clock changes is where the animal is and which way it is pointing; it never decides
+// whether a box is emitted. Same count, same order, in every state - calm, alarmed, curled up,
+// knocked flat - which is the rule city/fauna-arctic.js's header sets out.
+//
+//   p   how far along the run, 0..W, continuous across every join
+//   f   +1 up the verge, -1 back down it. EVERY offset along the body reads it, so the animal turns
+//       round rather than walking backwards. The boxes are axis aligned (see `frame` above: the yaw
+//       is dropped before a painter ever sees it), so turning an animal round IS negating its own
+//       long axis, and it costs no box and no reordering.
+//   go  1 walking, 0 standing at the end of a leg. Every bob and hop reads it - a gait frozen
+//       mid-stride holds the animal a few centimetres off the ground, which is what tools/hangs.mjs
+//       counts, and the squirrel's bound is 11 cm of it.
+// `m` is the OLD modulus of each animal's clock, kept only as this chunk's offset into the cycle so
+// that two neighbouring verges are not walked in step - the cycle itself is 2*(W+D) now.
+const leg=(g,sp,n,m,W,D)=>{
+ const M=2*(W+D), u=mod(g.t*sp+n%m,M)
+ if(u<W)return {p:u,f:1,go:1}
+ if(u<W+D)return {p:W,f:1,go:0}
+ if(u<2*W+D)return {p:2*W+D-u,f:-1,go:1}
+ return {p:0,f:-1,go:0}
+}
+// squirrel 13 out and 3 stood at each end at 1.15 -> 28 s round, always in sight (was 16.5 s with
+// 11.3 in sight); hedgehog 13+3 at .5 -> 64 s; badger 14+3 at .55 -> 62 s; weasel 17+3 at 1.4 ->
+// 29 s; opossum 14+3 at .6 -> 57 s; beaver 17+3 at .45 -> 89 s. The rounds are longer than they
+// were and the animal is on the chunk for all of each one, which is the trade this is about.
+const bound=(g,n)=>leg(g,1.15,n,19,13,3)        // squirrel
+const trundle=(g,n)=>leg(g,.5,n,17,13,3)        // hedgehog
+const snuffle=(g,n)=>leg(g,.55,n,19,14,3)       // badger
+const flow=(g,n)=>leg(g,1.4,n,23,17,3)          // weasel
+const waddle=(g,n)=>leg(g,.6,n,19,14,3)         // opossum
+const haul=(g,n)=>leg(g,.45,n,23,17,3)          // beaver
 const SQ_RUN=13, HOG_RUN=13, BRK_RUN=14, WSL_RUN=17, POS_RUN=14, BVR_RUN=17
 
 // CLAIMS: rabbit squirrel hedgehog badger weasel marmot raccoon opossum otter beaver
@@ -443,8 +499,17 @@ function doRabbit(s,g,b,n,G,t,x,plain,knocked){
 // then stops dead, sits up on its haunches with a cone in its forepaws, and goes again. The stop is
 // most of what tells it from everything else: the fox stops too, but a fox is five times the size.
 function doSquirrel(s,g,b,n,G,t,x,plain,knocked){
- const ph=bound(g,n)
- if(ph>SQ_RUN)return false
+ // ONE LIST OF SEVENTEEN BOXES, AND `sit` MOVES THEM. It was two lists - sixteen sitting up and
+ // FIFTEEN bounding - and that is the ermine's fault in city/fauna-arctic.js wearing a third hat:
+ // tools/faunanan.mjs pairs a standing animal against a knocked one BY INDEX, so a pose with one box
+ // fewer shifts every box after it and the comparison silently comes apart. Measured, the claim came
+ // out at 15 boxes for 53% of its life and 16 for 13%, with the remaining 34% DRAWING NOTHING AT ALL.
+ //
+ // Both of the missing boxes were real animal, not spare: a sitting squirrel had no NOSE and a
+ // bounding one had no CONE. It has both in both poses now - a squirrel crossing a verge with a nut
+ // in its jaws is the animal, not a workaround - and `sit` runs the whole thing from one pose to the
+ // other instead of cutting between them.
+ const {p:ph,f,go}=bound(g,n)
  // which side of the chunk, tested along its whole length so the squirrel never pops out of being
  // halfway across a verge. If both sides are crossed by a lane, nothing is drawn.
  const lane=k=>b.y+VERGE+(k/SQ_RUN)*SPAN
@@ -457,43 +522,47 @@ function doSquirrel(s,g,b,n,G,t,x,plain,knocked){
  const ground=G(g.seed,a,v)
  const put=knocked(s,g,b.id+'/squirrel',a,v,ground)||plain
  const down=put!==plain
- // THE PAUSES. Three per crossing, each about a second and a half, and `sat` is read off the same
- // expression as the hop so the tail comes up on exactly the stride the feet stop on.
+ // THE PAUSES. Three per crossing, each about a second and a half, and `sit` is read off the same
+ // expression as the hop so the tail comes up on exactly the stride the feet stop on - and it goes
+ // to 1 at each end of the run as well, where `go` is 0, so the animal that stands at the end of its
+ // verge stands there SITTING UP with a cone rather than frozen in mid-bound.
  const beat=Math.sin(ph*1.4)
- const sat=!down&&beat>.82
- const hop=(down||sat)?0:Math.max(0,Math.sin(ph*6.1))
+ const si=down?0:Math.max(clamp((beat-.78)/.08),1-go)
+ const L=(lo,hi)=>lo+(hi-lo)*si
+ const hop=(down?0:Math.max(0,Math.sin(ph*6.1))*go)*(1-si)
  const h=ground+hop*.11
+ const humped=hop*.05
  // the tail: arched hard over the back when it is sitting, streamed low behind when it is bounding.
- const arch=sat?1:.35
- if(sat){
-  // SITTING UP. Haunches down, chest vertical, forepaws together at the mouth round a cone.
-  put(a,v-.03,h+.11,.14,.17,.22,SQ)                // the haunches
-  put(a,v+.05,h+.26,.13,.12,.21,SQ)                // the chest, upright
-  // THE PALE FRONT, set PROUD of the chest. At v+.07 it was wholly inside the box behind it - a
-  // lighter shade drawn in the middle of a darker one is not a highlight, it is nothing.
-  put(a,v+.125,h+.28,.1,.08,.17,SQ_PALE)
-  put(a,v+.055,h+.46,.13,.14,.13,SQ)               // the head
-  put(a,v+.13,h+.44,.08,.08,.08,SQ_PALE)           // the muzzle
-  put(a,v+.15,h+.52,.055,.05,.05,SQ_TIP)           // and the cone it is holding, up at the mouth
-  for(const d of [-1,1]){
-   put(a+d*.05,v+.04,h+.6,.045,.035,.11,SQ_D)      // the ear tufts, which say conifer squirrel
-   put(a+d*.06,v+.12,h+.36,.04,.05,.09,SQ_PALE)    // the forepaws, together at the cone
-   put(a+d*.08,v-.07,ground+.035,.05,.09,.07,SQ_D) // hind feet, flat on the ground under it
-  }
- }else{
-  // MID-BOUND. The back is humped - that is what both hind feet together does to a small animal, and
-  // it is the shape a squirrel crossing a road makes.
-  const humped=hop*.05
-  put(a,v,h+.1,.14,.25,.17,SQ)                     // the body
-  put(a,v-.03,h+.19+humped,.13,.2,.08,SQ_D)        // the darker arched spine over it
-  put(a,v+.19,h+.11,.12,.12,.13,SQ)                // the head, out in front
-  put(a,v+.27,h+.09,.08,.08,.08,SQ_PALE)           // the muzzle
-  put(a,v+.31,h+.11,.04,.035,.04,EYE)              // the nose
-  for(const d of [-1,1]){
-   put(a+d*.05,v+.16,h+.2,.045,.035,.1,SQ_D)       // the ear tufts
-   put(a+d*.07,v+.13,ground+.04+hop*.06,.045,.07,.08,SQ_D)   // forefeet, reaching
-   put(a+d*.075,v-.11,ground+.04+hop*.08,.05,.09,.08,SQ_D)   // hind feet, together behind
-  }
+ const arch=L(.35,1)
+ // THE SEVENTEEN, in one order. Sitting the haunches are under it and the chest is vertical;
+ // bounding the same two boxes are the body and the darker arched spine over it - which is the
+ // shape both hind feet together makes of a small animal and is what a squirrel crossing a road
+ // looks like.
+ //
+ // AND NOT ONE OF THEM CHANGES COLOUR WITH THE POSE. Two of them did - `si>.5?SQ:SQ_D` - and `si`
+ // is zero when the animal is knocked over, so box #1 came out ginger standing and dark the moment
+ // a car caught it. The count and the order were right and the thing in slot one was a different
+ // thing, which is the same misalignment as a missing box and is quieter: tools/faunanan.mjs pairs
+ // the two states by index and compares POSITIONS, so it sees nothing. Being run over must move a
+ // box, never repaint it. The darker tone wins both slots - it is the arched spine bounding and the
+ // shaded chest sitting, and the pale front is drawn proud of it either way.
+ put(a,v+f*L(0,-.03),h+L(.1,.11),.14,L(.25,.17),L(.17,.22),SQ)            // body / haunches
+ put(a,v+f*L(-.03,.05),h+L(.19+humped,.26),.13,L(.2,.12),L(.08,.21),SQ_D) // spine / chest
+ // THE PALE FRONT, set PROUD of what is behind it in BOTH poses. Sitting it is the lighter chest,
+ // and at v+.07 it was wholly inside the box behind it - a lighter shade drawn in the middle of a
+ // darker one is not a highlight, it is nothing. Bounding it is the pale throat, under the head and
+ // forward of the body, which is where the underside of a squirrel actually shows from a car.
+ put(a,v+f*L(.21,.125),h+L(.03,.28),.1,L(.1,.08),L(.06,.17),SQ_PALE)
+ put(a,v+f*L(.19,.055),h+L(.11,.46),L(.12,.13),L(.12,.14),.13,SQ)         // the head
+ put(a,v+f*L(.27,.13),h+L(.09,.44),.08,.08,.08,SQ_PALE)                   // the muzzle
+ put(a,v+f*L(.31,.175),h+L(.11,.44),.04,.035,.04,EYE)                     // the nose on the end of it
+ put(a,v+f*L(.345,.15),h+L(.105,.52),.055,.05,.05,SQ_TIP)                 // and the cone it carries
+ for(const d of [-1,1]){
+  put(a+d*L(.05,.05),v+f*L(.16,.04),h+L(.2,.6),.045,.035,L(.1,.11),SQ_D)  // the ear tufts: conifer squirrel
+  // the forepaws: reaching on the bound, together at the cone when it sits up - one colour, as above
+  put(a+d*L(.07,.06),v+f*L(.13,.12),L(ground+.04+hop*.06,h+.36),.045,L(.07,.05),L(.08,.09),SQ_D)
+  // and the hind feet, together behind on the bound and flat on the ground under it when it sits
+  put(a+d*L(.075,.08),v+f*L(-.11,-.07),L(ground+.04+hop*.08,ground+.035),.05,.09,L(.08,.07),SQ_D)
  }
  // THE PLUME, in four tapering segments that arch back and UP over the animal. Four and not one,
  // because one box is a stick and a squirrel's tail is a curve - and the curve is the whole animal.
@@ -501,7 +570,7 @@ function doSquirrel(s,g,b,n,G,t,x,plain,knocked){
  const wag=down?0:Math.sin(t*3.1+n%7)*.03
  for(let k=0;k<4;k++){
   const [dv,dz]=curl[k]
-  put(a+wag*(k+1),v+dv*arch/1+(1-arch)*dv*1.6,h+.12+dz*arch,.12-k*.012,.17-k*.015,.16-k*.01,k===3?SQ_TIP:(k%2?SQ_D:SQ))
+  put(a+wag*(k+1),v+f*(dv*arch/1+(1-arch)*dv*1.6),h+.12+dz*arch,.12-k*.012,.17-k*.015,.16-k*.01,k===3?SQ_TIP:(k%2?SQ_D:SQ))
  }
  return 'squirrel'
 }
@@ -520,8 +589,7 @@ function doSquirrel(s,g,b,n,G,t,x,plain,knocked){
 // tools/faunanan.mjs: a painter that draws a different number of boxes in one state cannot be
 // compared with itself in the other.
 function doHedgehog(s,g,b,n,G,t,x,plain,knocked){
- const ph=trundle(g,n)
- if(ph>HOG_RUN)return false
+ const {p:ph,f,go}=trundle(g,n)
  const lane=k=>b.y+VERGE+(k/HOG_RUN)*SPAN
  const pick=side=>{const a=x+side*(7+(n>>4)%6)
   for(const k of [0,HOG_RUN/2,HOG_RUN])if(!clear(b,a,lane(k)))return null
@@ -533,39 +601,39 @@ function doHedgehog(s,g,b,n,G,t,x,plain,knocked){
  const put=knocked(s,g,b.id+'/hedgehog',a,v,ground)||plain
  const down=put!==plain
  const c=down?0:clamp(closing(s,g,a,v)*2.6)       // 0 walking, 1 a ball
- const step=down||c>.5?0:Math.sin(ph*9.2)
+ const step=down||c>.5?0:Math.sin(ph*9.2)*go
  // the body, which rises and shortens as it balls up
  const h=ground+.1+c*.04
- put(a,v-.02,h,.26+c*.04,.3-c*.07,.17+c*.05,HOG)              // the body
- put(a,v-.02,h+.09+c*.03,.3+c*.03,.34-c*.08,.1,SPINE)         // the mantle of spines over it
+ put(a,v-f*.02,h,.26+c*.04,.3-c*.07,.17+c*.05,HOG)            // the body
+ put(a,v-f*.02,h+.09+c*.03,.3+c*.03,.34-c*.08,.1,SPINE)       // the mantle of spines over it
  // THE SPINES THEMSELVES. Nine, in a 3x3 over the back, two tones so the texture reads at distance -
  // a single flat plate is a shell and this animal is not a tortoise. They lengthen as it curls,
  // because that is what a hedgehog's spines do.
  for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++){
   const sl=.07+c*.05
-  put(a+i*.1,v-.02+k*.11+c*k*.02,h+.15+c*.03+sl/2,.055,.055,sl,(i+k)%2?SPINE:SPINE_P)
+  put(a+i*.1,v+f*(-.02+k*.11+c*k*.02),h+.15+c*.03+sl/2,.055,.055,sl,(i+k)%2?SPINE:SPINE_P)
  }
  // THE FACE, which pulls in under the mantle as it curls and is gone by the time you are on top of it.
- const fv=v+.19-c*.13, fz=h+.01-c*.02
+ const fv=v+f*(.19-c*.13), fz=h+.01-c*.02
  put(a,fv,fz,.14,.12,.12,HOG_FACE)                            // the face
- put(a,fv+.08,fz-.01,.08,.08,.08,HOG_FACE)                    // the long snout
- put(a,fv+.125,fz,.045,.04,.04,EYE)                           // the black nose on the end of it
+ put(a,fv+f*.08,fz-.01,.08,.08,.08,HOG_FACE)                  // the long snout
+ put(a,fv+f*.125,fz,.045,.04,.04,EYE)                         // the black nose on the end of it
  for(const d of [-1,1]){
   // THE EARS AND THE FEET GO OUT TO THE RIM AS IT CURLS, not in under the spines. Drawn pulling
   // inward they ended up WHOLLY INSIDE the body - six boxes an animal, invisible for exactly as long
   // as a car was near it, which is the only time anybody is ever looking. A curled hedgehog is a ball
   // with its feet at the bottom edge of the skirt, so that is where they go: the pose is right AND
   // every box is on the outside of something.
-  put(a+d*(.06+c*.1),fv-.02-c*.02,fz+.08-c*.03,.045,.04,.045,HOG)      // two small round ears
+  put(a+d*(.06+c*.1),fv-f*(.02+c*.02),fz+.08-c*.03,.045,.04,.045,HOG)  // two small round ears
   for(const k of [-1,1])
-   put(a+d*(.1+c*.09),v-.02+k*(.1+c*.02)+d*k*.02*step,ground+.05+c*.05,.05,.055,.1-c*.035,SPINE)
+   put(a+d*(.1+c*.09),v+f*(-.02+k*(.1+c*.02)+d*k*.02*step),ground+.05+c*.05,.05,.055,.1-c*.035,SPINE)
  }
  // THE CHIN IN THE GRASS. Drawn ALWAYS, and drawn last, moving in with the face rather than being
  // switched off: written as `if(c<.3)` this box existed when the hedgehog was walking and not when
  // it was curled, so the animal drew 21 boxes calm and 20 with a car on it - and a painter whose
  // box COUNT changes between two states cannot be compared with itself, which is the whole method
  // tools/faunanan.mjs uses to find a part of an animal left behind. It cost nothing to keep.
- put(a,fv+.11,ground+.025+c*.05,.1,.08,.04,HOG_FACE)
+ put(a,fv+f*.11,ground+.025+c*.05,.1,.08,.04,HOG_FACE)
  return 'hedgehog'
 }
 
@@ -579,48 +647,86 @@ function doHedgehog(s,g,b,n,G,t,x,plain,knocked){
 // A pair, nose-down and working along the wood floor one behind the other - and the one in front
 // lifts its head every few seconds, which is the moment the stripes turn towards you.
 function doBadger(s,g,b,n,G,t,x,plain,knocked){
- const base=snuffle(g,n)
- const side=(n%2)?1:-1
+ // AND THE CLEARANCE IS A SHORTER WALK, NOT A GATE AND NOT A REFUSAL.
+ //
+ // This was `if(!clear(b,a,v))continue` inside the loop, which is a phase gate wearing a different
+ // hat: a badger that walked into the footprint of an overpass stopped being drawn halfway along the
+ // verge, and when both badgers were in it the claim returned false and the chunk fell through to the
+ // next painter in city/fauna.js's chain - measured, six Oak wood chunks of seed 413 are badgers for
+ // twenty-five seconds and WILD BOAR for nine, back and forth, for this exact reason.
+ //
+ // Hoisting the test to the two ends and the middle and declining the chunk was the first fix and it
+ // was worse than the fault: it cost nine of the twenty-nine badger chunks, because one blocked
+ // sample in the middle of an otherwise clear verge threw the whole thing away.
+ //
+ // clear() is a function of the chunk's STATIC overlay and not of the clock, so the right answer is
+ // to ask it once and then WALK THE PART THAT IS CLEAR. The scan below finds the longest unbroken
+ // clear stretch of the run on the hashed side, falls back to the other side if that stretch is less
+ // than a third of the run, and the walk is mapped into whichever it took. The pair is always drawn,
+ // always keyed, and never under the overpass - and the chunk's animal is decided ONCE, which is the
+ // only kind of "draws nothing" a painter is allowed.
+ const lane=k=>b.y+VERGE+(k/BRK_RUN)*SPAN
+ const STEPS=14
+ const span=sd=>{const a0=x+sd*(7+(n>>5)%6)
+  let bl=0,bh=-1,from=null
+  for(let q=0;q<=STEPS;q++){
+   const k=q*BRK_RUN/STEPS
+   if(clear(b,a0,lane(k))&&clear(b,a0+.5,lane(k))){
+    if(from==null)from=k
+    if(k-from>bh-bl){bl=from;bh=k}
+   }else from=null
+  }
+  return bh-bl>=BRK_RUN/3?{a0,lo:bl,hi:bh}:null}
+ const sd=(n%2)?1:-1
+ const run=span(sd)??span(-sd)
+ if(!run)return false
+ // ONE LEG FOR THE PAIR, AND THE SECOND ONE'S LENGTH IS TAKEN OFF THE POSITION. It was `base-i*1.6`
+ // with a gate on each, so the second badger was out of its window whenever the first was near the
+ // end of its run - a car through the wood flattened the leader and its mate snuffled back on
+ // standing up beside it, which is city/fauna-arctic.js's lemmings exactly. Giving each badger its
+ // own leg instead would pile them up at the stand, which is what tools/wildlife.mjs catches on the
+ // reindeer; off the position they keep their length of daylight in every frame. The trailing
+ // length is reserved at the near end of the clear stretch, so the follower never walks out of the
+ // part of the verge this chunk has room for.
+ const {p:ph,f,go}=snuffle(g,n)
+ const usable=run.hi-run.lo, trail=Math.min(1.6/BRK_RUN*usable,usable*.3)
  let drew=false
  for(let i=0;i<2;i++){
-  const ph=base-i*1.6
-  if(ph<0||ph>BRK_RUN)continue
-  const a=x+side*(7+(n>>5)%6)+(i?.5:0), v=b.y+VERGE+(ph/BRK_RUN)*SPAN
-  if(!clear(b,a,v))continue
+  const a=run.a0+(i?.5:0), v=lane(run.lo+trail-i*trail+(ph/BRK_RUN)*(usable-trail))
   const ground=G(g.seed,a,v)
   const put=knocked(s,g,b.id+'/badger'+i,a,v,ground)||plain
   const down=put!==plain
-  const step=down?0:Math.sin(ph*5.4+i*1.9)
+  const step=down?0:Math.sin(ph*5.4+i*1.9)*go
   // the head comes up every few seconds, and only the leading one does it
   const look=(down||i)?0:Math.max(0,Math.sin(t*.52+n%11)-.72)*3.6
   const h=ground+(down?0:Math.abs(step)*.012)
   drew=true
-  put(a,v-.1,h+.19,.3,.44,.26,BRK)                   // the body, low and broad
-  put(a,v-.26,h+.2,.28,.22,.25,BRK_D)                // the rump, the heavier end
-  put(a,v+.04,h+.21,.26,.2,.24,BRK)                  // the shoulder
+  put(a,v-f*.1,h+.19,.3,.44,.26,BRK)                 // the body, low and broad
+  put(a,v-f*.26,h+.2,.28,.22,.25,BRK_D)              // the rump, the heavier end
+  put(a,v+f*.04,h+.21,.26,.2,.24,BRK)                // the shoulder
   // A GRIZZLED BAND DOWN THE SPINE. A badger is 30 cm tall and the camera looks DOWN, so what you
   // actually get of one is its top - and the first version's top was one unbroken slab of grey the
   // size of a dinner plate. One darker box along the back is the difference between an animal and a
   // paving stone from the only angle that matters.
-  put(a,v-.08,h+.33,.17,.46,.05,BRK_D)
+  put(a,v-f*.08,h+.33,.17,.46,.05,BRK_D)
   // THE WHITE HEAD, long and wedge-shaped, down in the leaves or raised. Longer than it is wide,
   // because a badger's head is a wedge and because the stripes need room to be stripes.
-  put(a,v+.22,h+.15+look*.09,.26,.22,.18,BRK_W)
+  put(a,v+f*.22,h+.15+look*.09,.26,.22,.18,BRK_W)
   // THE TWO BLACK STRIPES. ALONG the head, not across it - a band across the face is a mask and a
   // badger has not got one; the raccoon in this same file does, which is why it is worth saying. And
   // they are INBOARD of the head's edge, with white outside them: set flush with the outline they
   // read as two black ears on a white head rather than as stripes through the eyes, which is what
   // looking at the first version in a viewer showed and no measurement would have.
   for(const d of [-1,1])
-   put(a+d*.07,v+.22,h+.175+look*.09,.055,.26,.15,BRK_B)
-  put(a,v+.37,h+.14+look*.08,.12,.11,.1,BRK_B)       // the black snout on the end of it
-  put(a,v+.43,h+.15+look*.08,.055,.045,.045,BRK_B)   // and the nose
+   put(a+d*.07,v+f*.22,h+.175+look*.09,.055,.26,.15,BRK_B)
+  put(a,v+f*.37,h+.14+look*.08,.12,.11,.1,BRK_B)     // the black snout on the end of it
+  put(a,v+f*.43,h+.15+look*.08,.055,.045,.045,BRK_B) // and the nose
   for(const d of [-1,1]){
-   put(a+d*.085,v+.13,h+.28+look*.07,.06,.045,.05,BRK_W)  // small white-tipped ears
+   put(a+d*.085,v+f*.13,h+.28+look*.07,.06,.045,.05,BRK_W)  // small white-tipped ears
    for(const k of [-1,1])
-    put(a+d*.115,v-.1+k*.16+d*k*.035*step,ground+.07,.075,.09,.15,BRK_L)   // five short black legs
+    put(a+d*.115,v+f*(-.1+k*.16+d*k*.035*step),ground+.07,.075,.09,.15,BRK_L)   // five short black legs
   }
-  put(a,v-.4,h+.2,.1,.14,.1,BRK_W)                   // a short pale tail
+  put(a,v-f*.4,h+.2,.1,.14,.1,BRK_W)                 // a short pale tail
  }
  return drew&&'badger'
 }
@@ -636,8 +742,10 @@ function doBadger(s,g,b,n,G,t,x,plain,knocked){
 // drawn under it: the pale underside flashing as the back arches is how you see it against grass.
 // It ends each run stood bolt upright, which is the other thing a weasel does.
 function doWeasel(s,g,b,n,G,t,x,plain,knocked){
- const ph=flow(g,n)
- if(ph>WSL_RUN)return false
+ // The same leg as the rest of the walkers: it ran one way and vanished for a quarter of its round,
+ // and the chunk fell through the chain behind it - one of these verges was measured coming back as
+ // a pair of DONKEYS when the weasel was away. A weasel bounds up a track and bounds back.
+ const {p:ph,f,go}=flow(g,n)
  const lane=k=>b.y+VERGE+(k/WSL_RUN)*SPAN
  const pick=side=>{const a=x+side*(8+(n>>2)%6)
   for(const k of [0,WSL_RUN/2,WSL_RUN])if(!clear(b,a,lane(k)))return null
@@ -657,34 +765,34 @@ function doWeasel(s,g,b,n,G,t,x,plain,knocked){
  if(rear){
   // the periscope: vertical, which from the side is a 30 cm pale-fronted post with two round ears
   put(a,v,h+.1,.1,.11,.2,WSL)                        // the hind quarters
-  put(a,v+.02,h+.26,.09,.09,.2,WSL)                  // the long body, upright
-  put(a,v+.05,h+.27,.065,.06,.17,WSL_C)              // the cream front of it
-  put(a,v+.02,h+.42,.1,.11,.1,WSL)                   // the head
-  put(a,v+.08,h+.4,.065,.07,.065,WSL_C)              // the pale muzzle
-  put(a,v+.115,h+.42,.035,.03,.035,EYE)              // the nose
+  put(a,v+f*.02,h+.26,.09,.09,.2,WSL)                  // the long body, upright
+  put(a,v+f*.05,h+.27,.065,.06,.17,WSL_C)              // the cream front of it
+  put(a,v+f*.02,h+.42,.1,.11,.1,WSL)                   // the head
+  put(a,v+f*.08,h+.4,.065,.07,.065,WSL_C)              // the pale muzzle
+  put(a,v+f*.115,h+.42,.035,.03,.035,EYE)              // the nose
   for(const d of [-1,1]){
    put(a+d*.042,v,h+.49,.04,.03,.045,WSL_L)          // two small round ears, set low and wide
-   put(a+d*.045,v+.08,h+.33,.03,.04,.06,WSL_C)       // the forepaws, held in
+   put(a+d*.045,v+f*.08,h+.33,.03,.04,.06,WSL_C)       // the forepaws, held in
   }
   for(const k of [0,1,2])                            // the tail, hanging down behind as a prop
-   put(a,v-.1-k*.025,h+.14-k*.06,.055-k*.005,.1,.09,k===2?WSL_T:WSL)
+   put(a,v-f*(.1+k*.025),h+.14-k*.06,.055-k*.005,.1,.09,k===2?WSL_T:WSL)
  }else{
   // MID-BOUND. Three body segments: the middle one is the hoop and it goes up by a third of the
   // animal's length, which looks like an exaggeration written down and is not.
-  put(a,v-.1,h+.04+arch*.01,.09,.14,.09,WSL)         // the hind quarters, on the ground
-  put(a,v+.01,h+.05+arch*.12,.085,.16,.085,WSL_L)    // the loin - THE HOOP
-  put(a,v+.015,h+.015+arch*.1,.07,.14,.05,WSL_C)     // the cream belly under it, flashing
-  put(a,v+.14,h+.04,.085,.14,.085,WSL)               // the shoulders, back down
-  put(a,v+.25,h+.045,.095,.1,.095,WSL)               // the head, low and out in front
-  put(a,v+.32,h+.035,.065,.07,.065,WSL_C)            // the pale muzzle
-  put(a,v+.355,h+.05,.035,.03,.035,EYE)              // the nose
+  put(a,v-f*.1,h+.04+arch*.01,.09,.14,.09,WSL)         // the hind quarters, on the ground
+  put(a,v+f*.01,h+.05+arch*.12,.085,.16,.085,WSL_L)    // the loin - THE HOOP
+  put(a,v+f*.015,h+.015+arch*.1,.07,.14,.05,WSL_C)     // the cream belly under it, flashing
+  put(a,v+f*.14,h+.04,.085,.14,.085,WSL)               // the shoulders, back down
+  put(a,v+f*.25,h+.045,.095,.1,.095,WSL)               // the head, low and out in front
+  put(a,v+f*.32,h+.035,.065,.07,.065,WSL_C)            // the pale muzzle
+  put(a,v+f*.355,h+.05,.035,.03,.035,EYE)              // the nose
   for(const d of [-1,1]){
-   put(a+d*.04,v+.21,h+.095,.04,.03,.04,WSL_L)       // the ears
-   put(a+d*.045,v+.17,ground+.03,.035,.055,.06,WSL)  // forefeet, reaching forward
-   put(a+d*.045,v-.14,ground+.03,.035,.055,.06,WSL)  // hind feet, landing where they were
+   put(a+d*.04,v+f*.21,h+.095,.04,.03,.04,WSL_L)       // the ears
+   put(a+d*.045,v+f*.17,ground+.03,.035,.055,.06,WSL)  // forefeet, reaching forward
+   put(a+d*.045,v-f*.14,ground+.03,.035,.055,.06,WSL)  // hind feet, landing where they were
   }
   for(const k of [0,1,2])                            // the tail, streamed straight out behind
-   put(a,v-.22-k*.09,h+.04+arch*.02*(k+1),.055-k*.005,.1,.055,k===2?WSL_T:WSL)
+   put(a,v-f*(.22+k*.09),h+.04+arch*.02*(k+1),.055-k*.005,.1,.055,k===2?WSL_T:WSL)
  }
  return 'weasel'
 }
@@ -853,8 +961,15 @@ function doOpossum(s,g,b,n,G,t,plain,knocked){
  const nl=Math.hypot(nx,ny)||1
  nx/=nl;ny/=nl
  const px=-ny,py=nx
- const ph=waddle(g,n)
- if(ph>POS_RUN)return false
+ // IT WADDLES BACK PAST THE BIN INSTEAD OF LEAVING. The gate was `if(ph>POS_RUN)return false` and a
+ // quarter of the round was an empty pavement - and a city chunk this file has claimed and does not
+ // draw in goes to the next painter in city/fauna.js's chain, which is how two of these streets were
+ // measured coming back as a SEAL. An opossum works a bin and the bins either side of it, which is
+ // what the leg below is: up the footway, a pause, and back down it.
+ //
+ // The whole animal is drawn through frame(), which takes the facing as a vector - so turning it
+ // round is multiplying that vector by f, and not one of the thirty-odd offsets below has to know.
+ const {p:ph,f,go}=waddle(g,n)
  // it waddles ALONG the footway, 1.5 m in from the bin - past it and on down the street
  const inw=1.5, along=-3.4+(ph/POS_RUN)*7.4
  const a=bin.x+nx*inw+px*along, v=bin.y+ny*inw+py*along
@@ -865,10 +980,10 @@ function doOpossum(s,g,b,n,G,t,plain,knocked){
  // already laying the animal over, so the act is switched off then or it would be toppled twice and
  // end up inside the pavement.
  const k=hit?0:clamp(closing(s,g,a,v)*2.4)
- const step=(hit||k>.4)?0:Math.sin(ph*5.6)
+ const step=(hit||k>.4)?0:Math.sin(ph*5.6)*go
  const LIFT=.16
- const f=frame(put,a,v,ground,px,py)
- const q=(du,dv,dz,ac,al,h,c)=>f(du*(1-k)+dz*k, dv, dz*(1-k)+(LIFT-du)*k, ac*(1-k)+h*k, al, h*(1-k)+ac*k, c)
+ const fr=frame(put,a,v,ground,px*f,py*f)
+ const q=(du,dv,dz,ac,al,h,c)=>fr(du*(1-k)+dz*k, dv, dz*(1-k)+(LIFT-du)*k, ac*(1-k)+h*k, al, h*(1-k)+ac*k, c)
  q(0,-.06,.17,.26,.42,.22,POS)                       // the body
  q(0,-.27,.18,.24,.2,.21,POS_D)                      // the heavier rump
  q(0,.14,.18,.23,.18,.2,POS)                         // the shoulders
@@ -994,17 +1109,31 @@ function doBeaver(s,g,b,n,G,t,plain,knocked){
  const at=bankAt(g,b,n)
  if(!at)return false
  const wx=-at.dx, wy=-at.dy, sx=-wy, sy=wx
- const ph=haul(g,n)
- if(ph>BVR_RUN)return false
+ // IT WORKS THE BRANCH DOWN THE BANK AND BACK UP IT, and the comment at the bottom of this function
+ // is the reason that had to change. The gate was `if(ph>BVR_RUN)return false`, so for 22% of the
+ // round - measured - this claim drew NOTHING, and that included THE STUMP, which the note below
+ // calls "the one part of this animal still there when the beaver is in the water". It was not
+ // there: it is drawn after the gate, so it went with the animal. A bank with a gnawed stump and no
+ // beaver is the story; a bank with nothing on it is a bank.
+ //
+ // The chunk did not go empty either, which is worse than if it had. A claim that draws nothing
+ // returns false and city/fauna.js hands the chunk to the next painter in the chain: measured on
+ // chunk -18,24 of seed 413, that bank is a BEAVER for 38 seconds and a GREBE for 13, over and over.
+ //
+ // So: 17 units down the bank, 3 stood at the water's edge with the branch, 17 back up to the stump,
+ // 3 stood at the stump - an 89 s round with the animal on the bank for every second of it. `f` turns
+ // it round on the way up, which costs nothing because every box goes through frame() and frame
+ // takes the facing as a vector.
+ const {p:ph,f,go}=haul(g,n)
  // it hauls from the stump down to the water: 2.6 m up the bank at the start, at the edge at the end
  const back=2.6-(ph/BVR_RUN)*3.1
  const a=at.a+at.dx*back, v=at.v+at.dy*back
  const ground=G(g.seed,a,v)
  const put=knocked(s,g,b.id+'/beaver',a,v,ground)||plain
  const down=put!==plain
- const step=down?0:Math.sin(ph*4.3)
+ const step=down?0:Math.sin(ph*4.3)*go
  const z=.04+(down?0:Math.abs(step)*.015)
- const q=frame(put,a,v,ground,wx,wy)
+ const q=frame(put,a,v,ground,wx*f,wy*f)
  q(0,0,z+.21,.34,.5,.34,BVR)                              // the body, a barrel
  q(0,-.3,z+.2,.32,.24,.3,BVR_L)                           // the heavy rear
  q(0,.3,z+.24,.3,.22,.26,BVR)                             // the shoulders
@@ -1035,10 +1164,22 @@ function doBeaver(s,g,b,n,G,t,plain,knocked){
  // clear of the branch, a stick floating beside a stick
  q(.46,1.4,z+.34,.05,.2,.05,BARK)
  q(.34,1.52,z+.34,.05,.2,.05,BARK)
- // THE STUMP IT CAME OFF, at the top of the bank: gnawed to a point with the pale cut face up where
- // you can see it. The one part of this animal still there when the beaver is in the water.
+ // THE STUMP IT COMES OFF, at the top of the bank: gnawed to a point with the pale cut face up where
+ // you can see it. It is drawn here in every frame now - the gate above used to take it with the
+ // animal, so the bank was bare rather than being "the one part of this still there when the beaver
+ // is in the water", which is what this comment claimed.
+ //
+ // AND IT HAS ITS OWN KEY, which is the rule the whole chain works to - every member keyed at its
+ // own drawn position, never one key for the group (city/fauna-arctic.js's header). It was going
+ // through the BEAVER'S put(): knocked() translates and tilts a box by its height above the animal's
+ // own ground, so a stump three metres up the bank was dragged a metre sideways and laid over every
+ // time a car caught the beaver three metres below it. Keyed for itself it stands while the beaver
+ // goes over, and a car that drives into the stump knocks the stump down - which is the right way
+ // round and is what tools/faunanan.mjs asks for (it drives a car to every box the claim draws, so
+ // a box with no key of its own and nobody else's reach is a box left standing).
  {const sa=at.a+at.dx*3.1, sv=at.v+at.dy*3.1, sg=G(g.seed,sa,sv)
-  const r=frame(put,sa,sv,sg,wx,wy)
+  const sput=knocked(s,g,b.id+'/beaverStump',sa,sv,sg)||plain
+  const r=frame(sput,sa,sv,sg,wx,wy)
   r(0,0,.18,.3,.3,.36,BARK)
   r(0,0,.44,.2,.2,.14,PEEL)
   r(.3,-.05,.04,.26,.2,.08,PEEL)}                         // chips round its foot

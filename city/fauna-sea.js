@@ -579,6 +579,24 @@ function jellyfish({s,g,b,n,G,t}){
 // IT GOES DOWN AND COMES BACK. Up for about half the cycle, then the fin sinks and there is only the
 // wake, then nothing - so the bay is not a fairground ride but something that is there when you look
 // again.
+//
+// AND "THEN NOTHING" WAS CHECKED RATHER THAN ASSUMED, because a claim that draws nothing for part of
+// its cycle is normally a bug: knocked() is only ever asked about an animal that is being DRAWN, so
+// an animal that is not drawn has no key recorded, a car cannot hit it, and it comes back standing
+// out of a group a car has flattened. That is city/fauna-arctic.js's lemmings and it is what
+// city/fauna-herds.js's four travelling groups were fixed for.
+//
+// IT DOES NOT APPLY HERE, and the reason is one line up in this file's own header rather than
+// anything about the cycle: THE SHARK HAS NO KEY IN ANY STATE. It is declared UNREACHABLE and drawn
+// with s.box throughout - every box of it is over water the painter has just asked the world about,
+// and tools/faunanan.mjs enforces that declaration by driving a car at it and failing if one ever
+// lands. There is no key to fail to record, in this phase or any other.
+//
+// What is left of the fault is the visible half, and that was measured too: the claim reaches zero
+// for 4% of its cycle, and that 4% is the 0.73 s at the wrap when the fin has reached the far end of
+// its 56 m lane and is off the chunk. It is not a phase gate holding an animal that is still there -
+// it is a shark that has swum out of the bay, and the dive, which IS a phase, keeps the four wake
+// boxes rather than drawing nothing. Right as it stands.
 function shark({s,g,b,n,G,t}){
  const lane=seaLane(g,b,n)
  if(lane<0)return 0
@@ -637,6 +655,25 @@ function shark({s,g,b,n,G,t}){
 //
 // AND ONE IN THE WATER, because the other half of a cormorant is a periscope: body under, neck and
 // head up, swimming very low with a wake behind it, and then it dives and is gone for a long time.
+//
+// THE DIVE DRAWS NOTHING AND THAT IS NOT THE FAULT IT RESEMBLES. Swept over the whole chain, this
+// claim is one of the ones that reaches zero, which is normally serious: an animal that is not drawn
+// is never passed to knocked(), so its key is never recorded, a car cannot hit it, and it reappears
+// standing out of a flattened group (city/fauna-arctic.js's lemmings; city/fauna-herds.js's four
+// travelling groups were fixed for it tonight). Here there is NOTHING TO LOSE: this file declares the
+// cormorant UNREACHABLE two hundred lines up - a perched bird is not knocked over by a car, it leaves
+// - and every box of it is an s.box with no key in ANY state, which tools/faunanan.mjs enforces by
+// driving a car at it and failing if one ever lands. The dive is also the animal rather than a gate:
+// a real cormorant is under for twenty to forty seconds, "a bird that is always up is a decoy", and
+// it does not leave nothing behind - the swirl at cyc .42 to .47 is the mark it went down through.
+// THE ONE THING LEFT IS WORTH WRITING DOWN RATHER THAN FIXING. seaFauna returns `cormorants(...)?
+// 'cormorant':false`, so a chunk whose only cormorant is the swimming one DOES return false for the
+// six seconds it is under, and city/fauna.js then offers that chunk to the rest of the chain. 55
+// chunks of seed 413 change their animal over the clock that way. Measured, none of them is a
+// cormorant chunk: nothing after seaFauna in CHAIN claims an inshore zone, so there is nobody to hand
+// it to. That is an accident of who is in the chain today, not a property of this file - if anything
+// below seaFauna ever takes Breakwater or Bluewater Bay, this line is where a bird turns into
+// something else for six seconds at a time.
 function cormorants({s,g,b,n,G,t}){
  let drew=0, perched=0, looked=0
  // HOW MANY BIRDS A CHUNK MAY HAVE, and this replaced a filter that was costing half of them. The

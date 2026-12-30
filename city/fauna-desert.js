@@ -66,8 +66,37 @@ const SHOULDER=7.9
 // world moves in y; this one moves in x, and that difference is doing work: a shape travelling
 // parallel to you at the edge of the frame for several seconds is read, where one crossing in front
 // of you is glimpsed.
-const TROT=3.4, LAP=61
-const trot=(g,n)=>mod(g.t*TROT+n%LAP,LAP)
+// AND IT TROTS THE SHOULDER BOTH WAYS, which is what makes it always there.
+//
+// This was one lap of 61 m with each animal gated `if(run<1||run>LAP-2)continue`, so at the wrap the
+// coyote stopped being drawn and then reappeared at the far end of the chunk - a 0.9 s hole in a
+// 17.9 s round for a single animal, and 0.3 s for a pair. A small hole is still a hole, and the hole
+// is not the point: what is on the far side of it is a TELEPORT. The animal walks 61 m, blinks out,
+// and blinks in 61 m back the way it came. city/fauna-arctic.js's lemmings paid for this lesson -
+// "they slide down the hole and come back up instead of blinking in and out" - and there is a second
+// cost that only shows up with a car in the picture: knocked() is never asked about an animal that
+// is not being drawn, so a coyote hit in the last second of its lap VANISHES MID-TOPPLE (a knock-down
+// lasts 4.1 s, city/reactions.js) and the next lap starts with it on its feet. See the long note at
+// city/fauna-herds.js's `leg` for the whole shape of this fault and its third consequence.
+//
+// So the lap is THERE AND BACK with a short halt at each end: 61 m out, 0.9 s stood looking, 61 m
+// home. No hole and no jump, the round is 37 s instead of 18, and a coyote working a stretch of
+// shoulder up and back is the animal - it is what a coyote trotting a road verge actually does.
+//
+// `f` is which way it is pointing and `go` is 0 at the halt. EVERY offset along the body reads f, so
+// it turns round instead of trotting backwards, and the bob reads go so a halted animal is not held
+// 2.8 cm off the ground (tools/hangs.mjs).
+// The pair share one leg and the second one's 2.2 m is taken off the POSITION, not off the clock: a
+// per-animal clock piles them up at the halt, because both sit at the end of the lap until their
+// turn to come back, and two coyotes in one place is neither of the shapes this file is about.
+const TROT=3.4, LAP=61, HALT=3
+const trot=(g,n)=>{
+ const M=2*(LAP+HALT), u=mod(g.t*TROT+n%M,M)
+ if(u<LAP)return {p:u,f:1,go:1}
+ if(u<LAP+HALT)return {p:LAP,f:1,go:0}
+ if(u<2*LAP+HALT)return {p:2*LAP+HALT-u,f:-1,go:1}
+ return {p:0,f:-1,go:0}
+}
 const COATS=[0x9a8f7e,0xa6957d,0x8d8373]   // three grizzled grey-tans, so two chunks are not one coyote twice
 const SADDLE=0x6d6356, PALE=0xd6cab4, RUST=0xa87a4e, DARK=0x413a33, TAILG=0x7d7265
 
@@ -104,16 +133,18 @@ export function desertFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   const dir=(n>>>7)%2?1:-1                      // half of them trot the other way
   const coat=COATS[(n>>>9)%COATS.length]
   const sz=1+((n>>>11)%3)*.045                  // and no two are quite the same size
-  const lead=trot(g,n)
+  const {p,f,go}=trot(g,n)
   for(let i=0;i<(pair?2:1);i++){
-   const run=lead-i*2.2
-   if(run<1||run>LAP-2)continue
+   const run=p-i*2.2
    const a=dir>0?b.x-6+run:b.x+54-run
+   // WHICH WAY IT IS POINTING is the lap direction TIMES the leg direction: on the way home it is
+   // travelling the other way along x, so every offset below has to turn with it.
+   const dr=dir*f
    // not a dead straight line: it wanders a little over its own length, the way a trotting animal does
    const v=y+SHOULDER+i*1.15+Math.sin(run*.17+i)*.45
    const put=knocked(s,g,b.id+'/coyote'+i,a,v,G(g.seed,a,v))||plain
    const down=put!==plain
-   const step=down?0:Math.sin(run*4.6)                     // 2.5 strides a second at 3.4 m/s
+   const step=down?0:Math.sin(run*4.6)*go                  // 2.5 strides a second at 3.4 m/s
    const h=G(g.seed,a,v)+(down?0:.028*Math.abs(step))      // the bob, off the stride and not the clock
    // THE SIZE, which is measured and not guessed. Nose to tail tip 1.55 m and 0.73 m at the shoulder,
    // against a real coyote's 1.3 m and 0.65 m - the same 1.2x the duck in city/happenings.js is drawn
@@ -121,19 +152,19 @@ export function desertFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    // number here caught and one look at it in the game did. Measure a new animal against the thing
    // next to it in the world, not against its own box list.
    put(a,v,h+.51,.56*sz,.32,.38,coat)                      // the body: long, low and narrow
-   put(a-dir*.04,v,h+.73,.44,.28,.1,SADDLE)                // the dark grizzled saddle along its back
-   put(a+dir*.32,v,h+.44,.2,.24,.2,PALE)                   // the pale throat under the neck
-   put(a+dir*.32,v,h+.59,.22,.24,.24,coat)                 // the neck, carried level with the back
-   put(a+dir*.48,v,h+.61,.24,.24,.25,coat)                 // the head
-   put(a+dir*.64,v,h+.56,.17,.15,.13,RUST)                 // the long narrow muzzle
-   put(a+dir*.75,v,h+.56,.06,.09,.09,DARK)                 // and the black nose on the end of it
-   for(const d of [-1,1])put(a+dir*.43,v+d*.08,h+.84,.09,.09,.17,RUST)  // two big upright ears, set wide
-   put(a-dir*.33,v,h+.47,.19,.18,.18,coat)                 // the root of the tail
-   put(a-dir*.52,v,h+.34,.28,.16,.16,TAILG)                // the brush of it, DROPPING - the one thing
-   put(a-dir*.7,v,h+.25,.13,.14,.14,DARK)                  // that says coyote and not dog, black tipped
+   put(a-dr*.04,v,h+.73,.44,.28,.1,SADDLE)                // the dark grizzled saddle along its back
+   put(a+dr*.32,v,h+.44,.2,.24,.2,PALE)                   // the pale throat under the neck
+   put(a+dr*.32,v,h+.59,.22,.24,.24,coat)                 // the neck, carried level with the back
+   put(a+dr*.48,v,h+.61,.24,.24,.25,coat)                 // the head
+   put(a+dr*.64,v,h+.56,.17,.15,.13,RUST)                 // the long narrow muzzle
+   put(a+dr*.75,v,h+.56,.06,.09,.09,DARK)                 // and the black nose on the end of it
+   for(const d of [-1,1])put(a+dr*.43,v+d*.08,h+.84,.09,.09,.17,RUST)  // two big upright ears, set wide
+   put(a-dr*.33,v,h+.47,.19,.18,.18,coat)                 // the root of the tail
+   put(a-dr*.52,v,h+.34,.28,.16,.16,TAILG)                // the brush of it, DROPPING - the one thing
+   put(a-dr*.7,v,h+.25,.13,.14,.14,DARK)                  // that says coyote and not dog, black tipped
    // four legs on a diagonal trot: front left swings with rear right, which is what a trot IS
    for(const q of [-1,1])for(const k of [-1,1])
-    put(a+dir*(q*.21+(q===k?1:-1)*step*.13),v+k*.12,h+.16,.1,.11,.32,RUST)
+    put(a+dr*(q*.21+(q===k?1:-1)*step*.13),v+k*.12,h+.16,.1,.11,.32,RUST)
   }
   return 'coyote'
  }

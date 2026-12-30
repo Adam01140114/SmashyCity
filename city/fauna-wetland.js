@@ -735,6 +735,23 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    }
   }
   // cyc >= 8.6: NOTHING. Two and a half seconds of empty mud, which is the point of the animal.
+  //
+  // AND THAT WAS CHECKED RATHER THAN TAKEN ON TRUST, because a claim that draws nothing for part of
+  // its cycle is usually a bug: knocked() is only ever asked about an animal that is being DRAWN, so
+  // an animal that is not drawn has no key recorded, a car cannot hit it, and it comes back standing
+  // out of a group a car has flattened. That is city/fauna-arctic.js's lemmings, and thirteen claims
+  // across the chain were fixed for it. THIS ONE IS RIGHT, and for reasons that are its own:
+  //
+  //  * THE VOLE IS KEYED AND HITTABLE FOR THE SEVEN SECONDS IT IS SITTING, which is 64% of its cycle
+  //    and is the only part of it a car could ever reach - 395 hits in the sweep at the top of this
+  //    file. Nothing is lost by not being keyed while it is under the water.
+  //  * IT LEAVES A MARK. The whole point of the fault is an animal that is STILL THERE and not drawn;
+  //    this one is gone, and the three rings say so. An animal that vanishes and leaves evidence is
+  //    the opposite of one that is quietly skipped.
+  //  * THE CHUNK IS STILL THE VOLE'S - it returns 'waterVole' in every branch, so nothing after this
+  //    file in city/fauna.js's chain can take the bank while the vole is under. (It would not matter
+  //    here, since wetlandFauna is last, but it is why this is safe and the beaver's gate in
+  //    city/fauna-small.js was not: that one returned false and the bank turned into a grebe.)
   return 'waterVole'
  }
 
@@ -967,6 +984,18 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   //
   // THE ABSENCE IS THE ANIMAL, and it is free to draw. Everything else alive in this world is either
   // in front of you or has left; this is the only thing that is still in front of you and not there.
+  //
+  // AND IT IS NOT THE FAULT IT LOOKS LIKE, which is worth saying here because the whole chain was
+  // swept for that fault and this claim is one of the ones that reaches zero. The fault is an animal
+  // that is not passed to knocked() while it is out of frame: its key is never recorded, a car cannot
+  // hit it, and it reappears standing out of a group a car has flattened (city/fauna-arctic.js's
+  // lemmings). A GREBE CANNOT BE HIT IN ANY PHASE AND THIS FILE HAS THE NUMBER: 0 of 41,072 car
+  // positions, because openAt() puts it on three metres of water in every direction and struck()
+  // reaches 2.6 m. There is no key being lost. It leaves two closing rings rather than nothing, the
+  // tip-forward is drawn in full so the player sees it go, and every branch returns 'grebe', so no
+  // later painter can take the water while it is under - which is what makes this different from the
+  // beaver's gate in city/fauna-small.js, measured turning one of these canal banks into a beaver and
+  // back every 51 seconds.
   //
   // A CLAIM THAT DRAWS NOTHING FOR FIVE SECONDS IN FOURTEEN. tools/faunasplit.mjs allows exactly that
   // - it asks whether a claim EVER draws, not whether it draws in every chunk at one moment - and it

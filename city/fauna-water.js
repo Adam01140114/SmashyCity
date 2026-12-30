@@ -118,15 +118,59 @@ function heronAt(g,b,n){
 // them out on the open surface instead of nosing the bank where the heron is. Same cache, same
 // reason. The glide itself is re-checked against surface() every frame - the lane says where the pair
 // starts, not where it may go.
+// HOW FAR THE PAIR CAN GLIDE, AND WHY THAT IS FOUND ONCE INSTEAD OF TESTED EVERY FRAME.
+//
+// The glide used to run 22 m up the chunk - at.v-11 to at.v+11 - and every frame asked whether the
+// bird's nose, middle, tail and the water two metres astern of it were still on water, skipping the
+// bird when they were not: "it carries on and comes back out onto the water a few seconds later".
+// Measured over 4,000 clock samples, both birds were skipped at once for 9.3% OF THE CYCLE, so the
+// claim drew NOTHING ON THAT LAKE for a tenth of its life. Three things are wrong with that and only
+// the first is the one the old comment was about:
+//
+//  1. A SWAN BLINKS OUT. Twenty-two metres is half a chunk; of course a glide that long runs into a
+//     bank, and the bird was being deleted rather than turned round.
+//  2. IT CANNOT BE RUN OVER WHILE IT IS GONE AND IT COMES BACK UNTOUCHED. knocked() is only asked
+//     about a bird that is being drawn, so a skipped bird is never passed to it and its key is never
+//     recorded. A knock-down lasts 4.1 s (city/reactions.js) and a swan whose next step is ashore
+//     vanishes mid-topple. city/fauna-arctic.js's lemmings are the write-up of this fault.
+//  3. THE CHUNK CHANGES SPECIES. city/fauna.js stops at the first painter that returns a NAME, and a
+//     claim that returns 'swan' having drawn nothing does not even have that excuse - it holds the
+//     chunk and shows an empty lake. (A claim that returns FALSE hands the chunk on, which is how 55
+//     chunks of seed 413 were measured changing their animal over the clock.)
+//
+// So the WATER IS MEASURED ONCE, along the lane, and the glide is kept inside it. The scan walks out
+// from the lane point in half-metre steps while the water holds for BOTH birds - the pair is spread
+// 1.6 m across and each bird wanders half a metre, so three lines are tested, not one - and stops at
+// the first step that is not water. The glide then runs between those two stops with the WAKE'S FIVE
+// METRES held inside them at each end, so nothing this claim draws is ever on a bank and nothing has
+// to be skipped. The answer is cached on the chunk like every other place in this file.
+//
+// A chunk whose water is too small to hold a gliding pair and its wake has NO SWAN, which is the one
+// honest way for a painter to draw nothing: it returns false and the rest of the chain gets the
+// chunk, once, rather than second by second.
+const WAKEROOM=5.3       // how far astern the four marks reach, plus a little
 function swanAt(g,b,n){
  if(b.swanAt!==undefined)return b.swanAt
  b.swanAt=false
+ // the three lines the pair occupies across the water: the lead bird wanders half a metre either
+ // side of the lane and the second is 1.6 m over
+ const LINES=[-.6,0,2.2]
  for(let k=0;k<12;k++){
   const a=b.x+6+((n*11+k*29)%36), v=b.y+6+((n*5+k*31)%36)
   if(g.world.surface(a,v)!=='water')continue
   let clear=true
   for(const [dx,dy] of [[3,0],[-3,0],[0,3],[0,-3]])if(g.world.surface(a+dx,v+dy)!=='water'){clear=false;break}
-  if(clear){b.swanAt={a,v};return b.swanAt}
+  if(!clear)continue
+  const wet=d=>{for(const du of LINES)if(g.world.surface(a+du,v+d)!=='water')return false;return true}
+  if(!wet(0))continue
+  let hi=0,lo=0
+  while(hi<16&&wet(hi+.5))hi+=.5
+  while(lo>-16&&wet(lo-.5))lo-=.5
+  // the glide itself has to leave the wake's length inside the water at each end
+  const gl=lo+WAKEROOM, gh=hi-WAKEROOM
+  if(gh-gl<4)continue                 // not enough open water for a pair, a glide and a wake
+  b.swanAt={a,v,gl,gh}
+  return b.swanAt
  }
  return b.swanAt
 }
@@ -162,7 +206,28 @@ export function waterFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    up=g.t-b.heronT
    if(up<0||(up>FLY+REST&&!s.hitNear)){b.heronT=null;up=-1}
   }
-  // gone: up and away, nothing to draw, but the chunk is still the heron's
+  // GONE: UP AND AWAY, NOTHING TO DRAW, AND THIS IS NOT THE FAULT IT LOOKS LIKE.
+  //
+  // A claim that draws nothing for part of its cycle is normally a bug, and a bad one: knocked() is
+  // only ever asked about an animal that is being drawn, so an animal that is not drawn has no key
+  // recorded, cannot be hit, and comes back standing out of a group a car has flattened - which is
+  // the lemmings' fault in city/fauna-arctic.js and the one the swan below was fixed for. Swept over
+  // the whole chain, this line is one of five that still reach zero, and it was checked rather than
+  // assumed. IT IS RIGHT, for three reasons together, and none of them on its own would do:
+  //
+  //  1. IT IS NOT A PHASE GATE. The heron is drawn in EVERY frame of its calm cycle - measured over
+  //     4,000 clock samples, 11 boxes, 100% of the time. The only thing that empties this water is a
+  //     CAR, and the only thing it empties it with is the bird leaving.
+  //  2. THE BIRD HAS GONE SOMEWHERE, and the player watched it go. FLY seconds of climb are drawn in
+  //     full, wings beating, legs trailing; the cut comes when it is nine metres up and a dozen out.
+  //     That is not an animal blinking out of frame, it is an animal that has left the frame.
+  //  3. NOTHING IS LOST BY NOT BEING KEYED, because there is nothing to key. The fault is about an
+  //     animal that is STILL THERE and not drawn. A heron over the next field is not still there.
+  //
+  // And the chunk is still the heron's - this returns the NAME. That matters more than it reads: a
+  // claim that returned false here would hand the chunk to the next painter in city/fauna.js's chain
+  // and the lake would turn into somebody else's animal while the heron was away. 55 chunks of seed
+  // 413 do exactly that, and every one of them is a claim that returns false instead of its name.
   if(up>FLY)return 'heron'
   const flying=up>=0
   // The climb: slow off the water, then away. It goes out over the water, the way it was facing,
@@ -216,24 +281,31 @@ export function waterFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   if(!at)return false
   // A PAIR. Swans hold a stretch of water between two of them, and the second one trailing a length
   // behind and a length to the side is what tells you at a glance that these are not two more ducks.
-  // The glide is slow - a quarter of a metre a second - and it wraps the way the ducks' drift does.
-  const run=mod(t*.5+n%40,40), dir=(n%2)?1:-1
+  // The glide is slow - a quarter of a metre a second - and it runs up the measured lane and back
+  // down it rather than wrapping: a glide that wraps teleports the bird from one end of the water to
+  // the other, which is what city/fauna-arctic.js's lemmings used to do down their burrow.
+  //
+  // THEY TURN ROUND AT EACH END, so `f` is which way the pair is pointing and EVERY offset below
+  // reads it - the neck and bill ahead, the cocked tail and the four wake marks astern. It used to
+  // read `dir`, which only chose which way the bird TRAVELLED: half the pairs in the world glided
+  // backwards, stern first, with their wake laid out in front of them. Nothing measured that,
+  // because a box's position does not know which way the animal is supposed to be going.
+  // ONE GLIDE FOR THE PAIR, AND THE TRAIL IS A DISTANCE AND NOT A PHASE. Given its own clock, the
+  // second bird ends up on the other leg of the glide from the first and the two face opposite ways
+  // a length apart, which is a quarrel rather than a pair. tools/wildlife.mjs catches the same thing
+  // on the reindeer. Off the POSITION, the trail is the same length and the same side in every frame
+  // - and it is reserved inside the lane, so the bird astern is as far from the bank as the leader.
+  // When the pair turns, the one astern leads, which is what two animals that turn round do.
+  const span=at.gh-at.gl
+  const TRAIL=Math.min(1.9,span*.35)
+  const usable=span-TRAIL, cycle=usable*2
+  const u=mod(t*.5+n%cycle,cycle)
+  const upleg=u<usable
+  const f=upleg?1:-1
+  const lead=upleg?u:cycle-u
   for(let i=0;i<2;i++){
-   const lag=i*1.9
-   const a=at.a+i*1.6+Math.sin(run*.09+i*2.1)*.5
-   const v=at.v-11+(run-lag)*.55*dir
-   // EVERY FRAME, NOT ONCE: the lane said where the pair starts, and a glide of twenty-two metres can
-   // run it out of a canal or off the end of an oasis pond. Nose, middle and tail all have to be on
-   // the water, because half a swan on the bank is a swan in a flower bed.
-   if(g.world.surface(a,v)!=='water')continue
-   if(g.world.surface(a,v+.75)!=='water'||g.world.surface(a,v-.75)!=='water')continue
-   // AND ROOM ASTERN FOR A WAKE. tools/waterbirds.mjs found a swan in chunk -23,9 that was entirely
-   // afloat and had no wake at all: it had glided up to a bank with its tail to it, so the nearest
-   // mark - two metres back - was already on the grass and the guard below cut every one of them. A
-   // swan with no wake is the one thing the duck painter says must never happen, because the wake is
-   // the only part of either bird you can see from the road. So a bird nosed into the bank is simply
-   // not drawn there; it carries on and comes back out onto the water a few seconds later.
-   if(g.world.surface(a,v-2.05)!=='water')continue
+   const a=at.a+i*1.6+Math.sin(u*.09+i*2.1)*.5
+   const v=at.v+at.gl+lead+TRAIL-i*TRAIL
    const h=G(g.seed,a,v)
    const put=knocked(s,g,b.id+'/swan'+i,a,v,h)||plain
    const down=put!==plain
@@ -241,7 +313,7 @@ export function waterFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    // direction, which is the whole reason it reads as something else.
    const roll=down?0:Math.sin(t*.9+i*1.9)*.025
    put(a,v,h+.26+roll,.72,1.5,.5,DOWN)
-   put(a,v-.82,h+.38+roll,.26,.34,.3,DOWN)                  // the tail, cocked up
+   put(a,v-f*.82,h+.38+roll,.26,.34,.3,DOWN)                // the tail, cocked up
    // ONE OF THE PAIR HAS ITS WINGS UP - busking, the arched-wings threat display, and the one pose
    // that cannot be mistaken for any other bird on this water.
    // A KNOCKED SWAN STILL HAS WINGS. This read `i===0&&!down`, so the two raised plumes simply were
@@ -251,29 +323,29 @@ export function waterFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    // are part of the bird whatever has happened to it; what changes is that they come DOWN, folded
    // along a body that is now lying over, rather than arched above it.
    if(i===0)for(const d of [-1,1])
-    put(a+d*(down?.26:.34),v-.1,h+(down?.18:.56)+roll,.26,1.1,down?.16:.34,PLUME)
+    put(a+d*(down?.26:.34),v-f*.1,h+(down?.18:.56)+roll,.26,1.1,down?.16:.34,PLUME)
    // THE NECK, three boxes making the S that is most of a swan: up off the shoulders, forward, and
    // the head on the end of it. Taller than a duck is long.
    const nz=h+.5+roll
-   put(a,v+.5,nz+.2,.2,.2,.42,DOWN)
-   put(a,v+.6,nz+.5,.18,.3,.2,PLUME)
-   put(a,v+.72,nz+.6,.2,.3,.2,DOWN)                         // the head
-   put(a,v+.9,nz+.58,.12,.26,.1,BILL)                       // the orange bill
-   put(a,v+.82,nz+.66,.1,.08,.12,KNOB)                      // and the black knob above it
-   put(a,v+.78,nz+.6,.14,.06,.06,KNOB)                      // the black lores, back to the eye
+   put(a,v+f*.5,nz+.2,.2,.2,.42,DOWN)
+   put(a,v+f*.6,nz+.5,.18,.3,.2,PLUME)
+   put(a,v+f*.72,nz+.6,.2,.3,.2,DOWN)                       // the head
+   put(a,v+f*.9,nz+.58,.12,.26,.1,BILL)                     // the orange bill
+   put(a,v+f*.82,nz+.66,.1,.08,.12,KNOB)                    // and the black knob above it
+   put(a,v+f*.78,nz+.6,.14,.06,.06,KNOB)                    // the black lores, back to the eye
    // THE WAKE, AND IT IS THE POINT. Four marks astern, each wider and paler than the one in front of
    // it. At the distance you pass a lake the bird is a white dot and this is the only thing with any
    // size to it, so it gets the boxes: wider than the duck's, longer, and one mark more.
-   // AND THE WAKE STOPS AT THE BANK. Measured before this guard was here: 394 of 18,724 marks across
-   // seed 413 - one in fifty - were lying on grass, sand or mud behind a bird that was itself afloat,
-   // because the wake reaches five metres astern and the bird only has to be on water where it is.
-   // A pale flat mark on dry ground is a plank. `break` and not `continue`: the marks run in a line
-   // directly astern, so once one has reached the bank every one behind it is ashore too.
-   for(let k=1;k<=4;k++){
-    const wy=v-1-k*1.05
-    if(g.world.surface(a,wy)!=='water')break
-    put(a,wy,h+.03,.52+k*.42,.9,.03,k<3?WAKE:FADE)
-   }
+   // AND THE WAKE IS ALWAYS FOUR MARKS. It used to `break` out of this loop at the first mark that
+   // had reached a bank - 394 of 18,724 marks across seed 413 were lying on grass behind a bird that
+   // was itself afloat, and a pale flat mark on dry ground is a plank. But breaking means the claim
+   // draws 22 boxes here and 26 there with nothing but the bird's position having changed, and
+   // tools/faunanan.mjs pairs a standing animal against a knocked one BY INDEX - so a wake one mark
+   // short shifts every comparison after it. The guard is in swanAt() now, where it belongs: the
+   // glide is kept WAKEROOM inside the water at each end, so all four marks are always afloat and
+   // none of them has to be decided about here.
+   for(let k=1;k<=4;k++)
+    put(a,v-f*(1+k*1.05),h+.03,.52+k*.42,.9,.03,k<3?WAKE:FADE)
   }
   return 'swan'
  }
