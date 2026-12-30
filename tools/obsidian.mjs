@@ -15,7 +15,11 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {obsidianModel,SHEETS,SPAN,RISE,EDGE,FACETS,GLASS,BRIGHT} from '../city/obsidian.js'
+import {SHEETS,SPAN,RISE,EDGE,FACETS,GLASS,BRIGHT} from '../city/obsidian.js'
+// THE MODEL MOVED to city/models-volcanic.js so the glass flows could be renovated alongside the
+// volcano and the lava-river crust; obsidian.js still owns every constant above and still places the
+// sheets. Everything this check asserts about the drawing is unchanged - only its address is.
+import {volcanicModel as obsidianModel} from '../city/models-volcanic.js'
 
 {
  const src=await readFile(new URL('../city/obsidian.js',import.meta.url),'utf8')
@@ -23,7 +27,9 @@ import {obsidianModel,SHEETS,SPAN,RISE,EDGE,FACETS,GLASS,BRIGHT} from '../city/o
  assert(mine.length,'the check cannot tell which types obsidian.js draws')
  const dir=new URL('../city/',import.meta.url)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='obsidian.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
+  // models-volcanic.js is where the DRAWING lives now, which is not a second claim on the name:
+  // one file places a glass flow and one file draws it, exactly as every other prop in the game works.
+  if(!f.endsWith('.js')||f==='obsidian.js'||f==='models-volcanic.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
   const other=await readFile(new URL(f,dir),'utf8')
   for(const t of mine)assert(!new RegExp("'"+t+"'").test(other),"obsidian.js draws '"+t+"' and so does "+f)
  }

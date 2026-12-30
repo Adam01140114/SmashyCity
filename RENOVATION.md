@@ -111,6 +111,16 @@ barn's hoist beam sat at `wh+2.3`; by that height the gambrel has stepped in a m
 the beam started in mid-air. Anything bolted to a wall must be placed off the function that drew the
 wall, not off a number that happened to be right for the barn you were looking at.
 
+**A box sealed inside a bigger box is a part you paid for and cannot see.** A chunk mesh has no
+subtraction, so there is no such thing as drilling a hole: a hole is made by NOT DRAWING the roof
+where the hole is. The lava tube's whole point was a collapsed skylight you look down into, and the
+first version drew the shaft, the glowing floor and the white of it exactly where they belong
+geometrically - all four of them inside the courses around them, invisible from every angle, four
+draw calls for nothing. The same fault put a crust plate's shadow gap inside the plate and a sulphur
+seep's gas hole inside its own terrace. **Every box you add has to end up on the OUTSIDE of whatever
+it sits in** - proud of a face, on top of a deck, or standing in a gap the model deliberately left -
+and a box count that agrees with your intention says nothing about it. Check it by looking.
+
 ## Your model is not the only thing drawn on your building
 
 `city/civic.js architecture()`, `streetDetail()` and `groundworks()`, and `city/curb.js
