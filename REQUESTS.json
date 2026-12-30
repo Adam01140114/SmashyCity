@@ -478,6 +478,18 @@
    "status": "done",
    "request": "Mines are clustered close together - they should be spread far apart.",
    "notes": "Done: closest pair of live mines went 0.7 m to 17.1 m - a 17 m minimum, a longer run and less jitter, measured by driving 4,000 steps at ten stars."
+  },
+  {
+   "id": 50,
+   "status": "done",
+   "request": "Make all the nature and terrain 3D models more detailed.",
+   "notes": "Done by ten agents, one model file each, all merged. Every one of the 32 nature types was renovated. Box counts before -> after: oak 16->38, pine 15->34, palm 36->57, snowpine 18->33, willowrow 28->52, deadtree 10->29, cypressHill 6->23, canopy 30->62, shrub 17->28, cactus 17->35, tumbleweed 13->32, boulder 17->32, crag 17->35, basalt 20->38, mesa 24->49, butte 24->42, spike 16->32, seaStack 5->39, volcano 55->137, lavacrust 5->24, glassflow 10->30, island 48->88, basin 4->42, hillPot 8->26, hay 12->31, bale 12->20, cotton 17->26, cow 31->48, tulipbed 8->48, vergeBloom 17->33, gardenBed 9->32, hedgewreck 14->36. The split into one city/models-*.js per group is what made ten agents possible at once."
+  },
+  {
+   "id": 51,
+   "status": "done",
+   "request": "Add 20 more nature and terrain 3D models for variety.",
+   "notes": "Done: 20 new types, every one placed in the world (tools/catalogue.mjs fails on a catalogue entry nothing makes). birchstand, fallenlog, splitTrunk, fungusStump, erratic, shalestep, naturalArch, hoodoos, fernClump, bramble, trough, scarecrow, roseArch, planterRow, tidePool, driftwood, snowDrift, mudWallow, cairn, frozenPool, lavaTube, sulphurCrust - 22 in all. The nature category went from 32 types to 54."
   }
  ],
  "known_red_checks": [
