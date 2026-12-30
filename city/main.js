@@ -17,7 +17,7 @@ import {workshop,install,combine,finds} from './workshop.js'
 import {restore,damageLabel} from './destruction.js'
 import {expedition} from './freight.js'
 import {lifeHint,browse,useStop} from './living.js'
-import {VERSION} from './version.js'
+import {VERSION,RELEASED} from './version.js'
 import {atmosphere,skyState,mountainMist} from './sky.js'
 import {chooseCity,visits} from './metro.js'
 import {secrets} from './discovery.js'
@@ -164,7 +164,11 @@ function bankCash(){
 }
 // who plays: one fighter for solo, two for split screen or online (player 2 drives the same model, painted blue)
 // the build number beside the logo, so there is never a question about which build is running
-for(const id of ['verPause','verGarage']){const el=document.getElementById(id);if(el)el.textContent='v'+VERSION}
+// The release date in brackets beside the version, because the version is for matching a build and
+// the date is for reading. RELEASED may be absent on a build stamped before it existed, so fall back
+// to the version alone rather than printing the word "undefined" at somebody.
+for(const id of ['verPause','verGarage']){const el=document.getElementById(id)
+ if(el)el.textContent='v'+VERSION+(RELEASED?' ('+RELEASED+')':'')}
 const seatCount=()=>prefs.online?2:Math.min(4,Math.max(1,prefs.players|0))
 const crewOf=()=>Array.from({length:seatCount()},(_,i)=>({ch:prefs.chars[i]??0,model:prefs.models[i]||prefs.model}))
 const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...prefs,crew:crewOf()})
