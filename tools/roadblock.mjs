@@ -96,6 +96,17 @@ const ROAD=TERRAIN.roadEdge*2
 }
 
 const swept=Math.abs(car.w*Math.cos(ang))+Math.abs(car.l*Math.sin(ang))
+// AND YOU ACTUALLY MEET ONE. The shape above was right the first time it was built; what was wrong
+// is that it was gated behind FOUR stars and a coin flip, so Robert asked for police barricades a
+// second time having never once seen one. A feature nobody meets is a feature nobody has.
+{
+ const game=readFileSync(new URL('../city/game.js',import.meta.url),'utf8').replace(/\s+/g,'')
+ const m=/constblock=n>=(\d)&&r\(\)</.exec(game)
+ assert(m,'cannot find the stars at which a roadblock is thrown')
+ assert(+m[1]<=3,'police roadblocks start at '+m[1]+' stars. Past three a player meets one rarely '
+  +'enough that it reads as a feature that is not there - which is how this one got asked for twice.')
+}
+
 console.log('roadblock: three patrol cars '+span+' m apart at '+ang+' rad, each sweeping '
  +swept.toFixed(2)+' m, spanning '+(span*2+swept).toFixed(1)+' m of a '+ROAD.toFixed(1)+' m road with '
  +(span-swept).toFixed(2)+' m between them, a fourth behind the line, '

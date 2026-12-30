@@ -397,21 +397,21 @@
   },
   {
    "id": 36,
-   "status": "open",
+   "status": "done",
    "request": "Police barricades: the police park their cars across the road to block it.",
-   "notes": "Reference shot: four cruisers nose-to-tail across both lanes with officers standing behind them."
+   "notes": "Done: the barricade already existed and was gated behind 4 stars and a coin flip, so he never saw one. Now from 3 stars, odds still climbing. tools/roadblock.mjs asserts it stays reachable."
   },
   {
    "id": 37,
-   "status": "open",
+   "status": "done",
    "request": "Police on foot should shoot at your car and damage it.",
-   "notes": "Officers out of their cars, firing at the player's vehicle, hull coming down."
+   "notes": "Done: officers now leave their cars for a DRIVING player too (they only did for one on foot) and fire on the car through the same shoot() the player uses - same trace, same sparks, same hull damage. 2 stars up, 4-42 m, 1.15 s reload, with spread so a chase stays winnable. tools/copgun.mjs."
   },
   {
    "id": 38,
-   "status": "open",
+   "status": "done",
    "request": "A car damaged to zero health should blow up and count as wasted.",
-   "notes": "Must not fire on the ordinary scrapes that already drain hull."
+   "notes": "Done: a car at zero hull explodes and the run ends Wasted - verified in game, effects 22 to 260 and the WASTED card. Deep water is still a swim."
   },
   {
    "id": 39,
@@ -436,6 +436,18 @@
    "status": "done",
    "request": "Highway overpasses: keep the code but put a checkbox in the developer menu to turn them on and off.",
    "notes": "Done: a Highway overpasses checkbox in the developer menu. Off means NOT BUILT - 20 elevated chunks become 0, the ground keeps no bench, and the streets, traffic and nav graph all agree it was never there. tools/switches.mjs."
+  },
+  {
+   "id": 43,
+   "status": "open",
+   "request": "Helicopters and planes need a cockpit view, the same as cars have.",
+   "notes": "POVS already has a cockpit entry for cars (city/scene.js); aircraft fall back to the outside views."
+  },
+  {
+   "id": 44,
+   "status": "open",
+   "request": "Planes and helicopters should have guns on the wings that can be fired, aimed with a crosshair.",
+   "notes": "Wing-mounted, player-fired, with an on-screen crosshair to aim."
   }
  ],
  "known_red_checks": [

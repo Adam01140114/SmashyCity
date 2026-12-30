@@ -356,7 +356,11 @@ export class Getaway{
    if(k&&this.traffic.spawn(k))this.used+=costs[units.indexOf(k)]
   }
   if(active&&this.event<=0&&this.breath<=0){
-   const block=n>=4&&r()<(n>=5?.66:.4)&&this.cars.filter(a=>a.who==='police').length+4<=caps[n]+3
+   // FROM THREE STARS, not four. Robert asked for police barricades - "like 3-4 cop cars park in a
+   // way to try and block a road" - and they were built, and then gated behind four stars and a coin
+   // flip, so he asked for them again having never seen one. A feature nobody meets is a feature
+   // nobody has. Three stars is where the chase is a chase; the odds still climb with the stars.
+   const block=n>=3&&r()<(n>=5?.66:n>=4?.5:.34)&&this.cars.filter(a=>a.who==='police').length+4<=caps[n]+3
    this.event=(block?roadblock(this):gate(this))?19+r()*12:1.5
   }
   if(this.barrier){
@@ -750,8 +754,25 @@ export class Getaway{
     if(o.who==='traffic'&&!o.passed&&!o.collision&&o.hp>0)closePass(this,m,o)
    }
   }
-  // a wrecked car: you climb out of it, hurt; a car sinking in deep water: you swim for it
-  for(const q of this.players)if(!q.out&&q.car&&(q.car.hp<=0&&q.car.z<.3||q.car.wet>1.12))this.eject(q,true)
+  // A CAR TAKEN TO ZERO GOES UP, AND YOU GO WITH IT.
+  //
+  // Robert: "if youre in your car and it get damanged down to zero health then it should blow up and
+  // consider you wasted". It used to tip you out of the wreck on foot, hurt but alive, which made a
+  // hull bar something you could spend down to nothing and walk away from. The threshold has not
+  // moved - zero was already where the car was finished - only what happens there.
+  //
+  // Deep water is still a swim: drowning is its own ending and the car is not exploding, it is
+  // sinking.
+  for(const q of this.players){
+   if(q.out||!q.car)continue
+   if(q.car.hp<=0&&q.car.z<.3){
+    const a=q.car
+    if(!a.blewAt){a.blewAt=this.t;boom(this,a.x,a.y,(a.z||0)+.35,blastSize(a),60,'',1)}
+    this.lose(q,'Wasted')
+    continue
+   }
+   if(q.car.wet>1.12)this.eject(q,true)
+  }
   if(p.deck?.sound&&p.deck.low&&Math.abs(p.x-24)<18&&!this.found.has('tidepool')){
    this.found.add('tidepool');this.coins+=35;this.award(900,'Secret · Tidepool Drive · $35')
   }

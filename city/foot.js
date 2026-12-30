@@ -7,6 +7,7 @@
 // g.foot: [{kind:'cop'|'dog', x,y,z, vx,vy,vz, a, hp, down, inside, door, ...}] - moved here each step, after the
 // crew; drawn by third.js (and scene.js in the classic view).
 import {deckFloor} from './roads.js'
+import {shoot} from './walker.js'
 import {ground as groundAt} from './terrain.js'
 import {roomAt,via,build,floorsOf} from './inside.js'
 // (one gradient model for everything on legs: walker.js slopePace, so the officer chasing you up a
@@ -15,6 +16,9 @@ import {roomAt,via,build,floorsOf} from './inside.js'
 import {slopePace,grade,apart} from './walker.js'
 // (an officer a little slower than you run; a dog faster - but not than you sprint: walker.js RUN, SPRINT_X)
 export const COP=7.4,DOG=12.6
+// An officer on foot firing at a car: from this many stars, no closer than this, no further than
+// that, this long between shots, and this much scatter so a chase stays winnable.
+export const GUN_FROM=2,GUN_NEAR=4,GUN_FAR=42,GUN_RELOAD=1.15,GUN_SPREAD=.085
 // A DOG TAKES A HILL BETTER THAN A MAN DOES. Four legs, a low centre of mass and a third of the mass
 // to lift: a gradient costs a dog roughly half what it costs the officer beside it. So the dog's own
 // gradient is softened before the same curve is asked about it, rather than the dog getting a curve
@@ -85,8 +89,15 @@ export function footStep(g,h){
   const cops=foot.filter(f=>f.kind==='cop').length,dogs=foot.filter(f=>f.kind==='dog').length
   for(const a of g.cars){
    if(a.who!=='police'||a.hp<=0||a.dropped)continue
+   // WHO THEY GET OUT FOR. This used to be a player ON FOOT only, so in a car chase the officers
+   // never left their cars and the only thing that ever happened on the pavement was you. Robert:
+   // "make it so that police officers on foot try to shoot your car and deal damage to it" - which
+   // first needs an officer standing there at all. A cruiser that has stopped beside you, whichever
+   // you are in, puts one out.
    const w=walkers.map(q=>q.walker).find(w=>near(w.door||w,a)<24&&(w.door?Math.abs(a.z||0)<3:apart(w,a,g)<3))
-   if(!w||a.v>8)continue
+   const drv=!w&&g.level>=GUN_FROM&&(g.players||[]).map(q=>q.car).find(c=>c&&c.hp>0&&near(c,a)<26)
+   if(!w&&!drv)continue
+   if(a.v>8)continue
    a.dropped=true
    if(cops<Math.min(6,1+g.level))out(g,a,'cop')
    if(a.k9&&dogs<Math.min(2,g.level-1))out(g,a,'dog')
@@ -113,6 +124,27 @@ export function footStep(g,h){
    const dry=!f.swim&&!p.swim
    const same=dry&&g.hunt?.phase!=='free'&&p===q.walker&&(f.inside||null)===(p.inside||null)&&apart(p,f,g)<1.5
    if(same&&near(f,p)<1.35&&f.kind==='cop'){const k=Math.exp(-h*5);p.vx*=k;p.vy*=k;f.grab=true}else f.grab=false
+   // ...AND AN OFFICER ON FOOT SHOOTS AT A CAR. He cannot grab one and he will not outrun it, so
+   // standing in the road waving was the whole of his repertoire. Through the same shoot() the
+   // player's own gun uses, so the shot traces the same way, sparks the same way and takes hull off
+   // through the same code - there is no second kind of bullet with its own rules.
+   //
+   // Not at point-blank range and not across the city: GUN_NEAR..GUN_FAR, with a reload, and only
+   // when he is actually facing it. A dog does not shoot.
+   if(f.kind==='cop'&&!f.down&&!f.scared&&p===q.car&&!p.swim){
+    f.gun=Math.max(0,(f.gun||0)-h)
+    const gap=near(f,p)
+    if(gap>GUN_NEAR&&gap<GUN_FAR&&f.gun<=0&&g.level>=GUN_FROM){
+     const aim=Math.atan2(p.x-f.x,p.y-f.y)
+     // facing it, roughly - an officer does not fire over his shoulder
+     if(Math.abs(((aim-f.a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI)<.9){
+      f.gun=GUN_RELOAD*(.8+Math.random()*.5)
+      // aimed a shade high or low rather than dead on, so a chase is a running fight and not a
+      // guaranteed drain: a standing officer who never missed would make a car chase unwinnable
+      shoot(g,f,aim+(Math.random()-.5)*GUN_SPREAD,0,((p.z||0)-(f.z||0))*.04)
+     }
+    }
+   }
    if(same&&near(f,p)<1.15&&f.kind==='dog'&&f.cool<=0&&f.scared<=0&&!p.down&&!(p.inv>0)){
     p.down=.9;p.hp=Math.max(1,p.hp-6);p.hit=.5;p.inv=1.6;f.cool=2.6;p.vx+=f.vx*.4;p.vy+=f.vy*.4;f.vx*=-.5;f.vy*=-.5
     g.emit('hit',{force:.3,who:p})
