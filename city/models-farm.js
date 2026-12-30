@@ -46,7 +46,7 @@ const wob=(n,k,amp)=>(((n>>>k)%17)/8-1)*amp     // -amp..+amp in sixteenths, for
 // and its stuffing are all cut from the same field - so the three straws and the pale thatch are
 // shared, which is also what keeps each model inside the five-to-ten rule while it buys parts.
 const STRAW=['#d8aa4e','#f0c969','#c99a44'],PALE='#ffdf8e',TWINE='#e8dcbc'
-const WOOD='#8a6a3f',DAMP='#9a7a46',TROD='#c9a95e',GREEN='#8aa845',STEEL='#a9aeb4'
+const WOOD='#8a6a3f',TROD='#c9a95e',GREEN='#8aa845',STEEL='#a9aeb4'
 // cotton candy comes in flavours: three shades of each so the floss reads as clumps, not one lump
 const FLOSS=[
  ['#ff9ec4','#ffc2da','#f07aa8'],
@@ -62,8 +62,8 @@ export function farmModel(m,o){
  // stand in fields you drive past at speed, and a few on the foothill farms you can park on
  // (city/outdoors.js), which is what the near-face detail is for.
  //
- // Parts: the loose straw trodden round the foot, the pallet deck with its two bearers and the slat
- // somebody has kicked out of it, four courses each set back and nudged off square, the cut end of
+ // Parts: the loose straw trodden round the foot, the pallet deck and the slat somebody has kicked
+ // out of it, four courses each set back and nudged off square, the cut end of
  // the top bale of each course showing proud on the near face, a two-tier thatched cap and the crown
  // tuft on it, the twine over the top both ways with the run down each side and the knot at the
  // corner, two green stalks that got baled with the rest, three wisps pulled out of the sides, a
@@ -75,28 +75,39 @@ export function farmModel(m,o){
  // on the screen - the same way the cow's spots were, which is exactly what a box count cannot catch.
  if(t==='hay'){
   const n=seedAt(o),step=(h-.62)/4
+  // EVERY PART THAT HAS TO STAND PROUD HANGS OFF THE COURSE IT TOUCHES, never off the stack's
+  // nominal face, and that is what the comment above was missing. Each course is nudged off square
+  // by up to .06 of the stack's width - twice as far as a cut end stood out - so a cut end cut at
+  // w/2 was ten centimetres INSIDE a course nudged that way, and the same went for the twine down
+  // the side, the knot and a green stalk: eight boxes of this model were drawn and could never be
+  // seen from any angle (tools/buried.mjs). The nudges are worked out first, and the outermost face
+  // any course reaches is what the proud parts are measured from.
+  const cx=[],cy=[],cf=[]
+  for(let k=0;k<4;k++){cx.push(wob(n,k*3,.06)*w);cy.push(wob(n,k*3+2,.06)*l);cf.push(1-k*.06)}
+  const outX=Math.max(...cf.map((f,k)=>cx[k]+w*f*.5)),inX=Math.min(...cf.map((f,k)=>cx[k]-w*f*.5))
+  const outY=Math.max(...cf.map((f,k)=>cy[k]+l*f*.5)),inY=Math.min(...cf.map((f,k)=>cy[k]-l*f*.5))
   B(0,0,-.04,w*1.3,l*1.3,.1,TROD)                                  // loose straw trodden round the foot
   B(0,0,.06,w*.98,l*.98,.09,WOOD)                                  // the pallet deck
-  for(const y of [-l*.33,l*.33])B(0,y,0,w*.96,l*.2,.07,DAMP)       //   on its two bearers
   B(w*.5,l*.12+wob(n,2,.2),.03,w*.26,l*.14,.06,WOOD)               //   and the slat kicked out of it
   for(let k=0;k<4;k++){
-   const inset=1-k*.06,z=.15+k*step
-   B(wob(n,k*3,.06)*w,wob(n,k*3+2,.06)*l,z,w*inset,l*inset,step+.02,STRAW[k%3])   // the course
-   B(w*inset*.5,wob(n,k*3+4,.2)*l,z+step*.22,.05,l*inset*.42,step*.5,STRAW[(k+2)%3]) // its cut end, proud
+   const z=.15+k*step
+   B(cx[k],cy[k],z,w*cf[k],l*cf[k],step+.02,STRAW[k%3])            // the course
+   B(cx[k]+w*cf[k]*.5+.03,cy[k]+wob(n,k*3+4,.2)*l,z+step*.22,.08,l*cf[k]*.42,step*.5,STRAW[(k+2)%3]) // its cut end, proud of that course
   }
   B(wob(n,12,.05)*w,0,h-.42,w*.84,l*.84,.22,PALE)                  // the thatched cap
   B(wob(n,15,.04)*w,0,h-.2,w*.66,l*.66,.14,PALE)                   //   and its second tier
   B(0,0,h-.06,w*.5,l*.46,.12,STRAW[1])                             // the crown tuft on top of it
   B(0,0,.5,w*.99,l*.2,.07,TWINE)                                   // the twine over the top one way
   B(0,0,h*.6,w*.2,l*.95,.07,TWINE)                                 //   and the other way, higher up
-  B(w*.49,0,.2,.05,l*.18,.32,TWINE)                                //   the run down the near side
-  B(-w*.49,0,.2,.05,l*.18,.32,TWINE)                               //   and down the far one
-  B(w*.34,l*.46,.42,.18,.1,.2,TWINE)                               //   knotted off at the corner
-  B(w*.3,-l*.42,h*.5,.1,.3,.11,GREEN)                              // one green stalk still in it
-  B(-w*.22,l*.44,h*.3,.26,.08,.09,GREEN)                           //   and another lower down
+  B(outX+.04,0,.2,.05,l*.18,.32,TWINE)                             //   the run down the near side
+  B(inX-.04,0,.2,.05,l*.18,.32,TWINE)                              //   and down the far one
+  B(outX-.2,outY+.05,.42,.18,.1,.2,TWINE)                          //   knotted off at the corner
+  B(w*.3,inY-.04,h*.5,.1,.3,.11,GREEN)                             // one green stalk still in it
+  B(-w*.22,outY+.04,h*.3,.26,.08,.09,GREEN)                        //   and another lower down
   for(let k=0;k<3;k++){                                            // wisps pulled out of the sides
-   const side=((n>>>(17+k))&1)?1:-1
-   B(k===1?side*w*.46:wob(n,20+k,.3)*w,k===1?wob(n,23+k,.3)*l:side*l*.46,
+   const side=((n>>>(17+k))&1)?1:-1                                //   hung off the course faces too,
+   const ex=side>0?outX+.02:inX-.02, ey=side>0?outY+.02:inY-.02    //   for the same reason
+   B(k===1?ex:wob(n,20+k,.3)*w,k===1?wob(n,23+k,.3)*l:ey,
      .4+((n>>>(26+k))%4)*step*.7,k===1?.22:.3,k===1?.3:.22,.12,PALE)
   }
   B(-w*.52,-l*.3,0,.09,.09,h*.95,WOOD)                             // the pitchfork stood against it
@@ -171,13 +182,27 @@ export function farmModel(m,o){
   B(.42+d,-.42,h-.72,.8,.75,.46,f[2])                              //   and a sixth opposite it
   B(-.75+d,-.1,h-1.2,.7,.65,.5,f[0])                               // a wisp coming off the side
   B(.78-d,.22,h-1.85,.6,.55,.42,f[1])                              //   and one off the other
-  // THE CRYSTALS AND THE SPRINKLES SIT ON TOP OF THE LOBES, not in the middle of them. Scattered
-  // round the cloud's waist - which is how this was written, and how the old model wrote its four
-  // crystals - most of them land INSIDE a lobe, and a box inside a box is never drawn: nine colours
-  // in the source, seven on the screen. The tops are also the faces the game's camera looks down on.
-  const tops=[[-.35+d,.25,h-1.4],[.55+d,-.3,h-1.15],[-.15,-.55+d,h-.55],[.42+d,-.42,h-.26]]
-  tops.forEach(([x,y,z],k)=>                                       // sugar crystals caught in the floss
-   B(x+((n>>>(12+k*2))%3-1)*.34,y+((n>>>(13+k*2))%3-1)*.32,z,.13,.13,.13,crys))
+  // THE SPRINKLES SIT ON TOP OF THE LOBES, not in the middle of them. Scattered round the cloud's
+  // waist - which is how this was written, and how the old model wrote its four crystals - most of
+  // them land INSIDE a lobe, and a box inside a box is never drawn: nine colours in the source,
+  // seven on the screen. The tops are also the faces the game's camera looks down on.
+  //
+  // THE CRYSTALS GO ONE SURFACE FURTHER OUT, onto the lobes' SIDES, and that was the other half of
+  // the same fault. A lobe's top is where the next lobe grows out of it, so a crystal standing on
+  // the top of the left lobe is inside the lobe at the front: three of these four were sealed in
+  // the floss and never visible from any angle (tools/buried.mjs). Each one is now cut against the
+  // face of the lobe it is caught on - the lobe's own centre and size, so it follows d - and the
+  // hash moves it ALONG that face and up and down it, never back into the cloud.
+  // Each row is the lobe it is caught on - centre, width, length - then the height on that lobe,
+  // which way it stands proud, and how far up and down the face the hash may move it. The fourth
+  // sits on a lobe that is itself mostly inside the crown, so it hangs off the one face of it the
+  // crown leaves out in the open and it moves the least.
+  const caught=[[-.35+d,.25,1.7,1.6,h-2.0,-1,0,.22],[.55+d,-.3,1.5,1.5,h-1.7,1,0,.22],
+   [-.15,-.55+d,1.3,1.2,h-1.05,0,-1,.22],[.42+d,-.42,.8,.75,h-.42,0,-1,.08]]
+  caught.forEach(([lx,ly,bw,bl,z,sx,sy,jz],k)=>{                   // sugar crystals caught in the floss
+   const along=((n>>>(12+k*2))%3-1)*.3
+   B(lx+sx*(bw*.5+.04)+(sy?along:0),ly+sy*(bl*.5+.04)+(sx?along:0),
+     z+((n>>>(13+k*2))%3-1)*jz,.13,.13,.13,crys)})
   for(let k=0;k<4;k++)                                             // sprinkles scattered on the crown
    B(.3-d+((n>>>(20+k))%3-1)*.42,.35+((n>>>(23+k))%3-1)*.4,h-.3,.14,.14,.09,spr)
   B(0,0,h-.1,.34,.34,.28,cherry)                                   // the cherry on top
@@ -200,6 +225,21 @@ export function farmModel(m,o){
  // THE SPOTS HAVE TO STICK OUT. Cut flush with the body they are inside it, the renderer never shows
  // them, and "the cow has four patches" is true in the source and false on the screen - which is
  // exactly the kind of thing a box count cannot catch. Each one is a shade proud.
+ //
+ // AND SO DOES EVERYTHING ON THE HEAD, which is where that rule was not followed and eight boxes of
+ // this cow were drawn invisible (tools/buried.mjs): the nostrils and the eyes were inside the
+ // muzzle, one ear's pink lining was cut exactly flush with the ear, the patch over the shoulder was
+ // inside the shoulder hump, and the collar and its bell were inside the BARREL - a red band and a
+ // brass bell nobody has ever seen on any cow in this world. The parts here are cut against the
+ // part they sit on, not against the cow's own middle: the nostrils off the muzzle's front face,
+ // the eyes out past the cheek, the lining out past the ear's tip, and the collar wide enough to
+ // stand clear of the barrel on both sides with the bell hung at the throat in front of it.
+ //
+ // THE NECK IS NARROWER THAN THE HEAD FOR THE SAME REASON. It stands taller than the head does, so
+ // wherever it is wider than the head everything on the head's sides is inside it - and with the
+ // head turned the far ear swung back INTO the neck, so one of the two pink linings was visible and
+ // the other was not, depending only on which way the hash made the cow look. A model with a turn, a
+ // mirrored part or a style has variants, and a fix proved on one of them is not a fix.
  if(t==='cow'){
   const n=seedAt(o),patch=['#2b2b2b','#7a4a2a','#4a3a30','#8a5a34'][(n>>>3)%4]
   const hide='#f4f1ea',sh='#e6e1d6',horn='#e2d2a8',pink='#e9a0a0',ink='#1b2840',brass='#e0b23c'
@@ -221,23 +261,23 @@ export function farmModel(m,o){
   B(-w*.3,0,h*.9,w*.18,l*.5,h*.06,patch)                           // the patch over its back
   B(w*.06,l*.26,h*.6,w*.34,l*.52,h*.26,patch)                      //   the one down one flank
   B(-w*.16,-l*.27,h*.56,w*.2,l*.5,h*.22,patch)                     //   another on the other
-  B(w*.24,-l*.24,h*.88,w*.14,l*.4,h*.05,patch)                     //   and one over the shoulder
-  B(w*.36,turn*.4,h*.68,w*.26,l*.62,h*.28,hide)                    // the neck
+  B(w*.24,-l*.24,h*.955,w*.14,l*.4,h*.05,patch)                    //   and one over the shoulder hump
+  B(w*.36,turn*.4,h*.68,w*.26,l*.5,h*.28,hide)                     // the neck
   B(hx+.1,turn,h*.64,w*.26,l*.56,h*.26,hide)                       // the head, turned where it looks
   B(hx+.16,turn*1.1,h*.58,w*.2,l*.44,h*.08,sh)                     //   the jaw it chews with
   B(hx+.3,turn*1.2,h*.62,w*.13,l*.44,h*.15,pink)                   //   the muzzle
   for(const y of [-1,1]){
-   B(hx+.35,turn*1.2+y*l*.1,h*.68,.05,.07,.05,ink)                 //   the nostrils
+   B(hx+.3+w*.065+.01,turn*1.2+y*l*.1,h*.68,.05,.07,.05,ink)       //   the nostrils, out of the muzzle
    B(hx+.18,turn+y*l*.22,h*.79,w*.08,l*.16,.05,sh)                 // the brow over each eye
    B(hx+.06,turn+y*l*.36,h*.8,w*.1,l*.2,.07,sh)                    // the ears
-   B(hx+.07,turn+y*l*.4,h*.81,w*.07,l*.12,.05,pink)                //   pink on the inside
+   B(hx+.07,turn+y*l*.42,h*.8+.02,w*.07,l*.16,.06,pink)            //   pink lining out past the ear's tip
    B(hx+.02,turn+y*l*.2,h*.88,.07,.07,hl,horn)                     // the horns
    B(hx+.04,turn+y*l*.22,h*.88+hl,.09,.14,.07,horn)                //   turning in at the tip
-   B(hx+.2,turn+y*l*.22,h*.74,.06,.06,.06,ink)                     // the eyes
+   B(hx+.2,turn+y*l*.29,h*.74,.06,.06,.06,ink)                     // the eyes, out past the cheek
   }
   B(hx+.04,turn-l*.44,h*.76,.06,.09,.09,brass)                     // the tag punched through one ear
-  B(w*.3,turn*.2,h*.58,w*.2,l*.68,.08,'#b4402f')                   // the collar
-  B(w*.3,turn*.2-l*.3,h*.49,.13,.13,.14,brass)                     //   with a bell on it
+  B(w*.36,0,h*.58,w*.3,l*1.06,.08,'#b4402f')                       // the collar, round the barrel
+  B(w*.46,turn*.2,h*.5,.13,.13,.14,brass)                          //   with a bell hung at the throat
   B(-w*.46,tail*l*.3,h*.5,.1,.1,h*.32,sh)                          // the tail
   B(-w*.46-tail*.1,tail*l*.5,h*.34,.13,.13,.16,patch)              //   and its tuft
   B(-w*.1,0,h*.3,w*.2,l*.5,h*.12,pink)                             // the udder
@@ -281,7 +321,7 @@ export function farmModel(m,o){
   B(-w*.5-.1,l*.2,.02,.1,l*.4,h*1.1,plank)                         // a plank come away, leaning on it
   B(-w*.34,-l*.5,0,.3,.3,.3,zinc)                                  // the bucket, upside down beside it
   B(-w*.34,-l*.5,.3,.26,.26,.05,zinc)                              //   on its base
-  B(-w*.34,-l*.5+.17,.14,.06,.05,.1,pipe)                          //   and its handle
+  B(-w*.34,-l*.5,.14,.06,.42,.1,pipe)                              //   and its handle, flopped over it
   return true
  }
 
@@ -323,9 +363,14 @@ export function farmModel(m,o){
    B(lean+x*w*.52,0,arm-.04,w*.34,l*.16,.13,shirt)                 // the sleeves
    B(lean+x*w*.72,0,arm-.08,w*.14,l*.12,.15,straw)                 //   with a straw hand out of each
   }
-  B(lean,0,h*.7,w*.3,l*.3,.1,straw)                                // straw bursting out at the collar
+  // THE RUFF AND THE CORD ARE WIDER THAN WHAT THEY ARE TIED ROUND. The shirt's yoke ends exactly
+  // where the sack head begins, so there is no gap between them for a part cut to the body's own
+  // width to show in: the straw at the collar and the cord round the neck were both sealed between
+  // the two and never visible from any angle (tools/buried.mjs). The straw now stands clear of the
+  // yoke all round and the cord sits above it, clear of the head.
+  B(lean,0,h*.73,w*.5,l*.52,.08,straw)                             // straw bursting out at the collar
   B(lean*1.4+nod,0,h*.74,w*.34,l*.34,h*.2,sack)                    // the sack head
-  B(lean*1.4+nod,0,h*.73,w*.3,l*.3,.05,ink)                        //   the cord tied round its neck
+  B(lean*1.4+nod,0,h*.76,w*.38,l*.4,.05,ink)                       //   the cord tied round its neck
   for(const x of [-1,1])B(lean*1.4+nod+x*w*.09,l*.17,h*.84,.06,.04,.06,ink)   // the eyes
   B(lean*1.4+nod,l*.17,h*.79,w*.14,.04,.03,ink)                    //   and the stitched mouth
   B(lean*1.6+nod,0,h*.93,w*.52,l*.52,.05,hat)                      // the hat brim

@@ -123,7 +123,13 @@ const rec=()=>({ox:0,oy:0,oz:0,out:[],
 // What this list buys in the meantime is the thing that was missing: any model NOT on it that comes
 // apart fails, and any model ON it whose count CHANGES fails. So the debt is frozen and visible
 // rather than invisible, and nothing new can hide behind it.
-const KNOWN=new Map([['pylon',16],['barracks',3],['skilift',3],['mast',16],['mart',3],['cupcake',4],
+// cupcake came OFF this list on 30 December, which is what the list is for. Its four pieces were the
+// cupcake and three rafts of sprinkles floating clear of the frosting: eighteen sprinkles dropped at
+// a radius that knew nothing about which course of the swirl they were on, so twelve of them were
+// sealed inside the frosting and the rest hung in the air off the edge of it. Anchoring every
+// sprinkle to the ring its own course leaves showing (city/models-sweets.js) made the model one
+// solid piece, and this check asked for the entry back the moment it did.
+const KNOWN=new Map([['pylon',16],['barracks',3],['skilift',3],['mast',16],['mart',3],
  ['minipyramid',2],['ruin',2],['willowrow',5],['canopy',2],['roadsideInn',4],['pyramid',16]])
 
 const broken=[],short=[],drifted=[]

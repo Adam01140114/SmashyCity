@@ -168,9 +168,15 @@ export function campfireModel(m,o){
    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])         // the tread lugs round it
     B(dx*ow*.5,dy*ow*.5,z+.03+((nk>>>(k+3))&1)*.02,dy?ow*.6:.09,dx?ow*.6:.09,.12,tread)
   }
-  B(0,0,.78,.46,.46,.02,hole)                                // the hole down the middle
-  B(0,0,.72,.38,.38,.07,rim)                                 // a steel rim dropped in to cap it
-  B(0,0,.79,.26,.26,.02,sand)                                // sand, so the stack stays put
+  // THE THREE THINGS IN THE MOUTH OF THE STACK HAVE TO STEP IN AS THEY GO UP. The top carcass is
+  // solid to .79, so anything below that line is inside it; the rim was drawn at .72, UNDER a hole
+  // plate wider than itself, and was never visible from any angle (tools/buried.mjs) - a steel rim
+  // reported in the source, in the box count and in the colour count, and on no tyre stack in the
+  // world. Each now sits on the one below and is narrower than it, and the stack still tops out at
+  // the stake's head, so the model is no taller than it was.
+  B(0,0,.78,.46,.46,.03,hole)                                // the hole down the middle
+  B(0,0,.805,.38,.38,.05,rim)                                // a steel rim dropped in to cap it
+  B(0,0,.85,.26,.26,.03,sand)                                // sand, so the stack stays put
   B(0,0,.72,.09,.09,.18,rim)                                 // the stake driven down through it
   return true
  }
@@ -202,7 +208,7 @@ export function campfireModel(m,o){
   B(nx+.3,0,.12,.44,.05,.05,rope)                                         // the rope, lying out in front
   B(nx+.54,0,.11,.12,.2,.09,rope)                                         // the toggle you pull it by
   B(-.3,0,.255,.5,.5,.14,wool)                                            // the blanket, rolled and strapped
-  B(-.3,0,.33,.46,.46,.05,cream)
+  B(-.3,0,.355,.46,.46,.07,cream)                                         //   its cream lining folded over the top
   B(-.3,0,.26,.54,.1,.13,dark)                                            // its strap
   for(let k=0;k<3;k++)                                                    // snow blown onto the deck
    B(.06+k*.22,-.2+((H(o,k+4)>>>2)&3)*.14,.255,.13+(H(o,k+4)%3)*.04,.16,.03,snow)

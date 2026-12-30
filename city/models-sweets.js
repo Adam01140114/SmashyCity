@@ -69,7 +69,10 @@ export function sweetsModel(m,o){
   // the bow is tied round the band it sits on, so it follows the shaft's lean rather than the
   // hook's - at the hook's x it floated 20 cm off the cane and read 3.1x its box to tools/sizes.mjs
   const bx=lean*4
-  B(bx,0,h*.38,.44,.2,.18,bow);B(bx,0,h*.38+.18,.2,.2,.14,knot)                   // the bow
+  // the knot is tied on the FRONT of the bow, on the same side as the pinstripes: cut on the shaft's
+  // own centre line it was a .2 m cube inside a .33 m shaft, and the one part that says "tied" was
+  // drawn on every candy cane in the world and visible on none (tools/buried.mjs)
+  B(bx,0,h*.38,.44,.2,.18,bow);B(bx,-.19,h*.38+.12,.2,.2,.14,knot)                // the bow
   for(const j of [-1,1])B(bx+j*.24,-.03,h*.38-.2,.14,.14,.22,bow)                 // and its tails
   return true
  }
@@ -115,24 +118,36 @@ export function sweetsModel(m,o){
  if(t==='gumdrop'){
   // A GUMDROP, 1.5 m across - knee high to a car, scattered through two zones in drifts, so what
   // matters is that no two next to each other are the same one. It was three boxes. It is now a
-  // five-course stepped dome with eight sugar crystals pressed into its shoulders, a frosted cap, a
-  // ring of spilt sugar round its foot, and the dark seat where it sits in the ground. 7 colours,
-  // and the colour, the squash and where the crystals sit are all a hash of where it landed.
+  // five-course stepped dome with eight sugar crystals pressed into its shoulders, a frosted cap and
+  // a ring of spilt sugar round its foot. 6 colours, and the colour, the squash and where the
+  // crystals sit are all a hash of where it landed.
   const PAL=[['#ff4d6d','#ff8da3','#c22a48'],['#4dd9ff','#9eecff','#2095b8'],['#7cff6b','#b7ffae','#45b83a'],
    ['#ffd23f','#ffe79a','#c99a12'],['#9b5de5','#c69bf2','#6b2eb0'],['#ff8a2a','#ffbd7d','#c05a0e']]
   const n=hash(o,0x6e),[main,light,deep]=pick(PAL,s,n>>>5)
-  const sugar='#fff6e4',glint='#ffffff',dust='#e9d9bd',seat='#b89b7e'
+  const sugar='#fff6e4',glint='#ffffff',dust='#e9d9bd'
   const squash=.88+((n&7)*.03),tiers=5
+  // THE SEAT IT PRESSED INTO IS GONE, and it is the one box here that was worth deleting rather than
+  // moving. It was a dark mat .96 of the width, sealed between a ring of spilt sugar wider than it
+  // and the first course of the dome wider still, with nothing of it ever visible from any angle
+  // (tools/buried.mjs). Two flat mats at the foot, the outer one taller, can only ever show the
+  // outer one; the sugar ring IS the foot of this sweet.
   B(0,0,-.04,w*1.16,l*1.16,.08,dust)                                   // sugar spilt round the foot
-  B(0,0,-.02,w*.96,l*.96,.06,seat)                                     // the seat it presses into
   const f=[1,.95,.84,.66,.4]
   for(let k=0;k<tiers;k++){
    const dx=((n>>(k*2+8)&3)-1.5)*.03
    B(dx,dx*.6,k*h*squash/tiers,w*f[k],l*f[k],h*squash/tiers+.01,k===0?deep:k===tiers-1?light:main)
   }
+  // THE CRYSTALS ARE PRESSED INTO A FACE OF THE COURSE THEY SIT ON, which means off a SQUARE and not
+  // off a circle. Laid out on a circle of the course's own half-width they touch its faces at the
+  // four compass points and sit a quarter of a metre inside it at the corners, so four of these
+  // eight were sealed in the dome and never visible while the four beside them read perfectly
+  // (tools/buried.mjs). Dividing the direction by its largest component takes each one out to the
+  // face it is nearest, corner included, and the course's own f[] keeps it there at any squash.
   for(let k=0;k<8;k++){
-   const a=k*.785+(n>>4&3)*.2,r=(k%2?.42:.3)*w
-   B(Math.cos(a)*r,Math.sin(a)*r,h*squash*(k%2?.42:.64),.14,.14,.1,k%3?sugar:glint)  // crystals
+   const a=k*.785+(n>>4&3)*.2,tier=k%2?2:3
+   const ux=Math.cos(a),uy=Math.sin(a),mx=Math.max(Math.abs(ux),Math.abs(uy))
+   const r=w*f[tier]*.5+.03
+   B(ux/mx*r,uy/mx*r,h*squash*tier/tiers+.04,.14,.14,.1,k%3?sugar:glint)  // crystals
   }
   B(0,0,h*squash-.03,w*.34,l*.34,.07,sugar)                            // the frosted cap
   return true
@@ -201,9 +216,24 @@ export function sweetsModel(m,o){
   const dx=((n&3)-1.5)*.1,dy=((n>>2&3)-1.5)*.1
   for(let k=0;k<5;k++)
    B(dx*k,dy*k,wt+cr+k*ft,w*(.8-k*.135),l*(.8-k*.135),ft+.02,k%2?fshade:frost)       // the swirl
+  // EVERY SPRINKLE SITS ON THE RING ITS OWN COURSE LEAVES SHOWING. The swirl narrows by w*.135 a
+  // course, so a sprinkle dropped at a radius that knows nothing about its tier lands UNDER the
+  // course above it: twelve of these eighteen were drawn sealed inside the frosting and could never
+  // be seen from any angle (tools/buried.mjs) - a third of this model's colours gone from the
+  // screen while every count of them stayed right. The radius is now measured off the course above,
+  // outwards only, so a sprinkle can never move back under the frosting.
+  //
+  // AND IT IS CUT ONTO A SQUARE, NOT ONTO A CIRCLE, which is the half of this that is easy to miss.
+  // A course is a BOX: a ring of sprinkles laid out on a circle of the course's own half-width
+  // touches its faces at the four compass points and is a third of a metre inside it at the corners,
+  // so the diagonal ones are swallowed while the ones beside them read perfectly. Dividing the
+  // direction by its largest component walks the sprinkle out to the FACE it is nearest, corner
+  // included, which is the same correction the gumdrop's crystals need below.
   for(let k=0;k<18;k++){
-   const a=k*1.1+(n>>6&7)*.3,r=(1+k%4)*.52,tier=Math.min(4,k%5)
-   B(dx*tier+Math.cos(a)*r,dy*tier+Math.sin(a)*r,wt+cr+(tier+1)*ft-.03,.42,.16,.12,spr[k%4])
+   const a=k*1.1+(n>>6&7)*.3,tier=Math.min(4,k%5)
+   const ux=Math.cos(a),uy=Math.sin(a),mx=Math.max(Math.abs(ux),Math.abs(uy))
+   const r=w*(.8-(tier+1)*.135)*.5+.3+((n>>>(k%8))%3)*.06
+   B(dx*tier+ux/mx*r,dy*tier+uy/mx*r,wt+cr+(tier+1)*ft-.03,.42,.16,.12,spr[k%4])
   }
   const fz=wt+cr+5*ft
   B(dx*5,dy*5,fz,1.0,1.0,.72,cherry);B(dx*5+.05,dy*5,fz+.72,.14,.14,.44,stem);B(dx*5+.3,dy*5,fz+1.06,.44,.2,.1,stem)

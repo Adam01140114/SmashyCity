@@ -125,14 +125,23 @@ export function gardenModel(m,o){
    B(0,yc,z+.2,WD-.5-.06*nib,y1-y0,.17,bloom)              // the block of flower
    if(c%2)B(wob(n,c+11,.18)*WD,yc,z+.33,WD*.42,y1-y0-.7,.07,bloomLit) // sun on the open crest
   }
+  // THE BOLTED STEMS AND THE HOSE STAND ON THE BED'S SHOULDER, outside the planting rather than in
+  // the middle of it, and that is the fall of the ground rather than tidiness. A stem reads its own
+  // height off fallAt(u) while the course it stands in reads the MEAN of the course's two ends, so
+  // on a bed that climbs they differ by half a course of fall - and a 26 cm stem cut in the middle
+  // of a 17 cm block of flower with a sunlit crest over it was then sealed between the two, drawn
+  // and never visible from any angle (tools/buried.mjs). The hose went the same way: at WD/2-.08 it
+  // was inside the widest of the eight leaf courses and proud of the narrowest, so whether you could
+  // see it came down to which width the hash rolled. Both now sit out where only the ridge of earth
+  // is, which is also where a grower would put a hose and where the road can see them.
   for(let k=0;k<3;k++){                                    // three stems bolted above the block
    const u=.18+k*.3+((n>>>(16+k))%4)*.03
-   const x=wob(n,19+k,.3)*WD, y=-half+u*LN, z=fallAt(u)
+   const x=((n>>>(19+k))&1?1:-1)*(WD*.5+.08), y=-half+u*LN, z=fallAt(u)
    B(x,y,z+.2,.07,.07,.26,leafDark)
    B(x,y,z+.44,.17,.17,.13,k%2?bloom:bloomLit)
   }
   for(let k=0;k<4;k++)                                     // the irrigation hose along one edge
-   B((WD/2-.08)*((n>>>23)&1?1:-1),-half+(k+.5)*LN/4,fallAt((k+.5)/4)+.04,.09,LN/4-.5,.08,'#2f3a33')
+   B((WD/2+.1)*((n>>>23)&1?1:-1),-half+(k+.5)*LN/4,fallAt((k+.5)/4)+.04,.09,LN/4-.5,.08,'#2f3a33')
   const sy=-half+.4, sz=fallAt(0)                          // the stake at the head of the row
   B(wob(n,27,.4)+WD*.32,sy,sz+.02,.07,.07,.62,TIMBER)      // leaning, because a stake always is
   B(wob(n,27,.4)+WD*.32,sy,sz+.5,.3,.05,.2,'#efe7d2')      //   and the variety's board on it
@@ -167,21 +176,35 @@ export function gardenModel(m,o){
   B(sp*.5,-sq*.45,-.21,sp*.6,sq*.5,.23,SOIL)
   B(wob(n,21,.12)*sp,wob(n,18,.12)*sq,.0,sp*.8,sq*.8,.05,gr[2])   // a mat of foliage over the scuff
   B(-sp*.42,sq*.3,.0,sp*.5,sq*.4,.07,gr[0])                       //   thicker on one side
+  const blades=[]
   for(let k=0;k<8;k++){                                           // grass, no two blades the same
    const a=k*1.7+((n>>>(10+k%6))%4)*.4
-   B(Math.sin(a)*sp*.92,Math.cos(a*.7)*sq*.92,.02,.1,.1,(.18+((n>>>(14+k%5))%5)*.09)*tall+.1,gr[k%3])
+   const bx=Math.sin(a)*sp*.92,by=Math.cos(a*.7)*sq*.92; blades.push([bx,by])
+   B(bx,by,.02,.1,.1,(.18+((n>>>(14+k%5))%5)*.09)*tall+.1,gr[k%3])
   }
+  // A STEM INSIDE A BLADE OF GRASS IS A PART PAID FOR TWICE AND SEEN ONCE, and no choice of radius
+  // prevents it: the blades are laid out on sin(a) against cos(.7a), which is not a ring, so a blade
+  // can land anywhere from the clump's edge to the middle of it. One .055 m flower stem was drawn
+  // entirely inside a .1 m blade of the same green - 100% of its surface covered, on a plant placed
+  // 178 times (tools/buried.mjs). Each stem is now turned on round the clump until it stands clear
+  // of every blade, which is a rule about any two parts of this plant rather than about that one
+  // stem, and the turn still comes from the hash, so the plant is the same plant every time it is
+  // built in the same place.
+  const clearOf=(x,y)=>blades.every(([bx,by])=>Math.abs(bx-x)>.12||Math.abs(by-y)>.12)
+  const stand=(a0,rx,ry)=>{let a=a0,x=0,y=0
+   for(let t=0;t<9;t++){x=Math.sin(a)*rx;y=Math.cos(a)*ry;if(clearOf(x,y))break;a+=.21}
+   return [x,y]}
   B(sp*.45,-sq*.4,.01,sp*.55,sq*.45,.06,leafDk)                   // broad leaves flat on the ground
   B(-sp*.4,-sq*.3,.01,sp*.5,sq*.4,.05,leafDk)
   for(let k=0;k<4;k++){                                           // the flowers, each on its own stem
-   const a=k*2.3+(n>>>5)%5,x=Math.sin(a)*sp*.84,y=Math.cos(a)*sq*.84
+   const [x,y]=stand(k*2.3+(n>>>5)%5,sp*.84,sq*.84)
    const st=(.24+((n>>>(18+k))%5)*.07)*tall
    B(x,y,.02,.055,.055,st,gr[(k+1)%3])
    B(x,y,st,.2,.2,.11*tall+.05,k%2?p1:p2)
    if(!k)B(x,y,st+.11*tall+.05,.08,.08,.05,eye)                   //   and the eye of the first one
   }
   for(let k=0;k<2;k++){                                           // two buds that have not opened
-   const a=1.1+k*2.9+(n>>>9)%4,x=Math.sin(a)*sp*.6,y=Math.cos(a)*sq*.6
+   const [x,y]=stand(1.1+k*2.9+(n>>>9)%4,sp*.6,sq*.6)
    const st=(.16+((n>>>(22+k))%3)*.06)*tall
    B(x,y,.02,.05,.05,st,gr[k%3])
    B(x,y,st,.1,.1,.13*tall,k?p1:p2)
@@ -190,8 +213,12 @@ export function gardenModel(m,o){
   B(-sp*.68,sq*.6,.3*tall,.11,.11,.1,eye)                         //   and its seed head
   B(sp*.62,sq*.52,.02,.045,.045,.34*tall,dry)                     // last year's stalk, gone over
   B(sp*.62,sq*.52,.34*tall,.1,.1,.05,dry)
+  // the petals have come down ON THE FOLIAGE, not under it: at z=0 they were beneath the mat, the
+  // thicker patch and both broad leaves, so the two brightest small boxes in the model were drawn
+  // and never visible from any angle (tools/buried.mjs). .07 is the top of the tallest of those
+  // four, which is also the face the camera looks down on
   for(let k=0;k<2;k++)                                            // petals that have come down
-   B(wob(n,29+k,.7)*sp,wob(n,25+k,.7)*sq,.0,.11,.09,.03,k?p1:p2)
+   B(wob(n,29+k,.7)*sp,wob(n,25+k,.7)*sq,.07,.11,.09,.03,k?p1:p2)
   return true
  }
 
@@ -214,8 +241,12 @@ export function gardenModel(m,o){
   const p1=BLOOM[(n>>>3)%6],p2=BLOOM[((n>>>9)%5+1+(n>>>3)%6)%6]
   const foliage='#42844d', foliageLit='#6cb257'
   const wall=.1, rim=HT*.52                                 // the boards come to just over half way
+  // THE INNER REBATE IS GONE. It was a 2 cm plate of the same timber as the board box round it,
+  // inset by a wall thickness on every side and set below the soil that covers it, so there was no
+  // angle and no distance from which any part of it could be seen (tools/buried.mjs) - a part that
+  // exists in a real planter and cannot exist in a mesh with no subtraction. The soil standing proud
+  // of the boards is what says "box with sides" here, and it still does.
   B(0,0,0,WD,LN,rim,TIMBER)                                 // the long board each side...
-  B(0,0,rim-.02,WD-wall*2,LN-wall*2,.02,TIMBER)             //   (the inner rebate the soil sits in)
   for(const k of [-1,1])B(k*(WD/2-wall/2),0,0,wall,LN,rim+.04,TIMBER_LIT)   // the end boards
   for(const k of [-1,1])for(const d of [-1,1])              // a corner post at each end, proud of them
    B(k*(WD/2-.09),d*(LN/2-.09),0,.18,.18,rim+.12+((n>>>(4+k+d))&3)*.02,TIMBER_LIT)
@@ -256,10 +287,9 @@ export function gardenModel(m,o){
  // half of all wrecks were TWO objects and tools/connected.mjs would have said so the moment this
  // model moved into a category file), the boot lid sprung open, two tail-light clusters and a number
  // plate hanging off one screw, a wheel arch at all four corners instead of one with a brake drum in
- // it, a crease line down each flank, the roof gutters, the side and rear glass gone green, the
- // steering wheel, a seat back you can see through the hole in the roof, rust eaten through the
- // bonnet, the exhaust hanging down, a spare wheel lying flat under the tail, and three tufts of
- // grass growing up through the sills.
+ // it, a crease line down each flank, the roof gutters, the side and rear glass gone green, rust
+ // eaten through the bonnet, the exhaust hanging down, a spare wheel lying flat under the tail, and
+ // three tufts of grass growing up through the sills.
  if(t==='hedgewreck'){
   const RUST=['#7a4a32','#6a5240','#5e4a3e'], hole='#3e342e', black='#262327'
   const glass='#7e9aa0', chrome='#9aa3ae', weed='#5f7a46', lamp='#a63a32'
@@ -274,8 +304,12 @@ export function gardenModel(m,o){
   B(0,.74,1.04,1.5,.1,.36,glass)                           // the windscreen, gone to green glass
   for(const k of [-1,1])B(k*.86,-.3,1.06,.06,1.5,.3,glass) // and the side glass with it
   B(0,-1.26,1.06,1.3,.08,.32,glass)                        // the rear window
-  B(.42,.42,1.1,.44,.1,.1,black)                           // the steering wheel
-  B(-.3,-.1,1.0,.52,.5,.4,black)                           // a seat back, seen through the roof
+  // THERE IS NO INTERIOR, because a chunk mesh cannot cut a hole in a box. The steering wheel and
+  // the seat back were drawn inside the cabin, and "a seat back, seen through the roof" was true of
+  // the story and false of the screen: the caved roof is a solid dark box ON the cabin, not an
+  // opening in it, so nothing inside the cabin is visible from any angle (tools/buried.mjs). They are
+  // not moved out to the grass, because a steering wheel in the grass is a different story; the glass
+  // that stands 4 cm proud of the cabin sides is what is left to look into, and it still reads.
   B(0,2.2,.5,1.5,.2,.4,hole)                               // where the grille was
   B(0,-2.2,.5,1.5,.2,.4,hole)                              // and the tail panel where the lock was
   for(const d of [-1,1])B(d*.95,1.2,.5,.1,.5,.4,hole)      // the headlamp holes
@@ -287,7 +321,7 @@ export function gardenModel(m,o){
   B(wob(n,21,.5),be,.34,.56,.07,.19,chrome)                // with the plate on one screw under it
   for(const d of [-1,1])for(const e of [-1,1]){            // a wheel arch at each corner
    B(d*.7,e*1.6,.6,.5,.5,.5,hole)
-   if(d>0&&e<0)B(d*.72,e*1.6,.5,.3,.3,.3,black)            //   and one bare brake drum inside
+   if(d>0&&e<0)B(d*.95,e*1.6,.5,.3,.3,.3,black)            //   and one bare brake drum, out past the arch
   }
   B(.3,1.0,.96,.5,.7,.06,hole)                             // rust eaten through the bonnet
   B(-.5,-1.95,.1,.12,.9,.12,RUST[(n>>>19)%3])              // the exhaust, hanging down
@@ -357,8 +391,9 @@ export function gardenModel(m,o){
  // ------------------------------------------------------------------------------------------
  // PLANTER ROW - NEW. The row of pots on a trestle along the far side of the same courtyard, where
  // a caretaker keeps what will not survive in the ground. Knee high, so it reads as pots rather than
- // as planting: four terracotta pots with their rims, soil in each, a plant in each - one of them
- // dead to a stick - a watering can left at one end and a label board wired to the frame.
+ // as planting: four terracotta pots with their rims, soil in each, a head of leaves and a flower in
+ // each - one of them dead to a bare stick - a watering can left at one end and a label board wired
+ // to the frame.
  if(t==='planterRow'){
   const n=H(o,0x5e3)
   const WD=w||3.2, LN=l||.72, HT=h||.95
@@ -381,7 +416,11 @@ export function gardenModel(m,o){
    B(x,jy,ptop,.6,.6,.07,rimC)                                    //   and its rim
    B(x,jy,ptop+.03,.46,.46,.05,SOIL)                              // the soil in it
    if(k===dead){B(x,jy,ptop+.02,.07,.07,.24,wood);continue}        // the one that died back to a stick
-   B(x,jy,ptop+.02,.1,.1,.09,k%2?foliage:foliageLit)               // the stem
+   // NO STEM UNDER THE FOLIAGE. A 10 cm stem rising out of a 46 cm pan of soil with 46 cm of leaves
+   // over it is enclosed by the rim below, the soil beside it and the leaves above: three of the four
+   // were drawn and could never be seen from any angle (tools/buried.mjs), and there is no small move
+   // that shows one - a potted plant is seen as leaves in a pot. The dead one keeps its stick because
+   // a stick with nothing on it is the whole point of that pot, and it stands 16 cm clear of the soil.
    B(x+wob(n,21+k,.1),jy,ptop+.07,.46,.46,.13,k%2?foliageLit:foliage)  // the leaves
    B(x,jy,ptop+.17,.18,.18,.09,flower)                             //   and what it is flowering
   }

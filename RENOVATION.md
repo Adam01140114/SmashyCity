@@ -398,3 +398,47 @@ Three things to know if you touch a model after this:
   own meshes hung onto the body, and the transformation never sees them. Each had to be told
   separately. If you hang a mesh on a vehicle, decide there and then what it does when the vehicle is
   destroyed.
+
+## A detail cut onto a CIRCLE is swallowed at the corners of the box it sits on
+
+From clearing every buried box out of `city/models-farm.js`, `-garden.js`, `-sweets.js` and
+`-campfire.js` (55 of them across 15 models, 30 December). Two faults did most of it, and both will
+happen again to anybody scattering small parts over a big one.
+
+**One: a ring of detail laid out on a circle.** A cupcake's eighteen sprinkles and a gumdrop's eight
+sugar crystals were both placed at `(cos a, sin a) * r`, with `r` picked to sit on the thing below
+them. But the thing below them is a BOX. A circle of radius `r` inscribed in a box of half-width `r`
+touches its faces at the four compass points and is `r*(1-1/sqrt 2)` - a third of a metre on a 7 m
+cupcake - INSIDE it at the corners. So the detail at 0, 90, 180 and 270 degrees reads perfectly and
+the ones on the diagonals are sealed in, which is the worst way for a fault to look: the model
+photographs as if it works. Divide the direction by its own largest component and the part walks out
+to the face it is nearest, corner included:
+
+```js
+const ux=Math.cos(a),uy=Math.sin(a),mx=Math.max(Math.abs(ux),Math.abs(uy))
+B(ux/mx*r, uy/mx*r, ...)          // on the SQUARE, not on the circle
+```
+
+**Two: a part cut against the model's own centre line rather than against the part it sits on.** A
+hay stack's courses are each nudged off square by up to 6% of the width; its cut ends, its twine and
+a green stalk were cut at `w/2`, so a course nudged 12 cm swallowed a part standing 2.5 cm proud.
+The cow's nostrils and eyes were cut against the cow and were inside the muzzle; the cupcake's
+sprinkles were cut against the cupcake and were under the next course of frosting. Work out where
+the neighbouring part's face actually IS - including its hash nudge, its inset and its own variant -
+and hang the detail off that. Where a part spans several others, take the outermost face of all of
+them.
+
+**Three, which is not geometry: a part inside a box cannot be rescued by moving it a little.** A
+pallet's bearers under its deck and inside its straw litter, a planter's 2 cm inner rebate inside a
+solid board of the same timber, a wrecked car's steering wheel and seat back inside a solid cabin
+with a solid caved roof over it - a mesh has no subtraction, so there is no hole for any of them to
+be seen through, and the honest fix is to delete them and say so in the header. Six of the 55 went
+that way; the other 49 moved, because a sprinkle, a cut end, a collar or a brass bell is the model's
+character and is worth the box once it can be seen.
+
+And one that only showed up because the detector builds at sixteen positions: **a model with a turn,
+a mirrored part or a style has variants, and a fix proved on one of them is not a fix.** The cow's
+two ear linings are the same two lines of code, and whether each was visible came down to which way
+the hash turned her head - the far ear swung back inside the neck box, which stands taller than the
+head does. `tools/buried.mjs` found it because it builds at sixteen positions; building at one would
+have called it fixed.
