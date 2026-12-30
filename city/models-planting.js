@@ -2,8 +2,11 @@
 //
 // The models this file is responsible for:
 // shrub cactus hay bale cotton tulipbed vergeBloom gardenBed hedgewreck tumbleweed cow
+// fernClump bramble
 //
-// Of those, seven are DRAWN HERE: shrub, cactus, hay, cotton, tumbleweed, cow and vergeBloom. The
+// Of those, nine are DRAWN HERE: shrub, cactus, hay, cotton, tumbleweed, cow, vergeBloom and the two
+// added by the second renovation - fernClump and bramble, the forest-floor planting that city/earth.js
+// puts under the redwoods and the maples. The
 // other four are drawn where they were already written and are deliberately left there, because a
 // placer and its model in one file is the thing that keeps them in step:
 //   bale and hedgewreck  -> city/verge.js   (the roadside kit; it also snow-caps them)
@@ -116,8 +119,9 @@ export function plantingModel(m,o){
   // left it exactly as it was found. This is the other half: the same greens, the same bloom and
   // the same twig brown as the standing bush, laid out WIDE AND LOW instead of tall - a fifth of
   // the height, spread past where it stood, with the twigs lying ACROSS the pile rather than
-  // standing up through it. Fourteen boxes against the standing bush's seventeen, so a crushed
-  // divider is not a more expensive divider.
+  // standing up through it. Twenty boxes against the standing bush's twenty-eight, so a crushed
+  // divider is not a more expensive divider - tools/bushburst.mjs asserts that relationship, and it
+  // is the reason the second renovation gave this state six new parts and the standing bush eleven.
   //
   // A chunk mesh cannot animate - but it IS rebuilt when an item's state changes, and third.js
   // ver() has counted `gone` and `wreck` since long before this; that is how a smashed fence works.
@@ -137,9 +141,20 @@ export function plantingModel(m,o){
    B(w*.2,-l*.1+jy,flat*.34,.1,l*.86,.1,TWIG)
    B(-w*.24+lean,-l*.2,flat*.66,w*.5,.08,.08,TWIG)
    B(w*.1-jx,-l*.28+jy,flat*.3,w*.2,l*.18,flat*.4,'#b3923f')       // the dry patch, torn open
+   B(-w*.3-jx,-l*.3,0,w*.26,l*.24,flat*.3,'#b3923f')               // the straw of it, shredded out one corner
    for(let k=0;k<2;k++)                                            // a couple of blooms shaken loose
     B(((n>>>(16+k*2))%7-3)*w*.14,((n>>>(22+k))%5-2)*l*.14,flat*.8,.14,.14,.1,bloom)
    B(-w*.34,l*.3,flat*.4,.12,.12,.09,'#c8402f')                    // the berry, knocked off to one side
+   B(w*.36,-l*.26,flat*.3,.11,.11,.08,'#c8402f')                   //   and the one that rolled the other way
+   // THE SIX PARTS ADDED IN THE SECOND RENOVATION, and why a flattened bush is allowed any of them:
+   // a crushed divider is a thing you are LOOKING AT, head on, a metre away, for as long as it takes
+   // to reverse off it - which is closer than a standing bush is ever seen. The budget rule still
+   // holds the other way round, though: this state must never cost MORE than the standing one
+   // (tools/bushburst.mjs asserts it), which is why it gets six and the standing bush gets eleven.
+   B(jx*.2,-l*.1,0,w*.9,l*.2,.12,SOIL)                             // the rut a tyre gouged through it
+   B(-w*.08,-l*.36+jy,0,w*.44,l*.4,flat*.55,g[2])                  // a clump pushed out ahead of the wheel
+   B(w*.06,l*.38-jy,0,w*.42,l*.38,flat*.5,g[3])                    //   and one out the back of it
+   B(w*.2-jx,-l*.22,flat*.5,.1,.1,flat*1.3,TWIG)                   // the one stub left standing, snapped off short
    return true
   }
   B(0,0,-.1,w*.5,l*.5,.2,SOIL)                                     // the earth mound it grows out of
@@ -164,31 +179,93 @@ export function plantingModel(m,o){
   for(let k=0;k<3;k++)
    B(((n>>>(16+k*2))%7-3)*w*.11,((n>>>(22+k))%5-2)*l*.1,h*(.62+k*.17),.15,.15,.12,bloom)
   B(w*.3,l*.26,h*.5,.12,.12,.1,'#c8402f')                          // one berry on the side
+  // THE ELEVEN PARTS ADDED IN THE SECOND RENOVATION. "More detailed" here is eleven more NAMEABLE
+  // parts in the nine colours the bush already had - the palette is spent (the leaf burst is drawn
+  // out of seven of them, shrubPalette above, and nine of ten is the ceiling), so detail had to come
+  // from parts rather than from colour.
+  //
+  // WHY ELEVEN AND NOT THIRTY. Rule 2 of RENOVATION.md measured, not guessed: a 7x7 chunk window -
+  // what is streamed at once - holds a MEAN of 52 shrubs and a WORST of 156 (measured on seed 413
+  // over a 41x41 grid of windows). Eleven boxes is 12 triangles each, so the worst window gains
+  // about 21k triangles against the ~580k a scene draws (PERFORMANCE.md) - near 3.5%, which is
+  // visible to the instrument and invisible to the frame rate, and the chunk mesh is merged so the
+  // draw-call count does not move at all. Thirty would have been 9%, on the model that is drawn more
+  // often than anything else in this file, for parts nobody would see past the first metre.
+  //
+  // So every one of these reads at the 25 m a road divider is seen from, or sits where a garden bed
+  // is walked up to: the roots that flare out of the mound, the branch that leans out with a tuft on
+  // the end of it, the litter the bush has dropped, a second berry and a seed head going over.
+  // Nothing new reaches past w*.5 from the middle - the whole point of the first renovation was that
+  // the bush grows UP out of its box rather than out sideways, and tools/notmoney.mjs counts it.
+  B(-w*.26+jx,-l*.08,-.02,w*.26,.1,.16,TWIG)                       // a root flaring out of the mound
+  B(w*.24,l*.16,-.02,.09,l*.3,.14,TWIG)                            //   and another the other side
+  B(-w*.02+jx,-l*.22+jy,h*.5,w*.4,l*.34,h*.4,g[2])                 // the clump round the back
+  B(w*.3-jx,-l*.04,h*.2,w*.3,l*.3,h*.34,g[1])                      // the shoulder clump, low on the flank
+  B(-w*.22+lean,-l*.22,h*.3,w*.22,.07,.07,TWIG)                    // a branch leaning out of the side
+  B(-w*.3+lean,-l*.22,h*.26,w*.2,l*.2,h*.22,g[3])                  //   with a tuft of leaves on the end
+  B(w*.06-jx,-l*.1,h*.3,.1,.1,h*.62,g[3])                          // a green sucker shooting up through it
+  B(-w*.26+jx,-l*.3,-.04,w*.2,l*.16,.06,'#b3923f')                 // the leaves it has dropped
+  B(w*.26,l*.28+jy,-.04,w*.18,l*.14,.05,'#b3923f')                 //   trodden into the other side
+  B(-w*.28,-l*.3,h*.42,.11,.11,.09,'#c8402f')                      // a second berry, round the back
+  B(w*.12,-l*.3,h*.52,.13,.13,.14,bloom)                           // a flower head gone over to seed
   return true
  }
 
  // CACTUS. A saguaro: the trunk in two segments with its ribs showing, one arm always and a second
  // two times in three, spine clusters down the front, a flower on the crown and a young barrel
  // cactus at its foot. Placed 2 m to 5 m tall, so everything scales off h.
+ //
+ // RENOVATED: 17 boxes (20 with the second arm) -> 35 (41). A saguaro is the tallest thing for a
+ // hundred metres in a dune sea and the only vertical in frame, so unlike the shrub it is looked AT
+ // rather than driven past - and there are a few hundred of them, not twelve thousand, so the box
+ // budget is spent here rather than there. What the extra sixteen are, and why each one reads:
+ //   - THE RIBS GO ALL THE WAY ROUND. It had two down its sides and one on the front, so from behind
+ //     it was a plain green slab. There is a rib on the back now and two more up the upper segment,
+ //     which is where the silhouette actually breaks against the sky.
+ //   - THE NEST HOLE. A gila woodpecker's hole is THE thing that tells you a saguaro from a green
+ //     post, and it is one dark box on the front of the upper trunk, proud of the face so the
+ //     renderer actually shows it (the cow's spots taught this file that a flush box is no box).
+ //   - THE ARMS GET SPINES AND A BUD, so an arm is not a smooth pipe; the barrel cactus at its foot
+ //     gets ribs, a crown of spines and a bud of its own instead of being one rounded lump.
+ //   - THE GROUND IT STANDS IN: two pebbles and the dead ribs of a saguaro that fell years ago,
+ //     which is the one thing that says this is a place where these grow and die.
+ // Nine colours, one more than it had: the bark brown of the dead wood and the near-black of the
+ // nest hole are new, and everything else is the palette it already carried.
  if(t==='cactus'){
   const n=seedAt(o),bloom=['#f0547c','#f5c242','#f07a3c','#e86ad0'][(n>>>5)%4]
   const dk='#2f6b3f',md='#3d8a4c',lt='#57a85c',tip='#6fba63'
+  const bark='#8a6b45',hole='#24331e',spine='#e8e0b8'
+  const off=wob(n,2,.06)                                           // which way the trunk leans off true
   B(0,0,-.08,w*1.5,l*1.7,.16,'#a8906a')                            // the gravel it stands in
+  B(-w*.55,-l*.45,-.02,w*.3,l*.26,.12,bark)                        // a pebble half buried in it
+  B(w*.5,l*.52,-.02,w*.24,l*.22,.1,bark)                           //   and another the far side
+  B(w*.58,-l*.5,0,.09,l*.8,.09,bark)                               // the dead ribs of one that fell years ago
+  B(w*.44,-l*.72,0,w*.5,.08,.08,bark)                              //   lying across the first
+  B(0,0,0,w*.78,l*.9,h*.07,dk)                                     // the base swelling where it meets the ground
   B(0,0,0,w*.66,l*.8,h*.5,dk)                                      // the lower trunk
-  B(wob(n,2,.06),0,h*.48,w*.6,l*.72,h*.42,md)                      // the upper trunk, off true
-  B(wob(n,2,.06),0,h*.88,w*.5,l*.6,h*.1,tip)                       // the blunt top
+  B(off,0,h*.48,w*.6,l*.72,h*.42,md)                               // the upper trunk, off true
+  B(off,0,h*.88,w*.5,l*.6,h*.1,tip)                                // the blunt top
   for(const side of [-1,1])B(side*w*.3,0,h*.08,.07,l*.56,h*.76,lt)  // the ribs down its sides
   B(0,l*.36,h*.1,w*.44,.07,h*.6,lt)                                //   and the rib on the front
+  B(0,-l*.36,h*.1,w*.4,.07,h*.56,lt)                               //   and the one up its back
+  for(const side of [-1,1])B(off+side*w*.26,0,h*.54,.06,l*.5,h*.3,lt)  // two more up the top segment
+  B(-w*.2,-l*.36,h*.22,w*.14,l*.22,h*.18,bark)                     // a scar where a limb was torn off
+  B(off+w*.1,l*.34,h*.6,w*.2,.1,h*.1,hole)                         // the woodpecker hole on the front
   const arm=(side,z,len)=>{                                        // elbow out, then straight up
    B(side*w*.52,0,z,w*.8,l*.52,.34,md)
    B(side*w*.86,0,z,w*.36,l*.5,len,md)
    B(side*w*.86,0,z+len,w*.3,l*.42,.18,tip)
+   for(let k=0;k<2;k++)B(side*w*.86,l*.26,z+len*(.3+k*.42),.06,.06,.06,spine)   // spines up the arm
+   B(side*w*.86,0,z+len+.18,w*.17,l*.17,.12,bloom)                 //   and a bud on its tip
   }
   arm(n&1?1:-1,h*.4,h*.34)
   if((n>>>7)%3)arm(n&1?-1:1,h*.56,h*.22)
-  for(let k=0;k<5;k++)B(((n>>>(9+k))%3-1)*w*.26,l*.4,h*(.2+k*.14),.06,.06,.06,'#e8e0b8')  // spine clusters
-  B(wob(n,2,.06),0,h*.98,w*.26,l*.26,.16,bloom)                    // the flower on its crown
+  for(let k=0;k<6;k++)B(((n>>>(9+k))%3-1)*w*.26,l*.4,h*(.18+k*.13),.06,.06,.06,spine)  // spine clusters
+  B(off,0,h*.98,w*.26,l*.26,.16,bloom)                             // the flower on its crown
   B(-w*.8,l*.5,0,w*.4,l*.42,.3,md)                                 // a young barrel cactus at its foot
+  for(const side of [-1,1])B(-w*.8+side*w*.17,l*.5,.02,.06,l*.3,.26,lt)  //   with ribs of its own
+  B(-w*.8,l*.5,.3,w*.22,l*.24,.07,spine)                           //   a crown of spines on top of it
+  B(-w*.8,l*.5,.37,w*.13,l*.13,.1,bloom)                           //   and one bud coming out of that
   return true
  }
 
@@ -232,20 +309,51 @@ export function plantingModel(m,o){
 
  // TUMBLEWEED. Three tangles inside each other rather than one lump, twigs standing out of it, a
  // snapped stem across the top, seed heads, and a scrap of paper it has picked up on the way.
+ //
+ // RENOVATED: 13 boxes -> 32, seven colours -> nine. A tumbleweed is a metre across and it crosses
+ // the road in FRONT of you (city/happenings.js blows three of them over every desert chunk), so you
+ // meet it at bonnet height with nothing between you and it - which is the one distance where a box
+ // the size of a hand reads. What the nineteen new ones are:
+ //   - A FOURTH TANGLE, sun-bleached almost white, outside the other three. A ball of dead twigs is
+ //     not one shade of brown: the side that has been in the sun is the pale one, and that is the
+ //     thing that stops it reading as a brown blob.
+ //   - EIGHT TWIGS INSTEAD OF FOUR, and they now stand out of the TOP and the BOTTOM as well as the
+ //     four sides, which is what makes a tangle a tangle rather than a cube with whiskers.
+ //   - A LONG CANE ARCHING OVER IT in two steps, the single thing that says "this was a plant".
+ //   - WHAT IT HAS PICKED UP: chaff, two more seed heads, one dry blade of grass, a burr, and the
+ //     clod of root that snapped off when it let go - the reason it is rolling at all.
  if(t==='tumbleweed'){
-  const n=seedAt(o)
+  const n=seedAt(o),tw='#8a7a62',seed='#d8c26a',pale='#d8bd86'
   B(0,0,-.02,w*1.3,l*1.3,.06,'#c4ab82')                            // the dust it has scuffed up
-  B(wob(n,2,.08),wob(n,5,.08),.08,w*.98,l*.98,h*.7,'#b08a52')      // the outer tangle
+  B(w*.34,l*.3,-.02,w*.5,l*.44,.05,'#c4ab82')                      //   scuffed again where it last bounced
+  // THE OUTER TANGLE IS FOUR LUMPS, NOT ONE BOX. It was one box the full width of the item, and from
+  // any angle but straight down that is a CUBE with twigs stuck in it - the same fault the shrub was
+  // renovated for, in brown. Four overlapping lumps at four corners, each a different height off the
+  // hash, give the thing a ragged outline, which is the only thing that says "ball of dead twigs".
+  for(let k=0;k<4;k++)
+   B((k<2?1:-1)*w*.3+wob(n,2+k,.07)*w,(k%2?1:-1)*l*.3+wob(n,5+k,.07)*l,
+     .05+((n>>>(2+k))%3)*.07,w*.56,l*.56,h*(.4+((n>>>(6+k))%4)*.13),'#b08a52')
   B(.12+wob(n,8,.1),.1,.22,w*.74,l*.74,h*.6,'#c9a466')             // the next layer in
   B(-.14,-.1+wob(n,11,.1),.3,w*.5,l*.5,h*.52,'#9c7642')            // the knot at the middle
-  for(let k=0;k<4;k++){                                            // twigs standing out of the tangle
-   const side=k<2?1:-1,a=((n>>>(14+k))%3-1)*.2
-   B(k%2?side*w*.56:a,k%2?a:side*l*.56,h*(.25+(k%3)*.16),k%2?.3:.08,k%2?.08:.3,.07,'#8a7a62')
+  B(-w*.3+wob(n,24,.08),w*.06,h*.26,w*.4,l*.38,h*.4,pale)          // the side the sun has bleached white
+  B(w*.1,-l*.28,h*.56,w*.34,l*.3,h*.3,pale)                        //   and a wisp of it over the shoulder
+  for(let k=0;k<8;k++){                                            // twigs standing out of the tangle
+   const side=k%4<2?1:-1,a=((n>>>(14+k))%3-1)*.2
+   if(k<4)B(k%2?side*w*.56:a,k%2?a:side*l*.56,h*(.25+(k%3)*.16),k%2?.3:.08,k%2?.08:.3,.07,tw)
+   else if(k<6)B(side*w*.42,a,h*(k===4?.78:.06),.24,.07,.07,tw)    //   out of the top, and under it
+   else B(a,side*l*.44,h*(k===6?.68:.1),.07,.26,.07,tw)
   }
-  B(0,0,h*.72,w*.42,l*.4,.1,'#8a7a62')                             // a snapped stem across the top
+  B(0,0,h*.72,w*.42,l*.4,.1,tw)                                    // a snapped stem across the top
+  B(-w*.38,wob(n,27,.1),h*.3,.1,.1,h*.46,tw)                       // one long cane arching over it
+  B(-w*.2,wob(n,27,.1),h*.76,w*.4,.09,.09,tw)                      //   and the bend at the top of it
   B(w*.3,-l*.3,h*.2,.22,.2,.04,'#e8dfc8')                          // a scrap of paper caught in it
-  for(let k=0;k<3;k++)                                             // seed heads
-   B(((n>>>(18+k))%5-2)*.2,((n>>>(21+k))%5-2)*.2,h*.78,.1,.1,.12,'#d8c26a')
+  B(w*.14,l*.36,h*.12,w*.2,l*.14,h*.1,'#7d8a5e')                   // a dry blade of grass wound through it
+  B(-w*.16,-l*.34,-.01,w*.26,l*.22,.14,'#9c7642')                  // the clod of root that snapped off
+  B(w*.26,l*.2,h*.5,.1,.1,.1,pale)                                 // a burr it collected on the way
+  for(let k=0;k<5;k++)                                             // seed heads
+   B(((n>>>(18+k))%5-2)*.2,((n>>>(21+k))%5-2)*.2,h*(.72+(k%2)*.1),.1,.1,.12,seed)
+  for(let k=0;k<2;k++)                                             // chaff shaken down into the tangle
+   B(((n>>>(26+k))%5-2)*.18,((n>>>(28+k))%5-2)*.18,h*(.34+k*.2),.07,.07,.07,seed)
   return true
  }
 
@@ -317,6 +425,96 @@ export function plantingModel(m,o){
   }
   B(-sp*.68,sq*.6,.02,.05,.05,.3*tall,gr[1])                       // a stem gone to seed
   B(-sp*.68,sq*.6,.3*tall,.11,.11,.1,'#f5d44a')                    //   and its seed head
+  return true
+ }
+
+ // FERN CLUMP. New in this renovation, and new to the world: a knee-high fern on the floor of the
+ // redwood and maple woods (city/earth.js plants it as understory, one in five of the trees in
+ // Redwood Hollow, Amber Falls and Lupine Valley).
+ //
+ // WHY THIS AND NOT ANOTHER TREE. Ranking the zones by how many KINDS of thing they hold found those
+ // three woods with almost nothing but pine and vergeBloom - the note in city/earth.js about that is
+ // worth reading - and the fix there was to turn one tree in five into something off the forest
+ // FLOOR. A dead trunk, a log pile and a bush were the three things that already had models; a fern
+ // and a bramble are the two that were missing, and they are what is actually under a conifer.
+ //
+ // A fern is a FOUNTAIN, and the thing that makes one is that no two fronds leave the crown at the
+ // same height or reach the same distance. The hash picks both per frond, so no two clumps in a wood
+ // are the same plant - and because the hash is the position, the clump outside the cabin is the
+ // same clump every time you drive past it.
+ if(t==='fernClump'){
+  const n=seedAt(o)
+  const dk='#1f5230',md='#2f7a3c',lt='#4e9c45',fid='#9ec84f',dead='#9a6b3a'
+  const litter='#6b5a3c',moss='#6f9a3a',cap='#e8dcc0',gr=[dk,md,lt]
+  const jx=wob(n,6,.08)*w,jy=wob(n,10,.08)*l
+  B(0,0,-.1,w*.5,l*.5,.2,SOIL)                                     // the mound it grows out of
+  B(-w*.26+jx,l*.26,-.03,w*.24,l*.2,.06,litter)                    // the leaf litter it sits in
+  B(w*.26,-l*.28+jy,-.03,w*.22,l*.18,.06,litter)                   //   drifted up the other side
+  B(w*.14,l*.16,.05,w*.26,l*.24,.06,moss)                          // moss over one shoulder of the mound
+  B(jx*.3,jy*.3,.04,w*.3,l*.28,h*.24,dead)                         // the fibrous crown last year's fronds left
+  B(jx*.2,jy*.2,h*.18,w*.22,l*.22,h*.46,md)                        // the heart of this year's growth
+  B(jx*.2,jy*.2,h*.6,w*.14,l*.14,h*.3,lt)                          // one frond still standing straight up
+  B(jx*.2,jy*.2,h*.9,.17,.17,h*.1,fid)                             //   with its tip not yet unrolled
+  for(let k=0;k<6;k++){                                            // the fronds: a stalk and a blade each
+   const ax=k%2===0,side=k%4<2?1:-1
+   const rise=h*(.28+((n>>>(8+k))%4)*.1)                           // no two leave the crown at one height
+   const reach=(ax?w:l)*(.26+((n>>>(16+k))%3)*.05)                 //   or reach the same distance
+   const c=gr[(k+(n>>>3))%3]
+   const sx=ax?side*reach*.5:wob(n,20+k,.1)*w,sy=ax?wob(n,20+k,.1)*l:side*reach*.5
+   B(sx,sy,rise,ax?reach:.07,ax?.07:reach,.07,dead)                // the stalk
+   B(ax?side*reach:sx,ax?sy:side*reach,rise-.04,ax?w*.2:w*.3,ax?l*.3:l*.2,.1,c)  // the blade on the end
+  }
+  for(let k=0;k<2;k++){                                            // fiddleheads: new growth, still curled
+   const fx=(k?1:-1)*w*.28,fy=(k?-1:1)*l*.24,ft=h*(.4+k*.12)
+   B(fx,fy,.06,.08,.08,ft,fid)                                     // the stalk
+   B(fx,fy,.06+ft,.17,.17,.14,fid)                                 //   and the crook on top of it
+  }
+  B(-w*.26,-l*.26,.02,w*.24,l*.16,.06,dead)                        // last year's frond, flat on the ground
+  for(const side of [-1,1])B(side*w*.2,-l*.28,h*.08,w*.16,l*.14,.06,dead)  // the stubs it broke off at
+  B(w*.3,l*.3,.04,.07,.07,.12,cap)                                 // a mushroom at the foot of it
+  B(w*.3,l*.3,.16,.2,.2,.07,cap)                                   //   and its cap
+  return true
+ }
+
+ // BRAMBLE. New in this renovation: the other thing that is actually under a conifer, and the one
+ // that fruits. Three canes arching up out of one root and back down to the ground - that arch is
+ // the whole silhouette of a bramble and nothing else in this file has it - with the leaf clusters
+ // hanging off the top of each, blackberries under them in two states of ripeness, pale new shoots
+ // coming up through the middle and the dead cane of last year still standing.
+ //
+ // The middle cane is always the tall one and the two beside it are picked by the hash, so a thicket
+ // is not three identical hoops; which way each arches over is hashed too.
+ if(t==='bramble'){
+  const n=seedAt(o)
+  const cane='#7a5a3f',dk='#2c5c2e',md='#447a35',lt='#6c9a3c',gr=[dk,md,lt]
+  const ripe='#241630',unripe='#b43a4e',shoot='#a8c46a',hay='#a88a52'
+  B(0,0,-.1,w*.46,l*.46,.2,SOIL)                                   // the root it all comes out of
+  B(-w*.26,l*.24,-.02,w*.26,l*.2,.08,hay)                          // the dead grass it has smothered
+  B(w*.26,-l*.24,-.02,w*.24,l*.18,.07,hay)                         //   and more of it the other side
+  // THE TANGLE AT THE HEART OF IT, and it is not decoration: a bramble is impenetrable in the middle
+  // and that is the whole character of one. It is also what every berry and every low leaf is
+  // attached TO - hang a 13 cm berry off nothing and tools/connected.mjs finds the model in four
+  // pieces, which is exactly what it found here before this box went in.
+  B(0,0,.05,w*.3,l*.3,h*.6,dk)                                     // the dense tangle nothing gets through
+  for(let k=0;k<3;k++){
+   const sx=(k-1)*w*.2+wob(n,4+k*3,.05)*w,sy=(k-1)*l*.16
+   const top=h*(k===1?.84:.5+((n>>>(9+k))%4)*.1)                   // the middle one is always the tall one
+   const dir=(n>>>(13+k))&1?1:-1                                   //   and each arches whichever way
+   B(sx,sy,.05,.11,.11,top,cane)                                   // the cane, straight up out of the root
+   B(sx+dir*w*.17,sy,top,w*.34,.1,.1,cane)                         //   bending over at the top
+   B(sx+dir*w*.34,sy,top*.5,.1,.1,top*.5,cane)                     //   and coming back down to the ground
+   B(sx+dir*w*.2,sy,top-h*.1,w*.3,l*.26,h*.16,gr[k%3])             // the leaves hanging off the bend
+   B(sx+dir*w*.34,sy,top*.42,w*.2,l*.2,h*.14,gr[(k+1)%3])          //   and lower down the falling cane
+   B(sx+dir*w*.26,sy+l*.1,top-h*.16,.13,.13,.12,k===1?unripe:ripe) // a berry under the leaves
+  }
+  B(0,-l*.16,h*.5,w*.3,l*.28,h*.2,lt)                              // the leaves over the crown of the middle cane
+  B(-w*.18,l*.2,h*.26,w*.28,l*.26,h*.16,dk)                        // the skirt of leaves low on one side
+  B(w*.2,-l*.2,h*.18,w*.26,l*.24,h*.14,md)                         //   and on the other
+  B(w*.06,l*.22,h*.4,.13,.13,.12,ripe)                             // a ripe blackberry in the middle of it
+  B(-w*.1,-l*.2,h*.3,.12,.12,.11,ripe)                             //   and one nearly hidden under a leaf
+  B(-w*.22,-l*.06,h*.22,.12,.12,.11,unripe)                        // one still red, a week off
+  for(const side of [-1,1])B(side*w*.16,l*.04,h*.1,.08,.08,h*.34,shoot)  // this year's shoots, still pale
+  B(w*.26,l*.14,.05,.1,.1,h*.4,hay)                                // last year's cane, dead and still standing
   return true
  }
 
