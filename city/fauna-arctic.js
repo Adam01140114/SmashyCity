@@ -1189,7 +1189,20 @@ export function arcticFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   {
    const put=at('sled',bx,by)
    const down=put!==plain
-   const h=G(g.seed,bx,by)
+   // THE SLED IS A RIGID 1.5 M OBJECT AND THE GROUND UNDER IT IS NOT FLAT.
+   //
+   // This took the ground at the sled's anchor point and laid a 1.4 m runner on it. A box cannot be
+   // pitched - s.box's eighth argument turns it about the vertical axis only - so on a slope the
+   // runner cannot follow the hill, and measured on the Snowcap Divide the downhill end of it stood
+   // 0.52 m clear of the snow: a sled visibly flying. Found by the terrain probe, not by eye, and
+   // not findable by any check that drives the painters over a flat plane.
+   //
+   // The whole rig therefore sits on the LOWEST ground under its own footprint, bed, runners,
+   // handlebar, load and musher together, because they are one object and have to move as one. It
+   // beds into the snow at the high end instead of flying at the low one, and a sled sunk a hand's
+   // breadth into snow is what a sled looks like. Same trade as the shadows at shade() above:
+   // sinking is invisible, hanging is the fault.
+   const h=floorOf(G,g.seed,bx,by,1.5,1.5)
    const rock=down?0:Math.sin(t*5.1)*.03                     // the sled rocks over the snow
    put(bx,by,h+.26+rock,.62,1.5,.1,SLED,bear+Math.PI/2)      // the bed
    put(bx,by,h+.1,.52,1.4,.07,SLEDRAIL,bear+Math.PI/2)       // the runners under it
