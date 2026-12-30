@@ -39,8 +39,21 @@ globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometr
 // model being wrong, so these are exempt from the height half and still held to the connectivity
 // half, which is the half that matters for them.
 const CAPS=new Set(['roofdoor','troof'])
+// 'lavacrust' AND 'glassflow' CAME OFF THIS LIST and the reason is worth keeping, because the
+// exemption hid a real fault for as long as it stood. They were put here when a crust plate was a
+// slab plus two loose glow strips and a glass flow was a slab plus three facets - genuinely several
+// pieces. Both are renovated models now (city/models-volcanic.js, 24 and 30 boxes) and both are one
+// solid thing, so the exemption had stopped describing them. It was ALSO the only thing standing
+// between this check and the plate's own box, which was drawn with its base at h/2 and so hovered up
+// to 31 cm above the stone on every plate on both banks of the lava river - invisible from a car,
+// invisible to the box count, the colour count, the height and the photograph, and exempted here.
+//
+// NOTE FOR WHOEVER WIDENS THE SWEEP: taking them off does not by itself guard them. The sweep below
+// is +-20 chunks of seed 413 and never reaches a volcanic region, so all five volcanic models are
+// skipped for want of a placed example rather than by exemption. The fault above was found by
+// running this file's own union-find against items pulled from a real volcano region by hand.
 const SCATTERED=new Set(['vergeBloom','shrub','palm','suspension','hay','tulipbed','gardenBed',
- 'scraps','cotton','basin','lavacrust','glassflow','island','helipad','tumbleweed','cone','deck',
+ 'scraps','cotton','basin','island','helipad','tumbleweed','cone','deck',
  'sandbag','logstack','woodpile','grave','mesh','crail','target','vista','marker'])
 
 const dir=new URL('../city/',import.meta.url)

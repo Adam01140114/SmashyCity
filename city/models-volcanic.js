@@ -262,7 +262,15 @@ export function volcanicModel(m,o){
   const sgn=k=>((r>>>k)&1)?1:-1
   // the plate itself, a touch smaller than its footprint so neighbouring slabs do not weld into a kerb
   const pw=w-.24,pl=l-.24
-  B(0,0,h/2,pw,pl,h,(r>>>3)%3?CRUST:CHAR)
+  // IT SITS ON THE GROUND. This box was drawn with its BASE at h/2 - carried over from the five-box
+  // version - so every plate on both banks hovered 11 to 31 cm over the stone with nothing under it,
+  // and `h` is the height the plate stands PROUD of that stone, which is base 0 and height h. It was
+  // invisible from a car and invisible to every check: lavacrust is on tools/connected.mjs's
+  // SCATTERED list, written when the model was a slab and two loose glows, so the one check that
+  // measures whether a model is in one piece was never asked about it. Found by running that check's
+  // union-find on these five by hand, because its own sweep is +-20 chunks and never reaches a
+  // volcanic region at all. Everything else here is placed off the plate's top, which is now h.
+  B(0,0,0,pw,pl,h,(r>>>3)%3?CRUST:CHAR)
   // THE UPHEAVED SLAB. Crust does not lie flat - the flow underneath shoves a plate up at one edge
   // and it stays there. Drawn as a stepped wedge, two blocks, with the dark of the gap beneath it,
   // because a gap you can see into is what tells you the thing is a broken crust and not a paving slab.
@@ -512,6 +520,10 @@ export function volcanicModel(m,o){
    for(let q=0;q<3;q++)
     B(nx+(q-1)*pw*.05,ny+((q&1)?pl*.04:-pl*.03),t2,pw*.05,pl*.045,
      .1+bit(k*3+q+2)/7*.14,q===1?BLEACH:SULPH_HOT)
+   // and one spine taller than the rest, measured to the item's OWN declared height rather than to a
+   // constant: the clusters are varied by hash and on an unlucky seep the tallest came to 89% of h,
+   // which leaves the thing shorter than the box the game thinks it is.
+   if(!k)B(nx,ny,t2,pw*.055,pl*.05,Math.max(.14,h-t2),SULPH_HOT)
   }
   // three mineral bands across the terrace, no two the same width - the crust does not deposit evenly
   for(let k=0;k<3;k++){
