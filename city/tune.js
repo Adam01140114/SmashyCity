@@ -33,6 +33,34 @@ export const TUNE_LABEL={
  traffic:['Traffic density','how many cars the streets carry'],
  props:['Parked cars','how thickly the kerbs are lined with parked cars'],
 }
+// SWITCHES, as against the dials above. A dial is "how much of this"; a switch is "is this here at
+// all", and some of the world is the second kind - a thing is either built or it is not.
+//
+// Robert, on the highway overpasses: "i change my mind i dont want them. or ya know what leave the
+// code since we have it but make it a checkbox in the dveloper menu that i can check/uncheck." That
+// is the right instinct and it is why these exist: a feature nobody wants today is not the same as a
+// feature nobody will ever want, and deleting it is a decision you cannot take back in a menu.
+export const SWITCH={
+ overpass:true,     // the elevated highway that runs across the world (city/skyway.js)
+}
+const SWITCH_DEFAULTS={...SWITCH}
+export const SWITCH_LABEL={
+ overpass:['Highway overpasses','the elevated road that crosses the world, its ramps and its benches'],
+}
+export function setSwitch(k,on){
+ if(!(k in SWITCH))return SWITCH[k]
+ SWITCH[k]=!!on
+ for(const f of listeners)f(k,SWITCH[k])
+ return SWITCH[k]
+}
+export const switchOf=k=>SWITCH[k]
+export const switchesTuned=()=>Object.keys(SWITCH_DEFAULTS).some(k=>SWITCH[k]!==SWITCH_DEFAULTS[k])
+export const switchState=()=>({...SWITCH})
+export function setSwitches(obj){
+ for(const k in SWITCH_DEFAULTS)setSwitch(k,SWITCH_DEFAULTS[k])
+ if(!obj||typeof obj!=='object')return
+ for(const k in obj)if(k in SWITCH&&typeof obj[k]==='boolean')setSwitch(k,obj[k])
+}
 let listeners=[]
 export const onTune=f=>{listeners.push(f)}
 export function setTune(k,v){
@@ -42,11 +70,11 @@ export function setTune(k,v){
  for(const f of listeners)f(k,TUNE[k])
  return TUNE[k]
 }
-export const resetTune=()=>{for(const k in DEFAULTS)setTune(k,DEFAULTS[k])}
+export const resetTune=()=>{for(const k in DEFAULTS)setTune(k,DEFAULTS[k]);setSwitches(null)}
 export const tuneDefaults=()=>({...DEFAULTS})
 // true when nothing has been touched - so a check, a seed share or a bug report can say whether the
 // world being looked at is the shipped one
 // (named worldTuned, not `tuned`: city/radio.js already exports a `tuned`, and two modules exporting
 //  one name is a page that dies on load with "Identifier has already been declared" and no stack
 //  worth reading - tools/exports.mjs exists for exactly that and caught this one.)
-export const worldTuned=()=>Object.keys(DEFAULTS).some(k=>TUNE[k]!==DEFAULTS[k])
+export const worldTuned=()=>Object.keys(DEFAULTS).some(k=>TUNE[k]!==DEFAULTS[k])||switchesTuned()

@@ -415,15 +415,27 @@
   },
   {
    "id": 39,
-   "status": "open",
+   "status": "done",
    "request": "Police dots on the minimap should never disappear - when the police are further away than the radar reaches, the dot should ride the edge of the circle. Then drop the \"26 m\" distance readout entirely.",
-   "notes": "Rim-clamping done and checked (tools/copdot.mjs): police past the radar reach ride the edge on their bearing. The \"26 m\" turned out to be the ELEVATION badge, not a police distance - waiting on Robert before removing it."
+   "notes": "Done: police past the radar reach ride the rim on their bearing. tools/copdot.mjs."
   },
   {
    "id": 40,
    "status": "open",
    "request": "The car garage should be reachable from the pause menu, so you can change car without leaving the run.",
    "notes": "There is a Vehicle dropdown there now, but it only lists cars you own and the swap needs a fresh run."
+  },
+  {
+   "id": 41,
+   "status": "done",
+   "request": "Remove the elevation badge (the \"26 m\" chip on the minimap) - he wants it gone regardless of what it shows.",
+   "notes": "Done: the elevation badge is off the minimap. reliefChip is still in city/relief.js if it is ever wanted."
+  },
+  {
+   "id": 42,
+   "status": "done",
+   "request": "Highway overpasses: keep the code but put a checkbox in the developer menu to turn them on and off.",
+   "notes": "Done: a Highway overpasses checkbox in the developer menu. Off means NOT BUILT - 20 elevated chunks become 0, the ground keeps no bench, and the streets, traffic and nav graph all agree it was never there. tools/switches.mjs."
   }
  ],
  "known_red_checks": [

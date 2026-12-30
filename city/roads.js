@@ -9,6 +9,7 @@
 // up at the deck's level, so things under the deck pass beneath them. o.g is the ground under the item's middle
 // (models draw heights above it; third.js stands it there - the same ground() - so the absolute heights come out).
 import {bearing,boulevard,closed} from './network.js'
+import {switchOf} from './tune.js'
 import {preserve} from './outdoors.js'
 import {skyway} from './skyway.js'
 import {bypass,mix,skyBlock} from './region.js'
@@ -23,7 +24,18 @@ const WET=new Set(['Bluewater Bay','Grand canal','Canal town','River','Frozen ri
 const runs=new Map
 // (not over a lake or an airport either: its corridor's cleared, and they lost their docks, their terminal and tower)
 function city(seed,i,j){if(biomeAt(seed,i,j)!=='city'||coastChunk(i,j)||soundChunk(i,j))return false;const z=zone(seed,i,j);return z!=='Open ocean'&&z!=='Lake'&&z!=='Airport'}
+// THE ELEVATED HIGHWAY, AT ITS SOURCE. Robert: "get rid of the hgihway overpasses i change my mind i
+// dont want them. or ya know what leave the code since we have it but make it a checkbox in the
+// dveloper menu that i can check/uncheck."
+//
+// Gated HERE rather than where the decks are placed, because a dozen things ask these two functions
+// where the highway is - the streets that leave room for it, the traffic that drives it, the nav
+// graph, the earthworks under its ramps. Switching it off at the answer means every one of them
+// agrees it was never built; switching it off at the deck leaves a city with a hole where a highway
+// used to be. (Water crossings are not this: bridgeRow still builds them, or roads would simply stop
+// at the river.)
 export function expressway(seed,i,j){
+ if(!switchOf('overpass'))return null
  if(mod(i,18)!==4)return null
  const ok=k=>city(seed,i,k)&&city(seed,i,k-2)&&city(seed,i,k+2)
  if(!ok(j))return null
@@ -41,6 +53,7 @@ const inter=(r,j)=>mod(j,6)===3&&j>=r.j0+2&&j<=r.j1-2&&![-2,-1,0,1,2].some(d=>mo
 // one - the decks stack, the lower one passing under
 const rowRuns=new Map
 export function expresswayEW(seed,i,j){
+ if(!switchOf('overpass'))return null
  if(mod(j,18)!==13)return null
  const ok=k=>city(seed,k,j)&&city(seed,k-2,j)&&city(seed,k+2,j)
  if(!ok(i))return null

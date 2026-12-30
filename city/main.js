@@ -1,5 +1,5 @@
 import {leagues,meetLegend,nearLegend,challenge} from './legends.js'
-import {TUNE,TUNE_LABEL,TUNE_RANGE,setTune,resetTune} from './tune.js'
+import {TUNE,TUNE_LABEL,TUNE_RANGE,setTune,resetTune,SWITCH,SWITCH_LABEL,setSwitch,setSwitches,switchState} from './tune.js'
 import {startChop,canSell,match,quote} from './chop.js'
 import {CONTACTS as PHONEBOOK,DISCOUNT,quote as callQuote,dial,phone as handset,ringLabel,answer,decline} from './phone.js'
 import {cry} from './reactions.js'
@@ -70,6 +70,7 @@ try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){loca
 // panel shows all four with their numbers, so a world left tuned says so plainly. Written before the
 // first chunk is built, which is the only time it is free: everything after would want a rebuild.
 try{const t=prefs.tune;if(t&&typeof t==='object')for(const k in t)setTune(k,t[k])}catch{}
+try{setSwitches(prefs.switches)}catch{}
 // ...and the per-car stats he dragged (city/tuning.js). Before anything reads a car - the shop's
 // pictures, the first chunk of traffic, the police - so there is never a frame where the game is
 // driving one car and describing another.
@@ -91,7 +92,7 @@ prefs.players=Math.min(4,Math.max(1,Math.round(+prefs.players||1)))
 // each player's own zoom on the driving camera (the right stick in a vehicle, the mouse wheel; R3 puts it back)
 const ZOOM=[.45,1.8];if(!Array.isArray(prefs.zoom))prefs.zoom=[1,1];prefs.zoom=[0,1].map(k=>Math.min(ZOOM[1],Math.max(ZOOM[0],+prefs.zoom[k]||1)))
 if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)&&prefs.owned.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
-const save=()=>{prefs.tune={...TUNE};const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{};cloud.write(progress())}
+const save=()=>{prefs.tune={...TUNE};prefs.switches=switchState();const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{};cloud.write(progress())}
 // your progress, as the cloud keeps it (city/cloud.js): the bank, the cars, your bests and totals
 const progress=()=>({bank:prefs.bank,owned:prefs.owned,model:prefs.model,best:prefs.best,stats:prefs.stats,stamp:prefs.updated||0})
 // the cloud's copy against this device's: the newer one's bank, car and totals; every car either owns; the best bests
@@ -1071,6 +1072,22 @@ function setup(){
     sl.oninput=()=>{val.textContent=setTune(k,sl.value).toFixed(2)}
     sl.onchange=()=>{rebuild();save();notice(name+' · '+TUNE[k].toFixed(2))}
     row.append(lab,sl,val);rows.append(row)
+   }
+   drawSwitches()
+  }
+  // ...and the switches, under the dials. A dial is "how much of this", a switch is "is this here at
+  // all", and the overpasses are the second kind: Robert changed his mind about having them and
+  // would rather be able to change it back than have the code deleted.
+  const drawSwitches=()=>{
+   for(const k of Object.keys(SWITCH)){
+    const [name,why]=SWITCH_LABEL[k]
+    const row=document.createElement('div');row.className='setting'
+    const lab=document.createElement('label');lab.setAttribute('for','sw_'+k)
+    lab.textContent=name;lab.title=why
+    const box=document.createElement('input')
+    Object.assign(box,{type:'checkbox',id:'sw_'+k,checked:SWITCH[k]})
+    box.onchange=()=>{setSwitch(k,box.checked);rebuild();save();notice(name+(box.checked?' · on':' · off'))}
+    row.append(lab,box);rows.append(row)
    }
   }
   draw()

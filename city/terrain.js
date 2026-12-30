@@ -906,7 +906,10 @@ const grids=new Map
 // THE DEVELOPER'S KNOBS (city/tune.js). Terrain is cached per chunk, so a knob that changes the
 // ground has to throw those away or the world is half old and half new - and the halves meet at a
 // chunk edge, which is a cliff. Registered once, here, where the cache lives.
-onTune((k)=>{if(k==='relief'||k==='roadFlat')grids.clear()})
+// ...and for the switches too: turning the overpass off changes the GROUND, because the bench it
+// stands on is part of the land (city/skyway.js). A cached chunk grid from before the switch is a
+// chunk of a different world, and two of those meet at a seam.
+onTune((k)=>{if(k==='relief'||k==='roadFlat'||k==='overpass')grids.clear()})
 
 export function grid(seed,ci,cj){
  const k=seed+':'+ci+','+cj;let g=grids.get(k)

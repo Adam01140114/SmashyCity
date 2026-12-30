@@ -12,7 +12,7 @@ import {smooth,clamp} from './physics.js'
 import {ground} from './ground.js'
 import {sprites,cell,CELL,FRAME} from './crew.js'
 import {drawRoute} from './nav.js'
-import {paintRelief,reliefChip} from './relief.js'
+import {paintRelief} from './relief.js'
 // the camera's points of view (C, right-click or the camera button): how high it looks down from (k: models.js),
 // how close; on foot it comes in a little closer
 // (Behind: the 3D view's camera behind the car, low, looking up the road - third.js chase; the 2D view and the
@@ -508,8 +508,9 @@ export class City{
   c.setTransform(s,0,0,-s,sz/2,sz/2)
   c.beginPath();c.moveTo(0,8.8);c.lineTo(-5.95,-6.7);c.lineTo(0,-3.6);c.lineTo(5.95,-6.7);c.closePath()
   c.strokeStyle='#302e41';c.lineWidth=2.94;c.stroke();c.fillStyle='#ffdc44';c.fill()
-  // how high you are, in the height ramp's own colour, and a chevron when the road under you is
-  // climbing or dropping - the one number the shading cannot give you at a glance
-  c.resetTransform();reliefChip(c,g.seed,p,sz)
+  // (the elevation badge that used to sit here is gone - Robert: "i want it gone regardless". The
+  //  minimap is looked at for a fraction of a second and he would rather have the fraction back.
+  //  city/relief.js still exports reliefChip if it is ever wanted again.)
+  c.resetTransform()
  }
 }

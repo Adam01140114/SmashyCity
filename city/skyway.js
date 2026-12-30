@@ -1,6 +1,7 @@
 import {skyX,region} from './region.js'
 import {ground} from './terrain.js'
 import {ATGRADE,benchWeight} from './layers.js'
+import {switchOf} from './tune.js'
 
 const DECK=7.5   // the deck's half width: it is 15 m across and LEVEL across, the land under it is not
 const TOE=5      // and how far outside it the bench at the ramp feet batters back to the natural land
@@ -41,6 +42,10 @@ const liftAt=(seed,y)=>{
 // road crown, roll and detail the point already carries is kept and only the cross SLOPE is taken out -
 // at x on the centre line the term is identically zero, so the bench puts no step down the deck's middle.
 export function skyGround(seed,x,y,h,base){
+ // SWITCHED OFF MEANS NOT BUILT, not hidden. The bench this lays is the ground the deck stands on,
+ // so with the overpass off the land is simply the land - no benched corridor across the world with
+ // nothing on it, which is what you get if you only stop drawing the deck.
+ if(!switchOf('overpass'))return h
  if(y<Y0-APRON||y>Y1+APRON)return h
  // WHAT THIS COSTS, because it runs once per vertex of every chunk grid in a 384 m band right across
  // the world and the corridor is 25 m of it: about 4% on a chunk grid in that band (five alternating
@@ -73,6 +78,7 @@ export function skyHeight(seed,y){
  return g+lift+rise*sstep(lift/ATGRADE)
 }
 export function skyway(seed,b){
+ if(!switchOf('overpass'))return
  const X=y=>skyX(seed,y),H=y=>skyHeight(seed,y)
  const start=Math.max(Y0,b.y),end=Math.min(Y1,b.y+48)
  b.items=b.items.filter(o=>Math.abs(o.x-X(o.y))>o.w/2+10&&o.type!=='ramp')
