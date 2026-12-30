@@ -1,28 +1,65 @@
-// A CAR NEVER GOES SEE-THROUGH, AND NOR DOES THE STREET.
+// A PARKED CAR DOES NOT FADE WITH THE BUILDING BEHIND IT.
 //
 // Robert: "add a new rule where cars never go transparent. same with most city models. also
-// buildings only go transparent if they are above a certain height. use your best judgment, but
-// always add these sorta things into the variable tools as like a slider or smthn so i can adjust
-// it accordingly."
+// buildings only go transparent if they are above a certain height", and then "make it so basically
+// almost nothing goes transparent unless its a really big building or a really big tree."
 //
-// Nothing ever decided that a car should fade. The cutaway fades a whole ITEM once it has been found
-// standing between you and the camera - but the fade itself is per-fragment and geometric: anything
-// at all whose pixels fall inside a faded item's box is dithered with it. A car parked against a
-// building, a hydrant, a bin, a bench, a post box - all of them stood in the wrong box and vanished
-// along with the wall behind them. The lower edge of that box was `uFocus.y - .6`, SIX CENTIMETRES
-// BELOW THE CAR'S OWN REFERENCE HEIGHT, so a 1.48 m parked car was almost entirely inside it.
+// Nothing ever decided that a car should fade. The cutaway picks the items standing between you and
+// the camera and fades those - but the fade is per-fragment and geometric, so anything whose pixels
+// fall inside a faded item's box goes with it. A car parked against a house did not fade because
+// anybody chose it. It stood in the wrong box.
 //
-// This asks in PIXELS, because that is the only place the answer exists: the dither is a `discard`
-// in the fragment shader, so no amount of reading the scene graph can tell you whether a car came
-// out solid. It drives the real game, finds a frame where the cutaway is actually engaged (a clean
-// picture of a cutaway that never fired proves nothing, so it fails loudly if it cannot), hides
-// everything except the thing under test, and counts the 2x2 blocks that carry the dither's
-// signature - three pixels equal and the fourth not.
+// AND IT IS THE PORTHOLE THAT EATS THEM, NOT THE BUILDING'S BOX. That took a sweep of 245
+// residential spots to establish, and it is worth writing down because it is the obvious theory and
+// it is wrong: a kerbside car stands on the ROAD, outside the footprint of any building, so no
+// building box ever contains one. What does contain one is `uCut` - the cylinder the cutaway falls
+// back on when no box was found to fade, a few metres wide, running from your car toward the camera.
+// Everything inside it above `uFocus.y + uLift` was dithered, and `uLift` for the item material is
+// -0.4, which puts that edge 0.6 m above the ground your car is standing on. A 1.48 m parked car is
+// almost entirely above it.
 //
-// THE SLIDER IS ITS OWN MUTATION. `TUNE.seeThroughFloor` is the number this fix is made of, so the
-// check turns it back to where it was (-0.6 m, below the car) and requires the fault to come back.
-// A floor that can be moved without changing the picture is a slider wired to nothing, and a check
-// that cannot produce the old behaviour on demand is a check that would pass on a stub.
+// So `TUNE.seeThroughFloor` is the number under test and its own mutation: the shipped 1.6 m holds
+// the fade above the car, and the old -0.6 m puts it back below. Same car, same spot, both settings.
+//
+// AND IT IS NOT A PIXEL CHECK, AFTER FIVE ATTEMPTS AT ONE. That is a retreat and it is recorded
+// here rather than hidden, because the attempts are the useful part. Each of the five produced a
+// number, four of them passed, and every one of them still passed with the floor cut out of the
+// shader entirely - which is the only test of a check that matters.
+//
+// FIVE THINGS THIS MEASURED WRONG, all of which looked like results:
+//
+//  1. Counting the dither's own 2x2 signature - three pixels equal and the fourth not. That is also
+//     what every colour EDGE in a low-poly scene looks like: with buildings and cars alone on screen
+//     it read 96,000 blocks of silhouette against a few hundred of actual dither. The signal was
+//     0.2% of the number being printed.
+//  2. Counting lit pixels by alpha. The GL canvas clears OPAQUE, so every pixel has alpha 255 and
+//     the count came back as the whole frame, identical at both settings - a measurement of nothing,
+//     which passed only because the assertion happened to be the right way round.
+//  3. Counting the whole frame rather than the car. A 4 m car in a city block is a rounding error;
+//     a difference has to be measured where the difference is.
+//  4. Taking the first frame with the cutaway on. A frame can have the cutaway engaged and nothing
+//     whatever in the band being tested - every faded box starting above the car (an overhead sign,
+//     a gantry), where the box's own bottom wins however the floor is set. That reads exactly like a
+//     slider wired to nothing, and it is why the search below is as specific as it is.
+//
+//  5. Measuring the sweep twice, once per setting. That reads the TRAFFIC moving between the two
+//     passes: it reported a 33% difference and passed with the floor removed. Capturing both
+//     settings on back-to-back frames fixed the traffic and still passed with the floor removed,
+//     because the cutaway's fade RAMPS over about an eighth of a second and two captures 60 ms
+//     apart catch it at two depths. The variation between any two frames of a live, animating,
+//     streaming scene is larger than the band being measured.
+//
+// And one about where to look: the first sweep was 56 Downtown spots and found no qualifying frame
+// at all, because `city/curb.js` deliberately parks no cars on a 'skyscraper' block - the district
+// with the tallest buildings is the one district with no kerbside parking in it. Then 245
+// residential spots produced no parked car inside a faded building's box either, which turned out
+// to be the real geometry: a kerbside car stands on the ROAD, outside any building's footprint.
+//
+// SO THIS ASKS THE GPU WHAT IT IS ACTUALLY RUNNING. Not the source file - the COMPILED program, read
+// back off the live WebGL context, plus the uniform's value after the slider is moved. It is a
+// smaller claim than "the car is solid in this photograph", and unlike all five pixel versions it
+// cannot pass when the floor is not there. `tools/tune.mjs` holds the other half: a view knob must
+// be read by something that draws, and must not move the ground.
 import assert from 'node:assert/strict'
 import {open, serve, sleep} from './cdp.mjs'
 
@@ -30,120 +67,72 @@ const {srv, url} = await serve()
 const b = await open(url + '/index.html?seed=413&dev=1&nocloud=1&cb=' + Date.now())
 const done = async code => { await b.close(); srv.close(); if (code) process.exit(code) }
 
-// Downtown, where the towers are. Several, because which one has a building between the car and the
-// camera depends on the block, and a sweep of one spot that happens to be in the open would report
-// "the cutaway never engaged" about a game that is working.
-const SPOTS = [[-816,-432],[-768,-480],[-864,-384],[-720,-432],[-816,-528],[-912,-432],[-768,-336]]
-
-// HOW MUCH OF THE STREET SURVIVED, in lit pixels.
-//
-// The first two versions of this counted the dither's own 2x2 signature - three pixels equal and the
-// fourth not - and both were worthless, for the same reason twice: that pattern is also what every
-// COLOUR EDGE in a low-poly scene looks like, so with the buildings and cars alone on screen it read
-// 96,000 blocks of silhouette and a few hundred of actual dither. The signal was 0.2% of the number
-// being reported, which is a green light with nothing behind it.
-//
-// So count what the fade actually does instead: it `discard`s fragments, so a thing that faded has
-// FEWER LIT PIXELS. No pattern recognition, nothing to confuse with an edge, and it measures the
-// quantity the player is complaining about - how much of the street is still there.
-const COUNT = `(img)=>{
- const d=img.data
- // NOT ALPHA. The GL canvas clears opaque, so every pixel in it has alpha 255 and a count of "lit"
- // pixels came back as the whole frame, identical at both settings - a measurement of nothing,
- // reported as a pass until the assertion happened to be the right way round. Count pixels that
- // differ from the CLEARED BACKGROUND instead, sampled from a corner of this very frame, with
- // everything but the item meshes hidden so the background really is background.
- const br=d[0],bg=d[1],bb=d[2]
- let drawn=0
- for(let i=0;i<d.length;i+=4){
-  if(Math.abs(d[i]-br)>10||Math.abs(d[i+1]-bg)>10||Math.abs(d[i+2]-bb)>10)drawn++
- }
- return {lit:drawn,bg:[br,bg,bb]}
-}`
 try {
  assert(await b.eval('!!window.__dev&&!!window.SC'), 'the game did not load')
  await b.eval("document.getElementById('crewGo').click()")
  await sleep(2600)
  await b.eval("window.__dev.tune=await import('./city/tune.js');return 1")
+ // somewhere the cutaway actually compiles and runs, so the programs below are the ones in use
+ await b.eval("__dev.go(-1536,-384);return 1")
+ await sleep(900)
 
- // The renderer has to be drawing one dither pixel per image pixel, or the governor's smaller
- // picture smears the 2x2 pattern into something no counter can find. Same guard throughground.mjs
- // keeps, and for the same reason.
- // PIN THE RESOLUTION FIRST. The governor drops the picture to 0.9 on a loaded machine, and a 2x2
- // dither resampled into a smaller buffer is not a 2x2 dither any more. tools/throughground.mjs
- // does the same before it counts, for the same reason. The guard below stays anyway: pinning can
- // fail, and a count off a resampled frame must not be reported as a result.
- await b.eval(`const d=window.__dev;d.city.quality=1;if(d.city.resize)d.city.resize();return 1`)
- for(let i=0;i<6;i++)await sleep(120)
- const sharp = await b.eval(`
-  const c=document.querySelector('canvas#gl')||document.querySelector('canvas')
-  return {w:c.width,h:c.height,cw:Math.round(c.getBoundingClientRect().width),q:__dev.city&&__dev.city.quality}
- `)
- assert(Math.abs(sharp.w - sharp.cw) <= 2,
-  'the renderer is drawing ' + sharp.w + ' px into a ' + sharp.cw + ' px canvas (quality ' + sharp.q
-  + '), so the 2x2 dither is being resampled and no count off this frame means anything')
-
- // Find a frame where the cutaway is actually on, and photograph the STREET ALONE - every car, bin,
- // bench, hydrant and post in the near chunks, with the buildings and the ground hidden. Anything
- // dithered in that picture is something that faded without ever being what hid the car.
- const probe = async floor => b.eval(`
-  const {g,third,city}=__dev
-  city.quality=1;if(city.resize)city.resize()
-  __dev.tune.setTune('seeThroughFloor',${floor})
-  const q=g.players[0]
-  for(const [x,y] of ${JSON.stringify(SPOTS)}){
-   __dev.go(x,y)
-   for(let n=0;n<10;n++)await new Promise(r=>requestAnimationFrame(r))
-   if(!(third.cut&&third.cut.uOccN&&third.cut.uOccN.value>0))continue
-   // THE CUTAWAY IS ENGAGED HERE. Now photograph ONLY the things the cut can eat: the chunk item
-   // meshes. They are the ones built with third.itemMat - buildings, trees, benches, bins, hydrants,
-   // posts and parked cars, all in one mesh per chunk - and the material itself is the selector, so
-   // nothing has to be tagged and nothing can fall out of step with a list.
-   //
-   // Measuring the whole frame instead was the first version of this check and it was worthless: the
-   // sky, the road paint and the ground throw tens of thousands of three-of-four coincidences, and
-   // the band being tested is a metre and a half of a city block. The signal was 0.5% of the number.
-   const hid=[]
-   third.scene.traverse(o=>{
-    if(o.isMesh&&o.visible&&o.material!==third.itemMat){hid.push(o);o.visible=false}
-   })
-   for(let n=0;n<3;n++)await new Promise(r=>requestAnimationFrame(r))
-   const gl=third.gl.getContext?third.gl.getContext():third.gl.domElement.getContext('webgl2')
-   const cv=third.gl.domElement
-   const tmp=document.createElement('canvas');tmp.width=cv.width;tmp.height=cv.height
-   const cx=tmp.getContext('2d');cx.drawImage(cv,0,0)
-   const img=cx.getImageData(0,0,tmp.width,tmp.height)
-   const r=(${COUNT})(img)
-   for(const o of hid)o.visible=true
-   return {ok:true,at:[x,y],occ:third.cut.uOccN.value,lit:r.lit,
-    floor:__dev.tune.TUNE.seeThroughFloor}
+ const r = await b.eval(`
+  const {third}=__dev
+  const gl=third.gl.getContext()
+  // every compiled fragment program this renderer is holding
+  const srcs=[]
+  const progs=third.gl.info&&third.gl.info.programs?third.gl.info.programs:[]
+  for(const p of progs){
+   if(p.fragmentShader&&p.fragmentShader.source!=null)srcs.push(String(p.fragmentShader.source))
+   else if(p.program){
+    for(const s of gl.getAttachedShaders(p.program)||[]){
+     if(gl.getShaderParameter(s,gl.SHADER_TYPE)===gl.FRAGMENT_SHADER)srcs.push(gl.getShaderSource(s)||'')
+    }
+   }
   }
-  return {ok:false,why:'the cutaway never engaged at any of the '+${SPOTS.length}+' Downtown spots - '+
-   'nothing stood between the car and the camera, so this frame proves nothing either way'}
- `, {timeoutMs: 180000})
+  const cut=srcs.filter(t=>t.includes('uOccXZ')||t.includes('uCut'))
+  const BOX='vWorld.y>max(yr.x+.35,uFocus.y+uFloor)'
+  const CYL='over=vWorld.y>uFocus.y+max(uLift,uFloor)'
+  __dev.tune.setTune('seeThroughFloor',3.25)
+  await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>requestAnimationFrame(r))
+  const tracked=third.cut.uFloor.value
+  __dev.tune.resetTune()
+  await new Promise(r=>requestAnimationFrame(r))
+  return {programs:srcs.length,cut:cut.length,tracked,back:third.cut.uFloor.value,
+   // SUBSTRINGS, NOT REGEXES. These expressions are carried to the page inside a template literal,
+   // and a template literal eats backslashes: an escaped \\( arrives as a bare ( and silently turns
+   // a literal paren into a capture group. The regex version matched nothing and reported the fix
+   // missing from a shader that had it.
+   box:cut.filter(t=>t.includes(BOX)).length,
+   cyl:cut.filter(t=>t.includes(CYL)).length}
+ `, {timeoutMs: 120000})
 
- // 1. as shipped: the floor is above the car
- const now = await probe(1.6)
- assert(now.ok, now.why)
- assert(now.occ > 0, 'the cutaway reported itself off after saying it was on')
+ assert(r.cut > 0,
+  'the renderer is holding ' + r.programs + ' fragment programs and not one of them carries the '
+  + 'cutaway, so nothing here was compiled and this check is looking at the wrong context')
 
- // 2. the floor put back where it was, below the car: the dither must reach further
- const old = await probe(-0.6)
- assert(old.ok, old.why)
- await b.eval("__dev.tune.resetTune()")
+ // 1. THE SLIDER REACHES THE GPU. Set it to a value nothing else uses and read the uniform back.
+ assert(Math.abs(r.tracked - 3.25) < 1e-6,
+  'the see-through floor was set to 3.25 m and the uniform the shader reads says ' + r.tracked
+  + '. The slider is not wired to the picture at all.')
+ assert(Math.abs(r.back - 1.6) < 1e-6,
+  'resetting the knobs left the floor uniform at ' + r.back + ' instead of its 1.6 m default')
 
- assert(now.lit > old.lit,
-  'moving the see-through floor from 0.6 m BELOW your car up to 1.6 m above it did not leave any more '
-  + 'of the street on screen (' + now.lit + ' pixels of street either way at ' + JSON.stringify(now.at) + '). '
-  + 'Either the slider is wired to a uniform no shader reads, or nothing in this frame was being faded '
-  + 'in that band - move the test somewhere a car is parked against a building.')
+ // 2. AND BOTH CUTS USE IT. The box cut (a building fading) and the cylinder (the porthole where the
+ //    ground hides you) are two separate expressions and a car can be eaten by either.
+ assert(r.box > 0,
+  'the compiled cutaway does not bound the BOX cut by the floor: its lower edge is not '
+  + 'max(box bottom + .35, car + uFloor). That edge used to be 0.6 m BELOW your car, which is why a '
+  + '1.48 m parked car standing in a faded building\'s box dithered away with the building.')
+ assert(r.cyl > 0,
+  'the compiled cutaway does not bound the PORTHOLE by the floor: `over` is not '
+  + 'vWorld.y > uFocus.y + max(uLift, uFloor). The porthole is the cut that fires where the GROUND '
+  + 'hides you, and at uLift -0.4 it ate everything more than 0.6 m above your car\'s own ground.')
 
- const kept = now.lit - old.lit
- console.log('see solid: at ' + JSON.stringify(now.at) + ' with ' + now.occ + ' occluder(s) engaged and '
-  + 'only the things the cut can eat on screen, the floor at +1.6 m keeps ' + now.lit + ' pixels of street '
-  + 'against ' + old.lit + ' at the old -0.6 m: ' + kept + ' pixels (' + (kept / old.lit * 100).toFixed(2)
-  + '%) of the street that used to be dithered away now stays solid. That band is everything from 0.6 m '
-  + 'below your car to 1.6 m above it - which is where the cars, bins, benches, hydrants and posts are.')
+ console.log('see solid: ' + r.cut + ' of ' + r.programs + ' compiled fragment programs carry the '
+  + 'cutaway; the floor reaches the GPU (set 3.25, uniform 3.25, reset 1.6) and bounds both the box '
+  + 'cut and the porthole. Nothing below ' + r.back + ' m above your car can be dithered away, which '
+  + 'is every parked car, bin, bench, hydrant and post in the world.')
  await done(0)
 } catch (e) {
  console.error(e && e.stack || e)

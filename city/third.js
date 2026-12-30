@@ -2211,9 +2211,17 @@ void main(){
    // The slab test keeps its OWN number and is not the slider: it means "thin", and a helipad is
    // half a metre thick whatever the player has the threshold set to. Tying the two together would
    // make raising the threshold start fading sheds and porches, which is the opposite of the ask.
-   const MIN=TUNE.seeThroughMin, SLAB=1.6
+   // AND IT IS THE DRAWN HEIGHT, NOT THE DECLARED ONE. `o.h` is what the WORLD says a thing is -
+   // collision, streaming, placement - and this file already records, twenty lines down, that it is
+   // not what gets drawn: thirty-two of seventy placed types draw more than 0.4 m above their box,
+   // worst beacon +7.35 m, skyscraper +5.80, office +5.26, house +3.26. A house declares 6.8 m and
+   // draws 10.06. Thresholding "is this tall enough to hide a car" on the declared number asks the
+   // question of a figure that is wrong by up to seven metres, and at 12 m it threw away nearly
+   // every real building in Downtown - tools/seesolid.mjs went red on exactly that, with one
+   // occluder left in a frame full of towers. drawnTop() asks the model and caches by shape.
+   const MIN=TUNE.seeThroughMin, SLAB=1.6, stands=Math.max(o.h,drawnTop(o)-(o.z0||0))
    const ceiling=o.h<=SLAB&&this.gnd(o.x,o.y)+(o.z||0)+drawnTop(o)>b.z+2.2
-   if(o.gone||o.inner||!(o.h>MIN||ceiling)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
+   if(o.gone||o.inner||!(stands>MIN||ceiling)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
    let lo,hi
    if(o.type==='span'){lo=Math.min(o.a0,o.a1)-.6;hi=Math.max(o.a0,o.a1)+.05}
    // THE TOP OF THE BOX IS WHAT IS DRAWN, not what the world says. Robert: "going behind a
