@@ -91,7 +91,20 @@ export const CATEGORIES=[
    // different silhouette from the snowpine, snowDrift, cairn, frozenPool, icerock, woodpile, hut
    // and sled the snow already had.
    'krummholz','windSlab','moraine','snowFence','rimeBoulder','marmotBurrow','iceFall','snowBridge',
-   'avalancheCone','glacierSnout']},
+   'avalancheCone','glacierSnout',
+   // deadwood, decay and fungi (city/models-n-dead.js), in the valley woods (city/earth.js) and
+   // Cathedral Woods (city/scenic.js). Decay is what makes a wood look OLD rather than planted, and
+   // the strongest of these read because of what they imply HAPPENED: rings on a stump mean somebody
+   // felled it, an ash floor means fire came through, a trunk caught in a fork means a storm, a fence
+   // with its wire down means nobody has walked this boundary in twenty years. Five of the obvious
+   // ones were already in the game and are not repeated here - fallenlog and nurseLog both draw an
+   // upturned root plate, toadstoolRing is the fairy ring, logstack is the strapped pile and deadtree
+   // is the standing snag - so these ten are the silhouettes those left: a pale sawn disc with growth
+   // rings on it, the only DIAGONAL mass in the game, a log with daylight through the bore, black
+   // spars in white ash, a spiky heap of brash, a pit you look down into, a roof over firewood, a
+   // fence line gone over, a column of nine bracket fungi, and the only white on a forest floor
+   'sawnStump','hungTrunk','hollowLog','burntStand','brashPile','stumpCrater','logShelter',
+   'rottenPosts','bracketStep','puffballPatch']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',

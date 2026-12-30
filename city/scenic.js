@@ -125,6 +125,7 @@ export function block(seed,i,j){
  alder.lots(b,line,add)
  if(i===-6||i===5){const u=i===5?48:0;path([[u,0],[u,48]])}
  if(j===18||j===41){const v=j===18?0:48;path([[0,v],[48,v]])}
+ const deadTurn=mix(seed,i*11+7,j*17+3)>>>0
  for(let k=0;k<34;k++){
   const n=mix(seed^k,i,j),u=x+2+n%44,v=y+2+(n>>>9)%44,d=u-line(seed,v)
   if(alder.reserved(seed,u,v,u-d)||creek(u,v)<6||edge(u,v)<11||Math.abs(d)<14||Math.abs(d)>146&&k>6&&!(v>1380&&v<1630&&d<0)||items.some(o=>(u-o.x)**2+(v-o.y)**2<31))continue
@@ -164,6 +165,34 @@ export function block(seed,i,j){
    else if(which===4)add('birchstand',u,v,2.4,2.4,12+n%5,'wood',n%4)
    else if(which===5)add('fallenlog',u,v,1.05,5.6,2.4,'wood',n%4)
    else add('shrub',u,v,2.6,2.4,1.9,null,n%4)
+   continue
+  }
+  // AND WHAT HAS DIED ON THE FLOOR, not only what is growing on it (city/models-n-dead.js). The
+  // branch above gave Cathedral Woods a dead trunk, a split one, a stump gone to fungus and a log the
+  // wind threw; what it still has nothing of is DECAY AS AN EVENT - the saw, the fire, the storm and
+  // the boundary nobody walks. Ten kinds, and each one says what happened here.
+  //
+  // STEPPED FROM AN INDEX THAT MOVES WITHIN THE CHUNK, offset once per chunk, which the branch above
+  // does NOT do - it draws (n>>>6)%7 independently per item, and RENOVATION.md records exactly that
+  // putting a ford into the game where no sampled chunk ever held one, so it was in the world and
+  // outside tools/connected.mjs, modelsplit.mjs and modelcards.mjs with every check green and nothing
+  // in any log to say so. That branch is left alone because changing it moves seven existing models;
+  // this one is written the way the file should have been.
+  //
+  // UNDER 6 m2 FOR EVERYTHING BLOCKING, so civic.js groundworks() does not lay a masonry pad under a
+  // burnt stand on the hillside.
+  if(n%5===3){
+   const which=(k+(deadTurn>>>7))%10,v3=(n>>>13)%4
+   if(which===0)add('sawnStump',u,v,1.5,1.5,.9+v3*.05,'wood',n%4)
+   else if(which===1)add('hungTrunk',u,v,1.1,5.2,5.8+v3*.5,'wood',n%4)
+   else if(which===2)add('hollowLog',u,v,1.3,3.6,1.2+(v3%3)*.08,'wood',n%4)
+   else if(which===3)add('burntStand',u,v,2.2,2.4,5+v3*.4,'wood',n%4)
+   else if(which===4)add('brashPile',u,v,2.4,2.2,1.5+(v3%3)*.12,'wood',n%4)
+   else if(which===5)add('stumpCrater',u,v,3,2.8,.95,null,n%4)
+   else if(which===6)add('logShelter',u,v,2.4,1.5,2.25+(v3%3)*.09,'wood',n%4)
+   else if(which===7)add('rottenPosts',u,v,.9,4.6,1.35,null,n%4)
+   else if(which===8)add('bracketStep',u,v,1.2,1.2,3+v3*.2,'wood',n%4)
+   else add('puffballPatch',u,v,2.6,2.4,.62,null,n%4)
    continue
   }
   if(v>1380&&v<1630&&d< -60&&alder.shore(seed,u,v)<58){
