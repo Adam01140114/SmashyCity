@@ -692,6 +692,9 @@ const sizes={
  crag:[5,5,10,'stone'],volcano:[32,32,26,'stone'],basalt:[2.7,2.34,1.9,'stone'],deadtree:[.6,.6,4.6,'wood'],vent:[1.4,1.4,.35],spike:[1.8,1.8,4.2,'stone'],
  // windmill country's
  windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,9.8,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],mudWallow:[3.6,3,.3],
+ // the two rocks the nature category gained (city/models-rock.js): a split glacial erratic, which
+ // stands where the ice came through, and a bedded shale shelf, which stands in the dry country
+ erratic:[3.4,3,2.4,'stone'],shalestep:[5,3.2,2.2,'stone'],
  // the snow's
  cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],snowDrift:[3.2,2.4,.45],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
@@ -1001,6 +1004,9 @@ function make(seed,i,j){
    // snowy pines (and the frozen river's banks)
    const n=z==='Frozen river'?3:9
    for(let k=0;k<n;k++){const [u,v]=spot();if(z==='Frozen river'&&u>11&&u<37)continue;add(r()<.12?'boulder':'snowpine',u,v)}
+   // the split erratic: a block the ice carried here and dropped on ground it does not match, so it
+   // belongs in the country the ice came through and nowhere else
+   if(r()<.3){const [u,v]=spot();if(!(z==='Frozen river'&&u>11&&u<37))add('erratic',u,v)}
    if(r()<.3)add('snowman',...spot(),Math.floor(r()*4))
   }
   // Snow drifts, in every snow zone - what the wind banks against whatever is standing in its way
@@ -1042,6 +1048,9 @@ function make(seed,i,j){
    // dune sea and dry wash: cacti, rocks, tumbleweeds rolling about
    const n=z==='Dry wash'?2:4
    for(let k=0;k<n;k++)add(r()<.6?'cactus':'boulder',...spot())
+   // the shale shelf: bedded rock the weather has cut back into a staircase, which is what the dry
+   // washes are full of and what the dune sea shows wherever the sand has blown off it
+   if(r()<.45)add('shalestep',...spot())
    for(let k=0;k<2;k++)if(r()<.6)add('tumbleweed',...spot())
    if(z==='Dune sea'&&r()<.3)add('ramp',26,25)
    }
