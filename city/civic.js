@@ -268,7 +268,7 @@ const WORKS={
 // Natural rock gets a pedestal of subsoil rather than a course of masonry: a boulder standing on a
 // dressed plinth is the same joke as a house lying on its side. (See pedestal(), below.)
 const ROCK=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop',
- 'hillPot','lavacrust','icerock','rubble'])
+ 'hillPot','lavacrust','lavaTube','icerock','rubble'])
 // Things with no groundworks at all, each for its own reason: it floats (barge), it is a deck or a
 // surface rather than a building (ramp, dock, deck, strip, vista, helipad), it is held up in the air
 // by something else (guard, pier, gantry, pylon, roofdoor, troof, arch, crail), it is a vehicle, it

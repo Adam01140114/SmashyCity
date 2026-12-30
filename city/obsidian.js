@@ -42,22 +42,9 @@ export function obsidianIn(seed,b,groundAt){
  return b
 }
 
-export function obsidianModel(m,o){
- if(o.type!=='glassflow')return false
- const r=o.style>>>0,w=o.w,l=o.l,h=o.h
- const dark=GLASS[(r>>>3)%GLASS.length]
- // the flow itself, a shade under its footprint so neighbouring sheets do not weld into a pavement
- m.box(0,0,h/2,w-.3,l-.3,h,dark)
- // broken across in steps, each a little lower than the last, which is how a glass flow actually fails
- for(let f=0;f<FACETS;f++){
-  const q=(r>>>(f*5+7))%1000/1000
-  const fw=(w-.3)*(.26+q*.3),fl=(l-.3)*(.22+q*.26)
-  const fx=((r>>>(f*7+11))%1000/1000-.5)*(w-fw-.4)
-  const fy=((r>>>(f*7+17))%1000/1000-.5)*(l-fl-.4)
-  m.box(fx,fy,h+.03+f*.02,fw,fl,.06,GLASS[(r>>>(f+2))%GLASS.length])
-  // the break itself, pale, along the edge of the facet - this is the whole point of the thing
-  m.box(fx,fy+fl/2,h+.07+f*.02,fw*.92,.07,.05,BRIGHT[(r>>>(f*3+5))%BRIGHT.length])
-  m.box(fx+fw/2,fy,h+.07+f*.02,.07,fl*.88,.05,BRIGHT[(r>>>(f*3+9))%BRIGHT.length])
- }
- return true
-}
+// THE FLOW'S MODEL HAS MOVED to city/models-volcanic.js, cut out rather than copied, for the reason
+// above every such move: the chain asks each model function in turn and the first to say yes wins, so
+// a branch left in two places means one of them silently never draws again (tools/modelsplit.mjs).
+// This file still owns the flow - SHEETS, SPAN, RISE, EDGE, FACETS, GLASS and BRIGHT are all still
+// declared here and the model imports them, so there is one authority on how big a sheet is and what
+// colour glass is. Only the drawing moved.

@@ -1,12 +1,13 @@
 // Rock and landform - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// boulder crag basalt mesa butte volcano lavacrust glassflow island hillPot spike basin
+// boulder crag basalt mesa butte island hillPot spike basin
 //
-// Of those, four are drawn elsewhere and were deliberately LEFT there, because another agent owns
-// those files: hillPot by city/hills.js, basin by city/civic.js (furnishing), lavacrust by
-// city/lavabank.js and glassflow by city/obsidian.js. The eight renovated here are the ones that
-// were in the else-if ladder at the end of city/models.js.
+// Of those, two are drawn elsewhere and were deliberately LEFT there, because another agent owns
+// those files: hillPot by city/hills.js and basin by city/civic.js (furnishing). The volcanic rock -
+// volcano, lavacrust and glassflow - has gone to city/models-volcanic.js, where rule 2 can be
+// answered two opposite ways in one place: a 32 m cone wants silhouette and ankle-high crust wants
+// the detail you see from a bonnet. The rest were in the else-if ladder at the end of city/models.js.
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -292,56 +293,12 @@ export function rockModel(m,o){
   return true
  }
 
- if(t==='volcano'){
-  // A VOLCANO: nine stepped tiers, each shoved a little off the one below so the mountain is not a
-  // pyramid, standing on its own ash plain. Parts: the ash plain, nine tiers, lava in channels down
-  // every face the camera can see, the landslide scar down one flank, a parasitic cone on another
-  // with its own glowing vent, four rim blocks with a notch blown out of one, the crater floor, the
-  // white core of it, and obsidian blocks thrown out round the foot. (Its smoke: city/game.js.)
-  const n=hashOf(o),r=STONE.ash
-  const steps=9,rimH=Math.max(.9,h*.05),coneH=h-rimH
-  const top=1-.8*(steps-1)/steps
-  const core=()=>{
-   B(0,0,-.2,w*1.26,l*1.26,Math.max(.4,h*.02),r.scree)                   // the ash plain
-   for(let k=0;k<steps;k++){
-    const f=1-k/steps*.8
-    B(vary(n,k*3+3,w*.013),vary(n,k*3+7,l*.013),coneH*k/steps,w*f,l*f,coneH/steps+.06,[r.body,r.dark,r.band,r.dark][k%4])
-   }
-   // the rim: four blocks of lighter rock round the crater, one of them lower - the notch it blew out
-   const rw=w*top,rl=l*top,nx0=((n>>>21)&1)?1:-1
-   for(const [nx,ny] of [[1,0],[-1,0],[0,1],[0,-1]]){
-    const notch=nx===nx0&&!ny
-    B(nx*rw*.42,ny*rl*.42,coneH-.04,ny?rw*.98:rw*.2,nx?rl*.98:rl*.2,notch?rimH*.45:rimH,r.cap)
-   }
-   B(0,0,coneH-.1,rw*.7,rl*.7,.14,EMBER)                                 // the crater floor
-   B(0,0,coneH+.02,rw*.4,rl*.4,.12,CORE)                                 // and the white of it
-  }
-  const parts=[]
-  // THE LAVA. Channels down each face, in segments, shifted left and right as they go so a channel
-  // bends instead of running straight (RENOVATION.md rule 4: nothing perfectly straight).
-  for(const [dx,dy] of [[0,-1],[1,0],[-1,0],[0,1]])parts.push([dx,dy,()=>{
-   for(let k=0;k<steps-2;k++){
-    const f=1-k/steps*.8,e=f*w/2+.05,a=(k%2?1.5:-1.2)+vary(n,k*2+11,1.4)
-    B(dx*e+dy*a,dy*e+dx*a,coneH*k/steps,dx?.1:1.3,dy?.1:1.3,coneH/steps+.03,k%3?EMBER:GLOW)
-   }
-  }])
-  const sx=((n>>>17)&1)?1:-1
-  // the landslide scar: a wedge torn out of one flank, with the rubble heaped at the bottom of it
-  parts.push([sx,0,()=>{
-   B(sx*w*.3,vary(n,19,l*.1),coneH*.18,w*.2,l*.3,coneH*.6,r.crack)
-   B(sx*w*.42,vary(n,19,l*.1),0,w*.26,l*.4,Math.max(.6,h*.05),r.scree)
-  }])
-  // the parasitic cone: a second, much smaller vent that opened on the far flank
-  parts.push([-sx,1,()=>{
-   const cw=w*.17,cz=coneH*.1
-   B(-sx*w*.34,l*.2,cz,cw,cw,h*.1,r.dark)
-   B(-sx*w*.34,l*.2,cz+h*.1,cw*.72,cw*.72,h*.06,r.body)
-   B(-sx*w*.34,l*.2,cz+h*.16,cw*.4,cw*.4,.12,EMBER)
-   B(-sx*w*.34,l*.2,cz+h*.17,cw*.2,cw*.2,.1,GLOW)
-  }])
-  around(m,core,...parts,...screeParts(B,n,5,w*.62,w*.055,[r.crack,r.scree]))
-  return true
- }
+ // 'volcano' WAS HERE AND HAS MOVED to city/models-volcanic.js, cut out rather than copied: the
+ // chain asks each model function in turn and the first to say yes wins, so a branch left in two
+ // places means one of them silently never draws again (tools/modelsplit.mjs). The volcanic rock
+ // went to a file of its own because rule 2 pulls it the other way from everything left here: a
+ // 32 m cone seen from across the map wants silhouette, and the crust plates and glass flows that
+ // went with it want the detail you only see from a car's bonnet.
 
  if(t==='island'){
   // A ROUNDABOUT ISLAND, BUILT OUT OF BLOCKS. It used to be a sixteen-sided polygon, which is the one

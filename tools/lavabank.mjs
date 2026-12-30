@@ -49,14 +49,18 @@ import {VOLCS,DESERTS} from '../city/world.js'
   +"|case\\s*'"+t+"'\\s*:|type\\s*:\\s*'"+t+"'")
  const dir=new URL('../city/',import.meta.url)
  for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='lavabank.js')continue
+  // models-volcanic.js DRAWS the plate now and lavabank.js PLACES it, which is not two claims on
+  // one name - it is the ordinary division every other prop in the game already has, one placer and
+  // one model. What this loop still forbids, and what matters, is a THIRD file joining in.
+  if(!f.endsWith('.js')||f==='lavabank.js'||f==='models-volcanic.js')continue
   const other=bare(await readFile(new URL(f,dir),'utf8'))
   for(const t of mine)
    assert(!claims(t).test(other),"lavabank.js draws '"+t+"' and so does "+f)
  }
  // The glow has to be on the side that faces the flow, and the model has to be told which side that is.
  assert(/face:side/.test(src),'the plates no longer carry which bank they are on, so the glow cannot face the flow')
- assert(/const toward=o\.face\?-1:1/.test(src),'the model no longer turns its glow toward the flow')
+ const model=await readFile(new URL('../city/models-volcanic.js',import.meta.url),'utf8')
+ assert(/const toward=o\.face\?-1:1/.test(model),'the model no longer turns its glow toward the flow')
  // The flow itself glows at night through the emissive layer the lit windows use, not by being recognised
  // by colour in the shader - an earlier attempt at that lit up a tan chevron painted on the tarmac.
  assert(/export function lavaGlow/.test(src),'the flow no longer has a night glow at all')

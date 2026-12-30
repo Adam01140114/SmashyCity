@@ -50,25 +50,12 @@ export function lavaBankIn(seed,b,groundAt){
  return b
 }
 
-export function lavaBankModel(m,o){
- if(o.type!=='lavacrust')return false
- const r=o.style>>>0,w=o.w,l=o.l,h=o.h
- // the plate itself, a touch smaller than its footprint so neighbouring slabs do not weld into a kerb
- m.box(0,0,h/2,w-.24,l-.24,h,(r>>>3)%3?ROCK:CHAR)
- // a broken-off corner, which is what keeps a field of these from reading as paving
- const cw=w*.34,cl=l*.3
- m.box((r&1?1:-1)*(w/2-cw/2-.2),(r&2?1:-1)*(l/2-cl/2-.2),h+.09,cw,cl,.18,ROCK)
- const hot=GLOW[(r>>>5)%GLOW.length]
- // The glow goes at the foot of the side facing the flow - light leaking out from under the crust. The
- // first version had fissures across the top of the plate, which is what you would photograph standing
- // over it and nothing at all from a car, where the top is a sliver and the side is the whole rock.
- const toward=o.face?-1:1
- m.box(toward*(w/2-.02),0,.07,.1,l-.5,.14,hot)
- m.box(toward*(w/2-.06),((r>>>11)%100)/100*l*.4-l*.2,.2,.08,l*.26,.1,GLOW[(r>>>9)%GLOW.length])
- // and one crack over the top, for when you do come to a stop beside one
- m.box(0,((r>>>15)%100)/100*l*.4-l*.2,h-.03,w-.4,.2,.08,hot)
- return true
-}
+// THE PLATE'S MODEL HAS MOVED to city/models-volcanic.js, cut out rather than copied: the chain asks
+// each model function in turn and the first to say yes wins, so a branch left in two places means one
+// of them silently never draws again (tools/modelsplit.mjs). This file still OWNS the plate - it
+// decides how many a bank gets, how big they are, how far back from the lava they sit and which side
+// each one faces - and the model reads `o.face` exactly as it did. Only the drawing moved, so that the
+// crust could be renovated alongside the volcano and the glass flows rather than three files apart.
 
 // The flow itself, after dark.
 // ---------------------------------------------------------------------------------------------------
