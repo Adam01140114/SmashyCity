@@ -631,6 +631,16 @@ export function volcanicIn(seed,b,groundAt,over){
    for(const du of [-span,0,span])for(const dv of [-span,0,span])
     if(over(b.over,u+du,v+dv))return
   }
+  // AND NOT ON TOP OF WHAT IS ALREADY HERE. vergeIn runs BEFORE this in the generate chain
+  // (city/world.js), so the roadside kit - hazard rails, marker posts, fences - is already in
+  // b.items by the time a tube is placed, and nothing here was looking. A 3.1 x 7.8 m lava tube
+  // went down over a 0.3 x 6 m hazard rail in Volcano chunk 6,34 and tools/verge.mjs found it.
+  // Measured on the FOOTPRINTS, not the pins: that is the same lesson this file already records
+  // about the lava pool, and a pin that is clear says nothing about a box eight metres long.
+  for(const o of b.items){
+   if(o.gone||o.pave)continue
+   if(Math.abs(x-o.x)<(W+o.w)/2+.4&&Math.abs(y-o.y)<(L+o.l)/2+.4)return
+  }
   b.items.push({type,owner:b.id,id:b.id+'/v'+b.items.length,x,y,w:W,l:L,h,
    g:groundAt(seed,x,y),block,mat:'stone',style:r})
  }

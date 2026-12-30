@@ -129,11 +129,21 @@ const SPEED=20
  assert(/struck\(/.test(guard),'the knock-down is assigned from something other than struck(): '+guard.slice(0,70))
 }
 
-// 7. wildlife. Same problem as the crowds and the same answer: deer and sheep are drawn from the
-//    clock and the chunk index with no entity behind them, so they borrow the crowds' record under a
-//    name of their own. What this holds is that the DRAWING asks for it - happenings.js has to name
-//    each animal and pivot its boxes, and the helper has to exist and be general rather than being
-//    deer-shaped.
+// 7. wildlife. Same problem as the crowds and the same answer: the animals are drawn from the clock
+//    and the chunk index with no entity behind them, so they borrow the crowds' record under a name
+//    of their own. What this holds is that the DRAWING asks for it - the painter has to name each
+//    animal and pivot its boxes, and the helper has to exist and be general rather than deer-shaped.
+//
+//    THIS USED TO READ city/happenings.js AND TWO SPECIES. The herds moved out to city/fauna-herds.js
+//    and twenty more animals arrived in ten more city/fauna-*.js files, and this check went on
+//    reading the file they had left - so it failed with "deer are never named to knocked()" while
+//    the deer were perfectly fine, and would have gone on passing if they had NOT been fine as long
+//    as the string stayed in the old file. A check pinned to a filename is a check with a shelf life.
+//
+//    So it reads the whole family now, and it asks the question of EVERY animal file rather than of
+//    two species: if a file draws animals, something in it must go through knocked(). That is the
+//    actual request - "you should be able to run over npcs and wildlife and SEE THEM FALL OVER" -
+//    and it covers twenty-eight animals instead of two.
 {
  const src=readFileSync(new URL('../city/happenings.js',import.meta.url),'utf8')
  assert(/export function knocked\(s,g,key,x,y,ground\)/.test(src),'happenings.js has no general '
@@ -142,14 +152,36 @@ const SPEED=20
  assert(/struck\(s,g,x,y,key\)/.test(helper),'knocked() never asks reactions.js whether this animal was hit')
  assert(!/deer|sheep|ewe|cattle/i.test(helper),'knocked() names a species, so it is a rule for one '
   +'animal rather than for wildlife')
+
+ const dir=new URL('../city/',import.meta.url)
+ const files=readdirSync(dir).filter(f=>/^fauna-.*\.js$/.test(f))
+ assert(files.length>=1,'no city/fauna-*.js files found, so this check is looking at nothing')
+ const all=files.map(f=>[f,readFileSync(new URL(f,dir),'utf8')])
+
+ // the two the original named, wherever they now live
  for(const [what,key] of [['deer',"'/deer'"],['sheep',"'/ewe'"]]){
-  assert(src.includes(key),what+' are never named to knocked(), so they cannot be run over')
+  const where=all.find(([,t])=>t.includes(key))||(src.includes(key)?['happenings.js',src]:null)
+  assert(where,what+' are never named to knocked() in happenings.js or any city/fauna-*.js, so they '
+   +'cannot be run over')
  }
  // and the boxes really go through it, rather than the helper being called and ignored
- const deerAt=src.indexOf("'/deer'")
- const deerBlock=src.slice(deerAt,deerAt+700)
- assert(/put\(a,v,h\+\.83/.test(deerBlock),'a deer is still drawn straight to s.box, so it stays '
-  +'upright however hard it was hit')
+ const [,deerSrc]=all.find(([,t])=>t.includes("'/deer'"))||['',src]
+ const deerAt=deerSrc.indexOf("'/deer'")
+ assert(/put\(a,v,h\+\.83/.test(deerSrc.slice(deerAt,deerAt+700)),'a deer is still drawn straight to '
+  +'s.box, so it stays upright however hard it was hit')
+
+ // EVERY animal file, not two species. A file may opt out in words - a bat eight metres up and a
+ // vulture circling cannot be hit by a car - but it has to SAY so, where the next person will read it.
+ const notHittable=[]
+ for(const [f,t] of all){
+  if(/knocked\(/.test(t))continue
+  assert(/cannot be hit|not be hit|never hit|out of reach|too high|no knocked/i.test(t),
+   f+' draws animals and never calls knocked(), and says nothing about why. Either put it through '
+   +'knocked() so a car can knock it over, or write down in the file why this one cannot be hit.')
+  notHittable.push(f)
+ }
+ console.log('  wildlife: '+files.length+' animal file(s), '+(files.length-notHittable.length)
+  +' of them knock over'+(notHittable.length?' ('+notHittable.join(', ')+' say why they do not)':''))
 }
 
 // 8. the motorcycle rider. "CRASHING INTO SOMEBODY ON A MOTORCYLE SHOULD CAUSE THEM TO GET EJECTED OFF
@@ -212,7 +244,13 @@ console.log('knockdown: hit at '+SPEED+' m/s, half a second later they are '+(k.
 // actually wired to it. Add a species to the world, add it to the list, and this fails until it falls
 // over like the others.
 {
- const src=readFileSync(new URL('../city/happenings.js',import.meta.url),'utf8')
+ // The whole family, not one file: the herds moved to city/fauna-herds.js and the rest of the
+ // animals to ten more city/fauna-*.js, so reading happenings.js alone reported every one of them
+ // as un-knockable while they were all perfectly fine.
+ const fdir=new URL('../city/',import.meta.url)
+ const src=[readFileSync(new URL('happenings.js',fdir),'utf8')]
+  .concat(readdirSync(fdir).filter(f=>/^fauna-.*\.js$/.test(f)).map(f=>readFileSync(new URL(f,fdir),'utf8')))
+  .join('\n')
  assert(GROUND_ANIMALS.length>=5,'only '+GROUND_ANIMALS.length+' ground animals listed')
  const missing=GROUND_ANIMALS.filter(k=>!src.includes("knocked(s,g,b.id+'/"+k))
  assert(!missing.length,missing.join(', ')+' can be driven through without falling over: '
