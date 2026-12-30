@@ -19,6 +19,12 @@ import {readdir,readFile} from 'node:fs/promises'
 // pulled out of the code itself rather than described by hand.
 const DRAWN = `
  alder.js:life                 8  lodge bivouac landing beaconHouse
+ fauna-bamboo.js:bambooFauna   4  giant pandas in the Bamboo grove, red pandas there and on the Karst pillars
+ fauna-city.js:cityFauna       3  the pigeon flock that bursts when a car comes near, and the stray cat
+ fauna-coast.js:coastFauna    18  pelicans in a line over the water, harbour seals hauled out on the rocks
+ fauna-desert.js:desertFauna   1  the coyote and the roadrunner
+ fauna-sky.js:skyFauna        15  bats after dark, and the mob of crows that lifts off a field by day
+ fauna-volcanic.js:volcanicFauna 3  vultures circling over the lava, lizards basking on the hot rock
  careers.js:visuals            1  -
  chop.js:chopArt               3  -
  civic.js:cityLife            13  parasol playset crane
@@ -31,7 +37,7 @@ const DRAWN = `
  frontier.js:life              7  ribbon tower / Kestrel Canyon - the hovering kestrels
  glasswater.js:glasswaterFalls 3  -
  interiors.js:insideStep      17  everything inside a building that MOVES: the lift cab and its doors travelling between floors, the front doors sliding apart as you walk up, and the people walking room to room. Drawn per frame on purpose - the rooms themselves are placed items (inside.js) and a chunk mesh is built once, so nothing that depends on WHEN can live there
- happenings.js:eventArt       50  Rail line - the train and the LEVEL CROSSING; Army base - the watchtower SEARCHLIGHTS; deer, reindeer, cattle, sheep, camels, gummy bears, festivals, treasure
+ happenings.js:eventArt       50  (THE LAND HERDS MOVED OUT to city/fauna-herds.js and the rest of the animals to city/fauna-*.js, asked by the chain in city/fauna.js before this ladder runs; the files that draw through the handed-in plain/put rather than calling s.box directly are not found by the scan above, which is this register's blind spot) Rail line - the train and the LEVEL CROSSING; Army base - the watchtower SEARCHLIGHTS; deer, reindeer, cattle, sheep, camels, gummy bears, festivals, treasure
  happenings.js:knocked         1  wildlife that has been run over: one animal's boxes pivoted about its feet so it topples, keyed off reactions.js struck (deer and sheep so far)
  happenings.js:skyScene        3  -
  living.js:streetLife          4  -
