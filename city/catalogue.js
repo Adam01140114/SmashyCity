@@ -63,7 +63,16 @@ export const CATEGORIES=[
    // washed-up net floats. Each is a different BAND of a sorted shore, so none of them reads at
    // distance like the seaStack, island, tidePool, driftwood, basin or palm already on this coast
    'marramDune','saltMarsh','shingleBank','barnacleRock','wrackLine','shellMidden','timberGroyne',
-   'musselBed','seaHolly','netFloats']},
+   'musselBed','seaHolly','netFloats',
+   // the high country (city/models-n-alpine.js): what stands ABOVE the treeline, which until these
+   // went in held nothing but bare rock, snow cover and the stumps of trees the altitude rule had
+   // already taken out. Placed by city/alpine.js off the same snow line, so every mountain in every
+   // region gets them. None of the ten is massed in white, because up there the GROUND is white -
+   // they are rock, earth, timber, dirty avalanche snow and saturated ice, and each reads as a
+   // different silhouette from the snowpine, snowDrift, cairn, frozenPool, icerock, woodpile, hut
+   // and sled the snow already had.
+   'krummholz','windSlab','moraine','snowFence','rimeBoulder','marmotBurrow','iceFall','snowBridge',
+   'avalancheCone','glacierSnout']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
