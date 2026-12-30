@@ -280,7 +280,19 @@ const marginal=b=>FRESH.includes(b.zone)&&ok(b)
 const marshy=b=>WETLAND.includes(b.zone)&&ok(b)
 
 // The ten, one residue of 13 each. See the table at the top of the file.
-const otterHere=(b,n)=>marginal(b)&&n%13===1
+// THE OTTER IS NOT CLAIMED HERE, BECAUSE ANOTHER AGENT BUILT ONE THE SAME NIGHT.
+// city/fauna-small.js claims `otter` - three in a line going into the water with one periscoping
+// behind - and it landed first. Two otters would be exactly the "eleventh thing that reads like one
+// of those at distance" every one of these briefs warns about, and faunasplit is right to refuse a
+// name claimed twice: the chain asks the files in order, so the second one would silently never
+// draw again and nobody would know which.
+//
+// The painter below is left intact and unreachable rather than deleted. It is a DIFFERENT animal
+// from the other otter - a dark back and a tail sculling the bank with no legs drawn at all, which
+// hauls out every 22 s and grows four - and if the two are ever reconciled, the swimming form is
+// the better one for a canal. Residue n%13===1 is free in this file for whoever does that or wants
+// it for something else.
+const otterHere=(b,n)=>false&&marginal(b)&&n%13===1
 const beaverHere=(b,n)=>marginal(b)&&n%13===5
 const voleHere=(b,n)=>marginal(b)&&n%13===9
 const moorhenHere=(b,n)=>marginal(b)&&n%13===10
@@ -428,7 +440,7 @@ const CURLEW=0x9b835d, CURLEWBAR=0x6a563a, CURLEWPALE=0xded2b6, BILLDARK=0x2e261
 const HARRIER=0x6b5436, HARRIERPALE=0xc4ae82, HARRIERHEAD=0xe6dcc0, HARRIERTIP=0x2c241b
 const LEGDARK=0x3a332b
 
-// CLAIMS: otter beaverDam waterVole moorhen bittern coots grebe lapwings curlew marshHarrier
+// CLAIMS: beaverDam waterVole moorhen bittern coots grebe lapwings curlew marshHarrier
 //
 // A PAINTER RETURNS THE NAME OF WHAT IT DREW, not true - tools/faunasplit.mjs counts per claim, and
 // a boolean cannot tell it whether a claim ever put a box anywhere.
