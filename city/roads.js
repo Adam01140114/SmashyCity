@@ -561,26 +561,46 @@ export function patternsIn(seed,i,j,b){
   for(const [w,l,k] of [[9.6,5.4,0],[5.4,9.6,1]])b.items.push({id:id+'/rb'+k,owner:id,type:'col',x,y,w,l,h:1.1,block:true,mat:'stone'})
  }
 }
-// FOUR LANES, marked the way Robert's Smashy Road reference marks them: one solid WHITE line down each
-// outer edge, YELLOW DASHES on every lane boundary including the middle, and nothing else on the asphalt.
+// FOUR LANES, MARKED THE WAY A REAL ROAD IS MARKED: a double solid YELLOW line down the middle, a
+// broken WHITE line between the two lanes on each side, and a solid WHITE line down each outer edge.
 //
-// The road did not need widening to carry four of them, which was the surprise when it was measured. A
+// It used to be one colour and one cadence for the lot - nine dashes down the middle, eight between
+// the lanes, all of it the same yellow, 2.08 m of paint every 3.565 m. Two things were wrong with
+// that, and one photograph of a grid street beside an avenue showed both: the avenue read as a road
+// and the street read as striped tarmac. First, a driver tells the middle of the road from a lane
+// boundary BY COLOUR - yellow separates opposing traffic, white separates traffic going the same way
+// - and painting both the same yellow throws that away. Second, 2.08 m of paint every 3.565 m is a
+// 58% duty cycle, which is not a dashed line: it is a solid line with nicks in it. MUTCD 3B.04 is a
+// 10 ft mark and a 30 ft gap, 25%. The cadence below is 2.08 m every 7.13 m - a 5.05 m gap, 29%.
+//
+// THE RUN LENGTH IS UNCHANGED BY THAT, which is why those two numbers and not rounder ones:
+// RUN*PITCH-(PITCH-DASH) is 9*3.565-1.485 = 30.60 and 5*7.13-5.05 = 30.60, to the centimetre. So the
+// solid edge line beside it, the 8.7 m of bare asphalt at each corner, and everything measured
+// against either of them, stay exactly as they were.
+//
+// The road did not need widening to carry four lanes, which was the surprise when it was measured. A
 // grid road is TERRAIN.roadEdge either side of the chunk edge it runs along - 13.2 m - and a car is
 // 2.14 m wide, so four lanes come out at 3.3 m each: a lane and a half to a car, generous rather than
-// tight, which is the proportion in the picture. What was missing was the paint and the traffic, not the
-// tarmac. (Widening it was not on the table anyway: TERRAIN.roadEdge has about seventy literal uses
-// across eight files - city/ground.js and city/world.js among them - so the width is a refactor, not a
-// marking change. tools/districts.mjs says the same thing about changing it per district.)
+// tight. What was missing was the paint and the traffic, not the tarmac.
 //
-// Drawn in a frame where the road's centre line is the chunk edge and the chunk itself is inside it, so
-// one definition serves all four edges and every biome's ground. Each chunk paints its own half and the
-// chunk the other side paints the mirror image, which is how the centre dashes meet across the seam.
+// Drawn in a frame where the road's centre line is the chunk edge and the chunk itself is inside it,
+// so one definition serves all four edges and every biome's ground. Each chunk paints its own half
+// and the chunk across the seam paints the mirror image - WHICH IS WHAT MAKES THE CENTRE A DOUBLE
+// YELLOW. This half paints one 0.15 m line from 0.10 to 0.25 m out; the half across the seam paints
+// its mirror at -0.25 to -0.10; what you see is two 0.15 m lines with a 0.20 m gap between them, the
+// proportions of a real double yellow, drawn without either half knowing the other is there. (Where
+// the other half is not road at all - a chunk whose ground never calls this - what is left is a
+// single solid yellow line 10 cm off the middle, which still reads as a centre line.)
 // The run stops 8.7 m short of each corner: that is the junction, and markings do not cross a junction.
 //
 // med > 0 is a road with a planted divider (city/network.js median): the middle is a kerbed strip med
-// metres wide with the planting standing in it instead of a dashed line, and the four lanes share what
-// is left of the carriageway.
-const DASH=2.08, PITCH=3.565, FROM=8.7, RUN=9   // one dash, the pitch to the next, where they start, how many
+// metres wide with the planting standing in it instead of a line, and the four lanes share what is
+// left of the carriageway. A divided road has NO centre line and must not grow one.
+const DASH=2.08, PITCH=7.13, FROM=8.7, RUN=5   // one dash, the pitch to the next, where they start, how many
+// The white that everything except the centre line is painted in. It was written into the edge line by
+// hand and nowhere else; the lane lines, the zebra and the arrows share it now, and a biome that wants
+// its own white passes one in rather than copying the string.
+export const MARK_WHITE='#f4efdd'
 // How wide the planted strip is, when a road has one. 1.1 m either side of the middle: enough to stand a
 // bush in (the shrub bed is 2.05 m across - city/curb.js BED, raised from 1.7 when Robert said the bushes
 // looked like stacks of money; the model itself reaches w/2, so 1.025 m, and every leaf stays inside the
@@ -590,24 +610,96 @@ export const MEDIAN=1.1
 export const laneWidth=med=>(TERRAIN.roadEdge-med)/2
 // the middles of the two lanes on one side, from the centre line: inner first, then the kerb lane
 export const laneOffsets=med=>{const w=laneWidth(med);return [med+w*.5,med+w*1.5]}
-export function laneMarks(rect,side='s',col='#ffd35c',med=0){
- const H=TERRAIN.roadEdge, len=RUN*PITCH-(PITCH-DASH)
- // (t along the road, d out from the centre line into this chunk - put onto whichever edge is being painted)
- const mark=(t,l,d,th,c)=>side==='s'?rect(t,d,l,th,c):side==='n'?rect(t,48-d-th,l,th,c)
-  :side==='w'?rect(d,t,th,l,c):rect(48-d-th,t,th,l,c)
+// (t along the road, d out from the centre line into this chunk - put onto whichever edge is painted)
+const onEdge=(rect,side)=>(t,l,d,th,c)=>side==='s'?rect(t,d,l,th,c):side==='n'?rect(t,48-d-th,l,th,c)
+ :side==='w'?rect(d,t,th,l,c):rect(48-d-th,t,th,l,c)
+// col is the centre line's colour and lane is every white line's - the broken line between the lanes
+// and the solid one down the outer edge, which separate traffic going the same way and therefore say
+// the same thing. They were ONE argument until today, which is the whole of what was wrong with the
+// picture. The default is the shared marking white, so a caller that has not been told about the
+// second colour still gets a yellow middle and white lane lines, which is what a road looks like.
+export function laneMarks(rect,side='s',col='#ffd35c',med=0,lane=MARK_WHITE){
+ const H=TERRAIN.roadEdge, len=RUN*PITCH-(PITCH-DASH), mark=onEdge(rect,side)
  if(med>0){
   mark(FROM,len,-.02,med,'#6f7d5a')          // the soil the bushes and flowers stand in
   mark(FROM,len,med-.26,.26,'#d5cbbc')       // and the kerb that holds it off the carriageway
  }
  const split=med+laneWidth(med)              // where this side's two lanes meet
- for(let i=0;i<RUN;i++){
-  const t=FROM+i*PITCH
-  if(!med)mark(t,DASH,-.05,.22,col)          // the centre line: half of it here, half on the other side
-  // between this side's two lanes, half a pitch out of step with the middle so the road does not read
-  // as a ladder - which is one dash fewer, or the last of them would run out into the junction
-  if(i<RUN-1)mark(t+PITCH*.5,DASH,split-.11,.22,col)
- }
- mark(FROM,len,H-.66,.3,'#f4efdd')           // the solid white line along the outer edge
+ // this half of the double yellow; the chunk across the seam paints the other
+ if(!med)mark(FROM,len,.10,.15,col)
+ // the broken line between this side's two lanes. It is drawn on the same ruler as the centre and the
+ // edge - first mark at 8.70, last one ending at 39.30 - so all three lines start and stop together,
+ // which they never did before: the lane dashes used to be half a pitch out of step and one dash
+ // short, to stop the road reading as a ladder of identical yellow rungs. Nothing is a rung any more.
+ for(let i=0;i<RUN;i++)mark(FROM+i*PITCH,DASH,split-.11,.22,lane)
+ mark(FROM,len,H-.66,.3,lane)                // the solid white line along the outer edge
+}
+// WHAT HAPPENS AT THE JUNCTION, which until now was not this file's business and suffered for it. The
+// zebra and the stop bar were drawn inline in city/ground.js's default city branch, behind `if(!rural)`
+// - so on seed 413, 49.5% of chunks had lane paint and nothing whatever at the corner. `b.rural` is
+// not a test for a country lane: city/world.js sets it for Orchards, Pine forest, Dry lake and THE
+// HEIGHTS, a kerbed street grid of 102 chunks with not one crossing in it. Moving the drawing here
+// does not fix that on its own - the call sites decide who gets it - but it makes the fix one call per
+// ground painter instead of a copy of this code in each.
+//
+// Same (t, d) frame as laneMarks, so it lands on any of the four edges the same way.
+//
+//  - THE ZEBRA stays exactly where it was, at 6.66-8.54 and 39.46-41.34. Not because that is the best
+//    place for it but because two other files know those numbers by heart: city/curb.js drops the kerb
+//    there (curb.js:344) and walks people across at 8.35 and 39.65. Moving the crossing means moving
+//    those too, and a crossing with a 14 cm kerb across it is worse than one slightly misplaced.
+//  - THE STOP BAR was 0.154 m of paint. MUTCD 3B.16 is 12 to 24 inches - 0.30 to 0.60 m - and at
+//    0.154 m it is invisible in a photograph even zoomed in, which is how it lasted this long. It is
+//    0.40 m here, grown AWAY from the crossing, so the 0.46 m between bar and zebra is unchanged.
+//  - THE ARROWS are a fixed pair, straight ahead in the inner lane and straight-or-right in the kerb
+//    lane, rather than the turns the junction actually offers. That is deliberate. The ground texture
+//    is SHARED - measured over 1,053 chunk keys on seed 413, one paint serves 1.9 chunks, keyed on the
+//    zone and little else (city/third.js groundOf) - so paint that varied with the junction would be
+//    wrong on most of the chunks it appeared on, and making it right would need the junction in the
+//    cache key and another 1.7 MB texture for each one.
+//
+// WHICH WAY THE ARROWS POINT is the one thing in here that can be silently backwards, so: the game
+// drives on the right (+x east, +y north - tools/lanes.mjs drives a northbound car at a positive x
+// offset and asserts it stays there), and a chunk paints the half of the road on its own side of the
+// centre line. Work the south edge through: d points north, so this is the north half of an east-west
+// road, so its traffic is heading west - towards t = 0. The same walk gives towards t = 48 for 'n'
+// and 'w', and towards t = 0 for 's' and 'e'.
+// AND THE SAME ANSWER IS RIGHT FOR THE CALLERS THAT ROTATE. Most of city/ground.js paints all four
+// edges by turning the canvas a quarter turn at a time and asking for side 's' each time. A rotation
+// cannot change handedness, so a rotated frame IS the 's' frame in the only way that matters here, and
+// 's' is what those callers pass - so they get "towards t = 0", which is what their frame means. The
+// two conventions agree without either having to know the other exists.
+const ZEBRA=[6.66,8.54], ZBARS=6, ZBAR=.59, STOP=.40, STOPAT=9, ARROW=19
+// A STRAIGHT-AHEAD ARROW: a stem with a wedge on the end, pointing at the junction. Rectangles, because
+// rectangles are all a ground painter is handed, and six steps is enough that the wedge reads as a
+// triangle from anywhere anybody sees it.
+const straightArrow=(U,u,d,c)=>{
+ for(let k=0;k<6;k++)U(u+k*.16,.16,d-(k+1)*.065,(k+1)*.13,c)
+ U(u+.96,2.6,d-.085,.17,c)
+}
+// ...AND THE RIGHT TURN OFF IT: the stem hooks out towards the kerb and ends in a head of its own. It
+// stays inside the kerb lane - the outermost rectangle lands at 5.89 m and the edge line starts at
+// 5.94 - because an arrow lying across the edge line is the kind of mistake you only see from the road.
+const rightBranch=(U,u,d,c)=>{
+ for(let k=0;k<5;k++)U(u+2.05-k*.26,.34,d+.08+k*.115,.17,c)                 // the bend out of the stem
+ for(let k=0;k<5;k++){const l=(5-k)*.145;U(u+1.18-l/2,l,d+.64+k*.06,.06,c)} // and its head, aimed at the kerb
+}
+export function junctionMarks(rect,side='s',med=0,white=MARK_WHITE){
+ const H=TERRAIN.roadEdge, mark=onEdge(rect,side)
+ const near=side==='s'||side==='e'      // the traffic in this half is driving towards t = 0
+ // u: how far along the road from the corner that traffic is driving AT
+ const U=(u,l,d,th,c)=>mark(near?u:48-u-l,l,d,th,c)
+ // the zebra at both ends, across the lanes but never across a planted divider
+ const d0=Math.max(med,.32), d1=H-.81, pitch=(d1-d0-ZBAR)/(ZBARS-1)
+ for(let k=0;k<ZBARS;k++)for(const t of [ZEBRA[0],48-ZEBRA[1]])
+  mark(t,ZEBRA[1]-ZEBRA[0],d0+k*pitch,ZBAR,white)
+ // the stop bar, a little back from each crossing
+ for(const t of [STOPAT,48-STOPAT-STOP])mark(t,STOP,med,H-.6-med,'#ece6d9')
+ // and the arrows, in the two lanes the traffic in this half is driving down
+ const [inner,kerb]=laneOffsets(med)
+ straightArrow(U,ARROW,inner,white)
+ straightArrow(U,ARROW,kerb,white)
+ rightBranch(U,ARROW,kerb,white)
 }
 // the patterns drawn into the chunk's ground (ground.js; c in the chunk's coordinates)
 export function paintOver(c,ov,detail){

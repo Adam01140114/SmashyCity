@@ -16,6 +16,7 @@ import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
 import {SHEETS,SPAN,RISE,EDGE,FACETS,GLASS,BRIGHT} from '../city/obsidian.js'
+import {TERRAIN} from '../city/terrain.js'
 // THE MODEL MOVED to city/models-volcanic.js so the glass flows could be renovated alongside the
 // volcano and the lava-river crust; obsidian.js still owns every constant above and still places the
 // sheets. Everything this check asserts about the drawing is unchanged - only its address is.
@@ -61,9 +62,10 @@ import {volcanicModel as obsidianModel} from '../city/models-volcanic.js'
 // Absolute bounds, because every assertion above compares the model to constants the check imports.
 assert(RISE[1]<.6&&RISE[0]>.05,'a flow standing '+RISE[1]+' m proud is an outcrop, not a sheet')
 assert(SPAN[0]>1.5&&SPAN[1]<12,'the flows span '+SPAN[0]+' to '+SPAN[1]+' m')
-assert(EDGE>6.6&&EDGE<16,'flows kept '+EDGE+' m off the chunk edge reach the road or leave only the middle')
+// (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
+assert(EDGE>TERRAIN.roadEdge&&EDGE<16,'flows kept '+EDGE+' m off the chunk edge reach the road or leave only the middle')
 assert(FACETS>=2&&FACETS<=6,FACETS+' breaks on a sheet is either unbroken or gravel')
-assert(EDGE>6.6+SPAN[1]/2-SPAN[1]/2,'the flows are not kept clear of the road')
+assert(EDGE>TERRAIN.roadEdge+SPAN[1]/2-SPAN[1]/2,'the flows are not kept clear of the road')
 
 let chunks=0,flows=0,onRoad=0
 for(const seed of [7,2,11]){

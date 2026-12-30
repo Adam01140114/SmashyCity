@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {generate} from '../city/world.js'
 import {bend,surface,traffic} from '../city/hills.js'
-import {ground} from '../city/terrain.js'
+import {TERRAIN,ground} from '../city/terrain.js'
 import {deckFloor,deckAt} from '../city/roads.js'
 import {startTour,tourStep} from '../city/tours.js'
 import {car} from '../city/physics.js'
@@ -25,7 +25,8 @@ for(let seed=1;seed<=64;seed++){
    if(z<buried)buried=z
    const top=g+Math.max(z,0)
    if(prev!=null&&Math.abs(top-prev)*2>grade){grade=Math.abs(top-prev)*2;where=[seed,x,y]}
-   if(Math.abs(x+480)<6.6){
+   // (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
+   if(Math.abs(x+480)<TERRAIN.roadEdge){
     clearance=Math.min(clearance,z-.9)
     assert(!deckFloor(decks,{x,y,z:0},g)[1])
     assert(deckFloor(decks,{x,y,z},g)[1]?.hill)

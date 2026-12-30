@@ -7,6 +7,7 @@ import {readFile} from 'node:fs/promises'
 import {generate} from '../city/world.js'
 import {mix} from '../city/region.js'
 import {eventArt,SOLDIER_W} from '../city/happenings.js'
+import {TERRAIN} from '../city/terrain.js'
 
 // 168 chunks of training ground - 840 sandbags, 504 targets - and nobody to use any of it. A range with
 // no one on it is a field of posts.
@@ -46,7 +47,8 @@ for(let j=-40;j<=420;j++)for(let i=-30;i<=30;i++){
  const road=b.x+24
  for(const p of seen){
   // Off the carriageway. Nothing drills on the tarmac, and a figure standing there gets run over.
-  assert(Math.abs(p.x-road)>6.6,'a soldier '+Math.abs(p.x-road).toFixed(1)+' m from the middle of the road in '+b.id)
+  // (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
+  assert(Math.abs(p.x-road)>TERRAIN.roadEdge,'a soldier '+Math.abs(p.x-road).toFixed(1)+' m from the middle of the road in '+b.id)
   assert(Math.abs(p.x-road)<24,'a soldier '+Math.abs(p.x-road).toFixed(0)+' m off the road, out in the scrub')
  }
  // IN FILE. A file is the shape - the flock is a huddle, the reindeer are a line, and a squad abreast

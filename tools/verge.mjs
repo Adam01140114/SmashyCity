@@ -9,12 +9,13 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS,BAMBOOS,generate} from '../city/world.js'
-import {ground} from '../city/terrain.js'
+import {TERRAIN,ground} from '../city/terrain.js'
 import {project,logical} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
 import {snowAt} from '../city/alpine.js'
 
-const EDGE=6.6
+// (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
+const EDGE=TERRAIN.roadEdge
 const MINE=['linepole','markerpost','snowpole','fieldfence','sandfence','hazardrail','drystone','willowrow','zonesign','vista','viewer','postbox','bale','busstop']
 // What a road is edged with depends on the country: a wooden field boundary only where there are fields.
 const EDGING=['fieldfence','sandfence','hazardrail','candyfence','wirefence','drystone','willowrow']
@@ -87,13 +88,13 @@ for(const seed of [1,413,9001]){
   for(const o of hedge){
    hedges++
    assert.equal(o.l,6,'a fence section that is not six metres')
-   assert.equal(o.x,b.x+6.6+8.4,'a fence section off the plain grid at '+b.id)
+   assert.equal(o.x,b.x+EDGE+8.4,'a fence section off the plain grid at '+b.id)
    assert.equal(o.block,true,'a fence you cannot hit is painted on')
    assert(BREAKS.has(o.mat),'a '+o.type+' section is '+o.mat+', which is not a material that breaks')
    assert(!seen.has(o.y),'two fence sections in the same place at '+b.id);seen.add(o.y)
    assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a fence section is not standing on the ground')
    const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
-   assert(edge>6.6+1,'a fence section is '+edge.toFixed(1)+' m from the chunk edge, inside the road')
+   assert(edge>EDGE+1,'a fence section is '+edge.toFixed(1)+' m from the chunk edge, inside the road')
    assert(Math.abs(o.rise-(ground(seed,o.x,o.y+3)-ground(seed,o.x,o.y-3)))<1e-6,'a fence section ignores the slope it is on')
   }
   // the sections join end to end, with no gaps and no overlaps
@@ -130,7 +131,7 @@ for(const seed of [1,413,9001]){
    // this file already asks it of a sign and of a telegraph pole.
    const [lx,ly]=logical(seed,o.x,o.y)
    const edge=Math.min(lx-b.x,ly-b.y,b.x+B-lx,b.y+B-ly)
-   assert(edge>6.6,'a bus stop is '+edge.toFixed(1)+' m from its own street, in the road')
+   assert(edge>EDGE,'a bus stop is '+edge.toFixed(1)+' m from its own street, in the road')
    assert(!['road','bridge'].includes(w.surface(o.x,o.y)),'a bus stop is standing in the carriageway')
    assert(o.style>=0&&o.style<3,'a bus stop with no panel colour')
   }
@@ -173,7 +174,7 @@ for(const seed of [1,413,9001]){
      assert.equal(o.mat,'wood',o.type+' will not come apart')
      assert(Math.abs(o.g-ground(seed,o.x,o.y))<1e-6,'a '+o.type+' is not standing on the ground')
      const edge=Math.min(o.x-b.x,o.y-b.y,b.x+B-o.x,b.y+B-o.y)
-     assert(edge>6.6,'a '+o.type+' is '+edge.toFixed(1)+' m from the chunk edge, in the road')
+     assert(edge>EDGE,'a '+o.type+' is '+edge.toFixed(1)+' m from the chunk edge, in the road')
      if(o.type==='postbox')boxes++
      // Nothing in dry country is baled, because nothing there grows enough to bale. The gate and its
      // post box stay - a desert ranch has both - but the stack of hay beside them was the farmland

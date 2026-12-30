@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {height,ground,grid,under} from '../city/terrain.js'
-import {project,roadDistance,corridor,earthwork,useGround,REACH} from '../city/alignment.js'
+import {height,ground,grid,under,TERRAIN} from '../city/terrain.js'
+import {project,roadDistance,corridor,earthwork,useGround,REACH,ROAD_EDGE} from '../city/alignment.js'
 import {diag} from '../city/roads.js'
 import {waterZ} from '../city/hydrology.js'
 import {World,B,zone} from '../city/world.js'
@@ -30,6 +30,21 @@ import {World,B,zone} from '../city/world.js'
 // `useGround(null)` turning them off - so every number is the earthwork's own and not the landscape's.
 // The mountains, the gorges and The Heights' hill all have cliffs in them that dwarf anything this
 // file does; comparing against the world rather than against itself is how they get blamed for it.
+// THE ONE LITERAL ALIGNMENT.JS CANNOT AVOID, held to the one everybody else reads.
+//
+// city/alignment.js writes a road's half width out as 6.6 because it cannot import TERRAIN: terrain.js
+// imports alignment.js, so TERRAIN does not exist yet when alignment.js runs. For years the line
+// carried a comment saying "tools/cutfill.mjs asserts the two agree" and this file had never heard of
+// it - a check that existed only in a sentence. It exists now.
+//
+// What it protects is not cosmetic. alignment.js's ROAD_EDGE is what decides how hard the crown is
+// pressed into the ground beside a street and how far the earthwork reaches; TERRAIN.roadEdge is what
+// decides where the kerb, the paint and the grip change. Widen the road at one of them and the world
+// is graded for one width and surfaced for another, which looks like nothing at all from above and
+// like a kerb standing in the carriageway from the car.
+assert.equal(ROAD_EDGE,TERRAIN.roadEdge,'city/alignment.js grades the ground for a road '+ROAD_EDGE
+ +' m wide either side and city/terrain.js surfaces one '+TERRAIN.roadEdge+' m wide: the earthworks and '
+ +'the kerbs are being built to different roads')
 const SEED=413,w=new World(SEED)
 // the built platform's half width, taken off the module rather than copied: corridor returns the ground
 // untouched outside the corridor, so the first e at which it changes anything IS the platform edge

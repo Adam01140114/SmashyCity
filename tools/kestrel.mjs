@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {generate} from '../city/world.js'
 import {life,line} from '../city/frontier.js'
+import {TERRAIN} from '../city/terrain.js'
 // A BUDGET OF ITS OWN (tools/deadline.mjs). 450.9 s measured on 2026-12-25 at load 5-6, which matches
 // the 7 min 08 s in MACHINE.md: this check is HONESTLY slow, and sampled through node's inspector it
 // was progressing the whole way, never pinned. The budget is here so that if it ever stops
@@ -59,7 +60,8 @@ for(const sd of [413,9001,7]){
    assert(k.z>7,'a kestrel only '+k.z.toFixed(1)+' m up in '+b.id)
    assert(k.z<26,'a kestrel '+k.z.toFixed(1)+' m up, which is a speck not a bird')
    // In its own patch of the chunk, and never over the carriageway - nothing hunts voles on tarmac.
-   assert(Math.abs(k.x-line(sd,k.y))>6.6,'a kestrel hovering over the road in '+b.id)
+   // (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
+   assert(Math.abs(k.x-line(sd,k.y))>TERRAIN.roadEdge,'a kestrel hovering over the road in '+b.id)
    assert(Math.abs(k.x-line(sd,k.y))<30,'a kestrel '+Math.abs(k.x-line(sd,k.y)).toFixed(0)+' m off the road, where nobody driving will ever see it')
    assert(Math.abs(k.x-(b.x+24))<72&&k.y>=b.y-8&&k.y<b.y+56,'a kestrel miles from its own chunk at '+b.id)
   }
@@ -78,7 +80,7 @@ for(const sd of [413,9001,7]){
   // were interpolated in a straight line while the road curved between the two stations.
   for(let q=0;q<=12;q++){
    for(const k of draw(b,7.3+q*.95,sd).filter(z=>z.c===BODY))
-    assert(Math.abs(k.x-line(sd,k.y))>6.6,'a kestrel crossed the road mid-slip in '+b.id)
+    assert(Math.abs(k.x-line(sd,k.y))>TERRAIN.roadEdge,'a kestrel crossed the road mid-slip in '+b.id)
   }
   const far=draw(b,7.3+34,sd).filter(k=>k.c===BODY)
   const moved=Math.max(...birds.map((k,n)=>Math.hypot(k.x-far[n].x,k.y-far[n].y)))

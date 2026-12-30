@@ -30,7 +30,7 @@ const clock=await budget('wildlife',2400,'six sweeps of herds, flocks and carava
 // The World is built once a seed and streamed only at the chunks that are actually drawn - the sweeps
 // themselves stay on generate(), which is what keeps 222,000 chunks affordable.
 // See AUDIT.md, "Every fauna check has been measuring a world that does not exist".
-import {ground} from '../city/terrain.js'
+import {TERRAIN,ground} from '../city/terrain.js'
 const {World:RealWorld,B:CHUNK}=await import('../city/world.js')
 const worlds=new Map()
 const real=(sd,i,j)=>{
@@ -576,7 +576,8 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   // Off the carriageway, the lesson the cattle taught: the road's centre line is where the deer start
   // because the deer are crossing it, and a grazing animal standing there gets hit.
   const road=b.x+24
-  for(const k of sheep)assert(Math.abs(k.x-road)>6.6,'a sheep '+Math.abs(k.x-road).toFixed(1)+' m from the middle of the road in '+b.id)
+  // (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
+  for(const k of sheep)assert(Math.abs(k.x-road)>TERRAIN.roadEdge,'a sheep '+Math.abs(k.x-road).toFixed(1)+' m from the middle of the road in '+b.id)
   // A CLUMP. Spread them out and this is a small herd of cattle; that is the whole silhouette.
   const xs=sheep.map(k=>k.x),ys=sheep.map(k=>k.y)
   const w=Math.max(...xs)-Math.min(...xs),l=Math.max(...ys)-Math.min(...ys)

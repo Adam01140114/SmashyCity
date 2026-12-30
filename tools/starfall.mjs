@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {start,end,line,bypass,surface,block} from '../city/mesa.js'
 import {startTour,tourStep} from '../city/tours.js'
-import {ground} from '../city/terrain.js'
+import {TERRAIN,ground} from '../city/terrain.js'
 import {car,garage} from '../city/physics.js'
 import {World} from '../city/world.js'
 import {streetModel,Traffic} from '../city/traffic.js'
@@ -21,7 +21,8 @@ for(let seed=1;seed<=24;seed++){
    if(o.type==='vehicle'){assert(pool.has(o.model)&&garage.includes(o.model));found.add(o.model)}
    if(!o.block)continue
    for(let y=o.y-o.l/2;y<=o.y+o.l/2;y++)
-    for(const f of [line,bypass])assert(Math.abs(f(seed,y)-o.x)>o.w/2+6.6,JSON.stringify([seed,o]))
+    // (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
+    for(const f of [line,bypass])assert(Math.abs(f(seed,y)-o.x)>o.w/2+TERRAIN.roadEdge,JSON.stringify([seed,o]))
    assets++
   }
  }

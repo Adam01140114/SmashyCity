@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
 import {line,bypass,name,start,end} from '../city/mesa.js'
+import {TERRAIN} from '../city/terrain.js'
 
 // The mesa is the one piece of country the standard verge never reaches: `block()` in mesa.js builds its
 // own items and nothing in verge.js runs here. So until the delineators there was nothing at all marking
@@ -15,9 +16,18 @@ import {line,bypass,name,start,end} from '../city/mesa.js'
 //
 // The numbers below are deliberately NOT imported from mesa.js. A check that reads the constant it is
 // asserting against passes whatever that constant becomes, which has cost this project an afternoon more
-// than once. The road is 13.2 m wide, so its edge is 6.6 m out; a post belongs just past that and well
-// short of the rocks.
-const CLEAR=6.6
+// than once. A post belongs just past the edge of the road and well short of the rocks.
+//
+// THE EDGE OF THE ROAD IS THE EXCEPTION, and it is not the same kind of number. mesa.js's constants are
+// what this check is JUDGING; the road's half width is the ruler it judges them against, and a ruler
+// has to be the one everybody else is using. It used to be a literal 6.6 here and in eight other
+// checks - tools/divide, hills, kestrel, obsidian, squad, starfall, verge and wildlife - which is how
+// every one of them would have stayed green through a widening of the road, with the sheep, the
+// soldiers, the fence posts and these marker posts all standing in the new asphalt. They read
+// TERRAIN.roadEdge now, so a widening turns them red, which is the only thing that would ever have
+// told anybody. (city/alignment.js cannot read it - it is imported BY terrain.js - so it keeps a
+// literal of its own, and tools/cutfill.mjs now asserts the two agree.)
+const CLEAR=TERRAIN.roadEdge
 let posts=0,amber=0,white=0,offs=[],zones=new Set(),chunks=0
 
 const src=await readFile(new URL('../city/mesa.js',import.meta.url),'utf8')
