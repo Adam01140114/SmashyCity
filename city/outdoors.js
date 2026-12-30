@@ -62,8 +62,14 @@ export function foothills(seed,i,j,add,r){
  const keep=(...a)=>{const o=add(...a);here.push(o);return o}
  const clash=o=>here.find(q=>q!==o&&q.block&&Math.abs(o.x-q.x)<(o.w+q.w)/2+.3
   &&Math.abs(o.y-q.y)<(o.l+q.l)/2+.3)
- const put=(type,u,v)=>{
-  const o=keep(type,u,v,(Math.round(u*3)+Math.round(v*7))%11)
+ // AND IT IS NOT ONLY FOR THE GRASSLAND. The farm's own stock trough and its scarecrow, which this
+ // file has put down since long before any of that, stand at fixed spots that the east column's
+ // farmhouse covers: tools/planted.mjs finds the scarecrow two metres inside the farmhouse and the
+ // trough half a metre into it, at every seed. They go through `put` too, as does the mine directory
+ // on the fern trail, which stands 6 cm inside a pine. `style` passes through for the ones that have
+ // a fixed one; for the rest it comes off the spot.
+ const put=(type,u,v,style)=>{
+  const o=keep(type,u,v,style===undefined?(Math.round(u*3)+Math.round(v*7))%11:style)
   for(let k=0;k<10;k++){
    const q=clash(o);if(!q)break
    const dx=(o.w+q.w)/2+.3-Math.abs(o.x-q.x),dy=(o.l+q.l)/2+.3-Math.abs(o.y-q.y)
@@ -82,7 +88,20 @@ export function foothills(seed,i,j,add,r){
     keep('stall',14,14);keep('lamp',39,9)
    }else{keep('gable',11,17);keep('stall',34,29)}
    for(let k=0;k<4;k++)keep('hay',east?12:34,20+k*2.3)
-   keep('trough',east?16:30,30);keep('scarecrow',east?21:27,36)
+   // THE EAST TROUGH STANDS AT u 19 v 25, NOT u 16 v 30, AND `put` IS NOT WHAT SAVED IT. At 16,30 it
+   // was half a metre inside the east column's farmhouse (tools/planted.mjs). Pushed clear along the
+   // shorter axis it landed at v 28.7, which is the farmhouse's own DOORSTEP, and city/inside.js
+   // stoopsIn() deletes anything solid small enough to stand in a doorway - so the fix made the
+   // trough VANISH from that farm altogether, which is worse than the fault it fixed. Moved to v 25
+   // it survived, and cost three sections of the roadside fence across three worlds, because u 16 is
+   // 2.2 m wide and the fence line is at u 15. u 19 clears the farmhouse, the doorstep and the fence
+   // line at once: 752 poles, 261 fence sections, 2288 marker posts and every bus stop, post box,
+   // lay-by and boundary sign in three worlds, which is exactly what main has.
+   //
+   // THE LESSON IS THE NET, NOT THE NUMBER. `put` can only see what this function has already put
+   // down; the stoops, the ramps and the decks are added by later passes, and the roadside kit by
+   // city/verge.js afterwards. tools/planted.mjs sweeps the FINISHED chunk and sees all of them.
+   put('trough',east?19:30,east?25:30);put('scarecrow',east?21:27,36)
    // The field behind the yard: three swathes of grass cut and drying, the gate the tractor goes
    // through, the footpath stile at the far corner, an ant hill in ground nobody has ploughed, and
    // the thistles the stock have left standing. All of it in the band between the barn or the diner,
@@ -111,7 +130,7 @@ export function foothills(seed,i,j,add,r){
  }else{
   keep('woodpile',13,20)
   if(j===5)keep('woodpile',34,28)
-  if(j===5&&i===ridgeI(seed))keep('directory',18,30,0).label='MICA No. 4'
+  if(j===5&&i===ridgeI(seed))put('directory',18,30,0).label='MICA No. 4'
  }
  // THE OPEN COUNTRY ABOVE THE FARM, and where in it a plant can actually stand.
  //

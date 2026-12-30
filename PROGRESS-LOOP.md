@@ -8014,3 +8014,43 @@ one fix across the whole chain rather than ten, and belong with whoever merges t
 **Screenshots: use Cruise.** `main.js` already says so and it is still the single biggest time sink -
 in Classic the police bust a parked car within seconds of a teleport, three times in this session
 before the mode was changed.
+
+---
+
+## `tools/planted.mjs` - is anything standing inside anything else?
+
+Built after the grassland wave, out of an instrument that was in a scratchpad and should not have
+been. The grassland placement put three swathes of cut grass and an ant hill inside the farm's own
+barn in one column and its diner in the other, **at every seed**, and a heather patch inside a pine -
+nineteen across three worlds, with every box count, every palette, `connected`, `roofcut`, `sizes`
+and the catalogue cards green throughout. They had to be: all of those measure a model against
+itself. **A prop inside a barn photographs fine and counts fine.**
+
+Swept properly the fault is everywhere, because about thirty placers build this world and not one of
+them asks whether the spot is taken: **8,278 solid items have their middle inside another, in 108
+kinds, over 54,723 chunks and all 93 zones.** 3,772 of them are a single fault - a street tree or a
+crate dressed onto a plot without anyone asking what building is on it (`civic.js`, `curb.js`). The
+check lands with that table RECORDED rather than asserted away, for the reason `sizes.mjs` gives for
+pinning at today's worst: a check that is red on landing is a check thirty agents learn to read past.
+A new pair fails; a known one multiplying fails; anything deeper than anything in this world has ever
+been fails. The table is the score and it is meant to go down - the summary names any line that can
+no longer be found so it can be deleted.
+
+**The argument for it arrived while it was being written.** The ten rock formations that landed in
+the same wave added fifteen more kinds in one commit - boulders and snow pines inside `balanceRock`,
+`cliffFace`, `dolmen`, `erraticTrain`, `limePavement`, `rockShelter`, `screeFan`, `slotMouth`,
+`tiltedBeds` and `tor` - with every check that wave ran green. There are about a hundred and fifty
+models still to come.
+
+Mutation-tested five ways, and the controls for two of them run on every pass rather than living in a
+comment: a crate in the middle of a barn must be found and the same crate beside it must not, both
+through the same `scan()` the world goes through. The other three were run by hand - the real fault
+put back (fires, naming type, zone, chunk and depth), a recorded count moved (fires), the window
+narrowed (fires on the chunk floor).
+
+Three things it cost, all in [`AUDIT.md`](AUDIT.md): a fix in a fixed direction walked an item into
+the barn it was escaping; moving a prop out of a building pushed it into the building's DOORSTEP,
+where `inside.js stoopsIn()` deleted it outright; and the first sweep window looked complete while
+missing volcanic country at both ends. The trough that caused the second of those now stands at
+u 19 v 25, which clears the farmhouse, its doorstep and the roadside fence line at once - 752 poles,
+261 fence sections and every bus stop, post box, lay-by and sign in three worlds, exactly `main`.
