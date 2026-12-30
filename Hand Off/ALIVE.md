@@ -224,3 +224,39 @@ them until they can be seen rather than delete them. Roughly 25x an entire Ash p
 **Add geometry where the headroom is, never in the city.** `city.quality` is already 0.9 in
 Downtown and Old town and 1.0 in the volcano, the snow and on the water. Every step above
 lands outside the city on purpose.
+
+---
+
+## What the implementation taught us
+
+Written after Steps 2 and 7 landed (`city/ground.js`, commit "Curve the shoreline and break up
+the flat ground patches"). Each of these cost someone a wrong turn.
+
+- **A shoreline's period and its phase are two separate requirements, and a check that proves
+  the first can silently claim the second.** The offset must be built from pure sines of whole
+  harmonics of 2 pi / 48: the whole harmonics make the curve close over the tile, and the
+  absence of a phase makes *every* shore edge in the world start at the same depth - which is
+  the only reason two neighbouring chunks with different wear meet without a step. A test that
+  only asks "is the shore back where it started by the far end of the tile" passes a phased
+  harmonic perfectly. `tools/groundpaint.mjs` now measures the spread across edges instead.
+- **Read the first water pixel, not the last sand pixel.** A painted shoreline's last grain of
+  sand sits one speck's width further out than the band's true edge, which cost a false 0.43 m
+  failure before anyone noticed what was being measured.
+- **The paint must never claim ground the surface calls water.** `world.js lakeSurface()` (13 m)
+  and `BAY` (18.5-29.5 m) are hard numbers and are what the car actually drives on. So the
+  harmonic offset is normalised to peak at exactly 1 and then has 1 subtracted: it is never
+  positive, the shore only ever retreats inland, and every painted grain of sand is sand you
+  can drive on. The cost is a strip of painted shallows over hard bottom - up to 2.5 m at a
+  lake, 1.5 m at the bay. That is the benign direction, and it is what the edge of a real beach
+  looks like. Making the *surface* follow the paint instead is a `world.js` change and is the
+  obvious next step if anyone wants it.
+- **Scale a replacement patch to the area it replaces, or flatness comes back while every shape
+  gets better.** Swapping `landWash`'s rectangles for heptagons without the 1.42x scale handed
+  3-9 points of each block back to the base colour in several biomes.
+- **Index the patch shape off the jitter, not off `n`.** `n` picks the tone; indexing the shape
+  with it too would give every dark patch in the world one handful of silhouettes.
+- **No `Math.random` in a painter.** The 2D and 3D views paint the same chunk independently, and
+  they would disagree.
+- **Exclude the scenic painters by painter, never by zone name.** Reading the lot the way
+  `ground()`'s own dispatch reads it is the only safe test. A name test is exactly how "Lollipop
+  forest" came to be dressed as a wood.
