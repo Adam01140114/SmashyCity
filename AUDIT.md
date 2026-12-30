@@ -4576,3 +4576,42 @@ nobody named - is still FIRST, which is backwards by this rule. It is left alone
 `wildlife.mjs` pins its counts exactly and moving it would re-deal a large part of the
 world; it is the reason `herd()` needs an explicit exclusion for every new biome, which is
 how the panda came to draw in 0 of 2,809 chunks.
+
+## The flat plane was also hiding a flaw in the check that replaced it
+
+`faunanan.mjs` tells a surface effect (a wake, a ripple) from anatomy by shape: a sheet under
+5 cm thick lying within 10 cm of the floor. It took that floor as the lowest point of the
+whole claim - which is correct for one animal and wrong for a group, because **a raft of
+coots spread over twenty metres of rolling lake bed has one floor and several heights**. The
+wake of a bird on the high side sat more than 10 cm above the raft's lowest point, was
+classified as anatomy, and a painter correctly dropping a wake when the bird went down then
+looked like a limb disappearing. Four boxes of coots and one of a grebe, reported as losses
+that were not losses. Nothing was wrong with either animal.
+
+It now asks the real terrain under each box's own position, which is exact and needs no group
+statistics - **and that only became possible the same day**, because until the checks were
+given the real ground there was no terrain to ask. The group-floor heuristic was the best
+available on a plane. One fix enabled the other.
+
+## A surface test can tell you the ground is soft. It cannot tell you the place is a cliff.
+
+`Twin Forks` and `Copper Hollow` are 90% grass by `surface()`, rural, level by every test the
+damp-ground predicate could run - and they are the headwaters below Snowcap Divide: a 57%
+grade of rock slabs and conifers at 38 m with the snowline above them. They were taking 15 of
+35 lapwing chunks and 10 of 29 marsh harriers, which is where half of two wading birds in this
+world had been put. Found by driving there and looking; no number would have said it.
+
+They stay in the water list, because a headwater pool is a fine place for a grebe. It is the
+damp MEADOW that they are not.
+
+## Two animals, two files, one name
+
+A canal otter and a bank otter were written the same night by different agents, and
+`faunasplit` refuses a name claimed twice - rightly, because the chain asks the files in order
+and the second would silently never draw again. The bank otter landed first and kept the name.
+
+The second was NOT deleted and NOT left behind a dead `false&&`: it is **a mink** now, which is
+honestly what that painter draws - a single low back with no legs sculling a canal, hauling out
+every 22 s - and every dimension is scaled by **0.68**, so the two are told apart by size as
+well as by behaviour. Two brown mustelids at the same size would have been the collision again
+in a form no check can see.

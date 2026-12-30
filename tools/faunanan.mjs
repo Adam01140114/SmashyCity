@@ -219,8 +219,19 @@ for(const [name,cands] of sample){
  // a fixed order, which is what the pairing below already relies on, so the standing classification
  // carries over by index; a hit box past the end of that list is a part that APPEARED (a wing
  // unfolding) and is anatomy by definition.
- const floor=Math.min(...standing.map(q=>q.z-q.h/2))
- const isEffect=(q)=>q.h<.05&&Math.abs(q.z+q.h/2-floor)<.1
+ // THE GROUND UNDER THAT BOX, NOT THE LOWEST POINT OF THE WHOLE GROUP.
+ //
+ // This was `Math.min(...standing.map(q=>q.z-q.h/2))` - one floor for the entire claim - and a raft
+ // of coots spread over twenty metres of rolling lake bed has one floor and several heights. The
+ // wake of a bird on the high side of the raft sat more than 10 cm above the raft's lowest point, so
+ // it was classified as ANATOMY, and the painter correctly skipping a wake when the bird goes down
+ // then looked like a limb disappearing. Four boxes of coots and one of a grebe, reported as losses
+ // that were not losses. Nothing was wrong with either animal.
+ //
+ // Asking the real terrain under each box's own position is exact and needs no group statistics at
+ // all - and it only became possible today, because until the checks were given the real ground
+ // there was no terrain to ask. The group-floor heuristic was the best available on a flat plane.
+ const isEffect=(q)=>q.h<.05&&Math.abs(q.z+q.h/2-G(SEED,q.x,q.y))<.1
  const standBody=standing.filter(q=>!isEffect(q))
  const hitBody=hitBoxes.filter((q,k)=>k>=standing.length||!isEffect(standing[k]))
  assert(hitBody.length>=standBody.length,name+' draws only '+hitBody.length+' body boxes knocked '
