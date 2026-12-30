@@ -839,7 +839,18 @@ function drawPheasant({s,g,b,n,G,t,x,y,plain,knocked}){
   u=g.t-b.phT
   if(u<0||(u>FLUSH+SETTLE&&!(th&&th.d<26))){b.phT=null;u=-1}
  }
- if(u>FLUSH)return true                                   // away over the hedge; the chunk is the covey's
+ // AWAY OVER THE HEDGE, AND THE CHUNK IS STILL THE COVEY'S. A claim that draws nothing for part of
+ // its cycle is usually a bug - an animal that is not drawn is never passed to knocked(), so its key
+ // is never recorded, a car cannot hit it, and it reappears standing out of a group that has been
+ // flattened around it (city/fauna-arctic.js's lemmings). This one was swept and is RIGHT, for the
+ // same three reasons the heron's is in city/fauna-water.js: the bird is drawn in every frame of its
+ // CALM cycle - measured, 17 boxes, 100% of 4,000 clock samples - so nothing but a car ever empties
+ // this field; the FLUSH is drawn in full, so the player sees it go rather than finding it missing;
+ // and a pheasant that is over the hedge is not an animal that is still there and not drawn. Note it
+ // returns the NAME and not false: a claim that returned false would hand the chunk to whoever is
+ // next in city/fauna.js's chain and the stubble would turn into another animal while the covey was
+ // away, which is what 55 chunks of seed 413 were measured doing.
+ if(u>FLUSH)return true
  const alarm=u>=0?clamp(u/FLUSH):0
  const awx=th?(cx-th.x)/(th.d||1):0, awy=th?(cy-th.y)/(th.d||1):1
  for(let i=0;i<2;i++){

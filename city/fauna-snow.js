@@ -46,7 +46,39 @@ const moose=(b,n)=>clear(b)&&n%8===6
 // The lope. Faster than the reindeer's plod (.74 against .47) and on a short cycle, because a pack
 // that patrols is a pack you meet rather than one you have to wait for. `n%23` is where in the cycle
 // THIS chunk's pack is, so two neighbouring chunks are not two packs in step.
-const lope=(g,n)=>mod(g.t*.74+n%23,23)
+// A PACK THAT NEVER LEAVES THE CHUNK, and the reason that had to change.
+//
+// This was `mod(g.t*.74+n%23,23)` with each wolf gated `if(phase<0||phase>15)continue`, so when the
+// file had run off the top of its line the claim drew NOTHING - measured, 25% of the time, with the
+// last wolf out and the first not yet back. Three things go wrong with that and city/fauna-herds.js
+// sets them out in full at its own `leg`; the short version is that a wolf outside its window is
+// never passed to knocked(), so its key is never recorded, a car through the pack flattens only the
+// wolves on stage, and the rest lope back on standing up out of a flattened file. A knock-down lasts
+// 4.1 s (city/reactions.js) and a wolf hit in the last second of its window vanishes mid-topple. And
+// a claim that returns nothing hands its chunk to the next painter in city/fauna.js's chain, so the
+// chunk changes species: 55 chunks of seed 413 do that, and a phase gate is what does it.
+//
+// So the pack runs its line, TURNS, and runs back: 15 units out, 2 standing, at .74 - a 46 s round
+// with five wolves on the snow for every second of it, against 31 s with the pack in sight for 24.
+// A pack that works a line and turns at the end of it is what a pack patrolling a valley does, and
+// `f` below turns each animal round rather than letting it run backwards - every offset along the
+// body reads it, so the count and the order of the boxes are the same in both directions.
+//
+// `go` is 0 while a wolf stands at the end of a leg, and the BOUND reads it: the lope lifts the whole
+// body, and a lift frozen at a standstill is a wolf hanging 11 cm off the snow (tools/hangs.mjs).
+// ONE LEG FOR THE WHOLE PACK, AND THE STAGGER IS TAKEN OFF THE POSITION, NOT THE CLOCK. Per-wolf
+// clocks pile the pack up at the end of a leg - every wolf that has reached the end sits there until
+// its turn to come back, so a file of five with a two-unit stand is three animals in one place.
+// tools/wildlife.mjs catches exactly that on the reindeer next door, by name. Off the position the
+// spacing is constant in every frame, stand included, and the file stands still in formation. When
+// it turns, the wolf at the back becomes the one in front, which is what a file that turns does.
+const lope=(g,n)=>{
+ const W=15, D=2, M=2*(W+D), u=mod(g.t*.74+n%M,M)
+ if(u<W)return {p:u,f:1,go:1}
+ if(u<W+D)return {p:W,f:1,go:0}
+ if(u<2*W+D)return {p:2*W+D-u,f:-1,go:1}
+ return {p:0,f:-1,go:0}
+}
 // The browse. Twenty-nine seconds, which is slow enough that the head coming up is something you
 // watch happen rather than a flicker.
 const browse=(g,n)=>mod(g.t*.21+n%29,29)
@@ -102,9 +134,9 @@ export function snowFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   let left=0,right=0
   for(const o of b.items||[]){if(o.x<x)left++;else right++}
   const side=left>right?1:left<right?-1:(n%2)?1:-1
+  const {p,f,go}=lope(g,n)
   for(let i=0;i<5;i++){
-   const phase=lope(g,n)-i*.62
-   if(phase<0||phase>15)continue
+   const phase=p-i*.62
    // the diagonal: 2.7 m along the chunk per unit of phase, drifting sideways as it goes
    const drift=((i*7)%3-1)*.85
    const a=x+side*(4.2+phase*.74)+drift, v=y-13+phase*2.7
@@ -112,20 +144,20 @@ export function snowFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    const down=put!==plain
    // The lope is a bound: the back rises and falls once per stride and the legs reach fore and aft,
    // so the whole body lifts rather than the legs alone swinging under a level plank.
-   const bound=down?0:Math.sin(phase*8.4+i*1.3)
+   const bound=down?0:Math.sin(phase*8.4+i*1.3)*go
    const h=G(g.seed,a,v)+(down?0:Math.max(0,bound)*.11)
    const reach=down?0:bound*.17
    put(a,v,h+.52,.4,1.08,.38,0x6e7279)                      // the body: LONG and LOW, which is the wolf
-   put(a,v-.42,h+.56,.36,.42,.34,0x5a5e65)                  // the haunch, a shade darker
-   put(a,v+.46,h+.6,.38,.4,.36,0x787d85)                    // the chest and shoulders, a shade paler
-   put(a,v+.72,h+.62,.28,.34,.28,0x7d828a)                  // the neck, carried LEVEL with the back -
-   put(a,v+.98,h+.63,.26,.34,.26,0x868b93)                  // the head, out in front of it, not above
-   put(a,v+1.18,h+.58,.17,.18,.15,0xa5aab1)                 // the pale muzzle
-   put(a,v-.72,h+.5,.14,.44,.14,0x62666d)                   // the tail, straight out behind
+   put(a,v-f*.42,h+.56,.36,.42,.34,0x5a5e65)                // the haunch, a shade darker
+   put(a,v+f*.46,h+.6,.38,.4,.36,0x787d85)                  // the chest and shoulders, a shade paler
+   put(a,v+f*.72,h+.62,.28,.34,.28,0x7d828a)                // the neck, carried LEVEL with the back -
+   put(a,v+f*.98,h+.63,.26,.34,.26,0x868b93)                // the head, out in front of it, not above
+   put(a,v+f*1.18,h+.58,.17,.18,.15,0xa5aab1)               // the pale muzzle
+   put(a,v-f*.72,h+.5,.14,.44,.14,0x62666d)                 // the tail, straight out behind
    for(const d of [-1,1]){
-    put(a+d*.12,v+1.02,h+.78,.09,.07,.13,0x4d5158)          // two small ears, set back
-    put(a+d*.16,v+.38+reach,h+.22,.12,.14,.44,0x4f535a)     // forelegs, reaching
-    put(a+d*.17,v-.36-reach,h+.22,.12,.14,.44,0x4a4e54)     // hind legs, pushing
+    put(a+d*.12,v+f*1.02,h+.78,.09,.07,.13,0x4d5158)        // two small ears, set back
+    put(a+d*.16,v+f*(.38+reach),h+.22,.12,.14,.44,0x4f535a) // forelegs, reaching
+    put(a+d*.17,v-f*(.36+reach),h+.22,.12,.14,.44,0x4a4e54) // hind legs, pushing
    }
   }
  }else if(moose(b,n)){
