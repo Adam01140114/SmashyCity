@@ -326,8 +326,13 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 // of each kind of country asserted at the end, because a check that never reaches a case proves nothing
 // about it.
 {
- const seen={volc:0,desert:0,candy:0,mil:0,med:0,wind:0,green:0}
  const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',med:'drystone',wind:'willowrow',bamb:'fieldfence',green:'fieldfence'}
+ // EVERY KIND THE LADDER BELOW CAN PRODUCE MUST BE A KEY HERE. The bamboo forest was added to the
+ // ladder and not to this object, so seen.bamb was undefined, undefined++ is NaN, and the rule
+ // reported "only NaN bamb chunks, so that rule is untested" - which was true, and not for the
+ // reason it looked like. Built from WANT now, so a kind cannot be added to one and missed in the
+ // other.
+ const seen=Object.fromEntries([...Object.keys(WANT),'green'].map(k=>[k,0]))
  for(const seed of [7,413,9001])for(let i=-60;i<=60;i+=2)for(let j=-60;j<=430;j+=2){
   const b=generate(seed,i,j)
   const kind=VOLCS.includes(b.zone)?'volc':DESERTS.includes(b.zone)?'desert'
