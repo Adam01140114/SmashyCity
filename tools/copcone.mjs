@@ -85,6 +85,47 @@ assert(maxSeen-minSeen>.5,'the cone is too narrow to vary: every reinforcement w
   ' m) is no better than at a standstill ('+wide.toFixed(0)+' m)')
 }
 
+// ---------------------------------------------------------------- straight down the road ahead
+// Robert, a second time: "i feel like cops still never spawn directly in front of you in the road
+// your going... id like to be able to drive in a straight line and have cops spawn at the very end
+// of the road where my render distance stops."
+//
+// The cone above deliberately leaves the dead-ahead wedge empty, and that was right for the reason
+// it was written: a cruiser at 118 m dead ahead appears INSIDE the fog (third.js FOG_FAR is 165 m),
+// which is a car popping into existence in your windscreen. The rule should have been "never
+// straight ahead WHERE YOU CAN SEE IT" - past the fog there is nothing to see, so that is where one
+// may be put, and the first you know of it is headlights coming out of the haze the other way.
+{
+ const {COP_AHEAD,COP_AHEAD_CONE,COP_AHEAD_NEAR,SPAWN_FAR}=await import('../city/traffic.js')
+ const {FOG_FAR}=await import('../city/third.js').catch(()=>({FOG_FAR:165}))
+ assert(COP_AHEAD_NEAR>FOG_FAR,'a head-on cruiser is placed at '+COP_AHEAD_NEAR+' m and the world is '
+  +'visible out to '+FOG_FAR+' - it would pop into existence in the middle of the windscreen, which '
+  +'is exactly why the dead-ahead wedge was empty in the first place')
+ assert(COP_AHEAD_NEAR<SPAWN_FAR-10,'head-on cruisers are placed past the spawn radius and will '
+  +'never be accepted')
+ assert(COP_AHEAD>=.25&&COP_AHEAD<=.6,COP_AHEAD+' of reinforcements come head-on: under a quarter '
+  +'and you still never meet one, over a half and nothing ever comes from behind')
+ assert(COP_AHEAD_CONE<.3,'"dead ahead" is '+COP_AHEAD_CONE+' rad wide, which is the old cone again')
+
+ // and the whole distribution, replayed the way the spawn site builds it
+ const R=()=>Math.random()
+ let head=0,inFog=0,lead=[]
+ for(let i=0;i<20000;i++){
+  const ahead=R()<COP_AHEAD
+  const a=ahead?(R()-.5)*2*COP_AHEAD_CONE:copBearing(R,40)
+  const rad=ahead?COP_AHEAD_NEAR+R()*(SPAWN_FAR-6-COP_AHEAD_NEAR):118+R()*74
+  if(Math.abs(a)<.2)head++
+  if(Math.abs(a)<.35&&rad<FOG_FAR)inFog++
+  lead.push(Math.cos(a)*rad)
+ }
+ assert(head/20000>.2,'only '+(100*head/20000).toFixed(0)+'% of reinforcements land within 11 degrees '
+  +'of dead ahead - driving in a straight line still never meets one')
+ assert.equal(inFog,0,inFog+' cruisers were placed near enough to dead ahead to be seen arriving')
+ const med=[...lead].sort((x,y)=>x-y)[10000]
+ assert(med>125,'the median lead up your own road is '+med.toFixed(0)+' m: at 40 m/s that is three '
+  +'seconds, and under it they are behind you before they have finished turning')
+}
+
 console.log('copcone: '+n+' bearings, all ahead of the beam, none in the blind cone straight ahead; '
  +'spread '+minSeen.toFixed(2)+' to '+maxSeen.toFixed(2)+' rad off the heading '
  +'('+(minSeen*57.3).toFixed(0)+' to '+(maxSeen*57.3).toFixed(0)+' degrees); lead at 40 m/s '

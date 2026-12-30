@@ -124,6 +124,12 @@ export const COP_CONE_MIN=.62, COP_CONE_MAX=1.48
 // the longer radius below that is 108-126 m of lead: about three seconds, which is the time it
 // takes one to get into your road and turn to face you.
 export const COP_CONE_FAST=.80
+// How often a reinforcement is put dead ahead instead, how wide "dead ahead" is, and the radius it
+// has to be at to be out of sight when it arrives - past FOG_FAR, where the world is pure fog.
+// 174 is third.js's FOG_FAR (165) plus a margin. NOT imported: city/third.js is the renderer and
+// pulling it in here would drag real THREE into every check that reads a traffic number.
+// tools/copcone.mjs holds the two in step instead, which is the job a check is for.
+export const COP_AHEAD=.45, COP_AHEAD_CONE=.16, COP_AHEAD_NEAR=174
 export const copBearing=(r,v=0)=>{
  const tight=Math.max(0,Math.min(1,(v-12)/22))
  const max=COP_CONE_MAX+(COP_CONE_FAST-COP_CONE_MAX)*tight
@@ -348,7 +354,23 @@ export class Traffic{
    // direction, the radius decides the LEAD, and the lead is what makes a meeting rather than a
    // tail. It cannot go much past this: a police car out of sight is culled at 205 m (keep,
    // below), so anything born past that is born dead.
-   let a=p.a+(kind&&j<7?copBearing(r,p.v||0):r()*6.283),rad=g.t===0?65+r()*24:kind?118+r()*74:SPAWN_NEAR+7+r()*(SPAWN_FAR-SPAWN_NEAR-14)
+   // HEAD ON, AT THE END OF THE ROAD. Robert: "id like to be able to drive in a straight line and
+   // have cops spawn at the very end of the road where my render distance stops. right now they
+   // technically do spawn ahead of you but its always to the side so by the time they drive to me
+   // ive already passed them."
+   //
+   // The cone below deliberately leaves the dead-ahead wedge empty, and that was not arbitrary: a
+   // cruiser placed at 118 m dead ahead appears INSIDE the fog (FOG_FAR is 165 m), which is a car
+   // popping into existence in the middle of your windscreen. So the rule was "never straight
+   // ahead" when it should have been "never straight ahead WHERE YOU CAN SEE IT".
+   //
+   // Past the fog there is nothing to see, so a cruiser may be put exactly where he wants it: on
+   // the road you are driving, at the far end of it, far enough out that the first you know of it
+   // is a pair of headlights resolving out of the haze and coming the other way.
+   const ahead=kind&&j<7&&r()<COP_AHEAD
+   let a=p.a+(ahead?(r()-.5)*2*COP_AHEAD_CONE:kind&&j<7?copBearing(r,p.v||0):r()*6.283)
+   let rad=g.t===0?65+r()*24:ahead?COP_AHEAD_NEAR+r()*(SPAWN_FAR-6-COP_AHEAD_NEAR)
+    :kind?118+r()*74:SPAWN_NEAR+7+r()*(SPAWN_FAR-SPAWN_NEAR-14)
    let x=p.x+Math.sin(a)*rad,y=p.y+Math.cos(a)*rad,across=r()<.5
    let dir=across?(x>p.x?3:1):(y>p.y?2:0)
    if(!kind&&r()<.28)dir=(dir+2)%4

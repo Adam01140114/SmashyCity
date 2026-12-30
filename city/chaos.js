@@ -13,6 +13,9 @@ import {nearest} from './world.js'
 const TAU=Math.PI*2,turnTo=(a,b)=>((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI
 // what a mine takes off a car it goes off directly under: see the note at the detonation below
 export const MINE_HURT=31
+// How far apart two mines must be, and how long a run they are strung along. A pair closer than this
+// is one obstacle with two bangs in it rather than two you can drive between.
+export const MINE_APART=17, MINE_RUN=84
 
 export const CHAOS={
  // SPREAD OVER TEN STARS, with the top half getting its own escalation rather than more of the same.
@@ -26,7 +29,7 @@ export const CHAOS={
  //   9  the aliens
  //  10  everything at once, and the mines are laid almost continuously
  mine:{from:4,every:[7,11],count:[3,6],ahead:[55,85],life:75,r:1.8,arm:.6,
-       // at these stars the gap between layings is multiplied by this and the count by its inverse
+       // at these stars the gap between one laying and the next is multiplied by this
        press:[1,1,1,1,1,1,.92,.6,.52,.44,.34]},
  tank:{from:5,max:[0,0,0,0,0,1,2,2,3,3,4],every:[10,16],range:80,reload:3.8,speed:36,
        quick:[1,1,1,1,1,1,1,.92,.86,.8,.72]},
@@ -94,9 +97,16 @@ function layMines(g,b){
   // the jitter running along - which laid a wall in front of you, and the only choice left was which
   // mine to hit. Spread along instead, about fourteen metres apart, each sitting somewhere across its
   // own width: they arrive one at a time and every one can be steered round.
-  const along=(k/(n-1||1)-.5)*56+(Math.random()-.5)*9,across=(Math.random()-.5)*7.5
+  // ...AND NEVER TWO TOGETHER. Robert: "i notice mines are clustered close together, lets prevent
+  // this mines should be far apart." The run was 56 m with 9 m of jitter on each, so at six mines
+  // the nominal gap was 11 m and two could land two metres apart - which is not two mines you steer
+  // between, it is one wider mine. The run is longer now, the jitter smaller, and anything that
+  // still lands within MINE_APART of a mine ALREADY DOWN (this batch or an older one) is not laid:
+  // better five spread out than six with a pair in them.
+  const along=(k/(n-1||1)-.5)*MINE_RUN+(Math.random()-.5)*5,across=(Math.random()-.5)*7.5
   const mx=ns?x+across:x+along,my=ns?y+along:y+across
   if(g.players.some(q=>{const o=q.car||q.walker;return o&&distance(o,{x:mx,y:my})<6}))continue
+  if(g.mines.some(m=>!m.gone&&distance(m,{x:mx,y:my})<MINE_APART))continue
   g.mines.push({x:mx,y:my,age:0,id:(g.mineId=(g.mineId||0)+1)})
  }
  return true

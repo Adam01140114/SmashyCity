@@ -466,6 +466,18 @@
    "status": "done",
    "request": "Clicking the stars should open a menu explaining what each star level means, with an icon per level and a description under it.",
    "notes": "Done: clicking the stars opens a WANTED LEVELS panel, an icon and a line per star, the current one highlighted. Every claim is checked against the table it describes."
+  },
+  {
+   "id": 48,
+   "status": "done",
+   "request": "Police should spawn DIRECTLY ahead on the road you are driving, at the far edge of render distance - not off to the side. Today they spawn ahead but always to one side, so you pass them before they can turn in.",
+   "notes": "Done: 45% of reinforcements now land within 11 degrees of dead ahead, every one of them beyond the fog (174 m vs FOG_FAR 165) so nothing pops in on screen. Median lead up your own road 188 m for those, 141 m overall against 117 before."
+  },
+  {
+   "id": 49,
+   "status": "done",
+   "request": "Mines are clustered close together - they should be spread far apart.",
+   "notes": "Done: closest pair of live mines went 0.7 m to 17.1 m - a 17 m minimum, a longer run and less jitter, measured by driving 4,000 steps at ten stars."
   }
  ],
  "known_red_checks": [

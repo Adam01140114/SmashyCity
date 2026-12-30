@@ -88,6 +88,36 @@ for(let n=1;n<=STARS;n++){
    'the guide asks for a "'+ic+'" icon that index.html does not define')
 }
 
+// ---------------------------------------------------------------- and never two mines together
+// Robert: "i notice mines are clustered close together, lets prevent this mines should be far
+// apart." The run was 56 m with 9 m of jitter on each, so at six mines the nominal gap was 11 m and
+// two could land two metres apart - which is not two mines you steer between, it is one wider mine.
+// Measured on the build this was written against: 39 mines down and the closest pair 0.7 m.
+//
+// Driven, not read: a car runs four thousand steps at ten stars and every pair of live mines is
+// measured.
+{
+ const {MINE_APART,MINE_RUN,chaos}=await import('../city/chaos.js')
+ assert(MINE_APART>=12,'mines may be laid '+MINE_APART+' m apart, which is close enough to be one '
+  +'obstacle with two bangs in it')
+ assert(MINE_RUN>MINE_APART*3,'the run they are strung along is '+MINE_RUN+' m for a '+MINE_APART
+  +' m spacing: most of them will be refused and the field will be thin')
+ const g={mines:[],cars:[],fx:[],players:[{car:{x:0,y:0,z:0,hp:100}}],level:STARS,t:0,
+  world:{surface:()=>'road',near:()=>[]},emit(){},award(){},spray(){},mine(){},traffic:{spawn(){}}}
+ const b=g.players[0].car
+ for(let i=0;i<4000;i++){b.y+=.6;b.vy=30;b.vx=0;b.a=0;g.t+=.05;try{chaos(g,.05)}catch(e){}}
+ const live=g.mines.filter(m=>!m.gone)
+ assert(live.length>5,'only '+live.length+' mines were laid in four thousand steps at the top star, '
+  +'so this is not measuring a minefield')
+ let min=1/0,at=null
+ for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+  const d=Math.hypot(live[i].x-live[j].x,live[i].y-live[j].y)
+  if(d<min){min=d;at=[live[i],live[j]]}
+ }
+ assert(min>=MINE_APART-.5,'two mines ended up '+min.toFixed(1)+' m apart at '
+  +Math.round(at[0].x)+','+Math.round(at[0].y)+' - the rule says '+MINE_APART)
+}
+
 console.log('wanted: '+STARS+' stars, every table '+(STARS+1)+' long and climbing · the top four each '
  +'bring something new (mines x'+(1/CHAOS.mine.press[STARS]).toFixed(1)+' at ten, '+CHAOS.tank.max[STARS]
  +' tanks, aliens held to '+CHAOS.ufo.from+') · a guide line per star, each one checked against the '
