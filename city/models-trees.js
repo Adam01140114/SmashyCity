@@ -1,7 +1,7 @@
 // Trees - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// oak pine palm snowpine willowrow deadtree cypressHill canopy
+// oak pine palm snowpine
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -20,13 +20,12 @@
 // straight or uniform - vary by a hash of the position, never Math.random(), because the chunk mesh
 // is built once and kept.
 //
-// TWO OF THESE STAYED WHERE THEY WERE, on purpose:
-//   willowrow   - city/verge.js, inside vergeModel(). It is a roadside planting that follows the
-//                 verge's own rise along its six-metre run, and it is already written there as two
-//                 pollarded willows.
-//   cypressHill - city/hills.js, inside heights.prop(). heights.prop() is asked BEFORE this chain,
-//                 so a claim here would be dead code that never draws a thing.
-// Claiming either name in this file would not move it, it would break it. Leave them.
+// THE DEAD AND WEATHERED GROWTH IS city/models-trees2.js - willowrow, deadtree, cypressHill,
+// canopy, splitTrunk and fungusStump. It is a second file rather than more of this one so the two
+// can be worked in parallel; its header says where each of its branches was cut from, including the
+// two that used to be named here as staying put (willowrow in city/verge.js, cypressHill in
+// city/hills.js). Both were CUT, so do not claim either name here - you would not move it back, you
+// would break it.
 import {mix} from './region.js'
 
 // A TREE'S OWN NUMBER, steady for the life of the world. The chunk mesh is built once and kept, so
@@ -236,45 +235,8 @@ export function treesModel(m,o){
   return true
  }
 
- if(t==='deadtree'){
-  // a weathered trunk with the few limbs left on it, bark peeling to pale wood, a bracket fungus
-  B(0,0,0,.45,.45,h,'#6b6461')
-  B(.08,.08,h*.2,.3,.3,h*.46,'#7c736d')                       // the pale strip where the bark has gone
-  B(.6,0,h*.55,1.2,.18,.18,'#6b6461');B(1.1,0,h*.55,.18,.18,1.2,'#625b58')
-  B(-.4,0,h*.75,.18,1,.18,'#625b58');B(-.4,-.4,h*.75,.16,.16,.9,'#6b6461')
-  B(1.1,0,h*.55+1.2,.22,.22,.14,'#575049')                    // the splintered end of the broken limb
-  B(.26,.2,h*.34,.34,.26,.07,'#b9a882');B(.26,.2,h*.34+.07,.26,.2,.05,'#8f8468')   // bracket fungus
-  B(-.2,.22,.06,.5,.4,.12,'#5a6b4a')                          // moss at the foot
-  return true
- }
-
- if(t==='canopy'){
-  // The forecourt roof over the pumps - 14 x 9 and 5 m to the deck, and the one model in this file
-  // you drive UNDER, so nothing on it hangs below 4.2 m. Parts: four base plates, four columns each
-  // with the red guard sleeve a car bumps, the soffit, a fascia band and a white stripe on all four
-  // sides, the cap on the roof edge, six light panels recessed under the deck, the board hung off
-  // the front.
-  const n=seedOf(o,s)
-  const pale='#d8d4ca',grey='#b0aa9e',cream='#f2efe6',red='#e03a3a',dred='#b8291f',cap='#3a4a66',lit='#fff6cf'
-  const px=w/2-1.2,py=l/2-1.2,deck=h-.7
-  for(const x of [-px,px])for(const y of [-py,py]){
-   B(x,y,0,.9,.9,.18,grey)                                     // the plate it is bolted down to
-   B(x,y,.18,.5,.5,deck-.18,pale)                              // the column
-   B(x,y,.18,.62,.62,1.1,red)                                  // and the guard sleeve round its foot
-  }
-  B(0,0,deck,w,l,.46,cream)                                    // the soffit
-  for(const d of [-1,1]){
-   B(0,d*(l/2-.14),deck,w,.28,.62,red)                         // the fascia, on all four sides
-   B(d*(w/2-.14),0,deck,.28,l,.62,red)
-   B(0,d*(l/2-.17),deck+.2,w*.99,.28,.16,cream)                // and the stripe round it
-   B(d*(w/2-.17),0,deck+.2,.28,l*.99,.16,cream)
-  }
-  B(0,0,deck+.62,w+.2,l+.2,.22,cap)                            // the cap on the roof edge
-  for(const y of [-l*.22,l*.22])for(const x of [-w*.26,0,w*.26])
-   B(x,y,deck-.1,2.2,1.1,.12,lit)                              // six light panels under the deck
-  B(n&1?2.2:-2.2,-l/2-.2,deck-1.5,3.4,.2,1.1,dred)             // the board, on whichever side faces out
-  B(n&1?2.2:-2.2,-l/2-.2,deck-1.62,3.6,.26,.14,grey)
-  return true
- }
+ // ('deadtree' and 'canopy' are in city/models-trees2.js now, with the dead and weathered
+ //  growth: a dead tree with four splintered limbs and a bracket fungus up it, and a forecourt
+ //  roof with gutters, downpipes, a vent box and the board hung off the side that faces the road)
  return false
 }

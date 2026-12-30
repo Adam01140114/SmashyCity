@@ -373,5 +373,10 @@ document.getElementById('tally').textContent=
  example.size+' model types in the world · '+Object.keys(autos).length+' vehicles · '+CREW.length
  +' characters · '+INTERIORS.length+' interiors'
 show(location.hash.slice(1)||'importance')
-requestAnimationFrame(tick)
+// (there is no per-frame loop here any more and there must not be one: a `requestAnimationFrame(tick)`
+//  was left on this line when the lazy per-frame re-render came out, and `tick` has not existed since -
+//  so every single load of this page threw ReferenceError on its last statement. Nothing visible broke,
+//  which is why it survived; what it did break is every headless screenshot of this page, because
+//  tools/look.mjs refuses to photograph a page that threw. Cards are drawn once from the queue in
+//  pump(), and the full-screen viewer redraws itself on demand through viewerDirty().)
 </script>

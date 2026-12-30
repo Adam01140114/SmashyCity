@@ -145,9 +145,16 @@ export function block(seed,i,j){
   // pines and almost nothing else either way: its trees come from somewhere else again, and that
   // is a fourth generator for another tick rather than a fourth guess in this one.
   if(n%5===0){
-   const which=(n>>>6)%3
+   // FIVE KINDS, not three. The same reasoning one step further: a dead standing trunk, a fallen log
+   // and a thicket were already three more than this wood had, and a LIGHTNING-SPLIT trunk and a
+   // STUMP WITH FUNGUS ON IT (city/models-trees2.js) are the other two things actually left on a
+   // forest floor. They go in here rather than in a scatter of their own because this is the one
+   // place in the north coast that decides what is under the canopy.
+   const which=(n>>>6)%5
    if(which===0)add('deadtree',u,v,1.1,1.1,7+n%5,'wood',n%4)
    else if(which===1)add('woodpile',u,v,3.4,1.7,1.5,'wood',n%4)
+   else if(which===2)add('splitTrunk',u,v,1.3,1.3,6+n%4,'wood',n%4)
+   else if(which===3)add('fungusStump',u,v,2.3,2.1,1.1,'wood',n%4)
    else add('shrub',u,v,2.6,2.4,1.9,null,n%4)
    continue
   }
