@@ -691,9 +691,9 @@ const sizes={
  // volcano land's
  crag:[5,5,10,'stone'],volcano:[32,32,26,'stone'],basalt:[2.7,2.34,1.9,'stone'],deadtree:[.6,.6,4.6,'wood'],vent:[1.4,1.4,.35],spike:[1.8,1.8,4.2,'stone'],
  // windmill country's
- windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,9.8,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],
+ windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,9.8,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],mudWallow:[3.6,3,.3],
  // the snow's
- cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],
+ cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],snowDrift:[3.2,2.4,.45],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  workbay:[16,14,6],bayWall:[.45,14,5.8,"stone"],shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // A ramp is a thing you drive AT, now from any of its four sides, so nothing solid stands in it. A
@@ -975,6 +975,11 @@ function make(seed,i,j){
    // the grand canal: boats moored along it
    if(r()<.6)park(r()<.7?'boat':'jetski',24,12+r()*24,r()<.5?0:Math.PI)
   }
+  // Mud wallows, where the polder's cattle have stood in the same wet hollow until the grass gave up
+  // (city/models-groundcover.js). Only in the two zones that actually keep cattle - a wallow in a
+  // tulip field is a hole in a flower bed - and placed AFTER everything above so the rng stream the
+  // rest of this zone was built from is untouched.
+  if(z==='Windmills'||z==='Polder farm')for(let k=0;k<2;k++)if(r()<.7)add('mudWallow',...spot())
  }else if(snow){
   const spot=()=>[9+r()*30,9+r()*30]
   if(z==='Snow village'){
@@ -998,6 +1003,11 @@ function make(seed,i,j){
    for(let k=0;k<n;k++){const [u,v]=spot();if(z==='Frozen river'&&u>11&&u<37)continue;add(r()<.12?'boulder':'snowpine',u,v)}
    if(r()<.3)add('snowman',...spot(),Math.floor(r()*4))
   }
+  // Snow drifts, in every snow zone - what the wind banks against whatever is standing in its way
+  // (city/models-groundcover.js). Not on the ice: a drift needs something to pile against, and a
+  // frozen lake is the one place in the snow with nothing standing on it. Placed AFTER everything
+  // above so the rng stream the rest of this zone was built from is untouched.
+  if(z!=='Frozen lake')for(let k=0;k<3;k++)if(r()<.7)add('snowDrift',...spot())
  }else if(desert&&z!=='Dry lake'){
   const ci=mod(i,3),cj=mod(j,3),mid=ci===1&&cj===1,spot=()=>[9+r()*30,9+r()*30]
   if(z==='Pyramids'){
