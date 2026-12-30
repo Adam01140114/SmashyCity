@@ -30,9 +30,9 @@
 // gradient sweeping past C does not leave two isolated piles of pixels at those two particular
 // values; a sprite does not; a sphere lit by nothing does not. Measured, after the flash has gone:
 //
-//     seed 413, Old town crossroads   before  0 triples   after  2-3, and they are the palette
-//     seed 413, orchard road          before  0 triples   after  2-4   itself: #f4701a, #dd4a18,
-//                                                                      #b82f14
+//     seed 413, orchard road        before  0 triples   after  2 to 4, and they are the palette
+//     seed 413, Kestrel Coast road  before  0 triples   after  2 to 4   itself: #f4701a, #dd4a18,
+//                                                                       #b82f14
 //
 // SAMPLED AT PINNED GAME TIMES, not after a sleep. The blast is photographed at fixed offsets from
 // the bang measured on g.t, so a loaded machine changes how long the check takes and nothing else.
@@ -46,37 +46,54 @@
 // round the blast. Both columns are from this check, same seeds, same places, the `before` from the
 // commit this branched from served out of its own worktree:
 //
-//     seed 413, Old town crossroads     before  116,034 pixels      after  23,172
-//     seed 413, orchard road            before  123,123 pixels      after  33,644
+//     seed 413, orchard road           before  118,746 pixels      after  25,700 - 28,000
+//     seed 413, Kestrel Coast road     before  104,037 pixels      after  25,700 - 28,000
 //
-// The ceiling is 70,000: 3.4x clear of the cubes and well under either disc.
+// The ceiling is 60,000: more than twice the worst the cubes have measured and well under either
+// disc.
 //
 // MUTATION TESTED, both assertions, on a copy (AUDIT.md "mutate a copy, never the tree"):
 //   CUBE_SHADE flattened to 1 in city/third.js  -> triples 0 at every sample: RED, naming the faces
-//   the flash radii put back to 11 and 16       -> 127,000 pixels washed: RED, naming the wash
-//   the whole change absent (the commit it branched from, served from its own worktree)
-//                                               -> RED on triples at every sample
+//   the flash radii put back to 11 and 16       -> 106,151 pixels washed: RED, naming the wash
+//   the whole change absent (db71e93, the commit this branched from, in its own detached worktree)
+//                                               -> RED on both: 118,746 pixels washed, and 0 triples
+//                                                  at every post-flash sample at both places
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
 import fs from 'node:fs'
 import {serve,open,sleep,until} from './cdp.mjs'
 
 const W=1280,H=800
-// Two places, because one coordinate somebody tuned against is not evidence. Both are open street
-// with the car parked across the junction, which is the shape of scene a blast has to read against.
+// Two places, because one coordinate somebody tuned against is not evidence. Both are open road with
+// the car parked across it, which is the shape of scene a blast has to read against.
+//
+// NOT A CITY STREET, and that was a deliberate second choice. The first pair included the Old town
+// crossroads, and it failed one run in five on the stillness guard below - never on the explosion.
+// A market square has a crowd in it, and with the mask below being a difference against a baseline
+// frame, a crowd is indistinguishable from an explosion. Twelve to fifteen thousand pixels of that
+// window move in half a second with nothing going off. Both assertions are about the explosion and
+// neither cares what is behind it, so the right answer was a quieter road and a tight bar, not a
+// busier one and a loose bar. tools/look.mjs is how the city street gets looked at.
 const SPOTS=[
- {seed:413,x:620,y:430,what:'the Old town crossroads at 620,430'},
- {seed:413,x:-400,y:-300,what:'the orchard road at -400,-300'}]
+ {seed:413,x:-400,y:-300,what:'the orchard road at -400,-300'},
+ {seed:413,x:2056,y:16,what:'the Kestrel Coast road at 2056,16'}]
 // Offsets from the bang, in GAME seconds. The first is inside the 0.17 s flash; the others are after
-// every sphere in the explosion has expired, so what is on screen then is cubes and nothing else.
-const AT=[.10,.72,1.08]
+// every sphere in the explosion has expired (the longest is 0.55 s), so what is on screen then is
+// cubes and nothing else - the check proves that rather than assuming it.
+//
+// NOT LATER THAN THIS, and the reason is worth keeping. The late sample used to be +1.08 s and it
+// failed one run in five: by then the fireball is down to its last cohort and sometimes only ONE
+// colour still has enough pixels on screen for all three of its faces to clear the floor. The cubes
+// were right in every one of those frames - the sample was taken of an explosion that had nearly
+// finished. If a cohort's lifetime changes in air.js, these offsets move with it.
+const AT=[.10,.68,.95]
 // How much of a 1280x800 frame the flash may paint over. Measured: 66,596 / 140,937 before the
 // change, 18,453 / 40,446 after. 80,000 is clear of both.
-const WASH=70000
+const WASH=60000
 // The window round the blast that everything is measured in, and how much of it may differ between
 // two still frames before the measurement is noise. A city street is never perfectly still - market
 // crowds, swaying trees, shop signs - so this says how still is still enough rather than pretending.
-const HW=410,HH=320,DRIFT=9000
+const HW=410,HH=320,DRIFT=6000
 // How many of the fireball's colours must show all three of their faces, at a sample after the flash
 const TRIPLES=2
 // the factors city/third.js shadedCubeGeo bakes into the geometry, in linear space
@@ -198,8 +215,12 @@ try{
    // THE WORLD WAS STILL. Everything below is a difference against one baseline frame, so anything
    // that moves between the two counts as explosion - and a camera still easing toward the parked
    // car painted a third of the frame on its own. Two baselines, and they have to agree.
+   // RETRIED UNTIL IT IS STILL, not measured once and hoped over. Measured once, this failed about
+   // one run in three: a chunk still streaming in, a cloud crossing, the wind in a hedge. The whole
+   // frame has to settle under the same bar the window is held to - the window is a subset of it,
+   // so once the frame is quiet the window cannot be noisy.
    let base=null,baseB=null,drift=1e9
-   for(let i=0;i<10&&drift>60000;i++){
+   for(let i=0;i<14&&drift>DRIFT;i++){
     await b.eval(`const d=window.__dev
      d.g.cars.length=0;d.g.cars.push(d.g.p);d.g.tracks.length=0;d.g.loose.length=0;d.g.fx.length=0
      if(d.g.foot)d.g.foot.length=0
@@ -210,9 +231,10 @@ try{
     const c=png(await b.shot('cubeboom-'+spot.seed+'-'+spot.x+'-base2'))
     drift=look(c,a).changed;base=a;baseB=c
    }
-   assert(drift<=60000,'seed '+spot.seed+', '+spot.what+': two whole frames half a second apart '
-    +'differ in '+drift+' pixels with the car parked and nothing going off - the camera is still '
-    +'moving. NOTHING is asserted.')
+   assert(drift<=DRIFT,'seed '+spot.seed+', '+spot.what+': after fourteen tries, two whole frames '
+    +'half a second apart still differ in '+drift+' pixels with the car parked and nothing going '
+    +'off. The view never settled - a chunk still streaming, weather, or something moving that this '
+    +'does not know to stop. NOTHING is asserted; this is not a finding about the explosion.')
    await b.eval(`const d=window.__dev;window.__t0=d.g.t
     window.__air.boom(d.g,window.__bx,window.__by,0,1,60,'',1);return 1`)
    const shots=[]
