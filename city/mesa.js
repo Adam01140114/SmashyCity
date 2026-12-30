@@ -13,6 +13,34 @@ export function line(seed,y){
 export const bypass=(seed,y)=>line(seed,y)+windowed(y,2240,2960,207)*(88+9*Math.sin(y/63+seed%11))
 export const distance=(seed,x,y)=>Math.min(Math.abs(x-line(seed,y)),Math.abs(x-bypass(seed,y)))
 const edge=(x,y)=>Math.min(y-start,end-y,288-Math.abs(x))
+// IS THE GROUND HERE A ROAD COULD BE ON? Handed over by terrain.js (useMesaRoadworthy), the way
+// breakwater.js is handed its base and alignment.js its ground - this file and terrain.js are a cycle,
+// so an import here would put one of them in its temporal dead zone. `var`, hoisted, with no
+// initialiser: until terrain.js has handed it over every ground is allowed, which is exactly the
+// behaviour this file had before. See city/terrain.js roadworthy() for why the ceiling is what it is.
+//
+// This region, like the other two of the north corridor, draws a 6.6 m road ring round its own
+// PERIMETER as well as its main route, and the ring is the road nothing surveys: the only `d`
+// terrain.js measures in this band is the distance to the main line, so the perimeter gets no bench,
+// no camber and no earthwork. Painted across a region edge where the ground falls away, that ring is
+// what "how can a road just turn into a hill?" looks like from the car.
+var drivable,layRuns
+// (The three regions' setters have three different NAMES because city/ holds one export to one name -
+// tools/exports.mjs fails the build on a duplicate, and it is right to: import two of them into one
+// module and every module dies on "Identifier has already been declared", a blank page with no stack
+// trace. The FUNCTION they are handed is one function, in terrain.js, which is the part that matters.)
+export const useMesaRoadworthy=(f,runs)=>{drivable=f;layRuns=runs}
+const canRoad=(seed,x,y)=>!drivable||drivable(seed,x,y)
+// A route, laid only over the stretches of it that can carry one. terrain.js owns the splitting
+// (drivableRuns) so the three regions of this corridor cannot each grow their own copy of it. The
+// paint goes through the same gate as the grip on purpose: gating surface() alone would leave painted
+// asphalt the car slides off, which is a trap the player cannot see.
+// ...and `extra` carries the line's OWN properties through unchanged, rather than this helper deciding
+// them. `scenic:true` is not decoration: city/routes.js and city/scene.js both skip a line without it
+// ("if(!line.scenic&&!line.avenue)continue"), so a helper that added the flag for everybody would
+// quietly enrol these regions' perimeter rings - which have never carried it - into the route graph
+// and the scenery pass. Each call site passes what it passed before.
+const lay=(seed,x0,y0,pts,w,extra)=>(layRuns?layRuns(seed,x0,y0,pts,w):[pts]).map(r=>({pts:r,w,...extra}))
 export function height(seed,x,y,base){
  const u=x-line(seed,y),d=distance(seed,x,y)
  const rise=windowed(y,2220,3010,368),cliffs=windowed(y,2350,2830,95)
@@ -23,7 +51,10 @@ export function height(seed,x,y,base){
  return base+(road+relief-base)*blend
 }
 export function surface(seed,x,y){
- if(edge(x,y)<6.6||Math.abs(x-line(seed,y))<6.6||Math.abs(x-bypass(seed,y))<5.3)return 'road'
+ // A ROAD IS ONLY A ROAD ON GROUND A ROAD COULD BE ON. All three of this region's roads go through
+ // the same gate - a rule that spared one of them would be a rule for one road - and a point that
+ // fails it falls through to what it would have been anyway, so nothing here invents a surface.
+ if((edge(x,y)<6.6||Math.abs(x-line(seed,y))<6.6||Math.abs(x-bypass(seed,y))<5.3)&&canRoad(seed,x,y))return 'road'
  if(y<2400)return 'grass'
  return y<2784?'gravel':'stone'
 }
@@ -33,12 +64,12 @@ export function block(seed,i,j){
  const b={x,y,i,j,id,items,zone:name(j),north:true,rural:true,pass:seed,key:'mesa'+seed+'/'+id,map,radar:map,over:{lines,rb:[],sig:id}}
  function path(fn,w){
   const pts=Array.from({length:25},(_,k)=>[fn(seed,y+3*k-12)-x,3*k-12])
-  if(pts.some(([u])=>u>=-12&&u<=60))lines.push({pts,w,scenic:true})
+  if(pts.some(([u])=>u>=-12&&u<=60))lines.push(...lay(seed,x,y,pts,w,{scenic:true}))
  }
  if(y>=2208&&y<2976)path(bypass,10.6)
  path(line,13.2)
- if(i===-6||i===5){const u=i===5?48:0;lines.push({pts:[[u,0],[u,48]],w:13.2})}
- if(j===42||j===65){const v=j===42?0:48;lines.push({pts:[[0,v],[48,v]],w:13.2})}
+ if(i===-6||i===5){const u=i===5?48:0;lines.push(...lay(seed,x,y,[[u,0],[u,48]],13.2))}
+ if(j===42||j===65){const v=j===42?0:48;lines.push(...lay(seed,x,y,[[0,v],[48,v]],13.2))}
  function add(type,u,v,w,l,h,mat,style,extra={}){
   if(u<x||u>=x+48||v<y||v>=y+48)return
   items.push({type,x:u,y:v,w,l,h,mat,block:!!mat,owner:id,id:id+'/m'+items.length,style,...extra})

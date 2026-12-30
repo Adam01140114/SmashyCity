@@ -2,6 +2,34 @@
 // same continuous coordinates, even when only one side of a fork is loaded.
 import {mix} from './region.js'
 export const start=3168,end=5472
+// IS THE GROUND HERE A ROAD COULD BE ON? Handed over by terrain.js (useFrontierRoadworthy), the way
+// breakwater.js is handed its base and alignment.js its ground - this file and terrain.js are a cycle,
+// so an import here would put one of them in its temporal dead zone. `var`, hoisted, with no
+// initialiser: until terrain.js has handed it over every ground is allowed, which is exactly the
+// behaviour this file had before. See city/terrain.js roadworthy() for why the ceiling is what it is.
+//
+// This region, like the other two of the north corridor, draws a 6.6 m road ring round its own
+// PERIMETER as well as its main route, and the ring is the road nothing surveys: the only `d`
+// terrain.js measures in this band is the distance to the main line, so the perimeter gets no bench,
+// no camber and no earthwork. Painted across a region edge where the ground falls away, that ring is
+// what "how can a road just turn into a hill?" looks like from the car.
+var drivable,layRuns
+// (The three regions' setters have three different NAMES because city/ holds one export to one name -
+// tools/exports.mjs fails the build on a duplicate, and it is right to: import two of them into one
+// module and every module dies on "Identifier has already been declared", a blank page with no stack
+// trace. The FUNCTION they are handed is one function, in terrain.js, which is the part that matters.)
+export const useFrontierRoadworthy=(f,runs)=>{drivable=f;layRuns=runs}
+const canRoad=(seed,x,y)=>!drivable||drivable(seed,x,y)
+// A route, laid only over the stretches of it that can carry one. terrain.js owns the splitting
+// (drivableRuns) so the three regions of this corridor cannot each grow their own copy of it. The
+// paint goes through the same gate as the grip on purpose: gating surface() alone would leave painted
+// asphalt the car slides off, which is a trap the player cannot see.
+// ...and `extra` carries the line's OWN properties through unchanged, rather than this helper deciding
+// them. `scenic:true` is not decoration: city/routes.js and city/scene.js both skip a line without it
+// ("if(!line.scenic&&!line.avenue)continue"), so a helper that added the flag for everybody would
+// quietly enrol these regions' perimeter rings - which have never carried it - into the route graph
+// and the scenery pass. Each call site passes what it passed before.
+const lay=(seed,x0,y0,pts,w,extra)=>(layRuns?layRuns(seed,x0,y0,pts,w):[pts]).map(r=>({pts:r,w,...extra}))
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const band=(y,a,b,w)=>smooth((y-a)/w)*smooth((b-y)/w)
 const blend=(a,b,t)=>a+(b-a)*t
@@ -40,7 +68,8 @@ export function relief(seed,x,y,base){
 }
 export function surface(seed,x,y){
  const u=x-line(seed,y)
- if(Math.abs(u)<6.6||Math.abs(x)>281.4||Math.min(end-y,y-start)<6.6)return 'road'
+ // A ROAD IS ONLY A ROAD ON GROUND A ROAD COULD BE ON - the main line and the perimeter ring alike.
+ if((Math.abs(u)<6.6||Math.abs(x)>281.4||Math.min(end-y,y-start)<6.6)&&canRoad(seed,x,y))return 'road'
  if(Math.abs(x-branch(seed,y))<4.4)return y<4000?'dirt':'sand'
  if(inlet(y)>.85&&Math.abs(u)>14||coast(y)>.85&&shore(u,y)>17+70*band(y,4990,5420,208)&&Math.abs(x)<223)return 'water'
  if(y>4990&&u>12)return 'sand'
@@ -56,12 +85,12 @@ export function block(seed,i,j){
  const b={x,y,i,j,id,items,zone:district(j),north:true,rural:true,pass:seed,key:'frontier'+seed+'/'+id,map,radar:map,over:{lines,rb:[],sig:id}}
  function path(fn,w,trail=false){
   const pts=Array.from({length:27},(_,k)=>[fn(seed,y+3*k-15)-x,3*k-15])
-  if(pts.some(([u])=>u>-14&&u<62))lines.push({pts,w,trail,scenic:true})
+  if(pts.some(([u])=>u>-14&&u<62))lines.push(...lay(seed,x,y,pts,w,{trail,scenic:true}))
  }
  if(forks.some(([lo,hi])=>y<hi&&y+48>lo))path(branch,8.8,true)
  path(line,13.2)
- if(i===-6||i===5){const u=i===5?48:0;lines.push({pts:[[u,0],[u,48]],w:13.2})}
- if(j===66||j===113){const v=j===66?0:48;lines.push({pts:[[0,v],[48,v]],w:13.2})}
+ if(i===-6||i===5){const u=i===5?48:0;lines.push(...lay(seed,x,y,[[u,0],[u,48]],13.2))}
+ if(j===66||j===113){const v=j===66?0:48;lines.push(...lay(seed,x,y,[[0,v],[48,v]],13.2))}
  function add(type,X,Y,w,l,h,mat,style=0,extra={}){
   if(X<x||X>=x+48||Y<y||Y>=y+48)return
   items.push({type,x:X,y:Y,w,l,h,mat,block:!!mat,style,owner:id,id:id+'/f'+items.length,...extra})

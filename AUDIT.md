@@ -4826,3 +4826,50 @@ thing can never find an edge that is missing.
 can be much bigger (a wing, a rotor, a crane jib, a bus's mirrors). Anything that wants to know how
 much room a vehicle takes up has to say which of the two it means, and `tools/airframe.mjs` is the
 pattern for keeping the second honest: measure it off the model and fail when the two drift apart.
+
+## A check that walks 12 chunks cannot find a fault at chunk 18
+
+`tools/geography.mjs` is the most careful instrument in this folder for along-road gradient. On the
+tree of 2026-12-30 it reported the worst road gradient in the world as **40.33%**. The real worst was
+**376%**, in a place it had never stepped. Nothing was wrong with how it measures. Three things were
+wrong with where:
+
+- **`CORE` is 12 chunks round the origin.** The fault Robert photographed is at chunk j=18. A sweep
+  that stops at 12 is green about a world it has not seen, and it looks exactly like a pass.
+  `tools/abutment.mjs` records the identical lesson from the other end - its first version swept 26
+  chunks and the canyon it was written for was 64 out.
+- **It walks the city's logical lattice** (`alignment.js project`). The hand-authored regions put
+  their roads somewhere else entirely - a perimeter ring at `edge(x,y)<6.6`, a main line that wanders.
+  Walking the city's streets never steps on either.
+- **It drops runs under 140 m** (`SMOOTH+60`), and a road that ends at a cliff is a short run.
+
+**So state what your sweep covers, and then make the check assert it.** `tools/roadgrade.mjs` does
+not describe its coverage in a comment: it takes `scenic.js north()` - the region's own statement of
+which chunks are its - and fails if any of them is outside a swept box. Mutation tested by shrinking
+the sweep to the city: red, naming chunk -6,18.
+
+## Grip and paint are two statements, and gating one of them is a worse bug
+
+`city/ground.js` paints the asphalt. `city/world.js surface()` decides what the wheel feels. They are
+held in agreement by convention, not by construction - `ground.js` says so in its own note at the top
+of the file ("making the surface follow the paint instead would be a change in world.js").
+
+So a gate that stops calling a steep patch `'road'` and does nothing about the paint leaves painted
+asphalt the car slides off: ice the player cannot see, which is worse than the cliff it replaced. Any
+rule about where a road may be must go through BOTH halves. In the three hand-authored regions that is
+`surface()` and `block()`, which is what the chunk is painted from, and the splitter that does it
+lives once, in `terrain.js drivableRuns()`.
+
+## One concept, three files, three export names
+
+Handing a function to three region modules by the same setter name (`useRoadworthy`) fails
+`tools/exports.mjs` immediately: *"Identifier has already been declared", blank page, no stack trace.*
+It is right to. The setters are `useCoastRoadworthy`, `useMesaRoadworthy`, `useFrontierRoadworthy`
+now; the FUNCTION is one function in one file, which is the part that matters. Worth knowing before
+you reach for the `useGround`/`useBase` handover pattern for more than one consumer.
+
+## A teleport that does not stick is itself a measurement
+
+`node tools/look.mjs --at -264,867` reported the car at **861** - six metres downhill, before a frame
+of input, because the ground there was a 78% face. The world had been saying "this is not drivable"
+to anything that cared to read the `where:` line of its own screenshot.

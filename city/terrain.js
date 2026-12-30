@@ -943,3 +943,115 @@ export function ground(seed,x,y){
  return u>=v?h00+(h10-h00)*u+(h11-h10)*v:h00+(h01-h00)*v+(h11-h01)*u
 }
 export function slope(seed,x,y){const e=.75;return [(ground(seed,x+e,y)-ground(seed,x-e,y))/(2*e),(ground(seed,x,y+e)-ground(seed,x,y-e))/(2*e)]}
+
+// =================================================================================================
+// IS THIS GROUND A ROAD COULD BE ON? - and the answer no generator was asking.
+//
+// Robert, with a photograph of the southern edge of Cathedral Woods on seed 413:
+//   "how can a road just turn into a hill?"
+//
+// Because nothing ever asked. A generator decides where its roads go from GEOMETRY - a 48 m lattice,
+// a region's perimeter, a distance from a centre line - and the height field decides where the ground
+// is, and until this function there was no question either of them could ask the other. At
+// (-192, 868) the two disagree completely: `scenic.js surface()` calls the point 'road' because it is
+// within 6.6 m of the region's boundary, while the ground there climbs 10.61 m across those 6.6 m and
+// goes on to 117.88 m by y=892. Between two samples 2 m apart it rises 318%. The carriageway and the
+// hillside look continuous in his photograph because over that stretch the hillside IS the carriageway.
+//
+// THE CEILING IS THE GAME'S OWN, NOT A NUMBER TYPED HERE. `city/physics.js RAMP_CHEEK` is 0.58: the
+// slope of the steep END of a stunt ramp, and so the steepest surface the game ever deliberately asks
+// a car to drive up. Its own comment records why it exists - Robert, three times, about ramps whose
+// ends were sheer: "that rule was never about how many sides slope. It was about not promising a wall
+// and delivering a teleport." A STREET steeper than the steepest stunt ramp in the game is that same
+// broken promise, so that is where the line goes. It is deliberately far above GEOGRAPHY.md's
+// "exceptional steep street, 12-20%": this is not a second opinion on the gradient budget, which
+// tools/geography.mjs already holds the whole distribution to. It is the question underneath it - is
+// this a road at all, or is it paint on a cliff face? The budget decides how a street should be
+// graded; this decides whether a street may be there.
+//
+// (The constant is declared here rather than imported, because physics.js imports this file and a
+//  cycle between the two would put one of them in its temporal dead zone - the same trap `alignment.js
+//  var natural` and `curb.js` both record. tools/roadgrade.mjs asserts the two numbers are equal, so
+//  they cannot drift apart silently.)
+TERRAIN.scarp=.58
+// MEASURED ON THE MESH THE GROUND IS DRAWN AND DRIVEN ON, which is the only resolution at which this
+// question is honest. `ground()` reads the per-chunk 4 m sample grid as triangles, so a car meets the
+// facets' own pitch, not some smoothed idea of the hillside; reading the gradient over a span wider
+// than a facet would average Robert's cliff away, and reading it narrower would measure the
+// interpolation inside one triangle instead of the world. The samples come straight out of the cached
+// grid every other reader of the ground already uses, so asking this costs what asking for the height
+// costs - which matters, because `surface()` is asked once per paint cell and once per wheel.
+export function scarp(seed,x,y){
+ const e=B/TERRAIN.cells
+ const gx=(ground(seed,x+e,y)-ground(seed,x-e,y))/(2*e)
+ const gy=(ground(seed,x,y+e)-ground(seed,x,y-e))/(2*e)
+ return Math.hypot(gx,gy)
+}
+// ...and the question itself, for a generator deciding whether to put a road somewhere. TRUE means
+// ordinary ground a road may lie on; FALSE means a face, and a face is not a carriageway.
+//
+// A generator that asks this must ALSO leave the paint off the same ground. Grip and paint are two
+// separate statements in this codebase (city/ground.js keeps its own, and says so in its own note at
+// the top), and a gate applied to one of them alone is worse than no gate at all: painted asphalt you
+// slide off is a trap the player cannot see. city/scenic.js is the worked example - it asks this both
+// in surface(), which is what the wheel feels, and in block(), which is what the chunk is painted from.
+export const roadworthy=(seed,x,y)=>scarp(seed,x,y)<=TERRAIN.scarp
+// LAYING A ROUTE ONLY OVER THE GROUND THAT CAN CARRY IT - one formula, in one place.
+//
+// The three hand-authored regions of the north corridor (scenic.js, mesa.js, frontier.js) each draw a
+// route the same way: a polyline in chunk-local metres, pushed into the chunk's overlay lines, which is
+// what the chunk is painted from. Each also draws a 6.6 m ring round its own PERIMETER, and that ring
+// is the one road in the world nothing surveys - the only `d` this file measures in those bands is the
+// distance to the region's own main line, so the perimeter gets no bench, no camber and no earthwork.
+// Painted up the 104 m scarp at the north coast's southern boundary, that ring is what Robert
+// photographed and asked "how can a road just turn into a hill?" about.
+//
+// So a route is cut into the stretches of it that are drivable, and a stretch that is not is simply not
+// laid. The carriageway STOPS at the foot of the slope instead of running up it. This lives here, once,
+// rather than in three copies in the three regions, because GEOGRAPHY.md already records what happens
+// when one piece of footprint algebra exists in four places that each re-derive it.
+//
+// Split at the 4 m the ground mesh is built on: finer would paint detail the ground does not have,
+// coarser would leave paint over a facet the wheel rejects. `w` is the route's own width, and a
+// surviving piece shorter than that is a dab of paint rather than a road, so it is dropped - without
+// that, a facet that happens to pass the gate inside a cliff leaves a 4 m postage stamp of tarmac
+// hanging on the face, which is the same broken promise in miniature.
+export function drivableRuns(seed,x0,y0,pts,w){
+ const CELL=B/TERRAIN.cells,out=[]
+ let run=null,rejected=false
+ for(let k=1;k<pts.length;k++){
+  const [ax,ay]=pts[k-1],[bx,by]=pts[k],seg=Math.hypot(bx-ax,by-ay)
+  const n=Math.max(1,Math.ceil(seg/CELL))
+  for(let m=0;m<n;m++){
+   const t0=m/n,t1=(m+1)/n
+   const p0=[ax+(bx-ax)*t0,ay+(by-ay)*t0],p1=[ax+(bx-ax)*t1,ay+(by-ay)*t1]
+   if(roadworthy(seed,x0+(p0[0]+p1[0])/2,y0+(p0[1]+p1[1])/2)){
+    if(!run)out.push(run=[p0])
+    run.push(p1)
+   }else{run=null;rejected=true}
+  }
+ }
+ // A ROUTE THAT LOSES NOTHING IS THE ROUTE IT ALWAYS WAS, point for point. Without this line the walk
+ // above hands back the same route resampled onto its own 4 m step - thirteen collinear points where
+ // there were two. That is identical ground and a different object: more work for the paint's polyline
+ // stroke on every chunk of every region, in exchange for nothing.
+ //
+ // Measured, by generating 768 chunks of the north corridor on seeds 413 and 7 and comparing every
+ // overlay line against the same chunks built from the tree before this work: WITHOUT this line 218
+ // of the 768 differed, and all but 19 of those differed only by that resampling. WITH it, 19 differ
+ // and not one multi-point route line changes at all - the coast road, the mesa road and the frontier
+ // road come out byte for byte as they were, and the whole of the difference is the perimeter rings.
+ // A fix that also rewrites what it does not change cannot be told from a fix that breaks something.
+ if(!rejected)return [pts]
+ return out.filter(r=>{
+  let L=0;for(let k=1;k<r.length;k++)L+=Math.hypot(r[k][0]-r[k-1][0],r[k][1]-r[k-1][1])
+  return L>=w
+ })
+}
+// ...handed to the generators that decide where their roads go. The same handover shape as useBase and
+// useGround above, and for the same reason: those files and this one are a cycle, so the function is
+// pushed to them rather than imported by them. This line is at the very bottom of the file because
+// `roadworthy` is a const and anything above it would be in its temporal dead zone.
+northCoast.useCoastRoadworthy(roadworthy,drivableRuns)
+mesa.useMesaRoadworthy(roadworthy,drivableRuns)
+frontier.useFrontierRoadworthy(roadworthy,drivableRuns)

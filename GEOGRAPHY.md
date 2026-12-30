@@ -1387,3 +1387,116 @@ opens. A clamp toward the mean cannot do it at all - a straight ramp IS its own 
 No local operator reduces a sustained gradient between two fixed endpoints. A real road does not
 try: it takes a longer path. **The fix is to route streets around ground they cannot climb** - grid
 warping or switchbacks in `alignment.js` - and that is a piece of work of its own, not a constant.
+
+## "How can a road just turn into a hill?" - paint is not a survey
+
+Robert, with a photograph of the southern edge of Cathedral Woods. He was looking at seed 413 around
+(-192, 868): `World.surface()` calls that point **'road'**, and the ground there climbs 10.61 m across
+the 6.6 m width of the carriageway - 13.38 m at y=864 to 23.99 at y=870 - then on to 117.88 m by
+y=892. Between two samples 2 m apart it rises **318%**. The carriageway and the hillside look
+continuous in his photograph because over those last six metres the hillside **is** the carriageway.
+
+It is not one spot. The same wall runs the entire 576 m frontage of the north corridor's southern
+boundary, on every chunk column from x=-288 to x=+288, worst 581% at x=-192, y=878. Only two places
+on it are sound: x=0, where the region's `bank` term is zero (18%), and |x|=288, where the blend's
+own x-taper kills it.
+
+### Two faults, one place
+
+**The land.** `scenic.js relief()` hands the region's own relief back to the ordinary world over a
+FIXED run: `blend = ease((288-|x|)/54) * ease(border/28 + ...)`. Off the centre line that relief
+reaches **104 m**, handed back in **28 m**. This is the seventh site of the fault in "A handover is as
+long as the height it hands back", and much the largest.
+
+**The road.** The three hand-authored regions of the north corridor - `scenic.js`, `mesa.js`,
+`frontier.js` - each paint a 6.6 m road ring round their own PERIMETER (`edge(x,y)<6.6`, and
+`|x|>281.4` / `min(end-y,y-start)<6.6` in the other two). **`terrain.js` has never surveyed one metre
+of it.** The only `d` it measures in those bands is the distance to the region's main line, so the
+ring gets no bench, no camber, no earthwork and no crown - it is the one road in this world laid
+directly on raw hillside. Painted up a 104 m scarp, that is exactly what Robert photographed.
+
+### Why the land was not the thing fixed, with the arithmetic
+
+`region.js join` is the declared instrument for a fixed-length handover, and it does not reach this
+one. At `LEAN = .19` a 104 m drop needs `1.5 * 104 / .19` = **821 m** of run, in a region that is
+1152 m long end to end: 71% of it would be handover, and Cathedral Woods - which this file's own table
+measures at 82.4 m of relief over 480 m - would become a glacis.
+
+Worse, no run length can satisfy the region's SIDE edges at all. The region is a plateau about 100 m
+high and 576 m wide; `100 / .19` = 526 m against a half width of 288. **The thing that would have to
+change is the region's macro design, not its blend** - a 100 m massif does not begin at a 13 m city's
+kerb - and that is a piece of work of its own.
+
+### What was fixed: a road is only a road on ground a road could be on
+
+`city/terrain.js roadworthy(seed,x,y)` is the question no generator was asking, and
+`drivableRuns()` beside it lays a route over only the stretches of it that pass. The ceiling is the
+game's own: **`physics.js RAMP_CHEEK` = 0.58**, the slope of the steep END of a stunt ramp, and so the
+steepest surface the game ever deliberately asks a car to drive up. Its own comment records why it
+exists - Robert, three times, about ramps whose ends were sheer: *"it was about not promising a wall
+and delivering a teleport."* A street steeper than the steepest stunt ramp in the game is that same
+broken promise. It sits far above the 12-20% budget above on purpose: the budget decides how a street
+should be graded, this decides whether a street may be there at all.
+
+**Both halves of a road go through it.** Grip and paint are two separate statements in this codebase -
+`city/ground.js` keeps its own and says so at the top of the file - so gating `surface()` alone would
+have left painted asphalt the car slides off, which is a trap the player cannot see and is worse than
+the cliff it replaced. The three regions ask in `surface()`, which is what the wheel feels, and in
+`block()`, which is what the chunk is painted from.
+
+### What it cost, measured
+
+| | seed 413 | seed 7 | seed 4242 |
+|---|---|---|---|
+| region's MAIN line failing `roadworthy` | **0 of 999** | **0 of 1003** | **0 of 1005** |
+| perimeter ring failing it | 350 of 1556 (22.5%) | 324 (20.8%) | 274 (17.6%) |
+| chunks where a perimeter SAMPLE stops being road | 25 | 26 | 29 |
+| chunks whose drawn perimeter LINE changes, of the 252 that carry one | 19 (7.5%) | 13 (5.2%) | 10 (4.0%) |
+| of those, chunks that lose the perimeter line entirely | 4 | 2 | 1 |
+
+**The main line never fails, on any seed** - which is why the gate needs no exception for it, and why
+the corridor stays connected to the city exactly as it was. Driven road in the north corridor goes
+25.80 -> 22.86 km (-11.4%); world-wide, over the 11,958 chunk sweep, 1450.4 -> 1447.0 km (-0.23%).
+Not one of the three regions' MAIN routes changes by a point: generating 768 chunks of the corridor on
+two seeds and comparing every overlay line against the tree before this work, 19 differ and every one
+of them is a perimeter ring.
+
+Longitudinal gradient over that sweep (seeds 413, 7, 4242), before -> after:
+
+| | before | after |
+|---|---|---|
+| road samples over 40% | 1,508 | **1,318** |
+| steepest anywhere | **376.2%** | 225.0% |
+| Cathedral Woods | 104 over, worst 374.2% | **4 over, worst 49.6%** |
+| Cypress Cliffs | 2 over, worst 376.2% | **none** |
+| Driftwood Cove | 4 over, worst 290.8% | **none** |
+| Windward Downs | 76 over, worst 97.5% | **4 over, worst 47.9%** |
+
+### The check, and why nothing here could see this before
+
+`tools/roadgrade.mjs`. Its worst finding on the broken tree was 376%; `tools/geography.mjs`, which
+measures the same quantity, found 40.33% and called that its maximum. Three reasons, all of them
+about the SWEEP rather than the measurement:
+
+- **its dense walk is 12 chunks round the origin** (`CORE`) and the fault is at chunk j=18;
+- **it walks the city's logical lattice** (`project`), and none of the region's roads is on it;
+- **it discards runs under 140 m** (`SMOOTH+60`).
+
+So `roadgrade.mjs` does not try to know where the roads are. It walks the world on the 4 m lattice the
+ground mesh itself is built on, in both axes, and asks `World.surface()` at every sample: a road 6.6 m
+wide cannot hide between lines 4 m apart. A run shorter than `alignment.js REACH` is a road's WIDTH,
+crossed, and is dropped - that is what keeps this from reporting camber as if it were a hill, which is
+`tools/crossfall.mjs`'s subject and not this one. Its coverage is **asserted, not claimed**: every
+chunk `scenic.js north()` declares as the region's must lie inside a swept box, so a region that grows
+past the sweep fails the check instead of quietly shrinking it.
+
+### Still open, measured and not fixed
+
+- **A 9 m notch in the road at the frontier's northern seam.** Seed 413 at 96,5492 (Canal town): the
+  road runs 11.20 -> 6.70 -> 2.20 -> 6.50 -> 10.81 m over eight metres, **225%** each way. That is a
+  trench across the carriageway, not a scarp, and it is a different fault with a different cause. It
+  is the steepest thing left in the world on these three seeds.
+- **4,491 road samples of 1,649,693 (0.272%) still stand on ground `roadworthy()` rejects**, worst
+  398% at 342,1808 (Mountain, seed 4242). Those are the generators that do not ask yet. The predicate
+  is general and exported; adding the question to one is two lines, and the paint has to go through
+  the same gate or it is a worse bug than the one it fixes.

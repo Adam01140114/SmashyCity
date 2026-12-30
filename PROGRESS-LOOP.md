@@ -8510,3 +8510,62 @@ one `roadsIn()` will be called for, and that roads.js's `authored` still consult
 that will catch this coming back, because the regions sit at FIXED chunk ranges and whether a given
 seed's streets happen to run an expressway into one is luck. Mutation tested at `b9b28e2`: red with
 392 declared-but-unbuilt chunks; and red on part one when a predicate is dropped from `authored`.
+## A road that turned into a hill, and the sweep that could not see it
+
+Robert, with a photograph: *"how can a road just turn into a hill?"* Seed 413, the southern edge of
+Cathedral Woods. `World.surface(-192,868)` returned `'road'` on ground rising **318%** between two
+samples 2 m apart, and the wall it stands on runs the whole 576 m frontage of the north corridor -
+581% at its worst.
+
+The full account, with the arithmetic and the cost, is in `GEOGRAPHY.md`, "How can a road just turn
+into a hill? - paint is not a survey". The short version is three things worth carrying forward.
+
+**The fault was not where the previous pass thought it was.** It had been written up as
+`alignment.js corridor` failing to grade a steep street. It is not: `corridor` runs there and does
+what it can (0.28 m of earthwork), and the road at that point is not a street at all. It is a 6.6 m
+ring that `scenic.js surface()` paints round the region's own perimeter - and `terrain.js` has never
+known that ring exists, because the only `d` it measures in that band is the distance to the region's
+MAIN line. Paint and height field had simply never been introduced. `mesa.js` and `frontier.js` do the
+same thing on their own perimeters, so it was one fault in three files.
+
+**The remedy was a choice between the land and the road, and the arithmetic chose.** Lengthening the
+handover is the declared fix for a fixed-length blend (`region.js join`), and it does not reach this
+one: 104 m at `LEAN = .19` wants 821 m of run inside a region 1152 m long, and the region's own side
+edges cannot satisfy the cap at any run length because it is a 100 m plateau 576 m wide. So the land
+stays and the road stops: `terrain.js roadworthy()`, ceilinged at `physics.js RAMP_CHEEK` - the
+steepest surface the game ever asks a car to climb. Measured over three seeds, the region's main line
+fails that test at **zero** of its ~1,000 samples, so connectivity cost nothing; the perimeter ring
+loses 17.6-22.5%, over 25-29 chunks a seed.
+
+**Gating the grip without gating the paint would have been a worse bug.** `city/ground.js` keeps its
+own statement of where the asphalt is and says so at the top of the file. A gate on `surface()` alone
+leaves painted road the car slides off - invisible ice. Both halves go through one predicate, and the
+route splitter that does it lives once, in `terrain.js`, rather than in three copies.
+
+### Two things only the photographs showed
+
+Numbers said 318% for a week and nobody could picture it. The isometric and on-foot cameras cannot:
+they look DOWN, and a 104 m wall 20 m away is just a green rectangle. What works is the chase-behind
+camera (`--view 4`) standing ON the boundary strip and looking ALONG it, at -264,867 facing east. In
+that frame the carriageway and its yellow kerb line run away east, and on the left the same asphalt,
+lane markings and all, rears up into the sky. After the fix the asphalt stops at the kerb and the
+slope beyond it is ground. That pair is in the report; the recipe is here because the next person will
+want it.
+
+The second thing: teleporting a car onto the strip does not leave it there. `look.mjs --at -264,867`
+reports the car at **y=861** - six metres downhill of where it was put, before a frame of input. The
+world was already telling us the surface was not drivable.
+
+### The sweep is the check, not the measurement
+
+`tools/roadgrade.mjs` is new. `tools/geography.mjs` measures the same quantity with more care and
+reported a world maximum of 40.33% on the same tree, because its dense walk is 12 chunks round the
+origin and the fault is at j=18, it walks the city's logical lattice where none of the region's roads
+are, and it drops runs under 140 m. The new one walks the 4 m lattice the ground mesh is built on in
+both axes and asks `World.surface()` at every sample, so it does not need to know where any generator
+put a road - and its coverage is asserted against `scenic.js north()` rather than claimed in a
+comment, so a region that outgrows the sweep fails the check instead of silently shrinking it.
+
+Mutation tested both ways: with `roadworthy()` forced true it goes red at 1,508 against its bar of
+1,318, naming 284,1718 in Cypress Cliffs at 376.2%; with the sweep shrunk to the city box it goes red
+on the coverage assertion, naming chunk -6,18.

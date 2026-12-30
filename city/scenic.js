@@ -8,6 +8,38 @@ export const district=j=>j>=66?frontier.district(j):j<22?'Cathedral Woods':j<24?
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const band=(y,a,b,w)=>ease((y-a)/w)*ease((b-y)/w)
 const edge=(x,y)=>Math.min(288-Math.abs(x),y-864,2016-y)
+// IS THE GROUND HERE A ROAD COULD BE ON? Handed over by terrain.js (useCoastRoadworthy), the way
+// breakwater.js is handed its base and alignment.js its ground, because this file and terrain.js are a
+// cycle - terrain.js imports it for relief() and surface() - and an import here would put one of them
+// in its temporal dead zone. A `var` with no initialiser, hoisted, for the same reason alignment.js's
+// own `var natural` is one; until terrain.js has handed it over, every ground is allowed, which is
+// exactly the behaviour this file had before.
+//
+// WHY THIS FILE NEEDED IT. This region draws two kinds of road: its main coastal route (`line`), which
+// terrain.js surveys - it gets the crown, the roll and the wheel tracks off `roadSurface` - and a 6.6 m
+// ring round its own PERIMETER, which terrain.js has never known about at all, because the only `d` it
+// measures in this band is the distance to that main line. So the perimeter ring is the one road in the
+// world laid on raw hillside: no bench, no camber, no earthwork, nothing. At the region's southern
+// boundary that hillside is the 104 m of relief this region hands back to the ordinary world over a
+// fixed 28 m (`blend`, in relief() below), and the ring is painted straight up it. Measured on seeds
+// 413, 7 and 4242: the main line fails `drivable` at NOT ONE of its ~1,000 samples, and the perimeter
+// ring fails at 17.6-22.5% of its 1,556. That is why the gate below needs no exception for the main
+// road - it costs it nothing - and it is the whole of the fault in one pair of numbers.
+var drivable,layRuns
+// (The three regions' setters have three different NAMES because city/ holds one export to one name -
+// tools/exports.mjs fails the build on a duplicate, and it is right to: import two of them into one
+// module and every module dies on "Identifier has already been declared", a blank page with no stack
+// trace. The FUNCTION they are handed is one function, in terrain.js, which is the part that matters.)
+export const useCoastRoadworthy=(f,runs)=>{drivable=f;layRuns=runs}
+const canRoad=(seed,x,y)=>!drivable||drivable(seed,x,y)
+// A route, laid only over the stretches of it that can carry one. terrain.js owns the splitting
+// (drivableRuns) so the three regions of this corridor cannot each grow their own copy of it.
+// ...and `extra` carries the line's OWN properties through unchanged, rather than this helper deciding
+// them. `scenic:true` is not decoration: city/routes.js and city/scene.js both skip a line without it
+// ("if(!line.scenic&&!line.avenue)continue"), so a helper that added the flag for everybody would
+// quietly enrol these regions' perimeter rings - which have never carried it - into the route graph
+// and the scenery pass. Each call site passes what it passed before.
+const lay=(seed,x0,y0,pts,w,extra)=>(layRuns?layRuns(seed,x0,y0,pts,w):[pts]).map(r=>({pts:r,w,...extra}))
 export function line(seed,y){
  if(y>=3168)return frontier.line(seed,y)
  if(y>=2016)return mesa.line(seed,y)
@@ -86,7 +118,11 @@ export function surface(seed,x,y){
  if(y>=3168)return frontier.surface(seed,x,y)
  if(y>=2016)return mesa.surface(seed,x,y)
  const d=x-line(seed,y)
- if(edge(x,y)<6.6||Math.abs(d)<6.6)return 'road'
+ // A ROAD IS ONLY A ROAD ON GROUND A ROAD COULD BE ON. Both of this region's roads go through the same
+ // gate, deliberately: a rule that spared the main line would be a rule for one road. Where the ground
+ // is a face, the point falls through to what it would have been anyway - the stone, the water or the
+ // forest floor below - so nothing here invents a surface, it just stops claiming a carriageway.
+ if((edge(x,y)<6.6||Math.abs(d)<6.6)&&canRoad(seed,x,y))return 'road'
  if(y>alder.start&&y<alder.end){
   if(Math.abs(x-alder.lane(seed,y,x-d))<4.5)return 'road'
   if(alder.shore(seed,x,y)<0)return 'water'
@@ -119,7 +155,13 @@ export function block(seed,i,j){
   if(u<x||u>=x+48||v<y||v>=y+48)return
   items.push({type,x:u,y:v,w,l,h,mat,block:!!mat,owner:id,id:id+'/n'+items.length,style,...props})
  }
- const path=pts=>lines.push({pts,w:13.2,scenic:true})
+ // THE PAINT GOES THROUGH THE SAME GATE AS THE GRIP, and that is not tidiness - it is the whole
+ // difference between a fix and a new bug. Grip and paint are two separate statements in this codebase
+ // (city/ground.js keeps its own and says so at the top of the file), so gating surface() alone would
+ // leave painted asphalt the car slides off: a trap the player cannot see, which is worse than the
+ // cliff it replaced.
+ const path=pts=>lines.push(...lay(seed,x,y,pts,13.2,{scenic:true}))
+
  const pts=Array.from({length:23},(_,k)=>[line(seed,y+(k-3)*3)-x,(k-3)*3])
  if(pts.some(([u])=>u>=-14&&u<=62))path(pts)
  alder.lots(b,line,add)
