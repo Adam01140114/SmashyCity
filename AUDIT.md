@@ -3996,3 +3996,39 @@ Obsidian field and Volcano - because those sit at j -80..-25 and j 456..539 and 
 ends of it. `tools/connected.mjs` carries the same note about its own sweep never reaching a volcanic
 region. Widening to i -32..54, j -84..544 costs 75 seconds instead of 33 and found seven more kinds
 of fault, one of them in the volcano. Measure which zones a window reaches before describing it.
+
+## A residue is a shared resource, and a flee that outruns the car is dead code
+
+Two faults found by the birds agent in another agent's finished, green file. Both are
+general, both are cheap to repeat, and neither was caught by any check that existed.
+
+**1. The crows were drawing in 2 chunks of 2,809.** `fauna-sky.js` took `n%4===3` and
+said in a comment why that was safe: the herds are `n%4===1` and the gummies `n%4===2`,
+so nothing could shadow it. True when written. Then `fauna-farmyard.js` landed with
+goats on `n%4===3` in Fields, Oak wood, Castle and Orchards, and it sits EARLIER in the
+chain - so the crows kept Village and Polder farm and nothing else. Measured after the
+move to `n%4===2` (the gummies' residue, which is candy-only and so can never meet
+them): crows 18, goats 32, sweets 5 - the mob is in the world and nothing else moved.
+
+This is the second animal lost this way; the giant panda drew in 0 of 2,809 because the
+deer fallback claimed bamboo first. **Picking a residue nothing uses today is not
+enough, because the chain grows.** Pick one that cannot be contested in YOUR zones, and
+write down which zones those are. `fauna-insects.js` does the strongest version of this:
+it takes a whole modulus (11) nobody else uses, so none of its ten can ever contest a
+chunk and the next agent has one line to grep.
+
+**2. A flee that is a function of distance alone can never be caught.** The crows called
+`knocked()` only in the branch that runs when `al<=.04`. Work that back through the alarm
+ramp and `al<=.04` needs the nearest car to be 63 m away - so they were only knockable
+when nothing could reach them, in a file whose own header says they can be hit. "Still on
+the ground" and "car still far off" were the same statement.
+
+The birds agent had written the identical bug into its own pheasant and magpies and found
+it the only way this can be found: it drove a car at 20 m/s through **every square metre**
+of the chunk and recorded **zero hits**. The fix is that a flush takes time, and for the
+first metre and a half of it the bird is still inside the box of anything on the road -
+so `knocked()` is asked whenever the lift is under 1.5 m, not when the alarm is low.
+
+**If you write a flee, prove a car can still catch it.** A brute-force sweep of car
+positions over the chunk, counting hits, is the only evidence that counts; `knockdown.mjs`
+checks that the CALL is there, not that it can ever fire.

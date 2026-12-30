@@ -53,11 +53,23 @@ const clamp=v=>v<0?0:v>1?1:v
 //   'Snowy pines', 'Ski hill' the reindeer have the snow, and a mob on snow is a different animal
 //   'Lava fields', 'Ash plains', 'Obsidian field'  nothing lives there and nothing should
 const FARM=['Fields','Polder farm','Orchards','Village']
-// n%4===3 ON PURPOSE. Every herd in fauna-herds.js is n%4===1 and the gummies are n%4===2, so a
-// crow chunk is never a chunk the herds already own - the chain asks them first and would win. The
-// cattle in the polder and the sheep in the fields stay exactly where they were.
+// n%4===2, AND THE REASON IS WORTH READING BEFORE YOU PICK A RESIDUE OF YOUR OWN.
+//
+// This was n%4===3, chosen because the herds are n%4===1 and the gummies n%4===2, so it could not
+// be shadowed by anything that existed AT THE TIME. Then city/fauna-farmyard.js landed with goats
+// on n%4===3 in Fields, Oak wood, Castle and Orchards, and it sits EARLIER in the chain - so the
+// crows kept Village and Polder farm and nothing else. Measured: goats 32 chunks, crows 2, in the
+// whole 2,809-chunk sweep. The mob was all but absent from the world and every check was green.
+//
+// n%4===2 is the gummies' residue, and that is deliberate rather than careless: the gummies are
+// CANDY-only (SWEET in fauna-herds.js excludes everything here), so the two can never meet. A
+// residue is only contested inside the zones that share it.
+//
+// The general rule, now learned twice: picking a residue nothing uses today is not enough, because
+// the chain grows. Pick one that cannot be contested in YOUR zones, and write down which zones
+// those are - which is what this comment is for.
 const crows=(b,n)=>b.rural&&FARM.includes(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over
- &&!b.lake&&!b.trail&&n%4===3
+ &&!b.lake&&!b.trail&&n%4===2
 
 // BATS: somewhere to roost. A bat colony is a hole - a hollow tree, a cleft, a roof - and the zones
 // are the ones that have one.
@@ -246,13 +258,28 @@ export function skyFauna({s,g,b,n,G,t,x,y,plain,knocked}){
     const z=h+lift+Math.sin(t*11+i*1.7)*.22
     const yaw=Math.atan2(awx,-awy)
     const beat=Math.sin(t*9+i*1.9)*.3
-    s.box(a2,v2,z+.18,.2,.46,.2,CROW,yaw)                   // the body
-    s.box(a2+awx*.3,v2+awy*.3,z+.2,.15,.17,.16,CROW,yaw)    // the head
-    s.box(a2+awx*.44,v2+awy*.44,z+.23,.07,.17,.06,BILL,yaw) // the bill
-    s.box(a2-awx*.36,v2-awy*.36,z+.2,.16,.3,.07,CROW,yaw)   // the tail
+    // A BIRD STILL INSIDE A BONNET'S HEIGHT CAN BE HIT, AND THIS IS WHERE THAT WAS LOST.
+    //
+    // knocked() used to be asked only in the branch above, the one that runs when al<=.04. Work
+    // that back through `alarm`: al<=.04 needs the nearest car to be at least 63 m away. So the
+    // crows were only ever knockable when no car was near enough to touch them, and the call was
+    // dead code in a file whose own header says they can be hit. Found by the birds agent, which
+    // had written the identical bug into its pheasant and caught it by driving a car through every
+    // square metre of a chunk and recording zero hits.
+    //
+    // The fix is the one it used: the flush takes time, and for the first metre and a half of it
+    // the bird is still inside the box of anything on the road. Below that height it goes through
+    // knocked() like anything else; above it, it is genuinely out of reach.
+    const low=lift<1.5
+    const put=low?(knocked(s,g,b.id+'/crow'+i,a2,v2,h)||((bx,by,bz,bw,bl,bh,col)=>s.box(bx,by,bz,bw,bl,bh,col,yaw)))
+                 :((bx,by,bz,bw,bl,bh,col)=>s.box(bx,by,bz,bw,bl,bh,col,yaw))
+    put(a2,v2,z+.18,.2,.46,.2,CROW)                         // the body
+    put(a2+awx*.3,v2+awy*.3,z+.2,.15,.17,.16,CROW)          // the head
+    put(a2+awx*.44,v2+awy*.44,z+.23,.07,.17,.06,BILL)       // the bill
+    put(a2-awx*.36,v2-awy*.36,z+.2,.16,.3,.07,CROW)         // the tail
     for(const d of [-1,1]){
-     s.box(a2-awy*d*.32,v2+awx*d*.32,z+.2+beat,.42,.22,.07,CROWWING,yaw)   // the wings, beating
-     s.box(a2-awy*d*.62,v2+awx*d*.62,z+.2+beat*1.5,.3,.18,.06,CROWWING,yaw)
+     put(a2-awy*d*.32,v2+awx*d*.32,z+.2+beat,.42,.22,.07,CROWWING)   // the wings, beating
+     put(a2-awy*d*.62,v2+awx*d*.62,z+.2+beat*1.5,.3,.18,.06,CROWWING)
     }
    }
   }
