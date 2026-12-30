@@ -4164,3 +4164,79 @@ When adding anything drawn per frame, ask once: *what calls this, and what stand
 front of it?* Walk up from the painter to the loop and read every `continue` and every
 `return` on the way. It takes a minute and it is the only thing that would have caught
 this.
+
+## Every animal check in this repo asked the painter, and none of them asked the game
+
+**The swan did not exist in the game, and 36 claims, 8 checks and a published catalogue all said it
+did.** `city/streets.js` calls `eventArt()` - and through it the whole `city/fauna-*.js` chain - from
+exactly one place in the game, inside the loop over nearby chunks, behind a row of `continue` guards.
+`b.lake` was in that row beside the two highway flags, so **every lake and sea chunk was skipped
+before the painter was ever reached**, and everything that lives on water was drawn by nothing.
+
+Measured over the 2,809 chunks of seed 413: the swan drew in 34 chunks and the game asked for **none**
+of them; the heron lost 23 of its 24; 170 `Lake` chunks and 61 of `The Sound` held ducks or a dolphin
+pod that no player has ever seen.
+
+**Why nothing caught it.** `tools/faunasplit.mjs`, `tools/ducks.mjs`, `tools/dolphins.mjs` and
+`tools/wildlife.mjs` all import the painter and call it themselves, with a chunk they chose
+themselves. That is the right way to measure what an animal LOOKS like and it is no way at all to
+find out whether the game ever draws one. Every one of them was green throughout. The line
+`if(b.lake&&b.zone==="Open ocean"&&...)fieldLife(...)` immediately above the guard is somebody
+hitting this before and patching one zone around it rather than reading the guard.
+
+**How it was found, and the general lesson.** By hooking `third.streets.box` in the running game,
+parking eleven metres off a `Lake` chunk, and comparing what the live painter put inside that chunk
+against what `eventArt` said it would: **0 boxes against 89.** Nothing short of driving there could
+have told you.
+
+- A check that calls the painter proves the painter works. It proves nothing about whether the
+  painter is called. Those are two different questions and this repository only ever asked the first.
+- `tools/reached.mjs` now asks the second: it reads the `continue` guards out of `streets.js` itself,
+  evaluates them against the real world, and fails if any fauna claim draws only in chunks the game
+  skips. Mutation-tested - put `b.lake` back in the guard and it goes red naming the swan.
+
+**Two traps in taking this measurement, each of which looked exactly like the bug.**
+`__dev.go(x,y)` moves `g.p`, but the camera follows `focus(q)=q.car||q.walker||g.p` - so after
+`__dev.drive()` the player is in a DIFFERENT car, the teleport moved an empty one 1,300 m away, and
+the painter went on drawing the start area. "0 boxes near the animal" meant the camera was in another
+county. And the police do not stop for a screenshot: a parked car gets `Busted`, which freezes the
+clock, and a frozen `g.t` makes every phase-gated animal in the world look dead. Clear `heat`,
+`level`, `chopper` AND `players[0].out` on a timer, not once.
+
+## `z` is the CENTRE of a box in the fauna chain, and the BOTTOM in a model
+
+Both are true and they are different painters. `city/models.js` builds models through a mesher whose
+`box(x,y,z,w,l,h)` puts `z` at the BOTTOM (there is a section about it above). The per-frame painter
+the fauna chain draws into is `Streets.box` in `city/streets.js`, which is an `InstancedMesh` of a
+unit `BoxGeometry` - a box centred on its origin - so `z` there is the box's MIDDLE. Read the deer in
+`city/fauna-herds.js` if you want it confirmed from the other end: its legs are `.69` tall at `h+.34`,
+which stands them on the ground only if `z` is the centre.
+
+Get it the wrong way round and every height, every clearance and every "is this box buried" sum is
+out by half the box, in a way that looks plausible all the way through.
+
+## A residue you measured this morning is worth a tenth of that by the afternoon
+
+Three agents added a fauna file on the same day - ten insects, ten wild birds, ten small mammals -
+and each picked its hash residues by measuring them against the chain **as it stood when that agent
+started**. The small-mammal set was measured at 42 rabbit chunks, 38 weasel and 40 hedgehog in seed
+413. After a rebase onto the other two, the identical residues were worth **10 rabbit, 1 weasel and
+10 hedgehog**, because `city/fauna-insects.js` takes ten of eleven residues (`n%11===1,3..10`) across
+meadow and wood country and the birds take three of eight across the farmland.
+
+**Nothing failed, and nothing could have.** `tools/faunasplit.mjs` asks whether a claim ever draws,
+and a claim that has fallen from 38 chunks to 1 still draws. "This predicate accepts the chunk" and
+"this file is the one that gets it" are different questions, and only the per-claim tally
+faunasplit prints at the end even hints at the second - as a number nobody is comparing against
+anything.
+
+- **Re-measure after a rebase, not before.** A residue is a claim about the whole chain, and the
+  chain changes under you. Counting again cost one script and five minutes; not counting would have
+  shipped a weasel in one chunk of 2,809.
+- **Search, do not guess.** Picking by hand against a table of what other files use stops working at
+  about four files. Counting every residue of every modulus from 3 to 13 against the live chain takes
+  seconds and gives the answer, including which zones still have room at all - and it is how the
+  Airport turned up: 75 chunks of mown grass between the runways that no fauna file had ever named.
+- **A predicate accepting a chunk is not an animal in it.** The beaver's residue asks for 22 lake
+  chunks and it draws in 14; the other eight are open water with no bank anywhere in them. Search on
+  what the painter DRAWS, not on what the predicate admits, or every number is 50% optimistic.
