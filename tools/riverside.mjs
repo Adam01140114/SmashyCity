@@ -135,3 +135,86 @@ assert(chunks>100,'only '+chunks+' river chunks were seen, so none of this is re
 assert(withLanding>chunks*.2&&withLanding<chunks*.5,'landings in '+withLanding+' of '+chunks+' chunks')
 assert(boats>staithes*.5,'only '+boats+' boats for '+staithes+' landings')
 console.log('river: '+chunks+' chunks, '+staithes+' timber landings straddling the bank, '+boats+' boats afloat beside them, both models built to the size they declare - ok')
+
+// ---------------------------------------------------------------------------------------------------
+// THE MARSH: ten wetland models along the river's banks and round the lake shore (city/riverside.js
+// marshIn, drawn by city/models-n-wetland.js).
+//
+// Two things here that nothing else would see, and one of them is the whole reason the feature can be
+// trusted:
+//
+//  1. ANYTHING AFLOAT IS REALLY AFLOAT. generate() runs before a chunk has neighbours, so marshIn
+//     cannot call World.surface() - it uses lakeSurface() for the lake and the WATER band the block at
+//     the top of this file already pins for the river. That is a shortcut, and a shortcut drifts. So
+//     this walks every marsh item the world actually places and asks THE AUTHORITY, at the centre of
+//     the box and at all four of its corners rather than only at the point it is pinned to: a reed bed
+//     whose middle is in the water can still have a third of itself up the beach, which is the same
+//     fault as the thirteen metre boat in the seven metre box.
+//
+//  2. THE MODEL TURNS WITH ITS SHORE. Every wetland model is written in one frame - +x along the
+//     shore, +y toward the water - and o.axis turns it a quarter turn for a bank that runs the other
+//     way. If that wrapper ever stops working the models still draw, still connect, still count the
+//     right number of boxes and colours, and every boardwalk on an east-west shore lies ALONG the
+//     beach instead of reaching out over the water. The same class of error as a sign 0.3 m wide and
+//     5.4 m long with the lettering on an edge, and nothing headless would notice it.
+{
+ const {MARSH}=await import('../city/riverside.js')
+ const {wetlandModel}=await import('../city/models-n-wetland.js')
+
+ // 2 first, because it needs no world: build each model both ways round and insist the footprint swaps
+ const foot=o=>{
+  const lo=[Infinity,Infinity],hi=[-Infinity,-Infinity]
+  const m={ox:0,oy:0,oz:0,pose(){},text(){},line(){},poly(){},
+   box(x,y,z,bw,bl){lo[0]=Math.min(lo[0],x-bw/2);hi[0]=Math.max(hi[0],x+bw/2)
+    lo[1]=Math.min(lo[1],y-bl/2);hi[1]=Math.max(hi[1],y+bl/2)}}
+  assert(wetlandModel(m,o),'the wetland model refused to draw a '+o.type)
+  return [hi[0]-lo[0],hi[1]-lo[1]]
+ }
+ for(const t of MARSH){
+  const a=foot({type:t,x:3.25,y:7.5,w:3,l:5,h:1.4,axis:0,face:0,style:1})
+  const b=foot({type:t,x:3.25,y:7.5,w:5,l:3,h:1.4,axis:1,face:0,style:1})
+  assert(Math.abs(a[0]-b[1])<.6&&Math.abs(a[1]-b[0])<.6,
+   t+' is drawn '+a.map(v=>v.toFixed(1)).join(' x ')+' on one shore and '+b.map(v=>v.toFixed(1)).join(' x ')
+   +' on a shore running the other way. o.axis is meant to turn the model a quarter turn, so the two '
+   +'should be each other swapped - as they stand, one of them is lying along the water instead of '
+   +'reaching out over it, and nothing else here can see that')
+ }
+ // and the turn has to DO something: a model that ignored axis would pass the test above by symmetry
+ {
+  const a=foot({type:'boardwalk',x:3.25,y:7.5,w:1.8,l:5.2,h:1.3,axis:0,face:0,style:0})
+  assert(a[1]>a[0]*1.8,'a boardwalk is drawn '+a[0].toFixed(1)+' x '+a[1].toFixed(1)
+   +' - it is meant to reach OUT over the water, so it is long across the shore, not along it')
+ }
+
+ // 1. every placed item, against the ground itself
+ let items=0,probes=0,afloat=0,ashore=0
+ const seen=new Map()
+ const w=new World(413)
+ for(let i=-30;i<=30;i++)for(let j=-30;j<=30;j++){
+  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B); if(!b)continue
+  for(const o of b.items||[]){
+   if(!MARSH.includes(o.type))continue
+   items++; seen.set(o.type,(seen.get(o.type)||0)+1)
+   if(o.wet)afloat++; else ashore++
+   for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
+    const x=o.x+dx*(o.w/2-.2),y=o.y+dy*(o.l/2-.2),s=w.surface(x,y)
+    probes++
+    if(o.wet)assert.equal(s,'water','a '+o.type+' at '+b.id+' has a corner on '+s+', not in the water')
+    else if(o.type!=='boardwalk')
+     assert(s!=='water'&&s!=='road'&&s!=='bridge',
+      'a '+o.type+' at '+b.id+' has a corner on '+s+' - it is meant to stand on the wet ground')
+   }
+  }
+ }
+ assert(items>300,'only '+items+' marsh items were found, so none of this is really tested')
+ assert(afloat>50&&ashore>50,'the marsh is '+afloat+' afloat and '+ashore+' ashore - one half of it '
+  +'has stopped being placed, and a margin is both')
+ // EVERY ONE OF THE TEN IS REALLY IN THE WORLD. A model that is placed nowhere is a model
+ // tools/connected.mjs and tools/modelsplit.mjs skip for want of an example, and they say so by
+ // saying nothing - which is how a weighting that drops a type to one in sixty ships unmeasured.
+ const absent=MARSH.filter(t=>!seen.has(t))
+ assert.equal(absent.length,0,'the marsh never places '+absent.join(', ')+', so nothing measures them')
+ console.log('marsh: '+items+' wetland items over 61x61 chunks ('+afloat+' afloat, '+ashore
+  +' on the wet ground), '+probes+' surface probes against World.surface() with none astray; all '
+  +MARSH.length+' models placed ('+MARSH.map(t=>t+' '+seen.get(t)).join(', ')+') and each turns with its shore')
+}

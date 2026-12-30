@@ -63,7 +63,13 @@ export const CATEGORIES=[
    // washed-up net floats. Each is a different BAND of a sorted shore, so none of them reads at
    // distance like the seaStack, island, tidePool, driftwood, basin or palm already on this coast
    'marramDune','saltMarsh','shingleBank','barnacleRock','wrackLine','shellMidden','timberGroyne',
-   'musselBed','seaHolly','netFloats']},
+   'musselBed','seaHolly','netFloats',
+   // the marsh (city/models-n-wetland.js): the river's two margins and the lake shore, placed by
+   // city/riverside.js - reeds and bulrush standing in the shallows, lilies and duckweed on the
+   // flat of it, a peat pool and a sphagnum hummock on the wet ground behind the line, a drowned
+   // willow, and the three things that say people come here: a boardwalk, a sluice and a heron's post
+   'reedBed','cattails','bogPool','sphagnumMound','waterLilies','duckweedMat','willowStump',
+   'boardwalk','sluiceGate','heronPole']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
