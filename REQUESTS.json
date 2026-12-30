@@ -514,6 +514,18 @@
    "status": "done",
    "request": "I do not know if I really want the ability to lose the cops - make it a checkmark in the developer options.",
    "notes": "Done: SWITCH.escape in city/tune.js, shown as \"Losing the cops\" in the developer section of the pause menu (the rows build themselves from the table, so it needed no menu code). Off, the search still runs - they lose sight of you, the circle goes up, hiding and swapping cars still matter - but it can never be WON: the clock does not move and the wanted level never comes off by getting away. You get out by being busted, dying, or ending the run. The HUD says \"they will not give up\" instead of counting down to something that cannot happen."
+  },
+  {
+   "id": 56,
+   "status": "done",
+   "request": "There is a glitch where when a plane crashes and explodes, the plane model still stays there instead of becoming like a broken ash exploded version or something. Audit where else this happens and fix it.",
+   "notes": "Done, and the audit's answer was everywhere: all five city/models-v-*.js files swapped the paint for a burnt grey at zero health and not one changed shape, and in the 3D view it was not even grey because third.js carMesh() forced hp:100 into the model and hp was in neither cache key. city/wreck.js is one transformation applied to whatever any model draws - the trim knocked off (some of it landing on the road as debris), the height above the sill line folded by the vehicle's own armour, the hull slumped, every panel sprung out of line, the paint charred to one of six burnt greys keeping a quarter of each panel's own value. Model.box is a dispatcher and the painters are drawBox, so one piece of code wrecks all 57 vehicles and whatever is added next. Also: flat tyres, brake lights out, and a helicopter's rotor and a plane's propeller gone in both views. tools/wrecks.mjs, mutation tested three ways."
+  },
+  {
+   "id": 57,
+   "status": "done",
+   "request": "Add a game mechanic where the player cannot crash into buildings with the plane or else the plane will explode, that makes flying it through the city more risky.",
+   "notes": "Done. The real hole was that an aircraft's collision body is its FUSELAGE - physics.js car() builds it from p.w, 1.9 m for a plane whose wing is 9.78 m tip to tip - so the outer four metres of each side had no collision and a wing went clean through a skyscraper. city/air.js flewInto() tests seven points over the whole airframe against anything that blocks, is stone and stands 4 m or more; crashInto() puts a fireball on the wall, kills its forward way and sets `shot`, so it glides down smoking, explodes where it lands and leaves the hulk. WASTED / FLEW INTO A BUILDING. Three judgement calls for Robert: a speed bar per class (plane 18 m/s, heli 14 - a helicopter is landed deliberately next to things); buildings and stone structures only, so trees, lamps, signals, cranes, masts and hoardings are deliberately NOT in it; and police helicopters are exempt because fly() has no obstacle avoidance and the air war downtown would delete itself. tools/airframe.mjs, mutation tested three ways."
   }
  ],
  "known_red_checks": [

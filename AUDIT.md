@@ -4782,3 +4782,47 @@ thirds of a metre behind it, outside the 0.6 m footprint `stand()` samples, so o
 ground it hung **0.51 m** in the air. Note that widening the footprint would have been the
 wrong fix - `stand()` takes the HIGHEST ground in it, so a wider search lifts the whole animal
 further. The tail follows the ground under the tail, downwards only.
+
+## A state nothing ever draws is a state nothing can check
+
+Zero health is a state every vehicle in this game can be in, and until 2026-12-30 nothing in
+`tools/` had ever built a vehicle in it. Fifty-seven vehicles, nine `hp<=0` branches across five
+model files, and every one of those branches changed one colour and nothing else - so every wreck in
+the game was its own showroom model painted grey, and the whole suite was green.
+
+It is worse than a missing check, because of how the 3D view caches. `city/third.js` `carMesh()`
+built every body with `hp:100` FORCED into the object it handed the model, and hp was in neither
+`carGeo`'s key (`model|paint|who|cop`) nor `cars`'s. So in the view the game ships in, a destroyed
+vehicle was not even grey: it was served back, for the rest of the session, the exact mesh it was
+born with. Three separate things had to be wrong at once and each of them individually looks
+harmless.
+
+**The general lesson.** Ask of any state a thing can be in: does a check ever CONSTRUCT it? Not "is
+there a check near this code" - construct it, and compare the thing with itself in the other state.
+`tools/wrecks.mjs` does that for every vehicle, and the comparison is what makes it impossible to
+fake: it does not know what a wreck should look like, it only knows that it must not be the showroom
+model. The same question is worth asking of every other state in here that only one branch of one
+expression distinguishes.
+
+**And a cache key is part of the model.** A transformation applied inside a draw call is invisible to
+a cache that does not key on the thing that triggers it, and the failure is silent, intermittent to
+the eye, and looks like a drawing bug rather than a cache bug. If you add a state that changes what
+a model draws, find the caches on the way to the screen before you believe the picture.
+
+## An aircraft's collision body is 1.9 m wide and its wing is 9.78 m
+
+`city/physics.js` `car()` builds every vehicle's collision body out of `p.w`, and for a plane `p.w`
+is the FUSELAGE - 1.9 m, giving three discs 0.93 m across. The wing is 9.78 m tip to tip and a
+helicopter's rotor disc the same. So the outer four metres of each side has never had any collision,
+and a plane could be flown past a skyscraper with three metres of daylight on the nose with its wing
+inside the wall - no damage, no sound, nothing in any log.
+
+It survived because of how the question gets asked. "Do aircraft collide with buildings?" has the
+answer yes - `city/game.js` runs the same `o.block` loop for them - and a test flown straight at a
+tower passes. The fault is only reachable by flying PAST one. A check that aims at the middle of a
+thing can never find an edge that is missing.
+
+`p.w` and `p.l` are the numbers the physics knows; the drawn shape is in `city/models-v-*.js` and
+can be much bigger (a wing, a rotor, a crane jib, a bus's mirrors). Anything that wants to know how
+much room a vehicle takes up has to say which of the two it means, and `tools/airframe.mjs` is the
+pattern for keeping the second honest: measure it off the model and fail when the two drift apart.

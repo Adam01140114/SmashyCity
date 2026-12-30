@@ -51,6 +51,7 @@ import {blocked,fogFade,blockerReach} from './occlude.js'
 import {light} from './roads.js'
 import {grid,ground as groundAt,height,TERRAIN} from './terrain.js'
 import {followCar,suspension} from './feel.js'
+import {wreckOf,wreckTag} from './wreck.js'
 import {reflection,coat,common,roadLight,lighting,sunDiffuse,sunlit} from './finish.js'
 import {cockpit} from './cockpit.js'
 import {eyeBack} from './eyeline.js'
@@ -93,7 +94,10 @@ export class Mesher extends Model{
  at(x,y,z){return [this.ox+x*this.ca+y*this.sa,this.oz+z,-(this.oy-x*this.sa+y*this.ca)]}
  tri(a,b,c,k){this.P.push(...a,...b,...c);for(let i=0;i<3;i++)this.C.push(k[0],k[1],k[2])}
  quad(a,b,c,d,k){this.tri(a,b,c,k);this.tri(a,c,d,k)}
- box(x,y,z,w,l,h,color){
+ // drawBox, not box: Model.box is the one door every box goes through and it is where a destroyed
+ // vehicle is folded, slumped and charred (city/wreck.js). Rename this back to `box` and the 3D view
+ // - the view the game ships in - silently stops wrecking anything.
+ drawBox(x,y,z,w,l,h,color){
   if(!color||w<=0||l<=0)return
   const k=col(color),x0=x-w/2,x1=x+w/2,y0=y-l/2,y1=y+l/2,z1=z+Math.max(h,.001),p=(a,b,c)=>this.at(a,b,c)
   this.quad(p(x0,y0,z1),p(x1,y0,z1),p(x1,y1,z1),p(x0,y1,z1),k)
@@ -104,8 +108,8 @@ export class Mesher extends Model{
   }
  }
  poly(color,...pts){const k=col(color),v=[];for(let i=0;i<pts.length;i+=3)v.push(this.at(pts[i],pts[i+1],pts[i+2]));for(let i=1;i+1<v.length;i++)this.tri(v[0],v[i],v[i+1],k)}
- line(color,w,x,y,z,a,b,d){
-  // a thin upright ribbon between the two points
+ drawLine(color,w,x,y,z,a,b,d){
+  // a thin upright ribbon between the two points (drawLine, not line: see drawBox above)
   const k=col(color),p=this.at(x,y,z),q=this.at(a,b,d),hw=Math.max(.03,w/2)
   this.quad([p[0],p[1]-hw,p[2]],[q[0],q[1]-hw,q[2]],[q[0],q[1]+hw,q[2]],[p[0],p[1]+hw,p[2]],k)
  }
@@ -900,14 +904,28 @@ ${BEAM_SHADOW}
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(cl,3));g.setAttribute('grade',new T.Float32BufferAttribute(gr,1))
   return new T.Mesh(g,this.groundMats?.get(key)||(this.groundMats??=new Map).set(key,this.cutaway(new T.MeshBasicMaterial({map:tex,vertexColors:true}))).get(key))
  }
- // a car's shape, built once per look (model, paint, police or not), then moved about
+ // a car's shape, built once per look (model, paint, police or not, wrecked or not), then moved about
+ //
+ // WRECKS. `hp:100` used to be forced into the object this hands the model, and hp was in neither of
+ // the two cache keys - so in this view, which is the view the game ships in, a vehicle that was
+ // destroyed kept the mesh it was born with: the right shape, the showroom paint, for ever. That is
+ // the whole of what Robert saw when a plane blew up and stayed a plane. The wreck VARIANT goes in
+ // the key (city/wreck.js: eight of them, picked off the vehicle's id) so a wreck and an intact car
+ // can never be served each other's geometry, and one wrecked Comet's hulk is still shared by every
+ // other wrecked Comet in the same variant, exactly the way the paint is.
+ //
+ // hp goes in as 0 or 100 and nothing between. The models read hp for a hurt TINT as well
+ // (city/models-v-cars.js), and this view has never shown that tint; turning it on here would be a
+ // second change hiding inside this one, and it would put every dented car in the city on its own
+ // private geometry.
  carMesh(a){
-  const key=a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')
+  const W=wreckOf(a),wt=wreckTag(W)
+  const key=a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+wt
   const damaged=a.look||a.flat||a.lostWheel||a.lostDoor||a.lostBumper
   let geo=damaged?null:this.carGeo.get(key)
   if(!geo){
    const m=this.m;m.ox=0;m.oy=0;m.oz=0
-   m.pose(0);m.auto({...a,splitWheels:a.who==="player"&&a.p.cls==="car",roll:0,glass:0,a:0,pitch:0,lean:0,z:0,vz:0,flip:0,hp:100,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
+   m.pose(0);m.auto({...a,splitWheels:a.who==="player"&&a.p.cls==="car",roll:0,glass:0,a:0,pitch:0,lean:0,z:W?0:0,vz:0,flip:0,hp:W?0:100,boomed:!!W,age:0,forward:0,brake:0,rotor:0,prop:0,bare:true},0,true)
    geo=m.geometry();geo.userData.texts=m.texts||[];m.texts=[];if(!damaged)this.carGeo.set(key,geo)
   }
   const mesh=new T.Mesh(geo,a.p.cls==='car'?this.coated:this.litFlat)
@@ -933,9 +951,12 @@ ${BEAM_SHADOW}
    }
   }
   for(const t of geo.userData.texts)mesh.add(this.textMesh(t))
-  // a helicopter's rotor and a plane's propeller: their own parts, turned every frame (sync)
-  if(a.p.cls==='heli'){const r=this.rotor();mesh.add(r);mesh.userData.rotor=r}
-  if(a.p.cls==='plane'){
+  // a helicopter's rotor and a plane's propeller: their own parts, turned every frame (sync).
+  // A WRECK HAS NEITHER. They are third.js's own meshes hung onto the body, so city/wreck.js - which
+  // only ever sees what the model file draws - cannot reach them: a burnt-out helicopter would sit in
+  // the street with a 9.78 m rotor still turning over it. The blades went with the crash.
+  if(a.p.cls==='heli'&&!W){const r=this.rotor();mesh.add(r);mesh.userData.rotor=r}
+  if(a.p.cls==='plane'&&!W){
    if(!this.propGeo){const m=this.m;m.ox=m.oy=m.oz=0;m.pose(0);m.box(0,0,-.95,.16,.05,1.9,'#242335');m.box(0,0,-.07,1.9,.05,.14,'#242335');this.propGeo=m.geometry()}
    const r=new T.Mesh(this.propGeo,this.flat);r.position.set(0,.97,-(a.p.l*.5+.08));mesh.add(r);mesh.userData.prop=r
   }
@@ -1332,7 +1353,9 @@ void main(){
   // the cars
   const seen=new Set
   for(const a of g.race?.ug?g.cars.concat(g.race.cars):g.cars){
-   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.look,a.flat,a.lostWheel,a.lostDoor,a.lostBumper].join(':');seen.add(key)
+   // (wreckTag: without it the mesh built while the vehicle was alive is kept and reused after it
+   //  dies, which is what left a destroyed plane sitting in the street in showroom paint)
+   const key=a.id+'|'+a.model+'|'+a.paint+'|'+a.who+(a.cop?'|cop':'')+'|'+[a.look,a.flat,a.lostWheel,a.lostDoor,a.lostBumper].join(':')+wreckTag(wreckOf(a));seen.add(key)
    let m=this.cars.get(key);if(!m){m=this.carMesh(a);this.cars.set(key,m);this.scene.add(m)}
    if(a===f)this.focusCar=m
    // (nose up or down - a.pitch - and banked - a.lean - as the 2D view poses it; rolled over - a.flip)
@@ -1350,7 +1373,9 @@ void main(){
     for(const {tire,hub,radius,axle} of m.userData.wheels){
      const corner=(tire.position.x<0?'L':'R')+(axle<0?'F':'B')
      tire.visible=a.lostWheel!==corner
-     tire.scale.y=radius*1.89*(a.flat===corner?.63:1)
+     // down on its rims: a wreck's tyres are all flat, not just the one you shot out. The wheels are
+     // this view's own meshes and not boxes a model drew, so city/wreck.js never sees them.
+     tire.scale.y=radius*1.89*(a.flat===corner||a.hp<=0?.63:1)
      tire.position.y=tire.scale.y*.5-lift+pose.bank*tire.position.x+pose.pitch*tire.position.z
      tire.rotation.y=axle<0?-(a.steer||0)*.43-(a.rackDamage||0)*.13:0
      hub.rotation.x=-(a.travel||0)/radius
@@ -1416,7 +1441,9 @@ void main(){
    }
    const sir=siren(a,0),red=Math.sin(t*16+a.id)>0;gr.visible=sir&&red;gb.visible=sir&&!red;if(sir)put(red?gr:gb,0,0,w*3.1,l*1.95)
    const slick=this.cut.uWet.value
-   brake.visible=z<1&&(a.brake>.2||slick>.05&&this.st.night>.12)
+   // (a wreck's lights are out. city/game.js holds a destroyed vehicle on full brake so it stays
+   //  put, which used to leave two red lamps glowing under a burnt-out hull)
+   brake.visible=a.hp>0&&z<1&&(a.brake>.2||slick>.05&&this.st.night>.12)
    if(brake.visible){
     brake.material.opacity=(a.brake>.2?.58:.23)*(1-z)
     put(brake,0,-l/2-.28-slick*.79,w*1.46,2.38+slick*3.7)
