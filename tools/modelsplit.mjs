@@ -1,3 +1,10 @@
+// EXAMPLE SWEEP WIDENED to +-56 (30 Dec). This gathers one placed example of each model, and at
+// +-20 it reached neither the desert nor the valley woods of seed 413 - so every model in those
+// places was SKIPPED. Not failed: skipped, silently, with the run green and the only trace being a
+// name absent from a list. Two agents hit it on the same afternoon and both correctly declined to
+// widen a shared instrument mid-flight, so it is done here, once.
+//
+// The step stays 2. It is the REACH that was wrong, not the resolution.
 // SPLITTING THE PROPS SO THE RENOVATION CAN BE WORKED IN PARALLEL.
 //
 // Robert approved the renovation order and asked for it to be swarmed. It could not be: every prop
@@ -160,7 +167,7 @@ for(const f of FILES){
  const {World}=await import('../city/world.js')
  // real placed items, so each model is built at the size and style the world actually gives it
  const B=48,w=new World(413),eg=new Map()
- for(let i=-20;i<=20&&eg.size<400;i+=2)for(let j=-20;j<=20;j+=2){
+ for(let i=-56;i<=56&&eg.size<400;i+=2)for(let j=-56;j<=56;j+=2){
   let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
   if(c)for(const o of c.items||[])if(o.type&&!eg.has(o.type))eg.set(o.type,{...o})
  }

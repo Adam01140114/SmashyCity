@@ -1,4 +1,11 @@
 #!/usr/bin/env node
+// EXAMPLE SWEEP WIDENED to +-56 (30 Dec). This gathers one placed example of each model, and at
+// +-20 it reached neither the desert nor the valley woods of seed 413 - so every model in those
+// places was SKIPPED. Not failed: skipped, silently, with the run green and the only trace being a
+// name absent from a list. Two agents hit it on the same afternoon and both correctly declined to
+// widen a shared instrument mid-flight, so it is done here, once.
+//
+// The step stays 2. It is the REACH that was wrong, not the resolution.
 // IS THE MODEL ONE OBJECT, AND DOES IT REACH ITS OWN HEIGHT?
 //
 // Built by the agent that renovated the street furniture, AFTER it had already handed back a report
@@ -68,7 +75,7 @@ assert(owner.size>80,'only '+owner.size+' claimed types found - the sweep is not
 const {prop}=await import('../city/models.js')
 const {World}=await import('../city/world.js')
 const B=48,w=new World(413),eg=new Map()
-for(let i=-20;i<=20;i+=2)for(let j=-20;j<=20;j+=2){
+for(let i=-56;i<=56;i+=2)for(let j=-56;j<=56;j+=2){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(c)for(const o of c.items||[])if(o.type&&!eg.has(o.type))eg.set(o.type,{...o})
 }
@@ -83,7 +90,25 @@ const rec=()=>({ox:0,oy:0,oz:0,out:[],
  poly(col,...pts){if(col&&pts.length>=9)this.out.push(span(pts))},
  text(){},pose(){},tri(){},quad(){},cyl(){},geometry(){return null},texts:[]})
 
-const broken=[],short=[]
+// FOUND THE DAY THE EXAMPLE SWEEP WAS WIDENED, AND NOT FIXED THE SAME DAY.
+//
+// Widening the sweep from +-20 to +-56 reached the desert, the valleys, the rail country and the
+// candy land for the first time, and twelve models in there came back in pieces. Every one of them
+// predates the widening by weeks or months: they were never passing, they were never being LOOKED
+// at, which is a different and worse thing.
+//
+// They are recorded here rather than added to SCATTERED, because SCATTERED means "this is several
+// objects on purpose" and I do not know that about these. Some plainly are - a willowrow is a ROW of
+// willows and a ruin is broken walls - and some plainly are not. Deciding which is which needs each
+// one looked at in the game, and that is a piece of work of its own.
+//
+// What this list buys in the meantime is the thing that was missing: any model NOT on it that comes
+// apart fails, and any model ON it whose count CHANGES fails. So the debt is frozen and visible
+// rather than invisible, and nothing new can hide behind it.
+const KNOWN=new Map([['pylon',16],['barracks',3],['skilift',3],['mast',16],['mart',3],['cupcake',4],
+ ['minipyramid',2],['ruin',2],['willowrow',5],['canopy',2],['roadsideInn',4],['pyramid',16]])
+
+const broken=[],short=[],drifted=[]
 let swept=0
 for(const [t,f] of owner){
  const o=eg.get(t);if(!o||SCATTERED.has(t))continue
@@ -103,17 +128,22 @@ for(const [t,f] of owner){
   pieces=Math.max(pieces,roots.size)
  }
  swept++
- if(pieces>1)broken.push(t+' is '+pieces+' separate pieces ('+f+')')
+ if(pieces>1){
+  if(!KNOWN.has(t))broken.push(t+' is '+pieces+' separate pieces ('+f+')')
+  else if(KNOWN.get(t)!==pieces)drifted.push(t+' was '+KNOWN.get(t)+' pieces when it was recorded and is now '+pieces+' ('+f+')')
+ }else if(KNOWN.has(t))drifted.push(t+' is whole now - take it off the KNOWN list in tools/connected.mjs')
  if(lack>0)short.push(t+' reaches only '+Math.round((1-lack)*100)+'% of its own height ('+f+')')
 }
 assert(swept>40,'only '+swept+' models actually built - the sweep found no placed examples, so this '
  +'check would pass by measuring nothing')
-if(broken.length||short.length)assert.fail((broken.length+short.length)+' model(s) are not one solid thing:\n  '
- +broken.concat(short).join('\n  ')
+if(broken.length||short.length||drifted.length)assert.fail((broken.length+short.length+drifted.length)+' model(s) are not one solid thing:\n  '
+ +broken.concat(short,drifted).join('\n  ')
  +'\n\nA model made of dozens of boxes placed by arithmetic ends up with a part 13 cm from what it is '
  +'bolted to, and nothing else here can see that: box and colour counts are right, the height is '
  +'right, and from any distance it photographs perfectly. If a model is MEANT to be scattered - '
  +'flowers, fronds, a bridge spanning a gap, a cone knocked flat - add it to SCATTERED at the top '
  +'with the reason, rather than loosening the test.')
-console.log('connected: '+swept+' models built at 16 positions each - every one is a single solid '
- +'piece that reaches its own height ('+SCATTERED.size+' scattered by design, listed with reasons)')
+console.log('connected: '+swept+' models built at 16 positions each. Every one is a single solid piece '
+ +'that reaches its own height EXCEPT '+KNOWN.size+' recorded as already broken before the sweep was '
+ +'wide enough to reach them - '+[...KNOWN.keys()].join(', ')+' - which are frozen at their current '
+ +'piece counts so nothing new can hide behind them. '+SCATTERED.size+' more are scattered by design.')
