@@ -52,7 +52,17 @@ if(!name){console.error('node tools/look.mjs --name <what to call it> [--at X,Y]
  process.exit(2)}
 const seed=arg('seed','413')
 const [W,H]=String(arg('size','1280x800')).split('x').map(Number)
-const url=arg('url')||('http://127.0.0.1:5502/index.html?seed='+seed+'&dev=1&v='+Date.now())
+// WHICH SERVER. 5502 by default, but SC_SERVE overrides the origin - and that is not a convenience,
+// it is the same family of failure as every other note in this file. On a machine running a swarm the
+// port gets squatted: found once holding a `python3 -m http.server 5502` rooted at the MAIN repo, so
+// an agent working in a worktree who ran this got a flawless, exit-0 photograph OF SOMEBODY ELSE'S
+// CODE - and python sends no cache headers either, which AGENTS.md already calls out as having cost
+// this project two sessions. You cannot tell from the picture. Serve your own tree on a free port
+//   node tools/serve.mjs 5533
+// and run with SC_SERVE=http://127.0.0.1:5533, which keeps every bit of the driving below - the Play
+// click, the teleport read-back, the clock, the deck layer - that --url throws away.
+const base=(process.env.SC_SERVE||'http://127.0.0.1:5502').replace(/\/+$/,'')
+const url=arg('url')||(base+'/index.html?seed='+seed+'&dev=1&v='+Date.now())
 // the cache-buster on the end is not decoration: this browser caches as hard as any other, and a
 // screenshot of the version before your edit is the most convincing wrong answer there is.
 

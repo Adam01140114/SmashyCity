@@ -303,10 +303,36 @@ export class Streets {
     for(const {b,d} of nearby){
       const x=b.x+24,y=b.y+24
       if(b.lake&&b.zone==="Open ocean"&&!b.lake.island&&b.lake.ci===1&&b.lake.cj===1)fieldLife(this,g,b,mix(seed,b.i,b.j),Math.hypot(focus.x-x,focus.y-y),ground)
-      if(b.hw||b.hw2||b.lake)continue
+      // EVERY ANIMAL ON THE WATER WAS BEING THROWN AWAY HERE, AND NOTHING COULD SEE IT.
+      //
+      // `eventArt` is eight lines down, and it is the one painter in this loop that is about things
+      // ON water: the ducks on the lake, the pod of dolphins in the Sound, and now the ten animals of
+      // city/fauna-sea.js. Both of these `continue`s stand in front of it, so for every chunk of
+      // Lake, The Sound and Open ocean - 1,433 chunks of seed 413, all of them 100% `b.lake` - and
+      // every chunk of the north coast, THE PAINTER WAS NEVER CALLED. Not throttled, not culled:
+      // never asked. Measured in the running game: nine of nine lake chunks round the player gated,
+      // and a photograph of a lake with a dock, parasols, two boats and not one duck on the water.
+      //
+      // tools/ducks.mjs and tools/dolphins.mjs have both been green throughout, and they could not
+      // have been anything else: each calls eventArt() DIRECTLY and so starts on the far side of the
+      // gate that was deleting its animal. That is AUDIT.md's "a feature can be complete and still
+      // never be reached", and it is why neither of them is evidence that anything is on the water.
+      //
+      // The fix is to let the water and the north coast have that one call rather than to unpick the
+      // `continue`s - everything else below them really is about land, and a lake has no verge, no
+      // block and no kerb. Same distance and same box budget the land gets, so it costs a water chunk
+      // exactly what it costs a field.
+      if(b.hw||b.hw2||b.lake){
+       if(b.lake&&d<125&&this.count<4100)eventArt(this,g,b,mix(seed,b.i,b.j),ground)
+       continue
+      }
       const n=mix(seed,b.i,b.j),time=t+n%100
       if(b.secret&&this.count<3950)signalLights(this,g,b,ground)
-      if(b.north){northCoast.life(this,g,b,ground,d);continue}
+      if(b.north){
+       northCoast.life(this,g,b,ground,d)
+       if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
+       continue
+      }
       if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}
       if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
       fieldLife(this,g,b,n,d,ground)
