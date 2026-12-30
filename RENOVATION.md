@@ -319,3 +319,54 @@ cuboid.
 `z` span. A brash pile's top course stepped at `core*.2 + lay*core*.52` cleared the top of the core by
 18 cm, and `tools/connected.mjs` reported the model as three separate pieces — 26 boxes, 8 colours,
 right height, and a photograph of a brash pile from any distance.
+
+## A ROAD IS NOT AN ITEM, and a placement pass that only looks at items drives straight onto one
+
+Everything above is about one model. This is about where it stands, and it is the one fault in ten new
+garden models that nothing in this file's instruments could have shown.
+
+`city/gardens.js` places its ten in four tended zones. It runs late in the `generate()` chain, so it
+can see the farm buildings, the oaks, the hay, the telegraph poles and the KERB RUNS already in the
+chunk, and it pushes clear of all of them the way `city/outdoors.js put()` does. Every check was
+green: ten types in the catalogue, every one placed, nothing buried, nothing in pieces, no new pair in
+`tools/planted.mjs`. Then a car was teleported into an Orchards garden to look at it and was parked on
+a carriageway with the bedding beside it.
+
+**The carriageway is terrain, not an item.** The kerb runs along a road ARE items, which is exactly
+what made it look as though the pass was keeping clear; the road itself is in `b.over`, the overlay
+`city/roads.js` builds, and in the 48 m grid the chunk edges sit on. Measured with `World.surface()`
+over a 41 x 41 chunk sweep afterwards: **93 of 266 gardens - 35% - had road, bridge or ford under some
+part of them**, on a run where every other number was right.
+
+So ask the two questions `World.groundSurface()` asks, with the same functions rather than a second
+copy of where the roads are:
+
+- `overAt(b.over,u,v,pad)` — every avenue, crescent, bend, bypass and roundabout through the chunk.
+  `city/roads.js patternsIn()` already clears items off these with `pad = 2.2 + max(w,l)/2`; use that.
+  This alone caught **92 of the 93**.
+- the 48 m grid at the chunk edges — under 6.6 m is carriageway, under 9 m is kerb and footway. On an
+  **aligned** chunk that grid is warped, so the test has to go through `logical()` from
+  `city/alignment.js`. That is the 93rd: one placement, real, and invisible to any amount of reading.
+
+Two things follow. **Refusing a spot is not enough on its own** — a fixed lane whose chunk happens to
+have a bypass through it then places nothing at all, and the road test cost 54% of all placements
+before the lanes were made to walk outward from the hash's preference until they found open ground.
+And **the only reason this was found is that somebody drove to it**: "you looked at it in the game" is
+in `AGENTS.md`'s definition of done because this keeps happening, not as a courtesy.
+
+## Two more things a long model on a hill gets wrong
+
+**A course has to reach down to the ground at its own LOW end.** A row cut into flat courses that each
+sit on their own mean ground is a staircase with gaps in it: two neighbouring courses 30 cm apart in z
+are two OBJECTS, because `tools/connected.mjs` joins boxes only within a 12 cm pad. Draw each course
+from `min(ground at its two ends) - a little` up to `mean + its own thickness` and it meets the field
+at both ends AND overlaps its neighbour, whatever the hill does. The same arithmetic catches a wire, a
+binder or a coping run between two posts: its height is `thickness + |fall|`, never thickness alone.
+
+**A greenhouse cannot both have a roof and be seen into from above, so see into it from the SIDE.**
+The buried-box rule says every box must end up on the outside of whatever it sits in, and the first
+answer to it here was to draw the greenhouse roof as twelve separate glazing bars with daylight
+between them — which made `tools/connected.mjs` report the model as FIFTEEN SEPARATE OBJECTS, because
+a bar 10 cm wide 26 cm from the next one is bolted to nothing. The two rules meet in the walls: a
+proper stepped roof, glazing only where the staging is in the way of seeing through it anyway, and
+open frame from the staging up. The player's camera is behind and above a car, not overhead.

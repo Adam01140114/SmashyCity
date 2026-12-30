@@ -8179,3 +8179,42 @@ own plume, and the turtle basking. The oystercatchers were confirmed through the
 module graph (63 boxes on dry sand, at rest at 0.50 m, lifted to 1.84–2.15 m with a car near) but
 never cleanly photographed: the only vantage that frames the flock parks the avatar and the car on top
 of it.
+
+## Cultivated and garden planting: ten models laid out in rows
+
+`city/models-n-garden.js` and `city/gardens.js`. Ten new nature models on one theme - planting that
+somebody PUT there: vineyard rows on wires, a laid hedgerow, a clipped yew, a formal bed in blocks of
+colour, an allotment plot, a greenhouse, a polytunnel, an espaliered apple on a wall, a pleached
+avenue and a nursery of young trees in tubes.
+
+The theme is ORDER, and that is the whole argument for it. Every other plant in this game is a mass -
+the shrub, the gorse, the bramble, the fern, the heather, the reed bed, the thistle - and order is the
+one reading none of them can give. It also makes the wild growth read better by contrast, and it makes
+the LAND read: a vineyard is interesting because it is dead straight across a curved hill, and the
+hill is more obviously a hill for having a straight line laid over it. So nothing in the file wanders.
+What varies is which row, how tall this plant, where the gap is, which post leans - never the line.
+
+They go in four zones, placed by a pass of its own: the Orchards above the starting city, the hillside
+smallholdings of The Heights (the steepest ground any of this stands on), the medieval Fields and the
+Polder farms. A chunk gets two parallel lanes of up to four plots each, and WHICH kinds come up steps
+through the ten from a per-chunk offset rather than being drawn independently - the ford trap in
+RENOVATION.md, where ten independent draws of a tenth each left one kind out of every sampled chunk
+and outside every instrument with the run green.
+
+Three things it cost, all now in [`RENOVATION.md`](RENOVATION.md):
+
+- **35% of the gardens were on a road** and every check was green, because a carriageway is terrain
+  and this pass was only looking at items. Found by driving to one. It asks `overAt(b.over,...)` and
+  the 48 m grid through `logical()` now, which is what `World.groundSurface()` asks; measured with
+  `World.surface()` over 41 x 41 chunks on two seeds, 0 of 189 gardens touch road, bridge or ford.
+- **Five models came apart on a hill.** A row cut into flat courses is a staircase with gaps in it and
+  `tools/connected.mjs` joins boxes only within 12 cm. Every course is drawn down to the ground at its
+  own low end now, and every long run between two posts is as tall as the fall it spans.
+- **A greenhouse drawn as open glazing bars was fifteen separate objects**, which is what the
+  buried-box rule turns into if you follow it past the point where a roof stops being a roof. You see
+  into both the greenhouse and the polytunnel from the SIDE - open frame above the staging, and the
+  tunnel's side vent rolled up on its eaves rail, which is what a grower does with one in summer.
+
+Measured: 571 boxes over the ten (32 to 97 each), 8 or 9 colours each, 0 buried, every one a single solid piece that
+reaches its own height, no new pair in `tools/planted.mjs` (8278 before and after), and every type
+found in all three sweeps the instruments use on seeds 413, 7 and 99.

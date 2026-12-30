@@ -74,6 +74,15 @@ export const CATEGORIES=[
    // the rough grazing itself, what digs in it, how you get through a boundary and over one, and the
    // fortnight between a hay meadow being cut and the bales standing in it
    'thistleClump','gorseBush','heatherPatch','meadowGrass','antHill','moleRun','rabbitWarren','fieldGate','stile','cutMeadow',
+   // the cultivated and garden planting (city/models-n-garden.js), placed by city/gardens.js in the
+   // four zones somebody tends: the Orchards, the hillside smallholdings of The Heights, the
+   // medieval Fields and the Polder farms. These ten are the only planting in the game laid out in
+   // ROWS, clipped to shape or arranged by colour - a vineyard is worth having because it is dead
+   // straight across a curved hill, and the straight line is what tells you the hill is a hill. The
+   // wild growth already here (gorse, bramble, fern, heather, reed) is all MASS, so none of these
+   // reads like any of it at speed.
+   'vineRow','laidHedge','topiaryYew','formalBed','allotmentPlot','glassHouse','polyTunnel',
+   'espalierWall','pleachedLimes','nurseryRows',
    // the new rock formations (city/models-n-rock.js), on the hillside west of the tram and up the
    // snow slopes of every massif. There were already fourteen ways of saying "rock" in this game and
    // every one of them is a MASS you drive round, so each of these ten had to be a different
