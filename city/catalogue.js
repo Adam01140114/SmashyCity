@@ -157,15 +157,18 @@ export const INTERIORS=['home','barn','shop','diner','saloon','office','police',
 // city/foot.js rather than placed as world items, so no sweep of the world will ever find them.
 export const CREW=['Bogo','Panda','Jojo','Soto','Bearito','Mormo','DJ Duck']
 export const FOOT=['officer','K9 dog','pedestrian','soldier']
-<<<<<<< HEAD
-export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda','butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle']
-=======
 export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda',
+ // THE TEN INSECTS (city/fauna-insects.js), each a group, a movement or a structure rather than a bug
+ 'butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle',
  // THE TEN WILD BIRDS (city/fauna-birds.js): three flocks that read as a shape rather than as birds
  // - a V, a murmuration and swallows cutting low - and seven singles each chosen for one pose or one
  // behaviour you can name at 40 m/s.
- 'skein','starlings','swallows','stork','woodpecker','barnOwl','pheasant','magpies','kingfisher','goldenEagle']
->>>>>>> agent-birds
+ 'skein','starlings','swallows','stork','woodpecker','barnOwl','pheasant','magpies','kingfisher','goldenEagle',
+ // THE TEN SMALL MAMMALS (city/fauna-small.js): the things under a foot tall, each built round one
+ // feature bigger than the animal, because at this size a plain brown body is not a small animal, it
+ // is no animal - the sentinel sitting up, the arched tail, the spines, the stripes, the hoop of a
+ // bound, standing on a rock, a ringed tail, playing dead, periscoping, and carrying a branch.
+ 'rabbit','squirrel','hedgehog','badger','weasel','marmot','raccoon','opossum','otter','beaver']
 
 export const byRank=()=>[...CATEGORIES].sort((a,b)=>a.rank-b.rank)
 export const categoryOf=type=>CATEGORIES.find(c=>c.types.includes(type))?.id||null

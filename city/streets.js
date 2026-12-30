@@ -303,8 +303,27 @@ export class Streets {
     for(const {b,d} of nearby){
       const x=b.x+24,y=b.y+24
       if(b.lake&&b.zone==="Open ocean"&&!b.lake.island&&b.lake.ci===1&&b.lake.cj===1)fieldLife(this,g,b,mix(seed,b.i,b.j),Math.hypot(focus.x-x,focus.y-y),ground)
-      if(b.hw||b.hw2||b.lake)continue
       const n=mix(seed,b.i,b.j),time=t+n%100
+      // WATER STILL GETS ITS ANIMALS, and this is the only place in the game that decides whether
+      // anything alive is drawn at all - eventArt() is called from here and from nowhere else.
+      //
+      // `b.lake` sat in that guard with the two highway flags, so EVERY LAKE AND SEA CHUNK WAS SKIPPED
+      // BEFORE eventArt WAS EVER REACHED, and everything that lives on water was drawn by nothing.
+      // Measured over the 2,809 chunks of seed 413: the swan drew in 34 chunks and NOT ONE of them
+      // was ever asked for - the bird did not exist in the game at all - the heron lost 23 of its 24,
+      // and 170 Lake chunks and 61 of The Sound had ducks or a dolphin pod that nobody has ever seen.
+      //
+      // NOTHING COULD SEE IT. tools/faunasplit.mjs, tools/ducks.mjs, tools/dolphins.mjs and
+      // tools/wildlife.mjs all call the painter directly with a chunk they chose themselves, so every
+      // one of them was green on a bird that was never drawn; `(b.lake&&b.zone==="Open ocean"&&...)`
+      // on the line above is somebody hitting this before and patching one zone round it. It was
+      // found by hooking this painter in the running game and comparing what it drew in a lake chunk
+      // against what eventArt said it would: 0 boxes against 89. tools/reached.mjs now fails on it.
+      //
+      // The highways stay out - street life on a motorway deck is a different question and is
+      // deliberate - so this lets water through to the animals and to nothing else.
+      if(b.lake){if(d<125&&this.count<4100)eventArt(this,g,b,n,ground);continue}
+      if(b.hw||b.hw2)continue
       if(b.secret&&this.count<3950)signalLights(this,g,b,ground)
       if(b.north){northCoast.life(this,g,b,ground,d);continue}
       if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}
