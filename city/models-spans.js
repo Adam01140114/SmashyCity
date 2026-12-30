@@ -369,7 +369,9 @@ export function spansModel(m,o){
   }
   for(const sd of [-1,1])B(sd*(w/2-.28),0,h-.26,.4,l-1.2,.26,STR)  // the stringers under the boards
   B(0,0,h-.12,w,l,.12,SEAM)                                        // the board bed
-  for(let i=0,y=-l/2+.7;y<l/2-.75;i++,y+=.42){                     // the boards
+  // the boards - from clear of one abutment to clear of the other. They used to start at l/2-1.4,
+  // which is where the abutment starts: three or four boards a bridge were inside the stone.
+  for(let i=0,y=-l/2+1.45;y<l/2-1.45;i++,y+=.42){
    const ln=Math.min(.34,l/2-.75-y)
    if(ln<=.04)break
    B(0,y+ln/2,h-.04,w-.08,ln,.04,(i+pick(2,3))%3?DECK:WORN)
@@ -426,11 +428,12 @@ export function spansModel(m,o){
   B(0,0,z0+2.75,w-.5,l-.5,.1,COPE)
   B(0,-l/2-.09,z0,1.4,.1,2.3,COPE)                                 // the door frame, proud of the wall
   B(0,-l/2-.05,z0,1.2,.06,2.15,DOOR)                               // the door, recessed in it
-  B(.42,-l/2-.09,z0+1.05,.12,.05,.1,COPE)                          // its push bar
+  B(.42,-l/2-.165,z0+1.05,.12,.05,.1,COPE)                         // its push bar, proud of the frame
   B(0,-l/2-.1,z0,1.5,.2,.08,VENT)                                  // the threshold
   B(0,-l/2-.1,z0+2.25,.9,.05,.26,EXIT)                             // the exit light
   B(0,-l/2-.14,z0+2.25,.55,.03,.16,SIGN)
-  B(csd*(w/2-.35),-l/2+.2,z0+.2,.16,.16,2.3,PIPE)                  // the conduit up a corner
+  B(csd*(w/2+.06),-l/2+.2,z0+.2,.16,.16,2.3,PIPE)                  // the conduit up a corner - ON the
+  //                                      corner: at w/2-.35 it ran up the inside of the wall
   B(0,l/2-.9,z0+2.85,vw,1.1,.7,VENT)                               // the plant-room vent
   for(let k=0;k<nl;k++)B(0,l/2-1.42,z0+2.95+k*.16,vw-.2,.06,.1,COPE)  // its louvres
   B(w/2-.4,l/2-.4,z0+2.75,.26,.26,2.3,WALL)                        // the mast, lower section

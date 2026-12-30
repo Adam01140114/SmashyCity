@@ -100,7 +100,8 @@ export function cargoModel(m,o){
   B(0,0,h*.34,w*1.05,l*1.05,.09,'#d8d2c4');B(0,0,h*.64,w*1.05,l*1.05,.09,'#b3aa9a')
   B(0,0,h-.08,w*.92,l*.92,.08,'#6b6461')
   B(0,0,h-.02,w*.4,l*.4,.04,'#e0a020')                        // the bung
-  B(w*.3,0,h*.48,.18,.02,.2,'#2a2530')                        // a stencil mark on the side
+  B(0,-l/2-.015,h*.48,.18,.02,.2,'#2a2530')                   // a stencil mark ON the side: at x=w*.3
+  //                                   this 2 cm plate stood inside the drum, which is w across
   return true
  }
 
@@ -160,8 +161,9 @@ export function cargoModel(m,o){
    }
   }
   const e=(n>>9&1)?1:-1
-  B(e*(w*.38),l*.08,0,w*.22,l*.78,course*.8,hes[2])                // the bag slumped at one end
-  B(e*(w*.44),-l*.16,-.01,w*.15,l*.46,.07,sand)                    // the sand that came out of it
+  B(e*(w*.61),l*.08,0,w*.22,l*.78,course*.8,hes[2])                // the bag slumped OFF one end - at
+  //                              w*.38 it was inside the end bag of the bottom course
+  B(e*(w*.67),-l*.16,-.01,w*.15,l*.46,.07,sand)                    // the sand that came out of it
   B(0,-l*.52,-.02,w*.88,l*.2,.09,board)                            // the duckboard along the front
   B(-e*(w*.2),-l*.48,course*1.2,w*.16,.04,.1,mark)                 // a stencil on one bag
   return true

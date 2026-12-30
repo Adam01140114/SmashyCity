@@ -146,7 +146,8 @@ export function venuesModel(m,o){
   ring(m,tw,tl,troof,.34,stone,.12,0,ty)                  // the cornice, round the TOWER and not the building
   B(0,ty,troof,tw,tl,.34,slate)                           // the lead roof inside it, which the spire stands on
   if(facing(m,0,-1)){
-   for(let q=0;q<3;q++)B(0,ty-2.05,eaves+.5+q*.62,2.8,.14,.36,dark)    // the belfry louvres
+   for(let q=1;q<3;q++)B(0,ty-2.05,eaves+.5+q*.62,2.8,.14,.36,dark)    // the belfry louvres - the
+   //                      lowest of three was behind the main roof, which still reaches the tower there
    B(0,ty-2.02,eaves+2.42,2.7,.14,2.7,stone)                           // the dial surround
    B(0,ty-2.12,eaves+2.52,2.1,.14,2.1,face)                            // the dial
    const hr=H(o,113)%12                                                // the time, hashed - no two schools agree
@@ -282,7 +283,9 @@ export function venuesModel(m,o){
    for(let q=0;q<3;q++){                                      // three blocks of bench per tier
     const bx=(q-1)*(bw+1.1)
     B(bx,y+.06,z+rise,bw,depth*.5,.3,seat)                    // the bench
-    B(bx,y+depth*.34,z+rise+.3,bw,.16,.42,seat)               // and its back
+    // ...and its back - except on the top row, where the stand's own back wall stands in exactly
+    // that place and sealed all three of them inside it.
+    if(k<tiers-1)B(bx,y+depth*.34,z+rise+.3,bw,.16,.42,seat)
    }
   }
   for(const gx of [-(bw/2+.55),bw/2+.55]){                     // the two gangways, four steps each
@@ -343,28 +346,37 @@ export function venuesModel(m,o){
   // a part standing off the FAR wall is painted straight over the near one, and the motel sign came
   // out lying flat across the roof.
   const front=facing(m,0,-1)
+  const rx=(H(o,419)&1?1:-1)*(fx-2.6)                             // the reception bay, at one end or the other
+  // THERE IS NO ROOM WHERE THE OFFICE IS. The five bays were laid out across the whole front and the
+  // office bay then built on top of one end of them, so that room's door, number plate, window, sill
+  // and air-conditioner were all sealed inside the reception - and which end it happened at is
+  // hashed, so half the motels in the world lost the other one.
   if(front)for(let k=-2;k<=2;k++){
    const x=k*(w/5)+wob(o,413+k,.12)
-   B(x-1.5,-fy-.1,.32,1.4,.2,2.15,door)                       // the room door
-   B(x-1.5,-fy-.2,2.1,.5,.14,.3,neon)                         // its number plate, over the door
-   B(x+.9,-fy-.07,1.15,1.8,.16,1.5,(n>>>(k+2)&1)?neon:pane)   // the window - lit in some rooms, dark in others
-   B(x+.9,-fy-.16,.95,2.1,.26,.2,trim)                        // the sill under it
-   B(x+.9,-fy-.4,1.5,1.0,.5,.5,base)                          // the air-conditioner hung below the sill
-   B(x+2,-fy-2.8,.32,.22,.24,2.95,post)                       // the walkway post
-   B(x+2,-fy-2.8,.9,.3,.3,.1,trim)                            // and the rail collar on it
+   if(Math.abs(x+.9-rx)>2.9){
+    B(x-1.5,-fy-.1,.32,1.4,.2,2.15,door)                      // the room door
+    B(x-1.5,-fy-.2,2.1,.5,.14,.3,neon)                        // its number plate, over the door
+    B(x+.9,-fy-.07,1.15,1.8,.16,1.5,(n>>>(k+2)&1)?neon:pane)  // the window - lit in some, dark in others
+    B(x+.9,-fy-.16,.95,2.1,.26,.2,trim)                       // the sill under it
+    B(x+.9,-fy-.4,1.5,1.0,.5,.5,base)                         // the air-conditioner under the sill
+   }
+   B(x+2,-fy-2.8,.32,.22,.24,2.95,post)                       // the walkway post - the walkway runs
+   B(x+2,-fy-2.8,.9,.3,.3,.1,trim)                            // the whole front, office included
   }
-  const rx=(H(o,419)&1?1:-1)*(fx-2.6)                             // the reception bay, at one end or the other
   if(front){
    B(0,-fy-2.8,1.0,w,.14,.12,post);B(0,-fy-2.8,.55,w,.1,.1,post) // the two rails of the walkway
    B(rx,-fy-1.0,.32,4.4,2.0,2.9,wall);B(rx,-fy-2.0,.32,3.4,.2,2.0,pane)
    B(rx,-fy-1.0,3.22,5.0,2.6,.3,roof);B(rx,-fy-2.2,2.9,5.0,.22,.34,trim)
    m.text('OFFICE',rx,-fy-2.35,3.06,.5,neon,4.2)
    for(const d of [-1,1])B(d*2.3,-fy-3.4,.32,.26,.26,4.4,post)    // the sign, out at the front
-   B(0,-fy-3.4,4.7,10.4,.34,2.6,sign);ring(m,10.4,.34,4.7,.16,neon,.1)
+   B(0,-fy-3.4,4.7,10.4,.34,2.6,sign);ring(m,10.4,.34,4.7,.16,neon,.1,0,-fy-3.4)  // RING THE BOX
    for(let q=0;q<3;q++)B(-3.6+q*3.6,-fy-3.62,4.0,1.0,.16,.4,(n>>>(q+8)&1)?neon:sign)  // the arrow lamps under it
    m.text('S U N   M O T E L',0,-fy-3.6,6.1,1.0,neon,9.4)
    B(0,-fy-3.62,3.1,4.6,.16,.8,sign);m.text('NO VACANCY',0,-fy-3.72,3.5,.6,neon,4.2)
-   B(fx-1.2,-fy-.5,.32,1.3,1.1,2.0,trim);B(fx-1.2,-fy-1.06,.6,.9,.14,.9,pane)         // the ice machine
+   // THE ICE MACHINE stands ON the walkway at the end away from the office. Against the wall it was
+   // inside whatever stood at that end - the reception at one end, a room's air-conditioner at the other.
+   const icx=-Math.sign(rx)*(fx-1.2)
+   B(icx,-fy-2.25,.32,1.3,1.1,2.0,trim);B(icx,-fy-2.81,.6,.9,.14,.9,pane)
   }
   for(const d of [-1,1])B(d*(fx-3.5),2.2,top+.5,.7,.7,1.3,base)                       // the flues on the roof
   B(0,2.8,top+.5,1.6,1.6,.9,base);B(0,2.8,top+1.4,2.0,2.0,.22,roof)                   // and the water tank

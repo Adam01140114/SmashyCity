@@ -107,7 +107,9 @@ export function barriersModel(m,o){
    const lean=(((n>>>(j>0?7:12))%5)-2)*.016
    P(j*end,0,0,.44,thk+.16,.06,'#5a6170')                    // the base plate
    P(j*end,lean,.06,.26,.27,.82,'#1b2840')                   // the post
-   P(j*end+lean,lean*1.8,.88,.31,.33,.09,'#ffd34d')          // its cap
+   // (no cap on the post: the beam runs from .54 to 1.11 and the chevrons over it are as wide
+   //  across as the cap is, so a cap at .88 was sealed inside them on every one of 1,360 barriers.
+   //  Raising it clear would put posts above the rail, which is not what this barrier looks like.)
   }
   P(0,0,.3,run,thk*.55,.1,'#9aa3ad')                         // the lower rail
   P(0,0,top,run,thk,.57,'#fffce9')                           // the beam
@@ -276,7 +278,8 @@ export function barriersModel(m,o){
    B(px,py,.86,.24,.24,.09,'#ffd34d')                        // its cap
   }
   B(0,0,.28,.13,.13,.24,'#9aa3ad')                           // the stiffener at mid-span
-  B(ax,ay,.06,.14,.14,.26,'#8d5a3c')                         // rust at one foot
+  B(ax+.09,ay,.06,.14,.14,.26,'#8d5a3c')                     // rust at one foot, down the outside of
+  //                                     the post: centred on it, it was inside it
   if(((n>>>9)&3)===0)B(0,0,.58,.17,.11,.19,'#e8473d')        // the reflector
   return true
  }
