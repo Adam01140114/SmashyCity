@@ -69,7 +69,11 @@ export const CATEGORIES=[
    // flat of it, a peat pool and a sphagnum hummock on the wet ground behind the line, a drowned
    // willow, and the three things that say people come here: a boardwalk, a sluice and a heron's post
    'reedBed','cattails','bogPool','sphagnumMound','waterLilies','duckweedMat','willowStump',
-   'boardwalk','sluiceGate','heronPole']},
+   'boardwalk','sluiceGate','heronPole',
+   // the grassland and the farmland (city/models-n-grass.js), placed by city/outdoors.js foothills():
+   // the rough grazing itself, what digs in it, how you get through a boundary and over one, and the
+   // fortnight between a hay meadow being cut and the bales standing in it
+   'thistleClump','gorseBush','heatherPatch','meadowGrass','antHill','moleRun','rabbitWarren','fieldGate','stile','cutMeadow']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',

@@ -40,6 +40,7 @@ import {bambooModel} from './models-bamboo.js'
 import {woodlandModel} from './models-n-woodland.js'
 import {drylandsModel} from './models-n-dry.js'
 import {wetlandModel} from './models-n-wetland.js'
+import {grasslandModel} from './models-n-grass.js'
 import {carsVehicle,carShape} from './models-v-cars.js'
 import {bikesVehicle} from './models-v-bikes.js'
 import {boatsVehicle} from './models-v-boats.js'
@@ -320,7 +321,7 @@ export function sails(m,o,a){
 // The category files, in one list so adding another is one line. They are asked BEFORE the else-if
 // ladder at the end of this function, so a model that has moved out wins and the old branch below is
 // simply unreachable until somebody deletes it (tools/modelsplit.mjs insists nobody leaves one).
-const CATEGORY=[treesModel,trees2Model,rockModel,volcanicModel,landformModel,shoreModel,plantingModel,gardenModel,farmModel,groundcoverModel,alpineModel,bambooModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel,woodlandModel,drylandsModel,nCoastModel,wetlandModel]
+const CATEGORY=[treesModel,trees2Model,rockModel,volcanicModel,landformModel,shoreModel,plantingModel,gardenModel,farmModel,groundcoverModel,alpineModel,bambooModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel,woodlandModel,drylandsModel,nCoastModel,wetlandModel,grasslandModel]
 export function prop(m,o){
  if(heights.prop(m,o))return
  if(streetProp(m,o))return
