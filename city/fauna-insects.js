@@ -316,7 +316,12 @@ export function insectsFauna({s,g,b,n,G,t,x,y,plain,knocked}){
  // WHERE IN THE CHUNK. Every group in this file is anchored to soft ground rather than to a fixed
  // offset - see softAt above for what that cost before it was there. The dragonflies are the one
  // exception and want the water's edge instead, so they ask marginAt for themselves.
- const soft=dragonflies(b,n)?true:softAt(g,b,n)
+ // The dragonflies want the WATER'S edge, not dry soft ground, so they skip this and ask marginAt
+ // for themselves. They are given the chunk's middle here rather than `true` so that sx and sy are
+ // always real numbers: a branch that silently reads `undefined` and draws every box at NaN is the
+ // exact failure tools/faunanan.mjs exists for, and leaving a live undefined in scope to be picked
+ // up by the next person editing this painter is how that happens.
+ const soft=dragonflies(b,n)?{a:b.x+24,v:b.y+24}:softAt(g,b,n)
  if(!soft)return false                            // a chunk that is all road, water or stone
  const sx=soft.a, sy=soft.v
 
