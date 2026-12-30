@@ -526,6 +526,66 @@
    "status": "done",
    "request": "Add a game mechanic where the player cannot crash into buildings with the plane or else the plane will explode, that makes flying it through the city more risky.",
    "notes": "Done. The real hole was that an aircraft's collision body is its FUSELAGE - physics.js car() builds it from p.w, 1.9 m for a plane whose wing is 9.78 m tip to tip - so the outer four metres of each side had no collision and a wing went clean through a skyscraper. city/air.js flewInto() tests seven points over the whole airframe against anything that blocks, is stone and stands 4 m or more; crashInto() puts a fireball on the wall, kills its forward way and sets `shot`, so it glides down smoking, explodes where it lands and leaves the hulk. WASTED / FLEW INTO A BUILDING. Three judgement calls for Robert: a speed bar per class (plane 18 m/s, heli 14 - a helicopter is landed deliberately next to things); buildings and stone structures only, so trees, lamps, signals, cranes, masts and hoardings are deliberately NOT in it; and police helicopters are exempt because fly() has no obstacle avoidance and the air war downtown would delete itself. tools/airframe.mjs, mutation tested three ways."
+  },
+  {
+   "id": 58,
+   "status": "done",
+   "request": "The helicopter crosshair never moves to where I click - the crosshair should follow the mouse and fire in that direction.",
+   "notes": "The sight was pinned to the view centre because that is exactly where the guns pointed: air.js searched a cone around a.a, the nose, and nothing else. gunHeading(a,cmd) is now the one answer for the cannon and the missile pods, with a.a as the fallback so a pad, a phone and the cockpit are unchanged. The first version was 0.54 rad wrong - a screen point is a LINE through the world and the inverse solved at z=0, so with the pointer on an aircraft at 16 m it aimed at the ground thirty metres past it. tools/airaim.mjs, five mutations."
+  },
+  {
+   "id": 59,
+   "status": "done",
+   "request": "Cars never go transparent, same with most city models; buildings only go transparent above a certain height; put these in the developer tools as sliders. Later: almost nothing goes transparent unless it is a really big building or a really big tree.",
+   "notes": "Nothing ever decided a car should fade - the fade is geometric, so anything inside a faded box went with it, and that box edge sat 0.6 m BELOW the car. Two sliders: seeThroughFloor 1.6 m and seeThroughMin 12 m, the latter judged on the DRAWN height (a house declares 6.8 m and draws 10.06). The porthole keeps its own floor on purpose - raising it leaves a metre of rock at car height in a tunnel. TUNE_KIND now splits world knobs from view knobs with separate laws."
+  },
+  {
+   "id": 60,
+   "status": "done",
+   "request": "Get rid of Lenny the Lawyer entirely.",
+   "notes": "He was the one contact who undid a chase outright. tools/phone.mjs now asserts no contact takes the wanted level away, so losing the police is something you do by driving. Its switchboard test had been leaning on him to be the one who rings and was asserting that somebody answered a phone nobody was calling."
+  },
+  {
+   "id": 61,
+   "status": "done",
+   "request": "Add a default zoom slider so the game starts more zoomed out; make skyscrapers a checkbox; add a copy-developer-settings button that gives me the settings as JSON.",
+   "notes": "startZoom is the zoom a run begins at and the one the pad reset returns to. The Skyscrapers switch means NOT BUILT - ordinary blocks stand where the towers would have been, not towers that are merely not drawn. Copy button hands over every knob and switch with the non-default ones listed first."
+  },
+  {
+   "id": 62,
+   "status": "done",
+   "request": "Make the really big trees a checkbox too so I can disable their generation and see how it plays without things that need to be transparent.",
+   "notes": "One filter on the door every chunk items come through (world.js), not a flag in each of the dozen files that plant trees. Its 12 m is its OWN number and not the see-through slider: tying them would make which trees exist depend on a camera setting."
+  },
+  {
+   "id": 63,
+   "status": "done",
+   "request": "Use a 5 minute wakeup instead of 25, and make that a design rule.",
+   "notes": "Written into AGENTS.md under How Robert works: he is following along and sending requests while the work runs, so a long quiet gap means a request sits unread and a ready merge sits unpushed."
+  },
+  {
+   "id": 64,
+   "status": "in progress",
+   "request": "The roads are still too thin - make the lanes wider, like double the width. The designs on the ground are good.",
+   "notes": "Agent running. Tractable now that a previous agent centralised the road half-width (ROAD_EDGE / TERRAIN.roadEdge) and proved the conversion identical over 3,498,040 surface samples. The markings must survive; what changes is the width, and everything placed off the road edge has to follow."
+  },
+  {
+   "id": 65,
+   "status": "in progress",
+   "request": "Make the explosions cubey, vibrant and charmingly detailed like the Smashy Road screenshots.",
+   "notes": "Agent running, with the four reference screenshots. Must not cost frame rate - one mesh per explosion, measured in draw calls and triangles."
+  },
+  {
+   "id": 66,
+   "status": "in progress",
+   "request": "Make sure the game runs at a smooth 60fps - right now I am experiencing like 12 fps.",
+   "notes": "Agent running. The buried-box lead is spent (45,085 invisible boxes down to roughly 3.7%). This Mac cannot see the problem at one player, so it is CPU-throttled to reproduce phone conditions."
+  },
+  {
+   "id": 67,
+   "status": "in progress",
+   "request": "Make sure the game still works on mobile rotated horizontally - it looks glitchy in landscape.",
+   "notes": "Agent running. Told to find out what glitchy IS, with photographs at phone viewports in both orientations, before changing anything."
   }
  ],
  "known_red_checks": [
