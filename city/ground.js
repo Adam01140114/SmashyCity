@@ -3,11 +3,16 @@ import * as northCoast from './scenic.js'
 import {paintCourt} from './civic.js'
 import {paintValley} from './earth.js'
 import {paintPass} from './pass.js'
-import {paintOver,laneMarks,MEDIAN} from './roads.js'
+import {paintOver,laneMarks,junctionMarks,MEDIAN} from './roads.js'
 import {paintGorge} from './canyon.js'
 import {rng} from './physics.js'
 import {plan,AREA} from './breakwater.js'
 import {ground as groundH,TERRAIN} from './terrain.js'
+// Whether this chunk's streets have a kerb and a footway. ONE answer to that question lives in
+// city/curb.js and this asks it rather than keeping a second copy: the kerb is dropped at the
+// junction mouth (curb.js:344) at exactly the 6.66-8.54 and 39.46-41.34 the crossing is painted
+// across, so where this says yes the crossing has a dropped kerb at both ends by construction.
+import {kerbed} from './curb.js'
 // where the verge ends and the footway starts, and where the footway ends and the block begins
 const FW=TERRAIN.kerb+TERRAIN.footway, GV=FW+TERRAIN.verge
 // Whether the road along one edge of this chunk has a planted divider down it, and how wide it is. The
@@ -87,6 +92,7 @@ function lakeGround(c,lot,detail,rect,r){
  for(const s of sides){band(s,-.12,6.6,'#66697a');band(s,6.47,6.85,'#d5cbbc')}     // (from -.12 across too, for the same reason)
  // the road's yellow dashes along the lake's edge (the neighbouring chunk has the other half of the road)
  for(const s of sides)laneMarks(rect,s,'#ffd35c',med(lot,s))
+ for(const s of sides)junctionMarks(rect,s,med(lot,s))
  if(island){c.fillStyle='#52dacc';c.beginPath();c.arc(24,24,17,0,Math.PI*2);c.fill();c.fillStyle='#ffdf9b';c.beginPath();c.arc(24,24,15,0,Math.PI*2);c.fill();c.fillStyle='#96d966';c.beginPath();c.arc(24,24,9,0,Math.PI*2);c.fill()}
  // ripples on the open water
  if(detail)for(let k=0;k<26;k++){const x=r()*48,y=r()*48;if(island&&Math.hypot(x-24,y-24)<18)continue;rect(x,y,.9+r()*1.4,.13,lot.lake.ocean?'#7fd3e6':'#8ce7db')}
@@ -98,7 +104,8 @@ function aptGround(c,lot,detail,rect,r){
  for(let k=0;k<4;k++){
   if(!lot.apt.edges.includes('senw'[k]))continue
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
-  rect(-.12,-.12,48.24,6.72,'#66697a');laneMarks(rect,'s');rect(-.12,6.47,48.24,.4,'#d5cbbc')
+  rect(-.12,-.12,48.24,6.72,'#66697a');laneMarks(rect,'s');junctionMarks(rect,'s')
+  rect(-.12,6.47,48.24,.4,'#d5cbbc')
   c.restore()
  }
  if(lot.over)paintOver(c,lot.over,detail)
@@ -111,6 +118,7 @@ function desertGround(c,lot,detail,rect,r){
  for(let k=0;k<4;k++){
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
   laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]))
+  junctionMarks(rect,'s',med(lot,'senw'[k]))
   if(detail)for(let i=0;i<6;i++){c.fillStyle=sand+'aa';c.beginPath();c.ellipse(9+i*6+r()*2,6.4,1.6+r()*1.8,.55+r()*.3,0,0,Math.PI*2);c.fill()}
   c.restore()
  }
@@ -146,7 +154,17 @@ function snowGround(c,lot,detail,rect,r){
   if(edges&&!edges.includes('senw'[k]))continue
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
   if(edges)rect(-.12,-.12,48.24,6.72,'#5f6371')
-  laneMarks(rect,'s','#ffe08a',med(lot,'senw'[k]))
+  // THE SNOW'S "WHITE" WAS A YELLOW, and only a photograph said so. #ffe08a was this biome's ONE
+  // marking colour back when laneMarks took one, so handing it over as the white put a snow road's
+  // zebra, lane dashes, edge line and arrows all in butter yellow with a gold centre line among
+  // them - photographed at -456,-1200 on seed 413, and it reads as a road with no white paint on it
+  // anywhere. The shared marking cream is the right white here on its own merits: the road under
+  // the snow is dark ploughed asphalt, which a warm cream stands off, and it stands off the
+  // BLUE-white of the snow lying on the carriageway (#e8eef5, drawn two lines down) in a way a cold
+  // white does not. So snow takes the default, and its old colour becomes the centre line it is
+  // nearly dark enough to be, deepened to #e6b22c so it carries against the glare.
+  laneMarks(rect,'s','#e6b22c',med(lot,'senw'[k]))
+  junctionMarks(rect,'s',med(lot,'senw'[k]))
   c.fillStyle='#e8eef5';for(let i=0;i<8;i++){c.beginPath();c.ellipse(8+i*4.6+r()*1.5,6.35,2.2+r()*.8,.75,0,0,Math.PI*2);c.fill()}
   if(detail)for(let i=0;i<10;i++)rect(r()*44+2,4.5+r()*1.5,.8+r(),.2,'#cfd8e3')
   c.restore()
@@ -171,7 +189,7 @@ function snowGround(c,lot,detail,rect,r){
 function windGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#6a6e7c')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]));c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]));junctionMarks(rect,'s',med(lot,'senw'[k]));c.restore()}
  c.fillStyle='#8fcf5e';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  landWash(rect,'#8fcf5e',7.1,{step:3.3})   // polder grass, drained in strips and never one green
  if(z==='Tulip fields'){
@@ -200,7 +218,7 @@ function volcGround(c,lot,detail,rect,r){
   for(let n=0;n<7;n++)rect(8+n*5,5.2,1,.12,'#c49d75')
   c.restore()
  }
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffcf5c',med(lot,'senw'[k]));c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffcf5c',med(lot,'senw'[k]));junctionMarks(rect,'s',med(lot,'senw'[k]));c.restore()}
  c.fillStyle=ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  // basalt and ash: scorched where it has been hottest, dusted pale where the ash has settled
  landWash(rect,ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d',7.1,
@@ -224,7 +242,8 @@ function volcGround(c,lot,detail,rect,r){
 function candyGround(c,lot,detail,rect,r){
  const z=lot.zone,tint=['#ffc9de','#c4f5dd','#e2d2ff'][+lot.key.slice(-1)||0]
  rect(-.12,-.12,48.24,48.24,'#7d7290')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#fff7f0',med(lot,'senw'[k]))
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffcb45',med(lot,'senw'[k]),'#fff7f0')
+  junctionMarks(rect,'s',med(lot,'senw'[k]),'#fff7f0')
   for(let i=0;i<17;i++)rect(6.6+i*2.05,5.95,2.05,.65,i%2?'#fff7f0':'#ff3b4e');c.restore()}
  c.fillStyle=tint;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  landWash(rect,tint,7.1,{damp:'#9a6fb0',pale:'#fffdf6',bare:'#e8a0c0',step:3.3})
@@ -236,7 +255,7 @@ function candyGround(c,lot,detail,rect,r){
 function milGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#80838a')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#f2f2ea',med(lot,'senw'[k]));for(let i=0;i<8;i++)rect(i*6,0,.08,6.6,'#6c6f76');c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#d9b54a',med(lot,'senw'[k]),'#f2f2ea');junctionMarks(rect,'s',med(lot,'senw'[k]),'#f2f2ea');for(let i=0;i<8;i++)rect(i*6,0,.08,6.6,'#6c6f76');c.restore()}
  c.fillStyle=z==='Solar farm'?'#a7ad6c':'#b5a77a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.2);c.fill()
  // a dry training ground: the hollows hold what little rain falls, the rest is scuffed to dust
  landWash(rect,z==='Solar farm'?'#a7ad6c':'#b5a77a',7.1,{damp:'#6b6a46',pale:'#d8cfa4',bare:'#9c8458',step:3.4})
@@ -248,7 +267,7 @@ function milGround(c,lot,detail,rect,r){
 function medGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#7e7a72')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#e8dcc0',med(lot,'senw'[k]));c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#d8b254',med(lot,'senw'[k]),'#e8dcc0');junctionMarks(rect,'s',med(lot,'senw'[k]),'#e8dcc0');c.restore()}
  c.fillStyle='#8bc45a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.4);c.fill()
  landWash(rect,'#8bc45a',7.1,{step:3.3})   // meadow, grazed unevenly for a few hundred years
  if(detail)for(let k=0;k<30;k++)rect(7+r()*34,7+r()*34,.5,.18,'#6fa846')
@@ -295,7 +314,7 @@ function bambooGround(c,lot,detail,rect,r){
  // the village, fresh green on the terraces and the riverbank
  const soil=grove?'#3f7a44':karst?'#8fa272':z==='Tea village'?'#7aa652':'#6fa85a'
  rect(-.12,-.12,48.24,48.24,'#6a6e7c')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffe9a8',med(lot,'senw'[k]));c.restore()}
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#f5d670',med(lot,'senw'[k]));junctionMarks(rect,'s',med(lot,'senw'[k]));c.restore()}
  c.fillStyle=soil;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
  // The wash's own family per zone: a grove is damp and dark and shows black leaf mould where the turf
  // is thin, limestone shows WHITE rock rather than brown earth, and the worked ground shows mud.
@@ -603,15 +622,26 @@ function bwGround(c,lot,detail,rect,r){
  const {i0,i1,j1}=AREA,band=[]
  if(lot.j===j1)band.push('n');if(lot.i===i0)band.push('w');if(lot.i===i1)band.push('e')
  for(const sd of band){
-  if(sd==='n'){rect(-.12,41.4,48.24,6.72,'#66697a');rect(-.12,41.27,48.24,.4,'#d5cbbc');laneMarks(rect,'n')}
-  if(sd==='w'){rect(-.12,-.12,6.72,48.24,'#66697a');rect(6.33,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'w')}
-  if(sd==='e'){rect(41.4,-.12,6.72,48.24,'#66697a');rect(41.27,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'e')}
+  if(sd==='n'){rect(-.12,41.4,48.24,6.72,'#66697a');rect(-.12,41.27,48.24,.4,'#d5cbbc');laneMarks(rect,'n');junctionMarks(rect,'n')}
+  if(sd==='w'){rect(-.12,-.12,6.72,48.24,'#66697a');rect(6.33,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'w');junctionMarks(rect,'w')}
+  if(sd==='e'){rect(41.4,-.12,6.72,48.24,'#66697a');rect(41.27,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'e');junctionMarks(rect,'e')}
  }
  if(detail)for(let k=0;k<70;k++){const x=r()*48,y=r()*48,dx=P.side>0?lot.x+x:48-lot.x-x;if(P.sea(dx,lot.y+y)>-1)continue;rect(x,y,.14+r()*.28,.1+r()*.1,r()<.4?'#fffbbd55':'#52494920')}
 }
 import {wildGround} from './outdoors.js'
 export function ground(c,lot,detail){
  const {coast,zone:z,rural}=lot,r=rng(527)
+ // WHO GETS A PEDESTRIAN CROSSING. This used to be `!rural`, and `b.rural` is not a test for a
+ // country lane: city/world.js sets it for Orchards, Pine forest, Dry lake AND The Heights - a
+ // kerbed suburban street grid of 210 chunks on seed 413 - so a tenth of the city had lane paint
+ // and not one crossing anywhere in it. A crossing goes where somebody walks, and this world says
+ // somebody walks in two ways: the district is built up, or the street has a kerb and a footway
+ // down it. Measured over an 81x81 sweep of seed 413 this takes the crossings from 1,581 chunks to
+ // 2,154 of the 2,164 the city branch paints, and what it still leaves out is what it should - 6
+ // Pine forest trails, a vineyard track and a couple of buried sites out in the country, which
+ // have no kerb and no footway and are the only things here that ARE country lanes. Seeds 4242 and
+ // 7 leave out the same handful. Nothing that has a crossing today loses one.
+ const crossings=kerbed(lot)||!rural
  // a stream of its own for the road wear below, so adding it does not shift the sequence every other detail here draws from
  const rw=rng(4801+(lot.wear||0)*1103)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
@@ -647,11 +677,10 @@ export function ground(c,lot,detail){
  for(let k=0;k<4;k++){
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
   laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]))
+  // the zebra, the stop bar and the turn arrows: drawn by city/roads.js now, for every ground
+  // painter in this file instead of only this one, and the stop bar is 0.40 m rather than 0.154
+  if(crossings)junctionMarks(rect,'s',med(lot,'senw'[k]))
   rect(0,2.92,48,.77,'#3234470e')
-  if(!rural){
-   for(let t=0;t<6;t++){rect(6.66,.32+t*.976,1.88,.59,'#f4efdd');rect(39.46,.32+t*.976,1.88,.59,'#f4efdd')}
-   rect(9,0,.154,6,'#ece6d9');rect(38.85,0,.154,6,'#ece6d9')
-  }
   if(detail){
    for(const y of [1.9,3.56])rect(0,y,48,.42,'#30344918')
    const u=12+(k*7)%19
@@ -797,6 +826,7 @@ export function ground(c,lot,detail){
   for(let k=0;k<4;k++){
    c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
    laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]))
+   if(crossings)junctionMarks(rect,'s',med(lot,'senw'[k]))
    c.restore()
   }
  }

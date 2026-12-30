@@ -21,8 +21,11 @@
 // roads.js the same day, and because the stop bar spent its whole life 0.154 m wide (MUTCD 3B.16 says
 // 0.30 to 0.60) without a single check having an opinion about it.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {laneMarks,junctionMarks,laneOffsets,laneWidth,MEDIAN,MARK_WHITE} from '../city/roads.js'
 import {TERRAIN} from '../city/terrain.js'
+import {kerbed} from '../city/curb.js'
+import {generate} from '../city/world.js'
 
 const H=TERRAIN.roadEdge
 const grab=f=>{const o=[];f((x,y,w,h,c)=>o.push({x,y,w,h,c}));return o}
@@ -130,6 +133,140 @@ const paint=(side,col,med,lane)=>grab(r=>laneMarks(r,side,col,med,lane))
  const lanes=laneOffsets(MEDIAN)
  assert(Math.abs(lanes[0]-(MEDIAN+laneWidth(MEDIAN)*.5))<1e-9,'the arrows are reading a stale lane table')
 }
+// --- 4. THE CALLERS, which is where the colours were actually inverted -------------------------
+//
+// Sections 1 to 3 test city/roads.js on its own, and city/roads.js on its own was RIGHT the whole
+// time this was broken. laneMarks took one colour and painted the lot; the day it grew a second
+// argument the old one stopped meaning "the markings" and started meaning "the centre line" - and
+// every call in city/ground.js went on handing it whatever that biome's markings had always been.
+// Candy land's was #fff7f0, the military's #f2f2ea and the medieval roads' #e8dcc0 - three whites,
+// so those three got a double SOLID WHITE down the middle of the carriageway, which is not a
+// marking any road anywhere has. The snow's #ffe08a and the bamboo's #ffe9a8 were pale creams and
+// came out barely a shade off their own lane lines, which is the same fault one step quieter.
+// Sections 1 to 3 stayed green through all five, because the only road they ever ask for is one
+// they build themselves.
+//
+// So this section reads city/ground.js and asks what the GAME asks for. It is a source parse rather
+// than a render because the thing being checked is the argument list: there is no amount of looking
+// at pixels that tells you a colour arrived in the wrong parameter, and a chunk texture is 1.7 MB.
+const SRC=readFileSync(new URL('../city/ground.js',import.meta.url),'utf8')
+// the arguments of one call, split on the commas that are not inside anything
+const args=(src,at)=>{
+ let i=src.indexOf('(',at)+1, depth=1, q=null, cur='', out=[]
+ for(;i<src.length;i++){
+  const ch=src[i]
+  if(q){cur+=ch;if(ch===q&&src[i-1]!=='\\')q=null;continue}
+  if(ch==="'"||ch==='"'||ch==='`'){q=ch;cur+=ch;continue}
+  if('([{'.includes(ch))depth++
+  if(')]}'.includes(ch)){depth--;if(!depth)break}
+  if(ch===','&&depth===1){out.push(cur.trim());cur='';continue}
+  cur+=ch
+ }
+ return out.concat(cur.trim())
+}
+const calls=name=>{
+ const out=[];let at=0
+ for(;;){
+  // the import line names them too, and a comment may; a call is the name followed by '('
+  const k=SRC.indexOf(name+'(',at);if(k<0)break
+  at=k+1
+  if(/[A-Za-z0-9_$.]/.test(SRC[k-1]||''))continue
+  const line=SRC.lastIndexOf('\n',k)+1
+  if(SRC.slice(line,k).trimStart().startsWith('//'))continue
+  out.push({at:k,line:SRC.slice(0,k).split('\n').length,args:args(SRC,k)})
+ }
+ return out
+}
+const lane=calls('laneMarks'), junc=calls('junctionMarks')
+
+// 4a. EVERY ROAD GETS ITS JUNCTION. The zebra, the stop bar and the arrows used to be eight lines
+// written inline in ONE of the fifteen places this file paints a road, so fourteen roads - the
+// desert, the snow, the windmills, the volcano, candy land, the military, the medieval roads, the
+// bamboo, the lake ring road, the airport perimeter, the three breakwater coast streets and the
+// city's own district-signature repaint - had lane paint running clean through a crossroads with
+// nothing whatever at the corner. Nothing but this would notice if one of them lost it again.
+assert(lane.length>=15,'city/ground.js paints '+lane.length+' roads: has a ground painter been removed?')
+assert.equal(junc.length,lane.length,'city/ground.js calls laneMarks '+lane.length+' times and junctionMarks '
+ +junc.length+': a road is painted with lane lines running straight through its junction')
+for(let i=0;i<lane.length;i++){
+ const L=lane[i], J=junc[i]
+ assert(J.at>L.at,'ground.js:'+J.line+': the junction is painted before the lane line it has to cover')
+ // laneMarks(rect, side, centre, med, white) and junctionMarks(rect, side, med, white): the side and
+ // the median have to be the SAME expression, or the crossing lands on a different edge from the
+ // lane markings, or gets painted across a planted divider.
+ assert.equal(J.args[1]||"'s'",L.args[1]||"'s'",
+  'ground.js:'+L.line+': the lane lines are on side '+(L.args[1]||"'s'")+' and the junction on '+(J.args[1]||"'s'"))
+ assert.equal(J.args[2]||'0',L.args[3]||'0',
+  'ground.js:'+L.line+': the lane lines were given median '+(L.args[3]||'0')+' and the junction '+(J.args[2]||'0'))
+ assert.equal(J.args[3]||'MARK_WHITE',L.args[4]||'MARK_WHITE',
+  'ground.js:'+L.line+': the lane lines are painted '+(L.args[4]||'MARK_WHITE')+' and the junction '+(J.args[3]||'MARK_WHITE'))
+}
+
+// 4b. AND NO CALLER PAINTS A WHITE LINE DOWN THE MIDDLE OF THE ROAD.
+// Two properties, because one of them alone lets the bug back in:
+//  - the centre line must READ AS YELLOW. Green by eye, warm, clearly not a white. Measured as how
+//    far the green channel is above the blue, which is the whole of what makes a colour yellow and
+//    is the one number a white cannot have: every white in this file scores under 30.
+//  - and it must be FAR from the white that call hands the lane lines. A pale cream centre against a
+//    cream white passes the first test and still gives you a road with two near-identical lines on
+//    it, which is what Robert complained about in the first place.
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16))
+const yellowness=h=>{const [,g,b]=rgb(h);return g-b}
+const apart=(a,b)=>Math.hypot(...rgb(a).map((v,i)=>v-rgb(b)[i]))
+const YELLOW=56, FAR=60
+const literal=a=>/^'#[0-9a-fA-F]{6}'$/.test(a||'')?a.slice(1,-1):null
+for(const L of lane){
+ // a call that leaves the colour out gets roads.js's own default, and section 1 above already holds
+ // that default to being a yellow against MARK_WHITE
+ const col=literal(L.args[2]), white=L.args[4]===undefined?MARK_WHITE:literal(L.args[4])
+ if(!col)continue
+ assert(white,'ground.js:'+L.line+': the lane colour is '+L.args[4]+', which this check cannot read')
+ assert(yellowness(col)>=YELLOW,'ground.js:'+L.line+': the centre of the road is painted '+col
+  +', which is '+yellowness(col)+' points of yellow - under '+YELLOW+' is a white or a cream, and a double '
+  +'solid white down the middle of a carriageway is not a marking any road has')
+ assert(apart(col,white)>=FAR,'ground.js:'+L.line+': the centre line '+col+' and the lane lines '+white
+  +' are '+apart(col,white).toFixed(0)+' apart - under '+FAR+' a driver cannot tell the line they must not '
+  +'cross from the one they may change lanes over')
+}
+
+// 4c. AND WHATEVER DECIDES WHO GETS A CROSSING MUST BE A PROPERTY OF THE SHARED TEXTURE.
+//
+// This is the trap that would have made the fix worse than the bug. ONE painted tile serves every
+// chunk with the same texture key - city/third.js groundOf(): (b.key||b.zone) + coast + rural, 1,796
+// keys for 6,561 chunks on seed 413 - so a chunk painted with a crossing hands that tile to every
+// other chunk sharing its key, crossing or not. The old `if(!rural)` was safe by accident: `rural`
+// is IN the key. Anything else has to be checked, and the way to check it is to take the condition
+// out of the source and evaluate it, so this stays true for whatever the condition becomes next.
+{
+ const m=/\n\s*const crossings=([^\n]+)/.exec(SRC)
+ assert(m,'city/ground.js no longer has a `const crossings=` deciding who gets a crossing')
+ const gate=new Function('lot','kerbed','const {coast,rural}=lot;return !!('+m[1].trim()+')')
+ // the key, read out of third.js rather than copied, so moving it there brings this with it
+ const THIRD=readFileSync(new URL('../city/third.js',import.meta.url),'utf8')
+ assert(/const key=\(b\.key\|\|b\.zone\)\+\(b\.coast\?'c':''\)\+\(b\.rural\?'r':''\)/.test(THIRD),
+  'city/third.js groundOf() keys its ground textures on something else now, and this check is reading a stale formula')
+ const key=b=>(b.key||b.zone)+(b.coast?'c':'')+(b.rural?'r':'')
+ let keys=0,on=0,chunks=0
+ for(const seed of [413,4242]){
+  const seen=new Map()
+  for(let i=-20;i<=20;i++)for(let j=-20;j<=20;j++){
+   let b;try{b=generate(seed,i,j)}catch(e){continue}
+   if(!b)continue
+   chunks++
+   const k=key(b), g=gate(b,kerbed), e=seen.get(k)||{on:0,off:0}
+   e[g?'on':'off']++;seen.set(k,e)
+   if(g)on++
+  }
+  keys+=seen.size
+  const split=[...seen].filter(([,e])=>e.on&&e.off)
+  assert(!split.length,'seed '+seed+': '+split.length+' ground textures are shared by chunks that disagree '
+   +'about having a crossing, the first being '+JSON.stringify(split[0]?.[0])+' - one tile cannot be both, so '
+   +'whichever chunk is drawn first decides for all of them')
+ }
+ console.log('roadmarks: the crossing gate `'+m[1].trim()+'` is constant across all '+keys
+  +' shared ground textures over 2 seeds ('+chunks+' chunks, '+(100*on/chunks).toFixed(0)+'% of them crossed)')
+}
+
 console.log('roadmarks: centre '+paint('s','#ffd35c',0,MARK_WHITE).sort((a,b)=>a.y-b.y)[0].c
  +' and lane lines '+MARK_WHITE+'; '+grab(r=>laneMarks(r,'s','#ffd35c',0)).length+' rectangles an edge between the junctions and '
  +grab(r=>junctionMarks(r,'s',0)).length+' at one, crossings still at 6.66 and 39.46, stop bar '
