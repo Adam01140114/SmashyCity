@@ -412,6 +412,18 @@
    "status": "open",
    "request": "A car damaged to zero health should blow up and count as wasted.",
    "notes": "Must not fire on the ordinary scrapes that already drain hull."
+  },
+  {
+   "id": 39,
+   "status": "open",
+   "request": "Police dots on the minimap should never disappear - when the police are further away than the radar reaches, the dot should ride the edge of the circle. Then drop the \"26 m\" distance readout entirely.",
+   "notes": "Rim-clamping done and checked (tools/copdot.mjs): police past the radar reach ride the edge on their bearing. The \"26 m\" turned out to be the ELEVATION badge, not a police distance - waiting on Robert before removing it."
+  },
+  {
+   "id": 40,
+   "status": "open",
+   "request": "The car garage should be reachable from the pause menu, so you can change car without leaving the run.",
+   "notes": "There is a Vehicle dropdown there now, but it only lists cars you own and the swap needs a fresh run."
   }
  ],
  "known_red_checks": [

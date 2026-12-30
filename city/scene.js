@@ -451,7 +451,18 @@ export class City{
   }
   const rival=g.race?.cars?.[0]
   if(rival){c.beginPath();c.arc(rival.x,rival.y,3.8,0,PI*2);c.fillStyle='#28ffff';c.fill()}
+  // A POLICE CAR NEVER LEAVES THE RADAR. Robert: "the police dots on the minimap shouldnt dissapear
+  // they should kinda like rub up against the edge of the circle when they are far away".
+  //
+  // Drawn in world units, a cruiser further than the radar's own reach simply falls off the circle
+  // and is gone - at the exact moment you most want to know which way it is coming from. The ones
+  // inside are drawn where they are; the ones outside ride the rim on the bearing they are on, so
+  // the dot slides round the edge as you turn and closes in as they do. That is the distance shown
+  // by POSITION, which is why the metres readout above the map could go with it.
+  const cops=[],rimCop=sz*.44
   for(let a of g.traffic.cops){
+   const far=rimMark(a.x-p.x,a.y-p.y,s,ca,sa,rimCop)
+   if(far){cops.push({a,far});continue}
    c.beginPath();c.arc(a.x,a.y,3.63,0,PI*2);c.fillStyle=white;c.fill()
    c.beginPath();c.arc(a.x,a.y,2.6,0,PI*2);c.fillStyle=sin(t*8+a.id)>0?'#ff3642':'#378aff';c.fill()
   }
@@ -464,6 +475,17 @@ export class City{
   // Worked out by hand rather than by the canvas transform, because the point has to be clamped in
   // screen pixels and the transform above is in world units.
   c.resetTransform()
+  // ...and the ones out of reach, pinned to the rim. Flattened against it rather than drawn as a full
+  // dot, so a cruiser pressing on the edge reads as "out there, this way" and is never mistaken for
+  // one you have actually caught up with.
+  for(const {a,far} of cops){
+   c.save();c.translate(sz/2+far.kx,sz/2+far.ky);c.rotate(far.ang)
+   c.beginPath();c.ellipse(0,0,sz*.020,sz*.034,0,0,PI*2)
+   c.fillStyle=white;c.fill()
+   c.beginPath();c.ellipse(0,0,sz*.012,sz*.025,0,0,PI*2)
+   c.fillStyle=sin(t*8+a.id)>0?'#ff3642':'#378aff';c.fill()
+   c.restore()
+  }
   const rim=sz*.40
   for(const q of g.players||[]){
    const b=q.car||q.walker;if(!b||q.out||b===p)continue
