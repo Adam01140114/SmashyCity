@@ -442,3 +442,44 @@ two ear linings are the same two lines of code, and whether each was visible cam
 the hash turned her head - the far ear swung back inside the neck box, which stands taller than the
 head does. `tools/buried.mjs` found it because it builds at sixteen positions; building at one would
 have called it fixed.
+## Digging a buried box out: on a FACE, and still touching
+
+`node tools/buried.mjs` names the boxes a model draws that no camera can ever reach. Twenty-three
+models across the six wild-planting files drew eighty-eight of them, and clearing the lot taught
+three things that will be true of every other model on that list.
+
+**A circle does not clear a box. A face does.** Almost every renovated model puts its detail on a
+circle of fixed radius - the rule that stops a hash widening a silhouette - and almost every mass
+those details hang on is an AXIS-ALIGNED BOX. A box is widest on its diagonal, so a circle wide
+enough to clear it on the axes is still inside it at 45 degrees, and the detail the hash sends to a
+diagonal is the one that disappears. Three models in a row were fixed on a wider circle and came
+back with one box still buried - the diagonal one. What works is to keep the angle the hash picked,
+decide from it which of the four faces the part belongs on, and offset it along THAT axis:
+
+```js
+const skin=(a,hx,hy,g)=>{const c=Math.cos(a),si=Math.sin(a)
+ return Math.abs(c)>=Math.abs(si)?[(c<0?-1:1)*(HALF_X+g-hx),si*R]:[c*R,(si<0?-1:1)*(HALF_Y+g-hy)]}
+```
+
+`g` is the clearance the part's OUTER FACE keeps, and the part is set back from it by its own
+half-depth - pass that half-depth per axis, because one offset for both leaves a part that is 4 cm
+proud on x 2 cm sunk on y, which is one buried box out of sixteen positions and looks like bad luck.
+
+**Out far enough to be seen, in far enough to be attached.** `tools/connected.mjs` caught every
+overshoot here, three times, and would have caught nothing if the parts had been deleted instead.
+A part is attached only if it overlaps the mass in x, y AND z: a berry on the right lobe's face at a
+height of its OWN is in mid-air, because outside the crown there is nothing at that height to touch.
+Give a decoration the lobe's angle, the lobe's height and the lobe's face, and it cannot come off.
+Run `connected.mjs` after every buried-box fix - the two checks pull in opposite directions and only
+passing both means anything.
+
+**Half of them are not geometry at all, they are a stack in the wrong order.** A shallow at the same
+z as its water, a lily pad at the same z as the mud ridge it roots in, a flame's core inside the
+flame, a crest inside the course under it, a stalk at the same centre as the spike over it: the
+model's own comment usually says the part sits ON something, and the number says it sits IN it.
+Write the stack down in centimetres in the comment and the fault stops being invisible.
+
+**And when a buried box is named for its own fault, delete it.** "Chaff shaken down INTO the tangle",
+"a green sucker shooting up through it", a second scuff of dust drawn inside the first: those are not
+detail that failed to show, they are detail that was never going to. Deleting is the only option that
+lowers the box count, which is the point - moving keeps the cost, so it has to buy a photograph.

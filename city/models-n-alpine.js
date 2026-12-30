@@ -464,25 +464,36 @@ export function nAlpineModel(m,o){
   // below it by the frost split, so a part placed at half a bed's width from the MODEL's centre is up
   // to nine centimetres inside the bed it is supposed to be growing on - the same fault RENOVATION.md
   // records about ring(): "if you ring a part, pass the part's centre".
+  // AND IT TAKES THE WIDEST COURSE THE PART ACTUALLY CROSSES, not the one its FOOT stands in. A
+  // feather is h*.13 tall and the courses are hashed, so a feather whose station lands on a bed
+  // boundary is bolted to the bed BELOW it - and the beds alternate their long axis, so one course in
+  // two is narrower than the one above. Bolted to the narrow one and crossing into the wide one, the
+  // feather is inside the stone: that is exactly what tools/buried.mjs found at one position in
+  // sixteen, a box already proud of the course it asked about. So courses() returns every course the
+  // part's own BAND touches and onFace() stands off the widest of them, which is the only one that
+  // can swallow it. Pass the part's height; a part given none is treated as standing in one course,
+  // which is what the old behaviour was.
   const courseAt=z=>FACE.find(c=>z<c.z+c.th)||FACE[FACE.length-1]
-  const onFace=(z,out,dep,side=1)=>{const c=courseAt(z),off=sg*side*((fx?c.w:c.l)/2+out+dep/2)
+  const widest=(z,th)=>{const hit=FACE.filter(c=>z<c.z+c.th&&z+th>c.z)
+   return hit.length?hit.reduce((a,b)=>((fx?b.w:b.l)>(fx?a.w:a.l)?b:a)):courseAt(z)}
+  const onFace=(z,out,dep,side=1,th=0)=>{const c=widest(z,th),off=sg*side*((fx?c.w:c.l)/2+out+dep/2)
    return fx?[c.x+off,c.y]:[c.x,c.y+off]}
   around(m,core,
    // FIVE RIME FEATHERS, each standing further out than the one below it, because the top of a rock
    // catches far more cloud than its foot does - which is what makes a rimed boulder one-sided.
    ...[0,1,2,3,4].map(k=>{
-    const fz=h*(.06+k*.16),dep=.1+k*.03                           // its own station up the face
+    const fz=h*(.06+k*.16),dep=.1+k*.03,fh=h*.13                  // its own station up the face
     // BROAD PLATES, not fingers. At .3 of the face they were invisible in the catalogue from any
     // angle but one, and a rimed boulder that reads as a plain stepped block is the `boulder` and the
     // `icerock` this file exists not to repeat. Rime really does grow as flat sheets across a face.
-    const [fx2,fy2]=onFace(fz,.01,dep),[fw,fl]=Z(dep,C*(.52-.04*k))
-    return [fx,fy,()=>B(fx2,fy2,fz,fw,fl,h*.13,k&1?RIME:CRUST)]
+    const [fx2,fy2]=onFace(fz,.01,dep,1,fh),[fw,fl]=Z(dep,C*(.52-.04*k))
+    return [fx,fy,()=>B(fx2,fy2,fz,fw,fl,fh,k&1?RIME:CRUST)]
    }),
    // the two plates curling off the windward edge of the cap, where it grows fastest of all
    [fx,fy,()=>{
-    const pz=capZ+capH*.35,[px,py]=onFace(pz,.05,.2),[pw,pl]=Z(.2,C*.24)
+    const pz=capZ+capH*.35,[px,py]=onFace(pz,.05,.2,1,.1),[pw,pl]=Z(.2,C*.24)
     B(px,py,pz,pw,pl,.1,RIME)
-    const qz=capZ+capH*.72,[qx,qy]=onFace(qz,.07,.16),[qw,ql]=Z(.16,C*.18)
+    const qz=capZ+capH*.72,[qx,qy]=onFace(qz,.07,.16,1,.07),[qw,ql]=Z(.16,C*.18)
     B(qx,qy,qz,qw,ql,.07,RIME)
    }],
    // AND THE RIME WRAPS THE SHOULDERS. The wind does not come from exactly one of four points, and
@@ -506,7 +517,7 @@ export function nAlpineModel(m,o){
    // It is placed at its own station and on the other SIDE rather than by negating a point, because
    // negating ignores the bed's own centre. Written with a constant where the height should have been
    // it spent one position in nine inside the stone; tools/buried.mjs is what found that.
-   [-fx,-fy,()=>{const lz=h*.34,[lx,ly]=onFace(lz,.02,.14,-1)
+   [-fx,-fy,()=>{const lz=h*.34,[lx,ly]=onFace(lz,.02,.14,-1,.16)
     B(lx,ly,lz,...Z(.14,C*.22),.16,LICHEN)}],
    // the gravel hollow the wind has scoured out round its foot
    [0,0,()=>{const [hx,hy]=P(w*.18,0);B(hx,hy,-.22,w*.6,l*.56,.12,GRIT)}],

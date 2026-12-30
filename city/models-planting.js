@@ -112,9 +112,10 @@ export function plantingModel(m,o){
   // left it exactly as it was found. This is the other half: the same greens, the same bloom and
   // the same twig brown as the standing bush, laid out WIDE AND LOW instead of tall - a fifth of
   // the height, spread past where it stood, with the twigs lying ACROSS the pile rather than
-  // standing up through it. Twenty boxes against the standing bush's twenty-eight, so a crushed
+  // standing up through it. Twenty boxes against the standing bush's twenty-six, so a crushed
   // divider is not a more expensive divider - tools/bushburst.mjs asserts that relationship, and it
-  // is the reason the second renovation gave this state six new parts and the standing bush eleven.
+  // is the reason the second renovation gave this state six new parts and the standing bush eleven,
+  // of which the two that could never be seen have since been taken out again (see below).
   //
   // A chunk mesh cannot animate - but it IS rebuilt when an item's state changes, and third.js
   // ver() has counted `gone` and `wreck` since long before this; that is how a smashed fence works.
@@ -143,7 +144,7 @@ export function plantingModel(m,o){
    // a crushed divider is a thing you are LOOKING AT, head on, a metre away, for as long as it takes
    // to reverse off it - which is closer than a standing bush is ever seen. The budget rule still
    // holds the other way round, though: this state must never cost MORE than the standing one
-   // (tools/bushburst.mjs asserts it), which is why it gets six and the standing bush gets eleven.
+   // (tools/bushburst.mjs asserts it), which is why it gets six and the standing bush got eleven.
    B(jx*.2,-l*.1,0,w*.9,l*.2,.12,SOIL)                             // the rut a tyre gouged through it
    B(-w*.08,-l*.36+jy,0,w*.44,l*.4,flat*.55,g[2])                  // a clump pushed out ahead of the wheel
    B(w*.06,l*.38-jy,0,w*.42,l*.38,flat*.5,g[3])                    //   and one out the back of it
@@ -167,18 +168,25 @@ export function plantingModel(m,o){
   B(-w*.22+jx,l*.2,h*.06,.08,.08,h*.86,TWIG)                       // a bare twig up through the leaves
   B(-w*.08+jx,l*.2,h*.74,.3,.07,.07,TWIG)                          //   and the fork off it
   B(w*.18-jx,-l*.24+jy,h*.3,w*.22,l*.2,h*.14,'#b3923f')            // the patch that has gone dry
-  // the flowers sit ON the clumps, not inside them - at half height they are buried in the foliage
-  // and the whole bush reads as one green lump from the road, which is where it is seen from
-  for(let k=0;k<3;k++)
-   B(((n>>>(16+k*2))%7-3)*w*.11,((n>>>(22+k))%5-2)*l*.1,h*(.62+k*.17),.15,.15,.12,bloom)
+  // THE FLOWERS SIT ON THE OUTSIDE OF THE BUSH, and that is now arithmetic rather than a hope. The
+  // comment under this loop used to say they sit ON the clumps and the loop dropped them at a hashed
+  // offset within a third of w of the middle, which is INSIDE the clumps: tools/buried.mjs found two
+  // of the three sealed in the foliage at the worst position, drawn and paid for on every one of the
+  // 6,990 shrubs the world places. The hash still picks which way each flower faces - what it may not
+  // pick is how far out, so they ride a FIXED circle at the clumps' own flank (the same rule every
+  // other model in this renovation keeps: a hash turns a part round a circle, it never widens it).
+  for(let k=0;k<3;k++){
+   const a=k*2.094+((n>>>(16+k*2))%7)*.19
+   B(Math.cos(a)*w*.45,Math.sin(a)*l*.45,h*(.62+k*.17),.15,.15,.12,bloom)
+  }
   B(w*.3,l*.26,h*.5,.12,.12,.1,'#c8402f')                          // one berry on the side
-  // THE ELEVEN PARTS ADDED IN THE SECOND RENOVATION. "More detailed" here is eleven more NAMEABLE
+  // THE NINE PARTS LEFT OF THE ELEVEN ADDED IN THE SECOND RENOVATION. "More detailed" here is NAMEABLE
   // parts in the nine colours the bush already had - the palette is spent (the leaf burst is drawn
   // out of seven of them, shrubPalette above, and nine of ten is the ceiling), so detail had to come
   // from parts rather than from colour.
   //
-  // WHY ELEVEN AND NOT THIRTY. Rule 2 of RENOVATION.md measured, not guessed: a 7x7 chunk window -
-  // what is streamed at once - holds a MEAN of 52 shrubs and a WORST of 156 (measured on seed 413
+  // WHY ELEVEN AND NOT THIRTY (and why nine now). Rule 2 of RENOVATION.md measured, not guessed:
+  // a 7x7 chunk window - what is streamed at once - holds a MEAN of 52 shrubs and a WORST of 156 (measured on seed 413
   // over a 41x41 grid of windows). Eleven boxes is 12 triangles each, so the worst window gains
   // about 21k triangles against the ~580k a scene draws (PERFORMANCE.md) - near 3.5%, which is
   // visible to the instrument and invisible to the frame rate, and the chunk mesh is merged so the
@@ -186,21 +194,26 @@ export function plantingModel(m,o){
   // often than anything else in this file, for parts nobody would see past the first metre.
   //
   // So every one of these reads at the 25 m a road divider is seen from, or sits where a garden bed
-  // is walked up to: the roots that flare out of the mound, the branch that leans out with a tuft on
-  // the end of it, the litter the bush has dropped, a second berry and a seed head going over.
-  // Nothing new reaches past w*.5 from the middle - the whole point of the first renovation was that
-  // the bush grows UP out of its box rather than out sideways, and tools/notmoney.mjs counts it.
+  // is walked up to: the roots that flare out of the mound, the tuft of leaves out on the flank, the
+  // litter the bush has dropped, a second berry and a seed head going over.
+  // Nothing reaches past w*.52 from the middle - the whole point of the first renovation was that
+  // the bush grows UP out of its box rather than out sideways, and tools/notmoney.mjs counts it as a
+  // ratio of height to spread, which is what leaves the flowers room to sit on the clumps' flank.
   B(-w*.26+jx,-l*.08,-.02,w*.26,.1,.16,TWIG)                       // a root flaring out of the mound
   B(w*.24,l*.16,-.02,.09,l*.3,.14,TWIG)                            //   and another the other side
   B(-w*.02+jx,-l*.22+jy,h*.5,w*.4,l*.34,h*.4,g[2])                 // the clump round the back
   B(w*.3-jx,-l*.04,h*.2,w*.3,l*.3,h*.34,g[1])                      // the shoulder clump, low on the flank
-  B(-w*.22+lean,-l*.22,h*.3,w*.22,.07,.07,TWIG)                    // a branch leaning out of the side
-  B(-w*.3+lean,-l*.22,h*.26,w*.2,l*.2,h*.22,g[3])                  //   with a tuft of leaves on the end
-  B(w*.06-jx,-l*.1,h*.3,.1,.1,h*.62,g[3])                          // a green sucker shooting up through it
+  B(-w*.3+lean,-l*.22,h*.26,w*.2,l*.2,h*.22,g[3])                  // a tuft of leaves out on the flank
+  // TWO PARTS OF THE ELEVEN ARE GONE, and they were the two that could never be seen. A branch at
+  // -w*.22 ran from -w*.33 to -w*.11, which is the whole length of it inside the main clump, and the
+  // "green sucker shooting up through it" was shooting up through the middle of the foliage - 10 cm
+  // square and two thirds of the bush tall, sealed in from every angle. tools/buried.mjs reports both;
+  // on 6,990 shrubs that is about 14,000 boxes a sweep bought and never looked at. The tuft the branch
+  // carried stays, and reads as leaves on the flank, which is all the branch ever showed anybody.
   B(-w*.26+jx,-l*.3,-.04,w*.2,l*.16,.06,'#b3923f')                 // the leaves it has dropped
   B(w*.26,l*.28+jy,-.04,w*.18,l*.14,.05,'#b3923f')                 //   trodden into the other side
   B(-w*.28,-l*.3,h*.42,.11,.11,.09,'#c8402f')                      // a second berry, round the back
-  B(w*.12,-l*.3,h*.52,.13,.13,.14,bloom)                           // a flower head gone over to seed
+  B(w*.42,-l*.26,h*.52,.13,.13,.14,bloom)                          // a flower head gone over to seed, on the flank
   return true
  }
 
@@ -241,7 +254,13 @@ export function plantingModel(m,o){
   for(const side of [-1,1])B(side*w*.3,0,h*.08,.07,l*.56,h*.76,lt)  // the ribs down its sides
   B(0,l*.36,h*.1,w*.44,.07,h*.6,lt)                                //   and the rib on the front
   B(0,-l*.36,h*.1,w*.4,.07,h*.56,lt)                               //   and the one up its back
-  for(const side of [-1,1])B(off+side*w*.26,0,h*.54,.06,l*.5,h*.3,lt)  // two more up the top segment
+  // THE TWO RIBS UP THE TOP SEGMENT STAND ON ITS FACE, not inside it. At w*.26 on a trunk whose own
+  // half-width is w*.30 both of them were sealed in the green - tools/buried.mjs found them on every
+  // one of the 672 saguaros the world places, which is the whole of "the silhouette breaks against
+  // the sky" bought and never delivered. w*.30 is the same arithmetic the lower ribs already use:
+  // the course's own half-width, so the rib stands clear of the face it grows on. This is the lesson
+  // the nest hole below is commented for - a flush box is no box - applied to the ribs as well.
+  for(const side of [-1,1])B(off+side*w*.3,0,h*.54,.06,l*.5,h*.3,lt)   // two more up the top segment
   B(-w*.2,-l*.36,h*.22,w*.14,l*.22,h*.18,bark)                     // a scar where a limb was torn off
   B(off+w*.1,l*.34,h*.6,w*.2,.1,h*.1,hole)                         // the woodpecker hole on the front
   const arm=(side,z,len)=>{                                        // elbow out, then straight up
@@ -280,35 +299,64 @@ export function plantingModel(m,o){
  if(t==='tumbleweed'){
   const n=seedAt(o),tw='#8a7a62',seed='#d8c26a',pale='#d8bd86'
   B(0,0,-.02,w*1.3,l*1.3,.06,'#c4ab82')                            // the dust it has scuffed up
-  B(w*.34,l*.3,-.02,w*.5,l*.44,.05,'#c4ab82')                      //   scuffed again where it last bounced
+  // THE SECOND SCUFF IS GONE. It was the same colour as the first, a centimetre shorter, and drawn
+  // wholly inside it - one box that could not be told from the box it sat in from any angle, at any
+  // distance (tools/buried.mjs). Where it last bounced now reads off the ragged outline of the one
+  // patch, which is where it read from in the first place.
   // THE OUTER TANGLE IS FOUR LUMPS, NOT ONE BOX. It was one box the full width of the item, and from
   // any angle but straight down that is a CUBE with twigs stuck in it - the same fault the shrub was
   // renovated for, in brown. Four overlapping lumps at four corners, each a different height off the
   // hash, give the thing a ragged outline, which is the only thing that says "ball of dead twigs".
+  // THE BLEACHED SIDE IS ONE OF THE FOUR LUMPS NOW, not a pale box behind them. Drawn at w*.4 inside
+  // an outer tangle that reaches w*.65 it was sealed in from every angle (tools/buried.mjs), so the
+  // one thing that was meant to stop this reading as a brown blob was never on screen at all. The
+  // sun bleaches the OUTSIDE of a tangle, so the hash picks which of the four outer lumps it got:
+  // that is one box fewer and a whole lump of pale where there used to be none.
+  const sun=(n>>>20)%4
   for(let k=0;k<4;k++)
    B((k<2?1:-1)*w*.3+wob(n,2+k,.07)*w,(k%2?1:-1)*l*.3+wob(n,5+k,.07)*l,
-     .05+((n>>>(2+k))%3)*.07,w*.56,l*.56,h*(.4+((n>>>(6+k))%4)*.13),'#b08a52')
+     .05+((n>>>(2+k))%3)*.07,w*.56,l*.56,h*(.4+((n>>>(6+k))%4)*.13),k===sun?pale:'#b08a52')
   B(.12+wob(n,8,.1),.1,.22,w*.74,l*.74,h*.6,'#c9a466')             // the next layer in
   B(-.14,-.1+wob(n,11,.1),.3,w*.5,l*.5,h*.52,'#9c7642')            // the knot at the middle
-  B(-w*.3+wob(n,24,.08),w*.06,h*.26,w*.4,l*.38,h*.4,pale)          // the side the sun has bleached white
-  B(w*.1,-l*.28,h*.56,w*.34,l*.3,h*.3,pale)                        //   and a wisp of it over the shoulder
+  B(w*.1,-l*.28,h*.56,w*.34,l*.3,h*.3,pale)                        // a wisp of the bleached side over the shoulder
   for(let k=0;k<8;k++){                                            // twigs standing out of the tangle
    const side=k%4<2?1:-1,a=((n>>>(14+k))%3-1)*.2
    if(k<4)B(k%2?side*w*.56:a,k%2?a:side*l*.56,h*(.25+(k%3)*.16),k%2?.3:.08,k%2?.08:.3,.07,tw)
-   else if(k<6)B(side*w*.42,a,h*(k===4?.78:.06),.24,.07,.07,tw)    //   out of the top, and under it
-   else B(a,side*l*.44,h*(k===6?.68:.1),.07,.26,.07,tw)
+   // THE TOP AND BOTTOM TWIGS STAND OUT AS FAR AS THE SIDE ONES. At w*.42 and l*.44 they reached
+   // w*.58, and the outer tangle reaches w*.65 - so four of the eight twigs were inside the ball
+   // they were meant to be bristling out of, and tools/buried.mjs caught the one the hash left
+   // wholly inside. w*.56 is the same circle the side twigs already use, so the silhouette is the
+   // same width it was and all eight twigs now break it.
+   else if(k<6)B(side*w*.56,a,h*(k===4?.78:.06),.24,.07,.07,tw)    //   out of the top, and under it
+   else B(a,side*l*.56,h*(k===6?.68:.1),.07,.26,.07,tw)
   }
-  B(0,0,h*.72,w*.42,l*.4,.1,tw)                                    // a snapped stem across the top
-  B(-w*.38,wob(n,27,.1),h*.3,.1,.1,h*.46,tw)                       // one long cane arching over it
-  B(-w*.2,wob(n,27,.1),h*.76,w*.4,.09,.09,tw)                      //   and the bend at the top of it
-  B(w*.3,-l*.3,h*.2,.22,.2,.04,'#e8dfc8')                          // a scrap of paper caught in it
-  B(w*.14,l*.36,h*.12,w*.2,l*.14,h*.1,'#7d8a5e')                   // a dry blade of grass wound through it
+  // ACROSS THE TOP MEANS ACROSS IT. At w*.42 this was a slab the size of the knot, lying in the
+  // middle of a tangle that is w*1.3 wide, and so inside it. A stem long enough to come out both
+  // sides is what the part was called in the first place, and its ends stop at w*.7 - inside the
+  // twigs' own w*.71, so nothing about the model's footprint moves.
+  B(0,0,h*.72,w*1.4,.1,.09,tw)                                     // a snapped stem across the top
+  // THE CANE CLIMBS THE OUTSIDE OF THE BALL. Its upright leg was at w*.38, inside the outer lump on
+  // that corner, so the one part that says "this was a plant" was a stick inside a ball of sticks.
+  // It stands on the tangle's face at w*.60 now and the bend reaches back over the top to meet it.
+  B(-w*.6,wob(n,27,.1),h*.3,.1,.1,h*.46,tw)                        // one long cane arching over it
+  B(-w*.34,wob(n,27,.1),h*.76,w*.56,.09,.09,tw)                    //   and the bend at the top of it
+  // WHAT IT HAS PICKED UP IS CAUGHT ON THE OUTSIDE OF THE TANGLE. Every one of these was dropped at
+  // a third of w from the middle, which is under the outer lumps: the paper, the grass, the burr and
+  // two of the five seed heads were drawn inside the ball. They sit on the tangle's own faces now -
+  // the same w*.56-to-w*.64 band the twigs stand out of - so a scrap of white paper caught in a
+  // tumbleweed is a scrap of white paper you can see.
+  B(w*.6,-l*.3,h*.2,.22,.2,.04,'#e8dfc8')                          // a scrap of paper caught in it
+  B(w*.14,l*.62,h*.12,w*.2,l*.14,h*.1,'#7d8a5e')                   // a dry blade of grass wound through it
   B(-w*.16,-l*.34,-.01,w*.26,l*.22,.14,'#9c7642')                  // the clod of root that snapped off
-  B(w*.26,l*.2,h*.5,.1,.1,.1,pale)                                 // a burr it collected on the way
-  for(let k=0;k<5;k++)                                             // seed heads
-   B(((n>>>(18+k))%5-2)*.2,((n>>>(21+k))%5-2)*.2,h*(.72+(k%2)*.1),.1,.1,.12,seed)
-  for(let k=0;k<2;k++)                                             // chaff shaken down into the tangle
-   B(((n>>>(26+k))%5-2)*.18,((n>>>(28+k))%5-2)*.18,h*(.34+k*.2),.07,.07,.07,seed)
+  B(w*.64,l*.2,h*.5,.1,.1,.1,pale)                                 // a burr it collected on the way
+  for(let k=0;k<5;k++){                                            // seed heads, round the top of the ball
+   const s=k&1?1:-1,a=((n>>>(18+k))%5-2)*.16
+   if(k%2)B(s*w*.64,a,h*(.72+(k%3)*.07),.1,.1,.12,seed)
+   else B(a,s*l*.64,h*(.72+(k%3)*.07),.1,.1,.12,seed)
+  }
+  // THE CHAFF IS GONE, and it was named for its own fault: "chaff shaken down INTO the tangle" is
+  // two 7 cm boxes in the middle of a ball of twigs, which is two boxes nothing can ever see
+  // (tools/buried.mjs found both). The seed heads above carry the same colour where it reads.
   return true
  }
 
@@ -383,7 +431,13 @@ export function plantingModel(m,o){
   for(let k=0;k<3;k++){
    const sx=(k-1)*w*.2+wob(n,4+k*3,.05)*w,sy=(k-1)*l*.16
    const top=h*(k===1?.84:.5+((n>>>(9+k))%4)*.1)                   // the middle one is always the tall one
-   const dir=(n>>>(13+k))&1?1:-1                                   //   and each arches whichever way
+   // THE OUTER TWO CANES ARCH AWAY FROM THE ROOT, which is both what a bramble does and the only
+   // way the berry under each bend can be seen. Left free, the hash sent an outer cane arching back
+   // ACROSS the middle, which put its bend - and the berry hanging off it - inside the dense tangle
+   // at the heart of the clump: tools/buried.mjs found that berry sealed in at the worst position.
+   // The middle cane still arches whichever way, so a thicket is still not three identical hoops,
+   // and the reach is unchanged because an outward arch is the one the footprint was already cut for.
+   const dir=k===1?((n>>>14)&1?1:-1):(k<1?-1:1)
    B(sx,sy,.05,.11,.11,top,cane)                                   // the cane, straight up out of the root
    B(sx+dir*w*.17,sy,top,w*.34,.1,.1,cane)                         //   bending over at the top
    B(sx+dir*w*.34,sy,top*.5,.1,.1,top*.5,cane)                     //   and coming back down to the ground

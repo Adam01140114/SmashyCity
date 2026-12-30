@@ -131,13 +131,22 @@ export function wetlandModel(m,o){
    B(cx+vary(q,13,.07),cy+vary(q,16,.07),.03+lo,.24,.22,up,REEDPALE) //  the thin sunlit tips
    B(cx+vary(q,19,.05),cy+vary(q,22,.05),.03+lo+up,.17,.16,.18,PLUME) //  the seed plume on top
   }
+  // THE BROKEN STEMS LIE IN THE LANE BETWEEN THE TWO ROWS OF CLUMPS. Spread over the whole bar at
+  // vary(.66) they landed under a clump as often as not - and a clump is 70 cm of dense stem over a
+  // 9 cm stub, so the stub was a box inside it (tools/buried.mjs). The clumps stand in two rows, at
+  // -.42 and +.46 of the bar's half-length, so the strip down the middle is the one place on this
+  // model where something lying on the silt can be seen; .22 keeps every stub inside it.
   for(let k=0;k<3;k++){                                            // bent and broken stems
    const q=part(n,k+9)
-   B(vary(q,2,.66)*hw,vary(q,6,.66)*hl,.07,.13+lift(q,10,.46),.11,.09,DEADREED)
+   B(vary(q,2,.66)*hw,vary(q,6,.22)*hl,.07,.13+lift(q,10,.46),.11,.09,DEADREED)
   }
+  // AND THE STRAP LEAVES STAY AT THE MARGIN, which is what they are called. Spread over the whole bar
+  // they came down the middle too, on top of the broken stems that had just been moved there - the
+  // second thing tools/buried.mjs said about this model after the first fix. A leaf is 46 to 82 cm
+  // long in y, so it belongs on the outer edge rather than across the lane.
   for(let k=0;k<4;k++){                                            // the strap leaves at the margin
    const q=part(n,k+21)
-   B(vary(q,3,.66)*hw,vary(q,7,.64)*hl,.05,.17,.46+lift(q,11,.36),.26,BLADE)
+   B(vary(q,3,.66)*hw,(k&1?1:-1)*(.56+lift(q,11,.2))*hl,.05,.17,.46+lift(q,15,.36),.26,BLADE)
   }
   return true
  }
@@ -234,19 +243,32 @@ export function wetlandModel(m,o){
   B(o1*hw,o1*hl,.04,hw*1.62,hl*1.56,.14,MOSSR)                     // the lower course, red
   B(o2*hw,o2*hl,.18,hw*1.20,hl*1.16,.12,MOSSG)                     // the middle course, green
   B(o3*hw,o3*hl,.30,hw*.78,hl*.74,.10,MOSSPALE)                    // the crown cushion, bleached
+  // WHAT GROWS OUT OF THE MOSS GROWS OUT OF ITS SHOULDER, NOT ITS CROWN. The three courses above are
+  // a stack of domes - the lower reaches .81 of the mound's half-extent and stops at 18 cm, the
+  // middle .60 and stops at 30, the crown .39 and stops at 40 - so anything standing near the MIDDLE
+  // is inside all three of them. Five of this model's sixteen boxes were (tools/buried.mjs): a
+  // bilberry's berry, a lichen crust, and three of the four boxes of dead heather, which between them
+  // are three of its nine colours. A hash spread over the whole mound puts a part in the middle as
+  // often as not, so each one is now pinned to ONE SIDE at a fixed stand-off clear of the middle
+  // course, with the hash free to slide it along that side: on the shoulder, where there is bare
+  // moss to stand on and nothing above it.
+  const shoulder=(q,k)=>k&1?[vary(q,2,.5)*hw,(k&2?1:-1)*.74*hl]:[(k&2?1:-1)*.74*hw,vary(q,2,.5)*hl]
   for(let k=0;k<3;k++){                                            // bilberry sprigs out of the moss
    const q=part(n,k)
-   const cx=vary(q,2,.62)*hw, cy=vary(q,6,.6)*hl
+   const [cx,cy]=shoulder(q,k)
    B(cx,cy,.16,.16,.15,.14+lift(q,10,.12),BILBERRY)
-   if(k<2)B(cx+vary(q,14,.05),cy,.30+lift(q,18,.06),.075,.07,.07,BERRY)   //  two berries on it
+   //  two berries on it, off the SIDE of the sprig: at vary(.05) on a sprig 16 cm across the berry
+   //  was inside the sprig it hangs from, which is the same fault one layer in (tools/buried.mjs)
+   if(k<2)B(cx+(k&1?.1:0),cy+(k&1?0:.1),.30+lift(q,18,.06),.075,.07,.07,BERRY)
   }
   for(let k=0;k<3;k++){                                            // lichen crusts on the lower step
    const q=part(n,k+7)
-   B(vary(q,2,.7)*hw,vary(q,6,.68)*hl,.17,.20+lift(q,10,.12),.17,.035,LICHEN)
+   const [cx,cy]=shoulder(q,k+1)
+   B(cx,cy,.18,.20+lift(q,10,.12),.17,.035,LICHEN)                 //   ON the step, not sunk in it
   }
   for(let k=0;k<2;k++){                                            // the dead heather, still standing
    const q=part(n,k+13)
-   const cx=vary(q,2,.64)*hw, cy=vary(q,6,.6)*hl
+   const [cx,cy]=shoulder(q,k+2)
    B(cx,cy,.1,.055,.055,.24+lift(q,10,.2),DEADREED)
    B(cx+vary(q,14,.08),cy,.1+.24,.13,.11,.045,DEADREED)            //   the sprig at its top
   }
@@ -263,20 +285,33 @@ export function wetlandModel(m,o){
  // 26 boxes.
  if(t==='waterLilies'){
   const n=hashOf(o),hw=Math.max(1.0,w/2),hl=Math.max(.85,l/2)
+  // THE WHOLE POINT OF THIS MODEL IS WHAT ORDER THE FLAT THINGS ARE IN, so here is the order, in
+  // centimetres, and nothing may be drawn at the same level as the thing it is supposed to be on
+  // top of: silt bed 0-4, rhizome ridge 3-8, PADS 6-9.5, notches 9.5-11.5, curled plate 11.5-15,
+  // lifted edge 14.5-26.5, flowers 9.5 up. A PAD FLOATS, SO IT IS ABOVE THE MUD. Drawn at 3 cm, the
+  // same level as the ridge it roots in, a pad with the ridge across it was sealed under 5 cm of mud
+  // - this file's own trap, "a shallow drawn at the same z as the water", one model along
+  // (tools/buried.mjs found it on three of sixteen positions).
   B(0,0,0,hw*1.74,hl*1.72,.04,SILT)                                // the silt shelf they root in
   B(vary(n,2,.2)*hw,vary(n,6,.2)*hl,.03,hw*1.1,hl*.44,.05,MUD)     // the rhizome ridge across it
-  for(let k=0;k<7;k++){                                            // the pads
+  for(let k=0;k<7;k++){                                            // the pads, floating over the mud
    const q=part(n,k)
    const px=vary(q,2,.66)*hw, py=vary(q,6,.64)*hl
    const r=.46+lift(q,10,.34)
-   B(px,py,.03,r,r*(.8+lift(q,14,.4)),.035,k%3?LILYPAD:LILYDARK)
-   if(k<3)B(px+vary(q,18,.1),py+vary(q,22,.1),.065,r*.44,r*.4,.02,LILYDARK)  // the notch in three
+   B(px,py,.06,r,r*(.8+lift(q,14,.4)),.035,k%3?LILYPAD:LILYDARK)
+   if(k<3)B(px+vary(q,18,.1),py+vary(q,22,.1),.095,r*.44,r*.4,.02,LILYDARK) // the notch in three
   }
   // THE CURLED PAD, pinned to the pad it curled off rather than to a fraction of w: it stands at that
   // pad's own centre, so it cannot leave the bed however the hash falls.
+  //
+  // AND IT RIDES OVER WHAT IS ALREADY THERE. Drawn at z .03, the same level as the seven pads and the
+  // rhizome ridge, its plate was under the ridge (5 cm of mud at the same z) or under a pad wherever
+  // the two hashes agreed - which is this file's own trap, "a shallow drawn at the same z as the
+  // water", one model along (tools/buried.mjs). A pad that has curled has ridden UP over its
+  // neighbour, so the plate sits above every other flat thing here, and the lifted edge on it.
   const cq=part(n,11),cx=vary(cq,2,.5)*hw,cy=vary(cq,6,.5)*hl
-  B(cx,cy,.03,.30,.28,.035,LILYPAD)
-  B(cx,cy,.06,.26,.09,.12,LILYDARK)                                // the lifted edge of it
+  B(cx,cy,.115,.30,.28,.035,LILYPAD)
+  B(cx,cy,.145,.26,.09,.12,LILYDARK)                               // the lifted edge of it
   for(let k=0;k<3;k++){                                            // the buds on their stalks
    const q=part(n,k+13)
    const bx=vary(q,2,.6)*hw, by=vary(q,6,.58)*hl
@@ -286,9 +321,9 @@ export function wetlandModel(m,o){
   for(let k=0;k<2;k++){                                            // the open flowers
    const q=part(n,k+17)
    const fx=vary(q,2,.56)*hw, fy=vary(q,6,.54)*hl
-   B(fx,fy,.065,.30,.28,.05,PETAL)                                 //   the outer petals
-   B(fx,fy,.115,.17,.16,.06,PETAL)                                 //   the inner cup
-   B(fx,fy,.175,.09,.09,.045,CENTRE)                               //   the yellow middle
+   B(fx,fy,.095,.30,.28,.05,PETAL)                                 //   the outer petals, on the pads
+   B(fx,fy,.145,.17,.16,.06,PETAL)                                 //   the inner cup
+   B(fx,fy,.205,.09,.09,.045,CENTRE)                               //   the yellow middle
   }
   return true
  }
@@ -328,9 +363,16 @@ export function wetlandModel(m,o){
    const q=part(n,k+5)
    B(vary(q,2,.68)*hw,vary(q,6,.66)*hl,.055,.20+lift(q,10,.1),.18,.055,FROGBIT)
   }
+  // THE FLECKS ARE ALONG THE LANE, which runs down the middle: spread to .8 of the mat's half-length
+  // two of the three landed in the windrow heaped along the downwind edge at .78, which stands 5.5 cm
+  // proud of a 3 cm fleck and so swallowed it (tools/buried.mjs) - and the half-sunk branch crosses
+  // the lane as well, 14 cm of bleached timber over the same 3 cm of green. So the flecks are placed
+  // off the BRANCH'S own line, on the side of it the windrow is not: 20 to 46 cm clear of the timber,
+  // which is on the mat, in the lane, and under nothing. The lane is the one place on a flat green
+  // mat where a second green reads at all, so it is worth placing them properly rather than losing them.
   for(let k=0;k<3;k++){                                            // algae flecks along the lane
    const q=part(n,k+11)
-   B(vary(q,2,.2)*hw,vary(q,6,.8)*hl,.055,.16,.14+lift(q,10,.2),.03,ALGAE)
+   B(vary(q,2,.2)*hw,by-(.2+lift(q,6,.26))*hl,.055,.16,.14+lift(q,10,.2),.03,ALGAE)
   }
   return true
  }
@@ -371,9 +413,15 @@ export function wetlandModel(m,o){
    B(wx,wy,1.1,.09,.09,.42+lift(q,6,.3),WILLOW)
    B(wx+vary(q,10,.12),wy+vary(q,14,.12),1.5,.3,.28,.22,WILLOW)    //   the leaf spray on it
   }
+  // THE REED COMES UP AGAINST THE ROOTS, so it has to be OUTSIDE them. Spread over the silt mound at
+  // vary(.7) both stems landed under the root flare and the trunk - which is 52 cm across against a
+  // 10 cm stem - so the two boxes that say this stump is standing in water were inside the stump
+  // (tools/buried.mjs). They stand on the diagonals between the four root buttresses now, at the
+  // buttresses' own radius, which is where a reed actually gets light at the foot of a tree.
   for(let k=0;k<2;k++){                                            // reed coming up against the roots
    const q=part(n,k+9)
-   B(vary(q,2,.7)*hw,vary(q,6,.68)*hw,.06,.1,.1,.4+lift(q,10,.3),REED)
+   const a=k*3.1416+.785
+   B(Math.cos(a)*(th+.34),Math.sin(a)*(th+.34)+vary(q,2,.12),.06,.1,.1,.4+lift(q,10,.3),REED)
   }
   return true
  }
@@ -486,9 +534,15 @@ export function wetlandModel(m,o){
   B(vary(n,13,.1),.2,2.7,.3,.26,.06,WASH)                          // the whitewash on the platform
   B(.14,.14,1.9,.1,.1,.6,WASH)                                     //   and the streak down the post
   B(-.12,-.1,2.74,.16,.14,.1,DEADREED)                             // the fish bones left on it
+  // THE REED ROUND THE FOOT STANDS CLEAR OF THE POST. The post is 26 cm square with a 34 cm weed
+  // collar on it, so a stem the hash dropped within 17 cm of the middle was inside the post it was
+  // meant to be growing against (tools/buried.mjs). Each stem is on a circle of the collar's own
+  // radius plus its own width now, with the hash turning it round that circle rather than sliding it
+  // across the post - the rule this file keeps everywhere else: a hash may pick which way, not how far.
   for(let k=0;k<3;k++){                                            // the reed grown up round its foot
    const q=part(n,k+5)
-   const rx=vary(q,2,.66)*hw, ry=vary(q,6,.64)*hw
+   const a=k*2.094+vary(q,2,.5), rr=.24+lift(q,14,.12)*hw
+   const rx=Math.cos(a)*rr, ry=Math.sin(a)*rr
    const st=.5+lift(q,10,.4)
    B(rx,ry,.06,.1,.1,st,REED)
    B(rx,ry,.06+st,.14,.13,.14,PLUME)                               //   with its plume
