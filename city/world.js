@@ -753,6 +753,18 @@ const sizes={
  // what a field of cattle was missing: somewhere to drink and something standing over the crop
  // (city/models-farm.js). Knee-high trough; the scarecrow is 2.4 m so it stands over the 1.7 m player
  trough:[2.2,1,.8,'wood'],scarecrow:[1.2,1,2.4,'wood'],
+ // the grassland and the farmland (city/models-n-grass.js), placed on the foothill farms and the open
+ // country above them by city/outdoors.js foothills(). Pitched at four different heights ON PURPOSE,
+ // because four plants of one height in one field read as one plant: the thistle is head high on the
+ // 1.7 m player at 1.45, the gorse stands over it at 1.7, the meadow grass is thigh high at 1.1 and
+ // the heather is ankle high at 0.45. Only the gorse and the two pieces of boundary furniture are
+ // solid - you drive through grass, over a molehill and over an ant hill, which is what they are.
+ // EVERY FOOTPRINT HERE IS UNDER 6 m2, which is the line city/civic.js groundworks() draws: past it a
+ // thing standing on falling ground gets masonry courses built under it, and a grey plinth under a
+ // tuft of grass is worse than no plinth at all.
+ thistleClump:[1.4,1.3,1.45],gorseBush:[2,1.8,1.7,'leaves'],heatherPatch:[2.6,2.2,.45],
+ meadowGrass:[2.2,2,1.1],antHill:[1.6,1.4,.7],moleRun:[3.4,1.2,.4],rabbitWarren:[3,1.9,.85],
+ fieldGate:[3.2,.6,1.35,'wood'],stile:[1.6,1.1,1.5,'wood'],cutMeadow:[3.4,1.7,.5],
  // the snow's
  cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],frozenPool:[7,6,.6],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],snowDrift:[3.2,2.4,.45],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on

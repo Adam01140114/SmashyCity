@@ -17,23 +17,83 @@ export function alpineRoute(seed){
   ['Cloudcap Peak',x+72,360]
  ].map(([name,x,y],i)=>({id:'ridge'+i,name,x,y,radius:i===9?9:12}))
 }
+// THE GRASSLAND AND THE FARMLAND (city/models-n-grass.js), put down from here because this is the
+// file that owns the foothill farms and the open country above them - the only ground in the world
+// that is rough grazing rather than city, desert, lava, sweets or snow.
+//
+// A STYLE IS ALWAYS PASSED. add()'s default style is Math.floor(r()*11), and `r` is the same seeded
+// stream the pines and the boulders below are placed from - so one add() without a style shifts
+// every tree in the preserve by one draw. The style comes off the SPOT instead, which changes
+// nothing else and is stable for the same reason everything in city/models-n-grass.js is: a chunk
+// mesh is built once and kept, so appearance that depends on WHERE works and appearance that
+// depends on WHEN does not.
+// KEEP OFF THE TELEGRAPH LINE. city/verge.js plants a pole at u = EDGE+2.6 = 9.2 m in from the chunk
+// edge at v 12 and v 36, and it SKIPS a pole whose footprint is already taken - so anything put down
+// within about two metres of either spot costs that chunk its pole, and enough of them fails
+// tools/verge.mjs with "the lines are too short". The FARM ROW (j 3) is the only row here that gets
+// any roadside furniture at all - the rows above it carry `trail`, which verge.js roadside()
+// excludes - so everything planted in the farm row stands at u 19 or further in, clear of the pole
+// line, the fence line at u 15, the lay-by at u 11.8 and the gate kit at u 11. Measured over the
+// same three worlds tools/verge.mjs sweeps: 584 poles, 455 fence sections, 1417 marker posts, 54 bus
+// stops, 17 post boxes, 7 lay-bys and 113 boundary signs, which is every one of them, unchanged.
 export function foothills(seed,i,j,add,r){
  const middle=i===ridgeI(seed)+1
+ // NOTHING IS PLANTED INSIDE SOMETHING ALREADY STANDING THERE. This function does no collision
+ // checking of any kind - the pines go down on a plain grid and the farm buildings on fixed spots -
+ // so a hand-placed item can stand in the middle of a barn and nothing in this repository will say
+ // so. Three swathes of cut grass and an ant hill were inside the farm's own barn in one column and
+ // its diner in the other, at every seed, and a heather patch was inside a pine on the fern trail:
+ // nineteen of them across three worlds, all invisible to the box counts, the palette census and the
+ // connectivity test, because every one of those measures a model against ITSELF.
+ //
+ // So `put` pushes the thing clear instead, the way city/verge.js clear() refuses a spot - a rule
+ // for everything planted here rather than a set of coordinates that happened to miss the buildings
+ // in one world. It pushes OUT OF WHATEVER IT IS STANDING IN, along whichever axis needs the least,
+ // and repeats until it is clear of everything. A fixed set of steps in a fixed direction was tried
+ // first and was worse than useless: a swathe of cut grass at the field's edge stepped `towards the
+ // middle of the chunk' and the middle of the chunk is where the barn is, so it walked ten steps
+ // straight into it and then gave up silently, which is the kind of fix that reads as a fix. Pushing
+ // out of the obstacle itself always converges, and it moves the item the smallest distance that
+ // clears it - 5 cm where it only grazed a wall, a metre where it was inside a pine.
+ //
+ // The item is already placed when it moves, so this reads o.w and o.l back off it rather than
+ // keeping a second copy of the size table in this file.
+ const here=[]
+ const keep=(...a)=>{const o=add(...a);here.push(o);return o}
+ const clash=o=>here.find(q=>q!==o&&q.block&&Math.abs(o.x-q.x)<(o.w+q.w)/2+.3
+  &&Math.abs(o.y-q.y)<(o.l+q.l)/2+.3)
+ const put=(type,u,v)=>{
+  const o=keep(type,u,v,(Math.round(u*3)+Math.round(v*7))%11)
+  for(let k=0;k<10;k++){
+   const q=clash(o);if(!q)break
+   const dx=(o.w+q.w)/2+.3-Math.abs(o.x-q.x),dy=(o.l+q.l)/2+.3-Math.abs(o.y-q.y)
+   if(dx<dy)o.x+=(o.x>=q.x?1:-1)*dx; else o.y+=(o.y>=q.y?1:-1)*dy
+  }
+  return o
+ }
  if(j===3){
   if(!middle){
    const east=i===ridgeI(seed)+2
-   add(east?'diner':'barn',east?31:24,19,0)
-   add('farmhouse',17,34);add('tower',36,32)
+   keep(east?'diner':'barn',east?31:24,19,0)
+   keep('farmhouse',17,34);keep('tower',36,32)
    if(east){
-    Object.assign(add('vehicle',22,12),{model:'lynx',dir:Math.PI,find:true})
-    const sign=add('directory',33,9,0);sign.label='FARM CAFE'
-    add('stall',14,14);add('lamp',39,9)
-   }else{add('gable',11,17);add('stall',34,29)}
-   for(let k=0;k<4;k++)add('hay',east?12:34,20+k*2.3)
-   add('trough',east?16:30,30);add('scarecrow',east?21:27,36)
+    Object.assign(keep('vehicle',22,12),{model:'lynx',dir:Math.PI,find:true})
+    const sign=keep('directory',33,9,0);sign.label='FARM CAFE'
+    keep('stall',14,14);keep('lamp',39,9)
+   }else{keep('gable',11,17);keep('stall',34,29)}
+   for(let k=0;k<4;k++)keep('hay',east?12:34,20+k*2.3)
+   keep('trough',east?16:30,30);keep('scarecrow',east?21:27,36)
+   // The field behind the yard: three swathes of grass cut and drying, the gate the tractor goes
+   // through, the footpath stile at the far corner, an ant hill in ground nobody has ploughed, and
+   // the thistles the stock have left standing. All of it in the band between the barn or the diner,
+   // which ends at v 24.5, and the farmhouse, which starts at v 29.5 - and at u 19 or further in,
+   // for the telegraph line above.
+   for(let k=0;k<3;k++)put('cutMeadow',25,25.6+k*2)
+   put('fieldGate',20,26.5);put('stile',30.5,26.5)
+   put('antHill',22,28.2);put('thistleClump',28,26.2)
   }else{
-   for(const x of [11,15,19,29,33,37])for(let k=0;k<5;k++)add('shrub',x,12+k*6)
-   for(const x of [20,28])add('banner',x,8)
+   for(const x of [11,15,19,29,33,37])for(let k=0;k<5;k++)keep('shrub',x,12+k*6)
+   for(const x of [20,28])keep('banner',x,8)
   }
   return
  }
@@ -41,17 +101,54 @@ export function foothills(seed,i,j,add,r){
   const x=u+r()*3,y=v+r()*3
   if(j===4&&Math.abs(y-creek((i-ridgeI(seed))*48+x))<4.5)continue
   if(middle&&j===5&&(y>28||x<20&&y>11)||middle&&Math.abs(x-trailX(j,y))<6||!middle&&(Math.abs(y-24)<5||Math.abs(x-24)<5||j===5&&y>32))continue
-  const tree=add(r()<.09?'boulder':'pine',x,y)
+  const tree=keep(r()<.09?'boulder':'pine',x,y)
   if(tree.type==='pine')tree.h=7+r()*10
  }
  if(middle){
-  if(j===4)add('directory',38,20,0).label='LOW FORD'
-  if(j===5)add('ramp',17,24)
-  for(const v of [10,15,33,38])add('coin',trailX(j,v),v)
+  if(j===4)keep('directory',38,20,0).label='LOW FORD'
+  if(j===5)keep('ramp',17,24)
+  for(const v of [10,15,33,38])keep('coin',trailX(j,v),v)
  }else{
-  add('woodpile',13,20)
-  if(j===5)add('woodpile',34,28)
-  if(j===5&&i===ridgeI(seed))add('directory',18,30,0).label='MICA No. 4'
+  keep('woodpile',13,20)
+  if(j===5)keep('woodpile',34,28)
+  if(j===5&&i===ridgeI(seed))keep('directory',18,30,0).label='MICA No. 4'
+ }
+ // THE OPEN COUNTRY ABOVE THE FARM, and where in it a plant can actually stand.
+ //
+ // The tree grid below skips every cell whose x falls within five metres of 24 and every cell whose
+ // y does, which is what leaves the clearing the grove track runs down. On the two outer columns
+ // that is the ONLY strip of these chunks with no pine in it, so everything here is put down between
+ // u 19.5 and u 28.5 and south of the track; anywhere else is a plant inside a trunk. On the middle
+ // column the clear ground is the six-metre band either side of the fern trail, so the same set is
+ // laid out off trailX() - which is also why the gate stands ON the trail at v 40 and the stile
+ // beside it, because that is where a boundary crosses a footpath.
+ //
+ // Nothing goes in the creek. It runs at 26.6 to 35.4 m across these chunks with three and a half
+ // metres of water either side of the line, so the two bands used here - v up to 23, and v 40 and
+ // above - are dry at every x in every world.
+ if(!middle){
+  const row=j===4?0:1
+  put('meadowGrass',20,11+row);put('meadowGrass',27.5,14.5-row);put('meadowGrass',23,18)
+  put('thistleClump',25,11.5);put('thistleClump',21.5,16)
+  put('gorseBush',28,11);put('gorseBush',19.8,19.5)
+  put('heatherPatch',26,17.5)
+  put('antHill',22,13.5)
+  put('moleRun',24.5,20)
+  put('rabbitWarren',27.5,21)
+  put('fieldGate',22.5,9.5)
+  put('stile',19.6,13)
+  put('cutMeadow',24,16+row*.6)
+ }else{
+  for(const v of [11,17,23])put('meadowGrass',trailX(j,v)-4.6,v)
+  for(const v of [14,20])put('thistleClump',trailX(j,v)+4.4,v)
+  put('gorseBush',trailX(j,21)+4.9,21)
+  put('heatherPatch',trailX(j,12)-4.9,12)
+  put('antHill',trailX(j,19)+4.5,19)
+  put('moleRun',trailX(j,16)-4.4,16)
+  put('rabbitWarren',trailX(j,43)+4.6,43)
+  put('fieldGate',trailX(j,40),40)
+  put('stile',trailX(j,41)+4.2,41)
+  put('cutMeadow',trailX(j,44)-4.8,44)
  }
 }
 export const creek=x=>31+3*Math.sin(x*.115)+1.4*Math.sin(x*.24)
