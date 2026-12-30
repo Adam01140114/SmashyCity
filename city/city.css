@@ -457,7 +457,16 @@ body.touch.driving #touch>#tsteer{display:block}
    of the corners, which the sticks own. */
 #tfoot .stick{touch-action:none;position:absolute;bottom:calc(max(16px,env(safe-area-inset-bottom)) + .2em);width:8.6em;height:8.6em;border-radius:50%;
  background:#0e18284d;border:2.5px solid #ffffff38;pointer-events:auto;box-shadow:inset 0 2px #ffffff1f}
-#tfoot .stick.aim{right:var(--edge);background:#2a10104d;border-color:#ff8a7a52}
+/* THE LOOK STICK SITS HIGHER THAN THE MOVE STICK, because the shoot button goes under it. Robert
+   asked for exactly that arrangement: a stick that aims without firing, and a button beneath it. */
+#tfoot .stick.aim{right:var(--edge);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 4.1em);
+ background:#2a10104d;border-color:#ff8a7a52}
+#tfoot #tFire{position:absolute;right:var(--edge);bottom:calc(max(16px,env(safe-area-inset-bottom)) + .2em);
+ width:8.6em;height:3.5em;border-radius:1.1em;pointer-events:auto;touch-action:none;
+ font:800 13px Mont,sans-serif;letter-spacing:.1em;color:#fffdf6;
+ background:#d8342ad9;border:2.5px solid #ff9c90a0;box-shadow:inset 0 2px #ffffff26,0 3px #5c1410}
+#tfoot #tFire.on{background:#ff5a45;transform:translateY(2px);box-shadow:inset 0 2px #ffffff26}
+#tfoot #tFire[hidden]{display:none}
 #tfoot #tMove{left:var(--edge)}
 #tfoot .stick i{position:absolute;left:50%;top:50%;width:3.6em;height:3.6em;margin:-1.8em 0 0 -1.8em;border-radius:50%;
  background:#fffdf6cc;box-shadow:0 3px #131d31;transition:transform .05s linear}
@@ -467,7 +476,11 @@ body.touch.driving #touch>#tsteer{display:block}
 
 body.touch:not(.driving) .radarWrap{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
 body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
-body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 14.2em)}
+/* The status strip clears the LOOK stick's label. The stick sits 4.1em higher than it used to,
+   because the shoot button went in under it, and at 14.2em the strip and the word LOOK were on the
+   same line - legible on a desktop at 1024 wide and a muddle on a 375 px phone, which is the only
+   place these controls exist. Measured on a 375x812 viewport, which is what the check uses. */
+body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 18.6em)}
 
 /* iOS Safari zooms the whole page in when a text field or a select under 16px takes focus - and since
    user-scalable=no has been ignored since iOS 10, it stays zoomed with no easy way back. That is the menu

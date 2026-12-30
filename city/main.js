@@ -1335,7 +1335,23 @@ if(isTouch){
   const end=e=>{if(e.pointerId!==id2)return;id2=null;set(0,0);if(onFire)TC.fire=false}
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=end
  }
- stick('tMove','mx','my',false);stick('tAim','ax','ay',true)
+ stick('tMove','mx','my',false)
+ // THE RIGHT STICK LOOKS, IT DOES NOT SHOOT. Robert: "replace the sim joystick with a one aimed at
+ // controlling what direction the user looks in so they can aim their gun without shooting it. Then
+ // add a shoot button under that." It used to pass `true` here, which set TC.fire from how far the
+ // stick was pushed - so pointing at anything was shooting at it, and there was no way to look
+ // around, line a shot up, or just see where you were going without emptying a magazine into it.
+ stick('tAim','ax','ay',false)
+ // The shoot button. Held, not tapped: the gun fires while it is down, the same as the J key and
+ // the pad's trigger, so a burst is a burst rather than one shot per press.
+ {
+  const b=$('tFire');let held=null
+  const down=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}
+   held=e.pointerId;TC.fire=true;b.classList.add('on');init();launch()}
+  const up=e=>{if(e.pointerId!==held)return;held=null;TC.fire=false;b.classList.remove('on')}
+  b.onpointerdown=down
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=up
+ }
 }
 addEventListener('resize',()=>{city.resize();dirty=true})
 function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
@@ -1425,7 +1441,17 @@ function control(i,split,pi=i){
   // you and fires while it is pushed - no aim button to hunt for with a thumb already busy walking
   if(isTouch&&i===0){
    aF+=-TC.my;aR+=TC.mx
-   if(Math.hypot(TC.ax,TC.ay)>.3){LK.yaw=Math.atan2(-TC.ax,-TC.ay);fire=true}
+   // THE LOOK STICK, at a rate, on both axes - the same numbers the gamepad's right stick uses two
+   // lines above, so a phone and a controller turn at the same speed.
+   //
+   // It used to SNAP the heading to wherever the stick pointed (`LK.yaw=Math.atan2(...)`) and set
+   // `fire=true` while it was pushed. Two things were wrong with that and Robert hit both. You
+   // could not look at something without shooting it, which is most of what you do with a camera;
+   // and a snap gives no vertical at all, so there was no way to aim up at a helicopter or down off
+   // a roof - the gun shoots down the camera's centre line (city/walker.js), so no pitch is no aim.
+   LK.yaw-=TC.ax*3*dtNow
+   LK.pitch=clamp(LK.pitch-TC.ay*1.8*dtNow,PMIN,PMAX)
+   fire=fire||TC.fire
   }
   // A KEY IS ON OR OFF; A STICK IS NOT. Forward was 1 or 0 and sideways was 1 or 0, so the pair could
   // only ever name the eight corners of a square, which is exactly what running on foot looked like.

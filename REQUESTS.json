@@ -496,6 +496,18 @@
    "status": "working",
    "request": "Add 20 new animals to the game. If an animal needs a biome of its own, add the biome - a panda means a bamboo forest.",
    "notes": "Robert, after the ten-agent nature round."
+  },
+  {
+   "id": 53,
+   "status": "done",
+   "request": "On mobile, replace the aim joystick with one that controls which way you LOOK, so you can aim the gun without firing it. Put a shoot button under it.",
+   "notes": "Done: the right-hand stick was built with the fire flag on, so pushing it to point at something also shot it, and it SNAPPED the heading rather than turning it - which gave no vertical at all, and the gun shoots down the camera centre line, so there was no aiming up or down. It is a rate-based look stick on both axes now, at the same speed as the gamepad right stick, and a FIRE button sits under it on the same side. The on-foot status strip moved up 4.4em so it clears the stick label on a 375px phone. tools/lookstick.mjs drives a real phone-sized touch browser and fails on the old build five different ways."
+  },
+  {
+   "id": 54,
+   "status": "working",
+   "request": "The game lags on mobile. Send out another swarm of agents aimed at optimizing it as much as possible so it runs crispy smooth.",
+   "notes": "Robert."
   }
  ],
  "known_red_checks": [

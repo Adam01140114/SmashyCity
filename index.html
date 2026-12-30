@@ -61,7 +61,11 @@
     <div id="tsteer"><div class="half" data-side="l"></div><div class="half" data-side="r"></div><span id="tsteerHint">Tap a side to steer · hold both to stop</span></div>
     <div id="tfoot" hidden>
       <div class="stick" id="tMove"><i></i><em>MOVE</em></div>
-      <div class="stick aim" id="tAim"><i></i><em>AIM</em></div>
+      <div class="stick aim" id="tAim"><i></i><em>LOOK</em></div>
+      <!-- The shoot button sits under the look stick, on the same side, so the right thumb rests
+           between the two: push the stick to point at something, press the button to shoot it.
+           Before this the stick did both and you could not do the first without the second. -->
+      <button id="tFire" class="shoot">FIRE</button>
     </div>
     <!-- Space is the handbrake in a vehicle and JUMP on foot. Robert asked for the Drift button to go, so it
          is only ever a Jump button now: hidden while driving (city/main.js drives `hidden` off `walking`), and
