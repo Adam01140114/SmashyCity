@@ -52,7 +52,58 @@ a highway can climb a mountain and still be glass-smooth. [`GEOGRAPHY.md`](GEOGR
 scales, the gradient budget and what is already built. `tools/notflat.mjs` and `tools/geography.mjs`
 enforce this; any new world-generation system is expected to pass them.
 
+## You can always see your car (permanent)
+
+**Almost nothing in this world goes see-through. The cutaway exists so that a player never loses
+sight of their own car, and that is the whole of its licence: only a thing genuinely big enough to
+hide the car may fade — a tall building, a full-grown tree. Cars never fade. Street furniture never
+fades. Nor do houses, shops, barns, walls, fences, hydrants, bins, benches or parked vehicles.**
+
+Robert: *"add a new rule where cars never go transparent. same with most city models. also buildings
+only go transparent if they are above a certain height"*, and then *"make it so basically almost
+nothing goes transparent unless its a really big building or a really big tree."*
+
+The fault this replaces is worth remembering because nothing in the code was ever *wrong*: the
+cutaway picks the items standing between you and the camera and fades those, but the fade itself is
+per-fragment and geometric, so anything whose pixels fall inside a faded item's box went with it. A
+car parked against a building did not fade because anybody decided it should. It stood in the wrong
+box. **When a rule is enforced by geometry rather than by identity, ask what else is inside the
+geometry.**
+
+Two numbers carry it, both in `city/tune.js`, both sliders: `seeThroughFloor` (how far above the car
+the fade may start) and `seeThroughMin` (how tall a thing must stand to fade at all).
+`tools/seesolid.mjs` holds it, in pixels, using the slider itself as its own mutation.
+
+## Every number a player might want to feel is a slider (permanent)
+
+**When you add a number that changes how the world is built or how it is drawn, put it in
+`city/tune.js` — a dial in `TUNE` or a checkbox in `SWITCH` — in the same change. Not afterwards,
+not when somebody asks. The developer panel builds itself from those tables, so a number added there
+is a slider with no further work, and a number not added there is a decision taken away from Robert.**
+
+Robert: *"always add these sorta things into the variable tools as like a slider or smthn so i can
+adjust it accordingly."*
+
+**There are two kinds of knob and they obey different laws.** `TUNE_KIND` says which, and
+`tools/tune.mjs` refuses a knob that declares neither:
+
+| | a **world** knob | a **view** knob |
+|---|---|---|
+| what it is | a multiplier on world GENERATION | a measurement, in metres, of how the world is DRAWN |
+| its default | exactly 1, and 1 is the shipped world to the last bit | whatever the right measurement is |
+| turning it must | move the ground | leave the ground exactly where it is |
+| and must be read by | the generator | something that draws |
+
+A world knob and a view knob may agree on a number. **They may never be the same number**: wire the
+world to a view knob and which trees exist starts depending on a camera setting.
+
+A switch means NOT BUILT, never "built and hidden". Turning off the skyscrapers leaves ordinary city
+blocks, not towers that are merely not drawn with their forecourts, kerb rules and horizon
+silhouettes left behind. Turning off the big trees drops them at the one door every chunk's items
+come through, not with a flag in each of the dozen files that plant trees.
+
 ## Never
+
 
 - **Never hand Robert a problem instead of a fix.** A diagnosis is an INPUT to your work, not an
   output to him. "I found the cause, it is in `alignment.js`, it needs the full suite behind it" is
@@ -139,6 +190,12 @@ Open `index.html?seed=413&dev=1` and click Play. Then `window.__dev` gives you
 ---
 
 ## How Robert works
+
+- **Check back every five minutes, not every twenty-five.** Robert: *"instead of a 25 minute wakeup
+  use 5 mins."* When work is running in the background - agents, checks, a build - the loop's
+  fallback wakeup is **300 seconds**. He is following along and sending new requests while the work
+  runs; a long quiet gap means a request of his sits unread, and a merge that is ready sits unpushed.
+  Agents and checks still wake the loop the moment they finish; this is only the floor under that.
 
 - Requests are short and often several at once. Take the obvious reading, do it, say what you did.
 - He plays the game and sends screenshots. What he is looking at is the specification.
