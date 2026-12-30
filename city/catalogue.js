@@ -35,6 +35,7 @@ export const CATEGORIES=[
    'splitTrunk','fungusStump',
    'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike','erratic','shalestep',
    'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin',
+   'trough','scarecrow',
    'seaStack','naturalArch','hoodoos',
    'fernClump','bramble','tidePool','driftwood','snowDrift','mudWallow']},
 

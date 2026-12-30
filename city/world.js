@@ -695,6 +695,9 @@ const sizes={
  // the two rocks the nature category gained (city/models-rock.js): a split glacial erratic, which
  // stands where the ice came through, and a bedded shale shelf, which stands in the dry country
  erratic:[3.4,3,2.4,'stone'],shalestep:[5,3.2,2.2,'stone'],
+ // what a field of cattle was missing: somewhere to drink and something standing over the crop
+ // (city/models-farm.js). Knee-high trough; the scarecrow is 2.4 m so it stands over the 1.7 m player
+ trough:[2.2,1,.8,'wood'],scarecrow:[1.2,1,2.4,'wood'],
  // the snow's
  cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],snowDrift:[3.2,2.4,.45],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
@@ -972,6 +975,7 @@ function make(seed,i,j){
    add('farmhouse',20,17,Math.floor(r()*4)).dir=0
    for(let n=0;n<4;n++)add('hay',33+n%2*3,30+n*1.9);for(let n=0;n<6;n++)add('fence',9.5+n*3.1,28)
    for(let k=0;k<3;k++)add('cow',10+r()*14,31+r()*8,Math.floor(r()*4))
+   add('trough',27,28);add('scarecrow',11,22)
   }else if(z==='Tulip fields'){
    if(r()<.25)add('windmill',36,12,Math.floor(r()*4))
   }else{
@@ -1075,6 +1079,7 @@ function make(seed,i,j){
  }else if(z==='Orchards'){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}
+  add('scarecrow',28,19);add('trough',10,36)
   for(let k=0;k<3;k++)for(let m=0;m<2;m++)add('oak',bldg().face+1+k*5,31+m*5)
  }else if(rural&&landmark(seed,i,j,z)==='racetrack'){
   // a kart track (roads.js raceTrack: the oval as a road): tyre walls round its infield, a grandstand along the far

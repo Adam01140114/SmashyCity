@@ -303,6 +303,9 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    // all of it is wood and plastic, which is to say all of it comes apart when you hit it.
    if(k!==gate)continue
    const kit=[['postbox',-7.4,-1.6,.42,.3,1.35,'wood']]
+   // (the bale is still PLACED here and still given `snow:snowy` below; it is DRAWN in
+   //  city/models-farm.js, cut out of vergeModel - the CATEGORY chain is asked first, so a copy
+   //  left here would never have drawn again)
    if(!dry&&!candy&&!mil)kit.push(['bale',2.6,-2.4,1.5,1.5,1.2,'wood'],
     ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood'])
    for(const [type,du,dv,w,l,h,mat] of kit){
@@ -360,7 +363,6 @@ const H=(o,k)=>mix(k,Math.round((o.x||0)*4),Math.round((o.y||0)*4))
 // Drawn in the same model space as everything else: the item's own foot at the origin.
 export function vergeModel(m,o){
  const B=m.box.bind(m)
- if(o.type==='bale'&&o.snow)m.box(0,0,1.34,1.14,1.14,.1,SNOWCAP)
  // A SILO. The tallest thing for a mile and the reason you can see a farm before you reach it - a
  // pale cylinder, which at this scale is a stepped column, with a domed cap and a ladder up one side.
  if(o.type==='silo'){
@@ -653,29 +655,6 @@ export function vergeModel(m,o){
   B(lean-.2,.11,up?1.5:1.34,.09,.03,.14,'#c8302c')             // its blade
   B(lean,lean*.6-.16,1.1,.2,.03,.08,'#d8d2c4')                 // the name plate on the side
   if(((n>>>11)&1))B(lean,lean*.6,.86,.14,.3,.14,'#6f7a84')     // the newspaper tube slung under it
-  return true
- }
- if(o.type==='bale'){
-  // A ROUND BALE, cubey: a stack of squares turned a little against each other. It was FIVE boxes in
-  // three straws, and all 42 of them in the world were the same five.
-  // Parts: the stubble crushed flat under it, four courses of straw - each a different width so the
-  // silhouette rounds off - the darker core showing in the end, two plastic twines round it, the cut
-  // top, and the wisp of straw pulled out of the side where something has been at it.
-  const n=H(o,0xb3)
-  const straw=['#d8b865','#cfae5c','#e0c078'][(n>>>3)%3], dark='#c9a654'
-  B(0,0,-.05,1.66,1.62,.08,'#9c8a52')                          // the stubble crushed under it
-  for(let k=0;k<4;k++){const w=1.5-Math.abs(k-1.5)*.26-((n>>>(5+k))&1)*.04
-   B(((n>>>(9+k))&1)*.03,0,k*.3,w,1.46,.3,k%2?straw:dark)}
-  B(.76,0,.3,.04,1.3,.6,'#a98c43')                             // the darker core showing in the end
-  // The twines. Drawn as the strand over the TOP of the bale and the bit of it that comes down the
-  // near side - NOT as a box the size of the bale that is thin in y, which is what the first version
-  // was: viewed from the end that is not a twine, it is a blue plate across the whole bale.
-  for(const d of [-1,1]){
-   B(0,d*.42,1.18,1.2,.07,.06,'#3f6f96')
-   B(-.73,d*.42,.3,.06,.07,.72,'#3f6f96')
-  }
-  B(0,0,1.2,1.1,1.1,.14,'#bb9a4c')                             // the cut top
-  B(-.7,.3+((n>>>13)%3)*.2,.5,.22,.26,.2,'#e8d79a')            // a wisp pulled out of the side
   return true
  }
  if(o.type==='wirefence'){
