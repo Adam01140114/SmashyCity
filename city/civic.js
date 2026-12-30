@@ -279,8 +279,19 @@ const WORKS={
 // EXPORTED because tools/groundworks.mjs needs the same list and used to keep its own copy of it
 // (which went stale: lavaTube was rock here and masonry there, so the check held a two-tone subsoil
 // pedestal to a four-colour masonry kit). Two lists of the same numbers - AUDIT.md.
-export const ROCK=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop',
- 'hillPot','lavacrust','lavaTube','icerock','rubble','erratic','shalestep'])
+// NAMED ROCK_TYPES, not ROCK: city/lavabank.js already exports a ROCK, and it is a COLOUR rather
+// than a set of type names. Two files in city/ exporting one name kills every module the moment
+// something imports both - "Identifier has already been declared", blank page, no useful stack.
+// This one became an export only this week, when tools/groundworks.mjs stopped keeping a
+// hand-written copy of it that had gone stale by one name; the collision came in with that.
+export const ROCK_TYPES=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop',
+ 'hillPot','lavacrust','lavaTube','icerock','rubble','erratic','shalestep',
+ // the new rock formations (city/models-n-rock.js). A rock on sloping ground stands on SUBSOIL, not
+ // on masonry courses with quoins and airbricks in them: the ten below are the same kind of thing as
+ // the boulder and the shale shelf above, and left off this list a cliff face on a hillside came up
+ // out of a brick plinth. Only the ones with a footprint over 6 m2 ever reach this at all.
+ 'tor','balanceRock','dolmen','screeFan','cliffFace','slotMouth','limePavement','rockShelter',
+ 'erraticTrain','tiltedBeds'])
 // Things with no groundworks at all, each for its own reason: it floats (barge), it is a deck or a
 // surface rather than a building (ramp, dock, deck, strip, vista, helipad), it is held up in the air
 // by something else (guard, pier, gantry, pylon, roofdoor, troof, arch, crail), it is a vehicle, it
@@ -469,7 +480,7 @@ export function groundworks(m,o,b,seed){
  const drop=base-lowRim(G,o,.3)
  if(drop<.2)return 0                   // level enough that the model's own plinth is the whole story
  const n=mix(seed,Math.round(o.x),Math.round(o.y))
- if(ROCK.has(type)){pedestal(m,o,G,base,n,drop);return 1}
+ if(ROCK_TYPES.has(type)){pedestal(m,o,G,base,n,drop);return 1}
  // TIMBER IS A LOW-WALL MATERIAL. A farmstead's plinth can be a timber crib for half a metre of
  // fall; the same kit on the ten metres under a barn cut into a hillside is a ten-metre timber
  // retaining wall, which is not a thing - past about a metre and a half it is masonry.

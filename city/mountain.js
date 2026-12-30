@@ -195,4 +195,46 @@ export function mountainIn(seed,i,j,b,ground){
   put2('bench',2,7,2,.6,.9);put2('flag',-5,-6,.3,.3,8,{mat:'metal'})
   for(const [dx,dy] of [[0,-3],[3,-1],[-2,1]])put({type:'coin',x:M.xc+dx,y:M.yc+dy,w:1.2,l:1.2,h:.6,block:false})
  }
+ crags(seed,i,j,x,y,M,G,put)
+}
+
+// THE ROCK BREAKING THROUGH THE SNOW (city/models-n-rock.js - ten new rock formations, named in the
+// "nature" category of city/catalogue.js). A fifty-metre peak with nothing on its flanks but pines and
+// posts is a white cone; what makes a mountain read as a mountain from the road round its foot is the
+// stone coming through where the snow cannot hold - a tor on a shoulder, a cliff band across a flank,
+// a talus fan below a gully, a boulder train down the line the ice went.
+//
+// `cold: true` is the one thing that has to be said here. The model picks its rock family off the
+// position hash, and four of the five families are too pale to see against snow - RENOVATION.md
+// records five coast models that dissolved into the sand they stood on for exactly this reason. The
+// flag holds these to the two dark families, slate and grey.
+//
+// Three kinds a chunk, stepped from an index that moves with the chunk rather than drawn per rock, so
+// a chunk gets three DIFFERENT kinds and no kind can be systematically absent from a sample of chunks
+// (RENOVATION.md, "a model placed too thinly is a model no check ever measures").
+const CRAGS=[
+ ['tor',4.6,4,4.8],['balanceRock',3.6,3.4,4.2],['dolmen',3.8,3.4,2.8],['screeFan',6.4,6.4,2.2],
+ ['cliffFace',9,3.2,5.6],['slotMouth',5,4.2,4.2],['limePavement',6.4,5.2,1.4],['rockShelter',5,3.6,3.2],
+ ['erraticTrain',8.4,2.6,2.4],['tiltedBeds',5.8,4.2,4.2],
+]
+function crags(seed,i,j,x,y,M,G,put){
+ const base=((i*3+j*7)%10+10)%10
+ const placed=[]
+ for(let k=0;k<3;k++){
+  const [type,w,l,h]=CRAGS[(base+k)%10]
+  const q=hh(seed^0x6c1d,i*5+k,j*9+k)
+  // A rock keeps off the serpentine, the tunnel's cutting and the summit's lookout, measured the way
+  // mountain.js measures everything else - onRoad for the road, because a constant offset from the
+  // chords lands inside the true offset curve on a hairpin, which is where a truck runs wide.
+  for(let t=0;t<5;t++){
+   const px=x+8+((q>>>(t*3+2))%33),py=y+8+((q>>>(t*3+13))%33)
+   if(Math.abs(px-M.xt)<13+w/2)continue
+   if(onRoad(M,px,py)[0]<9+Math.max(w,l)/2)continue
+   if(Math.hypot(px-M.xc,py-M.yc)<18)continue
+   if(placed.some(([ox,oy,ow,ol])=>Math.abs(ox-px)<(ow+w)/2+1.5&&Math.abs(oy-py)<(ol+l)/2+1.5))continue
+   placed.push([px,py,w,l])
+   put({type,x:px,y:py,w,l,h,g:G(px,py),block:true,mat:'stone',style:q%6,cold:true})
+   break
+  }
+ }
 }

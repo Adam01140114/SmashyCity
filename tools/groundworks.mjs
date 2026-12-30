@@ -37,7 +37,7 @@ class Shape{scale(){return this}translate(){return this}}
 globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
  Color:class{setStyle(){return this}convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
 const {prop,Model}=await import('../city/models.js')
-const {architecture,streetDetail,groundworks,ROCK}=await import('../city/civic.js')
+const {architecture,streetDetail,groundworks,ROCK_TYPES}=await import('../city/civic.js')
 const {World,B}=await import('../city/world.js')
 const {ground}=await import('../city/terrain.js')
 
@@ -70,7 +70,7 @@ const SEED=413, G=(x,y)=>ground(SEED,x,y)
 // called 23 of 85 correct pedestals thin. Nobody saw it because section 2 aborted the run first
 // (three stray blocks, now fixed in civic.js pedestal()) - "the only thing hiding it was an earlier
 // failure in the same check", for the second time in this file's life. One list, one place.
-const ROCKY=ROCK
+const ROCKY=ROCK_TYPES
 const works=(o,b,oz)=>{const m=new Rec();m.ox=o.x;m.oy=o.y;m.oz=oz;m.pose(0);const r=groundworks(m,o,b,SEED);return {m,r}}
 
 // city/third.js's own rule for where it puts a model's underside, so the geometry measured here is

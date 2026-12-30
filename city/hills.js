@@ -140,7 +140,98 @@ export function block(seed,i,j,G){
   }
   if(n%3)add('cypressHill',x+11,y+36,1,1,8+n%5,'wood',1)
  }
+ outcrops(seed,i,j,x,y,items,add)
  return b
+}
+
+// THE ROCK IN THE HILLSIDE (city/models-n-rock.js - ten new rock formations, named in the "nature"
+// category of city/catalogue.js). This district is a hill steep enough to need a viaduct across its
+// cut and four flights of steps to get up it, and until now the only thing on it was houses, palms
+// and pot plants. These are the bones of it showing through: the strips north and south of each
+// block's terraces, which is where a hillside's bare rock actually is.
+//
+// THEY GO IN FROM AN INDEX THAT MOVES WITH THE CHUNK, not from a draw per rock, and that is the one
+// thing RENOVATION.md is emphatic about in its section on thin placement. Ten kinds drawn
+// independently per slot gives a chunk several of the same kind and leaves whole kinds systematically
+// absent from any sample of chunks - which is how a woodland ford went into the game, into the
+// catalogue, and outside every instrument with every check green. tools/connected.mjs,
+// tools/modelsplit.mjs and tools/modelcards.mjs all sweep for ONE PLACED EXAMPLE of each type and
+// SKIP a type they cannot find, so a kind that misses the sample is a kind nothing measures. Stepping
+// four consecutive kinds from (i*3 + j*7) mod 10 puts all ten inside the six blocks of this district
+// that connected.mjs and modelsplit.mjs actually visit (i = -12 and -10, j = -4, 0 and 2 - they walk
+// every SECOND chunk), which was checked by counting them in that exact sweep rather than assumed.
+//
+// NOT IN THE RIBBON STREET ROWS. j = -2 and -3 carry the bend, and tools/hills.mjs asserts across all
+// 64 seeds that no blocking item comes within 5.59 m of it. The bend wanders fourteen to seventeen
+// metres either side of y = -96 depending on the seed, which is most of the width of those two rows,
+// so the rock stays out of them altogether rather than being kept clear of a moving line by hand.
+const ROCKS=[
+ ['tor',4.2,3.6,4.4],['balanceRock',3.4,3.2,4],['dolmen',3.6,3.2,2.7],['screeFan',6,6,2],
+ ['cliffFace',8,3,5.2],['slotMouth',4.6,4,4],['limePavement',6.2,5,1.3],['rockShelter',4.8,3.4,3],
+ ['erraticTrain',8,2.4,2.3],['tiltedBeds',5.4,4,4],
+]
+// the four standings, clear of the carriageways (a road runs 6.6 m either side of every block edge)
+// and clear in y of the terrace steps city/hills.js masonry() draws at the ends of every house
+const STAND=[[12,37],[34,37],[12,10.5],[34,10.5]]
+// across the strip, then along it: the lift is always INWARD, toward the middle of the block, because
+// outward is the carriageway
+const SLIDES=[[0,0],[-4.5,0],[4.5,0],[-9,0],[9,0],[0,3.5],[-6,3.5],[6,3.5],[0,6.5],[-9,6.5],[9,6.5]]
+// A ROCK STANDS ON GRASS, and it is asked rather than worked out. Every carriageway in this district
+// is already described by surface() - the block edges, the Ribbon Street bend, the mews lane down the
+// middle of Crown Heights and the stone treads of the Pacific Steps - so the footprint is sampled
+// against that one function instead of against a list of numbers copied out of it.
+//
+// This is not a tidiness rule. The first version kept clear of the block edges by arithmetic and
+// nothing else, and the jitter on a standing put an eight-metre cliff face straight across the mews:
+// surface() does not call that lane a road, so the geometric half of tools/hills.mjs passed with an
+// empty `bad` list, and the DRIVING half - which actually runs a car up it - stopped dead against the
+// rock. "Checks that read data pass on a world that is wrong"; the one that drove it did not.
+const onGrass=(seed,X,Y,w,l)=>{
+ for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)
+  if(surface(seed,X+u*(w/2+1),Y+v*(l/2+1))!=='grass')return false
+ return true
+}
+function outcrops(seed,i,j,x,y,items,add){
+ if(j===-2||j===-3)return
+ const base=((i*3+j*7)%10+10)%10
+ const taken=[]
+ for(let k=0;k<4;k++){
+  const [type,w,l,h]=ROCKS[(base+k)%10]
+  const q=mix(seed^0x5b0c,i*7+k,j*11+k)
+  // A ROCK GOES WHERE THERE IS ROOM FOR IT, and whether there is depends on which of this file's
+  // seven block layouts came up - a palace fills the middle of three blocks, a villa is 20 m across,
+  // and a terrace row puts a nine-metre house every eleven metres with a cypress and a pot between
+  // them. So every standing is tried, starting at this rock's own, and nudged along the strip, and
+  // the rock is given up on rather than driven through a wall.
+  //
+  // IT IS TRIED IN ALL FOUR STANDINGS AND NOT ONLY ITS OWN, and that is not tidiness. With one
+  // standing each, the four widest of the ten - a 6 m fan, an 8 m cliff, an 8 m boulder train, a 6 m
+  // pavement - were the four that kept being refused, so they were placed 1, 4, 4 and 3 times across
+  // the whole district against the eight to eleven of the small ones, and on three seeds in four one
+  // of them missed the six blocks that tools/connected.mjs and tools/modelsplit.mjs sample. A model
+  // too thinly placed is a model no check ever measures (RENOVATION.md), and a model that is only
+  // ever refused is thinly placed by arithmetic rather than by choice.
+  let X=0,Y=0,ok=false
+  for(let t=0;t<4&&!ok;t++){
+   const sl=(k+t)%4
+   if(taken.includes(sl))continue
+   for(const [slide,lift] of SLIDES){
+    // kept 10 m in from each side so the rock can never reach the two central flights of steps
+    // masonry() builds at x = -480 +- 8.6, which are walked up and are not items anybody can test for.
+    // That clamp is also why the standing is slid ALONG the strip as well as across it: with the
+    // clamp in and no lift, the pocket park block - six cypresses in two rows at exactly the two
+    // standings' own x - refused all four rocks and came out bare.
+    X=Math.max(x+10+w/2,Math.min(x+38-w/2,x+STAND[sl][0]+slide+((q>>>3)%5)-2))
+    Y=y+STAND[sl][1]+lift*(STAND[sl][1]>24?-1:1)+(((q>>>7)%5)-2)*.6
+    if(Y-l/2<y+7.2||Y+l/2>y+40.8)continue
+    if(items.some(o=>Math.abs(o.x-X)<(o.w+w)/2+1&&Math.abs(o.y-Y)<(o.l+l)/2+1))continue
+    if(!onGrass(seed,X,Y,w,l))continue
+    ok=true;taken.push(sl);break
+   }
+  }
+  if(!ok)continue
+  add(type,X,Y,w,l,h,'stone',q%6)
+ }
 }
 export function paint(c,b){
  const {x,y,pass:seed}=b
