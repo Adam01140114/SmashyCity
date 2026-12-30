@@ -94,3 +94,40 @@ assert.equal([...g.world.items].filter(o=>o.block).length,0,
 
 console.log('ambulance: solid for all '+parkedFrames+' parked samples ('+box.w.toFixed(2)+' x '+box.l.toFixed(2)
  +' x '+box.h+' m), never while moving, and gone from the world when the scene ends')
+
+// AN AMBULANCE HAS TO ARRIVE, NOT APPEAR. Robert: "ambulances still spawn like right next to me
+// sometimes." They parked 6 m from the wreck - under a car and a half - so whatever the approach
+// did, what you ended up looking at was an ambulance beside your window that had not been there a
+// moment ago. Nothing checked either distance, so nothing noticed.
+//
+// Measured against the real world rather than the fixture above, because what matters is the
+// distances a player actually gets, and those depend on how much clear road a street has.
+{
+ const {World,B}=await import('../city/world.js')
+ const {respond,ambulance}=await import('../city/rhythm.js')
+ const w=new World(413)
+ let tried=0,found=0,park=1e9,first=1e9
+ for(let i=-14;i<=14;i++)for(let j=-14;j<=14;j++)for(const [ox,oy] of [[24,0],[0,24]]){
+  const x=i*B+ox,y=j*B+oy
+  w.stream(x,y,0)
+  if(w.surface(x,y)!=='road')continue
+  tried++
+  const g={t:100,world:w,response:null}
+  respond(g,{x,y,z:0,deck:false,p:{cls:'car'}})
+  if(!g.response)continue
+  found++
+  park=Math.min(park,Math.hypot(g.response.x-x,g.response.y-y))
+  const a=ambulance({t:101.5,response:g.response,world:w})
+  if(a)first=Math.min(first,Math.hypot(a.x-x,a.y-y))
+ }
+ assert(tried>400,'only '+tried+' road points found, so this measures almost nothing')
+ assert(found/tried>.5,'only '+(found/tried*100).toFixed(0)+'% of road crashes get an ambulance at all '
+  +'('+found+' of '+tried+') - the run-up it demands has been raised too far, and an ambulance that '
+  +'never comes is a worse answer than one that comes too close')
+ assert(park>12,'the ambulance parks '+park.toFixed(1)+' m from the wreck, which is close enough to '
+  +'read as appearing beside you rather than pulling up at the scene')
+ assert(first>50,'the ambulance is first drawn '+first.toFixed(1)+' m from the wreck - too close to '
+  +'be seen coming, so it reads as a spawn rather than an arrival')
+ console.log('          responds to '+(found/tried*100).toFixed(0)+'% of road crashes; parks no closer '
+  +'than '+park.toFixed(1)+' m; first drawn no closer than '+first.toFixed(1)+' m')
+}

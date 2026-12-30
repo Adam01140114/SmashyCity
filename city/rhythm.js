@@ -37,6 +37,19 @@ export function streetGoal(g,a,goal){
   }
  }
 }
+// HOW FAR UP THE ROAD THE AMBULANCE STOPS, and how much clear road it needs behind it to arrive on.
+//
+// Robert: "ambulances still spawn like right next to me sometimes." They were parking 6 m from the
+// wreck - less than a car's length and a half - so whatever the approach did, the thing you ended up
+// looking at was an ambulance beside your window that had not been there a moment ago. 16 m is far
+// enough that it reads as having pulled up at the scene rather than materialised in it, and still
+// close enough to BE the scene.
+//
+// The run-up matters as much as the standoff: an ambulance that covers its approach in two seconds
+// has not arrived, it has appeared. MIN_RUN is a distance rather than a time because the speed is
+// fixed at 12 m/s below - 56 m is a touch under five seconds, which is long enough to see something
+// coming and turn to look at it.
+const STANDOFF=16, MIN_RUN=56, APPROACH=12
 export function respond(g,a){
  if(g.response&&g.t-g.response.time<48||a.deck||a.z>1)return
  // Choose an unobstructed stretch of the closest street for the approach.
@@ -45,19 +58,19 @@ export function respond(g,a){
  if(Math.abs((along?a.y:a.x)-road)>7)return
  for(const sign of [1,-1]){
   const dx=along?sign:0,dy=along?0:sign
-  const x=(along?axis:road)+dy*4.7-dx*6,y=(along?road:axis)-dx*4.7-dy*6
+  const x=(along?axis:road)+dy*4.7-dx*STANDOFF,y=(along?road:axis)-dx*4.7-dy*STANDOFF
   let span=0
   for(let r=0;r<=96;r+=4){
    const u=x-dx*r,v=y-dy*r
    if(g.world.surface(u,v)!=='road'||g.world.near(u,v,2).some(o=>o.block&&Math.abs(u-o.x)<o.w/2+1.1&&Math.abs(v-o.y)<o.l/2+1.1))break
    span=r
   }
-  if(span<40)continue
+  if(span<MIN_RUN)continue
   for(let r=0;r<=span;r+=4){
    const u=x+dx*r,v=y+dy*r
    if(g.world.surface(u,v)!=='road'||g.world.near(u,v,2).some(o=>o.block&&Math.abs(u-o.x)<o.w/2+1.1&&Math.abs(v-o.y)<o.l/2+1.1)){span=r-4;break}
   }
-  if(span<32)continue
+  if(span<MIN_RUN)continue
   g.response={x,y,dx,dy,time:g.t,span}
   return
  }
@@ -65,13 +78,13 @@ export function respond(g,a){
 export function ambulance(g){
  const r=g.response
  if(!r)return
- const t=g.t-r.time-1.5,duration=r.span/12,wait=t-duration
+ const t=g.t-r.time-1.5,duration=r.span/APPROACH,wait=t-duration
  if(t<0||wait>14+duration)return
  if(wait>14){
-  const forward=(wait-14)*12
+  const forward=(wait-14)*APPROACH
   return {...r,x:r.x+r.dx*forward,y:r.y+r.dy*forward,wait,parked:false}
  }
- const back=Math.max(0,-wait*12)
+ const back=Math.max(0,-wait*APPROACH)
  return {...r,x:r.x-back*r.dx,y:r.y-back*r.dy,wait,parked:wait>=0&&wait<=14}
 }
 // THE AMBULANCE IS A SOLID THING. Robert: "my car can still go right through certain objects like
