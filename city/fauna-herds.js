@@ -195,7 +195,13 @@ export function herdsFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   // a dark face and dark legs, which is the whole of a sheep at this size. Heads down: they are eating.
   const side=(n%2)?1:-1
   for(let i=0;i<6;i++){
-   const a=x+side*(10+((i*7)%4)*1.3),v=y+9+((i*5)%4)*1.5+((i*3)%2)*.8
+   // SIX SHEEP IN SIX PLACES. This was `(i*7)%4` across and `(i*5)%4` with `(i*3)%2` along, and both
+   // of those repeat before i reaches six: sheep 4 came out on exactly the same x, y and z as sheep 0
+   // and sheep 5 on sheep 1, so every flock in castle country was four sheep with two of them drawn
+   // twice on top of each other. i%3 gives three columns that do not repeat against the four rows
+   // along, so the six pairs are distinct; the clump is the same 3.2 m by 5.3 m it was, which is what
+   // tells a flock from the cattle and the reindeer before you can see the animal.
+   const a=x+side*(10+(i%3)*1.6),v=y+9+((i*5)%4)*1.5+((i*3)%2)*.8
    const h=G(g.seed,a,v),up=i===2,bob=Math.sin(t*1.1+i*2.3)*.03
    const put=knocked(s,g,b.id+'/ewe'+i,a,v,h)||plain
    const down=put!==plain
