@@ -56,7 +56,14 @@ export const CATEGORIES=[
    // The dry country (city/models-n-dry.js), chosen so that none of the ten reads like the cactus,
    // the tumbleweed or a boulder at speed - including three that are GROUND you drive over, which
    // the desert had none of.
-   'ocotillo','joshuaTree','agave','pricklyPear','cholla','deadSaguaro','boneHeap','sandRipples','saltCrust','washStones']},
+   'ocotillo','joshuaTree','agave','pricklyPear','cholla','deadSaguaro','boneHeap','sandRipples','saltCrust','washStones',
+   // the new coast (city/models-n-coast.js): the beach itself, placed on the Breakwater Run's west
+   // shore - a marram dune with a blowout, salt marsh turf, a shingle storm bank, a barnacled rock,
+   // the kelp wrack line, a shell midden, a timber groyne, a mussel bed, sea holly and a pile of
+   // washed-up net floats. Each is a different BAND of a sorted shore, so none of them reads at
+   // distance like the seaStack, island, tidePool, driftwood, basin or palm already on this coast
+   'marramDune','saltMarsh','shingleBank','barnacleRock','wrackLine','shellMidden','timberGroyne',
+   'musselBed','seaHolly','netFloats']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',

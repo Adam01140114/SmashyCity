@@ -437,6 +437,65 @@ function build(P,G){
   if(k&1)put('tidePool',x,y,2.6,2.2,.46,{mat:'stone',style:floor(r()*4)})
   else put('driftwood',x,y,2.9,1.6,1.05,{block:true,mat:'wood',style:floor(r()*4)})
  }
+ // -- THE BEACH ITSELF (city/models-n-coast.js): ten models for what the sea sorts and leaves on this
+ //    shore - a marram dune with a blowout, salt marsh turf, a shingle storm bank, a barnacled rock,
+ //    the kelp wrack line, a shell midden, a timber groyne, a mussel bed, sea holly and a pile of
+ //    washed-up net floats. Each is a different BAND of a graded shore, so none of them reads at
+ //    distance like the seaStack, island, tidePool, driftwood, basin or palm already here.
+ //
+ //    WHERE THERE IS ACTUALLY ROOM, MEASURED FIRST. The jetty road runs 11 m inland along the west
+ //    shore and clearOf(.,.,2.4) rejects anything within 5.9 m of its centre line, so between y -545
+ //    and the jetty's turn the only clear sand is 1.4 to 5.1 m up the beach - a strip two metres
+ //    wide, which is why the strand above carries nothing bigger than a tide pool. SOUTH of where
+ //    the jetty turns out to the lighthouse (P.YJ) there is no road at all and the beach is open to
+ //    14 m inland, which is where bwSurface stops calling it sand. So the big landforms go there and
+ //    only the small tide-line things go on the strand. Measured over seven seeds: 57 to 60 clear
+ //    sites on the open beach, every seed.
+ //
+ //    WHICH MODEL GOES DOWN IS k % 10, NOT A COIN TOSS. With ten types and a handful of sites per
+ //    shore a coin toss leaves one of them absent from a whole world, and a model the world never
+ //    places fails tools/catalogue.mjs - correctly. Stepping the index means type q lands at k = q,
+ //    q+10 and q+20, which at 6.5 m apart is 65 m, so every type appears in both of the even-numbered
+ //    chunks the model checks sweep as well as in the odd ones they do not.
+ //    The two rows are the sorting itself: even k is the dry beach 9.6 m up, odd k the tide line
+ //    3 m up, and the groyne runs across both because that is what a groyne does.
+ const BEACH=[
+  // type           inland  w    l     h   - w, l and h are what the model MEASURES, box by box over
+  //                                           sixteen positions, not what looked about right: a box
+  //                                           that claims less than it draws is a thing you drive
+  //                                           through, and one that claims more fails the height
+  //                                           half of tools/connected.mjs
+  ['marramDune',   9.2,8.15,6.35,2.95,{block:true,mat:'stone'}],
+  ['wrackLine',    3.0,2.65,5.85,0.56,{mat:'wood'}],
+  ['shingleBank',  9.6,5.90,7.40,1.94,{block:true,mat:'stone'}],
+  ['musselBed',    3.0,3.55,3.25,0.70,{mat:'stone'}],
+  ['seaHolly',     9.6,3.40,2.75,0.98,{mat:'leaves'}],
+  ['barnacleRock', 3.0,2.75,2.55,2.00,{block:true,mat:'stone'}],
+  ['netFloats',    9.6,3.25,3.25,1.39,{block:true,mat:'plastic'}],
+  ['shellMidden',  3.0,4.05,3.85,1.56,{block:true,mat:'stone'}],
+  ['saltMarsh',    9.6,6.80,6.80,1.36,{mat:'leaves'}],
+  ['timberGroyne', 6.2,8.60,1.50,1.86,{block:true,mat:'wood'}]]
+ // ...and nothing on top of something already put down. The strand carries the tide pools, the
+ // driftwood, the umbrellas and the palms, and two models in one place is one model nobody can see.
+ const roomFor=(dx,y,hw,hl)=>{const x=P.world(dx)
+  return !out.some(q=>abs(q.x-x)<hw+q.w/2+.4&&abs(q.y-y)<hl+q.l/2+.4)}
+ for(let y=P.YJ-9,k=0;y>-977;y-=6.5,k++){
+  const [type,inland,bw2,bl2,bh2,extra]=BEACH[k%10]
+  const x=P.xW(y)-(inland+r()*1.2)
+  if(!clearOf(x,y,2.4)||P.sea(x,y)>-1.4)continue
+  if(!roomFor(x,y,bw2/2,bl2/2))continue
+  put(type,x,y,bw2,bl2,bh2,extra)
+ }
+ // the strand beside the jetty road, where the player drives past at eye level: only the four that
+ // fit inside its two metres of clear sand, and phased off the tide-pool loop above so they
+ // interleave with it rather than land on it
+ for(let y=-547,k=0;y>P.YJ+34;y-=11.5,k++){
+  const [type,,bw2,bl2,bh2,extra]=BEACH[[1,5,3,4][k%4]]
+  const x=P.xW(y)-(2.8+r()*.9)
+  if(!clearOf(x,y,2.4)||P.sea(x,y)>-1.4)continue
+  if(!roomFor(x,y,bw2/2,bl2/2))continue
+  put(type,x,y,bw2,bl2,bh2,extra)
+ }
  const [J0,J1]=[P.J0,P.J1],JL=hypot(J1[0]-J0[0],J1[1]-J0[1]),jn=[-(J1[1]-J0[1])/JL,(J1[0]-J0[0])/JL]
  for(let t=24;t<JL-9;t+=6.5)for(const s of [-1,1]){const x=J0[0]+(J1[0]-J0[0])*t/JL+jn[0]*s*6.4,y=J0[1]+(J1[1]-J0[1])*t/JL+jn[1]*s*6.4;put('boulder',x,y,2.2,2,1.5+r()*.5,{block:true,mat:'stone',style:floor(r()*11)})}
  put('beacon',P.lighthouse.x,P.lighthouse.y,5,5,17,{block:true,mat:'stone',beam:true})

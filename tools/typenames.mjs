@@ -28,6 +28,7 @@ import {treesModel} from '../city/models-trees.js'
 import {trees2Model} from '../city/models-trees2.js'
 import {rockModel} from '../city/models-rock.js'
 import {shoreModel} from '../city/models-shore.js'
+import {nCoastModel} from '../city/models-n-coast.js'
 import {landformModel} from '../city/models-landform.js'
 import {volcanicModel} from '../city/models-volcanic.js'
 import {plantingModel} from '../city/models-planting.js'
@@ -62,7 +63,7 @@ const MODELS={vergeModel,railModel,canalModel,riversideModel,
  // parallel (city/models-*.js, and tools/modelsplit.mjs). They join the chain exactly like the
  // others do, which means this check guards them exactly like the others - and that is the whole
  // reason the split is safe to do with several agents at once.
- treesModel,trees2Model,rockModel,volcanicModel,landformModel,shoreModel,plantingModel,gardenModel,farmModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,
+ treesModel,trees2Model,rockModel,volcanicModel,landformModel,shoreModel,nCoastModel,plantingModel,gardenModel,farmModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,
  homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,
  sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel,alpineModel,bambooModel,
  woodlandModel,drylandsModel}
