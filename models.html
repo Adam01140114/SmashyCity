@@ -373,5 +373,9 @@ document.getElementById('tally').textContent=
  example.size+' model types in the world · '+Object.keys(autos).length+' vehicles · '+CREW.length
  +' characters · '+INTERIORS.length+' interiors'
 show(location.hash.slice(1)||'importance')
-requestAnimationFrame(tick)
+// (no animation loop here on purpose: pump() above drives itself off its own
+// requestAnimationFrame while the queue has cards in it, and stops when it empties. A
+// `requestAnimationFrame(tick)` was left on this line when the per-frame redraw became a
+// queue, and it threw "tick is not defined" on every load - after show(), so the page
+// looked fine and only the console said so. tools/pageerr.mjs now reads the console.)
 </script>
