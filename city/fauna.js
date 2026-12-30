@@ -57,9 +57,10 @@ import {snowFauna} from './fauna-snow.js'
 import {woodsFauna} from './fauna-woods.js'
 import {bambooFauna} from './fauna-bamboo.js'
 import {insectsFauna} from './fauna-insects.js'
+import {herpsFauna} from './fauna-herps.js'
 
 // The chain, in one list so adding another file is one line.
-const CHAIN=[herdsFauna,desertFauna,cityFauna,coastFauna,farmyardFauna,outpostFauna,skyFauna,waterFauna,volcanicFauna,snowFauna,woodsFauna,bambooFauna,insectsFauna]
+const CHAIN=[herdsFauna,desertFauna,cityFauna,coastFauna,farmyardFauna,outpostFauna,skyFauna,waterFauna,volcanicFauna,snowFauna,woodsFauna,bambooFauna,insectsFauna,herpsFauna]
 
 // Returns the NAME of the group that drew this chunk, or false. The name is what makes
 // tools/faunasplit.mjs able to ask "did this claim ever actually draw anything" - a boolean cannot,
