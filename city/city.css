@@ -132,14 +132,33 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
     `pointer-events:auto` means it swallows the tap. The button was never broken; nothing ever reached it.
     Measured at 390x844: the button's centre (287,731) returned `div.half[data-side=r]` from
     elementFromPoint, not the button. tools/thumbreach.mjs asks the DOM that question on every control. */
- #touch button{z-index:2}
- #touch .jump{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vw,108px);right:5.2em;width:4.5em;height:3em}
- #touch .act,#touch .fire{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vw,108px);width:4.5em;height:3em}
+ /* ...AND ABOVE THE THUMB PADS TOO, which is the other half of the same fault. z-index:2 cleared the
+    steering halves (#tsteer, z-index:1) and nothing else: on foot the layer that covers the buttons
+    is #tfoot at z-index:4, and `#touch` is position:absolute with z-index:auto so it is not a
+    stacking context and its button children compete with #tfoot directly. 4 beats 2. Measured at
+    390x844 on foot, before this: elementFromPoint at the In/Out button's own centre (349,635)
+    returned `div#tAim.pad.aim`, not the button - the LOOK pad swallowed every tap aimed at it, and
+    Jump with it. Exactly the fault Robert reported for In/Out in a boat, in the one state the fix
+    for that did not reach. 5 clears #tfoot and still sits under #localGuide (7).
+    tools/thumbreach.mjs is what asks the DOM this question; it was red on this before and after
+    the landscape work, at the commit this branch came off. */
+ #touch button{z-index:5}
+ /* HOW FAR UP THE SCREEN, MEASURED OFF THE SHORT SIDE OF IT - vmin, never vw.
+    These offsets were written in vw because on a phone held upright the width IS the short side, so
+    the two read the same and nothing said otherwise. Turn the phone over and vw becomes the LONG
+    side: 11.9vw is 46 px at 390 wide and 100 px at 844 wide, on a screen that now has 390 px of
+    height to spend instead of 844. Measured at 844x390, that is what put the In/Out button at
+    776,238 and the speedometer strip at 738,206 - the button drawn entirely inside the speedo.
+    city/main.js already states this rule for the thumb pads ("in pixels off the screen's shorter
+    side rather than a constant, or the same drag means two different things"); vmin is CSS saying
+    the same thing, and it is identical to vw in portrait, so nothing upright moves by a pixel. */
+ #touch .jump{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vmin,108px);right:5.2em;width:4.5em;height:3em}
+ #touch .act,#touch .fire{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vmin,108px);width:4.5em;height:3em}
  /* In/Out owns the corner in BOTH states. It used to sit inboard of Drift, so losing Drift would have left
     it beside an empty corner while driving and moved it every time you got out of the car. A control that
     changes place between states is worse on a phone than one that is always under the same thumb. */
  #touch .act{right:0}#touch .fire{right:10.4em;background:#d8342ac9}
- #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(126px,17vw,158px))}
+ #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(126px,17vmin,158px))}
  #guide{display:none}
 }
 @media(max-width:550px){
@@ -148,11 +167,6 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
  .tool{width:3.4em;height:3.4em}.tool svg{width:1.72em;height:1.72em}
  #notice{top:22%}.radarWrap{--radar:8.4em}
  dialog{padding:1.2rem}.stats strong{font-size:.88rem}.stats span{letter-spacing:.05em}#capture{bottom:25%}
-}
-@media(max-height:540px) and (pointer:coarse){
- #status{bottom:116px;font-size:8px}.radarWrap{--radar:7em}
- #touch .jump{right:20vw;bottom:0}#touch button{height:49px;width:53px;z-index:2}
- #heat{top:12px}#stars svg{width:2.2em;height:2.2em}
 }
 @media(max-width:385px){.choices button{font-size:.76rem;padding:.54rem .42rem}.actions button{font-size:.84rem}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -346,7 +360,7 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #phonebook button:disabled small{color:#7d93a7}
 
 /* Start garage */
-#crew{width:min(1080px,96vw);padding:1.1rem 1.35rem}
+#crew{--crewPad:1.1rem;width:min(1080px,96vw);padding:var(--crewPad) 1.35rem 0}
 .garageTop,.collectionTop,#selection{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #crew h1{margin:.12em 0;font-size:clamp(1.8rem,4vw,2.65rem)}
 #bankTotal{color:#78efae;font:italic 800 1.8rem Barlow,sans-serif}
@@ -412,9 +426,18 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 #collect:disabled{background:#334966;color:#becfe5}
 #collection p{font-size:.77rem;color:#bdcde2;margin:.36rem 0}
 #collection #nextRide{color:#ffcd64}
-#crew .actions{position:sticky;bottom:0;background:#172339;padding:.5rem 0;margin-top:.45rem;z-index:3}
+/* THE STICKY PLAY BAR HAS TO COVER THE DIALOG'S OWN BOTTOM PADDING, or the car grid scrolls through
+   the gap underneath it. The bar sticks to the bottom of the SCROLLING BOX, which ends where the
+   padding begins - so on any screen too short to show the whole garage (a phone on its side is
+   374 px of dialog against 616 px of content) there is a strip of price labels sliding about below
+   the Play button. Eating the padding with a negative margin and giving it back as the bar's own
+   bottom padding away from the DIALOG and giving it to the BAR puts the bar on the real bottom edge
+   of the scrolling box, with nothing underneath it to show through; --crewPad keeps the two in step
+   when the narrow-screen rule below changes the dialog's padding. (A negative margin on a sticky bar
+   does not do it: sticky positions against the scrollport's content edge, so the strip survives.) */
+#crew .actions{position:sticky;bottom:0;background:#172339;padding:.5rem 0 var(--crewPad);margin-top:.45rem;z-index:3}
 #crewGo{width:100%}
-@media(max-width:800px){#startLayout{display:block}#collection{margin-bottom:.8rem}#crew{padding:.8rem}#catalog{grid-template-columns:repeat(3,minmax(0,1fr))}#crew .rides{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){#startLayout{display:block}#collection{margin-bottom:.8rem}#crew{--crewPad:.8rem;padding:var(--crewPad) var(--crewPad) 0}#catalog{grid-template-columns:repeat(3,minmax(0,1fr))}#crew .rides{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 #heat[data-phase="search"] .clock,#heat[data-phase="free"] .clock{
  background:#101e34ef;border-radius:.48em;padding:.24em .62em;
@@ -463,8 +486,20 @@ body.touch.driving #touch>#tsteer{display:block}
 #tsteer .half[data-side=l]{left:0}
 #tsteer .half[data-side=r]{right:0}
 #tsteer .half.on{background:radial-gradient(circle at var(--px,50%) 50%,#ffffff22,#ffffff00 62%)}
-/* clear of the region name under the radar, which sits at the bottom centre on a phone */
-#tsteerHint{position:absolute;left:50%;bottom:calc(var(--vert) + 11.4em);transform:translateX(-50%);font:700 11px Mont,sans-serif;
+/* LOW, ALONG THE BOTTOM, IN BOTH ORIENTATIONS - one rule, no override anywhere.
+   (The comment here used to say "clear of the region name under the radar, which sits at the bottom
+   centre on a phone"; the radar moved to the top left and took the region name with it, so that was
+   no longer true of anything, and the offset it justified - var(--vert) + 11.4em - was never
+   revisited.) Two things were wrong with it. At 390x844 it put the caption at 78,682 233x23 against
+   the speedometer strip at 261,626 115x76 - 51x20 px of overlap, "hold both to stop" printed
+   through the damage bar. And at 844x390 the same 11.4em became 138 px on a screen 390 px tall:
+   35% of the way up, which on a phone held sideways is the middle of the picture, with the car you
+   are driving underneath it.
+   Low enough to be a caption and no higher: it clears the turbo bar and the prompt line in the
+   bottom centre, it is nowhere near the speedometer, and it is well clear of the In/Out button in
+   the corner - which is why it is here rather than tucked between the strip and the button row,
+   where there are only 11 px to put it in. */
+#tsteerHint{position:absolute;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 3.6em);transform:translateX(-50%);font:700 11px Mont,sans-serif;
  color:#fffdf6d8;background:#0e1828b8;border-radius:1em;padding:.42em .9em;white-space:nowrap;transition:opacity .5s;pointer-events:none}
 #touch.learned #tsteerHint{opacity:0}
 #tfoot{position:fixed;inset:0;z-index:4;pointer-events:none}
@@ -488,21 +523,95 @@ body.touch.driving #touch>#tsteer{display:block}
 #tfoot .pad.on i{opacity:1}
 /* The firing flash: a tap on the right half shoots, and without this nothing on screen says so. */
 #tfoot .pad.shot i{background:#ff5a45c0;border-color:#ffd9d2}
-/* The hint sits at the bottom of its own half and fades once the pad has been used. */
-#tfoot .pad em{position:absolute;left:0;right:0;bottom:calc(max(16px,env(safe-area-inset-bottom)) + .4em);
+/* The hint sits at the bottom of its own half and fades once the pad has been used - but ABOVE the
+   prompt line and the stamina bar, which are pinned to the bottom centre of the same view
+   (city/main.js phud(): left = the middle of the view, top = its bottom edge). At .4em the two were
+   on the same line: measured at 390x844 on foot, the word MOVE and the prompt line "Double-tap W to
+   sprint" shared 9 px of each other, and the LOOK caption ran into it from the other side. 4em
+   clears the whole phud stack - prompt line and bar - with room over. */
+#tfoot .pad em{position:absolute;left:0;right:0;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 4em);
  text-align:center;font:800 10px Mont,sans-serif;letter-spacing:.09em;color:#fffdf6a8;
  text-shadow:0 2px 4px #0a1220cc;font-style:normal;pointer-events:none;transition:opacity .4s}
 #tfoot .pad.used em{opacity:0}
 
-/* The sticks used to own the bottom corners, so on foot the radar and the button row were shoved up
-   out of their way. The pads are the whole half now and own no corner in particular, so there is
-   nothing to dodge and the HUD stays where it is in a car and on foot alike. */
-body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
-/* The status strip clears the LOOK stick's label. The stick sits 4.1em higher than it used to,
-   because the shoot button went in under it, and at 14.2em the strip and the word LOOK were on the
-   same line - legible on a desktop at 1024 wide and a muddle on a 375 px phone, which is the only
-   place these controls exist. Measured on a 375x812 viewport, which is what the check uses. */
-body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 18.6em)}
+/* ON FOOT THE BUTTON ROW RISES, to clear the MOVE and LOOK captions along the bottom of the thumb
+   pads - and the speedometer strip has to rise by EXACTLY the same amount, or it lands on top of the
+   buttons. It did: measured at 390x844 on foot, #status 261,595 115x47 against the In/Out button at
+   322,617 54x36, 54x25 px of overlap - the damage bar drawn straight through In/Out and Jump. The
+   two offsets were independent numbers (9.6em and 18.6em) that had to agree and did not.
+   One number now, --footLift, and the strip is the SAME stack it is in a car (the clamp below, which
+   is what keeps it above the button row there) lifted by it. It is declared on #game rather than on
+   :root because `em` in a custom property resolves against the font-size of the element it is
+   DECLARED on, and the HUD's em is #game's 10 px, not the root's 16. */
+#game{--footLift:9.6em}
+body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--footLift))}
+body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--footLift) + clamp(126px,17vmin,158px))}
+/* THE "BOXED IN!" / SOAKED BAR IS IN THE BOTTOM CENTRE TOO, and it was placed as a PERCENTAGE of the
+   screen height (bottom:25%) while everything round it is a stack of pixels from the bottom edge.
+   The two cannot stay apart: measured at 375x667 on foot, #capture 123,462 130x38 against the Jump
+   button at 245,440 54x36 - 8x14 px of the alert under the button. Percentages and pixel stacks in
+   the same corner is the same mistake as vw in a vertical offset, one level up. Same stack as the
+   rest: above the steering caption (3.6em + its own 2.3em) with room over. Touch only; the desktop
+   HUD has no button row down there to clear. */
+body.touch #capture{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 7.9em)}
+
+/* ================= A PHONE ON ITS SIDE =================
+   Robert: "also ensure that this game still works on mobile even if its rotated horizontally, right
+   now it looks kinda gltichy when its horizontal."
+
+   390 px of height instead of 844, and the whole bottom-right stack has to fit in it. Upright the
+   stack is: button row near the bottom, speedometer above it, nothing else. Turned over, every
+   offset that built that stack grew at once - the vw ones because vw became the long side (fixed
+   above, in vmin now), and the em ones because the HUD's font-size breakpoints are all `max-width`,
+   so an 844 px wide phone escapes the small-screen rules and gets a BIGGER font on a screen with
+   less than half the height. Measured at 844x390 before this block was rewritten:
+
+     #status     738,206 92x68      In/Out  776,238 54x36    - the button drawn INSIDE the speedo
+     on foot:    In/Out 776,132     Jump    607,232          - the row came apart, both marooned
+                                                               in the middle of the look pad
+     #tsteerHint 305,228 233x23                              - dead centre, printed over the car
+
+   So on a short touch screen the stack is built from the BOTTOM EDGE UP, in pixels, off the one
+   dimension here that does not move: `#touch .act` is `font:700 12px` and `height:3em`, which is
+   36 px on every phone, upright or sideways. 36 + 11 of gap = 47.
+
+   `--footLift` is how far the button row rises when you get out of the car, to clear the MOVE and
+   LOOK captions along the bottom of the thumb pads. It is one number because the speedometer has to
+   rise by exactly the same amount to stay above the buttons; two numbers would drift apart the
+   first time either was touched. The generic on-foot rules below use 9.6em, which is 106 px at the
+   landscape font - more than a quarter of the screen, which is where the floating came from. */
+@media(max-height:540px) and (pointer:coarse){
+ #game{--footLift:30px}
+ #status,body.touch:not(.driving) #status{font-size:8px}
+ .radarWrap{--radar:7em}
+ /* the button row sits ON the bottom edge (#touch is already 16 px up, or the safe area), both
+    buttons on the same line, In/Out in the corner and Jump beside it exactly as in portrait */
+ #touch .act,#touch .jump,#touch .fire{bottom:0}
+ #touch .jump{right:5.2em}
+ body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--footLift))}
+ /* ...and the speedometer / damage strip sits just above it: 36 px of button plus an 11 px gap */
+ #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 47px)}
+ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--footLift) + 47px)}
+ /* and the MOVE / LOOK captions go ABOVE the button row rather than beside it. Upright they sit on
+    the bottom edge with the whole width of the screen to themselves; sideways the button row is on
+    that same edge and the right-hand caption runs straight into Jump - measured at 667x375 on foot,
+    Jump 537,293 54x36 against "LOOK - TAP TO FIRE" at 440,306 120x13, 24x13 px of overlap. Same
+    stack as everything else in this corner: the lift, the button, and a gap. */
+ #tfoot .pad em{bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--footLift) + 44px)}
+ #heat{top:12px}#stars svg{width:2.2em;height:2.2em}
+ /* The HUD's own sizes come down too. Everything in the two blocks above is behind `max-width`, so
+    a phone on its side - 844 px wide - gets none of it and draws a near-desktop HUD on a phone's
+    worth of screen. These are the same values a phone gets upright. */
+ #game{font-size:10px}
+ #speed{font-size:3.48em}.clock{font-size:1.42em}
+ .tool{width:3.4em;height:3.4em}.tool svg{width:1.72em;height:1.72em}
+ #notice{top:14%}
+ /* and the menus, which are 3rem of heading and 1.55rem of padding on a 390 px screen */
+ dialog{padding:1rem 1.15rem .9rem}
+ dialog h1{font-size:2rem}
+ #crew h1{font-size:1.6rem}
+ #crew .spin{height:clamp(72px,16vh,112px)}
+}
 
 /* iOS Safari zooms the whole page in when a text field or a select under 16px takes focus - and since
    user-scalable=no has been ignored since iOS 10, it stays zoomed with no easy way back. That is the menu
