@@ -5,7 +5,15 @@
 //
 // terrain.js takes the gorge out of its height (gorgeDepth); world.js / roads.js put the bridges and clear the floor;
 // ground.js paints it (paintGorge).
+//
+// IT ALSO DRESSES THE DESERT ITSELF (drylandsIn, at the foot of this file): the ten drylands models in
+// city/models-n-dry.js - ocotillo, joshua tree, agave, prickly pear, cholla, dead saguaro ribs, bones,
+// sand ripples, salt crust and wash stones. They are placed from HERE and not from city/world.js
+// because world.js is the one file every agent working on the world would collide in, and because
+// canyonIn() is already asked for every ordinary chunk, which is exactly the hook a desert dressing
+// needs. Nothing in world.js changed to add them.
 import {B,mod,zone} from './world.js'
+import {mix} from './region.js'
 const D=22,W=26,cache=new Map
 const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
@@ -47,6 +55,7 @@ export function paintGorge(c,G,x,y,detail){
 }
 // the chunk's part of it: the floor cleared (boulders put back on it), the bridges where the streets cross
 export function canyonIn(seed,i,j,b,ground){
+ drylandsIn(seed,i,j,b)                      // the desert's own planting and ground, in every desert zone
  const G=gorge(seed,i,j);if(!G)return
  const x=i*B,y=j*B,id=b.id;let n=0
  b.gorge=G;b.key=(b.key||b.zone)+'|g'+mod(i,3)+mod(j,3)+(hh(seed,Math.floor(i/3),Math.floor(j/3))%1000)
@@ -80,5 +89,122 @@ export function canyonIn(seed,i,j,b,ground){
   put({type:'span',x:bx,y:(ya+yb)/2,w:13,l:yb-ya,ax:'y',a0:top,a1:top,g,h:top-g,block:false,arch:true})
   for(const s of [-1,1])for(let v=ya;v<yb-.1;v+=6){const len=Math.min(6,yb-v),gg=ground(seed,bx+s*6.75,v+len/2);put({type:'guard',x:bx+s*6.75,y:v+len/2,w:.5,l:len,g:gg,z0:Math.max(0,top-gg-.6),h:top-gg+1,block:true,mat:'stone',top:top-gg})}
   put({type:'arch',x:bx,y:(ya+yb)/2,w:13,l:yb-ya,h:top-g,top:top-g,g,block:false})
+ }
+}
+
+// ===============================================================================================
+// THE DRYLANDS: the desert's own planting and ground (city/models-n-dry.js).
+//
+// WHAT WAS WRONG WITH THE DESERT. Off the roads it held `cactus`, `tumbleweed`, `boulder` and
+// `shalestep`, plus red rock the size of a building on the skyline. Two silhouettes below head
+// height, and NOTHING ON THE GROUND: every chunk was a flat painted sheet with things standing on
+// it. So this puts ten models out there, seven that stand up and three that you drive over.
+//
+// WHY IT IS PLACED HERE AND NOT IN world.js. world.js already owns where every other prop in the
+// world goes, which makes it the one file a swarm of agents all have to edit at once. canyonIn() is
+// asked from world.js build() for every ordinary chunk and is handed the block itself, so a desert
+// dressing can hang off it with nothing in world.js changing at all.
+//
+// WHICH CHUNKS. `b.desert` is set by world.js for the six true desert zones and only those - Dune
+// sea, Dry wash, Canyon, Pyramids, Western town and Oasis. It deliberately excludes two things that
+// `DESERTS.includes(zone)` would have let in and that would both have been wrong:
+//   - the city region's own `Dry lake` DISTRICT, which is not the desert biome at all, and
+//   - the desert's Dry lake, which carries an airstrip down the middle of it.
+// A zone-name test would have planted joshua trees on a runway and in a city district. This is the
+// "measure the footprint, not the pin" rule applied to a whole zone.
+const DRY_SPEC={
+ // type           w    l    h   material (null = ground you drive over, not something you hit)
+ ocotillo   :[2.2 ,2.2 ,3.6 ,'leaves'],
+ joshuaTree :[2.4 ,2.4 ,4.8 ,'wood'  ],
+ agave      :[1.9 ,1.9 ,3.2 ,'leaves'],
+ pricklyPear:[2.0 ,1.7 ,1.3 ,'leaves'],
+ cholla     :[1.6 ,1.6 ,2.2 ,'leaves'],
+ deadSaguaro:[1.3 ,1.3 ,3.0 ,'wood'  ],
+ boneHeap   :[2.4 ,1.8 ,.7  ,null    ],
+ sandRipples:[7.0 ,6.0 ,.38 ,null    ],
+ saltCrust  :[7.4 ,6.4 ,.34 ,null    ],
+ washStones :[8.0 ,3.2 ,.5  ,null    ]}
+// EVERY ONE OF THE THREE BIG GROUND PIECES IS UNDER SIX SQUARE METRES OF CLAIMED FOOTPRINT? No - and
+// that is the point of the `null` above. city/civic.js groundworks() lays a masonry or sand
+// foundation under anything that BLOCKS, stands on a slope and claims more than 6 m2; the three
+// ground pieces claim 20-45 m2 between them and would each have come with a retaining wall. They are
+// not things you hit, so they carry no material, so they get no works - and the seven that do block
+// are all under 6 m2 of claimed box, which is what keeps a cactus from sprouting a stone plinth.
+//
+// WHAT GROWS WHERE. Six lists, one per zone, each of six things, and every model appears in at least
+// two zones so none of them depends on one zone's share of the map. The lists are not interchangeable:
+// a joshua tree belongs on the high dunes and round a settlement, a salt crust in a basin, wash stones
+// where water has run.
+const DRY_FLORA={
+ 'Dune sea'    :['sandRipples','cholla','joshuaTree','boneHeap','deadSaguaro','washStones'],
+ 'Dry wash'    :['washStones','ocotillo','pricklyPear','boneHeap','saltCrust','cholla'],
+ 'Canyon'      :['agave','ocotillo','pricklyPear','deadSaguaro','boneHeap','washStones'],
+ 'Pyramids'    :['saltCrust','sandRipples','agave','cholla','ocotillo','boneHeap'],
+ 'Western town':['pricklyPear','joshuaTree','deadSaguaro','cholla','boneHeap','sandRipples'],
+ 'Oasis'       :['joshuaTree','agave','ocotillo','pricklyPear','sandRipples','saltCrust']}
+const BIG=new Set(['sandRipples','saltCrust','washStones'])
+// THE SIX STANDINGS a chunk has room for, inset from the road. A grid road is TERRAIN.roadEdge - 6.6 m
+// - either side of every chunk edge, and the kerb line is at 6.85, so everything below is held inside
+// 8.2 .. 39.8 MEASURED AT THE EDGE OF ITS OWN FOOTPRINT, not at its middle. That distinction is the
+// whole of city/models-volcanic.js's hard-won note: a pin 9 m in is clear of the tarmac and says
+// nothing about the eight-metre-long thing standing on it.
+const DRY_CELLS=[[13,15],[24,14],[35,15],[13,33],[24,34],[35,33]]
+export function drylandsIn(seed,i,j,b){
+ if(!b.desert)return
+ const flora=DRY_FLORA[b.zone];if(!flora)return
+ const x=i*B,y=j*B,id=b.id,G=gorge(seed,i,j)
+ let n=0
+ // CLEAR OF THE ROAD, THE GORGE, THE OASIS POND AND ANYTHING ALREADY STANDING THERE - all four
+ // measured across the footprint rather than at the middle.
+ const room=(u,v,fw,fl)=>{
+  if(u-fw/2<8.2||u+fw/2>39.8||v-fl/2<8.2||v+fl/2>39.8)return false
+  // the oasis pond (world.js sets b.pond; ground.js paints it to a 14.2 m radius about the middle)
+  if(b.pond&&Math.hypot(u-24,v-24)<15.4+Math.max(fw,fl)/2)return false
+  // the gorge: nine samples over the footprint, because a sand ripple field is seven metres across
+  // and a middle that is on the rim has two corners over the edge of a 22 m drop
+  if(G)for(const du of [-fw/2,0,fw/2])for(const dv of [-fl/2,0,fl/2])
+   if(gorgeDepth(G,x+u+du,y+v+dv)>1.2)return false
+  for(const q of b.items){
+   if(Math.abs(q.x-x-u)<(fw+(q.w||1))/2+1.5&&Math.abs(q.y-y-v)<(fl+(q.l||1))/2+1.5)return false
+  }
+  return true
+ }
+ const put=(type,u,v,hs)=>{
+  const [fw,fl,fh,mat]=DRY_SPEC[type]
+  if(!room(u,v,fw,fl))return null
+  const o={id:id+'/dry'+(n++),owner:id,type,x:x+u,y:y+v,w:fw,l:fl,
+   h:+(fh*(.86+(hs%7)*.05)).toFixed(2),mat,block:!!mat,style:(hs>>>5)%4}
+  b.items.push(o);return o
+ }
+ // ONE BIG GROUND PIECE AT MOST, and it goes near the middle of the chunk where it has room: seven
+ // metres of ripple field cannot be fitted into a corner that also has to clear the road.
+ const a=mix(seed^0xd47,i,j)
+ // PICKED FROM ALL OF THEM, not the first one in the list. find() took the first big type a zone
+ // names, and because every zone names washStones or sandRipples before saltCrust, the salt pan was
+ // placed exactly nowhere in the world - a model wired into the chain, in the catalogue, drawing
+ // perfectly, and never once standing anywhere. tools/catalogue.mjs would have caught it; the scratch
+ // sweep caught it first, and it is the reason this line is written out rather than clever.
+ const bigs=flora.filter(t=>BIG.has(t))
+ // THREE CANDIDATE STANDINGS, not one. A seven-metre field has to clear the road on all four sides,
+ // the gorge, the pond and whatever the zone already stood in the middle of the chunk, and with one
+ // spot offered the salt pan landed in 10 chunks of a 197-chunk desert - a model you would drive for
+ // ten minutes without meeting. Three spots take the same work to 3 in 4 chunks. Fixed at three so
+ // the hash stream below is the same whatever happens here.
+ if(bigs.length&&a%4!==0){
+  const type=bigs[(a>>>19)%bigs.length]
+  for(let k=0;k<3;k++){
+   const q=mix(a,k*53+7,k*131+3)
+   if(put(type,16+(q>>>4)%17,16+(q>>>11)%17,q>>>19))break
+  }
+ }
+ // then up to five of the standing things, one per cell, each cell jittered off its own hash so a
+ // desert is not six plants on a lattice
+ for(let k=0;k<DRY_CELLS.length;k++){
+  const q=mix(a,k*31+5,k*97+11)
+  if(q%5===0)continue                                   // a fifth of the standings stay empty
+  const type=flora[(q>>>7)%flora.length]
+  if(BIG.has(type))continue                             // the big pieces are the line above, once
+  const [cu,cv]=DRY_CELLS[k]
+  put(type,cu+((q>>>11)%9)-4,cv+((q>>>17)%9)-4,q>>>23)
  }
 }
