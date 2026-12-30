@@ -93,9 +93,38 @@ for(let j=-26;j<=26;j++)for(let i=-26;i<=26;i++){
  drawn.set(got,(drawn.get(got)||0)+1)
 }
 assert(chunks>1500,'only '+chunks+' chunks streamed - the sweep found nothing to look at')
+
+// A SECOND, WIDER LOOK BEFORE FAILING ANYBODY.
+//
+// The sweep above is +-26 chunks of seed 413, which is 2,809 of them and plenty for a common animal.
+// It is NOT plenty for a rare one: an animal that lives in a zone which happens not to occur near
+// the origin draws nothing here and is perfectly correct. With a handful of animals that never came
+// up; with a hundred of them it is certain, and a check that fails honest work teaches people to
+// ignore it - which is worse than not having it.
+//
+// So a claim that drew nothing gets a wider sweep of its own, and only then is it called missing.
+// This costs nothing in the normal case, because the wide sweep only runs for claims that scored
+// zero, and when everything is placed properly that is none of them.
+const zero=[...owner.keys()].filter(k=>!drawn.get(k))
+if(zero.length){
+ console.log('        ('+zero.length+' claim(s) drew nothing in +-26; looking again over +-60 before failing them)')
+ for(let j=-60;j<=60;j+=1)for(let i=-60;i<=60;i+=1){
+  if(Math.abs(i)<=26&&Math.abs(j)<=26)continue          // already looked there
+  if(!zero.some(k=>!drawn.get(k)))break
+  w.stream(i*B,j*B,0);const b=w.at(i*B,j*B)
+  if(!b)continue
+  const n=mix(413,i,j),boxes=[]
+  const s={box:(x,y,z,ww,l,h,c)=>boxes.push({x,y,z,w:ww,l,h,c}),hitNear:false,threats:[]}
+  const g={t:7.3,seed:413,night:0,cards:new Set(),players:[{}],world:w}
+  const got=fauna({s,g,b,n,G:()=>0,t:g.t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
+  if(got&&boxes.length&&zero.includes(got))drawn.set(got,(drawn.get(got)||0)+1)
+ }
+}
+
 for(const [k,f] of owner)
- assert(drawn.get(k),"'"+k+"' is claimed by "+f+' and never drew in any of the '+chunks+' chunks swept. '
-  +'Either its predicate accepts no chunk in this world, or the painter is not reached at all.')
+ assert(drawn.get(k),"'"+k+"' is claimed by "+f+' and never drew in ANY of the chunks swept, out to '
+  +'+-60 of the origin on seed 413. Either its predicate accepts no chunk in this world, or something '
+  +'earlier in the chain is taking every chunk it wants, or the painter is not reached at all.')
 
 console.log('fauna: '+files.length+' file(s), '+owner.size+' animals claimed, none twice and none left '
  +'behind in happenings.js')
