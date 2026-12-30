@@ -372,6 +372,11 @@ export function treesModel(m,o){
    }
    B(dx,dy,Math.max(SKIRT,th*.6)+R*1.6,R*.7,R*.66,R*.3,LEAF[2])// the lit cap on each crown
   }
+  // THE SAPLING GROWS OUT OF SOMETHING. At -.62*w it stood 10 cm clear of the mound (half-width
+  // pw*.5 = .475*w) and was a SECOND OBJECT at every position - right box count, right colours,
+  // right height, perfect photograph. Rather than drag it in against the trunk beside it, which is
+  // what makes it read as a sapling at all, it gets the root lobe it should always have had.
+  B(-j*.5*w,-.3*w,-.12,pw*.34,pw*.3,.28,plate)                 // the root lobe it stands on
   B(-j*.62*w,-.3*w,.1,.26,.26,h*.4,pale)                       // the sapling leaning out of the stand,
   B(-j*.62*w,-.3*w,Math.max(SKIRT,h*.42),R*.8,R*.76,R*.4,LEAF[1])  // clear of the trunk beside it
   B(j*(.42*w+.28),.14*w,1.1,.3,.24,.08,fun)                    // a bracket fungus standing PROUD of the
@@ -418,7 +423,11 @@ export function treesModel(m,o){
    B(j*d*.52,(q-1)*L*.17,.3+q*.16,d*.4,d*.36,.08,fun)
   for(let q=0;q<4;q++){                                        // four mushrooms in the leaf litter. The
    const a=q*1.57+((n>>>4)&3)*.4                               // hash turns the ring, never widens it
-   B(Math.cos(a)*d*.9,Math.sin(a)*L*.3,0,.2,.2,.16,cap)
+   // THE RING IS PINNED TO THE LOG'S OWN HALF-EXTENT (d*.46), not to a radius of its own. At d*.9 a
+   // mushroom stood 43 cm clear of a log 1.1 m wide and the model was three pieces - the two
+   // mushrooms the ring threw out along x were each an object on their own. The log's three segments
+   // cover the whole y range, so only x had to come in.
+   B(Math.cos(a)*d*.42,Math.sin(a)*L*.3,0,.2,.2,.16,cap)
   }
   B(j*d*.06,j*L*.04,.1+d,.18,.18,.9,sap)                       // two saplings rooted in the rotten wood
   B(j*d*.06,j*L*.04,.1+d+.8,.9,.86,.5,sap)

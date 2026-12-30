@@ -85,7 +85,8 @@ export function groundcoverModel(m,o){
   // the whole of h, and the widest box is no longer the one at the bottom.
   // 1. THE TAIL. A long thin apron of blown snow reaching away downwind, barely proud of the ground.
   //    Narrow, so it reads as a tail rather than as the plate the rest stands on.
-  B(wob(n,7,.08)*w,d*l*.3,0,w*.52,l*.5,.035,PACK)
+  const tx=wob(n,7,.08)*w                      // the tail's own centre - the grass below hangs off it
+  B(tx,d*l*.3,0,w*.52,l*.5,.035,PACK)
   // 2. THE BODY. The bulk of the drift, stepped back from the tail rather than smoothly joined to
   //    it, because a step is a box and a smooth join is a curve (RENOVATION.md: more boxes).
   B(tilt*w*.1,d*l*.06,.01,w*.76,l*.46,h*cr*.56,PACK)
@@ -111,13 +112,24 @@ export function groundcoverModel(m,o){
   // 9. THE STONE. Something had to stop the snow, and in the snow zones that is a rock. It stands
   //    clear of the windward side with a cap on its top, which is why the drift is here at all - so
   //    it has to be tall enough to see past the snow, or the model has an unexplained cause.
-  const rx=w*(.3+((n>>>24)%3)*.05)*((n>>>11)&1?1:-1)
+  // THE STONE IS PINNED TO THE SCOUR HOLLOW, not to a sign bit of its own. It used to be at
+  // w*(.3..0.4) on an independent bit, and the drift's body only reaches w*.38 in x and stops well
+  // short of it in y - so on half of all positions the stone and its cap were a SECOND OBJECT
+  // floating beside the drift. Every count was right and it photographs perfectly, which is the
+  // whole reason tools/connected.mjs exists. hx+side*(w*.14+.24) always overlaps the hollow by 2 cm
+  // whatever w is, because the hollow's own half-extent is w*.14 and the stone's is .26.
+  const hx=tilt*w*.24
+  const rx=hx+((n>>>11)&1?1:-1)*(w*.14+.24)
   B(rx,-d*l*.36,0,.52,.46,h*.82,ROCK)
   B(rx,-d*l*.36,h*.82,.44,.38,.07,CREST)       //    its snow cap
   // 10. LAST YEAR'S GRASS, coming through downwind where the drift runs out - three dry stems, out
   //     at the thin end rather than standing through the middle of the snow.
+  //     THE STEMS ARE SPACED OFF THE TAIL'S OWN CENTRE (tx), not off the item's middle. Spread by
+  //     their own hash they reached w*.3 + a wobble while the tail is only w*.26 wide and wanders
+  //     w*.08 sideways, so on some positions a stem stood clear of everything and the drift was two
+  //     objects - which no box count, colour count or photograph can see.
   for(let k=0;k<3;k++){
-   const gx=(((n>>>(13+k*2))%7)-3)*w*.1+wob(n,4,.1)*w
+   const gx=tx+(((n>>>(13+k*2))%5)-2)*w*.1
    B(gx,d*l*(.44+((n>>>(26+k))%3)*.03),.02,.045,.045,.15+((n>>>(6+k))%4)*.05,STRAW)
   }
   return true

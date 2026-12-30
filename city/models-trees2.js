@@ -376,8 +376,11 @@ export function trees2Model(m,o){
   }
   B(-j*r*.9,-r*.5,0,r*.7,r*.6,.3,MOSS)                         // moss over the shaded buttress
   B(-j*r*1.1,-r*.2,.1,.06,r*.7,top*.5,MOSS)                    // and up the side above it
-  B(j*r*1.7,-r*1.3,-.02,r*.6,r*.5,.1,SAP)                      // the chips left where it came down
-  B(j*r*2.1,-r*.8,-.02,r*.34,r*.3,.07,BARK)
+  // THE CHIPS LIE IN THE LITTER. At r*1.7 and r*2.1 they fell 13 cm beyond the litter drift's own
+  // half-extent (r*1.15) and the pair were a SECOND OBJECT at every position: 40 boxes, 9 colours,
+  // the right height, and two of them hanging in the air beside the stump.
+  B(j*r*1.4,-r*1.25,-.02,r*.6,r*.5,.1,SAP)                     // the chips left where it came down
+  B(j*r*1.78,-r*1,-.02,r*.34,r*.3,.07,BARK)
   B(j*.1,.08,top+.08,.1,.1,.34,SHOOT)                          // a seedling rooted in the top
   B(j*.1,.08,top+.38,.36,.34,.14,SHOOT)
   B(j*.08*r,-.06*r,-.07,r*2.3,r*2.2,.06,HEART)                 // the leaf litter, in two drifts

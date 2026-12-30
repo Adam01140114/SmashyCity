@@ -67,6 +67,26 @@ to it - that is how a whole street ends up half scale together and looks fine un
   exactly the bits a multiply cannot mix.
 - **Two model functions claiming one type name** is not an error - it is one of them silently never
   drawing again. `tools/typenames.mjs` is the only thing that catches it.
+- **A hole is dug downwards and a model is not.** A box drawn inside another box is never seen, so
+  the wet floor of a wallow, the water in a trough, the sprinkles on cotton floss and the water in a
+  roundabout fountain were all drawn and all invisible. Every count passed. If something is meant to
+  sit *in* a hollow, the rim carries the relief and the contents stack upwards from the floor - and
+  a shallow lightening a body of water must sit *above* the water, not at the same z, or it is
+  buried in it.
+- **A hash runs out of bits.** `vary(n,k,amp)` reads bit *k* of one 32-bit hash and JavaScript shifts
+  modulo 32, so a nine-course stack asking for bit 35 silently gets bit 3 again and two courses move
+  together for ever. A renovated model has more nameable parts than a hash has bits: re-mix the hash
+  with each part's own index instead of shifting further.
+- **`tools/connected.mjs` and `modelsplit.mjs`'s palette census read `city/models-*.js` BY FILENAME.**
+  A model still drawn in the file that places it - `verge.js`, `civic.js`, `tulips.js`, `hills.js` -
+  is outside both, and two real defects sat in that gap for as long as those models existed: a hedge
+  wreck that was two separate objects at 801 of 1,600 world positions, and a tulip bed that was one
+  flat 33 m slab of earth laid across ground that falls a metre. Moving a model into a category file
+  is what puts it under the instruments.
+- **Parts pinned to the claimed box rather than to the wall they sit on.** A seabird ledge rung round
+  `l*.5` stands 40 cm clear of a wall that has tapered in to `l*.41`; scree with a radius clamp wider
+  than the rock scatters chips out into the desert. Place a part off the course or face it belongs
+  to, worked out first, not off a fraction of `w`, `l` or `h`.
 
 ## Two ways a model comes apart that the box count never shows
 
