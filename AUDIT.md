@@ -3996,3 +3996,60 @@ Obsidian field and Volcano - because those sit at j -80..-25 and j 456..539 and 
 ends of it. `tools/connected.mjs` carries the same note about its own sweep never reaching a volcanic
 region. Widening to i -32..54, j -84..544 costs 75 seconds instead of 33 and found seven more kinds
 of fault, one of them in the volcano. Measure which zones a window reaches before describing it.
+
+## An animal can be perfectly placed in a chunk nothing ever paints
+
+**The chain in `city/fauna.js` is reached from exactly one place, and that place skips two whole
+families of chunk before it gets there.** `city/streets.js`:
+
+```
+if(b.hw||b.hw2||b.lake)continue              <- every chunk whose zone is water
+...
+if(b.north){northCoast.life(...);continue}   <- every chunk of the scenic route
+...
+if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
+```
+
+So no fauna file has ever drawn anything in a `lake` chunk or a `north` chunk, however good its
+predicate is. Measured on seed 413, the zones where **no animal is possible**: Open ocean (1,908
+chunks), Lake (857), The Sound (357), Kestrel Canyon (144), Whale Sound (144), Driftwood Cove (120),
+Peach Hollow (96), Vermilion Narrows (96), Starfall Basin (96), Juniper Ranch (84), Giant Fern Park
+(84), Cypress Cliffs (57), Cathedral Woods (48), Heron Summit (45), Port Luma (36), Alder Lake (30),
+Moss Landing (24), Glasswater Falls (24), Windward Downs (24).
+
+**What it cost, and why nothing said so.** A herd of bison was written into Starfall Basin, Windward
+Downs and Peach Hollow - three zones that between them had not one living thing in them, which is
+exactly why they looked like the right answer. It scored 22 chunks in every sweep taken of it and
+`tools/faunasplit.mjs` listed it **by name** as healthy. It would have drawn **not one box** in the
+game. All three are scenic route.
+
+The check could not see it because it is the one thing in this repository that reaches the painters
+**without going through `streets.js`** - it calls the chain itself, chunk by chunk, which is the
+whole reason it can count per claim. A measurement taken upstream of the gate cannot see the gate.
+It was found by driving to a chunk the check had named and looking at an empty hillside.
+
+**The fix is in the check**, not in one animal: `faunasplit.mjs` now applies the same two `continue`s
+the game applies, so a zone the game never reaches scores zero there instead of scoring well. It
+fails nobody - every claim in the chain still draws in a reachable chunk - but it corrects some large
+overcounts, because a water bird on the zone called `Lake` has never once been drawn there:
+heron 84 -> 18, kingfisher 92 -> 18, swan 100 -> 11, dragonflies 34 -> 5, pelican 338 -> 142,
+seal 242 -> 84, skein 135 -> 48. Mutation tested both ways.
+
+**The general rule: a check that calls the thing directly is measuring the thing, not the game.**
+That is usually its strength - it is what lets `faunasplit` count per claim where a box count cannot.
+It is also exactly where a gate upstream of it becomes invisible. Before trusting any such check, ask
+what the real call site does *before* it calls, and make the check do the same.
+
+**Two smaller ones from the same pass, both found only by looking:**
+
+- **An animal needs ground it could stand on, and `clear of items` is not that.** A spot can be
+  clear of every lane and every item and still be a cliff face. The worst elk in the world had boxes
+  **ten and a half metres** below the ground at their own footprint - standing at the foot of a cliff
+  with its head inside the rock. The herds never had to solve it because a polder and a meadow are
+  flat. Score candidates for levelness over the animal's own footprint, and for a GROUP test each
+  member where it stands rather than holding the centre to the whole herd's span - the second is
+  asking the same question twice and refusing the second time (it cost the elk 13 chunks of 26).
+- **`wet()` is false on ice.** A ring of musk oxen stood in the middle of a frozen river, beside the
+  road, perfectly level, perfectly clear of the lanes and of every item, and no check could see it.
+  `surface()` returns `ice` there, not `water`. If an animal must be on dry land, say so about the
+  surface and not about the water.

@@ -157,7 +157,12 @@ export const INTERIORS=['home','barn','shop','diner','saloon','office','police',
 // city/foot.js rather than placed as world items, so no sweep of the world will ever find them.
 export const CREW=['Bogo','Panda','Jojo','Soto','Bearito','Mormo','DJ Duck']
 export const FOOT=['officer','K9 dog','pedestrian','soldier']
-export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda','butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle','skein','starlings','swallows','stork','woodpecker','barnOwl','pheasant','magpies','kingfisher','goldenEagle']
+export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda','butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle','skein','starlings','swallows','stork','woodpecker','barnOwl','pheasant','magpies','kingfisher','goldenEagle',
+ // THE TEN LARGE WILD MAMMALS (city/fauna-big.js), each one chosen for an outline nothing else here
+ // has: a bear that stands up, a bear with a fish in the air, a hump with the head slung under it,
+ // a nose pointed at the sky, horns longer than the body, an animal with no legs, a flat gallop, a
+ // cat with no tail, a tail hanging off a rim, and a ring of five facing outward.
+ 'brownBear','bearFishing','bison','elk','ibex','yak','mustangs','lynx','cougar','muskOx']
 
 export const byRank=()=>[...CATEGORIES].sort((a,b)=>a.rank-b.rank)
 export const categoryOf=type=>CATEGORIES.find(c=>c.types.includes(type))?.id||null
