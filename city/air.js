@@ -403,7 +403,7 @@ export function boom(g,x,y,z=0,big=1,hurt=60,hot='',fire=0){
  // arcing out and away, drawing the places it has just been as a dotted line of shrinking cubes. They
  // carry no velocity: blast.js shardAt() works out where they are, and where they were, from the age,
  // because a particle that game.js has already moved has no history left to draw.
- const nsh=Math.max(1,Math.round(SHARD_N*big*BUD))
+ const nsh=Math.round(SHARD_N*big*BUD)
  for(let k=0;k<nsh;k++){
   const a2=(k+Math.random()*.7)/nsh*Math.PI*2, sp=(9+Math.random()*9)*big
   g.fx.push({shard:true,smoke:true,x,y,z:z+.6,age:0,dur:1.25+Math.random()*.5,
