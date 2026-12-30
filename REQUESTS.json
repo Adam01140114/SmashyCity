@@ -508,6 +508,12 @@
    "status": "working",
    "request": "The game lags on mobile. Send out another swarm of agents aimed at optimizing it as much as possible so it runs crispy smooth.",
    "notes": "Robert."
+  },
+  {
+   "id": 55,
+   "status": "done",
+   "request": "I do not know if I really want the ability to lose the cops - make it a checkmark in the developer options.",
+   "notes": "Done: SWITCH.escape in city/tune.js, shown as \"Losing the cops\" in the developer section of the pause menu (the rows build themselves from the table, so it needed no menu code). Off, the search still runs - they lose sight of you, the circle goes up, hiding and swapping cars still matter - but it can never be WON: the clock does not move and the wanted level never comes off by getting away. You get out by being busted, dying, or ending the run. The HUD says \"they will not give up\" instead of counting down to something that cannot happen."
   }
  ],
  "known_red_checks": [

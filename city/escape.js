@@ -1,4 +1,5 @@
 // Solo manhunts. Only a confirmed sighting can move the center of a search.
+import {switchOf} from './tune.js'
 export function shelter(world,p){
  if(p.inside)return 'Indoors'
  if(p.z>12)return ''
@@ -57,6 +58,17 @@ export function updateHunt(g,cops,h,levels){
  if(car&&s.vehicle!=null&&car.id!==s.vehicle)s.swap=true
  if(s.cover&&p.v<5)s.hidden=s.cover
  s.rate=(s.cover&&p.v<5?1.85:s.outside?1.4:1)+(s.swap?.65:0)
+ // CAN A MANHUNT BE WON AT ALL? Robert: "i dont know if i really want the ability to lose the cops,
+ // lets make it a checkmark in the develope options" (city/tune.js SWITCH.escape).
+ //
+ // With it off the search still RUNS - they lose sight of you, the circle goes up, hiding and
+ // swapping cars still matter to whether they find you again - because that is the chase, and
+ // taking it out would leave the police simply knowing where you are at all times, which is a worse
+ // game than either option. What it stops is the search ever COMPLETING: the clock does not run
+ // down, so the wanted level never comes off by getting away with it. You get out by being busted,
+ // by dying, or by ending the run. city/escape.js huntLabel says so on the HUD rather than
+ // counting down to something that cannot happen, which would be a lying meter.
+ if(!switchOf('escape'))return
  s.left-=h*s.rate
  if(s.left>0)return
  s.wins++;s.phase='free';s.clearAt=g.t+10
@@ -72,7 +84,11 @@ export function updateHunt(g,cops,h,levels){
 export function huntLabel(s,t){
  if(s?.phase==='free')return 'Clear · '+Math.max(0,Math.ceil(s.clearAt-t))+'s'
  if(s?.phase!=='search')return ''
- return (s.swap?'Car swap':s.cover|| (s.outside?'Losing them':'Searching'))+' · '+Math.max(1,Math.ceil(s.left/s.rate))+'s'
+ const where=s.swap?'Car swap':s.cover||(s.outside?'Losing them':'Searching')
+ // No countdown when the search cannot be won - a meter that never reaches zero is a lie, and the
+ // player has a right to know the rules they are playing under.
+ if(!switchOf('escape'))return where+' · they will not give up'
+ return where+' · '+Math.max(1,Math.ceil(s.left/s.rate))+'s'
 }
 // Search different streets around the last report. Do not consult the current car.
 export function sweep(s,a,t){

@@ -43,11 +43,17 @@ export const TUNE_LABEL={
 export const SWITCH={
  overpass:true,     // the elevated highway that runs across the world (city/skyway.js)
  aliens:true,       // the UFO that comes down over the city at the top wanted levels (city/chaos.js)
+ // Robert: "i dont know if i really want the ability to lose the cops, lets make it a checkmark in
+ // the develope options". Off, the search never ends: the police lose sight of you and hunt for you
+ // exactly as they do now, but the manhunt cannot be won and the wanted level never comes down by
+ // escaping. You get out of it by being busted, by dying, or by finishing the run.
+ escape:true,       // whether a manhunt can be shaken off at all (city/escape.js)
 }
 const SWITCH_DEFAULTS={...SWITCH}
 export const SWITCH_LABEL={
  overpass:['Highway overpasses','the elevated road that crosses the world, its ramps and its benches'],
  aliens:['Aliens','the UFO that comes down at the top wanted levels, its tractor beam and its laser'],
+ escape:['Losing the cops','off, a manhunt can never be shaken: they keep hunting until you are busted'],
 }
 export function setSwitch(k,on){
  if(!(k in SWITCH))return SWITCH[k]
