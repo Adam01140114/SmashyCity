@@ -41,14 +41,18 @@
 // window's edge: a bridge deck 31 m up whose next piece is one chunk further on reads as a 31 m
 // drop, because the next piece has not been built. The one-pass version reported 674 of those.
 //
-// MEASURED, before and after - the "before" run from a detached worktree of the untouched tree at
-// 8dcf103, which is the shipped build and so the only mutation that really matters:
+// MEASURED, each "before" run from a detached worktree of the untouched tree at the commit named,
+// which is the shipped build and so the only mutation that really matters:
 //
 //   8dcf103 (shipped)   690 of 23,542 deck ends   roads.js 503, canyon.js 185, pass.js 2
-//   this branch         503 of 23,542 deck ends   roads.js 503
+//   the canyon fix      503 of 23,542 deck ends   roads.js 503
+//   b9b28e2, this file  495 of 24,710 deck ends   roads.js 495   <- the rim fix below: 1,168 MORE
+//                                                                   ends measured, 8 fewer faults
+//   this branch           0 of 24,700 deck ends   nothing
 //
-// What the 503 are, and why the assertion is a ceiling rather than a zero, is written at the bottom
-// of this file, next to the assertion itself.
+// Zero, and the ceiling is zero. What the 495 were is written at the bottom of this file, next to
+// the assertion, because the sentence that used to stand there was wrong and that matters more than
+// the number.
 //
 // ONE MORE MUTATION, on a copy of this tree (AUDIT.md "mutate a copy, never the tree"), on a smaller
 // sweep - seeds 413 and 4242 at 40 chunks, 2,836 ends - so that it could be run twice in the time:
@@ -96,14 +100,30 @@ for(const [seed,R] of SWEEP){
  // first version did that and reported 674 of them. Decks are collected first and the question is
  // asked of the whole collection afterwards, so the edge of the sweep is not a cliff.
  const decks=[],done=new Set()
- // windows of 13 x 13 chunks, stepped 13 - they tile the swept square with no gap and no rebuild
- for(let i=-R;i<=R;i+=13)for(let j=-R;j<=R;j+=13){
+ // windows of 13 x 13 chunks, stepped 13 - they tile the swept square with no gap and no rebuild.
+ // ONE WINDOW WIDER THAN THE SQUARE THIS MEASURES, which is the rest of the two-pass fix below and
+ // not generosity. Collecting and measuring the same square makes the OUTER RIM of the sweep a cliff
+ // for exactly the reason the one-pass version made every window edge one: the deck in the last
+ // chunk HAS a neighbour, but the neighbour was never collected, so it reads as a drop to the
+ // ground. Measured: the rim accounted for 5 of 56 over-step ends on a two-seed 40-chunk sweep, all
+ // of them mid-ocean bridgeRow decks 15 m up with an identical deck carrying on past them. On the
+ // four-seed sweep it supplied five of the worst eight - 31.17, 15.54 and three at 15.50 m, all of
+ // them bridgeRow, all of them gone the moment their neighbour was collected. Decks in the margin are collected and
+ // answer "what is beyond this end", but their own ends are not measured.
+ for(let i=-R-13;i<=R+13;i+=13)for(let j=-R-13;j<=R+13;j+=13){
   w.key=null
   try{w.stream(i*B,j*B,6)}catch(e){continue}
   for(const b of w.chunks.values())for(const o of b.items){
    if(!OPEN(o)||done.has(o.id))continue
    done.add(o.id)
    const ax=o.ax==='x',half=(ax?o.w:o.l)/2
+   // inside the square this measures, or one of the margin decks that is here only to be a neighbour.
+   // R+6 and not R: the windows have always reached six chunks past their own centre, so the ends in
+   // that outer ring are ends the shipped check measured. Narrowing the measurement to +-R instead
+   // would have dropped 1,208 of the 23,542 ends - a quieter check rather than an honest one, and
+   // four real over-step ends on a two-seed trial were in exactly that ring. The margin is collected
+   // beyond THIS line, so every end measured here has its neighbour in hand.
+   const inside=Math.abs(Math.floor(o.x/B))<=R+6&&Math.abs(Math.floor(o.y/B))<=R+6
    const kind=o.garage?'garage':o.hill?'expressway':o.sky?'skyway':o.sound?'sea bridge':o.pass?'pass':'span'
    const sides=[]
    for(const s of [-1,1]){
@@ -123,18 +143,20 @@ for(const [seed,R] of SWEEP){
     }
     sides.push({s,ex,ey,edge,shut,px:ax?ex+s*BEYOND:ex,py:ax?ey:ey+s*BEYOND})
    }
-   decks.push({o,kind,sides})
+   decks.push({o,kind,sides,inside})
   }
  }
  assert(done.size>300,'seed '+seed+' turned up only '+done.size+' open decks, so this proves little')
- console.log('  seed '+seed+': '+done.size+' open decks within '+R+' chunks')
+ console.log('  seed '+seed+': '+done.size+' open decks collected out to '+(R+13)+' chunks, '
+  +decks.filter(d=>d.inside).length+' of them inside the '+(R+6)+'-chunk square this measures')
 
  // PASS TWO: with every deck in hand, what is the highest surface just beyond each end?
  const cell=new Map(),key=(u,v)=>u*1000003+v
  for(const {o} of decks)for(let u=Math.floor((o.x-o.w/2-4)/24);u<=Math.floor((o.x+o.w/2+4)/24);u++)
   for(let v=Math.floor((o.y-o.l/2-4)/24);v<=Math.floor((o.y+o.l/2+4)/24);v++){
    const k=key(u,v);if(!cell.has(k))cell.set(k,[]);cell.get(k).push(o)}
- for(const {o,kind,sides} of decks){
+ for(const {o,kind,sides,inside} of decks){
+  if(!inside)continue
   for(const sd of sides){
   const G=groundAt(seed,sd.px,sd.py)
   let beyond=G
@@ -176,30 +198,44 @@ for(const r of worst)
  console.log('  seed '+r.seed+' '+r.owner+' '+r.id+' at '+r.x+','+r.y+': the deck ends '
   +r.step.toFixed(2)+' m above the surface it joins')
 
-// WHY THIS IS A CEILING AND NOT A ZERO, which is the most important paragraph in this file.
+// WHAT THE 495 WERE, AND WHY THE SENTENCE THAT USED TO BE HERE WAS WRONG.
 //
-// Fixing the canyon crossings took this from 690 to 503. The 503 that are left are all one other
-// fault, and it is REAL and it is NOT FIXED here:
+// This note used to say that every one of them was "an expressway run that stops at the edge of a
+// hand-authored region". That was true of five of them. Classified - each end labelled by what lies
+// in the chunk beyond it and by the width of the deck that ends - the 460 this check then counted on
+// the shipped tree at its narrower scope came out:
 //
-//   An expressway run declares where it starts and stops - `roads.js expressway()` walks out j0..j1,
-//   `expresswayEW()` walks out i0..i1 - and then every chunk in between is supposed to build its
-//   piece of deck in `roadsIn()`. Chunks that a hand-authored region builds never call roadsIn() at
-//   all. So a run crosses Kestrel Canyon or Fernwood and the deck simply stops at the boundary,
-//   eleven to thirty-one metres in the air, with the painted road carrying on underneath it. Seed
-//   413's `6,67/r0` runs out over Kestrel Canyon at 22.97 m; seed 2024's `22,-7/r0` is the on-ramp
-//   of a north-south run whose next chunk is Fernwood, and it ends 11.20 m up.
+//   455  the NOSE OF A MERGE LANE. A merge lane, an on/off ramp's merge or an interchange
+//        connector runs beside the mainline at the mainline's height and stops where its taper has
+//        closed it - but the pavement ran six to ten metres past that point and ended square, nine
+//        to seventeen metres up. NOT a hole a car fell through: driven in the shipped build with
+//        tools/deckdrive.mjs, up the inner line and the outer line, at 28 mph and at 70 mph, the car
+//        is stopped dead by the taper's first railing ten metres short of the end every time. It was
+//        pavement nobody can reach, and this check could not tell, because its `shut` probe samples
+//        0.2 to 1.6 m BEYOND an end - where a garage parapet sits - and a taper is a diagonal fence
+//        well back up the lane. Widening that probe to look back along the deck would have excused a
+//        real canyon abutment with a pier standing on it, so the geometry was closed instead: a
+//        guardrail across the nose, which a motorway gore has anyway, and the probe now finds it
+//        exactly as it finds a parapet. (city/roads.js, next to the taper.)
 //
-//   GEOMETRICALLY THAT IS THE SAME FAULT AS THE CANYON BRIDGE and this check cannot tell them apart,
-//   because there is nothing to tell apart: a deck ends, the road goes on at ground level, and the
-//   step between them is more than a car can climb. `world.surface()` says 'road' at both. Trying to
-//   separate them by size, by whether the deck touches grade at its other end, or by what is painted
-//   underneath was tried and each one excused a real canyon abutment somewhere. So the honest check
-//   is a count that may fall and must not rise, with the number and the reason written down.
+//     5  THE REAL ONES, and the fault this file was written about. An expressway run declares where
+//        it starts and stops - `expressway()` walks out j0..j1, `expresswayEW()` walks out i0..i1,
+//        `bridgeRow()` names two shores - and every chunk between is supposed to build its piece of
+//        deck in roadsIn(). Chunks a hand-authored region builds never call roadsIn() at all, so the
+//        deck stopped dead at the boundary with the painted road carrying on underneath. Seed 413's
+//        `6,67/r0` ran out over Kestrel Canyon at 22.97 m; seed 2024's `22,-7/r0` ended 11.20 m up
+//        with Fernwood next; seed 4242's row-27 ocean crossing began 15.41 m over the water at the
+//        edge of Heron Summit. Driven, before and after: the shipped build puts the car 22.9 m into
+//        the air off the Kestrel deck and 11.35 m off the Fernwood ramp. The run stops at the edge of
+//        its own territory now and the existing ramp brings it to grade there - measured at Cedar
+//        Pass, deck 19.20 m with the ground at 14.04 before, 14.16 with the ground at 14.12 after.
 //
-//   It is not fixed here because the fix is a decision rather than a line: either a hand-authored
-//   region carries the expressway through it, or the run has to stop at the region's edge and ramp
-//   down. That is a question for whoever owns roads.js and the regions, not for a check.
-const CEILING=503
+// THE OTHER THING THAT WAS WRONG WAS IN THIS FILE: the sweep's own outer rim invented faults that
+// were not there - see the note on the window loop, where the controlled measurement of it is. On
+// the four-seed sweep it took out five of the worst eight, every one of them a mid-ocean bridgeRow
+// deck with an identical deck carrying on past it. A check that invents faults at its own edge
+// spends the next agent's session on them.
+const CEILING=0
 assert(rows.length<=CEILING,rows.length+' of '+ends+' deck ends stand more than '+STEP
  +' m off the surface they join, against a ceiling of '+CEILING+'. More than deckFloor() will climb '
  +'means a car driving at one of those never gets onto the deck at all; it carries straight on and '
@@ -208,6 +244,5 @@ assert(rows.length<=CEILING,rows.length+' of '+ends+' deck ends stand more than 
  +worst[0].y+', '+worst[0].step.toFixed(2)+' m.':''))
 
 console.log('abutment: '+rows.length+' deck ends out of '+ends+' stand more than '+STEP+' m off what '
- +'they join, against a ceiling of '+CEILING+' - every one of them an expressway run that stops at '
- +'the edge of a hand-authored region (see the note in this file). '+walled.length+' more ends are '
- +'walled off and are not a way on or off at all.')
+ +'they join, against a ceiling of '+CEILING+'. '+walled.length+' more ends are walled off and are '
+ +'not a way on or off at all.')

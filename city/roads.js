@@ -16,7 +16,48 @@ import {bypass,mix,skyBlock} from './region.js'
 import {B,mod,biomeAt,zone,ocean,OC,OCEAN,landmark} from './world.js'
 import {ground,TERRAIN} from './terrain.js'
 import {coastChunk,soundChunk,bwOverlay} from './breakwater.js'
+import * as heights from './hills.js'
+import * as northCoast from './scenic.js'
+import {valley} from './earth.js'
+import {inPass} from './pass.js'
+import {west} from './living.js'
 const W=15,CLEAR=5.8,RAMP0=8
+// A RUN MAY ONLY DECLARE GROUND IT ACTUALLY BUILDS ON.
+//
+// `world.js build()` hands six hand-authored chunk ranges to their own builder - the Heights
+// (hills.js), the north coast (scenic.js), the valley and the Divide (earth.js), Cedar Pass
+// (pass.js), the West End (living.js), the ridge preserve (outdoors.js) - and RETURNS before
+// roadsIn() is ever reached. Nothing in those chunks builds a piece of expressway deck, a pier or a
+// railing, however much a run declares that it covers them.
+//
+// So a run that walks into one declares a deck nobody builds, and the deck simply STOPS at the
+// boundary - measured at eleven to twenty-three metres in the air, with the painted road carrying on
+// at ground level underneath it. Seed 413's east-west run along row 67 ran out over Kestrel Canyon
+// at 22.97 m; seed 2024's column 22 ended 11.20 m up with Fernwood next. GEOMETRICALLY THAT IS THE
+// SAME FAULT AS THE CANYON BRIDGE Robert fell through: deckFloor() will only put a car on a deck
+// within `step` of where the car already is, so a step bigger than that is not a bump, it is a hole.
+//
+// WHY THE RUN STOPS RATHER THAN THE REGION CARRYING IT ON. These regions are hand-authored on
+// purpose: they lay their own roads, their own ground and their own content, and roadsIn() clears a
+// 19 m corridor through whatever stood in it. Pushing a deck through one means editing six other
+// files to make each region cooperate, and the result would be an expressway ploughing through the
+// Heron Summit coast road. The run has territory of its own and it ends at the edge of it - which is
+// what `city()` was ALREADY doing for the two chunk kinds it knew build no roads, `coastChunk` and
+// `soundChunk`. This completes that list rather than inventing a rule.
+//
+// AND IT HAS TO BE DECIDED HERE, in the answer, not where the decks are placed. A dozen things ask
+// expressway()/expresswayEW() where the highway is - the streets that leave room for it, the traffic
+// that drives it, the nav graph, the earthworks under its ramps. Shortening the run at the answer
+// means every one of them agrees the highway stops there; shortening it at the deck would leave a
+// city with a hole where a highway used to be. (That is the same reasoning the `switchOf('overpass')`
+// gate below is built on, in as many words.)
+//
+// Nothing else is needed to bring the deck down: `roadsIn()` already ramps a run's two ends to
+// `ground(...)+.04` inside the end chunk, and those ends have always met the road. Shortening the
+// run turns an abutment in mid-air into one of those.
+// (exported so a check can ask the one definition rather than keep a second copy of the list)
+export const authored=(seed,i,j)=>heights.inside(i,j)||northCoast.north(i,j)||valley(i,j)||inPass(i,j)
+ ||west(i,j)||preserve(seed,i,j)
 // (no pier stands in the water: the deck spans the bay's channel, a canal, a river - boats pass under it)
 const WET=new Set(['Bluewater Bay','Grand canal','Canal town','River','Frozen river','Lava river','Chocolate river'])
 // Expressways: a chunk column (i = 4 mod 18) through the cities, two chunks clear of any other biome or the sea;
@@ -37,7 +78,13 @@ function city(seed,i,j){if(biomeAt(seed,i,j)!=='city'||coastChunk(i,j)||soundChu
 export function expressway(seed,i,j){
  if(!switchOf('overpass'))return null
  if(mod(i,18)!==4)return null
- const ok=k=>city(seed,i,k)&&city(seed,i,k-2)&&city(seed,i,k+2)
+ // (`!authored`: the chunk itself must be one that roadsIn() will be called for. It is a separate
+ //  term from `city()` and not folded into it on purpose - `city()` is asked of k-2 and k+2 as
+ //  well, which is the corridor's two chunks of CLEARANCE from another biome or the sea, and a
+ //  region needs no clearance: the deck ramps to grade 8 m inside its own last chunk, so the
+ //  chunk beyond it is never touched. Folding it in instead cost two further chunks at every
+ //  boundary and deleted runs that were only short because of it.)
+ const ok=k=>city(seed,i,k)&&city(seed,i,k-2)&&city(seed,i,k+2)&&!authored(seed,i,k)
  if(!ok(j))return null
  // (its ends: walk up and down the column to where it stops - cached per run)
  const key=seed+':'+i+':'+j;if(runs.has(key))return runs.get(key)
@@ -55,7 +102,7 @@ const rowRuns=new Map
 export function expresswayEW(seed,i,j){
  if(!switchOf('overpass'))return null
  if(mod(j,18)!==13)return null
- const ok=k=>city(seed,k,j)&&city(seed,k-2,j)&&city(seed,k+2,j)
+ const ok=k=>city(seed,k,j)&&city(seed,k-2,j)&&city(seed,k+2,j)&&!authored(seed,k,j)
  if(!ok(i))return null
  const key=seed+':'+i+':'+j;if(rowRuns.has(key))return rowRuns.get(key)
  let i0=i,i1=i;while(ok(i0-1)&&i-i0<400)i0--;while(ok(i1+1)&&i1-i<400)i1++
@@ -70,10 +117,42 @@ export function expresswayEW(seed,i,j){
 //  the crossing is spread along as much of the corridor as the line needs.)
 const crossing=(seed,i,j)=>mod(i,18)===4&&mod(j,18)===13&&!!expressway(seed,i,j)&&!!expresswayEW(seed,i,j)
 // the ocean bridges: across the middle row of every ocean, shore to shore
+//
+// SHORE TO SHORE MEANS THE SHORE THAT IS THERE. The two ends used to be the ocean cell's own edges,
+// 6.6 m in - a number, not a coastline. Where a hand-authored region takes the first chunks of the
+// row (see `authored` at the top of this file) there is no water there and nothing builds a deck
+// there either, so the crossing began in the middle of the ocean: on seed 4242 the row-27 bridge
+// declared itself from x=6.6, but chunks 0..5 are Heron Summit, dry land 23 to 64 m up, and the
+// westernmost deck anyone actually built ended 15.41 m above the water at the region's edge.
+//
+// Walking each end in to the first chunk that builds puts the abutment on the real shore, and
+// `span()` needs no help after that: it takes its two shore heights from `ground()` AT x0 and x1, so
+// an end moved to the water's edge starts at the water's edge. Cached per row, so both chunks either
+// side of every joint read one answer and neither asks the other anything.
+//
+// THIS TRIMS THE TWO ENDS AND NOT THE MIDDLE, which is a real limit and not an oversight to find
+// later. A region sitting in the MIDDLE of an ocean row would still be spanned, and the deck would
+// still stop at its edge; carrying that properly means two crossings on one row, two pairs of shore
+// heights and two sets of piers, which is a different piece of work. It does not arise: no ocean row
+// in the four-seed sweep has an authored chunk anywhere along it, ends or middle. That is not an
+// assumption either - tools/runedge.mjs walks EVERY chunk from x0 to x1 of every crossing, not just
+// the two ends, so the day a region lands in the middle of one the check says so by name.
+const rowSpans=new Map
 export function bridgeRow(seed,i,j){
  const oi=Math.floor(i/OC),oj=Math.floor(j/OC)
  if(mod(j,OC)!==9||!ocean(seed,oi,oj))return null
- return {oi,oj,x0:oi*OCEAN+6.6,x1:(oi+1)*OCEAN-6.6,y:j*B+24}
+ const key=seed+':'+oi+':'+j
+ let r=rowSpans.get(key)
+ if(r===undefined){
+  let a=oi*OC,b=(oi+1)*OC-1
+  while(a<=b&&authored(seed,a,j))a++
+  while(b>=a&&authored(seed,b,j))b--
+  const x0=Math.max(oi*OCEAN+6.6,a*B),x1=Math.min((oi+1)*OCEAN-6.6,(b+1)*B)
+  r=a>b||x1-x0<B?null:{oi,oj,x0,x1,y:j*B+24}
+  if(rowSpans.size>4000)rowSpans.clear()
+  rowSpans.set(key,r)
+ }
+ return r
 }
 // ---- The surveyed grade line (GEOGRAPHY.md, "highway": broad, sweeping, very smooth) ---------------------------
 //
@@ -315,6 +394,37 @@ export function roadsIn(seed,i,j,b){
   }
   // a merge lane's taper: four short railings stepping in from its outer edge to the deck's
   for(const q of merge)if(!q.link)for(let k=0;k<4;k++){const v=q.side>0?21+k*2:27-k*2;guard(cx+q.side*(14.75-1.75*(k+1)),y+v,2.2,2,S(v))}
+  // ...AND THE NOSE AT THE END OF IT. 455 of the 460 ends tools/abutment.mjs was counting are here.
+  //
+  // A merge lane is 6.5 m of carriageway alongside the deck at the deck's own height, and it STOPS:
+  // `q.end` is the station where the taper has finished closing it. The PAVEMENT stopped there too -
+  // square, 6.5 m wide, with nothing beyond it. Measured: 9 to 17 m of air, the worst of them the
+  // interchange connector at 227,721 on seeds 4242 and 2024, hanging 17.19 m up.
+  //
+  // IT WAS NOT A HOLE A CAR FELL THROUGH, AND SAYING SO IS THE POINT. Driven in the shipped build
+  // (tools/deckdrive.mjs, seed 4242 chunk 4,14, the real car at full throttle) up the inner line at
+  // x=225.5 and the outer line at x=229.5, at 28 mph and again at 70 mph: every run is stopped dead
+  // by the taper's first railing at y=709 to 713, ten metres short of the end, and never leaves the
+  // deck. The taper is a wall for a car. So the step the check was reporting was pavement nobody can
+  // reach, not a fall - which is NOT the same fault as the mainline ends above, and this file should
+  // not pretend it was.
+  //
+  // IT IS STILL CLOSED, AND HERE RATHER THAN IN THE CHECK. abutment.mjs already excuses an end you
+  // cannot drive off - a garage's parapet - by probing 0.2 to 1.6 m BEYOND it, which is where a
+  // parapet sits. A merge taper is a diagonal fence six to ten metres back up the lane, so that probe
+  // walks straight past it, and widening the probe to look back along the deck would excuse a real
+  // canyon abutment with a pier or a tree standing on it. The honest move is to make the geometry
+  // true instead of the test looser: close the end where it ends, and the existing probe finds it
+  // exactly as it finds a parapet.
+  //
+  // A BARRIER AND NOT A RAMP, which is the one place in this file the answer is not a ramp to grade.
+  // A merge lane has no grade of its own to come down to: it runs beside the mainline, at the
+  // mainline's height, over a corridor roadsIn() has just cleared for the deck, and there is nothing
+  // at its far end to carry it into. What a motorway puts at the nose of a gore is a guardrail. Taken
+  // off `q.end` for every merge lane, taper and interchange connector alike, so this is one rule
+  // rather than a list of four - and the mainline is untouched by it: driven past this nose at 54 mph
+  // after the change, 154 of 154 samples on the deck.
+  for(const q of merge)guard(cx+q.side*11.25,y+q.end,6.9,.5,S(q.end))
   // piers mid-span (two columns and a cap beam), where there's room under the deck
   const mid=S(24)-ground(seed,cx,y+24)
   if(mid>4.6&&!(j===r.j0||j===r.j1)&&!WET.has(zone(seed,i,j))){

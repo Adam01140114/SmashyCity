@@ -8421,3 +8421,92 @@ the squares into irregular polygons, and the second set runs on a lattice turned
 lattices at the same angle make a grid whatever you do to their spacing. The fragment shader draws
 the cracks off the same warped coordinate the vertex shader stepped the plates on, so the glow still
 lands in the step rather than beside it.
+
+---
+
+## A run only declares the ground it builds on, and 455 of the 503 were never a hole
+
+`tools/abutment.mjs` was green against a ceiling of 503, with a note saying every one of the 503 was
+an expressway run stopping at the edge of a hand-authored region. Classified end by end - each one
+labelled by what lies in the chunk beyond it and by the width of the deck that ends - that sentence
+was true of five of them. This is what the 503 actually were, and all three are now closed.
+
+### 43 of them were the check's own outer rim
+
+The two-pass design in `abutment.mjs` exists so that "what is beyond this end" is never asked of a
+world that stops at the window's edge. It fixed every window edge inside the sweep and left the
+sweep's own outer rim, which is the same cliff: the deck in the last chunk HAS a neighbour, the
+neighbour was simply never collected, so it reads as a drop to the ground. Measured in a controlled
+pair - same measured square, margin on and off - the rim was 5 of 56 over-step ends on a two-seed
+40-chunk sweep, and on the four-seed sweep it supplied **five of the worst eight**, every one a
+mid-ocean bridge deck 15 to 31 m up with an identical deck carrying on past it. The check now
+collects one window ring beyond the square it measures. It measures 1,168 MORE ends than before and
+reports 8 fewer faults, which is the shape an honest fix has.
+
+### 455 were the nose of a merge lane, and they were NOT a fall
+
+A merge lane runs beside the mainline at the mainline's height and stops where its taper closes it -
+but the pavement ran six to ten metres past that point and ended square, 9 to 17 m up. It looks
+exactly like the bridge Robert fell through and it is not one. Driven in the shipped build with the
+new `tools/deckdrive.mjs` - the real car, full throttle, up the inner line at x=225.5 and the outer
+line at x=229.5 of seed 4242's chunk 4,14, at 28 mph and again at 70 mph - **every run is stopped
+dead by the taper's first railing at y=709 to 713, ten metres short of the end.** The taper is a wall
+for a car. It was pavement nobody could reach.
+
+The check could not tell, and the reason is worth keeping: `shut` probes 0.2 to 1.6 m BEYOND an end,
+because that is where a garage parapet sits, and a merge taper is a diagonal fence well back up the
+lane. **Widening that probe to look back along the deck would have excused a real canyon abutment
+with a pier standing on it** - so the geometry was closed instead of the test loosened. A guardrail
+across the nose, which a motorway gore has anyway, and the existing probe finds it exactly as it
+finds a parapet. The mainline is untouched: driven past the new nose at 54 mph, 154 of 154 samples
+on the deck.
+
+### 5 were real, and they are the fault this was all written for
+
+`expressway()` walks out j0..j1, `expresswayEW()` walks out i0..i1, `bridgeRow()` names two shores -
+and every chunk between is supposed to build its piece of deck in `roadsIn()`. **Chunks that a
+hand-authored region builds never call `roadsIn()` at all.** `world.js build()` hands the Heights,
+the north coast, the valley and the Divide, Cedar Pass, the West End and the ridge preserve to their
+own builder and returns before roadsIn() is reached. So the deck stopped dead at the boundary with
+the painted road carrying on at ground level underneath, and `world.surface()` says 'road' at both.
+
+**The run stops at the edge of its own territory.** Not the region carrying the expressway on: these
+regions lay their own roads and their own ground, roadsIn() clears a 19 m corridor through whatever
+stands in it, and making six other files cooperate would put an expressway through the Heron Summit
+coast road. And it is decided in the ANSWER - a new `!authored(seed,i,k)` term in `ok()` - not where
+the decks are placed, for the reason the `switchOf('overpass')` gate above it already gives in as
+many words: a dozen things ask these functions where the highway is, and shortening the run at the
+answer means every one of them agrees it stops there.
+
+Nothing else was needed to bring the deck down. `roadsIn()` has always ramped a run's two ends to
+`ground(...)+.04` inside the end chunk; shortening the run turns an abutment in mid-air into one of
+those. Cedar Pass, seed 413 row 13, driven at 54 mph both ways:
+
+```
+before   x=-144.50  z=5.33  ground=13.89  onDeck=1  mph=54     <- last metre of deck
+         x=-143.50  z=5.36  ground=13.85  onDeck=0  mph=54     <- 27 m through the air
+after    x=-152.32  z=0.26  ground=13.96  onDeck=1  mph=54     <- ramped to grade
+         x=-147.31  z=0.00  ground=13.94  onDeck=0  mph=54     <- on the ground, still 54
+```
+
+`authored` is NOT folded into `city()`, and that matters: `city()` is asked of k-2 and k+2 as well,
+which is the corridor's two chunks of clearance from another biome or the sea. A region needs no
+clearance - the deck is at grade 8 m inside its own last chunk - and folding it in cost two further
+chunks at every boundary and deleted runs that were only short because of it. The same walk trims
+`bridgeRow()`'s two shores to the first chunk that builds, which puts the abutment on the real
+coastline; `span()` reads its shore heights from `ground()` at x0 and x1, so it needs no other help.
+
+The expressway network barely moves for it: over four seeds in a 120-chunk window, 996 to 937
+north-south deck chunks on seed 413 and 1110 to 1068 east-west, with the run count unchanged at 69
+and 76. What goes is chunks that declared a deck and never built one.
+
+### What guards it now
+
+`tools/abutment.mjs` is at a ceiling of **zero**: 0 of 24,700 deck ends over four seeds, from 495 of
+24,710 at `b9b28e2` with the same check. And `tools/runedge.mjs` is new and cheap - about a second,
+no world generated - asserting the CAUSE rather than the symptom: that every chunk a run declares is
+one `roadsIn()` will be called for, and that roads.js's `authored` still consults every chunk kind
+`world.js build()` skips roadsIn for, both lists read out of the files that own them. It is the one
+that will catch this coming back, because the regions sit at FIXED chunk ranges and whether a given
+seed's streets happen to run an expressway into one is luck. Mutation tested at `b9b28e2`: red with
+392 declared-but-unbuilt chunks; and red on part one when a predicate is dropped from `authored`.
