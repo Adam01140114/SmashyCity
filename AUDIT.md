@@ -313,6 +313,33 @@ if it should apply there, unpark it the way `collide()` always has.
 
 ## A feature can be complete and still never be reached
 
+### The water had no animals in it, and every instrument said it did
+
+`city/streets.js` is where every per-frame painter is called, and it had two `continue`s standing in
+front of `eventArt` - `if(b.hw||b.hw2||b.lake)continue`, and the `b.north` branch below it.
+`eventArt` is the one painter in that loop that is about things ON water, and **every chunk of Lake,
+The Sound and Open ocean is `b.lake`** - 1,433 of them in seed 413 out to +-60 - while the whole north
+coast takes the other branch. For all of those chunks the animal painter was never called. Not
+throttled, not culled, not budgeted out: never asked.
+
+So the ducks on the lake and the pod of dolphins in the Sound had never once been drawn in the game.
+
+**`tools/ducks.mjs` and `tools/dolphins.mjs` were green throughout, and they could not have been
+anything else.** Each calls `eventArt()` directly, so each begins on the far side of the gate that was
+deleting its animal. They are excellent checks of the painter and say nothing whatever about whether
+the painter runs. The same is true of anything else here that imports a draw function and calls it:
+**a check that calls the painter cannot tell you the game calls the painter.**
+
+What settled it was a photograph - a lake with a dock, parasols, two boats and nothing on the water -
+and then a one-line probe run inside the live page that counted how many chunks round the player
+reached `eventArt` at all. It said nine of nine gated. Both of those took minutes; the checks had been
+agreeing with each other for months.
+
+If you have added something that is drawn rather than placed, the question "does the game call it?" is
+a different question from "does it draw?", and only one of them has an instrument. Ask the running
+page.
+
+
 The explosion, the fuse and the fuse timer were all written, working and tested, and shooting a car
 still did nothing, because three different paths can wreck a vehicle and only one of them lit the
 fuse: a crash went through `game.js damage()`, a shot took the health off by hand in `walker.js
