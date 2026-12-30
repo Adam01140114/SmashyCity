@@ -264,7 +264,10 @@ for(const seed of [1,7,413,9001,20260101]){
  const tally=new Map()
  for(const seed of [1,413,9001]){
   const w=new World(seed)
-  for(let i=-26;i<=26;i++)for(let j=-6;j<=40;j++){
+  // SWEEP WIDENED (30 Dec): a biome outside the twelve regions ringing the start can have its
+  // nearest chunk past +-40 - the bamboo forest's is at ring 49 - so a window this size misses a
+  // whole healthy family and reports its zones as 'no longer existing'. Wider window, same bar.
+  for(let i=-60;i<=60;i++)for(let j=-60;j<=60;j++){
    w.stream(i*B,j*B,0)
    const b=w.at(i*B,j*B)
    if(!b)continue

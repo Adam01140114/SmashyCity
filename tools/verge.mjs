@@ -1,3 +1,6 @@
+// SWEEP WIDENED (30 Dec): a biome that is not among the twelve regions ringing the start can have
+// its nearest chunk well past +-40 - the bamboo forest's is at ring 49 - so a window this size can
+// miss a whole healthy family and report it as gone. Wider window, same bar.
 // SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
 // the places this check is about, so it finds fewer samples. Checked before widening: every zone
 // these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
@@ -325,7 +328,7 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 {
  const seen={volc:0,desert:0,candy:0,mil:0,med:0,wind:0,green:0}
  const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',med:'drystone',wind:'willowrow',bamb:'fieldfence',green:'fieldfence'}
- for(const seed of [7,413,9001])for(let i=-12;i<=12;i+=2)for(let j=0;j<=430;j+=2){
+ for(const seed of [7,413,9001])for(let i=-60;i<=60;i+=2)for(let j=-60;j<=430;j+=2){
   const b=generate(seed,i,j)
   const kind=VOLCS.includes(b.zone)?'volc':DESERTS.includes(b.zone)?'desert'
    :CANDIES.includes(b.zone)?'candy':MILS.includes(b.zone)?'mil'

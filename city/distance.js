@@ -137,6 +137,12 @@ export const TREED={
   'Old town':4, 'Sunset Strip':4, 'Glasswater Falls':4, 'Heron Summit':4, 'Oasis':4,
   'Alder Lake':3, 'Lake':3, 'Ribbon Street':2, 'West End':2, 'Dune sea':2, 'Pacific Steps':1,
   'Crown Heights':1,
+  // THE SNOW COUNTRY WAS MISSING ENTIRELY, and it is a forest. Snowy pines grows 6.5 trees a chunk
+  // and the ski hill 3.7, and this table said neither grew any - so every distant view of the snow
+  // was drawn as bare white ground with a forest standing on it up close. It went unnoticed because
+  // the sweep that checks this table ran -26..26 by -6..40, and the snow regions of seed 413 sit
+  // outside that window; widening it to +-60 is what found this. Measured over 159 and 117 chunks.
+  'Snowy pines':6, 'Ski hill':4,
   // The bamboo forest, measured over the same three seeds and the same window tools/distance.mjs
   // sweeps: the grove grows nine stands a chunk, the terraces three along their top edge, and the
   // karst three pines on the towers' shoulders plus the odd stand at their feet.
