@@ -24,6 +24,7 @@ const DRAWN = `
  fauna-city.js:cityFauna       3  the pigeon flock that bursts when a car comes near, and the stray cat
  fauna-coast.js:coastFauna    18  pelicans in a line over the water, harbour seals hauled out on the rocks
  fauna-desert.js:desertFauna   1  the coyote and the roadrunner
+ fauna-sea.js:seaFauna        69  the ten of the salt water: a whale blowing and sounding, a line of orcas with their fins up, a manta under the surface, a smack of jellyfish, one shark fin and its wake, a cormorant drying its wings on a post, oystercatchers lifting off the tide line, a turtle basking and swimming, a row of puffins on a ledge, and a gannet dropping vertically into the sea
  fauna-sky.js:skyFauna        15  bats after dark, and the mob of crows that lifts off a field by day
  fauna-volcanic.js:volcanicFauna 3  vultures circling over the lava, lizards basking on the hot rock
  careers.js:visuals            1  -

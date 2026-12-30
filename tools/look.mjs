@@ -56,20 +56,28 @@ if(!name){console.error('node tools/look.mjs --name <what to call it> [--at X,Y]
  process.exit(2)}
 const seed=arg('seed','413')
 const [W,H]=String(arg('size','1280x800')).split('x').map(Number)
-// --port N, AND WHY IT HAD TO EXIST. Several agents share this Mac and they share port 5502, so the
-// server answering there is whichever one got it first - tonight it was a `python3 -m http.server`
-// belonging to somebody else's checkout. The tool connected, the page loaded, the picture came back
-// green at 60 fps, and it was a photograph of ANOTHER AGENT'S WORLD: ten models that are not in this
-// worktree at all (waterLilies, cattails, duckweedMat, sluiceGate, willowStump) and none of this
-// worktree's own. AGENTS.md already warns that a Python server serves a stale cached copy; this is the
-// same trap one step worse, because the copy is not even the same repository.
+// WHICH SERVER THIS LOOKS AT - AND TWO AGENTS FOUND THIS INDEPENDENTLY, ON THE SAME NIGHT.
 //
-// --url could not be the answer: it deliberately does not click Play, teleport, set the clock or set
-// the camera, which is the whole point of the refusal twenty lines below. So the PORT is its own
-// argument, and the tool drives the page exactly as it always does.
-//   node tools/serve.mjs 5841 &   then   node tools/look.mjs --name x --port 5841 --at ...
-const port=arg('port',5502)
-const url=arg('url')||('http://127.0.0.1:'+port+'/index.html?seed='+seed+'&dev=1&v='+Date.now())
+// Several agents share this Mac and they shared port 5502, so the server answering there was
+// whichever one got it first. Both times it was a `python3 -m http.server` rooted at a DIFFERENT
+// CHECKOUT. The tool connected, the page loaded, the picture came back exit 0 at 60 fps - and it
+// was a photograph of another agent's world: ten models not in the caller's worktree at all
+// (waterLilies, cattails, duckweedMat, sluiceGate, willowStump) and none of the caller's own. One
+// agent caught it only because it had dumped world.near() beside the shot. YOU CANNOT TELL FROM
+// THE PICTURE. AGENTS.md already warned that a Python server serves a stale cached copy; this is
+// that trap one step worse, because the copy is not even the same repository.
+//
+// Both fixes are kept, because they are the natural reach in different places: --port for a
+// command you type, SC_SERVE for a script or a loop that sets it once. --port wins if both are
+// given. Serve your own tree on a free port and name it:
+//   node tools/serve.mjs 5841 &   node tools/look.mjs --name x --port 5841 --at ...
+//   SC_SERVE=http://127.0.0.1:5533 node tools/look.mjs --name x --at ...
+//
+// --url could not be the answer: it deliberately does not click Play, teleport, set the clock or
+// set the camera, which is the whole point of the refusal twenty lines below. So the ORIGIN is its
+// own argument, and the tool drives the page exactly as it always does.
+const base=(arg('port')?'http://127.0.0.1:'+arg('port'):(process.env.SC_SERVE||'http://127.0.0.1:5502')).replace(/\/+$/,'')
+const url=arg('url')||(base+'/index.html?seed='+seed+'&dev=1&v='+Date.now())
 // the cache-buster on the end is not decoration: this browser caches as hard as any other, and a
 // screenshot of the version before your edit is the most convincing wrong answer there is.
 

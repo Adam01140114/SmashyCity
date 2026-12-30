@@ -8117,3 +8117,65 @@ on a shared machine is whoever started first - tonight a `python3 -m http.server
 checkout. The picture came back green at 60 fps, in the right zone, containing ten models that are
 not in this worktree and none of this worktree's own. `look.mjs` takes `--port` now, and `AGENTS.md`
 says to serve your own worktree and name it.
+
+## Ten sea animals, and the gate that was deleting every animal on the water
+
+`city/fauna-sea.js`: a whale blowing and sounding, a line of orcas with their fins up, a manta under
+the surface, a smack of jellyfish, one shark fin and its wake, a cormorant drying its wings on a post,
+oystercatchers lifting off the tide line, a turtle basking and swimming, a row of puffins on a ledge,
+and a gannet dropping straight down into the sea. `tools/sealife.mjs` is the check behind them.
+
+**The thing worth more than the animals.** `city/streets.js` had two `continue`s standing in front of
+`eventArt` - `if(b.hw||b.hw2||b.lake)continue` and the `b.north` branch - and `eventArt` is the one
+painter in that loop that is about things ON water. Every chunk of Lake, The Sound and Open ocean is
+`b.lake` (1,433 of seed 413 out to ±60), and the whole north coast takes the other branch. For all of
+them **the animal painter was never called.** Not throttled, not culled: never asked.
+
+So **the ducks and the dolphins have never been drawn in this game**, and `tools/ducks.mjs` and
+`tools/dolphins.mjs` have been green the entire time - they call `eventArt()` directly and therefore
+start on the far side of the gate that was deleting their animal. The photograph is the proof: a lake
+with a dock, parasols, two boats and not one duck on the water; the same lake after the fix has ducks
+and wakes all over it. AUDIT.md already names this shape ("a feature can be complete and still never
+be reached") and it still cost a session to find, because every instrument agreed the ducks were fine.
+
+**Four lessons that each cost real time here:**
+
+1. **A placement search that walks a LINE is not a search of a chunk.** Both searches in this file
+   started as `b.x+mod(n*7+k*13,40)` beside `b.y+mod(n*11+k*29,40)` - a and v advancing together, so
+   twenty-four tries walk one diagonal. That found no cliff waterline in *any* chunk of Cypress
+   Cliffs, Pelican Bluffs or Juniper Point, and raising the number of tries changed nothing, because
+   more steps along one line is still one line.
+2. **And a LATTICE is not either.** Replacing it with a 6×6 lattice found the cliffs and then lost the
+   bay: 23 oystercatcher chunks became 3, because a tide line is a strip a few metres wide and a 7.4 m
+   lattice steps straight over it. A waterline is a one-dimensional thing inside a two-dimensional
+   chunk and no sampling pattern is aimed at it. It is found by taking any point of SEA - which a
+   lattice is good at, because sea is an area - and walking outward until the ground stops being water.
+3. **A box that SQUASHES swallows its own children.** The jellyfish bell is `.22/pu` tall, so it is
+   tallest exactly when it is narrowest, and at the bottom of its pulse it contained both of its
+   trailing strands - 140 buried boxes in one sample. Then two oystercatchers .19 m apart, one bird's
+   head wholly inside the other's body, 83 of them; then the shark's fin sinking into its own shadow.
+   `tools/buried.mjs` could not have found any of these: it walks the types the world PLACES, and
+   these are painted per frame off the hash and the clock, and they bury themselves at ONE point of a
+   cycle. Driving the chain over the world AND over the clock is what finds them.
+4. **A floor measured on one frame is hostage to the duty cycles.** The first version of the check
+   sampled a single instant and reported 10 cormorant chunks where there are 22: the bird dives for 20
+   to 40 seconds at a time. Shortening a dive by a second would then have failed honest work.
+
+**Residues.** This file owns `n%4===3` and nothing else, which is the one set `fauna-coast.js`'s
+pelican (every even n) and seal (`n%4===1`) can never take; the dial is `mod(n,16)` so that it stays
+coprime with `fauna-city.js`'s `n%3`, whose pigeons reach Bluewater Bay. On mod 12 three of the four
+inshore animals would have had no Bluewater Bay at all. `tools/sealife.mjs` asserts the invariant
+against the world rather than trusting the comment.
+
+**Also:** `tools/look.mjs` now takes `SC_SERVE` for the server origin. Port 5502 was found holding a
+`python3 -m http.server` rooted at the **main** repo, so an agent working in a worktree got a flawless,
+exit-0 photograph of somebody else's code - uncached, which AGENTS.md already says has cost two
+sessions. You cannot tell that from the picture.
+
+**Looked at in the game**, seed 413, headless at 60 fps: the puffins at rest and whirring off the
+ledge, the orca pod, the whale's spout, the shark's fin and wake, the jellyfish drift, the manta, the
+cormorant's spread-wing cross and its periscope swim, the gannet gliding with black wingtips over its
+own plume, and the turtle basking. The oystercatchers were confirmed through the running game's own
+module graph (63 boxes on dry sand, at rest at 0.50 m, lifted to 1.84–2.15 m with a car near) but
+never cleanly photographed: the only vantage that frames the flock parks the avatar and the car on top
+of it.
