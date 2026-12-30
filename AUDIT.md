@@ -3947,3 +3947,52 @@ that is correct on disk - 10,875 bytes with the export in it, confirmed by fetch
 twice, once with `cache:'reload'` and once without. Worse is when it does not die: earlier in this
 same session a CORRECT walking fix was reverted because a cached `city/main.js` meant the fix was
 never in the page being tested. Serve with `node tools/serve.mjs`, which sends `no-store`.
+
+## Nothing asks whether the spot is already taken, and 8,278 things are standing inside something
+
+`tools/planted.mjs`, written after the grassland wave put three swathes of cut grass and an ant hill
+inside the farm's own barn in one column and its diner in the other, **at every seed**, and a heather
+patch inside a pine. Nineteen of them across three worlds. Every box count was right, every palette
+was inside five to ten, `tools/connected.mjs` said each model was one solid piece reaching its own
+height, and the catalogue cards were perfect. They had to be: **every one of those measures a model
+against itself.** A prop inside a barn photographs fine and counts fine.
+
+The reason is structural rather than anybody's mistake. About thirty placers build this world and not
+one of them asks whether the spot it has chosen is already occupied: `outdoors.js foothills()` lays
+pines on a plain grid and the farm buildings on fixed coordinates, `civic.js` and `curb.js` dress a
+plot with trees and crates without consulting the building on it, the biome files scatter rocks over
+landforms. Swept properly - 54,723 chunks, 93 zones, every zone the generator makes - **8,278 solid
+items have their middle inside another solid item**, in 108 distinct kinds. 3,772 of those are one
+fault: a street tree or a crate dressed onto a plot nobody checked. And the rate is not falling: the
+ten rock formations that landed while this check was being written added FIFTEEN more kinds in one
+commit, boulders and snow pines inside balanceRock, cliffFace, dolmen, erraticTrain, limePavement,
+rockShelter, screeFan, slotMouth, tiltedBeds and tor, with every check that wave ran green. The check lands with that table recorded rather than
+asserted away, for the reason `tools/sizes.mjs` gives for pinning at today's worst: a check that goes
+red on landing is a check the next thirty agents turn off. Nothing NEW can get in, which is the point
+with about 150 models still to come.
+
+**Three things this cost, each worth more than the bug.**
+
+**A fix in a fixed direction is how the last one walked into the barn.** The first repair stepped a
+clashing item "towards the middle of the chunk", on the grounds that the middle is the one direction
+that can never walk it off its own chunk. The middle of a farm chunk is where the barn is. It took
+ten steps straight into the barn and then gave up silently - 19 findings became 3, and it read as a
+fix. Push out of the obstacle itself, along whichever axis needs the least: that always converges and
+it moves the thing the smallest distance that clears it.
+
+**Moving a prop out of a building can delete it.** The east farm's stock trough was half a metre
+inside its farmhouse; pushed clear along the shorter axis it landed at v 28.7, which is the
+farmhouse's own DOORSTEP, and `city/inside.js stoopsIn()` removes anything solid small enough to
+stand in a doorway. The trough vanished from that farm altogether, which is worse than the fault, and
+nothing said so - the same shape as "A prop a ramp DELETES leaves no trace" above. A placer can only
+see what it has already put down; the stoops, the ramps and the decks are added by later passes.
+Hence the net in two places: `put()` inside the placer, and `planted.mjs` over the finished chunk.
+**After moving anything, count the type in the finished chunk, not in the placer.**
+
+**A window can look complete and miss a quarter of the world at both ends.** The first sweep was
+i -30..30, j -16..430: 27,267 chunks, 84 zones, and it reads as the whole world. It misses The Sound,
+Copper Hollow, Kestrel Coast and the whole of volcanic country - Ash plains, Lava fields, Lava river,
+Obsidian field and Volcano - because those sit at j -80..-25 and j 456..539 and fall outside **both**
+ends of it. `tools/connected.mjs` carries the same note about its own sweep never reaching a volcanic
+region. Widening to i -32..54, j -84..544 costs 75 seconds instead of 33 and found seven more kinds
+of fault, one of them in the volcano. Measure which zones a window reaches before describing it.
