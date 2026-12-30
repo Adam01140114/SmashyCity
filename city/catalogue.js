@@ -37,7 +37,9 @@ export const CATEGORIES=[
    'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin',
    'trough','scarecrow',
    'seaStack','naturalArch','hoodoos',
-   'fernClump','bramble','tidePool','driftwood','snowDrift','mudWallow']},
+   'fernClump','bramble','tidePool','driftwood','snowDrift','mudWallow',
+   // the cold and the high (city/models-alpine.js): a drystone waymark on a pass, a frozen tarn
+   'cairn','frozenPool']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',

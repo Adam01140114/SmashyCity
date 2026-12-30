@@ -699,7 +699,7 @@ const sizes={
  // (city/models-farm.js). Knee-high trough; the scarecrow is 2.4 m so it stands over the 1.7 m player
  trough:[2.2,1,.8,'wood'],scarecrow:[1.2,1,2.4,'wood'],
  // the snow's
- cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],snowDrift:[3.2,2.4,.45],
+ cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],frozenPool:[7,6,.6],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],snowDrift:[3.2,2.4,.45],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  workbay:[16,14,6],bayWall:[.45,14,5.8,"stone"],shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // A ramp is a thing you drive AT, now from any of its four sides, so nothing solid stands in it. A
@@ -1011,6 +1011,17 @@ function make(seed,i,j){
    // the split erratic: a block the ice carried here and dropped on ground it does not match, so it
    // belongs in the country the ice came through and nowhere else
    if(r()<.3){const [u,v]=spot();if(!(z==='Frozen river'&&u>11&&u<37))add('erratic',u,v)}
+   // a frozen tarn among them - a pool in a rock bowl, iced over (city/models-alpine.js). Low enough
+   // to drive across, which is why it is placed with no `mat` and so is not something you hit.
+   // WATER ONLY LIES WHERE THE GROUND HOLDS IT. An item sits at the ground height under its own
+   // middle, so a 7 m plate of ice dealt onto a hillside is a shelf hanging off the slope - and
+   // 'Mountain' is one of the zones this branch dresses, where the ground can fall away faster than
+   // the plate is wide. So four spots are drawn and the tarn takes the first one that is a hollow,
+   // measured across its own footprint. Four rather than one so a steep chunk can still have a tarn
+   // on the one flat bench in it, and a fixed four so the chunk's random stream does not shift.
+   const tarn=[0,1,2,3].map(()=>[13+r()*22,13+r()*22]),G=(a,b)=>groundAt(seed,x+a,y+b)
+   const hollow=tarn.find(([u,v])=>Math.abs(G(u-4,v)-G(u+4,v))<1.1&&Math.abs(G(u,v-4)-G(u,v+4))<1.1)
+   if(hollow&&r()<.7)add('frozenPool',hollow[0],hollow[1])
    if(r()<.3)add('snowman',...spot(),Math.floor(r()*4))
   }
   // Snow drifts, in every snow zone - what the wind banks against whatever is standing in its way
