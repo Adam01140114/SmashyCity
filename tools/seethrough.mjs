@@ -54,23 +54,54 @@ const src=readFileSync(new URL('../city/third.js',import.meta.url),'utf8')
  assert(fade<1,'an occluder vanishes completely at '+fade+', so you cannot tell there is a tree there')
 }
 
-// 4. a ROOF over your head fades, while the ground under you never does.
+// 4. A BOX FADES THE WORLD'S THINGS. IT DOES NOT HOLE THE GROUND.
+//
+//    This assertion used to say the opposite, and the account of why is worth more than the line.
 //    Robert, with a screenshot of a helipad: "Why is the roof of the building not transparent here?"
-//    The walls were fading and the roof was not. The walls are items; a roof deck is a `span`, drawn
-//    with the GROUND'S material - and the fade was skipped for that material outright, with a sound
-//    reason written beside it: the ground must never be holed under a building. But a roof sixty
-//    metres up is not the ground. Measured before touching it: the renderer had already found the
-//    deck and already had it inside a faded box (two occluders, box 59.9-60.5, deck at 60.5). It was
-//    being asked to fade, and this one guard was refusing.
+//    The walls faded and the roof did not, and the diagnosis was that "a roof deck is a span, drawn
+//    with the GROUND'S material", so the `uLift<1.` guard skipped it; the remedy was a second arm,
+//    `||vWorld.y>uFocus.y+1.`, to let ground-type surfaces above you fade too. It was checked here,
+//    by reading this file for that arm.
+//
+//    THE PREMISE WAS WRONG. `cutaway()` is what compiles this shader with a lift over 1, and it is
+//    called in exactly one place in city/third.js - groundOf(), on the terrain mesh - and it was
+//    already the only one when that arm was written. A roof deck is an item like any other, drawn
+//    with itemMat at lift -0.4, and the FIRST arm had always faded it. So the second arm never
+//    reached a roof; the only surface it could reach was the terrain. What it did there is Robert's
+//    next report but one, with a Canyon screenshot: "why do we get gltichy terrain like this" - a
+//    bridge's arch, measured as an occluder, has a box 17.2 m by 35.7 m by 26.3 m tall, and every
+//    scrap of gorge wall and rim inside it from the car's height upward was stippled out.
+//
+//    A source-shaped assertion about a wrongly-diagnosed fix is how that shipped, so the two halves
+//    are pinned separately now: the arithmetic here, and the pixels in tools/throughground.mjs,
+//    which photographs the terrain on its own under a canyon bridge and counts the holes in it.
 {
- const guard=src.match(/if\(uOccN>\.5&&\(([^)]*\)?[^)]*)\)\{float bx=/)
+ const guard=src.match(/if\(uOccN>\.5&&(.*?)\)\{float bx=/)
  assert(guard,'could not find the guard on the occluder fade')
- assert(/uLift<1\./.test(guard[1]),'the world\u2019s own things no longer fade at all')
- assert(/vWorld\.y>uFocus\.y/.test(guard[1]),'a deck or roof over your head still never fades, which '
-  +'is why a building\u2019s walls went see-through while its roof stayed solid')
- // and it must stay keyed to being ABOVE you, or the ground under the car gets holed
- assert(!/uLift<1\.\|\|true/.test(guard[1])&&/uFocus\.y\+[\d.]+/.test(guard[1]),
-  'ground-type surfaces fade regardless of where they are, so the road under you will be holed')
+ assert(/uLift<1\./.test(guard[1]),'the world\u2019s own things no longer fade at all, so a wall '
+  +'between you and the camera stays solid - which is the whole feature')
+ assert(!/vWorld\.y>uFocus\.y/.test(guard[1]),'ground-type surfaces are holed by an occluder\u2019s '
+  +'BOX again. A box is a fine stand-in for the thing that fills it and a terrible one for the '
+  +'ground: a bridge arch\u2019s box is 26 m tall and takes a whole hillside with it. The ground has '
+  +'its own cut, the bounded cylinder uCut, which hidden() earns by walking the line to the camera. '
+  +'tools/throughground.mjs measures this one in pixels.')
+ // and the premise the line above rests on: nothing but the terrain is drawn with the lifted material
+ const lifted=[...src.matchAll(/this\.cutaway\(/g)].length
+ assert(lifted===1,'city/third.js now applies cutaway() - the material whose uLift is over 1 - in '
+  +lifted+' places instead of one. Everything it is applied to is treated as GROUND by the guard '
+  +'above and will never fade when it stands between you and the camera. If that is a deck or a '
+  +'roof, this is the helipad report coming back; give it itemMat instead.')
+ assert(/this\.cutaway=mat=>\{mat\.onBeforeCompile=sh=>this\.cutShader\(sh,2\.5\)/.test(src),
+  'cutaway() no longer declares the lift this check reasons about')
+}
+
+// 5. and nothing BELOW you is holed, whatever the box says. Robert: "theres a gltich where the road
+//    can become transparent even though youre driving on it." The band starts at the car, not at the
+//    box's base, because the boxes are widened to what a model DRAWS and a crane's is 34.9 m across.
+{
+ assert(/#define IN_OCC\(q,yr\).*vWorld\.y>max\(yr\.x\+[\d.]+,uFocus\.y-[\d.]+\)/.test(src),
+  'IN_OCC no longer starts its band at the car, so every fragment inside a widened footprint - the '
+  +'road under you, its kerbs and its markings - is dithered away from the ground up')
 }
 
 console.log('see-through: the scan gathers every box on the line to the camera (it used to stop at the '

@@ -77,17 +77,61 @@ export function canyonIn(seed,i,j,b,ground){
  }
  for(let k=0;k<3;k++){const u=x+6+((hh(seed,i*7+k,j)>>>3)%36),v=G.mid(u)+((hh(seed,i,j*7+k)>>>5)%9)-4;if(gorgeDepth(G,u,v)>D*.8)put({type:'boulder',x:u,y:v,w:1.6,l:1.6,h:1.3,mat:'stone',block:true,style:k})}
  // the streets along the gorge (its inner east-west ones): a railing on the gorge side where the rim comes close
+ //
+ // WITH A GAP WHERE A BRIDGE COMES OFF THE RIM. This railing runs the whole width of the chunk in
+ // six-metre pieces, and the streets that cross the gorge run straight through it - so at every
+ // crossing there was a solid metre-high wall laid ACROSS the carriageway, a few metres off the end
+ // of the bridge deck. Nothing cut it down: `layers.js clearUnder` leaves `guard` alone because a
+ // guard is normally a deck's own railing (it is in STRUCTURE), and these are not. A car coming off
+ // the bridge drove into it; measured on seed 413 at 3072,1385, where the wall covered the western
+ // half of a 13 m carriageway. The carriageway is 13 m wide and a piece is 6 m, so a piece whose
+ // middle is within 9.5 m of the crossing's centre line overlaps the road: those are left out, and
+ // the bridge's own railings take over through the gap.
+ const bridges=crossings(G).map(c=>c[0])
  for(const sy of [G.y0+48,G.y0+96]){
   if(sy<y||sy>=y+B)continue
-  for(let u=0;u<B;u+=6){const cx=x+u+3,side=G.mid(cx)>sy?1:-1,ry=sy+side*7.1;if(gorgeDepth(G,cx,ry+side*3)>1)put({type:'guard',x:cx,y:ry,w:6,l:.4,z0:0,h:1,top:0,block:true,mat:'stone'})}
+  for(let u=0;u<B;u+=6){const cx=x+u+3,side=G.mid(cx)>sy?1:-1,ry=sy+side*7.1
+   if(bridges.some(bx=>Math.abs(cx-bx)<9.5))continue
+   if(gorgeDepth(G,cx,ry+side*3)>1)put({type:'guard',x:cx,y:ry,w:6,l:.4,z0:0,h:1,top:0,block:true,mat:'stone'})}
  }
- // the bridges: deck at the rim's height, railings, a steel arch under (the chunk with the street's west side has it)
+ // THE BRIDGES: A DECK THAT MEETS THE ROAD AT BOTH OF ITS ENDS, railings, a steel arch under (the
+ // chunk with the street's west side has it).
+ //
+ // Robert, with a screenshot of the car stopped on the canyon floor beside a pier: "this bridge is
+ // undrivable, the moment i tried to drive over it i fell throuhg it." He was right, and it was not
+ // a collision bug - the deck was never where the road was.
+ //
+ // THE DECK USED TO BE LEVEL, at `max(ground(ya), ground(yb)) + .15`. That is fine where the two rims
+ // of the gorge stand at the same height and nowhere else, and a gorge runs east-west across country
+ // that is not level, so most of them do not: the crossing at 3120,1371 on seed 413 has its south rim
+ // at 24.55 m and its north rim at 33.67, because the whole hillside there climbs at about a quarter.
+ // A level deck laid at the higher of the two leaves the LOWER end hanging 9.27 m over the road it is
+ // supposed to continue - a bridge that starts in mid-air. That is also the "floating road" in the
+ // first screenshot: the deck visibly at a different elevation from the carriageway it joins.
+ //
+ // AND THAT STEP IS WHY YOU FALL THROUGH IT. `roads.js deckFloor()` puts a body on a deck only when
+ // the deck is within `step` (0.7 m) of where the body already is - anything higher is a wall, not a
+ // surface, and quite rightly: a car cannot drive up the side of an overpass. So on 74 of seed 413's
+ // 110 canyon crossings the deck was simply not a floor the approaching car could reach. The car ran
+ // off the rim at 41 mph, passed UNDER its own bridge and landed 22 m down in the gorge.
+ //
+ // So the deck follows its two abutments - a0 at the low-y rim, a1 at the high-y one, each the ground
+ // there plus the same 15 cm of road build-up. That is what every other deck in the world already
+ // does (`roads.js` interpolates its expressway decks between `ground(...)+.04` at each end, and a
+ // water crossing between `span()` at each end); the canyon was the one place that did not. The deck
+ // then carries the grade of the road it is part of, which on a hillside is the grade of the hill -
+ // steep, and correct: the alternative is a step, and a step is a hole.
+ //
+ // Everything hung on the deck has to follow it rather than a single height: the railings sit at the
+ // deck over their own piece, and the arch is sized from the higher end so it still reaches the deck.
+ // tools/abutment.mjs drives deckFloor() across every deck in the world and fails on a step like this.
  for(const [bx,ya,yb] of crossings(G)){
   if(!(x<bx&&bx<=x+B))continue
   if(Math.floor(((ya+yb)/2)/B)!==j)continue
-  const top=Math.max(ground(seed,bx,ya),ground(seed,bx,yb))+.15,g=ground(seed,bx,(ya+yb)/2)
-  put({type:'span',x:bx,y:(ya+yb)/2,w:13,l:yb-ya,ax:'y',a0:top,a1:top,g,h:top-g,block:false,arch:true})
-  for(const s of [-1,1])for(let v=ya;v<yb-.1;v+=6){const len=Math.min(6,yb-v),gg=ground(seed,bx+s*6.75,v+len/2);put({type:'guard',x:bx+s*6.75,y:v+len/2,w:.5,l:len,g:gg,z0:Math.max(0,top-gg-.6),h:top-gg+1,block:true,mat:'stone',top:top-gg})}
+  const za=ground(seed,bx,ya)+.15,zb=ground(seed,bx,yb)+.15,top=Math.max(za,zb),g=ground(seed,bx,(ya+yb)/2)
+  const deck=v=>za+(zb-za)*(v-ya)/(yb-ya)       // (the same ruled surface layers.js spanAt reads back)
+  put({type:'span',x:bx,y:(ya+yb)/2,w:13,l:yb-ya,ax:'y',a0:za,a1:zb,g,h:top-g,block:false,arch:true})
+  for(const s of [-1,1])for(let v=ya;v<yb-.1;v+=6){const len=Math.min(6,yb-v),m=v+len/2,d=deck(m),gg=ground(seed,bx+s*6.75,m);put({type:'guard',x:bx+s*6.75,y:m,w:.5,l:len,g:gg,z0:Math.max(0,d-gg-.6),h:d-gg+1,block:true,mat:'stone',top:d-gg})}
   put({type:'arch',x:bx,y:(ya+yb)/2,w:13,l:yb-ya,h:top-g,top:top-g,g,block:false})
  }
 }

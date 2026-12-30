@@ -250,8 +250,36 @@ export class Third{
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
      // to the world's things - the ground shares this shader and must never be holed under a building.
-     // A deck or a roof shares it too, though, and one of those over your head SHOULD be holed: that is
-     // the `vWorld.y>uFocus.y+1.` arm. Under you it is ground; above you it is a ceiling.
+     //
+     // AND THE GROUND IS NOT HOLED BY A BOX AT ALL, ABOVE YOU OR BELOW YOU. Robert, with a Canyon
+     // screenshot: "why do we get gltichy terrain like this" - a hard-edged region of stipple, a fifth
+     // of the frame, over a canyon wall a long way behind him. For a while this read
+     //
+     //     if(uOccN>.5&&(uLift<1.||vWorld.y>uFocus.y+1.))
+     //
+     // and the second arm was added for a roof: "Robert, with a screenshot of a helipad: Why is the roof
+     // of the building not transparent here?", on the reasoning that "a roof deck is a span, drawn with
+     // the GROUND'S material". THAT PREMISE IS NOT TRUE, and it is the whole of this. `cutaway()` - the
+     // only thing that compiles this shader with a lift over 1 - is called in exactly one place in this
+     // file, groundOf(), on the terrain mesh, and it was already the only one when the arm was written.
+     // A roof deck is an item like any other, drawn with itemMat at lift -0.4, and the FIRST arm already
+     // fades it. So the second arm never reached a roof. The only surface it could ever reach is the
+     // terrain, and what it did there was this:
+     //
+     //   An occluder's box is a BOUNDING VOLUME of something that is drawn - and for the world's own
+     //   things that is harmless, because the thing fills its own box. The ground does not. On seed 413
+     //   at 3072,1373, with the car on the floor of the gorge under a canyon bridge, hidden() quite
+     //   rightly reports the bridge's arch as being over the car - and its box is 17.2 m by 35.7 m by
+     //   26.3 m tall. Every scrap of gorge wall and rim inside that box, from the car's own height up to
+     //   35 m, was dithered out: twenty-five metres of hillside, hard-edged at the box, that nothing had
+     //   ever tested and that was never between the car and the camera.
+     //
+     // That is the same fault CUT_REACH above was written for, one layer down - cut only as far as the
+     // test actually looked - and for the ground the answer is simpler than a bound, because the ground
+     // already HAS its own cut. hidden() tests it separately, by walking the line to the camera (the
+     // `for(let s=3;s<=42;s+=3)` loop), and what that earns is the cylinder: uCut, a few metres wide,
+     // bounded to CUT_REACH, aimed along that very line. A hillside has no box to fade and never needed
+     // one. tools/throughground.mjs photographs the terrain on its own and counts the holes in it.
      //
      // AND NOTHING BELOW YOU IS HOLED AT ALL - the max() against uFocus in IN_OCC above. Robert:
      // "theres a gltich where the road can become transparent even though youre driving on it."
@@ -268,7 +296,7 @@ export class Third{
      // The four boxes are written out rather than walked with a loop: a loop index into a uniform array is a
      // constant-index-expression that GLSL ES 1.0 only barely allows, and drivers differ on it. Constant
      // indices work everywhere.
-     + '\n if(uOccN>.5&&(uLift<1.||vWorld.y>uFocus.y+1.)){float bx=mod(floor(gl_FragCoord.x),2.),by=mod(floor(gl_FragCoord.y),2.);'
+     + '\n if(uOccN>.5&&uLift<1.){float bx=mod(floor(gl_FragCoord.x),2.),by=mod(floor(gl_FragCoord.y),2.);'
      + 'float th=bx<.5?(by<.5?.25:.5):(by<.5?.75:1.);'
      + 'if(uOccK>th&&((uOccN>.5&&IN_OCC(uOccXZ[0],uOccY[0]))||(uOccN>1.5&&IN_OCC(uOccXZ[1],uOccY[1]))'
      + '||(uOccN>2.5&&IN_OCC(uOccXZ[2],uOccY[2]))||(uOccN>3.5&&IN_OCC(uOccXZ[3],uOccY[3]))'

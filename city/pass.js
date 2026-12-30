@@ -78,10 +78,33 @@ export function passBlock(seed,i,j,G){
  if(i===0&&j===13)lines.push({pts:[[0,-24],[0,72]],w:14,scenic:true,deck:true})
  if(j===11&&i>=-2&&i<2)lines.push({pts:[[0,0],[48,0]],w:11.2,scenic:true,deck:true})
  if(i===0&&(j===12||j===13||j===14)){
+  // THE DECK MEETS THE ROAD AT BOTH ABUTMENTS. It was a flat 34.08 m for the whole 96 m crossing,
+  // one number for every seed - and the ground at the two ends is not one number: on seed 7 the
+  // north abutment is at 33.20, so the bridge ended in a 0.90 m kerb and `roads.js deckFloor()`,
+  // which will climb 0.70, would not put a car on it from that side at all. Same fault as the canyon
+  // crossings in city/canyon.js, same remedy: one ruled surface pinned to the ground at each end,
+  // sliced by whichever of the three chunks is being built, so the three pieces stay one straight
+  // line. It moves the middle of the span by about a third of a metre at worst - the towers stand
+  // from the ground on their own - and it is what tools/abutment.mjs measures.
+  //
+  // AND THE STRAIGHT LINE IS LIFTED UNTIL IT CLEARS THE GROUND UNDER IT. A chord between the two
+  // abutments is not automatically above the land between them: the road crests a few metres inside
+  // the southern abutment before it drops into the gorge, and on seed 6 the chord passed 2 cm UNDER
+  // that crest at y=610 - a deck buried in the ground, which deckFloor() refuses outright (it wants
+  // a floor above the ground, `f>0`), so the car was on nothing. One pass down the centre line finds
+  // the worst shortfall and both ends go up by it, which keeps the deck straight and keeps the lift
+  // off the abutments: measured over 64 seeds the worst is 0.28 m, so the step onto the bridge stays
+  // far inside deckFloor's 0.70 m. It is the same sum everywhere because it reads only the seed.
+  const DK=(()=>{
+   const h0=G(seed,0,600)+.15,h1=G(seed,0,696)+.15,line=v=>h0+(h1-h0)*(v-600)/96
+   let lift=0
+   for(let v=600;v<=696;v+=2)lift=Math.max(lift,G(seed,0,v)+.15-line(v))
+   return v=>line(v)+lift
+  })()
   const a=Math.max(y,600),z=Math.min(y+48,696),v=(a+z)/2,g=G(seed,0,v)
-  add('span',0,v,14,z-a,34.08-g,{ax:'y',g,a0:34.08,a1:34.08,pass:true})
+  add('span',0,v,14,z-a,Math.max(DK(a),DK(z))-g,{ax:'y',g,a0:DK(a),a1:DK(z),pass:true})
   for(const k of [-1,1])for(let q=a+2;q<z;q+=4){
-   const u=k*7.2,h=34.08-G(seed,u,q)
+   const u=k*7.2,h=DK(q)-G(seed,u,q)
    add('guard',u,q,.42,4,h+.87,{top:h,z0:h-.55,block:true,mat:'stone'})
   }
   if(j===13)add('suspension',0,648,17,96,59,{g:0})
