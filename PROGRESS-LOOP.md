@@ -8218,3 +8218,103 @@ Three things it cost, all now in [`RENOVATION.md`](RENOVATION.md):
 Measured: 571 boxes over the ten (32 to 97 each), 8 or 9 colours each, 0 buried, every one a single solid piece that
 reaches its own height, no new pair in `tools/planted.mjs` (8278 before and after), and every type
 found in all three sweeps the instruments use on seeds 413, 7 and 99.
+
+## The water you can actually see move, and lava and ice that move at all
+
+Robert, at a screenshot of the sea: *"lava and water and nature in general should feel alive, it
+should move and be 3d not just a lazy 2d plane."*
+
+The sea was not a plane. `third.js waterOf()` had been laying a 24x24 displaced sheet over every
+water chunk - 1,152 triangles, a three-wave vertex shader, driven every frame - for a long time, and
+it worked exactly as written. The fault was arithmetic, and `tools/swell.mjs` could not see it
+because it asserted amplitude and amplitude was never the thing the eye reads.
+
+The three swells travel 48.2, 45.1 and 32.7 m. (ALIVE.md 1.4 says 37 / 126 / 37: those are 2*pi over
+a single COMPONENT of each wavevector, the wavelength along an axis rather than along the direction
+of travel, and the middle one is out by nearly three. The audit's conclusion stands and is slightly
+understated.) The biggest amplitude anywhere in the world is 1.35 m. Spread a metre over fifty and
+the steepest the surface ever tilts is about three degrees, which at a chase camera's angle is a
+plane with sparkles on it - the sparkles being the glint term, the only part of it anybody could see.
+
+So: a fourth and fifth term at 6.5 and 6.9 m, a few centimetres high, at the speed deep water waves
+of that length actually travel. **Zero new geometry** - the sheet's cells are already 2 m, four
+times finer than the terrain mesh, and it simply was not being asked for anything that short. Not
+the 3-6 m ALIVE.md asked for: 4 m on a 2 m grid is exactly the Nyquist limit and comes out flat or
+as aliasing, so 6.5 m is the shortest wave this mesh can carry.
+
+Measured on seed 413 over 1,296 water points, the peak slope of a facet of the sheet:
+
+| | before | after |
+|---|---|---|
+| the stillest water in the world | 0.7% | 2.9% |
+| typical | 1.3% | 5.2% |
+| the open ocean at its worst | 1.6% | 6.6% |
+
+Every zone improved by between 3.8x and 6.1x. The chop also feeds the glint and the crest in the
+fragment shader, because a highlight that sits still on a moving surface is most of what read as
+paint.
+
+`SWELL_FLOOR` went from .08 to .20 - the canals, the chocolate river, the oasis and every scenic
+pond sat on it, and an 8 cm heave over a 48 m wave is a slope of two tenths of one per cent. Grand
+canal, Canal town and Oasis had their own entries raised with it, because a cap under the floor is a
+contradiction and `tools/swell.mjs` asserts both ends. The whitecap gate in the water shader moved
+from .1 to .21 to compensate: an ungated one would have put foam on every garden pond in the world.
+
+**Lava** now has a sheet of its own, copied from `waterOf`. It is not slower water: molten basalt
+does not carry waves, it skins over, and the crust breaks into plates that rise, tilt and sink with
+the glow coming up through the cracks - which is what `lavabank.js` already wrote down for the
+river's banks. Plates are 6 m, three cells, with a constant height across each and a step at its
+edge, phased off a hash of the plate's cell so no two neighbours are in step, on a 26 second clock.
+The cracks are drawn in the fragment shader off the interpolated world position: a plate-local
+coordinate jumps at the boundary, so interpolating it paints the plate's middle colour in the middle
+of the crack.
+
+And it **glows at noon**. `lavabank.js`'s glow quads go into the emissive layer with the lit windows,
+and that layer is `visible=false` whenever `lamps<=.04`, so the one incandescent thing in the world
+was lit after dark and dead at midday. Those quads are untouched - a night bloom over molten rock is
+right, and `tools/lavabank.mjs` asserts their wiring - and the daylight glow is the sheet's own.
+
+**Ice** got one too. It was 98% one colour and, because `surface()` calls it 'ice' rather than
+'water', it was the one wet surface in the game with no sheet at all. It is a lid you drive on, so
+the heave is 5.7 cm over waves 85 m and longer; the interest is at the shore, where it buckles into
+pressure ridges, and in the thin margin inside that where the bed shows through. Every vertex needs
+to know how far it is from the edge of the ice for that, which the 0/1 attribute cannot say, so the
+sheet samples a grid two cells wider than itself and `swell.js edgeField()` chamfers it. **Sampling
+only its own grid reads every chunk boundary as a shore** and lays a welt of pressure ridges along a
+48 m lattice across an unbroken lake; `tools/seastate.mjs` feeds `edgeField` an all-ice grid and
+asserts nothing inside it comes back near an edge.
+
+All three sheets are built from the tables in `city/swell.js` through `waveGLSL()`, so the
+coefficients live in exactly one place. Before this they were written twice - once in `swell.js` and
+once as literal text inside a template literal 1,100 lines away in a file that cannot be loaded
+without a renderer, with a comment asking the reader to keep them in step by hand.
+
+`tools/seastate.mjs` is the new check: wavelength under 8 m and over Nyquist, an amplitude floor
+that no canal can fall through, the measured facet slope and its ratio against the three swells
+alone, that the terms are ADDED to `pos.y` and not merely computed, that the gates still agree with
+`world.js surface()` on four seeds (**seed 413 has no volcano at all** - a one-seed sweep finds no
+lava and looks like a broken gate), that the lava crust never dips under the ground mesh it is drawn
+over, and that it is not drawn with the night-only material.
+
+### Two things only the photographs found
+
+Both of these passed every assertion in `tools/seastate.mjs` and both were wrong on screen, which is
+the whole reason the house rule says to look at it.
+
+**The geometry moving is not the same thing as the picture changing.** Photographed on the Grand
+canal, the before and the after were two identical flat blue rectangles - with the chop in the
+vertex shader and the measured facet slope five times what it had been. Every term in the water
+fragment shader is gated either on `oc`, the open-water strength, or on `vH`, the long swell, and on
+a canal both are near zero; the sheet came out at an alpha of about .05 and the painted ground
+underneath was the whole picture. The chop now has a term of its own that nothing gates. The check
+asserts it reaches the alpha expression, because a sheet that moves invisibly is exactly as useful
+as one that does not move.
+
+**A lattice in world coordinates reads as a tiled floor.** The lava crust's first build laid 6 m
+plates on `floor(p/6)` and a second crack set on a 2 m lattice at the same angle. Photographed on
+the Lava river it was a bathroom floor: two sets of dead-straight cracks running the length of the
+flow. The plate coordinate is now bent by a pair of sines before the lattice is taken, which turns
+the squares into irregular polygons, and the second set runs on a lattice turned 31 degrees - two
+lattices at the same angle make a grid whatever you do to their spacing. The fragment shader draws
+the cracks off the same warped coordinate the vertex shader stepped the plates on, so the glow still
+lands in the step rather than beside it.
