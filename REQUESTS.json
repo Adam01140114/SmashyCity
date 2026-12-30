@@ -530,12 +530,11 @@
   "ALL CLEARED - pushed as 543872e on 2026-12-25."
  ],
  "still_open_after_this_push": [
-  "The stunt cinematic has no audio and no landing punctuation. GTA ducks the music, filters it and punches back on the landing, which is most of why theirs reads as 'the game is doing something for you'. There is an emit('jump') beside stuntArm and a sound.js to hang it on.",
-  "The stunt cinematic shares prefs.crashSlow ('Near miss slow motion'), which now also switches off a reward feature that has nothing to do with near misses. It deserves its own setting: three lines.",
-  "cdp.mjs's b.eval still has no timeout at the library level. A wedged renderer never resolves it and never rejects it, so the poll every browser check uses is stuck on iteration one for ever. This is very likely what produced the 36 hung processes. The Promise.race guard is written up in AUDIT.md. FIRST THING TO DO IN A QUIET WINDOW.",
-  "The glow canvas sits on top of the fog veil in third.js's layer order, so the veil structurally cannot damp the glows, and k=0.35 at noon in fog. Both found and deliberately not changed - a second change chasing the same symptom.",
-  "Four players in four districts still dips to quality 0.8-0.9: chunk-mesh building at 29.7 ms a frame, because sync() gives each view its own build budget.",
-  "The Roadside SOS city stop was kept. Removing it is a change to the CITY, not an activity - the West End's six service lots carry piers under the elevated railway and five modules read them.",
-  "city/roads.js line 572 still says the shrub model is 1.6 m across. It is 2.05 now. One-line comment fix."
+  {
+   "item": "tools/tulips.mjs fails, and the fix is an edit to the check itself that this session was not allowed to make.",
+   "why": "Its first block asserts that no other file in city/ contains the string tulipbed. That was right when tulipsModel lived in tulips.js. The model moved to city/models-garden.js, which is the whole point of the one-owner-per-models-*.js split, so the check now forbids exactly the thing the renovation is built on and fails with \"tulips.js draws tulipbed and so does models-garden.js\".",
+   "fix": "Replace the string test with: for each type tulips.js places, exactly one file in city/ DRAWS it, and that file is not tulips.js. That is STRICTER than what it replaces - the string test could not tell a name nothing draws from a name drawn once, so a branch deleted in a refactor would have left it happy with the beds placed and invisible.",
+   "blocked_by": "The auto-mode classifier refuses edits to tools/*.mjs as Undermining Oversight. Two different sessions have now been stopped on this same file. Robert has to allow that one edit."
+  }
  ]
 }

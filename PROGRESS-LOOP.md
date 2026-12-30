@@ -7914,3 +7914,53 @@ shape - `canal`, `chocolate`, `cockpit`, `composition`, `dolphins`, `ducks`, `fr
 `scale`, `searchlight`, `sizes`, `solar`, `squad`, `tulips`, `tumbleweed`, `verge`. Wiring one is two
 lines; **setting its number is the work**, and it must be measured rather than guessed, a few at a
 time. MACHINE.md carries the list.
+
+---
+
+## Ten agents on the nature models, and what merging them cost
+
+Robert: *"set up 10 subagents who wioll be tasked with making all of the nature and terrain 3d
+models more detailed. then also to add more variety i want 20 more 3d models added to the nature and
+terrain."*
+
+**What landed.** All 32 nature types renovated and 22 new ones, so the category went from 32 to 54.
+Box counts roughly doubled to tripled across the board - volcano 55 -> 137, seaStack 5 -> 39, basin
+4 -> 42, tulipbed 8 -> 48, canopy 30 -> 62, oak 16 -> 38. Every new type is really placed in the
+world, which `tools/catalogue.mjs` is what proves: it fails on a catalogue entry nothing makes.
+
+**The split is what made ten agents possible.** One `city/models-*.js` per group, one owner per
+file, `tools/modelsplit.mjs` holding the line that no type is claimed twice and none is left behind.
+Seven new files came out of this round: `models-trees2`, `models-landform`, `models-volcanic`,
+`models-shore`, `models-farm`, `models-garden`, `models-groundcover`, `models-alpine`. Four models
+moved out of the file that PLACES them (`verge.js`, `civic.js`, `tulips.js`, `hills.js`) and two of
+those four turned out to be broken the moment they came under the instruments - see below.
+
+**What the merge cost, honestly.** Ten branches off one base, merged one at a time. The shared files
+- `catalogue.js`, `models.js`, `typenames.mjs` - conflicted on nearly every merge, always the same
+way: two agents appending to one list. Trivial but not automatic, and one of them was committed with
+conflict markers still in it because a `tail -12` hid the conflict line. **Check `grep -rn
+"<<<<<<<"` before every merge commit, not the merge tool's summary.**
+
+**Four of the new models were in pieces and only `tools/connected.mjs` could see it.** snowDrift,
+birchstand, fallenlog and fungusStump each had a part placed by its own hash that ended up past the
+half-extent of the thing it was bolted to. Right box count, right colours, right height, perfect
+photograph, two or three separate objects. `connected` was not in the list of checks the agents were
+asked to run, which was my omission, not theirs. Four new traps went into RENOVATION.md out of this
+round: a hole is dug downwards and a model is not; a hash runs out of bits at 32; `connected.mjs`
+and the palette census read `city/models-*.js` **by filename**, so a model drawn in its placer is
+outside both; and a part belongs to the face it sits on, not to a fraction of `w`.
+
+**Three regressions the full suite caught after everything was merged**, none of which any single
+branch could have seen:
+- `models-volcanic.js` exported `VERGE` and so does `lavabank.js`. Two files in `city/` exporting one
+  name kills every module the moment something imports both (`tools/exports.mjs`).
+- 110 lava tubes stood in the carriageway of the expressway's ground approach. A placer that keeps
+  clear of the roads at the chunk EDGES says nothing about an overpass coming down through the
+  middle (`tools/skyway.mjs`).
+- A cattle trough took the spot `verge.js` wants for a telegraph pole, and verge.js skips a pole
+  whose footprint is taken: seventeen chunks lost one (`tools/verge.mjs`).
+
+**The lesson for the next swarm.** Give every agent the checks that guard the SHAPE of a model
+(`connected`, `sizes`, `roofcut`) as well as the ones that count it, and run the full suite once
+after all the branches land - not after each one. Three of the six failures in that run were
+interactions between branches, which is exactly the class of fault a per-branch check cannot reach.
