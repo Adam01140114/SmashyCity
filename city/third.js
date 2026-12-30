@@ -45,7 +45,7 @@ const cracks=()=>crackTex||(crackTex=(()=>{const el=document.createElement('canv
 import {ground} from './ground.js'
 import {fighter,pose,officer,k9,swimPose,unswim} from './crew.js'
 import {B as CHUNK,zone,biomeAt,ocean,OCEAN} from './world.js'
-import {swellAmp,swellAt} from './swell.js'
+import {swellAmp,swellAt,CHOP,CHOP_BASE,CHOP_GAIN,LAVA_SWELL,LAVA_PLATE,LAVA_LIFT,LAVA_TILT,LAVA_CLOCK,ICE_SWELL,ICE_RIDGE,ICE_RIDGE_BAND,LAVA_BASE,edgeField,glf,LAVA_ZONES,ICE_ZONES,waveGLSL} from './swell.js'
 import {reefNear,fishNear,REEF_DEPTH} from './sea.js'   // what is under the water when you dive
 import {blocked,fogFade,blockerReach} from './occlude.js'
 import {light} from './roads.js'
@@ -732,6 +732,8 @@ ${BEAM_SHADOW}
   const group=new T.Group
   group.add(this.groundOf(b))
   const wm=this.waterOf(b);if(wm)group.add(wm)
+  const lv=this.lavaOf(b);if(lv)group.add(lv)
+  const ic=this.iceOf(b);if(ic)group.add(ic)
   const lights=this.lampMesher??=new Mesher
   const m=this.m;m.noSails=true     // (a windmill's sails turn: their own mesh, below)
   habitat(m,b,this.seed,groundAt)
@@ -1159,33 +1161,214 @@ ${BEAM_SHADOW}
    // (blended over what's there without touching the canvas's own alpha: it's see-through to the 2D view under it,
    //  and an alpha under 1 would show that - a swimmer vanished into it)
    this.waterMat=new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{uT:{value:0}}]),
-    vertexShader:`uniform float uT;attribute float wet;attribute float amp;varying float vWet;varying float vH;varying float vAmp;varying vec2 vP;
+    vertexShader:`uniform float uT;attribute float wet;attribute float amp;varying float vWet;varying float vH;varying float vAmp;varying float vC;varying vec2 vP;
 #include <fog_pars_vertex>
 void main(){vec3 pos=position;vec2 p=vec2(position.x,-position.z);
  float h=.5*sin(.11*p.x+.07*p.y+1.3*uT)+.3*sin(-.05*p.x+.13*p.y+1.7*uT+1.)+.2*sin(.17*p.x-.09*p.y+2.3*uT);
- pos.y+=(.04+amp*(h+1.)*.5)*wet;vH=h;vP=p;vWet=wet;vAmp=amp;
+ float ch=${waveGLSL(CHOP,'p','uT')};
+ float ca=${glf(CHOP_BASE)}+${glf(CHOP_GAIN)}*amp;
+ pos.y+=(.04+ca+amp*(h+1.)*.5+ca*ch)*wet;vH=h;vC=ch;vP=p;vWet=wet;vAmp=amp;
  vec4 mvPosition=modelViewMatrix*vec4(pos,1.);gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
 }`,
-    fragmentShader:`uniform float uT;varying float vWet;varying float vH;varying float vAmp;varying vec2 vP;
+    fragmentShader:`uniform float uT;varying float vWet;varying float vH;varying float vAmp;varying float vC;varying vec2 vP;
 #include <common>
 #include <fog_pars_fragment>
 void main(){
  if(vWet<.03)discard;
- float oc=clamp((vAmp-.1)/.45,0.,1.);
+ // OPEN WATER, and why this threshold moved from .1 to .21. oc gates the whitecaps, and it used to
+ // gate them off waveAmp straight - which was fine while SWELL_FLOOR was .08, well under the .1 where
+ // foam starts. The floor is now .20 (swell.js, step 6), so an ungated oc would have put whitecaps on
+ // every canal and garden pond in the world. The band is narrower to compensate: Breakwater at .30
+ // keeps .35 of its foam against the .44 it had, the Sound and the ocean are saturated as before, and
+ // nothing sitting on the floor gets any.
+ float oc=clamp((vAmp-.21)/.26,0.,1.);
  float r=sin(vP.x*.9+uT*1.6+sin(vP.y*.45+uT*.7)*2.2)*sin(vP.y*.8-uT*1.3+sin(vP.x*.37)*2.);
  float r2=sin((vP.x+vP.y)*1.7-uT*2.4)*sin((vP.x-vP.y)*1.3+uT*1.9);
- float glint=smoothstep(.8,1.,r*.6+r2*.4+vH*.12);
- float crest=smoothstep(.35,1.,vH),trough=smoothstep(-.25,-1.,vH);
- float foam=oc*smoothstep(.8,.97,vH+r2*.1);
- vec3 col=mix(vec3(0.,.06,.16),vec3(1.),clamp(crest*.6+glint+foam,0.,1.));
- float a=(trough*.2*(.45+oc)+crest*.16*(.45+oc)+glint*.42+foam*.55+.03)*smoothstep(.03,.6,vWet);
+ // the chop rides into the shading as well as the geometry: a highlight that sits still on a moving
+ // surface is the thing that read as a painted plane with sparkles on it
+ float glint=smoothstep(.8,1.,r*.5+r2*.3+vH*.12+vC*.3);
+ float crest=smoothstep(.35,1.,vH+vC*.35),trough=smoothstep(-.25,-1.,vH);
+ float foam=oc*smoothstep(.8,.97,vH+r2*.1)+oc*.3*smoothstep(.74,1.,vC+r2*.14);
+ // THE CHOP HAS TO REACH THE SCREEN, and on a canal it did not. Everything else in this shader is
+ // gated on oc - the open-water term - or on vH, the long swell, both of which are near nothing on
+ // small water, so the whole sheet came out at an alpha of about .05 there and the ground paint
+ // underneath was all you saw. The geometry moved and the picture did not: photographed on the
+ // Grand canal, the before and after were the same flat blue. So the chop gets a term of its own
+ // that nothing gates, which is what makes a canal read as water rather than as a blue rectangle.
+ float ripple=smoothstep(-.3,1.,vC);
+ vec3 col=mix(vec3(0.,.06,.16),vec3(1.),clamp(crest*.6+glint+foam+ripple*.2,0.,1.));
+ float a=(trough*.2*(.45+oc)+crest*.16*(.45+oc)+glint*.42+foam*.55+ripple*.11+.03)*smoothstep(.03,.6,vWet);
  gl_FragColor=vec4(col,clamp(a,0.,.78));
 #include <encodings_fragment>
 #include <fog_fragment>
 }`})
   }
   return new T.Mesh(geo,this.waterMat)
+ }
+
+ // LAVA AS A SURFACE THAT MOVES. Robert: "lava and water and nature in general should feel alive, it
+ // should move and be 3d not just a lazy 2d plane." Of all the ground in this world lava is the one he
+ // named, and it was the one with nothing on it at all: four concentric arc() fills painted into a
+ // ground texture that is cached by zone key and never repainted. It could not move. It could not even
+ // be MADE to move by repainting, because 2.6 chunks share a cache key on average - every lava pool in
+ // the world would have pulsed in lockstep (ALIVE.md 1.8).
+ //
+ // So it gets what the water has: its own sheet, copied from waterOf above. 24x24 over the chunk, 1,152
+ // triangles, 2 m cells - four times finer than the terrain mesh, which is fixed at 4 m and cannot be
+ // asked to do this (TERRAIN.cells = 12). It lands in the emptiest country in the game: the volcano
+ // draws 436 boxes a frame against a 5,200 cap, 92% headroom, and lava is within sight of 2.2% of
+ // chunks, so this is the cheapest geometry anybody has added here.
+ //
+ // WHAT IT DRAWS, and why it is not just slower water. Molten basalt is of the order of a hundred
+ // thousand times as viscous as water; it does not carry waves. What a lava lake actually does is skin
+ // over - the surface chills black against the air while the melt underneath keeps moving - and that
+ // crust breaks into PLATES that rise, tilt and sink against each other with the glow coming up through
+ // the cracks between them. lavabank.js already wrote that down for the river's banks; this is the same
+ // thing for the flow itself.
+ //
+ // The plate, not the vertex, is the unit. A plate is LAVA_PLATE (6 m) across, exactly three cells of
+ // this sheet, and its height is CONSTANT across it and STEPS at its edge: a plate that curved would be
+ // a wave. Each one gets its phase from a hash of its cell, so no two neighbours are in step, and the
+ // clock is slow - LAVA_CLOCK .24 rad/s, a 26 second cycle - because that is what tells you at a glance
+ // that this is rock and not water. The plates tile world coordinates rather than the chunk, so the
+ // pattern does not break at a chunk edge.
+ //
+ // The crack is drawn in the FRAGMENT shader off the interpolated world position, not carried as a
+ // varying off the vertices. A plate-local coordinate jumps from +1/6 to -1/2 at the boundary, so
+ // interpolating it puts the plate's MIDDLE colour in the middle of the boundary span - the one place
+ // the crack has to be.
+ //
+ // AND IT GLOWS AT NOON, which is the other half of what was wrong. lavabank.js's glow quads go into
+ // the emissive layer with the lit windows (`this.neon`), and that layer is `visible=false` whenever
+ // `lamps<=.04` - so the one incandescent thing in the world was lit after dark and dead at midday.
+ // Those quads are left exactly as they are, because tools/lavabank.mjs asserts their wiring and
+ // because a night bloom over molten rock is right; the daylight glow is this sheet's own, which has
+ // its own material and is on at every hour. The cracks reach (1., .86, .5) - 255, 240, 188 once
+ // encoded, the brightest this blend can put on screen.
+ lavaOf(b){
+  const w=this.world;if(!w||!LAVA_ZONES.includes(b.zone))return null
+  const n=24,c=CHUNK/n,pos=[],hot=[],idx=[];let any=false
+  for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
+   const x=b.x+k*c,y=b.y+a*c,on=w.surface(x,y)==='lava'
+   if(on)any=true
+   pos.push(x,this.gnd(x,y),-y);hot.push(on?1:0)
+  }
+  if(!any)return null
+  for(let a=0;a<n;a++)for(let k=0;k<n;k++){const i=a*(n+1)+k;idx.push(i,i+1,i+n+2,i,i+n+2,i+n+1)}
+  const geo=new T.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('hot',new T.Float32BufferAttribute(hot,1))
+  this.lavaMat??=new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{uT:{value:0}}]),
+   vertexShader:`uniform float uT;attribute float hot;varying float vHot;varying float vR;varying vec2 vP;varying vec2 vW;
+#include <fog_pars_vertex>
+float plateHash(vec2 c){vec3 q=fract(vec3(c.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void main(){vec3 pos=position;vec2 p=vec2(position.x,-position.z);
+ float h=${waveGLSL(LAVA_SWELL,'p','uT')};
+ // THE PLATES ARE LAID OUT IN WARPED SPACE, not on the grid. Photographed on the first build, a
+ // lattice of 6 m squares in world coordinates read as a TILED FLOOR - the cracks ran dead straight
+ // across the whole flow in two directions and the one thing it did not look like was broken rock.
+ // Bending the coordinate before the lattice is taken costs two sines and turns the squares into
+ // irregular polygons of varying size, which is what a chilled crust actually breaks into. The
+ // fragment shader draws the cracks off vW, the SAME warped coordinate, so the glow still lands on
+ // the step rather than beside it.
+ vec2 wp=p+vec2(sin(p.y*.21+1.7)+sin(p.x*.13)*.6,cos(p.x*.19)+sin(p.y*.11+2.3)*.6)*1.5;
+ vec2 cell=floor(wp/${glf(LAVA_PLATE)});
+ float ph=plateHash(cell)*6.28318;
+ float rise=sin(${glf(LAVA_CLOCK)}*uT+ph);
+ vec2 q=wp/${glf(LAVA_PLATE)}-cell-.5;
+ float tip=(q.x*cos(ph)+q.y*sin(ph))*${glf(LAVA_TILT)}*rise;
+ pos.y+=(${glf(LAVA_BASE)}+h+${glf(LAVA_LIFT)}*rise*.5+tip)*hot;
+ vHot=hot;vR=rise;vP=p;vW=wp;
+ vec4 mvPosition=modelViewMatrix*vec4(pos,1.);gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+   fragmentShader:`uniform float uT;varying float vHot;varying float vR;varying vec2 vP;varying vec2 vW;
+#include <common>
+#include <fog_pars_fragment>
+void main(){
+ if(vHot<.45)discard;
+ vec2 g=abs(fract(vW/${glf(LAVA_PLATE)})-.5);
+ float crack=smoothstep(.37,.5,max(g.x,g.y));
+ // a finer set across each plate, on a lattice turned 31 degrees: two lattices at the same angle
+ // make a grid of squares, which is the thing the warp above exists to get rid of
+ vec2 f=abs(fract((mat2(.857,.515,-.515,.857)*vW)/2.6+.37)-.5);
+ crack=max(crack,smoothstep(.44,.5,max(f.x,f.y))*.5);
+ // and the melt moving along them, so the glow travels instead of sitting still
+ float flow=.5+.5*sin(vP.y*.55-uT*1.05+sin(vP.x*.33+uT*.55)*1.8);
+ float heat=clamp(crack*(.42+.58*flow)+(.5+.5*vR)*.15,0.,1.);
+ vec3 rock=mix(vec3(.085,.034,.028),vec3(.145,.058,.043),.5+.5*sin(vP.x*.8+vP.y*.6));
+ vec3 glow=mix(vec3(.95,.2,.02),vec3(1.,.86,.5),smoothstep(.42,1.,heat));
+ vec3 col=mix(rock,glow,smoothstep(.07,.58,heat));
+ gl_FragColor=vec4(col,clamp(.74+heat*.26,0.,1.)*smoothstep(.45,.72,vHot));
+#include <encodings_fragment>
+#include <fog_fragment>
+}`})
+  return new T.Mesh(geo,this.lavaMat)
+ }
+ // ICE SHOULD NOT BE A STICKER. Measured over the whole block it is 98% ONE COLOUR - a rounded
+ // rectangle, six streaks and nine cracks - and because surface() calls it 'ice' rather than 'water' it
+ // was the one wet surface in the game that got no sheet at all. 58 chunks in the measured world, so
+ // this costs nothing worth writing down.
+ //
+ // It is a LID and you DRIVE on it, so the heave is a few centimetres over a wave the better part of a
+ // hundred metres long - ICE_SWELL - and you feel it as the horizon of the lake breathing rather than as
+ // anything under the wheels. The interest is not in the middle of the sheet. It is at the SHORE, where
+ // the lid is pushed against the land and buckles into pressure ridges, and in the thin margin just
+ // inside it where you can see the bed through it.
+ //
+ // Which means every vertex needs to know how far it is from the edge of the ice, and that cannot come
+ // from the 0/1 attribute: that gives one cell of ramp, two metres, and a ridge needs a band. So the
+ // sheet samples a grid two cells WIDER than itself on each side and runs a two-pass chamfer over it.
+ // The margin is the whole point - computing the distance on the sheet's own grid alone treats every
+ // chunk boundary as dry land, and lays a welt of pressure ridges along a 48 m lattice across an
+ // otherwise unbroken lake.
+ iceOf(b){
+  const w=this.world;if(!w||!ICE_ZONES.includes(b.zone))return null
+  const n=24,c=CHUNK/n,M=2,W=n+1+M*2,pos=[],ice=[],dis=[],idx=[]
+  const on=new Uint8Array(W*W);let any=false
+  for(let a=-M;a<=n+M;a++)for(let k=-M;k<=n+M;k++){
+   const o=w.surface(b.x+k*c,b.y+a*c)==='ice'?1:0
+   on[(a+M)*W+(k+M)]=o
+   if(o&&a>=0&&a<=n&&k>=0&&k<=n)any=true
+  }
+  if(!any)return null
+  const d=edgeField(on,W)
+  for(let a=0;a<=n;a++)for(let k=0;k<=n;k++){
+   const x=b.x+k*c,y=b.y+a*c,i=(a+M)*W+(k+M)
+   pos.push(x,this.gnd(x,y),-y);ice.push(on[i]);dis.push(d[i])
+  }
+  for(let a=0;a<n;a++)for(let k=0;k<n;k++){const i=a*(n+1)+k;idx.push(i,i+1,i+n+2,i,i+n+2,i+n+1)}
+  const geo=new T.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('ice',new T.Float32BufferAttribute(ice,1));geo.setAttribute('edge',new T.Float32BufferAttribute(dis,1))
+  this.iceMat??=new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{uT:{value:0}}]),
+   vertexShader:`uniform float uT;attribute float ice;attribute float edge;varying float vIce;varying float vD;varying float vRidge;varying vec2 vP;
+#include <fog_pars_vertex>
+void main(){vec3 pos=position;vec2 p=vec2(position.x,-position.z);
+ float h=${waveGLSL(ICE_SWELL,'p','uT')};
+ // the ridge runs in a band a little way in from the shore, broken along its length so it is a line of
+ // buckled slabs and not a kerb
+ float band=smoothstep(${glf(ICE_RIDGE_BAND[0])},${glf(ICE_RIDGE_BAND[0])}+.5,edge)*(1.-smoothstep(${glf(ICE_RIDGE_BAND[1])}-.7,${glf(ICE_RIDGE_BAND[1])},edge));
+ float j=.3+.7*(.5+.5*sin(p.x*1.7+p.y*1.1+2.)*sin(p.x*.9-p.y*1.9));
+ float ridge=band*j;
+ pos.y+=(.05+h+${glf(ICE_RIDGE)}*ridge)*ice;
+ vIce=ice;vD=edge;vRidge=ridge;vP=p;
+ vec4 mvPosition=modelViewMatrix*vec4(pos,1.);gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+   fragmentShader:`uniform float uT;varying float vIce;varying float vD;varying float vRidge;varying vec2 vP;
+#include <common>
+#include <fog_pars_fragment>
+void main(){
+ if(vIce<.08)discard;
+ // just inside the shore the lid is thin: less of it, and what there is goes green over the bed
+ float thin=1.-smoothstep(.4,1.8,vD);
+ float crack=smoothstep(.84,1.,sin(vP.x*.21+sin(vP.y*.11)*3.)*sin(vP.y*.17-sin(vP.x*.09)*2.6));
+ float sheen=smoothstep(.7,1.,sin(vP.x*.6+uT*.09)*sin(vP.y*.47-uT*.07));
+ vec3 col=mix(mix(vec3(.55,.74,.82),vec3(.21,.44,.46),thin),vec3(1.),clamp(vRidge*.85+crack*.5+sheen*.55,0.,1.));
+ float a=(.1+vRidge*.52+crack*.2+sheen*.15)*(1.-thin*.55)*smoothstep(.08,.5,vIce);
+ gl_FragColor=vec4(col,clamp(a,0.,.8));
+#include <encodings_fragment>
+#include <fog_fragment>
+}`})
+  return new T.Mesh(geo,this.iceMat)
  }
  // the land past the chunks built round you, as a plain relief: each spot its kind of place's colour (water blue, the
  // desert sand, the snow white, the city grey...), at the terrain's height but a metre and a half under it - so the real
@@ -1289,7 +1472,7 @@ void main(){
    this.cut.uLight.value=Math.max(this.st?.night||0,this.cut.uWet.value*.45)
    if(this.cut.uLight.value>.02)this.beamBoxes(g,Math.sin(a),Math.cos(a))
   }
-  this.world=g.world;if(this.waterMat)this.waterMat.uniforms.uT.value=t
+  this.world=g.world;for(const mt of [this.waterMat,this.lavaMat,this.iceMat])if(mt)mt.uniforms.uT.value=t
   for(const e of this.chunks.values()){for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail;for(const s of e.beams||[])s.rotation.y=t*.75}
   this.streets??=new Streets(this.scene)
   this.streets.draw(g,f,this.st)
