@@ -177,6 +177,21 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 .cross{position:absolute;width:26px;height:26px;transform:translate(-50%,-50%);pointer-events:none}
 .cross:before,.cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1.5px #182339a0}
 .cross:before{left:12px;top:2px;width:2px;height:22px}.cross:after{top:12px;left:2px;height:2px;width:22px}
+/* FLYING: the gunsight for a plane's or a helicopter's wing guns (city/air.js guns()). A ring with a
+   gap in the middle rather than a solid plus, so the thing you are shooting at is not under the
+   thing you are aiming with; it opens and goes hot while the trigger is down. */
+.cross.air{width:54px;height:54px}
+.cross.air:before{left:26px;top:0;width:2px;height:15px;box-shadow:0 0 0 1.5px #0e1a2ca0}
+.cross.air:after{top:26px;left:0;height:2px;width:15px;box-shadow:0 0 0 1.5px #0e1a2ca0}
+.cross.air i{position:absolute;inset:14px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1.5px #0e1a2ca0,inset 0 0 0 1.5px #0e1a2ca0}
+.cross.air b{position:absolute;left:25px;top:25px;width:4px;height:4px;background:#fff;border-radius:50%;box-shadow:0 0 0 1.5px #0e1a2ca0}
+.cross.air s{position:absolute;top:24px;width:2px;height:6px;background:#fff;box-shadow:0 0 0 1.5px #0e1a2ca0}
+.cross.air s:first-of-type{left:-6px}.cross.air s:last-of-type{right:-6px}
+.cross.air.firing{width:62px;height:62px}
+.cross.air.firing:before{left:30px;height:17px}.cross.air.firing:after{top:30px;width:17px}
+.cross.air.firing i,.cross.air.firing b,.cross.air.firing s,
+.cross.air.firing:before,.cross.air.firing:after{background:#ffe07a;border-color:#ffe07a}
+.cross.air.firing b{left:29px;top:29px}.cross.air.firing s{top:28px}
 
 /* the map (city/nav.js): the whole city, your pins and the way there */
 #mapDlg{width:min(1100px,96vw);height:min(760px,92vh);padding:0;overflow:hidden;display:none}
@@ -497,8 +512,9 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
 #modelsLink:hover span,.rowLink:hover span{opacity:1;color:#ffb62d}
 /* THE WAY INTO THE GARAGE THAT IS NOT A KEYBOARD SHORTCUT. The car shop has always been one G press
    away from the pause menu and nothing on the screen said so, which is no way in at all. */
-.rowLink{display:block;width:100%;text-align:left;background:none;border:0;padding:0;font:inherit}
-.rowLink label{cursor:pointer}
+.rowLink{width:100%;gap:1rem;background:none;border:0;padding:0;font:inherit;text-align:left}
+.rowLink label{cursor:pointer;flex:0 0 auto}
+.rowLink span{text-align:right}
 
 /* THE WANTED-LEVELS GUIDE (city/wanted.js). Robert: "if i click on the stars, then a menu pops up
    explaining the difference between each star level, with icons for each." */

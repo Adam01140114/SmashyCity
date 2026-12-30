@@ -38,6 +38,7 @@ import {Getaway} from './game.js'
 import {stuntRate,stuntMix} from './stuntcam.js'
 import {rockWarning} from './runoff.js'
 import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
+import {flyingGun} from './air.js'          // armed and airborne: when the crosshair is real
 import {pace,levels,budget,STARS} from './traffic.js'
 import {starText} from './wanted.js'
 import {Turntable,CHARS} from './crew.js'
@@ -2024,7 +2025,7 @@ function frame(now){
  // Clear additive lights once even when every viewport is on foot.
  if(r3||solid.length){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
- for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,cockpit:POVS[prefs.view].cockpit,metric:prefs.metric,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
+ for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,cockpit:POVS[prefs.view].cockpit,metric:prefs.metric,firing:!!v.q.cmd?.fire,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=third.over.hidden=!solid.length&&!r3
  if(solid.length){
@@ -2042,8 +2043,21 @@ function frame(now){
    const half=el.offsetWidth/2/(el.parentElement.clientWidth||1)*100,x0=v.x0/city.w*100,x1=(v.x0+v.w)/city.w*100,y0=v.y0/city.h*100
    el.style.left=clamp(at[0]/city.w*100,x0+half+.8,x1-half-.8)+'%';el.style.top=Math.max(y0+14,at[1]/city.h*100)+'%'}
  }
+ // THE CROSSHAIR - on foot, and now in the air. Robert: "Planes and helicopters should have guns on
+ // the wings that can be fired, aimed with a crosshair." The guns in city/air.js have always fired
+ // straight down the nose; what was missing was any picture of where that is, so you were shooting
+ // at a point you had to guess. It is the same element on foot and flying, in the middle of the
+ // player's own view, because in both cases that IS where the shot goes.
+ //
+ // Not while the cockpit view is up: the flight deck draws its own sight, in the glass, with the
+ // wing marks beside it (city/cockpit.js flightdeck).
+ const inCockpit=r3&&POVS[prefs.view%POVS.length]?.cockpit
+ const armed=inCockpit?[]:vs.filter(v=>!v.q.out&&v.q.car&&flyingGun(v.q.car))
  for(let i=0;i<SLOTS;i++){
-  const v=solid.find(v=>v.i===i),el=$('cross'+i);el.hidden=!v||(looks[v?.q.idx]?.blend??1)<.9
+  const v=solid.find(v=>v.i===i)||armed.find(v=>v.i===i),el=$('cross'+i)
+  el.hidden=!v||(solid.includes(v)&&(looks[v?.q.idx]?.blend??1)<.9)
+  el.classList.toggle('air',!!v&&!solid.includes(v))
+  el.classList.toggle('firing',!!v&&!solid.includes(v)&&!!v.q.cmd?.fire)
   if(v){el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h/2)/city.h*100+'%'}
  }
  if(vs.length>1){const c=city.c;c.resetTransform();c.fillStyle='#101522';if(vs[1].x0)c.fillRect(vs[1].x0-2,0,4,city.h);else c.fillRect(0,vs[1].y0-2,city.w,4)}

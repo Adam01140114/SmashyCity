@@ -11,6 +11,9 @@ import {ignite,FUSE,FLAMES,CATCH} from './destruction.js'
 const TAU=Math.PI*2
 export const AIR={speed:64,range:72,burst:.65,pause:1.6,rate:.13,dmg:5,gun:115,gunRate:.085,gunDmg:7,first:6}
 export const aircraft=a=>a.p.cls==='plane'||a.p.cls==='heli'
+// Armed and off the ground: the one condition under which the crosshair means anything, and it is
+// exactly the condition guns() fires under, so the sight cannot promise a shot the guns refuse.
+export const flyingGun=a=>aircraft(a)&&a.hp>0&&a.z>=1
 // (one of you up in the air, still flying)
 const flying=q=>!q.out&&q.car&&aircraft(q.car)&&q.car.z>2.5&&q.car.hp>0
 export function air(g,h){
@@ -126,17 +129,39 @@ export function guns(g,q,a,h){
  if(a.p.cls==='heli'){a.gunT=MISSILE_RATE;missile(g,a);return}
  a.gunT=AIR.gunRate;a.gunSide=-(a.gunSide||1)
  const s=Math.sin(a.a),c=Math.cos(a.a),side=a.gunSide*a.p.w*.45,x0=a.x+s*2+c*side,y0=a.y+c*2-s*side
- let best=null,bd=AIR.gun
+ // WHAT THE CROSSHAIR IS ON, which since the sight went in (city/main.js, .cross.air) is a promise
+ // the guns have to keep. They used to find ONLY another aircraft - so with a reticle on the screen
+ // you could put it squarely on a car in the street, fire, and have the burst sail through it.
+ // Everything with a hull is a target now: traffic, parked cars, police on the road, the tank, and
+ // the helicopters this was written for, which still come first when two are both in the cone.
+ //
+ // The cone is the same one, and it is deliberately narrow and nose-on: AIR.gun long, widening a
+ // little with range the way a burst does. It is NOT a lock - nothing turns the bullets - it is the
+ // search for what the barrel is already pointing at.
+ let best=null,bd=AIR.gun,bestAir=false
  for(const o of g.cars){
-  if(o.who!=='air'&&o.who!=='ufo'||o.hp<=0)continue
+  if(o===a||o.hp<=0||o.remove)continue
+  const air=o.who==='air'||o.who==='ufo'
   const dx=o.x-x0,dy=o.y-y0,along=dx*s+dy*c
-  if(along<2||along>bd||Math.abs(dx*c-dy*s)>3.5+along*.07||Math.abs(o.z-a.z)>6+along*.1)continue
-  best=o;bd=along
+  if(along<2||along>AIR.gun)continue
+  if(Math.abs(dx*c-dy*s)>3.5+along*.07||Math.abs((o.z||0)-a.z)>6+along*.1)continue
+  // an aircraft in the cone beats a car in the cone, however much closer the car is: the thing
+  // shooting back at you is the thing you meant to point at
+  if(bestAir&&!air)continue
+  if(air&&!bestAir){best=o;bd=along;bestAir=true;continue}
+  if(along<bd){best=o;bd=along;bestAir=air}
  }
- const x1=best?best.x:x0+s*AIR.gun*.8,y1=best?best.y:y0+c*AIR.gun*.8,z1=best?best.z+.6:a.z-2
+ // with nothing in the cone the tracer runs out to where the sight is looking - down the nose, on
+ // the line the shot really takes - so a miss shows you how far off you were
+ const x1=best?best.x:x0+s*AIR.gun*.8,y1=best?best.y:y0+c*AIR.gun*.8
+ const z1=best?(best.z||0)+.6:Math.max(0,a.z-AIR.gun*.8*.028)
  g.fx.push({x:x0,y:y0,z:a.z,x1,y1,z1,tracer:true,air:true,age:0,dur:.08,col:'#fff2a8'})
  g.emit('shot',{who:a})
- if(best&&Math.random()<.82){best.hp=Math.max(0,best.hp-AIR.gunDmg);best.hit=.15;g.spray(best.x,best.y,'#ffcb3c',3,.12,false,best.z);if(best.hp<=0&&best.who==='air')downed(g,best)}
+ if(best&&Math.random()<.82){
+  best.hp=Math.max(0,best.hp-AIR.gunDmg);best.hit=.15
+  g.spray(best.x,best.y,'#ffcb3c',3,.12,false,best.z||0)
+  if(best.hp<=0&&best.who==='air')downed(g,best)
+ }
 }
 // a police helicopter shot down: points, and the next one takes a while
 function downed(g,a){

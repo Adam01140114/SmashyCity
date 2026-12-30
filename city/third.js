@@ -1780,7 +1780,12 @@ void main(){
   const CINE=stuntFrame(S.cine,S.cineK||0,S.cineSide||1,(a.z||0)-(a.floor||0))
   up+=CINE.up
   const base=this.gnd(a.x,a.y)+(a.z||0)
-  if(view.cockpit&&cls==='car'&&!a.flip){
+  // AIRCRAFT GET THE COCKPIT TOO. This read cls==='car', so a helicopter and a plane - the two
+  // vehicles with the best view in the game - fell back to the outside cameras. cockpit.js now
+  // picks its own interior from a.p.cls and draws a flight deck for those two (Robert: "Helicopters
+  // and planes need a cockpit view, the same as cars have"). Still not the boat, the bike or the
+  // UFO: none of them has a windscreen to sit behind.
+  if(view.cockpit&&(cls==='car'||cls==='heli'||cls==='plane')&&!a.flip){
    this.horizon??=new Horizon(this.scene)
    // THE CAMERA HAS TO EXIST BEFORE cockpit() ASKS FOR IT. cockpit.js reads r.cams[i] directly, and
    // this return is ahead of the only camFor() in the method - so with the cockpit view set from

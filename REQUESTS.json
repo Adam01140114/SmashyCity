@@ -439,15 +439,15 @@
   },
   {
    "id": 43,
-   "status": "open",
+   "status": "done",
    "request": "Helicopters and planes need a cockpit view, the same as cars have.",
-   "notes": "POVS already has a cockpit entry for cars (city/scene.js); aircraft fall back to the outside views."
+   "notes": "Helicopters and planes get the cockpit view. city/third.js gated it on cls==='car', so an aircraft fell back to the outside cameras with no message. cockpit.js now picks its interior from a.p.cls and draws a flight deck: a low coaming with the panel under it so you can see out, airspeed / altitude / climb dials read straight off heli() and plane(), a compass strip, and a collective or throttle lever that moves. tools/flightdeck.mjs flies both and fails on the old gate."
   },
   {
    "id": 44,
-   "status": "open",
+   "status": "done",
    "request": "Planes and helicopters should have guns on the wings that can be fired, aimed with a crosshair.",
-   "notes": "Wing-mounted, player-fired, with an on-screen crosshair to aim."
+   "notes": "The wing guns get a crosshair. The guns in city/air.js always fired straight down the nose and nothing showed where that was; now there is a gunsight - in the HUD from the outside views, drawn into the glass with wing marks in the cockpit - and it opens and goes hot while the trigger is down. The guns also hit what it is on: they used to find only another aircraft, so you could hold the reticle dead on a car and watch the burst pass through it. Everything with a hull is a target now, with an aircraft in the cone still taking priority."
   },
   {
    "id": 45,
