@@ -3,6 +3,10 @@ import {leafBurst,leafAt,LEAF_AGAIN,LEAF_LIFE} from './destruction.js'
 import {mix,tutorial,skyX} from './region.js'
 import {VOLCS,DESERTS,CANDIES,SNOWS,MEDS} from './world.js'
 import {skyHeight} from './skyway.js'
+// THE REAL TERRAIN, for the knock-down below. No cycle: city/terrain.js imports city/world.js and
+// twenty landform modules and not one of them reaches this file, and this file already imports
+// world.js, so terrain.js is upstream of it either way.
+import {ground as terrainGround} from './terrain.js'
 import {fauna} from './fauna.js'
 
 // Both drivers and the 3D view use the simulation clock, even after a chunk streams back in.
@@ -138,7 +142,30 @@ export function knocked(s,g,key,x,y,ground){
   const si=Math.sin(k.tilt),co=Math.cos(k.tilt)
   const h=bz-ground                                   // how far up the animal this box sits
   const along=h*si
-  s.box(bx+k.dx+k.ux*along, by+k.dy+k.uy*along, ground+h*co+k.z,
+  const nx=bx+k.dx+k.ux*along, ny=by+k.dy+k.uy*along
+  // A BODY LANDS ON THE GROUND IT SLID TO, NOT ON THE GROUND IT WAS STANDING ON.
+  //
+  // reactions.js throws a struck animal up to about five metres down the road, and this used to lay
+  // it flat at `ground` - the height under where it was HIT. On level ground that is the same place
+  // and nobody ever noticed. On a hillside it is not: the body goes down perfectly, slides five
+  // metres downhill, and comes to rest hanging most of a metre in the air over a slope it has left
+  // behind. That is the same class of fault AUDIT.md records for the snow country, where shadows hung
+  // 4.98 m off a 25 degree hillside with every check in the repository green.
+  //
+  // FOUND BY MEASURING, AND IT IS NOT ABOUT ONE ANIMAL. tools/faunanan.mjs takes the FIRST instance
+  // of each claim its sweep meets, so whether an animal is sampled on the flat or on a slope is luck
+  // - and the same instrument pointed at the steepest instance of each claim instead reports the
+  // BOAR, which has been in the game for some time, lying 5.03 m "tall" after being run over against
+  // 1.46 m standing, and a porcupine 0.88 m against 0.59 m. Neither animal is doing anything wrong;
+  // both go flat and both slide, and the height they are measured at is the hill they used to be on.
+  //
+  // So the resting height is the terrain under where the box ACTUALLY ENDS UP, eased in on sin(tilt)
+  // so the body sinks onto the new ground as it goes over rather than stepping onto it: at the frame
+  // of the hit the animal is still standing where it stood, and by the time it is flat it is lying on
+  // whatever it is lying on. `g.seed` is there in the game and in every check harness; the fall-back
+  // keeps a stub world working.
+  const land=g.seed===undefined?ground:terrainGround(g.seed,nx,ny)
+  s.box(nx, ny, ground+(land-ground)*si+h*co+k.z,
         w, l, d*(1-.35*si), col)
  }
 }
