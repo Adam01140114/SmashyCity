@@ -1,12 +1,11 @@
 // Rock and landform - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// boulder crag basalt mesa butte volcano lavacrust glassflow island hillPot spike basin
+// boulder crag basalt mesa butte volcano lavacrust glassflow spike
 //
-// Of those, four are drawn elsewhere and were deliberately LEFT there, because another agent owns
-// those files: hillPot by city/hills.js, basin by city/civic.js (furnishing), lavacrust by
-// city/lavabank.js and glassflow by city/obsidian.js. The eight renovated here are the ones that
-// were in the else-if ladder at the end of city/models.js.
+// Of those, two are drawn elsewhere and were deliberately LEFT there, because another agent owns
+// those files: lavacrust by city/lavabank.js and glassflow by city/obsidian.js. island, hillPot
+// and basin have since moved on again, to city/models-shore.js.
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -343,60 +342,9 @@ export function rockModel(m,o){
   return true
  }
 
- if(t==='island'){
-  // A ROUNDABOUT ISLAND, BUILT OUT OF BLOCKS. It used to be a sixteen-sided polygon, which is the one
-  // thing RENOVATION.md says never to do - so the circle is now three blocks (octa) and the rim is
-  // sixteen separate KERBSTONES, each as long as the arc it covers, which is both more cubey and the
-  // only version that reads as kerb when you are stopped a metre from it.
-  // Parts: the paved pad, sixteen kerbstones (one dropped, where people cross), the lawn, the raised
-  // mound, eight beds of soil with flowers in them, and whichever centrepiece this junction got -
-  // a tree, a fountain (its jets are animated in city/neighborhood.js) or a statue.
-  const n=hashOf(o),R=5.72
-  const kerb='#c7bdab',kerbTop='#e3d9c6',lawn='#6fb84f',mound='#8ccb5e',soil='#8a6b4a'
-  const flA='#f45546',flB='#ffd23f'
-  const drop=(n>>>5)&15
-  const core=()=>{
-   octa(B,0,0,0,5.5,.3,kerb)                                             // the paved pad inside the kerb
-   octa(B,0,0,.3,5.12,.15,lawn)                                          // the lawn
-   octa(B,0,0,.44,3.62,.2,mound)                                         // the mound in the middle of it
-   if(s===0){
-    // the tree: a trunk with a kink in it, a bough, and three tiers of canopy
-    B(0,0,.62,.52,.52,1.5,'#8b5a36');B(vary(n,9,.16),vary(n,12,.16),2.12,.44,.44,.8,'#8b5a36')
-    B(.5,0,2.3,.9,.2,.18,'#8b5a36')
-    B(0,0,2.8,3.3,3.3,1.2,'#4e9a3e');B(vary(n,15,.3),vary(n,18,.3),3.9,2.5,2.5,.9,lawn)
-    B(vary(n,21,.25),vary(n,24,.25),4.7,1.5,1.5,.6,mound)
-   }else if(s===1){
-    // the fountain: a plinth, the water in it, the column, the upper bowl and the spout over it
-    octa(B,0,0,.64,1.95,.46,kerb);octa(B,0,0,1.02,1.62,.1,'#5fc9e0')
-    B(0,0,1.04,.72,.72,1.2,kerbTop);B(0,0,2.24,1.42,1.42,.2,kerb)
-    B(0,0,2.44,1.04,1.04,.08,'#5fc9e0');B(0,0,2.52,.36,.36,.28,kerbTop)
-    B(0,0,2.8,.2,.2,.3,'#c9f4ff')
-   }else{
-    // the statue: a plinth, a figure on it with one arm raised, and the plaque on the front
-    B(0,0,.64,2,2,.5,kerb);B(0,0,1.14,1.5,1.5,.22,kerbTop)
-    B(0,0,1.36,.66,.5,1.1,'#c9a24a');B(0,0,2.46,.46,.42,.42,'#c9a24a')
-    B(.42,0,1.9,.6,.22,.22,'#8c6a2a');B(-.38,0,2.1,.22,.22,.7,'#8c6a2a')
-    B(0,-1.02,.84,.9,.08,.4,'#8c6a2a')
-   }
-  }
-  const parts=[]
-  for(let k=0;k<16;k++){
-   const a=k/16*6.2832,cx=Math.cos(a)*R,cy=Math.sin(a)*R
-   const arc=2.28,sw=.52+arc*Math.abs(Math.sin(a)),sl=.52+arc*Math.abs(Math.cos(a))
-   const col=k===drop?kerbTop:kerb
-   const z=k===drop?0:.02+((n>>>(k%12))&1)*.045                          // no two stones set quite level
-   parts.push([cx,cy,()=>B(cx,cy,z,sw,sl,k===drop?.26:.36,col)])
-  }
-  for(let k=0;k<8;k++){
-   const a=k/8*6.2832+.39,bx=Math.cos(a)*4.3,by=Math.sin(a)*4.3
-   parts.push([bx,by,()=>{
-    B(bx,by,.45,1.15,1.15,.16,soil)
-    B(bx+vary(n,k*2+3,.18),by+vary(n,k*2+7,.18),.61,.74,.74,.3+((n>>>k)&3)*.06,k&1?flA:flB)
-   }])
-  }
-  around(m,core,...parts)
-  return true
- }
-
+ // ('island' is in city/models-shore.js now - the roundabout island, rebuilt as six octagonal
+ //  courses stepping up to a crown, twenty kerbstones with a dropped one and tactile slabs behind
+ //  it, eight edged flower beds, and a tree / fountain / statue centrepiece with named parts. It
+ //  was CUT, not copied: two files claiming one name means one of them never draws again.)
  return false
 }

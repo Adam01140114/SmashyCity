@@ -117,9 +117,11 @@ export function furnishing(m,o){
   B(0,0,0,3.5,.84,.47,'#a05b3b')
   B(0,0,.47,3.34,.78,.36,'#42844d')
   for(let k=-3;k<=3;k++)B(k*.45,0,.83,.26,.28,.11,k%2?'#ffaf3a':'#fff5d8')
- }else if(o.type==='basin'){
-  B(0,0,0,3.2,3.2,.58,'#e1cfad');B(0,0,.58,2.91,2.91,.07,'#31bfd7')
-  B(0,0,.66,.52,.52,.93,'#ebdebd');B(0,0,1.57,1.5,1.5,.18,'#eae2ce')
+ // ('basin' is in city/models-shore.js now: a sunk foundation, the bowl wall, twelve coping stones,
+ //  deep water with a lighter shallow shelf, lily pads, pebbles, moss at the waterline, a pedestal
+ //  with a collar, an upper bowl with its own water, the jet, and two steps up to the rim. It was
+ //  CUT, not copied - the category chain is asked before furnishing(), so a copy here would never
+ //  have drawn again and renovating it would have lost the work silently.)
  }else if(o.type==='playset'){
   for(const k of [-1,1])for(const j of [-1,1])B(k*1.8,j,0,.17,.17,2.9,'#228da8')
   B(0,0,2.8,4.1,2.4,.2,'#ed6634')

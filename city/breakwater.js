@@ -422,6 +422,21 @@ function build(P,G){
  for(const [ox,oy] of [[-22,10],[20,12],[-4,18]]){const x=P.cove+ox,y=P.pierY+oy;if(P.sea(x,y)>2)put('vehicle',x,y,1,1,0,{model:ox<0?'boat':'jetski',dir:P.side*PI/2})}
  // -- the west shore: umbrellas and palms on the beach; boulders along the breakwater; the lighthouse at its end
  for(let y=-560;y>P.YJ+30;y-=13){const x=P.xW(y)-4-r()*3;if(clearOf(x,y,1.5)&&P.sea(x,y)<-1){if(r()<.5)put('umbrella',x,y,.32,.32,2.85,{style:floor(r()*4),block:true,mat:'wood'});else put('palm',x,y,.6,.6,6,{style:floor(r()*3),block:true,mat:'wood'})}}
+ // -- the strand: tide pools in the rock shelf just above the water line, and driftwood piles washed
+ //    up beside them. Both go on the BEACH and never in the channel - sea() is negative on land and
+ //    says how far inland, so this wants a band 1.6 m to 5 m up the beach, which keeps every box of
+ //    them clear of the waterline city/hydrology.js owns AND inside the strip of sand that is left:
+ //    measured along this shore, the coast road's right of way reaches to about 6 m inland, so a
+ //    band that went further in placed nothing at all for three seeds running.
+ //    WHICH of the two goes down alternates on the index rather than on a coin toss, because with
+ //    only three or four sites on a shore a coin toss leaves one of them absent from a whole world,
+ //    and a model the world never places fails tools/catalogue.mjs - correctly.
+ for(let y=-554,k=0;y>P.YJ+34;y-=13.5,k++){
+  const x=P.xW(y)-(1.6+r()*3.4)
+  if(!clearOf(x,y,2.4)||P.sea(x,y)>-1.4)continue
+  if(k&1)put('tidePool',x,y,2.6,2.2,.46,{mat:'stone',style:floor(r()*4)})
+  else put('driftwood',x,y,2.9,1.6,1.05,{block:true,mat:'wood',style:floor(r()*4)})
+ }
  const [J0,J1]=[P.J0,P.J1],JL=hypot(J1[0]-J0[0],J1[1]-J0[1]),jn=[-(J1[1]-J0[1])/JL,(J1[0]-J0[0])/JL]
  for(let t=24;t<JL-9;t+=6.5)for(const s of [-1,1]){const x=J0[0]+(J1[0]-J0[0])*t/JL+jn[0]*s*6.4,y=J0[1]+(J1[1]-J0[1])*t/JL+jn[1]*s*6.4;put('boulder',x,y,2.2,2,1.5+r()*.5,{block:true,mat:'stone',style:floor(r()*11)})}
  put('beacon',P.lighthouse.x,P.lighthouse.y,5,5,17,{block:true,mat:'stone',beam:true})
