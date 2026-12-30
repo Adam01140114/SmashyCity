@@ -18,10 +18,11 @@ import {restore,damageLabel} from './destruction.js'
 import {expedition} from './freight.js'
 import {lifeHint,browse,useStop} from './living.js'
 import {VERSION,RELEASED} from './version.js'
+import {startSpot} from './start.js'
 import {atmosphere,skyState,mountainMist} from './sky.js'
 import {chooseCity,visits} from './metro.js'
 import {secrets} from './discovery.js'
-import {hideouts,cityDirectory,biomeAt as climateAt} from './world.js'
+import {hideouts,cityDirectory,biomeAt as climateAt,B,World} from './world.js'
 import {toggleUnderground} from './underground.js'
 import {toggleSeries} from './midnight.js'
 import {ridgeI} from './outdoors.js'
@@ -60,10 +61,37 @@ const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const VIEW3D=new URLSearchParams(location.search).get('view3d')
 // (?seed=N: that world every run, not a new one each time - for sharing a world, and for the tests)
 const PIN=Math.floor(+new URLSearchParams(location.search).get('seed'))||0
+
+// ?block=<right>,<ahead> - START THIS SEED'S WORLD A WHOLE BLOCK ALONG, WITHOUT CHANGING THE WORLD.
+//
+// Asked for as "a seed like 7457997 but the car starts one street block to the right". There is no
+// such seed: city/start.js derives the start FROM the seed, so every other seed is a different
+// world. What was wanted is the same world from a different spot, and that is an offset, not a seed.
+//
+// Measured in BLOCKS (B = 48 m, one street block) and in the car's own frame at the moment it
+// starts, because "to the right" is what you see out of the window. The start heading is always 0,
+// which in this codebase is +y - see main.js's own atan2(dx,dy) - so right is +x and ahead is +y.
+// It is written as a frame rather than as east/north so it keeps meaning what it says if the start
+// heading ever stops being 0.
+//
+// It does NOT check that the new spot is road. city/start.js works hard to begin somewhere you can
+// drive away from, and stepping a block in a straight line can land in water, in a building, or off
+// the map. Nothing can guess which block you meant, so this does what it is told and the status
+// strip names the zone it put you in - one block west of seed 7457997 is the open ocean.
+const BLOCK=new URLSearchParams(location.search).get('block')
+// Takes the seed, not a world, and builds one only when the parameter is actually set - this runs on
+// every reset and a World is not free.
+const startFor=(seed)=>{
+ if(!BLOCK)return null
+ const [r=0,f=0]=BLOCK.split(',').map(Number)
+ if(!Number.isFinite(r)||!Number.isFinite(f))return null
+ const s=startSpot(new World(seed),seed)
+ return {...s,x:s.x+r*B,y:s.y+f*B}
+}
 // (saved settings and best scores: under the game's name - and, the first time, brought over from the key the game
 //  kept them under before it was Smashy City)
 const key='smashycity.v2',oldKey='slipstream'+'.getaway.v2',prefs={model:'sport',mode:'Classic',seed:413,density:1,view:0,metric:0,muted:false,
- crashSlow:true,stuntSlow:true,assist:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,radio:'neon',quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
+ crashSlow:true,stuntSlow:true,assist:false,pinSeed:false,reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,detail:true,graphics:'balanced',dead:.15,sensitivity:1,music:false,radio:'neon',quiet:false,keepWorld:false,tod:'cycle',weather:'changing',best:{},
  chars:[0,3,1,2],players:1,models:['sport','sedan','pickup','van'],zoom:[1,1,1,1],bank:0,owned:null,stats:{runs:0,cash:0,distance:0,smashed:0},updated:0}
 try{if(localStorage.getItem(key)==null&&localStorage.getItem(oldKey)!=null){localStorage.setItem(key,localStorage.getItem(oldKey));localStorage.removeItem(oldKey)}Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{}
 // THE WORLD-GENERATION KNOBS SURVIVE A RELOAD (city/tune.js). A developer's menu that forgets what it
@@ -773,6 +801,25 @@ function pause(show=false){
 function newWorld(force=false){
  if(net.role==='guest')return
  if(prefs.keepWorld&&!force&&!PIN){prefs.seed=g.seed;$('seed').value=prefs.seed;save();play(true);return}
+ // A SEED YOU TYPED IN YOURSELF IS KEPT UNTIL YOU SAY OTHERWISE.
+ //
+ // The seed box has always been saved with the rest of the settings, so it did survive a reload -
+ // and then the next run overwrote it with a random number three lines below, which is why it read
+ // as "I set a map seed and when I reloaded the page it was gone". It was gone the moment anything
+ // started, reload or not.
+ //
+ // `pinSeed` is set automatically by typing in the box (nobody types a seven-digit number by
+ // accident) and is turned off by its own checkbox, which is what makes it a toggle rather than a
+ // trap: switch it off and the next new world is random again, switch it on and you are back on the
+ // number still sitting in the box.
+ //
+ // `keepWorld` above is a different thing and both are kept: that one holds on to whatever world
+ // you happen to be IN, without naming it. This one holds on to a world you named.
+ if(prefs.pinSeed&&!PIN){
+  prefs.seed=Math.floor(prefs.seed)||1
+  $('seed').value=prefs.seed
+  save();play(true);return
+ }
  const draw=crypto.getRandomValues(new Uint32Array(1))[0]
  prefs.seed=1+((g.seed+draw%9999998)%9999999)
  if(prefs.seed===g.seed)prefs.seed=g.seed%9999999+1
@@ -789,7 +836,7 @@ function play(restart=false){
  if(restart||g.end||changed()){
   for(const n of navs){n.clear();n.gk=null}
   bankCash();banked=0
-  g.reset({...prefs,crew:crewOf()});g.reputation=net.role?null:mergeRep(prefs.stats.rep);applyGarage();g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
+  g.reset({...prefs,crew:crewOf(),start:startFor(prefs.seed||413)});g.reputation=net.role?null:mergeRep(prefs.stats.rep);applyGarage();g.roads=prefs.stats.roads??={};age=acc=0;lastRadar=lastDraw=lastProfile=-1;frames=[];times=[];draws=[];dirty=true;city.cams=[{},{}]
   modified=false;gas=prefs.assist;bonusUntil=noticeUntil=0;$('bonus').replaceChildren();$('notice').hidden=true
   running=false;clear();net.restart()
  }
@@ -1026,7 +1073,7 @@ function setup(){
    const o=document.createElement('option');o.value=st.id;o.textContent=st.tag?st.name+' · '+st.tag:st.name
    sel.append(o)
   }}
- for(let k of ['crashSlow','stuntSlow','reduce','detail','graphics','classic2d','music','radio','assist','quiet','keepWorld','tod','weather','mode','model','sensitivity','dead','seed']){
+ for(let k of ['crashSlow','stuntSlow','reduce','detail','graphics','classic2d','music','radio','assist','quiet','keepWorld','pinSeed','tod','weather','mode','model','sensitivity','dead','seed']){
   const el=$(k),box=el.type==='checkbox',number=['range','number'].includes(el.type)
   el[box?'checked':'value']=prefs[k]
   el.onchange=()=>{
@@ -1036,7 +1083,10 @@ function setup(){
     // straight into the car you are sitting in, if there is a run to sit in (see swapCar)
     pickCar(prefs.model)
    }
-   if(k==='seed')el.value=prefs.seed=Math.floor(prefs.seed)
+   // Typing a seed pins it, and says so on the checkbox beside it. The alternative - type a number,
+   // press New world, get a different number - is the behaviour this replaced.
+   if(k==='seed'){el.value=prefs.seed=Math.floor(prefs.seed)||1
+    prefs.pinSeed=true; const box=$('pinSeed'); if(box)box.checked=true}
    if(k==='assist')gas=prefs.assist
    save();update();dirty=true
   }
