@@ -1,5 +1,5 @@
 import {leagues,meetLegend,nearLegend,challenge} from './legends.js'
-import {TUNE,TUNE_LABEL,TUNE_RANGE,setTune,resetTune,SWITCH,SWITCH_LABEL,setSwitch,setSwitches,switchState} from './tune.js'
+import {TUNE,TUNE_KIND,TUNE_LABEL,TUNE_RANGE,setTune,resetTune,tuneDefaults,SWITCH,SWITCH_LABEL,setSwitch,setSwitches,switchState} from './tune.js'
 import {startChop,canSell,match,quote} from './chop.js'
 import {CONTACTS as PHONEBOOK,DISCOUNT,quote as callQuote,dial,phone as handset,ringLabel,answer,decline} from './phone.js'
 import {cry} from './reactions.js'
@@ -120,7 +120,11 @@ prefs.view=prefs.view%POVS.length
 // couch co-op is up to FOUR now. Anything saved from an older build, or nonsense, lands on 1.
 prefs.players=Math.min(4,Math.max(1,Math.round(+prefs.players||1)))
 // each player's own zoom on the driving camera (the right stick in a vehicle, the mouse wheel; R3 puts it back)
-const ZOOM=[.45,1.8];if(!Array.isArray(prefs.zoom))prefs.zoom=[1,1];prefs.zoom=[0,1].map(k=>Math.min(ZOOM[1],Math.max(ZOOM[0],+prefs.zoom[k]||1)))
+// THE ZOOM A RUN STARTS AT is the developer knob, not a hard 1. Robert: "add a default zoom slider
+// in the developer tools, i want to change it so the game starts out being more zoomed out." The
+// wheel and the right stick still move you off it whenever you like; this is only where you begin
+// and where the pad's reset button puts you back to.
+const ZOOM=[.45,1.8];if(!Array.isArray(prefs.zoom))prefs.zoom=[1,1];prefs.zoom=[0,1].map(k=>Math.min(ZOOM[1],Math.max(ZOOM[0],+prefs.zoom[k]||TUNE.startZoom)))
 if(!Array.isArray(prefs.models))prefs.models=[prefs.model,'sedan'];prefs.models=prefs.models.map(m=>garage.includes(m)&&prefs.owned.includes(m)?m:'sport').concat('sedan').slice(0,2);prefs.models[0]=prefs.model
 const save=()=>{prefs.tune={...TUNE};prefs.switches=switchState();const {online,...keep}=prefs;try{localStorage.setItem(key,JSON.stringify(keep))}catch{};cloud.write(progress())}
 // your progress, as the cloud keeps it (city/cloud.js): the bank, the cars, your bests and totals
@@ -1146,7 +1150,13 @@ function setup(){
     const sl=document.createElement('input')
     Object.assign(sl,{type:'range',id:'tune_'+k,min:lo,max:hi,step:.05,value:TUNE[k]})
     sl.oninput=()=>{val.textContent=setTune(k,sl.value).toFixed(2)}
-    sl.onchange=()=>{rebuild();save();notice(name+' · '+TUNE[k].toFixed(2))}
+    sl.onchange=()=>{
+     // A 'view' knob draws the world differently and generates nothing, so it must NOT rebuild the
+     // map - a rebuild would throw away every chunk to change a number the shader reads each frame.
+     // The starting zoom is also applied to the camera right now, or you would have to start a new
+     // run to see what you just set.
+     if(TUNE_KIND[k]==='world')rebuild();else{dirty=true;if(k==='startZoom')prefs.zoom=prefs.zoom.map(()=>TUNE.startZoom)}
+     save();notice(name+' · '+TUNE[k].toFixed(2))}
     row.append(lab,sl,val);rows.append(row)
    }
    drawSwitches()
@@ -1168,6 +1178,35 @@ function setup(){
   }
   draw()
   $('tuneReset').onclick=()=>{resetTune();draw();rebuild();save();notice('World generation back to default')}
+  // HAND THE WHOLE DEVELOPER PANEL BACK AS JSON. Robert: "add a copy developer settings button which
+  // copies all my developer settings in the form of a json which i can then give to you incase we
+  // wanna make those the default."
+  //
+  // Every knob and every switch, not only the ones moved off their default, because the point is to
+  // paste it to somebody who cannot see your screen: a file that says what the whole panel was set
+  // to needs no second question about what was left alone. `changed` lists just the ones that are
+  // not at their default, so the first thing read is what is actually different.
+  $('copyTune').onclick=async()=>{
+   const d=tuneDefaults()
+   const out={
+    seed:g.seed,
+    pinned:!!prefs.pinSeed,
+    tune:{...TUNE},
+    switches:{...SWITCH},
+    changed:[...Object.keys(TUNE).filter(k=>TUNE[k]!==d[k]).map(k=>k+' '+TUNE[k]),
+             ...Object.keys(SWITCH).filter(k=>!SWITCH[k]).map(k=>k+' off')],
+   }
+   const text=JSON.stringify(out,null,1)
+   try{await navigator.clipboard.writeText(text);$('copyTune').textContent='Copied '+(out.changed.length||'no')+' change'+(out.changed.length===1?'':'s')}
+   catch{
+    // No clipboard (an insecure origin, or the tab is not focused): put it on the screen where it
+    // can be selected by hand rather than telling the player it worked when it did not.
+    const box=document.createElement('textarea')
+    Object.assign(box.style,{width:'100%',height:'9em',marginTop:'.4em',fontFamily:'monospace',fontSize:'11px'})
+    box.value=text;box.readOnly=true
+    $('copyTune').replaceWith(box);box.select()
+   }
+  }
  }
  $('copySeed').onclick=async()=>{
   try {await navigator.clipboard.writeText(String(g.seed));$('copySeed').textContent='Copied '+g.seed}
@@ -1715,7 +1754,7 @@ function control(i,split,pi=i){
  if(pad){
   if(ay)zoomCam(pi,Math.exp(-ay*.9*Math.min(dtNow,.1)))
   else if(zoomed[pi]){zoomed[pi]=false;save()}
-  if(press(11)&&prefs.zoom[pi]!==1){prefs.zoom[pi]=1;save();notice('Camera zoom reset')}
+  if(press(11)&&prefs.zoom[pi]!==TUNE.startZoom){prefs.zoom[pi]=TUNE.startZoom;save();notice('Camera zoom reset')}
  }
  // (in a vehicle, R1 / RB fires too: the guns of a plane or a helicopter - city/air.js)
  fire=fire||btn(5)>.5

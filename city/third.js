@@ -30,6 +30,10 @@ import {facade} from './nightlife.js'
 // that do NOT stand level on a foundation is one list.
 import {footing,FLATTOP} from './inside.js'
 import {locator} from './locator.js'
+// The two see-through knobs (city/tune.js TUNE.seeThroughFloor / seeThroughMin). Read where they are
+// used, every frame, so a slider moves the picture without a rebuild - they change how the world is
+// DRAWN and generate nothing, which is what TUNE_KIND calls a 'view' knob.
+import {TUNE} from './tune.js'
 import {Rubber} from './rubber.js'
 import {Horizon} from './horizon.js'
 import {SNOW_GLSL,ROCK_GLSL} from './alpine.js'
@@ -213,7 +217,7 @@ export class Third{
   // the world's things (not cars, not the ground) in a material that can be cut away: in the driving view, whatever
   // stands between the camera and you - within uCut metres of the line to you, above knee height - is dithered out
   // (the 2D view fades tall sprites in front of you the same way)
-  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uBasin:{value:new T.Vector3},uPool:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},uReach:{value:CUT_REACH},
+  this.cut={uGold:{value:0},uCover:{value:0},uHaze:{value:new T.Vector3},uMist:{value:0},uWind:{value:0},uBeam:{value:new T.Vector3},uAxis:{value:new T.Vector2},uLight:{value:0},uBasin:{value:new T.Vector3},uPool:{value:0},uWet:{value:0},uFocus:{value:new T.Vector3},uToCam:{value:new T.Vector3(0,1,0)},uCut:{value:0},uReach:{value:CUT_REACH},uFloor:{value:TUNE.seeThroughFloor},
    uOccN:{value:0},uOccK:{value:0},
    uOccXZ:{value:Array.from({length:8},()=>new T.Vector4)},
    uOccY:{value:Array.from({length:8},()=>new T.Vector2)},
@@ -244,8 +248,8 @@ export class Third{
    const grade=lift>0?'\nattribute float grade;varying float vGrade;':''
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+grade)
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(lift>0?'\nvGrade=grade;':''))
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uReach;uniform float uLift;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>max(yr.x+.35,uFocus.y-.6)&&vWorld.y<yr.y+.4)')
-    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+uLift;bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWorld;'+(lift>0?'varying float vGrade;':'')+'uniform vec3 uFocus;uniform vec3 uToCam;uniform float uCut;uniform float uReach;uniform float uLift;uniform float uFloor;uniform float uOccN;uniform float uOccK;uniform vec4 uOccXZ['+OCCLUDERS+'];uniform vec2 uOccY['+OCCLUDERS+'];\n#define IN_OCC(q,yr) (vWorld.x>q.x&&vWorld.x<q.y&&vWorld.z>q.z&&vWorld.z<q.w&&vWorld.y>max(yr.x+.35,uFocus.y+uFloor)&&vWorld.y<yr.y+.4)')
+    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+max(uLift,uFloor);bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
@@ -1952,6 +1956,7 @@ void main(){
     this.cut.uOccXZ.value[k].set(q[0]-PAD,q[1]+PAD,-q[3]-PAD,-q[2]+PAD);this.cut.uOccY.value[k].set(q[4],q[5])}
    this.cut.uOccN.value=m
    this.cut.uOccK.value=m?Math.min(OCC_FADE,(ck[i]||0)*OCC_FADE):0
+   this.cut.uFloor.value=TUNE.seeThroughFloor
    this.cut.uCut.value=on&&!m?r*ck[i]:0
   }else{this.cut.uCut.value=0;this.cut.uOccN.value=0}
   // the pin you're heading for: its tall blue beam (as on foot)
@@ -2161,8 +2166,17 @@ void main(){
    // helipad), it is held up in the air" - so thickness is the wrong question and height above you
    // is the right one. Anything whose top clears your head is a ceiling whatever its thickness;
    // anything lying on the ground still falls out exactly as before.
-   const ceiling=o.h<=1.6&&this.gnd(o.x,o.y)+(o.z||0)+drawnTop(o)>b.z+2.2
-   if(o.gone||o.inner||!(o.h>1.6||ceiling)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
+   // HOW TALL A THING MUST STAND BEFORE IT MAY FADE AT ALL, from the slider. The 1.6 m this
+   // replaces was never a judgement about hiding a car - it was there to skip railings, kerbs and
+   // cones, things that lie on the ground - so every bench, hydrant, bin and parked van above it
+   // qualified as something to see through. Robert: "cars never go transparent. same with most
+   // city models. also buildings only go transparent if they are above a certain height."
+   // The slab test keeps its OWN number and is not the slider: it means "thin", and a helipad is
+   // half a metre thick whatever the player has the threshold set to. Tying the two together would
+   // make raising the threshold start fading sheds and porches, which is the opposite of the ask.
+   const MIN=TUNE.seeThroughMin, SLAB=1.6
+   const ceiling=o.h<=SLAB&&this.gnd(o.x,o.y)+(o.z||0)+drawnTop(o)>b.z+2.2
+   if(o.gone||o.inner||!(o.h>MIN||ceiling)||o.type==='coin'||o.type==='repair'||o.type==='vehicle')continue
    let lo,hi
    if(o.type==='span'){lo=Math.min(o.a0,o.a1)-.6;hi=Math.max(o.a0,o.a1)+.05}
    // THE TOP OF THE BOX IS WHAT IS DRAWN, not what the world says. Robert: "going behind a

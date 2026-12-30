@@ -92,10 +92,52 @@ const FILES=ALL.filter(f=>!/^models-v-/.test(f))
  // the new files never draw. Measured inside auto()'s own body - looking for the old class dispatch
  // anywhere in models.js was wrong twice over: it can appear in a comment, and once every vehicle
  // has moved out the dispatch is GONE, which is the work finishing, not the check's premise failing.
- const body=models.slice(models.indexOf(' auto(a,t,detail=true){'))
- const end=body.indexOf('\n }\n')
- const inside=body.slice(0,end<0?2000:end)
- assert(/for\(const f of VEHICLE\)/.test(inside),'auto() does not ask the VEHICLE chain at all')
+ //
+ // AND IT FOLLOWS A DELEGATION, because this check went red for hours without the game being wrong.
+ // `auto()` was wrapped - `return this.wrecked(a,()=>this.autoDraw(a,t,detail))`, which is how a
+ // destroyed vehicle stopped being served its showroom mesh - and the dispatch moved into
+ // `autoDraw`. The check was still reading `auto()`, found a body with no chain in it, and reported
+ // "auto() does not ask the VEHICLE chain at all" about a game that asks it on the next line down.
+ // A red light nobody can act on is worse than no light: the thing this actually guarantees - that
+ // the chain is asked BEFORE anything handles a class itself - went unchecked the whole time.
+ //
+ // So: when a method's whole body is one `return`, follow EVERY method of this class it names and
+ // measure in whichever one does the dispatch. Every one, not the first - the real wrapper is
+ // `return this.wrecked(a,()=>this.autoDraw(a,t,detail))`, where the work is handed over as a
+ // callback and the first name in the line is the wrapper, not the worker. Following only the
+ // first lands in `wrecked()` and reports a fault there instead.
+ //
+ // This does not make the check tautological. Finding the chain is not the thing being asserted -
+ // the ORDER is, and that runs on whichever body is landed in. If no path reaches the chain the
+ // failure names every method that was searched, which is the message that would have saved the
+ // hours this cost.
+ const bodyOf=name=>{
+  const at=models.indexOf(' '+name+'(')
+  if(at<0)return null
+  const b=models.slice(at),e=b.indexOf('\n }\n')
+  return b.slice(0,e<0?2000:e)
+ }
+ const CHAIN=/for\(const f of VEHICLE\)/
+ const seen=[]
+ const follow=(name,hop)=>{
+  const body=bodyOf(name)
+  if(!body||seen.includes(name)||hop>3)return null
+  seen.push(name)
+  if(CHAIN.test(body))return body
+  // a wrapper: one statement, a return, naming other methods of this class
+  const one=body.replace(/^[^\n]*\n/,'').trim()
+  if(!/^return\b/.test(one))return null
+  for(const m of one.matchAll(/this\.(\w+)\s*\(/g)){
+   const got=follow(m[1],hop+1)
+   if(got)return got
+  }
+  return null
+ }
+ assert(bodyOf('auto'),'city/models.js has no auto() at all')
+ const inside=follow('auto',0)
+ assert(inside,'none of '+seen.map(n=>n+'()').join(', ')+' asks the VEHICLE chain. auto() was '
+  +'followed through every method it hands off to and the dispatch is in none of them, so a vehicle '
+  +'file could claim a class and never draw')
  const chain=inside.indexOf('for(const f of VEHICLE)')
  const own=inside.search(/if\((?:cls|a\.p\.(?:cls|kind))===/)
  assert(own<0||chain<own,'auto() handles a vehicle class itself BEFORE asking the VEHICLE chain, so '

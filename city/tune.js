@@ -23,15 +23,52 @@ export const TUNE={
  roadFlat:1,   // how hard a road is levelled into the land: 0 follows the ground, 2 benches harder
  traffic:1,    // how much traffic the streets carry
  props:1,      // how thickly the kerbs are lined with parked cars
+ // ---- SEEING YOUR CAR: the two numbers behind the cutaway. These are METRES, not multipliers.
+ //
+ // Robert: "add a new rule where cars never go transparent. same with most city models. also
+ // buildings only go transparent if they are above a certain height. use your best judgment, but
+ // always add these sorta things into the variable tools as like a slider or smthn so i can adjust
+ // it accordingly."
+ //
+ // Two separate questions, and the old code answered neither on purpose. `seeThroughMin` is what a
+ // thing must STAND to be allowed to fade at all - the hard-coded 1.6 m was there to skip railings
+ // and kerbs, not to say "this is tall enough to hide a car". `seeThroughFloor` is how far above
+ // your car the fade may START: it was -0.6 m, BELOW the car, which is why a parked car standing
+ // inside a faded building's box dithered away with the building. Nothing about a car was ever
+ // decided; it simply stood in the wrong box.
+ seeThroughFloor:1.6, // metres above the car before anything may fade. A parked car is 1.48 m tall
+ // Robert, refining it: "make it so basically almost nothing goes transparent unless its a really
+ // big building or a really big tree." 12 m is about four storeys. A house (10 m drawn), a shop, a
+ // barn, a cabin, every tree but the full-grown ones, and all the street furniture now stay solid;
+ // the towers, the offices and the big oaks and pines still fade, because those genuinely do hide
+ // you. It is a slider, so the taste is his to change without touching the code.
+ seeThroughMin:12,    // metres a thing must stand before it may fade at all
+ // Robert: "add a default zoom slider in the developer tools, i want to change it so the game
+ // starts out being more zoomed out." This is the zoom a run BEGINS at and the one the pad's reset
+ // button returns to - the wheel and the stick still move you off it whenever you like. Below 1 is
+ // further out; the range is the same [.45, 1.8] the wheel has always been clamped to, so the
+ // slider cannot put you anywhere the wheel could not.
+ startZoom:1,         // the camera zoom a run starts at: below 1 is further out
 }
 const DEFAULTS={...TUNE}
-export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2]}
+// WHICH KIND OF KNOB EACH ONE IS, because the two kinds obey different laws and tools/tune.mjs
+// enforces them separately. A 'world' knob is a multiplier on world GENERATION: its default is 1,
+// 1 is the shipped world to the last bit, and turning it must move the ground. A 'view' knob is a
+// measurement in metres of how the world is DRAWN: it generates nothing, so the ground must NOT
+// move when it is turned, and what must change is the picture.
+export const TUNE_KIND={relief:'world',roadFlat:'world',traffic:'world',props:'world',
+ seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view'}
+export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
+ seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8]}
 // what to call each one in a menu, and what it does in a sentence a person can act on
 export const TUNE_LABEL={
  relief:['Terrain relief','0 is flat ground, 1 is the world as shipped, 2 is twice the hills'],
  roadFlat:['Road levelling','0 lays roads on the land as it lies, 1 as shipped, 2 benches them harder'],
  traffic:['Traffic density','how many cars the streets carry'],
  props:['Parked cars','how thickly the kerbs are lined with parked cars'],
+ seeThroughFloor:['See-through starts at','metres above your car before anything may fade. Raise it and more of what is in front of you stays solid'],
+ seeThroughMin:['Only fade things taller than','metres a building, tree or wall must stand before it is allowed to go see-through at all'],
+ startZoom:['Starting camera zoom','the zoom a run begins at and the one the reset button returns to. Below 1 starts you further out'],
 }
 // SWITCHES, as against the dials above. A dial is "how much of this"; a switch is "is this here at
 // all", and some of the world is the second kind - a thing is either built or it is not.
@@ -48,12 +85,25 @@ export const SWITCH={
  // exactly as they do now, but the manhunt cannot be won and the wanted level never comes down by
  // escaping. You get out of it by being busted, by dying, or by finishing the run.
  escape:true,       // whether a manhunt can be shaken off at all (city/escape.js)
+ // Robert: "make sky scrapers a checkbox so i can disable them in the world generation if i wanted
+ // too." Off, Downtown is built without them - the blocks that would have been towers become
+ // ordinary city blocks, rather than towers that are merely not drawn. That includes the named one
+ // the tower mission uses, because a mission that sends you to a building that is not there is
+ // worse than no mission; city/metro.js skips it when the switch is off.
+ skyscrapers:true,  // the Downtown towers, Meridian Tower among them (city/world.js landmark)
+ // Robert: "i wanna mess around and see what the play might feel like without being obstructed by
+ // things that need to be transparent." Off, no tree tall enough to hide a car is planted at all -
+ // one filter on the door every chunk's items come through (city/world.js), not a flag in each of
+ // the dozen files that plant trees.
+ bigTrees:true,     // trees tall enough to hide you: off, they are never planted (city/world.js)
 }
 const SWITCH_DEFAULTS={...SWITCH}
 export const SWITCH_LABEL={
  overpass:['Highway overpasses','the elevated road that crosses the world, its ramps and its benches'],
  aliens:['Aliens','the UFO that comes down at the top wanted levels, its tractor beam and its laser'],
  escape:['Losing the cops','off, a manhunt can never be shaken: they keep hunting until you are busted'],
+ skyscrapers:['Skyscrapers','off, Downtown is built without its towers - ordinary blocks stand where they would have been'],
+ bigTrees:['Big trees','off, no tree tall enough to hide your car is planted anywhere - the small ones stay'],
 }
 export function setSwitch(k,on){
  if(!(k in SWITCH))return SWITCH[k]

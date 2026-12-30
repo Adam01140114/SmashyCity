@@ -56,26 +56,20 @@ for(let seed=1;seed<=48;seed++){
   for(const id of ['mo','hale','dash'])assert.equal(quote(g,id).ok,false,id+' took a call from a pedestrian')
   assert(quote(g,'nan').ok===false||true)
  }
- // Lenny clears the stars, charges more for more of them, and will not take a busted caller.
+ // NOBODY CLEARS YOUR STARS ANY MORE. Robert: "get rid of lenny the lawyer entirely." He was the
+ // one contact who undid the chase outright - dial, pay, and however many stars you had were gone.
+ // This asserts he is not quietly still in the list under another name: no contact may take the
+ // wanted level away, so losing the police is something you do by driving.
  {
   const g=make(seed)
-  assert.equal(quote(g,'lenny').ok,false,'Lenny billed a clean record')
-  let last=0
-  for(let lvl=1;lvl<=6;lvl++){
-   g.level=lvl
-   const p=quote(g,'lenny').price
-   assert(p>last,'star '+lvl+' is not dearer than '+(lvl-1));last=p
+  for(const c of CONTACTS)assert(!/lawyer|lenny/i.test(c.role+' '+c.who+' '+c.does),
+   'a contact still offers to make the stars go away: '+c.who+' - '+c.does)
+  for(const c of CONTACTS){
+   const t=make(seed);t.level=4;t.heat=60;t.coins=9999
+   dial(t,c.id)
+   assert(t.level>=4||c.id==='nan',c.who+' took the wanted level from 4 to '+t.level
+    +'. Only driving away from the police may do that.')
   }
-  g.level=7
-  assert.equal(quote(g,'lenny').price,last,'fee must top out, not fall off the table')
-  g.level=3;g.heat=40;g.coins=400
-  assert(dial(g,'lenny').ok)
-  assert.equal(g.level,0);assert.equal(g.heat,0)
-  g.t+=120;g.level=3;g.coins=5
-  const broke=quote(g,'lenny')
-  assert(!broke.ok&&/\$45/.test(broke.why),'no-money message should name the fee: '+broke.why)
-  assert.equal(dial(g,'lenny').ok,false)
-  assert.equal(g.level,3,'a refused call still cleared the stars')
  }
  // Hale only tows the stranded, and drops you on a real road with the speed scrubbed off.
  {
@@ -153,17 +147,17 @@ for(let seed=1;seed<=48;seed++){
  assert.equal(ringLabel(g),'')
 }
 {
- // Lenny rings when it is bad, and only then.
- const g=make(13);g.level=2;g.heat=30;g.t=800
- assert.equal(ringStep(g),null,'Lenny rang over two stars')
- g.level=4
- assert.equal(ringStep(g),'lenny')
-}
-{
  // The phone is not a switchboard: at most one caller, and a gap between calls.
- const g=make(17);g.players[0].car.hp=20;g.level=5;g.heat=99;g.t=2000
+ //
+ // The state here used to be a wrecked car AND five stars AND heat 99, which rang because LENNY rang
+ // over three stars. He is gone ("get rid of lenny the lawyer entirely"), and heat 99 is the one
+ // thing that stops everyone else picking up - `calm()` - so that state now rings nobody and this
+ // was asserting that somebody answered a phone nobody was calling. A wrecked car in a quiet moment
+ // is what it was always trying to describe: one caller, with somebody to be.
+ const g=make(17);g.players[0].car.hp=20;g.level=0;g.heat=0;g.t=2000
  const first=ringStep(g)
- assert(first)
+ assert(first,'a wrecked car with nobody chasing you rang nobody at all - there is no caller left '
+  +'for this to be about, so the one-at-a-time rule is no longer being tested')
  assert.equal(ringStep(g),first,'two people on the line at once')
 }
 // Nothing reaches the bank through a refusal, and a refusal always says why.

@@ -14,7 +14,7 @@
 // So: every default is compared against values measured from the shipped build and frozen here,
 // and every knob has to MOVE the world when it is turned.
 import assert from 'node:assert/strict'
-import {TUNE,TUNE_RANGE,TUNE_LABEL,setTune,resetTune,tuneDefaults,worldTuned} from '../city/tune.js'
+import {TUNE,TUNE_KIND,TUNE_RANGE,TUNE_LABEL,setTune,resetTune,tuneDefaults,worldTuned} from '../city/tune.js'
 import {ground} from '../city/terrain.js'
 import {generate} from '../city/world.js'
 import {readFileSync} from 'node:fs'
@@ -34,7 +34,22 @@ assert(!worldTuned(),'tuned() says the world is tuned when nothing has been touc
 //    before tune.js existed; if a knob's neutral value drifts, or a multiplier is applied where it
 //    should not be, they move.
 const D=tuneDefaults()
-for(const k of Object.keys(D)) assert.equal(D[k],1,'the default for "'+k+'" is '+D[k]+', not 1')
+// TWO KINDS OF KNOB, TWO LAWS, and conflating them is how a tuning layer forks the game quietly.
+//
+// A 'world' knob is a multiplier on world GENERATION: its default is 1, 1 is the shipped world to
+// the last bit, and turning it must move the ground. A 'view' knob is a measurement in METRES of
+// how the world is DRAWN - "fade nothing below 1.6 m above the car" - so a default of 1 would be
+// meaningless and moving it must NOT move the ground at all. Every knob must say which it is, or
+// it gets neither set of guarantees and nobody notices.
+for(const k of Object.keys(D)){
+ const kind=TUNE_KIND[k]
+ assert(kind==='world'||kind==='view','"'+k+'" does not say in TUNE_KIND whether it is a world knob '
+  +'or a view knob, so neither law below can be applied to it')
+ if(kind==='world')assert.equal(D[k],1,'the default for world knob "'+k+'" is '+D[k]+', not 1')
+}
+const WORLD=Object.keys(D).filter(k=>TUNE_KIND[k]==='world')
+const VIEW=Object.keys(D).filter(k=>TUNE_KIND[k]==='view')
+assert(VIEW.length,'no view knobs at all - if they have been removed, remove their law with them')
 // These are not numbers I typed from a screen: they were taken from the COMMITTED build, exported
 // read-only with `git archive HEAD`, and compared against this one at the defaults. Max difference
 // across the six: 0.00e+0 - bit identical. If a neutral setting ever stops being free, they move.
@@ -61,7 +76,7 @@ now.forEach((v,i)=>assert(Math.abs(v-SHIPPED[i])<1e-9,
 
 // 2. EVERY KNOB MOVES THE WORLD. A slider wired to nothing is the whole failure mode.
 const moved={}
-for(const k of Object.keys(TUNE)){
+for(const k of WORLD){
  const [lo,hi]=TUNE_RANGE[k]
  assert(lo<1&&hi>1,'"'+k+'" ranges '+lo+'..'+hi+', which does not have its own default inside it')
  const before=k==='props'?[parked()]:land()
@@ -81,6 +96,30 @@ for(const k of Object.keys(TUNE)){
 {
  const t=readFileSync(new URL('../city/traffic.js',import.meta.url),'utf8')
  assert(/\*TUNE\.traffic/.test(t),'city/traffic.js does not use TUNE.traffic - the slider is dead')
+}
+
+// 2b. A VIEW KNOB MOVES THE PICTURE AND NOT THE WORLD. Two halves, and the second is the one that
+//     matters: a knob about how the world is DRAWN must leave the ground where it is, or it is a
+//     world knob wearing the wrong label and every measurement in GEOGRAPHY.md is about a world
+//     that depends on a camera setting.
+for(const k of VIEW){
+ const [lo,hi]=TUNE_RANGE[k]
+ assert(lo<D[k]&&hi>D[k],'"'+k+'" ranges '+lo+'..'+hi+', which does not have its own default ('+D[k]+') inside it')
+ const before=land()
+ setTune(k,lo)
+ assert.deepEqual(land(),before,'turning view knob "'+k+'" to '+lo+' MOVED THE GROUND. It is a '
+  +'world knob, not a view knob - say so in TUNE_KIND, or stop reading it in world generation')
+ setTune(k,hi)
+ assert.deepEqual(land(),before,'view knob "'+k+'" at '+hi+' moved the ground')
+ resetTune()
+}
+// ...and it has to be read by the thing that draws, or it is a slider wired to nothing. Which file
+// reads it is not fixed here - only that SOME drawing file does, by name, outside tune.js itself.
+{
+ const drawn=['third.js','scene.js','main.js','cockpit.js','models.js']
+  .map(f=>{try{return readFileSync(new URL('../city/'+f,import.meta.url),'utf8')}catch{return ''}}).join('\n')
+ for(const k of VIEW)assert(drawn.includes(k),'nothing that draws reads view knob "'+k+'" - it is a '
+  +'slider wired to a variable no renderer has ever looked at')
 }
 
 // 3. CLAMPED, so a typed-in value cannot build a world nobody can drive on.
@@ -118,6 +157,7 @@ for(const k of Object.keys(TUNE)){
 }
 
 resetTune()
-console.log('tune: '+Object.keys(TUNE).length+' knobs ('+Object.keys(TUNE).join(', ')+'), every default '
- +'1 and the ground at '+spots.length+' places matching the committed build exactly, every one of them moving the '
- +'world when turned and coming back when reset, all clamped, all in the menu')
+console.log('tune: '+Object.keys(TUNE).length+' knobs - '+WORLD.length+' world ('+WORLD.join(', ')+'), '
+ +VIEW.length+' view ('+VIEW.join(', ')+'). Every world default 1 and the ground at '+spots.length+' places '
+ +'matching the committed build exactly, every world knob moving the world when turned and coming back when '
+ +'reset, every view knob leaving the ground alone and read by something that draws, all clamped, all in the menu')

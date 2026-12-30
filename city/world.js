@@ -1,4 +1,5 @@
 import * as heights from './hills.js'
+import {switchOf} from './tune.js'
 import {alpineIn} from './alpine.js'
 import {vergeIn} from './verge.js'
 import {parapetIn} from './parapet.js'
@@ -635,7 +636,14 @@ export function hideouts(seed){
 }
 const hiddenAt=(seed,i,j)=>Math.abs(i)<=8&&Math.abs(j)<=8&&hideouts(seed).find(s=>s.i===i&&s.j===j)
 export function landmark(seed,i,j,z){
- return hiddenAt(seed,i,j)?'discovery':ordinary(seed,i,j,z)
+ const k=hiddenAt(seed,i,j)?'discovery':ordinary(seed,i,j,z)
+ // SWITCHED OFF MEANS NOT BUILT, not hidden - the same rule the overpass and the aliens follow.
+ // Robert: "make sky scrapers a checkbox so i can disable them in the world generation if i wanted
+ // too." A tower that is merely not drawn leaves its forecourt, its kerb rule (curb.js parks no
+ // cars on a 'skyscraper' block), its ground paint and its horizon silhouette behind - a hole in
+ // Downtown with a tower's shadow. Answering null here makes the block an ordinary city block, and
+ // every one of those callers follows without being told.
+ return k==='skyscraper'&&!switchOf('skyscrapers')?null:k
 }
 function ordinary(seed,i,j,z){
  if(Math.abs(i)<=8&&Math.abs(j)<=8){
@@ -880,7 +888,32 @@ const stuntItem=(b,type,x,y,style=0)=>{
 // ...and a rail wherever a road stands above the land beside it (parapet.js). It goes on LAST, after
 // every feature that edges its own geometry - canyon.js, coast.js, breakwater.js - so it fills the
 // gaps they leave rather than doubling what they already put down.
-export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,gardensIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,overAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y)))}
+// THE BIG TREES, AS ONE RULE RATHER THAN FORTY. Robert: "make the really big trees have a checkbox
+// in the developer menu too so i can disable their generation too. i wanna mess around and see what
+// the play might feel like without being obstructed by things that need to be transparent."
+//
+// Trees are planted from a dozen files - hills.js, wilds.js, outdoors.js, breakwater.js, the orchard,
+// the woods, the verges - so a switch at each planting site would be a dozen places to keep in step
+// and one of them would be forgotten. This is the single door every chunk's items come through, so
+// the switch is asked once, here, and nothing that plants a tree has to know the switch exists.
+//
+// It drops them rather than shrinking them: "disable their generation" is what was asked, and a
+// half-height oak is still something to drive into.
+//
+// TALL IS ITS OWN NUMBER AND NOT THE SEE-THROUGH SLIDER, though 12 m is deliberately the same mark.
+// Tying them would make WHICH TREES EXIST depend on a camera setting - move a slider about how the
+// world is drawn and the world is generated differently, which is precisely what tools/tune.mjs's
+// view-knob law exists to forbid. A world knob and a view knob may agree on a number; they may not
+// be the same number.
+const CANOPY=new Set(['oak','pine','snowpine','palm','redwood','cypressHill','willowrow','birchstand','ivyTrunk','splitTrunk'])
+const TALL=12
+const bigTree=o=>CANOPY.has(o.type)&&(o.h||0)>=TALL
+function withoutBigTrees(b){
+ if(switchOf('bigTrees')||!b||!b.items)return b
+ b.items=b.items.filter(o=>!bigTree(o))
+ return b
+}
+export function generate(seed,i,j){return withoutBigTrees(stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,gardensIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,overAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y))))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),bamb=BAMBOOS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||bamb||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]

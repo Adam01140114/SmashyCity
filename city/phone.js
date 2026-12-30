@@ -18,8 +18,6 @@ const calm=g=>!g.level||g.heat<6
 const PAVED=['road','bridge','stone']
 const stranded=a=>a.surface==='water'||a.v<2.5&&!PAVED.includes(a.surface)
 const quiet=g=>g.mode==='Cruise'&&!g.life?.job&&!g.midnight&&!g.tour&&!g.end
-// Lenny's fee for the stars he makes go away. Six is as bad as it gets, so the fee tops out there.
-const FEES=[0,12,26,45,70,100,140]
 
 // Put the car back on the nearest road, pointing the way the road runs. Only blocks already
 // streamed count: a tow cannot invent a road out past the edge of the loaded world.
@@ -57,14 +55,6 @@ export const CONTACTS=[
    return null},
   act(g){const a=driving(g);a.hp=100;restore(a);return 'Mo patched it up · full health'},
   rings:g=>{const a=driving(g);return !!a&&a.hp<=35&&calm(g)}},
- {id:'lenny',who:'Lenny',role:'Lenny, your lawyer',does:'Makes the stars go away',wait:95,
-  price:g=>FEES[Math.min(6,g.level||0)],
-  check(g){
-   if(!g.level)return 'Lenny: nobody is looking for you. Enjoy it.'
-   if(g.players?.[0]?.out)return 'Lenny: a bit late for that.'
-   return null},
-  act(g){const n=g.level;g.level=0;g.heat=0;g.spawn=0;g.chopper=null;return 'Lenny made '+n+'★ disappear'},
-  rings:g=>(g.level||0)>=3&&!g.players?.[0]?.out},
  {id:'hale',who:'Hale',role:'Atlas Recovery',does:'Tows you back to the nearest road',wait:40,price:()=>8,
   check(g){
    const a=driving(g)

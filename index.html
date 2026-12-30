@@ -132,9 +132,11 @@
     <div class="setting"><label for="pinSeed">Always use this map seed (off = a new world each run)</label><input id="pinSeed" type="checkbox"></div>
     <details id="worldTune"><summary>World generation (developer)</summary>
      <p class="hint">Time of day and Weather are above - these change how the world is BUILT. Each one
-      is 1 for the world as shipped; moving any of them rebuilds the map around you.</p>
+      is 1 for the world as shipped; moving any of them rebuilds the map around you. The
+      ones measured in metres are about how the world is DRAWN, not how it is built.</p>
      <div id="tuneRows"></div>
      <button type="button" id="tuneReset">Put them all back to 1</button>
+     <button type="button" id="copyTune">Copy these settings as JSON</button>
     </details>
     <div class="keys">
       <span><kbd>W</kbd>Accelerate</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span>
