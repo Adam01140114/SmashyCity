@@ -34,6 +34,7 @@ export const CATEGORIES=[
   types:['oak','pine','palm','snowpine','willowrow','deadtree','cypressHill','shrub','cactus','canopy',
    'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike',
    'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin',
+   'trough','scarecrow',
    'seaStack']},
 
  {id:'npcs',name:'People and creatures',rank:3,

@@ -30,6 +30,7 @@ export function foothills(seed,i,j,add,r){
     add('stall',14,14);add('lamp',39,9)
    }else{add('gable',11,17);add('stall',34,29)}
    for(let k=0;k<4;k++)add('hay',east?12:34,20+k*2.3)
+   add('trough',east?16:30,30);add('scarecrow',east?21:27,36)
   }else{
    for(const x of [11,15,19,29,33,37])for(let k=0;k<5;k++)add('shrub',x,12+k*6)
    for(const x of [20,28])add('banner',x,8)

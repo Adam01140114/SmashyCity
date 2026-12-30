@@ -373,5 +373,8 @@ document.getElementById('tally').textContent=
  example.size+' model types in the world · '+Object.keys(autos).length+' vehicles · '+CREW.length
  +' characters · '+INTERIORS.length+' interiors'
 show(location.hash.slice(1)||'importance')
-requestAnimationFrame(tick)
+// (there is no animation loop here on purpose: every card is drawn ONCE, by pump(). This line used
+//  to read `requestAnimationFrame(tick)` and `tick` has not existed since the page stopped
+//  re-rendering every card every frame - so the page threw a ReferenceError on every load, which is
+//  invisible on the page and makes tools/look.mjs refuse to photograph it.)
 </script>

@@ -1,16 +1,21 @@
 // Planting and farmland - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// shrub cactus hay bale cotton tulipbed vergeBloom gardenBed hedgewreck tumbleweed cow
+// shrub cactus tulipbed vergeBloom gardenBed hedgewreck tumbleweed
 //
-// Of those, seven are DRAWN HERE: shrub, cactus, hay, cotton, tumbleweed, cow and vergeBloom. The
-// other four are drawn where they were already written and are deliberately left there, because a
-// placer and its model in one file is the thing that keeps them in step:
-//   bale and hedgewreck  -> city/verge.js   (the roadside kit; it also snow-caps them)
+// Of those, four are DRAWN HERE: shrub, cactus, tumbleweed and vergeBloom. The other three are drawn
+// where they were already written and are deliberately left there, because a placer and its model in
+// one file is the thing that keeps them in step:
+//   hedgewreck           -> city/verge.js   (the roadside kit; it also snow-caps it)
 //   tulipbed             -> city/tulips.js  (the bed's rows are generated with it)
 //   gardenBed            -> city/civic.js   (and city/nightlife.js lights it after dark)
 // Moving one of those here would split it from the code that places it and break nothing visibly,
 // which is the worst kind of change. If you renovate one, renovate it in its own file.
+//
+// HAY, COTTON, COW AND BALE ARE NOT HERE ANY MORE: they are the farm half of this category and they
+// are drawn in city/models-farm.js, cut out of here and out of city/verge.js. Do not write a branch
+// for one of them in this file - the chain asks each model function in turn and the first to say yes
+// wins, so the second copy would silently never draw (tools/modelsplit.mjs, tools/typenames.mjs).
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -65,13 +70,6 @@ export const shrubPalette=(x,y)=>{
  return {greens:SHRUB_GREENS[n%4],bloom:SHRUB_BLOOM[(n>>>3)%6],twig:TWIG,soil:SOIL,n}
 }
 const BLOOM=['#af92fc','#ffcf47','#fff3c5','#8066de','#f27a9a','#7fd0f2']
-// cotton candy comes in flavours: three shades of each so the floss reads as clumps, not one lump
-const FLOSS=[
- ['#ff9ec4','#ffc2da','#f07aa8'],
- ['#a9def9','#cfeeff','#6fbfe6'],
- ['#e4c1f9','#f1dcfd','#c295e8'],
- ['#ffd59e','#ffe8c6','#f0ad62'],
- ['#b7f09a','#d8f8c6','#8ed271']]
 export function plantingModel(m,o){
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m)
 
@@ -192,44 +190,6 @@ export function plantingModel(m,o){
   return true
  }
 
- // HAY. A stack rather than a bale: a pallet, three courses each set back and nudged off square, a
- // thatched cap, the twine round it, a green stalk that got baled with the rest, and the damp
- // corner. 90 in the world, all in fields you drive past at speed.
- if(t==='hay'){
-  const n=seedAt(o),cs=['#d8aa4e','#f0c969','#c99a44'],step=(h-.5)/3
-  B(0,0,-.04,w*1.2,l*1.2,.1,'#c9a95e')                             // loose straw trodden round the foot
-  B(0,0,0,w*.98,l*.98,.14,'#8a6a3f')                               // the pallet it is stacked on
-  for(let k=0;k<3;k++)
-   B(wob(n,k*4,.07)*w,wob(n,k*4+2,.07)*l,.14+k*step,w*(1-k*.07),l*(1-k*.07),step+.02,cs[k%3])
-  B(wob(n,12,.05)*w,0,h-.36,w*.84,l*.84,.3,'#ffdf8e')              // the thatched cap
-  B(0,0,h-.08,w*.56,l*.5,.12,'#f0c969')                            // the crown tuft on top of it
-  B(0,0,.44,w*1.02,l*.22,.07,'#e8dcbc')                            // the twine round it one way
-  B(0,0,h*.62,w*.22,l*1.02,.07,'#e8dcbc')                          //   and the other way, higher up
-  B(w*.34,l*.46,.4,.18,.1,.2,'#e8dcbc')                            //   knotted off at the corner
-  B(w*.3,-l*.42,h*.5,.1,.3,.1,'#8aa845')                           // one green stalk still in it
-  B(-w*.38,l*.3,.14,w*.3,l*.26,.22,'#9a7a46')                      // the damp corner at the bottom
-  return true
- }
-
- // COTTON. Candy land's cotton-candy tree: the paper stick with its stripe wound round, four clumps
- // of floss pulled out to one side, sugar crystals caught in it, a cherry and its stalk on top.
- if(t==='cotton'){
-  const n=seedAt(o),f=FLOSS[(n>>>3)%5],d=wob(n,8,.1)
-  B(0,0,0,w*.9,l*.9,.12,'#cdbfae')                                 // the paper plug it is pushed into
-  B(0,0,.1,.14,.14,h-1.9,'#fff7f0')                                // the paper stick
-  for(let k=0;k<4;k++)B(0,0,.5+k*(h-2.6)/4,.17,.17,.09,f[2])       // the stripe wound round it
-  B(-.35+d,.25,h-2.55,1.7,1.6,1.15,f[0])                           // the left lobe of the floss
-  B(.55+d,-.3,h-2.25,1.5,1.5,1.1,f[1])                             // the right lobe, pulled out higher
-  B(-.15,-.55+d,h-1.5,1.3,1.2,.95,f[2])                            // a third lobe at the front
-  B(.3-d,.35,h-1.15,1.4,1.3,.85,f[1])                              // the crown of the cloud
-  B(-.75+d,-.1,h-1.2,.7,.65,.5,f[0])                               // a wisp coming off the side
-  for(let k=0;k<4;k++)                                             // sugar crystals caught in the floss
-   B(((n>>>(12+k*2))%5-2)*.42,((n>>>(13+k*2))%5-2)*.4,h-2.2+k*.52,.11,.11,.11,'#fffbe8')
-  B(0,0,h-.1,.34,.34,.28,'#e03a5a')                                // the cherry on top
-  B(.16,0,h+.14,.2,.08,.08,'#3f8a4c')                              //   and its stalk
-  return true
- }
-
  // TUMBLEWEED. Three tangles inside each other rather than one lump, twigs standing out of it, a
  // snapped stem across the top, seed heads, and a scrap of paper it has picked up on the way.
  if(t==='tumbleweed'){
@@ -246,48 +206,6 @@ export function plantingModel(m,o){
   B(w*.3,-l*.3,h*.2,.22,.2,.04,'#e8dfc8')                          // a scrap of paper caught in it
   for(let k=0;k<3;k++)                                             // seed heads
    B(((n>>>(18+k))%5-2)*.2,((n>>>(21+k))%5-2)*.2,h*.78,.1,.1,.12,'#d8c26a')
-  return true
- }
-
- // COW. 1.4 m at the shoulder, which is what h is, so every part is a fraction of it: four legs on
- // hooves, the belly under the barrel, the shoulder hump, the rump and its patch, neck, head, muzzle,
- // ears, horns that turn in at the tip, eyes, a collar with a bell, the tail and its tuft, the udder.
- if(t==='cow'){
-  const n=seedAt(o),patch=['#2b2b2b','#7a4a2a','#4a3a30','#8a5a34'][(n>>>3)%4]
-  const hide='#f4f1ea',sh='#e6e1d6',horn='#e2d2a8'
-  // where it is looking, how long the horns came out, which way the tail hangs: all from the hash,
-  // because a field of cows all facing one way with the same horns is a herd of one cow
-  const turn=wob(n,4,.3)*l,tail=wob(n,19,.5),hl=h*.14+((n>>>25)%4)*.02,hx=w*.42
-  let g=0
-  for(const x of [-w*.3,w*.26])for(const y of [-l*.32,l*.32]){
-   const step=wob(n,g*3,.05)*w; g++                                // each leg planted a little apart
-   B(x+step,y,h*.14,.19,.19,h*.44,sh)                              // the legs
-   B(x+step,y,0,.23,.23,h*.14,'#3a3330')                           //   on their hooves
-  }
-  B(0,0,h*.42,w*.86,l*.92,h*.2,sh)                                 // the belly
-  B(-w*.02,0,h*.52,w*.9,l,h*.4,hide)                               // the barrel of the body
-  B(w*.2,0,h*.84,w*.4,l*.9,h*.13,hide)                             // the shoulder hump
-  B(-w*.38,0,h*.54,w*.2,l*.9,h*.34,sh)                             // the rump
-  // THE SPOTS HAVE TO STICK OUT. Cut flush with the body they are inside it, the renderer never
-  // shows them, and 'the cow has three patches' is true in the source and false on the screen -
-  // which is exactly the kind of thing a box count cannot catch. Each one is a shade proud.
-  B(-w*.3,0,h*.9,w*.18,l*.5,h*.06,patch)                           // the patch over its back
-  B(w*.06,l*.26,h*.6,w*.34,l*.52,h*.26,patch)                      //   the one down one flank
-  B(-w*.16,-l*.27,h*.56,w*.2,l*.5,h*.22,patch)                     //   and another on the other
-  B(w*.36,turn*.4,h*.68,w*.26,l*.62,h*.28,hide)                    // the neck
-  B(hx+.1,turn,h*.64,w*.26,l*.56,h*.26,hide)                       // the head, turned where it looks
-  B(hx+.3,turn*1.2,h*.62,w*.13,l*.44,h*.15,'#e9a0a0')              //   the muzzle
-  for(const y of [-1,1]){
-   B(hx+.06,turn+y*l*.36,h*.8,w*.1,l*.2,.07,sh)                    // the ears
-   B(hx+.02,turn+y*l*.2,h*.88,.07,.07,hl,horn)                     // the horns
-   B(hx+.04,turn+y*l*.22,h*.88+hl,.09,.14,.07,horn)                //   turning in at the tip
-   B(hx+.2,turn+y*l*.22,h*.74,.06,.06,.06,'#1b2840')               // the eyes
-  }
-  B(w*.3,turn*.2,h*.58,w*.2,l*.68,.08,'#b4402f')                   // the collar
-  B(w*.3,turn*.2-l*.3,h*.49,.13,.13,.14,'#e0b23c')                 //   with a bell on it
-  B(-w*.46,tail*l*.3,h*.5,.1,.1,h*.32,sh)                          // the tail
-  B(-w*.46-tail*.1,tail*l*.5,h*.34,.13,.13,.16,patch)              //   and its tuft
-  B(-w*.1,0,h*.3,w*.2,l*.5,h*.12,'#e9a0a0')                        // the udder
   return true
  }
 
