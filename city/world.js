@@ -693,7 +693,7 @@ const sizes={
  // windmill country's
  windmill:[6,6,13,'stone'],gable:[5.4,7,9,'stone'],farmhouse:[12,9,9.8,'stone'],cow:[2.2,.9,1.4,'leaves',1],footbridge:[3,7.6,.5],
  // the snow's
- cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],
+ cabin:[10,8,6.2,'stone'],snowpine:[.7,.7,6.4,'wood'],frozenPool:[7,6,.6],snowman:[1.3,1.3,2.3,'leaves'],skilift:[.9,4,9,'metal'],woodpile:[2.4,1.3,1.1,'wood',1],hut:[2.6,2.2,3.9,'wood'],sled:[1.7,.8,.5,'wood',1],
  // where the other vehicles wait (city/game.js parks one on each 'vehicle'), and what they wait on
  workbay:[16,14,6],bayWall:[.45,14,5.8,"stone"],shuttered:[14,12,7,'stone'],premiumPump:[1.2,1,2.25,'metal'],railPier:[1.8,2,10,'stone'],directory:[.38,.38,4,'metal'],vehicle:[1,1,0],dock:[6.4,2.6,.32],helipad:[8,8,.05],strip:[3,40,.02]}
 // A ramp is a thing you drive AT, now from any of its four sides, so nothing solid stands in it. A
@@ -996,6 +996,17 @@ function make(seed,i,j){
    // snowy pines (and the frozen river's banks)
    const n=z==='Frozen river'?3:9
    for(let k=0;k<n;k++){const [u,v]=spot();if(z==='Frozen river'&&u>11&&u<37)continue;add(r()<.12?'boulder':'snowpine',u,v)}
+   // a frozen tarn among them - a pool in a rock bowl, iced over (city/models-alpine.js). Low enough
+   // to drive across, which is why it is placed with no `mat` and so is not something you hit.
+   // WATER ONLY LIES WHERE THE GROUND HOLDS IT. An item sits at the ground height under its own
+   // middle, so a 7 m plate of ice dealt onto a hillside is a shelf hanging off the slope - and
+   // 'Mountain' is one of the zones this branch dresses, where the ground can fall away faster than
+   // the plate is wide. So four spots are drawn and the tarn takes the first one that is a hollow,
+   // measured across its own footprint. Four rather than one so a steep chunk can still have a tarn
+   // on the one flat bench in it, and a fixed four so the chunk's random stream does not shift.
+   const tarn=[0,1,2,3].map(()=>[13+r()*22,13+r()*22]),G=(a,b)=>groundAt(seed,x+a,y+b)
+   const hollow=tarn.find(([u,v])=>Math.abs(G(u-4,v)-G(u+4,v))<1.1&&Math.abs(G(u,v-4)-G(u,v+4))<1.1)
+   if(hollow&&r()<.7)add('frozenPool',hollow[0],hollow[1])
    if(r()<.3)add('snowman',...spot(),Math.floor(r()*4))
   }
  }else if(desert&&z!=='Dry lake'){

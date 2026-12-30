@@ -112,9 +112,13 @@ export function passBlock(seed,i,j,G){
   // a wall of identical trees to drive past. Found by reading an item's id (2,17/p0, key pass413)
   // rather than opening files until one matched, which is how the third one was found too.
   else if(r%5===0){
-   const which=(r>>>6)%3
+   const which=(r>>>6)%4
    if(which===0)add('deadtree',u,v,1.1,1.1,7+r%5,{block:true,mat:'wood'})
    else if(which===1)add('woodpile',u,v,3.4,1.7,1.5,{block:true,mat:'wood'})
+   // A WAYMARK ON A PASS. Somebody walked over this before there was a road, and a cairn is what they
+   // left to say which way. It goes in the variety branch rather than among the pines, because a
+   // waymark in a wood marks nothing (city/models-alpine.js).
+   else if(which===2)add('cairn',u,v,1.6,1.5,1.62+r%6*.13,{block:true,mat:'stone'})
    else add('shrub',u,v,2.6,2.4,1.9,{})
   }
   else add('pine',u,v,.8,.8,9+r%10,{block:true,mat:'wood'})
