@@ -474,3 +474,40 @@ nine tenths of that number was a build-and-drop oscillation in the same function
 there was nothing for the budget to buy: capping work per frame does not remove the work, it moves it
 later, so the only thing it can reduce is the peak - and peaks were no longer what was wrong. **Fix
 everything else inside a number before you spend anything to improve it.**
+
+
+---
+
+## 15.6% of every box this world draws can never be seen
+
+Measured 30 December, with `tools/buried.mjs` (written by the rock-formation agent) weighted by how
+many of each model the world actually places, over 961 chunks of seed 413:
+
+| | |
+|---|---|
+| boxes drawn by placed models | 253,157 |
+| of those, sealed inside another box and never visible from any angle | **39,537 (15.6%)** |
+
+It is concentrated, which is the good news. Three models are 28,000 of the 39,500:
+
+| waste | model | |
+|---|---|---|
+| 12,930 | oak | 15 buried boxes x 862 placed |
+| 8,520 | pine | 10 x 852 |
+| 6,505 | shrub | 5 x 1,301 |
+| 1,988 | boulder | 7 x 284 |
+| 920 | hay | 8 x 115 |
+
+**These boxes are not junk - they are the renovation.** The oak's fifteen are its boughs, its
+under-skirt clumps and its acorn clusters: the detail Robert asked for, drawn correctly, and
+swallowed by the canopy tiers above them. So the fix is to MOVE them until they can be seen, not to
+delete them, and that is per-model geometry work with a judgement in it rather than a sweep.
+
+Two things make this the best performance lead in the file. It is deterministic, so it can be
+measured on a loaded machine, which almost nothing else here can. And it is pure waste: every one of
+those boxes costs a phone its triangles and its fill and returns nothing at all, at any distance,
+from any angle.
+
+**121 of 284 models have at least one.** The detector is `node tools/buried.mjs` (a TOOL, not a
+check - it would redden the suite on work that predates it by months), and `--all` lists every box
+with its colour and position.
