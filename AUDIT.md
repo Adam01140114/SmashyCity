@@ -4960,3 +4960,42 @@ before - mutated back, the box-only picture goes to 6,085 and 10,117 blocks whil
 untouched. The new bound on the cylinder was first written as 9,000 blocks, and the unbounded build
 sailed straight under it at 5,130. **The mutation is what sets the number, not a round figure that
 felt safe.** It is 4,000.
+## Fifty cubes, and not a cube on the screen
+
+Robert, with four Smashy Road screenshots: *"i want our explosions to look cubey and vibrant and
+charmingly detailed like the ones in my smashy road screenshots."*
+
+`tools/explosions.mjs` already asserted that the fireball is cubes. It counted them out of air.js's
+source - fifty, in four cohorts, four colours, four lifetimes - and it passed on every build Robert
+was objecting to. It was right about all of it. The cubes were drawn in the generic particle mesh,
+which is `new T.InstancedMesh(BoxGeometry, new T.MeshBasicMaterial(), FX_POOL)` with one colour per
+instance: **all six faces of a box come out the same value**. Add a tumble on three axes and a cube
+reaches the screen as a flat rotating silhouette. Fifty cubes, no cubes visible.
+
+Every box elsewhere in this world reads as a block because `Mesher.drawBox` BAKES the face shading
+into the vertex colours - top at full, the x faces at .66, the y faces at .84 - and the particle
+mesh is the one place in the game that does not go through it.
+
+**The general lesson, which is not about explosions.** A check that reads the source can tell you a
+thing was BUILT. It cannot tell you the thing is VISIBLE, and those are different questions whenever
+the drawing path differs from the building path. `tools/explosions.mjs` and `tools/cubeboom.mjs` are
+both right and neither replaces the other: one asks what the code makes, the other photographs what
+reaches the player. Where a feature has its own renderer, it needs one of each.
+
+**And the trap on the pixel side**, which cost two attempts. The obvious measurements are worthless:
+"count the distinct colours in the explosion" passes on a soft glow with room to spare, and "count
+separated luminance bands" measured 5-11 on the cubes and 0-11 on the old build depending on which
+frame you caught, because an alpha gradient walks through every band there is. What works is asking
+for the MECHANISM: a flat-shaded cube of colour C puts C, C*.84 and C*.66 on the screen at the same
+time, and a gradient, a sprite and a sphere do not. Zero of those triples on the shipped build, two
+to four on the new one, at both places, on every run. Same family as `seesolid.mjs`'s header - a
+counter that looks right and measures nothing.
+
+**A difference mask needs a still world.** `cubeboom.mjs` isolates the explosion by differencing
+against a frame taken before the bang, which means anything that moves counts as explosion. Three
+things had to go before the number meant anything: fifty-four moving cars and their tyre tracks
+(19,000 pixels in half a second), slow motion switched on AFTER the baseline rather than before it -
+main.js pulls the camera in for it, and that alone painted 32% of the frame - and finally the Old
+town crossroads itself, whose market crowd moves 12,000-15,000 pixels with nothing going off. It
+failed one run in three there, never about the explosion. The answer was a quieter road and a tight
+bar, not a busier road and a loose one, plus a settle that RETRIES until two frames agree.

@@ -8619,3 +8619,64 @@ box holing the ground. The box half is the original assertion, unchanged in mean
 practice; the cylinder half is new, and its ceiling was set by mutation rather than by eye after the
 first value turned out to be one the fault could pass under. `AUDIT.md` has the four ways the new
 check measured the wrong thing before it measured the right one.
+
+## Explosions you can see the cubes in
+
+Robert, with four Smashy Road screenshots: *"compare these screenshots of how the explosions look in
+smashy road with how our explosions look currently. i want our explosions to look cubey and vibrant
+and charmingly detailed like the ones in my smashy road screenshots."*
+
+### What the reference is, written down before anything changed
+
+Off the four pictures, not off a description of them. The fireball is a cluster of SOLID CUBES, each
+one opaque and hiding what is behind it. They are AXIS-ALIGNED with the world like every other box in
+the game, a handful turned a few degrees, none of them tumbling. Each one shows three faces at three
+different brightnesses. The palette is four saturated oranges and reds - nothing white, nothing pale
+yellow. NEAR-BLACK cubes sit below and behind the fire, in the same cube language, outliving it and
+giving the thing a base. Small dark cubes arc outward on VISIBLE DOTTED TRAILS - a line of shrinking
+cubes marking where each has been, which is the "charmingly detailed" part. And it has GAPS: the road
+shows through between the cubes, so the silhouette reads at a glance.
+
+### What ours was
+
+A pair of see-through spheres of radius 11 and 16 metres, growing to 1.25x that - a flat gold disc
+over a quarter of the street for half a second - and behind it fifty cubes in the generic particle
+mesh. That mesh is a `MeshBasicMaterial` with one colour per instance, so all six faces of a box came
+out the same value; each one tumbled on three axes at `age*5, age*4, age*7`. White and pale yellow at
+the heart, mid purple-grey smoke that merged into one slab. `tools/explosions.mjs` counted the fifty
+cubes correctly on every run of that build.
+
+### What it is now
+
+`city/blast.js` holds the reference, the palette, the size steps and the trail maths.
+`city/third.js shadedCubeGeo()` bakes Mesher's own .84/.66 face shading into one unit cube and
+`drawBlast()` instances it - every explosion on screen in ONE draw call, opaque, depth-written,
+lined up with the world and keeping the single yaw it was born with. `city/scene.js` draws the same
+thing in the flat view through `Model.box`, which already shades the same way.
+
+Measured on one blast at a pinned place, against the quiet frame (46 draw calls, 119,796 triangles):
+
+| | peak draw calls | peak triangles | live fx records |
+|---|---|---|---|
+| before | +5 | +3,360 | 186 |
+| after  | +6 | +2,916 | 142 |
+
+**One extra draw call, 444 fewer triangles and 44 fewer particles to step.** The flash's blended
+wash - the part that costs a phone, because it is alpha-blended fragments over the whole scene -
+falls from 118,746 pixels of a 1280x800 frame to 25,700.
+
+### What guards it
+
+`tools/cubeboom.mjs`, in pixels, at two places: a flat-shaded cube of colour C puts C, C*.84 and
+C*.66 on the screen at once and nothing else does. Zero of those triples on `db71e93`, two to four
+on this build. Mutation tested three ways - the face shading flattened, the flash radii put back,
+and the whole change absent. `AUDIT.md` "Fifty cubes, and not a cube on the screen" has why the
+obvious pixel measurements were worthless and what a difference mask needs before it means anything.
+
+### Asked for and not added here
+
+A `blastCubes` knob for the developer menu - `city/tune.js` was being edited by another agent at the
+time, so the code reads `TUNE.blastCubes` defensively and falls back to 1 while the entry is absent.
+It wants: `blastCubes:1`, kind `view`, range `[0,2]`, label *Explosion cubes* / "how many cubes an
+explosion is built of - 0 is none at all, 1 as shipped, 2 is twice as many". Verified end to end by
+poking the value in at runtime: 0 pushes 0 cubes and draws 0, 0.5 draws 66, 1 draws 120, 2 draws 166.
