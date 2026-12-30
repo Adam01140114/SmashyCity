@@ -50,9 +50,13 @@ export const CATEGORIES=[
    // was looked at in the game, where the `crag` and `butte` it reused came out volcanic black and
    // desert red with every check still green
    'bambooStand','karstTower',
-export const ANIMALS=['coppiceStool','hollyBush','nurseLog','bluebellCarpet','charcoalStack','badgerSett','streamCrossing','ivyTrunk','mossBoulder','toadstoolRing','s own planting and
-   // the first things in it that are GROUND rather than something standing on it
-   ',',']
+   // The valley woods (city/models-n-woodland.js): what is actually on a forest floor, as against
+   // what stands on it.
+   'coppiceStool','hollyBush','nurseLog','bluebellCarpet','charcoalStack','badgerSett','streamCrossing','ivyTrunk','mossBoulder','toadstoolRing',
+   // The dry country (city/models-n-dry.js), chosen so that none of the ten reads like the cactus,
+   // the tumbleweed or a boulder at speed - including three that are GROUND you drive over, which
+   // the desert had none of.
+   'ocotillo','joshuaTree','agave','pricklyPear','cholla','deadSaguaro','boneHeap','sandRipples','saltCrust','washStones']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
