@@ -177,8 +177,12 @@ export function shoreModel(m,o){
   // the dropped kerb where people cross, and the two tactile slabs set behind it
   const da=(drop%20)/20*6.2832,dx=Math.cos(da)*R,dy=Math.sin(da)*R
   parts[drop%20]=[dx,dy,()=>B(dx,dy,0,.26+2.0*Math.abs(Math.sin(da)),.26+2.0*Math.abs(Math.cos(da)),.24,kerbTop)]
-  for(const q of [.86,.74])parts.push([dx*q,dy*q,()=>
-   B(dx*q,dy*q,.30,.62+Math.abs(Math.sin(da))*.7,.62+Math.abs(Math.cos(da))*.7,.06,kerbTop)])
+  // ON the surface each one is laid in, which is not the same height for both: the island is a
+  // stepped mound and at .86 of the kerb's radius the top is the lawn's (.46), at .74 the lower
+  // terrace's (.58). Both were drawn at .30 - the height of the paving at the kerb - so both were
+  // inside the courses above them, at nine of the sixteen positions tried.
+  for(const [q,qz] of [[.86,.46],[.74,.58]])parts.push([dx*q,dy*q,()=>
+   B(dx*q,dy*q,qz,.62+Math.abs(Math.sin(da))*.7,.62+Math.abs(Math.cos(da))*.7,.06,kerbTop)])
   for(let k=0;k<8;k++){
    const a=k/8*6.2832+.39,bx=Math.cos(a)*4.3,by=Math.sin(a)*4.3
    parts.push([bx,by,()=>{
@@ -221,8 +225,10 @@ export function shoreModel(m,o){
   B(0,0,1.71,.16,.16,.14+lift(n,2,.1),foam)                       // the jet
   for(let k=0;k<4;k++){const a=k*1.7+.5,rr=.82+lift(n,k*2,.46)
    B(Math.cos(a)*rr,Math.sin(a)*rr,.59,.30+lift(n,k+7,.14),.26,.04,weed)}          // the lily pads
-  for(let k=0;k<3;k++){const a=k*2.2+1.3,rr=.7+lift(n,k*3+1,.5)
-   B(Math.cos(a)*rr,Math.sin(a)*rr,.54,.20+lift(n,k+11,.1),.18,.09,stoneD)}        // pebbles standing proud
+  // pebbles standing proud - in off the rim, because the twelve coping stones ring it at 1.55 and a
+  // pebble thrown out to 1.2 plus its own width was under one of them
+  for(let k=0;k<3;k++){const a=k*2.2+1.3,rr=.58+lift(n,k*3+1,.34)
+   B(Math.cos(a)*rr,Math.sin(a)*rr,.54,.20+lift(n,k+11,.1),.18,.09,stoneD)}
   for(const d of [-1,1])B(d*1.3,d*.5,.44,.46,.40,.08,weed)                         // moss at the line
   B(0,-1.74,.02,1.30,.38,.25,stoneL);B(0,-1.50,.27,1.04,.34,.25,stoneL)            // the two steps
   const C=coping(B,n,12,1.55,.84,.18,stone,stoneL,.52)
@@ -250,14 +256,18 @@ export function shoreModel(m,o){
   B(0,0,.73,1.38,1.38,.05,clayD)                                  // the lip over it
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])
    B(dx*.65,dy*.65,.26,dy?.62:.12,dx?.62:.12,.20,tile)            // the four painted tiles
-  B(0,0,.66,1.30,1.26,.10,soil)                                   // the soil
-  B(vary(n,2,.06),vary(n,5,.06),.76,1.06,1.02,.06,soilD)          // the mulch ring
+  // THE SOIL IS FILLED TO THE BRIM, which is where soil in a pot is. At .66 it was inside the rim
+  // (.55 to .73) and under the lip over it (.73 to .78, and wider than the soil), so the one box that
+  // says this is a planter and not an urn could not be seen from any angle at any position - and
+  // raising it means raising everything standing in it, or they are inside the soil instead.
+  B(0,0,.73,1.30,1.26,.10,soil)                                   // the soil
+  B(vary(n,2,.06),vary(n,5,.06),.83,1.06,1.02,.06,soilD)          // the mulch ring
   for(let k=0;k<5;k++){const a=k*1.4+.4,rr=.3+lift(n,k*2,.22)
-   B(Math.cos(a)*rr,Math.sin(a)*rr,.80,.36+lift(n,k+8,.16),.34,.22+lift(n,k*3+1,.16),k&1?foliage:leaf2)}
+   B(Math.cos(a)*rr,Math.sin(a)*rr,.89,.36+lift(n,k+8,.16),.34,.22+lift(n,k*3+1,.16),k&1?foliage:leaf2)}
   for(let k=0;k<6;k++){const a=k*1.05+.9,rr=.26+lift(n,k*2+3,.3)
-   B(Math.cos(a)*rr,Math.sin(a)*rr,.94+lift(n,k*3+2,.3),.22,.22,.18+lift(n,k+4,.14),bloom)}
+   B(Math.cos(a)*rr,Math.sin(a)*rr,1.03+lift(n,k*3+2,.3),.22,.22,.18+lift(n,k+4,.14),bloom)}
   for(const d of [-1,1])B(d*.72,vary(n,7,.3),.30+lift(n,9,.14),.14,.3,.42,foliage)  // the vines
-  B(.44,-.5,.78,.08,.08,.4,cream)                                 // the label stake
+  B(.44,-.5,.83,.08,.08,.4,cream)                                 // the label stake, in the soil
   return true
  }
 
@@ -279,28 +289,43 @@ export function shoreModel(m,o){
   // basin and roofed a third of the water, which is the same fault the basin's coping had.
   B(vary(n,8,.2)+hw*.84,vary(n,11,.2),.20,hw*.52,hl*.62,.26,rock)  // the tilted ledge, the high corner
   B(vary(n,14,.3),hl*.62,.08,hw*1.2,.14,.14,rockD)                // the split in the shelf
-  B(0,0,.10,hw*1.1,hl*1.0,.06,rockD)                              // the basin floor
+  // (THE BASIN FLOOR IS GONE. A slab hw*1.1 by hl*1.0 at z .10, drawn under the water, inside an
+  //  upper slab that is hw*1.74 wide and runs from .06 to .22 - the same rock, in the same place,
+  //  twice. The upper slab IS the floor of the pool, and the water sits on it.)
   B(0,0,.14,hw*1.08,hl*.98,.11,water)                             // the deep water
   B(vary(n,17,.2),vary(n,20,.16),.25,hw*.56,hl*.46,.03,shallow)   // the sunlit shallows on top of it
-  for(let k=0;k<5;k++){const a=k*1.3+.5
+  // EVERYTHING ROUND THE RIM IS LAID BY BEARING, AND THE LEDGE ROOFS ONE SIDE. The tilted ledge sits
+  // on the +x corner, hw*.52 across and .26 deep, so whatever the bearing put under it was drawn
+  // inside it: a barnacle patch, a mussel cluster, an anemone, a frond of kelp and a pebble, six of
+  // this model's thirty-five boxes between them. clear() turns a bearing that points at the ledge
+  // round to the open side rather than dropping the part, so the pool keeps all of its life.
+  const clear=a=>Math.cos(a)>.3?Math.PI-a:a
+  for(let k=0;k<5;k++){const a=clear(k*1.3+.5)
    const sx=Math.cos(a)*hw*.96,sy=Math.sin(a)*hl*.9
    B(sx,sy,.14,.3+lift(n,k*2,.18),.28,.12+lift(n,k*3+1,.12),(n>>>k)&1?rockD:rock)} // the rim stones
-  for(let k=0;k<4;k++){const a=k*1.8+1.1
+  for(let k=0;k<4;k++){const a=clear(k*1.8+1.1)
    B(Math.cos(a)*hw*.78,Math.sin(a)*hl*.74,.21,.28,.24,.05,pale)}                  // barnacle crust
-  for(let k=0;k<3;k++){const a=k*2.1+.2
+  for(let k=0;k<3;k++){const a=clear(k*2.1+.2)
    B(Math.cos(a)*hw*.86,Math.sin(a)*hl*.8,.21,.22+lift(n,k+6,.12),.20,.1,mussel)}  // mussel clusters
-  for(let k=0;k<3;k++){const a=k*2.4+1.6
+  for(let k=0;k<3;k++){const a=clear(k*2.4+1.6)
    B(Math.cos(a)*hw*.5,Math.sin(a)*hl*.44,.22,.16,.16,.08+lift(n,k*2+9,.07),anem)} // the anemones
-  for(let k=0;k<3;k++){const a=k*1.9+2.4
+  for(let k=0;k<3;k++){const a=clear(k*1.9+2.4)
    B(Math.cos(a)*hw*.66,Math.sin(a)*hl*.6,.22,.12,.44+lift(n,k+3,.3),.05,weed)}    // the kelp
-  B(-hw*.4,-hl*.3,.21,.22,.22,.05,anem)                           // the starfish, body
+  // the starfish, up on the water's own surface: at .21 its body and all four arms were inside the
+  // deep water, which runs to .25, and the sunlit shallows lie over the top of that
+  B(-hw*.4,-hl*.3,.25,.22,.22,.05,anem)                           // the starfish, body
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])
-   B(-hw*.4+dx*.22,-hl*.3+dy*.22,.21,dy?.1:.26,dx?.1:.26,.04,anem)                 // its four arms
+   B(-hw*.4+dx*.22,-hl*.3+dy*.22,.25,dy?.1:.26,dx?.1:.26,.04,anem)                 // its four arms
   // THE PEBBLES HAVE TO TOUCH THE SHELF THEY CAME OFF. At 1.3x the half width they landed 1.66 m
   // out with the slab's own edge at 1.27 - three pebbles hanging in the air a hand's breadth from the
   // rock, which is what tools/connected.mjs reported as "tidePool is 2 separate pieces".
-  for(let k=0;k<3;k++){const a=k*2.6+.9
-   B(Math.cos(a)*hw*1.0,Math.sin(a)*hl*.95,.06,.2+lift(n,k*2+5,.1),.18,.1,rockD)}  // pebbles
+  // ...and they have to be OUTSIDE it as well as touching it. At a flat radius they were inside the
+  // upper slab on every diagonal - a circle of pebbles round a square shelf - so the radius is the
+  // slab's own reach along each pebble's bearing, which is the honest way to ring a box.
+  for(let k=0;k<3;k++){const a=clear(k*2.6+.9)
+   const ca=Math.abs(Math.cos(a)),sa=Math.abs(Math.sin(a))
+   const edge=Math.min(ca>1e-4?hw*.88/ca:1e9,sa>1e-4?hl*.86/sa:1e9)+.08
+   B(Math.cos(a)*edge,Math.sin(a)*edge,.06,.2+lift(n,k*2+5,.1),.18,.1,rockD)}      // pebbles
   for(const d of [-1,1])B(d*hw*1.1,d*hl*.55,.18,.36,.3,.05,weed)                   // the wrack drapes
   return true
  }
@@ -330,8 +355,16 @@ export function shoreModel(m,o){
   B(-hw*.74,hl*.26,.42,.11,.40,.38,pale)                          //   its end grain
   B(hw*.42,vary(n,12,.1),.54,.42,hl*1.5,.34,darkw)                // the log laid across them
   B(-hw*.56,hl*.2,.76,.74,.34,.30,bleach)                         // the stub on top
-  for(let k=0;k<4;k++){const sx=vary(n,k*3+2,hw*.9),sy=vary(n,k*3+5,hl*.7)
-   B(sx,sy,.30+lift(n,k*2,.34),.16+lift(n,k+7,.4),.14,.13,k&1?grey:darkw)}         // the branch stubs
+  // THE BRANCH STUBS COME OUT OF THE TOP OF A LOG, each out of a named one, jittered along that log's
+  // own length. Scattered at a hashed x, y and height over the whole pile instead, one of the four
+  // landed inside one of the logs at a quarter of the positions tried - a stub drawn inside the
+  // branch it is meant to be sticking out of, which no box count and no photograph can see.
+  // (the third runs across the pile, so it is jittered along y - and only to .3 of the half depth,
+  //  because at .5 it reached the split plank's nail heads and swallowed one)
+  const LOGTOP=[[0,-hl*.3,.54,hw*.5,0],[0,hl*.26,.80,hw*.4,0],[hw*.42,0,.88,hl*.3,1],
+   [-hw*.56,hl*.2,1.06,.2,0]]
+  for(let k=0;k<4;k++){const [lx,ly,lz,amp,ax]=LOGTOP[k],j=vary(n,k*3+2,amp)
+   B(lx+(ax?0:j),ly+(ax?j:0),lz,.16+lift(n,k+7,.4),.14,.13,k&1?grey:darkw)}        // the branch stubs
   B(vary(n,15,.2),-hl*.52,.80,hw*1.1,.30,.10,grey)                // the split plank
   for(let k=-1;k<=1;k++)B(k*hw*.42,-hl*.52,.90,.09,.09,.04,darkw) //   its three nail heads
   // the coil clear of the logs: tucked under the second one it was drawn and then hidden, which a
@@ -344,7 +377,10 @@ export function shoreModel(m,o){
   // ...and the chips on the sand the pile silted into, for the same reason the tide pool's pebbles
   // are: scattered at 1.2x the half width they left the mound's edge behind and the pile measured as
   // two separate things.
-  for(let k=0;k<3;k++)B(vary(n,k*4+1,hw*.95),vary(n,k*4+8,hl*.9),.04,.18,.16,.1,k&1?bleach:grey)
+  // ...and ON the sand rather than in it, behind the lip in front of the pile: at z .04 they were
+  // inside the mound, which runs to .06, and anywhere forward of the middle they were inside the lip
+  // (.06 to .14) or under the long log as well.
+  for(let k=0;k<3;k++)B(vary(n,k*4+1,hw*.95),hl*.3+vary(n,k*4+8,hl*.45),.06,.18,.16,.1,k&1?bleach:grey)
   B(-hw*.95,-hl*.35,.0,.46,.42,.3,grey)                           // the stone it is wedged against
   return true
  }

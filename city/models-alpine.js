@@ -106,8 +106,11 @@ export function alpineModel(m,o){
   const cap=C[courses-1],capZ=cap.z+cap.th
   const core=()=>{
    B(0,0,-.22,w,l,.34,r.dark)                                          // the footing, bedded in
-   B(-w*.18,l*.1,-.08,w*.62,l*.52,.22,r.body)
-   B(w*.2,-l*.14,-.06,w*.5,l*.56,.2,r.band)
+   // (TWO MORE BEDDING SLABS USED TO LIE ON IT, w*.62 and w*.5 across, drawn 2 cm proud of the footing
+   //  and under a first course that is w*.92 wide - so each one showed a two-centimetre sliver of its
+   //  own edge and nothing else, at eight and eleven of sixteen positions. They were there to break
+   //  the footing's square outline, which a box narrower than the footing and narrower than the
+   //  course on top of it cannot do. Deleted: the footing itself is the part that reads.)
    for(let k=0;k<courses;k++){
     const c=C[k]
     B(c.x,c.y,c.z,w*c.f,l*c.f,c.th+.03,k&1?r.dark:r.body)
@@ -134,7 +137,7 @@ export function alpineModel(m,o){
    // the stake standing in the pile, and the tin arrow nailed to it
    [0,-1,()=>{
     B(w*.23,-l*.27,.08,.15,.15,h*.74,TIMBER)
-    B(w*.23+.13,-l*.27,h*.6,.44,.11,.2,TIN)}],
+    B(w*.23+.26,-l*.27,h*.6,.44,.11,.2,TIN)}],   // the arrow clear of the pile, not into it
    // and the two that have already come off, lying against the foot they fell from
    [-1,-1,()=>B(-w*.45,-l*.33,0,w*.3,l*.26,.24,r.dark)],
    [1,1,()=>B(w*.42,l*.37,0,w*.26,l*.22,.19,r.band)])
@@ -202,7 +205,11 @@ export function alpineModel(m,o){
     B(vary(n,k*3+19,R*.3),cy,.08,R*(.8+((n>>>(k+3))&3)*.12),.07,.055,WATER)
    }
    // the hole, and the broken ice heaped on the lip it was cut out onto
-   B(hx,hy,-.02,R*.34,R*.3,.13,WATER)
+   // THE HOLE, standing a little proud of the ice instead of flush in it. The plate runs from .02 to
+   // .12 and the water was drawn from -.02 to .11, so the one dark thing on a white pool - the whole
+   // point of an ice-fishing hole - was inside the ice at every position there is. A chunk mesh has no
+   // holes: water you can see is water drawn on TOP of what it is cut through.
+   B(hx,hy,-.02,R*.34,R*.3,.17,WATER)
    B(hx*1.3,hy,.1,R*.22,R*.3,.1,SNOW)
    B(hx,hy*1.28,.1,R*.3,R*.14,.08,SHADE)
   }])

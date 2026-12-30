@@ -117,19 +117,28 @@ export function volcanicModel(m,o){
   // eventually springs from nothing").
   const tierF=k=>1-k/steps*.8                    // how wide tier k is, as a fraction of the brim
   const tierZ=k=>coneH*k/steps                   // and where its foot sits
+  // AND WHERE THE HASH SHOVED IT. Knowing how wide a tier is is not enough to bolt a part to its
+  // face: every tier is also pushed off centre by up to w*.012, which on a 32 m cone is 38 cm, and a
+  // channel laid 5 cm proud of a face that may have moved 38 cm is a channel inside the mountain
+  // three times in four (tools/buried.mjs read 16 of this model's 36 channel segments as sealed).
+  // So the wobble is a function too, and anything placed against tier k adds it.
+  const tierX=k=>vary(n,k*2+3,w*.012)
+  const tierY=k=>vary(n,k*2+5,l*.012)
+  const lap=.07                                  // how far a tier is drawn up into the one above it
+  // where the two ash aprons' tops are, for everything that stands ON them rather than in them
+  const apronZ=-.3+Math.max(.3,h*.014),apron2Z=-.12+Math.max(.4,h*.022)
   const core=()=>{
    // THE ASH APRON. One flat disc read as a mat the mountain had been stood on; two tiers with the
    // outer one lower give the foot a step, which is what an ash fall actually leaves.
-   B(0,0,-.3,w*1.34,l*1.34,Math.max(.3,h*.014),SCREE)
-   B(0,0,-.12,w*1.12,l*1.12,Math.max(.4,h*.022),DARK)
+   B(0,0,-.3,w*1.34,l*1.34,apronZ+.3,SCREE)
+   B(0,0,-.12,w*1.12,l*1.12,apron2Z+.12,DARK)
    for(let k=0;k<4;k++){                         // the four lobes, where the fall ran furthest
     const a=k*1.5708+.785,lx=Math.cos(a)*w*.64,ly=Math.sin(a)*l*.64
     B(lx,ly,-.26,w*.3,l*.3,Math.max(.26,h*.012)+Math.abs(vary(n2,k*3+3,.18)),SCREE)
    }
    for(let k=0;k<steps;k++){
     const f=tierF(k)
-    B(vary(n,k*2+3,w*.012),vary(n,k*2+5,l*.012),tierZ(k),w*f,l*f,coneH/steps+.07,
-     [BODY,DARK,BAND,BODY,DARK][k%5])
+    B(tierX(k),tierY(k),tierZ(k),w*f,l*f,coneH/steps+lap,[BODY,DARK,BAND,BODY,DARK][k%5])
    }
    // THE BENCH TERRACES: three steps cut right across the cone, each a little wider than the tier it
    // caps. A cone of eleven even tiers still reads as a cone; three benches break it into thirds,
@@ -148,14 +157,30 @@ export function volcanicModel(m,o){
    // This is the trap RENOVATION.md names outright: a part bolted to a constant, on a shape that
    // varies, eventually springs from nothing. Every block is placed off tierF() now, so the dyke
    // cannot leave the mountain however the cone is proportioned.
-   // Two tiers to a block, and each block set at the edge of the UPPER of the two: a block hugging
-   // the tier it STARTS on is already outside the mountain by the time it gets to the top of itself,
-   // which is the same fault one step smaller. Four blocks take it to tier 8 and stop below the rim.
+   // Two tiers to a block, and the block set OUTSIDE the face of the LOWER of the two, which is the
+   // wider. It used to be set just INSIDE the face of the upper one, to stop the top of a block
+   // hanging in the air - and that bought the opposite fault at the bottom, where the lower tier is
+   // 2.3 m wider: all sixteen blocks of both dykes were sealed in the mountain, every build, at every
+   // position tried. A dyke is a wall of harder rock the ash has washed off, so standing proud is the
+   // whole of what it is; it is attached along its full height either way, and above the tier it
+   // starts on it juts, which is correct. tierX()/tierY() keep it on the face the hash actually drew.
+   //
+   // TWO THINGS HAD TO MOVE OUT OF ITS WAY, and both only showed up once it was visible at all -
+   // which is the lesson: a buried part is not costing nothing, it is HIDING what it would collide
+   // with. It stands on the Y faces, because the landslide always tears its wedge out of an X one
+   // (sx*w*.3, 7 m deep) and swallowed the top half of whichever dyke shared that flank. And it is
+   // set to ONE SIDE of the face rather than across the middle, because a lava channel runs down the
+   // middle of every face: a 12 m wall and a 1.3 m channel on the same centre line is the wall drawn
+   // over the channel, and making the dyke proud buried eleven channel segments that had been fine.
+   // The offset is a fraction of the tier, and the channel's wander is in metres, so the narrowest
+   // tier the dyke reaches (.56 of the brim) is what the .19 below has to clear.
+   const dyS=((n2>>>9)&1)?1:-1                                          // which side of the face it cuts
    for(const sgn of [1,-1])for(let k=0;k<4;k++){
-    const tk=k*2,f=tierF(tk+2),th=Math.max(.5,w*.026)
-    const e=f*w*.5-th*.3                                                // just inside that tier's face
-    B(dx0*sgn*e,0,tierZ(tk),th,l*f*.5,coneH*2/steps+.1,CRACK)
-    B(dx0*sgn*(e+th*.5),0,tierZ(tk),th*.6,l*f*.26,coneH*1.6/steps,CAP)
+    const tk=k*2,f=tierF(tk),th=Math.max(.5,w*.026)
+    const e=f*l*.5+th*.5                                                // just outside that tier's face
+    const dxk=dyS*w*f*.34+tierX(tk)                                     // and clear of the channel
+    B(dxk,dx0*sgn*e+tierY(tk),tierZ(tk),w*f*.3,th,coneH*2/steps+.1,CRACK)
+    B(dxk,dx0*sgn*(e+th*.45)+tierY(tk),tierZ(tk),w*f*.2,th*.6,coneH*1.6/steps,CAP)
    }
    // THE RIM: eight blocks of lighter rock round the crater instead of four, so the lip is an
    // octagon rather than a square box, and one of them is low - the notch it blew out.
@@ -164,15 +189,29 @@ export function volcanicModel(m,o){
     const notch=nx===nx0&&!ny
     B(nx*rw*.42,ny*rl*.42,coneH-.04,ny?rw*.98:rw*.2,nx?rl*.98:rl*.2,notch?rimH*.45:rimH,CAP)
    }
-   for(const [nx,ny] of [[1,1],[1,-1],[-1,1],[-1,-1]])                  // the four corners of the lip
-    B(nx*rw*.3,ny*rl*.3,coneH-.04,rw*.34,rl*.34,rimH*(.72+((n2>>>(nx>0?11:14))&3)*.08),CAP)
-   B(0,0,coneH-.34,rw*.86,rl*.86,.3,CRACK)                              // the inner terrace, in shadow
-   B(0,0,coneH-.1,rw*.7,rl*.7,.16,EMBER)                                // the crater floor
-   B(0,0,coneH+.02,rw*.42,rl*.42,.14,CORE)                              // and the white of the throat
+   // the four corners of the lip, at the same radius as the four faces, which is what makes the lip
+   // an octagon with a HOLE in it. At .3 they reached .13 of the way in from the rim - a quarter of
+   // the crater each - and between them, the throat and the spatter cone, 98% of the crater floor was
+   // covered from every angle: a lit floor drawn inside the thing that was meant to be a hole.
+   for(const [nx,ny] of [[1,1],[1,-1],[-1,1],[-1,-1]])
+    B(nx*rw*.42,ny*rl*.42,coneH-.04,rw*.34,rl*.34,rimH*(.72+((n2>>>(nx>0?11:14))&3)*.08),CAP)
+   // THE CRATER FLOOR SITS ON TOP OF THE CONE, NOT INSIDE IT. A chunk mesh cannot subtract, so the
+   // hole is whatever the rim blocks stand around: the topmost tier is solid to coneH+lap, and the
+   // floor, the throat and the spatter cone were all drawn below that line - the glow was inside the
+   // mountain and only the white of the throat ever showed. They start at the tier's own top now, so
+   // the rim still stands 0.8 m or more above the floor and the crater still reads as a bowl.
+   // The inner terrace that used to ring the floor is GONE rather than lifted: at .43 of the rim's
+   // width it lay under either the floor (.35) or the rim blocks (.32 inwards) from every angle
+   // there is, so it was a ring of shadow nothing could ever see - one box off 284 placements each.
+   const cfZ=coneH+lap
+   B(0,0,cfZ,rw*.7,rl*.7,.16,EMBER)                                     // the crater floor
+   B(0,0,cfZ+.12,rw*.42,rl*.42,.14,CORE)                                // and the white of the throat
    // the spatter cone standing in the crater - the thing that makes the hole read as a hole with
-   // something alive in it rather than a lit square
-   B(rw*.24,-rl*.2,coneH,rw*.22,rl*.22,rimH*.8,DARK)
-   B(rw*.24,-rl*.2,coneH+rimH*.8,rw*.1,rl*.1,.12,GLOW)
+   // something alive in it rather than a lit square. Clear of the rim's corner blocks, which reach
+   // .13 to .47 of the rim across both axes and were swallowing its glowing tip whenever the hash
+   // dealt one of them a tall corner.
+   B(rw*.2,rl*.04,cfZ+.1,rw*.22,rl*.22,rimH*.8,DARK)
+   B(rw*.2,rl*.04,cfZ+.1+rimH*.8,rw*.1,rl*.1,.12,GLOW)
   }
   const parts=[]
   // THE BUTTRESS SPURS. A ridge running down each flank, three blocks, each shorter and thinner than
@@ -190,17 +229,29 @@ export function volcanicModel(m,o){
   // has a levee of cooled rock along one side - which is how a channel stays a channel - and spreads
   // into a delta where it reaches the apron.
   for(const [dx,dy] of [[0,-1],[1,0],[-1,0],[0,1]])parts.push([dx,dy,()=>{
+   // THE FLANK THE LANDSLIDE TOOK HAS NO CHANNEL ABOVE THE HEADWALL, and no delta at the bottom of
+   // one. There is a wedge of rock seven metres deep missing where that stretch of channel would run
+   // (the scar, below), so every segment from the slide's foot upwards, its two levees and the delta
+   // the channel fed were drawn inside the slide - twelve boxes, on every build, at every position.
+   // A channel that stops at a headwall is also the truer picture of what a landslide does to one.
+   const slid=dx===sx&&!dy
    let a=0
    for(let k=0;k<steps-2;k++){
+    if(slid&&k>1)break
     const f=tierF(k),e=f*w/2+.05
     a=(k%2?1.5:-1.2)+vary(n,k*2+9,1.4)
-    B(dx*e+dy*a,dy*e+dx*a,tierZ(k),dx?.1:1.3,dy?.1:1.3,coneH/steps+.04,k%3?EMBER:GLOW)
-    if(k%3===1)B(dx*(e+.1)+dy*(a+1.1),dy*(e+.1)+dx*(a+1.1),tierZ(k),dx?.34:.9,dy?.9:.34,
-     coneH/steps+.2,DARK)                                              // the levee alongside it
+    B(dx*e+dy*a+tierX(k),dy*e+dx*a+tierY(k),tierZ(k),dx?.1:1.3,dy?.1:1.3,coneH/steps+.04,
+     k%3?EMBER:GLOW)
+    if(k%3===1)B(dx*(e+.1)+dy*(a+1.1)+tierX(k),dy*(e+.1)+dx*(a+1.1)+tierY(k),tierZ(k),
+     dx?.34:.9,dy?.9:.34,coneH/steps+.2,DARK)                          // the levee alongside it
    }
-   const e0=tierF(0)*w/2+.4                                            // the delta, out on the apron
-   B(dx*e0+dy*a,dy*e0+dx*a,-.1,dx?1.1:3.4,dy?3.4:1.1,.34,EMBER)
-   B(dx*(e0+1.3)+dy*a,dy*(e0+1.3)+dx*a,-.1,dx?.9:4.6,dy?4.6:.9,.24,CRACK)
+   // the delta, OUT ON the apron and not in it: at z -.1 both of its blocks were inside the inner
+   // ash apron, which stands .57 m proud of them, so four channels ran down the mountain and stopped
+   // at the foot with nothing at the end of them. Lava runs OVER an ash fall.
+   if(slid)return
+   const e0=tierF(0)*w/2+.4
+   B(dx*e0+dy*a,dy*e0+dx*a,apron2Z,dx?1.1:3.4,dy?3.4:1.1,.34,EMBER)
+   B(dx*(e0+1.3)+dy*a,dy*(e0+1.3)+dx*a,apron2Z,dx?.9:4.6,dy?4.6:.9,.24,CRACK)
   }])
   // THE LANDSLIDE: a wedge torn out of one flank, the headwall it tore back to, and the rubble
   // fanned out below. A cone with a bite out of it is a cone you can tell from the other cone.
@@ -215,12 +266,18 @@ export function volcanicModel(m,o){
   }])
   // the parasitic cone: a second, much smaller vent that opened on the far flank, with a tongue of
   // lava run out of it
+  // ...AND IT HAS TO BE ON THE OUTSIDE OF THE MOUNTAIN. Drawn at .34 of the width and a tenth of the
+  // height up, all five of its boxes were inside the cone: at tier 1 the mountain is .93 of the brim
+  // wide, so .34 is deep in the rock. It stands on the ash apron at the foot now, straddling tier 0's
+  // face, which is where a flank vent actually opens - a third of it in the mountain, the rest proud.
   parts.push([-sx,1,()=>{
-   const cw=w*.17,cz=coneH*.1,px=-sx*w*.34
+   const cw=w*.17,cz=apronZ,px=-sx*tierF(0)*w*.5
    B(px,l*.2,cz,cw,cw,h*.1,DARK)
    B(px,l*.2,cz+h*.1,cw*.72,cw*.72,h*.06,BODY)
    B(px,l*.2,cz+h*.16,cw*.4,cw*.4,.13,EMBER)
-   B(px,l*.2,cz+h*.17,cw*.2,cw*.2,.11,GLOW)
+   B(px,l*.2,cz+h*.16+.13,cw*.2,cw*.2,.11,GLOW)   // ON the ember, not .13 above it: out at the foot
+                                                  // of the mountain that gap is not bridged by a tier
+                                                  // any more, and tools/connected.mjs saw the tip adrift
    B(px+(-sx)*cw*.7,l*.2+cw*.6,cz-.2,cw*.8,cw*1.3,.3,EMBER)            // the tongue off its foot
   }])
   // THE FUMARELE SHELF: a ledge high on one flank where the gas comes out and has stained the rock
@@ -231,16 +288,27 @@ export function volcanicModel(m,o){
    B(-sx*w*e,-l*e*.5,tierZ(tk),w*.16,l*.2,Math.max(.3,coneH*.022),CAP)
    B(-sx*w*e,-l*e*.5,tierZ(tk)+Math.max(.3,coneH*.022),w*.11,l*.14,.22,SULPH)
   }])
-  // obsidian thrown out round the foot, clamped to the apron's own edge so nothing floats
+  // obsidian thrown out round the foot: on the OUTER apron, outside the inner one, standing on top
+  // of what it landed on. Two faults in one line before this. It was placed on a CIRCLE of radius
+  // w*.62 while the mountain and both its aprons are SQUARES, so every chip on a diagonal - r*.707
+  // from each axis - sat deep inside the cone itself; and at z -.1 even the ones on an axis were
+  // sunk in an apron standing .57 m proud of them. Four of the six, every build. ray() is how far
+  // the square of side w*f reaches along this chip's own bearing, which is the only honest way to
+  // put a round scatter round a square thing.
   const R=w*.62
   for(let k=0;k<6;k++){
    const a=k*2.399+((n2>>>(k*3))&15)/16*1.45
    const c=w*.055*(.42+((n2>>>(k*2+1))&3)*.2)
-   const rr=R*(.78+((n2>>>(k*2+5))&7)/22)
+   // and nothing is thrown onto the flank that slid: that quarter of the apron is under the slide's
+   // own debris fan, which stands .57 m proud of the ash, so a chip landing there is inside it.
+   if(Math.cos(a)*sx>.72)continue
+   const ca=Math.abs(Math.cos(a)),sa=Math.abs(Math.sin(a))
+   const ray=f=>Math.min(ca>1e-4?w*f/ca:1e9,sa>1e-4?l*f/sa:1e9)
+   const rr=Math.min(Math.max(R*(.78+((n2>>>(k*2+5))&7)/22),ray(.57)+c*.6),ray(.66)-c*.6)
    const bx=Math.cos(a)*rr,by=Math.sin(a)*rr
    parts.push([bx,by,()=>{
-    B(bx,by,-.1,c,c*.82,c*.62,k&1?CRACK:SCREE)
-    if(k<3)B(bx,by,-.1+c*.62,c*.6,c*.5,c*.3,CAP)
+    B(bx,by,apronZ,c,c*.82,c*.62,k&1?CRACK:SCREE)
+    if(k<3)B(bx,by,apronZ+c*.62,c*.6,c*.5,c*.3,CAP)
    }])
   }
   around(m,core,...parts)
@@ -350,7 +418,14 @@ export function volcanicModel(m,o){
   const base=(r>>>3)%GLASS.length
   // the flow itself, a shade under its footprint so neighbouring sheets do not weld into a pavement.
   // Its size is tools/obsidian.mjs's handle on this model - it looks for a box at exactly w-.3 by h.
-  m.box(0,0,h/2,w-.3,l-.3,h,GLASS[base])
+  //
+  // IT STARTS ON THE GROUND, AND IT USED TO START HALF WAY UP ITSELF. box()'s z is the BOTTOM of a box
+  // (third.js drawBox: z1 = z + h), not its middle, so `h/2` drew the sheet from h/2 to 3h/2 - the slab
+  // floated half its own thickness clear of the stone, and, far worse, every part laid on top of it is
+  // placed at `h + something`, which was then INSIDE it. That was sixteen of this model's thirty boxes,
+  // over half, and no box count, no colour count and no photograph taken from above could say so
+  // (tools/buried.mjs finds it; tools/buriedrock.mjs names the line that drew it).
+  m.box(0,0,0,w-.3,l-.3,h,GLASS[base])
   // BROKEN ACROSS IN STEPS, each a little lower than the last, which is how a glass flow actually
   // fails. The facets step through all three glasses rather than one picked at random, so a sheet
   // reads as shells of different age instead of one slab with lines scratched on it.
@@ -365,8 +440,14 @@ export function volcanicModel(m,o){
    m.box(fx+fw/2,fy,h+.07+f*.02,.07,fl*.88,.05,BRIGHT[(base+f+2)%BRIGHT.length])
    // and the conchoidal step DOWN off the far corner of it - a shell break is a curve in real glass,
    // so cubed it is two narrow treads, and that is what makes the facet read as scooped out rather
-   // than stuck on
-   m.box(fx-fw*.34,fy-fl*.3,h+.01+f*.02,fw*.3,fl*.26,.05,GLASS[(base+f+2)%GLASS.length])
+   // than stuck on.
+   // A TREAD HAS TO START OUTSIDE THE FACET IT STEPS OFF. At fw*.34 the upper tread sat wholly inside
+   // the facet's own footprint and a shade below its underside, so the thing it was stepping off was
+   // drawn over the top of it - invisible at every one of sixteen positions. It straddles the corner
+   // now: a third of it is proud, which is what a step looks like. Held on to the sheet, because a
+   // tread hanging off the edge of the flow is the opposite fault.
+   m.box(Math.max(-(w-.3)/2+fw*.2,fx-fw*.56),Math.max(-(l-.3)/2+fl*.2,fy-fl*.52),
+    h+.01+f*.02,fw*.3,fl*.26,.05,GLASS[(base+f+2)%GLASS.length])
    m.box(fx-fw*.5,fy-fl*.44,h-.01+f*.02,fw*.2,fl*.18,.05,GLASS[base])
   }
   // THE RIPPLE. A flow stops by wrinkling, and three low ridges across the sheet are what say which
@@ -467,10 +548,14 @@ export function volcanicModel(m,o){
   B(0,my,h*.1,tw*.54,.1,h*.56,CRACK)
   B(0,my-sgn*.03,h*.14,tw*.32,.1,h*.3,EMBER)
   B(0,my-sgn*.05,h*.18,tw*.16,.1,h*.16,GLOW)
-  // the rubble where the roof came down, heaped against the barrel at the collapsed end
+  // the rubble where the roof came down, heaped against the barrel at the collapsed end - OUTSIDE
+  // its end face, which is the whole of what "against" means. `my+sgn*(...)` walked the heap back the
+  // other way, into the barrel, so three of the four blocks were inside the tube at fifteen of
+  // sixteen positions: a heap of rubble drawn in the middle of the pipe it fell off.
   for(let k=0;k<4;k++){
    const c=.26+bit(k*3+5)/7*.22
-   B((-1.5+k)*tw*.26,my+sgn*(.1+bit(k+2)/7*.3),0,c,c*.9,c*.7,k&1?CHAR:CRUST)
+   // out by less than its own half-depth, so the heap stands against the end face and still touches it
+   B((-1.5+k)*tw*.26,my-sgn*Math.max(0,(c*.45-.08)*(.35+bit(k+2)/7*.65)),0,c,c*.9,c*.7,k&1?CHAR:CRUST)
   }
   // a crack along the crest with lava still in it, bending as it goes so it is not a drawn line
   for(let k=0;k<3;k++){
@@ -530,11 +615,15 @@ export function volcanicModel(m,o){
    const by=-pl*.26+k*pl*.26+bit(k*3+17)/7*pl*.04
    B(vary(n,k*3+9,pw*.06),by,t2,pw*(.3+bit(k*2+6)/7*.2),pl*.07,.05,k&1?SULPH_RUST:CHAR)
   }
-  // a plate of crust lifted and cracked off one side, with the dark under its lifted edge
+  // a plate of crust lifted and cracked off one side, with the dark along its lifted edge. BESIDE the
+  // plate, not under it: a chunk mesh has no shadows and no gaps, so a sliver tucked inside the plate
+  // and a shade below its underside is a sliver inside the terrace as well - buried at fourteen
+  // positions of sixteen. Standing just clear of the plate's inner face it reads as the shadow line
+  // the lifted edge throws, which is what it was drawn for.
   const s=((n>>>19)&1)?1:-1
   B(s*pw*.3,-pl*.26,t1,pw*.26,pl*.2,.1,SULPH_RUST)
   B(s*pw*.37,-pl*.26,t1+.08,pw*.14,pl*.16,.1,SULPH_HOT)
-  B(s*pw*.26,-pl*.26,t1-.02,pw*.06,pl*.16,.1,CRACK)
+  B(s*pw*.155,-pl*.26,t1,pw*.06,pl*.16,.1,CRACK)
   // the blister: crust domed up by gas underneath and split across the top
   B(-s*pw*.26,pl*.24,t1-.01,pw*.2,pl*.18,.12,BLEACH)
   B(-s*pw*.26,pl*.24,t1+.11,pw*.08,pl*.14,.05,CRACK)

@@ -96,14 +96,31 @@ const octa=(B,x,y,z,R,hgt,col)=>{
 // the chip's own bearing (hw,hl are the body's half-extents at the foot): scree piles AGAINST a
 // rock, so the near face of every chip now lands inside it. The spread and the sizes are untouched
 // - only the ones that had wandered off the footprint move, and they move the least they can.
-const screeParts=(B,n,count,R,s,cols,z=0,hw=R,hl=R)=>{
+// A CHIP THAT LANDS IN THE BANK ALREADY HEAPED ROUND THIS FOOT IS DRAWN INSIDE IT. Scree is laid
+// round the foot, and so is everything else down there - the grit banks, the rubble apron, the
+// shoulder that broke off - and the two were laid without either knowing the other existed. Measured
+// with tools/buried.mjs: two of a boulder's seven chips were sealed inside its own grit at twelve of
+// sixteen positions, and the same fault runs through the crag, the erratic, the shale shelf and the
+// basalt knot. `foot` is what is already banked and where - [nx,ny,how deep] - and a chip shorter
+// than the bank on its own bearing is NOT DRAWN. Deleting rather than nudging is deliberate: the bank
+// standing in front of it IS the debris the chip was drawn to be, so nothing is lost but the cost.
+const screeParts=(B,n,count,R,s,cols,z=0,hw=R,hl=R,foot=[])=>{
  const out=[]
  for(let k=0;k<count;k++){
   const a=k*2.399+((n>>>(k*3))&15)/16*1.45
   const c=s*(.42+((n>>>(k*2+1))&3)*.2)
+  // .62 is a 52 degree cone either side of the bank's own bearing, which is a measurement and not a
+  // guess: a bank w*.74 wide standing a half-width out subtends about that, and at 44 degrees a shale
+  // shelf still had one chip of four landing in the corner of its apron.
+  if(foot.some(([nx,ny,top])=>(Math.cos(a)*nx+Math.sin(a)*ny)/Math.hypot(nx,ny)>.62&&c*.62<top+.02))continue
   const ca=Math.abs(Math.cos(a)),sa=Math.abs(Math.sin(a))
   const edge=Math.min(ca>1e-4?hw/ca:1e9,sa>1e-4?hl/sa:1e9)
-  const rr=Math.min(R*(.78+((n>>>(k*2+5))&7)/22),edge+c*.4)
+  // AND IT IS NEVER INSIDE THE BODY EITHER. The clamp above was a ceiling with no floor, so a chip
+  // whose hashed radius came out SHORTER than the body's own edge was drawn inside the rock - and
+  // `edge+c*.4` even put the ones that were clamped a tenth of their width in. Between the floor and
+  // the ceiling a chip now sits with its near face within a few centimetres of the body's edge,
+  // touching it (tools/connected.mjs) without being in it (tools/buried.mjs).
+  const rr=Math.min(Math.max(R*(.78+((n>>>(k*2+5))&7)/22),edge+c*.44),edge+c*.5)
   const x=Math.cos(a)*rr,y=Math.sin(a)*rr
   out.push([x,y,()=>B(x,y,z,c,c*.82,c*.62,cols[k%cols.length])])
  }
@@ -139,24 +156,36 @@ export function rockModel(m,o){
   // no two tiers the same thickness either - equal tiers read as a wedding cake, which is the other
   // way a stack of blocks stops looking like rock
   const fr=[0,1,2,3,4].map(k=>.7+((n>>>(k*2+1))&3)*.2),sum=fr.slice(0,tiers).reduce((a,b)=>a+b,0)
-  const tz=[],tf=[]
+  // tx/ty are the tier's own shove off centre, kept for the same reason tf is: the split, the cross
+  // joint and the scar are all laid on a tier's FACE, and a face that the hash has moved by d*.035 is
+  // 8 cm away from where `w*tf[k]*.5` says it is - which is more than those parts are thick, so all
+  // three were drawn inside the rock (tools/buriedrock.mjs: boulder, 16 positions of 16).
+  const tz=[],tf=[],tx=[],ty=[]
   for(let k=0,z=z0;k<tiers;k++){
-   tz.push(z);tf.push(1-k*(out?.1:.13)-Math.abs(vary(n,k*3+5,.03)));z+=bodyH*fr[k]/sum
+   tz.push(z);tf.push(1-k*(out?.1:.13)-Math.abs(vary(n,k*3+5,.03)))
+   tx.push(lean*k+vary(n,k*3+7,d*.035));ty.push(vary(n,k*3+11,d*.035));z+=bodyH*fr[k]/sum
   }
   tz.push(z0+bodyH)
+  const tierAt=z=>{let k=0;while(k+1<tiers&&tz[k+1]<=z)k++;return k}   // which tier a height is in
   const bedZ=z0+T*(.32+((n>>>13)&3)*.06),bedH=Math.max(.08,T*.06)
   const cf=.44+((n>>>17)&3)*.05,cf2=.46+((n>>>19)&3)*.05,cx=lean*2+d*.06,cy=-d*.04
   const capZ=z0+bodyH                                            // where the cap starts, for what stands on it
   const core=()=>{
    B(0,0,gz-.36,w*1.08,l*1.08,.42,r.dark)                                     // the bedrock at its foot
    for(let k=0;k<tiers;k++)
-    B(lean*k+vary(n,k*3+7,d*.035),vary(n,k*3+11,d*.035),tz[k],w*tf[k],l*tf[k],tz[k+1]-tz[k]+.03,k&1?r.dark:r.body)
+    B(tx[k],ty[k],tz[k],w*tf[k],l*tf[k],tz[k+1]-tz[k]+.03,k&1?r.dark:r.body)
    B(lean,0,bedZ,w*.99,l*.99,bedH,r.band)                                     // the bed of softer stone
    B(lean,vary(n,29,l*.12),bedZ+bedH*.3,w*1.02,l*.22,Math.max(.06,T*.025),r.vein)   // the quartz vein in it
-   // the split: a crack driven down ONE FACE, inset inside the narrowest tier it passes. Drawn full
-   // width it is not a crack, it is a black fin standing out of the rock - which is what it was.
-   B(lean*1.4+(((n>>>15)&1)?1:-1)*w*.16,0,z0+bodyH*.3,Math.max(.09,w*.05),l*.5,bodyH*.58,r.crack)
-   B(0,(((n>>>16)&1)?1:-1)*l*.14,z0+bodyH*.5,w*.46,Math.max(.08,l*.045),bodyH*.34,r.crack)  // the cross joint
+   // THE SPLIT: a crack driven down ONE FACE. Drawn full width it is not a crack, it is a black fin
+   // standing out of the rock - which is what it was once - so it was narrowed and inset at w*.16,
+   // and a 12 cm sliver a third of the way into a boulder is a part that cannot be seen from
+   // anywhere. It is ON the face now, standing 60% of its own thickness proud of the tier it crosses
+   // at mid-height: 7 cm of dark on a 2.4 m stone, which is a seam. Below mid-height the rock is
+   // wider and swallows it, above it is narrower and the crack opens, which is how a split looks.
+   const spW=Math.max(.09,w*.05),spK=tierAt(z0+bodyH*.6)
+   B(tx[spK]+(((n>>>15)&1)?1:-1)*(w*tf[spK]*.5+spW*.1),ty[spK],z0+bodyH*.3,spW,l*.5,bodyH*.58,r.crack)
+   const cjT=Math.max(.08,l*.045),cjK=tierAt(z0+bodyH*.67)            // and the cross joint, the same
+   B(tx[cjK],ty[cjK]+(((n>>>16)&1)?1:-1)*(l*tf[cjK]*.5+cjT*.1),z0+bodyH*.5,w*.46,cjT,bodyH*.34,r.crack)
    B(cx,cy,capZ-.02,w*cf,l*cf2,capH+.04,r.cap)                                // the cap of harder stone
    B(cx,cy,capZ+capH-.02,w*cf*.84,l*cf2*.84,Math.max(.05,capH*.26),r.vein)    // its weathered skin
    // the perched block: the piece still sitting on the cap. Without it every boulder ends in one
@@ -170,15 +199,18 @@ export function rockModel(m,o){
   // second copy of the same arithmetic
   const shy=vary(n,23,l*.2),shz=tz[1]+(tz[2]-tz[1])*.55,shT=Math.max(.14,T*.08),shTop=shz+shT
   around(m,core,
-   [sx,0,()=>{
-    B(sx*w*tf[1]*.5,shy,shz,w*.3,l*.56,shT,r.band)                            // the shelf off one flank
-    B(sx*w*tf[1]*.46,shy,tz[1],w*.22,l*.44,shz-tz[1]+.02,r.crack)             // the undercut beneath it
-    B(sx*w*tf[1]*.56,shy+l*.1,shTop,w*.2,l*.24,Math.max(.12,T*.07),r.body)}], // and the slab resting on it
+   [sx,0,()=>{                                                                // all three off tier 1's face
+    B(tx[1]+sx*w*tf[1]*.5,ty[1]+shy,shz,w*.3,l*.56,shT,r.band)                 // the shelf off one flank
+    B(tx[1]+sx*w*tf[1]*.46,ty[1]+shy,tz[1],w*.22,l*.44,shz-tz[1]+.02,r.crack)  // the undercut beneath it
+    B(tx[1]+sx*w*tf[1]*.56,ty[1]+shy+l*.1,shTop,w*.2,l*.24,Math.max(.12,T*.07),r.body)}], // the slab on it
    [-sx,sy,()=>{
-    B(-sx*w*.44,sy*l*.36,gz,w*.4,l*.38,bodyH*(.3+((n>>>25)&3)*.05),r.dark)    // the shoulder that broke off
-    B(-sx*w*.5,sy*l*.42,gz+bodyH*.3,w*.26,l*.24,Math.max(.12,T*.1),r.body)}], // and its knob
-   // the scar: the pale unweathered face a piece came away from, flush with the tier it came off
-   [-sx,-sy,()=>B(-sx*w*tf[2]*.5,-sy*l*.16,tz[2],Math.max(.09,w*.07),l*.3,tz[3]-tz[2],r.cap)],
+    const shH=bodyH*(.3+((n>>>25)&3)*.05)                                     // how high it broke off
+    B(-sx*w*.44,sy*l*.36,gz,w*.4,l*.38,shH,r.dark)                            // the shoulder that broke off
+    B(-sx*w*.5,sy*l*.42,gz+shH,w*.26,l*.24,Math.max(.12,T*.1),r.body)}],      // and its knob, ON it
+   // the scar: the pale unweathered face a piece came away from, flush with the tier it came off -
+   // the tier's own face, tx/ty included, or the hash buries it a third of the time
+   [-sx,-sy,()=>B(tx[2]-sx*(w*tf[2]*.5+Math.max(.09,w*.07)*.1),ty[2]-sy*l*.16,tz[2],
+    Math.max(.09,w*.07),l*.3,tz[3]-tz[2],r.cap)],
    [0,-1,()=>{                                           // a rain runnel worn down each of the two lowest steps
     B(lean*.4-w*.18,-l*tf[0]*.5,tz[0],Math.max(.07,w*.05),Math.max(.1,l*.08),tz[1]-tz[0]+.02,r.crack)
     B(lean*1.2+w*.1,-l*tf[1]*.5,tz[1],Math.max(.06,w*.04),Math.max(.09,l*.07),tz[2]-tz[1]+.02,r.crack)}],
@@ -190,9 +222,16 @@ export function rockModel(m,o){
     // the lichen: a PATCH, on some of them - at a quarter of the top it stopped being lichen and
     // became a lawn, and every boulder in the field wore the same one
     if((n>>>27)&1)B(cx-d*.11,cy-d*.1,capZ+capH+.02,w*.14,l*.16,.03+sc*.02,r.moss)
-    B(sx*w*.3,-sy*l*.3,gz+.02,w*.26,l*.18,.04+sc*.03,r.moss)
-    B(sx*w*tf[1]*.46,shy,shTop,w*.16,l*.3,.03+sc*.02,r.moss)}],               // and a skin of it on the shelf
-   ...screeParts(B,n,7,d*.62,sc,[r.scree,r.dark],0,w*.5,l*.5))
+    // (A THIRD PATCH USED TO LIE AT THE FOOT, at .3 of the width in and 6 cm tall, which is under the
+    //  overhang of the rock itself - 284 boulders each drawing a patch of lichen nothing could see.
+    //  Deleted rather than moved: this model already wears lichen on its cap and on its shelf, and a
+    //  third patch is not what makes it read, it is just the third patch.)
+    // and a skin of it on the shelf - on the OUTER half of the shelf, past the tier's own face. At
+    // .46 of the tier it lay on the inner half, under the rock the shelf comes out of, and at .40 -
+    // which is where moving it clear of the slab resting on it first put it - further under still.
+    B(tx[1]+sx*(w*tf[1]*.5+w*.07),ty[1]+shy,shTop,w*.14,l*.3,.03+sc*.02,r.moss)}],
+   ...screeParts(B,n,7,d*.62,sc,[r.scree,r.dark],0,w*.5+d*.035,l*.5+d*.035,
+    [[sx,sy,.16+sc*.12],[-sx,0,.14+sc*.1],[-sx,sy,bodyH*.3]]))   // the two grit banks and the shoulder
   return true
  }
 
@@ -217,18 +256,21 @@ export function rockModel(m,o){
   const d=Math.min(w,l),sc=Math.max(.3,Math.min(1.4,d/4))
   const capH=Math.max(.3,h*.08),base=.2,bodyH=Math.max(.6,h-capH-base)
   const lean=vary(n,2,1)*d*.06
-  const steps=6,tz=[],tf=[]
-  for(let k=0;k<steps;k++){tz.push(base+bodyH*k/steps);tf.push(1-k*.1-Math.abs(vary(n,k*3+4,.035)))}
+  const steps=6,tz=[],tf=[],tx=[],ty=[]
+  for(let k=0;k<steps;k++){
+   tz.push(base+bodyH*k/steps);tf.push(1-k*.1-Math.abs(vary(n,k*3+4,.035)))
+   tx.push(lean*k+vary(n,k*3+6,d*.04));ty.push(vary(n,k*3+10,d*.04))     // and the hash's shove, kept
+  }
   tz.push(base+bodyH)
   const hx=((n>>>23)&1)?1:-1,chz=tz[2],chH=bodyH*.5                 // the chimney, off one shoulder
   const core=()=>{
    B(0,0,-3,w*1.05,l*1.05,3.4,r.dark)                                    // the foot, buried in the field
    for(let k=0;k<steps;k++)
-    B(lean*k+vary(n,k*3+6,d*.04),vary(n,k*3+10,d*.04),tz[k],w*tf[k],l*tf[k],bodyH/steps+.05,k&1?r.body:r.dark)
+    B(tx[k],ty[k],tz[k],w*tf[k],l*tf[k],bodyH/steps+.05,k&1?r.body:r.dark)
    B(lean,0,base+bodyH*.42,w*.99,l*.99,Math.max(.1,h*.05),r.band)        // the ash beds, one low
    B(lean*2,vary(n,25,l*.1),base+bodyH*.72,w*.86,l*.86,Math.max(.08,h*.035),r.band)   // and one high
-   B(hx*w*tf[2]*.4,l*tf[2]*.28,chz,w*.18,l*.2,chH,r.body)               // the chimney of harder rock
-   B(hx*w*tf[2]*.4,l*tf[2]*.28,chz+chH,w*.24,l*.26,Math.max(.14,capH*.5),r.cap)   // and its capstone
+   B(tx[2]+hx*w*tf[2]*.42,ty[2]+l*tf[2]*.3,chz,w*.18,l*.2,chH,r.body)   // the chimney of harder rock
+   B(tx[2]+hx*w*tf[2]*.42,ty[2]+l*tf[2]*.3,chz+chH,w*.24,l*.26,Math.max(.14,capH*.5),r.cap)  // its capstone
    B(lean*2+d*.05,0,tz[steps]-.02,w*.6,l*.66,capH+.04,r.cap)             // the crumbling cap
    B(lean*2+d*.05,0,tz[steps]+capH-.02,w*.5,l*.56,Math.max(.07,capH*.28),r.band)  // its hard skin
    B(lean*2+d*.05+w*.2,l*.2,tz[steps]-.02,w*.2,l*.22,capH*.5,r.crack)    // the notch out of one corner
@@ -246,20 +288,24 @@ export function rockModel(m,o){
     const far=sc*.42,dep=sc*(.62+((n>>>(k*2+13))&3)*.16)
     B(nx*(w/2+far-dep/2),ny*(l/2+far-dep/2),0,ny?w*.82:dep,nx?l*.82:dep,Math.max(.22,h*.03),r.scree)
    }]),
-   [sx,0,()=>{                                                           // the fissure, and the heat in it
-    B(sx*w*tf[1]*.5,0,tz[1],Math.max(.12,w*.09),l*.42,tz[3]-tz[1],r.crack)
-    B(sx*w*tf[3]*.5,0,tz[3],Math.max(.1,w*.07),l*.3,tz[5]-tz[3],r.crack)  // and the upper segment of it
-    B(sx*w*tf[1]*.54,0,tz[1],Math.max(.1,w*.06),l*.26,(tz[3]-tz[1])*.9,EMBER)
-    B(sx*w*tf[1]*.57,0,tz[1]+bodyH*.05,Math.max(.08,w*.035),l*.14,(tz[3]-tz[1])*.55,GLOW)
+   // THE FISSURE, and the heat in it - off the tier's own face, tx/ty included. Pinned to
+   // `w*tf[k]*.5` alone it was inside the rock whenever the hash shoved that tier outwards, which on
+   // a crag is up to d*.04 against a crack 12 cm thick: both segments and the ember in them.
+   [sx,0,()=>{
+    B(tx[1]+sx*w*tf[1]*.5,ty[1],tz[1],Math.max(.12,w*.09),l*.42,tz[3]-tz[1],r.crack)
+    B(tx[3]+sx*w*tf[3]*.5,ty[3],tz[3],Math.max(.1,w*.07),l*.3,tz[5]-tz[3],r.crack)  // the upper segment
+    B(tx[1]+sx*w*tf[1]*.54,ty[1],tz[1],Math.max(.1,w*.06),l*.26,(tz[3]-tz[1])*.9,EMBER)
+    B(tx[1]+sx*w*tf[1]*.57,ty[1],tz[1]+bodyH*.05,Math.max(.08,w*.035),l*.14,(tz[3]-tz[1])*.55,GLOW)
     B(sx*(w*.5+sc*.1),0,0,w*.18,l*.4,Math.max(.14,h*.02),r.moss)}],       // the crust round its mouth
    [-sx,0,()=>{
-    B(-sx*w*tf[2]*.5,vary(n,21,l*.18),tz[2]+bodyH*.06,w*.3,l*.5,Math.max(.2,h*.06),r.band)  // the shelf
-    B(-sx*w*tf[2]*.46,vary(n,21,l*.18),tz[2],w*.24,l*.4,bodyH*.06+.02,r.crack)              // the overhang under it
-    B(-sx*w*tf[2]*.56,vary(n,21,l*.18)+l*.08,tz[2]+bodyH*.06+Math.max(.2,h*.06),w*.22,l*.24,Math.max(.22,h*.07),r.body)}],
+    B(tx[2]-sx*w*tf[2]*.5,ty[2]+vary(n,21,l*.18),tz[2]+bodyH*.06,w*.3,l*.5,Math.max(.2,h*.06),r.band)  // the shelf
+    B(tx[2]-sx*w*tf[2]*.46,ty[2]+vary(n,21,l*.18),tz[2],w*.24,l*.4,bodyH*.06+.02,r.crack)   // the overhang under it
+    B(tx[2]-sx*w*tf[2]*.56,ty[2]+vary(n,21,l*.18)+l*.08,tz[2]+bodyH*.06+Math.max(.2,h*.06),w*.22,l*.24,Math.max(.22,h*.07),r.body)}],
    [-sx,1,()=>{
     B(-sx*w*.6,l*.2,.02,w*.22,l*.3,h*.26,r.dark)                         // the slab that slid off
     B(-sx*w*.6,l*.36,.02,w*.2,l*.14,h*.17,r.cap)}],                      // and the broken end of it
-   ...screeParts(B,n,7,d*.66,sc,[r.scree,r.dark],0,w*.5,l*.5))
+   ...screeParts(B,n,7,d*.66,sc,[r.scree,r.dark],0,w*.53,l*.53,
+    [[1,0],[-1,0],[0,1],[0,-1]].map(d2=>[...d2,Math.max(.22,h*.03)]).concat([[-sx,1,h*.26]])))
   return true
  }
 
@@ -285,7 +331,10 @@ export function rockModel(m,o){
   const core=()=>{
    B(0,0,0,w*.96,l*.96,pad,r.dark)                                       // the pavement they stand on
    B(0,-l*.44,0,w*.8,l*.16,pad*1.7,r.band)                               // the step it breaks off at
-   B(vary(n,27,w*.1),l*.2,pad*.45,w*.78,l*.1,pad*.85,r.vein)             // a pale seam of quartz across it
+   // a pale seam of quartz across it, BEHIND the back row of prisms and standing on the pavement
+   // rather than in it. At y=l*.2, buried in the pavement to within 5 cm of its top, the five columns
+   // between them covered all but a fiftieth of the only face of it that could show.
+   B(vary(n,27,w*.1),l*.36,pad*.5,w*.78,l*.1,pad*.9,r.vein)
    for(let k=0;k<5;k++){
     const x=px[k]*w+vary(n,k*2+17,cw*.12),y=py[k]*l+vary(n,k*2+21,cl*.12)
     B(x,y,pad*.9,cw,cl,ch[k],k%2?r.body:r.dark)
@@ -304,16 +353,26 @@ export function rockModel(m,o){
   around(m,core,
    [1,1,()=>{                                                            // the one that toppled over
     B(w*.42,l*.3,.03,w*.5,cl*.9,cw*.8,r.dark)
-    B(w*.63,l*.3,.03,Math.max(.08,cw*.22),cl*.84,cw*.74,r.cap)           // and its broken end
+    // and its broken end, ON the end. At w*.63 it was inside the log - narrower, shorter and lower
+    // than the block it was meant to be the face of, so the one pale thing on the fallen column was
+    // drawn where no light reaches. The log reaches w*.67, so that is where its end face is.
+    B(w*.67+Math.max(.08,cw*.22)*.4,l*.3,.03,Math.max(.08,cw*.22),cl*.84,cw*.74,r.cap)
     B(w*.2,l*.34,pad*.9,cw*.9,cl*.9,Math.max(.07,h*.05),r.crack)}],      // the socket it left in the pavement
    [-1,-1,()=>{                                                          // one more leaning on the knot
     B(-w*.44,-l*.28,pad*.6,cw*.5,cl*.7,h*.52,r.body)
     B(-w*.52,-l*.28,0,cw*.72,cl*.6,pad*1.5,r.scree)}],                   // off its own wedge of rubble
    [0,0,()=>{                                                            // the heat in the gap, and sulphur
-    B(0,0,pad*.6,Math.max(.1,w*.1),l*.1,h*.24,EMBER)
-    B(w*.05,-l*.08,pad*.6,Math.max(.07,w*.05),l*.3,h*.15,EMBER)          // and further along the seam
+    // THE HEAT HAS TO COME OUT OF THE TOP OF THE CRACK. Both of these are narrower, shorter and
+    // thinner than the crack they lie in, so the only face of either that can ever be seen is its
+    // top - and both tops stopped a centimetre or two BELOW the crack's. Five centimetres proud now,
+    // worked out from the crack rather than guessed, so it reads as lava in a seam from a bonnet.
+    // ...and ALONG the gap from the middle of it, where the middle prism stands: a column cw wide at
+    // x=0 covered the whole of a glow w*.1 wide at x=0, top face and all.
+    B(-w*.3,0,pad*.6,Math.max(.1,w*.1),l*.1,pad*.4+h*.2+.05,EMBER)
+    B(w*.05,-l*.08,pad*.6,Math.max(.07,w*.05),l*.3,pad*.4+h*.16+.05,EMBER)  // and further along the seam
     B(px[3]*w,py[3]*l,pad*.9+ch[3]+Math.max(.07,h*.05),cw*.7,cl*.6,.06,r.moss)}],
-   ...screeParts(B,n,5,Math.min(w,l)*.72,.5,[r.scree,r.band],0,w*.5,l*.5))
+   ...screeParts(B,n,5,Math.min(w,l)*.72,.5,[r.scree,r.band],0,w*.5,l*.5,
+    [[1,1,cw*.8],[-1,-1,pad*1.5]]))
   return true
  }
 
@@ -357,16 +416,27 @@ export function rockModel(m,o){
    B(bx,vary(n,25,l*.05),0,bw,l*.86,bH*.66,r.body)                            // the small half, tipped away
    B(bx+bw*.06,vary(n,25,l*.05),bH*.64,bw*.84,l*.76,bH*.36,r.dark)
    B(bx+bw*.06,vary(n,25,l*.05),bH-.02,bw*.7,l*.66,Math.max(.15,bH*.14),r.cap)  // and its cap
-   B(ax,0,vz,aw*1.03,l*.3,Math.max(.09,h*.05),r.vein)                         // THE VEIN, across both halves
-   B(bx,0,vz,bw*1.03,l*.3,Math.max(.09,h*.05),r.vein)                         // at the one height
+   // THE VEIN, across both halves at the one height - the thing that says the two blocks used to be
+   // one stone, and so the one part here that must not be allowed to disappear. At aw*1.03 it stood
+   // 1.5% of the block proud of a block the hash shoves by 5%, so it was inside the rock at thirteen
+   // positions of sixteen. It is drawn off the face of the course it actually crosses now, with a
+   // margin wider than that shove, so it is a line across the stone whatever the hash does.
+   const kv=vz<az[1]?0:vz<az[2]?1:2,vm=Math.max(.12,aw*.06)
+   B(ax+vary(n,kv*3+15,aw*.05),0,vz,aw*af[kv]+vm*2,l*.3,Math.max(.09,h*.05),r.vein)
+   B(bx,vary(n,25,l*.05),vz,bw+vm*2,l*.3,Math.max(.09,h*.05),r.vein)
    B(ax+aw*.5,0,0,Math.max(.1,gap*.5),l*.8,aH*.9,r.crack)                     // the shadowed face inside the split
    B(bx-bw*.5,0,0,Math.max(.1,gap*.5),l*.74,bH*.9,r.crack)
   }
   const sx=((n>>>27)&1)?1:-1
   around(m,core,
-   [0,sx,()=>{                                                                // the splinters wedged in the gap
-    B(0,sx*l*.22,0,gap*1.7,l*.16,.26+sc*.2,r.dark)
-    B(0,-sx*l*.1,0,gap*1.5,l*.12,.18+sc*.14,r.scree)}],
+   // the splinters wedged in the gap - IN the gap. Drawn at x=0 they were in it only because the
+   // default sizes put it near there: the gap's middle moves with aw, which the hash varies, and at
+   // the far end of that range a splinter's one visible face was inside the shadowed face of the
+   // split. gc is where the gap actually is (RENOVATION.md: a part pinned to a constant).
+   [0,sx,()=>{
+    const gc=(ax+aw*.5+bx-bw*.5)/2
+    B(gc,sx*l*.22,0,gap*1.7,l*.16,.26+sc*.2,r.dark)
+    B(gc,-sx*l*.1,0,gap*1.5,l*.12,.18+sc*.14,r.scree)}],
    [-1,0,()=>B(-w*.47,vary(n,21,l*.1),aH*.22,Math.max(.08,w*.04),l*.5,aH*.46,r.vein)],   // the glacial polish
    [1,0,()=>B(w*(.5+sc*.04),-l*.1,-.12,w*.14,l*.4,.2+sc*.16,r.scree)],        // frost-heaved stones at its feet
    [0,-1,()=>B(vary(n,17,w*.1),-l*(.5+sc*.04),-.12,w*.4,l*.14,.18+sc*.14,r.scree)],
@@ -374,9 +444,12 @@ export function rockModel(m,o){
     B(ax-aw*.18,l*.14,aH+Math.max(.18,aH*.12)-.04,aw*.5,Math.max(.07,l*.05),.06,r.crack)
     B(ax+aw*.1,-l*.18,aH+Math.max(.18,aH*.12)-.04,aw*.44,Math.max(.06,l*.04),.05,r.crack)
     B(ax+aw*.2,l*.2,aH+Math.max(.18,aH*.12),aw*.3,l*.26,.04+sc*.03,r.band)    // the cobble perched on top
-    B(-w*.3,-l*.3,-.04,w*.22,l*.2,.05+sc*.03,r.moss)
-    B(bx,l*.3,bH*.4,bw*.5,Math.max(.07,l*.05),bH*.3,r.moss)}],
-   ...screeParts(B,n,4,d*.6,sc*.8,[r.scree,r.dark],0,w*.5,l*.5))
+    // (THE PATCH AT THE FOOT IS GONE: 5 cm tall, at .3 of the width in, it was inside the pad of
+    //  glacial till the stone stands on at every position there is. The lichen that reads is the one
+    //  on the sheltered flank, below - a patch under the rock is not lichen, it is a cost.)
+    B(bx,vary(n,25,l*.05)+l*.43+Math.max(.07,l*.05)*.2,bH*.4,bw*.5,Math.max(.07,l*.05),bH*.3,r.moss)}],
+   ...screeParts(B,n,4,d*.6,sc*.8,[r.scree,r.dark],0,w*.5+aw*.05,l*.5+l*.04,
+    [[1,0,.2+sc*.16],[0,-1,.18+sc*.14]]))
   return true
  }
 
@@ -427,16 +500,19 @@ export function rockModel(m,o){
      const off=.34+k*.13+((n>>>(k*3+17))&3)*.03
      B(-w*(.3+off*.4),vary(n,k*3+21,l*.2)+(k-1)*l*.16,.02+k*.07,w*(.3-k*.05),l*(.42-k*.07),Math.max(.1,h*.06),k&1?r.band:r.scree)
     }}],
-   [-1,1,()=>{                                                               // a stack of plates propped on the face
-    B(-w*.16,l*.3,.02,w*.2,l*.2,h*.52,r.dark)
-    B(-w*.2,l*.3,h*.5,w*.24,l*.22,Math.max(.1,h*.06),r.cap)}],
+   // a stack of plates propped ON the face, which means in front of it: at -w*.16 the stack stood
+   // inside the third plate up and was drawn inside the shelf it was leaning against.
+   [-1,1,()=>{
+    B(-w*.36,l*.3,.02,w*.2,l*.2,h*.52,r.dark)
+    B(-w*.40,l*.3,h*.5,w*.24,l*.22,Math.max(.1,h*.06),r.cap)}],
    // the rubble apron along the foot. Kerb-low and close in on purpose - it reaches outside the box
    // the item claims, and anything TALL out there is something you drive through (tools/sizes.mjs).
    [0,-1,()=>B(vary(n,25,w*.08),-l*(.5+sc*.05),-.06,w*.74,l*.16,.16+sc*.12,r.scree)],
    [0,1,()=>B(vary(n,27,w*.08),l*(.5+sc*.05),-.06,w*.6,l*.14,.14+sc*.1,r.scree)],
    [1,0,()=>B(w*.5-w*.02,vary(n,23,l*.18),pz[2],Math.max(.1,w*.05),l*.2,deck*.3,r.crack)],   // the chipped corner
    [0,0,()=>B(px[2]-pw(2)*.5,-l*.06,pz[1]+deck*.62,w*.16,l*.22,.14+sc*.16,r.moss)],          // the scrub in the crack
-   ...screeParts(B,n,4,d*.68,sc*.75,[r.scree,r.dark],0,w*.5,l*.5))
+   ...screeParts(B,n,4,d*.68,sc*.75,[r.scree,r.dark],0,w*.53,l*.54,
+    [[0,-1,.16+sc*.12],[0,1,.14+sc*.1],[-1,0,Math.max(.1,h*.06)]]))
   return true
  }
 
