@@ -63,7 +63,8 @@ import {smallFauna} from './fauna-small.js'
 import {livestockFauna} from './fauna-livestock.js'
 import {arcticFauna} from './fauna-arctic.js'
 import {herpsFauna} from './fauna-herps.js'
-const CHAIN=[herdsFauna,desertFauna,cityFauna,coastFauna,farmyardFauna,outpostFauna,skyFauna,waterFauna,volcanicFauna,snowFauna,woodsFauna,bambooFauna,insectsFauna,birdsFauna,seaFauna,smallFauna,livestockFauna,arcticFauna,herpsFauna]
+import {wetlandFauna} from './fauna-wetland.js'
+const CHAIN=[herdsFauna,desertFauna,cityFauna,coastFauna,farmyardFauna,outpostFauna,skyFauna,waterFauna,volcanicFauna,snowFauna,woodsFauna,bambooFauna,insectsFauna,birdsFauna,seaFauna,smallFauna,livestockFauna,arcticFauna,herpsFauna,wetlandFauna]
 
 // Returns the NAME of the group that drew this chunk, or false. The name is what makes
 // tools/faunasplit.mjs able to ask "did this claim ever actually draw anything" - a boolean cannot,
