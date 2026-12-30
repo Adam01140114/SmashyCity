@@ -1529,6 +1529,22 @@ function placeMap(){
 }
 addEventListener('resize',placeMap)
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(placeMap)
+// AND WHENEVER THE SCORE BLOCK ITSELF CHANGES HEIGHT, which is the case the list above misses.
+//
+// Measured at 390x844 and again at 844x390: the map sat at --mapTop 78 px while #points was 98 px
+// tall, so the top of the minimap was drawn over the bonus line - "SMASHED +250" behind a circle, in
+// BOTH orientations. Nothing was wrong with the measurement; it was just taken at the wrong moment.
+// #bonus is empty when the game starts and fills the first time you smash something, and the health
+// bar and the wanted stars come and go all game, so the block's height is not a thing you can read
+// once. A resize listener never fires for any of that: the window has not changed size.
+//
+// So ask the browser to tell us instead of guessing when. One observer on the element whose height
+// is the input, which is as general as this gets - it covers the bonus line, the health bar, the
+// stars, a web font landing late, and anything added under the cash tomorrow.
+if(window.ResizeObserver){
+ const pts=$('points')
+ if(pts)new ResizeObserver(placeMap).observe(pts)
+}
 placeMap();setTimeout(placeMap,400)
 addEventListener('resize',()=>{city.resize();dirty=true})
 function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
@@ -2631,7 +2647,13 @@ window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,wastedState:()=>was
 // report this project has written had to infer which half of the frame was paying from the whole.
 // A FUNCTION, not the arrays: they are reassigned on reset (line 840), so a captured reference goes
 // stale at the first new game and reports the previous one's frames for ever.
- perf:()=>({frames:frames.slice(),sim:times.slice(),draw:draws.slice(),quality:city.quality==null?1:city.quality,govAvg:gov.avg})}
+ perf:()=>({frames:frames.slice(),sim:times.slice(),draw:draws.slice(),quality:city.quality==null?1:city.quality,govAvg:gov.avg}),
+// HOW THE SCREEN IS BEING SPLIT, read-only, for tools/sideways.mjs. views() decides whether the two
+// players sit side by side or one above the other, off `H>W*1.05` - a test a phone turns over when
+// it is rotated, which is precisely why a check has to be able to ask it. Reading the function the
+// renderer actually uses is the only way to be sure the check and the game agree; a check with its
+// own copy of the rule can only ever drift away from it.
+ views}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()

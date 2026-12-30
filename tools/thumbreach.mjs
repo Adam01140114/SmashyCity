@@ -89,7 +89,13 @@ const CENSUS=`
  const controls=[]
  for(const b of document.querySelectorAll('#touch button'))if(vis(b))controls.push({kind:'button',...probe(b)})
  for(const h of document.querySelectorAll('#tsteer .half'))if(vis(h))controls.push({kind:'steer',...probe(h)})
- for(const s of document.querySelectorAll('#tfoot .stick'))if(vis(s))controls.push({kind:'stick',...probe(s)})
+ // '.pad', not '.stick'. The two thumb controls were circles called sticks and are now half-screen
+ // PADS - city/main.js pad('tMove',...) / pad('tAim',...), index.html <div class="pad"> - and this
+ // line was never moved over, so the on-foot census quietly found ZERO of them. It never showed,
+ // because the assertion below it ("0 sticks, not 2") was shadowed by the In/Out z-index failure
+ // this file was written for, which stayed red the whole time. A selector that matches nothing is
+ // the quietest way for a check to stop checking.
+ for(const s of document.querySelectorAll('#tfoot .pad'))if(vis(s))controls.push({kind:'stick',...probe(s)})
  // THE REACHING AREA OF EACH STEERING HALF, sampled across its whole face rather than only at the
  // middle. A button standing on top of its own small patch is the fix working - that patch is meant to
  // be the button. Anything ELSE on top is a place the car silently stops steering, which is the same

@@ -4960,3 +4960,59 @@ before - mutated back, the box-only picture goes to 6,085 and 10,117 blocks whil
 untouched. The new bound on the cylinder was first written as 9,000 blocks, and the unbounded build
 sailed straight under it at 5,130. **The mutation is what sets the number, not a round figure that
 felt safe.** It is 4,000.
+## `vw` is the long side of a phone that has been turned over
+
+Robert: *"also ensure that this game still works on mobile even if its rotated horizontally, right
+now it looks kinda gltichy when its horizontal."*
+
+Everything in `tools/` that drives a browser drives it at 1280x800, and the two checks that make it
+a phone - `thumbreach.mjs` and `crewhud.mjs` - only ever asked for PORTRAIT viewports (390x844,
+360x640). A landscape phone is not a narrow screen and it is not a desktop. It was the one shape
+nothing had ever looked at, and four things were wrong in it at once. Measured at 844x390 in touch
+mode, `tools/sideways.mjs`:
+
+| | |
+|---|---|
+| `#status` 738,206 92x68 · In/Out 776,238 54x36 | the button drawn **inside** the speedometer |
+| on foot: In/Out 776,132 · Jump 607,232 | the button row came apart, both marooned in the look pad |
+| `#tsteerHint` 305,228 233x23 | the steering caption dead centre, printed over the car |
+| `#points` 14,9 132x96 · `#radarWrap` 14,83 77x106 | the minimap over the score block (both ways up) |
+
+**The arithmetic the stylesheet does not show you.** `clamp(79px,11.9vw,108px)` is 46 px on a phone
+held upright and 100 px on the same phone held sideways - `vw` is the SHORT side in portrait and the
+LONG side in landscape, so every vertical offset written in `vw` grows by a factor of two the moment
+the phone turns, on a screen that now has less than half the height to spend. `city/main.js` already
+states the rule for the thumb pads ("in pixels off the screen's shorter side rather than a
+constant"); CSS says it with `vmin`, which is identical to `vw` in portrait, so nothing upright
+moves by a pixel. **A vertical offset in `vw` is a bug waiting for somebody to rotate their phone.**
+
+**And every size breakpoint in `city/city.css` is `max-width`.** An 844 px wide phone escapes
+`@media(max-width:730px)` and `@media(max-width:550px)` entirely, so turning it sideways makes the
+HUD text BIGGER (11 px against 10) on a screen with 54% less height. The short-screen block,
+`@media(max-height:540px) and (pointer:coarse)`, is where a phone on its side gets the phone sizes
+back.
+
+**A percentage and a pixel stack in the same corner cannot stay apart.** `#capture` was at
+`bottom:25%` while the button row, the speedometer and the captions above it were a stack of pixels
+from the bottom edge; at 375x667 the alert landed 8x14 px under the Jump button. Same mistake as the
+`vw`, one level up.
+
+**And the fault that was not landscape at all.** `#tfoot` (the thumb pads) is `z-index:4` and
+`#touch button` was `z-index:2`, with `#touch` at `z-index:auto` so it is not a stacking context and
+its buttons compete with `#tfoot` directly. On foot, `elementFromPoint` at the In/Out button's own
+centre (349,635 at 390x844) returned `div#tAim.pad.aim`: the LOOK pad swallowed every tap aimed at
+In/Out and at Jump. That is the fault Robert reported for In/Out in a boat, in the one state the fix
+for it did not reach - and `thumbreach.mjs` was red on it at `2d404ac`, the whole time, because
+
+**a selector that matches nothing is the quietest way for a check to stop checking.**
+`thumbreach.mjs` censused `#tfoot .stick`; the controls became `#tfoot .pad` when the sticks turned
+into half-screen pads, and nobody moved the selector. Its "0 sticks, not 2" assertion never showed,
+because the z-index failure above it kept the check red anyway. Two faults hiding each other, in a
+check written to find exactly this class of thing. It now measures 14 controls instead of 10.
+
+**A check can do the job of the thing it is testing.** `sideways.mjs` dispatches `resize` at every
+viewport. `placeMap()` has always run on resize. So with the ResizeObserver taken back out of
+`main.js` on purpose - the mutation for the minimap fault - the check stayed GREEN: its own resize
+was re-placing the map. The fixture now grows the score block AFTER the resize has settled, with
+nothing following it that can rescue the map except the observer itself. A mutation that does not go
+red is the only way to find that out, which is why every one of them is run.
