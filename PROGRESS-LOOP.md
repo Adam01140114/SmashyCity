@@ -7964,3 +7964,53 @@ branch could have seen:
 (`connected`, `sizes`, `roofcut`) as well as the ones that count it, and run the full suite once
 after all the branches land - not after each one. Three of the six failures in that run were
 interactions between branches, which is exactly the class of fault a per-branch check cannot reach.
+
+---
+
+## Snow country gets a wolf pack and a moose (`city/fauna-snow.js`)
+
+The snow had the reindeer and nothing else, so every snow chunk with anything alive in it looked the
+same. Two animals that read completely differently now share it: five low grey wolves in a file at a
+lope, and one enormous dark moose that does not go anywhere. Both are `n % 4` against the reindeer's
+`n%4===1` and so cannot land on a reindeer chunk; `tools/snowfauna.mjs` asks both painters about
+every snow chunk in the sweep and fails if any chunk is claimed twice, which is the fault the chain
+makes silent (the second painter asked simply never draws, and `faunasplit` stays green because the
+first one still draws everywhere else).
+
+**Three things found by driving to them, after every number had already agreed.**
+
+1. **Every animal in this game that was run over vanished instead of falling over.**
+   `reactions.js struck()` identifies a figure by `n` and varies the throw with `n % 4`. For a
+   pavement figure `n` is an index. For an ANIMAL it is a NAME - `'3,4/deer0'` - because the animals
+   are drawn rather than simulated and a name is the only stable handle they have. `'3,4/deer0' % 4`
+   is `NaN`, so `push` was `NaN` and the animal was thrown to `NaN, NaN`: a mesh with no coordinates.
+   Deer, sheep, camels, reindeer and cattle all had it, on `main`, for as long as animals have had a
+   knock-down. `tools/knockdown.mjs` could not see it because it reads the SOURCE for the wiring
+   rather than driving a car through one. Fixed in one place with a `vary()` that hashes a string and
+   passes a number through untouched, so no pedestrian moves by a millimetre.
+   **The shape of the trap is worth more than the fix:** the topple itself was perfect, because
+   `tilt` does not go through the arithmetic that broke. A check that measured only how far the top of
+   the animal came down went green on it - mine did, until it was mutation tested against the bug it
+   had just found. It now asserts every number is a number.
+2. **A moose stood inside a log cabin.** Snow village is the only snow zone with BUILDINGS in it, and
+   no existing herd had ever had to solve that - the cattle are in the polder and the sheep in a
+   meadow. A fixed offset off the chunk corner is fine in an empty field and wrong in a village. The
+   moose now picks its spot: a dozen candidates off `n`, scored against `b.items` by the item's own
+   footprint, roomiest wins. Deterministic, and it works in a village, a forest or on a mountain
+   without being told which it is in.
+3. **Bone-white antlers are invisible in snow.** The palmate rack is the whole of a moose at the
+   distance you pass one, and it was drawn the ivory an antler is in a museum - against white ground
+   that is nothing, leaving a dark body on pale legs and no moose. Brown now. No measurement could
+   ever have caught this: a box's width does not know what is behind it.
+
+**Two things left failing, both older than this work and both about the fauna split** (`4c242d8`):
+`tools/knockdown.mjs` still reads `happenings.js` for the deer and the sheep, which moved to
+`fauna-herds.js`, so it fails on `main`. And `tools/drawn.mjs` fails on `main` because
+`fauna-herds.js:herdsFauna` is not in its register - while `fauna-snow.js` is INVISIBLE to that
+register, because it draws only through the `put`/`plain` it is handed and the register finds
+painters by grepping for `s.box(`. Registering it as it stands would fail the other way. Both want
+one fix across the whole chain rather than ten, and belong with whoever merges the chain.
+
+**Screenshots: use Cruise.** `main.js` already says so and it is still the single biggest time sink -
+in Classic the police bust a parked car within seconds of a teleport, three times in this session
+before the mode was changed.
