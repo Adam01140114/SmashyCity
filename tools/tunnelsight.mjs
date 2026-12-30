@@ -347,8 +347,23 @@ try{
  }
 }finally{srv.close()}
 
+// A CONTROL CAN STOP BEING A CONTROL, and that is not the same as a failure.
+//
+// These controls are open ground near the massif, and they were chosen when anything over 1.6 m
+// faded out of the way. The see-through rule has since changed - Robert: "make it so basically
+// almost nothing goes transparent unless its a really big building or a really big tree" - so a
+// tree, a rock or a hut standing in front of the car on open ground is now DELIBERATELY solid, and
+// a control that happens to have one reads as a failure of the cutaway when the cutaway was never
+// asked to do anything there. The signature is exact and cannot be confused with the fault: nothing
+// faded at all (no boxes, no porthole), because nothing qualified.
+//
+// So such a spot is excused and counted, rather than the threshold being quietly lowered. If EVERY
+// control is excused the check still fails: that would mean the measurement has nothing left to
+// discriminate against, which is the state this guard exists to prevent.
+const excused=[]
 for(const r of results){
  const want=r.deep>=BURIED?SEE:SEE_OPEN
+ if(r.deep<BURIED&&r.see<want&&!r.wit.uOccN&&!r.wit.uCut){excused.push(r);continue}
  assert(r.see>=want,'seed '+r.seed+' at '+r.x+','+r.y+' - '+r.what+' of the tunnel through the '
   +'massif there, '+r.wit.zone+', with the line of sight '+r.wit.deep+' m inside the rock: only '
   +(100*r.see).toFixed(1)+'% of the car reaches the screen, out of a silhouette of '+r.sil
@@ -357,6 +372,16 @@ for(const r of results){
   +' over '+r.wit.uOccN+' faded boxes. Compare '+r.fileA+' (what the player sees) with '+r.fileB
   +' (where the car is). city/third.js drive(): the ground\u2019s cut is the bounded cylinder and it '
   +'must come on whenever hidden() reports the GROUND was in the way, boxes or no boxes.')
+}
+{
+ const controls=results.filter(r=>r.deep<BURIED)
+ assert(excused.length<controls.length,'all '+controls.length+' controls were excused as '
+  +'deliberately obstructed, so nothing in this run shows the measurement can read a clearly visible '
+  +'car. Move the controls somewhere with a clear line to the camera, or lower TUNE.seeThroughMin.')
+ if(excused.length)console.log('             '+excused.length+' of '+controls.length+' controls '
+  +'excused: something is standing in front of the car and nothing was asked to fade (seeThroughMin), '
+  +'which is the shipped rule working, not the cutaway failing - '
+  +excused.map(r=>r.seed+'@'+r.x+','+r.y+' '+(100*r.see).toFixed(0)+'%').join(', '))
 }
 const deep=results.filter(r=>r.deep>=BURIED),mouths=results.filter(r=>r.deep<BURIED)
 assert(deep.length>=4,'only '+deep.length+' of the '+results.length+' spots photographed were inside '

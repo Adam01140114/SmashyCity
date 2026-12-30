@@ -92,7 +92,7 @@ try {
   }
   const cut=srcs.filter(t=>t.includes('uOccXZ')||t.includes('uCut'))
   const BOX='vWorld.y>max(yr.x+.35,uFocus.y+uFloor)'
-  const CYL='over=vWorld.y>uFocus.y+max(uLift,uFloor)'
+  const CYL='over=vWorld.y>uFocus.y+uLift'
   __dev.tune.setTune('seeThroughFloor',3.25)
   await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>requestAnimationFrame(r))
   const tracked=third.cut.uFloor.value
@@ -125,14 +125,18 @@ try {
   + 'max(box bottom + .35, car + uFloor). That edge used to be 0.6 m BELOW your car, which is why a '
   + '1.48 m parked car standing in a faded building\'s box dithered away with the building.')
  assert(r.cyl > 0,
-  'the compiled cutaway does not bound the PORTHOLE by the floor: `over` is not '
-  + 'vWorld.y > uFocus.y + max(uLift, uFloor). The porthole is the cut that fires where the GROUND '
-  + 'hides you, and at uLift -0.4 it ate everything more than 0.6 m above your car\'s own ground.')
+  'the compiled porthole no longer reads `over = vWorld.y > uFocus.y + uLift`. That is deliberate and '
+  + 'it is asserted so nobody re-applies the see-through floor to it: the porthole is 3.5 m wide and '
+  + 'centred on your own car, and it only fires when something genuinely hides you. Raising its floor '
+  + 'leaves a metre of rock at car height and the player is looking at a mountain with their car '
+  + 'inside it - tools/tunnelsight.mjs catches that at a tunnel on seed 7. The floor belongs on the '
+  + 'BOX cut, which fades whole buildings across the street; that is where a parked car was eaten.')
 
  console.log('see solid: ' + r.cut + ' of ' + r.programs + ' compiled fragment programs carry the '
-  + 'cutaway; the floor reaches the GPU (set 3.25, uniform 3.25, reset 1.6) and bounds both the box '
-  + 'cut and the porthole. Nothing below ' + r.back + ' m above your car can be dithered away, which '
-  + 'is every parked car, bin, bench, hydrant and post in the world.')
+  + 'cutaway; the floor reaches the GPU (set 3.25, uniform 3.25, reset 1.6) and bounds the box cut, '
+  + 'while the porthole keeps its own floor on purpose. Nothing below ' + r.back + ' m above your car '
+  + 'is dithered away by a fading building - every parked car, bin, bench, hydrant and post in the '
+  + 'street - and the 3.5 m bubble that lets you see your own car in a tunnel is untouched.')
  await done(0)
 } catch (e) {
  console.error(e && e.stack || e)

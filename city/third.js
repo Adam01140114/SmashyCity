@@ -270,7 +270,16 @@ export class Third{
      // It is also deliberately a trim and never a widening: for the first ten metres the old uLift
      // floor is still the higher of the two and still governs, so close in nothing whatever changes,
      // and nothing below you is holed - the rule the max() in IN_OCC keeps for the boxes.
-    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+max(uLift,uFloor);bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;over=over&&vWorld.y>uFocus.y-uCut+max(0.,al-uCut)*(uToCam.y/reach);}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
+    .replace('void main() {','void main() {\n if(uCut>0.){vec2 toCam=uToCam.xz;float reach=length(toCam);vec2 d=vWorld.xz-uFocus.xz;bool over=vWorld.y>uFocus.y+uLift;bool hit;if(reach>.12){vec2 dir=toCam/reach;float al=dot(d,dir);hit=al>1.5&&al<uReach&&length(d-dir*al)<uCut;over=over&&vWorld.y>uFocus.y-uCut+max(0.,al-uCut)*(uToCam.y/reach);}else{hit=length(d)<uCut;}if(hit&&over&&(mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.))>.5)discard;}'
+     // THE PORTHOLE KEEPS ITS OWN FLOOR (uLift), and does NOT take the see-through floor the box cut
+     // takes. The two cuts answer different questions. The box cut fades a whole building, across the
+     // street, and that is where a parked car got eaten for standing in the wrong footprint - the
+     // floor belongs there. The porthole is three and a half metres wide and centred on your own car,
+     // and it only fires when something genuinely hides you. Raising its floor to 1.6 m leaves a metre
+     // of rock around the car at exactly car height: tools/tunnelsight.mjs went red at a tunnel on
+     // seed 7 with 32.2% of the car reaching the screen, which is what being stuck in the scenery
+     // looks like from the driver's seat. A kerbside car inside this bubble may still flicker; being
+     // able to see your own car wins.
      // A whole skyscraper goes see-through, rather than a porthole being punched in it: the boxes that actually
      // hid you came from hidden() above, so any fragment standing inside one of them is dithered away. The 2x2
      // ordered pattern against uOccK lets it come on and off gradually instead of snapping. uLift<1. keeps this
