@@ -20,6 +20,7 @@ import {readdir,readFile} from 'node:fs/promises'
 const DRAWN = `
  alder.js:life                 8  lodge bivouac landing beaconHouse
  fauna-bamboo.js:bambooFauna   4  giant pandas in the Bamboo grove, red pandas there and on the Karst pillars
+  fauna-birds.js:birdsFauna  71  ten wild birds: a skein of geese in a V 55 m up, a starling murmuration that pulses, swallows cutting low over a field, a stork on a stick nest on a roof, a woodpecker clinging upright to a trunk, a barn owl on a fence post that quarters the field after dark, a cock pheasant that flushes straight up, a pair of hopping magpies, a kingfisher that dives off a stake, and a golden eagle mantled on a crag
  fauna-city.js:cityFauna       3  the pigeon flock that bursts when a car comes near, and the stray cat
  fauna-coast.js:coastFauna    18  pelicans in a line over the water, harbour seals hauled out on the rocks
  fauna-desert.js:desertFauna   1  the coyote and the roadrunner
