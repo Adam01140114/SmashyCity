@@ -27,11 +27,63 @@ function lakeGround(c,lot,detail,rect,r){
  }
  const sides=[[ci===0,'w'],[ci===2,'e'],[cj===0,'s'],[cj===2,'n']].filter(s=>s[0]).map(s=>s[1])
  // (along the side: -.12 to 48.12, over the overlap with the next tile, or the water shows through at the seam)
- const band=(s,a,b,col)=>s==='w'?rect(a,-.12,b-a,48.24,col):s==='e'?rect(48-b,-.12,b-a,48.24,col):s==='s'?rect(-.12,a,48.24,b-a,col):rect(-.12,48-b,48.24,b-a,col)
+ //
+ // THE SHORELINE IS NOT A STRAIGHT LINE - and it was. These bands used to be four rects running the
+ // full length of a chunk edge, so the beach, the foam and the shallows met the land along a
+ // dead-straight line parallel to a chunk boundary: every coast and every lake edge in this game was
+ // rectilinear, which is the straight turquoise stripe in Robert's photograph of a lake. Water is in
+ // draw reach of 78.6% of chunks (Hand Off/ALIVE.md 1.1), so that is one of the most looked-at
+ // edges in the world, and it is painted once per zone key and cached for ever - so a wavy one
+ // costs nothing per frame.
+ //
+ // The arithmetic is the whole of it, and all three parts are load-bearing:
+ //
+ //  * Every term is sin(k * 2*pi*t/48) with a WHOLE k and NO PHASE, and those are TWO separate
+ //    requirements doing two separate jobs. The whole harmonic gives the offset the chunk's own
+ //    48 m period, so a tile joins its own far end and the next chunk of the SAME key carries the
+ //    coast on without a kink. The absent phase makes every set zero at t=0, which with the bias
+ //    below puts every edge in the world at the SAME depth where chunks meet - so a chunk joins
+ //    its neighbour cleanly even when the two have different wear and therefore different curves.
+ //    Period alone is not enough for that, and it took writing a check that proved the first and
+ //    claimed the second to see it.
+ //  * The WHOLE STACK moves together on d(t). The beach, the foam and the shallows keep exactly the
+ //    widths they had relative to each other, so no gap can open between two of them: the gap would
+ //    be the difference of two offsets that are equal. A second, smaller e(t) goes on the outermost
+ //    edge alone, so the shallows' WIDTH varies as well as their position.
+ //  * The inner edge against the kerb does not move at all, and nothing may cross 6.95 m whatever
+ //    the harmonics add up to. A beach may wander; the road behind it may not.
+ //  * d(t) IS NEVER POSITIVE. world.js lakeSurface() calls everything within 13 m of the block edge
+ //    sand and everything past it water, and that is what the car drives on; it is not this file's
+ //    to change. A shore painted OUTWARD of its old line would therefore be sand you sink in - the
+ //    exact fault the bamboo note two hundred lines down was written to avoid ("what you see and
+ //    what you drive into are one statement"). So each harmonic set is normalised to peak at
+ //    exactly 1 and then has 1 taken off it: the shore only ever retreats INLAND, every painted
+ //    grain of sand is sand you can drive on, and what is gained is a strip of painted shallows
+ //    over hard bottom - which is what the edge of a beach looks like anyway. The bias has a second
+ //    use: every set now ends at exactly -A, so two chunks with DIFFERENT wear still join without a
+ //    step. Making the surface follow the paint instead would be a change in world.js.
+ //
+ // And it is drawn as a POLYGON, not as a run of narrow rects. A boundary stepped at the resolution
+ // the classic view paints (20 px/m) would trade a straight edge for a visible staircase, and one
+ // path fill of sixty points is cheaper than sixty fillRects besides.
+ // a set per side, so the two arms of a corner chunk are not the same curve twice, and offset by the
+ // chunk's own wear so two lakes in the world do not share one coastline
+ const si=s=>('wesn'.indexOf(s)+(lot.wear||0))%SHORE.length
+ const band=(s,a,b,col,oa=0,ob=0)=>{
+  if(!oa&&!ob)return s==='w'?rect(a,-.12,b-a,48.24,col):s==='e'?rect(48-b,-.12,b-a,48.24,col):s==='s'?rect(-.12,a,48.24,b-a,col):rect(-.12,48-b,48.24,b-a,col)
+  const i=si(s),iw=(i+2)%SHORE.length
+  const dep=(d,t,o)=>Math.max(6.95,d+(o?shoreIn(t,i,1.25)+(o===2?.8*wave(t,iw):0):0))
+  const pt=(t,d)=>s==='w'?[d,t]:s==='e'?[48-d,t]:s==='s'?[t,d]:[t,48-d]
+  const N=60, t0=-.12, t1=48.12
+  c.fillStyle=col;c.beginPath()
+  for(let n=0;n<=N;n++){const t=t0+(t1-t0)*n/N,[x,y]=pt(t,dep(a,t,oa));n?c.lineTo(x,y):c.moveTo(x,y)}
+  for(let n=N;n>=0;n--){const t=t0+(t1-t0)*n/N,[x,y]=pt(t,dep(b,t,ob));c.lineTo(x,y)}
+  c.closePath();c.fill()
+ }
  // (a cliff coast - coast.js: rock face down to surf instead of a beach)
- if(lot.cliffs){for(const s of sides){band(s,11.8,15.6,'#cfeff5');band(s,6.6,12.6,'#8d8072');band(s,6.6,8.2,'#a89c8c');band(s,10.4,11,'#766b5f')}}
- else{for(const s of sides){band(s,12.6,15.4,'#52dacc');band(s,12.4,13.1,'#d3fff4')}
- for(const s of sides)band(s,6.6,12.6,'#ffdf9b')}
+ if(lot.cliffs){for(const s of sides){band(s,11.8,15.6,'#cfeff5',1,2);band(s,6.6,12.6,'#8d8072',0,1);band(s,6.6,8.2,'#a89c8c');band(s,10.4,11,'#766b5f',1,1)}}
+ else{for(const s of sides){band(s,12.6,15.4,'#52dacc',1,2);band(s,12.4,13.1,'#d3fff4',1,1)}
+ for(const s of sides)band(s,6.6,12.6,'#ffdf9b',0,1)}
  for(const s of sides){band(s,-.12,6.6,'#66697a');band(s,6.47,6.85,'#d5cbbc')}     // (from -.12 across too, for the same reason)
  // the road's yellow dashes along the lake's edge (the neighbouring chunk has the other half of the road)
  for(const s of sides)laneMarks(rect,s,'#ffd35c',med(lot,s))
@@ -345,12 +397,77 @@ const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.sli
 // every Pine forest chunk in the world carries the identical patchwork in the identical place,
 // which is Robert's "nothing perfectly uniform" broken at a 48 m pitch.
 const TAU48=Math.PI*2/48
+// The shoreline's harmonics - see band() in lakeGround above. Four sets, so the two arms of a corner
+// chunk and two different lakes do not share one curve; sin-only and whole-numbered, so every one of
+// them is zero at the chunk's corners and has the chunk's period.
+const SHORE=[[.56,-.34,.21,-.13],[.47,.31,-.24,.15],[-.52,.29,.18,-.11],[.44,-.37,-.19,.12]]
+const wvRaw=(t,k)=>k[0]*Math.sin(t*TAU48)+k[1]*Math.sin(2*t*TAU48)+k[2]*Math.sin(3*t*TAU48)+k[3]*Math.sin(5*t*TAU48)
+// Each set's own peak, MEASURED rather than guessed. The bias below subtracts the peak, so a set
+// whose real peak were 0.9 would hold its shore a tenth of the amplitude out past the line the
+// physics uses - which is the whole thing the bias exists to prevent. 480 samples of a curve whose
+// shortest term is 9.6 m is a sample every tenth of a metre.
+const SPK=SHORE.map(k=>{let m=0;for(let n=0;n<480;n++)m=Math.max(m,wvRaw(n*48/480,k));return m})
+// -2A..0, zero only at the peaks: the shore retreats inland and never advances past where it was.
+const shoreIn=(t,i,A)=>A*(wvRaw(t,SHORE[i])/SPK[i]-1)
+// -1..1, for a width that varies on both sides - only ever used on an edge already out in the water
+const wave=(t,i)=>wvRaw(t,SHORE[i])/SPK[i]
+// THE BAY'S CHANNEL (the coast branch of ground() below) runs the other way about. It is bounded
+// not by the chunk's edges but by the ROAD that crosses it at 6.6 m and 41.4 m with the bridge over
+// it, so what it has to come back to at both ends is the width the bridge was built for, not the
+// next tile. Both forms below are sin(pi*u) times a shaping term, and that sine is what carries the
+// zeros at both ends of the run; because it vanishes there, the shaping term inside MAY carry a
+// phase - which the shore's harmonics above may not. bayOut never goes negative, so the channel it
+// drives only ever opens OUT and can never be painted narrower than the water world.js put there;
+// bayAny is signed, for the beach's own outer edge, which has no physics on either side of it.
+const BAYP=[0,1.7,3.3,4.9]
+const bayOutR=(u,i)=>Math.sin(u*Math.PI)*(1+.45*Math.cos(3*u*Math.PI+BAYP[i]))
+const bayAnyR=(u,i)=>Math.sin(u*Math.PI)*Math.cos(2*u*Math.PI+BAYP[i])
+const peakOf=f=>BAYP.map((_,i)=>{let m=0;for(let n=0;n<=360;n++)m=Math.max(m,Math.abs(f(n/360,i)));return m})
+const BPO=peakOf(bayOutR), BPA=peakOf(bayAnyR)
+const bayOut=(u,i)=>bayOutR(u,i)/BPO[i]     // 0..1, zero at both ends
+const bayAny=(u,i)=>bayAnyR(u,i)/BPA[i]     // -1..1, zero at both ends
 const soilField=(u,v,p)=>(
   Math.sin(u*TAU48+1.1+p)*Math.cos(v*TAU48-.4)
  +.64*Math.sin(u*2*TAU48-2.3)*Math.cos(v*3*TAU48+1.7+p)
  +.47*Math.cos(u*3*TAU48+.6+p)*Math.sin(v*2*TAU48-1.2)
  +.36*Math.sin((u+v)*2*TAU48+2.8+p)
 )/2.47
+// PATCHES OF GROUND ARE NOT RECTANGLES - Step 7 of Hand Off/ALIVE.md, and the biggest flat thing
+// in the game. landWash is 49.8% of all non-road ground, it is in 72% of chunks and in draw reach
+// of 93.4% of them, and until now its ONLY primitive was rect(): axis-aligned rectangles on a
+// 1.5-3.6 m lattice. Measured, the colour variation was real - 300 to 1,100 distinct colours in a
+// block - and it still read at the chase camera as rectangular colour blocks, because every edge in
+// it was parallel to one of two axes. That is Robert's "flat colour blocks", and it is what his
+// Lollipop forest screenshot shows underneath the ground-cover bug.
+//
+// So the lattice keeps its positions, its tones and its field - all of that was tuned and measured
+// and none of it was the fault - and only the SHAPE changes. Twenty-four irregular seven-sided
+// patches are worked out once at load, by formula:
+//
+//   * BY FORMULA, not by Math.random() and not typed in. The 2D classic view and the 3D view paint
+//     the same chunk through the same painter, and a shape drawn from a random stream would differ
+//     between them and shimmer on every repaint. Everything in this file is a function of position;
+//     so is this.
+//   * The one chosen for a patch comes off the JITTER the loop has ALREADY computed, which is built
+//     from harmonics of 2*pi/48 - so the choice inherits the tile's period for free, with no new
+//     term and no new trig call, and the discipline the note below keeps is intact. Off the jitter
+//     rather than off `n`, because `n` is what picks the TONE: index the shapes with it and every
+//     dark patch in the world would be the same handful of silhouettes.
+//   * They are scaled by BLOB so a patch covers about the area the rectangle it replaces covered. A
+//     heptagon inside the same box is barely half its area, and leaving it at that would have let
+//     the base colour take back a sixth of the ground - which is the flatness coming in by the
+//     back door while every shape got better.
+const BLOBS=[]
+for(let s=0;s<24;s++){
+ const p=[]
+ for(let k=0;k<7;k++){
+  const a=k*Math.PI*2/7+.34*Math.sin(s*2.3+k*1.7)+s*.41
+  const r=.86+.22*Math.sin(s*1.9+k*2.6)+.10*Math.cos(s*3.1-k*1.1)
+  p.push(Math.cos(a)*r,Math.sin(a)*r)
+ }
+ BLOBS.push(p)
+}
+const BLOB=1.42
 const lift=v=>Math.max(0,Math.min(255,Math.round(v)))
 // Mix a colour part of the way towards another. ONE operation for every tone, so a meadow, a desert
 // and a snowfield each get a family of their own without this file holding a table of biome names.
@@ -371,6 +488,12 @@ const soils=(col,o={})=>{const {damp,pale,bare}={...LAND,...o}
 // of crops is still a piece of ground - a strip of wheat does not come up evenly over thirty metres
 // - and the strips are painted AFTER the ground, so without this they simply covered the wash.
 function landWash(rect,base,inset,o={}){
+ // The irregular patch is hung ON rect rather than passed beside it, and that is deliberate: this
+ // function is also called from city/outdoors.js wildGround(), which is handed `rect` and knows
+ // nothing else about the painter. Adding a parameter would have meant editing that file to keep
+ // the vineyard floor from going back to rectangles. A painter that supplies no rect.patch still
+ // works - it gets the lattice, which is what every caller got before.
+ const patch=rect.patch
  const tone=soils(base,o), step=o.step||3.1, p=o.phase||0
  const [bx,by,bw,bl]=o.box||[inset,inset,48-2*inset,48-2*inset]
  const x9=bx+bw, y9=by+bl
@@ -395,9 +518,12 @@ function landWash(rect,base,inset,o={}){
   // a few hundred times a tile and soilField is fourteen trig calls
   const q=Math.sin((u-v*2)*TAU48+p)
   const w=step*(1.02+.46*Math.abs(n)),l=step*(.96+.5*Math.abs(q))
-  const x0=Math.max(bx,u+jx-w/2),x1=Math.min(x9,u+jx+w/2)
-  const y0=Math.max(by,v+jy-l/2),y1=Math.min(y9,v+jy+l/2)
-  if(x1>x0&&y1>y0)rect(x0,y0,x1-x0,y1-y0,tone[k])
+  if(patch)patch(tone[k],u+jx,v+jy,w*.5*BLOB,l*.5*BLOB,(jx*7.3+jy*5.9+q*3.7+16)|0,bx,by,x9,y9)
+  else{
+   const x0=Math.max(bx,u+jx-w/2),x1=Math.min(x9,u+jx+w/2)
+   const y0=Math.max(by,v+jy-l/2),y1=Math.min(y9,v+jy+l/2)
+   if(x1>x0&&y1>y0)rect(x0,y0,x1-x0,y1-y0,tone[k])
+  }
  }
  // A SECOND, FINER PASS. Three-metre patches read as ground from a car and as nothing at all when
  // you are standing on it: at walking distance one patch fills the view and the ground is one
@@ -415,9 +541,12 @@ function landWash(rect,base,inset,o={}){
   const q=Math.cos((u*2-v*5)*TAU48+p)
   const w=fs*(.8+.7*Math.abs(n)),l=fs*(.75+.8*Math.abs(q))
   const jx=.5*Math.sin((u*5+v*4)*TAU48),jy=.5*Math.cos((u*4-v*5)*TAU48)
-  const x0=Math.max(bx,u+jx-w/2),x1=Math.min(x9,u+jx+w/2)
-  const y0=Math.max(by,v+jy-l/2),y1=Math.min(y9,v+jy+l/2)
-  if(x1>x0&&y1>y0)rect(x0,y0,x1-x0,y1-y0,tone[k])
+  if(patch)patch(tone[k],u+jx,v+jy,w*.5*BLOB,l*.5*BLOB,(jx*19.3+jy*13.7+q*4.3+21)|0,bx,by,x9,y9)
+  else{
+   const x0=Math.max(bx,u+jx-w/2),x1=Math.min(x9,u+jx+w/2)
+   const y0=Math.max(by,v+jy-l/2),y1=Math.min(y9,v+jy+l/2)
+   if(x1>x0&&y1>y0)rect(x0,y0,x1-x0,y1-y0,tone[k])
+  }
  }
 }
 const BWC={deep:hex('#1384ad'),mid:hex('#1aaecb'),shallow:hex('#36c3cf'),foam:hex('#d3fff4'),sand:hex('#ffdf9b'),wet:hex('#e9c98c'),quay:hex('#b9b2a4'),walk:hex('#d9d1c2'),
@@ -486,6 +615,19 @@ export function ground(c,lot,detail){
  // a stream of its own for the road wear below, so adding it does not shift the sequence every other detail here draws from
  const rw=rng(4801+(lot.wear||0)*1103)
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ // One irregular patch of soil, centred on (cx, cy) with half-extents (hw, hl), shape `s` of the
+ // table above, every vertex held inside the box the wash was given. Clamping the VERTICES is what
+ // the rectangle's Math.max/Math.min did: a patch that overruns the edge of a field gets a straight
+ // side along that edge and nothing spills onto the carriageway beside it.
+ rect.patch=(col,cx,cy,hw,hl,s,x0,y0,x1,y1)=>{
+  const q=BLOBS[((s%BLOBS.length)+BLOBS.length)%BLOBS.length]
+  c.fillStyle=col;c.beginPath()
+  for(let i=0;i<14;i+=2){
+   const x=Math.min(x1,Math.max(x0,cx+q[i]*hw)),y=Math.min(y1,Math.max(y0,cy+q[i+1]*hl))
+   i?c.lineTo(x,y):c.moveTo(x,y)
+  }
+  c.closePath();c.fill()
+ }
  if(lot.hills)return heights.paint(c,lot)
  if(lot.north)return northCoast.paint(c,lot)
  if(lot.valley)return paintValley(c,lot)
@@ -540,6 +682,10 @@ export function ground(c,lot,detail){
  }
  // kerb stone, then the planted verge against it, then the footway, then the block's own ground.
  // GV/FW come from TERRAIN so the pavement, the things standing on it and the checks all read one number.
+ // where the bay's channel actually runs, once the coast branch below has worked it out - the
+ // scatter of grit at the end of this function has to keep off the water, and the water is no
+ // longer where a pair of constants said it was
+ let bayL=null,bayR=null
  const blockCol=z==='Dry lake'?'#ffdf9b':z==='Freight yards'?'#b8b1a0':rural?'#88bd66':coast?'#96d966':'#9fd265'
  const pad=(v,k)=>{c.fillStyle=k;c.beginPath();c.roundRect(v,v,48-2*v,48-2*v,1.1);c.fill()}
  for(let [v,k] of [[6.47,'#4d5264'],[6.61,'#f7ead4'],[TERRAIN.kerb,'#d5cbbc'],[FW,'#86b05e']])pad(v,k)
@@ -680,9 +826,37 @@ export function ground(c,lot,detail){
   }
  }
  if(coast){
-  for(let [v,col] of [[12,'#ffdf9b'],[18,'#d3fff4'],[18.56,'#52dacc'],[19.64,'#27c8ce'],[21,'#1bb8ce']])rect(v,6.6,48-2*v,34.8,col)
+  // THE BAY'S CHANNEL WAS FIVE NESTED RECTANGLES. Bluewater Bay is the district the game starts in
+  // and the water you see most of, and its beach met its water along two dead-straight lines
+  // parallel to the chunk's sides for as far as you could see. It is the same fault as the lake's
+  // straight shore (band(), near the top of this file) in the other water painter, and it is fixed
+  // the same way: the bands become polygons whose edges wander.
+  //
+  // What is NOT the same is the constraint, and it is tighter here. world.js BAY says the water is
+  // u 18.5 to 29.5 and the sand 12 to 36, and terrain.js cuts the bed from the same numbers. The
+  // paint already starts its foam half a metre OUTSIDE the water at 18. So the channel may open out
+  // as far as it likes - painted shallows over hard bottom is what the edge of a beach looks like -
+  // but it may close in by at most that half metre, or there is painted beach you drive off into
+  // the water. The two sides take different curves, because the one thing a channel is never is
+  // symmetrical, and the sand's own outer edge takes a third and wider one: that boundary is beach
+  // against grass and nothing drives differently on either side of it.
+  const Y0=6.6, RUN=34.8, NB=26, wr=(lot.wear||0)
+  // The channel only ever OPENS OUT, by up to 1.5 m a side and by nothing at all where the road
+  // crosses it, so it is never narrower than the water world.js says is there and there is never
+  // painted beach over it. The beach's own outer edge wanders both ways: that line is sand against
+  // grass and nothing drives differently on the two sides of it.
+  bayL=y=>-1.5*bayOut((y-Y0)/RUN,wr%4);bayR=y=>1.5*bayOut((y-Y0)/RUN,(wr+2)%4)
+  const sandL=y=>1.9*bayAny((y-Y0)/RUN,(wr+1)%4),sandR=y=>-1.9*bayAny((y-Y0)/RUN,(wr+3)%4)
+  const chan=(col,v,dl,dr)=>{
+   c.fillStyle=col;c.beginPath()
+   for(let n=0;n<=NB;n++){const y=Y0+RUN*n/NB;c.lineTo(v+dl(y),y)}
+   for(let n=NB;n>=0;n--){const y=Y0+RUN*n/NB;c.lineTo(48-v+dr(y),y)}
+   c.closePath();c.fill()
+  }
+  chan('#ffdf9b',12,sandL,sandR)
+  for(const [v,col] of [[18,'#d3fff4'],[18.56,'#52dacc'],[19.64,'#27c8ce'],[21,'#1bb8ce']])chan(col,v,bayL,bayR)
   for(let j=0;j<29;j++){
-   let x=j%2?18.07:29.4,a=7+j*1.19
+   let a=7+j*1.19,x=j%2?18.07+bayL(a):29.4+bayR(a)
    rect(x+r()*.64-.33,a,.36,1.95,'#f7fff0');rect(20+r()*7,a,r()*.792,.145,'#8ce7db')
   }
  }
@@ -762,7 +936,7 @@ export function ground(c,lot,detail){
  if(lm==='haunted'){rect(8,8,32,32,'#4f5a3e');for(let k=0;k<20;k++)rect(9+r()*29,9+r()*29,.8,.2,'#3d4630')}
  if(detail)for(let i=0;i<120;i++){
   let x=r()*48,y=r()*48
-  if(coast&&x>17.7&&x<30.3)continue
+  if(coast&&bayL&&x>17.7+bayL(Math.min(41.4,Math.max(6.6,y)))&&x<30.3+bayR(Math.min(41.4,Math.max(6.6,y))))continue
   rect(x,y,.14+r()*.28,.1+r()*.1,r()<.4?'#fffbbd65':'#52494925')
  }
 }
