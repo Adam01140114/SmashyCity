@@ -373,5 +373,8 @@ document.getElementById('tally').textContent=
  example.size+' model types in the world · '+Object.keys(autos).length+' vehicles · '+CREW.length
  +' characters · '+INTERIORS.length+' interiors'
 show(location.hash.slice(1)||'importance')
-requestAnimationFrame(tick)
+// (there is no frame loop any more: a card is queued when its tab is built and pump() draws a few
+//  per frame until the queue is empty. The line that used to live here called a `tick` that was
+//  deleted with the old loop, so every load of this page threw a ReferenceError before drawing a
+//  single card - which is why tools/look.mjs refuses to photograph the catalogue.)
 </script>

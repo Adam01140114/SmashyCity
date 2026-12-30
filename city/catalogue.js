@@ -32,7 +32,7 @@ export const CATEGORIES=[
  {id:'nature',name:'Nature and terrain',rank:2,
   why:'The ground, and everything growing out of it. More of the frame than anything else, in every zone outside the city.',
   types:['oak','pine','palm','snowpine','willowrow','deadtree','cypressHill','shrub','cactus','canopy',
-   'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike',
+   'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike','erratic','shalestep',
    'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin',
    'seaStack']},
 

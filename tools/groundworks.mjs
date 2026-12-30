@@ -64,7 +64,7 @@ class Rec extends Model{
 }
 const SEED=413, G=(x,y)=>ground(SEED,x,y)
 // the types that get a subsoil pedestal rather than masonry courses (city/civic.js ROCK)
-const ROCKY=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop','hillPot','lavacrust','icerock','rubble'])
+const ROCKY=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop','hillPot','lavacrust','icerock','rubble','erratic','shalestep'])
 const works=(o,b,oz)=>{const m=new Rec();m.ox=o.x;m.oy=o.y;m.oz=oz;m.pose(0);const r=groundworks(m,o,b,SEED);return {m,r}}
 
 // city/third.js's own rule for where it puts a model's underside, so the geometry measured here is
