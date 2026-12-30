@@ -24,7 +24,7 @@ import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance
 import {World,B} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate,roadblock,STARS} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
-import {air,boom} from './air.js'
+import {air,boom,flewInto,crashInto} from './air.js'
 import {sea} from './sea.js'
 import {chaos,flying,mainGun,GUNS} from './chaos.js'
 import {deckFloor,deckAt} from './roads.js'
@@ -585,7 +585,12 @@ export class Getaway{
    // a boat goes on water (and under the bridges); aground it barely moves; aircraft fly (physics.js)
    let land=cls==='heli'?heli(a,a.ctrl,h):cls==='plane'?plane(a,a.ctrl,h):
     move(a,a.ctrl,cls==='boat'?(ground==='water'||ground==='bridge'?'road':'mud'):ground,h)
-   if(cls!=='heli'&&cls!=='plane')this.terrain(a,h)
+   // FLOWN INTO A BUILDING. Asked here, right after the flight step moved it, so the aircraft is
+   // tested where it actually is this frame - and asked of the WHOLE aircraft, wings and rotor disc
+   // included, which the `o.block` loop below cannot do because an aircraft's collision body is its
+   // fuselage and nothing else (city/air.js flewInto).
+   if(cls==='heli'||cls==='plane'){const into=flewInto(this,a);if(into)crashInto(this,a,into)}
+   else this.terrain(a,h)
    if(cls==='boat'){a.surface=ground;if(ground!=='water'&&ground!=='bridge'){const k=Math.exp(-3.2*h);a.vx*=k;a.vy*=k}}
    // (landing from a jump: a puff of dust, or spray off water)
    if(land&&a.p.cls!=='boat'){const wet=!a.deck&&w.surface(a.x,a.y)==='water';this.spray(a.x,a.y,wet?'#eafcff':a.surface==='snow'?'#ffffff':'#d9c7a6',Math.min(12,4+Math.round(land*8)),.45,true)}

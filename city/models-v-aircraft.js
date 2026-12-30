@@ -59,6 +59,7 @@
 //    (city/models-industrial.js). Nothing here touches `a.p`.
 import {ink,white,glass} from './models.js'
 import {mix} from './region.js'
+import {wreckOf} from './wreck.js'
 
 export function aircraftVehicle(m,a,t,detail){
  const cls=a.p&&a.p.cls
@@ -231,7 +232,14 @@ export function heliBody(m,a,t,detail=true){
  // ---- THE MAIN ROTOR: two crossed bars - four arms - at exactly the sizes and colours third.js's
  // own rotor geometry uses, so the 3D machine and the 2D one are the same helicopter. The 3D view
  // builds the body WITHOUT them (a.bare) and turns its own.
- if(!a.bare){
+ //
+ // A BURNT-OUT HULK HAS NO BLADES. They are the one part of this model that city/wreck.js must not
+ // be left to fold and char, because a 9.78 m rotor turning over a wreck in the street reads as a
+ // helicopter that is still running whatever colour it is. wreckOf() rather than `a.hp<=0`, so that
+ // a machine that has been shot down and is still spinning its way to the ground keeps them - which
+ // is the whole of how a fall reads as a fall (city/air.js fall()). city/third.js makes the same
+ // call for the rotor IT hangs on the body.
+ if(!a.bare&&!wreckOf(a)){
   m.pose(a.a+spin,a.pitch,a.lean)
   B(0,0,2.89,9.78,.288,.054,blade)
   B(0,0,2.9,.274,9.78,.053,hub)
@@ -354,7 +362,7 @@ export function planeBody(m,a,t,detail=true){
  // same place and the same colour, so the 2D and the 3D aircraft are one aircraft. The 3D view builds
  // the body WITHOUT it (a.bare) and turns its own.
  const spin=a.prop??t*(a.v>.5?40:0),c=Math.abs(Math.cos(spin)),s2=Math.abs(Math.sin(spin))
- if(!a.bare){
+ if(!a.bare&&!wreckOf(a)){     // (gone with the crash - see the note on the helicopter's rotor)
   B(0,l*.5+.08,1.02-c*.95,.16,.05,c*1.9+.1,tyre)
   B(0,l*.5+.08,.97,s2*1.9+.1,.05,.14,tyre)
  }

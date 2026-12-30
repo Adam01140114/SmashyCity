@@ -48,7 +48,7 @@ export function air(g,h){
    a.boomed=true;boom(g,a.x,a.y,a.blown?a.z:0,a.blown?1.1:1.25)
    const q=g.players.find(q=>q.car===a)
    if(a.blown)a.remove=true;else Object.assign(a,{hp:0,vx:0,vy:0,v:0,forward:0,who:q?a.who:'parked',parked:!q})
-   if(q&&!q.out)g.lose(q,a.blown?'Blown out of the sky':'Shot down')
+   if(q&&!q.out)g.lose(q,a.downBy||(a.blown?'Blown out of the sky':'Shot down'))
   }
  }
  if(g.cars.some(a=>a.remove))g.cars=g.cars.filter(a=>!a.remove)
@@ -106,6 +106,108 @@ export function hurt(g,a,dmg){
   a.hp=Math.max(0,a.hp-dmg)
   if(a.hp<=0){a.shot=true;const q=g.players.find(q=>q.car===a);g.emit('engine',{q})}
  }else if(a.z>1.2){a.over=(a.over||0)+dmg;if(a.over>=26)a.blown=true}
+}
+// ---------------------------------------------------------------- flying into things
+// WHAT A BUILDING DOES TO AN AIRCRAFT.
+//
+// Robert: "add a game mechanic where the player cant crash into buildings with the plane or else the
+// plane will explode, that makes flying it through the city more risky."
+//
+// WHAT WAS ACTUALLY WRONG, because it is not quite what it looks like. An aircraft is not outside the
+// collision system - city/game.js runs the same `o.block` loop for it that it runs for a car, so a
+// plane flown squarely at a skyscraper does stop. But what it stops with is the FUSELAGE, and that is
+// all the game has ever known about an aircraft's shape: city/physics.js car() builds the collision
+// body out of `p.w`, which is 1.9 m for a plane and 2.4 m for a helicopter, giving three overlapping
+// discs 0.93 m across down the centre line. The WING is 9.8 m across and the rotor disc 9.78 m, so
+// the outer four metres of each side has no collision at all - fly past a tower with three metres of
+// daylight on the nose and the wing goes clean through the wall. And where it did stop, it only
+// stopped: it hung there in mid-air grinding against the stonework, losing a little health every
+// 0.39 s, and when it finally died it dropped without ever exploding, because ignite() does not light
+// aircraft (destruction.js flammable) and the explosion in air() below only fires for something that
+// was SHOT down.
+//
+// So this is the rule, and it is about the whole aircraft rather than its fuselage.
+//
+// WHAT COUNTS AS A BUILDING. A world item that BLOCKS, is built of STONE, and stands at least CRASH_H
+// metres. Stone is the game's own word for "you cannot smash through this" - city/game.js materials
+// gives it infinite mass and infinite health, where wood, metal, plastic, glass and drystone can all
+// be broken - so it is already the set of things a vehicle is simply stopped by, which is exactly the
+// set that should kill an aircraft. On seed 413 it is the buildings (shop, house, office,
+// skyscraper, hospital, hangar, barracks, policehq, the haunted house), the bridge pylons (col), the
+// roof doors on top of the towers and the walls along a viaduct (guard). The height bar keeps the
+// stone things that are not structures out of it without naming any of them: a boulder tops out at
+// 1.9 m, a gravestone at 1.1, a garden wall at 2.1, a parked car at 1.5.
+//
+// WHAT IS DELIBERATELY NOT IN IT, and is for Robert to say yes or no to: trees (wood), street lamps,
+// traffic signals, cranes, gantries, masts and advertising hoardings (metal), the ground, bridge
+// DECKS - which are `span` items and do not block at all - and water. He said buildings, so this is
+// buildings and the stone structures that are indistinguishable from them.
+//
+// WHY THERE IS A SPEED. A helicopter is landed deliberately, next to things, and a machine that blew
+// up for brushing a wall at walking pace would be infuriating - it is the one aircraft in this game
+// you are MEANT to park on a roof. So each class states the speed at which it is flying rather than
+// manoeuvring. A plane cannot stay in the air below 26 m/s at all (physics.js), so 18 means "any
+// plane that is really flying, and a fast one on the runway"; a helicopter tops out at 34, so 14 is
+// about forty per cent of full tilt - well past anything you would do on purpose beside a building.
+// Below the bar, nothing new happens: the fuselage is stopped by the wall the way it always was.
+//
+// WHY THE POLICE ARE EXEMPT. A `who:'air'` helicopter is flown by fly() above, which has no obstacle
+// avoidance whatever - it takes the straight line to you and holds it. Downtown that is a line
+// through a tower every few seconds, so this rule applied to them would quietly delete the air war
+// over the one part of the map where it matters most. The rule is for aircraft a PLAYER is flying.
+//
+// THE SPAN IS WRITTEN DOWN IN TWO PLACES and held together by a check rather than by a promise:
+// city/models-v-aircraft.js draws the wing 9.8 m across and the rotor 9.78, and tools/airframe.mjs
+// measures what that file actually draws and fails if these numbers have drifted from it. The height
+// is the same arrangement. Nothing here may guess at a shape the model does not have.
+export const SPAN={plane:9.8,heli:9.78}
+export const AIRFRAME_H={plane:2.6,heli:2.95}
+export const CRASH_SPEED={plane:18,heli:14}
+export const CRASH_H=4
+// IS ANY PART OF THIS AIRCRAFT INSIDE A BUILDING? Seven points, in the aircraft's own frame: the
+// nose, the tail, the middle, and four out along the wing. Forward is (sin a, cos a) and the right
+// hand is (cos a, -sin a), the same two vectors guns() lays its barrels on. A helicopter's reach is
+// its rotor DISC - the blades sweep forward and aft as well as out to the sides - so its fore-and-aft
+// reach is the disc's radius rather than the body's.
+export function flewInto(g,a){
+ const cls=a.p&&a.p.cls
+ if(cls!=='plane'&&cls!=='heli')return null
+ if(!(a.hp>0)||a.who==='air'||a.who==='ufo')return null
+ const v=Math.hypot(a.vx||0,a.vy||0)
+ if(v<CRASH_SPEED[cls])return null
+ const half=SPAN[cls]*.5, fore=cls==='heli'?half:(a.p.l||7.4)*.5
+ const s=Math.sin(a.a),c=Math.cos(a.a),z=a.z||0
+ const pts=[[0,fore],[0,-fore],[0,0],[-half,0],[half,0],[-half*.55,0],[half*.55,0]]
+ for(const o of g.world.near(a.x,a.y,Math.max(half,fore)+1)){
+  if(!o.block||o.mat!=='stone'||!((o.h||0)>=CRASH_H))continue
+  if(!g.world.inWay(o,z,a.G,AIRFRAME_H[cls]))continue
+  for(const [u,f] of pts){
+   const px=a.x+f*s+u*c, py=a.y+f*c-u*s
+   if(Math.abs(px-o.x)<o.w*.5&&Math.abs(py-o.y)<o.l*.5)return {o,v,x:px,y:py}
+  }
+ }
+ return null
+}
+// AND WHAT IT DOES. A bang on the stonework where it went in, the aircraft dead and its way taken off
+// it so it drops against the wall instead of grinding on through, and `shot` set - which is how the
+// rest of this file already knows an aircraft is coming down: physics.js glides it down at 7 m/s
+// rather than dropping it like a stone, the smoke and fire above trail off it on the way, and the
+// loop in air() blows it up properly where it lands and leaves the hulk (city/wreck.js) in the
+// street. `downBy` is so the words on the screen say what happened, instead of "Shot down".
+export function crashInto(g,a,hit){
+ a.hp=0;a.shot=true;a.hit=.4
+ a.downBy='Flew into a building'
+ a.forward=Math.min(a.forward||0,5)
+ a.vx*=.12;a.vy*=.12;a.v=Math.hypot(a.vx,a.vy)
+ a.vz=Math.min(a.vz||0,-4)
+ a.thr=0
+ const q=g.players.find(q=>q.car===a)
+ if(q)g.emit('engine',{q})
+ // the fireball against the wall: smaller than the one where it lands, and it hurts what is around
+ // it the way any vehicle going up does
+ boom(g,hit.x,hit.y,(a.z||0)+.3,.95)
+ g.spray(hit.x,hit.y,'#8d8794',8,.9,true,(a.z||0)+.5)
+ return true
 }
 export const MISSILE_RATE=.72   // seconds between launches: slow enough that each one is a decision
 export function missile(g,a){

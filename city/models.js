@@ -59,6 +59,7 @@ import {chocolateModel} from './chocolate.js'
 import {display,furnishing} from './civic.js'
 import {mix} from './region.js'
 import {RAMP_LIP, rampLips} from './physics.js'
+import {wreckOf,wreckBox} from './wreck.js'
 export const U=Math.cos(.575),V=Math.sin(.575),ink='#1b2840',white='#fffce9',red='#fb493d',glass='#2c5473'
 const shades=new Map
 function shade(col,k){
@@ -92,12 +93,34 @@ export class Model{
   }
   c.closePath();c.fill()
  }
- line(col,w,x,y,z,a,b,d){
+ // the same arrangement as box(): the dispatcher is here, the painters are drawLine, and a wreck
+ // draws no lines at all. Every line in the vehicle chain is a highlight on something that still
+ // works - a spoke catching the light, a crack pattern in glass that is still in its frame.
+ line(col,w,x,y,z,a,b,d){if(!this.wr)this.drawLine(col,w,x,y,z,a,b,d)}
+ drawLine(col,w,x,y,z,a,b,d){
   let c=this.c;c.strokeStyle=col;c.lineWidth=w;c.beginPath()
   c.moveTo(x*this.u+y*this.v,x*this.ax+y*this.ay-z*this.lift)
   c.lineTo(a*this.u+b*this.v,a*this.ax+b*this.ay-d*this.lift);c.stroke()
  }
+ // THE ONE DOOR EVERY BOX IN THE GAME GOES THROUGH, and the only reason it is a dispatcher rather
+ // than the painter itself is city/wreck.js. A destroyed vehicle is not a new set of shapes, it is
+ // what happens TO the shapes a model already draws - folded, slumped, sprung out of line, charred,
+ // with the trim knocked off - so the transformation has to sit between every model file's `m.box`
+ // and whatever is drawing. `this.wr` is set by auto(), heli() and plane() below for the length of
+ // one vehicle and cleared again, so nothing else in the game can ever be drawn as a wreck.
+ //
+ // THE SUBCLASSES OVERRIDE drawBox, NOT box: city/third.js Mesher (the 3D view's triangles) and
+ // Tallest below (the recorder that measures a prop's drawn height). Override `box` in a new
+ // subclass and you have silently opted that subclass out of every wreck in the game.
  box(x,y,z,w,l,h,col){
+  if(this.wr){
+   const b=wreckBox(this.wr,x,y,z,w,l,h,col)
+   if(!b)return
+   this.drawBox(b[0],b[1],b[2],b[3],b[4],b[5],b[6]);return
+  }
+  this.drawBox(x,y,z,w,l,h,col)
+ }
+ drawBox(x,y,z,w,l,h,col){
   const c=this.c,u=this.u,v=this.v,ax=this.ax,ay=this.ay
   const xx=u*x+v*y,yy=ax*x+ay*y-this.lift*z,wx=u*w*.5,wy=ax*w*.5,lx=v*l*.5,ly=ay*l*.5,hz=this.lift*h
   const a=xx-wx-lx,b=yy-wy-ly,d=xx+wx-lx,e=yy+wy-ly,f=xx+wx+lx,g=yy+wy+ly,i=xx-wx+lx,j=yy-wy+ly
@@ -125,7 +148,18 @@ export class Model{
  // where a car's glass is - for the cracks, here and in city/third.js. The numbers themselves are
  // the car body's own, in city/models-v-cars.js carShape(), so there is one copy of them.
  static glass(a){return carShape(a)}
+ // WRECKED OR NOT, for the length of one vehicle. try/finally because the vehicle chain returns
+ // from the middle of the loop, and a wreck flag left set would char the next thing drawn.
+ wrecked(a,draw){
+  const W=wreckOf(a)
+  if(!W)return draw()
+  this.wr=W
+  try{return draw()}finally{this.wr=null}
+ }
  auto(a,t,detail=true){
+  return this.wrecked(a,()=>this.autoDraw(a,t,detail))
+ }
+ autoDraw(a,t,detail=true){
   // THE VEHICLE CATEGORY FILES, asked before anything here. Vehicles are rank 1 in the renovation
   // order and all 47 of them used to be drawn inside this one method, which meant the most important
   // category in the game could only be worked by one agent at a time. They move out one at a time:
@@ -141,8 +175,8 @@ export class Model{
  // of them in the game; the reason the methods have to stay is city/third.js, which builds the
  // pursuit chopper by calling Model.heli() directly with `p:{}` on it, so that call has no class for
  // the chain to match. ONE implementation, two ways in: do not write a shape in here.
- heli(a,t,detail=true){heliBody(this,a,t,detail)}
- plane(a,t,detail=true){planeBody(this,a,t,detail)}
+ heli(a,t,detail=true){this.wrecked(a,()=>heliBody(this,a,t,detail))}
+ plane(a,t,detail=true){this.wrecked(a,()=>planeBody(this,a,t,detail))}
  building(o){
   // (only a shop or a diner reaches this now - models.js BUILT. The house, office, depot and barn
   //  branches that used to be in here have gone with them to their own files; a dead branch testing
@@ -496,9 +530,9 @@ export function prop(m,o){
 class Tallest extends Model{
  constructor(){super(null,.666);this.top=-1e9;this.hw=0;this.hl=0}
  wide(x,y,w,l){if(Math.abs(x)+w/2>this.hw)this.hw=Math.abs(x)+w/2;if(Math.abs(y)+l/2>this.hl)this.hl=Math.abs(y)+l/2}
- box(x,y,z,w,l,h,color){if(!color||w<=0||l<=0)return;if(z+Math.max(h,0)>this.top)this.top=z+Math.max(h,0);this.wide(x,y,w,l)}
+ drawBox(x,y,z,w,l,h,color){if(!color||w<=0||l<=0)return;if(z+Math.max(h,0)>this.top)this.top=z+Math.max(h,0);this.wide(x,y,w,l)}
  poly(color,...p){for(let i=0;i+2<p.length;i+=3){if(p[i+2]>this.top)this.top=p[i+2];this.wide(p[i],p[i+1],0,0)}}
- line(c,w,x,y,z,a,b,d){if(z>this.top)this.top=z;if(d>this.top)this.top=d;this.wide(x,y,w,w);this.wide(a,b,w,w)}
+ drawLine(c,w,x,y,z,a,b,d){if(z>this.top)this.top=z;if(d>this.top)this.top=d;this.wide(x,y,w,w);this.wide(a,b,w,w)}
  text(){}
 }
 // WHAT IS CACHED IS THE OVERHANG, not the height. Caching the absolute top keyed on a ROUNDED size

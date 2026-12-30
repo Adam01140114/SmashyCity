@@ -370,3 +370,31 @@ between them — which made `tools/connected.mjs` report the model as FIFTEEN SE
 a bar 10 cm wide 26 cm from the next one is bolted to nothing. The two rules meet in the walls: a
 proper stepped roof, glazing only where the staging is in the way of seeing through it anyway, and
 open frame from the staging up. The player's camera is behind and above a car, not overhead.
+
+## A model has a destroyed state, and until 2026-12-30 not one of the 57 vehicles had one
+
+Every `hp<=0` branch in `city/models-v-*.js` did the same single thing - swapped the paint for
+`#514854` - so "wrecked" was a colour and never a shape. Nine branches across five files, and the
+reason none of them went further is that wrecking fifty-one cars by hand is not work anybody would
+start.
+
+**So a destroyed vehicle is a TRANSFORMATION, not a second model** (`city/wreck.js`). It folds the
+height above the sill line, slumps the hull to one side, springs every panel a few centimetres out
+of true, chars the paint to one of six burnt greys keeping a quarter of each panel's own value, and
+knocks three in eight of the small named parts off - one in eight of those landing on the road
+beside it as debris. The box count goes down. One piece of code wrecks every vehicle in the game and
+whatever anybody adds next.
+
+Three things to know if you touch a model after this:
+
+* **`Model.box` is a dispatcher now and the painters are `drawBox`.** A subclass that overrides `box`
+  has silently opted itself out of every wreck in the game. `Mesher` and `Tallest` override
+  `drawBox`.
+* **Vary a wreck by VARIANT, never by vehicle id.** The 3D view caches a body by look and shares it
+  between every vehicle that looks the same, so a wreck keyed on the id needs its own geometry per
+  wreck. Eight variants, chosen by the id, seeded by the variant, with the variant in the cache key.
+* **Anything your model does not draw is not wrecked.** A helicopter's rotor in the 3D view, a
+  plane's propeller, the player car's four tyres and the brake-light glows are all `city/third.js`'s
+  own meshes hung onto the body, and the transformation never sees them. Each had to be told
+  separately. If you hang a mesh on a vehicle, decide there and then what it does when the vehicle is
+  destroyed.

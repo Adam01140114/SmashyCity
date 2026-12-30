@@ -8218,3 +8218,107 @@ Three things it cost, all now in [`RENOVATION.md`](RENOVATION.md):
 Measured: 571 boxes over the ten (32 to 97 each), 8 or 9 colours each, 0 buried, every one a single solid piece that
 reaches its own height, no new pair in `tools/planted.mjs` (8278 before and after), and every type
 found in all three sweeps the instruments use on seeds 413, 7 and 99.
+
+## Every wreck in the game was the showroom model painted grey
+
+Robert: *"there is a glitch where when a plane crashes and explodes, the plane model still stays there
+instead of becoming like a broken ash exploded version or something. audit where else this happens
+and fix it."*
+
+The audit's answer was: everywhere. All five vehicle category files did exactly one thing at zero
+health - swapped the paint for `#514854` - and not one of them changed shape:
+`models-v-aircraft.js` twice, `models-v-bikes.js` once, `models-v-boats.js` twice,
+`models-v-cars.js` once, `models-v-exotic.js` three times. A burnt-out saloon was a showroom saloon
+in grey, and a plane that had exploded was an intact plane in grey.
+
+**In the 3D view it was not even grey**, and that is the half nobody had looked at.
+`city/third.js` `carMesh()` forced `hp:100` into the object it handed the model, and hp was in
+neither of its two cache keys - so a vehicle that died was served back the mesh it was born with,
+showroom paint and all, for the rest of the session. The 3D view is the view the game ships in.
+
+**One transformation, not fifty-one new shapes** (`city/wreck.js`). Every vehicle is drawn through
+one door - `Model.auto()` plus the `heli()`/`plane()` delegations - and every model file draws
+through `m.box`. So `Model.box` is now a dispatcher: when `this.wr` is set, each box the model asks
+for goes through `wreckBox()` on its way to the painter. `Mesher` (3D) and `Tallest` (the height
+recorder) override `drawBox`, not `box`. What it does, in order:
+
+* **the trim goes first** - three in eight of the parts under 34 cm (lights, handles, hubcaps,
+  aerials, wing ribs, mirrors) are gone, and one in eight of those is thrown flat on the road beside
+  the hull as debris. The box count goes DOWN, never up.
+* **the fold** - everything above a 52 cm sill line comes down to `.46 x armor` of its height, with
+  the bottom AND the top of each box through the same curve so panels that met still meet. A tank
+  keeps four fifths of its height, a saloon just under half, a motorbike 42%.
+* **the slump and the spring** - the hull leans a few degrees to one side as it goes up, and every
+  box moves a few centimetres of its own and changes size a little, so no two edges line up. This is
+  what stops the fold reading as a squashed toy.
+* **the char** - the hue goes, the value is pulled most of the way to one of six burnt greys, and a
+  quarter of what the panel was worth is kept, so a cream roof comes out pale ash and a tyre stays
+  black. One box in sixteen is rust. Six values rather than one for the same reason the explosion's
+  smoke needs four: overlapping boxes of a single value merge into a slab with no edges in it.
+
+Eight wreck variants per model, picked off the vehicle's id, and the VARIANT (not the id) is the
+seed for everything and the tag in the geometry cache key - so a row of burnt-out cars is not a row
+of identical ones, and the 3D view can still share one hulk between every wreck that looks the same.
+No `Math.random()` anywhere: a vehicle mesh is rebuilt every frame in the 2D view.
+
+Three things it reaches that a box transformation cannot: the player car's four tyres are flat on a
+wreck (they are third.js's own meshes), the brake lights are out (game.js holds a dead vehicle on
+full brake, which used to leave two red lamps glowing under a burnt-out hull), and a helicopter's
+rotor and a plane's propeller are gone - in both views, asked of `wreckOf()` in both places, so a
+machine still spinning its way to the ground keeps its blades and the hulk in the street does not.
+
+`tools/wrecks.mjs` builds all 57 vehicles intact and destroyed through the real Mesher and asks
+whether the shape changed, whether it is lower, whether the paint is gone, whether it builds the
+same twice, whether it costs more triangles, whether the garage is untouched, and whether the 3D
+view rebuilds on death. Mutation tested three ways: transform off, `hp:100` forced back into
+`carMesh`, and the wreck taken out of both cache keys.
+
+## A plane's collision body is its fuselage, and the wing is four metres wider on each side
+
+Robert: *"add a game mechanic where the player cant crash into buildings with the plane or else the
+plane will explode, that makes flying it through the city more risky."*
+
+An aircraft was never outside the collision system - `city/game.js` runs the same `o.block` loop for
+it that it runs for a car. What it runs with is `city/physics.js` `car()`'s body, three discs
+`p.w*.49` across down the centre line: 0.93 m for a plane whose wing is 9.78 m from tip to tip, and
+1.18 m for a helicopter whose rotor disc is the same. **The outer four metres of each side had no
+collision at all.** Fly past a tower with three metres of daylight on the nose and the wing went
+clean through the wall, every time, with no damage and no sound. And where the fuselage did hit, it
+only stopped: the plane hung in mid-air grinding against the stonework, losing health every 0.39 s,
+and when it finally died it dropped without ever exploding, because `destruction.js` `flammable`
+excludes aircraft and the explosion in `air()` only fires for something that was SHOT down.
+
+`city/air.js` `flewInto()` tests seven points in the aircraft's own frame - nose, tail, middle and
+four out along the wing (the rotor disc's radius fore and aft as well, for a helicopter) - against
+every world item that **blocks, is built of stone, and stands at least 4 m**. Stone is the game's own
+word for "you cannot smash through this" (`materials` gives it infinite mass and infinite health,
+where wood, metal, plastic, glass and drystone can all be broken), so it is already the set of things
+a vehicle is simply stopped by. The 4 m bar keeps the stone things that are not structures out
+without naming any of them: a boulder tops out at 1.9 m, a gravestone at 1.1, a garden wall at 2.1,
+a parked car at 1.5.
+
+`crashInto()` puts a fireball on the stonework where it went in, takes its way off it so it drops
+against the wall instead of gliding on through, and sets `shot` - which is how the rest of `air.js`
+already knows an aircraft is coming down. It glides down at 7 m/s trailing smoke and fire, goes up
+properly where it lands, and leaves the hulk. The words on the screen are **WASTED / FLEW INTO A
+BUILDING**, through a new `downBy` rather than the old "Shot down".
+
+Three judgement calls, all of them Robert's to overturn:
+
+* **A speed bar per class** - 18 m/s for a plane, 14 for a helicopter. A plane cannot stay in the air
+  below 26 m/s at all, so 18 means "any plane that is really flying". A helicopter is landed
+  deliberately, next to things, and is the one aircraft here you are MEANT to park on a roof; 14 is
+  about forty per cent of its top speed. Below the bar nothing new happens - the fuselage is stopped
+  by the wall the way it always was.
+* **Buildings and stone structures only.** Trees (wood), street lamps, traffic signals, cranes,
+  gantries, masts and hoardings (metal), the ground, bridge DECKS (`span` items, which do not block
+  at all) and water are all deliberately out. He said buildings. Cranes and gantries are the obvious
+  next candidates if he wants them.
+* **Police helicopters are exempt.** `fly()` has no obstacle avoidance whatever - it takes the
+  straight line to you and holds it - so this rule applied to them would quietly delete the air war
+  over downtown, which is the one part of the map where it matters.
+
+`tools/airframe.mjs` measures the span and height `models-v-aircraft.js` actually draws and fails if
+`SPAN`/`AIRFRAME_H` have drifted from them, then flies the real plane at the real tower four ways:
+squarely in, wing-only on each side, and clear. Mutation tested three ways: the reach put back to the
+fuselage, the speed bar removed, and SPAN drifted from the drawing.
