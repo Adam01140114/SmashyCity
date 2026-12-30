@@ -38,7 +38,8 @@ import {Getaway} from './game.js'
 import {stuntRate,stuntMix} from './stuntcam.js'
 import {rockWarning} from './runoff.js'
 import {autos,garage,car,step,clamp,distance,setWet} from './physics.js'
-import {pace,levels,budget} from './traffic.js'
+import {pace,levels,budget,STARS} from './traffic.js'
+import {starText} from './wanted.js'
 import {Turntable,CHARS} from './crew.js'
 import {carNear,screenDir,moveAxes,SPRINT} from './walker.js'
 import {doorNear as _doorNear,exitNear as _exitNear,towerNear as _towerNear} from './inside.js'
@@ -997,7 +998,7 @@ function shopPress(k,el){
  refreshBuild(k);notice('You bought the '+autos[k].name+'!');events('bought',{})
 }
 function setup(){
- $('stars').innerHTML='<svg><use href="#star"/></svg>'.repeat(6)
+ $('stars').innerHTML='<svg><use href="#star"/></svg>'.repeat(STARS)
  $('health').innerHTML='<i></i>'.repeat(8)
  // the car shop (the garage button, G): every car - its looks, what it's good at, and what it costs; one you own
  // drives off with you next run, one you don't you buy (press it, then again to be sure) with the cash in the bank
@@ -1105,6 +1106,31 @@ function setup(){
  // that sits where every other dialog in the world puts its close button. Fullscreen is still on F,
  // which is where the title said it was all along.
  $('closeBtn').onclick=dismiss
+ // WHAT THE STARS MEAN, on tapping them. Robert: "if i click on the stars, then a menu pops up
+ // explaining the difference between each star level, with icons for each."
+ //
+ // Built from city/wanted.js's own table, so a level added to the game cannot quietly have no entry
+ // here - and every line of it names a thing the game actually does at that star, which
+ // tools/wanted.mjs holds against the tables those things come from.
+ {
+  const dlg=$('wantedDlg'),list=$('wantedList')
+  const fill=()=>{
+   list.textContent=''
+   for(let n=1;n<=STARS;n++){
+    const w=starText(n),row=document.createElement('div')
+    row.className='wantedRow'+(g.level===n?' now':'')
+    row.innerHTML='<i class="wIcon"><svg><use href="#w'+w.icon[0].toUpperCase()+w.icon.slice(1)+'"/></svg></i>'
+     +'<div><b></b><small></small></div><span class="wStars"></span>'
+    row.querySelector('b').textContent=w.title
+    row.querySelector('small').textContent=w.text
+    row.querySelector('.wStars').textContent=n+' / '+STARS
+    list.append(row)
+   }
+  }
+  $('stars').onclick=()=>{fill();dlg.showModal()}
+  $('wantedClose').onclick=()=>dlg.close()
+  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()})
+ }
  {const vb=$('view');let held=0
   vb.onclick=()=>{if(held){held=0;return}view()}
   vb.onpointerdown=()=>{held=0;vb._t=setTimeout(()=>{held=1;cycle()},480)}
@@ -1867,8 +1893,8 @@ function hud(){
  put('region',g.region);$('auto').hidden=!gas||walking||!isTouch
  $('status').hidden=split
  if($('stars').dataset.level!==String(g.level)){
-  $('stars').dataset.level=g.level;$('stars').setAttribute('aria-label','Wanted level '+g.level+' of 6');$('stars').hidden=!g.level
-  for(let i=0;i<6;i++)$('stars').children[i].classList.toggle('lit',i<g.level)
+  $('stars').dataset.level=g.level;$('stars').setAttribute('aria-label','Wanted level '+g.level+' of '+STARS);$('stars').hidden=!g.level
+  for(let i=0;i<STARS;i++)$('stars').children[i].classList.toggle('lit',i<g.level)
  }
  const hv=Math.round(hp)
  if($('health').dataset.value!==String(hv)){

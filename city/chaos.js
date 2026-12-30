@@ -7,6 +7,7 @@
 //  - 6 stars: a UFO comes down over the city. It hovers over you; its tractor beam lifts whatever car is under it -
 //    yours too - and drops it; its laser zaps police cars. Shoot it down from a plane or a helicopter (fire button).
 import {car,clamp,distance} from './physics.js'
+import {switchOf} from './tune.js'
 import {boom} from './air.js'
 import {nearest} from './world.js'
 const TAU=Math.PI*2,turnTo=(a,b)=>((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI
@@ -14,9 +15,22 @@ const TAU=Math.PI*2,turnTo=(a,b)=>((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI
 export const MINE_HURT=31
 
 export const CHAOS={
- mine:{from:4,every:[7,11],count:[3,6],ahead:[55,85],life:75,r:1.8,arm:.6},
- tank:{from:5,max:[0,0,0,0,0,1,2],every:[10,16],range:80,reload:3.8,speed:36},
- ufo:{from:6,first:5,stay:45,gap:28,hp:320,z:15,beam:2.8,reach:13,zap:[1.5,2.6]},
+ // SPREAD OVER TEN STARS, with the top half getting its own escalation rather than more of the same.
+ // Robert: "think of ways to make the gameplay even more intense and crazy as you go past 5 stars
+ // and into 10 stars." Six used to be the ceiling and the UFO arrived there; holding it back to nine
+ // leaves somewhere to go, and the three steps before it are each a different KIND of pressure
+ // rather than a bigger number of the last one:
+ //
+ //   7  the mines come twice as fast and in twice the number - the road ahead stops being safe
+ //   8  two tanks at once, and they reload half a second quicker
+ //   9  the aliens
+ //  10  everything at once, and the mines are laid almost continuously
+ mine:{from:4,every:[7,11],count:[3,6],ahead:[55,85],life:75,r:1.8,arm:.6,
+       // at these stars the gap between layings is multiplied by this and the count by its inverse
+       press:[1,1,1,1,1,1,.92,.6,.52,.44,.34]},
+ tank:{from:5,max:[0,0,0,0,0,1,2,2,3,3,4],every:[10,16],range:80,reload:3.8,speed:36,
+       quick:[1,1,1,1,1,1,1,.92,.86,.8,.72]},
+ ufo:{from:9,first:5,stay:45,gap:28,hp:320,z:15,beam:2.8,reach:13,zap:[1.5,2.6]},
 }
 export function chaos(g,h){
  g.mines??=[];g.shells??=[]
@@ -26,7 +40,9 @@ export function chaos(g,h){
  // mines ahead of you
  if(lvl>=CHAOS.mine.from){
   g.mineT=(g.mineT??3)-h
-  if(g.mineT<=0){const M=CHAOS.mine;g.mineT=M.every[0]+Math.random()*(M.every[1]-M.every[0]);if(layMines(g,bodies[Math.floor(Math.random()*bodies.length)])){g.emit('chaos',{what:g.minesSeen?'minefield':'mines'});g.minesSeen=true}}
+  if(g.mineT<=0){const M=CHAOS.mine,k=M.press[Math.min(M.press.length-1,lvl)]
+   // the top stars lay them faster and in greater number: at ten the road ahead is barely ever clear
+   g.mineT=(M.every[0]+Math.random()*(M.every[1]-M.every[0]))*k;if(layMines(g,bodies[Math.floor(Math.random()*bodies.length)])){g.emit('chaos',{what:g.minesSeen?'minefield':'mines'});g.minesSeen=true}}
  }
  for(const m of g.mines){
   m.age+=h
@@ -57,7 +73,7 @@ export function chaos(g,h){
  const T=CHAOS.tank,tanks=g.cars.filter(a=>a.model==='tank'&&a.hp>0&&a.who==='police')
  if(lvl>=T.from){
   g.tankT=(g.tankT??2)-h
-  if(g.tankT<=0&&tanks.length<T.max[Math.min(6,lvl)]){g.tankT=T.every[0]+Math.random()*(T.every[1]-T.every[0]);if(g.traffic.spawn('tank')&&!g.tanksSeen){g.tanksSeen=true;g.emit('chaos',{what:'tanks'})}}
+  if(g.tankT<=0&&tanks.length<T.max[Math.min(T.max.length-1,lvl)]){g.tankT=(T.every[0]+Math.random()*(T.every[1]-T.every[0]))*T.quick[Math.min(T.quick.length-1,lvl)];if(g.traffic.spawn('tank')&&!g.tanksSeen){g.tanksSeen=true;g.emit('chaos',{what:'tanks'})}}
  }
  if(!lost)for(const a of tanks)tankGun(g,a,bodies,h)
 
@@ -121,6 +137,15 @@ export function mainGun(g,a,h){
 }
 // the UFO (a 'car' that flies itself - who:'ufo'): down over you at 6 stars, gone again after a while
 function ufo(g,lvl,bodies,h){
+ // SWITCHED OFF MEANS IT NEVER COMES. Robert: "make the aliens optional too using a checkmark in the
+ // develop options menu." Off, one already over the city leaves rather than hanging there forever -
+ // a switch that only stops the NEXT one is a switch that does nothing for the next forty seconds.
+ if(!switchOf('aliens')){
+  // one already over the city goes with it - a switch that only stops the NEXT one does nothing for
+  // the forty seconds this one has left to hover
+  for(const a of g.cars)if(a.who==='ufo'){if(a.held){drop(a)}a.remove=true}
+  return
+ }
  const U=CHAOS.ufo
  let u=g.cars.find(a=>a.who==='ufo')
  if(!u){

@@ -448,6 +448,24 @@
    "status": "open",
    "request": "Planes and helicopters should have guns on the wings that can be fired, aimed with a crosshair.",
    "notes": "Wing-mounted, player-fired, with an on-screen crosshair to aim."
+  },
+  {
+   "id": 45,
+   "status": "done",
+   "request": "Aliens should be optional too - a checkbox in the developer menu, like the overpasses.",
+   "notes": "Done: an Aliens checkbox beside the overpasses one. Off removes a UFO already over the city, not just the next one."
+  },
+  {
+   "id": 46,
+   "status": "done",
+   "request": "Raise the maximum wanted level to 10 stars, and make it progressively more intense and crazy from 5 up to 10.",
+   "notes": "Done: ten stars. Every ladder extended and the top four each bring something new - mines nearly 3x faster at ten, four tanks, aliens held back to nine. tools/wanted.mjs."
+  },
+  {
+   "id": 47,
+   "status": "done",
+   "request": "Clicking the stars should open a menu explaining what each star level means, with an icon per level and a description under it.",
+   "notes": "Done: clicking the stars opens a WANTED LEVELS panel, an icon and a line per star, the current one highlighted. Every claim is checked against the table it describes."
   }
  ],
  "known_red_checks": [

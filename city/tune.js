@@ -42,10 +42,12 @@ export const TUNE_LABEL={
 // feature nobody will ever want, and deleting it is a decision you cannot take back in a menu.
 export const SWITCH={
  overpass:true,     // the elevated highway that runs across the world (city/skyway.js)
+ aliens:true,       // the UFO that comes down over the city at the top wanted levels (city/chaos.js)
 }
 const SWITCH_DEFAULTS={...SWITCH}
 export const SWITCH_LABEL={
  overpass:['Highway overpasses','the elevated road that crosses the world, its ramps and its benches'],
+ aliens:['Aliens','the UFO that comes down at the top wanted levels, its tractor beam and its laser'],
 }
 export function setSwitch(k,on){
  if(!(k in SWITCH))return SWITCH[k]

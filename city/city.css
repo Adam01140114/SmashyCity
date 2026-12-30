@@ -495,3 +495,15 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
 #modelsLink{text-decoration:none;color:inherit;cursor:pointer}
 #modelsLink span{opacity:.72;font-size:.92em}
 #modelsLink:hover span{opacity:1;color:#ffb62d}
+
+/* THE WANTED-LEVELS GUIDE (city/wanted.js). Robert: "if i click on the stars, then a menu pops up
+   explaining the difference between each star level, with icons for each." */
+#wantedList{display:flex;flex-direction:column;gap:.5em;max-height:62vh;overflow:auto}
+.wantedRow{display:flex;align-items:center;gap:.8em;padding:.55em .7em;border-radius:.6em;background:#1a2538}
+.wantedRow.now{background:#24365a;outline:2px solid #ffb62d}
+.wantedRow b{display:block;font-size:1em}
+.wantedRow small{display:block;color:#9fb0c9;font-size:.82em;line-height:1.35}
+.wIcon{flex:0 0 2em;height:2em;display:grid;place-items:center;background:#0f1726;border-radius:.5em}
+.wIcon svg{width:1.3em;height:1.3em;fill:#ffb62d;stroke:#ffb62d;stroke-width:1.1;stroke-linecap:round}
+.wStars{margin-left:auto;color:#ffb62d;font-weight:700;white-space:nowrap}
+#stars{background:none;border:0;padding:0;cursor:pointer;display:flex}

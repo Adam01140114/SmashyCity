@@ -146,7 +146,23 @@ export const copBearing=(r,v=0)=>{
 // points of police and a cap of three cars, so a single cruiser you had already outrun was the whole
 // of the law. The low stars get numbers now as well as speed; the top is where it was.
 export const OPEN_ROAD=.075   // how much over its own road limit a cruiser will spend to close on an open road
-export const costs=[1,2,2,3,5,3],budget=[0,6,10,15,19,25,31],caps=[0,5,6,8,9,11,12],levels=[0,0,33,88,170,300,476]
+// TEN STARS. Robert: "make the maximum 10 stars and think of ways to make the gameplay even more
+// intense and crazy as you go past 5 stars and into 10 stars."
+//
+// Six was the old ceiling and the content stopped there too - mines at four, tanks at five, a UFO at
+// six, and nothing after. Stretching the same six over ten would be ten stars of the same chase with
+// a longer bar, so the thresholds climb the way they always did while the TOP HALF gets its own
+// escalation (city/chaos.js): tanks in numbers, the mines laid faster, roadblocks you cannot drive
+// round, and the aliens held back to nine so there is somewhere left to go.
+//
+// The thresholds past six grow faster than the ones below it. Six used to be the end of the game and
+// most players never saw it; ten has to be a thing you hear about rather than a thing you reach by
+// driving badly for a minute.
+export const STARS=10
+export const costs=[1,2,2,3,5,3],
+ budget=[0,6,10,15,19,25,31,38,46,55,66],
+ caps=[0,5,6,8,9,11,12,14,15,17,18],
+ levels=[0,0,33,88,170,300,476,720,1050,1500,2100]
 export const pace={Classic:1,Relaxed:.64,Hardcore:1.55,Mayhem:3.7,Cruise:0}
 export function valid(w,cars,c){
  return w.at(c.x,c.y)&&['road','bridge'].includes(w.surface(c.x,c.y))&&!cars.some(a=>distance(a,c)<9)&&

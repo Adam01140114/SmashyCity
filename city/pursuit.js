@@ -68,7 +68,11 @@ export function captureDelta(cops,v,walker=false,bust=1){
 // under a sedan and over a van, and the gap you have to open has to be opened by driving rather than
 // by waiting. The top is still escapable in the quick cars - six stars is 55.8 against a Nova's 57.9 -
 // because a chase you cannot ever win is not a chase, it is a timer.
-export const PURSUIT_PACE=[0,.98,1.01,1.04,1.07,1.10,1.13]
+// ...and on to ten. The climb per star eases off at the top rather than running away: the police at
+// ten are 1.22 of their own road limit, which is quick enough that nothing in the game outruns them
+// in a straight line and slow enough that a good line through traffic still loses them. Past that it
+// stops being a chase and becomes a timer with sirens.
+export const PURSUIT_PACE=[0,.98,1.01,1.04,1.07,1.10,1.13,1.16,1.185,1.205,1.22]
 export function chaseSpeed(a,level){
  const k=PURSUIT_PACE[Math.max(0,Math.min(PURSUIT_PACE.length-1,level|0))]??1
  return roadLimit(a.p)*k*(.93+.07*(a.nerve??.88))
