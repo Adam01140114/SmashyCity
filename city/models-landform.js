@@ -82,14 +82,27 @@ const around=(m,core,...parts)=>{
 // by which side of it the chip is on. A CHIP HAS TO TOUCH THE ROCK IT FELL OFF, so the radius is
 // clamped to the body's edge along the chip's own bearing - scree piles AGAINST a rock, and a pebble
 // hanging a hand's breadth clear of one is how tools/connected.mjs reports a model in two pieces.
-const screeParts=(B,n,count,R,s,cols,z=0,hw=R,hl=R,cx=0,cy=0)=>{
+// A CHIP THAT LANDS IN WHAT IS ALREADY BANKED ROUND THIS FOOT IS DRAWN INSIDE IT. Every model in this
+// file stands on something wider than itself - a footslope, a neck of soft rock, a wave-cut platform,
+// a skirt of its own waste - and the scree was scattered at the body's own half-width, at z 0, with no
+// idea any of that was there. Measured with tools/buried.mjs: two of a mesa's six chips, two or three
+// of a butte's five, two of the hoodoos' five, each sealed inside the plinth the thing stands on.
+// `foot` is what is already there and how deep it is - [nx,ny,depth], or [0,0,depth] for something
+// that rings the whole foot - and a chip shorter than that is NOT DRAWN. Deleted and not nudged,
+// deliberately: a plinth made of the rock's own waste IS what a chip of that waste would be saying.
+const screeParts=(B,n,count,R,s,cols,z=0,hw=R,hl=R,cx=0,cy=0,foot=[])=>{
  const out=[]
  for(let k=0;k<count;k++){
   const a=k*2.399+(bits(n,k*3+40)&15)/16*1.45
   const c=s*(.42+(bits(n,k*3+41)&3)*.2)
+  if(foot.some(([nx,ny,top])=>
+   (!nx&&!ny||(Math.cos(a)*nx+Math.sin(a)*ny)/Math.hypot(nx,ny)>.62)&&c*.62<top+.02))continue
   const ca=Math.abs(Math.cos(a)),sa=Math.abs(Math.sin(a))
   const edge=Math.min(ca>1e-4?hw/ca:1e9,sa>1e-4?hl/sa:1e9)
-  const rr=Math.min(R*(.78+(bits(n,k*3+42)&7)/22),edge+c*.4)
+  // the clamp was a ceiling with no floor, so a chip whose hashed radius came out shorter than the
+  // body's own edge was drawn inside the rock - and edge+c*.4 put even the clamped ones a tenth of
+  // their own width in. Between floor and ceiling a chip touches the body without being in it.
+  const rr=Math.min(Math.max(R*(.78+(bits(n,k*3+42)&7)/22),edge+c*.44),edge+c*.5)
   const x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr
   out.push([x-cx,y-cy,()=>B(x,y,z,c,c*.82,c*.62,cols[k%cols.length])])
  }
@@ -108,6 +121,15 @@ const MESA_BEDS =[[.15,'body',0],[.05,'crack',.08],[.14,'dark',0],[.05,'crack',.
 const BUTTE_BEDS=[[.17,'body',0],[.05,'crack',.08],[.13,'dark',0],[.04,'crack',.07],[.15,'band',0],[.05,'crack',.08],[.14,'body',0],[.11,'dark',0],[.16,'band',0]]
 const STACK_BEDS=[[.16,'body',0],[.05,'crack',.07],[.15,'band',0],[.12,'dark',0],[.05,'crack',.08],[.17,'body',0],[.14,'band',0],[.16,'dark',0]]
 const narrowest=(spec,taper)=>spec.reduce((m,[,,inset],k)=>Math.min(m,1-k*taper-inset-.025),1)
+// WHICH BED IS AT A GIVEN HEIGHT, how far that one has stepped in, and where the lean has walked it.
+// narrowest() answers for the whole stack, which is the right answer for a part that spans all of it
+// and the WRONG one for a part bolted to one height: a sea stack's three bird ledges were all set at
+// the narrowest bed's face, so all three were inside the wall wherever the bed they actually sit on
+// is wider - eleven positions of sixteen (tools/buriedrock.mjs). And on a stack that LEANS the wall
+// also walks sideways by `lean` per bed, a quarter of the width over eight of them, so bedX goes too.
+const bedK=(spec,f)=>{let t=0;for(let k=0;k<spec.length;k++){t+=spec[k][0];if(f<=t)return k}return spec.length-1}
+const bedNar=(spec,taper,n,k)=>1-k*taper-spec[k][2]-Math.abs(vary(n,k+3,.02))
+const bedX=(n,w,lean,k)=>lean*k+vary(n,k+21,w*.015)
 const bedStack=(B,n,r,w,l,z0,H,spec,taper,lean=0)=>{
  let z=z0
  spec.forEach(([f,kind,inset],k)=>{
@@ -121,14 +143,18 @@ const bedStack=(B,n,r,w,l,z0,H,spec,taper,lean=0)=>{
 // Two of them on opposite faces read from a long way off because they break the wall's straight edge
 // - which is rule 4 applied to a silhouette rather than to a size. Placed off the wall's own
 // half-width so they touch the rock they came out of whatever the beds did above.
-const ribs=(B,n,r,w,l,z0,H,count,key)=>{
+// ...AND IT LEANS WITH IT. A rib pinned to a constant x on a stack whose top bed has walked a quarter
+// of the width sideways is inside the rock near the top on the leaning side - five positions of
+// sixteen on the sea stack, which is the only model here that leans. `beds` is how many beds the wall
+// has, so the rib can take the lean at its own mid-height and stay attached at both ends.
+const ribs=(B,n,r,w,l,z0,H,count,key,lean=0,beds=0)=>{
  const out=[]
  for(let k=0;k<count;k++){
   const [nx,ny]=[[1,0],[0,1],[-1,0],[0,-1]][(k+pick(n,key,4))%4]
   const off=vary(n,key+k*2+1,.22)                       // never on the middle of a face
   const rw=(ny?w*.2:w*.07)+.12,rl=(nx?l*.2:l*.07)+.12
   const rh=H*(.52+(bits(n,key+k*2+2)&7)/14)             // and never the same height twice
-  const x=nx*(w*.5-rw*.22)+ny*w*off,y=ny*(l*.5-rl*.22)+nx*l*off
+  const x=nx*(w*.5-rw*.22)+ny*w*off+lean*beds*(rh*.5/H),y=ny*(l*.5-rl*.22)+nx*l*off
   out.push([nx,ny,()=>{
    B(x,y,z0,rw,rl,rh,r.body)
    B(x,y,z0+rh,rw*1.12,rl*1.12,Math.max(.25,H*.035),r.cap)
@@ -166,9 +192,12 @@ export function landformModel(m,o){
    B(0,0,brim+capH,w*.95,l*.95,capH,r.cap)                               // THE CAPROCK, standing proud
    B(0,0,brim+capH*2,w*.88,l*.88,.1,r.band)                              // the hard skin on top of it
    B(vary(n,63,w*.16),vary(n,64,l*.16),brim+capH*2+.1,w*.2,l*.26,.16,r.moss)   // dry scrub, in two
-   B(vary(n,65,w*.22),vary(n,66,l*.22),brim+capH*2+.1,w*.14,l*.16,.12,r.moss)   // patches, never centred
+   // the second patch out on the other side of the crown: within .22 of the middle it kept landing
+   // inside the first one, which is two boxes of scrub drawn as one
+   B((pick(n,67,2)?1:-1)*w*.3+vary(n,65,w*.08),vary(n,66,l*.22),brim+capH*2+.1,w*.14,l*.16,.12,r.moss)
   }
   const benchZ=brim*(.38+pick(n,71,3)*.08)
+  const fd=Math.max(.3,sc*.3),fw2=Math.max(.3,sc*.26)-.4  // how deep the talus and the corner wedges are
   around(m,core,
    ...talus(B,n,r,w,l,0,sc,80),
    // the corner wedges, so the skirt goes right round instead of stopping at four pads
@@ -193,8 +222,17 @@ export function landformModel(m,o){
     B(-gx*(w*.5-w*.03),-gy*l*.18,benchZ,w*.1,l*.44,Math.max(.3,sc*.3),r.scree)
     B(-gx*w*.46,-gy*l*.18,benchZ+Math.max(.3,sc*.3),Math.max(.18,w*.05),l*.36,brim*.14,r.crack)
     B(-gx*(w*.5-w*.02),-gy*l*.3,benchZ+Math.max(.3,sc*.3),w*.07,l*.12,.3,r.moss)}],
-   [0,-gy,()=>B(vary(n,121,w*.2),-gy*l*.48,brim*.2,Math.max(.2,w*.05),Math.max(.18,l*.05),brim*.7,r.crack)],
-   ...screeParts(B,n,6,Math.min(w,l)*.78,sc*.8,[r.scree,r.dark],0,w*.5,l*.5))
+   // the chimney crack on the far side, out at .38 of the face. Every face carries a buttress rib, a
+   // rib is .22 of the face wide and set anywhere within .22 of its middle, so a crack wandering
+   // within .2 of that same middle is a crack drawn inside a rib - which is what it was.
+   [0,-gy,()=>B((pick(n,123,2)?1:-1)*w*.38+vary(n,121,w*.03),-gy*l*.48,brim*.2,
+    Math.max(.2,w*.05),Math.max(.18,l*.05),brim*.7,r.crack)],
+   // what is already banked round this foot: the footslope it stands on, the four talus aprons -
+   // which start at ground level here, so they are deeper than all but the largest chip - and the
+   // corner wedges between them
+   ...screeParts(B,n,6,Math.min(w,l)*.78,sc*.8,[r.scree,r.dark],0,w*.5,l*.5,0,0,
+    [[0,0,Math.max(.45,T*.055)-.4],[1,0,fd],[-1,0,fd],[0,1,fd],[0,-1,fd],
+     [1,1,fw2],[1,-1,fw2],[-1,1,fw2],[-1,-1,fw2]]))
   return true
  }
 
@@ -231,18 +269,24 @@ export function landformModel(m,o){
    [0,gy,()=>B(0,gy*l*nar*.5,z0+brim*.78,w*.5,l*.18,Math.max(.3,capH*.6),r.cap)],       // the visor
    [-gx,0,()=>{                                                          // the sister pinnacle, leaning
     const px=-gx*w*.54,ph=brim*(.42+pick(n,131,4)*.07)                   // on the rock it split from
-    B(px,gy*l*.12,Math.max(z0,-.4),w*.3,l*.3,ph,r.body)
-    B(px,gy*l*.12,Math.max(z0,-.4)+ph,w*.34,l*.34,Math.max(.22,capH*.5),r.band)
+    // and along the face from the middle of it, because the buttress rib on that face stands where
+    // the pinnacle was: the rib is only .08 of the width thick and the pinnacle is .3, so what the
+    // two of them overlapped in was the whole of the rib (tools/buriedrock.mjs, butte, 1 position).
+    B(px,gy*l*.34,Math.max(z0,-.4),w*.3,l*.3,ph,r.body)
+    B(px,gy*l*.34,Math.max(z0,-.4)+ph,w*.34,l*.34,Math.max(.22,capH*.5),r.band)
     B(px,gy*l*.12,Math.max(z0,-.4)+ph+Math.max(.22,capH*.5),w*.26,l*.26,Math.max(.25,capH*.6),r.cap)}],
    [-gx,-gy,()=>{                                                        // the block already down
     const bx=-gx*(w*.5-sc*.18)
     B(bx,-gy*l*.26,Math.max(z0,-.3),sc*1.1,sc*1,sc*.9,r.body)
     B(bx,-gy*l*.26,Math.max(z0,-.3)+sc*.9,sc*.78,sc*.7,sc*.28,r.cap)}],
    [0,-gy,()=>{                                                          // the gully and its fan
-    B(vary(n,121,w*.16),-gy*l*.47,z0+brim*.12,Math.max(.18,w*.07),Math.max(.18,l*.06),brim*.74,r.crack)
+    B((pick(n,123,2)?1:-1)*w*.38+vary(n,121,w*.03),-gy*l*.47,z0+brim*.12,
+     Math.max(.18,w*.07),Math.max(.18,l*.06),brim*.74,r.crack)            // clear of the rib on that face
     B(vary(n,121,w*.16),-gy*(l*.5+sc*.45),Math.max(z0,-.3),w*.3,sc*1.4,Math.max(.32,sc*.34),r.scree)
     B(vary(n,121,w*.16),-gy*(l*.5+sc*.2),Math.max(z0,-.3)+Math.max(.32,sc*.34),w*.14,sc*.5,.26,r.moss)}],
-   ...screeParts(B,n,5,Math.min(w,l)*.8,sc*.8,[r.scree,r.dark],Math.max(z0,-.2),w*.5,l*.5))
+   ...screeParts(B,n,5,Math.min(w,l)*.8,sc*.8,[r.scree,r.dark],Math.max(z0,-.2),w*.5,l*.5,0,0,
+    [[0,0,Math.max(.5,T*.05)]].concat([[1,0],[-1,0],[0,1],[0,-1]]         // the neck it stands on,
+     .map(d=>[...d,Math.max(.3,sc*.3)]))))                                // and the four talus aprons
   return true
  }
 
@@ -259,11 +303,18 @@ export function landformModel(m,o){
   const n=hashOf(o)^Math.imul(s|0,374761393),r=ROCK.ash
   const steps=7,tipH=Math.max(.3,h*.17),bodyH=Math.max(.5,h-tipH)
   const lean=vary(n,2,1)*w*.09
+  const collar=Math.max(.14,h*.06)                 // the rubble collar, which anything at the foot
+  const tfa=[],tx=[],ty=[]                         // stands ON - and each tier's width and its own
+  for(let k=0;k<steps;k++){                        // shove, which anything on a FACE is placed off
+   tfa.push(1-k*.11-Math.abs(vary(n,k+5,.03)))
+   tx.push(lean*k+vary(n,k+19,w*.05));ty.push(vary(n,k+31,l*.05))
+  }
+  const tkAt=z=>Math.max(0,Math.min(steps-1,Math.floor(z/(bodyH/steps))))
   const core=()=>{
-   B(0,0,0,w*1.12,l*1.12,Math.max(.14,h*.06),r.dark)                     // the rubble collar
+   B(0,0,0,w*1.12,l*1.12,collar,r.dark)                                  // the rubble collar
    for(let k=0;k<steps;k++){
-    const f=1-k*.11-Math.abs(vary(n,k+5,.03))
-    B(lean*k+vary(n,k+19,w*.05),vary(n,k+31,l*.05),bodyH*k/steps,w*f*.86,l*f*.86,bodyH/steps+.04,k&1?r.body:r.dark)
+    const f=tfa[k]
+    B(tx[k],ty[k],bodyH*k/steps,w*f*.86,l*f*.86,bodyH/steps+.04,k&1?r.body:r.dark)
    }
    B(lean*1.6,0,bodyH*.34,w*.92,l*.92,Math.max(.06,h*.03),r.band)        // two ash beds through it
    B(lean*3.4,0,bodyH*.68,w*.74,l*.74,Math.max(.06,h*.028),r.band)
@@ -272,24 +323,38 @@ export function landformModel(m,o){
   }
   const sx=pick(n,19,2)?1:-1,sy=pick(n,23,2)?1:-1
   around(m,core,
-   [sx,0,()=>{                                                           // the fissure, and the heat in it
-    B(sx*w*.34,0,bodyH*.14,Math.max(.07,w*.08),l*.3,bodyH*.66,r.crack)
-    B(sx*w*.38,0,bodyH*.18,Math.max(.05,w*.05),l*.16,bodyH*.5,EMBER)
-    B(sx*w*.39,0,bodyH*.3,Math.max(.04,w*.03),l*.08,bodyH*.24,GLOW)}],
+   // THE FISSURE, and the heat in it - off the face of the tier it is cut into, rather than off a
+   // fraction of the whole width. At w*.34, on a body whose tier faces sit at w*f*.43 and are shoved
+   // about by w*.05, the crack and both colours of heat in it were inside the rock at a quarter of
+   // the positions tried, and only a photograph from exactly the wrong side would have said so.
+   [sx,0,()=>{
+    const fk=tkAt(bodyH*.4),fe=w*tfa[fk]*.43
+    B(tx[fk]+sx*fe,ty[fk],bodyH*.14,Math.max(.07,w*.08),l*.3,bodyH*.66,r.crack)
+    B(tx[fk]+sx*(fe+Math.max(.02,w*.025)),ty[fk],bodyH*.18,Math.max(.05,w*.05),l*.16,bodyH*.5,EMBER)
+    B(tx[fk]+sx*(fe+Math.max(.03,w*.035)),ty[fk],bodyH*.3,Math.max(.04,w*.03),l*.08,bodyH*.24,GLOW)}],
    [-sx,0,()=>{                                                          // the splinter leaning on it
-    B(-sx*w*.42,l*.1,.03,w*.26,l*.3,h*.32,r.dark)
-    B(-sx*w*.42,l*.1,.03+h*.32,w*.2,l*.22,h*.07,r.cap)}],
+    B(tx[0]-sx*w*.46,l*.1,.03,w*.26,l*.3,h*.32,r.dark)                    // clear of the tier's own shove
+    B(tx[0]-sx*w*.46,l*.1,.03+h*.32,w*.2,l*.22,h*.07,r.cap)}],
    [0,sy,()=>{                                                           // the glassy flake pane
     B(vary(n,53,w*.1),sy*l*.42,bodyH*.1,w*.34,Math.max(.06,l*.07),bodyH*.56,r.crack)
     B(vary(n,53,w*.1),sy*l*.46,bodyH*.22,w*.14,Math.max(.04,l*.04),bodyH*.3,GLOW)}],
    [0,-sy,()=>{                                                          // a second spike at the foot
     B(vary(n,59,w*.2),-sy*l*.4,0,w*.3,l*.26,bodyH*.34,r.body)
     B(vary(n,59,w*.2),-sy*l*.4,bodyH*.34,w*.2,l*.17,bodyH*.16,r.cap)}],
-   [-sx,-sy,()=>{                                                        // the hot fracture at the base
-    B(-sx*w*.3,-sy*l*.3,.02,w*.2,l*.2,Math.max(.08,h*.05),EMBER)
-    B(-sx*w*.36,-sy*l*.36,.02,w*.16,l*.16,Math.max(.1,h*.07),r.crack)}],
+   // the hot fracture at the base - ON the rubble collar. At z .02 and a tenth of a metre tall it sat
+   // inside a collar 14 cm deep at its shallowest: a fracture drawn underneath the rubble.
+   // ...and out at the CORNER of the lowest tier, not at .3 of the width: a part on a diagonal has to
+   // reach .43 of BOTH axes to be outside a square body, and at .3 it is simply inside the rock.
+   [-sx,-sy,()=>{
+    B(tx[0]-sx*w*tfa[0]*.43,ty[0]-sy*l*tfa[0]*.43,collar,w*.2,l*.2,Math.max(.08,h*.05),EMBER)
+    B(tx[0]-sx*(w*tfa[0]*.43+w*.05),ty[0]-sy*(l*tfa[0]*.43+l*.05),collar,w*.16,l*.16,
+     Math.max(.1,h*.07),r.crack)}],
    [0,0,()=>B(lean*steps+w*.1,l*.04,bodyH+tipH,w*.12,l*.12,.05,r.moss)], // sulphur on the tip
-   ...screeParts(B,n,5,w*.74,.42,[r.scree,r.band],0,w*.5,l*.5),
+   // the chips of the spike itself stand ON the rubble collar, whose rim is just outside where they
+   // are scattered - at z 0 they were inside it, and dropping them instead would have taken the whole
+   // scatter, because the collar is deeper than all but the largest chip. The shattered glass lands
+   // further out, past the collar's rim, so that stays on the ground.
+   ...screeParts(B,n,5,w*.74,.42,[r.scree,r.band],collar,w*.5,l*.5),
    ...screeParts(B,n^0x5bf03635,3,w*1,.3,[r.crack],0,w*.56,l*.56))       // shattered glass round it
   return true
  }
@@ -314,6 +379,7 @@ export function landformModel(m,o){
   const lean=vary(n,2,1)*w*.035
   const sc=Math.max(.6,Math.min(2.4,Math.min(w,l)/5))
   const cx=pick(n,13,2)?1:-1,cy=pick(n,14,2)?1:-1
+  const bedZ0=Math.max(.4,T*.035)+Math.max(.35,T*.03)                    // where the beds start
   const core=()=>{
    B(0,0,-1.1,w*1.52,l*1.52,1.1,r.scree)                                 // the wave-cut platform
    B(0,0,0,w*1.02,l*1.02,Math.max(.4,T*.035),TIDE)                       // the weed of the splash zone
@@ -331,14 +397,18 @@ export function landformModel(m,o){
     const d=sc*(.6+(bits(n,80+k)&3)*.2)
     B(nx*(w*.62+d*.2),ny*(l*.62+d*.2),-1,d*1.4,d*1.4,1+Math.max(.2,sc*.2),r.scree)
    }]),
-   ...ribs(B,n,r,w,l,Math.max(.6,T*.07),brim*.86,2,101),
-   [cx,0,()=>{                                                           // the sea-cave mouth
-    B(cx*w*.45,vary(n,17,l*.18),Math.max(.6,T*.07),Math.max(.3,w*.1),l*.3,brim*.22,r.crack)
-    B(cx*w*.39,vary(n,17,l*.18),Math.max(.6,T*.07),Math.max(.22,w*.07),l*.22,brim*.18,r.dark)}],
+   ...ribs(B,n,r,w,l,Math.max(.6,T*.07),brim*.86,2,101,lean,STACK_BEDS.length),
+   // the sea-cave mouth. There used to be a SECOND, darker box behind this one, drawn to be the depth
+   // of the cave - and a chunk mesh cannot subtract, so the thing in front of it is solid: the dark
+   // box was inside the beds on one side and inside the mouth on the other, at every position tried.
+   // Deleted and not moved: out past the mouth it stops being the back of a cave and becomes the lip.
+   [cx,0,()=>B(cx*w*.45,vary(n,17,l*.18),Math.max(.6,T*.07),Math.max(.3,w*.1),l*.3,brim*.22,r.crack)],
    [0,cy,()=>{                                                           // three seabird ledges
     for(let k=0;k<3;k++){
      const z=brim*(.34+k*.19)+vary(n,110+k,brim*.03)
-     B(lean*5,cy*l*nar*.5,z,w*(.5-k*.08),l*.16,Math.max(.16,T*.016),r.band)
+     const bk=bedK(STACK_BEDS,(z-bedZ0)/Math.max(.1,brim-bedZ0))         // the bed this one sits on,
+     B(bedX(n,w,lean,bk),cy*l*bedNar(STACK_BEDS,.03,n,bk)*.5,z,          // and that bed's own face
+      w*(.5-k*.08),l*.16,Math.max(.16,T*.016),r.band)
     }}],
    [0,-cy,()=>{                                                          // guano streaks down the face
     B(lean*5+vary(n,117,w*.2),-cy*l*nar*.5,brim*.5,w*.1,Math.max(.1,l*.06),brim*.44,GUANO)
@@ -394,6 +464,7 @@ export function landformModel(m,o){
    for(const d of [-1,1])B(d*px,0,spZ*(.52+(bits(n,90+(d>0?1:0))&3)*.04),pw*1.06,l*.86,Math.max(.22,h*.025),r.band)
   }
   const fx=pick(n,61,2)?1:-1,fy=pick(n,62,2)?1:-1
+  const fh=Math.max(.4,spZ*.2)                             // how deep the wedge at each foot is
   around(m,body,
    [0,0,()=>B(vary(n,73,w*.2),vary(n,74,l*.2),spZ+spT*.04,w*.1,l*.2,spT*.26,r.crack)],   // a hanging flake
    ...[[1,1],[1,-1],[-1,1],[-1,-1]].map(([nx,ny],k)=>[nx,ny,()=>{        // buttress wedges at the feet
@@ -405,8 +476,18 @@ export function landformModel(m,o){
    [fx,fy,()=>B(fx*px,fy*(l*.41),spZ+spT*.1,pw*.3,l*.1,spT*.5,r.crack)], // a crack through one haunch
    [0,0,()=>B(vary(n,121,w*.2),vary(n,122,l*.14),h+.02,w*.16,l*.2,.3,r.moss)],      // scrub on the span
    [-fx,-fy,()=>B(-fx*(px+pw*.4),-fy*l*.3,0,pw*.4,l*.16,.4,r.moss)],     // and a tuft at a foot
-   ...screeParts(B,n,3,pw*.8,sc*.7,[r.scree,r.dark],0,pw*.38,l*.34,-px,0),
-   ...screeParts(B,n^0x27d4eb2d,3,pw*.8,sc*.7,[r.dark,r.scree],0,pw*.38,l*.34,px,0))
+   // the chips round each pier's foot, OUTSIDE the pier. At pw*.38 by l*.34 they were inside it: a
+   // pier is pw*nar wide and l*.82*nar deep, which is pw*.5 by l*.41 at the bottom course, so the
+   // ring was drawn a tenth of the pier in from its own face - four of the six, every build. And
+   // clear of the buttress wedge at each foot and the debris apron outside it, which is what the rest
+   // of the foot is already made of.
+   // (the reach passed in is a shade INSIDE the pier's own faces - pw*.5 by l*.41 - because a chip is
+   //  placed with its near face on that line, and on the far side of it the chip is adrift:
+   //  tools/connected.mjs reported the arch in four pieces the first time this was widened.)
+   ...screeParts(B,n,3,pw*.8,sc*.7,[r.scree,r.dark],0,pw*.48,l*.4,-px,0,
+    [[-1,0,Math.max(.35,sc*.35)-.3],[-1,1,fh],[-1,-1,fh]]),
+   ...screeParts(B,n^0x27d4eb2d,3,pw*.8,sc*.7,[r.dark,r.scree],0,pw*.48,l*.4,px,0,
+    [[1,0,Math.max(.35,sc*.35)-.3],[1,1,fh],[1,-1,fh]]))
   return true
  }
 
@@ -438,18 +519,24 @@ export function landformModel(m,o){
    })
   }
   around(m,core,
-   ...[0,1,2].map(k=>{                                                   // shadow seams at three feet
-    const [fx,fy]=SPOT[k+1]
-    return [fx,fy,()=>B(fx*w*1.06,fy*l*1.06,.1,w*.1,l*.1,Math.max(.4,h*.06),r.crack)]
-   }),
+   // (THE THREE SHADOW SEAMS ARE GONE. A seam at a tenth of the pedestal's height, a third of the way
+   //  in from its edge, is a dark box inside the pedestal: same height, same footprint, no face of it
+   //  ever out in the air. Three boxes on every cluster the world places, drawn to be the shadow
+   //  where a column meets the stone it was cut from - and a chunk mesh has no shadows. Deleted
+   //  rather than moved, because raising them on to the pedestal only puts them under the columns.)
    ...[[1,-1],[-1,1]].map(([nx,ny],k)=>[nx,ny,()=>{                      // the two that have gone over
     const x=nx*w*.42,y=ny*l*.42
     B(x,y,-.2,sc*1.5,sc*.9,sc*.6,r.body)
     B(x+nx*sc*.7,y,-.2,sc*.5,sc*.8,sc*.5,r.cap)
    }]),
-   [0,0,()=>B(vary(n,151,w*.3),vary(n,152,l*.3),.1+Math.max(.6,h*.1),w*.12,l*.14,.35,r.moss)],
-   [0,-1,()=>B(vary(n,153,w*.2),-l*.46,-.2,w*.14,l*.08,.4,r.moss)],
-   ...screeParts(B,n,5,Math.min(w,l)*.6,sc*.75,[r.scree,r.dark],0,w*.46,l*.46))
+   // scrub on the pedestal, out at .38 of it where no column stands - the five sit at the middle and
+   // the four corners, so a tuft placed anywhere within .3 of the centre lands under one of them
+   [0,0,()=>B((pick(n,154,2)?1:-1)*w*.38,vary(n,152,l*.2),.1+Math.max(.6,h*.1),w*.12,l*.14,.35,r.moss)],
+   // and a tuft at the front foot, standing ON the skirt. At z -.2 it was inside it: the skirt is half
+   // a metre deep and starts at -.3, so a tuft .4 m tall standing in it never came out of the top.
+   [0,-1,()=>B(vary(n,153,w*.2),-l*.46,-.3+Math.max(.5,h*.07),w*.14,l*.08,.4,r.moss)],
+   ...screeParts(B,n,5,Math.min(w,l)*.6,sc*.75,[r.scree,r.dark],0,w*.46,l*.46,0,0,
+    [[0,0,Math.max(.5,h*.07)-.3],[1,-1,sc*.6-.2],[-1,1,sc*.6-.2]]))       // the skirt, and the two stumps
   return true
  }
 
