@@ -34,7 +34,14 @@ import {ground as groundAt} from '../city/terrain.js'
 import {car,move,resolve,impulse,autos} from '../city/physics.js'
 
 const seed=413,w=new World(seed)
-const ROCK=['boulder','crag','basalt','mesa','butte','spike','mesaRock','seaStack']
+// The ten new rock formations (city/models-n-rock.js) are in here too. They are blocking rock placed
+// up the snow slopes of every massif by city/mountain.js, which is the one situation this whole file
+// is about - an item's h is measured from the ground under ITSELF and a car's z from the ground under
+// the CAR, and on a mountainside those are different numbers by metres. A new rock outside this list
+// is a new rock nothing drives at.
+const ROCK=['boulder','crag','basalt','mesa','butte','spike','mesaRock','seaStack',
+ 'tor','balanceRock','dolmen','screeFan','cliffFace','slotMouth','limePavement','rockShelter',
+ 'erraticTrain','tiltedBeds']
 // Every rock in a sweep of the hill country, with the ground under it and the ground 24 m downhill of it.
 const rocks=[]
 {const seen=new Set()

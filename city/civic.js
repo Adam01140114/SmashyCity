@@ -280,7 +280,13 @@ const WORKS={
 // (which went stale: lavaTube was rock here and masonry there, so the check held a two-tone subsoil
 // pedestal to a four-colour masonry kit). Two lists of the same numbers - AUDIT.md.
 export const ROCK=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop',
- 'hillPot','lavacrust','lavaTube','icerock','rubble','erratic','shalestep'])
+ 'hillPot','lavacrust','lavaTube','icerock','rubble','erratic','shalestep',
+ // the new rock formations (city/models-n-rock.js). A rock on sloping ground stands on SUBSOIL, not
+ // on masonry courses with quoins and airbricks in them: the ten below are the same kind of thing as
+ // the boulder and the shale shelf above, and left off this list a cliff face on a hillside came up
+ // out of a brick plinth. Only the ones with a footprint over 6 m2 ever reach this at all.
+ 'tor','balanceRock','dolmen','screeFan','cliffFace','slotMouth','limePavement','rockShelter',
+ 'erraticTrain','tiltedBeds'])
 // Things with no groundworks at all, each for its own reason: it floats (barge), it is a deck or a
 // surface rather than a building (ramp, dock, deck, strip, vista, helipad), it is held up in the air
 // by something else (guard, pier, gantry, pylon, roofdoor, troof, arch, crail), it is a vehicle, it

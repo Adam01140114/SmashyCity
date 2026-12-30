@@ -88,6 +88,30 @@ to it - that is how a whole street ends up half scale together and looks fine un
   than the rock scatters chips out into the desert. Place a part off the course or face it belongs
   to, worked out first, not off a fraction of `w`, `l` or `h`.
 
+- **A scree radius fails in BOTH directions, and the number in between does not exist.** The clamp
+  above - a chip's distance pulled in to the body's edge along its own bearing - is right for a
+  boulder, which is round at the foot, and wrong for anything that is not. Pass a radius under the
+  body and every chip lands INSIDE it, where the base course swallows it whole: 26 buried chips across
+  ten new rock models, every box count, colour count and height green, and nothing in any check that
+  could see them. Pass one over it and the chip stands in the grass on its own, which is
+  `tools/connected.mjs` reporting the model in several pieces. There is no radius that does both,
+  because the aprons, grit banks and fallen blocks these models bank against their own FACES reach
+  further out than the base course on those faces and not on the others. **Hang the chips on the
+  CORNERS of the base course instead** - everything else is centred on a face, so a corner has the
+  course to touch and nothing out there to bury it - and measure the reach in each axis against the
+  chip's own dimension on that axis, because a chip that is `c` wide and `c*.82` long may hang off by
+  different amounts on x and y. Six centimetres short on a four-metre rock is three separate pieces.
+
+- **Write the buried-box detector, and make it about FACES.** Twenty lines, and it found every fault
+  above plus a crack inset into a slab, a lichen patch under the slab above it and a shadow block
+  dropped inside the shim under it. The first version asked what fraction of a box's VOLUME lay inside
+  other boxes and was useless: a quartz vein 20 cm wider than the block it crosses is 95% inside that
+  block and is a band you can read from a car. What you see of a box is its SURFACE. Sample a grid
+  just outside each of its five visible faces (not the floor - nothing here is looked at from below
+  ground) and ask whether that point is inside another box; a box whose every face sample is covered
+  cannot be seen from any angle. Then mutation-test it: sink one part into its neighbour on purpose
+  and watch it go red.
+
 - **A flat model on flat ground is a doormat, and only standing on it tells you.** The player's
   camera looks DOWN, so what reaches the screen of a low model is its PLAN. A salt marsh whose turf
   stood 24 cm proud of its own mud, with 60 cm creeks between the hummocks, and a mussel bed on a

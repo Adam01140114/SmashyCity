@@ -63,7 +63,16 @@ export const CATEGORIES=[
    // washed-up net floats. Each is a different BAND of a sorted shore, so none of them reads at
    // distance like the seaStack, island, tidePool, driftwood, basin or palm already on this coast
    'marramDune','saltMarsh','shingleBank','barnacleRock','wrackLine','shellMidden','timberGroyne',
-   'musselBed','seaHolly','netFloats']},
+   'musselBed','seaHolly','netFloats',
+   // the new rock formations (city/models-n-rock.js), on the hillside west of the tram and up the
+   // snow slopes of every massif. There were already fourteen ways of saying "rock" in this game and
+   // every one of them is a MASS you drive round, so each of these ten had to be a different
+   // SILHOUETTE at speed rather than another lump: a pile of slabs that gets wider as it rises, a
+   // block on a waist, a lintel on legs with daylight under it, a fan of waste spreading downhill, a
+   // long straight wall, a gap you can see into, a cracked floor, a mouth you look into, a line of
+   // stones getting smaller, and layers standing on the tilt.
+   'tor','balanceRock','dolmen','screeFan','cliffFace','slotMouth','limePavement','rockShelter',
+   'erraticTrain','tiltedBeds']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
