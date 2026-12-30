@@ -493,9 +493,9 @@
   },
   {
    "id": 52,
-   "status": "working",
+   "status": "done",
    "request": "Add 20 new animals to the game. If an animal needs a biome of its own, add the biome - a panda means a bamboo forest.",
-   "notes": "Robert, after the ten-agent nature round."
+   "notes": "Done: 22 new animals across 11 new city/fauna-*.js files, plus a bamboo forest biome for the pandas (Bamboo grove, Misty terraces, Tea village, Karst pillars, Stone bridge river - 1,329 chunks in a 121x121 sweep). Animals: panda, redPanda, pigeons, strayCat, pelican, seal, coyote, roadrunner, goats, geese, guardDogs, jackrabbit, bats, crows, wolves, moose, vulture, lavaLizard, heron, swan, fox, boar. The swarm was paused mid-flight and I merged the branches by hand; two animals drew nowhere (the panda shadowed by the deer fallback, the jackrabbit colliding with the roadrunner on one hash residue) and tools/faunasplit.mjs named both. The world went from 51 chunks with something alive in them to 889 of 2,809."
   },
   {
    "id": 53,
