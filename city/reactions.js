@@ -34,6 +34,27 @@ export const UP=2.6        // and lying there afterwards before the figure is le
 // A strike needs real speed behind it: at a crawl a car NUDGES somebody, and a figure that falls over
 // every time a taxi rolls past at walking pace makes the street look broken rather than dangerous.
 const KILL=7
+// WHO IS BEING HIT, AS A NUMBER.
+//
+// The jitter below - how far this particular body is thrown, and which way it spins - is a modulo of
+// the knock-down's key, so that two people caught by the same car do not land in identical poses.
+// The crowds key theirs by the figure's INDEX, which is a number, and that worked.
+//
+// The animals key theirs by NAME ('<chunk id>/deer2', happenings.js knocked), because a drawn animal
+// has no index to use - so `n%4` was NaN for every animal in the game, `push` was NaN, and dx/dy came
+// back NaN. The tilt was correct and the position was not a number: run over a deer and it did not
+// fall over - it DISAPPEARED. A NaN box is not dropped on the way out (streets.js Streets.box guards
+// only the instance count, and third.js Mesher.box guards `w<=0`, which NaN is not), so it reaches
+// the InstancedMesh as a NaN matrix and the instance rasterises nothing. Which is the exact opposite
+// of what was asked for: "you should be able to run over npcs and wildlife and SEE THEM FALL OVER".
+// Every animal in the game blinked out of existence the moment a car touched it.
+//
+// So the key is reduced to a number here, once, rather than every caller being asked to pass one.
+const keyi=n=>{
+ if(typeof n==='number')return n
+ let h=0;for(let i=0;i<n.length;i++)h=(Math.imul(h,31)+n.charCodeAt(i))>>>0
+ return h
+}
 export function struck(s,g,x,y,n){
  const was=s.struck.get(n)
  if(!was){
@@ -49,9 +70,10 @@ export function struck(s,g,x,y,n){
    // thrown the way the car was going, a little outward from where it struck, and spun by which
    // side of the bonnet caught them
    const side=Math.sign(lx||1)
-   const push=v.speed*(.09+.02*(n%4))
+   const who=keyi(n)
+   const push=v.speed*(.09+.02*(who%4))
    s.struck.set(n,{at:g.t,ux:v.x,uy:v.y,sx:-si*side,sy:-c*side,push,
-    spin:side*(1.6+(n%5)*.5),hard:Math.min(1,(v.speed-KILL)/16)})
+    spin:side*(1.6+(who%5)*.5),hard:Math.min(1,(v.speed-KILL)/16)})
    break
   }
  }

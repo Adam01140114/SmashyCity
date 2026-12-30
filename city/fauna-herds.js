@@ -54,18 +54,31 @@ export function herdsFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    const phase=hop(g,n)-i*.55
    if(phase<0||phase>7)continue
    const a=x-5+i*2.3,v=y-10+phase*3.1
-   const spring=Math.abs(Math.sin(phase*4.1)),lift=spring*.78
+   // THROUGH knocked(), like everything else here. These were the one group in the game that was not:
+   // every box of a gummy bear was an s.box, so a car drove through five of them and nothing
+   // happened at all - not even half of one going down. tools/knockdown.mjs could not see it either,
+   // because GROUND_ANIMALS never listed them and that check only looks at the species on the list.
+   const put=knocked(s,g,b.id+'/gummy'+i,a,v,G(g.seed,a,v))||plain
+   const down=put!==plain
+   // the bounce is a function of the phase ONLY, so the squash below is drawn on exactly the same
+   // frames whether or not the bear has been hit; what being hit takes away is the LIFT, so a
+   // knocked bear is on the ground instead of in the air.
+   const spring=Math.abs(Math.sin(phase*4.1)),lift=down?0:spring*.78
    const h=G(g.seed,a,v)+lift
    const col=GUMMY[(n+i)%GUMMY.length]
-   s.box(a,v,h+.42,.52,.42,.62,col)                       // the body
-   s.box(a,v+.04,h+.86,.4,.34,.34,col)                    // the head
+   put(a,v,h+.42,.52,.42,.62,col)                         // the body
+   put(a,v+.04,h+.86,.4,.34,.34,col)                      // the head
    for(const d of [-1,1]){
-    s.box(a+d*.17,v+.02,h+1.08,.15,.15,.15,col)           // ears
-    s.box(a+d*.33,v,h+.5,.14,.16,.3,col)                  // arms
-    s.box(a+d*.14,v-.02,h+.1,.16,.18,.22,col)             // legs
+    put(a+d*.17,v+.02,h+1.08,.15,.15,.15,col)             // ears
+    put(a+d*.33,v,h+.5,.14,.16,.3,col)                    // arms
+    put(a+d*.14,v-.02,h+.1,.16,.18,.22,col)               // legs
    }
-   // squashed a little at the bottom of the bounce, which is what makes it read as rubber
-   if(spring<.18)s.box(a,v,h+.08,.6,.5,.14,col)
+   // squashed at the bottom of the bounce, which is what makes it read as rubber - and a bear that
+   // has been run over is at the bottom of its bounce for good, so this is always drawn once it is
+   // down. Always drawn either way: a painter that draws a DIFFERENT NUMBER of boxes when it is hit
+   // cannot be compared with itself standing, which is how tools/faunanan.mjs finds a part of an
+   // animal that was left behind.
+   if(spring<.18)put(a,v,h+.08,.6,.5,.14,col)
   }
  }else if(caravan(b,n)){
   // A string of four, nose to tail, plodding across the sand: long legs, a neck that rises and a head on
@@ -94,13 +107,22 @@ export function herdsFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    const a=x+side*(10+((i*7)%4)*1.3),v=y+9+((i*5)%4)*1.5+((i*3)%2)*.8
    const h=G(g.seed,a,v),up=i===2,bob=Math.sin(t*1.1+i*2.3)*.03
    const put=knocked(s,g,b.id+'/ewe'+i,a,v,h)||plain
+   const down=put!==plain
    put(a,v,h+.42,.52,.86,.46,0xeae4d6)                  // the fleece, which is most of a sheep
    put(a,v+.3,h+.5,.44,.3,.38,0xe4ddcd)                 // the shoulders
-   const hz=up?h+.66:h+.2
-   s.box(a,v+.56,hz+bob,.26,.3,.26,0x47423c)              // the dark face, down in the grass or up
-   s.box(a,v+.68,hz+bob+.17,.3,.16,.1,0x3b3732)           // and its ears
+   // knocked over, its head comes down with it rather than staying up grazing - the same as the
+   // cattle below, and for the same reason
+   const hz=(up&&!down)?h+.66:h+.2
+   // EVERY ONE OF THESE GOES THROUGH put(), NOT s.box. They did not, and the sheep was the only
+   // animal in the game that half fell over: the fleece and the shoulders went down and the face,
+   // the ears and all four legs stayed standing in the grass underneath it. tools/faunanan.mjs is
+   // the check that finds this - it had never been asked, because every other check either reads the
+   // source to see that knocked() is CALLED (tools/knockdown.mjs) or paints the world with no car
+   // in it at all (tools/faunasplit.mjs), and on both of those a half-toppled sheep is perfect.
+   put(a,v+.56,hz+bob,.26,.3,.26,0x47423c)                // the dark face, down in the grass or up
+   put(a,v+.68,hz+bob+.17,.3,.16,.1,0x3b3732)             // and its ears
    for(const d of [-1,1])for(const k of [-1,1])
-    s.box(a+d*.17,v+k*.29,h+.1,.1,.11,.34,0x4a443d)       // four dark legs
+    put(a+d*.17,v+k*.29,h+.1,.1,.11,.34,0x4a443d)         // four dark legs
   }
  }else if(reindeer(b,n)){
   // Four in a line, nose to tail, the way they actually move - the file is half the silhouette. Slower
