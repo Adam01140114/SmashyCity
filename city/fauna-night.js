@@ -669,14 +669,24 @@ function doRats(s,g,b,n,G,t,at,night){
   const a=sa+fx*along-fy*(side-bolt*.5)
   const v=sv+fy*along+fx*(side-bolt*.5)
   const h=G(g.seed,a,v)
-  const f=frame(at('rat'+i,a,v),a,v,stand(g,G,a,v,.6),fx,fy)
+  // THE TAIL IS AS LONG AS THE RAT AND REACHES OUTSIDE THE GROUND THE RAT STOOD ON.
+  // stand() takes the HIGHEST ground in a 0.6 m footprint, which keeps the feet out of a rise; but
+  // the tail runs 0.44 m behind the body and 0.44 m long, so its far end is two thirds of a metre
+  // back - outside what was sampled - and on falling ground it hung 0.51 m in the air. tools/hangs.mjs
+  // named it with the box and the coordinate. Widening the footprint is the WRONG fix here, because
+  // a wider search for the highest point lifts the whole animal further.
+  // The tail follows the ground under the tail, and only ever downwards: sinking is invisible,
+  // floating is the fault.
+  const oz=stand(g,G,a,v,.6)
+  const tailDrop=Math.min(0,G(g.seed,a+fx*-.66,v+fy*-.66)-oz)
+  const f=frame(at('rat'+i,a,v),a,v,oz,fx,fy)
   // the gait: a rat does not bound, it pours - a low continuous run with the shoulders working
   const step=Math.sin(t*9+i*1.9)*.03*out
   const sit=i===0&&out<.5?1:0                         // the bold one, up on its haunches by day
   const crouch=bolt*.04
   f(0,0,.17+step+sit*.08-crouch,.2,.46,.17,RAT)                 // THE BODY: long, low, smooth
   f(0,.36,.22+step*.5+sit*.14-crouch,.2,.22,.2,RAT_D)           // the head, pushed forward
-  f(0,-.44,.12+sit*.04-crouch,.1,.44,.1,RAT_T)                  // THE TAIL - as long as the body
+  f(0,-.44,.12+sit*.04-crouch+tailDrop,.1,.44,.1,RAT_T)         // THE TAIL - as long as the body
  }
  return 'rats'
 }

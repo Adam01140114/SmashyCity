@@ -65,6 +65,7 @@
 // second run the spot the first one picked, and the measurement would quietly be of nothing.
 //
 // READ-ONLY. It imports the chain and the world and writes nothing.
+import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 // Defaults to the repository this file lives in, so it runs as a check with no arguments and
 // still takes a root when it is used as a probe against another worktree.
@@ -176,3 +177,15 @@ console.log('ground fall beside it is a box laid flat ACROSS a slope instead of 
 console.log('is to sample the ground under the box\'s own footprint, and to tile anything over a metre.')
 console.log('A claim with 0 ground-laid boxes lays nothing on the ground and is not measured here.')
 console.log(bad+' of '+rows.length+' claim(s) hang off the terrain.')
+
+// IT HAS TO FAIL, AND MINE DID NOT. This file was promoted from a probe, and a probe REPORTS while
+// a check ASSERTS. It was landed with the reporting line above and no assertion, so it printed
+// "1 of 114 claim(s) hang off the terrain" and exited 0 - and the run that promoted it was recorded
+// as a PASS on the strength of that exit code. A check that cannot fail is the exact fault this
+// repository has spent a night digging out of five other checks, written here by the person doing
+// the digging. Promoting a probe means adding the assertion, not only moving the file.
+assert(!bad,bad+' of '+rows.length+' claim(s) lay a box flat across a slope, so it hangs in the air '
+ +'at its downhill end. The offender and its worst box are named above. The fix is to sample the '
+ +'ground under that box\'s own footprint - the LOWEST ground under it, because sinking is '
+ +'invisible and floating is the fault - and to tile anything over about a metre, since a box '
+ +'cannot be pitched.')

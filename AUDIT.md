@@ -4615,3 +4615,58 @@ honestly what that painter draws - a single low back with no legs sculling a can
 every 22 s - and every dimension is scaled by **0.68**, so the two are told apart by size as
 well as by behaviour. Two brown mustelids at the same size would have been the collision again
 in a form no check can see.
+
+## A chunk that changes species over the clock
+
+`city/fauna.js` stops at the first painter that returns a NAME. A claim that draws nothing
+for part of its cycle and returns `false` hands its chunk to the **next painter in the
+chain** - so the chunk changes animal over the clock. Measured on seed 413 within +-26: a
+wood that is badgers for 25 seconds and **wild boar** for 9; a canal bank that is a beaver
+for 38 seconds and a **grebe** for 13.
+
+**97 such chunks before the mid-cycle audit, 57 after.** Every one of the 57 remaining is
+driven by a claim earlier in the chain that still gates - fox 7, boar 4, raccoon 2, lynx 2,
+mustangs 2, and four others.
+
+This is a third consequence of the same fault, after the two already recorded: an animal
+that draws nothing was never passed to `knocked()` (so a car cannot hit it), and now, an
+animal that draws nothing gives its chunk away to something else. Both follow from the same
+line of code.
+
+Twelve of the eighteen were fixed by replacing a one-way clock with a **there-and-back leg**:
+the group runs its stretch, halts, turns and runs it back, so it is always drawn and always
+keyed. Four claims in `fauna-herds.js` now share one `leg()` helper in place of four separate
+clocks. The six left are deliberate and each now says why beside the code: the heron and the
+pheasant empty the water only when a car comes and their climb is drawn in full; the grebe,
+the water vole, the shark and the cormorant are animals whose identity IS vanishing, and each
+leaves a mark - rings, a swirl, a wake - rather than nothing.
+
+### Three faults found while fixing them that nothing was looking for
+- **The beaver's gnawed stump was never drawn at all.** Its own comment calls it "the one part
+  still there when the beaver is in the water" and it sat *after* the gate. It also went
+  through the beaver's own `put()`, so a car hitting the beaver dragged a tree stump three
+  metres uphill and a metre sideways.
+- **Half the swan pairs glided stern-first**, wake in front, because `dir` turned the travel
+  and not the bird.
+- **The coyote teleported 61 m** at the far side of its lap.
+
+### And a colour can change in the same slot
+A probe that compares the **sequence of box colours by index** between a standing and a
+knocked animal caught a squirrel whose box #1 came out ginger standing and dark knocked -
+same count, same order, different thing in slot one. `faunanan` compares positions and cannot
+see that. The remaining known case is the `weasel`, 13 boxes reared against 16 bounding; it
+*gains*, which the rule permits, and it is the `ermine` fault in another file wearing a hat.
+
+## A probe reports. A check asserts. Promoting one means adding the assertion.
+
+`tools/hangs.mjs` was promoted into `tools/` from a probe, landed, and recorded as passing -
+because it printed `1 of 114 claim(s) hang off the terrain` **and exited 0**. It had no
+assertion at all. The run that promoted it was called a PASS on the strength of that exit
+code, by the same person who had spent the night digging exactly this fault out of five other
+checks.
+
+The claim it was naming was real: the `rats`' tail is as long as the rat and reaches two
+thirds of a metre behind it, outside the 0.6 m footprint `stand()` samples, so on falling
+ground it hung **0.51 m** in the air. Note that widening the footprint would have been the
+wrong fix - `stand()` takes the HIGHEST ground in it, so a wider search lifts the whole animal
+further. The tail follows the ground under the tail, downwards only.
