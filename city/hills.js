@@ -310,10 +310,11 @@ export function prop(m,o){
  //  hashed heights, two trailing vines and a label stake. It was CUT, not copied, and that mattered
  //  more here than anywhere else in the renovation: models.js prop() asks THIS function first, so a
  //  case left in this switch would have won and every line in models-shore.js would have been dead.)
- case 'cypressHill':
-  B(0,0,-1,.6,.6,h,brick)
-  for(let k=0;k<5;k++)B(0,0,1+k*h*.18,2.8-k*.41,2.8-k*.41,h*.22,k%2?'#265441':'#397253')
-  break
+ // ('cypressHill' is in city/models-trees2.js now - seven foliage tiers, three sprigs out of the
+ //  silhouette, a dead spur, cones and needle litter. It was CUT for exactly the same reason, and
+ //  the item only reaches the new file because the switch below falls through to
+ //  `default: return false`. Do not put a cypress back in here - it would not move the model, it
+ //  would kill the one in models-trees2.js.)
  default:return false
  }
  return true

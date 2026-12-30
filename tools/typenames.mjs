@@ -26,6 +26,7 @@ import {streetProp} from '../city/curb.js'
 import {landmark} from '../city/wilds.js'
 import * as northCoast from '../city/scenic.js'
 import {treesModel} from '../city/models-trees.js'
+import {trees2Model} from '../city/models-trees2.js'
 import {rockModel} from '../city/models-rock.js'
 import {shoreModel} from '../city/models-shore.js'
 import {landformModel} from '../city/models-landform.js'
@@ -55,7 +56,7 @@ const MODELS={vergeModel,railModel,canalModel,tulipsModel,lavaBankModel,riversid
  // parallel (city/models-*.js, and tools/modelsplit.mjs). They join the chain exactly like the
  // others do, which means this check guards them exactly like the others - and that is the whole
  // reason the split is safe to do with several agents at once.
- treesModel,rockModel,landformModel,shoreModel,plantingModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,
+ treesModel,trees2Model,rockModel,landformModel,shoreModel,plantingModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,
  homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,
  sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel}
 // THE LAST FOUR WERE IMPORTED AND NEVER ASKED. I added those files and wired them into the chain in

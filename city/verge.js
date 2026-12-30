@@ -850,37 +850,10 @@ export function vergeModel(m,o){
    B(0,t,z(t)+.94,.6,6/7*.82,.07,SNOWCAP)}
   return true
  }
- if(o.type==='willowrow'){
-  // Two pollarded willows in a six-metre run: a short fat trunk, the knuckle where it has been cut back
-  // to the same place for fifty years, and a crown of thin shoots out of the knuckle. Pollarding is why
-  // they look like that, and why two of them beside a road is unmistakably the Low Countries.
-  // It was TWENTY BOXES IN THREE COLOURS, and `((k*3)%3)` - which is ZERO for every k - meant all
-  // seven shoots on every willow in the polder were exactly the same length. 59 runs of identical
-  // trees down a canal road.
-  // Parts per tree: the earth of the ditch bank it stands on, the trunk in two tones of bark, the
-  // knuckle, the pale scar where the last crop of poles was cut off it, seven shoots of five lengths
-  // in two greens, the crown, and the moss up the shaded side of the trunk.
-  const rise=o.rise||0,z=t=>rise*(t/6)
-  const BARK=['#6f6350','#776a55'],KNUCK='#5e5342',SHOOT=['#8fa84e','#7d9a45'],SCAR='#a99a7c'
-  for(const t of [-1.5,1.5]){
-   const q=H(o,0x14b+(t>0?1:0)), b0=z(t)
-   const lean=((q%5)-2)*.02, trunk=1.16+((q>>>5)&3)*.07
-   B(0,t,b0-.1,.72,.76,.16,'#6b5f44')                          // the ditch bank it stands on
-   B(0,t,b0,.44,.44,trunk*.6,BARK[(q>>>7)&1])                  // the trunk
-   B(lean,t,b0+trunk*.6,.4,.4,trunk*.4,BARK[(q>>>9)&1])        // and its upper half, a touch off true
-   B(lean,t,b0+trunk,.62,.62,.34,KNUCK)                        // the knuckle it is cut back to
-   B(lean+.3,t,b0+trunk+.1,.06,.3,.16,SCAR)                    // the scar where the last poles came off
-   for(let k=0;k<7;k++){
-    const r=H(o,0x157+k+(t>0?9:0))
-    const a=k*.9+((r>>>3)%5)*.06, dx=Math.cos(a)*.22, dy=Math.sin(a)*.22
-    B(lean+dx,t+dy,b0+trunk+.34,.1,.1,.5+((r>>>7)%5)*.13,SHOOT[(r>>>11)&1])
-   }
-   B(lean,t,b0+trunk+.92,.78,.78,.24,SHOOT[(q>>>11)&1])        // the crown over them
-   B(-.25,t,b0+.1,.05,.3,trunk*.5,'#5f7a46')                   // moss up the shaded side
-  }
-  if(o.snow)for(const t of [-1.5,1.5])B(0,t,z(t)+1.6,.66,.66,.07,SNOWCAP)
-  return true
- }
+ // ('willowrow' is in city/models-trees2.js now - two pollarded willows and the stump of a third,
+ //  with nine shoots out of each knuckle, a bundle of cut withies on the bank and nettles at the ends.
+ //  It was CUT, not copied: the CATEGORY chain in models.js is asked BEFORE vergeModel, so a branch
+ //  left here would never draw again. It still reads the `rise` this file gives the item.)
  if(o.type==='fieldfence'){
   // THE FIELD BOUNDARY - 427 sections in 2,401 chunks of seed 413, the longest line in the
   // countryside, and the thing the eye follows out of the windscreen for whole minutes at a time. It

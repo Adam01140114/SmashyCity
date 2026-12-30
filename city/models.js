@@ -8,6 +8,7 @@ import {vergeModel} from './verge.js'
 import {railModel} from './rail.js'
 import {canalModel} from './canal.js'
 import {treesModel} from './models-trees.js'
+import {trees2Model} from './models-trees2.js'
 import {rockModel} from './models-rock.js'
 import {shoreModel} from './models-shore.js'
 import {landformModel} from './models-landform.js'
@@ -311,7 +312,7 @@ export function sails(m,o,a){
 // The category files, in one list so adding another is one line. They are asked BEFORE the else-if
 // ladder at the end of this function, so a model that has moved out wins and the old branch below is
 // simply unreachable until somebody deletes it (tools/modelsplit.mjs insists nobody leaves one).
-const CATEGORY=[treesModel,rockModel,landformModel,shoreModel,plantingModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel]
+const CATEGORY=[treesModel,trees2Model,rockModel,landformModel,shoreModel,plantingModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel]
 export function prop(m,o){
  if(heights.prop(m,o))return
  if(streetProp(m,o))return

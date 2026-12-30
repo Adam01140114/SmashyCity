@@ -145,16 +145,24 @@ export function block(seed,i,j){
   // pines and almost nothing else either way: its trees come from somewhere else again, and that
   // is a fourth generator for another tick rather than a fourth guess in this one.
   if(n%5===0){
-   const which=(n>>>6)%5
+   // SEVEN KINDS, not three. A wood is what is on its floor as much as what is over your head, and
+   // two agents arrived at this same branch from opposite ends - one with a birch stand and a log
+   // the wind threw, one with a lightning-split trunk and a stump gone to fungus. All four went in:
+   // %7, with an index each, because two of them claiming which===3 would have meant one silently
+   // never getting placed at all and no check able to tell you so.
+   //
+   // BIRCHSTAND AND FALLENLOG CLAIM UNDER 6 m2 ON PURPOSE: civic.js groundworks() lays a masonry
+   // pad under any blocking item bigger than that standing on a slope, and a wild birch stand on a
+   // concrete standing is not a thing - it was drawn, looked at in the game and found wearing one.
+   // Those are the footprints they really occupy anyway: three slim trunks in a clump, and a log
+   // you hit side on.
+   const which=(n>>>6)%7
    if(which===0)add('deadtree',u,v,1.1,1.1,7+n%5,'wood',n%4)
    else if(which===1)add('woodpile',u,v,3.4,1.7,1.5,'wood',n%4)
-   // A stand of birch and a log the wind threw. BOTH BOXES ARE UNDER 6 m2 ON PURPOSE: civic.js
-   // groundworks() lays a masonry pad under any blocking item bigger than that standing on a slope,
-   // and a wild birch stand on a concrete standing is not a thing - it was drawn, looked at in the
-   // game and found wearing one. These are the footprints they really occupy anyway: three slim
-   // trunks in a clump, and a log you hit side on.
-   else if(which===3)add('birchstand',u,v,2.4,2.4,12+n%5,'wood',n%4)
-   else if(which===4)add('fallenlog',u,v,1.05,5.6,2.4,'wood',n%4)
+   else if(which===2)add('splitTrunk',u,v,1.3,1.3,6+n%4,'wood',n%4)
+   else if(which===3)add('fungusStump',u,v,2.3,2.1,1.1,'wood',n%4)
+   else if(which===4)add('birchstand',u,v,2.4,2.4,12+n%5,'wood',n%4)
+   else if(which===5)add('fallenlog',u,v,1.05,5.6,2.4,'wood',n%4)
    else add('shrub',u,v,2.6,2.4,1.9,null,n%4)
    continue
   }
