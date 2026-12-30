@@ -52,6 +52,20 @@ export function canyonIn(seed,i,j,b,ground){
  b.gorge=G;b.key=(b.key||b.zone)+'|g'+mod(i,3)+mod(j,3)+(hh(seed,Math.floor(i/3),Math.floor(j/3))%1000)
  b.items=b.items.filter(o=>gorgeDepth(G,o.x,o.y)<1.5&&gorgeDepth(G,o.x+o.w/2,o.y)<1.5&&gorgeDepth(G,o.x-o.w/2,o.y)<1.5)
  const put=o=>{o.id=id+'/g'+(n++);o.owner=id;b.items.push(o);return o}
+ // What the gorge left standing on its own floor as it widened (city/models-landform.js): a cluster of
+ // capped hoodoos, and the span of a natural arch whose middle fell out. Put down BEFORE the boulders
+ // on purpose - put after them, a six-metre stand-off from three boulders scattered along the same
+ // centre line ruled out all but two chunks in a 3.9 km sweep, which is a landform you would never
+ // meet. Only where the floor is at full depth, and sixteen metres clear of a bridge pier; a boulder
+ // landing at the foot of one afterwards reads as its own scree and is left alone.
+ for(const [key,type,tw,tl] of [[0x40d,'hoodoos',9,9],[0x5a7,'naturalArch',15,7]]){
+  const a=hh(seed^key,i,j)
+  const u=x+9+((a>>>4)%30),v=G.mid(u)+((a>>>11)%7)-3
+  if(gorgeDepth(G,u,v)<D*.86)continue
+  if(crossings(G).some(([bx])=>Math.abs(u-bx)<16))continue
+  if(b.items.some(q=>Math.hypot(u-q.x,v-q.y)<tw*.5+2))continue
+  put({type,x:u,y:v,w:tw,l:tl,h:7+((a>>>19)%5),mat:'stone',block:true,style:(a>>>23)%6})
+ }
  for(let k=0;k<3;k++){const u=x+6+((hh(seed,i*7+k,j)>>>3)%36),v=G.mid(u)+((hh(seed,i,j*7+k)>>>5)%9)-4;if(gorgeDepth(G,u,v)>D*.8)put({type:'boulder',x:u,y:v,w:1.6,l:1.6,h:1.3,mat:'stone',block:true,style:k})}
  // the streets along the gorge (its inner east-west ones): a railing on the gorge side where the rim comes close
  for(const sy of [G.y0+48,G.y0+96]){

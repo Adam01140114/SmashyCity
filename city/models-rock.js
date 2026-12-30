@@ -1,12 +1,16 @@
 // Rock and landform - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// boulder crag basalt mesa butte volcano lavacrust glassflow island hillPot spike basin
+// boulder crag basalt volcano lavacrust glassflow island hillPot basin
 //
 // Of those, four are drawn elsewhere and were deliberately LEFT there, because another agent owns
 // those files: hillPot by city/hills.js, basin by city/civic.js (furnishing), lavacrust by
-// city/lavabank.js and glassflow by city/obsidian.js. The eight renovated here are the ones that
+// city/lavabank.js and glassflow by city/obsidian.js. The five renovated here are the ones that
 // were in the else-if ladder at the end of city/models.js.
+//
+// THE BIG LANDFORMS HAVE MOVED ON AGAIN, to city/models-landform.js: mesa, butte and spike were cut
+// out of here (with the BEDS lookup they used) and joined by seaStack out of city/scenic.js, so the
+// skyline-sized rock has one owner. Do not write a second copy of any of the four back in here.
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -45,11 +49,6 @@ const STONE={
  ash  :{body:'#4a4244',dark:'#372f33',band:'#5c5256',cap:'#6e6367',crack:'#231f22',scree:'#403a3d',moss:'#a8a152'},
 }
 const EMBER='#ff7a2a',GLOW='#ffb152',CORE='#fff0a0'
-// How thick each of the five beds is, as a fraction of the brim. A mesa is a wide table and reads as
-// bands; a butte is the same rock left as a tower and so is cut thinner. Kept as a lookup rather
-// than a second `t===` test because tools/modelsplit.mjs reads this file for the names it claims and
-// one name must appear once (which is also how it tells a COPIED branch from a cut one).
-const BEDS={mesa:[.26,.1,.28,.09,.19],butte:[.28,.13,.24,.11,.16]}
 
 // A HASH OF WHERE IT STANDS, never Math.random(): the chunk mesh is built once and kept, so anything
 // that depends on WHEN cannot work, and anything keyed on a position in metres has to go through
@@ -212,83 +211,6 @@ export function rockModel(m,o){
     B(0,0,pad*.6,Math.max(.1,w*.1),l*.1,h*.24,EMBER)
     B(px[3]*w,py[3]*l,pad*.9+ch[3]+Math.max(.07,h*.05),cw*.7,cl*.6,.06,r.moss)}],
    ...screeParts(B,n,4,Math.min(w,l)*.72,.5,[r.scree,r.band],0,w*.5,l*.5))
-  return true
- }
-
- if(t==='spike'){
-  // AN OBSIDIAN SPIKE: stepped blocks that narrow AND lean as they go up, so the thing is a crooked
-  // stack and not a cone. Parts: the rubble collar it stands in, five steps, an ash bed through the
-  // middle, the tip as its own block tilted off the stack, the fissure down one face with a seam of
-  // heat in it, a splinter leaning on the far flank, sulphur on the tip, and scree.
-  const n=hashOf(o)^Math.imul(s|0,374761393),r=STONE.ash
-  const steps=5,tipH=Math.max(.3,h*.18),bodyH=Math.max(.5,h-tipH)
-  const lean=vary(n,2,1)*w*.09
-  const core=()=>{
-   B(0,0,0,w*1.12,l*1.12,Math.max(.14,h*.06),r.dark)                     // the rubble collar
-   for(let k=0;k<steps;k++){
-    const f=1-k*.15-Math.abs(vary(n,k*3+5,.03))
-    B(lean*k+vary(n,k*3+7,w*.05),vary(n,k*3+11,l*.05),bodyH*k/steps,w*f*.86,l*f*.86,bodyH/steps+.04,k&1?r.body:r.dark)
-   }
-   B(lean*2.2,0,bodyH*.48,w*.9,l*.9,Math.max(.07,h*.035),r.band)         // the ash bed
-   B(lean*steps+w*.06,vary(n,17,l*.06),bodyH-.02,w*.3,l*.32,tipH+.04,r.cap)   // the tip, tilted off the stack
-  }
-  const sx=((n>>>19)&1)?1:-1
-  around(m,core,
-   [sx,0,()=>{                                                           // the fissure and its seam of heat
-    B(sx*w*.34,0,bodyH*.16,Math.max(.07,w*.08),l*.3,bodyH*.62,r.crack)
-    B(sx*w*.38,0,bodyH*.2,Math.max(.05,w*.05),l*.16,bodyH*.46,EMBER)}],
-   [-sx,0,()=>B(-sx*w*.42,l*.1,.03,w*.26,l*.3,h*.3,r.dark)],             // the splinter leaning on it
-   [0,0,()=>B(lean*steps+w*.1,l*.04,bodyH+tipH,w*.11,l*.11,.05,r.moss)],  // sulphur on the tip
-   ...screeParts(B,n,4,w*.74,.42,[r.scree,r.band],0,w*.5,l*.5))
-  return true
- }
-
- if(t==='mesa'||t==='butte'){
-  // RED ROCK IN BEDS, WITH THE CAPROCK THAT MADE IT. A mesa has a brim and not a point because one
-  // hard slab on top outlasts the soft beds under it, so that slab is drawn WIDER than the bed below
-  // and the undercut beneath it is drawn in shadow - that one relationship is the whole shape.
-  // Parts: a talus apron banked against each of the four feet, five beds, a recessed shadow bed, the
-  // undercut, the caprock, the thin hard skin on top of it, a gully cut down one face, an alcove in
-  // another, a block that has already fallen, dry scrub on top, and scree.
-  // A `stack` butte sits almost on the ground with scrub grown right over its top; an `outcrop`
-  // butte is the same rock pushed a full height into the slope it stands in.
-  const n=hashOf(o)^Math.imul(s|0,668265263),r=STONE[(n&1)?'red':'clay']
-  const out=!!o.outcrop,z0=out?-h:o.stack?-.3:0,T=h-z0
-  const capH=Math.max(.5,T*.07),brim=T-capH*2
-  const beds=BEDS[t]
-  const sc=Math.max(.5,Math.min(2.2,Math.min(w,l)/6))
-  const core=()=>{
-   let z=z0
-   beds.forEach((f,k)=>{
-    const nar=1-k*.05-Math.abs(vary(n,k*3+5,.025))
-    B(vary(n,k*3+7,w*.02),vary(n,k*3+11,l*.02),z,w*nar,l*nar,brim*f+.04,k===1?r.dark:k===3?r.band:r.body)
-    z+=brim*f
-   })
-   B(0,0,z0+brim*.5,w*.93,l*.93,Math.max(.22,T*.03),r.crack)             // the shadowed bed, recessed
-   B(vary(n,21,w*.02),0,z0+brim,w*.84,l*.84,capH,r.dark)                 // the undercut
-   B(0,0,z0+brim+capH,w*.93,l*.93,capH,r.cap)                            // THE CAPROCK, standing proud
-   B(0,0,z0+brim+capH*2,w*.86,l*.86,.09,r.band)                          // the hard skin on top of it
-   const sw=o.stack?.62:.3                                               // scrub: a whole crown if it is a stack
-   B(vary(n,23,w*.1),vary(n,26,l*.1),z0+T+.09,w*sw,l*sw,o.stack?.65:.12,r.moss)
-  }
-  const gx=((n>>>13)&1)?1:-1,gy=((n>>>14)&1)?1:-1
-  around(m,core,
-   // the talus apron: what has already come off, banked against all four feet, a different depth each.
-   // Kept kerb-low and close in on purpose - it reaches outside the box the item claims, and anything
-   // TALL out there is something you drive straight through (tools/sizes.mjs).
-   ...[[1,0],[-1,0],[0,1],[0,-1]].map(([nx,ny],k)=>[nx,ny,()=>{
-    const dep=sc*(.7+((n>>>(k*2+15))&3)*.22)
-    B(nx*(w/2+dep*.3),ny*(l/2+dep*.3),Math.max(z0,-.4),ny?w*.86:dep,nx?l*.86:dep,Math.max(.3,T*.045),r.scree)
-   }]),
-   [gx,0,()=>{                                                           // the gully cut down one face
-    B(gx*w*.47,vary(n,17,l*.22),z0+brim*.12,Math.max(.2,w*.07),l*.2,brim*.86,r.crack)
-    B(gx*w*.51,vary(n,17,l*.22),z0+brim*.12,Math.max(.14,w*.04),l*.1,brim*.6,r.dark)}],
-   [0,gy,()=>B(0,gy*l*.44,z0+brim*.68,w*.34,Math.max(.2,l*.08),capH*1.4,r.crack)],   // the alcove
-   [-gx,gy,()=>{                                                         // the block that has already fallen,
-    const bx=-gx*(w*.5-sc*.2),bz=Math.max(z0,-.3)                        // leaning on the foot it came off
-    B(bx,gy*l*.2,bz,sc*1.15,sc*1.05,sc*.95,r.body)
-    B(bx,gy*l*.2,bz+sc*.95,sc*.8,sc*.74,sc*.3,r.cap)}],
-   ...screeParts(B,n,5,Math.min(w,l)*.78,sc*.8,[r.scree,r.dark]))
   return true
  }
 
