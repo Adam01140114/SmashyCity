@@ -4,7 +4,7 @@
 // of their chunks are snow country - so this is a wider instrument, not a lowered bar. Every
 // threshold below is exactly what it was.
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
+import {readFile,readdir} from 'node:fs/promises'
 import {calls,living,awake,carry,wild,hash,flying,KINDS} from '../city/wildlife.js'
 // A BUDGET OF ITS OWN (tools/deadline.mjs). 637.4 s measured on 2026-12-25 at load 5-6 - the slowest
 // check in this repo, and HONESTLY slow: sampled through node's own inspector it was progressing the
@@ -192,7 +192,13 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
 {
  const {generate,VOLCS,DESERTS,CANDIES,SNOWS}=await import('../city/world.js')
  const {mix}=await import('../city/region.js')
- const hap=await readFile(new URL('../city/happenings.js',import.meta.url),'utf8')
+ // THE HERDS LEFT happenings.js FOR city/fauna-herds.js, and the rest of the animals for ten more
+ // city/fauna-*.js. Reading one filename reported the camels as never drawn while they were drawn
+ // perfectly well. Read the family, so this keeps working the next time an animal moves house.
+ const fdir=new URL('../city/',import.meta.url)
+ const hap=[await readFile(new URL('happenings.js',fdir),'utf8')]
+  .concat(await Promise.all((await readdir(fdir)).filter(f=>/^fauna.*\.js$/.test(f))
+   .map(f=>readFile(new URL(f,fdir),'utf8')))).join('\n')
  const live=hap.split('\n').filter(l=>!l.trim().startsWith('//')).join('\n')
  assert(/const barren=z=>VOLCS\.includes\(z\)\|\|DESERTS\.includes\(z\)\|\|CANDIES\.includes\(z\)/.test(live),
   'happenings.js no longer knows which country is barren')
@@ -221,7 +227,12 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  // which is a desert region with a main street in it.
  assert(/const SANDY=z=>DESERTS\.includes\(z\)&&z!=='Western town'/.test(live),'the camels no longer know which desert is sand')
  assert(/const caravan=\(b,n\)=>SANDY\(b\.zone\)/.test(live),'the caravans no longer check the country')
- assert(/\}else if\(caravan\(b,n\)\)\{/.test(live),'the caravans are never drawn')
+ // EITHER FORM OF THE BRANCH. The herds were cut out of happenings.js into city/fauna-herds.js and
+ // the caravan became the FIRST branch of that file's ladder, so it reads `if(caravan(b,n)){` with
+ // no `}else` in front of it - and this assertion, which was pinned to the exact old text, reported
+ // 'the caravans are never drawn' while they were being drawn perfectly well. Same shelf-life
+ // problem tools/knockdown.mjs had, and the same answer: match the branch, not the whitespace.
+ assert(/(\}else )?if\(caravan\(b,n\)\)\{/.test(live),'the caravans are never drawn')
  const SANDY=z=>DESERTS.includes(z)&&z!=='Western town'
  const caravan=(b,n)=>SANDY(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%5===2
  let camels=0,inTown=0,sawSand=0,zones=new Set()

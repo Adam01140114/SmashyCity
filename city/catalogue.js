@@ -41,6 +41,9 @@ export const CATEGORIES=[
    'fernClump','bramble','tidePool','driftwood','snowDrift','mudWallow',
    // the cold and the high (city/models-alpine.js): a drystone waymark on a pass, a frozen tarn
    'cairn','frozenPool',
+   // The mesa country beyond Windward Downs (city/mesa.js). These were in the world and in no
+   // category at all until the catalogue sweep was widened to +-60 and finally reached them.
+   'mesaRock','crystal','bloom',
    // the bamboo forest (city/models-bamboo.js): a clump of moso cane, which is the one plant in this
    // game that is many thin verticals with the leaves only at the top rather than a trunk and a
    // canopy, and the pale limestone tower its Karst pillars are named for - added only after the zone
@@ -54,7 +57,7 @@ export const CATEGORIES=[
 
  {id:'street',name:'City streets',rank:4,
   why:'The furniture of every road you drive down, at bonnet height and a metre away.',
-  types:['lamp','sign','streetsign','zonesign','markerpost','marker','post','rail','crail','fence','linepole',
+  types:['mesaPost','mesaSign','lamp','sign','streetsign','zonesign','markerpost','marker','post','rail','crail','fence','linepole',
    'bin','dumpster','cone','hydrant','busstop','postbox','rlight','signal','adboard','banner','reflector',
    'hazardrail','mesh','wirefence','ironfence','candyfence','sandfence','fieldfence','snowpole',
    'drystone','wall','col','hitch','guard','vent','scraps','glass','solar','ramp','deck','mooring','vista','viewer',
@@ -73,7 +76,7 @@ export const CATEGORIES=[
 
  {id:'buildings',name:'Buildings and structures',rank:5,
   why:'The skyline, and what you crash into. Robert: "some buildings for example are just like miniuture compared ot the player."',
-  types:['house','gable','tudor','cabin','farmhouse','lodge','hut','shop','mart','northShop','ridgeCafe',
+  types:['dish','house','gable','tudor','cabin','farmhouse','lodge','hut','shop','mart','northShop','ridgeCafe',
    'office','skyscraper','depot','barracks','hangar','terminal','atctower','fueltank','barn','roadbarn','saloon',
    'firehall','policehq','hospital','garage','terrace','haunted','ginger','keep','ruin','playset',
    'watchtower','firetower','watertower','tower','turret','silo','windmill','well','obelisk','column','arch',

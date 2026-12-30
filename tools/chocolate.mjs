@@ -1,3 +1,8 @@
+// SWEEP WIDENED AGAIN (an eighth biome, the bamboo forest, landed on 30 Dec). Adding a biome
+// re-indexes BIOMES and re-cycles the twelve regions ringing the start, so the whole near-origin
+// map is dealt again - this check's zone moved clean out of the window it was looking in and it
+// failed with 'not found at all' while the zone was perfectly healthy a few regions further out.
+// The window is wider; every threshold below is exactly what it was.
 // SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
 // the places this check is about, so it finds fewer samples. Checked before widening: every zone
 // these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
@@ -51,7 +56,7 @@ import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS} from '../city/cho
 {
  const w=new World(7)
  let b=null
- for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Chocolate river'){b=c;break}}
+ for(let i=-45;i<=45&&!b;i++)for(let j=-60;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Chocolate river'){b=c;break}}
  assert(b,'no Chocolate river chunk found at all')
  const STEP=.05;let lo=null,hi=null
  for(let u=0;u<B;u+=STEP){if(w.surface(b.x+u,b.y+24)==='water'){if(lo===null)lo=u;hi=u}}
@@ -67,7 +72,7 @@ import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS} from '../city/cho
 let chunks=0,floats=0,withDrift=0
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-20;i<=20;i++)for(let j=-20;j<=430;j++){
+ for(let i=-45;i<=45;i++)for(let j=-60;j<=430;j++){
   const b=generate(seed,i,j)
   const mine=b.items.filter(o=>o.type==='marshmallow')
   if(b.zone!=='Chocolate river'){

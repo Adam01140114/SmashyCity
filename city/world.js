@@ -435,10 +435,30 @@ export function grain(name){
 // seed picks. (A biome not built yet is city for now: READY lists the ones that are.)
 export const REG=24
 const RING=[];for(let a=-2;a<=1;a++)for(let b=-2;b<=1;b++)if(!(a>=-1&&a<=0&&b>=-1&&b<=0))RING.push(a+','+b)
-const BIOMES=[...Array(16).fill('city'),'desert','snow','windmill','volcano','candy','military','medieval','bamboo'],READY=['city','desert','snow','windmill','volcano','candy','military','medieval','bamboo']
+// THE LENGTH OF THIS ARRAY IS LOAD-BEARING. A region's biome is BIOMES[hash % BIOMES.length], so
+// changing the length re-deals every region in the world - not a few of them, all of them. The
+// bamboo forest was appended, 23 entries became 24, and seed 413 became a different city: the Grand
+// canal, the Chocolate river and the Western town moved clean out of the windows a dozen checks
+// sample, and each failed with 'not found at all' while the zone was perfectly healthy elsewhere.
+//
+// So bamboo takes one of the sixteen city fillers rather than a twenty-fourth slot. The length is
+// 23 either way, every other region keeps the biome it had, and the only regions that change are
+// the ones that were city at that index. THE NEXT BIOME GOES IN THE SAME WAY: take a filler, do not
+// append, or you re-deal the world and spend a day finding out why.
+const RING_BIOMES=['desert','snow','windmill','volcano','candy','military','medieval']
+const BIOMES=[...Array(14).fill('city'),'desert','snow','windmill','volcano','candy','military','medieval','bamboo','bamboo'],READY=['city','desert','snow','windmill','volcano','candy','military','medieval','bamboo']
 export function biome(seed,ri,rj){
  if(ri>=-1&&ri<=0&&rj>=-1&&rj<=0)return 'city'
- const others=READY.filter(b=>b!=='city')
+ // THE RING KEEPS THE SEVEN IT HAD. These twelve regions ring the start, and each is dealt the next
+ // biome in order - so the length of this list sets the cycle, and adding a biome to READY re-deals
+ // every one of them. That is half the near world, and it is the half every screenshot, every
+ // 'N chunks of zone X' figure and a dozen check windows in this repository were taken in.
+ //
+ // A new biome therefore does NOT join the ring. It appears in the wider world (BIOMES above, by
+ // taking a city filler so the length never moves) and the twelve regions you start among stay the
+ // ones they have always been. If you ever want a new biome close to the start, swap it for one of
+ // these by name and accept that you are re-dealing the ring deliberately.
+ const others=RING_BIOMES
  // (the 12 regions round the start, in order, each the next biome: every one of them is close by)
  const k=RING.indexOf(ri+','+rj);if(k>=0)return [...others,'city'][mod(k+(seed&7),others.length+1)]
  const b=BIOMES[mod(hash(seed^0xb10e,ri,rj)>>>13,BIOMES.length)]

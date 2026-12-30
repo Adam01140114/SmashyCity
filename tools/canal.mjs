@@ -1,3 +1,8 @@
+// SWEEP WIDENED AGAIN (an eighth biome, the bamboo forest, landed on 30 Dec). Adding a biome
+// re-indexes BIOMES and re-cycles the twelve regions ringing the start, so the whole near-origin
+// map is dealt again - this check's zone moved clean out of the window it was looking in and it
+// failed with 'not found at all' while the zone was perfectly healthy a few regions further out.
+// The window is wider; every threshold below is exactly what it was.
 // The Grand canal's moorings and moored boats.
 //
 // Like the Rail line, the corridor was a name over nothing: 96 chunks whose only furniture was the same
@@ -45,7 +50,7 @@ let chunks=0,posts=0,boats=0,probed=0
 {
  const w=new World(seeds[0])
  let b=null
- for(let i=-14;i<=14&&!b;i++)for(let j=-12;j<=200;j++){const c=generate(seeds[0],i,j);if(c.zone==='Grand canal'){b=c;break}}
+ for(let i=-20;i<=20&&!b;i++)for(let j=-60;j<=200;j++){const c=generate(seeds[0],i,j);if(c.zone==='Grand canal'){b=c;break}}
  assert(b,'no Grand canal chunk found at all')
  // Sampled across the middle of the chunk: at the ends the surface is 'bridge', not water, because that
  // is where the roads cross - which is also why nothing is moored there.
@@ -68,7 +73,7 @@ let chunks=0,posts=0,boats=0,probed=0
 
 for(const seed of seeds){
  const w=new World(seed)
- for(let i=-14;i<=14;i++)for(let j=-12;j<=200;j++){
+ for(let i=-20;i<=20;i++)for(let j=-60;j<=200;j++){
   const b=generate(seed,i,j)
   const mine=b.items.filter(o=>o.type==='mooring'||o.type==='barge')
   // Two zones have a canal now: the Grand canal, which runs north-south down every ninth column, and
@@ -130,7 +135,7 @@ console.log('canal: '+chunks+' canal chunks, '+posts+' moorings all on the towpa
  const {canalModel}=await import('../city/canal.js')
  const w3=new World(413)
  let town=0,moor=0,boats=0,bridges=0
- for(let j=0;j<=240;j++)for(let i=-13;i<=13;i++){
+ for(let j=-60;j<=240;j++)for(let i=-20;i<=20;i++){
   w3.stream(i*B,j*B,0); const b=w3.at(i*B,j*B); if(!b||b.zone!=='Canal town')continue
   town++
   const fb=b.items.filter(o=>o.type==='footbridge')
@@ -171,7 +176,7 @@ console.log('canal: '+chunks+' canal chunks, '+posts+' moorings all on the towpa
  for(const [seed2,zone] of [[413,'Grand canal'],[413,'Canal town']]){
   const w4=new World(seed2)
   let n=0
-  for(let j=0;j<=240&&n<6;j++)for(let i=-13;i<=13;i++){
+  for(let j=-60;j<=240&&n<6;j++)for(let i=-20;i<=20;i++){
    w4.stream(i*B,j*B,0); const b=w4.at(i*B,j*B); if(!b||b.zone!==zone)continue
    for(const o of b.items){
     if(o.type!=='barge')continue

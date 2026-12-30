@@ -40,7 +40,12 @@ const B=48,w=new World(413),made=new Map()
 // check passed on a catalogue that was missing eight renovated building types purely because none
 // of their chunks happened to land on an even number. A sampling check that reports "the catalogue
 // names models the world never places" is only as true as its sample. Step one, and go further out.
-for(let i=-40;i<=40;i++)for(let j=-40;j<=40;j++){
+// SWEEP WIDENED to +-60 (30 Dec). A biome is dealt per REGION, and regions are large, so a family
+// that is not among the twelve ringing the start can easily have its nearest chunk past +-40 - the
+// bamboo forest's is at ring 49. At +-40 this check reported four perfectly good models as 'named
+// in the catalogue but never placed', which is the opposite of the truth. The cost is about two and
+// a quarter times the chunks; the bar is exactly what it was.
+for(let i=-60;i<=60;i++)for(let j=-60;j<=60;j++){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(!c)continue
  for(const o of c.items||[])if(o.type)made.set(o.type,(made.get(o.type)||0)+1)
