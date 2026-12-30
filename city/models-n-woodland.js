@@ -158,24 +158,52 @@ export function woodlandModel(m,o){
    B(Math.cos(a)*r*.5,Math.sin(a)*r*.5,browse*.5+k*.06,.52,.52,.1,pick(q,9,DK))
   }
   const topLobe=h-browse-.5                            // CONSTANT: the crown reaches exactly h
-  for(let k=0;k<5;k++){
+  const lobe=[]                                        // each lobe's angle AND its own height, for
+  for(let k=0;k<5;k++){                                // the parts that hang on it (skin(), below)
    const q=H(o,0x419+k),a=k*1.257+((q>>>7)%5)*.07
    const up=browse+topLobe*(.1+k*.17)
+   lobe.push({a,up})
    B(Math.cos(a)*r,Math.sin(a)*r,up,w*.5,l*.48,.46,pick(q,11,DK))
   }
   B(0,0,browse,w*.46,l*.44,topLobe,DK[n&1])            // the heart of the crown, bole to tip
   B(0,0,browse+topLobe,w*.34,l*.32,.5,MD)              // and the leader on top of it, at h
+  // WHAT HANGS ON THE OUTSIDE OF THE CROWN GOES ON ITS FACE, NOT ON THE LOBE CIRCLE. The five lobes
+  // above are w*.5 across standing on a circle of only w*.3, so between them they fill one solid
+  // blob reaching w*.55 - and a berry put on that same circle is a berry inside the blob. Nine of
+  // this model's thirty-four boxes were sealed in (tools/buried.mjs): a spray, ALL FOUR pale flecks
+  // and four of the eight berry clusters - which is to say the red and the pale, the two things
+  // besides its blackness that make a holly a holly, were bought and never shown.
+  //
+  // A SMALL BOX ONLY SHOWS OUTSIDE AN AXIS-ALIGNED BOX BY BEATING IT IN X OR IN Y - never by being
+  // further out along a diagonal, where the blob is widest. And it has to BE ON A LOBE, in x, y AND
+  // z, which is the half of this that cost two tries. A part set on the blob's own outside face at an
+  // angle no lobe points at touches nothing; and a part on the right lobe's FACE but at a height of
+  // its own touches nothing either, because outside the crown there is nothing at that height to
+  // touch. Both came back from tools/connected.mjs as "hollyBush is 5 separate pieces".
+  //
+  // So every one of these takes a lobe and belongs to it completely: the lobe's own angle decides
+  // which of the four faces it lands on, the lobe's own height decides where up the bush it is, and
+  // its clearance is set back by its own half-depth so it overlaps the leaf it grows out of. The
+  // hash still picks where on the lobe, so no two hollies carry their berries in the same places. A
+  // berry stands further clear than a spray on purpose: the sprays are the crown's own surface and
+  // the berries hang on the outside of them.
+  const skin=(i,hx,hy,g,dz)=>{const {a,up}=lobe[i%5],c=Math.cos(a),si=Math.sin(a)
+   return Math.abs(c)>=Math.abs(si)?[c*r+(c<0?-1:1)*(w*.25+g-hx),si*r,up+dz]
+                                   :[c*r,si*r+(si<0?-1:1)*(l*.24+g-hy),up+dz]}
   for(let k=0;k<3;k++){                                // the sprays the light gets at
-   const q=H(o,0x431+k),a=k*2.09+1+((q>>>5)%4)*.09
-   B(Math.cos(a)*r,Math.sin(a)*r,browse+topLobe*(.3+k*.2),w*.3,l*.28,.24,LT)
+   const q=H(o,0x431+k)
+   const [sx,sy,sz]=skin(k*2+(q>>>5)%2,w*.15,l*.14,w*.02,.10)
+   B(sx,sy,sz,w*.3,l*.28,.24,LT)
   }
   for(let k=0;k<4;k++){                                // a spiny leaf turning edge-on to the light
-   const q=H(o,0x443+k),a=k*1.571+((q>>>7)%4)*.11
-   B(Math.cos(a)*r*1.05,Math.sin(a)*r*1.05,browse+topLobe*(.2+k*.19),.16,.16,.07,SPK)
+   const q=H(o,0x443+k)
+   const [sx,sy,sz]=skin(k*2+1,.08,.08,w*.05,.06+((q>>>7)%2)*.3)
+   B(sx,sy,sz,.16,.16,.07,SPK)
   }
   for(let k=0;k<8;k++){                                // the berry clusters
-   const q=H(o,0x457+k),a=k*.785+((q>>>9)%5)*.06
-   B(Math.cos(a)*r*1.02,Math.sin(a)*r*1.02,browse+topLobe*(.15+(k%4)*.22),.13,.13,.12,BER)
+   const q=H(o,0x457+k)
+   const [sx,sy,sz]=skin(k,.065,.065,w*.05,(k<5?.14:.3)+((q>>>9)%2)*.08)
+   B(sx,sy,sz,.13,.13,.12,BER)
   }
   B(-j*r*1.1,l*.1,browse*.9,.4,.1,.1,BRK)              // the dead branch the crown grew round
   B(j*.11,0,browse*.25,.05,.17,browse*.5,MOSS)         // moss up the shaded side of the bole
@@ -242,7 +270,7 @@ export function woodlandModel(m,o){
   // spikes are big boxes in two violets rather than many small ones.
   //
   // Parts: five sunk tiles of litter, moss and bare soil that give the drift its hummocks, three
-  // clumps of strap leaf, TWELVE flower spikes in two violets with four stalks showing under them,
+  // clumps of strap leaf, TWELVE flower spikes in two violets,
   // three wood anemones gone over to white, a fallen twig, and two drifts of beech litter.
   //
   // SMALL SUNK TILES, NOT ONE SLAB (header, rule 3). Each tile is under a metre across and its
@@ -266,8 +294,12 @@ export function woodlandModel(m,o){
    const dx=Math.cos(a)*w*.3,dy=Math.sin(a)*l*.31      // a FIXED circle; the hash turns it, not widens it
    const up=k===0?tall:tall*(.46+((q>>>11)%4)*.16)
    B(dx,dy,.12,.17,.17,up,pick(q,15,BL))               // the spike
-   if(k%3===0)B(dx,dy,.1,.06,.06,up*.4,LEAF)           //   and the stalk under it
   }
+  // THE FOUR STALKS ARE GONE. A 6 cm stalk drawn at the SAME CENTRE as the 17 cm spike above it, two
+  // centimetres lower, is a box inside a box: tools/buried.mjs found all four on every one of the
+  // sixteen positions it builds. "Four stalks showing under them" was showing nothing - the spike is
+  // the whole plant here, flowers and stem in one box, which is what makes the drift a colour event
+  // rather than a thicket. The strap leaves below carry the green.
   for(let k=0;k<3;k++){                                // wood anemones among them
    const q=H(o,0x643+k),a=k*2.09+.7
    B(Math.cos(a)*w*.22,Math.sin(a)*l*.23,.12,.14,.14,.1,WHT)
@@ -311,9 +343,20 @@ export function woodlandModel(m,o){
    const q=H(o,0x711+k),a=k*2.4+1.1
    B(Math.cos(a)*w*.26,Math.sin(a)*l*.26,1.3,.2,.19,.14,ASH)
   }
+  // THE BUTTS SHOW WHERE THE COVER HAS SLIPPED, so they have to be OUTSIDE the cover. On a circle of
+  // w*.45 the two that the hash sent to a diagonal were inside the bottom tier, which reaches w*.49
+  // in x and l*.48 in y and is widest exactly on the diagonal a circle puts a part on
+  // (tools/buried.mjs). A box only shows outside an axis-aligned box by beating it in x or in y, so
+  // each butt keeps the angle the hash picked and lands on whichever face that angle points at, set
+  // back from its clearance by its own half-depth. Nothing moves outwards: the beaten pitstead below
+  // already reaches w*.67, so the clamp's drawn footprint is the same as it was.
+  const face=(a,hx,hy,g)=>{const c=Math.cos(a),si=Math.sin(a)
+   return Math.abs(c)>=Math.abs(si)?[(c<0?-1:1)*(w*.49+g-hx),si*l*.45]
+                                   :[c*w*.45,(si<0?-1:1)*(l*.48+g-hy)]}
   for(let k=0;k<4;k++){                                // cordwood butts where the cover slipped
    const q=H(o,0x719+k),a=k*1.571+((q>>>7)%4)*.09
-   B(Math.cos(a)*w*.45,Math.sin(a)*l*.45,.1+((q>>>11)%3)*.14,.22,.21,.24,WOOD)
+   const [bx,by]=face(a,.11,.105,.06)
+   B(bx,by,.1+((q>>>11)%3)*.14,.22,.21,.24,WOOD)
   }
   const flue=h-.1-1.62                                 // the flue SPANS dome to cap, whatever h is -
   B(0,0,1.62,.36,.36,flue*.74,CHAR)                     // pinned to a constant it springs from nothing
@@ -364,8 +407,14 @@ export function woodlandModel(m,o){
   B(0,-l*.44,-.06,w*.44,l*.22,.1,LIT)                  // the path trodden to bare earth
   B(j*w*.26,-l*.4,-.06,w*.26,l*.18,.09,LIT)
   B(-j*w*.22,-l*.26,.04,w*.22,l*.16,.1,'#b8a97e')      // bedding dragged out to air
-  B(j*w*.34,-l*.3,-.04,.24,.22,.16,STN)                // stones turned out of the digging
-  B(-j*w*.4,-l*.36,-.04,.2,.18,.13,STN)
+  // THE TURNED-OUT STONES LIE BEYOND THE SPOIL, not in it. At -l*.30 and -l*.36 both of them were
+  // inside the fans - which run out to -l*.43 and stand taller than a stone is - so the two boxes
+  // that say somebody dug here were sunk in the thing they were dug out of (tools/buried.mjs). They
+  // sit on the trodden path now, past the toe of the spoil, which is also where a badger's spoil
+  // stones actually end up. ON the path, not merely beyond the fans: moved straight out they touched
+  // nothing at all and tools/connected.mjs found the sett in two pieces.
+  B(j*w*.3,-l*.48,-.04,.24,.22,.16,STN)                // stones turned out of the digging
+  B(-j*w*.14,-l*.48,-.04,.2,.18,.13,STN)
   B(j*w*.4,l*.02,0,.18,.18,h*.8,ROOT)                  // the scratching post, against the near mound
   B(j*w*.4-.1,l*.02,h*.5,.06,.14,.22,SPOIL)            //   and the claw marks down it
   return true
@@ -397,17 +446,21 @@ export function woodlandModel(m,o){
    const q=H(o,0x901+k)
    B(0,(k-1)*l*.32,-.3,w*.38,l*.34,.34+((q>>>7)%3)*.02,GRV)
   }
-  for(let k=0;k<3;k++){                                // the water, standing ON the bed
-   const q=H(o,0x911+k)
-   B(0,(k-1)*l*.32,.04,w*.34,l*.33,.16+((q>>>9)%3)*.02,WAT)
-  }
+  // THE SURFACE OF A STREAM IS LEVEL. These three lengths each took their own height off the hash -
+  // .16, .18 or .20 - so the water stood at three different levels down one ford, and the shallows
+  // that are supposed to sit ON it were pinned to .18: on the deepest length the shallow was INSIDE
+  // the water and the white water on top of it with it (tools/buried.mjs). The roughness belongs to
+  // the BED, which still takes its own two centimetres per tile above, and the surface is one height
+  // all the way across, which is both what water does and what lets everything above it be placed.
+  for(let k=0;k<3;k++)                                 // the water, standing ON the bed
+   B(0,(k-1)*l*.32,.04,w*.34,l*.33,.18,WAT)
   // THE SHALLOWS STAND ON THE WATER, NEVER LEVEL WITH IT. A shallow lightening a body of water at
   // the same z is buried in it - the box is drawn, paid for, and invisible from every angle
   // (RENOVATION.md). These sit on the surface, and the white water sits on them.
-  B(-j*w*.06,l*.24,.18,w*.26,l*.3,.05,SHAL)            // the shallow over the gravel bar
-  B(j*w*.08,-l*.26,.18,w*.22,l*.26,.05,SHAL)
-  B(-j*.2,l*.18,.21,w*.18,l*.14,.09,FOAM)              // and the white water, standing ON the shallow
-  B(j*.24,-l*.2,.21,w*.14,l*.12,.08,FOAM)
+  B(-j*w*.06,l*.24,.22,w*.26,l*.3,.05,SHAL)            // the shallow over the gravel bar, on the surface
+  B(j*w*.08,-l*.26,.22,w*.22,l*.26,.05,SHAL)
+  B(-j*.2,l*.18,.27,w*.18,l*.14,.09,FOAM)              // and the white water, standing ON the shallow
+  B(j*.24,-l*.2,.27,w*.14,l*.12,.08,FOAM)
   for(const side of [-1,1]){                           // the banks either side of the channel
    B(side*w*.3,0,-.1,w*.24,l*.9,.56,ERT)
    B(side*w*.3,0,.46,w*.22,l*.86,.14,TRF)
@@ -416,18 +469,31 @@ export function woodlandModel(m,o){
    const q=H(o,0x921+k),dx=(k-1.5)*w*.13
    B(dx,((q>>>7)%3-1)*l*.08,.0,.26,.26,.34+((q>>>11)%3)*.04,STN)
   }
+  // THE BEARERS STAND AT THE CHANNEL EDGE, not inside the bank. At w*.24 both of them were buried in
+  // the earth bank, which runs from w*.18 to w*.42 and is taller than they are - so the two logs the
+  // plank rests on, and the whole reason the plank is not floating, were drawn inside the ground
+  // (tools/buried.mjs). At w*.16 each one stands just proud of its bank's inner face, over the water,
+  // with the plank on top of it, which is how a ford's footbridge is actually built.
   B(0,l*.3,.46,w*.6,.3,.1,PLK)                         // the plank, on two log bearers
-  B(-w*.24,l*.3,.3,.24,.26,.18,PLK)
-  B(w*.24,l*.3,.3,.24,.26,.18,PLK)
+  B(-w*.16,l*.3,.3,.24,.26,.18,PLK)
+  B(w*.16,l*.3,.3,.24,.26,.18,PLK)
   B(j*w*.26,l*.3,.5,.14,.14,h-.58,PLK)                 // the handrail post - CONSTANT, its rail at h
   B(j*w*.1,l*.3,h-.16,w*.34,.1,.16,PLK)                //   and the rail along it
+  // THE WET MARGIN IS THE CHANNEL, NOT THE BANK. On a circle of w*.26 the clumps the hash pointed
+  // across the ford landed in the earth bank, which starts at w*.18 and stands 56 cm tall against a
+  // reed 30 cm tall - buried, and in the one place a reed cannot grow (tools/buried.mjs). w*.16 keeps
+  // every clump in the water it is named for, where its top stands clear of the surface.
   for(let k=0;k<3;k++){                                // iris and reed on the wet margin
    const q=H(o,0x931+k),a=k*2.09+((q>>>5)%4)*.1
-   B(Math.cos(a)*w*.26,Math.sin(a)*l*.34,.04,.16,.16,.3+((q>>>9)%3)*.08,REED)
+   B(Math.cos(a)*w*.16,Math.sin(a)*l*.34,.04,.16,.16,.3+((q>>>9)%3)*.08,REED)
   }
   B(0,-l*.42,-.06,w*.5,l*.14,.12,ERT)                  // the mud fringe the cars have churned
+  // and a cobble in the channel has to break the SURFACE, not sit under it: 10 cm of stone on a bed
+  // the water covers to 22 cm is a stone at the bottom of a stream, which from a car is a stone that
+  // is not there - and 22 cm is not enough either, because a shallow stands on the water to 27. The
+  // second one is 30 cm off the bed, which clears the water, the shallow over it and the foam.
   B(-j*w*.16,l*.4,.0,.2,.18,.12,STN)                   // cobbles washed out of the bed
-  B(j*w*.2,-l*.34,.0,.17,.16,.1,STN)
+  B(j*w*.12,-l*.34,.04,.17,.16,.3,STN)                 //   the second stands out of the water, in the ford
   return true
  }
 
@@ -451,9 +517,15 @@ export function woodlandModel(m,o){
   const tw=Math.max(.34,w*.42),r=Math.max(.6,w*.62)    // the FIXED circle the ivy hangs on
   B(j*.1*w,-.08*w,-.22,w*.92,l*.86,.42,WD)             // root flare, two slabs across each other
   B(-j*.09*w,.12*w,-.18,w*.8,l*.9,.36,BRK)
-  B(0,0,.1,tw,tw,h*.46,BRK)                            // the trunk, bark showing between the ivy
-  B(j*.03,0,h*.5,tw*.9,tw*.9,h*.26,WD)
-  B(0,j*.03,h*.74,tw*.78,tw*.78,h*.26-.3,BRK)          //   stopping short of the break it caps with
+  // WHAT THE IVY COVERS IS NOT DRAWN. The six tiers below are r*1.5 across and stand on a circle of
+  // only r*.4, so between them they seal the trunk from z .3 to the break at h-.3 - the column is a
+  // solid block of leaf and anything inside it is a part paid for and never seen. This model drew
+  // THIRTEEN such boxes, more than a third of itself (tools/buried.mjs): two more trunk segments
+  // above the first, three of the four climbing stems, a 7 cm moss strip, a strip of loose bark, the
+  // new growth, the ivy flower and one of the two dead limbs. The structural ones are gone and the
+  // parts that carry the model's character have been moved out where they read. The one trunk
+  // segment left is the one you can actually see, at the foot below the ivy's bottom edge.
+  B(0,0,.1,tw,tw,h*.46,BRK)                            // the trunk, bare at the foot under the ivy
   for(let k=0;k<6;k++){                                // the ivy, six tiers up the trunk
    const q=H(o,0xa01+k),a=k*1.047+((q>>>7)%5)*.07
    B(Math.cos(a)*r*.4,Math.sin(a)*r*.4,.3+k*(h-.9)/6,r*1.5,r*1.45,(h-.9)/6+.3,pick(q,11,IV))
@@ -462,23 +534,40 @@ export function woodlandModel(m,o){
    const q=H(o,0xa11+k),a=k*1.571+((q>>>5)%4)*.12
    B(Math.cos(a)*r,Math.sin(a)*r,h*(.3+(k%3)*.16),.3,.29,h*.2,IV[0])
   }
+  // THE NEW GROWTH GROWS ON THE OUTSIDE, AND ON A FACE. Two tries went into this one part and both
+  // are worth writing down. On a circle of r*.9 all three sprays were inside the leaf; pushed out to
+  // a circle of r*1.18 they cleared the ivy altogether and tools/connected.mjs found the trunk in two
+  // pieces; on a circle of r*1.05 the two sprays the hash sent along an axis read and the one it sent
+  // to a DIAGONAL was still inside, because the tiers are axis-aligned boxes and a diagonal is where
+  // they are widest. A box only shows outside an axis-aligned box by beating it in x or in y. So the
+  // spray keeps the angle the hash gave it, lands on whichever of the ivy column's four faces that
+  // angle points at - r*1.15 across, r*1.085 deep, which is as far as six tiers on a circle of r*.4
+  // can reach - and is set back from its 6 cm of clearance by its own half-depth, so it overlaps the
+  // leaf it grows out of. The dead limb still reaches r*1.35, so the trunk's footprint has not moved.
+  const skin=(a,hx,hy,g)=>{const c=Math.cos(a),si=Math.sin(a)
+   return Math.abs(c)>=Math.abs(si)?[(c<0?-1:1)*(r*1.15+g-hx),si*r*.4]
+                                   :[c*r*.4,(si<0?-1:1)*(r*1.085+g-hy)]}
   for(let k=0;k<3;k++){                                // new growth, paler than the rest
    const q=H(o,0xa21+k),a=k*2.09+.5+((q>>>7)%4)*.1
-   B(Math.cos(a)*r*.9,Math.sin(a)*r*.9,h*(.26+k*.2),.26,.25,.3,IV3)
+   const [sx,sy]=skin(a,.13,.125,.06)
+   B(sx,sy,h*(.26+k*.2),.26,.25,.3,IV3)
   }
-  for(let k=0;k<4;k++){                                // the woody ivy stems, climbing
-   const q=H(o,0xa31+k),a=k*1.571+((q>>>9)%4)*.14
-   B(Math.cos(a)*tw*.56,Math.sin(a)*tw*.56,.2+k*h*.2,.12,.12,h*.22,WD)
-  }
+  B(-j*tw*.56,j*.04,-.02,.12,.12,.44,WD)               // the woody ivy stem, out of the ground into the leaf
+  B(-j*tw*.58,0,.2,.07,tw*.6,.3,MOSS)                  // moss up the shaded side of the bole, under the ivy
   B(j*r*.8,.05,h*.78,r*1.1,.16,.14,WD)                 // two bare dead limbs out of the top
-  B(-j*r*.5,-r*.6,h*.86,.16,r*.8,.13,WD)
+  B(-j*r*.5,-r*.75,h*.86,.16,r*1.1,.13,WD)             //   the second reaching as far clear as the first
   B(0,0,h-.3,tw*.86,tw*.84,.3,SPL)                     // CONSTANT: the splintered break, capping it at h
-  for(let k=0;k<3;k++){                                // ivy flower, which only comes out up here
-   const q=H(o,0xa41+k),a=k*2.09+((q>>>7)%4)*.1
-   B(Math.cos(a)*r*.7,Math.sin(a)*r*.7,h*(.82+k*.04),.18,.18,.14,FLW)
+  // the ivy flower only comes out above the canopy, and that is where it is drawn now: on the crown,
+  // clear of the top tier, rather than four fifths of the way up inside it
+  // ...and pinned to the splintered break, which is the only thing up there to stand on. On a circle
+  // of r*.7 a flower head was up to 30 cm clear of the break on a big trunk and tools/connected.mjs
+  // found the model in two pieces; off the BREAK'S OWN half-width plus 7 cm it overlaps the break at
+  // every size the world builds this at, which is the rule RENOVATION.md states as "if you ring a
+  // part, pass the part's centre".
+  for(let k=0;k<3;k++){
+   const q=H(o,0xa41+k),a=k*2.09+((q>>>7)%4)*.1,fr=tw*.43+.07
+   B(Math.cos(a)*fr,Math.sin(a)*fr,h-.26+k*.05,.18,.18,.14,FLW)
   }
-  B(-j*tw*.56,0,.3,.07,tw*.6,.5,MOSS)                  // moss up the shaded side
-  B(j*tw*.54,.04,h*.3,.08,tw*.5,.44,BRK)               // a strip of loose bark
   B(-j*w*.4,l*.36,-.04,w*.4,l*.3,.1,LIT)               // litter round the base
   B(j*w*.36,-l*.38,-.04,w*.34,l*.26,.09,LIT)
   return true
@@ -506,19 +595,37 @@ export function woodlandModel(m,o){
   B(-j*.05,.03,h*.8,w*.56,l*.54,h*.2,MOS)              // the moss cap - CONSTANT, its top at exactly h
   B(j*w*.18,-l*.16,h*.76,w*.34,l*.32,h*.18,MOS2)       //   and its second lobe
   B(-j*w*.44,.02,.0,.08,l*.44,h*.56,MOS)               // the moss skirt down the shaded side
+  // LICHEN GOES ON A FACE OF THE STONE, NOT ON A CIRCLE ROUND IT. The bottom tier is w*.86 across,
+  // so it reaches w*.43 on the axes and further than that on the diagonal - and a crust set on a
+  // circle of w*.42 is inside the block wherever the hash points it off an axis (tools/buried.mjs
+  // found one of the three). Each crust keeps the angle the hash gave it and lands on whichever of
+  // the four faces that angle points at, set back from its clearance by its own half-depth. Its two
+  // stations are both on the bottom tier on purpose: bare grey stone low down is where a lichen is
+  // and where the moss has not taken yet, and a crust pinned to a tier it is not standing on floats.
+  // The clearance is 10 cm rather than 5 because the moss skirt stands 4 cm off the same face, and a
+  // crust between the stone and the skirt is a crust nobody sees either - which is the second thing
+  // tools/buried.mjs said about this part after the first fix.
+  const face=(a,hx,hy,g)=>{const c=Math.cos(a),si=Math.sin(a)
+   return Math.abs(c)>=Math.abs(si)?[(c<0?-1:1)*(w*.43+g-hx),si*l*.42]
+                                   :[c*w*.42,(si<0?-1:1)*(l*.42+g-hy)]}
   for(let k=0;k<3;k++){                                // lichen, which the moss has not taken yet
    const q=H(o,0xb01+k),a=k*2.09+((q>>>5)%4)*.11
-   B(Math.cos(a)*w*.42,Math.sin(a)*l*.42,h*(.2+((q>>>9)%3)*.2),.22,.21,.16,LCH)
+   const [cx,cy]=face(a,.11,.105,.1)                   // .1 clear, which is past the moss skirt too
+   B(cx,cy,h*(.2+((q>>>9)%2)*.2),.22,.21,.16,LCH)
   }
+  // THE POLYPODY STANDS ON THE CAP RATHER THAN IN IT. At h*.92 with a frond 10 cm tall the moss cap
+  // - h*.8 to exactly h - closed over two of the three, so the ferns that are the whole reason the
+  // cap is worth looking at twice were drawn inside it. Rooted at h*.98 they are two centimetres
+  // into the moss and the rest of the way out of it, which is what a fern on a mossy boulder is.
   for(let k=0;k<3;k++){                                // polypody rooted in the cap
    const q=H(o,0xb11+k),a=k*2.09+.6+((q>>>7)%4)*.1
-   B(Math.cos(a)*w*.2,Math.sin(a)*l*.2,h*.92,.2,.19,.1+((q>>>11)%3)*.04,FRN)
+   B(Math.cos(a)*w*.2,Math.sin(a)*l*.2,h*.98,.2,.19,.1+((q>>>11)%3)*.04,FRN)
   }
   B(-j*w*.38,l*.36,-.04,w*.34,l*.26,.14,LIT)           // litter banked against the uphill face
   B(j*w*.3,l*.4,-.04,w*.26,l*.2,.1,LIT)
   B(j*w*.46,-l*.34,-.06,.26,.24,.2,STN[1])             // two stones calved off the foot
   B(-j*w*.42,-l*.3,-.06,.2,.19,.15,STN[0])
-  B(0,-l*.2,h*.94,w*.34,.08,.05,'#6b5a45')             // a twig lying across the cap
+  B(0,-l*.2,h*.94,w*.8,.08,.05,'#6b5a45')              // a twig lying ACROSS the cap, out both ends of it
   return true
  }
 

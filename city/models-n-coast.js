@@ -161,9 +161,16 @@ export function nCoastModel(m,o){
   const loX=rampX-.85,loW=1.60                                    // the near lobe, against the throat
   B(loX,ny,ah,loW,1.60,.22,sandL)
   B(rampX-1.85,ny+vary(nF,0,.45),ah,.80,1.20,.13,scar)            // the thin tongue beyond it
+  // THE GRIT AND THE TUFT GET THEIR OWN STRIPS OF THE LOBE. Both were scattered over the whole of it
+  // off two different hashes, so on the positions where the two agreed a 5 cm patch of shell grit was
+  // under the tuft's 9 cm mat and gone (tools/buried.mjs). This file already places everything else
+  // off "the strip of face they leave" rather than off a fraction of w - the crest, the caps, the
+  // shoulder tufts, the fence - and the fan is the one place it did not. The grit now lies in a row
+  // along the lobe's SEAWARD half and the tuft stands on the landward half, 23 cm clear of the
+  // nearest grit at the worst the two hashes can do.
   for(let k=0;k<3;k++)                                            // shell grit winnowed onto the fan
-   B(loX+vary(nG,9+k*3,.50),ny+vary(nG,18+k*3,.55),ah+.22,.30+lift(nG,k*3+2,.16),.26,.05,shell)
-  tuft(B,remix(o,5),loX+vary(nF,9,.40),ny+vary(nF,12,.50),ah+.22,.26,marram,dry)
+   B(loX-.52,ny+(k-1)*.50+vary(nG,18+k*3,.18),ah+.22,.30+lift(nG,k*3+2,.16),.26,.05,shell)
+  tuft(B,remix(o,5),loX+.40+vary(nF,9,.20),ny+vary(nF,12,.50),ah+.22,.26,marram,dry)
   // THE MARRAM ON THE RAMP'S TWO SHOULDERS - the 95 cm strip of ramp top either side of the crest.
   // This is the part the first version of this model got wrong: at "a bit off the middle" all three
   // tufts were inside the crest block and eight of the twelve boxes were never drawn on screen.
@@ -528,7 +535,12 @@ export function nCoastModel(m,o){
   // the open valves on the bare rock the patches leave at the slabs' ends
   B(px/2-.26,sN+vary(nM,0,.30),sz+sh,.24,.22,.05,nacre)
   B(-px/2+.26,sS+vary(nM,3,.30),sz+sh,.24,.22,.05,nacre)
-  B(px/2-.26,sS+vary(nM,6,.30),sz+sh,.22,.24,.05,nacre)
+  // THE THIRD VALVE SITS ON THE SOUTH SLAB'S OWN END, not at half the PLATFORM'S length. The south
+  // slab is 70 cm shorter and set 30 cm west, so px/2-.26 was 39 cm past the end of the rock it was
+  // supposed to be lying on - out over nothing and under the fourth mussel patch, which stands 14 cm
+  // proud of it (tools/buried.mjs). Off the slab's own centre and length, on the outboard strip the
+  // patches leave, which is where "the bare rock the patches leave" actually is.
+  B(vary(n,3,.10)-.30+(px-.70)/2-.26,sS-sl/2+.22,sz+sh,.22,.24,.05,nacre)
   B(-px/2+.30,sN-sl/2+.26,sz+sh,.44,.40,.14,weed)                 // the bladder drape, seaward end
   return true
  }

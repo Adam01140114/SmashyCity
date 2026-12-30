@@ -112,20 +112,35 @@ export function bambooModel(m,o){
    // the internodes, each one a box with the swollen node band at the top of it. Four to six, which
    // is where the segmenting stops reading at speed and starts costing frames for nothing.
    const segs=4+((n>>>(2*k))&1)+(vary(n,k+25)<.4?1:0)
-   const foot=.1
+   const foot=.1,seg=(top-foot)/segs
+   // THE CANE IS NOT DRAWN WHERE THE LEAF IS OVER IT. The three leaf tiers and the hanging skirt are
+   // w*.52 to w*.32 across and sit on the culm's own centre, so every node band inside one of them is
+   // a 20 cm box inside a 90 cm one - and the node bands are only 10 cm tall, so a whole band can
+   // disappear into a single tier. Seven of this model's nine buried boxes were node bands under the
+   // leaf (tools/buried.mjs). The BANDS BETWEEN the tiers are 24 cm of open cane that you can see, so
+   // this is not a case of dropping the top of the culm: it is dropping the three or four bands that
+   // happen to fall where a tier is, and the arithmetic below says exactly which.
+   const leafBase=top*.62, grow=(top-leafBase)/3
+   const leaf=dead?[]:[[leafBase-.3,leafBase+.04],                 // the skirt under the lowest tier
+    [leafBase,leafBase+.3],[leafBase+grow,leafBase+grow+.3],[leafBase+2*grow,leafBase+2*grow+.3]]
+   const inLeaf=(a,b)=>leaf.some(([p,q])=>a>=p-1e-9&&b<=q+1e-9)
    for(let i=0;i<segs;i++){
-    const z0=foot+(top-foot)*i/segs, z1=foot+(top-foot)*(i+1)/segs
+    const z0=foot+seg*i, z1=foot+seg*(i+1)
     // a cane tapers: the top internode is about four fifths of the bottom one
     const tw=cw*(1-.2*i/segs)
     B(cx,cy,z0,tw,tw,(z1-z0)-.07,col)                              // the internode
-    B(cx,cy,z1-.08,tw*1.32,tw*1.32,.1,NOD)                         // the swollen node band
+    if(!inLeaf(z1-.08,z1+.02))
+     B(cx,cy,z1-.08,tw*1.32,tw*1.32,.1,NOD)                        // the swollen node band
    }
-   // the papery sheath still wrapped round the bottom two internodes of two of them
-   if(sheath(k)&&!dead)B(cx,cy,foot+.12,cw*1.5,cw*1.5,(top-foot)*.22,SHE)
+   // THE SHEATH WRAPS THE BOTTOM INTERNODE AND IS MEASURED OFF IT. At .22 of the whole culm it was
+   // longer than the bottom internode on a six-internode cane, so it closed over that internode AND
+   // the node band at the top of it - and the leaf litter covers the first 12 cm, so between them the
+   // two boxes had nothing showing at all (tools/buried.mjs found both on two of the five culms).
+   // 62% of the internode it is wrapped round leaves the band proud at every number of segments.
+   if(sheath(k)&&!dead)B(cx,cy,foot+.12,cw*1.5,cw*1.5,seg*.62,SHE)
    // THE LEAVES, top third only. Three tiers, each one a flat splayed mass whose reach is FIXED -
    // the hash picks which way the mass is pushed, never how far (trap 2).
    if(dead)continue
-   const leafBase=top*.62
    for(let i=0;i<3;i++){
     const lz=leafBase+(top-leafBase)*i/3
     const spread=w*(.52-i*.1)                                      // narrower as it goes up
@@ -260,7 +275,13 @@ export function bambooModel(m,o){
   B(j*w*.3,-l*.46,.14,w*.44,.26,.42,CAVE)                          // the cave mouth in it, proud of the face
   B(0,0,.56,w*1.18,l*1.16,.44,MID)                                 // the flare the undercut carries
   // five courses, each stepped in and nudged within its own step
-  const base=.96,run=h-base
+  // THE CREST IS PART OF THE HEIGHT, NOT A BOX INSIDE THE TOP COURSE. The five courses used to share
+  // out the whole of h, so the top one ran to h+.06 and the bare crest - drawn at h-.34, narrower
+  // than the course and wholly within it - was never on screen (tools/buried.mjs). A karst tower
+  // narrows at the crest and nowhere else, which is what the paragraph below is about, and that only
+  // reads if the crest is the thing on top. The courses stop 34 cm short of h now and the crest fills
+  // it; the tower is exactly as tall as it was.
+  const crest=.34,base=.96,run=h-crest-base
   for(let k=0;k<5;k++){
    const z0=base+run*k/5, z1=base+run*(k+1)/5
    // A TOWER, NOT A WEDDING CAKE. The first version stepped in by .13 a course - 1.06 down to .54 -
@@ -284,9 +305,16 @@ export function bambooModel(m,o){
     // scrub overtook it and the spread went to 0.377 m against a 0.375 m margin: a real clipping
     // fault, caught by this file's own instrument, not a rounding complaint. .30 keeps the furthest
     // scrub at 4.03 m against the apron's fixed 4.41 m with the lean at its worst.
-    B(dx+j*w*sc*.28,dy+j*l*sc*.2,z1-.12,w*sc*.42,l*sc*.42,.24,DEEP)  // the ledge itself
+    // AND SO DO THE LEDGE AND THE TUFT, which is the same sentence one line further down and was not
+    // true of either of them. The ledge reached w*sc*.49 against a course whose own half-width is
+    // w*sc*.50, and the second tuft reached w*sc*.43 against the course ABOVE it at w*sc*.475: both
+    // sat inside the stone on every tower, which is four of karstTower's five buried boxes
+    // (tools/buried.mjs). Both now reach w*sc*.53 - the SAME reach the scrub beside them already had,
+    // so the furthest green on the model has not moved and the scree apron is still the widest thing
+    // on it, which is the arithmetic the paragraph above is about.
+    B(dx+j*w*sc*.32,dy+j*l*sc*.24,z1-.12,w*sc*.42,l*sc*.42,.24,DEEP)  // the ledge itself
     B(dx+j*w*sc*.3,dy+j*l*sc*.22,z1+.1,w*sc*.46,l*sc*.5,.6,k%2?VEG:DKV)  // and the scrub on it
-    B(dx-j*w*sc*.28,dy-j*l*sc*.26,z1+.04,w*sc*.3,l*sc*.28,.4,DKV)    // a second tuft the other side
+    B(dx-j*w*sc*.38,dy-j*l*sc*.36,z1+.04,w*sc*.3,l*sc*.28,.4,DKV)    // a second tuft the other side
    }
    // an overhanging lip on two of them, which is what makes a karst tower read as undercut rather
    // than as a cone
@@ -333,7 +361,11 @@ export function bambooModel(m,o){
   B(0,0,1.7,w*.68,l*.66,.08,DK)                                    // the front rail), and its ceiling
   // the flame, standing IN the gap and proud of the posts on both open faces, so it is seen
   B(0,0,1.42,w*.3,l*.86,.26,FLM)
-  B(0,0,1.5,w*.18,l*.5,.16,CORE)
+  // ...and the CORE stands out of the flame on the same two open faces, for the same reason: at l*.50
+  // inside a flame l*.86 long it was a box inside a box, invisible from every angle - the fault this
+  // model's own comment is about, one box further in (tools/buried.mjs found it at every position).
+  // At l*.94 its two ends are the brightest thing in the opening, where the eye goes.
+  B(0,0,1.5,w*.18,l*.94,.16,CORE)
   // the roof: two stepped slabs with a lift at each corner, the same upward break as the tea house
   B(0,0,1.76,w*.96,l*.94,.14,PAL)
   B(0,0,1.88,w*.7,l*.68,.14,LT)
