@@ -4371,3 +4371,108 @@ that stops being drawn when the animal goes down**:
 **If you write a flee, the ramp must be driven by a clock, not by distance.** "The animal is low" and
 "no car is near" must not be the same statement. This is the third time that exact sentence has had
 to be written.
+
+## An animal can be perfectly placed in a chunk nothing ever paints
+
+**The chain in `city/fauna.js` is reached from exactly one place, and that place skips two whole
+families of chunk before it gets there.** `city/streets.js`:
+
+```
+if(b.hw||b.hw2||b.lake)continue              <- every chunk whose zone is water
+...
+if(b.north){northCoast.life(...);continue}   <- every chunk of the scenic route
+...
+if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
+```
+
+So no fauna file has ever drawn anything in a `lake` chunk or a `north` chunk, however good its
+predicate is. Measured on seed 413, the zones where **no animal is possible**: Open ocean (1,908
+chunks), Lake (857), The Sound (357), Kestrel Canyon (144), Whale Sound (144), Driftwood Cove (120),
+Peach Hollow (96), Vermilion Narrows (96), Starfall Basin (96), Juniper Ranch (84), Giant Fern Park
+(84), Cypress Cliffs (57), Cathedral Woods (48), Heron Summit (45), Port Luma (36), Alder Lake (30),
+Moss Landing (24), Glasswater Falls (24), Windward Downs (24).
+
+**What it cost, and why nothing said so.** A herd of bison was written into Starfall Basin, Windward
+Downs and Peach Hollow - three zones that between them had not one living thing in them, which is
+exactly why they looked like the right answer. It scored 22 chunks in every sweep taken of it and
+`tools/faunasplit.mjs` listed it **by name** as healthy. It would have drawn **not one box** in the
+game. All three are scenic route.
+
+The check could not see it because it is the one thing in this repository that reaches the painters
+**without going through `streets.js`** - it calls the chain itself, chunk by chunk, which is the
+whole reason it can count per claim. A measurement taken upstream of the gate cannot see the gate.
+It was found by driving to a chunk the check had named and looking at an empty hillside.
+
+**The fix is in the check**, not in one animal: `faunasplit.mjs` now applies the same two `continue`s
+the game applies, so a zone the game never reaches scores zero there instead of scoring well. It
+fails nobody - every claim in the chain still draws in a reachable chunk - but it corrects some large
+overcounts, because a water bird on the zone called `Lake` has never once been drawn there:
+heron 84 -> 18, kingfisher 92 -> 18, swan 100 -> 11, dragonflies 34 -> 5, pelican 338 -> 142,
+seal 242 -> 84, skein 135 -> 48. Mutation tested both ways.
+
+**The general rule: a check that calls the thing directly is measuring the thing, not the game.**
+That is usually its strength - it is what lets `faunasplit` count per claim where a box count cannot.
+It is also exactly where a gate upstream of it becomes invisible. Before trusting any such check, ask
+what the real call site does *before* it calls, and make the check do the same.
+
+**Two smaller ones from the same pass, both found only by looking:**
+
+- **An animal needs ground it could stand on, and `clear of items` is not that.** A spot can be
+  clear of every lane and every item and still be a cliff face. The worst elk in the world had boxes
+  **ten and a half metres** below the ground at their own footprint - standing at the foot of a cliff
+  with its head inside the rock. The herds never had to solve it because a polder and a meadow are
+  flat. Score candidates for levelness over the animal's own footprint, and for a GROUP test each
+  member where it stands rather than holding the centre to the whole herd's span - the second is
+  asking the same question twice and refusing the second time (it cost the elk 13 chunks of 26).
+- **`wet()` is false on ice.** A ring of musk oxen stood in the middle of a frozen river, beside the
+  road, perfectly level, perfectly clear of the lanes and of every item, and no check could see it.
+  `surface()` returns `ice` there, not `water`. If an animal must be on dry land, say so about the
+  surface and not about the water.
+
+## A fix can be correct when it is written and wrong when it lands
+
+The large-mammal agent found the water gate independently - the fourth agent to find it -
+and fixed it **in `tools/faunasplit.mjs`**, by teaching the check to apply the same two
+gates `city/streets.js` applied, so it would stop crediting animals with chunks the game
+never paints. That was the right fix for the world as it stood, it was mutation-tested
+both ways, and it corrected large overcounts: heron 84 -> 18, kingfisher 92 -> 18,
+swan 100 -> 11, pelican 338 -> 142, seal 242 -> 84.
+
+By the time it landed the gate itself had been fixed. Lake and north-coast chunks reach
+`eventArt` now, so a check that gates them out would **hide animals that genuinely draw** -
+the overcounts it corrected are no longer overcounts. The change was reverted and the
+animals kept.
+
+**Two agents fixing the same fault at different levels is not duplicated work, it is a
+merge hazard.** The one who fixed the cause and the one who taught the check to live with
+the cause both did good work, and only one of them can land. Before taking a fix from a
+branch, check that the thing it is working around is still there.
+
+## Ask the narrowest claim first
+
+`city/fauna.js`'s CHAIN order is a resource, and this cost two separate waves of animals.
+
+The chain is asked in order and the first file that claims a chunk wins it. A file written
+last measures its counts against a world that does not yet contain the files landing beside
+it - so **an animal can be measured at five chunks when it is written and draw in zero by
+the time it lands, with every check green**. It happened twice in one night:
+
+- `logTerrapins` and `lilyFrog` fell to **zero** - five files now want a chunk whose surface
+  is water and is not a lake, and there are only a few dozen in the world;
+- `bison` fell to **zero** and `mustangs` with it - the desert is crowded and `bigFauna` was
+  last, with 63% of what its predicates accept (264 of 420 chunks) taken by something
+  earlier: the camel caravan 45, the jackrabbit 28, the deer fallback 28, the coyote 27.
+
+Changing the residue does not fix this, and trying three free residues in turn is how you
+learn that: each one simply starves a different animal in the same file. **The fix is the
+order.** `herpsFauna` and `bigFauna` are asked early now, on the rule the chain should
+encode: a half-sunk log in a canal and a bison wallow are narrower things than damp ground
+or rural grass, so they get first refusal, and the animals with hundreds of eligible chunks
+lose a handful they will not miss. Verified: `wildlife.mjs`'s pinned herd counts are
+unchanged, and all 117 claims draw.
+
+Note that the broadest claim in the game - the deer fallback, which takes any rural chunk
+nobody named - is still FIRST, which is backwards by this rule. It is left alone because
+`wildlife.mjs` pins its counts exactly and moving it would re-deal a large part of the
+world; it is the reason `herd()` needs an explicit exclusion for every new biome, which is
+how the panda came to draw in 0 of 2,809 chunks.

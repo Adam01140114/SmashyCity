@@ -64,17 +64,8 @@ import {livestockFauna} from './fauna-livestock.js'
 import {arcticFauna} from './fauna-arctic.js'
 import {herpsFauna} from './fauna-herps.js'
 import {wetlandFauna} from './fauna-wetland.js'
-// ORDER IS A RESOURCE, AND FRESH WATER IS THE SCARCE ONE. herpsFauna sits ahead of smallFauna,
-// livestockFauna, arcticFauna and wetlandFauna on purpose: its four water animals (the terrapins on
-// their log, the croc on its mudbank, the frog on its lily pad, the monitor on the shore) need a
-// chunk with surface()==='water' that is not a lake, and there are only a few dozen of those in the
-// whole world. Five files now want that same water, and the three that landed after this one each
-// measured their counts before the others existed - so the terrapins and the frog, measured at 5
-// and 5 chunks when they were written, both fell to ZERO once the broader claims were asked first.
-// The rule the chain encodes: ask the NARROWEST claim first. A half-sunk log in a canal is a
-// narrower thing than damp ground, so it gets first refusal, and the animals with hundreds of
-// eligible chunks lose a handful they will not miss.
-const CHAIN=[herdsFauna,desertFauna,cityFauna,coastFauna,farmyardFauna,outpostFauna,skyFauna,waterFauna,volcanicFauna,snowFauna,woodsFauna,bambooFauna,insectsFauna,birdsFauna,seaFauna,herpsFauna,smallFauna,livestockFauna,arcticFauna,wetlandFauna]
+import {bigFauna} from './fauna-big.js'
+const CHAIN=[herdsFauna,bigFauna,desertFauna,cityFauna,coastFauna,farmyardFauna,outpostFauna,skyFauna,waterFauna,volcanicFauna,snowFauna,woodsFauna,bambooFauna,insectsFauna,birdsFauna,seaFauna,herpsFauna,smallFauna,livestockFauna,arcticFauna,wetlandFauna]
 
 // Returns the NAME of the group that drew this chunk, or false. The name is what makes
 // tools/faunasplit.mjs able to ask "did this claim ever actually draw anything" - a boolean cannot,
