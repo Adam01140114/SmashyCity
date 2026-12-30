@@ -916,7 +916,7 @@ function openMap(i=0,pad=null){
  put('mapFor',g.players.length>1?'P'+(mapFor+1)+"'s map":'Your map')
  // (opened with a controller: its buttons, by the marks on them)
  const k=pad&&padKind(pad.id),[ok,no]=k==='ps'?['✕','○']:k==='nin'?['A','B']:['A','B']
- put('mapHint',pad?'Left stick looks about · right stick zooms · '+ok+' drops a pin · '+no+(k==='ps'?', the touchpad':'')+' or the map button closes':'Tap the map to drop a pin where you\'re going (a new one moves it) · tap the pin to remove it · drag to look about')
+ put('mapHint',pad?'Left stick looks about · right stick zooms · R3 jumps to the next plane, sports car, cruiser or teammate · '+ok+' sets it as your destination · '+no+(k==='ps'?', the touchpad':'')+' or the map button closes':'Tap a plane, sports car, cruiser or teammate to set it as your destination · tap anywhere else to drop a pin · tap a pin to remove it · drag to look about')
  mapDlg.showModal();drawMap()
 }
 function closeMap(){if(mapDlg.open){mapDlg.close();last=performance.now();dirty=true}}
@@ -929,7 +929,25 @@ function drawMap(){
 maps.on={tap(x,y,X,Y){
  // (on the 3D map: the spot on the ground under the tap)
  if(!prefs.map2d){const p=map3d.pick(X,Y);if(p)[x,y]=p}
- const nav=navs[mapFor],near=nav.pins.find(p=>{const [px,py]=maps.toScreen(p.x,p.y);return Math.hypot(px-X,py-Y-12*Math.min(devicePixelRatio||1,2))<22*Math.min(devicePixelRatio||1,2)})
+ const nav=navs[mapFor]
+ // TAPPING A MARKER PICKS IT, rather than dropping a bare pin next to it. Robert: "i should be able
+ // to selelect these options to set my destination". A plane, a sports car, a cruiser and your
+ // partner are all drawn on this map now, and the obvious thing to do with one is to go to it - so
+ // the tap looks for a marker first and only falls through to a plain pin if it missed. The pin it
+ // makes CHASES the thing (nav.place), because a car you are driving to does not wait for you.
+ //
+ // Measured in screen pixels off the marker's own recorded position rather than in world units: the
+ // map zooms, and at low zoom a world-unit radius is a hit area you cannot miss with, while at high
+ // zoom it is one you cannot hit at all.
+ const hit=(maps.marks||[]).find(m=>Math.hypot(m.X-X,m.Y-Y)<26*Math.min(devicePixelRatio||1,2))
+ if(hit){
+  // A teammate is pinned by INDEX, not by chasing a body: they change body when they get in or out
+  // of a car, and a pin chasing the car they just left is a pin to an empty car.
+  if(hit.follow!=null)nav.follow(g,hit.follow,hit.label)
+  else{const p=nav.add(hit.x,hit.y,hit.label);if(p)p.chase=hit.car||null}
+  nav.t=0;drawMap();return
+ }
+ const near=nav.pins.find(p=>{const [px,py]=maps.toScreen(p.x,p.y);return Math.hypot(px-X,py-Y-12*Math.min(devicePixelRatio||1,2))<22*Math.min(devicePixelRatio||1,2)})
  if(near)nav.remove(near);else nav.add(x,y);nav.t=0;drawMap()
 }}
 // the shop's cards: what you have in the bank (and whether the cloud keeps it), each car's state - yours and driving,
@@ -1802,6 +1820,23 @@ function mapPad(i,pad,e,press,btn){
  // (right stick: up zooms in, down zooms out, faster the further it's pushed - about 3x a second at full tilt)
  const rz=dz(pad.axes[3]||0);if(rz)maps.zoom(Math.exp(-rz*1.1*Math.min(dtNow,.1)))
  maps.cursor=true
+ // HOP STRAIGHT TO THE NEXT THING WORTH GOING TO. Robert asked for the map to show planes, exotics,
+ // the cops and your partner, to be able to pick one as a destination, and for all of it to work on
+ // a controller - he plays on a PlayStation pad. Panning a stick across a city to land a crosshair
+ // on a dot is not that, so R3 (press the right stick) jumps the map to the next marker and ✕ takes
+ // it. Press R3 again to keep going round them. The markers are ordered by how far they are from
+ // you, so the first press goes to the nearest, which is almost always the one you meant.
+ //
+ // R3 because every other control on this screen is already spoken for - both sticks, both bumpers,
+ // both triggers, the d-pad and three face buttons - and a stick click is the one input a player
+ // will not hit by accident while panning.
+ if(press(11)&&maps.marks&&maps.marks.length){
+  const me=focus(g.players[mapFor])
+  const list=maps.marks.slice().sort((a,b)=>Math.hypot(a.x-me.x,a.y-me.y)-Math.hypot(b.x-me.x,b.y-me.y))
+  maps.hop=((maps.hop??-1)+1)%list.length
+  const m=list[maps.hop]
+  maps.cx=m.x;maps.cy=m.y;maps.dirty=true
+ }
  if(e.ok){const W=maps.el.width,H=maps.el.height;maps.on.tap(...maps.toWorld(W/2,H/2),W/2,H/2)}
  if(e.y)$('mapFriend').hidden||$('mapFriend').click()
  if(e.x){navs[mapFor].clear();maps.dirty=true}
@@ -2123,11 +2158,57 @@ function governor(diff){
  else if(avg<19.5){if(++gov.good>=9&&city.quality<1){city.quality=Math.round((city.quality+.1)*10)/10;city.resize();dirty=true;gov.good=0}}
  else gov.good=0
 }
+// THE FRAME RATE, MEASURED HONESTLY AND PUT ON THE SCREEN. Robert: "we need a reliable way of
+// measuring the game's framerate and showing it onscreen for desktop users, under the amount of
+// money theyve collected."
+//
+// Reliable here means two numbers, not one, and the second is the point. PERFORMANCE.md records that
+// on this Mac the frame rate reads 59.9 in every scenario and cannot detect anything - the world got
+// several times heavier to generate and the number never moved - so an average alone is exactly the
+// statistic that hid the problem. What a player feels as "serious framerate issues" is almost never
+// the average; it is the one frame in two seconds that took 120 ms. So:
+//
+//   the big number is the MEDIAN of the last second, which is steady enough to read while driving;
+//   the small number beside it is the WORST frame of the last three seconds, as fps.
+//
+// A median rather than a mean because one 200 ms hitch drags a mean down for a whole second and then
+// the number is lying in the other direction. Worst-frame is kept over three seconds so a hitch stays
+// on screen long enough to be read - at one second it can flash past between glances.
+//
+// Costs nothing: it is the frame deltas the governor is already being handed, kept in a ring buffer
+// of 180, and the DOM is written at most five times a second.
+const fpsRing=new Array(180).fill(16.7)
+let fpsAt=0,fpsShown=0
+function fpsMeter(diff,now){
+ const el=$('fps');if(!el)return
+ // Desktop only, as asked. A phone has no room for it and the governor is already doing the work.
+ const want=!document.body.classList.contains('touch')&&running&&!menu.open
+ if(el.hidden!==!want)el.hidden=!want
+ if(!want)return
+ // A frame the game itself paused for - a dialog, a background tab - is not a slow frame, and letting
+ // one in would park a 4 fps worst-case on screen for three seconds every time you open the map.
+ if(diff<=0||diff>400)return
+ fpsRing[fpsAt++%fpsRing.length]=diff
+ if(now-fpsShown<200)return
+ fpsShown=now
+ const n=fpsRing.length
+ const recent=fpsRing.slice(0,n)
+ const lastSec=[];for(let k=1;k<=60;k++)lastSec.push(fpsRing[(fpsAt-k+n*2)%n])
+ const sorted=lastSec.slice().sort((a,b)=>a-b)
+ const med=sorted[Math.floor(sorted.length/2)]||16.7
+ const worst=Math.max(...recent)
+ const fps=Math.round(1000/med),low=Math.round(1000/worst)
+ put('fpsNow',fps+' FPS')
+ put('fpsLow',low<fps-4?'low '+low:'')
+ el.classList.toggle('warn',fps<50&&fps>=28)
+ el.classList.toggle('bad',fps<28)
+}
 function frame(now){
  // (a slow frame - a busy computer - caught up on, up to a quarter of a second: the game keeps to real time; past
  //  that, a tab in the background say, it just carries on)
  const diff=Math.max(0,now-last),elapsed=Math.min(.25,diff*.001);last=now
  governor(diff)
+ fpsMeter(diff,now)
  dtNow=elapsed
  const input=controls()
  bankCash()

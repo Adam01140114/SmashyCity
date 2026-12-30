@@ -40,7 +40,12 @@
 <main id="game" aria-label="Smashy City">
   <canvas id="road" aria-label="Getaway driving game. Use W to accelerate, A and D to steer, and S to brake."></canvas>
   <div class="shade"></div>
-  <div id="points"><div><svg><use href="#mark"/></svg><strong id="score">000000</strong></div><div class="coins"><i></i><span id="coins">0</span></div><div id="bonus" aria-live="polite"></div></div>
+  <div id="points"><div><svg><use href="#mark"/></svg><strong id="score">000000</strong></div><div class="coins"><i></i><span id="coins">0</span></div><!-- THE FRAME RATE, under the cash. Desktop only (city/main.js hides it on a touch screen,
+       where the number is noise on a small screen and the governor is doing the work anyway). It
+       shows the WORST recent frame beside the smoothed rate, because a game that averages 60 and
+       drops one frame to 120 ms does not feel like 60 - and "serious framerate issues" is almost
+       always that drop rather than the average. -->
+  <div id="fps" class="fps" hidden><span id="fpsNow">--</span><small id="fpsLow"></small></div><div id="bonus" aria-live="polite"></div></div>
 <div id="heat"><button id="stars" type="button" aria-haspopup="dialog" title="What the stars mean"></button><div class="clock"><svg><use href="#time"/></svg><span id="clock">0:00</span></div></div>
   <div class="tools"><button id="mapBtn" class="tool" aria-label="Map" title="Map: pin places, get directions (Tab)"><svg><use href="#mapIcon"/></svg></button><button id="garage" class="tool" aria-label="Car shop" title="Car shop (G)"><svg><use href="#car"/></svg></button>
     <button id="audio" class="tool" aria-label="Mute sound" title="Mute sound (M)"><svg><use href="#sound"/></svg></button>

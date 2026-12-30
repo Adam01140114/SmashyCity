@@ -13,6 +13,14 @@ html,body{-webkit-text-size-adjust:100%}
 #game{font-size:clamp(13px,min(1.16vw,1.78vh),20px);font-family:Mont,Arial,sans-serif}
 #points,#heat,#status,.radarWrap{position:absolute;pointer-events:none}
 #points{top:calc(var(--vert) - .35em);left:var(--edge);filter:drop-shadow(0 3px 0 #17243ac9)}
+/* The frame counter, under the cash. Tabular figures so the number does not jiggle its own width as
+   it changes - a counter that shifts the layout every frame is worse than no counter. */
+.fps{display:flex;align-items:baseline;gap:.42em;margin-top:.1em;font:800 1.08em/1 Mont,sans-serif;
+ font-variant-numeric:tabular-nums;color:#9fe8b0;text-shadow:0 2px 0 #17243ac9;letter-spacing:.04em}
+.fps small{font:700 .78em/1 Mont,sans-serif;font-variant-numeric:tabular-nums;color:#ffd166;opacity:.95}
+.fps.warn{color:#ffd166}
+.fps.bad{color:#ff7a6a}
+.fps[hidden]{display:none}
 #points div,.clock,#pace,#durability{display:flex;align-items:center}
 #points svg{color:#ff691c;width:2.68em;height:2em;filter:drop-shadow(1px 0 0 #182339) drop-shadow(0 -1px 0 #182339)}
 #score{font:italic 700 3.04em/1 Barlow,sans-serif;letter-spacing:.026em;transform:scaleX(1.12);margin:0 .15em;paint-order:stroke fill;-webkit-text-stroke:.135em var(--shadow)}

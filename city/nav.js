@@ -6,6 +6,7 @@ import * as northCoast from './scenic.js'
 import {offset} from './wilds.js'
 import {bend} from './earth.js'
 import {passMap} from './pass.js'
+import {prices} from './collection.js'
 // Getting places: pins on a map, and the way there on the minimap, like a sat-nav.
 //  - Nav (one per player): their pins, which one they're heading for (or a friend to follow), the route there and
 //    the next turn. The city's roads are a grid - every chunk edge is a road, bridges over the bay - so the way is
@@ -44,7 +45,16 @@ export class Nav{
   if(p.follow!=null||!this.pins.length)this.back=null
  }
  clear(){this.pins=[];this.target=null;this.route=[];this.back=null}
- place(g){for(const p of this.pins)if(p.follow!=null){const q=g.players[p.follow],b=q&&(q.car||q.walker);if(b){p.x=b.x;p.y=b.y}}}
+ // A PIN CAN FOLLOW A PLAYER, AND NOW A VEHICLE. Robert: "i should be able to selelect these
+ // options to set my destination". A plane or a sports car is not a place - it is a thing that is
+ // somewhere, and it moves - so pinning one has to mean "take me to THAT", not "take me to the spot
+ // where it was when I opened the map". The player case already worked this way; `chase` is the
+ // same idea pointed at anything in g.cars, and it drops the pin where the thing last was when it
+ // is destroyed or despawns, which is better than the route silently going stale.
+ place(g){for(const p of this.pins){
+  if(p.follow!=null){const q=g.players[p.follow],b=q&&(q.car||q.walker);if(b){p.x=b.x;p.y=b.y}}
+  else if(p.chase){const a=(g.cars||[]).find(o=>o===p.chase);if(a&&a.hp>0){p.x=a.x;p.y=a.y}else p.chase=null}
+ }}
  // the way from body to the target, along the roads, and what to do next
  update(g,body,dt){
   this.place(g)
@@ -364,7 +374,41 @@ export class MapScreen{
   // the crew, and the cops nearby
   c.resetTransform()
   if(this.cursor){const X=el.width/2,Y=el.height/2,r=ratio;c.strokeStyle='#fff';c.lineWidth=2.5*r;c.beginPath();c.moveTo(X-14*r,Y);c.lineTo(X+14*r,Y);c.moveTo(X,Y-14*r);c.lineTo(X,Y+14*r);c.stroke()}
-  for(const a of g.traffic?.cops||[]){const [X,Y]=this.toScreen(a.x,a.y);c.fillStyle='#ff3642';c.beginPath();c.arc(X,Y,4*ratio,0,2*PI);c.fill()}
+  this.marks=[]
+  for(const a of g.traffic?.cops||[]){const [X,Y]=this.toScreen(a.x,a.y);c.fillStyle='#ff3642';c.beginPath();c.arc(X,Y,4*ratio,0,2*PI);c.fill()
+   this.marks.push({x:a.x,y:a.y,X,Y,kind:'cop',label:'Police',car:a})}
+  // WHAT IS WORTH CROSSING THE CITY FOR. Robert: "the main map screen should show you the locations
+  // of planes, exotic vehciles like sports cars, your partner if playing multiplayer, and the
+  // location of all the cops. i should be able to selelect these options to set my destination."
+  //
+  // The cops and the players were already here; aircraft and the expensive metal were not, and they
+  // are the two you would actually go out of your way for.
+  //
+  // WHAT COUNTS AS EXOTIC IS NOT A NUMBER I INVENTED. city/collection.js already prices every car
+  // for the shop, which is the game's own statement of what is special - so the map asks that table
+  // rather than carrying a second opinion that could drift from it. A car added to the shop at a
+  // high price turns up here with no further work, and one that is re-priced down stops pretending.
+  const mark=(b,kind,col,label)=>{
+   const [X,Y]=this.toScreen(b.x,b.y)
+   this.marks.push({x:b.x,y:b.y,X,Y,kind,label,car:b})
+   c.save();c.translate(X,Y)
+   c.beginPath()
+   if(kind==='plane'){ // a swept wing, so it reads as something that flies without needing a legend
+    c.moveTo(0,-7*ratio);c.lineTo(6*ratio,5*ratio);c.lineTo(0,2*ratio);c.lineTo(-6*ratio,5*ratio)
+   }else{             // a diamond for the exotics: not a dot (that is a cop) and not an arrow (a player)
+    c.moveTo(0,-6*ratio);c.lineTo(5*ratio,0);c.lineTo(0,6*ratio);c.lineTo(-5*ratio,0)
+   }
+   c.closePath();c.fillStyle=col;c.fill()
+   c.lineWidth=1.8*ratio;c.strokeStyle='#1b2638';c.stroke()
+   c.restore()
+  }
+  for(const a of g.cars||[]){
+   if(!a||a.hp<=0||!a.p)continue
+   if(g.players?.some(q=>q.car===a))continue          // your own car is the arrow below
+   const cls=a.p.cls||'car'
+   if(cls==='plane'||cls==='heli')mark(a,'plane','#8fe3ff',a.p.name||'Aircraft')
+   else if(cls==='car'&&(prices[a.model]||0)>=400)mark(a,'exotic','#ffd166',a.p.name||'Sports car')
+  }
   for(const q of g.players||[]){
    const b=q.car||q.walker;if(!b||q.out)continue
    const [X,Y]=this.toScreen(b.x,b.y)
@@ -372,6 +416,9 @@ export class MapScreen{
    c.beginPath();c.moveTo(0,-11*ratio);c.lineTo(-7*ratio,8*ratio);c.lineTo(0,4*ratio);c.lineTo(7*ratio,8*ratio);c.closePath()
    c.fillStyle=q.down?'#ff5442':q.idx===me?'#ffdc44':'#6fb7ff';c.fill();c.lineWidth=2*ratio;c.strokeStyle='#1b2638';c.stroke();c.restore()
    if(q.down){c.font='700 '+12*ratio+'px Mont,Arial';c.textAlign='center';c.fillStyle='#ff5442';c.fillText('DOWN',X,Y-16*ratio)}
+   // Your partner goes in the same list, so "set my destination" works on them exactly as it does on
+   // a plane or a cruiser. Not yourself: a route to where you already are is not a route.
+   if(q.idx!==me)this.marks.push({x:b.x,y:b.y,X,Y,kind:'mate',label:'P'+(q.idx+1)+(q.down?' (down)':''),follow:q.idx})
   }
   // the pins, upright, with their names
   for(const p of nav.pins){
