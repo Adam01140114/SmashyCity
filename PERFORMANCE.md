@@ -511,3 +511,209 @@ from any angle.
 **121 of 284 models have at least one.** The detector is `node tools/buried.mjs` (a TOOL, not a
 check - it would redden the suite on work that predates it by months), and `--all` lists every box
 with its colour and position.
+
+---
+
+## This Mac can be made to measure after all: slow the renderer down
+
+Everything above is true and the headline is still the most important sentence in this file: at one
+player, 1280x800, the frame rate here is pinned to the vertical refresh and detects nothing. But that
+is a statement about HEADROOM, not about the instrument. There is simply more machine than there is
+game. Measured 30 December with `tools/hotspots.mjs`, which reads the two halves of a frame the game
+has always kept and nothing outside `main.js` could ever see (`window.SC.perf()`):
+
+| place | `city.quality` | frame p50 | simulation p50/p95 | drawing p50/p95 | draw calls | triangles |
+|---|---|---|---|---|---|---|
+| The Heights | 1.0 | 16.7 ms | 1.1 / 2.3 | 1.6 / 4.3 | 63 | 113k |
+| Downtown | 1.0 | 16.6 ms | 1.2 / 2.1 | 2.4 / 3.3 | 80 | 192k |
+| the signalled junction | 1.0 | 16.6 ms | 1.2 / 1.6 | 2.7 / 5.1 | 62 | 143k |
+| Pine forest | 1.0 | 16.8 ms | 1.1 / 1.8 | 1.8 / 3.9 | 44 | 134k |
+
+**Three to four milliseconds of a sixteen-millisecond frame, and the governor at 1.0 in all eight
+places swept.** One player on this Mac is not struggling and cannot be made to struggle by anything
+short of breaking the game. So the honest reading of a flat 59.9 fps was never "the game is fine" - it
+was "ask a different machine".
+
+**So take the headroom away.** `--throttle N` on `tools/hotspots.mjs` and `tools/profile.mjs` sets
+CDP's `Emulation.setCPUThrottlingRate`, which slows the renderer's CPU by N times and nothing else. At
+6x, on a quiet machine, the same point reads:
+
+| | unthrottled | slowed 6x |
+|---|---|---|
+| frame p50 | 16.7 ms | **25.6 ms** |
+| frame p95 / p99 / worst | 19.6 / 21.6 / 24.5 | **91.8 / 128.6 / 139.3** |
+| simulation p50 / p95 | 1.1 / 2.3 | **9.8 / 31.7** |
+| drawing p50 / p95 | 1.6 / 4.3 | **11.4 / 42.9** |
+| `city.quality` | 1.0 | **0.6-0.7, at and near its floor** |
+
+The frame rate comes off the ceiling and starts reporting; the canary this file exists to promote
+starts moving. That is Robert's phone, near enough to be worth measuring on - and it is the only
+configuration on this Mac in which a one-player change can be seen at all.
+
+**Two rules come with it.** A throttled number is NOT a number about this Mac and must never be quoted
+as one; say the rate beside it every time. And the throttle multiplies whatever the machine is already
+doing: the same sweep taken at load 26 gave frame p50 of 137-440 ms, which is 6x on top of 26 agents
+and is not a measurement of anything. Take throttled numbers at load 15 or under, and say the load.
+
+### The profiler this repository never had
+
+`tools/profile.mjs` takes a sampling CPU profile of a real frame loop and aggregates it by function
+and by file. Every optimisation in this project before it was found by reading code and guessing, and
+trap 11 records what that cost. **Read it as shares, not milliseconds**: a share of samples is a ratio,
+so the machine's share divides out of it, which is why this works at all on a Mac running sixteen
+agents.
+
+Unthrottled, one player, two places, 8 s each - and the first line is the finding:
+
+| | The Heights | Downtown |
+|---|---|---|
+| **(idle)** | **55.9%** | **68.0%** |
+| `logical` (alignment.js) | 3.1% | 3.3% |
+| `step` (game.js) | 2.2% | 1.4% |
+| `sync` (third.js) | 1.3% | 1.2% |
+| `draw` (streets.js) | 0.8% | 1.0% |
+
+The main thread is idle for more than half of every frame. Slowed 6x the idle disappears and the
+ranking is of a machine that is actually struggling:
+
+| | share of all CPU |
+|---|---|
+| `(program)` (V8's own) | 17.6% |
+| **`logical` alignment.js** | **10.1% - 16.2% depending on the district** |
+| `step` game.js | 8.7% |
+| `frame` main.js | 4.2% |
+| `ground` terrain.js | 2.5% |
+| `sync` third.js | 2.4% |
+
+**`logical` is the most expensive function in this game**, by more than twice the next one, in every
+profile taken at every place at every throttle. It is first by a margin no amount of noise accounts
+for.
+
+### What `logical` was doing, counted rather than guessed
+
+Instrumented in a running game, throttle held, two districts, 5 s each:
+
+| | The Heights | Downtown |
+|---|---|---|
+| calls a second | 64,518 | 92,473 |
+| solver steps per call | 6.62 | 8.57 |
+| `shift()` calls a second | 2.1 million | 4.0 million |
+| hits in the `back` lattice memo | **0** | **0** |
+| **calls repeating a position already solved, bit for bit** | **39.9%** | **40.3%** |
+
+The `back` memo added for `terrain.js` never fires for these callers at all - they are traffic, not
+ground mesh. And four calls in ten ask for a position the function has already solved exactly, because
+`traffic.js` alone asks about the same car from thirteen places in one step and `nav.js`,
+`motorists.js`, `errands.js`, `gardens.js` and `civic.js` ask again about the same bodies.
+
+### The fix, and the version of it that was slower
+
+A direct-mapped table of 16,384 slots in five flat `Float64Array`s: the hash picks a slot, the slot
+carries the exact seed and position it was solved for, compared bit for bit before the answer is used.
+Paired runs, interleaved, 14 s each, both trees at 110-113% of one core:
+
+| `logical`, share of all CPU | before | after |
+|---|---|---|
+| five runs | 15.8, 16.2, 16.7, 15.4, 18.2% | 12.1, 11.2, 12.7, 12.4, 12.4% |
+| range | **15.4 - 18.2%** | **12.4 - 12.7%** |
+
+The ranges do not overlap, which is this file's own criterion for a real difference, and the gap
+between their nearest ends is **2.7 points - at least 17%, and about 22% at the medians, off the most
+expensive function in the game, or roughly 3.5% of the whole CPU budget.** The spread also collapses,
+from 2,386-2,869 ms to 1,912-1,981 ms, and a narrower spread is fewer long frames.
+
+**THE FIRST VERSION WAS A `Map` AND IT WAS SLOWER IN ALL FOUR PAIRED RUNS, and that is the useful half
+of this section.** A `Map` entry is a RETAINED allocation: fifty thousand four-element arrays a second,
+promoted out of the nursery, costs the collector more than the two-element arrays the solve used to
+throw away, which scavenging collects for almost nothing. The memo was never the win. **Making the memo
+allocate nothing was the win.** Before adding a cache to a function called 90,000 times a second, ask
+what it will ALLOCATE, not what it will save.
+
+**And the world is identical.** 103,902 samples of the street warp, its inverse and the height field
+across three seeds, compared bit for bit against a clean worktree at `366c64f`: not one differs. A
+replay of 172,086 real `logical` calls captured out of a running game gives the same checksum to six
+decimals on all four variants tried. Two screenshots at the same coordinate are the same picture.
+
+### What could NOT be measured, and is therefore not shipped
+
+Removing the two-element array `shift()` allocates on every one of its two to four million calls a
+second is obviously an optimisation. Over six interleaved passes of a 172,086-call replay it measured
+96, 186, 81, 153, 185, 254 ms against the original's 112, 116, 98, 253, 374, 193 - ranges that overlap
+almost completely. **CANNOT TELL**, at load 26 with the cpu probe itself swinging 3.3 to 12.3 ms. It is
+in the shipped change only because it is on the path `logical` was measured on and comes with it; on
+its own evidence it buys nothing this machine can see. A 100 ms benchmark cannot resolve 10% on a Mac
+that jitters on a 100 ms scale - use the in-game profile share instead, which is a ratio and survives.
+
+---
+
+## The world's drawing budget, in boxes - and the worst place in it
+
+`tools/boxbudget.mjs` is a CHECK, not a tool. It counts in boxes because **anything pinned to a frame
+rate would pass today and pass after a regression**, which is worse than no check: this file's whole
+first half is the record of a world getting several times dearer while fps read 59.9 throughout. A box
+count is a property of the world, identical on a loaded machine, a quiet one, and Robert's phone.
+
+Measured 30 December, seed 413, 961 chunks, 196 model types placed:
+
+| | |
+|---|---|
+| boxes placed | 520,643 |
+| sealed inside another box, never visible from any angle | 45,085 (**8.66%**) |
+| **the heaviest chunk in the world** | **1,534 boxes, chunk (-8,8), Old town** |
+| the hollowest model actually placed | oak, 16 buried boxes |
+
+**The buried-box finding still holds and is now larger in absolute terms**, though smaller as a share:
+PERFORMANCE.md recorded 39,537 of 253,157 (15.6%) on 30 December; the same sweep now reads 44,620 of
+520,643 (8.57% at `buried.mjs`'s finer sampling). The world has roughly doubled the boxes it draws
+since that measurement and the waste grew more slowly than the detail did. It remains concentrated:
+
+| waste | model | |
+|---|---|---|
+| 15,344 | oak | 16 buried x 959 placed |
+| 12,080 | pine | 8 x 1,510 |
+| 5,796 | shrub | 7 x 828 |
+| 2,807 | boulder | 7 x 401 |
+| 1,808 | hay | 8 x 226 |
+
+**Three models are 33,220 of the 44,620 - three quarters of it.** And it falls on the districts Robert
+has spent this session adding to: Copper Gorge 19.7% of its boxes invisible, Cedar Pass 18.7%,
+Orchards 16.2%, Mountain 14.4%, Pine forest 12.5%, against Sunset Strip's 2.5% and Civic Square's 0%.
+
+### The heaviest places, which are not where the frame rate said
+
+| district | chunks | mean boxes | worst chunk | buried |
+|---|---|---|---|---|
+| Bluewater Bay | 56 | **957** | 1,056 at (9,-11) | 5.4% |
+| Civic Square | 1 | 845 | 845 at (-4,1) | 0% |
+| **Old town** | 119 | 793 | **1,534 at (-8,8)** | 8.5% |
+| Freight yards | 29 | 769 | 1,339 at (11,-9) | 8.6% |
+| Downtown | 59 | 760 | 1,229 at (-12,-5) | 8.7% |
+| Pine forest | 135 | 390 | 1,092 at (-15,5) | 12.5% |
+
+**Bluewater Bay is the densest district on average and Old town holds the single worst chunk.** Neither
+is Downtown, which is where everybody measures.
+
+### What the check holds, and the subset that nearly got the limit wrong
+
+1. **No chunk over 1,700 boxes** (worst today 1,534).
+2. **No more than 9.2% of all placed boxes invisible** (8.66% today). A RATIO deliberately, so detail
+   that CAN be seen never reddens it and detail that cannot always does - proven by the mutation below,
+   which added twenty visible boxes to the shrub and drove the share DOWN, from 8.66% to 8.39%.
+3. **No single model burying more than 24 boxes** (oak, 16, is the worst placed). `volcano` buries 46
+   and is placed nowhere in seed 413; if it ever is, this reddens, and that is correct.
+
+**Limit 2 is only asserted over the whole world, and finding that out cost a wrong limit.** A
+225-chunk pass (`SWEEP=7`) reads 9.31% on the identical build - not because anything is worse, but
+because the inner chunks are a different mix of districts and the nature districts are the hollow ones.
+**A subset is a different population, not a cheaper look at the same one.** A reduced sweep now reports
+the share and does not judge it; limits 1 and 3 are maxima, and a subset can only find a smaller one.
+
+**Mutation tested**, which is the rule for anything that reports a fault:
+
+| mutation | what the check said |
+|---|---|
+| an oak's trunk drawn six times too fat, swallowing its own boughs | 8.66% -> **11.05%**, red by name; oak 16 -> 29 buried |
+| twenty extra visible boxes on the shrub (the worst chunk holds fifteen) | heaviest chunk 1,534 -> **1,834**, red by name - and the buried share FELL to 8.39% |
+| both reverted | green, 520,643 boxes, 8.66%, no limit passed |
+
+It runs in sixteen seconds over the whole world, so it is cheap enough to be a check rather than a tool.

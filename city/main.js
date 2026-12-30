@@ -2513,7 +2513,13 @@ if(!new URLSearchParams(location.search).has('nocloud')&&!navigator.webdriver)cl
  $('acctReset').onclick=()=>{if(!em())return say('Type your email first');busy(()=>cloud.resetPassword(em()),'Sent - check your email for a link to a new password')}
 }
 // (for tests and the console: the game, the renderer, the settings, the network)
-window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,wastedState:()=>wasted,wastedEnd,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov,map3d,SHOP,cloud,shopPress,shopPaint}
+window.SC={g,city,prefs,keys,play,pause,view,pick,crewGo,net,wastedState:()=>wasted,wastedEnd,mouse,controls,third,looks,seats,navs,maps,openMap,closeMap,gov,map3d,SHOP,cloud,shopPress,shopPaint,
+// The two halves of a frame, read-only, for tools/hotspots.mjs. The game has always kept these - the
+// debug overlay prints them - but nothing outside this file could read them, so every performance
+// report this project has written had to infer which half of the frame was paying from the whole.
+// A FUNCTION, not the arrays: they are reassigned on reset (line 840), so a captured reference goes
+// stale at the first new game and reports the previous one's frames for ever.
+ perf:()=>({frames:frames.slice(),sim:times.slice(),draw:draws.slice(),quality:city.quality==null?1:city.quality,govAvg:gov.avg})}
 await Promise.allSettled([document.fonts.load('700 20px Mont'),document.fonts.load('italic 700 40px Barlow')])
 requestAnimationFrame(onRefresh);body.classList.remove('loading')
 if(!picked)pick()
