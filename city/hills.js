@@ -305,11 +305,11 @@ export function prop(m,o){
   for(let j=0;j<6;j++)B(7,j*1.4-3.5,6.82,5.6,.27,.23,'#84472c')
   for(const d of [-1,1])B(9.42,d*3.5,4,.22,.22,3,ink)
   break
- case 'hillPot':
-  B(0,0,-.37,1.31,1.3,1.05,brick);B(0,0,.57,1.54,1.54,.18,cream)
-  B(0,0,.73,1.42,1.36,.51,'#426438')
-  for(let k=0;k<5;k++)B(.51*Math.sin(k*2.5),.48*Math.cos(k*2.5),1.16,.43,.43,.31,['#fd7b57','#ef5278','#ffd957','#c184ed'][s])
-  break
+ // ('hillPot' is in city/models-shore.js now: a saucer, a stepped pot with a belly, a bead course,
+ //  a rim and its lip, four painted tiles, soil with a mulch ring, five leaf clumps, six blooms at
+ //  hashed heights, two trailing vines and a label stake. It was CUT, not copied, and that mattered
+ //  more here than anywhere else in the renovation: models.js prop() asks THIS function first, so a
+ //  case left in this switch would have won and every line in models-shore.js would have been dead.)
  case 'cypressHill':
   B(0,0,-1,.6,.6,h,brick)
   for(let k=0;k<5;k++)B(0,0,1+k*h*.18,2.8-k*.41,2.8-k*.41,h*.22,k%2?'#265441':'#397253')
