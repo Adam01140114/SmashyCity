@@ -34,23 +34,31 @@ export const UP=2.6        // and lying there afterwards before the figure is le
 // A strike needs real speed behind it: at a crawl a car NUDGES somebody, and a figure that falls over
 // every time a taxi rolls past at walking pace makes the street look broken rather than dangerous.
 const KILL=7
-// WHICH ONE OF THEM THIS IS, AS A NUMBER.
+// WHO IS BEING HIT, AS A NUMBER.
 //
-// `n` identifies the figure, and every line below that varies the throw or the dodge between
-// individuals does it with `n % something`. For a pavement figure n is an index and that works. For
-// an ANIMAL it is a name - '3,4/deer0' - because the animals are drawn, not simulated, and a name is
-// the only stable handle they have (city/happenings.js knocked()). `'3,4/deer0' % 4` is NaN.
+// Two agents found this independently, an hour apart, and it is worth the space.
 //
-// So every animal in this game that was ever run over was thrown to NaN, NaN: not toppled, not even
-// left standing, but handed coordinates that are not numbers, which is a mesh that vanishes. Deer,
-// sheep, camels, reindeer and cattle all had it, and tools/knockdown.mjs could not see it because it
-// reads the source for the wiring rather than driving a car through one.
+// The jitter below - how far this particular body is thrown, and which way it spins - is a modulo of
+// the knock-down's key, so that two people caught by one car do not land in identical poses. A crowd
+// figure keys on its INDEX, which is a number, and that worked. An ANIMAL keys on a NAME, because a
+// drawn animal has no index to use - '3,4/deer0', from knocked() in city/happenings.js.
 //
-// A number passes through untouched, so nothing about any pedestrian changes by a millimetre.
+// `'3,4/deer0' % 4` is NaN. So `push` was NaN and dx/dy came back NaN, and a NaN box is not dropped
+// on the way out: streets.js guards the instance count and third.js guards `w<=0`, which NaN is not.
+// It reaches the InstancedMesh as a NaN matrix and rasterises nothing.
+//
+// Which is the exact opposite of what was asked for. Run over a deer and it did not fall over - it
+// DISAPPEARED. Every animal in the game blinked out of existence the moment a car touched it: deer,
+// sheep, camels, reindeer and cattle, for as long as any of them have been in the world.
+// tools/knockdown.mjs could not see it, because it reads the source for the wiring rather than
+// driving a car through one.
+//
+// So the key is reduced to a number here, once, rather than every caller being asked to pass one.
+// A number passes through untouched, so no pedestrian moves by a millimetre.
 const vary=n=>{
  if(typeof n==='number')return n
  let h=0
- for(let q=0;q<n.length;q++)h=(h*31+n.charCodeAt(q))>>>0
+ for(let q=0;q<n.length;q++)h=(Math.imul(h,31)+n.charCodeAt(q))>>>0
  return h
 }
 export function struck(s,g,x,y,n){
