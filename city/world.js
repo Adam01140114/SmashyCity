@@ -793,7 +793,7 @@ const stuntItem=(b,type,x,y,style=0)=>{
 // ...and a rail wherever a road stands above the land beside it (parapet.js). It goes on LAST, after
 // every feature that edges its own geometry - canyon.js, coast.js, breakwater.js - so it fills the
 // gaps they leave rather than doubling what they already put down.
-export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y)))}
+export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,overAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y)))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
@@ -1091,7 +1091,12 @@ function make(seed,i,j){
  }else if(z==='Orchards'){
   add('barn',18,18);add('tower',35,31)
   for(let n=0;n<5;n++){add('fence',12+n*3.1,26);add('hay',34.7,12+n*2.26)}
-  add('scarecrow',28,19);add('trough',10,36)
+  // THE TROUGH IS OFF THE TELEGRAPH LINE. At u=10 it sat on the pole spot city/verge.js takes at
+  // u=EDGE+2.6=9.2, v=36 - and verge.js skips a pole whose footprint is occupied, so seventeen
+  // Orchards chunks lost one and the line went short (tools/verge.mjs: "the lines are too short").
+  // A pole missing out of a run is the one thing that check exists to catch, and a cattle trough is
+  // not worth a gap in the wire. Moved in to the field, which is where cattle drink anyway.
+  add('scarecrow',28,19);add('trough',16,33)
   for(let k=0;k<3;k++)for(let m=0;m<2;m++)add('oak',bldg().face+1+k*5,31+m*5)
  }else if(rural&&landmark(seed,i,j,z)==='racetrack'){
   // a kart track (roads.js raceTrack: the oval as a road): tyre walls round its infield, a grandstand along the far

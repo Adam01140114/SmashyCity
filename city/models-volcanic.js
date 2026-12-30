@@ -564,7 +564,11 @@ export function volcanicModel(m,o){
 // that parallels your feature is the mistake that put 4,170 crust-plate corners in the tarmac
 // (city/lavabank.js) - and clear of the lava pool that city/ground.js paints at the middle of a
 // Lava fields chunk, which city/world.js keeps its own rocks twelve metres away from.
-export const VERGE=9             // how far off every chunk edge, which is where the roads are
+// How far off every chunk edge, which is where the roads are. NOT called VERGE: city/lavabank.js
+// already exports a VERGE of its own, and two files in city/ exporting one name means that the
+// moment something imports both, every module dies with "Identifier has already been declared" -
+// a blank page and no useful stack (tools/exports.mjs).
+export const VENT_EDGE=9
 export const POOL_CLEAR=11       // and off the middle of a chunk carrying a lava pool (the ground paints crust to 10.5)
 const vmix=(s,i,j,k)=>{let h=Math.imul(s^(i*0x9e37),0x85eb)^Math.imul(j+0x2f1b,0xc2b2)^Math.imul(k+0x3b9d,0x7feb)
  h^=h>>>13;h=Math.imul(h,0x27d4);return (h^h>>>16)>>>0}
@@ -580,7 +584,10 @@ const PLAN={
  'Ash plains':     {tube:0,crust:2},
  'Obsidian field': {tube:1,crust:1},
 }
-export function volcanicIn(seed,b,groundAt){
+// `over` is city/roads.js overAt, handed in by city/world.js rather than imported here: world.js
+// already has it, and roads.js imports world.js, so importing it here would close a three-file
+// cycle for the sake of one call.
+export function volcanicIn(seed,b,groundAt,over){
  const plan=PLAN[b.zone]
  if(!plan)return b
  // and not in the chunk the volcano itself stands in: it is 32 m across in a 48 m chunk, so there is
@@ -590,7 +597,7 @@ export function volcanicIn(seed,b,groundAt){
  const put=(type,w,l,h,block)=>{
   const r=vmix(seed^0x7a1c,b.i,b.j,k++)
   const span=Math.max(w,l)
-  const lo=VERGE+span/2,hi=CHUNK-VERGE-span/2
+  const lo=VENT_EDGE+span/2,hi=CHUNK-VENT_EDGE-span/2
   if(hi<=lo)return
   const W=w*(.82+((r>>>20)%1000)/1000*.36),L=l*(.82+((r>>>24)%250)/250*.36)
   let x=b.x+lo+(r%1000)/1000*(hi-lo),y=b.y+lo+((r>>>10)%1000)/1000*(hi-lo)
@@ -613,6 +620,16 @@ export function volcanicIn(seed,b,groundAt){
    // not placed: there are five other volcanic zones putting these down.
    const gx=Math.max(0,Math.abs(x-(b.x+24))-W/2),gy=Math.max(0,Math.abs(y-(b.y+24))-L/2)
    if(Math.hypot(gx,gy)<POOL_CLEAR)return
+  }
+  // AND OFF THE OVERPASS'S GROUND APPROACH. The roads at the chunk edges are what VENT_EDGE keeps
+  // clear of; an expressway coming down to grade runs THROUGH the middle of a chunk, and in
+  // Obsidian field it put 110 lava tubes squarely in the carriageway - a solid thing standing in a
+  // road you are meant to drive at speed. tools/skyway.mjs is what found it, and it only asks about
+  // items that BLOCK, which is why the sulphur crust (you drive over it) is not tested here either.
+  if(block&&over&&b.over){
+   const u=x-b.x,v=y-b.y,span=Math.max(W,L)/2+1.6
+   for(const du of [-span,0,span])for(const dv of [-span,0,span])
+    if(over(b.over,u+du,v+dv))return
   }
   b.items.push({type,owner:b.id,id:b.id+'/v'+b.items.length,x,y,w:W,l:L,h,
    g:groundAt(seed,x,y),block,mat:'stone',style:r})
