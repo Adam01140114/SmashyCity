@@ -223,33 +223,44 @@ export function industrialModel(m,o){
   // out under the wall, so wall and tank are one piece (tools/connected.mjs).
   B(0,0,-.22,w+3.4,l+3.4,.3,bund)
   band(m,w+3.4,l+3.4,.08,.46,kerb,.12)
-  // the skirt, then the courses. Each course is a hair narrower than the one under it and the
-  // chamfers come with it, which is what makes a stack of boxes read as a drum.
-  const ch=.62,ph=(h-1.15)/5
+  // the skirt, then the courses. Each course is a hair narrower than the one under it, so the stack
+  // tapers, and the hoop on each seam stands proud of it - that is what makes boxes read as a drum.
+  //
+  // THERE USED TO BE FOUR "CORNER CHAMFERS" ON EVERY COURSE, at +-cw*.34 and cw*.62 across, which
+  // put their outer corners at 0.65*cw - 0.15*cw PROUD of the course they were chamfering. They did
+  // not round the drum off, they grew four lumps on it: the tank was drawn 30% wider than the w the
+  // game collides it at, and tools/buried.mjs found they had sealed in all five course boxes, all
+  // sixteen hoops, the valve on the gallery and the contents board - 24 of the model's 75 boxes,
+  // invisible from every angle. Corner blocks at the same z and height as the course they sit on
+  // cannot chamfer anything: either they are inside it or it is inside them.
+  const ph=(h-1.15)/5
   B(0,0,.08,w*.86,l*.86,.34,cap)
   for(let c=0;c<5;c++){
    const cw=w*(1-c*.012),z=.42+c*ph
    B(0,0,z,cw,cw,ph,c%2?course:plate)
-   for(const [sx,sy] of [[-1,-1],[1,-1],[-1,1],[1,1]])
-    B(sx*cw*.34,sy*cw*.34,z,cw*ch,cw*ch,ph,c%2?course:plate)   // the corner chamfers
    if(c<4)band(m,cw,cw,z+ph-.07,.14,hoop,.05)                   // the hoop on the seam
   }
   // the cap: two tiers in and a breather stack off centre, leaning a touch so no two are identical
   B(0,0,.42+5*ph,w*.9,l*.9,.24,cap)
   B(0,0,.66+5*ph,w*.6,l*.6,.2,hoop)
   B(lean+r*.3,0,.86+5*ph,.42,.42,.74,pipe);B(lean+r*.3,0,1.6+5*ph,.6,.6,.14,mark)
-  // the ladder, up the side the apron is on, with its back hoops
-  const ly=-l/2-.16
+  // the ladder, up the side the apron is on, with its back hoops. EVERYTHING BOLTED TO THE DRUM has
+  // to reach the drum: the four corner blocks that used to stand 0.15*cw proud of every course were
+  // what the ladder, the pipe gallery and the contents board were touching, and with them gone the
+  // tank came apart into four pieces (tools/connected.mjs). The courses taper, so a fitting is set
+  // in far enough to meet the narrowest course it crosses, not just the widest.
+  const ly=-l/2-.05
   for(const sx of [-.3,.3])B(sx,ly,.42,.12,.12,h-1.1,pipe)
   for(let q=0;q<Math.floor((h-1.3)/.42);q++)B(0,ly,.62+q*.42,.72,.1,.07,pipe)
-  for(let q=1;q<4;q++)B(0,ly-.34,1.4+q*1.3,.86,.1,.1,pipe)
+  for(let q=1;q<4;q++)B(0,ly-.2,1.4+q*1.3,.86,.42,.1,pipe)   // the back hoops, REACHING the stiles:
+  //                        at ly-.34 and .1 deep they stood 22 cm off the ladder in mid-air
   // the pipe gallery along the front, the valve on it, and the earthing strap down to the slab
-  B(0,l/2+.5,.34,w*.8,.26,.26,pipe)
-  B(r*.4,l/2+.5,.6,.34,.34,.5,mark);B(r*.4,l/2+.5,1.1,.5,.18,.12,pipe)
+  B(0,l/2+.08,.34,w*.8,.26,.26,pipe)
+  B(r*.4,l/2+.08,.6,.34,.34,.5,mark);B(r*.4,l/2+.08,1.1,.5,.18,.12,pipe)
   B(-r*.5,l/2+.26,.02,.1,.5,.44,pipe)
   // the contents board, which is how you tell at a glance which tank is which
-  B(-r*.42,l/2+.14,h*.52,1.1,.1,.52,mark)
-  if(m.text)m.text(['JET A-1','AVGAS','JET A-1'][k%3],-r*.42,l/2+.2,h*.52,.3,'#2b2f36',1.6)
+  B(-r*.42,l/2-.02,h*.52,1.1,.1,.52,mark)
+  if(m.text)m.text(['JET A-1','AVGAS','JET A-1'][k%3],-r*.42,l/2+.04,h*.52,.3,'#2b2f36',1.6)
   return true
  }
 
@@ -334,8 +345,9 @@ export function industrialModel(m,o){
   band(m,w+1.1,l+1.1,wh+.56,.18,grey,.1)              // its coping
   B(0,0,wh+.56,w*.62,l*.7,h*.2,grey)                  // the clerestory box on top
   B(0,0,wh+.56+h*.2,w*.64,l*.72,.2,white)
-  for(let i=0;i<4;i++){const x=(i-1.5)*w*.2           // roof plant
-   B(x,l*.22,wh+.58,2.2,1.9,.9,plant);B(x,l*.22,wh+1.48,1.9,1.6,.26,grey)}
+  // the roof plant, OUTBOARD of the clerestory: at l*.22 the middle two units stood inside it
+  for(let i=0;i<4;i++){const x=(i-1.5)*w*.2
+   B(x,l*.42,wh+.58,2.2,1.9,.9,plant);B(x,l*.42,wh+1.48,1.9,1.6,.26,grey)}
   B(-w*.36,-l*.2,wh+.58,1.2,1.2,1.7,plant)            // a lift overrun
   if(facing(m,0,-1)){
    B(0,-(l/2+1.9),wh-1.5,w*.66,3.8,.34,white)         // the kerbside canopy
@@ -381,10 +393,20 @@ export function industrialModel(m,o){
   const wh=h*.6,r1=wh+(h-wh)*.52                      // where the gambrel knuckles
   B(0,0,-.55,w+.4,l+.4,.85,stone)                     // the stone footing, down into the slope
   B(0,0,.3,w,l,wh-.3,red)
-  for(const sy of [-1,1])if(facing(m,0,sy))for(let i=0;i<9;i++)   // board battens
-   B((i-4)*w/9.4,sy*(l/2+.04),.3,.13,.08,wh-.45,dark)
-  for(const sx of [-1,1])if(facing(m,sx,0))for(let i=0;i<7;i++)
-   B(sx*(w/2+.04),(i-3)*l/7.4,.3,.08,.13,wh-.45,dark)
+  const dw=Math.min(3.9,w*.33),dh=wh-.4               // a door a tractor gets through, under the eaves
+  // The board battens - but NOT across a door opening. The sliding door's reveal on the -y wall and
+  // the flank door's on +x are both 0.1 m proud of the boarding, so a batten behind one is sealed
+  // inside it: three on the front and two on the flank, on every barn.
+  for(const sy of [-1,1])if(facing(m,0,sy))for(let i=0;i<9;i++){  // board battens
+   const bx=(i-4)*w/9.4
+   if(sy<0&&Math.abs(bx)<dw/2+.3)continue
+   B(bx,sy*(l/2+.04),.3,.13,.08,wh-.45,dark)
+  }
+  for(const sx of [-1,1])if(facing(m,sx,0))for(let i=0;i<7;i++){
+   const by=(i-3)*l/7.4
+   if(sx>0&&Math.abs(by-l*.1)<1.8)continue
+   B(sx*(w/2+.04),by,.3,.08,.13,wh-.45,dark)
+  }
   for(const sx of [-1,1])for(const sy of [-1,1])      // the white corner boards
    B(sx*(w/2-.08),sy*(l/2-.08),.3,.3,.3,wh-.2,linen)
   band(m,w,l,wh-.3,.3,linen,.08)                      // the eaves board
@@ -395,7 +417,6 @@ export function industrialModel(m,o){
   for(const sy of [-1,1])for(let i=0;i<6;i++)         // corrugation ribs down the roof
    B((i-2.5)*w/6.4,sy*l*.33,wh+.02,.12,l*.3,r1-wh-.1,rib)
   B(0,0,h,w*.6,.7,.24,linen)                          // the ridge capping
-  const dw=Math.min(3.9,w*.33),dh=wh-.4               // a door a tractor gets through, under the eaves
   if(facing(m,0,-1)){
    B(0,-(l/2+.05),.3,dw+.4,.1,dh+.3,dark)             // the reveal
    B(0,-(l/2+.12),.3,dw,.1,dh,linen)                  // the sliding leaf
@@ -557,8 +578,9 @@ export function industrialModel(m,o){
    const z=f*lh
    B(0,0,z,w,l,.36,f%2?plank:'#c2baa9')               // the plank deck
    for(const x of xs)for(const yy of ys)B(x,yy,z+.36,.32,.32,lh-.36,steel)   // the standards
-   for(const yy of ys)B(0,yy,z+.36,w,.18,.16,steel)   // the ledgers round the lift
-   for(const x of [-w/2,w/2])B(x,0,z+.36,.18,l,.16,steel)
+   // (no ledger along the planks: the toe board below sits in exactly the same place, 0.2 across to
+   //  the ledger's 0.18 and 0.3 tall to its 0.16, so the ledger was inside it on all four lifts.)
+   for(const x of [-w/2,w/2])B(x,0,z+.36,.18,l,.16,steel)   // the ledgers across the lift
    for(const yy of ys)B(0,yy,z+1.02,w,.14,.14,steel)  // the guard rail at waist height
    for(const yy of ys)B(0,yy,z+.36,w,.2,.3,toe)       // the toe board along the planks
    if(f<lifts-1)for(const sx of [-1,1])B(sx*w*.25,-l/2-.26,z+lh*.4,w*.46,.1,.12,yellow)
@@ -623,7 +645,7 @@ export function industrialModel(m,o){
   B(0,0,top+5.25,14.4,.42,1.9,green)                  // the sign itself
   B(0,0,top+5.32,14.1,.44,1.76,lit)
   B(0,0,top+5.2,14.6,.36,.1,linen);B(0,0,top+7.05,14.6,.36,.1,linen)   // its white border
-  for(const x of [-7.1,7.1])B(x,0,top+5.3,.1,.4,1.8,linen)
+  for(const x of [-7.1,7.1])B(x,0,top+5.3,.1,.46,1.8,linen)   // .46: the sign itself is .42 deep
   B(-5.8,0,top+4.6,2.9,.4,.68,amber)                  // the exit tab under it
   B(-5.8,0,top+4.66,2.6,.44,.54,'#d79a16')
   for(const x of [-4.4,4.4]){
@@ -694,7 +716,8 @@ export function industrialModel(m,o){
    B(side*8.5,0,h*.72,1,l+.4,.24,cope)                // a coping on each step
    B(side*9.2,0,h*.46,.9,l+.6,.24,cope)
   }
-  for(let i=0;i<9;i++)B((i-4)*1.47,0,6.2,1.4,l+.1,.9,i%2?cd:con)   // the arch, block by block
+  for(let i=0;i<9;i++)if(i!==4)B((i-4)*1.47,0,6.2,1.4,l+.1,.9,i%2?cd:con)  // the arch, block by
+  //                                                   block - the middle one IS the keystone below
   B(0,0,6.2,1.5,l+.22,1.05,key)                       // the keystone
   B(0,f*.56,6.6,.9,.1,.5,cd)                          // the date plaque on it
   B(0,0,7.1,13.2,l,h-7.1,con)                         // the mass over the arch

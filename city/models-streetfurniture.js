@@ -87,7 +87,9 @@ export function streetfurnitureModel(m,o){
   B(lean*2+(ajar?.07:0),lean,.97,.3,.08,.05,'#9aa2ad')       // the handle across it
   for(const sx of [-.22,.22])B(sx,.39,.8,.09,.06,.08,'#9aa2ad')   // the two hinge lugs at the back
   B(0,-.4,.52,.24,.02,.18,'#efe7cf')                         // the recycling badge on the front
-  if(dent)B(.35,.1,.5,.06,.22,.24,dark)                      // where a car caught it
+  // (no separate patch where a car caught it: at x=.35 it was inside the body, which is .775
+  //  across - and the body above already draws itself stoved in and shoved over when `dent` is set,
+  //  which is the damage you actually read. One box on a quarter of 887 bins, never visible.)
   return true
  }
 
@@ -98,7 +100,8 @@ export function streetfurnitureModel(m,o){
   const dark=['#1f5831','#1c5166','#64371c','#3d434e'][k]
   const open=(n>>5&3)===0
   for(const sy of [-1,1])B(0,sy*.6,0,2.24,.22,.12,'#2a2d33')      // the two skids it drags on
-  for(const sx of [-.85,.85])B(sx,.6,0,.2,.2,.15,'#2a2d33')       // and the castors at one end
+  // (no castors: a 0.2 m castor at ground level, under a skid that is also at ground level, is
+  //  inside it - two boxes on 299 dumpsters that could not be seen from any angle.)
   B(0,0,.12,2.06,1.42,.62,dark)                                   // the lower body, drawn in
   B(0,0,.74,2.2,1.54,.62,body)                                    // the upper body
   B(0,0,.7,2.26,1.58,.08,'#e2a52a')                               // the rubbing strip
@@ -186,7 +189,8 @@ export function streetfurnitureModel(m,o){
   B(tilt*2,tilt,h+.07,w*.5,l*.5,.05,'#9aa3af')                    // and its stud
   B(tilt,-l/2-.02,h*.82,.1,.02,.1,'#e8473d')                      // a cat's eye facing the traffic
   B(0,0,.2,w+.012,l+.012,.12,'#8d8a7e')                           // road dirt splashed up the bottom
-  B((n>>9&1?1:-1)*(w/2-.03),-l/2+.03,h-.3,.06,.06,.28,'#9aa3af')  // a corner chipped back to metal
+  B((n>>9&1?1:-1)*(w/2+.005),-l/2+.03,h-.3,.06,.06,.28,'#9aa3af') // a corner chipped back to metal.
+  //                      It has to stand PROUD of the shaft; flush, it is inside it (the shaft leans)
   return true
  }
 
@@ -204,9 +208,10 @@ export function streetfurnitureModel(m,o){
   B(0,0,.05,w*.47,l*.47,.08,'#2a2325')                            // the throat
   B(0,0,.13,w*.36,l*.36,.05,'#ff6a1e')                            // the lava standing in it
   B(0,0,.18,w*.19,l*.19,.04,'#ffc24a')                            // and the white-hot middle
-  for(const c of [[-.42,.3],[.36,-.38]])B(c[0]*w,c[1]*l,.05,w*.2,l*.17,.07,'#c9a94e')  // sulphur crust
-  for(let i=0;i<3;i++)                                            // ash pebbles thrown clear
-   B((((n>>(i*3))&7)/7-.5)*w*1.2,(((n>>(i*3+2))&7)/7-.5)*l*1.2,.05,.13,.12,.07+i*.02,'#6b5f52')
+  // (no sulphur crust and no ash pebbles. Both were drawn on the apron at 0.07 m tall, inside the
+  //  four rim slabs that stand 0.3 m up all round it, and the vent is only 1.4 m across so there is
+  //  no apron left clear to put them on. Four boxes on 54 vents, visible from nowhere. What you look
+  //  down into - the throat, the lava standing in it, the white-hot middle - is all still here.)
   return true
  }
 
@@ -256,7 +261,8 @@ export function streetfurnitureModel(m,o){
   B(w*.56,l*.16,1.36,.16,.2,.18,'#9aa3af')                        // the nozzle itself
   B(w*.56,l*.06,.3,.07,.07,.56,'#2a2d33')                         // and the hose looping down
   B(-w*.52,0,.86,.06,l*.88,.06,'#9aa3af')                         // the grab rail down the other side
-  for(const sx of [-1,1])B(sx*w*.42,l*.42,.16,.1,.1,.06,'#9aa3af') // the holding-down bolts
+  for(const sx of [-1,1])B(sx*w*.62,l*.62,.21,.1,.1,.06,'#9aa3af') // the holding-down bolts, ON the
+  //                   painted island: at (w*.42, l*.42) they were under the cabinet, inside it
   B(0,-l/2-.04,.3+(n&3)*.06,w*.44,.02,.03,'#c9c2b2')              // a scuff where the hose drags
   return true
  }
@@ -281,7 +287,8 @@ export function streetfurnitureModel(m,o){
   for(const sx of [-1,1]){
    B(sx*w*.28,l/2+.03,1.0,.2,.1,.3,'#2a2d33')                     // a nozzle boot each side at the back
    B(sx*w*.28,l/2+.03,1.3,.14,.1,.12,'#9aa3af')
-   B(sx*w*.36,l*.42,.4,.07,.07,.6,'#2a2d33')                      // the hoses
+   B(sx*w*.28,l/2+.06,.4,.07,.07,.6,'#2a2d33')                    // the hoses, hanging off the boots
+   //                            above - at (w*.36, l*.42) they were inside the cabinet
   }
   B(0,-l/2-.04,.9,w*.83,.03,.14,'#ffbd3d')                        // the brand band across the front
   B((n&1?1:-1)*w*.4,-l/2-.04,.5,.1,.02,.3,'#9aa3af')              // a chrome flash, one side or the other
@@ -354,7 +361,8 @@ export function streetfurnitureModel(m,o){
   }
   for(const sy of [-1,1])B(0,sy*(l/2-.05),.08,w,.1,.17,'#8b5f38') // the kerb rails down both edges
   B(w*.3,l/2-.3,.18,.26,.12,.1,'#9aa3af')                         // a cleat to tie a boat to
-  B(((n>>9&3)-1.5)*w*.2,-l/2+.1+((n>>>11)%rows+.5)*pw,.17,w*.25,.05,.02,'#6b7a4a')  // moss in a gap
+  // (no moss "in a gap": it was placed at the middle of a plank rather than between two, and the
+  //  planks are 0.09 to 0.115 thick, so a 0.02 m strip at z .17 sat inside one. A box on 102 decks.)
   return true
  }
 

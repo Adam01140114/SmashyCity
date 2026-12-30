@@ -266,16 +266,20 @@ export function towersModel(m,o){
   for(const d of [-1,1])B(d*1.35,-l/2-.42,.3,2.2,.3,2.7,gold)
   B(0,-l/2-.44,.3,.34,.34,2.9,frame)
   B(0,-l/2-.5,3.0,5.6,.36,.5,frame)
-  B(0,-l/2-.52,3.2,4.4,.16,.18,light)
+  B(0,-l/2-.78,3.2,4.4,.16,.18,light)                       // clear of the frame, or it is inside it
   for(let q=0;q<3;q++)B(0,-l/2-1.0+q*.26,q*.15,6.6-q*.5,.58,.17,stone)
   // THE CANOPY. It was two boxes; now it has a fascia, a lit soffit and hangers back to the wall.
   B(0,-l/2-1.5,3.7,8.6,3.0,.34,frame)
   B(0,-l/2-2.95,3.76,8.6,.16,.2,light)
   B(0,-l/2-1.5,3.6,7.2,2.4,.1,white)
   for(const d of [-1,1])B(d*3.4,-l/2-1.0,3.4,.16,1.9,.9,metal)
-  // the light strips up the shaft and the lit band under the crown (kept from the old model, so a
-  // tower that read at night still reads at night)
-  for(const sign of [-1,1])B(sign*w*.31,0,POD,.26,l*.62,h*.56,light)
+  // THE LIT BAND UNDER THE CROWN, which is what makes a tower read at night. There were also two
+  // "light strips up the shaft" drawn at x = +-w*.31 and l*.62 deep - INSIDE the glass, 51 m tall
+  // apiece, on 70 towers, and never visible from anywhere (tools/buried.mjs). They were kept from
+  // the flat painter's view, where a box painted over the body showed; in 3D they have been two of
+  // the largest invisible boxes in the world. Standing them proud of the facade was tried and put a
+  // saturated 51 m neon stripe up two faces of every tower in daylight, which is not what the model
+  // looks like, so they are gone: the band below and nightlife.js's lit panes carry the night.
   ring(m,w*.82,l*.82,h*.85,.42,light,.16)
   // THE CROWN: a stepped parapet, a glazed crown storey and a lit cap, hashed off the position so
   // the tops of two towers in one skyline differ even when they are the same style
@@ -289,12 +293,16 @@ export function towersModel(m,o){
   const rw=w*.62,rl=l*.62,mast=5.4+(H(97)%4)*1.1
   for(const [x,y,ww,ll] of [[0,rl/2-.15,rw,.3],[0,-rl/2+.15,rw,.3],[rw/2-.15,0,.3,rl],[-rw/2+.15,0,.3,rl]])B(x,y,h,ww,ll,.55,frame)
   B(rw*.3,rl*.3,h,3.4,3.0,2.4,deck);B(rw*.3,rl*.3,h+2.4,3.7,3.3,.18,metal)
-  B(-rw*.32,rl*.3,h,2.2,2.2,1.6,metal);ring(m,2.2,2.2,h+1.6,.22,deck,.12)
-  for(let q=0;q<3;q++)B(-rw*.32+(q-1)*.62,rl*.3,h+1.82,.42,1.9,.22,deck)
+  B(-rw*.32,rl*.3,h,2.2,2.2,1.6,metal)
+  // (no band round the cooling tower and no ducting on top of it: ring() here cannot be offset, so
+  //  the band was drawn round the MODEL's centre line - inside the crown storey, 4 m from the tower
+  //  it belonged to - and the three ducts stood inside the crown too. Seven boxes, none visible.)
   B(-rw*.3,-rl*.3,h,.22,.22,mast,metal);B(-rw*.3,-rl*.3,h+mast,.5,.5,.4,light)
-  for(let q=0;q<20;q++){const a=q/20*Math.PI*2,b=(q+1)/20*Math.PI*2,r0=3.7,r1=4.1
-   m.poly(gold,Math.cos(a)*r0-1,Math.sin(a)*r0-1.2,h+.05,Math.cos(b)*r0-1,Math.sin(b)*r0-1.2,h+.05,Math.cos(b)*r1-1,Math.sin(b)*r1-1.2,h+.05,Math.cos(a)*r1-1,Math.sin(a)*r1-1.2,h+.05)}
-  B(-2.2,-1.2,h+.04,.45,2.6,.03,white);B(.2,-1.2,h+.04,.45,2.6,.03,white);B(-1,-1.2,h+.04,2.4,.45,.03,white)
+  // AND NO HELIPAD. There is no room for one. The crown storey stands on this roof at w*.46 across
+  // (+-5.1 m on a 22 m tower) and the pad's 8.2 m circle was drawn at the middle of it, so the ring
+  // of 20 quads AND the three bars of its cross were inside the crown. It cannot be moved out - the
+  // clear ring between the crown and the roof ledge is 1.7 m wide - so it goes, and the ledge, the
+  // plant room, the cooling tower, the mast and its beacon are the roof you walk out onto.
   return true
  }
 
@@ -400,9 +408,14 @@ export function towersModel(m,o){
   B(0,0,6.58,w,l,2.6,tank)
   for(const side of [0,1,2,3])if(shows(m,side))for(let q=0;q<5;q++)wall(m,w,l,side,(q-2)*.82,6.58,.1,2.6,.07,rail)
   for(const z2 of [6.9,7.9,8.8])ring(m,w,l,z2,.17,hoop,.05)
-  B(0,0,6.58,.9,.9,.3,white)                                 // the painted band on the front of it
+  B(0,-l/2-.07,7.3,.9,.14,.9,white)                          // the painted band ON the front of it
   // the downpipe from the tank to the ground, and the overflow spout
-  B(-1.75,1.75,.2,.22,.22,6.4,metal);B(-1.75,1.5,6.4,.22,.7,.22,metal)
+  B(-1.75,1.75,.2,.22,.22,6.4,metal)
+  // THE OVERFLOW SPOUT has to reach out PAST the tank. Drawn at y=1.5 it was inside the catwalk deck,
+  // and anywhere short of the tank wall it is inside the tank: it runs from the downpipe to clear of
+  // the catwalk rail, which is also what makes it read as an overflow rather than a lump.
+  const spy=l/2+1.15
+  B(-1.75,(1.75+spy)/2,6.72,.22,spy-1.75,.22,metal)
   // the roof, its vent and the finial
   point(m,w/2+.2,l/2+.2,9.18,h,[roof,dark,roof,dark])
   B(0,0,h-.2,.6,.6,.4,dark);B(0,0,h+.2,.18,.18,.6,metal)
@@ -502,7 +515,7 @@ export function towersModel(m,o){
   }
   // THE GATE: a 4.4 m arch a cart would fit through, its portcullis, and a banner each side
   B(0,-l/2-.06,0,3.2,.12,4.4,door)
-  for(let q=0;q<5;q++)B(0,-l/2-.14,.4+q*.85,3.3,.06,.1,metal)
+  for(let q=0;q<5;q++)B(0,-l/2-.14,1.55+q*.62,3.3,.06,.1,metal)  // above the plinth, or inside it
   for(let q=0;q<4;q++)B(-1.2+q*.8,-l/2-.14,.4,.1,.06,4.0,metal)
   B(0,-l/2-.1,4.4,3.8,.14,.5,lt)
   for(const d of [-1,1]){
@@ -551,7 +564,7 @@ export function towersModel(m,o){
   B(0,0,h-.86,w*.9,l*.9,.16,band)                            // the necking
   B(0,0,h-.7,w*1.18,l*1.18,.3,cap)                           // the echinus
   B(0,0,h-.4,w*1.4,l*1.4,.4,ab)                              // the abacus
-  for(let q=0;q<3;q++)B((q-1)*w*.5,(q%2?1:-1)*l*.5,0,.34,.34,.22+q*.08,moss)
+  for(let q=0;q<3;q++)B((q-1)*w*.85,(q%2?1:-1)*l*.85,0,.34,.34,.22+q*.08,moss)  // AT the foot, not in it
   return true
  }
 
@@ -573,9 +586,13 @@ export function towersModel(m,o){
     if(q%3===0)m.poly(bolt,x-.34,y0,curve(y0)-.7,x+.34,y0,curve(y0)-.7,x+.34,y0+.3,curve(y0+.3)-.7,x-.34,y0+.3,curve(y0+.3)-.7)
    }
    for(let q=1;q<6;q++){
-    const y=-hl+q*l/6,z=curve(y)
-    B(x,y,z,.3,.3,top-1-z,post)
-    B(x,y,z+(top-1-z)*.5,.46,.46,.26,plate)                  // the splice plate halfway up each post
+    const y=-hl+q*l/6,z=curve(y),len=top-1-z
+    // at mid-span the rib comes so close to the deck that the post is 0.2 m long - shorter than its
+    // own shoe, and sealed inside it. There the shoe is the whole of the bearing.
+    if(len>.36){
+     B(x,y,z,.3,.3,len,post)
+     B(x,y,z+len*.5,.46,.46,.26,plate)                       // the splice plate halfway up each post
+    }
     B(x,y,z,.54,.54,.3,plate)                                // and its shoe
    }
   }

@@ -110,11 +110,16 @@ const band=(m,w0,l0,z,hh,col,p=.07)=>{
 // A WINDOW: four parts you can name - the frame standing proud of the wall, the glass set back
 // inside it, a glazing bar across the glass, and a sill under it with a nose on it. Each piece sits
 // a little further out than the last, so the flat view paints them in the right order with no sort.
-const sash=(F,u,z,ww,hh,c)=>{
- F(u,z,ww,hh,.12,c.frame)                          // the frame
- F(u,z+.16,ww-.32,hh-.32,.1,c.pane,.1)             // the glass
- F(u,z+hh*.5-.05,ww-.32,.1,.1,c.frame,.2)          // the glazing bar across it
- F(u,z-.17,ww+.34,.18,.34,c.sill,-.06)             // the sill, with a nose on it
+// `out` pushes the whole window further out than the wall the placer was built from. A jettied
+// upper floor oversails its own ground floor, so a sash on it has to come out with the jetty:
+// tudor ALREADY passed `jut` here and sash took six arguments, so the seventh was dropped on the
+// floor and every tudor's first-floor windows were drawn 0.3 m inside the plaster. Three boxes a
+// window, on 225 of them, that nobody has ever seen (tools/buried.mjs found them).
+const sash=(F,u,z,ww,hh,c,out=0)=>{
+ F(u,z,ww,hh,.12,c.frame,out)                      // the frame
+ F(u,z+.16,ww-.32,hh-.32,.1,c.pane,out+.1)         // the glass
+ F(u,z+hh*.5-.05,ww-.32,.1,.1,c.frame,out+.2)      // the glazing bar across it
+ F(u,z-.17,ww+.34,.18,.34,c.sill,out-.06)          // the sill, with a nose on it
 }
 
 // A DOOR. See point 2 at the top of this file for WHERE: the middle of the -y wall, always. Six
@@ -145,12 +150,30 @@ const roof=(m,kind,w0,l0,z0,rise,n,a,b2,over=.34)=>{
  return z0+rise
 }
 
+// HOW HIGH THE ROOF IS OVER A POINT ON IT, from the same numbers roof() was drawn with. The courses
+// shrink across the slope, so anything standing part way down it - a stack, a stovepipe, a dormer -
+// breaks through part way up, and only the caller that drew the roof knows where. Getting this wrong
+// is not a small fault: measured with tools/buried.mjs, three of the cabin's four chimney courses,
+// the whole of the ski hut's stovepipe and the farmhouse's entire dormer were sealed inside the roof
+// above them, leaving a snow cap, a pipe cap and a dormer roof apparently floating on the tiles.
+// (hw, hl are the half-size of the thing standing there: the roof has to clear its far corner, not
+// just its middle.) `kind` is roof()'s: 'x', 'y' or 'hip'.
+const roofTop=(kind,w0,l0,z0,rise,n,over,x,y,hw=0,hl=0)=>{
+ const fx=kind==='x'?0:(2*(Math.abs(x)+hw)-.36-2*over)/w0
+ const fy=kind==='y'?0:(2*(Math.abs(y)+hl)-.36-2*over)/l0
+ const f=Math.max(0,Math.min(1,Math.max(fx,fy)))
+ return z0+Math.min(n,Math.floor(n*(1-f))+1)*rise/n
+}
+
 // A CHIMNEY: the stack, a dark band of flashing where it meets the roof, a corbelled course near the
 // top that steps out past the stack, and a pot on it.
-const chimney=(m,x,y,z0,ww,hh,c)=>{
+// `fz` is the height the stack leaves the roof at (roofTop above). The flashing used to go at
+// z0+.1 - the stack's own base, which is buried in the roof by construction, so all four houses in
+// this file drew a collar nobody could see.
+const chimney=(m,x,y,z0,ww,hh,c,fz=z0+.1)=>{
  const B=m.box.bind(m)
  B(x,y,z0,ww,ww,hh,c.brick)
- B(x,y,z0+.1,ww+.18,ww+.18,.22,c.flash)
+ B(x,y,Math.min(Math.max(fz,z0),z0+hh-.62),ww+.18,ww+.18,.22,c.flash)  // kept clear of the corbel
  B(x,y,z0+hh-.38,ww+.26,ww+.26,.3,c.brick)
  B(x,y,z0+hh-.08,ww*.44,ww*.44,.46,c.iron)
 }
@@ -191,7 +214,8 @@ export function homesModel(m,o){
   B(0,0,0,w+.3,l+.3,.42,stone)                                // the plinth course they stand on
   for(let j=1;j<floors;j++)band(m,w,l,j*st+.2,.24,stone)      // a string course at each floor above
   band(m,w,l,h-.52,.32,white)                                 // the eaves board, out past the wall
-  band(m,w+.16,l+.16,h-.22,.2,iron,.12)                       // the gutter sitting on it
+  // (no gutter: the roof's bottom course oversails the wall by 0.42 m and a band 0.08 m proud of
+  //  the wall sat inside it - four boxes a house, never visible. The eaves board is the fascia.)
   if(fr){
    // THE FRONT DOOR, in the middle of the -y wall - the one place city/inside.js lets you in. The
    // porch roof over it is deliberately NOT here: city/civic.js architecture() already hangs one at
@@ -208,15 +232,16 @@ export function homesModel(m,o){
   // THE ROOF, one course at a time. It was a HIP (shrinking both ways) for one build, and six fat
   // courses shrinking in two directions read as a stepped pyramid rather than as a roof - a ziggurat
   // on every house in Old town. A ridge, seven courses, is both more cubey and more like a roof.
-  const along=w>=l?'x':'y'
-  const ridge=roof(m,along,w,l,h-.28,2.3+(n%5)*.17,7,tile,dark,.24)
+  const along=w>=l?'x':'y',rise=2.3+(n%5)*.17
+  const ridge=roof(m,along,w,l,h-.28,rise,7,tile,dark,.24)
   B(0,0,ridge-.14,along==='x'?w*.5:.58,along==='x'?.58:l*.5,.22,dark)   // the ridge cap along it
   if((n>>5)%3===0){                                             // a dormer, on about a third of them
    const dz=h+.36
    B(0,-l*.2,dz,2.2,2.2,1.46,wallc);B(0,-l*.2,dz+1.46,2.5,2.5,.26,dark)
    if(fr)B(0,-l*.2-1.13,dz+.3,1.3,.12,.92,pane)
   }
-  chimney(m,(n%2?1:-1)*w*.26,((n>>2)%2?1:-1)*l*.18,h+.1,1.2,2.1+(n%3)*.34,C)
+  const hcx=(n%2?1:-1)*w*.26,hcy=((n>>2)%2?1:-1)*l*.18
+  chimney(m,hcx,hcy,h+.1,1.2,2.1+(n%3)*.34,C,roofTop(along,w,l,h-.28,rise,7,.24,hcx,hcy,.6,.6))
   return true
  }
 
@@ -272,7 +297,9 @@ export function homesModel(m,o){
   B(0,0,0,w+.32,l+.32,.36,stone)                              // the stone plinth under it
   B(0,0,mid,w+jut*2,l+jut*2,wh-mid,plaster)                   // the upper floor, oversailing it
   band(m,w+jut*2,l+jut*2,mid-.3,.36,beam,.06)                 // the bressumer the jetty rests on
-  band(m,w+jut*2,l+jut*2,wh-.26,.3,beam,.08)                  // the wall plate under the eaves
+  // (no wall plate under the eaves: the roof's bottom course oversails the jetty by 0.4 m, so a
+  //  band 0.08 m proud of the plaster sat inside it - four boxes on each of 225 tudors, invisible.
+  //  The bressumer below is the beam you read, and the eaves course itself is the plate line.)
   // the studwork: uprights on both floors, and a mid-rail across the jettied one
   for(const [ok,W,span,low] of [[fr,F,w,0],[bk,K,w,0],[lf,LW,l,1],[rt,RW,l,1]]){
    if(!ok)continue
@@ -296,7 +323,9 @@ export function homesModel(m,o){
   for(const [ok,W] of [[lf,LW],[rt,RW]])if(ok)sash(W,l*.2,1.18,1.06,1.3,C)
   roof(m,'x',w+jut*2,l+jut*2,wh-.3,h-wh+.3,8,roofc,roofb,.22) // the steep roof, course by course
   B(0,0,h-.18,w*.5,.62,.26,roofb)                             // the ridge along it
-  chimney(m,(n%2?1:-1)*w*.3,0,wh+.4,1.1,(h-wh)*.78+.7,C)      // the stack through the roof
+  const tcx=(n%2?1:-1)*w*.3
+  chimney(m,tcx,0,wh+.4,1.1,(h-wh)*.78+1.2,C,                  // the stack through the roof
+   roofTop('x',w+jut*2,l+jut*2,wh-.3,h-wh+.3,8,.22,tcx,0,.55,.55))
   return true
  }
 
@@ -345,8 +374,11 @@ export function homesModel(m,o){
   roof(m,'x',w,l,wh-.1,h-wh,7,snow,shade,.34)                 // the snowed-up roof, course by course
   B(0,0,h-.16,w*.56,.74,.26,snow)                             // the ridge of snow along the top
   const cx=(n%2?1:-1)*w*.3
-  for(let k=0;k<4;k++)B(cx,l*.16,wh-.4+k*.7,1.3-k*.06,1.3-k*.06,.72,k%2?rock:logB)  // the stone stack
-  B(cx,l*.16,wh+2.4,1.5,1.5,.28,snow)                         // and the snow sitting on top of it
+  // the stone stack, standing ON the roof rather than inside it: the lowest course straddles the
+  // tiles where the stack comes through and the other three are clear of them
+  const cz=roofTop('x',w,l,wh-.1,h-wh,7,.34,cx,l*.16,.65,.65)-.25
+  for(let k=0;k<4;k++)B(cx,l*.16,cz+k*.5,1.3-k*.06,1.3-k*.06,.52,k%2?rock:logB)  // the stone stack
+  B(cx,l*.16,cz+2,1.5,1.5,.28,snow)                           // and the snow sitting on top of it
   return true
  }
 
@@ -365,8 +397,8 @@ export function homesModel(m,o){
   B(0,0,.4,w,l,wh-.4,wallc)                                   // the walls
   B(0,0,0,w+.32,l+.32,.42,stone)                              // the plinth
   for(let j=1;j<floors;j++)band(m,w,l,j*st+.2,.22,white)      // a string course at each floor
-  band(m,w,l,wh-.5,.3,white)                                  // the eaves board
-  band(m,w+.14,l+.14,wh-.22,.18,iron,.1)                      // the gutter on it
+  band(m,w,l,wh-.5,.3,white)                                  // the eaves board, which is the fascia
+  // (no gutter: like the house's, it sat inside the roof's oversailing bottom course)
   if(fr){
    // THE VERANDA, the full width of the front: a deck, five posts, a rail between them, and a roof.
    B(0,-l/2-1.1,.18,w-.6,2.2,.22,stone)
@@ -387,10 +419,15 @@ export function homesModel(m,o){
   for(const [ok,W] of [[lf,LW],[rt,RW]])if(ok)for(let j=0;j<floors;j++)sash(W,l*.2,sz(j),1.3,swh,C)
   roof(m,'x',w,l,wh-.26,h-wh+.26,7,roofc,roofb,.3)            // the roof, course by course
   B(0,0,h-.2,w*.42,.7,.26,roofb)                              // the ridge
-  const dz=wh+.4                                              // a dormer in the front slope
-  B(0,-l*.18,dz,2.3,2.3,1.5,wallc);B(0,-l*.18,dz+1.5,2.6,2.6,.26,roofb)
-  if(fr)B(0,-l*.18-1.18,dz+.34,1.3,.12,.94,pane)
-  chimney(m,(n%2?1:-1)*w*.3,l*.1,wh+.6,1.2,(h-wh)*.78+.5,C)
+  // A DORMER IN THE FRONT SLOPE, and it has to sit LOW on it. At y=-l*.18 the roof's courses still
+  // reach out over the dormer's face four courses up, so the body and the window were sealed inside
+  // the tiles and the dormer's own roof slab was left lying on them with nothing underneath.
+  const dy=-l*.34,dz=wh+.3
+  B(0,dy,dz,2.3,2.3,1.5,wallc);B(0,dy,dz+1.5,2.6,2.6,.26,roofb)
+  if(fr)B(0,dy-1.18,dz+.34,1.3,.12,.94,pane)
+  const fcx=(n%2?1:-1)*w*.3
+  chimney(m,fcx,l*.1,wh+.6,1.2,(h-wh)*.78+.5,C,
+   roofTop('x',w,l,wh-.26,h-wh+.26,7,.3,fcx,l*.1,.6,.6))
   return true
  }
 
@@ -436,8 +473,10 @@ export function homesModel(m,o){
   B(0,0,h-.26,w+.4,.74,.2,icing)                              // the icing ridge along the top
   B(0,0,h-.18,1.5,1.5,.9,drop)                                // the gumdrop sitting on it
   // the candy chimney. It used to stop at 5.7 m on a roof that is 5.5 m up where it stands, so it
-  // was a chimney inside its own roof; four courses clear it.
-  for(let k=0;k<4;k++)B(w*.28,l*.22,wh+.2+k*.62,1.05-k*.07,1.05-k*.07,.64,k%2?icing:candy)
+  // was a chimney inside its own roof; four courses were added to clear it, and tools/buried.mjs
+  // then found that the lowest two of the four were still sealed inside the tiles. It starts where
+  // the roof lets it out, so every course you pay for is a course you can count.
+  for(let k=2;k<4;k++)B(w*.28,l*.22,wh+.2+k*.62,1.05-k*.07,1.05-k*.07,.64,k%2?icing:candy)
   B(w*.28,l*.22,wh+2.68,.82,.82,.42,lemon)                    // and a lemon drop on top of it
   return true
  }
@@ -485,11 +524,16 @@ export function homesModel(m,o){
   // THE CORNER TURRET: three stages stepping in, then a stepped spire with a weathervane on it
   const tx=w/2-1.7,ty=-l/2+1.7
   B(tx,ty,0,3.4,3.4,wh+1.1,wallc)
-  band(m,3.4,3.4,wh+.5,.26,trim)
+  // (no cornice band on the turret: at wh+.5 the main roof's courses still reach past the turret,
+  //  so the two sides facing the house were sealed inside them. The spire's five stepped courses
+  //  are what the eye counts here.)
   if(fr)sash(F,tx,wh-1.1,1.2,1.6,{...C,pane:glow})
   for(let k=0;k<5;k++)B(tx,ty,wh+1.1+k*.92,3.3-k*.58,3.3-k*.58,.94,k%2?roofb:roofc)
   B(tx,ty,wh+5.7,.22,.22,1.1,trim);B(tx+.5,ty,wh+6.3,1,.12,.44,board)   // the weathervane
-  chimney(m,-w*.3,l*.18,wh+.6,1.3,(h-wh)*.8+.6,C)
+  // (the roof here is drawn course by course above, not by roof(): same shape as a 'hip' whose
+  //  oversail is .27, which is what roofTop is told)
+  chimney(m,-w*.3,l*.18,wh+.6,1.3,(h-wh)*.8+.6,C,
+   roofTop('hip',w,l,wh-.3,h-wh,7,.27,-w*.3,l*.18,.65,.65))
   return true
  }
 
@@ -517,8 +561,9 @@ export function homesModel(m,o){
   for(const [ok,W] of [[lf,LW],[rt,RW]])if(ok)sash(W,0,1.2,.8,.9,C)
   roof(m,'x',w,l,wh-.1,h-wh,5,snow,shade,.2)                  // the snowed-up roof
   B(0,0,h-.14,w*.5,.42,.2,snow)                               // the drift along the ridge
-  B(w*.26,l*.16,wh,.28,.28,1.2,leaf)                          // the stovepipe
-  B(w*.26,l*.16,wh+1.2,.46,.46,.16,dark)                      // and its cap
+  const pz=roofTop('x',w,l,wh-.1,h-wh,5,.2,w*.26,l*.16,.14,.14)-.2
+  B(w*.26,l*.16,pz,.28,.28,1,leaf)                            // the stovepipe, out of the roof
+  B(w*.26,l*.16,pz+1,.46,.46,.16,dark)                        // and its cap
   return true
  }
 
