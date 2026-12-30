@@ -69,6 +69,14 @@ export function valleyBlock(seed,i,j){
  function add(type,u,v,h,n,extra={}){
   items.push({id:id+'/e'+items.length,owner:id,x:u,y:v,type,w:.95,l:.95,h,style:n%6,block:false,...extra})
  }
+ // WHICH WOODLAND FEATURE A CHUNK GETS CYCLES WITH THE ITEM'S INDEX, offset once per chunk - it is
+ // NOT ten independent lots. Drawn independently, each kind is about 2% of the items in a chunk, and
+ // the even-numbered chunks tools/connected.mjs and tools/modelsplit.mjs sample came up with no ford
+ // in any of them at all: both checks skip a type they cannot find a placed example of, so the model
+ // was in the game and outside every instrument, silently, with every check green. Stepping through
+ // the ten in order from a per-chunk offset gives a chunk DIFFERENT kinds rather than a random
+ // handful, and no kind can be systematically absent from a sample of chunks.
+ const turn=mix(seed,i*3+1,j*5+2)>>>0
  for(let k=0;k<42;k++){
   const n=mix(seed^k,i,j),u=x+2+n%44,v=y+2+(n>>>9)%44,dy=v-bend(seed,u)
   if(edge(u,v)<10||Math.abs(dy)<11||Math.abs(u-648)<14&&dy>0&&dy<52)continue
@@ -98,6 +106,41 @@ export function valleyBlock(seed,i,j){
    else if(which===2)add('fernClump',u,v,1.35,n,{w:1.9,l:1.8})
    else if(which===3)add('bramble',u,v,1.5,n,{w:2.4,l:2.2})
    else add('shrub',u,v,1.9,n,{w:2.6,l:2.4})
+   continue
+  }
+  // AND A WOOD HAS A FLOOR, which the branch above is still not about. Those five are understory -
+  // another short green mass under a tall green mass - and ranking these three zones by how many KINDS
+  // of thing they hold is what found the problem in the first place. What a driver passing at 40 m/s
+  // has still never seen in Redwood Hollow is the GROUND: colour on it, water across it, holes dug
+  // into it, and somebody's work left standing in it.
+  //
+  // So a second one in five becomes a woodland feature off the floor (city/models-n-woodland.js). The
+  // five understory kinds above are untouched on purpose - they are placed nowhere else in the world,
+  // so thinning them would quietly take fernClump and bramble out of every check that needs a placed
+  // example of them. These ten come out of the PINES instead, which there are three hundred of.
+  //
+  // WHY EVERY ONE OF THE TEN IS OFFERED IN EVERY VALLEY CHUNK rather than one kind per zone: a model
+  // that only occurs in Redwood Hollow occurs in one chunk column of the sampled sweep, and whether
+  // tools/connected.mjs and tools/modelsplit.mjs ever find an example of it to measure comes down to
+  // luck. Variety by zone belongs in the model, which hashes its own position; it does not belong in
+  // a placement rule that decides whether a model is under the instruments at all.
+  //
+  // THE BLOCKING ONES CLAIM UNDER 6 m2 OF FOOTPRINT. city/civic.js groundworks() lays a masonry pad
+  // under any blocking item over that standing on a slope, and a charcoal clamp or a nurse log on a
+  // concrete standing is absurd. The wide ones - the sett, the ford, the carpet, the ring - are
+  // ground features you drive over and are not blocking at all.
+  if(n%5===2){
+   const which=(k+(turn>>>5))%10,v2=(n>>>17)%4
+   if(which===0)add('coppiceStool',u,v,3.2+v2*.2,n,{block:true,mat:'wood',w:1.6,l:1.6})
+   else if(which===1)add('hollyBush',u,v,2.5+v2*.18,n,{w:2.2,l:2})
+   else if(which===2)add('nurseLog',u,v,2.2+(v2%3)*.2,n,{block:true,mat:'wood',w:4.2,l:1.3})
+   else if(which===3)add('bluebellCarpet',u,v,.5,n,{w:2.2,l:2})
+   else if(which===4)add('charcoalStack',u,v,2.5+(v2%3)*.15,n,{block:true,mat:'wood',w:2.4,l:2.4})
+   else if(which===5)add('badgerSett',u,v,1.1,n,{w:3.4,l:2.6})
+   else if(which===6)add('streamCrossing',u,v,1,n,{w:4.6,l:3})
+   else if(which===7)add('ivyTrunk',u,v,7+v2,n,{block:true,mat:'wood',w:1.2,l:1.2})
+   else if(which===8)add('mossBoulder',u,v,1.5+(v2%3)*.12,n,{block:true,mat:'stone',w:2.2,l:2})
+   else add('toadstoolRing',u,v,.45,n,{w:2.8,l:2.6})
    continue
   }
   add('pine',u,v,red?22+n%16:autumn?8+n%7:10+n%11,n,{block:true,mat:'wood',grove:red?'redwood':autumn?'amber':'fir'})

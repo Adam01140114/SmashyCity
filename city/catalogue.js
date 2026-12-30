@@ -49,7 +49,11 @@ export const CATEGORIES=[
    // canopy, and the pale limestone tower its Karst pillars are named for - added only after the zone
    // was looked at in the game, where the `crag` and `butte` it reused came out volcanic black and
    // desert red with every check still green
-   'bambooStand','karstTower']},
+   'bambooStand','karstTower',
+   // the woodland FLOOR (city/models-n-woodland.js, placed by city/earth.js in the three valley
+   // woods): colour on the ground, water across it and holes dug into it, rather than more trees
+   'coppiceStool','hollyBush','nurseLog','bluebellCarpet','charcoalStack','badgerSett',
+   'streamCrossing','ivyTrunk','mossBoulder','toadstoolRing']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
