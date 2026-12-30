@@ -1,4 +1,5 @@
 import {FX_POOL} from './dynamics.js'   // one number for the pool and the mesh that draws it
+import {BLAST_POOL,cubeK,cubeBudget,shardAt,TRAIL_N,TRAIL_GAP} from './blast.js'
 import {masonry} from './hills.js'
 import {groundCover} from './groundcover.js'
 import {ridgeI} from './outdoors.js'
@@ -132,6 +133,40 @@ function glowOf(key){
  const el=document.createElement('canvas');el.width=el.height=96;const c=el.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48),k=GLOWS[key]
  r.addColorStop(0,k+'ee');r.addColorStop(.28,k+'8a');r.addColorStop(1,k+'00');c.fillStyle=r;c.fillRect(0,0,96,96)
  const t=new T.CanvasTexture(el);t.encoding=T.sRGBEncoding;return glowTex[key]=t
+}
+// A UNIT CUBE THAT LOOKS LIKE EVERY OTHER CUBE IN THIS WORLD, for the explosion mesh.
+//
+// This is the whole of what was missing from our fireball. The generic particle mesh is a
+// MeshBasicMaterial with ONE flat colour per instance, so a box drawn in it has no corners: all six
+// faces come out the same value and what you see is a silhouette. Photograph one and it reads as a
+// paper shard, which is exactly what ours read as beside the Smashy Road screenshots.
+//
+// Mesher.drawBox shades a box's faces by baking the factor into the VERTEX COLOURS - top full, the
+// x faces .66, the y faces .84 - and that is why every building, car and tree in the game reads as
+// blocks. The same factors are baked in here, once, into a geometry that is then instanced: r128
+// multiplies the vertex colour by the instance colour (measured, not assumed), so one geometry and
+// one material give every cube its own flat colour AND the world's face shading, in one draw call
+// for every explosion on screen at once.
+//
+// The bottom face is .42: Mesher never draws one, because its boxes stand on the ground. These fly.
+const CUBE_SHADE={px:.66,nx:.66,py:1,ny:.42,pz:.84,nz:.84}
+function shadedCubeGeo(T){
+ const h=.5, F=[
+  ['px',[h,-h,h],[h,-h,-h],[h,h,-h],[h,h,h]],
+  ['nx',[-h,-h,-h],[-h,-h,h],[-h,h,h],[-h,h,-h]],
+  ['py',[-h,h,h],[h,h,h],[h,h,-h],[-h,h,-h]],
+  ['ny',[-h,-h,-h],[h,-h,-h],[h,-h,h],[-h,-h,h]],
+  ['pz',[-h,-h,h],[h,-h,h],[h,h,h],[-h,h,h]],
+  ['nz',[h,-h,-h],[-h,-h,-h],[-h,h,-h],[h,h,-h]]]
+ const P=[],C=[]
+ for(const [face,a,b,c,d] of F){
+  const k=CUBE_SHADE[face]
+  for(const v of [a,b,c,a,c,d]){P.push(v[0],v[1],v[2]);C.push(k,k,k)}
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(P,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(C,3))
+ return g
 }
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
 const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
@@ -1801,9 +1836,10 @@ void main(){
    for(let i=0;i<FX_POOL;i++)this.parts.setColorAt(i,new T.Color(1,1,1));this.scene.add(this.parts)
    this.pm=new T.Matrix4();this.pq=new T.Quaternion();this.ps=new T.Vector3();this.pp=new T.Vector3();this.pc=new T.Color();this.pe=new T.Euler()
   }
+  this.drawBlast(g)
   let np=0
   for(const f of g.fx){
-   if(f.tracer||f.boom||np>=FX_POOL)continue
+   if(f.tracer||f.boom||f.blast||f.shard||np>=FX_POOL)continue
    const k=Math.max(0,1-f.age/f.dur);if(k<=0)continue
    const sz=f.smoke?f.size*(1+f.age*2.25):f.size,fade=f.smoke?k*.9+.1:k*.6+.4
    this.pp.set(f.x,this.gnd(f.x,f.y)+(f.z||0),-f.y);this.pe.set(f.panel?f.age*10:0,f.age*7,0);this.pq.setFromEuler(this.pe);this.ps.set(f.smoke?sz:sz*1.68,f.smoke?sz:sz*.4,sz).multiplyScalar(fade)
@@ -1869,8 +1905,11 @@ void main(){
    }else{
     b.core.scale.setScalar(r*.62);b.glow.scale.setScalar(r)
    }
-   b.core.material.opacity=Math.max(0,1-k*1.25)
-   b.glow.position.copy(b.core.position);b.glow.material.opacity=Math.max(0,.75-k*.8)
+   // `fade` lets a layer say how much of it there is at all. The ground ring asks for .45: a flat
+   // gold disc at full strength is the thing that read as a drawn circle over the street.
+   const dim=f.fade??1
+   b.core.material.opacity=Math.max(0,1-k*1.25)*dim
+   b.glow.position.copy(b.core.position);b.glow.material.opacity=Math.max(0,.75-k*.8)*dim
    b.core.visible=b.glow.visible=true;nb++
   }
   for(let i=nb;i<this.booms.length;i++)this.booms[i].core.visible=this.booms[i].glow.visible=false
@@ -1880,6 +1919,67 @@ void main(){
    if(!this.heli){const m=this.m;m.ox=m.oy=m.oz=0;m.heli({a:0,pitch:0,lean:0,hp:100,who:'police',paint:'#26354d',p:{},rotor:0,z:1,v:0,bare:true},0);this.heli=new T.Mesh(m.geometry(),this.litFlat);this.heli.add(this.heli.userData.rotor=this.rotor());this.scene.add(this.heli)}
    this.spinRotor(this.heli.userData.rotor,t*32);this.heli.visible=true;this.heli.position.set(g.chopper.x,this.gnd(g.chopper.x,g.chopper.y)+7+.3*Math.sin(t*3),-g.chopper.y);this.heli.rotation.y=-Math.atan2(g.p.x-g.chopper.x,g.p.y-g.chopper.y)
   }else if(this.heli)this.heli.visible=false
+ }
+ // AN EXPLOSION, IN CUBES - and all of them, in every blast on screen, in ONE draw call.
+ //
+ // Robert, with four Smashy Road screenshots: "i want our explosions to look cubey and vibrant and
+ // charmingly detailed like the ones in my smashy road screenshots." city/blast.js writes down what
+ // those pictures actually are. Three of the seven things on that list are decided here:
+ //
+ //  - OPAQUE CUBES WITH SHADED FACES. shadedCubeGeo() above; the generic particle mesh cannot do it.
+ //  - LINED UP WITH THE WORLD. The particle mesh spins every box on three axes (`f.age*5, f.age*4,
+ //    f.age*7`), which turns a wall of blocks into confetti. A blast cube keeps the single yaw it
+ //    was born with, and most of them were born with none.
+ //  - DOTTED TRAILS. A shard draws itself and the five places it has just been, each smaller than
+ //    the last. It carries no velocity for exactly this reason: a particle game.js has already moved
+ //    has no history left to draw, so blast.js works the arc out from the age instead.
+ //
+ // ONE MESH FOR EVERY BLAST, not one per blast. The brief asked for one mesh per explosion; a single
+ // shared InstancedMesh is the same idea taken one step further and is strictly cheaper - a chain of
+ // five cars going off down a street is still one draw call, not five.
+ drawBlast(g){
+  if(!this.bl){
+   this.bl=new T.InstancedMesh(shadedCubeGeo(T),new T.MeshBasicMaterial({vertexColors:true}),BLAST_POOL)
+   this.bl.frustumCulled=false
+   for(let i=0;i<BLAST_POOL;i++)this.bl.setColorAt(i,new T.Color(1,1,1))
+   this.scene.add(this.bl)
+   this.bm=new T.Matrix4();this.bq=new T.Quaternion();this.bs=new T.Vector3()
+   this.bp=new T.Vector3();this.bc=new T.Color();this.be=new T.Euler()
+  }
+  // TUNE.blastCubes, the developer's knob: it scales how many cubes air.js throws AND the ceiling
+  // here, so turning it to 0 leaves an explosion with no cubes at all and turning it up cannot
+  // overrun the mesh. cubeBudget() gives 1 while the entry is absent from TUNE.
+  const cap=Math.max(0,Math.min(BLAST_POOL,Math.round(BLAST_POOL*cubeBudget(TUNE.blastCubes))))
+  let n=0
+  const put=(x,y,z,sx,sy,sz,yaw,hex)=>{
+   if(n>=cap)return
+   this.bp.set(x,this.gnd(x,y)+z,-y)
+   this.be.set(0,yaw,0);this.bq.setFromEuler(this.be)
+   this.bs.set(sx,sy,sz)
+   this.bm.compose(this.bp,this.bq,this.bs);this.bl.setMatrixAt(n,this.bm)
+   this.bc.setStyle(hex.slice(0,7)).convertSRGBToLinear();this.bl.setColorAt(n,this.bc);n++
+  }
+  for(const f of g.fx){
+   if(n>=cap)break
+   if(f.blast&&f.shape){
+    // grows a little and then POPS OUT rather than fading: a cube that fades is a transparent cube,
+    // and there is no transparency anywhere in the reference.
+    const s=cubeK(f.age,f.dur);if(s<=0)continue
+    const w=f.smoke?1+f.age*.3:1     // the soot swells a little; the fire does not
+    put(f.x,f.y,f.z||0,f.shape[0]*s*w,f.shape[1]*s*w,f.shape[2]*s*w,f.yaw||0,f.col)
+   }else if(f.shard){
+    const k=1-f.age/f.dur;if(k<=0)continue
+    const fade=Math.min(1,k*4)
+    for(let i=0;i<=TRAIL_N;i++){
+     const p=shardAt(f,f.age-i*TRAIL_GAP);if(!p)continue
+     const d=f.size*(i?Math.max(.24,1-i*.16):1)*fade
+     put(p[0],p[1],p[2],d,d,d,0,f.col)
+    }
+   }
+  }
+  this.bl.count=n;this.bl.instanceMatrix.needsUpdate=true
+  if(this.bl.instanceColor)this.bl.instanceColor.needsUpdate=true
+  this.blastDrawn=n
  }
  // one view: the camera over that player's shoulder (or swooping down to it), drawn into its part of the canvas
  // where a point of the world shows in view i (canvas pixels), or null when it's behind the camera

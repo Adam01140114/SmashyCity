@@ -8,6 +8,8 @@
 // city/walker.js) or go down with it; hit it more on the way down and it blows up in the air.
 import {car,clamp,smooth,distance} from './physics.js'
 import {ignite,FUSE,FLAMES,CATCH} from './destruction.js'
+import {CUBE_STEP,FIRE_CUBE,ALIEN_CUBE,SOOT_CUBE,SHARD_N,cubeYaw,cubeBudget} from './blast.js'
+import {TUNE} from './tune.js'
 const TAU=Math.PI*2
 export const AIR={speed:64,range:72,burst:.65,pause:1.6,rate:.13,dmg:5,gun:115,gunRate:.085,gunDmg:7,first:6}
 export const aircraft=a=>a.p.cls==='plane'||a.p.cls==='heli'
@@ -336,55 +338,100 @@ export function boom(g,x,y,z=0,big=1,hurt=60,hot='',fire=0){
  //
  // The flash stays a sphere on purpose: it lasts a sixth of a second and is pure light, and light does
  // not have corners.
- g.fx.push({boom:true,x,y,z,age:0,dur:.17,r:11*big,core:0xffffff,glow:0xffe9b0,lift:.1})
+ // SMALLER THAN IT WAS, BY A LOT. These two were r 11 and r 16 and they grow to 1.25x that: a pair of
+ // see-through spheres twenty metres across, covering a quarter of the screen in flat gold for half a
+ // second. That IS the "cheap orange circle" - the cubes behind it never had a chance, and on a phone
+ // it is a quarter of a screen of blended fragments every frame of every blast. A flash is now a
+ // punch at the heart of the thing rather than a wash over the street.
+ g.fx.push({boom:true,x,y,z,age:0,dur:.17,r:4.2*big,core:0xffffff,glow:0xffc46a,lift:.1})
  // the shockwave: a flat ring running out along the ground, which is what gives the thing a scale
- g.fx.push({boom:true,x,y,z:z+.15,age:0,dur:.55,r:16*big,core:0xffe7b8,glow:0xffd27a,flat:true})
- // THE FIREBALL, in cubes. Four cohorts: white-hot in the middle and gone first, then yellow, then
- // orange thrown furthest, then the dark smoke that outlives all of it. Cohorts rather than one
- // fading colour, because a particle keeps the colour it was born with - and the eye reads the
- // overlapping lifetimes as fire cooling.
+ g.fx.push({boom:true,x,y,z:z+.15,age:0,dur:.55,r:7*big,core:0xffe7b8,glow:0xffbe6a,flat:true,fade:.45})
+ // THE FIREBALL, IN CUBES - and `blast:true` is the whole difference. It marks a particle as part of
+ // an explosion, and the views then draw it in the cube mesh: a face-shaded box, lined up with the
+ // world, opaque, instead of a single-colour quad tumbling on three axes. city/blast.js says why.
+ //
+ // Four cohorts, hottest and nearest first, because a particle keeps the colour it was born with and
+ // the eye reads the overlapping lifetimes as fire cooling.
+ // THE DEVELOPER'S KNOB. TUNE.blastCubes scales how many cubes a blast is built of, so the look can
+ // be turned down on a slow phone or up for a screenshot without touching this file. cubeBudget()
+ // returns 1 when the entry is not in TUNE, so the explosion is exactly as shipped until it is added.
+ const BUD=cubeBudget(TUNE.blastCubes)
  const puff=(n,col,speed,size,dur,up,smoke)=>{
+  n=Math.round(n*BUD)
   for(let k=0;k<n;k++){
    const th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1)
    const sp=speed*(.35+Math.random()*.65)
-   const d=size*(.55+Math.random()*.8)
-   g.fx.push({x,y,z:z+.5,col,size:d,smoke:!!smoke,age:0,dur:dur*(.7+Math.random()*.6),
-    shape:[d,d*(.7+Math.random()*.6),d*(.7+Math.random()*.6)],
+   // SIZES IN STEPS, not a range. Continuous random sizes average into a fog; four discrete steps
+   // keep the eye finding whole blocks inside the mass, which is what the screenshots do.
+   const d=size*CUBE_STEP[k%CUBE_STEP.length]*(.88+Math.random()*.2), q=.9+Math.random()*.18
+   // the soot starts LOW and stays low: it is the base the fire stands on, not a lid over it
+   g.fx.push({x,y,z:z+(smoke?.12:.5),col,size:d,smoke:!!smoke,blast:true,age:0,dur:dur*(.7+Math.random()*.6),
+    yaw:cubeYaw(Math.random()),
+    shape:[d,d*q,d*(.92+Math.random()*.16)],
     vx:Math.sin(ph)*Math.cos(th)*sp, vy:Math.sin(ph)*Math.sin(th)*sp,
     vz:Math.abs(Math.cos(ph))*sp*.8+up})
    if(g.fx.length>260)g.fx.shift()
   }
  }
- const FIRE=hot==='alien'
-  ? ['#f0fff0','#9bff6e','#3ddc4a','#117a3a']   // an alien weapon: the same fireball, burning green
-  : ['#fffbe8','#ffd24a','#ff7a2a','#c2381a']
- puff(Math.round(10*big),FIRE[0],7*big,.9*big,.42,2.2)          // the white heart of it
- puff(Math.round(14*big),FIRE[1],11*big,1.15*big,.72,2.6)       // yellow fire
- puff(Math.round(16*big),FIRE[2],15*big,1.35*big,1.05,2.2)      // orange, thrown furthest
- puff(Math.round(10*big),FIRE[3],12*big,1.5*big,1.62,1.4)       // the dull red edge, which
- // outlives the rest: the white heart is gone in .42s and the orange in 1.05, so this is the
- // only thing still glowing a second after the bang. tools/landing.mjs holds it to 1.4s because
+ const FIRE=hot==='alien'?ALIEN_CUBE:FIRE_CUBE
+ // NOTHING WHITE AND NOTHING PALE YELLOW any more: the reference is four saturated oranges and reds,
+ // and a white-hot core inside them is what washed ours out to the colour of a streetlamp.
+ // THROWN UP, not out. In the screenshots a blast is a COLUMN - widest near the top, narrow at the
+ // base - and ours arced out and down because its cubes left with barely more lift than sideways
+ // speed and then took the full -18 of gravity. The fire is the hero of the picture, so it is what
+ // climbs; the soot below it is deliberately slower.
+ puff(Math.round(12*big),FIRE[0],6*big,1.5*big,.55,3.6)         // the bright heart of it
+ puff(Math.round(13*big),FIRE[1],9*big,1.3*big,.85,4.6)         // orange, and the column that rises
+ puff(Math.round(14*big),FIRE[2],12*big,1.15*big,1.15,3.4)      // deep orange, thrown furthest
+ puff(Math.round(11*big),FIRE[3],10*big,1.25*big,1.62,2.4)      // the red edge, which
+ // outlives the rest: the heart is gone in .55s and the deep orange in 1.15, so this is the
+ // only thing still burning a second after the bang. tools/landing.mjs holds it to 1.4s because
  // an explosion that is wholly gone in a second reads as a flicker rather than a fireball.
- // AND THE SMOKE, which outlives all of it - and which was the explosion's version of the fault
- // Robert found in the dust plume: fourteen cubes up to 3.5 m each, every one the same flat #3a3740,
- // hanging for two and a half seconds. Overlapping cubes of one value do not read as smoke, they
- // merge into a dark slab laid over the wreck with no edges anywhere inside it - the same reason a
- // one-colour dust cloud read as a lump. Smaller pieces, more of them, in four shades so the cloud
- // has an inside: the pale edge the fire is still lighting, through to the cold core.
- for(const [n,col,sz,dur,up] of [[9,'#5a5560',1.0,1.9,3.8],[9,'#46424e',1.15,2.3,3.4],
-   [7,'#36333d',1.25,2.7,3.0],[5,'#2a2831',1.1,3.1,2.6]])
-  puff(Math.round(n*big),col,5*big,sz*big,dur,up,true)
+ // AND THE SOOT, which outlives all of it, sits UNDER and BEHIND the fire, and is nearly black.
+ // Ours was four mid purple-greys, #5a5560 down to #2a2831, and nine overlapping cubes of a mid grey
+ // do not read as smoke - they merge into one slab over the wreck with no edges inside it, the same
+ // fault Robert found in the dust plume. The reference goes almost to black, which both keeps every
+ // edge and gives the blast the dark base its silhouette stands on.
+ // SMALL, AND THROWN LOW. The first build of this had them at 1.3-1.6 m before the step multiplier,
+ // lifted 2-3 m/s, twenty-five of them: they merged into one black lump that covered the fireball
+ // whole - the dust-plume fault again, in the opposite colour. Half the size and a third of the
+ // lift, and they read as the dark root the fire grows out of, which is what the pictures show.
+ for(const [n,col,sz,dur,up] of [[6,SOOT_CUBE[0],.78,1.6,1.3],[6,SOOT_CUBE[1],.9,1.9,1.0],
+   [5,SOOT_CUBE[2],.98,2.2,.8],[4,SOOT_CUBE[3],.86,2.5,.6]])
+  puff(Math.round(n*big),col,5.4*big,sz*big,dur,up,true)
+ // DEBRIS ON VISIBLE TRAILS - the charming detail in the screenshots. Each piece is a small dark cube
+ // arcing out and away, drawing the places it has just been as a dotted line of shrinking cubes. They
+ // carry no velocity: blast.js shardAt() works out where they are, and where they were, from the age,
+ // because a particle that game.js has already moved has no history left to draw.
+ const nsh=Math.max(1,Math.round(SHARD_N*big*BUD))
+ for(let k=0;k<nsh;k++){
+  const a2=(k+Math.random()*.7)/nsh*Math.PI*2, sp=(9+Math.random()*9)*big
+  g.fx.push({shard:true,smoke:true,x,y,z:z+.6,age:0,dur:1.25+Math.random()*.5,
+   // two of five are pale: in the pictures some trails are soot and some are dust
+   col:k%5===2?'#b9b2ad':k%5===4?'#8d867f':SOOT_CUBE[k%2],
+   size:.42+Math.random()*.2,
+   ux:Math.cos(a2)*sp, uy:Math.sin(a2)*sp, uz:(5.5+Math.random()*6)*big,
+   vx:0,vy:0,vz:0})
+  if(g.fx.length>260)g.fx.shift()
+ }
  // debris: panels and lumps thrown out hard and low, tumbling
  for(let k=0;k<Math.round(14*big);k++){
   const a2=Math.random()*Math.PI*2,sp=.4+Math.random()*.5
   g.spray(x+Math.cos(a2)*sp,y+Math.sin(a2)*sp,k%3?'#4a4248':'#7a6a5c',1,.3+Math.random()*.4,false,z+.4)
  }
  // fire thrown clear of the fireball, which stops the edge looking like a drawn circle
- for(const col of ['#ffd34a','#ff7a2f','#fff1a8','#ff4b2b'])g.spray(x,y,col,13,.62,false,z+.3)
- // and the smoke, still climbing when the fire has gone: the part you see from across the city
- g.spray(x,y,'#3d3a46',20,1.6,true,z+.5)
- g.spray(x,y,'#55505e',12,2.3,true,z+1.1)
- g.spray(x,y,'#6b6472',6,3.1,true,z+2.2)
+ for(const col of FIRE)g.spray(x,y,col,9,.62,false,z+.3)
+ // AND THE PLUME, still climbing when the fire has gone - the part you see from across the city.
+ //
+ // These were three g.spray() calls into the GENERIC particle pool, at 1.6, 2.3 and 3.1 m, and that
+ // pool swells a smoke particle by (1 + age*2.25): by the end they were five- and seven-metre cubes
+ // of one flat colour with no shading on them, overlapping into a single black slab hanging over the
+ // street. Darkening them to match the reference made it worse, not better, because the fault was
+ // never the colour - it was one value with no edges in it, which is the dust-plume fault exactly.
+ // Through the cube mesh instead: smaller, more of them, four values, every one a shaded box.
+ for(const [n,col,sz,dur,up] of [[5,SOOT_CUBE[1],.72,2.4,4.0],[4,SOOT_CUBE[2],.8,2.9,3.4],
+   [3,SOOT_CUBE[3],.88,3.4,2.8]])
+  puff(Math.round(n*big),col,4.6*big,sz*big,dur,up,true)
  const near=g.players.map(q=>q.car||q.walker).filter(Boolean).reduce((m,b)=>Math.min(m,Math.hypot(b.x-x,b.y-y)),1e9)
  g.shake=Math.max(g.shake,1.05*big*clamp(1-near/140,.12,1))
  g.emit('boom',{force:clamp(1-near/90,.15,1)})

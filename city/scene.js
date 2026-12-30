@@ -1,4 +1,6 @@
 import {creek} from './outdoors.js'
+import {cubeK,cubeBudget,shardAt,TRAIL_N,TRAIL_GAP,BLAST_POOL} from './blast.js'
+import {TUNE} from './tune.js'
 import {match} from './chop.js'
 import {drawSites} from './aftermath.js'
 import {openAt} from './shops.js'
@@ -233,6 +235,7 @@ export class City{
   for(const f of g.foot||[])if(!f.inside&&visible(f.x,f.y,3,4))list.push([dep(f.x,f.y)+.3,f,7])
   list.sort((a,b)=>a[0]-b[0])
   const [px,py]=this.map(p.x,p.y,p.z)
+  let blastN=0
   for(let [d,o,type] of list){
    local(o.x,o.y,o.z||0)
    if(type===5){
@@ -282,13 +285,45 @@ export class City{
     c.resetTransform();c.globalAlpha=max(0,1-o.age/o.dur);c.strokeStyle=o.col;c.lineWidth=max(1.5,s*.12);c.lineCap='round'
     c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();c.globalAlpha=1
    }else if(type===3&&o.boom){
-    // an explosion (city/air.js boom): a fireball that swells and fades, its glow, and a shock ring along the ground
-    const k=o.age/o.dur,r=o.r*(.35+k*.9),y=-r*.45
-    c.globalAlpha=max(0,1-k);glow('gold',0,y,r*3.4,r*2.6,1);glow('red',0,y,r*2.3,r*1.7,.8)
+    // THE FLASH AND THE GROUND RING, and they are a fraction of what they were. This used to be a
+    // gold radial gradient plus two soft glows out to r*3.4 - the flat view's share of the "cheap
+    // orange circle" Robert has now objected to twice. air.js cut the radii from 11 and 16 to 4.2
+    // and 7; `fade` dims the ring on top of that. The cubes are the explosion; this is a punch at
+    // the heart of it for a sixth of a second and a scuff on the road, and nothing more.
+    const k=o.age/o.dur,r=o.r*(.35+k*.9),y=-r*.45,dim=o.fade??1
+    c.globalAlpha=max(0,1-k)*dim;glow('gold',0,y,r*2.1,r*1.6,.8);glow('red',0,y,r*1.5,r*1.1,.6)
     const grd=c.createRadialGradient(0,y,0,0,y,r);grd.addColorStop(0,'#fff6c8');grd.addColorStop(.35,'#ffb23d');grd.addColorStop(.72,'#ff5a2a');grd.addColorStop(1,'#ff3a2a00')
     c.fillStyle=grd;c.beginPath();c.arc(0,y,r,0,PI*2);c.fill()
-    const ring=o.r*(.4+k*2.4);c.globalAlpha=max(0,.85-k);c.strokeStyle='#fff4d0';c.lineWidth=.4;c.beginPath();c.ellipse(0,0,ring,ring*this.k,0,0,PI*2);c.stroke()
+    const ring=o.r*(.4+k*2.4);c.globalAlpha=max(0,.85-k)*dim;c.strokeStyle='#fff4d0';c.lineWidth=.4;c.beginPath();c.ellipse(0,0,ring,ring*this.k,0,0,PI*2);c.stroke()
     c.globalAlpha=1
+   }else if(type===3&&(o.blast||o.shard)){
+    // the same developer's knob the 3D view obeys: TUNE.blastCubes is both how many cubes air.js
+    // throws and the ceiling on how many of them a view will draw, so 0 really is none.
+    if(blastN>=Math.round(BLAST_POOL*cubeBudget(TUNE.blastCubes)))continue
+    blastN++
+    // AN EXPLOSION'S CUBES, in the flat view - the same thing third.js draws, for the same reasons
+    // (city/blast.js). Model.drawBox shades a box's faces .66 and .84 exactly as Mesher does, so a
+    // blast cube here is a real cube with three brightnesses on it, where the old code drew a
+    // fireball particle as a rotated fillRect: a flat quad, one colour, no corners.
+    //
+    // NO globalAlpha ANYWHERE IN HERE. Every cube is opaque; they end by popping out, not fading,
+    // because there is no transparency anywhere in the reference pictures.
+    if(o.shard){
+     // the piece, and the five places it has just been: the dotted arc off a Smashy Road blast
+     const kk=max(0,1-o.age/o.dur);if(kk<=0)continue
+     const fade=min(1,kk*4)
+     m.pose(0)
+     for(let i=0;i<=TRAIL_N;i++){
+      const q=shardAt(o,o.age-i*TRAIL_GAP);if(!q)continue
+      const d=o.size*(i?max(.24,1-i*.16):1)*fade
+      local(q[0],q[1],q[2]);m.box(0,0,0,d,d,d,o.col)
+     }
+     continue
+    }
+    const sk=cubeK(o.age,o.dur);if(sk<=0)continue
+    const grow=o.smoke?1+o.age*.3:1
+    m.pose(o.yaw||0)
+    m.box(0,0,0,o.shape[0]*sk*grow,o.shape[2]*sk*grow,o.shape[1]*sk*grow,o.col)
    }else if(type===8){
     m.pose(0);const k=(sin(t*6+o.id)+1)/2;glow('red',0,0,3.4+k,2.8+k,.4+k*.4)
     m.box(0,0,0,1.6,1.6,.12,'#ffd23f');m.box(0,0,.12,1.3,1.3,.2,'#2f3a26');m.box(0,0,.32,.5,.5,.1,'#a8b0ba');if(sin(t*9+o.id)>-.3)m.box(0,0,.42,.36,.36,.16,'#ff1a1a')
