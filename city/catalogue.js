@@ -101,7 +101,7 @@ export const INTERIORS=['home','barn','shop','diner','saloon','office','police',
 // city/foot.js rather than placed as world items, so no sweep of the world will ever find them.
 export const CREW=['Bogo','Panda','Jojo','Soto','Bearito','Mormo','DJ Duck']
 export const FOOT=['officer','K9 dog','pedestrian','soldier']
-export const ANIMALS=['gull','owl','dolphin','duck','horse','fish']
+export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','wolves','moose']
 
 export const byRank=()=>[...CATEGORIES].sort((a,b)=>a.rank-b.rank)
 export const categoryOf=type=>CATEGORIES.find(c=>c.types.includes(type))?.id||null

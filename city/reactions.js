@@ -34,6 +34,25 @@ export const UP=2.6        // and lying there afterwards before the figure is le
 // A strike needs real speed behind it: at a crawl a car NUDGES somebody, and a figure that falls over
 // every time a taxi rolls past at walking pace makes the street look broken rather than dangerous.
 const KILL=7
+// WHICH ONE OF THEM THIS IS, AS A NUMBER.
+//
+// `n` identifies the figure, and every line below that varies the throw or the dodge between
+// individuals does it with `n % something`. For a pavement figure n is an index and that works. For
+// an ANIMAL it is a name - '3,4/deer0' - because the animals are drawn, not simulated, and a name is
+// the only stable handle they have (city/happenings.js knocked()). `'3,4/deer0' % 4` is NaN.
+//
+// So every animal in this game that was ever run over was thrown to NaN, NaN: not toppled, not even
+// left standing, but handed coordinates that are not numbers, which is a mesh that vanishes. Deer,
+// sheep, camels, reindeer and cattle all had it, and tools/knockdown.mjs could not see it because it
+// reads the source for the wiring rather than driving a car through one.
+//
+// A number passes through untouched, so nothing about any pedestrian changes by a millimetre.
+const vary=n=>{
+ if(typeof n==='number')return n
+ let h=0
+ for(let q=0;q<n.length;q++)h=(h*31+n.charCodeAt(q))>>>0
+ return h
+}
 export function struck(s,g,x,y,n){
  const was=s.struck.get(n)
  if(!was){
@@ -49,9 +68,10 @@ export function struck(s,g,x,y,n){
    // thrown the way the car was going, a little outward from where it struck, and spun by which
    // side of the bonnet caught them
    const side=Math.sign(lx||1)
-   const push=v.speed*(.09+.02*(n%4))
+   const who=vary(n)
+   const push=v.speed*(.09+.02*(who%4))
    s.struck.set(n,{at:g.t,ux:v.x,uy:v.y,sx:-si*side,sy:-c*side,push,
-    spin:side*(1.6+(n%5)*.5),hard:Math.min(1,(v.speed-KILL)/16)})
+    spin:side*(1.6+(who%5)*.5),hard:Math.min(1,(v.speed-KILL)/16)})
    break
   }
  }
@@ -87,8 +107,8 @@ function alarm(s,g,x,y,n){
   const urgency=(2-margin)/(1+Math.max(0,eta))
   if(urgency<=best)continue
   best=urgency
-  const side=Math.abs(lateral)<.22?(n%2?1:-1):Math.sign(lateral)
-  const reach=margin<.9?1.78-margin*.69+.15*(n%4):.35+.13*(n%4)
+  const side=Math.abs(lateral)<.22?(vary(n)%2?1:-1):Math.sign(lateral)
+  const reach=margin<.9?1.78-margin*.69+.15*(vary(n)%4):.35+.13*(vary(n)%4)
   escape={x:side*v.y*reach,y:-side*v.x*reach,near:margin<.9,eta,driver:v.a.who==='player'}
  }
  return escape
@@ -111,12 +131,12 @@ export function react(s,g,x,y,n){
     }
     if(dx===a.x&&dy===a.y)break
    }
-   const delay=Math.min(.025*(n%5),Math.max(0,a.eta*.25))
-   r={x,y,dx,dy,at:g.t+delay,last:g.t,near:a.near,hold:1.25+(n%7)*.095}
+   const delay=Math.min(.025*(vary(n)%5),Math.max(0,a.eta*.25))
+   r={x,y,dx,dy,at:g.t+delay,last:g.t,near:a.near,hold:1.25+(vary(n)%7)*.095}
    s.frights.set(n,r)
    const distance=Math.hypot(x-s.focus.x,y-s.focus.y)
    if(a.near&&distance<26&&g.t>=(g.life.nextCry??0)){
-    g.life.nextCry=g.t+1.35+(n%6)*.16
+    g.life.nextCry=g.t+1.35+(vary(n)%6)*.16
     g.emit('startle',{dx:x-s.focus.x,dy:y-s.focus.y,n,gain:(1-distance/34)*(a.driver?1:.58)})
    }
   }
