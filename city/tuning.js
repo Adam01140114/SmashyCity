@@ -98,3 +98,47 @@ export function setTuning(obj){
   for(const [f] of FIELDS)if(typeof row[f]==='number'&&Number.isFinite(row[f]))setStat(id,f,row[f])
  }
 }
+
+// ONE STATS PANEL, SHOWN IN TWO PLACES. Robert asked to be able to change a car's stats from the
+// CAR SHOP as well as from the garage, which is plainly right: the shop is where you are already
+// choosing the paint, the wheels and the upgrades, so being sent back to the collection to move a
+// slider is a trip for nothing.
+//
+// The garage's copy grew up inside city/collection.js, tangled with that page's `focus`, its spec
+// line and its repaint. Rather than write a second one for the shop - two panels built from one
+// table is how a stat ends up adjustable in one place and not the other, and nobody notices until
+// it is wrong - this is the panel itself, and each page hands it the car it is about and what to do
+// when a slider moves.
+//
+// Nothing here knows which page it is on. That is the point.
+export function statPanel({rows,resetBtn,carId,onInput=()=>{},onCommit=()=>{}}){
+ function render(){
+  const id=carId()
+  if(!rows||!id)return
+  rows.textContent=''
+  for(const [field,name,show] of FIELDS){
+   const [lo,hi]=rangeOf(id,field)
+   const row=document.createElement('div');row.className='statRow'
+   const lab=document.createElement('label');lab.setAttribute('for','shopstat_'+field);lab.textContent=name
+   const out=document.createElement('b');out.textContent=show(statOf(id,field))
+   const sl=document.createElement('input')
+   Object.assign(sl,{type:'range',id:'shopstat_'+field,min:lo,max:hi,step:(hi-lo)/120,value:statOf(id,field)})
+   // input while dragging, change when the thumb is let go: the first is for the numbers on screen
+   // to follow your finger, the second is for the save, so a drag is one write and not a hundred.
+   // THE RESET BUTTON'S STATE HAS TO FOLLOW THE SLIDERS, NOT THE LAST FULL REBUILD.
+   // It was set only inside render(), which runs when the page refreshes - so after dragging a
+   // slider the button kept whatever state it had before the drag. On a car that started untouched
+   // that state was DISABLED, and the button then did nothing when you pressed it: the stats were
+   // changed and there was no way to put them back, which is worse than not offering the button.
+   // Updated in place here instead of re-rendering, because rebuilding the rows mid-drag would pull
+   // the slider out from under the thumb.
+   const live=()=>{if(resetBtn)resetBtn.disabled=!carTuned(id)}
+   sl.oninput=()=>{out.textContent=show(setStat(id,field,sl.value));live();onInput()}
+   sl.onchange=()=>{live();onCommit()}
+   row.append(lab,sl,out);rows.append(row)
+  }
+  if(resetBtn)resetBtn.disabled=!carTuned(id)
+ }
+ if(resetBtn)resetBtn.onclick=()=>{const id=carId();if(!id)return;resetCar(id);render();onInput();onCommit()}
+ return render
+}

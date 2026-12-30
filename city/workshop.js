@@ -1,6 +1,7 @@
 import {roadLimit} from './physics.js'
 import {autos,garage,car,HANDLING} from './physics.js'
 import {Model} from './models.js'
+import {statPanel} from './tuning.js'
 export const finds={lynx:'Farmhouse Café',marlin:'Old Quarter market'}
 const trims={
  livery:['Factory','Clean','Twin white','Midnight','Sunset bands','Checker'],
@@ -57,6 +58,16 @@ export function workshop(prefs,g,commit){
   new Model(c,.56).auto(a,0)
   $('specs').textContent=Math.round(roadLimit(a.p)*2.237)+' mph   /   '+a.p.accel.toFixed(1)+' m/s²   /   '+a.p.grip.toFixed(1)+' grip'
  }
+ // The garage's stats panel, pointed at whatever car this page is showing. Same builder, same field
+ // table, so the two cannot drift apart. onInput redraws the preview and its spec line, because the
+ // mph figure above the sliders is the same number the slider is moving; onCommit saves, once, when
+ // the thumb is let go rather than on every pixel of the drag.
+ const shopStats=statPanel({
+  rows:$('shopStatRows'),resetBtn:$('shopStatReset'),
+  carId:()=>model,
+  onInput:()=>draw(),
+  onCommit:()=>{if(model)commit(model)}
+ })
  function refresh(k=model){
   const keys=garage.filter(x=>x!=='moto'&&prefs.owned.includes(x))
   model=keys.includes(k)?k:keys[0]
@@ -73,6 +84,7 @@ export function workshop(prefs,g,commit){
    btn.title=effect+' per level'
   }
   draw()
+  shopStats()
  }
  function change(key,value){
   const builds=prefs.stats.builds??={}

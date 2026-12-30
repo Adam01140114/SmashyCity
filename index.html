@@ -156,6 +156,16 @@
  <label>Spoiler<select id="wing"></select></label><label>Body kit<select id="kit"></select></label><label>Exhaust<select id="pipe"></select></label>
  </div>
  <div id="performance" class="buildGrid"></div>
+ <!-- THE SAME STATS AS THE GARAGE, ON THE PAGE WHERE YOU ARE ALREADY CHANGING THE CAR. Robert asked
+      to be able to change them "from here", and he is right: the shop is where you pick the paint,
+      the wheels and the upgrades, so being sent back to the collection to move a slider is a trip
+      for nothing. These rows are built by the same code and the same field table as the garage's
+      (city/tuning.js FIELDS), so the two panels cannot drift apart - they are one panel shown twice,
+      pointed at whichever car that page is about. -->
+ <details id="shopStats"><summary>Stats &middot; drag to tune</summary>
+  <div id="shopStatRows"></div>
+  <button type="button" id="shopStatReset">Put this car back to standard</button>
+ </details>
  <small id="buildHelp">Saved automatically. Select an upgrade twice to buy it. Changes apply to your matching solo car.</small>
  <button id="pinBay">Route to my garage</button>
  </section><div id="cars"></div><button id="back">All settings</button></section>
