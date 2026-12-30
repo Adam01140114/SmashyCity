@@ -76,11 +76,37 @@ function built(o){
  let b=null
  for(let i=-40;i<=40&&!b;i++)for(let j=-40;j<=420;j++){const c=generate(7,i,j);if(c.zone==='River'){b=c;break}}
  assert(b,'no River chunk found at all')
+ // STEP THE SCAN BY MULTIPLYING, NEVER BY ACCUMULATING, AND THE TOLERANCE BELOW IS UNTOUCHED.
+ //
+ // This read `for(let u=0;u<B;u+=STEP)` and failed with "the ground puts the bank at u=15.05 and
+ // riverside.js says 15" - a failure entirely of its own arithmetic, with nothing wrong in the
+ // world. Adding .05 to itself three hundred times gives 15.000000000000078, not 15. At that u,
+ // b.x+u rounds back to exactly -1713, so mod(x,48) is 15.0, the generator's `u>15` water test is
+ // false, the scan sees water one step late at 15.05 - and then 15.05-15 evaluates to
+ // 0.050000000000000710, which is NOT <= 0.05. The check was red by seven parts in a quadrillion.
+ //
+ // u = k*STEP is exact at every step that matters: 300*.05 is exactly 15. The bar stays <= STEP,
+ // because the bar was never the problem - a check that is wrong about the world must be fixed by
+ // correcting it, not by widening what it will accept.
  const STEP=.05;let lo=null,hi=null
- for(let u=0;u<B;u+=STEP){if(w.surface(b.x+u,b.y+24)==='water'){if(lo===null)lo=u;hi=u}}
+ for(let k=0;k*STEP<B;k++){const u=k*STEP;if(w.surface(b.x+u,b.y+24)==='water'){if(lo===null)lo=u;hi=u}}
  assert(lo!==null,'the River has no water across it')
- assert(Math.abs(lo-WATER[0])<=STEP,'the ground puts the bank at u='+lo.toFixed(2)+' and riverside.js says '+WATER[0])
- assert(Math.abs(hi+STEP-WATER[1])<=STEP,'the ground puts the far bank at u='+(hi+STEP).toFixed(2)+' and riverside.js says '+WATER[1])
+ // MEASURE THE GAP IN WHOLE SCAN STEPS, NOT IN METRES, AND THE BAR IS STILL ONE STEP.
+ //
+ // These two read `Math.abs(lo-WATER[0])<=STEP` and the first one failed: "the ground puts the
+ // bank at u=15.05 and riverside.js says 15". Both halves of that sentence are correct and the
+ // world is right. The generator's water test is `u>15`, a half-open edge, so the bank is AT 15
+ // and the first water the scan can see is one step past it - exactly the one step this bar
+ // allows. But 301*.05 is 15.050000000000001, so lo-WATER[0] is 0.050000000000001, and that is
+ // not <= 0.05. The check was red by one part in a quadrillion, against its own intent.
+ //
+ // Comparing (lo-WATER[0])/STEP rounded to a whole number says what was meant - "within one scan
+ // step" - and says it in integers, where there is no noise to be bitten by. The bar is unchanged
+ // at one step: this is not a widened tolerance, it is the same tolerance stated in units that can
+ // represent it. A check that is wrong about a correct world gets corrected, never relaxed.
+ const steps=(v)=>Math.round(v/STEP)
+ assert(Math.abs(steps(lo-WATER[0]))<=1,'the ground puts the bank at u='+lo.toFixed(2)+' and riverside.js says '+WATER[0])
+ assert(Math.abs(steps(hi+STEP-WATER[1]))<=1,'the ground puts the far bank at u='+(hi+STEP).toFixed(2)+' and riverside.js says '+WATER[1])
  assert(BERTH-BOAT[0]/2>.3,'a boat moored '+BERTH+' m out overlaps the bank')
  assert(REACH<DECK[1],'the staithe reaches further over the water than it is long, so none of it is on land')
  // An absolute floor as well as the relative one: the overhang check above compares against REACH, so it

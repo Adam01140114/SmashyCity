@@ -5,6 +5,21 @@
 // same problem the same day is the repository telling you the tool should have existed already.
 // This is the rock agent's version, kept because it was in main first and because its measurement
 // (15.6% of every box this world draws is never visible - see PERFORMANCE.md) is already relied on.
+// THREE AGENTS WROTE THIS FILE INDEPENDENTLY, ON THE SAME AFTERNOON, WITHOUT KNOWING.
+// The rock agent (this one), the alpine agent and the river agent each hit buried boxes in their
+// own models, each concluded no instrument existed, and each built one. That is not three agents
+// being wasteful; it is the repository saying this check should have existed already, and it is
+// the strongest argument there is for putting it in the shared suite. It is marked TOOL and so
+// the suite skips it, because it has unfixed findings it would go red on - 11+ pre-existing rock
+// models have buried boxes. Clearing those is what it would take to promote it, and until somebody
+// does, every new agent pays the cost of discovering the need again.
+//
+// NONE OF THE THREE IS VARIANT-COMPLETE, AND THAT MATTERS MORE THAN WHICH ONE WE KEPT. The river
+// agent found an eddy whose scum arc was 99% buried on ONE BANK and perfect on the other: this
+// file built the good side and reported no buried box. A model with a mirrored branch, a flow
+// direction or a style index has variants, and a detector that builds one of them proves nothing
+// about the rest. tools/rivermodels.mjs builds every variant of its ten and is the pattern to copy.
+//
 // The alpine version, on branch agent-alpine2, samples six faces at nine positions rather than five
 // faces at sixteen; if this one ever misses something, that is the first place to look.
 // TOOL - the buried-box detector. Not a check, deliberately: it currently reports hidden boxes in

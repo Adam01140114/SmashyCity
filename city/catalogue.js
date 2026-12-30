@@ -91,7 +91,15 @@ export const CATEGORIES=[
    // different silhouette from the snowpine, snowDrift, cairn, frozenPool, icerock, woodpile, hut
    // and sled the snow already had.
    'krummholz','windSlab','moraine','snowFence','rimeBoulder','marmotBurrow','iceFall','snowBridge',
-   'avalancheCone','glacierSnout']},
+   'avalancheCone','glacierSnout',
+   // the river (city/models-n-river.js), placed by city/riverside.js on the medieval river: 192 chunks
+   // whose only furniture was a landing, a boat and a weir - three man-made things and nothing the
+   // river itself does. Each of the ten is a different READING rather than a tenth pool: the one
+   // vertical water, a bowl you look down into, broken white in open channel, slack water that is not
+   // moving, a tangle of timber, architecture built by an animal, the only vertical earth, graded
+   // ground you drive over, masonry and iron, and the one thing on the river above your head.
+   'cascadeStep','plungePool','riverRapids','eddyPool','logJam','beaverDam','cutBank','gravelSpit',
+   'millRace','floodWrack']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',

@@ -156,3 +156,14 @@ Open `index.html?seed=413&dev=1` and click Play. Then `window.__dev` gives you
   not in it. That has cost this project two sessions: a correct walking fix reverted on the strength
   of a cached `city/main.js`, and an hour chasing a dead module export. `serve.mjs` sends
   `no-store`.
+- **Port 5502 is whoever started first, and it may not be your repository at all.** The trap above is
+  one step worse than it reads on a machine running a swarm. `tools/look.mjs` connected to 5502,
+  loaded the page, teleported, and handed back a green 60 fps screenshot of **another agent's
+  world** - a `python3 -m http.server` was holding the port from a different checkout, and the
+  picture contained ten models that do not exist in this worktree (`waterLilies`, `cattails`,
+  `duckweedMat`, `sluiceGate`, `willowStump`) and none of this worktree's own. Nothing said so: the
+  page loaded, the zone was right, the frame rate was right. So **serve your own worktree and name
+  its port**: `node tools/serve.mjs 5841 &` then `node tools/look.mjs --name x --port 5841 --at ...`.
+  Check the port is free first (`lsof -nP -iTCP:5841 -sTCP:LISTEN`) - serve.mjs exits on EADDRINUSE
+  and `look.mjs` will then photograph whoever does hold it. `--url` is not the answer: it
+  deliberately does not click Play, teleport, set the clock or set the camera.

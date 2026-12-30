@@ -131,6 +131,41 @@ to it - that is how a whole street ends up half scale together and looks fine un
   wrack line 6.5 m along the shore, and four of the five wrack lines on seed 413 were silently
   dropped. Count the placements per type after any size change, not just before.
 
+## On water, z = 0 IS the water, and there is nothing below it
+
+Measured on seed 413 at chunk -36,-20, across the medieval river: `surface()` says `water` and
+`ground()` returns exactly `hydrology.waterZ` **to three decimals** at every u from 16 to 32.
+`terrain.js` brings the land down to meet the water and the chunk's own ground mesh, painted
+`#3b8fb0` (`ground.js`), IS the river. So on any water tile a box at a negative z is inside an opaque
+mesh and can never be seen - **there is no "under the water" to draw in.**
+
+That turns three familiar instincts into bugs. Deep water is not a darker box sunk into the river, it
+is a darker box standing PROUD of it. A plunge pool is not a hole, it is a RIM that stands out of the
+river with the water stacking up from a gravel floor inside it. And a cascade's tailrace is not lower
+than the river - the pool ABOVE the lip is higher, by as much as the step. The bank beside it,
+measured the same way, rises 0.30 m at u=15, 0.57 at 14 and 1.09 at 12, which is what a bank model's
+own earth face has to meet.
+
+## A tool that builds ONE example cannot see a fault of one side
+
+`tools/buried.mjs` (new, a TOOL so the suite does not run it) builds a model at sixteen positions and
+reports, for every box, what fraction of its volume lies inside ONE other box - 1.0 is a part you can
+never see from any angle, and anything over 0.85 is a visible sliver thinner than the edge shading.
+It found **twenty-two** of these in the first build of the ten river models, in models whose box
+counts, palettes, heights and piece counts were all green: a chute drawn inside the rock it was
+supposed to pour through, two sticks inside the white water standing in a dam's spillway, a beaver's
+entrance tunnel inside its own lodge and then inside the dam when it was moved clear, three pieces of
+shell litter inside the ridge they lay on, and a grating whose bars were 89% inside their own frame.
+Run it on anything you write: `node tools/buried.mjs <type> --dump`.
+
+**But it builds the ONE example the sweep happens to find**, and that is a hole it cannot close by
+itself. An eddy pool's line of scum added `cos(a)*r` to an x that the bank sign had already flipped,
+so on one bank the arc swung the wrong way and the first of its three boxes was 99% inside the
+shingle bar - and on the other bank it was perfect. buried.mjs said "no buried box", because the
+example it found was the good side. `tools/rivermodels.mjs` builds every variant - both banks, both
+flow directions, six styles - and that is what caught it. **If a model reads a side, a facing or a
+flow off its item, measure every value of it, not the one the world happened to hand you.**
+
 ## Two ways a model comes apart that the box count never shows
 
 Both of these were found by `tools/connected.mjs` after the renovation, in models whose counts were
