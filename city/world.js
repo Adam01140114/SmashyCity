@@ -688,7 +688,7 @@ export function ocean(seed,oi,oj){
 export const oceanIsland=(seed,i,j)=>{const ci=mod(i,OC),cj=mod(j,OC);return ci>1&&ci<OC-2&&cj>1&&cj<OC-2&&mod(hash(seed^0x15e7,i,j)>>>9,14)===0}
 export function oceanSurface(seed,x,y){
  const oi=Math.floor(x/OCEAN),oj=Math.floor(y/OCEAN),lx=x-oi*OCEAN,ly=y-oj*OCEAN,d=Math.min(lx,ly,OCEAN-lx,OCEAN-ly)
- if(d<6.6)return 'road'
+ if(d<TERRAIN.roadEdge)return 'road'
  if(d<13)return 'sand'
  const i=Math.floor(x/B),j=Math.floor(y/B)
  if(oceanIsland(seed,i,j)&&Math.hypot(x-i*B-24,y-j*B-24)<15)return 'sand'
@@ -697,7 +697,7 @@ export function oceanSurface(seed,x,y){
 // what's underfoot at (x, y) in a lake area (block-local: the road round it, the beach, the island, the water)
 export function lakeSurface(seed,x,y){
  const bi=Math.floor(x/LAKE),bj=Math.floor(y/LAKE),lx=x-bi*LAKE,ly=y-bj*LAKE,d=Math.min(lx,ly,LAKE-lx,LAKE-ly)
- if(d<6.6)return 'road'
+ if(d<TERRAIN.roadEdge)return 'road'
  if(d<13)return 'sand'
  if(island(seed,bi,bj)&&Math.hypot(lx-LAKE/2,ly-LAKE/2)<15)return 'sand'
  return 'water'
@@ -1535,24 +1535,34 @@ export class World{
   if(inPass(floor(x/B),floor(y/B)))return passSurface(this.seed,x,y)
   const chunk=this.at(x,y)
   const [sx,sy]=chunk&&!chunk.aligned?[x,y]:logical(this.seed,x,y)
-  const u=mod(sx,B),v=mod(sy,B),e=Math.min(u,v,B-u,B-v),ch=this.at(sx,sy),z=ch?.zone??zone(this.seed,floor(sx/B),floor(sy/B))
+  // WHERE THE ROAD ENDS AND THE GRASS BEGINS, read off city/terrain.js rather than written out. This
+  // is the gameplay number, not a cosmetic one: every test below decides whether a wheel at this point
+  // has road grip or grass grip, so the width the car can feel and the width the ground is painted and
+  // kerbed to have to be one width. Counted before this line was written: sixteen comparisons in this
+  // one function - fourteen spelled 6.6 and two spelled 41.4, which is the same number measured from
+  // the far side of a 48 m chunk - and two more in oceanSurface and lakeSurface, which are the ring
+  // road round the water and the same road. All eighteen read the module now, so widening the
+  // road anywhere else in the codebase would have left a strip of new asphalt that still drove like a
+  // lawn - and nothing would have looked wrong in a screenshot, because the paint would have been
+  // right and only the grip would have been stale.
+  const u=mod(sx,B),v=mod(sy,B),e=Math.min(u,v,B-u,B-v),ch=this.at(sx,sy),z=ch?.zone??zone(this.seed,floor(sx/B),floor(sy/B)),E=TERRAIN.roadEdge,FAR=B-TERRAIN.roadEdge
   // (the coast - breakwater.js; the sound: its shore road and beach on three sides, water)
   if(z==='Breakwater')return bwSurface(this.seed,x,y,groundAt(this.seed,x,y))
-  if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<6.6?'road':d<13?'sand':'water'}
+  if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<E?'road':d<13?'sand':'water'}
   // Both parcels agree on the former cross street, even before streaming.
-  if(u>=6.6&&u<=41.4&&(v<6.6||v>41.4)){
-   const cut=ch?(ch.merge&(v<6.6?1:2)):closed(this.seed,floor(sx/B),Math.round(sy/B))
+  if(u>=E&&u<=FAR&&(v<E||v>FAR)){
+   const cut=ch?(ch.merge&(v<E?1:2)):closed(this.seed,floor(sx/B),Math.round(sy/B))
    if(cut)return 'grass'
   }
   // (a town's roundabouts, avenues, crescents - roads.js)
-  if(ch?.site&&e>=6.6)return 'stone'
+  if(ch?.site&&e>=E)return 'stone'
   if(ch?.trail||ch?.vines){const s=trailSurface(ch,u,v,this.runoff);if(s)return s}
   if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast
-  if(MILS.includes(z))return e<6.6?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'
+  if(MILS.includes(z))return e<E?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'
   // medieval: roads (the river's bridged), grass, farm fields (mud), the river
   if(MEDS.includes(z)){
-   if(e<6.6)return z==='River'&&u>15&&u<33?'bridge':'road'
+   if(e<E)return z==='River'&&u>15&&u<33?'bridge':'road'
    if(z==='River'&&u>15&&u<33)return 'water'
    return z==='Fields'?'mud':'grass'
   }
@@ -1562,27 +1572,27 @@ export class World{
   // 15-21 m and 27-33 m across the chunk, leaving dry ground down the middle and at both edges.
   // Karst pillars are stone, because what is underfoot between limestone towers is limestone.
   if(BAMBOOS.includes(z)){
-   if(e<6.6)return z==='Stone bridge river'&&u>15&&u<33?'bridge':'road'
+   if(e<E)return z==='Stone bridge river'&&u>15&&u<33?'bridge':'road'
    if(z==='Stone bridge river')return u>15&&u<33?'water':'grass'
    if(z==='Misty terraces'&&(u>15&&u<21||u>27&&u<33))return 'water'
    return z==='Karst pillars'?'stone':'grass'
   }
   // candy land: roads (the chocolate river's bridged), soft candy ground (grass), the chocolate river (water)
   if(CANDIES.includes(z)){
-   if(e<6.6)return z==='Chocolate river'&&u>15&&u<33?'bridge':'road'
+   if(e<E)return z==='Chocolate river'&&u>15&&u<33?'bridge':'road'
    if(z==='Chocolate river'&&u>15&&u<33)return 'water'
    return 'grass'
   }
   // volcano land: roads (the lava river's bridged), basalt (stone), ash (gravel), lava
   if(VOLCS.includes(z)){
-   if(e<6.6)return 'road'
+   if(e<E)return 'road'
    if(z==='Lava river'&&u>15&&u<33)return 'lava'
    if(z==='Lava fields'){const c=this.at(x,y);if((c?c.pond:generate(this.seed,floor(x/B),floor(y/B)).pond)&&Math.hypot(u-24,v-24)<9)return 'lava'}
    return z==='Ash plains'?'gravel':'stone'
   }
   // windmill country: roads, grass (the tulips grow on it), the canals' water
   if(WINDS.includes(z)){
-   if(e<6.6)return z==='Grand canal'&&u>15&&u<33?'bridge':'road'
+   if(e<E)return z==='Grand canal'&&u>15&&u<33?'bridge':'road'
    if(z==='Canal town'&&v>21&&v<27&&Math.abs(u-24)<1.5)return 'bridge'
    if(z==='Grand canal'&&u>15&&u<33)return 'water'
    if(z==='Canal town'&&v>21&&v<27)return 'water'
@@ -1592,20 +1602,20 @@ export class World{
   if(SNOWS.includes(z)){
    // (a mountain: only the streets round its foot, and the tunnel's - mountain.js)
    if(z==='Mountain'){const i=floor(x/B),j=floor(y/B),M=massif(this.seed,i,j);return M&&mtnRoad(M,i,j,u,v)?'road':'snow'}
-   if(e<6.6)return 'road'
+   if(e<E)return 'road'
    if(z==='Frozen river'&&u>12&&u<36||z==='Frozen lake'&&e>8.6)return 'ice'
    return 'snow'
   }
   // the desert: roads, sand (and the oasis pond)
   if(z!=='Dry lake'&&DESERTS.includes(z)){
-   if(e<6.6)return 'road'
+   if(e<E)return 'road'
    if(z==='Oasis'&&mod(floor(x/B),3)===1&&mod(floor(y/B),3)===1&&Math.hypot(u-24,v-24)<11)return 'water'
    return 'sand'
   }
   if(z==='Open ocean')return oceanSurface(this.seed,x,y)
   if(z==='Lake')return lakeSurface(this.seed,x,y)
   if(z==='Airport')return aptRoad(floor(x/B),floor(y/B),u,v)?'road':'grass'
-  if(e<6.6)return z==='Bluewater Bay'&&u>BAY.bridge[0]&&u<BAY.bridge[1]?'bridge':'road'
+  if(e<E)return z==='Bluewater Bay'&&u>BAY.bridge[0]&&u<BAY.bridge[1]?'bridge':'road'
   if(z==='Bluewater Bay'&&u>BAY.sand[0]&&u<BAY.sand[1])return u>BAY.water[0]&&u<BAY.water[1]?'water':'sand'
   if(ch?.secret){const n=ch.secret.n;if(n>2&&Math.abs(u-24)<5)return 'road';if(n<2)return 'gravel';if(n===2&&Math.abs(u-24)<5)return 'stone'}
   if(e<9)return 'stone'

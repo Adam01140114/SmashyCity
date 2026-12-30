@@ -8,7 +8,7 @@
 // exactly as deliberate as a car running down a lane - so nothing but a number would ever catch it.
 // Every lane position here comes back from the code, never from a literal written twice.
 import assert from 'node:assert/strict'
-import {laneMarks,laneOffsets,laneWidth,MEDIAN} from '../city/roads.js'
+import {laneMarks,laneOffsets,laneWidth,MEDIAN,MARK_WHITE} from '../city/roads.js'
 import {TERRAIN} from '../city/terrain.js'
 import {lanes} from '../city/motorists.js'
 import {median} from '../city/network.js'
@@ -22,35 +22,62 @@ const paint=(side,col,med)=>{const out=[];laneMarks((x,y,w,h,c)=>out.push({x,y,w
 // --- 1. the markings, read off the south edge of a chunk ------------------------------------------
 // (side 's': the road's centre line is y = 0 and the chunk is at y > 0, so y IS the distance out from
 //  the middle of the road and the rectangles can be read straight off)
+//
+// THIS USED TO ASSERT THE DASH COUNTS - nine down the middle, eight between the lanes - and that is
+// why it is written the way it is now. Those two numbers were the cadence of 2026-12-30: 2.08 m of
+// paint every 3.565 m, a 58% duty cycle, a dashed line that read as a solid one with nicks in it.
+// Changing the cadence to something a driver would recognise therefore turned this check red, which
+// is exactly backwards: a count is not what anybody cares about, and pinning it made the real
+// property - that a broken line LOOKS broken, and that the run still fits between the junctions -
+// something nobody had ever written down. So the shape is what is asserted here now. The next person
+// to retune the cadence should find this check green, and should find it red the moment they make
+// the dashes long enough to read as a solid line again.
 {
  const out=paint('s','#ffd35c',0)
- const yellow=out.filter(r=>r.c==='#ffd35c'), white=out.filter(r=>r.c==='#f4efdd')
- const mid=yellow.filter(r=>r.y<0), lane=yellow.filter(r=>r.y>0)
- assert.equal(mid.length,9,'the centre line should still be nine dashes, got '+mid.length)
- assert.equal(lane.length,8,'the boundary between this side\'s two lanes should be eight dashes, got '+lane.length)
- assert.equal(white.length,1,'one solid line down the outer edge, got '+white.length)
+ const mid=out.filter(r=>r.c==='#ffd35c'), lane=out.filter(r=>r.c===MARK_WHITE&&r.w<5)
+ const edge=out.filter(r=>r.c===MARK_WHITE&&r.w>5)
+ assert.equal(mid.length,1,'the centre is one solid line this side of the seam, got '+mid.length)
+ assert.equal(edge.length,1,'one solid line down the outer edge, got '+edge.length)
+ assert(lane.length>=3,'the lane line is '+lane.length+' marks: too few to read as a broken line')
+ // THE CENTRE IS HALF OF A DOUBLE YELLOW. This half paints one line a little way off the middle and
+ // the chunk across the seam paints its mirror, so the gap between them is twice this one's offset
+ // and both lines are this one's thickness. Those are the proportions of a real double yellow, and
+ // they are the thing to assert, because neither half of the pair can see the other.
+ const gap=mid[0].y*2, wide=mid[0].h
+ assert(gap>.1&&gap<.4,'the two halves of the double yellow are '+gap.toFixed(2)+' m apart')
+ assert(wide>.1&&wide<.3,'a double yellow line is '+wide.toFixed(2)+' m wide')
+ assert(Math.abs(gap-wide)<wide,'the gap between the yellows ('+gap.toFixed(2)+') is nothing like their width ('+wide.toFixed(2)+')')
  // the lane boundary sits on the middle of this side's half: two lanes out, two lanes back
  const b=lane[0].y+lane[0].h/2
  assert(Math.abs(b-H/2)<.001,'the lane boundary is '+b.toFixed(2)+' m out, not '+(H/2).toFixed(2))
  // the white line is INSIDE the carriageway, near its edge, and nothing is painted beyond it
- assert(white[0].y>H-1.2&&white[0].y+white[0].h<H,'the edge line is at '+white[0].y.toFixed(2)+'..'
-  +(white[0].y+white[0].h).toFixed(2)+', which is not just inside the kerb at '+H)
+ assert(edge[0].y>H-1.2&&edge[0].y+edge[0].h<H,'the edge line is at '+edge[0].y.toFixed(2)+'..'
+  +(edge[0].y+edge[0].h).toFixed(2)+', which is not just inside the kerb at '+H)
  assert(out.every(r=>r.y+r.h<=H),'something is painted outside the carriageway')
- // a dash is longer than the gap after it, as the reference picture has them
- const pitch=lane[1].x-lane[0].x
- assert(lane[0].w>pitch-lane[0].w,'the dashes are shorter than the gaps between them')
+ // THE SHAPE OF THE BROKEN LINE, not its count. A gap longer than the mark is what tells an eye at
+ // thirty metres that a line is broken; MUTCD 3B.04 is a 10 ft mark and a 30 ft gap, a duty cycle of
+ // 0.25, and anything up to 0.35 still reads. 0.58 does not, which is where this started.
+ const pitch=lane[1].x-lane[0].x, duty=lane[0].w/pitch
+ assert(duty<=.35,'the lane dashes are '+(duty*100).toFixed(0)+'% paint: that reads as a solid line, not a broken one')
+ assert(duty>.12,'the lane dashes are '+(duty*100).toFixed(0)+'% paint: that is a dotted line, not a lane line')
+ // ...AND THAT THE RUN STILL FITS. The solid edge line, the solid centre and the broken lane line are
+ // laid on one ruler, and 30.60 m of it: 8.70 m of bare asphalt at each corner of a 48 m chunk, which
+ // is the junction. Every one of the three has to span the same 30.60 m or the road ends raggedly.
+ const span=a=>Math.max(...a.map(r=>r.x+r.w))-Math.min(...a.map(r=>r.x))
+ for(const [what,rs] of [['centre',mid],['lane line',lane],['edge line',edge]])
+  assert(Math.abs(span(rs)-30.60)<.001,'the '+what+' runs '+span(rs).toFixed(2)+' m, not 30.60')
+ assert(Math.abs(Math.min(...out.map(r=>r.x))-8.7)<.001,'the paint no longer starts 8.70 m in from the corner')
  // every marking stops clear of the junction at each corner of the chunk
  assert(out.every(r=>r.x>=8&&r.x+r.w<=40),'a marking runs into a junction')
- // the two dashed lines are out of step, so the road does not read as a ladder
- assert(Math.abs((lane[0].x-mid[0].x)-pitch/2)<.01,'the lane dashes are not staggered against the centre')
 }
 // the same markings come out on all four sides of a chunk, each turned onto its own edge
 for(const [side,along,across] of [['s','x','y'],['n','x','y'],['w','y','x'],['e','y','x']]){
  const out=paint(side,'#ffd35c',0)
- assert.equal(out.length,18,side+': 9 + 8 dashes and one edge line, got '+out.length)
+ assert.equal(out.length,7,side+': a centre, a broken lane line and an edge line, got '+out.length+' rectangles')
  const d=r=>side==='s'||side==='w'?r[across]:48-r[across]-(across==='y'?r.h:r.w)
- const white=out.find(r=>r.c==='#f4efdd')
- assert(Math.abs(d(white)-(H-.66))<.001,side+': the edge line came out at '+d(white).toFixed(2)+' m from the middle')
+ const white=out.filter(r=>r.c===MARK_WHITE),long=(across==='y'?'w':'h')
+ const edge=white.find(r=>r[long]>5)
+ assert(Math.abs(d(edge)-(H-.66))<.001,side+': the edge line came out at '+d(edge).toFixed(2)+' m from the middle')
  assert(out.every(r=>r[along]>=8&&r[along]+(along==='x'?r.w:r.h)<=40),side+': a marking runs into a junction')
 }
 

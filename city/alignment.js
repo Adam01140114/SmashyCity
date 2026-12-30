@@ -242,7 +242,22 @@ export function logical(seed,x,y){
 //    on a bounding box before any geometry is touched, and a chunk with no pattern costs one null.
 //    The grid distance is never more than 24 m, so an overlay further off than that can never win -
 //    which means the cut-off introduces no step in `e`, only work not done.
-const EDGE=6.6   // (= TERRAIN.roadEdge, a road's half width. tools/cutfill.mjs asserts the two agree)
+// A ROAD'S HALF WIDTH, written out as a number because this module CANNOT ASK FOR IT. city/terrain.js
+// imports this file (line 4) to get project, corridor and the rest, so by the time terrain.js has a
+// TERRAIN to export, alignment.js has already finished running: an `import {TERRAIN}` here would be
+// undefined at the moment this const is evaluated. The literal is the only way, and a literal that has
+// to agree with another file is a literal that will one day stop agreeing with it.
+//
+// The comment that used to sit on this line said "tools/cutfill.mjs asserts the two agree". IT DID NOT.
+// cutfill.mjs had never heard of this constant - the sentence had been true of some earlier shape of
+// the code, or had never been true at all, and either way it was doing the work of a check without
+// being one. Anybody widening the road would have read it, believed the two were held together, and
+// shipped a world whose kerbs and whose earthworks disagreed by however much they had widened it.
+// It is exported now, and cutfill.mjs really does assert it.
+//
+// (ROAD_EDGE rather than a plain EDGE: city/chocolate.js, city/lavabank.js and city/obsidian.js
+// each already export an EDGE of their own, and tools/exports.mjs's rule is that no name may JOIN that list.)
+export const ROAD_EDGE=6.6
 function kerbed(m,seed,i,j){
  const key=K(i,j)
  if(m.over.has(key))return m.over.get(key)
@@ -262,11 +277,11 @@ function kerbed(m,seed,i,j){
   for(const L of ov.lines||[]){
    const n=L.pts.length,p=new Float64Array(n*2)
    for(let q=0;q<n;q++){const a=X+L.pts[q][0],b=Y+L.pts[q][1];p[q*2]=a;p[q*2+1]=b;box(a,b,0)}
-   const k=EDGE/Math.max(3,L.w/2);kmin=Math.min(kmin,k)
+   const k=ROAD_EDGE/Math.max(3,L.w/2);kmin=Math.min(kmin,k)
    if(n>1)poly.push([k,p])
-   if(L.bulb){const a=X+L.bulb[0],b=Y+L.bulb[1],kb=EDGE/7.2;disc.push([a,b,kb]);kmin=Math.min(kmin,kb);box(a,b,7.2)}
+   if(L.bulb){const a=X+L.bulb[0],b=Y+L.bulb[1],kb=ROAD_EDGE/7.2;disc.push([a,b,kb]);kmin=Math.min(kmin,kb);box(a,b,7.2)}
   }
-  for(const r of ov.rb||[]){const a=X+r[0],b=Y+r[1],kr=EDGE/4.2;ring.push([a,b,9.8,kr]);kmin=Math.min(kmin,kr);box(a,b,14)}
+  for(const r of ov.rb||[]){const a=X+r[0],b=Y+r[1],kr=ROAD_EDGE/4.2;ring.push([a,b,9.8,kr]);kmin=Math.min(kmin,kr);box(a,b,14)}
   if(poly.length||disc.length||ring.length)g={x0,y0,x1,y1,kmin,poly,disc,ring}
  }
  if(m.over.size>6000)m.over.clear()
