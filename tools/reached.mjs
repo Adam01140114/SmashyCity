@@ -23,6 +23,13 @@ import {World,B} from '../city/world.js'
 import {mix} from '../city/region.js'
 import {fauna} from '../city/fauna.js'
 import {knocked} from '../city/happenings.js'
+// THE REAL GROUND, NOT A FLAT PLANE. This asks whether the game ever reaches the painter for a
+// chunk an animal draws in, so which chunks it draws in has to be the real answer: a painter is free
+// to decline a chunk on what it finds under it (fauna-livestock.js declines a duck pond on sloped
+// ground, because a pond is one flat sheet of water). city/streets.js hands the painters `ground`
+// from city/terrain.js; this handed them a flat plane. See AUDIT.md, "Every fauna check has been
+// measuring a world that does not exist".
+import {ground} from '../city/terrain.js'
 
 const dir=new URL('../city/',import.meta.url)
 const src=await readFile(new URL('streets.js',dir),'utf8')
@@ -131,7 +138,7 @@ for(let j=-26;j<=26;j++)for(let i=-26;i<=26;i++){
   const boxes=[]
   const s={box:(...a)=>boxes.push(a),hitNear:false,threats:[]}
   const g={t,seed:413,night:0,cards:new Set(),players:[{}],world:w}
-  const got=fauna({s,g,b,n,G:()=>0,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
+  const got=fauna({s,g,b,n,G:ground,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
   if(!got||!boxes.length)continue
   const m=gated?blocked:reached
   m.set(got,(m.get(got)||0)+1)

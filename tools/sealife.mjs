@@ -65,8 +65,39 @@ const W_SPOUT=col('W_SPOUT'), O_BLACK=col('O_BLACK'), M_WING=col('M_WING'), G_WH
 const S_FIN=col('S_FIN'), Y_BLACK=col('Y_BLACK'), Y_BILL=col('Y_BILL')
 
 // --- the harness ------------------------------------------------------------------------------------
-// The chain is asked directly, chunk by chunk, exactly as happenings.js asks it. G returns 0 because
-// water in this world is AT zero (city/terrain.js), so every height below is metres above the surface.
+// The chain is asked directly, chunk by chunk, exactly as happenings.js asks it.
+//
+// G RETURNS 0 HERE ON PURPOSE, AND THAT IS NOW A MEASURED CLAIM RATHER THAN AN ASSERTED ONE.
+//
+// Six other tools passed `G:()=>0` because nobody had thought about it, and every one of them was
+// wrong for it - see AUDIT.md, "Every fauna check has been measuring a world that does not exist".
+// This file is the exception, and the difference is that these ten animals are on WATER and not on
+// terrain, so the only datum that makes a height mean anything is the water surface. Measured over
+// all 14,641 chunks of seed 413: at every one of the 12,000-odd boxes these animals draw on a point
+// the world calls water, hydrology.js's waterZ is 0.0000 EXACTLY. So G=0 is the sea, every height
+// below is literally metres above the sea, and a mountain's worth of z would be noise in it.
+//
+// Two things found while testing that, which belong to whoever reads this next:
+//
+//  1. IT IS NOT WHAT THE GAME HANDS THE PAINTER. city/streets.js passes `ground` from terrain.js,
+//     fauna-sea.js calls G twelve times, and at those same water points ground() is NOT zero - it
+//     comes back up to 0.33 m (whale 0.24, orca 0.31, manta 0.31, jellyfish 0.33, shark 0.24) and
+//     0.73 m under the turtle, because terrain.js eases the land onto a soft floor near a shore
+//     rather than clamping it at the waterline. So the game really does draw these animals up to a
+//     third of a metre proud of the water they are floating on. That is a terrain/hydrology question
+//     and not a fauna one, so it is written down here rather than worked around.
+//  2. NOTHING IS HIDING BEHIND THE FLAT PLANE. Run with G:ground this file is green with identical
+//     counts (whale 49, orca 33, manta 57, jellyfish 65, shark 18, cormorant 22, oystercatcher 23,
+//     turtle 35, puffin 6, gannet 10) in 22.2 s against 15.6 s. Every absolute height asserted below
+//     - the spout over 2.4 m, the fin over 1.6 m, the gannet's low white under 1.5 m - would only
+//     get EASIER with the real ground under it, so flat is the stricter of the two as well as the
+//     meaningful one.
+//
+// WHAT THAT DOES NOT COVER: the cormorant's post, the puffins' ledge and the turtle's sand are
+// LAND, and ground() under them runs to 1.17 m, 1.17 m and 1.61 m. No assertion here reads their
+// absolute z - the tests on those three are box-against-box or x/y-against-surface - so none of them
+// is distorted. A NEW assertion about how high one of those three stands would be wrong on this
+// datum, and should sample the ground under the animal rather than trust the zero.
 const w=new World(413)
 const paint=(b,n,t,player)=>{
  const boxes=[]

@@ -41,7 +41,14 @@ const TOLERANCE=.05            // how far a goat's feet may be off the stones, i
 const rig=(hitNear=false,t=7.3)=>{
  const boxes=[]
  const s={box:(x,y,z,w,l,h,c)=>boxes.push({x,y,z,w,l,h,c}),hitNear,threats:[],struck:null}
- const g={t,seed:SEED,night:0,cards:new Set(),players:[{}]}
+ // THE REAL WORLD, NOT NO WORLD AT ALL. This was `{t,seed,night,cards,players}` with no `world` on
+ // it, and the chain hands g straight to every painter: fauna-water.js's swanAt asks
+ // g.world.surface(a,v) before it draws a swan, so on main this file did not fail an assertion, it
+ // CRASHED - "Cannot read properties of undefined (reading 'surface')" - the moment the wetland and
+ // water animals landed. The same mistake as the flat ground this file was written to get away from,
+ // one level up: a check that drives the painters with a world that does not exist. city/streets.js
+ // paints with the real World, so this does too.
+ const g={t,seed:SEED,night:0,cards:new Set(),players:[{}],world:w}
  return {s,g,boxes}
 }
 const paint=(w,b,i,j,hitNear=false,t=7.3,s0=null,g0=null)=>{
@@ -164,6 +171,30 @@ for(const set of [goatChunks,gooseChunks])for(const {b,i,j} of set.slice(0,6)){
 // did, and counted boxes that had moved in z - which PASSED with knocked() taken out of both animals
 // altogether, because a goat lifts its head out of the grass on its own and that is 60 cm of box
 // moving in z with no car anywhere. A test for a reaction has to hold everything else still.
+// AND THE STRIKE HAS TO HAVE AN AGE, which is what this measurement was missing and what made it
+// report the geese as dead when they were not.
+//
+// reactions.js struck() records a knock-down at `at:g.t` and reactions.js works the whole topple out
+// of `age=g.t-k.at`: at age 0 the tilt is 0, the slide is 1-exp(0)=0 and the hop is sin(0)=0, so
+// every box of a freshly struck animal is drawn EXACTLY where it was. That is correct - an animal
+// hit this instant has not fallen over yet - and it means a check that registers the strike and
+// measures the same frame is measuring a topple that is mathematically zero.
+//
+// It passed anyway, for the one animal that moves for another reason: with the car on it the GOATS
+// step aside (reactions.js alarm), which is 0.98 m of box movement with no knock-down involved at
+// all, so the goats sailed through on their dodge - the very failure mode the note above says this
+// was rewritten to stop. The geese dodge by `alarm`, which s.hitNear already has true on both sides,
+// so their only car-dependent movement is the topple, and the topple was 0.000 m. The check then
+// said the geese "are not wired to knocked()". They are, and they always were: measured over every
+// one of the 112 car positions on Canal town -11,24, give the strike 0.2 s and a goose is thrown
+// 3.993 m against a goat's 3.991 m; give it 0.4 s and it is 5.975 m against 5.973 m. Identical.
+//
+// So the strike is registered LEAD seconds before the frame that is measured, and both frames are
+// still painted at the same clock T - which is the whole point of the note above and is kept: the
+// goat lifting its head out of the grass is at the same place in its cycle on both sides and cancels.
+// The floor is 2 m rather than 25 cm because 0.98 m of that is a goat side-stepping, and a check for
+// a knock-down that a dodge can satisfy is not a check for a knock-down.
+const LEAD=.4
 {
  const fell=(set,name)=>{
   const {b,i,j}=set[0], T=7.8
@@ -177,10 +208,20 @@ for(const set of [goatChunks,gooseChunks])for(const {b,i,j} of set.slice(0,6)){
    const cx=still[q].x, cy=still[q].y
    const boxes=[]
    const s={box:(x,y,z,W,l,h,c)=>boxes.push({x,y,z,w:W,l,h,c}),hitNear:true,threats:[],focus:{x:cx,y:cy}}
-   const g={t:T-.5,seed:SEED,night:0,cards:new Set(),players:[{}],life:{},emit(){},
-    world:{clear:()=>true},cars:[{x:cx,y:cy-11,vx:0,vy:22,a:0,p:{w:2.14,l:4.49},z:0,hp:100}]}
-   prepare(s,g,s.focus)                       // the car is still short of it
-   g.cars[0].y=cy;g.t=T;prepare(s,g,s.focus)  // and now it is on top of it
+   // `world` was `{clear:()=>true}` - a stub that answered one question and threw on every other,
+   // including the surface() the water animals ask. The real World has both clear() and surface(),
+   // and it answers them about the world the game is actually in.
+   const g={t:T-LEAD,seed:SEED,night:0,cards:new Set(),players:[{}],life:{},emit(){},
+    world:w,cars:[{x:cx,y:cy,vx:0,vy:22,a:0,p:{w:2.14,l:4.49},z:0,hp:100}]}
+   // the car arrives, and this frame is thrown away: painting it is what REGISTERS the knock-down,
+   // because struck() only records one when the painter asks knocked() about an animal under the car
+   prepare(s,g,s.focus)
+   fauna({s,g,b,n:mix(SEED,i,j),G:ground,t:g.t,x:b.x+24,y:b.y,
+    plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
+   // and now the frame that is measured, LEAD seconds later - the same clock T as `still`, with a
+   // knock-down that is LEAD seconds old and has had time to happen
+   boxes.length=0
+   g.t=T;prepare(s,g,s.focus)
    fauna({s,g,b,n:mix(SEED,i,j),G:ground,t:g.t,x:b.x+24,y:b.y,
     plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
    // BOX FOR BOX IN THE ORDER THEY WERE DRAWN, not by nearest neighbour. The painter emits the same
@@ -196,9 +237,11 @@ for(const set of [goatChunks,gooseChunks])for(const {b,i,j} of set.slice(0,6)){
     if(d>worst)worst=d
    }
   }
-  assert(worst>.25,name+' were driven through at 22 m/s and the furthest anything moved was '
-   +(worst*100).toFixed(1)+' cm. They are not wired to knocked(), so a car goes straight through them '
-   +'and nothing happens - which is the one thing this game must never do to an animal.')
+  assert(worst>2,name+' were driven through at 22 m/s and '+LEAD.toFixed(1)+' s later the furthest '
+   +'anything had moved was '+(worst*100).toFixed(1)+' cm. A knocked-over animal is thrown about six '
+   +'metres, and under two is a side-step at most: they are not wired to knocked(), so a car goes '
+   +'straight through them and nothing happens - which is the one thing this game must never do to '
+   +'an animal.')
   return worst
  }
  const a=fell(goatChunks,'the goats'), c=fell(gooseChunks,'the geese')
