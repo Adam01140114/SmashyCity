@@ -471,10 +471,11 @@ export function insectsFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   // specks nobody will notice, and the thing worth seeing happens after dark. They are drawn at every
   // hour so tools/faunasplit.mjs, which pins the clock at one in the afternoon, can see the claim at
   // all. See the note at the top of the file.
-  // MEASURED, +-26: 42 chunks - The Heights 12, Fernwood 10, Pine forest 7, Cathedral Woods 4,
+  // MEASURED, +-26: 41 chunks - The Heights 11, Fernwood 10, Pine forest 7, Cathedral Woods 4,
   // Fields 2, Orchards 2, Redwood Hollow 2, Tulip fields 2, Oak wood 1. 12 boxes by day (the six
   // resting beetles on their stems) and 22 at night. The commonest of the ten, which is right: this
-  // is the one worth driving out after dark to find.
+  // is the one worth driving out after dark to find. (42 before softAt above was added; the one
+  // chunk it lost had no soft ground anywhere in it, which is the rule working rather than failing.)
   const out=clamp(nightly(hour+(n%9)*.03))
   for(let i=0;i<6;i++){
    // the day shift: resting on a stem, in the grass, where a car can reach them
