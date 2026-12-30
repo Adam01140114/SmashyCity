@@ -48,8 +48,8 @@
 //   instead of nesting inside one.
 //
 //   n%13===0   lapwings      n%13===5   beaverDam     n%13===9   waterVole
-//   n%13===1   otter         n%13===6   grebe         n%13===10  moorhen
-//   n%13===2   free          n%13===7   coots         n%13===11  free
+//   n%13===1   mink          n%13===6   free          n%13===10  moorhen
+//   n%13===2   free          n%13===7   coots         n%13===11  grebe
 //   n%13===3   bittern       n%13===8   curlew        n%13===12  free
 //   n%13===4   marshHarrier
 //
@@ -68,10 +68,25 @@
 //   it costs least to spend. The moorhen was on residue 2 in the first draft and drew in three
 //   chunks of the whole world; it is on 10 now, which has three times the bank.
 //
-//   RESIDUE 11 IS LEFT FREE ON PURPOSE AND IT IS THE BEST ONE GOING - 7 bank, 8 open and 53 damp,
-//   the most damp ground of any of the thirteen. 2 and 12 are left free too and they are the two
-//   thinnest; that is honest rather than generous, and it is said so the next agent does not have
-//   to measure it again.
+//   THE TABLE ABOVE WAS MEASURED IN A WORLD THAT NO LONGER EXISTS, and that is the second lesson of
+//   this file after the first one. When it was written, city/streets.js skipped every b.lake chunk
+//   before eventArt, so the whole 'Lake' zone was dead ground and none of these numbers counted it.
+//   Three agents found that gate the same night and it is fixed - 617 of 3,721 chunks, 16.6% of the
+//   world, were never being painted at all - so the lakes are live, this file is back on them, and
+//   five claims that were asked before it (heron, swan, kingfisher, and fauna-small.js's otter and
+//   beaver) flooded into the same water. RE-MEASURED over +-60 with the lakes alive:
+//
+//     res  0  7/ 5/35    res  4 12/16/28    res  8  4/ 7/23    res 12  6/ 8/34
+//     res  1  8/ 9/25    res  5  4/ 5/38    res  9  5/ 7/27
+//     res  2  4/ 4/20    res  6  4/ 3/13    res 10 10/ 7/30
+//     res  3  4/ 6/28    res  7  9/ 5/26    res 11  7/12/53
+//
+//   THE GREBE MOVED FROM RESIDUE 6 TO RESIDUE 11 ON THE STRENGTH OF THAT. On 6 it had three chunks
+//   of open water in the whole sweep and drew in two; on 11 it has twelve. Residue 11 was being held
+//   free as a gift to whoever came next, and I took it, because a claim sitting at two chunks is one
+//   merge away from the panda's nought and a gift nobody has accepted yet is worth less than an
+//   animal that is actually in the world. 6, 2 and 12 are free now and their numbers are above:
+//   12 is the good one, 2 is middling, 6 is the thinnest of the thirteen.
 //
 // WHICH ZONES THIS FILE TAKES, written down because the brief asked for the zones and not only the
 // residues. MARSH (below) is the whole of it: Lake, Alder Lake, Grand canal, Canal town, Glasswater
@@ -245,7 +260,7 @@
 //                       'Juniper Point' 2, 'Pelican Bluffs' 2, 'Moss Landing' 2   SALT, every one.
 //                       630 chunks of paintable waterline that this file does not touch. The coast
 //                       has the pelican and the seal, and the open sea is another agent's.
-const FRESH=['Grand canal','Canal town','River','Chocolate river','Alder Lake','Oasis',
+const FRESH=['Lake','Grand canal','Canal town','River','Chocolate river','Alder Lake','Oasis',
  'Glasswater Falls','Amber Falls','Twin Forks','Copper Hollow','Copper Gorge','Cathedral Woods',
  'Polder farm']
 // MARSH COUNTRY for the three that want damp OPEN ground rather than water: the freshwater zones
@@ -262,10 +277,19 @@ const FRESH=['Grand canal','Canal town','River','Chocolate river','Alder Lake','
 // that there is no horizon in either. The water's edge in them is still fine, so they stay in FRESH.
 // 'Orchards' is out for the same reason with mud of its own - trees - and the bees and the storks
 // are already there.
-const CLOSED=['Cathedral Woods','Copper Gorge']
+// 'Twin Forks' and 'Copper Hollow' JOINED THIS LIST AFTER A SCREENSHOT, not after a measurement,
+// and that is the point of them being here. Both are 90% grass by surface() and both passed every
+// test this file has; driven to, Twin Forks is a 57% GRADE of rock slabs and scattered conifers at
+// 38 m with the snowline above it, and Copper Hollow is the same valley further down - they are the
+// headwaters below Snowcap Divide (city/divide.js names them in that order), not marsh. Between
+// them they were taking 15 of the 35 lapwing chunks, 10 of the 29 harriers and 5 of the 26 curlews.
+// A flock of lapwings on a mountainside is the fireflies-over-the-dual-carriageway fault again: a
+// surface test can tell you the ground is soft and cannot tell you the place is a cliff. They stay
+// in FRESH, because a headwater pool is a perfectly good place for a grebe or a water vole and the
+// gorge river is a good place for a mink - it is the three birds of the OPEN that do not belong.
+const CLOSED=['Cathedral Woods','Copper Gorge','Twin Forks','Copper Hollow']
 const WETLAND=[...FRESH.filter(z=>!CLOSED.includes(z)),'Fields','Tulip fields','Windmills']
 // The flags, once, for all ten.
-//   b.lake          the whole point of the section above: those chunks are never painted
 //   b.mil           the military ground
 //   b.hw, b.hw2     both highway corridors - and streets.js skips those for the same reason, so
 //                   this clause is belt and braces rather than news
@@ -275,30 +299,18 @@ const WETLAND=[...FRESH.filter(z=>!CLOSED.includes(z)),'Fields','Tulip fields','
 // itself, so the water and ground tests below already keep every animal off the tarmac. Both
 // fauna-water.js and fauna-coast.js reach the same conclusion and record it; this is the precedent
 // being followed, not a new argument.
-const ok=b=>!b.lake&&!b.mil&&!b.hw&&!b.hw2&&!b.trail
+const ok=b=>!b.mil&&!b.hw&&!b.hw2&&!b.trail
 const marginal=b=>FRESH.includes(b.zone)&&ok(b)
 const marshy=b=>WETLAND.includes(b.zone)&&ok(b)
 
 // The ten, one residue of 13 each. See the table at the top of the file.
-// THE OTTER IS NOT CLAIMED HERE, BECAUSE ANOTHER AGENT BUILT ONE THE SAME NIGHT.
-// city/fauna-small.js claims `otter` - three in a line going into the water with one periscoping
-// behind - and it landed first. Two otters would be exactly the "eleventh thing that reads like one
-// of those at distance" every one of these briefs warns about, and faunasplit is right to refuse a
-// name claimed twice: the chain asks the files in order, so the second one would silently never
-// draw again and nobody would know which.
-//
-// The painter below is left intact and unreachable rather than deleted. It is a DIFFERENT animal
-// from the other otter - a dark back and a tail sculling the bank with no legs drawn at all, which
-// hauls out every 22 s and grows four - and if the two are ever reconciled, the swimming form is
-// the better one for a canal. Residue n%13===1 is free in this file for whoever does that or wants
-// it for something else.
-const otterHere=(b,n)=>false&&marginal(b)&&n%13===1
+const minkHere=(b,n)=>marginal(b)&&n%13===1
 const beaverHere=(b,n)=>marginal(b)&&n%13===5
 const voleHere=(b,n)=>marginal(b)&&n%13===9
 const moorhenHere=(b,n)=>marginal(b)&&n%13===10
 const bitternHere=(b,n)=>marginal(b)&&n%13===3
 const cootsHere=(b,n)=>marginal(b)&&n%13===7
-const grebeHere=(b,n)=>marginal(b)&&n%13===6
+const grebeHere=(b,n)=>marginal(b)&&n%13===11
 const lapwingsHere=(b,n)=>marshy(b)&&n%13===0
 const curlewHere=(b,n)=>marshy(b)&&n%13===8
 const harrierHere=(b,n)=>marshy(b)&&n%13===4
@@ -428,7 +440,7 @@ const isEither=su=>su==='water'||DAMP.includes(su)
 // None of the five colours tools/ducks.mjs keys the ducks on is used (0x6b5540, 0x1f4a32, 0xf2efe6,
 // 0xdfeef2, 0xcfe4ea), none of the four tools/dolphins.mjs keys the pod on, and not the kingfisher's
 // 0x1397d4 - so every one of those checks goes on measuring what it was measuring.
-const OTTER=0x4a3626, OTTERPALE=0x9c8a74, OTTERWET=0x33251a
+const MINK=0x3d2b1e, MINKPALE=0x8f7d66, MINKWET=0x241a12
 const BEAVER=0x5a3b24, BEAVERTAIL=0x2b231d, STICK=0x7a6243, STICKPALE=0x9b8460, STILL=0xc9dde2
 const VOLE=0x57432e, VOLEPALE=0x8f7a5e, RING=0xcfe0e4
 const HEN=0x23262b, SHIELD=0xcc3822, HENPALE=0xf4f1e7, LEGGREEN=0xa5b24e
@@ -440,7 +452,7 @@ const CURLEW=0x9b835d, CURLEWBAR=0x6a563a, CURLEWPALE=0xded2b6, BILLDARK=0x2e261
 const HARRIER=0x6b5436, HARRIERPALE=0xc4ae82, HARRIERHEAD=0xe6dcc0, HARRIERTIP=0x2c241b
 const LEGDARK=0x3a332b
 
-// CLAIMS: beaverDam waterVole moorhen bittern coots grebe lapwings curlew marshHarrier
+// CLAIMS: mink beaverDam waterVole moorhen bittern coots grebe lapwings curlew marshHarrier
 //
 // A PAINTER RETURNS THE NAME OF WHAT IT DREW, not true - tools/faunasplit.mjs counts per claim, and
 // a boolean cannot tell it whether a claim ever put a box anywhere.
@@ -488,16 +500,31 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
  // the four facings, for the animals that have no bank to take one from
  const AXES=[[0,1],[1,0],[0,-1],[-1,0]]
 
- if(otterHere(b,n)){
+ if(minkHere(b,n)){
   // WHAT THE PLAYER SEES: a dark wet back, a blunt head and a thick tail sculling along the edge of
   // the water with a widening V of pale wake behind it - AND NO LEGS ANYWHERE, because you cannot see
-  // an otter's legs. Every twenty-two seconds it climbs out onto the mud, sits up on its haunches
-  // with the water running off it, and slides back in. THE LEGS ARE THE TELL: on the bank it has four
-  // of them and a belly you can see under it, in the water it has none at all, and it is the same
-  // animal. That is this whole file's idea in one claim - the waterline is doing the drawing.
+  // a swimming mustelid's legs. Every twenty-two seconds it climbs out onto the mud, sits up on its
+  // haunches with the water running off it, and slides back in. THE LEGS ARE THE TELL: on the bank it
+  // has four of them and a belly you can see under it, in the water it has none at all, and it is the
+  // same animal. That is this whole file's idea in one claim - the waterline is doing the drawing.
+  //
+  // THIS WAS AN OTTER AND IT IS A MINK NOW, and the reason belongs here rather than tidied away.
+  // city/fauna-small.js landed an otter the same night this file landed one, and tools/faunasplit.mjs
+  // refuses a name claimed twice - rightly, because the chain asks files in order and the loser
+  // silently never draws again. That file's otter is a BANK otter and says so: three humps nose to
+  // tail going down a slide with a fourth periscoping behind, 28 chunks of it, and it was there
+  // first. Mine is the animal IN the water - one body, no legs, a wake - which is a different reading
+  // of a different habit, so it did not want deleting, it wanted its own name.
+  //
+  // A mink is what that animal is. It is the mustelid you actually meet on a canal, it swims where an
+  // otter hauls out, and it is two thirds the size - which is why every dimension below was scaled by
+  // 0.68 rather than left alone. Two brown mustelids at the same size would have been the collision
+  // again with no check able to see it; at 0.68 the family of three humps on a bank and the one low
+  // back crossing a canal are told apart by size as well as by behaviour.
   // MEASURED over +-60 of seed 413 (14,641 chunks), after the rest of the chain has taken what it
-  // wants: 8 chunks - Canal town 4, River 2, Twin Forks 1, Grand canal 1 - at 7 to 9 boxes. Nine in
-  // the water and nine on the bank, and they are a different nine.
+  // wants: 7 chunks - Lake 5, Canal town 2 - at 7 boxes in the water and 9 on the bank, and they are
+  // a different seven. Residue 1 is unchanged, so these are the chunks the
+  // otter had plus the lake water that opened up when streets.js stopped skipping it.
   const m=marginAt(g,b,n)
   if(!m)return false
   // THE CYCLE, off g.t alone and nothing else - see the note at the top about why there is no flee
@@ -517,38 +544,61 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   const inland=land?Math.min(1,(cyc-16)/2)*1.5:0
   const a=m.a+px*run-m.dx*inland, v=m.v+py*run-m.dy*inland
   const h=G(g.seed,a,v)
-  const put=at('otter',a,v)
+  const put=at('mink',a,v)
   const down=put!==plain
   if(land){
    const rear=Math.max(0,Math.sin((cyc-16)*.9))        // 0 flat out, 1 sitting up on its haunches
-   const bz=h+.22+rear*.3
-   lay(put,AX,a,v,bz,.34,1,.3,OTTER)                                     // the long low body
-   lay(put,AX,a+fx*.66,v+fy*.66,bz+.1+rear*.34,.26,.3,.24,OTTER)         // the head, lifted when up
-   lay(put,AX,a+fx*.86,v+fy*.86,bz+.06+rear*.34,.2,.14,.14,OTTERPALE)    // pale muzzle, out in front
-   lay(put,AX,a-fx*.68,v-fy*.68,h+.14,.24,.66,.16,OTTERWET)              // the thick tapering tail
-   // THE FOUR LEGS, which only exist on the bank. Set wider than the body is, so they are outside it
-   // rather than buried in it - a box whose centre is inside another box is never drawn.
-   if(!down)for(const d of [-1,1])for(const f of [-.3,.3])
-    lay(put,AX,a+fx*f-fy*d*.2,v+fy*f+fx*d*.2,h+.1,.14,.16,.2,OTTER)
-   lay(put,AX,a,v,h+.02,.6,1.4,.03,RING)                                 // wet mud under it
+   const bz=h+.15+rear*.2
+   lay(put,AX,a,v,bz,.23,.68,.2,MINK)                                    // the long low body
+   lay(put,AX,a+fx*.45,v+fy*.45,bz+.07+rear*.23,.18,.2,.16,MINK)         // the head, lifted when up
+   lay(put,AX,a+fx*.58,v+fy*.58,bz+.04+rear*.23,.14,.1,.1,MINKPALE)      // pale muzzle, out in front
+   lay(put,AX,a-fx*.46,v-fy*.46,h+.1,.16,.45,.11,MINKWET)                // the thick tapering tail
+   // THE FOUR LEGS, which only exist ON THE BANK - and `land` is a function of the clock, never of
+   // whether a car has hit it, so they are drawn in both states and only their POSE changes. They
+   // used to sit inside `if(!down)`, which meant a mink run over on the mud lost four of its eight
+   // body boxes the instant it was hit: being run over SHRANK it instead of flattening it. The same
+   // fault as the swan's raised wings and that other otter's throat and forepaws, and
+   // tools/faunanan.mjs refuses it now. Knocked, they splay - wider, flatter, still there.
+   for(const d of [-1,1])for(const f of [-.2,.2])
+    lay(put,AX,a+fx*f-fy*d*(down?.19:.14),v+fy*f+fx*d*(down?.19:.14),
+     h+(down?.05:.07),.1,.11,down?.08:.14,MINK)
+   lay(put,AX,a,v,h+.02,.41,.95,.03,RING)                                // wet mud under it
   }else{
-   // IN THE WATER. The back box is 0.18 m deep where the same animal on the bank is 0.3, because
+   // IN THE WATER. The back box is 0.12 m deep where the same animal on the bank is 0.2, because
    // most of it is under a surface that does not part.
    const roll=Math.sin(t*1.6+n%5)*.03
-   lay(put,AX,a,v,h+.1+roll,.3,.9,.18,OTTERWET)                          // the back, barely proud
-   lay(put,AX,a+fx*.62,v+fy*.62,h+.16+roll,.26,.34,.2,OTTER)             // the head, held up
-   lay(put,AX,a+fx*.84,v+fy*.84,h+.13+roll,.2,.14,.12,OTTERPALE)         // the pale throat
-   lay(put,AX,a-fx*.66,v-fy*.66,h+.07,.18,.5,.1,OTTERWET)                // the tail, just under
+   lay(put,AX,a,v,h+.08+roll,.2,.61,.12,MINKWET)                         // the back, barely proud
+   lay(put,AX,a+fx*.42,v+fy*.42,h+.12+roll,.18,.23,.14,MINK)             // the head, held up
+   lay(put,AX,a+fx*.57,v+fy*.57,h+.1+roll,.14,.1,.08,MINKPALE)           // the pale throat
+   lay(put,AX,a-fx*.45,v-fy*.45,h+.05,.12,.34,.07,MINKWET)               // the tail, just under
    // THE WAKE, and on a swimming otter it is most of what you read at speed. It stops at the bank:
    // a pale flat mark lying on grass is a plank, which is the fault tools/waterbirds.mjs found
    // behind the swan and fauna-water.js records.
-   if(!down)for(let k=1;k<=3;k++){
-    const wa=a-fx*(.8+k*.9), wv=v-fy*(.8+k*.9)
+   // THE WAKE IS COLLAPSED, NOT SKIPPED, and that distinction cost two more claims before I believed
+   // it. A wake is not anatomy and it is right that it stops when the animal does - a mink that has
+   // been run over is not making one - and tools/faunanan.mjs tells the two apart by SHAPE rather
+   // than by a list of names: a sheet under 5 cm thick lying within 10 cm of the STANDING animal's
+   // floor is a surface effect and is allowed to vanish.
+   //
+   // "The floor" is the lowest box of the whole claim, and for a group spread over twenty metres of
+   // rolling ground that is one number for animals standing at different heights. Measured: the
+   // coots lost four boxes and the grebe one, because the wake of a bird on higher ground sits more
+   // than 10 cm above the raft's lowest point, so it was being read as a body part and skipping it
+   // looked like losing a limb. Nothing was wrong with the animal; the shape test simply cannot see
+   // a surface effect that is not at the surface it was measured from.
+   //
+   // So nothing here is skipped. The box is always emitted and shrunk to 4 cm when the animal is
+   // down, which is the discipline city/fauna-small.js writes up for its otter's ripple: a painter
+   // emits the same boxes in the same order every frame, and what changes is their size and place.
+   // It also keeps the emission ORDER stable, which the index pairing in every one of these checks
+   // depends on - one omitted box shifts every later one and misaligns the whole comparison.
+   for(let k=1;k<=3;k++){
+    const wa=a-fx*(.8+k*.62), wv=v-fy*(.8+k*.62)
     if(g.world?.surface&&g.world.surface(wa,wv)!=='water')break
-    lay(put,AX,wa,wv,h+.03,.26+k*.3,.6,.03,RING)
+    lay(put,AX,wa,wv,h+.03,down?.04:.18+k*.2,down?.04:.4,.03,RING)
    }
   }
-  return 'otter'
+  return 'mink'
  }
 
  if(beaverHere(b,n)){
@@ -562,8 +612,8 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // THE DAM IS THE POINT AND IT IS WHY THIS CLAIM EXISTS AT ALL. An animal you cannot see is not an
   // animal; a structure is there at every hour, from every angle, whether or not the beaver is up.
   // The bee hive and the lamp post in fauna-insects.js are the same argument and that file says so.
-  // MEASURED, +-60: 7 chunks - Grand canal 2, Chocolate river 2, Copper Gorge 1, Canal town 1,
-  // Alder Lake 1 - at 18 boxes.
+  // MEASURED, +-60: 7 chunks - Lake 2, Chocolate river 2, Grand canal 1, Copper Gorge 1, Alder
+  // Lake 1 - at 12 to 18 boxes (the beaver is out of the chunk for part of its run; the dam is not).
   const m=marginAt(g,b,n)
   if(!m)return false
   // the dam lies ALONG the bank line and across the water, with its ends in the mud, which is how a
@@ -616,14 +666,19 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    lay(bput,BX,ba+bx*.56,bv+by*.56,h+.06,.3,.42,.07,BEAVERTAIL)         // the flat paddle tail
    // THE BRANCH, held out ahead and swinging as it swims - which is the thing you actually read.
    // Set well clear of the head: a box with another box's centre inside it never draws that box.
-   const wag=Math.sin(t*1.7+n%6)*.3
-   if(!bdown)lay(bput,BX,ba-bx*1.6-by*wag,bv-by*1.6+bx*wag,h+.1,.16,1.5,.14,STICKPALE)
-   if(!bdown)for(let k=1;k<=2;k++){
+   // AND IT KEEPS HOLD OF IT WHEN IT IS HIT. The branch sat inside `if(!bdown)`, so a beaver run
+   // over dropped the one box you actually read it by - out of existence, not into the water. A
+   // 1.5 m stick 0.14 m thick is nothing like a wake, so faunanan counts it as the body part it
+   // visually is. Knocked, it swings round beside the animal instead of out in front.
+   const wag=bdown?1.5:Math.sin(t*1.7+n%6)*.3
+   lay(bput,BX,ba-bx*(bdown?.2:1.6)-by*wag,bv-by*(bdown?.2:1.6)+bx*wag,h+.1,.16,1.5,.14,STICKPALE)
+   // collapsed, not skipped - see the mink's wake above for the measurement that settled this
+   for(let k=1;k<=2;k++){
     const wa=ba+bx*(.9+k*.8), wv=bv+by*(.9+k*.8)
     if(g.world?.surface&&g.world.surface(wa,wv)!=='water')break
     // 0.06 and not 0.03: the beaver swims over its own pond film, and two 3 cm plates at the same
     // height are one plate with the smaller one lost inside it.
-    lay(bput,BX,wa,wv,h+.06,.3+k*.3,.6,.03,RING)
+    lay(bput,BX,wa,wv,h+.06,bdown?.04:.3+k*.3,bdown?.04:.6,.03,RING)
    }
   }
   return 'beaverDam'
@@ -638,8 +693,8 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   //
   // 20 cm nose to tail in life and drawn at 34, per the size note at the top. At life size it was a
   // speck; at this size it is a thing you can pick out against pale mud at thirty metres.
-  // MEASURED, +-60: 10 chunks - Grand canal 5, and one each in Twin Forks, Copper Gorge, Alder Lake,
-  // Canal town and Chocolate river. FOUR boxes while it sits, which is the fewest of any claim in the
+  // MEASURED, +-60: 8 chunks - Lake 2, Grand canal 2, and one each in Twin Forks, Copper Gorge,
+  // Alder Lake and Canal town. FOUR boxes while it sits, which is the fewest of any claim in the
   // whole fauna chain bar the dung beetle and deliberately so - one vole is one vole - then eight for
   // the rings, and then none at all.
   const m=marginAt(g,b,n)
@@ -690,11 +745,11 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // they are what says this is not a duck: ducklings are pale and travel in a raft, these are soot
   // black and travel in single file. The white flick under the tail is the other half of it - a
   // moorhen flicks it every couple of seconds, and it is the only white on a black bird on dark water.
-  // MEASURED, +-60: 9 chunks - Canal town 6, Copper Gorge 1, Grand canal 1, Chocolate river 1 - at
-  // 15 boxes. It was on residue 2 to begin with and drew in THREE chunks of the whole world; moving
-  // it to residue 10, which has three times the bank on it, trebled that without changing a line of
-  // the animal. The residue table at the top of the file is why that was a two-minute fix rather
-  // than a guess.
+  // MEASURED, +-60: 11 chunks - Canal town 5, Lake 4, Copper Gorge 1, Chocolate river 1 - at 15
+  // boxes. It was on residue 2 to begin with and drew in THREE chunks of the whole world; moving it
+  // to residue 10, which has three times the bank on it, trebled that without changing a line of the
+  // animal. The residue table at the top of the file is why that was a two-minute fix and not a
+  // guess, and it is why the grebe's move later was another one.
   const m=marginAt(g,b,n)
   if(!m)return false
   const px=-m.dy, py=m.dx                        // along the waterline
@@ -714,15 +769,24 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   lay(put,AX,ha+fx*.6,hv+fy*.6,h+.46+bob,.1,.16,.12,SHIELD)                // THE RED SHIELD AND BILL
   // the white undertail, flicked. Two thirds of the time it is tucked flat; when it goes up it is
   // twice the size, which at thirty metres is a white spark appearing on a black bird.
+  // 0.26 and 0.12, not 0.30 and 0.14, and the reason only appeared when the checks were given REAL
+  // GROUND instead of a four-metre sine hill. On a slope the chicks sit at their own terrain height
+  // rather than the hen's, and the first chick's red bill was ending up inside this white undertail
+  // - two samples in sixty-nine, and invisible on flat test ground. The undertail is shorter and the
+  // chicks trail further back; between them there is 10 cm of daylight on the worst slope measured.
   const flick=Math.max(0,Math.sin(t*1.3+n%9)-.6)*2.5
-  lay(put,AX,ha-fx*.3,hv-fy*.3,h+.28+flick*.12,.18,.14,.1+flick*.12,HENPALE)
-  if(!down)for(const d of [-1,1])                                          // the huge green legs
-   lay(put,AX,ha-fy*d*.17,hv+fx*d*.17,h+.06,.07,.26,.12,LEGGREEN)
+  lay(put,AX,ha-fx*.26,hv-fy*.26,h+.28+flick*.12,.18,.12,.1+flick*.12,HENPALE)
+  // THE HUGE GREEN LEGS, drawn whether it is up or down. They are half of why a moorhen reads as a
+  // rail rather than a duck, and they used to be inside `if(!down)`: run the bird over and two of its
+  // seven body boxes stopped existing. Knocked they fold under it, which is where a bird's legs go.
+  for(const d of [-1,1])
+   lay(put,AX,ha-fy*d*(down?.08:.17),hv+fx*d*(down?.08:.17),h+(down?.04:.06),
+    .07,down?.16:.26,down?.08:.12,LEGGREEN)
   // THE CHICKS, astern in a line, each lagging further back and weaving wider. 8 cm in life, drawn at
   // 20, per the size note - at life size there was nothing there at all.
   const chicks=thin?3:4
   for(let i=0;i<chicks;i++){
-   const lag=(i+1)*.52
+   const lag=(i+1)*.58
    const weave=Math.sin(t*1.9-lag*1.7+n%5)*.16
    const a=ha-fx*lag-fy*weave, v=hv-fy*lag+fx*weave
    if(g.world?.surface){
@@ -732,7 +796,7 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    const cput=at('chick'+i,a,v)
    const ch=G(g.seed,a,v)
    lay(cput,AX,a,v,ch+.14,.2,.22,.2,HEN)
-   lay(cput,AX,a+fx*.18,v+fy*.18,ch+.16,.1,.1,.08,SHIELD)                  // a red speck of a bill
+   lay(cput,AX,a+fx*.16,v+fy*.16,ch+.16,.1,.1,.08,SHIELD)                  // a red speck of a bill
   }
   return 'moorhen'
  }
@@ -753,10 +817,12 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // against open water is a post; against nine other verticals it is a bittern. They also give the
   // claim something a car demolishes, and when they go down the bird goes down with them - a bird
   // standing bolt upright in a flattened reed bed is worse than either half of that.
-  // MEASURED, +-60: 4 chunks - Canal town 3, Twin Forks 1 - at 22 to 24 boxes, which is eight or nine
-  // reeds and one bird, so the reeds are two thirds of the claim. They are not decoration; see above.
-  // It draws nothing at all in +-26, so tools/faunasplit.mjs finds it on its wider second sweep and
-  // says so in its output. That is the check working, not the animal failing.
+  // MEASURED, +-60: 3 chunks - Lake 2, Canal town 1 - at 22 to 24 boxes, which is eight or nine
+  // reeds and one bird, so the reeds are two thirds of the claim. The thinnest claim in the file by
+  // some way, and residue 3 is why: four chunks of bank in the whole sweep is what that residue has,
+  // and the big mammals arriving in the chain took one of them. They are not
+  // decoration; see above. This is the thinnest claim in the file and residue 3 is the reason - four
+  // chunks of bank in the whole sweep is what that residue has.
   const m=marginAt(g,b,n)
   if(!m)return false
   const px=-m.dy, py=m.dx
@@ -796,8 +862,11 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   const put=at('bittern',a,v)
   const down=put!==plain
   const lean=sway(base+2.1)
-  if(!down)for(const d of [-1,1])                                          // the legs, in the water
-   lay(put,AX,a-fy*d*.09,v+fx*d*.09,h+.17,.07,.07,.34,LEGDARK)
+  // the legs, standing in the water - and still drawn when the bird is in it sideways. Inside
+  // `if(!down)` they were two of its eight body boxes vanishing on impact.
+  for(const d of [-1,1])
+   lay(put,AX,a-fy*d*(down?.05:.09),v+fx*d*(down?.05:.09),h+(down?.06:.17),
+    .07,down?.3:.07,down?.09:.34,LEGDARK)
   lay(put,AX,a+px*lean*.5,v+py*lean*.5,h+.52,.22,.26,.42,BITTERN)          // the body, held upright
   // the dark bar, set in FRONT of the body rather than inside it, so it is actually drawn
   lay(put,AX,a+px*lean*.5+fx*.19,v+py*lean*.5+fy*.19,h+.52,.18,.1,.4,BITTERNBAR)
@@ -819,9 +888,9 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // THE WHITE FACE IS THE WHOLE IDENTIFICATION and it gets a box of its own on every bird, set in
   // FRONT of the head rather than on it so it is actually drawn. A black lump on dark water is
   // nothing; a black lump with a white spot on the nose of it is a coot.
-  // MEASURED, +-60: 5 chunks - Grand canal 2, River 1, Twin Forks 1, Copper Gorge 1 - at 30 boxes.
-  // The second most expensive claim in this file after the lapwing flock, and the one that reads from
-  // furthest away, which is the trade being made.
+  // MEASURED, +-60: 5 chunks - Lake 3, Twin Forks 1, Copper Gorge 1 - at 30 boxes. The second most
+  // expensive claim in this file after the lapwing flock, and the one that reads from furthest away,
+  // which is the trade being made.
   const o=openAt(g,b,n)
   if(!o)return false
   const many=thin?5:9
@@ -873,12 +942,18 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    // the wings go UP, not out level: at 0.35 a raised wing passing over a neighbouring bird had its
    // centre inside that bird's body on the one frame it mattered. 0.44 clears it however the two of
    // them are rolling, and a coot in a charge really does hold its wings above its back.
-   if(rush>.2&&!down)for(const d of [-1,1])
-    lay(put,AX,a-fy*d*.3,v+fx*d*.3,h+.44+roll,.32,.4,.07,COOT)
-   if(!down&&(i%3===0||rush>.2)){
+   // the half-open wings of the charge. `rush` is a function of the clock alone, so a bird that is
+   // charging goes on charging when a car catches it - and the wings have to still be drawn, out
+   // flat, or being hit takes two boxes off it.
+   if(rush>.2)for(const d of [-1,1])
+    lay(put,AX,a-fy*d*(down?.38:.3),v+fx*d*(down?.38:.3),h+(down?.06:.44)+roll,.32,.4,.07,COOT)
+   // collapsed, not skipped. A raft is spread over several metres of rolling lake bed, so the
+   // wake of a bird on the high side sits above the floor the shape test measures from and is read
+   // as anatomy; skipping it looked like the raft losing four boxes on impact. Measured.
+   if(i%3===0||rush>.2){
     const wa=a-fx*.9, wv=v-fy*.9
     if(!g.world?.surface||g.world.surface(wa,wv)==='water')
-     lay(put,AX,wa,wv,h+.03,.5+rush*.6,.7,.03,COOTWAKE)
+     lay(put,AX,wa,wv,h+.03,down?.04:.5+rush*.6,down?.04:.7,.03,COOTWAKE)
    }
   }
   return 'coots'
@@ -898,8 +973,10 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // is harmless to the chain because wetlandFauna is the LAST link in it, so there is nobody after
   // this file to starve of the chunk. If this file is ever moved up the chain that sentence stops
   // being true, and this animal is the reason to stop and think about it.
-  // MEASURED, +-60: 4 chunks - Grand canal 2, Copper Gorge 1, Chocolate river 1 - at 0 to 8 boxes,
-  // depending entirely on which second of the fourteen you catch it in.
+  // MEASURED, +-60: 13 chunks - Lake 9, Copper Hollow 2, Copper Gorge 1, Alder Lake 1 - at 0 to 8
+  // boxes, depending entirely on which second of the fourteen you catch it in. It was TWO chunks
+  // before it moved to residue 11; a diving bird needs open water and residue 11 has four times as
+  // much of it. This is the claim the residue table earned its keep on.
   const o=openAt(g,b,n)
   if(!o)return false
   // 14 s: 8 up, 1.2 s of rings closing over it, 4.8 s under. Off g.t alone - a grebe that dived
@@ -929,10 +1006,10 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    lay(put,AX,ga+fx*.46,gv+fy*.46,nz+.16,.14,.17,.15,GREBECAP)                // the dark cap
    lay(put,AX,ga+fx*.54,gv+fy*.54,nz+.02,.1,.12,.12,GREBERUST)                // the rusty throat
    lay(put,AX,ga+fx*.64,gv+fy*.64,nz+.15,.05,.18,.05,BILLDARK)                // the fine bill
-   if(!down){
+   {  // collapsed, not skipped - same reason as the coots' wake above
     const wa=ga-fx*.8, wv=gv-fy*.8
     if(!g.world?.surface||g.world.surface(wa,wv)==='water')
-     lay(put,AX,wa,wv,h+.03,.44,.6,.03,COOTWAKE)
+     lay(put,AX,wa,wv,h+.03,down?.04:.44,down?.04:.6,.03,COOTWAKE)
    }
   }else if(cyc<9.2){
    if(g.world?.surface&&g.world.surface(ga,gv)!=='water')return 'grebe'
@@ -963,9 +1040,11 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // lapwing is dark-side-up and nearly invisible on wet ground, and the moment it turns in the air
   // the white flashes. Half a flock flickering white against brown IS the read. The belly is drawn
   // BELOW the back rather than inside it, so it is a white underside and not a wasted box.
-  // MEASURED, +-60: 36 chunks - Windmills 8, Twin Forks 8, Copper Hollow 7, Oasis 4, Glasswater
-  // Falls 3, and one each in Canal town, River, Grand canal, Tulip fields, Alder Lake and Chocolate
-  // river - at 84 boxes, seven apiece for twelve birds. That makes this the most expensive claim in
+  // MEASURED, +-60: 20 chunks - Windmills 8, Oasis 4, Glasswater Falls 3, and one each in Canal
+  // town, Lake, Tulip fields, Alder Lake and Chocolate river - at 21 to 84 boxes: seven apiece for
+  // twelve birds where the field is whole, fewer where a lane crosses it and the birds standing on
+  // it are left out. It was 35 before Twin Forks and Copper Hollow were taken out of the damp list;
+  // fifteen of those chunks were a flock of lapwings on an alpine slope. See CLOSED above. That makes this the most expensive claim in
   // the file by a long way: level with the farmyard geese (84) and below the starling murmuration
   // (104), so it is not out of family, and a flock IS its number of bodies. 'Fields' is in the zone
   // list and produced none of the 36 - its damp chunks are thoroughly spoken for by the medieval
@@ -1003,13 +1082,19 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    // outline a lapwing has that no other bird in this world does.
    lay(put,AX,a+fx*.16,v+fy*.16,z+.26,.04,.16,.2,CREST)
    lay(put,AX,a-fx*.26,v-fy*.26,z-.04,.14,.2,.1,RUST)                         // rusty under the tail
-   if(flying&&!down)for(const sd of [-1,1])
+   // TWO LIMB BOXES, ALWAYS, AND THE POSE IS WHAT CHANGES. `flying` is a function of the clock and
+   // the bird's own index, never of whether it has been hit, so a bird in the air stays in the air
+   // and one on the ground stays on the ground. What used to change on impact was whether the limbs
+   // existed at all, because BOTH branches were inside `!down` - twelve birds losing two boxes each
+   // is 24 boxes off the flock the moment a car reaches it.
+   if(flying)for(const sd of [-1,1])
     // BROAD AND ROUND, not pointed: the wing is wider across the span than it is long in the chord,
     // which is the opposite of every other wing in these files and is why this flock reads as
-    // lapwings and not as gulls.
-    lay(put,AX,a-fy*sd*.4,v+fx*sd*.4,z+beat,.46,.34,.06,beat>0?LAPWINGPALE:LAPWINGGLOSS)
-   else if(!down)for(const sd of [-1,1])
-    lay(put,AX,a-fy*sd*.11,v+fx*sd*.11,h+.07,.05,.06,.14,LEGDARK)
+    // lapwings and not as gulls. Knocked, it is spread flat and still - a downed bird's wings are out.
+    lay(put,AX,a-fy*sd*(down?.34:.4),v+fx*sd*(down?.34:.4),z+(down?0:beat),.46,.34,.06,
+     !down&&beat>0?LAPWINGPALE:LAPWINGGLOSS)
+   else for(const sd of [-1,1])
+    lay(put,AX,a-fy*sd*.11,v+fx*sd*.11,h+(down?.04:.07),.05,down?.13:.06,down?.06:.14,LEGDARK)
   }
   return 'lapwings'
  }
@@ -1024,8 +1109,8 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // THE CURVE IS THREE BOXES STEPPED DOWN AND FORWARD, which is how you draw an arc in a world of
   // right angles - the same trick the heron's kinked neck uses in fauna-water.js. One long box would
   // be a straight bill, and a straight bill is a godwit.
-  // MEASURED, +-60: 24 chunks - Oasis 5, Tulip fields 5, Polder farm 3, Twin Forks 3, Amber Falls 3,
-  // Canal town 2, Copper Hollow 2, Windmills 1 - at 10 boxes. AMBER FALLS IS THE ONE WORTH WRITING
+  // MEASURED, +-60: 21 chunks - Oasis 5, Tulip fields 5, Lake 3, Polder farm 3, Canal town 2,
+  // Amber Falls 2, Windmills 1 - at 10 boxes. AMBER FALLS IS THE ONE WORTH WRITING
   // DOWN: city/fauna-water.js names that zone in its own list knowing it will never produce a bird,
   // because it has no surface()==='water' anywhere in it at all - the cascade is drawn as scenery.
   // This bird does not need water, it needs DAMP GROUND, which that zone has in quantity. The two
@@ -1046,8 +1131,12 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // THE PROBE: every 4.4 s the head goes down and the bill goes in. 0 standing, 1 buried to the hilt.
   const probe=Math.max(0,Math.sin(mod(t*.227+n%9,1)*6.2832)-.45)*1.8
   const stride=Math.sin(t*2.6+n%7)*.08
-  if(!down)for(const sd of [-1,1])                                           // the long grey legs
-   lay(put,AX,a,v+sd*.1,h+.2+(sd>0?stride:-stride)*.3,.07,.07,.4,LEGDARK)
+  // THE LONG GREY LEGS, and they are half the bird's height - which is why losing them on impact was
+  // the worst of these: a curlew run over used to be a body with no undercarriage at all. Down, they
+  // lie out behind it instead of standing under it.
+  for(const sd of [-1,1])
+   lay(put,AX,a,v+sd*(down?.13:.1),h+(down?.05:.2)+(sd>0?stride:-stride)*.3,
+    .07,down?.4:.07,down?.08:.4,LEGDARK)
   lay(put,AX,a,v,h+.52,.24,.54,.26,CURLEW)                                   // the streaky body
   lay(put,AX,a,v,h+.36,.22,.44,.1,CURLEWPALE)                                // paler underside, below
   lay(put,AX,a-fx*.34,v,h+.5,.12,.2,.14,CURLEWBAR)                           // the barred tail
@@ -1086,10 +1175,10 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // fauna-birds.js measures the same way. So the harrier is in contested air on purpose: it is the
   // one bird in this world a tanker can genuinely clip, and every box of it goes through knocked()
   // like everything else here. That is the honest answer and it is also the one faunanan.mjs wants.
-  // MEASURED, +-60: 38 chunks - Windmills 8, Twin Forks 5, Copper Hollow 5, River 4, Canal town 4,
-  // Polder farm 3, Alder Lake 3, Oasis 2, and one each in Amber Falls, Glasswater Falls, Chocolate
-  // river and Tulip fields - at 10 boxes. The commonest claim in the file, which is right for a bird
-  // that hunts over a whole marsh rather than holding one bank of it.
+  // MEASURED, +-60: 19 chunks - Lake 9, Canal town 4, Polder farm 3, and one each in River,
+  // Glasswater Falls and Chocolate river - at 10 boxes. Lake 9 is the whole story of this round: with
+  // the lakes painted again the harrier quarters the one habitat that actually has reed beds in it,
+  // where before it was mostly working mountainsides it had no business on.
   const d=dampAt(g,b,n)
   if(!d)return false
   // THE QUARTER, which is a boustrophedon and not a circle: along, turn, back one lane over, along.
@@ -1114,7 +1203,10 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   lay(put,AX,a+fx*.46,v,z+.03,.17,.22,.16,HARRIERHEAD)                       // the pale head
   lay(put,AX,a+fx*.62,v,z+.01,.07,.1,.07,BILLDARK)                           // the small hooked bill
   lay(put,AX,a-fx*.58,v,z-.01,.2,.46,.08,HARRIERPALE)                        // the long tail
-  if(!down)for(const sd of [-1,1]){
+  // THE WINGS ARE DRAWN WHETHER IT IS FLYING OR DOWN, and they are six of its ten boxes. Inside
+  // `if(!down)` a harrier clipped by a tanker lost both wings in the air - the one thing a bird
+  // knocked out of the sky visibly still has. Hit, the roll goes to nought and the V opens out flat.
+  for(const sd of [-1,1]){
    // THE V, AND IT IS SHALLOW ON PURPOSE - this is the one thing in the file I had to look at twice.
    //
    // Each wing is three boxes, each further out and each held a little higher, so the two sides make
@@ -1131,7 +1223,7 @@ export function wetlandFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
    // number that had to be worked out rather than guessed, because the worst case is exactly what
    // you end up photographing. The lesson is the one this whole file keeps running into: a shape
    // made of separated boxes is not a shape, and the only thing that can tell you is looking at it.
-   const tilt=rock*sd
+   const tilt=down?0:rock*sd
    lay(put,AX,a,v+sd*.3,z+.03+tilt*.3,.44,.4,.1,HARRIER)
    lay(put,AX,a,v+sd*.66,z+.08+tilt*.55,.4,.32,.09,HARRIERPALE)
    lay(put,AX,a,v+sd*.95,z+.13+tilt*.75,.3,.24,.08,HARRIERTIP)
