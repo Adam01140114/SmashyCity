@@ -276,7 +276,10 @@ const WORKS={
 }
 // Natural rock gets a pedestal of subsoil rather than a course of masonry: a boulder standing on a
 // dressed plinth is the same joke as a house lying on its side. (See pedestal(), below.)
-const ROCK=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop',
+// EXPORTED because tools/groundworks.mjs needs the same list and used to keep its own copy of it
+// (which went stale: lavaTube was rock here and masonry there, so the check held a two-tone subsoil
+// pedestal to a four-colour masonry kit). Two lists of the same numbers - AUDIT.md.
+export const ROCK=new Set(['boulder','mesaRock','mesa','butte','crystal','basalt','crag','spike','outcrop',
  'hillPot','lavacrust','lavaTube','icerock','rubble','erratic','shalestep'])
 // Things with no groundworks at all, each for its own reason: it floats (barge), it is a deck or a
 // surface rather than a building (ramp, dock, deck, strip, vista, helipad), it is held up in the air
@@ -380,8 +383,16 @@ function pedestal(m,o,G,base,n,drop){
  for(let k=0;k<4;k++){
   // kept tight to the foot: nothing drawn in a chunk mesh has collision, so a block out in the
   // grass is a rock you walk through (tools/groundworks.mjs holds everything here to the footprint)
-  const ang=(((n>>>(k*4))&15)/16)*Math.PI*2,r=(o.w+o.l)*.2
-  const x=Math.cos(ang)*r,y=Math.sin(ang)*r,g=G(o.x+x,o.y+y)
+  //
+  // ON AN ELLIPSE ROUND THE REAL FOOTPRINT, NOT ONE RADIUS OFF THE MEAN OF TWO AXES. `(o.w+o.l)*.2`
+  // is .4w for a square item and right; for a LONG one it is the long axis deciding how far out the
+  // short axis scatters. A lava tube is 3.15 x 9.33, so that radius came out at 2.50 m against a
+  // footprint only 1.58 m half-wide, and three of them stood a 1.2 m block 1.53-1.62 m out in the
+  // open ash - "scree with a radius clamp wider than the rock scatters chips out into the desert"
+  // (RENOVATION.md), in the one loop whose comment says it is kept tight to the foot. Per axis it is
+  // identical on a square item and can only ever pull a block IN on any other shape.
+  const ang=(((n>>>(k*4))&15)/16)*Math.PI*2
+  const x=Math.cos(ang)*o.w*.4,y=Math.sin(ang)*o.l*.4,g=G(o.x+x,o.y+y)
   if(base-g<.5)continue
   B(x,y,g-base-.2,.62+((n>>>(k*2))&3)*.2,.58+((n>>>(k*2+7))&3)*.2,.5+((n>>>(k+9))&3)*.22,SUBSOIL[(k+1)%4])
  }

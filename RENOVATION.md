@@ -156,3 +156,39 @@ real floating parts were sitting in `streetDetail()` when it was written: a depo
 standing at `h` on a roof whose deck is at `h-.48`, and a house's solar panels pinned at `h+2.49`
 above a ridge that varies from `h+2.03` to `h+2.71` — floating on the low variants and buried in the
 tall ones, from one constant.
+
+## A model placed too thinly is a model no check ever measures
+
+`tools/connected.mjs`, `tools/modelsplit.mjs` and `tools/modelcards.mjs` all begin by sweeping the
+world for ONE PLACED EXAMPLE of each type, and every one of them **skips a type it cannot find** —
+`if(!o)continue`, "not placed in the swept area; nothing honest to measure". The sweeps are coarse on
+purpose (connected and modelsplit walk every SECOND chunk), so a model that occurs a dozen times in a
+whole region can miss all of them and be in the game, in the catalogue, and outside every instrument,
+with every check green and nothing in any log to say so.
+
+That is how a ford went in: ten new woodland models placed by ten independent draws of about 2% each,
+and nine of them turned up in the sampled chunks. The tenth did not, and the only reason anybody
+noticed is that it was missing from the LIST modelsplit prints at the end — not from any assertion.
+
+**So when you place a new model, do not draw its kind independently per item.** Step through the kinds
+from an index that varies within the chunk, offset once per chunk (`city/earth.js` does this with
+`turn`): a chunk then gets several DIFFERENT kinds rather than a random handful of the same one, and
+no kind can be systematically absent from a sample of chunks. Then prove it — count your types in the
+sweep the checks actually use (`i,j` from -20 to 20 step 2), on more than one seed, before you believe
+a green run means your model was looked at.
+
+## Two assertions in one check, and only the first one is telling you anything
+
+`tools/groundworks.mjs` §2 (nothing outside the footprint) aborts the run before §3 (the colour band)
+ever executes. Three stray blocks under a lava tube were therefore hiding a second, unrelated fault in
+the same check on the same type — 23 of 85 pedestals measuring under their colour floor — and fixing
+the first is what revealed the second. This has now happened twice in that file, which its own comments
+say ("the only thing hiding it was an earlier failure in the same check"). **After you turn a failing
+check green, run it again and read what it says next**: a check that stops at its first failure has
+only ever told you about one.
+
+The lava tube's own cause is worth keeping, because it is the scree trap in a new disguise: the blocks
+round the foot of a rock pedestal were scattered on one radius `(o.w+o.l)*.2`, the MEAN of two axes.
+That is correct for a square item and wrong for every long one — on a 3.1 x 9.3 m tube the long axis
+decided how far the short axis threw, and put a 1.2 m block 1.5 m out in the open ash. A scatter goes
+on an ellipse round the real footprint, `o.w*.4` by `o.l*.4`, never on one radius off both.
