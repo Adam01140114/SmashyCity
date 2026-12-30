@@ -1553,7 +1553,16 @@ function control(i,split,pi=i){
  const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(3)>.5||padTap
  if(pad&&(pad.buttons.some(b=>b.pressed)||pad.axes.some(v=>Math.abs(v)>.45)))lastUsed[pi]='pad'
  // (a held click is the turbo once you are in a car, so it does not also shoot there)
- let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire&&walking)
+ //
+ // BUT AN AIRCRAFT HAS NO TURBO, AND ITS GUNS HAD NOTHING TO FIRE THEM. Robert: "i tried shooting
+ // while flying the plane and it doesnt work". The click was gated on `walking`, so in the air it
+ // did nothing at all - the only way to fire was the J key, which nothing on screen mentions while
+ // a gunsight is being drawn in front of you. The sight was promising a shot the controls could not
+ // take. flyingGun() is the same test city/air.js fires under and the same one main.js draws the
+ // reticle from, so the click, the sight and the guns now agree by construction rather than by three
+ // places being kept in step by hand.
+ const airborne=i===0&&!walking&&q?.car&&flyingGun(q.car)
+ let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire&&(walking||airborne))
  if(walking){
   // on foot, behind your shoulder: the mouse (or the right stick) turns your head and aims; WASD (the left stick)
   // moves you the way you face, strafing sideways; the second player on the keyboard turns with left and right

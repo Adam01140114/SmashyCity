@@ -123,6 +123,43 @@ try {
  assert(hit.after < hit.before, 'a burst fired straight at a ' + hit.model + ' 30 m down the nose did '
   + 'nothing to it (' + hit.before + ' -> ' + hit.after + '). The sight points at it, so the guns have to reach it.')
 
+// AND THE MOUSE HAS TO FIRE THEM, not only the J key. Robert: "i tried shooting while flying the
+// plane and it doesnt work". The click was gated on `walking` - a held click is the turbo in a car,
+// so it was kept away from the guns - and an aircraft has no turbo, so in the air the click did
+// nothing at all. The only way to fire was a key nothing on screen mentions, while a gunsight was
+// being drawn in front of you: the sight was promising a shot the controls could not take.
+//
+// Checked with the mouse specifically, because the J key above would have gone on passing forever.
+{
+ const mouse=await b.eval(`
+  const g=__dev.g,q=g.players[0],a=q.car
+  if(!a||a.p.cls!=='plane')return {ok:false,why:'not in a plane'}
+  a.z=Math.max(a.z,40);a.hp=100
+  const s=Math.sin(a.a),c=Math.cos(a.a)
+  const mark=g.cars.find(o=>o!==a&&o.who!=='air'&&o.who!=='ufo'&&o.p)
+  if(!mark)return {ok:false,why:'no other vehicle to shoot at'}
+  mark.x=a.x+s*30;mark.y=a.y+c*30;mark.z=a.z;mark.hp=100;mark.v=0;mark.vx=0;mark.vy=0
+  const before=mark.hp
+  // The handler lives on the canvas and ignores anything that is not a real mouse (pointerType),
+  // so both have to be right or this tests nothing and passes.
+  const cv=document.getElementById('road')||document.querySelector('canvas')||document.body
+  const ev=t=>new PointerEvent(t,{bubbles:true,button:0,buttons:1,pointerId:9,pointerType:'mouse',isPrimary:true,clientX:innerWidth/2,clientY:innerHeight/2})
+  cv.dispatchEvent(ev('pointerdown'))
+  for(let n=0;n<90;n++){
+   await new Promise(r=>requestAnimationFrame(r))
+   mark.x=a.x+Math.sin(a.a)*30;mark.y=a.y+Math.cos(a.a)*30;mark.z=a.z;mark.v=0;mark.vx=0;mark.vy=0
+   if(mark.hp<before)break
+  }
+  dispatchEvent(ev('pointerup'))
+  return {ok:true,before,after:mark.hp,model:mark.model}
+ `, {timeoutMs: 120000})
+ assert(mouse.ok, mouse.why)
+ assert(mouse.after < mouse.before, 'holding the MOUSE in a plane did nothing to a ' + mouse.model
+  + ' 30 m down the nose (' + mouse.before + ' -> ' + mouse.after + '). The J key fires the same guns, '
+  + 'so this is the click not reaching them - which is what it did for as long as the sight has existed.')
+ console.log('             and the mouse fires them too: ' + mouse.before + ' -> ' + mouse.after)
+}
+
  console.log('flight deck: cockpit engages in a helicopter and in a plane; the gunsight is on screen '
   + 'while flying (' + flyingCross.w + 'x' + flyingCross.h + ') and gone in a car; a burst took a ' + hit.model
   + ' from ' + hit.before + ' to ' + hit.after)
