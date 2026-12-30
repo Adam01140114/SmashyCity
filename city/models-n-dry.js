@@ -50,9 +50,11 @@
 // WHICH INSTRUMENTS CAN SEE THESE MODELS IN SEED 413, because it is not all of them and the next
 // person should not have to find that out twice. tools/connected.mjs and tools/modelsplit.mjs both
 // take their example of each model from a sweep of -20..20 in steps of TWO, and seed 413 has no true
-// desert chunk anywhere in that window - the nearest is i -24, j -26. So both of them SKIP all ten of
-// these: they do not fail, they find no placed example and say nothing, which is the quietest way a
-// check can stop covering something. tools/catalogue.mjs (-40..40, step one), tools/modelcards.mjs
+// desert chunk anywhere in that window - the nearest are the Western town at i -26 and the Oasis at
+// i 24, and that was still true after the world was re-dealt for the new biome, which moved every
+// desert in the world and changed nothing about this. So both of them SKIP all ten of these: they do
+// not fail, they find no placed example and say nothing, which is the quietest way a check can stop
+// covering something. tools/catalogue.mjs (-40..40, step one), tools/modelcards.mjs
 // (the same) and tools/sizes.mjs (j 0..430) do reach them.
 //
 // So the connectivity, the palette, the height each one reaches and the "is any box sealed inside
