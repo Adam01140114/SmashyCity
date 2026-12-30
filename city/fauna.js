@@ -45,9 +45,10 @@
 //  3. MOVEMENT OFF g.t. A still animal is a lawn ornament.
 //  4. knocked(). See above.
 import {herdsFauna} from './fauna-herds.js'
+import {farmyardFauna} from './fauna-farmyard.js'
 
 // The chain, in one list so adding another file is one line.
-const CHAIN=[herdsFauna]
+const CHAIN=[herdsFauna,farmyardFauna]
 
 // Returns the NAME of the group that drew this chunk, or false. The name is what makes
 // tools/faunasplit.mjs able to ask "did this claim ever actually draw anything" - a boolean cannot,
