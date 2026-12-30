@@ -9,7 +9,7 @@
 //
 // Every one of them goes through knocked(), which is what makes a car hitting an animal mean
 // anything. An animal drawn with plain() alone is scenery you pass through.
-import {VOLCS,DESERTS,CANDIES,SNOWS,MEDS} from './world.js'
+import {VOLCS,DESERTS,CANDIES,SNOWS,MEDS,BAMBOOS} from './world.js'
 
 const mod=(v,n)=>(v%n+n)%n
 const barren=z=>VOLCS.includes(z)||DESERTS.includes(z)||CANDIES.includes(z)
@@ -33,7 +33,18 @@ const reindeer=(b,n)=>b.rural&&SNOWY(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&
 // tells them from anything else here at a distance. River is left out, that zone has the staithes.
 const MEADOW=z=>MEDS.includes(z)&&z!=='River'
 const flock=(b,n)=>b.rural&&MEADOW(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
-const herd=(b,n)=>b.rural&&!barren(b.zone)&&!SNOWY(b.zone)&&!MEADOW(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1&&!PASTURE(b.zone)
+// THE DEER ARE THE FALLBACK, AND A FALLBACK CLAIMS EVERYTHING NOBODY ELSE NAMED.
+//
+// `herd` is every rural chunk that is not explicitly somebody else's, which is why the exclusion
+// list keeps growing: PASTURE got cattle, SNOWY got reindeer, MEADOW got sheep. The bamboo forest
+// arrived as a new biome and nothing had told the deer about it - so when the giant panda asked for
+// the quarter of the Bamboo grove on n%4===1, the deer had already taken those chunks, because the
+// herds file is first in the chain. The panda drew in none of the 2,809 chunks swept and
+// tools/faunasplit.mjs said so by name.
+//
+// It is also just wrong on its own terms. There are no deer in a bamboo grove.
+const BAMBOO=z=>BAMBOOS.includes(z)
+const herd=(b,n)=>b.rural&&!barren(b.zone)&&!SNOWY(b.zone)&&!MEADOW(b.zone)&&!BAMBOO(b.zone)&&!b.valley&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1&&!PASTURE(b.zone)
 const deer=(g,n)=>mod(g.t+n%37,37)
 const walk=(g,n)=>mod(g.t*.62+n%41,41)
 const hop=(g,n)=>mod(g.t*.9+n%29,29)

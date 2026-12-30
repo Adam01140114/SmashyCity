@@ -123,8 +123,18 @@ const patrol=(b,n)=>MILS.includes(b.zone)&&open(b)&&n%2===0
 const DRY=z=>DESERTS.includes(z)&&z!=='Western town'&&z!=='Oasis'
 // Candy country minus the river and minus the town.
 const SWEET=z=>CANDIES.includes(z)&&z!=='Chocolate river'&&z!=='Gingerbread town'
-// n%5===3 and n%4===0 - never the camels' n%5===2, never the gummy bears' n%4===2.
-const jackrabbit=(b,n)=>open(b)&&((DRY(b.zone)&&n%5===3)||(SWEET(b.zone)&&n%4===0))
+// THE DESERT'S HASH SLOTS, AND WHY THIS ONE IS 4.
+//
+// n%5 in the dry country is now: 1 coyote, 2 camels, 3 roadrunner, 4 jackrabbit. This started at 3,
+// which was free when it was written and was not by the time the branch landed - the desert agent
+// had taken n%5===3 for the roadrunner in a file this one never saw. The chain is asked in order
+// and the desert file is earlier, so six of the nine qualifying chunks went to the roadrunner and
+// the jackrabbit drew in NONE of the 2,809 chunks swept. tools/faunasplit.mjs named it.
+//
+// That is the standing hazard of several people adding animals at once, and the reason the slots
+// are listed here rather than left to be rediscovered: a residue is a shared resource.
+// n%4===0 in candy country is still free - the gummy bears are on n%4===2.
+const jackrabbit=(b,n)=>open(b)&&((DRY(b.zone)&&n%5===4)||(SWEET(b.zone)&&n%4===0))
 
 // ---------------------------------------------------------------------------------------------
 // THE BEAT
