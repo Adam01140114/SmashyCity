@@ -27,6 +27,14 @@ export function civicPlan(seed,b){
   const v=y-b.y<24?4.14:-4.14
   const bedW=Math.min(3.5,bldg().room/2-1.25), spread=bedW/2+1.35
   for(const k of [-1,1])add('gardenBed',k*spread,v,bedW,.84,.9,'wood')
+  // The way in between the two beds, and the caretaker's pots along the other side. Both drawn in
+  // city/models-garden.js with the beds; the arch is 2.42 m so you walk under it (a door is 2.1 m).
+  // The arch stands SHORT of the bed line rather than level with it. Level, it cleared the beds by
+  // 25 cm on paper and failed tools/civic.mjs: a court is projected onto the street lattice after it
+  // is laid out (city/alignment.js), and on a bent block that squeezed the gap to 2.55 m against the
+  // 2.59 m the two half-widths need. Separating it along the OTHER axis leaves a third in hand.
+  add('roseArch',0,v*.68,2.2,1,2.42,'wood')
+  add('planterRow',0,-v,3.2,.72,.95,'wood')
  }
 }
 
@@ -113,11 +121,10 @@ export function architecture(m,o,b){
 }
 export function furnishing(m,o){
  const B=m.box.bind(m)
- if(o.type==='gardenBed'){
-  B(0,0,0,3.5,.84,.47,'#a05b3b')
-  B(0,0,.47,3.34,.78,.36,'#42844d')
-  for(let k=-3;k<=3;k++)B(k*.45,0,.83,.26,.28,.11,k%2?'#ffaf3a':'#fff5d8')
- }else if(o.type==='basin'){
+ // (the raised planter the courtyard beds are made of is drawn in city/models-garden.js now, with
+ //  the rest of the flower beds. The branch was CUT rather than copied - two claims on one name mean
+ //  one of them silently never draws again. city/nightlife.js still hangs its fairy lights.)
+ if(o.type==='basin'){
   B(0,0,0,3.2,3.2,.58,'#e1cfad');B(0,0,.58,2.91,2.91,.07,'#31bfd7')
   B(0,0,.66,.52,.52,.93,'#ebdebd');B(0,0,1.57,1.5,1.5,.18,'#eae2ce')
  }else if(o.type==='playset'){

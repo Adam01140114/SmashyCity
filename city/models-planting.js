@@ -1,16 +1,12 @@
 // Planting and farmland - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// shrub cactus hay bale cotton tulipbed vergeBloom gardenBed hedgewreck tumbleweed cow
+// shrub cactus hay cotton tumbleweed cow
 //
-// Of those, seven are DRAWN HERE: shrub, cactus, hay, cotton, tumbleweed, cow and vergeBloom. The
-// other four are drawn where they were already written and are deliberately left there, because a
-// placer and its model in one file is the thing that keeps them in step:
-//   bale and hedgewreck  -> city/verge.js   (the roadside kit; it also snow-caps them)
-//   tulipbed             -> city/tulips.js  (the bed's rows are generated with it)
-//   gardenBed            -> city/civic.js   (and city/nightlife.js lights it after dark)
-// Moving one of those here would split it from the code that places it and break nothing visibly,
-// which is the worst kind of change. If you renovate one, renovate it in its own file.
+// All six are DRAWN HERE. The farm and garden planting that used to be on this list - tulipbed,
+// vergeBloom, gardenBed and hedgewreck - is in city/models-garden.js now, one agent's file for the
+// gardens and the roadside beds; `bale` stays in city/verge.js with the roadside kit that places and
+// snow-caps it. Ask city/models-garden.js about a flower bed, not this file.
 //
 // WHY THIS FILE EXISTS. Every prop in the game used to be drawn by one 1,434-line function in
 // models.js, so the visual renovation could only ever be done by one agent at a time - several
@@ -64,7 +60,6 @@ export const shrubPalette=(x,y)=>{
  const n=seedAt({x,y})
  return {greens:SHRUB_GREENS[n%4],bloom:SHRUB_BLOOM[(n>>>3)%6],twig:TWIG,soil:SOIL,n}
 }
-const BLOOM=['#af92fc','#ffcf47','#fff3c5','#8066de','#f27a9a','#7fd0f2']
 // cotton candy comes in flavours: three shades of each so the floss reads as clumps, not one lump
 const FLOSS=[
  ['#ff9ec4','#ffc2da','#f07aa8'],
@@ -288,35 +283,6 @@ export function plantingModel(m,o){
   B(-w*.46,tail*l*.3,h*.5,.1,.1,h*.32,sh)                          // the tail
   B(-w*.46-tail*.1,tail*l*.5,h*.34,.13,.13,.16,patch)              //   and its tuft
   B(-w*.1,0,h*.3,w*.2,l*.5,h*.12,'#e9a0a0')                        // the udder
-  return true
- }
-
- // VERGE BLOOM. 178 of them along the roadside, each one knee high, so the budget is small and every
- // box has to read: bare earth, five grass blades of five different heights, a leaf flat on the
- // ground, three flowers on their own stems in two colours, and a stem gone to seed. o.field is the
- // flag the placers set for an open field rather than a kerbside, where everything stands taller.
- if(t==='vergeBloom'){
-  const n=seedAt(o),p1=BLOOM[(n>>>3)%6],p2=BLOOM[((n>>>7)%5+1+(n>>>3)%6)%6]
-  const gr=['#4f7f3a','#6b9c42','#8fb84c'],tall=o.field?1:.62
-  const sp=w*.5+.3,sq=l*.5+.3
-  // one clean rectangle of earth under every clump is the generated look again, so it is two
-  // overlapping scuffs, both nudged by the hash, and smaller than the plant rather than a tray for it
-  B(wob(n,24,.1)*sp,wob(n,27,.1)*sq,-.24,sp*1.15,sq*1.15,.26,SOIL) // the bare earth under it
-  B(sp*.5,-sq*.45,-.21,sp*.6,sq*.5,.23,SOIL)                       //   scuffed out to one side
-  for(let k=0;k<5;k++){                                            // grass blades, no two the same height
-   const a=k*1.7+((n>>>(10+k))%4)*.4
-   B(Math.sin(a)*sp,Math.cos(a*.7)*sq,.02,.1,.1,(.2+((n>>>(14+k))%4)*.1)*tall+.1,gr[k%3])
-  }
-  B(sp*.45,-sq*.4,.01,sp*.55,sq*.45,.06,'#3f6b34')                 // a broad leaf flat on the ground
-  for(let k=0;k<3;k++){                                            // the flowers, each on its own stem
-   const a=k*2.3+(n>>>5)%5,x=Math.sin(a)*sp*.84,y=Math.cos(a)*sq*.84
-   const st=(.26+((n>>>(18+k))%4)*.07)*tall
-   B(x,y,.02,.055,.055,st,gr[(k+1)%3])
-   B(x,y,st,.2,.2,.11*tall+.05,k%2?p1:p2)
-   if(!k)B(x,y,st+.11*tall+.05,.08,.08,.05,'#f5d44a')              //   and the eye of the first one
-  }
-  B(-sp*.68,sq*.6,.02,.05,.05,.3*tall,gr[1])                       // a stem gone to seed
-  B(-sp*.68,sq*.6,.3*tall,.11,.11,.1,'#f5d44a')                    //   and its seed head
   return true
  }
 

@@ -33,7 +33,7 @@ export const CATEGORIES=[
   why:'The ground, and everything growing out of it. More of the frame than anything else, in every zone outside the city.',
   types:['oak','pine','palm','snowpine','willowrow','deadtree','cypressHill','shrub','cactus','canopy',
    'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike',
-   'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin',
+   'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','roseArch','planterRow','hedgewreck','tumbleweed','cow','basin',
    'seaStack']},
 
  {id:'npcs',name:'People and creatures',rank:3,
