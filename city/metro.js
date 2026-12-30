@@ -1,4 +1,6 @@
 import {openAt} from './shops.js'
+// On a phone there is no E.
+const TAPKEY=()=>document.body.classList.contains('touch')?'Tap':'E'
 // City discoveries work in free roam. Pins are optional, rewards are once per run.
 export const visits={
  parkade:['Drive up all three ramps to the roof',60],
@@ -76,10 +78,10 @@ export function metroHint(g){
  if(b?.secret&&!g.found.has('secret'+b.secret.n)&&a.v<12)return ['Explore the factory yard','Drive inside the relay station','Stop between the gold flags','Jump north through the orange gate','Clear both gates and brake after landing'][b.secret.n]
  if(k==='parkade'&&!l.climb&&!done(l,k))return 'Skyline Garage · Enter under the green light'
  if(k==='parkade'&&l.climb&&!done(l,k))return ['Ramp 1 · Drive north','Level 1 · Turn left twice to climb south','Level 2 · Turn left twice to reach the roof'][l.climb.level]
- if(k==='gas'&&l.receipt===b.id&&!done(l,k))return a.walker?'E at the mart door · Visit checkout':'Receipt ready · E to get out and visit the mart'
+ if(k==='gas'&&l.receipt===b.id&&!done(l,k))return a.walker?'E at the mart door · Visit checkout':'Receipt ready · '+TAPKEY()+' to get out and visit the mart'
  if(k==='alley'&&!done(l,k))return 'Lantern Alley · Cross the center lane in 5s'
  if(k==='construction'&&!done(l,k))return 'Foundry Works · Jump north through the arch'
- if(k==='skyscraper'&&!done(l,k))return a.walker?'Meridian Tower · E at the door, Y at reception':'Meridian Tower · Park and press E to get out'
+ if(k==='skyscraper'&&!done(l,k))return a.walker?'Meridian Tower · '+TAPKEY()+' at the door, Y at reception':'Meridian Tower · Park and '+(document.body.classList.contains('touch')?'tap':'press E')+' to get out'
  return ''
 }
 

@@ -207,7 +207,7 @@ const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...pre
 // without driving to it: `__dev.go(x,y)` moves the car there. Every visual feature before this was
 // checked by reading the code and hoping, because nothing could reach the world from outside - and a
 // thing that draws correctly and is invisible has cost this project whole sessions. Off unless asked for.
-if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,audio,get third(){return third},
+if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,audio,get TC(){return TC},get canAct(){return canAct},get third(){return third},
  // Put the car (and the avatar, if you got out) at x,y and tell me what country that is.
  go(x,y){
   Object.assign(g.p,{x,y,v:0,vx:0,vy:0})
@@ -285,6 +285,7 @@ const map3d=new Map3D($('mapCanvas'))
 // down, so the loops below and the markup can never disagree about how many players fit
 const SLOTS=document.querySelectorAll('.phud').length
 const shownBoost=[]
+let canAct=false
 let running=false,gas=prefs.assist,debug=false,modified=false,dirty=true,fleet=false,noticeUntil=0,bonusUntil=0,age=0,picked=false
 let sky=null,last=0,acc=0,lastDraw=-1,pads=[],previous=[[],[],[],[]],lastRadar=-1,frames=[],times=[],draws=[],lastProfile=-1,siren,beat=-1
 // (taps: a key pressed and let go between two frames still counts once - E, Enter)
@@ -1356,7 +1357,7 @@ for(let b of document.querySelectorAll('[data-control]')){
 // has a digitiser, which is why `maxTouchPoints>0` on its own was wrong - as an OR it was enough to
 // convince the game a laptop was a phone, and the car drove itself forward.
 const isTouch=matchMedia('(pointer:coarse) and (hover:none)').matches&&navigator.maxTouchPoints>0
-const TC={l:false,r:false,mx:0,my:0,ax:0,ay:0,fire:false}
+const TC={l:false,r:false,mx:0,my:0,ax:0,ay:0,fire:false,tap:false}
 if(isTouch){
  document.body.classList.add('touch')
  // Safari raises these for a pinch whatever touch-action says, and a page zoomed mid-chase cannot be reset
@@ -1378,35 +1379,100 @@ if(isTouch){
   const off=e=>{zones.delete(e.pointerId);if(![...zones.values()].includes(h.dataset.side))h.classList.remove('on');sync()}
   h.onpointerup=h.onpointercancel=h.onlostpointercapture=off
  }
- // a stick: drag from wherever it is grabbed, clamped to a circle, released back to centre
- const stick=(id,kx,ky,onFire)=>{
-  const el=$(id),knob=el.querySelector('i');let id2=null,cx=0,cy=0,rad=1
-  const set=(x,y)=>{TC[kx]=x;TC[ky]=y;knob.style.transform=`translate(${x*rad*.42}px,${y*rad*.42}px)`;if(onFire)TC.fire=Math.hypot(x,y)>.3}
-  const move=e=>{if(e.pointerId!==id2)return;let x=(e.clientX-cx)/rad,y=(e.clientY-cy)/rad;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}set(x,y)}
-  el.onpointerdown=e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}id2=e.pointerId
-   const r=el.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;rad=r.width/2;move(e);init();launch()}
+ // A PAD IS HALF THE SCREEN, NOT A CIRCLE IN THE CORNER.
+ //
+ // Robert: "instead of using a tiny joystick for moving, lets make it so that dragging anywhere on
+ // the left side of the screen works as a control for moving... the player can just use the entire
+ // right side of the phone... instead of a fire button, they would just tap anywhere on the right".
+ //
+ // So the drag is measured from WHERE THE THUMB WENT DOWN, not from the centre of a fixed circle.
+ // That is the whole difference: you never have to find the control, and you never run out of it at
+ // the edge of the screen, because the next touch re-centres wherever it lands. REACH is how far the
+ // thumb travels for a full deflection; it is in pixels off the screen's shorter side rather than a
+ // constant, or the same drag means two different things on a phone and on a tablet.
+ //
+ // The round knob still exists but it is now a READOUT drawn under the thumb, not a target to aim
+ // at. A thumb hunting for an 8.6 em circle in the corner is a thumb not looking at the game, and on
+ // a phone that corner is also where the hand already covers the view.
+ const pad=(id,kx,ky,tapFires)=>{
+  const el=$(id),knob=el.querySelector('i')
+  let pid=null,ox=0,oy=0,moved=0,t0=0
+  const reach=()=>Math.max(60,Math.min(innerWidth,innerHeight)*.28)
+  const set=(x,y)=>{TC[kx]=x;TC[ky]=y;knob.style.transform=`translate(${x*34}px,${y*34}px)`}
+  const move=e=>{
+   if(e.pointerId!==pid)return
+   const r=reach()
+   let x=(e.clientX-ox)/r,y=(e.clientY-oy)/r
+   const l=Math.hypot(x,y)
+   moved=Math.max(moved,l*r)
+   if(l>1){x/=l;y/=l}
+   set(x,y)
+  }
+  el.onpointerdown=e=>{
+   e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}
+   pid=e.pointerId;ox=e.clientX;oy=e.clientY;moved=0;t0=performance.now()
+   // the knob is drawn at the grab point, in the pad's own coordinates
+   const r=el.getBoundingClientRect()
+   el.style.setProperty('--gx',(e.clientX-r.left)+'px')
+   el.style.setProperty('--gy',(e.clientY-r.top)+'px')
+   el.classList.add('on','used')
+   set(0,0);init();launch()
+  }
   el.onpointermove=move
-  const end=e=>{if(e.pointerId!==id2)return;id2=null;set(0,0);if(onFire)TC.fire=false}
+  const end=e=>{
+   if(e.pointerId!==pid)return
+   pid=null;set(0,0);el.classList.remove('on')
+   // A TAP IS A SHOT, A DRAG IS A LOOK, and the two are told apart by how far the thumb went and how
+   // long it was down - not by which control was touched, because now there is only one. The
+   // thresholds are deliberately generous: a thumb never lands perfectly still, and a shot that
+   // needs a surgeon's tap is a shot you miss. 16 px and 320 ms.
+   if(tapFires&&moved<16&&performance.now()-t0<320){
+    // The tap goes out as a PULSE and the frame decides what it meant: next to a car or a door it is
+    // the interact, anywhere else it is a shot. The decision lives there, not here, because only the
+    // frame knows what you are standing next to - and putting it here would mean this handler
+    // reaching into the world, which is how a control ends up disagreeing with the prompt on screen.
+    TC.tap=true
+    if(!canAct){
+     TC.fire=true;el.classList.add('shot')
+     // Held for a beat rather than one frame, so the burst reads as a burst - the same shape as the
+     // J key and the pad trigger, which fire for as long as they are down.
+     clearTimeout(el._shot)
+     el._shot=setTimeout(()=>{TC.fire=false;el.classList.remove('shot')},180)
+    }
+    // And a pulse nothing consumed must not sit there waiting to fire the next time you walk past a
+    // car: cleared on the next turn of the loop whatever happened to it.
+    setTimeout(()=>{TC.tap=false},120)
+   }
+  }
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=end
  }
- stick('tMove','mx','my',false)
- // THE RIGHT STICK LOOKS, IT DOES NOT SHOOT. Robert: "replace the sim joystick with a one aimed at
- // controlling what direction the user looks in so they can aim their gun without shooting it. Then
- // add a shoot button under that." It used to pass `true` here, which set TC.fire from how far the
- // stick was pushed - so pointing at anything was shooting at it, and there was no way to look
- // around, line a shot up, or just see where you were going without emptying a magazine into it.
- stick('tAim','ax','ay',false)
- // The shoot button. Held, not tapped: the gun fires while it is down, the same as the J key and
- // the pad's trigger, so a burst is a burst rather than one shot per press.
- {
-  const b=$('tFire');let held=null
-  const down=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}
-   held=e.pointerId;TC.fire=true;b.classList.add('on');init();launch()}
-  const up=e=>{if(e.pointerId!==held)return;held=null;TC.fire=false;b.classList.remove('on')}
-  b.onpointerdown=down
-  b.onpointerup=b.onpointercancel=b.onlostpointercapture=up
- }
+ pad('tMove','mx','my',false)
+ // THE RIGHT PAD LOOKS, AND A TAP ON IT SHOOTS. It used to be a stick that fired from how far it was
+ // pushed, so pointing at anything was shooting at it; then a stick that only looked, with a FIRE
+ // button under it. Now the look is the whole half and the shot is a tap on the same half, so the
+ // right thumb never leaves the place it is already resting.
+ pad('tAim','ax','ay',true)
 }
+// WHERE THE MINIMAP SITS ON A PHONE, measured rather than guessed.
+//
+// Robert asked for the map "up to the top left corner of the screen under the text". The text is
+// #points - the score, and under it the health bar - and it does not have one height: the bar comes
+// and goes, the wanted stars change size between breakpoints, and the safe-area inset differs on
+// every handset. A hard-coded gap overlaps the score on one phone and leaves a hole on another, so
+// this reads the block's real bottom edge and puts the map a hair below it.
+//
+// Re-run on resize and on rotate, and once after fonts settle: a web font landing late changes the
+// score's height, and a map measured before that lands sits too high for the rest of the session.
+function placeMap(){
+ const pts=$('points'),wrap=document.querySelector('.radarWrap')
+ if(!pts||!wrap)return
+ const r=pts.getBoundingClientRect()
+ if(!r.height)return
+ document.documentElement.style.setProperty('--mapTop',(r.bottom+8)+'px')
+}
+addEventListener('resize',placeMap)
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(placeMap)
+placeMap();setTimeout(placeMap,400)
 addEventListener('resize',()=>{city.resize();dirty=true})
 function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
 addEventListener('blur',suspend)
@@ -1479,7 +1545,12 @@ function control(i,split,pi=i){
   else{steer+=Number(TC.r)-Number(TC.l);autoGas=true}
  }
  // (get in and out: E (Enter for player 2), or the top face button - triangle, Y, or X on a Nintendo controller)
- const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(3)>.5
+ // A tap on the right half is an interact when there is something to interact with (see canAct
+ // above), and a shot otherwise. TC.tap is a one-frame pulse the pad sets; it is cleared here rather
+ // than on a timer so a single tap can never be read twice.
+ const padTap=i===0&&TC.tap&&canAct
+ if(i===0&&TC.tap&&canAct)TC.tap=false
+ const tap=list=>list.some(k=>taps.has(k)),act=any(K.act)||tap(K.act)||solo&&(on('Enter')||taps.has('Enter'))&&running||btn(3)>.5||padTap
  if(pad&&(pad.buttons.some(b=>b.pressed)||pad.axes.some(v=>Math.abs(v)>.45)))lastUsed[pi]='pad'
  // (a held click is the turbo once you are in a car, so it does not also shoot there)
  let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire&&walking)
@@ -1595,6 +1666,18 @@ const padKind=id=>/054c|dualshock|dualsense|playstation|wireless controller \(st
 // act() tries them, so the prompt always names the thing the button will actually do.
 //
 // Returns {x,y,z,what} or null. The caller projects x,y,z to the screen.
+// IS THERE ANYTHING TO INTERACT WITH RIGHT NOW. Robert: "tapping anywhere on the right side of the
+// phone also counts as the interact button so i can go up to a car and tap on the right side of my
+// screen and it will get in". A tap on the right half has to mean two things, and the only rule a
+// player could ever predict is PROXIMITY: next to a car the tap gets in, anywhere else it shoots.
+//
+// It is answered HERE, in the function that already decides whether to float a prompt over the
+// thing, rather than in the on-foot hint block where I first put it - that block runs only when no
+// prompt has been set yet, so the one case that matters most (standing beside a car, which sets its
+// prompt earlier) never reached it and the tap kept firing. The rule the player sees is now exactly
+// the rule the code runs: IF IT IS OFFERING, THE TAP TAKES IT. The tap does what the words on the
+// screen say and nothing else, and it cannot drift out of step with them because it is the same
+// answer.
 function actionHere(g,q){
  if(!q||q.down||q.out)return null
  const w=q.walker;if(!w)return null
@@ -1615,6 +1698,15 @@ function actKey(pi){
  if(pad&&lastUsed[pi]==='pad')return {ps:'△',nin:'X',xbox:'Y'}[padKind(pad.id)]
  return local===0?'E':'Enter'
 }
+// THE WHOLE LEAD-IN, NOT THE KEY, BECAUSE ON A PHONE THERE IS NO KEY. Robert: "rename labels for the
+// mobile version, like 'press E to steal car' should be 'Tap to steal car'". Every prompt in this
+// file was built as 'Press '+actKey(...), which on a touch screen names a key nobody has - and
+// telling someone to press E on a phone is worse than saying nothing, because they go looking for it.
+// Returning the lead-in rather than the key is what makes the touch case possible at all: "Tap" is
+// not "Press"+something, so no amount of changing actKey() could have produced it.
+const touching=()=>document.body.classList.contains('touch')
+function actLead(pi){return touching()?'Tap':'Press '+actKey(pi)}
+function fireLead(pi){return touching()?'Tap the right side':fireKey(pi)}
 // ...and the one for shooting from a plane or a helicopter
 // the camera-angle button: X / Square / Y depending on the pad, C on the keyboard
 function viewKey(pi){
@@ -1770,7 +1862,7 @@ function phud(el,q,v){
  // what E does here
  let tip=''
  // in a vehicle: the button to get out (at speed or in the air, you jump)
- if(!q.out&&!walking&&((g.t>1&&g.t<5&&!q.boarded)||b.hp<20||b.wet>.03))tip='Press '+actKey(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
+ if(!q.out&&!walking&&((g.t>1&&g.t<5&&!q.boarded)||b.hp<20||b.wet>.03))tip=actLead(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
  // The turbo is new and nothing on screen says it is there, so the first time you are driving with a
  // full bar it tells you once. After that the bar itself is the only reminder you need.
  else if(!q.out&&!walking&&b.turbo>.98&&b.v>6&&g.t<40&&!shownBoost[q.idx]){
@@ -1779,9 +1871,9 @@ function phud(el,q,v){
  }
  // flying: how to shoot (once there's something to shoot at); shot down: get out!
  const flies=!walking&&(b.p?.cls==='plane'||b.p?.cls==='heli')
- if(flies&&!q.out&&b.shot&&b.z>.3)tip='Engine gone! Press '+actKey(q.idx)+' to jump out'
- else if(flies&&!q.out&&b.z>2&&b.p.cls==='heli')tip=fireKey(q.idx)+' fires missiles · '+actKey(q.idx)+' jumps out'
- else if(flies&&!q.out&&b.z>2&&g.cars.some(a=>a.who==='air'&&a.hp>0))tip=fireKey(q.idx)+' shoots · '+actKey(q.idx)+' jumps out'
+ if(flies&&!q.out&&b.shot&&b.z>.3)tip='Engine gone! '+actLead(q.idx)+' to jump out'
+ else if(flies&&!q.out&&b.z>2&&b.p.cls==='heli')tip=fireLead(q.idx)+' fires missiles · '+actLead(q.idx)+' jumps out'
+ else if(flies&&!q.out&&b.z>2&&g.cars.some(a=>a.who==='air'&&a.hp>0))tip=fireLead(q.idx)+' shoots · '+actLead(q.idx)+' jumps out'
  // downed, or picking a friend up
  if(q.down)tip='Down! '+(q.down.rev>.05?'Getting back up… '+Math.round(q.down.rev/2.5*100)+'%':'A friend can revive you · '+Math.ceil(q.down.left)+' s')
  const low=g.players.find(o=>o.down&&o!==q)
@@ -1790,7 +1882,7 @@ function phud(el,q,v){
  const w=walking&&!q.out&&!q.down?q.walker:null
  // (by a building's door: in; inside, by the way out: out - inside.js)
  if(w&&!tip){
-  const r=exitNear(g,w),tn=!r&&towerNear(g,w),d=!r&&!tn&&!carNear(g,w)&&doorNear(g,w),E='Press '+actKey(q.idx)
+  const r=exitNear(g,w),tn=!r&&towerNear(g,w),d=!r&&!tn&&!carNear(g,w)&&doorNear(g,w),E=actLead(q.idx)
   if(r)tip=E+' to go out'
   // (a skyscraper: the lift, the stairs, the roof - inside.js)
   // (the lift used to teleport you to the top floor or the lobby, and the prompt said so. It picks
@@ -2115,10 +2207,13 @@ function frame(now){
   // the prompt follows whichever camera this player is on: the look camera projects through three.js,
   // the flat one through the painter's own map()
   const v=onFoot.find(v=>v.i===i),el=$('enter'+i),q=v?.q,a=actionHere(g,q),look=solid.includes(v)
+  // The tap-to-interact flag, set from the same answer that decides whether to float a prompt, so
+  // the two can never disagree. Player one only: a second player is on a keyboard or a pad.
+  if(i===0)canAct=!!a
   const at=a&&(!look||(looks[q.idx]?.blend??1)>.9)&&(look?third.project(i,a.x,a.y,a.z):city.map(a.x,a.y,a.z))
   el.hidden=!at
   if(at){
-   const txt='Press <kbd>'+actKey(q.idx)+'</kbd> to '+a.what;if(el.innerHTML!==txt)el.innerHTML=txt
+   const txt=(touching()?'<kbd>Tap</kbd> to ':'Press <kbd>'+actKey(q.idx)+'</kbd> to ')+a.what;if(el.innerHTML!==txt)el.innerHTML=txt
    // over the car, but kept inside this player's view (a car at the edge of the screen)
    const half=el.offsetWidth/2/(el.parentElement.clientWidth||1)*100,x0=v.x0/city.w*100,x1=(v.x0+v.w)/city.w*100,y0=v.y0/city.h*100
    el.style.left=clamp(at[0]/city.w*100,x0+half+.8,x1-half-.8)+'%';el.style.top=Math.max(y0+14,at[1]/city.h*100)+'%'}

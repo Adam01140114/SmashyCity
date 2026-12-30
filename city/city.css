@@ -107,7 +107,15 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 @media(max-width:730px){#guide{font-size:10px;gap:.52em}#game{font-size:10px}.tools{gap:.46em}#points svg{display:none}}
 @media(pointer:coarse),(max-width:620px){
  :root{--edge:14px;--vert:max(13px,env(safe-area-inset-top))}
- .radarWrap{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(86px,12vw,108px))}
+ /* THE MINIMAP GOES TOP LEFT ON A PHONE, UNDER THE SCORE. Robert asked for it there, and the reason
+    it works is the one that made the pads work: the bottom corners are where your hands are. A map
+    in the bottom left is a map under your own thumb, and on foot it was being shoved around the
+    screen to dodge a stick. Up here nothing covers it and nothing has to move out of its way.
+    --mapTop is measured from #points' real height at runtime (city/main.js), because the score block
+    changes height with the health bar and the wanted stars, and a hard-coded gap either overlaps it
+    on one phone or leaves a hole on another. The fallback is the measured value on a 390px phone. */
+ .radarWrap{top:var(--mapTop,7.4em);bottom:auto;left:var(--edge)}
+ .radarWrap span{align-self:flex-start}
  /* EVERY BUTTON IN THIS HUD SITS ABOVE THE STEERING ZONES, and nothing here may be left to z-index:auto.
     Robert: "the in/out button doesnt seem to work on mobile while in a boat". It did not work in anything:
     `#touch` is position:absolute with NO z-index, so it is not a stacking context, and `#tsteer` inside it
@@ -134,7 +142,7 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
  dialog{padding:1.2rem}.stats strong{font-size:.88rem}.stats span{letter-spacing:.05em}#capture{bottom:25%}
 }
 @media(max-height:540px) and (pointer:coarse){
- #status{bottom:116px;font-size:8px}.radarWrap{bottom:96px;--radar:7em}
+ #status{bottom:116px;font-size:8px}.radarWrap{--radar:7em}
  #touch .jump{right:20vw;bottom:0}#touch button{height:49px;width:53px;z-index:2}
  #heat{top:12px}#stars svg{width:2.2em;height:2.2em}
 }
@@ -455,26 +463,32 @@ body.touch.driving #touch>#tsteer{display:block}
 /* --vert is a TOP inset; using it here parked both sticks under the bottom edge, clipped, on top of the radar
    and the buttons. They sit on the bottom safe area now, and on foot the radar and the button row move up out
    of the corners, which the sticks own. */
-#tfoot .stick{touch-action:none;position:absolute;bottom:calc(max(16px,env(safe-area-inset-bottom)) + .2em);width:8.6em;height:8.6em;border-radius:50%;
- background:#0e18284d;border:2.5px solid #ffffff38;pointer-events:auto;box-shadow:inset 0 2px #ffffff1f}
-/* THE LOOK STICK SITS HIGHER THAN THE MOVE STICK, because the shoot button goes under it. Robert
-   asked for exactly that arrangement: a stick that aims without firing, and a button beneath it. */
-#tfoot .stick.aim{right:var(--edge);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 4.1em);
- background:#2a10104d;border-color:#ff8a7a52}
-#tfoot #tFire{position:absolute;right:var(--edge);bottom:calc(max(16px,env(safe-area-inset-bottom)) + .2em);
- width:8.6em;height:3.5em;border-radius:1.1em;pointer-events:auto;touch-action:none;
- font:800 13px Mont,sans-serif;letter-spacing:.1em;color:#fffdf6;
- background:#d8342ad9;border:2.5px solid #ff9c90a0;box-shadow:inset 0 2px #ffffff26,0 3px #5c1410}
-#tfoot #tFire.on{background:#ff5a45;transform:translateY(2px);box-shadow:inset 0 2px #ffffff26}
-#tfoot #tFire[hidden]{display:none}
-#tfoot #tMove{left:var(--edge)}
-#tfoot .stick i{position:absolute;left:50%;top:50%;width:3.6em;height:3.6em;margin:-1.8em 0 0 -1.8em;border-radius:50%;
- background:#fffdf6cc;box-shadow:0 3px #131d31;transition:transform .05s linear}
-#tfoot .stick.aim i{background:#ff6a5ad8}
-#tfoot .stick em{position:absolute;left:0;right:0;top:-1.5em;text-align:center;font:700 10px Mont,sans-serif;
- letter-spacing:.09em;color:#fffdf6a0;font-style:normal}
+/* EACH PAD IS HALF THE SCREEN. A thumb that has to find a circle in the corner is a thumb that is
+   not looking at the game, and on a phone the corner is also where the hand already covers the view.
+   The pad is the whole half; the circle is a readout drawn where the thumb went down, so you can see
+   what you are telling it without aiming at anything. */
+#tfoot .pad{touch-action:none;position:absolute;top:0;bottom:0;width:50%;pointer-events:auto;
+ -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#tfoot #tMove{left:0}
+#tfoot .pad.aim{right:0}
+/* The knob: hidden until a thumb is down, then drawn at the grab point and offset by the drag. Its
+   position is set from script (--gx/--gy are the grab point in px); the transform is the drag. */
+#tfoot .pad i{position:absolute;left:var(--gx,50%);top:var(--gy,50%);width:7.4em;height:7.4em;
+ margin:-3.7em 0 0 -3.7em;border-radius:50%;opacity:0;transition:opacity .12s;
+ background:#0e18284d;border:2.5px solid #ffffff38;box-shadow:inset 0 2px #ffffff1f}
+#tfoot .pad.aim i{background:#2a10104d;border-color:#ff8a7a52}
+#tfoot .pad.on i{opacity:1}
+/* The firing flash: a tap on the right half shoots, and without this nothing on screen says so. */
+#tfoot .pad.shot i{background:#ff5a45c0;border-color:#ffd9d2}
+/* The hint sits at the bottom of its own half and fades once the pad has been used. */
+#tfoot .pad em{position:absolute;left:0;right:0;bottom:calc(max(16px,env(safe-area-inset-bottom)) + .4em);
+ text-align:center;font:800 10px Mont,sans-serif;letter-spacing:.09em;color:#fffdf6a8;
+ text-shadow:0 2px 4px #0a1220cc;font-style:normal;pointer-events:none;transition:opacity .4s}
+#tfoot .pad.used em{opacity:0}
 
-body.touch:not(.driving) .radarWrap{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
+/* The sticks used to own the bottom corners, so on foot the radar and the button row were shoved up
+   out of their way. The pads are the whole half now and own no corner in particular, so there is
+   nothing to dodge and the HUD stays where it is in a car and on foot alike. */
 body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 9.6em)}
 /* The status strip clears the LOOK stick's label. The stick sits 4.1em higher than it used to,
    because the shoot button went in under it, and at 14.2em the strip and the word LOOK were on the

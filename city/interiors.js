@@ -50,7 +50,7 @@ export function liftUse(g,q,rec){
  if(L.level!==level||L.state!=='open'){
   L.target=level;L.hold=0
   g.emit('local',{text:'Lift called to '+floorName(level),point:null})
- }else g.emit('local',{text:'Step in and press E to pick a floor',point:null})
+ }else g.emit('local',{text:'Step in and '+(document.body.classList.contains('touch')?'tap':'press E')+' to pick a floor',point:null})
 }
 // one tick of every lift that is doing something, carrying whoever is standing in it
 function liftStep(g,h){

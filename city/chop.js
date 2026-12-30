@@ -1,4 +1,6 @@
 import {autos,distance} from './physics.js'
+// On a phone there is no E. One word, so every prompt in this file reads right on both.
+const TAPKEY=()=>document.body.classList.contains('touch')?'Tap':'E'
 import {mix} from './region.js'
 
 const colors=['#5cf4cc','#ffcb58','#df9bff']
@@ -33,7 +35,7 @@ export function startChop(g,garage){
  const j=g.life.job={kind:'chop',index:0,points:[],list:[],bay}
  g.life.cityPin=null;g.life.index=-1;g.life.chopRound??=0
  rotate(g,j)
- tell(g,'Steal a marked car · E to get out and board')
+ tell(g,'Steal a marked car · '+TAPKEY()+' to get out and board')
  return true
 }
 export function match(j,a){
@@ -90,7 +92,7 @@ export function sell(g,j){
  g.emit('career',{kind:'chop'})
 }
 export function chopHint(g,j){
- if(!j.car)return 'WANTED  /  '+Math.ceil(j.refresh-g.t)+'s · '+(g.players[0].car?'E to exit':'E to steal')
+ if(!j.car)return 'WANTED  /  '+Math.ceil(j.refresh-g.t)+'s · '+(g.players[0].car?TAPKEY()+' to exit':TAPKEY()+' to steal')
  if(g.p!==j.car)return 'Return to '+j.item.name+' · '+Math.round(distance(g.p,j.car))+'m'
  if(canSell(g,j))return 'Buyer ready · '+Math.round(j.floor)+'% condition'
  const d=Math.round(distance(g.p,j.bay))
