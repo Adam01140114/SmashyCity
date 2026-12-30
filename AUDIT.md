@@ -4317,6 +4317,106 @@ hillside** - invisible to every check, because the checks' world is flat and the
 `faunanan.mjs` imports `terrainGround` now and its numbers came back sane immediately (0.25 m for a
 crow, not 52 m for a goat). **The other six want the same one-line change.**
 
+### What the one-line change turned up in the other six
+
+Done on branch `agent-realground`. One of the six was right to be flat; the other five were not, and
+switching them found two checks that had been passing on arithmetic that only worked on a plane and
+one that had been **crashing** since the thirty new animals landed. Presence and absence barely
+moved - over all 14,641 chunks of seed 413, exactly one claim of 107 changes (`ducklings` 12 -> 10,
+and correctly: `yardAt`'s `level` test in fauna-livestock.js is the only placement decision in the
+whole chain that reads `G`, and two of those duck ponds are on ground too sloped for a flat sheet of
+water). **The damage was never in which animals drew. It was in every height asserted about them.**
+
+| tool | before | after | what it cost | what it found |
+|---|---|---|---|---|
+| `faunasplit.mjs` (x2) | `G:()=>0`, green | `G:ground`, green | 10.4 -> 11.7 s | `ducklings` 8 -> 6 |
+| `nightlife.mjs` | `G:()=>0`, **RED on main** | `G:ground`, green | 4.1 -> 18.9 s | no wider sweep - see below |
+| `reached.mjs` | `G:()=>0`, green | `G:ground`, green | 3.6 -> 4.9 s | nothing; output identical |
+| `patrol.mjs` | `G:()=>0`, green | `G:ground`, green | 1.5 -> 2.3 s | the ear test was measuring a hill |
+| `sealife.mjs` | `G:()=>0`, green | **left flat, on purpose** | - | the sea really is at 0.0000 |
+| `farmyard.mjs` | already `G:ground`, **RED on main** | green | 0.8 -> 4.2 s | no `g.world`; the topple had no age |
+
+**1. `patrol.mjs` was asserting the height of a mountain.** Its ear test was
+`k.z+k.h/2>1` - "the ear's top clears a metre" - which is a statement about the dog only while the
+ground is at zero. On the real terrain the military window stands **9.48 m to 45.12 m** up and every
+ear box in it tops out at **15.79 m or more** against a threshold of 1 m, so the test was satisfied
+by the altitude: a dog with its ears laid flat, or with no ears at all, passed. Proved both ways -
+ears dropped 22 cm with the old absolute test is **green**, and with the fix is **red** ("0 erect
+ears between them, not 4"). Sampling the ground under the *ear* is not the fix either: the ear hangs
+out to the side of the feet the painter sampled, so on a slope it reads 0.98 m and the two perfectly
+correct dogs on Rail line -27,-36 fail. It is measured against the dog's **own lowest paw inside
+1.5 m**, which is terrain-free by construction - smallest clearance 1.131 m on the flat plane and
+1.131 m on the real terrain, the same number. **The general lesson: an absolute `z` in a fauna check
+is a bug whatever ground it is driven with. Measure an animal against itself.**
+
+**2. `farmyard.mjs` had no `g.world` at all**, which is the same mistake one level up - a check
+driving the painters with a world that does not exist. The chain hands `g` straight to every painter
+and `fauna-water.js`'s `swanAt` asks `g.world.surface(a,v)`, so this did not fail an assertion, it
+threw `Cannot read properties of undefined (reading 'surface')` on the first chunk. The knockdown rig
+had `world:{clear:()=>true}`, a stub that answered one question and threw on every other. Both now
+get the real `World`, which has `clear()` and `surface()` both.
+
+**3. And then farmyard found that its knockdown test was measuring nothing.** `reactions.js`
+`struck()` records a knock-down at `at:g.t` and works the topple out of `age=g.t-k.at`; at age 0 the
+tilt is 0, the slide is `1-exp(0)=0` and the hop is `sin(0)=0`, so **every box of a freshly struck
+animal is drawn exactly where it was**. The check registered the strike and measured the same frame,
+so the topple it was asserting was mathematically zero. It passed anyway - for the goats, who also
+**step aside** when a car is near (0.98 m of box movement with no knock-down in it), which is the
+exact failure mode the comment above that test says it was rewritten to stop. The geese dodge off
+`s.hitNear`, which the test holds true on both sides, so their only car-dependent movement was the
+topple, it was 0.000 m at all 112 car positions on Canal town -11,24, and the check reported that the
+geese "are not wired to knocked()". **They are, and they always were.** Give the strike 0.2 s and a
+goose is thrown **3.993 m against a goat's 3.991 m**; give it 0.4 s and **5.975 m against 5.973 m**.
+Identical. Fixed by registering the strike `LEAD=0.4 s` before the frame that is measured, both
+frames still painted at the same clock so the goat lifting its head out of the grass cancels, and by
+raising the floor from 25 cm to **2 m** so that a side-step cannot satisfy a test for a knock-down.
+Mutation tested both ways, which the old one could not do: `knocked()` deleted from the geese is red,
+and deleted from the **goats** is red too, both at 0.0 cm.
+
+**4. `nightlife.mjs` was red on `main` for want of faunasplit's wider sweep.** Not a ground fault -
+it fails identically before and after. It swept +-26 only, and there is no Bamboo grove within +-26
+of the origin on seed 413, so `panda` drew at none of the 24 hours and was perfectly correct. Twelve
+of the 107 claims are in that position (`alpacas, bittern, curlew, ducklings, gannet, logTerrapins,
+monitorLizard, mudCroc, panda, rabbits, redPanda, sheepdog`). `faunasplit.mjs` hit the identical wall
+and solved it the identical way, so with thirty animals added at once this was always going to go red
+next. It now looks again over +-60 for claims that scored zero, which is what takes it from 4.1 s to
+18.9 s. `byHour` is deliberately not added to: it is a density over one fixed window, and mixing in a
+second window of a different size would make "the quietest hour" a number about nothing.
+
+**5. `sealife.mjs` is the one that is right to be flat, and that is now measured rather than
+asserted.** Its ten animals are on WATER, not on terrain, so the only datum that makes a height mean
+anything is the water surface - and at every one of the ~12,000 boxes they draw on a point the world
+calls water, `hydrology.js`'s `waterZ` is **0.0000 exactly**. So `G:()=>0` is the sea and every height
+in the file is literally metres above it. Run with `G:ground` it is green with identical counts in
+22.2 s against 15.6 s, so nothing was hiding behind the plane, and every absolute height it asserts
+(spout over 2.4 m, fin over 1.6 m) would only get *easier* with real ground under it - flat is the
+stricter of the two as well as the meaningful one. **Two things it turned up on the way, for whoever
+owns them:**
+  - **The game draws these animals proud of the water.** `city/streets.js` passes `ground`,
+    `fauna-sea.js` calls `G` twelve times, and at those same water points `ground()` is not zero: up
+    to **0.33 m** (whale 0.24, orca 0.31, manta 0.31, jellyfish 0.33, shark 0.24) and **0.73 m** under
+    the turtle, because `terrain.js` eases the land onto a soft floor near a shore rather than
+    clamping it at the waterline. A terrain/hydrology question, not a fauna one.
+  - The cormorant's post, the puffins' ledge and the turtle's sand are **land**, and `ground()` under
+    them runs to 1.17 m, 1.17 m and 1.61 m. No assertion there reads their absolute `z`, so none is
+    distorted - but a new one would be wrong on this datum.
+
+### The other half of this is still open: four more tools, same fault
+
+Not in the six above and not touched on `agent-realground`. They call `eventArt` directly and pass
+its `ground` argument positionally, which is why a grep for `G:()=>0` misses them:
+
+| tool | where | also fake | runtime |
+|---|---|---|---|
+| `wildlife.mjs` | lines 267, 316, 366, 419, 468 - `()=>0` | `world:{surface:()=>'sand'}` etc, 5 of them | **13 min a run** |
+| `pigeons.mjs` | lines 46, 216 - `eventArt(s,G,b,n,()=>0)` | - | 11.4 s |
+| `ducks.mjs` | line 24 - `()=>0` | - (uses the real `w`) | 25.0 s |
+| `birds.mjs` | line 26 - `()=>0` | - (uses the real `w`) | 0.4 s |
+
+All four are green today. `ducks.mjs` and `birds.mjs` are the same one-line change as the five above.
+`wildlife.mjs` is a job of its own: five fake worlds as well as five flat planes, and at 13 minutes a
+run a before-and-after costs half an hour before any investigation starts.
+
 ## What faunanan was actually asserting, and the five things wrong with it
 
 It had been red on `main` all night - three separate agents reported it and each named a different

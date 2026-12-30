@@ -30,6 +30,11 @@ import {mix} from '../city/region.js'
 import {outpostFauna} from '../city/fauna-outpost.js'
 import {herdsFauna} from '../city/fauna-herds.js'
 import {knocked} from '../city/happenings.js'
+// THE REAL GROUND, NOT A FLAT PLANE. city/streets.js hands the painters `ground` from
+// city/terrain.js; this handed them a plane at z=0, so every dog and every hare in this check stood
+// at an altitude the game never puts them at. See AUDIT.md, "Every fauna check has been measuring a
+// world that does not exist".
+import {ground} from '../city/terrain.js'
 
 const mod=(v,m)=>(v%m+m)%m
 const SEED=413
@@ -44,7 +49,7 @@ const paint=(b,n,t,fn=outpostFauna)=>{
  const out=[]
  const s={box:(x,y,z,w,l,h,c)=>out.push({x,y,z,w,l,h,c}),hitNear:false,threats:[]}
  const g={t,seed:SEED,night:0,cards:new Set(),players:[{}]}
- const got=fn({s,g,b,n,G:()=>0,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod})
+ const got=fn({s,g,b,n,G:ground,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod})
  return {got,out}
 }
 // How far a box is from a fence section's footprint, as a RECTANGLE and not as a radius: a 6 m
@@ -90,8 +95,26 @@ for(const {b,out,f} of dogs){
    +'section - the patrol is walking ground, not wire')
  }
  // THE EARS, which are the whole silhouette at forty metres. Two boxes a side no wider than 12 cm
- // whose tops clear a metre: nothing else on a dog is that shape in that place.
- const up=out.filter(k=>k.w<=.12&&k.l<=.12&&k.z+k.h/2>1)
+ // whose tops clear a metre OVER THE DOG'S OWN PAWS: nothing else on a dog is that shape in that place.
+ //
+ // This read `k.z+k.h/2>1` - the box's top in WORLD z - and that was a measurement of the dog only
+ // for as long as this file drove the painter with a flat plane. On the real terrain city/streets.js
+ // hands it, the military window stands 9.5 m to 45 m up, every ear box in it tops out at 15.79 m or
+ // more, and `>1` is then satisfied by the HILL: a dog with its ears laid flat, or with no ears at
+ // all, sails through. Sampling the ground under the EAR does not fix it either - the ear hangs out
+ // to the side of the feet the painter sampled, so on a slope it reads a centimetre or two short of
+ // the metre, and the two perfectly correct dogs on Rail line -27,-36 came out at 0.98 m and failed.
+ //
+ // So it is measured against the dog's OWN lowest paw within 1.5 m, which is terrain-free by
+ // construction. Measured over the whole window: smallest clearance 1.131 m on the flat plane and
+ // 1.131 m on the real terrain - the same number, which is what a measurement of an animal rather
+ // than of a mountain looks like.
+ const earUp=k=>{
+  let paw=Infinity
+  for(const o of out)if(Math.hypot(k.x-o.x,k.y-o.y)<=1.5)paw=Math.min(paw,o.z-o.h/2)
+  return k.z+k.h/2-paw>1
+ }
+ const up=out.filter(k=>k.w<=.12&&k.l<=.12&&earUp(k))
  assert(up.length>=4,'the two dogs at '+b.id+' have '+up.length+' erect ears between them, not 4')
 }
 assert(axis.X>=6&&axis.Y>=6,'the window gave '+axis.X+' patrols on a fence running across the chunk '

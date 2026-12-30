@@ -21,6 +21,16 @@ import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
 import {mix} from '../city/region.js'
+// THE REAL GROUND, NOT A FLAT PLANE.
+//
+// Both sweeps below drove the painters with a flat plane, G returning zero everywhere.
+// city/streets.js hands them `ground` from city/terrain.js - the real terrain of the real world. A
+// painter is entitled to decide what it draws, and where, from what it finds under it: a goat wants
+// a crag, a nest wants a roof, a wader wants the waterline. On a flat plane every one of those
+// decisions is taken against a world that does not exist, so "this claim draws boxes somewhere" was
+// an answer about somewhere else.
+// See AUDIT.md, "Every fauna check has been measuring a world that does not exist".
+import {ground} from '../city/terrain.js'
 
 const dir=new URL('../city/',import.meta.url)
 const files=(await readdir(dir)).filter(f=>/^fauna-.*\.js$/.test(f))
@@ -83,7 +93,7 @@ for(let j=-26;j<=26;j++)for(let i=-26;i<=26;i++){
  const s={box:(x,y,z,ww,l,h,c)=>boxes.push({x,y,z,w:ww,l,h,c}),hitNear:false,threats:[]}
  const g={t:7.3,seed:413,night:0,cards:new Set(),players:[{}],world:w}
  const plain=(...a)=>s.box(...a)
- const got=fauna({s,g,b,n,G:()=>0,t:g.t,x:b.x+24,y:b.y,plain,knocked,mod:(v,m)=>(v%m+m)%m})
+ const got=fauna({s,g,b,n,G:ground,t:g.t,x:b.x+24,y:b.y,plain,knocked,mod:(v,m)=>(v%m+m)%m})
  if(!got)continue
  // NOT per chunk: a herd is phase-gated on the clock, so at any one moment some of the chunks it
  // owns legitimately have it out of frame (`if(phase<0||phase>8)continue`). The question is whether
@@ -116,7 +126,7 @@ if(zero.length){
   const n=mix(413,i,j),boxes=[]
   const s={box:(x,y,z,ww,l,h,c)=>boxes.push({x,y,z,w:ww,l,h,c}),hitNear:false,threats:[]}
   const g={t:7.3,seed:413,night:0,cards:new Set(),players:[{}],world:w}
-  const got=fauna({s,g,b,n,G:()=>0,t:g.t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
+  const got=fauna({s,g,b,n,G:ground,t:g.t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
   if(got&&boxes.length&&zero.includes(got))drawn.set(got,(drawn.get(got)||0)+1)
  }
 }

@@ -31,6 +31,12 @@ import {World,B} from '../city/world.js'
 import {mix} from '../city/region.js'
 import {fauna} from '../city/fauna.js'
 import {knocked} from '../city/happenings.js'
+// THE REAL GROUND, NOT A FLAT PLANE. This swept with a flat plane, G returning zero everywhere, and
+// city/streets.js hands the painters `ground` from city/terrain.js. An hour gate is not the only
+// thing that decides whether an animal is out: a painter may also want a level spot, a crag or a
+// waterline, and on a flat plane it is answering about a world that does not exist. See AUDIT.md,
+// "Every fauna check has been measuring a world that does not exist".
+import {ground} from '../city/terrain.js'
 
 const dir=new URL('../city/',import.meta.url)
 const files=(await readdir(dir)).filter(f=>/^fauna-.*\.js$/.test(f))
@@ -64,7 +70,7 @@ for(let j=-W;j<=W;j++)for(let i=-W;i<=W;i++){
   // other is told the same story by both - otherwise this sweep would be testing a world that
   // cannot happen.
   const g={t:7.3,seed:413,hour:h,night:(h>=20.6||h<5)?1:0,cards:new Set(),players:[{}],world:w}
-  const got=fauna({s,g,b,n,G:()=>0,t:g.t,x:b.x+24,y:b.y,
+  const got=fauna({s,g,b,n,G:ground,t:g.t,x:b.x+24,y:b.y,
    plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
   if(!got||!count)continue
   byHour.set(h,byHour.get(h)+1)
@@ -73,6 +79,42 @@ for(let j=-W;j<=W;j++)for(let i=-W;i<=W;i++){
  }
 }
 assert(chunks>1200,'only '+chunks+' chunks streamed - the sweep found nothing to look at')
+
+// A WIDER LOOK BEFORE FAILING ANYBODY - the same escape tools/faunasplit.mjs has, and this file was
+// RED ON MAIN for want of it.
+//
+// +-26 is 2,809 chunks, which is plenty for a common animal and is NOT plenty for a rare one. The
+// giant panda lives in the Bamboo grove and there is no grove within +-26 of the origin on seed 413:
+// it drew at none of the 24 hours here and was perfectly correct, and this check called it dead.
+// faunasplit.mjs hit the identical wall and solved it the identical way - it reports '12 claim(s)
+// drew nothing in +-26' and looks again over +-60 - so with thirty animals added at once this file
+// was always going to go red next, and it did.
+//
+// Only claims that scored ZERO are looked for, so the cost is paid only when there is something to
+// find. byHour is deliberately NOT added to: it is a density measured over one fixed window, and
+// mixing in a second window of different size would make 'the quietest hour' a number about nothing.
+const zero=[...claims].filter(k=>!byClaim.has(k))
+if(zero.length){
+ console.log('           ('+zero.length+' claim(s) drew at no hour in +-'+W+': '+zero.sort().join(', ')
+  +' - looking again over +-60 before failing them)')
+ const wide=new Set(zero)
+ for(let j=-60;j<=60;j++)for(let i=-60;i<=60;i++){
+  if(Math.abs(i)<=W&&Math.abs(j)<=W)continue          // already looked there
+  w.stream(i*B,j*B,0);const b=w.at(i*B,j*B)
+  if(!b)continue
+  const n=mix(413,i,j)
+  for(const h of HOURS){
+   let count=0
+   const s={box:()=>count++,hitNear:false,threats:[]}
+   const g={t:7.3,seed:413,hour:h,night:(h>=20.6||h<5)?1:0,cards:new Set(),players:[{}],world:w}
+   const got=fauna({s,g,b,n,G:ground,t:g.t,x:b.x+24,y:b.y,
+    plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
+   if(!got||!count||!wide.has(got))continue
+   if(!byClaim.has(got))byClaim.set(got,new Set())
+   byClaim.get(got).add(h)
+  }
+ }
+}
 
 // 1. every claim draws at SOME hour
 for(const k of claims)
