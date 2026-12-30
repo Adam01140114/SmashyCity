@@ -41,7 +41,63 @@ const prefix=src.slice(loopAt,lastCall)
 // Every `if(<expr>)continue` and `if(<expr>){...}continue` in front of the last call. A guard whose
 // own body calls eventArt is not a guard at all - it is the call for that kind of chunk - so it is
 // recorded as a SERVER instead, and a chunk it matches counts as reached.
-const all=[...prefix.matchAll(/\bif\(((?:[^()\n]|\([^()\n]*\))*)\)\s*(\{[^\n]*?\})?\s*continue/g)]
+// FIND THE GUARDS BY MATCHING BRACES, NOT BY MATCHING LINE BREAKS.
+//
+// This was a single regex whose block part was `(\{[^\n]*?\})?` - a body that had to fit on ONE
+// LINE. The moment somebody fixed the very gate this check exists to catch, they wrote the fix as
+// a multi-line block, nothing matched, and the check failed with "no continue guards found ...
+// this pattern has stopped matching and the check is measuring nothing". Its own message called it
+// correctly, which is the only reason it did not pass silently.
+//
+// That is the FOURTH check in this repository pinned to the exact shape of source text rather than
+// to what the source does - after the gummies branch, the caravan branch and the verge counter. The
+// pattern is always the same: a regex that encodes today's formatting, and a reformat that reads as
+// a broken feature. The others were found because something looked wrong downstream; this one is
+// worse, because a reachability check that cannot find the guards reports the world as unreachable.
+//
+// So: scan for the token `continue`, and for each one walk BACKWARDS over balanced braces to the
+// `if(` that governs it. Line breaks, indentation and whether the body is braced are all invisible
+// to that. The condition text is still compiled and evaluated against the real world below, which
+// is the part of this check that was always right.
+// Comments are stripped first: the explanation above this gate contains the WORD `continue` three
+// times, and a scanner that reads prose finds guards that are not there.
+const decomment=(t)=>t.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/\/\/[^\n]*/g,' ')
+const findGuards=(raw)=>{
+ const text=decomment(raw), out=[]
+ // Given the index just past a governing `)`, return its condition if an `if` really governs it.
+ // Rejects `for(...)` and `while(...)`, which is the trap below.
+ const condAt=(close)=>{
+  if(text[close]!==')')return null
+  let d=0,k=close
+  for(;k>=0;k--){const c=text[k];if(c===')')d++;else if(c==='('){d--;if(!d)break}}
+  if(k<0)return null
+  const cond=text.slice(k+1,close)
+  let q=k-1; while(q>=0&&/\s/.test(text[q]))q--
+  return text.slice(q-1,q+1)==='if'?cond:null
+ }
+ const back=(k)=>{while(k>=0&&/\s/.test(text[k]))k--;return k}
+ for(const m of text.matchAll(/\bcontinue\b/g)){
+  // SHAPE ONE: `if(<cond>)continue` - the condition's paren is right there. Try this FIRST,
+  // because shape two walks outwards and would sail straight past it to the enclosing for-loop.
+  let cond=condAt(back(m.index-1)), body=''
+  if(cond===null){
+   // SHAPE TWO: the continue sits inside a braced block, `if(<cond>){ ...; continue }`. Walk back
+   // to the brace that OPENS that block, counting depth so an inner {...} does not fool us, then
+   // read the condition in front of it. The statement immediately before the continue is often a
+   // call ending in `)` - that is why shape one must be tried and REJECTED first rather than
+   // trusted: condAt() returns null for it because `eventArt` is not `if`.
+   let k=m.index-1,depth=0,open=-1
+   for(;k>=0;k--){const c=text[k];if(c==='}')depth++;else if(c==='{'){if(!depth){open=k;break}depth--}}
+   if(open<0)continue
+   body=text.slice(open,m.index)
+   cond=condAt(back(open-1))
+  }
+  if(cond===null)continue
+  out.push({cond,body})
+ }
+ return out
+}
+const all=findGuards(prefix).map(g=>[null,g.cond,g.body])
 const mk=g=>{try{return {src:g,fn:new Function('b','d','t','try{return !!('+g+')}catch(e){return false}')}}
  catch(e){return assert.fail('a guard in streets.js will not compile here: '+g)}}
 const served=all.filter(m=>(m[2]||'').includes('eventArt')).map(m=>mk(m[1]))

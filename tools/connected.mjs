@@ -32,6 +32,7 @@
 //     alarms at once and halved the crane's count.
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'fs'
+import {SWEEP} from './sweep.mjs'
 class Shape{scale(){return this}translate(){return this}}
 globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
  Color:class{setStyle(){return this}convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
@@ -59,7 +60,17 @@ const CAPS=new Set(['roofdoor','troof'])
 // is +-20 chunks of seed 413 and never reaches a volcanic region, so all five volcanic models are
 // skipped for want of a placed example rather than by exemption. The fault above was found by
 // running this file's own union-find against items pulled from a real volcano region by hand.
-const SCATTERED=new Set(['vergeBloom','shrub','palm','suspension','hay','tulipbed','gardenBed',
+// workbay IS SCATTERED BY ITS OWN DESIGN, and its source says so: its boxes are non-blocking
+// scenery the car drives straight through, so "the clutter can stand where it reads best instead of
+// where it would be safe". Five shelf boards hanging at even spacings are a rack on the venue's own
+// wall, and the wall is not part of this item. That is a group of objects, not a part that drifted.
+//
+// Two others found the same day WERE faults and were fixed rather than listed here, which is the
+// distinction this set exists to protect: bambooStand's dry cane stepped sideways 26 cm between
+// segments 16 cm wide and floated in three pieces, and tor's peeling flake was hung off a fraction
+// of w instead of off the hashed centre of the slab it peels from, so it stood in mid-air on one
+// hash in sixteen. A model that depicts several things belongs here. A model that came apart does not.
+const SCATTERED=new Set(['workbay','vergeBloom','shrub','palm','suspension','hay','tulipbed','gardenBed',
  'scraps','cotton','basin','island','helipad','tumbleweed','cone','deck',
  'sandbag','logstack','woodpile','grave','mesh','crail','target','vista','marker'])
 
@@ -75,7 +86,14 @@ assert(owner.size>80,'only '+owner.size+' claimed types found - the sweep is not
 const {prop}=await import('../city/models.js')
 const {World}=await import('../city/world.js')
 const B=48,w=new World(413),eg=new Map()
-for(let i=-56;i<=56;i+=2)for(let j=-56;j<=56;j+=2){
+// STEP 1, NOT 2 - A TYPE THIS SWEEP NEVER MEETS IS A TYPE THIS CHECK SILENTLY SKIPS.
+// The ten river models land in columns the even/even sweep stepped straight over: cascadeStep is
+// placed 21 times in seed 413 and appeared in NONE of the sampled chunks, so this check and
+// modelsplit.mjs both passed on it by never seeing it. tools/rivermodels.mjs is what noticed, by
+// asserting that its own types are reachable BY THE SHARED INSTRUMENTS - which is a pattern worth
+// copying. Stepping 1 finds all ten. Four times the chunks, and worth it: a check that quietly
+// omits a type is worse than no check, because it reports green over the gap.
+for(let i=SWEEP.lo;i<=SWEEP.hi;i+=SWEEP.step)for(let j=SWEEP.lo;j<=SWEEP.hi;j+=SWEEP.step){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(c)for(const o of c.items||[])if(o.type&&!eg.has(o.type))eg.set(o.type,{...o})
 }

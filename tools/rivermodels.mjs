@@ -32,6 +32,7 @@
 import assert from 'node:assert/strict'
 import {World,B,generate} from '../city/world.js'
 import {RIVER} from '../city/riverside.js'
+import {inSweep} from './sweep.mjs'
 class Shape{scale(){return this}translate(){return this}}
 globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
  Color:class{setStyle(){return this}convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
@@ -55,7 +56,10 @@ for(const seed of seeds){
   }
   chunks++
   // the chunks tools/connected.mjs, tools/modelsplit.mjs and tools/buried.mjs actually sample
-  const seen=seed===413&&i%2===0&&j%2===0&&Math.abs(i)<=56&&Math.abs(j)<=56
+  // ASK the shared sweep, never restate it - this line used to be a hand-copied mirror of
+  // connected.mjs's loop (`i%2===0&&j%2===0`), so widening that loop left this stale and the check
+  // went on reporting a gap that had just been closed. See tools/sweep.mjs.
+  const seen=inSweep(seed,i,j)
   for(const o of mine){
    const [,where,,ww,ll]=KIND.get(o.type)
    items++

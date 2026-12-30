@@ -143,7 +143,16 @@ export function bambooModel(m,o){
   // ONE DRY CANE LEANING OUT OF THE CLUMP, in three steps rather than a rotated box: cubey, and it is
   // the thing that says this stand has been here for years. Each step overlaps the one below it.
   {const j=(n>>>14&1)?1:-1
-   for(let i=0;i<3;i++)B(j*(w*.22+i*w*.12),l*.1,1.1+i*1.25,.16,.16,1.4,DRY)}
+   // THE DRY CANE LEANED ITSELF INTO THREE PIECES FLOATING IN MID-AIR.
+   // It stepped sideways w*.12 - 26 cm on a 2.2 m clump - between segments that are only 16 cm
+   // wide, so no two of them ever touched, and it started at z=1.1, clear of the root mat that is
+   // the whole reason five canes count as one object. Three sticks hanging in the air in a line.
+   // Nothing could see it: the box count, the colours, the height and the footprint were all right,
+   // and the sweep that finds one example of every model stepped over every chunk that has one.
+   // A LEAN MUST STEP LESS THAN THE WIDTH OF WHAT IS LEANING, or it is not a lean, it is a gap.
+   // 17.6 cm a segment against a 19 cm cane keeps 1.4 cm of overlap and still throws the top of the
+   // cane 53 cm out of the clump, which is what you actually see.
+   for(let i=0;i<3;i++)B(j*(w*.22+i*w*.08),l*.1,.06+i*1.25,.19,.19,1.44,DRY)}
   // two new shoots at the edge: short, fat, dark, and pointed - a bamboo shoot is a cone of sheaths
   for(const j of [-1,1]){
    const sx=j*w*.4,sy=-l*.34*j

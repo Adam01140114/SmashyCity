@@ -27,6 +27,7 @@
 // half-finished move leaves its copy. This check closes it.
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'fs'
+import {SWEEP} from './sweep.mjs'
 
 const dir=new URL('../city/',import.meta.url)
 const raw=f=>readFileSync(new URL(f,dir),'utf8')
@@ -167,7 +168,14 @@ for(const f of FILES){
  const {World}=await import('../city/world.js')
  // real placed items, so each model is built at the size and style the world actually gives it
  const B=48,w=new World(413),eg=new Map()
- for(let i=-56;i<=56&&eg.size<400;i+=2)for(let j=-56;j<=56;j+=2){
+ // STEP 1, NOT 2 - A TYPE THIS SWEEP NEVER MEETS IS A TYPE THIS CHECK SILENTLY SKIPS.
+ // The ten river models land in columns the even/even sweep stepped straight over: cascadeStep is
+ // placed 21 times in seed 413 and appeared in NONE of the sampled chunks, so this check and
+ // modelsplit.mjs both passed on it by never seeing it. tools/rivermodels.mjs is what noticed, by
+ // asserting that its own types are reachable BY THE SHARED INSTRUMENTS - which is a pattern worth
+ // copying. Stepping 1 finds all ten. Four times the chunks, and worth it: a check that quietly
+ // omits a type is worse than no check, because it reports green over the gap.
+ for(let i=SWEEP.lo;i<=SWEEP.hi&&eg.size<400;i+=SWEEP.step)for(let j=SWEEP.lo;j<=SWEEP.hi;j+=SWEEP.step){
   let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
   if(c)for(const o of c.items||[])if(o.type&&!eg.has(o.type))eg.set(o.type,{...o})
  }

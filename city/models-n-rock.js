@@ -194,8 +194,18 @@ export function nRockModel(m,o){
   }
   around(m,core,
    [sx,0,()=>{                                                                // the flake peeling off
-    B(sx*(w*fw[3]*.5+w*.03),oy[3]+l*.1,sz[2],w*.12,l*.4,sz[4]-sz[2],r.band)
-    B(sx*(w*fw[3]*.5+w*.05),oy[3]+l*.1,sz[2]-.1,w*.14,l*.3,Math.max(.14,bodyH*.1),r.dark)}],
+    // THE FLAKE HUNG OFF A FACE THAT IS NOT WHERE IT THOUGHT IT WAS - the same hashed-offset trap
+    // the lichen note below describes, and it left the flake FLOATING, detached from the tor, on
+    // one hash in sixteen. The x here was sx*(w*fw[3]*.5 + w*.03): three per cent of w inside slab
+    // 3's face, but only if slab 3 were centred. It is not - ox[3] shoves it up to 8% of d off
+    // centre, and when that push goes away from the flake's side the overlap is gone and the flake
+    // is a slab of granite standing in mid-air beside the rock. A model whose own comment says it
+    // is "the plinth of living rock it is still attached to" came apart.
+    // Hang it off ox[3], the slab's ACTUAL centre, exactly as the slab itself is drawn. The rule,
+    // for the third time in this file: anything placed against a hashed part must read that part's
+    // hash, never a fraction of w.
+    B(ox[3]+sx*(w*fw[3]*.5+w*.03),oy[3]+l*.1,sz[2],w*.12,l*.4,sz[4]-sz[2],r.band)
+    B(ox[3]+sx*(w*fw[3]*.5+w*.05),oy[3]+l*.1,sz[2]-.1,w*.14,l*.3,Math.max(.14,bodyH*.1),r.dark)}],
    // the grit banked at two feet. Kerb-low and close in on purpose: it reaches outside the box the
    // item claims, and anything TALL out there is something you drive through (tools/sizes.mjs).
    [-sx,fy,()=>B(-sx*(w*.5+sc*.1),fy*l*.12,-.06,w*.2,l*.62,.16+sc*.1,r.scree)],

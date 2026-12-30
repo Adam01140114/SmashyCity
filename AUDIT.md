@@ -4240,3 +4240,56 @@ anything.
 - **A predicate accepting a chunk is not an animal in it.** The beaver's residue asks for 22 lake
   chunks and it draws in 14; the other eight are open water with no bank anywhere in them. Search on
   what the painter DRAWS, not on what the predicate admits, or every number is 50% optimistic.
+
+## Five checks that restated another file instead of asking it
+
+One disease, five cases, all found in a single night. A check copies what another file
+does - its formatting, its loop bounds, its list of kinds - instead of asking that file.
+The copy then rots, and a rotted copy does not go quiet: it reports a working feature as
+broken, or a broken one as working.
+
+1. `wildlife.mjs` matched `}else if(sweets` and reported "the gummies are never drawn"
+   while they were drawn perfectly well - `sweets` is the FIRST branch of its ladder and
+   has no `}else` in front of it.
+2. The same check's caravan branch, the same fault, found the same way.
+3. `verge.mjs` kept its kind counters in a hand-written object the bamboo forest was never
+   added to: `seen.bamb` was undefined, `undefined++` is `NaN`, and it reported "only NaN
+   bamb chunks, so that rule is untested". True, and not for the reason it looked like.
+   Built from the `WANT` table now, so a kind cannot be in one and missing from the other.
+4. `reached.mjs` - the check written to catch the water gate - found its guards with a
+   regex whose block had to fit on ONE LINE. The fix for the very gate it exists to catch
+   was written as a multi-line block, so nothing matched and the check failed saying "this
+   pattern has stopped matching and the check is measuring nothing". Its own message
+   called it correctly, which is the only reason it did not pass silently. It now walks
+   back over balanced braces, so line breaks and indentation are invisible to it - and it
+   is mutation-tested: put the gate back and it names the whale, the orca and the manta.
+5. `rivermodels.mjs` asked whether its types are reachable by the shared instruments - the
+   only check in the repository that asks that, and a good idea - by writing
+   `i%2===0&&j%2===0`, a hand-copied mirror of `connected.mjs`'s loop. Widening that loop
+   left the mirror stale, so it went on reporting a gap that had just been closed.
+
+**The cure is a single definition both sides import.** `tools/sweep.mjs` now holds the
+canonical sweep and `inSweep()`; `connected.mjs`, `modelsplit.mjs` and `rivermodels.mjs`
+all read it. If you change the sweep, change it there.
+
+**And the sweep itself was hiding ten models.** `connected.mjs` and `modelsplit.mjs` SKIP
+any type they find no example of, so a type outside the sweep passes by never being seen.
+The river models land in columns the even/even step walked over: `cascadeStep` is placed
+21 times in seed 413 and appeared in none of the sampled chunks. Stepping 1 instead of 2
+finds all ten - and immediately exposed three models reported as "not one solid thing",
+two of which were real:
+
+- `bambooStand`'s dry leaning cane stepped sideways 26 cm between segments 16 cm wide, so
+  no two touched, and started 1.1 m up, clear of the root mat that is the only reason five
+  canes count as one object. Three sticks hanging in the air. **A lean must step less than
+  the width of what is leaning, or it is not a lean, it is a gap.**
+- `tor`'s peeling flake was hung off `w*fw[3]*.5`, a fraction of the item's width, instead
+  of off `ox[3]`, the hashed centre of the slab it peels from. When that hash pushed the
+  slab away the overlap vanished and the flake stood in mid-air, on one hash in sixteen.
+  **Anything placed against a hashed part must read that part's hash.**
+- `workbay` is scattered by its own design - non-blocking scenery the car drives through -
+  and went in `SCATTERED`, where a model that depicts several objects belongs. A model that
+  came apart does not go there, which is why the other two were fixed instead of listed.
+
+Both faults were invisible to every other instrument: box counts, colours, heights and
+footprints were all correct, and from any distance both photograph perfectly.
