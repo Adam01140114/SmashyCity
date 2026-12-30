@@ -157,7 +157,8 @@ export const INTERIORS=['home','barn','shop','diner','saloon','office','police',
 // city/foot.js rather than placed as world items, so no sweep of the world will ever find them.
 export const CREW=['Bogo','Panda','Jojo','Soto','Bearito','Mormo','DJ Duck']
 export const FOOT=['officer','K9 dog','pedestrian','soldier']
-export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda','butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle','skein','starlings','swallows','stork','woodpecker','barnOwl','pheasant','magpies','kingfisher','goldenEagle']
+export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda','butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle','skein','starlings','swallows','stork','woodpecker','barnOwl','pheasant','magpies','kingfisher','goldenEagle',
+ 'otter','beaverDam','waterVole','moorhen','bittern','coots','grebe','lapwings','curlew','marshHarrier']
 
 export const byRank=()=>[...CATEGORIES].sort((a,b)=>a.rank-b.rank)
 export const categoryOf=type=>CATEGORIES.find(c=>c.types.includes(type))?.id||null
