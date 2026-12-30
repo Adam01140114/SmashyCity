@@ -39,7 +39,12 @@ const {prop}=await import('../city/models.js')
 const LIMIT=3.6
 const w=new World(413)
 const seen=new Map()
-for(let j=0;j<=430;j+=3)for(let i=-30;i<=30;i++){
+// SWEEP REACHES NEGATIVE y NOW (30 Dec). It ran j = 0..430 - positive y only - so the whole
+// Breakwater coast, which lies south of the origin, was never measured by this check at all. Ten
+// new shore models went in under it without their drawn-against-claimed ratio ever being looked at,
+// and the agent that wrote them had to measure that by hand and say so. A check that cannot see
+// half the world is half a check.
+for(let j=-60;j<=430;j+=3)for(let i=-30;i<=30;i++){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B); if(!b)continue
  for(const o of b.items){
   if(seen.has(o.type)||!o.block)continue
