@@ -89,8 +89,10 @@ export function trees2Model(m,o){
    B(lean-.2,u,b0+.3,.07,.26,trunk*.5,KNUCK)                   // a fissure down the bark
    B(lean,u,b0+trunk+.06,.62,.62,.3,KNUCK)                     // the knuckle it is cut back to
    B(lean+.15,u+.19,b0+trunk+.13,.36,.34,.2,KNUCK)             // and the second lobe of it
-   B(lean+.3,u,b0+trunk+.16,.06,.3,.16,SCAR)                   // the scars where the poles came off
-   B(lean-.25,u+.15,b0+trunk+.2,.06,.2,.13,SCAR)
+   B(lean+.3,u,b0+trunk+.16,.06,.3,.16,SCAR)                   // the scars where the poles came off.
+   B(lean-.32,u+.15,b0+trunk+.2,.06,.2,.13,SCAR)               // The second was at lean-.25, inside a
+   // knuckle that is .62 across, so it was sealed in it on every willow in the world; the first, at
+   // lean+.3, stood 2 cm proud and read. Both now stand 4 cm out of the bark they were cut into.
    for(let k=0;k<9;k++){
     const r=H(o,0x157+k+(u>0?11:0))
     const a=k*.7+((r>>>3)%5)*.06,dx=Math.cos(a)*.22,dy=Math.sin(a)*.22
@@ -168,9 +170,9 @@ export function trees2Model(m,o){
   // lowest tier was 2.8 m across starting a metre off the ground, which is why tools/sizes.mjs names it
   // as one of the worst overhangs in the world.
   //
-  // Parts now: two root flares, the trunk in two segments with a fissure up it, SEVEN foliage tiers
+  // Parts now: two root flares, the trunk with a fissure up it, SEVEN foliage tiers
   // narrowing to the top, three sprigs pushed out of the silhouette on their own sides, a dead bare
-  // spur, the sunlit face the afternoon gets to, the cap on the crown, two cones, and the dry needle
+  // spur, the sunlit face the afternoon gets to, the cap on the crown, and the dry needle
   // litter the tree has dropped round its own foot.
   //
   // THE FOLIAGE STARTS AT SKIRT and its width comes off the claimed box as well as the height, so the
@@ -181,9 +183,11 @@ export function trees2Model(m,o){
   const fw=Math.max(.5,w*.9),tw=Math.max(.3,w*.5)
   B(j*.12*w,-.1*w,-.22,fw,fw*.8,.46,DK)                        // two root flares
   B(-j*.1*w,.14*w,-.18,fw*.76,fw*.92,.38,BK)
-  B(0,0,.1,tw,tw*1.04,h*.5,BK)                                 // the trunk, in two segments
-  B(j*.04,-.02,h*.46,tw*.84,tw*.86,h*.4,DK)
-  B(j*tw*.5,0,.4,.06,tw*.6,h*.3,DK)                            // a fissure up the bark
+  B(0,0,.1,tw,tw*1.04,h*.5,BK)                                 // the trunk, to where the foliage
+  B(j*tw*.5,0,.4,.06,tw*.6,h*.3,DK)                            // starts, and a fissure up the bark
+  // The second trunk segment ran h*.46 to h*.86, inside a column of foliage that starts at h*.2 and
+  // is never less than a metre across - sealed, in every build at every size (tools/buriedtrees.mjs).
+  // A cypress is a dark green exclamation mark: what you see of its trunk is the bit below the green.
   const base=Math.max(SKIRT,h*.2),top=h*.96,sp=Math.max(2.2,top-base),th=sp*.26,gap=(sp-th)/6
   const R=Math.min(w*1.06,.36+h*.062)
   for(let i=0;i<7;i++){
@@ -197,12 +201,19 @@ export function trees2Model(m,o){
    const [ax,ay]=dirs[(i+(n>>>3&3))%3]
    B(j*ax*R*.72,ay*R*.72,base+(i+.8)*gap*1.6,R*.72,R*.68,th*.8,F[(i+2)%4])
   }
-  B(-j*R*.6,.2,base+gap*4.4,.12,.12,.9,DK)                     // a dead bare spur sticking out of it
-  B(j*R*.3,-R*.24,base+gap*2.6,R*.5,R*.44,th*1.3,LIT)          // the face the afternoon sun gets to
+  // A DEAD SPUR STICKS OUT. It was drawn as a 90 cm upright at R*.6 of the trunk, inside tiers that
+  // are R across, and a 12 cm upright has no room to stand proud of anything - so it is now the
+  // horizontal stick a dead spur actually is, reaching R*1.3 out of the column while still biting
+  // into it. The sunlit face went the same way: "the face the afternoon sun gets to" was buried at
+  // R*.3 of the trunk, which is as far from the sun as it is possible to be inside this model.
+  B(-j*R*.95,.2,base+gap*4.4,R*.7,.12,.12,DK)                  // a dead bare spur sticking out of it
+  B(j*R*.82,-R*.24,base+gap*2.6,R*.5,R*.44,th*1.3,LIT)         // the face the afternoon sun gets to
   B(j*.06,-.04,Math.max(SKIRT,top-.3),R*.72,R*.68,.5,F[3])     // the cap on the crown
   B(j*.06,-.04,Math.max(SKIRT,top+.15),R*.4,R*.38,.26,LIT)
-  B(-j*R*.4,R*.3,base+gap*1.8,.24,.24,.3,CONE)                 // two cones under the lower tiers
-  B(-j*R*.3,R*.42,base+gap*1.8+.08,.2,.2,.24,CONE)
+  // The two cones under the lower tiers are gone. They were 20 and 24 cm, at R*.3 and R*.4 of a
+  // trunk inside two metres of dark foliage, and no move of a few tens of centimetres puts a 20 cm
+  // box where a photograph of a hill road could find it. The cypress keeps its cone colour where it
+  // already reads: the dry litter it has dropped round its own foot, two lines down.
   B(j*.1*w,-.12*w,-.03,fw*1.5,fw*1.4,.1,LIT2)                  // the needle litter round its own foot
   B(-j*.3*w,.26*w,-.02,fw*.9,fw*.8,.08,CONE)
   return true
@@ -216,8 +227,8 @@ export function trees2Model(m,o){
   //
   // It was 30 boxes. Parts now: four base plates with a bolt pad on each, four columns with the red
   // guard sleeve a car bumps and a hazard band above it, a capital where each column meets the deck,
-  // the soffit, a fascia band and a white stripe on all four sides, the cap on the roof edge, a gutter
-  // along both long sides with two downpipes strapped to columns, six light panels recessed under the
+  // the soffit, a fascia band with a white stripe standing proud of it on all four sides, the cap on
+  // the roof edge, a gutter along both long sides with two downpipes strapped to columns, six light panels recessed under the
   // deck, two conduit runs feeding them, a vent box and a service walkway rail on the roof, a camera on
   // one corner, the extinguisher cabinet on another, and the board hung off whichever side faces out.
   // TEN COLOURS, which is the ceiling, and they are spent on the things a driver actually reads: the
@@ -240,23 +251,34 @@ export function trees2Model(m,o){
   for(const d of [-1,1]){
    B(0,d*(l/2-.14),deck,w,.28,.62,red)                         // the fascia, on all four sides
    B(d*(w/2-.14),0,deck,.28,l,.62,red)
-   B(0,d*(l/2-.17),deck+.2,w*.99,.28,.16,cream)                // and the stripe round it
-   B(d*(w/2-.17),0,deck+.2,.28,l*.99,.16,cream)
+   // THE WHITE STRIPE WAS INSIDE THE RED FASCIA. The fascia is .28 thick with its outer face at
+   // l/2; the stripe was .28 thick centred l/2-.17, which puts it entirely within - so the one
+   // detail this model's palette note calls out as what a driver reads ("the red fascia and its
+   // white stripe") was never drawn where anybody could see it, at every gas station in the game.
+   // It now stands 11 cm proud of the red, which is how a forecourt sign is actually built.
+   B(0,d*(l/2-.03),deck+.2,w*.99,.28,.16,cream)                // and the stripe round it
+   B(d*(w/2-.03),0,deck+.2,.28,l*.99,.16,cream)
    B(0,d*(l/2+.06),deck+.46,w*.9,.2,.2,iron)                   // a gutter along both long sides
   }
   B(0,0,deck+.62,w+.2,l+.2,.22,cap)                            // the cap on the roof edge
   for(const y of [-l*.22,l*.22])for(const x of [-w*.26,0,w*.26])
    B(x,y,deck-.1,2.2,1.1,.12,lit)                              // six light panels under the deck
-  for(const y of [-l*.22,l*.22])B(0,y,deck+.02,w*.86,.14,.12,iron)   // the conduit feeding them
-  // THE RAINWATER, and it is three parts because a downpipe that starts at the gutter and ends in
+  // The conduit was drawn at deck+.02, INSIDE the soffit it was supposed to run along the underside
+  // of - a 12 m run of it at every gas station, never visible. It now hangs at the panels' own
+  // height, deck-.1, which is the one place it belongs and the lowest anything here may hang.
+  for(const y of [-l*.22,l*.22])B(0,y,deck-.1,w*.86,.14,.12,iron)    // the conduit feeding them
+  // THE RAINWATER, and it is two parts because a downpipe that starts at the gutter and ends in
   // mid-air is the fault RENOVATION.md names: anything bolted to a wall is placed off the thing that
-  // drew the wall. So the hopper arm reaches from the gutter back over the column, the pipe runs down
-  // the column it is strapped to, and the shoe stands on the ground.
+  // drew the wall. So the hopper arm reaches from the gutter back over the column, and the pipe runs
+  // down the column it is strapped to and lands on the column's own base plate at .14.
+  // THE SHOE AT ITS FOOT IS GONE. It was .32 square and .14 tall, standing on the ground inside a
+  // base plate that is .9 square and .18 tall - every face of it sealed, at every one of the four
+  // canopies the sweep finds, which is every gas station in the game. The pipe already ends on the
+  // plate, so nothing hangs in mid-air without it.
   for(const x of [-px,px]){
    const y0=py+.25,y1=l/2+.06
    B(x,(y0+y1)/2,deck+.4,.22,y1-y0+.2,.2,iron)                 // the hopper arm off the gutter
    B(x,y0,.14,.2,.2,deck+.26,iron)                             // the downpipe, strapped to the column
-   B(x,y0,0,.32,.32,.14,iron)                                  // and the shoe at its foot
   }
   B(-w*.2,0,deck+.8,1.6,1.2,.5,grey)                           // a vent box on the roof
   B(-w*.2,0,deck+1.26,1.7,1.3,.1,dark)
@@ -298,8 +320,10 @@ export function trees2Model(m,o){
   const brk=Math.max(SKIRT,h*.42)                              // where the trunk gives way
   B(0,0,.14,tw,tw*1.04,brk*.6,BARK)                            // the intact lower trunk, two tones
   B(j*.03,-.02,.14+brk*.6,tw*.94,tw*.96,brk*.42,PAL)
-  B(j*tw*.52,.02,.5,.08,tw*.5,brk*.45,CHAR)                    // the scorch scar down the bark
-  B(j*tw*.4,-tw*.4,.5+brk*.45,.08,.08,brk*.4,CHAR)
+  B(j*tw*.52,.02,.5,.08,tw*.5,brk*.45,CHAR)                    // the scorch scar down the bark, in
+  B(j*tw*.52,-tw*.3,.5+brk*.45,.08,.08,brk*.4,CHAR)            // two steps. The upper step was at
+  // tw*.4 - inside bark that reaches tw*.5 - so the scar stopped dead halfway up the trunk and the
+  // rest of it was drawn in the wood. Both steps now stand the same 2 cm out of the bark.
   // The two halves. Each steps outward and keeps a charred face on the inside, and each step is taken
   // off the height of the break rather than off a constant, so a 6 m and an 11 m trunk both split.
   const sp=Math.max(1.2,(h-brk)/3)
@@ -307,10 +331,14 @@ export function trees2Model(m,o){
    for(let k=0;k<3;k++){
     const off=d*(.1+k*.17)
     B(off,d*k*.05,brk+k*sp,tw*(.52-k*.06),tw*(.56-k*.06),sp*1.08,k===1?PAL:BARK)
-    B(off-d*tw*.2,d*k*.05,brk+k*sp,tw*.16,tw*.5,sp,CHAR)       // the charred inner face
+    // THE CHARRED FACE ONLY EXISTS WHERE THE TWO HALVES HAVE PARTED. At k=0 they are .2 m apart and
+    // .52*tw wide, so they still overlap: the "inner face" drawn there was inside the OTHER half,
+    // in 100% of builds, on both sides. The split opens from k=1, and so does the char.
+    if(k)B(off-d*tw*.2,d*k*.05,brk+k*sp,tw*.16,tw*.5,sp,CHAR)  // the charred inner face
    }
-   B(d*.12,0,brk-.1,tw*.3,tw*.4,.5,SPL)                        // splinters standing out of the break
-   B(d*.3,d*.12,brk-.26,tw*.2,tw*.22,.66,SPL)
+   B(d*tw*.5,0,brk-.1,tw*.3,tw*.4,.5,SPL)                      // splinters standing out of the break -
+   B(d*.3,d*.12,brk-.26,tw*.2,tw*.22,.66,SPL)                  // the first was at d*.12, inside the
+   // trunk top it was supposed to be splintering out of, while its neighbour at d*.3 stood clear.
   }
   B(j*.9*w,-.2*w,.02,.44*w,1.1*w,.16,BARK)                     // the slab of bark it blew off
   B(j*.9*w,-.2*w,.18,.34*w,.92*w,.07,CBRN)                     //   charred on the face that was inside
@@ -318,7 +346,9 @@ export function trees2Model(m,o){
   B(-j*tw*.5,-.1,brk*.5,.1,tw*.44,brk*.5,PAL)                  // a strip still hanging on
   B(j*.5*w,.5*w,.02,.34*w,.3*w,.5,SHOOT)                       // shoots out of the live root
   B(j*.62*w,.4*w,.02,.22*w,.24*w,.36,SHOOT)
-  B(-j*.25*w,.22*w,.04,.44*w,.38*w,.12,MOSS)                   // moss in the shaded side
+  B(-j*.56*w,.22*w,.04,.44*w,.38*w,.12,MOSS)                   // moss in the shaded side, now lapping
+  // out past the root flare rather than drawn inside it - at -.25*w every face of it was within a
+  // flare that reaches -.52*w, so the shaded side had no moss on it anywhere you could stand.
   B(-j*tw*.48,.1,.3,.06,tw*.4,.7,MOSS)
   return true
  }
@@ -331,7 +361,7 @@ export function trees2Model(m,o){
   // boxes (RENOVATION.md rule 2).
   //
   // Parts: three root buttresses radiating out of it, the stump in two tiers set off each other, the
-  // ragged top with the pale sapwood ring, the heart-rot hollow down the middle, a shard of the trunk
+  // ragged top with the pale sapwood ring, the heart-rot hollow in the middle, a shard of the trunk
   // still standing where the rest tore off, five bracket fungi in a staircase up two sides, three
   // toadstools in the litter, moss over the shaded buttress and up the side, the chips and sawdust
   // left where it came down, a seedling that has taken root in the top, and the leaf litter ring.
@@ -358,19 +388,35 @@ export function trees2Model(m,o){
    B(j*.06+d*(rw-rim)/2,-.05,top-.02,rim,rl,d>0?.14:.12,SAP)
   }
   B(j*.06,-.05,top-.1,r*.9,r*.86,.12,ROT)                      // the heart rot open in the middle of it
-  B(j*.06,-.05,top-.34,r*.5,r*.46,.34,ROT)
+  // There was a second, deeper rot box under that one, r*.5 across and .34 down. It sat inside the
+  // box above it and inside the stump around it - sealed on every face, in every build. The hollow
+  // reads from the box that is left; a lining nobody can see down to is not depth, it is a box.
   B(-j*r*.6,r*.4,top-.06,r*.46,r*.4,.56,SAP)                   // a shard still standing where it tore
   B(-j*r*.6,r*.4,top+.46,r*.34,r*.3,.14,FGC)
   // The staircase of brackets. Five of them, two sizes, up the two shaded sides - a bracket fungus
   // grows on the side that stays wet, which is why they are not all the way round. Held in at r*.85
   // so the shelf still bites into the stump: RENOVATION.md's floating band, in fungus form.
   for(let k=0;k<5;k++){
-   const a=2.2+k*.42+((n>>>7)%4)*.2,z=.18+k*(top-.3)/5,d=.54-k*.04
+   // The staircase starts at .4 rather than .18: below that it is inside a root buttress, which
+   // reaches .32 - so the bottom shelf's gill was drawn in the root on every stump in the world.
+   const a=2.2+k*.42+((n>>>7)%4)*.2,z=.4+k*(top-.52)/5,d=.54-k*.04
    B(Math.cos(a)*r*.95,Math.sin(a)*r*.95,z,d,d*.86,.1,k&1?FGC:FGT)
-   B(Math.cos(a)*r*.75,Math.sin(a)*r*.75,z-.05,d*.7,d*.6,.05,HEART)   // the dark gills underneath
+   // THE GILLS SIT UNDER THE SHELF, at the shelf's own bearing radius and not at a smaller one. At
+   // r*.75 the ones the hash put on a diagonal were inside the stump - a circle of radius r puts a
+   // part only r*cos45 from a square rim, which is the same fault the tree file's rim() is about.
+   B(Math.cos(a)*r*.95,Math.sin(a)*r*.95,z-.05,d*.7,d*.6,.07,HEART)   // the dark gills underneath,
+   // .07 deep rather than .05 so they still OVERLAP the shelf above them by 2 cm. Moved out to the
+   // shelf's own radius they no longer reach the stump, and a gill that only meets its bracket at a
+   // shared plane is a loose piece (tools/connected.mjs caught exactly that, the same afternoon).
   }
-  for(let k=0;k<3;k++){                                        // toadstools in the litter round it
-   const a=k*2.4+((n>>>11)%6)*.4,rr=r*(1.2+(k&1?.22:0))
+  for(let k=0;k<3;k++){                                        // toadstools in the litter round it,
+   // on the SAME hash as the buttresses and half a buttress-spacing off it, so they stand in the
+   // gaps between the roots instead of sometimes inside one. On their own independent hash the two
+   // rings collided on one stump in eight and a toadstool was drawn inside a root buttress.
+   // AND THE RING COMES IN TO THE LITTER DRIFT'S OWN HALF-EXTENT (r*1.15). At r*1.2 and r*1.42 the
+   // ones on the axes stood past it, and what had been holding them on was the very root buttress
+   // they were buried in - so moving them out from under the roots left one standing on nothing.
+   const a=((n>>>3)%5)*.3+1.05+k*2.1,rr=r*(1+(k&1?.14:0))
    B(Math.cos(a)*rr,Math.sin(a)*rr,0,.1,.1,.18+k*.04,FGC)
    B(Math.cos(a)*rr,Math.sin(a)*rr,.18+k*.04,.26,.24,.08,TOAD)
   }

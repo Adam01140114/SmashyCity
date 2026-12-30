@@ -512,6 +512,64 @@ from any angle.
 check - it would redden the suite on work that predates it by months), and `--all` lists every box
 with its colour and position.
 
+### The trees are done, and the paragraph above was wrong about how
+
+Measured 30 December, `city/models-trees.js` and `city/models-trees2.js`, every model `buried.mjs`
+names in either file. The eleven of them drew **62 invisible boxes** between them; they now draw
+**4**, and the world draws **9,530 fewer boxes a sweep**:
+
+| | before | after |
+|---|---|---|
+| boxes the world places (`tools/boxbudget.mjs`, 961 chunks) | 520,643 | **511,113** |
+| of those, sealed and never visible | 45,085 (8.66%) | **19,172 (3.75%)** |
+| oak | 38 boxes, 15 buried | 33 boxes, 1 |
+| pine (fir) | 34 boxes, 10 buried | 30 boxes, 0 |
+| canopy / snowpine / splitTrunk / cypressHill / fallenlog / willowrow | 8, 7, 6, 5, 4, 2 buried | **0 each** |
+
+**"So the fix is to MOVE them, not to delete" was half right and it is the expensive half.** Moving
+a box keeps its cost: it buys a detail you can see, which is worth paying for, but only if you can
+actually see it afterwards. Of the 62, **22 were deleted** - four oak branchlets inside a canopy two
+tiers deep, four pine cones 28 cm across inside a metre of needles, five upper trunk segments inside
+the foliage that starts below them, a downpipe shoe inside the base plate it stands on. Nothing a
+photograph can find was lost, and only those 22 took the box count down, which is the point. The
+other 30 or so moved, and every one of those bought something: the forecourt canopy's white stripe,
+which its own palette note calls out as what a driver reads, had been drawn **inside** the red
+fascia at every gas station in the game.
+
+**Two general faults came out of it, and both are worth looking for in any model:**
+
+1. **A ring round an axis-aligned model is a SQUARE, not a circle.** A part placed at radius r on a
+   circle sits only `r*cos45 = 0.71r` from the rim it has to stand proud of, so the ones the hash
+   turns onto the axes poke out and the ones it turns onto the diagonals are swallowed - same model,
+   same box count, half of them visible depending on which way the ring happened to be turned. It
+   buried a third of the pine's sprigs, two of the fallen log's four mushrooms and two of the fungus
+   stump's five gills. `rim()` in `city/models-trees.js` is the fix: keep the bearing the hash chose,
+   put the part on the square rim at it. It also makes the footprint constant across hashes, which is
+   what `tools/roofcut.mjs` measures.
+2. **A part written to fill a gap, in a model whose tiers overlap, is a part filling nothing.** The
+   oak's "three sprays filling between the tiers" and the pine's "four sprigs filling the gaps
+   between the skirts" were written against canopies whose tiers overlap by more than half their
+   depth. There are no gaps. Check the arithmetic of the thing you are filling before you fill it.
+
+**And a trap: moving a box out can detach it.** `tools/connected.mjs` caught a fungus stump in two
+pieces the moment its gills moved from the stump's side to under the shelf they belong to - what had
+been holding a toadstool on was the very root buttress it was buried in. Run `connected.mjs` after
+any of this work, not only `buried.mjs`.
+
+**What is left in the trees, and why.** Four boxes, all of them partly visible rather than sealed:
+the oak's upper trunk (71% of builds - but on a stunted alpine oak it is the only thing joining the
+canopy to the base, and a trunk is in the middle by definition), the oak's burl at the fork (32%),
+one birch scar swallowed by the neighbouring trunk's crown in a stand (11%), one toadstool stem
+inside a root buttress (13%), and the palm's second crown course (14%). Each is one box and each
+reads on most of the trees that draw it.
+
+`node tools/buriedtrees.mjs` is the instrument this was done with - `buried.mjs` keeps ONE example
+per type, and `pine` has three completely different bodies, so it was measuring whichever of the
+three the sweep met first. This builds every variant the world places, counts how many of each there
+are so the waste can be weighted, and `--lines` says which source line drew each buried box and in
+what share of builds. That last number is the one the decision turns on: 100% means delete it, less
+than that means its placement is wrong rather than its existence.
+
 ---
 
 ## This Mac can be made to measure after all: slow the renderer down
