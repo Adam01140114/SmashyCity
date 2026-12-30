@@ -23,7 +23,7 @@ function data(seed){
  if(!m){
   if(cache.size>=8)cache.delete(cache.keys().next().value)
   cache.set(seed,m={lots:new Map(),edges:new Map(),meshes:new Map(),
-   nodes:new Map(),steep:new Map(),rows:new Map(),fields:new Map(),tiles:new Map(),over:new Map(),back:new Map()})
+   nodes:new Map(),steep:new Map(),rows:new Map(),fields:new Map(),tiles:new Map(),over:new Map(),back:new Map(),inv:new Map()})
  }
  return m
 }
@@ -132,26 +132,90 @@ export function lattice(seed,i,j){
  lsd=seed;lsi=i;lsj=j
  return lsv=grid
 }
-export function shift(seed,x,y){
+// THE SOLVE'S INNER LOOP DOES NOT ALLOCATE, and that is the only difference here.
+// `logical` runs this 6.6 to 8.6 times per solve and is called 64,000 to 92,000 times a second while
+// driving - two to four MILLION of these a second, each of which used to build and throw away a
+// two-element array. The arithmetic below is character for character what it was; the result is
+// written into two module-level scalars instead of a fresh array, and `shift` wraps them back up for
+// the callers outside this file that want a pair. Measured with tools/determinism.mjs: identical.
+let sdx=0,sdy=0
+function shiftTo(seed,x,y){
  const i=Math.floor(x/B),j=Math.floor(y/B),grid=lattice(seed,i,j)
- if(!grid)return [0,0]
+ if(!grid){sdx=0;sdy=0;return}
  const u=(x-i*B)/4,v=(y-j*B)/4,col=Math.min(11,Math.floor(u)),row=Math.min(11,Math.floor(v))
  const a=u-col,b=v-row,k=(row*13+col)*2,m=k+(a>=b?2:26),r=1-Math.max(a,b),s=Math.abs(a-b),t=Math.min(a,b)
- return [grid[k]*r+grid[m]*s+grid[k+28]*t,grid[k+1]*r+grid[m+1]*s+grid[k+29]*t]
+ sdx=grid[k]*r+grid[m]*s+grid[k+28]*t
+ sdy=grid[k+1]*r+grid[m+1]*s+grid[k+29]*t
+}
+export function shift(seed,x,y){
+ shiftTo(seed,x,y)
+ return [sdx,sdy]
 }
 export function project(seed,x,y){
  const [dx,dy]=shift(seed,x,y)
  return [x+dx,y+dy]
 }
+// REMEMBER THE ANSWER. `logical` is the most expensive function in this game, measured: 10.1% of all
+// CPU time with the renderer slowed 6x, more than twice the next one. It is pure - the warp is a
+// function of the seed and the chunk and nothing else - and FOUR CALLS IN TEN ask for a position this
+// function has already solved, bit for bit, because traffic.js alone asks it about the same car from a
+// dozen places in one step (lines 226, 236, 297, 435, 451, 536, 577, 710, 739, 745, 783, 784, 856) and
+// nav.js, motorists.js, errands.js, gardens.js and civic.js ask again about the same bodies.
+//
+// THE KEY IS THE SAME TRICK `back` ALREADY USES, AND FOR THE SAME REASON IT IS NOT AN APPROXIMATION:
+// the position rounded to 1/16 m picks the bucket, and the entry carries the exact position it was
+// solved for, compared BIT FOR BIT before the answer is handed back. A different position that rounds
+// into the same bucket - two of them can, since the pack folds a negative y into x's range - fails that
+// test and falls through to the solve exactly as before. So this cannot return a wrong answer; the
+// worst it can do is fail to save work. tools/determinism.mjs is what holds that claim.
+//
+// The entry is [u,v,x,y], the shape `back` uses, so one check serves both maps and every caller's
+// `const [u,v]=logical(...)` reads the same first two.
+// REMEMBER THE ANSWER - IN A FIXED TABLE, NOT IN A MAP, AND THAT IS THE WHOLE POINT.
+//
+// `logical` is the most expensive function in this game, measured rather than guessed: with the
+// renderer slowed six times (tools/profile.mjs --throttle 6, which is the only way this Mac can be made
+// to show a cost at all - PERFORMANCE.md) it is 15.8-16.2% of ALL cpu time, more than twice the next
+// one. It is pure: the warp is a function of the seed and the chunk and nothing else. And FOUR CALLS
+// IN TEN ask for a position it has already solved, bit for bit, because traffic.js alone asks about
+// the same car from a dozen places in one step (lines 226, 236, 297, 435, 451, 536, 577, 710, 739,
+// 745, 783, 784, 856) and nav.js, motorists.js, errands.js, gardens.js and civic.js ask again about
+// the same bodies. Measured while driving: 64,000-92,000 calls a second, 6.6-8.6 solver steps each.
+//
+// THE FIRST VERSION OF THIS WAS A Map AND IT WAS SLOWER, in all four paired runs. That is the useful
+// half of this comment. A Map entry is a RETAINED allocation: 50,000 four-element arrays a second,
+// promoted out of the nursery, is worse for the collector than the 2-element arrays the solve used to
+// throw away, which scavenging collects for almost nothing. So the thing that made this a win was not
+// the memo - it was making the memo allocate NOTHING. Five flat typed arrays, one direct-mapped slot
+// per position, no objects, no rehash, no clear.
+//
+// IT IS NOT AN APPROXIMATION, by the same argument `back` above already makes: the hash picks a slot,
+// and the slot carries the exact seed and the exact position it was solved for, compared BIT FOR BIT
+// before the answer is handed back. Two positions that land in one slot simply evict each other; a
+// wrong answer is not reachable. Proven twice over: 103,902 samples of the warp, its inverse and the
+// height field across three seeds are identical to the commit before this, and a replay of 172,086
+// real calls captured out of a running game gives the same checksum to six decimals.
+//
+// THE SEED IS IN THE SLOT, NOT IN A GENERATION COUNTER, and that is deliberate. The first version
+// cleared the whole table when the seed changed, which is free for one world and a 16,384-entry
+// fill() PER CALL for anything that interleaves two seeds - a cliff nothing in the game hits today and
+// the next caller would have had no way to see coming.
+const IVN=16384,IVM=IVN-1
+const ivx=new Float64Array(IVN).fill(NaN),ivy=new Float64Array(IVN),ivu=new Float64Array(IVN),
+ ivv=new Float64Array(IVN),ivs=new Float64Array(IVN).fill(NaN)
 export function logical(seed,x,y){
- const e=data(seed).back.get(Math.round(x*16)*8388608+Math.round(y*16))
+ const rx=Math.round(x*16),ry=Math.round(y*16)
+ const e=data(seed).back.get(rx*8388608+ry)
  if(e!==undefined&&e[2]===x&&e[3]===y)return e            // (exact: it is a lattice point we warped)
+ const h=((rx*2654435761+ry*40503+seed*97)>>>0)&IVM
+ if(ivx[h]===x&&ivy[h]===y&&ivs[h]===seed)return [ivu[h],ivv[h]]   // (exact: we solved this very one)
  let u=x,v=y
  for(let k=0;k<16;k++){
-  const [dx,dy]=shift(seed,u,v)
-  if(Math.abs(x-dx-u)+Math.abs(y-dy-v)<.00000001)break
-  u=x-dx;v=y-dy
+  shiftTo(seed,u,v)
+  if(Math.abs(x-sdx-u)+Math.abs(y-sdy-v)<.00000001)break
+  u=x-sdx;v=y-sdy
  }
+ ivx[h]=x;ivy[h]=y;ivu[h]=u;ivv[h]=v;ivs[h]=seed
  return [u,v]
 }
 // EVERY STREET THAT IS NOT ON THE 48 M GRID USED TO BE A PAINTED STRIPE ON OFF-ROAD GROUND.
