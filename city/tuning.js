@@ -135,10 +135,64 @@ export function statPanel({rows,resetBtn,carId,onInput=()=>{},onCommit=()=>{}}){
    const live=()=>{if(resetBtn)resetBtn.disabled=!carTuned(id)}
    sl.oninput=()=>{out.textContent=show(setStat(id,field,sl.value));live();onInput()}
    sl.onchange=()=>{live();onCommit()}
+   // and the same number, typed
+   typeable(out,{lo,hi,value:()=>statOf(id,field),show,
+    apply:v=>{setStat(id,field,v);sl.value=v;live();onInput()},done:onCommit})
    row.append(lab,sl,out);rows.append(row)
   }
   if(resetBtn)resetBtn.disabled=!carTuned(id)
  }
  if(resetBtn)resetBtn.onclick=()=>{const id=carId();if(!id)return;resetCar(id);render();onInput();onCommit()}
  return render
+}
+
+// TYPE A NUMBER STRAIGHT IN. Robert: "i should be able to double click the number of any of these
+// and change it by typing."
+//
+// A slider is good for feeling out a value and useless for setting one: there is no way to drag a
+// handling figure to exactly 2.05, and a player who knows the number they want has to hunt for it a
+// pixel at a time. So the readout beside each slider is editable - double-click it (or double-tap
+// on a touch screen), type, press Enter.
+//
+// Lives here rather than in either panel because BOTH panels show these numbers - the garage's and
+// the car shop's - and a readout you can type into in one place and not the other is exactly the
+// drift that putting statPanel() here was meant to stop.
+//
+// Behaviour worth knowing, each of which is a decision rather than an accident:
+//  - the typed value is CLAMPED to the same range the slider has, not rejected. Someone typing 999
+//    into Top speed means "as fast as it goes", and refusing them an answer teaches them nothing;
+//    the number snapping to the ceiling tells them where the ceiling is.
+//  - rubbish (empty, letters, NaN) restores the old value rather than writing zero.
+//  - Escape cancels, Enter and clicking away both commit. A field you cannot back out of is a trap.
+//  - the units come off the field's own formatter, so the box shows "1.30" and not "1.30 t" - you
+//    are typing a number, and making someone retype the unit is a way to make them get it wrong.
+export function typeable(out,{lo,hi,value,show,apply,done}){
+ out.title='Double-click to type a value'
+ out.classList.add('typeable')
+ out.ondblclick=()=>{
+  if(out.querySelector('input'))return
+  const was=value()
+  const box=document.createElement('input')
+  Object.assign(box,{type:'text',inputMode:'decimal',value:(+was).toFixed(String(show(was)).includes('.')?2:0)})
+  box.className='statType'
+  out.textContent='';out.append(box)
+  box.focus();box.select()
+  let settled=false
+  const finish=(keep)=>{
+   if(settled)return
+   settled=true
+   const typed=parseFloat(box.value)
+   const v=keep&&Number.isFinite(typed)?Math.min(hi,Math.max(lo,typed)):was
+   apply(v)
+   out.textContent=show(v)
+   done&&done()
+  }
+  box.onkeydown=e=>{
+   if(e.key==='Enter'){e.preventDefault();finish(true)}
+   else if(e.key==='Escape'){e.preventDefault();finish(false)}
+   e.stopPropagation()          // the game listens on the window; typing must not drive the car
+  }
+  box.onkeyup=e=>e.stopPropagation()
+  box.onblur=()=>finish(true)
+ }
 }

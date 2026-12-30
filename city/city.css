@@ -562,3 +562,11 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
 .wIcon svg{width:1.3em;height:1.3em;fill:#ffb62d;stroke:#ffb62d;stroke-width:1.1;stroke-linecap:round}
 .wStars{margin-left:auto;color:#ffb62d;font-weight:700;white-space:nowrap}
 #stars{background:none;border:0;padding:0;cursor:pointer;display:flex}
+/* THE TYPE-IN BOX on a stat readout (city/tuning.js typeable). Sized off the readout it replaces so
+   the row does not jump when it opens - a panel that reflows the moment you double-click it makes
+   you lose your place in a list of eight numbers. */
+.statType{width:5.2em;box-sizing:border-box;font:inherit;font-variant-numeric:tabular-nums;
+ text-align:inherit;color:#17243a;background:#fffdf6;border:2px solid #ffb62d;border-radius:.3em;
+ padding:0 .24em;outline:none}
+b.typeable{cursor:text}
+b.typeable:hover{text-decoration:underline dotted #ffb62d}

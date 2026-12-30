@@ -1,4 +1,4 @@
-import {FIELDS,rangeOf,statOf,setStat,resetCar,carTuned} from './tuning.js'
+import {FIELDS,rangeOf,statOf,setStat,resetCar,carTuned,typeable} from './tuning.js'
 import {handlingLabel,tires} from './tires.js'
 import {autos,garage,roadLimit,car} from './physics.js'
 import {Model} from './models.js'
@@ -80,6 +80,13 @@ export function showroom(p,choose,keep=()=>{}){
    Object.assign(sl,{type:'range',id:'stat_'+field,min:lo,max:hi,step:(hi-lo)/120,value:statOf(focus,field)})
    sl.oninput=()=>{out.textContent=show(setStat(focus,field,sl.value));spec()}
    sl.onchange=()=>{keep();paint()}
+   // THE SAME NUMBER, TYPED. Robert asked to be able to double-click a stat and type it. The
+   // behaviour lives in city/tuning.js so this panel and the car shop's cannot drift apart - a
+   // readout you can type into in one place and not the other is the exact fault that putting
+   // statPanel() in that file was meant to stop.
+   typeable(out,{lo,hi,value:()=>statOf(focus,field),show,
+    apply:v=>{setStat(focus,field,v);sl.value=v;if(resetBtn)resetBtn.disabled=!carTuned(focus);spec()},
+    done:()=>{keep();paint()}})
    row.append(lab,sl,out);rows.append(row)
   }
   if(resetBtn)resetBtn.disabled=!carTuned(focus)
