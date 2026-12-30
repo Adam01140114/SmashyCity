@@ -88,6 +88,25 @@ to it - that is how a whole street ends up half scale together and looks fine un
   than the rock scatters chips out into the desert. Place a part off the course or face it belongs
   to, worked out first, not off a fraction of `w`, `l` or `h`.
 
+- **A flat model on flat ground is a doormat, and only standing on it tells you.** The player's
+  camera looks DOWN, so what reaches the screen of a low model is its PLAN. A salt marsh whose turf
+  stood 24 cm proud of its own mud, with 60 cm creeks between the hummocks, and a mussel bed on a
+  20 cm platform, were an olive rectangle and a grey rectangle lying on the sand - every box, colour
+  and height count green. Relief on a flat model is not decoration, it is the model: 40-54 cm of
+  turf and 85 cm creeks is a shadow you can see from a car.
+- **A model the colour of the ground it stands on is invisible.** `#ead9ad` and `#c9b183` are the
+  beach's own sand to within a few per cent, and five models in `models-n-coast.js` dissolved into
+  it. The five-to-ten colours have to give contrast INSIDE the model *and* against what it stands on.
+- **A base course may not grow out of the box the item claims.** The first answer to "this base
+  reads as a hard rectangle" was a spur drawn off each one - and measured, all ten then drew 1.5 to
+  2.4 times the LENGTH the world had reserved, which is a thing you drive through and a thing the
+  next item gets placed on top of. Break the outline with what STANDS on the base, and vary the base
+  itself off the position hash, inside the claim.
+- **A model made bigger crowds its neighbours off the map, and only a count of what the world
+  actually placed says so.** A 9.1 m dune placed 9 m up a 12 m beach left no clearance for the
+  wrack line 6.5 m along the shore, and four of the five wrack lines on seed 413 were silently
+  dropped. Count the placements per type after any size change, not just before.
+
 ## Two ways a model comes apart that the box count never shows
 
 Both of these were found by `tools/connected.mjs` after the renovation, in models whose counts were
