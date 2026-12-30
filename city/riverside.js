@@ -21,7 +21,7 @@
 // you can hear it from the road, and the one landmark on a corridor that is otherwise 192 identical
 // chunks. Nothing is moored in a weir chunk - a rowing boat tied across a drop is a rowing boat going over
 // it - and the landing goes with the boat.
-import {B} from './world.js'
+import {B,lakeSurface} from './world.js'
 import {stepAt} from './hydrology.js'
 
 export const WATER=[15,33]       // measured out of surface(); tools/riverside.mjs pins it
@@ -35,11 +35,169 @@ export const TIMBER='#6f5538'
 export const PLANK='#8a6e49'
 export const HULL=['#7a5a37','#6b4d30','#86643c']
 
+// ---------------------------------------------------------------------------------------------------
+// THE MARSH (city/models-n-wetland.js)
+//
+// The river had a landing, a boat and a weir, and between them 192 chunks of mown grass running down to
+// a hard blue edge. A river does not meet grass; it meets a MARGIN - reeds standing in the shallows,
+// lilies on the slack water, peat and moss on the wet ground behind the line - and that margin is the
+// thing that makes the water look like water rather than like a trench full of paint.
+//
+// So the same ten models furnish both kinds of still-water edge this file can reach: the river's two
+// banks, and the shore round every Lake block. They are placed per SHORE rather than per zone, which is
+// why one list of slots serves a bank running north-south and a beach running east-west: the shore knows
+// its own line, which way the water is, and which axis it runs along, and the model is written in that
+// frame (city/models-n-wetland.js says it at length). A rule for one zone would have meant writing every
+// model twice, which is what the canal's barge had to do before `along` existed.
+//
+// NOTHING GOES AFLOAT WITHOUT ASKING THE GROUND FIRST. A reed bed in a car park is worse than no reed
+// bed, and the corners of a lake block, the beach road and the bridge decks at the chunk ends are all
+// places where the obvious arithmetic puts one. Every candidate is probed at all four corners of its own
+// box and at its centre - not just at the point it is pinned to, which is the fault that moored a
+// thirteen metre boat inside a seven metre box - and anything that does not come back with water under
+// the wet half and land under the dry half is simply not placed. tools/riverside.mjs walks the result and
+// asks World.surface() the same question, so the shortcut below cannot drift away from the authority.
+export const MARSH=['reedBed','cattails','bogPool','sphagnumMound','waterLilies','duckweedMat',
+ 'willowStump','boardwalk','sluiceGate','heronPole']
+// Where each one stands relative to the waterline: +1 out in the shallows, -1 back on the wet ground,
+// 0 straddling it. The boardwalk is the only straddler, for the same reason the staithe is one.
+const STAND={reedBed:1,cattails:1,waterLilies:1,duckweedMat:1,willowStump:1,heronPole:1,
+ bogPool:-1,sphagnumMound:-1,sluiceGate:-1,boardwalk:0}
+// The box each declares, IN THE MODEL'S OWN FRAME: along the shore, out toward the water, and how tall.
+// Fixed per type on purpose - city/models.js drawnTop() caches a shape keyed on its size, so a hashed box
+// is a cache entry per item and a hashed TALLEST BOX on anything over 1.6 m is a roof the cutaway misses.
+const BOX={reedBed:[3.0,2.2,1.2],cattails:[1.8,1.5,1.2],bogPool:[2.0,1.8,.6],
+ sphagnumMound:[1.3,1.2,.42],waterLilies:[2.6,2.2,.26],duckweedMat:[3.0,2.6,.22],
+ willowStump:[1.3,1.3,1.3],boardwalk:[1.8,5.2,1.3],sluiceGate:[2.4,1.6,2.3],heronPole:[1.2,1.2,2.9]}
+// Which of them you cannot drive through. The vegetation is soft - you plough through reeds, as you do
+// through a mudWallow's rushes - and the two built things are not.
+const SOLID={boardwalk:'wood',sluiceGate:'stone'}
+// HOW OFTEN EACH TURNS UP, as a bag of twenty-four rather than a one-in-ten draw. Reeds are what a
+// margin is mostly made of; a sluice is an engineering landmark and there should not be one every
+// hundred metres.
+//
+// AND WHAT GROWS HERE FOLLOWS WHAT THE GROUND IS MADE OF, which is the one rule and not a list of
+// zones. Looked at in the game: the lake's shore is 13 m of SAND with palms and sun umbrellas on it,
+// and one draw in five there was coming up peat bog - a black pool and a red sphagnum hummock on a
+// beach, which is the same complaint as a reed bed in a car park. The dry side of the line is probed
+// anyway (nothing goes down without it), so the bag is chosen off what comes back: sand gets the
+// open-water planting and the built things, soft ground gets the peat and the moss. Both bags hold
+// all ten, because a lake does have a boggy corner and a river does have lilies - what changes is how
+// often, which is what the eye actually reads.
+const BAGS={
+ // a sandy lake beach: open water planting, and the built things people put on a shore they use
+ sand:['reedBed','reedBed','reedBed','reedBed','reedBed','cattails','cattails','cattails','cattails',
+  'waterLilies','waterLilies','waterLilies','waterLilies','duckweedMat','duckweedMat','duckweedMat',
+  'willowStump','willowStump','heronPole','heronPole','boardwalk','boardwalk','sluiceGate','sluiceGate',
+  'bogPool','bogPool','sphagnumMound','sphagnumMound'],
+ // soft ground behind the line - the river's grass banks: the same margin, but peat and moss in it
+ soft:['reedBed','reedBed','reedBed','reedBed','reedBed','cattails','cattails','cattails','cattails',
+  'bogPool','bogPool','bogPool','bogPool','sphagnumMound','sphagnumMound','sphagnumMound','sphagnumMound',
+  'waterLilies','waterLilies','waterLilies','duckweedMat','duckweedMat','duckweedMat',
+  'willowStump','willowStump','boardwalk','heronPole','sluiceGate']}
+// NOTHING IN EITHER BAG IS RARER THAN ONE IN FOURTEEN ON THE SHORE IT SUITS, and that is deliberate
+// rather than tidy: a model that turns up in one shore station in twenty-eight is a model that can be
+// absent from a whole region by luck, which is how tools/connected.mjs and tools/modelsplit.mjs end up
+// measuring nine of ten and reporting a pass. Weighting is for how often the EYE meets a thing; it is
+// not a place to put a number so small that the instruments stop seeing it.
+
+// WHAT THE GROUND IS AT A POINT, for the two zones this file furnishes. city/world.js surface() is the
+// authority and generate() cannot call it - a chunk has no neighbours yet while it is being built - so
+// the lake asks the very function surface() delegates to, and the river uses the WATER band that the
+// block at the top of tools/riverside.mjs already pins against surface() to a twentieth of a metre.
+function shoreSurface(seed,b,x,y){
+ if(b.zone==='Lake')return lakeSurface(seed,x,y)
+ const u=x-b.x,v=y-b.y
+ if(Math.min(v,B-v)<6.6)return 'road'            // the bridge decks at the chunk ends
+ if(u>WATER[0]&&u<WATER[1])return 'water'
+ if(Math.min(u,B-u)<6.6)return 'road'            // the lanes down either side
+ return 'grass'
+}
+
+// The shores this chunk has: the line itself, which axis it runs along, which way the water is, and
+// where the along-axis is measured from. The river has two, a lake block's corner chunk has two, its
+// side chunks one and the middle of it none.
+function shoresOf(b){
+ const out=[]
+ if(b.zone==='River'){
+  // an eighteen metre channel: the water is EAST of the west bank and WEST of the east one. Getting
+  // that round the wrong way is the sign error tools/riverside.mjs was written for on the landing.
+  out.push({line:b.x+WATER[0],axis:1,face:0,from:b.y})
+  out.push({line:b.x+WATER[1],axis:1,face:1,from:b.y})
+  return out
+ }
+ // a Lake block is three chunks by three and holds a 13 m beach inside its own edge (city/world.js
+ // SHORE), so the shore runs along whichever of this chunk's sides face dry land.
+ const ci=((b.i%3)+3)%3,cj=((b.j%3)+3)%3
+ if(ci===0)out.push({line:b.x+13,axis:1,face:0,from:b.y})
+ if(ci===2)out.push({line:b.x+35,axis:1,face:1,from:b.y})
+ if(cj===0)out.push({line:b.y+13,axis:0,face:0,from:b.x})
+ if(cj===2)out.push({line:b.y+35,axis:0,face:1,from:b.x})
+ return out
+}
+
+export function marshIn(seed,b,groundAt){
+ const shores=shoresOf(b)
+ if(!shores.length)return
+ // The river's bank is 48 m of continuous margin and gets four stations along it, one dropped per chunk
+ // so no two reaches read the same; a lake shore has the beach's palms and its dock in the middle of it,
+ // so it gets three that stay out of their way.
+ const river=b.zone==='River'
+ const SLOT=river?[11,18,32,38]:[9,18,38]
+ for(let e=0;e<shores.length;e++){
+  const sh=shores[e]
+  const drop=river?(mix(seed^0x5ea1,b.i*4+e,b.j)>>>3)%4:-1
+  for(let k=0;k<SLOT.length;k++){
+   if(k===drop)continue
+   const q=mix(seed^0x7a3d,b.i*64+e*8+k,b.j)
+   // what the dry side of this shore is made of, two metres back from the line
+   const dryAt=sh.axis?[sh.line+(sh.face?2:-2),sh.from+SLOT[k]]:[sh.from+SLOT[k],sh.line+(sh.face?2:-2)]
+   const bag=BAGS[shoreSurface(seed,b,dryAt[0],dryAt[1])==='sand'?'sand':'soft']
+   const type=bag[(q>>>5)%bag.length]
+   const bw=BOX[type][0],bl=BOX[type][1],bh=BOX[type][2],stand=STAND[type]
+   // How far the middle of it sits from the line, worked out off ITS OWN across-extent rather than off
+   // a constant: 0.4 m of clear water behind an afloat one, 0.3 m of dry ground in front of a landward
+   // one, and a straddler pinned so 1.6 m of it is ashore - which is what makes the boardwalk's
+   // landward trestle stand on the bank and its far one in the water.
+   const out=stand>0?bl/2+.4:stand<0?-(bl/2+.3):bl/2-1.6
+   const along=sh.from+SLOT[k]+(((q>>>11)%7)-3)*.5
+   // a point `off` metres toward the water from the line and `ao` along it, in world coordinates
+   const at=(off,ao)=>{const d=sh.face?-off:off
+    return sh.axis?[sh.line+d,along+ao]:[along+ao,sh.line+d]}
+   // every corner of the box and its centre, because a box whose middle is in the water can still have
+   // a third of itself up the beach
+   const probe=[[out,0]]
+   for(const dq of [-1,1])for(const dp of [-1,1])probe.push([out+dq*(bl/2-.15),dp*(bw/2-.15)])
+   let ok=true
+   for(const [off,ao] of probe){
+    const p=at(off,ao),g=shoreSurface(seed,b,p[0],p[1])
+    const want=stand?(stand>0?'water':'land'):(off<0?'land':'water')
+    if(want==='water'?g!=='water':(g!=='grass'&&g!=='sand'&&g!=='mud')){ok=false;break}
+   }
+   if(!ok)continue
+   const here=at(out,0)
+   // A STRADDLER TAKES ITS LEVEL FROM THE BANK, not from the water its far end hangs over - the same
+   // thing the staithe does, and for the same reason: a deck set at the waterline is a deck you step
+   // DOWN onto off the grass.
+   const foot=stand?here:at(-(bl/2-.4),0)
+   b.items.push({type,owner:b.id,id:b.id+'/m'+b.items.length,x:here[0],y:here[1],
+    w:sh.axis?bl:bw,l:sh.axis?bw:bl,h:bh,g:groundAt(seed,foot[0],foot[1]),
+    axis:sh.axis,face:sh.face,style:(q>>>17)%4,wet:stand>0?1:0,
+    block:!!SOLID[type],mat:SOLID[type]||undefined})
+  }
+ }
+}
+
 const mix=(s,i,j)=>{let h=Math.imul(s^(i*0x9e37),0x85eb)^Math.imul(j+0x2f1b,0xc2b2)
  h^=h>>>13;h=Math.imul(h,0x27d4);return (h^h>>>16)>>>0}
 
 export function riversideIn(seed,b,groundAt){
+ // The marsh goes in on every still-water edge this file reaches, the lake's included, and BEFORE the
+ // weir's early return - a weir chunk has two banks like every other and there is no reason its margin
+ // should be bare grass.
+ if(b.zone==='Lake'){marshIn(seed,b,groundAt);return b}
  if(b.zone!=='River')return b
+ marshIn(seed,b,groundAt)
  // a weir, where hydrology says this chunk takes its fall all at once
  const head=stepAt(seed,b.i,b.j)
  if(head){
