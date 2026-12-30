@@ -214,6 +214,101 @@ function medGround(c,lot,detail,rect,r){
  if(lot.key.endsWith('m')){rect(9,9,30,30,'#b8b0a0');for(let k=0;k<10;k++)rect(9,9+k*3,30,.1,'#a39b8c')}
  if(z==='River'){rect(13,6.6,22,34.8,'#7fb85a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
 }
+// THE BAMBOO FOREST (world.js): roads, and then four kinds of ground that are four different places.
+//
+// A FAMILY OF GROUNDS, NOT ONE GROUND WITH FOUR TINTS. The one thing a biome's ground has to do is
+// tell you which of its zones you are in before you read the HUD, and the way this file's other
+// families do that is by changing WHAT IS DRAWN and not only what colour it is - the tulip stripes,
+// the wheat strips, the ash ellipses, the glowing cracks. So:
+//
+//   Bamboo grove     the darkest soft ground in the game outside the volcano, because a closed cane
+//                    canopy is what makes a grove - plus the fallen leaf litter that collects under
+//                    one, in long thin flecks the way cane leaves lie.
+//   Misty terraces   flooded treads and the risers between them: two bands of standing water with
+//                    sky in them and a packed-earth lip on each. These are the same two bands
+//                    world.js groundSurface() calls water, so what you see is what you drive into.
+//   Tea village      a rammed-earth yard between the houses and clipped rows behind them - worn
+//                    ground, which is what a lived-in place looks like from above.
+//   Karst pillars    pale limestone: scree fans at the foot of the towers and the grass thinning out
+//                    between them, because what grows on bare carbonate rock is not much.
+//   Stone bridge     the channel, with a dressed stone quay either side of the water - the only
+//     river         watercourse in this biome, and the quay is what makes it built rather than wild.
+//
+// Everything scattered here comes out of the shared rng(527) and is PERIODIC or inset, for the reason
+// the long note below landWash gives: one painted tile is shared by every chunk of the same key in
+// the world, so nothing here can know where it is.
+function bambooGround(c,lot,detail,rect,r){
+ const z=lot.zone,grove=z==='Bamboo grove',karst=z==='Karst pillars'
+ // the soil, before anything is drawn on it: deep under the canopy, pale on the limestone, worn in
+ // the village, fresh green on the terraces and the riverbank
+ const soil=grove?'#3f7a44':karst?'#8fa272':z==='Tea village'?'#7aa652':'#6fa85a'
+ rect(-.12,-.12,48.24,48.24,'#6a6e7c')
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffe9a8',med(lot,'senw'[k]));c.restore()}
+ c.fillStyle=soil;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ // The wash's own family per zone: a grove is damp and dark and shows black leaf mould where the turf
+ // is thin, limestone shows WHITE rock rather than brown earth, and the worked ground shows mud.
+ landWash(rect,soil,7.1,karst?{damp:'#5e6b4a',pale:'#dfe4cf',bare:'#cfd2c0',step:3.2}
+  :grove?{damp:'#1f3a26',pale:'#86b25c',bare:'#4a3a28',step:3.0}
+  :{damp:'#2f4a2c',pale:'#cfe0a0',bare:'#8a6f46',step:3.3})
+ if(grove){
+  // the leaf litter under a stand: cane leaves are long and narrow, so the flecks are too, and they
+  // lie both ways because two stands do not shed in one direction
+  if(detail)for(let k=0;k<54;k++){const a=7.4+r()*33,b=7.4+r()*33
+   if(k%2)rect(a,b,1.3+r()*1.5,.17,r()<.5?'#8a9a4e':'#6e7f3e')
+   else rect(a,b,.17,1.3+r()*1.5,r()<.5?'#7f9048':'#5e7036')}
+  // and the shade of the stands themselves. Smaller and much lighter than the first version, which
+  // was seven big ellipses of '#2e5c35' and read on screen as dark blobs painted on the floor rather
+  // than as dapple under a canopy - fourteen half the size at a third of the contrast reads as light
+  // coming through cane, which is what it is meant to be.
+  for(let k=0;k<14;k++){c.fillStyle='#3a6f3f';c.beginPath();c.ellipse(9+r()*30,9+r()*30,1.2+r()*1.7,.7+r()*.9,r()*3,0,Math.PI*2);c.fill()}
+ }
+ if(z==='Misty terraces'){
+  // TWO FLOODED TREADS, at exactly the bands world.js groundSurface() calls water: 15-21 and 27-33.
+  // Each is an earth lip, then the water, then a pale sheen where the sky is in it. The lip is drawn
+  // 0.4 m wide on BOTH sides so the step reads as a step rather than as a stripe of paint.
+  const deep=lot.key.endsWith('1')
+  for(const [u0,u1,wet] of [[15,21,deep?'#4e8fa8':'#5c9cb2'],[27,33,deep?'#5c9cb2':'#4e8fa8']]){
+   rect(u0-.5,6.6,.9,34.8,'#7f6a44');rect(u1-.4,6.6,.9,34.8,'#7f6a44')   // the earth lips, up- and downhill
+   rect(u0,6.6,u1-u0,34.8,wet)                                           // the flooded tread
+   rect(u0+.6,6.6,(u1-u0)*.42,34.8,'#79b7c6')                            // the sky in the water
+   if(detail)for(let k=0;k<9;k++)rect(u0+.4+r()*(u1-u0-1.4),8+r()*31,.9+r()*1.3,.13,'#bfe2e8')
+   // the young crop standing in it, in short rows across the tread
+   if(detail)for(let k=0;k<13;k++)rect(u0+.9+((k*7)%5)*(u1-u0-2)/5,8.4+k*2.5,.4,.75,'#8fcf5e')
+  }
+  // and the dry ground between and outside them, grazed down the way a terrace bank is
+  if(detail)for(let k=0;k<22;k++){const a=7+r()*34;if(a>14.4&&a<33.6)continue;rect(a,7+r()*34,.6,.2,'#5f9148')}
+ }
+ if(z==='Tea village'){
+  // the rammed-earth yard the houses stand round, and the swept tracks across it
+  c.fillStyle='#a08a62';c.beginPath();c.roundRect(11,11,26,26,2.2);c.fill()
+  landWash(rect,'#a08a62',0,{box:[11,11,26,26],step:2.6,damp:'#6b5838',pale:'#cdb98c',bare:'#8a7348'})
+  for(let k=0;k<5;k++){c.strokeStyle='#8c7752';c.lineWidth=.3;const y=13+k*5.4;c.beginPath();c.moveTo(11.4,y);c.bezierCurveTo(20,y+r()*4-2,29,y+r()*4-2,36.6,y+r()*3-1.5);c.stroke()}
+  // the clipped tea rows behind the houses: short dark hedges in even lines, which is what a tea
+  // garden is and the one thing that says this village grows something
+  for(let k=0;k<4;k++)for(let n=0;n<7;n++)rect(9.4+n*4.6,38.4+k*.9,3.4,.52,k%2?'#2f5c34':'#3a6b3c')
+ }
+ if(karst){
+  // SCREE FANS at the foot of the towers - pale, angular, and spreading downhill rather than round,
+  // which is what tells a rock fall from a puddle. Four of them, each a wedge of chips.
+  for(let k=0;k<4;k++){
+   const a=10+r()*28,b=10+r()*28
+   c.fillStyle='#d2d6c4';c.beginPath();c.moveTo(a,b);c.lineTo(a-2.4-r()*2,b+4.6+r()*3);c.lineTo(a+2.4+r()*2,b+4.6+r()*3);c.closePath();c.fill()
+   if(detail)for(let n=0;n<7;n++)rect(a-2+r()*4,b+1+r()*3.4,.3+r()*.4,.28,'#b6bba6')
+  }
+  // and the bedding planes showing through where the turf has gone altogether
+  for(let k=0;k<6;k++){c.fillStyle='#c4c9b6';c.beginPath();c.ellipse(9+r()*30,9+r()*30,2+r()*2.6,.9+r(),r()*3,0,Math.PI*2);c.fill()}
+  if(detail)for(let k=0;k<20;k++)rect(7+r()*34,7+r()*34,.26,.26,'#e2e6d6')
+ }
+ if(z==='Stone bridge river'){
+  // the dressed quay either side, then the water. The quay is two courses - a kerb course at the
+  // water's edge and the paving behind it - so the bank reads as built and not as a painted margin.
+  rect(13,6.6,22,34.8,'#9a9382');rect(14.2,6.6,19.6,34.8,'#857f70')
+  rect(15,6.6,18,34.8,'#3b8fb0');rect(19,6.6,10,34.8,'#4ba0bf')
+  for(const u of [13.4,34.2])for(let k=0;k<11;k++)rect(u,7+k*3.2,1.2,2.6,k%2?'#a8a190':'#908a7c')  // the coping stones
+  if(detail)for(let k=0;k<9;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')
+ }
+ if(lot.over)paintOver(c,lot.over,detail)
+}
 // the coast south of the start (breakwater.js): its land worked out cell by cell (0.67 m) from the same shores and
 // heights it's built from - the harbour's water, the foam at its edge, the beach, the quay and the promenade, the
 // breakwater's stones, the cliffs' rock, grass - then its roads drawn over that, and the edge streets round it
@@ -405,6 +500,7 @@ export function ground(c,lot,detail){
  if(lot.candy)return candyGround(c,lot,detail,rect,r)
  if(lot.mil)return milGround(c,lot,detail,rect,r)
  if(lot.med)return medGround(c,lot,detail,rect,r)
+ if(lot.bamb)return bambooGround(c,lot,detail,rect,r)
  rect(-.12,-.12,48.24,48.24,'#66697a')
  for(let k=0;k<4;k++){
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)

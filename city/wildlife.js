@@ -47,6 +47,13 @@ const HOME={
  'Amber Falls':['bird','frog'], 'Garden Hills':['bird'], 'Mountain':['bird'],
  // Dry country: cicadas in the heat, not a dawn chorus.
  'Pyramids':['cicada'], 'Dry wash':['cicada'], 'Canyon':['cicada','owl'],
+ // The bamboo forest. A cane wood is a wood, so it gets the woods' bird-and-owl; the terraces are
+ // standing water on a warm hillside, which is frogs before it is anything else; the village is a
+ // lived-in place with gardens round it; the limestone towers are what raptors and owls nest on, and
+ // the river is frogs again. Named rather than left on open country for the same reason Open ocean
+ // was: a dawn chorus over a flooded paddy at 3am is the fault this table exists to stop.
+ 'Bamboo grove':['bird','owl'], 'Misty terraces':['frog','bird'], 'Tea village':['bird','cricket'],
+ 'Karst pillars':['bird','owl'], 'Stone bridge river':['frog','bird'],
  // The west district's own neighbourhoods are city blocks and belong with the city.
  'Foundry Row':[], 'Civic Square':[], 'The Arcade':[], 'Old Quarter':[], 'Ironworks':[],
  'Crown Heights':[], 'Airport':[]

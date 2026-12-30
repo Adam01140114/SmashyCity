@@ -167,10 +167,10 @@ function farColour(seed,z,i,j,edge){
  if(FAR_WATER.has(z))return edge?'#6b7080':'#3fb3d6'
  if(edge)return '#6c6e7b'
  const bio=biomeAt(seed,i,j)
- return {desert:'#e9c98f',snow:'#eef3f7',volcano:'#5a4646',candy:'#f2b2cf',military:'#8a9070',medieval:'#7fae5f',windmill:'#9ccf6a'}[bio]||(['Orchards','Pine forest','The Heights','Fields'].includes(z)?'#6fae5a':z==='Dry lake'||z==='Airport'?'#d8c08a':'#9aa0ab')
+ return {desert:'#e9c98f',snow:'#eef3f7',volcano:'#5a4646',candy:'#f2b2cf',military:'#8a9070',medieval:'#7fae5f',windmill:'#9ccf6a',bamboo:'#4f8f4e'}[bio]||(['Orchards','Pine forest','The Heights','Fields'].includes(z)?'#6fae5a':z==='Dry lake'||z==='Airport'?'#d8c08a':'#9aa0ab')
 }
 // (buildings whose windows light up at night: lights)
-const BUILT=new Set(['house','shop','diner','office','depot','tudor','cabin','ginger','farmhouse','lodge','gable','saloon','barracks','policehq','firehall','hospital','school','skyscraper','mart','terminal'])
+const BUILT=new Set(['house','shop','diner','office','depot','tudor','cabin','ginger','farmhouse','lodge','gable','saloon','barracks','policehq','firehall','hospital','school','skyscraper','mart','terminal','teaHouse'])
 const UP=['guard','pier','gantry','pylon','roofdoor','troof','tportal','arch','crail']
 // ---------------------------------------------------------------- the view
 export class Third{

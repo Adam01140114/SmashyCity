@@ -40,7 +40,13 @@ export const CATEGORIES=[
    'seaStack','naturalArch','hoodoos',
    'fernClump','bramble','tidePool','driftwood','snowDrift','mudWallow',
    // the cold and the high (city/models-alpine.js): a drystone waymark on a pass, a frozen tarn
-   'cairn','frozenPool']},
+   'cairn','frozenPool',
+   // the bamboo forest (city/models-bamboo.js): a clump of moso cane, which is the one plant in this
+   // game that is many thin verticals with the leaves only at the top rather than a trunk and a
+   // canopy, and the pale limestone tower its Karst pillars are named for - added only after the zone
+   // was looked at in the game, where the `crag` and `butte` it reused came out volcanic black and
+   // desert red with every check still green
+   'bambooStand','karstTower']},
 
  {id:'npcs',name:'People and creatures',rank:3,
   why:'The only things in the world that move like you do, and the ones you stand next to. Robert on the army ground: "these tiny men in green, they are super tiny as well." They are drawn by crew.js and foot.js rather than placed as world items, so CREW, FOOT and ANIMALS below are the list - a sweep of the world will never find one.',
@@ -53,6 +59,8 @@ export const CATEGORIES=[
    'hazardrail','mesh','wirefence','ironfence','candyfence','sandfence','fieldfence','snowpole',
    'drystone','wall','col','hitch','guard','vent','scraps','glass','solar','ramp','deck','mooring','vista','viewer',
    'directory','guideStone','trailPost','pump','premiumPump','pricesign','helipad','target','grave',
+   // the bamboo forest's street lamp (city/models-bamboo.js): a carved stone lantern, lit at night
+   'stoneLantern',
    'bench','bollard','jumpPost','startline','strip','railtrack','tideSign','trailSign','windflag','scope','fishStand',
    // The kerb line (city/curb.js): the gutter channel, kerb face, kerb top and edge course that
    // follow a road's longitudinal grade and cross slope, and the retaining wall at the back of a
@@ -75,6 +83,9 @@ export const CATEGORIES=[
    // hours, because tools/catalogue.mjs sweeps a fixed set of chunks and none of theirs came up in
    // it. A model nobody can see on the catalogue is a model nobody checks.
    'school','grandstand','pyramid','roadsideInn','shuttered','workbay','bayWall',
+   // the bamboo forest's Tea village (city/models-bamboo.js): a timber house under a deep upswept
+   // tiled roof, which is the silhouette that says where you are from two hundred metres off
+   'teaHouse',
    // NOT 'parkade': models-venues.js draws one, but no generator ever places one. Two independent
    // sweeps agree - 9,211 chunks and 6,561 chunks, no parkade in either. The model is kept (and was
    // renovated) so whoever wires it up gets a finished one, but a page of what is in the game should
@@ -101,7 +112,7 @@ export const INTERIORS=['home','barn','shop','diner','saloon','office','police',
 // city/foot.js rather than placed as world items, so no sweep of the world will ever find them.
 export const CREW=['Bogo','Panda','Jojo','Soto','Bearito','Mormo','DJ Duck']
 export const FOOT=['officer','K9 dog','pedestrian','soldier']
-export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar']
+export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda']
 
 export const byRank=()=>[...CATEGORIES].sort((a,b)=>a.rank-b.rank)
 export const categoryOf=type=>CATEGORIES.find(c=>c.types.includes(type))?.id||null

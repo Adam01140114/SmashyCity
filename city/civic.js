@@ -305,6 +305,10 @@ function worksKit(b,seed,type,n){
  if(bio==='volcano')return WORKS.volcanic
  if(bio==='candy')return WORKS.biscuit
  if(bio==='medieval')return n%4?WORKS.stone:WORKS.timber
+ // The bamboo forest builds in timber on a stone footing, which is what a tea house and a terrace
+ // retaining wall both are - mostly timber, because the one material this country has more of than
+ // anywhere else is cane and wood.
+ if(bio==='bamboo')return n%3?WORKS.timber:WORKS.stone
  if(bio==='military')return WORKS.concrete
  if(z==='Old town'||z==='Gingerbread town')return n%3?WORKS.brick:WORKS.stone
  if(z==='Freight yards'||type==='depot'||type==='container'||type==='hangar'||type==='crane'||type==='scaffold')return WORKS.concrete

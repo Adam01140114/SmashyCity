@@ -255,7 +255,12 @@ for(const seed of [1,7,413,9001,20260101]){
 // the thing it was measured from: generate the world again and count. Put trees in a new region and
 // this fails until the table is told about it - which is the only way a table like this stays true.
 {
- const TREES=['pine','snowpine','oak','palm','cypressHill','deadtree','cactus','alpine']
+ // `bambooStand` joined this list with the bamboo forest. It is a tree for the only purpose this
+ // list serves - deciding whether a region grows a WOOD that horizon.js has to stand up in the middle
+ // distance - and without it the Bamboo grove, which grows nine stands a chunk, was bare ground from
+ // any hilltop. Adding a type here makes the check see MORE, so every zone that grows one has to be
+ // in the table below or explained there.
+ const TREES=['pine','snowpine','oak','palm','cypressHill','deadtree','cactus','alpine','bambooStand']
  const tally=new Map()
  for(const seed of [1,413,9001]){
   const w=new World(seed)

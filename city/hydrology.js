@@ -65,6 +65,14 @@ export const CH={
  'Lava river':       {band:[15,33],axis:'u',g:'flow',grade:.0110},
  'Grand canal':      {band:[15,33],axis:'u',g:'flow',grade:0,lock:2.2},
  'Canal town':       {band:[21,27],axis:'v',g:'town',grade:0,keep:[24,2.6]},
+ // The bamboo forest's channel. Same band and the same 'flow' group as every other column river, so
+ // where a bamboo region meets a medieval or a candy one the water runs straight on down the same
+ // channel rather than each half hunting for its own mouth - see the note above about the 8 m cliff
+ // of standing water that giving them separate groups produced. A touch steeper than the medieval
+ // river (0.0072 against 0.0060) because this is hill country draining off terraced slopes, and no
+ // weir: like the chocolate river it gets a gradient and no steps, because a step in open water with
+ // nothing standing in it is the unexplained cliff this file exists to stop.
+ 'Stone bridge river':{band:[15,33],axis:'u',g:'flow',grade:.0072},
 }
 export const RISE_MAX=16        // no watercourse stands more than this above the sea it runs to
 // (WATER_BANK and WATER_STEP, not BANK and STEP: canal.js exports a BANK and glasswater.js a STEP, and

@@ -117,6 +117,7 @@ export function zone(seed,i,j){
  if(bio==='candy')return candyZone(seed,i,j)
  if(bio==='military')return milZone(seed,i,j)
  if(bio==='medieval')return medZone(seed,i,j)
+ if(bio==='bamboo')return bambooZone(seed,i,j)
  if(preserve(seed,i,j))return j>=6?'Mountain':j===3?'Orchards':'Pine forest'
  if(west(i,j))return 'West End'
  const nearby=district(seed,i,j)
@@ -157,6 +158,9 @@ function pickArea(seed,bi,bj){
 // tools/basins.mjs checks this list against the water the game really draws, so it cannot drift.
 const WET=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town',
  'Lava river','Chocolate river','River','Frozen river','Frozen lake','Oasis','Alder Lake','Whale Sound',
+ // the bamboo forest's channel: a real river between stone quays, so the hills either side of it are
+ // brought down to the water the same way every other watercourse's are
+ 'Stone bridge river',
  // Breakwater is the coast town south of the start: terrain.js leaves it out of WATERY because it
  // shapes that town itself, but there really is harbour water in the middle of those chunks and a
  // landform that does not know it raises a hill out of the sea. tools/basins.mjs found it.
@@ -431,7 +435,7 @@ export function grain(name){
 // seed picks. (A biome not built yet is city for now: READY lists the ones that are.)
 export const REG=24
 const RING=[];for(let a=-2;a<=1;a++)for(let b=-2;b<=1;b++)if(!(a>=-1&&a<=0&&b>=-1&&b<=0))RING.push(a+','+b)
-const BIOMES=[...Array(16).fill('city'),'desert','snow','windmill','volcano','candy','military','medieval'],READY=['city','desert','snow','windmill','volcano','candy','military','medieval']
+const BIOMES=[...Array(16).fill('city'),'desert','snow','windmill','volcano','candy','military','medieval','bamboo'],READY=['city','desert','snow','windmill','volcano','candy','military','medieval','bamboo']
 export function biome(seed,ri,rj){
  if(ri>=-1&&ri<=0&&rj>=-1&&rj<=0)return 'city'
  const others=READY.filter(b=>b!=='city')
@@ -507,6 +511,44 @@ export const MEDS=[...MED,'River']
 function medZone(seed,i,j){
  if(mod(i,18)===0)return 'River'
  return MED[mod(hash(seed^0x3ed1,Math.floor(i/3),Math.floor(j/3))>>>12,MED.length)]
+}
+// THE BAMBOO FOREST. Robert asked for it by name: "if one needs a biome then add it. For example if
+// the animal is a panda then have it add a bamboo forrest biome." So this is where the giant panda
+// and the red panda live (city/fauna-bamboo.js), and it is monsoon hill country - cane, terraced
+// water, limestone and a river.
+//
+// FOUR PLACES AND A CHANNEL, AND EACH ONE IS A DIFFERENT PLACE RATHER THAN THE SAME PLACE TWICE.
+// That is the test every zone list here has to pass, and the reason it is written out: a family of
+// six whose zones differ only in which prop is scattered on them is one zone with six names on the
+// HUD, and the minimap then lies about how varied the world is.
+//
+//   Bamboo grove     WILD CANE, and the only zone of the five that is a wood. Dense stands either
+//                    side of the road with gaps you cannot see through, so the road is a corridor -
+//                    the one place in this biome where you cannot see where you are going. Darkest
+//                    ground in the family, because a closed canopy is what makes it.
+//   Misty terraces   WORKED WATER CUT INTO A SLOPE. Flooded paddy steps, each one level and the
+//                    next one a riser above it - the opposite of the grove in every way that reads:
+//                    open to the horizon, pale with standing water, and the only soft ground here
+//                    with sky reflected in it. Two entries in the list because the terraces and the
+//                    grove are what the biome IS, and the other two are what you find in it.
+//   Tea village      WHERE PEOPLE LIVE. Tea houses with deep eaves round a rammed-earth yard, stone
+//                    lanterns along the road, clipped tea rows behind them. A settlement, so it is
+//                    the zone with buildings, a courtyard and furniture rather than plants - and
+//                    tools/composition.mjs counts it as urban, which is honest.
+//   Karst pillars    BARE ROCK ABOVE THE CANE. Limestone towers standing straight out of the valley
+//                    floor with pines on their shoulders - the thing you steer AROUND rather than
+//                    drive through, and the only zone of the five with relief you can see from the
+//                    next one. Pale scree instead of green.
+//   Stone bridge     THE BAY'S CHANNEL, which every family in this world reserves a column for. A
+//     river         river between stone quays with the road arching over it; moored skiffs, cane on
+//                    the banks. Every 18 chunks and not every 9, like the other hilly families
+//                    (snow, volcano, candy, medieval): the terraces and the pillars need valleys
+//                    between the channels to stand in, and a 9-column river leaves them none.
+const BAMBOO=['Bamboo grove','Bamboo grove','Misty terraces','Misty terraces','Tea village','Karst pillars']
+export const BAMBOOS=[...BAMBOO,'Stone bridge river']
+function bambooZone(seed,i,j){
+ if(mod(i,18)===0)return 'Stone bridge river'
+ return BAMBOO[mod(hash(seed^0xba46,Math.floor(i/3),Math.floor(j/3))>>>12,BAMBOO.length)]
 }
 // City landmarks (PLAN-WORLD.md): about one city block in nine is a police station, a fire station, a hospital (heal
 // kits out front), a school, a gas station (smash a pump and it blows), a construction site (a tower crane,
@@ -685,6 +727,18 @@ const sizes={
  skyscraper:[22,22,60,'stone'],haunted:[16,12,11,'stone'],grave:[1,.4,1.1,'stone'],ironfence:[3,.15,1.8,'metal'],flag:[.3,.3,8,'metal'],
  // the military's
  barracks:[15,8,6.8,'stone'],hangar:[18,14,8,'stone'],watchtower:[3.2,3.2,8,'wood'],tank:[7.4,3.8,2.8,'metal'],solar:[6.4,2.4,1.5,'glass'],sandbag:[3.2,1.1,1.1,'leaves'],target:[1.6,.4,2.2,'wood'],mesh:[3,.15,2.3,'metal'],loco:[3.6,14,4.4,'metal'],flatcar:[3.2,12,2.4,'metal'],
+ // the bamboo forest's (city/models-bamboo.js). A stand of cane is one clump, not one cane: it claims
+ // a 2.2 m footprint because that is what the clump of culms and the litter round its foot really
+ // covers at car height, and 7.2 m is honest for moso bamboo - taller than the oak beside it and half
+ // the trunk. The tea house is 6.8 m to the eaves, which is the two-storey number the table's own
+ // note derives from the 3.34 m storey pitch; the lantern is chest height on the 1.7 m player, which
+ // is what a stone lantern is.
+ bambooStand:[2.2,2,7.2,'wood'],teaHouse:[11,9,6.8,'stone'],stoneLantern:[.9,.9,2.1,'stone'],
+ // ...and the limestone tower the Karst pillars stand up. 7 m across and 19 m high is a tower you
+ // steer round rather than one you drive past: taller than the `butte` it replaced (13) because a
+ // karst pillar's whole character is being far taller than it is wide. Only its HEIGHT is varied at
+ // the placer (city/world.js), never its footprint, so models.js measured() keeps a small cache.
+ karstTower:[7,6.6,19,'stone'],
  // the medieval's
  keep:[16,16,15,'stone'],turret:[5,5,12,'stone'],wall:[12,2.4,6.5,'stone'],tudor:[8,7,7.5,'stone'],stall:[3.6,2.6,2.8,'wood'],banner:[.3,.3,5.4,'wood'],
  // candy land's
@@ -796,7 +850,7 @@ const stuntItem=(b,type,x,y,style=0)=>{
 export function generate(seed,i,j){return stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,overAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y)))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 function make(seed,i,j){
- const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
+ const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),bamb=BAMBOOS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||bamb||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
   const [w,l,h,mat,mobile]=sizes[type]
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
@@ -906,6 +960,70 @@ function make(seed,i,j){
    for(let k=0;k<9;k++)add(r()<.12?'boulder':'oak',...spot())
   }else{
    if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI)
+  }
+ }else if(bamb){
+  // THE BAMBOO FOREST. What stands in each of the five places, and why it is not the same thing five
+  // times over - the zone list above says what each place IS; this is what you actually drive past.
+  const ci=mod(i,3),cj=mod(j,3),spot=()=>[9+r()*30,9+r()*30]
+  if(z==='Bamboo grove'){
+   // A CORRIDOR. Nine stands, and they are pushed out to the sides rather than scattered over the
+   // whole chunk, so the road reads as a cut through a wood instead of a clearing with canes in it:
+   // two ranks either side of the carriageway at 9-19 m and 29-39 m, which is clear of the 6.6 m
+   // verge and never in the middle 10 m. The shrubs are forest-floor planting and the woodpile is cut
+   // cane stacked where somebody felled it - the things that tell you a wood is worked and old.
+   for(let k=0;k<9;k++){
+    const near=k%2===0, u=near?9+r()*10:29+r()*10, v=8+k*3.8+r()*2
+    add('bambooStand',u,v,Math.floor(r()*4))
+   }
+   for(let k=0;k<2;k++)if(r()<.7)add('shrub',...spot())
+   if(r()<.45)add('woodpile',...spot())
+   if(r()<.3)add('boulder',...spot())
+  }else if(z==='Misty terraces'){
+   // WORKED WATER. The steps themselves are ground (ground.js paints the risers and the flooded
+   // treads), so what stands here is what a worked terrace has standing on it and a wood does not:
+   // somebody's scarecrow over the crop, a lantern at the head of the path, and cane only along the
+   // top edge where the slope is too steep to flood. Deliberately the emptiest zone of the five -
+   // the terraces are meant to be something you SEE ACROSS, and a prop every ten metres closes that.
+   add('scarecrow',13+r()*8,30+r()*8)
+   if(r()<.55)add('scarecrow',30+r()*6,15+r()*6)
+   add('stoneLantern',40.2,24+(r()-.5)*8)
+   for(let k=0;k<3;k++)add('bambooStand',10+k*13+r()*3,41,Math.floor(r()*4))
+   if(r()<.35)add('trough',27,20)
+  }else if(z==='Tea village'){
+   // WHERE PEOPLE LIVE. Two tea houses facing the road and a third across the yard, the way the
+   // village zones in every other family here are laid out (Gingerbread town, Snow village, Village)
+   // - that similarity is the point: a settlement reads as a settlement. What makes it THIS one is
+   // the lantern-lit approach and the clipped tea rows behind the houses rather than fields. A tea
+   // bush IS a clipped shrub, so the row is `shrub` and not a model of its own.
+   for(let k=0;k<2;k++)add('teaHouse',15+k*19,16,Math.floor(r()*4)).dir=0
+   add('teaHouse',25,34,Math.floor(r()*4)).dir=1
+   for(const v of [14,24,34])add('stoneLantern',8.4,v)
+   for(let k=0;k<4;k++)add('shrub',11+k*7.4,42)
+   if(r()<.6)add('bambooStand',40,38,Math.floor(r()*4))
+   add('well',38,16)
+  }else if(z==='Karst pillars'){
+   // BARE ROCK. One tower in the middle chunk of each 3 x 3 area and smaller ones round it - the
+   // same arrangement the Volcano and the Castle use for their one big thing, so the area has a
+   // centre you drive towards. The pines on their shoulders are real pines, which is what makes this
+   // zone read as wooded from the next valley (city/distance.js TREED).
+   //
+   // IT USED `crag` AND `butte` AND THAT WAS WRONG ON SCREEN. Both are the right SHAPE and both are
+   // coloured for the biome they were drawn for - crag is the ash plain's black rock, butte is the
+   // desert's red mesa - so the valley came out full of black and orange towers with every check in
+   // this repository green, because none of them looks at colour in context. Reuse is still the rule;
+   // this is the exception the rule allows for, and it was only ever going to be found by looking.
+   if(ci===1&&cj===1){const t=add('karstTower',24,24);t.h=22+r()*9}
+   for(let k=0;k<3;k++){const o=add('karstTower',...spot());o.h=13+r()*8}
+   for(let k=0;k<3;k++)add('pine',...spot())
+   for(let k=0;k<2;k++)if(r()<.6)add('boulder',...spot())
+   if(r()<.5)add('bambooStand',...spot(),Math.floor(r()*4))
+  }else{
+   // THE CHANNEL. Cane down both banks, a skiff moored at one of them, a lantern at the bridgehead
+   // where the road goes over - the same job the staithes do on the medieval river and the quays on
+   // the Grand canal: something standing AT the water, so a river chunk is not two roads and a gap.
+   for(let k=0;k<4;k++)add(k%2?'bambooStand':'shrub',k%2?9+r()*4:35+r()*4,10+k*9,Math.floor(r()*4))
+   if(r()<.65)park('boat',r()<.5?14:34,14+r()*20,r()<.5?0:Math.PI)
+   add('stoneLantern',r()<.5?10.4:37.6,7.4)
   }
  }else if(candy){
   const spot=()=>[9+r()*30,9+r()*30]
@@ -1213,6 +1331,13 @@ function make(seed,i,j){
  if(desert&&z!=='Dry lake')return {x,y,i,j,id,coast,rural,zone:z,items,desert:true,pond,key:z+(pond?'-pond':''),map:z==='Canyon'?'#c98b5a':'#d9b878',radar:z==='Canyon'?'#9a6a48':'#a98d5c'}
  if(mil)return {x,y,i,j,id,coast,rural,zone:z,items,mil:true,key:z,map:z==='Rail line'?'#8d8270':z==='Solar farm'?'#5d7896':'#9a9a6a',radar:z==='Rail line'?'#6e6658':'#707550'}
  if(med)return {x,y,i,j,id,coast,rural,zone:z,items,med:true,key:z+(z==='Fields'?mod(i+j,2):z==='Castle'&&mod(i,3)===1&&mod(j,3)===1?'m':''),map:z==='River'?'#2fa8cc':z==='Fields'?'#b8a35a':z==='Castle'?'#9c9686':'#6fa84e',radar:z==='River'?'#3996bd':'#5a7a48'}
+ // (the bamboo forest: its own ground tile - ground.js bambooGround - and its own map colours. The
+ //  terraces carry mod(i+j,2) in the key so two neighbouring terrace chunks get different painted
+ //  tiles, the same trick the Tulip fields and the medieval Fields use to stop a worked slope tiling
+ //  visibly. It changes only WHICH tread is the deep one - never where the water is. A terrace runs
+ //  along the contour and the contour here runs with the river, so the steps are always across u, and
+ //  groundSurface() and bambooGround() state those same two flooded bands rather than two of them.)
+ if(bamb)return {x,y,i,j,id,coast,rural,zone:z,items,bamb:true,key:z+(z==='Misty terraces'?mod(i+j,2):''),map:z==='Stone bridge river'?'#2fa8cc':z==='Misty terraces'?'#8fc9a8':z==='Karst pillars'?'#b9bda8':z==='Tea village'?'#6b9a52':'#3f7a44',radar:z==='Stone bridge river'?'#3996bd':z==='Misty terraces'?'#6fa888':z==='Karst pillars'?'#8d9180':z==='Tea village'?'#4f7540':'#2f5c34'}
  if(candy)return {x,y,i,j,id,coast,rural,zone:z,items,candy:true,key:z+mod(i*3+j,3),map:z==='Chocolate river'?'#7a4a2a':'#ffb8d2',radar:z==='Chocolate river'?'#6b3f24':'#d98fb0'}
  if(volc)return {x,y,i,j,id,coast,rural,zone:z,items,volc:true,pond,key:z+(pond?'-pool':''),map:z==='Lava river'?'#ff7a2a':z==='Ash plains'?'#8a8686':'#4a4040',radar:z==='Lava river'?'#d8622a':z==='Ash plains'?'#6e6a6a':'#3b3232'}
  if(wind)return {x,y,i,j,id,coast,rural,zone:z,items,wind:true,canal,key:z+(z==='Tulip fields'?mod(i+j,2):''),map:z==='Grand canal'?'#2fa8cc':z==='Tulip fields'?'#d65a7e':'#7fb35b',radar:z==='Grand canal'?'#3996bd':z==='Tulip fields'?'#a8506c':'#4d7a52'}
@@ -1397,6 +1522,17 @@ export class World{
    if(e<6.6)return z==='River'&&u>15&&u<33?'bridge':'road'
    if(z==='River'&&u>15&&u<33)return 'water'
    return z==='Fields'?'mud':'grass'
+  }
+  // the bamboo forest: roads (the river's bridged), soft ground (grass), the river, and the flooded
+  // treads of a terrace, which really are standing water you can drive into. The terrace water is
+  // held to the two bands ground.js paints, so what you see and what you drive on are one statement:
+  // 15-21 m and 27-33 m across the chunk, leaving dry ground down the middle and at both edges.
+  // Karst pillars are stone, because what is underfoot between limestone towers is limestone.
+  if(BAMBOOS.includes(z)){
+   if(e<6.6)return z==='Stone bridge river'&&u>15&&u<33?'bridge':'road'
+   if(z==='Stone bridge river')return u>15&&u<33?'water':'grass'
+   if(z==='Misty terraces'&&(u>15&&u<21||u>27&&u<33))return 'water'
+   return z==='Karst pillars'?'stone':'grass'
   }
   // candy land: roads (the chocolate river's bridged), soft candy ground (grass), the chocolate river (water)
   if(CANDIES.includes(z)){

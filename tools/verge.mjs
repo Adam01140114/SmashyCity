@@ -5,7 +5,7 @@
 // every threshold below is exactly what it was.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS,generate} from '../city/world.js'
+import {World,B,zone,SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS,BAMBOOS,generate} from '../city/world.js'
 import {ground} from '../city/terrain.js'
 import {project,logical} from '../city/alignment.js'
 import {roadside,vergeIn,vista,VIEW} from '../city/verge.js'
@@ -324,12 +324,12 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 // about it.
 {
  const seen={volc:0,desert:0,candy:0,mil:0,med:0,wind:0,green:0}
- const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',med:'drystone',wind:'willowrow',green:'fieldfence'}
+ const WANT={volc:'hazardrail',desert:'sandfence',candy:'candyfence',mil:'wirefence',med:'drystone',wind:'willowrow',bamb:'fieldfence',green:'fieldfence'}
  for(const seed of [7,413,9001])for(let i=-12;i<=12;i+=2)for(let j=0;j<=430;j+=2){
   const b=generate(seed,i,j)
   const kind=VOLCS.includes(b.zone)?'volc':DESERTS.includes(b.zone)?'desert'
    :CANDIES.includes(b.zone)?'candy':MILS.includes(b.zone)?'mil'
-   :MEDS.includes(b.zone)?'med':WINDS.includes(b.zone)?'wind':null
+   :MEDS.includes(b.zone)?'med':WINDS.includes(b.zone)?'wind':BAMBOOS.includes(b.zone)?'bamb':null
   if(!kind)continue
   seen[kind]++
   for(const o of b.items){
@@ -339,7 +339,11 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
    // sea, in the Lollipop forest or on an army base.
    // Castle country and the polder are farmland - Fields, Oak wood, Polder farm - so they keep their hay,
    // their bus stops and their post boxes. Only the countries where nothing grows lose them.
-   if(!['green','med','wind'].includes(kind))assert.notEqual(o.type,'bale','hay baled in '+b.zone+' at '+b.id)
+   // The bamboo forest is terraced farmland with a tea village in it, so it keeps the farmland
+   // default on purpose - post-and-rail fencing, straw stacked by the gate, a post box at it. It is
+   // named here rather than left out of the ladder because a country this check has never heard of is
+   // skipped entirely, and silence is not the same as a pass.
+   if(!['green','med','wind','bamb'].includes(kind))assert.notEqual(o.type,'bale','hay baled in '+b.zone+' at '+b.id)
    // And a bus stop says people live along this road and wait here, which is false on a lava flow.
    if(kind==='volc'){
     assert.notEqual(o.type,'busstop','a bus stop in '+b.zone+', where nobody lives to catch a bus')

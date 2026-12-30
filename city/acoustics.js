@@ -1,5 +1,5 @@
 import {shelter} from './escape.js'
-import {VOLCS,DESERTS,CANDIES,SNOWS,MILS,MEDS,WINDS} from './world.js'
+import {VOLCS,DESERTS,CANDIES,SNOWS,MILS,MEDS,WINDS,BAMBOOS} from './world.js'
 import {profile} from './feel.js'
 import {U,V} from './models.js'
 
@@ -54,6 +54,10 @@ export function country(z){
  if(WOODED.includes(z))return [1560,.088,3.6,.95]       // leaves
  if(WINDS.includes(z))return [840,.105,4.4,1.15]        // the windmill country, which is named for it
  if(MEDS.includes(z))return [980,.075,4.6,1]            // fields and a river
+ // Cane. A bamboo wood is the loudest quiet place there is - the culms knock against each other in
+ // any wind at all - so it is pitched high like the other woods but with a shorter gust and more
+ // level than leaves get, because what is moving is wood and not foliage.
+ if(BAMBOOS.includes(z))return [1420,.102,3.1,1.1]
  return [620,.055,4.8,1.05]                             // somewhere out of the wind, but not airless
 }
 
@@ -78,7 +82,14 @@ const air={
  'Cedar Pass':[450,.17,2.5,2],
  'Cathedral Woods':[1820,.064,5.3,1],
  'Glasswater Falls':[1530,.13,7,.65],
- 'Heron Summit':[810,.18,3,3]
+ 'Heron Summit':[810,.18,3,3],
+ // THE BAMBOO FOREST, tuned per zone rather than left on the country voice above, because its five
+ // zones are five different acoustics and that is most of what makes them read as five places.
+ 'Bamboo grove':[1680,.118,2.6,.9],         // the clack of culms: highest and busiest in the world
+ 'Misty terraces':[760,.062,6.2,1.15],      // open water on an open hillside - low, slow, still
+ 'Tea village':[520,.058,5.8,1.3],          // a yard between buildings, which is where the echo is
+ 'Karst pillars':[690,.152,3.4,2.6],        // wind round bare rock towers: gusty and resonant
+ 'Stone bridge river':[610,.082,5,1.45]     // water between stone quays
 }
 export function scene(g,p){
  const cover=shelter(g.world,p),zone=g.world.at(p.x,p.y)?.zone
