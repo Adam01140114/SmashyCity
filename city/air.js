@@ -210,12 +210,25 @@ export function crashInto(g,a,hit){
  return true
 }
 export const MISSILE_RATE=.72   // seconds between launches: slow enough that each one is a decision
-export function missile(g,a){
+// WHERE THIS AIRCRAFT'S GUNS POINT. The airframe's heading unless the player is aiming, in which case
+// it is the bearing to whatever the crosshair is sitting on (city/main.js aimAt, handed over as
+// cmd.aim). One function, asked by the cannon and by the missile pods, so a helicopter and a plane
+// cannot end up aiming differently; and `a.a` is the fallback, so a pad, a phone and the cockpit view
+// - none of which aim with a pointer - shoot down the nose exactly as they always did.
+//
+// It takes the COMMAND rather than the player so that nothing here has to know how a player is
+// steered: buddy.js and the network hand over the same shape.
+export const gunHeading=(a,cmd)=>cmd&&cmd.aim!=null?cmd.aim:a.a
+export function missile(g,a,A=a.a){
  a.pod=1-(a.pod||0)
  const side=(a.pod?1:-1)*a.p.w*.42
- const s=Math.sin(a.a),c=Math.cos(a.a)
- const x0=a.x+s*1.9+c*side, y0=a.y+c*1.9-s*side
- // down the nose and a little below it: you are above what you are shooting at
+ // The pod is on the AIRFRAME, so where the rocket leaves from follows the aircraft; where it goes
+ // follows the sight. On a helicopter those are routinely 90 degrees apart - it can hover sideways -
+ // and that gap is the whole reason this change exists.
+ const bs=Math.sin(a.a),bc=Math.cos(a.a)
+ const s=Math.sin(A),c=Math.cos(A)
+ const x0=a.x+bs*1.9+bc*side, y0=a.y+bc*1.9-bs*side
+ // down the sight and a little below it: you are above what you are shooting at
  const S=52, drop=-.18
  g.shells.push({x:x0,y:y0,z:(a.z||0)-.25,vx:s*S,vy:c*S,vz:drop*S,age:0,from:a,missile:true})
  g.spray(x0+s*.9,y0+c*.9,'#ffd98a',5,.28,false,(a.z||0)-.2)
@@ -223,23 +236,29 @@ export function missile(g,a){
  g.emit('tankfire',{})
 }
 
-// your guns: two, firing in turn, straight ahead - aimed up or down at a helicopter in front of you for
-// you - or, in a helicopter, its missile pods
+// your guns: two, firing in turn, down the sight - which is the nose unless you are aiming with a
+// mouse, in which case it is wherever the crosshair is (gunHeading) - or, in a helicopter, its
+// missile pods
 export function guns(g,q,a,h){
  a.gunT=(a.gunT||0)-h
  if(!q.cmd.fire||a.gunT>0||a.hp<=0||a.z<1)return
- if(a.p.cls==='heli'){a.gunT=MISSILE_RATE;missile(g,a);return}
+ const A=gunHeading(a,q.cmd)
+ if(a.p.cls==='heli'){a.gunT=MISSILE_RATE;missile(g,a,A);return}
  a.gunT=AIR.gunRate;a.gunSide=-(a.gunSide||1)
- const s=Math.sin(a.a),c=Math.cos(a.a),side=a.gunSide*a.p.w*.45,x0=a.x+s*2+c*side,y0=a.y+c*2-s*side
+ // the muzzle is on the wing (the airframe); the burst goes down the sight (A)
+ const bs=Math.sin(a.a),bc=Math.cos(a.a),s=Math.sin(A),c=Math.cos(A)
+ const side=a.gunSide*a.p.w*.45,x0=a.x+bs*2+bc*side,y0=a.y+bc*2-bs*side
  // WHAT THE CROSSHAIR IS ON, which since the sight went in (city/main.js, .cross.air) is a promise
  // the guns have to keep. They used to find ONLY another aircraft - so with a reticle on the screen
  // you could put it squarely on a car in the street, fire, and have the burst sail through it.
  // Everything with a hull is a target now: traffic, parked cars, police on the road, the tank, and
  // the helicopters this was written for, which still come first when two are both in the cone.
  //
- // The cone is the same one, and it is deliberately narrow and nose-on: AIR.gun long, widening a
- // little with range the way a burst does. It is NOT a lock - nothing turns the bullets - it is the
- // search for what the barrel is already pointing at.
+ // The cone is the same one, and it is deliberately narrow: AIR.gun long, widening a little with
+ // range the way a burst does. It is NOT a lock - nothing turns the bullets - it is the search for
+ // what the barrel is already pointing at. What changed is only WHERE the barrel points: it used to
+ // be the nose and nothing else, and it is now the sight (A above), which is the nose until the
+ // player aims. The cone is laid along A, so the thing under the crosshair is the thing in the cone.
  let best=null,bd=AIR.gun,bestAir=false
  for(const o of g.cars){
   if(o===a||o.hp<=0||o.remove)continue

@@ -1512,16 +1512,52 @@ function views(){
  // view from everyone else, which matters in a game where you are racing each other to things.
  return g.players.map((q,i)=>({i,x0:(i%2)*W/2,y0:Math.floor(i/2)*H/2,w:W/2,h:H/2,q}))
 }
-// where the mouse points, on the ground (the inverse of City.map for the view it's over)
-function aimAt(v,b){
- const cam=city.cams[v.i];if(!cam||!cam.s)return null
+// WHERE THE MOUSE POINTS, ON THE GROUND (the inverse of City.map for the view it's over).
+//
+// It is the 2D camera's inverse, and it is right for the 3D view too, which is not a coincidence:
+// third.js drive() builds its orthographic camera from this same cam2 "at the same angle - so a
+// point lands on the same pixel as in 2D". One inverse therefore serves both, and a second one
+// written against the 3D camera could only ever drift away from this one.
+//
+// `vi` is the VIEW index, not the player index: in split screen the mouse belongs to view 0, and the
+// camera it aims through is that view's.
+//
+// IS THE MOUSE AIMING RIGHT NOW. One answer, asked by both the thing that fires (control) and the
+// thing that draws the sight (the crosshair loop), so the picture and the shot cannot disagree -
+// which is the whole fault being fixed here. `mouse.on` is set by the first pointermove over the
+// view and never cleared, so it means "this machine has a mouse and it has been used", not "the
+// mouse moved this frame": a sight that fell back to the nose whenever you stopped moving the mouse
+// would be worse than one that never moved at all.
+const mouseAim=()=>mouse.on&&!isTouch&&!(view3d()&&POVS[prefs.view%POVS.length]?.cockpit)
+function aimAt(vi,b){
+ const cam=city.cams[vi];if(!cam||!cam.s)return null
  const r=road.getBoundingClientRect(),X=(mouse.x-r.left)*city.w/r.width,Y=(mouse.y-r.top)*city.h/r.height
  // The stunt cinematic widens the orthographic frustum, and third.js drive() cannot write that back into
  // cam.s (it is smoothed from its own last value, so it would compound every frame). It records the
  // factor in cam.cine instead. Without this the mouse aimed through a frame up to 18% narrower than the
  // one on screen for the second or so a shot was running - you would be aiming at a picture nobody drew.
  const S=cam.s*(cam.cine||1)
- const a=(X-cam.ox)/S,bb=(Y-cam.oy)/(cam.k*S),U0=Math.cos(.575),V0=Math.sin(.575)
+ // MEASURED FROM THE BODY, NOT FROM THE CAMERA'S ORIGIN, and that is the whole difference between a
+ // sight that works in the air and one that does not.
+ //
+ // A screen point is a LINE through the world, not a place in it, so an inverse has to choose a
+ // height to solve at. This used to solve at z = 0 - the ground - which is right for a body standing
+ // on it and wrong for anything flying, because `map()` draws a thing at height z a further
+ // `z * lift * s` pixels UP the screen. Aiming a helicopter at 16 m at another aircraft beside it
+ // came out 0.54 rad off: the pointer was on the target, and the ground directly under the pointer
+ // was thirty metres past it.
+ //
+ // So the pointer is brought back DOWN to the ground plane first, by exactly the amount `map()` took
+ // it up: scene.js draws a point at height z at `oy + (dep*k - z*lift)*s`, so adding `z*lift*s` to
+ // the screen Y gives the z = 0 point that lands on the same pixel, and the existing inverse then
+ // solves in the body's own horizontal plane. `lift` is not stored on the camera state - it is a
+ // Model's `sqrt(1 - k*k)` (city/models.js) and k is - so it is taken from k rather than copied as
+ // a number that could drift away from the one the picture is drawn with.
+ //
+ // That makes the aim exact for anything at your own altitude - another helicopter beside you - and,
+ // flying low, near enough for the street. On the ground z is 0 and this is the old sum exactly.
+ const lift=Math.sqrt(Math.max(0,1-cam.k*cam.k)),Z=(b.z||0)*lift*S
+ const a=(X-cam.ox)/S,bb=(Y+Z-cam.oy)/(cam.k*S),U0=Math.cos(.575),V0=Math.sin(.575)
  const u=U0*a+V0*bb,w=V0*a-U0*bb
  return Math.atan2(cam.x+u-b.x,cam.y+w-b.y)
 }
@@ -1581,6 +1617,28 @@ function control(i,split,pi=i){
  // places being kept in step by hand.
  const airborne=i===0&&!walking&&q?.car&&flyingGun(q.car)
  let fire=any(K.fire)||solo&&any(KEYMAP[1].fire)||(i===0&&mouse.fire&&(walking||airborne))
+ // THE CROSSHAIR FOLLOWS THE MOUSE. Robert: "i also tried using a helicopter and the crosshair never
+ // moves to where i click. the crosshair should follow the mouse and fire in the direction when they
+ // click."
+ //
+ // It never moved because there was nothing to move: the sight was pinned to the middle of the view
+ // because that is exactly where the guns pointed - straight down the nose (city/air.js guns, which
+ // searched a cone around `a.a`). So the sight was honest and useless at the same time. You had to
+ // fly the whole aircraft to aim it, which in a helicopter - that can hover, and spends its life
+ // pointing somewhere other than where it is going - means you could not aim at all.
+ //
+ // Now the heading goes with the shot instead of the airframe: `aim` is the bearing from the aircraft
+ // to the patch of ground under the mouse, and air.js lays its cone along that. The aircraft does not
+ // turn - the guns do. Nothing is locked on and nothing is steered: it is still "the search for what
+ // the barrel is already pointing at", with the barrel pointing where you are looking.
+ //
+ // NOT IN THE COCKPIT. From inside, city/cockpit.js draws its own gunsight in the glass with the wing
+ // marks beside it, and that sight is the nose by construction - a mouse-aimed shot would make the
+ // glass lie. Nose aim there, mouse aim from behind.
+ //
+ // No mouse (a pad, a phone): `aim` stays null and air.js falls back to `a.a`, so the nose aim and
+ // the centred sight are exactly what they always were.
+ const airAim=airborne&&mouseAim()?aimAt(0,q.car):null
  if(walking){
   // on foot, behind your shoulder: the mouse (or the right stick) turns your head and aims; WASD (the left stick)
   // moves you the way you face, strafing sideways; the second player on the keyboard turns with left and right
@@ -1676,7 +1734,7 @@ function control(i,split,pi=i){
  // Click is the shoot button on foot, so it only means turbo when you are DRIVING; Q still shoots from
  // a car, and so does RB. One button cannot do both at once and driving is what a turbo is for.
  const boost=(i===0&&mouse.fire&&!walking)||btn(1)>.5
- return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,boost,aim:null}
+ return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,boost,aim:airAim}
 }
 // ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
 // Buttons by the letter on them: A says yes and B goes back - on a Nintendo controller A is the right-hand button,
@@ -2323,7 +2381,22 @@ function frame(now){
   el.hidden=!v||(solid.includes(v)&&(looks[v?.q.idx]?.blend??1)<.9)
   el.classList.toggle('air',!!v&&!solid.includes(v))
   el.classList.toggle('firing',!!v&&!solid.includes(v)&&!!v.q.cmd?.fire)
-  if(v){el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h/2)/city.h*100+'%'}
+  if(v){
+   // In the air with a mouse, the sight sits under the POINTER, because that is where the shot now
+   // goes (control() hands air.js the same bearing). Everywhere else - on foot, on a pad, on a
+   // phone - it stays in the middle of the view, because there the shot really is the centre line.
+   //
+   // Kept inside this player's own half, the way the interact prompt above is: a sight drawn over
+   // the other player's screen would be aiming at a picture that is not yours. The clamp is the
+   // reason the mouse is read through the same view rect the crosshair is placed in.
+   const air=!solid.includes(v)&&i===0&&mouseAim()&&city.cams[i]?.s
+   let X=v.x0+v.w/2,Y=v.y0+v.h/2
+   if(air){
+    const r=road.getBoundingClientRect()
+    X=clamp((mouse.x-r.left)*city.w/r.width,v.x0+6,v.x0+v.w-6)
+    Y=clamp((mouse.y-r.top)*city.h/r.height,v.y0+6,v.y0+v.h-6)
+   }
+   el.style.left=X/city.w*100+'%';el.style.top=Y/city.h*100+'%'}
  }
  if(vs.length>1){const c=city.c;c.resetTransform();c.fillStyle='#101522';if(vs[1].x0)c.fillRect(vs[1].x0-2,0,4,city.h);else c.fillRect(0,vs[1].y0-2,city.w,4)}
  // A MINIMAP EACH. There was one radar, pinned to the corner of the whole window and always drawn for
