@@ -517,6 +517,21 @@ export class Traffic{
  }
  route(a){
   a.pass=null;a.indicator=0;a.curve=null;a.avenue=false
+  // A CAR WITH NO HEADING USED TO TAKE THE WHOLE GAME DOWN WITH IT.
+  //
+  // a.dir indexes `dirs`, which has four entries, and it is worked out from a.a. If a.a is not a
+  // finite number then a.dir is NaN, dirs[NaN] is undefined, and the next line destructures
+  // undefined - which throws out of route(), out of Getaway.step(), out of the animation frame, and
+  // the game stops dead. Every frame after that throws in the same place, so the picture freezes
+  // and the only sign is a console nobody is reading.
+  //
+  // Seen once, on a legend car handed back to traffic by release() in city/legends.js after a dev
+  // teleport (__dev.go) moved the player two kilometres away mid-encounter. I could not reproduce
+  // the NaN itself in three attempts and I do not know where it comes from, so this does NOT claim
+  // to fix that: what it fixes is that one broken car is able to end the game. A car facing nowhere
+  // is pointed north and routed like anything else, which is wrong by a quarter turn at worst and
+  // recovers on its next junction.
+  if(!Number.isFinite(a.a))a.a=0
   a.dir=((Math.round(a.a/(Math.PI/2))%4)+4)%4
   const [dx,dy]=dirs[a.dir],[x,y]=logical(this.g.world.seed,a.x,a.y)
   a.node=node(x,y)
