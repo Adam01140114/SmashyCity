@@ -34,7 +34,7 @@ export const CATEGORIES=[
   types:['oak','pine','palm','snowpine','birchstand','fallenlog','willowrow','deadtree','cypressHill','shrub','cactus','canopy',
    'splitTrunk','fungusStump',
    'boulder','crag','basalt','mesa','butte','volcano','lavacrust','glassflow','island','hillPot','spike','erratic','shalestep',
-   'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','hedgewreck','tumbleweed','cow','basin',
+   'hay','bale','cotton','tulipbed','vergeBloom','gardenBed','roseArch','planterRow','hedgewreck','tumbleweed','cow','basin',
    'trough','scarecrow',
    'seaStack','naturalArch','hoodoos',
    'fernClump','bramble','tidePool','driftwood','snowDrift','mudWallow',

@@ -565,38 +565,11 @@ export function vergeModel(m,o){
   B(1.1,.62,0,.44,.3,.7,'#9a7a4c')                         // a sack leaning against them
   return true
  }
- // A CAR NOBODY CAME BACK FOR, down in the grass with the roof caved and the wheels gone. Every
- // country road has one, and it is the cheapest story in the game.
- if(o.type==='hedgewreck'){
-  // It was SEVEN BOXES IN THREE COLOURS - a body, a cabin, a slab of roof and a few dark patches - and
-  // the nine of them in the world were nine of the same car.
-  // Parts: the body, the sill rotted out along the bottom, the cabin, the caved roof, the windscreen
-  // gone to green glass, the grille, two headlamp holes, the chrome bumper hanging off one end, the
-  // bare brake drum where a wheel used to be, the door standing open, the bonnet up with nettles
-  // growing out of the engine bay, and the tyre somebody took off and left beside it.
-  const RUST=['#7a4a32','#6a5240','#5e4a3e'], hole='#3e342e', black='#262327', n=H(o,0x1b3)
-  const rust=RUST[(n>>>3)%3]
-  B(0,0,.18,1.9,4.2,.8,rust)
-  B(0,0,.14,1.96,4.1,.2,RUST[(n>>>5)%3])                   // the sill, rotted out along the bottom
-  B(0,-.3,.98,1.7,2,.5,rust)                               // the cabin, sitting low
-  B(0,-.3,1.4,1.5,1.7,.08,hole)                            // the roof, caved in
-  B(0,.74,1.04,1.5,.1,.36,'#7e9aa0')                       // the windscreen, gone to green glass
-  B(0,2.2,.5,1.5,.2,.4,hole)                               // where the grille was
-  for(const d of [-1,1])B(d*.95,1.2,.5,.1,.5,.4,hole)      // the headlamp holes
-  // The bumper is drawn on EVERY wreck - the door, the bonnet and the nettles are all decided by the
-  // position, and with the bumper conditional too a wreck could come out at four colours.
-  B(0,((n>>>7)&1)?2.3:-2.3,.26,1.8,.14,.18,'#9aa3ae')      // the bumper, hanging off one end
-  B(.7,-1.6,.6,.5,.5,.5,hole)                              // a wheel arch with nothing in it
-  B(.72,-1.6,.5,.3,.3,.3,black)                            // and the bare brake drum inside it
-  if(((n>>>9)%3)===0)B(-1.1,.3,.5,.3,1.5,.9,rust)          // the door standing open
-  if(((n>>>11)&1)){
-   B(0,1.5,.95,1.6,1.3,.1,RUST[(n>>>13)%3])                // the bonnet up
-   B(0,1.5,.6,1.1,1,.5,'#5f7a46')                          // nettles in the engine bay
-  }
-  B(-1.2,-1.9+((n>>>15)%3)*.7,0,.66,.3,.66,black)          // the tyre somebody left beside it
-  if(o.snow)B(0,-.3,1.48,1.44,1.64,.1,SNOWCAP)
-  return true
- }
+ // THE RUSTING CAR IS NOT DRAWN HERE ANY MORE. 'hedgewreck' moved to city/models-garden.js with the
+ // rest of the roadside planting, and the branch was CUT rather than copied: the model chain asks
+ // each function in turn and the FIRST to say yes wins, so leaving a copy here would mean one of the
+ // two silently never draws again and renovating the dead one loses the work (tools/modelsplit.mjs,
+ // tools/typenames.mjs). This file still PLACES it, a few lines up, with its snow flag.
  if(o.type==='busstop'){
   // THE COUNTRY BUS SHELTER - 36 of them, one road in five, and the thing on a country road that says
   // people live along it and wait here. It was NINE boxes: two posts, a flat back panel, a flat roof,

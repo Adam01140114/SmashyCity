@@ -57,15 +57,9 @@ export function tulipsIn(seed,b,groundAt){
  return b
 }
 
-export function tulipsModel(m,o){
- if(o.type!=='tulipbed')return false
- const [bloom,leaf]=SORTS[o.style%SORTS.length]
- const f=o.fall||[0,0,0,0,0],step=LONG/4
- for(let t=0;t<4;t++){
-  const v0=-LONG/2+t*step,z=(f[t]+f[t+1])/2
-  // the leaves, a little wider and lower, so the bloom sits in green rather than on bare earth
-  m.box(0,(v0+v0+step)/2,z+.09,WIDE,step,.18,leaf)
-  m.box(0,(v0+v0+step)/2,z+.25,WIDE-.5,step,.16,bloom)
- }
- return true
-}
+// THE BED IS NOT DRAWN HERE ANY MORE. tulipsModel() moved to city/models-garden.js, where the rest
+// of the flower beds are, and the branch was CUT rather than copied: the model chain asks each
+// function in turn and the FIRST to say yes wins, so a copy left behind means one of the two
+// silently never draws again and renovating the dead one loses the work (tools/modelsplit.mjs,
+// tools/typenames.mjs). SORTS above is still the grower's colour list and models-garden.js imports
+// it, so the colours a bed is PLANTED in and the colours it is DRAWN in cannot drift apart.

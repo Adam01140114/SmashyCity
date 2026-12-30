@@ -1,18 +1,15 @@
 // Planting and farmland - rank 2 in the renovation order (city/catalogue.js, category "nature").
 //
 // The models this file is responsible for:
-// shrub cactus tulipbed vergeBloom gardenBed hedgewreck tumbleweed fernClump bramble
+// shrub cactus tumbleweed fernClump bramble
 //
-// Of those, six are DRAWN HERE: shrub, cactus, tumbleweed, vergeBloom and the two added by the second
-// renovation - fernClump and bramble, the forest-floor planting that city/earth.js puts under the
-// redwoods and the maples. (hay, bale, cotton and cow left this file for city/models-farm.js.) The
-// other three are drawn where they were already written and are deliberately left there, because a
-// placer and its model in one file is the thing that keeps them in step:
-//   hedgewreck           -> city/verge.js   (the roadside kit; it also snow-caps it)
-//   tulipbed             -> city/tulips.js  (the bed's rows are generated with it)
-//   gardenBed            -> city/civic.js   (and city/nightlife.js lights it after dark)
-// Moving one of those here would split it from the code that places it and break nothing visibly,
-// which is the worst kind of change. If you renovate one, renovate it in its own file.
+// All five are DRAWN HERE. The rest of what used to be on this list has moved to a file of its own,
+// one per agent, so several of these can be worked at once:
+//   hay, cotton, cow                          -> city/models-farm.js
+//   tulipbed, vergeBloom, gardenBed, hedgewreck -> city/models-garden.js
+//   bale                                      -> city/models-farm.js (city/verge.js still places it)
+// fernClump and bramble were added by the second renovation: the forest-floor planting that
+// city/earth.js puts under the redwoods and the maples. Ask models-garden.js about a flower bed.
 //
 // HAY, COTTON, COW AND BALE ARE NOT HERE ANY MORE: they are the farm half of this category and they
 // are drawn in city/models-farm.js, cut out of here and out of city/verge.js. Do not write a branch
@@ -71,7 +68,6 @@ export const shrubPalette=(x,y)=>{
  const n=seedAt({x,y})
  return {greens:SHRUB_GREENS[n%4],bloom:SHRUB_BLOOM[(n>>>3)%6],twig:TWIG,soil:SOIL,n}
 }
-const BLOOM=['#af92fc','#ffcf47','#fff3c5','#8066de','#f27a9a','#7fd0f2']
 export function plantingModel(m,o){
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m)
 
@@ -313,35 +309,6 @@ export function plantingModel(m,o){
    B(((n>>>(18+k))%5-2)*.2,((n>>>(21+k))%5-2)*.2,h*(.72+(k%2)*.1),.1,.1,.12,seed)
   for(let k=0;k<2;k++)                                             // chaff shaken down into the tangle
    B(((n>>>(26+k))%5-2)*.18,((n>>>(28+k))%5-2)*.18,h*(.34+k*.2),.07,.07,.07,seed)
-  return true
- }
-
- // VERGE BLOOM. 178 of them along the roadside, each one knee high, so the budget is small and every
- // box has to read: bare earth, five grass blades of five different heights, a leaf flat on the
- // ground, three flowers on their own stems in two colours, and a stem gone to seed. o.field is the
- // flag the placers set for an open field rather than a kerbside, where everything stands taller.
- if(t==='vergeBloom'){
-  const n=seedAt(o),p1=BLOOM[(n>>>3)%6],p2=BLOOM[((n>>>7)%5+1+(n>>>3)%6)%6]
-  const gr=['#4f7f3a','#6b9c42','#8fb84c'],tall=o.field?1:.62
-  const sp=w*.5+.3,sq=l*.5+.3
-  // one clean rectangle of earth under every clump is the generated look again, so it is two
-  // overlapping scuffs, both nudged by the hash, and smaller than the plant rather than a tray for it
-  B(wob(n,24,.1)*sp,wob(n,27,.1)*sq,-.24,sp*1.15,sq*1.15,.26,SOIL) // the bare earth under it
-  B(sp*.5,-sq*.45,-.21,sp*.6,sq*.5,.23,SOIL)                       //   scuffed out to one side
-  for(let k=0;k<5;k++){                                            // grass blades, no two the same height
-   const a=k*1.7+((n>>>(10+k))%4)*.4
-   B(Math.sin(a)*sp,Math.cos(a*.7)*sq,.02,.1,.1,(.2+((n>>>(14+k))%4)*.1)*tall+.1,gr[k%3])
-  }
-  B(sp*.45,-sq*.4,.01,sp*.55,sq*.45,.06,'#3f6b34')                 // a broad leaf flat on the ground
-  for(let k=0;k<3;k++){                                            // the flowers, each on its own stem
-   const a=k*2.3+(n>>>5)%5,x=Math.sin(a)*sp*.84,y=Math.cos(a)*sq*.84
-   const st=(.26+((n>>>(18+k))%4)*.07)*tall
-   B(x,y,.02,.055,.055,st,gr[(k+1)%3])
-   B(x,y,st,.2,.2,.11*tall+.05,k%2?p1:p2)
-   if(!k)B(x,y,st+.11*tall+.05,.08,.08,.05,'#f5d44a')              //   and the eye of the first one
-  }
-  B(-sp*.68,sq*.6,.02,.05,.05,.3*tall,gr[1])                       // a stem gone to seed
-  B(-sp*.68,sq*.6,.3*tall,.11,.11,.1,'#f5d44a')                    //   and its seed head
   return true
  }
 

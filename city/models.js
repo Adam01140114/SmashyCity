@@ -15,6 +15,7 @@ import {landformModel} from './models-landform.js'
 import {plantingModel} from './models-planting.js'
 import {groundcoverModel} from './models-groundcover.js'
 import {farmModel} from './models-farm.js'
+import {gardenModel} from './models-garden.js'
 import {streetlightsModel} from './models-streetlights.js'
 import {signsModel} from './models-signs.js'
 import {streetfurnitureModel} from './models-streetfurniture.js'
@@ -38,7 +39,6 @@ import {bikesVehicle} from './models-v-bikes.js'
 import {boatsVehicle} from './models-v-boats.js'
 import {aircraftVehicle,heliBody,planeBody} from './models-v-aircraft.js'
 import {exoticVehicle} from './models-v-exotic.js'
-import {tulipsModel} from './tulips.js'
 import {lavaBankModel} from './lavabank.js'
 import {riversideModel} from './riverside.js'
 import {iceFishingModel} from './icefishing.js'
@@ -314,7 +314,7 @@ export function sails(m,o,a){
 // The category files, in one list so adding another is one line. They are asked BEFORE the else-if
 // ladder at the end of this function, so a model that has moved out wins and the old branch below is
 // simply unreachable until somebody deletes it (tools/modelsplit.mjs insists nobody leaves one).
-const CATEGORY=[treesModel,trees2Model,rockModel,landformModel,shoreModel,plantingModel,farmModel,groundcoverModel,alpineModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel]
+const CATEGORY=[treesModel,trees2Model,rockModel,landformModel,shoreModel,plantingModel,gardenModel,farmModel,groundcoverModel,alpineModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel]
 export function prop(m,o){
  if(heights.prop(m,o))return
  if(streetProp(m,o))return
@@ -327,7 +327,7 @@ export function prop(m,o){
  // and tools/modelsplit.mjs is what checks none was left behind. (city/catalogue.js has the
  // categories; RENOVATION.md has what "more cubey" means before you change a shape.)
  if(CATEGORY.some(f=>f(m,o)))return
- if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o)||vergeModel(m,o)||railModel(m,o)||canalModel(m,o)||tulipsModel(m,o)||lavaBankModel(m,o)||riversideModel(m,o)||iceFishingModel(m,o)||chocolateModel(m,o)||obsidianModel(m,o))return
+ if(o.secret!=null&&discoveryProp(m,o)||northCoast.prop(m,o)||landmark(m,o)||vergeModel(m,o)||railModel(m,o)||canalModel(m,o)||lavaBankModel(m,o)||riversideModel(m,o)||iceFishingModel(m,o)||chocolateModel(m,o)||obsidianModel(m,o))return
  const {type:t,w,l,h,style:s}=o,B=m.box.bind(m),L=m.line.bind(m)
  // (the `o.stack` / `o.outcrop` branch that used to be here is gone to city/models-rock.js. It was
  //  keyed on the flag rather than on the type, which hid the fact that only two types ever carry it:

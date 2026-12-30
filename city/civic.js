@@ -27,6 +27,14 @@ export function civicPlan(seed,b){
   const v=y-b.y<24?4.14:-4.14
   const bedW=Math.min(3.5,bldg().room/2-1.25), spread=bedW/2+1.35
   for(const k of [-1,1])add('gardenBed',k*spread,v,bedW,.84,.9,'wood')
+  // The way in between the two beds, and the caretaker's pots along the other side. Both drawn in
+  // city/models-garden.js with the beds; the arch is 2.42 m so you walk under it (a door is 2.1 m).
+  // The arch stands SHORT of the bed line rather than level with it. Level, it cleared the beds by
+  // 25 cm on paper and failed tools/civic.mjs: a court is projected onto the street lattice after it
+  // is laid out (city/alignment.js), and on a bent block that squeezed the gap to 2.55 m against the
+  // 2.59 m the two half-widths need. Separating it along the OTHER axis leaves a third in hand.
+  add('roseArch',0,v*.68,2.2,1,2.42,'wood')
+  add('planterRow',0,-v,3.2,.72,.95,'wood')
  }
 }
 
@@ -113,16 +121,15 @@ export function architecture(m,o,b){
 }
 export function furnishing(m,o){
  const B=m.box.bind(m)
- if(o.type==='gardenBed'){
-  B(0,0,0,3.5,.84,.47,'#a05b3b')
-  B(0,0,.47,3.34,.78,.36,'#42844d')
-  for(let k=-3;k<=3;k++)B(k*.45,0,.83,.26,.28,.11,k%2?'#ffaf3a':'#fff5d8')
- // ('basin' is in city/models-shore.js now: a sunk foundation, the bowl wall, twelve coping stones,
- //  deep water with a lighter shallow shelf, lily pads, pebbles, moss at the waterline, a pedestal
- //  with a collar, an upper bowl with its own water, the jet, and two steps up to the rim. It was
- //  CUT, not copied - the category chain is asked before furnishing(), so a copy here would never
- //  have drawn again and renovating it would have lost the work silently.)
- }else if(o.type==='playset'){
+ // TWO OF THIS FUNCTION'S FURNISHINGS HAVE MOVED OUT, and both were CUT rather than copied, because
+ // the category chain in city/models.js is asked BEFORE furnishing() - a copy left here would never
+ // draw again, and renovating the copy would have lost the work with nothing to say so.
+ //  'basin'     -> city/models-shore.js: a sunk foundation, the bowl wall, twelve coping stones, deep
+ //                 water with a lighter shallow shelf, lily pads, pebbles, moss at the waterline, a
+ //                 pedestal with a collar, an upper bowl with its own water, the jet, two steps.
+ //  'gardenBed' -> city/models-garden.js: the raised planter the courtyard beds are made of, with the
+ //                 rest of the flower beds. city/nightlife.js still hangs its fairy lights.
+ if(o.type==='playset'){
   for(const k of [-1,1])for(const j of [-1,1])B(k*1.8,j,0,.17,.17,2.9,'#228da8')
   B(0,0,2.8,4.1,2.4,.2,'#ed6634')
   for(let i=0;i<6;i++)B(0,0,.19+i*.43,3.6,.15,.13,'#ffbd32')
