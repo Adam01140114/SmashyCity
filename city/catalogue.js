@@ -157,7 +157,12 @@ export const INTERIORS=['home','barn','shop','diner','saloon','office','police',
 // city/foot.js rather than placed as world items, so no sweep of the world will ever find them.
 export const CREW=['Bogo','Panda','Jojo','Soto','Bearito','Mormo','DJ Duck']
 export const FOOT=['officer','K9 dog','pedestrian','soldier']
-export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda','butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle']
+export const ANIMALS=['gull','owl','dolphin','duck','horse','fish','coyote','roadrunner','pigeons','strayCat','pelican','seal','goats','geese','guardDogs','jackrabbit','bats','crows','heron','swan','vulture','lavaLizard','wolves','moose','fox','boar','panda','redPanda','butterflies','beeSwarm','dragonflies','mothCloud','fireflies','antTrail','grasshoppers','spiderWeb','locustSwarm','dungBeetle',
+ // THE SALT WATER (city/fauna-sea.js): what you see from a coast road is the surface, not the animal -
+ // a spout, a blade of a fin, a dark diamond under the water, a drift of pale domes, one fin and its
+ // wake, a cross of drying wings on a post, a tide line that lifts as one, a dome with a head beside
+ // it, a row of bottles on a ledge, and a white dart falling straight down.
+ 'whale','orca','manta','jellyfish','shark','cormorant','oystercatcher','turtle','puffin','gannet']
 
 export const byRank=()=>[...CATEGORIES].sort((a,b)=>a.rank-b.rank)
 export const categoryOf=type=>CATEGORIES.find(c=>c.types.includes(type))?.id||null
