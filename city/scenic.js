@@ -295,8 +295,10 @@ export function prop(m,o){
   B(0,0,18,6,6,.7,ink);B(0,0,18.7,3.5,3.5,3,'#ffdb6d')
   for(const a of [-1,1])for(const b of [-1,1])B(1.8*a,1.8*b,18.7,.3,.3,3,ink)
   B(0,0,21.7,5,5,.5,ink);B(0,0,22.2,3,3,1,'#bb3630');B(0,0,23.2,.4,.4,2,ink)
- }else if(o.type==='seaStack'){
-  for(let k=0;k<5;k++)B(k*.43,0,k*o.h/5-1,10-k*1.42,10-k*1.2,o.h/5+1,['#55484a','#775b4f','#876d61','#a48b72','#838c57'][k])
+ // (the five-box seaStack that used to be here was CUT to city/models-landform.js, which is asked
+ //  before this file is. Its per-frame surf ring is still in life() below - a chunk mesh cannot
+ //  animate. Do not write the stack itself back in here: two claims on one name means one of them
+ //  silently never draws, and tools/typenames.mjs is the only thing that would catch it.)
  }else return false
  return true
 }
