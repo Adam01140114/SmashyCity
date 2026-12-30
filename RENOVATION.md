@@ -154,7 +154,19 @@ barn's hoist beam sat at `wh+2.3`; by that height the gambrel has stepped in a m
 the beam started in mid-air. Anything bolted to a wall must be placed off the function that drew the
 wall, not off a number that happened to be right for the barn you were looking at.
 
-**A box sealed inside a bigger box is a part you paid for and cannot see.** A chunk mesh has no
+**A box sealed inside a bigger box is a part you paid for and cannot see.** `tools/buried.mjs` is the
+instrument for this now, and it exists because this paragraph kept being read and then re-implemented
+from scratch in a scratch directory by every agent that needed it. `node tools/buried.mjs
+models-n-alpine.js` (or a list of type names, or nothing for every model in the game) builds each
+model at nine positions off real placed examples, samples every box's six faces just outside the
+surface, and names any box no sample point can see. It is a TOOL, so the suite does not run it; it
+exits non-zero when something is buried. Two things it was worth building rather than reasoning
+about: on ten new alpine models strict containment found NINE buried boxes and face sampling found
+SIXTY-TWO, and the last one it found was a lichen patch written with a constant where a height should
+have been, which no amount of reading the code had revealed. It also prints the least-visible box as
+an early warning - a part showing 4% of its surface is a part about to vanish when the hash moves it.
+
+ A chunk mesh has no
 subtraction, so there is no such thing as drilling a hole: a hole is made by NOT DRAWING the roof
 where the hole is. The lava tube's whole point was a collapsed skylight you look down into, and the
 first version drew the shaft, the glowing floor and the white of it exactly where they belong

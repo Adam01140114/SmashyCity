@@ -284,7 +284,10 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  // And candy country, which lost 209 chunks of deer with the rest. Nothing in a land made of sweets
  // should be a deer; what lives there is a gummy bear, and it hops.
  assert(/const SWEET=z=>CANDIES\.includes\(z\)&&z!=='Chocolate river'/.test(live),'the gummies no longer know which country is sweet')
- assert(/\}else if\(sweets\(b,n\)\)\{/.test(live),'the gummies are never drawn')
+ // Either form of the branch - sweets is now the FIRST branch of city/fauna-herds.js's ladder, so
+ // it reads if(sweets(b,n)){ with no }else in front of it. Same shelf-life fault the caravan
+ // assertion three lines up had: a check pinned to whitespace reports a healthy feature as missing.
+ assert(/(\}else )?if\(sweets\(b,n\)\)\{/.test(live),'the gummies are never drawn')
  const SWEET=z=>CANDIES.includes(z)&&z!=='Chocolate river'
  const sweets=(b,n)=>SWEET(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.over&&!b.lake&&!b.trail&&n%4===2
  let gum=0,sawSweet=0,gz=new Set()

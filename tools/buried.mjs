@@ -1,4 +1,12 @@
 #!/usr/bin/env node
+// WRITTEN TWICE, INDEPENDENTLY, ON THE SAME AFTERNOON. The rock-formation agent and the alpine
+// agent each built this detector from scratch without knowing the other was doing it, because
+// RENOVATION.md had told four agents in a row to write one themselves. Two people solving the
+// same problem the same day is the repository telling you the tool should have existed already.
+// This is the rock agent's version, kept because it was in main first and because its measurement
+// (15.6% of every box this world draws is never visible - see PERFORMANCE.md) is already relied on.
+// The alpine version, on branch agent-alpine2, samples six faces at nine positions rather than five
+// faces at sixteen; if this one ever misses something, that is the first place to look.
 // TOOL - the buried-box detector. Not a check, deliberately: it currently reports hidden boxes in
 // models nobody has fixed yet, and a red suite that everybody learns to read past is worse than no
 // light at all. Run it on what you are working on.
