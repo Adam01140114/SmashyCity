@@ -4401,7 +4401,7 @@ owns them:**
     them runs to 1.17 m, 1.17 m and 1.61 m. No assertion there reads their absolute `z`, so none is
     distorted - but a new one would be wrong on this datum.
 
-### The other half of this is still open: four more tools, same fault
+### The other half of this: four more tools, same fault - DONE, see below
 
 Not in the six above and not touched on `agent-realground`. They call `eventArt` directly and pass
 its `ground` argument positionally, which is why a grep for `G:()=>0` misses them:
@@ -4413,9 +4413,121 @@ its `ground` argument positionally, which is why a grep for `G:()=>0` misses the
 | `ducks.mjs` | line 24 - `()=>0` | - (uses the real `w`) | 25.0 s |
 | `birds.mjs` | line 26 - `()=>0` | - (uses the real `w`) | 0.4 s |
 
-All four are green today. `ducks.mjs` and `birds.mjs` are the same one-line change as the five above.
-`wildlife.mjs` is a job of its own: five fake worlds as well as five flat planes, and at 13 minutes a
-run a before-and-after costs half an hour before any investigation starts.
+All four were green then. All four are converted now, on branch `agent-realground2` - and three of
+the four were green while asserting nothing whatever about where an animal stood. What that cost is
+the next section.
+
+### The other four, converted - and the seven faults that were hiding behind the plane
+
+Branch `agent-realground2`, rebased onto `f7b5e4b`. Every number below was re-measured on that
+commit after the nocturnal merge landed; the counts are identical to the ones taken before it.
+
+| tool | before | straight conversion | after | runtime | counts |
+|---|---|---|---|---|---|
+| `birds.mjs` | `()=>0`, green | green | `ground`, green | 0.4 -> 0.4 s | byte-identical output |
+| `pigeons.mjs` | `()=>0`, green | **RED** | `ground`, green | 10 -> 10 s | 387 flocks, 155 cats - unchanged |
+| `ducks.mjs` | `()=>0`, green | **RED** | `ground`, green | 22 -> 22 s | 353 of 1061 lake chunks - unchanged |
+| `wildlife.mjs` | 5x `()=>0`, 5 stub worlds, green | n/a (rewritten with it) | `ground` + real `World`, green | 242 -> 256 s | 247 caravans, 556 gummy, 104 cattle, 108 reindeer, 154 flocks - all unchanged |
+
+"Straight conversion" is the real ground with the check's ORIGINAL assertions, which is the honest
+measure of what the plane was hiding. **Presence did not move anywhere, exactly as the sweep above
+predicted. Every single thing that was wrong was a height.**
+
+**1. `birds.mjs` was already measuring the real ground, which is why nothing moved.** The flock is
+drawn off `g.world.base(o)` - `world.js` `base()` samples `groundAt` itself - so the `G` handed to
+`eventArt` never reaches it. Output identical to the digit on the plane and on the terrain. Converted
+anyway: a check driven with a world that does not exist is wrong even where it happens not to read it.
+
+**2. `pigeons.mjs`'s height tests were tests of a constant.** Under the plane every one of the 3,483
+pigeons in the city sweep was drawn at `z` = **0.115 m exactly** - the offset `fauna-city.js` adds to
+`G` - so `assert(k.z>.1&&k.z<4)` asserted that constant and nothing else, and `quietTop<.3`,
+`peak>2.4`, `atPass>1.5` and `idleTop<.3` were absolute heights in the same nonexistent world. On the
+real terrain those pigeons stand on ground from **-0.081 m to 33.047 m** and the old bars fail
+**1,980 of 3,483 perfectly correct birds** (1,962 over 4 m, 18 under 0.1 m; first red:
+*"a pigeon at 0.04 m in -10,-24"*). Measured off the ground under each bird they read **0.0958 to
+0.1279 m** - the painter's 0.115 plus the 3.5 cm of jitter it puts on a settled bird, over a slope.
+The per-bird window is 5 cm to 45 cm now, inside the 0.75 m bonnet that decides whether a bird can be
+run over, so a quietly airborne flock can no longer hide in it. Mutation tested four ways, all red,
+and **the first two were green before**: the painter ignoring the ground (`h=0`) is red at -0.946 m;
+the flock floating 90 cm is red; the startle pinned to "now" is red at 0.12 m as the car draws level;
+the lift held at its peak is red.
+
+**3. `ducks.mjs`, and the datum a water animal is measured from.** Same fault - `assert(k.z<2)` - and
+**216 of 13,083 ducks** are drawn at 2 m or more because their lake stands up to **2.799 m** up (first
+red: *"a duck 2.2 m up in -4,213"*). The question that raises is the one `sealife.mjs` left open
+above: against what does a duck's height mean anything? **The ground, not `waterZ`.** `third.js` draws
+no water plane - *"a chunk's water is PAINTED on the ground mesh, flat at the terrain height, and only
+the swell sheet over it moves"* - and `swimTop()` floats a swimmer off `this.gnd(x,y)` for exactly
+that reason. So `ground()` IS a lake's visible surface and `hydrology.js`'s `waterZ` is the level that
+**shaped** it: under those 13,083 ducks `waterZ` runs 0.000 to 2.640 m and `ground()` 0.000 to 2.799,
+the gap being `terrain.js` easing the land onto the waterline. Against its own ground every duck in
+the world reads **0.120 m, to the millimetre, on every chunk** - terrain-free by construction, because
+`happenings.js` samples `G` at the very point it draws the bird on. Mutation tested both ways, both
+green before: the painter ignoring the ground is red, and a duck 60 cm up - a gull, and comfortably
+inside the old `z<2` - is red. *This also corrects the sealife note above: those sea animals drawn
+"proud of the water" by up to 0.33 m are proud of `waterZ`, which is not a thing a player can see.
+Against the mesh they are actually on, they are on it.*
+
+**4. `wildlife.mjs`: the camel was asserting the height of a dune, exactly as the dog asserted the
+height of a mountain.** `assert(Math.max(drawn.map(k=>k.z+k.h/2))>2.3)` - "it must be taller than a
+deer". On the sand this caravan crosses, which stands **9.90 m** up, that reads **12.01 m** against a
+bar of 2.3: the dune satisfies the test and a camel with no legs, no hump or drawn flat sails through
+it. From its own lowest box to its own highest a camel is **2.37 m** on the plane and 2.37 m on the
+sand, the same number. Mutation tested: drop the hump, neck and head by 50-70 cm, leaving all four
+legs and every count intact, and the new test is red where the old one reads 12.01 m and could not be.
+
+**5. And grouping an animal's boxes by proximity alone is not enough.** `eventArt` paints the whole
+chunk - 41 boxes on that one, 8 of them camel - and the nearest-body rule attached **three boxes of a
+dune feature 25 m away** to camel 0, which then measured 3.78 m instead of 2.37. It still PASSED, and
+would have passed with a legless camel. On the plane it was invisible, because everything in the chunk
+stood at zero. Grouped by the camel's own four colours it is 2.37 m on both grounds.
+
+**6. The reindeer's antler test went red on four correct animals the moment it was given real ground,
+and the CHECK was the bug.** `assert(Math.min(horn.map(z)) > Math.max(bodies.map(z+h)))` compares the
+lowest antler in the whole FILE against the highest body in the whole file. A file of four crossing
+real snow is spread over a hillside - measured, **5.36 m** of body height inside one file - so the one
+at the back has its antlers below the leader's shoulders. **Fails 4 of 40 files on the real ground and
+0 of 40 on the plane.** Each animal's six pieces against its own back is the assertion that was meant,
+and it holds on either ground. Mutation tested: one tine deleted is red, and an antler dropped to the
+ankles is red at *"an antler at 1.04 m on a reindeer whose own body tops out at 2.24 m"*.
+
+**7. Three "spread" tests were measuring the field instead of the animal.** A spread of raw `z` taken
+across several animals standing in different places is the spread of the ground plus whatever the
+animals are doing, and on a plane it is only the second. **A difference of absolute `z` is the same
+bug as an absolute `z`, with a subtraction in front of it.** Measured on the real terrain:
+  - the **cattle**'s "some have their heads up": widest raw head spread **4.03 m** against a bar of
+    0.3, with **4.01 m of terrain across one herd** of five cows scattered over 28 m of field. Five
+    cows all grazing head-down pass that comfortably. Against each cow's own back the narrowest real
+    spread is 0.580 m, and every cow head-down is red at **0.089 m**;
+  - the **sheep** the same: raw face spread to 1.25 m with 0.77 m of terrain under one flock, 0.514 m
+    against their own fleeces;
+  - the **gummy bears**' hop: raw 0.492 m against 0.448 m of real lift. The five bears happen to sit
+    on 6 cm of slope in the one chunk this check draws, so nothing was hiding here - but the bar is
+    0.2 m and 20 cm of hillside would satisfy it with five bears frozen solid. Lift set to zero is red
+    at *"every gummy bear is the same height off the ground (0.42 m to 0.42)"*.
+
+**8. And a measurement that was taken, rounded to the millimetre, and thrown away.** `wildlife.mjs`
+collected every cow leg height into `const heads=new Set()` under the comment *"A cow is a thing that
+stands still: the deer are what moves, so if these ever walk, both read alike"* - and **nothing ever
+read that Set**. The sentence was never tested at all. It is a live assertion now - the legs in the
+same place 36 s later, and something about the animal moved - and making the cows walk is red.
+
+**9. Every flock of sheep in castle country was four sheep, two of them painted twice.** Found while
+converting rather than by the ground, and the only one of the nine that is a fault in the game.
+`fauna-herds.js` placed six sheep with `(i*7)%4` across and `((i*5)%4, (i*3)%2)` along, and **both of
+those repeat before `i` reaches six**: sheep 4 landed on exactly the same x, y and z as sheep 0, and
+sheep 5 on sheep 1. Two coincident pairs z-fighting in the grass, in all 154 flocks, on three seeds.
+Nothing saw it - the count test asks for six BOXES and got six, the clump test reads the **widest**
+spread rather than the narrowest gap, and the height tests read `z`. `i%3` across gives three columns
+that do not repeat against the four rows along, so the six pairs are distinct and the clump is the
+same 5.3 m it was. The check counts distinct **places** now and is red on the old arithmetic.
+
+**The general rule, now the third time it has had to be written:** a fauna check may not read an
+absolute `z`, and may not read a spread of `z` across animals standing in different places either.
+Measure a part against another part of the **same animal**; where you must use the ground, use the
+ground under that box; and when you pull an animal's boxes out of a chunk, select them by the
+animal's own colours, because `eventArt` paints everything and on a flat plane somebody else's box is
+indistinguishable from your own.
 
 ## What faunanan was actually asserting, and the five things wrong with it
 

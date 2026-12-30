@@ -19,6 +19,35 @@ import {calls,living,awake,carry,wild,hash,flying,KINDS} from '../city/wildlife.
 import {budget} from './deadline.mjs'
 const clock=await budget('wildlife',2400,'six sweeps of herds, flocks and caravans, ~222,000 chunks')
 
+// THE REAL GROUND AND THE REAL WORLD, NOT A FLAT PLANE AND A STUB THAT ANSWERS ONE QUESTION.
+//
+// The five drawing rigs below called eventArt directly and handed it `()=>0` as its fifth argument -
+// a world where the ground is everywhere at zero - together with a `world` of `{surface:()=>'sand'}`,
+// a stub whose only answer is the one the rig wanted to hear. Because the ground went in
+// POSITIONALLY, the sweep that found `G:()=>0` in six other checks never found these.
+//
+// city/streets.js paints with ground() from city/terrain.js and with the real World, so these do too.
+// The World is built once a seed and streamed only at the chunks that are actually drawn - the sweeps
+// themselves stay on generate(), which is what keeps 222,000 chunks affordable.
+// See AUDIT.md, "Every fauna check has been measuring a world that does not exist".
+import {ground} from '../city/terrain.js'
+const {World:RealWorld,B:CHUNK}=await import('../city/world.js')
+const worlds=new Map()
+const real=(sd,i,j)=>{
+ let w=worlds.get(sd)
+ if(!w){w=new RealWorld(sd);worlds.set(sd,w)}
+ w.stream(i*CHUNK,j*CHUNK,0)
+ return {world:w,b:w.at(i*CHUNK,j*CHUNK)}
+}
+// WHICH ANIMAL A BOX BELONGS TO. Every painter in city/fauna-herds.js samples the ground once an
+// animal, at that animal's own (a,v), and draws every one of its boxes at an offset from it - so the
+// only reading of a height that survives real terrain is one taken against ANOTHER BOX OF THE SAME
+// ANIMAL. That is the lesson tools/patrol.mjs paid for: an absolute z in a fauna check is a bug
+// whatever ground it is driven with. Boxes are assigned to the nearest body box on the ground plane;
+// in every herd here the animals stand further apart than any one of them is long.
+const mine=(boxes,bodies,bd)=>boxes.filter(k=>
+ bodies.reduce((best,o)=>Math.hypot(k.x-o.x,k.y-o.y)<Math.hypot(k.x-best.x,k.y-best.y)?o:best,bodies[0])===bd)
+
 const HOURS=[0,3,5,6,8,11,14,17,19,21,23]
 const WOODS='Pine forest', COAST='Bluewater Bay', DESERT='Dune sea', CITY='Downtown'
 
@@ -257,14 +286,15 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   const {eventArt}=await import('../city/happenings.js')
   let sand=null
   for(const sd of [7,2]){for(let i=-34;i<=34&&!sand;i++)for(let j=-34;j<=360;j++){
-   const b=generate(sd,i,j); if(caravan(b,mix(sd,i,j))){sand=[sd,b,mix(sd,i,j)];break}} if(sand)break}
+   const b=generate(sd,i,j); if(caravan(b,mix(sd,i,j))){sand=[sd,i,j,mix(sd,i,j)];break}} if(sand)break}
   assert(sand,'no caravan chunk to draw')
-  const [sd,b,n]=sand
+  const [sd,ci,cj,n]=sand
+  const {world,b}=real(sd,ci,cj)
   const drawn=[]
   const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   // t chosen so the caravan is mid-crossing: walk(g,n)=mod(t*.62+n%41,41) wants to land around 4
   const t=(4-(n%41)+41*3)/.62
-  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'sand'}},b,n,()=>0)
+  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world},b,n,ground)
   assert(drawn.length>=20,'only '+drawn.length+' boxes drawn for a caravan of four')
   const body=drawn.filter(k=>Math.abs(k.w-.62)<.01&&Math.abs(k.l-1.68)<.01)
   assert(body.length>=3,'only '+body.length+' camel bodies drawn')
@@ -275,9 +305,27 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
    assert(legs.length>=4,'a camel standing on '+legs.length+' legs')
    assert(legs[0].z<bd.z,'the legs are above the body')
   }
-  // And it must be taller than a deer, which is the whole reason it reads as a camel at distance.
-  const tallest=Math.max(...drawn.map(k=>k.z+k.h/2))
-  assert(tallest>2.3,'the camels top out at '+tallest.toFixed(2)+' m, which is deer height')
+  // AND IT MUST BE TALLER THAN A DEER, which is the whole reason it reads as a camel at distance -
+  // measured from the camel's own lowest box to its own highest, not from zero. This was
+  // `Math.max(drawn.map(k=>k.z+k.h/2))>2.3`, an absolute height, which is a statement about the
+  // animal only while the sand is at sea level: driven with the real ground the dune this caravan
+  // crosses stands metres up and the test is then satisfied by the DUNE - a camel with no legs, or no
+  // hump, or drawn flat on the ground, sails through it. The same fault tools/patrol.mjs had in its
+  // ear test. Measured against itself a camel is the same height on the plane and on the sand.
+  //
+  // BY THE CAMEL'S OWN COLOURS, and that is not fussiness. eventArt paints the whole chunk - 41 boxes
+  // on this one, of which 8 are camel - and grouping over all of them attached three boxes of a dune
+  // feature 25 m away to the nearest camel. On the flat plane that was invisible, because everything
+  // in the chunk stood at zero; on the real ground that feature is drawn at 12.01 m and camel 0 then
+  // measured 3.78 m tall. It still PASSED - and a camel with no legs would have passed with it.
+  const HIDE=new Set([0xd9b27a,0xc89f68,0xe3c088,0xbf9a63])
+  const camel=drawn.filter(k=>HIDE.has(k.c))
+  for(const bd of body){
+   const own=mine(camel,body,bd)
+   const tall=Math.max(...own.map(k=>k.z+k.h/2))-Math.min(...own.map(k=>k.z-k.h/2))
+   assert(tall>2.3,'a camel stands '+tall.toFixed(2)+' m from its own feet to its own head, which is '
+    +'deer height')
+  }
  }
  console.log('camels: '+camels+' caravans over '+zones.size+' sandy regions, none in the Western town - ok')
 
@@ -307,13 +355,14 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   const {eventArt}=await import('../city/happenings.js')
   let site=null
   for(const sd of [7,2]){for(let i=-34;i<=34&&!site;i++)for(let j=-34;j<=360;j++){
-   const b=generate(sd,i,j); if(sweets(b,mix(sd,i,j))){site=[sd,b,mix(sd,i,j)];break}} if(site)break}
+   const b=generate(sd,i,j); if(sweets(b,mix(sd,i,j))){site=[sd,i,j,mix(sd,i,j)];break}} if(site)break}
   assert(site,'no gummy chunk to draw')
-  const [sd,b,n]=site
+  const [sd,ci,cj,n]=site
+  const {world,b}=real(sd,ci,cj)
   const drawn=[]
   const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
   const t=(3.5-(n%29)+29*3)/.9
-  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
+  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world},b,n,ground)
   const bodies=drawn.filter(k=>Math.abs(k.w-.52)<.01&&Math.abs(k.h-.62)<.01)
   assert(bodies.length>=3,'only '+bodies.length+' gummy bodies drawn')
   for(const bd of bodies){
@@ -329,9 +378,14 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   // They must be small - a bear the size of a deer is a monster, not a sweet.
   const tall=Math.max(...bodies.map(k=>k.h))
   assert(tall<.9,'the gummy bodies are '+tall+' m tall, which is not a sweet')
-  // and they must be off the ground at some point, or they are not hopping
-  const zs=bodies.map(k=>k.z)
-  assert(Math.max(...zs)-Math.min(...zs)>.2,'every gummy bear is at the same height, so none of them is hopping')
+  // AND THEY MUST BE OFF THE GROUND AT SOME POINT, or they are not hopping. Each bear's lift above
+  // the ground UNDER IT: this was the spread of the raw z over the five bodies, which on the real
+  // terrain is the spread of the HILLSIDE they are bouncing down plus the hop, and a line of bears
+  // frozen solid on a 20 cm slope satisfies a 20 cm bar. fauna-herds.js draws the body at exactly the
+  // point it sampled the ground at, so this is the hop and nothing else.
+  const zs=bodies.map(k=>k.z-ground(sd,k.x,k.y))
+  assert(Math.max(...zs)-Math.min(...zs)>.2,'every gummy bear is the same height off the ground ('
+   +Math.max(...zs).toFixed(2)+' m to '+Math.min(...zs).toFixed(2)+'), so none of them is hopping')
  }
  console.log('gummies: '+gum+' chunks over '+gz.size+' sweet regions, built as sweets and hopping - ok')
 }
@@ -353,7 +407,7 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
  const PASTURE=z=>z==='Polder farm'||z==='Windmills'
  const cattle=(b,n)=>b.rural&&PASTURE(b.zone)&&!b.mil&&!b.hw&&!b.hw2&&!b.bw&&!b.over&&!b.lake&&!b.trail&&n%4===1
  const DEERHIDE=[0xb67643,0xd39a61,0x794829,0x603e31]
- let pasture=0,herds=0,heads=new Set(),sawZone=new Set()
+ let pasture=0,herds=0,sawZone=new Set()
  for(const sd of [7,413,9001])for(let i=-13;i<=13;i++)for(let j=0;j<=240;j++){clock.at('the deer/cow roadside sweep: seed '+sd+', column '+i+', row '+j)
   const b=generate(sd,i,j)
   if(!PASTURE(b.zone))continue
@@ -363,7 +417,10 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   herds++
   const drawn=[]
   const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
-  eventArt(s,{t:11.3,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
+  // The block the GAME paints is the one the world has streamed, so that is the one painted here.
+  const {world,b:rb}=real(sd,i,j)
+  assert(rb&&rb.id===b.id,'streamed '+(rb&&rb.id)+' where generate() gave '+b.id)
+  eventArt(s,{t:11.3,seed:sd,cards:new Set(),players:[{}],world},rb,n,ground)
   // No deer may be drawn in the polder at all - that is the whole point of the change.
   for(const k of drawn)assert(!DEERHIDE.includes(k.c),'a deer still drawn in '+b.zone+' at '+b.id)
   const bodies=drawn.filter(k=>k.c===0xf1efe8&&k.w>.5)
@@ -376,12 +433,35 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   // A Friesian is white with black on it. Without the black it is a pale deer at the same distance.
   const black=drawn.filter(k=>k.c===0x2c2c30)
   assert(black.length>=15,'only '+black.length+' black patches on five cows, which is not a dairy herd')
-  // A cow is a thing that stands still: the deer are what moves, so if these ever walk, both read alike.
-  for(const k of drawn.filter(q=>q.c===0x3b3b3e))heads.add(Math.round(k.z*1000))
-  // and some have their heads down in the grass while others are up, or they are five of one statue
-  const hz=drawn.filter(k=>k.c===0x2c2c30&&k.w===.4).map(k=>k.z)
-  const spread=Math.max(...hz)-Math.min(...hz)
-  assert(spread>.3,'every cow in '+b.id+' holds its head at the same height (spread '+spread.toFixed(3)+' m)')
+  // A COW IS A THING THAT STANDS STILL: the deer are what moves, so if these ever walk, both read
+  // alike at the distance you see them from. This line collected every leg height into a Set called
+  // `heads` and NOTHING EVER READ IT - the measurement was taken, rounded to the millimetre, and
+  // thrown away, so the sentence above it was never tested at all. Asked properly now, on the first
+  // herd of the sweep: the legs must be in the same place 36 s later, and something about the animal
+  // must have moved, or five cows are five statues.
+  if(herds===1){
+   const late=[]
+   const s2={box:(x,y,z,w,l,h,c)=>late.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
+   eventArt(s2,{t:47.9,seed:sd,cards:new Set(),players:[{}],world},rb,n,ground)
+   const feet=f=>f.filter(k=>k.c===0x3b3b3e).map(k=>k.x.toFixed(4)+','+k.y.toFixed(4)+','+k.z.toFixed(4)).sort().join(' ')
+   assert.equal(feet(late),feet(drawn),'the cows in '+b.id+' have walked between 11.3 s and 47.9 s - '
+    +'a grazing cow stands still, and the deer are what moves')
+   const brow=f=>f.filter(k=>k.c===0x2c2c30&&k.w===.4).map(k=>k.z.toFixed(4)).sort().join(' ')
+   assert(brow(late)!==brow(drawn),'nothing about the cows in '+b.id+' moved in 36 s, so they are five '
+    +'lawn ornaments rather than five cows')
+  }
+  // AND SOME HAVE THEIR HEADS DOWN IN THE GRASS WHILE OTHERS ARE UP, or they are five of one statue.
+  // Each head against its OWN cow's back, not against the raw z: five cows are scattered over 28 m of
+  // field here, so on real terrain the spread of the raw head height is mostly the spread of the
+  // field, and five cows all grazing on a gentle slope clear a 30 cm bar without one of them lifting
+  // its head. Against its own body every head is +0.30 m up or -0.28 m down, on any ground.
+  const rel=drawn.filter(k=>k.c===0x2c2c30&&k.w===.4).map(k=>{
+   const own=bodies.reduce((best,o)=>Math.hypot(k.x-o.x,k.y-o.y)<Math.hypot(k.x-best.x,k.y-best.y)?o:best,bodies[0])
+   return k.z-own.z
+  })
+  const spread=Math.max(...rel)-Math.min(...rel)
+  assert(spread>.3,'every cow in '+b.id+' holds its head at the same height above its own back '
+   +'(spread '+spread.toFixed(3)+' m)')
  }
  assert(pasture>60,'the scan found only '+pasture+' polder chunks, so this rule is untested')
  assert(herds>8,'only '+herds+' cattle chunks in '+pasture+' of polder')
@@ -416,7 +496,9 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   const t=(4-(n%43)+43*4)/.47
   const drawn=[]
   const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
-  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'snow'}},b,n,()=>0)
+  const {world,b:rb}=real(sd,i,j)
+  assert(rb&&rb.id===b.id,'streamed '+(rb&&rb.id)+' where generate() gave '+b.id)
+  eventArt(s,{t,seed:sd,cards:new Set(),players:[{}],world},rb,n,ground)
   const bodies=drawn.filter(k=>k.c===0x8d7f6e)
   if(!bodies.length)continue
   files++;zones.add(b.zone)
@@ -426,10 +508,19 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   // Six pieces an animal: a beam, a fork and a tine, twice. Asserted exactly, because a threshold of
   // four let a mutation delete one of the three and still pass.
   assert.equal(horn.length,bodies.length*6,horn.length+' antler pieces for '+bodies.length+' reindeer, not '+(bodies.length*6))
-  // Every piece above the body, not the highest piece: a max passes while one antler sits at the ankles.
-  const top=Math.max(...bodies.map(k=>k.z+k.h))
-  const low=Math.min(...horn.map(k=>k.z))
-  assert(low>top,'an antler at '+low.toFixed(2)+' m with the body topping out at '+top.toFixed(2))
+  // EVERY PIECE ABOVE ITS OWN ANIMAL'S BODY, not the highest piece: a max passes while one antler sits
+  // at the ankles. Per animal, which it was not: `Math.min(horn)>Math.max(bodies)` compares the lowest
+  // antler in the whole FILE against the highest body in the whole file, and a file of four crossing
+  // real terrain is spread over 10 m of snow - the one at the back stands lower than the leader's
+  // shoulders, so on real ground this went red on four perfectly correct reindeer. Each animal's
+  // antlers against its own back is the assertion that was meant, and it holds on any ground.
+  for(const bd of bodies){
+   const own=mine(horn,bodies,bd)
+   assert(own.length===6,own.length+' antler pieces on the reindeer at '+bd.y.toFixed(1)+', not 6')
+   const low=Math.min(...own.map(k=>k.z))
+   assert(low>bd.z+bd.h,'an antler at '+low.toFixed(2)+' m on a reindeer whose own body tops out at '
+    +(bd.z+bd.h).toFixed(2)+' m in '+b.id)
+  }
   // Nose to tail: the file must be longer along the crossing than it is wide.
   const xs=bodies.map(k=>k.x),ys=bodies.map(k=>k.y)
   const along=Math.max(...ys)-Math.min(...ys),across=Math.max(...xs)-Math.min(...xs)
@@ -465,12 +556,23 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   if(!flock(b,n))continue
   const drawn=[]
   const s={box:(x,y,z,w,l,h,c)=>drawn.push({x,y,z,w,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}}
-  eventArt(s,{t:8.4,seed:sd,cards:new Set(),players:[{}],world:{surface:()=>'grass'}},b,n,()=>0)
+  const {world,b:rb}=real(sd,i,j)
+  assert(rb&&rb.id===b.id,'streamed '+(rb&&rb.id)+' where generate() gave '+b.id)
+  eventArt(s,{t:8.4,seed:sd,cards:new Set(),players:[{}],world},rb,n,ground)
   const sheep=drawn.filter(k=>k.c===0xeae4d6)
   if(!sheep.length)continue
   flocks++;zones.add(b.zone)
   for(const k of drawn)assert(!DEERHIDE.includes(k.c),'a deer still drawn in '+b.zone+' at '+b.id)
   assert.equal(sheep.length,6,'drew '+sheep.length+' sheep in '+b.zone+', not six')
+  // AND IN SIX PLACES. Six boxes is not six sheep: the placement hash ran i over 0..5 through two
+  // moduli of 4 and 2, both of which repeat before six is reached, so sheep 4 landed exactly on
+  // sheep 0 and sheep 5 exactly on sheep 1 - the same x, the same y and the same z, two pairs
+  // z-fighting in the grass. Every flock in castle country was four sheep with two of them painted
+  // twice, measured over 40 flocks on three seeds, and nothing saw it: the count was right, the
+  // clump test reads the WIDEST spread and not the narrowest gap, and the height tests read z.
+  const places=new Set(sheep.map(k=>k.x.toFixed(3)+','+k.y.toFixed(3)+','+k.z.toFixed(3)))
+  assert.equal(places.size,6,'the flock in '+b.id+' draws six sheep in '+places.size+' places, so '
+   +(6-places.size)+' of them are standing inside another one')
   // Off the carriageway, the lesson the cattle taught: the road's centre line is where the deer start
   // because the deer are crossing it, and a grazing animal standing there gets hit.
   const road=b.x+24
@@ -482,9 +584,15 @@ console.log('wildlife: '+KINDS.length+' voices over a whole day, flocks that mat
   spreads.push(across)
   assert(across<7,'the flock in '+b.id+' is spread '+across.toFixed(1)+' m, which is a herd not a flock')
   assert(across>1.5,'the flock in '+b.id+' is '+across.toFixed(1)+' m across, so they are stacked on each other')
-  // Heads down, mostly: a sheep standing with its head up is a sheep that has heard something.
-  const faces=drawn.filter(k=>k.c===0x47423c).map(k=>k.z)
-  assert(Math.max(...faces)-Math.min(...faces)>.3,'every sheep in '+b.id+' holds its head at the same height')
+  // HEADS DOWN, MOSTLY: a sheep standing with its head up is a sheep that has heard something. Each
+  // face against its own fleece, for the reason the cattle above give - the raw z spread of six sheep
+  // on a hillside is the hillside.
+  const faces=drawn.filter(k=>k.c===0x47423c).map(k=>{
+   const own=sheep.reduce((best,o)=>Math.hypot(k.x-o.x,k.y-o.y)<Math.hypot(k.x-best.x,k.y-best.y)?o:best,sheep[0])
+   return k.z-own.z
+  })
+  assert(Math.max(...faces)-Math.min(...faces)>.3,'every sheep in '+b.id+' holds its head at the same '
+   +'height above its own back')
  }
  assert(meadow>60,'the scan found only '+meadow+' meadow chunks, so this rule is untested')
  assert(flocks>12,'only '+flocks+' flocks in '+meadow+' chunks of castle country')

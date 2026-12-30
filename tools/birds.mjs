@@ -7,6 +7,10 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
 import {eventArt} from '../city/happenings.js'
+// THE REAL GROUND, NOT A FLAT PLANE. city/streets.js hands eventArt `ground` from city/terrain.js;
+// this passed `()=>0` positionally, which is why a grep for `G:()=>0` never found it. See AUDIT.md,
+// "Every fauna check has been measuring a world that does not exist".
+import {ground} from '../city/terrain.js'
 
 // Nothing in this world reacts to YOU except the traffic and the people on the pavement - you could
 // drive through a forest at a hundred miles an hour and it took no notice. Trees are in 25 zones, so
@@ -23,7 +27,7 @@ const w=new World(413)
 const draw=(b,n,t,me)=>{
  const out=[]
  eventArt({box:(x,y,z,ww,l,h,c)=>out.push({x,y,z,c}),person:()=>{},sky:{reduce:false,graphics:'high'}},
-  {t,seed:413,night:0,cards:new Set(),players:[{}],world:w,p:me},b,n,()=>0)
+  {t,seed:413,night:0,cards:new Set(),players:[{}],world:w,p:me},b,n,ground)
  return out
 }
 const top=o=>o.length?Math.max(...o.filter(q=>q.c===BODY).map(q=>q.z)):null

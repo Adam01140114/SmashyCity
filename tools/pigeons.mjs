@@ -27,6 +27,20 @@ import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
 import {mix} from '../city/region.js'
 import {eventArt} from '../city/happenings.js'
+// THE REAL GROUND, NOT A FLAT PLANE. city/streets.js hands eventArt `ground` from city/terrain.js;
+// this passed `()=>0` positionally, which is why a grep for `G:()=>0` never found it. Under the
+// plane every pigeon in the sweep was drawn at z=0.115 EXACTLY - so every height test below was a
+// test of the constant the painter adds to G, and said nothing whatever about where the bird stood.
+// Measured: with real ground the city's pigeons stand on terrain running -0.081 m to 33.047 m, and
+// the old absolute tests fail 1,980 of 3,483 perfectly correct birds. See AUDIT.md, "Every fauna
+// check has been measuring a world that does not exist".
+import {ground} from '../city/terrain.js'
+// HOW FAR A BOX IS OFF THE GROUND UNDER IT, which is the only reading of a height here that means
+// anything. fauna-city.js samples G at the bird's SETTLED point and the drawn point jitters 3.5 cm
+// off it, so on a slope this reads a centimetre or two out - measured, the settled band is 0.0958 to
+// 0.1279 m across the whole sweep against a painter offset of 0.115, and at the peak of a burst it
+// overstates the climb by 0.014 m because the bird has flown 0.86 m outward onto lower ground.
+const up=k=>k.z-ground(SEED,k.x,k.y)
 
 const SEED=413
 const src=await readFile(new URL('../city/fauna-city.js',import.meta.url),'utf8')
@@ -43,7 +57,7 @@ const paint=(b,n,t,threats=[])=>{
  // so a paint() that took a `t` and never set it measured the same instant over and over - which is
  // how the first run of this file watched a cat for 42 seconds and reported that it never moved.
  G.t=t
- eventArt(s,G,b,n,()=>0)
+ eventArt(s,G,b,n,ground)
  return out
 }
 // one game object across the whole run, because the flock's startle is remembered on it
@@ -74,8 +88,14 @@ for(let j=-30;j<=30;j++)for(let i=-30;i<=30;i++){
    'a pigeon is standing on '+sf+' at '+k.x.toFixed(1)+','+k.y.toFixed(1)+' in '+b.id+' ('+b.zone
    +') - the flock is meant to be on the pavement, and the whole of its placement is the walk inward '
    +'from the bin that is supposed to guarantee it')
-  // on its feet rather than floating or sunk: the body box sits 11.5 cm up on a ground of 0
-  assert(k.z>.1&&k.z<4,'a pigeon at '+k.z.toFixed(2)+' m in '+b.id)
+  // ON ITS FEET rather than floating or sunk: the body box sits 11.5 cm above the ground UNDER IT.
+  // This was `k.z>.1&&k.z<4` on the absolute z, which on the flat plane was 0.115 for every bird in
+  // the sweep and on the real terrain is anything from 0.034 m to 33.155 m - the altitude of the
+  // street, not the posture of the bird. The window is 5 cm to 45 cm now: well inside the 0.75 m
+  // bonnet that decides whether a bird can be run over, so a flock that is quietly airborne here
+  // can no longer hide, and wide enough for the 3.5 cm jitter over a slope.
+  assert(up(k)>.05&&up(k)<.45,'a pigeon '+up(k).toFixed(3)+' m off the ground in '+b.id
+   +' (drawn at z='+k.z.toFixed(2)+' on '+ground(SEED,k.x,k.y).toFixed(2)+' m of terrain)')
  }
  if(bs.length){pigChunks++;pigZones.set(b.zone,(pigZones.get(b.zone)||0)+1)
   assert(bs.length===9,bs.length+' pigeons in '+b.id+', and a flock is nine')}
@@ -104,7 +124,7 @@ for(let j=-30;j<=30&&!B0;j++)for(let i=-30;i<=30&&!B0;i++){
 }
 assert(B0,'no flock to watch')
 const bin=B0.items.find(o=>o.type==='bin'&&!o.gone)
-const highest=f=>Math.max(...birds(f).map(k=>k.z))
+const highest=f=>Math.max(...birds(f).map(up))
 
 // QUIET. Thirty seconds of clock with no car anywhere, which is most of the game.
 let quietTop=0
@@ -213,7 +233,7 @@ const hit=(b,n,t,x,y)=>{
  const out=[]
  s.box=(X,Y,z,ww,l,h,c,yaw)=>out.push({x:X,y:Y,z,w:ww,l,h,c,yaw})
  G.t=t
- eventArt(s,G,b,n,()=>0)
+ eventArt(s,G,b,n,ground)
  return {out,struck:s.struck}
 }
 G.pigeonUp=null

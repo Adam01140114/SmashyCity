@@ -8,6 +8,10 @@ import {readFile} from 'node:fs/promises'
 import {World,B} from '../city/world.js'
 import {mix} from '../city/region.js'
 import {eventArt} from '../city/happenings.js'
+// THE REAL GROUND, NOT A FLAT PLANE. city/streets.js hands eventArt `ground` from city/terrain.js;
+// this passed `()=>0` positionally, which is why a grep for `G:()=>0` never found it. See AUDIT.md,
+// "Every fauna check has been measuring a world that does not exist".
+import {ground} from '../city/terrain.js'
 
 // 54 chunks of Lake, 58% of it open water, docks and parasols round the edge and nothing on the surface.
 // A lake with nothing on it is a mirror. The WAKE is the point: at the distance you pass a lake you do
@@ -21,7 +25,7 @@ const w=new World(413)
 const draw=(b,n,t)=>{
  const out=[]
  eventArt({box:(x,y,z,ww,l,h,c)=>out.push({x,y,z,w:ww,l,h,c}),person:()=>{},sky:{reduce:false,graphics:'high'}},
-  {t,seed:413,night:0,cards:new Set(),players:[{}],world:w},b,n,()=>0)
+  {t,seed:413,night:0,cards:new Set(),players:[{}],world:w},b,n,ground)
  return out
 }
 let lake=0,checked=0,paddled=0
@@ -53,8 +57,24 @@ for(let j=0;j<=430;j++)for(let i=-30;i<=30;i++){
    // Flat on the water: a wake standing proud of the surface is a plank.
    for(const k of mine)assert(k.h<.1,'a wake mark '+k.h+' m thick, which is a plank')
   }
-  // and they must be ON the water, not above it - a duck at head height is a gull.
-  for(const k of birds)assert(k.z<2,'a duck '+k.z.toFixed(1)+' m up in '+b.id)
+  // AND THEY MUST BE ON THE WATER, not above it - a duck at head height is a gull. Measured against
+  // the surface a duck is actually drawn on, which is the GROUND: third.js draws no water plane -
+  // "a chunk's water is PAINTED on the ground mesh, flat at the terrain height, and only the swell
+  // sheet over it moves" - and swimTop() floats a swimmer off this.gnd(x,y) for the same reason. So
+  // ground() is the lake's visible surface and hydrology's waterZ is the level that SHAPED it, not
+  // the thing you can see: measured over 13,083 ducks, waterZ runs 0.000 to 2.640 m under them and
+  // ground() 0.000 to 2.799, the difference being terrain.js easing the land onto the waterline.
+  //
+  // This was `k.z<2` on the absolute z, which is a statement about the duck only while every lake in
+  // the world is at sea level. They are not: 216 of those 13,083 ducks are drawn at z >= 2 m because
+  // their lake stands up to 2.799 m up, and the old test fails every one of them. Above its own
+  // ground every duck in the sweep reads 0.120 m, to the millimetre and on every chunk - terrain-free
+  // by construction, because happenings.js samples G at the very point it draws the bird on.
+  for(const k of birds){
+   const up=k.z-ground(413,k.x,k.y)
+   assert(up>.02&&up<.5,'a duck '+up.toFixed(2)+' m off the water in '+b.id+' (drawn at z='
+    +k.z.toFixed(2)+' on a lake surface of '+ground(413,k.x,k.y).toFixed(2)+' m)')
+  }
  }
  // THEY DRIFT. A raft of ducks holding station exactly is a raft of decoys.
  //
