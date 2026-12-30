@@ -103,7 +103,7 @@
 //
 //     arcticFox    7 chunks,  24 boxes      ermine       3 chunks,  15 boxes
 //     arcticHares  7 chunks,  66 boxes      snowGeese    2 chunks, 108 boxes
-//     lemmings     5 chunks,  42 boxes      snowyOwl     1 chunk,   18 boxes
+//     lemmings     5 chunks,  58 boxes      snowyOwl     1 chunk,   18 boxes
 //     ptarmigan    4 chunks,  68 boxes      walrus       1 chunk,   36 boxes
 //     huskies      4 chunks,  75 boxes
 //     ravenKill    4 chunks,  37 boxes
@@ -115,6 +115,37 @@
 // (panda 1, locustSwarm 1, caravan 2, reindeer 2, moose 2, redPanda 2, coyote 3, fox 3). The snow
 // geese are the heaviest claim in the whole game at 108 boxes, just past the starling murmuration's
 // 104, and that is the budget they were trimmed to rather than a number that happened.
+//
+// ----------------------------------------------------------------------------------------------
+// AN ANIMAL MAY GAIN BOXES WHEN IT IS RUN OVER AND MAY NEVER LOSE THEM.
+//
+// tools/faunanan.mjs enforces it and this file broke it: the ptarmigan's feet were wrapped in
+// `if(!down&&!lift)`, so a covey a car caught drew 60 boxes against 68 standing. Being run over was
+// SHRINKING the bird rather than flattening it. Four other animals in the chain were fixed for the
+// same thing the same night - the swan's raised plumes, the magpies' feet, the otter's throat and
+// forepaws, and a turkey whose fan folded to fewer feathers.
+//
+// THE RULE THIS FILE NOW WORKS TO, which is stronger than the check asks for: EVERY CLAIM HERE
+// DRAWS THE SAME NUMBER OF BOXES IN THE SAME ORDER IN EVERY STATE - calm, alarmed, airborne, down a
+// burrow, sat up, and knocked flat. Measured over 1,200 moments of each claim's cycle in both
+// states; all ten are constant. Nothing is ever gated on `!down`; what `down` changes is a
+// POSITION or a dimension, never whether a box is emitted.
+//
+// Three things in this file had to change for that, and two of them were not the one that failed:
+//   * the ptarmigan's feet and the hares' hind feet now tuck and travel instead of disappearing.
+//   * the ermine was an `if(up>.4){7 boxes}else{14 boxes}` - so for 15% of its life, measured, a
+//     sitting-up stoat had no ears and no legs. faunanan is quiet about that one because being hit
+//     zeroes the periscope and sends it to the 14-box arm, i.e. it GAINS, which is allowed. It is
+//     the same fault wearing a different hat, and the check samples one instance at one moment, so
+//     a pose only some animals are in is never looked at. One list of fourteen now, `up` moves them.
+//   * the lemmings used to `continue` for the third of their cycle spent underground. That is the
+//     subtlest of the three: faunanan drives a car to every box of the STANDING animal, so a
+//     lemming that was below ground when the car came through was never passed to knocked() at all,
+//     and half a second later it popped out of a flattened colony standing up and untouched.
+//     Measured: two of thirteen, every time. They are drawn at the mouth and sunk beneath it now.
+//
+// THE ORDER MATTERS AS MUCH AS THE COUNT. The checks pair standing against knocked BY INDEX, so a
+// box that is skipped shifts every later one and the comparison silently comes apart.
 //
 // ----------------------------------------------------------------------------------------------
 // HOW BIG THINGS ARE DRAWN. Straight off city/fauna-insects.js, which paid for this lesson by
@@ -696,8 +727,11 @@ export function arcticFauna({s,g,b,n,G,t,x,y,plain,knocked}){
     put(a+d*.09,v+(up?.2:-.08),bz+(up?.34:.26),.07,up?.1:.32,up?.3:.08,COAT)
     put(a+d*.09,v+(up?.26:-.26),bz+(up?.5:.26),.07,up?.09:.1,up?.1:.08,DARK)
    }
-   for(const d of [-1,1])if(!down&&!air)
-    put(a+d*.11,v+.08,h+.05,.09,.22,.1,COATDIM)             // the big hind feet, only while down
+   // THE BIG HIND FEET, in every state, for the reason written at the ptarmigan's feet below. This
+   // one faunanan had not caught: it samples one instance per claim, and a hare only loses its feet
+   // in the half-second of a bound or when a car has hit it. They rise with the body on the hop.
+   for(const d of [-1,1])
+    put(a+d*.11,v+.08,h+.05+hop,.09,.22,.1,COATDIM)
   }
  }else if(ptarmigan(b,n)){
   // WHAT THE PLAYER SEES: four hen-shaped birds walking about on the snow, each of them half white
@@ -738,7 +772,9 @@ export function arcticFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    const beat=down?0:burst?Math.abs(Math.sin(t*14+i*2.1)):0
    // walking and pecking while it is on the ground: a 5 s cycle, head down for a second of it
    const peck=down||burst?0:Math.max(0,Math.sin(mod(t*.6+i*1.7+n%11,5)*1.4)-.8)*2.2
-   if(!lift)shade(put,G,g.seed,a,v,.52,.46)
+   // and its shadow, which stays on the ground UNDER it rather than vanishing when it flushes -
+   // same rule as the feet, and a bird in the air casting no shadow was wrong anyway
+   shade(put,G,g.seed,a,v,.52,.46)
    const bz=h+.22+lift
    put(a,v,bz,.26,.36,.26,body)                             // the body: a hen, plump, horizontal
    put(a,v,bz+.12,.22,.3,.1,white>.5?COATLIT:PTARMOTTLE)    // its lit back
@@ -771,8 +807,14 @@ export function arcticFauna({s,g,b,n,G,t,x,y,plain,knocked}){
     put(a+d*.22,v,bz+.04+beat*.12,.34,.26,.06,white>.5?COATLIT:PTARMOTTLE)
    else for(const d of [-1,1])
     put(a+d*.14,v,bz,.05,.3,.2,patch)                       // folded, a dark edge down each side
-   if(!down&&!lift)for(const d of [-1,1])
-    put(a+d*.06,v+.06,h+.08,.06,.08,.16,COATLIT)            // the feathered white feet
+   // THE FEATHERED WHITE FEET, DRAWN IN EVERY STATE. These were wrapped in `if(!down&&!lift)`, so a
+   // ptarmigan that a car caught lost its feet - eight boxes across the covey - and being run over
+   // SHRANK the bird instead of flattening it (tools/faunanan.mjs). The rule, and it is the same one
+   // the swan's plumes, the magpies' feet, the otter's forepaws and the turkey's fan were all fixed
+   // to: draw the part in every state and change WHERE it is, never whether it exists. A flushing
+   // bird's feet go up with it and trail; a bird on its side still has feet.
+   for(const d of [-1,1])
+    put(a+d*.06,v+.06-lift*.12,h+.08+lift,.06,.08,.16,COATLIT)
   }
  }else if(lemmings(b,n)){
   // WHAT THE PLAYER SEES: three dark holes in a snow bank with a dozen GINGER-BROWN specks boiling
@@ -793,9 +835,13 @@ export function arcticFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   // makes about the hive and the ant mound. Three dark mouths in the snow, each with a spoil ring
   // of kicked-out snow round it, and they are drawn at every moment whether a lemming is out or
   // not: a colony you arrive at between bursts should still be a colony.
+  // the three mouths, and their floors kept so the lemmings below can sink BENEATH them rather than
+  // into them - nine terrain samples each, worked out once here instead of once per animal per frame
+  const holes=[]
   for(let k=0;k<3;k++){
    const ha=sp.a+(k-1)*2.6, hv=sp.v+mod(n*7+k*13,5)-2
    const hh=floorOf(G,g.seed,ha,hv,.62,.62)      // the mouth sits on the lowest ground it covers
+   holes.push({ha,hv,hh})
    const hp=at('burrow'+k,ha,hv)
    hp(ha,hv,hh+.07,.62,.62,.14,COATLIT)                     // the spoil heap round the mouth
    hp(ha,hv,hh+.1,.3,.3,.12,BURROW)                         // THE HOLE: dark, and the darkest thing
@@ -805,30 +851,66 @@ export function arcticFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    // WHICH HOLE this one belongs to, and whether it is above ground at all. A 3.1 s cycle per
    // animal, out for about two thirds of it - so at any moment four of thirteen are underground and
    // the group keeps changing shape.
+   // GOING DOWN THE HOLE IS A POSITION, NOT A `continue`, AND THAT IS THE WHOLE FIX HERE.
+   //
+   // This used to skip a lemming outright for a third of its cycle. Two things were wrong with it,
+   // and only the second is obvious. tools/faunanan.mjs drives a car to every box of the STANDING
+   // animal and then looks half a second later: a lemming that was underground when the car came
+   // through was never offered to knocked() at all, so its key could not be recorded - and half a
+   // second later it popped out of a burrow that had just been run over, standing up, untouched,
+   // in the middle of a flattened colony. Measured: two of thirteen, eight boxes, every time.
+   //
+   // It is also the same rule as the ptarmigan's feet and the turkey's fan one level up: an animal
+   // may gain boxes when it is hit and may never lose them, and the way you guarantee that is to
+   // emit every box in every state and move it instead. So all thirteen are always drawn and always
+   // keyed; the ones that are down the hole are drawn AT the mouth and SUNK below the ground, where
+   // the terrain hides them exactly as it hid them before.
+   //
+   // It is a better animation as well. A lemming used to blink out and blink back in somewhere
+   // else; now it slides down into the hole and comes back up out of it, which is what the burst
+   // actually looks like and what the colony was always meant to read as.
+   //
+   // It costs the claim 16 boxes a frame (42 to 58) for animals that are under the ground at that
+   // moment. That is the price of the rule and it is paid on purpose.
    const home=i%3
    const cyc=mod(t*.32+i*.237+mod(n,29)/29,1)
-   if(cyc>.68)continue                                      // down the hole
-   const run=cyc/.68
-   const ha=sp.a+(home-1)*2.6, hv=sp.v+mod(n*7+home*13,5)-2
+   const inHole=cyc<=.68?0:Math.sin((cyc-.68)/.32*Math.PI)  // down the mouth and back up it
+   const run=cyc>.68?0:cyc/.68
+   const H=holes[home], ha=H.ha, hv=H.hv
    // out and back: it leaves the hole, goes a couple of metres, and returns to it, which is what
    // keeps the whole colony anchored to the holes rather than drifting off across the snow
    // NEVER EXACTLY AT THE HOLE. `Math.sin(run*PI)` alone starts and ends the trip at the burrow's
    // own centre, where the animal is standing inside the spoil heap and its nose is inside the hole -
    // one sealed box, measured, and a lemming briefly drawn as a lump of snow. 0.45 m of clearance
    // puts it at the lip instead, which is where a lemming actually appears from.
-   const away=.45+Math.sin(run*Math.PI)*1.95
+   // 0.55 m of clearance, not 0.45: the body's back edge then stands clear of the 0.31 m spoil heap
+   // on the squashed axis as well as the round one.
+   const away=.55+Math.sin(run*Math.PI)*1.9
    const bear=mod(i*53+mod(n,13)*29,360)*Math.PI/180
    const a=ha+Math.cos(bear)*away, v=hv+Math.sin(bear)*away*.88     // `away` is already in metres
    const put=at('lem'+i,a,v)
    const down=put!==plain
    const h=G(g.seed,a,v)
-   // the scurry: a fast little bob, because a lemming does not walk, it bustles
+   // HOW FAR UNDER, and it is measured from the burrow's own floor rather than being a fixed drop.
+   // A fixed 0.3 m worked on the flat and failed on a slope: a lemming standing uphill of its hole
+   // sank to a height that was still INSIDE the spoil heap, two boxes of it sealed in there where
+   // nothing could ever see them. The heap's underside is the only honest reference, so the animal
+   // goes to 0.3 m below whichever is lower, its own ground or the mouth's.
+   // Not applied when it is down - a lemming a car has hit is on the surface, not in a hole.
+   const hid=down?0:inHole
    const bustle=down?0:Math.abs(Math.sin(t*9+i*1.7))*.035
-   const bz=h+.13+bustle
+   const top=h+.13+bustle, deep=Math.min(h,H.hh)-.3
+   const bz=top+(deep-top)*hid
+   // IT FACES THE WAY IT CAME OUT. The head and nose used to be offset in world +y whatever
+   // direction the animal had run from its hole, so a lemming that went out southwards had its head
+   // pointing back AT the burrow - 0.16 m back up a 0.45 m trip, which put the head and the nose
+   // inside the spoil heap, where neither could ever be seen. Found by measuring, not by looking: a
+   // lemming is 26 cm and a missing head at that size is not something you notice.
+   const fx=Math.cos(bear), fy=Math.sin(bear)
    put(a,v,bz,.17,.26,.16,LEM)                              // the body: a sausage, 26 cm long
    put(a,v,bz+.07,.14,.22,.06,LEMPALE)                      // a paler back, so it is not one blob
-   put(a,v+.16,bz,.13,.12,.13,LEMDARK)                      // the blunt dark head
-   put(a,v+.22,bz-.01,.06,.06,.05,DARK)                     // and a nose on the end of it
+   put(a+fx*.16,v+fy*.16,bz,.13,.12,.13,LEMDARK)            // the blunt dark head, out in front
+   put(a+fx*.22,v+fy*.22,bz-.01,.06,.06,.05,DARK)           // and a nose on the end of it
   }
  }else if(ermine(b,n)){
   // WHAT THE PLAYER SEES: almost nothing - and then a BLACK DOT bounding across the snow in a line
@@ -858,48 +940,45 @@ export function arcticFauna({s,g,b,n,G,t,x,y,plain,knocked}){
   const put=at('ermine',a,v)
   const down=put!==plain
   const h=G(g.seed,a,v)
-  // THE BOUND, and the arch that goes with it. The body humps up at the top of the arc, which is
-  // the shape of the animal in the air, and it is flat on the snow between bounds.
-  const cyc=mod(t*1.8+mod(n,7),1)
-  const air=down?0:Math.sin(cyc*Math.PI)
-  const arch=air*.09
-  // AND THE PERISCOPE, which is the other thing a stoat does and the thing that makes it readable
-  // when it is NOT moving: every nine seconds it stops and stands bolt upright on its hind legs to
-  // look around, which turns a 30 cm horizontal thread into a 40 cm vertical post. The one pose in
-  // which a white animal on white ground has a skyline.
+  // THE BOUND, THE PERISCOPE, AND WHY THEY ARE ONE EMISSION AND NOT TWO BRANCHES.
+  //
+  // These were an `if(up>.4){...}else{...}` with seven boxes in one arm and fourteen in the other,
+  // so for 15% of its life - measured, 135 moments in 900 - a sitting-up ermine had no ears and no
+  // legs. tools/faunanan.mjs is quiet about it because knocking the animal down zeroes `peri` and
+  // sends it to the fourteen-box arm, so it GAINS boxes when hit, which the rule allows. It is the
+  // same fault all the same, and the coordinator was right to ask: the check samples one instance,
+  // and a pose only some animals are in at that instant is not measured at all.
+  //
+  // So there is one list of fourteen boxes in one order, and `up` moves them. A stoat sitting up
+  // still has ears and still has legs; it is the same animal in a different shape, which is the
+  // discipline the turkey's fan and the magpie's feet were fixed to. It also removes the hard cut
+  // at up>.4 - the animal now rises into the periscope and sinks out of it.
   const peri=down?0:Math.max(0,Math.sin(mod(t*.33+mod(n,11),9)*1.2)-.86)*7
   const up=clamp(peri)
+  // the bound dies away as it sits up: a stoat does not do both at once
+  const cyc=mod(t*1.8+mod(n,7),1)
+  const air=down?0:Math.sin(cyc*Math.PI)*(1-up)
+  const arch=air*.09
   const bz=h+.14+air*.2+arch
   const ux=sp.ux, uy=sp.uy                                  // the chosen line: it faces the way it runs
   shade(put,G,g.seed,a,v,.6,.34)
-  if(up>.4){
-   // SAT UP: the body goes vertical, the tail comes down behind as a prop, and the black tip is at
-   // the bottom of it instead of out behind.
-   put(a,v,h+.3,.14,.16,.46,COAT)                           // the upright body
-   put(a,v,h+.56,.13,.14,.14,COATLIT)                       // the head on top
-   // the nose, out along the bearing - it was written `v+.07*uy` with no `a` term at all, so when
-   // the animal was looking east the nose was drawn in the middle of its own head and could not be
-   // seen. One box in eight, in the one pose the animal is most visible in.
-   put(a+ux*.1,v+uy*.1,h+.56,.07,.07,.06,DARK)
-   for(const d of [-1,1])put(a+ux*.06+uy*d*.07,v+uy*.06-ux*d*.07,h+.61,.05,.05,.05,DARK)
-   put(a-ux*.16,v-uy*.16,h+.14,.1,.3,.1,COAT)               // the tail, down as a prop
-   put(a-ux*.3,v-uy*.3,h+.07,.2,.2,.1,DARK)                 // THE BLACK TIP, on the snow
-  }else{
-   // LOW AND BOUNDING: a long thread with an arched back and the dot behind it.
-   put(a,v,bz,.13,.42,.12,COAT)                             // the body: long, low, thin
-   put(a,v,bz+.07+arch,.12,.3,.08,COATLIT)                  // THE ARCH over the back
-   put(a+ux*.26,v+uy*.26,bz+.02,.12,.16,.12,COAT)           // the head, carried out in front, level
-   put(a+ux*.36,v+uy*.36,bz,.07,.08,.06,DARK)               // the nose
-   for(const d of [-1,1]){
-    put(a+ux*.3+uy*d*.05,v+uy*.3-ux*d*.05,bz+.06,.05,.05,.05,DARK)      // eyes
-    put(a+ux*.22+uy*d*.06,v+uy*.22-ux*d*.06,bz+.1,.06,.05,.05,COATDIM)  // tiny round ears
-   }
-   put(a-ux*.3,v-uy*.3,bz,.1,.3,.1,COAT)                    // the tail, straight out behind
-   put(a-ux*.52,v-uy*.52,bz,.2,.2,.18,DARK)                 // THE BLACK TIP. This is the animal.
-   for(const d of [-1,1]){                                  // the short legs, both pairs together
-    put(a+ux*.14+uy*d*.06,v+uy*.14-ux*d*.06,h+.07+air*.2,.06,.07,.16,COATDIM)
-    put(a-ux*.12+uy*d*.06,v-uy*.12-ux*d*.06,h+.07+air*.2,.06,.07,.16,COATDIM)
-   }
+  // `lo` is the bounding value and `hi` the upright one; `P` places a box in the animal's own frame,
+  // `fwd` along the line it runs and `side` across it.
+  const L=(lo,hi)=>lo+(hi-lo)*up
+  const P=(fwd,side,z,bw,bl,bh,col)=>put(a+ux*fwd+uy*side,v+uy*fwd-ux*side,z,bw,bl,bh,col)
+  P(0,0,L(bz,h+.3),L(.13,.14),L(.42,.16),L(.12,.46),COAT)             // the body: a thread, or a post
+  P(L(0,.09),0,L(bz+.07+arch,h+.36),L(.12,.13),L(.3,.1),L(.08,.22),COATLIT)  // THE ARCH, or the chest
+  P(L(.26,0),0,L(bz+.02,h+.6),L(.12,.13),L(.16,.14),L(.12,.14),COAT)  // the head: out in front, or on top
+  P(L(.36,.11),0,L(bz,h+.6),.07,.08,.06,DARK)                         // the nose
+  for(const d of [-1,1]){
+   P(L(.3,.07),d*L(.05,.075),L(bz+.06,h+.645),.05,.05,.05,DARK)       // eyes
+   P(L(.22,0),d*L(.06,.075),L(bz+.1,h+.69),.06,.05,.05,COATDIM)       // tiny round ears
+  }
+  P(L(-.3,-.16),0,L(bz,h+.14),.1,.3,.1,COAT)                          // the tail: out behind, or a prop
+  P(L(-.52,-.34),0,L(bz,h+.07),.2,.2,L(.18,.12),DARK)                 // THE BLACK TIP. This is the animal.
+  for(const d of [-1,1]){                                             // the short legs, both pairs
+   P(L(.14,.08),d*L(.06,.085),L(h+.07+air*.2,h+.34),.06,.07,.16,COATDIM)
+   P(L(-.12,0),d*L(.06,.085),L(h+.07+air*.2,h+.09),.06,.07,.16,COATDIM)
   }
  }else if(snowGeese(b,n)){
   // WHAT THE PLAYER SEES: a field with sixty-odd birds standing in it, mostly white, every one of
