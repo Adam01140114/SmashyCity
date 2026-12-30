@@ -22,13 +22,63 @@
 // chunks. Nothing is moored in a weir chunk - a rowing boat tied across a drop is a rowing boat going over
 // it - and the landing goes with the boat.
 import {B} from './world.js'
-import {stepAt} from './hydrology.js'
+import {stepAt,waterZ} from './hydrology.js'
 
 export const WATER=[15,33]       // measured out of surface(); tools/riverside.mjs pins it
 export const DECK=[2.2,5.6]      // the landing: across the bank, and out over the water
 export const REACH=3.1           // how far past the bank edge the planks go
 export const BOAT=[1.5,4.2]      // beam and length
 export const BERTH=2.4           // from the bank edge to the middle of a moored boat
+
+// THE RIVER'S OWN TEN (city/models-n-river.js). A landing, a boat and a weir are three MAN-MADE things,
+// and across 192 chunks there was nothing the river itself does: no fall, no white water, no bank being
+// eaten, no timber piled against a snag. These place the ten, each on the surface it belongs to:
+//
+//   'water'  across the open channel, the whole footprint over water
+//   'edge'   at one waterline or the other - its centre on the water and its landward half on the bank,
+//            which is the point of a cut bank and a spit. `side` tells the model which way the land is.
+//   'bank'   out on the grass, clear of the water altogether.
+//
+// u IS DERIVED FROM WATER AND NEVER WRITTEN DOWN TWICE. WATER is this file's one statement of where the
+// channel is, and tools/riverside.mjs pins it against world.surface() to 5 cm; a literal 24 in here
+// would be a second opinion waiting to drift. For 'water' and 'edge' the third column is the fraction
+// ACROSS the channel from WATER[0]; for 'bank' it is metres OUTSIDE the bank edge.
+//
+// THE MILL RACE IS ALWAYS ON THE EAST BANK, and that is a measurement rather than a preference: the west
+// bank carries the fields' drystone wall at u=15 and the line of poles at u=9.2, which leaves 5.3 m of
+// clear grass between them - too narrow for a 4.8 m sluice and its wing walls. Everything else that
+// stands on a bank is mirrored by a per-chunk bit.
+//
+// WHY THE KIND CYCLES WITH THE SLOT RATHER THAN BEING DRAWN PER SLOT. RENOVATION.md, "A model placed
+// too thinly is a model no check ever measures": ten woodland kinds drawn independently at about 2%
+// each put a ford in the game and outside every instrument - no example in the chunks
+// tools/connected.mjs and tools/modelsplit.mjs sample, both of which SKIP a type they cannot find, and
+// the run green with nothing in any log to say so. Stepping through the ten from a per-chunk offset
+// gives a chunk three DIFFERENT kinds instead of a random handful of one, so no kind can be
+// systematically absent from a sample. Counted on the sweep those checks really walk - i,j -56..56
+// step 2 - all ten are present on seeds 413, 7 and 2.
+// FOUR SPOTS, NOT THREE, and the reason is the trap above rather than density. With three the kind at a
+// chunk is one of ten taken three at a time, and on seed 2 - which has only 31 river chunks inside the
+// sweep - the mill race drew three attempts and none of them landed in the chunks tools/connected.mjs
+// samples. Four spots is four kinds a chunk, and measured over the sweep those checks really walk all
+// ten turn up on every seed tried. The spots are spaced so nothing at l=5 can reach the road verge at
+// either end (the item band is 6.6 to 41.4 across a chunk) or its neighbour: 10, 18, 30, 38, which also
+// leaves the middle of the chunk - where the landing, its boat and the weir all stand - between two of
+// them rather than under one.
+export const SPOTS=[10,18,30,38]
+export const RIVER=[
+ //  type            where     across/out   w     l     h    mirrored?
+ ['cascadeStep',    'water',   .5,         15,   4.6,  1.55, false],
+ ['plungePool',     'water',   .5,         10,   4.8,  1.50, false],
+ ['riverRapids',    'water',   .5,         15,   4.8,  1.00, false],
+ ['beaverDam',      'water',   .5,         15,   4.6,  1.80, false],
+ ['logJam',         'water',   .444,       12,   4.6,  2.20, true ],
+ ['eddyPool',       'edge',    .267,        6.8, 4.8,   .90, true ],
+ ['cutBank',        'edge',    .2,          4.4, 5.0,  2.20, true ],
+ ['gravelSpit',     'edge',    .3,          8,   5.0,   .90, true ],
+ ['millRace',       'bank',   3.2,          4.8, 4.4,  2.70, false],
+ ['floodWrack',     'bank',   3.2,          2.2, 2.2,  5.40, true ],
+]
 
 export const SILL=[1.2,3.4]      // the weir: how far it stands proud, and how far it reaches downstream
 export const TIMBER='#6f5538'
@@ -37,6 +87,62 @@ export const HULL=['#7a5a37','#6b4d30','#86643c']
 
 const mix=(s,i,j)=>{let h=Math.imul(s^(i*0x9e37),0x85eb)^Math.imul(j+0x2f1b,0xc2b2)
  h^=h>>>13;h=Math.imul(h,0x27d4);return (h^h>>>16)>>>0}
+
+// IS THIS POINT UNDER WATER? Asked of the two sources that DECIDE it and not of a band in the source:
+// city/hydrology.js puts the surface of the reach at waterZ and city/terrain.js brings the land down to
+// meet it, so ground <= waterZ is "the river is here" and nothing else is. Measured on seed 413 at chunk
+// -36,-20 the two agree to three decimals at every u from 16 to 32 across the channel, and the grass
+// stands 0.30 m above the water at u=15, 0.57 at 14 and 1.09 at 12.
+//
+// IT IS NOT world.surface(). Not from preference - surface() is the one place that decides what is water
+// and everything here is pinned to it - but because surface() CANNOT be asked from inside generate():
+// city/world.js says so in the comment over parapets(), and means it, "surface() asked while a chunk is
+// still being built reaches into NEIGHBOURS THAT DO NOT EXIST YET and gives a different answer once they
+// arrive", which is why the parapets are a second pass. So the generator asks the water itself, and
+// tools/riverside.mjs then asks world.surface() of every item this file placed, in a built world, where
+// the answer is final. A guard that silently drops an item is worse than none, so the check also counts
+// what was placed per kind and fails if a kind stops turning up.
+const wetAt=(seed,x,y,groundAt)=>groundAt(seed,x,y)<=waterZ(seed,x,y)+.02
+const dryAt=(seed,x,y,groundAt)=>groundAt(seed,x,y)>waterZ(seed,x,y)+.15
+// nothing may be placed on top of what is already in the chunk - the fields' wall, the line of poles, the
+// marker posts, the landing, the boat, the weir, or another of these
+const clear=(items,x,y,w,l,pad)=>!items.some(o=>
+ Math.abs(o.x-x)<(o.w+w)/2+pad&&Math.abs(o.y-y)<(o.l+l)/2+pad)
+
+// THE RIVER'S OWN FEATURES, three to a chunk. Run AFTER the landing, the boat and the weir are in the
+// chunk, so `clear` can see them: a cascade through a weir, or a log jam across a moored boat, is what
+// placing these first would have produced.
+function riverNature(seed,b,groundAt){
+ const turn=mix(seed^0x5e11,b.i*3+1,b.j*5+2)>>>0
+ // which way the water is going, once for the chunk, read off the ground the same way the weir reads it
+ const mid=b.x+(WATER[0]+WATER[1])/2
+ const down=groundAt(seed,mid,b.y+31)<groundAt(seed,mid,b.y+17)?1:-1
+ for(let k=0;k<SPOTS.length;k++){
+  const n=mix(seed^0x7a10^(k*7),b.i,b.j)>>>0
+  const [type,where,at,w,l,hh,mir]=RIVER[(k+(turn>>>5))%RIVER.length]
+  const flip=mir&&((turn>>>(11+k))&1)
+  // u off WATER, never off a literal. 'bank' measures outward from the bank edge; the rest measure
+  // across the channel, and a mirrored one is reflected about the middle of it.
+  const span=WATER[1]-WATER[0]
+  const u=where==='bank'?(flip?WATER[0]-at:WATER[1]+at)
+   :WATER[0]+(flip?1-at:at)*span
+  const x=b.x+u+((n>>>13)%5-2)*.25, y=b.y+SPOTS[k]+((n>>>17)%5-2)*.15
+  // AND THE SURFACE IT ASKED FOR, or the spot is skipped. A weir in a car park is worse than no weir.
+  if(where==='bank'){
+   if(!dryAt(seed,x,y,groundAt))continue
+   if(u-w/2<7||u+w/2>41)continue                  // and off the road verge at either edge
+  }else{
+   if(!wetAt(seed,x,y,groundAt))continue
+   // a model that spans the channel has to span water all the way across it, not just at its middle
+   if(where==='water'&&!(wetAt(seed,x-w/2+.3,y,groundAt)&&wetAt(seed,x+w/2-.3,y,groundAt)))continue
+  }
+  if(!clear(b.items,x,y,w,l,.3))continue
+  b.items.push({type,owner:b.id,id:b.id+'/n'+b.items.length,x,y,w,l,h:hh,
+   g:groundAt(seed,x,y),block:type==='floodWrack',mat:type==='floodWrack'?'wood':undefined,
+   style:(n>>>21)%6,face:down>0?1:0,side:u<(WATER[0]+WATER[1])/2?-1:1})
+ }
+ return b
+}
 
 export function riversideIn(seed,b,groundAt){
  if(b.zone!=='River')return b
@@ -50,10 +156,10 @@ export function riversideIn(seed,b,groundAt){
   const down=groundAt(seed,x,y+7)<groundAt(seed,x,y-7)?1:-1
   b.items.push({type:'weir',owner:b.id,id:b.id+'/w'+b.items.length,x,y,w:WATER[1]-WATER[0],l:SILL[1],
    h:head+.5,g:groundAt(seed,x,y+down*7),block:true,mat:'wood',head,face:down>0?1:0})
-  return b
+  return riverNature(seed,b,groundAt)
  }
  const r=mix(seed^0x14e2,b.i,b.j)
- if(r%3)return b
+ if(r%3)return riverNature(seed,b,groundAt)
  const east=(r>>>5)&1
  // The landing straddles the bank edge: half on the grass, half out over the water.
  const edge=east?WATER[1]:WATER[0]
@@ -71,7 +177,7 @@ export function riversideIn(seed,b,groundAt){
   b.items.push({type:'rowboat',owner:b.id,id:b.id+'/r'+b.items.length,x:bx,y:by,w:BOAT[0],l:BOAT[1],h:.6,
    g:groundAt(seed,bx,by),block:true,mat:'wood',style:(r>>>13)%HULL.length})
  }
- return b
+ return riverNature(seed,b,groundAt)
 }
 
 export function riversideModel(m,o){

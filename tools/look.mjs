@@ -34,6 +34,10 @@
 //                  photograph. It always prints which surface it chose.
 //   --fps-samples N how many one-second frame counts to take (default 3). One is not a measurement:
 //                  this tool has reported 40 and then 54 fps on the identical shot.
+//   --port N       which server to drive (default 5502). ON A SHARED MACHINE, PASS THIS. Port 5502
+//                  is whoever started first - it has been another agent's python3 -m http.server
+//                  serving a different checkout, and the picture comes back green and is of their
+//                  world. Serve your own worktree (node tools/serve.mjs 5841 &) and name its port.
 //   --size WxH     default 1280x800
 //
 // It also counts REAL animation frames over a second and prints them with the rest. Headless, on a
@@ -48,11 +52,24 @@ const A=process.argv.slice(2)
 const arg=(k,d=null)=>{const i=A.indexOf('--'+k);return i<0?d:(A[i+1]&&!A[i+1].startsWith('--')?A[i+1]:true)}
 const name=arg('name')
 if(!name){console.error('node tools/look.mjs --name <what to call it> [--at X,Y] [--clock noon|night] '
- +'[--view 0-5] [--weather clear|rain|storm|fog] [--out-of-car] [--js "expr"] [--wait S] [--url U]')
+ +'[--view 0-5] [--weather clear|rain|storm|fog] [--out-of-car] [--js "expr"] [--wait S] [--url U] [--port N]')
  process.exit(2)}
 const seed=arg('seed','413')
 const [W,H]=String(arg('size','1280x800')).split('x').map(Number)
-const url=arg('url')||('http://127.0.0.1:5502/index.html?seed='+seed+'&dev=1&v='+Date.now())
+// --port N, AND WHY IT HAD TO EXIST. Several agents share this Mac and they share port 5502, so the
+// server answering there is whichever one got it first - tonight it was a `python3 -m http.server`
+// belonging to somebody else's checkout. The tool connected, the page loaded, the picture came back
+// green at 60 fps, and it was a photograph of ANOTHER AGENT'S WORLD: ten models that are not in this
+// worktree at all (waterLilies, cattails, duckweedMat, sluiceGate, willowStump) and none of this
+// worktree's own. AGENTS.md already warns that a Python server serves a stale cached copy; this is the
+// same trap one step worse, because the copy is not even the same repository.
+//
+// --url could not be the answer: it deliberately does not click Play, teleport, set the clock or set
+// the camera, which is the whole point of the refusal twenty lines below. So the PORT is its own
+// argument, and the tool drives the page exactly as it always does.
+//   node tools/serve.mjs 5841 &   then   node tools/look.mjs --name x --port 5841 --at ...
+const port=arg('port',5502)
+const url=arg('url')||('http://127.0.0.1:'+port+'/index.html?seed='+seed+'&dev=1&v='+Date.now())
 // the cache-buster on the end is not decoration: this browser caches as hard as any other, and a
 // screenshot of the version before your edit is the most convincing wrong answer there is.
 

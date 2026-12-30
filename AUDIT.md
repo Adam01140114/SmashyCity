@@ -3947,3 +3947,68 @@ that is correct on disk - 10,875 bytes with the export in it, confirmed by fetch
 twice, once with `cache:'reload'` and once without. Worse is when it does not die: earlier in this
 same session a CORRECT walking fix was reverted because a cached `city/main.js` meant the fix was
 never in the page being tested. Serve with `node tools/serve.mjs`, which sends `no-store`.
+
+## 2026-12-30 - twenty-two parts that were drawn, paid for and invisible
+
+Ten new river models (`city/models-n-river.js`). Every count on the first build was green - box
+counts 18 to 32, palettes 8 to 10, every model one solid piece reaching exactly its declared height -
+and twenty-two of their boxes could not be seen from any angle, because they were sealed inside other
+boxes of the same model. `RENOVATION.md` already records four of these in one model (the lava tube)
+and four more scattered across a wallow, a trough, a fountain and a roundabout. It keeps happening
+because **a chunk mesh has no subtraction**, so the geometrically correct place to put a thing is
+often inside the thing it belongs to, and nothing that counts boxes, colours, heights or pieces can
+tell.
+
+`tools/buried.mjs` is the instrument, declared a TOOL so the suite does not run it: it builds a model
+at sixteen positions and reports, per box, the fraction of its volume inside ONE other box. One box
+at a time on purpose - a part half in each of two neighbours is a seam and is right; a part inside
+one of them is gone. `--dump` prints every box with its index and extents, which is what actually
+makes it usable.
+
+What it found, as a list of shapes a future model will take again:
+
+- **A column of a table that held a full width where every other use of it was a half width.** The
+  cascade's three bedrock slabs spanned x -8.9 to -1.7 of a 15 m channel: the two notches its chutes
+  stand in did not exist, and both chutes were drawn inside solid rock. The box count was 26 either
+  way.
+- **A part on top of the tallest box.** A boulder on a plunge pool's rim cap took the model 21% past
+  its own declared height, and was touching nothing at all.
+- **A notch drawn where something else crosses it.** A beaver dam's spillway was a gap the top
+  courses left at hw*.56, and the row of crossing sticks and the mud cap both ran straight through
+  it. The notch is at the end of the dam now.
+- **A part that is correct in one place and buried in two others.** The lodge's entrance tunnel was
+  100% inside the lodge downstream, and 100% inside the dam's own bottom course when it was moved
+  clear. It reaches forward into the pond now, which is the badger sett's answer in water.
+- **A hash that lifts the floor a part was laid on.** Three pieces of shell litter at a flat 0.40 on
+  a ridge whose own top the hash lifts to 0.43 or 0.46 were inside it two thirds of the time.
+- **Detail inside its own frame.** A sluice's three grating bars were 89% inside the frame around
+  them, in the same iron, so the grating read as a plain slab.
+- **Several things dealt from one hash landing on each other.** Three cobbles, four reeds and three
+  branch stubs each took their position from one hash cell, so two of them could be issued the same
+  one and the smaller sat inside the larger. The INDEX decides where each is now and the hash only
+  nudges it.
+
+### ...and the fault a tool that builds one example cannot see
+
+An eddy pool's line of scum added `Math.cos(a)*hw*.52` to an x that the bank sign `sd` had already
+flipped. On the bank where `sd` is +1 the arc swung away from the shingle bar and was perfect; on the
+other bank it swung into it, and the first of its three boxes was 99% buried. `tools/buried.mjs`
+reported "no buried box" - correctly, for the one example the even sweep found.
+
+`tools/rivermodels.mjs` builds every variant of every one of the ten: both banks, both flow
+directions, six styles, nine positions. That is what caught it, and it is the general lesson: **if a
+model reads a side, a facing or a flow off its item, measure every value of it, not the one the world
+happened to hand you.** The same check also asserts the thing no count could - that the silhouette
+does not move, since `models.js measured()` caches a model's drawn top per SHAPE and a position is
+not in that key.
+
+### A screenshot of somebody else's game
+
+`tools/look.mjs` defaulted to port 5502. On this machine that was a `python3 -m http.server` from a
+different checkout. The picture came back exit 0, 60 fps, zone "River", and contained ten models that
+do not exist in this worktree (`waterLilies`, `cattails`, `duckweedMat`, `sluiceGate`,
+`willowStump`) and none of this worktree's own. `AGENTS.md` already warned that a Python server
+serves a stale cached copy; this is that trap one step worse, because the copy is not even the same
+repository. `look.mjs` takes `--port` now, and the only reason it was caught is that the shot was
+followed by a listing of what the game thought was nearby.
+

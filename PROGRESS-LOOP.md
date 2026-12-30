@@ -8014,3 +8014,69 @@ one fix across the whole chain rather than ten, and belong with whoever merges t
 **Screenshots: use Cruise.** `main.js` already says so and it is still the single biggest time sink -
 in Classic the police bust a parked car within seconds of a teleport, three times in this session
 before the mode was changed.
+
+---
+
+## 2026-12-30 - the river does something
+
+The medieval river is 192 chunks of one shape: road, grass bank, eighteen metres of flat teal, grass
+bank, road. Everything in it was man-made - a timber landing in one chunk in three, a rowing boat
+beside most of those, and a weir wherever `hydrology.js` takes the fall all at once. **Nothing the
+river itself does was in the game at all.** A river is the most legible thing in a landscape: it
+falls, it breaks white over rock, it eats one bank and builds the other, it piles timber against a
+snag, and it leaves a line of grass in a tree fork two metres above where it is today.
+
+So: `city/models-n-river.js`, ten models, placed by `city/riverside.js riverNature()` at four spots a
+chunk. They were chosen to be ten different READINGS rather than ten pools - the game already has
+`tidePool`, `basin`, `frozenPool`, the ford in `models-n-woodland.js` and the cascade in `earth.js`,
+and an eleventh of any of those would have been wasted. The one VERTICAL water (`cascadeStep`), a
+bowl you look down into (`plungePool`), broken white in open channel (`riverRapids`), water that is
+NOT moving (`eddyPool`), a tangle of timber (`logJam`), architecture built by an animal
+(`beaverDam`), the only vertical earth (`cutBank`), graded ground you drive over (`gravelSpit`),
+masonry and iron (`millRace`), and the only thing on the river above your head (`floodWrack`).
+
+**The fact that decided every one of them:** on a water tile, z = 0 IS the water surface. Measured at
+chunk -36,-20, `ground()` returns exactly `waterZ` to three decimals at every u across the channel,
+because `terrain.js` brings the land down to the water and the chunk's own painted ground mesh is the
+river. There is no "under the water" to draw in, so deep water is a darker box standing PROUD of the
+river, a plunge pool is a RIM with its water stacking up from a floor inside it, and a cascade's pool
+is higher than the river rather than its tailrace being lower. Written up in `RENOVATION.md`.
+
+**`tools/buried.mjs`, and the twenty-two parts that were drawn and invisible.** A box sealed inside a
+bigger box is a draw call you paid for and can never see, and no count can see it - `RENOVATION.md`
+had four of these in one model and this is the tool for it. On the first build of these ten it found
+twenty-two, every count green: a chute drawn inside the rock it pours through (because one column of
+a table held a full width where every other use of it was a half width, so the two notches the chutes
+stand in did not exist at all), two sticks inside the white water in a dam's spillway, a beaver's
+entrance inside its own lodge and then inside the dam when it was moved clear, shell litter inside
+the ridge it lay on, a grating 89% inside its own frame.
+
+**And the hole buried.mjs cannot close by itself**, which is the part worth keeping: it builds the ONE
+example the sweep finds. An eddy's line of scum added `cos(a)*r` to an x the bank sign had already
+flipped, so on one bank it swung into the shingle bar and was 99% buried - and on the other bank it
+was perfect. buried.mjs found the good side and said nothing. `tools/rivermodels.mjs` builds every
+variant (both banks, both flow directions, six styles) and caught it.
+
+**Asking what is under a model.** `riverNature()` cannot ask `world.surface()`: `world.js` says so
+over `parapets()` and means it - surface() asked mid-generation reaches into neighbours that do not
+exist yet - which is why the parapets are a second pass. So the generator asks the water itself
+(`hydrology.waterZ` against `terrain.ground`, the two things that DECIDE where the river is) and
+`tools/rivermodels.mjs` asks `world.surface()` afterwards, per item, in a built world. A guard that
+silently drops an item is worse than no guard, so that check counts what was placed per kind as well,
+and insists every kind turns up in the chunks `connected.mjs` and `modelsplit.mjs` actually sample.
+
+**Two checks were already failing on `main` at `e210dc1` and are left failing.** `tools/riverside.mjs`
+stops at line 82: its own scan walks u in 0.05 steps, the step that should land on 15 lands on
+15.000000000000078, `b.x + that` at x0 = -1728 rounds back to exactly -1713, so `mod(x,48)` is 15.0,
+`u>15` is false, the scan first sees water one step late at 15.05, and `15.05-15` evaluates to
+0.05000000000000071 against a bar of `<= 0.05`. That is the check's arithmetic and not the world, and
+relaxing a bar to go green is not this agent's call to make. `tools/flowline.mjs` fails identically
+before and after this work - "a shoreline rises at 741% out of the water, which is a wall" - and is
+terrain, nothing to do with models. Both were confirmed by running them in a worktree at `e210dc1`.
+
+**And a screenshot that was of somebody else's game.** `tools/look.mjs` connected to port 5502, which
+on a shared machine is whoever started first - tonight a `python3 -m http.server` from a different
+checkout. The picture came back green at 60 fps, in the right zone, containing ten models that are
+not in this worktree and none of this worktree's own. `look.mjs` takes `--port` now, and `AGENTS.md`
+says to serve your own worktree and name it.
+
