@@ -269,7 +269,7 @@
    "status": "done",
    "verified": [
     "tools/budget.sh cap -> 3 (it correctly detects BogoFlix is in use right now)",
-    "sh tools/suite.sh prints its decision as its first line: 'suite: 3 at a time \u00b7 BogoFlix in use: yes \u00b7 swap used 3.68GB (ceiling 6) \u00b7 memory free 30% (floor 10%) \u00b7 cap 3'",
+    "sh tools/suite.sh prints its decision as its first line: 'suite: 3 at a time · BogoFlix in use: yes · swap used 3.68GB (ceiling 6) · memory free 30% (floor 10%) · cap 3'",
     "run-one.sh calls budget.sh wait before EVERY program, re-checked per program as asked, not once per batch",
     "nothing starts while swap > 6 GB or free memory < 10%"
    ],
@@ -421,9 +421,9 @@
   },
   {
    "id": 40,
-   "status": "open",
+   "status": "done",
    "request": "The car garage should be reachable from the pause menu, so you can change car without leaving the run.",
-   "notes": "There is a Vehicle dropdown there now, but it only lists cars you own and the swap needs a fresh run."
+   "notes": "The pause menu has a Car shop row that opens the shop (it was only ever the G key, which nothing on screen mentioned), and picking a car you own now swaps you into it inside the running game - same distance, cash, wanted level and position, with the hull carried over so a swap is not a free repair. tools/carswap.mjs drives the real dropdown and fails on the old build."
   },
   {
    "id": 41,

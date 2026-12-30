@@ -988,7 +988,7 @@ function seatBuy(i){
 }
 function shopPress(k,el){
  if(!garage.includes(k))return
- if(owns(k)){$('model').value=prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();save();update();refreshBuild(k);notice(autos[k].name+': yours to drive next run');return}
+ if(owns(k)){pickCar(k);update();refreshBuild(k);return}
 
  if(trophies[k])return notice(trophies[k])
  const price=SHOP[k]??0
@@ -1028,7 +1028,8 @@ function setup(){
    prefs[k]=box?el.checked:number?clamp(+el.value,+el.min,+el.max):el.value
    if(k==='model'){
     if(!owns(prefs.model))prefs.model=el.value=prefs.models[0]
-    prefs.models[0]=prefs.model;prefs.updated=Date.now()
+    // straight into the car you are sitting in, if there is a run to sit in (see swapCar)
+    pickCar(prefs.model)
    }
    if(k==='seed')el.value=prefs.seed=Math.floor(prefs.seed)
    if(k==='assist')gas=prefs.assist
@@ -1106,6 +1107,9 @@ function setup(){
  // that sits where every other dialog in the world puts its close button. Fullscreen is still on F,
  // which is where the title said it was all along.
  $('closeBtn').onclick=dismiss
+ // The car shop, from the pause menu. It is the same panel the G key has always opened; what was
+ // missing was anything on screen that said so.
+ $('garageBtn').onclick=()=>panel(!fleet)
  // WHAT THE STARS MEAN, on tapping them. Robert: "if i click on the stars, then a menu pops up
  // explaining the difference between each star level, with icons for each."
  //
@@ -2133,6 +2137,50 @@ function applyGarage(){
  if(g.players.length!==1||net.role)return
  const a=g.players[0].car
  if(a&&owns(a.model)&&prefs.stats.builds?.[a.model])install(a,prefs.stats.builds[a.model])
+}
+
+// CHANGING CAR WITHOUT LEAVING THE RUN. Robert: "you should be able to access the car garage and
+// chnage the car using the pause menu" - and the shop was already there behind the G key, but
+// picking a car only said "yours to drive NEXT RUN": `changed()` counts model among the four things
+// that force a restart, so the swap cost you the run you were in.
+//
+// It MUTATES THE EXISTING CAR rather than building a new one and putting it in its place. A car
+// object is referenced from several places at once - g.players[q].car, g.cars, the pursuit's
+// targets, the camera's follow, a job's trailer - and swapping the reference in one of them leaves
+// the rest pointing at a car that is no longer in the game. Mutating is the only version with no
+// such list to get wrong.
+//
+// THE NEW CAR ARRIVES IN THE CONDITION THE OLD ONE WAS IN. Everything else is the same hull: a free
+// full-health car on demand would mean five stars, a quick swap and a clean escape, which is not a
+// garage, it is a cheat button. The percentage carries over, the per-model damage (a flat tyre, a
+// torn-off door, a bent rack) does not - it belonged to a car you are no longer in.
+function swapCar(k){
+ if(net.role||g.players.length!==1)return false        // co-op and online pick their cars at the start
+ const q=g.players[0],a=q.car
+ if(!a||q.out||g.end)return false                      // on foot, down, or the run is over
+ if(g.life.job?.trailer)return false                   // mid-delivery: the trailer is hitched to THIS car
+ if(!owns(k)||!garage.includes(k)||a.model===k)return false
+ const p=autos[k],frac=Math.max(0,Math.min(1,a.hp/100))
+ a.model=k;a.p=p;a.paint=p.paint
+ a.r=p.w*.49;a.ext=p.l*.5-a.r
+ a.cop=a.who==='police'                                 // garage holds no police units, so a swap never makes one
+ delete a.hd;delete a.trim;delete a.look                // re-derived from the new car's own handling
+ delete a.flat;delete a.lostWheel;delete a.lostDoor;delete a.lostBumper;delete a.rackDamage
+ a.hp=Math.max(6,frac*100)                              // the hull you had, on the car you now have
+ a.turbo=Math.min(a.turbo??1,1);a.boost=0
+ if(prefs.stats.builds?.[k])install(a,prefs.stats.builds[k])
+ g.model=prefs.model=k                                  // so changed() no longer asks for a restart
+ dirty=true
+ return true
+}
+// The one place the shop and the Vehicle dropdown both go through, so they cannot drift apart.
+function pickCar(k,{quiet=false}={}){
+ if(!owns(k))return
+ prefs.model=k;prefs.models[0]=k;prefs.updated=Date.now();$('model').value=k
+ const now=running&&swapCar(k)
+ save();net.pick()
+ if(!quiet)notice(autos[k].name+(now?': you are driving it now':': yours to drive next run'))
+ return now
 }
 const refreshBuild=workshop(prefs,g,k=>{
  prefs.updated=Date.now()

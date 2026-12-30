@@ -492,9 +492,13 @@ body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom
 
 /* the pause menu's link out to the model catalogue (models.html) - a row that looks like a setting
    but goes somewhere, so it reads as part of the menu rather than as a stray link */
-#modelsLink{text-decoration:none;color:inherit;cursor:pointer}
-#modelsLink span{opacity:.72;font-size:.92em}
-#modelsLink:hover span{opacity:1;color:#ffb62d}
+#modelsLink,.rowLink{text-decoration:none;color:inherit;cursor:pointer}
+#modelsLink span,.rowLink span{opacity:.72;font-size:.92em}
+#modelsLink:hover span,.rowLink:hover span{opacity:1;color:#ffb62d}
+/* THE WAY INTO THE GARAGE THAT IS NOT A KEYBOARD SHORTCUT. The car shop has always been one G press
+   away from the pause menu and nothing on the screen said so, which is no way in at all. */
+.rowLink{display:block;width:100%;text-align:left;background:none;border:0;padding:0;font:inherit}
+.rowLink label{cursor:pointer}
 
 /* THE WANTED-LEVELS GUIDE (city/wanted.js). Robert: "if i click on the stars, then a menu pops up
    explaining the difference between each star level, with icons for each." */
