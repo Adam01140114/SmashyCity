@@ -1,0 +1,59 @@
+// THE ANIMALS, AND WHY THEY HAVE THEIR OWN CHAIN.
+//
+// Every living thing in this world was painted inside one else-if ladder in city/happenings.js, in
+// a file that also draws level crossings, solar glare, sailboats, flags and leaf bursts. That was
+// fine while there were six animals. It is not fine while several agents add twenty, for exactly
+// the reason the models split records (city/models.js): several agents in one file is slower than
+// one agent in it, and it can lose work outright.
+//
+// So this is the same shape as the model category chain, and it is deliberately the same shape, so
+// anyone who has worked on one already knows the other:
+//
+//   * one `city/fauna-*.js` per group, with ONE owner
+//   * each exports a painter that takes the context below and returns true if it drew this chunk
+//   * the chain is asked BEFORE happenings.js's own ladder, so a group that has moved out wins and
+//     the old branch is simply unreachable - tools/faunasplit.mjs insists nobody leaves one behind
+//
+// THE CONTEXT, which is everything a painter needs and nothing it does not. It is passed rather
+// than imported on purpose: a fauna file that imported `knocked` from happenings.js would close a
+// cycle (happenings -> fauna -> fauna-herds -> happenings), and the first symptom of that is a
+// blank page with no stack worth reading.
+//
+//   s        the painter. s.box(x,y,z,w,l,h,colour,yaw) is the only drawing call.
+//   g        the game. g.t is the simulation clock - use it, never Date or a frame counter, or the
+//            animal jumps when a chunk streams back in.
+//   b        the chunk: b.x, b.y its corner in metres, b.zone its zone name, b.id, b.items,
+//            b.rural, and the flags a placer uses to stay off things (b.hw, b.over, b.lake, ...)
+//   n        this chunk's hash. Everything about an animal must be a function of n and g.t, never
+//            Math.random(), or it changes every time the chunk streams.
+//   G        ground height: G(g.seed, x, y). An animal that does not stand on it floats or sinks.
+//   t        g.t, for convenience - it is what every walk cycle is built on
+//   x, y     the middle of the chunk's near edge, which is where the existing herds measure from
+//   plain    the ordinary put: plain(x,y,z,w,l,h,colour)
+//   knocked  knocked(s,g,key,x,y,groundHeight) -> a put that draws the animal KNOCKED OVER, or null
+//            if nothing has hit it. Always `const put=knocked(...)||plain`, or a car drives through
+//            your animal and nothing happens, which is the one thing this game must never do.
+//   mod      the positive modulo the walk cycles use
+//
+// WHAT A NEW ANIMAL OWES, beyond drawing:
+//  1. A PLACE. A predicate over the chunk - zone, rural, and the b flags - so it is somewhere real
+//     and not everywhere. Look at PASTURE/MEADOW/SNOWY in fauna-herds.js: each names the zones it
+//     is about and says why the near misses are left out.
+//  2. A SILHOUETTE YOU READ AT SPEED. You pass these at 40 m/s. The hump is what makes a camel, the
+//     antlers the reindeer, the huddle the flock. Decide what the one readable thing is and spend
+//     the boxes on it.
+//  3. MOVEMENT OFF g.t. A still animal is a lawn ornament.
+//  4. knocked(). See above.
+import {herdsFauna} from './fauna-herds.js'
+
+// The chain, in one list so adding another file is one line.
+const CHAIN=[herdsFauna]
+
+// Returns the NAME of the group that drew this chunk, or false. The name is what makes
+// tools/faunasplit.mjs able to ask "did this claim ever actually draw anything" - a boolean cannot,
+// and a check that settles for counting chunks where something moved passes on a dead painter,
+// because flags and level crossings move too.
+export function fauna(c){
+ for(const f of CHAIN){const drew=f(c);if(drew)return drew}
+ return false
+}

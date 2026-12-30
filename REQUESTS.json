@@ -490,6 +490,12 @@
    "status": "done",
    "request": "Add 20 more nature and terrain 3D models for variety.",
    "notes": "Done: 20 new types, every one placed in the world (tools/catalogue.mjs fails on a catalogue entry nothing makes). birchstand, fallenlog, splitTrunk, fungusStump, erratic, shalestep, naturalArch, hoodoos, fernClump, bramble, trough, scarecrow, roseArch, planterRow, tidePool, driftwood, snowDrift, mudWallow, cairn, frozenPool, lavaTube, sulphurCrust - 22 in all. The nature category went from 32 types to 54."
+  },
+  {
+   "id": 52,
+   "status": "working",
+   "request": "Add 20 new animals to the game. If an animal needs a biome of its own, add the biome - a panda means a bamboo forest.",
+   "notes": "Robert, after the ten-agent nature round."
   }
  ],
  "known_red_checks": [
