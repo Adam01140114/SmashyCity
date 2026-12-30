@@ -282,3 +282,40 @@ round the foot of a rock pedestal were scattered on one radius `(o.w+o.l)*.2`, t
 That is correct for a square item and wrong for every long one — on a 3.1 x 9.3 m tube the long axis
 decided how far the short axis threw, and put a 1.2 m block 1.5 m out in the open ash. A scatter goes
 on an ellipse round the real footprint, `o.w*.4` by `o.l*.4`, never on one radius off both.
+
+## Three more, from the deadwood models (`city/models-n-dead.js`)
+
+`tools/buried.mjs` found **31 sealed boxes across the ten of them on its first run**, and only three of
+those were a new kind of mistake. The other twenty-eight were the two faults this file already names,
+in new clothes — which is itself the point: they are not exotic, they are what arithmetic on `w`, `l`
+and `h` does to you every time.
+
+**A ground part under a ground part is a ground part you cannot see.** A leaf-litter mat, an ash
+floor, a bed of chips — anything you lay flat to connect a model's pieces together — stands from
+about −.16 to +.06, and it swallows every other flat thing drawn in the same place. Eleven of the
+thirty-one were exactly this: root runs, scorch patches, spore dust and a second litter mat, each one
+at the right place in the right colour and sealed under the litter it was meant to be lying in. Pick
+one number for how high a thing has to clear the mat, name it, and place every ground part off that
+number rather than off a guess. **And lay one mat, not two** — a second mat laid over half the first
+to be sure something was reached is three more boxes nobody will ever see.
+
+**A part pinned to a constant while its parent moves by hash.** This file already says it about the
+barn's hoist beam. It happened twice more here in one afternoon: nine firewood billets each shoved up
+to 5 cm along their own axis by their own hash, with all nine pale sawn faces drawn at the same fixed
+`-bl*.5`, so the ones that moved forward had their end buried inside the log it was the end of; and a
+fence staple at `xTop[k]*.6` on a post head that has leaned the full `xTop[k]`. Work the parent's
+offset out ONCE into a variable and have both boxes read it.
+
+**A palette of four near-whites cannot carry a big model, whatever the course order is.** The birch
+timber family had `bark #d6cfbe`, `punk #efe9da`, `cut #f6e8bd` and a `dark` of `#9b9384` — five to
+ten colours by the count, and a 3.6 m hollow log drawn out of it came out of `models.html` as one pale
+crate. The Mesher's side shading carries a 40 cm box and does not carry a 3.6 m one. Two fixes, both
+needed: give the family a `dark` that is actually dark, and **step the cross-section** — a sole, two
+haunches, two shoulders set in half a plank, and a narrower roof is a six-sided log where a sole, two
+flanks and a roof at one width is a cuboid with a hole in the end. More cubey is not the same as a
+cuboid.
+
+**And the connectivity cousin of the mat:** sticks thrown over a heap have to sit inside the heap's own
+`z` span. A brash pile's top course stepped at `core*.2 + lay*core*.52` cleared the top of the core by
+18 cm, and `tools/connected.mjs` reported the model as three separate pieces — 26 boxes, 8 colours,
+right height, and a photograph of a brash pile from any distance.

@@ -77,6 +77,7 @@ export function valleyBlock(seed,i,j){
  // the ten in order from a per-chunk offset gives a chunk DIFFERENT kinds rather than a random
  // handful, and no kind can be systematically absent from a sample of chunks.
  const turn=mix(seed,i*3+1,j*5+2)>>>0
+ const turn2=mix(seed,i*7+5,j*13+3)>>>0
  for(let k=0;k<42;k++){
   const n=mix(seed^k,i,j),u=x+2+n%44,v=y+2+(n>>>9)%44,dy=v-bend(seed,u)
   if(edge(u,v)<10||Math.abs(dy)<11||Math.abs(u-648)<14&&dy>0&&dy<52)continue
@@ -141,6 +142,38 @@ export function valleyBlock(seed,i,j){
    else if(which===7)add('ivyTrunk',u,v,7+v2,n,{block:true,mat:'wood',w:1.2,l:1.2})
    else if(which===8)add('mossBoulder',u,v,1.5+(v2%3)*.12,n,{block:true,mat:'stone',w:2.2,l:2})
    else add('toadstoolRing',u,v,.45,n,{w:2.8,l:2.6})
+   continue
+  }
+  // AND A WOOD HAS WRECKAGE IN IT. The two branches above are what GROWS on a forest floor and what
+  // somebody has DONE on it; a third one in five is now what has DIED on it
+  // (city/models-n-dead.js). Decay is what makes a wood read as two hundred years old rather than
+  // planted last spring - and each of these ten says what happened here, which is a thing no amount
+  // of green understory can say: a pale ring-marked stump means a saw, a white ash floor means fire,
+  // a trunk hung up in a fork means a storm, a fence with its wire down means nobody comes here.
+  //
+  // THE KIND CYCLES WITH THE ITEM'S INDEX off a SECOND per-chunk offset, for exactly the reason the
+  // branch above does: ten kinds drawn independently at about 2% each means a sample of every second
+  // chunk can miss one entirely, and tools/connected.mjs, modelsplit.mjs and modelcards.mjs all SKIP
+  // a type they cannot find a placed example of. turn2 is mixed separately rather than being another
+  // slice of `turn`, so the two branches do not step through their lists in lock-step and a chunk
+  // does not get kind 3 of both every time.
+  //
+  // THE BLOCKING ONES CLAIM UNDER 6 m2 OF FOOTPRINT, like the branch above: city/civic.js
+  // groundworks() lays a masonry pad under any blocking item over that standing on a slope, and a
+  // burnt stand or a hollow log on a concrete standing is absurd. The crater, the fence line and the
+  // puffballs are ground features you drive over and do not block at all.
+  if(n%5===4){
+   const which=(k+(turn2>>>7))%10,v3=(n>>>13)%4
+   if(which===0)add('sawnStump',u,v,.9+v3*.05,n,{block:true,mat:'wood',w:1.5,l:1.5})
+   else if(which===1)add('hungTrunk',u,v,5.8+v3*.5,n,{block:true,mat:'wood',w:1.1,l:5.2})
+   else if(which===2)add('hollowLog',u,v,1.2+(v3%3)*.08,n,{block:true,mat:'wood',w:1.3,l:3.6})
+   else if(which===3)add('burntStand',u,v,5+v3*.4,n,{block:true,mat:'wood',w:2.2,l:2.4})
+   else if(which===4)add('brashPile',u,v,1.5+(v3%3)*.12,n,{block:true,mat:'wood',w:2.4,l:2.2})
+   else if(which===5)add('stumpCrater',u,v,.95,n,{w:3,l:2.8})
+   else if(which===6)add('logShelter',u,v,2.25+(v3%3)*.09,n,{block:true,mat:'wood',w:2.4,l:1.5})
+   else if(which===7)add('rottenPosts',u,v,1.35,n,{w:.9,l:4.6})
+   else if(which===8)add('bracketStep',u,v,3+v3*.2,n,{block:true,mat:'wood',w:1.2,l:1.2})
+   else add('puffballPatch',u,v,.62,n,{w:2.6,l:2.4})
    continue
   }
   add('pine',u,v,red?22+n%16:autumn?8+n%7:10+n%11,n,{block:true,mat:'wood',grove:red?'redwood':autumn?'amber':'fir'})

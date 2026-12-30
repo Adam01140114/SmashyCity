@@ -61,6 +61,7 @@ import {wetlandModel} from '../city/models-n-wetland.js'
 import {grasslandModel} from '../city/models-n-grass.js'
 import {nAlpineModel} from '../city/models-n-alpine.js'
 import {riverModel} from '../city/models-n-river.js'
+import {nDeadModel} from '../city/models-n-dead.js'
 
 const MODELS={vergeModel,railModel,canalModel,riversideModel,
  streetProp,landmark,northCoastProp:northCoast.prop,
@@ -70,7 +71,7 @@ const MODELS={vergeModel,railModel,canalModel,riversideModel,
  // reason the split is safe to do with several agents at once.
  treesModel,trees2Model,rockModel,volcanicModel,landformModel,shoreModel,nCoastModel,nRockModel,plantingModel,gardenModel,farmModel,groundcoverModel,streetlightsModel,signsModel,streetfurnitureModel,barriersModel,
  homesModel,shopsModel,towersModel,industrialModel,spansModel,pickupsModel,cargoModel,campModel,
- sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel,alpineModel,bambooModel,woodlandModel,drylandsModel,wetlandModel,grasslandModel,nAlpineModel,riverModel}
+ sweetsModel,railyardModel,venuesModel,interiorpropsModel,campfireModel,alpineModel,bambooModel,woodlandModel,drylandsModel,wetlandModel,grasslandModel,nAlpineModel,riverModel,nDeadModel}
 // THE LAST FOUR WERE IMPORTED AND NEVER ASKED. I added those files and wired them into the chain in
 // city/models.js, imported them here, and left them out of this object - so for several hours they
 // were in the game and outside the net. modelsplit.mjs §3 holds the category files against EACH
