@@ -17,21 +17,38 @@ import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
 import {FIRST,BEDS,PITCH,WIDE,LONG,SORTS} from '../city/tulips.js'
 
-// No name this file draws may be a name the rest of the city already uses: tulipsModel sits in the same
-// dispatch chain as every other prop, so a shared name means one quietly replaces the other. 'fence' did
-// it to the orchards and 'bollard' nearly did it to Port Luma.
+// ONE FILE DRAWS IT, A DIFFERENT FILE PLACES IT, AND EXACTLY ONE OF EACH.
+//
+// This block used to read "no other file in city/ contains the string 'tulipbed'", because tulipsModel
+// lived in tulips.js and the fear was a second claim on the name quietly winning the dispatch - 'fence'
+// did that to the orchards and 'bollard' nearly did it to Port Luma. Then the model moved out to
+// city/models-garden.js, which is the whole point of the models-*.js split, and the old form forbade
+// exactly that: it failed with "tulips.js draws 'tulipbed' and so does models-garden.js".
+//
+// The rule it was reaching for is the one below, and it is STRICTER than the string test, not looser.
+// The string test could not tell a name that nothing draws from a name drawn once - a branch deleted
+// in a refactor would have left it perfectly happy, with the beds placed in the world and invisible.
+// This one counts the files that DRAW each type tulips.js places and insists on exactly one, and
+// insists that one is not tulips.js, so the cut is a cut and not a copy.
 {
- const src=await readFile(new URL('../city/tulips.js',import.meta.url),'utf8')
- const mine=[...new Set([...src.matchAll(/o\.type===?'([a-z]+)'|type:'([a-z]+)'/g)].map(m=>m[1]||m[2]))]
- assert(mine.length,'the check can no longer tell which types tulips.js draws')
  const dir=new URL('../city/',import.meta.url)
- // (models.js and third.js name every type in the game because they dispatch on them, and
- //  catalogue.js is the model catalogue's list - city/catalogue.js draws nothing at all)
- for(const f of await readdir(dir)){
-  if(!f.endsWith('.js')||f==='tulips.js'||f==='models.js'||f==='third.js'||f==='catalogue.js')continue
-  const other=await readFile(new URL(f,dir),'utf8')
-  for(const t of mine)
-   assert(!new RegExp("'"+t+"'").test(other),"tulips.js draws '"+t+"' and so does "+f+", so one replaces the other")
+ const src=await readFile(new URL('tulips.js',dir),'utf8')
+ const mine=[...new Set([...src.matchAll(/o\.type===?'([a-z]+)'|type:'([a-z]+)'/gi)].map(m=>m[1]||m[2]))]
+ assert(mine.length,'the check can no longer tell which types tulips.js places')
+ // How a file DRAWS a type, in every form this codebase uses: `t==='x'` in a models-*.js category
+ // function, or `o.type==='x'` in a placer file that still draws its own props.
+ const drawsIt=(text,t)=>new RegExp("(?:^|[^.\\w])(?:t|o\\.type)\\s*===?\\s*'"+t+"'").test(text)
+ const files=(await readdir(dir)).filter(f=>f.endsWith('.js'))
+ for(const t of mine){
+  const drawn=[]
+  for(const f of files){
+   // models.js and third.js dispatch on every name in the game and catalogue.js is only a list of
+   // them; none of the three draws a prop itself.
+   if(f==='models.js'||f==='third.js'||f==='catalogue.js')continue
+   if(drawsIt(await readFile(new URL(f,dir),'utf8'),t))drawn.push(f)
+  }
+  assert.equal(drawn.length,1,"'"+t+"' is drawn by "+(drawn.length?drawn.length+' files ('+drawn.join(', ')+'), so one of them replaces the others':'no file at all, so tulips.js places something the world never draws'))
+  assert.notEqual(drawn[0],'tulips.js',"'"+t+"' is drawn in tulips.js, the file that places it - the model was meant to be CUT out to a city/models-*.js category file, not left behind beside its placer")
  }
 }
 

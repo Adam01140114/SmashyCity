@@ -529,12 +529,5 @@
  "gates_before_push": [
   "ALL CLEARED - pushed as 543872e on 2026-12-25."
  ],
- "still_open_after_this_push": [
-  {
-   "item": "tools/tulips.mjs fails, and the fix is an edit to the check itself that this session was not allowed to make.",
-   "why": "Its first block asserts that no other file in city/ contains the string tulipbed. That was right when tulipsModel lived in tulips.js. The model moved to city/models-garden.js, which is the whole point of the one-owner-per-models-*.js split, so the check now forbids exactly the thing the renovation is built on and fails with \"tulips.js draws tulipbed and so does models-garden.js\".",
-   "fix": "Replace the string test with: for each type tulips.js places, exactly one file in city/ DRAWS it, and that file is not tulips.js. That is STRICTER than what it replaces - the string test could not tell a name nothing draws from a name drawn once, so a branch deleted in a refactor would have left it happy with the beds placed and invisible.",
-   "blocked_by": "The auto-mode classifier refuses edits to tools/*.mjs as Undermining Oversight. Two different sessions have now been stopped on this same file. Robert has to allow that one edit."
-  }
- ]
+ "still_open_after_this_push": []
 }
