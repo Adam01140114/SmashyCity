@@ -6057,3 +6057,139 @@ dividers THE ROAD LAYOUT asked for that it fills, so `curb.js` records the rest 
 and the check reads it: 254 of 270 over five seeds, 5.9% abandoned, worst single seed 11.1%, bound at
 15%, and the mutation reads 28.1% and names the zone. **On one seed there is no bound that separates
 them** - the same mutation reads 20.5% against 9.1% healthy - which is what the five seeds are for.
+
+## Three standing reds, and all three were in the checks
+
+`seethrough`, `throughground` and `groundpaint` had been red for a day. Every one of them was about
+what gets drawn on or through the ground, every one of them accused the game of a fault, and **not
+one of the three was a fault in the game**. The three faults were three different kinds, and telling
+them apart was the whole job.
+
+### A duplicate assertion is the one that gets missed
+
+`seethrough.mjs` asked for the literal `uFocus.y-.6` in the cutaway's band. Two and a half hours
+after it was written (`f438f2b`, 12:24) that floor became a developer slider (`8d50a37`, 14:49) and
+the expression became `uFocus.y+uFloor`, reading `TUNE.seeThroughFloor`. The band was still tied to
+the car, which is the whole point of the assertion.
+
+This is on the `spellbound.mjs` list as a solved problem: the identical grep in `tools/roofcut.mjs`
+was rewritten the same day (`d004d8c`) into a test of the PROPERTY, with a comment explaining why.
+**`seethrough.mjs` carried the same assertion and nobody looked for a second copy.** The lesson is
+not "ask what the line has to be true of" - that was already written down. It is that **one rule in
+two files is one rule that gets half-fixed**, and the half that is left goes red on correct code and
+teaches the next person that the check is noise.
+
+`seethrough.mjs` §5 now lifts the band's lower edge out of the shader and EVALUATES it, with the
+default and the range read from `city/tune.js`. It asks the expression twice with the car at two
+heights - the `roadmarks.mjs` idiom - so it names no spelling at all, and it reports what it got:
+`band's car-side edge is 1.60 m above the car at the shipped 1.6 m floor (the slider's -1 to 6 m
+reaches -1.00 to 6.00 m)`. Three mutations, each red on the right line: untying the band from the
+car, restoring the old -0.6 m floor, and writing the edge in GLSL that is not arithmetic (which
+reports that it asserted NOTHING rather than passing).
+
+### A ceiling fitted at one spot could never fail at the other
+
+`throughground.mjs` capped the ground cut's dither at **4,000** two-by-two blocks. The figures it was
+fitted to are in its own comment:
+
+|  | bounded | unbounded |
+|---|---|---|
+| seed 413 | 2,922 | 5,130 |
+| seed 7 | 1,998 | **2,441** |
+
+Read the second row again. 4,000 is **above both of seed 7's numbers**, so at seed 7 the line could
+never have failed for the reason it names - the unbounded build, the very fault it was written for,
+came in at 2,441. That is the trap the paragraph above it warns about in its own words (*"a ceiling
+no mutation can reach is a check that cannot fail"*), half-sprung, at the spot nobody re-measured.
+
+Then the world moved. Seed 7's gorge floor rose **10.4 m** (-17.8 to -7.4) between `dc1dd5f` and
+`303c85e` - the same gorge, 26.5 m of relief either way, lifted - and the honest bounded figure there
+went from 2,135 to 4,255. Both measured on 2026-12-31, the first from a detached worktree of
+`dc1dd5f`, which reproduced its recorded numbers (2,922 -> 3,008 and 1,998 -> 2,135) and so proved
+the measurement sound and the WORLD the thing that changed.
+
+So on `303c85e` the one constant was wrong in **both directions at once**: too tight at seed 7, where
+it failed a build with nothing wrong with it, and unreachable at seed 413, where the unbounded
+mutation now reads 3,557 and sails under 4,000 exactly as 9,000 once did.
+
+**An absolute pixel count cannot be this statement.** How much hillside stands above the sight line
+is a fact about the hill, and the hills are rebuilt under these coordinates. The check now compares
+the picture with ITSELF, the bound switched off, in the same run: `uToCam` is read nowhere else in
+`city/third.js`, so zeroing its `y` at the moment of drawing deletes the sight-line term and nothing
+else. Measured against the source mutation on the same day - seed 413 3,531 against 3,557, seed 7
+5,953 against 6,010 - it is the same build, not a stand-in for one. Healthy: **34.9% and 27.0%**
+against a 3% bar picked from BOTH ends - healthy and broken-on-purpose. Deleting the bound at
+source takes it to **0.6% and -1.2%**: red at both spots, which the old ceiling could not do at
+either.
+
+**And it still catches a runaway**, which is what the ceiling was for: a cut that had grown to
+swallow the screen cannot grow further with the bound off, so the two pictures come back the same and
+the ratio goes red - not on the size, but on the bound having stopped making a difference, which is
+what "band up the screen" actually means.
+
+**A failure message must not explain a fault it has not measured.** The old one offered *"bounded by
+uReach along the ground and by the line of sight above it ... one of those two is no longer
+holding"*. Raising `CUT_REACH` from 50 m to 400 m moved seed 413 from 2,534 to 2,539 blocks and seed
+7 from 4,255 to 4,245 - inside the noise, at both. At these crossings the hillside runs out long
+before 50 m, so `uReach` has nothing to cut and was never measurable here. That half of the sentence
+is gone.
+
+### A coordinate in a check is a world fact living in a check
+
+Seed 7's floor rose 10.4 m and nothing noticed, because `{seed:7, x:1824, y:-501}` is a belief about
+the world written down once. The check now ASKS: the highest ground on a ring sweep 6 to 24 m out
+must stand at least 10 m above the car. Measured +27.3 m and +24.5 m at the two crossings; flat
+country reads +0 to +3. Pointed at the crane site on seed 413, where the cutaway is genuinely on but
+the ground is flat (+1.6 m), it says so in one line instead of reporting a pixel count off a place
+that is no longer a gorge.
+
+### A check that cannot tell its own two hypotheses apart
+
+`groundpaint.mjs` reported *"the bay waterline could not be found along 76 of 470 rows - the painter
+changed colour, or the channel is not where this looks"*. It was the second, and the check could not
+say so because it had never been given the means to.
+
+`chan()` paints the bay's channel over exactly the road-to-road run, `TERRAIN.roadEdge` to
+`48 - roadEdge`. The check scanned a hard-coded 7.2 to 40.8 m, which was every row of it when
+`roadEdge` was 6.6. `a81fcd5` widened the lanes to 9.9, the run shrank to 9.9-38.1, and the scan
+overhung the paint by 2.7 m at each end. **75 rows predicted from the road width alone, 76 reported**
+- the extra one an antialiased boundary row. No browser was needed to find it.
+
+The run is derived now, and the derivation is itself asserted: just outside it there must be no
+channel at all, so "the channel is where this looks" stops being an unchecked belief. And a miss
+says which hypothesis it is, because each row also reports whether any of the channel's OTHER three
+bands was on it - water present but not `#27c8ce` is a colour change; no water at all is the channel
+having moved. Four mutations, each red with the right sentence: changing the band's colour (*"the
+water is exactly where this looks and THE PAINTER HAS CHANGED COLOUR"*, 380 rows), shortening the run
+(*"THE CHANNEL IS NOT WHERE THIS LOOKS"*, naming rows from 30.07 m), painting past the derived run,
+and - the regression that matters - straightening the channel again, which still trips the wander
+test the file was written for.
+
+### A blind spot in the spelling ledger, not closed
+
+`spellbound.mjs` counts `.test(SRC)` and `SRC.includes/match/search`, and **does not count
+`/re/.exec(SRC)`** - about 20 sites across `tools/` are invisible to it. Writing the new
+`seethrough.mjs` §5 with `.exec` would have passed the ledger while adding two source-text
+dependencies, so it uses `src.match` instead and the ledger total is unchanged at 193. Closing the
+hole properly means re-baselining `KNOWN` for every file that uses `.exec`, which touches counts for
+checks other agents hold; it should be done when the swarm is quiet, in one pass, not piecemeal.
+
+### The HUD was masking the region under test
+
+While fixing the above I noticed the score, frame rate, minimap, zone label and speedo in every
+"terrain on its own" picture `throughground.mjs` takes. It hides overlays by a list of six ids,
+**four of which match nothing in this build** - and the 3D canvas is not a child of `body` but a
+sibling of the HUD inside `<main id="game">`, so a first repair that hid body's other children hid
+nothing either.
+
+I measured that version, saw the numbers barely move (7.4% to 7.5% at seed 7), and wrote in the
+comment that the stale list "cost it nothing". **Then I looked at the picture and the HUD was still
+there.** With the overlays genuinely hidden - walk up from the canvas, hide the siblings at every
+level, so what is left standing is the canvas's own ancestor path - seed 7's bound-off figure went
+from 4,578 blocks to **5,953** and the share the assertion reads went from 7.5% to **27.0%**. The
+panels sit in the corners, and the corners are exactly where the cut reaches when the bound stops
+holding, so the HUD had been masking the region under test and halving this check's power.
+
+**Two rules, both already in this file, both re-earned:** a list of element names rots as silently
+as a grep for an expression, and *a number that does not move is not proof that nothing is wrong* -
+it can equally mean the thing you changed was not the thing in the picture. Look at the picture.

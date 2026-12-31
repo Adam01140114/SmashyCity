@@ -10809,3 +10809,73 @@ All five are now **green at `aed9381` and green at `3006bce`**, with the source 
 detached worktrees so the only difference between the trees is the world. None of those five source
 files changed between `aed9381` and `main`, so that is a clean comparison. That is the real proof of
 this work: they no longer flip when the zones move.
+
+---
+
+# Three standing reds about the ground, and the game was right every time
+
+`seethrough`, `throughground` and `groundpaint` had been red for a day. All three are about what
+gets drawn on or through the ground. **All three were faults in the checks.** The full account,
+with the numbers and the mutations, is in AUDIT.md, "Three standing reds, and all three were in the
+checks"; this is what it means for the game.
+
+## The road does not go transparent, and has not since `8d50a37`
+
+Robert's report was *"theres a gltich where the road can become transparent even though youre
+driving on it"*, and `seethrough` said it was back. It was not. The check asked for the band's floor
+by its old spelling, `uFocus.y-.6`; the floor had become the `seeThroughFloor` slider and the
+expression `uFocus.y+uFloor`. The band has been tied to the car the whole time, and at the shipped
+1.6 m it starts **1.6 m above** the car rather than 0.6 m below it - further from the road than when
+the assertion was written.
+
+Looked at in the game, at the Freight yards crane on seed 413 at 521,-905, Chase camera, two boxes
+fading and the ground's own porthole off (`uOccN=2, uOccK=0.90, uCut=0.00`) - so what is on screen
+is the box cut alone, which is the cut Robert's report is about. Against the same build with the
+band untied from the car:
+
+| | the band at the box's base (the fault) | the band at the car (what ships) |
+|---|---|---|
+| the road under the car | stippled through to the tarmac, yellow markings and kerb dissolving | solid |
+| the parked car on it | a ghost | a solid car |
+| the site frame and barriers | dotted away from the ground up | solid |
+| the container beside them | almost entirely gone | solid to about 1.6 m, dithered above |
+| the crane's jib overhead | dithered | dithered |
+
+The last row is the feature. The rest is the rule in AGENTS.md - *almost nothing goes see-through*,
+cars never, street furniture never - and the shipped build keeps it.
+
+**Robert's to decide, not mine:** the `seeThroughFloor` slider runs from -1 to 6 m. At its minimum
+the car-side term sits 1.00 m BELOW the car, and the only thing left holding the band off the kerbs,
+the bins and your own car is the occluder's own base plus 0.35 m. That is the old behaviour,
+reachable from the developer panel. The range was not touched - moving it is his call - but the
+check now prints what the slider reaches, every run, so it cannot be forgotten again.
+
+## The gorge at seed 7 rose ten metres, and only a fitted number noticed
+
+`throughground`'s ground-cut ceiling was a single absolute pixel count, 4,000 blocks, fitted to one
+build. Seed 7's gorge floor rose from -17.8 m to -7.4 m between `dc1dd5f` and `303c85e` - the same
+gorge, the same 26.5 m of relief, lifted bodily - and the honest figure there went from 2,135 to
+4,255. The cut is doing exactly what it was asked to: *you can see your own car inside a mountain*,
+and there is now ten metres more mountain in the way.
+
+Nothing in the game changed. The check compares the picture with itself, the bound switched off, so
+the statement travels with the world instead of being re-fitted after each move. While in there I
+found it had also been photographing the HUD over the terrain it was measuring - it hides overlays
+by a list of ids, four of six of which match nothing any more, and the panels sit in the corners the
+cut reaches. With them genuinely hidden the check's margin at seed 7 went from 7.5% to 27%.
+
+## The bay's channel is fine; the check was looking 2.7 m past the end of it
+
+`groundpaint` could not find the bay waterline on 76 of 470 rows. `chan()` paints the channel over
+the road-to-road run, and when the lanes were widened in `a81fcd5` that run shrank from 34.8 m to
+28.2 m. The check's scan window was written out in metres and did not move with it. **75 of those 76
+rows are predicted by the road width alone** - no browser needed. With the window derived from
+`TERRAIN.roadEdge`, 393 of 393 rows read, nothing is painted outside the run, the channel still
+wanders 1.50 m with 0.43 m of standard deviation, and it still meets its bridge at exactly
+18.00/18.00 m at both ends.
+
+## What was run
+
+Every check below was run by name on this branch and is reported with its result in the hand-back.
+Nothing in `city/` was changed by this work - the three fixes are entirely inside `tools/` - so the
+game at `303c85e` and the game on this branch are byte-identical.

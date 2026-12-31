@@ -69,6 +69,21 @@ const W=1280,H=800
 // an edge. Measured above: the three innocent corners sit near a hundred, so three times the biggest
 // of them, with a floor of 400, is a long way from both the noise and the fault.
 const RUNAWAY=3, FLOOR=400
+// How far the ground round the car must stand above it for this to be the shape of place the fault
+// needs. Measured at the two crossings below: +20.0 m at seed 7 and +20.4 m at seed 413 (highest
+// ground on a ring sweep 6 to 24 m out). Half of that is still unmistakably a gorge and is nowhere
+// near flat country, which reads +0 to +3.
+const GORGE=10
+// How much of the cylinder's dither the sight-line bound has to be removing for the bound to be
+// doing its job. PICKED FROM BOTH ENDS, which is the rule the framebudget ceiling was written down
+// for: what it reads when the thing works, and what it reads when the thing is broken on purpose.
+// Measured 2026-12-31 on 303c85e, two runs of each, with the page's own overlays genuinely hidden:
+//     healthy     seed 413  34.9%, 34.6%        seed 7  27.0%, 26.8%
+//     the bound deleted from city/third.js      seed 413  0.6%       seed 7  -1.2%
+// 3% is nine times under the worst healthy reading and 2.5x over the mutated one. It is NOT the raw
+// block count that is steady here - that moves with the world, which is the whole point of this
+// line - it is the SHARE, and both spots repeat it to within three tenths of a per cent.
+const BOUND_WORTH=.03
 
 function png(file){
  const b=fs.readFileSync(file);let p=8,w=0,h=0,depth=0,type=0;const idat=[]
@@ -141,18 +156,58 @@ try{
     return {uOccN:c.uOccN.value,uOccK:+c.uOccK.value.toFixed(3),uCut:+c.uCut.value.toFixed(2),
      at:[Math.round(p.x),Math.round(p.y)],zone:(d.g.world.at(p.x,p.y)||{}).zone,
      focusY:+c.uFocus.value.y.toFixed(1),ground:+T.gnd(p.x,p.y).toFixed(1),
+     // HOW DEEP THE CAR IS STANDING, asked of the world rather than taken on trust from the
+     // coordinate. The highest ground on a ring sweep round the car, less the ground under it.
+     rim:(()=>{const g0=T.gnd(p.x,p.y);let hi=-1e9
+      for(let a=0;a<16;a++){const th=a*Math.PI/8
+       for(let s=6;s<=24;s+=3){const h=T.gnd(p.x+Math.cos(th)*s,p.y+Math.sin(th)*s);if(h>hi)hi=h}}
+      return +(hi-g0).toFixed(1)})(),
      render:[T.canvas.width,T.canvas.height],quality:+(d.city.quality==null?1:d.city.quality).toFixed(2)}`)
    assert(wit.uOccN>0&&wit.uOccK>.5,'seed '+spot.seed+' '+spot.what+': the cutaway is not on '
     +'(uOccN '+wit.uOccN+', uOccK '+wit.uOccK+'), so nothing is being faded and a clean picture here '
     +'would prove nothing. Either the car is not where it was put ('+wit.at+', '+wit.zone+') or '
     +'hidden() no longer finds the bridge over it.')
+   // AND THE PLACE IS STILL THE KIND OF PLACE THIS NAMES. A coordinate in a check is a world fact
+   // living in a check, and the world is rebuilt under it: seed 7's gorge floor rose 10.4 m between
+   // dc1dd5f and 303c85e without this noticing. The fault needs a car standing well below the
+   // ground around it; if the terrain stops providing that here, this says so in one line instead
+   // of reporting a pixel count off a place that is no longer a gorge.
+   assert(wit.rim>=GORGE,'seed '+spot.seed+' '+spot.what+': the highest ground within 24 m of the '
+    +'car is only '+wit.rim+' m above it, against the '+GORGE+' m this check needs. This spot has '
+    +'stopped being a gorge - the world is rebuilt under these coordinates and they are not a '
+    +'promise. Nothing below is asserted about a hillside, because there is no hillside here. Find '
+    +'another crossing on this seed and move the coordinate.')
    // the terrain, on its own: the world's things are SUPPOSED to be dithered here
    const hidden=await b.eval(`const T=window.__dev.third
     const off=[];T.scene.traverse(o=>{if(!o.isMesh&&!o.isSprite)return
      const k=o.material&&o.material.customProgramCacheKey?o.material.customProgramCacheKey():''
      if(k!=='cut-ground'&&o.visible){o.visible=false;off.push(o)}})
     window.__tgOff=off
-    for(const el of document.querySelectorAll('#hud,#over3d,#glow3d,#grade3d,#veil3d,#touch'))el.style.display='none'
+    // AND THE PAGE'S OWN OVERLAYS, BY STRUCTURE RATHER THAN BY NAME. This read a list of six ids
+    // - #hud,#over3d,#glow3d,#grade3d,#veil3d,#touch - of which FOUR match nothing in this build,
+    // so the score, the frame rate, the minimap, the zone label and the speedo were in every
+    // picture this check has ever taken.
+    //
+    // THAT WAS NOT COSMETIC. The panels sit in the corners, and the corners are where the cut
+    // reaches when the bound stops holding: with the overlays actually hidden, seed 7's
+    // bound-off figure went from 4,578 blocks to 5,953 and the share the assertion below reads
+    // went from 7.5% to 27.0%. The HUD had been MASKING the region under test, and a list of
+    // stale names was quietly halving this check's power. (I measured it the other way round
+    // first, saw the numbers barely move, wrote "they cost it nothing" - and then looked at the
+    // picture, where the HUD was still there. The structural version below is the one that works.)
+    //
+    // A list of names rots silently, so there is no list: everything that is not on the canvas's
+    // own ancestor path goes.
+    // The 3D canvas is NOT a child of body - third.js inserts it inside <main id="game">, as a
+    // sibling of the score, the minimap and the speedo - so "hide body's other children" hides
+    // nothing. Walk up from the canvas and hide the siblings at every level: what is left standing
+    // is exactly the canvas's own ancestor path.
+    const cv=T.canvas
+    let hid=0
+    for(let n=cv;n&&n.parentElement;n=n.parentElement)
+     for(const sib of n.parentElement.children)
+      if(sib!==n&&sib.style.display!=='none'){sib.style.display='none';hid++}
+    window.__tgHud=hid
     return off.length`)
    assert(hidden>50,'only '+hidden+' meshes were hidden, so this is probably not the game')
    await sleep(900)
@@ -191,12 +246,23 @@ try{
    // So each is switched off in turn, at the moment of drawing, and photographed on its own. The
    // wrapper puts the uniform straight back, so nothing else in the frame changes and the game
    // carries on. A uniform zeroed between frames would simply be written again by drive().
+   //
+   // AND THE SIGHT-LINE BOUND IS SWITCHED OFF THE SAME WAY, which is what turns the second
+   // assertion below from a number somebody fitted once into a mutation this check carries. The
+   // bound is `max(0., al-uCut) * (uToCam.y/reach)` and uToCam is read NOWHERE ELSE in city/third.js
+   // - `reach` and `dir` are its xz alone - so zeroing its y at the moment of drawing deletes that
+   // one term and changes nothing else in the frame. Checked against the source mutation (the whole
+   // `over=over&&...` clause cut out of city/third.js and the game reloaded) on 2026-12-31:
+   //     seed 413   source mutation 3,848 blocks     this uniform 3,893
+   //     seed 7     source mutation 6,010 blocks     this uniform 5,953
+   // Within about a per cent at both. It is the same build, not a stand-in for one.
    await b.eval(`const T=window.__dev.third,gl=T.gl
     if(!gl.__tg){const orig=gl.render.bind(gl);gl.__tg=true
-     gl.render=(sc,cam)=>{const c=T.cut,uc=c.uCut.value,un=c.uOccN.value
+     gl.render=(sc,cam)=>{const c=T.cut,uc=c.uCut.value,un=c.uOccN.value,uy=c.uToCam.value.y
       if(window.__tgOnly==='box')c.uCut.value=0
       if(window.__tgOnly==='cyl')c.uOccN.value=0
-      try{orig(sc,cam)}finally{c.uCut.value=uc;c.uOccN.value=un}}}
+      if(window.__tgOnly==='cylfree'){c.uOccN.value=0;c.uToCam.value.y=0}
+      try{orig(sc,cam)}finally{c.uCut.value=uc;c.uOccN.value=un;c.uToCam.value.y=uy}}}
     return 1`)
    const shot=async only=>{
     await b.eval('window.__tgOnly='+JSON.stringify(only)+';return 1');await sleep(500)
@@ -207,15 +273,17 @@ try{
      +'Nothing is asserted.')
     return {file:f,n:dither(png(f),box.at,box.css)}
    }
-   const boxOnly=await shot('box'), cylOnly=await shot('cyl')
+   const boxOnly=await shot('box'), cylOnly=await shot('cyl'), cylFree=await shot('cylfree')
    await b.eval('window.__tgOnly=null;return 1')
    const topOf=n=>({top:Math.max(...n),rest:n.slice().sort((a,c)=>c-a)[1]})
-   results.push({...spot,wit,box:{...boxOnly,...topOf(boxOnly.n)},cyl:{...cylOnly,...topOf(cylOnly.n)}})
+   results.push({...spot,wit,box:{...boxOnly,...topOf(boxOnly.n)},cyl:{...cylOnly,...topOf(cylOnly.n)},
+    free:{...cylFree,...topOf(cylFree.n)}})
    console.log('throughground: seed '+spot.seed+' '+spot.what+', '+wit.zone+', ground '+wit.ground
-    +' m, '+wit.uOccN+' occluders at '+wit.uOccK+', cylinder '+wit.uCut+' m - dither blocks by '
-    +'corner with ONLY THE BOXES '+JSON.stringify(boxOnly.n)+', with ONLY THE CYLINDER '
-    +JSON.stringify(cylOnly.n))
-   console.log('  pictures: '+boxOnly.file+'  '+cylOnly.file)
+    +' m, rim +'+wit.rim+' m, '+wit.uOccN+' occluders at '+wit.uOccK+', cylinder '+wit.uCut
+    +' m - dither blocks by corner with ONLY THE BOXES '+JSON.stringify(boxOnly.n)
+    +', with ONLY THE CYLINDER '+JSON.stringify(cylOnly.n)+', and with the cylinder\u2019s '
+    +'sight-line bound switched off '+JSON.stringify(cylFree.n))
+   console.log('  pictures: '+boxOnly.file+'  '+cylOnly.file+'  '+cylFree.file)
    for(const e of b.errors.slice(0,2))console.error('PAGE ERROR: '+e)
    assert.equal(b.errors.length,0,b.errors.length+' error(s) on the page - a measurement off a broken page is worse than none')
   }finally{await b.close()}
@@ -242,22 +310,54 @@ for(const r of results){
  //    corridor, most of which was never between the car and the camera; at the gorge crossing below
  //    that is a stipple band up the screen rather than a window beside the car.
  //
- //    THE CEILING IS MEASURED, NOT GUESSED, and it is mutation tested, which is how it got its value.
- //    Same spots, same camera, cylinder photographed on its own:
+ //    AND IT IS MEASURED AGAINST ITSELF, NOT AGAINST A NUMBER. This read `r.cyl.top <= 4000` for a
+ //    day, and 4,000 was fitted on 2026-12-30 to one build at one of these two spots:
  //        seed 413   bounded by the line of sight   2,922 blocks      unbounded   5,130
  //        seed 7     bounded by the line of sight   1,998 blocks      unbounded   2,441
- //    The first version of this line read 9,000 and the unbounded build sailed under it - a ceiling
- //    no mutation can reach is a check that cannot fail, which is worse than no check. 4,000 sits
- //    between the two, and the bounded figure is steady to a third of a per cent across runs
- //    (2,913 and 2,922 on two of them), because the picture is one parked car on a pinned seed.
- const WINDOW=4000
- assert(r.cyl.top<=WINDOW,'seed '+r.seed+', '+r.what+': the ground\u2019s own cylinder is stippling '
-  +r.cyl.top+' two-by-two blocks of the terrain, against a ceiling of '+WINDOW+'. It is meant to be a '
-  +'window about the size of the car punched along the line to the camera, not a band up the screen. '
-  +'Look at '+r.cyl.file+'. city/third.js cutShader(): the corridor is bounded by uReach along the '
-  +'ground and by the line of sight above it, and one of those two is no longer holding.')
+ //    Read those two rows again. 4,000 sits between seed 413's pair and ABOVE BOTH OF SEED 7'S, so
+ //    at seed 7 the line could never have failed for the reason it names - the unbounded build, the
+ //    very fault it was written for, came in at 2,441. That is the trap the paragraph it replaces
+ //    warns about in its own words ("a ceiling no mutation can reach is a check that cannot fail"),
+ //    half-sprung, at the spot nobody re-measured.
+ //
+ //    Then the world moved. Seed 7's gorge floor rose 10.4 m between dc1dd5f and 303c85e - the same
+ //    gorge, 26.5 m of relief either way, lifted - and the honest bounded figure there went from
+ //    2,135 to 4,255 (both measured on 2026-12-31, the first from a detached worktree of dc1dd5f).
+ //    So on 303c85e the one constant was wrong in BOTH directions at once: too tight at seed 7,
+ //    where it failed a build with nothing wrong with it, and unreachable at seed 413, where the
+ //    unbounded mutation now reads 3,557 and sails under it exactly as 9,000 once did.
+ //
+ //    AN ABSOLUTE PIXEL COUNT CANNOT BE THIS STATEMENT. How much hillside stands above the sight
+ //    line is a fact about the hill, and the hills are rebuilt under these coordinates; any fixed
+ //    number is a ratchet somebody re-takes after each move, and it is a ratchet with no mutation
+ //    behind it. So the picture is compared with ITSELF with the bound switched off, in the same
+ //    frame of the same run - the mutation is inside the check now, and it moves with the world.
+ //
+ //    THIS STILL CATCHES A RUNAWAY, which is the thing the ceiling was for. A cut that had grown to
+ //    swallow the screen could not grow any further with the bound off, so the two pictures would
+ //    come back the same and this goes red - not on the size, but on the bound having stopped
+ //    making any difference, which is what "band up the screen" actually means.
+ //
+ //    THE OTHER BOUND IS NOT ASSERTED HERE, and the old message claimed it was: it offered
+ //    "bounded by uReach along the ground and by the line of sight above it ... one of those two is
+ //    no longer holding", of which uReach was never measured at either place. Raising CUT_REACH
+ //    from 50 m to 400 m on 2026-12-31 moved seed 413 from 2,534 to 2,539 blocks and seed 7 from
+ //    4,255 to 4,245 - inside the noise, at both. At these two crossings the hillside runs out long
+ //    before 50 m, so uReach has nothing to cut and a check here would assert nothing. A failure
+ //    message must not explain a fault it has not measured.
+ const worth=r.free.top>0?(r.free.top-r.cyl.top)/r.free.top:0
+ assert(worth>=BOUND_WORTH,'seed '+r.seed+', '+r.what+': switching the cylinder\u2019s sight-line '
+  +'bound off changes its dither from '+r.cyl.top+' two-by-two blocks to '+r.free.top+' - '
+  +(worth*100).toFixed(1)+'%, against the '+(BOUND_WORTH*100)+'% this expects. The bound is no '
+  +'longer holding the cut down, so the ground\u2019s own cutaway is not a window about the size of '
+  +'the car punched along the line to the camera but a band up the screen, taking hillside that was '
+  +'never between the car and the camera. Look at '+r.cyl.file+' beside '+r.free.file+'. '
+  +'city/third.js cutShader(): `over` is bounded below by uFocus.y - uCut + max(0., al - uCut) * '
+  +'(uToCam.y / reach), and that term has stopped doing anything.')
 }
 console.log('throughground: at '+results.length+' places where the cutaway is fully on, no '
  +'occluder\u2019s box holes the terrain (worst corner '+Math.max(...results.map(r=>r.box.top))
  +' blocks against '+Math.max(...results.map(r=>r.box.rest))+' in the next busiest), and the '
- +'ground\u2019s own cylinder stays a window (worst '+Math.max(...results.map(r=>r.cyl.top))+' blocks)')
+ +'ground\u2019s own cylinder is held down by its sight-line bound at every one of them ('
+ +results.map(r=>'seed '+r.seed+' '+r.cyl.top+' blocks against '+r.free.top+' with the bound off, '
+  +(((r.free.top-r.cyl.top)/r.free.top)*100).toFixed(1)+'%').join('; ')+')')
