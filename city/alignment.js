@@ -489,10 +489,27 @@ const GRADE={
  // steeper than 40% over 2 m, the worst of them 536% - which is not a gradient, it is a cliff crossing
  // the carriageway, and it is what Robert photographed as "the road is raised high above the ground".
  //
- // What caps a sustained grade is a Lipschitz cap, not a blur: the design height is replaced by the
- // lowest cone of slope `grade` that still covers it, then by the highest that still fits under it. The
- // pair is symmetric, so a road is not dragged down into every valley it passes. Its reach is `span`
- // nodes, so the cap holds over that distance and the surface stays local.
+ // WHAT FOLLOWED HERE WAS A DESIGN, WRITTEN IN THE PRESENT TENSE, THAT NOTHING IMPLEMENTS. It said
+ // "what caps a sustained grade is a Lipschitz cap, not a blur: the design height is replaced by the
+ // lowest cone of slope `grade` that still covers it, then by the highest that still fits under it...
+ // its reach is `span` nodes". GRADE has no `grade` and no `span`, no file in city/ has the code, and
+ // the comment arrived (135d712) with a commit that only added a tuning knob. Anyone reading this
+ // file was told a mechanism was protecting them that was not there.
+ //
+ // I BUILT IT TO FIND OUT, AND IT CHANGES NOTHING. Closing then opening the design field with a cone
+ // of 0.35 over a 72 m span, measured on seed 413: 1,705 lattice nodes capped, **0 of them moved**.
+ // The 41 m Gaussian above has already brought the design surface under 0.35 everywhere, so the cap
+ // this comment promised would be an identity with a cost, on the hottest path in the game. Do not
+ // write it again.
+ //
+ // THE STEEPNESS IS REAL AND IT ENTERS LATER. Over a 3.6 km box, 165,467 road samples 2 m apart: 634
+ // steeper than 40%, 298 steeper than 60% (where a pickup at full throttle stops moving) and 95
+ // steeper than 1 in 1, worst 320% at -666,-1788. Walked across that road, the ground is level over
+ // the middle 8 m of a 19.8 m carriageway and climbing on both outer lanes - the road is in a cut at
+ // 3.0 m with the mountain beside it at 60 m. `platform` is ROAD_EDGE+4.6 and should be level right
+ // across; it is not held there because `deep` below saturates the earthworks at 3.6 m, so a 57 m
+ // cut cannot keep its own platform flat. That is where a fix belongs, and it is a change to every
+ // deep cut in the world, so it wants its own measurement rather than a line added in passing.
 }
 const FAR=1e4         // an `e` past every road fade: `under` at this is the ground with no road on it
 // nothing is graded further out than this: ROAD_EDGE + 13.6, which was 20.2 m on the 13.2 m
