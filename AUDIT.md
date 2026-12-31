@@ -5168,3 +5168,45 @@ and **not** the float32, so it changes no pixel - and the check stayed green. Th
 corrected). A check that reddens on a change nobody can see is a check somebody will switch off.
 Mutation testing is for proving a check CAN fail; a mutation that should not redden it is worth
 running too.
+
+## Seven clean reports, twenty-one red checks
+
+30 December. Seven agents worked this repo in parallel. Every one of them ran a list of checks,
+reported each by name with its result, proved its reds pre-existing on a clean worktree, and handed
+back honestly. Nothing in any report was false.
+
+Then a sweep of about 150 checks found **twenty-one red**, sixteen of them regressions from that
+day's work. Not one agent had reported a problem, because **the faults were all in the gaps between
+their lists.**
+
+The road widening is the clearest case. That agent ran nineteen checks, named them all, and was
+right about every one. The nine it broke were not among the nineteen: `planted`, `catalogue`,
+`civic`, `nightlife`, `footway`, `footslope`, `canal`, `traffic`, `stationary`. Its change was the
+carriageway going from 13.2 m to 19.8 m, and the shape of every one of those failures is the same -
+**anything placed relative to the KERB moved out 3.3 m, anything placed at CHUNK coordinates stayed
+where it was, and the two walked into each other.** Bins inside shrubs (2,837 of them), signs inside
+containers (2,824), hydrants inside cranes (1,412), street trees no longer in the verge, marker
+posts in the carriageway, 29,016 flower-bed corners in the road, 257 of 323 river models off the
+surface they declare. That agent even SAW one instance - the telegraph poles - and honestly flagged
+that it had lowered a bound rather than fixed it. It had no way to know the same thing was happening
+to half the street furniture in the city.
+
+So:
+
+- **After parallel work, sweep everything.** Not the checks each change "touches" - all of them. The
+  cost is an evening of CPU; the alternative is shipping with a fifth of the suite red.
+- **"I ran these nineteen and they pass" is not "my change is clean."** When a change moves a number
+  the whole world is placed against, the question is not which checks you think it touches - it is
+  which checks read anything placed against that number, and the answer is usually "more than you
+  listed". Say which you ran AND how you chose them, so the next person can see the gap.
+- **Date every red before you fix it.** A clean detached worktree at the commit you branched from
+  costs a minute and tells you whether you are fixing your own fault, somebody else's, or one that
+  has been there for months. Four of this day's reds were older than the day and nobody had looked.
+- **"Pre-existing" is not "not ours."** One agent correctly found `missiles` red at its base and
+  reported it as not its own. It was red because an EARLIER change that same day had added an
+  argument to a call the check grepped for by hand. Red before your work is a fact about timing, not
+  about ownership.
+- **Mind the harness.** `SC_SERVE` is a URL. Sweeping with `SC_SERVE=<port>` breaks `profile.mjs`,
+  `look.mjs` and `hotspots.mjs`, which read it as an address, and the failure looks exactly like a
+  broken check. Three of ~190 read it; the rest start their own server, which is the only reason a
+  sweep run that way was still honest.
