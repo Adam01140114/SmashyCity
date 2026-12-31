@@ -6179,3 +6179,63 @@ measuring the same thing on the tree as it was when the check last passed: the b
 `tools/bigscore.mjs` now asks the world what is under the contact's feet - `surface(cx,cy)` must read
 `stone`, the footway - which is one line, fails the moment the sum drifts off the kerb again at any
 road width, and names the person standing in the road instead of the missing jobs.
+
+## THE SIX WAYS A CHECK GOES BLIND
+
+One night produced twenty-one red checks. **Eleven of the faults were in the checks, not in the game**,
+and three green checks were sitting on top of real bugs. Each failure above is written up on its own;
+this is the list they have in common, and it is the one to read before trusting a green run.
+
+A check is an instrument. An instrument can be blind six ways, and only the first is the one people
+look for.
+
+1. **It measures the wrong quantity.** `footslope` averaged `hypot(vx,vy)` - a velocity *variable* -
+   and called it a speed, reporting 15.40 for a body that had travelled 2.08 m in 1.4 s.
+2. **It measures the right quantity somewhere else.** `heights` took 11,919 of its 18,350 samples off
+   the hill it was sweeping - one 139 m away from the dome, where the dome lifts the ground by exactly
+   0.000 m. Worse, its failure message *explained* the fault it had not measured. **A check that
+   explains a fault it did not measure is more dangerous than one that prints a bare number**, because
+   the explanation is what the next agent believes.
+3. **It samples where the fault is not.** `groundworks` takes 250 items in sweep order, and sweep
+   order is decided by where the world puts things: 0 observation towers before the zones moved, 8
+   after. The towers had been standing inside a ring of masonry **in every world this game has ever
+   built**, 14 of 14 and then 43 of 43. The check did not start failing because the world broke. It
+   started failing because it finally looked.
+4. **It is not powerful enough to make its own statement.** `chimney` read a 25% rate over 220 houses,
+   where the 20% floor sits 1.7 standard deviations below the mean: a false red once in every 21
+   worlds. The cure is never a wider bound - it is more samples, and **the arithmetic to prove the
+   new one separates**.
+5. **It measures a delta, and the fault is an offset.** `projectview` compares two cameras by moving a
+   point and asking whether both move it by the same pixels. They do. The terrain term is identical at
+   both ends and **cancels in the difference** - so it passed, for months, over an inverse that aimed
+   the helicopter's guns 0.35 rad from the crosshair. *A check built on differences cannot see a
+   constant, however large.*
+6. **It tests the wiring and nobody tests the premise.** `stuntcam` proves every exit of the stunt
+   cinematic works, on 14 ramps. It never asks how long this world's flights have *become*, so when
+   the land was re-laid and flights grew from 1.47 s to 1.85 s, the wall-clock ceiling quietly became
+   the ending of every ordinary jump and `stuntcam` stayed green throughout. **An instrument that
+   measures a feature's wiring cannot also be the instrument that measures the world it runs in.**
+
+### The rule the sixth one is a special case of
+
+Half the faults here were **a number that was correct when it was written down**: 7.65 m measured off
+a 13.2 m carriageway, 1.8 s derived from a 1.47 s flight, a 16 m² area standing in for "is this
+footprint small". None was a mistake at the time, which is exactly why none ever showed up as one, and
+in every case the thing that finally spoke was three files away from the thing that was wrong.
+
+So the cure has two halves and **the second is the one that gets dropped**:
+
+- *Derive the number* from the thing it describes, so it follows when that thing moves.
+- *Put a check on the premise itself*, so you are told when what it was derived from has moved out
+  from under it. `tools/airtime.mjs` exists for exactly this and fails in **both** directions - a
+  world that outgrew its ceilings, and ceilings sized for a world that no longer exists.
+
+### And what to do about it
+
+When a check goes red, the first question is never "how do I make it green". It is **which of the
+three happened**: the world broke, the world changed and the check was measuring something else all
+along, or the check was never able to say what it said. Tonight produced all three, repeatedly, and
+told them apart only by **dating every red against a commit from before the change** and then
+**mutation-testing every fix** - breaking the thing on purpose and confirming the check goes red
+naming the right place. Two agents found their obvious fix *could not fail at all*, and only the
+mutation said so.
