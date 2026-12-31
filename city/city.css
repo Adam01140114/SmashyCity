@@ -484,7 +484,11 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
 /* style.css has `#touch div{display:flex}`, which outranks a bare #tsteer and kept the steering zones alive
    while on foot, where they sat over the joysticks and swallowed their taps. Naming the parent outranks it. */
 #touch>#tsteer{position:fixed;inset:0;z-index:1;pointer-events:none;display:none}
-body.touch.driving #touch>#tsteer{display:block}
+/* THE HALVES ARE THE CONTROL IN BOTH MODES NOW, so this is no longer `.driving` only. Driving they
+   steer and the throttle is automatic; on foot they turn you and the running is automatic. The pads
+   they used to share the screen with on foot are gone, so there is nothing left under them to
+   swallow a tap - which is the fault the `.driving` in this rule was added to avoid. */
+body.touch #touch>#tsteer{display:block}
 /* clear of the toolbar at the top and the buttons at the bottom, so reaching for Map or Pause never steers */
 #tsteer .half{position:absolute;top:5.6em;bottom:4.4em;width:50%;pointer-events:auto;touch-action:none;
  -webkit-tap-highlight-color:transparent}

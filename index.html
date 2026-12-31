@@ -61,21 +61,16 @@
     <span><kbd>W</kbd>Drive</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>S</kbd>Brake</span><span><kbd>Space</kbd>Drift</span><span><kbd>E</kbd>Get out / in</span><span><kbd>J</kbd>Shoot</span><span><kbd>Q</kbd>Shot</span>
   </div>
   <div id="touch">
-    <!-- Driving needs no pedals: the car holds the gas, the two halves of the screen steer, and holding both
-         brakes and then reverses. On foot it is a twin stick - left walks, right aims and fires. -->
+    <!-- ONE CONTROL, BOTH MODES. Driving needs no pedals: the car holds the gas, the two halves of the
+         screen steer, and holding both brakes and then reverses. ON FOOT IT IS THE SAME THING - you
+         run by yourself, the two halves turn you (left anticlockwise, right clockwise) and holding
+         both stands you still. There is no firing from a phone at all. -->
     <div id="tsteer"><div class="half" data-side="l"></div><div class="half" data-side="r"></div><span id="tsteerHint">Tap a side to steer · hold both to stop</span></div>
-    <!-- THE WHOLE HALF IS THE CONTROL, NOT A CIRCLE IN THE CORNER. Robert: "instead of using a tiny
-         joystick for moving, lets make it so that dragging anywhere on the left side of the screen
-         works as a control for moving... the player can just use the entire right side of the phone
-         ... instead of a fire button, they would just tap anywhere on the right side".
-         So each pad fills its half and takes the drag wherever it starts. The round knob is still
-         drawn, but it is now a READOUT that appears under the thumb rather than a target to hit -
-         a thumb that has to find an 8.6 em circle in the corner is a thumb that is not looking at
-         the game. `i` is the knob, `em` is the hint, and both are decoration: the pad is the div. -->
-    <div id="tfoot" hidden>
-      <div class="pad" id="tMove"><i></i><em>MOVE</em></div>
-      <div class="pad aim" id="tAim"><i></i><em>LOOK &middot; TAP TO FIRE</em></div>
-    </div>
+    <!-- The two foot pads that were here - a left one to walk and a right one that looked and fired on
+         a tap - are gone. The halves above are the control on foot as well as in a car, and a phone
+         cannot shoot. Kept as an empty element so a selector that outlives the change misses rather
+         than throws; city/main.js holds it hidden. -->
+    <div id="tfoot" hidden></div>
     <!-- Space is the handbrake in a vehicle and JUMP on foot. Robert asked for the Drift button to go, so it
          is only ever a Jump button now: hidden while driving (city/main.js drives `hidden` off `walking`), and
          there when you are on your feet, because jumping on a phone is not optional. -->

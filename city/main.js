@@ -1456,95 +1456,27 @@ if(isTouch){
    if(!h._was&&performance.now()-(h._t0||0)<320)lastHalf=performance.now();h._was=false}
   h.onpointerup=h.onpointercancel=h.onlostpointercapture=off
  }
- // A PAD IS HALF THE SCREEN, NOT A CIRCLE IN THE CORNER.
+ // THE TWO FOOT PADS ARE GONE, and with them the only way a phone could ever fire.
  //
- // Robert: "instead of using a tiny joystick for moving, lets make it so that dragging anywhere on
- // the left side of the screen works as a control for moving... the player can just use the entire
- // right side of the phone... instead of a fire button, they would just tap anywhere on the right".
+ // What stood here was a twin stick that filled the two halves of the screen: the left one walked,
+ // and the right one looked while a tap on it shot. It replaced an earlier right stick that fired
+ // from how far it was PUSHED, so pointing a camera at something was shooting it - Robert hit that
+ // one and said so.
  //
- // So the drag is measured from WHERE THE THUMB WENT DOWN, not from the centre of a fixed circle.
- // That is the whole difference: you never have to find the control, and you never run out of it at
- // the edge of the screen, because the next touch re-centres wherever it lands. REACH is how far the
- // thumb travels for a full deflection; it is in pixels off the screen's shorter side rather than a
- // constant, or the same drag means two different things on a phone and on a tablet.
+ // Now neither exists. Robert: "lets make it so that you actually can't shoot in mobile mode. The
+ // character instead runs by default and pressing on the left side of the screen makes him turn
+ // anti clockwise and pressing on the right side of the screen turns their direction clockwise but
+ // they continue moving forward automatically". So on foot the screen's two halves TURN you and the
+ // running is automatic, exactly as they STEER you in a car and the throttle is automatic - the
+ // handler for them is the `#tsteer .half` loop above, which now runs in both modes. One control to
+ // learn, and a thumb that never moves when you get out of a car.
  //
- // The round knob still exists but it is now a READOUT drawn under the thumb, not a target to aim
- // at. A thumb hunting for an 8.6 em circle in the corner is a thumb not looking at the game, and on
- // a phone that corner is also where the hand already covers the view.
- const pad=(id,kx,ky,tapFires)=>{
-  const el=$(id),knob=el.querySelector('i')
-  let pid=null,ox=0,oy=0,moved=0,t0=0,lastTap=-9e9,wasPush=false
-  const reach=()=>Math.max(60,Math.min(innerWidth,innerHeight)*.28)
-  const set=(x,y)=>{TC[kx]=x;TC[ky]=y;knob.style.transform=`translate(${x*34}px,${y*34}px)`}
-  const move=e=>{
-   if(e.pointerId!==pid)return
-   const r=reach()
-   let x=(e.clientX-ox)/r,y=(e.clientY-oy)/r
-   const l=Math.hypot(x,y)
-   moved=Math.max(moved,l*r)
-   if(l>1){x/=l;y/=l}
-   set(x,y)
-  }
-  el.onpointerdown=e=>{
-   e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}
-   // PUSH HARDER: DOUBLE-TAP AND HOLD. On a phone the turbo could not be fired at all and nor could
-   // a sprint - `boost` wanted a held mouse button and `sprint` wanted left Shift, neither of which
-   // a thumb has - while the HUD cheerfully printed "Hold click to use your TURBO" and "Double-tap W
-   // to sprint". It named controls that do not exist on the device it was being read on.
-   //
-   // One gesture for both, on the MOVE half, because they are the same idea: push harder in the
-   // direction you are already going. It is the touch spelling of double-tapping W, which is what
-   // the keyboard has always done for a sprint, so there is nothing new to learn. The window is the
-   // same 320 ms a tap already uses, so a double tap cannot be a slow one.
-   wasPush=false
-   if(!tapFires&&performance.now()-lastTap<320){TC.push=true;wasPush=true;el.classList.add('push')}
-   pid=e.pointerId;ox=e.clientX;oy=e.clientY;moved=0;t0=performance.now()
-   // the knob is drawn at the grab point, in the pad's own coordinates
-   const r=el.getBoundingClientRect()
-   el.style.setProperty('--gx',(e.clientX-r.left)+'px')
-   el.style.setProperty('--gy',(e.clientY-r.top)+'px')
-   el.classList.add('on','used')
-   set(0,0);init();launch()
-  }
-  el.onpointermove=move
-  const end=e=>{
-   if(e.pointerId!==pid)return
-   pid=null;set(0,0);el.classList.remove('on')
-   // the hold is over the moment the thumb leaves, and a tap that went nowhere arms the next one
-   if(TC.push){TC.push=false;el.classList.remove('push')}
-   // letting go of a push does not arm the next one - see the steering halves above
-   if(!wasPush&&!tapFires&&moved<16&&performance.now()-t0<320)lastTap=performance.now()
-   wasPush=false
-   // A TAP IS A SHOT, A DRAG IS A LOOK, and the two are told apart by how far the thumb went and how
-   // long it was down - not by which control was touched, because now there is only one. The
-   // thresholds are deliberately generous: a thumb never lands perfectly still, and a shot that
-   // needs a surgeon's tap is a shot you miss. 16 px and 320 ms.
-   if(tapFires&&moved<16&&performance.now()-t0<320){
-    // The tap goes out as a PULSE and the frame decides what it meant: next to a car or a door it is
-    // the interact, anywhere else it is a shot. The decision lives there, not here, because only the
-    // frame knows what you are standing next to - and putting it here would mean this handler
-    // reaching into the world, which is how a control ends up disagreeing with the prompt on screen.
-    TC.tap=true
-    if(!canAct){
-     TC.fire=true;el.classList.add('shot')
-     // Held for a beat rather than one frame, so the burst reads as a burst - the same shape as the
-     // J key and the pad trigger, which fire for as long as they are down.
-     clearTimeout(el._shot)
-     el._shot=setTimeout(()=>{TC.fire=false;el.classList.remove('shot')},180)
-    }
-    // And a pulse nothing consumed must not sit there waiting to fire the next time you walk past a
-    // car: cleared on the next turn of the loop whatever happened to it.
-    setTimeout(()=>{TC.tap=false},120)
-   }
-  }
-  el.onpointerup=el.onpointercancel=el.onlostpointercapture=end
- }
- pad('tMove','mx','my',false)
- // THE RIGHT PAD LOOKS, AND A TAP ON IT SHOOTS. It used to be a stick that fired from how far it was
- // pushed, so pointing at anything was shooting at it; then a stick that only looked, with a FIRE
- // button under it. Now the look is the whole half and the shot is a tap on the same half, so the
- // right thumb never leaves the place it is already resting.
- pad('tAim','ax','ay',true)
+ // The pads' own gesture work did not go to waste: the double-tap-and-hold that spent the turbo
+ // lives on the halves (above), and the interact a tap used to do is the In/Out button, which was
+ // always there and which a pad over that corner of the screen used to swallow.
+ //
+ // `#tfoot` is still in index.html, emptied, so a selector that outlives this change misses rather
+ // than throws.
 }
 // WHERE THE MINIMAP SITS ON A PHONE, measured rather than guessed.
 //
@@ -1750,37 +1682,48 @@ function control(i,split,pi=i){
   // the keys and the d-pad, which are on or off, kept apart from the stick, which is not: only the
   // first of the two gets ramped into a virtual stick (walker.js moveAxes)
   let dF=(Up?1:0)-(Dn?1:0)+btn(12)-btn(13),dR=btn(15)-btn(14),aF=-sy,aR=sx
+  // null while this is not a phone, so the keyboard and the pad are untouched by any of it
+  let touchRun=null
   if(i===0)dR+=Number(R)-Number(L);else LK.yaw-=(Number(R)-Number(L))*2.6*dtNow
   LK.yaw-=ax*3*dtNow;LK.pitch=clamp(LK.pitch-ay*1.8*dtNow,PMIN,PMAX)
-  // the phone's twin stick: the left one walks (screen-relative, so up is away from you), the right one points
-  // you and fires while it is pushed - no aim button to hunt for with a thumb already busy walking
+  // ON A PHONE YOU RUN, AND EACH HALF OF THE SCREEN TURNS YOU. Robert: "the character instead runs
+  // by default and pressing on the left side of the screen makes him turn anti clockwise and
+  // pressing on the right side of the screen turns their direction clockwise but they continue
+  // moving forward automatically". And: you cannot shoot on a phone at all.
+  //
+  // IT IS THE SAME CONTROL AS THE CAR, which is the point of it. Driving, the two halves steer and
+  // nothing is asked of you for the throttle; on foot the two halves turn you and nothing is asked
+  // of you for the running. One thing to learn, and your thumbs never move between getting out of a
+  // car and walking away from it - where before they had to leave the halves, find two pads, and
+  // learn that one of them shot.
+  //
+  // What this replaces: a twin stick, where the left pad walked and a tap on the right pad fired.
+  // Before that the right stick fired while it was PUSHED, so pointing at something was shooting it.
+  // Both are gone - there is no firing from a phone now, so there is nothing to fire by accident.
   if(isTouch&&i===0){
-   aF+=-TC.my;aR+=TC.mx
-   // THE LOOK STICK, at a rate, on both axes - the same numbers the gamepad's right stick uses two
-   // lines above, so a phone and a controller turn at the same speed.
-   //
-   // It used to SNAP the heading to wherever the stick pointed (`LK.yaw=Math.atan2(...)`) and set
-   // `fire=true` while it was pushed. Two things were wrong with that and Robert hit both. You
-   // could not look at something without shooting it, which is most of what you do with a camera;
-   // and a snap gives no vertical at all, so there was no way to aim up at a helicopter or down off
-   // a roof - the gun shoots down the camera's centre line (city/walker.js), so no pitch is no aim.
-   LK.yaw-=TC.ax*3*dtNow
-   LK.pitch=clamp(LK.pitch-TC.ay*1.8*dtNow,PMIN,PMAX)
-   fire=fire||TC.fire
+   // both thumbs down is stand still, the same sentence the car's halves make ("hold both to stop")
+   if(TC.l&&TC.r)touchRun=0
+   else{touchRun=1;LK.yaw-=(Number(TC.r)-Number(TC.l))*TURN*dtNow}
+   // and the pitch is left where it is: with no stick there is nothing to aim, and nothing to aim at
   }
   // A KEY IS ON OR OFF; A STICK IS NOT. Forward was 1 or 0 and sideways was 1 or 0, so the pair could
   // only ever name the eight corners of a square, which is exactly what running on foot looked like.
   // The keys now travel toward what is held instead of snapping to it, so W and then A sweeps the
   // vector through every angle between ahead and the diagonal (walker.js moveAxes). `raw` is what
   // still asks whether a key is DOWN rather than how far: launching the game, and holding a sprint.
-  const raw=Math.min(1,Math.hypot(dF+aF,dR+aR))
+  const raw=touchRun!=null?touchRun:Math.min(1,Math.hypot(dF+aF,dR+aR))
   const mv=moveAxes(LK.mv||(LK.mv={f:0,r:0}),{f:dF,r:dR},{f:aF,r:aR},Math.min(dtNow,.1))
   let f=mv.f,r=mv.r
+  // THE PHONE RUNS YOU FORWARD, down the way you are already facing - not down a stick direction,
+  // because there is no stick. It goes in AFTER moveAxes so the ramp that smooths a key press has
+  // nothing to do here: holding a side of the screen is not a direction being pushed, it is a
+  // heading being turned, and the running underneath it is flat out and constant.
+  if(touchRun!=null){f=touchRun;r=0;if(LK.mv){LK.mv.f=f;LK.mv.r=0}}
   // In a flat view there is no mouse-look to turn your head with, so the keys themselves point you:
-  // push a direction and you face it, exactly as the phone's left stick already works. The screen is
-  // turned by ISO, so the stick's direction is rotated into the world by it - and because that
-  // direction now sweeps, the fighter turns through the angles between rather than clicking round.
-  if(!lookCam()&&(f||r))LK.yaw=-walkHeading(f,r)
+  // push a direction and you face it. NOT ON A PHONE: there the halves ARE the heading, and letting
+  // this line run would snap the yaw back to "straight ahead" every frame and the turn would do
+  // nothing at all - the control would look bound and be dead.
+  if(touchRun==null&&!lookCam()&&(f||r))LK.yaw=-walkHeading(f,r)
   const a=-LK.yaw,n=Math.hypot(f,r)||1,k=Math.min(1,Math.hypot(f,r))
   fire=fire||btn(7)>.4
   // sprint: click the left stick - it stays on while you run, until you stop or you're out of breath (walker.js
@@ -1841,6 +1784,11 @@ function control(i,split,pi=i){
  const boost=(i===0&&mouse.fire&&!walking)||btn(1)>.5||(i===0&&TC.push&&!walking)
  return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,boost,aim:airAim}
 }
+// HOW FAST A THUMB TURNS YOU ON FOOT, radians a second. The look stick turned at 3 (TC.ax*3) but that
+// was a stick you could push a little; a half of the screen is on or off, so this is the rate for a
+// thumb held down. 2.6 is what a second player's left and right keys already turn at two lines above
+// the touch block, so a phone and a keyboard sweep a corner at the same speed.
+const TURN=2.6
 // ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
 // Buttons by the letter on them: A says yes and B goes back - on a Nintendo controller A is the right-hand button,
 // on the others the bottom one. The d-pad or the stick moves; Start starts (or resumes).
@@ -2237,10 +2185,20 @@ function hud(){
    touchJump.classList.remove('pressed')
   }
  }
- // the steering halves belong to the car and the sticks to your feet: never both at once
+ // The halves are the control on foot as well as in a car, so they are always up on a phone and the
+ // foot pads never come back - `#tfoot` is kept in the markup only so the old selectors have
+ // something to miss rather than throw. `driving` still tracks the car for everything else that
+ // styles off it (the speedometer, the turbo bar, the In/Out label).
  if(isTouch){
   document.body.classList.toggle('driving',!walking)
-  const tf=$('tfoot');if(tf.hidden!==!walking)tf.hidden=!walking
+  const tf=$('tfoot');if(!tf.hidden)tf.hidden=true
+  // and the hint says what the halves do HERE. It is one control in two modes, not one sentence:
+  // in a car they steer a thing that is already rolling, on foot they turn a person who is already
+  // running, and a player told "steer" while walking looks for a vehicle.
+  const hint=$('tsteerHint')
+  if(hint){const t=walking?'Tap a side to turn · hold both to stand still'
+                         :'Tap a side to steer · hold both to stop'
+   if(hint.textContent!==t)hint.textContent=t}
  }
  if(g.tour&&g.tour.id!=='trip'&&!g.end){
   const r=g.tour,v=r.views[r.i]
