@@ -612,13 +612,22 @@ function shark({s,g,b,n,G,t}){
  let drew=0
  // the wake first, so it is there whether the fin is up or not - a V astern, widening and flattening
  // as it goes back, which is the ducks' rule and the one thing that carries at distance
+ // EACH BOX AT ITS OWN POINT, not at the shark's. wet() above asks about the FIN, and the wake runs
+ // 3.38 m astern of it: a shark swimming parallel to a beach is over the sea at its fin and over the
+ // sand at the end of its wake, which is how one box in eighty-four came to be painted on dry land.
+ // It stops at the waterline instead of being clipped, so the wake simply runs out where the sea does.
  for(let k=1;k<=4;k++){
-  s.box(a,v-head*(.5+k*.72),h+.03,.26+k*.26,.6,.04,S_WAKE)
+  const wv=v-head*(.5+k*.72)
+  if(!wet(g,a,wv))break
+  s.box(a,wv,h+.03,.26+k*.26,.6,.04,S_WAKE)
   drew++
  }
  if(cyc>.62)return drew                                // sunk: the wake it left, and nothing else
  const sink=cyc>.52?(cyc-.52)/.10:0                    // going down over the last tenth
  const up=1-sink
+ // and the body is 2.60 m long, so both ends of it have to be in the sea as well - the same question
+ // as the wake's, asked of the extent rather than of the middle.
+ if(!(wet(g,a,v-1.3)&&wet(g,a,v+1.3)))return drew
  // the dark of the body just under the surface - wide and long, and the fin stands clear ABOVE it
  s.box(a,v,h+.05,.55,2.60,.14,S_BODY)
  // THE FIN. A curved triangle: the main blade, and a smaller piece raked back behind its top, which
@@ -632,8 +641,10 @@ function shark({s,g,b,n,G,t}){
   s.box(a,v,h+.02+fin/2,.14,.62,fin,S_FIN)
   s.box(a,v-head*.30,h+.02+fin*.74,.11,.30,fin*.46,S_FIN)
   // and the tail tip, a metre and a half astern - the detail that makes it an animal
-  s.box(a,v-head*1.55,h+.02+fin*.52/2,.11,.32,fin*.52,S_FIN)
-  drew+=3
+  // the tail tip is a metre and a half astern of the body's middle, past its own end, so it is asked
+  // for separately - and it is the detail that makes it an animal, so it is dropped, not the shark.
+  if(wet(g,a,v-head*1.55))s.box(a,v-head*1.55,h+.02+fin*.52/2,.11,.32,fin*.52,S_FIN),drew++
+  drew+=2
  }
  return drew
 }
