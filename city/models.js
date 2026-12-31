@@ -579,7 +579,42 @@ const typeOut=new Map()       // type  -> the largest sideways reach past the cl
 // Per AXIS, not one number for both. A signal reaches 12 m across its gantry and nothing along it;
 // one figure applied to both would blank out glows the length of a junction, and over-blocking a
 // light is as wrong as under-blocking one.
+// WHICH RECORD THIS PARTICULAR ITEM GOT, so the key does not have to be built twice for it.
+//
+// The key below is eleven pieces of string joined together, and it was being built on EVERY call:
+// `hidden()` in city/third.js asks drawnTop and drawnSpread of every item within 30 m of the car,
+// twice each, every frame, and drive() asks again for the light blockers. Measured with
+// tools/simcost.mjs at a phone viewport under a 6x CPU throttle, seed 413 at 648,408, `measured`
+// was 1.7% of ALL CPU with 1.7% of it SELF - the whole of it in rounding three numbers, joining
+// eleven strings and hashing the result, for an answer about a shape that cannot change.
+//
+// PERFORMANCE.md has written this lesson down twice already, in two other files: *"a key of
+// `i+','+j` allocates a string and hashes it every time; a number does neither"* (alignment.js),
+// and the same fault in `grid()` in terrain.js. This is the third. Here the cheap thing is not a
+// number but the ITEM ITSELF: the same object is asked about thousands of times a second, so a
+// WeakMap on identity answers without building anything at all, and the entry dies with the chunk.
+//
+// IT IS NOT A SECOND SOURCE OF TRUTH. On a miss the string key is built and `tallCache` answers
+// exactly as before, feeding typeOver and typeOut as before; this only remembers WHICH record this
+// item was given. The eleven fields are compared again on every hit rather than trusted, because
+// an item is a plain object and something may yet reshape one - tools/roofcut.mjs mutates a probe's
+// size and must still get the new answer. Comparing eleven fields is what the string was built to
+// do; doing it without the string is the whole change.
+const shapeOf=new WeakMap()
 function measured(o){
+ if(o!==null&&typeof o==='object'){
+  const c=shapeOf.get(o)
+  if(c!==undefined&&c.type===o.type&&c.h===o.h&&c.w===o.w&&c.l===o.l&&c.style===o.style
+   &&c.floors===o.floors&&c.dir===o.dir&&c.side===o.side&&c.flip===o.flip&&c.kind===o.kind
+   &&c.variant===o.variant)return c.m
+  const m=measure(o)
+  shapeOf.set(o,{m,type:o.type,h:o.h,w:o.w,l:o.l,style:o.style,floors:o.floors,
+   dir:o.dir,side:o.side,flip:o.flip,kind:o.kind,variant:o.variant})
+  return m
+ }
+ return measure(o)
+}
+function measure(o){
  const h=o.h||0
  const hw=(o.w||0)/2,hl=(o.l||0)/2
  // THE KEY ROUNDS TO A QUARTER OF A METRE, not to a whole one. A whole metre was enough while

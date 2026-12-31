@@ -104,6 +104,10 @@ export const SLOTS=5200
 // distance test below measures to its CENTRE, so a chunk whose centre is this far out can still have
 // its nearest corner exactly on the edge of the picture. Anything tighter pops in.
 const CHUNK_REACH=34
+// How far a person's drawing reaches past their own feet on the ground, toward the camera - the
+// arithmetic is beside the test in person(). Twice the measured 3.1 m, and tools/sightsweep.mjs is
+// what holds it to being enough.
+const FIGURE_REACH=6
 // One shared draw call for street life, shadows, gate lights and small district details.
 export class Streets {
   constructor(scene){
@@ -118,6 +122,15 @@ export class Streets {
     this.color=new T.Color()
     this.count=0
     this.tints=new Map()
+    // THE TWO MARGINS, ON THE INSTANCE RATHER THAN IN THE MODULE, AND NOT FOR TIDINESS. A check that
+    // can only compare the sweep with ITSELF cannot see a margin that is too small, because both
+    // halves of the comparison use it: tools/sightsweep.mjs was mutation tested with CHUNK_REACH cut
+    // to 10 and FIGURE_REACH cut to 0 and came back GREEN on both, which is AUDIT.md's "the check
+    // that could not fail on three of its own fixes" exactly. So the check turns them off - a
+    // reference sweep with every chunk and every figure in it - and compares the shipped sweep
+    // against that. Nothing in the game writes these; the defaults are the module's own constants.
+    this.chunkReach=CHUNK_REACH
+    this.figReach=FIGURE_REACH
     scene.add(this.mesh)
   }
   // THE PER-BOX WRITE, DONE BY HAND. This used to pose an Object3D and let three.js work out the
@@ -171,8 +184,13 @@ export class Streets {
     c[p]=t[0];c[p+1]=t[1];c[p+2]=t[2]
     this.count=i+1
   }
-  // reach: how far the view being drawn actually sees on the ground, as third.js works it out for
-  // this very focus point and hands to sync(). Street life used to be made to fixed radii - 183 m to
+  // reach: how far the view being drawn actually SEES on the ground - third.js `drive()` works it
+  // out from the very frustum being drawn and hands it to sync() as `sight`. It is NOT the radius
+  // chunk meshes are built to: that one carries six tenths of a chunk of prefetch on top, because a
+  // mesh takes frames to build, and street life - rebuilt from the clock and the chunk's hash every
+  // frame - has nothing to build and needs none of it. Handing the mesh radius to this sweep swept
+  // 114.9 m round a 52.1 m picture and built 80% of its boxes off screen; the note in drive() has
+  // the counts. Street life used to be made to fixed radii - 183 m to
   // collect the chunks, 125 for the fairs and markets, 132 for the block art, 128 for the shop fronts
   // - whatever the camera could see. In the default driving view it sees 43 m of ground (reach is
   // 72 m: the corners of the picture plus six tenths of a chunk), so the markets were being built for
@@ -185,7 +203,12 @@ export class Streets {
   draw(g,focus,sky,reach=1e4){
     this.sky=sky||{};this.focus=focus
     this.count=0
-    this.reach=Math.max(0,reach)+CHUNK_REACH
+    // What this view SEES, and what the CHUNK sweep keeps. A chunk is kept out to the sight plus a
+    // chunk's half-diagonal because the chunk tests measure to a chunk's centre; a FIGURE is drawn
+    // only if the figure itself can be in the picture, which is a tighter question and is asked in
+    // person() below.
+    this.sight=Math.max(0,reach)
+    this.reach=this.sight+this.chunkReach
     prepare(this,g,focus)
     skyScene(this,g,focus)
     drawRocks(this,g,focus,ground)
@@ -497,14 +520,23 @@ export class Streets {
     if(ic){ic.needsUpdate=true;ic.updateRange.offset=0;ic.updateRange.count=this.count*3}
   }
   // the zone at a point, remembered per chunk: person() runs for every figure on screen every frame
+  // (A MAP OF MAPS, NOT A STRING KEY. `i+','+j` allocates a string and hashes it every time; two
+  //  lookups on numbers allocate nothing. PERFORMANCE.md has this same fault written down twice in
+  //  two other files - alignment.js, where the note is, and terrain.js `grid()` - and models.js
+  //  `measured()` was the third. This is the fourth. Nested rather than a packed number because a
+  //  packed key needs a bound on j that nothing would be watching.)
   wearZone(g,x,y){
-   const i=Math.floor(x/48),j=Math.floor(y/48),k=i+','+j
-   let z=this._wz&&this._wz.get(k)
-   if(z===undefined){
+   const i=Math.floor(x/48),j=Math.floor(y/48)
+   let row=this._wz&&this._wz.get(i)
+   if(row===undefined){
     if(!this._wz)this._wz=new Map()
-    if(this._wz.size>800)this._wz.clear()
+    if(this._wz.size>200)this._wz.clear()
+    row=new Map();this._wz.set(i,row)
+   }
+   let z=row.get(j)
+   if(z===undefined){
     try{z=g.world?.at?.(x,y)?.zone||null}catch(e){z=null}
-    this._wz.set(k,z)
+    row.set(j,z)
    }
    return z
   }
@@ -527,6 +559,27 @@ export class Streets {
       pace=Math.sign(axis?fear.dy:fear.dx)*fear.turn*(fear.run?1.4:.04)
       phase=g.t*.3+n%11
     }
+    // NOBODY IS DRAWN WHO CANNOT BE IN THE PICTURE. Everything from here down is drawing: the
+    // ground under the feet, the shirt the zone chose, and fifteen to twenty-five boxes. Everything
+    // ABOVE it is state - being knocked down, taking fright, stepping round wreckage - and it has
+    // already happened, so a figure off screen still gets run over, still flinches, and is still
+    // doing it when the camera comes round. Only the drawing is skipped.
+    //
+    // WHY THIS AND NOT THE CHUNK RADIUS. A chunk is 48 m square and the people in it may be
+    // anywhere inside it, so the chunk sweep has to keep a chunk whose nearest corner reaches the
+    // picture - which means most of the people it hands here stand well outside it. Counted at seed
+    // 413, 648,408, view 0: 200 figures made a sweep, and projecting every box through the camera
+    // that draws the view put only about a quarter of them in shot.
+    //
+    // FIGURE_REACH is how far a person's drawing can reach past their own feet, toward the camera,
+    // in metres on the ground. A figure is about 2.2 m tall and 0.6 m across, and this camera looks
+    // down at about 42 degrees, so a head appears where a ground point 2.2/tan(42) = 2.5 m nearer
+    // the camera would be: 3.1 m all told. It is set at twice that, and the slack is not a fudge -
+    // tools/sightsweep.mjs compares every box that could appear in the picture against a sweep made
+    // with no cull at all, by its own eight corners, and a margin too small shows up there as a
+    // missing box.
+    const sdx=x-this.focus.x, sdy=y-this.focus.y, see=this.sight+this.figReach
+    if(sdx*sdx+sdy*sdy>see*see)return hit||detour||fear
     const z=ground(g.seed,x,y)+lift,step=Math.sin(phase*45)*.21*pace
     // What people wear says where you are (city/places.js). The zone is asked once per chunk and
     // remembered, not once per figure per frame - there are dozens of them on screen.

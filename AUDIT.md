@@ -6716,3 +6716,114 @@ samples) the samples over 40% went **1,394 to 618**.
   the crossing. It ships anyway: a fade that begins inside the carriageway is wrong about the thing it
   describes, and the next person to move the road would inherit it silently. **A count is evidence
   about this world; a derivation is evidence about every world after it.**
+## A flag on the root of a scene graph is a flag on everything under it
+
+three.js was recomposing the matrices of all 698 objects in the scene every frame, 301 of which -
+the contents of the chunk meshes, and the ground glows a car only poses when it is braking or has a
+siren on - never move at all. The obvious fix is `matrixAutoUpdate=false` on the ones that do not
+move, and it was made, and `updateMatrixWorld` went from **5.3% of all CPU to 5.5%**: that is, not
+at all.
+
+The reason is one line of three.js. `updateMatrixWorld(force)` recomposes an object's local matrix
+if its own flag is on, and **composing a matrix sets `matrixWorldNeedsUpdate`, which turns `force`
+on for the whole subtree below it.** The Scene is the root of that subtree and its flag was on, so
+every frame it recomposed an identity matrix and forced all 698 descendants to recompute their world
+matrices whatever their own flags said. The 301 were skipping the compose and doing the multiply
+anyway. With `scene.matrixAutoUpdate=false` as well, the same measurement reads **2.6%**.
+
+Two things worth keeping:
+
+- **"The number did not move" was right, and it was not evidence the change was wrong.** It is on
+  this file's list twice already from one night - a ledger that could not see `/re/.exec(SRC)`, a box
+  budget that never counted the foundations - and this is the same shape a third time. The flat
+  number meant *something upstream was overriding the thing being measured*, which is a different
+  fault from "it does not help".
+- **Before switching a per-object flag off, ask what the root does.** Any tree walk that carries a
+  `force` or `dirty` flag down has this property: the cheapest place to leave work switched on is
+  also the place that switches it on for everybody.
+
+## A forced layout does not care which API asked for it
+
+`city/main.js hud()` read `act.getBoundingClientRect()` every frame, which is a synchronous layout,
+and `hud()` changes the clock, the score and the speed before it gets there, so the page was being
+laid out for that one read: **3.4% of all CPU**. The fix gates the read on a signature of everything
+that can change the button's box - its text, its classes, the window.
+
+The signature contained `innerWidth`. **`innerWidth` forces a layout too.** Measured in the page
+itself: 0.015 ms to read it with the clock's text just changed against 0.000 ms with nothing dirty,
+beside 0.020 ms for a `getBoundingClientRect` on the score block. So the first version moved the
+cost and removed none of it - and the profile said so plainly, if anybody read both lines at once:
+**`getBoundingClientRect` fell out of the top thirty and `hud`'s own self time went from 0.7% to
+4.4% in the same breath.** The layout had simply moved into the frame of the JS function that
+triggered it, because a property getter has no native frame of its own.
+
+The window's size is now read on resize and on rotate and nowhere else.
+
+- **A cost that disappears from one line and appears on another has not been removed.** The giveaway
+  is the sum: 3.4 + 0.7 before, 0.0 + 4.4 after.
+- **The list of layout-forcing reads is longer than the one everybody knows.** `innerWidth`,
+  `innerHeight`, `offsetTop`, `scrollTop`, `getComputedStyle` and `getBoundingClientRect` are all the
+  same event. The question is never "is this an expensive API", it is "is layout dirty when this
+  line runs".
+
+## A check that compares a thing with a wider copy of itself cannot see its own margins
+
+`tools/sightsweep.mjs` holds that street life is built for the picture and that nothing which could
+appear in the picture is lost by it. Its first version ran the sweep at the honest radius and again
+at the old one, and compared every box that could be in shot. It went red correctly on a radius
+20 m too short, and red correctly on the sweep being handed the chunk-mesh prefetch radius again.
+
+Then both of its margins were mutated - the chunk half-diagonal from 34 m to 10, and how far a
+figure's drawing reaches past its own feet from 6 m to 0 - and **it came back green on both**, because
+BOTH SWEEPS USED THE MARGIN. A comparison of a thing with a wider copy of itself is blind to anything
+the two have in common, which is the same shape as `projectview` comparing two cameras by a delta
+that cancelled the term it needed.
+
+That half is fixed: the two margins moved onto the instance so the check can turn them off, and the
+comparison is now against a reference sweep with nothing culled at all.
+
+**And they are STILL green, which is a different thing and is written into the check rather than
+explained away.** The people in a chunk are placed around its middle, so a chunk whose centre is
+60 m off has nobody within the 42 m the picture reaches and dropping it costs nothing anybody can
+see; and nothing at those eight places stands in the 6 m band just past the sight with its head in
+shot. That is the third of the six ways a check goes blind - **it samples where the fault is not** -
+and the honest report is that this check proves the radius firmly and proves neither margin at all.
+The file says so, in the mutation table, where the next person will read it before cutting one.
+
+## Two page loads are two different pictures, and the null says how different
+
+A before/after screenshot at the same seed, spot, camera and clock differed in **2.81%** of its
+pixels, which read as "something moved". The same tree photographed twice differed in **3.57%**.
+
+The fleet is spawned with `Math.random()` and every pedestrian walks on its own clock, so two page
+loads are two different worlds (PERFORMANCE.md's own trap 13, in a picture rather than a number). A
+pixel diff between two runs of this game is a measurement of the spawner unless the null is taken
+first, and with the null in hand the reading is "the two builds are not further apart than two
+photographs of one build" - which is all a screenshot can ever say here.
+
+What settled it instead was a comparison inside ONE frame: `tools/sightsweep.mjs` runs the sweep
+twice in the same page at the same instant and compares the boxes that could appear in the picture by
+their eight projected corners, to four decimals, colour included. 2,038 boxes, nothing missing.
+**When the thing you are comparing is rebuilt every frame from a clock, compare it against itself in
+one frame, not against a photograph taken a minute later.**
+
+## A guard on the frame rate goes off when the game gets faster
+
+`tools/simpairs.mjs` refused to measure anything, with "THE THROTTLE DID NOT TAKE": it declined any
+half that came back faster than 45 fps, on the reasoning that an unthrottled phone viewport reads
+16.6 ms on this Mac, so anything near 60 means the CPU throttle was never applied. That was correct
+when it was written, three days ago, when the game ran at twelve frames a second under a 6x throttle.
+
+The drawing half was halved. The build it was pointed at ran at **45.2 fps under a 6x throttle** and
+the tool refused it - a bound that fails on a healthy build, which is the worst kind, because the
+first thing anybody does with one is raise it.
+
+It is not raised. It is replaced by measuring the premise: a fixed arithmetic loop timed in the page
+with the throttle on and again with it off, a second apart. The ratio IS the throttle - it reads
+5.2 to 5.4 at a nominal 6 - it is a property of the emulation and not of the game, and no amount of
+making the game faster can move it. The number is printed on every run so a reader can see what the
+measurement was actually taken under. Mutation: run with `--throttle 1` and the ratio comes back at
+about 1 and the tool refuses, which is the case it exists for.
+
+**Every ceiling in a performance tool should be asked: would this fire if the thing it guards got
+BETTER?** This one would, and did.

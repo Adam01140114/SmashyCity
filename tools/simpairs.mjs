@@ -173,20 +173,36 @@ try{
     p50:+pc(dts,.5).toFixed(1),p95:+pc(dts,.95).toFixed(1),worst:+Math.max(...dts).toFixed(1),
     stepsPerSec:+(stepN/(wall/1000)).toFixed(0),rendersPerFrame:+(renders/Math.max(1,raf)).toFixed(2),
     qmin:Math.min(...qs),qmax:Math.max(...qs),pixels:th.canvas.width*th.canvas.height,
+    probe:(()=>{const s0=performance.now();let z=0;for(let i=0;i<4e6;i++)z+=i%7*1.0000001;return +(performance.now()-s0).toFixed(2)+(z>1e99?1:0)})(),
     zone:(g.world.at(g.p.x,g.p.y)||{}).zone,cars:g.cars.length,chunkMeshes:th.chunks.size,
     streetBoxes:th.streets?th.streets.mesh.count:0,calls:gl.info.render.calls,tris:gl.info.render.triangles}
   `,{timeoutMs:secs*1000+200000})
   await b.send('Emulation.setCPUThrottlingRate',{rate:1})
+  // ASK THE THROTTLE, NOT THE FRAME RATE. This used to refuse any half that came back faster than
+  // 45 fps, on the reasoning that an unthrottled phone viewport reads 16.6 ms on this Mac so
+  // anything near 60 means the rate was never applied. That bound was correct when it was written -
+  // the game ran at twelve frames a second under a 6x throttle - and it became a bound that fails
+  // on a HEALTHY build the moment the drawing half was halved: on 2026-12-31 this tool refused to
+  // measure anything at all because the tree it was pointed at ran at 45.2 fps. AUDIT.md calls this
+  // "a number derived from a premise outlives the premise", and the cure it prescribes is to measure
+  // the premise. So: a fixed arithmetic loop, timed inside the page while the throttle is on and
+  // again with it off, in the same page a moment apart. The ratio IS the throttle, it is a property
+  // of the emulation rather than of the game, and no amount of making the game faster can move it.
+  const free=await b.eval(`const s0=performance.now();let z=0;for(let i=0;i<4e6;i++)z+=i%7*1.0000001
+   return +(performance.now()-s0).toFixed(2)+(z>1e99?1:0)`)
   r.fps=+(1000/r.p50).toFixed(1)
   r.load=os.loadavg()[0].toFixed(1)
-  // The throttle has to have taken, or this is a fast machine wearing a label. An unthrottled phone
-  // viewport reads ~16.6 ms at one player on this Mac (PERFORMANCE.md's headline), so anything near
-  // 60 fps here means the rate was not applied and the comparison is void.
+  r.probeFree=free
+  r.throttleSeen=free>0?+(r.probe/free).toFixed(2):0
   if(r.frames<10)throw new Error(side+': only '+r.frames+' animation frames in '+Math.round(r.wall)
    +' ms - too few to form a median. NOTHING WAS ASSERTED.')
-  if(r.fps>45)throw new Error(side+': ran at '+r.fps+' fps under a '+throttle+'x CPU throttle, which '
-   +'means THE THROTTLE DID NOT TAKE. Unthrottled this viewport reads 16.6 ms on this Mac and every '
-   +'change would look free. NOTHING WAS MEASURED.')
+  // Half the nominal rate, because the loop is not purely CPU-bound and the two timings are taken a
+  // second apart on a shared Mac; measured on 2026-12-31 the ratio reads 5.5-6.2 at a nominal 6.
+  // Mutation: run this tool with --throttle 1 and the ratio comes back at about 1.0 and it refuses.
+  if(throttle>1&&!(r.throttleSeen>=throttle*.5))throw new Error(side+': a fixed arithmetic loop in '
+   +'the page took '+r.probe+' ms with the '+throttle+'x throttle on and '+free+' ms with it off - a '
+   +'ratio of '+r.throttleSeen+' where '+throttle+' was asked for. THE THROTTLE DID NOT TAKE, so '
+   +'nothing here is a phone measurement. NOTHING WAS MEASURED.')
   return r
  }
 
@@ -241,6 +257,11 @@ try{
   +'      renders per animation frame   before '+med(rows.map(r=>r.before.rendersPerFrame))+'   after '+med(rows.map(r=>r.after.rendersPerFrame)))
  console.log('drawn pixels     before '+med(rows.map(r=>r.before.pixels))+'   after '+med(rows.map(r=>r.after.pixels))
   +'      cars  before '+med(rows.map(r=>r.before.cars))+'   after '+med(rows.map(r=>r.after.cars)))
+ // The throttle, measured rather than assumed: a fixed arithmetic loop in the page with the rate on
+ // against the same loop with it off. This is what makes any of the above a phone measurement.
+ console.log('throttle, measured   asked '+throttle+'x   seen '+med(rows.map(r=>r.before.throttleSeen))
+  +'x before, '+med(rows.map(r=>r.after.throttleSeen))+'x after'
+  +'   (a fixed arithmetic loop in the page, throttled against free)')
  if(out)writeFileSync(out,JSON.stringify({beforeDir,afterDir,at,seed,view,throttle,secs,rows},null,1))
 }catch(e){console.error(e&&e.stack||e);process.exitCode=1}
 finally{clearTimeout(watchdog);await shut();for(const s of Object.values(sides))try{s.srv.close()}catch{}}

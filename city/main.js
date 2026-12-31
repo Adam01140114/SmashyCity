@@ -1600,8 +1600,10 @@ function layoutHud(){
  for(let i=0;i<4;i++)R.setProperty('--hudRow'+(i+1),Math.max(top,Math.round(rows[i]))+'px')
 }
 addEventListener('resize',placeMap)
-addEventListener('orientationchange',placeMap)
-if(document.fonts&&document.fonts.ready)document.fonts.ready.then(placeMap)
+addEventListener('orientationchange',()=>{measureWindow();placeMap()})
+// (and the action button's own box is remeasured for the same reason, in hud(): a font landing late
+//  changes its width without changing its text, its classes or the window)
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{measureWindow();placeMap()})
 // AND WHENEVER THE SCORE BLOCK ITSELF CHANGES HEIGHT, which is the case the list above misses.
 //
 // Measured at 390x844 and again at 844x390: the map sat at --mapTop 78 px while #points was 98 px
@@ -1632,8 +1634,8 @@ if(window.ResizeObserver){
  const pts=$('points')
  if(pts)new ResizeObserver(hudTop).observe(pts)
 }
-hudTop();setTimeout(hudTop,400)
-addEventListener('resize',()=>{city.resize();hudTop();dirty=true})
+hudTop();setTimeout(()=>{measureWindow();hudTop()},400)
+addEventListener('resize',()=>{measureWindow();city.resize();hudTop();dirty=true})
 function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
 addEventListener('blur',suspend)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
@@ -2347,6 +2349,28 @@ function wantedHUD(j,p){
   row.classList.toggle('cut',!!loss)
  }
 }
+// HOW BIG THE WINDOW IS, READ WHEN IT CHANGES AND NOT SIXTY TIMES A SECOND.
+//
+// `innerWidth` and `innerHeight` are not free reads. Blink has to have a laid-out view before it can
+// answer them, so reading one while anything above it has changed the page FORCES A SYNCHRONOUS
+// LAYOUT, exactly as getBoundingClientRect does - measured in this very page: 0.015 ms with the
+// clock's text just changed against 0.000 ms with nothing dirty, beside 0.020 ms for a
+// getBoundingClientRect on the score block. hud() runs every frame and changes the clock, the speed
+// and the score before it gets here, so every read of these was a whole page layout.
+//
+// It cost this agent a measurement. Gating the button's getBoundingClientRect on a signature that
+// itself contained `innerWidth` moved the cost from one call to the other and nothing else:
+// `getBoundingClientRect` fell out of the profile's top thirty and `hud`'s own self time went from
+// 0.7% to 4.4% of all CPU in the same breath. A forced layout does not care which API asked for it.
+//
+// The window's size changes on resize and on rotate, and on nothing else, and both already have
+// listeners. So it is read there.
+let vw=innerWidth,vh=innerHeight
+function measureWindow(){vw=innerWidth;vh=innerHeight;actShape=''}
+// What the big action button looked like when its box was last measured. '' means "measure it next
+// frame", which is what a resize, a rotate and a web font landing late all set it to - a font that
+// arrives after the first measurement changes the button's width with nothing else about it moving.
+let actShape=''
 function hud(){
  const q=mine(),p=focus(q),walking=!!q.walker,hp=walking?p.hp/p.maxHp*100:p.hp,split=splitScreen()
  // (free roam, quiet: no score, clock, cash, prompts or pop-ups - just your speed, the map and the route, the marker
@@ -2389,7 +2413,7 @@ function hud(){
  // The REVERSE marker stays. It is not a readout about the engine, it is the one thing on screen
  // that tells you which way the car will go when you touch the throttle, and the gear letter used
  // to carry it - so with the strip gone, the speed's own unit does.
- const cabin=!walking&&!split&&view3d()&&POVS[prefs.view]?.cockpit&&p.p.cls==='car'&&!p.flip&&innerWidth>=700&&innerHeight>=450
+ const cabin=!walking&&!split&&view3d()&&POVS[prefs.view]?.cockpit&&p.p.cls==='car'&&!p.flip&&vw>=700&&vh>=450
  $('pace').style.display=cabin&&!(p.z>1.5)?'none':''
  put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  const card=$('circuit')
@@ -2415,17 +2439,44 @@ function hud(){
    const q0=g.players[0]
    const nearB=q0&&q0.walker?carNear(g,q0.walker):null
    const far=!!(q0&&q0.walker&&!q0.car&&!nearB&&carToward(g,q0.walker))
-   act.dataset.near=nearB?'1':'0';act.dataset.hasW=q0&&q0.walker?'1':'0'
+   const near1=nearB?'1':'0',hasW=q0&&q0.walker?'1':'0'
+   if(act.dataset.near!==near1)act.dataset.near=near1
+   if(act.dataset.hasW!==hasW)act.dataset.hasW=hasW
    const label=q0&&q0.car?'Get out':far?'Get in':'In/Out'
    if(act.textContent!==label)act.textContent=label
    // what it decided, readable from a check and from the console without reaching into the module
-   act.dataset.mode=q0&&q0.car?'out':far?'walk':'near'
-   act.classList.toggle('big',far||!!autoWalk)
-   // ...and tell the stylesheet how wide it ended up, so Jump can sit beside it rather than under
-   const ab=act.getBoundingClientRect()
-   if(ab.width)document.documentElement.style.setProperty('--actW',Math.round(ab.width)+'px')
-   if(ab.height)document.documentElement.style.setProperty('--actH',Math.round(ab.height)+'px')
-   act.classList.toggle('going',!!autoWalk)
+   const mode=q0&&q0.car?'out':far?'walk':'near'
+   if(act.dataset.mode!==mode)act.dataset.mode=mode
+   const big=far||!!autoWalk,going=!!autoWalk
+   act.classList.toggle('big',big)
+   act.classList.toggle('going',going)
+   // ...and tell the stylesheet how wide it ended up, so Jump can sit beside it rather than under.
+   //
+   // READ THE BOX ONLY WHEN SOMETHING THAT SHAPES IT HAS CHANGED. getBoundingClientRect is a
+   // SYNCHRONOUS LAYOUT: it makes the browser lay the page out there and then. hud() runs every
+   // frame and the lines above it change the clock, the speed and the score, so layout is always
+   // dirty by the time this is reached - and phud() and the minimap dirty it again a few lines
+   // later, so the page was laid out TWICE a frame, once for this one read. Measured with
+   // tools/simcost.mjs at a phone viewport under a 6x CPU throttle, seed 413 at 648,408:
+   // getBoundingClientRect was 3.4% of ALL CPU, the fourth most expensive leaf in the game, and
+   // `hud` 5.6% - more than the whole street-life sweep spends on pedestrians.
+   //
+   // The width of a button is a function of its text, its classes and the window, and all four are
+   // right here. Nothing else can change it, so nothing else needs a measurement: this is
+   // AUDIT.md's "a decision taken per frame, inside a function that is called per frame" in the
+   // one place where the decision is not even the game's - it is the browser's layout engine's.
+   // The value it writes is identical; only the moment it is read changes.
+   // body's classes are in it because the stylesheet reads them (touch, quiet, split): anything
+   // that could restyle this button from outside goes in the signature, not in a list of what we
+   // think the CSS looks at today.
+   const shape=label+'|'+(big?1:0)+(going?1:0)+'|'+near1+hasW+'|'+vw+'x'+vh
+    +'|'+(act.hidden?1:0)+'|'+document.body.className
+   if(actShape!==shape){
+    actShape=shape
+    const ab=act.getBoundingClientRect()
+    if(ab.width)document.documentElement.style.setProperty('--actW',Math.round(ab.width)+'px')
+    if(ab.height)document.documentElement.style.setProperty('--actH',Math.round(ab.height)+'px')
+   }
   }
  }
  const touchJump=document.querySelector('[data-control=Space]')

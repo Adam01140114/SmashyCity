@@ -1379,3 +1379,184 @@ world was built, the number was simply the answer to a different question. **`sy
 the focus it used as well as the radius (`syncAt`, `reachR`) and `unbuilt()` defaults to both**, so the
 two cannot drift apart. The general shape: *when two pieces of code ask "the same" question about a
 place, the place is part of the question.*
+
+---
+
+## Four fifths of the street life was being built off screen (31 December, later the same day)
+
+The correction above ends by naming the draw path as the larger half and asking for about **5 ms a
+frame** off 21.8. This is what was found there, what it bought, and - because the honest answer is
+less than 5 - the arithmetic for what is left.
+
+| | |
+|---|---|
+| Conditions for every figure below | seed 413, one player, view 0, 844x390 at device pixel ratio 2, touch emulation, `Emulation.setCPUThrottlingRate` 6, parked and pinned at 648,408 (Old town) |
+| The instruments | `tools/phonecost.mjs` (the headline), `tools/simpairs.mjs` (paired), `tools/simcost.mjs` (shares), `tools/sightsweep.mjs` (the new check) |
+| Load average | printed with every figure. Nothing here is quotable without it |
+
+### The finding: 19.8% of the boxes
+
+`city/third.js drive()` works out two distances from the frustum it is about to draw: the **sight**,
+the distance to the furthest corner of the picture, and the sight **plus six tenths of a chunk**,
+which is how far chunk MESHES are built. The margin between them is prefetch - a mesh takes frames
+to build, so it has to be started before it is wanted.
+
+`sync()` was handing the second number to the STREET-LIFE sweep, which then adds a chunk's
+half-diagonal of its own (correctly: its tests measure to a chunk's centre). Measured in the running
+game: the picture's furthest corner is **52.1 m** away and the sweep was being made to **114.9 m**.
+
+Street life is rebuilt from the clock and the chunk's hash every frame. **It has nothing to build,
+so it needs no prefetch at all.**
+
+Counted by wrapping `Streets.box` and projecting every box through the very camera that draws the
+view, 1.8 s of frames:
+
+| | boxes written | inside the picture |
+|---|---|---|
+| as shipped | 355,701 | **70,473 (19.8%)** |
+| sight instead of prefetch | 283,521 | 68,421 (24.1%) |
+
+And a chunk is 48 m square while its people stand around its MIDDLE, so even the honest chunk
+radius hands the sweep hundreds of figures that are nowhere near the picture. `person()` now asks,
+once, whether the figure itself can be in shot before it draws anything - after the knock-downs and
+the flinches, so a pedestrian off screen is still run over and still flinching when the camera comes
+round; only the drawing is skipped. Of **200 figures a sweep**, about three quarters go.
+
+| street boxes a sweep, in the running game | before | after |
+|---|---|---|
+| `tools/phonecost.mjs`, three runs each | 3,257 / 3,348 / 3,436 | **1,635 / 1,647 / 1,693** |
+| triangles | 147,708 / 152,844 / 154,330 | 127,470 / 129,086 / 135,112 |
+
+### Three more, all of them waste rather than work
+
+**The HUD laid the page out twice a frame.** `hud()` read `act.getBoundingClientRect()` every frame
+to tell the stylesheet how wide the action button had ended up. A `getBoundingClientRect` is a
+SYNCHRONOUS LAYOUT, and `hud()` changes the clock, the score and the speed before reaching it, so
+layout was always dirty: **3.4% of all CPU, the fourth most expensive leaf in the game, and `hud`
+5.6% - more than the whole street sweep spends on pedestrians.** The button's width is a function of
+its text, its classes and the window, all of which are in hand, so it is read only when one of them
+changes.
+
+> **And the first version of that fix moved the cost rather than removing it.** The signature it
+> compared contained `innerWidth` - and `innerWidth` forces a layout exactly as
+> `getBoundingClientRect` does. Measured in the page: 0.015 ms with the clock just changed against
+> 0.000 ms with nothing dirty, beside 0.020 ms for a `getBoundingClientRect`. `getBoundingClientRect`
+> fell out of the profile's top thirty and **`hud`'s own self time went from 0.7% to 4.4% in the same
+> breath**. The window's size is now read on resize and on rotate, and on nothing else.
+
+**The scene recomposed 698 matrices a frame, 301 of which never move.** three.js walks the whole
+graph before every render and, for every object whose `matrixAutoUpdate` is on, composes its local
+matrix and multiplies it by its parent's - about ninety multiplications each, moved or not. 368 of
+the 698 were the contents of the 21 chunk meshes standing round the car, placed when the chunk was
+built; 255 more were the five ground glows each car owns, of which two are posed on an ordinary
+frame and three are a police light and a brake light it does not have.
+
+> **Freezing the 301 moved the number NOT AT ALL - 5.3% to 5.5% - and the reason is one line.** three.js
+> walks the graph with a `force` flag, and an object that recomposes its own matrix turns that flag on
+> for everything below it. **The Scene is the root and its flag was on**, so every frame it recomposed
+> an identity matrix and forced all 698 to recompute their world matrices whatever their own flags
+> said. With `scene.matrixAutoUpdate=false` as well, `updateMatrixWorld` went **5.3% -> 2.6%**. A
+> scene graph has one root, and a flag on it is a flag on everything.
+
+**`models.js measured()` built an eleven-part string key on every call.** It answers "how far does
+this item's drawing reach past the box it claims", for every item within 30 m of the car, twice
+each, every frame. The shape of an item cannot change, so the record is remembered on the item
+itself through a `WeakMap` and the eleven fields compared instead of joined. `hidden` went
+**3.9% -> 2.2%**; `measured` left the top thirty. This is the THIRD file in which this file has
+recorded the same fault - `alignment.js`, then `terrain.js grid()`, now this - and `streets.js
+wearZone()` was the fourth, found while looking at the others.
+
+### What it bought
+
+**Paired and interleaved**, two worktrees, one browser, alternating, car pinned, 8 pairs of 10 s
+after 10 s of warm-up thrown away (`tools/simpairs.mjs`):
+
+| | before | after | |
+|---|---|---|---|
+| frame p50 | 28.0 ms (35.7 fps) | **24.9 ms (40.2 fps)** | **1.13x, 6 of 8 pairs**, smallest 0.87x, largest 1.49x |
+| `g.step` us per body - the control | 54.73 | 56.95 | 0.96x, 1 of 8 - **flat to slightly against**, which is what a change in the drawing half should do to the simulation |
+| drawn pixels | 302,940 | 302,940 | identical: the frame was not bought with a smaller picture |
+| throttle, measured | 5.29x | 5.24x | a fixed arithmetic loop in the page, throttled against free |
+
+**`tools/phonecost.mjs`**, the instrument the 21.8 ms came from, three runs each:
+
+| | p50 | load |
+|---|---|---|
+| before | 20.9 / 25.2 / 22.5 ms - **median 22.5 (44.4 fps)** | 2.8 - 3.1 |
+| after | 22.3 / 20.1 / 20.3 ms - **median 20.3 (49.3 fps)** | 5.2 - 11.0 |
+
+The "after" runs were taken on a BUSIER machine than the "before" ones, which makes that comparison
+conservative; the paired run is the one to read, and it says 1.13x.
+
+### Nothing was lost from the picture, and that is measured rather than argued
+
+`tools/sightsweep.mjs` is the new check. In ONE frame it runs the sweep three times - at the sight,
+at the old prefetch radius, and at the sight with both culls turned off - and compares every box
+that could appear in the picture by its own EIGHT CORNERS projected through the camera that draws
+the view, to four decimals, colour included, as a multiset. Four places on each of two seeds:
+
+| | |
+|---|---|
+| boxes in the picture, culled against unculled | **2,038, identical, nothing missing** |
+| boxes the sweep writes | **24.6% to 72.5% fewer** - 3,154 down to 1,573 at Old town |
+| the instrument against itself (two sweeps at one radius) | clean at all 8 |
+
+And the pictures. A before/after screenshot at the same seed, spot, camera and clock differs in
+**2.81%** of its pixels at 1280x800 - but **the same tree photographed twice differs in 3.57%**,
+because two page loads are two different worlds (the fleet is spawned with `Math.random()` and every
+pedestrian is on its own clock). At the phone viewport the before/after pair differs in **1.48%**,
+again less than the null. The box-for-box comparison above is the real evidence; the pixel diff only
+says the pictures are not further apart than two photographs of the same build.
+
+**One thing DID change in the picture and it is an improvement rather than a loss, so it is written
+down rather than buried:** the sweep shares one instance budget spent nearest first, so boxes it
+stops making for chunks off screen are boxes the NEAR chunks can have instead. Detail where the
+player can see it can only go up. `sightsweep.mjs` prints that number (`extra`) and deliberately does
+not fail on it.
+
+### Is the 5 ms there? No. Here is the arithmetic, and what the real ceiling is
+
+**About half of it.** At the 21.8 ms operating point the correction above was taken at, 1.13x is
+**19.3 ms (51.8 fps)**. Sixty frames a second is 16.7 ms, so **2.6 ms are still missing** - another
+1.16x on top of what has just been taken.
+
+Where the frame now stands (`tools/simcost.mjs` on the finished tree, same conditions, load 2.5,
+inclusive shares - `(idle)` 1.6%, so these are diluted by about that much):
+
+| | share of all CPU | before any of this |
+|---|---|---|
+| `drive` third.js - the whole drawing half | 43.8% | 42.0% |
+| &nbsp;&nbsp;`draw` streets.js | 17.1% | 18.0% |
+| &nbsp;&nbsp;&nbsp;&nbsp;`crowds` curb.js | 5.0% | 3.3% |
+| &nbsp;&nbsp;&nbsp;&nbsp;`person` streets.js | **3.4%** | **5.3%** |
+| &nbsp;&nbsp;&nbsp;&nbsp;`sidewalks` curb.js | 2.9% | 2.8% |
+| &nbsp;&nbsp;&nbsp;&nbsp;`eventArt` happenings.js | 2.9% | 3.5% |
+| &nbsp;&nbsp;`render` three.js | 12.9% | 11.1% |
+| &nbsp;&nbsp;&nbsp;&nbsp;`updateMatrixWorld` | **2.6%** | **5.3%** |
+| &nbsp;&nbsp;`hidden` third.js | below the top 22 | 3.9% |
+| `hud` main.js | **out of the top 22** | **5.9%**, of which 3.6% `getBoundingClientRect` |
+| `step` game.js - the simulation | 28.0% | 29.4% |
+| `(program)` - V8's own, and the browser's layout | 15.9% | 14.0% |
+
+**Read the right-hand column as composition, not as a saving.** A share is a ratio: when work leaves
+the frame every other share RISES, which is why `drive` and `render` read higher after a change that
+made the frame faster. The shares say WHERE the work went; the paired table above says HOW MUCH.
+
+**Take every line of drawing code in this repository to zero and the frame is about 11 ms - 88 fps.**
+So unlike the "not reachable" this file carried for a day, 60 fps IS arithmetically reachable now,
+and the question is only what the next 2.6 ms costs. The candidates, each with the measurement that
+names it rather than a guess:
+
+| where | how much is there | what it would cost |
+|---|---|---|
+| `person()` and the painters round it, still 17.4% of all CPU after halving the boxes | the biggest single item left in the draw path | the work is making 1,650 boxes that ARE on screen. Cheaper per box, not fewer boxes |
+| `free()` in `city/curb.js` - a linear scan of a chunk's 37 items for every candidate spot, ~500 times a frame | `crowds` 5.4% and `sidewalks` 3.1% of all CPU, most of it this | a per-chunk spatial index, and a check that it answers identically |
+| three.js `render` 11.6% for 85 draw calls over 698 scene objects, 614 of them meshes | the renderer walks all 698 to find the 85 | fewer objects: the 255 car ground glows are five meshes a car and could be one batch |
+| `(program)` 18.2% | unknown, and that is the honest word for it | it is native code with no JS frame - V8's own runtime and the browser's layout. Nothing here has taken it apart |
+| the simulation at 28.9% | 5.6 ms of a 19.3 ms frame | still the costed list above: 60 Hz physics wants Robert's word, fewer bodies far away changes behaviour |
+
+**And the throttle curve has not been re-measured since this.** The row that matters for Robert is
+not this operating point at all - it is "the device speed where 60 fps stops being reachable", which
+was between 3x and 4x of this Mac's single core before any of today's work. Whether it has moved to
+4x or 5x is the question his phone actually asks, and it wants a fresh run of the curve in
+"The throttle curve" above, driving rather than parked.

@@ -286,6 +286,20 @@ export class Third{
   this.gl=new T.WebGLRenderer({canvas:this.canvas,antialias:!phone,alpha:true,stencil:false});this.gl.outputEncoding=T.sRGBEncoding
   this.gl.setClearColor(0,0);this.gl.autoClear=false
   this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,FOG_NEAR,FOG_FAR)
+  // AND THE SCENE ITSELF NEVER MOVES - which is not a tidy-up, it is the thing that makes every
+  // other "this does not move" in this file mean anything.
+  //
+  // three.js walks the graph with a `force` flag: an object whose `matrixAutoUpdate` is on
+  // recomposes its local matrix, and composing a matrix SETS matrixWorldNeedsUpdate, which turns
+  // `force` on for the whole subtree below it. The Scene is the root and had its flag on, so every
+  // frame it recomposed an identity matrix and forced all 698 objects under it to recompute their
+  // world matrices whatever their own flags said. Freezing the 301 static objects of the chunk
+  // meshes moved `updateMatrixWorld` from 5.3% of all CPU to 5.5% - that is, not at all - and this
+  // one line is why: the work being skipped was the compose, and the multiply underneath it was
+  // being forced from above regardless. A scene graph has one root and a flag on it is a flag on
+  // everything.
+  this.scene.matrixAutoUpdate=false
+  this.scene.updateMatrixWorld(true)
   this.scene.add(new T.HemisphereLight(0xfff6e4,0x6a7890,1.05))
   const sun=new T.DirectionalLight(0xffffff,.9);sun.position.set(-30,60,40);this.scene.add(sun)
   this.neon=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false})
@@ -953,6 +967,31 @@ ${BEAM_SHADOW}
    const lamp=new T.Sprite(this.lampMat||(this.lampMat=new T.SpriteMaterial({map:glowOf('lamp'),transparent:true,depthWrite:false,opacity:.75})));lamp.scale.set(7,7,1);lamp.position.copy(s.position);group.add(lamp)
   }
   if(b.bw||b.pass!=null)this.bwUsed(b)
+  // A CHUNK DOES NOT MOVE, SO STOP RECOMPUTING WHERE IT IS, SIXTY TIMES A SECOND.
+  //
+  // three.js walks the WHOLE scene graph before every render and, for every object whose
+  // `matrixAutoUpdate` is on, composes its local matrix out of position, quaternion and scale and
+  // then multiplies it by its parent's - about ninety multiplications each, whether or not anything
+  // moved. Counted in a running game at seed 413, 648,408, phone viewport: 698 objects in the scene
+  // and all 698 of them doing that work every frame, of which 368 are the contents of the 21 chunk
+  // meshes standing round the car - ground, water, the merged item geometry, shadow quads, glows,
+  // lamp sprites - every one of which was placed when the chunk was built and will stay exactly
+  // there until the chunk is dropped. `updateMatrixWorld` was 5.3% of all CPU under a 6x throttle.
+  //
+  // So bake them once, here, and turn the per-frame work off. FOUR KINDS OF CHILD ARE EXEMPT and
+  // they are exactly the four this file moves by hand every frame from sync() and drive(): the cash
+  // and repair pick-ups that turn and bob (`userData.spin`), a windmill's sails (`turning`), a
+  // lighthouse's beams (`beams`), and the traffic signals, whose sprite is lifted to a different
+  // height for red, amber and green (`signals`). Anything that starts being animated must be put on
+  // one of those lists or it will stand still - `tools/drawn.mjs`'s register and the rotating
+  // pick-ups are the two things that would notice.
+  //
+  // The bake is `updateMatrixWorld(true)` with the flags still on, so every matrix is composed by
+  // three.js's own code exactly as it would have been on the first frame; only then are the flags
+  // cleared. Nothing can be left half-placed, because the flag is cleared after the value is in.
+  const moving=new Set([...signals,...turning,...beams])
+  group.updateMatrixWorld(true)
+  group.traverse(o=>{if(!moving.has(o)&&!o.userData.spin)o.matrixAutoUpdate=false})
   e={group,shadow,items,ver,signals,turning,beams,gkey:b.pass!=null?b.key+'r':b.bw?b.key:null};this.chunks.set(b.id,e);return e
  }
  // the shadows of a chunk's things, as the 2D view casts them (scene.js): each footprint stretched away from the sun by
@@ -1671,7 +1710,10 @@ void main(){
  // vi: WHICH VIEW is about to be drawn. Everything in here that is kept from one frame to the next and
  // keyed on where the camera is - the far relief for now - needs one copy per view, or two split-screen
  // cameras standing in two places throw each other's cache away once a frame each. See far().
- sync(g,t,f=g.p,reach=150,vi=0){
+ // `sight` is how far this view actually SEES on the ground; `reach` is how far chunk meshes are
+ // built, which is the sight plus prefetch (drive() has the whole account). A caller that has a
+ // frustum to ask passes both; one that only knows a radius passes it once and nothing changes.
+ sync(g,t,f=g.p,reach=150,vi=0,sight=reach){
   const car=f.driveCar||f
   this.env.refresh(g,f,this.st)
   this.shadowKey=Math.round((this.st?.hour??13)*6)
@@ -1692,7 +1734,7 @@ void main(){
   this.world=g.world;for(const mt of [this.waterMat,this.lavaMat,this.iceMat])if(mt)mt.uniforms.uT.value=t
   for(const e of this.chunks.values()){for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail;for(const s of e.beams||[])s.rotation.y=t*.75}
   this.streets??=new Streets(this.scene)
-  this.streets.draw(g,f,this.st,reach)
+  this.streets.draw(g,f,this.st,sight)
   this.marks(g,t)
   this.rubber??=new Rubber(this.scene)
   this.rubber.draw(g)
@@ -1850,9 +1892,18 @@ void main(){
    if(!m.userData.ground){
     const sh=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),this.carShade||(this.carShade=new T.MeshBasicMaterial({color:new T.Color(0x242039).convertSRGBToLinear(),transparent:true,opacity:.35,depthWrite:false})))
     m.userData.ground=[sh,flatGlow('black',.72),flatGlow('red',.61),flatGlow('blue',.61),flatGlow('red',.53)];this.scene.add(...m.userData.ground)
+    // FIVE OBJECTS A CAR, AND MOST FRAMES ONLY TWO OF THEM ARE PUT ANYWHERE. The soft spot is only
+    // there while the car is low, the red and blue glows only while a siren is on, the brake glow
+    // only while it is braking - but three.js recomposes the matrix of EVERY object in the scene
+    // before every render whether it moved or not, so an ordinary parked car was paying for a
+    // police light and a brake light it does not have. 51 cars is 255 of these; two are posed.
+    // So the pose writes the matrix itself (put() below) and the renderer is told not to. Identical
+    // numbers - updateMatrix() is the very call that was being made on our behalf - and nothing can
+    // be left stale, because every one of the four is posed in the same frame it is made visible.
+    for(const o of m.userData.ground)o.matrixAutoUpdate=false
    }
    const [sh,soft,gr,gb,brake]=m.userData.ground,ca=Math.cos(a.a),sa=Math.sin(a.a),z=a.z||0,{w,l}=a.p
-   const put=(o,u,v,sx,sz)=>{const X=a.x+u*ca+v*sa,Y=a.y-u*sa+v*ca;o.position.set(X,this.gnd(X,Y)+.07,-Y);o.rotation.y=-a.a;o.scale.set(sx,1,sz)}
+   const put=(o,u,v,sx,sz)=>{const X=a.x+u*ca+v*sa,Y=a.y-u*sa+v*ca;o.position.set(X,this.gnd(X,Y)+.07,-Y);o.rotation.y=-a.a;o.scale.set(sx,1,sz);o.updateMatrix()}
    const light=this.st?.air,stretch=1+1.45*(light?.gold||0)
    this.carShade.opacity=.36*(1-.62*(light?.cover||0))*(1-.45*(this.st?.night||0))
    const sunDir=this.cut.uSun.value,dx=-sunDir.x*.88*stretch+z*.32,dy=sunDir.z*.88*stretch-z*.28
@@ -2246,11 +2297,33 @@ void main(){
   // (ox/oy and s are the cinematic's, and with no cinematic running they are cam2's own three numbers
   //  and this is exactly the line it always was - CINE is the identity, zoom 1 and no drift at all)
   cam.left=-(ox-x0)/s;cam.right=(x0+view.w-ox)/s;cam.top=(oy-y0)/s;cam.bottom=-(y0+view.h-oy)/s;cam.updateProjectionMatrix()
-  // how far out the view sees on the ground (its corners - the up-down of the screen is the ground squashed by
-  // sin(el)), plus a chunk: the chunks to have built - and loaded (g.viewReach: game.js streams that far)
-  const reach=Math.hypot(Math.max(-cam.left,cam.right),Math.max(cam.top,-cam.bottom)/Math.sin(el))+CHUNK*.6
+  // HOW FAR THIS VIEW SEES ON THE GROUND - the distance to the furthest corner of the picture, the
+  // up-down of the screen being the ground squashed by sin(el). This is the SIGHT: past it there is
+  // no picture, and nothing beyond it can be on screen at any distance.
+  const sight=Math.hypot(Math.max(-cam.left,cam.right),Math.max(cam.top,-cam.bottom)/Math.sin(el))
+  // ...and the sight PLUS SIX TENTHS OF A CHUNK is a different number for a different job: how far
+  // out chunk MESHES are built and streamed (g.viewReach - game.js streams that far). A mesh takes
+  // frames to build, three a frame at most, so it has to be started before it is wanted; that
+  // margin is prefetch and it is why `reach` is bigger than `sight`.
+  //
+  // THE TWO WERE ONE NUMBER AND STREET LIFE WAS PAYING FOR THE PREFETCH. `sync()` handed `reach` to
+  // the street-life sweep, which adds a chunk's half-diagonal of its own (streets.js CHUNK_REACH,
+  // correctly - its tests measure to a chunk's CENTRE) and so swept to 80.9 + 34 = 114.9 m round a
+  // picture whose furthest corner is 52.1 m away. Measured at seed 413, 648,408, view 0: 18 chunks
+  // inside that radius against 10 inside the honest one, and - counted by projecting every box the
+  // sweep writes through the very camera that draws the view - only 19.8% of 355,701 boxes landed
+  // inside the picture at all. Street life is rebuilt from scratch every frame out of the clock and
+  // the chunk's hash, so unlike a mesh it needs NO prefetch: the frame a chunk's corner enters the
+  // picture is the frame its people can be drawn, with nothing to build first.
+  //
+  // So the sight goes to street life and the prefetch radius stays with the meshes. Nothing that
+  // was ever on screen stops being drawn: a chunk is 48 m square and the sweep measures to its
+  // centre, so a chunk kept out to sight + 34 still has its nearest corner on the picture's own
+  // edge. The other three callers of sync() pass a radius and nothing else - they have no frustum
+  // to ask - so for them the sight IS the radius and not one of them moves.
+  const reach=sight+CHUNK*.6
   ;(this.reachV||(this.reachV=[]))[i]=reach;g.viewReach=Math.max(...this.reachV.filter(Boolean))
-  this.sync(g,t,{x:cam2.x,y:cam2.y,driveCar:view.q?.car},reach,i)
+  this.sync(g,t,{x:cam2.x,y:cam2.y,driveCar:view.q?.car},reach,i,sight)
   const b=view.q&&(view.q.car||view.q.walker)
   // the see-through hole round you: only while something really hides you from the camera (hidden: a building, a
   // tree, a deck or a roof over you, a hill), just big enough for you, swelling in and shrinking away
