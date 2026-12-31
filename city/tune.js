@@ -49,6 +49,11 @@ export const TUNE={
  // further out; the range is the same [.45, 1.8] the wheel has always been clamped to, so the
  // slider cannot put you anywhere the wheel could not.
  startZoom:1,         // the camera zoom a run starts at: below 1 is further out
+ // How many cubes an explosion is built of. Robert asked for explosions "cubey and vibrant and
+ // charmingly detailed" like Smashy Road's, and they are now made of solid shaded cubes rather than
+ // a pair of see-through spheres - which costs one draw call and fewer triangles than it replaced,
+ // but a phone that is struggling should be able to turn it down. 0 is no cubes at all.
+ blastCubes:1,        // how many cubes an explosion is built of: 0 none, 1 as shipped, 2 twice
 }
 const DEFAULTS={...TUNE}
 // WHICH KIND OF KNOB EACH ONE IS, because the two kinds obey different laws and tools/tune.mjs
@@ -57,9 +62,9 @@ const DEFAULTS={...TUNE}
 // measurement in metres of how the world is DRAWN: it generates nothing, so the ground must NOT
 // move when it is turned, and what must change is the picture.
 export const TUNE_KIND={relief:'world',roadFlat:'world',traffic:'world',props:'world',
- seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view'}
+ seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view'}
 export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
- seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8]}
+ seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2]}
 // what to call each one in a menu, and what it does in a sentence a person can act on
 export const TUNE_LABEL={
  relief:['Terrain relief','0 is flat ground, 1 is the world as shipped, 2 is twice the hills'],
@@ -69,6 +74,7 @@ export const TUNE_LABEL={
  seeThroughFloor:['See-through starts at','metres above your car before anything may fade. Raise it and more of what is in front of you stays solid'],
  seeThroughMin:['Only fade things taller than','metres a building, tree or wall must stand before it is allowed to go see-through at all'],
  startZoom:['Starting camera zoom','the zoom a run begins at and the one the reset button returns to. Below 1 starts you further out'],
+ blastCubes:['Explosion cubes','how many cubes an explosion is built of - 0 is none at all, 1 as shipped, 2 is twice as many. Turn it down if explosions cost you frames'],
 }
 // SWITCHES, as against the dials above. A dial is "how much of this"; a switch is "is this here at
 // all", and some of the world is the second kind - a thing is either built or it is not.
