@@ -285,11 +285,26 @@ export function marshIn(seed,b,groundAt){
     if(want==='water'?g!=='water':(g!=='grass'&&g!=='sand'&&g!=='mud')){ok=false;break}
    }
    if(!ok)continue
-   const here=at(out,0)
+   // AND NOTHING SOLID IS ALREADY STANDING THERE. The probes above ask what the GROUND is and nothing
+   // asked what was ON it, so a station could be laid straight through a bus stop - the shore was
+   // water or grass at all five points, which is all this ever checked. It did not show while the
+   // stations sat where they had always sat; the moment they were derived off the road's half width
+   // one of them moved into the shelter on the verge at chunk 0,206 and tools/planted.mjs said so.
+   // Shifted ALONG the shore, which is the one direction a shore feature can move and still mean
+   // what it meant - the same move riverNature() makes below, and not a fixed nudge, because a fixed
+   // nudge is how the last one walked into the barn.
+   let slide=null
+   for(const ds of [0,-1.6,1.6,-3.2,3.2]){
+    const c=at(out,ds)
+    if(!clear(b.items,c[0],c[1],sh.axis?bl:bw,sh.axis?bw:bl,.25))continue
+    slide=ds;break
+   }
+   if(slide===null)continue
+   const here=at(out,slide)
    // A STRADDLER TAKES ITS LEVEL FROM THE BANK, not from the water its far end hangs over - the same
    // thing the staithe does, and for the same reason: a deck set at the waterline is a deck you step
    // DOWN onto off the grass.
-   const foot=stand?here:at(-(bl/2-.4),0)
+   const foot=stand?here:at(-(bl/2-.4),slide)
    b.items.push({type,owner:b.id,id:b.id+'/m'+b.items.length,x:here[0],y:here[1],
     w:sh.axis?bl:bw,l:sh.axis?bw:bl,h:bh,g:groundAt(seed,foot[0],foot[1]),
     axis:sh.axis,face:sh.face,style:(q>>>17)%4,wet:stand>0?1:0,

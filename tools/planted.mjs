@@ -189,9 +189,7 @@ const KNOWN=`
    16  snowpine       screeFan        2.85  Mountain
    16  cactus         shalestep       1.34  Dune sea
    15  cactus         pyramid        10.31  Pyramids
-   13  palm           sluiceGate      0.08  Lake
    11  snowpine       cliffFace       1.59  Mountain
-   11  umbrella       sluiceGate      0.10  Lake
    10  cactus         boulder         0.68  Dune sea
    10  boulder        shalestep       1.48  Dune sea
    10  snowpine       slotMouth       1.04  Mountain
