@@ -33,7 +33,11 @@ try {
  await sleep(3300)
  await b.eval("document.getElementById('crewGo').click()")
  await sleep(2600)
- await b.eval("__dev.clock('noon');__dev.go(1464,434);1")
+ // A SPOT FOUND, NOT WRITTEN DOWN. This named 1464,434 - open grass beside the Old town shops -
+ // and that is a world fact living in a check: the night the alleys were widened and the country
+ // re-laid, that spot became the inside of a building. tools/footturn.mjs failed on it and reported
+ // the game broken. It asks the world for somewhere open every run instead.
+ await b.eval("__dev.clock('noon');const q=(()=>{const {g}=__dev,B=48,c=g.players[0].car||g.players[0].walker\n  for(let r=1;r<14;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){\n   if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue\n   const x=c.x+dx*B,y=c.y+dy*B\n   g.world.stream&&g.world.stream(x,y,0)\n   const s2=g.world.surface(x,y)\n   if(s2!=='grass'&&s2!=='sand')continue   // never a road: a road has traffic on it\n   const bb=g.world.at(x,y)\n   if(!bb||!bb.items)continue\n   if(bb.items.some(o=>o.block&&Math.hypot(o.x-x,o.y-y)<12))continue\n   return [x,y]\n  }\n  return null})();if(q)__dev.go(q[0],q[1]);1")
  await sleep(1600)
  // out of the car
  await b.eval("for(const t of [window,document])t.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}));1")

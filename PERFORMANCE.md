@@ -1143,6 +1143,12 @@ because that purity was broken once before, by a one-entry handover slot, and 74
 wrong. **So the remaining saving in the per-body sweep needs either a lower sampling rate - a change a
 player can feel - or a cheaper `ground()`.**
 
+**[CORRECTED 2026-12-31: the memo described below WAS added, on 2026-12-30, and is in `grid()` now.
+Everything in this section is still true of the tree it was measured on; it is no longer true of
+this one. Left standing because the measurement is good and the lesson - that a string key allocates
+and a number does not - still applies elsewhere. The remaining string key is only paid on a cache
+MISS.]**
+
 **The biggest single thing left is in `city/terrain.js`, which this agent did not own, and it is
 measured, not guessed.** `grid(seed,ci,cj)` is called once for every `ground()` call - 681 times a
 step, 82,000 a second - and builds its key as a STRING: `seed+':'+ci+','+cj`. That allocates a string
@@ -1291,7 +1297,7 @@ slower than that is a decision with a price on it. The options, each with the me
 | option | what it buys | what it costs | whose file |
 |---|---|---|---|
 | **Step the simulation at 60 Hz on a phone** (`step` is `1/120` in `city/physics.js`) | halves the 694 ms/s; 60 fps becomes arithmetically reachable at 6x | the physics feel changes, collision tunnelling at speed, `tools/determinism.mjs` and every tuned constant want re-checking. Wants a `TUNE` dial and Robert's word | `city/physics.js`, `city/tune.js` |
-| **A cheaper `ground()`** - `grid()` in `city/terrain.js` builds its cache key as a string, 82,000 times a second | measured at 1.25x on `ground()`, 12 of 12 interleaved passes, checksum identical; `ground()` is 13.8% of all CPU | one line. Already written up above and still not done | `city/terrain.js` |
+| ~~**A cheaper `ground()`**~~ - **DONE, and this row was stale when it was written.** The one-entry memo the 1.25x was measured with has been in front of `grid()` in `city/terrain.js` since 2026-12-30; the agent who filled in this table measured against a tree without it and read the paragraph above as outstanding work. What is LEFT is only the string key on a cache MISS, which the memo already reduces from 82,000 a second to about one per chunk change - a fraction of the win quoted here. Measure it before spending a session on it. | | | `city/terrain.js` |
 | **Fewer bodies stepped far from the player** | `g.step` is a per-body sweep; the fleet is 48-70 cars | traffic that stops behaving out of sight | `city/traffic.js` |
 | **Spread the distant relief's recentring over frames** | takes a 155 ms spike every 200 m down to about 20 ms a frame for eight frames. The relief being prepared sits 440 m beyond anything the fog lets you see, so unlike the chunk budget there is no draw distance to pay | about 80 lines in `far()`: the grid has to be double-buffered, because the mesh being replaced is the one on screen. A peak-only change - PERFORMANCE.md trap 11 | `city/third.js` |
 

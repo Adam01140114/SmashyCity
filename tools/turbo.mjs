@@ -147,7 +147,23 @@ try {
   //
   // It goes here, WHILE STILL IN THE CAR, because __dev.go() moves the car - calling it on foot
   // later made this fail every time instead of sometimes, which is at least an honest wrong.
-  __dev.go(1464,434)
+  // A SPOT FOUND, NOT WRITTEN DOWN. This named 1464,434 - open grass beside the Old town shops -
+  // and that is a world fact living in a check: the night the alleys were widened and the country
+  // re-laid, that spot became the inside of a building. tools/footturn.mjs failed on it and reported
+  // the game broken. It asks the world for somewhere open every run instead.
+  {const q=(()=>{const {g}=__dev,B=48,c=g.players[0].car||g.players[0].walker
+  for(let r=1;r<14;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
+   if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue
+   const x=c.x+dx*B,y=c.y+dy*B
+   g.world.stream&&g.world.stream(x,y,0)
+   const s2=g.world.surface(x,y)
+   if(s2!=='grass'&&s2!=='sand')continue   // never a road: a road has traffic on it
+   const bb=g.world.at(x,y)
+   if(!bb||!bb.items)continue
+   if(bb.items.some(o=>o.block&&Math.hypot(o.x-x,o.y-y)<12))continue
+   return [x,y]
+  }
+  return null})();if(q)__dev.go(q[0],q[1])}
   await new Promise(r=>setTimeout(r,1400))
   // STOP THE CAR BEFORE GETTING OUT. Stepping out at 33 m/s knocks the walker down, and a walker
   // that is down does not fire - so this half would report "the click does not shoot on foot" about

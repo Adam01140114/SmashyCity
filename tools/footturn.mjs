@@ -54,11 +54,33 @@ try {
   return 1
  `)
  // get out of the car the way a player does
- // SOMEWHERE QUIET FIRST. On a phone the walker now runs the moment he is out, so stepping into a
- // live street means being knocked down inside two seconds and the check proving nothing about the
- // controls - which is what it did, twice in a row. This is the open ground beside the Old town
- // shops, chosen because tools/.out shows it as grass with room on every side.
- await b.eval("__dev.go(1464,434);1")
+ // SOMEWHERE QUIET FIRST - FOUND, NOT WRITTEN DOWN. On a phone the walker runs the moment he is
+ // out, so stepping into a live street means being knocked down in two seconds and proving nothing
+ // about the controls. This used to name a coordinate (1464,434, open grass beside the Old town
+ // shops) and that is a world fact written into a check: the night the alleys were widened and the
+ // country re-laid, the spot became the inside of a building and the walker could not move in any
+ // of the four directions this file tries. It reported the automatic running broken.
+ //
+ // So it ASKS the world for somewhere open, every run, instead of trusting a number: a point whose
+ // surface is drivable with nothing solid within 12 m, searched outward from where the car already
+ // is. The world may be rebuilt again tomorrow and this will still find one.
+ const spot=await b.eval(`
+  const {g}=__dev,B=48,c=g.players[0].car||g.players[0].walker
+  for(let r=1;r<14;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
+   if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue
+   const x=c.x+dx*B,y=c.y+dy*B
+   g.world.stream&&g.world.stream(x,y,0)
+   const s=g.world.surface(x,y)
+   if(s!=='grass'&&s!=='sand')continue   // never a road: a road has traffic on it
+   const bb=g.world.at(x,y)
+   if(!bb||!bb.items)continue
+   if(bb.items.some(o=>o.block&&Math.hypot(o.x-x,o.y-y)<12))continue
+   return x+','+y
+  }
+  return ''
+ `, {timeoutMs: 60000})
+ assert(spot, 'could not find any open ground near the start to test the controls on')
+ await b.eval('__dev.go('+spot+');1')
  await sleep(1600)
  await b.eval("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}));1")
  await sleep(400)
