@@ -10127,3 +10127,210 @@ It is a real 452 m level quay and it wants fixing - in `city/terrain.js`'s shore
 `MACRO.quay`, both of which reach every coast in the world and want the full suite behind them. It
 was not touched here because this change was not allowed `terrain.js` and because re-tuning the
 foreshore at the end of a session is how a world gets broken quietly.
+## Getting away from the police was waiting, not driving (2026-12-31)
+
+Robert: *"also make it harder to get away from the cops, idk what you gotta do but these cops are
+just too easy right now"* - a statement about a FEELING, with the means left open. The pace they
+drive at and the number of them had each been raised twice already (the two long notes in
+`city/pursuit.js`, the one over `caps`/`budget` in `city/traffic.js`) and the complaint survived
+both, which is what a missing *behaviour* looks like from the outside. So the first thing built was
+an instrument.
+
+### `tools/getaway.mjs` - how hard is a getaway, in seconds
+
+Nothing in `tools/` asked. There were checks that the police drive well (`pursuit.mjs`), that a
+manhunt can be won and that the switch decides it (`escape.mjs`, `noescape.mjs`), and that anybody is
+dispatched at all (`manhunt.mjs`) - and not one that asked how long the whole thing takes or whether
+anyone ever reaches you.
+
+It drives a real getaway in a real browser at a given star level and reports the seconds from the
+first sighting to the moment the hunt goes `free`, how many distinct cruisers came within 12 m, the
+closest any got, what won it, and how many police were on the street. The autopilot replaces the
+player's **hands** and nothing else - it is substituted into the `cmds` `city/main.js` already hands
+to `g.step` every tick, so the physics, the police, the hunt, the streaming and the world are the
+game's own. It drives junction to junction on the same 48 m lattice the police use for their own
+goals, choosing the next one the way a player escaping chooses: away from the nearest cruiser, away
+from the centre of a search, no U-turn at speed.
+
+Three things it cost to get right, all of them worth keeping:
+
+- **A driver that only holds a straight line never breaks the line of sight**, so it never starts a
+  search and there is no getaway to time. The first cut did exactly that and reported a four-star
+  arrest. Cornering is the point.
+- **`go()` drops the car with whatever heading it had.** Facing a shopfront, it drove into it in the
+  first second - 26 hull gone at 1.1 s, stopped, boxed in, arrested - and that was reported as a
+  four-star getaway. It picks a bearing with road down it now, and gets up to speed before the stars
+  go up.
+- **The total time is the wrong number to bound.** It swung from 24.6 s to 64.7 s on the same build
+  at the same star, because it is dominated by how long a mediocre driver takes to break contact. The
+  seconds spent in the SEARCH are exact - the escape clock over the rate, with only the 0.18 s
+  sighting poll as slack - so the two halves are reported apart and only the search half carries a
+  bound.
+
+### What actually made it easy, measured
+
+**1. The search was won by waiting, and nothing else.** `s.left` was `6 + .85*level` and the rate for
+being merely unseen was 1.0, so a four-star search was over in 9.4 s and a one-star one in 6.85 -
+and the measured getaways came back with style **"lost"**, meaning no cover, no car swap, and still
+inside the circle. The three things the HUD celebrates were garnish worth 1.4x to 2.5x on a clock
+that ran out on its own.
+
+**2. The circle you are told to leave was smaller than police eyesight.** `34 + 4*level` is 50 m at
+four stars; `sees()` reaches 74 m. At every star below ten, "leave the circle" asked LESS than "stay
+out of sight", which you had already done to get there.
+
+**3. Breaking the line of sight was free.** The grace between losing sight and the search starting was
+a flat **1.45 s at any distance**. A cruiser eight metres off the bumper lost you behind one street
+tree. At 48 m/s one corner buys 70 m and a building, and that was the whole of a getaway.
+
+**4. The helicopter was scenery.** From four stars `g.chopper` exists, is drawn in the flat view
+(`scene.js`) and the 3D one (`third.js`) and is sent over the network (`net.js`) - and for a solo
+player its only gameplay code path was unreachable. `traffic.js chase()` returns early for the
+`search` and `free` phases, so during a search nothing consulted it at all; during a chase
+`if(solo&&hunt.phase==='chase')` takes the branch before it. And during a search its own target was
+`search?this.hunt:p` - **the stale block you were last seen on**, not you. The picture was a police
+helicopter hovering over the wrong street while the player waited out a clock a hundred metres away.
+
+**5. Nobody closed on you below five stars.** `pressureLine()` is the only code in the game that puts
+a cruiser on your rear quarter, and it began at `g.level<5`. At one to four stars the police followed
+you, at whatever speed, and never once tried to do anything about it.
+
+And one thing that looked like a cause and measured as not one: the **patrol gap**, a free six-second
+hole in reinforcements every 25-38 s, handed out precisely when the pursuit is going your way
+(`pressure<.48 && p.v>13`). It gates `spawn`, and at two stars and up the street is already AT its
+cap - 6 to 13 cruisers in every measured run - so the gap mostly has nothing to hold back. It is a
+lever at one star and nowhere else. Left alone.
+
+### What changed
+
+| | was | is |
+|---|---|---|
+| how long they look for you | `6 + .85*level` | `11 + 2.1*level` |
+| the search circle | `34 + 4*level` (50 m at 4 stars, inside 74 m of eyesight) | `68 + 9*level` (104 m at 4 stars, clear of it at every star) |
+| hiding in a garage or tunnel | 1.85 | **2.3** |
+| driving clear of the circle | 1.4 | **1.25** |
+| unseen in the open, same block | 1.0 | **.55** |
+| swapping cars | +.65 | **+.9** |
+| grace after losing sight | 1.45 s at any distance | `graceOf(gap, level)`: 1.45 s past 52 m, up to 3.2 s on your bumper, scaled by `HOLD_BY_STAR`, and `gap` is the LIVE distance to the officer who actually saw you |
+| the helicopter | drawn, read by nothing a solo player can reach | re-centres the search on what it last radioed while overhead and you are uncovered; flies at 57 m/s; cover defeats it; says so on the radio and on the HUD |
+| somebody closes on you | 5 stars | **3 stars** (`PRESSURE_FROM`) - the two-car "Cover" version stays at six |
+
+The ordering is the point, and it is the opposite of what it was: **deliberate play is now the fast
+way out and waiting is the slow one.** At four stars a garage takes 8.4 s, a car swap 6.1, driving
+clear of the circle 15.5, and parking out of sight on the block they are combing 35.3. Every one of
+them still wins, at every star - a manhunt with no way out is a timer, not a chase - and
+`tools/escape.mjs` asserts that for all ten.
+
+### Three cuts of the grace, and what each measurement said
+
+The grace is the part that took three goes, and every correction came from the instrument rather than
+from thinking about it harder. All three were "make breaking the line of sight cost something"; the
+difference between them is what *gap* means.
+
+1. **The nearest cruiser of any kind, 4.8 s at the near end.** Fails on its own terms: police spawn
+   AHEAD of the player as well as behind, so with a dozen on the street somebody is always inside
+   52 m, and a car that had never seen the player was extending a sighting made by a car that was two
+   streets away and gone. **Measured: the standard driver could not break contact at ONE STAR in
+   120 s, with a cruiser inside 12 m for 75 of them.** That is a leash, not a difficulty.
+2. **The officer who actually saw you, frozen at the moment of the sighting.** Fairer and still
+   unbeatable with company: once a cruiser on your bumper had you, nothing you did afterwards
+   mattered for the next five seconds. **Measured: 0 getaways in 3 at one star, against 2 in 3 on
+   pristine main.**
+3. **The officer who actually saw you, measured LIVE, with the near end at 3.2 s.** The play is the
+   one the chase should always have been about - break the line of sight AND keep going - and the hold
+   falls away with the car that had you. A wrecked or culled officer holds nothing. 3.2 s is two
+   corners: at 48 m/s one corner buys about a second and a half, which is what the old flat fuse was
+   worth, and which is why a getaway used to be one corner. **Measured: 2 getaways in 3 at one star,
+   the quickest search 10.5 s against the bar of 9.**
+
+`HOLD_BY_STAR` came out of the first of those too: with the full hold at every star the bottom of the
+ladder was not the level you can get out of. It is the same shape as `caps`, `budget` and
+`PURSUIT_PACE` - the low stars get a share, the top half gets all of it. One star adds 0.96 s of hold,
+ten stars 1.75.
+
+### Before and after, measured
+
+The same getaway on both trees - seed 413, the second start point, identical down to the second of
+hull damage (35.0 at 43.2 s on both):
+
+| one star, the search that won it | before | after |
+|---|---|---|
+| won by driving clear of the circle | **4.9 s** and **5.4 s** | **10.5 s** and **11.6 s** |
+| won by sitting unseen in the open | **7.7 s** (twice) | **27.6 s** |
+| and the whole getaway, the same run | 51.1 s | 72.5 s |
+
+Every one of those is the arithmetic to a tenth - the clock over the rate, with only the 0.18 s
+sighting poll as slack - so they repeat: 6.85/1.4 against 13.1/1.25, and 6.85/1.0 against 13.1/.55.
+A garage at one star is 13.1/2.3 = **5.7 s**, so a player who actually plays now gets out FASTER than
+the old build's do-nothing 6.85 s. That is the whole shape of the change in one comparison.
+
+The thing a person feels is the other end of it: on pristine main the instrument recorded a complete
+one-star getaway **won in 7.3 s with the nearest cruiser 72 m away**, and the same check run against
+this tree fails on main with *"the police gave up looking after 4.9 s of searching"*.
+
+At two stars the pursuit stops being a parade: the standard driver, which was arrested in all three
+runs on pristine main, now survives 120 s without ever breaking contact, with **13 cruisers inside
+12 m**, 86 s of the run with one of them inside 12 m, and four barriers met.
+
+### The cost, counted
+
+**No new police cars.** `caps`, `budget` and `costs` are untouched and the peak on the street is what
+it was (4 to 13, at or near the cap, on both trees). Four of the five changes are arithmetic on
+numbers that were already being read every tick. The fifth, `PRESSURE_FROM` at three, runs
+`pressureLine` for two more star levels: per qualifying cruiser per DECISION (`a.react`, 7-15 a
+second, not per frame) that is one `world.clear` over a short segment and one `surface` call, and
+only for a unit inside 42 m with the player over 9 m/s. `chase()` already spends four or five
+`world.clear` calls per decision on its junction search, so this is a fraction of what the chase
+planner costs, in the same loop, with no new bodies to simulate or draw. The helicopter was already
+being stepped and drawn; it now does arithmetic instead of nothing.
+
+### What holds it
+
+- `tools/getaway.mjs` - the instrument. Three bounds, across TWO star levels, because the two halves
+  of the question cannot be asked at the same star. At ONE star: contact must be breakable at all,
+  and the longest the police would then have kept looking - the escape clock over the rate the
+  player is earning, read out of the running game - must be at least 9 s. At THREE stars: at least
+  one cruiser must get within 12 m (one star has four cars on the street and a getaway that goes
+  well never sees one closer than 50 m, so asking for contact there fails on a healthy game).
+  Mutation-tested by running the same file against pristine main, where it fails with *"at 1 stars
+  the longest the police would have kept looking, at the rate the player was earning, was 6.8 s. The
+  bar is 9 s"*. On this tree it reports *"contact is broken in 4 of 4 getaways and the police would
+  then keep looking for up to 23.8 s, the quickest completed one taking 11.6 s out of a 20 s
+  getaway; at 3 stars 7 cruisers reach 12 m of the player, closest 2.1 m"*.
+
+  It does NOT bound "a getaway was won", though it reports it. That bound was written first and it
+  flaked: whether this deliberately mediocre driver survives an arrest is a coin toss it lost about
+  half the time, and two honest batches in a row came back red for a reason that was about the
+  driver. Winnability is held in `tools/escape.mjs` instead, driven through `updateHunt`, where every
+  route out can be asserted at all ten stars exactly. **A bound on a number that needs luck is not a
+  stricter check, it is a check that teaches the next person to ignore it.**
+- `tools/escape.mjs` - the arithmetic and the behaviour, driven through `updateHunt`: the grace falls
+  off with distance and climbs with the stars, the circle clears eyesight at all ten, the three ways
+  out are ordered AND spaced (an order with no gap in it is a clock that runs out however you play -
+  the old four were in the same order), and the helicopter spots, is defeated by a roof, and can be
+  left behind. Five mutations tried, five red.
+- `tools/pursuit.mjs` - `PRESSURE_FROM <= 3`, and driven: a cruiser eleven metres off the rear
+  quarter closes at three stars and does not at two. Putting it back to five fails it.
+- `tools/noescape.mjs` - stopped holding its own copy of the escape clock. It had `34 + g.level * 4`
+  and `6 + g.level * .85` written out, which is `city/escape.js`'s own arithmetic in a second place,
+  so the day the clock was re-tuned it went red about a game that was working. It reads
+  `searchPlan()` and `OPEN_RATE` now.
+- `tools/escape.mjs` stopped counting fiftieths of a second. Every wait in it was a tick count
+  hand-computed from the old clock; they are `until(condition, seconds)` now, so the file asserts
+  that the phase turns over rather than when somebody once worked out that it would.
+
+### What is Robert's to decide, not mine
+
+- **`city/tune.js` is held by another agent tonight**, so none of these numbers became a slider, which
+  is what AGENTS.md asks for ("every number a player might want to feel is a slider"). They are all
+  exported from the files they live in - `SEARCH_BASE`, `SEARCH_STEP`, `RING_BASE`, `RING_STEP`,
+  `HIDE_RATE`, `OUT_RATE`, `OPEN_RATE`, `SWAP_RATE`, `HOLD_NEAR`, `HOLD_FAR`, `HOLD_RANGE`,
+  `HOLD_BY_STAR`, `CHOPPER_EYE`, `CHOPPER_SPEED` in `city/escape.js`, `PRESSURE_FROM` in
+  `city/pursuit.js` - so wiring any of them to a dial is one line each once that file is free. The
+  two worth a dial first are how long they search for and how long a close cruiser holds you, because
+  those are the two a person would want to feel out by hand.
+- **The patrol gap** (`city/game.js`: six free seconds of no reinforcements every 25-38 s, announced
+  on the radio, handed out when `pressure < .48` and you are moving) measured as not a cause and was
+  left alone - at two stars and up the street is already at its cap so the gap holds nothing back.
+  It is a lever at one star. Whether a breather that arrives when the chase is going YOUR way is the
+  rhythm he wants is a design question, not a measurement.

@@ -93,12 +93,15 @@ try {
     secs:+(g.t-t0).toFixed(1)}
   `, {timeoutMs: 180000})
 
+  // `how` is declared BEFORE the first failure that quotes it. It used to be declared after the
+  // first three, so every one of those paths threw a ReferenceError out of the temporal dead zone
+  // instead of printing its finding - a check that cannot report the thing it found.
+  const how = 'with "Losing the cops" ' + (escape ? 'ON' : 'OFF')
   if (r.bad) fail(r.bad + ', so nothing about the manhunt was proved')
   if (r.ended) fail(how + ', the run ended during the wait, so the clock stopped and the count '
    + 'below would be of a frozen game')
   if (r.secs < 20) fail(how + ', only ' + r.secs + ' s of game time passed - the wait did not '
    + 'happen, so a quiet street proves nothing')
-  const how = 'with "Losing the cops" ' + (escape ? 'ON' : 'OFF')
 
   // IT HAS TO HAVE BEGUN IN A SEARCH, or this measured something else entirely and would pass on a
   // build with the fault still in it. It does NOT have to END in one: a unit that turns up and

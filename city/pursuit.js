@@ -82,11 +82,30 @@ export function sideways(a){
  return a.v>5&&Math.abs(a.tireAngle||0)>.98&&!a.air
 }
 
-// Only use this on a visible target. Five stars: approach a rear quarter
-// from the side the unit already occupies, without crossing through the car.
-// Six: the second unit leaves braking room and takes over if the first misses.
+// Only use this on a visible target. Approach a rear quarter from the side the unit already
+// occupies, without crossing through the car. Six: the second unit leaves braking room and takes
+// over if the first misses.
+//
+// FROM THREE STARS, NOT FIVE. Robert: "also make it harder to get away from the cops ... these cops
+// are just too easy right now". Measured before changing anything, the thing that made a low-star
+// chase feel like a parade was that NOBODY EVER CLOSED. This function is the only code in the game
+// that puts a cruiser on your rear quarter, and it began at five - so at one to four stars the
+// police followed you, at whatever speed, and never once tried to do anything about it. More cars
+// and more pace had both already been tried (the two long notes above) and the complaint survived
+// both, which is what a missing BEHAVIOUR looks like from the outside.
+//
+// Three is where the chase is a chase: it is also where the roadblocks start, for the same reason.
+// What stays at six is the two-car version below, where a second unit hangs back with braking room
+// and takes over if the first misses - that is a coordinated manoeuvre and it belongs at the top.
+//
+// WHY THIS IS NOT "BEING RAMMED WITH NO COUNTERPLAY". It is a POSITION, not a shunt: it asks for a
+// point off the rear quarter, only above 9 m/s, only inside 42 m, only from a side the unit is
+// already on, and only where world.clear() says it can go without driving through you. Whatever
+// contact happens is still the two cars' own physics. And the counterplay is the one the whole
+// pursuit runs on - put something between you, or open the gap.
+export const PRESSURE_FROM=3
 export function pressureLine(g,a,p,goal,d){
- if(g.level<5||p.walker||p.v<9||d>42||p.deck||a.deck)return goal
+ if(g.level<PRESSURE_FROM||p.walker||p.v<9||d>42||p.deck||a.deck)return goal
  const s=p.vx/p.v,c=p.vy/p.v
  const gap=(p.x-a.x)*s+(p.y-a.y)*c
  if(gap<2||Math.cos(a.a)*c+Math.sin(a.a)*s<.58)return goal

@@ -7,7 +7,7 @@ import {ringStep} from './phone.js'
 import {rollOver} from './aftermath.js'
 import {openAt,closedText} from './shops.js'
 import {sideways,policeGearbox,captureDelta} from './pursuit.js'
-import {newHunt,updateHunt} from './escape.js'
+import {newHunt,updateHunt,CHOPPER_SPEED} from './escape.js'
 import {closePass} from './motorists.js'
 import {sceneCollision} from './happenings.js'
 import {respond,ambulanceSolid} from './rhythm.js'
@@ -425,10 +425,26 @@ export class Getaway{
   }
   if(free)return
   if(n>=4){
-   const target=search?this.hunt:p
+   // THE HELICOPTER FOLLOWS YOU, AND IT FLIES AT A SPEED.
+   //
+   // It used to follow `search?this.hunt:p` - during a search, the stale block you were last seen on
+   // - and it was glued to whatever it followed, closing at smooth(h*2.9) with no speed at all, which
+   // is a time constant of a third of a second. So it was both in the wrong place and impossible to
+   // leave: it hovered over the hunt centre while the player waited out the clock elsewhere, and
+   // city/escape.js never asked it anything, so four stars' worth of air support changed nothing
+   // about a getaway. It was drawn in both views the whole time (city/scene.js, city/third.js).
+   //
+   // Now it comes after the player wherever they are, and CHOPPER_SPEED is what it will do - a shade
+   // over what the quickest car in the game manages on a road, so it closes on most cars, is held off
+   // by the fastest, and is beaten properly by getting under something (city/escape.js reads it, and
+   // cover defeats it there). A spotter you cannot ever shake would be a leash, not a chase.
    let a=this.chopper??={x:p.x-42,y:p.y+22,tx:p.x,ty:p.y,radio:0}
-   a.x=smooth(a.x,target.x-9+10*Math.cos(this.t*.6),h*2.9);a.y=smooth(a.y,target.y+9*Math.sin(this.t*.6),h*2.9)
-   if((a.radio-=h)<=0){a.radio=1.1;a.tx=target.x;a.ty=target.y}
+   const wx=p.x-9+10*Math.cos(this.t*.6),wy=p.y+9*Math.sin(this.t*.6)
+   let nx=smooth(a.x,wx,h*2.9),ny=smooth(a.y,wy,h*2.9)
+   const dx=nx-a.x,dy=ny-a.y,m=Math.hypot(dx,dy),cap=CHOPPER_SPEED*h
+   if(m>cap){nx=a.x+dx/m*cap;ny=a.y+dy/m*cap}
+   a.x=nx;a.y=ny
+   if((a.radio-=h)<=0){a.radio=1.1;a.tx=p.x;a.ty=p.y}
   }
   // busted, one by one: a police car right there while you're stopped (on foot: standing still) fills the bar
   for(const q of this.players){

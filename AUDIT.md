@@ -5640,3 +5640,69 @@ rule did.
 
 (The same shape as "The grid you measure an area on is part of the assertion", one scale up: there it
 was a check measuring the world on the wrong grid, here it is the world measuring ITSELF on one.)
+## A measurement of a feeling needs its own instrument, and the instrument needs a driver
+
+2026-12-31. Robert: *"also make it harder to get away from the cops, idk what you gotta do but these
+cops are just too easy right now"*. The pace and the numbers had both already been raised twice for
+the same complaint, so the lever was not a number anybody had turned yet. `tools/getaway.mjs` is the
+new instrument, and building it cost three lessons that generalise past the police.
+
+**A test driver that drives badly measures its own driving.** The first cut held the throttle down
+and steered away from the nearest cruiser - which keeps the car in a straight line, which never
+breaks the line of sight, which never starts a search, so there is no getaway to time. It reported a
+four-star arrest at 35 s and 8 cruisers within 12 m, all of it true, none of it about the question.
+**Ask what the mechanic REWARDS and have the test driver do that.** This one corners at junctions,
+because cornering is what breaks a sighting.
+
+**And it has to be competent at everything that can end a run, or the check is flaky for a reason
+that is not the subject.** Two more cost a run each: `__dev.go()` leaves the car with whatever
+heading it had, so it drove into a shopfront in the first second (26 hull, stopped, boxed in,
+arrested - reported as a getaway); and `captureDelta` fills the arrest bar whenever a cruiser is
+alongside and you are under 8.6 m/s, which is exactly what a waypoint driver does when a corner and a
+cruiser arrive together. It now picks a bearing with road down it, gets up to speed before the stars
+go up, dodges the mines `chaos.js` lays from four stars, and puts its foot down when it is boxed in.
+
+**Bound the number that is exact, report the one that is felt.** The TOTAL seconds of a getaway swung
+from 24.6 to 64.7 on the same build at the same star, because it is dominated by how long a mediocre
+driver takes to break contact. The seconds spent in the SEARCH are the escape clock over the rate
+with only the 0.18 s sighting poll as slack - 7.7 s before and 27.6 s after, both repeatable to a
+tenth. A bound on the noisy one fails honest builds and passes dishonest ones. Report both; bound the
+exact one - and bound the search that WON, not the sum of every search in the run, because a getaway
+in which they find you twice sums two partial clocks.
+
+**"Harder" has a shape, and only the instrument knows whether you hit it.** The grace between losing
+the line of sight and the search starting took three cuts, and each correction came from a
+measurement rather than from thinking about it again. Asking for the nearest cruiser OF ANY KIND made
+a car that had never seen the player extend somebody else's sighting - the standard driver then could
+not break contact at ONE STAR in 120 s. Asking for the officer who actually saw them, FROZEN at the
+moment of the sighting, meant nothing you did afterwards mattered - 0 getaways in 3, against 2 in 3 on
+pristine main. Only the third, the live distance to that officer, is a difficulty: break the line of
+sight AND keep going, and the hold falls away with the car that had you. **A rule that cannot be
+beaten by the play it is meant to reward is a leash, and the arithmetic looks identical either way.**
+
+**A before/after needs two trees, not two runs.** `tools/cdp.mjs serve()` reads the files off disk
+with `no-store` on every page load, so an edit made while a measurement is running lands in the next
+run of the same batch. Half a baseline was taken on the old code and half on the new, and nothing in
+the output said so. The before was retaken from a detached worktree at `main` with the instrument
+copied in - same tool, two trees, run concurrently.
+
+**And the two halves of a difficulty question may not live at the same star.** `tools/getaway.mjs`
+bounds the escape clock at ONE star, because that is the only level where its driver reliably finishes
+a getaway, and bounds "somebody actually reaches you" at THREE, because a one-star getaway that goes
+well has four cruisers on the street and the nearest never gets inside 50 m. Written as one bound at
+one level it either failed on a healthy game or could not see an empty street.
+
+## The helicopter nobody could reach
+
+2026-12-31. `g.chopper` was drawn in the flat view, drawn in the 3D view, sent over the network, and
+for a solo player its only gameplay code path was **unreachable**. `traffic.js chase()` returns early
+for the `search` and `free` phases, so during a search nothing consulted it; during a chase
+`if(solo&&hunt.phase==='chase')` takes the branch above it. And during a search its own target was
+`search?this.hunt:p` - the stale block you were last seen on. Four stars of air support changed
+nothing about a getaway, and every screenshot of it looked right.
+
+**A feature with a picture is not a feature.** `tools/searchlight.mjs`, `tools/copdot.mjs` and the
+map checks all knew the helicopter existed and was in the right place; none could ask whether it
+DID anything, because the thing it was supposed to do was never written down as a behaviour anybody
+could assert. When a system is drawn and simulated and still changes no outcome, the tell is the
+read side: grep for who consults it, and follow the early returns above that line.

@@ -15,7 +15,7 @@
 //      so the check insists the search phase is still reached.
 import assert from 'node:assert/strict'
 import {setSwitch, SWITCH} from '../city/tune.js'
-import {newHunt, updateHunt, huntLabel} from '../city/escape.js'
+import {newHunt, updateHunt, huntLabel, searchPlan, OPEN_RATE} from '../city/escape.js'
 
 // A game, cut down to what updateHunt() actually reads. No world is needed: the player is parked in
 // the open with no cover and no police in sight, which is the state a search runs in.
@@ -35,8 +35,14 @@ function makeGame () {
  // straight into a search: they had you, and they have just lost sight of you
  g.hunt.phase = 'search'
  g.hunt.x = 0; g.hunt.y = 0; g.hunt.at = 0; g.hunt.since = 0
- g.hunt.radius = 34 + g.level * 4
- g.hunt.left = 6 + g.level * .85
+ // READ, NOT COPIED. These two were written out here as "34 + level*4" and "6 + level*.85" - the
+ // escape clock's own arithmetic, in a second place - so the day city/escape.js re-tuned them this
+ // file went red about a game that was working. That is the family AUDIT.md calls "a number copied
+ // into a comment is still a number you have to change"; escape.js exports searchPlan() so that
+ // nothing has to hold its own copy.
+ const plan = searchPlan(g.level)
+ g.hunt.radius = plan.radius
+ g.hunt.left = plan.left
  g.hunt.vehicle = 1
  return g
 }
@@ -48,18 +54,24 @@ function run (g, seconds) {
  return g
 }
 
+// How long being unseen in the open takes to win, read off the clock rather than written down.
+const WON_IN = searchPlan(3).left / OPEN_RATE
+
 // 1. ON: the manhunt can be won.
 setSwitch('escape', true)
 {
  const g = makeGame()
  const star0 = g.level
- // 12 s, not 20: the clock starts at 6 + level*0.85 = 8.55 s, so it is won at about 8.6 s and the
- // 'free' phase lasts 10 s before dropping back to 'patrol'. Twenty seconds reads 'patrol' - which
- // is a WON hunt that has already finished, and asserting 'free' at that point fails on a perfectly
- // good escape. The first version of this check did exactly that.
- run(g, 12)
+ // LONG ENOUGH TO WIN AND NO LONGER. The 'free' phase lasts 10 s and then drops back to 'patrol',
+ // which is a WON hunt that has already finished - asserting 'free' past that fails on a perfectly
+ // good escape, which the first version of this check did. So the wait is the clock itself plus a
+ // second: the player here is parked in the open with nobody able to see them, which is OPEN_RATE.
+ // Written as a literal 12 it broke the day the clock was re-tuned, for the same reason the radius
+ // below did.
+ const need = WON_IN
+ run(g, need + 1)
  assert.equal(g.hunt.phase, 'free',
-  'with "Losing the cops" ON, twelve seconds of being unseen did not shake the police off - the '
+  'with "Losing the cops" ON, ' + (need + 1).toFixed(1) + ' s of being unseen did not shake the police off - the '
   + 'hunt is still in phase "' + g.hunt.phase + '". That is the game as it ships, so this check is '
   + 'measuring the wrong thing or the escape is broken.')
  assert(g.level < star0, 'the manhunt was won and the wanted level did not come down ('
@@ -71,8 +83,8 @@ setSwitch('escape', true)
 setSwitch('escape', false)
 {
  const g = makeGame()
- const star0 = g.level, left0 = g.hunt.left
- run(g, 200)
+ const star0 = g.level, left0 = g.hunt.left, need = g.hunt.left / OPEN_RATE
+ run(g, need * 10)
  assert.notEqual(g.hunt.phase, 'free',
   'with "Losing the cops" OFF, the police were shaken off anyway after '
   + g.t.toFixed(0) + ' seconds. The switch is a tickbox wired to nothing.')
@@ -104,5 +116,6 @@ setSwitch('escape', false)
 setSwitch('escape', true)
 assert.equal(SWITCH.escape, true, 'the check left the switch off')
 
-console.log('escape switch: ON, a manhunt is won in under 12 s and takes a star off; OFF, 200 s of '
- + 'being unseen never wins it, the clock does not move, the search still runs and the HUD says so')
+console.log('escape switch: ON, a manhunt is won in ' + WON_IN.toFixed(1) + ' s of being unseen in '
+ + 'the open and takes a star off; OFF, ' + (WON_IN * 10).toFixed(0) + ' s of the same never wins it, '
+ + 'the clock does not move, the search still runs and the HUD says so')

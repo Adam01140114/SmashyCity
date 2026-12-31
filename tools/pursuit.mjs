@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 // what share of an ordinary car's road speed the police must manage at EVERY star, and the fewest
 // cars the low stars may field
 const KEEP_UP=.95, LOW_CARS=5
-import {policeGearbox,sideways,pressureLine,chaseSpeed} from '../city/pursuit.js'
+import {policeGearbox,sideways,pressureLine,chaseSpeed,PRESSURE_FROM} from '../city/pursuit.js'
 import {car,move,step,setWet,units,roadLimit,autos,garage} from '../city/physics.js'
 import {gearbox,ride} from '../city/dynamics.js'
 import {Traffic,caps} from '../city/traffic.js'
@@ -84,6 +84,35 @@ const push=pressureLine(g,wing,p,target,19)
 assert(wing.line==='Quarter'&&push.y>lead.y&&push.speed>cover.speed)
 g.world.clear=()=>false
 assert.equal(pressureLine(g,wing,p,target,19),target)
+
+// ============ SOMEBODY CLOSES ON YOU, AND FROM WHICH STAR ============
+//
+// Robert: "also make it harder to get away from the cops ... these cops are just too easy right
+// now". pressureLine is the ONLY code in the game that puts a cruiser on your rear quarter, and it
+// began at five stars - so at one to four the police followed you, at whatever speed, and never
+// once tried to do anything about it. More cars and more pace had both already been tried (the two
+// long notes in city/pursuit.js) and the complaint survived both, which is what a missing BEHAVIOUR
+// looks like from the outside. Three stars is where the chase is a chase, and where the roadblocks
+// already start.
+//
+// Mutation-tested: putting PRESSURE_FROM back to 5 fails the second assertion.
+assert(PRESSURE_FROM<=3,'nobody closes on the player until '+PRESSURE_FROM+' stars, so a chase below '
+ +'that is cars following you about')
+{
+ const engages=level=>{
+  const you=car(0,'player','sport',0,0,0,24)
+  const unit=car(1,'police','patrol',2.4,-8,0,26)
+  const w={level,cars:[unit,you],world:{clear:()=>true,surface:()=> 'road'}}
+  const want={x:0,y:6,speed:34}
+  const out=pressureLine(w,unit,you,want,11)
+  return out!==want
+ }
+ for(let n=1;n<=10;n++)assert.equal(engages(n),n>=PRESSURE_FROM,'at '+n+' stars a cruiser eleven '
+  +'metres off the rear quarter '+(engages(n)?'closed on the player':'did not close on the player')
+  +', which is not what PRESSURE_FROM='+PRESSURE_FROM+' says')
+ assert(engages(3),'at three stars nothing closes on the player')
+ assert(!engages(2),'two stars is meant to be the level where they only follow')
+}
 let runs=0
 for(const m of units)for(const wet of [0,1])for(const sign of [-1,1])for(const level of [1,2,3,4,5,6]){
  const result=chase(level,30,sign*160,.98,.13,m,wet)
