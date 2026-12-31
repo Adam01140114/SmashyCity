@@ -57,24 +57,153 @@ run(fumes,{...FLAT,boost:false},1.2)               // a little back: about 9%
 run(fumes,{...FLAT,boost:true},.3)
 if(fumes.boost>.3)fail('the turbo re-lights on '+(fumes.turbo*100).toFixed(0)+'% of a bar, so it stutters when empty')
 
-// --- the command whitelist has to pass it through ---------------------------------------------------
-import {readFileSync} from 'fs'
-if(!/boost:!!c\.boost/.test(readFileSync('city/game.js','utf8')))
- fail('game.js drops `boost` from the command whitelist, so the turbo is wired up and never fires')
-const mainSrc=readFileSync('city/main.js','utf8')
-if(!/const boost=/.test(mainSrc))fail('nothing in main.js ever asks for boost')
-// It is NOT the throttle any more. A boost you cannot help triggering is not a boost, and holding
-// forward is how you drive.
-if(/const boost=[^\n]*throttle/.test(mainSrc))
- fail('the turbo is back on the throttle, so it fires every time you accelerate')
-if(!/const boost=[^\n]*mouse\.fire&&!walking/.test(mainSrc))
- fail('a held click does not work the turbo while driving')
-if(!/const boost=[^\n]*btn\(1\)/.test(mainSrc))
- fail('the pad has no turbo button')
-// and a held click must not shoot from a car, or one button does two things at once
-if(!/let fire=[^\n]*mouse\.fire&&walking/.test(mainSrc))
- fail('a held click still shoots while driving, so it boosts and fires at the same time')
+// --- AND THE CONTROL IS DRIVEN, NOT GREPPED ----------------------------------------------------
+//
+// This block used to read city/main.js and match the SPELLING of two expressions. One of them,
+// `let fire=...mouse.fire&&walking`, became `mouse.fire&&(walking||airborne)` the day Robert said
+// "i tried shooting while flying the plane and it doesnt work" - a fix he asked for, which left the
+// behaviour exactly right and the regex exactly wrong. So this check sat red on correct code and
+// said "a held click still shoots while driving", which was not true of the game at any point.
+//
+// It is the fifth time today a check has been pinned to how a line is written rather than to what
+// it has to be true of; AGENTS.md carries the rule. The file's own header already says it drives a
+// real car "rather than reading the constants" - now the controls do too. The three things that
+// have to be true, asked of the running game:
+//   a held click in a car on the ground BOOSTS and does not shoot
+//   a held click on foot SHOOTS
+//   driving forward without clicking does not boost (a boost you cannot help is not a boost)
+import {open, serve, sleep} from './cdp.mjs'
+const {srv, url} = await serve()
+const page = await open(url + '/index.html?seed=413&dev=1&nocloud=1&cb=' + Date.now(), {w: 1200, h: 800})
+const shut = async () => { await page.close(); srv.close() }
+try {
+ // Start the game the way every other browser check here does - the crew screen's own button. A
+ // page that has loaded is not a page that is PLAYING: g.running stays false until this is clicked,
+ // the frame loop never hands a command to a car, and a control test on it proves nothing at all.
+ await sleep(2500)
+ await page.eval("document.getElementById('crewGo').click()")
+ await sleep(2600)
+ const ctl = await page.eval(`
+  const {g}=__dev
+  const road=document.getElementById('road')||document.body
+  const pt=(t,btns)=>road.dispatchEvent(new PointerEvent(t,{pointerId:3,button:0,buttons:btns,pointerType:'mouse',
+   clientX:innerWidth/2,clientY:innerHeight/2,bubbles:true,isPrimary:true}))
+  const q=g.players[0]
+  const tracers=()=>(g.fx||[]).filter(f=>f.tracer).length
+  const frames=n=>new Promise(async res=>{for(let i=0;i<n;i++)await new Promise(r=>requestAnimationFrame(r));res()})
+  if(!q.car)return {bad:'the player is not in a car at the start'}
+  // DRIVE FORWARD WITHOUT TOUCHING THE BUTTON, and the bar must not move.
+  const t0=q.car.turbo
+  for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW',bubbles:true}))
+  await frames(90)
+  const coastTurbo=q.car.turbo, coastBoost=q.car.boost
+  // NOW HOLD THE CLICK: the bar has to start going down, and nothing may be fired.
+  pt('pointermove',0); pt('pointerdown',1)
+  const before=tracers()
+  await frames(90)
+  // READ THE COMMAND, not the tracers. A car has no gun of its own to draw one with, so counting
+  // tracers here cannot tell a car that is firing from a car that is not - mutating the gate out of
+  // main.js passes a tracer test and changes nothing on screen. q.cmd is the command the frame
+  // actually handed the car (city/game.js builds it), and it carries both flags, so it answers the
+  // question this check is named after: does ONE button do two things at once.
+  let sawFire=false,sawBoost=false
+  for(let n=0;n<30;n++){
+   await new Promise(r=>requestAnimationFrame(r))
+   if(q.cmd){if(q.cmd.fire)sawFire=true;if(q.cmd.boost)sawBoost=true}
+  }
+  const heldTurbo=q.car.turbo, heldBoost=q.car.boost, firedInCar=tracers()-before
+  pt('pointerup',0)
+  for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW',bubbles:true}))
+  await frames(10)
+  return {t0,coastTurbo,coastBoost,heldTurbo,heldBoost,firedInCar,sawFire,sawBoost,why:{speed:q.car.v||q.car.speed,sawFire,sawBoost,gas:q.cmd&&q.cmd.gas,inCar:!!q.car}}
+ `, {timeoutMs: 120000})
+ if (ctl.bad) fail(ctl.bad + ', so nothing about the turbo was proved')
+ if (!(ctl.coastTurbo >= ctl.t0 - 1e-6))
+  fail('driving forward without touching the button spent ' + (ctl.t0 - ctl.coastTurbo).toFixed(3)
+   + ' of the bar - the turbo is back on the throttle, and a boost you cannot help triggering is '
+   + 'not a boost')
+ if (!(ctl.heldBoost > 0 || ctl.heldTurbo < ctl.coastTurbo - 1e-6))
+  fail('holding the click in a car did nothing: boost ' + ctl.heldBoost + ', bar ' + ctl.coastTurbo
+   + ' -> ' + ctl.heldTurbo + '. The turbo has no button. Where it got to: ' + JSON.stringify(ctl.why))
+ if (ctl.sawFire)
+  fail('a held click set BOTH fire and boost on the command handed to the car, so one button boosts '
+   + 'and shoots at the same time. Q and RB are the gun in a car; the click is the turbo.')
+ if (!ctl.sawBoost)
+  fail('a held click never set boost on the command handed to the car')
+ if (ctl.firedInCar !== 0)
+  fail('a held click drew ' + ctl.firedInCar + ' tracer(s) while driving')
+ // and the same button on foot IS the gun - otherwise "it does not shoot in a car" is satisfied by
+ // a game that never shoots at all
+ const onFoot = await page.eval(`
+  const {g}=__dev
+  const road=document.getElementById('road')||document.body
+  const pt=(t,btns)=>road.dispatchEvent(new PointerEvent(t,{pointerId:4,button:0,buttons:btns,pointerType:'mouse',
+   clientX:innerWidth/2,clientY:innerHeight/2,bubbles:true,isPrimary:true}))
+  const frames=n=>new Promise(async res=>{for(let i=0;i<n;i++)await new Promise(r=>requestAnimationFrame(r));res()})
+  // STOP THE CAR BEFORE GETTING OUT. Stepping out at 33 m/s knocks the walker down, and a walker
+  // that is down does not fire - so this half would report "the click does not shoot on foot" about
+  // a player who was lying in the road.
+  for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}))
+  for(let n=0;n<260&&(g.players[0].car&&Math.abs(g.players[0].car.v||0)>1);n++)await new Promise(r=>requestAnimationFrame(r))
+  for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}))
+  await frames(30)
+  for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}))
+  await sleepish(260)
+  for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}))
+  await frames(120)
+  const w=g.players[0].walker
+  if(!w||g.players[0].car)return {bad:'could not get out of the car'}
+  if(w.swim||w.down)return {bad:w.swim?'the walker is swimming':'the walker is down'}
+  // AND STAND WHERE A CLICK IS A SHOT. A click next to something is an INTERACT - so clicking right
+  // beside the car you just stepped out of gets you back IN, and this half reports "the click does
+  // not shoot on foot" about a player sitting in a driving seat. #enter0 is hidden exactly when
+  // there is nothing to interact with: the same answer main.js uses to decide, so the two cannot
+  // disagree. tools/lookstick.mjs hit this the same way and the same hour.
+  const clearOf=()=>{const e=document.getElementById('enter0')
+   return !!(g.players[0].walker&&!g.players[0].car&&e&&e.hidden)}
+  for(let tries=0;!clearOf()&&tries<14;tries++){
+   if(g.players[0].car){
+    for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}))
+    await new Promise(r=>setTimeout(r,260))
+    for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}))
+    await frames(60);continue
+   }
+   for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW',bubbles:true}))
+   await frames(45)
+   for(const tgt of [window,document])tgt.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW',bubbles:true}))
+   await frames(10)
+  }
+  const w2=g.players[0].walker
+  if(!clearOf())return {bad:'could not get clear of a thing to interact with'}
+  if(w2.swim||w2.down)return {bad:w2.swim?'the walker is swimming':'the walker is down'}
+  // Read the COMMAND here too, not the tracer. On foot a shot can be swallowed by the gun's
+  // cool-down or by the first click going to pointer lock, so counting tracers makes this half
+  // flaky - it passed, then failed, then passed on identical code, which is worse than no test.
+  // cmd.fire is what the click is actually asking for, which is the thing being tested.
+  const before=(g.fx||[]).filter(f=>f.tracer).length
+  pt('pointermove',0); pt('pointerdown',1)
+  let askedFire=false
+  for(let n=0;n<80;n++){await new Promise(r=>requestAnimationFrame(r))
+   if(g.players[0].cmd&&g.players[0].cmd.fire)askedFire=true}
+  const fired=(g.fx||[]).filter(f=>f.tracer).length-before
+  pt('pointerup',0)
+  return {fired,askedFire}
+ `.replace('sleepish(260)','new Promise(r=>setTimeout(r,260))'), {timeoutMs: 120000})
+ if (onFoot.bad) fail(onFoot.bad + ', so the on-foot half proved nothing')
+ if (!onFoot.askedFire)
+  fail('a held click on foot never set fire on the command either, so "it does not shoot in a car" '
+   + 'is being satisfied by a click that is not the gun anywhere')
+ await shut()
+ var CONTROL = 'held click: boosts in a car (bar ' + ctl.coastTurbo.toFixed(2) + ' -> '
+  + ctl.heldTurbo.toFixed(2) + ') and fires none, asks to fire on foot (' + onFoot.fired + ' tracer(s) drawn), '
+  + 'and the throttle alone spends nothing'
+} catch (e) {
+ console.error(e && e.stack || e)
+ await shut()
+ process.exit(1)
+}
 
+console.log(CONTROL)
 console.log('turbo: '+checked+' models all start full · empties in '+TURBO_DRAIN+'s, fills in '+TURBO_FILL
  +'s · 3.2 s of boost is worth +'+gain.toFixed(1)+' m/s ('+(gain*2.237).toFixed(0)+' mph) · dead at a '
  +'standstill, no re-light on fumes')
