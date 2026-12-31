@@ -148,9 +148,23 @@ assert.equal(silly.length,0,'types whose measured top is more than twice their h
 //    anything below the car, so the band starts at the car.
 {
  const third=readFileSync(new URL('../city/third.js',import.meta.url),'utf8').replace(/\s+/g,'')
- assert(/#defineIN_OCC\(q,yr\)\(.*vWorld\.y>max\(yr\.x\+\.35,uFocus\.y-\.6\)/.test(third),
-  'the cutaway band starts at the occluder box base again, not at the car - a wide item standing on '
-  +'the ground will dither the road out from under you')
+ // THE PROPERTY, NOT THE CONSTANT. This asked for the literal `uFocus.y-.6` and went red the day
+ // that floor became a developer slider - `uFocus.y+uFloor`, so that a parked car standing inside a
+ // faded building's box stops being dithered away with it. The band was still tied to the car,
+ // which is the whole point of the assertion, and the check could not see it. The same mistake as
+ // tools/missiles.mjs grepping for `missile(g,a)`: a test pinned to the spelling of an expression
+ // fails on every improvement to it.
+ //
+ // So: the lower edge is the greater of the box's own base and something derived from the CAR's
+ // height. A band that starts at the box base alone is the fault; what the car-side term is tuned
+ // to is a separate question, held by tools/seesolid.mjs.
+ const band=/#defineIN_OCC\(q,yr\)\([^)]*vWorld\.y>max\(yr\.x\+\.35,([^)]*)\)/.exec(third)
+ assert(band,'the cutaway band is no longer written as max(box base, something) at all, so nothing '
+  +'here can tell whether it starts at the car or at the box')
+ assert(/uFocus\.y/.test(band[1]),'the cutaway band starts at the occluder box base again ('+band[1]
+  +'), not at the car - a wide item standing on the ground will dither the road out from under you. '
+  +'A crane measures 34.9 m across, a skyway arch 35.2, a signal gantry 12.2, and all three stand on '
+  +'the ground: their footprints cover a plaza.')
  // and it still ENDS at the box, or a tall box would hole the sky
  assert(/vWorld\.y<yr\.y\+\.4\)/.test(third),'the cutaway band no longer ends at the top of the box')
 }

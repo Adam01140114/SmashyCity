@@ -610,11 +610,17 @@ export function drawnTop(o){
 // AND A MARGIN FOR WHAT THE CACHE CANNOT HOLD. Some models read the item's POSITION - a hash for
 // a wind-blown lean, the neighbour a power line runs to - and position cannot go in a bounded
 // cache without making it one entry per item. Measured across a 16 x 16 sweep of seed 413, that
-// residual is at most 0.64 m (linepole), and the six types that show it at all sit between 0.24
-// and 0.64. This is a little over TWICE that, and it is a measurement rather than a fudge because
-// tools/roofcut.mjs measures the residual for itself and fails if it ever passes HALF of this -
-// so the margin is a bound being enforced, not a number quietly absorbing whatever turns up.
-export const SPREAD_MARGIN=1.5
+// residual is at most 1.21 m (linepole), and it is a little over TWICE that, which is a measurement
+// rather than a fudge: tools/roofcut.mjs measures the residual for itself and fails if it ever
+// passes HALF of this - so the margin is a bound being enforced, not a number quietly absorbing
+// whatever turns up.
+//
+// IT MOVED WHEN THE ROAD DID. It was 1.5 against a 0.64 m residual, and the carriageway going from
+// 13.2 m to 19.8 m pushed the telegraph line 3.3 m further out: a pole stands a fixed distance
+// behind the kerb, so the SPAN from one pole to the next grew, and the span is drawn from the
+// pole's own centre. The residual went 0.64 to 1.21 and roofcut went red, correctly - it is the
+// one thing watching whether this number still bounds anything. Re-measured, not relaxed.
+export const SPREAD_MARGIN=2.6
 export function drawnSpread(o){
  const hw=(o.w||0)/2,hl=(o.l||0)/2
  if(!o.type)return [hw,hl]
