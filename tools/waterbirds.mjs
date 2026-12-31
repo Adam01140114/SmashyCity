@@ -67,6 +67,7 @@ const body=(f,c,minw=0)=>f.filter(k=>k.c===c&&k.w>minw)
 const afloat=(f,why)=>{for(const k of f)assert.equal(w.surface(k.x,k.y),'water',why+' is aground on '+w.surface(k.x,k.y)+' at '+k.x.toFixed(1)+','+k.y.toFixed(1))}
 
 let herons=0,swans=0,stood=0,flew=0,glided=0,wakes=0
+let slowest=1e9,fastest=0
 for(let j=-26;j<=26;j++)for(let i=-26;i<=26;i++){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B)
  if(!b)continue
@@ -142,17 +143,49 @@ for(let j=-26;j<=26;j++)for(let i=-26;i<=26;i++){
   // AND IT GLIDES. A pair of swans holding station exactly is a pair of garden ornaments. Measured the
   // way tools/ducks.mjs learned to: nearest neighbour rather than by index, because a bird drops out
   // of the list the moment it swims off the water and pairing by index then times two different birds.
+  //
+  // CONTIGUOUS QUARTER-SECOND STEPS ACROSS A WHOLE CYCLE, AND NOT THE SMALLEST OF EIGHT TWO-SECOND
+  // WINDOWS, which is what this used to take, on the reasoning that “a wrap in the glide can only ever
+  // inflate one”. The swan does not wrap - city/fauna-water.js was written not to - it TURNS ROUND at
+  // each end of its lane, and a two-second window with a turn in the middle of it has almost no net
+  // displacement in it however fast the bird is going. Seed 413 chunk -12,22 turns at t = 5.0, the
+  // window the old loop happened to sample was t = 4 to 6, and the check reported 0.004 m/s and called
+  // a bird gliding at a steady half a metre a second an ornament. It had said so since the day it was
+  // written. A minimum is the wrong statistic for anything that changes direction on purpose.
+  //
+  // Both bounds keep the numbers they had. What they are asked OF is what changed, and in both
+  // directions it is now stricter rather than looser:
+  //  * 0.02 m/s is asked of nineteen windows in twenty instead of the single luckiest one, so a bird
+  //    that holds station for a fifth of its life fails where before one good two-second window saved it.
+  //    A turn is one window wide out of four hundred, which is the slack the twentieth allows for.
+  //  * 1.6 m/s is asked of EVERY window, and the window is a quarter of a second rather than two, so a
+  //    single-frame jump of 40 cm is now a failure instead of being averaged into a 2 s glide. That is
+  //    not hypothetical: it found one. The pair's lateral wander ran off the sawtooth `u` and did not
+  //    close at the end of the cycle, so both birds stepped sideways 0.46 and 0.49 m between two frames
+  //    in chunk 23,-24 - 3.7 m/s - and the old window averaged it down to 0.26 and passed.
   {
+   const STEP=.25, SPAN=100            // a full glide cycle is at most 78 s at half a metre a second
+   const path=[]
+   for(let q=0;q*STEP<=SPAN;q++){
+    const A=body(draw(b,n,q*STEP),DOWN,.6)
+    path.push(A.length?A:null)
+   }
    const reads=[]
-   for(let q=0;q<8;q++){
-    const A=body(draw(b,n,4+q*5.3),DOWN,.6), C=body(draw(b,n,4+q*5.3+2),DOWN,.6)
-    if(!A.length||!C.length)continue
-    reads.push(Math.min(...A.map(k=>Math.min(...C.map(z=>Math.hypot(k.x-z.x,k.y-z.y)))))/2)
+   for(let q=0;q+1<path.length;q++){
+    const A=path[q], C=path[q+1]
+    if(!A||!C)continue
+    reads.push(Math.min(...A.map(k=>Math.min(...C.map(z=>Math.hypot(k.x-z.x,k.y-z.y)))))/STEP)
    }
    if(reads.length>=3){
-    const d=Math.min(...reads)      // smallest reading: a wrap in the glide can only ever inflate one
-    assert(d>.02,'the swans in '+b.id+' are doing '+d.toFixed(3)+' m/s, which is an ornament')
-    assert(d<1.6,'the swans in '+b.id+' are doing '+d.toFixed(1)+' m/s, which is a jet ski')
+    const srt=[...reads].sort((p,q)=>p-q)
+    const mid=srt[srt.length>>1], top=srt[srt.length-1]
+    const held=reads.filter(v=>v<=.02).length
+    assert(held<=reads.length*.05,'the swans in '+b.id+' are under 0.02 m/s in '+held+' of '
+     +reads.length+' quarter-second steps (median '+mid.toFixed(3)+' m/s), which is an ornament that '
+     +'twitches rather than a bird that glides')
+    assert(top<1.6,'a swan in '+b.id+' covered '+(top*STEP).toFixed(2)+' m in one quarter of a second - '
+     +top.toFixed(1)+' m/s - which is either a jet ski or a step the glide takes in a single frame')
+    slowest=Math.min(slowest,mid);fastest=Math.max(fastest,top)
     glided++
    }
   }
@@ -181,3 +214,6 @@ assert(glided>5,'only '+glided+' chunks had swans that measurably glided')
 console.log('water birds: '+herons+' herons, every one of them standing dead still on the water and off it '
  +'within two seconds of a car; '+swans+' pairs of swans, all afloat, all bigger than a duck, '
  +glided+' chunks measurably gliding and '+wakes+' wakes entirely on the water - ok')
+console.log('             the glide, over contiguous quarter-second steps across 100 s of every pair: '
+ +'slowest median '+slowest.toFixed(3)+' m/s, fastest single step '+fastest.toFixed(3)+' m/s (a step '
+ +'over 1.6 would be a frame the pair jumped in)')

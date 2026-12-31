@@ -31,7 +31,7 @@
 //     position, so a model whose tallest box moves with a hash disagrees with its own cached footprint.
 import assert from 'node:assert/strict'
 import {World,B,generate} from '../city/world.js'
-import {RIVER} from '../city/riverside.js'
+import {RIVER,MARSH} from '../city/riverside.js'
 import {inSweep} from './sweep.mjs'
 class Shape{scale(){return this}translate(){return this}}
 globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
@@ -45,6 +45,24 @@ assert(KIND.size===10,'city/riverside.js RIVER lists '+KIND.size+' kinds, not te
 const placed=new Map(),sampled=new Map(),example=new Map()
 const wrong=[],seeds=[413,7,2]
 let chunks=0,items=0
+// 1b: AND NOTHING THE RIVER DID NOT PUT THERE IS STANDING IN ITS WATER.
+//
+// Everything above asks whether the river's own ten are where they said they would be. It cannot see the
+// opposite fault, which is the one that actually got into the game: something from ANOTHER file standing
+// in the channel. The river's own furniture asks the water first - riverNature() through wetAt/dryAt,
+// marshIn() through shoreSurface(), and both are pinned to surface() above - so an item in the water
+// that riverside.js did not place is, by construction, an item put down by a file that does not know
+// the river is there. That is a rule about PROVENANCE and not a list of villains, which is why the set
+// is read out of city/riverside.js's own exports: add an eleventh model to RIVER and it is covered.
+//
+// WHY THIS IS THE CHECK AND NOT ANOTHER GUARD IN riverNature(). Three of the ten span the channel -
+// cascadeStep, riverRapids and beaverDam are 15 m across an 18 m river - so they overlap in x with
+// everything and clear() can only give them room along y. A 6 m run of wall down the middle of the water
+// therefore does not read as "a wall in the water", it reads as "cascadeStep was never placed", which is
+// four assertions further down and says nothing about why. Ask the real question here.
+const OWN=new Set([...RIVER.map(r=>r[0]),...MARSH,'weir','staithe','rowboat'])
+const PASSING=new Set(['coin','repair','vehicle'])      // not furniture: they are spawned, and they move
+const adrift=new Map()
 for(const seed of seeds){
  const w=new World(seed)
  for(let i=-40;i<=40;i++)for(let j=-40;j<=420;j++){
@@ -60,6 +78,11 @@ for(const seed of seeds){
   // connected.mjs's loop (`i%2===0&&j%2===0`), so widening that loop left this stale and the check
   // went on reporting a gap that had just been closed. See tools/sweep.mjs.
   const seen=inSweep(seed,i,j)
+  for(const o of b.items){
+   if(o.gone||OWN.has(o.type)||PASSING.has(o.type))continue
+   if(w.surface(o.x,o.y)!=='water')continue
+   adrift.set(o.type,(adrift.get(o.type)||0)+1)
+  }
   for(const o of mine){
    const [,where,,ww,ll]=KIND.get(o.type)
    items++
@@ -94,6 +117,21 @@ assert.equal(wrong.length,0,wrong.length+' of '+items+' river model(s) are not o
  +'declare:\n  '+wrong.slice(0,10).join('\n  ')+'\n\nA weir in a car park is worse than no weir. '
  +'city/riverside.js riverNature() tests the water itself before it places anything; if these are '
  +'wrong then that test is wrong, and surface() is the one thing that decides.')
+let afloat=0
+for(const v of adrift.values())afloat+=v
+assert.equal(afloat,0,afloat+' item(s) that city/riverside.js did not place are standing in the river on '
+ +seeds.length+' seeds - '+[...adrift].sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+v).join(', ')+'.\n\n'
+ +'Everything the river puts down asks the water first; these were put down by a file that does not know '
+ +'the river is there. city/verge.js lays the fields\u2019 boundary at ROAD_EDGE+8.4, which was u = 15.0 '
+ +'at a 6.6 m road half width - exactly the west waterline - and is u = 18.3 at 9.9, three metres into an '
+ +'eighteen metre channel - and it places the roadside landmarks off the same measurement. The gate\u2019s '
+ +'hay bales have been in the water at both widths, so they are older than the widening and want the same '
+ +'fix. It is not a '
+ +'river problem either: on seed 413 over 121x181 chunks, 2,068 sections of road edging now stand in '
+ +'water or lava where 377 did, 442 pollarded willows in the Grand canal and 166 guard rails in a lava '
+ +'pool among them. A wall down two thirds of the channel is also why the three 15 m models below cannot '
+ +'be placed: they span the water, so clear() can only ever give them room along y.')
+
 for(const [t] of KIND){
  assert(placed.get(t),'not one '+t+' was placed anywhere on '+seeds.length+' seeds of river')
  assert(sampled.get(t),t+' is placed '+placed.get(t)+' times and never once in a chunk that '

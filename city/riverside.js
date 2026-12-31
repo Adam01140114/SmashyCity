@@ -63,10 +63,9 @@ export const BERTH=2.4           // from the bank edge to the middle of a moored
 // sweep - the mill race drew three attempts and none of them landed in the chunks tools/connected.mjs
 // samples. Four spots is four kinds a chunk, and measured over the sweep those checks really walk all
 // ten turn up on every seed tried. The spots are spaced so nothing at l=5 can reach the road verge at
-// either end (the item band is 6.6 to 41.4 across a chunk) or its neighbour: 10, 18, 30, 38, which also
-// leaves the middle of the chunk - where the landing, its boat and the weir all stand - between two of
-// them rather than under one.
-export const SPOTS=[10,18,30,38]
+// either end or its neighbour, which also leaves the middle of the chunk - where the landing, its boat
+// and the weir all stand - between two of them rather than under one. SPOTS is worked out from
+// ROAD_EDGE below, under RIVER, because the longest l in RIVER is one of the two numbers that decide it.
 export const RIVER=[
  //  type            where     across/out   w     l     h    mirrored?
  ['cascadeStep',    'water',   .5,         15,   4.6,  1.55, false],
@@ -80,6 +79,36 @@ export const RIVER=[
  ['millRace',       'bank',   3.2,          4.8, 4.4,  2.70, false],
  ['floodWrack',     'bank',   3.2,          2.2, 2.2,  5.40, true ],
 ]
+
+// WHERE ALONG THE CHUNK THE FOUR SPOTS SIT - DERIVED FROM THE ROAD'S HALF WIDTH, NOT WRITTEN DOWN.
+//
+// This used to read `[10,18,30,38]`, and those were the right numbers for a 13.2 m carriageway: the road
+// reached 6.6 m in from each end of the chunk, so the band an item may stand in was 6.6 to 41.4 and a spot
+// 3.4 m inside that held the longest model in RIVER (l = 5) and its 0.3 m of jitter clear of the asphalt
+// with 0.6 m to spare. The carriageway is 19.8 m now (city/roadwidth.js, Dec 30 2026): ROAD_EDGE went
+// 6.6 -> 9.9, the bridge deck at each end of a river chunk grew with it, and 10 and 38 ended up UNDER IT.
+// Measured on seed 413 at that point, every one of the 24 misplaced models in the sweep was at v = 10 or
+// v = 38 and none anywhere else, and over three seeds 257 of 323 were standing on a bridge or a road
+// (tools/rivermodels.mjs). Nothing about the spots was ever wrong; they were a distance from a road,
+// written as a chunk coordinate, and the road moved.
+//
+// So it is a derivation now and the next widening carries it: the two outer spots stand CLEAR off each
+// end of the item band, and the two inner ones two sevenths and five sevenths along it - which is where
+// 18 and 30 sat in the 28 m band a 6.6 m road left, so the river that shipped comes back exactly at the
+// old width. At 9.9 they are 13.3, 19.41, 28.59 and 34.7, still more than 5.3 m apart (what two l = 5
+// models and clear()'s own pad need) and still with the middle of the chunk between the inner two.
+const LONGEST=Math.max(...RIVER.map(r=>r[4]))   // the longest model on the list, down the chunk
+const JITTER_Y=.3                               // and the y jitter riverNature() gives it, below
+const CLEAR=LONGEST/2+JITTER_Y+.6               // 3.4 m at l = 5, which is what 10 and 38 were
+const ALONG=[0,2/7,5/7,1]
+// AND IT IS WORKED OUT ON FIRST USE RATHER THAN AT MODULE LEVEL, which is forced and not a preference:
+// it needs B, and city/world.js is inside the import cycle this file is inside (world -> riverside ->
+// world), so a module-body constant that reads B gets "Cannot access 'B' before initialization"
+// depending only on which file node happened to load first - measured, not guessed, the first draft of
+// this line died that way. city/roadwidth.js is the write-up of the trap, and the reason ROAD_EDGE is
+// safe to read here while B is not: roadwidth.js imports nothing, so it is always loaded first.
+let _spots=null
+export const spotsAlong=()=>_spots||(_spots=ALONG.map(f=>ROAD_EDGE+CLEAR+f*(B-2*(ROAD_EDGE+CLEAR))))
 
 export const SILL=[1.2,3.4]      // the weir: how far it stands proud, and how far it reaches downstream
 export const TIMBER='#6f5538'
@@ -187,6 +216,28 @@ function shoresOf(b){
  return out
 }
 
+// WHERE ALONG A RIVER BANK THE FOUR STATIONS SIT - off ROAD_EDGE, for the same reason SPOTS is.
+//
+// This read [11,18,32,38], and those were a 6.6 m road's numbers: the bridge deck at each end of a river
+// chunk reached 6.6 m in, and a station at 11 held its own box (up to 1.5 m of it along the shore) and
+// its 1.5 m of along jitter clear of it. ROAD_EDGE is 9.9 now, the decks reach 9.9 m in, and the probe
+// at a station of 11 or 38 comes back ROAD - so nothing is placed there. It fails SAFE, which is why
+// nothing went red and why it had to be measured to be seen: counted on seed 413, 257 marsh items over
+// 60 river chunks where the same sweep used to find 360 - 4.28 a chunk against 6, a margin missing
+// nearly a third of its reeds with no check anywhere saying so.
+//
+// The stations are the shipped pattern re-measured into the band the road now leaves: 5%, 29%, 78% and
+// 99% of it, which is where 11, 18, 32 and 38 stood in the band a 6.6 m road left - so the river that
+// shipped comes back to the metre at the old width, and the next widening carries itself.
+const ALONG_JITTER=1.5           // the along jitter marshIn() gives a station, below
+// half the longest box ALONG a shore (BOX[0]) and that jitter - read off BOX rather than typed, the
+// same way SPOTS reads the longest l off RIVER
+const MARSH_CLEAR=Math.max(...Object.values(BOX).map(k=>k[0]))/2+ALONG_JITTER
+const STATION=[.05,.29,.78,.99]
+let _stations=null
+const riverStations=()=>_stations||(_stations=STATION.map(f=>
+ ROAD_EDGE+MARSH_CLEAR+f*(B-2*(ROAD_EDGE+MARSH_CLEAR))))
+
 export function marshIn(seed,b,groundAt){
  const shores=shoresOf(b)
  if(!shores.length)return
@@ -194,7 +245,15 @@ export function marshIn(seed,b,groundAt){
  // so no two reaches read the same; a lake shore has the beach's palms and its dock in the middle of it,
  // so it gets three that stay out of their way.
  const river=b.zone==='River'
- const SLOT=river?[11,18,32,38]:[9,18,38]
+ // THE LAKE KEEPS [9,18,38] AND THAT IS A DECISION, NOT AN OVERSIGHT. Its three are a BEACH pattern,
+ // not a distance from a road: a Lake block is three chunks square and its road is a ring round the
+ // whole block, so the only stations the widening reached are the first one in a block's two low corner
+ // chunks. Measured on seed 413 over 482 lake chunks, 1,526 marsh items against 1,613 before the road
+ // widened - 87 stations, 0.18 a chunk, and every one of them refused by the probe rather than placed
+ // wrong. Clamping all three into the band would move a THIRD of every lake shore 3.9 m along itself to
+ // recover two corners per block, which is a worse world than the one it fixes. The river's four are a
+ // different case and that is why they are derived: all four of those were laid out against a road.
+ const SLOT=river?riverStations():[9,18,38]
  for(let e=0;e<shores.length;e++){
   const sh=shores[e]
   const drop=river?(mix(seed^0x5ea1,b.i*4+e,b.j)>>>3)%4:-1
@@ -266,11 +325,28 @@ const clear=(items,x,y,w,l,pad)=>!items.some(o=>
 // THE RIVER'S OWN FEATURES, three to a chunk. Run AFTER the landing, the boat and the weir are in the
 // chunk, so `clear` can see them: a cascade through a weir, or a log jam across a moored boat, is what
 // placing these first would have produced.
+//
+// IF THE WIDE ONES GO THIN, LOOK FOR A WALL IN THE WATER BEFORE YOU LOOK HERE. Three of these span the
+// channel - cascadeStep, riverRapids and beaverDam are 15 m across an 18 m river - so they overlap in x
+// with EVERYTHING and `clear` can only ever give them room along y. city/verge.js lays the fields'
+// boundary at `EDGE+8.4`, which at a 6.6 m road half width was u = 15.0, exactly the river's west
+// waterline, and at 9.9 is u = 18.3, which is three and a bit metres INTO the channel. Measured on seed
+// 413 over 121x181 chunks: 329 sections of the fields' boundary standing in the river, 321 of them dry
+// stone wall, four 6 m sections a chunk running v = 9 to 33 - and NONE AT ALL on the same sweep before
+// the road widened. It is not a river problem either: 2,068 sections of road edging across nine zones
+// are in water or lava where 377 were, among them 442 pollarded willows in the Grand canal and 166 guard
+// rails in a lava pool. A wall down two thirds of the water leaves a 15 m model exactly one spot in four
+// to stand in. Counted over three seeds,
+// cascadeStep and riverRapids fell to NONE PLACED ANYWHERE and beaverDam to one. Put the wall back on
+// the bank and the same sweep, with the spots below unchanged, places 480 models over 262 river chunks
+// with all ten kinds present. The number here is right; the wall is in the wrong place, and the fix
+// belongs in city/verge.js, not in another guard here.
 function riverNature(seed,b,groundAt){
  const turn=mix(seed^0x5e11,b.i*3+1,b.j*5+2)>>>0
  // which way the water is going, once for the chunk, read off the ground the same way the weir reads it
  const mid=b.x+(WATER[0]+WATER[1])/2
  const down=groundAt(seed,mid,b.y+31)<groundAt(seed,mid,b.y+17)?1:-1
+ const SPOTS=spotsAlong()
  for(let k=0;k<SPOTS.length;k++){
   const n=mix(seed^0x7a10^(k*7),b.i,b.j)>>>0
   const [type,where,at,w,l,hh,mir]=RIVER[(k+(turn>>>5))%RIVER.length]
@@ -278,19 +354,32 @@ function riverNature(seed,b,groundAt){
   // u off WATER, never off a literal. 'bank' measures outward from the bank edge; the rest measure
   // across the channel, and a mirrored one is reflected about the middle of it.
   const span=WATER[1]-WATER[0]
-  const u=where==='bank'?(flip?WATER[0]-at:WATER[1]+at)
+  let u=where==='bank'?(flip?WATER[0]-at:WATER[1]+at)
    :WATER[0]+(flip?1-at:at)*span
-  const x=b.x+u+((n>>>13)%5-2)*.25
-  // AND IT LOOKS ALONG THE RIVER FOR ROOM, which is the same move the lay-by's telescope makes in
-  // city/verge.js and for the same reason. Everything here is positioned ACROSS the chunk off the WATER
-  // and ALONG it at one of four fixed spots, and the marker posts that edge a country road are
-  // positioned across the chunk off the KERB - 1.5 m behind it, which was 39.9 m on a 13.2 m
-  // carriageway and is 36.6 m on a 19.8 m one. The mill race stands at 36.2 m, on the far bank, and it
-  // is the one feature of the ten that is not mirrored, so it has only that bank to stand on: the post
-  // line walked into it and `clear` below refused ALL FOUR of its spots, because the posts are at 10,
-  // 17, 24, 31 and 38 along and the spots are at 10, 18, 30 and 38. A mill race is a stone leat on a
-  // bank and a few metres up or down that bank is still the same bank, so it moves rather than not
-  // being built - tools/catalogue.mjs had it as a model the world never places.
+  // THE BANK MODEL IS HELD INSIDE THE GRASS THE ROAD ACTUALLY LEAVES (across the chunk), AND THEN
+  // LOOKS ALONG THE RIVER FOR ROOM (down the chunk). Two different squeezes, so two different moves.
+  //
+  // ACROSS: `at` says where it WANTS to stand - so many metres out from the bank edge - and the strip
+  // it has to stand in is a width the world changes: 8.4 m of east bank at ROAD_EDGE 6.6, 5.1 m at
+  // 9.9. The old guard read `u-w/2<7||u+w/2>41`, which is 6.6 plus a margin and 41.4 less one,
+  // spelled out; at 9.9 it let a 4.8 m mill race stand with 0.5 m of itself in the carriageway and
+  // said nothing. Clamping instead of refusing is deliberate: a bank that can hold the model at all
+  // should get it, and the clamp is a no-op at any width where `at` already fits.
+  //
+  // ALONG: the marker posts that edge a country road sit 1.5 m behind the KERB - 39.9 m on a 13.2 m
+  // carriageway, 36.6 m on a 19.8 m one. The mill race stands at 36.2 m on the far bank and is the
+  // one feature of the ten that is not mirrored, so it has only that bank: the post line walked into
+  // it and `clear` refused ALL FOUR of its spots. A mill race is a stone leat on a bank and a few
+  // metres up or down that bank is still the same bank, so it moves rather than not being built.
+  let jx=((n>>>13)%5-2)*.25
+  if(where==='bank'){
+   const lo=flip?ROAD_EDGE+w/2+.05:WATER[1]+w/2+.05        // off the carriageway, and off the water
+   const hi=flip?WATER[0]-w/2-.05:B-ROAD_EDGE-w/2-.05
+   if(hi<lo)continue                               // this bank is narrower than the model; no spot here
+   u=Math.min(hi,Math.max(lo,u))
+   jx=Math.max(lo-u,Math.min(hi-u,jx))             // and the jitter is only ever what is left over
+  }
+  const x=b.x+u+jx
   const spot=b.y+SPOTS[k]+((n>>>17)%5-2)*.15
   let y=null
   for(const d of [0,-3,3,-5.5,5.5]){
@@ -298,12 +387,11 @@ function riverNature(seed,b,groundAt){
    if(cand-b.y-l/2<7||cand-b.y+l/2>41)continue    // off the junction mouths at either end
    // AND THE SURFACE IT ASKED FOR, or the spot is skipped. A weir in a car park is worse than no weir.
    if(where==='bank'){
-    if(!dryAt(seed,x,cand,groundAt))continue
-    if(u-w/2<7||u+w/2>41)continue                 // and off the road verge at either edge
+    if(!dryAt(seed,x,cand,groundAt))continue      // (the carriageway is kept off by the clamp above)
    }else{
     if(!wetAt(seed,x,cand,groundAt))continue
     // a model that spans the channel has to span water all the way across it, not just at its middle
-    if(!(wetAt(seed,x-w/2+.3,cand,groundAt)&&wetAt(seed,x+w/2-.3,cand,groundAt)))continue
+    if(where==='water'&&!(wetAt(seed,x-w/2+.3,cand,groundAt)&&wetAt(seed,x+w/2-.3,cand,groundAt)))continue
    }
    if(!clear(b.items,x,cand,w,l,.3))continue
    y=cand;break

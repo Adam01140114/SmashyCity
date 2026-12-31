@@ -160,21 +160,55 @@ assert.equal(onRoad,0,onRoad+' lizard box corners of '+feet+' are standing in a 
  // centre, so half a turn is the same box and asserting an exact angle fails on a drawing that is right.
  const along=(yaw,dx,dy)=>{const n=Math.hypot(dx,dy)||1
   return Math.abs(Math.sin(yaw)*dx/n-Math.cos(yaw)*dy/n)}
+ // WHICH BOXES ARE THE ANIMAL'S, AND WHICH TWO OF THEM ARE ITS ENDS - FOUND, NEVER NUMBERED.
+ //
+ // THIS ASSERTION USED TO BE HANDED THREE BOX INDICES PER ANIMAL, AND THE VULTURE'S WERE WRONG FROM THE
+ // DAY IT WAS WRITTEN. The lizard draws body, head, tail at 0, 2 and 4 and the bird does not: its head
+ // is box 1 and its square tail is box 2, so `look(vultureChunks,0,2,3,...)` read the TAIL as the head
+ // and the LEFT WING as the tail. The line between those two is 51 degrees across the body BY
+ // CONSTRUCTION - no correct drawing of a bird with wings could ever satisfy it - and the message the
+ // check then printed said the opposite of what it had measured: "its boxes are square to the world"
+ // about a bird every one of whose boxes was turned to 6.64 rad. Measured on seed 413 in chunk -13,-96,
+ // the real head-to-tail line lies 0.0 degrees off the body's own axis.
+ //
+ // A NUMBERED PART IS THE TRAP AGENTS.MD NAMES FOR THE SPELLING OF AN EXPRESSION. It fails on every
+ // drawing that is right, including the one it was written against, and it teaches the next person to
+ // stop reading it. What this line has to be TRUE OF is that the animal's own length - the line from the
+ // back of it to the front of it - lies along the axis its boxes declare. So the animal is taken to be
+ // the boxes that share the first box's yaw and stand within 2.2 m of it (one bird of the three on the
+ // thermal, one lizard of the three on the rock), and its head and its tail are simply the two ends of
+ // that cloud along the declared axis - whichever way round they come out, since a box is symmetric
+ // about its own centre and half a turn is the same box.
+ //
+ // It still fails on the bug it was written for. With the yaw dropped by a seven-argument wrapper every
+ // box reads yaw 0 while its OFFSET is turned, so the two ends along the frame's own axis come out as
+ // the head and a WINGTIP - and mutation-tested on the vulture, that is 0.79 (37 degrees), well under
+ // the bar. The `turned` count below catches it a second time, because a dropped yaw is a yaw of zero.
  let turned=0,checked=0
- const look=(chunks,body,head,tail,what)=>{
+ const NEAR=2.2            // a vulture's fingered tip is 1.64 m out from its body, a lizard's tail .74
+ const look=(chunks,what)=>{
   for(const b of chunks.slice(0,40)){
    const bs=rig(w,b,6.2,false).boxes
-   if(bs.length<=tail)continue
-   const k=along(bs[body].yaw||0,bs[head].x-bs[tail].x,bs[head].y-bs[tail].y)
+   if(!bs.length)continue
+   const yaw=bs[0].yaw||0, a0=bs[0]
+   const mine=bs.filter(k=>(k.yaw||0)===yaw&&Math.hypot(k.x-a0.x,k.y-a0.y)<NEAR)
+   assert(mine.length>4,what+' put only '+mine.length+' boxes on one bearing within '+NEAR+' m of each '
+    +'other, so there is no animal here to ask which way it points')
+   // every box of it along the axis its own yaw declares - city/streets.js box() turns about three’s
+   // Y, so a box’s `l` axis points along world (sin yaw, -cos yaw)
+   const al=k=>Math.sin(yaw)*(k.x-a0.x)-Math.cos(yaw)*(k.y-a0.y)
+   const ends=[...mine].sort((p,q)=>al(p)-al(q))
+   const tail=ends[0], head=ends[ends.length-1]
+   const k=along(yaw,head.x-tail.x,head.y-tail.y)
    checked++
-   assert(k>.998,what+' is drawn at yaw '+(bs[body].yaw||0).toFixed(2)+' and its body box lies '
+   assert(k>.998,what+' is drawn at yaw '+yaw.toFixed(2)+' and its body box lies '
     +(Math.acos(Math.min(1,k))*180/Math.PI).toFixed(0)+' degrees across the line from its own tail '
     +'to its own head - its boxes are square to the world and only its parts were turned')
-   if(Math.abs(bs[body].yaw||0)>.3)turned++
+   if(Math.abs(yaw)>.3)turned++
   }
  }
- look(lizardChunks,0,2,4,'the lizard')
- look(vultureChunks,0,2,3,'the vulture')
+ look(lizardChunks,'the lizard')
+ look(vultureChunks,'the vulture')
  assert(checked>20,'only '+checked+' animals were asked which way they point')
  assert(turned>8,'only '+turned+' of '+checked+' animals are turned more than 0.3 rad, so this test '
   +'would pass on an animal whose yaw was always zero')

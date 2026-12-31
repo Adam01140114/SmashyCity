@@ -9039,3 +9039,126 @@ section 3b's `lowest>=12` fails at 11.3.
 `c46600f` with nothing of ours applied. Same family - `roadworthy()` painting road on a cliff.
 
 Both are logged in `REQUESTS.json` under `known_red_checks` with the measurements.
+## Three red checks: a distance from a road written as a chunk coordinate, and two checks reading the wrong thing
+
+Dated first, each in a clean detached worktree, because a regression and a check that was born red want
+opposite fixes.
+
+| check | `db71e93` | `2c9c68d` (before the widening) | `a81fcd5` (the widening) | `main` |
+|---|---|---|---|---|
+| `rivermodels` | green, 504 models | green, 504 models | **red, 257 of 323** | red, 257 of 323 |
+| `volcfauna` | red, same message | - | - | red, same message |
+| `waterbirds` | red, same message | - | - | red, same message |
+
+So one regression and two checks that have never passed. `volcfauna` and `waterbirds` both arrived at
+`e3c44c4`; neither has ever been green, which is why nothing about today's parallel work explains them.
+
+### 1. `rivermodels` - the road moved and the river's furniture did not
+
+**A number that is a distance from a road, written as a chunk coordinate, is a stale constant the moment
+the road moves.** That is the whole of it, and it is worth saying as a rule because it is the second
+family of stale thing found this week - the first was a check pinned to the spelling of an expression.
+
+`city/riverside.js` had `SPOTS=[10,18,30,38]`, where along a 48 m chunk the river's own ten models stand,
+and a bank guard reading `u-w/2<7||u+w/2>41`. Both were correct for a 13.2 m carriageway: the road
+reached 6.6 m in from each end, so 10 and 38 held the longest model (l = 5) and its 0.3 m of jitter clear
+of it with 0.6 m to spare, and 7 and 41 were 6.6 and 41.4 with a margin. `ROAD_EDGE` is 9.9 now. The
+bridge deck at each end of a river chunk grew with it and 10 and 38 ended up UNDER IT: measured on seed
+413, every one of the 24 misplaced models in that sweep was at v = 10 or v = 38 and none anywhere else.
+
+Both are derived now. `spotsAlong()` puts the outer two `max(l)/2 + jitter + 0.6` inside the band the
+road leaves and the inner two at two sevenths and five sevenths along it, which is where 18 and 30 sat in
+a 6.6 m road's band - so the river that shipped comes back to the metre at the old width and the next
+widening carries itself. The bank guard became a CLAMP: `at` says where a bank model wants to stand, and
+the strip of grass between the water and the carriageway (8.4 m at 6.6, 5.1 m at 9.9) says what it can
+have. `SPOTS` is worked out on FIRST USE and not at module level, because it needs `B` and `city/world.js`
+is inside this file's own import cycle - the first draft died on "Cannot access 'B' before
+initialization", which is the trap `city/roadwidth.js` exists to write up.
+
+The marsh went the same way and nobody noticed, because it fails SAFE: `marshIn`'s river stations read
+`[11,18,32,38]`, the probe at 11 and 38 came back ROAD, and the item was simply not placed. Counted on
+seed 413, **257 marsh items over 60 river chunks where the same sweep used to find 360** - a margin
+missing nearly a third of its reeds with no check anywhere saying so. Derived the same way, it is 360
+again. A guard that silently drops an item is worse than no guard; that sentence was already in this
+file's comments and it was true of its own stations.
+
+**Still red, and this is the part that is not mine.** `city/verge.js` lays the fields' boundary at
+`EDGE+8.4`, which at 6.6 was u = 15.0 - exactly the river's west waterline - and at 9.9 is u = 18.3,
+three metres INTO an eighteen metre channel. Measured on seed 413 over 121x181 chunks, against the same
+sweep in a worktree at `2c9c68d`:
+
+| | before the widening (u = 15.0) | now (u = 18.3) |
+|---|---|---|
+| sections of road edging in water or lava | **377** of 29,186 | **2,068** of 22,860 |
+| zones affected | Canal town, Oasis | those two and River, Grand canal, Misty terraces, Chocolate river, Stone bridge river, Lava river, Lava fields |
+| in the River itself | **none** | **329**, 321 of them dry stone wall |
+
+Four 6 m sections of wall a chunk, running v = 9 to 33, plus 442 pollarded willows standing in the Grand
+canal and 166 guard rails in a lava pool. Three of the river's ten models span the channel (15 m of an 18 m river), so
+they overlap in x with everything and `clear` can only give them room along y - and a wall down two
+thirds of the water leaves them one spot in four. Over three seeds `cascadeStep` and `riverRapids` fell
+to none placed anywhere and `beaverDam` to one. Put the wall back on the bank and the identical sweep,
+with the spots above unchanged, places **480 models over 262 river chunks with all ten kinds present**.
+The fix belongs in `city/verge.js`, which another agent holds, and not in another guard in `riverside.js`.
+
+What `rivermodels` could do about it, and does now, is **ask the real question instead of a symptom**. It
+used to report this as "not one cascadeStep was placed anywhere", which is four assertions downstream of
+the cause and says nothing about it. There is a new assertion above that one: **nothing city/riverside.js
+did not place may stand in the river's water.** It is a rule about PROVENANCE rather than a list of
+villains - everything the river puts down asks the water first, through `wetAt`/`dryAt` and
+`shoreSurface()`, both pinned to `surface()` by the assertion above it, so anything else in the channel
+was put there by a file that does not know the river is there. The set it allows is read out of
+`riverside.js`'s own exports, so an eleventh model in `RIVER` is covered without touching the check.
+
+Measured on the check's own sweep - three seeds, 81 x 461 chunks - against the same sweep at `2c9c68d`
+and against a worktree with the wall put back on the bank:
+
+| | before the widening | now | wall back on the bank |
+|---|---|---|---|
+| in the river, and not the river's own | **86** | **1,130** | **111** |
+| | bale 86 | drystone 987, bale 56, fieldfence 31, hedgewreck 26, farmstall 20, logstack 10 | bale 55, hedgewreck 26, farmstall 20, logstack 10 |
+
+**All 1,044 of the new ones come from `city/verge.js`** - the field boundary and its gate at `EDGE+8.4`,
+and the roadside landmarks (`hedgewreck`, `farmstall`, `logstack`) it places from the same measurement.
+The hay bales of the gate's smallholding were in the water at BOTH road widths, so they are not this
+week's regression - they are the same fault, older, and they want the same fix: **`verge.js` should ask
+the ground before it lays a field boundary, a landmark, or the smallholding beside its gate.** It is one
+file and one question, and it clears both.
+
+### 2. `volcfauna` - the check named the wrong boxes, and said the opposite of what it measured
+
+The assertion is right and important: an animal built on a bearing and drawn through one of the
+seven-argument wrappers comes out with its OFFSETS turned and its BOXES square. But it was handed three
+box INDICES per animal, and the vulture's were wrong from the day it was written. The lizard draws body,
+head and tail at 0, 2 and 4; the bird's head is box 1 and its square tail is box 2, so
+`look(vultureChunks,0,2,3,...)` read the tail as the head and the LEFT WING as the tail. That line is 51
+degrees across the body BY CONSTRUCTION - no correct drawing of a bird with wings could satisfy it - and
+the message it printed said "its boxes are square to the world" about a bird whose every box was turned
+to 6.64 rad. Measured in chunk -13,-96: the real head-to-tail line lies 0.0 degrees off the body's axis.
+Photographed both ways (`tools/.out/vulture-AFTER.png`, and `vulture-BEFORE-as-the-check-claimed.png`
+taken with the yaw deliberately dropped): the real birds are clean crosses, the mutated ones are kinked.
+
+A numbered part is the same trap as the spelling of an expression. It now asks what the line has to be
+TRUE OF: the animal is the boxes that share the first box's yaw within 2.2 m of it, and its head and tail
+are simply the two ends of that cloud along the axis those boxes declare. Mutation tested - drop the yaw
+and it reads 0.00 and 20 degrees, red.
+
+### 3. `waterbirds` - a minimum is the wrong statistic for anything that turns round
+
+It took the SMALLEST of eight two-second windows, reasoning that "a wrap in the glide can only ever
+inflate one". The swan does not wrap - this file was written not to - it TURNS ROUND at each end of its
+lane, and a two-second window with a turn in the middle of it has almost no net displacement in it
+however fast the bird is going. Seed 413 chunk -12,22 turns at t = 5.0, the window sampled was 4 to 6,
+and the check called a bird gliding at a steady half a metre a second an ornament.
+
+It now takes contiguous quarter-second steps across a whole cycle. Both bounds keep their numbers and
+both got STRICTER: 0.02 m/s is asked of nineteen windows in twenty instead of the luckiest one, and
+1.6 m/s of every window over a quarter of a second rather than two.
+
+**And the new bound found a real teleport.** The pair's lateral wander ran off the sawtooth `u`, which is
+continuous everywhere except the one place that matters - at the end of the cycle `u` drops from `cycle`
+to 0 and the sine does not come back to where it started. Measured in chunk 23,-24, both birds stepped
+sideways 0.46 and 0.49 m between two frames 0.125 s apart: 3.7 m/s, and the old two-second window
+averaged it to 0.26 and passed. Off `lead` it cannot happen - `lead` is 0 at both ends of the cycle and
+meets itself at the turn - so the pair retraces its own winding line back down the lane. Every pair on
+seed 413 now reads a median of 0.500 m/s and a fastest single step of 0.500 m/s. Both mutations go red.

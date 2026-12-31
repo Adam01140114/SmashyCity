@@ -303,8 +303,17 @@ export function waterFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   const upleg=u<usable
   const f=upleg?1:-1
   const lead=upleg?u:cycle-u
+  // AND THE WANDER HAS TO CLOSE WHERE THE CYCLE DOES. It read `Math.sin(u*.09+...)`, off the sawtooth
+  // u, which is continuous everywhere except the one place it matters: at the end of the cycle u drops
+  // from `cycle` back to 0 and the sine does not come back to where it started, so the whole pair
+  // STEPPED SIDEWAYS in a single frame - measured on seed 413 in chunk 23,-24, 0.46 m for the leader
+  // and 0.49 m for the bird astern between two reads 0.125 s apart, which is 3.7 m/s. That is the same
+  // teleport this file's own comments are about, in the one axis nobody had looked at: the glide was
+  // made not to wrap and the WANDER still did. Off `lead` it cannot - lead is 0 at both ends of the
+  // cycle and at `usable` it meets itself - so the pair simply retraces its own winding line back down
+  // the lane, which is what a bird patrolling a stretch of water does anyway.
   for(let i=0;i<2;i++){
-   const a=at.a+i*1.6+Math.sin(u*.09+i*2.1)*.5
+   const a=at.a+i*1.6+Math.sin(lead*.09+i*2.1)*.5
    const v=at.v+at.gl+lead+TRAIL-i*TRAIL
    const h=G(g.seed,a,v)
    const put=knocked(s,g,b.id+'/swan'+i,a,v,h)||plain
