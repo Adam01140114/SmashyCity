@@ -309,9 +309,42 @@ export function railModel(m,o){
  // below the next one's bottom and the model comes apart into a pile - which is exactly what it did:
  // eleven separate pieces on the steepest chunk of seed 413, with the right box count and the right
  // palette (AUDIT.md, "a model can draw, count right, and still be a pile of floating parts"). Giving
- // every buried part three quarters of a metre of skirt costs nothing to look at, because none of it is
- // above the ballast, and holds the model together up to about one in five - steeper than any railway.
- const DEEP=.75
+ // every buried part a skirt costs nothing to look at, because none of it is above the ballast.
+ //
+ // AND THREE QUARTERS OF A METRE OF IT WAS NOT ENOUGH, WHICH IS THE FAULT THIS FILE WAS CARRYING.
+ // "Holds the model together up to about one in five - steeper than any railway" was true of the line's
+ // SURVEYED gradient and wrong about the line. tools/rail.mjs section 3 measures the body of each run at
+ // a median 1.47% and skips the last 200 m at either end, where the run meets the water and the corridor
+ // cannot lift the land: it says so in its own comment, and that carve-out is right. Section 5 does not
+ // skip it - it builds the model at positions all down the line, including those ends - and the ends are
+ // where the ground really is one in one. Measured over three seeds: 348 rail chunks, median worst
+ // gradient 3.83%, but 55 of them steeper than 20%, 20 steeper than 50%, the worst 103.8%, and 90% of
+ // the steep ones within one chunk of a run end. At 104% a 4.8 m length of rail sits 2.49 m above or
+ // below the sleeper at its end and nothing reaches anything: six pieces on seed 7 chunk 18,-25.
+ //
+ // So two things, and they do different jobs:
+ //
+ // THE SKIRT IS DERIVED, NOT CHOSEN. Two consecutive lengths of one part differ in height by the fall
+ // over one length, and they are joined while that is less than how deep the part reaches - its own
+ // thickness plus the skirt. So the skirt IS the fall over a length: the overlap is then the part's own
+ // thickness, which is positive at every gradient the world can produce, 104% included. Nothing below is
+ // tuned until a run goes green; it is the arithmetic of two boxes meeting, and .75 stays as the floor
+ // because that is the right skirt for a line at its surveyed 1.5% and costs nothing there.
+ //
+ // AND THE LENGTHS ARE NOT CUT FINER, WHICH WAS TRIED FIRST AND IS WRONG. Shorter treads is the obvious
+ // answer to a staircase and it takes the model APART rather than putting it together: a length of rail
+ // is held by the sleeper AT ITS MIDDLE and by nothing else - the rails are at x = +- .76 and the only
+ // other box that reaches there is the baseplate on a sleeper - and the sleepers stand at TIES fixed
+ // stations 2.4 m apart. A length must therefore be an EVEN number of sleeper bays, so that a station
+ // falls at its middle where its height is taken; (TIES-1)/SPANS is 2, which is already the finest
+ // even division there is. Cut to 2.67 m instead and the rail at -6.67 on seed 4242 chunk -36,24 came
+ // out 24 cm ABOVE the top of the only sleeper in it and floated clear in three pieces - at 27%, a
+ // gentler chunk than the one the fix was for. Finer lengths need more sleepers, and the sleeper pitch
+ // is a design choice (RENOVATION.md), not something to change while fixing a connectivity fault.
+ const grade=(()=>{let worst=0;for(let k=1;k<f.length;k++)worst=Math.max(worst,Math.abs(at(k)-at(k-1)));
+  return worst/step})()
+ const runLen=B/SPANS
+ const DEEP=Math.max(.75,grade*runLen)
  // sunk(x, along, TOP, w, l, thickness, colour) - the one place in this model where z is a top rather
  // than the underside Model.box wants, because every one of these is dug in and only its face shows.
  const sunk=(x,v,top,w,l,t,col)=>m.box(x,v,top-t-DEEP,w,l,t+DEEP,col)
@@ -333,6 +366,9 @@ export function railModel(m,o){
  }
  // the rails, cut into pieces so they follow the ground instead of hanging in the air over a dip, with
  // a fishplate over every joint - the thing that makes a rail read as rail rather than as a wire
+ // THE LENGTHS ARE CUT AT SLEEPER STATIONS, and the long note above DEEP says why that is structural
+ // rather than tidy: two bays to a length, so a sleeper falls at the middle of each one, which is where
+ // the length's height is taken and the one place it is held.
  const per=(TIES-1)/SPANS
  for(let p=0;p<SPANS;p++){
   const k0=Math.round(p*per),k1=Math.round((p+1)*per)

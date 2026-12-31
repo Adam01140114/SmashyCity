@@ -28,6 +28,7 @@ import {west,districtLot,viaduct} from './living.js'
 import {preserve,ridgeI,foothills,trailSurface} from './outdoors.js'
 import {district,tutorial,skyBlock,bypass,region,mix,land,probing,useSuit,useWater,useEdge} from './region.js'
 import {rng,autos} from './physics.js'
+import {berth,hull} from './berth.js'
 import {countryOf} from './groundcover.js'
 import {roadsIn,overAt,raceTrack} from './roads.js'
 import {roofOf,stoopsIn} from './inside.js'
@@ -1234,7 +1235,50 @@ function make(seed,i,j){
  }
  // an airport (airport.js): its pavements, terminal, tower, hangars, planes - and nothing else
  if(z==='Airport'){const b={x,y,i,j,id,coast:false,rural:true,zone:z,items,map:'#9fc07a',radar:'#7d9a5f'};airportIn(i,j,b,add);return b}
- const park=(model,u,v,dir=0)=>Object.assign(add('vehicle',u,v),{model,dir})
+ // A BERTH IS MEASURED FROM THE WATER, NEVER WRITTEN DOWN AS A SPOT.
+ //
+ // Every moored boat in this world is placed by a hand-written chunk offset, and nothing ever asked
+ // the world whether there was water under it. Those offsets were right when a boat was 5.6 m long and
+ // a carriageway's half width was 6.6 m. Both changed. The Sea Ray is 8.6 m now - tools/moorings.mjs
+ // exists because of that change - and the 30 December widening took TERRAIN.platform to 14.5, which
+ // moved every waterline in the world 3.3 m inland with it, because shoreIn() IS platform + BEACH and
+ // a lake's and an ocean's water starts there. The offsets did not move. Measured over three seeds
+ // before this line existed: 212 of the world's 626 boat-class hulls had a corner on dry land -
+ // including EVERY ONE of the 109 boats in Canal town, whose 6 m canal a 8.6 m hull moored across, and
+ // 41 of the 72 Lake jet skis, which sat on the beach with all four corners on sand. The check saw 42
+ // corners of it, because it looked at one seed, one quadrant, and only two of the three boat models.
+ //
+ // So a boat is given WHERE THE WATER IS, as a predicate on chunk-local coordinates, and park() finds
+ // it a berth: it reads the hull from physics.js, turns it by its heading, and slides it to the nearest
+ // place in its own chunk where the whole hull is afloat. A boat that cannot find one is not there - a
+ // missing boat is a smaller fault than a boat in a car park, and it does not happen on any seed tested.
+ // A hull that grows, or a road that widens again, now moves every berth in the world with it.
+ //
+ // THE PREDICATES ARE NOT A SECOND SHORELINE. Lake and Open ocean call lakeSurface and oceanSurface,
+ // the very functions surface() answers with. The channel zones get `chanU`/`chanV` below, which is one
+ // expression over TERRAIN.roadEdge and the same band this file's own surface() uses - and
+ // tools/moorings.mjs is what holds the two together: it asks World.surface() about every hull in the
+ // world, so if a predicate here ever disagrees with surface() the check names the boat and the place.
+ // The rule itself is city/berth.js, shared with city/breakwater.js, which moors the coast town's
+ // marina and cove the same way and cannot import this file.
+ const park=(model,u,v,dir=0,wet=null)=>{
+  const q=autos[model]
+  if(wet&&q&&q.cls==='boat'){
+   const [hw,hl]=hull(q,dir)
+   // it stays in its own chunk: a chunk's items belong to the chunk that made them
+   const got=berth(hw,hl,u,v,wet,16,(a,b)=>a>=1&&a<=B-1&&b>=1&&b<=B-1)
+   if(!got)return null
+   u=got[0];v=got[1]
+  }
+  return Object.assign(add('vehicle',u,v),{model,dir})
+ }
+ // Where a channel zone's water is, in chunk-local coordinates, by the same arithmetic surface() uses
+ // further down this file: the medieval river, the bamboo channel, the chocolate river and the Grand
+ // canal all run their water across u 15..33, Canal town runs its across v 21..27 with a footbridge
+ // over the middle, and in every one of them the carriageway round the chunk edge comes first.
+ const chanEdge=(u,v)=>Math.min(u,v,B-u,B-v)>=TERRAIN.roadEdge
+ const chanU=(u,v)=>chanEdge(u,v)&&u>15&&u<33
+ const chanV=(u,v)=>chanEdge(u,v)&&v>21&&v<27&&Math.abs(u-24)>=1.5
  if(z==='Lake'){
   // which part of the lake this chunk is: its outer sides have the shore (road, beach); the rest is water
   const ci=mod(i,3),cj=mod(j,3),bi=Math.floor(i/3),bj=Math.floor(j/3),isl=island(seed,bi,bj),sides=[]
@@ -1245,7 +1289,8 @@ function make(seed,i,j){
   if(sides.length===1){
    const s=sides[0],[du,dv]=at(s,24,15.4),[bu,bv]=at(s,24,23.5),[ju,jv]=at(s,30,18.5),dir={w:Math.PI/2,e:-Math.PI/2,s:0,n:Math.PI}[s]
    const d=add('dock',du,dv);if(s==='s'||s==='n'){d.w=2.6;d.l=6.4}
-   park(r()<.5?'boat':'jetski',bu,bv,dir);if(r()<.7)park('jetski',ju,jv,dir)
+   const wetL=(a,b)=>lakeSurface(seed,x+a,y+b)==='water'
+   park(r()<.5?'boat':'jetski',bu,bv,dir,wetL);if(r()<.7)park('jetski',ju,jv,dir,wetL)
   }
   if(isl&&ci===1&&cj===1){for(let n=0;n<5;n++){const a=n*1.26+r()*.4;add(n%2?'palm':'umbrella',24+Math.cos(a)*7.5,24+Math.sin(a)*7.5,n)}add('palm',24,24)}
   return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl&&ci===1&&cj===1},key:'Lake'+ci+cj+(isl&&ci===1&&cj===1?'i':'')}
@@ -1261,7 +1306,10 @@ function make(seed,i,j){
   if(ci===0)sides.push('w');if(ci===2)sides.push('e');if(cj===0)sides.push('s')
   const at=(side,t,d)=>side==='w'?[d,t]:side==='e'?[48-d,t]:[t,d]
   for(const side of sides)for(let n=0;n<4;n++){const [u,v]=at(side,8+n*10.5+r()*2.5,9.6+r()*1.6);add(r()<.6?'palm':'umbrella',u,v,n%4)}
-  if(!sides.length&&r()<.3)park(r()<.7?'boat':'jetski',9+r()*30,9+r()*30,r()*Math.PI*2)
+  // the sound's own water, by the same three terms surface() uses for it below: the road round the
+  // outside, a beach shoreIn() further in, and water past that
+  const wetS=(a,b)=>Math.min(x+a-SEA.i0*B,(SEA.i1+1)*B-(x+a),y+b-SEA.j0*B)>=shoreIn()
+  if(!sides.length&&r()<.3)park(r()<.7?'boat':'jetski',9+r()*30,9+r()*30,r()*Math.PI*2,wetS)
   const b={x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,ocean:true},key:'Ocean'+ci+cj}
   soundRoad(seed,b)
   return b
@@ -1275,13 +1323,15 @@ function make(seed,i,j){
   if(sides.length===1&&r()<.4){
    const s=sides[0],[du,dv]=at(s,24,15.4),[bu,bv]=at(s,24,23.5),dir={w:Math.PI/2,e:-Math.PI/2,s:0,n:Math.PI}[s]
    const d=add('dock',du,dv);if(s==='s'||s==='n'){d.w=2.6;d.l=6.4}
-   park(r()<.6?'boat':'jetski',bu,bv,dir)
+   park(r()<.6?'boat':'jetski',bu,bv,dir,(a,b)=>oceanSurface(seed,x+a,y+b)==='water')
   }
   // out on the water: about one chunk in four has a boat or a jet ski drifting at anchor, any way round
-  if(!sides.length&&!isl&&r()<.27)park(r()<.62?'boat':'jetski',9+r()*30,9+r()*30,r()*Math.PI*2)
+  if(!sides.length&&!isl&&r()<.27)park(r()<.62?'boat':'jetski',9+r()*30,9+r()*30,r()*Math.PI*2,
+   (a,b)=>oceanSurface(seed,x+a,y+b)==='water')
   if(isl){
    for(let n=0;n<5;n++){const a=n*1.26+r()*.4;add(n%2?'palm':'umbrella',24+Math.cos(a)*7.5,24+Math.sin(a)*7.5,n)}
-   add('palm',24,24);if(r()<.6)park('boat',24+19.5,24,Math.PI/2)
+   add('palm',24,24);if(r()<.6)park('boat',24+19.5,24,Math.PI/2,
+    (a,b)=>oceanSurface(seed,x+a,y+b)==='water')
   }
   return {x,y,i,j,id,coast:false,rural:false,zone:z,items,lake:{ci,cj,island:isl,ocean:true},key:'Ocean'+ci+cj+(isl?'i':'')}
  }
@@ -1326,7 +1376,7 @@ function make(seed,i,j){
   }else if(z==='Oak wood'){
    for(let k=0;k<9;k++)add(r()<.12?'boulder':'oak',...spot())
   }else{
-   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI)
+   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI,chanU)
   }
  }else if(bamb){
   // THE BAMBOO FOREST. What stands in each of the five places, and why it is not the same thing five
@@ -1389,7 +1439,7 @@ function make(seed,i,j){
    // where the road goes over - the same job the staithes do on the medieval river and the quays on
    // the Grand canal: something standing AT the water, so a river chunk is not two roads and a gap.
    for(let k=0;k<4;k++)add(k%2?'bambooStand':'shrub',k%2?9+r()*4:35+r()*4,10+k*9,Math.floor(r()*4))
-   if(r()<.65)park('boat',r()<.5?14:34,14+r()*20,r()<.5?0:Math.PI)
+   if(r()<.65)park('boat',r()<.5?14:34,14+r()*20,r()<.5?0:Math.PI,chanU)
    add('stoneLantern',r()<.5?10.4:37.6,7.4)
   }
  }else if(candy){
@@ -1407,7 +1457,7 @@ function make(seed,i,j){
   }else if(z==='Ice cream park'){
    for(let k=0;k<4;k++)add('icecream',...spot(),Math.floor(r()*5));for(let k=0;k<2;k++)add('lollipop',...spot(),Math.floor(r()*5))
   }else{
-   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI)
+   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI,chanU)
    for(let k=0;k<2;k++){const [u,v]=spot();if(u>12&&u<36)continue;add('candycane',u,v)}
   }
  }else if(volc){
@@ -1453,7 +1503,7 @@ function make(seed,i,j){
    // a canal across the middle (east-west), a footbridge over it, narrow gabled houses both sides facing the water
    canal=true;add('footbridge',24,24)
    for(let k=0;k<5;k++){if(k===2)continue;const u=10+k*7;add('gable',u,14.5,Math.floor(r()*6)).dir=1;add('gable',u,33.5,Math.floor(r()*6)).dir=0}
-   if(r()<.5)park('boat',13,24,Math.PI/2)
+   if(r()<.5)park('boat',13,24,Math.PI/2,chanV)
   }else if(z==='Windmills'){
    add('windmill',18+r()*4,18+r()*4,Math.floor(r()*4));if(r()<.45)add('windmill',34,34,Math.floor(r()*4))
    for(let k=0;k<2;k++)if(r()<.6)add('cow',...spot(),Math.floor(r()*4))
@@ -1466,7 +1516,7 @@ function make(seed,i,j){
    if(r()<.25)add('windmill',36,12,Math.floor(r()*4))
   }else{
    // the grand canal: boats moored along it
-   if(r()<.6)park(r()<.7?'boat':'jetski',24,12+r()*24,r()<.5?0:Math.PI)
+   if(r()<.6)park(r()<.7?'boat':'jetski',24,12+r()*24,r()<.5?0:Math.PI,chanU)
   }
   // Mud wallows, where the polder's cattle have stood in the same wet hollow until the grass gave up
   // (city/models-groundcover.js). Only in the two zones that actually keep cattle - a wallow in a

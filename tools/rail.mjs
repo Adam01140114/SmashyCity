@@ -39,7 +39,15 @@ assert(SPANS>=4&&SPANS<=24,SPANS+' pieces to a 48 m rail is a staircase or a str
 // and the model reads past the end of the array, silently laying the last sleepers flat at zero.
 {
  const src=await readFile(new URL('../city/rail.js',import.meta.url),'utf8')
+ // READ THE CODE AND NOT THE PROSE. `\b2[01]\b` over the whole text of a function matches "20%" in a
+ // comment as readily as a sleeper count in a loop, and it did: a note added to city/rail.js about the
+ // 20 chunks of three seeds that are steeper than one in two turned this red while the code it is about
+ // was correct. That is tools/spellbound.mjs's whole subject - a test tied to the punctuation of a file
+ // fails on every improvement to it - and the answer here is cheap, because the assertion was never
+ // about the comments: strip them first. It still catches the thing it exists for, which is mutation-
+ // tested below.
  const body=src.slice(src.indexOf('export function railModel'))
+  .replace(/^\s*\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'')
  assert(/for\(let k=0;k<TIES;k\+\+\)/.test(body),'the model no longer counts its sleepers by TIES')
  assert(!/\b2[01]\b/.test(body),'the model has a sleeper count written into it instead of using TIES')
  assert(/n=TIES/.test(src),'fallAlong no longer defaults to TIES heights')
@@ -338,6 +346,8 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
   box(x,y,z,bw,bl,bh,col){if(col&&bw>0&&bl>0)this.out.push([x,y,z,bw,bl,bh,col])},
   line(){},poly(){},person(){}})
  let built=0,worstPieces=1,minCol=99,maxCol=0,minBox=1e9,proud=0
+ let worstGrade=0,steepSeen=0,worstWhere='',maxBox=0
+ const apart=[]
  // the MEDIAN railhead, not the tallest. Each length of rail is laid at the mean height of the span it
  // covers, so on a gradient the ends of a length read half a span's fall high or low - that is the rail
  // being straight between two points, which is what rail is, and a max would be measuring the gradient
@@ -351,9 +361,20 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
  const TIE=pal.tie,TIMBER=pal.timber,STEEL=pal.steel
  assert(TIE&&TIMBER&&STEEL,'the track model no longer names its sleeper, timber and steel colours, so '
   +'this check cannot tell which box is which')
- for(const seed of [413,7]){
+ // EVERY RAIL CHUNK, NOT EVERY THIRD OF THEM, AND ON FOUR SEEDS. This is the check reporting a fault in
+ // itself, and it is the same one section 5's own comment warns about two paragraphs up: it sampled
+ // `j+=3` and stopped at the 26th model built, so it was looking at 26 of the 372 rail chunks that
+ // exist on these seeds - 7% of the line. The connectivity fault it was built to catch lives at the
+ // ENDS of runs, where the corridor cannot lift the land and the track really is on a one-in-one
+ // hillside (section 3 above skips those 200 m for its gradient statement, and says so). A sweep that
+ // steps three chunks at a time steps over run ends, which are one or two chunks long: it reported
+ // "worst 2 piece(s)" while a sweep of every chunk found a chunk in SIX. Nothing is skipped now - 372
+ // chunks over four seeds, 59 of them steeper than 20% - and the whole section costs 9 s.
+ for(const seed of [413,7,4242,32]){
   const w=new World(seed)
-  for(let i=-36;i<=36;i+=9)for(let j=-60;j<=20;j+=3){
+  // and the j range reaches the whole of the line rather than its first third: -60..20 held 198 of the
+  // 372 rail chunks these seeds have, and the ends of runs are not evenly spread.
+  for(let i=-36;i<=36;i+=9)for(let j=-60;j<=120;j++){
    if(zone(seed,i,j)!=='Rail line')continue
    const b=generate(seed,i,j)
    const o=b.items.find(k=>k.type==='railtrack');if(!o)continue
@@ -363,7 +384,7 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
    const cols=new Set(m.out.map(r=>r[6]))
    for(const c of cols)seen.add(c)
    minCol=Math.min(minCol,cols.size);maxCol=Math.max(maxCol,cols.size)
-   minBox=Math.min(minBox,m.out.length)
+   minBox=Math.min(minBox,m.out.length);maxBox=Math.max(maxBox,m.out.length)
    // union-find: two boxes are joined when their bounds overlap in all three axes, grown by 12 cm
    const P=m.out.map((_,k)=>k),find=a=>P[a]===a?a:(P[a]=find(P[a]))
    const E=.12,bb=r=>[r[0]-r[3]/2,r[0]+r[3]/2,r[1]-r[4]/2,r[1]+r[4]/2,r[2],r[2]+r[5]]
@@ -374,7 +395,15 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
      const u=find(a),v=find(c);if(u!==v)P[u]=v}
    }
    const pieces=new Set(P.map((_,k)=>find(k))).size
-   if(pieces>worstPieces)worstPieces=pieces
+   // AND WHERE, AND HOW STEEP. The old message named the symptom and the knob and no place at all, so
+   // the first thing anybody could do with it was write a sweep of their own to find the chunk.
+   let g=0;for(let q=1;q<(o.fall||[]).length;q++)g=Math.max(g,Math.abs(o.fall[q]-o.fall[q-1])/(B/(TIES-1)))
+   if(g>.2)steepSeen++
+   if(g>worstGrade)worstGrade=g
+   if(pieces>1&&apart.length<8)apart.push('seed '+seed+' chunk '+i+','+j+': '+pieces+' pieces at a worst '
+    +(100*g).toFixed(1)+'% along the chunk')
+   if(pieces>worstPieces){worstPieces=pieces;worstWhere='seed '+seed+' chunk '+i+','+j+' at '
+    +(100*g).toFixed(1)+'%'}
    // NOTHING BUT THE RAILHEAD STANDS OVER THE FORMATION. The sleepers are laid IN the ballast and the
    // crossing panels are surfacing - that is what makes a level crossing flush, and a sleeper sitting on
    // top of the ground instead is 26 cm of lip for a car at speed, which is the old model coming back.
@@ -391,19 +420,30 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
     if((r[6]===TIE||r[6]===TIMBER)&&over>.09)proud++
     if(r[6]===STEEL)heads.push(over)
    }
-   if(built>=26)break
   }
  }
- assert(built>=12,'only built '+built+' tracks - this measures one variant, and a model that varies by '
-  +'position needs several')
+ assert(built>=300,'only built '+built+' tracks of the 372 these four seeds hold. This section is about '
+  +'a fault that lives at the ends of runs, which are one chunk long, so a sweep that misses chunks '
+  +'misses the thing it is for')
+ assert(steepSeen>=30,'only '+steepSeen+' of the '+built+' chunks swept are steeper than 20% along their '
+  +'length, and 59 of the 372 are. The steep ones ARE the test: on a surveyed 1.5% nothing in this model '
+  +'can come apart whatever its skirt is, so a sweep that holds no steep chunk asserts nothing at all')
  console.log('track model: '+built+' built, '+minBox+' boxes at the fewest, '+minCol+'-'+maxCol
-  +' colours ('+seen.size+' across all of them), worst '+worstPieces+' piece(s), railhead '
+  +' colours ('+seen.size+' across all of them), '+maxBox+' at the most, worst '+worstPieces+' piece(s)'
+  +(worstWhere?' ('+worstWhere+')':'')+', steepest chunk '+(100*worstGrade).toFixed(1)+'%, '+steepSeen
+  +' of them over 20%, railhead '
   +pct(heads,.5).toFixed(3)+' m proud of the formation (median of '+heads.length+'), '+proud
   +' sleeper or crossing-panel boxes standing over it')
- assert.equal(worstPieces,1,'the track comes apart into '+worstPieces+' pieces on some chunks. Every part '
-  +'of it is drawn in lengths that each sit at their own height, so on a gradient one length ends below '
-  +'the next one begins - the parts that are buried are buried DEEP (const DEEP in city/rail.js) for '
-  +'exactly this reason, and that is what has been undone')
+ assert.equal(worstPieces,1,'the track comes apart into '+worstPieces+' pieces:\n   '+apart.join('\n   ')
+  +'\n  Every part of it is drawn in lengths that each sit at their own height, so on a gradient one '
+  +'length ends below the next one begins. DEEP in city/rail.js is the skirt that holds them together '
+  +'and IT IS NOT A CONSTANT: it is the fall over one length, so the two boxes overlap by the part\u2019s '
+  +'own thickness at any gradient. A fixed .75 held the model only to about one in five, which is right '
+  +'for the line\u2019s surveyed gradient (median 1.47%) and wrong for the line - the last 200 m of every '
+  +'run is the track following the land down to the water, where 20 chunks of three seeds are steeper '
+  +'than one in two and the worst is 103.8%. If this is red again, print the chunk above and ask whether '
+  +'DEEP still comes off the fall; cutting the lengths SHORTER does not help and makes it worse, because '
+  +'a length of rail is held by the sleeper at its middle and the sleepers are 2.4 m apart.')
  assert(minCol>=5&&maxCol<=10,'the track draws '+minCol+'-'+maxCol+' colours, and RENOVATION.md asks for '
   +'five to ten: below five it reads as one object with scratches on it, above ten it stops reading as '
   +'one object at all')

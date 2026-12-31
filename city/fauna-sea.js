@@ -220,6 +220,30 @@ const gannetHere=(b,n)=>cliffy(b)&&mod(n,8)===7
 // at 35 calls - up to 15 to find a point of sea, then up to 20 walking out of it to the waterline -
 // which is about 115 microseconds, paid by one chunk in sixteen of a coast zone.
 const wet=(g,a,v)=>!!g.world&&g.world.surface(a,v)==='water'
+// SEA UNDER THE WHOLE OF IT, and this is the question the painters below were getting wrong.
+//
+// wet() answers about a POINT and not one animal in this file is a point: the manta is 5.3 m across,
+// the shark's body 2.6 m long, a jellyfish's bell up to 0.6 m wide. A painter that asks wet() at its
+// centre and then draws out to its own half-width has asked a question whose answer is right
+// everywhere except the one place it matters - AT THE WATERLINE, which is the only place a point and
+// a rectangle can disagree. Measured over five seeds and sixty instants before this existed: 28 boxes
+// of the manta on a beach, 17 of the jellyfish and 1 of the shark, and the one-instant sweep in
+// tools/sealife.mjs saw 2 of those 46 and named only the manta.
+//
+// So: the rectangle the animal occupies, asked at its corners, its edge middles and its centre. Nine
+// calls, and the animal either fits in the sea or it is not there. It is asked at the point the animal
+// is being DRAWN at, never at the point a search found earlier - that distinction is the whole of the
+// fault, because every one of these animals moves away from the point it was placed on.
+//
+// NOT ONE CALL PER BOX, deliberately. Asking each box separately and skipping the dry ones is what the
+// shark's wake does and is right for a wake - a trailing effect that may simply run out at the
+// waterline - but a ray with one wing missing is a worse picture than no ray, and dropping half an
+// animal is how fauna-desert.js's dust came to be mistaken for a limb (AUDIT.md, faunanan). A rigid
+// body asks about its extent; a trailing part asks at its own point and is dropped on its own.
+const afloat=(g,a,v,ra,rf,rb)=>{
+ for(const dx of [-ra,0,ra])for(const dv of [-rb,0,rf])if(!wet(g,a+dx,v+dv))return false
+ return true
+}
 // Dry land an animal can be on at all: not the sea, and not made ground.
 const MADE=['road','bridge','gravel']
 const dry=(g,a,v)=>{
@@ -256,6 +280,19 @@ const seaPoint=(g,b,n,tries)=>{
  for(let k=0;k<tries;k++){
   const [a,v]=cell(b,n,k)
   if(wet(g,a,v))return [a,v]
+ }
+ return null
+}
+// A BERTH: the same lattice, but it has to hold the WHOLE animal and not just a point of it. Any
+// animal wider than a metre or two wants this rather than seaPoint - a point of sea on a shelving
+// shore has sand a metre either side of it, and a point is all seaPoint has ever promised. The search
+// walks the same order and costs the same number of cells; each cell is nine calls instead of one.
+// Measured over five seeds: every one of the 52 manta chunks still finds a berth inside five cells,
+// so asking for the room costs the world no animals at all.
+const seaBerth=(g,b,n,tries,ra,rf,rb)=>{
+ for(let k=0;k<tries;k++){
+  const [a,v]=cell(b,n,k)
+  if(afloat(g,a,v,ra,rf,rb))return [a,v]
  }
  return null
 }
@@ -440,6 +477,8 @@ function whale({s,g,b,n,G,t}){
 //
 // THE BULL IS FIRST AND HIS FIN IS NEARLY TWICE THE OTHERS'. A row of three identical fins is a
 // mechanism; one tall and two short is a family.
+// The pod's own reach, off the boxes below and not counting the wake, which asks for itself.
+const O_SIDE=.415, O_FORE=.77, O_AFT=2.42
 function orcas({s,g,b,n,G,t}){
  const lane=seaLane(g,b,n)
  if(lane<0)return 0
@@ -455,12 +494,26 @@ function orcas({s,g,b,n,G,t}){
   // AND AT ITS STERN. An orca is drawn 2.25 m behind the point that was tested, and at the lip of a
   // channel that put the tail and the after body on the sand - five boxes of it, measured over seed
   // 413. A long animal has to be asked about its whole length, not about its middle.
-  if(!wet(g,a,v-head*2.25))continue
+  //
+  // AND ABOUT ITS WIDTH, which that fix left out and which tools/sealife.mjs could not see until it
+  // started asking about a box's CORNERS rather than its centre: the tail is .80 m across and the eye
+  // patches stand .415 m outboard, so a pod running along the lip of a channel had 48 boxes over five
+  // seeds whose centres were in the water and whose corners were on the sand. O_REACH is read off the
+  // boxes below - the eye patch at a +- .35 with .13 on it, the eye patch again at v + .60 with .17,
+  // the tail at v - 2.25 with .17.
+  if(!afloat(g,a,v+head*0,O_SIDE,head>0?O_FORE:O_AFT,head>0?O_AFT:O_FORE))continue
   const h=G(g.seed,a,v)
   // each on its own dive beat, so one is down while the others are up
   const cyc=mod(t*.16+i*.31+mod(n,11)*.09,1)
   if(cyc>.78){                                         // under: the wake it left, and nothing else
-   for(let k=1;k<=3;k++)s.box(a,v-head*(.5+k*.7),h+.03,.4+k*.3,.6,.04,S_WAKE)
+   // each box at its own point AND its own width, and it stops where the sea does rather than being
+   // clipped - the shark's rule, for the same reason: a wake is a mark on the water, not a part of
+   // the animal, so it may simply run out at the waterline.
+   for(let k=1;k<=3;k++){
+    const wv=v-head*(.5+k*.7)
+    if(!afloat(g,a,wv,(.4+k*.3)/2,.3,.3))break
+    s.box(a,wv,h+.03,.4+k*.3,.6,.04,S_WAKE)
+   }
    drew++
    continue
   }
@@ -480,7 +533,11 @@ function orcas({s,g,b,n,G,t}){
   // the tail, flicking - behind the body and below the saddle
   s.box(a,v-head*2.25,z-.06,.80,.34,.12+Math.sin(t*2.4+i)*.04,O_BLACK)
   // the bow wave the fin pushes, which is what makes it look like it is MOVING rather than planted
-  for(let k=1;k<=2;k++)s.box(a,v-head*(1.0+k*.8),h+.03,.5+k*.35,.7,.04,S_WAKE)
+  for(let k=1;k<=2;k++){
+   const wv=v-head*(1.0+k*.8)
+   if(!afloat(g,a,wv,(.5+k*.35)/2,.35,.35))break
+   s.box(a,wv,h+.03,.5+k*.35,.7,.04,S_WAKE)
+  }
   drew++
  }
  return drew
@@ -495,15 +552,39 @@ function orcas({s,g,b,n,G,t}){
 //
 // THE FLAP IS SLOW. A manta beats about once every three seconds, which is the thing that separates
 // it at a glance from anything else down there; a fast flap would read as a bird's reflection.
+// ITS OWN SIZE, which is the thing it used to draw without ever asking about. These three are the
+// boxes below, measured and not guessed: the widest is a wingtip at a +- 2.26 carrying .75 of width,
+// the foremost a cephalic lobe at v + 1.24 carrying .46 of length, the aftmost the tail at v - 1.55
+// carrying 1.60. Widen a wing without widening these and tools/sealife.mjs reports the extra as a box
+// over a beach, which is the same assertion that found this in the first place.
+const M_SIDE=2.635, M_FORE=1.47, M_AFT=2.35
+const M_RUN=15.6                                       // half the beat, each way from the berth
+const M_BACK=20                                        // steps it will give back to stay in the water
 function manta({s,g,b,n,G,t}){
- const p=seaPoint(g,b,n,5)
+ // A BERTH AND NOT A POINT: 5.3 m of animal needs 5.3 m of sea, asked for before it is drawn.
+ const p=seaBerth(g,b,n,5,M_SIDE,M_FORE,M_AFT)
  if(!p)return 0
  const [a0,v0]=p
  const head=mod(n,2)?1:-1
  const glide=mod(t*.9+mod(n*11,83),60)
- const a=a0+Math.sin(glide*.09)*2.6
- const v=v0-14+glide*.52*(head>0?1:-1)+(head>0?0:14)
- if(!wet(g,a,v))return 0                               // THE SEA, AT THE ANIMAL'S OWN POINT
+ // THE RUN IS CENTRED ON THE BERTH. It used to start 14 m BEHIND the point the search found and run
+ // 17 m past it, so the one place the animal was certain to fit was not even on its own path - which
+ // is why holding it back had nothing to hold it back TO. Same 31.2 m beat, same speed, same sway.
+ const put=gl=>[a0+Math.sin(gl*.09)*2.6, v0+(gl*.52-M_RUN)*head]
+ // AND IT STOPS AT THE SHALLOWS RATHER THAN BLINKING OUT. The glide carries it 15.6 m either way from
+ // the sea it asked about, so on a shelving shore it still arrives somewhere a 5.3 m ray does not fit.
+ // Refusing to draw it there would be correct and would also make it flicker - measured at 24 frames
+ // in 89 on the worst manta chunk of five seeds. A ray at a shelving beach does not vanish, it runs
+ // out of water and turns, so the glide is HELD at the last point along the run where the whole animal
+ // is still over the sea, walking back towards the berth, which fits by construction. The motion is
+ // untouched wherever there is room, which is 45 of the 52 manta chunks of five seeds.
+ let a=a0,v=v0,ok=false
+ for(let k=0;k<=M_BACK;k++){
+  const gl=glide+(30-glide)*k/M_BACK                   // gl = 30 is the berth, the middle of the run
+  const q=put(gl)
+  if(afloat(g,q[0],q[1],M_SIDE,M_FORE,M_AFT)){a=q[0];v=q[1];ok=true;break}
+ }
+ if(!ok)return 0                                       // THE SEA, UNDER THE WHOLE OF THE ANIMAL
  const h=G(g.seed,a,v)
  const flap=Math.sin(t*2.1+mod(n,7)*.4)*.30
  let drew=0
@@ -535,6 +616,9 @@ function manta({s,g,b,n,G,t}){
 // EACH ASKS THE WORLD AT ITS OWN POINT, which matters more here than anywhere else in this file: a
 // drift is spread over most of a chunk, so a single test at the middle would put half the smack on
 // the promenade.
+// A bell is .50*pu wide with pu at most 1, so .25 outboard of its middle, and the strands hang at
+// +- .15 with .07 on them - .185, inside it. Read off the boxes below, like the manta's three.
+const J_REACH=.25
 function jellyfish({s,g,b,n,G,t}){
  const p=seaPoint(g,b,n,4)
  if(!p)return 0
@@ -545,7 +629,10 @@ function jellyfish({s,g,b,n,G,t}){
   const sd=n+i*29
   const a=a0+((sd*13)%17)-8+Math.sin(set*.07+i*.8)*1.1
   const v=v0+((sd*17)%19)-9+set*.13
-  if(!wet(g,a,v))continue                              // THE SEA, AT THIS ONE'S OWN POINT
+  // THE SEA UNDER THE WHOLE BELL, not under its middle. A bell is .50 wide at the top of its pulse and
+  // the strands hang outboard of it, so this one asks about J_REACH either way: a point of sea 25 cm
+  // from the waterline carried a bell with a quarter of itself on the sand, 17 boxes over five seeds.
+  if(!afloat(g,a,v,J_REACH,J_REACH,J_REACH))continue
   const h=G(g.seed,a,v)
   // the pulse: the bell squashes and spreads, each on its own beat, which is the only movement a
   // jellyfish has and the thing that stops eight pale boxes reading as litter
@@ -618,7 +705,10 @@ function shark({s,g,b,n,G,t}){
  // It stops at the waterline instead of being clipped, so the wake simply runs out where the sea does.
  for(let k=1;k<=4;k++){
   const wv=v-head*(.5+k*.72)
-  if(!wet(g,a,wv))break
+  // and each box asks about ITS OWN WIDTH as well as its own point: the V widens as it goes back, so
+  // the last box of it is 1.30 m across and its outer corners are 65 cm from the point being asked
+  // about. A wake running along a beach at a slant had the corner of its widest box on the sand.
+  if(!afloat(g,a,wv,(.26+k*.26)/2,.3,.3))break
   s.box(a,wv,h+.03,.26+k*.26,.6,.04,S_WAKE)
   drew++
  }
@@ -627,7 +717,8 @@ function shark({s,g,b,n,G,t}){
  const up=1-sink
  // and the body is 2.60 m long, so both ends of it have to be in the sea as well - the same question
  // as the wake's, asked of the extent rather than of the middle.
- if(!(wet(g,a,v-1.3)&&wet(g,a,v+1.3)))return drew
+ // (and .275 of width on it, so it is the whole rectangle rather than two points on a centre line)
+ if(!afloat(g,a,v,.275,1.3,1.3))return drew
  // the dark of the body just under the surface - wide and long, and the fin stands clear ABOVE it
  s.box(a,v,h+.05,.55,2.60,.14,S_BODY)
  // THE FIN. A curved triangle: the main blade, and a smaller piece raked back behind its top, which
@@ -643,7 +734,10 @@ function shark({s,g,b,n,G,t}){
   // and the tail tip, a metre and a half astern - the detail that makes it an animal
   // the tail tip is a metre and a half astern of the body's middle, past its own end, so it is asked
   // for separately - and it is the detail that makes it an animal, so it is dropped, not the shark.
-  if(wet(g,a,v-head*1.55))s.box(a,v-head*1.55,h+.02+fin*.52/2,.11,.32,fin*.52,S_FIN),drew++
+  // asked about its own BOX and not its own point: .11 x .32 is small, and small is exactly what gets
+  // away with a point test - the last box of the shark still standing on a beach after the body and the
+  // wake were fixed was this one, on seed 32, chunk 0,-21, at t=61.61, found by the extra seeds below.
+  if(afloat(g,a,v-head*1.55,.055,.16,.16))s.box(a,v-head*1.55,h+.02+fin*.52/2,.11,.32,fin*.52,S_FIN),drew++
   drew+=2
  }
  return drew
@@ -957,6 +1051,9 @@ function puffins({s,g,b,n,G,t}){
 //
 // OUT OF REACH AT EVERY POINT OF THE CYCLE: circling high, falling, or under the surface. The same
 // argument fauna-sky.js makes for its bats, and it is honest here rather than convenient.
+// The bird's own reach, off the boxes below: the black tip stands at +- 1.12 with .30 of width on it,
+// the bill ends .98 + .17 forward of the middle and the swept wing 1.00 + .21 astern of it.
+const G_SIDE=1.27, G_FORE=1.15, G_AFT=1.21
 function gannets({s,g,b,n,G,t}){
  const p=seaPoint(g,b,n,6)
  if(!p)return 0
@@ -971,10 +1068,23 @@ function gannets({s,g,b,n,G,t}){
   // into a cliff. Seven boxes of exactly that, measured over seed 413. It is also how a gannet
   // behaves: it quarters the water, picks its spot, and then commits to it.
   const da=a0+((sd*7)%9)-4, dv=v0+((sd*11)%9)-4
-  if(!wet(g,da,dv))continue                             // nowhere to dive: this bird is not here
+  if(!afloat(g,da,dv,G_SIDE,G_FORE,G_AFT))continue      // nowhere to dive: this bird is not here
   // and where it is now - circling that spot, or falling onto it
   const ring=mod(t*.5+i*2.1,Math.PI*2)
-  const a=cyc<.62?da+Math.cos(ring+i*2.1)*4.5:da, v=cyc<.62?dv+Math.sin(ring+i*2.1)*4.5:dv
+  // THE CIRCLE HAS TO BE OVER THE WATER AS WELL, AND NOTHING EVER ASKED ABOUT IT. The fix above this
+  // line pinned the dive SPOT so a bird could not fold over a cliff - and then left it circling 4.5 m
+  // out from that spot with no test at all, which is the same fault one step further on: 20 boxes of
+  // seed 413 over grass, found only once tools/sealife.mjs started counting at sixteen instants
+  // instead of one. Nine metres of altitude does not make it harmless, because the nine is measured
+  // from the SEA: a bird that high over a cliff foot is inside the rock, not over a beach.
+  // So the turn is pulled in to the water that is there, which is what a bird quartering a narrow
+  // channel does. The radius is read at the bird's own angle every frame, so the path stays smooth
+  // instead of the bird blinking where its circle crosses the waterline.
+  let rad=0
+  if(cyc<.62)for(const rr of [4.5,3.6,2.7,1.8,.9]){
+   if(afloat(g,da+Math.cos(ring+i*2.1)*rr,dv+Math.sin(ring+i*2.1)*rr,G_SIDE,G_FORE,G_AFT)){rad=rr;break}
+  }
+  const a=cyc<.62?da+Math.cos(ring+i*2.1)*rad:da, v=cyc<.62?dv+Math.sin(ring+i*2.1)*rad:dv
   if(cyc<.62){
    // CIRCLING, high up and banking. Nine to thirteen metres, which is high enough to be a shape
    // against the sky and low enough to still be drawn.

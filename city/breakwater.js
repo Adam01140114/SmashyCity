@@ -1,4 +1,10 @@
 import {ROAD_EDGE} from './roadwidth.js'
+import {berth,hull} from './berth.js'
+// physics.js for the hull sizes, so a boat that grows moves this coast's berths with it rather than
+// leaving them where a 5.6 m one fitted. It is a leaf as far as this file is concerned - physics.js
+// imports tires.js, feel.js and drive.js and none of those reaches world.js - so the one-import rule
+// this file has kept is not what is at stake; a hard-coded 8.6 would be.
+import {autos} from './physics.js'
 // Breakwater Run (driving.md - "build one memorable drive first"): a coast road round a sound just south of the
 // start, worked out from the seed - always there, different in every world.
 //
@@ -379,6 +385,21 @@ export function stretch(seed,x,y){
 const hh=(seed,k)=>{let h=Math.imul(seed^Math.imul(k+1,374761393),1274126177);h^=h>>>13;h=Math.imul(h,1103515245);return((h^h>>>16)>>>0)/4294967296}
 function build(P,G){
  const out=[],R=k=>hh(P.seed^0xb5ea,k);let rk=0;const r=()=>R(rk++)
+ // WHERE THIS COAST'S WATER IS, asked of bwSurface - the function the game itself answers surface()
+ // with for these chunks - and not of a second copy of the shoreline. See city/berth.js for what this
+ // is for: the marina's two berths and the cove's were written as offsets from the shore line when a
+ // boat was 5.6 m long, and at 8.6 m four of them across three seeds stood with all four corners on
+ // the sand (seed 413 chunk 2,-11; seed 7 chunks -6,-21 and -2,-11; seed 99 chunk 2,-11).
+ const wetAt=(x,y)=>bwSurface(P.seed,x,y,G(x,y))==='water'
+ // a boat tied up at a world point, moored where it floats. dx is this coast's own across-coordinate,
+ // as every other `put` here takes it; the berth search works in world x, which is what wetAt wants.
+ const moor=(model,dx,y,extra)=>{
+  const [hw,hl]=hull(autos[model],extra.dir||0)
+  const got=berth(hw,hl,P.world(dx),y,wetAt,18)
+  if(!got)return null
+  const o={type:'vehicle',x:got[0],y:got[1],w:1,l:1,h:0,block:false,model,...extra}
+  out.push(o);return o
+ }
  // (o.g, the ground under it, filled in chunk by chunk as they're made - bwIn - unless it's given)
  const put=(type,dx,y,w,l,h,extra={})=>{const x=P.world(dx);const o={type,x,y,w,l,h,block:false,...extra};out.push(o);return o}
  const main=P.roads[0],mp=main.pts
@@ -441,7 +462,11 @@ function build(P,G){
  for(let x=pa[0]+4;x<pb[0]-3.9;x+=8){const g=G(P.world(x),P.pierY);put('span',x,P.pierY,8,7,2.2-g,{ax:'x',a0:2.2,a1:2.2,g,pier:true})
   // (railings both sides - none where the main road comes alongside, at the ends)
   if(x-pa[0]>16&&pb[0]-x>16)for(const s of [-1,1])if(!mp.some(q=>abs(q[0]-x)<5&&abs(q[1]-P.pierY-s*3.7)<5.6))put('guard',x,P.pierY+s*3.7,8,.2,2.2-g+1,{g,z0:2.2-g,block:true,mat:'wood',top:2.2-g})}
- for(const [ox,oy] of [[-22,10],[20,12],[-4,18]]){const x=P.cove+ox,y=P.pierY+oy;if(P.sea(x,y)>2)put('vehicle',x,y,1,1,0,{model:ox<0?'boat':'jetski',dir:P.side*PI/2})}
+ // THE COVE. `P.sea(x,y)>2` asked whether the MIDDLE of the hull was two metres into the water, which
+ // is the point-for-a-rectangle fault this whole change is about: a 8.6 m boat moored on it has 4.3 m
+ // of itself beyond that point. It is moored where the whole hull floats now.
+ for(const [ox,oy] of [[-22,10],[20,12],[-4,18]]){const x=P.cove+ox,y=P.pierY+oy
+  moor(ox<0?'boat':'jetski',x,y,{dir:P.side*PI/2})}
  // -- the west shore: umbrellas and palms on the beach; boulders along the breakwater; the lighthouse at its end
  for(let y=-560;y>P.YJ+30;y-=13){const x=P.xW(y)-4-r()*3;if(clearOf(x,y,1.5)&&P.sea(x,y)<-1){if(r()<.5)put('umbrella',x,y,.32,.32,2.85,{style:floor(r()*4),block:true,mat:'wood'});else put('palm',x,y,.6,.6,6,{style:floor(r()*3),block:true,mat:'wood'})}}
  // -- the strand: tide pools in the rock shelf just above the water line, and driftwood piles washed
@@ -544,7 +569,9 @@ function build(P,G){
  put('crane',M.x1-22,M.y0+3,3,3,26,{block:true,mat:'metal'})
  for(const [ox,model] of [[8,'van'],[30,'truck'],[52,'van']])if(M.x0+ox<M.x1-6)put('vehicle',M.x0+ox,M.y1-22,1,1,0,{model,dir:P.side*PI/2})
  for(let x=M.x0+3;x<M.x1-3;x+=7)put('post',x,P.yS(x)+1.6,.38,.38,.75,{block:true,mat:'metal',bollard:true})
- for(const ox of [14,36])if(M.x0+ox<M.x1)put('vehicle',M.x0+ox,P.yS(M.x0+ox)-6,1,1,0,{model:'boat',dir:P.side*PI/2})
+ // THE MARINA'S TWO BERTHS, below the quay. `yS(x)-6` is six metres seaward of the shore line, which
+ // was room for a 5.6 m hull lying along the shore and is not room for an 8.6 m one.
+ for(const ox of [14,36])if(M.x0+ox<M.x1)moor('boat',M.x0+ox,P.yS(M.x0+ox)-6,{dir:P.side*PI/2})
  // -- the headland and the west side: pines and rocks off the roads; houses up behind the beach
  for(let k=0;k<70;k++){
   const x=P.XT-14+r()*120,y=-560-r()*360;if(P.sea(x,y)>-5||!clearOf(x,y,7)||P.land(x,y)<6)continue
