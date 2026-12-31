@@ -33,6 +33,17 @@
 //   knocked  knocked(s,g,key,x,y,groundHeight) -> a put that draws the animal KNOCKED OVER, or null
 //            if nothing has hit it. Always `const put=knocked(...)||plain`, or a car drives through
 //            your animal and nothing happens, which is the one thing this game must never do.
+//   scene    THE MARK THE ANIMAL LEAVES ON THE WORLD, and not part of the animal: a swan's wake, an
+//            otter's ripple, a shark's V, a roadrunner's dust plume. Same seven arguments as plain,
+//            and in the game it IS s.box - the difference is that it says so. A scene box does not
+//            topple, and it correctly STOPS when the animal goes down: a dead otter makes no ripple.
+//            Use it for every such mark. tools/faunanan.mjs asserts that an animal never loses a
+//            body box when it is run over, and until this door existed it had to GUESS which boxes
+//            were the animal, by shape - "a sheet under 5 cm thick lying within 10 cm of the
+//            ground". That guess was wrong four times, most recently about the roadrunner's dust,
+//            which is three boxes 20 to 36 cm thick standing clear of the pan and read as three
+//            body boxes that had vanished. Nothing can tell a mark from a limb by looking at it;
+//            the painter is the only thing that knows, so this is how it says.
 //   mod      the positive modulo the walk cycles use
 //
 // WHAT A NEW ANIMAL OWES, beyond drawing:
@@ -73,6 +84,14 @@ const CHAIN=[herdsFauna,bigFauna,desertFauna,cityFauna,coastFauna,farmyardFauna,
 // and a check that settles for counting chunks where something moved passes on a dead painter,
 // because flags and level crossings move too.
 export function fauna(c){
+ // ONE PLACE FILLS IN `scene`, so every caller that predates it keeps working and no painter has to
+ // guard against it being absent. In the game city/happenings.js hands a real one and a tool that
+ // wants to tell a mark from a limb hands its own; everything else falls back to `plain`, which is
+ // the same seven-argument wrapper round s.box and is exactly what those boxes used to go through.
+ // (Not a fresh `s.box` wrapper written here: tools/drawn.mjs keeps a register of every exported
+ // function in city/ that calls s.box every frame, and one written in here would make fauna() - a
+ // dispatcher that draws nothing of its own - look like a painter to it.)
+ if(!c.scene)c.scene=c.plain
  for(const f of CHAIN){const drew=f(c);if(drew)return drew}
  return false
 }

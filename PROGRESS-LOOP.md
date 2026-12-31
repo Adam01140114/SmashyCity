@@ -10538,3 +10538,197 @@ gradients add"* - which makes "the re-lay changed which blocks `suit` picks for 
 Downtown, so the domes landed on steeper land and the flat districts on flatter" the first hypothesis
 to test for that group. **It is a hypothesis and it has not been tested here**; it is written down so
 whoever takes those checks starts from a lead rather than from the top.
+
+---
+
+# 2026-12-31 - Five of the sweep's reds, four of them in the checks and one tower in every world
+
+The night's sweep dated eleven regressions to `3006bce` ("A car fits between the shops, and the
+country comes in one piece"). Five of them were mine: `footslope`, `lanes`, `groundworks`, `economy`
+and `faunanan`. Confirmed first, by running each at `aed9381` and at `3006bce` before touching
+anything: green at the first, red at the second, every one.
+
+**They were five different faults, and four of them were in the checks.** What they share is not a
+cause but a trigger: the commit re-laid the world's zones, and a zone re-lay re-rolls every sample a
+check picks off the world - which chunks it walks, which items it builds, which spots it calls level,
+which animal instance it meets first, how many dividers fall inside its window. Four of these five
+were picking their sample that way.
+
+**And the brief I was handed had the commit wrong in a way worth recording.** It said `3006bce`
+touched `physics.js (+112)`, `dynamics.js (+86)`, `curb.js (+83)` and `finish.js (+74)` as well as
+`world.js (+255)`. It did not. `3006bce` is one commit directly after `aed9381` and it touched four
+source files: `city/world.js` (+255), `city/distance.js`, `city/models.js` and `city/verge.js`. Those
+other four were `ea3f992`, two commits earlier, and the road widths were `a81fcd5`, thirty-odd commits
+back. `git show --stat` is two seconds and it ruled out half the hypotheses in the brief, including
+the one about road widths that `lanes` looked like it was about.
+
+## groundworks: a real bug, in every world, that the re-lay only let the check SEE
+
+`civic.js groundworks()` lays a ring round the outside of a building's footprint - four stepped walls
+following the ground, a coping, quoins at the corners. An observation tower is 5 x 5 m with its four
+legs at **+-1.41**, so the nearest masonry stood 88 cm from the nearest leg. A low walled square in the
+open with a mast inside it, touching at no point, drawn under every tower in the game.
+
+It was not new. Measured at both commits: **14 of 14 towers adrift at `aed9381`, 43 of 43 at
+`3006bce`.** What changed is that section 5 of the check samples 250 items **in sweep order**, and
+sweep order is decided by where the world puts things - 0 towers in that sample before the re-lay, 8
+after. The eight it then found were handed over as a regression in a commit that never opened
+`civic.js`.
+
+Asked of one example of **every type** instead, five types come adrift, at both commits: `tower`,
+`atctower`, `fishStand`, `cupcake` and `lock`. The check could see none of them.
+
+The file already held the right rule and had gated it on the wrong quantity. *"A SMALL FOOTPRINT GETS
+A SOLID PAD, NOT A RING OF WALLS... a market stall is a table on four legs standing well inside its own
+box, so a ring under it touches nothing"* - gated on `o.w*o.l < 16`, which is a **proxy for the real
+property** and one a 25 m2 tower walks straight past. The property is "is there anything at the edge
+for the ring to hold up", and `civic.js` cannot ask it: `models.js` imports `civic.js`, so this file
+cannot build a model.
+
+**So the ring stops needing to know. A foundation is a raft with a ring on it**, the way a real one
+is: one course across the whole footprint at the top of the works, just under the underside of
+whatever is standing there. Under a building it is buried by the building's own plinth and nobody
+will ever see it. Under a tower it is the pad the legs are bolted to. Either way the works are one
+solid piece with anything that comes down ANYWHERE inside the footprint, for every model in the game
+and every model added after this, with no list to keep. **1,784 boxes over a 1,593-chunk sweep - 1.1
+a chunk, 3.0% of the groundworks boxes** (only the ring branch takes one; the small-footprint pads and
+the rock pedestals already fill their own footprint). `tools/boxbudget.mjs` reads 468,307 either way,
+and that is NOT evidence: it counts `prop()` and placement and has never seen a groundworks box, which
+is the first thing `tools/groundworks.mjs` says about itself.
+
+| | before | after |
+|---|---|---|
+| types whose foundation comes adrift (one example of each) | **5 of 62** | 0 |
+| tower positions adrift in a 27 x 59 chunk sweep | 43 of 43 | 0 |
+| groundworks boxes in that sweep | 55,820 | 59,915 |
+| types the connectivity section examined at all | whichever of 250 positions the world offered | **all 62** |
+
+Mutation-tested: with the raft taken out the check names 12, `lock`, `fishStand`, `cupcake` and
+`atctower` among them - all four of which the old 250-position sample had never built.
+
+## footslope: the instrument was reading twenty metres of other ground
+
+The red said *"a level street now runs at 12.63 m/s - the gradient model has leaked onto flat
+ground"*. It had not leaked anywhere.
+
+`runFor()` let the body run free for 1.4 s and averaged `hypot(vx,vy)` over the back half. Two faults,
+pulling opposite ways:
+
+- **`hypot(vx,vy)` is not a speed.** It is the velocity the integrator holds, and the collision pass
+  that steps a body round a wall runs after it. At (200,250) - a level city street - the body
+  travelled **2.08 m in 1.4 s**, which is 1.5 m/s, and this reported **15.40**.
+- **1.4 s at 15 m/s is twenty metres.** Four of the six "level streets" read a MEAN GRADIENT of 0.31
+  to 0.35 over the stretch they were measured on, against the 0.013 of the point that had been
+  picked. One of them ended on grass.
+
+And the red itself was the sample moving. One spot's own gradient crossed the 0.015 line
+(**0.0142 -> 0.0191**), so a 16.13 left the six and an 11.56 came in; the mean went 13.31 -> 12.63 and
+the bar it is compared against - the mean of 28 more world-picked samples - went up. **The ground at
+every spot the two builds agreed on was bit-identical.**
+
+So the body is **pinned**: put back on its own spot after every frame. The hill it is charged for is
+then the hill at that spot, the collision pass has nothing to step round, and what comes out is the
+pace the game applies rather than an obstacle course.
+
+| seed 413, 28 hillsides of 18% or more | free-running | pinned |
+|---|---|---|
+| straight up the fall line | 9.20 m/s | **6.08** |
+| along the contour | 13.61 | **14.74** |
+| straight down | 12.45 | **9.35** |
+| up as a share of the contour (bound: under 82%) | 68% | **41%** |
+| down over up (bound: over 1.1) | 1.35 | **1.54** |
+
+Both bounds are the ones the check already had. The level-street claim is now asked of **every** level
+street in the square in all four directions - 27 spots, 108 runs, not six averaged - and says two
+exact things: the hill the body reads there is the hill that is there (worst disagreement 0.0059), and
+the speed it settles at is its own top speed times the pace the curve gives for that hill (worst gap
+well inside 2%). The worst a level street costs is **3.0% of a walk**, which is `slopePace(.015)` -
+the curve's own answer for the steepest ground this sample calls level, so the floor is derived and
+not a tolerance.
+
+Mutation-tested four ways, each red by the right assertion: `slopePace` always 1; the body reading a
+gradient 0.1 bigger than the ground's; a 0.9 factor slipped in between `slopePace` and the body; and
+`grade()` taking the absolute value so a hillside taxes every direction equally.
+
+## lanes: a count of the world, pinned inside a check
+
+`assert(planted>40)`. 40 is not a property of `city/curb.js`; it is how many divided chunk edges
+happen to fall inside a 32 x 32 window of seed 413. The re-lay moved which chunks carry a median, the
+count went 45 -> 40, and the check went red by one. **Every painted divider was planted at both
+commits and on five seeds**: 45/45 and 40/40 at +-16, 376/376 and 372/372 at +-32, 557/557 across
+seeds 413, 32, 7, 1234 and 99. `planted>40` would have failed on seed 32 - 24 edges at +-16 - on every
+build this repository has ever had.
+
+**The first replacement could not fail, and only mutation-testing said so.** "Every painted divider is
+planted" is true by construction: `planting()` returns the edges it could not fill and `curb.js` takes
+those straight off the painted mask. Refusing to plant Old town altogether left the check green.
+
+What is about the planter is the share of the dividers **the road layout asked for** that it fills, so
+`curb.js` now records the rest as `b.medianDropped` - until now nothing anywhere could tell that a
+divider had been asked for and abandoned. Measured over five seeds: **254 of 270 filled, 5.9%
+abandoned, worst single seed 11.1%.** The bound is 15%, from both ends: 2.5x the healthy figure, and
+the Old-town mutation reads **28.1%** and names the zone in its message (*"Old town 0/66"*). On seed 413
+alone that mutation reads 20.5% against 9.1% healthy and no bound separates them, which is what the
+five seeds are for.
+
+## economy: one stall, one chunk, one seed, and a window too small for the line it counted
+
+*"the queue at KIT'S GRILL in 1,-4 is 3 at 21:00 and 0 at 22:00"*, against `queue(end-1)>3`. `curb.js`
+sets out six places at that hour and `free()` thins them to whatever the pavement has room for, so one
+counter reads 3, 4 or 5. The re-lay moved Old town's shops a metre or two, the first counter the sweep
+met went from MILO'S GRILL at 4 to KIT'S GRILL at 3, and 3 is not greater than 3. This is the second
+time this assertion has been pinned to one place; the first was `EL SOL` by name, in a chunk that
+became a construction site.
+
+**And the window it counted in was a number written down as its answer.** +-5 m in x, against a queue
+whose sixth place stands at `QUEUE_FIRST + 5*QUEUE_PITCH + QUEUE_SWAY` = **5.24 m**. The last person in
+the line was outside the box counting the line, worth half a head a counter (3.42 against 3.92).
+`curb.js` exports `queueReach(hour)` now and the check asks it.
+
+It is **53 counters across the old town of five seeds**, each asked of its own closing hour: a queue at
+every one of them (mean 3.92, smallest 2), nobody left standing at any of them the hour it shuts, and
+the attribution asserted rather than assumed - all 53 are the only item in their chunk whose open state
+changes between the two hours.
+
+Two measurements tried and thrown away on the way, both of which went red on a healthy build and are
+written up in AUDIT.md: attributing the queue to the drop in the whole chunk's head count (it
+over-counts, because `crowds()` also drops every shop-less neighbour's group at 22:00), and running the
+window at two widths as a self-check (a neighbour standing between the widths breaks it).
+
+## faunanan: the dust was not a limb, and the obvious fix broke 22 painters
+
+*"roadrunner draws only 28 body boxes knocked over against 31 standing - 3 box(es) vanish."* The three
+were the bird's **dust plume**, which it correctly stops kicking when it is knocked over. Classified
+properly it is 28 standing and 28 knocked, at both commits. The red was which clock the sweep met
+first: at `aed9381` both birds happened to be stopped, at `3006bce` one was running.
+
+The check guessed anatomy from wakes **by shape**, and had now been wrong four times doing it - the
+coots' group floor, the thickness test itself, the flattened lava lizard, and finally its own premise,
+*"nothing draws a surface effect any other way"*, which the dust disproves: three boxes 20, 28 and 36
+cm thick that LIFT off the pan as they trail. No thickness test will ever see them.
+
+The painters never had to be guessed at. `city/fauna.js` hands every painter a fourth door, **`scene`** -
+the mark the animal leaves on the world rather than a part of it - and `fauna()` fills it in for any
+caller that predates it, so nothing else had to change. `fauna-desert.js` draws the dust through it,
+with the comment that was already there made true: *"Drawn with scene() and not put(): the dust is not
+part of the animal and must not topple with it."*
+
+**And the clean version of that was wrong in the other direction.** "Anatomy is what comes through
+`plain`, everything else is a mark" reads beautifully and breaks **22 painters**: the lava lizard, the
+strayCat, the seal, the turtle and 18 more draw every standing box with a bare `s.box`, because
+`plain` is a seven-argument wrapper and those animals have a heading to pass. The lizard came back with
+**0 standing body boxes** and the check measured nothing. The door is reliable one way only - through
+`plain` or `put` IS anatomy, through `scene` IS a mark, a bare `s.box` is undeclared - and the
+undeclared ones keep falling through to the shape test, which is right about every wake in the game
+today and stops being load-bearing one painter at a time.
+
+Mutation-tested both ways: drawing the dust through `plain()` again reddens it at once (*"31 standing
+came 31 through plain, 0 through scene"* - the message now says which door the boxes came through), and
+dropping the bird's crest when it is down reddens it too.
+
+## What was run
+
+All five are now **green at `aed9381` and green at `3006bce`**, with the source changes copied into both
+detached worktrees so the only difference between the trees is the world. None of those five source
+files changed between `aed9381` and `main`, so that is a clean comparison. That is the real proof of
+this work: they no longer flip when the zones move.
