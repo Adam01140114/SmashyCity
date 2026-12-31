@@ -79,7 +79,14 @@ for(const f of (await readdir(base)).filter(n=>n.endsWith('.js'))){
  for(let i=1;i<parts.length;i++){
   const name=parts[i].match(/^(\w+)/)?.[1]
   const body=parts[i].split(/\nexport (function|const|class) /)[0]
-  if(name&&/\bs\.box\(/.test(body))found.set(f+':'+name,(body.match(/\bs\.box\(/g)||[]).length)
+  // ...and in the fauna family, `scene()` as well: city/fauna.js hands every painter a door for the
+  // mark an animal leaves on the world (a wake, a ripple, a dust plume) alongside plain and put, and
+  // a box drawn through it is every bit as drawn-rather-than-placed as one through s.box. Scoped to
+  // fauna*.js on purpose - city/acoustics.js exports a function called `scene` and city/main.js calls
+  // it, so counting that name everywhere would register a function that draws nothing.
+  const doors=f.startsWith('fauna')?/\b(s\.box|scene)\(/g:/\bs\.box\(/g
+  const n=(body.match(doors)||[]).length
+  if(name&&n)found.set(f+':'+name,n)
  }
 }
 
@@ -100,4 +107,4 @@ for(const [k,n] of found){
 }
 const total=[...found.values()].reduce((a,b)=>a+b,0)
 console.log('drawn: '+found.size+' per-frame drawing functions over '+new Set([...found.keys()].map(k=>k.split(':')[0])).size
- +' modules, '+total+' s.box calls, all registered - ok')
+ +' modules, '+total+' drawing calls (s.box, and scene() in the fauna family), all registered - ok')

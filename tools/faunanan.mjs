@@ -50,15 +50,64 @@ import {ground as terrainGround} from '../city/terrain.js'
 const SEED=413, G=(sd,x,y)=>terrainGround(sd,x,y)
 const w=new World(SEED)
 
-// paint one chunk, optionally with a car sitting on top of whatever is in it
+// WHICH BOXES ARE THE ANIMAL, AND WHY IT IS THE PAINTER'S ANSWER AND NOT A MEASUREMENT (2026-12-31).
+//
+// The rule further down is that being run over may never make an animal SMALLER. To say that you
+// have to know which of its boxes are the animal and which are the mark it leaves on the world - a
+// swan's wake, an otter's ripple, a shark's V, a roadrunner's dust plume - because every one of
+// those correctly STOPS when the animal goes down and none of them is a limb that has vanished.
+//
+// This file guessed at that by SHAPE, and the guess has now been wrong FOUR times:
+//
+//  1. `Math.min(...standing.map(q=>q.z-q.h/2))`, one floor for the whole group. A raft of coots over
+//     twenty metres of rolling lake bed has one floor and several heights, so the wake of a bird on
+//     the high side read as anatomy: four coot boxes and one grebe box reported as losses.
+//  2. The real terrain under each box's own position fixed that, and was still a shape test: "a
+//     sheet under 5 cm thick lying within 10 cm of the ground".
+//  3. Judged from the KNOCKED pose it misfired on the animals the rule protects - a flattened 46 cm
+//     lava lizard is thin boxes lying on the ground, which by shape is a ripple, so 17 of its 32
+//     boxes were filtered out and it was reported as losing half of itself. Judging from the STANDING
+//     pose and carrying the classification across by index fixed that one.
+//  4. And the premise under all of it - "nothing draws a surface effect any other way" - is simply
+//     false. A roadrunner's dust is three boxes 20, 28 and 36 cm thick that LIFT off the pan as they
+//     trail, so no sheet test will ever see them. Standing 31, knocked 28: the plume the bird had
+//     stopped kicking, read as three body boxes that had vanished, on a commit that never touched a
+//     fauna file. Classified properly it is 28 and 28, at that commit and at the one before it.
+//
+// So the painters say which is which, through a door of their own - city/fauna.js `scene` - and this
+// file reads it. What it must NOT do is take the other direction of that for granted: a box drawn
+// with a bare `s.box` is NOT thereby an effect. 22 painters in this family draw every standing box
+// that way, the lava lizard among them, because the context's `plain` is a seven-argument wrapper
+// and those animals have a heading to pass. So:
+//
+//   anatomy  = through plain(), or through the put that knocked() hands back        (always true)
+//   effect   = through scene()                                                      (always true)
+//   anything else, falls back to the shape test, which is right about every wake in the game today
+//
+// The shape test stays because it is still the only thing that classifies the legacy effects, and it
+// stops being load-bearing the moment a painter moves one onto `scene`.
+function tags(){
+ let door='box', sink=()=>{}
+ const box=(x,y,z,w,l,h,c)=>sink({x,y,z,w,l,h,c,door})
+ const mark=(d,f)=>(...a)=>{const was=door;door=d;try{return f(...a)}finally{door=was}}
+ return {
+  box,
+  to(f){sink=f},
+  plain:mark('body',box),
+  scene:mark('scene',box),
+  knocked:(s,g,key,x,y,ground)=>{const f=knocked(s,g,key,x,y,ground);return f?mark('body',f):null}
+ }
+}
 function paint(b,n,t,car){
  const boxes=[]
+ const T=tags()
  const g={t,seed:SEED,night:0,cards:new Set(),players:[{}],world:w,life:{},emit(){},
   cars:car?[{x:car[0],y:car[1],vx:0,vy:20,a:0,p:{w:2.14,l:4.49},z:0,hp:100}]:[]}
  const s={focus:car?{x:car[0],y:car[1]}:{x:b.x+24,y:b.y},threats:[]}
  if(car){prepare(s,g,s.focus);s.hitNear=true}else{s.hitNear=false;s.struck=null}
- s.box=(x,y,z,ww,l,h,c)=>boxes.push({x,y,z,w:ww,l,h,c})
- const got=fauna({s,g,b,n,G,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,
+ T.to(q=>boxes.push(q))
+ s.box=T.box
+ const got=fauna({s,g,b,n,G,t,x:b.x+24,y:b.y,plain:T.plain,scene:T.scene,knocked:T.knocked,
   mod:(v,m)=>(v%m+m)%m})
  return {got,boxes,s,g}
 }
@@ -180,8 +229,9 @@ for(const [name,cands] of sample){
  g.t=t+HALF
  g.cars=[];prepare(s,g,s.focus);s.hitNear=true
  const hitBoxes=[]
- s.box=(x,y,z,ww,l,h,c)=>hitBoxes.push({x,y,z,w:ww,l,h,c})
- fauna({s,g,b,n,G,t:g.t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,mod:(v,m)=>(v%m+m)%m})
+ const T=tags();T.to(q=>hitBoxes.push(q))
+ s.box=T.box
+ fauna({s,g,b,n,G,t:g.t,x:b.x+24,y:b.y,plain:T.plain,scene:T.scene,knocked:T.knocked,mod:(v,m)=>(v%m+m)%m})
  assert(hitBoxes.length,name+' drew nothing at all half a second after being run over')
  const standing=paint(b,n,g.t,null).boxes
  // THE FAULT IS LOSING BOXES, NOT CHANGING COUNT, and the difference matters.
@@ -203,42 +253,37 @@ for(const [name,cands] of sample){
  // A WAKE IS NOT A BODY PART, AND AN ANIMAL THAT HAS STOPPED SWIMMING HAS STOPPED MAKING ONE.
  //
  // Every surface effect in this family - a swan's wake, an otter's ripple, a shark's V, a whale's
- // slick - is drawn as a sheet 3 to 4 cm thick lying on the water, and every one of them correctly
- // STOPS when the animal goes down: a dead otter makes no ripple. Counting those as anatomy made
- // the rule below demand that a knocked animal keep trailing a wake it is no longer making.
+ // slick, a roadrunner's dust plume - correctly STOPS when the animal goes down: a dead otter makes
+ // no ripple. Counting those as anatomy made the rule below demand that a knocked animal keep
+ // trailing a wake it is no longer making.
  //
- // Anatomy is what this rule is about. Told apart by shape rather than by a list of names: nothing
- // in any fauna file draws a body part as a sheet under 5 cm thick lying within 10 cm of the
- // ground, and nothing draws a surface effect any other way.
- // JUDGE ANATOMY FROM THE STANDING POSE AND CARRY IT ACROSS, never from the knocked one.
- // Classifying each set on its own shape misfires on exactly the animals this rule protects: a
- // flattened 46 cm lava lizard is a handful of thin boxes lying on the ground, which is
- // indistinguishable BY SHAPE from a ripple, so 17 of its 32 boxes were being filtered out as
- // surface effects and it was reported as losing half of itself. Standing, every animal holds its
- // parts clear of the ground and the two kinds cannot be confused. The painters emit their boxes in
- // a fixed order, which is what the pairing below already relies on, so the standing classification
- // carries over by index; a hit box past the end of that list is a part that APPEARED (a wing
- // unfolding) and is anatomy by definition.
- // THE GROUND UNDER THAT BOX, NOT THE LOWEST POINT OF THE WHOLE GROUP.
+ // WHICH IS WHICH IS READ OFF THE DOOR THE BOX CAME THROUGH where the painter has said, and off the
+ // shape where it has not - the whole account, and the four goes it took, is at the top of this file
+ // beside `tags()`. In short: plain() and the put knocked() hands back are the animal, scene() is the
+ // mark it leaves, and a bare s.box is undeclared and falls through to the old sheet test, which is
+ // still right about every wake in the game and about nothing else.
  //
- // This was `Math.min(...standing.map(q=>q.z-q.h/2))` - one floor for the entire claim - and a raft
- // of coots spread over twenty metres of rolling lake bed has one floor and several heights. The
- // wake of a bird on the high side of the raft sat more than 10 cm above the raft's lowest point, so
- // it was classified as ANATOMY, and the painter correctly skipping a wake when the bird goes down
- // then looked like a limb disappearing. Four boxes of coots and one of a grebe, reported as losses
- // that were not losses. Nothing was wrong with either animal.
+ // JUDGE AN UNDECLARED BOX FROM THE STANDING POSE AND CARRY IT ACROSS, never from the knocked one:
+ // a flattened lizard is thin boxes on the ground and so is a ripple, and standing they cannot be
+ // confused. The painters emit in a fixed order, which the pairing below already relies on, so the
+ // classification carries across by index; a hit box past the end of that list is a part that
+ // APPEARED (a wing unfolding) and is anatomy by definition.
  //
- // Asking the real terrain under each box's own position is exact and needs no group statistics at
- // all - and it only became possible today, because until the checks were given the real ground
- // there was no terrain to ask. The group-floor heuristic was the best available on a flat plane.
- const isEffect=(q)=>q.h<.05&&Math.abs(q.z+q.h/2-G(SEED,q.x,q.y))<.1
+ // THE GROUND UNDER THAT BOX, NOT THE LOWEST POINT OF THE WHOLE GROUP - that was fault 1 above, and
+ // asking the real terrain under each box's own position is exact and needs no group statistics.
+ const sheet=q=>q.h<.05&&Math.abs(q.z+q.h/2-G(SEED,q.x,q.y))<.1
+ const isEffect=q=>q.door==='scene'||q.door==='box'&&sheet(q)
  const standBody=standing.filter(q=>!isEffect(q))
- const hitBody=hitBoxes.filter((q,k)=>k>=standing.length||!isEffect(standing[k]))
+ const hitBody=hitBoxes.filter((q,k)=>q.door==='body'||k>=standing.length||!isEffect(standing[k]))
  assert(hitBody.length>=standBody.length,name+' draws only '+hitBody.length+' body boxes knocked '
   +'over against '+standBody.length+' standing, so being run over is SHRINKING it rather than '
   +'flattening it - '+(standBody.length-hitBody.length)+' box(es) vanish. Whatever is missing (a '
-  +'fan folding, a litter thinning, a limb tucking) has to still be drawn when it is down. Surface '
-  +'effects - wakes, ripples - are already excluded, so this is anatomy.')
+  +'fan folding, a litter thinning, a limb tucking) has to still be drawn when it is down. The marks '
+  +'an animal leaves rather than wears - wakes, ripples, a dust plume - are already out of it, by '
+  +'the scene() door where the painter declares them and by shape where it has not: so this is '
+  +'anatomy. '+standBody.length+' standing came '+standing.filter(q=>q.door==='body').length
+  +' through plain, '+standing.filter(q=>q.door==='scene').length+' through scene, '
+  +standing.filter(q=>q.door==='box').length+' undeclared.')
 
  // 1. EVERY NUMBER IS A NUMBER. This is the whole point of the file.
  for(const q of hitBoxes)

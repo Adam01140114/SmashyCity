@@ -146,7 +146,17 @@ export function curbside(seed,b){
  const roadless=!!(b.hw||b.hw2||b.bw||b.lake||b.apt||b.coast||b.merge||b.secret||b.site||b.trail||b.vines||
   b.over?.rb?.length||tutorial(b.i,b.j))
  b.median=roadless?0:(divided[2]?1:0)|(divided[1]?2:0)|(divided[3]?4:0)|(divided[0]?8:0)
- if(!roadless)b.median&=~planting(seed,b,divided)
+ // WHAT THE PLANTER GAVE UP ON IS RECORDED, NOT JUST SUBTRACTED (2026-12-31).
+ //
+ // An edge the planting cannot fill is taken off the painted mask on purpose - see planting() below,
+ // "ALL OR NOTHING down one edge is the point" - and until now that was the end of it: the road came
+ // out as an ordinary one and nothing anywhere could tell that a divider had been asked for and
+ // abandoned. Which made "every painted divider is planted" TRUE BY CONSTRUCTION, so tools/lanes.mjs
+ // could not fail on a planter that gave up on every edge in a zone; mutation-tested, refusing to
+ // plant Old town left the check perfectly green. The mask the ROAD LAYOUT asked for is b.median |
+ // b.medianDropped, and the share of it the planter actually filled is a number about the planter.
+ b.medianDropped=roadless?0:planting(seed,b,divided)
+ b.median&=~b.medianDropped
  const rate=b.neighborhood?.58:occupancy[b.zone]
  // A STREET WITH NOBODY PARKED ON IT STILL HAS A KERB. This used to `return`, which was right while
  // the only thing below was parked cars and bins - but the kerb, the gutter and the crossing ramps
@@ -806,11 +816,22 @@ function beach(s,g,b,d,hour,t){
   s.person(g,x,y,phase,p.q,p.still?0:Math.cos(phase),p.axis)
  }
 }
+// WHEN THE PAVEMENTS ARE BUSY, AND HOW LONG THE QUEUE AT A LATE COUNTER IS.
+//
+// Exported because something has to COUNT that queue, and a check that restates its geometry is a
+// check that is wrong the moment the geometry moves. tools/economy.mjs counted it in a window of
+// +-5 m, typed - against a line whose sixth place stands at QUEUE_FIRST + 5*QUEUE_PITCH + QUEUE_SWAY
+// = 5.24 m from the counter. The last person in the line was outside the box that was counting the
+// line, worth half a head a counter, and nothing said so (2026-12-31).
+export const rushHour=hour=>hour>=7&&hour<10||hour>=16&&hour<21
+export const QUEUE_FIRST=.82, QUEUE_PITCH=.86, QUEUE_SWAY=.12
+export const queuePlaces=hour=>hour>=21||hour<5?6:rushHour(hour)?5:3
+export const queueReach=hour=>QUEUE_FIRST+(queuePlaces(hour)-1)*QUEUE_PITCH+QUEUE_SWAY
 export function crowds(s,g,b,d){
  const hour=g.hour??13
  beach(s,g,b,d,hour,s.sky.reduce?0:g.t)
  if(!urban(b)||d>96)return
- const busy=hour>=7&&hour<10||hour>=16&&hour<21
+ const busy=rushHour(hour)
  const n=mix(g.seed,b.i,b.j),t=s.sky.reduce?0:g.t
  const group=(x,y,key,size,axis)=>{
   for(let i=0;i<size;i++){
@@ -827,11 +848,11 @@ export function crowds(s,g,b,d){
    if(!o.shop&&(hour<7||hour>=(o.type==='office'?19:22)))continue
    const q=mix(n,o.style,Math.round(o.x))
    if(o.shop&&['food','coffee','bread'].includes(o.shop.kind)){
-    const size=hour>=21||hour<5?6:busy?5:3
+    const size=queuePlaces(hour)
     const side=o.shop.trim%2?1:-1
     for(let k=0;k<size;k++){
      const phase=t*.12+q%12
-     const x=o.x+side*(.82+k*.86+.12*Math.sin(phase*5-k)),y=o.y-o.l/2-.89-.33*k+.11*Math.cos(phase+k)
+     const x=o.x+side*(QUEUE_FIRST+k*QUEUE_PITCH+QUEUE_SWAY*Math.sin(phase*5-k)),y=o.y-o.l/2-.89-.33*k+.11*Math.cos(phase+k)
      if(free(b,x,y,.44,.44,.04))s.person(g,x,y,phase+k,q+k,-side*.09)
     }
     continue

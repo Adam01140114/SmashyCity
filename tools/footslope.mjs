@@ -129,21 +129,55 @@ const put=(x,y)=>{
   stam:30,tired:false,hp:w.maxHp,tpitch:0,troll:0})
  w.G=ground(SEED,x,y);w.floor=0
 }
-// drive the body for `secs` in one direction and hand back the ground speed it settles at
-const runFor=(s,mx,my,secs=1.4)=>{
+// DRIVE THE BODY, AND HOLD IT ON THE SPOT WHILE YOU DO (2026-12-31).
+//
+// This used to let the body run free for 1.4 s and average `hypot(vx,vy)` over the back half of it.
+// Two things were wrong with that and they pulled in different directions:
+//
+//  - `hypot(vx,vy)` IS NOT A SPEED. It is the velocity the integrator is holding, and the collision
+//    pass that steps a body round a wall runs AFTER it. At (200,250) - a level street in the city -
+//    the body travelled 2.08 m in 1.4 s, which is 1.5 m/s, and this reported 15.40.
+//  - 1.4 s AT 15 m/s IS TWENTY METRES. The spot was level or steep; 20 m downrange is a fifth of a
+//    kilometre of whatever else the world has. Four of the six "level streets" read a MEAN GRADIENT
+//    of 0.31 to 0.35 over the stretch this measured them on, against the 0.013 of the point it had
+//    picked - and ended on grass. A hill was being measured and called a level street.
+//
+// Together they produced the red that brought me here: the six level spots averaged 13.31 m/s at
+// aed9381 and 12.63 at 3006bce, and the whole difference was that one spot's own gradient crossed
+// the 0.015 line (0.0142 -> 0.0191) so a 16.13 left the sample and an 11.56 came in. The ground at
+// every spot both commits agreed on was BIT-IDENTICAL. Nothing had leaked onto flat ground; the
+// instrument was reading 20 m of other ground and the bar it was compared against was the mean of
+// 28 more samples picked off the same world. (AUDIT.md, "A sweep that picks its sites off the world
+// cannot tell you the world got better" - and "--at is not a place: a car SLIDES during the settle".
+// A walker runs.)
+//
+// So the body is PINNED: put back on its own spot after every frame. The hill it is charged for is
+// then the hill at that spot, the collision pass has nothing to step round, and the number is the
+// pace the game applies rather than an obstacle course. That is what both claims below are about -
+// up the fall line against along the contour is slopePace with the sign the game gave it - and the
+// officers below are left running free, because adherence and a chase are about real motion.
+//
+// Measured on the pinned instrument: 6.08 m/s up, 14.74 along the contour, 9.35 down (it was 9.20 /
+// 13.61 / 12.45 free-running, with the downhill flattered by bodies pinned against things). Both
+// bounds below are the ones this check already had, and both now pass with far more room: up is 41%
+// of the contour against a bound of 82%, and down is 1.54x up against 1.1.
+const held=(s,mx,my,secs=.7)=>{
  put(s.x,s.y)
- let v=0,k=0
- for(let i=0;i<Math.round(secs/H);i++){
+ w.a=Math.atan2(mx,my)             // already facing the way it is told to go, so gait() is not the subject
+ let v=0,gr=0,k=0
+ const n=Math.round(secs/H)
+ for(let i=0;i<n;i++){
   g.step([{mx,my}],H)
-  if(i>Math.round(secs/H)*.45){v+=Math.hypot(w.vx,w.vy);k++}
+  w.x=s.x;w.y=s.y;w.z=0;w.vz=0
+  if(i>n*.5){v+=Math.hypot(w.vx,w.vy);gr+=w.grade||0;k++}
  }
- return v/Math.max(1,k)
+ return {v:v/Math.max(1,k),grade:gr/Math.max(1,k)}
 }
 {
  let uphill=0,contour=0,downhill=0,worstPair=null
  for(const s of steep){
   const n=s.grade||1,ux=s.sx/n,uy=s.sy/n
-  const up=runFor(s,ux,uy),across=runFor(s,-uy,ux),down=runFor(s,-ux,-uy)
+  const up=held(s,ux,uy).v,across=held(s,-uy,ux).v,down=held(s,-ux,-uy).v
   uphill+=up;contour+=across;downhill+=down
   const ratio=up/(across||1)
   if(!worstPair||ratio>worstPair.ratio)worstPair={x:s.x,y:s.y,grade:+s.grade.toFixed(2),
@@ -155,24 +189,59 @@ const runFor=(s,mx,my,secs=1.4)=>{
   +' - the hill is costing the player nothing. Worst place: '+JSON.stringify(worstPair))
  assert(downhill/k>uphill/k*1.1,'running down these slopes ('+(downhill/k).toFixed(2)+' m/s) is no '
   +'quicker than running up them ('+(uphill/k).toFixed(2)+') - up and down feel the same')
- // and the flat is untouched: whatever this does to a hill, a level street still runs at a full pace
- // AND A LEVEL STREET IS A STREET. This took the six flattest points in the square and called them
- // "a level street" - they are the flattest GROUND, and whether any of them is a street is up to where
- // the world happens to be flat. Widening the carriageway re-shaped the ground, the six came out
- // somewhere else, and TWO OF THEM LANDED IN SHALLOW WATER with the walker swimming at 8.52 m/s and a
- // third in deep snow at 7.30, which dragged the average to 10.73 against a bar of 11.95 and read as
- // "the gradient model has leaked onto flat ground". Nothing had leaked anywhere: the three spots that
- // really were street ran at 9.01, 15.64 and 15.40. Asking World.surface() what is underfoot is the
- // sentence this check was already written to mean, and it is the same question city/foot.js asks
- // before it decides how fast she goes, so the two cannot drift apart.
- const flat=spots.filter(s=>s.grade<.015&&['road','stone','bridge'].includes(g.world.surface(s.x,s.y))).slice(0,6)
- assert(flat.length>=4,'only '+flat.length+' level STREET spots in this square - the sample this '
-  +'compares against is too small to mean anything')
- if(flat.length){
-  let lvl=0;for(const s of flat)lvl+=runFor(s,1,0)
-  assert(lvl/flat.length>contour/k*.92,'a level street now runs at '+(lvl/flat.length).toFixed(2)
-   +' m/s - the gradient model has leaked onto flat ground')
+ // AND THE FLAT IS UNTOUCHED: A LEVEL STREET STILL RUNS AT A FULL PACE.
+ //
+ // Asked of EVERY level street in the square and in all four directions - 27 spots, 108 runs - and
+ // not of six of them averaged against a bar made of 28 more world-picked samples. A share of the
+ // sample dropping out then moves nothing, which is the whole fault this is a fix for.
+ //
+ // AND A LEVEL STREET IS A STREET. Before that, this took the six flattest points in the square and
+ // called them "a level street": they are the flattest GROUND, and whether any of them is a street is
+ // up to where the world happens to be flat. Widening the carriageway re-shaped the ground, the six
+ // came out somewhere else, and TWO OF THEM LANDED IN SHALLOW WATER with the walker swimming at 8.52
+ // m/s and a third in deep snow at 7.30. World.surface() is the same question city/foot.js asks
+ // before it decides how fast she goes, so the two cannot drift apart - and it has to stay, because
+ // the surface multiplier (0.8 on sand, mud and snow) is the reason the identity below holds on a
+ // street and nowhere else.
+ //
+ // TWO CLAIMS, BOTH EXACT, BOTH AT THE SPOT:
+ //  1. The hill the body reads on a level street is the hill that is there. Any leak of a gradient
+ //     onto flat ground shows here at any size, with no threshold to argue about.
+ //  2. The speed it settles at is its own top speed times the pace the curve gives for that hill -
+ //     so the model is wired through to the body and nothing else is secretly scaling it. 2% of
+ //     slack for where smooth() has got to in 0.7 s; measured, the worst is well inside that.
+ const flat=spots.filter(s=>s.grade<.015&&['road','stone','bridge'].includes(g.world.surface(s.x,s.y)))
+ assert(flat.length>=10,'only '+flat.length+' level STREET spots in this square - the sample this '
+  +'measures the flat on is too small to mean anything')
+ let worstLeak=0,leakAt=null,worstPace=2,paceAt=null,worstGap=0,gapAt=null,runs=0
+ for(const s of flat)for(const [mx,my] of [[1,0],[-1,0],[0,1],[0,-1]]){
+  const r=held(s,mx,my)
+  runs++
+  const truth=s.sx*mx+s.sy*my                       // the ground's own gradient that way, from slope()
+  const leak=Math.abs(r.grade-truth)
+  if(leak>worstLeak){worstLeak=leak;leakAt={x:s.x,y:s.y,read:+r.grade.toFixed(5),ground:+truth.toFixed(5)}}
+  const pace=slopePace(r.grade)
+  if(pace<worstPace){worstPace=pace;paceAt={x:s.x,y:s.y,grade:+r.grade.toFixed(4),pace:+pace.toFixed(4)}}
+  const want=w.p.speed*pace, gap=Math.abs(r.v-want)/want
+  if(gap>worstGap){worstGap=gap;gapAt={x:s.x,y:s.y,got:+r.v.toFixed(2),want:+want.toFixed(2)}}
  }
+ assert(worstLeak<.02,'on a level street the body reads a gradient '+worstLeak.toFixed(4)+' away from '
+  +'the one the ground has there, at '+JSON.stringify(leakAt)+' - the gradient model has leaked onto '
+  +'flat ground, or it is reading the hill under somewhere else')
+ // the floor is the curve's own answer for the steepest thing this sample calls level (1.5%), not a
+ // tolerance: slopePace(.015) = 0.9675, so a level street may cost 3% of a walk and no more.
+ assert(worstPace>slopePace(.015)-1e-9,'the gradient model charges a level street '
+  +((1-worstPace)*100).toFixed(1)+'% of a walk at '+JSON.stringify(paceAt)+' - more than the '
+  +((1-slopePace(.015))*100).toFixed(1)+'% the curve gives for the 1.5% that is the steepest ground '
+  +'this sample calls level')
+ assert(worstGap<.02,'on a level street the body settles at a speed '+(worstGap*100).toFixed(1)
+  +'% away from its own top speed times the pace the curve gives for the hill it is reading, at '
+  +JSON.stringify(gapAt)+' - something between walker.js slopePace and the body is scaling the pace')
+ console.log('footslope: pinned on the spot, '+steep.length+' hillsides of 18% or more run at '
+  +(uphill/k).toFixed(2)+' m/s up, '+(contour/k).toFixed(2)+' along the contour and '
+  +(downhill/k).toFixed(2)+' down; '+flat.length+' level streets over '+runs+' runs cost at most '
+  +((1-worstPace)*100).toFixed(1)+'% of a walk and read the ground\u2019s own gradient to '
+  +worstLeak.toFixed(4))
 }
 // the police on foot, up the same hills: the chase has to stay a chase
 {

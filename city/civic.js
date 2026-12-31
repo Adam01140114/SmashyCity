@@ -641,6 +641,32 @@ export function groundworks(m,o,b,seed){
   if(base-g<.45)continue
   m.box(u*(a+.13),v*(c+.13),g-base-.3,.48,.48,base-g+.3,K.quoin)
  }
+ // THE RAFT, AND WHY A RING ON ITS OWN IS NOT A FOUNDATION (2026-12-31).
+ //
+ // Everything above this line is a RING round the outside of the footprint: four stepped walls, a
+ // coping, quoins at the corners. That is right for a building, whose walls stand at the edges and
+ // whose load comes down on them. It holds up NOTHING AT ALL when what stands here is a frame on
+ // legs set well inside its own box - and five types in the world are exactly that. An observation
+ // tower is 5 x 5 m with its four legs at +-1.41, so the nearest masonry was 88 cm from the nearest
+ // leg: a low walled square standing in the open with a mast inside it, touching at no point.
+ // Measured over one example of EVERY type that gets groundworks, `tower`, `atctower`, `fishStand`,
+ // `cupcake` and `lock` all came back as two pieces instead of one, at aed9381 and at 3006bce alike.
+ //
+ // The small-footprint branch above already answers this case for a market stall - "A SMALL
+ // FOOTPRINT GETS A SOLID PAD, NOT A RING OF WALLS" - and the answer was gated on 16 m2 of area,
+ // which is a PROXY for the real property and a proxy that a 25 m2 tower on four legs walks
+ // straight past. The property itself is "is there anything at the edge for the ring to hold up",
+ // and civic.js cannot ask that: models.js imports this file, so this file cannot build a model.
+ //
+ // So the ring stops needing to know. A foundation is a raft with a ring on it, the way a real one
+ // is: ONE course across the whole footprint, at the top of the works, just under the underside of
+ // whatever is standing here. Under a building it is buried by the building's own plinth and nobody
+ // will ever see it; under a tower it is the pad the legs are bolted to; and either way the works
+ // are one solid piece with anything that comes down ANYWHERE inside the footprint, for every model
+ // in the game and every model added after this. One box per foundation - 3,332 in a 1,593-chunk
+ // sweep, about two a chunk - and tools/groundworks.mjs section 5 now asks it of every type rather
+ // than of 250 positions, so the next legged model is named rather than discovered by luck.
+ m.box(0,0,-.2,o.w,o.l,.2,K.face[n>>>7&1])
  return 1+approach(m,o,b,G,K,n)
 }
 // Local details ride in the static chunk mesh, sharing the building's

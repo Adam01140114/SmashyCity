@@ -140,7 +140,7 @@ for(const med of [0,MEDIAN]){
 {
  // The planting, in the world. Narrowest vehicle in the game decides whether a gap is a gap.
  const narrowest=Math.min(...Object.values(autos).map(a=>a.w))
- let planted=0,worstGap=0,nearestJunction=99,painted=0,unplanted=[]
+ let planted=0,worstGap=0,nearestJunction=99,painted=0,edges=0
  for(let i=-16;i<16;i++)for(let j=-16;j<16;j++){
   const b=generate(413,i,j)
   if(b.median)painted++
@@ -155,7 +155,8 @@ for(const med of [0,MEDIAN]){
    // Nearness is exact here and needs no number: the two runs are 48 m apart and the worst bow is 5.
    const beds=b.items.filter(o=>o.id?.includes('/med')&&(Math.abs(o.x-b.x)<Math.abs(o.y-b.y))===vertical)
    if(!(b.median&bit)){assert(!beds.length,'chunk '+i+','+j+' planted a divider on a road that has none');continue}
-   if(!beds.length){unplanted.push(i+','+j);continue}
+   edges++
+   if(!beds.length)continue
    planted++
    // measured on the ground, between the beds themselves: where the lattice bends a road, stepping
    // along the chunk's own ruler is not stepping along the road
@@ -178,7 +179,55 @@ for(const med of [0,MEDIAN]){
     'a divider bed blocks the road: '+o.type+' mat '+o.mat+', block '+o.block)
   }
  }
- assert(planted>40,'only '+planted+' stretches of divider were planted in 32x32 chunks')
+ // HOW MANY DIVIDERS THERE ARE IS A FACT ABOUT THE WORLD, NOT ABOUT THE PLANTER (2026-12-31).
+ //
+ // This was `planted>40`, and 40 is not a property of city/curb.js at all: it is how many divided
+ // chunk edges happen to fall inside a 32x32 window of seed 413. The zone re-lay of 3006bce moved
+ // which chunks carry a median, the count went 45 -> 40, and the check went red by one on a commit
+ // that had not been near the planting. Every painted divider was planted at both commits and on
+ // five seeds - 45 of 45 and 40 of 40 at +-16, 376 of 376 and 372 of 372 at +-32, 557 of 557 over
+ // seeds 413, 32, 7, 1234 and 99 - and `planted>40` would have failed on seed 32 (24 edges at +-16)
+ // on every build in this repository's history. (AUDIT.md, "A sweep that picks its sites off the
+ // world cannot tell you the world got better"; a count read off the world cannot tell you anything
+ // about the code at all.)
+ //
+ // AND "EVERY PAINTED DIVIDER IS PLANTED" IS TRUE BY CONSTRUCTION, which was the first replacement
+ // and had to be thrown away: planting() hands back the edges it could not fill and curb.js takes
+ // those straight off the painted mask, so an unplanted painted divider cannot exist. Mutation-tested
+ // by refusing to plant Old town at all - the check stayed perfectly green, which is exactly the
+ // green light with nothing behind it AGENTS.md forbids.
+ //
+ // What IS about the planter is the share of the dividers THE ROAD LAYOUT ASKED FOR that it manages
+ // to fill. curb.js now records the rest as b.medianDropped, so the question can be asked. Measured
+ // over seeds 413, 32, 7, 1234 and 99 at +-16: 254 of 270 filled, 5.9% abandoned, worst single seed
+ // 11.1% - abandoning some is correct and documented ("a guard post or an avenue is standing there").
+ // The bound is 15%, picked from both ends: 2.5x the healthy figure, and the mutation above reads
+ // about 28% because one zone's worth of edges is a quarter of the sweep. Five seeds rather than one
+ // is what makes that gap exist; on seed 413 alone the same mutation reads 20.5% against 9.1% healthy
+ // and there is no bound that separates them.
+ const SEEDS=[413,32,7,1234,99]
+ let asked=0,filled=0
+ const fill=new Map()
+ for(const sd of SEEDS)for(let i=-16;i<16;i++)for(let j=-16;j<16;j++){
+  const b=sd===413?generate(413,i,j):generate(sd,i,j)
+  for(const bit of [8,1]){
+   if(!((b.median|b.medianDropped)&bit))continue
+   asked++
+   const z=fill.get(b.zone||'(no zone)')||fill.set(b.zone||'(no zone)',{a:0,f:0}).get(b.zone||'(no zone)')
+   z.a++
+   if(b.median&bit){filled++;z.f++}
+  }
+ }
+ assert(edges>20,'only '+edges+' divided chunk edge(s) in 32x32 chunks of seed 413 - this sweep '
+  +'found too few dividers to say anything about whether they get planted')
+ assert(asked>200,'the road layout asked for only '+asked+' divided chunk edges across '+SEEDS.length
+  +' seeds - too small a sample to put a share on')
+ assert(filled/asked>.85,'the planting filled '+filled+' of the '+asked+' divided chunk edges the road '
+  +'layout asked for across seeds '+SEEDS.join(', ')+' - '+(100*(1-filled/asked)).toFixed(1)+'% '
+  +'abandoned against about 6% on a healthy build. An edge it cannot plant is taken off the painted '
+  +'mask (curb.js planting(), all or nothing down one edge), so the road comes out as an ordinary one '
+  +'and nothing in a screenshot says a divider was ever meant to be there. By zone, filled/asked: '
+  +[...fill].sort((p,q)=>q[1].a-p[1].a).map(([z,v])=>z+' '+v.f+'/'+v.a).join(', '))
  assert(worstGap<narrowest,'there is a '+worstGap.toFixed(2)+' m hole in a divider and the narrowest vehicle is '
   +narrowest.toFixed(2)+' m: you could drive through it')
  // HOW CLOSE THE PLANTING COMES TO A JUNCTION, against the junction rather than against 7 and 14. The
@@ -191,11 +240,11 @@ for(const med of [0,MEDIAN]){
   +'mouth is '+H+' m deep: it is planted in the junction and nothing could turn')
  assert(nearestJunction<H+4,'the divider stops '+nearestJunction.toFixed(1)+' m out, more than 4 m past '
   +'the '+H+' m junction mouth, which is a gap rather than an opening')
- assert(unplanted.length/Math.max(1,planted)<.25,unplanted.length+' painted dividers had no planting against '+planted+' that did')
  console.log('lanes: carriageway '+ROAD.toFixed(1)+' m, four lanes of '+laneWidth(0).toFixed(2)+' m at '
   +lanes(0).map(v=>v.toFixed(2)).join(' and ')+' m either side of the middle; divided roads '
   +laneWidth(MEDIAN).toFixed(2)+' m at '+lanes(MEDIAN).map(v=>v.toFixed(2)).join(' and ')
-  +'; '+planted+' stretches of divider planted, widest hole '+worstGap.toFixed(2)+' m, nearest junction '
+  +'; '+planted+' of '+edges+' divided chunk edges planted on seed 413 and '+filled+' of the '
+  +asked+' the layout asked for across '+SEEDS.length+' seeds, widest hole '+worstGap.toFixed(2)+' m, nearest junction '
   +nearestJunction.toFixed(1)+' m, '+painted+' chunks painted with one')
 }
 

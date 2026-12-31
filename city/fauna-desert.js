@@ -124,7 +124,7 @@ const DUST1=0xd8c69e, DUST2=0xc9b68c
 //
 // Returns the NAME of what it drew, never true - tools/faunasplit.mjs calls the chain itself and
 // counts the chunks each claim actually painted in, which a boolean cannot carry.
-export function desertFauna({s,g,b,n,G,t,x,y,plain,knocked}){
+export function desertFauna({s,g,b,n,G,t,x,y,plain,scene,knocked}){
  if(coyote(b,n)){
   // One, or a loose pair - never a file. Two coyotes travel abreast and apart, a few metres between
   // them, which is the other half of telling them from anything else here: the camels are nose to
@@ -209,14 +209,18 @@ export function desertFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    // THE DUST, which is what actually carries at distance - the same trick as the duck's wake, for
    // the same reason: at the range you pass a bird this size you do not see the bird, you see the
    // plume it is kicking off the pan. They stop when it stops, which is how you read the stop
-   // from a car. Drawn with s.box and not put(): the dust is not part of the animal and must not
-   // topple with it.
+   // from a car. Drawn with scene() and not put(): the dust is not part of the animal and must not
+   // topple with it. It used to be a bare s.box, which says the same thing to a reader and nothing
+   // at all to a check - tools/faunanan.mjs had to guess which boxes were the bird by their shape,
+   // called this plume anatomy (it is 20 to 36 cm thick and lifts clear of the pan, so no sheet
+   // test will ever catch it), and reported a perfectly good roadrunner as losing three body boxes
+   // the moment the sweep happened to meet one that was running. city/fauna.js `scene`.
    // SIZED TO BE SEEN, the way the duck's wake is: at the game's ordinary camera the bird itself is a
    // few pixels of dark, so the plume is BIGGER THAN THE BIRD and trails a metre and a half behind
    // it, widening and lifting as it goes. Drawn small first and it was invisible from the car, which
    // is the whole failure the duck's comment warns about and I walked into anyway.
    if(go&&!down)for(let q=0;q<3;q++)
-    s.box(a+(q%2?.07:-.06),v-f*(.34+q*.56),h+.1+q*.09,.34+q*.18,.3+q*.16,.2+q*.08,q?DUST2:DUST1)
+    scene(a+(q%2?.07:-.06),v-f*(.34+q*.56),h+.1+q*.09,.34+q*.18,.3+q*.16,.2+q*.08,q?DUST2:DUST1)
   }
   return 'roadrunner'
  }

@@ -272,6 +272,7 @@ assert.equal(thin.length,0,thin.length+' groundworks are outside their colour ba
 //    over the boxes, joined where their bounds overlap grown by 12 cm, exactly as tools/connected.mjs
 //    does for a model on its own. A foundation that is a pile of slabs beside the building is the
 //    failure that costs nothing in box count, colour count or height, and photographs perfectly.
+let typesLinked=0
 {
  // ATTRIBUTION, AND WHY IT NEEDS CARE. The question is "does the FOUNDATION come adrift", not "is
  // this building in one piece" - plenty of models are legitimately several pieces, and
@@ -290,7 +291,22 @@ assert.equal(thin.length,0,thin.length+' groundworks are outside their colour ba
  // happens never to contain a terraced approach (125 of 3222), so the piece most likely to come
  // adrift - walls flanking a doorstep several metres in front of the building - would go unexamined
  // while the line below reported 220 buildings checked. Every approach first, then fill up.
- const pick=[...seen.filter(s=>s.r>1).slice(0,70),...seen.filter(s=>s.r<=1).slice(0,180)]
+ //
+ // AND ONE EXAMPLE OF EVERY TYPE, AHEAD OF BOTH, BECAUSE A POSITION SAMPLE IS NOT A TYPE SAMPLE.
+ // This was 250 items taken in sweep order and nothing else, and sweep order is decided by where the
+ // world puts things - so WHICH TYPES got examined was luck. Five types in the world came adrift
+ // here and this section could see none of them: `tower` was examined 0 times at aed9381 and 8 times
+ // at 3006bce, purely because the zone re-lay changed the order, and the eight it then found were
+ // handed over as a regression in a commit that had not touched civic.js at all. (The same shape as
+ // AUDIT.md's "A sweep that picks its sites off the world cannot tell you the world got better",
+ // and section 4b above was already written the right way round: "over every type in the sweep
+ // rather than over the ones that happened to get works".) One per type is about 65 extra builds and
+ // makes the type coverage complete and the same on every build; the 250 positions stay, because
+ // whether a given tower comes adrift also depends on the ground under it.
+ const perType=[...byType.values()].filter(t=>t.most>0)
+  .map(t=>({o:t.o,b:t.b,oz:t.oz,...works(t.o,t.b,t.oz)}))
+ const pick=[...perType,...seen.filter(s=>s.r>1).slice(0,70),...seen.filter(s=>s.r<=1).slice(0,180)]
+ typesLinked=perType.length
  const pieces=(list,pad=.12)=>{
   const par=list.map((_,i)=>i),find=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i]}return i}
   for(let x=0;x<list.length;x++)for(let y=x+1;y<list.length;y++){
@@ -323,6 +339,9 @@ assert.equal(thin.length,0,thin.length+' groundworks are outside their colour ba
    +' goes from '+without+' piece(s) to '+withWorks+' once its groundworks are drawn')
  }
  assert(built>60,'only '+built+' buildings fully built for the connectivity half')
+ assert(perType.length>40,'only '+perType.length+' type(s) of thing that gets groundworks were in '
+  +'the by-type half of this sample, out of '+byType.size+' types in the sweep - that is not '
+  +'complete coverage of the types, which is the whole reason that half is here')
  assert(pick.filter(s=>s.r>1).length>8,'the connectivity sample holds only '
   +pick.filter(s=>s.r>1).length+' terraced approach(es) - the branch most likely to come adrift')
  assert(wrong.length<10,wrong.length+' building(s) did not put the groundworks where this check '
@@ -383,4 +402,5 @@ console.log('groundworks: '+seen.length+' building(s), rock(s) and structure(s) 
  +kinds.deep+' over 2.5 m of fall. Every one reaches the ground under its own footprint and the '
  +'underside of what it holds up, with both of third.js\u2019s answers for where that underside is; '
  +'nothing reaches outside the footprint; every box has a real colour; the foundation adds no '
- +'floating piece to the building.')
+ +'floating piece to the building, asked of one example of every one of the '+typesLinked+' types '
+ +'that gets one as well as of 250 positions.')

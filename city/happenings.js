@@ -301,6 +301,10 @@ const TREEISH=/tree|pine|palm|cypress|redwood|oak|fir|birch|willow/i
 export function eventArt(s,g,b,n,G){
  const t=g.t,x=b.x+24,y=b.y
  const plain=(bx,by,bz,w,l,d,col)=>s.box(bx,by,bz,w,l,d,col)
+ // the mark an animal leaves on the world rather than a part of it - see city/fauna.js `scene`. In
+ // the game it is s.box and nothing else; what it is FOR is that the painter says which is which,
+ // so no check has to tell a dust plume from a leg by measuring it.
+ const scene=(bx,by,bz,w,l,d,col,yaw)=>s.box(bx,by,bz,w,l,d,col,yaw)
  // is any car near enough to run anything in this chunk over? Once per chunk, not once per animal.
  s.hitNear=false
  for(const v of s.threats||[])
@@ -310,7 +314,7 @@ export function eventArt(s,g,b,n,G){
  // model category chain has in city/models.js, and for the same reason: one owner per file is what
  // lets several agents work on them at once. Everything a painter needs is handed to it, because a
  // fauna file that imported knocked() from here would close a cycle.
- fauna({s,g,b,n,G,t,x,y,plain,knocked,mod})
+ fauna({s,g,b,n,G,t,x,y,plain,scene,knocked,mod})
  // THE BUSHES SOMEBODY HAS JUST DRIVEN THROUGH. The bush itself is in the chunk's baked mesh and
  // stays standing; what is drawn here is the sixteen leaves, five twigs, three clumps and two flower
  // heads of it that went everywhere, each one a closed form of its own age (destruction.js leafAt),
