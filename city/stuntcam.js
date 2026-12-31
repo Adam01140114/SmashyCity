@@ -41,7 +41,29 @@ export const STUNT={
  // --- how slow, and for how long ----------------------------------------------------------------
  // .34 is what a near miss uses (city/motorists.js) for 0.16 s. A jump is nearer a second and a half,
  // so .34 would be four and a half seconds of the player's life - that is a punishment, not a reward.
+ // THE DEEPEST the game clock is allowed to crawl, for a flight of HANG_REF seconds. Longer flights
+ // are slowed LESS - see stuntDepth() and BUDGET below - because a cinematic's real cost is wall clock
+ // and the player's patience is measured in seconds of their life, not in game seconds of arc.
  RATE:.45,
+ // The flight length RATE was chosen against. Measured, and it has MOVED once already: the comment
+ // under EASE_OUT was written when every real ramp gave about 1.47 s of air, and over 10,895 flights
+ // off 702 of the world's own ramps at four speeds the median is now 1.85 s and the longest 2.78 s.
+ // Ramp siting moves with the road and the land, so this number is a reference point that stuntDepth()
+ // measures FROM, not a premise the rest of the table silently rests on. tools/airtime.mjs re-measures
+ // it, and fails when the world has drifted away from it.
+ HANG_REF:1.5,
+ // WALL-CLOCK SECONDS THE SLOW MOTION ADDS to a flight. This is what the depth above actually buys,
+ // and it is near enough constant by construction: measured through stuntRate() itself at 0.96 s on a
+ // 1.46 s flight, 0.98 s on the 1.85 s median and 0.92 s on the longest flight the world produces. It
+ // is also the number Robert has approved - the shipped cinematic charged 2.42 s for a 1.46 s flight
+ // and he kept it - which is why the depth is derived to hold it rather than to hold a fixed rate.
+ ADDS:1,
+ // THE LONGEST ORDINARY FLIGHT the world's own ramps produce, in game seconds. MEASURED, not chosen:
+ // 10,895 flights off 702 ramps across three seeds at 22/28/34/40 m/s, every ramp from every side and
+ // on the line it was built for. Median 1.85, p99 2.38, longest 2.78. The two ceilings below are
+ // DERIVED from it, so that re-laying the land cannot quietly turn a safety net into the normal exit
+ // the way it did once already. tools/airtime.mjs re-measures it and fails if the world outgrows it.
+ HANG_MAX:2.8,
  EASE_IN:.13,         // REAL seconds to come down into it, so it does not snap
  // GAME seconds of predicted flight left when it starts handing time back. A FULL SECOND, not a
  // moment: every real ramp in this world taken flat out gives about 1.47 s of air (measured), so a
@@ -54,8 +76,15 @@ export const STUNT={
  // These are a SAFETY NET, not the normal path: an ordinary ramp jump ends on its own landing at about
  // 2.5 s of wall clock, well inside both. tools/stuntcam.mjs fails if a ceiling is what ends an
  // ordinary jump, because then the ceiling is the feature and nothing is testing the exits.
- MAX_REAL:3.2,        // wall-clock seconds. Whatever else happens, this is the longest it can last.
- MAX_GAME:1.8,        // game seconds - a car that never lands (off a cliff, into the sea) hits this
+ // Both were set when every real ramp gave about 1.47 s of air. The land and the roads moved under
+ // them, flights became 1.85 s, and MAX_REAL - not MAX_GAME, which is the trap in this - became the
+ // ending of every ordinary jump from the median up: 1.82 s of air cost 3.22 s of wall clock and the
+ // wall-clock ceiling cut it, so the landing kick, the audio punch and stuntLand()'s whole payout were
+ // lost on jumps the player HAD made. Raising MAX_GAME alone would have changed nothing. They are
+ // derived now, with a fifth of headroom, so the next time the world moves this fails loudly in
+ // tools/airtime.mjs instead of quietly eating the feature.
+ MAX_REAL:0,          // DERIVED below from HANG_MAX and ADDS - a literal cannot read its own siblings
+ MAX_GAME:0,          // and a knob the derivation does not read is a knob that lies.
  // --- the shot ------------------------------------------------------------------------------------
  WIDE:.38,            // how much further back the eye goes, as a fraction of the chase distance
  // DROP and WIDE came down (1.7 -> 1.3, .42 -> .38) when the jumps moved. Ramps are rare and spaced
@@ -127,6 +156,13 @@ export const hangTime=(vz,z)=>{
 }
 // Is this car, right now, doing something worth a cinematic? Returns a reason string when it is not,
 // so a check (and a developer) can be told WHICH gate stopped it rather than just "no".
+// The two ceilings, derived. One tenth is rounded away so they read as numbers rather than as noise.
+// Raise HANG_MAX (with the measurement behind it) and both of these follow; there is no third place to
+// remember, which is the whole point - the last time these drifted apart from the world, the ceiling
+// silently became the feature.
+STUNT.MAX_REAL=Math.ceil((STUNT.HANG_MAX+STUNT.ADDS)*1.1*10)/10
+STUNT.MAX_GAME=Math.ceil(STUNT.HANG_MAX*1.15*10)/10
+
 export function stuntWhyNot(a,fromRamp){
  if(!a||!a.p)return 'no car'
  const cls=a.p.cls
@@ -266,6 +302,23 @@ export function stuntMix(g){
 // This is also where the wall-clock ceiling lives, because this is the only part of the feature that
 // knows what a second of the player's life is. main.js does not call it while the game is paused or a
 // menu is open, so a pause does not burn the ceiling down.
+// HOW DEEP THE SLOW MOTION GOES, for a flight of this many game seconds.
+//
+// A FIXED RATE IS A BUG WAITING FOR THE WORLD TO MOVE, and it has already bitten once. RATE was set
+// against flights of about 1.47 s; the land and the roads were re-laid under it and flights became
+// 1.85 s, and because a fixed rate turns game seconds into wall clock at a fixed exchange, the
+// player's cost went from 2.42 s to over the 3.2 s MAX_REAL ceiling - so EVERY ordinary jump from the
+// median up stopped ending on its own landing and started ending on a ceiling. The ceiling became the
+// feature, which the comment above MAX_REAL says in as many words it must never be.
+//
+// So the depth is derived from the budget instead. A flight at HANG_REF gets the full RATE, exactly as
+// before; a longer one is slowed proportionally less, so the wall-clock cost stays near BUDGET however
+// long the world's ramps throw the car. Shorter flights are NOT slowed more - RATE is a floor on the
+// rate, i.e. a ceiling on the slow - because a brief hop deepened into a crawl reads as a stutter.
+export function stuntDepth(hang){
+ const h=Math.max(STUNT.HANG_REF,hang||0)
+ return Math.min(1,1-(1-STUNT.RATE)*(STUNT.HANG_REF/h))
+}
 export function stuntRate(g,dt){
  const s=g.stunt
  if(!s)return 1
@@ -274,7 +327,7 @@ export function stuntRate(g,dt){
  const inK=Math.min(1,s.real/STUNT.EASE_IN)
  const outK=Math.min(1,Math.max(0,(s.left==null?9:s.left)/STUNT.EASE_OUT))
  s.k=Math.min(inK,outK)
- return 1-(1-STUNT.RATE)*s.k
+ return 1-(1-stuntDepth(s.hang))*s.k
 }
 // THE SHOT, as offsets on the chase camera rather than a camera of its own - so the hillside sweep,
 // the building sweep, the ground-clearance lift and the floor clamp in third.js chase() all still

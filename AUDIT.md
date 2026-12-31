@@ -6057,3 +6057,31 @@ dividers THE ROAD LAYOUT asked for that it fills, so `curb.js` records the rest 
 and the check reads it: 254 of 270 over five seeds, 5.9% abandoned, worst single seed 11.1%, bound at
 15%, and the mutation reads 28.1% and names the zone. **On one seed there is no bound that separates
 them** - the same mutation reads 20.5% against 9.1% healthy - which is what the five seeds are for.
+
+## 2026-12-31 - A ceiling that became the feature, and the wrong ceiling at that
+
+`STUNT.MAX_GAME` had been noted as "1.8 s and has become the NORMAL ending". That note was right that
+something was wrong and **wrong about what**, in a way worth keeping: it named the game-time ceiling,
+and proposed "one number, ~2.1". Measured through `stuntRate()` itself, it is **`MAX_REAL`**, the
+WALL-CLOCK ceiling, that fires - 1.82 s of air costs 3.22 s of wall clock and the 3.2 s ceiling cuts
+it. Raising `MAX_GAME` to 2.1, or to anything at all, would have changed **nothing**, and the session
+that did it would have reported the fault closed.
+
+Two lessons, neither about stunts:
+
+1. **A number derived from a premise outlives the premise.** `RATE`, `MAX_GAME` and `MAX_REAL` were
+   all set against "every real ramp gives about 1.47 s of air (measured)". The land and the roads were
+   re-laid under them and flights became 1.85 s; nothing re-read the premise because nothing was
+   watching it. The fix is not a bigger number, it is `tools/airtime.mjs`, which re-measures the
+   premise and fails when the world drifts away from it, in **both** directions.
+2. **A fixed exchange rate between game time and wall clock is a bug waiting for the world to move.**
+   The slow motion is paid for in the player's seconds; a fixed rate converts a longer arc into a
+   longer bill. `stuntDepth()` derives the depth from the flight instead, so the cost is flat -
+   measured 0.92-0.98 s added across every flight length the world produces.
+
+The sample mattered too. The original note read "18 of 74 runs" off a small sweep. Over **10,895
+flights off 702 ramps** the median flight is past the ceiling, which is a different and much worse
+statement: more than half of all ordinary landings were losing `stuntLand()`'s payout, not a quarter.
+`tools/stuntcam.mjs` could not have caught it - it drives 14 ramps and asks each exit to work, which
+they all do. An instrument that measures the FEATURE'S WIRING cannot also be the instrument that
+measures THE WORLD IT RUNS IN.
