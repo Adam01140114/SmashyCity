@@ -104,6 +104,19 @@ export const FIELD={
                   // lakebed is. Nothing out there is levelled - the rim is a slope - and
                   // tools/flatbydecision.mjs measures the ground past it to prove the flat stopped.
  bed:.055,        // the cracked playa's own roll, metres - a lakebed is not a billiard table either
+ // THE BOWL YIELDS TO A LANDFORM. The rim reaches 60 m past the area, which is the arithmetic above
+ // and still right - but what it reaches INTO is the district next door, and a district next door may
+ // be a mountain. A playa's basin is a landform, and one landform does not excavate another: a
+ // lakebed's rim ends where the hillside begins, it does not continue up it and take the hillside's
+ // ground with it. Without this gate the bowl cut 11.42 m out of a benched mountain road on seed 32
+ // (tools/cloudcap.mjs) - see the incident in AUDIT.md for 2026-12-31. Measured in the LANDFORM
+ // standing at the point, terrain.js's `lift`, which is the same number formedAt hands the water
+ // hold and is zero over nearly all of the world, so nearly all of the world is untouched by this.
+ // The PAVEMENT is not gated, the same distinction `lay` draws: a runway stays level whatever is
+ // beside it, and the platform simply has more of the difference left to make up.
+ firm:[3,11],     // the landform height, in metres, over which the basin gives way: all of it at 3 m
+                  // (ordinary country relief, which a lakebed does seat itself into), none of it at
+                  // 11 m (a hillside, which it does not)
  // THE ROOM. A perimeter road runs along all four edges of the area and the player drives those, so
  // the earthworks are not allowed to put a step in one. The deviation at any point is capped by the
  // room between that point and the nearest perimeter road, at the same batter - so the cut face
@@ -295,9 +308,12 @@ export const aptBasinAt=(seed,x,y)=>(seed===bSeed&&x===bX&&y===bY)?bV:0
 // held the land at the field's own level right up to a lakeshore. The PAVEMENT is not gated, and that is
 // the distinction: a runway has to be level (city/flats.js, 'airfield-pavement'), so the platform below
 // simply has more of the difference left to make up - capped, as it always was, by `room`.
-export function aptGround(seed,x,y,h,base,lay=1){
+export function aptGround(seed,x,y,h,base,lay=1,lift=0){
  const list=aptField(seed,Math.floor(x/B),Math.floor(y/B))
  if(!list){basin(seed,x,y,0);return h}
+ // the landform gate (FIELD.firm): 1 on ground with nothing on it, 0 where geography stands. A cut
+ // and a fill are both excavation, so it is the SIZE of the landform that counts, not its sign.
+ const firm=lay*(1-sstep(FIELD.firm[0],FIELD.firm[1],Math.abs(lift)))
  // 1. THE BASIN, and every field whose bowl reaches here contributes to it. Two adjacent airfields
  //    used to be resolved by taking the nearer one, and that put a seam down the line where they
  //    changed over: 176% gradients on the perimeter roads, measured. A seam is not a cosmetic fault -
@@ -316,7 +332,7 @@ export function aptGround(seed,x,y,h,base,lay=1){
   const q=(Math.abs(u)**8+Math.abs(v)**8)**.125
   if(q>=FIELD.rim)continue
   const P=planeOf(seed,F,base)
-  const bw=FIELD.pull*(1-sstep(FIELD.floor,FIELD.rim,q))*lay
+  const bw=FIELD.pull*(1-sstep(FIELD.floor,FIELD.rim,q))*firm
   keep*=1-bw;tz+=bw*(P.z0+P.gx*u+P.gy*v);tw+=bw
   // the batter never reaches further than this past the pavement, so outside the box by that much
   // the field has no say in the surface and only its bowl matters

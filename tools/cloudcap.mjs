@@ -3,6 +3,7 @@ import {generate} from '../city/world.js'
 import {ridgeI,alpineRoute,trailX,trailSurface} from '../city/outdoors.js'
 import {massif} from '../city/mountain.js'
 import {ground} from '../city/terrain.js'
+import {zone} from '../city/world.js'
 import {startTour,tourStep} from '../city/tours.js'
 // NOTHING BLOCKS THE FERN TRAIL, EXCEPT WHAT A FOOTPATH HAS ON IT.
 //
@@ -37,7 +38,20 @@ import {startTour,tourStep} from '../city/tours.js'
 // has, not against a guess) and honest about the 0.5 m it does allow.
 const ON_PATH=new Set(['fieldGate'])
 const EDGE_BITE=.5
-let maxGrade=0,clearance=Infinity
+//
+// ...AND THE SERPENTINE IS GROUND A CAR CAN CLIMB. The two asserts at the foot of this file were bare
+// - `assert(maxGrade<.22)` and `assert(clearance>3)` - and when the first of them went red on
+// 2026-12-31 all it said was "The expression evaluated to a falsy value". It took a bisect and an
+// instrumented height field to find that the number was 0.786 on ONE seed of the 32 and that the
+// place was the north flank of seed 32's mountain, where an airfield two chunks away had cut 11.42 m
+// out of the benched road (city/airport.js FIELD.firm; AUDIT.md 2026-12-31). Every one of those steps
+// was the check declining to say what it had measured and where. It says both now.
+//
+// What these two are TRUE OF: the serpentine is surveyed by mountain.js climb() to 15% a metre by
+// construction, so the FINISHED GROUND along it reading steeper than that means something else has
+// been at the ground after the bench was cut. 0.22 is that 0.15 plus the roll and crown a road
+// surface is allowed to add on top of it.
+let maxGrade=0,clearance=Infinity,gradeAt=null,clearAt=null
 let bedHalf=0,gates=0,offPath=0,worstBite=0
 for(let seed=1;seed<=32;seed++){
  const i=ridgeI(seed),M=massif(seed,i,6),blocks=[]
@@ -77,14 +91,36 @@ for(let seed=1;seed<=32;seed++){
  let last
  for(const [x,y] of M.pts){
   const h=ground(seed,x,y)
-  if(last)maxGrade=Math.max(maxGrade,Math.abs(h-last.h)/(Math.hypot(x-last.x,y-last.y)||1))
-  for(const o of blocks)clearance=Math.min(clearance,Math.hypot(Math.max(0,Math.abs(o.x-x)-o.w/2),Math.max(0,Math.abs(o.y-y)-o.l/2)))
+  if(last){
+   const run=Math.hypot(x-last.x,y-last.y)||1,g=Math.abs(h-last.h)/run
+   if(g>maxGrade){maxGrade=g;gradeAt={seed,x,y,h,px:last.x,py:last.y,ph:last.h,run,zone:zone(seed,Math.floor(x/48),Math.floor(y/48))}}
+  }
+  for(const o of blocks){
+   const d=Math.hypot(Math.max(0,Math.abs(o.x-x)-o.w/2),Math.max(0,Math.abs(o.y-y)-o.l/2))
+   if(d<clearance){clearance=d;clearAt={seed,type:o.type,ox:o.x,oy:o.y,x,y}}
+  }
   last={x,y,h}
  }
 }
 console.log({maxGrade,clearance,bedHalf,gates,offPath,worstBite})
-assert(maxGrade<.22)
-assert(clearance>3)
+{
+ const a=gradeAt
+ assert(maxGrade<.22,'the serpentine mountain road climbs '+(100*maxGrade).toFixed(1)+'% of grade on '
+  +'seed '+a.seed+', between ('+a.px.toFixed(1)+','+a.py.toFixed(1)+') at '+a.ph.toFixed(2)+' m and ('
+  +a.x.toFixed(1)+','+a.y.toFixed(1)+') at '+a.h.toFixed(2)+' m - '+(a.h-a.ph).toFixed(2)+' m over '
+  +a.run.toFixed(2)+' m of road, in a '+a.zone+' chunk. mountain.js climb() surveys this road to 15% a '
+  +'metre BY CONSTRUCTION and cannot itself produce such a thing, so the bench was cut correctly and '
+  +'something has been at the finished ground since: compare mtnHeight(M,x,y,under(seed,x,y),seed), '
+  +'which is the bench, against ground(seed,x,y), which is what a car drives on. Every earthwork that '
+  +'goes on after the bench is a suspect - the airfield\'s basin, the railway\'s formation, the coast '
+  +'town, the still-water hold.')
+}
+{
+ const c=clearAt
+ assert(clearance>3,'a '+c.type+' at ('+c.ox.toFixed(1)+','+c.oy.toFixed(1)+') on seed '+c.seed+' stands '
+  +clearance.toFixed(2)+' m from the serpentine road at ('+c.x.toFixed(1)+','+c.y.toFixed(1)+') - the '
+  +'mountain road has to be driveable, and under 3 m of clearance is something a car meets head on')
+}
 // The exception has to be exercised and the rule has to have something to rule on: a world with no
 // gate on the path, or with nothing blocking beside it, would pass the loop above by doing nothing.
 assert(gates>=32,'only '+gates+' field gates stand on the fern trail across 32 seeds, so the "a gate '

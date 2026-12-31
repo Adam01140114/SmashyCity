@@ -804,7 +804,7 @@ function heightRaw(seed,x,y){
  // gates the BASIN only (city/airport.js) - the pavement has to stay level whatever is beside it.
  const lay=ramp(maskDist(seed,x,y),0,TERRAIN.shore[0],.2)
  if(coastChunk(ci,cj)){
-  const b=town(seed,x,y,h,lay),bowl=aptBasinAt(seed,x,y)
+  const b=town(seed,x,y,h,lay,lift),bowl=aptBasinAt(seed,x,y)
   const pre=bwCoast(seed,x,y,bwHeight(seed,x,y,b))
   // ...and the coast town's own land is a landform too: the headland, the ridge and the spur that
   // bwHeight raises before it cuts the town's roads into them (bwLand). Left out of the sum, the hold
@@ -818,7 +818,7 @@ function heightRaw(seed,x,y){
   const lie=Math.max(0,bwLand(seed,x,y,b)-b)*(1-hydro(seed,x,y).wet)
   return holdWater(seed,x,y,pre,Number.isNaN(nat)?pre:nat+lift+(h-raw)+bowl+lie)
  }
- const pre=town(seed,x,y,h,lay),bowl=aptBasinAt(seed,x,y)
+ const pre=town(seed,x,y,h,lay,lift),bowl=aptBasinAt(seed,x,y)
  return holdWater(seed,x,y,pre,Number.isNaN(nat)?pre:nat+lift+(h-raw)+bowl)
 }
 // The coast town's own surface. Its streets come out of bwHeight as level benches, so they get the same crown and
@@ -843,8 +843,14 @@ function bwCoast(seed,x,y,h){
 // a road's height taken from a different function than the one that decides where the ground is.
 // No recursion: none of the three earthworks calls height() - they are each handed baseHeight, which
 // stops at under().
-function town(seed,x,y,h,lay=1){return skyGround(seed,x,y,aptGround(seed,x,y,railGround(seed,x,y,h,baseHeight),baseHeight,lay),baseHeight)}
-useBase((seed,x,y)=>town(seed,x,y,baseHeight(seed,x,y)))
+// `lift` is the LANDFORM standing at this point - the same number formedAt hands the still-water hold,
+// and it is carried in here for a relative of the same reason: the hold has to tell a mountain from an
+// embankment, and so does the airfield's bowl, which reaches 60 m past its own area and may find a
+// mountainside there (city/airport.js FIELD.firm). It must be read BEFORE town() is entered, because
+// railGround and aptGround both probe baseHeight at other points along their line and each of those
+// overwrites formedAt's one slot - the ordering trap this file records in three other places.
+function town(seed,x,y,h,lay=1,lift=0){return skyGround(seed,x,y,aptGround(seed,x,y,railGround(seed,x,y,h,baseHeight),baseHeight,lay,lift),baseHeight)}
+useBase((seed,x,y)=>{const h=baseHeight(seed,x,y);return town(seed,x,y,h,1,formedAt(seed,x,y))})
 // (and the earthworks - alignment.js - ask for the ground as if no road had ever been built here, which is
 //  `under` sampled past every road fade. e is the only thing that fades, so a huge one is "nowhere near a road")
 useGround((seed,x,y)=>under(seed,x,y,1e4))

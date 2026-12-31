@@ -54,20 +54,75 @@ assert(run(13,[house(hx,hy)]).length===0,'a house is smoking at one in the after
 //    assertion walked a synthetic line (x=5k, y=11k) and reported 100%, because both terms of the
 //    hash share the factor k and the low bits cancel. The hash is fine; the sample was pathological.
 //    A test that generates its own inputs can generate a degenerate set and call the code broken.
+//
+//    AND THEN IT WENT RED THE OTHER WAY ROUND, on 2026-12-31. One seed, 41 x 41 chunks, 220 houses,
+//    44 of them lit: 20.0%, which fails `>.2` by nothing at all, because 0.2 is not greater than 0.2.
+//    Nothing was wrong with the hearths. Measured over 2,122 dwellings on six seeds the rate is
+//    25.54% against a designed 25% (z = +0.58) - the rate had not moved at all. What had moved was
+//    the HOUSES: `3006bce` re-laid the world's zones, Old town came out with 116 houses where it had
+//    138, and the survivors stood on slightly different coordinates, so every one of them re-rolled
+//    its own fire.
+//
+//    So the fault was in the check's ARITHMETIC OF SAMPLING, and it is worth stating plainly because
+//    it is the mirror image of the trap recorded above. A share of a quarter measured over 220 houses
+//    has a standard deviation of 2.9 percentage points, which puts a 20% floor just 1.7 sd below the
+//    mean: the exact binomial says such a sweep reads 20.0% or less ONCE IN EVERY 21 WORLDS with a
+//    perfectly uniform hash. This check was a coin toss with a one-in-twenty-one tail, and it was
+//    only ever going to be a matter of which commit re-rolled the houses. The sister trap is
+//    'a test that generates its own inputs can generate a degenerate set and call the code broken';
+//    this one is A TEST THAT SAMPLES TOO FEW REAL INPUTS CALLS GOOD CODE BROKEN, and the tell is the
+//    same - the number it printed was never outside what chance allows.
+//
+//    THE BOUND IS NOT MOVED. A fifth to a half is the right statement about a village and it stays
+//    exactly where it was; what changes is that there is now enough sample behind it for it to be a
+//    statement about the world rather than about luck. Four seeds and a wider sweep give ~1,300
+//    dwellings, 1 sd = 1.2 points, and the 20% floor sits 4.2 sd below the mean - a false red about
+//    once in 70,000 worlds instead of once in 21. It costs about 6 seconds.
+//
+//    CABINS COUNT. happenings.js lights 'everything somebody lives in' and the cold branch below
+//    proves a cabin smokes, so a cabin is a dwelling for this purpose. Counting them was not done to
+//    pad the sample - a snow village is exactly the village this assertion is about.
 {
  const {World}=await import('../city/world.js')
- const w=new World(413),B=48
+ const SEEDS=[413,4242,7,20],R=24,B=48
  let n=0,withFire=0
- for(let i=-20;i<=20;i++)for(let j=-20;j<=20;j++){
-  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
-  for(const o of c?.items||[])if(o.type==='house'){n++;if(lit(o.x,o.y))withFire++}
+ const per=[]
+ for(const seed of SEEDS){
+  const w=new World(seed),hot=(x,y)=>mix(seed^0x5ec0,Math.round(x),Math.round(y))%4===0
+  let sn=0,sf=0
+  for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++){
+   let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
+   for(const o of c?.items||[])if(o.type==='house'||o.type==='cabin'){sn++;if(hot(o.x,o.y))sf++}
+  }
+  per.push({seed,n:sn,f:sf});n+=sn;withFire+=sf
  }
- assert(n>80,'only '+n+' houses found in the sweep')
- const share=withFire/n
- assert(share>.2&&share<.5,(100*share).toFixed(0)+'% of real houses have a fire lit - it should be '
-  +'somewhere between a fifth and a half, so a village reads as lived in rather than as a diorama '
-  +'or a ghost town')
- console.log('       '+withFire+' of '+n+' real houses have a fire lit ('+(100*share).toFixed(0)+'%)')
+ // the sample has to BE there - an empty sweep would satisfy any share you like
+ assert(n>800,'only '+n+' dwellings found across '+SEEDS.length+' seeds, which is not enough sample '
+  +'for a share to mean anything: 1 sd of a quarter over '+n+' is '
+  +(100*Math.sqrt(.25*.75/Math.max(1,n))).toFixed(1)+' points')
+ const share=withFire/n, sd=Math.sqrt(n*.25*.75)
+ assert(share>.2&&share<.5,(100*share).toFixed(1)+'% of real dwellings have a fire lit ('+withFire+' of '
+  +n+' over seeds '+SEEDS.join(', ')+') - it should be somewhere between a fifth and a half, so a '
+  +'village reads as lived in rather than as a diorama or a ghost town. At this sample 1 sd is '
+  +(100*sd/n).toFixed(2)+' points and the bound you have crossed is '
+  +(Math.abs(withFire-n*.25)/sd).toFixed(1)+' sd from the designed quarter, so this is NOT sampling '
+  +'luck - the rate itself has moved. Check the hash in city/happenings.js before the hearths: it is '
+  +'read with % 4, which takes the bottom two bits, and anything keyed on a position in metres has to '
+  +'go through mix() to have any.')
+ // and no single world is a ghost town or a diorama. Derived from that seed's OWN sample size rather
+ // than typed, because 5 sd of a quarter is 14 points over 300 houses and 7 over 1,200: a broken hash
+ // puts a seed at 0% or 100%, which is 9 sd or worse, so this catches the break and not the luck.
+ for(const q of per){
+  const qsd=Math.sqrt(q.n*.25*.75),off=Math.abs(q.f-q.n*.25)/qsd
+  assert(q.n>120,'seed '+q.seed+' turned up only '+q.n+' dwellings in a '+(2*R+1)+' chunk sweep')
+  assert(off<5,'seed '+q.seed+' has '+q.f+' of '+q.n+' dwellings lit ('+(100*q.f/q.n).toFixed(1)+'%), '
+   +off.toFixed(1)+' sd from a quarter - one world out on its own like that is a hash that has '
+   +'collapsed on the way this seed happens to lay its houses out, not a quiet village')
+ }
+ console.log('       '+withFire+' of '+n+' real dwellings have a fire lit ('+(100*share).toFixed(2)
+  +'%, 1 sd '+(100*sd/n).toFixed(2)+' points) over seeds '+SEEDS.join(', '))
+ for(const q of per)console.log('         seed '+String(q.seed).padStart(5)+': '+String(q.f).padStart(4)
+  +' of '+String(q.n).padStart(4)+'  '+(100*q.f/q.n).toFixed(1)+'%')
 }
 
 // 5. the smoke rises: the puffs are at different heights, not a stack of boxes in one place

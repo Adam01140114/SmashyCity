@@ -5741,3 +5741,85 @@ none. The warm-up ran to its frame cap every time, the count never reached zero,
 wrong - the screen lifted, the world was built, the number was simply the answer to a different
 question. `sync()` now records the focus it used alongside the radius and `unbuilt()` defaults to both.
 PERFORMANCE.md, "The lag is at the START", trap 16.
+
+## An earthwork that reaches past its own district may find a mountain there
+
+**2026-12-31.** `tools/cloudcap.mjs` went from `maxGrade` 0.186 to **0.786** - a 79% mountain road -
+between `e824006` and `3006bce`, the commit that re-laid the world's zones in 432 m cells. Three
+things about finding it are worth keeping.
+
+**The check's name and its headline comment were about something else entirely.** cloudcap is titled
+"NOTHING BLOCKS THE FERN TRAIL" and nine tenths of it is about a footpath, so the regression was
+handed over as "a 79% footpath - the fern trail now crosses ground it cannot follow". It is not: the
+`maxGrade` assertion at the foot of the file walks `massif().pts`, the **serpentine road** up a
+mountain's east flank, and has nothing to do with the trail. The trail's own four numbers -
+`clearance`, `bedHalf`, `gates`, `offPath`, `worstBite` - were **byte-identical** across the two
+commits, which took one run to establish and immediately ruled out the whole story. When a check
+measures two unrelated things, the half that fails is not the half the file is named after; diff every
+number it prints before believing the title.
+
+**The bench was perfect and the ground under it was not.** `mountain.js climb()` surveys the
+serpentine to 15% a metre by construction, and measured point by point it still did: the bench read
+≤0.150 everywhere. `ground()` along the same points had departed from it by up to **11.40 m**, and
+only on the mountain's northern arc. Comparing the SURVEY against the FINISHED GROUND is what localised
+it in one step - not the grid (`height()` and `ground()` agreed to 0.07 m, so the 4 m sampling grid was
+innocent), not the water hold (`out` came back equal to `pre`), but `bowl` - `aptBasinAt` - at
+**-11.42 m**. The zone re-lay had put an **Airport** in the three chunk rows north of seed 32's
+mountain, where `Sunset Strip` and `Old town` had been.
+
+**And the fault was a rule that was right about its own district.** The airfield's basin is documented
+to reach 60 m past its own area on purpose - "the BOWL is the airfield's district, and its rim is a
+hillside in the district next door, which is what the rim of a lakebed is" - and that arithmetic is
+still correct. What it had never been told is that the district next door may be a **mountain**. A
+playa's basin is a landform; one landform does not excavate another. The gate is `FIELD.firm` in
+`city/airport.js`, keyed on `lift`, the landform standing at the point - the same number `formedAt`
+hands the still-water hold, and zero over nearly all of the world, so nearly all of the world is
+untouched. `maxGrade` came back to **0.1862288144545204**, the e824006 value to the last bit.
+
+This is the third time an earthwork has been caught treating geography as ground to be moved (the
+railway's formation, the coast town's land, now the airfield's bowl), and the second time the
+**airfield's** bowl specifically has escaped a gate it needed. `lay` gates it against water. `firm`
+gates it against landforms. If a fourth turns up, the question to ask first is what else the bowl
+reaches into that it cannot move.
+
+## A test that samples too few real inputs calls good code broken
+
+**2026-12-31.** `tools/chimney.mjs` asserted that between a fifth and a half of real houses have a
+fire lit, and read **20.0%** - failing `share>.2` by nothing at all, because 0.2 is not greater than
+0.2. It was handed over as a regression with a plausible story: the same commit let `Orchards` out
+across the countryside, so perhaps a new kind of house had joined the count and diluted a rate that
+was otherwise fine.
+
+**Nothing of the sort had happened, and the first measurement said so.** There were no Orchard houses
+in the sweep at all. Broken down by zone, `Breakwater` was identical across both commits - 102 houses,
+14 lit, the same positions, a 14% drag that had always been there - and `Garden Hills` was identical
+too. The entire change was `Old town`: 138 houses at 30% became 116 at 26%. No new kind of house, no
+new zone, and **no change to the rate**: measured over 2,122 dwellings on six seeds the lit share is
+**25.54%** against a designed 25%, z = +0.58. The hearths were never touched.
+
+**The fault was in the check's own arithmetic of sampling.** A share of a quarter measured over 220
+houses has a standard deviation of 2.9 percentage points, which puts a 20% floor **1.7 sd** below the
+mean. The exact binomial: such a sweep reads 20.0% or less **once in every 21 worlds** with a perfectly
+uniform hash. This check was a coin toss with a one-in-twenty-one tail, and it was only ever a matter
+of which commit re-rolled the houses - `3006bce` moved Old town's houses by a metre or two and every
+one of them re-rolled its own fire, because `lit()` is a hash of the rounded position.
+
+**The bound was not moved** - a fifth to a half is the right statement about a village. What changed is
+that there is now enough sample behind it to be a statement about the world instead of about luck: four
+seeds and a wider sweep, ~1,300 dwellings, 1 sd = 1.2 points, the floor 4.2 sd down, a false red about
+once in 70,000 worlds. Six seconds.
+
+**Two further things came out of mutation-testing it, both corrections to what the file believed.**
+Removing `mix()`'s final xor-shift does **not** break it, because the `n ^ n>>>13` before the multiply
+has already carried the high bits down - the documented break is a hash with no xor-shift at all.
+And the hand-rolled multiply-only hash, the one this file records as the original bug, reads **24.70%**
+on the real houses: so this assertion was never a guard against that hash, whatever its comment
+implied. The line-and-grid block at the end of the file is the guard, and it earns its place. What
+this assertion is really about is the RATE, so that is what it is now mutation-tested on - one dwelling
+in eight reads 11.5% at 11.4 sd, one in two reads 51.0% at 22.0 sd, and the message says in both cases
+that this is not sampling luck.
+
+The sister trap is three screens up in this file: *a test that generates its own inputs can generate a
+degenerate set and call the code broken*. This is its mirror image, and the tell is the same in both
+directions - **the number it printed was never outside what chance allows.** Before believing a share,
+work out what one standard deviation of it is.

@@ -10437,3 +10437,104 @@ opposite ends of the screen by a two-row grid stretching to full height. `z-inde
 `align-content:center`. **The only reason it was found is that somebody looked at it**, which is why
 AGENTS.md's "done" has that step in it: every number in this entry was green while the screen looked
 broken.
+
+---
+
+# 2026-12-31 - Two of the sweep's reds: an airfield that excavated a mountain, and a check that was a coin toss
+
+A sweep of all 252 checks over tonight's four merges found five red, two of them dated as regressions
+between `e824006` and `3006bce` ("A car fits between the shops, and the country comes in one piece").
+Both were confirmed by running them at both commits before anything was touched, and **both handed-over
+diagnoses turned out to be wrong**, in opposite directions: one blamed the wrong object entirely, the
+other blamed the world when the fault was in the check.
+
+### cloudcap: a 79% road, and it was not the footpath
+
+The regression was described as "a 79% footpath - the fern trail now crosses ground it cannot follow",
+with the reading that the trail was laid where it always was but the zone under it had moved. The
+trail had not moved and nothing about it had changed - its five numbers are byte-identical at both
+commits. `cloudcap`'s `maxGrade` assertion is not about the trail at all; it walks the **serpentine
+road** up a mountain's east flank, and that road is routed, not drawn hopefully in a straight line:
+`mountain.js climb()` surveys it to 15% a metre and, measured point by point, still delivered exactly
+that.
+
+What had changed was underneath it. The zone re-lay put an **Airport** in the three chunk rows north of
+seed 32's mountain. An airfield's basin reaches 60 m past its own area by design - its rim is meant to
+be a hillside in the district next door - and on this seed the district next door was a mountain, so
+the bowl cut **11.42 m** out of a road benched 17 to 42 m up the flank. One seed of 32, many points
+along it, worst 0.786 against a 0.22 ceiling.
+
+The fix is a second gate on the basin, `FIELD.firm`, exactly parallel to the `lay` gate that already
+stops it running into water: **a playa's basin is a landform, and one landform does not excavate
+another.** It is keyed on `lift`, the landform standing at the point, which is the same number
+`formedAt` already hands the still-water hold and is zero over nearly all of the world. `maxGrade` came
+back to `0.1862288144545204` - the pre-regression value to the last bit. The pavement is deliberately
+not gated: a runway stays level whatever is beside it.
+
+This is the third earthwork caught treating geography as ground to be moved, and the second escape by
+this particular bowl. Written up in AUDIT.md with the question to ask if a fourth turns up.
+
+### chimney: the hearths were fine, the check was a one-in-twenty-one coin toss
+
+20% of houses with a fire lit, against a bound of "more than a fifth" - failing by nothing, since 0.2
+is not greater than 0.2. The suggested cause was that `Orchards` now spread across the countryside and
+had brought houses that never light a fire, diluting the rate.
+
+There were no Orchard houses in the sweep. Zone by zone, `Breakwater` (102 houses, 14% lit) and
+`Garden Hills` were identical at both commits; the whole difference was `Old town` going from 138
+houses to 116. And the rate itself had not moved at all: **25.54% over 2,122 dwellings on six seeds**
+against a designed 25%, z = +0.58.
+
+The fault was the check's sample. A quarter measured over 220 houses has a standard deviation of 2.9
+points, so a 20% floor sits 1.7 sd below the mean and the exact binomial says such a sweep reads 20.0%
+or less **once in every 21 worlds** with a perfect hash. `3006bce` moved Old town's houses a metre or
+two, every one re-rolled its own fire (the hash is of the rounded position), and the dice landed.
+
+**The bound was not moved.** A fifth to a half is the right statement about a village; it now has
+~1,300 dwellings over four seeds behind it, 1 sd = 1.2 points, the floor 4.2 sd down - a false red once
+in 70,000 worlds rather than once in 21, for about six seconds. Cabins are counted, because
+`happenings.js` lights everything somebody lives in and a snow village is exactly the village the
+assertion is about.
+
+Mutation-testing it corrected two things the file believed: removing `mix()`'s final xor-shift does not
+break it (the `n ^ n>>>13` before the multiply already carries the high bits down), and the
+hand-rolled multiply-only hash reads 24.70% on the real houses - so this assertion was never the guard
+against that hash it implied it was. The line-and-grid block at the end of the file is that guard. This
+assertion is about the rate, and is now mutation-tested on the rate: one in eight reads 11.5% at 11.4
+sd, one in two reads 51.0% at 22.0 sd.
+
+### Both bare asserts now say where
+
+`cloudcap`'s `assert(maxGrade<.22)` and `assert(clearance>3)` had no messages, so the first red said
+only "The expression evaluated to a falsy value" and it took a bisect plus an instrumented height field
+to learn that the number was 0.786, on one seed of 32, on the north flank of a mountain. Both now name
+the seed, both coordinates, both heights, the run between them and the zone, and `maxGrade`'s message
+says the thing that would have saved the session: the bench is surveyed to 15% by construction and
+cannot produce such a number, so compare `mtnHeight(...)` against `ground(...)` and look at the
+earthworks that go on after it. Mutation-tested: with the gate removed it prints
+*"the serpentine mountain road climbs 78.6% of grade on seed 32, between (356.9,386.1) at 40.86 m and
+(356.4,384.2) at 42.41 m - 1.56 m over 1.98 m of road, in a Mountain chunk."*
+
+### What the bisect says about the rest of the sweep
+
+Every red dated to tonight - the two above plus `footslope`, `heights`, `gradient`, `lanes`,
+`groundworks`, `economy`, `faunanan` and `roadgrade` - was run here at `aed9381` and at `3006bce`, and
+every one of them is green at the first and red at the second. **They all come from that one commit**,
+which did two separable things: it re-laid the zones and it widened the roads. They are not therefore
+one fault, and `footslope` reporting a speed in m/s rather than a gradient is the first sign of that.
+
+**And there is an eleventh that the sweep did not report: `geography`.** It is green at `aed9381`, red
+at `3006bce`, and red at `main` with and without the fix above, failing identically every time - *"a
+410 m stretch of ordinary road you can drive without the ground changing height by more than 0.5 m:
+-3408,-1986 to -3408,-1576 on seed 413, through Downtown / Freight yards"*.
+
+That failure is worth putting next to the others, because it points the same way twice. `geography`
+says a Downtown road is now **too flat** for 410 m and `gradient` says no signalled junction has a
+steep enough approach left to test, while `heights` says a street across a Heights hill climbs
+**67.45%**. Three checks are not disagreeing about one world; they are reporting that the zone re-lay
+has sorted the districts onto different ground. `hillOf` in `terrain.js` already carries the warning
+this would trip - *"every one of these domes now stands on a slope by construction, and the two
+gradients add"* - which makes "the re-lay changed which blocks `suit` picks for The Heights and for
+Downtown, so the domes landed on steeper land and the flat districts on flatter" the first hypothesis
+to test for that group. **It is a hypothesis and it has not been tested here**; it is written down so
+whoever takes those checks starts from a lead rather than from the top.
