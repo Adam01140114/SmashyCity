@@ -57,6 +57,15 @@ export class Rubber{
    }
   }
   this.mesh.geometry.setDrawRange(0,n)
-  if(n)this.xyz.needsUpdate=this.alpha.needsUpdate=true
+  // ONLY THE VERTICES THAT WERE WRITTEN. three.js sends an attribute WHOLE unless it is told a
+  // range, so these two went up in full every single render - 650 segments' worth, 122 KB a frame,
+  // whether there was one tyre mark in the world or none at all. The draw range above already said
+  // only `n` of them are drawn; the upload did not know. It is reset after each upload, so it has
+  // to be set again every time.
+  if(n){
+   this.xyz.updateRange.offset=0;this.xyz.updateRange.count=n*3
+   this.alpha.updateRange.offset=0;this.alpha.updateRange.count=n
+   this.xyz.needsUpdate=this.alpha.needsUpdate=true
+  }
  }
 }

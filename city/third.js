@@ -1903,7 +1903,12 @@ void main(){
    this.pm.compose(this.pp,this.pq,this.ps);this.parts.setMatrixAt(np,this.pm)
    this.pc.setStyle(f.col.slice(0,7)).convertSRGBToLinear();this.parts.setColorAt(np++,this.pc)
   }
-  this.parts.count=np;this.parts.instanceMatrix.needsUpdate=true;if(this.parts.instanceColor)this.parts.instanceColor.needsUpdate=true
+  // ONLY THE SLOTS IN USE. `count` already says how many of the pool are drawn, but three.js sends
+  // an attribute WHOLE unless it is given a range - so all 240 slots went up every render whether
+  // anything had exploded or not, 17.8 KB a frame of nothing. The range resets after each upload.
+  this.parts.count=np
+  const pr=this.parts.instanceMatrix;pr.updateRange.offset=0;pr.updateRange.count=np*16;pr.needsUpdate=true
+  if(this.parts.instanceColor){const pc=this.parts.instanceColor;pc.updateRange.offset=0;pc.updateRange.count=np*3;pc.needsUpdate=true}
   // things knocked flying (game.js loose: bins, cones, crates...): their shapes, tumbling
   this.looseGeo??=new Map;this.loosePool??=[];let nl=0
   for(const o of g.loose||[]){

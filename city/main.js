@@ -2300,15 +2300,36 @@ function hud(){
  if(age>=bonusUntil&&$('bonus').firstChild)$('bonus').replaceChildren()
  if(debug&&age-lastProfile>.3){stats();lastProfile=age}
 }
+let lastRaf=0
 function onRefresh(now){
  requestAnimationFrame(onRefresh)
  crewSpin(now)
  now=performance.now()
+ lastRaf=now
  if(!running||now-last>6)frame(now)
 }
+// THE SAFETY NET MUST NOT BECOME A SECOND RENDERER, and it had.
+//
+// This interval exists for the case where requestAnimationFrame STOPS - some browsers stall it in a
+// background tab or an occluded window, and a game that freezes there and never comes back is worse
+// than one that costs a little. But the test was `now - last >= 29`, and `last` is set by every
+// frame whoever draws it: on a slow device rAF itself is slower than 29 ms, so the interval fired
+// BETWEEN animation frames and drew the world again into a buffer the display never showed.
+//
+// Measured on a phone viewport under 6x CPU throttling: 1.74 renders per animation frame, and at
+// around 12 fps 1.71 to 1.96 - a sixth to a quarter of the wall clock spent drawing frames nobody
+// sees, precisely when there was least of it to spare. It made the slowest machines slower, which
+// is the opposite of what a safety net is for.
+//
+// So it watches rAF rather than the frame clock. `lastRaf` moves on every animation frame whether
+// that frame drew or not, so "rAF has not run for a quarter of a second" means rAF has genuinely
+// stopped - not that it is merely slow. A device at 4 fps has 250 ms between frames and would sit
+// exactly on that line, so the gap is 400 ms: well past any frame rate anyone would call playing,
+// and far short of a tab being frozen for seconds.
+const RAF_STALLED=400
 setInterval(()=>{
  const now=performance.now()
- if(!document.hidden&&!menu.open&&running&&now-last>=29)frame(now)
+ if(!document.hidden&&!menu.open&&running&&now-lastRaf>=RAF_STALLED)frame(now)
 },16)
 // the frame-rate governor: when frames take too long for a while (a slower computer, a big screen, something else
 // busy), draw fewer pixels - in steps of 10%, down to 60% - and go back up once it's been smooth for 5 s
