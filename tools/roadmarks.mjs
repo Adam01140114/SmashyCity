@@ -119,6 +119,21 @@ const paint=(side,col,med,lane)=>grab(r=>laneMarks(r,side,col,med,lane))
   +'MUTCD 3B.16 is 0.30 to 0.60 m, and anything thinner cannot be seen from the car that has to stop at it')
  // it is on the approach side of its crossing, never over it
  assert(bar.every(b=>at.every(z=>b.x+b.w<=z||b.x>=z+1.88)),'a stop bar lies on a crossing')
+ // AND IT WEARS THE SAME WHITE AS THE REST OF THE JUNCTION. It painted one hard-coded cream whatever
+ // road it was on, so on the three biomes that pass a white of their own the bar was a different
+ // colour from the crossing two metres in front of it and the arrows two metres behind. Asked by
+ // driving the function with two different whites rather than by naming a colour: what matters is
+ // that the bar FOLLOWS, not what it follows to. It is allowed to be dimmer - a line every wheel
+ // crosses is - so the test is that it moves, and moves the same way the zebra does.
+ {
+  const bars=w=>grab(r=>junctionMarks(r,'s',0,w)).filter(r=>r.h>3&&r.w<1).map(r=>r.c)
+  const a=bars('#f4efdd'),b2=bars('#9fd0ff')
+  assert(a.length&&a.length===b2.length,'the stop bars changed in number with the white, which is not '
+   +'a colour question at all')
+  assert(a.join()!==b2.join(),'the stop bar paints '+a[0]+' whatever white the junction is given, so '
+   +'on any biome with a white of its own it is a different colour from the crossing in front of it '
+   +'and the arrows behind it')
+ }
  // THE ARROWS point the way the traffic in this half is going, and they go in the lanes it drives in.
  // The game drives on the right, so the half of the road a chunk paints on its south edge is the north
  // half of an east-west road, and its traffic is heading west - towards t = 0. Backwards arrows are

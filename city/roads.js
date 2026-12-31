@@ -845,6 +845,17 @@ const rightBranch=(U,u,d,c)=>{
  for(let k=0;k<5;k++)U(u+2.05-k*.26,.34,d+.08+k*.115,.17,c)                 // the bend out of the stem
  for(let k=0;k<5;k++){const l=(5-k)*.145;U(u+1.18-l/2,l,d+.64+k*.06,.06,c)} // and its head, aimed at the kerb
 }
+// A LINE THE TRAFFIC RUNS OVER, in the same white as everything else on the road. Mixing toward the
+// tarmac rather than picking a second colour: the stop bar's old hard-coded cream was a dimmer
+// cream, and the dimness is the part worth keeping - a bar every wheel crosses does not stay as
+// bright as a crossing nobody drives on.
+const dim=(c,k=.93)=>{
+ const m=/^#([0-9a-f]{6})$/i.exec(c||'')
+ if(!m)return c||'#ece6d9'
+ const n=parseInt(m[1],16)
+ const f=v=>Math.max(0,Math.min(255,Math.round(v*k)))
+ return '#'+[f(n>>16&255),f(n>>8&255),f(n&255)].map(v=>v.toString(16).padStart(2,'0')).join('')
+}
 export function junctionMarks(rect,side='s',med=0,white=MARK_WHITE){
  const H=TERRAIN.roadEdge, mark=onEdge(rect,side), zebra=ZEBRA(), stopAt=STOPAT(), arrow=ARROW()
  const near=side==='s'||side==='e'      // the traffic in this half is driving towards t = 0
@@ -857,8 +868,12 @@ export function junctionMarks(rect,side='s',med=0,white=MARK_WHITE){
  const bars=Math.max(2,Math.round((d1-d0-ZBAR)/ZPITCH)+1), pitch=(d1-d0-ZBAR)/(bars-1)
  for(let k=0;k<bars;k++)for(const t of [zebra[0],48-zebra[1]])
   mark(t,ZDEEP,d0+k*pitch,ZBAR,white)
- // the stop bar, a little back from each crossing
- for(const t of [stopAt,48-stopAt-STOP])mark(t,STOP,med,H-.6-med,'#ece6d9')
+ // THE STOP BAR TAKES THE BIOME'S WHITE, like the zebra and the arrows beside it. It used to paint
+ // one hard-coded cream whatever road it was on, so on candy, military and medieval - the three that
+ // pass a white of their own - the bar was a different colour from the crossing two metres in front
+ // of it and the arrows two metres behind. It is dimmed rather than given its own hue: a stop bar is
+ // worn by every wheel that crosses it, and that was the only true part of the old constant.
+ for(const t of [stopAt,48-stopAt-STOP])mark(t,STOP,med,H-.6-med,dim(white))
  // and the arrows, in the two lanes the traffic in this half is driving down
  const [inner,kerb]=laneOffsets(med)
  straightArrow(U,arrow,inner,white)

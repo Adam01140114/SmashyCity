@@ -25,8 +25,17 @@ const game=readFileSync(new URL('../city/game.js',import.meta.url),'utf8')
 // 1. a helicopter fires missiles, a plane does not
 {
  const g=air.slice(air.indexOf('export function guns('),air.indexOf('\n}',air.indexOf('export function guns(')))
- assert(/a\.p\.cls==='heli'/.test(g)&&/missile\(g,a\)/.test(g),'guns() never fires a missile, so a '
+ // THE CALL, NOT ITS EXACT PUNCTUATION. This asked for the literal `missile(g,a)` and went red the
+ // day the rockets learned to follow the crosshair, because the call became `missile(g,a,A)` - the
+ // game was right and the check was reading a comma. A test pinned to the spelling of an argument
+ // list fails on every improvement to it.
+ assert(/a\.p\.cls==='heli'/.test(g)&&/missile\(g,a\b/.test(g),'guns() never fires a missile, so a '
   +'helicopter is still shooting tracers that can only hit other aircraft')
+ // ...and the heading goes with it. A helicopter hovers, so its nose and the thing it is pointing at
+ // are routinely ninety degrees apart: a missile launched down the airframe rather than down the
+ // sight is the fault Robert reported about the crosshair, moved into the pods.
+ assert(/missile\(g,a,[A-Za-z]/.test(g),'the helicopter launches its missiles with no heading, so '
+  +'they leave down the nose whatever the crosshair is on - city/air.js gunHeading()')
  assert(/a\.gunT=MISSILE_RATE/.test(g),'the missile uses the gun rate, so it is a bullet with a bigger bang')
  assert(MISSILE_RATE>.4,'missiles reload in '+MISSILE_RATE+'s - that is a machine gun')
  assert(MISSILE_RATE<1.6,'missiles reload in '+MISSILE_RATE+'s, which is too long to be worth aiming')
