@@ -6398,3 +6398,29 @@ Two things to take from it:
   direction in which the rule only gets safer. A check that exercises a control in one direction has
   tested half a control. It now asserts the bottom of the range against the parked car's height, read
   out of `city/curb.js` rather than written down a second time.
+
+## The ledger could not read one of the spellings it was keeping a ledger of
+
+`tools/spellbound.mjs` exists to count every place a check tests the *text* of a source file instead
+of its behaviour, so the number can only shrink. It looked for `.test(SRC)`, `SRC.includes(...)`,
+`.match` and `.search`. It did not look for **`/re/.exec(SRC)`** - a regex on the left with the source
+as its argument, which is the most natural way in JavaScript to pull a value out of another module.
+
+Closing that one hole took the ledger from **34 checks and 193 sites to 40 and 221**: six files and
+28 sites that had been reading source text in a spelling the ledger could not see. None of them was
+new. The checks had been doing it all along, some of them for weeks.
+
+**The failure the ledger exists to prevent, committed by the ledger.** A check that enumerates
+spellings is only ever a check of *the spellings its author thought of*, and nothing in it ever says
+so. It is the same shape as the See-through slider that was only ever tested upward, and as
+`projectview` measuring a delta that cancelled the term it needed - and it was found the same way, by
+somebody writing a line in the uncounted spelling and asking whether the total moved. **It did not.**
+
+Two things worth keeping:
+
+- **Write the detector's blind spot down where the detector is**, or the next person adds a dependency
+  in good faith and the ledger reports no change. I added two myself, an hour before finding this.
+- **"The number did not move" is not evidence.** It is one of two possibilities, and the other one is
+  that nothing was looking. The same mistake, in a picture rather than a number, cost an agent its
+  measurement tonight: the HUD was covering the corners of every screenshot it was counting, the
+  figure barely moved, and "that cost nothing" was written down before anybody looked at the image.

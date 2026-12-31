@@ -42,6 +42,33 @@ const KNOWN = {
  'bearing.mjs': 4,
  'bentpaint.mjs': 2,
  'camclear.mjs': 3,
+ // RE-BASELINED when .exec and matchAll stopped being invisible to the detector above. NONE of
+ // these checks started grepping more; the detector started SEEING what they already did - nine
+ // files, 19 sites that had been reading source text in a spelling this ledger could not
+ // read. That is the exact failure the ledger exists to prevent, committed by the ledger itself, and
+ // it is why the numbers below jumped in one commit rather than drifting: a ledger is only a ledger
+ // of the spellings its author happened to think of, until somebody checks.
+ // ADDED when .exec stopped being invisible to this ledger. All five of these READ A VALUE out of
+ // another module rather than asserting how it is written - the export names, the vehicle list, the
+ // camera list, the height the kerb parks a car at - which is the discipline the repo wants, since
+ // the alternative is the same number written down twice and drifting apart. They are grep-shaped
+ // only because JavaScript has no other way to ask a module for a literal without importing it, and
+ // these five cannot import what they read: exports.mjs and vehicles.mjs are looking for things that
+ // may not exist yet, which is the fault they are there to catch.
+ //
+ // AND THEY ALL FAIL LOUDLY, which is the property that makes them tolerable and which was worth
+ // checking rather than assuming - the first draft of this comment said vehicles.mjs would "go
+ // quiet" if the naming convention moved, and it would not: every one of these sites asserts on a
+ // miss ("exports no *Vehicle painter", "no longer declares its step tolerance where this check can
+ // read it"), so a rename takes the check RED and names what it could not find. A grep that cannot
+ // find its subject and says nothing is the dangerous shape; a grep that stops the run is a grep
+ // with a bad spelling, which somebody fixes in a minute. There are none of the first kind here.
+ 'abutment.mjs': 1,
+ 'copdot.mjs': 1,
+ 'exports.mjs': 2,
+ 'seesolid.mjs': 2,
+ 'stuntshots.mjs': 1,
+ 'vehicles.mjs': 2,
  'canopy.mjs': 3,
  'cartune.mjs': 4,
  'discovered.mjs': 11,
@@ -50,8 +77,8 @@ const KNOWN = {
  'explosions.mjs': 24,
  'fourplayer.mjs': 15,
  'knockdown.mjs': 5,
- 'landing.mjs': 2,
- 'lightwall.mjs': 6,
+ 'landing.mjs': 3,
+ 'lightwall.mjs': 10,
  'mapheight.mjs': 1,
  'mines.mjs': 6,
  'minimaps.mjs': 4,
@@ -60,15 +87,15 @@ const KNOWN = {
  'onfoot.mjs': 2,
  'popin.mjs': 4,
  'prompts.mjs': 4,
- 'ramps.mjs': 5,
+ 'ramps.mjs': 6,
  'reef.mjs': 5,
- 'roadblock.mjs': 1,
- 'roadmarks.mjs': 2,
- 'roofcut.mjs': 4,
- 'seethrough.mjs': 8,
+ 'roadblock.mjs': 2,
+ 'roadmarks.mjs': 3,
+ 'roofcut.mjs': 5,
+ 'seethrough.mjs': 10,
  'shooting.mjs': 14,
- 'stuntcam.mjs': 15,
- 'swimming.mjs': 6,
+ 'stuntcam.mjs': 22,
+ 'swimming.mjs': 7,
  'teammate.mjs': 3,
  'touch.mjs': 3,
  'tune.mjs': 10,
@@ -87,13 +114,20 @@ function sites (src) {
   if (/^\s*\/\//.test(line)) return                         // a comment is not an assertion
   let hit = false
   for (const v of vars) {
-   // /.../.test(SRC)  or  SRC.includes(...) / .match(...) / .search(...)
+   // /.../.test(SRC) and /.../.exec(SRC), or SRC.includes(...) / .match(...) / .search(...)
+   //
+   // .exec WAS MISSING, AND THE LEDGER WAS QUIETLY SHORT BECAUSE OF IT. A regex on the left with the
+   // source as its argument is the single most natural way to pull a value out of another file, and
+   // it was the one form that could be written freely without this check ever noticing - a check
+   // could add two source dependencies and the total would not move. A ledger with a spelling it
+   // cannot see is not a ledger; it is a ledger of the spellings somebody happened to think of.
    if (line.includes('.test(' + v) || line.includes('.test( ' + v)) hit = true
-   if (new RegExp('\\b' + v.replace(/[$]/g, '\\$') + '\\s*\\.(includes|match|search)\\s*\\(').test(line)) hit = true
+   if (line.includes('.exec(' + v) || line.includes('.exec( ' + v)) hit = true
+   if (new RegExp('\\b' + v.replace(/[$]/g, '\\$') + '\\s*\\.(includes|match|search|matchAll)\\s*\\(').test(line)) hit = true
   }
   // and the inline form, with no variable in between
-  if (/\.test\(\s*readFileSync/.test(line)) hit = true
-  if (/readFileSync\([^)]*\)\s*\.(includes|match|search)\(/.test(line)) hit = true
+  if (/\.(test|exec)\(\s*readFileSync/.test(line)) hit = true
+  if (/readFileSync\([^)]*\)\s*\.(includes|match|search|matchAll)\(/.test(line)) hit = true
   if (hit) out.push(i + 1)
  })
  return out
