@@ -56,7 +56,8 @@ const need=(ok,m)=>{if(!ok)fail.push(m)}
 
 console.log('=== heights: is The Heights a hill, or a hill on a hill? ===')
 
-let blocks=0,built=0,dropped=0,worstStep={g:0,at:null,seed:null},reliefKept=[]
+let blocks=0,built=0,dropped=0,worstStep={g:0,at:null,seed:null,r:0,lift:0},reliefKept=[]
+let pairsSeen=0,pairsOnDome=0
 const onHill=[]
 for(const seed of SEEDS){
  const w=new World(seed),seen=new Set()
@@ -82,6 +83,31 @@ for(const seed of SEEDS){
   onHill.push({seed,hl})
   // ...and the streets ACROSS it, on the 4 m lattice the ground mesh is built on, every 2 m, which is
   // the resolution a facet's own pitch shows at (tools/roadgrade.mjs, tools/geography.mjs CLIFF)
+  //
+  // ON THE DOME, AND ONLY ON THE DOME - 2026-12-31, and this is the whole of why part 2 went red.
+  //
+  // The sweep lines are laid on the 48 m lattice and run n*B either side, so they reach
+  // `ceil(ry/B)*B` PLUS whatever the snap to the lattice adds - up to 120 m from a dome of radius 72.
+  // Both samples of a pair could therefore be well outside the dome, and 11,919 of the 18,350 pairs
+  // this sweep collected were. What it reported on 2026-12-31 was 67.45% at -866,2640: 138.9 m from
+  // the dome it was swept for, at 1.93 times its radius, in an Open ocean chunk, on a road where
+  // `hillOf`'s dome raises the ground by EXACTLY 0.000 m. The step is real - it is a road crossing
+  // the seam between an ocean chunk held at sea level and a bay chunk whose land stands at 2.9 m -
+  // but it is not this file's and never was, and the message part 2 printed about it ("the dome is
+  // added to the land after the earthworks, so its gradient and the land's add") was simply false of
+  // that point. A check that explains a fault it did not measure teaches the next person to stop
+  // reading it.
+  //
+  // THAT FAULT HAS AN OWNER AND IT IS NOT THIS FILE. tools/roadgrade.mjs walks every road in the
+  // world and holds the share of samples steeper than 40% to a measured bar; a sweep of 121 x 121
+  // chunks of seed 413 finds 833 road steps past TERRAIN.scarp, spread over fifteen zone pairs with
+  // the water bodies, the rail line and the airfields at the top of the list. This file is about one
+  // of them: a dome `hillOf` put there. So the pair is measured when BOTH its samples stand on that
+  // dome, where its gradient is something this rule can answer for - which still leaves 6,431 pairs.
+  //
+  // (d is the normalised radius hillOf's own dome uses, `(1-d*d)**2` for d<1 and nothing beyond, so
+  //  d<=1 is not a margin chosen here - it is the exact support of the thing under test, and the
+  //  dome's gradient is zero at its edge, so nothing is lost at the boundary.)
   for(const vertical of [false,true]){
    for(let n=-Math.ceil(hl[vertical?'rx':'ry']/B);n<=Math.ceil(hl[vertical?'rx':'ry']/B);n++){
     const line=B*Math.round((vertical?hl.x:hl.y)/B)+n*B
@@ -89,12 +115,16 @@ for(const seed of SEEDS){
     for(let t=-(vertical?hl.ry:hl.rx);t<=(vertical?hl.ry:hl.rx);t+=2){
      const x=vertical?line:hl.x+t, y=vertical?hl.y+t:line
      if(w.surface(x,y)!=='road'){prev=null;continue}
-     const g=ground(seed,x,y)
+     const g=ground(seed,x,y), d=Math.hypot((x-hl.x)/hl.rx,(y-hl.y)/hl.ry)
      if(prev!==null){
-      const s=Math.abs(g-prev)/2
-      if(s>worstStep.g)worstStep={g:s,at:x+','+y,seed}
+      pairsSeen++
+      if(d<=1&&prev.d<=1){
+       pairsOnDome++
+       const s=Math.abs(g-prev.g)/2
+       if(s>worstStep.g)worstStep={g:s,at:x+','+y,seed,r:d,lift:hl.top*(1-d*d)**2}
+      }
      }
-     prev=g
+     prev={g,d}
     }
    }
   }
@@ -106,6 +136,8 @@ console.log('  '+blocks+' Heights blocks on seeds '+SEEDS.join(', ')+': '+built+
  +' do not (the land already had the relief)')
 console.log('  the land\'s own relief across the footprint of a hill that WAS built: min '+fx(q(0))
  +' m, median '+fx(q(.5))+' m, max '+fx(q(.999))+' m')
+console.log('  '+pairsOnDome.toLocaleString()+' of '+pairsSeen.toLocaleString()+' sampled pairs have BOTH '
+ +'samples on a dome; the rest are road the sweep lines reach past it and belong to tools/roadgrade.mjs')
 console.log('  steepest 2 m step on a street across one: '+fx(worstStep.g*100,2)+'% at '+worstStep.at
  +' (seed '+worstStep.seed+') - bound '+fx(CEIL*100,0)+'% (TERRAIN.scarp, the steepest ramp in the game), '
  +'target '+(TARGET*100)+'% (tools/geography.mjs CLIFF)'+(worstStep.g>TARGET?' - OVER THE TARGET, and the '
@@ -136,7 +168,8 @@ console.log('  steepest 2 m step on a street across one: '+fx(worstStep.g*100,2)
 //    one that fails on the shipped build: 42.3% at -794,3120 on seed 413.
 //    MUTATION: as part 1.
 need(worstStep.g<=CEIL,'a street across a Heights hill climbs '+fx(worstStep.g*100,2)+'% between two samples '
- +'2 m apart at '+worstStep.at+' (seed '+worstStep.seed+'), past the '+fx(CEIL*100,0)+'% of city/physics.js '
+ +'2 m apart at '+worstStep.at+' (seed '+worstStep.seed+'), at '+fx(worstStep.r)+' of the dome\'s own radius '
+ +'where it lifts the ground '+fx(worstStep.lift)+' m, past the '+fx(CEIL*100,0)+'% of city/physics.js '
  +'RAMP_CHEEK - the steepest surface the game ever deliberately asks a car to drive up, and what '
  +'terrain.js roadworthy() refuses a road on. The dome is added to the land after the earthworks, so its '
  +'gradient and the land\'s add and nothing grades the street into either.')
@@ -150,6 +183,9 @@ need(worstStep.g<=CEIL,'a street across a Heights hill climbs '+fx(worstStep.g*1
 //  rule, 33. So the rule drops 13, and the bar below is about THOSE.)
 console.log('  share of Heights blocks that carry a dome: '+(100*built/Math.max(1,blocks)).toFixed(0)
  +'% ('+built+' of '+blocks+'; 45% - 46 of 102 - on the build this rule was written against)')
+need(pairsOnDome>=500,'only '+pairsOnDome+' sampled pairs fell on a dome at all, out of '+pairsSeen
+ +' the sweep collected. Part 2 is then asserting almost nothing: either the domes have stopped having '
+ +'streets on them or the footprint test above is wrong.')
 need(blocks>=20,'only '+blocks+' Heights blocks were found in a '+(2*SPAN+1)+' x '+(2*SPAN+31)+' chunk sweep of '
  +SEEDS.length+' seeds - that is not a survey of the district.')
 need(built>=20,'only '+built+' Heights domes are built in the whole sweep, against the 46 the build before this '

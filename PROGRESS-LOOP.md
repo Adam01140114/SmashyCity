@@ -10538,3 +10538,83 @@ gradients add"* - which makes "the re-lay changed which blocks `suit` picks for 
 Downtown, so the domes landed on steeper land and the flat districts on flatter" the first hypothesis
 to test for that group. **It is a hypothesis and it has not been tested here**; it is written down so
 whoever takes those checks starts from a lead rather than from the top.
+
+---
+
+# 2026-12-31 - The terrain four: two checks fixed, two measured down to a decision
+
+`geography`, `roadgrade`, `heights` and `gradient`, all four green at `aed9381` and red at `3006bce`.
+**Not one of them turned out to be the world getting worse.** Two were checks measuring something
+other than their own subject and are fixed here; two are real, older than tonight, and are written up
+with the arithmetic that makes them decidable. **No file under `city/` is changed by this work**, so
+the world is bit-identical and nothing else can have moved.
+
+### heights - two thirds of its samples were not on a hill
+
+It reported a 67.45% street "across a Heights hill" at a point **138.9 m from the dome, at 1.93 times
+its radius, in an Open ocean chunk, where the dome lifts the ground 0.000 m**. Its sweep lines are laid
+on the 48 m lattice and run `ceil(ry/B)` chunks either side, so a 72 m dome was swept out to 120 m, and
+11,919 of its 18,350 pairs had a sample off the dome.
+
+Worse than the number was the message, which explained the fault as the dome's gradient adding to the
+land's - true of a Heights dome, false of that point. Pairs are now measured only where **both** samples
+stand inside the dome's own support, which leaves 6,431 of them and a worst step of **51.70%** against
+the 58% bound. Mutation-tested two ways: `hillOf`'s rule removed takes part 1 red as its comment
+promises, and a taller dome takes the *restricted* part 2 red at 81.42% - naming, now, the radius on
+the dome and the metres it lifts.
+
+The 67.4% step is real, reads the same at `e824006`, and is one of **833 road steps past `TERRAIN.scarp`
+in a 121 x 121 chunk sweep of seed 413**. That population belongs to `roadgrade`. One dome's streets
+belong here.
+
+### gradient - a radius is a place, and this is the third time
+
+No signalled junction within ±14 chunks had a 10%-30% descent. The file's own comment records the
+second time, in the same words. Measured outward: ±14 has 27 junctions and a steepest descent of
+-8.72%; ±28 has 104 and eleven usable ones at up to -34.75%. The world has not lost its hills - `suit`
+put Downtown on the valley floors, which is what it is for, and the hillside junctions moved out.
+
+It was already on a knife edge: run the new growing sweep against the `e824006` tree and it stops at
+ring 14 with a -12.5% descent, from **1 usable approach out of 164**. An assertion resting on a single
+qualifying site was passing by luck, and nothing printed said so. The count is printed now.
+
+And the restriction is not tuned to tonight's world - the new `heights` run against `e824006` reports
+**47.12% at -1336,384**, which is the old check's own reading there, to the digit. It removes only the
+samples that were never its business.
+
+So the sweep **grows until the world answers it** and prints the ring it needed. When the districts
+move again this logs a bigger ring instead of going red. It now drives a **-26%** approach where the
+prose describes about -14%. Mutation-tested by pinning it back to ±14: it fails with the measurement
+the old message asked for and could not produce.
+
+### geography - the quay exemption is a blanket, and now that is a number
+
+A previous agent had this right: a real 410 m waterfront quay, ground bit-identical, visible only
+because the labels moved. Their third option was the one the check invites - a `FLAT_BY_DESIGN` entry
+for a quay. **Measured, that option is dead:** `reach <= MACRO.quay` covers **60.36%** of road samples,
+and the tightest variant that still covers the failing stretch covers about a tenth - the same class as
+the mask bug of record, which had 72% of shore road inside a 150 m level window. An exemption over a
+tenth of the street network would hide that bug's return for ever.
+
+The structural cause is new here and worth having: `reach` is **6 m for the whole 500 m**, because the
+road runs along a bay column and a bay column is a dead-straight stripe the length of the map. A
+straight channel gives a constant distance field, a constant mask, and a street that cannot rise.
+Robert's, with all three options now costed.
+
+### roadgrade - the 45 are real, and they are twelve per cent more airfield
+
+The bar was re-taken this morning from a tree where "the sweep was run once", and the same file says
+the total moves by a few dozen between runs. That reads like noise and **it is not: three runs of the
+same tree gave 2,388, 2,388, 2,388.**
+
+A dump of every over-ceiling sample at each end, diffed: **1,065 appeared, 1,030 disappeared**, net 35,
+dominated by Airport at +186. And the airfields are not worse - the share sited on ground whose relief
+exceeds `FIELD.cap` went **26% to 28%**, median relief 11.4 m to 11.5 m. There are simply **115
+airfield blocks where there were 103**. A quarter of all airfields have always stood on ground they
+cannot flatten; profiled on seed 4242 the field holds 4.5 m while the land climbs to 15.3 and releases
+over 14 m, 140.8% between two samples - a level plane against a 32% hillside, which no fade length
+fixes.
+
+Re-taking the bar would record a composition change. Fixing the siting is what brings the number down,
+and that is a world change with its own audit. `RG_DUMP=<path>` is left in `roadgrade.mjs` so the next
+person gets that diff in two runs instead of an afternoon.

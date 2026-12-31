@@ -425,6 +425,14 @@ for(const [k,m] of [...meter].sort((a,b)=>b[1]-a[1]))
  console.log('    '+(m/1000).toFixed(2).padStart(9)+' km  '+(100*m/(meter.get('*walked*')||1)).toFixed(1).padStart(5)+'%  '+k)
 
 worst.sort((a,b)=>b.g-a.g)
+// RG_DUMP=<path> writes every over-ceiling sample, one a line, as
+// seed|fromX,fromY|toX,toY|axis|zone|percent. Left here deliberately: when this check goes red the
+// first question is always "which samples are new", and the answer is a `comm` of two dumps rather
+// than an afternoon. On 2026-12-31 it turned "45 samples over the bar" into "1,065 appeared and
+// 1,030 disappeared, net +35, of which Airport is +186" in two runs - see AUDIT.md. Costs nothing
+// when the variable is unset.
+if(process.env.RG_DUMP){const fs=await import('node:fs');fs.writeFileSync(process.env.RG_DUMP,
+ worst.map(v=>v.seed+'|'+v.from[0]+','+v.from[1]+'|'+v.to[0]+','+v.to[1]+'|'+v.axis+'|'+v.zone+'|'+v.g.toFixed(2)).join('\n'))}
 if(worst.length){
  console.log('  OVER THE CEILING: '+worst.length+' of '+grades.length.toLocaleString()+' gradients ('
   +(100*worst.length/Math.max(1,grades.length)).toFixed(4)+'%). Steepest, worst first:')

@@ -5823,3 +5823,139 @@ The sister trap is three screens up in this file: *a test that generates its own
 degenerate set and call the code broken*. This is its mirror image, and the tell is the same in both
 directions - **the number it printed was never outside what chance allows.** Before believing a share,
 work out what one standard deviation of it is.
+
+## A sweep that reaches past its subject reports somebody else's fault in its own words
+
+**2026-12-31.** `tools/heights.mjs` went red: *"a street across a Heights hill climbs 67.45% between two
+samples 2 m apart at -866,2640"*. The point is **138.9 m from the dome it was swept for, at 1.93 times
+its radius, in an Open ocean chunk, on a road where `hillOf`'s dome raises the ground by exactly
+0.000 m.** Of the 18,350 pairs that sweep collected, **11,919 had at least one sample off the dome** -
+two thirds of its work was outside its own subject.
+
+The arithmetic that let it wander: the lines are laid on the 48 m lattice, `B*round(hl.y/B)+n*B`, and
+`n` runs to `ceil(ry/B)` either side - so a dome of radius 72 is swept out to `2*48 = 96` m **plus
+whatever the snap to the lattice adds**, 120 m here. Nothing then asked whether the pair was on the
+dome.
+
+**The failure message is the part worth remembering.** It explained the fault: *"The dome is added to
+the land after the earthworks, so its gradient and the land's add and nothing grades the street into
+either."* That is a true sentence about Heights domes and a false one about this point, where the dome
+contributes nothing and the step is a road crossing the seam between an ocean chunk held at sea level
+and a bay chunk whose land stands at 2.9 m. **A check that explains a fault it did not measure is
+worse than one that only reports a number**, because the explanation is what the next person acts on.
+
+Measured on its own subject - both samples inside the dome's own support, which is `(1-d*d)**2` for
+`d<1` and nothing beyond, so no margin is being chosen - the worst street step is **51.70%** against
+the 58% bound, and 6,431 pairs still carry the assertion.
+
+**And the fault it stumbled on was neither new nor unowned.** It reads 67.4% at `e824006` too, to the
+same two decimals, with identical zones either side of the seam: the check newly *reached* it because
+the zone re-lay moved the Heights blocks, not because the world changed. A sweep of 121 x 121 chunks
+of seed 413 finds **833 road steps past `TERRAIN.scarp`** spread over fifteen zone pairs - water
+bodies, the rail line and the airfields at the top. That population is `tools/roadgrade.mjs`'s, which
+holds its share to a measured bar. One dome's streets are this file's.
+
+## The third time, and a radius is a place too
+
+**2026-12-31.** `tools/gradient.mjs` part 6 went red: no signalled junction within ±14 chunks of the
+origin is approached down a street between 10% and 30%. Its own comment, two paragraphs above the
+assertion, records the **second** time: *"a check pinned to a place stops testing when the world moves
+out from under it, and this one had been pinned to a downtown that flattened"* - fixed then by widening
+±6 to ±14. Measured outward on the failing tree:
+
+```
+  radius   signals   approaches   steepest descent   usable (-10%..-30%)
+    +/-6         3           12             -2.34%                     0
+   +/-14        27          108             -8.72%                     0   <- where it was pinned
+   +/-20        54          216             -8.72%                     0
+   +/-28       104          416            -34.75%                    11
+   +/-40       137          548            -34.75%                    13
+```
+
+The world still has eleven steep signalled approaches. The city centre does not - which is `suit`
+doing exactly what `world.js` says it does, *"a valley floor gets Downtown and a hillside gets The
+Heights"*. The re-lay moved the lit downtown onto flatter ground and the hillside junctions outward.
+**Nothing got worse; a number in a check went stale for the second time.**
+
+**And it was already on a knife edge before it fell off.** Run the new, growing sweep against the
+`e824006` tree and it stops at ring 14 with a -12.5% descent - from **1 usable approach out of 164**.
+A check whose assertion rests on a single qualifying site in the whole swept square is not passing,
+it is being lucky, and nothing in its output said so. The count is printed now.
+
+Writing `±28` would have bought the same bug a third time. The sweep now **grows until the world
+answers it** and prints how far it had to go, so the next move of the districts shows up as a bigger
+ring in the log instead of a red check - and the ring is the early warning. It now tests a **-26.0%**
+descent where the file's own prose describes about -14%, so the behaviour under test got harder, not
+softer. The only constant left is where it gives up.
+
+## Every version of the quay exemption is a blanket, measured
+
+**2026-12-31.** `tools/geography.mjs` is red on a 410 m level stretch at `-3408,-1986` to
+`-3408,-1576`. A previous agent established the important half and it holds up: the ground there is
+bit-identical before and after the country work, it is a **waterfront quay**, and the check only walks
+it now because the district labels moved. `REQUESTS.json` carries their arithmetic for two terrain
+fixes, each of which fixes the quay and breaks something else. Their third option was the one the
+check's own message invites - *"If this stretch is level BY DECISION (a deck, a quay, a runway) put it
+in FLAT_BY_DESIGN"* - blocked only, they thought, on `FLAT_BY_DESIGN`'s exemptions being keyed on
+SURFACE where a quay's surface is `road`, so it needs a position predicate.
+
+**That third option is now ruled out, by measurement, and this is the new thing.** The obvious position
+predicate is the one `region.js` uses to make the quay in the first place, `reach(x,y) <= MACRO.quay`:
+
+```
+  road within MACRO.quay (104 m) of water          60.36% of road samples
+  road within 0.5 chunks on terrain.js maskDist    15.45%
+  road within 0.25 chunks                           7.59%
+  (the failing stretch itself sits at maskDist 0.385 chunks)
+```
+
+The bay runs down every ninth column, so `region.js` says it outright - *"almost nowhere is more than
+two chunks from water"*. **An exemption that covers 60% of the street network is not an exemption, and
+even the tightest variant that still covers the failing stretch takes roughly a tenth of it** - which
+is precisely the class the mask bug of record lived in (*"72% of every shore road in the world inside
+a 150 m level window"*). Writing this entry would hide any regression of that bug for ever.
+
+**The structural cause, for whoever takes it.** `reach` is **6 m for the whole 500 m**: the road runs
+along the edge of a bay column, and a bay column is a dead-straight one-chunk stripe that runs the
+length of the map. A straight channel gives a constant distance field, a constant mask, and therefore
+a street that cannot rise or fall. The level quay is a symptom of the straight bay, and `world.js`
+already records that untangling it is *"a job of its own"*. So all three options are now costed and
+none is cheap: it is Robert's, and it is his with better arithmetic than before.
+
+## Not noise: 45 samples that were 1,065 in and 1,030 out
+
+**2026-12-31.** `tools/roadgrade.mjs` is red by 45 samples - 2,424 of 1,170,147 against a bar of
+0.2034%. The bar's own paragraph says the sweep *"moves by a few dozen gradients between runs as the
+far boxes stream"*, and the bar was re-taken earlier the same day from a tree where *"the sweep was run
+once"*. That reads exactly like a bar taken from one sample of a noisy measurement, and **it is not** -
+which is why it was measured instead of argued. **Three runs of the same tree gave 2,388, 2,388,
+2,388.** The sweep is deterministic and the 45 are real.
+
+What they are, from a `comm` of two `RG_DUMP` dumps: **1,065 samples appeared and 1,030 disappeared**,
+for a net of 35 on that pair of runs. The net by zone is dominated by one -
+
+```
+  +186 Airport   (+538 / -352)      -57 Pine forest    -53 Sunset Strip
+   +49 The Heights                  -51 Old town       -36 Dry lake
+   +23 Orchards                     -20 Freight yards  -15 Downtown
+```
+
+- and the Airport number is **not** airfields getting worse. The land relief across an airfield's own
+3 x 3 block, before any earthwork, against `FIELD.cap` (the most earth a field will move):
+
+```
+                     blocks   median   p90     over FIELD.cap
+  e824006               103   11.4 m   17.4 m   27  (26%)
+  main                  115   11.5 m   19.5 m   32  (28%)
+```
+
+**A quarter of all airfields have always been sited on ground they cannot flatten.** The re-lay made
+12% more airfields; it did not make them worse. Profiled at `496..512, -984` on seed 4242 the field
+holds the ground at 4.5 m while the land climbs to 15.3, then releases over 14 m - 140.8% between two
+samples. It is not the platform's batter failing (that would give about 1 in 3): it is a level plane
+and a 32% hillside with a 64 m rim between them, and no fade length fixes a site like that.
+
+So the measurement says two things at once, and both belong in the report: **the per-airfield fault
+rate did not move**, and **the fault is real, systemic and older than tonight.** Re-taking the bar
+records a composition change; fixing the siting is what brings the number down. The first is Robert's
+call. The second is a world change with its own audit, and it is the one worth doing.

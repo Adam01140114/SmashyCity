@@ -517,24 +517,64 @@ const launchSpeed=p=>{for(let v=7;v<=TOP;v+=.25)if(leaves(p,v)!==null)return v;r
  // precipice (-55% here, 147% under a street there), and a braking ramp measured down one of those is a
  // statement about a bug in the height field rather than about civil(). The steepest ORDINARY descent is
  // what the stop line has to cope with.
- let found=null
- for(let i=-14;i<=14;i++)for(let j=-14;j<=14;j++){
-  if(!signal(seed,i,j))continue
-  // the four approaches to this junction; dirs are 0 north, 1 east, 2 south, 3 west in traffic.js
-  for(const [dir,[dx,dy]] of [[0,[0,1]],[1,[1,0]],[2,[0,-1]],[3,[-1,0]]]){
-   const back=44
-   const [x,y]=project(seed,i*B-dx*back+dy*lanes(0)[1],j*B-dy*back-dx*lanes(0)[1])
-   if(W.surface(x,y)!=='road')continue
-   const a=car(1,'traffic','tanker',x,y,Math.atan2(dx,dy),11)
-   const G=roadGrade(seed,a)
-   if(G.ahead>-.10||G.ahead< -.30)continue       // a real descent into the junction, and not a cliff
-   if(!found||G.ahead<found.G.ahead)found={x,y,a:a.a,dir,i,j,G}
+ // ...AND IT IS NOT A RADIUS EITHER, which is the third time this assertion has been moved and the
+ // last time it should need to be. 2026-12-31: it went red again - no approach in -14..14 was between
+ // -10% and -30%, the steepest anywhere in that square being -8.72% at 14,8. Measured outward on the
+ // same tree:
+ //
+ //     radius   signals   approaches   steepest descent   usable (-10%..-30%)
+ //       +/-6         3           12             -2.34%                     0
+ //      +/-14        27          108             -8.72%                     0     <- where it was pinned
+ //      +/-20        54          216             -8.72%                     0
+ //      +/-28       104          416            -34.75%                    11
+ //      +/-40       137          548            -34.75%                    13
+ //
+ // So the world still has steep signalled approaches - eleven of them - and the city centre does not.
+ // That is `suit` doing exactly what world.js says it does ("a valley floor gets Downtown and a
+ // hillside gets The Heights"): commit 3006bce re-laid the zones, the lit downtown that signal() puts
+ // its lights in landed on flatter ground, and the hillside junctions moved outward. The world did not
+ // get worse. A NUMBER IN THIS FILE WENT STALE, for the second time - the paragraph above records the
+ // first, -6..6 to -14..14, with the same sentence about being pinned to a downtown that flattened.
+ //
+ // Writing +/-28 here would buy the same bug a third time. So the sweep GROWS UNTIL THE WORLD ANSWERS
+ // IT, and says how far it had to go; the only constant left is where it gives up. When the districts
+ // move again this prints a bigger ring instead of going red, and the ring itself is the early warning.
+ const RINGS=[14,20,28,36,44]
+ let found=null,ringUsed=null,sigs=0,approaches=0,steepest=0,steepAt=null,usable=0
+ let inner=-1                                    // the ring already walked, so each is walked once
+ for(const R of RINGS){
+  for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++){
+   if(Math.max(Math.abs(i),Math.abs(j))<=inner)continue
+   if(!signal(seed,i,j))continue
+   sigs++
+   // the four approaches to this junction; dirs are 0 north, 1 east, 2 south, 3 west in traffic.js
+   for(const [dir,[dx,dy]] of [[0,[0,1]],[1,[1,0]],[2,[0,-1]],[3,[-1,0]]]){
+    const back=44
+    const [x,y]=project(seed,i*B-dx*back+dy*lanes(0)[1],j*B-dy*back-dx*lanes(0)[1])
+    if(W.surface(x,y)!=='road')continue
+    approaches++
+    const a=car(1,'traffic','tanker',x,y,Math.atan2(dx,dy),11)
+    const G=roadGrade(seed,a)
+    if(G.ahead<steepest){steepest=G.ahead;steepAt=i+','+j+' heading '+dir}
+    if(G.ahead>-.10||G.ahead< -.30)continue      // a real descent into the junction, and not a cliff
+    usable++
+    if(!found||G.ahead<found.G.ahead)found={x,y,a:a.a,dir,i,j,G,R}
+   }
   }
+  if(found){ringUsed=R;break}
+  inner=R
  }
- assert(found,'no signalled junction on seed 413 is approached down an ordinary street of 10% or steeper, so '+
-  'the stop line on a slope is untested. Widen the sweep or say so - do not leave it green. (Signals only go '+
-  'in the lit downtown zones, roads.js signal(). If those are all flat again, say which radius was searched '+
-  'and what the steepest approach in it was, rather than quietly asserting nothing.)')
+ assert(found,'no signalled junction on seed '+seed+' is approached down an ordinary street between 10% and '+
+  '30%, so the stop line on a slope is untested - and the sweep grew to +/-'+RINGS[RINGS.length-1]+' chunks '+
+  'looking, which is '+(2*RINGS[RINGS.length-1]+1)*(2*RINGS[RINGS.length-1]+1)+' chunks and found '+sigs+
+  ' signalled junctions with '+approaches+' drivable approaches between them. The steepest descent anywhere '+
+  'in that square is '+(100*steepest).toFixed(2)+'% at '+steepAt+'. That is the measurement, not a shrug: if '+
+  'the number above is small then the lit downtown zones roads.js signal() uses are all on flat ground now, '+
+  'which is a question for world.js suit and not for this file; if it is large then every candidate was past '+
+  'the -30% cliff gate and the height field is what wants looking at.')
+ console.log('  a red light at the bottom of a hill: '+(100*found.G.ahead).toFixed(1)+'% descent at chunk '
+  +found.i+','+found.j+', found at +/-'+ringUsed+' chunks ('+sigs+' signals, '+approaches+' approaches, '
+  +usable+' of them usable). Steepest anywhere in that square '+(100*steepest).toFixed(1)+'%.')
  // a clock at which this approach's light is red, and stays red for the whole descent
  let t0=null
  for(let t=0;t<10;t+=.05){
