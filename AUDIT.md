@@ -5613,3 +5613,30 @@ And the matching trap for the numbers: **two runs of the same build are the spre
 Draw calls at a fixed spot in the rain came back 408 and 394 on the IDENTICAL build, and 60,000
 car-steps of the physics measured 29.3 ms and then 46.8 ms. Quote a difference smaller than that and
 you are quoting the machine.
+## Sampling a lattice at a fixed residue samples a different world
+
+Coarsening a decision is a one-line change and it hides a measurement. The outer world's districts
+are picked one 3 x 3 block at a time; making the countryside arrive in 432 m cells instead of 144 m
+ones meant asking the same picker about ONE block of each cell and giving its answer to all nine. The
+obvious block to ask is the middle one.
+
+The middle one is not an average block. `city/world.js` makes every ninth CHUNK column Bluewater Bay,
+and a block is three chunks, so the three residues of a block index are three systematically different
+kinds of ground: one residue holds the water, and of the other two the middle of a cell is four chunks
+from the nearest inlet where its neighbours are one and two. Asking the middle block therefore asks
+the driest, highest block of every cell in the world - exactly where Pine forest, whose `HOME` entry
+puts it at 8 m of macro hill, beats the six city districts far more often than it does on average.
+
+Country came out at **27.7% of the blocks that reach the picker against 24.7% before**, three points
+of city quietly turned into countryside by a choice of sample point, and `tools/composition.mjs` went
+red at 47.9% cities against its 48% floor. Nothing about the change was wrong except where it looked.
+
+**Draw the sample point.** `hash(seed,ci,cj) % COUNTRY_CELL` on each axis covers all three residues
+evenly and the share came back to 24.2%. The general form: whenever you subsample a lattice that
+something else in the world has structure on - a water column, a rail line, a bay, a road grid - a
+fixed offset into the cell is a filter, not a sample, and the thing you are measuring will come back
+with the structure's own bias baked in. The giveaway is that the share moves when nothing about the
+rule did.
+
+(The same shape as "The grid you measure an area on is part of the assertion", one scale up: there it
+was a check measuring the world on the wrong grid, here it is the world measuring ITSELF on one.)

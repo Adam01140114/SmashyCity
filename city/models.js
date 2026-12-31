@@ -241,7 +241,14 @@ export class Model{
       face(pos,2.92,width,.12,.16,'#ffeec3')
       continue
      }
-     face(pos,door?.31:z,width-.23,door?2.87:2.31,.15,'#31526e')
+     // A DOOR IS DOOR-WIDE, WHATEVER THE FRONTAGE. This leaf was a fifth of the building less 23 cm,
+     // which is a proportion and not a door: it was 0.60 m on the 5.17 m shop the city had and 0.48
+     // on the 4.57 m one the alley between two shops now leaves room for, and tools/doorway.mjs
+     // reads anything under 0.55 as not a person-sized opening. A shop whose only front door is too
+     // narrow to walk through is one city/inside.js still walks you in at - the painted door and the
+     // walkable door become different doors, which is the fault that check exists for. So the leaf
+     // never goes under the narrowest one this model has ever drawn.
+     face(pos,door?.31:z,door?Math.max(width-.23,.6):width-.23,door?2.87:2.31,.15,'#31526e')
      face(pos,z+.88,width-.46,1.2,.097,'#517d95',.104)
      face(pos,z-.12,width-.08,.15,.37,white)
      // The shop dressing below is all at absolute heights (1.08, 1.52, 2.61, 2.73 ...), because until

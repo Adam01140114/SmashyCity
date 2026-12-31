@@ -107,6 +107,19 @@ const clear=(b,x,y,w,l,pad=0)=>!b.items.some(o=>!o.gone&&!o.pave&&
 // and it is the item's CENTRE that has to clear the mouth - which keeps every candidate in every list
 // at the old 6.6 m half width, so this filters nothing that used to be placed.
 const offJunction=along=>along>EDGE+.4&&along<48-EDGE-.4
+// AND FOR A SET-PIECE, THE WHOLE THING CLEAR OF THE TWO CROSS STREETS, not just the point it is
+// pinned to. The SETBACK below is bounded by the room that really exists (`maxBack`, and the account
+// there of a barn whose far wall ended up in the road on the other side); the position ALONG the road
+// never was, so a 5.6 m log stack offered at along = 36 put 0.7 m of itself over the far kerb, and
+// then at 14 lay across the cross street's pavement. tools/footway.mjs found exactly one, which is
+// how a fault one number wide usually presents.
+// The clearance is the piece's OWN setback - `EDGE + 6`, from the line below - so a thing stands the
+// same distance back from all four of its chunk's roads instead of from one of them. 24 joins the
+// list because that leaves a 16.2 m window for the centre and a roadbarn is 13.2 m long: without it
+// the biggest set-piece in the countryside could not be placed anywhere at all. It is appended, so
+// every piece that already had somewhere to stand still stands there.
+const SET_BACK=EDGE+6
+const roomAlong=(along,len)=>along-len/2>SET_BACK&&along+len/2<48-SET_BACK
 
 export const roadside=b=>!!b.rural&&!b.lake&&!b.landmark&&!b.over&&!b.secret&&!b.hw&&!b.hw2&&!b.bw&&
  !b.merge&&!b.trail&&!b.vines&&b.pass==null&&!b.neighborhood
@@ -301,8 +314,8 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     const maxBack=B-2*EDGE-size[0]-7.5
     let done=false
     for(const back of [0,7,15,24].filter(v=>v<=maxBack)){
-     for(const along of [30,14,40,22,36,9].filter(offJunction)){
-      const [sx,sy]=at(seed,b,EDGE+6+size[0]*.5+back,along)
+     for(const along of [30,14,40,22,36,9,24].filter(a=>roomAlong(a,size[1]))){
+      const [sx,sy]=at(seed,b,SET_BACK+size[0]*.5+back,along)
       if(!free(sx,sy,size[0],size[1],1.4))continue
       b.items.push({type:kind,snow:snowy,owner:b.id,id:b.id+'/s'+b.items.length,x:sx,y:sy,
        w:size[0],l:size[1],h:size[2],g:groundAt(seed,sx,sy),style:(q()*3)|0,

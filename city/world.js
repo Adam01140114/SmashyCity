@@ -27,7 +27,8 @@ import {soundRoad} from './roadtrip.js'
 import {west,districtLot,viaduct} from './living.js'
 import {preserve,ridgeI,foothills,trailSurface} from './outdoors.js'
 import {district,tutorial,skyBlock,bypass,region,mix,land,probing,useSuit,useWater,useEdge} from './region.js'
-import {rng} from './physics.js'
+import {rng,autos} from './physics.js'
+import {countryOf} from './groundcover.js'
 import {roadsIn,overAt,raceTrack} from './roads.js'
 import {roofOf,stoopsIn} from './inside.js'
 import {mountainIn,massif,mtnRoad} from './mountain.js'
@@ -38,24 +39,78 @@ import {airportIn,aptRoad} from './airport.js'
 import {ground as groundAt,under,TERRAIN} from './terrain.js'
 import {clearUnder,OPEN,spanAt,ATGRADE} from './layers.js'
 import {stuntsIn} from './stunts.js'
-// The city block, derived from the street section rather than typed in. `face` is the building line -
-// kerb, planted verge, footway - measured from the chunk edge; `room` is one building's footprint once
-// the pair and the gap between them have shared what is left; `at`/`step` place the 2x2 symmetrically,
-// so the near faces of all four land exactly on the building line on every side.
+// A CAR MUST FIT BETWEEN THE BUILDINGS, AND THAT IS WHAT DECIDES HOW BIG A BUILDING IS.
+//
+// Robert: "also make sure the spaces between stores and sruff like that is wider so a car can easily
+// drive in between them".
+//
+// `ALLEY` is the clear width the gap between two buildings has to give, and it is READ OFF THE CARS
+// rather than typed: the widest thing in city/physics.js that drives on a road, plus half its own
+// width of room to steer. A tank is 3.2 m across, so an alley is 4.80 m - not "a car plus a
+// centimetre", which is a gap you can only take at walking pace and dead straight. Add a wider
+// vehicle to `autos` tomorrow and every alley in the world widens with it.
+//
+// WHAT IT WAS, MEASURED, AND WHY THE OLD NUMBER WAS NOT THE FAULT. The gap was a flat 3.6 m and the
+// buildings 5.17 m square. Over the 841 chunks of seed 413 (+-14) the gap between two shops as DRAWN
+// ran 1.60 m to 11 m with a mean of 3.73 - a third of the city's shop pairs were under 3.2 m, which
+// is to say a tank, a Fuelcarrier or a Titan could not get between them at all and a Cruiser had
+// 35 cm either side. 3.6 was never the number that reached the player, because of this:
+//
+// THE PROJECTION SQUEEZES THE CENTRES, NOT THE GAP. An aligned chunk is laid out on the square 48 m
+// grid and then projected onto the bent street lattice (city/alignment.js alignBlock). Over four
+// seeds and 43,808 samples the local scale of that projection runs 0.763 to 1.237, and it acts on the
+// 8.77 m between two plot CENTRES while the boxes keep their size - so a chunk at k = 0.763 draws
+// 0.763 x 8.77 - 5.17 = 1.52 m of gap out of a nominal 3.6. Widening the nominal gap alone is a
+// losing trade at that leverage: every metre of gap costs half a metre off each building and buys
+// only (1 + k)/2 of a metre back.
+//
+// SO THE GAP IS MEASURED WHERE IT IS DRAWN, chunk by chunk and axis by axis - `plotRoom` below. The
+// nominal plot is what an un-bent chunk can afford at a full ALLEY, and a bent one shrinks its plots
+// by exactly as much as the bend took and no more. Three quarters of the city is at k >= 1 and keeps
+// the full plot; 6% of block axes on seed 413 shrink past 4 m, the worst to 3.4. A city shop goes
+// 5.17 -> 4.57 m across for an alley that goes 1.60 -> 4.80 m at its worst, everywhere, in every zone.
+//
+// `face` is the building line - kerb, planted verge, footway - measured from the chunk edge; `room` is
+// one building's footprint once the pair and the alley between them have shared what is left;
+// `at`/`step` place the 2x2 symmetrically, so the near faces of all four land exactly on the building
+// line on every side (and `plotRoom` keeps them there when it shrinks one).
 let _bldg=null
+export const ALLEY=()=>{
+ let w=0
+ for(const p of Object.values(autos))if(p.cls==='car'&&p.w>w)w=p.w
+ return w*1.5
+}
 export const bldg=()=>{
  if(!_bldg){
-  // `gap` is the one number here that was MEASURED rather than derived. An aligned chunk projects its
-  // items onto a curved street grid, and the projection SQUEEZES as well as shifts: over 60 seeds the
-  // worst case eats 2.65 m of a nominal gap, so the first two attempts (1.34, then 2.6) both put a shop
-  // corner through its neighbour's wall - by 2 cm, which is the kind of overlap that is invisible in a
-  // screenshot and obvious when you drive into it. At 3.6 the worst projected gap over the same sweep
-  // is 0.85 m and nothing is under 0.4.
-  const face=TERRAIN.kerb+TERRAIN.footway+TERRAIN.verge, gap=3.6
+  const face=TERRAIN.kerb+TERRAIN.footway+TERRAIN.verge, gap=ALLEY()
   const room=(48-2*face-gap)/2
   _bldg={face,room,at:face+room/2,step:48-2*(face+room/2)}
  }
  return _bldg
+}
+// HOW BIG A PLOT MAY BE ON THIS CHUNK, ON THIS AXIS, so that the alley beside it is still ALLEY()
+// metres wide once city/alignment.js has bent the block.
+//
+// `project` is asked where the two plot centres on this axis actually land, which gives the bend's
+// local scale `k` along it; the plot that leaves a full alley at that scale follows from
+// k(interior - room) - room >= gap. Twice round, because moving a centre moves where it projects to.
+// Never below the widest car's own width - a building narrower than the car you park outside it is
+// not a building - and a chunk that hits that floor is reported by tools/storefronts.mjs rather than
+// quietly accepted.
+//
+// It is general by construction: nothing here names a zone, a district or a building type. Every
+// shop, diner, house, office and freight shed in the world goes through the same two lines.
+export function plotRoom(seed,bx,by,axis,cross,inset=bldg().face){
+ const gap=ALLEY(), I=48-2*inset, floor=gap/1.5
+ let room=(I-gap)/2
+ for(let n=0;n<3;n++){
+  const c0=inset+room/2, c1=48-inset-room/2
+  const [x0,y0]=project(seed,axis?bx+cross:bx+c0,axis?by+c0:by+cross)
+  const [x1,y1]=project(seed,axis?bx+cross:bx+c1,axis?by+c1:by+cross)
+  const k=Math.hypot(x1-x0,y1-y0)/(c1-c0)
+  room=Math.max(floor,Math.min((I-gap)/2,(k*I-gap)/(1+k)))
+ }
+ return room
 }
 import {coastChunk,soundChunk,bwIn,bwSurface,bwShore,bwWet,SEA} from './breakwater.js'
 export const B=48,nearest=x=>B*Math.round(x/B),mod=(x,n)=>(x%n+n)%n
@@ -150,7 +205,45 @@ export function waterNear(seed,x,y){
  for(const k in SHORE){const S=SHORE[k];if(S.at){const q=S.at(seed,x,y);if(q<d)d=q}}
  return d
 }
+// WHAT THE OUTER WORLD IS MADE OF - and at what GRAIN, which is the part that matters.
+//
+// Robert: "prioritize adding in large open relatively flat nature areas with lots of wild life and
+// trees to make escaping cops easier once you get outside the city".
+//
+// These eight have been picked one 3 x 3 BLOCK at a time - 144 m square - since the day the outer
+// world was written, so two of the eight being country meant the countryside came in 144 m patches
+// with a city block on either side of each. Measured on seed 413 outside the city box (i, j +-24,
+// 2,077 chunks): a quarter of it was open country and you could drive 292 m across it at the median
+// before water, a rock or ground too steep stopped you. There was nowhere to lose a pursuit because
+// there was nowhere BIG.
+//
+// So the country is picked at a coarser grain than the city: `COUNTRY_CELL` blocks square, which is
+// 432 m, nine times the area. THE SHARE DOES NOT MOVE, and that is the whole reason it is built this
+// way rather than by adding country to the list. Robert's other standing instruction is that the
+// city is the main environment and the country is the break from it ("lets ensure most of the
+// procedurely generated chunks are cities", tools/composition.mjs: cities >= 48% and at least 12
+// points clear of the countryside, which they clear today by 2.8). The coarse cell asks the SAME
+// eight-entry picker about its own middle, so country wins it exactly as often as Pine forest and
+// Dry lake won a block - and inside a city cell the remaining six share out what they always had:
+// Downtown 2 of 6 of 75% = 25%, each of the others 12.5%, to the figure. Nothing is weighted, moved
+// or added. The countryside is the same size and in one piece.
 const areas=['Downtown','Downtown','Pine forest','Dry lake','Freight yards','The Heights','Old town','Sunset Strip']
+// ...and WHICH of the eight are country. Read off the list rather than typed beside it, so a zone
+// added to `areas` is sorted by what it IS - `rural` in make() below is the same question the chunk
+// itself answers, and city/distance.js RURAL is the same list again for the distant land.
+const COUNTRY=['Pine forest','Dry lake']
+const URBAN_AREAS=areas.filter(a=>!COUNTRY.includes(a))
+// THE WOODED COUNTRY, and why there are two of them. 'Orchards' has existed since the first version of
+// this game and has never been allowed outside the starting region's own layouts and the nature
+// preserve - 18 chunks of a 2,000-chunk sweep - while every file in the world already knows what it is:
+// city/groundcover.js calls its ground open, city/distance.js grows it five trees a chunk, city/gardens.js
+// plants it, and eight of the fauna files place a goat, a tortoise, a shrike, a butterfly or a glow-worm
+// in it by name. Giving it the flat half of the wooded country is giving an existing zone more room,
+// which costs nothing and nobody has to learn a new biome. Pine forest keeps the high ground: HOME
+// below puts it at 8 m of hill against Orchards' 0, so inside one country cell the woods climb the
+// slopes and the orchards hold the flat - which is what Robert asked for, decided by the land.
+const WOODED=['Pine forest','Orchards']
+export const COUNTRY_CELL=3
 const hash=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)
 export function zone(seed,i,j){
  if(heights.inside(i,j))return heights.name(i,j)
@@ -191,14 +284,48 @@ export function zone(seed,i,j){
  if(a==='Dry lake'&&mod(hash(seed^0xa1a7,Math.floor(i/3),Math.floor(j/3))>>>9,4)!==0)return 'Airport'
  return a
 }
-const pickAreaCache=new Map()
+const pickAreaCache=new Map(),countryCache=new Map()
+// Is this COUNTRY_CELL-blocks-square cell of the map countryside, and which? The same eight-entry
+// picker, asked about the middle block of the cell - so it says country exactly as often as it said
+// it block by block, and the cell's answer is the whole cell's.
+function countryCell(seed,ci,cj){
+ const k=seed+':'+ci+','+cj;let v=countryCache.get(k)
+ if(v!==undefined)return v
+ // WHICH BLOCK OF THE CELL IS ASKED IS ITSELF DRAWN, and that is not decoration - it is the whole
+ // difference between this being share-neutral and not. The bay runs down every ninth chunk column,
+ // which is every third BLOCK, so the three residues of a block index are three systematically
+ // different kinds of ground: one holds the water, and of the other two the middle one is four chunks
+ // from the nearest inlet where the others are one and two. Asking the cell's MIDDLE block - the
+ // obvious thing, and what this did first - therefore asks the driest, highest block of every cell in
+ // the world, where Pine forest (HOME: 8 m of hill) wins far more often than it does on average.
+ // Measured: country came out at 27.7% of the blocks that reach this picker against 24.7% before,
+ // three points of city turned into countryside by a choice of sample point, which took
+ // tools/composition.mjs red at 47.9% cities. Drawing the block covers all three residues evenly and
+ // the share comes back to where it was.
+ const n=hash(seed^0xc0117,ci,cj)>>>9
+ const bi=ci*COUNTRY_CELL+n%COUNTRY_CELL, bj=cj*COUNTRY_CELL+((n/COUNTRY_CELL)|0)%COUNTRY_CELL
+ const a=suit(areas,seed,bi*3+1,bj*3+1,hash(seed,bi,bj)>>>12)
+ v=COUNTRY.includes(a)?a:null
+ // ...and NEVER remembered while the pickers are answering blind (`blind` above, region.js
+ // `probing`): a blind answer cached is the wrong country for that cell for the rest of the session,
+ // which is the fault pickArea's own comment records.
+ if(blind||probing())return v
+ if(countryCache.size>40000)countryCache.clear();countryCache.set(k,v)
+ return v
+}
 function pickArea(seed,bi,bj){
  const k=seed+':'+bi+','+bj;let v=pickAreaCache.get(k)
  if(v!==undefined)return v
  // (region.js probing(): we are inside the question "is this chunk water", which no district answer
  //  can be. Hand back the blind pick and DO NOT remember it, or the wrong district is cached for good)
  if(probing())return areas[mod(hash(seed,bi,bj)>>>12,8)]
- v=suit(areas,seed,bi*3+1,bj*3+1,hash(seed,bi,bj)>>>12)
+ const c=countryCell(seed,Math.floor(bi/COUNTRY_CELL),Math.floor(bj/COUNTRY_CELL))
+ // A country cell is country all the way across. The dry lake is one zone and stays one - half of
+ // every one of them is an airfield, which is the city's share and not the countryside's. The woods
+ // choose between themselves off the ground, block by block, so a 432 m stretch of country is pine on
+ // its shoulders and orchard on its floor rather than 81 chunks of the same tree.
+ v=c==='Pine forest'?suit(WOODED,seed,bi*3+1,bj*3+1,hash(seed,bi,bj)>>>12)
+  :c?c:suit(URBAN_AREAS,seed,bi*3+1,bj*3+1,hash(seed,bi,bj)>>>12)
  if(pickAreaCache.size>40000)pickAreaCache.clear();pickAreaCache.set(k,v)
  return v
 }
@@ -1059,6 +1186,37 @@ function make(seed,i,j){
   }
   return add(type,acrossU?u:put,acrossU?put:v,style)
  }
+ // STANDING A BUILDING ON ONE OF A BLOCK'S FOUR PLOTS - the one door, and the reason it exists is
+ // the alley between them. `k` and `m` are which plot (0 or 1 on each axis); the plot is sized by
+ // plotRoom so the gap beside it is still a car's width once the lattice has bent the block, and then
+ // pushed back out so its near face sits exactly on the building line and the whole of the shrink
+ // comes off the alley.
+ //
+ // THE STARTING CITY IS NOT PUT THROUGH THIS, AND THAT WAS A DECISION RATHER THAN AN OVERSIGHT.
+ // city/living.js districtLot stands its own shops, offices and houses at a typed 16 and 32 m across
+ // the chunk, which is a street section ago: a 12 m shop at 16 m spans 10 to 22, so it covers the
+ // whole 4.28 m footway and stops 15 cm short of the tarmac (tools/footway.mjs has never sampled
+ // those twelve chunks), and it leaves 4.0 m between the pair against this file's 4.80. Routed
+ // through lot() both faults go - and the houses go from 11 x 10 to 4.57 square, because two
+ // buildings and a car cannot share 13.94 m of block any other way. Photographed: the Garden Hills
+ // block becomes two cottages in a large empty yard. 4.0 m still clears the widest car by 40 cm a
+ // side, so the starting city is passable as it stands and the trade is not worth taking; what it
+ // wants is FEWER, BIGGER buildings on those twelve chunks, which is a design decision and Robert's.
+ const lot=(type,k,m,style)=>{
+  const u=bldg().at+k*bldg().step, v=bldg().at+m*bldg().step
+  const o=add(type,u,v,style)
+  // A PLOT IS SQUARE, and that is not tidiness. plotRoom answers per axis, and sizing the two
+  // independently was the first version: it makes a shop a RECTANGLE for the first time in this
+  // game's life, and tools/doorway.mjs went red because the models were built on the quiet
+  // assumption that they are not - a shop painted its only person-sized opening on the +y wall
+  // while city/inside.js still walked you in at the middle of -y, so the painted door and the
+  // walkable door were different doors. The tighter of the two axes decides both; the looser alley
+  // simply comes out wider than it had to be, which costs nothing.
+  const room=Math.min(plotRoom(seed,x,y,0,v),plotRoom(seed,x,y,1,u))
+  o.w=Math.min(o.w,room);o.l=Math.min(o.l,room)
+  o.x+=(k?1:-1)*(bldg().room-o.w)/2;o.y+=(m?1:-1)*(bldg().room-o.l)/2
+  return o
+ }
  const site=hiddenAt(seed,i,j)
  if(site){
   furnish(site,add)
@@ -1444,8 +1602,47 @@ function make(seed,i,j){
  }else if(rural){
   // (the dry lake keeps a strip down the middle clear: its airstrip, a plane parked on it now and then)
   const strip=z==='Dry lake',pad=!strip&&r()<.3
-  for(let k=0;k<4;k++)for(let m=0;m<4;m++){
-   if(r()<.35||k===2&&m===2||strip&&k===2||pad&&(k===2||k===1)&&(m===2||m===1))continue
+  // WHAT STANDS IN OPEN COUNTRY, AND WHETHER A CAR CAN GET PAST IT.
+  //
+  // Robert: "prioritize adding in large open relatively flat nature areas with lots of wild life and
+  // trees to make escaping cops easier once you get outside the city".
+  //
+  // A pine is wood and city/game.js's material table lets a car through it. A boulder is stone, which
+  // that table makes UNSHIFTABLE: it stops a cruiser dead at any speed. One draw in six here was a
+  // boulder, in every rural zone there is, and measured over seed 413 outside the city box a boulder
+  // was the second commonest thing that ended a straight drive across country - 254 of about 1,800
+  // stops, behind only ground too steep to climb and ahead of water.
+  //
+  // `rough` is read off WHAT KIND OF COUNTRY THIS IS rather than off its name, and the classification
+  // already exists: city/groundcover.js countryOf() is the table the ground under the wheels is
+  // painted from, and it knows every zone in the world. Bare rock and lava keep their boulders,
+  // because a boulder field is what that country IS. Grass and woodland get an erratic now and then,
+  // and the draws that were boulders become trees - the same number of things standing in the same
+  // places, with the one difference that you can drive through them.
+  //
+  // AND IN REAL COUNTRY THE TREES GET THE WHOLE BLOCK, not the middle of it. The scatter started at
+  // the building line
+  // (face + 1.2 = 18.2 m in) because it shares its door with the street furniture, which leaves an
+  // 11.5 m square of plantable ground in the middle of a 48 m chunk - everything else is carriageway,
+  // kerb, pavement and verge. In open country there is no shopfront for the pavement to serve: the
+  // trees stand right up to the back of it, 19.1 m across instead of 11.5, which is 2.75 times the
+  // ground. That is what pays for a 5 x 5 scatter instead of 4 x 4 - 25 spots over 19.1 m are 4.4 m
+  // apart where 16 over 11.5 m were 3.5 - so the country gets about six more trees a chunk AND stops
+  // crowding its own scatter. The pavement itself stays clear (tools/footway.mjs) and so does
+  // city/verge.js's telegraph line, whose poles stand at ROAD_EDGE + 2.6 = 12.5 m, in front of this.
+  //
+  // `wild` is woodland and grazing - countryOf's own two words for country that grows things - and
+  // NOT every zone this branch dresses. 'The Heights' is rural to the generator and a hillside of
+  // houses to countryOf, so it keeps the 4 x 4 inside its building line: a housing district does not
+  // want pines in its verge, and it is 1,566 chunks of the tree census, where every extra tree is
+  // also an extra one on the horizon (city/horizon.js stands 2 + round(grows*0.55) of them per
+  // distant chunk off city/distance.js TREED).
+  const cover=countryOf(z), rough=cover==='rock'||cover==='volcanic', wild=cover==='wood'||cover==='open'
+  const rocks=rough?.17:.028
+  const grid=wild?5:4, GROW=wild?TERRAIN.kerb+TERRAIN.footway:bldg().face+1.2
+  for(let k=0;k<grid;k++)for(let m=0;m<grid;m++){
+   const mid=k===(grid>>1)&&m===(grid>>1)
+   if(r()<.35||mid||strip&&k===(grid>>1)||pad&&(k===(grid>>1)||k===(grid>>1)-1)&&(m===(grid>>1)||m===(grid>>1)-1))continue
    // THE OPEN-COUNTRY SCATTER GOES THROUGH THE SAME DOOR AS THE STREET FURNITURE. Four by four points
    // across the block, each jittered, and nothing ever asked whether two of them had landed on each
    // other. That was survivable while the block was 18.1 m across and the points 5.43 m apart; the
@@ -1454,8 +1651,8 @@ function make(seed,i,j){
    // 7 of them in this window before the widening and 124 after, and cacti 10 and 23. dress() moves
    // the one that landed off the box it is in, and drops it where there is nowhere to stand, so the
    // scatter thins where the block is tight instead of piling up.
-   const sp=(n,f)=>bldg().face+1.2+n*((48-2*(bldg().face+1.2))/3.34)+f*2.8
-   const tree=dress(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',sp(k,r()),sp(m,r()))
+   const sp=(n,f)=>GROW+n*((48-2*GROW)/(grid-1+.34))+f*2.8
+   const tree=dress(r()<rocks?'boulder':z==='Dry lake'?'cactus':'pine',sp(k,r()),sp(m,r()))
    if(!tree)continue
    if(tree.type==='pine'){
     tree.h=5.4+tree.style*(z==='Pine forest'?.78:.36)
@@ -1474,11 +1671,22 @@ function make(seed,i,j){
  }else{
   const lm=landmark(seed,i,j,z)
   if(lm==='alley'){
-   const al=TERRAIN.kerb+TERRAIN.footway+bldg().room/2   // clear of the footway, but no further in:
-   // the alley down the middle is the whole point of this landmark, and metro.mjs walks it
+   // clear of the footway, but no further in: the alley down the middle is the whole point of this
+   // landmark, and metro.mjs walks it. The pair stands FORWARD of the building line, so plotRoom is
+   // told where their near faces are rather than assuming the usual one - the same two lines, no
+   // second copy of the arithmetic, and this landmark's alley is held to ALLEY() like every other.
+   const ain=TERRAIN.kerb+TERRAIN.footway, al=ain+bldg().room/2
    for(const u of [al,48-al])for(const v of [al,48-al]){
     const o=add(v<24?'shop':'office',u,v,Math.floor(r()*8))
-    o.w=Math.min(o.w,bldg().room);o.l=Math.min(o.l,bldg().room)
+    // ...and the plot is still the ORDINARY plot. plotRoom says the most this chunk can afford,
+    // which out here - the pair stands 2.6 m further forward than usual, so there is 19.1 m between
+    // the building lines instead of 13.9 - is 7.17 m. Taking it would grow the shop and close this
+    // landmark's alley from 9.4 m to the 4.8 m minimum, and the alley down the middle is the whole
+    // point of the thing. The two clamps together: never bigger than a city plot, never so big that
+    // the alley beside it closes.
+    const ar=Math.min(plotRoom(seed,x,y,0,v,ain),plotRoom(seed,x,y,1,u,ain))
+    o.w=Math.min(o.w,bldg().room,ar);o.l=Math.min(o.l,bldg().room,ar)
+    o.x+=(u<24?-1:1)*(bldg().room-o.w)/2;o.y+=(v<24?-1:1)*(bldg().room-o.l)/2
     dress('bin',u,24)
    }
    for(const v of [12,24,36])add('coin',24,v)
@@ -1573,9 +1781,8 @@ function make(seed,i,j){
     const lot=mix(seed^0x51,i,j)
     if(z==='Old town'&&(k===lot%2||lot%4===0)||z==='Freight yards'&&k===lot%2||z==='Downtown'&&k===lot%2)type='shop'
    }
-   {const o=add(type,u,v,first?0:second?2:Math.floor(r()*11))
-    // nothing stands on the footway, whatever the size table says
-    o.w=Math.min(o.w,bldg().room);o.l=Math.min(o.l,bldg().room)}
+   // nothing stands on the footway, whatever the size table says - and nothing fills the alley either
+   lot(type,k,m,first?0:second?2:Math.floor(r()*11))
    // THE GARDEN FENCE AND THE YARD'S DUMPSTER STAND IN THE GAP BETWEEN THE ROWS, which is where a
    // front fence and a back-yard bin are. They were at a typed 6.3 m and 6.94 m in front of and behind
    // the plot - half of the 12.07 m row spacing a 13.2 m carriageway gave, give or take. The 19.8 m

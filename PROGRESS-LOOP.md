@@ -9922,3 +9922,152 @@ Neither is this work and neither was fixed here.
 And one that is not red and looks it: **`tools/verge.mjs` takes over 150 seconds**, so a 150 s
 watchdog kills it and prints an empty failure. A check that was killed asserted nothing. Given its
 own time it passes: 447 lines of 776 poles, 1,971 marker posts, 1,028 fence sections.
+## A car fits between the shops, and the country is in one piece (2026-12-31)
+
+Two requests from Robert that turned out to be one subject seen twice - **there was nowhere to go**:
+
+> "Also make sure the spaces between stores and sruff like that is wider so a car can easily drive in
+> between them. Also prioritize adding in large open relatively flat nature areas with lots of wild
+> life and trees to make escaping cops easier once you get outside the city."
+
+### 1. The gap between two shops was 1.60 m, and 3.6 was never the number that reached the player
+
+Measured first, over the 841 chunks of seed 413 at +-14: the gap between two of a city block's
+buildings **as drawn** ran 1.60 m to 11 m with a median of 3.60, and **57 of 413 pairs were narrower
+than 3.2 m**, which is the widest thing in `city/physics.js autos` that drives on a road. A Cruiser
+had 35 cm either side at the median and a tank could not get in at all.
+
+The nominal gap in `city/world.js bldg()` was 3.6 m and the plots 5.17 m square, and the reason the
+two numbers do not meet is the one worth keeping:
+
+**The projection squeezes the CENTRES, not the gap.** A chunk is laid out on the square 48 m grid and
+then projected onto the bent street lattice (`city/alignment.js alignBlock`). Over four seeds and
+43,808 samples the local scale of that projection runs **0.763 to 1.237** - and it acts on the 8.77 m
+between two plot centres while the boxes keep their size. At k = 0.763 that is 6.69 m of centres
+less a 5.17 m plot: **1.52 m of gap out of a nominal 3.6**. Widening the nominal gap alone is a
+losing trade at that leverage, because every metre of gap costs half a metre off each building and
+buys only (1 + k)/2 of a metre back - at the worst scale a 4.8 m alley would need a nominal 6.9 and
+leave a 3.5 m shop.
+
+So **the gap is measured where it is drawn**. `ALLEY()` is the clear width an alley must give, read
+off `autos` rather than typed - the widest car plus half its own width, 4.80 m for a 3.2 m tank, and
+it moves on its own if a wider vehicle is ever added. `plotRoom()` asks `project()` where this
+chunk's two plot centres actually land, gets the bend's local scale from it, and solves
+`k(interior - room) - room >= gap` for the plot; the building is then pushed back out so its near
+face stays exactly on the building line and the whole of the shrink comes off the alley side.
+
+| | before | after |
+|---|---|---|
+| narrowest gap between two block buildings | **1.60 m** | **4.74 m** |
+| median | 3.60 | 4.80 |
+| pairs a 3.2 m car cannot enter | 57 of 413 | **0** |
+| the city shop | 5.17 m across | 4.57 m (3.40 at the worst-bent chunk in the world) |
+
+(The two 4.00 m gaps left in the world are the starting city's own layout, below.)
+
+Three quarters of the city is at k >= 1 and keeps the full plot. `tools/alleys.mjs` holds it, reading
+the chunks the world really builds rather than the text of any file, and mutation-tested by halving
+`ALLEY()` (544 of 564 gaps go red).
+
+`city/world.js` now has one door, `lot(type,k,m)`, that stands a building on one of a block's four
+plots, so there is one place where a plot is worked out.
+
+**THE STARTING CITY IS NOT PUT THROUGH IT, AND THAT IS A DECISION.** `city/living.js districtLot`
+stands its own shops, offices and houses at a typed 16 and 32 m across the chunk, which is a street
+section ago: a 12 m shop at 16 m spans 10 to 22, so it **covers the whole 4.28 m footway and stops
+15 cm short of the tarmac** - `tools/footway.mjs` has never sampled those twelve chunks - and it
+leaves 4.0 m between the pair. Routed through `lot()` both faults go, and it was built, measured and
+photographed: the houses go from 11 x 10 to 4.57 square, because two buildings and a car cannot share
+13.94 m of block any other way, and the Garden Hills block becomes two cottages in a large empty
+yard. 4.0 m still clears the widest car by 40 cm a side, so the starting city is passable as it
+stands and shrinking its buildings by 60% to meet a standard it already nearly meets is thinning the
+city out, which is the one thing this piece of work was told not to do. What those twelve chunks
+really want is FEWER, BIGGER buildings, and that is a design decision rather than a measurement.
+
+### 2. The countryside was 24% of the world in 47 patches averaging half a kilometre square
+
+`areas` - the eight the outer world is made of - has been picked **one 3 x 3 block at a time, 144 m
+square**, since it was written. Two of the eight are country, so the countryside arrived in 144 m
+patches with a city block on either side of each. Measured outside the city box on seed 413: 23.5% of
+it open country, in 36 pieces averaging 8.9 chunks, and from the middle of a piece you could drive
+**208 m** at the median before water, an unshiftable thing or ground too steep stopped you.
+
+Robert's other standing instruction pulls the opposite way and is still live - *"lets ensure most of
+the procedurely generated chunks are cities"*, which `tools/composition.mjs` holds at cities >= 48%
+and 12 points clear of the countryside, a margin of 2.8 points today. **So the country got a coarser
+grain and not a larger share.** `COUNTRY_CELL` blocks square - 432 m, nine times the area - decided by
+the SAME eight-entry picker asked about one block of the cell, so country wins a cell exactly as often
+as it won a block and the six urban districts share out what they always had: Downtown 2 of 6 of 75%
+= 25%, the rest 12.5% each, to the figure.
+
+**Which block of the cell is asked is itself drawn, and that is not decoration.** Asking the cell's
+MIDDLE block - the obvious thing, and what this did first - asks the driest, highest block of every
+cell in the world, because the bay runs down every ninth chunk column, which is every third BLOCK,
+so the three residues of a block index are three systematically different kinds of ground. Country
+came out at **27.7% of the blocks that reach the picker against 24.7% before**: three points of city
+turned into countryside by a choice of sample point, and `composition.mjs` red at 47.9% cities.
+Drawing the block covers all three residues evenly and the share comes back (24.2%).
+
+**'Orchards' got the flat half of the wooded country.** It has existed since the first version of this
+game and had never been allowed outside the starting region's layouts and the nature preserve - 18
+chunks of a 2,000-chunk sweep - while every file in the world already knew what it was:
+`groundcover.js` calls its ground open, `distance.js` grows it five trees a chunk, `gardens.js` plants
+it, and eight of the `fauna-*.js` files place a goat, a tortoise, a shrike, a butterfly or a glow-worm
+in it **by name**. Inside a country cell the woods now choose between Pine forest and Orchards off the
+ground - HOME puts Pine forest at 8 m of hill against Orchards' 0 - so the pines take the shoulders
+and the orchards the flat, which is Robert's "relatively flat" decided by the land rather than by a
+switch. It cost nothing and nobody has to learn a new biome.
+
+### 3. ...and what stood in it was stone
+
+A pine is wood and `city/game.js`'s material table lets a car through it. A boulder is **stone**,
+which that table makes unshiftable: it stops a cruiser dead at any speed. One draw in six of the
+open-country scatter was a boulder, in every rural zone there is, and a boulder was the second
+commonest thing that ended a straight drive across country - 147 stops against 'steep' 286.
+
+`countryOf()` (city/groundcover.js) already classifies every zone in the world as wood, open, rock,
+yard, candy, volcanic or water, and it is the table the ground under the wheels is painted from. Bare
+rock and lava keep their boulders, because a boulder field is what that country IS; grass and woodland
+get an erratic now and then and the draws that were boulders become trees.
+
+**And the trees got the whole block.** The scatter started at the building line (18.2 m in) because it
+shares its door - `dress()` - with the street furniture, which leaves an **11.5 m square of plantable
+ground in the middle of a 48 m chunk**; everything else is carriageway, kerb, pavement and verge. In
+open country there is no shopfront for the pavement to serve, so the trees stand right up to the back
+of it: 19.1 m across instead of 11.5, **2.75 times the ground**. That is what pays for a 5 x 5 scatter
+instead of 4 x 4 - 25 spots over 19.1 m are 4.4 m apart where 16 over 11.5 m were 3.5 - so the country
+gets about six more trees a chunk AND stops crowding its own scatter. The pavement stays clear
+(`tools/footway.mjs`) and so does `city/verge.js`'s telegraph line at ROAD_EDGE + 2.6 = 12.5 m.
+
+| seed 413, i and j -20..20, outside the city box | before | after |
+|---|---|---|
+| open country | 23.5% | **28.7%** |
+| pieces / mean size | 36 / 8.9 chunks | **29 / 13.4** |
+| largest piece | 97 chunks | 98 (a coast corridor - unchanged) |
+| straight drive across country, median | 208 m | **260 m** |
+| stopped by a boulder | 147 | **13** |
+| trees a chunk, Pine forest | 5.7 | **12.0** |
+
+`tools/openland.mjs` holds all of it and is red on the build before this one.
+
+**WHAT IT COSTS TO DRAW, said plainly, because somebody else is fighting for 60 fps on a phone.**
+`tools/boxbudget.mjs`: the world draws **463,029 boxes before and 480,741 after, +3.8%**. The heaviest
+chunk in the world **did not move** - 1,303 boxes in Old town against a limit of 1,700 - because
+nothing was added to a city chunk. A rural chunk went from a mean of 355 boxes to 417 (+17%) and the
+heaviest rural chunk from 928 to 1,141, still below the city's own worst.
+
+### What is still open
+
+- **The bay caps how wide open country can ever be.** `mod(i,9)===0` makes every ninth chunk column
+  Bluewater Bay across the whole map, so no piece of country anywhere can be more than eight chunks -
+  **384 m** - wide, whatever the picker does, and water is the second commonest thing that ends a
+  straight drive (133 stops). Moving it is not a `world.js` change in practice: the bay column carves
+  the terrain channel that the Snowcap Divide road runs on, and the last attempt to move it (every
+  seventeenth) took that road's steepest grade from 0.24 to 4.0. It wants the channel decoupled from
+  the route first.
+- **`rocks` and `grid` in the open-country scatter are not sliders.** Every number that changes how
+  the world is built belongs in `city/tune.js`, and `city/tune.js` was held by another agent while
+  this was written. Two lines: a `TUNE` dial for how much of the country is rock, and one for the
+  scatter's density.
+- **The `steep` stop is the commonest of all** (281 of about 700) and it is the world's own mountains
+  and gorges doing their job. It is reported by `tools/openland.mjs` rather than chased.

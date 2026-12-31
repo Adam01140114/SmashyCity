@@ -132,8 +132,17 @@ export function tile(seed,i,j,h=height){
 export const TREED={
   'Amber Falls':19, 'Redwood Hollow':17, 'Lupine Valley':11, 'Pelican Bluffs':9,
   'Bluewater Bay':8, 'Oak wood':8,
-  'Cathedral Woods':8, 'Moss Landing':8, 'Cedar Pass':8, 'Pine forest':6, 'The Heights':6,
-  'Orchards':5, 'Mountain':5, 'Copper Gorge':5, 'Dry lake':5, 'Downtown':4, 'Freight yards':4,
+  'Cathedral Woods':8, 'Moss Landing':8, 'Cedar Pass':8, 'The Heights':6,
+  // RE-MEASURED 2026-12-31 on this check's own sweep (seeds 1, 413 and 9001, +-60): Pine forest 6 ->
+  // 10.0 and Dry lake 5 -> 10.4. Nothing changed about either zone's own placer. The open-country
+  // scatter in city/world.js used to plant 4 x 4 inside the building line - an 11.5 m square in the
+  // middle of a 48 m chunk, because it shares its door with the street furniture - and now plants
+  // 5 x 5 from the back of the footway, 19.1 m across, in the country that actually grows things
+  // (groundcover.js countryOf: 'wood' and 'open'). That is 2.75 times the plantable ground, which is
+  // why the number nearly doubled while the spots got FURTHER apart rather than closer.
+  // 'The Heights' is 1,566 chunks of this sweep and stayed at 5.2, because countryOf calls it city.
+  'Pine forest':10, 'Dry lake':10,
+  'Orchards':5, 'Mountain':5, 'Copper Gorge':5, 'Downtown':4, 'Freight yards':4,
   'Old town':4, 'Sunset Strip':4, 'Glasswater Falls':4, 'Heron Summit':4, 'Oasis':4,
   'Alder Lake':3, 'Lake':3, 'Ribbon Street':2, 'West End':2, 'Dune sea':2, 'Pacific Steps':1,
   'Crown Heights':1,
