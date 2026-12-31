@@ -63,7 +63,15 @@ assert(VIEW.length,'no view knobs at all - if they have been removed, remove the
 // and the canyon's geometry - see PROGRESS-LOOP.md). ONE of the seven moved, by one part in ten million:
 // 960,1032 went 10.469148 to 10.469147. Taken the way the paragraph above says, from `git archive HEAD`
 // into a clean tree, not nudged until the check passed.
-const SHIPPED=[6.959399,0.684023,12.498949,58.510098,0.000000,13.611219,10.469147]
+// RE-TAKEN again after the shoreline work of Dec 30-31 (the sound's own rectangle, the still waters'
+// inset derived from the built platform, and the shore mask's ring field made a real distance - see
+// PROGRESS-LOOP.md and tools/shoreline.mjs). THREE of the seven moved and every one of them moved UP,
+// which is the direction that work had to move them: a Chebyshev ring COUNT under-states how far the
+// water is, so the mask had been pulling the land down too hard near every water in the world.
+// -400,-300 went 12.498949 -> 12.499116 (a sixth of a millimetre, three chunks of ring away from any
+// water), -1200,640 went 13.611219 -> 14.187339 and 960,1032 went 10.469147 -> 11.225247. Taken the
+// way the paragraph above says, from the tree that is being committed, not nudged until this passed.
+const SHIPPED=[6.959399,0.684023,12.499116,58.510098,0.000000,14.187339,11.225247]
 const now=land()
 now.forEach((v,i)=>assert(Math.abs(v-SHIPPED[i])<1e-9,
  'at the defaults the ground at '+spots[i]+' is '+v+', and the build this was measured from says '

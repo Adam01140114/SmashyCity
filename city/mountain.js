@@ -11,9 +11,14 @@ import {ROAD_EDGE} from './roadwidth.js'
 // of its chunk's edges are still streets.
 import {B,mod,zone} from './world.js'
 import {preserve} from './outdoors.js'
-import {under} from './terrain.js'
+import {under,TERRAIN} from './terrain.js'
 import {autos} from './physics.js'
 const R=72,cache=new Map
+// The tunnel's cutting, out from its centre line: flat to here, then the rock face over the next
+// 3.7 m. A GETTER, not a value: this file and terrain.js are a cycle (terrain -> mountain -> terrain),
+// so a const read at module-body time would be in its temporal dead zone - the same trap
+// city/alignment.js's own `var natural` records.
+const PLAT=()=>TERRAIN.platform
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
 const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 // the mountain whose 3 x 3 area holds chunk (i, j), or null
@@ -75,6 +80,7 @@ function onRoadAt(M,seed,x,y){
 const peak=(M,x,y)=>{const dx=x-M.xc,dy=y-M.yc,d=Math.hypot(dx,dy)/R;return d<1?M.Hm*(1-d*d)**2*(1+.1*Math.sin(dx*.11+dy*.07)*Math.cos(dy*.09-dx*.05)):0}
 // terrain.js: the height with the mountain (base: the ground's height without it)
 export function mtnHeight(M,x,y,base,seed){
+ const CUT=PLAT()
  // (nothing of it on the streets round its foot: they keep level, no step where the area ends)
  const edge=Math.min(x-M.x0,M.x0+3*B-x,y-M.y0,M.y0+3*B-y)
  let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))*sm((edge-ROAD_EDGE)/4)
@@ -84,7 +90,26 @@ export function mtnHeight(M,x,y,base,seed){
   m*=1-sm((u-6)/7)*sm((40-u)/8)*sm((41-v)/10)
  }
  // the tunnel's cutting: down to the street all along its line (the roof pieces cover the deep part)
- const tx=Math.abs(x-M.xt);if(tx<10.5)m*=sm((tx-6.8)/3.7)
+ // THE CUTTING IS AS WIDE AS THE STREET IN IT, and until this was derived it was not.
+ //
+ // 6.8 and 10.5 were written here, and 6.8 was the right number while the carriageway's half width
+ // was 6.6: the tarmac stopped at 6.6 and the rock face started 0.2 m past it. Robert's wider lanes
+ // took the half width to 9.9 on Dec 30 2026 and left these alone, so the OUTER 3.1 m OF EACH LANE
+ // was standing on the face of the cut. Measured on seed 413 at -666,-1788, walking across the
+ // carriageway: road at 3.0 m from x = -676 to -668, then 9.4 at -666, 15.8 at -664 and 36.1 at
+ // -662 - 320% between two samples 2 m apart on tarmac, and 1016% a metre further out. That is the
+ // steepest thing in this world on these seeds, and it is what Robert photographed as a car sitting
+ // in a trench with a wall at its wheels.
+ //
+ // THE WALL ITSELF IS NOT THE FAULT. A tunnel's cutting is a rock face by definition - GEOGRAPHY.md's
+ // "a handover is as long as the height it hands back" would need 418 m of run for the 53 m of
+ // mountain standing beside this one, in an area 144 m across, which is simply the statement that it
+ // is a tunnel and not a pass. What the face may not do is start inside the road. So the floor is
+ // flat right across the BUILT PLATFORM - city/alignment.js GRADE.platform, the carriageway plus the
+ // kerb and the footway, read through TERRAIN so there is one place that decides how wide a road is -
+ // and the face begins past it. The 3.7 m the batter was given is kept: it is the shoulder between
+ // the pavement and the rock, and it was never the thing that was wrong.
+ const tx=Math.abs(x-M.xt);if(tx<CUT+3.7)m*=sm((tx-CUT)/3.7)
  // the serpentine's bench: the road at its own height, the slope blended back over 5 m
  if(seed==null){const [d,h]=onRoad(M,x,y);if(d<10){const t=sm((d-4.2)/5.5);m=h*(1-t)+m*t}}
  else{const [d,h]=onRoadAt(M,seed,x,y);if(d<10){const t=sm((d-4.2)/5.5);m=(h-base)*(1-t)+m*t}}
@@ -125,7 +150,8 @@ export function mountainIn(seed,i,j,b,ground){
   b.key+='s'
  }
  b.items=b.items.filter(o=>{
-  if(Math.abs(o.x-M.xt)<10+o.w/2)return false
+  // (and nothing stands in the cutting or on its face - the old 10 was the cutting's own 10.5)
+  if(Math.abs(o.x-M.xt)<PLAT()+3.7+o.w/2)return false
   if(onRoad(M,o.x,o.y)[0]<6+Math.max(o.w,o.l)/2)return false
   if(Math.hypot(o.x-M.xc,o.y-M.yc)<15)return false
   return !(o.block&&o.w*o.l>6&&!['snowpine','boulder'].includes(o.type))
@@ -133,15 +159,34 @@ export function mountainIn(seed,i,j,b,ground){
  const put=o=>{o.id=id+'/m'+(n++);o.owner=id;b.items.push(o);return o}
  // the tunnel, where the line crosses this chunk: walls where the cutting's deep, roof where the mountain's over it
  if(x<M.xt&&M.xt<=x+B){
+  // THE WALLS, THE ROOF AND THE PORTALS ARE AS WIDE AS THE CUTTING, which is as wide as the street.
+  // Every one of these was a number: walls at 6.9 m from the centre line - INSIDE a 9.9 m carriageway,
+  // so the tunnel's own walls stood on its outer lane - a 15 m roof and a 16 m portal over a street
+  // 19.8 m wide, and the mountain's depth read 9 m out, which is where the cutting's edge used to be.
+  // They all come off the cutting now (mtnHeight above), so a road that changes width takes its tunnel
+  // with it. WALL is the face of the stone: half a metre of wall centred on the cutting's own edge.
+  const CUT=PLAT(),WALL=CUT+.3
   for(let v=0;v<B;v+=8){
-   const cy=y+v+4,g=G(M.xt,cy),side=peak(M,M.xt-9,cy),side2=peak(M,M.xt+9,cy),deep=Math.min(side,side2)
-   if(Math.max(side,side2)>1.5)for(const s of [-1,1])put({type:'guard',x:M.xt+s*6.9,y:cy,w:.6,l:8,g,z0:0,h:5.6,block:true,mat:'stone',top:4.6,col:'#b9b2a4'})
+   const cy=y+v+4,g=G(M.xt,cy),side=peak(M,M.xt-CUT,cy),side2=peak(M,M.xt+CUT,cy),deep=Math.min(side,side2)
+   // ...AND NOT WHERE THE SERPENTINE CROSSES. The switchbacks swing out to 55 m from the summit and
+   // the tunnel's line is 24 m from it, so the road really does pass over the cutting - and a wall
+   // across a road is a wall a car drives into. It was never close while the wall stood 6.9 m from
+   // the centre line; at the cutting's real edge the nearest leg comes within 1.69 m of one, which is
+   // what tools/cloudcap.mjs measures and refuses. So a wall segment asks onRoad the same question
+   // the marker posts below ask, with the same clearance - the serpentine's own half width, plus half
+   // the widest car in the game, plus half the wall - and is simply not built where the answer is no.
+   const WCLEAR=(M.alpine?6:7)/2+Math.max(...Object.values(autos).filter(a=>a.cls==='car').map(a=>a.w))/2+.3
+   if(Math.max(side,side2)>1.5)for(const s of [-1,1]){
+    const wx=M.xt+s*WALL
+    if(onRoad(M,wx,cy)[0]<WCLEAR)continue
+    put({type:'guard',x:wx,y:cy,w:.6,l:8,g,z0:0,h:5.6,block:true,mat:'stone',top:4.6,col:'#b9b2a4'})
+   }
    if(deep>8){
     const a=peak(M,M.xt,cy-4),c=peak(M,M.xt,cy+4)
-    put({type:'troof',x:M.xt,y:cy,w:15,l:8,g,z0:6.2,t0:Math.max(7,a),t1:Math.max(7,c),h:Math.max(a,c),block:false,lit:true})
-    const before=peak(M,Math.max(M.xt-9,M.xt-9),cy-8),after=peak(M,M.xt-9,cy+8)
-    if(Math.min(before,peak(M,M.xt+9,cy-8))<=8)put({type:'tportal',x:M.xt,y:cy-4.2,w:16,l:1,g,h:Math.max(9,a)+.5,block:false,face:-1})
-    if(Math.min(after,peak(M,M.xt+9,cy+8))<=8)put({type:'tportal',x:M.xt,y:cy+4.2,w:16,l:1,g,h:Math.max(9,c)+.5,block:false,face:1})
+    put({type:'troof',x:M.xt,y:cy,w:2*WALL+.6,l:8,g,z0:6.2,t0:Math.max(7,a),t1:Math.max(7,c),h:Math.max(a,c),block:false,lit:true})
+    const before=peak(M,M.xt-CUT,cy-8),after=peak(M,M.xt-CUT,cy+8)
+    if(Math.min(before,peak(M,M.xt+CUT,cy-8))<=8)put({type:'tportal',x:M.xt,y:cy-4.2,w:2*WALL+1.6,l:1,g,h:Math.max(9,a)+.5,block:false,face:-1})
+    if(Math.min(after,peak(M,M.xt+CUT,cy+8))<=8)put({type:'tportal',x:M.xt,y:cy+4.2,w:2*WALL+1.6,l:1,g,h:Math.max(9,c)+.5,block:false,face:1})
    }
   }
  }
@@ -197,7 +242,7 @@ export function mountainIn(seed,i,j,b,ground){
   put2('bench',2,7,2,.6,.9);put2('flag',-5,-6,.3,.3,8,{mat:'metal'})
   for(const [dx,dy] of [[0,-3],[3,-1],[-2,1]])put({type:'coin',x:M.xc+dx,y:M.yc+dy,w:1.2,l:1.2,h:.6,block:false})
  }
- crags(seed,i,j,x,y,M,G,put)
+ crags(seed,i,j,x,y,M,G,put,b.items)
 }
 
 // THE ROCK BREAKING THROUGH THE SNOW (city/models-n-rock.js - ten new rock formations, named in the
@@ -219,9 +264,15 @@ const CRAGS=[
  ['cliffFace',9,3.2,5.6],['slotMouth',5,4.2,4.2],['limePavement',6.4,5.2,1.4],['rockShelter',5,3.6,3.2],
  ['erraticTrain',8.4,2.6,2.4],['tiltedBeds',5.8,4.2,4.2],
 ]
-function crags(seed,i,j,x,y,M,G,put){
+function crags(seed,i,j,x,y,M,G,put,items){
  const base=((i*3+j*7)%10+10)%10
- const placed=[]
+ // ...AND IT KEEPS OFF WHAT IS ALREADY STANDING THERE. This list used to hold only the crags THIS
+ // call had placed, so a crag could land on a boulder, a snowpine or a post that the chunk already
+ // had - and did, the moment the keep-off from the tunnel's cutting was derived off the carriageway
+ // and one candidate moved: tools/planted.mjs found a boulder 1.64 m inside a screeFan at chunk
+ // 12,365. Seeding it with the block's own blocking items is the whole fix, and it is the same
+ // question city/riverside.js asks before it lays a marsh station.
+ const placed=(items||[]).filter(o=>o.block&&!o.gone).map(o=>[o.x,o.y,o.w,o.l])
  for(let k=0;k<3;k++){
   const [type,w,l,h]=CRAGS[(base+k)%10]
   const q=hh(seed^0x6c1d,i*5+k,j*9+k)
@@ -230,7 +281,7 @@ function crags(seed,i,j,x,y,M,G,put){
   // chords lands inside the true offset curve on a hairpin, which is where a truck runs wide.
   for(let t=0;t<5;t++){
    const px=x+8+((q>>>(t*3+2))%33),py=y+8+((q>>>(t*3+13))%33)
-   if(Math.abs(px-M.xt)<13+w/2)continue
+   if(Math.abs(px-M.xt)<PLAT()+6.2+w/2)continue   // clear of the cutting and its face (was 13, the old 10.5 plus a rock's room)
    if(onRoad(M,px,py)[0]<9+Math.max(w,l)/2)continue
    if(Math.hypot(px-M.xc,py-M.yc)<18)continue
    if(placed.some(([ox,oy,ow,ol])=>Math.abs(ox-px)<(ow+w)/2+1.5&&Math.abs(oy-py)<(ol+l)/2+1.5))continue

@@ -493,6 +493,14 @@ export class Getaway{
   // smoke, then fire, then a vehicle properly alight: the warning that one of these is coming
   burning(this,h)
  }
+ // IS THIS SOMETHING THE PLAYER CANNOT GET PAST? Asked by city/freight.js when it places an
+ // expedition marker, so that a leg is only offered where the truck can actually drive it - and asked
+ // HERE, off the one material table, rather than by a second copy of it somewhere else. `collide`
+ // below breaks a prop when the closing speed beats its material's hp; stone's is Infinity, so
+ // nothing shifts it at any speed. An item whose material this table has never heard of is treated as
+ // unshiftable too: that is the conservative direction (a marker moves that need not have), and in
+ // this world the only items without a material are the ones that do not block anyway.
+ unshiftable(o){return !!o.block&&!o.gone&&!(materials[o.mat]?.[1]<Infinity)}
  collide(a,o){
   const n=resolve(a,o)
   if(!n)return

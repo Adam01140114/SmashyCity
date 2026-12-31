@@ -1366,12 +1366,55 @@ Getting that right took three tries, and the two wrong ones are worth keeping:
 - **The candidate nearest the previous sample along the same street wins** -> correct, because
   which surface you are on is not a property of the point. It is a property of where you came from.
 
+## Three files decide where the water is, and they have to agree
+
+**Read this before you touch anything that brings the land down to a water.** `tools/geography.mjs`
+passed for the first time on 2026-12-31, and all four of the faults it took were one subject: three
+different files answer "where is the water", and where two of them disagree the land is not at the
+water's level where the water is drawn.
+
+| | who answers | what it is |
+|---|---|---|
+| the paint | `world.js surface()`, `oceanSurface`, `lakeSurface`, the sound's rectangle | where the water, the beach and the shore road are DRAWN |
+| the mask | `terrain.js maskDist()` -> `rings()` -> `SHORE`'s inset, and `breakwater.js bwShore` | how far the water is, so the land can come down to it |
+| the cone | `region.js reach()` -> the same `wet()` and `waterNear` | how far the macro landform may climb away from it |
+
+Four ways they disagreed, all now fixed and all now held by `tools/shoreline.mjs`:
+
+- **A water modelled as a half plane and drawn as a rectangle.** `breakwater.js shores().sea` made
+  the sound everything south of y = -1000 with no bound on x; `world.js` draws it as the chunk
+  rectangle `SEA`. `bwShore`'s clamp turned that into a 205 m step between two chunk corners 48 m
+  apart, and the ground 1 km west of it fell 31 m in 44 m (94.72% on tarmac at -1100,-1200).
+- **A water starting inside the street beside it.** A lake and the ocean held their water 13 m inside
+  their block, which left 6.4 m of beach past a 6.6 m carriageway and 3.1 m past a 9.9 m one - so the
+  built platform stood in the sea and `terrain.js`'s "the built platform stops at the water" guard
+  handed the seaward half of the carriageway back to the beach. The street was level for 446 m with a
+  12% cross fall into the water. The inset is `world.js shoreIn()` now: the platform plus `BEACH`,
+  read by the paint and the mask alike.
+- **A distance field that was a ring COUNT.** `terrain.js rings()` returned the index of the first
+  square ring holding water, so a water on a LATTICE - the oasis pools, one chunk in nine - put every
+  corner for miles at the same ring and the mask became a constant. 366 m of level polder road.
+- **A landform whose own width was the old carriageway's.** `mountain.js`'s tunnel cutting was flat
+  for 6.8 m either side of its line with the rock face over the next 3.7, so the outer 3.1 m of each
+  lane stood on the face: 320% at -666,-1788, the steepest thing in the world on these seeds.
+
+**A ring count under-states a distance, so this work RAISED the land near every water in the world.**
+Three of `tools/tune.mjs`'s seven fingerprint heights moved and every one moved up; the marsh got
+richer (310 -> 531 items) because there is more wet ground to put it on; and two checks went red for
+numbers that were copies of `SHORE`'s own (`riverside.js shoresOf`, which had `13` and `35` written
+into it). When you change where the water is, grep for its number before you measure anything.
+
 ## What is still open
 
-`tools/geography.mjs` has never passed. It was committed on 2026-12-24 already failing - it is a
-target, not a regression - and two of its findings are still real:
+`tools/geography.mjs` was committed on 2026-12-24 already failing - it was a target, not a regression
+- and it passes as of 2026-12-31. What is left is recorded against the checks that measure it:
 
-- **~52% on a street at 864,64 (Fernwood, seed 4242)**, and about 0.2% of road samples over 40%.
+- **A street across a Heights dome reaches 47.12%** (seed 413, -1336,384), against the 40% ceiling
+  `geography.mjs` calls a cliff. `tools/heights.mjs` holds it to `TERRAIN.scarp` (58%, the steepest
+  surface the game ever asks a car to drive up) and reports the 40% as the target it does not meet.
+  The excess is the LAND under the dome, not the dome: see "A hill is added to the land" below.
+- **~52% on a street at 864,64 (Fernwood, seed 4242)**, and 0.2034% of road samples over 40%
+  (`tools/roadgrade.mjs`, 2,389 of 1,174,735 over three seeds - it was 0.2323% on 2026-12-30).
 - **314 m of road inside a 0.5 m window** at 960,1480 (seed 413), against a 300 m limit.
 
 These two pull against each other and neither yields to the levers that exist. Measured, against
@@ -1521,3 +1564,33 @@ within half a metre:
 
 So 9.9 m is the widest carriageway this grid carries. A genuinely doubled 26.4 m road needs the 48 m
 grid itself to grow, and `PLAN-ROADS.md` records why that has not been done.
+
+## A hill is added to the land, so it has to know what the land is doing
+
+`terrain.js hillOf()` puts a dome in the middle of every 3 x 3 block of The Heights, and
+`baseHeight()` adds it AFTER everything else. `useGround` hands `city/alignment.js`'s earthworks
+`under(seed,x,y,1e4)` - **"the ground before any mountain, hill or gorge on it"** - so the dome, every
+mountain peak and every gorge are outside the earthworks by construction. A 96 m dome sits squarely
+inside the 48-150 m band `corridor()` exists to cut through, and it is never offered to it: no street
+across one is graded into it, and its gradient is added WHOLE to whatever the land was already doing.
+
+That was harmless while `world.js pickArea` was a coin toss. It stopped being harmless when `suit`
+started choosing The Heights FOR hillside ground - "the land first, then what is built on it" - because
+every dome now stands on a slope by construction. Seed 413, the block at chunks (-18..-16, 63..65):
+the land climbs out of a bay channel at 19-24% over 48 m, the dome adds its own 16% over the same 48 m,
+and the street up it reads 42.3% along y=3120.
+
+**Nothing local reaches it, and here is the arithmetic so nobody redoes it.** A shore fade on the dome
+long enough to help (144 m, which is the length `region.js`'s cone would ask for) costs the crest 4 of
+its 7.9 m and still leaves 34.7%. A SHORT one makes it worse - 48.9% at 60 m - because a fade is itself
+a gradient. Deriving the shore mask's own run from the height it hands back moves it by one point.
+Sizing the dome by the land's own GRADIENT instead of its relief reaches 41.09% and drops five more
+domes, which buys six points for a sixth of the district's landform. This is the same wall GEOGRAPHY.md
+already describes at 864,64: no local operator reduces a sustained gradient between two fixed endpoints.
+
+**What was done** is the question, not the gradient: a block whose land already rises further than the
+dome would have raised it does not get the dome. Measured over 102 Heights blocks on three seeds, 46
+carried a dome and 33 still do; the worst street across one went **87.52% -> 47.12%**, and the hillside
+class's own 144 m relief barely moved (median 27.8 -> 26.4 m) because that relief was never the dome's.
+`tools/heights.mjs` holds both halves and says out loud which of its two numbers is a bound and which
+is a target.

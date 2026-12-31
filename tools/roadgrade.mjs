@@ -212,8 +212,15 @@ assert(TERRAIN.scarp===RAMP_CHEEK,'terrain.js TERRAIN.scarp is '+TERRAIN.scarp+'
 // Held as the MEASUREMENT - how many of how many - rather than as a decimal, and compared as a ratio of
 // integers. The sweep's total moves by a few dozen gradients between runs as the far boxes stream, and a
 // share rounded to four places then lands a sample either side of its own measurement.
+// AND IT WAS RE-TAKEN DOWNWARDS ON 2026-12-31, which is what the paragraph above asked for: "the next
+// one is written up in PROGRESS-LOOP.md: the benches that stop short of the carriageway, which is what
+// the third row of that table is". That was done - the shore mask's own distance field, the still
+// waters' inset and the tunnel's cutting all come off the road or off the water now - and the same
+// sweep over the same three seeds measures 2,389 of 1,174,735, which is 0.2034% against the 0.2323%
+// this bar stood at. Taken from the tree being committed, not nudged: the work was finished and then
+// the sweep was run once.
 const ALLOWED_WAS=[1318,725211]                       // the measurement the bar was first taken at
-const ALLOWED_AT=[2727,1173829]                       // ...and the one it stands at now, at 9.9 m
+const ALLOWED_AT=[2389,1174735]                       // ...and the one it stands at now, at 9.9 m
 
 // WHERE THE SWEEP GOES, and why each box is in it. Chunk indices, inclusive.
 //

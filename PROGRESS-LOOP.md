@@ -9606,3 +9606,133 @@ asked for 7.6.
   than in the two inner ones. The massif's serpentine bench is one of them (flat for 4.2 m, handed back
   by 9.7); widening it to the carriageway was tried and made the count seven times WORSE, so it is not
   a local change.
+
+## The water was in the wrong place, in four different ways (2026-12-31)
+
+`tools/geography.mjs` had two findings left and they turned out to be the same subject: **nothing in
+this world agreed about where the water is.** Three files answer that question - `world.js surface()`
+paints it, `terrain.js`'s shore mask brings the land down to it, `region.js`'s cone grows the macro
+landform away from it - and where two of them disagree, the land is not at the water's level where
+the water is drawn. Every finding below was that disagreement, found as a gradient or as a level run
+and traced back to it. `tools/shoreline.mjs` is the new check that holds all of it.
+
+### 1. The sound was a half plane and is drawn as a rectangle
+
+`geography.mjs`: *the ground drops 94.72% between two road samples 2 m apart at -1100,-1200 (Ski
+hill, seed 413)*.
+
+`breakwater.js shores().sea` had `max(d, yS(x)-y)` - "the sound is everything south of y = -1000" -
+with **no bound on x at all**, while `world.js` draws the sound as exactly the chunk rectangle `SEA`.
+`bwShore` clamps to `BW_REACH` (672 m), so the disagreement came out as a step: on seed 413 the chunk
+corner at x = -1056 said the water was **0 m** away and the corner 48 m west of it said **205 m**. The
+shore mask reads that at chunk corners and interpolates, so the ground 1 km west of the sound, in the
+Ski hill's snow, fell **31 m in 44 m** and then stood at 0.6 m for 250 m. Photographed before and
+after: the car was nose-down on a dark grey cliff face at 2 mph with the snow village on the skyline
+above it and the city flat below; it is now a snow-country crossroads with a zebra crossing on it.
+
+The reasoning in `bwShore`'s own comment - "past `BW_REACH` it is Infinity, and that is not a step,
+because both callers have already saturated" - was right about distance and wrong about fact: out
+there `sea` returned POSITIVE (in the water), so `d = -sea` was 0 and not 672.
+
+### 2. A still water started inside the street beside it
+
+`geography.mjs`: *a 336 m stretch of ordinary road ... 1368,3456 to 1704,3456*.
+
+A lake and the ocean held a 13 m beach inside their block, and 13 was right when the carriageway's
+half width was 6.6: the tarmac stopped at 6.6 and 6.4 m of sand ran out to the water. The Dec 30
+widening took the half width to 9.9 and left 13 alone, so **the sea came within 3.1 m of the tarmac
+and the whole built platform stood in it**. `terrain.js`'s own guard - "THE BUILT PLATFORM STOPS AT
+THE WATER", which exists so a benched platform cannot build a wall out of a channel - then handed the
+seaward half of the carriageway back to the beach. The street came out 1.14 m above the sea with a
+**12% cross fall into it**, and 446 m of it never changed height by half a metre. It was not the land
+that was missing: a beach is level because a beach is level, and the street was on the beach.
+
+`world.js shoreIn()` is now the built platform plus `BEACH`, read by the SHORE table AND by
+`oceanSurface`, `lakeSurface` and the sound, so there is one shoreline and not two. 446 m -> 260 m.
+
+### 3. The ring field returned a ring COUNT, not a distance
+
+The polder road at x = -1152 was level for 366 m with the mask's `k` reading **0.256 to three
+decimals** the whole way. `terrain.js rings()` walked square (Chebyshev) rings and returned the INDEX
+of the first one holding water, so a lake two chunks north and two east was "2" exactly like one two
+chunks due north - and a water laid out on a LATTICE put every corner for miles at the same ring. The
+oasis pools are one chunk in nine. Every wet chunk a ring holds is measured now, as a real distance
+from the corner to that chunk's own box plus the water's inset, and the search runs on until the ring
+index passes the best distance found. 366 m -> 164 m.
+
+The oasis also got the inset it never had (`in: 0` said an 11 m pool filled its 48 m chunk), which is
+the same "ask the water where it is" the bay's channel got.
+
+### 4. ...and the tunnel's cutting was the carriageway's old width
+
+Not one of `geography.mjs`'s findings - it is outside every sweep box in the repository - but it was
+the steepest thing in the world: **320% between two samples 2 m apart at -666,-1788**, on tarmac.
+`mountain.js` held the tunnel's cutting flat for 6.8 m either side of its line and ran the rock face
+up over the next 3.7, and 6.8 was the right number for a 6.6 m carriageway. At 9.9 **the outer 3.1 m
+of each lane was standing on the face of the cut**, with the tunnel's own walls at 6.9 m - inside the
+tarmac - and a 15 m roof over a 19.8 m street. All of it comes off `GRADE.platform` now. The wall
+itself was never the fault: a tunnel's cutting is a rock face by definition, and handing 53 m of
+mountain back at a drivable gradient would need 418 m of run inside an area 144 m across. What a face
+may not do is start inside the road.
+
+### What it cost, measured
+
+A 3.6 km box on seed 413 walked on the 4 m lattice the ground mesh is built on, sampled every 2 m
+along both axes, keeping only pairs where `World.surface()` calls both ends road and dropping
+anything under a deck - 1.48 million pairs:
+
+| | before | after |
+|---|---|---|
+| steeper than 40% | 5,561 | **2,882** |
+| steeper than 60% (a pickup at full throttle stops) | 2,108 | **780** |
+| steeper than 1 in 1 | 632 | **56** |
+| steepest anywhere | **320%** at -666,-1788 | **151%** at 1740,282 |
+
+`tools/roadgrade.mjs`, which follows the deck you are driving on over three seeds and 1.17 million
+gradients, went **0.2323% -> 0.2034%** of road samples over its ceiling (2,727 -> 2,389), so its bar
+was re-taken DOWNWARDS as its own paragraph asks for - that paragraph names this very piece of work
+("the benches that stop short of the carriageway") as the one it was waiting for. `geography.mjs`'s worst 2 m step over its own sweep went 94.72%
+-> 37.95% and its longest level run 336 m -> 282 m. Over 16,459 samples of a 3.6 x 2.6 km box the
+ground moved at all at 33% of them, by 3.2 m at the mean and 32 m at the worst - that is the land
+that had been pulled down to a sea that was not there, standing up again.
+
+### Three things it broke, and what they were
+
+- **`tools/riverside.mjs`**: the marsh went from 310 items to 119. `shoresOf()` had `13` and `35`
+  written into it - a copy of SHORE's number - so every lake station stood 7.9 m out in the water and
+  `wetAt` refused it. Derived; and a second fault showed behind it, which is the one worth keeping:
+  the station's surface probe ran once at `ds = 0` and the slide that gets it clear of other items
+  then moved it up to 3.2 m **without re-asking the ground**, so a sphagnumMound walked onto the
+  lake's ring road. A probe that is not re-asked after a move is a probe about a position nothing is
+  at. 531 marsh items now.
+- **`tools/backcountry.mjs`**: the expedition's Timber fork marker moved, because its legs got
+  GENTLER (71% -> 56%) and the search takes the gentlest - and the new line passed 0.54 m from a
+  boulder that has been there all along. The search asked how steep a leg was and never what was
+  standing on it. It asks both now, through `g.unshiftable()` so there is no second copy of game.js's
+  material table.
+- **`tools/cloudcap.mjs`**: the tunnel's walls, moved out to the cutting's real edge, came within
+  1.69 m of the serpentine - the switchbacks swing to 55 m and the tunnel's line is 24 m from the
+  summit, so the road really does cross the cutting. A wall segment now asks `onRoad` first, the same
+  question the marker posts ask.
+
+### And The Heights, which was not this fault at all
+
+With the four above in, `geography.mjs` had one finding left: **40.4% at -789,3121**, pre-existing and
+newly visible only because the check picks its far sites off the DISTRICTS and the districts move when
+the ground does. `terrain.js hillOf()` puts a dome in every 3 x 3 block of The Heights and
+`baseHeight()` adds it AFTER everything else - and `useGround` hands the earthworks
+`under(seed,x,y,1e4)`, "the ground before any mountain, hill or gorge on it", so **no street across one
+of these domes is ever graded into it** even though a 96 m dome is squarely inside the 48-150 m band
+the earthworks exist to cut through. Harmless while a district was a coin toss; not harmless since
+`suit` started choosing The Heights FOR hillside ground. The land climbs out of a bay channel at
+19-24% and the dome adds its own 16% over the same 48 m.
+
+Nothing local reaches it - a 144 m shore fade on the dome costs the crest 4 of its 7.9 m and still
+leaves 34.7%, a 60 m one makes it WORSE (48.9%, because a fade is itself a gradient), and deriving the
+shore mask's run from the height it hands back moves it by one point. So the hill asks what is already
+there: where the land's own relief across the footprint already reaches the dome's height, the dome is
+not built. 13 of the 46 domes on three seeds go; the worst street across one of the rest went
+**87.52% -> 47.12%**. `tools/heights.mjs` holds it, bounded by `TERRAIN.scarp` - the steepest surface
+the game ever asks a car to drive up - and reports against `geography.mjs`'s 40%, which it does NOT
+meet. The residue is the land under the dome and it wants the street routed round it, which
+GEOGRAPHY.md has been saying about the 52% at 864,64 since Dec 24.

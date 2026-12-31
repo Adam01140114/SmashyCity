@@ -104,9 +104,40 @@ export const BAY={water:[18.5,29.5],sand:[12,36],bridge:[17,31]}
 // is where the fault tools/geography.mjs found actually lives; the cone is a second, larger question and
 // belongs with whoever takes on the district seams (PROGRESS-LOOP.md, "What is still open").
 export const OASIS_POOL=11
+// A STILL WATER MAY NOT START INSIDE THE STREET BESIDE IT, and until this was derived it did.
+//
+// A lake and the ocean held a 13 m beach inside their block, and 13 was the right number when the
+// carriageway's half width was 6.6: the tarmac stopped at 6.6 and 6.4 m of sand ran out to the water.
+// Robert's wider lanes took the half width to 9.9 on Dec 30 2026 and left this at 13, so the sea came
+// to within 3.1 m of the tarmac and the whole street section - the kerb, the footway, everything
+// city/alignment.js calls the built platform - was standing in it. Measured on seed 413 at the ocean
+// frontage y=3456: the water's edge is 13 m from the centre line, the platform is 14.5, and
+// city/terrain.js's "THE BUILT PLATFORM STOPS AT THE WATER" guard - which exists so that a benched
+// platform cannot build a retaining wall out of a channel - then handed the seaward half of the
+// carriageway back to the beach. The street came out 1.14 m above the sea with a 12% cross fall into
+// it and 446 m of it never changed height by half a metre, which is what tools/geography.mjs calls a
+// tabletop. It was not the land that was missing: a beach is level because a beach is level, and the
+// street was on the beach.
+//
+// So the water starts a BEACH past the back of the built platform, and `platform` is alignment.js's
+// own number read through TERRAIN - the same one place that decides how wide a road is. BEACH is the
+// 6.4 m of sand this world has always had between its tarmac and its sea; the only thing that has
+// changed is where it starts. With it, the same frontage measures 260 m. The ocean's own ring road
+// and the sand are painted off this too (oceanSurface, lakeSurface and the sound, below), so the
+// water the mask brings the land down to and the water the game draws cannot disagree - which is the
+// fault this file's note on the bay's channel and the oasis's pool both record.
+export const BEACH=6.4
+export const shoreIn=()=>TERRAIN.platform+BEACH
 export const SHORE={'Bluewater Bay':{in:B/2-(BAY.water[1]-BAY.water[0])/2,axis:'u'},
- Lake:{in:13,axis:'block'},'Open ocean':{in:13,axis:'block'},
- Oasis:{in:0,axis:'block',has:(seed,i,j)=>mod(i,3)===1&&mod(j,3)===1},
+ // (getters: `platform` comes from city/alignment.js through terrain.js, and this file is inside that
+ //  cycle - a value read at module-body time would be in its temporal dead zone, the same trap
+ //  alignment.js's own `var natural` records.)
+ Lake:{get in(){return shoreIn()},axis:'block'},'Open ocean':{get in(){return shoreIn()},axis:'block'},
+ // ...and the oasis's pool is OASIS_POOL metres across in the middle of its chunk, so the water starts
+ // half a chunk less half a pool in from that chunk's edge - exactly the form the bay's channel above
+ // uses. `in: 0` said the pool filled all 48 m of it, which is the same quantisation fault `has` was
+ // added to fix one scale up, and it is read off surface() below rather than guessed.
+ Oasis:{in:B/2-OASIS_POOL/2,axis:'block',has:(seed,i,j)=>mod(i,3)===1&&mod(j,3)===1},
  Breakwater:{at:bwShore,has:bwWet}}
 // METRES TO THE NEAREST WATER THAT DECLARES ITS OWN SHAPE, or Infinity where there is none near. The
 // ring fields in city/terrain.js and city/region.js both count WHOLE CHUNKS and then correct by the
@@ -716,7 +747,7 @@ export const oceanIsland=(seed,i,j)=>{const ci=mod(i,OC),cj=mod(j,OC);return ci>
 export function oceanSurface(seed,x,y){
  const oi=Math.floor(x/OCEAN),oj=Math.floor(y/OCEAN),lx=x-oi*OCEAN,ly=y-oj*OCEAN,d=Math.min(lx,ly,OCEAN-lx,OCEAN-ly)
  if(d<TERRAIN.roadEdge)return 'road'
- if(d<13)return 'sand'
+ if(d<shoreIn())return 'sand'
  const i=Math.floor(x/B),j=Math.floor(y/B)
  if(oceanIsland(seed,i,j)&&Math.hypot(x-i*B-24,y-j*B-24)<15)return 'sand'
  return 'water'
@@ -725,7 +756,7 @@ export function oceanSurface(seed,x,y){
 export function lakeSurface(seed,x,y){
  const bi=Math.floor(x/LAKE),bj=Math.floor(y/LAKE),lx=x-bi*LAKE,ly=y-bj*LAKE,d=Math.min(lx,ly,LAKE-lx,LAKE-ly)
  if(d<TERRAIN.roadEdge)return 'road'
- if(d<13)return 'sand'
+ if(d<shoreIn())return 'sand'
  if(island(seed,bi,bj)&&Math.hypot(lx-LAKE/2,ly-LAKE/2)<15)return 'sand'
  return 'water'
 }
@@ -1778,7 +1809,7 @@ export class World{
   const u=mod(sx,B),v=mod(sy,B),e=Math.min(u,v,B-u,B-v),ch=this.at(sx,sy),z=ch?.zone??zone(this.seed,floor(sx/B),floor(sy/B)),E=TERRAIN.roadEdge,FAR=B-TERRAIN.roadEdge
   // (the coast - breakwater.js; the sound: its shore road and beach on three sides, water)
   if(z==='Breakwater')return bwSurface(this.seed,x,y,groundAt(this.seed,x,y))
-  if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<E?'road':d<13?'sand':'water'}
+  if(z==='The Sound'){const d=Math.min(x-SEA.i0*B,(SEA.i1+1)*B-x,y-SEA.j0*B);return d<E?'road':d<shoreIn()?'sand':'water'}
   // Both parcels agree on the former cross street, even before streaming.
   if(u>=E&&u<=FAR&&(v<E||v>FAR)){
    const cut=ch?(ch.merge&(v<E?1:2)):closed(this.seed,floor(sx/B),Math.round(sy/B))

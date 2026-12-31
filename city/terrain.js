@@ -510,18 +510,38 @@ function rings(seed,ci,cj,S,wetAt,cache,inset,exact){
  const k=seed+':'+ci+','+cj;let v=cache.get(k)
  if(v===undefined){
   v=S
-  // The whole of ring r is scanned rather than stopped at the first hit, because two chunks in one ring
-  // can be two different waters: a bay channel 18.5 m inside its chunk and a lake that fills its own. The
-  // nearest water wins, which is the smallest inset. (Still O(ring) per corner, and a corner is cached.)
-  for(let r=0;r<S&&v===S;r++){
-   let best=Infinity
+  // A RING COUNT IS NOT A DISTANCE, and for a long time this returned one.
+  //
+  // The search walks square (Chebyshev) rings out from the corner and used to stop at the first ring
+  // holding any water, returning that ring's INDEX plus the water's inset. So a lake two chunks north
+  // and two chunks east was "2", exactly like one two chunks due north, when it is 2.83 away; and -
+  // the part that shows - a water laid out on a LATTICE puts every corner for miles at the same ring.
+  // The oasis pools sit in one chunk in nine, so every corner of the column at x = -1152 on seed 413
+  // was at ring 1 to the last bit, the mask held the land at 0.256 of its height for the whole of it,
+  // and 366 m of the polder road never changed height by half a metre (tools/geography.mjs calls 300
+  // a tabletop). The land was there - the mask multiplied it by a constant, because its only input
+  // was a constant.
+  //
+  // So every wet chunk a ring holds is measured: the distance from this corner to that CHUNK'S OWN
+  // BOX, in chunks, plus whatever inset its water declares. Euclidean distance is never smaller than
+  // the Chebyshev ring it was found in, so a hit at ring r can still be beaten by one at a further
+  // ring - the search therefore runs on until the ring index passes the best distance found, which is
+  // one or two extra rings and no more. (Still O(ring^2) per corner over a handful of rings, and a
+  // corner is cached and shared by the four chunks that meet at it: this is paid once per corner of
+  // the world, not once per sample. Counted over a 19 x 19 chunk sweep of seed 413, 1.9% more wetAt
+  // lookups, every one of them a cache hit after the first.)
+  //
+  // The whole of a ring is scanned rather than stopped at the first hit, because two chunks in one
+  // ring can be two different waters: a bay channel 18.5 m inside its chunk and a lake that fills its
+  // own. The nearest water wins.
+  for(let r=0,stop=S;r<S&&r<=stop;r++)
    for(let a=-1-r;a<=r;a++)for(let b=-1-r;b<=r;b++)
     if((Math.max(-1-a,a)===r||Math.max(-1-b,b)===r)&&wetAt(seed,ci+a,cj+b)){
-     const q=inset?inset(seed,ci+a,cj+b):0
-     if(q<best)best=q
+     // the corner is at (0,0) and the chunk at (a,b) covers [a,a+1] x [b,b+1] in chunk units
+     const dx=Math.max(0,a,-(a+1)),dy=Math.max(0,b,-(b+1))
+     const q=Math.hypot(dx,dy)+(inset?inset(seed,ci+a,cj+b):0)/B
+     if(q<v){v=q;stop=Math.ceil(q)}
     }
-   if(best<Infinity)v=r+best/B
-  }
   // ...and then a water that declares a SHAPE rather than a band, which answers the whole distance
   // itself from this corner (world.js SHORE, waterNear). The ring count cannot see into a chunk that
   // is mostly dry land - the bay-channel fault again, on a coast with no single inset, since the
@@ -559,6 +579,55 @@ function hillOf(seed,bx,by){
   const c=[0,1,2].map(a=>[0,1,2].every(b=>zone(seed,hx+a,hy+b)==='The Heights'))
   if(c[0]&&c[1]&&c[2])h={x:(hx+1.5)*B,y:(hy+1.5)*B,rx:72,ry:72,top:HILL}
   else if(c[1]&&(c[0]||c[2]))h={x:(hx+(c[0]?1:2))*B,y:(hy+1.5)*B,rx:48,ry:72,top:HILL*48/72}
+  // THE LAND FIRST, THEN WHAT IS BUILT ON IT - and a block that is already a hill does not need a
+  // second one laid on top of it.
+  //
+  // This dome goes on in baseHeight() AFTER everything else, and `useGround` hands the earthworks
+  // `under(seed,x,y,1e4)` - "the ground before any mountain, hill or gorge on it" - so no street
+  // across it is ever graded into it: its gradient is added WHOLE to whatever the land was already
+  // doing. That was harmless while a district was a coin toss, which is what world.js pickArea used
+  // to be. It stopped being harmless when `suit` started choosing The Heights FOR hillside ground
+  // (world.js, "THE LAND FIRST, THEN WHAT IS BUILT ON IT"): every one of these domes now stands on a
+  // slope by construction, and the two gradients add.
+  //
+  // Measured on seed 413, the block at chunks (-18..-16, 63..65): its western column is a bay, so
+  // this is the narrow variant, 10 m over a 48 m radius. The land climbs out of the bay channel at
+  // 19-24% and the dome adds its own 16% over the SAME 48 m, so the street up it reads 40.4% between
+  // two samples 2.2 m apart - past the 40% tools/geography.mjs calls a cliff, and 42.3% measured
+  // straight along y=3120. No local operator touches it: a shore fade on the dome long enough to
+  // help (144 m) costs the crest 4 of its 7.9 m and still leaves 34.7%, a SHORT one makes it worse
+  // (48.9% at 60 m, because a fade is itself a gradient), and deriving the shore mask's own run from
+  // the height it hands back moves it by one point. GEOGRAPHY.md reached the same conclusion about
+  // the 52% at 864,64: nothing local reduces a sustained grade between two fixed endpoints.
+  //
+  // So the hill asks what is already there, the way the railings and the markers learned to. Over the
+  // footprint, if the land's own relief already reaches the hill's full height, the hill is not
+  // built: the district keeps its character from the land, which is giving it MORE relief than the
+  // dome would have. Measured over a 81 x 111 chunk sweep of seeds 413 and 4242, the land's relief
+  // across a Heights footprint runs 4.5 to 18.9 m against tops of 10 and 15, so this drops 3 of the
+  // 11 hills on seed 413 and 7 of the 21 on 4242 and leaves every other one exactly as it was. The
+  // hillside class's 144 m relief barely moves with them (median 27.8 -> 26.4 m, minimum 6.3 either
+  // way) because that relief was never the dome's.
+  //
+  // IT CANNOT STEP THE GROUND. The dome is (1-d*d)^2 and so is zero WITH zero slope at d=1, which is
+  // its own block boundary: taking one away changes nothing at its rim, whatever the neighbouring
+  // block decided.
+  //
+  // AND IT IS PAID ONCE PER HILL. hillOf is cached per 3 x 3 block, so this is 21 ground samples per
+  // Heights block in the world and none anywhere else - against the 1,521 that block's own mesh takes
+  // (+1.4%, and only on the first chunk of it to stream). `under(..., 1e4)` is the same call
+  // `useGround` already makes: past every road fade, so it reads the LAND and not a benched street.
+  // (It samples the footprint every half radius - 24 x 36 m. This is a relief, not a gradient; the
+  //  only thing a finer grid would add is the road surface, which is not the land's.)
+  if(h){
+   let lo=1/0,hi=-1/0
+   for(let a=-1;a<=1;a+=.5)for(let b=-1;b<=1;b+=.5){
+    if(Math.hypot(a,b)>1)continue
+    const v=under(seed,h.x+a*h.rx,h.y+b*h.ry,1e4)
+    if(v<lo)lo=v;if(v>hi)hi=v
+   }
+   if(hi-lo>=h.top)h=null
+  }
  }
  if(hills.size>20000)hills.clear();hills.set(k,h);return h
 }
@@ -965,7 +1034,14 @@ function baseHeight(seed,x,y){
  if(hl){const d=Math.hypot((x-hl.x)/hl.rx,(y-hl.y)/hl.ry);if(d<1)return formed(seed,x,y,out,nat0,out+hl.top*(1-d*d)**2)}
  // a canyon's gorge (canyon.js)
  const Gz=gorge(seed,ci,cj)
- return Gz?formed(seed,x,y,out,nat0,out-gorgeDepth(Gz,x,y)):out
+ // ...and a point with NO landform on it still goes through `formed`, which is not tidying: hillOf
+ // above now probes under() elsewhere the first time it meets a Heights block, and every one of those
+ // probes writes ITS point into hydrology's one slot (city/hydrology.js natural). Returning `out`
+ // raw left the slot pointing at a sample 70 m away, so height()'s water hold read the wrong natural
+ // ground - exactly the fault this file's note above records at the other two sites. formed() with
+ // the same height in and out records no landform (0, as it should for most of the world) and puts
+ // the slot back.
+ return formed(seed,x,y,out,nat0,Gz?out-gorgeDepth(Gz,x,y):out)
 }
 // the per-chunk sample grids (what the ground mesh is built from and what physics stands on)
 const grids=new Map

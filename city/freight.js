@@ -3,6 +3,8 @@ import {ridgeI} from './outdoors.js'
 // module body: terrain.js is inside an import cycle and a const read there is in its dead zone.
 import {ground} from './terrain.js'
 import {massif} from './mountain.js'
+import {generate} from './world.js'
+import {autos} from './physics.js'
 
 const surfaceNames={gravel:'Gravel',rock:'Wet rock',dirt:'Loose dirt',mud:'Mud',ford:'Ford'}
 const value=j=>Math.round(j.pay*(.18+.82*(j.health/100)**2))
@@ -25,6 +27,51 @@ const value=j=>Math.round(j.pay*(.18+.82*(j.health/100)**2))
 // them. The legs that complete today are all under 0.19, so 0.45 leaves the working routes untouched
 // with room to spare and still refuses a wall.
 const DRIVABLE=.45
+// ...AND A LEG IS NOT DRIVABLE JUST BECAUSE IT IS NOT A WALL. The search above asked how steep a leg
+// was and nothing else, so when the land under it changed the marker moved to the gentlest candidate
+// and that one ran straight into a boulder. Measured on seed 2 while the shore mask was being fixed
+// (PROGRESS-LOOP.md): the fork went from (-386,280) to (-386,248) because its legs got gentler - 71%
+// to 56% - and the new line passes 0.54 m from a 2.7 x 2.34 m boulder at -395,257 that has been there
+// all along. tools/backcountry.mjs drove the truck into it and held it there: "something the truck
+// bounces off and cannot pass is a trap the player cannot drive out of". The old line had a woodpile
+// and a pine on it, which a pickup goes through.
+//
+// So the leg is asked what is STANDING on it as well as how steep it is - the same question
+// city/mountain.js asks before it plants a marker post, and the same one city/parapet.js asks before
+// it lays a railing. A blocked leg scores worse than any gradient a candidate can have, because a
+// steep leg is slow and a blocked one cannot be finished at all.
+const BLOCKED=9
+// How far from the line counts as standing IN it: the item's own half extent plus half the widest car
+// in the game plus a little, so nothing a player can be, driving straight down the leg, can touch it.
+// Read off physics.js's own table rather than typed, exactly as mountain.js's posts are.
+const CARW=Math.max(...Object.values(autos).filter(a=>a.cls==='car').map(a=>a.w))
+// What is standing on the line between two points, asked of the world the game really built. The
+// streamed chunk is used where there is one - it knows what the player has already smashed - and the
+// block is generated where there is not, so a marker placed from the menu, with nothing streamed
+// around the route, gets the same answer as one placed standing on it.
+function blockedOn(g,ax,ay,bx,by){
+ const seen=new Map()
+ const itemsAt=(i,j)=>{
+  const k=i*8388608+j;let v=seen.get(k)
+  if(v===undefined){
+   const c=g.world.at?.(i*48+24,j*48+24)
+   v=(c&&c.items)||(()=>{try{return generate(g.seed,i,j).items||[]}catch{return []}})()
+   seen.set(k,v)
+  }
+  return v
+ }
+ const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)
+ if(!L)return false
+ for(let i=Math.floor(Math.min(ax,bx)/48)-1;i<=Math.floor(Math.max(ax,bx)/48)+1;i++)
+ for(let j=Math.floor(Math.min(ay,by)/48)-1;j<=Math.floor(Math.max(ay,by)/48)+1;j++)
+  for(const o of itemsAt(i,j)){
+   if(!g.unshiftable(o))continue
+   let t=((o.x-ax)*dx+(o.y-ay)*dy)/(L*L);t=t<0?0:t>1?1:t
+   const d=Math.hypot(o.x-ax-t*dx,o.y-ay-t*dy)
+   if(d<Math.max(o.w,o.l)/2+CARW/2+.4)return true
+  }
+ return false
+}
 // the steepest metre on the straight line between two points - the same measurement
 // tools/backcountry.mjs reports when a truck gives up, so the two cannot disagree about a leg
 function steepestOn(seed,ground,ax,ay,bx,by){
@@ -46,11 +93,13 @@ export function expedition(g,peak){
  let fork=stop('Timber fork',46,264),forkWorst=Infinity
  for(const [dx,dy] of [[0,0],[0,-8],[0,8],[-6,-8],[-6,8],[6,-8],[6,8],[-10,0],[10,0],[0,-16],[0,16]]){
   const cand=stop('Timber fork',46+dx,264+dy)
-  // both legs it sits on: the climb up from the mine, and the run on to the spur
+  // both legs it sits on: the climb up from the mine, and the run on to the spur - how steep each is,
+  // and whether anything the truck cannot shift is standing on it
   const worst=Math.max(steepestOn(g.seed,ground,mine.x,mine.y,cand.x,cand.y),
                        steepestOn(g.seed,ground,cand.x,cand.y,X+68,273))
-  if(worst<forkWorst){fork=cand;forkWorst=worst}
-  if(worst<DRIVABLE)break                  // the nominal spot is tried first, so it wins when it works
+  const score=worst+(blockedOn(g,mine.x,mine.y,cand.x,cand.y)||blockedOn(g,cand.x,cand.y,X+68,273)?BLOCKED:0)
+  if(score<forkWorst){fork=cand;forkWorst=score}
+  if(score<DRIVABLE)break                  // the nominal spot is tried first, so it wins when it works
  }
  const points=peak?[mine,fork,stop('East spur',68,273)]:[
   stop('Vineyard',72,168),stop('Fern bend',78,208),stop('Ford',78,225),

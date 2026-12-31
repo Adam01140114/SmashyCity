@@ -5501,3 +5501,45 @@ red. Re-run them rather than reading anything into them.
 **`ps -o stat` is the only thing that answers it.** `T` is stopped; `R`/`S` is alive. When a batch
 stops producing results and the machine looks fine, check the state before you conclude it is slow -
 and kill your own by PID, never by name pattern while other agents are live.
+
+## A sweep that picks its sites off the world cannot tell you the world got better
+
+2026-12-31. `tools/geography.mjs` reported two problems. The first was fixed, the run came back with
+**both gone** - the 336 m level run was now 282 m - and the obvious reading was that one fix had
+taken both. It had not. That file walks 12 chunks round the origin densely and then takes three
+SITES per district class from a zone index, and the districts are chosen from the ground (`world.js
+suit`). Change the ground and the districts move; move the districts and the far sites move; and the
+336 m level run at 1368,3456 was simply no longer being walked. Measured directly at that street with
+the file's own method - an 80 m boxcar and a 0.5 m band - it was still there, and 446 m of it rather
+than 336, because `geography.mjs`'s own REACH box had been clipping it.
+
+The same thing happened in the other direction at the end of the work: a 40.4% step appeared in The
+Heights that was **bit-identical on both trees** (11.810 -> 12.706 -> 13.601 m at full precision,
+before and after), and looked like a regression until it was measured at the point.
+
+**A check whose sampling depends on the thing it measures cannot answer "did this get better".** When
+one of those goes green or red after a terrain change, go and measure the named place on both trees
+before you believe either answer - and prefer a check that asks at a coordinate that cannot wander.
+`tools/shoreline.mjs` part 5 is written that way on purpose, and says so.
+
+## A number copied into a comment is still a number you have to change
+
+2026-12-31. Moving the water's edge took down two checks, and both were the same shape: a file had
+written SHORE's inset down instead of reading it.
+
+- `city/riverside.js shoresOf()` had `13` and `35` with the comment "a Lake block ... holds a 13 m
+  beach inside its own edge (city/world.js SHORE)". The comment named the source and the code did not
+  read it. Every lake marsh station went 7.9 m out into the water and `tools/riverside.mjs` went from
+  310 items to 119 - "none of this is really tested".
+- `city/mountain.js` had the tunnel cutting at 6.8 m and its walls at 6.9, which were the right
+  numbers for a 6.6 m carriageway and became the outer lane of a 9.9 m one.
+
+Both are the family `canyon.js` contributed four of on Dec 30 and `GEOGRAPHY.md` calls "a road width
+written down as its answer". **When you change a number other files were built around, grep for its
+VALUE before you measure anything** - the comment that names the owner is the tell, not the defence.
+
+And behind the first of those sat a second fault worth more than it: the marsh station's surface
+probe ran once, at `ds = 0`, and then a slide moved the station up to 3.2 m along the shore to get it
+clear of other items **without re-asking the ground**. It had never shown, because at the old inset
+the probe refused the station outright. **A probe that is not re-asked after a move is a probe about
+a position nothing is at.**

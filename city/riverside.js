@@ -22,7 +22,7 @@ import {ROAD_EDGE} from './roadwidth.js'
 // you can hear it from the road, and the one landmark on a corridor that is otherwise 192 identical
 // chunks. Nothing is moored in a weir chunk - a rowing boat tied across a drop is a rowing boat going over
 // it - and the landing goes with the boat.
-import {B,lakeSurface} from './world.js'
+import {B,lakeSurface,shoreIn} from './world.js'
 import {stepAt,waterZ} from './hydrology.js'
 
 export const WATER=[15,33]       // measured out of surface(); tools/riverside.mjs pins it
@@ -206,13 +206,18 @@ function shoresOf(b){
   out.push({line:b.x+WATER[1],axis:1,face:1,from:b.y})
   return out
  }
- // a Lake block is three chunks by three and holds a 13 m beach inside its own edge (city/world.js
- // SHORE), so the shore runs along whichever of this chunk's sides face dry land.
+ // A Lake block is three chunks by three and its water starts a beach inside its own edge, so the shore
+ // runs along whichever of this chunk's sides face dry land. READ FROM world.js, not written down: this
+ // said 13 and 35, which was a copy of SHORE's own number and stopped being right the moment that
+ // number followed the carriageway (world.js shoreIn - the built platform plus the beach). Measured on
+ // seed 413 with 13 left behind: the stations stood 7.9 m out in the lake, `wetAt` refused them, and
+ // the marsh went from 310 items to 119 - tools/riverside.mjs's "none of this is really tested".
+ const IN=shoreIn()
  const ci=((b.i%3)+3)%3,cj=((b.j%3)+3)%3
- if(ci===0)out.push({line:b.x+13,axis:1,face:0,from:b.y})
- if(ci===2)out.push({line:b.x+35,axis:1,face:1,from:b.y})
- if(cj===0)out.push({line:b.y+13,axis:0,face:0,from:b.x})
- if(cj===2)out.push({line:b.y+35,axis:0,face:1,from:b.x})
+ if(ci===0)out.push({line:b.x+IN,axis:1,face:0,from:b.y})
+ if(ci===2)out.push({line:b.x+B-IN,axis:1,face:1,from:b.y})
+ if(cj===0)out.push({line:b.y+IN,axis:0,face:0,from:b.x})
+ if(cj===2)out.push({line:b.y+B-IN,axis:0,face:1,from:b.x})
  return out
 }
 
@@ -278,13 +283,24 @@ export function marshIn(seed,b,groundAt){
    // a third of itself up the beach
    const probe=[[out,0]]
    for(const dq of [-1,1])for(const dp of [-1,1])probe.push([out+dq*(bl/2-.15),dp*(bw/2-.15)])
-   let ok=true
-   for(const [off,ao] of probe){
-    const p=at(off,ao),g=shoreSurface(seed,b,p[0],p[1])
-    const want=stand?(stand>0?'water':'land'):(off<0?'land':'water')
-    if(want==='water'?g!=='water':(g!=='grass'&&g!=='sand'&&g!=='mud')){ok=false;break}
+   // ...AND IT IS ASKED WHERE THE THING ACTUALLY GOES. This probe used to run once, at ds = 0, and then
+   // the slide below moved the station up to 3.2 m along the shore to get clear of whatever was already
+   // standing there - and nothing asked the ground again at the place it landed. On seed 413 at chunk
+   // 21,21 that walked a sphagnumMound onto the lake's own ring road: the station at SLOT 9 is inside
+   // the 9.9 m carriageway and had only ever been saved by this probe at ds = 0.
+   // (It did not show while the water's edge was a typed 13 m, because the probe at ds = 0 refused the
+   //  station outright then. The moment the edge was derived from the built platform - world.js
+   //  shoreIn - the station became placeable and the slide put it on the tarmac. A probe that is not
+   //  re-asked after a move is a probe about a position nothing is at.)
+   const fits=ds=>{
+    for(const [off,ao] of probe){
+     const p=at(off,ao+ds),g=shoreSurface(seed,b,p[0],p[1])
+     const want=stand?(stand>0?'water':'land'):(off<0?'land':'water')
+     if(want==='water'?g!=='water':(g!=='grass'&&g!=='sand'&&g!=='mud'))return false
+    }
+    return true
    }
-   if(!ok)continue
+   if(!fits(0)&&!fits(-1.6)&&!fits(1.6)&&!fits(-3.2)&&!fits(3.2))continue
    // AND NOTHING SOLID IS ALREADY STANDING THERE. The probes above ask what the GROUND is and nothing
    // asked what was ON it, so a station could be laid straight through a bus stop - the shore was
    // water or grass at all five points, which is all this ever checked. It did not show while the
@@ -295,6 +311,7 @@ export function marshIn(seed,b,groundAt){
    // nudge is how the last one walked into the barn.
    let slide=null
    for(const ds of [0,-1.6,1.6,-3.2,3.2]){
+    if(!fits(ds))continue
     const c=at(out,ds)
     if(!clear(b.items,c[0],c[1],sh.axis?bl:bw,sh.axis?bw:bl,.25))continue
     slide=ds;break

@@ -24,6 +24,9 @@ export const AREA={i0:-8,i1:8,j0:-21,j1:-10},SEA={i0:-8,i1:8,j0:-42,j1:-22}
 export const coastChunk=(i,j)=>i>=AREA.i0&&i<=AREA.i1&&j>=AREA.j0&&j<=AREA.j1
 export const soundChunk=(i,j)=>i>=SEA.i0&&i<=SEA.i1&&j>=SEA.j0&&j<=SEA.j1
 export const X0=AREA.i0*B,X1=(AREA.i1+1)*B,Y0=AREA.j0*B,Y1=(AREA.j1+1)*B   // -384, 432, -1008, -432
+// ...and the SOUND's own x edges, which `sea` below needs so that the open water south of the coast
+// stops where world.js stops drawing it. Derived from SEA, never typed: -384 and 432.
+const SX0=SEA.i0*B,SX1=(SEA.i1+1)*B
 // (the coast road's two ends: corners of the edge streets)
 export const W_END=[-288,Y1],E_END=[X1,-960]
 const sm=t=>{t=max(0,min(1,t));return t*t*(3-2*t)}
@@ -103,7 +106,25 @@ export function shores(seed){
  function sea(x,y){
   let d=min(x-xW(y),xE(y)-x,yN(x)-y)
   d=max(d,min(inletW(y)-abs(x-24),top-y))
-  d=max(d,yS(x)-y)
+  // THE SOUND IS A RECTANGLE, NOT A HALF PLANE, and until this said so `bwShore` below was a field
+  // with a step in it. `yS` is the sound's northern shore and this line used to be `max(d, yS(x)-y)`
+  // with no bound on x at all, so every point south of y = -1000 counted as OPEN WATER however far
+  // east or west of the sound it was - and world.js draws the sound as exactly the chunk rectangle
+  // SEA, with a road and a beach round its other three sides. The two disagreed by 672 m on each
+  // side, which is bwShore's clamp. GEOGRAPHY.md records what that cost: on seed 413 the ground 1 km
+  // west of the sound, in the Ski hill's snow, fell 31 m in 44 m - 94.72% between two road samples
+  // 2 m apart at -1100,-1200 - because the shore mask was told the water was AT the chunk corner at
+  // x = -1056 and 205 m away at the corner beside it. A quarter of a square kilometre of Ski hill and
+  // Snow village stood at 0.6 m with a wall up to it.
+  // (SX0/SX1 are SEA's own x edges, so this cannot drift from the water world.js paints, and the
+  //  rectangle is symmetric about x = 24 - the axis these design coordinates are mirrored about -
+  //  so min(x-SX0, SX1-x) is the same number from either side, which is what keeps the mirrored
+  //  coast identical to the unmirrored one. tools/shoreline.mjs asserts both of those.)
+  // A MINIMUM OF DISTANCES UNDER-STATES how far the water is near a corner of that rectangle, and
+  // the note above says why that is the safe way to be wrong here. The 13 m beach world.js paints
+  // inside the sound's edge is not taken off for the same reason: a bank 13 m too long costs nothing
+  // and a bank 13 m too short is a step at the beach.
+  d=max(d,min(yS(x)-y,x-SX0,SX1-x))
   return min(d,seg(x,y,J0[0],J0[1],J1[0],J1[1])[0]-7.5)
  }
  const C=y=>16+2*sin(y/80+p3)

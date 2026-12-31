@@ -157,6 +157,12 @@ function scan(solid,id,zone){
 // not allowed to touch: city/alignment.js line 331, which decides that a tower is not projected while
 // the pole beside it is, or city/roads.js, which places the pole. Whoever has those: it is one pole,
 // 0.19 m, and deleting this line is how you will know you have it.
+// FIFTEEN LINES OF THIS LIST WENT ON 2026-12-31, and they went because the code learned to ask rather
+// than because the list was trimmed: city/mountain.js crags() kept its three rock formations off each
+// OTHER and off the roads, and never off what the chunk already had, so a tor landed on a snowpine and
+// a cliffFace on a boulder. Seeding its own placed list with the block's blocking items took every
+// snowpine-inside-a-crag and boulder-inside-a-crag pairing out of this file at once. An allowlist that
+// shrinks when a generator starts asking a question is the shape this list is supposed to have.
 //                 count  inner          outer           worst  seen in
 const KNOWN=`
     1  signal         skyscraper      0.19  Downtown
@@ -185,53 +191,38 @@ const KNOWN=`
    22  bambooStand    boulder         0.98  Bamboo grove
    19  boulder        butte           5.00  Copper Hollow
    17  snowpine       boulder         1.11  Snowy pines
-   17  snowpine       limePavement    2.57  Mountain
-   16  snowpine       screeFan        2.85  Mountain
    16  cactus         shalestep       1.34  Dune sea
    15  cactus         pyramid        10.31  Pyramids
-   11  snowpine       cliffFace       1.59  Mountain
    10  cactus         boulder         0.68  Dune sea
    10  boulder        shalestep       1.48  Dune sea
-   10  snowpine       slotMouth       1.04  Mountain
     7  pine           boulder         1.04  Karst pillars
     6  tumbleweed     boulder         0.96  Dune sea
     6  lollipop       icecream        0.37  Ice cream park
     6  oak            stall           0.05  Old town
     6  tumbleweed     shalestep       1.32  Dune sea
     5  lollipop       gumdrop         0.48  Lollipop forest
-    5  snowpine       tiltedBeds      1.54  Mountain
     5  candycane      gumdrop         0.30  Gingerbread town
-    5  snowpine       dolmen          1.44  Mountain
     5  spike          basalt          1.02  Volcano
     5  snowpine       erratic         1.44  Snowy pines
     4  shrub          woodpile        0.58  Bamboo grove
     4  pine           bambooStand     0.81  Karst pillars
-    4  snowpine       rockShelter     1.72  Mountain
     4  cactus         tumbleweed      0.17  Dune sea
     4  soundRail      soundTower      0.20  Whale Sound
-    3  snowpine       erraticTrain    1.09  Mountain
-    3  snowpine       balanceRock     1.21  Mountain
     3  cotton         gumdrop         0.67  Lollipop forest
     3  obelisk        ruin            0.37  Pyramids
     3  umbrella       palm            0.13  Lake
     3  lollipop       cotton          0.22  Lollipop forest
     3  cotton         lollipop        0.22  Lollipop forest
     3  snowpine       snowman         0.25  Snowy pines
-    2  boulder        erraticTrain    0.71  Mountain
     2  well           tent            0.43  Oasis
     2  snowman        woodpile        0.29  Snow village
     2  snowman        erratic         1.22  Snowy pines
-    2  snowpine       tor             1.38  Mountain
     2  woodpile       tent            0.70  Twin Forks
-    2  boulder        tor             1.58  Mountain
     1  lollipop       candycane       0.10  Lollipop forest
     1  candycane      lollipop        0.10  Lollipop forest
-    1  boulder        cliffFace       0.51  Mountain
     1  palm           well            0.22  Oasis
-    1  boulder        rockShelter     0.94  Mountain
     1  sled           snowman         0.01  Snow village
     1  column         ruin            0.32  Pyramids
-    1  boulder        balanceRock     0.91  Mountain
     1  cotton         candycane       0.09  Lollipop forest
     1  candycane      cotton          0.09  Lollipop forest
     1  barrel         tent            0.90  Fernwood
