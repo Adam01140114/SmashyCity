@@ -269,7 +269,7 @@
    "status": "done",
    "verified": [
     "tools/budget.sh cap -> 3 (it correctly detects BogoFlix is in use right now)",
-    "sh tools/suite.sh prints its decision as its first line: 'suite: 3 at a time · BogoFlix in use: yes · swap used 3.68GB (ceiling 6) · memory free 30% (floor 10%) · cap 3'",
+    "sh tools/suite.sh prints its decision as its first line: 'suite: 3 at a time \u00b7 BogoFlix in use: yes \u00b7 swap used 3.68GB (ceiling 6) \u00b7 memory free 30% (floor 10%) \u00b7 cap 3'",
     "run-one.sh calls budget.sh wait before EVERY program, re-checked per program as asked, not once per batch",
     "nothing starts while swap > 6 GB or free memory < 10%"
    ],
@@ -565,25 +565,25 @@
   },
   {
    "id": 64,
-   "status": "in progress",
+   "status": "in_progress",
    "request": "The roads are still too thin - make the lanes wider, like double the width. The designs on the ground are good.",
    "notes": "Agent running. Tractable now that a previous agent centralised the road half-width (ROAD_EDGE / TERRAIN.roadEdge) and proved the conversion identical over 3,498,040 surface samples. The markings must survive; what changes is the width, and everything placed off the road edge has to follow."
   },
   {
    "id": 65,
-   "status": "in progress",
+   "status": "in_progress",
    "request": "Make the explosions cubey, vibrant and charmingly detailed like the Smashy Road screenshots.",
    "notes": "Agent running, with the four reference screenshots. Must not cost frame rate - one mesh per explosion, measured in draw calls and triangles."
   },
   {
    "id": 66,
-   "status": "in progress",
+   "status": "in_progress",
    "request": "Make sure the game runs at a smooth 60fps - right now I am experiencing like 12 fps.",
    "notes": "Agent running. The buried-box lead is spent (45,085 invisible boxes down to roughly 3.7%). This Mac cannot see the problem at one player, so it is CPU-throttled to reproduce phone conditions."
   },
   {
    "id": 67,
-   "status": "in progress",
+   "status": "in_progress",
    "request": "Make sure the game still works on mobile rotated horizontally - it looks glitchy in landscape.",
    "notes": "Agent running. Told to find out what glitchy IS, with photographs at phone viewports in both orientations, before changing anything."
   }
