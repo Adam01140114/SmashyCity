@@ -6057,3 +6057,98 @@ dividers THE ROAD LAYOUT asked for that it fills, so `curb.js` records the rest 
 and the check reads it: 254 of 270 over five seeds, 5.9% abandoned, worst single seed 11.1%, bound at
 15%, and the mutation reads 28.1% and names the zone. **On one seed there is no bound that separates
 them** - the same mutation reads 20.5% against 9.1% healthy - which is what the five seeds are for.
+
+## The inverse of a camera that no longer draws anything
+
+`tools/airaim.mjs` exists because the helicopter's gunsight was pinned to the middle of the screen
+while the guns pointed down the nose. The fix hands the aircraft the bearing to whatever the
+crosshair sits on, and the first version of it was **0.54 rad wrong** because the inverse solved at
+z = 0 instead of at the body's own height. That was found, fixed, measured at 0.014 rad, and
+mutation-tested five ways.
+
+Three weeks later the same check read **0.34 rad**, and the cause was one layer underneath the one
+that had been fixed: `aimAt()` inverts `city/scene.js map()`, the 2D painter's camera, and **the
+driving view has not been painted by that camera since it went 3D.** `city/third.js drive()` builds
+an orthographic camera "at the same angle, so a point lands on the same pixel as in 2D". That
+sentence is true of screen X to the last bit and false of screen Y by exactly **`gnd(x,y) * lift * s`** -
+the terrain height under the point. A 3D camera looks at sea level and draws every point at its own
+ground height; `map()` can only bake ONE ground height, the camera's, into its origin. Measured at
+seed 413 with a plane hovering at 16 m over a 9.19 m rise: the target was drawn at y 326 and the
+inverse put it at y 438, **112.3 px apart**, which is 0.34 rad - twenty degrees - at 30 m.
+
+Three things worth keeping:
+
+**The symptom fix hid the cause.** Adding the altitude term made the sum right for an aircraft over
+flat ground at sea level, which is every place a check without terrain looks. The remaining error is
+the height of whatever you happen to be flying over, so on a landscape it is never zero and on a
+table it is always zero - and AGENTS.md says this project does not build tables.
+
+**`tools/projectview.mjs` compares the two cameras and passes.** It moves a point five metres up and
+asks whether both cameras move it by the same number of pixels. They do: the terrain term is the same
+at both ends and **cancels in a difference**. A check that only ever measures deltas cannot see an
+offset, however large.
+
+**The rule the fix is: ask the camera that drew the frame.** `project()` already picks its camera
+from `drewWith[i]`, because it had the identical trap a fortnight earlier ("Project through the
+camera that actually drew the view", 59ed1a9). Its inverse is `third.unproject()`, beside it, picking
+its camera by the same line - not a second sum in `main.js` that can only drift. The 2D branch stays
+for the classic painter, which really is drawn by `map()`.
+
+## A decision taken per frame, inside a function that is called per frame
+
+`city/aftermath.js footPath()` bends a pedestrian round street wreckage, and `city/streets.js
+person()` calls it once per figure per frame and **adds what it returns to the position it draws the
+figure at.** Anything in that position is being asserted to be continuous in x and y, whether the
+function knows it or not.
+
+It was not. It picked which way round the debris to go by testing whether the step was clear - and it
+tested the *partial* step, from wherever the walker had got to, so the answer changed as the walker
+came on. Measured at seed 413, the fallen signal at (155.26, 85.43) with a car parked at the kerb
+behind it: a figure walking north was eased 0.96 m to the near side, and then in one 10 cm step of
+travel its offset went from **+0.68 m to -4.49 m** - 5.17 m sideways between two frames, straight
+across the street. Two metres on, both ways round were blocked at the weight it had reached and the
+offset snapped from -0.39 to 0.
+
+**Neither decision was wrong. Both were taken at the wrong moment.** The near way round really was
+blocked and the far way round really was clear. The fault is that a question about an obstacle was
+being asked afresh at every point on the approach, when its answer is a property of the obstacle and
+the line.
+
+So the probe now runs at full extent, **abreast of the obstacle**, where the detour is at its widest
+and where it either fits or does not. That point does not move as the walker approaches, so the side
+is settled before the ramp starts and only the ramp varies. Same two ways round, same preference, same
+clearance rule, no frame in which the answer changes its mind.
+
+**If a function is called every frame and its output is added to something drawn, the thing to test
+is a sweep, not a sample.** The check now walks 8 m in 10 cm steps and asserts no step moves the
+figure more than one step's worth.
+
+## A literal left behind by a road widening, found three weeks later in a check about job counts
+
+This is the third entry about ROAD_EDGE going from 6.6 to 9.9 (see "Two families of number" and "The
+paved band vanished"), and the one that took longest to surface, because what went red was not a
+geometry check.
+
+`city/errands.js contacts()` turns a shop into a job stop with two numbers measured out from the
+block edge - which is the road's own centre line. They were the literals **3** (where your car pulls
+up) and **7.65** (where the contact stands, and the spot it tests for being free). At 6.6 the first
+was in the kerb lane and the second was 0.8 m behind the kerb stone, on the pavement. At 9.9 neither
+followed the road out: the car stops in the **inner lane**, 6.9 m off the kerb in the moving traffic,
+and the contact waits 2.5 m inside the tarmac - exactly where `city/curb.js` parks the kerb cars.
+
+Nothing went red for a shopkeeper standing in a traffic lane. What went red, in a check about how
+many jobs exist, is that `contacts()` uses that same point to ask whether the spot is free, so every
+shop with a car parked near it quietly left the job board. Measured over 33 seeds x 3 hours of fresh
+starts, 1,272 shops: **202 struck off, every one of them by a `curbCar`**, where the 6.6 m road struck
+off exactly none. The Big Score needs four shops within range of one another, so losing one shop in
+six took it from 38 of 99 starts to 25, under a bar of 30.
+
+**The distance between the fault and the red light is the whole lesson.** The symptom was a count,
+three files away, and the first instinct a count invites is to widen the sample or lower the bar -
+either of which would have buried a person standing in the road for good. What settled it was
+measuring the same thing on the tree as it was when the check last passed: the blocked-spot count was
+0 there and 202 here, with nothing in `errands.js` having changed.
+
+`tools/bigscore.mjs` now asks the world what is under the contact's feet - `surface(cx,cy)` must read
+`stone`, the footway - which is one line, fails the moment the sum drifts off the kerb again at any
+road width, and names the person standing in the road instead of the missing jobs.

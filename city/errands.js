@@ -2,6 +2,10 @@ import {openAt} from './shops.js'
 import {logical,project} from './alignment.js'
 import {mix} from './region.js'
 import {closed} from './network.js'
+// (the street section: read inside contacts(), never at module-body time - terrain.js is in the
+//  import cycle alignment -> world -> terrain -> alignment, and `roadEdge`/`kerb` are getters onto
+//  city/roadwidth.js for exactly that reason)
+import {TERRAIN} from './terrain.js'
 
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const names=['Paz','Rey','Lou','Zee','Cam','Sal','Ash','Kai']
@@ -17,7 +21,33 @@ function contacts(g){
    const [u,v]=b.aligned?logical(g.seed,o.x,o.y):[o.x,o.y]
    if(v-b.y>21)continue
    const curb=d=>b.aligned?project(g.seed,u,b.y+d):[u,b.y+d]
-   const [x,y]=curb(3),[cx,cy]=curb(7.65)
+   // WHERE THE CAR STOPS AND WHERE THE CONTACT WAITS - BOTH MEASURED OFF THE ROAD, NOT TYPED.
+   //
+   // `d` is metres out from the block edge, which is the road's own centre line. These were the
+   // literals 3 and 7.65, and both were written for the 13.2 m carriageway this game had until
+   // Dec 30 2026 (city/roadwidth.js: ROAD_EDGE 6.6 -> 9.9, "make the lanes wider like double the
+   // width"). At 6.6, 3 put the car in the kerb lane and 7.65 put the contact 0.8 m back from the
+   // kerb stone, standing on the pavement. Neither followed the road out: at 9.9 the car stops in
+   // the INNER lane, 6.9 m off the kerb and in the moving traffic, and the contact waits 2.5 m
+   // inside the tarmac - which is precisely where city/curb.js parks the kerb cars.
+   //
+   // So the test below stopped asking "has the contact got somewhere to stand on the pavement" and
+   // started asking "is a car parked on this patch of road", which it very often is. Measured over
+   // 33 seeds x 3 hours of fresh starts, 1,272 shops: 202 struck off, every one of them by a
+   // `curbCar`, where the 6.6 m road struck off exactly none. The Big Score needs four of these
+   // within range of one another, so losing one shop in six cost a third of the jobs in the world -
+   // 38 of 99 start positions down to 25 - and that is what tools/bigscore.mjs went red for.
+   //
+   // Derived now, off the one place a road's width is decided, and both give back their old number
+   // at 6.6 to the centimetre: the same discipline city/curb.js wrote down for the parked cars
+   // themselves ("5.39 was that distance written down as its answer, for a 13.2 m carriageway...
+   // Derived, it gives back exactly 5.39 at 6.6, so nothing moves at the old width"). The car stops
+   // 3.6 m in from the edge of the tarmac - the kerb lane, at any width - and the contact waits a
+   // stride behind the kerb stone, on the footway, which is the only place a person can stand. The
+   // walk between the two is 4.65 m at the old width and 4.40 at the new, so what the contact
+   // actually does on screen (city/errands.js contact(), which steps them to within 1.85 m of the
+   // car) is unchanged.
+   const [x,y]=curb(TERRAIN.roadEdge-3.6),[cx,cy]=curb(TERRAIN.kerb+.8)
    if(b.items.some(k=>k!==o&&!k.gone&&k.block&&Math.abs(k.x-cx)<k.w/2+.3&&Math.abs(k.y-cy)<k.l/2+.3))continue
    const id=mix(g.seed,Math.round(x),Math.round(y))
    stops.push({x,y,cx,cy,id,name:o.shop.name,who:names[id%8],zone:b.zone})
