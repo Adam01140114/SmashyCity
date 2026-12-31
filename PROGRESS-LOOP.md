@@ -10809,3 +10809,90 @@ All five are now **green at `aed9381` and green at `3006bce`**, with the source 
 detached worktrees so the only difference between the trees is the world. None of those five source
 files changed between `aed9381` and `main`, so that is a clean comparison. That is the real proof of
 this work: they no longer flip when the zones move.
+
+# Three standing reds on the gameplay path: the aim, the aftermath and the job board
+
+Three checks that had been red for a while and belonged to nobody. Two of them failed with *"The
+expression evaluated to a falsy value"* and no message at all, which is a check that has told you
+nothing and charged you an hour for it. Every bare assertion in both files has a message now - the
+place, the numbers, the seed, and what it expected - and the two that were failing say outright what
+to look at next.
+
+## airaim: the sight and the shot disagreed by twenty degrees, and the camera was the reason
+
+*"the aim the guns were given is 0.35 rad away from the bearing of the thing the crosshair was
+sitting on."* It is the fault `airaim` was written for, back in a new coat, and the coat is the
+interesting part: the previous fix was correct and treated a symptom.
+
+`city/main.js aimAt()` inverts `city/scene.js map()` - the 2D painter's camera. **The driving view
+has not been painted by that camera since it went 3D.** The orthographic camera `city/third.js
+drive()` builds agrees with `map()` on screen X to the last bit and differs on screen Y by exactly
+the terrain height under the point: a 3D camera looks at sea level and draws everything at its own
+`gnd(x,y)`, while `map()` bakes one ground height - the camera's - into its origin. Seed 413, a plane
+at 16 m over a 9.19 m rise: the target drawn at y 326, the inverse solving at y 438. 112 px, 0.34 rad,
+ten metres of miss at thirty.
+
+The fix is a rule rather than a sum: **ask the camera that drew the frame.** `third.project()` already
+picks its camera from `drewWith[i]` - it had this same trap a fortnight ago. `third.unproject()` sits
+beside it and picks by the same line, so a frame drawn with the chase camera is inverted with the
+chase camera and the two cannot drift apart. `aimAt()` keeps its own sum for the classic 2D view,
+which really is drawn by `map()`.
+
+Flown in the game, not only in the check: a parked helicopter found in the world, boarded, taken up
+on W, the pointer put on a traffic car. The crosshair and the car are drawn on the same pixel
+(284, 197), the aim handed to the pods is 0.11 rad off the car's true bearing, and the rocket leaves
+on that bearing. Before, in the same scene, 0.34.
+
+Mutation-tested three ways: the old 2D inverse (red, 0.34 rad), `unproject()` through the perspective
+camera instead of the drawn one (red, 1.64 rad), and solving at sea level instead of the body's
+height (red, 0.76 rad).
+
+**And a note on why no check saw it.** `tools/projectview.mjs` compares the two cameras and passes:
+it moves a point five metres up and asks whether both move it by the same number of pixels. They do.
+The terrain term is identical at both ends and cancels in a difference. A check that only measures
+deltas cannot see an offset.
+
+## aftermath: a pedestrian jumped five metres sideways between two frames
+
+`city/aftermath.js footPath()` is called once per figure per frame and what it returns is added to
+the position the figure is DRAWN at, so its output has to be continuous. It chose which way round the
+wreckage to go by testing the partial step from wherever the walker had got to, so the choice could
+flip mid-approach. Seed 413, the fallen signal at (155.26, 85.43) with a car parked at the kerb: the
+offset went +0.68 m to **-4.49 m** in one 10 cm step of travel, and later snapped from -0.39 to 0.
+
+Both decisions were right; both were taken at the wrong moment. Which way round is a property of the
+obstacle and the line, not of how far along it you are, so the clearance probe runs at full extent,
+abreast of the obstacle. The side is settled before the ramp starts and only the ramp varies.
+
+**Can it happen in play?** Yes, and it is the kind a player sees rather than measures:
+`city/streets.js person()` applies it to every figure drawn within 12 m of wreckage, and there are
+112 traffic signals and 1,290 parked cars in 961 chunks of seed 413 to make the pairing with.
+
+## bigscore: a literal left behind by the road widening, surfacing in a count
+
+25 of 99 fresh starts had a Big Score in them, against a bar of 30. The temptation with a count is to
+widen the sample or lower the bar. The same sweep on the tree as it was when this check last passed
+reads **38**, so something had changed in the world.
+
+`city/errands.js contacts()` had two literals measured from the road's centre line: **3** for where
+your car pulls up and **7.65** for where the contact stands - and 7.65 is also the spot it tests for
+being free. Both were written for the 13.2 m carriageway. On the 19.8 m one, the car stops in the
+inner lane and the contact waits 2.5 m inside the tarmac, where `city/curb.js` parks the kerb cars.
+So "has the contact got somewhere to stand on the pavement" had quietly become "is a car parked on
+this patch of road", and it very often is: **202 of 1,272 shops struck off, every one by a `curbCar`,
+where the 6.6 m road struck off none.**
+
+Both derived off `TERRAIN` now, both giving back their old number at 6.6 to the centimetre - the
+discipline `city/curb.js` already wrote down for the parked cars themselves. 44 of 99 starts, and the
+car stops in the kerb lane where "Stop at curb" says it does.
+
+The check asks the world what is under the contact's feet now - `surface(cx,cy)` must read `stone` -
+which goes red on the old build naming the person standing in the road, instead of going red three
+files away about missing jobs.
+
+## What was run
+
+`parses`, `exports`, `pageerr`, `determinism`, `boxbudget`, `spellbound`, `airaim`, `aftermath`,
+`bigscore`, and the checks that read the four files touched: `flightdeck`, `missiles`, `shooting`,
+`turbo`, `projectview`, `fourplayer`, `cockpit`, `wrecks`, `economy`, `drawn`, `knockdown`,
+`activities`, `reached`, `pedestrians`, `patrol`, `carboom`, `scale`.

@@ -71,11 +71,33 @@ export function footPath(world,x,y,axis){
   if(Math.abs(side)>=edge)continue
   const f=Math.min(1,Math.max(0,1-approach/2.6)),weight=f*f*(3-2*f)
   const first=q.type==='glass'&&!axis?-1:side<0?-1:1
+  // WHICH WAY ROUND IS A FACT ABOUT THE OBSTACLE AND THE LINE, NOT ABOUT HOW FAR ALONG IT YOU ARE.
+  //
+  // This is called once per figure per frame (city/streets.js person) and what it returns is ADDED TO
+  // THE DRAWN POSITION, so it has to be continuous in x and y or a pedestrian teleports. It was not.
+  // The clearance test used to run against the PARTIAL step - `start` to `x + shift * weight` - so the
+  // answer changed as the walker came on, and the moment the near way round stopped being clear the
+  // function switched to the far way round at whatever weight it had reached by then. Measured at seed
+  // 413, the fallen signal at (155.26, 85.43) with a car parked at the kerb behind it: a figure walking
+  // north was eased 0.96 m to the near side, and then in one 10 cm step of travel its offset went from
+  // +0.68 m to -4.49 m - 5.17 m sideways between two frames, straight across the street. Then, two
+  // metres on, both ways round were blocked at the weight it had and the offset snapped from -0.39 to
+  // 0. Nothing about either decision was wrong; both were taken at the wrong moment.
+  //
+  // So the side is chosen from the step the walker will ACTUALLY take - the full one, taken ABREAST of
+  // the obstacle, which is where the detour is at its widest and where it either fits or does not.
+  // That probe does not move as the walker approaches, so the side is settled before the ramp starts
+  // and `weight` is then the only thing that varies: the offset eases out from nothing, holds, and
+  // eases back. Same two ways round, same preference, same clearance rule - and no frame in which the
+  // answer changes its mind.
+  const abreast=axis?{x,y:q.y+q.dy/2}:{x:q.x+q.dx/2,y}
   for(const sign of [first,-first]){
-   const shift=(sign*edge-side)*weight
-   const p={x:x+(axis?shift:0),y:y+(axis?0:shift)}
-   if(!world.clear(start,p,.24))continue
-   x=p.x;y=p.y;break
+   const full=sign*edge-side
+   const to=axis?{x:abreast.x+full,y:abreast.y}:{x:abreast.x,y:abreast.y+full}
+   if(!world.clear(abreast,to,.24))continue
+   const shift=full*weight
+   x+=axis?shift:0;y+=axis?0:shift
+   break
   }
  }
  if(x!==start.x||y!==start.y)return {dx:x-start.x,dy:y-start.y}

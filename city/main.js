@@ -1668,6 +1668,34 @@ const mouseAim=()=>mouse.on&&!isTouch&&!(view3d()&&POVS[prefs.view%POVS.length]?
 function aimAt(vi,b){
  const cam=city.cams[vi];if(!cam||!cam.s)return null
  const r=road.getBoundingClientRect(),X=(mouse.x-r.left)*city.w/r.width,Y=(mouse.y-r.top)*city.h/r.height
+ // THE INVERSE HAS TO BE THE INVERSE OF WHATEVER DREW THE FRAME, and for every 3D view that is not
+ // the sum below it.
+ //
+ // The sum below inverts city/scene.js map() - the 2D painter's camera. The driving view has not been
+ // painted by that camera since it went 3D: city/third.js drive() builds an ORTHOGRAPHIC camera "at
+ // the same angle, so a point lands on the same pixel as in 2D", and chase() a perspective one. "The
+ // same pixel" is true of screen X to the last bit and false of screen Y by exactly the terrain height
+ // under the point - a 3D camera looks at sea level and draws every point at its own `gnd(x,y)`, while
+ // map() can only bake ONE ground height, the camera's, into its origin. Measured at seed 413 with a
+ // plane hovering at 16 m over a 9.19 m rise: the target was drawn at y 326 and this sum put it at
+ // y 438, 112 px apart, which came out as an aim 0.34 rad - twenty degrees - off the thing the
+ // crosshair was sitting on. You shot at what you were not aiming at, in the view the game ships in.
+ //
+ // That is the SAME FAULT this function was last rewritten to fix, and it came back because the fix
+ // treated a symptom: the aircraft's own altitude term was added to a 2D inverse, when what was wrong
+ // was the camera. Over flat ground at sea level the two cameras agree for ever and nothing shows; this
+ // repository does not build flat worlds (AGENTS.md, "The world is a landscape, not a table"), so the
+ // error is the height of whatever you are flying over.
+ //
+ // So the pointer is now put back into the world by third.unproject(), which is project() run
+ // backwards through the camera that view was actually drawn with - the same camera, chosen by the
+ // same line, so the two cannot drift apart. The height it solves at is the body's own, exactly as
+ // before: exact for anything at your own altitude, near enough for the street when you fly low.
+ if(view3d()){
+  const at=third.unproject(vi,X,Y,third.gnd(b.x,b.y)+(b.z||0))
+  if(at)return Math.atan2(at[0]-b.x,at[1]-b.y)
+ }
+ // THE CLASSIC 2D VIEW, which really is painted by map(), so its own inverse is the right one.
  // The stunt cinematic widens the orthographic frustum, and third.js drive() cannot write that back into
  // cam.s (it is smoothed from its own last value, so it would compound every frame). It records the
  // factor in cam.cine instead. Without this the mouse aimed through a frame up to 18% narrower than the

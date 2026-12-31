@@ -2148,6 +2148,36 @@ void main(){
   const p=new T.Vector3(x,this.gnd(x,y)+z,-y).project(cam);if(p.z>1||Math.abs(p.x)>1.2||Math.abs(p.y)>1.2)return null
   return [v.x0+(p.x+1)/2*v.w,v.y0+(1-p.y)/2*v.h]
  }
+ // ...AND BACK: WHERE A PIXEL IS, on the level plane at world height `h` (metres above sea level, so
+ // `this.gnd(x,y)+z` for a body). Canvas pixels in, world [x,y] out - the exact inverse of project()
+ // above, through the SAME camera, chosen by the SAME line.
+ //
+ // It exists because city/main.js aimAt() carried a hand-written inverse of the 2D painter's camera
+ // and the picture has not been painted by that camera since the driving view went 3D. The two agree
+ // on screen X to the last bit and differ on screen Y by exactly `gnd(x,y) * lift * s` - the terrain
+ // height under the point, which a 3D camera looking at sea level draws and a 2D map that bakes one
+ // ground height into its origin cannot. Measured at seed 413 with a plane at 16 m: 112.3 px apart on
+ // a 9.19 m rise, which came out as an aim 0.34 rad off what the crosshair was sitting on. On a flat
+ // world at sea level the two would have agreed for ever, which is why this stayed hidden - and this
+ // repository does not build flat worlds (AGENTS.md).
+ //
+ // So the rule, and it is general: ASK THE CAMERA THAT DREW THE FRAME. An inverse written against any
+ // other camera can only drift, and a SECOND copy of this one would drift the same way - which is why
+ // this is a method beside project() and not a sum in a caller.
+ unproject(i,px,py,h){
+  const v=this.rects?.[i];if(!v||!v.w||!v.h)return null
+  const cam=this.drewWith?.[i]==='ortho'?this.ortho?.[i]:this.camFor(i)
+  if(!cam)return null
+  const nx=(px-v.x0)/v.w*2-1,ny=1-(py-v.y0)/v.h*2
+  const near=new T.Vector3(nx,ny,-1).unproject(cam),far=new T.Vector3(nx,ny,1).unproject(cam)
+  const dy=far.y-near.y
+  // Looking along the plane: there is no one answer, so say so rather than return a number off a
+  // division by nothing. (An orthographic camera at elevation asin(k) never does; a chase camera
+  // level with the ground can.)
+  if(Math.abs(dy)<1e-6)return null
+  const t=(h-near.y)/dy
+  return [near.x+(far.x-near.x)*t,-(near.z+(far.z-near.z)*t)]
+ }
  // The driving view in 3D (PROGRESS-LOOP.md): the 2D view's own camera (scene.js works out where it looks, how close,
  // the shake) through an orthographic camera at the same angle - looking down at asin(k) from the south-west, screen
  // right along (U, V) - so a point lands on the same pixel as in 2D; but it's a real 3D scene, with a depth buffer:
