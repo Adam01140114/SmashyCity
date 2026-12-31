@@ -43,7 +43,7 @@ import {flyingGun} from './air.js'          // armed and airborne: when the cros
 import {pace,levels,budget,STARS} from './traffic.js'
 import {starText} from './wanted.js'
 import {Turntable,CHARS} from './crew.js'
-import {carNear,screenDir,moveAxes,SPRINT} from './walker.js'
+import {carNear,carToward,screenDir,moveAxes,SPRINT} from './walker.js'
 import {doorNear as _doorNear,exitNear as _exitNear,towerNear as _towerNear} from './inside.js'
 import {Net} from './net.js'
 import {Third,PMIN,PMAX,LOOK} from './third.js'
@@ -1403,6 +1403,16 @@ for(let b of document.querySelectorAll('[data-control]')){
   // same guard as the steering zones: capture can refuse, and an uncaught throw here would skip the line
   // below that actually registers the press, leaving the button dead with a thumb on it
   e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}
+  // GET IN: the same button, one step earlier. If a car is in sight but not within reach, this
+  // press starts the walk to it instead of trying to open a door that is forty metres away - and
+  // the walk ends by calling the ordinary act() the moment you arrive, so there is one way into a
+  // car and this only decides WHEN it happens. Next to one already, nothing changes.
+  const q=g.players[0]
+  if(b.dataset.control==='KeyE'&&q&&q.walker&&!q.car&&!carNear(g,q.walker)){
+   const t=carToward(g,q.walker)
+   if(t){autoWalk={car:t,at:g.t,far:Math.hypot(t.x-q.walker.x,t.y-q.walker.y)}
+    b.classList.add('pressed');init();launch();return}
+  }
   touches.set(e.pointerId,b.dataset.control);b.classList.add('pressed');init();launch()
  }
  b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{touches.delete(e.pointerId);b.classList.remove('pressed')}
@@ -1801,6 +1811,52 @@ function control(i,split,pi=i){
   const raw=touchRun!=null?touchRun:Math.min(1,Math.hypot(dF+aF,dR+aR))
   const mv=moveAxes(LK.mv||(LK.mv={f:0,r:0}),{f:dF,r:dR},{f:aF,r:aR},Math.min(dtNow,.1))
   let f=mv.f,r=mv.r
+  // THE WALK TO THE CAR. Robert: "clicking the big 'get in' icon will auto walk you to it and show
+  // an animation of you getting inside that seamlessly transitions into you driving off".
+  //
+  // It is laid over the movement rather than beside it: whatever the player's own controls asked
+  // for this frame is replaced while the walk is running, so there is no second mover to keep in
+  // step with the first, and touching a control is what CANCELS it - a walk you cannot interrupt
+  // is a cutscene, and this one has traffic in it.
+  //
+  // It steers toward the car's CURRENT place every frame rather than a point remembered when the
+  // button was pressed. Most of the cars worth taking are driving, and a walk to where one used to
+  // be is a walk to the middle of the road.
+  const walk=i===0?autoWalk:null
+  if(walk&&walk.car&&q.walker){
+   // THE CANCEL IS ABOUT INPUT, NOT MOTION. This asked "is the player moving?" - and on a phone the
+   // player is ALWAYS moving, because the running is automatic now, so the walk was called off on
+   // the frame after it started, every time. What has to call it off is the player ASKING for
+   // something: a thumb on a steering half, or a key or stick on anything else.
+   const asked=touchRun!=null?(TC.l||TC.r):raw>.12
+   if(asked)autoWalk=null
+   else if(!g.cars.includes(walk.car)&&!walk.car.source)autoWalk=null   // it drove off or was wrecked
+   else if(g.t-walk.at>14)autoWalk=null                                  // and it cannot run forever
+   else{
+    const tx=walk.car.x,ty=walk.car.y,dx=tx-q.walker.x,dy=ty-q.walker.y
+    LK.yaw=-Math.atan2(dx,dy)                    // hold the heading the keys would have given
+    f=1;r=0;if(LK.mv){LK.mv.f=1;LK.mv.r=0}
+    walk.far=Math.hypot(dx,dy)
+    // ARRIVED: hand it to the game's own act(), so boarding is the one code path it has always
+    // been - the carjack award, the heat, the rider's face, all of it - and not a second copy.
+    if(carNear(g,q.walker)){
+     // THE MOMENT AT THE DOOR. Robert asked for "an animation of you getting inside that seamlessly
+     // transitions into you driving off". The seamless half is already true - the car is the one
+     // you were walking at, the camera is already on it, and on a phone the throttle is automatic
+     // so it pulls away the instant you are in. What was missing was a BEAT: without one the
+     // walker simply stops existing and a car starts moving, which reads as a glitch rather than
+     // as getting in.
+     //
+     // A puff of dust at the door and a small camera settle, borrowed from the two effects the game
+     // already has. Deliberately not a scripted cutscene: it costs nothing, cannot desync from the
+     // simulation, and is over before the car has left the kerb.
+     const door=carNear(g,q.walker)
+     g.spray(q.walker.x,q.walker.y,'#efe4c8',9,.17,true)
+     g.shake=Math.max(g.shake||0,.09)
+     autoWalk=null;q.getIn=g.t;g.act(q)
+    }
+   }
+  }
   // THE PHONE RUNS YOU FORWARD, down the way you are already facing - not down a stick direction,
   // because there is no stick. It goes in AFTER moveAxes so the ramp that smooths a key press has
   // nothing to do here: holding a side of the screen is not a direction being pushed, it is a
@@ -1932,6 +1988,9 @@ function actKey(pi){
 // telling someone to press E on a phone is worse than saying nothing, because they go looking for it.
 // Returning the lead-in rather than the key is what makes the touch case possible at all: "Tap" is
 // not "Press"+something, so no amount of changing actKey() could have produced it.
+// THE WALK TO A CAR, if one is running. One at a time and player one only: it is the phone's
+// control, and a second player on the same screen has their own thumbs.
+let autoWalk=null
 const touching=()=>document.body.classList.contains('touch')
 function actLead(pi){return touching()?'Tap':'Press '+actKey(pi)}
 function fireLead(pi){return touching()?'Tap the right side':fireKey(pi)}
@@ -2281,6 +2340,33 @@ function hud(){
  // (city/city.css), which does NOT release a pointer capture and does NOT fire pointerup or
  // lostpointercapture - so `Space` would stay in `touches` with the handbrake locked on for the rest of the
  // drive. Clear the press by hand whenever it goes away.
+ // THE BIG GET IN BUTTON. Robert's reference is Smashy Road's: one large icon that walks you to the
+ // car rather than a small label you have to be standing on top of. It is the SAME button that has
+ // always been there - growing it and renaming it beats adding a second one that does nearly the
+ // same thing, which is how a phone ends up with two buttons a thumb has to choose between.
+ //
+ // Three things it can say, and they are three different actions: get out (driving), get in (on
+ // foot with a car in sight), and the old In/Out (on foot with nothing to walk to - a door, a lift,
+ // a boat). The last keeps its name because it is still that button.
+ {
+  const act=document.querySelector('[data-control=KeyE]')
+  if(act){
+   const q0=g.players[0]
+   const nearB=q0&&q0.walker?carNear(g,q0.walker):null
+   const far=!!(q0&&q0.walker&&!q0.car&&!nearB&&carToward(g,q0.walker))
+   act.dataset.near=nearB?'1':'0';act.dataset.hasW=q0&&q0.walker?'1':'0'
+   const label=q0&&q0.car?'Get out':far?'Get in':'In/Out'
+   if(act.textContent!==label)act.textContent=label
+   // what it decided, readable from a check and from the console without reaching into the module
+   act.dataset.mode=q0&&q0.car?'out':far?'walk':'near'
+   act.classList.toggle('big',far||!!autoWalk)
+   // ...and tell the stylesheet how wide it ended up, so Jump can sit beside it rather than under
+   const ab=act.getBoundingClientRect()
+   if(ab.width)document.documentElement.style.setProperty('--actW',Math.round(ab.width)+'px')
+   if(ab.height)document.documentElement.style.setProperty('--actH',Math.round(ab.height)+'px')
+   act.classList.toggle('going',!!autoWalk)
+  }
+ }
  const touchJump=document.querySelector('[data-control=Space]')
  if(touchJump&&touchJump.hidden!==!walking){
   touchJump.hidden=!walking
@@ -2553,6 +2639,41 @@ function frame(now){
    // over the car, but kept inside this player's view (a car at the edge of the screen)
    const half=el.offsetWidth/2/(el.parentElement.clientWidth||1)*100,x0=v.x0/city.w*100,x1=(v.x0+v.w)/city.w*100,y0=v.y0/city.h*100
    el.style.left=clamp(at[0]/city.w*100,x0+half+.8,x1-half-.8)+'%';el.style.top=Math.max(y0+14,at[1]/city.h*100)+'%'}
+ }
+ // THE DOTTED LINE TO THE NEAREST CAR, drawn between the two points the cameras already give the
+ // floating prompts - so it lands correctly in the orthographic driving view and the perspective
+ // chase view without knowing which it is in.
+ //
+ // It is shown only when there is something to say: on foot, with a car in sight that is not already
+ // within reach (a line to a car you are touching is clutter), and never while a menu is up.
+ {
+  const line=$('carLine'),ink=$('carLineInk')
+  const v0=onFoot.find(v=>v.i===0),q0=v0?.q
+  let a=null,b2=null
+  if(line&&q0&&q0.walker&&!q0.down&&!q0.out&&!menu.open&&!crew.open){
+   const nearNow=carNear(g,q0.walker)
+   const tgt=autoWalk?.car||(!nearNow?carToward(g,q0.walker):null)
+   line.dataset.near=nearNow?'1':'0';line.dataset.tgt=tgt?'1':'0'
+   if(tgt){
+    const look=solid.includes(v0)
+    const proj=(x,y,z)=>look?third.project(0,x,y,z):city.map(x,y,z)
+    a=proj(q0.walker.x,q0.walker.y,(q0.walker.z||0)+1.1)
+    b2=proj(tgt.x,tgt.y,(tgt.z||0)+(tgt.p?.cls==='heli'?3.2:1.3))
+   }
+  }
+  // AN SVG ELEMENT HAS NO `hidden` PROPERTY. `line.hidden` is undefined on an SVGElement, so
+  // `line.hidden=false` quietly makes up a JavaScript property and changes nothing on screen - the
+  // authored attribute stays and the line is hidden for ever. Worse, a check that reads back
+  // `!line.hidden` reads the made-up property and reports the line visible, which is exactly what
+  // mine did. The attribute is the thing that decides, so set the attribute.
+  const show=!!(a&&b2)
+  if(line){
+   if(show)line.removeAttribute('hidden');else line.setAttribute('hidden','')
+   if(show){
+    ink.setAttribute('x1',(a[0]/city.w*100).toFixed(2));ink.setAttribute('y1',(a[1]/city.h*100).toFixed(2))
+    ink.setAttribute('x2',(b2[0]/city.w*100).toFixed(2));ink.setAttribute('y2',(b2[1]/city.h*100).toFixed(2))
+   }
+  }
  }
  // THE CROSSHAIR - on foot, and now in the air. Robert: "Planes and helicopters should have guns on
  // the wings that can be fired, aimed with a crosshair." The guns in city/air.js have always fired

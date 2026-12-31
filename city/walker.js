@@ -505,6 +505,32 @@ export function driverDown(g,a){
  g.emit('driverdown',{was})
 }
 // the nearest car a crew member on foot could get into (and its driver kicked out)
+// THE CAR THE DOTTED LINE POINTS AT, and the one the big button walks you to.
+//
+// Robert: "a dotted line will be drawn to the nearest car and clicking the big 'get in' icon will
+// auto walk you to it". carNear() below answers a different question - is one close enough to climb
+// into RIGHT NOW, within about two metres - and it is the right question for the key press. This is
+// the one you can SEE from where you are standing.
+//
+// Same rules about what may be taken, so the line can never point at a car the button would refuse:
+// not a legend's, not a wreck, not someone else's moving player car, nothing on another floor. A
+// parked kerb car counts, exactly as it does for carNear, because taking one is how most runs start.
+export const REACH=46
+export function carToward(g,w,R=REACH){
+ if(!w||w.inside)return null
+ let best=null,bd=R*R
+ for(const a of g.cars){
+  if(a.who==='legend'||a.hp<=0||(a.who==='player'&&!a.parked)||a.z-(a.floor||0)>.5)continue
+  const dx=a.x-w.x,dy=a.y-w.y,d2=dx*dx+dy*dy
+  if(d2<bd){bd=d2;best=a}
+ }
+ if(Math.abs(w.z||0)<.9)for(const o of g.world?.near?.(w.x,w.y,R)||[]){
+  if(o.type!=='curbCar'||o.gone)continue
+  const dx=o.x-w.x,dy=o.y-w.y,d2=dx*dx+dy*dy
+  if(d2<bd){bd=d2;best={...o,p:autos[o.model],z:0,parked:true,who:'parked',source:o}}
+ }
+ return best
+}
 export function carNear(g,w){
  let best=null,bd=1e9
  for(let a of g.cars){

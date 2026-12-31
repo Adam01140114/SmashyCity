@@ -140,6 +140,15 @@ try {
   const pt=(t,btns)=>road.dispatchEvent(new PointerEvent(t,{pointerId:4,button:0,buttons:btns,pointerType:'mouse',
    clientX:innerWidth/2,clientY:innerHeight/2,bubbles:true,isPrimary:true}))
   const frames=n=>new Promise(async res=>{for(let i=0;i<n;i++)await new Promise(r=>requestAnimationFrame(r));res()})
+  // AND DO IT SOMEWHERE QUIET. This half was intermittent - it passed alone and failed in a batch -
+  // because where the walker lands when he steps out is not a property of the controls: a passing
+  // car clips him, he goes down, and a walker who is down does not fire. tools/footturn.mjs had the
+  // same flake for the same reason, and a flaky check is worse than a failing one.
+  //
+  // It goes here, WHILE STILL IN THE CAR, because __dev.go() moves the car - calling it on foot
+  // later made this fail every time instead of sometimes, which is at least an honest wrong.
+  __dev.go(1464,434)
+  await new Promise(r=>setTimeout(r,1400))
   // STOP THE CAR BEFORE GETTING OUT. Stepping out at 33 m/s knocks the walker down, and a walker
   // that is down does not fire - so this half would report "the click does not shoot on foot" about
   // a player who was lying in the road.
@@ -174,6 +183,8 @@ try {
    await frames(10)
   }
   const w2=g.players[0].walker
+  for(let n=0;n<240&&w2&&(w2.down||w2.swim);n++)await new Promise(r=>requestAnimationFrame(r))
+  if(w2&&w2.down)return {bad:'the walker is still down after 4 s'}
   if(!clearOf())return {bad:'could not get clear of a thing to interact with'}
   if(w2.swim||w2.down)return {bad:w2.swim?'the walker is swimming':'the walker is down'}
   // Read the COMMAND here too, not the tracer. On foot a shot can be swallowed by the gun's

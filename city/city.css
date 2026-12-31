@@ -174,7 +174,15 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
  /* right:0 in portrait; in landscape layoutHud() moves it left of the speedometer, because the
     rows cannot all fit in 156 px of top two fifths and width is what that orientation has spare */
  #touch .act{right:var(--hudActRight,0)}#touch .fire{right:10.4em;background:#d8342ac9}
- #touch .jump{right:calc(var(--hudActRight,0px) + 5.2em)}
+ /* Jump sits inboard of In/Out, and the gap has to follow In/Out's width - which is no longer one
+    width. The big Get in button is 81 px where the plain one is 54, so a fixed 5.2em offset put
+    Jump 18 px underneath it and whichever painted last took both taps. --actW is the button's own
+    measured width (city/main.js), so the two cannot drift apart again. */
+ /* ...and the same height, so the two share a line. The big Get in button is 44 px tall against
+    Jump's 36, and a row whose two buttons have different bottom edges reads as a mistake - this is
+    the one place on the screen where two buttons sit side by side. Jump gets easier to hit as well,
+    which on a phone is never the wrong way round. */
+ #touch .jump{right:calc(var(--hudActRight,0px) + var(--actW,4.5em) + .7em);height:var(--actH,3em)}
  /* the speedometer and the damage bar, up under the toolbar on the right where they were always
     legible and are now never under a thumb */
  #status{bottom:auto;top:var(--hudRow1,5.6em)}
@@ -716,3 +724,28 @@ body.touch #capture{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 7.9em)}
  padding:0 .24em;outline:none}
 b.typeable{cursor:text}
 b.typeable:hover{text-decoration:underline dotted #ffb62d}
+
+/* THE DOTTED LINE TO THE NEAREST CAR (index.html #carLine, drawn by city/main.js).
+   Under the prompts and the buttons, over the world. It marches, because a line that moves reads as
+   a direction and a still one reads as a crack in the road - and the dash pattern is in viewBox
+   units, which are percentages of the picture, so it stays the same density on any screen. */
+#carLine{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+#carLineInk{stroke:#7CFF7A;stroke-width:.55;stroke-linecap:round;stroke-dasharray:1.5 1.9;
+ filter:drop-shadow(0 0 .4px #16351a);animation:carLineRun .55s linear infinite}
+@keyframes carLineRun{to{stroke-dashoffset:-3.4}}
+@media(prefers-reduced-motion:reduce){#carLineInk{animation:none}}
+
+/* THE BIG GET IN BUTTON (city/main.js sets .big when a car is in sight, .going while walking to it).
+   Grown rather than duplicated: it is the same In/Out button a thumb already knows the place of.
+   The width is clamped off the SHORT side of the screen - vmin, never vw - which is the rule the
+   rest of this file learned the hard way when a phone was turned over. */
+#touch button.act.big{width:clamp(6.2em,19vmin,9.4em);height:clamp(3.4em,10.4vmin,4.6em);
+ font-size:clamp(13px,3.3vmin,19px);background:#2f9e52;border-color:#1d6b38;box-shadow:0 3px #17522b,inset 0 2px #ffffff30}
+#touch button.act.big:before{content:"";display:inline-block;width:1.15em;height:1.15em;margin-right:.42em;
+ vertical-align:-.17em;background:currentColor;
+ -webkit-mask:var(--carGlyph) center/contain no-repeat;mask:var(--carGlyph) center/contain no-repeat}
+#game{--carGlyph:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 15v-3l2-5h12l2 5v3h-2a2 2 0 0 1-4 0h-4a2 2 0 0 1-4 0H4z'/></svg>")}
+/* and it pulses while the walk is running, so the button says the game is doing something */
+#touch button.act.going{animation:getInGo .62s ease-in-out infinite alternate}
+@keyframes getInGo{to{background:#3cc468}}
+@media(prefers-reduced-motion:reduce){#touch button.act.going{animation:none}}
