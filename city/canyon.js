@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // Canyons (PLAN-TERRAIN.md canyons, bridges): through every Canyon area of the desert (3 x 3 chunks) winds a gorge
 // ~22 m deep, east to west - red rock walls, a sandy floor with boulders. The streets that cross it go over on
 // bridges (decks: roads.js) with railings and a steel arch under them; at each end of the area the gorge comes up
@@ -44,7 +45,7 @@ export function crossings(G){
 export function paintGorge(c,G,x,y,detail){
  c.save()
  // (between the streets along it: their asphalt stays painted)
- c.beginPath();c.rect(-1,G.y0+54.6-y,50,34.8);c.clip()
+ c.beginPath();c.rect(-1,G.y0+48+ROAD_EDGE-y,50,48-2*ROAD_EDGE);c.clip()
  for(const [w,col] of [[W+2,'#a8613a'],[W-4,'#c27a4c'],[W-12,'#d9a46c']]){
   c.strokeStyle=col;c.lineWidth=w;c.lineCap='butt';c.beginPath()
   for(let u=-8;u<=56;u+=4){const v=G.mid(x+u)-y;if(u===-8)c.moveTo(u,v);else c.lineTo(u,v)}

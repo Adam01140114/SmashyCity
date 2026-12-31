@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // Beyond Windward Downs. The ridge road and the lower bypass share
 // their centre lines with the paint, tire contact, traffic and GPS.
 import {mix} from './region.js'
@@ -54,7 +55,7 @@ export function surface(seed,x,y){
  // A ROAD IS ONLY A ROAD ON GROUND A ROAD COULD BE ON. All three of this region's roads go through
  // the same gate - a rule that spared one of them would be a rule for one road - and a point that
  // fails it falls through to what it would have been anyway, so nothing here invents a surface.
- if((edge(x,y)<6.6||Math.abs(x-line(seed,y))<6.6||Math.abs(x-bypass(seed,y))<5.3)&&canRoad(seed,x,y))return 'road'
+ if((edge(x,y)<ROAD_EDGE||Math.abs(x-line(seed,y))<ROAD_EDGE||Math.abs(x-bypass(seed,y))<ROAD_EDGE-1.3)&&canRoad(seed,x,y))return 'road'
  if(y<2400)return 'grass'
  return y<2784?'gravel':'stone'
 }
@@ -67,9 +68,9 @@ export function block(seed,i,j){
   if(pts.some(([u])=>u>=-12&&u<=60))lines.push(...lay(seed,x,y,pts,w,{scenic:true}))
  }
  if(y>=2208&&y<2976)path(bypass,10.6)
- path(line,13.2)
- if(i===-6||i===5){const u=i===5?48:0;lines.push(...lay(seed,x,y,[[u,0],[u,48]],13.2))}
- if(j===42||j===65){const v=j===42?0:48;lines.push(...lay(seed,x,y,[[0,v],[48,v]],13.2))}
+ path(line,2*ROAD_EDGE)
+ if(i===-6||i===5){const u=i===5?48:0;lines.push(...lay(seed,x,y,[[u,0],[u,48]],2*ROAD_EDGE))}
+ if(j===42||j===65){const v=j===42?0:48;lines.push(...lay(seed,x,y,[[0,v],[48,v]],2*ROAD_EDGE))}
  function add(type,u,v,w,l,h,mat,style,extra={}){
   if(u<x||u>=x+48||v<y||v>=y+48)return
   items.push({type,x:u,y:v,w,l,h,mat,block:!!mat,owner:id,id:id+'/m'+items.length,style,...extra})

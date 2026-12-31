@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // The Lava river's banks
 // ---------------------------------------------------------------------------------------------------
 // The third corridor with the same story. The Rail line had a ballast bed and no rails; the Grand canal
@@ -16,7 +17,10 @@
 import {B,VOLCS} from './world.js'
 
 export const LAVA=[15,33]        // the flow, as surface() draws it (measured: stone banks 6.6..15, 33..41.45)
-export const VERGE=6.6           // the road, at every edge of the chunk - across the chunk AND along it
+// the road, at every edge of the chunk - across the chunk AND along it. Read off the one place a road's
+// width is decided (city/alignment.js ROAD_EDGE) rather than spelled again here, so the lava flow and the
+// stone banks keep clear of the tarmac when the carriageway is widened.
+export const VERGE=ROAD_EDGE
 export const PLATES=4            // slabs a bank, a chunk
 export const EDGE=1.4            // how far the near edge of a slab sits back from the lava
 export const SPAN=[3.2,5.4]      // slab size, smallest to largest

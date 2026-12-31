@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // Airports (PLAN-WORLD.md: "airports" off the Smashy Road list): half the city's dry-lake areas (3 x 3 chunks) are an
 // airfield - a runway 124 m long down the middle (long enough to take off in the planes parked there), a taxiway to an
 // apron with the terminal and the control tower, hangars, a windsock, an access road in off the south street. Only
@@ -26,7 +27,8 @@ export function aptStreets(i,j){
 }
 export function aptRoad(i,j,u,v){
  const s=aptStreets(i,j)
- return v<6.6&&s.includes('s')||v>41.4&&s.includes('n')||u<6.6&&s.includes('w')||u>41.4&&s.includes('e')
+ const E=ROAD_EDGE,F=48-E   // the apron roads are as wide as every other road (city/alignment.js)
+ return v<E&&s.includes('s')||v>F&&s.includes('n')||u<E&&s.includes('w')||u>F&&s.includes('e')
 }
 // ---------------------------------------------------------------------------------------------------
 // THE EARTHWORKS. Flat, because somebody decided it would be - which is the whole of GEOGRAPHY.md's

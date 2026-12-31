@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import * as northCoast from './scenic.js'
 // North of the Skyway. The approach roads and gorge use the same sampled
 // surface as the tires. Only the two raised crossings use separate decks.
@@ -46,7 +47,7 @@ export function passHeight(seed,x,y,base,entry=0){
  return base+(h-base)*blend
 }
 export function passSurface(seed,x,y){
- if(edge(x,y)<=6.6)return 'road'
+ if(edge(x,y)<=ROAD_EDGE)return 'road'
  const dx=x-line(seed,y)
  if(river(x,y)<7||cliff(seed,x,y)>12&&y>684&&y<795&&x<108)return 'water'
  if(Math.abs(dx)<6.2&&Math.abs(y-648)>=48)return 'road'
@@ -72,9 +73,9 @@ export function passBlock(seed,i,j,G){
   path(seq(0,96,t=>[k*t,ramp(k*(t||.01))]),11.2)
   path([[0,528+32*k],[line(seed,528+32*k),528+32*k]],11.2)
   path([[96*k,528],[120*k,528],[144*k,528]],11.2)
-  path([[144*k,y],[144*k,y+48]],13.2)
+  path([[144*k,y],[144*k,y+48]],2*ROAD_EDGE)
  }
- if(j===9||j===17)path([[x,j===9?432:864],[x+48,j===9?432:864]],13.2)
+ if(j===9||j===17)path([[x,j===9?432:864],[x+48,j===9?432:864]],2*ROAD_EDGE)
  if(i===0&&j===13)lines.push({pts:[[0,-24],[0,72]],w:14,scenic:true,deck:true})
  if(j===11&&i>=-2&&i<2)lines.push({pts:[[0,0],[48,0]],w:11.2,scenic:true,deck:true})
  if(i===0&&(j===12||j===13||j===14)){

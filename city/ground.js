@@ -15,6 +15,14 @@ import {ground as groundH,TERRAIN} from './terrain.js'
 import {kerbed} from './curb.js'
 // where the verge ends and the footway starts, and where the footway ends and the block begins
 const FW=TERRAIN.kerb+TERRAIN.footway, GV=FW+TERRAIN.verge
+// THE CARRIAGEWAY EDGE, AND THE BLOCK INSIDE IT. This file paints every biome's chunk, and the shape it
+// paints most is "the square in the middle, inside the roads down all four edges" - which was written
+// out as roundRect(6.6, 6.6, 34.8, 34.8) and rect(13, 6.6, 22, 34.8) and band(s, 6.6, ...) about forty
+// times over. 34.8 is not a number in its own right: it is 48 - 2 x 6.6, the chunk less its two roads.
+// Spelled out, every one of those was a separate promise to keep the paint in step with the width, and
+// the paint is the half Robert said he liked ("i like the designs on the ground though thats cool"), so
+// it is the half that must not come adrift. E and SPAN are read once here; nothing below says E again.
+const E=TERRAIN.roadEdge, SPAN=48-2*E
 // Whether the road along one edge of this chunk has a planted divider down it, and how wide it is. The
 // bitmask is worked out once per chunk in city/curb.js, in the order the painting below walks the sides.
 const med=(lot,s)=>((lot.median||0)>>'senw'.indexOf(s)&1)?MEDIAN:0
@@ -55,8 +63,10 @@ function lakeGround(c,lot,detail,rect,r){
  //    widths they had relative to each other, so no gap can open between two of them: the gap would
  //    be the difference of two offsets that are equal. A second, smaller e(t) goes on the outermost
  //    edge alone, so the shallows' WIDTH varies as well as their position.
- //  * The inner edge against the kerb does not move at all, and nothing may cross 6.95 m whatever
- //    the harmonics add up to. A beach may wander; the road behind it may not.
+ //  * The inner edge against the kerb does not move at all, and nothing may cross the kerb whatever
+ //    the harmonics add up to (0.35 m past the carriageway edge, just clear of the kerb stone - it
+ //    follows the carriageway, so a widening cannot push the water under the tarmac). A beach may
+ //    wander; the road behind it may not.
  //  * d(t) IS NEVER POSITIVE. world.js lakeSurface() calls everything within 13 m of the block edge
  //    sand and everything past it water, and that is what the car drives on; it is not this file's
  //    to change. A shore painted OUTWARD of its old line would therefore be sand you sink in - the
@@ -77,7 +87,7 @@ function lakeGround(c,lot,detail,rect,r){
  const band=(s,a,b,col,oa=0,ob=0)=>{
   if(!oa&&!ob)return s==='w'?rect(a,-.12,b-a,48.24,col):s==='e'?rect(48-b,-.12,b-a,48.24,col):s==='s'?rect(-.12,a,48.24,b-a,col):rect(-.12,48-b,48.24,b-a,col)
   const i=si(s),iw=(i+2)%SHORE.length
-  const dep=(d,t,o)=>Math.max(6.95,d+(o?shoreIn(t,i,1.25)+(o===2?.8*wave(t,iw):0):0))
+  const dep=(d,t,o)=>Math.max(E+.35,d+(o?shoreIn(t,i,1.25)+(o===2?.8*wave(t,iw):0):0))
   const pt=(t,d)=>s==='w'?[d,t]:s==='e'?[48-d,t]:s==='s'?[t,d]:[t,48-d]
   const N=60, t0=-.12, t1=48.12
   c.fillStyle=col;c.beginPath()
@@ -86,10 +96,10 @@ function lakeGround(c,lot,detail,rect,r){
   c.closePath();c.fill()
  }
  // (a cliff coast - coast.js: rock face down to surf instead of a beach)
- if(lot.cliffs){for(const s of sides){band(s,11.8,15.6,'#cfeff5',1,2);band(s,6.6,12.6,'#8d8072',0,1);band(s,6.6,8.2,'#a89c8c');band(s,10.4,11,'#766b5f',1,1)}}
+ if(lot.cliffs){for(const s of sides){band(s,11.8,15.6,'#cfeff5',1,2);band(s,E,12.6,'#8d8072',0,1);band(s,E,8.2,'#a89c8c');band(s,10.4,11,'#766b5f',1,1)}}
  else{for(const s of sides){band(s,12.6,15.4,'#52dacc',1,2);band(s,12.4,13.1,'#d3fff4',1,1)}
- for(const s of sides)band(s,6.6,12.6,'#ffdf9b',0,1)}
- for(const s of sides){band(s,-.12,6.6,'#66697a');band(s,6.47,6.85,'#d5cbbc')}     // (from -.12 across too, for the same reason)
+ for(const s of sides)band(s,E,12.6,'#ffdf9b',0,1)}
+ for(const s of sides){band(s,-.12,E,'#66697a');band(s,(E-.13),TERRAIN.kerb,'#d5cbbc')}     // (from -.12 across too, for the same reason)
  // the road's yellow dashes along the lake's edge (the neighbouring chunk has the other half of the road)
  for(const s of sides)laneMarks(rect,s,'#ffd35c',med(lot,s))
  for(const s of sides)junctionMarks(rect,s,med(lot,s))
@@ -105,7 +115,7 @@ function aptGround(c,lot,detail,rect,r){
   if(!lot.apt.edges.includes('senw'[k]))continue
   c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24)
   rect(-.12,-.12,48.24,6.72,'#66697a');laneMarks(rect,'s');junctionMarks(rect,'s')
-  rect(-.12,6.47,48.24,.4,'#d5cbbc')
+  rect(-.12,(E-.13),48.24,.4,'#d5cbbc')
   c.restore()
  }
  if(lot.over)paintOver(c,lot.over,detail)
@@ -122,7 +132,7 @@ function desertGround(c,lot,detail,rect,r){
   if(detail)for(let i=0;i<6;i++){c.fillStyle=sand+'aa';c.beginPath();c.ellipse(9+i*6+r()*2,6.4,1.6+r()*1.8,.55+r()*.3,0,0,Math.PI*2);c.fill()}
   c.restore()
  }
- c.fillStyle=sand;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ c.fillStyle=sand;c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.6);c.fill()
  // sand: damp sand is darker and greyer, dry sand is bleached, and what shows through is the
  // gravel pavement under it rather than soil
  landWash(rect,sand,7.1,{damp:canyon?'#b57a4e':'#c8a46a',pale:'#fdeec4',bare:'#b09468',step:3.5})
@@ -132,7 +142,7 @@ function desertGround(c,lot,detail,rect,r){
   c.strokeStyle=canyon?'#f6c592':'#fbe3a8';c.lineWidth=.32;c.beginPath();c.moveTo(7.6,y-.55);c.bezierCurveTo(18,y-3.55-a,28,y+2.45+a,40.4,y-1.55);c.stroke()
  }
  if(z==='Dry wash'){
-  rect(14,6.6,20,34.8,'#dcae6e');rect(14,6.6,.5,34.8,'#c99a5c');rect(33.5,6.6,.5,34.8,'#c99a5c')
+  rect(14,E,20,SPAN,'#dcae6e');rect(14,E,.5,SPAN,'#c99a5c');rect(33.5,E,.5,SPAN,'#c99a5c')
   for(let k=0;k<14;k++){c.strokeStyle='#c4925a';c.lineWidth=.12;const x=15+r()*18,y=8+r()*32;c.beginPath();c.moveTo(x,y);c.lineTo(x+r()*3-1.5,y+r()*2);c.lineTo(x+r()*3-1.5,y+r()*3);c.stroke()}
  }
  if(detail)for(let k=0;k<34;k++)rect(7+r()*34,7+r()*34,.22+r()*.2,.22,canyon?'#b8774a':'#d9b26c')
@@ -169,7 +179,7 @@ function snowGround(c,lot,detail,rect,r){
   if(detail)for(let i=0;i<10;i++)rect(r()*44+2,4.5+r()*1.5,.8+r(),.2,'#cfd8e3')
   c.restore()
  }
- if(!edges){c.fillStyle='#f6f9fc';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()}
+ if(!edges){c.fillStyle='#f6f9fc';c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.6);c.fill()}
  // snow takes its shading from the sky, not from soil: the hollows are blue, the wind-packed
  // crests are white, and what shows through where it is thin is the rock
  landWash(rect,edges?'#f6f9fc':'#f6f9fc',7.1,{damp:'#aec6da',pale:'#ffffff',bare:'#9aa0ac',step:3.4})
@@ -181,7 +191,7 @@ function snowGround(c,lot,detail,rect,r){
   c.strokeStyle='#9fcbe0';c.lineWidth=.12;for(let k=0;k<9;k++){const a=x+r()*w,b=y+r()*h;c.beginPath();c.moveTo(a,b);c.lineTo(a+r()*4-2,b+r()*4-2);c.lineTo(a+r()*4-2,b+r()*4-2);c.stroke()}
  }
  if(z==='Frozen lake')ice(8.6,8.6,30.8,30.8,1)
- if(z==='Frozen river')ice(12,6.6,24,34.8,.5)
+ if(z==='Frozen river')ice(12,E,24,SPAN,.5)
  if(lot.over)paintOver(c,lot.over,detail)
 }
 // windmill country (world.js): roads, grass; tulip fields in colored stripes (rows one way or the other, chunk by
@@ -190,7 +200,7 @@ function windGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#6a6e7c')
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffd35c',med(lot,'senw'[k]));junctionMarks(rect,'s',med(lot,'senw'[k]));c.restore()}
- c.fillStyle='#8fcf5e';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ c.fillStyle='#8fcf5e';c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.6);c.fill()
  landWash(rect,'#8fcf5e',7.1,{step:3.3})   // polder grass, drained in strips and never one green
  if(z==='Tulip fields'){
   const cols=['#e8434f','#ffd23f','#f78fb3','#8e5bd6','#ffffff','#ff8c42'],across=lot.key.endsWith('1')
@@ -201,9 +211,9 @@ function windGround(c,lot,detail,rect,r){
    landWash(rect,col,0,{box,step:1.9,phase:k*.9,damp:shade2(col),pale:'#fff6e0',bare:'#b8a070'})
    if(detail)for(let n=0;n<16;n++){const b=8.6+n*1.95;if(across)rect(a+.3,b,1.2,.5,shade2(col));else rect(b,a+.3,.5,1.2,shade2(col))}}
  }
- if(z==='Grand canal'){rect(13,6.6,22,34.8,'#a0584a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
- if(lot.canal){rect(6.6,19,34.8,10,'#a0584a');rect(6.6,21,34.8,6,'#3b8fb0');if(detail)for(let k=0;k<6;k++)rect(8+r()*31,21.6+r()*4.6,1.2+r(),.14,'#7cc4dc')}
- if(z==='Polder farm'||z==='Windmills')for(const a of [16,32])rect(6.6,a,34.8,.5,'#5aa0b8')
+ if(z==='Grand canal'){rect(13,E,22,SPAN,'#a0584a');rect(15,E,18,SPAN,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
+ if(lot.canal){rect(E,19,SPAN,10,'#a0584a');rect(E,21,SPAN,6,'#3b8fb0');if(detail)for(let k=0;k<6;k++)rect(8+r()*31,21.6+r()*4.6,1.2+r(),.14,'#7cc4dc')}
+ if(z==='Polder farm'||z==='Windmills')for(const a of [16,32])rect(E,a,SPAN,.5,'#5aa0b8')
 }
 const shade2=col=>col==='#ffffff'?'#f2e6ff':col+'cc'
 // volcano land (world.js): roads, black basalt with glowing cracks, grey ash plains, the lava river (bridged by the
@@ -219,7 +229,7 @@ function volcGround(c,lot,detail,rect,r){
   c.restore()
  }
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffcf5c',med(lot,'senw'[k]));junctionMarks(rect,'s',med(lot,'senw'[k]));c.restore()}
- c.fillStyle=ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ c.fillStyle=ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d';c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.6);c.fill()
  // basalt and ash: scorched where it has been hottest, dusted pale where the ash has settled
  landWash(rect,ash?'#9b9696':z==='Volcano'?'#352f31':'#3f3a3d',7.1,
   {damp:'#241c20',pale:ash?'#cfc9c6':'#6a5c58',bare:'#5a4a40',step:3.3})
@@ -232,7 +242,7 @@ function volcGround(c,lot,detail,rect,r){
   }
  }
  if(z==='Obsidian field')for(let k=0;k<7;k++){c.fillStyle='#1d1a22';c.beginPath();c.ellipse(9+r()*30,9+r()*30,1.5+r()*2,.8+r(),r()*3,0,Math.PI*2);c.fill()}
- if(z==='Lava river'){rect(13,6.6,22,34.8,'#2e2a2c');rect(15,6.6,18,34.8,'#ff6a1a');rect(19,6.6,10,34.8,'#ffa53a');if(detail)for(let k=0;k<12;k++)rect(15.5+r()*16,8+r()*31,1+r()*1.5,.5+r()*.6,'#5a2a1a')}
+ if(z==='Lava river'){rect(13,E,22,SPAN,'#2e2a2c');rect(15,E,18,SPAN,'#ff6a1a');rect(19,E,10,SPAN,'#ffa53a');if(detail)for(let k=0;k<12;k++)rect(15.5+r()*16,8+r()*31,1+r()*1.5,.5+r()*.6,'#5a2a1a')}
  if(lot.pond){for(const [rad,col] of [[10.5,'#2e2a2c'],[9,'#ff6a1a'],[6,'#ffa53a'],[3,'#ffd36a']]){c.fillStyle=col;c.beginPath();c.arc(24,24,rad,0,Math.PI*2);c.fill()}
   if(detail)for(let k=0;k<6;k++){const a=r()*6.28,d=r()*7;rect(24+Math.cos(a)*d,24+Math.sin(a)*d,.9+r(),.5,'#5a2a1a')}}
  if(lot.over)paintOver(c,lot.over,detail)
@@ -244,23 +254,24 @@ function candyGround(c,lot,detail,rect,r){
  rect(-.12,-.12,48.24,48.24,'#7d7290')
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#ffcb45',med(lot,'senw'[k]),'#fff7f0')
   junctionMarks(rect,'s',med(lot,'senw'[k]),'#fff7f0')
-  for(let i=0;i<17;i++)rect(6.6+i*2.05,5.95,2.05,.65,i%2?'#fff7f0':'#ff3b4e');c.restore()}
- c.fillStyle=tint;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+  // (the candy kerb stripe, laid along the carriageway edge: as many 2.05 m blocks as the run holds)
+  for(let i=0,nb=Math.ceil(SPAN/2.05);i<nb;i++)rect(E+i*2.05,E-.65,2.05,.65,i%2?'#fff7f0':'#ff3b4e');c.restore()}
+ c.fillStyle=tint;c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.6);c.fill()
  landWash(rect,tint,7.1,{damp:'#9a6fb0',pale:'#fffdf6',bare:'#e8a0c0',step:3.3})
  if(detail)for(let k=0;k<60;k++){c.save();c.translate(7.5+r()*33,7.5+r()*33);c.rotate(r()*3.14);rect(-.25,-.06,.5,.12,['#ff4d6d','#4dd9ff','#ffd23f','#7cff6b','#9b5de5','#ffffff'][k%6]);c.restore()}
- if(z==='Chocolate river'){rect(13,6.6,22,34.8,'#fff0f6');rect(15,6.6,18,34.8,'#6b3f24');rect(19,6.6,10,34.8,'#7d4a2a');if(detail)for(let k=0;k<10;k++)rect(16+r()*15,8+r()*31,1.4+r(),.18,'#a0643a')}
+ if(z==='Chocolate river'){rect(13,E,22,SPAN,'#fff0f6');rect(15,E,18,SPAN,'#6b3f24');rect(19,E,10,SPAN,'#7d4a2a');if(detail)for(let k=0;k<10;k++)rect(16+r()*15,8+r()*31,1.4+r(),.18,'#a0643a')}
 }
 // the military (world.js): concrete roads, dry dirt with tyre tracks, dry grass under the solar farm, the rail line's
 // ballast, sleepers and rails
 function milGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#80838a')
- for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#d9b54a',med(lot,'senw'[k]),'#f2f2ea');junctionMarks(rect,'s',med(lot,'senw'[k]),'#f2f2ea');for(let i=0;i<8;i++)rect(i*6,0,.08,6.6,'#6c6f76');c.restore()}
- c.fillStyle=z==='Solar farm'?'#a7ad6c':'#b5a77a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.2);c.fill()
+ for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#d9b54a',med(lot,'senw'[k]),'#f2f2ea');junctionMarks(rect,'s',med(lot,'senw'[k]),'#f2f2ea');for(let i=0;i<8;i++)rect(i*6,0,.08,E,'#6c6f76');c.restore()}
+ c.fillStyle=z==='Solar farm'?'#a7ad6c':'#b5a77a';c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.2);c.fill()
  // a dry training ground: the hollows hold what little rain falls, the rest is scuffed to dust
  landWash(rect,z==='Solar farm'?'#a7ad6c':'#b5a77a',7.1,{damp:'#6b6a46',pale:'#d8cfa4',bare:'#9c8458',step:3.4})
  if(z!=='Solar farm')for(let k=0;k<4;k++){c.strokeStyle='#9c8f64';c.lineWidth=.35;const y=10+r()*28;c.beginPath();c.moveTo(7,y);c.bezierCurveTo(18,y+r()*8-4,30,y+r()*8-4,41,y+r()*6-3);c.stroke()}
- if(z==='Rail line'){rect(16,6.6,16,34.8,'#8d8270');for(let k=0;k<24;k++)rect(19,7+k*1.45,10,.45,'#6b5236');for(const u of [22.4,25.6])rect(u,6.6,.25,34.8,'#c9ccd2')}
+ if(z==='Rail line'){rect(16,E,16,SPAN,'#8d8270');for(let k=0;k<24;k++)rect(19,7+k*1.45,10,.45,'#6b5236');for(const u of [22.4,25.6])rect(u,E,.25,SPAN,'#c9ccd2')}
 }
 // medieval (world.js): roads, meadow grass; farm fields in strips of wheat and green; the castle's paved courtyard;
 // the river with grassy banks (the road bridges it)
@@ -268,7 +279,7 @@ function medGround(c,lot,detail,rect,r){
  const z=lot.zone
  rect(-.12,-.12,48.24,48.24,'#7e7a72')
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#d8b254',med(lot,'senw'[k]),'#e8dcc0');junctionMarks(rect,'s',med(lot,'senw'[k]),'#e8dcc0');c.restore()}
- c.fillStyle='#8bc45a';c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.4);c.fill()
+ c.fillStyle='#8bc45a';c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.4);c.fill()
  landWash(rect,'#8bc45a',7.1,{step:3.3})   // meadow, grazed unevenly for a few hundred years
  if(detail)for(let k=0;k<30;k++)rect(7+r()*34,7+r()*34,.5,.18,'#6fa846')
  if(z==='Fields'){
@@ -283,7 +294,7 @@ function medGround(c,lot,detail,rect,r){
   }
  }
  if(lot.key.endsWith('m')){rect(9,9,30,30,'#b8b0a0');for(let k=0;k<10;k++)rect(9,9+k*3,30,.1,'#a39b8c')}
- if(z==='River'){rect(13,6.6,22,34.8,'#7fb85a');rect(15,6.6,18,34.8,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
+ if(z==='River'){rect(13,E,22,SPAN,'#7fb85a');rect(15,E,18,SPAN,'#3b8fb0');if(detail)for(let k=0;k<8;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')}
 }
 // THE BAMBOO FOREST (world.js): roads, and then four kinds of ground that are four different places.
 //
@@ -315,7 +326,7 @@ function bambooGround(c,lot,detail,rect,r){
  const soil=grove?'#3f7a44':karst?'#8fa272':z==='Tea village'?'#7aa652':'#6fa85a'
  rect(-.12,-.12,48.24,48.24,'#6a6e7c')
  for(let k=0;k<4;k++){c.save();c.translate(24,24);c.rotate(Math.PI*.5*k);c.translate(-24,-24);laneMarks(rect,'s','#f5d670',med(lot,'senw'[k]));junctionMarks(rect,'s',med(lot,'senw'[k]));c.restore()}
- c.fillStyle=soil;c.beginPath();c.roundRect(6.6,6.6,34.8,34.8,1.6);c.fill()
+ c.fillStyle=soil;c.beginPath();c.roundRect(E,E,SPAN,SPAN,1.6);c.fill()
  // The wash's own family per zone: a grove is damp and dark and shows black leaf mould where the turf
  // is thin, limestone shows WHITE rock rather than brown earth, and the worked ground shows mud.
  landWash(rect,soil,7.1,karst?{damp:'#5e6b4a',pale:'#dfe4cf',bare:'#cfd2c0',step:3.2}
@@ -339,9 +350,9 @@ function bambooGround(c,lot,detail,rect,r){
   // 0.4 m wide on BOTH sides so the step reads as a step rather than as a stripe of paint.
   const deep=lot.key.endsWith('1')
   for(const [u0,u1,wet] of [[15,21,deep?'#4e8fa8':'#5c9cb2'],[27,33,deep?'#5c9cb2':'#4e8fa8']]){
-   rect(u0-.5,6.6,.9,34.8,'#7f6a44');rect(u1-.4,6.6,.9,34.8,'#7f6a44')   // the earth lips, up- and downhill
-   rect(u0,6.6,u1-u0,34.8,wet)                                           // the flooded tread
-   rect(u0+.6,6.6,(u1-u0)*.42,34.8,'#79b7c6')                            // the sky in the water
+   rect(u0-.5,E,.9,SPAN,'#7f6a44');rect(u1-.4,E,.9,SPAN,'#7f6a44')   // the earth lips, up- and downhill
+   rect(u0,E,u1-u0,SPAN,wet)                                           // the flooded tread
+   rect(u0+.6,E,(u1-u0)*.42,SPAN,'#79b7c6')                            // the sky in the water
    if(detail)for(let k=0;k<9;k++)rect(u0+.4+r()*(u1-u0-1.4),8+r()*31,.9+r()*1.3,.13,'#bfe2e8')
    // the young crop standing in it, in short rows across the tread
    if(detail)for(let k=0;k<13;k++)rect(u0+.9+((k*7)%5)*(u1-u0-2)/5,8.4+k*2.5,.4,.75,'#8fcf5e')
@@ -373,8 +384,8 @@ function bambooGround(c,lot,detail,rect,r){
  if(z==='Stone bridge river'){
   // the dressed quay either side, then the water. The quay is two courses - a kerb course at the
   // water's edge and the paving behind it - so the bank reads as built and not as a painted margin.
-  rect(13,6.6,22,34.8,'#9a9382');rect(14.2,6.6,19.6,34.8,'#857f70')
-  rect(15,6.6,18,34.8,'#3b8fb0');rect(19,6.6,10,34.8,'#4ba0bf')
+  rect(13,E,22,SPAN,'#9a9382');rect(14.2,E,19.6,SPAN,'#857f70')
+  rect(15,E,18,SPAN,'#3b8fb0');rect(19,E,10,SPAN,'#4ba0bf')
   for(const u of [13.4,34.2])for(let k=0;k<11;k++)rect(u,7+k*3.2,1.2,2.6,k%2?'#a8a190':'#908a7c')  // the coping stones
   if(detail)for(let k=0;k<9;k++)rect(16+r()*15,8+r()*31,1.2+r(),.14,'#7cc4dc')
  }
@@ -431,7 +442,7 @@ const shoreIn=(t,i,A)=>A*(wvRaw(t,SHORE[i])/SPK[i]-1)
 // -1..1, for a width that varies on both sides - only ever used on an edge already out in the water
 const wave=(t,i)=>wvRaw(t,SHORE[i])/SPK[i]
 // THE BAY'S CHANNEL (the coast branch of ground() below) runs the other way about. It is bounded
-// not by the chunk's edges but by the ROAD that crosses it at 6.6 m and 41.4 m with the bridge over
+// not by the chunk's edges but by the ROAD that crosses it at either end of the chunk, with the bridge over
 // it, so what it has to come back to at both ends is the width the bridge was built for, not the
 // next tile. Both forms below are sin(pi*u) times a shaping term, and that sine is what carries the
 // zeros at both ends of the run; because it vanishes there, the shaping term inside MAY carry a
@@ -622,9 +633,12 @@ function bwGround(c,lot,detail,rect,r){
  const {i0,i1,j1}=AREA,band=[]
  if(lot.j===j1)band.push('n');if(lot.i===i0)band.push('w');if(lot.i===i1)band.push('e')
  for(const sd of band){
-  if(sd==='n'){rect(-.12,41.4,48.24,6.72,'#66697a');rect(-.12,41.27,48.24,.4,'#d5cbbc');laneMarks(rect,'n');junctionMarks(rect,'n')}
-  if(sd==='w'){rect(-.12,-.12,6.72,48.24,'#66697a');rect(6.33,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'w');junctionMarks(rect,'w')}
-  if(sd==='e'){rect(41.4,-.12,6.72,48.24,'#66697a');rect(41.27,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'e');junctionMarks(rect,'e')}
+  // (E+.12 is the tarmac - the carriageway plus the 0.12 m these rects start outside the chunk by; the
+  //  0.4 m cream strip is the kerb stone, laid against it on whichever side the road is)
+  const W=E+.12
+  if(sd==='n'){rect(-.12,(48-E),48.24,W,'#66697a');rect(-.12,48-E-.13,48.24,.4,'#d5cbbc');laneMarks(rect,'n');junctionMarks(rect,'n')}
+  if(sd==='w'){rect(-.12,-.12,W,48.24,'#66697a');rect(E-.27,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'w');junctionMarks(rect,'w')}
+  if(sd==='e'){rect((48-E),-.12,W,48.24,'#66697a');rect(48-E-.13,-.12,.4,48.24,'#d5cbbc');laneMarks(rect,'e');junctionMarks(rect,'e')}
  }
  if(detail)for(let k=0;k<70;k++){const x=r()*48,y=r()*48,dx=P.side>0?lot.x+x:48-lot.x-x;if(P.sea(dx,lot.y+y)>-1)continue;rect(x,y,.14+r()*.28,.1+r()*.1,r()<.4?'#fffbbd55':'#52494920')}
 }
@@ -717,7 +731,7 @@ export function ground(c,lot,detail){
  let bayL=null,bayR=null
  const blockCol=z==='Dry lake'?'#ffdf9b':z==='Freight yards'?'#b8b1a0':rural?'#88bd66':coast?'#96d966':'#9fd265'
  const pad=(v,k)=>{c.fillStyle=k;c.beginPath();c.roundRect(v,v,48-2*v,48-2*v,1.1);c.fill()}
- for(let [v,k] of [[6.47,'#4d5264'],[6.61,'#f7ead4'],[TERRAIN.kerb,'#d5cbbc'],[FW,'#86b05e']])pad(v,k)
+ for(let [v,k] of [[(E-.13),'#4d5264'],[(E+.01),'#f7ead4'],[TERRAIN.kerb,'#d5cbbc'],[FW,'#86b05e']])pad(v,k)
  // the verge, before the block covers the middle of it: a 2.6 m strip of grass against a kerb is
  // worn where people step off the kerb and thick where nobody does, and it was one flat ribbon
  landWash(rect,'#86b05e',FW,{step:2.1,ring:GV,phase:(lot.wear||0)*1.27})
@@ -749,9 +763,10 @@ export function ground(c,lot,detail){
  // avenue is newer and darker with a painted median, a beachfront strip is bleached pale by the sun.
  // That is a road signature you read at speed, which is what the plan is actually asking for.
  if(detail&&(z==='Old town'||z==='Downtown'||z==='Sunset Strip'||z==='The Heights'||z==='Freight yards')){
-  const E=6.47, F=48-E
-  // the carriageway is the frame outside the kerb line: everything with u<E or u>48-E
-  const onRoad=(x,y)=>x<E||x>F||y<E||y>F
+  // (KE, not E: E is this file's carriageway edge and this is the gutter line 0.13 m inside it)
+  const KE=E-.13, F=48-KE
+  // the carriageway is the frame outside the kerb line: everything with u<KE or u>48-KE
+  const onRoad=(x,y)=>x<KE||x>F||y<KE||y>F
   const cr=rng(911+(lot.wear||0)*7)
   if(z==='Old town'){
    // Cobbles. Small, irregular, and only a shade apart - a cobbled street reads as texture, not as a
@@ -763,7 +778,7 @@ export function ground(c,lot,detail){
    }
   }else if(z==='Downtown'){
    // A painted median down the middle of each carriageway, which is what makes an avenue an avenue.
-   for(const v of [E*.5,48-E*.5]){
+   for(const v of [KE*.5,48-KE*.5]){
     rect(v-.5,0,.1,48,'#e8c24a');rect(v+.4,0,.1,48,'#e8c24a')
     for(let k=0;k<48;k+=1.6)rect(v-.4,k,.8,.7,'#e8c24a55')
     rect(0,v-.5,48,.1,'#e8c24a');rect(0,v+.4,48,.1,'#e8c24a')
@@ -781,7 +796,7 @@ export function ground(c,lot,detail){
     if(!onRoad(x,y))continue
     // how near the kerb this is: sand banks up against it and peters out across the carriageway
     const u=Math.min(x,48-x,y,48-y)
-    const near=Math.max(0,1-Math.abs(u-E*.78)/(E*.78))
+    const near=Math.max(0,1-Math.abs(u-KE*.78)/(KE*.78))
     if(cr()>near*near)continue
     rect(x,y,.5+cr()*1.9,.45+cr()*1.6,sand[(cr()*3)|0]+'cc')
    }
@@ -796,9 +811,9 @@ export function ground(c,lot,detail){
    // comes in slabs with a joint between each one, and those transverse lines going by are most of
    // what a concrete road looks like from a car.
    for(let k=0;k<48;k+=3.2){
-    for(const v of [0,48-E]){
-     if(v===0){rect(0,k,E,.09,'#2f2f35');rect(k,0,.09,E,'#2f2f35')}
-     else{rect(F,k,E,.09,'#2f2f35');rect(k,F,.09,E,'#2f2f35')}
+    for(const v of [0,48-KE]){
+     if(v===0){rect(0,k,KE,.09,'#2f2f35');rect(k,0,.09,KE,'#2f2f35')}
+     else{rect(F,k,KE,.09,'#2f2f35');rect(k,F,.09,KE,'#2f2f35')}
     }
    }
    // and the concrete itself is paler than the city's asphalt
@@ -810,7 +825,7 @@ export function ground(c,lot,detail){
   }else{
    // Freight yards: the lanes are worn where every lorry has run, two dark ruts down each
    // carriageway, and the oil between them is thicker than anywhere else in the city.
-   for(const v of [E*.28,E*.72,48-E*.72,48-E*.28]){
+   for(const v of [KE*.28,KE*.72,48-KE*.72,48-KE*.28]){
     rect(v-.42,0,.84,48,'#2c2c3144');rect(0,v-.42,48,.84,'#2c2c3144')
    }
    for(let k=0;k<60;k++){
@@ -870,7 +885,7 @@ export function ground(c,lot,detail){
   // the water. The two sides take different curves, because the one thing a channel is never is
   // symmetrical, and the sand's own outer edge takes a third and wider one: that boundary is beach
   // against grass and nothing drives differently on either side of it.
-  const Y0=6.6, RUN=34.8, NB=26, wr=(lot.wear||0)
+  const Y0=E, RUN=SPAN, NB=26, wr=(lot.wear||0)
   // The channel only ever OPENS OUT, by up to 1.5 m a side and by nothing at all where the road
   // crosses it, so it is never narrower than the water world.js says is there and there is never
   // painted beach over it. The beach's own outer edge wanders both ways: that line is sand against
@@ -925,7 +940,7 @@ export function ground(c,lot,detail){
    c.save();c.translate(x,0);if(x)c.scale(-1,1)
    rect(0,-.1,6.46,10,'#66697a')
    rect(5.96,-.1,.12,10,'#dad6cb')
-   rect(6.6,-.1,.15,9,'#f7ead4')
+   rect(E,-.1,.15,9,'#f7ead4')
    for(const y of [1,4,7])rect(6.9,y,2.1,.045,'#aaa7a1')
    if(x===lot.fastSide)for(const y of [0,3.56,7.12])rect(0,y,.16,2,'#ffd35c')
    c.restore()
@@ -949,7 +964,7 @@ export function ground(c,lot,detail){
    for(let i=0;i<18;i++)rect(16,21+i*.36,16,.32,'#f1ce91')
   }else{
    const col=n===3?'#ff8339':'#39dcca'
-   rect(19,6.6,10,34.8,'#484751')
+   rect(19,E,10,SPAN,'#484751')
    for(const x of [19.4,28.25])for(let k=0;k<16;k++)rect(x,7+k*2.1,.36,1.92,k%2?col:'#f4efdb')
    for(let k=0;k<10;k++){
     rect(21+k*.3,6.9+k*.16,.36,.7,col);rect(26.7-k*.3,6.9+k*.16,.36,.87,col)
@@ -966,7 +981,7 @@ export function ground(c,lot,detail){
  if(lm==='haunted'){rect(8,8,32,32,'#4f5a3e');for(let k=0;k<20;k++)rect(9+r()*29,9+r()*29,.8,.2,'#3d4630')}
  if(detail)for(let i=0;i<120;i++){
   let x=r()*48,y=r()*48
-  if(coast&&bayL&&x>17.7+bayL(Math.min(41.4,Math.max(6.6,y)))&&x<30.3+bayR(Math.min(41.4,Math.max(6.6,y))))continue
+  if(coast&&bayL&&x>17.7+bayL(Math.min((48-E),Math.max(E,y)))&&x<30.3+bayR(Math.min((48-E),Math.max(E,y))))continue
   rect(x,y,.14+r()*.28,.1+r()*.1,r()<.4?'#fffbbd65':'#52494925')
  }
 }

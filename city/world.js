@@ -915,6 +915,14 @@ function withoutBigTrees(b){
 }
 export function generate(seed,i,j){return withoutBigTrees(stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,gardensIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,overAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y))))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
+// A THING THAT STANDS AT THE KERB STANDS AT THE KERB, NOT AT A NUMBER. Every hand-placed piece of
+// street furniture below was written as a chunk coordinate just outside the old 6.85 m kerb line - a
+// lamp at 8.07, a bin at 8.18, a sign at 7.85, a hydrant at 39.9 - and every one of them was inside
+// the tarmac the moment the carriageway was widened on Dec 30 2026. Nothing would have failed: a bin
+// standing in the kerb lane is a bin, and the only way to find it is to count solid items whose box
+// overlaps the carriageway, which went from 16.6% to 39.5% of them before these were converted.
+// nearKerb(c) is c metres behind the kerb on the low side of the chunk, farKerb(c) on the high side.
+const nearKerb=c=>TERRAIN.kerb+c, farKerb=c=>48-TERRAIN.kerb-c
 function make(seed,i,j){
  const x=i*B,y=j*B,id=i+','+j,z=zone(seed,i,j),r=rng(hash(tutorial(i,j)?413:seed,i,j)),coast=z==='Bluewater Bay',desert=DESERTS.includes(z),snow=SNOWS.includes(z),wind=WINDS.includes(z),volc=VOLCS.includes(z),candy=CANDIES.includes(z),mil=MILS.includes(z),med=MEDS.includes(z),bamb=BAMBOOS.includes(z),rural=desert||snow||wind||volc||candy||mil||med||bamb||['Orchards','Pine forest','Dry lake','The Heights'].includes(z),items=[]
  function add(type,u,v,style=Math.floor(r()*11)){
@@ -1007,7 +1015,7 @@ function make(seed,i,j){
  }else if(med){
   const ci=mod(i,3),cj=mod(j,3),mid=ci===1&&cj===1,spot=()=>[9+r()*30,9+r()*30]
   if(z==='Castle'){
-   if(mid){add('keep',24,24);for(const [u,v] of [[13,13],[35,13],[13,35],[35,35]])add('turret',u,v);add('banner',24,9.5,Math.floor(r()*4))}
+   if(mid){add('keep',24,24);for(const [u,v] of [[13,13],[35,13],[13,35],[35,35]])add('turret',u,v);add('banner',24,nearKerb(2.65),Math.floor(r()*4))}
    else{
     // the curtain wall along the area's outside, two lengths a side (the roads go through its gaps), a turret at
     // each outer corner; a wall running north-south is the same wall turned (its footprint too)
@@ -1019,7 +1027,7 @@ function make(seed,i,j){
   }else if(z==='Village'){
    for(let k=0;k<2;k++)add('tudor',14+k*20,15,Math.floor(r()*4)).dir=0
    add('tudor',33,33,Math.floor(r()*4)).dir=1
-   for(let k=0;k<2;k++)add('stall',12+k*5,31,Math.floor(r()*4));add('well',20,38);add('banner',9,24,Math.floor(r()*4))
+   for(let k=0;k<2;k++)add('stall',12+k*5,31,Math.floor(r()*4));add('well',20,38);add('banner',nearKerb(2.15),24,Math.floor(r()*4))
   }else if(z==='Fields'){
    for(let k=0;k<3;k++)if(r()<.6)add('hay',...spot());for(let n=0;n<5;n++)add('fence',10+n*3.1,40)
   }else if(z==='Oak wood'){
@@ -1052,7 +1060,7 @@ function make(seed,i,j){
    // the terraces are meant to be something you SEE ACROSS, and a prop every ten metres closes that.
    add('scarecrow',13+r()*8,30+r()*8)
    if(r()<.55)add('scarecrow',30+r()*6,15+r()*6)
-   add('stoneLantern',40.2,24+(r()-.5)*8)
+   add('stoneLantern',farKerb(0.95),24+(r()-.5)*8)
    for(let k=0;k<3;k++)add('bambooStand',10+k*13+r()*3,41,Math.floor(r()*4))
    if(r()<.35)add('trough',27,20)
   }else if(z==='Tea village'){
@@ -1065,7 +1073,7 @@ function make(seed,i,j){
    add('teaHouse',25,34,Math.floor(r()*4)).dir=1
    for(const v of [14,24,34])add('stoneLantern',8.4,v)
    for(let k=0;k<4;k++)add('shrub',11+k*7.4,42)
-   if(r()<.6)add('bambooStand',40,38,Math.floor(r()*4))
+   if(r()<.6)add('bambooStand',farKerb(1.15),38,Math.floor(r()*4))
    add('well',38,16)
   }else if(z==='Karst pillars'){
    // BARE ROCK. One tower in the middle chunk of each 3 x 3 area and smaller ones round it - the
@@ -1096,7 +1104,7 @@ function make(seed,i,j){
   if(z==='Gingerbread town'){
    for(let k=0;k<2;k++)add('ginger',15+k*18,16,Math.floor(r()*4)).dir=0
    add('ginger',24,33,Math.floor(r()*4)).dir=1
-   for(let k=0;k<3;k++)add('gumdrop',...spot(),Math.floor(r()*5));add('candycane',8.6,24);add('candycane',39.4,24)
+   for(let k=0;k<3;k++)add('gumdrop',...spot(),Math.floor(r()*5));add('candycane',nearKerb(1.75),24);add('candycane',farKerb(1.75),24)
   }else if(z==='Lollipop forest'){
    for(let k=0;k<8;k++){const t=r();add(t<.45?'lollipop':t<.75?'cotton':'candycane',...spot(),Math.floor(r()*5))}
    if(r()<.5)add('gumdrop',...spot(),Math.floor(r()*5))
@@ -1179,11 +1187,11 @@ function make(seed,i,j){
    const n=r()<.5?2:3
    for(let k=0;k<n;k++){const u=k===2?24:15+k*18,v=k===2?33:16;add('cabin',u,v,Math.floor(r()*4)).dir=k===2?1:0}
    add('snowman',...spot(),Math.floor(r()*4));if(r()<.6)add('snowman',...spot(),Math.floor(r()*4))
-   add('woodpile',38,26).snow=true;add('lamp',23.6,8.07);if(r()<.4)add('sled',...spot())
+   add('woodpile',38,26).snow=true;add('lamp',23.6,nearKerb(1.22));if(r()<.4)add('sled',...spot())
   }else if(z==='Frozen lake'){
    // ice in the middle of each chunk (a snowy bank round it), huts out on it, a snowman on the shore
    for(let k=0;k<1+Math.floor(r()*2);k++)add('hut',14+r()*20,14+r()*20,Math.floor(r()*4))
-   if(r()<.5)add('snowman',8.5,8.5+r()*30,Math.floor(r()*4))
+   if(r()<.5)add('snowman',nearKerb(1.65),nearKerb(1.65)+r()*30,Math.floor(r()*4))
   }else if(z==='Ski hill'){
    // a ski lift up the middle, snowy pines either side, a ski jump
    for(const v of [10,24,38])add('skilift',24,v)
@@ -1261,7 +1269,7 @@ function make(seed,i,j){
    for(let yy of [6.44,41.56])add('rail',17.3+4.6*n,yy)
   }
   for(let n=0;n<3;n++){add('umbrella',15+r()*1.8,12+n*10,(n+Math.abs(j))%4);add('umbrella',32-r(),16+n*9.4)}
-  add('bin',8.18,20)
+  add('bin',nearKerb(1.33),20)
   if(r()<.6){add('dock',16.6,27);park('boat',23.2,27,r()<.5?0:Math.PI);if(r()<.6)park('jetski',20.6,31.5,r()<.5?0:Math.PI)}
   else if(r()<.55)park('jetski',20.4,12+r()*22,r()<.5?0:Math.PI)
  }else if(landmark(seed,i,j,z)==='market'){
@@ -1286,7 +1294,7 @@ function make(seed,i,j){
   // a kart track (roads.js raceTrack: the oval as a road): tyre walls round its infield, a grandstand along the far
   // straight, the start gantry over the near one, flags (game.js times your laps)
   for(const [u,v] of raceTrack(3.9).filter((p,k)=>k%2===0))add('tires',u,v,0)
-  const gs=add('grandstand',24,38.9,0);gs.dir=0
+  const gs=add('grandstand',24,farKerb(2.25),0);gs.dir=0
   add('startline',24,17,0);for(const u of [9,39])add('flag',u,37,Math.floor(r()*4))
  }else if(rural&&landmark(seed,i,j,z)==='haunted'){
   // the haunted house: the dark mansion, a graveyard out front behind an iron fence, dead trees
@@ -1376,12 +1384,12 @@ function make(seed,i,j){
   {const t=TERRAIN.kerb+TERRAIN.footway+TERRAIN.verge*.5
    // mid-block, not on the corners: a tree at a corner stands in the cross street's footway
    for(let [u,v] of [[t,19],[48-t,29],[19,48-t],[29,t]])add(z==='Sunset Strip'?'palm':'oak',u,v)}
-  add('bin',7.84,29);add('hydrant',39.9,31.6);add('lamp',lm==='alley'||lm==='skyscraper'?18.5:23.6,8.07);add('lamp',39.77,21.1);add('crate',bldg().at-1.1,24.1)
+  add('bin',nearKerb(0.99),29);add('hydrant',farKerb(1.25),31.6);add('lamp',lm==='alley'||lm==='skyscraper'?18.5:23.6,nearKerb(1.22));add('lamp',farKerb(1.38),21.1);add('crate',bldg().at-1.1,24.1)
   if(r()<.3)park('moto',5.5,33,0)
-  if(i===-1&&j===-1)for(let k=0;k<3;k++)add('cone',40.85,26.4+k*1.4)
-  if(i===-1&&j===0)for(let k=0;k<3;k++)add('crate',39.5,14.8+k*1.52)
+  if(i===-1&&j===-1)for(let k=0;k<3;k++)add('cone',farKerb(0.3),26.4+k*1.4)
+  if(i===-1&&j===0)for(let k=0;k<3;k++)add('crate',farKerb(1.65),14.8+k*1.52)
  }
- if(!rural){add('sign',40.45,40.2);add('sign',7.85,7.68)}
+ if(!rural){add('sign',farKerb(0.7),farKerb(0.95));add('sign',nearKerb(1.0),nearKerb(0.83))}
  if(i===0&&j===0||r()<.115&&j!==-1)add('ramp',2.72,24)
  const intro=i===0&&(j===0||j===-1)
  if(intro||r()<.56){

@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import * as heights from './hills.js'
 import {TUNE,onTune} from './tune.js'
 import {diag} from './roads.js'
@@ -107,7 +108,13 @@ export const TERRAIN={
  // spends the rest of that margin: 1.25 measured 0.547g and started breaking the coast town's jetty.
  shore:[1.5,8,6],
  cells:12,         // samples per chunk side - 1 (4 m cells)
- roadEdge:6.6,     // the road's half width, from the chunk edge
+ // THE ROAD'S HALF WIDTH, from the chunk edge - and NOT a number any more. It was a literal 6.6 here
+ // and a literal 6.6 in city/alignment.js, two files that had to agree about how wide a road is and
+ // nothing but a comment holding them together. A getter onto alignment.js's ROAD_EDGE is the whole
+ // fix: there is now exactly one place in this repository where the width of a road is decided, and
+ // this is not it. (A getter rather than a value because this file and alignment.js are a cycle -
+ // see platform and detailFrom below, which have the same reason.)
+ get roadEdge(){return ROAD_EDGE},
  // The street section, out from the chunk edge. Robert: "make all sidealks be 2 car widths wide. with
  // oen grass/tree section that is one car length wide". A car is 2.14 wide and 4.49 long, so that is
  // 4.28 of pavement and 4.49 of planting - 8.77 m on EVERY side of a 48 m block that already has a road
@@ -115,7 +122,11 @@ export const TERRAIN={
  // 25. The pavement is the thing you walk and look along, so it gets its full 2 car widths; the planting
  // strip gets the 2.6 m that is left once the buildings have somewhere to stand. Buildings shrank to
  // suit (world.js) rather than the pavement being quietly cut to fit the buildings.
- kerb:6.85,        // outer face of the kerb stone: where the footway starts
+ // outer face of the kerb stone: where the footway starts. The kerb stone is 0.25 m of stone laid
+ // AGAINST the carriageway, so this follows the carriageway rather than sitting at a number of its
+ // own - a literal 6.85 left behind by a widening would have put the kerb 3.3 m inside the tarmac,
+ // which is the failure the brief for this change called "the kerb in the middle of the road".
+ get kerb(){return ROAD_EDGE+.25},
  footway:4.28,     // the pavement itself, against the kerb: 2 car widths, as asked
  verge:2.6,        // the planted strip BEHIND it - street trees, grass - before the building line
  // WHERE THE OFF-ROAD GROUND BEGINS, AND IT IS THE BACK OF THE STREET SECTION, NOT THE KERB OF THE
@@ -594,11 +605,11 @@ export function height(seed,x,y){
  h=seamFlat(h,Math.min(Math.abs(y-frontier.start),Math.abs(y-frontier.end)),15,93,Math.abs(x),130,95)
  if(y>=frontier.start&&y<frontier.end&&Math.abs(x)<288){
   const d=frontier.distance(seed,x,y)
-  return frontier.relief(seed,x,y,h)+roadSurface(seed^0x174,TERRAIN.city,x,y,d,smooth(3168,3220,y)*smooth(5472,5420,y)*smooth(13,6.6,d))
+  return frontier.relief(seed,x,y,h)+roadSurface(seed^0x174,TERRAIN.city,x,y,d,smooth(3168,3220,y)*smooth(5472,5420,y)*smooth(ROAD_EDGE+6.4,ROAD_EDGE,d))
  }
  if(y>=2016&&y<mesa.end&&Math.abs(x)<288){
   const d=mesa.distance(seed,x,y)
-  return mesa.height(seed,x,y,h)+roadSurface(seed^0x731,TERRAIN.city,x,y,d,smooth(2016,2050,y)*smooth(mesa.end,mesa.end-34,y)*smooth(14,6.6,d))
+  return mesa.height(seed,x,y,h)+roadSurface(seed^0x731,TERRAIN.city,x,y,d,smooth(2016,2050,y)*smooth(mesa.end,mesa.end-34,y)*smooth(ROAD_EDGE+7.4,ROAD_EDGE,d))
  }
  if(y>864&&y<2016&&Math.abs(x)<288){
   if(!northEnds.has(seed)){
@@ -607,7 +618,7 @@ export function height(seed,x,y){
   }
   const [a,b]=northEnds.get(seed)
   const main=northCoast.line(seed,y),d=Math.min(Math.abs(x-main),Math.abs(x-alder.lane(seed,y,main)))
-  const on=smooth(864,910,y)*smooth(2016,1970,y)*smooth(14,6.6,d)
+  const on=smooth(864,910,y)*smooth(2016,1970,y)*smooth(ROAD_EDGE+7.4,ROAD_EDGE,d)
   return northCoast.relief(seed,x,y,h,a,b)+roadSurface(seed^0x7e44,TERRAIN.city,x,y,d,on)
  }
  // Flatten the shared saddle so the outgoing road cannot inherit an unrelated regional ridge.

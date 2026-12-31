@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // Breakwater Run (driving.md - "build one memorable drive first"): a coast road round a sound just south of the
 // start, worked out from the seed - always there, different in every world.
 //
@@ -136,7 +137,7 @@ export function plan(seed){
  const S=shores(seed)
  const {side,chan,XC,XT,YJ,J0,J1,JX,xW,xE,yN,yN0,yS,sea,land,world,C,top,inletW,onJetty}=S
  // (the land with the edge streets blended in: design x, world edges - the coast is symmetric about x = 24)
- const edgeW=(x,y)=>sm((min(x-X0,X1-x,Y1-y)-6.6)/55)
+ const edgeW=(x,y)=>sm((min(x-X0,X1-x,Y1-y)-ROAD_EDGE)/55)
  const natural=(x,y)=>{const w=edgeW(x,y),b=base?base(world(x),y):0;return b*(1-w)+land(x,y)*w}
  const at=(x,y,h)=>[x,y,h]
  // ---- the roads (design coordinates; heights: what they're cut to)
@@ -293,7 +294,7 @@ export function bwWet(seed,i,j){
 // over a generic field standing at 0.9 m, as 25 m of made-up ground on a beach and dragged it back
 // down. Same arithmetic as bwHeight's first line and not a second copy of it - that line calls this.
 export function bwLand(seed,x,y,base){
- const P=plan(seed),dx=P.side>0?x:48-x,w=sm((min(x-X0,X1-x,Y1-y)-6.6)/55)
+ const P=plan(seed),dx=P.side>0?x:48-x,w=sm((min(x-X0,X1-x,Y1-y)-ROAD_EDGE)/55)
  return base*(1-w)+P.land(dx,y)*w
 }
 // the coast's height at (x, y) (world): base - the town's ground there, before the coast (terrain.js)
@@ -327,8 +328,8 @@ export function bwRoad(seed,name='main'){
 export function bwSurface(seed,x,y,h){
  const P=plan(seed),dx=P.side>0?x:48-x,u=x-X0,v=y-Y0
  // the edge streets (the inlet's mouth bridged where it comes under the north one)
- if(Y1-y<6.6)return P.chan&&x>17&&x<31?'bridge':'road'
- if(x-X0<6.6||X1-x<6.6)return 'road'
+ if(Y1-y<ROAD_EDGE)return P.chan&&x>17&&x<31?'bridge':'road'
+ if(x-X0<ROAD_EDGE||X1-x<ROAD_EDGE)return 'road'
  const r=P.near(dx,y)
  if(r&&!r.r.deck&&r.d<r.r.w/2)return r.r.kind
  const M=P.market;if(dx>M.x0&&dx<M.x1&&y>M.y0&&y<M.y1)return 'road'
@@ -408,7 +409,7 @@ function build(P,G){
    const sx=x+nx*north*17.5,sy=y+ny*north*17.5
    if(clearOf(sx,sy,9)&&dryAt(sx,sy,8)){put(['shop','diner','shop','house'][floor(r()*4)],sx,sy,12,11,5.7,{block:true,mat:'stone',style:floor(r()*11)});lastShop=along}
   }
-  if(along-lastLamp>23){const lx=x+nx*north*6.6,ly=y+ny*north*6.6;if(clearOf(lx,ly,.6)){put('lamp',lx,ly,.4,.4,4.7,{block:true,mat:'metal'});lastLamp=along}}
+  if(along-lastLamp>23){const lx=x+nx*north*ROAD_EDGE,ly=y+ny*north*ROAD_EDGE;if(clearOf(lx,ly,.6)){put('lamp',lx,ly,.4,.4,4.7,{block:true,mat:'metal'});lastLamp=along}}
   const qx=x-nx*north*7.6,qy=y-ny*north*7.6
   if(along-lastPalm>31&&dryAt(qx,qy,1.5)&&clearOf(qx,qy,.8)&&abs(x-P.cove)>58){put('palm',qx,qy,.6,.6,6,{block:true,mat:'wood',style:floor(r()*3)});lastPalm=along}
   const bx=x-nx*north*9.4,by=y-ny*north*9.4

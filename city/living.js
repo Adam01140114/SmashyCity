@@ -1,3 +1,8 @@
+import {ROAD_EDGE} from './roadwidth.js'
+// c metres behind the kerb. These were written as 8 and 9 - chunk coordinates just outside the old
+// 6.85 m kerb line, and inside the tarmac the moment the carriageway was widened. city/world.js has
+// the full account; the kerb stone is 0.25 m of stone laid against the carriageway, so this is it.
+const nearKerb=c=>ROAD_EDGE+.25+c
 import {appraise,sell,chopHint,chopArt} from './chop.js'
 import {handoffs,changePlan} from './errands.js'
 import {metroStep,metroHint,counterAction} from './metro.js'
@@ -49,7 +54,7 @@ export function districtLot(seed,i,j,add){
   }else{
    for(const x of [16,32])for(const y of [16,32])add(theme===3?'shop':'office',x,y)
   }
-  add('lamp',24,8)
+  add('lamp',24,nearKerb(1.15))
   return {neighborhood:name,theme}
  }
  if(kind==='sprint'){
@@ -68,9 +73,9 @@ export function districtLot(seed,i,j,add){
   if(kind==='diner')for(const x of [13,35])add('stall',x,14)
   for(const x of [11,37])add('palm',x,28)
  }
- add('lamp',39,8)
+ add('lamp',39,nearKerb(1.15))
  add('railPier',24,37)
- const sign=add('directory',10,9,site.style);sign.label=site.name.toUpperCase()
+ const sign=add('directory',10,nearKerb(2.15),site.style);sign.label=site.name.toUpperCase()
  return {site}
 }
 export function initLife(g){

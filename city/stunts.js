@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // WHERE THE JUMPS ARE.
 //
 // Robert: "Add in a lot more opportunities for stunt jumps."
@@ -83,7 +84,7 @@ const CARRIAGEWAY=5.5            // ...and the running surface inside it. A town
                                  // in HERE, not merely near a street: the kerb line is where the
                                  // parked cars, the lamp posts and the hydrants are, and five of 70
                                  // test flights down a street at PAVED+3 hit one
-const LANE=6.6                   // roads.js's own figure for the travel lane it keeps clear
+const LANE=ROAD_EDGE             // the travel lane a stunt keeps clear of, read off the road itself
 const RISE=1.1                   // ground this far above the lip, anywhere downrange, is a hillside
 const CLIFF=9                    // and this far below it is a cliff: a jump, not a fall
 const BANK=.18                   // ground climbing this fast where the car comes down is a bank

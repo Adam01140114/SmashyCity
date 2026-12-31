@@ -161,7 +161,10 @@ Measure before you write. These exist and work:
   it. The design surface is a **field over the plane, not a profile belonging to a road**, so two
   roads that pass close to each other agree about the ground between them instead of benching it twice
   (the bug below, in the market bypass) and the two streets at a crossroads are continuous by
-  construction. The corridor **cannot reach past 20.2 m** from a centre line against a 48 m street
+  construction. The corridor **cannot reach past `REACH`** from a centre line against a 48 m street
+  grid - 20.2 m while the carriageway was 13.2 m, 23.5 m now it is 19.8 m (Dec 30 2026). `REACH` is
+  `ROAD_EDGE + 13.6` and the half-chunk is 24 m, so the carriageway cannot go past a 10.4 m half
+  width without the corridors of two facing roads meeting in the middle of the block and benching it
   grid, so no road can grade past the middle of its own block: "do not flatten a neighbourhood for one
   road" is geometry here, not vigilance. And the graded slope lands **tangentially** on the ground it
   meets at both ends, which is the whole of "no seam" - measured at 0.065 of gradient change over
@@ -491,10 +494,11 @@ fell from a one-in-five to a one-in-two. That is the number behind "pavement flo
 `tools/kerbline.mjs`, and it is worth knowing where it comes from, because **two files already
 disagree about how wide a road is**:
 
-- `city/alignment.js GRADE.platform` is **11.2 m** - "carriageway, kerb and footway: the built
+- `city/alignment.js GRADE.platform` is **`ROAD_EDGE + 4.6`**, 14.5 m today and 11.2 m before the road
+  was widened - "carriageway, kerb and footway: the built
   platform, all at the road's level". The earthworks hold the whole street section.
 - `city/terrain.js under()` starts the off-road detail AND the water-mask bench fading at
-  `TERRAIN.roadEdge` = **6.6 m**, and has them fully handed over by `TERRAIN.detailFrom` = 14 m. At
+  `TERRAIN.roadEdge` = **9.9 m** (it was 6.6 until Dec 30 2026), and has them fully handed over by `TERRAIN.detailFrom` = 14 m. At
   the back of the footway (11.13 m) the bench is already two thirds gone.
 
 So where the alignment corridor is doing nothing - which is 63% of the network, the land that is
@@ -1500,3 +1504,20 @@ past the sweep fails the check instead of quietly shrinking it.
   398% at 342,1808 (Mountain, seed 4242). Those are the generators that do not ask yet. The predicate
   is general and exported; adding the question to one is two lines, and the paint has to go through
   the same gate or it is a worse bug than the one it fixes.
+
+## The carriageway's width is bounded by this file, not by taste
+
+Robert asked for lanes "like double the width" on Dec 30 2026 and got 1.5x, because two of this
+document's own rules decide how wide a road on a 48 m grid may be, and they agree with each other to
+within half a metre:
+
+- **The corridor may not reach the middle of a block.** `REACH` is `ROAD_EDGE + 13.6` and the
+  distance from a road to the middle of its block is 24 m. Past a 10.4 m half width every point in
+  every city block is inside some road's corridor, and the whole city is benched flat - which is the
+  one thing "the world is a landscape, not a table" forbids outright.
+- **The block has to hold a building.** `world.js bldg()` gives `(48 - 2*face - 3.6)/2`, where `face`
+  is the carriageway plus the kerb, the footway and the verge: an 8.47 m building at a 6.6 m half
+  width, 5.17 m at 9.9, and **1.87 m at 13.2**.
+
+So 9.9 m is the widest carriageway this grid carries. A genuinely doubled 26.4 m road needs the 48 m
+grid itself to grow, and `PLAN-ROADS.md` records why that has not been done.

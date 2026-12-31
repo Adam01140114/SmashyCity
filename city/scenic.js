@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // North coast. One continuous profile for the tires, paint, map and traffic.
 import * as alder from './alder.js'
 import * as frontier from './frontier.js'
@@ -122,7 +123,7 @@ export function surface(seed,x,y){
  // gate, deliberately: a rule that spared the main line would be a rule for one road. Where the ground
  // is a face, the point falls through to what it would have been anyway - the stone, the water or the
  // forest floor below - so nothing here invents a surface, it just stops claiming a carriageway.
- if((edge(x,y)<6.6||Math.abs(d)<6.6)&&canRoad(seed,x,y))return 'road'
+ if((edge(x,y)<ROAD_EDGE||Math.abs(d)<ROAD_EDGE)&&canRoad(seed,x,y))return 'road'
  if(y>alder.start&&y<alder.end){
   if(Math.abs(x-alder.lane(seed,y,x-d))<4.5)return 'road'
   if(alder.shore(seed,x,y)<0)return 'water'
@@ -160,7 +161,7 @@ export function block(seed,i,j){
  // (city/ground.js keeps its own and says so at the top of the file), so gating surface() alone would
  // leave painted asphalt the car slides off: a trap the player cannot see, which is worse than the
  // cliff it replaced.
- const path=pts=>lines.push(...lay(seed,x,y,pts,13.2,{scenic:true}))
+ const path=pts=>lines.push(...lay(seed,x,y,pts,2*ROAD_EDGE,{scenic:true}))
 
  const pts=Array.from({length:23},(_,k)=>[line(seed,y+(k-3)*3)-x,(k-3)*3])
  if(pts.some(([u])=>u>=-14&&u<=62))path(pts)
@@ -311,7 +312,10 @@ export function paint(c,b){
  alder.paint(c,b)
  for(const {pts,alder:detour} of b.over.lines){
   c.beginPath();for(const [u,v] of pts)c.lineTo(u,v)
-  for(const [w,col] of detour?[[10,'#b89d70'],[9,'#525463'],[8.4,'#f4e1ba'],[8.09,'#60606a'],[.21,'#ffd067']]:[[15,'#ad966e'],[13.2,'#484c57'],[12,'#fff5da'],[11.6,'#515465'],[.64,'#ffd067'],[.21,'#555664']]){
+  // RW is the carriageway, DW the alder detour's narrower lane: every layer is one of those plus a
+  // fixed trim, so the verge, the white edge band and the centre line stay put on a widened road.
+  const RW=2*ROAD_EDGE, DW=RW-4.2
+  for(const [w,col] of detour?[[DW+1,'#b89d70'],[DW,'#525463'],[DW-.6,'#f4e1ba'],[DW-.91,'#60606a'],[.21,'#ffd067']]:[[RW+1.8,'#ad966e'],[RW,'#484c57'],[RW-1.2,'#fff5da'],[RW-1.6,'#515465'],[.64,'#ffd067'],[.21,'#555664']]){
    c.strokeStyle=col;c.lineWidth=w;c.stroke()
   }
  }

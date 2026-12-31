@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import {preserve} from './outdoors.js'
 import {TUNE} from './tune.js'
 // Street topology stays on integer nodes. Positions in metres use the same
@@ -242,22 +243,6 @@ export function logical(seed,x,y){
 //    on a bounding box before any geometry is touched, and a chunk with no pattern costs one null.
 //    The grid distance is never more than 24 m, so an overlay further off than that can never win -
 //    which means the cut-off introduces no step in `e`, only work not done.
-// A ROAD'S HALF WIDTH, written out as a number because this module CANNOT ASK FOR IT. city/terrain.js
-// imports this file (line 4) to get project, corridor and the rest, so by the time terrain.js has a
-// TERRAIN to export, alignment.js has already finished running: an `import {TERRAIN}` here would be
-// undefined at the moment this const is evaluated. The literal is the only way, and a literal that has
-// to agree with another file is a literal that will one day stop agreeing with it.
-//
-// The comment that used to sit on this line said "tools/cutfill.mjs asserts the two agree". IT DID NOT.
-// cutfill.mjs had never heard of this constant - the sentence had been true of some earlier shape of
-// the code, or had never been true at all, and either way it was doing the work of a check without
-// being one. Anybody widening the road would have read it, believed the two were held together, and
-// shipped a world whose kerbs and whose earthworks disagreed by however much they had widened it.
-// It is exported now, and cutfill.mjs really does assert it.
-//
-// (ROAD_EDGE rather than a plain EDGE: city/chocolate.js, city/lavabank.js and city/obsidian.js
-// each already export an EDGE of their own, and tools/exports.mjs's rule is that no name may JOIN that list.)
-export const ROAD_EDGE=6.6
 function kerbed(m,seed,i,j){
  const key=K(i,j)
  if(m.over.has(key))return m.over.get(key)
@@ -453,7 +438,14 @@ const GRADE={
                      // is 169 nodes a cold chunk against 289, for a kernel that is 41 m wide instead of
                      // 48 and removes the same 48-150 m band the earthworks exist to take out.
  steep:[.055,.15],   // natural grade (over 48 m) where cutting starts, and where it is total
- platform:11.2,      // carriageway, kerb and footway: the built platform, all at the road's level
+ // carriageway, kerb and footway: the built platform, all at the road's level. DERIVED from the
+ // carriageway, because it is the carriageway plus the 0.25 m kerb stone and the 4.28 m footway behind
+ // it (city/terrain.js kerb and footway) and a widening that left this behind would bench 11.2 m of
+ // level ground either side of a road 19.8 m wide - the outer 4.3 m of the tarmac itself riding the
+ // hillside while the middle of it was level. 4.6 rather than 4.53 keeps this at exactly the 11.2 it
+ // has always been at the old 6.6 m carriageway; tools/cutfill.mjs asserts it against terrain.js's own
+ // kerb and footway, so the 7 cm of slack cannot quietly grow.
+ get platform(){return ROAD_EDGE+4.6},
  toe:[5,4,2.5],      // the slope beyond it: this long, plus this much more, over this depth of earthwork
  ditch:[.26,1.3,3.2],// drainage at the toe of a cut: how deep, how far past the platform, half width
  deep:3.6,           // earthworks saturate here: past this the face is a retaining wall, not a slope
@@ -469,7 +461,11 @@ const GRADE={
  // nodes, so the cap holds over that distance and the surface stays local.
 }
 const FAR=1e4         // an `e` past every road fade: `under` at this is the ground with no road on it
-export const REACH=GRADE.platform+GRADE.toe[0]+GRADE.toe[1]   // 20.2 m: nothing is graded further out
+// nothing is graded further out than this: ROAD_EDGE + 13.6, which was 20.2 m on the 13.2 m
+// carriageway and is 23.5 m on the 19.8 m one. It has to stay under the 24 m from a road to the middle
+// of its block, or the corridors of two facing roads meet in there and the whole city is benched flat -
+// which is what caps the carriageway's half width at 10.4 m. GEOGRAPHY.md records the measurement.
+export const REACH=GRADE.platform+GRADE.toe[0]+GRADE.toe[1]
 // ...and the platform itself, for city/terrain.js, which fades its off-road detail and its water-mask
 // bench over exactly this band - from the back of the built street section to the far toe of the
 // earthworks. Two files used to disagree about how wide a road is (GEOGRAPHY.md, "Street level"): the

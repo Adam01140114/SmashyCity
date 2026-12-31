@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import {life} from './wilds.js'
 import * as range from './divide.js'
 import {mix} from './region.js'
@@ -48,7 +49,7 @@ export function valleyHeight(seed,x,y,base){
 }
 export function valleySurface(seed,x,y){
  if(x>=864)return range.surface(seed,x,y)
- return edge(x,y)<6.6||Math.abs(y-bend(seed,x))<6.6?'road':'grass'
+ return edge(x,y)<ROAD_EDGE||Math.abs(y-bend(seed,x))<ROAD_EDGE?'road':'grass'
 }
 export function valleyRoute(seed){
  return ['East Gate','Cathedral Grove','Fox Hollow','Maple Bend','Amber Falls','The Saddle','Lupine Meadow','Sunrise Gate'].map((name,i)=>{
@@ -61,7 +62,7 @@ export function valleyBlock(seed,i,j){
  const x=i*48,y=j*48,id=i+','+j,items=[],lines=[],zone=valleyName(i)
  const hue=i<12?'#487965':i<15?'#ac7947':'#91ac57'
  const b={x,y,i,j,id,zone,items,rural:true,valley:true,pass:seed,key:'valley'+seed+'/'+id,map:hue,radar:hue,over:{lines,rb:[],sig:id}}
- const path=pts=>lines.push({pts,w:13.2,scenic:true})
+ const path=pts=>lines.push({pts,w:2*ROAD_EDGE,scenic:true})
  const curve=Array.from({length:15},(_,k)=>[(k-1)*4,bend(seed,x+(k-1)*4)-y])
  if(curve.some(p=>p[1]>-12&&p[1]<60))path(curve)
  if(i===9||i===17){const u=i===9?0:48;path([[u,-8],[u,56]])}
@@ -212,7 +213,8 @@ export function paintValley(c,b){
    }
    continue
   }
-  for(const [w,col] of [[15,'#ad9871'],[13.2,'#555763'],[12,'#fff1cc'],[11.65,'#555763']]){
+  const RW=2*ROAD_EDGE   // the carriageway; the rest of the stack is it plus a fixed trim
+  for(const [w,col] of [[RW+1.8,'#ad9871'],[RW,'#555763'],[RW-1.2,'#fff1cc'],[RW-1.55,'#555763']]){
    c.strokeStyle=col;c.lineWidth=w;c.stroke()
   }
   c.setLineDash([4,3]);c.strokeStyle='#ffce63';c.lineWidth=.2;c.stroke();c.setLineDash([])

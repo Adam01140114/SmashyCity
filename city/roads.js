@@ -147,7 +147,8 @@ export function bridgeRow(seed,i,j){
   let a=oi*OC,b=(oi+1)*OC-1
   while(a<=b&&authored(seed,a,j))a++
   while(b>=a&&authored(seed,b,j))b--
-  const x0=Math.max(oi*OCEAN+6.6,a*B),x1=Math.min((oi+1)*OCEAN-6.6,(b+1)*B)
+  const E=TERRAIN.roadEdge
+  const x0=Math.max(oi*OCEAN+E,a*B),x1=Math.min((oi+1)*OCEAN-E,(b+1)*B)
   r=a>b||x1-x0<B?null:{oi,oj,x0,x1,y:j*B+24}
   if(rowSpans.size>4000)rowSpans.clear()
   rowSpans.set(key,r)
@@ -331,8 +332,9 @@ export function roadsIn(seed,i,j,b){
   // Keep travel lanes open and remove pickups on retired pavement.
   b.items=b.items.filter(o=>{
    const u=o.x-b.x,v=o.y-b.y
-   if(b.fastSide!=null&&Math.abs(u-b.fastSide)<6.6&&['ramp','cone','vehicle','deadtree'].includes(o.type))return false
-   return u<6.6||u>41.4||!((b.merge&1&&v<6.6)||(b.merge&2&&v>41.4))
+   const E=TERRAIN.roadEdge,F=48-E
+   if(b.fastSide!=null&&Math.abs(u-b.fastSide)<E&&['ramp','cone','vehicle','deadtree'].includes(o.type))return false
+   return u<E||u>F||!((b.merge&1&&v<E)||(b.merge&2&&v>F))
   })
  }
  patternsIn(seed,i,j,b);signalsIn(seed,i,j,b)
@@ -706,7 +708,39 @@ export function patternsIn(seed,i,j,b){
 // med > 0 is a road with a planted divider (city/network.js median): the middle is a kerbed strip med
 // metres wide with the planting standing in it instead of a line, and the four lanes share what is
 // left of the carriageway. A divided road has NO centre line and must not grow one.
-const DASH=2.08, PITCH=7.13, FROM=8.7, RUN=5   // one dash, the pitch to the next, where they start, how many
+// WHICH OF THESE NUMBERS BELONG TO THE ROAD AND WHICH BELONG TO THE WORLD. The carriageway doubled in
+// width on Dec 30 2026 (city/alignment.js ROAD_EDGE) and that split this line in half, because a dash
+// and a junction are not the same kind of number:
+//
+//  - A DASH IS A DASH. 2.08 m of paint with a 5.05 m gap is MUTCD 3B.04 - a 10 ft mark, a 30 ft gap -
+//    and it is that on a country lane and on a motorway alike. It does not scale with the road. Nor do
+//    the line widths (0.15 m for each half of the double yellow, 0.22 for a lane line, 0.30 for the
+//    edge line), the 0.40 m stop bar, the 0.59 m zebra bar, or the 1.88 m a crossing is deep. Those
+//    are all still written out below exactly as they were.
+//  - WHERE THE MARKINGS START IS THE JUNCTION, and the junction is as wide as the road. FROM was 8.7
+//    because the crossing road's mouth ends at 6.6 and paint does not cross a junction; on a 19.8 m
+//    road the mouth ends at 9.9 and a literal 8.7 would have painted the centre line straight through
+//    it. Same for the crossing, the stop bar and the arrows, which are all placed off that mouth.
+//
+// And one number that is neither, which is the trap in the middle of this: HOW MANY dashes and HOW
+// MANY zebra bars. Both were counts, and a count held fixed while the thing it counts across gets
+// longer is a cadence that silently stretches. Five dashes over the old 30.60 m run is a mark every
+// 7.13 m; five dashes over a 24.00 m run would be a mark every 5.48 m, a 38% duty cycle - the "solid
+// line with nicks in it" this file was fixed to stop being. So the COUNT is derived from the length
+// and the CADENCE is what is held: the run takes as many 7.13 m pitches as fit and then shares out the
+// rounding, which at the old width gives back exactly 5 dashes at exactly 7.13 m.
+const DASH=2.08, GAP=5.05                      // one dash and the gap to the next: MUTCD, not this road
+// where the painted run starts: clear of the junction mouth, which is one carriageway half-width deep
+const FROM=()=>TERRAIN.roadEdge+2.1
+// how many dashes fit in the run at the nominal pitch, and the pitch that then shares it out exactly -
+// so the broken lane line, the solid centre line and the solid edge line still begin and end together
+const RUN=()=>Math.max(2,Math.round((48-2*FROM()-DASH)/(DASH+GAP))+1)
+const PITCH=()=>(48-2*FROM()-DASH)/(RUN()-1)
+// WHERE THE PAINTED RUN BEGINS AND ENDS, exported because city/curb.js plants the divider down exactly
+// this span and used to say [8.7, 39.3] in its own words. Two files restating the same run is two files
+// that have to be widened together, and the one that was forgotten would have stood a line of bushes
+// 1.1 m inside the junction mouth - which tools/lanes.mjs measures and nothing else would have shown.
+export const markRun=()=>[FROM(),48-FROM()]
 // The white that everything except the centre line is painted in. It was written into the edge line by
 // hand and nowhere else; the lane lines, the zebra and the arrows share it now, and a biome that wants
 // its own white passes one in rather than copying the string.
@@ -717,7 +751,14 @@ export const MARK_WHITE='#f4efdd'
 // kerb) and still leave the four lanes 2.75 m each, which a 2.14 m car
 // clears by 30 cm on both sides.
 export const MEDIAN=1.1
-export const laneWidth=med=>(TERRAIN.roadEdge-med)/2
+// HOW MANY LANES THE CARRIAGEWAY IS MARKED IN, declared rather than spelled as the `/2` this used to
+// be. Robert asked for wider lanes, not more of them, so this stays at four through the widening: the
+// whole of the extra tarmac goes into the lanes themselves, which is the point. It is here as a name so
+// that the next person to ask "six lanes downtown?" changes a four to a six and gets six lanes of paint,
+// six lanes of traffic (city/motorists.js reads laneOffsets) and six lanes of arrows, instead of finding
+// a 2 divided into the lane width and a separate 2 multiplied back out in the offsets.
+export const LANES=4
+export const laneWidth=med=>(TERRAIN.roadEdge-med)/(LANES/2)
 // the middles of the two lanes on one side, from the centre line: inner first, then the kerb lane
 export const laneOffsets=med=>{const w=laneWidth(med);return [med+w*.5,med+w*1.5]}
 // (t along the road, d out from the centre line into this chunk - put onto whichever edge is painted)
@@ -729,20 +770,22 @@ const onEdge=(rect,side)=>(t,l,d,th,c)=>side==='s'?rect(t,d,l,th,c):side==='n'?r
 // picture. The default is the shared marking white, so a caller that has not been told about the
 // second colour still gets a yellow middle and white lane lines, which is what a road looks like.
 export function laneMarks(rect,side='s',col='#ffd35c',med=0,lane=MARK_WHITE){
- const H=TERRAIN.roadEdge, len=RUN*PITCH-(PITCH-DASH), mark=onEdge(rect,side)
+ const H=TERRAIN.roadEdge, from=FROM(), run=RUN(), pitch=PITCH(), len=48-2*from, mark=onEdge(rect,side)
  if(med>0){
-  mark(FROM,len,-.02,med,'#6f7d5a')          // the soil the bushes and flowers stand in
-  mark(FROM,len,med-.26,.26,'#d5cbbc')       // and the kerb that holds it off the carriageway
+  mark(from,len,-.02,med,'#6f7d5a')          // the soil the bushes and flowers stand in
+  mark(from,len,med-.26,.26,'#d5cbbc')       // and the kerb that holds it off the carriageway
  }
  const split=med+laneWidth(med)              // where this side's two lanes meet
  // this half of the double yellow; the chunk across the seam paints the other
- if(!med)mark(FROM,len,.10,.15,col)
+ if(!med)mark(from,len,.10,.15,col)
  // the broken line between this side's two lanes. It is drawn on the same ruler as the centre and the
- // edge - first mark at 8.70, last one ending at 39.30 - so all three lines start and stop together,
- // which they never did before: the lane dashes used to be half a pitch out of step and one dash
- // short, to stop the road reading as a ladder of identical yellow rungs. Nothing is a rung any more.
- for(let i=0;i<RUN;i++)mark(FROM+i*PITCH,DASH,split-.11,.22,lane)
- mark(FROM,len,H-.66,.3,lane)                // the solid white line along the outer edge
+ // edge - first mark at FROM, last one ending at 48 - FROM - so all three lines start and stop
+ // together, which they never did before: the lane dashes used to be half a pitch out of step and one
+ // dash short, to stop the road reading as a ladder of identical yellow rungs. Nothing is a rung any
+ // more. (That the last dash lands exactly on the end of the solid lines is what PITCH is for: it is
+ // the nominal 7.13 m shared out over however many dashes the run turned out to hold.)
+ for(let i=0;i<run;i++)mark(from+i*pitch,DASH,split-.11,.22,lane)
+ mark(from,len,H-.66,.3,lane)                // the solid white line along the outer edge
 }
 // WHAT HAPPENS AT THE JUNCTION, which until now was not this file's business and suffered for it. The
 // zebra and the stop bar were drawn inline in city/ground.js's default city branch, behind `if(!rural)`
@@ -779,7 +822,15 @@ export function laneMarks(rect,side='s',col='#ffd35c',med=0,lane=MARK_WHITE){
 // cannot change handedness, so a rotated frame IS the 's' frame in the only way that matters here, and
 // 's' is what those callers pass - so they get "towards t = 0", which is what their frame means. The
 // two conventions agree without either having to know the other exists.
-const ZEBRA=[6.66,8.54], ZBARS=6, ZBAR=.59, STOP=.40, STOPAT=9, ARROW=19
+// A crossing is 1.88 m deep and its bars are 0.59 m of paint about 0.98 m apart - all three of those are
+// what a zebra crossing is, not what this road is, so all three are written out. WHERE it lies is the
+// junction mouth, which is as wide as the carriageway, so that is derived; and HOW MANY bars reach
+// across it is derived too, because the bars march across the carriageway and a fixed six of them over a
+// wider road is a crossing that thins out into stripes. ZPITCH is the cadence that is actually held.
+const ZDEEP=1.88, ZBAR=.59, ZPITCH=.976, STOP=.40
+const ZEBRA=()=>[TERRAIN.roadEdge+.06,TERRAIN.roadEdge+.06+ZDEEP]
+const STOPAT=()=>TERRAIN.roadEdge+2.4      // the stop bar, just past the crossing
+const ARROW=()=>TERRAIN.roadEdge+12.4      // and the lane arrows, well back from the mouth
 // A STRAIGHT-AHEAD ARROW: a stem with a wedge on the end, pointing at the junction. Rectangles, because
 // rectangles are all a ground painter is handed, and six steps is enough that the wedge reads as a
 // triangle from anywhere anybody sees it.
@@ -795,21 +846,24 @@ const rightBranch=(U,u,d,c)=>{
  for(let k=0;k<5;k++){const l=(5-k)*.145;U(u+1.18-l/2,l,d+.64+k*.06,.06,c)} // and its head, aimed at the kerb
 }
 export function junctionMarks(rect,side='s',med=0,white=MARK_WHITE){
- const H=TERRAIN.roadEdge, mark=onEdge(rect,side)
+ const H=TERRAIN.roadEdge, mark=onEdge(rect,side), zebra=ZEBRA(), stopAt=STOPAT(), arrow=ARROW()
  const near=side==='s'||side==='e'      // the traffic in this half is driving towards t = 0
  // u: how far along the road from the corner that traffic is driving AT
  const U=(u,l,d,th,c)=>mark(near?u:48-u-l,l,d,th,c)
- // the zebra at both ends, across the lanes but never across a planted divider
- const d0=Math.max(med,.32), d1=H-.81, pitch=(d1-d0-ZBAR)/(ZBARS-1)
- for(let k=0;k<ZBARS;k++)for(const t of [ZEBRA[0],48-ZEBRA[1]])
-  mark(t,ZEBRA[1]-ZEBRA[0],d0+k*pitch,ZBAR,white)
+ // the zebra at both ends, across the lanes but never across a planted divider. The bars are counted
+ // off the width they have to cross rather than fixed at six, so they stay about a metre apart however
+ // wide the carriageway is - at 6.6 m that is the six it has always been.
+ const d0=Math.max(med,.32), d1=H-.81
+ const bars=Math.max(2,Math.round((d1-d0-ZBAR)/ZPITCH)+1), pitch=(d1-d0-ZBAR)/(bars-1)
+ for(let k=0;k<bars;k++)for(const t of [zebra[0],48-zebra[1]])
+  mark(t,ZDEEP,d0+k*pitch,ZBAR,white)
  // the stop bar, a little back from each crossing
- for(const t of [STOPAT,48-STOPAT-STOP])mark(t,STOP,med,H-.6-med,'#ece6d9')
+ for(const t of [stopAt,48-stopAt-STOP])mark(t,STOP,med,H-.6-med,'#ece6d9')
  // and the arrows, in the two lanes the traffic in this half is driving down
  const [inner,kerb]=laneOffsets(med)
- straightArrow(U,ARROW,inner,white)
- straightArrow(U,ARROW,kerb,white)
- rightBranch(U,ARROW,kerb,white)
+ straightArrow(U,arrow,inner,white)
+ straightArrow(U,arrow,kerb,white)
+ rightBranch(U,arrow,kerb,white)
 }
 // the patterns drawn into the chunk's ground (ground.js; c in the chunk's coordinates)
 export function paintOver(c,ov,detail){
@@ -817,7 +871,8 @@ export function paintOver(c,ov,detail){
  const path=L=>{c.beginPath();L.pts.forEach(([u,v],k)=>k?c.lineTo(u,v):c.moveTo(u,v))}
  c.save();c.lineJoin='round'
  // (the pavements beside them, only within the block - not over the crossroads)
- c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip()
+ const CW=TERRAIN.roadEdge, CS=48-2*CW   // the block inside the four roads: what a pavement may be drawn on
+ c.save();c.beginPath();c.rect(CW,CW,CS,CS);c.clip()
  for(const L of ov.lines){if(L.surface||L.runway||L.apron||ov.sig?.startsWith('|apt'))continue;c.strokeStyle=walk;c.lineWidth=L.w+3.4;c.lineCap='butt';path(L);c.stroke();if(L.bulb){c.fillStyle=walk;c.beginPath();c.arc(L.bulb[0],L.bulb[1],8.9,0,Math.PI*2);c.fill()}}
  for(const L of ov.lines){if(L.surface||ov.sig?.startsWith('|apt'))continue;c.strokeStyle='#c7bdab';c.lineWidth=L.w+.5;path(L);c.stroke();if(L.bulb){c.fillStyle='#c7bdab';c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.45,0,Math.PI*2);c.fill()}}
  c.restore()
@@ -842,7 +897,7 @@ export function paintOver(c,ov,detail){
   if(L.pass){c.strokeStyle='#fff2cb';c.lineWidth=L.w+.52;path(L);c.stroke()}c.strokeStyle=asphalt;c.lineWidth=L.w;c.lineCap=L.avenue?'square':'butt';path(L);c.stroke();if(L.bulb){c.fillStyle=asphalt;c.beginPath();c.arc(L.bulb[0],L.bulb[1],7.2,0,Math.PI*2);c.fill()}}
  for(const r of ov.rb){c.fillStyle=asphalt;c.beginPath();c.arc(r[0],r[1],14,0,Math.PI*2);c.fill()}
  // markings: an avenue's double yellow and lane dashes, a little street's dashed middle, a roundabout's lane ring
- c.save();c.beginPath();c.rect(6.6,6.6,34.8,34.8);c.clip();c.lineCap='butt'
+ c.save();c.beginPath();c.rect(CW,CW,CS,CS);c.clip();c.lineCap='butt'
  for(const L of ov.lines){
   if(L.surface)continue
   if(L.scenic){
@@ -905,7 +960,14 @@ export function signalsIn(seed,i,j,b){
  if(!signal(seed,i,j))return
  const x=i*B,y=j*B,id=b.id
  // (dir: the traffic it faces - its pole on that traffic's near right corner, its lights over the far side's lane)
- for(const [dx,dy,dir] of [[8.3,-8.3,0],[-8.3,-8.3,1],[-8.3,8.3,2],[8.3,8.3,3]])
+ //
+ // A POLE STANDS ON THE PAVEMENT, which is a sentence about the kerb and not about the number 8.3.
+ // It was 8.3 m out from the crossroads on both axes: 1.45 m behind the kerb of a 13.2 m carriageway,
+ // which is where a signal pole belongs. On the 19.8 m carriageway the kerb is at 10.15 m and a pole
+ // left at 8.3 stands 1.85 m INSIDE the tarmac - four poles and a street sign planted in the junction,
+ // with the traffic driving through them. It is the first thing in the photograph of a widened road.
+ const SG=TERRAIN.kerb+1.45
+ for(const [dx,dy,dir] of [[SG,-SG,0],[-SG,-SG,1],[-SG,SG,2],[SG,SG,3]])
   b.items.push({id:id+'/sg'+dir,owner:id,type:'signal',x:x+dx,y:y+dy,w:.4,l:.4,h:5.6,block:true,mat:'metal',dir,I:i,J:j})
- b.items.push({id:id+'/sn',owner:id,type:'streetsign',x:x-8.3,y:y-8.3,w:.3,l:.3,h:3.2,block:false,txt:[ST[mod(j,ST.length)]+' Ave',ord(mod(i,40))+' St']})
+ b.items.push({id:id+'/sn',owner:id,type:'streetsign',x:x-SG,y:y-SG,w:.3,l:.3,h:3.2,block:false,txt:[ST[mod(j,ST.length)]+' Ave',ord(mod(i,40))+' St']})
 }

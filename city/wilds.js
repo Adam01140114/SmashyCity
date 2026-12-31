@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import {mix} from './region.js'
 
 // Four gravel roads peel away from the valley highway and rejoin it.
@@ -145,7 +146,7 @@ export function populate(seed,b,spine,add){
   }
   for(let u=x+8;u<x+48;u+=16){
    if(u<a||u>end||offset(seed,u)<17)continue
-   place('trailPost',u,-6.6,.32,.32,1.45,null,k)
+   place('trailPost',u,-ROAD_EDGE,.32,.32,1.45,null,k)   // at the edge of the road the trail leaves
    if(k===0&&Math.abs(u-c)>33)place('pine',u,10,1.7,1.7,36+mix(seed,u,1)%15,'wood',i,{grove:'redwood'})
    if(k===2&&Math.abs(u-c)>37)place('butte',u,24,11,11,15+mix(seed,u,3)%25,'stone',i,{red:true,outcrop:true})
   }

@@ -1,7 +1,8 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // West of the tram district. Survey coordinates are shared by the pavement,
 // minimap, tyre contact, bridge, traffic and the optional scenic route.
 import {mix} from './region.js'
-export const atLip=(x,y)=>Math.abs(y)<6.6&&Math.abs(Math.abs(x+480)-36)<1.5
+export const atLip=(x,y)=>Math.abs(y)<ROAD_EDGE&&Math.abs(Math.abs(x+480)-36)<1.5
 export const inside=(i,j)=>i>=-13&&i< -8&&j>=-4&&j<3
 export const name=(i,j)=>j===-2||j===-3?'Ribbon Street':i===-11||i===-10?'Crown Heights':'Pacific Steps'
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
@@ -53,7 +54,7 @@ export function relief(seed,x,y,h,base){
 export function surface(seed,x,y){
  if(Math.abs(x+552)<3.6&&Math.abs(y)<48)return 'road'
  if(Math.abs(y-bend(seed,x))<5.6)return 'road'
- if(Math.abs(x-48*Math.round(x/48))<6.6||Math.abs(y+96)>24&&Math.abs(y-48*Math.round(y/48))<6.6)return 'road'
+ if(Math.abs(x-48*Math.round(x/48))<ROAD_EDGE||Math.abs(y+96)>24&&Math.abs(y-48*Math.round(y/48))<ROAD_EDGE)return 'road'
  if(Math.abs(x+504)<3&&y>48&&y<96)return 'stone'
  return 'grass'
 }
@@ -65,8 +66,8 @@ export function block(seed,i,j,G){
   items.push({type,x:X,y:Y,w,l,h,mat,style,block:!!mat,owner:id,id:id+'/h'+items.length,...extra})
  }
  for(const u of [0,48]){
-  lines.push({w:13.2,pts:[[u,0],[u,48]]})
-  if(y+u!==-96)lines.push({w:13.2,pts:[[0,u],[48,u]],bridge:y+u===0&&(i===-11||i===-10)})
+  lines.push({w:2*ROAD_EDGE,pts:[[u,0],[u,48]]})
+  if(y+u!==-96)lines.push({w:2*ROAD_EDGE,pts:[[0,u],[48,u]],bridge:y+u===0&&(i===-11||i===-10)})
  }
  if(i===-12&&(j===0||j===-1))lines.push({w:7.2,pts:[[24,0],[24,48]],mews:true})
  if(j===-2||j===-3){
@@ -83,7 +84,7 @@ export function block(seed,i,j,G){
   }
   for(let X=-513;X<-444;X+=6){
    const g=G(seed,X,0),top=level(X)
-   add('span',X,0,6,13.2,top-g,null,0,{ax:'x',g,start:-516,end:-444,a0:level(X-3),a1:level(X+3),hill:true})
+   add('span',X,0,6,2*ROAD_EDGE,top-g,null,0,{ax:'x',g,start:-516,end:-444,a0:level(X-3),a1:level(X+3),hill:true})
    for(const d of [-1,1]){
     const Y=d*6.53,r=top-G(seed,X,Y)
     add('guard',X,Y,6,.34,r+1,'stone',0,{top:r,z0:Math.max(0,r-.78),hill:true,g:top-r,slope:(level(X+3)-level(X-3))/6})

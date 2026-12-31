@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // Mountains (PLAN-TERRAIN.md mountains, PLAN-ROADS.md R3): in the snow, some of the pine-forest areas (3 x 3 chunks,
 // 144 m) are a mountain - a peak 50-60 m high in the middle. The streets round its foot stay; the ones that would have
 // crossed it are gone, except one: it goes straight through in a TUNNEL (a cutting at road level, roofed over by the
@@ -76,7 +77,7 @@ const peak=(M,x,y)=>{const dx=x-M.xc,dy=y-M.yc,d=Math.hypot(dx,dy)/R;return d<1?
 export function mtnHeight(M,x,y,base,seed){
  // (nothing of it on the streets round its foot: they keep level, no step where the area ends)
  const edge=Math.min(x-M.x0,M.x0+3*B-x,y-M.y0,M.y0+3*B-y)
- let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))*sm((edge-6.6)/4)
+ let m=Math.min(peak(M,x,y),M.top+(Math.hypot(x-M.xc,y-M.yc)<11?0:4))*sm((edge-ROAD_EDGE)/4)
  // A recessed basin below the cascade, blended back into the western slope.
  if(M.alpine){
   const u=x-M.x0,v=y-M.y0
@@ -98,7 +99,8 @@ export function streets(M,i,j){
 // is (x, y) on a street of the mountain's area (an edge it keeps), or its serpentine? (world.js surface)
 export function mtnRoad(M,i,j,u,v){
  const s=streets(M,i,j)
- if(v<6.6&&s.includes('s')||v>41.4&&s.includes('n')||u<6.6&&s.includes('w')||u>41.4&&s.includes('e'))return true
+ const E=ROAD_EDGE,F=48-E
+ if(v<E&&s.includes('s')||v>F&&s.includes('n')||u<E&&s.includes('w')||u>F&&s.includes('e'))return true
  return false
 }
 // the chunk's part of the mountain: its serpentine (an overlay - roads.js paints it, overAt finds it), the tunnel

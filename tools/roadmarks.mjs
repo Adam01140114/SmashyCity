@@ -87,11 +87,30 @@ const paint=(side,col,med,lane)=>grab(r=>laneMarks(r,side,col,med,lane))
   assert(J.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=48&&r.y+r.h<=48),side+': junction paint off the chunk')
  }
  const J=grab(r=>junctionMarks(r,'s',0))
+ // THE CROSSINGS. Two of them, one at each junction, each a ladder of 0.59 m bars marching across the
+ // carriageway about a metre apart. The COUNT follows the width - it was six a crossing on the 13.2 m
+ // carriageway and is nine on the 19.8 m one - because a crossing whose bar count was held while the
+ // road got wider would have thinned from 60% paint to 36% and read as stripes rather than as a zebra.
+ // So what is asserted is the cadence and the reach: the bars are about a metre apart whatever the
+ // road, and the ladder crosses the WHOLE carriageway rather than the first 13 m of it.
  const zebra=J.filter(r=>Math.abs(r.w-1.88)<.001)
- assert.equal(zebra.length,12,'the crossings are '+zebra.length+' bars, not six at each end')
  const at=[...new Set(zebra.map(r=>+r.x.toFixed(2)))].sort((a,b)=>a-b)
- assert.deepEqual(at,[6.66,39.46],'the crossings have moved to '+at.join(' and ')
-  +' - city/curb.js:344 drops the kerb at 6.66 and 39.46 and does not know')
+ assert.equal(at.length,2,'there are '+at.length+' crossings, not one at each end')
+ assert(zebra.length%2===0&&zebra.length>=10,'the crossings are '+zebra.length+' bars between them: '
+  +'too few to read as a zebra')
+ const perEnd=zebra.length/2
+ const rungs=zebra.filter(r=>+r.x.toFixed(2)===at[0]).map(r=>r.y).sort((a,b)=>a-b)
+ const zp=(rungs[rungs.length-1]-rungs[0])/(perEnd-1)
+ assert(zp>.8&&zp<1.3,'the crossing bars are '+zp.toFixed(2)+' m apart: at the 0.59 m they are wide '
+  +'that is '+(59/zp).toFixed(0)+'% paint, which is not what a zebra looks like')
+ // and it reaches the kerb: the last bar ends within half a metre of the edge of the carriageway
+ const far=Math.max(...zebra.map(r=>r.y+r.h))
+ assert(far>H-.9,'the crossing stops '+(H-far).toFixed(2)+' m short of the '+H+' m carriageway edge: '
+  +'it crosses part of the road and leaves the kerb lane unmarked')
+ // WHERE they are is the junction mouth, which is as deep as the road is wide, plus the 6 cm of
+ // clearance it has always had. city/curb.js drops the kerb off the same number rather than its own.
+ assert.deepEqual(at,[+(H+.06).toFixed(2),+(48-H-.06-1.88).toFixed(2)],
+  'the crossings are at '+at.join(' and ')+', not at the mouths of a '+H+' m junction')
  // THE STOP BAR. 0.154 m for as long as anybody had looked, which is a line you cannot see from a car
  // and could not see in a photograph zoomed in. MUTCD 3B.16: 12 to 24 inches.
  const bar=J.filter(r=>r.h>3&&r.w<1)
@@ -99,7 +118,7 @@ const paint=(side,col,med,lane)=>grab(r=>laneMarks(r,side,col,med,lane))
  for(const b of bar)assert(b.w>=.30&&b.w<=.60,'the stop bar is '+b.w.toFixed(3)+' m across the traffic: '
   +'MUTCD 3B.16 is 0.30 to 0.60 m, and anything thinner cannot be seen from the car that has to stop at it')
  // it is on the approach side of its crossing, never over it
- assert(bar.every(b=>b.x+b.w<=6.66||b.x>=8.54||b.x>=39.46+1.88||b.x+b.w<=39.46),'a stop bar lies on a crossing')
+ assert(bar.every(b=>at.every(z=>b.x+b.w<=z||b.x>=z+1.88)),'a stop bar lies on a crossing')
  // THE ARROWS point the way the traffic in this half is going, and they go in the lanes it drives in.
  // The game drives on the right, so the half of the road a chunk paints on its south edge is the north
  // half of an east-west road, and its traffic is heading west - towards t = 0. Backwards arrows are
@@ -267,7 +286,10 @@ for(const L of lane){
   +' shared ground textures over 2 seeds ('+chunks+' chunks, '+(100*on/chunks).toFixed(0)+'% of them crossed)')
 }
 
+const JZ=grab(r=>junctionMarks(r,'s',0)).filter(r=>Math.abs(r.w-1.88)<.001)
+const JAT=[...new Set(JZ.map(r=>+r.x.toFixed(2)))].sort((a,b)=>a-b)
 console.log('roadmarks: centre '+paint('s','#ffd35c',0,MARK_WHITE).sort((a,b)=>a.y-b.y)[0].c
  +' and lane lines '+MARK_WHITE+'; '+grab(r=>laneMarks(r,'s','#ffd35c',0)).length+' rectangles an edge between the junctions and '
- +grab(r=>junctionMarks(r,'s',0)).length+' at one, crossings still at 6.66 and 39.46, stop bar '
+ +grab(r=>junctionMarks(r,'s',0)).length+' at one, crossings at '+JAT.join(' and ')+' in '+(JZ.length/2)
+ +' bars each, stop bar '
  +grab(r=>junctionMarks(r,'s',0)).filter(r=>r.h>3&&r.w<1)[0].w.toFixed(2)+' m')

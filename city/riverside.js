@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // The River
 // ---------------------------------------------------------------------------------------------------
 // The medieval country's river: 192 chunks, and the only things in them were the farm fence and marker
@@ -158,9 +159,9 @@ const BAGS={
 function shoreSurface(seed,b,x,y){
  if(b.zone==='Lake')return lakeSurface(seed,x,y)
  const u=x-b.x,v=y-b.y
- if(Math.min(v,B-v)<6.6)return 'road'            // the bridge decks at the chunk ends
+ if(Math.min(v,B-v)<ROAD_EDGE)return 'road'            // the bridge decks at the chunk ends
  if(u>WATER[0]&&u<WATER[1])return 'water'
- if(Math.min(u,B-u)<6.6)return 'road'            // the lanes down either side
+ if(Math.min(u,B-u)<ROAD_EDGE)return 'road'            // the lanes down either side
  return 'grass'
 }
 

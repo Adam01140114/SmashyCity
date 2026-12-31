@@ -60,25 +60,45 @@ const paint=(side,col,med)=>{const out=[];laneMarks((x,y,w,h,c)=>out.push({x,y,w
  const pitch=lane[1].x-lane[0].x, duty=lane[0].w/pitch
  assert(duty<=.35,'the lane dashes are '+(duty*100).toFixed(0)+'% paint: that reads as a solid line, not a broken one')
  assert(duty>.12,'the lane dashes are '+(duty*100).toFixed(0)+'% paint: that is a dotted line, not a lane line')
- // ...AND THAT THE RUN STILL FITS. The solid edge line, the solid centre and the broken lane line are
- // laid on one ruler, and 30.60 m of it: 8.70 m of bare asphalt at each corner of a 48 m chunk, which
- // is the junction. Every one of the three has to span the same 30.60 m or the road ends raggedly.
+ // ...AND THAT THE RUN STILL FITS BETWEEN THE JUNCTIONS. The solid edge line, the solid centre and the
+ // broken lane line are laid on one ruler, and all three have to span the SAME run or the road ends
+ // raggedly - that part is asserted against each other rather than against a number, because the run
+ // length is a consequence of the road's width and not a fact about markings.
+ //
+ // WHAT IS ASSERTED AGAINST THE WIDTH is where the run begins, and that is the whole point of this
+ // check now. The markings stop clear of the junction, and the junction is exactly as wide as the
+ // road: the crossing street's mouth runs to H. This used to read `30.60` and `8.7`, which were the
+ // run and the setback of a 13.2 m carriageway - correct numbers for one road, and a check that would
+ // have gone green on a 19.8 m carriageway with its centre line painted 1.2 m INTO the crossing
+ // street. Tied to H it goes red on exactly that, which is the mistake it exists to catch.
  const span=a=>Math.max(...a.map(r=>r.x+r.w))-Math.min(...a.map(r=>r.x))
- for(const [what,rs] of [['centre',mid],['lane line',lane],['edge line',edge]])
-  assert(Math.abs(span(rs)-30.60)<.001,'the '+what+' runs '+span(rs).toFixed(2)+' m, not 30.60')
- assert(Math.abs(Math.min(...out.map(r=>r.x))-8.7)<.001,'the paint no longer starts 8.70 m in from the corner')
- // every marking stops clear of the junction at each corner of the chunk
- assert(out.every(r=>r.x>=8&&r.x+r.w<=40),'a marking runs into a junction')
+ const runs=[['centre',mid],['lane line',lane],['edge line',edge]].map(([w,rs])=>[w,span(rs)])
+ for(const [what,got] of runs)
+  assert(Math.abs(got-runs[0][1])<.001,'the '+what+' runs '+got.toFixed(2)+' m and the '
+   +runs[0][0]+' runs '+runs[0][1].toFixed(2)+': the three lines no longer start and stop together')
+ const from=Math.min(...out.map(r=>r.x))
+ assert(Math.abs(from-(H+2.1))<.001,'the paint starts '+from.toFixed(2)+' m in from the corner, not '
+  +(H+2.1).toFixed(2)+' - which is 2.1 m clear of a junction mouth '+H+' m deep')
+ assert(Math.abs(runs[0][1]-(48-2*(H+2.1)))<.001,'the run is '+runs[0][1].toFixed(2)
+  +' m, not the '+(48-2*(H+2.1)).toFixed(2)+' left between the two junctions')
+ // and no marking anywhere enters a junction mouth, at either corner
+ assert(out.every(r=>r.x>=H&&r.x+r.w<=48-H),'a marking runs into a junction')
 }
 // the same markings come out on all four sides of a chunk, each turned onto its own edge
 for(const [side,along,across] of [['s','x','y'],['n','x','y'],['w','y','x'],['e','y','x']]){
  const out=paint(side,'#ffd35c',0)
- assert.equal(out.length,7,side+': a centre, a broken lane line and an edge line, got '+out.length+' rectangles')
+ // a centre, an edge line, and the dashes between them - and NOTHING else. The count was pinned at 7,
+ // which was 5 dashes plus 2 solids on a 13.2 m road; the run holds fewer dashes on a wider road, so
+ // what is asserted is that the two solid lines plus the dashes account for every rectangle painted.
+ const dash=out.filter(r=>r.c===MARK_WHITE&&(across==='y'?r.w:r.h)<5)
+ assert(dash.length>=3,side+': the lane line is '+dash.length+' marks: too few to read as broken')
+ assert.equal(out.length,dash.length+2,side+': a centre, a broken lane line of '+dash.length
+  +' marks and an edge line is '+(dash.length+2)+' rectangles, got '+out.length)
  const d=r=>side==='s'||side==='w'?r[across]:48-r[across]-(across==='y'?r.h:r.w)
  const white=out.filter(r=>r.c===MARK_WHITE),long=(across==='y'?'w':'h')
  const edge=white.find(r=>r[long]>5)
  assert(Math.abs(d(edge)-(H-.66))<.001,side+': the edge line came out at '+d(edge).toFixed(2)+' m from the middle')
- assert(out.every(r=>r[along]>=8&&r[along]+(along==='x'?r.w:r.h)<=40),side+': a marking runs into a junction')
+ assert(out.every(r=>r[along]>=H&&r[along]+(along==='x'?r.w:r.h)<=48-H),side+': a marking runs into a junction')
 }
 
 // --- 2. the traffic drives down the lanes the paint marks -----------------------------------------
@@ -90,9 +110,16 @@ for(const med of [0,MEDIAN]){
  // each lane is the middle of its own slice of the carriageway: lane 0 from med to med+w, lane 1 beyond
  assert(Math.abs(L[0]-(med+w*.5))<1e-9&&Math.abs(L[1]-(med+w*1.5))<1e-9,'a lane middle is not in the middle of its lane')
  assert(Math.abs(med+2*w-H)<1e-9,'two lanes each way do not fill the carriageway: '+(med+2*w)+' against '+H)
- // and a car fits in one with room to spare, which is what "a lane and a half to a car" means
+ // AND A CAR FITS IN ONE WITH ROOM TO SPARE. The lower bound is the one that matters and it has not
+ // moved: a lane narrower than 1.2 cars is a lane you cannot hold at speed.
+ //
+ // The UPPER bound was 1.8 cars - 3.85 m - which was "a lane and a half to a car", the taste of the
+ // 3.30 m lane this road used to have. Robert changed that taste on Dec 30 2026: "make the lanes wider
+ // like double the width". A lane is 4.95 m now, 2.31 cars, and the bound is 2.5 so that it is still a
+ // bound - it goes red if the lane count is dropped from four to two and each lane becomes half a
+ // carriageway, which would be a road with a line down the middle and nothing else to say.
  assert(w>CAR*1.2,'a lane is '+w.toFixed(2)+' m and a car is '+CAR+': too tight')
- assert(w<CAR*1.8,'a lane is '+w.toFixed(2)+' m, which is wider than the reference picture')
+ assert(w<CAR*2.5,'a lane is '+w.toFixed(2)+' m - over 2.5 car widths, which is not a lane any more')
  // the kerb lane keeps the car off the kerb
  assert(L[1]+CAR/2<H-.2,'the kerb lane puts a car within 20 cm of the kerb')
  // and the two inner lanes do not meet in the middle
@@ -154,8 +181,16 @@ for(const med of [0,MEDIAN]){
  assert(planted>40,'only '+planted+' stretches of divider were planted in 32x32 chunks')
  assert(worstGap<narrowest,'there is a '+worstGap.toFixed(2)+' m hole in a divider and the narrowest vehicle is '
   +narrowest.toFixed(2)+' m: you could drive through it')
- assert(nearestJunction>7,'a divider comes within '+nearestJunction.toFixed(1)+' m of a junction: nothing could turn')
- assert(nearestJunction<14,'the divider stops '+nearestJunction.toFixed(1)+' m short of the junction, which is a gap, not an opening')
+ // HOW CLOSE THE PLANTING COMES TO A JUNCTION, against the junction rather than against 7 and 14. The
+ // mouth of the crossing street is H deep, so a bush nearer than H is a bush standing in the junction,
+ // and one more than 4 m past it leaves a gap rather than an opening. At the old 6.6 m carriageway the
+ // planting came to 8.8 m and both of the old numbers happened to be right; on the 19.8 m carriageway
+ // 8.8 m is 1.1 m INSIDE the junction and `>7` was still perfectly happy with it. This caught exactly
+ // that, and city/curb.js now reads the run off city/roads.js markRun() instead of restating it.
+ assert(nearestJunction>H,'a divider comes within '+nearestJunction.toFixed(1)+' m of a junction whose '
+  +'mouth is '+H+' m deep: it is planted in the junction and nothing could turn')
+ assert(nearestJunction<H+4,'the divider stops '+nearestJunction.toFixed(1)+' m out, more than 4 m past '
+  +'the '+H+' m junction mouth, which is a gap rather than an opening')
  assert(unplanted.length/Math.max(1,planted)<.25,unplanted.length+' painted dividers had no planting against '+planted+' that did')
  console.log('lanes: carriageway '+ROAD.toFixed(1)+' m, four lanes of '+laneWidth(0).toFixed(2)+' m at '
   +lanes(0).map(v=>v.toFixed(2)).join(' and ')+' m either side of the middle; divided roads '

@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // Cliff coasts (PLAN-TERRAIN.md coastal): one ocean in three has cliffs instead of beaches - the coast road runs
 // along the clifftop ~16 m up, the cliff drops sheer to the water, and the land behind rises to meet it over ~120 m
 // (the streets climbing to it stay drivable). The bridge across that ocean starts from the clifftop.
@@ -37,6 +38,9 @@ export function coastIn(seed,i,j,b){
  const x=i*B,y=j*B,ci=i-oi*OC,cj=j-oj*OC,bridgeY=(oj*OC+9)*B+24;let n=0
  const rail=(cx,cy,w,l)=>{if(Math.abs(cy-bridgeY)<8&&w<1)return;b.items.push({id:b.id+'/cr'+(n++),owner:b.id,type:'guard',x:cx,y:cy,w,l,z0:0,h:1,top:0,block:true,mat:'stone'})}
  for(let k=0;k<8;k++){const t=k*6+3
-  if(ci===0)rail(x+7,y+t,.4,6);if(ci===OC-1)rail(x+B-7,y+t,.4,6)
-  if(cj===0)rail(x+t,y+7,6,.4);if(cj===OC-1)rail(x+t,y+B-7,6,.4)}
+  // 0.4 m behind the carriageway edge, not a literal 7: on a 19.8 m carriageway a guardrail at 7 m
+  // stands in the kerb lane of the clifftop road it is there to keep you out of the sea from.
+  const R=ROAD_EDGE+.4
+  if(ci===0)rail(x+R,y+t,.4,6);if(ci===OC-1)rail(x+B-R,y+t,.4,6)
+  if(cj===0)rail(x+t,y+R,6,.4);if(cj===OC-1)rail(x+t,y+B-R,6,.4)}
 }

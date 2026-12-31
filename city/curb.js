@@ -5,7 +5,7 @@ import {openAt} from './shops.js'
 import {mix,tutorial} from './region.js'
 import {project} from './alignment.js'
 import {median} from './network.js'
-import {MEDIAN} from './roads.js'
+import {MEDIAN,markRun} from './roads.js'
 import {autos,rng} from './physics.js'
 import {overAt,overlays} from './roads.js'
 import {course} from './midnight.js'
@@ -207,12 +207,17 @@ export function curbside(seed,b){
 // (Widening the bed from 1.7 to 2.05 narrowed that daylight from 0.6 m to 0.25 m, which is the one
 // place a bigger bush makes this SAFER rather than riskier.)
 //
-// AND IT HAS TO OPEN AT THE JUNCTIONS, or nothing could ever turn. The run is 8.7 to 39.3 m along the
-// chunk, exactly the span the markings use, which leaves 17.4 m of open middle at every crossroads.
+// AND IT HAS TO OPEN AT THE JUNCTIONS, or nothing could ever turn. The run is exactly the span the
+// markings use - city/roads.js markRun(), which is 2.1 m clear of a junction mouth as deep as the road
+// is wide - so the opening at every crossroads is as wide as the crossroads.
+//
+// It was written out here as [8.7, 39.3], the run of a 13.2 m carriageway. Read off roads.js it follows
+// the road: on the 19.8 m carriageway it is 12.0 to 36.0 and the bushes stop at the junction instead of
+// standing 1.1 m inside it.
 //
 // Only the chunk's west and south edges are planted, so each stretch of road is planted once: the road
 // along a chunk's east edge is the west edge of the chunk beyond it.
-const PLANT=[8.7,39.3], STEP=2.3
+const STEP=2.3
 // It returns the edges it could NOT plant, and the caller takes those off the chunk's painted mask. ALL
 // OR NOTHING down one edge is the point: a bed that cannot go down because a guard post or an avenue is
 // standing there leaves a 3.4 m hole, which is a gap a car drives straight through, so the stretch is
@@ -227,6 +232,7 @@ function planting(seed,b,divided){
   // STEP is a distance ON THE GROUND, not along the chunk's own ruler. Where the street lattice bends a
   // road (city/alignment.js project), stepping by t stretched the beds to 1.43 m apart - and the
   // narrowest thing in the game is a 0.86 m motorbike, so that was a hole somebody could ride through.
+  const PLANT=markRun()
   const beds=[]
   let n=0,ok=true,last=null
   for(let t=PLANT[0]+STEP*.5;t<PLANT[1];t+=.05){
@@ -259,7 +265,7 @@ function planting(seed,b,divided){
 // THE KERB LINE: WHAT RUNS BESIDE THE ROAD, AND WHY IT IS NOT A SLAB
 //
 // Until the world got real elevation the pavement was PAINT. city/ground.js lays five bands round
-// every chunk - a dark gutter at 6.47, a cream kerb stone at 6.61, the footway at 6.85, the planted
+// every chunk - a dark gutter 0.13 m inside the carriageway edge, a cream kerb stone on it, the footway
 // verge at 11.13 - and that is all there was: a kerb you could see and could not stand on, with no
 // thickness anywhere in it. Flat ground hid that. Sloping ground does not.
 //
@@ -284,10 +290,12 @@ function planting(seed,b,divided){
 // file draws except the 1.75 m beside the kerb, so city/walker.js and city/foot.js are untouched and
 // a pedestrian stands on the same ground they always did.
 //
-// AND IT HAS TO COME DOWN AT A CROSSING. The ring painter draws its zebra at u 6.66-8.54 and again
-// at 39.46-41.34 on every side, and city/curb.js signalWalk walks people across at 8.35 and 39.65 -
-// so the reveal ramps down to 18 mm there and the edge course turns into a tactile panel. A kerb
-// that did not would be a 14 cm step in the middle of a marked crossing.
+// AND IT HAS TO COME DOWN AT A CROSSING. The ring painter draws its zebra just past the junction mouth
+// on every side (city/roads.js ZEBRA, which is roadEdge + 0.06 and 1.88 m deep) and signalWalk below
+// walks people across from WAIT - so the reveal ramps down to 18 mm there and the edge course turns
+// into a tactile panel. A kerb that did not would be a 14 cm step in the middle of a marked crossing.
+// Both ends of that are measured off TERRAIN.kerb and TERRAIN.roadEdge rather than written out, so the
+// drop stays on the crossing when the carriageway is widened.
 // (`flat` and `bays` are the edge course's cross-section: how far the pavement should stand above
 //  the ground under it before the strip is split again, and the bay counts tried in order - see
 //  kerbRun. One bay is the slab this file drew before, so a level street is unchanged and costs
@@ -330,6 +338,16 @@ export const kerbed=b=>!(b.hills||b.north||b.valley||b.pass!=null||b.bw||b.lake|
 // neighbourhood's house (city/neighborhood.js) and is the commonest of them by a long way. A shop,
 // an office or a diner fronts straight onto the pavement and has no drive to cross.
 const FRONTAGE=['gable','house','depot','barn','warehouse']
+// WHERE A PEDESTRIAN STANDS TO CROSS, AND HOW FAR THEY HAVE TO WALK - both measured from the chunk edge
+// that the road runs down, so both follow the carriageway when it is widened. They were a literal 8.35
+// and a literal 8.1, which were roadEdge + 1.75 and roadEdge + 1.5 back when the road was 6.6 m: far
+// enough past the kerb to be standing on the pavement, and far enough out on the other side to have
+// finished crossing. Left as literals on a 19.8 m carriageway they would have had people waiting in the
+// kerb lane and stepping off the far kerb into the middle of the road, and `signalWalk` would have
+// marched them 16.2 m across a 19.8 m carriageway - stopping on the tarmac, three metres short of the
+// pavement, every time. Nothing in a screenshot of an empty street would have shown it.
+const WAIT=()=>TERRAIN.roadEdge+1.75   // on the pavement, waiting for the green
+const CROSS=()=>TERRAIN.roadEdge+1.5   // and how far out from the middle each end of the walk is
 function kerbLine(seed,b){
  if(!kerbed(b))return
  const EDGE=TERRAIN.roadEdge, BACK=TERRAIN.kerb, GUT=EDGE-.3, APR=BACK+TERRAIN.footway*.41
@@ -342,7 +360,8 @@ function kerbLine(seed,b){
   if(!vertical&&(b.merge&(far?2:1)))continue
   const point=(t,d)=>vertical?[far?48-d:d,t]:[t,far?48-d:d]
   // Where the kerb has to come down: the junction mouths, wide enough to take the zebra the ring
-  // painter draws at u 6.66-8.54 and 39.46-41.34 on this side. A kerb cannot cross a road anyway.
+  // painter draws just past the mouth on this side. Both are off TERRAIN.kerb, so they widen together.
+  // A kerb cannot cross a road anyway.
   const drops=[[T0-.5,1.75,0],[T1+.5,1.75,0]]
   // A DRIVEWAY IS A KERB CUT. One vehicle crossing per side where the block behind is detached
   // houses or depots rather than a continuous frontage - a shop parade has no drives. The house's
@@ -629,7 +648,7 @@ export function sidewalks(s,g,b,d){
   const lit=signal(g.seed,I,J),wait=lit&&light(I,J,0,t)!=='green'
   const size=late?1:wait?4:rush?2+(n+end)%2:1+(n+end)%2
   for(let i=0;i<size;i++){
-   const q=mix(n,i,end),a=8.35+(i%2)*.89,bend=8.1+Math.floor(i/2)*1.04+.15*Math.sin(t+q)
+   const q=mix(n,i,end),a=WAIT()+(i%2)*.89,bend=CROSS()+Math.floor(i/2)*1.04+.15*Math.sin(t+q)
    const [x,y]=spot(end?48-a:a,end?48-bend:bend)
    if(!clear(x,y))continue
    if(!i&&lit&&!s.sky.reduce&&g.cars){
@@ -675,7 +694,7 @@ export function signalWalk(g,b,I,J,end,x,y,q){
  if(!pair){pair=[];crossings.set(b,pair)}
  const p=pair[end]??={far:false}
  const sign=end?1:-1
- const pos=k=>b.aligned?project(g.seed,I*48-sign*8.35,J*48-sign*8.1*(1-2*k)):[x,y+sign*16.2*k]
+ const pos=k=>b.aligned?project(g.seed,I*48-sign*WAIT(),J*48-sign*CROSS()*(1-2*k)):[x,y+sign*2*CROSS()*k]
  const t=g.t
  if(p.start==null&&light(I,J,0,t)==='green'&&light(I,J,0,t+3.55)==='green'){
   const [cx,cy]=pos(.5)

@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import {rng} from './physics.js'
 import {placeOf} from './places.js'
 import {mix} from './region.js'
@@ -26,7 +27,7 @@ const B=48
 // pole is in this chunk or the next one, and both stand well clear of the cross street that runs along
 // the chunk's other edge. (The first attempt put one at six metres, which is inside that road - the
 // check caught it standing in the carriageway of an Orchards lane.)
-const EDGE=6.6, SPAN=24          // metres: half the carriageway, and the gap between poles
+const EDGE=ROAD_EDGE, SPAN=24    // metres: half the carriageway (city/alignment.js), and the gap between poles
 const POLES=[12,36]
 // A viewpoint needs a view. Measured against the world, then tuned by counting what came out: at 18 m
 // of fall there were two lay-bys in three worlds, which is not worth the code; at 13 there are fifteen,
@@ -86,6 +87,15 @@ const at=(seed,b,u,v)=>project(seed,b.x+u,b.y+v)
 // verge stands in; skipping them puts every one of those props back.
 const clear=(b,x,y,w,l,pad=0)=>!b.items.some(o=>!o.gone&&!o.pave&&
  Math.abs(x-o.x)<(w+o.w)/2+pad&&Math.abs(y-o.y)<(l+o.l)/2+pad)
+// NOTHING THIS FILE PLACES MAY STAND IN A JUNCTION, and the junction at each end of a chunk is as deep
+// as the road is wide. Everything here is positioned (u across the road, v along it) in chunk
+// coordinates: the ACROSS offsets were all written as EDGE + something and widened by themselves, but
+// the ALONG ones are bare numbers - a zone sign at 7, bus stops tried at 30, 20 and 40, roadside
+// buildings at 30, 14, 40, 22, 36 and 9. On a 19.8 m carriageway the mouths reach 9.9 m and 38.1 m, so
+// the 7, the 9 and the 40 are all inside one. One guard at the one door rather than six edited lists,
+// and it is the item's CENTRE that has to clear the mouth - which keeps every candidate in every list
+// at the old 6.6 m half width, so this filters nothing that used to be placed.
+const offJunction=along=>along>EDGE+.4&&along<48-EDGE-.4
 
 export const roadside=b=>!!b.rural&&!b.lake&&!b.landmark&&!b.over&&!b.secret&&!b.hw&&!b.hw2&&!b.bw&&
  !b.merge&&!b.trail&&!b.vines&&b.pass==null&&!b.neighborhood
@@ -118,7 +128,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // expressway (city/roads.js).
  const here=zoneAt&&zoneAt(seed,b.i,b.j),back=zoneAt&&zoneAt(seed,b.i,b.j-1)
  if(here&&back&&here!==back){
-  const [sx,sy]=at(seed,b,EDGE+3.4,7)
+  const [sx,sy]=at(seed,b,EDGE+3.4,EDGE+.4)
   if(clear(b,sx,sy,5.4,.5,.6))
    b.items.push({type:'zonesign',snow:snowy,owner:b.id,id:b.id+'/z'+b.items.length,x:sx,y:sy,w:5.4,l:.5,h:4.2,
     g:groundAt(seed,sx,sy),block:true,mat:'metal',txt:[here,back]})
@@ -165,7 +175,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   let vx,vy,room=false,spot=24
   // the lay-by is 9 m long, so with both sizes measured honestly it often does not fit at the middle
   // of the chunk; it tries either side of that before giving up
-  for(const along of [24,17,31]){
+  for(const along of [24,17,31].filter(offJunction)){
    ;[vx,vy]=at(seed,b,EDGE+5.2,along)
    if(clear(b,vx,vy,2.2,9.4,1.1)){room=true;spot=along;break}
   }
@@ -182,9 +192,19 @@ export function vergeIn(seed,b,groundAt,zoneAt){
    // two parking bays and out of sight of the view it is pointed at; tools/verge.mjs measures the
    // gap at 9 m and found ten of them in three worlds. Offsets from the lay-by's OWN position
    // cannot come apart from it however far it had to move.
-   for(const d of [-4.5,4.5,-8]){
-    const [tx,ty]=at(seed,b,EDGE+3.6,Math.min(44,Math.max(4,spot+d)))
-    if(clear(b,tx,ty,.8,.8,.6)){scope=[tx,ty];break}
+   // A TELESCOPE IS 0.8 m ACROSS AND HAS NOWHERE IT MUST BE, so it looks harder than it used to before
+   // giving up. It tried three spots at one distance back from the kerb, which was enough while that
+   // distance was 10.2 m; the carriageway widening moved it to 13.5 m, into ground the biome layouts
+   // have already furnished, and the count over three worlds fell from 9 to 5. It is the same squeeze
+   // the telegraph poles take - but a pole is pinned to the wire's lattice and this is not, so this
+   // one can simply be looked for properly.
+   for(const back of [3.6,5.4,2.4]){
+    for(const d of [-4.5,4.5,-8,8,-2,2,-11]){
+     const along=Math.min(48-EDGE-.4,Math.max(EDGE+.4,spot+d))
+     const [tx,ty]=at(seed,b,EDGE+back,along)
+     if(clear(b,tx,ty,.8,.8,.6)){scope=[tx,ty];break}
+    }
+    if(scope)break
    }
    if(scope)b.items.push({type:'viewer',owner:b.id,id:b.id+'/t'+b.items.length,x:scope[0],y:scope[1],w:.8,l:.8,h:1.7,
     g:groundAt(seed,scope[0],scope[1]),block:true,mat:'metal'})
@@ -246,7 +266,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     const maxBack=B-2*EDGE-size[0]-7.5
     let done=false
     for(const back of [0,7,15,24].filter(v=>v<=maxBack)){
-     for(const along of [30,14,40,22,36,9]){
+     for(const along of [30,14,40,22,36,9].filter(offJunction)){
       const [sx,sy]=at(seed,b,EDGE+6+size[0]*.5+back,along)
       if(!clear(b,sx,sy,size[0],size[1],1.4))continue
       b.items.push({type:kind,snow:snowy,owner:b.id,id:b.id+'/s'+b.items.length,x:sx,y:sy,
@@ -272,9 +292,23 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // box that long cannot be solid without being a wall, so you passed through it as though it were
  // painted on. In a game called Smashy City that was the wrong trade.
  {
+  // WHERE THE RUN STARTS AND HOW MANY SECTIONS FIT IN IT, both measured off the carriageway. The run
+  // began at a literal 10.5 m along the chunk and was always five sections - 30 m, ending at 40.5,
+  // which cleared the far junction mouth at 41.4 by 0.9 m. Those are the numbers of a 13.2 m
+  // carriageway: 10.5 is EDGE + 3.9, and the 0.9 m of clearance at the far end is all the room the
+  // fifth section had. On the 19.8 m carriageway the mouths are 9.9 m deep at both ends, so a run that
+  // still started at 10.5 would begin 0.6 m inside the junction and still end at 40.5, which is 2.4 m
+  // INSIDE the far one - five fence sections standing across a junction at both ends of every rural
+  // chunk. tools/verge.mjs measures the first of those and caught it.
+  // The run is CENTRED between the two junction mouths and holds as many whole 6 m sections as fit.
+  // It used to start at a literal 10.5 and always lay five, which left 3.9 m of slack at the near end
+  // and 0.9 m at the far one - it was packed from one end, and that asymmetry is what cost a section
+  // when the mouths got deeper (five sections from EDGE+3.9 is 13.8 to 43.8 on a 19.8 m carriageway,
+  // and the far mouth starts at 38.1). Centred, the old width still lays its five.
+  const ROOM=48-2*(EDGE+.9), SECTS=Math.max(1,Math.floor(ROOM/6)), START=(48-SECTS*6)/2
   const gate=volc?-1:mix(seed^0x3fe,b.i,b.j)%7===0?mix(seed^0x11,b.i,b.j)%5:-1
-  for(let k=0;k<5;k++){
-   const fx=b.x+EDGE+8.4,fy=b.y+10.5+k*6
+  for(let k=0;k<SECTS;k++){
+   const fx=b.x+EDGE+8.4,fy=b.y+START+k*6
    // What the road is edged with depends on the country, because a wooden field boundary in the Dune sea
    // or across a lava river is the farmland default turning up where there is no field to bound - the
    // same mistake as the hay, and 2,478 sections of it. A desert road gets a slatted sand fence, which is
@@ -310,6 +344,9 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     ['bale',3.1,.9,1.5,1.5,1.2,'wood'],['bale',1.1,2.6,1.5,1.5,1.2,'wood'])
    for(const [type,du,dv,w,l,h,mat] of kit){
     const [ix,iy]=[fx+du,fy+dv]
+    // the kit is placed off the GATE's section, so an offset along the road can carry it into the
+    // junction at either end - a bale at 9.6 m on a carriageway 9.9 m deep is a bale in the road
+    if(!offJunction(iy-b.y)||!offJunction(ix-b.x))continue
     if(!clear(b,ix,iy,w,l,.4))continue
     b.items.push({type,snow:snowy,owner:b.id,id:b.id+'/g'+b.items.length,x:ix,y:iy,w,l,h,
      g:groundAt(seed,ix,iy),block:true,mat,style:mix(seed^0x8a,b.i,b.j+k)%3})
@@ -320,7 +357,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // says people live along it and wait here. One chunk in nine gets a shelter and a flag on a pole, set
  // back on the near verge - and because it is wood and plastic it comes apart like everything else.
  if(!volc&&mix(seed^0x5b0,b.i,b.j)%5===0){
-  for(const along of [30,20,40]){
+  for(const along of [30,20,40].filter(offJunction)){
    const [sx,sy]=at(seed,b,EDGE+4.4,along)
    if(!clear(b,sx,sy,1.9,3.4,.6))continue
    b.items.push({type:'busstop',snow:snowy,owner:b.id,id:b.id+'/b'+b.items.length,x:sx,y:sy,w:1.9,l:3.4,h:2.5,

@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import {offset,shelf,basin,shore,populate} from './wilds.js'
 import {mix} from './region.js'
 
@@ -37,7 +38,7 @@ export function relief(seed,x,y,h){
 }
 export function surface(seed,x,y){
  const v=y-spine(seed,x)
- if(boundary(x,y)<6.6||Math.abs(v)<6.6)return 'road'
+ if(boundary(x,y)<ROAD_EDGE||Math.abs(v)<ROAD_EDGE)return 'road'
  if(Math.abs(v-offset(seed,x))<4.3)return 'gravel'
  if(shore(seed,spine,x,y)<0)return 'water'
  if(hydro(x,v)<0&&y> -202)return 'water'
@@ -58,7 +59,7 @@ export function block(seed,i,j){
  const x=i*48,y=j*48,id=i+','+j,items=[],lines=[]
  const hue=i<24?'#446a50':i<30?'#b8cede':i<36?'#7a9c68':i<41?'#b08060':'#689477'
  const b={x,y,i,j,id,zone:regionName(i),items,rural:true,valley:true,divide:true,pass:seed,key:'divide'+seed+'/'+id,map:hue,radar:hue,over:{lines,rb:[],sig:id}}
- const path=pts=>lines.push({pts,w:13.2,scenic:true})
+ const path=pts=>lines.push({pts,w:2*ROAD_EDGE,scenic:true})
  const curve=Array.from({length:15},(_,k)=>[(k-1)*4,spine(seed,x+(k-1)*4)-y])
  if(curve.some(p=>p[1]>-12&&p[1]<60))path(curve)
  if(i===18||i===53){const u=i===18?0:48;path([[u,-8],[u,56]])}

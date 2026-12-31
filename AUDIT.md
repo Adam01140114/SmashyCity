@@ -5055,3 +5055,75 @@ viewport. `placeMap()` has always run on resize. So with the ResizeObserver take
 was re-placing the map. The fixture now grows the score block AFTER the resize has settled, with
 nothing following it that can rescue the map except the observer itself. A mutation that does not go
 red is the only way to find that out, which is why every one of them is run.
+
+## A number that is `48 - 2 x` the one you are changing is the one you will miss
+
+Widening the carriageway (Dec 30 2026, `city/roadwidth.js`) meant finding every place the old half
+width lived. Grepping `6.6` finds the easy half and a pile of false friends - a poly tunnel is
+6.6 m long, the Fuelcarrier accelerates at 6.6, dusk is 6.6 o'clock. The half it does NOT find is
+the one that matters:
+
+- **`34.8`**, which is `48 - 2 x 6.6`, the block inside the four roads. A hundred of them in
+  `ground.js`, every `roundRect(6.6, 6.6, 34.8, 34.8)` and every `rect(13, 6.6, 22, 34.8)`.
+- **`41.4`**, which is `48 - 6.6`, the same edge measured from the other side.
+- **`13.2` as a FULL width**, which is how every corridor road declares itself - `scenic`, `earth`,
+  `mesa`, `frontier`, `pass`, `divide`, `hills` all do `path(line, 13.2)`. Those files ALSO test
+  `edge(x,y) < 6.6` in their own `surface()`. Convert one and not the other and the region paints a
+  13.2 m road you drive on for 19.8 m, or the reverse. **Nothing looks wrong in a screenshot** -
+  the paint is right and only the grip is stale, or the grip is right and the paint stops early.
+- and the offsets of everything that STANDS beside a road, which are the width plus a constant and
+  look like neither: signal poles at `8.3`, a fence run from `10.5`, a divider planted `[8.7, 39.3]`,
+  pedestrians waiting at `8.35` and walking `16.2` across. Three of those four put something in the
+  carriageway and only the poles showed in a photograph.
+
+Search for the derived forms before you start, and when you convert one, write it as the derivation
+(`48 - 2*E`, not a new literal) so the next person can see it is not a number.
+
+## A count held fixed is a cadence that silently stretches
+
+The lane dashes were `RUN=5` at `PITCH=7.13`, and the zebra was `ZBARS=6`. Both are counts of things
+that march across or along a road, and both were correct for a 13.2 m carriageway. Held fixed while
+the road got wider: five dashes over the shorter run between two deeper junctions is a mark every
+5.48 m, a 38% duty cycle - the "solid line with nicks in it" `roads.js` had been fixed to stop being.
+Six zebra bars across a 19.8 m carriageway is 0.59 m of paint every 1.64 m, 36% instead of 60% -
+stripes, not a crossing. Neither would have failed anything: `tools/roadmarks.mjs` asserted the count
+was six, so it would have gone red on the FIX and green on the fault.
+
+Derive the count from the length and hold the CADENCE. And when a check asserts a count, ask what it
+is a count OF, and whether that thing is about to get longer.
+
+## A seam is the kink the grading ADDS, not the kink in `graded - natural`
+
+`tools/cutfill.mjs` measured the gradient of `graded - natural` along a transect and failed if it
+changed by more than 0.25 over 0.2 m. The difference of two slopes kinks when EITHER of them kinks,
+so at the point it named as a seam the NATURAL ground is on a 50-degree hillside and cresting -
+gradient 1.134, 1.177, 1.001 over three 0.2 m steps, with the graded ground over it at 1.063, 0.760,
+0.620. Both turn there. The check charged the whole 0.346 to the earthworks; their own excess over
+the landscape is 0.260, and on a slope that steep even that is mostly the hillside being differenced.
+
+It had been green at 0.235 against 0.25 for the whole life of the 6.6 m road. **That 6% was luck**:
+the worst value is decided by where the detail fade band happens to land on a hillside. The build at
+`ROAD_EDGE = 6.6` reproduces 0.235 exactly and every width above it - even 6.9 - is over the limit,
+so the check could not have survived any widening at all. Moving `detailFrom` to win it back gave
+0.260, 0.285, 0.105 over three settings, which is fitting to noise and nothing else.
+
+It measures `|jump(graded)| - |jump(natural)|` now - what the grading ADDS. Tangential landing adds
+nothing; a straight ramp adds the whole of its corner (mutated, 0.308, red). Of 47,623 samples, 184
+are on natural ground steeper than 45 degrees and are reported as skipped, not silently dropped - the
+point above is one of them, and on a slope that steep the two gradients are large and their difference
+is the landscape talking. Over the other 47,439 the grading adds at most 0.077, p99.9 0.049.
+
+**A check sitting 6% inside its limit is not passing, it is about to fail.** Print the margin.
+
+## A constant everything reads must not live inside the import cycle
+
+`ROAD_EDGE` started in `city/alignment.js`, which is in the cycle most of `city/` is in
+(`alignment -> world -> terrain -> alignment`, and `alignment -> world -> verge`, `lavabank`,
+`stunts`). A module in a cycle finishes running at a time nobody can predict, so
+`const EDGE = ROAD_EDGE` at the top of those three files threw *"Cannot access 'ROAD_EDGE' before
+initialization"* - and only when `tools/roadblock.mjs` happened to be the entry point, not when
+`tools/parses.mjs` or `tools/exports.mjs` ran, both of which stayed green.
+
+The answer is not to make every reader lazy. It is `city/roadwidth.js`: a leaf module that imports
+nothing, so it is always fully loaded before anything that asks for it, and any file in the game may
+read it at its top. If you add a constant the whole world reads, put it in a leaf.

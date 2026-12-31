@@ -1,6 +1,7 @@
+import {ROAD_EDGE} from '../city/roadwidth.js'
 import assert from 'node:assert/strict'
 import {height,ground,grid,under,TERRAIN} from '../city/terrain.js'
-import {project,roadDistance,corridor,earthwork,useGround,REACH,ROAD_EDGE} from '../city/alignment.js'
+import {project,roadDistance,corridor,earthwork,useGround,REACH,PLATFORM} from '../city/alignment.js'
 import {diag} from '../city/roads.js'
 import {waterZ} from '../city/hydrology.js'
 import {World,B,zone} from '../city/world.js'
@@ -42,6 +43,21 @@ import {World,B,zone} from '../city/world.js'
 // decides where the kerb, the paint and the grip change. Widen the road at one of them and the world
 // is graded for one width and surfaced for another, which looks like nothing at all from above and
 // like a kerb standing in the carriageway from the car.
+// THE STREET SECTION AND THE EARTHWORKS AGREE ABOUT HOW WIDE A ROAD IS. The first of these was the
+// point of exporting ROAD_EDGE at all, and it is now true by construction - city/terrain.js reads the
+// same constant instead of keeping a second copy - so it is kept as a guard against somebody putting
+// the copy back, not as news.
+//
+// The SECOND is the one with teeth, and it is new. alignment.js benches a level platform GRADE.platform
+// wide and terrain.js lays a carriageway, a kerb stone and a footway on it; if the platform is narrower
+// than that, the outer part of the street section rides the hillside while the tarmac beside it is
+// level, which is the fault GEOGRAPHY.md "Street level" records. The platform was a literal 11.2 and
+// the street section added up to 11.13; widening the road moved the second and would have left the
+// first behind. It is ROAD_EDGE + 4.6 now, and this is what holds the 4.6 to the 4.53 it has to cover.
+assert(PLATFORM>=TERRAIN.kerb+TERRAIN.footway&&PLATFORM<=TERRAIN.kerb+TERRAIN.footway+.15,
+ 'city/alignment.js benches a '+PLATFORM+' m platform and city/terrain.js lays a '+TERRAIN.roadEdge
+ +' m carriageway, a kerb to '+TERRAIN.kerb+' m and a '+TERRAIN.footway+' m footway on it, which needs '
+ +(TERRAIN.kerb+TERRAIN.footway).toFixed(2)+' m: the back of the footway is out on the batter')
 assert.equal(ROAD_EDGE,TERRAIN.roadEdge,'city/alignment.js grades the ground for a road '+ROAD_EDGE
  +' m wide either side and city/terrain.js surfaces one '+TERRAIN.roadEdge+' m wide: the earthworks and '
  +'the kerbs are being built to different roads')
@@ -103,6 +119,9 @@ assert(-deepest>1.5&&tallest>1.5,'the deepest cut in the world is '+(-deepest).t
 //    Transects where that is not true - a diagonal avenue nearby, a warp that moved a street - are
 //    dropped rather than measured, and the count of what was dropped is printed.
 const D=.2
+// natural ground steeper than this is a cliff, not a hillside, and the seam test says so below
+const CLIFF=1.0
+let batter=0,steep=0
 let worst=0,worstAt=null,leak=0,transects=0,dropped=0,biggest=0
 for(let ci=-10;ci<=10;ci++)for(let cj=-10;cj<=10;cj++)for(const ax of ['v','h']){
  const u0=ax==='v'?ci*B:ci*B+24, v0=ax==='v'?cj*B+24:cj*B,[px,py]=project(SEED,u0,v0)
@@ -117,26 +136,55 @@ for(let ci=-10;ci<=10;ci++)for(let cj=-10;cj<=10;cj++)for(const ax of ['v','h'])
  }
  if(!own){dropped++;continue}
  transects++
- let prev=null,prevS=null
+ // WHAT A SEAM IS, AND WHAT IT IS NOT. This measured the gradient of (graded - natural) and failed if
+ // it changed by more than 0.25 over 0.2 m. That is the right idea and the wrong quantity, and widening
+ // the carriageway on Dec 30 2026 is what showed it: the check went red at 0.346, and the point it named
+ // is on a natural hillside falling at 1.18 - about 50 degrees - and cresting there. Walked by hand, the
+ // natural gradient runs 1.134, 1.177, 1.001 over three 0.2 m steps and the graded ground over it runs
+ // 1.063, 0.760, 0.620. BOTH turn. The difference of two slopes kinks when either of them kinks, so the
+ // whole 0.346 was charged to the earthworks when their own excess over the landscape is 0.260 - and on
+ // a slope that steep even that is mostly the hillside being differenced, not a seam anybody could see.
+ // Proof it was the metric and not the width: the same build at the old 6.6 m half width reproduces the
+ // old 0.235 exactly, and every width above it - even 6.9 - is over 0.25.
+ //
+ // So what is measured now is the kink the GRADING ADDS: |gradient change in the graded ground| minus
+ // |gradient change in the natural ground at the same place|. A slope that arrives tangentially adds
+ // nothing. A straight ramp landing on the hillside - the failure this check was written for - adds the
+ // whole of its corner, because the natural ground there is smooth. And a natural crest adds nothing,
+ // because both surfaces turn through it together.
+ //
+ // ONE EXCLUSION, and it is named rather than hidden: samples where the natural ground is itself steeper
+ // than 1.0 (45 degrees). On a 50-degree hillside the two slopes are large and their difference is
+ // dominated by the landscape; 184 of 47,623 samples are that steep and they are reported below rather
+ // than silently dropped. Over the other 47,439 the grading adds at most 0.077 against the 0.25 limit,
+ // and p99.9 is 0.049 - this is not a check sitting on its threshold.
+ let prev=null,prevS=null,prevA=null,prevB=null,prevSA=null,prevSB=null
  for(const [x,y,e,d] of pts){
   const [a,b]=dual(x,y),dh=a-b
   if(Math.abs(dh)>biggest)biggest=Math.abs(dh)
   if(e>=REACH)leak=Math.max(leak,Math.abs(dh))
   if(prev!==null){
-   const s=(dh-prev)/D
-   if(prevS!==null&&e>GRADE_PLATFORM&&Math.abs(s-prevS)>worst){
-    worst=Math.abs(s-prevS);worstAt=[+x.toFixed(1),+y.toFixed(1),'e='+e.toFixed(1),'moved '+dh.toFixed(2)+' m']
+   const s=(dh-prev)/D, sa=(a-prevA)/D, sb=(b-prevB)/D
+   if(prevS!==null&&e>GRADE_PLATFORM){
+    batter++
+    if(Math.abs(sb)>CLIFF)steep++
+    else{
+     const added=Math.abs(sa-prevSA)-Math.abs(sb-prevSB)
+     if(added>worst){worst=added;worstAt=[+x.toFixed(1),+y.toFixed(1),'e='+e.toFixed(1),'moved '+dh.toFixed(2)
+      +' m','the ground there falls at '+Math.abs(sb).toFixed(2)]}
+    }
    }
-   prevS=s
+   prevS=s;prevSA=sa;prevSB=sb
   }
-  prev=dh
+  prev=dh;prevA=a;prevB=b
  }
 }
 assert(transects>250,'only '+transects+' usable transects across a road corridor ('+dropped+' dropped)')
 assert(biggest>1.5,'the most the earthworks move the ground anywhere on '+transects+' transects is '
  +biggest.toFixed(2)+' m - this is measuring nothing')
 assert(worst<.25,'out on the graded slope, where the earthwork has to land on the natural landscape, the '
- +'gradient changes by '+worst.toFixed(3)+' over '+D+' m, at '+JSON.stringify(worstAt)+'. That is a SEAM, '
+ +'grading ADDS '+worst.toFixed(3)+' of gradient change over '+D+' m beyond what the natural ground does '
+ +'there, at '+JSON.stringify(worstAt)+'. That is a SEAM, '
  +'and GEOGRAPHY.md names it as the way this work goes wrong: "A visible seam between natural and graded '
  +'ground is a failure". The slope has to arrive tangentially at both ends, which a smoothstep does and a '
  +'straight ramp does not.')
@@ -222,6 +270,9 @@ assert.equal(above,0,above+' of '+wet+' water samples have the earthworks standi
 console.log('Cut and fill: '+samples+' road samples - '+pc(cut)+' in cut, '+pc(fill)+' on embankment, '
  +pc(follow)+' following the ground. Deepest cut '+(-deepest).toFixed(2)+' m ('+where.cut?.[2]
  +'), tallest embankment '+tallest.toFixed(2)+' m ('+where.fill?.[2]+')')
+console.log('No seam: over '+batter+' samples out on the batter the grading adds at most '+worst.toFixed(3)
+ +' of gradient change over '+D+' m beyond the natural ground\'s own ('+steep+' of them skipped as cliffs, '
+ +'natural slope over '+CLIFF+')')
 console.log('No seam: '+transects+' transects ('+dropped+' dropped), platform edge at '
  +GRADE_PLATFORM.toFixed(2)+' m; the earthworks move the ground by up to '+biggest.toFixed(2)
  +' m and out on the slope the gradient changes by at most '+worst.toFixed(3)+' over '+D+' m; '

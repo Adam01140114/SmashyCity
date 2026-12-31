@@ -134,10 +134,25 @@ export function canalIn(seed,b,groundAt){
  // ...and never in a lock chunk: the water there steps 2.2 m over eleven metres and a 13.2 m hull moored
  // across it would have its bow in the upper pound and its stern in the lower one.
  if(r%3===0&&!stepAt(seed,b.i,b.j)){
-  const side=(r>>>5)&1
-  const x=b.x+(side?WATER[1]-BERTH:WATER[0]+BERTH),y=b.y+24
-  b.items.push({type:'barge',owner:b.id,id:b.id+'/g'+b.items.length,x,y,w:BARGE[1],l:BARGE[0],h:1.9,
-   g:g(x,y),block:true,mat:'metal',style:(r>>>7)%LIVERY.length,face:side?1:0})
+  // IT CHECKS WHAT IS ALREADY THERE, which the town boat above has done since the day a 13 m hull was
+  // found berthed through a line of willows, and this one never did. It got away with it because
+  // city/verge.js runs BEFORE this file and the fence sections it lays down the windmill verge happened
+  // to fall between the berths. Widening the carriageway (Dec 30 2026) moved the fence run - it starts
+  // off the kerb and holds as many 6 m sections as fit between the junctions - and the first thing that
+  // moved into a berth was a willowrow, with a barge pushed straight through it.
+  //
+  // It tries the other berth before giving up, so a boat is moved rather than lost: refusing outright
+  // is what emptied the town canal the first time this lesson was learned, eleven lines above.
+  const side=(r>>>5)&1, y=b.y+24
+  const berth=k=>b.x+(k?WATER[1]-BERTH:WATER[0]+BERTH)
+  const blocked=x=>b.items.some(o=>!o.gone&&o.block&&Math.abs(x-o.x)<(BARGE[1]+o.w)/2+.3
+   &&Math.abs(y-o.y)<(BARGE[0]+o.l)/2+.3)
+  const pick=[side,1-side].find(k=>!blocked(berth(k)))
+  if(pick!==undefined){
+   const x=berth(pick)
+   b.items.push({type:'barge',owner:b.id,id:b.id+'/g'+b.items.length,x,y,w:BARGE[1],l:BARGE[0],h:1.9,
+    g:g(x,y),block:true,mat:'metal',style:(r>>>7)%LIVERY.length,face:pick?1:0})
+  }
  }
  return b
 }

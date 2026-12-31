@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 import {openAt} from './shops.js'
 import {rush} from './motorists.js'
 import {mix} from './region.js'
@@ -23,7 +24,7 @@ export function schedule(g,b){
 export function streetGoal(g,a,goal){
  if(!g.world.at||a.deck||a.curve||a.rb||Math.abs(Math.sin(a.a))<.85)return
  const sign=Math.sign(Math.sin(a.a)),y=Math.round(a.y/48)*48
- if(Math.abs(a.y-y)>6.6)return
+ if(Math.abs(a.y-y)>ROAD_EDGE)return   // not on the road down this chunk edge at all
  const evt=schedule(g,g.world.at(a.x+sign*10,y+1))
  if(!evt)return
  const d=(evt.x-a.x)*sign

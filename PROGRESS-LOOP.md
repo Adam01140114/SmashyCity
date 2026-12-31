@@ -8680,3 +8680,112 @@ time, so the code reads `TUNE.blastCubes` defensively and falls back to 1 while 
 It wants: `blastCubes:1`, kind `view`, range `[0,2]`, label *Explosion cubes* / "how many cubes an
 explosion is built of - 0 is none at all, 1 as shipped, 2 is twice as many". Verified end to end by
 poking the value in at runtime: 0 pushes 0 cubes and draws 0, 0.5 draws 66, 1 draws 120, 2 draws 166.
+---
+
+## Dec 30 2026 - the road is twice the lane it was, and the width now lives in one file
+
+Robert: *"i like what you did with the roads but they are still too thin. make the lanes wider like
+double the width. i like the designs on the ground though thats cool."*
+
+The carriageway was 13.2 m - four lanes of 3.30 m - and had been since `terrain.js` was written; it
+had never once moved. It is 19.8 m now, four lanes of 4.95 m. `tools/lanes.mjs` before and after:
+
+    carriageway 13.2 m, four lanes of 3.30 m at 1.65 and 4.95 m either side of the middle
+    carriageway 19.8 m, four lanes of 4.95 m at 2.48 and 7.43 m either side of the middle
+
+**Why 9.9 and not the 13.2 that "double" would have been.** Two limits, both measured, and they land
+within half a metre of each other. The 48 m chunk spends `2 x (ROAD_EDGE + kerb + footway + verge)` on
+street section and keeps the rest for buildings (`world.js bldg()`): an 8.47 m building at 6.6, 5.17 m
+at 9.9, **1.87 m at 13.2**. And `REACH` - the far toe of the earthworks - is `ROAD_EDGE + 13.6`, which
+has to stay under the 24 m from a road to the middle of its block or every point in every city block
+is inside some road's corridor and the whole city is benched flat; that caps ROAD_EDGE at 10.4. So
+9.9 is the widest road this grid carries that still has a city on it and still has hills under it.
+A 26.4 m carriageway needs a wider grid, which traffic, the police, the sat-nav, streaming and every
+ground tile are built on (PLAN-ROADS.md, "Deliberately not done").
+
+**Where the width lived, really.** The brief for this work said it had been centralised to one
+constant. It had been centralised for the GRIP - `world.js groundSurface` reads `TERRAIN.roadEdge`
+for all eighteen of its road tests - and nowhere else. Counted off the diff of this change, in live
+code with the comments excluded: **208 literal numbers across 26 files** that were really the road's
+width, or 48 minus it. A hundred of them are in `ground.js` alone. They came in four kinds, and each
+kind had to be told apart from the others by hand:
+
+- the half width, spelled `6.6` - the region surfaces, the kerb, the verge, the stunt lanes, the
+  minimap, and `ground.js` painting "the block inside the four roads" over and over;
+- `34.8` and `41.4`, which are not numbers at all but `48 - 2 x 6.6` and `48 - 6.6`;
+- `13.2` as a FULL width, which is how every corridor road declares itself (`scenic`, `earth`,
+  `mesa`, `frontier`, `pass`, `divide`, `hills`) - half of those would have become grass that drove
+  like road, or road that drove like grass, and a screenshot would have shown neither;
+- and about fifty more `6.6`s that are a poly tunnel, a vehicle's acceleration, an hour of the day
+  or the length of a parking bay, and must not move.
+
+`ROAD_EDGE` lives in **`city/roadwidth.js`** now, a leaf module that imports nothing, and
+`TERRAIN.roadEdge` is a getter onto it. The leaf is not tidiness: `alignment.js` is inside the import
+cycle most of `city/` is inside, so `const EDGE = ROAD_EDGE` at the top of `verge.js`, `lavabank.js`
+and `stunts.js` threw *"Cannot access 'ROAD_EDGE' before initialization"* depending only on which
+file node loaded first. A module with no imports of its own is always loaded before anything that
+asks for it.
+
+**Which marking numbers are the road's and which are the world's.** The paint is the half Robert said
+he liked, so this mattered more than the width did. A dash is 2.08 m of paint with a 5.05 m gap
+(MUTCD 3B.04) on a lane and on a motorway alike; so are the 0.15 m double yellow, the 0.22 m lane
+line, the 0.30 m edge line, the 0.40 m stop bar, the 0.59 m zebra bar and the 1.88 m a crossing is
+deep. All of those are still written out. What follows the road is where the markings START - the
+junction mouth is as wide as the road - and that is the crossing, the stop bar, the arrows and the
+painted run. Every derivation reproduces the shipped number exactly at 6.6: `FROM` 8.70, five dashes
+at 7.1300, the run 8.70 to 39.30, crossings at 6.66-8.54 and 39.46-41.34, six bars, stop bar at 9.00.
+
+And one that is neither, which was the trap: **a count held fixed while the thing it counts across
+gets longer is a cadence that silently stretches.** Five dashes over a 24.00 m run is a mark every
+5.48 m - a 38% duty cycle, the "solid line with nicks in it" this file was fixed to stop being. Six
+zebra bars across a 19.8 m carriageway is 36% paint instead of 60% - stripes, not a crossing. Both
+counts are derived from the length now and the CADENCE is what is held.
+
+**Four things stood in the road afterwards, and three of them no check would have shown.**
+
+| what | was | is |
+|---|---|---|
+| the traffic signal poles and street sign | 8.3 m from the crossroads - 1.85 m INSIDE the new tarmac | `TERRAIN.kerb + 1.45` |
+| the planted centre divider | `PLANT=[8.7,39.3]`, 1.1 m inside the junction mouth | `roads.js markRun()`, the same span the paint uses |
+| the rural fence run | 5 sections from 10.5 m, ending 2.4 m inside the far junction | start `EDGE+3.9`, as many sections as fit |
+| pedestrians at a crossing | waited at 8.35 m and walked 16.2 m across a 19.8 m road - stopping on the tarmac, three metres short of the far kerb, every time | `roadEdge+1.75` and `roadEdge+1.5` |
+
+The poles were the one a photograph showed. The other three came out of checks, and the pedestrian
+one came out of neither - it was found by reading `curb.js` for numbers that were secretly the road.
+
+**A police roadblock stopped blocking.** Three patrol cars 4.9 m apart span 13.8 m, which blocked the
+13.2 m carriageway and leaves 6 m of open tarmac at each end of a 19.8 m one: you would drive round
+the outside of it without lifting off, and it still looks exactly like a police roadblock in a
+screenshot. The count is the carriageway over the spacing now, never fewer than the three Robert
+asked for - three on the old road, four on this one. `tools/roadblock.mjs` caught it and now asserts
+the line spans the road and is the FEWEST that does.
+
+### `tools/cutfill.mjs` was measuring the landscape and calling it a seam
+
+This is the one worth remembering. The seam test failed at 0.346 against a limit of 0.25. Walked by
+hand, the point it named is on a natural hillside falling at **1.18 - about 50 degrees - and cresting
+there**: the natural gradient goes 1.134, 1.177, 1.001 across three 0.2 m steps, and the graded ground
+over it goes 1.063, 0.760, 0.620. Both turn. The check measured the gradient of `graded - natural`,
+and the difference of two slopes kinks when EITHER of them kinks, so it charged the whole 0.346 to the
+earthworks when the earthworks' own excess over the landscape is 0.260 - and the landscape there is a
+cliff, where two large slopes are being differenced and the result is mostly the hillside talking.
+
+The proof it was the metric and not the width: the whole new build at `ROAD_EDGE = 6.6` reproduces
+the old 0.235 exactly, and **every width above it - even 6.9 - is over 0.25.** The check could not
+have survived any widening at all. It had been sitting 6% inside its limit on a quantity whose worst
+value is decided by where the fade band happens to land on a hillside; tuning `detailFrom` to win it
+back moved the number 0.260 -> 0.285 -> 0.105 over three settings, which is fitting to noise.
+
+What it measures now is the kink the GRADING ADDS: `|gradient change in the graded ground|` minus
+`|gradient change in the natural ground at the same place|`. A tangential landing adds nothing. A
+straight ramp - the failure the check was written for - adds the whole of its corner, and the
+mutation proves it: replace the smoothstep with `w=1-t` and it goes red at 0.308. Of 47,623 samples,
+184 are on natural ground steeper than 45 degrees and are reported as skipped rather than silently
+dropped - the point above is one of them. Over the other 47,439 the grading adds at most **0.077**
+against the 0.25 limit and p99.9 is 0.049, so the check is nowhere near its threshold any more.
+
+`cutfill.mjs` also asserts a second thing now, which is the one with teeth: `GRADE.platform` has to
+cover the carriageway, the kerb stone and the footway that `terrain.js` lays on it. The platform was
+a literal `11.2` and the street section added up to `11.13`; widening the road moved the second and
+would have left the first behind, with the outer 3.3 m of the tarmac riding the hillside while the
+middle of it was level. It is `ROAD_EDGE + 4.6` now.

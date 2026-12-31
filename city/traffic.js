@@ -29,7 +29,7 @@ import {exits} from './routes.js'
 import {sweep,sees,intercept} from './escape.js'
 import {nearest,B} from './world.js'
 import {deckAt,roundabout,signal,light} from './roads.js'
-import {ground as groundAt} from './terrain.js'
+import {ground as groundAt,TERRAIN} from './terrain.js'
 import {inner,bwRoad,X0,X1,Y0,Y1} from './breakwater.js'
 import {placeOf} from './places.js'
 const trafficModels=['mini','pickup','sedan','van','sport','moto','taxi','bus','summit','bolt','tidal','rocket','estate','finch','dune','sable','tanker','viscount','sprint']
@@ -184,13 +184,25 @@ const tip=(a,n,dir=0)=>({x:a.x+Math.sin(a.a+dir)*n,y:a.y+Math.cos(a.a+dir)*n})
 // different road. An avenue is 11 m wide (roads.js overlays, w:11) and a scenic line 9.4 to 13.2; none of
 // them is marked in four lanes, nothing on them drives at 1.65 or 4.95, and civil() steers them to the same
 // 2.7 m this builds the path at. Path and driver agree, so no car is outside any window. Measured, not
-// assumed: the widths are in roads.js overlays, scenic.js surface() and earth.js valleySurface() (+-6.6 m).
+// assumed: the widths are in roads.js overlays, scenic.js surface() and earth.js valleySurface(), all of
+// them TERRAIN.roadEdge either side of their centre line.
+//
+// SO THE +-2.7 HAS TO BE A FRACTION OF THE ROAD AND NOT A NUMBER. Those two roads are two-lane, not
+// four, and 2.7 m was 41% of the way out to the old 6.6 m edge - about the middle of a lane on a road
+// marked for two. Held at a literal 2.7 while the carriageway was widened to 19.8 m it would have put
+// every car on the coast road and every car in the valley within 2.7 m of the centre line, nose to
+// nose with the oncoming traffic, with seven metres of empty tarmac between them and the kerb. Nothing
+// would have failed: they would still have been on asphalt, still in single file, still at the right
+// speed, and the picture would have been of two lanes of traffic sharing the crown of a wide road.
 // Move it only together with civil()'s coast and valley branches and the offsets in spawn().
 export function laneOf(path,from){
  return path.map((p,k)=>{const a=k?path[k-1]:from,b=path[Math.min(path.length-1,k+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return [p[0]+dy/l*2.7,p[1]-dx/l*2.7]})
 }
 // how fast round what's coming on a curve: slower the more it bends over the next stretch
 const bendSpeed=(path,fast)=>{if(path.length<8)return 10;const a=path[0],b=path[3],c=path[4],d=path[7],t=Math.abs(((Math.atan2(d[0]-c[0],d[1]-c[1])-Math.atan2(b[0]-a[0],b[1]-a[1]))%6.283+9.425)%6.283-3.1416);return Math.max(7,fast-t*14)}
+// how far off a two-lane corridor road's centre line its traffic drives, as a fraction of the road's
+// half width: 0.409 is the 2.7 m it has always been on a 6.6 m half width.
+const CORRIDOR=.409
 export class Traffic{
  constructor(g){
   this.nextStop=10;this.delivery=true
@@ -295,7 +307,7 @@ export class Traffic{
     // traffic. Monitor the opposite lane independently of the area count.
     if(p.v<2&&g.t>=(p.flowAt||0)&&total<Math.min(41,target+5)&&g.cars.filter(a=>!a.home||!a.parked).length<52){
      const [x,y]=logical(g.seed,p.x,p.y)
-     if(Math.min(Math.abs(x-nearest(x)),Math.abs(y-nearest(y)))<6.6&&this.local(p,true)){
+     if(Math.min(Math.abs(x-nearest(x)),Math.abs(y-nearest(y)))<TERRAIN.roadEdge&&this.local(p,true)){
       total++;p.flowAt=g.t+2.5+this.r()*1.2
      }else p.flowAt=g.t+.7
     }
@@ -544,16 +556,16 @@ export class Traffic{
   if(hill)return hill
   if(a.hillLane){a.hillLane=null;this.route(a)}
   if(a.y>864&&a.y<5472&&Math.abs(a.x-northCoast.line(this.g.seed,a.y))<15){
-   const dir=a.northDir??=Math.cos(a.a)>=0?1:-1,y=a.y+dir*8
+   const dir=a.northDir??=Math.cos(a.a)>=0?1:-1,y=a.y+dir*8,off=TERRAIN.roadEdge*CORRIDOR
    a.state='Cruising';a.pass=null
-   return {x:northCoast.line(this.g.seed,y)+dir*2.7,y,speed:Math.min(14,a.preferred)}
+   return {x:northCoast.line(this.g.seed,y)+dir*off,y,speed:Math.min(14,a.preferred)}
   }
   if(a.northDir){delete a.northDir;this.route(a)}
   if(a.x>432&&a.x<2592&&Math.abs(a.y-bend(this.g.seed,a.x))<14&&!a.curve){
    const dir=a.valleyDir??=Math.sin(a.a)>=0?1:-1
-   const x=a.x+dir*9
+   const x=a.x+dir*9,off=TERRAIN.roadEdge*CORRIDOR
    a.state='Cruising';a.pass=null
-   return {x,y:bend(this.g.seed,x)-dir*2.7,speed:Math.min(15,a.preferred)}
+   return {x,y:bend(this.g.seed,x)-dir*off,speed:Math.min(15,a.preferred)}
   }
   if(a.valleyDir){delete a.valleyDir;this.route(a)}
   if(a.curve){
@@ -589,7 +601,7 @@ export class Traffic{
    }
    const cost=o=>{
     const [ex,ey]=o.end,[mx,my]=project(seed,(ex+n.x)/2,(ey+n.y)/2)
-    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-mx,b.y-my)<9&&(!a.throughLane||Math.abs((b.x-mx)*y-(b.y-my)*x-(a.lane??2.73))<2.3))
+    const blocked=this.g.cars.some(b=>b!==a&&b.v<1&&Math.abs(b.z-a.z)<2&&Math.hypot(b.x-mx,b.y-my)<9&&(!a.throughLane||Math.abs((b.x-mx)*y-(b.y-my)*x-(a.lane??lanes(0)[0]))<2.3))
     return Math.hypot(ex-a.destination.x,ey-a.destination.y)+(blocked?120:0)
    }
    let best,bestCost=Infinity
@@ -1088,15 +1100,26 @@ export function roadblock(g){
  // which way the player is going, so the cars face them
  const face=vert?(p.vy>=0?0:Math.PI):(p.vx>=0?Math.PI/2:-Math.PI/2)
  const line=vert?nearest(u):nearest(v)
- // Three or four across the carriageway, angled alternately so the block reads as a chevron rather
- // than a fence, and set a little apart so there is a gap to try for.
+ // Across the carriageway, angled alternately so the block reads as a chevron rather than a fence, and
+ // set a little apart so there is a gap to try for.
+ //
+ // HOW MANY ACROSS IS THE ROAD'S QUESTION, NOT A NUMBER. It was three, which spanned 13.8 m of the
+ // 13.2 m carriageway this game used to have - a block you had to decide about. On the 19.8 m
+ // carriageway (city/roadwidth.js) three cars span the same 13.8 m and leave 6 m of open tarmac at
+ // each end: you would drive round the outside of a police roadblock without lifting off, and nothing
+ // about the roadblock would look wrong in a screenshot, because it is still three police cars parked
+ // nose-out across a road. tools/roadblock.mjs measures the span against the carriageway and caught it.
+ // At SPAN apart the count is the carriageway over SPAN, never fewer than the three Robert asked for
+ // ("make sure we have police bacracades too where like 3-4 cop cars park in a way to try and block a
+ // road") - three on a 13.2 m road, four on a 19.8 m one.
  const cars=[]
  const already=g.cars.slice()
  const SPAN=4.9, RANK=r()<.45
- for(let i=0;i<(RANK?4:3);i++){
-  const second=i===3
-  const off=second?0:(i-1)*SPAN                    // three across the road, nearly touching
-  const back=second?-6.4:(i%2?1:-1)*1.5            // staggered, and the fourth a car's length behind
+ const ACROSS=Math.max(3,Math.round(TERRAIN.roadEdge*2/SPAN))
+ for(let i=0;i<ACROSS+(RANK?1:0);i++){
+  const second=i===ACROSS
+  const off=second?0:(i-(ACROSS-1)/2)*SPAN         // spread across the road, nearly touching
+  const back=second?-6.4:(i%2?1:-1)*1.5            // staggered, and the extra one a car's length behind
   const [x,y]=project(w.seed,vert?line+off:u+back,vert?v+back:line+off)
   if(already.some(a=>Math.hypot(x-a.x,y-a.y)<4.4))continue
   if(w.near(x,y,3).some(o=>o.block&&Math.abs(x-o.x)<2.6&&Math.abs(y-o.y)<2.6))continue

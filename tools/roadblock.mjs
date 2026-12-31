@@ -46,18 +46,42 @@ const ROAD=TERRAIN.roadEdge*2
   +'anything, which is a line of parked cars rather than a roadblock')
 }
 
-// 2. three of them actually block the road, and a fourth does not spill onto the pavements
+// 2. the line actually blocks the road, and one more across would spill onto the pavements
+//
+// THIS USED TO SAY "three". Three cars at 4.9 m apart span 13.8 m, which blocked the 13.2 m carriageway
+// the game had when this check was written, and the check said so in those words - so when the
+// carriageway was widened to 19.8 m on Dec 30 2026 it went red with "three cars span 13.8 m of a
+// 19.8 m road", which is exactly the sentence somebody needed to read. The fix was in the builder, not
+// here: it works the count out from the carriageway now. What this asserts is the property rather than
+// the number - the line spans the road, and ONE MORE than the builder places would overhang the kerbs.
+// It stays a real test at any width, and it is the test that caught this one.
 {
+ // how many the builder actually puts across, read from it: either a plain number or the carriageway
+ // over SPAN. Read rather than assumed, so hard-coding a count here is caught by the span test below
+ // and not by this line failing to parse.
+ const decl=(body.match(/const ACROSS=(.+)/)||[])[1]||''
+ const across=/^\d+$/.test(decl.trim()) ? +decl.trim()
+  : /Math\.max\(3,Math\.round\(TERRAIN\.roadEdge\*2\/SPAN\)\)/.test(decl) ? Math.max(3,Math.round(ROAD/span)) : 0
+ assert(across>=3,'could not read how many cars the builder puts across the road, or it is fewer than '
+  +'the three Robert asked for: got '+across+' from `'+decl.trim()+'`')
  const swept=Math.abs(car.w*Math.cos(ang))+Math.abs(car.l*Math.sin(ang))
- const three=span*2+swept
- assert(three>ROAD*.92,'three cars span '+three.toFixed(1)+' m of a '+ROAD.toFixed(1)+' m road - you '
+ const line=span*(across-1)+swept
+ assert(line>ROAD*.92,across+' cars span '+line.toFixed(1)+' m of a '+ROAD.toFixed(1)+' m road - you '
   +'can drive round the end of it')
- assert(three<ROAD*1.25,'three cars span '+three.toFixed(1)+' m of a '+ROAD.toFixed(1)+' m road, so the '
+ assert(line<ROAD*1.25,across+' cars span '+line.toFixed(1)+' m of a '+ROAD.toFixed(1)+' m road, so the '
   +'outer two are parked on the pavement')
- const four=span*3+swept
- assert(!/\(i-1\.5\)/.test(body)&&four>ROAD*1.25,'a fourth car ACROSS would span '+four.toFixed(1)
-  +' m - the builder must put it behind the line, not on the kerb')
- assert(/second\?-6\.4/.test(body)||/second\?-[\d.]+/.test(body),'the fourth car is not placed behind the line')
+ // ...AND IT IS THE FEWEST THAT DOES. A roadblock is cars taken off the chase, so using five where
+ // four blocks the road is a worse roadblock, not a better one. This pins the count exactly - without
+ // naming it - at any width: three on a 13.2 m carriageway, four on a 19.8 m one.
+ let fewest=2
+ while(span*(fewest-1)+swept<=ROAD*.92)fewest++
+ assert(across===Math.max(3,fewest),'the builder puts '+across+' cars across a '+ROAD.toFixed(1)
+  +' m road when '+Math.max(3,fewest)+' is the fewest that spans it')
+ // the cars are spread about the centre line, whatever the count
+ assert(/\(i-\(ACROSS-1\)\/2\)\*SPAN/.test(body),'the line is not centred on the road')
+ // and the EXTRA one is behind the line rather than on the kerb
+ assert(/second\?-6\.4/.test(body)||/second\?-[\d.]+/.test(body),'the extra car is not placed behind the line')
+ assert(/const second=i===ACROSS/.test(body),'the extra car is not the one past the end of the line')
 }
 
 // 3. it is built out of real police units, held in place, and faces the way you are coming
@@ -107,7 +131,8 @@ const swept=Math.abs(car.w*Math.cos(ang))+Math.abs(car.l*Math.sin(ang))
   +'enough that it reads as a feature that is not there - which is how this one got asked for twice.')
 }
 
-console.log('roadblock: three patrol cars '+span+' m apart at '+ang+' rad, each sweeping '
- +swept.toFixed(2)+' m, spanning '+(span*2+swept).toFixed(1)+' m of a '+ROAD.toFixed(1)+' m road with '
- +(span-swept).toFixed(2)+' m between them, a fourth behind the line, '
+const nAcross=Math.max(3,Math.round(ROAD/span))
+console.log('roadblock: '+nAcross+' patrol cars '+span+' m apart at '+ang+' rad, each sweeping '
+ +swept.toFixed(2)+' m, spanning '+(span*(nAcross-1)+swept).toFixed(1)+' m of a '+ROAD.toFixed(1)
+ +' m road with '+(span-swept).toFixed(2)+' m between them, one more behind the line, '
  +(body.match(/tip\(p,(\d+)\)/)||[])[1]+' m ahead of you')

@@ -1,3 +1,4 @@
+import {ROAD_EDGE} from './roadwidth.js'
 // The road beyond Starfall. The road, two detours and terrain share the
 // same continuous coordinates, even when only one side of a fork is loaded.
 import {mix} from './region.js'
@@ -69,7 +70,7 @@ export function relief(seed,x,y,base){
 export function surface(seed,x,y){
  const u=x-line(seed,y)
  // A ROAD IS ONLY A ROAD ON GROUND A ROAD COULD BE ON - the main line and the perimeter ring alike.
- if((Math.abs(u)<6.6||Math.abs(x)>281.4||Math.min(end-y,y-start)<6.6)&&canRoad(seed,x,y))return 'road'
+ if((Math.abs(u)<ROAD_EDGE||Math.abs(x)>288-ROAD_EDGE||Math.min(end-y,y-start)<ROAD_EDGE)&&canRoad(seed,x,y))return 'road'
  if(Math.abs(x-branch(seed,y))<4.4)return y<4000?'dirt':'sand'
  if(inlet(y)>.85&&Math.abs(u)>14||coast(y)>.85&&shore(u,y)>17+70*band(y,4990,5420,208)&&Math.abs(x)<223)return 'water'
  if(y>4990&&u>12)return 'sand'
@@ -88,9 +89,9 @@ export function block(seed,i,j){
   if(pts.some(([u])=>u>-14&&u<62))lines.push(...lay(seed,x,y,pts,w,{trail,scenic:true}))
  }
  if(forks.some(([lo,hi])=>y<hi&&y+48>lo))path(branch,8.8,true)
- path(line,13.2)
- if(i===-6||i===5){const u=i===5?48:0;lines.push(...lay(seed,x,y,[[u,0],[u,48]],13.2))}
- if(j===66||j===113){const v=j===66?0:48;lines.push(...lay(seed,x,y,[[0,v],[48,v]],13.2))}
+ path(line,2*ROAD_EDGE)
+ if(i===-6||i===5){const u=i===5?48:0;lines.push(...lay(seed,x,y,[[u,0],[u,48]],2*ROAD_EDGE))}
+ if(j===66||j===113){const v=j===66?0:48;lines.push(...lay(seed,x,y,[[0,v],[48,v]],2*ROAD_EDGE))}
  function add(type,X,Y,w,l,h,mat,style=0,extra={}){
   if(X<x||X>=x+48||Y<y||Y>=y+48)return
   items.push({type,x:X,y:Y,w,l,h,mat,block:!!mat,style,owner:id,id:id+'/f'+items.length,...extra})
