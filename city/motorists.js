@@ -2,7 +2,7 @@ import {project,logical} from './alignment.js'
 import {mix} from './region.js'
 import {laneOffsets,MEDIAN} from './roads.js'
 import {ground} from './terrain.js'
-import {SEPARATE} from './physics.js'
+import {SEPARATE,CHORD} from './physics.js'
 
 // TWO LANES EACH WAY ON AN ORDINARY STREET.
 //
@@ -146,7 +146,53 @@ export function assignDriver(g,a){
 // drop at 332,379) crestLift throws a car at 7.00 m/s, its own lower cutoff, and the floor below asks for
 // 7.62 - so on ground like that nothing short of stopping would keep a car down and the floor deliberately
 // wins. Those are the chunks tools/gradient.mjs excludes as a fault in the height field rather than a hill.
-export const GRADE={step:4,look:5,floor:5.2,up:1,down:1.3,upMax:.46,downMax:.34,crest:.7,crestFrom:.04,
+//
+// AND THE CLOSED FORM IS GONE: THE BROW IS MEASURED THE WAY THE PHYSICS READS IT. Everything above is
+// still true about WHY this rule exists; what is new is that it no longer guesses. `drop` used to be the
+// fall in grade between one 4 m facet and the next, and sqrt(SEPARATE*step/drop) turned that into a
+// launch speed - which is where the fudge factor came from, because crestLift does not read 4 m facets.
+// It reads the grade under the AXLES, filtered over CHORD metres of travel, so the ground can curve
+// harder between two facet samples than the samples admit. Measured at 890 brows on seed 413, driving
+// each through the real crestLift to find the speed it really flies at: the real launch speed divided by
+// the old closed form ran from 0.609 to 2.497 - BELOW ONE, which means the old estimate was optimistic at
+// the worst brows and no safety factor short of 0.6 covered it, and 0.6 brakes ordinary traffic to a
+// crawl (tools/gradient.mjs section 3b fails at 11.3 m/s against its floor of 12).
+//
+// So `drop` is now 1/R IN THE SAME SUM crestLift DOES, and the sum is worth writing out because it is the
+// whole of the fix. crestLift keeps a grade filtered over CHORD metres of travel and reads
+// curve = (grade - filtered)/ds, which for ds under CHORD is (grade - filtered)/CHORD. Over a long, gentle
+// brow the filtered grade lags by the full CHORD and that comes out as the brow's own curvature. Over a
+// SHORT, sharp one it cannot: the lag is limited by how much grade the brow has to give, so the curvature
+// the physics sees SATURATES at (fall in grade)/CHORD however sharply the ground actually turns. A local
+// reading has no way to know that, and that is why one fudge factor could never fit both ends.
+//
+// `drop` is therefore the largest fall in grade over ANY window up to CHORD metres long, divided by CHORD.
+// Measured over 1,035 brows on seed 413, each driven through the real crestLift to find the speed it
+// really flies at, real launch / sqrt(SEPARATE/drop) runs from 1.114 to 2.124, median 1.469 - a spread of
+// 1.9x, where a purely local reading over a 2 m chord spread 1.05 to 16.2 and the old facet form spread
+// 0.609 to 2.497. The estimate is conservative at EVERY brow in the city and never by more than a factor
+// of two, which is what lets one margin be both safe at 53 m/s and dormant at 26.
+//
+// The chain of samples starts BEHIND the car, by the whole CHORD: a brow at the car's own wheels is the
+// one that throws it, and a window that starts at the bumper cannot see the grade it is falling from -
+// measured, a forward-only chord's worst case was 0.799, i.e. optimistic again. A shorter lookahead misses
+// brows outright, which is worse than mis-estimating one: a 14 m lookahead lost 12 of 890.
+//
+// WHAT IT COSTS: 29 ground() samples where the old one took 6. gradeSpeed below re-reads the profile at
+// most once every 0.28 s or 6 m per car, so that is about 100 ground lookups a second for a car on a
+// hill, against the 64,000-92,000 city/alignment.js logical() calls a second the same frame already
+// pays for. tools/simcost.mjs and tools/simbudget.mjs are what hold that claim.
+export const GRADE={step:4,look:5,floor:5.2,up:1,down:1.3,upMax:.46,downMax:.34,
+ // the margin under the estimate above. 1.0 asks for exactly the speed the sum says the ground throws a
+ // car at, and because that sum is conservative at every one of the 1,035 brows measured - worst 1.114 -
+ // that is already 11% of speed (24% of curvature) under the slowest real launch in the city. It is a
+ // MARGIN now and not a correction: raise it only with the 1,035-brow measurement redone, which
+ // tools/gradient.mjs sections 3b and 3b-ii do over every brow the city has.
+ crest:.87,
+ // a fall in grade shallower than this is not a brow: the old 0.04 per 4 m facet, in the new per-metre
+ // units. At 0.01 the rule's own estimate is sqrt(18/0.01) = 42 m/s, above anything the traffic asks
+ // for on a street, so the rule is dormant below it by arithmetic and not only by the threshold.
+ crestFrom:.01,
  floorFrom:6.6,floorAt:17,floorRise:.35}
 // The slowest this vehicle may ever be asked for: GRADE.floor at the least powerful thing that drives
 // (the Fuelcarrier, accel 6.6) up to floor*(1+floorRise) at a quick car (accel 17 and above). Written
@@ -157,18 +203,30 @@ export function gradeFloor(a){
  return GRADE.floor*(1+GRADE.floorRise*t)
 }
 // the road's profile ahead of a car: the gradient under it, the mean over the lookahead, and the sharpest
-// fall in gradient along it (a brow). Sampled on the 4 m facet grid the ground is actually drawn on, so the
-// crown and the ruts average out instead of reading as gradient.
+// fall in gradient along it (a brow, as a fall in grade PER METRE - see CREST above).
+//
+// ONE CHAIN OF SAMPLES, a metre apart, from a metre behind the car to a metre past the end of the
+// lookahead, and every number here comes off it. `now` and `ahead` are read over GRADE.step and over the
+// whole run exactly as they were, so the crown and the ruts still average out of them; the brow is read
+// over GRADE.chord, which is the span the car's own axles and the CHORD filter see it over, because that
+// is the curvature crestLift fires on. The chain starts BEHIND the car deliberately: a brow at the car's
+// own wheels is the one that throws it, and a measure that starts at the bumper missed it - over the same
+// 890 brows a forward-only chord's worst case fell from 1.418 to 0.799, i.e. back to optimistic.
 export function roadGrade(seed,a,look=GRADE.look){
- const s=Math.sin(a.a),c=Math.cos(a.a),st=GRADE.step
- let prev=null,drop=0,h0=ground(seed,a.x,a.y),h=h0,first=0
- for(let k=1;k<=look;k++){
-  const next=ground(seed,a.x+s*k*st,a.y+c*k*st),g=(next-h)/st
-  if(k===1)first=g
-  if(prev!==null)drop=Math.max(drop,prev-g)
-  prev=g;h=next
+ const s=Math.sin(a.a),c=Math.cos(a.a),st=GRADE.step,run=look*st
+ const h=[]                                           // a metre apart, from CHORD+1 behind to 1 past the run
+ for(let k=-CHORD-1;k<=run+1;k++)h.push(ground(seed,a.x+s*k,a.y+c*k))
+ const at=d=>h[d+CHORD+1]
+ const g=[]                                           // the grade at each metre, over 2 m
+ for(let d=-CHORD;d<=run;d++)g.push((at(d+1)-at(d-1))/2)
+ let drop=0
+ for(let d=0;d<=run;d++){
+  let hi=g[d+CHORD]
+  for(let L=1;L<=CHORD;L++){const q=g[d-L+CHORD];if(q>hi)hi=q}
+  const c1=(hi-g[d+CHORD])/CHORD
+  if(c1>drop)drop=c1
  }
- return {now:first,ahead:(h-h0)/(look*st),drop}
+ return {now:(at(st)-at(0))/st,ahead:(at(run)-at(0))/run,drop}
 }
 // Fold the gradient into what this driver is asking for. Police get the brow rule only: a pursuit is not
 // the place for a comfortable speed, but a cruiser launched off a hilltop is not driving either.
@@ -195,8 +253,10 @@ export function gradeSpeed(g,a,goal,cop=false){
   if(down>.015)goal.speed=Math.min(goal.speed,Math.max(fl,base*(1-Math.min(GRADE.downMax,down*GRADE.down))))
  }
  // the brow: a fraction of the speed the ground itself would throw the car at (see CREST above).
+ // v*v/R against SEPARATE, with 1/R the fall in grade per metre - the same sum crestLift does, off a
+ // measurement taken the same way, so `crest` is a margin and not a correction. See CREST above.
  if(G.drop>GRADE.crestFrom)goal.speed=Math.min(goal.speed,
-  Math.max(cop?9:fl+1.3,GRADE.crest*Math.sqrt(SEPARATE*GRADE.step/G.drop)))
+  Math.max(cop?9:fl+1.3,GRADE.crest*Math.sqrt(SEPARATE/G.drop)))
 }
 
 export function rush(hour=13){

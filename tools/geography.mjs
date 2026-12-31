@@ -134,26 +134,39 @@ const LEVEL_MAX=300
 // trips LEVEL_MAX and is still a tabletop with steps cut in it.
 const BENCH=150, BENCH_SHARE=.3
 
-// WHAT KIND OF PLACE EACH DISTRICT IS. Every zone name world.js can produce is here - 81 of them, from
+// WHAT KIND OF PLACE EACH DISTRICT IS. Every zone name world.js can produce is here - 86 of them, from
 // zone() over seven seeds at 301 x 301 chunks each, the hand-authored coast, pass, divide, valley,
 // mesa and frontier districts included. The sweep FAILS naming any name it meets that is not listed,
 // because a district measured against no budget is a district nobody is measuring.
+//
+// THE BAMBOO FOREST'S FIVE WERE MISSING, and this list is why the failure says what it says rather
+// than being silent: the monsoon-highland biome (TERRAIN.bamboo) shipped with five districts of its
+// own and this table was never extended, so 2,281 chunks of the world were walked, measured against no
+// budget and counted towards nothing. Each is placed by what city/ already says it is, not by its
+// name: Bamboo grove is 9 culms a chunk of forest floor (city/distance.js), so rural with Pine forest;
+// Misty terraces is flooded paddy on an open hillside and yak pasture with Mountain and Snowcap Divide
+// (fauna-big.js YAKRANGE), so hillside; Karst pillars is bare limestone towers, the golden eagle's
+// crag alongside Mountain, Copper Gorge and Pelican Bluffs (fauna-big.js CRAGS, all three hillside),
+// so hillside; Tea village is the settlement people live in (fauna-bamboo.js, fauna-birds.js), so
+// suburban with Village; Stone bridge river is water between stone quays and brown-bear water
+// alongside River (fauna-big.js BEARWATER, shore), so shore.
 const CLASS={
  downtown:['Downtown','Sunset Strip','Old town','Ribbon Street',
   'Old Quarter','The Arcade','Civic Square'],
  suburban:['West End','Orchards','Garden Hills','Snow village','Gingerbread town','Village','Canal town','Western town',
   'Polder farm','Port Luma','Moss Landing','Twin Forks','Fernwood','Juniper Point','Juniper Ranch',
-  'Peach Hollow','Driftwood Cove','Giant Fern Park'],
+  'Peach Hollow','Driftwood Cove','Giant Fern Park','Tea village'],
  rural:['Pine forest','Dry lake','Dune sea','Pyramids','Oasis','Snowy pines','Tulip fields','Windmills',
   'Lava fields','Ash plains','Obsidian field','Lollipop forest','Ice cream park','Oak wood','Fields',
-  'Castle','Cathedral Woods','Lupine Valley','Starfall Basin','Windward Downs'],
+  'Castle','Cathedral Woods','Lupine Valley','Starfall Basin','Windward Downs','Bamboo grove'],
  hillside:['The Heights','Crown Heights','Pacific Steps','Cedar Pass','Mountain','Cupcake hills','Ski hill',
   'Copper Hollow','Heron Summit','Copper Gorge','Redwood Hollow','Amber Falls','Canyon','Volcano',
-  'Snowcap Divide','Cypress Cliffs','Pelican Bluffs','Kestrel Canyon','Vermilion Narrows','Glasswater Falls'],
+  'Snowcap Divide','Cypress Cliffs','Pelican Bluffs','Kestrel Canyon','Vermilion Narrows','Glasswater Falls',
+  'Misty terraces','Karst pillars'],
  industrial:['Freight yards','Airport','Army base','Solar farm','Training ground','Rail line',
   'Ironworks','Foundry Row'],
  shore:['Bluewater Bay','Breakwater','Lake','Grand canal','River','Chocolate river','Lava river',
-  'Frozen river','Frozen lake','Dry wash','The Sound','Kestrel Coast','Whale Sound'],
+  'Frozen river','Frozen lake','Dry wash','The Sound','Kestrel Coast','Whale Sound','Stone bridge river'],
  openwater:['Open ocean'],
 }
 const classOf=new Map()

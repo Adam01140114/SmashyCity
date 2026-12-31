@@ -59,7 +59,11 @@ assert(VIEW.length,'no view knobs at all - if they have been removed, remove the
 // "the neutral setting is the committed build", so after a deliberate change it is re-measured
 // FROM the committed build (git archive HEAD into a clean tree, ask terrain.js) rather than typed
 // off a screen or nudged until the check passes.
-const SHIPPED=[6.959399,0.684023,12.498949,58.510098,0.000000,13.611219,10.469148]
+// RE-TAKEN again after the terrain work of Dec 30 (the shore mask's water list, the oasis's own water
+// and the canyon's geometry - see PROGRESS-LOOP.md). ONE of the seven moved, by one part in ten million:
+// 960,1032 went 10.469148 to 10.469147. Taken the way the paragraph above says, from `git archive HEAD`
+// into a clean tree, not nudged until the check passed.
+const SHIPPED=[6.959399,0.684023,12.498949,58.510098,0.000000,13.611219,10.469147]
 const now=land()
 now.forEach((v,i)=>assert(Math.abs(v-SHIPPED[i])<1e-9,
  'at the defaults the ground at '+spots[i]+' is '+v+', and the build this was measured from says '

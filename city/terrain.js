@@ -33,7 +33,7 @@ import {passHeight} from './pass.js'
 import {massif,mtnHeight} from './mountain.js'
 import {gorge,gorgeDepth} from './canyon.js'
 import {cliffHeight,cliffs} from './coast.js'
-import {hydro,holdWater,natural,naturalAt,CH} from './hydrology.js'
+import {hydro,holdWater,natural,naturalAt,CH,STILL} from './hydrology.js'
 import {B,REG,OC,biome,zone,SHORE,waterNear} from './world.js'
 // (the railway's earthworks - cut, fill and the cess drain. Imported from a module this one is in a
 //  cycle with, which is safe for the same reason world.js's own imports are: railGround is a function
@@ -148,7 +148,29 @@ export const TERRAIN={
  get detailFrom(){return REACH},    // ...and are fully handed over at the earthworks' far toe
  blend:[.3,.7],    // profiles blend over this part of the way between two region centres
 }
-const WATERY=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','Lava river','Chocolate river','River','Frozen river','Frozen lake','Oasis'])
+// WHICH DISTRICTS ARE WATER - ASKED OF THE FILE THAT DECIDES WHERE THE WATER IS, not listed here.
+//
+// This was a typed list of twelve names, and it was exactly hydrology.js's own two declarations added
+// together: STILL (the datum - ocean, sound, bay, lakes, oasis) and the keys of CH (every channel).
+// Every name except one. 'Stone bridge river', the bamboo forest's river, was added to CH and never
+// here, so to this file those chunks were DRY LAND: the ring field never found the water, maskDist
+// came back with the distance to some other water chunks away, and the mask that brings the land down
+// to meet its river did not run at all. The monsoon highland stood at its own 40 m right up to a river
+// whose surface is 1.65 m, and the bank between them was a 29.66 m step over the 4 m between two
+// samples of the ground mesh - 741% out of the water, every one of the 52 wall-steep banks in the
+// world and the only place tools/flowline.mjs could find one (seed 413 at -3441,-3144).
+//
+// A list of what is water, kept by hand, in the file that is not the one deciding what is water, is a
+// list that goes stale the next time a biome is added. Derived, a new channel in CH is water here the
+// moment it exists. (Breakwater is deliberately in neither: breakwater.js brings the coast town's land
+// down to its own harbour - see the note further down this file, and city/world.js.)
+//
+// LAZILY, not at this file's top. terrain.js, world.js and hydrology.js are a cycle, so whichever is
+// imported first runs the others' bodies before its own finishes and a const read up here would be in
+// its temporal dead zone - the trap alignment.js's `var natural` records. `watery()` memoises per
+// chunk, so the build happens once and the extra call is nothing.
+let WATERS=null
+const WATERY=()=>WATERS||(WATERS=new Set([...STILL,...Object.keys(CH)]))
 
 // value noise: smooth, -1..1, one random value per whole-number lattice point
 const rnd=(s,i,j)=>{let h=Math.imul(s^Math.imul(i,374761393)^Math.imul(j,668265263),1274126177);h^=h>>>13;h=Math.imul(h,1103515245);return((h^h>>>16)>>>0)/4294967296}
@@ -412,7 +434,11 @@ function coastRoll(s,x,y,D){
 // the water mask at a chunk corner: how many chunks out the nearest water is (0 when a chunk touching the corner has
 // some), over TERRAIN.shore, 0..1 (cached; the chunks' zones are cached too)
 const corners=new Map,wet=new Map,corners2=new Map,wet2=new Map
-const watery=(seed,i,j)=>{const k=seed+':'+i+','+j;let v=wet.get(k);if(v===undefined){v=WATERY.has(zone(seed,i,j));if(wet.size>60000)wet.clear();wet.set(k,v)}return v}
+// ...and a district whose water is in only SOME of its chunks is asked which (world.js SHORE `has`):
+// eight chunks in nine of an oasis are dry sand, and taking the district's name for it put 424 m of
+// level road beside one. See the note on SHORE in city/world.js.
+const hasWater=(seed,i,j,z)=>{const S=SHORE[z];return S&&S.has?S.has(seed,i,j):true}
+const watery=(seed,i,j)=>{const k=seed+':'+i+','+j;let v=wet.get(k);if(v===undefined){const z=zone(seed,i,j);v=WATERY().has(z)&&hasWater(seed,i,j,z);if(wet.size>60000)wet.clear();wet.set(k,v)}return v}
 // (...and the same for the water the cliffs must come down to: any but a cliff coast's own ocean - coast.js)
 const low=(seed,i,j)=>{const k=seed+':'+i+','+j;let v=wet2.get(k);if(v===undefined){v=watery(seed,i,j)&&!(zone(seed,i,j)==='Open ocean'&&cliffs(seed,Math.floor(i/OC),Math.floor(j/OC)));if(wet2.size>60000)wet2.clear();wet2.set(k,v)}return v}
 // WHERE THE WATER ACTUALLY IS INSIDE A WET CHUNK, AND WHY THE MASK HAS TO KNOW.
@@ -801,11 +827,30 @@ export function under(seed,x,y,e=roadDistance(seed,x,y,diag)){
  if(cl>0){const cu=x/B-ci,cv=y/B-cj,q=dry2(seed,ci,cj)*(1-cu)*(1-cv)+dry2(seed,ci+1,cj)*cu*(1-cv)+dry2(seed,ci,cj+1)*(1-cu)*cv+dry2(seed,ci+1,cj+1)*cu*cv,f=Math.min(1,q/CLIFF_OFF);cl*=f*f*(3-2*f)}
  // ...and the mask itself: a surveyor's bank rather than a smoothstep. A smoothstep leaves the water with
  // ZERO slope and spends the first third of its run going nowhere, which is why a street 18.5 m from the
- // bay sat at 4% of the hill behind it however long the fade was. `ramp` runs in over a fifth of its
- // length, holds a constant grade, and runs out again - the same shape scenic.js lays a road to - so the
- // bank starts climbing where the beach ends and arrives at the top without a crest to fly off. Its
- // worst gradient is 1.25x its average against the smoothstep's 1.5x, so this is the GENTLER of the two
- // at the same length. Both are C2 at the water, which is what stops the shoreline being a crease.
+ // bay sat at 4% of the hill behind it however long the fade was. `ramp` eases in over the first `k` of
+ // its length, holds a constant grade, and eases out again - the same shape scenic.js lays a road to - so
+ // the bank starts climbing where the beach ends and arrives at the top without a crest to fly off. Its
+ // worst gradient is 1/(1-k) of its average against the smoothstep's 1.5x, so this is the GENTLER of the
+ // two at the same length. Both are C2 at the water, which is what stops the shoreline being a crease.
+ //
+ // THE EASE FRACTION WAS TRIED AT 0.1 AND PUT BACK, which is written down so the next person does not
+ // spend the afternoon finding out. It decides how much of its average gradient the MIDDLE of the bank
+ // carries - 1.25x at 0.2, 1.11x at 0.1 - so halving it makes every bank gentler where a road crossing
+ // it meets its worst gradient, and six numbers moved the right way: the steepest 1 m step on the
+ // divide's spine 0.378 -> 0.325, the worst 1 m step along the pass 0.341 -> 0.285, tools/geography.mjs's
+ // worst level run anywhere 282 m -> 276 and downtown's own 408 -> 258, the share of shore road inside a
+ // 150 m level window 27% -> 23%, shore's median gradient 0.66% -> 0.77%.
+ //
+ // AND TWO MOVED THE WRONG WAY, which is why it is 0.2. The ease is spent nearer the water, so the ground
+ // in the ramp's foot moves - by up to 0.7 m, measured - and two things in this world are pinned to the
+ // ground and read at a metre's resolution. The pass's west viaduct stands on its own ground at 8 m
+ // stations (city/pass.js), and the approach at -96,528 on seed 2024 steepened from 42% to 51%, which put
+ // one of tools/abutment.mjs's 24,812 deck ends 0.79 m over the surface beyond it against a ceiling of
+ // ZERO such ends; and a lay-by at chunk 6,33 lost its view (tools/verge.mjs, 11.1 m of fall against 13).
+ // Six numbers better and two checks red is not a trade to take on the way past - especially when the two
+ // it buys were both ALREADY red before any of this session's work, at 0.378 and 0.341 against bounds of
+ // 0.35 and 0.32, and both of those bounds were a third and a fourth answer to a question this repository
+ // already answers at 40% (tools/divide.mjs and tools/pass.mjs each say so at their assertion now).
  const k=ramp(d,0,S,.2)
  // A road's surface belongs to the road, not to how high the land is - and the shore mask used to iron it flat
  // along with the hills. Every block beside a lake, a canal or the bay came out as one sheet of glass with a

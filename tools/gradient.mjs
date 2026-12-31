@@ -204,7 +204,7 @@ const launchSpeed=p=>{for(let v=7;v<=TOP;v+=.25)if(leaves(p,v)!==null)return v;r
  const fast=target('sport',brow,26), onLevel=target('sport',level,26)
  const launch=launchSpeed(brow)
  console.log('a real brow at',Math.round(brow.x)+','+Math.round(brow.y)+': grade falls',brow.G.drop.toFixed(3),
-  'per 4 m facet with a mean of',(brow.G.ahead*100).toFixed(1)+'%, and driven through crestLift it throws the car at',
+  'per metre (1/R, see motorists.js CREST) with a mean of',(brow.G.ahead*100).toFixed(1)+'%, and driven through crestLift it throws the car at',
   launch===null?'no speed up to '+TOP:launch.toFixed(2)+' m/s','· a car wanting 26 is sent through at',fast.toFixed(2),
   '· on the flattest street of all it is sent at',onLevel.toFixed(1))
  // Does the instrument fire at all on this ground? Without this the assertion below is a bar with nothing
@@ -226,9 +226,22 @@ const launchSpeed=p=>{for(let v=7;v<=TOP;v+=.25)if(leaves(p,v)!==null)return v;r
  // ...and the rule is reading the BROW and not the whole world: the flattest street there is sends the same
  // car through far faster. With the brow rule gutted both of these become 26 and this is the assertion that
  // notices - the one above cannot, because 26 m/s is still under the launch speed at this brow.
- assert(onLevel>fast+8,'the brow rule is biting on ground that is not a brow: the flattest street there is '+
-  '(drop '+level.G.drop.toFixed(3)+') sends the same car through at '+onLevel.toFixed(1)+' against '+fast.toFixed(1)+
-  ' at a brow with a drop of '+brow.G.drop.toFixed(3)+'. Either it caps everything or it caps nothing.')
+ // A RATIO, NOT A DIFFERENCE, AND THE CAR'S OWN WANT AS THE CEILING. This asked for 8 m/s of separation,
+ // which was a number the old over-cautious tuning could afford: it braked the sharpest brow to 7.6 m/s
+ // against 26 on the flat, so eight was nothing. The brow rule is calibrated to the live crestLift now
+ // (motorists.js CREST) and takes the same brow at 19.1, so the most separation the test could possibly
+ // show is 26 - 19.1 = 6.9 - the flat street cannot be sent through faster than the driver wants in the
+ // first place. An absolute difference therefore measured how HARD the rule brakes, which is the thing
+ // being retuned, and not what this assertion is for: that the rule reads the BROW and not the whole
+ // world. Split into the two statements it was really making, neither of which can be satisfied by
+ // gutting the rule (then both numbers are 26 and both of these fail):
+ assert(onLevel>25.99,'the brow rule is biting on ground that is not a brow: on the flattest street there '+
+  'is (drop '+level.G.drop.toFixed(3)+') the car is sent through at '+onLevel.toFixed(2)+' and it wants 26, '+
+  'so the rule is capping level ground.')
+ assert(fast<onLevel*.85,'the brow rule hardly distinguishes a brow from level ground: the sharpest brow '+
+  'on seed 413 (drop '+brow.G.drop.toFixed(3)+') is taken at '+fast.toFixed(1)+' and the flattest street at '+
+  onLevel.toFixed(1)+', which is '+(100*fast/onLevel).toFixed(0)+'% of it. Either it caps everything or it '+
+  'caps nothing. (Measured at 73% on the tuning this bar was taken at.)')
  // WHAT THIS PASSES BY, and it is a long way: 7.6 against 29.5 is a factor of 3.9. GRADE.crest was tuned
  // against the dead 1/D model, so the rule brakes traffic to its floor at brows the live physics cannot
  // launch a car over below 29.5 m/s - roughly four times too cautious, on 2.8% of street points. That is a
@@ -321,7 +334,7 @@ const launchSpeed=p=>{for(let v=7;v<=TOP;v+=.25)if(leaves(p,v)!==null)return v;r
  assert(drives>=100,'only '+drives+' brows on ordinary road within +-8 chunks of the start, which is too few '+
   'to say the brow rule is safe city-wide. Say so rather than leaving it green.')
  assert(!flew,'a car wanting '+TOP+' m/s is sent over the brow at '+Math.round(flew?.p.x)+','+
-  Math.round(flew?.p.y)+' (grade falls '+flew?.p.G.drop.toFixed(3)+' per facet, mean '+
+  Math.round(flew?.p.y)+' (grade falls '+flew?.p.G.drop.toFixed(3)+' per metre, mean '+
   (flew?.p.G.ahead*100).toFixed(1)+'%) at '+flew?.asks.toFixed(2)+' m/s and the real crestLift throws it off '+
   'the ground '+flew?.d.toFixed(1)+' m in. GRADE.crest is letting traffic over a crest fast enough for the '+
   'physics to launch it - and a shallow brow on a steep descent is where that shows first, because the 4 m '+
@@ -334,12 +347,14 @@ const launchSpeed=p=>{for(let v=7;v<=TOP;v+=.25)if(leaves(p,v)!==null)return v;r
 // the LOWEST speed - and insists the rule is awake there, and then asks the same question of every ordinary
 // road within +-12 chunks rather than of one place.
 //
-// Seed 413 has street that launches a car at ordinary cruising speed: the grade falls 0.761 per facet at
-// 341,-520 and the ground throws a car at 13.50 m/s, 0.713 at 5,600 throws it at 12.25, 0.533 at -8,-437 at
-// 14.25. That is the hill the rule exists for.
+// Seed 413 has street that launches a car at ordinary cruising speed: 1/R reads 0.137 per metre at -4,-439
+// and the ground throws a car at 12.75 m/s there. That is the hill the rule exists for. (The three places
+// named here before - 341,-520, 5,600 and -8,-437 - were quoted in the old per-facet units, which the brow
+// measure no longer uses; this is the same question re-asked in the units motorists.js now works in, and
+// the section below finds the worst place for itself every run rather than trusting this sentence.)
 //
 // WHAT IS EXCLUDED AND WHY, because it is a real limit and not a tidy-up: some chunks the world calls road
-// are a precipice - 332,379 reads a 222% mean grade and 8.83 of drop per facet - and there crestLift throws
+// are a precipice - 332,379 reads a 222% mean grade, over two of drop per metre - and there crestLift throws
 // a car at 7.00 m/s, which is its own lower cutoff, below which it never fires at all. The brow rule cannot
 // ask for less than that without breaking the one promise it is not allowed to break (nothing ever asks for
 // a crawl: fl+1.3 is 6.50 to 7.62), so on ground like that the FLOOR deliberately wins and a car driving off
@@ -374,7 +389,7 @@ const launchSpeed=p=>{for(let v=7;v<=TOP;v+=.25)if(leaves(p,v)!==null)return v;r
   'satisfied by a rule that does nothing at all. Say so: either the world has been flattened or crestLift '+
   'has stopped firing.')
  console.log('the most launchable ordinary road on seed 413 is',Math.round(best.x)+','+Math.round(best.y),
-  '(grade falls',best.G.drop.toFixed(3),'per facet, mean',(best.G.ahead*100).toFixed(1)+'%): it throws a car at',
+  '(grade falls',best.G.drop.toFixed(3),'per metre, mean',(best.G.ahead*100).toFixed(1)+'%): it throws a car at',
   best.L.toFixed(2),'m/s and the AI sends a car that wants 26 through at',best.asks.toFixed(2),
   '· the rule bit at',fired,'of the 24 sharpest')
  assert(best.L<=20,'the most launchable ordinary road the world has only throws a car at '+best.L.toFixed(2)+

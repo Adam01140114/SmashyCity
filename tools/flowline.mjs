@@ -74,6 +74,7 @@ let courses=0,climbTotal=0,worstClimb=0,worstWhere='',falls=0,flatReach=0
 let acrossWorst=0,acrossWhere='',roughWorst=0,roughWhere='',mouthWorst=0,mouthWhere=''
 let arriveWorst=0,arriveWhere=''
 const drops=[],grades=[],shore=[],steps=[]
+let shoreWorst=-Infinity,shoreWhere=''
 for(const seed of SEEDS){
  for(const r of reaches(seed)){
   // A reach can run out of one biome and into the next - a River becoming a Chocolate river - and the two
@@ -188,7 +189,12 @@ for(const seed of SEEDS){
    const bd=band(j);if(!bd)continue
    for(const [u0,dir] of [[bd[0],-1],[bd[1],1]]){
     const a=ground(seed,r.i*B+u0,y), b=ground(seed,r.i*B+u0+dir*4,y)
-    shore.push((b-a)/4)
+    const g=(b-a)/4
+    shore.push(g)
+    // WHERE, not just how much. The assertion below used to report a number with no place in it, which
+    // is a check that hands the next person the measurement and keeps the location to itself.
+    if(g>shoreWorst){shoreWorst=g;shoreWhere='seed '+seed+' at '+(r.i*B+u0)+','+y+' ('+zone(seed,r.i,j)+'), '
+     +(dir<0?'west':'east')+' bank, '+a.toFixed(2)+' m -> '+b.toFixed(2)+' m 4 m out'}
    }
   }
  }
@@ -244,7 +250,8 @@ console.log('    rising '+up+' ('+(100*up/shore.length).toFixed(0)+'%), level '+
 console.log('    10th '+fix(shore[Math.floor(shore.length*.1)])+'  median '+fix(med(shore))+'  90th '+fix(shore[Math.floor(shore.length*.9)])+'  max '+fix(shore.at(-1)))
 assert(up>shore.length*.9,'only '+up+' of '+shore.length+' shorelines rise out of the water: the land is being clipped at the water\'s height, not meeting it')
 assert(med(shore)>.04,'the median shoreline rises at '+(med(shore)*100).toFixed(1)+'% out of the water, which is a puddle edge')
-assert(shore.at(-1)<1.2,'a shoreline rises at '+(shore.at(-1)*100).toFixed(0)+'% out of the water, which is a wall')
+assert(shore.at(-1)<1.2,'a shoreline rises at '+(shore.at(-1)*100).toFixed(0)+'% out of the water, which is a '
+ +'wall: '+shoreWhere)
 
 // ======================================================================= 6. BOTH SIDES OF A CHUNK EDGE
 // The whole height field exists to be computable twice, from either neighbour, with the same answer. The

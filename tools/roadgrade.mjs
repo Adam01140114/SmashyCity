@@ -174,7 +174,46 @@ assert(TERRAIN.scarp===RAMP_CHEEK,'terrain.js TERRAIN.scarp is '+TERRAIN.scarp+'
 // anything that makes the world worse. When somebody does (2), this number comes DOWN and the comment
 // comes with it. It is a measurement to be RE-TAKEN, never loosened: a change elsewhere in the terrain
 // that moves it is a change that wants looking at, which is the whole point of a bar.
-const ALLOWED=1318
+// ...AND IT IS A SHARE, NOT A COUNT, because a count is a road width written down as its answer.
+//
+// 1,318 was the number of over-ceiling samples on the tree this bar was taken from, and the sweep walks
+// every road the world has - so the count is proportional to HOW MUCH ROAD THERE IS. Robert then asked
+// for wider lanes and city/roadwidth.js went from a 6.6 m half width to 9.9: the carriageway is half as
+// wide again, the sweep's lattice lines that lie on it went up with it, and the gradients measured went
+// from 725,211 to 1,173,897 - 1.62x. A count bar cannot survive that, and it did not: the same tree
+// measures exactly 1,318 at the old width and 2,721 at the new one, which is the bar failing about a road
+// width and not about a world. (That was checked by setting ROAD_EDGE back to 6.6 on this very tree and
+// running this sweep: 1,318 of 725,211, to the sample.)
+//
+// What the bar has to be TRUE OF is the SHARE of the world's road that is a cliff with paint on it, and
+// that is what it says now. 0.18174% is the share the 1,318 was: 1318 / 725,211, re-derived rather than
+// retyped, so the two can never disagree about what the old measurement was.
+//
+// AND THE SHARE IS NOT WIDTH-INVARIANT EITHER, WHICH IS THE PART WORTH KNOWING. The widening did not add
+// road evenly: it added a third of the carriageway on each SIDE, and the outer third is where the world's
+// benches stop. Measured over 17 x 17 chunks on three seeds, over-ceiling samples by how far the sample
+// lies from the road's centre line:
+//
+//   0 - 3.3 m    21 of 67,099   0.0313%
+//   3.3 - 6.6 m  20 of 81,826   0.0244%
+//   6.6 - 9.9 m  56 of 58,813   0.0952%      <- the band the widening added
+//
+// So the share goes up with the width too, by about the amount that band is worse. 0.1817% at 6.6,
+// 0.2323% at 9.9, on the same tree. THE BAR IS THEREFORE RE-TAKEN AT THE NEW WIDTH AND IT WENT UP, which
+// its own paragraph above says it must not do quietly - so: it went up, from 0.1817% to 0.2323%, and the
+// reason is the carriageway Robert asked for and not a regression. The like-for-like is the test: with
+// city/roadwidth.js set back to 6.6 this tree measures 1,333 of 725,205 - 0.1838% - against the 1,318 of
+// 725,211 the bar was taken as. Fifteen samples in 1,318, which is the gorge being re-sized off the
+// carriageway (city/canyon.js) and the oasis being given its real water (city/world.js SHORE `has`);
+// everything else in this family that moved, moved down.
+//
+// Re-take it DOWNWARDS after the next one. The next one is written up in PROGRESS-LOOP.md: the benches
+// that stop short of the carriageway, which is what the third row of that table is.
+// Held as the MEASUREMENT - how many of how many - rather than as a decimal, and compared as a ratio of
+// integers. The sweep's total moves by a few dozen gradients between runs as the far boxes stream, and a
+// share rounded to four places then lands a sample either side of its own measurement.
+const ALLOWED_WAS=[1318,725211]                       // the measurement the bar was first taken at
+const ALLOWED_AT=[2727,1173829]                       // ...and the one it stands at now, at 9.9 m
 
 // WHERE THE SWEEP GOES, and why each box is in it. Chunk indices, inclusive.
 //
@@ -423,10 +462,14 @@ for(const m of mustFind){
 const problems=[]
 if(notFound.length)problems.push('the sweep never walked '+MUST_KM+' km of road in: '+notFound.join('; ')
  +'. It has not passed, it has not looked.')
+const ALLOWED=Math.floor(ALLOWED_AT[0]*grades.length/ALLOWED_AT[1])
 if(worst.length>ALLOWED){
  const v=worst[0]
- problems.push(worst.length+' road samples are steeper than '+CLIFF+'% along the road, against a '
-  +'measured bar of '+ALLOWED+'. The steepest: the ground climbs '+fx(v.g,1)+'% between two road '
+ problems.push(worst.length+' road samples of '+grades.length.toLocaleString()+' are steeper than '+CLIFF
+  +'% along the road - '+(100*worst.length/grades.length).toFixed(4)+'% - against a measured bar of '
+  +(100*ALLOWED_AT[0]/ALLOWED_AT[1]).toFixed(4)+'% ('+ALLOWED+' samples at this much road; the bar was first taken as '
+  +ALLOWED_WAS[0]+' of '+ALLOWED_WAS[1].toLocaleString()+', which is '
+  +(100*ALLOWED_WAS[0]/ALLOWED_WAS[1]).toFixed(4)+'%). The steepest: the ground climbs '+fx(v.g,1)+'% between two road '
   +'samples '+STEP+' m apart along '+v.axis+', at '+v.from[0]+','+v.from[1]+' ('+fx(v.from[2])+' m) -> '
   +v.to[0]+','+v.to[1]+' ('+fx(v.to[2])+' m) in '+v.zone+' on seed '+v.seed+'. That is not a gradient, '
   +'it is a cliff with paint on it. Either the road must not be there or the land must not be - and '

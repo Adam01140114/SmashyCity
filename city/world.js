@@ -86,9 +86,28 @@ export const BAY={water:[18.5,29.5],sand:[12,36],bridge:[17,31]}
 // (`shores`), so it can answer the distance itself, and bwShore is that answer in metres. Whatever has
 // to bring the land down to the water reads it from here, so there is one shoreline and not two:
 // city/terrain.js's shore mask and city/region.js's cone both do, through waterNear() below.
+// `has` is the other half of the same idea, one scale up: WHICH OF A DISTRICT'S CHUNKS HOLD ANY WATER.
+// The oasis is the case that needed it. Its pool is a disc of OASIS_POOL metres in the MIDDLE chunk of
+// each 3 x 3 oasis area (surface() below), so eight chunks in nine of an Oasis district are dry sand -
+// and city/terrain.js's shore mask, which went by the district's NAME, pulled the land down to the
+// water's level across all nine of them and out over the ramp beyond. That is a 144 m tabletop with a
+// street down each side of it: tools/geography.mjs measured 424 m of road on seed 413 (1200,1154 to
+// 1200,1578) that never changes height by half a metre, against a limit of 300. Same fault as the band
+// inset below it and the same remedy - ask the water where it is, rather than taking a district's name
+// for it.
+//
+// READ BY THE SHORE MASK, AND DELIBERATELY NOT (YET) BY `wet` BELOW. `wet` is city/region.js's macro
+// landform asking where the water is, and it still takes the oasis district as a whole. Making it ask
+// `has` too was built and measured: the land round every oasis comes up another 3.8 m on top of the
+// 7.3 m the mask alone gives back, and with it tools/roadgrade.mjs's share of over-ceiling road samples
+// went 0.1308% -> 0.2258% and one of tools/abutment.mjs's 24,812 deck ends stood 0.79 m proud. The mask
+// is where the fault tools/geography.mjs found actually lives; the cone is a second, larger question and
+// belongs with whoever takes on the district seams (PROGRESS-LOOP.md, "What is still open").
+export const OASIS_POOL=11
 export const SHORE={'Bluewater Bay':{in:B/2-(BAY.water[1]-BAY.water[0])/2,axis:'u'},
  Lake:{in:13,axis:'block'},'Open ocean':{in:13,axis:'block'},
- Breakwater:{at:bwShore}}
+ Oasis:{in:0,axis:'block',has:(seed,i,j)=>mod(i,3)===1&&mod(j,3)===1},
+ Breakwater:{at:bwShore,has:bwWet}}
 // METRES TO THE NEAREST WATER THAT DECLARES ITS OWN SHAPE, or Infinity where there is none near. The
 // ring fields in city/terrain.js and city/region.js both count WHOLE CHUNKS and then correct by the
 // inset the chunk's water declares - which is exact for a band and says nothing at all about a shape.
@@ -1820,7 +1839,7 @@ export class World{
   // the desert: roads, sand (and the oasis pond)
   if(z!=='Dry lake'&&DESERTS.includes(z)){
    if(e<E)return 'road'
-   if(z==='Oasis'&&mod(floor(x/B),3)===1&&mod(floor(y/B),3)===1&&Math.hypot(u-24,v-24)<11)return 'water'
+   if(z==='Oasis'&&SHORE.Oasis.has(this.seed,floor(x/B),floor(y/B))&&Math.hypot(u-B/2,v-B/2)<OASIS_POOL)return 'water'
    return 'sand'
   }
   if(z==='Open ocean')return oceanSurface(this.seed,x,y)

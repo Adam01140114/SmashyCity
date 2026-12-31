@@ -9523,3 +9523,86 @@ routes and asserted together ("1 of 8 expedition runs could not be finished"), w
 distance short, the speed, the surface and the leg's steepest metre in the message. The old line was
 a bare `assert.equal(g.life.job,null)`, which printed five hundred lines of car state and not one
 word about where or why.
+---
+
+## Six red checks in the terrain, and the four faults under them
+
+Six checks were left red after the day's sweep: `gradient`, `roadgrade`, `geography`, `divide`,
+`flowline`, `pass`. They turned out to be four faults, three of them the same KIND of fault, and one
+of them a measurement that had been guessing at the physics.
+
+### 1. A list of what is water, kept in the file that does not decide what is water
+
+`city/terrain.js` held `WATERY`, twelve district names, and it was exactly
+`hydrology.js STILL + Object.keys(CH)` written out by hand - every name except one. The bamboo
+forest's `Stone bridge river` had been added to `CH` and never here, so to the shore mask those
+chunks were DRY LAND: the ring field never found the water, and the monsoon highland stood at its own
+40 m right up to a river whose surface is 1.65 m. `tools/flowline.mjs` found 52 wall-steep banks in
+the world and **every single one of them was that river**, worst 741% over the 4 m between two samples
+of the ground mesh. The same stale-list fault had a twin in `tools/geography.mjs`, whose `CLASS` table
+had never heard of the bamboo forest's five districts either, so 2,281 chunks were measured against no
+budget at all.
+
+**Derive the list, do not keep it.** `WATERY` is now built from hydrology's own two declarations, so a
+channel added to `CH` is water in the terrain the moment it exists.
+
+### 2. ...and a list that says a whole district is water when a ninth of it is
+
+The same idea one scale up. An oasis's pool is an 11 m disc in the MIDDLE chunk of each 3 x 3 oasis
+area, and the mask took the district's NAME for it and pulled all nine chunks down to pool level - a
+144 m tabletop with a street down each side. `tools/geography.mjs` measured 424 m of road on seed 413
+that never changed height by half a metre, against its limit of 300. `city/world.js SHORE` entries can
+now declare `has`, which chunks of a district hold any water, the way `Breakwater` already answered
+for itself by name; `wet()` and the shore mask both ask it. The land round every oasis in the world
+came up about eleven metres, which is the point of it.
+
+### 3. Numbers that were a road width written down as their answer
+
+Robert's wider lanes (6.6 m half width -> 9.9) left four behind in `city/canyon.js`, all of them
+"where the road is" written as a number: the gorge's keep-off from the streets along its rim (7.4),
+its own half width (13), its bridge deck (13 m on a 19.8 m carriageway) and that bridge's railings
+(6.75 - inside the tarmac). The gorge's 22 m wall was cut straight across the outer lane of the street
+on its rim, and where a street crossed the gorge the outer 3.4 m of tarmac hung over the drop with
+nothing under it. That was `tools/roadgrade.mjs`'s steepest road sample in the world: **541%** between
+two samples 2 m apart on seed 7. All four are derived now.
+
+`tools/roadgrade.mjs`'s own bar was the same fault in a check: 1,318 was a COUNT of over-ceiling
+samples, and the sweep walks every road there is, so the count is proportional to how much road the
+world has. The same tree measures exactly 1,318 at the old width and 2,721 at the new one - the bar
+failing about a road width, not about a world. It is a SHARE now.
+
+### 4. A rule tuned against a closed form instead of against the physics
+
+`motorists.js` brakes traffic at a brow so the ground cannot throw it, and it estimated the launch
+speed from `sqrt(SEPARATE*step/drop)` with `drop` read off the 4 m facet grid - then multiplied by a
+fudge factor, because `crestLift` does not read 4 m facets. Driven through the real `crestLift` at 890
+brows, the real launch speed divided by that closed form ran **from 0.609 to 2.497**: below one, so no
+safety factor short of 0.6 covered it, and 0.6 brakes ordinary traffic to a crawl.
+
+The fix is to do the same sum the physics does. `crestLift` reads `curve = (grade - filtered)/CHORD`,
+so over a long gentle brow it sees the brow's curvature and over a short sharp one it **saturates** at
+(fall in grade)/CHORD, however hard the ground really turns. `drop` is now the largest fall in grade
+over any window up to `CHORD` metres, divided by `CHORD`, off a chain of samples a metre apart that
+starts a whole CHORD BEHIND the car. Over 1,035 brows the ratio is 1.114 to 2.124 - conservative
+everywhere and never by more than a factor of two - which is what lets one margin be both safe at
+53 m/s and dormant at 26. The sharpest brow on seed 413 is now taken at 16.6 m/s where the old tuning
+asked for 7.6.
+
+### What is still open
+
+- **tools/geography.mjs is still red at one place**: the Pyramids district on seed 4242 stands about
+  15 m below the dune sea around it and hands that back over 36 m, whose worst facet is 40.8% against
+  the 40% ceiling (it was 42.5%). With the shore mask switched off the whole stretch stands at 27-28 m,
+  so the pad is the mask's doing and not the biome's - but it is a district seam, which is
+  `city/region.js`'s business and a piece of work of its own.
+- **The shore mask's one ramp length serves two opposite needs.** A road running ALONG a shore wants it
+  short or the road is level for half a kilometre; a road running INTO the water wants it long or the
+  road is a 38% descent. Deriving the length from the height it hands back - GEOGRAPHY.md's own rule -
+  was built and measured and then taken out again: it fixed the divide's east end (0.378 -> 0.282) and
+  cost `geography`'s worst level run 352 m -> 408 m. The ease fraction was the part worth keeping, and
+  `city/terrain.js` has the table.
+- **The widening put a third of the carriageway where several of the world's benches stop.** Within
+  the city box, over-ceiling road samples are three and a half times commoner in the 6.6-9.9 m band
+  than in the two inner ones. The massif's serpentine bench is one of them (flat for 4.2 m, handed back
+  by 9.7); widening it to the carriageway was tried and made the count seven times WORSE, so it is not
+  a local change.

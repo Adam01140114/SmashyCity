@@ -15,7 +15,30 @@ import {ROAD_EDGE} from './roadwidth.js'
 // needs. Nothing in world.js changed to add them.
 import {B,mod,zone} from './world.js'
 import {mix} from './region.js'
-const D=22,W=26,cache=new Map
+// ...and the ground's own sampling, for the room a gorge has (HALF below). Read INSIDE a function and
+// never at this file's top: terrain.js imports this one, so the two are a cycle and a module-body
+// const off TERRAIN would be in its temporal dead zone whenever terrain.js is loaded first - the trap
+// alignment.js's `var natural` and curb.js both record.
+import {TERRAIN} from './terrain.js'
+const D=22,FACE=6,cache=new Map
+// HOW MUCH ROOM A GORGE HAS, FROM ITS OWN CENTRE LINE - derived from the streets either side of it.
+//
+// A Canyon area is 3 x 3 chunks and its gorge winds about the middle one's centre line, so there is a
+// street 24 m (half a chunk) to the north of it and one 24 m to the south, both running ALONG it. What
+// is left for the gorge is that 24 m less the street's own half width and less one facet of the ground
+// mesh - the facet is there because a carriageway is drawn from the mesh's 4 m samples, so a sample one
+// facet outside the kerb is still read, by interpolation, as part of the road's own surface.
+//
+// This was a literal 26 m width (a rim at 13 m) and a literal 7.4 m of keep-off, both of them the 6.6 m
+// half width of a road plus a margin, from the day this file was written. At 9.9 m (city/roadwidth.js)
+// the 7.4 lay 2.5 m INSIDE the tarmac and the 22 m wall was cut across the outer lane of the street on
+// the rim: seed 7 at x=1768 went -12.75 m at y=-348 to 8.91 at y=-344, which tools/roadgrade.mjs read
+// as a 541% climb between two samples 2 m apart on ground World.surface() calls 'road' - the steepest
+// road sample in the world. Derived, this gives 13.4 m at the old half width against the 13 it replaces.
+const HALF=()=>B/2-ROAD_EDGE-B/TERRAIN.cells
+// ...and the keep-off itself, measured from a street's centre line rather than from the gorge's: the
+// belt and braces for the wander, which can swing the gorge's centre line 7.5 m towards one street.
+const RIM=()=>ROAD_EDGE+B/TERRAIN.cells
 const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 const hh=(seed,i,j)=>Math.imul(seed^Math.imul(i,73856093)^Math.imul(j,19349663),1597334677)>>>0
 // the gorge of the Canyon area holding chunk (i, j), or null: its line y(x) wanders about the area's middle
@@ -33,12 +56,17 @@ export function gorge(seed,i,j){
 }
 // how deep the gorge is at (x, y): 0 outside it; D on its floor; steep walls; coming up to nothing at the ends; never
 // under the streets along it (their railings stand on the rim: the road keeps level)
+//
 export function gorgeDepth(G,x,y){
+ const h=HALF()
  const d=Math.abs(y-G.mid(x)),ends=sm((x-G.x0-4)/36)*sm((G.x1-4-x)/36),r=Math.min(Math.abs(y-G.y0-48),Math.abs(y-G.y0-96))
- return D*ends*(1-sm((d-(W/2-6))/6))*sm((r-7.4)/3)
+ return D*ends*(1-sm((d-(h-FACE))/FACE))*sm((r-RIM())/3)
 }
+// the gorge's full width, for the paint and for the bridges that cross it
+export const gorgeWidth=()=>2*HALF()
 // the streets crossing it (the area's inner north-south ones): their bridges' ends - [x, y0, y1, top]
 export function crossings(G){
+ const W=gorgeWidth()
  return [G.x0+48,G.x0+96].map(x=>{const m=G.mid(x);return [x,m-W/2-2,m+W/2+2]})
 }
 // the gorge as this chunk's ground drawing would show it (ground.js): rock walls, the sandy floor
@@ -46,7 +74,8 @@ export function paintGorge(c,G,x,y,detail){
  c.save()
  // (between the streets along it: their asphalt stays painted)
  c.beginPath();c.rect(-1,G.y0+48+ROAD_EDGE-y,50,48-2*ROAD_EDGE);c.clip()
- for(const [w,col] of [[W+2,'#a8613a'],[W-4,'#c27a4c'],[W-12,'#d9a46c']]){
+ const W=gorgeWidth()
+ for(const [w,col] of [[W+2,'#a8613a'],[W-4,'#c27a4c'],[W-2*FACE,'#d9a46c']]){
   c.strokeStyle=col;c.lineWidth=w;c.lineCap='butt';c.beginPath()
   for(let u=-8;u<=56;u+=4){const v=G.mid(x+u)-y;if(u===-8)c.moveTo(u,v);else c.lineTo(u,v)}
   c.stroke()
@@ -88,11 +117,17 @@ export function canyonIn(seed,i,j,b,ground){
  // half of a 13 m carriageway. The carriageway is 13 m wide and a piece is 6 m, so a piece whose
  // middle is within 9.5 m of the crossing's centre line overlaps the road: those are left out, and
  // the bridge's own railings take over through the gap.
+ //
+ // ALL THREE OF THESE NUMBERS COME OFF THE CARRIAGEWAY and used to be typed at the 13.2 m one: the
+ // railing stood 7.1 m from the street's centre line (6.6 + half a metre) and a piece was dropped
+ // within 9.5 m of a crossing (half the 13 m deck plus half a 6 m piece). At 9.9 m of half width both
+ // were inside the tarmac - a metre-high stone wall laid along the outer lane of the street, and
+ // another laid across it at every bridge, which is the fault this comment says was fixed.
  const bridges=crossings(G).map(c=>c[0])
  for(const sy of [G.y0+48,G.y0+96]){
   if(sy<y||sy>=y+B)continue
-  for(let u=0;u<B;u+=6){const cx=x+u+3,side=G.mid(cx)>sy?1:-1,ry=sy+side*7.1
-   if(bridges.some(bx=>Math.abs(cx-bx)<9.5))continue
+  for(let u=0;u<B;u+=6){const cx=x+u+3,side=G.mid(cx)>sy?1:-1,ry=sy+side*(ROAD_EDGE+.5)
+   if(bridges.some(bx=>Math.abs(cx-bx)<ROAD_EDGE+3))continue
    if(gorgeDepth(G,cx,ry+side*3)>1)put({type:'guard',x:cx,y:ry,w:6,l:.4,z0:0,h:1,top:0,block:true,mat:'stone'})}
  }
  // THE BRIDGES: A DECK THAT MEETS THE ROAD AT BOTH OF ITS ENDS, railings, a steel arch under (the
@@ -131,9 +166,17 @@ export function canyonIn(seed,i,j,b,ground){
   if(Math.floor(((ya+yb)/2)/B)!==j)continue
   const za=ground(seed,bx,ya)+.15,zb=ground(seed,bx,yb)+.15,top=Math.max(za,zb),g=ground(seed,bx,(ya+yb)/2)
   const deck=v=>za+(zb-za)*(v-ya)/(yb-ya)       // (the same ruled surface layers.js spanAt reads back)
-  put({type:'span',x:bx,y:(ya+yb)/2,w:13,l:yb-ya,ax:'y',a0:za,a1:zb,g,h:top-g,block:false,arch:true})
-  for(const s of [-1,1])for(let v=ya;v<yb-.1;v+=6){const len=Math.min(6,yb-v),m=v+len/2,d=deck(m),gg=ground(seed,bx+s*6.75,m);put({type:'guard',x:bx+s*6.75,y:m,w:.5,l:len,g:gg,z0:Math.max(0,d-gg-.6),h:d-gg+1,block:true,mat:'stone',top:d-gg})}
-  put({type:'arch',x:bx,y:(ya+yb)/2,w:13,l:yb-ya,h:top-g,top:top-g,g,block:false})
+  // A DECK IS AS WIDE AS THE ROAD IT CARRIES. This was a literal 13 - the old 13.2 m carriageway,
+  // rounded down - with its railings at a literal 6.75. At a 19.8 m carriageway that deck left the
+  // outer 3.4 m of tarmac on each side hanging over the gorge with nothing under it, and the railings
+  // standing in the middle of the outer lane: tools/roadgrade.mjs read the street at x=1832 on seed 7
+  // dropping 9.52 m between two samples 2 m apart - off the edge of its own bridge. Derived, the deck
+  // covers the carriageway exactly and the railings stand on the kerb stone beside it (TERRAIN.kerb,
+  // ROAD_EDGE + 0.25), whatever the road is widened to next.
+  const dw=2*ROAD_EDGE,rail=ROAD_EDGE+.25
+  put({type:'span',x:bx,y:(ya+yb)/2,w:dw,l:yb-ya,ax:'y',a0:za,a1:zb,g,h:top-g,block:false,arch:true})
+  for(const s of [-1,1])for(let v=ya;v<yb-.1;v+=6){const len=Math.min(6,yb-v),m=v+len/2,d=deck(m),gg=ground(seed,bx+s*rail,m);put({type:'guard',x:bx+s*rail,y:m,w:.5,l:len,g:gg,z0:Math.max(0,d-gg-.6),h:d-gg+1,block:true,mat:'stone',top:d-gg})}
+  put({type:'arch',x:bx,y:(ya+yb)/2,w:dw,l:yb-ya,h:top-g,top:top-g,g,block:false})
  }
 }
 
