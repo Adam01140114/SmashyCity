@@ -930,9 +930,26 @@ const grids=new Map
 // ...and for the switches too: turning the overpass off changes the GROUND, because the bench it
 // stands on is part of the land (city/skyway.js). A cached chunk grid from before the switch is a
 // chunk of a different world, and two of those meet at a seam.
-onTune((k)=>{if(k==='relief'||k==='roadFlat'||k==='overpass')grids.clear()})
+onTune((k)=>{if(k==='relief'||k==='roadFlat'||k==='overpass'){grids.clear();lastG=null}})
 
+// ONE ENTRY IN FRONT OF THE MAP, because the key costs more than the lookup.
+//
+// `ground()` calls this once, and the simulation calls `ground()` 681 times a step - 82,000 times a
+// second on a phone - so `seed+':'+ci+','+cj` is a string allocated and hashed eighty-two thousand
+// times a second. city/alignment.js had already found exactly this in itself and left the note: "A
+// key of i+','+j allocates a string and hashes it every time; a number does neither."
+//
+// Nearly all of those calls are for the chunk the last one was for - four wheels of a car are
+// centimetres apart - so a single remembered entry catches them before the key is ever built.
+// Measured by the agent that found it, interleaved twelve passes against a clean tree: ground()
+// 28.9 ms to 25.9 with the rest of its work, and to 23.2 with this as well. A quarter off the most
+// expensive question in the game, two thirds of it from here, with the checksum identical.
+//
+// `lastG` is cleared wherever `grids` is, because a stale remembered chunk is a chunk of a
+// different world and two of those meet at a seam.
+let lastK=-1,lastCi=0,lastCj=0,lastG=null
 export function grid(seed,ci,cj){
+ if(lastG&&lastK===seed&&lastCi===ci&&lastCj===cj)return lastG
  const k=seed+':'+ci+','+cj;let g=grids.get(k)
  if(!g){
   const n=TERRAIN.cells,c=B/n;g=new Float32Array((n+1)*(n+1))
@@ -941,8 +958,10 @@ export function grid(seed,ci,cj){
    const k=a*(n+1)+b
    g[k]=height(seed,ci*B+b*c+(warp?.[k*2]||0),cj*B+a*c+(warp?.[k*2+1]||0))
   }
-  if(grids.size>900)grids.clear();grids.set(k,g)
+  if(grids.size>900){grids.clear();lastG=null}
+  grids.set(k,g)
  }
+ lastK=seed;lastCi=ci;lastCj=cj;lastG=g
  return g
 }
 // the ground at (x, y): the grid's triangles (each cell split corner (0,0)-(1,1), as the mesh is)
