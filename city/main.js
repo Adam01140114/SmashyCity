@@ -1414,7 +1414,7 @@ for(let b of document.querySelectorAll('[data-control]')){
 // has a digitiser, which is why `maxTouchPoints>0` on its own was wrong - as an OR it was enough to
 // convince the game a laptop was a phone, and the car drove itself forward.
 const isTouch=matchMedia('(pointer:coarse) and (hover:none)').matches&&navigator.maxTouchPoints>0
-const TC={l:false,r:false,mx:0,my:0,ax:0,ay:0,fire:false,tap:false}
+const TC={l:false,r:false,mx:0,my:0,ax:0,ay:0,fire:false,tap:false,push:false}
 if(isTouch){
  document.body.classList.add('touch')
  // Safari raises these for a pinch whatever touch-action says, and a page zoomed mid-chase cannot be reset
@@ -1428,12 +1428,32 @@ if(isTouch){
  const steered=()=>{if(++TC.n>=4)$('touch').classList.add('learned')};TC.n=0
  const zones=new Map()
  const sync=()=>{const v=[...zones.values()];TC.l=v.includes('l');TC.r=v.includes('r')}
+ // PUSH HARDER, IN A CAR: DOUBLE-TAP AND HOLD A STEERING HALF.
+ //
+ // The same gesture and the same meaning as on foot (see pad() below), on the control a driver
+ // actually has. The pads are not it: #tfoot is hidden while you drive, so binding the turbo only to
+ // the move pad would have left it exactly as unreachable as it was - which is the mistake this
+ // comment exists to stop the next person making. On a phone the turbo bar filled up and there was
+ // no way on earth to spend it, while the HUD read "Hold click to use your TURBO".
+ //
+ // It steers as well as boosts, which is right: you are pushing harder in the direction you are
+ // already going, and a turbo that made you let go of the wheel would be no use at speed.
+ let lastHalf=-9e9
  for(const h of document.querySelectorAll('#tsteer .half')){
   // (capture can refuse - a pointer that has already gone, or a synthetic one - and an uncaught throw here
   //  would kill the rest of the handler, leaving a thumb pressed with nothing listening)
   h.onpointerdown=e=>{e.preventDefault();try{h.setPointerCapture(e.pointerId)}catch(_){}zones.set(e.pointerId,h.dataset.side)
+   h._was=false
+   if(performance.now()-lastHalf<320){TC.push=true;h._was=true;h.classList.add('push')}
+   h._t0=performance.now()
    h.classList.add('on');h.style.setProperty('--px',(e.offsetX/h.clientWidth*100)+'%');sync();steered();init();launch()}
-  const off=e=>{zones.delete(e.pointerId);if(![...zones.values()].includes(h.dataset.side))h.classList.remove('on');sync()}
+  const off=e=>{zones.delete(e.pointerId);if(![...zones.values()].includes(h.dataset.side))h.classList.remove('on');sync()
+   if(TC.push&&!zones.size){TC.push=false;document.querySelectorAll('#tsteer .half').forEach(x=>x.classList.remove('push'))}
+   // A PUSH DOES NOT ARM THE NEXT ONE. Letting go of a boost used to count as the first tap of a new
+   // double, so the very next steer - a single touch - turboed. The check caught it: "every time the
+   // player steers they would be spending the turbo bar, which is worse than not being able to spend
+   // it at all". Only an ordinary short tap arms.
+   if(!h._was&&performance.now()-(h._t0||0)<320)lastHalf=performance.now();h._was=false}
   h.onpointerup=h.onpointercancel=h.onlostpointercapture=off
  }
  // A PAD IS HALF THE SCREEN, NOT A CIRCLE IN THE CORNER.
@@ -1453,7 +1473,7 @@ if(isTouch){
  // a phone that corner is also where the hand already covers the view.
  const pad=(id,kx,ky,tapFires)=>{
   const el=$(id),knob=el.querySelector('i')
-  let pid=null,ox=0,oy=0,moved=0,t0=0
+  let pid=null,ox=0,oy=0,moved=0,t0=0,lastTap=-9e9,wasPush=false
   const reach=()=>Math.max(60,Math.min(innerWidth,innerHeight)*.28)
   const set=(x,y)=>{TC[kx]=x;TC[ky]=y;knob.style.transform=`translate(${x*34}px,${y*34}px)`}
   const move=e=>{
@@ -1467,6 +1487,17 @@ if(isTouch){
   }
   el.onpointerdown=e=>{
    e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}
+   // PUSH HARDER: DOUBLE-TAP AND HOLD. On a phone the turbo could not be fired at all and nor could
+   // a sprint - `boost` wanted a held mouse button and `sprint` wanted left Shift, neither of which
+   // a thumb has - while the HUD cheerfully printed "Hold click to use your TURBO" and "Double-tap W
+   // to sprint". It named controls that do not exist on the device it was being read on.
+   //
+   // One gesture for both, on the MOVE half, because they are the same idea: push harder in the
+   // direction you are already going. It is the touch spelling of double-tapping W, which is what
+   // the keyboard has always done for a sprint, so there is nothing new to learn. The window is the
+   // same 320 ms a tap already uses, so a double tap cannot be a slow one.
+   wasPush=false
+   if(!tapFires&&performance.now()-lastTap<320){TC.push=true;wasPush=true;el.classList.add('push')}
    pid=e.pointerId;ox=e.clientX;oy=e.clientY;moved=0;t0=performance.now()
    // the knob is drawn at the grab point, in the pad's own coordinates
    const r=el.getBoundingClientRect()
@@ -1479,6 +1510,11 @@ if(isTouch){
   const end=e=>{
    if(e.pointerId!==pid)return
    pid=null;set(0,0);el.classList.remove('on')
+   // the hold is over the moment the thumb leaves, and a tap that went nowhere arms the next one
+   if(TC.push){TC.push=false;el.classList.remove('push')}
+   // letting go of a push does not arm the next one - see the steering halves above
+   if(!wasPush&&!tapFires&&moved<16&&performance.now()-t0<320)lastTap=performance.now()
+   wasPush=false
    // A TAP IS A SHOT, A DRAG IS A LOOK, and the two are told apart by how far the thumb went and how
    // long it was down - not by which control was touched, because now there is only one. The
    // thresholds are deliberately generous: a thumb never lands perfectly still, and a shot that
@@ -1741,7 +1777,7 @@ function control(i,split,pi=i){
    if(q.walker.tired)runKey=false
    hand=hand||tap(K.hand)||performance.now()<jumpUntil
   }
-  const sprint=sprintOn[pi]||any(K.sprint)||(i===0&&runKey&&keys.has('KeyW'))
+  const sprint=sprintOn[pi]||any(K.sprint)||(i===0&&runKey&&keys.has('KeyW'))||(i===0&&TC.push)
   if(!running&&(raw>.12||hand)){init();launch()}
   // IN A FLAT VIEW THE ROTATION WAS APPLIED TWICE. Robert: "if i just hold down the D or A button
   // and nothing else, i somehow end up moving down rather than right/left" - and POVS[0], the view
@@ -1788,7 +1824,7 @@ function control(i,split,pi=i){
  //
  // Click is the shoot button on foot, so it only means turbo when you are DRIVING; Q still shoots from
  // a car, and so does RB. One button cannot do both at once and driving is what a turbo is for.
- const boost=(i===0&&mouse.fire&&!walking)||btn(1)>.5
+ const boost=(i===0&&mouse.fire&&!walking)||btn(1)>.5||(i===0&&TC.push&&!walking)
  return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,boost,aim:airAim}
 }
 // ---------------------------------------------------------------- the screens with a controller (like the arcade's games)
@@ -2023,7 +2059,7 @@ function phud(el,q,v){
  // The turbo is new and nothing on screen says it is there, so the first time you are driving with a
  // full bar it tells you once. After that the bar itself is the only reminder you need.
  else if(!q.out&&!walking&&b.turbo>.98&&b.v>6&&g.t<40&&!shownBoost[q.idx]){
-  tip='Hold '+boostKey(q.idx)+' to use your TURBO'
+  tip=touching()?'Double-tap and hold the left side for TURBO':'Hold '+boostKey(q.idx)+' to use your TURBO'
   if(g.t>6)shownBoost[q.idx]=true
  }
  // flying: how to shoot (once there's something to shoot at); shot down: get out!
@@ -2053,7 +2089,7 @@ function phud(el,q,v){
   if(w.chute&&w.z>0)tip='Parachute open · steer it down'
   else if(w.sprint){tip='Sprinting';q.sprinted=true}
   else if(w.tired)tip='Out of breath…'
-  else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip=sprintKey(q.idx)==='left Shift'?'Double-tap W to sprint · Space to jump':'Press '+sprintKey(q.idx)+' to sprint'
+  else if(!q.sprinted&&g.t-q.hintT<5&&(w.stam??SPRINT)>=SPRINT-1)tip=touching()?'Double-tap and hold the left side to sprint':sprintKey(q.idx)==='left Shift'?'Double-tap W to sprint · Space to jump':'Press '+sprintKey(q.idx)+' to sprint'
   else if(w.inside)tip=w.inside.rooms[roomAt(w.inside,w.x,w.y)]?.name||''
  }
  // the stamina bar: always there on foot - draining while you sprint, filling the moment you stop (red when you're
