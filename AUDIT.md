@@ -6561,3 +6561,30 @@ text of `railModel`. A comment added to `city/rail.js` saying that 20 of 348 chu
 in two turned it red while the code it guards was correct. That is `tools/spellbound.mjs`'s whole
 subject arriving from a direction it does not count - not a changed expression, an added SENTENCE - and
 the answer is cheap, because the assertion was never about the prose: strip the comments first.
+
+## The only evidence that settles whether a check was ever able to see its own subject
+
+When a check goes green after a fix, two stories fit: the fix worked, or the check cannot tell.
+Mutation-testing the NEW check against a broken world separates most of them. It does not separate
+this one, and this one is the expensive kind.
+
+**Run the OLD check against the new fault.** An agent fixing `moorings` broke the world deliberately
+— 108 boats sitting on dry land — and ran the check *as it had been that morning*. It came back
+**GREEN**, silently, on a world with a hundred beached boats in it. Nothing else proves that the
+check was never capable of seeing the thing it was named for.
+
+Almost nobody does this, because by the time the fix is written the old instrument feels like
+history. It is not history: it is the thing that was guarding the game for however long the fault was
+there, and whether it could ever have spoken is the only question that says how much else it is still
+hiding. In this case the answer was a quarter of the fleet — the check had
+`assert(aground.length <= boats * .25)`, **a budget for being wrong** rather than a statement about a
+world, so 156 beached hulls were inside its allowance by design.
+
+This sits directly on "THE SIX WAYS A CHECK GOES BLIND" above. The dangerous failure is never a check
+that goes red wrongly — somebody looks at that within the hour. It is a check that stays green while
+nothing is looking, and the old-check-new-fault mutation is how you find out which you have.
+
+**Standard for this repo:** when a fix makes a long-standing red go green, mutation-test in BOTH
+directions — the new check against the old fault, and the old check against the new one. If the
+second comes back green, say so in the report and in the entry here, because what you have found is
+not a bug that is fixed, it is a guard that was never standing.
