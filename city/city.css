@@ -162,7 +162,12 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
  #guide{display:none}
 }
 @media(max-width:550px){
- #speed{font-size:3.48em}#heat{top:calc(var(--vert) + 4.25em)}
+ #speed{font-size:3.48em}
+ /* The star row is centred and the score block is left-aligned, so on a narrow screen they share
+    the top of the picture and the stars are drawn over the score. It clears whatever the score
+    block actually is - main.js hudTop() measures it, because it grows when a bonus lands and that
+    is not a resize - and keeps its old 4.25em as the floor for when nothing has measured yet. */
+ #heat{top:max(calc(var(--vert) + 4.25em),calc(var(--scoreBottom,0px) + .5em))}
  .clock{font-size:1.42em}#stars svg{height:2.3em;width:2.3em}#points svg{display:block}
  .tool{width:3.4em;height:3.4em}.tool svg{width:1.72em;height:1.72em}
  #notice{top:22%}.radarWrap{--radar:8.4em}

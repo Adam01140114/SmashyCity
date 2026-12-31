@@ -410,6 +410,40 @@ try{
    +', '+JSON.stringify(got)+' - the long way, as it should be')
  }
 
+ // THE WANTED-STAR ROW, MEASURED ON ITS OWN. It is kept out of the census above on purpose - see
+ // the note there - because it appears and grows when the police notice you, and a row present at
+ // one viewport and absent at another reads as an orientation fault when it is nothing of the kind.
+ // But "not part of the comparison" is not the same as "not checked": it is centred while the score
+ // block is left-aligned, so on a narrow screen the stars were drawn over the score, in portrait and
+ // landscape alike. This pins the police ON at the narrowest handset and asks that one question.
+ phase='measuring the wanted-star row against the score block'
+ {
+  for(const [w,h] of [[390,844],[844,390],[375,667]]){
+   await metrics(w,h)
+   await b.eval(`const g=__dev.g
+    g.level=4;g.heat=70
+    for(let n=0;n<6;n++)await new Promise(r=>requestAnimationFrame(r))
+    return 1`)
+   const hit=await b.eval(`
+    const box=i=>{const e=document.querySelector(i);if(!e)return null
+     const r=e.getBoundingClientRect();return r.width>1&&r.height>1?{x:r.left,y:r.top,w:r.width,h:r.height}:null}
+    const a=box('#heat'),c=box('#points')
+    if(!a||!c)return {skip:!a?'no star row on screen':'no score block on screen'}
+    const ox=Math.min(a.x+a.w,c.x+c.w)-Math.max(a.x,c.x)
+    const oy=Math.min(a.y+a.h,c.y+c.h)-Math.max(a.y,c.y)
+    return {ox:Math.round(ox),oy:Math.round(oy),heat:[Math.round(a.x),Math.round(a.y),Math.round(a.w),Math.round(a.h)],
+     pts:[Math.round(c.x),Math.round(c.y),Math.round(c.w),Math.round(c.h)]}`)
+   if(hit.skip){lines.push('  wanted stars at '+w+'x'+h+': '+hit.skip+' - not asked');continue}
+   if(hit.ox>0&&hit.oy>0)fail('at '+w+'x'+h+' with four stars up, the wanted-star row overlaps the '
+    +'score block by '+hit.ox+'x'+hit.oy+' px (stars '+JSON.stringify(hit.heat)+', score '
+    +JSON.stringify(hit.pts)+'). The row is centred and the score block is left-aligned, so on a '
+    +'narrow screen they share the top of the picture - it has to clear whatever the score block '
+    +'actually is, which main.js hudTop() measures because a bonus line growing is not a resize.')
+   lines.push('  wanted stars at '+w+'x'+h+': clear of the score block')
+  }
+  await b.eval(`const g=__dev.g;g.level=0;g.heat=0;if(g.cops)g.cops.length=0;return 1`)
+ }
+
  if(b.errors.length)fail('the page threw while this ran, so the HUD it measured may not be the one a '
   +'player gets: '+b.errors[0])
 

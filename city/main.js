@@ -1577,12 +1577,26 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(placeMap)
 // So ask the browser to tell us instead of guessing when. One observer on the element whose height
 // is the input, which is as general as this gets - it covers the bonus line, the health bar, the
 // stars, a web font landing late, and anything added under the cash tomorrow.
+// THE SCORE BLOCK'S HEIGHT IS NOT A CONSTANT, and two things downstream need to know it: the
+// minimap, which parks under it, and the wanted-star row, which on a narrow screen has to clear it.
+// It grows when a bonus line lands, which is not a resize, so nothing fired - and `#heat` is centred
+// while `#points` is left-aligned, so on a 390 px screen the 252 px star row begins at x 69 and the
+// score block runs to x 129. Sixty pixels of stars drawn over the score.
+//
+// One observer sets one custom property and the stylesheet does the rest, rather than a second copy
+// of the arithmetic in CSS that could not see the bonus line anyway.
+function hudTop(){
+ const pts=$('points');if(!pts)return
+ const r=pts.getBoundingClientRect()
+ document.documentElement.style.setProperty('--scoreBottom',Math.round(r.bottom)+'px')
+ placeMap()
+}
 if(window.ResizeObserver){
  const pts=$('points')
- if(pts)new ResizeObserver(placeMap).observe(pts)
+ if(pts)new ResizeObserver(hudTop).observe(pts)
 }
-placeMap();setTimeout(placeMap,400)
-addEventListener('resize',()=>{city.resize();dirty=true})
+hudTop();setTimeout(hudTop,400)
+addEventListener('resize',()=>{city.resize();hudTop();dirty=true})
 function suspend(){clear();if(running&&!menu.open&&!crew.open&&!g.end&&net.role!=='host'&&net.role!=='guest')pause()}
 addEventListener('blur',suspend)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
