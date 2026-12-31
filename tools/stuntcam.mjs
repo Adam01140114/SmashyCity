@@ -346,6 +346,11 @@ const inBox=(x,y,z)=>itemsNear(x,y).some(q=>{
 // rescue is a shot that lurches, however safe it is.
 let worst={clear:Infinity},closest=Infinity,inside=0,insidePlain=0,samples=0,maxOrbit=0,minDist=Infinity
 let lowPlain=Infinity,deficit=-Infinity,openAir=0
+// THE LIFT THE SHOT ASKS FOR, which is the quantity LIFT_MAX actually caps. third.js chase() does not
+// look at how much clearance an eye gave up; it works out `dip` - how far the eye is BELOW
+// GROUND_CLEAR - and raises the eye by min(dip, LIFT_MAX). An eye in clear air asks for nothing at all,
+// whatever height it might have had instead. See the note on 5b(iii).
+let worstDip=0,worstDipPlain=0,extraDip=-Infinity,worstLift=null
 for(const o of ramps.slice(0,CAMERA_JUMPS)){
  for(const v of [24,32,40]){
   const r=jump(o,v)
@@ -369,6 +374,12 @@ for(const o of ramps.slice(0,CAMERA_JUMPS)){
      const plainClear=plainRaw.z-groundAt(SEED,plainRaw.x,plainRaw.y)
      lowPlain=Math.min(lowPlain,plainClear)
      deficit=Math.max(deficit,plainClear-clear)
+     // ...and third.js chase()'s own expression, asked of both eyes at the same instant
+     const dip=Math.max(0,GROUND_CLEAR-clear),dipPlain=Math.max(0,GROUND_CLEAR-plainClear)
+     worstDip=Math.max(worstDip,dip);worstDipPlain=Math.max(worstDipPlain,dipPlain)
+     if(dip-dipPlain>extraDip){extraDip=dip-dipPlain;worstLift={dip:+dip.toFixed(2),
+      dipPlain:+dipPlain.toFixed(2),clear:+clear.toFixed(2),plainClear:+plainClear.toFixed(2),
+      x:+raw.x.toFixed(1),y:+raw.y.toFixed(1),carZ:+f.z.toFixed(1),game:+f.game.toFixed(2)}}
      if(clear>=GROUND_CLEAR)openAir++
      if(clear<worst.clear)worst={clear,x:+raw.x.toFixed(1),y:+raw.y.toFixed(1),z:+raw.z.toFixed(1),
       dist:+raw.dist.toFixed(1),carZ:+f.z.toFixed(1),game:+f.game.toFixed(2)}
@@ -392,9 +403,18 @@ if(minDist<4.5*.5+.6)fail('the cinematic put the eye '+minDist.toFixed(2)+' m fr
 //     below the ground - but a cinematic that is only ever saved by the clamp is a cinematic framed by
 //     the clamp: the eye gets slammed to 0.9 m and the ridge stands between you and your own car.
 //     GROUND_CLEAR is third.js's own idea of too close, read out of it so the two cannot drift apart.
-// (i) in the clear on its own for nearly all of the flight
-if(openAir<samples*.9)fail('the cinematic eye clears third.js\'s own GROUND_CLEAR of '+GROUND_CLEAR+' m '
- +'unaided on only '+(100*openAir/samples).toFixed(1)+'% of the flight. The rest leans on the hillside '
+// (i) in the clear on its own for nearly all of the flight.
+// 99.5%, NOT 90%, AND THE BOUND WAS RAISED ON PURPOSE (2026-12-30). The shot does not merely clear the
+// ground on most of the flight - measured, it clears it on ALL of them: 100.00% of 8,586 placements
+// today, 100.00% at db71e93, and 100.00% under the 1.7 m / .42 shot this one replaced. So 90% was nine
+// tenths of a budget the shot has never spent a penny of, and the assertion below it that was supposed
+// to cover the rest was measuring the wrong thing (see (iii)). Raised to where the shot actually lives,
+// with half a percent of slack for a hillside somebody else moves - that is slack, not a budget. This
+// is the assertion that now catches a greedy drop: DROP 1.3 -> 4 reads 95.78% and goes red here, and
+// killing the DROP_AT fade (the historic "flat 1.7 m drop put the eye 0.64 m underground") reads
+// 99.85% and goes red here. Neither was caught by anything in this section before.
+if(openAir<samples*.995)fail('the cinematic eye clears third.js\'s own GROUND_CLEAR of '+GROUND_CLEAR+' m '
+ +'unaided on only '+(100*openAir/samples).toFixed(2)+'% of the flight. The rest leans on the hillside '
  +'lift, and a shot that lives inside its own rescue is a shot framed by the rescue.')
 // (ii) and where it does not, the hillside lift must be able to recover it - that lift is capped at
 //      LIFT_MAX, and past the cap what you get instead is the floor clamp slamming the eye to 0.9 m
@@ -403,13 +423,36 @@ if(worst.clear<-LIFT_MAX*.5)fail('the cinematic put the eye '+worst.clear.toFixe
  +'ground at ('+worst.x+', '+worst.y+'), '+worst.game+' s into the shot with the car '+worst.carZ
  +' m up - deep enough that third.js\'s hillside lift (capped at '+LIFT_MAX+' m) is being asked for '
  +'half its range. The ordinary chase camera\'s worst over the same flights is '+lowPlain.toFixed(2)+' m.')
-// (iii) and per sample, the cinematic may not cost more clearance than the camera's own rescue can
-//      give back. This is the one that bites when the orbit swings the eye onto rising ground.
-if(deficit>LIFT_MAX)fail('at its worst the cinematic costs '+deficit.toFixed(2)+' m of ground clearance '
- +'against the ordinary chase camera at the same instant - more than third.js\'s hillside lift can give '
- +'back (LIFT_MAX '+LIFT_MAX+' m). Past that cap there is no rescue left but the floor clamp, which '
- +'slams the eye to 0.9 m and leaves the ridge between you and your own car. It asked for '+STUNT.DROP
- +' m of drop; the rest is the orbit and the extra distance swinging the eye onto higher ground.')
+// (iii) and the LIFT the cinematic asks third.js for, over and above what the ordinary chase camera at
+//      the same instant would have asked, must stay inside what the lift can give.
+//
+// THIS USED TO MEASURE `deficit` - plainClear minus clear, a DIFFERENCE OF TWO CLEARANCES - against
+// LIFT_MAX, and that is a category error that cost a session on 2026-12-30. LIFT_MAX does not cap
+// metres of clearance given up. Read third.js chase(): it walks the line to the eye, works out
+// `dip = max(0, GROUND_CLEAR - zr)`, and raises the eye by `min(dip, LIFT_MAX)`. An eye that is
+// already in clear air asks the lift for NOTHING, however much lower it is than it might have been.
+//
+// What made that fire was the world, not the camera. The road widening (a81fcd5, ROAD_EDGE 6.6 -> 9.9)
+// changed the layout of chunk 0,-10 and city/stunts.js sited a new jump at (16, -464): a hilltop at
+// 8.17 m with the coastal flat at 0.01 m thirty metres downrange. The car goes 18-19 m up, the orbit
+// swings the eye 11 m sideways off the flat and onto the hill, and the two eyes were 13.37 m and
+// 21.51 m above the ground. `deficit` read 8.14 m and the message said "there is no rescue left" about
+// a frame that needed no rescue: dip was 0.00 for both eyes, the lift was asked for nothing, and the
+// cinematic's worst clearance anywhere in the sweep was 3.51 m - the SAME 3.51 m, at the same ramp, at
+// the same instant, as at db71e93. The camera had not moved a centimetre. Narrowing it to the samples
+// where the eye is near the ground did not save it either (7.17 m with clear still at 6.95 m): over a
+// step in the ground, a difference of clearances is a measurement of the step.
+//
+// It is the same lesson as 5b-ii's ratio, one assertion further up, and the same as AUDIT.md's entry
+// on checks pinned to the spelling of an expression: ask what the line has to be TRUE OF. It is not
+// "how much clearance did the shot give up" - nobody can see clearance it did not need. It is
+// "how much of the rescue does the shot spend", and the rescue is spent in metres of dip.
+if(extraDip>LIFT_MAX)fail('the cinematic asks third.js for '+extraDip.toFixed(2)+' m of hillside lift '
+ +'that the ordinary chase camera at the same instant did not need - more than the lift can give '
+ +'(LIFT_MAX '+LIFT_MAX+' m). Past that cap there is no rescue left but the floor clamp, which slams '
+ +'the eye to 0.9 m and leaves the ridge between you and your own car. Worst: '+JSON.stringify(worstLift)
+ +'. It asked for '+STUNT.DROP+' m of drop; the rest is the orbit and the extra distance swinging the '
+ +'eye onto higher ground.')
 // 5b-ii. AND OUT OF THE BUILDINGS. third.js's sweep pulls the eye in off anything in the way, so the
 //     camera the player gets is never inside a wall - but every pull-in is a lurch in the middle of
 //     the shot, so the orbit has to find the open air by itself nearly all of the time, and it may not
@@ -420,8 +463,19 @@ if(deficit>LIFT_MAX)fail('at its worst the cinematic costs '+deficit.toFixed(2)+
 // blocks and on hillsides, and the chase camera's own rate moved with them. A ceiling that does not
 // move when the thing it is compared against moves is measuring the world, not the camera. The
 // absolute backstop stays, so this cannot drift upward without limit.
-const BUILDING_RATIO=3, BUILDING_MAX=.02
-if(inside>samples*BUILDING_MAX||inside>insidePlain*BUILDING_RATIO)fail((100*inside/samples).toFixed(2)+'% of the cinematic\'s own eye placements are '
+// AND THE RATIO IS GONE (2026-12-30), WHICH IS A CLAUSE REMOVED - SAID OUT LOUD. The line below used
+// to read `inside>samples*BUILDING_MAX || inside>insidePlain*BUILDING_RATIO`, and the paragraph
+// directly underneath it already explains why a ratio against the plain camera's count cannot work:
+// the denominator collapses and the ratio degenerates into an arbitrary absolute number. That fix was
+// only half landed - the `excess` block below was written as its replacement and the ratio was left in
+// place above it, tightened from 4 to 3. Today's road widening collapsed the denominator exactly as
+// predicted: the plain chase camera went from 41 placements inside a building to ONE (0.48% -> 0.01%)
+// while the CINEMATIC got better, 115 -> 63 (1.34% -> 0.73%), and `insidePlain*3` meant "no more than
+// three placements in 8,586". A clause that goes red when the shot improves is not a bound. What is
+// left is the absolute backstop and the excess in percentage points, which is what the paragraph above
+// actually says; mutation tested below.
+const BUILDING_MAX=.02
+if(inside>samples*BUILDING_MAX)fail((100*inside/samples).toFixed(2)+'% of the cinematic\'s own eye placements are '
  +'inside a building ('+inside+' of '+samples+'), against '+(100*insidePlain/samples).toFixed(2)+'% for '
  +'the ordinary chase camera. third.js\'s sweep will haul the eye in off each of them, which is a lurch '
  +'in the middle of the shot: '+STUNT.WIDE+' of extra distance and '+(STUNT.ORBIT_MAX*57.3).toFixed(0)
@@ -1248,8 +1302,12 @@ console.log('stuntcam: armed on '+armedOn+'/'+triedOn+' of the world\'s ramps at
  +KERB.length+' kerbs and crests at 30-76 mph · ends on the landing, on a crash, in water, on a wreck, '
  +'on the run ending, on the setting going off, and on both ceilings ('+STUNT.MAX_GAME+' s game / '
  +STUNT.MAX_REAL+' s real) · one cinematic per flight · '+samples+' eye placements over '
- +ramps.slice(0,4).length+' real ramps: clears the ground unaided on '+(100*openAir/samples).toFixed(0)
+ +ramps.slice(0,CAMERA_JUMPS).length+' real ramps: clears the ground unaided on '
+ +(100*openAir/samples).toFixed(2)
  +'% (worst '+worst.clear.toFixed(2)+' m, the plain chase camera\'s worst '+lowPlain.toFixed(2)+' m), '
+ +'asks the hillside lift for '+worstDip.toFixed(2)+' m at its worst against the plain camera\'s '
+ +worstDipPlain.toFixed(2)+' m (cap '+LIFT_MAX+' m), gives up at most '+deficit.toFixed(2)+' m of '
+ +'clearance it did not need, '
  +'never nearer the car than '+minDist.toFixed(1)+' m, in a building on '+(100*inside/samples).toFixed(2)
  +'% against the plain camera\'s '+(100*insidePlain/samples).toFixed(2)+'%, orbit to '
  +(maxOrbit*57.3).toFixed(0)+' degrees · the same jump lands in the same place with and without it · a '

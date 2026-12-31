@@ -5359,3 +5359,80 @@ initialization"**. `city/roadwidth.js` is safe at the top of any file - it impor
 the whole reason it exists - and `B` and `TERRAIN` are not. **If a derivation needs either, make it a
 function and call it when a chunk asks.** `city/icefishing.js` `along()` and `city/tulips.js`
 `bedRow()` are both that shape for that reason.
+
+## A difference of two clearances is not a measurement of a rescue
+
+`tools/stuntcam.mjs` went red with *"at its worst the cinematic costs 8.14 m of ground clearance
+against the ordinary chase camera at the same instant - more than third.js's hillside lift can give
+back (LIFT_MAX 6 m)"*. Read plainly that says the stunt camera's eye ends up inside a hillside, deeper
+than anything can pull it out of. **Measured, the eye at that instant had 13.37 m of clear air under
+it, the plain chase camera had 21.51 m, and the lift was asked for nothing at all.**
+
+`deficit` was `plainClear - clear` - how much clearance the shot gave up - compared against `LIFT_MAX`.
+`LIFT_MAX` does not cap clearance given up. `city/third.js` `chase()` works out
+`dip = max(0, GROUND_CLEAR - zr)` and raises the eye by `min(dip, LIFT_MAX)`: an eye already in clear
+air asks for **nothing**, however much lower it is than it might have been. The two quantities only
+look alike while the ground under both eyes is roughly level.
+
+What made it fire was a step in the ground. The road widening (`a81fcd5`, `ROAD_EDGE` 6.6 -> 9.9)
+changed the layout of chunk 0,-10 and `city/stunts.js` sited a new jump at **(16, -464)**: a coastal
+hilltop at 8.17 m with the sea flat at 0.01 m thirty metres downrange. The car goes 19 m up, the orbit
+swings the eye 11 m sideways off the water and onto the hill, and the difference of the two grounds -
+5.54 m - is most of the 8.14. **Over a step in the ground, a difference of clearances is a measurement
+of the step.**
+
+Three things were proved rather than argued, and all three contradicted the first guess:
+
+| the suspect | the test | the answer |
+|---|---|---|
+| `city/stunts.js` took `LANE = ROAD_EDGE` | put `LANE=6.6` back, leave everything else | **8.14 m, unchanged.** Same 446 ramps |
+| `city/terrain.js`, 156 lines | `db71e93`'s terrain.js in today's tree | **8.12 m.** Same ramp, same place |
+| `city/third.js`, 279 lines | it is read for two constants, `GROUND_CLEAR=1.1, LIFT_MAX=6` | **both unchanged since `db71e93`**, and `deficit` never touches third.js |
+| `city/roadwidth.js` `ROAD_EDGE` | 9.9 -> 6.6, diagnostic only | **the ramp vanishes, 3.24 m.** Bisected over 43 commits: born at `a81fcd5` |
+
+And the number that settles it: **the cinematic's worst ground clearance over the whole sweep is
+3.51 m today and 3.51 m at `db71e93` - the same ramp, the same speed, the same instant.** The camera
+did not move a centimetre. Only the check's arithmetic did.
+
+**Narrowing the metric does not save it.** Restricting `deficit` to samples where the eye is near the
+ground (`clear < GROUND_CLEAR + LIFT_MAX`) still read 7.17 m, with 6.95 m of air under the eye. The
+quantity is wrong, not its domain.
+
+It is the same shape as the ratio two assertions below it in the same file - `insidePlain*3`, whose
+denominator collapsed from 41 to 1 on the same commit and which **went red because the shot got
+BETTER** (115 placements in a building -> 63). Both were proxies that were sound when written and
+stopped being sound when the world moved under them. `AGENTS.md` already says never to pin a check to
+the spelling of an expression; this is the arithmetic version. **Ask what the line has to be TRUE OF.**
+Not "how much clearance did the shot give up" - nobody can see clearance they never needed - but "how
+much of the rescue does the shot spend", and a rescue is spent in metres of dip.
+
+## A tool that photographs the wrong subject reports the right thing about it
+
+`tools/stuntshots.mjs` spent ninety seconds driving at a ramp and then said *"the car never armed a
+cinematic: it may not have reached the lip, or it arrived too slowly. Try --speed higher."* Raising
+`--speed` from 32 to 44 made it slower. **The picture showed a squirrel.** `__dev.go()` had put the
+car 52 m south of the ramp, which at that ramp is the sea; the game turned the player out of the car;
+`g.p` became the avatar; and every reading downstream was a true measurement of a pedestrian. It is
+`coastfauna.mjs`'s two pelicans and `lanes.mjs`'s own idea of a chunk edge in a third place: **nothing
+was broken, the subject was wrong, and only the sentence at the far end was visibly odd.**
+
+Three fixes, each general:
+
+* **The tool now checks it is in a car** before it drives, and says which ground it is standing on
+  (0.00 m is the sea). `city/stuntcam.js` refuses anything that is *"not a car"*, so that is the
+  precondition the tool should state, where the cause is.
+* **`--away N`** - the run-up length was written out as `52`, and 52 m south of a ramp is not always
+  land.
+* **`--at X,Y`** - `tools/stuntcam.mjs` names the ramp it is unhappy about by its COORDINATES, and
+  `--ramp N` could not reach it: this tool's sweep was narrower than the check's, so the whole
+  southern row was unreachable, and an index moves whenever the world gains a jump. A coordinate is
+  the thing itself.
+
+And a fourth, which is the one worth remembering: **`th.rects`, `th.cams` and `th.ortho` in
+`city/third.js` are indexed by the SPLIT-SCREEN SLOT (`view.i||0`), not by `prefs.view`.** The tool
+indexed them by the camera mode, so in Behind (4) and Cockpit (5) every lookup was out of range,
+`carPx` came back `null`, and the tool went silent about the one thing its own comment says a
+photograph cannot tell you - which of the little cars is yours - **in precisely the two views the
+perspective stunt shot lives in.** It looked right in view 0 only because slot 0 and view 0 are the
+same number. Which camera to project through now comes out of `city/scene.js`'s own `POVS`
+(`behind:true` is `chase()` and the PerspectiveCamera), not a list written in the tool.

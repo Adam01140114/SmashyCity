@@ -9290,3 +9290,115 @@ already drawn through `knocked()`, and `tools/coastfauna.mjs` now proves a car r
 chunks by driving at it. The lesson is the mechanism rather than the seal: **an opt-out that is itself
 checked turns "this cannot happen" into "this has not happened yet", and the day it does happen you
 get a sentence instead of an animal quietly becoming unhittable.**
+
+## The stunt camera never moved: a check that measured a step in the ground and called it a shot
+
+`tools/stuntcam.mjs` was red with a sentence that reads like the feature breaking - *"at its worst the
+cinematic costs 8.14 m of ground clearance against the ordinary chase camera ... more than third.js's
+hillside lift can give back (LIFT_MAX 6 m). Past that cap there is no rescue left"* - and the framing
+handed over with it was: either tune `city/stuntcam.js` down (reduce the orbit or the pull-back,
+i.e. take back a feature Robert asked for in order to pass a number) or change `city/third.js`.
+
+**Neither. The camera is untouched and nothing in `city/` changed at all.** Both halves of the framing
+were wrong, and so was the named cause.
+
+### What it actually was
+
+The check compared **a difference of two clearances** against a cap on **metres of lift**. `third.js`
+`chase()` does not look at clearance given up: it works out `dip = max(0, GROUND_CLEAR - zr)` and
+raises the eye by `min(dip, LIFT_MAX)`. An eye in clear air asks for nothing. At the worst sample the
+cinematic eye had **13.37 m** of air under it and the plain chase camera **21.51 m** - the 8.14 m was
+the difference between the ground under two points eleven metres apart, at a coastline.
+
+The road widening (`a81fcd5`, `ROAD_EDGE` 6.6 -> 9.9) changed chunk 0,-10 and a new jump appeared at
+**(16, -464)**, on a coastal hilltop: 8.17 m at the lip, 0.01 m of sea thirty metres downrange. The
+orbit swings the eye off the water and onto the hill, and the check read the hill.
+
+### How it was proved, rather than argued
+
+Each suspect was reverted on its own in today's tree and the number re-measured:
+
+| | |
+|---|---|
+| `city/stunts.js` `LANE = ROAD_EDGE` (the suspect named in the hand-over) | `LANE=6.6` back: **8.14, unchanged**, same 446 ramps |
+| `city/terrain.js`, 156 lines | `db71e93`'s file in today's tree: **8.12**, same ramp |
+| `city/third.js`, 279 lines | read for two constants only; both unchanged since `db71e93` |
+| `city/roadwidth.js` `ROAD_EDGE` 9.9 -> 6.6 (diagnostic) | **ramp gone, 3.24.** Bisected over 43 commits to `a81fcd5` |
+
+The ramp the hand-over had diffed - `(-210,-121)` -> `(-213,-134)` - is real but is not in the camera
+sweep at all. Seven ramps were added and five moved; exactly one of them matters.
+
+And the measurement that ends the argument: **the cinematic's worst ground clearance anywhere in the
+sweep is 3.51 m today and 3.51 m at `db71e93`** - same ramp, same speed, same instant - against the
+plain chase camera's 2.13 m. The shot clears the ground unaided on **100.00%** of 8,586 placements and
+asks the hillside lift for **0.00 m**. There was never anything to rescue.
+
+### What changed
+
+Only `tools/stuntcam.mjs` and `tools/stuntshots.mjs`.
+
+* **5b(iii) now measures the lift the shot asks for**, not clearance it gave up:
+  `max(0, GROUND_CLEAR - clear)` minus the same for the plain camera, against `LIFT_MAX`. Same bound,
+  right quantity.
+* **5b(i) was RAISED from 90% to 99.5%** - said out loud in the file - because (iii) losing its reach
+  had to be paid for somewhere, and the shot has never spent a penny of the old budget: 100.00% today,
+  at `db71e93`, and under the 1.7 m / .42 shot it replaced. It is now the clause that catches a greedy
+  drop (`DROP` 1.3 -> 4 reads 95.78%) and the historic flat drop (the `DROP_AT` fade killed, 99.85%),
+  **neither of which anything in this section caught before.**
+* **5b-ii's ratio clause is gone**, also said out loud. The paragraph directly under it already
+  explained why a ratio against the plain camera's count cannot work; the fix had been half landed and
+  the ratio left in place above its own obituary. The widening collapsed the denominator exactly as
+  predicted - the plain camera went 41 placements inside a building -> **1** - while the cinematic got
+  **better**, 115 -> 63. `insidePlain*3` meant "no more than three in 8,586", and it went red because
+  the shot improved. The absolute backstop and the excess-in-points clause carry it, and both bite:
+  `WIDE` .38 -> 1.2 and `DROP` 1.3 -> 2.0 are red on the excess.
+
+Every bound mutation tested, including the new one in isolation (`DROP` 8 asks for 10.32 m of lift and
+goes red; `DROP` 4 asks 2.32 and is caught upstream by (i)).
+
+### And the picture, which is the part the numbers cannot do
+
+Photographed with `tools/stuntshots.mjs` at the very ramp the check complained about, Behind view, the
+same instant of the same jump (t = 4.55 s, 19.5 m up, 79 mph):
+
+* `tools/.out/AFTER-16-464-4.png` - **what ships.** The car is dead centre, large, three-quarters on:
+  you see its flank and roof turned against the seafront, with the ground it is coming down on filling
+  the lower half of the frame. It reads as the world turning under the car.
+* `tools/.out/BEFORE-cutdown-4.png` - **what passing the old check would have cost.** To bring the old
+  `deficit` under 6 m takes `WIDE` .38 -> about .12 and `ORBIT_MAX` 35 degrees -> about 12 - roughly a
+  third of each, measured, not guessed. The car is square-on from behind, tail-lights only, the frame
+  is flat townscape to the horizon. The car is still perfectly visible; the SHOT is gone. It is the
+  ordinary chase camera with the world slowed down.
+
+**Nothing was traded away.** The cinematic is unchanged and `tools/seesolid.mjs` - "you can always see
+your car" - is unchanged and green.
+
+### Four defects in the instrument, found by using it
+
+`tools/stuntshots.mjs` could not photograph the ramp in question and then lied about why. It drove at
+it for ninety seconds and reported *"the car never armed a cinematic ... try --speed higher"*; raising
+the speed made it slower; **the picture was of a squirrel.** `__dev.go()` had put the car in the sea
+52 m south of a coastal ramp and the game turned the player out of it. Fixed: it checks it is in a car
+and names the ground it is on (0.00 m is the sea); `--away N` replaces the written-out 52; `--at X,Y`
+finds the ramp by the coordinates the check prints, over the same wider sweep the check flies, because
+an index moves whenever the world gains a jump. And `carPx` had been `null` in Behind and Cockpit for
+as long as it has existed: `th.rects`, `th.cams` and `th.ortho` are indexed by the **split-screen
+slot**, not by `prefs.view`, so the tool was silent about which of the little cars is yours in exactly
+the two views the perspective shot lives in. Which camera to project through now comes out of
+`city/scene.js`'s own `POVS`.
+
+### Left open, measured, and NOT mine to change quietly
+
+`STUNT.MAX_GAME` is 1.8 s and its own comment says the ceilings are *"a SAFETY NET, not the normal
+path"*. Driven over the world's own ramps at 24, 32 and 40 m/s, **18 of 74 runs now end on a ceiling
+instead of on the landing** - and so did **14 of 73 at `db71e93`**, so this is older than today and not
+a regression. At most of them the ceiling fires about 0.01 s before the wheels touch (flights are
+~1.81 s against a 1.8 s ceiling), which costs the landing its punctuation: `stuntLand()` returns 0, so
+no shake and no punch on a jump the player did land. At (16, -464) it fires ~0.2 s out. The premise the
+1.8 was set on - *"every real ramp in this world taken flat out gives about 1.47 s of air (measured)"* -
+has moved to 1.81. The fix is one number, `MAX_GAME` 1.8 -> about 2.1, derived from the longest
+ordinary flight the world now produces; `MAX_REAL` 3.2 s still bounds the player's lost wall clock
+either way. It is a SAFETY ceiling on the one feature that is unrecoverable if it fails to end, two
+other agents are moving the terrain under these flights this hour, and it is a different fault from
+the one this change was for - so it is written down here with its numbers rather than widened in
+passing.
