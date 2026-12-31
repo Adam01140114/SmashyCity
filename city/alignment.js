@@ -18,15 +18,29 @@ const B=48,cache=new Map()
 const K=(i,j)=>i*8388608+j
 export const CELL=4   // the displacement lattice's spacing, in metres (13 nodes across a 48 m chunk)
 const smooth=t=>t*t*(3-2*t)
-const across=d=>d<=8?0:d>=40?1:smooth((d-8)/32)
+const across=d=>d<=8?0:d>=40?1:smooth((d-8)*.03125)   // /32 exactly: a power of two, same number
+// THE LAST SEED ASKED FOR, IN A SCALAR, because this is a Map lookup on the hottest path in the
+// game. Counted in a running game at a phone viewport (tools/simbudget.mjs --verbose): 908 calls to
+// this per simulation step, 109,000 a second, and the game only ever has ONE seed in it - every one
+// of those lookups found the same entry.
+//
+// THE EVICTION HAS TO CLEAR IT, and that is not caution. These maps are memos, but `back` is not
+// only a memo: `logical` returns the EXACT pre-image for a point that is in `back` and an iterated
+// approximation for one that is not, so how warm a seed's maps are changes which of the two answers a
+// lattice point gets. A scalar that outlived an eviction would hand back a warm `m` where the Map
+// would have built a cold one, and the two do not agree to the last bit. Clearing on eviction makes
+// this exactly the function it replaces; with eight seeds held and one world in play it never fires.
+let dseed=NaN,dmap=null
 function data(seed){
+ if(seed===dseed)return dmap
  let m=cache.get(seed)
  if(!m){
-  if(cache.size>=8)cache.delete(cache.keys().next().value)
+  if(cache.size>=8){cache.delete(cache.keys().next().value);dseed=NaN;dmap=null}
   cache.set(seed,m={lots:new Map(),edges:new Map(),meshes:new Map(),
    nodes:new Map(),steep:new Map(),rows:new Map(),fields:new Map(),tiles:new Map(),over:new Map(),back:new Map(),inv:new Map()})
  }
- return m
+ dseed=seed
+ return dmap=m
 }
 function allowed(m,s,i,j){
  const key=K(i,j)
@@ -139,11 +153,31 @@ export function lattice(seed,i,j){
 // two-element array. The arithmetic below is character for character what it was; the result is
 // written into two module-level scalars instead of a fresh array, and `shift` wraps them back up for
 // the callers outside this file that want a pair. Measured with tools/determinism.mjs: identical.
+// AND THE LATTICE MEMO IS READ HERE RATHER THAN CALLED FOR.
+//
+// `lattice` already keeps the last chunk it answered for in three scalars, and that memo is why this
+// is affordable at all: a solve's five or six iterations all land in the same 48 m chunk, so five of
+// every six calls are a hit. But a hit was still a CALL - and counted in a running game at a phone
+// viewport there are 4,496 of them per simulation step, 540,000 a second (tools/simbudget.mjs
+// --verbose). `lattice` builds 13x13 grids and populates the inverse map, so it is far too big for
+// V8 to inline into this, which means every one of those hits paid for a call frame to compare three
+// numbers.
+//
+// Reading the same three scalars here is the same memo, the same comparison and the same value - it
+// just does not leave the function to do it. Everything that misses still goes to `lattice`, which is
+// the only thing that may write them.
 let sdx=0,sdy=0
 function shiftTo(seed,x,y){
- const i=Math.floor(x/B),j=Math.floor(y/B),grid=lattice(seed,i,j)
+ const i=Math.floor(x/B),j=Math.floor(y/B)
+ const grid=i===lsi&&j===lsj&&seed===lsd?lsv:lattice(seed,i,j)
  if(!grid){sdx=0;sdy=0;return}
- const u=(x-i*B)/4,v=(y-j*B)/4,col=Math.min(11,Math.floor(u)),row=Math.min(11,Math.floor(v))
+ // /4 written as *.25, which is the SAME NUMBER and not an approximation: 0.25 is exactly
+ // representable, so scaling by it and dividing by four round identically for every value this can
+ // hold (0 to 12). A divide is several times a multiply on every CPU this runs on and there are two
+ // of them here, on a line that runs 3,863 times per simulation step - 463,000 a second - so they are
+ // worth writing the other way round. The 48s above are NOT done this way: 1/48 is not exactly
+ // representable and x*(1/48) is a different number from x/48.
+ const u=(x-i*B)*.25,v=(y-j*B)*.25,col=Math.min(11,Math.floor(u)),row=Math.min(11,Math.floor(v))
  const a=u-col,b=v-row,k=(row*13+col)*2,m=k+(a>=b?2:26),r=1-Math.max(a,b),s=Math.abs(a-b),t=Math.min(a,b)
  sdx=grid[k]*r+grid[m]*s+grid[k+28]*t
  sdy=grid[k+1]*r+grid[m+1]*s+grid[k+29]*t

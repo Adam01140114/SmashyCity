@@ -20,7 +20,7 @@ import {tourStep} from './tours.js'
 import {stretch} from './breakwater.js'
 import {record,life} from './rubber.js'
 import {streetStep} from './streets.js'
-import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance,PROP_VEHICLES,rampRide,rampOff,axlePose,slopePush,crestLift} from './physics.js'
+import {step,move,heli,plane,resolve,impulse,car,rng,units,clamp,smooth,distance,PROP_VEHICLES,rampRide,rampOff,axlePoseTo,POSE,slopePush,crestLift} from './physics.js'
 import {World,B} from './world.js'
 import {Traffic,levels,pace,costs,budget,caps,gate,roadblock,STARS} from './traffic.js'
 import {walker,step as walk,carNear,perks,SPRINT} from './walker.js'
@@ -32,6 +32,33 @@ import {doorNear,exitNear,towerNear,floorsOf,build as buildInside} from './insid
 import {liftUse} from './interiors.js'
 import {footStep} from './foot.js'
 import {ground as groundAt,slope as slopeAt} from './terrain.js'
+// THE GROUND UNDER A BODY, WITHOUT ASKING FOR A POINT WE HAVE ALREADY BEEN TOLD.
+//
+// `ground()` is the single most expensive thing the simulation does. Counted in a running game at a
+// phone viewport under a 6x CPU throttle (tools/simcost.mjs, tools/phonecost.mjs), one player parked
+// in Old town with 48 cars about: 358 calls to `ground()` EVERY STEP, 43,000 a second, and 84% of
+// every call to `logical()` - the most expensive function in the game - comes down this pipe. Six of
+// those calls belong to each car: one here, one at the top of `terrain()`, and four under the wheels
+// in `axlePose`.
+//
+// THE FIRST OF THE SIX IS A QUESTION ALREADY ANSWERED. `terrain()` ends every step by writing down
+// the ground it read and the point it read it at (`gh`, `gx`, `gy`), and after that almost nothing
+// moves a body again: only a collision, a shunt or the sandstorm's wind, which between them touch a
+// handful of bodies a step. Measured over 720 real steps and 33,555 body-steps in that same game,
+// 86.9% of bodies arrived at the top of the next step at EXACTLY the position their last reading was
+// taken at - so 86.9% of the time this asked the height field for a number it was already holding.
+//
+// IT IS NOT AN APPROXIMATION, by the same argument `alignment.js logical()` makes about its memo:
+// `ground` is a pure function of (seed, x, y) - that is precisely what tools/determinism.mjs asserts,
+// 3,675 points asked twice - so when the seed and both coordinates compare EQUAL the remembered
+// answer is the answer, bit for bit. Anything else falls through to the real call exactly as before.
+// The seed is in the test rather than assumed, because `reset()` can build a different world under
+// bodies that outlive it; a teleport clears `gx`, which also falls through (terrain()'s `fresh`).
+const groundUnder=(seed,a)=>a.gx===a.x&&a.gy===a.y&&a.gs===seed?a.gh:groundAt(seed,a.x,a.y)
+// How often the phone's "who would ring you right now" state machine is re-asked, in seconds of game
+// time. Eight times a second: far finer than anything a player can tell a ring apart by, and fifteen
+// times cheaper than asking it on every one of the 120 simulation steps a second.
+const RING_POLL=1/8
 const materials={wood:[.18,14,'#cb844f'],plastic:[.045,4,'#ff7825'],metal:[.65,58,'#8197ae'],glass:[.17,8,'#acf7ff'],leaves:[.067,6,'#78b743'],stone:[Infinity,Infinity,'#ddd4bc'],drystone:[.5,22,'#b9b3a2']}
 export class Getaway{
  constructor(emit=()=>{},opts={}){this.emit=emit;this.reset(opts)}
@@ -267,7 +294,7 @@ export class Getaway{
  terrain(a,h,walker=false){
   // (moved there in one go - a test, a respawn, a door - not driven: no slope speed to carry, no launch. Whoever moves
   //  a body that way clears its gx; a steep drop under a deck or off a cliff is real, and followed)
-  const sd=this.world.seed,G=groundAt(sd,a.x,a.y),fresh=a.gx===undefined,dG=fresh?0:G-(a.gh??G),jump=fresh?0:Math.hypot(a.x-a.gx,a.y-a.gy);a.gh=G;a.gx=a.x;a.gy=a.y
+  const sd=this.world.seed,G=groundUnder(sd,a),fresh=a.gx===undefined,dG=fresh?0:G-(a.gh??G),jump=fresh?0:Math.hypot(a.x-a.gx,a.y-a.gy);a.gh=G;a.gx=a.x;a.gy=a.y;a.gs=sd
   if(fresh||jump>Math.max(3,Math.hypot(a.vx||0,a.vy||0)*h*2.5)){a.gv=0;return}
   // (a floor and a bridge deck are flat BY DECISION - GEOGRAPHY.md - so neither gives the suspension
   //  anything to breathe on, and the terrain's last reading must not go on doing it from under them)
@@ -295,14 +322,21 @@ export class Getaway{
   }
   // The pose, the gravity and the launch all read the ground under the WHEELS now, not one sample
   // under the middle - physics.js axlePose/slopePush/crestLift, which is where the reasoning lives.
-  const pose=axlePose(a,(x,y)=>groundAt(sd,x,y),G)
-  a.tpitch=pose.pitch;a.troll=pose.roll;a.axleLift=pose.lift
+  // ONE CLOSURE PER WORLD, NOT ONE PER BODY PER STEP. `axlePoseTo` takes a function because
+  // tools/ridefeel.mjs, tools/notflat.mjs and tools/rail.mjs each hand it a different ground, and
+  // physics.js must not import terrain.js (terrain.js already records why: a cycle between the two
+  // puts one of them in its temporal dead zone). Built inline it was a fresh closure for every car on
+  // every step - about 6,000 a second at a phone viewport - so it is built once and kept against the
+  // seed it closes over, and rebuilt if reset() ever puts a different world under these bodies.
+  if(this.gndSeed!==sd){this.gndSeed=sd;this.gndAt=(x,y)=>groundAt(sd,x,y)}
+  axlePoseTo(a,this.gndAt,G)
+  a.tpitch=POSE.pitch;a.troll=POSE.roll;a.axleLift=POSE.lift
   if(a.z>.02||a.vz>.01){a.z=Math.max(0,a.z-dG);a.gv=0;return}
   if(walker)return
   a.gv=dG/h
-  const lift=crestLift(a,pose.grade,a.v,h)
+  const lift=crestLift(a,POSE.grade,a.v,h)
   if(lift!==null){a.vz=lift;a.z=.03;a.air=0;return}
-  slopePush(a,pose.grade,pose.cross,h)
+  slopePush(a,POSE.grade,POSE.cross,h)
  }
  award(points,label){
   if(['Clean landing','Close pass','Drift'].includes(label)){
@@ -578,7 +612,7 @@ export class Getaway{
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    if(a.who==='traffic'&&a.stagger>this.t)a.ctrl={turn:0,gas:0,brake:0,lock:true}
    const cls=a.p.cls
-   a.G=groundAt(w.seed,a.x,a.y)
+   a.G=groundUnder(w.seed,a)
    if(cls==='plane'){a.floor=0;a.deck=null}else[a.floor,a.deck]=deckFloor(w.near(a.x,a.y,1),a,a.G)
    contactWeather(this,a)
    const ground=a.deck&&a.z-a.floor<.3?'road':w.surface(a.x,a.y)
@@ -739,24 +773,49 @@ export class Getaway{
   }
   // the crew on foot
   for(const q of this.players)if(!q.out&&q.walker){
-   const p=q.walker;p.G=groundAt(w.seed,p.x,p.y);[p.floor,p.deck]=deckFloor(w.near(p.x,p.y,1),p,p.G,.6)
+   const p=q.walker;p.G=groundUnder(w.seed,p);[p.floor,p.deck]=deckFloor(w.near(p.x,p.y,1),p,p.G,.6)
    walk(this,p,q.cmd,h);this.terrain(p,h,true)
    // a hospital's beds (inside.js): stand by one and you mend
    const r=p.inside;if(r?.kind==='hospital'&&p.hp<p.maxHp&&r.beds.some(b=>Math.hypot(b.x-p.x,b.y-p.y)<2)){p.hp=Math.min(p.maxHp,p.hp+h*22);if((p.healed||0)<=0)this.healed(p,q)}
   }
   // the police on foot: officers and dogs out of the police cars (foot.js)
   footStep(this,h)
-  for(let i=0;i<this.cars.length;i++)for(let k=i+1;k<this.cars.length;k++){
-   const a=this.cars[i],b=this.cars[k]
-   const reach=Math.max(5.65,(a.p.l+b.p.l)*.5)
-   if(Math.abs(a.x-b.x)>reach||Math.abs(a.y-b.y)>reach||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air'||a.who==='ufo'||b.who==='ufo')continue
-   // (boats and jet skis meet only each other: a car up on a bridge is over the one going under it)
-   if((a.p.cls==='boat')!==(b.p.cls==='boat'))continue
-   this.collide(a,b)
-   const m=this.mine(a)?a:this.mine(b)?b:null
-   if(m&&m.v>14&&!m.hit){
-    const o=m===a?b:a
-    if(o.who==='traffic'&&!o.passed&&!o.collision&&o.hp>0)closePass(this,m,o)
+  // EVERY CAR AGAINST EVERY OTHER CAR, REJECTED ON A CONSTANT BEFORE ANYTHING IS COMPUTED.
+  //
+  // This is the one O(n-squared) sweep in the simulation: with the 48 to 61 cars a district carries it
+  // is 1,100 to 1,800 pairs a step and 130,000 to 220,000 pair tests a second, and measured by line
+  // (V8 position ticks, phone viewport, 6x throttle) the four lines of it came to 1.6% of ALL the CPU
+  // in the game - more than `collide` itself, which is the work it exists to find.
+  //
+  // Nearly every pair is far apart, and the old first test spent a property load, an add, a multiply
+  // and a Math.max working out the exact reach before it could say so. `reach` can never exceed
+  // max(5.65, (this body + the LONGEST body in the world)/2), so that bound rejects the distant pairs
+  // on one subtraction and one compare, and only a survivor pays for the exact figure.
+  //
+  // IT IS THE SAME PAIRS IN THE SAME ORDER. The bound is a strict over-estimate of `reach`, so
+  // anything it drops the exact test would have dropped too; the exact test is still made, on the same
+  // expression, for everything that gets past it; and the i/k loops are untouched, which matters
+  // because `collide` changes both bodies' velocities and the order it sees them in is part of the
+  // answer. The longest body is taken from the fleet rather than written down, so a longer vehicle
+  // added tomorrow widens it by itself (rule: never write a rule for one thing).
+  const cars=this.cars,n=cars.length
+  let longest=0
+  for(let i=0;i<n;i++){const l=cars[i].p.l;if(l>longest)longest=l}
+  for(let i=0;i<n;i++){
+   const a=cars[i],ax=a.x,ay=a.y,al=a.p.l,bound=Math.max(5.65,(al+longest)*.5)
+   for(let k=i+1;k<n;k++){
+    const b=cars[k]
+    if(ax-b.x>bound||b.x-ax>bound||ay-b.y>bound||b.y-ay>bound)continue
+    const reach=Math.max(5.65,(al+b.p.l)*.5)
+    if(Math.abs(a.x-b.x)>reach||Math.abs(a.y-b.y)>reach||Math.abs(a.z-b.z)>1.42||a.who==='air'||b.who==='air'||a.who==='ufo'||b.who==='ufo')continue
+    // (boats and jet skis meet only each other: a car up on a bridge is over the one going under it)
+    if((a.p.cls==='boat')!==(b.p.cls==='boat'))continue
+    this.collide(a,b)
+    const m=this.mine(a)?a:this.mine(b)?b:null
+    if(m&&m.v>14&&!m.hit){
+     const o=m===a?b:a
+     if(o.who==='traffic'&&!o.passed&&!o.collision&&o.hp>0)closePass(this,m,o)
+    }
    }
   }
   // A CAR TAKEN TO ZERO GOES UP, AND YOU GO WITH IT.
@@ -783,8 +842,23 @@ export class Getaway{
   }
   explore(this)
   lifeStep(this)
-  // The phone rings in the street, not in a menu: whoever can help with what is wrong right now.
-  if(this.players.length===1)ringStep(this)
+  // THE PHONE RINGS IN THE STREET, NOT IN A MENU: whoever can help with what is wrong right now.
+  //
+  // ASKED EIGHT TIMES A SECOND, NOT A HUNDRED AND TWENTY. This is a state machine with a 45-second
+  // cooldown between calls and a 13-second window to answer one, and it was being re-evaluated on
+  // every simulation step. Normally that is four cheap predicates - but when the phone IS ringing,
+  // `phone.js ringStep` re-quotes the caller to see whether they would still pick up, and Hale the
+  // tow truck's quote runs `kerb()`, a search of up to fifteen rings of thirty-two points for a road
+  // to drop you on, each point a `world.surface` call and so a `logical` solve. Profiled at a phone
+  // viewport under a 6x throttle with the car stopped off the tarmac - which is exactly when Hale
+  // rings - that came to 2.1% of ALL the CPU in the game, and it fell hardest on a player who is
+  // already stuck, which is the worst moment to take frames away from them.
+  //
+  // WHAT IT COSTS THE PLAYER: a call can start, or stop being offered, up to an eighth of a second
+  // later than it would have. Nothing else changes - the cooldowns, the windows and the order the
+  // contacts are asked in are phone.js's and are untouched. It is a POLL RATE, not a rule: a ring is
+  // still decided by exactly the same code on exactly the same state.
+  if(this.players.length===1&&this.t>=(this.ringAt??0)){this.ringAt=this.t+RING_POLL;ringStep(this)}
   streetStep(this,h)
   if(this.tour)tourStep(this)
   this.animate(h);this.pursuit(h);this.fuses(h)

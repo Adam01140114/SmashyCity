@@ -978,3 +978,187 @@ frame time this Mac can see.
 **So: the four together are worth 2.19x at a phone viewport under a 6x CPU throttle, and nothing here
 can say which one.** Anyone picking this up should keep all four, and should not quote any of them
 individually.
+
+---
+
+## The other half of the phone frame: the simulation
+
+The section above is the DRAWING half, and it halved a phone frame - 84.3 ms (12.05 fps) to 31.1 ms
+(32.5 fps). It ends by naming where the rest of it is: *"at the phone viewport `step` in `game.js` is
+46% of all CPU against `drive`'s 24-30%"*. This section is that half, measured 30 December at the same
+phone viewport under the same 6x CPU throttle, branched from `348c4fd`.
+
+**The short version: the simulation's cost is not in one place, it is in one QUESTION asked six times
+per body per step, and three quarters of the saving available in it is in files this agent did not
+own.** What was changed is worth about 4% of all CPU - real, measured twice, 12 of 12 interleaved
+passes - and the whole-frame number says CANNOT TELL, which on this machine at that effect size is
+the correct answer and is the most useful thing in this section.
+
+| | |
+|---|---|
+| Where a frame's CPU goes, inside `step` | `tools/simcost.mjs` (a TOOL) - phone viewport, throttle, INCLUSIVE call tree, `--callers` |
+| How many questions the simulation asks | `tools/simbudget.mjs` (a CHECK) - `ground`, `logical` and `lattice` calls per body-step, with ceilings |
+| Paired before/after at a phone viewport | `tools/simpairs.mjs` (a TOOL) - two worktrees, two ports, one browser, alternating |
+
+### Where the simulation's time actually goes
+
+`tools/simcost.mjs`, 14 s, seed 413, one player parked at 648,408 (Old town), 48-61 cars, CPU slowed
+6x, load 4.4, `(idle)` 0.1% so the main thread is genuinely saturated. Read as INCLUSIVE shares - a
+caller carries its callees, so the rows do not add up to 100%.
+
+| | share of all CPU |
+|---|---|
+| `frame` main.js | 83.5% |
+| **`step` game.js** | **42.9%** (9.0% of it in its own body) |
+| `drive` third.js | 31.6% - done, the section above |
+| **`ground` terrain.js** | **13.8%** |
+| `logical` alignment.js | 13.5%, 12.4% of it self |
+
+Inside `step`: `terrain` 10.6% (of which `axlePoseTo` 7.7%), `traffic.step` 5.4% (`decide` 4.6%),
+`surface` 2.9%, `move` 2.3%, `ringStep` 2.1%, `near` 2.0%, `sceneCollision` 1.6%.
+
+**And then `--callers`, which is the finding.** `ground()` is the single most expensive thing in the
+game and this says who asks for it:
+
+| share of all CPU | asks `ground()` from |
+|---|---|
+| **5.9%** | `axlePoseTo` physics.js - the four wheel samples, per body, per step |
+| 2.2% | `groundUnder` game.js - the body's own ground, per body, per step |
+| **2.0%** | **`person` streets.js** - the street-life sweep (NOT the simulation) |
+| 1.0% + 0.9% + 0.4% | **`gnd`, `put`, `shadowsOf`/`blocked`/`waterOf`/`at` third.js** (NOT the simulation) |
+| 0.3% | `terrain` game.js |
+| 0.3% | `roadGrade` motorists.js |
+
+Counted rather than profiled, with V8 precise coverage (`tools/simbudget.mjs --verbose`), 1,201 steps
+over ten seconds, 48.8 bodies a step: **`ground()` 681 calls a step, `logical()` 856, `lattice()`
+4,963, `shiftTo()` 4,282.** That is 82,000 calls to `ground` and 596,000 to `lattice` every second.
+
+### What was changed, and what it bought
+
+All six are bit-for-bit identical: 139,200 values of `height`, `ground`, the street warp, its inverse
+and the axle pose, across six seeds, compared against a clean worktree at `348c4fd` - not one differs.
+
+1. **`game.js groundUnder`: the reading at the top of a body's step is the one `terrain()` already
+   took.** `terrain()` ends every step by writing down the ground and the point it read it at, and
+   after that almost nothing moves a body again. Measured over 720 real steps and 33,555 body-steps,
+   **86.9% of bodies arrive at the top of the next step at exactly the position their last reading was
+   taken at.** `ground` is pure - that is what `tools/determinism.mjs` asserts - so when the seed and
+   both coordinates compare equal the remembered answer IS the answer.
+2. **`alignment.js shiftTo` reads `lattice`'s one-entry memo at the call site instead of calling
+   `lattice` to read it.** A solve's five or six iterations all land in one 48 m chunk, so five in six
+   calls were a function frame built to compare three numbers and return. `lattice` builds 13x13 grids
+   and populates the inverse map, so it is far too big for V8 to inline. **4,963 calls a step became
+   677** - 520,000 fewer calls a second.
+3. **`alignment.js data()` keeps the last seed in a scalar** in front of a `Map` lookup made 109,000
+   times a second. Cleared by the eviction it could otherwise outlive, because `back`'s warmth decides
+   whether a lattice point gets the exact pre-image or the iterated one - see the note in the file.
+4. **`physics.js axlePoseTo` writes a shared `POSE`** instead of building a five-field object per body
+   per step, and `game.js` builds its ground callback once per world instead of once per body per
+   step. `axlePose` still returns an object, because `ridefeel`, `notflat`, `stuntcam` and `rail` read
+   one.
+5. **The phone's "who would ring you" state machine is polled eight times a second, not 120.** Normally
+   that is four cheap predicates - but while the phone IS ringing, `phone.js ringStep` re-quotes the
+   caller every step, and Hale the tow truck's quote runs `kerb()`, a search of up to fifteen rings of
+   thirty-two points for a road to drop you on, every point a `surface` call and so a `logical` solve.
+   **2.1% of all CPU, and it falls hardest on a player who is already stuck - which is when Hale
+   rings.** `surface` went from 145 calls a step to 70. The cost: a call can start, or stop being
+   offered, up to an eighth of a second later.
+6. **The car-to-car sweep rejects a pair on a constant before working out the exact reach.** 1,100 to
+   1,800 pairs a step, 1.6% of all CPU measured by V8 position ticks. Same pairs, same order - the
+   bound is a strict over-estimate of `reach` and the exact test is still made.
+
+**Measured interleaved, in node, where the noise is a tenth of the browser's** - 80,000 real
+`logical()` calls a pass and 75,000 `ground()` calls a pass, shaped like a car's four wheel samples
+advancing 12.5 cm a step, 12 alternating passes, checksums identical:
+
+| | before | after | |
+|---|---|---|---|
+| `logical()`, median of 12 | 25.8 ms | 22.0 ms | **1.17x, 12 of 12 passes, ranges disjoint** |
+| `ground()`, median of 12 | 28.9 ms | 25.9 ms | **1.11x, 12 of 12 passes** |
+
+`ground` is 13.8% of all CPU and `logical` 13.5%, so that is **about 4% of the whole game**, before
+counting the phone poll and the pair sweep.
+
+### And the whole frame says CANNOT TELL - which is the honest answer
+
+`tools/simpairs.mjs`, 8 alternating pairs, 10 s each after 10 s of warm-up thrown away, one browser,
+car pinned, same place, load 4.6-6.4:
+
+| | before | after | |
+|---|---|---|---|
+| microseconds of CPU in `g.step` per body in it | 58.67 | 59.53 | 0.986x, **4 of 8 pairs each way** |
+| frame p50 | 40.5 ms (24.7 fps) | 42.5 ms (23.6 fps) | 0.95x, 3 of 8 pairs |
+
+**By this file's own rule that is CANNOT TELL, and the reason is measured rather than guessed.** The
+null run of the same tool - `--before` and `--after` on the SAME tree - came back 0.97x at the medians
+with the wins split 3 of 6, but with pairs of 0.74x, 1.89x, 1.20x, 0.93x. **The instrument's own
+spread is +-90% per pair and a 4% change cannot be seen through it.** Four per cent of all CPU is
+about 1.6 ms of a 40 ms frame; it is real, and this harness is the wrong instrument for it.
+
+### Three things that cost this agent a measurement each
+
+**12. A paired instrument has to be run against itself before it is believed, and two designs failed
+it.** Sampling immediately in one browser gave 0.87x, 0.99x, 0.88x on identical trees - zero of three
+pairs to the "after", because the half loaded SECOND into a browser that had already built and torn
+down a WebGL context and a few hundred chunks ran about 10% slower, every time. A fresh browser per
+half removed the bias and the variance exploded - 79.8 ms then 30.6 ms on the same tree in
+neighbouring runs, which is a brand new Chrome starting its GPU process and JITting the game. The
+shipped design is one browser with a ten-second warm-up sample thrown away in every half.
+
+**13. Two page loads are two different worlds, and that is most of the noise in any phone measurement
+here.** The fleet is spawned with `Math.random()`, so one run carries 48 cars and the next 70. The
+per-body sweep that `step` mostly IS is 45% bigger in the second before anything is changed, and no
+frame median can see past that. `tools/simpairs.mjs` prints the bodies a step on every row for this
+reason, and its headline figure is per BODY-step. If a before/after of the simulation does not divide
+by the fleet, it is a measurement of the spawner.
+
+**14. A parked car looks STRANDED, so parking the car to hold the place turns on code that would not
+run while driving.** `physics.js move()` sets `a.surface`, and a car with `v < 2.5` on anything that
+is not road, bridge or stone is "stranded" to `phone.js` - which is what makes Hale ring, which is
+what runs the 480-point road search. Pinning the car is still right (PERFORMANCE.md's own second phone
+trap: a "parked" car drives 43 m in eight seconds), but a share measured parked is not automatically
+a share a driver pays. Here it cut both ways: the 2.1% was partly an artifact of the pose AND a real
+fault that a genuinely stuck player pays in full.
+
+**And one tool bug worth naming, because it produced a confident wrong reading.** The first version of
+`simcost.mjs`'s `--under` tree keyed a node's children on their own name plus the indentation, so two
+different parents' children that shared a name and a depth were summed and printed under whichever
+parent came first. It read `groundSurface` as a child of the phone's ring poll when it was a sibling,
+under `surface`. **A tree printed from a profile has to carry the path or it is not a tree.**
+
+### What is left, where it is, and the number that says so
+
+**60 fps is not reachable from here by simulation work alone, and the arithmetic is short.** At this
+operating point `g.step` is 43-45% of the wall clock. A 40 ms frame contains about 3.8 simulation
+steps and 17 ms of `step`. **Remove the entire simulation and the frame is 23 ms - 43 fps.** The
+remaining distance is in both halves or in neither.
+
+Inside the simulation, what is left is not loose change, it is one question asked six times per body
+per step, and four of the six are `axlePoseTo`'s wheel samples at **5.9% of all CPU**. They cannot be
+deduplicated (four distinct points), they cannot be memoised across steps (a wheel moves 12.5 cm a
+step and `logical`'s memo is keyed to 1/16 m), and they cannot be seeded from each other's answers:
+`logical` is a fixed-point solve, so starting it from a neighbour's answer changes the result in its
+last bits and makes `ground` depend on the ORDER it was asked in. `tools/determinism.mjs` exists
+because that purity was broken once before, by a one-entry handover slot, and 74 map vertices went
+wrong. **So the remaining saving in the per-body sweep needs either a lower sampling rate - a change a
+player can feel - or a cheaper `ground()`.**
+
+**The biggest single thing left is in `city/terrain.js`, which this agent did not own, and it is
+measured, not guessed.** `grid(seed,ci,cj)` is called once for every `ground()` call - 681 times a
+step, 82,000 a second - and builds its key as a STRING: `seed+':'+ci+','+cj`. That allocates a string
+and hashes it, every time. `alignment.js` already fixed exactly this in itself and left the note
+explaining why: *"A key of `i+','+j` allocates a string and hashes it every time; a number does
+neither."* Measured by putting a one-entry memo in front of `grid()` in a scratch worktree and running
+the same interleaved `ground()` replay:
+
+| `ground()`, median of 12 interleaved passes | ms | |
+|---|---|---|
+| `348c4fd` | 28.9 | |
+| with this agent's changes | 25.9 | 1.11x, 12 of 12 |
+| **with a one-entry memo in front of `grid()` as well** | **23.2** | **1.25x, 12 of 12, checksum identical** |
+
+**A quarter off `ground()`, which is 13.8% of all CPU - about 3.5% of the whole game - and two thirds
+of it is one line in a file nobody has looked at.** The second-biggest is `person` in
+`city/streets.js` at 2.0% of all CPU asking `ground()` from the street-life sweep, and third.js's own
+ground probes (`gnd`, `put`, `shadowsOf`, `blocked`, `waterOf`, `at`) at 2.4% between them. All three
+are the DRAWING half asking the simulation's most expensive question.

@@ -537,14 +537,36 @@ export const CHORD=6         // metres of travel the grade is smoothed over befo
 //   lift          how far the axles sit ABOVE the point under the middle. Positive in a dip, zero
 //                 over a crest. This is what a crowned, rutted, rolling road gives the suspension to
 //                 breathe on, and dynamics.js ride() is the only thing that reads it.
-export function axlePose(a,gnd,G){
+// THE POSE IS WRITTEN INTO ONE SHARED OBJECT, NOT A FRESH ONE PER CALL, and the object version is
+// kept because four checks read it.
+//
+// This is called once per body per step - 120 times a second for every car in the world - and its
+// four ground samples are the most expensive four questions the simulation asks (tools/simbudget.mjs
+// holds the count). The object it used to build was thrown away by the next line in every case: in a
+// running game at a phone viewport that is about 6,000 five-field objects a second, on the one path
+// `alignment.js` already records a hard-won lesson about. Its note is worth repeating because the
+// first version of its memo was SLOWER for exactly this reason: "before adding a cache to a function
+// called 90,000 times a second, ask what it will ALLOCATE, not what it will save."
+//
+// `POSE` is the same trick `alignment.js shiftTo`/`shift` uses - the work writes scalars, and the
+// wrapper hands back the pair for callers who want one. The arithmetic below is character for
+// character what it was. `axlePose` still returns a fresh object, so tools/ridefeel.mjs,
+// tools/notflat.mjs, tools/stuntcam.mjs and tools/rail.mjs are untouched; the game calls
+// `axlePoseTo` and reads POSE.
+export const POSE={pitch:0,roll:0,grade:0,cross:0,lift:0}
+export function axlePoseTo(a,gnd,G){
  const s=Math.sin(a.a),c=Math.cos(a.a)
  const half=a.p?Math.max(.9,a.p.l*.31):.75,wide=a.p?Math.max(.55,a.p.w*.37):.75
  const gf=gnd(a.x+s*half,a.y+c*half),gb=gnd(a.x-s*half,a.y-c*half)
  const gr=gnd(a.x+c*wide,a.y-s*wide),gl=gnd(a.x-c*wide,a.y+s*wide)
  const grade=(gf-gb)/(2*half),cross=(gr-gl)/(2*wide)
- return {pitch:Math.atan(grade),roll:Math.atan(cross),grade,cross,
-  lift:Math.max(0,Math.max((gf+gb)*.5,(gr+gl)*.5)-G)}
+ POSE.grade=grade;POSE.cross=cross
+ POSE.pitch=Math.atan(grade);POSE.roll=Math.atan(cross)
+ POSE.lift=Math.max(0,Math.max((gf+gb)*.5,(gr+gl)*.5)-G)
+}
+export function axlePose(a,gnd,G){
+ axlePoseTo(a,gnd,G)
+ return {pitch:POSE.pitch,roll:POSE.roll,grade:POSE.grade,cross:POSE.cross,lift:POSE.lift}
 }
 // Gravity along the surface, resolved in the car's own frame so the two components can differ.
 // Identical to the old `vx -= sx*9*h` when both constants are 9.
