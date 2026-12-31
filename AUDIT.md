@@ -5436,3 +5436,36 @@ photograph cannot tell you - which of the little cars is yours - **in precisely 
 perspective stunt shot lives in.** It looked right in view 0 only because slot 0 and view 0 are the
 same number. Which camera to project through now comes out of `city/scene.js`'s own `POVS`
 (`behind:true` is `chase()` and the PerspectiveCamera), not a list written in the tool.
+## A hard-coded sweep window is a proxy for "where the zone is"
+
+`tools/obsidian.mjs`'s vent section streamed seed 413 over `i -30..30, j 0..430`, counted the vents it
+found and said **"only 0 steam vents over the whole obsidian field"**. There were 89. Commit
+`422bc4b` ("Adding a biome re-dealt the whole world; stop that") re-dealt the deal, and on seed 413
+the volcanic biome moved to **negative j**. Measured across that one commit with the same window:
+**1,302 volcanic chunks and 886 vents at `db71e4c`, 0 and 0 at `422bc4b`.** Nothing in the world had
+changed except where the zones were dealt.
+
+This is the same family as a check pinned to the spelling of an expression, and it is worth naming
+separately because it reads so convincingly: the check ran, it asserted, it failed with a number. The
+window was a PROXY for "where the obsidian field is", unique when it was written and no longer true.
+
+**Ask the world where the thing is.** The sweep now walks `zone()` over a window wide enough for
+either sign and generates only the chunks that come back volcanic - 990 instead of 26,000 streamed,
+50x cheaper - and it asserts that the SEARCH found something, in its own sentence, before reading any
+number off it. Two other sweeps in the same file are pinned the same way and their "too few chunks"
+message now says to check the deal before believing it.
+
+## The grid you measure an area on is part of the assertion
+
+`tools/groundcover-country.mjs` compares ground cover against the ground it stands on, which means
+measuring how much of a chunk is natural ground by sampling `surface()` on a grid. **A midpoint grid
+counts a road as a whole number of cells**: at 2 m it reads a 9.9 m road as 10 m and a 6.6 m road as
+6 m, and the two errors go in OPPOSITE directions. A before/after taken across the widening was
+therefore comparing two different instruments. It reported Canyon's cover density as unchanged
+(0.180 -> 0.180) when it had fallen 6% (0.191 -> 0.180), and "64 of 67 zones the same or denser" when
+the honest figure is 52 strictly denser and 62 within 5%.
+
+At half a metre both errors are under 1.5%, against 11% of headroom under the thinnest zone. Same
+lesson as "WHEN A MEASUREMENT SAMPLES, THE ORDER IT SAMPLES IN IS PART OF THE ASSERTION", one step
+along: **when a measurement samples, the SPACING is part of it too, and a quantity that is a
+difference of two measurements inherits both quantisations.**

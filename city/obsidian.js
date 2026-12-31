@@ -13,11 +13,34 @@
 // They do not block. A sheet 20 cm proud is something you drive over, and a field of them that stopped
 // the car would make the region unenterable.
 import {B} from './world.js'
+// A ROAD'S HALF WIDTH, from the one place it is decided. city/roadwidth.js imports nothing, so a
+// module-body constant may read it at the top of this file without landing in the import cycle.
+import {ROAD_EDGE} from './roadwidth.js'
 
 export const SHEETS=5            // flows a chunk
 export const SPAN=[3.4,7.2]      // across, smallest to largest
 export const RISE=[.12,.34]      // how far a flow stands out of the stone
-export const EDGE=7.4            // kept this far off the chunk edge, clear of the roads both ways
+
+// HOW FAR OFF THE CHUNK EDGE A FLOW IS KEPT, and why it is a sum rather than a number.
+//
+// Every chunk has a road down all four of its edges, and a road reaches exactly ROAD_EDGE metres in
+// from the edge it runs along - printed as a grid of surface() over whole obsidian chunks, it is road
+// for the first 9.9 m, stone from there to 38.1 m and road again to 48, in BOTH axes. So a flow kept
+// EDGE off the edge is clear of the tarmac by EDGE - ROAD_EDGE, and that is all this number is for.
+//
+// It was written out as 7.4, which was ROAD_EDGE + 0.8 on the 13.2 m carriageway this file was
+// written against - A ROAD WIDTH RECORDED AS ITS ANSWER. The road went to 19.8 m (ROAD_EDGE 6.6 ->
+// 9.9) and 7.4 did not follow it out, so every flow's near edge was 2.5 m INSIDE the tarmac and a
+// sheet of volcanic glass lay across the carriageway. Derived, it moves with the road instead.
+//
+// CLEAR is the band of bare stone left between the glass and the road, and 0.8 m is the margin the
+// hand-written 7.4 was really expressing, kept rather than re-argued. Some margin is needed: a sheet
+// whose corner sits ON the edge line is not clear of anything, and the glass should read as lying
+// BESIDE the road rather than as part of its shoulder. tools/obsidian.mjs holds it by asking the
+// world's own surface() at all nine points of every flow - 732 corners in the road at 7.4, none at
+// ROAD_EDGE + CLEAR, over 573 flows on 153 chunks across three seeds.
+const CLEAR=.8
+export const EDGE=ROAD_EDGE+CLEAR
 export const FACETS=3            // breaks across each sheet
 
 export const GLASS=['#141018','#1b1620','#100d14']

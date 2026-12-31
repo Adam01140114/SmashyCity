@@ -9291,6 +9291,7 @@ chunks by driving at it. The lesson is the mechanism rather than the seal: **an 
 checked turns "this cannot happen" into "this has not happened yet", and the day it does happen you
 get a sentence instead of an animal quietly becoming unhittable.**
 
+<<<<<<< HEAD
 ## The stunt camera never moved: a check that measured a step in the ground and called it a shot
 
 `tools/stuntcam.mjs` was red with a sentence that reads like the feature breaking - *"at its worst the
@@ -9402,3 +9403,126 @@ either way. It is a SAFETY ceiling on the one feature that is unrecoverable if i
 other agents are moving the terrain under these flights this hour, and it is a different fault from
 the one this change was for - so it is written down here with its numbers rather than widened in
 passing.
+=======
+## Three old reds: a road width written down as its answer, a bar that was measuring the road, and a gate that was right
+
+Three of the twenty-five reds from the post-widening sweep, none of them dispatched on the day, all
+three older than the agents who found them. **Not one was a fault in the thing it named.** One was a
+number that encoded the old road width, one was a bar whose units were wrong, and one was a check
+failing about a decision two other files had already taken and written down.
+
+### `tools/obsidian.mjs` - `flows kept 7.4 m off the chunk edge reach the road`
+
+`city/obsidian.js` kept its glass flows `EDGE=7.4` m off the chunk edge. 7.4 is `ROAD_EDGE + 0.8` at
+the 13.2 m carriageway the file was written against: **a road width recorded as its answer.** The
+road went to 19.8 m and 7.4 did not follow it out, so every flow's near edge was 2.5 m inside the
+tarmac. Measured across three seeds and 153 obsidian chunks: **732 flow corners lying in the road**,
+and photographed - two black sheets with their bright breaks on the carriageway, one of them across
+the yellow centre line.
+
+Fixed by DERIVING it: `EDGE = ROAD_EDGE + CLEAR`, where CLEAR is the 0.8 m of bare stone the
+hand-written 7.4 was really expressing. A road reaches exactly `ROAD_EDGE` in from the edge it runs
+along - measured, the obsidian chunks read road for the first 9.9 m and stone from there to 38.1 m in
+both axes - so the clearance is `EDGE - ROAD_EDGE` and it moves with the road at any width.
+
+**The check's line was two different failures under one message**, `EDGE>roadEdge && EDGE<16`, with
+the 16 having nothing behind it. They are two sentences now: clear of the road (with the overlap in
+the message), and not pinned to the middle - *the largest sheet must be able to wander by more than
+its own width inside the band that is left*, which is the smallest statement of "scattered" that
+names no number of its own. Both mutation tested. And the line below them read
+`EDGE>roadEdge+SPAN[1]/2-SPAN[1]/2`, which cancels to `EDGE>roadEdge` - **a second copy of a bound
+cannot fail where the first one passes**, so it had never been a check. Deleted, with a note saying so.
+
+**And behind it, the steam vents, red since 00:27 that morning.** The vent sweep streamed seed 413
+over `i -30..30, j 0..430` and counted what it found: 0, and it said "only 0 steam vents over the
+whole obsidian field". The world had not lost a vent. Commit 422bc4b ("Adding a biome re-dealt the
+whole world; stop that") re-dealt the deal and on seed 413 the volcanic biome moved to **negative j**.
+Measured across that commit, the same window held **1,302 volcanic chunks and 886 vents at db71e4c
+and 0 and 0 at 422bc4b**. A HARD-CODED WINDOW IS A PROXY FOR "WHERE THE ZONE IS", and like every
+other proxy in AGENTS.md's list it stopped being true when the world grew. The sweep now asks
+`zone()` which chunks are volcanic and generates those - 990 chunks instead of 26,000 streamed, 50x
+cheaper - and says IN ITS OWN SENTENCE if the search comes back empty. 89 vents in the obsidian
+field, 231 in the ash plains, every volcanic zone steaming.
+
+### `tools/groundcover-country.mjs` - "8 natural zones carry less than 150 pieces in a 48 m chunk"
+
+**A bar whose units were a road width.** Every chunk has a road down all four edges, so widening the
+carriageway TOOK THE GROUND OUT OF THE CHUNK: the surface that is neither road nor water went from
+1,225 m2 to 784 m2 on an ordinary country chunk and from 595 m2 to 280 m2 on a river one. Nothing
+lost any cover. Measured per square metre of the ground that is actually there, **52 of the 67
+natural zones came out strictly DENSER after the widening than before it, and 62 of the 67 are within
+5% or denser** - Stone bridge river 193 -> 106 a chunk but 0.325 -> 0.379 a square metre, Grand canal
+230 -> 148 but 0.387 -> 0.527, Oak wood 817 -> 561 but 0.667 -> 0.715.
+
+**And the grid you measure it on is part of the assertion.** The first pass took the ground on a 2 m
+midpoint grid, which counts a 9.9 m road as 10 m of cells and a 6.6 m one as 6 - so a before/after
+across the widening was comparing two different instruments, and it said Canyon's density was
+unchanged when it had fallen 6%. At half a metre both errors are under 1.5% and the numbers above are
+the ones that survived it.
+
+Dated: green at `2c9c68d` (thinnest zone 193 a chunk), six zones under at `a81fcd5`, which is the
+widening itself and nothing else, eight by `622fe6d`. **The widening did it, in one commit.**
+
+The bar is now 0.124 pieces per square metre of natural ground, which is the same physical
+requirement said about the right thing: 150 pieces over the 1,211 m2 a 48 m country chunk held at the
+carriageway the 150 was measured on. **It is not a lowered bound** - on the pre-widening tree the
+thinnest zone per square metre was Snowcap Divide at 0.151 and on this one it is Dry lake at 0.138,
+both above it, and the old volcano's 24 boxes on 1,225 m2 is 0.020, which it fails by a factor of
+six. The old mutation (volcanic density back to the street's 0.07) still goes red, naming all five
+volcanic zones at 0.043 to 0.065. The old bar also asked different things of different zones for no
+reason anybody chose: 150 over a river chunk's ground was 0.252 a square metre, twice what it asked
+of an ordinary one.
+
+Five zones really did thin per square metre and are written into the file rather than left to be
+rediscovered: Bluewater Bay 0.345 -> 0.235 (its chunks lost their grass surface outright, BLADES
+35 -> 0 and BUSH 20 -> 0), Pine forest 0.364 -> 0.255 (six of its 32 trees went with the wider road
+and the leaf-fall halved with them, 102 -> 53), Dry lake 0.161 -> 0.138, Orchards 0.307 -> 0.285,
+Canyon 0.191 -> 0.180. All five are the surface MIX changing under a wider road, not the palette
+thinning, and all five sit between 1.1x and 2.3x the floor.
+
+### `tools/backcountry.mjs` - `fieldGate near gate 3`
+
+The gate was exactly where it is meant to be. `city/outdoors.js` stands a field gate ON the fern
+trail - *"that is where a boundary crosses a footpath"* - and `tools/cloudcap.mjs` asserts that it is
+there (`gates>=32`) while forbidding everything else in the bed: *"only the gate you walk through
+belongs in the middle of a footpath"*. Two files had decided this and a third was failing the build
+over it.
+
+The assertion was a proximity test - no blocking prop within the truck's box plus a metre, anywhere
+on either route - standing in for "the player is stuck". Censused over four seeds and both routes the
+truck reaches three things and no others: the gate on the trail at v=40, the stile beside it at v=41,
+and the serpentine's marker posts at gates 20 and 21, which it clears by 0.87 m or more. **What
+matters about a gate across a track is whether a pickup gets through it, and in this game it does** -
+`collide()` breaks any non-stone prop whose material cannot absorb the impact, and 14 hp of wood
+against a pickup at 9 m/s is not close. So the check ASKS THE GAME: it resolves the contact with
+`physics.js resolve()`, hands it to `g.collide()`, and then looks at whether the thing is still
+standing. No second copy of the contact window and no second copy of the material table. Anything the
+truck bounces off survives and fails by name with the speed in it, which is the real trap this is for.
+
+**And behind it, a trap nothing had ever reached.** With the gate no longer aborting the run, the
+drive loop got to the end for the first time and found that on **seed 2 the peak expedition cannot be
+started**: the first leg, Mica Mine to Timber fork, 22 m apart, climbs 5.20 m, and the pickup stalls
+dead on a 65% slope 18 m short. Dated: at `2c9c68d` that leg's steepest metre was **61.4% and the
+route completed on all four seeds**; at `a6fab0b` it is **95.0%** and it does not. The population of
+road approaches barely moved (13.9% -> 14.5% steeper than 35%, 4.0% -> 4.1% steeper than 60% over
+16,820 samples), so this is **one clearance that was always marginal tipping over**, not a new
+general fault - the same shape as `post near gate 18`, where the thing that tipped was centimetres.
+
+Left unfixed, and here is the arithmetic. The bank is the ground under the grove track, which is a
+SURFACE PAINTED ON UNBENCHED LAND: `city/terrain.js` does not contain the words `trail`, `outdoors`,
+`creek` or `ridgeI`, so nothing benches a backcountry track anywhere in the game. Where the climb
+comes from a road's own earthworks the numbers do not work either: `corridor()` lays its toe as a
+smoothstep, whose steepest point is 1.5x its average, and `GRADE.toe = [5,4,2.5]` gives
+`5 + 4*tanh(depth/2.5)` - **saturating at 9 m however deep the fill**. Holding a 5.20 m fill under
+60% needs `1.5*5.20/0.60 = 13.0 m` of toe, which puts REACH at `platform 14.5 + 13 = 27.5 m` against
+the 24 m half-block `city/roadwidth.js` records as the limit (`REACH < 24 needs ROAD_EDGE < 10.4`).
+**At the 19.8 m carriageway a 5 m fill cannot be graded to something a pickup can climb inside the
+block** - the same answer as the 5.4 m crust plate on the 5.1 m bank. The fix is in
+`city/terrain.js` or `city/alignment.js`, both held elsewhere.
+
+The check reports it rather than dying on it: the stalls are collected across all four seeds and both
+routes and asserted together ("1 of 8 expedition runs could not be finished"), with the marker, the
+distance short, the speed, the surface and the leg's steepest metre in the message. The old line was
+a bare `assert.equal(g.life.job,null)`, which printed five hundred lines of car state and not one
+word about where or why.
+>>>>>>> 8254aae (Derive the glass flows from the road, and measure ground cover per square metre)

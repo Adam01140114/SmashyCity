@@ -62,10 +62,32 @@ import {volcanicModel as obsidianModel} from '../city/models-volcanic.js'
 // Absolute bounds, because every assertion above compares the model to constants the check imports.
 assert(RISE[1]<.6&&RISE[0]>.05,'a flow standing '+RISE[1]+' m proud is an outcrop, not a sheet')
 assert(SPAN[0]>1.5&&SPAN[1]<12,'the flows span '+SPAN[0]+' to '+SPAN[1]+' m')
-// (a road's half width comes off city/terrain.js, so a widening turns this red - see tools/mesa.mjs)
-assert(EDGE>TERRAIN.roadEdge&&EDGE<16,'flows kept '+EDGE+' m off the chunk edge reach the road or leave only the middle')
+// HOW FAR OFF THE CHUNK EDGE A FLOW IS KEPT. The old single line asserted `EDGE>roadEdge && EDGE<16`
+// under one message naming TWO different failures - running into the road, and being pinned to the
+// middle of the chunk - and the 16 was a bare number with nothing behind it. They are separate
+// sentences with separate arithmetic, and both have to hold at ANY road width:
+//
+//  1. CLEAR OF THE ROAD. A road reaches exactly roadEdge in from the edge it runs along, so the
+//     clearance between the glass and the tarmac is EDGE - roadEdge. (city/obsidian.js derives EDGE
+//     from city/roadwidth.js for this reason; the per-corner sweep below is what catches a retyped
+//     one, at any width, because it asks the world's own surface() instead of the arithmetic.)
+assert(EDGE>TERRAIN.roadEdge,'flows kept '+EDGE+' m off the chunk edge reach a road that comes '
+ +TERRAIN.roadEdge+' m in - every flow\'s near edge is '+(TERRAIN.roadEdge-EDGE).toFixed(1)
+ +' m inside the tarmac. Derive EDGE from ROAD_EDGE rather than writing out an answer')
+//  2. NOT ONLY THE MIDDLE. What is left for a flow to wander in is B - 2*EDGE - w, and if that
+//     approaches zero every sheet is pinned to the chunk's spine and the field reads as a row of
+//     slabs rather than scattered glass. The largest sheet must be able to move by more than its own
+//     width: that is the smallest statement of "scattered" that does not name a number of its own.
+{
+ const band=B-2*EDGE, room=band-SPAN[1]
+ assert(room>SPAN[1],'flows kept '+EDGE+' m off the chunk edge leave a '+band.toFixed(1)+' m band, so '
+  +'the largest '+SPAN[1]+' m sheet can only wander '+room.toFixed(1)+' m - less than its own width, '
+  +'which puts every flow down the middle of the chunk')
+}
 assert(FACETS>=2&&FACETS<=6,FACETS+' breaks on a sheet is either unbroken or gravel')
-assert(EDGE>TERRAIN.roadEdge+SPAN[1]/2-SPAN[1]/2,'the flows are not kept clear of the road')
+// (the line that used to stand here read `EDGE>roadEdge+SPAN[1]/2-SPAN[1]/2`, which cancels to
+// `EDGE>roadEdge` - the same assertion as 1 above under a message about a different thing. A second
+// copy of a bound cannot fail where the first one passes, so it was never a check.)
 
 let chunks=0,flows=0,onRoad=0
 for(const seed of [7,2,11]){
@@ -90,7 +112,9 @@ for(const seed of [7,2,11]){
   }
  }
 }
-assert(chunks>100,'only '+chunks+' obsidian chunks were seen')
+assert(chunks>100,'only '+chunks+' obsidian chunks were seen over three seeds. Either the field has '
+ +'stopped being dealt, or the DEAL HAS MOVED and this window no longer covers it - that is what '
+ +'happened to the vent sweep below when 422bc4b re-dealt the world')
 assert.equal(onRoad,0,onRoad+' flow corners are lying in the road')
 assert(flows>chunks*2,'only '+flows+' flows over '+chunks+' chunks')
 console.log('obsidian: '+chunks+' chunks, '+flows+' glass flows broken across with bright edges, none in the road - ok')
@@ -101,18 +125,41 @@ console.log('obsidian: '+chunks+' chunks, '+flows+' glass flows broken across wi
 // and giving off nothing at all. The vent and its plume already existed (game.js sprays off any
 // 'vent'); they had simply never been placed here, which is the inheritance gap in reverse: not a
 // farmland default turning up where it does not belong, but a volcanic one that never arrived.
+//
+// WHERE THE VOLCANIC BIOME IS, ASKED RATHER THAN ASSUMED - and that is this section's whole history.
+// It used to stream seed 413 over i -30..30, j 0..430 and count what it found. On 2026-12-30 commit
+// 422bc4b ("Adding a biome re-dealt the whole world; stop that") re-dealt the deal, and on seed 413
+// the volcanic biome moved to NEGATIVE j: measured across that commit, the same window held 1,302
+// volcanic chunks and 886 vents at db71e4c and 0 and 0 at 422bc4b. The world had not lost a single
+// vent. A HARD-CODED WINDOW IS A PROXY FOR "WHERE THE ZONE IS", and when the deal moved, a check that
+// found nothing reported that there was nothing there - which is the same family as a check pinned to
+// the spelling of an expression, and reads as a real fault for as long as nobody re-measures it.
+//
+// So the window is now wide enough to hold the deal in either direction AND the chunks are chosen by
+// asking zone() which ones are volcanic, which also makes it 50x cheaper: 990 chunks generated
+// instead of 26,000 streamed. If the search comes back empty it says so IN ITS OWN SENTENCE, because
+// a check that found nothing must never look like a check that found nothing wrong.
 {
- const {World,B}=await import('../city/world.js')
- const w2=new World(413)
- const by={}
- for(let j=0;j<=430;j++)for(let i=-30;i<=30;i++){
-  w2.stream(i*B,j*B,0); const b=w2.at(i*B,j*B); if(!b)continue
+ const {zone,VOLCS}=await import('../city/world.js')
+ const by={},chunksOf={}
+ let looked=0
+ for(let j=-220;j<=220;j++)for(let i=-60;i<=60;i++){
+  if(!VOLCS.includes(zone(413,i,j)))continue
+  const b=generate(413,i,j); if(!b)continue
+  looked++
+  chunksOf[b.zone]=(chunksOf[b.zone]||0)+1
   for(const o of b.items)if(o.type==='vent'){
    (by[b.zone]||(by[b.zone]=[])).push(o)
    // A vent is something you can see steam from, which means it has to be above the ground it sits on.
    assert(o.h>0,'a vent with no height at '+b.id)
   }
  }
+ assert(looked>300,'the sweep found only '+looked+' volcanic chunks anywhere in i -60..60, j -220..220 '
+  +'on seed 413, so NOTHING BELOW WAS MEASURED. This is a fault in the search, not in the world: find '
+  +'where the deal has put the volcanic biome before reading any number under here')
+ for(const z of ['Lava fields','Ash plains','Volcano','Obsidian field'])
+  assert((chunksOf[z]||0)>40,'only '+(chunksOf[z]||0)+' '+z+' chunks were generated, which is too few '
+   +'for the vent counts below to mean anything')
  const glass=by['Obsidian field']||[]
  assert(glass.length>12,'only '+glass.length+' steam vents over the whole obsidian field')
  // And still fewer than the ash plains, which is younger ground and should be the steamiest.
@@ -121,5 +168,6 @@ console.log('obsidian: '+chunks+' chunks, '+flows+' glass flows broken across wi
  // Every volcanic zone has some: that is the rule this restores.
  for(const z of ['Lava fields','Ash plains','Volcano','Obsidian field'])
   assert((by[z]||[]).length>8,z+' has only '+((by[z]||[]).length)+' vents')
- console.log('vents: '+Object.entries(by).map(([z,v])=>z+' '+v.length).join(', ')+' - every volcanic zone steams - ok')
+ console.log('vents: '+Object.entries(by).map(([z,v])=>z+' '+v.length).join(', ')
+  +' - every volcanic zone steams, over '+looked+' volcanic chunks found by asking zone() - ok')
 }

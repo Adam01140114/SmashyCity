@@ -180,34 +180,99 @@ console.log('   '+Object.entries(KINDS).map(([k,n])=>k+' '+n).join(' · '))
 // tools/groundcover.mjs, which fails if the near layer becomes a rash). Water is exempt because
 // nothing stands on water.
 //
-// THE NUMBER. Measured after the volcanic and rock countries were furnished, every natural zone of
-// three seeds: the thinnest are Stone bridge river at 196 boxes a chunk, Dry lake at 208 and Lava
-// river at 221 - and each of those is better than half road or water, which is why they are the
-// thin ones. The floor is 150: a quarter below the thinnest real zone, and six times the 24 the
-// volcano used to sit at. Mutation-tested - dropping the volcanic palette's density back to the
-// street's 0.07 fails this check by name.
+// THE NUMBER, AND WHY IT IS NO LONGER A COUNT PER CHUNK.
+//
+// It used to be "at least 150 pieces in a 48 m chunk", measured when the carriageway was 13.2 m. On
+// 2026-12-30 the carriageway went to 19.8 m (ROAD_EDGE 6.6 -> 9.9) and eight natural zones dropped
+// under 150. Not one of them had lost any cover: every chunk has a road down all four of its edges,
+// so widening the road TOOK THE GROUND OUT OF THE CHUNK. Measured on a 48 m country chunk, the
+// surface that is neither road nor water went from 1,225 m2 to 784 m2 - 36% of the ground gone -
+// and a river chunk from 595 m2 to 280 m2.
+//
+// Measured per square metre of that ground, which is what "reads as a flat plane" is actually about,
+// 52 of the 67 natural zones came out STRICTLY DENSER after the widening than before it, and 62 of
+// the 67 are within 5% or denser:
+//
+//     Stone bridge river  193 -> 106 a chunk,  but 0.325 -> 0.379 a square metre
+//     Western town        207 -> 144 a chunk,  but 0.169 -> 0.183 a square metre
+//     Grand canal         230 -> 148 a chunk,  but 0.387 -> 0.527 a square metre
+//     Oak wood            817 -> 561 a chunk,  but 0.667 -> 0.715 a square metre
+//
+// So the old bar was A ROAD WIDTH WRITTEN DOWN AS ITS ANSWER (AGENTS.md), and it would have gone red
+// again, by a different eight zones, at every future change to the road. It also asked different
+// things of different zones for no reason anybody chose: 150 over an ordinary chunk's 1,211 m2 of
+// ground is 0.124 a square metre, while 150 over a river chunk's 595 m2 is 0.252 - twice as much
+// cover demanded of the zone with the least ground to put it on.
+//
+// THE BAR IS THE SAME PHYSICAL REQUIREMENT, SAID ABOUT THE RIGHT THING. 150 pieces over the 1,211 m2
+// of natural ground a 48 m country chunk held at the carriageway the 150 was measured on - (48 -
+// 2*6.6)^2 - is 0.124 pieces per square metre. That is the floor, and being per square metre it does
+// not move when the road does. It is NOT a lowered bound: on the pre-widening tree where the 150 was
+// green, the thinnest zone per square metre was Snowcap Divide at 0.151, and on this tree it is Dry
+// lake at 0.138 - both above 0.124, and the old volcano's 24 boxes on 1,225 m2 is 0.020, which this
+// floor fails by a factor of six. Mutation-tested below the same way the 150 was.
+//
+// The ground is measured by asking the world's own surface() on a half-metre grid and counting
+// everything that is not road, bridge or water - exactly the three exemptions the paragraph above
+// names, no list of its own. See the note on the grid at STEP below: the reading is good to about
+// 1.5% of the chunk, against 11% of headroom under the thinnest zone.
+//
+// FIVE ZONES REALLY DID THIN PER SQUARE METRE, and they are written down here so the next person
+// does not rediscover them: Bluewater Bay 0.345 -> 0.235, Pine forest 0.364 -> 0.255, Dry lake
+// 0.161 -> 0.138, Orchards 0.307 -> 0.285, Canyon 0.191 -> 0.180. None is a fault in the painter.
+// Counted by colour family over a six-chunk sample of each on the same three seeds, Pine forest lost
+// six of its 32 trees to the wider road and its leaf-fall halved with them (102 -> 53 boxes a
+// chunk); Bluewater Bay's chunks lost their grass surface outright (BLADES 35 -> 0, BUSH 20 -> 0) as
+// more of each became road and sand; Dry lake's sand scrub fell faster than its area (106 -> 43).
+// All five are the surface MIX changing under a wider road, not the palette getting thinner, and all
+// five sit between 1.1x and 2.3x the floor. Dry lake is now the thinnest country in the game.
 {
  const NATURAL=new Set(['wood','open','rock','candy','volcanic'])
- const FLOOR=150
+ const FLOOR=.124                 // pieces per m2 of natural ground - see the derivation above
+ // HALF-METRE CELLS, AND THE RESOLUTION IS PART OF THE ASSERTION. A midpoint grid puts the road's
+ // edge inside a cell, so it counts the road as a whole number of cells: at 1 m it reads a 9.9 m
+ // road as 10 and a 6.6 m one as 7, which is 1.4% of the ground at this width and 4.5% at the old
+ // one - and a BEFORE/AFTER taken at two road widths then compares two different instruments. At
+ // 0.5 m both errors are under 1%. (Measured at 2 m, Canyon's density looked unchanged across the
+ // widening; measured properly it fell 8%. The grid was the whole of the difference.)
+ const STEP=.5, N=B/STEP, CELL=STEP*STEP
+ const groundArea=(w,b)=>{let cells=0
+  for(let a=0;a<N;a++)for(let c=0;c<N;c++){
+   const g=w.surface(b.x+(a+.5)*STEP,b.y+(c+.5)*STEP)
+   if(g!=='road'&&g!=='bridge'&&g!=='water')cells++}
+  return cells*CELL}
  const rows=[]
  for(const [z,list] of sample){
   const k=countryOf(z)
   if(!NATURAL.has(k))continue
-  let boxes=0,n=0
-  for(const {b,w,seed} of list){const G=(x,y)=>ground(seed,x,y);boxes+=draw(w,b,G).length;n++}
-  if(n)rows.push({z,k,d:boxes/n,n})
+  let boxes=0,area=0,n=0
+  for(const {b,w,seed} of list){const G=(x,y)=>ground(seed,x,y)
+   boxes+=draw(w,b,G).length;area+=groundArea(w,b);n++}
+  if(n)rows.push({z,k,per:boxes/n,area:area/n,d:boxes/Math.max(1,area),n})
  }
  rows.sort((a,b2)=>a.d-b2.d)
  assert(rows.length>=60,'only '+rows.length+' natural zones measured - the sweep is wrong')
+ // A ZONE WITH NO GROUND IN IT MUST NOT READ AS A DENSITY. Dividing a handful of boxes by a handful
+ // of square metres is noise, and noise that happens to come out high is a check that found nothing
+ // wrong without looking. Under 150 m2 a chunk - an eighth of a country chunk's ground - say so.
+ const starved=rows.filter(r=>r.area<150)
+ assert.equal(starved.length,0,starved.length+' natural zone(s) have almost no natural ground in a '
+  +'chunk, so their density below is noise:\n  '+starved.map(r=>r.z+' '+r.area.toFixed(0)+' m2').join('\n  ')
+  +'\nEither the zone really is all road and water - in which case it is not natural country and '
+  +'belongs in another line of the COUNTRY table - or surface() has stopped answering here.')
  const thin=rows.filter(r=>r.d<FLOOR)
  assert.equal(thin.length,0,thin.length+' natural zone(s) carry less than '+FLOOR+' pieces of ground '
-  +'cover in a 48 m chunk:\n  '+thin.map(r=>'  '+r.z+' ('+r.k+') '+r.d.toFixed(1)).join('\n')
-  +'\nA wood carries 820-1,250. A country this empty reads as a flat plane whatever it is painted, '
-  +'which is what the volcano read as at 24.')
- console.log('C  every one of '+rows.length+' natural zones carries at least '+FLOOR+' pieces a chunk; '
-  +'thinnest '+rows[0].z+' '+rows[0].d.toFixed(0)+', then '+rows[1].z+' '+rows[1].d.toFixed(0))
+  +'cover per square metre of natural ground:\n'+thin.map(r=>'  '+r.z+' ('+r.k+') '+r.d.toFixed(3)
+  +' - '+r.per.toFixed(1)+' pieces over '+r.area.toFixed(0)+' m2 a chunk').join('\n')
+  +'\nAn oak wood carries 0.72 and a redwood hollow 0.63. A country this empty reads as a flat plane '
+  +'whatever it is painted, which is what the volcano read as at 0.02. Note this is PER SQUARE METRE '
+  +'OF GROUND, so a wider '
+  +'road cannot cause it: if the per-chunk count fell but the density held, nothing is wrong.')
+ console.log('C  every one of '+rows.length+' natural zones carries at least '+FLOOR+' pieces per m2 of '
+  +'natural ground; thinnest '+rows[0].z+' '+rows[0].d.toFixed(3)+' ('+rows[0].per.toFixed(0)+' a chunk '
+  +'on '+rows[0].area.toFixed(0)+' m2), then '+rows[1].z+' '+rows[1].d.toFixed(3))
  for(const k of ['volcanic','rock','candy'])
-  console.log('   '+k.padEnd(9)+rows.filter(r=>r.k===k).map(r=>r.z+' '+r.d.toFixed(0)).join(' · '))
+  console.log('   '+k.padEnd(9)+rows.filter(r=>r.k===k).map(r=>r.z+' '+r.d.toFixed(2)).join(' · '))
 }
 
 // ================================================================================================
