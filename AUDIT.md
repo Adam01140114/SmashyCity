@@ -6374,3 +6374,27 @@ holding, so the HUD had been masking the region under test and halving this chec
 **Two rules, both already in this file, both re-earned:** a list of element names rots as silently
 as a grep for an expression, and *a number that does not move is not proof that nothing is wrong* -
 it can equally mean the thing you changed was not the thing in the picture. Look at the picture.
+
+## A permanent rule that a slider could switch off
+
+Robert's words were *"add a new rule where cars never go transparent"*, and `AGENTS.md` records it as
+permanent: **Cars never fade. Street furniture never fades.** The fix made the see-through band start
+1.6 m above the car, and a later commit turned that number into a developer-panel slider with the
+range `[-1, 6]`.
+
+The band's lower edge is `max(occluder base + 0.35, your car + floor)`. **Below a parked car's own
+1.48 m the second term stops protecting anything**, the edge falls back to the occluder's base, and a
+car standing inside a faded building's box dithers away with the building - precisely the fault that
+was reported. So the permanent rule had a switch on it, in the panel, four notches down.
+
+Two things to take from it:
+
+- **A rule and the knob that can break it are usually written on different days by different hands.**
+  The floor was a constant chosen to satisfy a rule; the slider was a convenience wrapped round the
+  constant later. Nothing connected the range to the rule, because at the time the range was written
+  the rule was somebody else's paragraph.
+- **`tools/seesolid.mjs` could not have caught it, and the reason is the fifth entry in "the six ways
+  a check goes blind".** It moves the slider to 3.25 to prove it reaches the GPU - *upward*, the
+  direction in which the rule only gets safer. A check that exercises a control in one direction has
+  tested half a control. It now asserts the bottom of the range against the parked car's height, read
+  out of `city/curb.js` rather than written down a second time.

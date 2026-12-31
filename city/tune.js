@@ -78,7 +78,14 @@ const DEFAULTS={...TUNE}
 export const TUNE_KIND={relief:'world',roadFlat:'world',traffic:'world',props:'world',
  seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view',speedZoom:'view',sparks:'view'}
 export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
- seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2],speedZoom:[0,.6],sparks:[0,2]}
+ // THE BOTTOM OF THIS RANGE IS A RULE, NOT A TASTE. The band's lower edge is
+ // max(occluder base + 0.35, your car + this), so at a floor below the height of a parked car the
+ // second term stops protecting anything and a car standing inside a faded building's box dithers
+ // away with the building - which is the exact fault Robert reported and the comment above describes.
+ // A parked car is 1.48 m (h:1.48 in city/curb.js), so the floor may not go below 1.5. Raising it is
+ // free and is what the slider is for; lowering it past here cannot make the game look better, it can
+ // only break a rule Robert made permanent. tools/seesolid.mjs holds this to the car's own height.
+ seeThroughFloor:[1.5,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2],speedZoom:[0,.6],sparks:[0,2]}
 // what to call each one in a menu, and what it does in a sentence a person can act on
 export const TUNE_LABEL={
  relief:['Terrain relief','0 is flat ground, 1 is the world as shipped, 2 is twice the hills'],

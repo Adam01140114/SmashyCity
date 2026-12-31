@@ -61,6 +61,7 @@
 // cannot pass when the floor is not there. `tools/tune.mjs` holds the other half: a view knob must
 // be read by something that draws, and must not move the ground.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {open, serve, sleep} from './cdp.mjs'
 
 const {srv, url} = await serve()
@@ -124,6 +125,39 @@ try {
   'the compiled cutaway does not bound the BOX cut by the floor: its lower edge is not '
   + 'max(box bottom + .35, car + uFloor). That edge used to be 0.6 m BELOW your car, which is why a '
   + '1.48 m parked car standing in a faded building\'s box dithered away with the building.')
+ // 1b. AND THE SLIDER CANNOT BE DRAGGED PAST THE RULE.
+ //
+ // Section 1 proves the slider reaches the GPU. It only ever moved it UP, to 3.25, which is the
+ // direction in which the rule gets safer - so for as long as it has existed this check could not
+ // have noticed a range whose BOTTOM breaks the thing the whole file is about. (AUDIT.md, "the six
+ // ways a check goes blind": it sampled where the fault is not.)
+ //
+ // The band's lower edge is max(occluder base + 0.35, your car + floor). Below a parked car's own
+ // height the second term protects nothing and a car standing inside a faded building's box dithers
+ // away with the building - the fault Robert reported. So the floor the developer panel can reach
+ // has to clear the tallest thing the permanent rule names, and that height is asked of the world
+ // (city/curb.js parks them) rather than written here twice.
+ {
+  const curb = readFileSync(new URL('../city/curb.js', import.meta.url), 'utf8')
+  const m = /type:'curbCar'[^}]*?h:([\d.]+)/.exec(curb)
+  assert(m, 'could not read the parked car\'s height out of city/curb.js, so this check cannot say '
+   + 'what the see-through floor has to clear. Look for the curbCar the kerb parks.')
+  const carH = parseFloat(m[1])
+  const tune = readFileSync(new URL('../city/tune.js', import.meta.url), 'utf8')
+  const g = /seeThroughFloor:\[([-\d.]+),\s*([\d.]+)\]/.exec(tune)
+  assert(g, 'could not read the see-through floor\'s slider range out of city/tune.js')
+  const lo = parseFloat(g[1])
+  assert(lo >= carH,
+   'the See-through slider in the developer panel goes down to ' + lo + ' m, and a parked car is '
+   + carH + ' m tall. At any floor below the car\'s own height the band\'s lower edge falls back to '
+   + 'the occluder\'s base + 0.35 m, so a car standing inside a faded building\'s box dithers away '
+   + 'with the building - which is the fault Robert reported in these words: "add a new rule where '
+   + 'cars never go transparent". A permanent rule that a slider can switch off is not a rule. '
+   + 'Raise the bottom of seeThroughFloor\'s range in city/tune.js to at least ' + carH + '.')
+  console.log('see solid: the slider bottoms out at ' + lo + ' m, clearing the ' + carH
+   + ' m parked car it has to keep solid')
+ }
+
  assert(r.cyl > 0,
   'the compiled porthole no longer reads `over = vWorld.y > uFocus.y + uLift`. That is deliberate and '
   + 'it is asserted so nobody re-applies the see-through floor to it: the porthole is 3.5 m wide and '
