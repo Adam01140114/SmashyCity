@@ -5479,8 +5479,13 @@ its 45-minute threshold - so every instrument said "it is just sharing the machi
 running at all. `node tools/pageerr.mjs` was in state **T**, suspended, and its parent was the
 batch's own shell.
 
-It was stopped when the harness moved the foreground command into the background. A suspended
-process burns no CPU, ages slowly, and holds its parent open forever, so:
+**It was stopped by another Claude session on this Mac**, which SIGSTOPped the SmashyCity checks for
+three quarters of an hour to free the machine for something the user was watching, and said so
+afterwards. I had first written here that the harness did it when it moved my foreground command to
+the background - that was a guess that fitted the evidence, and it was wrong. The correction matters
+more than the original note: **on a shared machine your processes can be paused by somebody who is
+not you, deliberately and for a good reason, and nothing in the process tree says which.** A
+suspended process burns no CPU, ages slowly, and holds its parent open forever, so:
 
 - **`reap.mjs` structurally cannot see it.** Its test is age and duplicates; a wedged run under
   45 minutes looks exactly like a healthy one, and a wedged run OVER 45 minutes is reported as
@@ -5489,6 +5494,9 @@ process burns no CPU, ages slowly, and holds its parent open forever, so:
   as "nothing is wrong" when it is the symptom.
 - It was found by another agent in passing, who correctly left it alone because it belonged to
   somebody else's shell.
+
+Work interrupted that way is not work that failed: results from a paused run are INCOMPLETE, not
+red. Re-run them rather than reading anything into them.
 
 **`ps -o stat` is the only thing that answers it.** `T` is stopped; `R`/`S` is alive. When a batch
 stops producing results and the machine looks fine, check the state before you conclude it is slow -
