@@ -71,7 +71,15 @@ assert(VIEW.length,'no view knobs at all - if they have been removed, remove the
 // -400,-300 went 12.498949 -> 12.499116 (a sixth of a millimetre, three chunks of ring away from any
 // water), -1200,640 went 13.611219 -> 14.187339 and 960,1032 went 10.469147 -> 11.225247. Taken the
 // way the paragraph above says, from the tree that is being committed, not nudged until this passed.
-const SHIPPED=[6.959399,0.684023,12.499116,58.510098,0.000000,14.187339,11.225247]
+// RE-TAKEN again after the airfield siting work of Dec 31 (city/world.js `airfieldSite`: an airfield
+// is only named where all nine chunks of its 3 x 3 area are the airfield's, and the three-in-four hash
+// is gone with it - see PROGRESS-LOOP.md). ONE of the seven moved, and it is the only one of them with
+// an airfield in reach: -1200,640 went 14.187339 -> 13.952079. The spot itself is Dry lake in both
+// builds and nothing on its own chunk changed; the area three chunks south stopped being an airfield
+// (the bay runs down its west column) and the area three chunks east became one, so the basin that
+// reaches 136 m from a field's centre moved. Taken from `git archive HEAD` into a clean tree, as the
+// paragraph above requires, not from the working copy and not nudged until this passed.
+const SHIPPED=[6.959399,0.684023,12.499116,58.510098,0.000000,13.952079,11.225247]
 const now=land()
 now.forEach((v,i)=>assert(Math.abs(v-SHIPPED[i])<1e-9,
  'at the defaults the ground at '+spots[i]+' is '+v+', and the build this was measured from says '
