@@ -1,6 +1,11 @@
 import {openAt} from './shops.js'
 // On a phone there is no E.
-const TAPKEY=()=>document.body.classList.contains('touch')?'Tap':'E'
+// A PROMPT MAY BE ASKED FOR OUTSIDE A BROWSER. The checks import these modules into node and ask
+// them what they would say; there is no `document` there, and this threw before it could answer -
+// tools/chop.mjs died at the first call with `document is not defined`, so a whole check stopped
+// asserting anything the day the touch wording went in. Off a page there is no touch screen, so
+// the keyboard word is the right answer rather than a fallback.
+const TAPKEY=()=>typeof document!=='undefined'&&document.body?.classList.contains('touch')?'Tap':'E'
 // City discoveries work in free roam. Pins are optional, rewards are once per run.
 export const visits={
  parkade:['Drive up all three ramps to the roof',60],

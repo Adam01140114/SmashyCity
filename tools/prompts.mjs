@@ -37,8 +37,25 @@ for(const word of ['enter','go outside','go inside','take the lift','go up','go 
   fail('the prompt has no wording for "'+word+'"')
 
 // --- the prompt names a BUTTON, and the right one for the pad ----------------------------------------
-if(!/Press <kbd>'\+actKey\(q\.idx\)\+'<\/kbd> to '\+a\.what/.test(main))
- fail('the floating prompt does not name the action button alongside what it does')
+// THE PROPERTY, NOT THE EXACT TEXT. This asked for the whole expression spelled one particular way
+// and broke when the prompt learned to say "Tap" on a phone - the key and the deed moved either
+// side of a conditional and the regex could no longer see them, though both were still there. The
+// fourth check in one day to fail on correct code for this reason; AGENTS.md now has a rule about
+// it. What has to be true is that the prompt names the control AND says what it does, and that on
+// a touch device it asks before naming a key nobody has.
+{
+ // There are two `const txt=` in main.js - the HUD strip and the floating prompt - so this takes the
+ // one that is about an interaction. Matching the first was how the first version of this fix read
+ // the wrong line and failed on a file that was correct.
+ const line=(main.match(/const txt=[^\n]*a\.what[^\n]*/)||[''])[0]
+ if(!line) fail('the floating prompt no longer builds its text in one place, so nothing here can '
+  +'tell whether it names a control at all')
+ if(!/actKey\(/.test(line)) fail('the floating prompt does not name the action button alongside what '
+  +'it does: '+line.slice(0,120))
+ if(!/a\.what/.test(line)) fail('the floating prompt names a button but not what it does: '+line.slice(0,120))
+ if(!/touching\(\)/.test(line)) fail('the floating prompt names a key without asking whether this is '
+  +'a touch device, so a phone is told to press something it has not got: '+line.slice(0,120))
+}
 for(const fn of ['actKey','fireKey','viewKey','boostKey']){
  // Bounded at the function's OWN closing brace, not by a character count. A fixed window runs off the
  // end into the next function - and the next function here is another key helper that still has the
