@@ -1560,3 +1560,37 @@ not this operating point at all - it is "the device speed where 60 fps stops bei
 was between 3x and 4x of this Mac's single core before any of today's work. Whether it has moved to
 4x or 5x is the question his phone actually asks, and it wants a fresh run of the curve in
 "The throttle curve" above, driving rather than parked.
+
+## The phone frame on a quiet machine, 31 December
+
+The section above was measured while this Mac was at load 5–11, and said so. Re-taken at **load 3.1–3.4**,
+`tools/phonecost.mjs`, same seed, spot, viewport and 6× throttle, three runs:
+
+```
+  frame p50 17.4 / 17.1 / 17.4 ms   =  57.5 / 58.5 / 57.5 fps
+  p95       24.9 / 24.2 / 24.4 ms   =  about 41 fps
+  p99       41.3 / 27.1 / 29.3 ms
+  worst     51.1 / 40.3 / 49.1 ms
+  street boxes 1,604 (was 3,257-3,436)
+```
+
+**Against the 12.05 fps this file was opened to explain, that is 4.8× — and the median is within
+half a frame of 60.** For the record of how far the reasoning moved: a day earlier this file
+concluded 60 fps was *not reachable at this throttle even with every line of drawing code deleted*,
+on a simulation bill that has since halved.
+
+### But "60 fps at all times" is about the TAIL, and the tail is not there yet
+
+Robert's words were *"a smooth 60fps at all times"*. A median of 57.5 is not that:
+
+- **1 frame in 20 takes 24 ms** (41 fps).
+- **1 frame in 100 takes 27–41 ms**, and the worst frame in a run is 40–51 ms.
+
+A 41 ms frame is a visible hitch, and a player feels the hitch, not the median. **The median and the
+tail are different engineering problems** — the median is the steady cost of drawing a frame, and the
+tail is whatever happens occasionally: a chunk mesh being built, a relief being recentred, a garbage
+collection. The costed candidates listed above are all median work; none of them is aimed at p99.
+
+**So the honest statement of where this stands is two numbers, not one:** the median is essentially
+at 60 and the 95th percentile is at 41. Anyone quoting a single fps figure for this game is quoting
+the half of it that is already solved.
