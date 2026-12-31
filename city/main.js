@@ -215,6 +215,12 @@ if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,pr
  // the developer switches, so a check can flick one and watch what changes rather than reading the
  // code that reads it - tools/boostoff.mjs does exactly that with the turbo
  setSwitch,get SWITCH(){return SWITCH},setTune,get TUNE(){return TUNE},
+ // WHICH CAR THE AUTO-WALK IS AIMED AT, read-only. carToward() may legitimately pick a car that is
+ // moving - on an empty road at night the only one in sight is - and when that car drives off, the
+ // walk not finishing is the game working, not failing. Nothing outside could tell those two apart,
+ // so tools/getin.mjs failed about one run in four and the difference was written off as browser
+ // timing for days.
+ autoWalk(){return autoWalk?{car:autoWalk.car,at:autoWalk.at,far:autoWalk.far}:null},
  // Put the car (and the avatar, if you got out) at x,y and tell me what country that is.
  go(x,y){
   Object.assign(g.p,{x,y,v:0,vx:0,vy:0})

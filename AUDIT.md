@@ -6588,3 +6588,33 @@ nothing is looking, and the old-check-new-fault mutation is how you find out whi
 directions — the new check against the old fault, and the old check against the new one. If the
 second comes back green, say so in the report and in the entry here, because what you have found is
 not a bug that is fixed, it is a guard that was never standing.
+
+## "A flake" was a check that did not know the rule it was testing
+
+`tools/getin.mjs` passed when run alone and failed in a loaded batch, so for days it was filed as
+browser timing and left. It was nothing of the kind. Three separate faults, none of them timing:
+
+1. **It asserted a dotted line where the game correctly draws none.** `city/main.js` draws no guide
+   line while `carNear()` is true, because inside about `carLength/2 + 1.9 m` you simply press Get in
+   and a line to a car you are touching is clutter. The check asserted a line wherever the walker
+   happened to land. It looked intermittent only because **traffic moves between runs**, so the same
+   spot was sometimes inside that radius and sometimes outside.
+2. **Then it stood on the boundary instead of clear of it.** Backing off until `carNear()` goes false
+   leaves the walker centimetres outside a line that moving traffic redraws every frame - measured at
+   5.4 and 5.2 m against a threshold near 4.1 - and a car drifting in between the step and the press
+   put it back inside. *A measurement taken at the edge of the thing being measured is a coin toss.*
+3. **And it could not tell a broken walk from a target that drove away.** `carToward()` picks a
+   moving car on purpose when it is the only one in sight, and when that car leaves, the walk not
+   finishing is the game working. Nothing outside could see which had happened, so a correct refusal
+   and a real fault produced the same red.
+
+**"Flaky" is a diagnosis, and it is almost always the wrong one.** It ends the investigation while
+leaving the check in place, which is the worst of both: nobody trusts it and nobody fixes it. Every
+time this repo has looked closely at a "flake" it has found a check asserting something false, a
+measurement taken at a boundary, or two different outcomes collapsed into one red. **Before writing
+"flaky", say what the two runs did differently** - here it was one number, the distance to the
+nearest car, and the game's own rule was sitting on the element in `line.dataset.near` the whole
+time.
+
+`city/main.js` now exposes `__dev.autoWalk()` so the chosen car is visible from outside, because the
+thing that made this untestable was that nobody could see what the walk was aimed at.
