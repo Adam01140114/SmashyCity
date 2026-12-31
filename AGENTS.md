@@ -128,12 +128,19 @@ come through, not with a flag in each of the dozen files that plant trees.
 - **Never trust two model functions with one name.** The model chain asks each in turn and the first
   one to say yes wins, so a shared name means the other silently never draws again. `tools/typenames.mjs`
   is the only thing that catches it.
-- **Never pin a check to the spelling of an expression.** Three went red in one day for this, each
+- **Never pin a check to the spelling of an expression.** `tools/spellbound.mjs` is the ledger that
+  keeps this from spreading: it counts every place a check matches against the text of a source file
+  (34 checks, 193 sites on 2026-12-30) and fails when a file JOINS the list or grows. When you
+  rewrite one to test behaviour instead, lower its count there - the check tells you to. **Six** went
+  red in one day for this, each
   about code that was right: `missiles.mjs` grepped `city/air.js` for the literal `missile(g,a)` and
   broke when the rockets learned to follow the crosshair and the call became `missile(g,a,A)`;
   `roofcut.mjs` asked for `uFocus.y-.6` and broke when that floor became a developer slider; a
   `modelsplit.mjs` assertion read `auto()`'s own body and broke when `auto()` was wrapped and the
-  dispatch moved one function along. A test tied to the punctuation of an argument list or the text
+  dispatch moved one function along. Then `aliens.mjs` grepped a palette that had moved file,
+  `turbo.mjs` wanted `mouse.fire&&walking` after Robert asked to shoot from a plane made it
+  `mouse.fire&&(walking||airborne)`, and `lookstick.mjs` demanded a FIRE button by id that a design
+  change he kept had replaced with a tap. A test tied to the punctuation of an argument list or the text
   of a sum **fails on every improvement to the thing it guards**, which teaches the next person to
   stop reading it. Ask what the line has to be TRUE OF: that the call passes a heading at all, that
   the band's lower edge is derived from the car rather than the box, that the chain is asked before
