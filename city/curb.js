@@ -167,7 +167,16 @@ export function curbside(seed,b){
   const busy=rate*(.64+r()*.72)*TUNE.props
   for(let t=11.5+r()*3;t<37;t+=5.6+r()*2.25){
    if(r()>busy||Math.abs(t-24)<3.4)continue
-   const d=5.39+r()*.19,[u,v]=point(t,d)
+   // HOW FAR OUT A PARKED CAR STANDS, measured off the kerb rather than typed.
+   // A kerb car parks AGAINST the kerb: its outer flank a hand's width inside the kerb stone, its
+   // body overlapping the kerb lane, which is what parking at a kerb looks like and why a divided
+   // road is skipped above. 5.39 was that distance written down as its answer, for a 13.2 m
+   // carriageway: flank at 6.46 against a 6.6 m edge, a 0.14 m gap. At 19.8 m the same 5.39 leaves
+   // the car stranded 3.44 m short of the kerb in the middle of the road - it did not follow the
+   // road out. Derived, it gives back exactly 5.39 at 6.6, so nothing moves at the old width.
+   // (The flank allowance is the 1.07 m half-width the original number was set against; `free()`
+   // below still rejects any car that cannot fit where this puts it.)
+   const d=TERRAIN.roadEdge-1.21+r()*.19,[u,v]=point(t,d)
    if(b.over&&overAt(b.over,u,v,3))continue
    const [x,y]=at(seed,b,u,v),[x1,y1]=at(seed,b,...point(t+2,d))
    const model=pick(r,b.rural?country:city),p=autos[model]

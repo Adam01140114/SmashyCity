@@ -8,9 +8,10 @@ import {generate,World} from '../city/world.js'
 import {crowds} from '../city/curb.js'
 import {logical,project} from '../city/alignment.js'
 import {lanes} from '../city/motorists.js'
+import {TERRAIN} from '../city/terrain.js'
 const {carNear}=await import('../city/walker.js')
 const models=new Set(),paints=new Set(),types=new Set()
-let total=0,lots=0,people=0,tags=0
+let total=0,lots=0,people=0,tags=0,parked=0
 for(let seed=1;seed<=16;seed++)for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
  const b=generate(seed,i,j)
  if(!['Old town','Orchards','Sunset Strip','Downtown'].includes(b.zone))continue
@@ -20,7 +21,22 @@ for(let seed=1;seed<=16;seed++)for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
   if(o.type!=='curbCar')continue
   const [x,y]=b.aligned?logical(seed,o.x,o.y):[o.x,o.y]
   const u=x-b.x,v=y-b.y,off=Math.min(u,48-u,v,48-v)
-  assert(off>5.28&&off<5.72)
+  // A PARKED CAR PARKS AT THE KERB, and that is a relationship, not a number. 5.28..5.72 was a
+  // 13.2 m carriageway written down as its answer: it stayed green while the road widened to
+  // 19.8 m and left every kerb car stranded 3.44 m short of the kerb in the open road. Ask the
+  // thing that is actually true - the flank is just inside the kerb stone, and never over it.
+  const flank=off+1.07
+  // The outer bound is the kerb STONE's outer face, not the tarmac: the widest jitter draw has
+  // always put a flank about 5 cm over the tarmac edge, at 6.6 m exactly as at 9.9, and a car
+  // overhanging the kerb stone it is parked against is what parking looks like. What it may never
+  // do is reach the footway beyond the stone.
+  assert(flank<=TERRAIN.kerb,
+   'a kerb car\'s flank is at '+flank.toFixed(2)+' against a kerb face at '+TERRAIN.kerb
+   +' - it is parked up on the pavement')
+  assert(TERRAIN.roadEdge-flank<.45,
+   'a kerb car\'s flank is '+(TERRAIN.roadEdge-flank).toFixed(2)
+   +' m short of the kerb - it is stranded in the open road, not parked at the kerb')
+  parked++
   const along=Math.max(Math.min(u,48-u),Math.min(v,48-v))
   assert(along>10&&along<21)
   models.add(o.model);paints.add(o.paint)
@@ -32,7 +48,7 @@ for(let seed=1;seed<=16;seed++)for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
 }
 assert(total>lots*2&&models.size>=10&&paints.size===12&&people>lots*2)
 assert(tags>0&&['scraps','adboard','stall'].every(t=>types.has(t)))
-console.log({lots,total,people,tags})
+console.log({lots,total,people,tags,parked})
 // The start is pinned here on purpose: this is about the cars parked along a kerb, not about where
 // a run begins (city/start.js).
 const g=new Getaway(()=>{},{mode:'Cruise',seed:413,start:{x:0,y:-12}}),q=g.players[0]
