@@ -1289,6 +1289,37 @@ second over 168 frames, which is **6.3 ms a frame.**
 > ceiling with free *simulation* is 1000 / 27.5 = about **36 fps**. Neither half reaches it alone and
 > the two together do not either.
 
+### THAT CONCLUSION IS OUT OF DATE, AND IT WAS MINE. Re-measured 31 December.
+
+The paragraph above rests on one number - a simulation bill of **694 ms of every second** - and that
+number has roughly **halved** since it was taken. `tools/phonecost.mjs` on the same seed, spot and
+6x throttle now reads **21.8 ms a frame, 45.9 fps**, against the 12.05 fps this file was opened to
+explain. The arithmetic above predicted 46 fps as the ceiling *with drawing deleted*; the game is at
+45.9 fps **with the drawing still in it**, which is the clearest possible sign that the premise moved
+rather than the prediction being clever.
+
+`tools/simcost.mjs`, same conditions, says which half is now the binding one:
+
+```
+  84.7% incl   frame     main.js
+  43.3% incl   drive     third.js      <- the DRAWING path
+  28.2% incl   step      game.js       <- the SIMULATION
+  25.0% incl   sync      third.js
+  18.2% incl   draw      streets.js
+```
+
+**The halves have swapped.** When the paragraph above was written, simulation was the floor nothing
+could get under and drawing was the part with room in it. It is now the other way round: the
+simulation is about 300 ms a second, not 694, and *drawing is the larger half*. Sixty frames a second
+at this throttle needs about **5 ms a frame** off 21.8, and the place with 5 ms in it is the draw
+path - which the old arithmetic had written off as already free.
+
+**The lesson is this file's own, turned on its author.** A conclusion is only as live as the
+measurement under it, and "not reachable" is the most expensive kind of stale conclusion there is,
+because it stops anyone looking. This one stood for a day and would have stood indefinitely: nothing
+re-measured it, because the sentence read like a fact about the engine rather than a reading taken on
+a Tuesday. **Every "impossible" in this file should carry the date of the number that makes it so.**
+
 **But the throttle curve says that is the wrong question.** At 1x, 2x and 3x this build already holds
 a flat 59.9 fps for twenty seconds of driving with the start fixed. The device speed where 60 fps
 stops being reachable is **between 3x and 4x of this Mac's single core**, and what to do about a phone
