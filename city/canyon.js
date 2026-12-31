@@ -123,11 +123,21 @@ export function canyonIn(seed,i,j,b,ground){
  // within 9.5 m of a crossing (half the 13 m deck plus half a 6 m piece). At 9.9 m of half width both
  // were inside the tarmac - a metre-high stone wall laid along the outer lane of the street, and
  // another laid across it at every bridge, which is the fault this comment says was fixed.
+ // ...AND NOWHERE SOMETHING IS ALREADY STANDING. A railing is laid along a line, so it is the one thing
+ // here that does not get to choose where it goes - it can only be left out. Moving it off the
+ // carriageway (above) moved it 3.3 m further from the street's centre line, which is out among the
+ // desert's own boulders and buttes: tools/planted.mjs found 13 railing pieces inside a butte, 11
+ // boulders inside a railing, and three more in a boulder, a prickly pear and a natural arch. `make()`
+ // has already filled the block by the time canyonIn() is asked, and the gorge's own boulders and
+ // hoodoos go down above this, so everything solid that could be in the way is in b.items to be asked.
+ const clear=(gx,gy,gw,gl)=>!b.items.some(q=>q.block&&q.w&&q.l&&
+  Math.abs(gx-q.x)<(gw+q.w)/2&&Math.abs(gy-q.y)<(gl+q.l)/2)
  const bridges=crossings(G).map(c=>c[0])
  for(const sy of [G.y0+48,G.y0+96]){
   if(sy<y||sy>=y+B)continue
   for(let u=0;u<B;u+=6){const cx=x+u+3,side=G.mid(cx)>sy?1:-1,ry=sy+side*(ROAD_EDGE+.5)
    if(bridges.some(bx=>Math.abs(cx-bx)<ROAD_EDGE+3))continue
+   if(!clear(cx,ry,6,.4))continue
    if(gorgeDepth(G,cx,ry+side*3)>1)put({type:'guard',x:cx,y:ry,w:6,l:.4,z0:0,h:1,top:0,block:true,mat:'stone'})}
  }
  // THE BRIDGES: A DECK THAT MEETS THE ROAD AT BOTH OF ITS ENDS, railings, a steel arch under (the
@@ -175,7 +185,9 @@ export function canyonIn(seed,i,j,b,ground){
   // ROAD_EDGE + 0.25), whatever the road is widened to next.
   const dw=2*ROAD_EDGE,rail=ROAD_EDGE+.25
   put({type:'span',x:bx,y:(ya+yb)/2,w:dw,l:yb-ya,ax:'y',a0:za,a1:zb,g,h:top-g,block:false,arch:true})
-  for(const s of [-1,1])for(let v=ya;v<yb-.1;v+=6){const len=Math.min(6,yb-v),m=v+len/2,d=deck(m),gg=ground(seed,bx+s*rail,m);put({type:'guard',x:bx+s*rail,y:m,w:.5,l:len,g:gg,z0:Math.max(0,d-gg-.6),h:d-gg+1,block:true,mat:'stone',top:d-gg})}
+  for(const s of [-1,1])for(let v=ya;v<yb-.1;v+=6){const len=Math.min(6,yb-v),m=v+len/2,d=deck(m),gg=ground(seed,bx+s*rail,m)
+   if(!clear(bx+s*rail,m,.5,len))continue
+   put({type:'guard',x:bx+s*rail,y:m,w:.5,l:len,g:gg,z0:Math.max(0,d-gg-.6),h:d-gg+1,block:true,mat:'stone',top:d-gg})}
   put({type:'arch',x:bx,y:(ya+yb)/2,w:dw,l:yb-ya,h:top-g,top:top-g,g,block:false})
  }
 }
