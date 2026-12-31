@@ -2034,8 +2034,21 @@ void main(){
  }
  // one view: the camera over that player's shoulder (or swooping down to it), drawn into its part of the canvas
  // where a point of the world shows in view i (canvas pixels), or null when it's behind the camera
+ // WHERE A POINT IS ON SCREEN, THROUGH THE CAMERA THAT ACTUALLY DREW THAT VIEW.
+ //
+ // This used `camFor(i)` always - the perspective camera - and the driving view is drawn with an
+ // ORTHOGRAPHIC one. For that view it was projecting through a camera with identity matrices and
+ // returning `[2.22, 0.028]` with p.z === 1 for a point plainly on screen, i.e. null. Both callers
+ // in main.js happen to guard it (`solid.includes(v)` on foot, `behind` in the chase-behind and
+ // cockpit views), so the game was never wrong - but it is a trap with no sign on it: it cost one
+ // agent a workaround and sent a check of mine down a wrong path before I found the same thing.
+ //
+ // Every method that draws a view now records which kind of camera it used, so this answers for the
+ // view on screen rather than for the one it assumed.
  project(i,x,y,z){
-  const cam=this.camFor(i),v=this.rects?.[i];if(!v)return null
+  const v=this.rects?.[i];if(!v)return null
+  const cam=this.drewWith?.[i]==='ortho'?this.ortho?.[i]:this.camFor(i)
+  if(!cam)return null
   const p=new T.Vector3(x,this.gnd(x,y)+z,-y).project(cam);if(p.z>1||Math.abs(p.x)>1.2||Math.abs(p.y)>1.2)return null
   return [v.x0+(p.x+1)/2*v.w,v.y0+(1-p.y)/2*v.h]
  }
@@ -2045,6 +2058,7 @@ void main(){
  // hills, bridges, tunnels and stacked roads can be drawn right.
  drive(g,view,cam2,t){
   const i=view.i||0,x0=view.x0||0,y0=view.y0||0;(this.rects||(this.rects=[]))[i]={x0,y0,w:view.w,h:view.h}
+  ;(this.drewWith||(this.drewWith=[]))[i]='ortho'
   const cam=(this.ortho||(this.ortho=[]))[i]||(this.ortho[i]=new T.OrthographicCamera(-1,1,1,-1,1,1200))
   // THE STUNT CINEMATIC, FOR A CAMERA WITH NO LENS (city/stuntcam.js stuntOrtho, which has the whole
   // argument). chase() gets a dolly, a drop, an orbit and a long lens; an orthographic camera can use
@@ -2181,6 +2195,7 @@ void main(){
  chase(g,view,q,t,zoom=1){
   const a=q.car;if(!a)return
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
+  ;(this.drewWith||(this.drewWith=[]))[i]='persp'
   ;(this.reachV||(this.reachV=[]))[i]=264;g.viewReach=Math.max(...this.reachV.filter(Boolean))
   this.sync(g,t,a,238,i);this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
   for(const e of this.chunks.values())for(const s of e.signals||[]){const o=s.userData.o,st=light(o.I,o.J,o.dir,g.t);s.material=this.sigMat[st];s.position.set(s.userData.x,s.userData.g+(st==='red'?5.55:st==='amber'?5.2:4.85),-s.userData.y)}
@@ -2327,6 +2342,7 @@ void main(){
  // looking down at you (k: seconds since). The page turns it black and white; the WASTED text is over it.
  deathCam(g,view,p,t,k){
   const i=view.i||0;(this.rects||(this.rects=[]))[i]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
+  ;(this.drewWith||(this.drewWith=[]))[i]='persp'
   ;(this.reachV||(this.reachV=[]))[i]=150;g.viewReach=150
   this.sync(g,t,p,150,i);this.cut.uCut.value=0;this.cut.uOccN.value=0
   const cam=this.camFor(i),base=this.gnd(p.x,p.y)+(p.z||0),e=1-Math.exp(-k*.55)
@@ -2480,6 +2496,7 @@ void main(){
  render(g,view,q,look,t,dt){
   const w=q.walker;if(!w)return
   ;(this.rects||(this.rects=[]))[view.i||0]={x0:view.x0||0,y0:view.y0||0,w:view.w,h:view.h}
+  ;(this.drewWith||(this.drewWith=[]))[view.i||0]='persp'
   ;(this.reachV||(this.reachV=[]))[view.i||0]=240;g.viewReach=Math.max(...this.reachV.filter(Boolean))
   this.sync(g,t,w,190,view.i||0)
   this.pinBeam(view.nav?.target);this.cut.uCut.value=0;this.cut.uOccN.value=0
