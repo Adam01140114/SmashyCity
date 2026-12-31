@@ -10,13 +10,23 @@
 //
 // WHAT IT GUARDS, and each limit is above a measured value, never under one:
 //
-//  1. THE HEAVIEST CHUNK. Measured 30 December, seed 413, 961 chunks: the worst chunk in the world is
-//     1,534 boxes, at chunk (-8,8) in Old town. The limit is 1,700. A new model, or a denser placement
-//     rule, that pushes one chunk past that is asking the renderer for a third as much again in the
-//     single worst place a player can stand, and the frame rate on this Mac will not mention it.
+//  1. THE HEAVIEST CHUNK. Re-measured 31 December, seed 413, 961 chunks, WITH the groundworks that
+//     this check could not see until then: the worst chunk in the world is 1,331 boxes, at chunk
+//     (-8,8) in Old town, of which 28 are the ground it stands on. The limit is 1,700. A new model,
+//     or a denser placement rule, that pushes one chunk past that is asking the renderer for a
+//     quarter as much again in the single worst place a player can stand, and the frame rate on this
+//     Mac will not mention it.
 //
-//  2. BURIED BOXES, as a share of everything placed. Measured the same day: 45,085 of 520,643 boxes -
-//     8.66% at this check's sampling density - are sealed inside another box and can never be seen from
+//     The figure this paragraph used to quote was 1,534, measured 30 December. It was never
+//     re-measured and the world moved under it; the same sweep read 1,303 before groundworks were
+//     added to the count. A limit is only as honest as the measurement beside it, and a stale
+//     measurement in a comment is how a limit stops meaning anything - this file now says when each
+//     number was taken and what it included.
+//
+//  2. BURIED BOXES, as a share of everything prop() PLACES - not of the new total, see the note at
+//     `share` below. Re-measured 31 December: 4,371 of 468,307 boxes - 0.93% at this check's
+//     sampling density (the 8.66% this paragraph used to quote was 30 December and has not been
+//     true for some time) - are sealed inside another box and can never be seen from
 //     any angle (tools/buried.mjs is the detector, PERFORMANCE.md records the finding, which at its own
 //     finer density reads 44,620 and 8.57%). That is work the GPU is asked for and throws away. The
 //     limit is 9.2%. This is deliberately a RATIO and not a count, so adding detail that CAN be seen
@@ -51,6 +61,7 @@ class Shape{scale(){return this}translate(){return this}}
 globalThis.window={THREE:{BoxGeometry:Shape,SphereGeometry:Shape,CylinderGeometry:Shape,
  Color:class{setStyle(){return this}convertSRGBToLinear(){return this}},MeshStandardMaterial:class{}}}
 const {prop}=await import('../city/models.js')
+const {streetDetail}=await import('../city/civic.js')
 const {World,B}=await import('../city/world.js')
 
 const CHUNK_BOXES=1700      // measured worst 1534, chunk (-8,8) Old town, seed 413, 30 Dec
@@ -111,18 +122,53 @@ for(const [type,o] of need){
  per.set(type,{boxes,bur})
 }
 
-let total=0,buried=0,worst={boxes:-1}
+// AND THE GROUND EVERYTHING STANDS ON, which this check could not see until 31 December.
+//
+// city/civic.js streetDetail() lays the foundations, pads and kerb details, and they ride in the
+// SAME static chunk mesh as prop() - the renderer is handed both together. For as long as this
+// check has existed it counted one of them. That is 9,754 boxes on seed 413, 2.1% of everything
+// drawn, invisible to the one check whose whole job is to notice.
+//
+// IT WAS CAUGHT BY A NUMBER THAT DID NOT MOVE. The night a building's foundation became a raft
+// across its whole footprint rather than a ring round its edge - 1,784 boxes added at a stroke -
+// this check read the same total before and after, and that was nearly written down as evidence the
+// change was free. "The number did not move" is one of two possibilities and the other one is that
+// nothing was looking. (AUDIT.md, "the six ways a check goes blind".)
+//
+// COUNTED PER ITEM, ON ITS REAL CHUNK, not through the sixteen-position per-type costing above.
+// That costing exists for the BURIED ratio - a model can be solid at the origin and hollow a metre
+// away - and it is the wrong instrument here: run against a synthetic position it finds 2,104 of
+// the 9,754 boxes, because a foundation is shaped by the ground and the block it sits on, both of
+// which the synthetic position throws away. A quarter of a category is still a blind spot.
+const groundOf=c=>{
+ let n=0
+ for(const o of c.items||[]){
+  if(!o.type)continue
+  const r=rec()
+  try{streetDetail(r,o,c,413)}catch(e){continue}
+  n+=r.out.length
+ }
+ return n
+}
+
+let total=0,buried=0,ground=0,worst={boxes:-1}
 for(const c of chunks){
  let b=0,u=0
  for(const o of c.items||[]){const p=per.get(o.type);if(!p)continue;b+=p.boxes;u+=p.bur}
- total+=b;buried+=u
- if(b>worst.boxes)worst={boxes:b,buried:u,zone:c.zone||'(none)',at:[c.i,c.j]}
+ const g=groundOf(c)
+ total+=b+g;buried+=u;ground+=g
+ if(b+g>worst.boxes)worst={boxes:b+g,buried:u,zone:c.zone||'(none)',at:[c.i,c.j]}
 }
-const share=100*buried/Math.max(1,total)
+// THE BURIED SHARE IS OVER prop()'s OWN POPULATION, not the new total. Its 9.2% limit was
+// calibrated against the boxes the sixteen-position costing examines, and groundworks are counted
+// but never buried-tested - putting them in the denominator alone would quietly deflate the ratio
+// and make the limit easier every time a foundation grew. A ratio whose two halves count different
+// things is not a ratio.
+const share=100*buried/Math.max(1,total-ground)
 const hollow=[...per].filter(([,p])=>p.bur>0).sort((a,b)=>b[1].bur-a[1].bur)
 
 console.log('box budget: seed 413, '+chunks.length+' chunks, '+need.size+' model types placed')
-console.log('  boxes placed              '+total)
+console.log('  boxes placed              '+total+'  (of which '+ground+' are groundworks)')
 console.log('  sealed, never visible     '+buried+'  ('+share.toFixed(2)+'%, limit '+BURIED_SHARE+'%)')
 console.log('  heaviest chunk            '+worst.boxes+' boxes at '+worst.at.join(',')+' in '+worst.zone
  +'  (limit '+CHUNK_BOXES+')')

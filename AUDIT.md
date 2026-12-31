@@ -6424,3 +6424,37 @@ Two things worth keeping:
   that nothing was looking. The same mistake, in a picture rather than a number, cost an agent its
   measurement tonight: the HUD was covering the corners of every screenshot it was counting, the
   figure barely moved, and "that cost nothing" was written down before anybody looked at the image.
+
+## The drawing budget could not see the ground everything stands on
+
+`tools/boxbudget.mjs` is the game's only honest performance guard. Its own header explains why it
+counts boxes and not frames: *every scenario ever measured came back at 59.9 fps while the world got
+between three and eight times dearer underneath it*, so anything measured in milliseconds would pass
+before a regression and pass after it. The box count is meant to be the thing that notices.
+
+It counted `prop()` and not `streetDetail()` - the foundations, pads and kerb details - which ride in
+**the same static chunk mesh** and are handed to the renderer together. **9,754 boxes on seed 413,
+2.1% of everything drawn, invisible to the check whose entire job is to see them.**
+
+**It was caught by a number that did not move.** The night a building's foundation became a raft
+across its whole footprint instead of a ring round its edge - 1,784 boxes at a stroke - the budget
+read the same total before and after, and that was nearly recorded as evidence the change was free.
+It was evidence of nothing. This is the second time in one night: the grep ledger missed 28 sites the
+same way, also found by writing a line in the uncounted spelling and watching the total stay still.
+
+Three things, and the third is the one that nearly got away:
+
+- **Count it where the thing really lives.** Run through the sixteen-position per-type costing the
+  buried ratio uses, `streetDetail` yields 2,104 of its 9,754 boxes - a foundation is shaped by the
+  ground and the block under it, and a synthetic position throws both away. *A quarter of a category
+  is still a blind spot.* It is counted per item on its real chunk now.
+- **A ratio whose two halves count different things is not a ratio.** Groundworks are counted but
+  never buried-tested, so putting them in the denominator alone would have quietly deflated the
+  buried share and made its 9.2% limit easier every time a foundation grew. The share stays over
+  `prop()`'s own population, where its limit was calibrated.
+- **The numbers in the comments were stale and the comments did not say when.** The header quoted a
+  worst chunk of 1,534 and a buried share of 8.66%, both measured 30 December; the same sweep read
+  1,303 and 0.93% before any of this. Nobody had re-measured, so the limits had quietly stopped
+  meaning what they said. **A limit is only as honest as the measurement written beside it**, and a
+  measurement with no date is a measurement nobody can check. Every number in that header now carries
+  the day it was taken and what it included.
