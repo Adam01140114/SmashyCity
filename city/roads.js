@@ -668,9 +668,23 @@ export function patternsIn(seed,i,j,b){
   }
  }
  if(roundabout(seed,i,j)){
+  // A ROUNDABOUT YOU CAN SMASH. Robert: "have these roundabouts be smashable".
+  //
+  // They were not, and the reason was one word: the two crossed boxes that give the island its
+  // footprint were `mat:'stone'`, and city/game.js's material table gives stone [Infinity,
+  // Infinity] - the entry that means "this never breaks, at any speed, for anyone". So a
+  // roundabout was the one thing in a city of breakable scenery that simply stopped you.
+  //
+  // Two materials, because an island is two things. The planting on top is `leaves`, the softest
+  // entry there is, so you shred straight through the beds and the fountain's greenery without the
+  // car noticing. The kerb under it is `drystone` - 22 hp - so it takes a real hit: at speed you
+  // burst through it, and crawling at it you are still stopped by a kerb, which is what a kerb is
+  // for. Nothing else about the shape changes, so a roundabout still drives like a roundabout.
   const id=b.id
-  b.items.push({id:id+'/rb',owner:id,type:'island',x,y,w:11,l:11,h:1.2,g:ground(seed,x,y),block:false,style:hh(seed,i,j)%3})
-  for(const [w,l,k] of [[9.6,5.4,0],[5.4,9.6,1]])b.items.push({id:id+'/rb'+k,owner:id,type:'col',x,y,w,l,h:1.1,block:true,mat:'stone'})
+  b.items.push({id:id+'/rb',owner:id,type:'island',x,y,w:11,l:11,h:1.2,g:ground(seed,x,y),
+   block:true,mat:'leaves',hp:8,style:hh(seed,i,j)%3})
+  for(const [w,l,k] of [[9.6,5.4,0],[5.4,9.6,1]])
+   b.items.push({id:id+'/rb'+k,owner:id,type:'col',x,y,w,l,h:1.1,block:true,mat:'drystone'})
  }
 }
 // FOUR LANES, MARKED THE WAY A REAL ROAD IS MARKED: a double solid YELLOW line down the middle, a

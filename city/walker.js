@@ -518,12 +518,19 @@ export function driverDown(g,a){
 export const REACH=46
 export function carToward(g,w,R=REACH){
  if(!w||w.inside)return null
+ // A CAR THAT IS DRIVING AWAY IS A WORSE TARGET THAN A PARKED ONE TWICE AS FAR, because you walk
+ // at about 9 m/s and traffic does forty. Walking at a moving car mostly ends in the walk timing
+ // out somewhere you did not want to be, so one that is moving is scored as if it were further
+ // off - by how fast it is going - rather than being refused outright: on an empty road at night
+ // the only car in sight IS a moving one, and the walk should still try.
  let best=null,bd=R*R
  for(const a of g.cars){
   if(a.who==='legend'||a.hp<=0||(a.who==='player'&&!a.parked)||a.z-(a.floor||0)>.5)continue
-  const dx=a.x-w.x,dy=a.y-w.y,d2=dx*dx+dy*dy
-  if(d2<bd){bd=d2;best=a}
+  const dx=a.x-w.x,dy=a.y-w.y
+  const d=Math.hypot(dx,dy)+Math.min(R,Math.abs(a.v||0)*1.6)
+  if(d*d<bd){bd=d*d;best=a}
  }
+ // a parked kerb car is never moving, so it competes on its honest distance and usually wins
  if(Math.abs(w.z||0)<.9)for(const o of g.world?.near?.(w.x,w.y,R)||[]){
   if(o.type!=='curbCar'||o.gone)continue
   const dx=o.x-w.x,dy=o.y-w.y,d2=dx*dx+dy*dy

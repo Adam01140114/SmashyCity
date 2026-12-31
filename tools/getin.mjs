@@ -142,6 +142,16 @@ try {
   }
   await F(30)
   const act=document.querySelector('[data-control=KeyE]')
+  // AND CHECK AGAIN RIGHT BEFORE PRESSING. Stepping clear once is not enough: this is a live
+  // street, and in the half second between walking away and pressing the button a passing car can
+  // pull up beside you - which puts the button back into "near" mode and the check then reports no
+  // walk to cancel. It failed about one run in three on exactly that.
+  for(let t=0;t<10&&act.dataset.mode!=='walk';t++){
+   let near=null,bd=1e9
+   for(const a of g.cars){const d=Math.hypot(a.x-w.x,a.y-w.y);if(d<bd){bd=d;near=a}}
+   if(near){const ux=(w.x-near.x)/(bd||1),uy=(w.y-near.y)/(bd||1);w.x+=ux*12;w.y+=uy*12}
+   await F(6)
+  }
   const r0=act.getBoundingClientRect()
   const press=(t,id)=>act.dispatchEvent(new PointerEvent(t,{pointerId:id,clientX:r0.left+r0.width/2,
    clientY:r0.top+r0.height/2,bubbles:true,isPrimary:true,pointerType:'touch'}))

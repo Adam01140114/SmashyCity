@@ -214,7 +214,7 @@ const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...pre
 if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,audio,get TC(){return TC},get canAct(){return canAct},get third(){return third},
  // the developer switches, so a check can flick one and watch what changes rather than reading the
  // code that reads it - tools/boostoff.mjs does exactly that with the turbo
- setSwitch,get SWITCH(){return SWITCH},
+ setSwitch,get SWITCH(){return SWITCH},setTune,get TUNE(){return TUNE},
  // Put the car (and the avatar, if you got out) at x,y and tell me what country that is.
  go(x,y){
   Object.assign(g.p,{x,y,v:0,vx:0,vy:0})
@@ -1942,6 +1942,31 @@ const nintendo=id=>/057e|nintendo|pro controller|joy-?con/i.test(id||'')
 const stickRep=[{t:0,dir:''},{t:0,dir:''}],crewRow=[1,1];let padUsed=false
 // the button to show a player for getting in and out: their gamepad's top button if that's what they last used
 const lastUsed=['key','key','pad','pad'],sprintOn=[false,false,false,false],zoomed=[false,false,false,false]
+// HOW FAR THE CAMERA HAS PULLED BACK FOR SPEED, one per player, eased.
+//
+// Robert: "as you approach top speed, your camera zooms out up to 20% then zooms back in as you
+// slow down. Fully stopped means default zoom."
+//
+// Three things worth saying about it:
+//  - It is measured against THE CAR'S OWN top speed (physics.js autos[].speed), so a slow car pulls
+//    the camera as far at its flat out as a fast one does at its. An absolute speed would mean the
+//    starter car never triggered it and the fastest one sat pinned at the limit.
+//  - It EASES. Driven straight off the speed it shivers every time you clip a kerb, and a camera
+//    that twitches is worse than one that does not move. About a third of a second either way.
+//  - It is a multiplier on the zoom the player chose, not a replacement for it, so the reset button
+//    and the starting-zoom knob keep meaning what they mean.
+const speedPull=[0,0,0,0]
+function speedZoomOf(q,i,dt){
+ const want=(()=>{
+  const k=TUNE.speedZoom||0
+  if(!k||!q||!q.car||q.out)return 0
+  const top=q.car.p?.speed||50
+  return k*Math.min(1,Math.max(0,(Math.abs(q.car.v||0))/top))
+ })()
+ const e=Math.min(1,(dt||.016)*3.2)
+ speedPull[i]=(speedPull[i]||0)+(want-(speedPull[i]||0))*e
+ return 1-speedPull[i]
+}
 function zoomCam(pi,f){const z=Math.min(ZOOM[1],Math.max(ZOOM[0],prefs.zoom[pi]*f));if(z!==prefs.zoom[pi]){prefs.zoom[pi]=z;zoomed[pi]=true;dirty=true}}
 const padKind=id=>/054c|dualshock|dualsense|playstation|wireless controller \(standard/i.test(id||'')&&!/xbox|xinput/i.test(id||'')?'ps':nintendo(id)?'nin':'xbox'
 // WHAT CAN I DO RIGHT HERE. The floating prompt used to know about one thing: a car. But E on foot
@@ -2619,7 +2644,7 @@ function frame(now){
  // Clear additive lights once even when every viewport is on foot.
  if(r3||solid.length){third.resize(city.w,city.h);third.clear()}
  // (the Behind camera: low behind the car, looking up the road - third.js chase)
- for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:prefs.zoom[v.q.idx]??1,focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,cockpit:POVS[prefs.view].cockpit,metric:prefs.metric,firing:!!v.q.cmd?.fire,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,prefs.zoom[v.q.idx]??1);else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
+ for(const v of vs)if(!solid.includes(v)){city.draw(g,prefs,age,debug,{...v,zoom:(prefs.zoom[v.q.idx]??1)*speedZoomOf(v.q,v.q.idx,dtNow),focus:focus(v.q),nav:navs[v.q.idx],camOnly:r3,ground:r3?(x,y)=>third.gnd(x,y):null});if(behind&&v.q.car&&!v.q.out)third.chase(g,{...v,cockpit:POVS[prefs.view].cockpit,metric:prefs.metric,firing:!!v.q.cmd?.fire,nav:navs[v.q.idx],reduce:prefs.reduce},v.q,age,(prefs.zoom[v.q.idx]??1)*speedZoomOf(v.q,v.q.idx,0));else if(r3)third.drive(g,{...v,nav:navs[v.q.idx],reduce:prefs.reduce},city.cams[v.i||0],age)}
  // on foot: the 3D view (city/third.js) in that player's part of the screen, swooping down from the car view
  third.canvas.hidden=third.over.hidden=!solid.length&&!r3
  if(solid.length){

@@ -49,6 +49,13 @@ export const TUNE={
  // further out; the range is the same [.45, 1.8] the wheel has always been clamped to, so the
  // slider cannot put you anywhere the wheel could not.
  startZoom:1,         // the camera zoom a run starts at: below 1 is further out
+ // Robert: "as you approach top speed, your camera zooms out up to 20% then zooms back in as you
+ // slow down. Fully stopped means default zoom." It is the oldest trick in an arcade racer and it
+ // does two jobs at once - it SAYS fast without touching the speedometer, and it gives you back the
+ // road you need to see at the speed you are seeing it at. Measured against the car's own top
+ // speed, not an absolute one, so a slow car pulls the camera as far at its own flat out as a fast
+ // one does at its.
+ speedZoom:.2,        // how far out the camera pulls at top speed, as a fraction. 0 turns it off
  // How many cubes an explosion is built of. Robert asked for explosions "cubey and vibrant and
  // charmingly detailed" like Smashy Road's, and they are now made of solid shaded cubes rather than
  // a pair of see-through spheres - which costs one draw call and fewer triangles than it replaced,
@@ -62,9 +69,9 @@ const DEFAULTS={...TUNE}
 // measurement in metres of how the world is DRAWN: it generates nothing, so the ground must NOT
 // move when it is turned, and what must change is the picture.
 export const TUNE_KIND={relief:'world',roadFlat:'world',traffic:'world',props:'world',
- seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view'}
+ seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view',speedZoom:'view'}
 export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
- seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2]}
+ seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2],speedZoom:[0,.6]}
 // what to call each one in a menu, and what it does in a sentence a person can act on
 export const TUNE_LABEL={
  relief:['Terrain relief','0 is flat ground, 1 is the world as shipped, 2 is twice the hills'],
@@ -74,6 +81,7 @@ export const TUNE_LABEL={
  seeThroughFloor:['See-through starts at','metres above your car before anything may fade. Raise it and more of what is in front of you stays solid'],
  seeThroughMin:['Only fade things taller than','metres a building, tree or wall must stand before it is allowed to go see-through at all'],
  startZoom:['Starting camera zoom','the zoom a run begins at and the one the reset button returns to. Below 1 starts you further out'],
+ speedZoom:['Zoom out with speed','how far the camera pulls back as you approach your car\'s top speed. 0.2 is a fifth further out flat out; 0 holds it still'],
  blastCubes:['Explosion cubes','how many cubes an explosion is built of - 0 is none at all, 1 as shipped, 2 is twice as many. Turn it down if explosions cost you frames'],
 }
 // SWITCHES, as against the dials above. A dial is "how much of this"; a switch is "is this here at
@@ -108,6 +116,12 @@ export const SWITCH={
  // flag in the physics, so a car that is already boosting when it is switched off coasts down
  // through its own drain rather than stopping dead.
  boost:true,        // the turbo: off, no car has one (city/main.js, city/physics.js)
+ // Robert, with a photograph of a 120 m white slope in Cathedral Woods: "add a checkbox for huge
+ // mountains like this". That is the SNOW biome's amplitude - 78 m against 38 for the next tallest
+ // and 5 for the city - so off, no biome rises further than the second tallest already does. It is
+ // written as a cap rather than as "snow becomes 38" so that a biome added later cannot quietly
+ // out-climb the switch, which is the rule about never writing a rule for one thing.
+ bigMountains:true, // off, the land is capped at the second-tallest biome's relief (city/terrain.js)
 }
 const SWITCH_DEFAULTS={...SWITCH}
 export const SWITCH_LABEL={
@@ -116,6 +130,7 @@ export const SWITCH_LABEL={
  escape:['Losing the cops','off, a manhunt can never be shaken: they keep hunting until you are busted'],
  skyscrapers:['Skyscrapers','off, Downtown is built without its towers - ordinary blocks stand where they would have been'],
  bigTrees:['Big trees','off, no tree tall enough to hide your car is planted anywhere - the small ones stay'],
+ bigMountains:['Huge mountains','off, no part of the world rises higher than ordinary hill country - the alpine snow country becomes rolling instead of towering'],
  boost:['Turbo boost','off, no car has a turbo: the bar is gone, the button does nothing, and nothing on screen offers it'],
 }
 export function setSwitch(k,on){

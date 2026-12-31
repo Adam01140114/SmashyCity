@@ -1,6 +1,6 @@
 import {ROAD_EDGE} from './roadwidth.js'
 import * as heights from './hills.js'
-import {TUNE,onTune} from './tune.js'
+import {TUNE,onTune,switchOf} from './tune.js'
 import {diag} from './roads.js'
 import {roadDistance,lattice,logical,corridor,useGround,PLATFORM,REACH} from './alignment.js'
 import * as mesa from './mesa.js'
@@ -339,6 +339,12 @@ function midRelief(s,P,x,y){
  return grain*((h-SINK)*A+(Lf?(nFine(s^0x2c7f,px/Lf,py/Lf)*.5+.5-SINK)*Af:0))
 }
 // one biome's height at a point (before the water and the blending)
+// HOW FAR THE LAND MAY RISE, with the huge-mountains switch off (city/tune.js bigMountains).
+//
+// Capped, not retyped. The tallest biome is snow at 78 m and the second is 38, so this is "nothing
+// climbs further than ordinary hill country already does" rather than "snow becomes 38" - a biome
+// added later with an amp of 90 is covered by the first sentence and not by the second.
+const MOUNT_CAP=38
 function shape(seed,bio,x,y,e){
  const P=TERRAIN[bio]||TERRAIN.city,s=seed^0x7e44,f=1/P.wave
  const hilly=.55+.9*(nHilly(s^0x1111,x/1700,y/1700)*.5+.5)
@@ -660,7 +666,31 @@ const seamFlat=(h,s,hold,run,ax,axHold,axRun)=>{
  return s>=r?h:h+(12-h)*smooth(r,hold,s)*smooth(axHold+axRun,axHold,ax)
 }
 const ends=new Map(),northEnds=new Map()
+// HUGE MOUNTAINS, ON OR OFF (city/tune.js bigMountains). Robert, with a photograph of a towering
+// white slope: "add a checkbox for huge mountains like this".
+//
+// IT WRAPS THE WHOLE ANSWER, and that is the only place it could have gone. I tried it twice
+// further in and both were wrong, each in a way that read correctly and changed no pixel:
+//   - capping the biome's `amp` did nothing, because the macro term is one of three and the swell
+//     and mid relief carry most of the procedural relief;
+//   - compressing `shape()`'s output did nothing EITHER, proved by setting it to zero and watching
+//     the 212 m peak at 1560,-120 not move a centimetre. The tall ground in this world is not
+//     procedural at all: it comes from the hand-built ranges - the divide, the pass, the mesa, the
+//     frontier, the north coast - each of which returns its own height from height() below.
+// So the cap asks the only question that covers all of them at once: how high is this ground, in
+// the end, whoever built it.
+//
+// tanh and not a clamp: this file says a few lines down that a clamp is a crease in the slope and a
+// crease is a ramp a car takes off over. Under the ceiling the land is itself to within a hair,
+// above it it bends over; there is no corner anywhere, and sea level is untouched because
+// tanh(0)=0, so no shoreline moves.
+const MOUNT_CEIL=46
 export function height(seed,x,y){
+ const h=heightRaw(seed,x,y)
+ if(switchOf('bigMountains')||!(h>0))return h
+ return MOUNT_CEIL*Math.tanh(h/MOUNT_CEIL)
+}
+function heightRaw(seed,x,y){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  if(soundChunk(ci,cj))return 0
  // Flatten the shared saddle on both sides of the chunk seam. The
@@ -1051,7 +1081,9 @@ const grids=new Map
 // ...and for the switches too: turning the overpass off changes the GROUND, because the bench it
 // stands on is part of the land (city/skyway.js). A cached chunk grid from before the switch is a
 // chunk of a different world, and two of those meet at a seam.
-onTune((k)=>{if(k==='relief'||k==='roadFlat'||k==='overpass'){grids.clear();lastG=null}})
+// (setSwitch shares setTune's listeners, so a switch arrives here too - bigMountains changes the
+// ground itself, so every cached grid has to go with it)
+onTune((k)=>{if(k==='relief'||k==='roadFlat'||k==='overpass'||k==='bigMountains'){grids.clear();lastG=null}})
 
 // ONE ENTRY IN FRONT OF THE MAP, because the key costs more than the lookup.
 //
