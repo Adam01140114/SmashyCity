@@ -9,6 +9,7 @@
 // They sit low, they bob, and they are white and pink against brown, which is the whole point: this is
 // the one corridor whose water is dark, so what goes on it has to be pale to be seen at all.
 import {B} from './world.js'
+import {TERRAIN} from './terrain.js'
 
 export const WATER=[15,33]       // measured out of surface(); tools/chocolate.mjs pins it
 export const EDGE=2.2            // a drift keeps this far off both banks
@@ -29,7 +30,15 @@ export function chocolateIn(seed,b,groundAt){
   const r=mix(seed^0x0c0a,b.i,b.j,d)
   if(r%3===0)continue      // not every drift in every chunk, so the river is not evenly dotted
   // Along the chunk, clear of the bridges at both ends; across it, clear of both banks.
-  const cy=b.y+9+((r>>>7)%1000)/1000*30
+  //
+  // THE CLEAR BAND IS THE ROAD'S OWN WIDTH, not a 9 that used to be wider than it. A road runs along
+  // each chunk boundary and its bridge decks the river there, so the drifts have to start past the
+  // carriageway - and the carriageway went from 13.2 m to 19.8 m, which put its half width at 9.9 and
+  // left the first drift 0.9 m inside the deck. tools/chocolate.mjs caught it: "a marshmallow at
+  // -36,361 aground on bridge". Derived from TERRAIN.roadEdge with a metre of margin, so the next
+  // time the road moves these move with it.
+  const CLEAR=TERRAIN.roadEdge+1
+  const cy=b.y+CLEAR+((r>>>7)%1000)/1000*(B-2*CLEAR)
   const cx=b.x+WATER[0]+EDGE+((r>>>17)%1000)/1000*(WATER[1]-WATER[0]-2*EDGE)
   for(let k=0;k<PER;k++){
    const q=mix(seed^0x0c0a,b.i,b.j,d*8+k+1)
