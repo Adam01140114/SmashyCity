@@ -1,6 +1,8 @@
 import {tires} from './tires.js'
 import {roadLimit} from './physics.js'
 import {clamp,smooth,WET} from './physics.js'
+import {SPARK_CUBE} from './blast.js'
+import {TUNE} from './tune.js'
 
 // How many live particles the effect pool holds. third.js draws them from ONE instanced mesh of this
 // many slots, so a bigger pool costs the compose loop rather than draw calls - but the pool is SHARED
@@ -56,9 +58,76 @@ export function shades(col){
 }
 // `rate` scales how much this car emits: 1 for the player, less for traffic, so the shared
 // effect pool is not emptied by cars you are barely looking at.
+// ===================================================================================== SPARKS
+// WHAT A CAR THROWS WHEN IT GRINDS ALONG SOMETHING.
+//
+// Robert's reference, off a video of what makes a blocky driving game look real: "sparks, smoke,
+// spray". Two of the three were here. Sparks were not, and the reason is worth keeping: the only
+// thing in the game that threw anything on contact was game.js damage(), which ignores a hit under
+// 7.25 m/s of CLOSING speed - and a scrape, by definition, has almost none. You could hold a car
+// against a crash barrier at 70 mph down a whole street and the game drew nothing whatever.
+//
+// physics.js impulse() leaves the rub on the car (`a.rub`: where, how hard, 0..1). This empties it.
+// Emptying rather than decaying is what keeps a scrape looking continuous and a single clout looking
+// like one event: the contact is re-made every physics step while the two things are touching, so a
+// real grind refills it twenty times a second and a glance refills it once.
+//
+// The sparks are CUBES, like everything else that burns in this world (city/blast.js): a handful of
+// small bright ones thrown low and backwards off the contact, cooling through SPARK_CUBE as they go,
+// with a short life so the shower reads as one thing rather than a trail. They carry no smoke flag,
+// so third.js draws them at a fixed size instead of growing them - a spark that swells is a flare.
+export const SPARK_FLOOR=.08
+export function scrape(g,a,rate=1){
+ const r=a.rub
+ if(!r)return 0
+ a.rub=null
+ if(r.k<SPARK_FLOOR||a.hp<=0)return 0
+ // the budget is applied BEFORE any floor: a dial at 0 has to mean none, and a Math.max(1,...)
+ // wrapped round it quietly makes the lowest setting "one spark" instead
+ const n=Math.round(r.k*8*rate*sparkBudget(TUNE.sparks))
+ if(n<1)return 0
+ const rnd=g.decoration
+ for(let i=0;i<n;i++){
+  // hottest first, cooling down the list, so one shower is a gradient and not a mixture
+  const col=SPARK_CUBE[Math.min(SPARK_CUBE.length-1,(i*SPARK_CUBE.length/n)|0)]
+  g.spray(r.x,r.y,col,1,.085+.075*r.k,false,r.z+.3)
+  const f=g.fx.at(-1)
+  // thrown back along the car's own travel, fanned, and only just off the ground
+  f.vx=-a.vx*(.18+rnd()*.3)+(rnd()-.5)*5
+  f.vy=-a.vy*(.18+rnd()*.3)+(rnd()-.5)*5
+  f.vz=.6+rnd()*2.6
+  f.dur=.16+rnd()*.26
+ }
+ return n
+}
+// The developer's knob on all three of these, read where they are counted. Written the way
+// blast.js cubeBudget is, so that a tune.js without the entry leaves them exactly as shipped.
+export const sparkBudget=v=>v==null?1:Math.max(0,v)
 export function wheelSpray(g,a,rate=1){
  const wet=a.rainGrip??WET
+ // the sparks come first: a car grinding down a barrier is doing it whatever its wheels are on, and
+ // every branch below this line returns early for one surface or another
+ scrape(g,a,rate)
  if(rate<1&&g.decoration()>rate)return
+ // STANDING WATER THROWN OFF THE TYRES, which is the third of Robert's three and the one the game
+ // had no version of at all: the wet branch below only ever fired when the car was already SLIDING,
+ // so driving through a rainstorm in a straight line threw nothing. Four wheels rolling fast on a
+ // wet road push a sheet of water out sideways and a fine mist up behind, and it is the strongest
+ // single cue that the road is wet rather than merely dark.
+ if(wet>.2&&!a.air&&!a.flip&&a.v>8&&['road','bridge','stone'].includes(a.surface)){
+  const s=Math.sin(a.a),c=Math.cos(a.a),hard=Math.min(1,(a.v-8)/20)*wet
+  const r=g.decoration
+  if(r()<(.35+.6*hard)*sparkBudget(TUNE.sparks)){
+   const side=r()<.5?-1:1
+   const u=side*a.p.w*.44,v=-a.p.l*.36
+   g.spray(a.x+c*u+s*v,a.y-s*u+c*v,hard>.6?'#dff0f8':'#c6dde9',1,.14+.2*hard,true,a.z+.12)
+   const f=g.fx.at(-1)
+   // out of the arch sideways and dragged along behind, not up: a sheet, not a plume
+   f.vx=a.vx*.2+side*c*(1.4+r()*1.4);f.vy=a.vy*.2-side*s*(1.4+r()*1.4)
+   f.vz=.3+r()*.7
+   f.dur=.3+r()*.45
+  }
+ }
  if(a.slip>.38&&!a.air&&!a.flip&&['road','stone','bridge'].includes(a.surface)){
   const s=Math.sin(a.a),c=Math.cos(a.a),v=-a.p.l*.32
   for(const sign of [-1,1]){
@@ -68,6 +137,23 @@ export function wheelSpray(g,a,rate=1){
    f.vx+=a.vx*.12+sign*c*.58;f.vy+=a.vy*.12-sign*s*.58
    f.dur=(.29+.45*a.slip)*(1-.45*wet)
    f.vz*=.65
+  }
+  // AND THE CLOUD LEFT STANDING IN THE ROAD. Everything above dies in under three quarters of a
+  // second and goes with the car, so a long drift left a thin white dash on the tarmac and nothing
+  // behind it - "smoke that lingers" was the one word of Robert's three that nothing in the game
+  // did. This is the dust plume's own trick (further down this file) applied to tyre smoke: one fat
+  // slow puff dropped a car's length BACK, barely moving, living four times as long. Far back on
+  // purpose, because third.js grows a smoke particle as it ages and one dropped at the bumper ends
+  // up a cube wider than the road between the camera and the car.
+  //
+  // Rain puts it out: a wet road makes spray, not smoke.
+  if(a.slip>.62&&wet<.5&&g.decoration()<(.3+.5*a.slip)*sparkBudget(TUNE.sparks)){
+   const r=g.decoration
+   g.spray(a.x-s*a.p.l*1.15,a.y-c*a.p.l*1.15,'#dcd9e4',1,.42+.3*a.slip,true,a.z+.3+.3*r())
+   const f=g.fx.at(-1)
+   f.vx=a.vx*.06+(r()-.5)*1.3;f.vy=a.vy*.06+(r()-.5)*1.3
+   f.vz=.18+r()*.4
+   f.dur=(1.5+r()*.9)*(1-.6*wet)
   }
   return
  }

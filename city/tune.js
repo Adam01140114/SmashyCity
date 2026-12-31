@@ -61,6 +61,13 @@ export const TUNE={
  // a pair of see-through spheres - which costs one draw call and fewer triangles than it replaced,
  // but a phone that is struggling should be able to turn it down. 0 is no cubes at all.
  blastCubes:1,        // how many cubes an explosion is built of: 0 none, 1 as shipped, 2 twice
+ // Robert, off a video of what makes a blocky driving game read as real: "sparks, smoke, spray".
+ // All three come off the cars rather than out of the world - the sparks a car throws grinding along
+ // a barrier, the sheet of water four tyres push off a wet road, and the cloud a drift leaves
+ // standing in the street after the car has gone (city/dynamics.js). They share the one effect pool,
+ // so a phone that is struggling should be able to turn them down without losing the dust plume or
+ // the explosions. 0 is none of the three at all.
+ sparks:1,            // how much spark, spray and lingering smoke the cars throw: 0 none, 1 as shipped, 2 twice
 }
 const DEFAULTS={...TUNE}
 // WHICH KIND OF KNOB EACH ONE IS, because the two kinds obey different laws and tools/tune.mjs
@@ -69,9 +76,9 @@ const DEFAULTS={...TUNE}
 // measurement in metres of how the world is DRAWN: it generates nothing, so the ground must NOT
 // move when it is turned, and what must change is the picture.
 export const TUNE_KIND={relief:'world',roadFlat:'world',traffic:'world',props:'world',
- seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view',speedZoom:'view'}
+ seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view',speedZoom:'view',sparks:'view'}
 export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
- seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2],speedZoom:[0,.6]}
+ seeThroughFloor:[-1,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2],speedZoom:[0,.6],sparks:[0,2]}
 // what to call each one in a menu, and what it does in a sentence a person can act on
 export const TUNE_LABEL={
  relief:['Terrain relief','0 is flat ground, 1 is the world as shipped, 2 is twice the hills'],
@@ -82,6 +89,7 @@ export const TUNE_LABEL={
  seeThroughMin:['Only fade things taller than','metres a building, tree or wall must stand before it is allowed to go see-through at all'],
  startZoom:['Starting camera zoom','the zoom a run begins at and the one the reset button returns to. Below 1 starts you further out'],
  speedZoom:['Zoom out with speed','how far the camera pulls back as you approach your car\'s top speed. 0.2 is a fifth further out flat out; 0 holds it still'],
+ sparks:['Sparks, spray and smoke','how much a car throws when it grinds along something, drives through standing water, or leaves a drift hanging in the street - 0 is none of it, 1 as shipped, 2 twice as much'],
  blastCubes:['Explosion cubes','how many cubes an explosion is built of - 0 is none at all, 1 as shipped, 2 is twice as many. Turn it down if explosions cost you frames'],
 }
 // SWITCHES, as against the dials above. A dial is "how much of this"; a switch is "is this here at

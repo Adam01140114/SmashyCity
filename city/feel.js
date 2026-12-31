@@ -72,9 +72,16 @@ export function followCar(state,a,dt,reduce){
 
 // Animate body travel independently of the contact plane. Use the same
 // angles to compensate the wheel centers so the tires stay grounded.
+//
+// The bank used to be scaled to .8 of the body's own roll. It is drawn 1:1 now, because the thing it
+// was guarding against is not a problem: third.js lifts each wheel back onto the road by
+// bank*trackHalf, so the car banks on its springs rather than tipping as one lump, and what that
+// costs is the OUTER SILL's clearance - half a track times the angle. At physics.js ROLL_MAX (0.2
+// rad) plus this line's own tyre cue, the lowest body in the game still floats about 4.5 cm over the
+// tarmac. Below the ceiling, which is nearly always, there is more room than that.
 export function suspension(a,pose={}){
  const cue=a.who==='player'||a.who==='police'?tireCue(a):0
- pose.bank=(a.lean||0)*.8-.031*cue
+ pose.bank=(a.lean||0)-.031*cue
  pose.pitch=(a.pitch||0)*(a.who==='player'?1.12:1)
  return pose
 }

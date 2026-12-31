@@ -724,8 +724,91 @@ export function signalWalk(g,b,I,J,end,x,y,q){
 // district and nothing else is, so a secret site out in the Dune sea or the Pine forest is still
 // quiet - it is quiet because of where it is, not because of what is buried in it.
 const urban=b=>(occupancy[b.zone]||b.neighborhood)&&!b.hw&&!b.hw2&&!b.rural
+
+// ============================================================================ PEOPLE ON THE BEACH
+//
+// Robert's reference, off a video of what makes a blocky driving game look real, calls this one the
+// crowd system and gives it a subtitle: "people walk the beach". They did not. `crowds()` below is
+// gated on `urban(b)` and a coast chunk is not urban, so the whole seafront - the one place in the
+// world a crowd would actually BE - got the two people walking the pavement that every block gets
+// (city/streets.js) and nobody at all on the sand.
+//
+// WHERE THEY STAND IS ASKED OF THE GROUND, not written down. A coast chunk is not a rectangle of
+// beach: the sand is a band between the road and the water and it runs a different way in every
+// chunk. So this throws hashed darts at the chunk, keeps the ones that land on sand with nothing
+// already standing there, and then asks the ground which WAY the beach runs at that spot by probing
+// eight metres along each axis - the axis that is still sand both ways is the one to stroll along.
+// A dart that is sand in neither direction is a scrap of beach too small to walk on and is dropped.
+//
+// Worked out ONCE per chunk and kept in a WeakMap, because `crowds()` runs every frame for every
+// chunk on screen and `world.surface()` is not free. The chunk goes, the entry goes with it.
+const beaches=new WeakMap()
+// How far away a beach crowd is drawn at all, and the most people one chunk may put on the sand.
+// Tighter than the 96 m the city crowds use: a beach has nothing standing on it to hide anybody, so
+// every figure is drawn in full, and there is no point spending the shared figure budget on people
+// who are a speck on the horizon.
+export const BEACH_REACH=62, BEACH_MOST=7
+function beachSpots(g,b){
+ const out=[]
+ const sandy=(x,y)=>{try{return g.world.surface(x,y)==='sand'}catch(e){return false}}
+ // HOW FAR THE SAND RUNS either side of a spot, along one axis, in metres - 0 if there is not even
+ // four metres of it. Probed rather than assumed, because a beach is a BAND and the band runs a
+ // different way in every chunk; the axis with the longer run is the shore, and the shorter one is
+ // the walk from the road to the water. It also sets how far somebody may stroll, so nobody paces
+ // off the end of their own beach into the sea.
+ const run=(x,y,ax)=>{
+  let far=0
+  for(const r of [4,8,14])if(sandy(x+(ax?0:r),y+(ax?r:0))&&sandy(x-(ax?0:r),y-(ax?r:0)))far=r;else break
+  return far
+ }
+ // FIND THE BEACH ONCE, THEN WALK ALONG IT. Scattering independent darts over the chunk puts one
+ // person here and one forty metres away, which is not a crowd - and most of them land on the road,
+ // in the sea, or on a parasol. So the darts only look for the FIRST foothold; from there the group
+ // is laid out in a line down the shore, which is what a seafront looks like and what the subtitle
+ // asks for.
+ let seed=null
+ for(let k=0;k<14&&!seed;k++){
+  const q=mix(g.seed^0x8ea,b.i*53+k,b.j)
+  const x=b.x+5+q%38,y=b.y+5+(q>>>9)%38
+  if(!sandy(x,y))continue
+  const alongX=run(x,y,0),alongY=run(x,y,1)
+  if(!alongX&&!alongY)continue
+  seed={x,y,q,axis:alongY>alongX?1:alongX>alongY?0:q&1,far:Math.max(alongX,alongY)}
+ }
+ if(!seed)return out
+ const {axis,far}=seed
+ for(let i=0;i<BEACH_MOST;i++){
+  const q=mix(g.seed^0x8ea,b.i*97+i,b.j*13+5)
+  // spread down the shore either side of the foothold, nudged across it so they are not in a queue
+  const step=(i%2?1:-1)*(1+(i>>1))*(1.9+(q%5)*.35)
+  const over=((q>>>5)%7-3)*.6
+  const x=seed.x+(axis?over:step),y=seed.y+(axis?step:over)
+  if(!sandy(x,y)||!free(b,x,y,.7,.7,.3))continue
+  // one in seven is not walking anywhere: somebody has to be standing looking at the sea
+  out.push({x,y,q,axis,reach:far*(.3+.04*(q%8)),still:q%7===0})
+ }
+ return out
+}
+function beach(s,g,b,d,hour,t){
+ if(!b.coast||d>BEACH_REACH)return
+ // A beach empties after dark and in the rain, which is both what a beach does and the cheapest
+ // thing this feature can do for the frame rate on the night the weather turns.
+ if(hour<7||hour>=20||(s.sky.rain||0)>.35)return
+ let spots=beaches.get(b)
+ if(!spots)beaches.set(b,spots=beachSpots(g,b))
+ const want=Math.min(spots.length,d<34?BEACH_MOST:3)
+ for(let i=0;i<want;i++){
+  const p=spots[i]
+  const phase=t*(.088+.012*(p.q%5))+p.q%23
+  const swing=p.still?0:Math.sin(phase)
+  const x=p.x+(p.axis?0:swing*p.reach),y=p.y+(p.axis?swing*p.reach:0)
+  if(!free(b,x,y,.5,.5,.1))continue
+  s.person(g,x,y,phase,p.q,p.still?0:Math.cos(phase),p.axis)
+ }
+}
 export function crowds(s,g,b,d){
  const hour=g.hour??13
+ beach(s,g,b,d,hour,s.sky.reduce?0:g.t)
  if(!urban(b)||d>96)return
  const busy=hour>=7&&hour<10||hour>=16&&hour<21
  const n=mix(g.seed,b.i,b.j),t=s.sky.reduce?0:g.t

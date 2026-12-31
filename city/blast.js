@@ -32,6 +32,13 @@ export const CUBE_STEP=[1.38,1,.72,.5]
 export const FIRE_CUBE=['#ff9a2e','#f4701a','#dd4a18','#b82f14']
 // an alien weapon burns green through the same code (air.js FIRE)
 export const ALIEN_CUBE=['#ccffc4','#79ea4e','#2cbe46','#0f6c36']
+// SPARKS, which are not small flames and must not be painted like them. Metal grinding on tarmac or
+// on another car throws WHITE-HOT specks that cool to orange over a few centimetres, so the palette
+// runs hotter at the top than FIRE_CUBE does and never reaches its deep reds - a spark that is
+// #b82f14 is an ember lying on the ground, not a spark leaving a wing. Four steps, hottest first,
+// and they are picked by AGE rather than at random (city/dynamics.js scrape): the shower reads as
+// one thing cooling rather than as confetti.
+export const SPARK_CUBE=['#fffbe8','#ffe27a','#ffb02e','#ff7a1f']
 // SOOT, and it is nearly black on purpose. Ours was #5a5560 to #2a2831 - mid purple-greys - and nine
 // overlapping cubes of a mid grey do not read as smoke, they merge into one slab laid over the wreck
 // with no edges inside it. The reference goes almost to black and keeps every edge.

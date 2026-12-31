@@ -132,6 +132,82 @@ export function car(id,who,model,x,y,a=0,v=0,paint){
  // counts down from a landing: while it runs, nothing flings the car again (see ramp() in game.js)
  settle:0}
 }
+// ================================================================================ THE SUSPENSION RIG
+// HOW FAR A CAR LEANS, written once for every vehicle in the world so the player's car and the police
+// car beside it obey the same law.
+//
+// Robert's reference, off a video of what makes a blocky driving game look real: "the car leans into
+// every drift". It did not. Two separate things were stopping it:
+//
+//  1. The roll was driven by -omega*f - the CENTRIPETAL term alone. That is the whole cornering force
+//     only while the tyres are gripping. In a slide the rear axle is scrubbing several tonnes of
+//     lateral speed away and the nose is usually pointing back out of the corner under countersteer,
+//     so omega FALLS while the force RISES. `a.latAcc` (above, in move) is the force the tyres are
+//     really making, measured rather than modelled.
+//  2. ...and then a slide was explicitly damped OUT of the picture: the old line multiplied the whole
+//     thing by (1 - .27*slideMix), so going sideways took a QUARTER OFF the lean. Measured on seed
+//     413, a 42 mph handbrake drift leaned 3.79 degrees and was drawn at 3.0 (feel.js suspension()
+//     scales it by .8). That is a cube sitting flat on the road.
+//
+// ROLL_GAIN is radians of body roll per m/s^2 of lateral acceleration. 0.0048 is 4.6 degrees per g,
+// which is an ordinary road car on its springs - real ones run 3 to 7 - against the 1.5 degrees per g
+// the old centripetal line worked out to. It is deliberately not the 8 or 10 a game showing off would
+// use, because this car has to stay inside its own wheel arches (see ROLL_MAX).
+export const ROLL_GAIN=.0048
+// AND THE CEILING, which is not a matter of taste. three.js draws the body banked about its own
+// centre and lifts each wheel back onto the road by bank*trackHalf (third.js), so the OUTER SILL
+// drops by about half the track times the angle. The lowest body in the game floats 0.26 m over the
+// road on a 0.42 m tyre with a 0.93 m half-track, so 0.20 rad of roll puts the sill 0.096 m clear and
+// anything much past 0.25 has the car grinding its own door along the tarmac. tools/feel.mjs holds
+// 0.25 as the hard limit; the spring in feel.js body() overshoots a step by about 13%, so the TARGET
+// may not pass 0.22. A softly sprung van still leans further than a sports car - `sw` is its own sway
+// - it simply may not lean through the floor.
+export const ROLL_MAX=.2
+// HOW FAR THIS PARTICULAR CAR MAY LEAN. ROLL_MAX is the ceiling over the whole fleet; this is the
+// one that stops a given body touching down, and it is worked out from the car rather than written
+// per vehicle (AGENTS.md: never write a rule for one thing).
+//
+// three.js banks the body about its own centre and lifts each wheel back onto the road, so the
+// OUTER SILL drops by about half the track times the angle. The floor of a body sits at r - .16
+// over the tarmac, on the same wheel radius third.js carMesh and models-v-cars carShape both work
+// out; keep 2 cm of that and the rest is how far the sill may fall. Two things then stand between
+// this number and what is drawn, and both are undone here rather than hoped about: feel.js adds up
+// to .031 rad of tyre cue on top, and the spring in feel.js body() overshoots a step by about 13%.
+//
+// It matters for exactly one shape and that is why it is not a constant: the tanker is as wide as a
+// truck and as low as a saloon, so a ceiling that keeps a sports car clear puts the tanker's sill
+// 3 cm INTO the road. It leans 9.5 degrees where a truck leans 11.5.
+export function rollCeiling(p){
+ const r=p.kind==='truck'?.61:p.kind==='van'?.48:.42
+ const drop=Math.max(0,r-.16-.02)
+ const reach=Math.max(.3,p.w*.47)
+ return Math.min(ROLL_MAX,Math.max(.06,(Math.asin(Math.min(1,drop/reach))-.031)/1.13))
+}
+export const rollTarget=(a,sw)=>{
+ const cap=a.rollCap??=rollCeiling(a.p)
+ return clamp(-(a.latAcc||0)*ROLL_GAIN*sw,-cap,cap)
+}
+// ================================================================================== THE CRASH RIG
+// HOW HARD A CAR HAS TO BE HIT IN THE SIDE BEFORE IT GOES OVER, in metres per second of the change
+// in ITS OWN sideways speed - divided by the square root of its sway, so a soft-sprung van tips
+// before a go-kart does.
+//
+// Robert's reference again: "hit a cop car and it flips". It never did, and nothing was broken - the
+// number was simply out of reach. Measured on the machinery as it stood, a player's car hitting a
+// stationary patrol car square on the flank:
+//
+//    18 mph -> 4.2 m/s      45 mph -> 10.8      72 mph -> 17.7      89 mph -> 22.1
+//
+// against a threshold of 24. 89 mph is past what any road car in the game will do, so the whole
+// rig - the launch, the barrel roll, the landing on the roof - was unreachable in a car-to-car
+// crash and only ever fired off a mine (tools/mines.mjs). 11 puts it at about 50 mph square on,
+// which is a SMASH and not a shunt: the figure is multiplied by how square the hit was, so a
+// glancing blow at any speed and a nose-to-tail shunt at every speed still leave it on its wheels.
+// tools/carflip.mjs holds both ends of that.
+export const ROLL_OVER=11
+// How fast a car has to be sliding ALONG whatever it is touching before the metal throws sparks, in
+// m/s. 4 is a fast walk: below it you are parking against a kerb, above it you are grinding.
+export const SCRAPE_FLOOR=4
 // (rain - sky.js, set each frame by main.js: the tarmac's a little slippery when it's wet; grass and dirt no worse)
 export let WET=0
 export const setWet=k=>{WET=k}
@@ -229,6 +305,18 @@ export function move(a,cmd,ground,h=step){
   const d=(a.omega+a.spin)*h,f0=f
   a.a+=d
   f=f*Math.cos(d)+l*Math.sin(d);l=l*Math.cos(d)-f0*Math.sin(d)
+  // WHAT THE BODY ACTUALLY FEELS SIDEWAYS, and it is one subtraction rather than a second model of
+  // the cornering force. In the body frame a_y = dl/dt + omega*f; the two lines above are exactly
+  // the -omega*f of a frame turning under the velocity, so everything the TYRES do to `l` from here
+  // on IS the lateral acceleration, in m/s^2, with its own sign. `lRot` is l the instant before they
+  // act (physics.js rollTarget below reads the result).
+  //
+  // Why it matters: the body roll used to be -omega*f, the centripetal term alone. That is right for
+  // a car going round a corner on its tyres and WRONG for one that is sliding, where most of the
+  // force is the rear axle scrubbing its lateral speed away and omega has usually fallen back under
+  // countersteer. Measured in the running game on seed 413, a handbrake drift at 42 mph: -omega*f
+  // said 32.9 m/s^2 and the tyres were making 56.1. The car leaned a third of what it was doing.
+  const lRot=l
   // (sideways: the tyres hold it in - past the car's limit they let go, by how much its handling says)
   const over=H.limit?1-(1-H.slide)*clamp((Math.abs(l)-H.limit)/2.5,0,1):1
   const bite=driver?(counter?(hb?.53:1.1+.89*patch.release):1-(1-.205*tune.rear)*a.slideMix):hb?.185:1
@@ -245,10 +333,16 @@ export function move(a,cmd,ground,h=step){
    const speed=Math.hypot(f,l)*Math.exp(-h*(loss*restore*Math.sin(slip)**2+(hb?.22:0)))
    f=speed*Math.cos(next);l=speed*Math.sin(next)
   }else l*=Math.exp(-p.grip*k*bite*over*h*(1-.9*skid))
+  // Smoothed at about a twentieth of a second: a per-step figure off a 120 Hz integrator steps
+  // around by a few m/s^2 and a spring fed the raw number buzzes. Every vehicle keeps it, so a
+  // police car leans into its corners by the same law the player's does.
+  a.latAcc=smooth(a.latAcc||0,(l-lRot)/h,h*22)
   a.drift=smooth(a.drift,Math.abs(l),h*(driver?12+9*patch.release:12));a.spin*=Math.exp(-4*h)
   s=Math.sin(a.a);c=Math.cos(a.a)
   a.vx=f*s+l*c;a.vy=f*c-l*s
  }else{
+  // off the ground there is no tyre making a sideways force, so the body comes back to level
+  a.latAcc=(a.latAcc||0)*Math.exp(-h*6)
   if(driver){a.rearLock=0;a.catchTime=0;a.loose=(a.loose||0)*Math.exp(-h*6)}
   a.a+=h*(a.omega+a.spin);a.omega*=Math.exp(-h*1.36);a.spin*=Math.exp(-h*1.2)}
  a.v=Math.hypot(a.vx,a.vy)
@@ -267,10 +361,9 @@ export function move(a,cmd,ground,h=step){
  // sounds like it is working on the way up without a line anywhere that knows about hills.
  const sag=flat?clamp((a.tgrade||0)*.18*sw,-.05,.05):0
  if(driver){
-  const load=flat?clamp(-a.omega*f*.0026*sw,-.16,.16)*(1-.27*a.slideMix):0
-  body(a,load,sag+(flat?clamp(acc*.0048*sw,-.115,.09):0),tune.hz/Math.sqrt(sw),h)
+  body(a,flat?rollTarget(a,sw):0,sag+(flat?clamp(acc*.0048*sw,-.115,.09):0),tune.hz/Math.sqrt(sw),h)
  }else{
- a.lean=smooth(a.lean,clamp(-a.omega*f*.0026*sw,-.15*sw,.15*sw),h*7/sw)
+ a.lean=smooth(a.lean,flat?rollTarget(a,sw):0,h*7/sw)
  a.pitch=smooth(a.pitch,sag+clamp(acc*.0048*sw,-.12*sw,.09*sw),h*8/sw)
  }
  // IN THE AIR you had no steering at all: the grip block above only runs when the wheels are down, so
@@ -408,8 +501,19 @@ export function impulse(a,b,n,mass=b.p?.mass||Infinity,smash=false){
    v.pitchV=clamp((v.pitchV||0)+kick*(x*Math.sin(v.a)+y*Math.cos(v.a)),-2,2)
    v.springV=Math.max(-2,(v.springV||0)-kick*.6)
   }
+  // METAL GRINDING ALONG SOMETHING, which is a different event from hitting it and the game had no
+  // record of either. A crash is the CLOSING speed, and game.js damage() ignores anything under
+  // 7.25 m/s of it - so scraping a wall, a barrier or another car's flank threw nothing at all, at
+  // any speed, because a scrape has almost no closing speed by definition. What it has is speed
+  // ALONG the contact: the normal is (x,y), so (-y,x) is the face being rubbed.
+  //
+  // Nothing is drawn here - physics draws nothing. This leaves the rub where whatever is running
+  // the effects can find it, and dynamics.js scrape() takes it, empties it and makes the sparks.
+  const rub=Math.abs(v.vx*-y+v.vy*x)
+  if(v.p.cls==='car'&&rub>SCRAPE_FLOOR&&!v.air)
+   v.rub={x:n.x,y:n.y,z:v.z||0,k:Math.min(1,(rub-SCRAPE_FLOOR)/14)}
   const lateral=j/m*Math.abs(x*Math.cos(v.a)-y*Math.sin(v.a))
-  const threshold=24/Math.sqrt(v.hd?.sway||1)
+  const threshold=ROLL_OVER/Math.sqrt(v.hd?.sway||1)
   if(v.p.cls==='car'&&lateral>threshold&&v.z===(v.floor||0)&&!v.flip){
    v.flip=.001;v.z+=.07;v.vz=clamp(6.6+(lateral-threshold)*.15,6.6,9)
    v.flipDir=x*Math.cos(v.a)-y*Math.sin(v.a)<0?-1:1

@@ -29,9 +29,15 @@ const [initial,peak,catching]=slide('sport',1)
 assert(initial.omega>.85&&catching.slip<.65)
 assert(slide('thunder',1)[2].slip>catching.slip)
 assert(profile(peak.p).tone>profile(car(2,'player','van',0,0).p).tone)
-const g={fx:[],spray(x,y){this.fx.push({x,y,vx:0,vy:0,vz:1})}}
+// A stand-in for the game: the effect pool and the world's decoration rng, which is what
+// wheelSpray() draws on to decide whether to throw the extras (the lingering drift cloud, the
+// spray off a wet road). A fixed 0.5 keeps this deterministic without turning any branch off.
+const g={fx:[],decoration:()=>.5,spray(x,y){this.fx.push({x,y,vx:0,vy:0,vz:1})}}
 wheelSpray(g,peak)
-assert.equal(g.fx.length,2)
+// THE TWO TYRE TRAILS come first and come from two different wheels - that is what is being tested
+// here, not the total. Anything wheelSpray throws after them (the cloud a drift leaves standing in
+// the road) is its own business and dynamics.js measures it.
+assert(g.fx.length>=2,'a car sliding on tarmac threw '+g.fx.length+' puffs, so it is not laying a trail off each rear wheel')
 assert(Math.hypot(g.fx[0].x-g.fx[1].x,g.fx[0].y-g.fx[1].y)>1)
 const camera={}
 assert(chaseLead(camera,peak,24,.05,false)>0)

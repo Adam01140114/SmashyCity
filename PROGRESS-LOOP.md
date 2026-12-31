@@ -9736,3 +9736,189 @@ not built. 13 of the 46 domes on three seeds go; the worst street across one of 
 the game ever asks a car to drive up - and reports against `geography.mjs`'s 40%, which it does NOT
 meet. The residue is the land under the dome and it wants the street routed round it, which
 GEOGRAPHY.md has been saying about the 52% at 864,64 since Dec 24.
+
+---
+
+## 2026-12-31 - Eight prompts from a video, done the way this game looks
+
+Robert sent a TikTok of ten "prompts" that turn a blocky driving game into a photoreal one and said
+*"implement all of these to ensure our game looks realistic"* - in the same message as *"ensure it
+still runs at a smooth 60fps at all times"* and *"right now I'm experiencing some game lag"*.
+
+**Two of the ten were refused on purpose and that decision is worth keeping.** The video's premise is
+"make it look like GTA 6". *Kitbashing* - replacing the boxes with real car models - is the exact
+opposite of what this game is, and Robert has asked for the cubey Smashy Road look repeatedly this
+week, down to the explosions and the favicon. Full photoreal rendering goes with it, for the same
+reason and because it would cost the frame rate he asked for in the same breath. *Traffic paths* was
+not done either, but for a different reason: it lives in `city/traffic.js`, which another agent held
+while this was being written.
+
+The other eight were taken as **descriptions of a feeling, not of a renderer**. A wet road that
+catches the neon can be cubey. A car that leans into a drift is cubey. Sparks are cubey.
+
+### 1. The suspension rig - "the car leans into every drift"
+
+It did not, and two lines were each sensible on their own:
+
+- the roll was driven by `-omega*f`, the CENTRIPETAL term. That is the whole cornering force only
+  while the tyres are gripping. In a slide the rear axle is scrubbing several tonnes of lateral speed
+  away and the nose has come back under countersteer, so **omega falls while the force rises**;
+- and then the lean was multiplied by `(1 - .27*slideMix)`, so going sideways took a quarter OFF it.
+
+Measured in the running game, seed 413, a handbrake drift at 42 mph: **3.79 degrees** of body roll,
+drawn at 3.0 because `feel.js suspension()` scaled it by .8 as well. A cube sitting flat on a road.
+
+`physics.js move()` now MEASURES the lateral acceleration instead of modelling it a second time. In
+the body frame `a_y = dl/dt + omega*f`, and the two lines that rotate the velocity under the car are
+exactly the `-omega*f` of a turning frame - so everything the tyres do to `l` after them IS the
+lateral acceleration, in m/s^2, with its own sign. One subtraction (`lRot`), one smooth, and it is
+right for a car on its tyres, a car sliding, and a car being caught.
+
+`ROLL_GAIN` is 0.0048 rad per m/s^2 - **4.6 degrees per g**, an ordinary road car on its springs,
+against the 1.5 the old line worked out to. `feel.js` draws the bank 1:1 rather than at .8, because
+`third.js` lifts each wheel back onto the road by `bank*trackHalf`: the car banks ON ITS SPRINGS
+rather than tipping as one lump, and scaling the drawn angle down threw the rig's whole point away.
+
+**The ceiling is geometry, not taste.** The outer sill drops by about half a track times the angle,
+and a body floats `r - .16` over the road. `rollCeiling(p)` works each car's own limit out from those
+two numbers, keeps 2 cm, and undoes the .031 rad of tyre cue and the spring's 13% overshoot before
+handing it back. It matters for exactly one shape, which is why it is not a constant: **the tanker is
+as wide as a truck and as low as a saloon**, and a ceiling that keeps a sports car clear puts the
+tanker's sill 3 cm INTO the road.
+
+| | body roll | drawn |
+|---|---|---|
+| sports car flicked through a corner, before | 6.04 deg | 5.75 |
+| ...after | **8.34** | **10.11** |
+| the same corner on the tyres, before / after | 7.08 / **11.56** | 6.22 / **12.15** |
+| camper van / track special, after | 11.58 / 6.22 | 13.35 / 7.99 |
+
+In the game on seed 413, same corner, same place: **3.79 -> 8.58 degrees**.
+
+`tools/leanrig.mjs`. Six mutations go red, including both files put back as they were on `main`.
+
+### 2. The crash rig - "hit a cop car and it flips"
+
+It never did, and nothing was broken: the number was out of reach. The launch, the barrel roll and
+the landing have been in `impulse()` all along behind a threshold of 24 m/s on the struck car's own
+sideways speed change. Driven before the fix, a player's car square on a stationary patrol car's
+flank:
+
+| 18 mph | 45 mph | 72 mph | 89 mph |
+|---|---|---|---|
+| 4.2 m/s | 10.8 | 17.7 | **22.1** |
+
+89 mph is past what any road car in the game will do, so **nothing a player could do in a car ever
+reached it** and the only thing in the world that flipped anybody was a mine. `ROLL_OVER` is 11, which
+is about 50 mph square on - a smash, not a shunt. The figure is multiplied by how square the hit was,
+so a nose-to-tail shunt at any speed and a 70-degree sideswipe at 58 mph still leave it on its wheels,
+and a truck needs 73 mph where a patrol car needs 46.
+
+`tools/carflip.mjs`. Four mutations red; a fifth (`v.vz=clamp(0...`) is a no-op, because 6.6 is the
+clamp's floor.
+
+### 3. Particles - "sparks, smoke, spray"
+
+Three things, and in each case the reason the game had none of it was the same shape: **the only code
+that could have made it was gated on something the event does not have.**
+
+- **Sparks.** `game.js damage()` ignores a hit under 7.25 m/s of CLOSING speed, and a scrape has
+  almost none by definition. You could hold a car against a crash barrier at 70 mph down a whole
+  street and the game drew **nothing whatever**. `impulse()` now leaves the rub on the car - the speed
+  ALONG the contact, which is `(-ny,nx)` - and `dynamics.js scrape()` empties it and throws cubes.
+  Emptying rather than decaying is what makes a grind continuous and a clout a single shower.
+  Measured: a second of grinding at 56 mph throws 160 cubes in 4 heats; before, 0.
+- **Spray.** The wet branch of `wheelSpray()` only fired when the car was already SLIDING, so driving
+  through a rainstorm in a straight line threw no water at all. Two seconds at 58 mph now throws 33
+  sheets off the arches, and none on a dry road or under 18 mph.
+- **Smoke that lingers.** Every tyre puff died in under three quarters of a second and went with the
+  car. One fat slow puff is now dropped a car's length BACK and lives four times as long - the dust
+  plume's own trick, applied to tarmac. Rain puts it out.
+
+All three answer one developer dial, `TUNE.sparks`. `tools/scrapes.mjs`; seven mutations red.
+
+### 4-6. Golden hour, the puddle mask, clearcoat
+
+All three in `city/finish.js`, which is where the shader strings live - no new pass, no new texture,
+no new uniform, and every term multiplied by something that is already zero at the wrong time.
+
+- **Golden hour** was a tint on the lit faces and nothing else, and the eye reads a filter as a
+  filter. What a low sun does is SPLIT the picture: the faces it reaches go warm and hard, and
+  everything else is lit by a BLUE sky and goes cool at the same moment. The warm key is about twice
+  what it was and the shade loses 7% of its red and 4.5% of its green - a blue cast made by
+  subtraction, which costs one multiply.
+- **The puddle mask** had one smooth product of two sines, which puts standing water everywhere in an
+  even wash, and made a puddle BRIGHTER than the road - which is a wet sheen, not a pool. A second
+  finer term breaks the edges up, and a puddle now takes 30% of the light out of the tarmac before it
+  gives the sky, the buildings and the neon back at a grazing angle.
+- **Clearcoat** was one layer: a wide reflection and one specular at power 48, which is satin. Paint
+  is TWO surfaces, so there is now a second highlight at power 320 (the lacquer itself - a hard
+  little glint that slides along a wing as the car turns), a Fresnel sheen at the silhouette, and the
+  sun's own colour in the highlight at golden hour.
+
+### 7. The crowd system - "people walk the beach"
+
+They did not. `curb.js crowds()` is gated on `urban(b)`, and a coast chunk is not urban - so the
+seafront, the one place in the world a crowd would actually BE, got the two people every block's
+pavement gets and **nobody at all on the sand**. Measured against the real world on seed 413 before
+the change: zero figures on any beach.
+
+**Where they stand is asked of the ground, not written down.** A coast chunk is not a rectangle of
+beach: the sand is a band between the road and the water and it runs a different way in every chunk.
+So hashed darts look for the FIRST foothold on sand, probe 4, 8 and 14 m along each axis to find how
+far the sand runs - the longer axis is the shore - and the group is laid out in a line down it from
+there. Scattering independent darts over the chunk was the first version and it is not a crowd: it
+puts one person here and one forty metres away, and most of the darts land on the road, in the sea
+or on a parasol.
+
+Bounded hard, because another agent is fighting for 60 fps on a phone tonight: **7 to a chunk, 62 m**
+(tighter than the 96 the city crowds use - a beach has nothing standing on it to hide anybody), the
+spots worked out ONCE per chunk and kept in a `WeakMap`, and the whole thing off after dark and in
+the rain, which is both what a beach does and the cheapest thing it can do for the frame rate on the
+night the weather turns. On seed 413 the bay's own beach draws 4 to 8 figures depending where you
+stand - the sand there is a narrow band and the parasols already have most of it.
+
+`tools/beachlife.mjs`, which tests it twice over: against a made-up map (they stay on the sand, they
+walk along the shore and not into the sea, a two-metre ribbon between a road and the water gets
+nobody, an east-west beach is read as an east-west beach) and against the real `Getaway` world on
+seed 413. Seven mutations red.
+
+### What it did not reach
+
+**Traffic paths** - "taxis and lane changes" - is the eighth of the eight and was not done. It lives
+in `city/traffic.js`, which another agent held for the whole of this work.
+
+### What it cost
+
+**Nothing in boxes.** `tools/boxbudget.mjs` says 463,029 both before and after - none of this adds
+geometry. The particles go into the one instanced mesh the effect pool already allocates
+(`FX_POOL` = 240 slots, one draw call however many are alive), and the shader work is arithmetic
+inside branches that already ran, still gated behind `uTier > .5`.
+
+**Nothing measurable in milliseconds, and the honest version of that is that it is under this
+machine's noise floor.** Draw calls and triangles at a fixed spot, night, in the rain: 384/472,978
+before and 395/475,958 after - but the SAME build run twice gives 408/478,458 and 394/475,504, a
+wider spread than the difference. 60,000 car-steps of the physics: the same build measured 29.3 ms
+and then 46.8 ms on two runs. What was added is one subtraction, one exponential smooth and one
+clamp per car per 1/120 s step; at 60 cars that is 28,800 extra floating-point operations a second.
+
+The beach crowd is the one thing here that does cost something to draw, because it is figures rather
+than arithmetic: up to 7 people a chunk inside 62 m, each one drawn by the same `person()` every
+pavement already uses, and all of it inside the shared figure budget `streets.js` already caps
+`crowds()` with (`this.count >= budget` breaks the loop). It is zero after dark and zero in the rain.
+
+Every screenshot in this entry was taken at **60 fps** on `tools/look.mjs`.
+
+### One thing that was already red
+
+Two checks were red before any of this and are still red, both of them identically on `main`:
+
+- `tools/aftermath.mjs` at `assert(Math.abs(d-prev)<.1)` (line 64);
+- `tools/planted.mjs`: *col inside island - 312 of them, worst 5.50 m in, in Pine forest at chunk
+  -30,362* - the same count, the same worst case and the same chunk on both.
+
+Neither is this work and neither was fixed here.
+
+And one that is not red and looks it: **`tools/verge.mjs` takes over 150 seconds**, so a 150 s
+watchdog kills it and prints an empty failure. A check that was killed asserted nothing. Given its
+own time it passes: 447 lines of 776 poles, 1,971 marker posts, 1,028 fence sections.

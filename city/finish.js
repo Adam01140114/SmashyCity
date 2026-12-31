@@ -88,11 +88,11 @@ export function sunlit(mat,uniforms){
  }
 }
 export function coat(mat,uniforms){
- mat.customProgramCacheKey=()=>'city-clearcoat-v1'
+ mat.customProgramCacheKey=()=>'city-clearcoat-v2'
  mat.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,uniforms)
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vPaint;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPaint=(modelMatrix*vec4(transformed,1.)).xyz;')
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vPaint;\n'+common+'\nuniform float uCover;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vPaint;\n'+common+'\nuniform float uCover,uGold;')
    .replace('#include <encodings_fragment>',`
     vec3 n=normalize(cross(dFdx(vPaint),dFdy(vPaint)));
     vec3 eye=normalize(cameraPosition-vPaint);
@@ -106,14 +106,36 @@ export function coat(mat,uniforms){
     gl_FragColor.rgb*=${sunDiffuse('ln')};
     float glass=1.-smoothstep(.009,.032,length(vColor.rgb-vec3(.025,.089,.171)*clamp(vColor.b/.171,.66,1.)));
     float finish=smoothstep(.015,.11,max(vColor.r,max(vColor.g,vColor.b)));
+    // CLEARCOAT. The card's own subtitle for this one is "now the paint looks expensive", and what
+    // makes paint look expensive is that it is TWO surfaces: a coloured base, and a clear lacquer
+    // over it that is almost a mirror. The lacquer is what gives a car its hard white highlight and
+    // its bright silhouette, and the two have to behave differently - the base reflects broadly and
+    // softly, the lacquer in a tight knot.
+    //
+    // What was here was one layer: a wide env reflection and one specular at power 48, which is a
+    // satin finish. Three things are added, none of them a new texture, a new pass or a new uniform:
+    //
+    //  1. A SECOND, TIGHTER HIGHLIGHT at power 320, over the top of the broad one. This is the
+    //     lacquer itself and it is the single strongest cue in the whole effect - a hard little
+    //     white glint that slides along a wing as the car turns, rather than a soft sheen that
+    //     covers a whole panel.
+    //  2. A FRESNEL SHEEN at the silhouette. Every smooth surface goes mirror-like at a grazing
+    //     angle; edge was already worked out for the broad reflection but only ever reached .17 of
+    //     it, so the rim of a car never lit up. Taken to the fifth power it is tight to the edge.
+    //  3. THE SUN'S OWN COLOUR IN THE HIGHLIGHT at golden hour, so the glint is amber under a low
+    //     sun and white at noon. This is the one place in the car shader that knows what time it is.
     if(uTier>.5){
      vec3 ray=reflect(-eye,n);
      float edge=pow(1.-facing,3.);
+     float sheen=pow(1.-facing,5.);
      vec3 env=scenery(ray);
-     float strength=(.075+.17*edge+.33*glass)*finish;
+     float strength=(.075+.17*edge+.16*sheen+.33*glass)*finish;
      gl_FragColor.rgb=mix(gl_FragColor.rgb,env,strength);
-     float spec=pow(max(0.,dot(ray,uSun)),48.);
-     gl_FragColor.rgb+=(1.-uNight)*(1.-uCover)*finish*vec3(1.,.91,.72)*(.46*spec+.045*max(0.,dot(n,uSun)));
+     float toSun=max(0.,dot(ray,uSun));
+     float spec=pow(toSun,48.);
+     float lacquer=pow(toSun,320.);
+     vec3 warm=mix(vec3(1.,.91,.72),vec3(1.,.72,.38),uGold);
+     gl_FragColor.rgb+=(1.-uNight)*(1.-uCover)*finish*warm*(.4*spec+.72*lacquer+.045*max(0.,dot(n,uSun)));
     }
     #include <encodings_fragment>`)
  }
@@ -131,19 +153,55 @@ export const roadLight=`
    vec3 reflected=reflect(viewRay,vec3(0.,1.,0.));
    float wave=sin(patchPos.x*12.+sin(patchPos.y*16.)+uWind*9.);
    reflected.y+=wave*.026;
+   // THE PUDDLE MASK. Robert's reference calls it that and gives it a subtitle - "neon all over the
+   // wet road" - and the two halves of that are different jobs.
+   //
+   // The MASK is where the water is lying, and it was one smooth product of two sines, which puts
+   // standing water everywhere in a soft even wash. Real water collects in the low and broken parts
+   // of a road and leaves the crown of it merely damp, so the field gets a second, finer term beaten
+   // against the first: film still decides the broad pools and grain breaks their edges up, so a
+   // puddle now has a shape and an edge instead of being a gradient.
    float film=.5+.5*sin(patchPos.x*.83+sin(patchPos.y*1.72))*cos(patchPos.y*.63);
-   float pool=smoothstep(.58,.73,film);
-   float weight=uWet*asphalt*(.07+.38*pool)*(1.-smoothstep(.15,.88,abs(viewRay.y)));
+   float grain=.5+.5*sin(patchPos.x*2.9+cos(patchPos.y*3.7)*1.4);
+   float pool=smoothstep(.56,.68,film*.78+grain*.22);
+   // A PUDDLE IS DARKER THAN THE ROAD IT IS LYING ON. This is the cue that was missing and it is the
+   // one that makes the reflection read as water rather than as polish: standing water swallows the
+   // light that goes into it and only gives back what glances off the top. Without it a puddle was
+   // a BRIGHTER patch of road, which is a wet sheen, not a pool.
+   gl_FragColor.rgb*=1.-.3*pool*uWet*asphalt;
+   // ...and then gives back the sky, the buildings and - at night, where scenery() has the lit
+   // windows and the signs in it - the neon, hard at a grazing angle and almost not at all from
+   // straight above, which is what a flat water surface does.
+   float weight=uWet*asphalt*(.07+.62*pool)*(1.-smoothstep(.15,.88,abs(viewRay.y)));
    gl_FragColor.rgb=mix(gl_FragColor.rgb,scenery(reflected),weight);
   }
  }
 `
+// GOLDEN HOUR, and the thing it is not is "everything goes orange".
+//
+// Robert's reference, off a video of what makes a blocky driving game look real, is one word:
+// "Golden hour". The game already knew when it was - sky.js puts the sun low either side of 18:25
+// and hands the shader `uGold` - and spent it on vec3(.12,.045,.009) of warmth on the lit faces and
+// nothing else. A tint on the lit side alone is a filter over the picture, and the eye reads a
+// filter as a filter.
+//
+// What a low sun actually does is SPLIT the picture in two. The faces it reaches go warm, hard, and
+// bright, because the light is coming across them rather than down onto them. Everything it does
+// not reach is lit only by the sky, which is BLUE, so the shade goes cool and quiet at the same
+// moment. Warm key plus cool fill is the whole of it, and the second half costs one multiply.
+//
+// The key is up to vec3(.23,.088,.016), about twice what it was, and it is weighted to the red and
+// away from the blue so the lit faces pick up the sun's own colour rather than simply getting
+// lighter. The fill takes 7% of the red and 4.5% of the green out of the shade and leaves the blue
+// alone, which is a blue cast made by subtraction - no second light source, no extra uniform, and
+// nothing to go wrong at any other hour because every term is multiplied by uGold.
 export const lighting=`
  vec3 normalCity=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
  float keyCity=max(0.,dot(normalCity,uSun));
  float dayCity=(1.-uNight)*(1.-uCover*.76);
  gl_FragColor.rgb*=1.+dayCity*(.31*keyCity-.105);
- gl_FragColor.rgb+=vec3(.12,.045,.009)*keyCity*uGold;
+ gl_FragColor.rgb*=1.-vec3(.07,.045,0.)*(1.-keyCity)*uGold;
+ gl_FragColor.rgb+=vec3(.23,.088,.016)*keyCity*uGold;
 `
 
 // Roadside detail is drawn in the existing instanced street batch.

@@ -5543,3 +5543,73 @@ probe ran once, at `ds = 0`, and then a slide moved the station up to 3.2 m alon
 clear of other items **without re-asking the ground**. It had never shown, because at the old inset
 the probe refused the station outright. **A probe that is not re-asked after a move is a probe about
 a position nothing is at.**
+
+## A feature that is already built, behind a number nothing can reach
+
+`city/physics.js impulse()` has had a complete roll-over rig in it for a long time: the launch, the
+barrel roll, the landing on the roof, the direction worked out from which side was struck. Robert
+asked for "hit a cop car and it flips". The reply you want to make is that it already does, because
+the code is all there and it reads correctly.
+
+It did not, at any speed in the game. The gate was 24 m/s of change in the struck car's own sideways
+speed, and driving the real function from node:
+
+| 18 mph | 45 mph | 72 mph | 89 mph |
+|---|---|---|---|
+| 4.2 m/s | 10.8 | 17.7 | 22.1 |
+
+89 mph is past what a road car in this game will do. **The rig had never once fired in a car-to-car
+crash.** `tools/mines.mjs` passed the whole time, because a mine sets `flip` directly and never goes
+near the threshold - so the only check that touched the feature was testing the half of it that was
+reachable.
+
+Two things to take from it:
+
+- **A constant is part of the feature.** "Is it implemented" and "can it happen" are different
+  questions, and reading the code only answers the first. The way to answer the second is to drive
+  the function across the range the game can actually produce and print the numbers, which is four
+  lines (`tools/carflip.mjs` is built round exactly that loop).
+- **Look for the OTHER caller before you trust a green check.** `mines.mjs` is a real check of a real
+  feature and it would have gone on passing for ever with the crash path dead, because it enters by a
+  different door. When a mechanism has two entrances, a check on one of them says nothing about the
+  other.
+
+The same shape, three times in one evening, in three different files:
+
+| what was missing | the gate it was behind |
+|---|---|
+| sparks when metal scrapes | `game.js damage()` ignores a hit under 7.25 m/s of CLOSING speed, and a scrape has none |
+| spray off a wet road | the wet branch of `wheelSpray()` only ran when the car was already SLIDING |
+| a car leaning into a drift | the lean was multiplied by `(1 - .27*slideMix)`, so sliding REDUCED it |
+
+None of the three was a bug. Each was a sensible condition written for the case in front of whoever
+wrote it, which quietly excluded the case Robert was asking about. **When a feature "is already
+there" and nobody has ever seen it, measure the gate.**
+
+## A before/after in a living city is two different cities
+
+Taking the suspension pictures: same seed, same teleport, same clock, same scripted keypresses, and
+the two runs still came back with different traffic, different scores and a crash in one of them.
+Nothing is wrong with `?seed=413` - it pins the WORLD. It does not pin the frame timing, so the
+physics lands on different numbers, the car ends up a few metres further on, and from there the two
+runs diverge into different events.
+
+Three things made the pairs usable:
+
+- **Clear the stage.** `for(const c of g.cars) if(c!==g.p && !g.mine(c)) c.remove=true` on an interval
+  takes the traffic out, and `g.level=0; g.heat=0` takes the police out. A photograph of a mechanic
+  should contain the mechanic.
+- **Pin the subject, not the camera.** For anything that is about the LIGHT rather than the motion
+  (golden hour, the puddles, the paint), hold the car still - `setInterval(()=>{const a=__dev.g.p;
+  a.v=a.vx=a.vy=0; a.x=a.y=0},40)`. Without it the car rolls away during the 2.5 s settle and the
+  "before" is taken in the next district; one pair came back labelled Sunset Strip against Bluewater
+  Bay.
+- **Toggle the CODE, not the scene.** `cp city/x.js <scratch>; git show HEAD:city/x.js > city/x.js`,
+  take the before, copy it back. The server is `no-store`, so the next `look.mjs` run picks it up with
+  no restart. Pairs taken this way agree on the score in the corner, which is how you know the two
+  runs are the same run.
+
+And the matching trap for the numbers: **two runs of the same build are the spread you have to beat.**
+Draw calls at a fixed spot in the rain came back 408 and 394 on the IDENTICAL build, and 60,000
+car-steps of the physics measured 29.3 ms and then 46.8 ms. Quote a difference smaller than that and
+you are quoting the machine.
