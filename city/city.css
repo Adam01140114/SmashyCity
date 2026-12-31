@@ -200,6 +200,15 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
     is not a resize - and keeps its old 4.25em as the floor for when nothing has measured yet. */
  #heat{top:max(calc(var(--vert) + 4.25em),calc(var(--scoreBottom,0px) + .5em))}
  .clock{font-size:1.42em}#stars svg{height:2.3em;width:2.3em}#points svg{display:block}
+ /* TEN STARS IN TWO ROWS ON A PHONE. Robert: "On mobile have the 10 stars be in 2 rows instead of
+    one long row." Ten of them in a line is 26 em, which on a 390 px screen reaches most of the way
+    across and crowds everything the top strip now holds. Five and five is half as wide and reads
+    faster - you count a row of five at a glance and you do not count a row of ten.
+    The wrap is driven off the COUNT, not off a width: `flex-wrap` alone would break the row
+    wherever it happened to run out of room, which on one handset is 6+4 and on another 7+3. A
+    basis of a fifth of the row, less the gaps, puts exactly five on each line at any size. */
+ #stars{flex-wrap:wrap;width:max-content;max-width:calc(5*2.3em + 4*.24em)}
+ #stars svg{flex:0 0 auto}
  .tool{width:3.4em;height:3.4em}.tool svg{width:1.72em;height:1.72em}
  #notice{top:22%}.radarWrap{--radar:8.4em}
  dialog{padding:1.2rem}.stats strong{font-size:.88rem}.stats span{letter-spacing:.05em}#capture{bottom:25%}
