@@ -200,6 +200,17 @@ const BEAM_BLOCKERS=10, BEAM_REACH=34
 // only barely allows, and drivers differ on it. Constant indices work everywhere.
 const BEAM_SHADOW=Array.from({length:BEAM_BLOCKERS},(_,i)=>
  '      if(uBlockN>'+i+'.5)sh=max(sh,beamBlock(uBlockXZ['+i+'].x,uBlockXZ['+i+'].y,uBlockXZ['+i+'].z,uBlockXZ['+i+'].w,uBlockY['+i+'].x,uBlockY['+i+'].y,uBeam.x,uBeam.y,uBeam.z,rel.x,rel.y,rel.z));').join('\n')
+// The far relief's triangle list depends on the grid size and on nothing else, so it is the same
+// list on every rebuild and in every view. Built once for the life of the page. Each geometry gets
+// its own BufferAttribute over the one array: three.js keys a GPU buffer on the attribute object, so
+// two views sharing one attribute would share one buffer and disposing either would free it for both.
+let farIdxArr=null,farIdxN=0
+function farIndex(N,W){
+ if(farIdxArr&&farIdxN===N)return farIdxArr
+ const q=new Uint16Array(N*N*6);let p=0
+ for(let a=0;a<N;a++)for(let k=0;k<N;k++){const i=a*W+k;q[p++]=i;q[p++]=i+1;q[p++]=i+W+1;q[p++]=i;q[p++]=i+W+1;q[p++]=i+W}
+ farIdxN=N;return farIdxArr=q
+}
 const FAR_WATER=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal','Canal town','River','Frozen river','Frozen lake','Oasis','Chocolate river','Lava river'])
 function farColour(seed,z,i,j,edge){
  if(z==='Open ocean'||z==='The Sound')return edge?'#e8d29a':'#2fa0cf'
@@ -1516,28 +1527,106 @@ void main(){
   const seed=g.world.seed,M=this.farM||(this.farM=[]),F=M[vi]
   for(let k=0;k<M.length;k++)if(M[k])M[k].visible=k===vi
   if(F&&F.userData.seed===seed&&Math.hypot(cx-F.userData.cx,cy-F.userData.cy)<200)return
-  const N=80,C=16,A=N*C,x0=Math.round((cx-A/2)/C)*C,y0=Math.round((cy-A/2)/C)*C,hs=new Float32Array((N+1)*(N+1)),pos=[],col=[],idx=[],c=new T.Color
+  // WHAT A REBUILD COSTS, AND WHY IT KEEPS ITS COLOURS NOW.
+  //
+  // Measured on a phone viewport under a 6x CPU throttle, driving: 155 ms in the one frame that
+  // rebuilds, twice in twenty seconds - every 200 m, which at 20 m/s is every ten seconds. It was the
+  // largest single hitch left in the drawing half and a player feels it as the game catching.
+  //
+  // The HEIGHTS were already reused when the grid follows the car. Nothing else was: all 6,561
+  // vertices paid zone(), inRange(), northCoast.north(), farColour() and a
+  // Color.set(string).convertSRGBToLinear() - a CSS string parse and three Math.pow each - every
+  // rebuild, for ground that had not moved. A 200 m step across a 1,280 m grid replaces about an
+  // eighth of it, so seven eighths of that work was being done again for the same answer.
+  //
+  // Three changes, none of which can change a pixel:
+  //  * the ground's KIND, its colour before the light and its cover depth are pure functions of
+  //    (seed, x, y) - the colour reads this point's own height and no neighbour's - so they are kept
+  //    per sample beside the heights and reused on exactly the samples the heights are.
+  //  * the SHADING is NOT a function of the point alone: it reads the four neighbours through H(),
+  //    which CLAMPS at the grid border, so a point that sat on the old grid's edge was lit against a
+  //    copy of itself where the new grid gives it real ground. It is worked out every time - two
+  //    subtractions, a hypot and a clamp - and only the colour under it is reused.
+  //  * the INDEX BUFFER depends on N alone and has never differed between two rebuilds. It was
+  //    38,400 array pushes and a fresh upload every time; now it is one Uint16Array built once for
+  //    the life of the page, wrapped per view so disposing one view's geometry cannot free another's.
+  //
+  // AND IT IS NOT A FRAME SAVING - say it plainly, because the paragraph above reads like one. Timed
+  // in one page, alternating a cold rebuild with a shifted one, seven passes: 20.1 ms before and
+  // 18.5 ms after, ranges 15.8-26.1 against 14.2-27.9. They cover each other completely, so by
+  // PERFORMANCE.md's own rule that is CANNOT TELL. The 6x is the HEIGHT reuse, which was already
+  // here: with it taken out on purpose a shifted rebuild costs 37 ms instead of 18. What this change
+  // bought is that it allocates nothing where it allocated two 19,683-element arrays and three
+  // BufferAttributes a rebuild, and that tools/framebudget.mjs can now hold a shifted rebuild to the
+  // bit against a cold one - which is what guards the height reuse.
+  const N=80,C=16,A=N*C,W=N+1,S=W*W
+  const x0=Math.round((cx-A/2)/C)*C,y0=Math.round((cy-A/2)/C)*C
+  // base IS Float64, and that is not carelessness - it is what keeps the picture bit for bit what it
+  // was. The original pushed c.r*lit into a plain JS array and let the Float32BufferAttribute round
+  // the product ONCE. Keeping the colour in a Float32Array rounds c.r first and the product second,
+  // and two roundings are not one: measured against a dump of the old code at the same seed and
+  // centre, every position agreed exactly and the colours differed in the last bits (0.4156879485
+  // against 0.4156879187). cov holds 62, 12, 9 and 1.5, every one of them exact in float32.
+  const hs=new Float32Array(S),base=new Float64Array(S*3),cov=new Float32Array(S),c=new T.Color
   // Reuse overlapping samples when the distant terrain follows the car.
   const old=F?.userData.seed===seed?F.userData:null
+  const keepable=old&&old.base?.length===S*3&&old.cov?.length===S?old:null
   for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
-   const x=x0+k*C,y=y0+a*C,u=old?(x-old.x0)/C:-1,v=old?(y-old.y0)/C:-1
-   hs[a*(N+1)+k]=u>=0&&v>=0&&u<=N&&v<=N?old.hs[v*(N+1)+u]:height(seed,x,y)
-  }
-  const H=(a,k)=>hs[Math.max(0,Math.min(N,a))*(N+1)+Math.max(0,Math.min(N,k))]
-  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
-   const x=x0+k*C,y=y0+a*C,i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),u=x-i*CHUNK,v=y-j*CHUNK,edge=Math.min(u,v,CHUNK-u,CHUNK-v)<7
-   const range=inRange(i,j),north=northCoast.north(i,j)
+   const x=x0+k*C,y=y0+a*C,n=a*W+k,u=old?(x-old.x0)/C:-1,v=old?(y-old.y0)/C:-1
+   const kept=u>=0&&v>=0&&u<=N&&v<=N,m=kept?v*W+u:-1
+   hs[n]=kept?old.hs[m]:height(seed,x,y)
+   if(kept&&keepable){
+    cov[n]=keepable.cov[m];base[n*3]=keepable.base[m*3];base[n*3+1]=keepable.base[m*3+1];base[n*3+2]=keepable.base[m*3+2]
+    continue
+   }
+   const i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),cu=x-i*CHUNK,cv=y-j*CHUNK,edge=Math.min(cu,cv,CHUNK-cu,CHUNK-cv)<7
+   const range=inRange(i,j),north=northCoast.north(i,j),h=hs[n]
    // A 16 m fallback triangle can bridge two benches and bury the road between them.
-   const cover=z==='Mountain'?62:north?12:range?9:1.5
-   pos.push(x,H(a,k)-cover,-y)
-   c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':H(a,k)>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':y<2016?'#a7a259':y<2400?'#98ac58':y<2784?'#cc855a':'#c2b3ca'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':H(a,k)>127?'#dbe8ec':H(a,k)>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
-   const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
-   col.push(c.r*lit,c.g*lit,c.b*lit)
+   cov[n]=z==='Mountain'?62:north?12:range?9:1.5
+   c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':h>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':y<2016?'#a7a259':y<2400?'#98ac58':y<2784?'#cc855a':'#c2b3ca'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':h>127?'#dbe8ec':h>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
+   base[n*3]=c.r;base[n*3+1]=c.g;base[n*3+2]=c.b
   }
-  for(let a=0;a<N;a++)for(let k=0;k<N;k++){const i=a*(N+1)+k;idx.push(i,i+1,i+N+2,i,i+N+2,i+N+1)}
-  const geo=new T.BufferGeometry();geo.setIndex(idx);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
-  if(F){F.geometry.dispose();F.geometry=geo}else{M[vi]=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(M[vi])}
-  M[vi].userData={seed,cx,cy,x0,y0,hs};M[vi].visible=true
+  const H=(a,k)=>hs[Math.max(0,Math.min(N,a))*W+Math.max(0,Math.min(N,k))]
+  // Write straight into the buffers this view already owns when they are the right shape - a rebuild
+  // replaces every value in them, so there is nothing to keep and nothing to allocate.
+  const fit=F?.geometry?.getAttribute('position')?.count===S
+  const pos=fit?F.geometry.getAttribute('position').array:new Float32Array(S*3)
+  const col=fit?F.geometry.getAttribute('color').array:new Float32Array(S*3)
+  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
+   const n=a*W+k,p=n*3
+   pos[p]=x0+k*C;pos[p+1]=hs[n]-cov[n];pos[p+2]=-(y0+a*C)
+   const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
+   col[p]=base[p]*lit;col[p+1]=base[p+1]*lit;col[p+2]=base[p+2]*lit
+  }
+  if(fit){
+   const P=F.geometry.getAttribute('position'),K=F.geometry.getAttribute('color')
+   P.needsUpdate=true;K.needsUpdate=true
+   F.geometry.boundingSphere=null;F.geometry.boundingBox=null
+  }else{
+   const geo=new T.BufferGeometry()
+   geo.setIndex(new T.BufferAttribute(farIndex(N,W),1))
+   geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('color',new T.BufferAttribute(col,3))
+   if(F){F.geometry.dispose();F.geometry=geo}else{M[vi]=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(M[vi])}
+  }
+  M[vi].userData={seed,cx,cy,x0,y0,hs,base,cov};M[vi].visible=true
+ }
+ // HOW MUCH OF THE WORLD ROUND YOU IS STILL UNBUILT - the question the warm-up before the first
+ // displayed frame asks, and the only thing that tells it when it may hand the game over.
+ //
+ // It counts chunk MESHES, not frames and not milliseconds, and it asks from the place and with the
+ // radius sync() last used (syncAt, reachR) through the want test sync() itself uses, so the two
+ // cannot drift apart: a chunk this says is missing is a chunk the next frame would stop to build.
+ // Ask it with a focus of your own and you will get a different question - see the note at reachR.
+ unbuilt(g,f=this.syncAt||g.p){
+  const R=this.reachR||150
+  let n=0
+  for(const b of g.world.chunks.values()){
+   const dx=b.x+24-f.x,dy=b.y+24-f.y,d=Math.hypot(dx,dy)
+   if(d>R+overR(b,dx,dy,f.a,d))continue
+   const e=this.chunks.get(b.id)
+   if(!e||e.ver!==this.ver(b))n++
+  }
+  return n
  }
  // WHAT STANDS IN THE HEADLIGHTS, handed to the ground shader as boxes.
  //
@@ -1625,6 +1714,13 @@ void main(){
   // is left exactly as it was - this only moves for a view that sees less than 116 m.
   const floor=Math.min(150,reach+34)
   const want=new Set,R=Math.max(floor,reach*(this.st?.graphics==='low'?.78:this.st?.graphics==='high'?1.08:1)),pending=[];let built=0
+  // The reach this view actually used AND the focus it used it from, so the warm-up before the first
+  // displayed frame can ask unbuilt() about the SAME band this call built rather than about a number
+  // written down twice. The focus matters as much as the radius: overR() adds up to 72 m in front of
+  // a focus that HAS a heading, and the flat driving view passes a camera centre that has none - so
+  // asking the same question with the car (which does) names chunks this view will never build, and a
+  // warm-up waiting for those would never finish. It cost this agent an afternoon.
+  this.reachR=R;this.syncAt={x:f.x,y:f.y,a:f.a}
   if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){for(const F of this.farM)if(F){this.scene.remove(F);F.geometry.dispose();F.material.dispose()}this.farM=null}}
   this.far(g,f.x,f.y,vi)
   for(const b of g.world.chunks.values()){

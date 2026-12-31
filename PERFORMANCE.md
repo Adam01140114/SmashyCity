@@ -1162,3 +1162,183 @@ of it is one line in a file nobody has looked at.** The second-biggest is `perso
 `city/streets.js` at 2.0% of all CPU asking `ground()` from the street-life sweep, and third.js's own
 ground probes (`gnd`, `put`, `shadowsOf`, `blocked`, `waterOf`, `at`) at 2.4% between them. All three
 are the DRAWING half asking the simulation's most expensive question.
+
+---
+
+## The lag is at the START, and it is at the start on every machine
+
+Robert, 31 December: *"Also ensure it still runs at a smooth 60fps at all times. Right now I'm
+experiencing some game lag especially at the start. It's okay if we need to add a loading screen
+before the game starts or smthn but we can't have the user lagging."*
+
+Every phone measurement above this line was taken **parked**. This one is taken **driving away from
+the start spot**, which is what he was doing, and the two are not the same game: parked at Downtown
+reads 32.5 fps under a 6x CPU throttle, driving away from the start reads **12.0**. Streaming is the
+difference, and no parked measurement can see it.
+
+| | |
+|---|---|
+| The instrument | `tools/framebudget.mjs` (a CHECK) - the handover, the relief's reuse, and the drawing half in units of work |
+| Conditions | seed 413, one player, view 0, 844x390 at device pixel ratio 2, touch emulation on, the phone viewport set BEFORE the first navigation, driving (the phone drives itself - `autoGas`) |
+| Load average | printed with every figure below. Nothing here is quotable without it |
+
+### The throttle curve: the hitch is in second zero at every speed
+
+Twenty seconds of driving from the start, the build at `34785d3`, one run at each rate, the rate
+applied before Play so the click itself is slow:
+
+| slowed | median fps, first 10 s | p50, whole run | worst frame | frames over 100 ms | `city.quality` | load |
+|---|---|---|---|---|---|---|
+| **1x** | 59.9 | 16.7 ms | **117 ms** | **1** | 1.0 flat | 9.8 |
+| **2x** | 59.9 | 16.7 ms | **233 ms** | **1** | 1.0 flat | 8.3 |
+| **3x** | 59.9 | 16.7 ms | **350 ms** | 3 | 0.6 - 1.0 | 12.1 |
+| **4x** | 30.0 | 16.7 ms | 333 ms | 5 | 0.6 - 1.0 | 15.5 |
+| **6x** | 12.0 | 66.7 ms | 517 ms | 63 | 0.6 - 1.0 | 5.5 |
+
+**Read the 1x and 2x rows first.** On this Mac at full speed the game drives at a flat 59.9 fps for
+twenty seconds with **exactly one frame over 100 ms in the whole run, and it is in second zero.** At
+2x the same: one hitch, at the start, and nothing else. At 3x the start costs three frames and the
+rest is still 60. At 4x and 6x the start becomes a ramp - 8 to 13 seconds of 150-250 ms frames
+before it settles - and at 6x it never settles.
+
+So "lag especially at the start" is not a phone-only symptom and it was never going to be found by
+measuring a parked car. **It is the first frame, on every machine, and it gets worse in proportion to
+how slow the machine is.**
+
+### What that one frame was doing
+
+Clicking Play hands the first frame a district with no chunk meshes in it. That frame builds every
+mesh inside the view's reach, builds the distant relief, constructs the street-life batch and
+compiles the shaders - and then `frame()`'s own clock hands the simulation the quarter of a second it
+has just spent, which is **thirty steps of physics in the same frame as all of that**. Counted on a
+phone viewport at full speed, over the first three seconds of driving, with `third.chunk` wrapped:
+
+| | before | after |
+|---|---|---|
+| chunk meshes standing when the game is handed over | 10 (the start screen's own) | **15** |
+| meshes built before the first displayed frame | **0** | **5** |
+| time from Play to a playable frame | 100 - 383 ms | 433 - 717 ms (1.4 - 2.0 s under a 6x throttle) |
+| chunk meshes built in the first 3 s of driving | 20 | 15 |
+
+`city/main.js warmUp()` holds the loading screen that was already in the markup and calls the
+**ordinary frame** with the clock stopped - `last` is set to `now` first, so the frame's own `diff` is
+zero, no step runs and no game time passes - until `third.unbuilt()` says the band this view builds is
+complete. It is the real drawing path doing the real work with nobody looking, not a second code path
+that might build something subtly different.
+
+### What it bought, paired and interleaved
+
+Two worktrees, one browser at a time, alternating, same place, the clock started at the frame the
+loading screen lifts so the screen cannot flatter the frames behind it.
+
+**At full speed, 4 pairs, 12 s of driving each, load 10.7 - 26.3:** both halves 59.9 fps, p50 16.7 ms,
+worst 33.4 ms, **zero frames over 100 ms either way**. The only thing that moves is the hold: 183-383
+ms (median 233) before, 583-700 ms (median 700) after. On a fast machine the change replaces a 117 ms
+stutter with a third of a second more spinner, and nothing else.
+
+**Under a 6x CPU throttle, 4 pairs, load 6.9 - 13.6:**
+
+| | before | after |
+|---|---|---|
+| median fps, first 10 s | 10, 7.5, 6, 5.5 -> **7.5** | 7.5, 12, 5, 6.7 -> **7.5** |
+| p50 | **150 ms** | **150 ms** |
+| worst frame | 266, 483, 366, 516 -> **483** | 283, 200, 316, 283 -> **283** |
+| frames over 250 ms | 1, 6, 7, 6 | 2, 0, 5, 3 |
+| the hold | 417 - 550 ms | 750 - 900 ms |
+
+**The frame rate: CANNOT TELL**, identical medians and ranges that cover each other. **The worst
+frame: three pairs of four favour the change, and the two biggest frames in the whole experiment
+(483 and 517 ms) are both on the old build.** That is what this change is: it takes the spikes off
+the start, it does not make the game faster.
+
+### Where a driving frame actually goes on a phone-class budget - and the arithmetic for 60
+
+Twenty seconds of driving from the start, 6x throttle, load 10, with `g.step`, `third.drive`,
+`third.sync`, `third.chunk`, `third.far`, `third.groundOf`, `third.shadowsOf` and
+`WebGLRenderer.render` each wrapped and summed **per second of wall clock**:
+
+| | ms per second of wall clock | share |
+|---|---|---|
+| **`g.step` (the simulation)** | **648** | **65%** |
+| `third.drive` (the whole drawing half) | 231 | 23% |
+| &nbsp;&nbsp;of which `sync` | 165 | |
+| &nbsp;&nbsp;&nbsp;&nbsp;of which chunk-mesh building | 64 | |
+| &nbsp;&nbsp;&nbsp;&nbsp;of which the street-life sweep | 45 - 90 | |
+| &nbsp;&nbsp;&nbsp;&nbsp;of which the distant relief | 16, as **two 155 ms spikes** | |
+| &nbsp;&nbsp;of which three.js's own `render` | 53 | |
+| everything else (controls, navigation, the sky, the HUD, `net.tick`, `mix`) | ~120 | 12% |
+
+The run delivered 168 frames in 20 s - 8.4 a second - so **a frame was 77 ms of simulation and 27.5 ms
+of drawing.** The simulation ran 2,245 steps, **112 a second**, which is the fixed 120 Hz accumulator
+in `city/main.js` doing its job: **5.78 ms per step at this throttle.**
+
+**So, the arithmetic, and it is short.** The step rate does not depend on the frame rate, so the
+simulation's bill is 120 x 5.78 = **694 ms of every second** before a single pixel is drawn. That
+leaves 306 ms a second for everything else. Sixty frames a second would have to fit in **5.1 ms each**
+- and `WebGLRenderer.render` alone, with the game's own drawing code taken to zero, measured 53 ms a
+second over 168 frames, which is **6.3 ms a frame.**
+
+> **At a 6x throttle, 60 fps is not reachable even if every line of drawing code in this repository
+> were deleted.** The ceiling with free drawing is 1000 / (694 + 60 x 6.3) = about **46 fps**, and the
+> ceiling with free *simulation* is 1000 / 27.5 = about **36 fps**. Neither half reaches it alone and
+> the two together do not either.
+
+**But the throttle curve says that is the wrong question.** At 1x, 2x and 3x this build already holds
+a flat 59.9 fps for twenty seconds of driving with the start fixed. The device speed where 60 fps
+stops being reachable is **between 3x and 4x of this Mac's single core**, and what to do about a phone
+slower than that is a decision with a price on it. The options, each with the measurement behind it:
+
+| option | what it buys | what it costs | whose file |
+|---|---|---|---|
+| **Step the simulation at 60 Hz on a phone** (`step` is `1/120` in `city/physics.js`) | halves the 694 ms/s; 60 fps becomes arithmetically reachable at 6x | the physics feel changes, collision tunnelling at speed, `tools/determinism.mjs` and every tuned constant want re-checking. Wants a `TUNE` dial and Robert's word | `city/physics.js`, `city/tune.js` |
+| **A cheaper `ground()`** - `grid()` in `city/terrain.js` builds its cache key as a string, 82,000 times a second | measured at 1.25x on `ground()`, 12 of 12 interleaved passes, checksum identical; `ground()` is 13.8% of all CPU | one line. Already written up above and still not done | `city/terrain.js` |
+| **Fewer bodies stepped far from the player** | `g.step` is a per-body sweep; the fleet is 48-70 cars | traffic that stops behaving out of sight | `city/traffic.js` |
+| **Spread the distant relief's recentring over frames** | takes a 155 ms spike every 200 m down to about 20 ms a frame for eight frames. The relief being prepared sits 440 m beyond anything the fog lets you see, so unlike the chunk budget there is no draw distance to pay | about 80 lines in `far()`: the grid has to be double-buffered, because the mesh being replaced is the one on screen. A peak-only change - PERFORMANCE.md trap 11 | `city/third.js` |
+
+### The distant relief, taken apart
+
+`far()` lays an 81x81 relief over the land past the chunks and recentres it every 200 m. Timed in one
+page, alternating a cold rebuild with a 200 m-shifted one at the same place, seven passes, medians:
+
+| | cold | shifted 200 m | ratio |
+|---|---|---|---|
+| `34785d3` | 118.3 ms | 20.1 ms | 0.17 |
+| with the colour and cover reuse | 122.8 ms | 18.5 ms | 0.15 |
+| **with the HEIGHT reuse taken out on purpose** | 94.1 ms | **37.1 ms** | **0.39** |
+
+**The height reuse that was already there is worth about 6x and is the thing worth guarding.** The
+colour and cover reuse added on top of it is worth 20.1 ms -> 18.5 ms, and the ranges overlap
+completely (15.8-26.1 against 14.2-27.9): by this file's own rule that is **CANNOT TELL**. It is kept
+because it allocates nothing where it used to allocate two 19,683-element arrays and three
+`BufferAttribute`s a rebuild, because it stopped rebuilding and re-uploading a 38,400-entry index
+buffer that depends on nothing but the grid size - and because the bit-for-bit test it made possible
+is now the check. **It is not a frame saving and must not be quoted as one.**
+
+It is also proved not to have changed a pixel: the relief was dumped from both trees at the same seed
+and the same centres - cold, after a 200 m shift, and cold again at the shifted place - and hashed
+over all 19,683 positions and all 19,683 colour components. **Identical in all three, in both trees.**
+The first attempt was NOT: keeping the pre-shading colour in a `Float32Array` rounds `c.r` and then
+rounds the product, where the original rounded the product once, and every colour differed in its last
+bits (0.4156879485 against 0.4156879187). The array is `Float64Array` for that reason and the comment
+in `far()` says so.
+
+### Two things that cost this agent a measurement each
+
+**15. At a 6x throttle this machine stops measuring at about load 15, and tonight it was at 20-32.**
+Four interleaved pairs of one configuration read 3.7, 6.7, 4.3 and **29.9** frames a second on the
+SAME build - an eightfold spread inside one half, which no difference between halves can be seen
+through. The same instrument on the same trees at load 6.9-13.6 gave 10, 7.5, 6, 5.5. A 6x throttle
+multiplies whatever the machine is already doing, so with three other agents running it is 6x on top
+of them. Take throttled numbers at load 15 or under, say the load, and when the spread inside one half
+is bigger than the gap between the halves, **say CANNOT TELL and mean it**.
+
+**16. `overR()` adds up to 72 m in front of a focus that HAS A HEADING, and the flat driving view's
+focus has none.** The warm-up asks `third.unbuilt()` whether the world round the start is built; asked
+with the car - which has a heading - it named nine chunks that the flat driving view, whose `sync()`
+is called with a camera centre and no heading, will never build. The warm-up therefore ran to its
+frame cap every single time and the count it was waiting for never reached zero, while the band it was
+actually waiting on had been complete since frame five. Nothing looked wrong: the screen lifted, the
+world was built, the number was simply the answer to a different question. **`sync()` now writes down
+the focus it used as well as the radius (`syncAt`, `reachR`) and `unbuilt()` defaults to both**, so the
+two cannot drift apart. The general shape: *when two pieces of code ask "the same" question about a
+place, the place is part of the question.*

@@ -10334,3 +10334,106 @@ being stepped and drawn; it now does arithmetic instead of nothing.
   left alone - at two stars and up the street is already at its cap so the gap holds nothing back.
   It is a lever at one star. Whether a breather that arrives when the chase is going YOUR way is the
   rhythm he wants is a design question, not a measurement.
+## The lag was at the start, on every machine, and it is a loading screen now (2026-12-31)
+
+Robert: *"Also ensure it still runs at a smooth 60fps at all times. Right now I'm experiencing some
+game lag especially at the start. It's okay if we need to add a loading screen before the game starts
+or smthn but we can't have the user lagging."*
+
+### The first thing measured was the thing he actually said
+
+Every phone measurement in PERFORMANCE.md before tonight was taken with the car PARKED, and parked is
+not the game he was playing. Parked at Downtown under a 6x CPU throttle reads 32.5 frames a second;
+**driving away from the start reads 12.0.** Then the same twenty seconds at five CPU speeds, with the
+throttle applied before Play so the click itself is slow:
+
+| slowed | median fps, first 10 s | worst frame | frames over 100 ms in 20 s |
+|---|---|---|---|
+| 1x | 59.9 | **117 ms** | **1** |
+| 2x | 59.9 | **233 ms** | **1** |
+| 3x | 59.9 | 350 ms | 3 |
+| 4x | 30.0 | 333 ms | 5 |
+| 6x | 12.0 | 517 ms | 63 |
+
+**At full speed on this Mac the game drives at a flat 59.9 fps for twenty seconds with exactly one
+frame over 100 ms, and it is in second zero.** The hitch he reported is in the first frame, on every
+machine, and it grows in proportion to how slow the machine is. A parked measurement could never have
+found it, and neither could a frame rate quoted as an average.
+
+### What that frame was doing, and what it does now
+
+Play used to hand the first frame a district with no chunk meshes in it: that one frame built every
+mesh inside the view's reach, built the distant relief, constructed the street-life batch and compiled
+the shaders - and then the frame clock handed the simulation the quarter of a second it had just
+spent, which is thirty steps of physics, in the same frame.
+
+`city/main.js warmUp()` now holds the loading screen that was already in `index.html` and calls **the
+game's ordinary frame** with the clock stopped - `last` is set to `now`, so the frame's own `diff` is
+zero, no step runs and no game time passes - until `third.unbuilt()` says the band this view builds is
+complete. The real drawing path, doing the real work, with nobody looking. It is bounded three ways
+(the count, a frame cap, a wall clock), because a loading screen that never lifts is worse than a
+stutter.
+
+Counted on a phone viewport: **0 meshes built before the first displayed frame became 5, the meshes
+standing at handover went 10 to 15, and the builds left for the first three seconds of driving went 20
+to 15.** The hold goes from 0.1-0.4 s to 0.4-0.7 s at full speed and to 1.4-2.0 s under a 6x throttle.
+
+Paired and interleaved against the old tree, one browser at a time: at full speed both halves are
+59.9 fps with no frame over 100 ms either way, so all the change does there is replace a 117 ms
+stutter with a third of a second more spinner. **Under a 6x throttle the worst frame goes from a
+median of 483 ms to 283 ms, three of four pairs the same way, with the two biggest frames of the whole
+experiment (483 and 517 ms) both on the old build** - while the median frame rate does not move at all
+and is reported as CANNOT TELL.
+
+### And the arithmetic for 60, because it is not reachable at 6x by anything in the drawing files
+
+Twenty seconds of driving at 6x with every big piece wrapped and summed per second of wall clock:
+**`g.step` 648 ms, the whole of `third.drive` 231 ms, everything else about 120.** The simulation is
+**65% of the clock**, it runs at a fixed 120 steps a second whatever the frame rate, and at 5.78 ms a
+step that is 694 ms of every second before a pixel is drawn. Sixty frames would have to fit in the
+remaining 5.1 ms each, and three.js's own `render` alone measured 6.3 ms a frame. **Delete every line
+of drawing code in this repository and 60 fps is still out of reach at 6x.**
+
+The curve says that is the wrong question, though: at 1x, 2x and 3x this build already holds a flat
+59.9 fps with the start fixed. The speed where 60 stops being reachable is between 3x and 4x of this
+Mac's single core, and the four options past that - a 60 Hz phone simulation, a cheaper `ground()`,
+fewer bodies stepped out of sight, and spreading the relief's recentring over frames - are costed one
+by one in PERFORMANCE.md, "The lag is at the START". Three of the four are in files this agent did not
+own. None of them is taken without Robert saying so.
+
+### The distant relief: identical to the last bit, and not a frame saving
+
+`third.far()` keeps the ground's kind, its colour before the light and its cover depth beside the
+heights it already kept, works the SHADING out every time (that one reads neighbours through a clamp,
+so a point on the old grid's border was lit against a copy of itself), and shares one index buffer
+built once for the life of the page instead of 38,400 array pushes and a fresh upload per rebuild.
+
+**It is worth 20.1 ms to 18.5 ms on a shifted rebuild and the ranges overlap completely - CANNOT
+TELL**, and it is written up that way. What the work did buy is the check: a shifted rebuild and a
+cold one at the same place are now compared bit for bit, over all 19,683 positions and 19,683 colour
+components, and the HEIGHT reuse that was already there - worth a genuine 6x - has something holding
+it for the first time. The relief was also dumped from both trees and hashed: identical cold, shifted,
+and cold again at the shifted place. The first attempt was not, and the reason is in `far()`'s
+comment: a `Float32Array` for the pre-shading colour rounds twice where the original rounded once.
+
+### What holds the line
+
+`tools/framebudget.mjs`, a check rather than a tool. Counts and ratios only, never a frame rate, for
+the reason at the top of PERFORMANCE.md **and** for a new one measured tonight: at a 6x throttle on a
+Mac at load 20-32 the same build read 3.7, 6.7, 4.3 and 29.9 frames a second in four runs of one
+configuration. It asserts the game hands over built, that a relief rebuild which followed the car is a
+fraction of a cold one and identical to it, and that the drawing half of a frame is inside a budget
+expressed in units of a fixed arithmetic loop timed in the same page. All four mutations tested red by
+name - including one that found the ceiling had been guessed too loose to fail (AUDIT.md, "The ceiling
+passed the mutation, so the ceiling was wrong").
+
+**And the loading screen had the HUD floating on top of it.** `#load` has been in the markup since the
+beginning and had no `z-index`, because until now it only ever covered a page with nothing on it. The
+HUD does have one - the button row is 5, the invisible steering halves 1, the on-foot layer 4, the
+wasted banner 30 - so the first photograph of the warm-up, taken at a phone viewport with the frame
+loop held so the screen could not outlive the shot, had the map, camera and pause buttons, the In/Out
+prompt and the steering hint all sitting on the spinner, and the spinner and its caption pushed to
+opposite ends of the screen by a two-row grid stretching to full height. `z-index:40` and
+`align-content:center`. **The only reason it was found is that somebody looked at it**, which is why
+AGENTS.md's "done" has that step in it: every number in this entry was green while the screen looked
+broken.

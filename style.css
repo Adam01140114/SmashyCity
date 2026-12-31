@@ -50,7 +50,14 @@ kbd+kbd{margin-left:-.27em}
 .warn{position:absolute;width:5vw;height:38%;top:39%;opacity:0;transition:opacity .11s;background:radial-gradient(ellipse at left,#ffa7429e,transparent 65%);pointer-events:none}
 #warnR{right:0;transform:rotate(180deg)}
 #load{background:#0f1624;display:none;place-items:center}
-.loading #load{display:grid}#spinner{border-radius:50%;border:3px solid #ffffff32;border-top-color:var(--orange);width:40px;height:40px;animation:spin .8s linear infinite}
+.loading #load,.warming #load{display:grid}/* THE LOADING SCREEN SITS ABOVE EVERYTHING IN THE GAME AREA. It had no z-index at all, because it
+   only ever covered a page with nothing on it - and the HUD does have one: the button row is 5, the
+   invisible steering halves 1, the on-foot layer 4, the wasted banner 30. Photographed mid warm-up,
+   the map, camera and pause buttons, the In/Out prompt and the steering hint were all floating on
+   top of it. align-content centres the spinner and its caption together: a grid of two auto rows
+   stretches them to the full height by default, which put one near the top and one near the bottom.
+   Dialogs are in the browser's top layer and are above this whatever it says. */
+#load{gap:1.1rem;align-content:center;z-index:40}#loadWhat{font:700 .95rem Mont,sans-serif;color:#ffffffb0;letter-spacing:.03em}#spinner{border-radius:50%;border:3px solid #ffffff32;border-top-color:var(--orange);width:40px;height:40px;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 dialog{padding:1.8rem 2rem 2rem;color:white;border-radius:22px;border:1px solid #ffffff30;background:#101521f5;width:min(445px,94vw);max-height:94dvh;overflow:auto;box-shadow:0 20px 90px #0007;touch-action:pan-y}
 dialog::backdrop{background:#060a1487;backdrop-filter:blur(7px)}

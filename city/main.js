@@ -548,6 +548,8 @@ function launch(){
  if(menu.open||crew.open||running)return
  if(!picked){pick();return}
  running=true;body.classList.add('driving');volume();last=performance.now()
+ // Build the world round the start before the first frame anybody looks at - see warmUp() below.
+ warmUp()
 }
 function clear(){
  lastForward=-Infinity;runKey=false;jumpUntil=0;taps.clear()
@@ -2473,12 +2475,75 @@ function hud(){
  if(age>=bonusUntil&&$('bonus').firstChild)$('bonus').replaceChildren()
  if(debug&&age-lastProfile>.3){stats();lastProfile=age}
 }
+// ================= THE FIRST FRAME A PLAYER SEES IS NOT THE FRAME THAT BUILDS THE WORLD ===========
+//
+// Robert: "Right now I'm experiencing some game lag especially at the start. It's okay if we need to
+// add a loading screen before the game starts or smthn but we can't have the user lagging."
+//
+// Measured on a phone viewport (844x390 at device pixel ratio 2, touch emulation on), driving away
+// from the start spot, seed 413, with the renderer's CPU slowed - the only configuration on this Mac
+// in which a one-player frame rate means anything at all (PERFORMANCE.md's headline):
+//
+//    slowed     first 10 s     worst frame     frames over 100 ms
+//      1x        59.9 fps          117 ms              1
+//      2x        59.9 fps          233 ms              1
+//      3x        59.9 fps          350 ms              3
+//      4x        30.0 fps          333 ms              5
+//      6x        12.0 fps          517 ms             63
+//
+// THE HITCH IS IN SECOND ZERO AT EVERY SPEED, this Mac at full tilt included - at 1x and 2x it is the
+// only frame over 100 ms in twenty seconds of driving. What happens there is not mysterious: Play
+// hands the first frame a district with no chunk meshes in it, so that one frame builds every mesh
+// inside the view's reach, builds the distant relief, constructs the street-life batch and compiles
+// the shaders. Then the frame clock hands the simulation the quarter of a second it just spent, which
+// is thirty steps of physics, in the same frame as all of that.
+//
+// So the world is built BEFORE the first frame anybody looks at, behind the loading screen that is
+// already in the markup. The warm-up calls the game's ORDINARY frame with the clock held still -
+// `last` is set to `now` first, so the frame's own `diff` is zero, no simulation step runs and no
+// game time passes - as often as it takes for `third.unbuilt()` to say the band this view builds is
+// complete. It is the real drawing path, doing the real work, in the real state, with nobody looking:
+// not a second code path that might build something subtly different and leave the first real frame
+// to discover the difference.
+//
+// IT IS BOUNDED THREE WAYS, because a loading screen that never lifts is worse than a stutter: the
+// count of meshes it is waiting for, a cap on the frames it may spend, and a wall clock. Whichever
+// comes first hands the game over.
+const WARM_FRAMES=30, WARM_MS=6000
+let warming=false,warmN=0,warmT0=0
+function warmUp(){
+ if(warming||!running||menu.open||crew.open||net.role==='guest'||!third.unbuilt)return
+ const f=focus(mine())
+ // The chunks have to EXIST before their meshes can be built, and streaming the rings round the start
+ // is the other half of what the first frames were paying for. Cached, so this is free on a resume.
+ try{g.world.stream(f.x,f.y,3)}catch{}
+ if(third.unbuilt(g)<2)return             // resuming a run that is already built: nothing to wait for
+ warming=true;warmN=0;warmT0=performance.now()
+ body.classList.add('warming')
+ const what=$('loadWhat');if(what)what.hidden=false
+}
+function warmStep(now){
+ last=now                                  // diff 0 - the drawing half only, no step, no game time
+ frame(now)
+ warmN++
+ if(third.unbuilt(g)<1||warmN>=WARM_FRAMES||now-warmT0>=WARM_MS)warmEnd()
+}
+function warmEnd(){
+ warming=false;body.classList.remove('warming')
+ const what=$('loadWhat');if(what)what.hidden=true
+ // The governor was just handed a run of zero-millisecond frames. Left alone it would read the
+ // warm-up as the smoothest stretch in the game's life and put the resolution up on the strength of
+ // frames that drew with the clock stopped.
+ gov.sum=gov.n=gov.good=0
+ last=performance.now()
+}
 let lastRaf=0
 function onRefresh(now){
  requestAnimationFrame(onRefresh)
  crewSpin(now)
  now=performance.now()
  lastRaf=now
+ if(warming){warmStep(now);return}
  if(!running||now-last>6)frame(now)
 }
 // THE SAFETY NET MUST NOT BECOME A SECOND RENDERER, and it had.

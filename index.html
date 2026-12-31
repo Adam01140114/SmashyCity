@@ -102,7 +102,10 @@
   <div id="notice" hidden></div>
   <div id="wastedBox" hidden><div class="band"><b id="wastedWord">WASTED</b><small id="wastedWhy"></small></div><div class="go"><button id="wastedGo" class="primary" type="button">Continue</button><button id="wastedMenu" type="button">Results</button></div></div>
   <div class="warn" id="warnL"></div><div class="warn" id="warnR"></div>
-  <div id="load"><span id="spinner"></span></div>
+  <!-- The loading screen. It covers the page while the modules load (body.loading), and again
+       while the world round the start is built before the first frame anybody looks at
+       (body.warming - see warmUp() in city/main.js). -->
+  <div id="load"><span id="spinner"></span><b id="loadWhat" hidden>Building the city…</b></div>
 </main>
 <dialog id="menu">
   <div class="menuTop"><span class="label" id="zone"><svg><use href="#mark"/></svg>Smashy City<small class="ver" id="verPause"></small></span><button id="closeBtn" aria-label="Close the menu" title="Close (Esc)"><svg><use href="#close"/></svg></button></div>

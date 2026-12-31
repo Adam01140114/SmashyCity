@@ -5706,3 +5706,38 @@ map checks all knew the helicopter existed and was in the right place; none coul
 DID anything, because the thing it was supposed to do was never written down as a behaviour anybody
 could assert. When a system is drawn and simulated and still changes no outcome, the tell is the
 read side: grep for who consults it, and follow the early returns above that line.
+## The ceiling passed the mutation, so the ceiling was wrong
+
+`tools/framebudget.mjs` asserts that a distant-relief rebuild which FOLLOWED the car costs a fraction
+of one built from nothing - the thing standing between the game and a 118 ms rebuild every 200 m is
+that the grid reuses the samples it already holds. The healthy figure measured 0.15 - 0.17 over three
+runs, so the ceiling was written at **0.45**: "room for noise, and it still fails if the reuse is taken
+out".
+
+It did not. Taking the height reuse out on purpose moved the ratio to **0.39** - still green - because
+the colour and cover reuse added in the same change carried half of what was left. A ceiling at 0.45
+was a green light with nothing behind it, and only the mutation said so. It is **0.28** now: 1.75x the
+healthy figure and well clear of the mutation, confirmed red.
+
+**The rule this is a case of:** a limit picked from the healthy side alone is a guess. Pick it from
+BOTH ends - what it reads when the thing works and what it reads when the thing is broken on purpose -
+and if those two numbers are not far apart, the assertion is measuring the wrong quantity. Three
+mutations were run against this check and each reddened the assertion it was aimed at, by name:
+
+| mutation | what the check said |
+|---|---|
+| the build with no warm-up at all (the tree at `34785d3`) | "the game handed over with chunk meshes still to build inside the band this view builds" |
+| the relief's height reuse removed | "a rebuild that followed the car cost 39% of a cold one... it should be about a sixth" |
+| the relief's SHADED colour reused instead of the colour under the light | "7 of 7 rebuilds that FOLLOWED the car produced a different relief from a cold rebuild of the same place" |
+| five milliseconds of arithmetic added to `third.drive` | "the drawing half of a frame costs 4.1 units of work... over a ceiling of 2" |
+
+## When two pieces of code ask "the same" question about a place, the place is part of the question
+
+The warm-up that builds the world before the first displayed frame waits on `third.unbuilt()`, which
+counts the chunk meshes missing inside the band `sync()` builds. Asked with the car it named nine
+chunks that the flat driving view will never build, because `overR()` adds up to 72 m **in front of a
+focus that has a heading** and the flat driving view's `sync()` is called with a camera centre that has
+none. The warm-up ran to its frame cap every time, the count never reached zero, and nothing looked
+wrong - the screen lifted, the world was built, the number was simply the answer to a different
+question. `sync()` now records the focus it used alongside the radius and `unbuilt()` defaults to both.
+PERFORMANCE.md, "The lag is at the START", trap 16.
