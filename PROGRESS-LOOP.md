@@ -9291,7 +9291,6 @@ chunks by driving at it. The lesson is the mechanism rather than the seal: **an 
 checked turns "this cannot happen" into "this has not happened yet", and the day it does happen you
 get a sentence instead of an animal quietly becoming unhittable.**
 
-<<<<<<< HEAD
 ## The stunt camera never moved: a check that measured a step in the ground and called it a shot
 
 `tools/stuntcam.mjs` was red with a sentence that reads like the feature breaking - *"at its worst the
@@ -9403,7 +9402,6 @@ either way. It is a SAFETY ceiling on the one feature that is unrecoverable if i
 other agents are moving the terrain under these flights this hour, and it is a different fault from
 the one this change was for - so it is written down here with its numbers rather than widened in
 passing.
-=======
 ## Three old reds: a road width written down as its answer, a bar that was measuring the road, and a gate that was right
 
 Three of the twenty-five reds from the post-widening sweep, none of them dispatched on the day, all
@@ -9525,4 +9523,3 @@ routes and asserted together ("1 of 8 expedition runs could not be finished"), w
 distance short, the speed, the surface and the leg's steepest metre in the message. The old line was
 a bare `assert.equal(g.life.job,null)`, which printed five hundred lines of car state and not one
 word about where or why.
->>>>>>> 8254aae (Derive the glass flows from the road, and measure ground cover per square metre)
