@@ -98,11 +98,16 @@ const S_FIN=col('S_FIN'), Y_BLACK=col('Y_BLACK'), Y_BILL=col('Y_BILL')
 // absolute z - the tests on those three are box-against-box or x/y-against-surface - so none of them
 // is distorted. A NEW assertion about how high one of those three stands would be wrong on this
 // datum, and should sample the ground under the animal rather than trust the zero.
-const w=new World(413)
+// THE SEED IS NAMED ONCE. It was written out four times and printed nowhere, so a red from this check
+// said what was wrong and not which world it was wrong in - and three of the five faults it has now
+// found do not appear on 413 at all (the orca's corners are on 1234, the shark's body on 32). An
+// agent given "2 of 570" and no seed has to write a sweep of its own before it can look at anything.
+const SEED=+(process.env.SEED||413)
+const w=new World(SEED)
 const paint=(b,n,t,player)=>{
  const boxes=[]
  const s={box:(x,y,z,ww,l,h,c)=>boxes.push({x,y,z,w:ww,l,h,c}),hitNear:!!player,threats:[]}
- const g={t,seed:413,night:0,cards:new Set(),players:[player||{}],p:player||undefined,world:w}
+ const g={t,seed:SEED,night:0,cards:new Set(),players:[player||{}],p:player||undefined,world:w}
  const name=fauna({s,g,b,n,G:()=>0,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,
   mod:(v,m)=>(v%m+m)%m})
  return {name:NAMES.includes(name)?name:null,boxes}
@@ -131,14 +136,14 @@ const buriedIn=(a,b)=>{
 // The extra two are spent only on chunks whose hash is n%4===3 - the residue fauna-sea.js owns, a
 // quarter of the world - because no other chunk can hold one of these ten. Streaming is what this
 // sweep costs, not painting, so that is nearly free.
-const found=new Map(NAMES.map(k=>[k,{chunks:[],onWater:0,offWater:0,zones:new Set()}]))
+const found=new Map(NAMES.map(k=>[k,{chunks:[],onWater:0,offWater:0,zones:new Set(),dry:[],corner:0}]))
 const seen=new Map(NAMES.map(k=>[k,new Set()]))
 let streamed=0, wrongResidue=0, wrongExample=''
 for(let j=-60;j<=60;j++)for(let i=-60;i<=60;i++){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B)
  if(!b)continue
  streamed++
- const n=mix(413,i,j)
+ const n=mix(SEED,i,j)
  const mine=((n%4)+4)%4===3
  for(const t of mine?[5.1,17.3,41.9]:[17.3]){
   const {name,boxes}=paint(b,n,t)
@@ -146,7 +151,15 @@ for(let j=-60;j<=60;j++)for(let i=-60;i<=60;i++){
   const r=found.get(name), key=i+','+j
   if(!seen.get(name).has(key)){seen.get(name).add(key);r.chunks.push([i,j,n])}
   r.zones.add(b.zone)
-  if(t===17.3)for(const o of boxes){ if(w.surface(o.x,o.y)==='water')r.onWater++; else r.offWater++ }
+  // WHERE THE BOXES LAND IS NOT COUNTED HERE ANY MORE, and that is this check reporting a fault in
+  //    itself. It used to be counted at ONE instant - `if(t===17.3)` - and a box is only ever over the
+  //    wrong ground at the waterline, which these animals reach for a few seconds of a sixty-second
+  //    glide. At the rate actually measured (0.107% of the manta's boxes over five seeds) one instant
+  //    of 570 boxes expects 0.6 dry boxes: this assertion was a coin toss on whether it saw the fault
+  //    at all, and on seed 413 it came up 2 while the same fault stood in the jellyfish and the shark
+  //    where it saw nothing. It is counted over the sixteen instants of the buried-box sweep below,
+  //    which are already being painted and already cost what they cost - sixteen times the boxes for
+  //    no extra painting, and the expectation goes from 0.6 to 10.
   // 3. THE RESIDUE. Everything this file draws has to be on n%4===3, or it is standing on the
   //    pelican's residue (every even n) or the seal's (n%4===1) in the seven zones they share.
   if(!mine){wrongResidue++;if(!wrongExample)wrongExample=name+' at chunk '+i+','+j+' (n='+n+', n%4='+(((n%4)+4)%4)+')'}
@@ -183,38 +196,6 @@ for(const k of NAMES){
   +'in the bays.)')
 }
 
-// --- 2. WHERE THE BOXES LAND -------------------------------------------------------------------------
-// Asked of the world, box by box, rather than of the painter. Six of the ten are in the water and
-// nothing of them may be anywhere else; the puffins are on a ledge and nothing of them may be in the
-// sea; and three of them are BOTH, which is asserted as both, because "the turtle swims and it basks"
-// is a claim that fails quietly by losing one half.
-//
-// MUTATION TEST: delete the `if(!wet(g,a,v))continue` from any water animal and this goes red.
-for(const k of ['whale','orca','manta','jellyfish','shark','gannet']){
- const r=found.get(k)
- assert(r.offWater===0,r.offWater+' of the '+(r.onWater+r.offWater)+" boxes of '"+k
-  +"' are not over water. Everything this animal draws is meant to be on the sea, and the painter is "
-  +'meant to have asked g.world.surface() at its own point before drawing it. A coast chunk holds '
-  +'promenade, sand and sea at once, so a point off the hash inside a water zone is usually not water.')
-}
-{
- const r=found.get('puffin')
- assert(r.onWater===0,r.onWater+' boxes of the puffins are in the sea. They stand on a ledge at the '
-  +"cliff edge - a dry point with water within a couple of metres - and a puffin swimming where it is "
-  +'drawn standing is the placement search having found the wrong side of the line.')
- const o=found.get('oystercatcher')
- assert(o.offWater>o.onWater*20,'the oystercatchers have '+o.onWater+' boxes in the water against '
-  +o.offWater+' on land. They feed on the TIDE LINE, which is dry sand a car can drive onto - that is '
-  +'the whole reason they are the one bird here drawn through knocked().')
-}
-for(const k of ['cormorant','turtle']){
- const r=found.get(k)
- assert(r.onWater>0&&r.offWater>0,"'"+k+"' drew "+r.onWater+' boxes on water and '+r.offWater+' off it, '
-  +'and it is meant to do both: the cormorant stands on a post AND swims like a periscope, the turtle '
-  +'basks on the sand AND comes up to breathe. A count of nought on either side means half the animal '
-  +'has stopped being drawn, which is exactly the kind of loss nothing else here would notice.')
-}
-
 // --- 1 (again). NO BURIED BOXES, and this is the expensive one ----------------------------------------
 // Sixteen instants spread over 96 seconds of simulation, because the ones that bury themselves do it
 // at ONE point of a cycle - the jellyfish at the bottom of its pulse, the shark as its fin sinks. A
@@ -233,6 +214,35 @@ for(const k of NAMES)for(const [i,j,n] of found.get(k).chunks){
   const {name,boxes}=paint(b,n,t)
   if(name!==k||!boxes.length)continue
   frames++
+  // WHERE EVERY BOX LANDS, at every one of the sixteen instants, and the place is RECORDED. The old
+  // message said "2 of the 570 boxes of 'manta' are not over water" and nothing else: no seed, no
+  // chunk, no instant, no point, so the first thing anybody reading it had to do was write a sweep of
+  // their own to find out where. A check that knows the answer should say the answer.
+  {
+   const r=found.get(k)
+   for(const o of boxes){
+    const s=w.surface(o.x,o.y)
+    if(s==='water')r.onWater++; else r.offWater++
+    // AND THE CORNERS, WHICH IS THE QUESTION. A centre is where a box is PUT; its corners are where it
+    // is DRAWN, and the two differ by up to half a box - the orca's tail is .80 m across and the
+    // manta's wing 1.60. Asked of centres only, this check was blind to 48 boxes of the orca whose
+    // centres were in the water and whose corners were on the sand, and it could not be made to fail
+    // on the shark's or the orca's wake at all: a wake box is wide and shallow and it is precisely its
+    // outer corner that reaches the beach. Mutation-tested: putting the SHARK's wake back to asking
+    // about its point reddens this, which asking about centres did not. The orca's two wakes do not
+    // redden it either way - see the note in section 2 (again) below for why, and for what would make
+    // them matter.
+    let bad=s!=='water'
+    for(const dx of [-o.w/2,o.w/2])for(const dv of [-o.l/2,o.l/2])if(w.surface(o.x+dx,o.y+dv)!=='water')bad=true
+    if(!bad)continue
+    r.corner++
+    if(r.dry.length<6)r.dry.push('seed '+SEED+' chunk '+i+','+j+' at t='+t+': a '+o.w.toFixed(2)+' x '
+     +o.l.toFixed(2)+' box in 0x'+o.c.toString(16)+' at '+o.x.toFixed(1)+','+o.y.toFixed(1)
+     +' is over '+s+' at its centre and reaches '
+     +[...new Set([[-o.w/2,-o.l/2],[o.w/2,-o.l/2],[-o.w/2,o.l/2],[o.w/2,o.l/2]]
+       .map(([dx,dv])=>w.surface(o.x+dx,o.y+dv)))].join('/')+' at its corners')
+   }
+  }
   sigs.add(boxes.map(o=>o.x.toFixed(3)+','+o.y.toFixed(3)+','+o.z.toFixed(3)).join(' '))
   for(let p=0;p<boxes.length;p++)for(let q=0;q<boxes.length;q++){
    if(p===q||!buriedIn(boxes[p],boxes[q]))continue
@@ -256,6 +266,49 @@ assert(!buried,buried+' boxes of city/fauna-sea.js are drawn wholly inside anoth
  +'agents hit here in one afternoon, one of them with 28 of a model\u2019s 43 boxes buried: the painter '
  +'runs, the counts are right, every colour check is satisfied, and the animal is missing a piece of '
  +'itself on screen. Give the inner box daylight on one axis - above, below, or outboard.')
+
+// (SECTION 2 RUNS HERE, after the sixteen-instant sweep above, because that is where its numbers now
+//  come from. It used to count at one instant during the first sweep and could therefore be placed
+//  anywhere; it is moved rather than kept early, because a count taken at one instant of a sixty-
+//  second glide is the thing this check was wrong about.)
+
+// --- 2. WHERE THE BOXES LAND -------------------------------------------------------------------------
+// Asked of the world, box by box, rather than of the painter. Six of the ten are in the water and
+// nothing of them may be anywhere else; the puffins are on a ledge and nothing of them may be in the
+// sea; and three of them are BOTH, which is asserted as both, because "the turtle swims and it basks"
+// is a claim that fails quietly by losing one half.
+//
+// MUTATION TEST: delete the `if(!wet(g,a,v))continue` from any water animal and this goes red.
+for(const k of ['whale','orca','manta','jellyfish','shark','gannet']){
+ const r=found.get(k)
+ assert(r.corner===0,r.corner+' of the '+(r.onWater+r.offWater)+" boxes of '"+k
+  +"' are not wholly over water, over "+TIMES.length+' instants of every chunk it drew in:\n   '
+  +r.dry.join('\n   ')
+  +'\n  Everything this animal draws is meant to be on the sea. ASKING surface() AT THE ANIMAL\u2019S '
+  +'CENTRE IS NOT ENOUGH AND IS THE FAULT THIS KEEPS FINDING: none of these animals is a point - the '
+  +'manta is 5.3 m across, the shark\u2019s body 2.6 m long, a jellyfish\u2019s bell .5 m wide - and a '
+  +'point and a rectangle disagree at exactly one place, the waterline. fauna-sea.js has afloat() for '
+  +'this: it asks the nine points of the rectangle the animal occupies, at the point the animal is '
+  +'BEING DRAWN at rather than at the point a search found earlier. A coast chunk holds promenade, '
+  +'sand and sea at once, so there is a waterline inside the chunk to find.')
+}
+{
+ const r=found.get('puffin')
+ assert(r.onWater===0,r.onWater+' boxes of the puffins are in the sea. They stand on a ledge at the '
+  +"cliff edge - a dry point with water within a couple of metres - and a puffin swimming where it is "
+  +'drawn standing is the placement search having found the wrong side of the line.')
+ const o=found.get('oystercatcher')
+ assert(o.offWater>o.onWater*20,'the oystercatchers have '+o.onWater+' boxes in the water against '
+  +o.offWater+' on land. They feed on the TIDE LINE, which is dry sand a car can drive onto - that is '
+  +'the whole reason they are the one bird here drawn through knocked().')
+}
+for(const k of ['cormorant','turtle']){
+ const r=found.get(k)
+ assert(r.onWater>0&&r.offWater>0,"'"+k+"' drew "+r.onWater+' boxes on water and '+r.offWater+' off it, '
+  +'and it is meant to do both: the cormorant stands on a post AND swims like a periscope, the turtle '
+  +'basks on the sand AND comes up to breathe. A count of nought on either side means half the animal '
+  +'has stopped being drawn, which is exactly the kind of loss nothing else here would notice.')
+}
 
 // --- 4. THE READ ---------------------------------------------------------------------------------------
 // What a player actually sees, measured one animal at a time. Each of these is the ONE thing its animal
@@ -384,6 +437,103 @@ for(const k of NAMES){
   +'places at every one of the sixteen instants sampled. fauna.js: a still animal is a lawn ornament.')
 }
 
-console.log('sealife: '+streamed+' chunks of seed 413, '+NAMES.length+' animals, '+frames+' frames')
+console.log('sealife: '+streamed+' chunks of seed '+SEED+', '+NAMES.length+' animals, '+frames+' frames')
 console.log('        '+NAMES.map(k=>k+' '+found.get(k).chunks.length).join(', '))
 console.log('        no buried boxes, every residue on n%4===3, and each one where it says it is')
+
+// --- 2 (again). THE SAME QUESTION, ON OTHER WORLDS ----------------------------------------------------
+//
+// AND THIS IS THE PART THAT WAS MISSING, stated with the arithmetic rather than with a wider bound.
+//
+// Section 2 above is asked of ONE seed, and three of the five faults it has now found are not on that
+// seed at all: the orca's corners are on 1234, the shark's body on 32, and only the manta's wingtips
+// and the gannet's circle are on 413. Mutation-tested before this section existed, putting the shark's
+// body back to asking about two points on its centre line left the check GREEN - not because the fix
+// was unnecessary (the box is there, on seed 32, chunk 0,-21, at t=4.44) but because 413 does not hold
+// that chunk. A check that can only fail on one world in five is the 'lanes' fault of 30 December
+// happening again: a count of ONE WORLD, written inside a check.
+//
+// It is not more instants that are wanted - the rate is about one dry box in ten thousand and it is
+// concentrated in particular chunks, so sixteen instants of 413 can be run a hundred times and never
+// meet a chunk that is not in 413. It is more WORLDS. Three seeds at +-30 chunks hold between them
+// every one of the five faults, each of which goes red naming its own animal and place.
+//
+// The sweep is +-30 rather than +-60 because this section asks only ONE question - is every box of a
+// water animal wholly over water - and that question needs animals, not a census: +-30 of three seeds
+// finds 136 water-animal chunks against the 222 the main sweep finds in +-60 of one.
+{
+ const EXTRA=[32,1234,99]
+ const WATER=['whale','orca','manta','jellyfish','shark','gannet']
+ // AND ITS OWN, DENSER CLOCK, which is the second half of making this powerful and is arithmetic
+ // rather than a loosened bound. The sixteen instants above were chosen to catch an animal at the
+ // bottom of a PULSE - a thing that happens every couple of seconds - and they are plenty for that.
+ // A box over the wrong ground is a different shape of rare: about one box in ten thousand, and it
+ // happens when a particular animal in a particular chunk is at a particular point of a sixty-second
+ // glide. Mutation-tested at sixteen instants, three of the eight mutations of city/fauna-sea.js could
+ // not redden this at all. At 97 instants ONE OF THE THREE DOES: the shark's body, whose box is real
+ // and is at seed 32, chunk 0,-21, t=4.44 - 4.44 is simply not one of sixteen instants, and 97 of them
+ // walk past it. It costs almost nothing, because what this section spends is STREAMING 2,742 chunks
+ // and not painting them: 16 instants ran in 48 s and 97 in 61 s.
+ //
+ // THE OTHER TWO STILL CANNOT BE REDDENED, AND THAT IS WRITTEN DOWN RATHER THAN LEFT AS A PASS. They
+ // are the orca's two wakes, and the reason is not that this section is weak: the orca's BODY gate asks
+ // about clear water 2.42 m astern of it and its wake reaches 2.95 m, so by the time a wake box could
+ // find dry land the animal itself has already been refused. The guards are kept because they are the
+ // same rule as the shark's wake - which IS load-bearing here, and reddens this when taken out - and
+ // because the body gate is the only thing standing between them and the beach. Anybody who makes that
+ // gate looser is making these two load-bearing and will get no warning from this check.
+ const XTIMES=[];for(let q=0;q<97;q++)XTIMES.push(.43+q*1.4567)
+ let chunks=0,boxes=0,bad=0,looked=0
+ const dry=[], per=new Map(WATER.map(k=>[k,0]))
+ for(const seed of EXTRA){
+  const w2=new World(seed)
+  for(let j=-30;j<=30;j++)for(let i=-30;i<=30;i++){
+   const n=mix(seed,i,j)
+   if(((n%4)+4)%4!==3)continue                        // only the residue this file owns can hold one
+   w2.stream(i*B,j*B,0); const b=w2.at(i*B,j*B)
+   if(!b)continue
+   looked++
+   let isWater=false
+   for(const t of XTIMES){
+    const out=[]
+    const s={box:(x,y,z,ww,l,h,c)=>out.push({x,y,z,w:ww,l,h,c}),hitNear:false,threats:[]}
+    const g={t,seed,night:0,cards:new Set(),players:[{}],world:w2}
+    const name=fauna({s,g,b,n,G:()=>0,t,x:b.x+24,y:b.y,plain:(...a)=>s.box(...a),knocked,
+     mod:(v,m)=>(v%m+m)%m})
+    if(!WATER.includes(name)||!out.length)continue
+    isWater=true
+    for(const o of out){
+     boxes++
+     let off=null
+     for(const dx of [-o.w/2,0,o.w/2])for(const dv of [-o.l/2,0,o.l/2]){
+      const q=w2.surface(o.x+dx,o.y+dv)
+      if(q!=='water'&&!off)off=q
+     }
+     if(!off)continue
+     bad++;per.set(name,per.get(name)+1)
+     if(dry.length<8)dry.push(name+', seed '+seed+' chunk '+i+','+j+' at t='+t+': a '+o.w.toFixed(2)
+      +' x '+o.l.toFixed(2)+' box in 0x'+o.c.toString(16)+' at '+o.x.toFixed(1)+','+o.y.toFixed(1)
+      +' reaches '+off)
+    }
+   }
+   if(isWater)chunks++
+  }
+ }
+ // 61 x 61 chunks of each of three seeds is 11,163, and `looked` counts only the quarter whose hash
+ // falls on the residue this file owns, so the figure to expect is about 2,790 and the measured one is
+ // 2,742. The floor is 2,400 - a seed whose zones moved enough to cost it a tenth of its chunks is
+ // still a sweep, and losing a sixth of them is not.
+ assert(looked>2400,'only '+looked+' chunks of the three extra seeds were streamed, out of the 2,790 '
+  +'the arithmetic expects (61 x 61 x 3 seeds, a quarter of them on n%4===3). That is not a sweep')
+ assert(chunks>60,'only '+chunks+' chunks of the three extra seeds hold a water animal at all ('+boxes
+  +' boxes). This section needs animals to be about anything; if the world stopped making them the '
+  +'floors in section 1 are the assertion that should be failing, not this one.')
+ assert(!bad,bad+' boxes of the water animals are not wholly over water on seeds '+EXTRA.join(', ')
+  +' ('+[...per].filter(e=>e[1]).map(e=>e[0]+' '+e[1]).join(', ')+'), out of '+boxes+' boxes in '
+  +chunks+' chunks:\n   '+dry.join('\n   ')
+  +'\n  This is the same assertion as section 2 and it is here because section 2 is asked of one world. '
+  +'fauna-sea.js has afloat() for it: the nine points of the rectangle the animal occupies, asked at '
+  +'the point it is BEING DRAWN at and not at the point a search found earlier.')
+ console.log('        and on seeds '+EXTRA.join(', ')+': '+boxes+' boxes in '+chunks
+  +' water-animal chunks of '+looked+' swept, every one of them wholly over water')
+}

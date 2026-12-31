@@ -10965,3 +10965,126 @@ wanders 1.50 m with 0.43 m of standard deviation, and it still meets its bridge 
 Every check below was run by name on this branch and is reported with its result in the hand-back.
 Nothing in `city/` was changed by this work - the three fixes are entirely inside `tools/` - so the
 game at `303c85e` and the game on this branch are byte-identical.
+# 2026-12-31 - Three standing reds: `sealife`, `moorings`, `rail`
+
+Three checks had been red for a while and none of them was from the night's work. All three were about
+things meant to sit on a surface that did not. **All three were real world faults, every one of them
+bigger than the check that found it, and all three checks were too weak to say so.**
+
+| | the check said | what was really there |
+|---|---|---|
+| `sealife` | 2 of 570 manta boxes not over water | **five** animals drawing on land, 46+ boxes over five seeds |
+| `moorings` | 42 boat corners aground | **212 of 626 hulls** over three seeds, whole zones of them |
+| `rail` | the track comes apart into 2 pieces | 6 pieces on the worst chunk; 55 of 348 rail chunks steeper than 20% |
+
+## sealife and moorings were the same fault, and the shape of it is worth naming
+
+**A point is not a rectangle, and the two only ever disagree at the waterline.** Every animal in
+`city/fauna-sea.js` and every moored boat in the world asked `surface()` about ONE point and then drew
+itself out to its own half-width. That answer is right everywhere except at the water's edge - which is
+exactly where a manta glides, a jellyfish drifts and a boat is tied up.
+
+It was NOT one animal asking one question for all its parts, which is what the brief guessed and what
+the shark's wake was fixed for last night. The manta's parts were drawn from the right point; the point
+itself was just not big enough to be an animal. Confirmed before anything was changed, by asking every
+manta on five seeds at sixty instants: **11 frames of 2,623 had a box on sand, on three of the five
+seeds** - a real fault, not a sampling artefact, which was the first thing to settle because "2 of 570"
+is exactly the size of number that can be either.
+
+`fauna-sea.js` has **`afloat()`** now, beside `wet()`: the nine points of the rectangle an animal
+occupies, asked AT THE POINT IT IS BEING DRAWN rather than at the point a search found earlier. Five
+animals needed it and only the manta had been reported:
+
+- **the manta** (28 dry boxes over five seeds) - 5.3 m across, placed on a bare point and then carried
+  15 m from it by its glide. It gets a BERTH now - `seaBerth()`, the same lattice search asked to hold
+  the whole animal - and its run is centred on that berth instead of starting 14 m behind it, so that
+  the one place it is certain to fit is on its own path. Where the sea runs out, the glide is **held at
+  the last point the whole ray still floats** rather than the ray blinking out: that mattered, because
+  gating the draw would have made it flicker 24 frames in 89 on the worst chunk of five seeds.
+- **the jellyfish** (17) - a .50 m bell on a point 25 cm from the sand.
+- **the shark** - its body asked about two points on a centre line and not its .55 m width; its wake
+  and its tail tip asked about their own points and not their own boxes.
+- **the orca** (48 boxes whose CENTRES were in the water and whose CORNERS were on the sand) - the
+  .80 m tail and the eye patches .415 m outboard.
+- **the gannet** (20 boxes over grass) - and this one is a fix of a fix. Its dive SPOT was pinned last
+  time precisely so a bird could not fold over a cliff, and then it was left circling 4.5 m out from
+  that spot with nothing asked about the ring. Nine metres of altitude does not make that harmless,
+  because the nine is measured from the SEA: a bird that high over a cliff foot is inside the rock. The
+  turn is pulled in to the water that is there now, which is what a bird quartering a channel does.
+
+**The boats are the same sentence about placement.** Every moored boat in this world is put down by a
+hand-written chunk offset and nothing ever asked whether there was water under it. Those offsets were
+right when a boat was 5.6 m long and a carriageway's half width was 6.6 m. Both changed - the Sea Ray
+is 8.6 m, and the 30 December widening took `TERRAIN.platform` to 14.5, which moved every waterline in
+the world 3.3 m inland with it, because `shoreIn()` IS `platform + BEACH`. The offsets did not move.
+
+`city/berth.js` is the one rule now, shared by `world.js park()` and `breakwater.js`, which cannot
+import each other. A caller says WHERE ITS WATER IS - with `lakeSurface`, `oceanSurface` or `bwSurface`,
+the very functions `surface()` answers with, or with one expression over `TERRAIN.roadEdge` - and the
+berth search reads the hull from `physics.js`, turns it by its heading and slides it to the nearest
+place it floats. **626 hulls before, 626 after, every corner of every one of them afloat**, and a hull
+twice as long (17.2 m) is still afloat everywhere, because the berths are measured rather than written.
+
+## rail: the skirt was a constant, and the line it was right for is not the line
+
+Each part of the track is drawn in lengths that each sit at their own height, so on a gradient one
+length ends below the next begins; `DEEP` is the skirt that holds them together and it was `.75`, with
+a comment saying that holds "up to about one in five - steeper than any railway".
+
+**It is not steeper than this railway.** `tools/rail.mjs` section 3 measures the line's gradient over
+the BODY of each run and says in its own comment that it skips the last 200 m at either end, where the
+run meets the water and no cut or fill without a viaduct can lift the land. That carve-out is right.
+Section 5, which builds the model, does not skip it - and the ends are where the ground really is one
+in one. Measured over three seeds: **348 rail chunks, median worst gradient 3.83%, but 55 steeper than
+20%, 20 steeper than 50%, the worst 103.8%, and 90% of the steep ones within one chunk of a run end.**
+At 104% a 4.8 m length sits 2.49 m above the sleeper at its end and nothing reaches anything.
+
+So `DEEP` is **the fall over one length**, derived: the two boxes then overlap by the part's own
+thickness at any gradient the world can produce. **372 rail chunks over four seeds are one piece,
+worst 1, where the worst was 6.**
+
+**And cutting the lengths finer was tried first and is wrong**, which is worth writing down because it
+is the obvious answer. A length of rail is held by the sleeper AT ITS MIDDLE and by nothing else - the
+rails are at x = ±.76 and the only other box that reaches there is a baseplate on a sleeper - so a
+length must be an EVEN number of sleeper bays. `(TIES-1)/SPANS` is 2, already the finest even division
+there is. Cut to 2.67 m instead and a rail on seed 4242 chunk -36,24 came out 24 cm ABOVE the only
+sleeper in it and floated clear in three pieces, at 27% - a GENTLER chunk than the one the fix was for.
+
+## All three checks were underpowered, and that is half the work
+
+- **`sealife` counted at one instant.** A box is over the wrong ground only at the waterline, which
+  these animals reach for a few seconds of a sixty-second glide; at the measured rate one instant of
+  570 boxes expects **0.6** dry boxes. It was a coin toss on whether it saw anything at all - and on
+  413 it came up 2 while the same fault stood in four other animals. It counts over the sixteen
+  instants it was already painting (expectation 0.6 -> 10), it asks about a box's CORNERS rather than
+  its centre, and it runs the same question over **three more seeds at 97 instants**, because three of
+  the eight mutations could not redden it on 413 alone (the shark's body is on seed 32, chunk 0,-21, at
+  t=4.44, and 4.44 is simply not one of sixteen).
+- **`moorings` swept one square of one world and skipped a third of the boats.** `j=0..46, i=0..46` of
+  seed 413, and `b.model!=='boat'&&b.model!=='copboat'` left out the jetski, which `physics.js` gives
+  the same `cls:'boat'`. It also measured .9 of the hull and **tolerated a quarter of the fleet
+  aground**. Moving the square is not the fix and trying it is what taught this: at ±23 it found the
+  coast town's marina (4 boats nobody had seen) and LOST Canal town, whose chunks on seed 7 are at
+  i 37..44. The sweep walks `zone()` now and builds only the chunks the zones are actually in - **ten
+  zones, 1,023 hulls, 15,311 chunks** - and the bound is nought.
+- **`rail` sampled every third chunk and stopped at the 26th model.** 26 of 372. The fault it exists to
+  catch lives at the ends of runs, which are one chunk long, so a sweep stepping three at a time steps
+  over them: it said "worst 2 pieces" where a full sweep finds 6.
+
+**None of the three bounds was widened.** `sealife` is still nought, `rail` is still one piece, and
+`moorings` went from a quarter of the fleet to nought.
+
+## What was run
+
+`parses`, `exports`, `pageerr`, `determinism`, `boxbudget`, `sealife`, `moorings`, `rail`, and every
+check that reads the four source files, by name, in the report for this work. Sixteen mutations across
+the three subjects: **thirteen go red naming the right animal, zone or chunk.** The three that do not
+are written up rather than filed as a pass:
+
+- the orca's two wake guards. Its BODY gate asks about clear water 2.42 m astern and its wake reaches
+  2.95 m, so a wake box can never find dry land before the animal itself is refused. They are kept
+  because they are the shark's rule - which IS load-bearing and does redden `sealife` - and because
+  loosening the body gate would make them matter with no warning. Both facts are in the check.
+- growing the Sea Ray to 17.2 m leaves `moorings` green, and that is the fix working rather than the
+  check sleeping: the berths are measured from the water now, so a hull twice as long is moored
+  further out and still floats. The same check goes red the moment a placement stops asking.

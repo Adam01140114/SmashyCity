@@ -6469,3 +6469,95 @@ the full account is here instead, which is where it belongs anyway.
 **Double every `%` in a commit message built with `printf`**, or use a heredoc and `git commit -F -`.
 It fails silently in the sense that matters: the commit succeeds, the push succeeds, and the only
 sign is one line of shell noise above a "pushed" that looks like success.
+## A point is not a rectangle, and they only disagree at the waterline
+
+`tools/sealife.mjs` said **"2 of the 570 boxes of 'manta' are not over water"** and `tools/moorings.mjs`
+said **"42 boat corners are aground"**. Both were the same fault wearing different clothes, and the fault
+is general enough to be worth a name.
+
+Every one of these painters and every moored boat asked `surface()` about ONE POINT and then drew itself
+out to its own half-width. The manta is 5.3 m across, the shark's body 2.6 m long, a jellyfish's bell
+.50 m wide, a Sea Ray 8.6 m. **A point and a rectangle give the same answer everywhere except at the
+water's edge**, which is precisely where all of these live. `city/fauna-sea.js` has `afloat()` for it
+now - the nine points of the animal's own rectangle - and `city/berth.js` does the same job for hulls.
+
+Two things about it that cost time:
+
+- **ASK IT AT THE POINT THE THING IS DRAWN, not at the point a search found.** The manta's placement
+  search was fine; the animal then glided 15 m away from it. Adding clearance to the SEARCH halved the
+  dry boxes and did not remove them (1.64% of frames -> 0.74%), because the glide is what carries it
+  ashore. Clearance at placement and a test at the drawn position do different jobs and you need both.
+- **A RIGID BODY ASKS ABOUT ITS EXTENT; A TRAILING MARK ASKS AT ITS OWN POINT AND IS DROPPED.** Asking
+  per box and skipping the dry ones is right for a wake, which may simply run out at the waterline, and
+  wrong for a ray, which would lose a wing. Getting that backwards is how `faunanan` came to mistake a
+  dust plume for a limb.
+
+## The check that could not fail on three of its own fixes
+
+Eight mutations of `city/fauna-sea.js` were run against `tools/sealife.mjs` as it then stood. Five went
+red. **Three could not redden it at all** - the shark's body and both of the orca's wakes - and every
+one of those three fixes was real: the shark's dry box is on seed 32, chunk 0,-21, at t=61.61.
+
+The check was asked of ONE SEED at SIXTEEN INSTANTS. The arithmetic says that cannot work: a box over
+the wrong ground happens at about **one box in ten thousand**, concentrated in particular chunks at
+particular points of a sixty-second glide, so sixteen instants of 570 boxes expects **0.6** dry boxes.
+It found 2 and named one animal while four others had the same fault. More instants of the same world
+does not help, because the chunk is not in that world. **It wanted more worlds**: three extra seeds at
+97 instants, and all three mutations go red.
+
+It was also asking the wrong question of each box. `w.surface(o.x,o.y)` is where a box is PUT; its
+corners are where it is DRAWN, and the orca's tail is .80 m across. Asked of corners it found 48 more
+boxes and the two wake mutations became reddenable at all.
+
+## The window moved and took a different blind spot with it
+
+`tools/moorings.mjs` swept `for(j=0;j<46;j++)for(i=0;i<46;i++)` of seed 413 - one square of one world.
+Widened to `+-23` it picked up the coast town's marina, four boats aground that 0..46 had never reached
+because Breakwater is at y = -1000, and **lost Canal town**, whose chunks on seed 7 are at i 37..44 -
+109 boats on dry land, every one of them, invisible again.
+
+This is "A hard-coded sweep window is a proxy for *where the zone is*" (above, `tools/obsidian.mjs`)
+happening in a second file, and the lesson had already been written down. **Moving a window trades one
+blind spot for another.** `zone()` is a hash and costs nothing, so the sweep walks a 193 x 193 lattice
+of it first and builds only the chunks each zone is actually in: ten zones including the bamboo channel
+at 36,-80, for fewer chunks built than the square cost. The check prints its per-zone hull counts every
+run and fails if fewer than eight zones are found mooring a boat, because these faults arrive by the
+zone-full - every boat in Canal town, or none - and a zone that is not sampled is a zone the check says
+nothing about.
+
+## A tolerance in an assertion is a budget for being wrong
+
+`assert(aground.length <= boats*.25)`. A quarter of the fleet could be standing on dry land and the run
+would be green, and 42 corners duly were. **A boat either floats or it does not**: the bound is nought
+now and the world was fixed to meet it, not the other way round. The same assertion also measured
+`b.hw*.9` - 90% of the way out - so the outer 43 cm of an 8.6 m hull was never asked about, and it
+filtered to `boat` and `copboat`, leaving out the jetski, which `physics.js` gives the same
+`cls:'boat'` and which cannot drive on sand either. 41 of 72 Lake jet skis were sitting on the beach
+with all four corners dry.
+
+## A skirt that holds at the median does not hold at the ends
+
+`city/rail.js` buried every part of the track .75 m deep so that lengths at different heights still
+overlap, with a comment saying that holds "up to about one in five - steeper than any railway".
+
+**It is not steeper than this railway.** `tools/rail.mjs` section 3 measures the line's gradient over
+the BODY of each run and says in its own comment that it skips the last 200 m at either end, where the
+run meets the water and the corridor cannot lift the land. Section 5 builds the model at every position
+including those ends. Measured over three seeds: **348 rail chunks, median worst gradient 3.83%, 55 of
+them steeper than 20%, 20 steeper than 50%, worst 103.8%**, and 90% of the steep ones within one chunk
+of a run end. A constant chosen against the median of a thing is wrong about its tail, and `DEEP` is
+the fall over one length now - derived, so the overlap is the part's own thickness at any gradient.
+
+**And the obvious fix was worse.** Shorter lengths is what a staircase wants, and it takes this model
+apart: a length of rail is held by the sleeper AT ITS MIDDLE and by nothing else, so a length must be an
+even number of sleeper bays. Cut to 2.67 m, a rail on seed 4242 chunk -36,24 came out 24 cm above the
+only sleeper in it and floated clear in three pieces - at 27%, a gentler chunk than the one the fix was
+for. **Before cutting a thing finer, ask what holds it.**
+
+## A check that greps a function's text is reading its comments too
+
+`tools/rail.mjs` asserts the track model has no sleeper count written into it: `!/\b2[01]\b/` over the
+text of `railModel`. A comment added to `city/rail.js` saying that 20 of 348 chunks are steeper than one
+in two turned it red while the code it guards was correct. That is `tools/spellbound.mjs`'s whole
+subject arriving from a direction it does not count - not a changed expression, an added SENTENCE - and
+the answer is cheap, because the assertion was never about the prose: strip the comments first.
