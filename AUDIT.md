@@ -6458,3 +6458,14 @@ Three things, and the third is the one that nearly got away:
   meaning what they said. **A limit is only as honest as the measurement written beside it**, and a
   measurement with no date is a measurement nobody can check. Every number in that header now carries
   the day it was taken and what it included.
+
+### A trap in the writing-it-down, not in the code
+
+The commit for the section above has a **truncated message**: `printf` treats `%` as the start of a
+format directive, so `2.1% of everything drawn` ended the string at "2.1" and everything after it was
+lost. The commit had already been pushed, and `main` is never force-pushed, so it stays truncated -
+the full account is here instead, which is where it belongs anyway.
+
+**Double every `%` in a commit message built with `printf`**, or use a heredoc and `git commit -F -`.
+It fails silently in the sense that matters: the commit succeeds, the push succeeds, and the only
+sign is one line of shell noise above a "pushed" that looks like success.
