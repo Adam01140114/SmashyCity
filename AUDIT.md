@@ -5271,3 +5271,91 @@ and `riverRapids`, stopped being placed because a field fence had moved into the
 placed afterwards may overlap what is already there. Both were silent: a count of what IS somewhere
 cannot see what is nowhere. `tools/catalogue.mjs` is the one check in this repository that can, and it
 only catches a model that vanishes EVERYWHERE.
+## A clearance is about the whole thing, not the point it is pinned to
+
+`tools/chocolate.mjs` has gone red twice, both times on a drift of marshmallows whose CENTRE was
+comfortably clear of what its floats were sitting on. The second time is the instructive one, because
+the repair before it was right as far as it went: the bridges that deck the Chocolate river stand at
+the chunk boundary and are as wide as the carriageway, so the clear band was derived from
+`TERRAIN.roadEdge` with a metre of margin and the centre cleared the deck by that metre. The float
+did not. A drift scatters `FLOAT_SPREAD` 3.4 m across its centre and its biggest marshmallow is 1.5 m
+wide, so a float's own paint reaches 2.45 m further out than the pin - measured over 317 chunks, the
+closest any float came to the chunk edge was **8.75 m against a deck edge at 9.9**, and separately a
+corner sat **0.08 m over the far bank** while `EDGE` was 2.2 and the pin was fine.
+
+Both numbers are `FLOAT_REACH = FLOAT_SPREAD/2 + SIZE[1]/2` now, and the check asserts that
+relationship rather than only sampling for it. **The same shape turns up wherever a cluster is placed
+by its centre**: a check that walks every corner will find it eventually and a check that reads the
+constant never will, so write the clearance as the extent and assert the extent.
+
+## "No X found at all" is usually "no X looked for"
+
+`tools/icefishing.mjs` failed with **"no Frozen river chunk found at all"**, which reads like a zone
+that has stopped being generated - a whole feature gone. It was nothing of the kind. Seed 7 has 96
+Frozen river chunks and the nearest is at **i = -36**, sixteen columns outside the `i in [-20,20]`
+the check swept. Adding an eighth biome on 30 Dec re-indexed `BIOMES`, re-cycled the twelve regions
+round the start and dealt the whole near-origin map again; `tools/chocolate.mjs` hit the same wall the
+same day and had its window widened, and this one did not.
+
+An absence is the one result a sweep can produce without looking at anything. **Before believing a
+zone is gone, widen the window until it is found or until the window is the world** - it took one
+`generate()` loop over `i in [-45,45]` to tell the two apart. And when the sweep did reach the zone it
+immediately found a real fault that had been sitting there unseen for two commits: the huts' band
+along the chunk was `v = 10 + rand*28`, which is the 6.6 m carriageway, so they stood in the bridge.
+
+## A ruler laid on the chunk's square is not the street
+
+The stray cat in `city/fauna-city.js` crosses from a gap between two parked cars onto the footway, and
+its 3.1 m of travel was "the cars are parked at 5.5 m off the chunk edge and the footway starts at
+6.85" - a subtraction, written down as its answer, that stopped being true when the carriageway went
+to 9.9. Doing the subtraction properly instead (`TERRAIN.kerb + footway*.4 - how far the gap is in
+from the chunk edge`) reproduces the shipped 3.1 to four centimetres on the old world, which is how
+you know it is the right subtraction - **and it is still wrong**, because the lattice bends the
+streets. On chunk -10,15 of seed 413 the kerb is 1.6 m further in than the nominal square says, so the
+cat landed 21 cm short of a kerb it thought it had cleared by 1.7 m; `tools/pigeons.mjs`'s own header
+records one shifted five metres.
+
+**A bend is not an animal in the road, and no ruler laid on the chunk can tell the two apart.** The
+answer is the one `city/fauna-arctic.js`, `fauna-coast.js` and `fauna-birds.js` already use - ask
+`g.world.surface()` where the carriageway stops and walk out from there. It costs **0.36 us a probe**,
+measured, which is cheaper than the ground sample the same painter already takes every frame.
+
+## Six metres of clearance from a three-and-a-half metre path
+
+`tools/cloudcap.mjs` carried `assert(Math.abs(o.x-b.x-trailX(j,o.y-b.y))>=6)` with no message, so when
+it went red the whole report was *"The expression evaluated to a falsy value"*. Two things were wrong
+with it and neither was the code it was failing:
+
+* **The quantity was never the one it named.** The fern trail's bed is 3.5 m either side of its line.
+  Six was not the path, not the path plus the prop, not anything - and `city/outdoors.js` lays the
+  gorse at 4.9 m off the line, the stile at 4.2 and the meadow grass at 4.6, all correctly outside a
+  3.5 m path and all inside the 6.
+* **It forbade the one thing a footpath has standing in it.** The gate sits exactly on the line, and
+  outdoors.js says why in its own comment: *that is where a boundary crosses a footpath.*
+
+Rewritten, it asks the two things that are actually true: nothing is PLANTED in the path (every
+blocking thing's centre outside the bed, the gate named as the exception with its reason), and the
+path stays walkable (worst bite 0.10 m of a 3.50 m half-bed over 1,023 blocking things on 32 seeds,
+against an allowance of 0.5). **The allowance is wider than the 6 m it replaces and that is said out
+loud in the file** - a bound you widen in silence is the thing this log exists to stop.
+
+## 29,016 is not 29,016 faults
+
+`tools/tulips.mjs` reported **"29016 bed corners are off the grass"** - the biggest number in a sweep
+of about 130 checks, and the one most likely to be read as a catastrophe. It samples nine points per
+bed. 29,016 = **936 chunks x 31 samples**: both ends of all five beds in every tulip chunk, plus the
+outermost bed's long edge. One layout fault, counted thirty-one times a chunk.
+
+A check that walks corners reports a multiple of the fault, and the multiplier is its own sampling
+density. **Say what the number is a count OF in the failure message**, or the next person sizes the
+job off the sampling rate.
+
+## And the same import-cycle landmine, twice in one afternoon
+
+[A constant everything reads must not live inside the import cycle](#a-constant-everything-reads-must-not-live-inside-the-import-cycle) says
+this already. It still caught two files today, both the same way: a module-body `const` that read `B`
+from `city/world.js` in a file world.js itself reaches, dying on **"Cannot access 'B' before
+initialization"**. `city/roadwidth.js` is safe at the top of any file - it imports nothing, which is
+the whole reason it exists - and `B` and `TERRAIN` are not. **If a derivation needs either, make it a
+function and call it when a chunk asks.** `city/icefishing.js` `along()` and `city/tulips.js`
+`bedRow()` are both that shape for that reason.

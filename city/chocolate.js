@@ -12,11 +12,24 @@ import {B} from './world.js'
 import {TERRAIN} from './terrain.js'
 
 export const WATER=[15,33]       // measured out of surface(); tools/chocolate.mjs pins it
-export const EDGE=2.2            // a drift keeps this far off both banks
 export const DRIFTS=3            // clusters a chunk
 export const PER=4               // marshmallows in a cluster
+export const FLOAT_SPREAD=3.4          // how far a cluster scatters its floats, corner to corner
 export const SIZE=[.95,1.5]      // smallest to largest
 export const RISE=.26            // how far it stands out of the chocolate
+// HOW FAR ANY PART OF A DRIFT CAN BE FROM THE POINT THE DRIFT IS PINNED TO. A cluster is a centre
+// with PER floats scattered FLOAT_SPREAD across it, and the biggest float is SIZE[1] wide - so the
+// furthest its paint ever reaches is half the scatter plus half the float. Every clearance below is
+// measured off THIS rather than off the centre, because the thing that has to stay on the chocolate
+// is the marshmallow, not the pin: tools/chocolate.mjs tests every corner of every float and the two
+// faults it has caught were both a centre that cleared something its floats did not.
+export const FLOAT_REACH=FLOAT_SPREAD/2+SIZE[1]/2
+// A drift keeps this far off both banks. DERIVED, and it used to be a literal 2.2 - which cleared
+// the bank for the pin and left the outer corner of the biggest float 0.25 m over it ("a marshmallow
+// at 0,302 aground on grass", the day an eighth biome re-dealt the world and the sweep found banks
+// the old window never looked at). The 0.35 is the margin this file gets to choose; the rest is the
+// drift's own geometry.
+export const EDGE=FLOAT_REACH+.35
 
 export const SWEETS=['#f6efe6','#f3cdd6','#efe3c4']   // white, pink, toasted
 
@@ -31,19 +44,23 @@ export function chocolateIn(seed,b,groundAt){
   if(r%3===0)continue      // not every drift in every chunk, so the river is not evenly dotted
   // Along the chunk, clear of the bridges at both ends; across it, clear of both banks.
   //
-  // THE CLEAR BAND IS THE ROAD'S OWN WIDTH, not a 9 that used to be wider than it. A road runs along
-  // each chunk boundary and its bridge decks the river there, so the drifts have to start past the
-  // carriageway - and the carriageway went from 13.2 m to 19.8 m, which put its half width at 9.9 and
-  // left the first drift 0.9 m inside the deck. tools/chocolate.mjs caught it: "a marshmallow at
-  // -36,361 aground on bridge". Derived from TERRAIN.roadEdge with a metre of margin, so the next
-  // time the road moves these move with it.
-  const CLEAR=TERRAIN.roadEdge+1
+  // THE CLEAR BAND IS THE ROAD'S OWN WIDTH PLUS THE DRIFT'S OWN REACH, and getting only the first
+  // half of that right is what left this red. A road runs along each chunk boundary and its bridge
+  // decks the river there, so a drift has to start past the carriageway - and the carriageway went
+  // from 13.2 m to 19.8 m, which put its half width at 9.9. The first repair read TERRAIN.roadEdge
+  // and gave the CENTRE a metre of margin, which is right about the road and wrong about the drift:
+  // the centre cleared the deck by 1 m while a float scattered 1.7 m back off it and 0.75 m wide
+  // still had 1.45 m of itself on the bridge. Measured over 317 chunks, the closest a float's own
+  // paint came to the chunk edge was 8.75 m against a deck edge at 9.9. So the band is the road's
+  // half width, plus everything a drift reaches, plus the margin - and FLOAT_REACH is read from the drift
+  // rather than typed, so changing the scatter or the biggest float moves this with it.
+  const CLEAR=TERRAIN.roadEdge+FLOAT_REACH+.35
   const cy=b.y+CLEAR+((r>>>7)%1000)/1000*(B-2*CLEAR)
   const cx=b.x+WATER[0]+EDGE+((r>>>17)%1000)/1000*(WATER[1]-WATER[0]-2*EDGE)
   for(let k=0;k<PER;k++){
    const q=mix(seed^0x0c0a,b.i,b.j,d*8+k+1)
    const w=span(q,SIZE)
-   const x=cx+(((q>>>5)%1000)/1000-.5)*3.4,y=cy+(((q>>>13)%1000)/1000-.5)*3.4
+   const x=cx+(((q>>>5)%1000)/1000-.5)*FLOAT_SPREAD,y=cy+(((q>>>13)%1000)/1000-.5)*FLOAT_SPREAD
    b.items.push({type:'marshmallow',owner:b.id,id:b.id+'/m'+b.items.length,x,y,w,l:w*.92,h:RISE,
     g:groundAt(seed,x,y),block:false,mat:'plastic',style:(q>>>23)%SWEETS.length,
     // a slow bob, so a drift is not a set of blocks nailed to the surface

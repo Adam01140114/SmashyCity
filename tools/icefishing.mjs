@@ -1,3 +1,13 @@
+// SWEEP WIDENED AGAIN (an eighth biome, the bamboo forest, landed on 30 Dec). Adding a biome
+// re-indexes BIOMES and re-cycles the twelve regions ringing the start, so the whole near-origin map
+// is dealt again - and the Frozen river moved clean out of the window this check was looking in. It
+// failed with "no Frozen river chunk found at all", which reads like a zone that has stopped being
+// generated and was nothing of the kind: on seed 7 there are 96 Frozen river chunks and the nearest
+// is at i=-36, sixteen columns outside the old i in [-20,20]. tools/chocolate.mjs hit the same wall
+// the same day and was widened to i in [-45,45], j in [-60,430]; this is the same window, for the
+// same reason. THE INSTRUMENT IS WIDER AND EVERY THRESHOLD BELOW IS EXACTLY WHAT IT WAS - the only
+// numbers that changed are the two loop bounds.
+//
 // SWEEP WIDENED (world became city-first, Dec 22). The same window now holds more city and fewer of
 // the places this check is about, so it finds fewer samples. Checked before widening: every zone
 // these checks scan for still occurs in quantity across a 600x300 sweep - Solar farm 1270 chunks,
@@ -18,7 +28,8 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {iceFishingModel,ICE,CLEAR,HUT,HOLE} from '../city/icefishing.js'
+import {iceFishingModel,ICE,CLEAR,HUT,HOLE,BANKS} from '../city/icefishing.js'
+import {TERRAIN} from '../city/terrain.js'
 
 // No name this file draws may be one the rest of the city already draws.
 {
@@ -58,7 +69,7 @@ import {iceFishingModel,ICE,CLEAR,HUT,HOLE} from '../city/icefishing.js'
 {
  const w=new World(7)
  let b=null
- for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Frozen river'){b=c;break}}
+ for(let i=-45;i<=45&&!b;i++)for(let j=-60;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Frozen river'){b=c;break}}
  assert(b,'no Frozen river chunk found at all')
  const STEP=.05;let lo=null,hi=null
  for(let u=0;u<B;u+=STEP){if(w.surface(b.x+u,b.y+24)==='ice'){if(lo===null)lo=u;hi=u}}
@@ -76,12 +87,20 @@ import {iceFishingModel,ICE,CLEAR,HUT,HOLE} from '../city/icefishing.js'
  assert(HOLE>.5&&HOLE<2,'a '+HOLE+' m hole is not something you cut with an auger')
  assert(CLEAR>HUT[0]/2+HOLE*1.8,'a hut '+CLEAR+' m in from the bank puts its hole over the edge')
  assert(ICE[1]-ICE[0]>2*CLEAR+HUT[0],'the ice is too narrow for a hut set '+CLEAR+' m in from either bank')
+ // AND ALONG THE CHUNK, WHERE THE ROADS ARE. A road runs down every chunk boundary and is bridged
+ // across the river there, so the band a hut may stand in is bounded by the carriageway and not by a
+ // number: the hut keeps BANKS metres of ice between its own corner and the tarmac. Asserted here as
+ // well as sampled below, because the sweep can only catch a hut in the road once it reaches a chunk
+ // that has one - and for two commits it reached none at all.
+ assert(BANKS>1,'a hut set '+BANKS+' m off the bridge deck is close enough to be clipped by a car on it')
+ assert(B-2*(TERRAIN.roadEdge+HUT[1]/2+BANKS)>6,'with a '+TERRAIN.roadEdge+' m carriageway bridging '
+  +'each end of the chunk there is no stretch of ice left in the middle to put a '+HUT[1]+' m hut on')
 }
 
 let chunks=0,huts=0,withHut=0
 for(const seed of [7,2,11]){
  const w=new World(seed)
- for(let i=-20;i<=20;i++)for(let j=-20;j<=430;j++){
+ for(let i=-45;i<=45;i++)for(let j=-60;j<=430;j++){
   const b=generate(seed,i,j)
   const mine=b.items.filter(o=>o.type==='icehut')
   if(b.zone!=='Frozen river'){

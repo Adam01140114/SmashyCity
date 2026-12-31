@@ -15,7 +15,8 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {FIRST,BEDS,PITCH,WIDE,LONG,SORTS} from '../city/tulips.js'
+import {bedRow,PITCH,WIDE,SORTS} from '../city/tulips.js'
+import {TERRAIN} from '../city/terrain.js'
 
 // ONE FILE DRAWS IT, A DIFFERENT FILE PLACES IT, AND EXACTLY ONE OF EACH.
 //
@@ -52,13 +53,31 @@ import {FIRST,BEDS,PITCH,WIDE,LONG,SORTS} from '../city/tulips.js'
  }
 }
 
-// The beds must not reach the roads at the chunk edges, nor the field boundary the verge puts at u=15.
-assert(FIRST-WIDE/2>16.5,'the first bed at u='+FIRST+' overlaps the fence the verge lays at u=15')
-assert(FIRST+(BEDS-1)*PITCH+WIDE/2<B-7,'the last bed runs into the road at the far edge of the chunk')
+// THE BEDS MUST NOT REACH THE ROADS, and these two assertions used to say so with the wrong numbers.
+// They were `FIRST-WIDE/2 > 16.5` and `last edge < B-7`: 16.5 was the verge's field boundary at 15
+// plus slack and B-7 was the far road at 41.4 minus slack, and both of those are the 6.6 m carriageway
+// written down as a result. At 9.9 the far road reaches 38.1 and `B-7` is 41 - three metres of tarmac
+// the old assertion called clear, which is exactly why it stayed green while every bed in the world
+// had an end in the road (the sampling below is what finally said so, 29,016 corners' worth). Both
+// limits come off TERRAIN.roadEdge now, so a widening turns these red rather than the sweep.
+const ROW=bedRow()
+const {beds:BEDS,first:FIRST,long:LONG}=ROW
+assert(FIRST-WIDE/2>ROW.bound,'the first bed reaches u='+(FIRST-WIDE/2).toFixed(2)+' and the verge '
+ +'lays its field boundary at u='+ROW.bound.toFixed(2)+' - the bed is over the fence')
+assert(FIRST+(BEDS-1)*PITCH+WIDE/2<ROW.posts,'the last bed reaches u='
+ +(FIRST+(BEDS-1)*PITCH+WIDE/2).toFixed(2)+' and the verge stands its marker posts at u='
+ +ROW.posts.toFixed(2)+' - the bed is laid through them')
+assert(FIRST-WIDE/2>TERRAIN.roadEdge&&FIRST+(BEDS-1)*PITCH+WIDE/2<B-TERRAIN.roadEdge,
+ 'the bed row runs u='+(FIRST-WIDE/2).toFixed(2)+' to '+(FIRST+(BEDS-1)*PITCH+WIDE/2).toFixed(2)
+ +' and the carriageways reach '+TERRAIN.roadEdge+' and '+(B-TERRAIN.roadEdge)+' - a bed is in the road')
+assert(LONG/2<24-TERRAIN.roadEdge,'the beds are '+LONG+' m long and centred on the chunk, so they run '
+ +(24-LONG/2).toFixed(2)+' to '+(24+LONG/2).toFixed(2)+' against carriageways at '+TERRAIN.roadEdge
+ +' and '+(B-TERRAIN.roadEdge)+' - both ends of every bed are in the road across the chunk')
+assert(BEDS>=3,'the field holds only '+BEDS+' beds, which is not a set of stripes')
 assert(WIDE<PITCH,'the beds touch, so no grass shows between them and the stripes merge')
 assert(SORTS.length>2,'with two colours or fewer the beds cannot avoid repeating along a row')
 
-let chunks=0,beds=0,offGrass=0
+let chunks=0,beds=0,offGrass=0,inFurniture=0
 const cols=new Map()
 for(const seed of [7,2,11]){
  const w=new World(seed)
@@ -82,6 +101,25 @@ for(const seed of [7,2,11]){
     const s=w.surface(o.x+dx,o.y+dy)
     if(s!=='grass'){offGrass++}
    }
+   // AND NOT THROUGH WHAT THE VERGE ALREADY STOOD IN THIS FIELD. city/tulips.js derives where the
+   // row goes from city/verge.js's two lines - the field boundary and the far marker posts - and
+   // both of those are verge.js's own numbers, so this reads them back off the chunk rather than
+   // trusting that the two files still agree. The verge lays its boundary as a RUN of sections and
+   // its posts as a run too, so a line is anything standing in three or more places at one u; a lone
+   // bale or windmill in the middle of a field is not a line and a bed may be laid past it.
+   const runs=new Map()
+   for(const q of b.items){
+    if(q.type==='tulipbed')continue
+    const u=Math.round((q.x-b.x)*4)/4
+    runs.set(u,(runs.get(u)||0)+1)
+   }
+   for(const [u,n] of runs){
+    if(n<3)continue
+    if(Math.abs(u-(o.x-b.x))<WIDE/2){inFurniture++
+     assert.fail('a tulip bed at u='+(o.x-b.x).toFixed(2)+' in '+b.id+' is laid straight through the '
+      +'line of '+n+' things the verge stands at u='+u+' - the bed row and the verge no longer agree '
+      +'about where the field is')}
+   }
    assert.equal(o.block,false,'a tulip bed you cannot drive through at '+b.id)
    assert(o.h<.6,'the beds at '+b.id+' are '+o.h+' m tall, which is a hedge not a crop')
    if(k)assert.notEqual(o.style,bed[k-1].style,'two beds the same colour side by side at '+b.id)
@@ -91,7 +129,9 @@ for(const seed of [7,2,11]){
 }
 assert(chunks>60,'only '+chunks+' tulip chunks were seen, so none of this is really tested')
 assert.equal(beds,chunks*BEDS,'some tulip chunks lost their beds')
-assert.equal(offGrass,0,offGrass+' bed corners are off the grass, in the road or the verge')
+assert.equal(offGrass,0,offGrass+" bed corner samples are off the grass, in the road or the verge - "
+ +"that is "+(offGrass/(chunks*BEDS*9)*100).toFixed(1)+"% of the "+(chunks*BEDS*9)+" taken over "+chunks
+ +" chunks, so read it as a layout fault counted many times rather than as that many faults")
 // Every colour the growers plant should actually turn up, and none should dominate.
 assert.equal(cols.size,SORTS.length,'only '+cols.size+' of '+SORTS.length+' colours are ever planted')
 for(const [k,v] of cols)assert(v>beds/SORTS.length*.6,'colour '+k+' is planted '+v+' times out of '+beds)

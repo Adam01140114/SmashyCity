@@ -20,7 +20,8 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS} from '../city/chocolate.js'
+import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS,FLOAT_REACH} from '../city/chocolate.js'
+import {TERRAIN} from '../city/terrain.js'
 
 {
  const src=await readFile(new URL('../city/chocolate.js',import.meta.url),'utf8')
@@ -63,9 +64,21 @@ import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS} from '../city/cho
  assert(lo!==null,'the Chocolate river has no chocolate in it')
  assert(Math.abs(lo-WATER[0])<=STEP+1e-6,'the ground puts the bank at u='+lo.toFixed(2)+' and chocolate.js says '+WATER[0])
  assert(Math.abs(hi+STEP-WATER[1])<=STEP+1e-6,'the ground puts the far bank at u='+(hi+STEP).toFixed(2)+' and chocolate.js says '+WATER[1])
- assert(EDGE>SIZE[1]/2,'a drift set '+EDGE+' m off the bank puts its biggest float over the edge')
+ // A CLEARANCE IS ABOUT THE FLOAT, NOT THE PIN, and this assertion used to be about the pin: it asked
+ // only that EDGE cleared half the biggest float, which a drift that SCATTERS its floats 3.4 m across
+ // its centre overshoots by 1.7 m however wide the float is. Both faults this check has caught were
+ // exactly that - a centre comfortably clear of something its own floats were sitting on - so what is
+ // asserted now is the whole reach of a drift, which is the number chocolate.js itself derives its two
+ // clearances from.
+ assert(EDGE>=FLOAT_REACH,'a drift set '+EDGE+' m off the bank scatters floats '+FLOAT_REACH.toFixed(2)
+  +' m from its centre, so its outer corner is '+(FLOAT_REACH-EDGE).toFixed(2)+' m over the bank')
  // and not so far off that every drift huddles down the middle of an eighteen-metre channel.
  assert(EDGE<(WATER[1]-WATER[0])/4,'drifts kept '+EDGE+' m off both banks leave only the middle')
+ // The bridges at both ends of the chunk are decked to the carriageway's own half width, so the band
+ // a drift may be pinned in has to clear that PLUS the reach, and still leave a river to drift in.
+ assert(B-2*(TERRAIN.roadEdge+FLOAT_REACH)>6,'with a '+TERRAIN.roadEdge+' m carriageway decking each chunk '
+  +'boundary and drifts reaching '+FLOAT_REACH.toFixed(2)+' m, there is no stretch of river left between '
+  +'the two bridges to put one on')
  assert(SWEETS.length>1&&SIZE[0]<SIZE[1],'the drifts would be uniform')
 }
 

@@ -12,11 +12,30 @@
 // It blocks. A hut is a solid thing and hitting one should take it apart; wood in game.js is 14 points,
 // which is a hut-sized amount of strength.
 import {B} from './world.js'
+// A ROAD'S HALF WIDTH, from the one place it is decided. A road runs along every chunk boundary and
+// is bridged across the river there, so where a hut may stand along the chunk is the road's business
+// rather than this file's - see BANKS below.
+import {ROAD_EDGE} from './roadwidth.js'
 
 export const ICE=[12,36]         // the frozen channel, measured out of surface()
 export const CLEAR=4.5           // how far from the bank edge a hut will sit
 export const HUT=[2.3,2.8,2.1]   // across, along, tall
 export const HOLE=1.05           // the cut, beside the hut
+// HOW FAR THE HUT KEEPS OFF THE ROAD AT EACH END OF THE CHUNK - two metres of ice between the hut's
+// own corner and the tarmac, which is the only part of this that is a choice. It used to be written
+// as a band `v = 10 + rand*28`, and those two numbers were the 6.6 m carriageway: 10 minus half the
+// hut's 2.8 m length is 8.6, which cleared a 6.6 m road edge by exactly this two metres. The road
+// went to 9.9 and the band did not, so the huts stood in the bridge - tools/icefishing.mjs caught it
+// the moment its sweep was widened enough to find the zone at all ("a hut at -36,219 has a corner on
+// road"). Derived now, so the band follows the road.
+//
+// A FUNCTION AND NOT A CONSTANT, and that is not a style choice: `B` comes from city/world.js and
+// this file is inside world.js's import cycle, so a module-body `const` that reads B dies on "Cannot
+// access 'B' before initialization" depending only on which file node loaded first. Measured: writing
+// this as a const took tools/icefishing.mjs down with that exact message. (ROAD_EDGE is safe either
+// way - city/roadwidth.js imports nothing, which is the whole reason it exists - but B is not.)
+export const BANKS=2
+const along=()=>{const m=ROAD_EDGE+HUT[1]/2+BANKS;return [m,B-m]}
 
 export const WALLS=['#9d4b3f','#4a6b7c','#7a6246','#55704f']   // painted boards, which is what they are
 export const ROOF='#3b3f46'
@@ -35,7 +54,8 @@ export function iceFishingIn(seed,b,groundAt){
  const span=(ICE[1]-CLEAR)-(ICE[0]+CLEAR)
  const u=ICE[0]+CLEAR+((r>>>5)%1000)/1000*span
  // Along the chunk, clear of the road at both ends - the roads run across the chunk as well as along it.
- const v=10+((r>>>15)%1000)/1000*28
+ const [v0,v1]=along()
+ const v=v0+((r>>>15)%1000)/1000*(v1-v0)
  const x=b.x+u,y=b.y+v
  b.items.push({type:'icehut',owner:b.id,id:b.id+'/h'+b.items.length,x,y,w:HUT[0],l:HUT[1],h:HUT[2],
   g:groundAt(seed,x,y),block:true,mat:'wood',style:(r>>>25)%WALLS.length,face:(r>>>11)&1})

@@ -8976,3 +8976,66 @@ above - a constant that encoded the 13.2 m carriageway:
    the tower fixed 49 of the 50 that resulted; the last one is a pole **0.19 m** inside a tower at
    chunk -23,539 of seed 413, and a rigid square cannot be made to agree with four junctions the
    lattice bends by four different amounts.
+## Seven red checks dated and fixed, and two that need a file somebody else is holding
+
+A sweep of the whole `tools/` set after seven agents had worked in parallel left a pile of red. These
+nine were mine. Every one was dated first, in a clean detached worktree at the commit it names.
+
+### Four that the road widening broke (all dated to `a81fcd5`)
+
+| check | what was actually wrong | what it is now |
+|---|---|---|
+| `mesa` | a delineator post set at a literal `7.5` from the road's centre line, chosen to sit 0.9 m outside a 6.6 m carriageway. At 9.9 all 965 of them stood 2.4 m inside the asphalt. The guard that keeps a post out of the OTHER road was a literal `9`, inside the tarmac for the same reason | `ROAD_EDGE + .9`, and the same number for the other road. 1,228 posts, 0.90 m past the edge - the margin it always had |
+| `starfall` | the same marker posts, found from the other side (`\|line - o.x\| > o.w/2 + TERRAIN.roadEdge`) | fixed by the same change - one fix for both, not two |
+| `pigeons` | the stray cat's 3.1 m from the gap onto the footway was a subtraction written down as its answer. The footway moved to 10.15 and the 3.1 did not, so the end of its crossing that is MEANT to be pavement was tarmac | the cat asks `g.world.surface()` where the carriageway stops and steps a third of a pavement past it. See AUDIT.md - deriving it from the chunk's nominal square was the first repair and still wrong, because the lattice bends the streets by up to five metres |
+| `tulips` | `FIRST 19 / BEDS 5 / LONG 33` are the 6.6 m carriageway in disguise. `city/verge.js` moved its field boundary and marker posts with the road and the beds did not, so the field narrowed from 24.9 m to 18.3 while the beds still occupied 21.4 | `bedRow()` centres the row in the field and lays as many whole beds as fit: four now, five again if the road narrows. Fed 6.6 the same expressions give `LONG` 32.6 against the shipped 33 and the first bed at 18.7 against 19 - which is the test that they are derivations and not new numbers |
+
+### One that was correct code failing a check pinned to spelling
+
+`aliens` wanted a four-colour array literal followed by `// an alien weapon` inside `boom()`'s body in
+`city/air.js`. Rebuilding the explosion out of cubes (`d556425`) moved both palettes to
+`city/blast.js` as `FIRE_CUBE` and `ALIEN_CUBE` - four colours each, with `boom()` picking between
+them. The alien fireball was never broken. The check drives `boom()` twice now, once with
+`hot='alien'` and once without, and compares the cubes: same count, same number of colours, **no
+colour in common** (which is the only way a cohort with its colour typed in can be caught), and all
+four of the alien ones green. Five mutations, all red with a named message.
+
+### Three older reds that predate today
+
+* **`chocolate`** - red since `422bc4b`, when an eighth biome re-dealt the world. A clearance derived
+  for the drift's CENTRE while the floats scatter 1.7 m off it and are 0.75 m wide. Both clearances
+  are `FLOAT_REACH` now. 317 chunks, 2,536 marshmallows, every corner on chocolate.
+* **`icefishing`** - "no Frozen river chunk found at all" was the sweep not reaching the zone, not the
+  zone being gone: seed 7 has 96 of them and the nearest is at `i=-36`, outside the `i in [-20,20]`
+  it swept. Widened to the window `chocolate.mjs` already uses, **and the first thing it then found
+  was a real fault nobody had seen for two commits** - the huts' band along the chunk was
+  `10 + rand*28`, the 6.6 m carriageway, so they stood in the bridge deck. 425 chunks, 171 huts.
+* **`cloudcap`** - a bare `assert` with no message demanding 6 m of clearance from a 3.5 m footpath,
+  failing a gorse bush, a stile and a field gate that `city/outdoors.js` places deliberately and says
+  so in its own comment. Rewritten as the two things that are true: nothing planted in the bed (the
+  gate excepted, by name and with its reason, and the exception is asserted to be exercised), and the
+  path stays walkable. The allowance it now gives is wider than the 6 and the file says so out loud.
+
+### `elevation` is not a check and never was
+
+It exits 2 on a usage line because it is a TOOL that takes arguments - `// TOOL, not a check` on its
+second line, and `suite.sh` skips every file that declares itself that way. `node tools/elevation.mjs
+lollipop` draws the lollipop in 27 boxes and 8 colours. Nothing to fix.
+
+### And two the fix is not ours to make
+
+**`gradient`**, dated to `a81fcd5`, is a real finding and the fix is in `city/terrain.js` /
+`city/alignment.js`. The ground did not change: at 343,408 on seed 413 the grade break per 2 m
+measured by distance from the centre line is 0.008 at 1-4 m and 0.24 / 0.47 / 0.46 / 0.80 at 5 / 6 /
+7 / 9 m, and **those readings are identical before and after the widening**. What moved is the lane -
+`lanes(0)[1]` from 4.95 to 7.425 - onto ground the road's vertical smoothing never reached. Across
++-8 chunks the outer lane's samples with a break over 0.10 per 2 m went from 5.2% to 7.2%, and at
+343,408 a 1.0 m step in 2 m reads as `drop 0.072` on `roadGrade`'s 4 m facet, so the brow rule allows
+22.14 m/s and `crestLift` launches the car 0.8 m in. **The road platform has to smooth the full
+`ROAD_EDGE` carriageway.** Lowering `GRADE.crest` is not the answer: 0.60 would be needed and
+section 3b's `lowest>=12` fails at 11.3.
+
+**`roadgrade`** is red with 2,802 road samples over 40% against a bar of 1,318, byte-identical at
+`c46600f` with nothing of ours applied. Same family - `roadworthy()` painting road on a cliff.
+
+Both are logged in `REQUESTS.json` under `known_red_checks` with the measurements.

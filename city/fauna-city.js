@@ -39,6 +39,10 @@
 // Neither animal names a zone, for the reason in AGENTS.md: a rule written for one place is a rule
 // written twice. What they name is a bin and a parked car, and a town anywhere in this world that
 // grows a kerbed street with a bin on it gets pigeons without anybody coming back here.
+// city/roadwidth.js and city/terrain.js: where the carriageway ends and the footway begins. Both are
+// read inside the painter, never at the top of this file - see the note at the cat.
+import {TERRAIN} from './terrain.js'
+import {B} from './world.js'
 const TAU=6.28318
 const clamp=v=>v<0?0:v>1?1:v
 const COAT=[0x6e757f,0x7f868f,0x5a6068,0x6e757f,0x8d939b,0xe6e4dd,0x6e757f,0x60666e,0x7a8089]
@@ -50,6 +54,22 @@ const CATS=[[0xb4713c,0xe4e0d6],[0x6f6a62,0x8d887e],[0x2b2b30,0xe4e0d6],[0x8a725
 function binOf(b){
  for(const o of b.items||[])if(o.type==='bin'&&!o.gone)return o
  return null
+}
+// HOW FAR THE KERB IS FROM THE GAP, along the way the cat is going - asked of the ground, not of a
+// ruler laid on the chunk's nominal square. Walks out from the gap in 25 cm steps until surface()
+// stops calling it carriageway and returns that distance; `fallback` is the nominal subtraction, used
+// when the caller has no world to ask or when the walk runs off the end of a chunk that is all road.
+// Capped at 16 m, which is wider than any street section this world builds, so a chunk the walk
+// cannot get off never spins.
+const DRIVEN=new Set(['road','bridge'])
+function kerbAt(g,gp,nx,ny,fallback){
+ const w=g&&g.world
+ if(!w||!w.surface)return Math.max(0,TERRAIN.kerb-fallback)
+ for(let d=0;d<=16;d+=.25){
+  const s=w.surface(gp.x+nx*d,gp.y+ny*d)
+  if(s&&!DRIVEN.has(s))return d
+ }
+ return Math.max(0,TERRAIN.kerb-fallback)
 }
 // THE CAT'S GAP. Two parked cars next to each other with enough daylight between them to see an
 // animal in. Kerb parking is laid down one side at a time in city/curb.js, so cars that are next to
@@ -265,24 +285,59 @@ export function cityFauna({s,g,b,n,G,t,x,y,plain,knocked,mod}){
   // that is the journey the gap is for. A cat walking down the middle of the parking lane would be
   // hidden by the cars for all of it.
   //
-  // Which way is the pavement: the same construction the flock uses, the middle of the chunk. The
-  // cars are parked at 5.5 m off the chunk edge and the footway starts at 6.85, so 3.1 m inward from
-  // the gap is squarely on it.
+  // Which way is the pavement: the same construction the flock uses, the middle of the chunk.
+  //
+  // HOW FAR IN THE PAVEMENT IS, AND WHY IT IS NO LONGER A 3.1. It used to read "the cars are parked
+  // at 5.5 m off the chunk edge and the footway starts at 6.85, so 3.1 m inward from the gap is
+  // squarely on it" - two measurements and a subtraction, written down as its answer. The carriageway
+  // then went from 6.6 m of half width to 9.9 (city/roadwidth.js). The footway went with it, to
+  // 10.15; the 3.1 did not, so the far end of the cat's crossing - the end that is MEANT to be
+  // pavement, the reason it can afford to go in the road at all - landed at 8.6 m from the chunk
+  // edge, which is now tarmac. tools/pigeons.mjs caught it: "the stray cat in 20,23 (Downtown) is
+  // standing on road at the point in its cycle where it is meant to be back on the pavement".
+  //
+  // AND IT IS NOT A SUBTRACTION OFF THE CHUNK EITHER, which was the first repair and was wrong for a
+  // reason worth keeping: TERRAIN.kerb + footway*.4 - (how far the gap is in from the chunk edge) is
+  // right in NOMINAL coordinates and the streets are not nominal. The lattice bends them - chunk
+  // -10,15 of seed 413 has its kerb 1.6 m further in than the square says and tools/pigeons.mjs's own
+  // header records one shifted five metres - so that expression put the cat 21 cm short of a kerb it
+  // thought it had cleared by 1.7 m. A bend is not a cat in the road, and a ruler laid on the chunk
+  // cannot tell the two apart.
+  //
+  // SO THE GROUND IS ASKED. Walk out from the gap along the normal until surface() stops saying road,
+  // and then go a third of a pavement further, so the cat stands on the footway rather than teetering
+  // on the kerb stone. This is what city/fauna-arctic.js, fauna-coast.js and fauna-birds.js all
+  // already do for the same reason - "g.world.surface(x,y) has to say snow", never the zone name and
+  // never a ruler - and it costs 0.36 us a probe, measured. With no world to ask (a caller that has
+  // not got one) it falls back to the nominal subtraction, which is still better than a constant.
+  //
+  // (TERRAIN and B are read HERE, inside the painter, and not at the top of the file. This module is
+  //  reached through city/world.js's import cycle, so a module-body const that read either would be
+  //  in its temporal dead zone depending only on load order - city/icefishing.js was written that way
+  //  for ten minutes today and died on "Cannot access 'B' before initialization".)
   const cx=b.x+24,cy=b.y+24
   let nx=cx-gp.x,ny=cy-gp.y
   const nl=Math.hypot(nx,ny)||1
   nx/=nl;ny/=nl
-  const PAVE=3.1
+  const lx=gp.x-b.x,ly=gp.y-b.y
+  const PAVE=Math.max(1.4,kerbAt(g,gp,nx,ny,Math.min(lx,B-lx,ly,B-ly))+TERRAIN.footway/3)
   // The cycle. Twenty-one seconds, offset by the chunk hash so no two cats in sight of each other
   // are doing the same thing: sits on the pavement, darts down to the kerb, crouches there watching
-  // the road, bolts back. The dart is 0.55 s for 3.1 m - 5.6 m/s, which is a bolt and not a walk,
-  // and it is the half-second that makes the animal read as a cat.
+  // the road, bolts back.
+  //
+  // THE DART IS A SPEED, NOT A DURATION, and that is the other thing the 3.1 was hiding. It was
+  // "0.55 s for 3.1 m - 5.6 m/s, which is a bolt and not a walk", so the half-second was the shipped
+  // number and the speed was the reason for it. With the distance derived, a fixed half-second would
+  // make the cat cross whatever the pavement happens to be at in half a second - 11.6 m/s on today's
+  // road, which is a cat fired out of something. Hold the speed and let the clock follow.
+  const DOWN=PAVE/5.64, UP=PAVE/6.2          // m/s: a bolt down to the kerb, and a shade quicker back
+  const p0=7.4, p1=p0+DOWN, p2=p1+4.35, p3=p2+UP
   const ph=mod(t*1+n%21,21)
   let along,run=0
-  if(ph<7.4){along=PAVE}
-  else if(ph<7.95){const k=(ph-7.4)/.55;along=PAVE*(1-k);run=1}        // down to the kerb
-  else if(ph<12.3){along=0}                                            // crouched at the kerb line
-  else if(ph<12.8){const k=(ph-12.3)/.5;along=PAVE*k;run=1}            // and back
+  if(ph<p0){along=PAVE}
+  else if(ph<p1){const k=(ph-p0)/DOWN;along=PAVE*(1-k);run=1}          // down to the kerb
+  else if(ph<p2){along=0}                                              // crouched at the kerb line
+  else if(ph<p3){const k=(ph-p2)/UP;along=PAVE*k;run=1}                // and back
   else along=PAVE
   // BOLTING FOR THE PAVEMENT. Not a switch and not a timer - the cat's distance off the kerb is bent
   // toward safety in proportion to how hard a car is actually bearing down on it, using the same

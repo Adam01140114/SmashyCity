@@ -100,15 +100,25 @@ export function block(seed,i,j){
  // tarmac just ends in the dark. Amber on the left of travel and white on the right, which is what the
  // real ones do and is readable as information rather than as decoration.
  // Plastic, not wood: a delineator is meant to be knocked flat and this world is called Smashy City.
+ //
+ // WHERE A DELINEATOR STANDS IS THE EDGE OF THE ROAD PLUS A BIT, AND NOT A NUMBER. It was a literal
+ // 7.5 either side of each centre line, chosen because the carriageway's half width was 6.6: the post
+ // stood 0.9 m past the tarmac. The road went to 9.9 (city/roadwidth.js) and the 7.5 stayed, which put
+ // every one of 965 marker posts 2.4 m INSIDE the new asphalt - tools/mesa.mjs and tools/starfall.mjs
+ // both caught it. The 0.9 m is the only part of that number this file gets to decide; the rest is the
+ // road's, so it is read from the road.
+ const OFF=ROAD_EDGE+.9
  for(let k=0;k<6;k++){
   const v=y+4+k*8
-  for(const [fn,off,live] of [[line,7.5,true],[bypass,7.5,v>=2208&&v<2976]]){
+  for(const [fn,off,live] of [[line,OFF,true],[bypass,OFF,v>=2208&&v<2976]]){
    if(!live)continue
    const c=fn(seed,v),other=fn===line?bypass:line
    for(const d of [-1,1]){
     const u=c+d*off
-    // The two roads converge, so a post set off one of them can land in the other's carriageway.
-    if(Math.abs(u-other(seed,v))<9)continue
+    // The two roads converge, so a post set off one of them can land in the other's carriageway. The
+    // post has to be as clear of the OTHER road as it is of its own, so this is the same number: a
+    // literal 9 here was the old 6.6 carriageway plus slack, and at 9.9 it was inside the tarmac.
+    if(Math.abs(u-other(seed,v))<off)continue
     if(items.some(o=>Math.hypot(u-o.x,v-o.y)<3.4))continue
     add('mesaPost',u,v,.18,.18,1.06,'plastic',d>0?1:0)
    }

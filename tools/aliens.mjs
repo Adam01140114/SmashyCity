@@ -19,6 +19,8 @@
 import assert from 'assert'
 import {readFileSync} from 'fs'
 import {CHAOS, PLASMA} from '../city/chaos.js'
+import {boom} from '../city/air.js'
+import {FIRE_CUBE, ALIEN_CUBE} from '../city/blast.js'
 
 const chaos=readFileSync(new URL('../city/chaos.js',import.meta.url),'utf8')
 const air=readFileSync(new URL('../city/air.js',import.meta.url),'utf8')
@@ -66,14 +68,50 @@ const air=readFileSync(new URL('../city/air.js',import.meta.url),'utf8')
 }
 
 // 4. the green fireball is the SAME explosion, not a second one bolted on
+//
+// THIS USED TO READ air.js's PUNCTUATION AND IT WENT RED ON CORRECT CODE. It asked for a literal
+// four-colour array followed by the comment "an alien weapon" inside boom()'s own body, and for the
+// cohorts to be spelt `puff(Math.round(N*big),FIRE[k])`. Then the explosion was rebuilt out of cubes
+// and the palettes moved to city/blast.js where the rest of the cube language lives - FIRE_CUBE and
+// ALIEN_CUBE, four colours each, with boom() picking between them. Nothing about the alien fireball
+// was wrong; the array had simply stopped being a literal in the file this grep was pointed at, and
+// the check failed every improvement to the thing it guards (AGENTS.md, "never pin a check to the
+// spelling of an expression").
+//
+// WHAT THE FIREBALL HAS TO BE TRUE OF is the thing the old regexes were reaching for, so it is driven
+// rather than read: set off one blast with hot='alien' and one without, and compare the cubes that
+// come out. Same number of them, same number of colours, and not one colour in common - which is the
+// only way a cohort with its colour typed in can be caught, since that cohort would come out orange
+// inside the green blast whatever the source says.
 {
- const b=air.slice(air.indexOf('export function boom('))
- assert(/hot==='alien'/.test(b),'boom() has no alien palette')
- const fire=b.match(/\['#[0-9a-f]+','#[0-9a-f]+','#[0-9a-f]+','#[0-9a-f]+'\]\s*\/\/ an alien weapon/)
- assert(fire,'the alien palette is not four colours like the ordinary one, so the cohorts will not match')
- const puffs=[...b.matchAll(/puff\(Math\.round\((\d+)\*big\),FIRE\[(\d)\]/g)]
- assert(puffs.length===4,'the fireball draws '+puffs.length+' cohorts from the palette, not 4 - one of '
-  +'them still has its colour typed in, so it will stay orange inside a green explosion')
+ // First, so that a palette somebody has shortened is NAMED rather than crashing the green test below
+ // on an undefined colour - a check that dies on a TypeError has not told anybody what is wrong.
+ assert(ALIEN_CUBE.length===4&&FIRE_CUBE.length===4,'city/blast.js holds an alien palette of '
+  +ALIEN_CUBE.length+' colours and a fire palette of '+FIRE_CUBE.length+'; they have to be four each '
+  +'or the two blasts cannot have matching cohorts')
+ const mk=()=>({fx:[],cars:[],players:[],shake:0,spray(){},emit(){}})
+ const fire=g=>g.fx.filter(f=>f.blast&&!f.smoke)
+ const ga=mk(),gn=mk()
+ boom(ga,0,0,0,1,60,'alien')
+ boom(gn,0,0,0,1,60,'')
+ const [A,N]=[fire(ga),fire(gn)]
+ assert(A.length&&N.length,'boom() drew no fireball cubes at all')
+ assert(A.length===N.length,'an alien blast is built of '+A.length+' cubes and an ordinary one of '
+  +N.length+', so it is a second explosion bolted on rather than the same one in another colour')
+ const [ca,cn]=[new Set(A.map(k=>k.col)),new Set(N.map(k=>k.col))]
+ assert(ca.size===cn.size,'the alien palette is '+ca.size+' colours and the ordinary one '+cn.size
+  +', so the cohorts will not match')
+ assert(ca.size===4,'the fireball draws '+ca.size+' colours, not the four cohorts hottest-first that '
+  +'make the eye read fire cooling: '+[...ca].join(' '))
+ const shared=[...ca].filter(c=>cn.has(c))
+ assert(!shared.length,'the alien fireball and the ordinary one share '+shared.join(' ')+' - that '
+  +'cohort has its colour typed in rather than taken from the palette, so it stays orange inside a '
+  +'green explosion')
+ // ...and green, because "not ours" has to read before you have worked out what hit you.
+ for(const c of ca){
+  const [r,g,b2]=[1,3,5].map(k=>parseInt(c.slice(k,k+2),16))
+  assert(g>r&&g>b2,'an alien weapon burns '+c+', which is not green')
+ }
 }
 
 // 5. and the saucer still only turns up at the top of the heat, or it is not an event
