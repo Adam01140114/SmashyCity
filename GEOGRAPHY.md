@@ -1413,8 +1413,9 @@ into it). When you change where the water is, grep for its number before you mea
   `geography.mjs` calls a cliff. `tools/heights.mjs` holds it to `TERRAIN.scarp` (58%, the steepest
   surface the game ever asks a car to drive up) and reports the 40% as the target it does not meet.
   The excess is the LAND under the dome, not the dome: see "A hill is added to the land" below.
-- **~52% on a street at 864,64 (Fernwood, seed 4242)**, and 0.2034% of road samples over 40%
-  (`tools/roadgrade.mjs`, 2,389 of 1,174,735 over three seeds - it was 0.2323% on 2026-12-30).
+- **~52% on a street at 864,64 (Fernwood, seed 4242)**, and 0.1744% of road samples over 40%
+  (`tools/roadgrade.mjs`, 2,047 of 1,173,991 over three seeds - it was 0.2323% on 2026-12-30, 0.2034%
+  when the bar was last re-taken, and 0.2072% on `6008cf2`, where the check was red).
 - **314 m of road inside a 0.5 m window** at 960,1480 (seed 413), against a 300 m limit.
 
 These two pull against each other and neither yields to the levers that exist. Measured, against
@@ -1434,6 +1435,32 @@ opens. A clamp toward the mean cannot do it at all - a straight ramp IS its own 
 No local operator reduces a sustained gradient between two fixed endpoints. A real road does not
 try: it takes a longer path. **The fix is to route streets around ground they cannot climb** - grid
 warping or switchbacks in `alignment.js` - and that is a piece of work of its own, not a constant.
+
+### And where those samples ARE, counted - the bay is the fault, not the districts on it
+
+**2026-12-31.** Classifying every over-ceiling road sample `roadgrade` finds, by how far it lies from
+the nearest bay column:
+
+```
+  on the bay column itself       394
+  within 12 m of it              816
+  12 - 24 m                      346
+  24 - 48 m                      432
+  48 - 96 m                      124
+  further than 96 m              312
+```
+
+**1,988 of 2,424 - 82% - are within 48 m of a bay column**, and the dry land within 48 m of one is
+96 m of every 384, **25% of the land**. For airfields it was 95% of 636. The bay runs down every
+ninth chunk column (`city/world.js zone`), it is one chunk wide, dead straight, and its water is at
+sea level, so every strip of land in the world has to come down 10-20 m to sea level at both of its
+edges in a hundred metres or so. That is the shore bank, and almost every cliff in the game is on it.
+
+This file and `city/world.js` already record that moving the bay is coupled to hand-placed routes -
+the Snowcap Divide road went from 0.24 to 4.0 of grade when the spacing was tried at seventeen - and
+`AUDIT.md`'s quay entry costs three ways of untangling it and finds none of them cheap. What is new
+here is only the size of it: it is not several faults in several districts, it is one fault with a
+district name attached wherever you happen to stand on it.
 
 ## "How can a road just turn into a hill?" - paint is not a survey
 

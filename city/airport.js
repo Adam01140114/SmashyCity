@@ -103,6 +103,25 @@ export const FIELD={
                   // its rim is a hillside in the district next door, which is what the rim of a
                   // lakebed is. Nothing out there is levelled - the rim is a slope - and
                   // tools/flatbydecision.mjs measures the ground past it to prove the flat stopped.
+ // AND A LONGER RIM IS NOT THE ANSWER, WHICH IS NOW MEASURED RATHER THAN BELIEVED. The obvious cure
+ // for a steep rim is region.js's own - `join(drop,run)`, a handover as long as the height it hands
+ // back - and this file's fade is a fixed 64 m carrying up to FIELD.cap of drop, which is exactly the
+ // shape of fault GEOGRAPHY.md lists seven earlier sites of. It was tried, as an in/out diff over
+ // every road sample in and around the airfields of tools/roadgrade's boxes on seeds 413, 7 and 4242:
+ //
+ //                       Airport samples over 40%     the NEIGHBOURHOOD, any zone
+ //     rim 136 (shipped)                      214                            402
+ //     rim 182                                198                            403
+ //     rim 240                                163                            412
+ //
+ // The airfield's own number falls and THE WORLD'S DOES NOT. A longer fade cuts the handover's own
+ // gradient and exposes more of the ground it fades into, so the cliff moves into the district next
+ // door rather than leaving; region.js's own note says so in as many words ("it is not a cure for a
+ // steep NEIGHBOUR"). Weakening the bowl was tried too and is worse in both columns - the bowl is what
+ // FLATTENS the site, and less of it is more hillside (floor 72 -> 56: 236 and 426; the shore gate
+ // raised to a power: up to 737 and 936). The honest statement is that no fade length fixes a level
+ // plane with a sea-level channel beside it, and the thing to change is where the field goes - which
+ // is city/world.js `airfieldSite`, and what it can and cannot afford is written down there.
  bed:.055,        // the cracked playa's own roll, metres - a lakebed is not a billiard table either
  // THE BOWL YIELDS TO A LANDFORM. The rim reaches 60 m past the area, which is the arithmetic above
  // and still right - but what it reaches INTO is the district next door, and a district next door may
@@ -155,7 +174,7 @@ function padAt(pads,x,y){
 }
 // Which airfield, if any, reaches this chunk. An area is an airfield when its middle chunk is one -
 // world.js decides that per 3 x 3 area, so the middle chunk is the area's own answer even where the
-// bay's column has taken one of the outer chunks back (9 of seed 413's 27 areas are mixed like that).
+// bay's column has taken one of the outer chunks back. (world.js no longer sites one of those.)
 const fields=new Map
 function fieldOf(seed,ai,aj){
  const k=seed+':'+ai+','+aj
@@ -171,9 +190,15 @@ function fieldOf(seed,ai,aj){
  //
  // An airfield needs its whole site. Where it has not got one it is already a part-built airfield -
  // the runway paint stops at the district boundary too - and it is left on natural ground rather than
- // graded into a seam. See the report: fixing those properly means either world.js not siting an
- // airfield in a part-taken area, or the field being laid out to its real extent, and both of those
- // are outside this file.
+ // graded into a seam.
+ //
+ // AND NOW NOTHING IS EVER SITED WITHOUT ONE, which is the half of this that was outside this file.
+ // city/world.js `airfieldSite` asks the same nine chunks BEFORE it names an airfield, so this test
+ // can no longer come out false in a world that has already been built: an aerodrome painted up a
+ // hillside with no formation under it ran at 13 to 43 times the road-cliff rate of the same ground
+ // with no airfield on it, and carried three quarters of every over-ceiling Airport road sample in
+ // the game. The test stays here because it is this file's own guarantee - an earthwork that stops
+ // at a boundary is a step whoever sited it - and tools/flatbydecision.mjs now asserts it never fires.
  let all=true
  for(let a=0;a<3&&all;a++)for(let b=0;b<3;b++)if(zone(seed,ai*3+a,aj*3+b)!=='Airport'){all=false;break}
  v=all?airport(ai*3,aj*3):null

@@ -280,10 +280,104 @@ export function zone(seed,i,j){
  // was decided before anybody asked what shape the ground was. `suit` below scores the eight against
  // the hill this 3 x 3 block sits on, so a valley floor gets Downtown and a hillside gets The Heights.
  const a=pickArea(seed,Math.floor(i/3),Math.floor(j/3))
- // (half the dry lakes are an airport - airport.js)
- if(a==='Dry lake'&&mod(hash(seed^0xa1a7,Math.floor(i/3),Math.floor(j/3))>>>9,4)!==0)return 'Airport'
+ // (a dry lake with a whole site under it is an airfield - airport.js, and `airfieldSite` below)
+ if(a==='Dry lake'&&airfieldSite(seed,Math.floor(i/3),Math.floor(j/3)))return 'Airport'
  return a
 }
+// AN AIRFIELD NEEDS ITS WHOLE SITE, AND A THIRD OF THE WORLD'S AREAS CANNOT GIVE IT ONE.
+//
+// An airfield is laid out over a 3 x 3 area (city/airport.js airport()): a 124 m runway down the
+// middle of 144 m, a taxiway, an apron, hangars, and a perimeter street round all four sides. The
+// earthworks that make it flat are laid by aptGround() through `fieldOf`, and `fieldOf` returns
+// NOTHING unless all nine chunks of the area are the airfield's - which is right, because an
+// earthwork that stops at a district boundary IS a step, and airport.js records the 3.7 m one that
+// taught it so.
+//
+// Nothing ever asked the same question BEFORE siting the field. So `zone()` named an airfield, world.js
+// built it - runway paint, apron, terminal, tower, hangars, parked planes, perimeter streets - and
+// aptGround() then declined to move a single cubic metre of earth under any of it. The result is a
+// part-built airfield: an aerodrome painted straight up a hillside with no formation at all.
+//
+// WHAT TAKES THE NINTH CHUNK, measured on seed 413 over the 1,223 airfield areas of the composition
+// sweep: 466 of them are part-taken, and **all 466 are taken by the bay, always the area's west
+// column, always all three rows of it.** It is not bad luck, it is two lattices that were never
+// aligned: the bay runs down every ninth chunk column (`mod(i,9)===0`, above) and an area is
+// `floor(i/3)`, so EVERY area whose index is a multiple of three has a sea-level channel down its
+// west edge and can never hold an airfield. A third of the world's areas, structurally, for ever;
+// 38% of the airfields, because the flattest district also likes the low ground beside the water.
+//
+// WHAT IT COSTS THE PLAYER. Longitudinal road gradient over every Airport chunk of tools/roadgrade's
+// boxes on seeds 413, 7 and 4242, against the Dry lake blocks - which are the SAME population of
+// ground, split off by a hash that knows nothing about the land, so the comparison isolates what an
+// airfield does to a site:
+//
+//                                      chunks   road samples   over 40%    rate
+//     Airport, part-taken, relief>cap      36          4,542        298   6.561%
+//     Airport, part-taken, relief<=cap     68          8,930        184   2.060%
+//     Airport, whole site, relief>cap      78         11,526        108   0.937%
+//     Airport, whole site, relief<=cap     81         11,736         50   0.426%
+//     Dry lake (no airfield at all)       111         22,734         35   0.154%
+//
+// A part-built airfield is 13 to 43 TIMES the cliff rate of the same ground with no airfield on it,
+// and 482 of the 640 Airport samples over the ceiling - three quarters - are on one. The earthwork is
+// not the fault: where it runs, it makes the site three to seven times better, which is why weakening
+// it was measured and rejected (see below).
+//
+// SO THE FIELD IS SITED WHERE IT CAN BE BUILT. Nine chunks asked, once per area, cached - no ground
+// probe at all, which is the cheap half of this: the expensive criterion (block relief against
+// FIELD.cap) was measured and does NOT pay, see the note after next.
+//
+// `siting` is the same device region.js `probing` is: asking whether the other eight chunks are the
+// airfield's asks zone(), and zone() is what is asking. Inside the question every area answers as if
+// the gate did not exist, which is exactly the answer wanted - "would these nine be an airfield but
+// for this test" - and it terminates at once because the inner answer never re-enters. Nothing is
+// remembered while any picker is answering blind (`blind`, region.js `probing()`), for the reason
+// pickArea's own comment gives: a blind answer cached is the wrong world for the rest of the session.
+let siting=0
+const siteCache=new Map()
+function airfieldSite(seed,bi,bj){
+ if(siting||blind||probing())return true
+ const k=seed+':'+bi+','+bj
+ let v=siteCache.get(k)
+ if(v!==undefined)return v
+ siting++
+ try{
+  v=true
+  for(let a=0;a<3&&v;a++)for(let b=0;b<3;b++)if(zone(seed,bi*3+b,bj*3+a)!=='Airport'){v=false;break}
+ }finally{siting--}
+ if(siteCache.size>40000)siteCache.clear()
+ siteCache.set(k,v)
+ return v
+}
+// AND THERE IS NO SECOND TEST ON HOW STEEP THE SITE IS, WHICH IS THE PART THAT WAS MEASURED AND NOT
+// GUESSED. The obvious companion to the rule above is the one the earthwork's own ceiling invites -
+// refuse a site whose 3 x 3 block has more relief than `FIELD.cap`, the most earth a field will move
+// (27% of whole sites are over it, measured on 85 fields over three seeds). Costed both ways, over
+// every road sample in and around the airfields of tools/roadgrade's boxes, with the refused ground
+// handed back to the Dry lake it came from:
+//
+//                                                 Airport   Dry lake   NEIGHBOURHOOD, any zone
+//     as it shipped                                   640         35       785
+//     whole site required                             214         86       402
+//     whole site AND relief <= FIELD.cap               57        211       363   (composition RED)
+//
+// The relief test takes 157 more cliffs off the airfields and puts 125 back on the dry lakes that
+// replace them, because an over-cap site is steep whatever is built on it and a dry lake's streets
+// cross the same ground. It buys 39 samples in 785 for a fifth of the world's airfields, and it takes
+// tools/composition.mjs red (49.0% cities against 37.7% countryside, where the rule is a 12-point
+// margin). A district refused is not a fault removed - it is a fault handed to whoever gets the
+// ground. **Measure the neighbourhood, not the district.**
+//
+// WHAT THE HASH COST, AND WHY IT IS GONE. Three dry-lake areas in four used to become an airfield
+// (`mod(hash(seed^0xa1a7,...)>>>9,4)!==0`). Refusing the 38% that cannot hold a field and keeping that
+// three-in-four would move 1.2% of the world from cities to countryside - 2.4 points off a margin with
+// 2.2 to give - so tools/composition.mjs fails. The share that keeps it green is all of them: every
+// dry-lake area that can hold a field is one, which is 62% of the dry lakes against 75% before, and
+// the margin lands at 12.8 against its 12. The arithmetic leaves no room for a coin toss on top, and
+// saying so is better than a number chosen to look like a choice. What is left over - the dry lakes
+// that are NOT airfields - is now the ones with the bay through them and the ones out in the desert,
+// which is a playa down by the water and a playa in the sand: both of them lakebeds, which is what a
+// dry lake is.
 const pickAreaCache=new Map(),countryCache=new Map()
 // Is this COUNTRY_CELL-blocks-square cell of the map countryside, and which? The same eight-entry
 // picker, asked about the middle block of the cell - so it says country exactly as often as it said

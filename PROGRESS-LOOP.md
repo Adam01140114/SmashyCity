@@ -10965,3 +10965,118 @@ wanders 1.50 m with 0.43 m of standard deviation, and it still meets its bridge 
 Every check below was run by name on this branch and is reported with its result in the hand-back.
 Nothing in `city/` was changed by this work - the three fixes are entirely inside `tools/` - so the
 game at `303c85e` and the game on this branch are byte-identical.
+
+# 2026-12-31 - The airfields nobody could build
+
+## The premise was wrong, and the first measurement said so
+
+The brief was that **28% of the world's airfields are sited on ground they cannot flatten** - block
+relief over `FIELD.cap` - and that the fix was to refuse those sites. It came with a worked example:
+seed 4242 at `496..512,-984`, where *"the field holds the ground at 4.5 m while the land climbs to
+15.3, then releases over 14 m - 140.8% between two samples"*.
+
+**There is no field there.** The area at (3,-7) has the bay down its west column, so
+`city/airport.js fieldOf` returns null and not one cubic metre of earth is moved anywhere on it. The
+140.8% step is the bay's own shore bank, raw, with an airfield's apron painted up it. Twenty minutes
+of profiling, before any code was touched, and the headline fault of the hand-over turned out to be
+the opposite of what it said: not an earthwork that cannot cope, but an earthwork that was never
+laid.
+
+## What the fault actually is
+
+`zone()` named an airfield; `world.js` built it - runway, taxiway, apron, terminal, tower, hangars,
+parked planes, perimeter streets; and `aptGround()` then declined to grade any of it, because
+`fieldOf` requires all nine chunks of the 3 x 3 area and one of them belongs to the bay. The two
+files have always disagreed, and `airport.js` says so in its own comment - *"fixing those properly
+means either world.js not siting an airfield in a part-taken area, or the field being laid out to
+its real extent, and both of those are outside this file."*
+
+**All 466 part-taken areas on seed 413 are taken by the bay, always the west column, always all
+three rows.** It is two lattices that were never aligned: the bay is `mod(i,9)===0` and an area is
+`floor(i/3)`, so one area index in three has a sea-level channel through it and can never hold an
+airfield. 38% of airfields, structurally, for ever.
+
+Road cliffs over every Airport chunk of `roadgrade`'s boxes on seeds 413, 7 and 4242, against the
+Dry lake blocks - the same ground, split off by a hash that knows nothing about the land:
+
+```
+                                       chunks   road samples   over 40%    rate
+  Airport, part-taken, relief > cap         36          4,542        298   6.561%
+  Airport, part-taken, relief <= cap        68          8,930        184   2.060%
+  Airport, whole site,  relief > cap        78         11,526        108   0.937%
+  Airport, whole site,  relief <= cap       81         11,736         50   0.426%
+  Dry lake, no airfield at all             111         22,734         35   0.154%
+```
+
+Three quarters of every over-ceiling Airport road sample in the game - 482 of 636 - was on a field
+nobody had graded. And read the last two rows the other way round: where the earthwork DOES run it
+makes the site three to seven times better than no airfield at all. The earthwork was never the
+problem.
+
+## The fix: an airfield is sited where one can be built
+
+`city/world.js airfieldSite` asks the nine chunks BEFORE the zone is named. Nine `zone()` calls,
+once per area, cached, with the same re-entrancy guard `region.js probing` uses - no ground probe at
+all, which is a tenth of what the costed version wanted.
+
+**And the three-in-four hash is gone with it.** Refusing 38% of the airfields and keeping that hash
+moves 1.2% of the world from cities to countryside, which is 2.4 points off a margin
+(`tools/composition.mjs`: cities must lead countryside by 12) that had 2.2 to give. The share that
+keeps it green is all of them: every dry-lake area that can hold a field is one. 62% of dry lakes
+against 75% before, margin 12.8 against its 12.
+
+```
+                          airfield areas    of them graded     composition margin
+  as it shipped                      129                85              14.2
+  sited where buildable              113               113              12.8
+```
+
+**The world has 33% MORE working airfields than it had**, and 12% fewer places called one. What is
+left as plain Dry lake is the areas with the bay through them and the ones out in the desert - a
+playa down by the water and a playa in the sand, which is what a dry lake is.
+
+## What was measured and rejected, so nobody pays for it twice
+
+Everything below was run as an in/out diff over the same population, and every one of them is
+written into the file it belongs to rather than only here.
+
+- **A relief gate** - refuse a site whose block relief exceeds `FIELD.cap`, the criterion the
+  hand-over was built on. It takes 157 more cliffs off the airfields and puts 125 back on the dry
+  lakes that replace them, because an over-cap site is steep whatever stands on it and a dry lake's
+  streets cross the same ground. 39 samples in 785, for a fifth of the world's airfields, and
+  `composition` goes red. **A district refused is not a fault removed - it is a fault handed to
+  whoever gets the ground.** The over-cap rate is therefore unchanged by this work: 27% before, 29%
+  after, and that is deliberate.
+- **A longer rim** (`FIELD.rim` 136 -> 182 -> 240, the `join(drop,run)` idea). The airfield's own
+  number falls from 214 to 163 and the world's does not move - 402 to 412, slightly worse. The cliff
+  walks into the district next door. The previous agent believed no fade fixes this and said it had
+  not tested it; it has now been tested three ways and the belief holds.
+- **Weakening the bowl near water** - a stronger shore gate, a smaller full-strength core. Worse in
+  both columns, every variant, up to 737 and 936. The bowl is what flattens the site.
+- **Making the airfield's surfaces ask `roadworthy()`** - the rule `scenic.js`, `mesa.js` and
+  `frontier.js` already follow, and the one generator left that does not. It is worth 59 samples on
+  top of the siting fix (402 -> 343) at no cost in composition, and it is NOT in this change: on a
+  field that is now graded, the places it bites are the pavement itself, and an apron with grass
+  through the middle of it is not a better airfield than a steep one. Taking the paint off as well
+  as the grip - which the rule requires, grip and paint are one statement - means cutting the runway
+  into drivable stretches. That is a real piece of work with a visible result and it wants its own
+  look.
+
+## What it bought
+
+`tools/roadgrade.mjs` went from **2,424 of 1,170,147 (0.2072%), red against a 0.2034% bar**, to
+**2,047 of 1,173,991 (0.1744%), green** - every road in six boxes on three seeds, 15.6% fewer cliffs
+in the whole world. In the airfields' own neighbourhood, 785 over-ceiling samples became 402.
+
+`tools/flatbydecision.mjs` now asserts the part-taken count is zero, with the arithmetic. It fails on
+`6008cf2` at 33 of 88 fields, and mutation-tested by making `airfieldSite` return true it is red at
+44 of 117, naming the first area and its seed.
+
+## And the thing that is bigger than the airfield
+
+While classifying the cliffs: **82% of every over-ceiling road sample in the game - 1,988 of 2,424 -
+lies within 48 m of a bay column, which is 25% of the dry land.** For the airfields it was 95%. The
+bay is a dead-straight, one-chunk-wide, sea-level channel down every ninth column, and the land
+beside it has to come down to it in 48 m. `GEOGRAPHY.md` and `city/world.js` already record that
+untangling it is a job of its own, and `AUDIT.md`'s quay entry costed three ways of doing it and
+found none cheap. This is the arithmetic for how big it is, and it is Robert's.

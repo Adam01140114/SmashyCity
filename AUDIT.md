@@ -6424,3 +6424,82 @@ Two things worth keeping:
   that nothing was looking. The same mistake, in a picture rather than a number, cost an agent its
   measurement tonight: the HUD was covering the corners of every screenshot it was counting, the
   figure barely moved, and "that cost nothing" was written down before anybody looked at the image.
+
+## A hand-over's headline fault was at a place with no feature on it
+
+**2026-12-31.** The brief for the airfield work opened with a profile: seed 4242 at `496..512,-984`,
+*"the field holds the ground at 4.5 m while the land climbs to 15.3, then releases over 14 m - 140.8%
+between two samples"*, and a conclusion drawn from it - that airfields are sited on ground they cannot
+flatten, and that the earthwork's cap is the criterion to refuse them on.
+
+**There is no airfield at that point.** The area is part-taken by the bay, `city/airport.js fieldOf`
+returns null, and not one cubic metre is moved anywhere on it. The 140.8% is raw shore bank with an
+apron painted up it. The number was real, the place was real, and **every word about the mechanism was
+the opposite of what is there** - it is not an earthwork failing to cope, it is an earthwork that was
+never laid.
+
+Twenty minutes with a profile script, before a line of code was changed, is what separated them. The
+general form: **a hand-over gives you a number and a story, and only the number is evidence.** Go to
+the coordinate and ask the world what is at it - which feature claims it, which function last touched
+the height - before you accept the sentence attached to it. This is the sibling of *"a check that
+explains a fault it did not measure is more dangerous than one that prints a bare number"*, three
+screens up, and it bites the same way: the explanation is what the next person acts on.
+
+### Measure the neighbourhood, not the district
+
+The fix the brief asked for - refuse any airfield whose block relief exceeds `FIELD.cap` - was costed
+and **it does nothing**, which is only visible if you count the ground you hand back:
+
+```
+                                               Airport   Dry lake   NEIGHBOURHOOD, any zone
+  as it shipped                                     640         35       785
+  whole site required                               214         86       402
+  whole site AND relief <= FIELD.cap                 57        211       363   (composition RED)
+```
+
+157 cliffs leave the airfields and 125 arrive on the dry lakes that replace them, because an over-cap
+site is steep whatever is built on it. **A district refused is not a fault removed - it is a fault
+handed to whoever gets the ground.** Any check scoped to one zone name would have called that a 73%
+improvement. Count the neighbours, or a zone-scoped number is a measure of where the label is.
+
+### Three traps that cost time in one evening
+
+- **`World.surface()` is a different function before and after streaming**, and nothing says so. A
+  chunk's `over` lines - an airfield's runway, taxiway and apron - are consulted through `ch?.over`,
+  and `ch` is null until the chunk is generated, so the same point reads `grass` cold and `road` warm.
+  Two profiles of the reported fault came back saying the samples were not road at all and therefore
+  could not be what `roadgrade` had measured. They were; the profile had not streamed. **And
+  `stream(x,y,r)` drops what is outside its radius**, so a loop that streams a 7 x 7 block of chunk
+  centres leaves only the LAST neighbourhood loaded - stream last at the point you are about to ask
+  about.
+- **`env VAR=1 VAR2=2 node ...` through an unquoted shell variable does not split in zsh.** `for v in
+  "AF_RIM=182 AF_PAVELAY=1"; do env $v node ...` sets `AF_RIM` to the string `182 AF_PAVELAY=1`,
+  `Number()` of it is NaN, and `FIELD.rim=NaN` quietly deletes the basin from the whole world. It
+  produced a plausible, badly-wrong row in an experiment table - the only tell was that the combined
+  result was worse than either half.
+- **An experiment run on top of a dominant fault measures the fault, not the experiment.** The fade
+  lengths were first tried on the shipped tree, where three quarters of the Airport cliffs were
+  part-built fields with no earthwork at all, and read as a 2.8% improvement that could have been
+  anything. Re-run on top of the siting fix they are unambiguous and the sign is different. Fix the
+  biggest thing first, then measure the next one.
+
+### A `max` statistic 0.58 points under its bar is not passing
+
+`tools/geography.mjs` gained a second failure from this work and the ground under it is **bit-identical
+before and after**, printed both ways. Its cliff test is a MAX over road samples: before, 39.42% at
+`-434,-432` over 44,503 samples, against a 40% limit. The siting fix gives a dry lake the full street
+grid where an airfield had only perimeter streets, so the sweep walks 0.6 km more road - 303 more
+samples - and one of them is a pre-existing 40.64% step at `1296,2074` on seed 4242 that the check had
+never been given.
+
+That is AUDIT's category four with a twist: **more samples is the standard cure for a share and the
+standard way to break a maximum.** A max over a sample that grows with the world is a statement about
+the sample. Nothing here moves the bound - 40% is the right number and the step is a real cliff - but
+the next person to widen a sweep should expect its maximum to go red, and should date the point before
+believing the change caused it.
+
+**And the step is `city/rail.js`'s.** Measured with `railGround` called directly against the natural
+ground, the railway's cutting at `x=1296` is -1.20 m at `y=2072`, -0.69 at 2074, -0.11 at 2076 and
+0.00 at 2078: the cutting's western shoulder closing to nothing over six metres, with the chunk-edge
+street of a Rail line chunk running straight across it. The file is another agent's; this is the
+measurement, not a fix.

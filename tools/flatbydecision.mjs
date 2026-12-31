@@ -94,7 +94,7 @@ function outOfPlane(seed,x0,y0,size,n){
  return hi-lo
 }
 
-let fields=0,graded=0,part=0,steepest=null,flattest=null,longest=null,ends=null
+let fields=0,graded=0,part=0,steepest=null,flattest=null,longest=null,ends=null,firstPart=null
 const grades=[]
 for(const seed of SEEDS){
  for(const [key,A] of fieldsOf(seed)){
@@ -102,14 +102,19 @@ for(const seed of SEEDS){
   // 1. THE STRIPS ARE LEVEL. Every line airport() hands roads.js, measured along its own centreline
   //    against the gradient an airfield is allowed over that length.
   //
-  //    WHOLE-SITE FIELDS ONLY, and the exclusion is the honest part. Half the airfields in this world
-  //    sit on an area one of whose nine chunks belongs to another district - world.js builds no
+  //    WHOLE-SITE FIELDS ONLY, and the exclusion used to be the honest part of this check. An
+  //    airfield's area may have one of its nine chunks taken by another district - world.js builds no
   //    pavement on those chunks and city/terrain.js returns through the other district's own relief
   //    function before the airfield is ever consulted, so grading the rest of the area would put a
   //    step down the chunk boundary (measured: 3.7 m, a 160% gradient on the perimeter road). Those
-  //    fields are left on natural ground on purpose. The count is printed so the exclusion cannot
-  //    quietly become the whole population.
-  if(!aptField(seed,A.ai*3+1,A.aj*3+1)?.some(F=>F.ai===A.ai&&F.aj===A.aj)){part++;continue}
+  //    fields were left on natural ground on purpose, and the count was printed so the exclusion
+  //    could not quietly become the whole population.
+  //
+  //    IT IS NOW ASSERTED TO BE EMPTY, see part 0 below: world.js no longer SITES a field on an area
+  //    it cannot grade, so this `continue` is unreachable in a healthy world. It is kept because the
+  //    guarantee belongs to city/airport.js whoever sited the field, and part 0 is what tells you the
+  //    two files have stopped agreeing.
+  if(!aptField(seed,A.ai*3+1,A.aj*3+1)?.some(F=>F.ai===A.ai&&F.aj===A.aj)){part++;firstPart??=key+' (seed '+seed+')';continue}
   graded++
   for(const L of A.lines){
    if(L.road)continue        // the access road joins the public street: a road's budget, not a runway's
@@ -155,6 +160,42 @@ assert(graded>=20,'only '+graded+' of '+fields+' airfields own their whole site 
  +'or the hand-authored districts have grown over all of them.')
 assert(fields>=20,'only '+fields+' airfields examined across '+SEEDS.length+' seeds - that proves '
  +'nothing. Either the sweep has stopped finding them or world.js has stopped making them.')
+
+// --- 0: AND EVERY AIRFIELD THE WORLD NAMES IS ONE THE WORLD CAN BUILD -------------------------------
+//
+// The exclusion above was 33 of 88 fields on these two seeds and 466 of 1,223 areas over the whole
+// composition sweep - and EVERY ONE of them was taken by the same thing: the bay, down the area's west
+// column, all three rows. The bay runs down every ninth chunk column and an area is floor(i/3), so one
+// area index in three has a sea-level channel through it and can never hold an airfield. Nothing asked
+// before siting one, so world.js named the airfield, built the runway, the apron, the terminal, the
+// tower, the hangars and the perimeter streets, and city/airport.js then declined to move any earth
+// under them.
+//
+// Measured over every road sample in and around the airfields of tools/roadgrade's boxes on seeds 413,
+// 7 and 4242, against the Dry lake blocks - the same population of ground, split off by a hash that
+// knows nothing about the land:
+//
+//     Airport, part-taken      104 chunks   13,472 road samples   482 over 40%   3.58%
+//     Airport, whole site      159 chunks   23,262 road samples   158 over 40%   0.68%
+//     Dry lake, no airfield    111 chunks   22,734 road samples    35 over 40%   0.15%
+//
+// Three quarters of every over-ceiling Airport road sample in the game was on a field nobody had
+// graded. city/world.js `airfieldSite` now asks the nine chunks BEFORE naming the airfield, so a
+// part-taken field cannot be built at all.
+//
+// THIS IS AN ABSOLUTE ZERO AND IT IS MEANT TO BE: the statement is not "few fields are ungraded", it
+// is that the two files agree about what an airfield is. It fails on the build it was written for -
+// 33 of 88 fields on 6008cf2, measured before anything was changed - and it is mutation tested by
+// returning `true` from `airfieldSite` unconditionally, which is red at 44 of 117 and names the first
+// area and its seed. (117 rather than 88 because the three-in-four hash is gone with the gate: see
+// city/world.js for why the arithmetic left no room for it.)
+assert(part===0,part+' of '+fields+' airfields stand on an area city/airport.js will not grade - '
+ +'first '+(firstPart||'?')+'. world.js has named an airfield on a site it cannot build: `airfieldSite` '
+ +'in city/world.js asks whether all nine chunks of the area are the airfield\'s before the zone is '
+ +'named, and `fieldOf` in city/airport.js asks the same nine before it moves any earth. If this is '
+ +'red the two have stopped agreeing, and what stands in the world is an aerodrome painted up a '
+ +'hillside with no formation under it - 3.58% of its road samples steeper than 40%, against 0.15% '
+ +'for the same ground with no airfield on it.')
 
 // 1.
 assert(steepest.g<=ALONG,'the steepest airfield pavement is '+steepest.what+' at '+steepest.key
