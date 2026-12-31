@@ -16,14 +16,51 @@ import {ROAD_EDGE} from './roadwidth.js'
 // along a river you are meant to look at would just stop you looking.
 import {B,VOLCS} from './world.js'
 
-export const LAVA=[15,33]        // the flow, as surface() draws it (measured: stone banks 6.6..15, 33..41.45)
+export const LAVA=[15,33]        // the flow, as surface() draws it (stone banks ROAD_EDGE..15, 33..48-ROAD_EDGE)
 // the road, at every edge of the chunk - across the chunk AND along it. Read off the one place a road's
-// width is decided (city/alignment.js ROAD_EDGE) rather than spelled again here, so the lava flow and the
+// width is decided (city/roadwidth.js ROAD_EDGE) rather than spelled again here, so the lava flow and the
 // stone banks keep clear of the tarmac when the carriageway is widened.
+//
+// (Reading it into a module-body constant is safe, and deliberately so: ROAD_EDGE is a plain `const` in
+// a LEAF module that imports nothing, which is the entire reason city/roadwidth.js exists - see the note
+// at the top of it. It can never be reassigned, so capturing it here at module load is the same number
+// as reading it on every call would be. If the road's width ever becomes something a player can turn -
+// a dial in city/tune.js - this line and the two below it stop being constants and have to become
+// functions, and tools/lavabank.mjs measures the bank off the ground rather than off this file, so it
+// would say so.)
 export const VERGE=ROAD_EDGE
+// HOW MUCH STONE THERE ACTUALLY IS between the carriageway and the flow. Not a constant: the ground
+// paints lava from u 15 to u 33 and road out to the road's own half width, so the bank is whatever is
+// left in between - and it is the thing the road widening ate. At the 6.6 m road this file was written
+// against it was 8.4 m; at 9.9 m it is 5.1 m. Everything below that has to fit on the bank is measured
+// off this, so widening the road again shrinks the plates instead of standing them in the tarmac.
+// NOT EXPORTED, and that is a rule rather than a preference: city/canal.js already exports a BANK of
+// its own (how far back from the water a canal bollard stands) and tools/exports.mjs's rule is that no
+// name may JOIN a list of two city files exporting the same thing. Nothing outside this file needs it -
+// tools/lavabank.mjs measures the bank off the GROUND, which is the right place to measure it from.
+const BANK=LAVA[0]-ROAD_EDGE
 export const PLATES=4            // slabs a bank, a chunk
-export const EDGE=1.4            // how far the near edge of a slab sits back from the lava
-export const SPAN=[3.2,5.4]      // slab size, smallest to largest
+// How far a slab's near edge sits back from the lava - AND, now, from the road as well. A plate
+// belongs ON the bank, not against either edge of it: one standing in the flow is in the flow, and one
+// standing on the white line is street furniture. One number for both, because there is no reason for
+// them to differ and two numbers would be two things to get wrong.
+export const EDGE=1.4
+// SLAB SIZE, smallest to largest, DERIVED FROM THE BANK and no longer written out. It used to be
+// [3.2, 5.4], and 5.4 was a number that only ever made sense on an 8.4 m bank: a plate set back EDGE
+// from the lava needs EDGE + its own width of stone to stand on, which is 6.8 m, and after the
+// widening there were 5.1 m. tools/lavabank.mjs says exactly that arithmetic and went red on it.
+//
+// So the widest plate is WHAT IS LEFT OF THE BANK once both set-backs are taken off it, and the
+// smallest keeps the proportion the hand-written pair had (3.2 of 5.4 is 0.59) - because what that
+// pair was really saying is that no two plates on a bank are the same size. At the 6.6 m road this
+// file was written against that would have been 3.3 m to 5.6 m, which is the plate it had; at 9.9 m
+// it is 1.36 m to 2.30 m. The plates really are smaller than they were, and that is not a check being
+// talked round: 5.1 m of stone cannot hold a 5.4 m slab at all, however the number is written. What
+// the derivation buys is that the next change to the road's width moves the plates instead of
+// standing them in the tarmac - and that tools/lavabank.mjs is then measuring the bank the ground
+// actually draws against a plate size that came from the same place.
+const NARROW=.59
+export const SPAN=[(BANK-2*EDGE)*NARROW,BANK-2*EDGE]
 export const LIFT=[.22,.62]      // and how far it stands proud of the stone
 
 export const ROCK='#241f22'      // basalt, chilled almost black

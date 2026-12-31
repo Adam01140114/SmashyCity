@@ -50,22 +50,32 @@
 // bird now and then and a seal almost never, which is the right answer for a zone that is mostly the
 // road down to the water.
 //
-// WHAT CAN BE RUN OVER. The seal's knocked() CALL IS REAL AND ITS REACH IS NOT, and the difference
-// is the whole lesson. Every colony member goes through knocked() - the call below is not dead code
-// in the sense the crows' was - but a haul-out is DEFINED a few lines down as land with water within
-// four metres, with road, bridge and gravel excluded, so a seal only ever sits on rock a car has no
-// way onto. tools/faunanan.mjs drove a car at every box of every seal it could find across the whole
-// +-26 sweep, eight instances deep, and struck nothing. So it is declared UNREACHABLE above, and
-// that declaration is itself checked: the day a seal turns up somewhere a car can reach, the
-// declaration fails rather than the animal quietly becoming unhittable.
-// This comment used to say the hauled-out seal "goes through knocked()" and stop there, which was
-// true and read as a guarantee it could be run over. The seal hauled out on the rocks is
-// drawn through the result, so driving onto a slipway rolls it down the slipway. Nothing else here
-// does, and both exceptions are the honest ones: a pelican gliding a metre off the water is over water,
-// where there is no car, and a pelican hunched on a post is not knocked over by a car - it LEAVES, so
-// it is given the startle the birds in the trees have (happenings.js) rather than a topple. A seal
-// swimming is a nose in the sea. Nothing here that stands on dry land within reach of a wheel is drawn
-// with plain() alone.
+// WHAT CAN BE RUN OVER. THE SEAL CAN BE, AND THE DECLARATION THAT SAID IT COULD NOT IS GONE.
+//
+// This used to read "the seal's knocked() CALL IS REAL AND ITS REACH IS NOT": every colony member went
+// through knocked(), but a haul-out was land with water within four metres and road excluded, so the
+// argument ran that a seal only ever sat on rock a car had no way onto - and tools/faunanan.mjs,
+// having driven a car at every box of every seal it could find, agreed. `UNREACHABLE: seal` was
+// written above on the strength of that.
+//
+// IT WAS TRUE OF A BUG. The haul-out probe was only looking one way for the water, which found a
+// beach in 19% of seal chunks and - this is the part nobody could see - found the WRONG 19%: the ones
+// where the sea happened to lie in the direction it was looking. Fixing that (see haulOut below)
+// turned up two and a half times as many beaches, and fixing what THAT turned up (liesFlat: a seal
+// lies on a flat rock, not on a cliff face) put the colonies on the flat shelf at the waterline -
+// which is exactly the kind of ground a car can get onto. faunanan.mjs drove through one within the
+// hour and said so, which is the whole point of a declaration that is itself checked: it did not fail
+// quietly, and the animal did not quietly become unhittable.
+//
+// So the declaration goes rather than the seals being moved back off the beach. A seal you can run
+// over is what Robert asked for ("ALSO YOU SHOULD BE ABLE TO RUN OVER NPC'S AND WILDLIFE AND SEE THEM
+// FALL OVER/RAG DOLL") and it is what the code already does: every colony member is drawn through
+// knocked(), and tools/coastfauna.mjs proves a car rolls one, in two chunks, by driving at it.
+//
+// THE PELICAN'S DECLARATION STAYS, and both of its halves are the honest ones: a pelican gliding a
+// metre off the water is over water, where there is no car, and a pelican hunched on a post is not
+// knocked over by a car - it LEAVES, so it is given the startle the birds in the trees have
+// (happenings.js) rather than a topple. A seal swimming is a nose in the sea.
 
 const mod=(v,m)=>(v%m+m)%m
 
@@ -102,8 +112,11 @@ const seal=(b,n)=>coastal(b.zone)&&!b.mil&&mod(n,4)===1
 // painter runs for every streamed chunk every frame and a frame at 60 fps is 16.7 ms. The ducks spend 5
 // calls a chunk and the dolphins 6, so the budget here is the same order: the first draft of the seals
 // probed a 24-point lattice with eight offsets each, which is 216 calls and 0.7 ms of frame for ONE
-// chunk. Everything below is written to a call count, and the worst case is 21 calls for a pelican chunk
-// and 31 for a seal chunk - about 100 microseconds, which is the price of asking where the sea is.
+// chunk. Everything below is written to a call count: the worst case is 21 calls for a pelican chunk and
+// 60 for a seal chunk, and the MEASURED average over a seed-413 coast sweep is 18.0 for a seal chunk -
+// about 60 microseconds, which is the price of asking where the sea is. (It was 14.0 and a worst case of
+// 24 while the haul-out probe only looked one way, and that cheaper probe found less than half the
+// beaches - see the note on haulOut below, which has the numbers.)
 const wet=(g,a,v)=>!!g.world&&g.world.surface(a,v)==='water'
 // Dry land a seal can be on at all: not the sea, and not made ground. A seal does not haul out onto the
 // coast road, however close to the sea that road runs.
@@ -113,13 +126,61 @@ const dry=(g,a,v)=>{
  const here=g.world.surface(a,v)
  return here!=='water'&&!MADE.includes(here)
 }
-// At the water's edge: dry, with sea four metres away in ONE given direction. One direction rather than
-// all eight because of the budget above - the caller tries several candidate points with the direction
-// cycling, which costs two calls a candidate instead of nine and finds the same waterline.
+// At the water's edge: dry, with sea four metres away in ANY of the four directions.
+//
+// IT USED TO TRY ONE DIRECTION PER CANDIDATE, cycling with the candidate index, and the comment here
+// said that cost two calls instead of nine "and finds the same waterline". IT DOES NOT, and the claim
+// was never measured: over the 249 seal chunks of a seed-413 coast sweep, one cycling direction found a
+// haul-out anchor in 47 of them - 19% - and asking all four finds one in 115, which is 46%. The seals
+// were not scarce because the coast has few beaches; they were scarce because a waterline runs the way
+// it runs and a probe that only ever looks north on a north-facing shore sees it, while on the next
+// headland it looks inland. tools/coastfauna.mjs was asking for more than 200 hauled-out seals in its
+// sweep and getting 162, which is the same fact said from the other end.
+//
+// THE COST IS MEASURED TOO, because the budget note above is the reason the one-direction version
+// existed: all four directions is an average of 18.0 surface() calls for a seal chunk against 14.0, and
+// a worst case of 60 rather than 24. At 3.3 microseconds a call that is 59 microseconds of a 16.7 ms
+// frame, for two and a half times the seals - and the anchor is searched for once per chunk, not once
+// per frame. The thing the original draft was right to refuse was the 24-point lattice at 216 calls.
+// Four directions off twelve points is not that.
 const EDGE=[[4,0],[-4,0],[0,4],[0,-4]]
-const haulOut=(g,a,v,k)=>{
- const [du,dv]=EDGE[k%EDGE.length]
- return dry(g,a,v)&&wet(g,a+du,v+dv)
+const haulOut=(g,a,v)=>{
+ if(!dry(g,a,v))return false
+ for(const [du,dv] of EDGE)if(wet(g,a+du,v+dv))return true
+ return false
+}
+
+// WHERE THE COLONY LIES, out from the anchor. At module scope rather than inside the painter because
+// the flatness test below has to ask the ground about THESE EXACT POINTS - "is this rock flat enough to
+// lie on" is a question about where the seals will actually be, not about a radius invented to ask it.
+const COLONY=[[0,0],[1.15,.55],[-1.05,.75],[.7,-1.3],[-1.25,-.65]]
+
+// AND A SEAL LIES ON IT, SO IT HAS TO BE FLAT. This is the second half of the haul-out test and it was
+// missing, which only showed once the first half started working: widening the water probe above from
+// one direction to four found two and a half times as many beaches, and some of what it found was
+// CLIFF - dry rock with the sea four metres away horizontally and many metres down. tools/hangs.mjs
+// said so immediately and by name, seal 0.91 m with 10.1 m of ground fall under the claim, from a
+// 0.12 x 0.34 m fore flipper drawn 0.4 m off a body on a near-vertical face. A seal does not haul out
+// onto a cliff; it hauls out onto a flat rock, and the surface type never said which it was standing on.
+//
+// MEASURED, and the test is nearly free because the coast is mostly right already: of the 115 anchors
+// the four-direction probe finds over a seed-413 sweep, the ground falls a median of 0.06 m across the
+// colony and 0.16 m at the third quartile - but the worst is 7.16 m. Requiring 0.25 m keeps 99 of the
+// 115 and throws away exactly the sixteen that are on a cliff face. 0.25 m across a seal's own body is
+// an 18% slope, which is a rock you can lie on.
+//
+// It is the same sentence as the duck pond's and the pigs' wallow in city/fauna-livestock.js, arrived at
+// from a third direction: ANYTHING THAT LIES FLAT HAS TO BE PUT ON GROUND THAT IS FLAT. Asking the world
+// what a point is made of does not answer it.
+const LIE=.25
+const BODY_WAY=[[0,0],[.6,0],[-.6,0],[0,.6],[0,-.6]]
+const liesFlat=(G,seed,a,v)=>{
+ let lo=1e9,hi=-1e9
+ for(const [du,dv] of COLONY){const q=G(seed,a+du,v+dv); if(q<lo)lo=q; if(q>hi)hi=q}
+ // and a seal's own length round the anchor, because a flipper is drawn 0.4 m off its body and a step
+ // in the rock between the two is the thing that hangs it in the air
+ for(const [du,dv] of BODY_WAY){const q=G(seed,a+du,v+dv); if(q<lo)lo=q; if(q>hi)hi=q}
+ return hi-lo<=LIE
 }
 // How startled a perched bird is by whoever is driving at it, 0 to 1. The same shape as the birds off the
 // trees in happenings.js, and for the same reason: a drawn feature has nowhere to remember that it was
@@ -137,7 +198,6 @@ function startle(g,a,v){
 // CHECKS each line: if a car can reach a declared animal after all, the declaration fails.
 // So this is an opt-out, not a suppression list. A dead knocked() call hid in the crows for
 // weeks precisely because nothing ever tested the claim that an animal was out of reach.
-// UNREACHABLE: seal - a haul-out is land with water within 4 m and road excluded, so it only ever sits on rock a car has no way onto
 // UNREACHABLE: pelican - perched, and a perched bird leaves rather than being knocked over - this file set that rule
 //
 // A PAINTER RETURNS THE NAME OF WHAT IT DREW, not true - and here it returns the name only if boxes really
@@ -268,16 +328,17 @@ function seals({s,g,b,n,G,t,plain,knocked}){
  // HAULED OUT. ONE anchor is searched for and the rest of the colony is laid out around it, which is both
  // the cheap way and the right-looking way. The search is a coarse lattice rather than a line across the
  // chunk, because a waterline wanders and a straight line laid over one either misses it or sits in the sea
- // for half its length; twelve candidate points, each costing two surface() calls with the offset direction
- // cycling, is the budget. Then the colony: seals HAUL OUT TOGETHER, within a couple of metres of each
- // other - one grey lump on a rock is a rock, and five in a heap is animals - so the others go at fixed
- // offsets round the anchor and are only asked whether they are on dry land, one call each.
+ // for half its length; twelve candidate points is the budget. A candidate has to pass BOTH halves of what
+ // a haul-out is - at the water's edge (haulOut) and flat enough to lie on (liesFlat) - and the second one
+ // is only asked of a candidate that has passed the first, which is why it can afford to ask the ground
+ // nine times. Then the colony: seals HAUL OUT TOGETHER, within a couple of metres of each other - one grey
+ // lump on a rock is a rock, and five in a heap is animals - so the others go at fixed offsets round the
+ // anchor (COLONY, at the top of this file) and are only asked whether they are on dry land, one call each.
  let ax=0,av=0,anchor=false
  for(let k=0;k<12&&!anchor;k++){
   const a=b.x+5+mod(n*7+k*17,38), v=b.y+5+mod(n*11+k*29,38)
-  if(haulOut(g,a,v,k)){ax=a;av=v;anchor=true}
+  if(haulOut(g,a,v)&&liesFlat(G,g.seed,a,v)){ax=a;av=v;anchor=true}
  }
- const COLONY=[[0,0],[1.15,.55],[-1.05,.75],[.7,-1.3],[-1.25,-.65]]
  for(let i=0;anchor&&i<3+mod(n,3);i++){
   const a=ax+COLONY[i][0], v=av+COLONY[i][1]
   if(i&&!dry(g,a,v))continue                             // the anchor is known dry; the rest are asked

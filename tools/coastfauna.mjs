@@ -66,16 +66,16 @@ const SEA_NEAR=(x,y,r)=>[[r,0],[-r,0],[0,r],[0,-r],[r*.72,r*.72],[-r*.72,-r*.72]
 // --- the sweep ----------------------------------------------------------------------------------------
 const COAST=['Bluewater Bay','Breakwater','Port Luma','Pelican Bluffs','Cypress Cliffs','Moss Landing',
  'Open ocean']
-let coast=0,glides=0,hauls=0,swims=0,perches=0,withBirds=0,withSeals=0
+let coast=0,glides=0,hauls=0,swims=0,perches=0,withBirds=0,withSeals=0,withHauls=0
 let undulating=0,spanOk=0,headsUp=0,huddles=0
-const zonesSeen=new Set(), chunksWithBirds=[], chunksWithSeals=[]
+const zonesSeen=new Set(), chunksWithBirds=[], chunksWithSeals=[], chunksAshore=[]
 for(let j=-60;j<=60;j++)for(let i=-45;i<=45;i++){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B)
  if(!b||!COAST.includes(b.zone))continue
  coast++
  if(coast%3)continue                                   // every third coast chunk: the sweep is big enough
  const n=mix(413,i,j)
- let sawB=false,sawS=false
+ let sawB=false,sawS=false,sawH=false
  for(let q=0;q<6;q++){
   const t=2.5+q*4.13
   const f=draw(b,n,t)
@@ -83,6 +83,7 @@ for(let j=-60;j<=60;j++)for(let i=-45;i<=45;i++){
   glides+=fly.length; perches+=sit.length; hauls+=out.length; swims+=sw.length
   if(fly.length||sit.length){sawB=true;zonesSeen.add(b.zone)}
   if(out.length||sw.length){sawS=true;zonesSeen.add(b.zone)}
+  if(out.length)sawH=true
 
   // 1a. EVERYTHING AFLOAT IS AFLOAT. The ducks' rule, both animals.
   for(const k of fly)assert.equal(w.surface(k.x,k.y),'water',
@@ -107,9 +108,46 @@ for(let j=-60;j<=60;j++)for(let i=-45;i<=45;i++){
    assert(f.filter(k=>k.c===BILL).length>=fly.length,'a pelican without a bill at '+b.id)
    assert(f.filter(k=>k.c===POUCH).length>=fly.length,'a pelican without its pouch at '+b.id)
    assert(f.filter(k=>k.c===HEAD).length>=fly.length,'a pelican without a head at '+b.id)
+   // WHOSE WINGS THESE ARE is asked by the distance from this bird's own body, not by its y alone.
+   //
+   // THE BUG THIS REPLACES WAS IN THE CHECK AND NOT IN THE BIRD, and it is the third form of the same
+   // fault AGENTS.md now has a rule about ("never pin a check to the spelling of an expression"): a
+   // check that identifies a thing by a PROXY which was unique when it was written, and stops being
+   // unique the moment the world grows. It filtered the frame's WING boxes to those within 0.6 m of
+   // the lead glider's y and measured the span of whatever came back. A gliding pelican's two wings
+   // are at exactly that y - but so, four frames in six, is the FOLDED wing of the pelican hunched on
+   // a dock post several metres away, which this painter also draws in WING. At seed 413 chunk 9,4,
+   // t=23.15 that pooled a glider's two 0.86 m wings with a perched bird's two 0.10 m folded ones and
+   // reported "a pelican with a 7.21 m wingspan - that is an airliner". Measured: the bird is 2.10 m
+   // (body at x, wings at x +- 0.62, each 0.86 wide), which is exactly what city/fauna-coast.js says
+   // it draws, and it has been 2.10 m the whole time. The check was measuring two birds and one of
+   // them was in a different pose on a different thing.
+   //
+   // WHAT THE LINE HAS TO BE TRUE OF is one bird's silhouette: the two OUTSTRETCHED wings on THIS body
+   // span about 2.1 m. Two questions, and distance alone answers only one of them - writing this check
+   // the first time taught me that, because a radius on its own went red too, at 9,12 t=10.76, where
+   // the dock post stands directly under the glide lane and a perched bird's folded wings were 0.32 m
+   // and 0.72 m from a gliding bird's body. Neither y nor distance separates two pelicans that are
+   // genuinely in the same place at different heights.
+   //
+   //  * WHICH POSE. A wing held OUT is a flat plank - thinner than it is broad in both directions. A
+   //    wing folded down a hunched bird's flank is a tall narrow fin, taller than it is thick. That is
+   //    a sentence about the two poses this painter draws, true of any numbers it draws them with, and
+   //    it is the only thing that tells the two apart when they overlap in plan.
+   //  * WHOSE. Of the outstretched wings, this bird's own are 0.62 m from its middle; the next glider
+   //    down the line is 3.6 m along it and 0.9 m across it. So 1.2 m names its pair and no other's.
+   //
+   // The count is ASSERTED rather than tested with `if`, so the day a third thing does get within arm's
+   // reach of a gliding pelican this says so instead of quietly measuring a mixture again - which is
+   // exactly how the 7.21 m airliner got reported about a bird that has always been 2.10 m.
    const lead=fly[0]
-   const mine=wings.filter(k=>Math.abs(k.y-lead.y)<.6)
-   if(mine.length>=2){
+   const held=wings.filter(k=>k.h<Math.min(k.w,k.l))
+   const mine=held.filter(k=>Math.hypot(k.x-lead.x,k.y-lead.y)<1.2)
+   assert.equal(mine.length,2,'the lead gliding pelican at '+b.id+' has '+mine.length+' outstretched wing '
+    +'boxes within 1.2 m of its own body, not 2 - so a span measured off them would be of more than one '
+    +'bird, or of none. THAT IS THIS CHECK FAILING TO TELL TWO BIRDS APART, not a malformed pelican: '
+    +'read it before believing anything the span assertions below say.')
+   {
     const span=Math.max(...mine.map(k=>k.x+k.w/2))-Math.min(...mine.map(k=>k.x-k.w/2))
     assert(span>1.9,'a pelican with a '+span.toFixed(2)+' m wingspan at '+b.id+' - that is a gull')
     assert(span<3.2,'a pelican with a '+span.toFixed(2)+' m wingspan at '+b.id+' - that is an airliner')
@@ -137,9 +175,26 @@ for(let j=-60;j<=60;j++)for(let i=-45;i<=45;i++){
  }
  if(sawB){withBirds++;if(chunksWithBirds.length<4)chunksWithBirds.push([b,n])}
  if(sawS){withSeals++;if(chunksWithSeals.length<4)chunksWithSeals.push([b,n])}
+ // AND A SEPARATE LIST OF THE CHUNKS WITH A SEAL ASHORE, because the knock-down proof at the bottom of
+ // this file needs one and `chunksWithSeals` is not it: that list is filled on either kind of seal, so
+ // on this coast its first four entries were four chunks of SWIMMERS, the knock-down loop found no
+ // hauled-out seal to drive at in any of them, skipped all four, and reported "the knock-down is
+ // asserted nowhere" - about a knock-down that works perfectly. A sample has to be a sample OF THE
+ // THING, and 54% of the seal chunks on this coast have no beach in them at all.
+ if(sawH){withHauls++;if(chunksAshore.length<4)chunksAshore.push([b,n])}
  // 6. THE HEAD GOES UP AND DOWN. Read over a long enough stretch of clock to catch the lift, and on the
  //    muzzle, which is the box the lift moves furthest.
- if(sawS){
+ //
+ //    ONLY A HAULED-OUT SEAL HAS A HEAD TO LIFT, and counting this over every seal chunk was the wrong
+ //    denominator. A seal in the water is drawn as a nose and a wake - no MUZZLE box at all - and the
+ //    swimmers go in whether or not the chunk has a beach, so `withSeals` is very nearly every seal
+ //    chunk in the sweep while only some of them have a haul-out on them. Asking for a head lift in
+ //    half of ALL seal chunks is therefore asking for something the painter cannot give however well
+ //    it works: measured, 46% of seal chunks have a haul-out, and the bar was 50% of all of them. It
+ //    reads as "the seals are statues" and means "most of these seals are swimming". Counted against
+ //    the chunks that actually have a seal ashore it is a far stronger assertion than the old one -
+ //    not half of them but nearly all - and it is about the thing it names.
+ if(sawH){
   const zs=[]
   for(let q=0;q<22;q++)for(const k of draw(b,n,1+q*1.1).filter(m=>m.c===MUZZLE&&m.l===.20))zs.push(k.z)
   if(zs.length>8&&Math.max(...zs)-Math.min(...zs)>.1)headsUp++
@@ -156,8 +211,10 @@ assert(spanOk>20,'only '+spanOk+' pelicans had a measurable wingspan')
 assert(undulating>withBirds*.4,'the line is flat in all but '+undulating+' frames: every bird is reading '
  +'the same point of the swell, so it is a fence panel sliding over the sea rather than a line of birds')
 assert(huddles>10,'only '+huddles+' frames had more than one seal hauled out together')
-assert(headsUp>withSeals*.5,'only '+headsUp+' of '+withSeals+' seal chunks ever lift a head: a seal that '
- +'never moves is a rock, and a rock is what this is meant not to be')
+assert(headsUp>withHauls*.9,'only '+headsUp+' of the '+withHauls+' chunks with a seal ASHORE ever lift a '
+ +'head: a seal that never moves is a rock, and a rock is what this is meant not to be. (Counted over the '
+ +'chunks with a haul-out, not over all '+withSeals+' seal chunks - a swimming seal is a nose and a wake and '
+ +'has no head box to lift.)')
 
 // --- nothing where it does not belong -------------------------------------------------------------------
 // Pacific Steps and Heron Summit are coast zones with no water in them at all, so they are the two that
@@ -187,33 +244,76 @@ for(const z of ['Pacific Steps','Heron Summit','Downtown','Dune sea','Fields']){
 // The one thing in this group a wheel can reach. knocked() pivots every box of the animal about its feet,
 // so what is measured is the pose: the muzzle, which sits about half a metre up, must move sideways and
 // drop. A painter that calls knocked() and then draws with s.box anyway passes every other check here.
+//
+// THREE THINGS IN THIS RIG WERE WRONG AND EACH ONE HID THE NEXT. Written down because every one of them
+// made a working knock-down look broken, or - worse - made a broken rig look like a missing feature:
+//
+//  1. THE THREAT LIST WAS HAND-BUILT, as `[{a:rg.cars[0]}]`. prepare() builds a threat as
+//     `{a, speed, x, y}` - the car, how fast it is going, and the unit vector it is going along - and
+//     reactions.js struck() reads all four. Given only `a`, its `v.speed<KILL` guard compares undefined
+//     with a number, which is false, so it does NOT skip the threat: it carries on and computes
+//     `push = undefined * k` and `ux: undefined`. knocked() then drew every box of the seal at
+//     x=NaN, y=NaN, z=NaN. The animal did not fall over and did not stay standing - IT LEFT THE WORLD,
+//     and because the HAUL filter below found nothing, the loop hit `continue` and the file reported
+//     "the knock-down is asserted nowhere". Pass prepare() its own list, which is what the game does.
+//  2. THE HIT FRAME WAS DRAWN AT THE INSTANT OF THE HIT, AND ONLY ONCE. knocked() tilts over `age = g.t - k.at` and
+//     reaches flat at 0.34 s, so at age 0 nothing has moved by construction - measured, 0.000 m - and
+//     the assertion that the muzzle moves could never have passed. Half a second later it has moved
+//     3.59 m. Same lesson as tools/faunanan.mjs, which also reads the pose half a second after.
+//  3. THE WINDOW WAS 2.5 m WIDE, which is narrower than the throw. reactions.js pitches a struck animal
+//     up to about five metres down the road, so a seal that topples correctly leaves the window and
+//     reads as a seal that vanished. There is one colony in a chunk and the `l===1.30` body and
+//     `l===.20` muzzle belong to no other animal here (a swimming seal's nose is 0.18), so the frame
+//     itself is the window and no radius is needed.
+//
+// AND THE SHAPE OF THE FAILURE IS FIXED TOO: every way of not proving it now ASSERTS, in its own
+// sentence. A `continue` past a seal that vanished is how a specific, nameable fault came back as the
+// vaguest sentence this file can produce.
 {
+ const T=6.5, AFTER=.5           // when the car hits, and how long after it we read the pose
+ const MZ=k=>k.c===MUZZLE&&k.l===.20
  let proved=0
- for(const [b,n] of chunksWithSeals){
-  const before=draw(b,n,6.5).filter(HAUL)
-  if(!before.length)continue
+ for(const [b,n] of chunksAshore){
+  const before=draw(b,n,T).filter(HAUL)
+  assert(before.length,'chunk '+b.id+' was sampled as having a seal ashore and has none at t='+T)
   const seal=before[0]
   // a car standing on the seal, and reactions.js asked about it the way streets.js asks
   const rs={focus:{x:seal.x,y:seal.y}}
-  const rg={t:6.5,life:{},cars:[{x:seal.x,y:seal.y,vx:0,vy:20,a:0,p:{w:2.14,l:4.49},z:0,hp:100}],
+  const rg={t:T,life:{},cars:[{x:seal.x,y:seal.y,vx:0,vy:20,a:0,p:{w:2.14,l:4.49},z:0,hp:100}],
    world:{clear:()=>true},emit(){}}
   prepare(rs,rg,rs.focus)
   assert(struck(rs,rg,seal.x,seal.y,'probe'),'the rig never even registers the car, so this proves nothing')
-  const hit=draw(b,n,6.5,{struck:rs.struck,hitNear:true,threats:[{a:rg.cars[0]}]})
-  const mine=k=>Math.abs(k.x-seal.x)<2.5&&Math.abs(k.y-seal.y)<2.5
-  const was=before.filter(mine), now=hit.filter(HAUL).filter(mine)
-  const mz=f=>f.filter(k=>k.c===MUZZLE&&k.l===.20&&mine(k))
-  const a=mz(draw(b,n,6.5)), c=mz(hit)
-  if(!a.length||!c.length)continue
+  assert(rs.threats.length,'prepare() built no threat out of the car, so nothing below is being hit by '
+   +'anything and every measurement after this line is of an undisturbed seal')
+  // THE HIT HAPPENS IN ITS OWN FRAME, AND THAT IS NOT A DETAIL. An animal is not entered in the struck
+  // map by prepare() or by the car: it is entered by reactions.js struck() the first time the PAINTER
+  // asks about it, keyed at whatever `g.t` that draw is at. So a single draw at T+AFTER stamps every
+  // seal with at=T+AFTER, `age` comes out 0, tilt comes out 0 and the animal has not begun to fall -
+  // measured, 0.000 m, which reads exactly like "it is hit and never moves". The car has to hit in one
+  // frame and the pose be read in a later one, which is what happens in the game. (The probe strike
+  // above does not do this for us: it keys 'probe', not the seals.)
+  const rig={struck:rs.struck,hitNear:true,threats:rs.threats}
+  draw(b,n,T,rig)                                   // the frame of the hit: this is what keys the seals
+  const hit=draw(b,n,T+AFTER,rig)                   // and a later frame, where they are over
+  // NOTHING COMES BACK NaN. This is the guard that would have named fault 1 above in one line instead
+  // of a season of "asserted nowhere", and it costs one pass over the frame.
+  for(const k of hit)for(const f of ['x','y','z','w','l','h'])
+   assert(Number.isFinite(k[f]),'a box at '+b.id+' is drawn with '+f+'='+k[f]+' after the car hit. A NaN '
+    +'box is drawn nowhere and is counted by nothing, so it reads as the animal not existing.')
+  const now=hit.filter(HAUL)
+  assert(now.length,'the seal at '+b.id+' vanished when it was hit rather than falling over: '+before.length
+   +' bodies standing, none '+AFTER+' s later')
+  const a=draw(b,n,T).filter(MZ), c=hit.filter(MZ)
+  assert(a.length&&c.length,'the seal at '+b.id+' has '+a.length+' muzzles standing and '+c.length+' after '
+   +'the hit, so the pose cannot be compared')
   const moved=Math.max(...c.map(k=>Math.min(...a.map(q=>Math.hypot(k.x-q.x,k.y-q.y)))))
-  assert(was.length&&now.length,'the seal vanished when it was hit rather than falling over')
   assert(moved>.1,'a car driving over the seal at '+b.id+' moved its muzzle '+moved.toFixed(3)
    +' m: it is named to knocked() but still drawn straight to s.box, so it is hit and never moves')
   proved++
   if(proved>=2)break
  }
  assert(proved>=1,'no hauled-out seal could be driven over in any sampled chunk, so the knock-down is '
-  +'asserted nowhere - which is not the same as it working')
+  +'asserted nowhere - which is not the same as it working. chunksAshore held '+chunksAshore.length+' chunk(s).')
  console.log('       a car over a hauled-out seal rolls it, proved in '+proved+' chunk(s)')
 }
 
@@ -221,5 +321,6 @@ console.log('coast fauna: '+coast+' coast chunks, '+withBirds+' with pelicans an
 console.log('             '+glides+' gliding pelicans and '+swims+' swimming seals, every one of them over '
  +'water; '+hauls+' hauled out, every one ashore within 6 m of the sea; '+perches+' on a post')
 console.log('             span measured on '+spanOk+', the line rippling in '+undulating+' frames, '
- +headsUp+' of '+withSeals+' seal chunks lifting a head, '+huddles+' frames with a colony')
+ +headsUp+' of the '+withHauls+' chunks with a seal ashore lifting a head ('+withSeals+' seal chunks in '
+ +'all, the rest of them swimming), '+huddles+' frames with a colony')
 console.log('             zones: '+[...zonesSeen].sort().join(', '))

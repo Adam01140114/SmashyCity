@@ -293,6 +293,28 @@ const firm=(g,b,a,v,r)=>{
  return true
 }
 
+// THE LOWEST GROUND UNDER A FOOTPRINT, nine samples of it, for anything this file lays FLAT.
+//
+// A box cannot be pitched. A pan laid at the height of the ground under its own MIDDLE stands clear of
+// the ground at its downhill end by however far the ground falls between the two, and that is the one
+// of the two possible errors you can see: dropping the pan to the lowest ground it covers can only ever
+// sink it into the hill, and a pan sunk into the hill is invisible. Floating is the fault; sinking is
+// not. tools/hangs.mjs says the same sentence, and it is already what city/fauna-arctic.js lays its
+// shadow plates with and what city/groundcover.js lays every flat mark with.
+//
+// THE DUCK POND DELIBERATELY DOES NOT USE THIS, and that is the other legitimate answer rather than an
+// oversight: its rim is 0.44 m deep on purpose, so the rim reaches down past whatever the field does
+// and its edge is buried at both ends without the pan having to move. A thing can be made deep enough
+// to hide its own edge, or laid on the ground it covers. The wallow's mud is 0.10 m thick and cannot
+// be the first, so it is the second.
+const panFloor=(G,seed,x,y,w,l)=>{
+ let lo=1e9
+ for(const dx of [-w/2,0,w/2])for(const dy of [-l/2,0,l/2]){
+  const q=G(seed,x+dx,y+dy); if(q<lo)lo=q
+ }
+ return lo
+}
+
 // WHERE IN THE CHUNK THE FARM IS. Sixteen candidates off the chunk hash, well inside the square; the
 // first one that is standing on something soft AND has `need` metres of room round it is the answer,
 // and the answer is kept on the chunk so this costs sixteen surface() calls once per stream rather
@@ -305,12 +327,20 @@ const firm=(g,b,a,v,r)=>{
 // `false` - a chunk that is all road, stone, water or barn - means the painter draws NOTHING there,
 // which is right. There are no hens in a car park either.
 // `level`, when given, is how much FALL the spot may have across it, in metres, measured four ways
-// off the real ground function. Only the pond asks for it, and it has to: a pond is one flat sheet of
-// water, so it can only be drawn where the field is flat. Put on a slope, the water pan sits at one
-// height while the ground round it does not, and MEASURED over seed 413 that left two ducklings
-// 0.84 m under the hillside they were swimming on - invisible, inside the terrain mesh, with every
-// other count in this file green. Nothing else here needs it: an animal standing on its own sampled
-// ground follows whatever the field does, which is the whole reason G is passed to a painter.
+// off the real ground function. EVERY CLAIM HERE THAT DRAWS A FLAT PAN ASKS FOR IT, and that is the
+// general rule rather than a note about ponds. A pan is one level sheet - a pond's water, a wallow's
+// mud - so it can only go where the field is level: put on a slope it sits at one height while the
+// ground round it does not, and one end of it is in the air while the other is inside the hill.
+// MEASURED over seed 413 the pond did it first (two ducklings 0.84 m under the hillside they were
+// swimming on, invisible inside the terrain mesh, with every other count in this file green), and the
+// pigs' wallow did it second - tools/hangs.mjs, 0.73 m of a 3.7 m mud pan standing clear of the ground
+// on an Oak wood bank. The pigs had the pond's problem and had not been given the pond's answer; the
+// wallow was being laid on the second-steepest of the chunk's sixteen candidate spots, 2.23 m of fall
+// across the pan, when nine of the other fifteen were under 0.30 m.
+//
+// An animal that merely STANDS somewhere needs none of this: it reads the ground under its own feet
+// and follows whatever the field does, which is the whole reason G is passed to a painter. The test is
+// not "is this animal big" - it is "does this claim lay a level sheet".
 function yardAt(g,b,n,need,level,G){
  if(b.stockSpot!==undefined)return b.stockSpot
  b.stockSpot=false
@@ -689,7 +719,11 @@ export function livestockFauna({s,g,b,n,G,t,x,y,plain,knocked}){
  // HOW MUCH ROOM THIS CLAIM NEEDS, asked before the spot is chosen rather than after. A pair of
  // donkeys wants three metres; a brood of hens spread over four wants rather more.
  const need=sheepdog(b,n)?2.2:pigs(b,n)||hens(b,n)||ducklings(b,n)?3.4:2.6
- const spot=yardAt(g,b,n,need,ducklings(b,n)?.28:0,G)
+ // THE CLAIMS THAT LAY A FLAT PAN ASK FOR LEVEL GROUND - the duck pond's water and the pigs' wallow.
+ // Same number for both: the pan may not sit more than 0.28 m off the ground it covers, which is what
+ // the pond was measured to need and there is no reason a wallow needs anything different.
+ const pan=ducklings(b,n)||pigs(b,n)
+ const spot=yardAt(g,b,n,need,pan?.28:0,G)
  if(!spot)return false                          // all road, all stone, or all barn - nothing stands here
  const sx=spot.a, sy=spot.v
  // one helper, because every animal here wants the same thing: this member's own put, keyed to this
@@ -808,12 +842,32 @@ export function livestockFauna({s,g,b,n,G,t,x,y,plain,knocked}){
    drew++
   }
  }else if(pigs(b,n)){
-  // MEASURED, seed 413: 3 chunk(s) in +-26 and 13 in +-60, 63 boxes each - Fields, Oak wood, The Heights, Orchards.
+  // MEASURED, seed 413: 1 chunk in +-26 and 1 in +-60, 63 boxes each - Oak wood. (This line used to say
+  // "3 chunk(s) in +-26 and 13 in +-60, Fields, Oak wood, The Heights, Orchards" and that has not been
+  // true for a while: re-counted through the chain itself, the pig claim now wins exactly ONE chunk in a
+  // 14,641-chunk sweep, against 9 to 19 for every other claim in this file. Something upstream - which
+  // zones count as pannage, or which file in the chain gets to those chunks first - has squeezed it, and
+  // that is worth someone's attention on its own. It is recorded here rather than left as a number that
+  // reads as evidence and is not. It also means this claim is a thread: tools/faunasplit.mjs wants every
+  // claim to draw SOMEWHERE, and there is one chunk in the world holding that up.)
   // WHAT THE PLAYER SEES: a long low pink-and-dark sow standing in a black wallow with her snout in
   // it, five piglets along her flank - two of them flat out asleep - and, where there is a farm
   // rather than a wood, a low stone sty wall behind the lot of them.
   const a0=sx, v0=sy
-  const h0=G(g.seed,a0,v0)
+  // THE PAN SITS ON THE LOWEST GROUND IT COVERS, not on the ground under its own middle, and that is
+  // the whole of the hanging fix. A box cannot be pitched: a 3.7 m by 2.9 m sheet laid at the height
+  // of the point in the middle of it stands clear of the ground at its downhill end by however far
+  // the ground falls between the two, and on seed 413's Oak wood bank at chunk -25,-9 that was
+  // measured at 0.73 m of mud floating in the air (tools/hangs.mjs). Dropping it to the lowest ground
+  // under its own footprint can only ever SINK it into the hill, and mud sunk into the hill is
+  // invisible, which is what the uphill lip of a scrape looks like anyway. Floating is the fault;
+  // sinking is not. (Same answer, same nine samples, as the arctic shadow plates in
+  // city/fauna-arctic.js, and the same sentence groundcover.js lays every flat mark with.)
+  //
+  // yardAt() has already refused any spot with more than 0.28 m of fall across it, so the sink this
+  // can produce is small by construction: the levelness test stops the pan being cut into a bank, and
+  // this stops it hanging off one. Either on its own leaves half the fault behind.
+  const h0=panFloor(G,g.seed,a0,v0,3.7,2.9)
   // THE WALLOW, which is what makes this a sty and not a pig standing in a field. Three flat dark
   // boxes just proud of the ground with a trodden muck rim, through knocked() with the rest.
   const mudPut=at('wallow',a0,v0)

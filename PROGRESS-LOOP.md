@@ -9162,3 +9162,131 @@ sideways 0.46 and 0.49 m between two frames 0.125 s apart: 3.7 m/s, and the old 
 averaged it to 0.26 and passed. Off `lead` it cannot happen - `lead` is 0 at both ends of the cycle and
 meets itself at the turn - so the pair retraces its own winding line back down the lane. Every pair on
 seed 413 now reads a median of 0.500 m/s and a fastest single step of 0.500 m/s. Both mutations go red.
+## Four red checks: a bank the road ate, a wallow in mid-air, a pelican that was never wrong, and a tool nobody could run
+
+Four of the twenty-five red checks from the post-widening sweep. Two were regressions, one was older
+than anybody had looked, and one was not a check at all. What they had in common is worth more than
+any one of the fixes: **three of the four were red about code that was right, and the fourth was red
+about a measurement nobody had taken.**
+
+### `tools/lavabank.mjs` - the crust plates no longer fit on the bank (REGRESSION)
+
+The carriageway went from 13.2 m to 19.8 m, so `TERRAIN.roadEdge` went 6.6 -> 9.9 and the strip of
+stone between the road and the lava went from **8.4 m to 5.1 m**. `city/lavabank.js` asked for a plate
+set back 1.4 m from the lava and up to 5.4 m wide, which needs 6.8 m of bank. The 5.4 was a number
+that had only ever made sense on the old road.
+
+Fixed by DERIVING the plate size from the bank instead of writing it out: `BANK = LAVA[0] - ROAD_EDGE`,
+a plate set back `EDGE` from the lava and the same `EDGE` from the road, and the rest is how wide it
+may be. The proportion between the smallest and largest plate (0.59) is kept, because that is what the
+hand-written pair was really saying. At 9.9 m that is 1.36-2.30 m against 3.2-5.4. **The plates really
+are smaller, and no arithmetic was going to avoid that**: 5.1 m of stone cannot hold a 5.4 m slab. What
+the derivation buys is that the next change to the road's width moves the plates rather than standing
+them in the tarmac. 54 chunks, 432 plates, every corner on stone.
+
+(`BANK` is deliberately NOT exported - `city/canal.js` already exports one, and `tools/exports.mjs`'s
+rule is that no name may join that list.)
+
+### `tools/hangs.mjs` - the pigs' wallow hanging 0.73 m off an Oak wood bank (REGRESSION, and older than it looked)
+
+Not the ground cover. `city/groundcover.js` has a written-down decision to leave its soil marks hanging
+and let `tools/groundcover-country.mjs` own them; this was a different thing in a different file -
+`city/fauna-livestock.js`, a 3.7 x 2.9 m muck pan laid at the height of the one point in the middle of
+it. At `db71e93` it scored **0.45 m, which is the threshold to the last centimetre**: it was never
+green, it was tied. The widening moved the ground under it and it went to 0.73.
+
+Two halves, both of which the file already knew and neither of which the pigs had been given:
+
+1. **A flat pan needs level ground.** `yardAt()` has had a `level` argument since the duck pond needed
+   one, and the comment said "nothing else here needs it". The wallow is the same object as the pond -
+   one level sheet laid on a field that is not level - and it was being put on the second-steepest of
+   the chunk's sixteen candidate spots (2.23 m of fall) while nine of the other fifteen were under
+   0.30 m. The pigs now ask for the same 0.28 m the pond asks for.
+2. **A flat pan sits on the lowest ground it covers**, not on the ground under its middle (`panFloor`,
+   nine samples - the same answer `city/fauna-arctic.js` gives its shadow plates). Sinking is
+   invisible; floating is the fault.
+
+Either one alone leaves half the fault. Together: **0.73 m -> 0.00 m**, and the pan cannot float again
+on any chunk at any slope.
+
+While measuring it: the pig claim's own comment said "3 chunks in +-26 and 13 in +-60". Re-counted
+through the chain, it is **1 and 1** - one chunk in a 14,641-chunk sweep, against 9 to 19 for every
+other claim in that file. Something upstream has squeezed it. Recorded in the file rather than left as
+a number that reads as evidence and is not.
+
+### `tools/coastfauna.mjs` - "a pelican with a 7.21 m wingspan - that is an airliner" (OLDER, and the bird was never wrong)
+
+The pelican is **2.10 m** and has been since the day it was written: a body at x with a 0.86 m wing at
+x +- 0.62. Not one line of its drawing has changed since `db71e93`. Photographed before and after, the
+two pictures are the same picture.
+
+The check was measuring TWO BIRDS. It gathered the frame's wing boxes within 0.6 m of the lead glider's
+y and measured across whatever came back - and four frames in six, the FOLDED wing of the pelican
+hunched on a dock post is at that same y. At chunk 9,4 t=23.15 it pooled a glider's two 0.86 m wings
+with a perched bird's two 0.10 m ones and got 7.21 m.
+
+This is the third shape of the rule AGENTS.md already has about checks pinned to the spelling of an
+expression: **a check that identifies a thing by a PROXY which was unique when it was written and
+stopped being unique when the world grew.** A radius alone did not fix it either - at 9,12 the dock
+post stands directly under the glide lane and a perched bird's wings are 0.32 m from a gliding bird's
+body. What separates them is the POSE, and that is a sentence rather than a number: a wing held out is
+a flat plank (thinner than it is broad in both directions); a folded wing is a tall narrow fin. The
+count is now ASSERTED rather than tested with `if`, so a future mixture says so instead of being
+measured.
+
+**And behind it were four more faults, each hidden by the one in front** - this file was landed as
+"work in progress, committed when the swarm was paused" and had never been green:
+
+* `hauls>200` with 162 in the world (186 before the widening, so it had never passed). The seals were
+  not scarce because the coast has few beaches: `haulOut` probed for water in ONE direction per
+  candidate, cycling with the candidate index, under a comment claiming that "finds the same
+  waterline". Measured, it does not: one direction finds an anchor in 47 of 249 seal chunks, all four
+  find one in 115. Cost 14.0 -> 18.0 `surface()` calls for a seal chunk, once per stream. **162 -> 288
+  hauled out.**
+* Which immediately put seals on CLIFFS - dry rock with the sea 4 m away horizontally and many metres
+  down - and `hangs.mjs` named it in one line (seal 0.91 m, 10.1 m of ground fall under the claim).
+  The surface type never said whether a point was a rock or a rock face. `liesFlat` asks the ground at
+  the five places the colony will actually lie: 0.25 m keeps 99 of the 115 anchors and throws away
+  exactly the sixteen on a cliff. **Same sentence as the pond and the wallow, arrived at from a third
+  direction: anything that lies flat has to be put on ground that is flat.**
+* `headsUp > withSeals*.5` compared a count that can only come from a haul-out against a denominator
+  that includes every swim-only chunk. A swimming seal is a nose and a wake; it has no head box to
+  lift. The bar asked for 50% when the ceiling was 46%.
+* And the knock-down proof, which had **four** separate things wrong with it and reported all of them
+  as the vaguest sentence it owns, "the knock-down is asserted nowhere": a hand-built threat
+  `[{a:car}]` missing the `speed`/`x`/`y` that `prepare()` puts there, which slipped past
+  `v.speed<KILL` (undefined compares false) and drew **every box of the seal at NaN**; the pose read at
+  the instant of the hit, when `knocked()`'s tilt is 0 by construction; a 2.5 m window narrower than
+  the 4.6 m `reactions.js` throws an animal; and only one draw, so the seals were keyed at the frame
+  they were read in and `age` came out 0. Every one of those now ASSERTS in its own sentence, and a
+  NaN guard over the whole frame would have named the first in one line.
+
+### `tools/stuntshots.mjs` - exits 2, at `db71e93` and now
+
+**It is not a check.** Line 2 says `TOOL`, and that is the word `tools/suite.sh` reads off line 2 to
+leave it out of the suite. Run with no arguments it prints its usage and exits 2, which is every tool
+in here declining to invent a filename - not a check that has been asserting nothing. Its message now
+says so in its first sentence, so a sweep that runs it learns that from the output.
+
+But it had a real defect worth the trip: it was pinned to `http://127.0.0.1:5502`, which is the port
+trap AGENTS.md has a paragraph about - 5502 is whoever started first, and on this Mac that has already
+been a `python3 -m http.server` from a different checkout. **A tool pinned to a shared port cannot tell
+you whose world it photographed, and that is worse than not running, because the pictures look right.**
+It now serves its own worktree on an ephemeral port (`cdp.mjs serve()`), with `--port`/`SC_SERVE` to
+drive somebody else's, which is what `look.mjs` grew for the same reason. Run: 7 frames, 6 with the
+cinematic live, off its own server on port 63098.
+
+### And the thing the fix broke, which is the best part of it
+
+Putting the seals on flat ground at the waterline put them somewhere a car can get to, and
+`tools/faunanan.mjs` said so within the hour: *"seal is declared UNREACHABLE but a car driving through
+it at 20 m/s DID knock it down."* `city/fauna-coast.js` had carried `// UNREACHABLE: seal` since the
+day it was written, on the strength of a sweep that drove at every seal it could find and struck
+none - **a true measurement of a buggy world.** The one-direction water probe had not only found 19%
+of the beaches, it had found the wrong 19%.
+
+The declaration goes, not the seals. A seal you can run over is what was asked for, the colony is
+already drawn through `knocked()`, and `tools/coastfauna.mjs` now proves a car rolls one in two
+chunks by driving at it. The lesson is the mechanism rather than the seal: **an opt-out that is itself
+checked turns "this cannot happen" into "this has not happened yet", and the day it does happen you
+get a sentence instead of an animal quietly becoming unhittable.**

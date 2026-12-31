@@ -23,19 +23,32 @@
 //   --speed V    m/s to arrive at the lip (default 34)
 //   --seed N     world seed (default 413 - PIN IT)
 //   --size WxH   default 1280x800
+//   --port N      drive a server somebody has already started, on 127.0.0.1:N. With no --port and no
+//                 SC_SERVE this tool SERVES ITS OWN WORKTREE on a port of its own and photographs that.
+//
+// IT IS A TOOL AND NOT A CHECK, which is what line 2 says and what tools/suite.sh reads line 2 for: it
+// takes arguments and drives a browser, so the suite leaves it out. Run with no arguments it prints the
+// usage below and exits 2, the way every tool in here does - that is the tool declining to invent a
+// filename for your pictures, NOT a check failing, and NOT a check that has quietly been asserting
+// nothing. There is nothing in this file for a check runner to assert: it photographs, and a person
+// looks at the photographs. (It does throw, and exit non-zero, when the page it photographed was broken
+// - but only once it has actually got that far.)
 //
 // WHAT IT IS HONEST ABOUT. A screenshot stalls the page's requestAnimationFrame, so the flight this
 // photographs takes far longer in wall clock than a flight the player takes, and the game advances in
 // bigger steps between shots than between ordinary frames (city/main.js caps a frame at 0.25 s). The
 // SEQUENCE of states is a real flight driven by the real physics and the real easing; the TIMING of it
 // is not, and nothing here should be read as one. tools/perf.mjs is the instrument for timing.
-import {open,sleep,until} from './cdp.mjs'
+import {open,serve,sleep,until} from './cdp.mjs'
 
 const A=process.argv.slice(2)
 const arg=(k,d=null)=>{const i=A.indexOf('--'+k);return i<0?d:(A[i+1]&&!A[i+1].startsWith('--')?A[i+1]:true)}
 const name=arg('name')
-if(!name){console.error('node tools/stuntshots.mjs --name <what to call them> [--view 0-5] [--shots N] '
- +'[--ramp N] [--speed V] [--seed N] [--size WxH]');process.exit(2)}
+if(!name){console.error('tools/stuntshots.mjs is a TOOL, not a check: it photographs a stunt jump and a '
+ +'person looks at the pictures. It asserts nothing, tools/suite.sh leaves it out by the TOOL on its '
+ +'line 2, and this exit 2 is it refusing to invent a name for your pictures - not a failure.\n'
+ +'node tools/stuntshots.mjs --name <what to call them> [--view 0-5] [--shots N] [--land] '
+ +'[--ramp N] [--speed V] [--seed N] [--size WxH] [--port N]');process.exit(2)}
 const seed=+arg("seed",413),view=+arg("view",0),shots=+arg("shots",16),rampN=+arg("ramp",6)
 const speed=+arg('speed',34)
 const [W,H]=String(arg('size','1280x800')).split('x').map(Number)
@@ -65,7 +78,23 @@ if(!ramp){console.error('FAIL: seed '+seed+' has no ramp number '+rampN+' in the
 console.log('ramp '+rampN+' of seed '+seed+' at '+ramp.x.toFixed(0)+','+ramp.y.toFixed(0)
  +' - driving at it from 52 m south at '+speed+' m/s, camera view '+view)
 
-const url='http://127.0.0.1:5502/index.html?seed='+seed+'&dev=1&v='+Date.now()
+// WHICH SERVER, AND IT USED TO BE THE WRONG ONE. This line read `http://127.0.0.1:5502/index.html`,
+// which is the port trap AGENTS.md has a whole paragraph about: 5502 is whoever started first, and on
+// this Mac that has already been a `python3 -m http.server` from a DIFFERENT CHECKOUT - look.mjs
+// photographed another agent's world through it, green 60 fps and ten models that do not exist here,
+// with nothing in the output saying so. A tool pinned to a shared port cannot tell you whose world it
+// photographed, and that is worse than not running: the pictures look right.
+//
+// So by default it SERVES ITS OWN WORKTREE, on an ephemeral port of its own, with no-store headers
+// (cdp.mjs serve(), which is what every other browser-driving check in here already uses). There is
+// then nothing to start first, nothing to collide with, and the pictures are of THIS tree by
+// construction. --port and SC_SERVE still point it at a server somebody else started, the same two
+// reaches look.mjs grew for the same reason, with --port winning if both are given.
+const given=arg('port')?'http://127.0.0.1:'+arg('port'):(process.env.SC_SERVE||'')
+const own=given?null:await serve()
+const base=(given||own.url).replace(/\/+$/,'')
+console.log('serving '+(given?'(yours) ':'(mine) ')+base)
+const url=base+'/index.html?seed='+seed+'&dev=1&v='+Date.now()
 const b=await open(url,{w:W,h:H})
 const frames=[]
 try{
@@ -198,6 +227,7 @@ try{
  }
 }finally{
  await b.close()
+ if(own)own.srv.close()                 // my own server, if I started one: never leave it listening
  clearTimeout(watchdog)
 }
 // A TOOL THAT HOLDS A SOCKET MUST EXIT ON PURPOSE (MACHINE.md): a run that has finished and not left
