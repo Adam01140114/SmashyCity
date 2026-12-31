@@ -53,7 +53,13 @@ assert(VIEW.length,'no view knobs at all - if they have been removed, remove the
 // These are not numbers I typed from a screen: they were taken from the COMMITTED build, exported
 // read-only with `git archive HEAD`, and compared against this one at the defaults. Max difference
 // across the six: 0.00e+0 - bit identical. If a neutral setting ever stops being free, they move.
-const SHIPPED=[6.956600,0.684023,12.468063,58.510098,0.000000,13.611219,10.456110]
+// RE-TAKEN after the carriageway was widened from 13.2 m to 19.8 m. Four of the seven moved - the
+// earthworks are benched to the road, so a wider road grades more ground, and 620,430 went 6.9566
+// to 6.9594. That is the world changing on purpose, not a knob leaking: this array's job is to say
+// "the neutral setting is the committed build", so after a deliberate change it is re-measured
+// FROM the committed build (git archive HEAD into a clean tree, ask terrain.js) rather than typed
+// off a screen or nudged until the check passes.
+const SHIPPED=[6.959399,0.684023,12.498949,58.510098,0.000000,13.611219,10.469148]
 const now=land()
 now.forEach((v,i)=>assert(Math.abs(v-SHIPPED[i])<1e-9,
  'at the defaults the ground at '+spots[i]+' is '+v+', and the build this was measured from says '
