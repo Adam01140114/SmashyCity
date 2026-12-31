@@ -384,7 +384,11 @@ function riverNature(seed,b,groundAt){
   let y=null
   for(const d of [0,-3,3,-5.5,5.5]){
    const cand=spot+d
-   if(cand-b.y-l/2<7||cand-b.y+l/2>41)continue    // off the junction mouths at either end
+   // OFF THE JUNCTION MOUTHS AT EITHER END, which are as wide as the road is. 7 and 41 were
+   // ROAD_EDGE+.4 and B-ROAD_EDGE-.4 for a 13.2 m carriageway, typed as their answers; at 19.8 m
+   // the mouth reaches 9.9 and this let a flood wrack sit with a corner at 9.2 - inside the
+   // junction, past a test that only ever asked for 7. Eighteen of them, on four seeds.
+   if(cand-b.y-l/2<ROAD_EDGE+.4||cand-b.y+l/2>B-ROAD_EDGE-.4)continue
    // AND THE SURFACE IT ASKED FOR, or the spot is skipped. A weir in a car park is worse than no weir.
    if(where==='bank'){
     if(!dryAt(seed,x,cand,groundAt))continue      // (the carriageway is kept off by the clamp above)
