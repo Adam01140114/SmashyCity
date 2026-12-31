@@ -20,6 +20,9 @@
 // boxes or adding slots was ever going to change.
 import assert from 'assert'
 import {readFileSync} from 'fs'
+// the slider's real default and real range, from the table the developer panel builds itself from
+import {TUNE,TUNE_RANGE} from '../city/tune.js'
+let band5=''
 
 const src=readFileSync(new URL('../city/third.js',import.meta.url),'utf8')
 
@@ -95,15 +98,78 @@ const src=readFileSync(new URL('../city/third.js',import.meta.url),'utf8')
   'cutaway() no longer declares the lift this check reasons about')
 }
 
-// 5. and nothing BELOW you is holed, whatever the box says. Robert: "theres a gltich where the road
-//    can become transparent even though youre driving on it." The band starts at the car, not at the
-//    box's base, because the boxes are widened to what a model DRAWS and a crane's is 34.9 m across.
+// 5. NOTHING AT OR BELOW YOUR CAR IS HOLED, whatever the box says. Robert: "theres a gltich where
+//    the road can become transparent even though youre driving on it." The band starts at the car,
+//    not at the box's base, because the boxes are widened to what a model DRAWS and a crane's is
+//    34.9 m across: a crane stands ON the road, so a band from its box base up takes the road, its
+//    kerbs and its markings with it.
+//
+//    THIS ASKED FOR THE LITERAL `uFocus.y-.6` AND WAS RED FOR A DAY ON CORRECT CODE. The floor
+//    became a developer slider two and a half hours after this line was written - 8d50a37 turned it
+//    into `uFocus.y+uFloor`, reading TUNE.seeThroughFloor - and the band was still tied to the car,
+//    which is the whole point of the assertion. tools/roofcut.mjs had the same grep and was rewritten
+//    the same day (d004d8c); this copy was missed, which is the argument against keeping one
+//    assertion in two files. AGENTS.md and tools/spellbound.mjs: a test pinned to the punctuation of
+//    an expression fails on every improvement to it, and teaches the next person to stop reading it.
+//
+//    SO THE EXPRESSION IS DRIVEN, NOT SPELLED. It is lifted out of the shader and evaluated - with
+//    the slider's real default and real range read from city/tune.js - and what is asserted is what
+//    comes out of it. Any rewrite that keeps the arithmetic keeps passing; one that unties the band
+//    from the car goes red whatever it is called.
 {
- assert(/#define IN_OCC\(q,yr\).*vWorld\.y>max\(yr\.x\+[\d.]+,uFocus\.y-[\d.]+\)/.test(src),
-  'IN_OCC no longer starts its band at the car, so every fragment inside a widened footprint - the '
-  +'road under you, its kerbs and its markings - is dithered away from the ground up')
+ const m=src.match(/#define IN_OCC\(q,yr\)[^\n]*?vWorld\.y>(.+?)&&vWorld\.y<yr\.y/)
+ assert(m,'the cutaway band no longer reads \"vWorld.y > <lower edge> && vWorld.y < yr.y\", so '
+  +'nothing here can tell where it starts')
+ const expr=m[1]
+ // GLSL that is also arithmetic. If a rewrite reaches for something only a GPU has, this says so
+ // rather than quietly passing - a check that cannot evaluate its subject has asserted nothing.
+ let edge
+ try{
+  const f=new Function('max','min','abs','clamp','step','uFocus','uFloor','yr','vWorld',
+   'return ('+expr+')')
+  edge=(boxBase,carY,floor)=>f(Math.max,Math.min,Math.abs,
+   (x,a,b)=>Math.min(Math.max(x,a),b),(e,x)=>x<e?0:1,
+   {x:0,y:carY,z:0},floor,{x:boxBase,y:boxBase+50},{x:0,y:0,z:0})
+  const probe=edge(0,0,0)
+  assert(Number.isFinite(probe),'gave '+probe)
+ }catch(e){assert(false,'the cutaway band\'s lower edge is \"'+expr+'\", which this check could '
+  +'not evaluate as arithmetic ('+(e.message||e)+'). It has therefore asserted NOTHING about where '
+  +'the band starts. Either keep the edge to plain arithmetic or teach this the function it needs.')}
+
+ // (a) IT FOLLOWS THE CAR. Ask it twice with the car at two heights over the same box - the way
+ //     tools/roadmarks.mjs asks the stop bar for two different whites - so no spelling is named.
+ const BOX=-30   // a gorge bridge's arch: its box base is far below the car on the gorge floor
+ const lo=edge(BOX,0,TUNE.seeThroughFloor), hi=edge(BOX,10,TUNE.seeThroughFloor)
+ assert(Math.abs((hi-lo)-10)<1e-9,'lifting the car 10 m moved the cutaway band\'s lower edge by '
+  +(hi-lo).toFixed(3)+' m, so the band is no longer tied to the car ("'+expr+'"). It starts at the '
+  +'occluder box instead - and the boxes are widened to what a model DRAWS: a crane measures 34.9 m '
+  +'across, a skyway arch 35.2, a signal gantry 12.2, and all three stand on the ground. Every '
+  +'fragment inside that footprint from the box base up - the road under you, its kerbs and its '
+  +'markings - is dithered away from the ground up.')
+
+ // (b) AND THE CAR-SIDE TERM ITSELF STARTS ABOVE YOU. The edge is the greater of two things: a
+ //     safety net just above the occluder's own base, and a term tied to the car. Ask for the
+ //     car-side term ALONE, by putting the box base far below where it cannot win the max - which
+ //     is also the real case, a gorge bridge's arch measured from the gorge floor. If that term
+ //     sits at or below the car then the only thing left holding the band off the road, the kerbs,
+ //     the bins and your own car is the box's base, and a crane's base IS the road. The old -0.6 m
+ //     floor is the mutation, and it goes red here.
+ const DEEP=-1e6
+ const here=edge(DEEP,0,TUNE.seeThroughFloor)
+ assert(here>0,'with a '+TUNE.seeThroughFloor+' m see-through floor the cutaway band\'s car-side '
+  +'edge sits '+here.toFixed(2)+' m from the car\'s own reference point - at or below it. '
+  +'Everything from there up inside a widened footprint goes, your own car included. '
+  +'AGENTS.md: cars never fade.')
+
+ // What the slider can reach is Robert's to decide, so it is reported rather than asserted - but it
+ // is reported, because this term is what holds the band off the street furniture.
+ const [rlo,rhi]=TUNE_RANGE.seeThroughFloor
+ band5='band\u2019s car-side edge is '+here.toFixed(2)+' m above the car at the shipped '
+  +TUNE.seeThroughFloor+' m floor (the slider\u2019s '+rlo+' to '+rhi+' m reaches '
+  +edge(DEEP,0,rlo).toFixed(2)+' to '+edge(DEEP,0,rhi).toFixed(2)+' m)'
 }
 
 console.log('see-through: the scan gathers every box on the line to the camera (it used to stop at the '
  +'first), up to '+(src.match(/const OCCLUDERS=(\d+)/)[1])+' are faded, and each fades to '
  +(src.match(/OCC_FADE=([\d.]+)/)[1])+' - a ghost rather than a wall')
+console.log('  '+band5+', and it follows the car rather than the box it is fading')

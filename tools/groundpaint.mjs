@@ -93,6 +93,7 @@ const MUST=['Downtown','Old town','Pine forest','Lollipop forest','Lava fields',
 const lab=`<!doctype html><meta charset=utf8><body><script type=module>
 import {ground} from '/city/ground.js'
 import {World,B,zone} from '/city/world.js'
+import {TERRAIN} from '/city/terrain.js'
 const SEED=413
 const w=new World(SEED)
 const want=null   // every zone the sweep meets; what is measured is decided by its PAINTER
@@ -212,19 +213,43 @@ window.__shore=(n,side)=>{
 // waterline, is laid after everything that could obstruct it and before the ripples (which start
 // at 20 m), and moves with the same offset. The 1.64 is taken off, so what comes back is still
 // where the water begins, in metres across the chunk.
+// ASK THE PAINTER WHERE ITS CHANNEL IS. This used to scan a hard-coded 7.2 to 40.8 m down the
+// tile, which was every row of the channel when the lanes were narrower. chan() draws the channel
+// over exactly the road-to-road run, TERRAIN.roadEdge to 48 - roadEdge, and that number went from
+// 6.6 m to 9.9 m when the lanes were widened (a81fcd5). The scan then overhung the painted run by
+// 2.7 m at each end, 75 of its 470 rows fell on ground the channel is not drawn on at all, and the
+// check reported "the painter changed colour, or the channel is not where this looks" - which is a
+// check that cannot tell its own two hypotheses apart. Both halves are fixed below: the run is
+// derived, and a miss says which of the two it is.
 window.__bay=()=>{
  const b=lots.get('Bluewater Bay');if(!b)return null
  const d=paint(b)
- const out=[]
- for(let py=Math.round(7.2*R);py<Math.round(40.8*R);py++){
-  let first=-1
-  for(let px=Math.round(10*R);px<Math.round(23*R);px++){
-   const i=(py*N+px)*4
-   if(d[i]===0x27&&d[i+1]===0xc8&&d[i+2]===0xce){first=px;break}
-  }
-  out.push(first<0?null:first/R-1.64)
+ const E=TERRAIN.roadEdge, run=[E,48-E]
+ // one pixel in from each end of the run, because the polygon's own first and last edge are
+ // antialiased and the extreme row is neither the channel's colour nor the sand's
+ const y0=Math.round(run[0]*R)+1, y1=Math.round(run[1]*R)-1
+ const px0=Math.round(10*R), px1=Math.round(23*R)
+ const at=(py,px)=>{const i=(py*N+px)*4;return (d[i]<<16)|(d[i+1]<<8)|d[i+2]}
+ // the channel's other three bands, so a miss can say whether there is WATER on the row at all
+ const OTHER=[0xd3fff4,0x52dacc,0x1bb8ce]
+ const scan=py=>{
+  let first=-1,wet=false
+  for(let px=px0;px<px1;px++){const k=at(py,px)
+   if(k===0x27c8ce){first=px;break}
+   if(OTHER.includes(k))wet=true}
+  return {v:first<0?null:first/R-1.64,wet}
  }
- return out
+ const out=[],misses=[]
+ for(let py=y0;py<=y1;py++){const s=scan(py)
+  out.push(s.v)
+  if(s.v==null)misses.push({y:+(py/R).toFixed(2),wet:s.wet})}
+ // AND THE RUN IS WHERE WE THINK IT IS, rather than assumed: just outside it there must be no
+ // channel at all. Without this the derivation above would be one more unchecked belief about the
+ // world, which is the fault it replaces.
+ const outside=[]
+ for(const py of [Math.round(run[0]*R)-6,Math.round(run[1]*R)+6])
+  if(py>=0&&py<N&&scan(py).v!=null)outside.push(+(py/R).toFixed(2))
+ return {rows:out,misses,outside,run,scanned:[+(y0/R).toFixed(2),+(y1/R).toFixed(2)]}
 }
 // THE BAY'S CHANNEL, the other water painter in this file: where the sand ends on the way in to the
 // channel, for every row of the tile, in metres across the chunk.
@@ -291,9 +316,26 @@ assert(endSpread<=JOIN_TOL,'the shore starts '+endSpread.toFixed(2)+' m further 
 const BAY_IN=18.5
 const bay=await b.eval('window.__bay()')
 assert(bay,'no Bluewater Bay chunk was found to measure - that is the district the game starts in')
-const bv=bay.filter(x=>x!=null)
-assert(bv.length>bay.length*.9,'the bay waterline could not be found along '+(bay.length-bv.length)
- +' of '+bay.length+' rows - the painter changed colour, or the channel is not where this looks')
+// THE RUN IS WHERE THE DERIVATION SAYS, before anything is read off it.
+assert(!bay.outside.length,'the bay channel is still painted at '+bay.outside.join(' and ')+' m, '
+ +'outside the '+bay.run[0]+' to '+bay.run[1]+' m road-to-road run this check derives from '
+ +'TERRAIN.roadEdge. chan() in city/ground.js and the run derived here have come apart, so every '
+ +'row below is being read off the wrong part of the tile.')
+const bv=bay.rows.filter(x=>x!=null)
+// A MISS NOW SAYS WHICH OF THE TWO IT IS. The old message offered "the painter changed colour, or
+// the channel is not where this looks" and could not tell them apart; each row now also reports
+// whether any of the channel's OTHER three bands was on it.
+if(bv.length<=bay.rows.length*.9){
+ const wet=bay.misses.filter(m=>m.wet).length, dry=bay.misses.length-wet
+ assert(false,'the bay channel\u2019s #27c8ce band could not be found along '+bay.misses.length
+  +' of '+bay.rows.length+' rows of its '+bay.run[0]+' to '+bay.run[1]+' m run'
+  +(wet?'. On '+wet+' of them the channel\u2019s OTHER bands ARE painted, so the water is exactly '
+   +'where this looks and THE PAINTER HAS CHANGED COLOUR: city/ground.js chan() no longer lays '
+   +'#27c8ce third in, and this check has to be told the new colour':'')
+  +(dry?'. On '+dry+' of them there is no channel colour at all between 10 and 23 m, so THE '
+   +'CHANNEL IS NOT WHERE THIS LOOKS - it has moved along the tile or across it (rows '
+   +bay.misses.filter(m=>!m.wet).slice(0,4).map(m=>m.y+' m').join(', ')+'...)':''))
+}
 const bmean=bv.reduce((a,x)=>a+x,0)/bv.length
 const bsd=Math.sqrt(bv.reduce((a,x)=>a+(x-bmean)**2,0)/bv.length)
 const brange=Math.max(...bv)-Math.min(...bv)
@@ -306,7 +348,10 @@ assert(Math.max(...bv)<=BAY_IN+.05,'painted beach reaches '+Math.max(...bv).toFi
 assert(Math.abs(bv[0]-18)<.35&&Math.abs(bv[bv.length-1]-18)<.35,'the channel is '+bv[0].toFixed(2)
  +' m wide at one end of the run and '+bv[bv.length-1].toFixed(2)+' m at the other, rather than the '
  +'18 m it has to be where the ROAD and its bridge cross it. The terms must be whole multiples of '
- +'pi over the 34.8 m run, which are zero at both ends of it.')
+ +'pi over the '+(bay.run[1]-bay.run[0]).toFixed(1)+' m run, which are zero at both ends of it. '
+ +'(That run is 48 - 2 * TERRAIN.roadEdge and it MOVES when the lanes are rewidened: it was 34.8 m '
+ +'before a81fcd5 and is '+(bay.run[1]-bay.run[0]).toFixed(1)+' m now, so the harmonics bayOut() '
+ +'and bayAny() are built from have to be derived from the run and never written out.)')
 
 // ---------------------------------------------------------------------------------------------
 // 4. THE SOFT GROUND
@@ -353,7 +398,9 @@ for(const k of Object.keys(FLOOR)){
 console.log('  shore: wander '+worstRange.toFixed(2)+' m worst (floor '+SHORE_RANGE+') · sd '+worstSd.toFixed(2)
  +' m (floor '+SHORE_SD+') · furthest out '+worstOut.toFixed(2)+' m of '+PHYSICS_SAND
  +' · joins itself to '+worstJoin.toFixed(2)+' m · every edge starts within '+endSpread.toFixed(2)+' m')
-console.log('  bay channel: wander '+brange.toFixed(2)+' m · sd '+bsd.toFixed(2)+' m · closest in '
+console.log('  bay channel: run '+bay.run[0]+'-'+bay.run[1]+' m (48 - 2 * TERRAIN.roadEdge), '
+ +bv.length+'/'+bay.rows.length+' rows read, nothing painted outside it · wander '
+ +brange.toFixed(2)+' m · sd '+bsd.toFixed(2)+' m · closest in '
  +Math.max(...bv).toFixed(2)+' m of '+BAY_IN+' · meets the bridge at '+bv[0].toFixed(2)+'/'+bv[bv.length-1].toFixed(2)+' m')
 if(b.errors.length){await b.close();srv.close();assert(false,'the lab page threw: '+b.errors.join(' | '))}
 await b.close();srv.close()
