@@ -1351,6 +1351,22 @@ actually meets is 1.5 x .17 = 25%. Cedar Pass measures 29% end to end now, again
 **Any region with a `blend` at its edge owes the same arithmetic.** `mesa.js` still blends over a
 fixed 90/75/125 m.
 
+**An eighth site, 2026-12-31, and it was not a region's edge at all.** `city/rail.js` fills the ground
+beside a level crossing up to the formation so the road can climb on, and fades that fill out ALONG the
+line over a fixed six metres (`CORR.roadHalf` 7 to `roadOut` 13). The fill is whatever the crossing
+needed - up to `CORR.dropCap`, 5.5 m - so the fade carried up to 1.2 m over six metres at the place
+`tools/geography.mjs` reports, which at 1.5x the average is a 30% wall across the carriageway on top of
+whatever the land was doing. The run follows the drop now, at `region.js LEAN`, off the same quantity
+the batter is sized from, capped at three eighths of a chunk so two crossings' ramps cannot meet.
+Measured over every level crossing in the world - 446 Rail line chunks on seeds 413, 7 and 4242,
+107,040 road samples - **road samples steeper than 40% went 1,394 to 618 and p99 went 45.5% to 32.3%**.
+
+**And its OTHER number was a width in metres that stopped being true.** `roadHalf` was 7: the 6.6 m
+carriageway of the day plus 0.4 of shoulder. The lanes were widened to 9.9 on Dec 30 and the literal
+stayed, so the ramp was narrower than the road it exists to carry and the fade - the steepest part of
+the whole earthwork - happened ON the tarmac. It is `ROAD_EDGE + 0.4` now and `tools/cutfill.mjs`
+holds it, beside the two road-width agreements it already holds.
+
 ## A check that reads the ground is not reading the road
 
 Where a street crosses a canyon it goes over on a deck (`canyon.js` crossings): the ground beneath
@@ -1413,8 +1429,8 @@ into it). When you change where the water is, grep for its number before you mea
   `geography.mjs` calls a cliff. `tools/heights.mjs` holds it to `TERRAIN.scarp` (58%, the steepest
   surface the game ever asks a car to drive up) and reports the 40% as the target it does not meet.
   The excess is the LAND under the dome, not the dome: see "A hill is added to the land" below.
-- **~52% on a street at 864,64 (Fernwood, seed 4242)**, and 0.1744% of road samples over 40%
-  (`tools/roadgrade.mjs`, 2,047 of 1,173,991 over three seeds - it was 0.2323% on 2026-12-30, 0.2034%
+- **~52% on a street at 864,64 (Fernwood, seed 4242)**, and 0.1694% of road samples over 40%
+  (`tools/roadgrade.mjs`, 1,989 of 1,173,991 over three seeds - it was 0.2323% on 2026-12-30, 0.2034%
   when the bar was last re-taken, and 0.2072% on `6008cf2`, where the check was red).
 - **314 m of road inside a 0.5 m window** at 960,1480 (seed 413), against a 300 m limit.
 

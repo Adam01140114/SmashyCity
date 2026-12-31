@@ -6692,7 +6692,27 @@ the next person to widen a sweep should expect its maximum to go red, and should
 believing the change caused it.
 
 **And the step is `city/rail.js`'s.** Measured with `railGround` called directly against the natural
-ground, the railway's cutting at `x=1296` is -1.20 m at `y=2072`, -0.69 at 2074, -0.11 at 2076 and
-0.00 at 2078: the cutting's western shoulder closing to nothing over six metres, with the chunk-edge
-street of a Rail line chunk running straight across it. The file is another agent's; this is the
-measurement, not a fix.
+ground, the railway's fill beside the crossing at `x=1296` is -1.20 m at `y=2072`, -0.69 at 2074,
+-0.11 at 2076 and 0.00 at 2078: the crossing ramp's shoulder closing to nothing over six metres, with
+the chunk-edge street of a Rail line chunk running straight across it.
+
+**Fixed, once the file was released.** Six metres is `CORR.roadOut - CORR.roadHalf`, a fixed-length
+handover carrying up to `CORR.dropCap` of fill - the eighth site `GEOGRAPHY.md` lists - and
+`roadHalf` was a literal 7, the 6.6 m carriageway of the day, now inside the 9.9 m one, so the fade
+was happening ON the tarmac. Both are derived now. The step at `1296,2074` reads **9%** instead of
+40.64%, `geography`'s cliff maximum is back to the 39.42% at `-434,-432` that `6008cf2` reported to
+two decimals, and over every level crossing in the world (446 chunks, three seeds, 107,040 road
+samples) the samples over 40% went **1,394 to 618**.
+
+**Two things about the measuring, both of them the point of this entry.**
+
+- **Go to the population, not the coordinate.** `1296,2074` is one pair of samples. Sweeping every
+  Rail line chunk in the world first turned a one-sample curiosity into 1.302% of a 107,040-sample
+  population - eight times the world average - and that is what justified touching somebody else's
+  earthwork at all. It also showed what the fix does NOT reach: the worst rail-line sample is 157.05%
+  at seed 7 `442,-2012`, a formation standing 6.9 m above The Sound, and it does not move by a sample.
+- **The derivation that costs samples still ships.** Deriving `roadHalf` from `ROAD_EDGE` makes the
+  count twelve WORSE (606 -> 618 in 107,040) because a wider full-strength ramp pulls more fill toward
+  the crossing. It ships anyway: a fade that begins inside the carriageway is wrong about the thing it
+  describes, and the next person to move the road would inherit it silently. **A count is evidence
+  about this world; a derivation is evidence about every world after it.**

@@ -5,6 +5,8 @@ import {project,roadDistance,corridor,earthwork,useGround,REACH,PLATFORM} from '
 import {diag} from '../city/roads.js'
 import {waterZ} from '../city/hydrology.js'
 import {World,B,zone} from '../city/world.js'
+import {CORR} from '../city/rail.js'
+import {LEAN} from '../city/region.js'
 // CUT AND FILL: the road meeting the landscape as a built thing (GEOGRAPHY.md section 17).
 //
 // `city/alignment.js corridor` cuts the ground away where a road crosses high ground and fills it up
@@ -61,6 +63,36 @@ assert(PLATFORM>=TERRAIN.kerb+TERRAIN.footway&&PLATFORM<=TERRAIN.kerb+TERRAIN.fo
 assert.equal(ROAD_EDGE,TERRAIN.roadEdge,'city/alignment.js grades the ground for a road '+ROAD_EDGE
  +' m wide either side and city/terrain.js surfaces one '+TERRAIN.roadEdge+' m wide: the earthworks and '
  +'the kerbs are being built to different roads')
+// ...AND SO DOES THE RAILWAY, WHICH IS THE THIRD OF THESE AND THE ONE THAT HAD ALREADY GONE WRONG.
+// A road crosses the line on the level, and city/rail.js fills the ground beside it up to the
+// formation so the road can climb on (`near` in railGround). That ramp of fill is `CORR.roadHalf`
+// wide, and it was a literal 7 - the 6.6 m carriageway of the day plus 0.4 of shoulder. When Robert
+// widened the lanes to 9.9 the literal stayed, so the ramp was narrower than the road it exists to
+// carry and the fade - the steepest part of the whole earthwork - happened ON the carriageway. It is
+// ROAD_EDGE + 0.4 now; this is what stops the copy coming back.
+assert(CORR.roadHalf>=ROAD_EDGE,'city/rail.js fills a crossing ramp '+CORR.roadHalf+' m either side of '
+ +'the road and city/roadwidth.js says the carriageway reaches '+ROAD_EDGE+' m. The ramp is narrower '
+ +'than the road it carries, so the fill fades out across the tarmac instead of beyond it - which is a '
+ +'step in a carriageway, measured at 40.64% on seed 4242 at 1296,2074 the last time these two numbers '
+ +'disagreed.')
+// AND THE FADE IS AS LONG AS THE HEIGHT IT HANDS BACK. Six metres was what it always was, and six
+// metres carrying CORR.dropCap of fill is a wall: a smoothstep's steepest point is 1.5x its average.
+// This is the same arithmetic region.js `join` makes, against region.js's own LEAN, and it is asserted
+// here rather than trusted because the run is capped (CORR.roadCapOfB) and a cap can be lowered until
+// it bites. Reported in both directions: a cap that cannot reach the drop it is sized for is the fault
+// coming back.
+{
+ const want=1.5*CORR.dropCap/LEAN, cap=B*CORR.roadCapOfB
+ const got=Math.min(cap,Math.max(CORR.roadRun,want))
+ assert(got*LEAN/1.5>=CORR.dropCap*.4,'city/rail.js fades a crossing ramp out over at most '
+  +got.toFixed(1)+' m, which at '+(LEAN*100).toFixed(0)+'% of handover gradient carries '
+  +(got*LEAN/1.5).toFixed(2)+' m - and the ramp is sized to lift as much as CORR.dropCap = '
+  +CORR.dropCap+' m. A handover is as long as the height it hands back (GEOGRAPHY.md); this one has '
+  +'been capped back to a fixed length.')
+ console.log('cutfill: the railway crossing ramp is '+CORR.roadHalf+' m wide against a '+ROAD_EDGE
+  +' m carriageway, and fades over '+CORR.roadRun+' to '+cap.toFixed(1)+' m, following the drop at '
+  +(LEAN*100).toFixed(0)+'%')
+}
 const SEED=413,w=new World(SEED)
 // the built platform's half width, taken off the module rather than copied: corridor returns the ground
 // untouched outside the corridor, so the first e at which it changes anything IS the platform edge

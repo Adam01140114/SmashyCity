@@ -14,7 +14,10 @@
 // B comes from world.js, which imports this module back - the same cycle verge.js already lives in, and
 // safe for the same reason: B is only ever read inside a function, long after both modules have loaded.
 import {B,zone} from './world.js'
-import {mix} from './region.js'
+import {mix,LEAN} from './region.js'
+// (city/roadwidth.js imports nothing, so it is loaded before anything that asks for it and may be
+//  read here at the top - which is the whole reason that file exists. See its own note.)
+import {ROAD_EDGE} from './roadwidth.js'
 
 export const BED=[16,32]        // the gravel band, as surface() draws it
 export const CENTRE=24          // the middle of the bed, which is the middle of the chunk
@@ -71,8 +74,38 @@ export const CORR={
  batterCut:1.5,   // the cut side is steeper, as a real cutting is: you are digging, not tipping
  toe:1.5,         // the shoulder outside the ballast even where there is nothing to hold up
  ramp:32,         // a crossing road climbs onto the formation over this many metres
- roadHalf:7,      // the crossing road's ramp of fill is this half-width...
- roadOut:13,      // ...fading to nothing by here, measured along the line
+ // THE CROSSING'S RAMP OF FILL, AND BOTH OF ITS NUMBERS USED TO BE WRITTEN IN METRES.
+ //
+ // A road crosses the line on the level, so the ground beside the road is filled up to the formation
+ // to let it climb on - CORR.ramp out to the side, faded out ALONG the line by `near` in railGround.
+ // `roadHalf` was 7 and `roadOut` 13: the carriageway's half width plus 0.4 of shoulder, and six
+ // metres to fade in. Both were right on the day they were written and neither was ever true of
+ // anything but a 6.6 m half-width carriageway.
+ //
+ //  1. ROBERT WIDENED THE LANES (city/roadwidth.js, Dec 30: 6.6 -> 9.9). A literal 7 is now INSIDE
+ //     the carriageway, so the fade - the steepest part of the whole earthwork - was happening on the
+ //     road surface itself rather than off the edge of it. Derived from ROAD_EDGE it follows the road
+ //     the next time somebody moves it, which is the rule city/roadwidth.js's own note is about and
+ //     the one tools/groundpaint.mjs was red over the same week.
+ //  2. SIX METRES IS A FIXED-LENGTH HANDOVER, which GEOGRAPHY.md lists seven earlier sites of. The
+ //     fade carries however much fill the crossing needed - up to CORR.dropCap - and a smoothstep's
+ //     steepest point is 1.5x its average, so 1.2 m over 6 m is a 30% wall across the carriageway on
+ //     top of whatever the land is doing. It is the step tools/geography.mjs reports at 1296,2074 on
+ //     seed 4242 (the railway's western shoulder closing from -1.20 m to nothing over six metres).
+ //
+ // So the run follows the drop, off the SAME quantity the batter is already sized from - the larger
+ // of the earth moved on the centre line and the drop to the country beside it - at region.js's own
+ // LEAN, the gradient a handover in this world is allowed to reach. Measured over every level
+ // crossing in the world (446 Rail line chunks, seeds 413/7/4242, 107,040 road samples): road samples
+ // steeper than 40% went 1,394 -> 618 and p99 went 45.5% -> 32.3%.
+ roadHalf:ROAD_EDGE+.4,   // the ramp of fill is the carriageway and a shoulder - DERIVED, not 7
+ roadRun:6,       // ...fading to nothing over at least this far along the line (what it always was)
+ // ...and never over more than this share of a chunk. A crossing sits on every chunk edge, so two of
+ // them are B apart; a run that reached half of B would meet its neighbour and the line would stop
+ // being a line with crossings on it and become one continuously widened embankment. Three eighths
+ // leaves a quarter of every span as plain formation. It costs nothing measurable - the sweep above
+ // reads 618 over at this cap, 618 at 30 m and 622 with no cap at all - so what it buys is the shape.
+ roadCapOfB:3/8,
  taper:72,        // the line comes out of the land over this at each end of a run
  crown:.075,      // the ballast's own cross-fall, so the bed is not a plane either
  ditch:.34,       // the cess drain at the toe
@@ -201,7 +234,12 @@ export function railGround(seed,x,y,h,base){
  const fall=Math.min(CORR.dropCap,Math.abs(d))
  const bat=CORR.toe+(d<0?CORR.batterCut:CORR.batter)*Math.max(Math.abs(dev),fall)
  const onBed=1-sstep(HB,HB+bat,dx)                                  // the formation and its batters
- const near=1-sstep(CORR.roadHalf,CORR.roadOut,dv)                  // 1 across the road, 0 clear of it
+ // the fade is as long as the height it hands back (CORR above), off the same drop the batter is
+ // sized from. It is a function of the station along the line and of which side of the bed this is,
+ // never of dx, so no term in d(run)/dx is carried across the ramp - and the sides can differ only
+ // where onBed is already 1 and flat-topped, which is the guarantee the batter's own note makes.
+ const run=Math.min(B*CORR.roadCapOfB,Math.max(CORR.roadRun,1.5*Math.max(Math.abs(dev),fall)/LEAN))
+ const near=1-sstep(CORR.roadHalf,CORR.roadHalf+run,dv)             // 1 across the road, 0 clear of it
  const onRamp=(1-sstep(HB,HB+CORR.ramp,dx))*near
  // the two reaches are unioned rather than maxed: max() has a kink where the two cross, and a kink in
  // the ground is a change of gradient the car feels as a bump

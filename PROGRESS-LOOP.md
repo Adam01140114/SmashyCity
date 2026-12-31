@@ -11203,3 +11203,69 @@ bay is a dead-straight, one-chunk-wide, sea-level channel down every ninth colum
 beside it has to come down to it in 48 m. `GEOGRAPHY.md` and `city/world.js` already record that
 untangling it is a job of its own, and `AUDIT.md`'s quay entry costed three ways of doing it and
 found none cheap. This is the arithmetic for how big it is, and it is Robert's.
+
+## And then the step the airfield work exposed turned out to be worth more than the airfield
+
+`city/rail.js` was another agent's while the airfield work ran, so the 40.64% step at `1296,2074`
+(seed 4242) that `tools/geography.mjs` newly sampled was handed over with its measurement. The file
+was released; this is the fix.
+
+**Two numbers in one line, both written in metres, both right on the day.**
+
+```
+ roadHalf:7,      // the crossing road's ramp of fill is this half-width...
+ roadOut:13,      // ...fading to nothing by here, measured along the line
+```
+
+A road crosses the line on the level and `railGround` fills the ground beside it up to the formation
+so the road can climb on, fading that fill out along the line between those two.
+
+1. **7 was the carriageway.** 6.6 m of half width plus 0.4 of shoulder. Robert widened the lanes to
+   9.9 on Dec 30 (`city/roadwidth.js`) and the literal stayed, so **the ramp was narrower than the
+   road it exists to carry** and the fade - the steepest part of the whole earthwork - happened on the
+   tarmac rather than beyond it. It is `ROAD_EDGE + 0.4` now.
+2. **Six metres was a fixed-length handover**, the eighth site `GEOGRAPHY.md` lists. The fade carries
+   whatever fill the crossing needed, up to `CORR.dropCap` = 5.5 m; a smoothstep's steepest point is
+   1.5x its average, so 1.2 m over 6 m is a 30% wall. The run follows the drop now, at `region.js
+   LEAN`, off **the same quantity the batter is already sized from** - the larger of the earth moved
+   on the centre line and the drop to the country beside it - capped at three eighths of a chunk so
+   the ramps of two crossings 48 m apart cannot meet and turn the line into one continuous widened
+   embankment. The cap costs nothing measurable (618 over at 18 m, 618 at 30 m, 622 with no cap) and
+   what it buys is the shape.
+
+**Measured over every level crossing in the world**, not one coordinate - 446 Rail line chunks on
+seeds 413, 7 and 4242, every road sample on the 4 m lattice:
+
+```
+                                   road samples over 40%     p99       max
+  as it shipped                          1,394  (1.302%)   45.5%   157.05%
+  roadHalf derived only                  1,292  (1.207%)   43.9%   157.05%
+  run following the drop only              606  (0.566%)   31.6%   157.05%
+  both (shipped here)                      618  (0.577%)   32.3%   157.05%
+```
+
+The run does nearly all of the work and the derivation costs twelve samples in 107,040 - **and the
+derivation ships anyway**, because a fade that begins inside the carriageway is a fault of principle
+whatever this week's count says, and it is the one that comes back the next time somebody moves the
+road. `tools/cutfill.mjs` holds both now, beside the two road-width agreements it already held, and
+both are mutation tested: putting the literal 7 back is red naming the carriageway, and capping the
+run until it bites is red naming `dropCap`.
+
+`tools/geography.mjs` is back to its single standing failure - the `-3408,-1986` quay, which is
+Robert's - and its cliff maximum is back to **39.42% at -434,-432**, the same figure to two decimals
+that `6008cf2` reported. `tools/roadgrade.mjs`: 2,047 -> **1,989 of 1,173,991 (0.1694%)**, so the two
+changes together take the world's road cliffs from 2,424 to 1,989, **down 18.0%**.
+
+**What it does NOT touch.** Inside the bed the ramp cannot show at all: `onBed` is 1 for `|dx| <
+halfBed`, so `f = taper` whatever `near` does - which is also why the left and right sides may size
+their run differently without a seam down the middle, the same guarantee the batter's own note makes.
+Measured anyway over 211,850 cross-section samples: the worst slope change within half a bed of the
+centre line is 0.03 per half metre, which is the ballast crown's own curvature. Across the corridor
+47% of the ground moved by more than a centimetre, mean 0.15 m, worst 4.65 m - and the worst one,
+photographed before and after, is a ledge beside the track that becomes a continuous shoulder.
+
+**Still open, and sized rather than started:** the worst rail-line road sample in the world is
+**157.05% at seed 7, 442,-2012** and this does not touch it. It is a railway formation standing 6.9 m
+above The Sound with a crossing road climbing onto it in four metres: `railGround` has no shore gate
+at all, where `aptGround` has `lay`. That is the same water-handover family as the bay above, it wants
+the same answer, and it is a piece of work with its own audit.
