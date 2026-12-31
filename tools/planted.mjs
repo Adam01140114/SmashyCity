@@ -112,6 +112,11 @@ function scan(solid,id,zone){
 //  and declares itself a TOOL because it has unfixed findings and "a red suite that everybody learns
 //  to read past is worse than no light at all". Both halves of that are right; the difference is
 //  that this one HAS a baseline it can be pinned to, so it can be a check that is green today and
+//  (`col inside island` is the one entry here that is not a fault at all. A roundabout IS an island
+//   with two crossed kerb boxes giving it its footprint - they are the same object, drawn as three
+//   boxes so you can clip its corners. They only started showing up when the island became
+//   breakable on 2026-12-31, because an item that is not solid is not counted. Nothing can be moved
+//   off anything: the pieces are meant to be inside each other.)
 //  red the moment somebody adds to the pile. If the pile is ever emptied, delete KNOWN and this
 //  becomes the plain assertion it should always have been.)
 //
@@ -165,6 +170,7 @@ function scan(solid,id,zone){
 // shrinks when a generator starts asking a question is the shape this list is supposed to have.
 //                 count  inner          outer           worst  seen in
 const KNOWN=`
+  312  col            island          5.50  Pine forest
     1  signal         skyscraper      0.19  Downtown
   660  barrel         hangar          1.00  Airport
   504  well           teaHouse        1.50  Tea village
