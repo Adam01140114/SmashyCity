@@ -274,23 +274,24 @@ assert(lines>20,'only '+lines+' chunks got a line of poles across three worlds')
 // HOW COMPLETE THE TELEGRAPH LINE IS. Two poles a chunk is a complete line; the bound is how much of
 // it may be missing because something was already standing where a pole goes.
 //
-// IT WAS 1.6 AND IT IS 1.5, AND THAT IS A WEAKENING - said plainly rather than dressed up. Widening the
-// carriageway to 19.8 m (Dec 30 2026) moved the pole line out with it, because a pole stands a fixed
-// distance behind the kerb and the kerb moved 3.3 m. It landed in ground that the biome layouts had
-// already furnished: measured, the poles blocked are tudors (54), cabins (30), gingerbread houses (27)
-// and castle walls (24), all of which city/world.js make() places at CHUNK coordinates - a village
-// tudor at u=14 spans 10 to 18 and the pole line now runs at 12.5. 748 poles over 448 chunks became
-// 685 over 445.
+// IT WENT 1.6 -> 1.5 -> 1.6 AGAIN, AND THE MIDDLE STEP IS WORTH KEEPING. Widening the carriageway to
+// 19.8 m (Dec 30 2026) moved the pole line out with it, because a pole stands a fixed distance behind
+// the kerb and the kerb moved 3.3 m. It landed in ground the biome layouts had already furnished -
+// measured, the poles blocked were tudors, cabins and gingerbread houses, every one of them placed at
+// a CHUNK coordinate - and 748 poles over 448 chunks became 685 over 445. The bound was lowered to 1.5
+// and the note said: "the real fix is for the hand-composed village layouts to be placed off the ROAD
+// rather than off the chunk, which is a piece of work on every biome's layout."
 //
-// The pole cannot move to dodge them: the wire spans pole to pole on a fixed lattice, and a pole that
-// shifts along the road breaks "a pole's two spans do not lie along one line" thirty lines below -
-// which is exactly what happened when it was tried. Moving the line nearer the kerb does not help
-// either (measured at EDGE+1.6 and EDGE+1.0: 1.56 and 1.57, both still under 1.6).
+// That is done, for the three layouts that were blocking the line. They are placed off offPoleLine()
+// in city/verge.js, which is where the line's own position lives, so a house keeps off the wire at any
+// carriageway width rather than at the one it was typed for. 777 poles over 446 chunks - 1.742 a
+// chunk, better than the 1.670 of the 13.2 m carriageway the 1.6 was set against. The bound is back.
 //
-// The real fix is for the hand-composed village layouts to be placed off the ROAD rather than off the
-// chunk, which is the same change the street furniture needed and is a piece of work on every biome's
-// layout rather than on the road. Until then the rural line is about 8% sparser than it was.
-assert(poles>lines*1.5,'the lines are too short: '+poles+' poles over '+lines+' chunks')
+// (A pole still cannot move to dodge anything: the wire spans pole to pole on a fixed lattice, and a
+// pole that shifts along the road breaks "a pole's two spans do not lie along one line" thirty lines
+// below. What is left blocking one here and there is windmill country's gable row, the castle walls,
+// the barracks and the solar farm, all of them still at chunk coordinates - at 1.742 there is room.)
+assert(poles>lines*1.6,'the lines are too short: '+poles+' poles over '+lines+' chunks')
 assert(posts>poles,'fewer marker posts than poles')
 assert(lines<checked*.25,'the poles are everywhere ('+lines+' of '+checked+' chunks) - this is meant to be country roads')
 

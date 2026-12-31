@@ -156,7 +156,18 @@ const runFor=(s,mx,my,secs=1.4)=>{
  assert(downhill/k>uphill/k*1.1,'running down these slopes ('+(downhill/k).toFixed(2)+' m/s) is no '
   +'quicker than running up them ('+(uphill/k).toFixed(2)+') - up and down feel the same')
  // and the flat is untouched: whatever this does to a hill, a level street still runs at a full pace
- const flat=spots.filter(s=>s.grade<.015).slice(0,6)
+ // AND A LEVEL STREET IS A STREET. This took the six flattest points in the square and called them
+ // "a level street" - they are the flattest GROUND, and whether any of them is a street is up to where
+ // the world happens to be flat. Widening the carriageway re-shaped the ground, the six came out
+ // somewhere else, and TWO OF THEM LANDED IN SHALLOW WATER with the walker swimming at 8.52 m/s and a
+ // third in deep snow at 7.30, which dragged the average to 10.73 against a bar of 11.95 and read as
+ // "the gradient model has leaked onto flat ground". Nothing had leaked anywhere: the three spots that
+ // really were street ran at 9.01, 15.64 and 15.40. Asking World.surface() what is underfoot is the
+ // sentence this check was already written to mean, and it is the same question city/foot.js asks
+ // before it decides how fast she goes, so the two cannot drift apart.
+ const flat=spots.filter(s=>s.grade<.015&&['road','stone','bridge'].includes(g.world.surface(s.x,s.y))).slice(0,6)
+ assert(flat.length>=4,'only '+flat.length+' level STREET spots in this square - the sample this '
+  +'compares against is too small to mean anything')
  if(flat.length){
   let lvl=0;for(const s of flat)lvl+=runFor(s,1,0)
   assert(lvl/flat.length>contour/k*.92,'a level street now runs at '+(lvl/flat.length).toFixed(2)

@@ -1,40 +1,113 @@
 import {windowGoods,openAt} from './shops.js'
-import {logical} from './alignment.js'
+import {logical,project} from './alignment.js'
 import {mix,tutorial} from './region.js'
 import {bldg,biomeAt} from './world.js'
 import {ground as groundAt} from './terrain.js'
+
+// SQ is the projection's worst local squeeze, measured rather than guessed: over a 61 x 61 chunk sweep of
+// seed 413, stepping 2 m at 2 m intervals across every block, the shortest a 2 m nominal step ever becomes
+// once alignment.js has projected it is 1.522 m - 0.761 of itself. A clearance two pieces really need is
+// therefore asked for 1/0.761 = 1.32 times over while the chunk is still square. (1.35 for the rounding.)
+const SQ=1.35
 
 // Reuse empty building pads only after the road builder has cleared its right of way.
 // Preserve every unrelated item's id so saved world changes still apply.
 export function civicPlan(seed,b){
  if(b.rural||b.coast||b.lake||b.bw||b.landmark||b.site||b.hw||b.hw2||b.over||tutorial(b.i,b.j))return
- const pad=b.items.find(o=>o.type==='glass'&&Math.abs(o.x-b.x-24)>bldg().step/2-1)
+ // WHICH LOT, NOT WHAT IS NEARBY. The vacant lot's four pieces (city/world.js: a broken shop window, a
+ // dumpster and two crates) carry the plot they stand on, and the court is laid out ON THAT PLOT. Both
+ // halves of that used to be a number instead: the lot was recognised by counting the solid items inside
+ // a 6 m by 5 m box around a point 4 m behind the pane, and the court was centred on that point. A box
+ // of numbers is only a lot while the lot is the 8.47 m square a 13.2 m carriageway leaves. At 19.8 m the
+ // plot is 5.17 m, the court's own garden beds reached 4.14 m out of it into the building behind, and -
+ // worse - the street tree in the verge fell inside the 6 x 5 box, so the count came to five instead of
+ // four and NOT ONE COURT IN THE WORLD WAS BUILT. tools/civic.mjs read 0 of the 4 kinds, and
+ // tools/catalogue.mjs named six models the world never places: basin, gardenBed, parasol, planterRow,
+ // playset, roseArch - every one of them a court fitting.
+ const pad=b.items.find(o=>o.type==='glass'&&o.lot&&Math.abs(o.x-b.x-24)>bldg().step/2-1)
  if(!pad)return
- const x=pad.x,y=pad.y+4,n=mix(seed,b.i,b.j)
- const existing=b.items.filter(o=>Math.abs(o.x-x)<6&&Math.abs(o.y-y)<5)
+ const existing=b.items.filter(o=>o.lot===pad.lot)
  if(existing.length!==4||existing.some(o=>!['glass','crate','dumpster'].includes(o.type)))return
+ // the middle of the plot, which is where a courtyard built on a plot goes
+ const n=mix(seed,b.i,b.j)
  const kind=b.zone==='Freight yards'?'parking':['square','playground','parking','patio'][n%4]
- b.items=b.items.filter(o=>!existing.includes(o))
- b.court={x,y,kind,n}
- b.key=(b.zone==='Freight yards'?'yard':'court')+'/'+kind+(x-b.x<24?'w':'e')+(y-b.y<24?'s':'n')
- const add=(type,u,v,w,l,h,mat,extra={})=>b.items.push({x:x+u,y:y+v,type,w,l,h,mat,block:!!mat,style:n%4,owner:b.id,id:b.id+'/court'+b.items.length,...extra})
- if(kind==='parking'){
-  add('vehicle',0,0,1,1,0,null,{model:n%3?'sedan':'van',dir:y-b.y>24?0:Math.PI})
- }else if(kind==='square')add('basin',0,0,3.2,3.2,1,'stone')
- else if(kind==='playground')add('playset',0,0,4,2.7,2.8,'metal')
- else for(const k of [-1,1])add('parasol',k*2.65,0,1.5,1.5,2.45,'wood')
- if(kind!=='parking'){
-  const v=y-b.y<24?4.14:-4.14
-  const bedW=Math.min(3.5,bldg().room/2-1.25), spread=bedW/2+1.35
-  for(const k of [-1,1])add('gardenBed',k*spread,v,bedW,.84,.9,'wood')
-  // The way in between the two beds, and the caretaker's pots along the other side. Both drawn in
-  // city/models-garden.js with the beds; the arch is 2.42 m so you walk under it (a door is 2.1 m).
-  // The arch stands SHORT of the bed line rather than level with it. Level, it cleared the beds by
-  // 25 cm on paper and failed tools/civic.mjs: a court is projected onto the street lattice after it
-  // is laid out (city/alignment.js), and on a bent block that squeezed the gap to 2.55 m against the
-  // 2.59 m the two half-widths need. Separating it along the OTHER axis leaves a third in hand.
-  add('roseArch',0,v*.68,2.2,1,2.42,'wood')
-  add('planterRow',0,-v,3.2,.72,.95,'wood')
+ const keep=b.items.filter(o=>!existing.includes(o)&&o.block&&!o.gone)
+ // A PARKED CAR IS THE CAR, NOT THE MARKER. A 'vehicle' is a 1 x 1 spot that city/game.js parks a real
+ // car on, so the ground it takes is the car's: 5.4 by 6 m, which is the size tools/civic.mjs measures
+ // it at and the reason the first version of this guard let a kerbside crate stand 3.67 m from a court's
+ // own parked car and call it clear.
+ const half=o=>o.type==='vehicle'?[2.7,3]:[o.w/2,o.l/2]
+ // THE CLEARANCE IS MEASURED WHERE THE CHUNK IS DRAWN, so it does not need a safety factor on top: both
+ // frames are checked below with the real box separation and 6 cm of slack. (SQ is still used for the
+ // court's own internal spacing, where the pieces are laid out before the projection is known and the
+ // check reads them after it.) The first version put SQ on this test as well and refused every parking
+ // court in the world over 13 cm, because 1.35 x a parked car's 2.7 m half width is 4.05 m and the
+ // street tree in the verge stands 3.885 m from the middle of the plot - it would have failed
+ // tools/civic.mjs's fourth kind to insure against a squeeze it could already see had not happened.
+ const apart=(o,v2)=>{const [hw,hl]=half(o)
+  return Math.abs(o.x-v2.x)>=hw+v2.w/2+.06||Math.abs(o.y-v2.y)>=hl+v2.l/2+.06}
+ // THE COURT LOOKS FOR ROOM ON ITS OWN PLOT INSTEAD OF TAKING THE MIDDLE AND HOPING. The middle of the
+ // plot is where it wants to be and where it goes whenever it fits; the alternatives are a step and a
+ // bit either way ALONG the plot's depth, so a court that the kerbside crate in the gap would have
+ // stood in slides off it rather than not being built. Without this the parking court - whose car
+ // claims 5.4 by 6 m - was the one kind of the four that never fitted anywhere, so the world had
+ // three kinds instead of four.
+ for(const dv of [0,-1.4,1.4,-2.4,2.4]){
+  const x=b.x+pad.lotU,y=b.y+pad.lotV+dv
+  const laid=[]
+  const add=(type,u,v,w,l,h,mat,extra={})=>laid.push({x:x+u,y:y+v,type,w,l,h,mat,block:!!mat,style:n%4,owner:b.id,id:b.id+'/court',...extra})
+  // how deep the thing in the middle is, which is what sets how far back everything behind it stands
+  let mid=0
+  if(kind==='parking'){
+   add('vehicle',0,0,1,1,0,null,{model:n%3?'sedan':'van',dir:y-b.y>24?0:Math.PI})
+  }else if(kind==='square'){add('basin',0,0,3.2,3.2,1,'stone');mid=3.2}
+  else if(kind==='playground'){add('playset',0,0,4,2.7,2.8,'metal');mid=2.7}
+  // the two sunshades stay on the plot: half the plot less their own half width, or the 2.65 m they have
+  // always stood at, whichever is the nearer in - the same clamp the garden beds' width takes below
+  else{for(const k of [-1,1])add('parasol',k*Math.min(2.65,bldg().room/2-.75),0,1.5,1.5,2.45,'wood');mid=1.5}
+  if(kind!=='parking'){
+   // HOW DEEP THE COURT IS, OFF WHAT IT HOLDS. The arch stood at 0.68 of a literal 4.14 and the beds at
+   // the 4.14 - the back of the 8.47 m plot a 13.2 m carriageway leaves, and nothing but that plot held
+   // them off the basin in the middle of it. On the 5.17 m plot of a 19.8 m carriageway the same numbers
+   // put the beds 1.55 m through the back wall of the building behind. Measured off the pieces instead:
+   // the arch clears the centrepiece, the beds clear the arch, and the pots clear the centrepiece the
+   // other way, so the court is as deep as its own furniture needs and no deeper, at any width. (It is
+   // a 7.4 m court now where it was a 9.1 m one, because the plot it stands on is 3.3 m smaller.)
+   const archY=SQ*(mid/2+.5)+.1, back=archY+SQ*(.42+.5)+.12, side=y-b.y<24?1:-1
+   const v=side*back
+   const bedW=Math.min(3.5,bldg().room/2-1.25), spread=bedW/2+1.35
+   for(const k of [-1,1])add('gardenBed',k*spread,v,bedW,.84,.9,'wood')
+   // The way in between the two beds, and the caretaker's pots along the other side. Both drawn in
+   // city/models-garden.js with the beds; the arch is 2.42 m so you walk under it (a door is 2.1 m).
+   // The arch stands SHORT of the bed line rather than level with it, and short by the measured squeeze
+   // above: level, it cleared the beds by 25 cm on paper and failed tools/civic.mjs, because a court is
+   // projected onto the street lattice after it is laid out (city/alignment.js).
+   add('roseArch',0,side*archY,2.2,1,2.42,'wood')
+   add('planterRow',0,-side*(SQ*(mid/2+.36)+.1),3.2,.72,.95,'wood')
+  }
+  // AND IT ONLY GOES IN IF ALL OF IT FITS. Nothing here used to ask whether the ground the court is laid
+  // on is free of everything else in the chunk - the lot test stood in for that, and stopped being able
+  // to once the plot shrank. The court is built into a list first and committed only if every piece of
+  // it clears every solid thing that is staying, in BOTH frames: a chunk is laid out square and then
+  // projected onto the bent street lattice (alignment.js alignBlock), and tools/civic.mjs measures the
+  // court where it is drawn, not where it was built. Half a court is worse than no court, so it is all
+  // or nothing.
+  let fits=true
+  const against=laid.map(o=>({...o,w:half(o)[0]*2,l:half(o)[1]*2}))   // the car's own ground, not its marker
+  for(const o of laid){
+   const [ox,oy]=project(seed,o.x,o.y)
+   for(const v2 of keep.concat(against.filter(q=>q.type!==o.type||q.x!==o.x||q.y!==o.y))){
+    const [vx,vy]=project(seed,v2.x,v2.y)
+    if(!apart(o,v2)||!apart({...o,x:ox,y:oy},{...v2,x:vx,y:vy})){fits=false;break}
+   }
+   if(!fits)break
+  }
+  if(!fits)continue
+  b.items=b.items.filter(o=>!existing.includes(o))
+  b.court={x,y,kind,n}
+  b.key=(b.zone==='Freight yards'?'yard':'court')+'/'+kind+(x-b.x<24?'w':'e')+(y-b.y<24?'s':'n')
+  for(const o of laid){o.id=b.id+'/court'+b.items.length;b.items.push(o)}
+  return
  }
 }
 

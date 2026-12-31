@@ -8,6 +8,9 @@ import {SNOWS,DESERTS,VOLCS,CANDIES,MILS,MEDS,WINDS} from './world.js'
 // whether this chunk's streets carry a kerb - asked of the file that builds it, so there is one
 // answer to that question in the project rather than two (city/curb.js kerbed)
 import {kerbed} from './curb.js'
+// the height of standing water at a point, from the file that decides it - the same authority
+// city/riverside.js asks, so the bank and the verge cannot disagree about where the water is
+import {hydro} from './hydrology.js'
 const B=48
 
 // The side of a country road.
@@ -28,6 +31,14 @@ const B=48
 // the chunk's other edge. (The first attempt put one at six metres, which is inside that road - the
 // check caught it standing in the carriageway of an Orchards lane.)
 const EDGE=ROAD_EDGE, SPAN=24    // metres: half the carriageway (city/alignment.js), and the gap between poles
+// WHERE THE TELEGRAPH LINE RUNS, AND HOW MUCH ROOM A BUILDING NEEDS TO KEEP OFF IT. The line is 2.6 m
+// behind the kerb (`u` below, which reads this), a pole is 0.46 m across and clear() keeps 0.7 m round
+// one. A hand-composed village layout that wants to leave the line alone needs its CENTRE this far in
+// from the chunk edge, and it is exported so city/world.js can ask rather than guess: a house typed as
+// a chunk coordinate is a house that walks onto the wire the next time the carriageway moves, which is
+// exactly what happened on Dec 30 2026 and what the bound below was lowered for.
+export const POLE_BACK=2.6, POLE_W=.46, POLE_PAD=.7
+export const offPoleLine=w=>ROAD_EDGE+POLE_BACK+(POLE_W+w)/2+POLE_PAD
 const POLES=[12,36]
 // A viewpoint needs a view. Measured against the world, then tuned by counting what came out: at 18 m
 // of fall there were two lay-bys in three worlds, which is not worth the code; at 13 there are fifteen,
@@ -126,10 +137,34 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // the boundary is simply where this chunk's name differs from the one behind it; one post carries the
  // name ahead on the face you meet and the name behind on the other, like the gantries on the
  // expressway (city/roads.js).
+ // NOTHING THIS FILE PUTS ON THE VERGE STANDS IN WATER - one guard at the one door, the way offJunction
+ // above is one guard for the junction mouths. Everything here is positioned ACROSS the road off EDGE,
+ // so widening the carriageway marched the whole file 3.3 m outward on both sides, and on the chunks
+ // where the water is a fixed band that was 3.3 m INTO IT:
+ //   - the field boundary runs at EDGE + 8.4, which was 15.0 m - exactly the waterline of a River or
+ //     Frozen river chunk, whose channel is the band 15 to 33 m (city/riverside.js WATER) - and is now
+ //     18.3 m, three metres out in the river. 1,411 sections of dry stone wall down the middle of the
+ //     water, eleven of them inside the weir and more inside an ice hut and a boardwalk
+ //     (tools/planted.mjs); and because nothing placed later may overlap them, they are also what
+ //     stopped the river's own rapids and mill race from EVER being placed (tools/catalogue.mjs).
+ //   - the marker-post line runs at 48 - EDGE - 1.5, which was 39.9 m and is now 36.6 m. The canal
+ //     town's canal runs the other way - east-west, centred on v 24 - so the post at v 24 went into
+ //     the water, and a 7 m cruiser will not berth within reach of it: 82 of the 321 canal-town chunks
+ //     lost their boat and tools/canal.mjs read 49 where it wants more than 64.
+ // Probed across the item's own box and not only at the point it is pinned to, which is the rule
+ // city/riverside.js's marsh planting already follows, and against hydrology.js - the file that decides
+ // where the water is - so the verge and the bank cannot hold two opinions about it.
+ // `wet` first, THEN the level. A point with no watercourse under it reports a surface of 0, so testing
+ // the level alone calls any ground at or below zero "water" - which made a flat synthetic chunk at
+ // height 0 (tools/verge.mjs's own unit probe) come out as a chunk entirely under water and take
+ // nothing at all.
+ const dry0=(x,y)=>{const W=hydro(seed,x,y);return !(W.wet>0)||groundAt(seed,x,y)>W.z+.15}
+ const free=(x,y,w,l,pad=0)=>clear(b,x,y,w,l,pad)&&dry0(x,y)&&
+  [-1,1].every(k=>dry0(x+k*Math.max(0,w/2-.3),y)&&dry0(x,y+k*Math.max(0,l/2-.3)))
  const here=zoneAt&&zoneAt(seed,b.i,b.j),back=zoneAt&&zoneAt(seed,b.i,b.j-1)
  if(here&&back&&here!==back){
   const [sx,sy]=at(seed,b,EDGE+3.4,EDGE+.4)
-  if(clear(b,sx,sy,5.4,.5,.6))
+  if(free(sx,sy,5.4,.5,.6))
    b.items.push({type:'zonesign',snow:snowy,owner:b.id,id:b.id+'/z'+b.items.length,x:sx,y:sy,w:5.4,l:.5,h:4.2,
     g:groundAt(seed,sx,sy),block:true,mat:'metal',txt:[here,back]})
  }
@@ -137,11 +172,11 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  // One side carries the wire, the other the posts, and which is which is settled per chunk column so
  // the line does not hop across the road halfway along it.
  const side=mix(seed^0x15e,b.i,0)&1?1:-1
- const u=EDGE+2.6
+ const u=EDGE+POLE_BACK
  for(const v of POLES){
   const [x,y]=at(seed,b,u,v)
   const g=groundAt(seed,x,y)
-  if(!clear(b,x,y,.46,.46,.7))continue
+  if(!free(x,y,.46,.46,.7))continue
   // Each pole carries half a span each way, ending at the true midpoint - which both poles can work
   // out, because everything here is a function of position. Where the line goes on, the two halves meet
   // exactly; where the run ends, the wire stops in mid-span and reads as a line going out of sight,
@@ -177,7 +212,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
   // of the chunk; it tries either side of that before giving up
   for(const along of [24,17,31].filter(offJunction)){
    ;[vx,vy]=at(seed,b,EDGE+5.2,along)
-   if(clear(b,vx,vy,2.2,9.4,1.1)){room=true;spot=along;break}
+   if(free(vx,vy,2.2,9.4,1.1)){room=true;spot=along;break}
   }
   // A ridge runs both ways. Thinning only along the road left three lay-bys 48 m apart across three
   // neighbouring columns of the same escarpment, which is the same car park turned sideways: the
@@ -202,7 +237,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     for(const d of [-4.5,4.5,-8,8,-2,2,-11]){
      const along=Math.min(48-EDGE-.4,Math.max(EDGE+.4,spot+d))
      const [tx,ty]=at(seed,b,EDGE+back,along)
-     if(clear(b,tx,ty,.8,.8,.6)){scope=[tx,ty];break}
+     if(free(tx,ty,.8,.8,.6)){scope=[tx,ty];break}
     }
     if(scope)break
    }
@@ -268,7 +303,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     for(const back of [0,7,15,24].filter(v=>v<=maxBack)){
      for(const along of [30,14,40,22,36,9].filter(offJunction)){
       const [sx,sy]=at(seed,b,EDGE+6+size[0]*.5+back,along)
-      if(!clear(b,sx,sy,size[0],size[1],1.4))continue
+      if(!free(sx,sy,size[0],size[1],1.4))continue
       b.items.push({type:kind,snow:snowy,owner:b.id,id:b.id+'/s'+b.items.length,x:sx,y:sy,
        w:size[0],l:size[1],h:size[2],g:groundAt(seed,sx,sy),style:(q()*3)|0,
        block:kind!=='hedgewreck',mat:kind==='logstack'||kind==='roadbarn'?'wood':kind==='silo'?'stone':kind==='hedgewreck'||kind==='windpump'?'metal':'wood'})
@@ -328,7 +363,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     :med?['drystone',.52,.94,'drystone']
     :wind?['willowrow',.44,2.42,'wood']
     :['fieldfence',.34,1.3,'wood']
-   if(!clear(b,fx,fy,edging[1],6,0))continue
+   if(!free(fx,fy,edging[1],6,0))continue
    b.items.push({type:edging[0],snow:snowy,owner:b.id,id:b.id+'/f'+b.items.length,x:fx,y:fy,w:edging[1],l:6,h:edging[2],
     g:groundAt(seed,fx,fy),block:true,mat:edging[3],style:k===gate?1:0,
     rise:groundAt(seed,fx,fy+3)-groundAt(seed,fx,fy-3)})
@@ -347,7 +382,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
     // the kit is placed off the GATE's section, so an offset along the road can carry it into the
     // junction at either end - a bale at 9.6 m on a carriageway 9.9 m deep is a bale in the road
     if(!offJunction(iy-b.y)||!offJunction(ix-b.x))continue
-    if(!clear(b,ix,iy,w,l,.4))continue
+    if(!free(ix,iy,w,l,.4))continue
     b.items.push({type,snow:snowy,owner:b.id,id:b.id+'/g'+b.items.length,x:ix,y:iy,w,l,h,
      g:groundAt(seed,ix,iy),block:true,mat,style:mix(seed^0x8a,b.i,b.j+k)%3})
    }
@@ -359,7 +394,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  if(!volc&&mix(seed^0x5b0,b.i,b.j)%5===0){
   for(const along of [30,20,40].filter(offJunction)){
    const [sx,sy]=at(seed,b,EDGE+4.4,along)
-   if(!clear(b,sx,sy,1.9,3.4,.6))continue
+   if(!free(sx,sy,1.9,3.4,.6))continue
    b.items.push({type:'busstop',snow:snowy,owner:b.id,id:b.id+'/b'+b.items.length,x:sx,y:sy,w:1.9,l:3.4,h:2.5,
     g:groundAt(seed,sx,sy),block:true,mat:'wood',style:mix(seed^0x1b,b.i,b.j)%3})
    break
@@ -369,7 +404,7 @@ export function vergeIn(seed,b,groundAt,zoneAt){
  for(let k=0;k<5;k++){
   const v=10+k*7
   const [x,y]=at(seed,b,48-u+1.1,v)
-  if(!clear(b,x,y,.22,.22,.5))continue
+  if(!free(x,y,.22,.22,.5))continue
   const pole=SNOWS.includes(b.zone)
   b.items.push({type:pole?'snowpole':'markerpost',snow:snowy,owner:b.id,id:b.id+'/m'+b.items.length,
    x,y,w:.22,l:.22,h:pole?2.35:1.05,

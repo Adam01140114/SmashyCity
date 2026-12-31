@@ -1,7 +1,7 @@
 import * as heights from './hills.js'
 import {switchOf} from './tune.js'
 import {alpineIn} from './alpine.js'
-import {vergeIn} from './verge.js'
+import {vergeIn,offPoleLine} from './verge.js'
 import {parapetIn} from './parapet.js'
 import {railIn} from './rail.js'
 import {canalIn} from './canal.js'
@@ -18,7 +18,7 @@ import {tenants} from './shops.js'
 import {curbside} from './curb.js'
 import {furnish} from './discovery.js'
 import {closed} from './network.js'
-import {alignBlock,logical} from './alignment.js'
+import {alignBlock,logical,project} from './alignment.js'
 import * as northCoast from './scenic.js'
 import {civicPlan} from './civic.js'
 import {valley,valleyName,valleyBlock,valleySurface} from './earth.js'
@@ -930,6 +930,85 @@ function make(seed,i,j){
   items.push({id:id+'/'+items.length,owner:id,type,x:x+u,y:y+v,w,l,h,mat,mobile,block:!!mat,style})
   return items[items.length-1]
  }
+ // A PIECE OF STREET FURNITURE STANDS WHERE THERE IS ROOM FOR IT.
+ //
+ // Everything that dresses a street here is positioned as "so far BACK from the kerb, so far ALONG the
+ // block", and until the carriageway was widened on Dec 30 2026 only the first half of that was ever
+ // questioned. Widening moved the whole furniture line 3.3 m back into the block, where the chunk's own
+ // landmark was already standing at CHUNK coordinates: a 26 m school spans 11 to 37 m of a 48 m chunk,
+ // so the hydrant at 36.6 and the bin at 11.1 both ended up inside it, and a 22 m skyscraper, an 8 m
+ // shipping container and a 3 m crane did the same to the sign, the lamp and the street trees.
+ // TWENTY-SIX of the thirty-six new faults tools/planted.mjs found were exactly this.
+ //
+ // No number fixes it: the landmark is as wide as it is and the kerb is where the kerb is. But a bin has
+ // nowhere it MUST be - only a distance back from the kerb, which is the whole of what makes it street
+ // furniture - so it KEEPS THAT DISTANCE AND SLIDES ALONG THE STREET until it is clear.
+ //
+ //  - ALONG, never across. Across is the one thing the position means (tools/kerbline.mjs measures a
+ //    hydrant's distance from the kerb, and a lamp moved into the block is not a street lamp).
+ //  - It steps off the BOX IT IS ACTUALLY INSIDE, by naming both exits from every solid thing already
+ //    in the chunk and taking the nearest that is free - never a fixed number of fixed steps, which is
+ //    the mistake tools/planted.mjs records as having "walked ten steps into the barn".
+ //  - Where a landmark fills the whole frontage there is nowhere to stand and NOTHING IS PLACED. A
+ //    missing bin is a missing bin; a bin inside a wall is a thing you walk through to reach.
+ //
+ // The axis it may slide down is worked out rather than declared: a spot measured off the kerb sits
+ // nearer the chunk edge on that axis than on the other one, so the nearer axis is the one it keeps.
+ // A corner sign, whose both coordinates are kerb-relative, keeps whichever is nearer and slides down
+ // the other kerb, which is still a kerb.
+ // AND IT IS CLEAR IN BOTH FRAMES. A chunk is laid out on a square 48 m grid and then PROJECTED onto
+ // the bent street lattice (city/alignment.js alignBlock), and the projection squeezes as well as
+ // shifts - bldg() above records 2.65 m eaten out of a nominal 12 m gap over 60 seeds. So a clearance
+ // worked out on the square grid is a clearance worked out in the wrong place: the first version of
+ // this slid a street sign to 0.37 m outside a shipping container and the projection put it 0.37 m
+ // inside. Every candidate is therefore tested where the chunk is drawn as well as where it is built,
+ // through alignment.js's own project() rather than a second guess at what it does - and testing BOTH
+ // also covers the items alignBlock leaves unprojected, which it does for most types on a skyscraper,
+ // racetrack or haunted-house chunk.
+ function dress(type,u,v,style=Math.floor(r()*11)){
+  const [w,l]=sizes[type]
+  const acrossU=Math.min(u,48-u)<=Math.min(v,48-v)      // u is the across-the-road axis, v the along
+  const span=acrossU?l:w, t0=acrossU?v:u
+  const lo=TERRAIN.kerb+span/2, hi=48-TERRAIN.kerb-span/2
+  const solid=items.filter(o=>o.block&&!o.gone&&o.type!==type)
+  // engulfment, both ways round: neither this thing's middle inside a solid box already here, nor a
+  // solid thing's middle inside this one. Same type is a RUN (a line of fence sections, a row of
+  // crates) and overlaps by construction, the same exemption tools/planted.mjs makes.
+  const engulfs=(px,py,o)=>(Math.abs(px-o.x)<o.w/2&&Math.abs(py-o.y)<o.l/2)||
+   (Math.abs(px-o.x)<w/2&&Math.abs(py-o.y)<l/2)
+  // ALL FOUR FRAMES. alignBlock projects only a NAMED LIST of types on a skyscraper, racetrack or
+  // haunted-house chunk - lamp, hydrant, sign, signal, streetsign, oak, palm, bin, coin, marker - and
+  // leaves everything else, the landmark and a kerbside crate alike, where it was built. So on those
+  // chunks any two things may end up in the same frame or in different ones, EITHER WAY ROUND, and
+  // which is which is a list in another file that would go stale if this one kept a copy. Both
+  // mismatches were real: a street sign bent 3.6 m along the lattice while a 22 m tower stayed at the
+  // middle of the chunk landed 2.05 m inside it (32 times), and a kerbside crate that was NOT bent slid
+  // to 0.97 m clear of a lamp that WAS, which the projection closed to 0.12 m (28 times). Asking all
+  // four comparisons costs three extra tests on a candidate and needs no exemption list at all.
+  const clash=t=>{
+   const px=x+(acrossU?u:t),py=y+(acrossU?t:v),[qx,qy]=project(seed,px,py)
+   return solid.some(o=>{
+    if(engulfs(px,py,o))return true                                 // both as built
+    if(engulfs(qx,qy,o))return true                                 // this one drawn, that one as built
+    const [ox,oy]=project(seed,o.x,o.y),O={...o,x:ox,y:oy}
+    return engulfs(qx,qy,O)||engulfs(px,py,O)                       // both drawn; this one as built
+   })
+  }
+  let put=t0
+  if(clash(t0)){
+   // every exit from every solid thing in the chunk, nearest first, with a ladder of margins behind
+   // each so a spot the projection closes up is followed by one further out rather than by nothing
+   const outs=[]
+   for(const o of solid){
+    const c=(acrossU?o.y-y:o.x-x), reach=(acrossU?o.l:o.w)/2+span/2+.08
+    for(const m of [0,.7,1.6,2.8])outs.push(c-reach-m,c+reach+m)
+   }
+   const room=outs.filter(t=>t>=lo&&t<=hi).sort((p,q)=>Math.abs(p-t0)-Math.abs(q-t0))
+   put=room.find(t=>!clash(t))
+   if(put==null)return null                             // the frontage is full: it does not stand here
+  }
+  return add(type,acrossU?u:put,acrossU?put:v,style)
+ }
  const site=hiddenAt(seed,i,j)
  if(site){
   furnish(site,add)
@@ -1025,8 +1104,14 @@ function make(seed,i,j){
     if(r()<.5)add('banner',24+(r()-.5)*10,24+(r()-.5)*10,Math.floor(r()*4))
    }
   }else if(z==='Village'){
-   for(let k=0;k<2;k++)add('tudor',14+k*20,15,Math.floor(r()*4)).dir=0
-   add('tudor',33,33,Math.floor(r()*4)).dir=1
+   // A VILLAGE STANDS BACK FROM THE ROAD, and how far back is measured from the kerb. These were at a
+   // literal 14, 34 and 33 - 7.15 and 8.15 m behind the kerb of a 13.2 m carriageway - and the 19.8 m
+   // one left them where they were, on top of the telegraph line city/verge.js runs 2.6 m behind the
+   // kerb. tools/verge.mjs had to lower its bound on how complete that line is from 1.6 poles a chunk
+   // to 1.5 because of this and the two layouts below, and wrote down that "the real fix is for the
+   // hand-composed village layouts to be placed off the ROAD rather than off the chunk". This is that.
+   {const o=offPoleLine(8);for(let k=0;k<2;k++)add('tudor',k?48-o:o,15,Math.floor(r()*4)).dir=0
+    add('tudor',48-o,33,Math.floor(r()*4)).dir=1}
    for(let k=0;k<2;k++)add('stall',12+k*5,31,Math.floor(r()*4));add('well',20,38);add('banner',nearKerb(2.15),24,Math.floor(r()*4))
   }else if(z==='Fields'){
    for(let k=0;k<3;k++)if(r()<.6)add('hay',...spot());for(let n=0;n<5;n++)add('fence',10+n*3.1,40)
@@ -1102,7 +1187,7 @@ function make(seed,i,j){
  }else if(candy){
   const spot=()=>[9+r()*30,9+r()*30]
   if(z==='Gingerbread town'){
-   for(let k=0;k<2;k++)add('ginger',15+k*18,16,Math.floor(r()*4)).dir=0
+   {const o=offPoleLine(10);for(let k=0;k<2;k++)add('ginger',k?48-o:o,16,Math.floor(r()*4)).dir=0}
    add('ginger',24,33,Math.floor(r()*4)).dir=1
    for(let k=0;k<3;k++)add('gumdrop',...spot(),Math.floor(r()*5));add('candycane',nearKerb(1.75),24);add('candycane',farKerb(1.75),24)
   }else if(z==='Lollipop forest'){
@@ -1185,13 +1270,14 @@ function make(seed,i,j){
   if(z==='Snow village'){
    // two or three log cabins facing the roads, snowmen, a woodpile, a lamp
    const n=r()<.5?2:3
-   for(let k=0;k<n;k++){const u=k===2?24:15+k*18,v=k===2?33:16;add('cabin',u,v,Math.floor(r()*4)).dir=k===2?1:0}
+   for(let k=0;k<n;k++){const o=offPoleLine(10),u=k===2?24:k?48-o:o,v=k===2?33:16
+    add('cabin',u,v,Math.floor(r()*4)).dir=k===2?1:0}
    add('snowman',...spot(),Math.floor(r()*4));if(r()<.6)add('snowman',...spot(),Math.floor(r()*4))
-   add('woodpile',38,26).snow=true;add('lamp',23.6,nearKerb(1.22));if(r()<.4)add('sled',...spot())
+   add('woodpile',38,26).snow=true;dress('lamp',23.6,nearKerb(1.22));if(r()<.4)add('sled',...spot())
   }else if(z==='Frozen lake'){
    // ice in the middle of each chunk (a snowy bank round it), huts out on it, a snowman on the shore
    for(let k=0;k<1+Math.floor(r()*2);k++)add('hut',14+r()*20,14+r()*20,Math.floor(r()*4))
-   if(r()<.5)add('snowman',nearKerb(1.65),nearKerb(1.65)+r()*30,Math.floor(r()*4))
+   if(r()<.5)dress('snowman',nearKerb(1.65),nearKerb(1.65)+r()*30,Math.floor(r()*4))
   }else if(z==='Ski hill'){
    // a ski lift up the middle, snowy pines either side, a ski jump
    for(const v of [10,24,38])add('skilift',24,v)
@@ -1269,14 +1355,19 @@ function make(seed,i,j){
    for(let yy of [6.44,41.56])add('rail',17.3+4.6*n,yy)
   }
   for(let n=0;n<3;n++){add('umbrella',15+r()*1.8,12+n*10,(n+Math.abs(j))%4);add('umbrella',32-r(),16+n*9.4)}
-  add('bin',nearKerb(1.33),20)
+  dress('bin',nearKerb(1.33),20)
   if(r()<.6){add('dock',16.6,27);park('boat',23.2,27,r()<.5?0:Math.PI);if(r()<.6)park('jetski',20.6,31.5,r()<.5?0:Math.PI)}
   else if(r()<.55)park('jetski',20.4,12+r()*22,r()<.5?0:Math.PI)
  }else if(landmark(seed,i,j,z)==='market'){
-  for(const u of [13,35]){
+  // THE TWO ROWS OF STALLS STAND BEHIND THE KERB. They were at a literal 13 and 35, which is 6.15 m
+  // behind the kerb of a 13.2 m carriageway - the same line the market's own street trees take, which
+  // are measured off the building line and so moved when the carriageway did. The stalls did not, and
+  // a 19.8 m carriageway puts the traffic signal pole (city/roads.js, kerb + 1.45) 1.4 m INSIDE the
+  // first stall of each row: 185 of them. Off the kerb they keep the trees' company at any width.
+  for(const u of [nearKerb(6.15),farKerb(6.15)]){
    for(let k=0;k<4;k++)add('stall',u,12+k*6.5)
    add('banner',u,37)
-   for(const v of [14,33])add('oak',u===13?bldg().face-.8:48-bldg().face+.8,v)
+   for(const v of [14,33])add('oak',u<24?bldg().face-.8:48-bldg().face+.8,v)
   }
   for(let k=0;k<5;k++)add('coin',24,14+k*5)
   add('ramp',24,31)
@@ -1305,8 +1396,17 @@ function make(seed,i,j){
   const strip=z==='Dry lake',pad=!strip&&r()<.3
   for(let k=0;k<4;k++)for(let m=0;m<4;m++){
    if(r()<.35||k===2&&m===2||strip&&k===2||pad&&(k===2||k===1)&&(m===2||m===1))continue
+   // THE OPEN-COUNTRY SCATTER GOES THROUGH THE SAME DOOR AS THE STREET FURNITURE. Four by four points
+   // across the block, each jittered, and nothing ever asked whether two of them had landed on each
+   // other. That was survivable while the block was 18.1 m across and the points 5.43 m apart; the
+   // 19.8 m carriageway leaves 11.5 m and puts them 3.46 m apart, which is less than the 2.7 m width of
+   // a boulder plus the jitter, so pines started standing inside boulders SEVENTEEN TIMES as often -
+   // 7 of them in this window before the widening and 124 after, and cacti 10 and 23. dress() moves
+   // the one that landed off the box it is in, and drops it where there is nowhere to stand, so the
+   // scatter thins where the block is tight instead of piling up.
    const sp=(n,f)=>bldg().face+1.2+n*((48-2*(bldg().face+1.2))/3.34)+f*2.8
-   const tree=add(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',sp(k,r()),sp(m,r()))
+   const tree=dress(r()<.17?'boulder':z==='Dry lake'?'cactus':'pine',sp(k,r()),sp(m,r()))
+   if(!tree)continue
    if(tree.type==='pine'){
     tree.h=5.4+tree.style*(z==='Pine forest'?.78:.36)
     if(z==='Pine forest'&&!tutorial(i,j)){
@@ -1329,7 +1429,7 @@ function make(seed,i,j){
    for(const u of [al,48-al])for(const v of [al,48-al]){
     const o=add(v<24?'shop':'office',u,v,Math.floor(r()*8))
     o.w=Math.min(o.w,bldg().room);o.l=Math.min(o.l,bldg().room)
-    add('bin',u,24)
+    dress('bin',u,24)
    }
    for(const v of [12,24,36])add('coin',24,v)
   }else if(lm==='terminal'){
@@ -1357,19 +1457,67 @@ function make(seed,i,j){
   else if(lm==='gas'){add('canopy',20,18);for(const u of [15,20,25])add('pump',u,18);add('mart',33,32);add('pricesign',37,12)}
   else if(lm==='construction'){add('crane',35,14);add('scaffold',20,30);add('girders',36,33);add('ramp',29,15);for(let k=0;k<3;k++)add('cone',10+k*1.6,22)}
   else if(lm==='parkade')add('parkade',24,24)
-  else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));o.h=44+mix(seed,i,j)%13*4;items.push(...roofOf(seed,o))
+  // A TOWER STANDS ON ITS OWN BLOCK, which on a bent block is not the middle of the chunk.
+  //
+  // alignBlock (city/alignment.js) projects a chunk's items onto the curved street lattice, and on a
+  // skyscraper, racetrack or haunted-house chunk it deliberately leaves everything but the street
+  // furniture where it was built - "keep structures with their own local floor system rigid", which a
+  // tower with a lift, a stairwell and a roof deck inside it certainly is. So the tower stayed at the
+  // middle of the chunk while its own junction's traffic signals, street signs and trees were bent up
+  // to 3.6 m along the lattice, and the two ended up in different places. On a 13.2 m carriageway the
+  // signal poles stood 12.4 m from the chunk centre against the tower's 11 m half width and the 1.4 m
+  // of slack absorbed it; on a 19.8 m one they stand at 11.6 m, and 50 signs and signal poles ended up
+  // INSIDE THE TOWER, up to 2.05 m in (tools/planted.mjs). The signals come from city/roads.js and the
+  // exemption from city/alignment.js, so neither end of that is this file's to change - but WHERE THE
+  // TOWER STANDS is, and the answer is not to bend it: it is TRANSLATED, rigidly, by what the
+  // projection does to its own centre, exactly as alignBlock itself translates a secret launch lane as
+  // a unit. Nothing inside it moves relative to anything else inside it, and it now stands on the block
+  // its own street corners are on. (roofOf's items carry `roof`, which alignBlock skips for the same
+  // reason, so they are translated with it here.)
+  else if(lm==='skyscraper'){const o=add('skyscraper',24,24,Math.floor(r()*4));o.h=44+mix(seed,i,j)%13*4
+   const roof=roofOf(seed,o);items.push(...roof)
+   // ONE SHIFT, TAKEN AT THE TOWER'S OWN MIDDLE. Averaging it over the footprint's four corners and
+   // its centre was tried and is not the lever: the worst residual moved from 0.19 m to 0.16 m, because
+   // what is left is not an error in the shift - it is that a 22 m square cannot agree with four
+   // junctions that the lattice bends by four different amounts. One chunk in the 54,723 this is swept
+   // over still has a pole 0.19 m inside a tower, recorded in tools/planted.mjs with its reason.
+   const [px,py]=project(seed,o.x,o.y),dx=px-o.x,dy=py-o.y
+   for(const q of [o,...roof]){q.x+=dx;q.y+=dy}
    // A third of the towers fly one in the plaza. A third rather than all of them: a flag on every
    // single office block is a parade, and the skyscraper is the commonest landmark in the game
    // (141 of them in a 3721-chunk sweep) so all of them would be a flag every 26 chunks.
-   if(mix(seed^0xf1a9,i,j)%3===0)add('flag',38,12)}
-  else for(let k=0;k<2;k++)for(let m=0;m<2;m++){
+   // (and the flag stands in the tower's own plaza, so it is translated with it - left behind, 8 of
+   //  them ended up inside the tower that had moved out from under them)
+   if(mix(seed^0xf1a9,i,j)%3===0){const f=add('flag',38,12);f.x+=dx;f.y+=dy}}
+  // THE YARD FURNITURE GOES IN AFTER ALL FOUR PLOTS, not between them. A garden fence and a yard's
+  // dumpster stand in the GAP between the rows, so the thing they most need to miss is the building in
+  // the next row - and placed inside the k/m loop the back row did not exist yet when the front row's
+  // were put down. Three dumpsters ended up inside the depot behind them that way, and dress() could
+  // not see it coming because the depot was not there to see.
+  else{const yard=[]
+  for(let k=0;k<2;k++)for(let m=0;m<2;m++){
    // Where the street-facing 2x2 stands is worked out from the street section (terrain.js) instead of
    // being typed in, so widening the footway moves the BUILDINGS back rather than the pavement being
    // quietly trimmed to clear them. The block gets what the pavement leaves, and each building is
    // clamped to it below - which is why a city shop is 9.6 m across now and not 12.
    const u=bldg().at+k*bldg().step,v=bldg().at+m*bldg().step,first=i===-1&&j===-1&&k&&m,second=i===-1&&j===0&&k&&!m
    let type=first?'diner':second?'shop':z==='Freight yards'?'depot':z==='Downtown'&&r()<.69?'office':z==='Old town'?'house':'shop'
-   if(!first&&!second&&r()<.22){add('glass',u,v-4);add('dumpster',u+3,v);add('crate',u,v+3);add('crate',u+1.5,v+3);continue}
+   // A VACANT LOT IS DRESSED OFF THE LOT. The broken shop window, the dumpster and the two crates were
+   // at a typed -4, +3, +3 from the plot centre, which fitted inside the 8.47 m plot of a 13.2 m
+   // carriageway and hangs out of the 5.17 m plot of a 19.8 m one - the pane ended up 1.4 m out in the
+   // planted verge, where the street tree stands, which is 1,121 of the trees tools/planted.mjs found
+   // standing inside something. Off `room` they stay on their own lot at any width.
+   // AND THE FOUR PIECES SAY WHICH LOT THEY ARE ON. city/civic.js turns a vacant lot into a courtyard
+   // and used to recognise one by counting the solid items within 6 m by 5 m of a point 4 m behind the
+   // broken pane: a box of numbers, which is only a lot while the lot is 8.47 m square. At 5.17 m the
+   // street tree in the verge falls inside that box too, so the count came to five instead of four and
+   // EVERY court in the world stopped being built - 0 of the 4 kinds, and six models (basin, gardenBed,
+   // parasol, planterRow, playset, roseArch) that the catalogue names and the world never placed.
+   // The lot tag names the plot, so civic.js asks WHICH LOT instead of WHAT IS NEARBY.
+   if(!first&&!second&&r()<.22){const q=bldg().room/2,lot=u+','+v
+    for(const o of [add('glass',u,v-q+.2),add('dumpster',u+q-1.2,v),
+     add('crate',u-q+.8,v+q-.8),add('crate',u-q+2.3,v+q-.8)]){o.lot=lot;o.lotU=u;o.lotV=v}
+    continue}
    // Retain the back row of homes, with family businesses on the street.
    if(!first&&!second&&!tutorial(i,j)&&!lm&&m===0){
     const lot=mix(seed^0x51,i,j)
@@ -1378,18 +1526,40 @@ function make(seed,i,j){
    {const o=add(type,u,v,first?0:second?2:Math.floor(r()*11))
     // nothing stands on the footway, whatever the size table says
     o.w=Math.min(o.w,bldg().room);o.l=Math.min(o.l,bldg().room)}
-   if(type==='house')for(let n=-1;n<=1;n++)add('fence',u+3.1*n,v-6.3)
-   if(type==='depot')add('dumpster',u-3,v+6.94)
+   // THE GARDEN FENCE AND THE YARD'S DUMPSTER STAND IN THE GAP BETWEEN THE ROWS, which is where a
+   // front fence and a back-yard bin are. They were at a typed 6.3 m and 6.94 m in front of and behind
+   // the plot - half of the 12.07 m row spacing a 13.2 m carriageway gave, give or take. The 19.8 m
+   // carriageway spaces the rows 8.77 m, so both offsets reached straight through the gap and into the
+   // building in the next row: 989 fences inside a shop, 587 inside a house, 183 dumpsters inside a
+   // depot. Half the row spacing is the middle of the gap, and it is the middle of the gap at any width.
+   // (the style each one would have drawn is drawn HERE, in the order it always was, and carried to the
+   //  second pass: deferring the draw as well as the placement would shift every r() after it and deal
+   //  the rest of the chunk a different hand, which is a different world for no reason)
+   if(type==='house')for(let n=-1;n<=1;n++)yard.push(['fence',u+3.1*n,v-bldg().step/2,Math.floor(r()*11)])
+   // A DEPOT'S DUMPSTER STANDS IN THE SERVICE ALLEY, on the depot's inward side, and that side is
+   // chosen rather than typed. city/alignment.js alignBlock gives a depot - and nothing else in the
+   // world - an extra clamp AFTER it projects it: "the two freight sheds share a narrow service alley,
+   // preserve its clearance", which pushes the shed to at least 7.4 m from the chunk's centre line,
+   // outward, by as much as 3 m. So a dumpster on the shed's OUTWARD side has the shed walk into it
+   // after everything that could have seen it coming has run - six of them ended up inside their own
+   // depot that way, and dress() below cannot catch it because the clamp happens later and is another
+   // file's. On the inward side the clamp can only ever open the gap.
+   if(type==='depot')yard.push(['dumpster',u+(u<24?3:-3),v+bldg().step/2,Math.floor(r()*11)])
+  }
+  for(const [t,u,v,st] of yard)dress(t,u,v,st)
   }
   {const t=TERRAIN.kerb+TERRAIN.footway+TERRAIN.verge*.5
    // mid-block, not on the corners: a tree at a corner stands in the cross street's footway
-   for(let [u,v] of [[t,19],[48-t,29],[19,48-t],[29,t]])add(z==='Sunset Strip'?'palm':'oak',u,v)}
-  add('bin',nearKerb(0.99),29);add('hydrant',farKerb(1.25),31.6);add('lamp',lm==='alley'||lm==='skyscraper'?18.5:23.6,nearKerb(1.22));add('lamp',farKerb(1.38),21.1);add('crate',bldg().at-1.1,24.1)
+   for(let [u,v] of [[t,19],[48-t,29],[19,48-t],[29,t]])dress(z==='Sunset Strip'?'palm':'oak',u,v)}
+  dress('bin',nearKerb(0.99),29);dress('hydrant',farKerb(1.25),31.6);dress('lamp',lm==='alley'||lm==='skyscraper'?18.5:23.6,nearKerb(1.22));dress('lamp',farKerb(1.38),21.1);dress('crate',bldg().at-1.1,24.1)
   if(r()<.3)park('moto',5.5,33,0)
-  if(i===-1&&j===-1)for(let k=0;k<3;k++)add('cone',farKerb(0.3),26.4+k*1.4)
-  if(i===-1&&j===0)for(let k=0;k<3;k++)add('crate',farKerb(1.65),14.8+k*1.52)
+  if(i===-1&&j===-1)for(let k=0;k<3;k++)dress('cone',farKerb(0.3),26.4+k*1.4)
+  // the tutorial's three crates stand BEHIND THE FOOTWAY, not on it: 1.65 m behind the kerb was the
+  // back of a 2.4 m pavement and is a third of the way across a 4.28 m one (tools/footway.mjs found
+  // three crates standing on it). Off the footway's own width they are in the verge at any width.
+  if(i===-1&&j===0)for(let k=0;k<3;k++)dress('crate',farKerb(TERRAIN.footway+0.75),14.8+k*1.52)
  }
- if(!rural){add('sign',farKerb(0.7),farKerb(0.95));add('sign',nearKerb(1.0),nearKerb(0.83))}
+ if(!rural){dress('sign',farKerb(0.7),farKerb(0.95));dress('sign',nearKerb(1.0),nearKerb(0.83))}
  if(i===0&&j===0||r()<.115&&j!==-1)add('ramp',2.72,24)
  const intro=i===0&&(j===0||j===-1)
  if(intro||r()<.56){
@@ -1659,7 +1829,20 @@ export class World{
   if(e<E)return z==='Bluewater Bay'&&u>BAY.bridge[0]&&u<BAY.bridge[1]?'bridge':'road'
   if(z==='Bluewater Bay'&&u>BAY.sand[0]&&u<BAY.sand[1])return u>BAY.water[0]&&u<BAY.water[1]?'water':'sand'
   if(ch?.secret){const n=ch.secret.n;if(n>2&&Math.abs(u-24)<5)return 'road';if(n<2)return 'gravel';if(n===2&&Math.abs(u-24)<5)return 'stone'}
-  if(e<9)return 'stone'
+  // THE PAVEMENT DRIVES LIKE PAVEMENT, AND IT IS AS WIDE AS THE PAVEMENT IS. This was a literal 9 - the
+  // only one of the eighteen road-edge comparisons in this function that was never converted to read
+  // city/terrain.js, because it is not the road edge: it is the kerb stone and the footway behind it, a
+  // band that ran from 6.6 m to 9 m while the carriageway was 13.2 m wide. On a 19.8 m carriageway the
+  // road reaches 9.9 m, so the test `e<9` can no longer be true anywhere the road is not, and THE
+  // PAVED BAND DISAPPEARED FROM THE WHOLE WORLD - every street went straight from asphalt to grass.
+  // Nothing was drawn differently (city/ground.js paints its own section), so it was invisible: what
+  // found it was tools/nightlife.mjs, because the basking lizards look for 1.6 m of stone or gravel to
+  // lie on and the sunny kerb band was where they found it. Measured over a 121 x 121 chunk sweep of
+  // seed 413: 4,483 stone samples in The Heights and 2,605 in the Dry lake became 0 and 0, and
+  // 'hotSkinks' drew at none of the 24 hours. Off the street section it is the footway at any width -
+  // and it is now the FULL footway (kerb + 4.28 m) rather than the 2.4 m the literal had been left at
+  // when the pavement was widened to two car widths, so the grip and the paint finally agree.
+  if(e<TERRAIN.kerb+TERRAIN.footway)return 'stone'
   if(z==='Dry lake')return 'sand'
   if(z==='Freight yards'||!this.at(x,y)?.rural&&z!=='Bluewater Bay'&&Math.min(Math.abs(u-24),Math.abs(v-24))<1.9)return 'gravel'
   if(z==='Orchards'&&v<11.6)return 'mud'

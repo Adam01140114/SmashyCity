@@ -5210,3 +5210,64 @@ So:
   `look.mjs` and `hotspots.mjs`, which read it as an address, and the failure looks exactly like a
   broken check. Three of ~190 read it; the rest start their own server, which is the only reason a
   sweep run that way was still honest.
+## Two families of number: off the kerb, and off the chunk
+
+A world laid out on a 48 m grid with a road down every edge is written in two coordinate systems and
+nothing says which one a line is in. `nearKerb(1.33)` moves when the carriageway does. A literal `14`
+does not. They look the same in the source and they are not the same number, and the day the
+carriageway went from 13.2 m to 19.8 m they walked into each other everywhere at once: 36 kinds of
+thing standing inside something solid, about 13,000 items, and nine checks red.
+
+**Before changing any width, grep for the bare numbers in the band it moves through.** The ones that
+cost a day each here were a container at `u 14`, a crane at `36`, a market stall at `13`, a shrub at
+`11`, a fence at `v - 6.3`, a dumpster at `v + 6.94`, a verge fence at `EDGE + 8.4`, a marker post at
+`48 - EDGE - 1.5`, a traffic-signal pole at `8.3`, a paved band at `e < 9`, a garden bound at `10.2`,
+and two parked cars in a check at `x = 2.7`. Every one of them was correct on a 13.2 m carriageway.
+
+## The paved band vanished and nothing drew differently
+
+`World.surface()` decides what a wheel GRIPS and what an animal finds to stand on. One of its
+eighteen road-edge comparisons was still a literal - `if(e<9) return 'stone'`, the kerb stone and the
+footway behind it - and on a 19.8 m carriageway the road reaches 9.9 m, so that test could no longer
+be true anywhere the road was not. **The pavement stopped existing as a surface, in the whole world.**
+
+Nothing looked wrong, because `city/ground.js` paints its own street section and the paint was right.
+What found it was `tools/nightlife.mjs`, four files away: the basking lizards look for 1.6 m of stone
+to lie on, the sunny kerb band was where they found it, and the claim drew at none of the 24 hours.
+**A surface nobody draws from is a surface no screenshot can check.** If you change a street width,
+print `World.surface()` across a chunk before and after and read the bands.
+
+## A check that samples "the flattest ground" is not sampling a street
+
+`tools/footslope.mjs` took the six flattest points in a square kilometre and called them "a level
+street". They are the flattest GROUND. Re-shape the terrain and two of the six come out in shallow
+water with the walker swimming and a third in deep snow - and the check reports "the gradient model
+has leaked onto flat ground" about a model that is working perfectly. The same shape of mistake was in
+`tools/stationary.mjs`, where 12 sample sites were few enough that re-laying the lanes moved the
+bad-site count from 3 to 4 against a bar of 3, while the doubled sample moved it the other way.
+
+**Say what you mean in the sample, not in the threshold.** If the sentence is "a level street", ask
+`World.surface()`. If the statistic is noisy, take more of it rather than loosening the bar.
+
+## Two things in a chunk may be in different frames, either way round
+
+`alignBlock` (`city/alignment.js`) projects a chunk onto the bent street lattice, and on a skyscraper,
+racetrack or haunted-house chunk it projects only a NAMED LIST of types and leaves everything else
+where it was built. So any two items may be in the same frame or in different ones, **and either way
+round**: a street sign bent 3.6 m along the lattice landed 2.05 m inside a tower that had not moved,
+and a kerbside crate that was NOT bent slid to 0.97 m clear of a lamp that WAS, which the projection
+closed to 0.12 m. A clearance worked out on the square grid is a clearance worked out in the wrong
+place - the projection squeezes as well as shifts, measured at worst 0.761 of a 2 m step.
+
+Test both positions of both things (`city/world.js` `dress()` does, in four combinations) rather than
+keeping a copy of the exemption list, which is the thing that goes stale.
+
+## A thing that VANISHES is worse than a thing in a wall, and no check counts it
+
+`tools/planted.mjs` says this about `stoopsIn`, and the road widening proved it again twice over.
+53 street trees stopped existing because the verge moved into the expressway's cleared right of way,
+and `city/roads.js` deletes what stands there - it does not report it. Two whole models, `millRace`
+and `riverRapids`, stopped being placed because a field fence had moved into the river and nothing
+placed afterwards may overlap what is already there. Both were silent: a count of what IS somewhere
+cannot see what is nowhere. `tools/catalogue.mjs` is the one check in this repository that can, and it
+only catches a model that vanishes EVERYWHERE.

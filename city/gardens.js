@@ -39,6 +39,9 @@
 import {mix} from './region.js'
 import {overAt} from './roads.js'
 import {logical} from './alignment.js'
+// the street section - kerb, footway, verge - from the file that decides it, so a garden knows where the
+// pavement ends without keeping a second copy of the number
+import {TERRAIN} from './terrain.js'
 
 // The four zones. Nothing else in this world is tended: the city is paved, the desert, the lava and
 // the snow grow nothing, the candy land is not a plant, and the valleys and the preserve are wild on
@@ -128,24 +131,40 @@ export function gardensIn(seed,b,groundAt){
  //   overAt(b.over,u,v,pad)  every avenue, crescent, bend, bypass and roundabout through the chunk.
  //                           city/roads.js patternsIn() already clears items off these with a pad of
  //                           2.2 + half the item, and that is the pad used here.
- //   the 48 m grid           the roads at the chunk edges - under 6.6 m from one is carriageway and
- //                           under 9 m is kerb and footway. On an ALIGNED chunk the grid is warped,
+ //   the 48 m grid           the roads at the chunk edges. How far in they reach is READ OFF
+ //                           city/terrain.js, not typed: it was a literal 9 - 6.6 m of carriageway and
+ //                           2.4 m of kerb and footway, the street section of a 13.2 m road - and the
+ //                           19.8 m carriageway alone reaches 9.9 m, so every bound in this file was
+ //                           inside the street. A pleached lime row and a poly tunnel were standing on
+ //                           the pavement (tools/footway.mjs), and the row bounds below (10.2, 38.4,
+ //                           9.6, 38.6) were the same numbers from the same road. On an ALIGNED chunk
+ //                           the grid is warped,
  //                           so the test goes through logical(), which is the function world.js
  //                           itself uses for it. That one case is 1 of the 93: real, and invisible
  //                           to any amount of reading.
- const paved=(x,y,pad)=>{
+ // how far in from a chunk edge is street rather than field: carriageway, kerb stone and footway. The
+ // planted verge behind it is field as far as a garden is concerned - it is planting either way.
+ // TWO PADS, BECAUSE THE TWO TESTS ARE TWO DIFFERENT QUESTIONS and one number for both was costing
+ // the gardens their field. `pad` is roads.js patternsIn()'s own clearance from an AVENUE or a
+ // crescent - 2.2 m plus half the item - and that is roads.js's rule, kept. The grid street at the
+ // chunk edge needs no 2.2 m on top: the item simply must not overlap it, so the second test asks for
+ // the item's OWN half extent. Asking the grid for 2.2 + half as well put the field's edge at the
+ // building line, which left 14 m of a 48 m chunk and lost five garden models outright
+ // (tools/catalogue.mjs: allotmentPlot, formalBed, nurseryRows, polyTunnel, vineRow).
+ const PAVED=TERRAIN.kerb+TERRAIN.footway
+ const paved=(x,y,pad,half=pad)=>{
   if(b.over&&overAt(b.over,x-b.x,y-b.y,pad))return true
   const [sx,sy]=b.aligned?logical(seed,x,y):[x,y]
   const u=((sx%48)+48)%48,v=((sy%48)+48)%48
-  return Math.min(u,v,48-u,48-v)<9+pad
+  return Math.min(u,v,48-u,48-v)<PAVED+half
  }
 
  let put=0
  const place=(K,u,v)=>{
-  if(u-K.w/2<10.2||u+K.w/2>38.4||v-K.l/2<9.6||v+K.l/2>38.6)return 0
+  if(u-K.w/2<PAVED||u+K.w/2>48-PAVED||v-K.l/2<PAVED||v+K.l/2>48-PAVED)return 0
   const x=b.x+u,y=b.y+v
   const pad=2.2+Math.max(K.w,K.l)/2
-  if(paved(x,y,pad))return 0
+  if(paved(x,y,pad,Math.max(K.w,K.l)/2))return 0
   if(fallOver(x,y,K.w,K.l)>steepest(K))return 0
   const o={id:b.id+'/g'+b.items.length,owner:b.id,type:K.type,x,y,
    w:K.w,l:K.l,h:K.h,mat:K.mat,block:!!K.mat,
@@ -162,7 +181,7 @@ export function gardensIn(seed,b,groundAt){
   if(hits(o))return 0                                    // nowhere in this chunk it fits
   const nu=o.x-b.x,nv=o.y-b.y
   if(nu-K.w/2<10.2||nu+K.w/2>38.4||nv-K.l/2<9.6||nv+K.l/2>38.6)return 0
-  if(paved(o.x,o.y,pad))return 0                         // it was pushed onto a road
+  if(paved(o.x,o.y,pad,Math.max(K.w,K.l)/2))return 0      // it was pushed onto a road
   if(fallOver(o.x,o.y,K.w,K.l)>steepest(K))return 0      //   or onto steeper ground
   // THE FALL THE MODEL WILL HAVE TO FOLLOW: five samples along its own long axis, as metres above or
   // below the ground at its middle, which is the height the renderer stands it at. Without this a
@@ -188,7 +207,7 @@ export function gardensIn(seed,b,groundAt){
  // which is also where a garden is most worth seeing. So each lane is walked outward from the hash's
  // own preference until it finds one with open ground down most of its length. The chunk still gets
  // two parallel rows; where they stand is decided by what is already there.
- const clear=u=>{let n=0;for(let v=12;v<=36;v+=4)if(!paved(b.x+u,b.y+v,2.6))n++;return n}
+ const clear=u=>{let n=0;for(let v=12;v<=36;v+=4)if(!paved(b.x+u,b.y+v,2.6,1.8))n++;return n}
  const want=12.4+((turn>>>3)%6)*1.4
  const lanes=[]
  for(const base of [want,want+9.4+((turn>>>11)%3)*.9]){

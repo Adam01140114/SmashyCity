@@ -8867,3 +8867,112 @@ instance matrix is still bit for bit three.js's. Mutation tested all three ways 
 off and it reads 881 KB; put the flat 150 m floor back and the mesh count doubles; use `Math.cos(yaw)`
 in `box()` and half the writes differ. Counts, not frame rates, for the reason the top of
 PERFORMANCE.md gives: a check pinned to a frame rate on this Mac would pass after a regression.
+
+---
+
+## The nine checks the road widening took down with it (Dec 30 2026)
+
+Widening the carriageway from 13.2 m to 19.8 m was right and it stays. What it did on the way is one
+fault with one shape, and it appeared in nine different checks: **the world is built out of two
+families of number that nobody had ever had to tell apart.** One family is measured off the KERB and
+moved 3.3 m outward on every side when the kerb did. The other is written as a CHUNK coordinate - a
+container at u 14, a crane at 36, a market stall at 13, a shrub at 11 - and did not move at all. The
+two walked into each other across the whole city.
+
+`tools/planted.mjs` found 36 kinds of thing standing inside something solid that were not before,
+about 13,000 items. Every one of the nine checks below is that, or a number that encoded the old
+width, or a check sampling a world that had moved under it.
+
+### What the three families turned out to be, with the numbers
+
+| | what moved | what did not | examples |
+|---|---|---|---|
+| **A. kerb-relative furniture into chunk-placed landmarks** (26 of the 36) | bin, sign, hydrant, lamp, cone, crate, the street trees - all at `kerb + c`, so all +3.3 m | a 26 m school at the chunk's middle, a 22 m skyscraper, an 8 m container at u 14, a 3 m crane at 36, a market stall at 13 | hydrant 39.9 -> 36.6 into a crane at 36; bin 7.84 -> 11.14 into a school spanning 11 to 37 |
+| **B. plot dressing squeezed between the rows** (7) | both ends moved, but the GAP between them shrank: `bldg().step` fell 12.07 -> 8.77 m while the offsets stayed at a typed 6.3 and 6.94 | - | 989 garden fences inside the shop in front, 183 dumpsters inside the depot behind |
+| **C. kerb-relative furniture into water-relative things** (3, plus two whole models) | the verge's field boundary at `EDGE + 8.4` (15.0 -> 18.3 m) and its marker-post line at `48 - EDGE - 1.5` (39.9 -> 36.6 m) | the river channel, a fixed band 15 to 33 m across a chunk; the canal town's canal at v 24 | 1,411 sections of dry stone wall standing IN the river; and because nothing may overlap them, the river's own `riverRapids` and `millRace` could never be placed at all |
+
+### The nine, and what each one really was
+
+1. **`planted`** - all three families. 36 -> 1.
+2. **`catalogue`** - 8 models the world never placed. Six (`basin`, `gardenBed`, `parasol`,
+   `planterRow`, `playset`, `roseArch`) were court fittings and went with `civic` below; two
+   (`millRace`, `riverRapids`) were family C.
+3. **`civic`** - `0 !== 4`: **not one courtyard in the world was being built.** `civicPlan` recognised
+   a vacant lot by counting the solid items inside a 6 m by 5 m box, and at the new width the street
+   tree in the verge fell inside that box too, so the count came to five instead of four and it bailed
+   every time. It asks WHICH LOT now, off a tag the lot's own four pieces carry.
+4. **`footway`** - 91 street trees in the verge became 38. Every one of the 53 is on an expressway
+   chunk: `city/roads.js` clears its viaduct's right of way to 14.07 m either side, and at the new
+   width the planted verge (13.83 to 17.63 m) is entirely inside that. Taking those chunks out of the
+   sample, it is 38 trees on 11 chunks BEFORE AND AFTER, so the bar went UP, from one tree a chunk to
+   three of the four a chunk really plants.
+5. **`canal`** - 49 boats where it wants 128. The marker-post line walked into the canal town's water
+   and a 7 m cruiser will not berth within reach of a bollard. 162 now.
+6. **`nightlife`** - `hotSkinks` drew at none of the 24 hours. The basking lizards look for 1.6 m of
+   stone to lie on and the sunny kerb band was where they found it; `World.surface()` had `if(e<9)
+   return 'stone'` - the ONE of its eighteen road-edge comparisons that was never converted to read
+   `city/terrain.js` - and on a 19.8 m carriageway the road reaches 9.9 m, so **the paved band
+   disappeared from the whole world.** 4,483 stone samples in The Heights and 2,605 in the Dry lake
+   became 0 and 0, and nothing looked wrong, because `city/ground.js` paints its own street section.
+7. **`footslope`** - "a level street now runs at 10.73 m/s". It took the six flattest points in a
+   square and called them a level street; the ground moved, and two of the six landed in shallow water
+   with the walker swimming at 8.52 m/s and a third in deep snow at 7.30. Nothing had leaked anywhere.
+8. **`traffic`** - the two cars sat at a literal x = 2.7, which was about a lane out on a 13.2 m road
+   and nothing in particular on a 19.8 m one; the car under test slid 4.7 m sideways out from under the
+   van it was meant to be stuck behind. Off `laneOffsets()` they share a lane at any width.
+9. **`stationary`** - 4 of 12 sites quiet against a bar of 3. On a DOUBLED sample it is 7 of 24 before
+   the widening and 6 of 24 after: three of twelve was the small sample's own noise, and the permutation
+   experiment that established it could not show that, because permuting a model list leaves every car
+   where it was.
+
+### The general answers, rather than 36 particular ones
+
+- **`dress()` in `city/world.js`** - one door for street furniture. It keeps the distance from the kerb
+  that is the whole of what its position means and SLIDES ALONG THE STREET until it is clear, stepping
+  off the box it is actually in rather than a fixed number of fixed steps; where a landmark fills the
+  whole frontage it is not placed at all. It tests all four combinations of built-and-drawn positions,
+  because `alignBlock` projects some types on a landmark chunk and not others.
+- **Every offset derived from the street section** rather than typed: the plot dressing off
+  `bldg().room`, the garden fence and the yard dumpster off `bldg().step/2`, the market stalls and the
+  tutorial crates off `nearKerb`/`farKerb`, `gardens.js`'s field bounds off `TERRAIN`, and
+  `surface()`'s paved band off `kerb + footway`.
+- **One water guard at one door in `city/verge.js`**, asking `hydrology.js` - the file that decides
+  where the water is - so the verge and the bank cannot hold two opinions about it.
+- **A skyscraper is TRANSLATED onto the bent street lattice** the way `alignBlock` already translates a
+  secret launch lane, instead of standing at the middle of the chunk while its own junctions are bent
+  away from it. 50 signs and signal poles inside towers became 1.
+- **The village layouts are placed off `offPoleLine()`**, exported from `city/verge.js` where the
+  telegraph line's own position lives, so a tudor, a cabin or a gingerbread house keeps off the wire at
+  any carriageway width. That is the piece of work `tools/verge.mjs` lowered its bound for and wrote
+  down as "the real fix"; **the bound is back at 1.6** - 777 poles over 446 chunks, 1.742 a chunk,
+  better than the 1.670 of the 13.2 m carriageway it was set against.
+
+### What it came to
+
+| | before (main's tip) | after |
+|---|---|---|
+| kinds of thing standing inside something that were not before | **36** | **1** (recorded, with its reason and the file that would fix it) |
+| items with their middle inside another, over 54,723 chunks | 8,278 | **3,532** |
+| lines deleted from `planted`'s recorded table | - | **26**, including the three biggest: oak inside container (1412), crate inside skyscraper (1253), oak inside skyscraper (1107) |
+| courtyards built in the world | **0 of 4 kinds** | 4 of 4 |
+| models the catalogue names and the world never places | **8** | 0 |
+| street trees in the verge, on chunks that have a verge | 38 of 38 | 38 of 38 (the 53 lost ones are all under an expressway viaduct) |
+| boats moored in the canal town | 49 of 321 | **162** |
+| telegraph poles | 685 over 445 | **777 over 446** |
+
+### What is left, and whose it is
+
+Two numbers in files this work was not allowed to touch, both of them the same fault as everything
+above - a constant that encoded the 13.2 m carriageway:
+
+1. **`city/alignment.js`, the depot clamp, `7.4`.** It pushes a freight shed to at least 7.4 m from the
+   chunk's centre line to keep the service alley clear. 7.4 is half of a **14 m** depot plus 0.4; a
+   depot is **5.17 m** wide now, so the clamp is 2.9x the half width it was measured as and shoves
+   every shed up to 3 m out of its own plot into the planted verge. **634 street trees stand inside a
+   depot** because of it (711 before this work, 418 before the widening). Half a depot plus 0.4,
+   derived rather than typed, is the fix.
+2. **`city/alignment.js` line 331 / `city/roads.js`'s signal pole.** `alignBlock` bends a junction's
+   signal pole onto the street lattice and leaves the tower beside it where it was built. Translating
+   the tower fixed 49 of the 50 that resulted; the last one is a pole **0.19 m** inside a tower at
+   chunk -23,539 of seed 413, and a rigid square cannot be made to agree with four junctions the
+   lattice bends by four different amounts.

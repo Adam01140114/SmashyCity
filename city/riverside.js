@@ -280,17 +280,35 @@ function riverNature(seed,b,groundAt){
   const span=WATER[1]-WATER[0]
   const u=where==='bank'?(flip?WATER[0]-at:WATER[1]+at)
    :WATER[0]+(flip?1-at:at)*span
-  const x=b.x+u+((n>>>13)%5-2)*.25, y=b.y+SPOTS[k]+((n>>>17)%5-2)*.15
-  // AND THE SURFACE IT ASKED FOR, or the spot is skipped. A weir in a car park is worse than no weir.
-  if(where==='bank'){
-   if(!dryAt(seed,x,y,groundAt))continue
-   if(u-w/2<7||u+w/2>41)continue                  // and off the road verge at either edge
-  }else{
-   if(!wetAt(seed,x,y,groundAt))continue
-   // a model that spans the channel has to span water all the way across it, not just at its middle
-   if(where==='water'&&!(wetAt(seed,x-w/2+.3,y,groundAt)&&wetAt(seed,x+w/2-.3,y,groundAt)))continue
+  const x=b.x+u+((n>>>13)%5-2)*.25
+  // AND IT LOOKS ALONG THE RIVER FOR ROOM, which is the same move the lay-by's telescope makes in
+  // city/verge.js and for the same reason. Everything here is positioned ACROSS the chunk off the WATER
+  // and ALONG it at one of four fixed spots, and the marker posts that edge a country road are
+  // positioned across the chunk off the KERB - 1.5 m behind it, which was 39.9 m on a 13.2 m
+  // carriageway and is 36.6 m on a 19.8 m one. The mill race stands at 36.2 m, on the far bank, and it
+  // is the one feature of the ten that is not mirrored, so it has only that bank to stand on: the post
+  // line walked into it and `clear` below refused ALL FOUR of its spots, because the posts are at 10,
+  // 17, 24, 31 and 38 along and the spots are at 10, 18, 30 and 38. A mill race is a stone leat on a
+  // bank and a few metres up or down that bank is still the same bank, so it moves rather than not
+  // being built - tools/catalogue.mjs had it as a model the world never places.
+  const spot=b.y+SPOTS[k]+((n>>>17)%5-2)*.15
+  let y=null
+  for(const d of [0,-3,3,-5.5,5.5]){
+   const cand=spot+d
+   if(cand-b.y-l/2<7||cand-b.y+l/2>41)continue    // off the junction mouths at either end
+   // AND THE SURFACE IT ASKED FOR, or the spot is skipped. A weir in a car park is worse than no weir.
+   if(where==='bank'){
+    if(!dryAt(seed,x,cand,groundAt))continue
+    if(u-w/2<7||u+w/2>41)continue                 // and off the road verge at either edge
+   }else{
+    if(!wetAt(seed,x,cand,groundAt))continue
+    // a model that spans the channel has to span water all the way across it, not just at its middle
+    if(!(wetAt(seed,x-w/2+.3,cand,groundAt)&&wetAt(seed,x+w/2-.3,cand,groundAt)))continue
+   }
+   if(!clear(b.items,x,cand,w,l,.3))continue
+   y=cand;break
   }
-  if(!clear(b.items,x,y,w,l,.3))continue
+  if(y==null)continue
   b.items.push({type,owner:b.id,id:b.id+'/n'+b.items.length,x,y,w,l,h:hh,
    g:groundAt(seed,x,y),block:type==='floodWrack',mat:type==='floodWrack'?'wood':undefined,
    style:(n>>>21)%6,face:down>0?1:0,side:u<(WATER[0]+WATER[1])/2?-1:1})
