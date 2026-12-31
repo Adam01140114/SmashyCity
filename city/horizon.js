@@ -351,6 +351,14 @@ export class Horizon{
   const want=wanted(cx,cy,id=>chunks?.has(id),far)
   const keep=new Set()
   let built=0
+  // Which slots were touched, so only that span of the buffer goes to the GPU. The whole thing is
+  // 760 slots x 54 vertices x 3 floats - 492 KB of positions and the same again of colours - and it
+  // was ALL sent every time one chunk was added or dropped, which while driving is most frames. Six
+  // chunks is 3.9 KB. Slots are handed out from a free list so they are not always next to each
+  // other; the span from the lowest touched to the highest is still far less than everything, and in
+  // the worst case it is exactly what was sent before.
+  let lo=Infinity,hi=-1
+  const touched=slot=>{if(slot<lo)lo=slot;if(slot>hi)hi=slot}
   for(const [i,j] of want){
    const id=i+','+j
    keep.add(id)
@@ -364,14 +372,28 @@ export class Horizon{
    const {position,color}=tile(seed,i,j)
    this.landPos.array.set(position,slot*this.VERTS*3)
    this.landCol.array.set(color,slot*this.VERTS*3)
-   this.slots.set(id,slot);built++
+   this.slots.set(id,slot);built++;touched(slot)
   }
   for(const [id,slot] of this.slots){
    if(keep.has(id))continue
    this.landPos.array.fill(0,slot*this.VERTS*3,(slot+1)*this.VERTS*3)
-   this.slots.delete(id);this.free.push(slot);built++
+   this.slots.delete(id);this.free.push(slot);built++;touched(slot)
   }
-  if(built){this.landPos.needsUpdate=true;this.landCol.needsUpdate=true}
+  if(built&&hi>=0){
+   for(const a of [this.landPos,this.landCol]){
+    let off=lo*this.VERTS*3,n=(hi-lo+1)*this.VERTS*3
+    // A range still sitting there means the renderer has not uploaded the last lot yet - two views
+    // in split screen each call this before either is drawn - so the two spans are unioned rather
+    // than one replacing the other. three.js puts the count back to -1 once it has sent it, which is
+    // how this tells the two cases apart. Without it a split-screen frame would drop whichever
+    // chunks the first view built.
+    if(a.updateRange.count!==-1){
+     const end=Math.max(a.updateRange.offset+a.updateRange.count,off+n)
+     off=Math.min(a.updateRange.offset,off);n=end-off
+    }
+    a.needsUpdate=true;a.updateRange.offset=off;a.updateRange.count=n
+   }
+  }
  }
  prepare(seed,cam,chunks,world){
   if(this.seed!==seed){
@@ -476,8 +498,13 @@ export class Horizon{
    }
   }
   this.lots.count=count
-  this.lots.instanceMatrix.needsUpdate=true
-  if(this.lots.instanceColor)this.lots.instanceColor.needsUpdate=true
+  // Only the slots in use go to the GPU. three.js sends an attribute whole unless updateRange says
+  // otherwise, so this was 6,400 matrices and 6,400 colours - 486 KB - every single frame however few
+  // far lots were in shot, and the renderer resets the range to -1 after each upload, so it has to be
+  // set again every time. Same reasoning as city/streets.js; tools/drawbudget.mjs holds the ceiling.
+  const im=this.lots.instanceMatrix,ic=this.lots.instanceColor
+  im.needsUpdate=true;im.updateRange.offset=0;im.updateRange.count=count*16
+  if(ic){ic.needsUpdate=true;ic.updateRange.offset=0;ic.updateRange.count=count*3}
  }
  render(gl,cam,seed,chunks,st={},world){
   // The air BEFORE the ridge is rebuilt, not after: prepare() is what decides whether to rebuild it,

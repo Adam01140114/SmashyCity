@@ -96,29 +96,96 @@ export function streetStep(g,h){
   }
 }
 
+// How many boxes the street-life batch can hold in one sweep. Named rather than written out in four
+// places, because tools/drawbudget.mjs reads it: the instance buffer is this many slots wide and the
+// bytes handed to the GPU each frame used to be all of them however few were in use.
+export const SLOTS=5200
+// How far past the edge of a view street life still has to be made. A chunk is 48 m square and every
+// distance test below measures to its CENTRE, so a chunk whose centre is this far out can still have
+// its nearest corner exactly on the edge of the picture. Anything tighter pops in.
+const CHUNK_REACH=34
 // One shared draw call for street life, shadows, gate lights and small district details.
 export class Streets {
   constructor(scene){
     const T=window.THREE
-    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),5200)
+    this.mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),SLOTS)
     this.mesh.frustumCulled=false
+    // instanceColor is normally made the first time setColorAt is called. box() writes the colour
+    // array itself, so it has to exist before the first render or the material compiles without
+    // USE_INSTANCING_COLOR and every box comes out white.
+    this.mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(SLOTS*3),3)
     this.matrix=new T.Object3D()
     this.color=new T.Color()
+    this.count=0
+    this.tints=new Map()
     scene.add(this.mesh)
   }
+  // THE PER-BOX WRITE, DONE BY HAND. This used to pose an Object3D and let three.js work out the
+  // matrix: position.set, scale.set, rotation.y, updateMatrix. That is four trigonometric calls for
+  // the Euler -> quaternion conversion and a full 3x3 compose, for a box that can only ever turn
+  // about one axis - and it ran 40,000 times a second in a phone-like frame (measured: 3,300 boxes a
+  // sweep at 12 frames a second).
+  //
+  // The matrix for "scale (w,h,l), turn yaw about Y, move to (x,z,-y)" is sparse and known, so it is
+  // written straight into the instance buffer, and every one of the sixteen numbers is what
+  // Object3D.updateMatrix produced - tools/drawbudget.mjs puts 4,000 real boxes through both and
+  // compares them, and the answer is 0 different.
+  //
+  // The half-angle form is kept rather than cos(yaw) and sin(yaw) because 1-2*sin(yaw/2)^2 and
+  // Math.cos(yaw) are not the same double, and it costs the same two trigonometric calls either way.
+  // HONESTLY: at float32, which is what the instance buffer holds, the two round to the same number -
+  // swapping to Math.cos(yaw) was tried as a mutation and the check stayed green, correctly, because
+  // it changes no pixel. So this is belt and braces rather than the thing that makes it safe. What
+  // makes it safe is the comparison, and that one does go red: turning the off-diagonal's sign round
+  // gives 3,000 differences of 4,000, and taking the depth scale from the height gives 2,975.
+  //
+  // The colour went through Color.set() and convertSRGBToLinear() per box - a string parse for the
+  // ones that are strings, and three Math.pow for all of them. The palette is a few hundred values
+  // and it is the same ones every frame, so it is worked out once per distinct colour, by the real
+  // three.js code, and kept. Measured interleaved in one page, 62,400 boxes a run, nine runs each:
+  // 4.2-8.0 ms before, 1.2-1.5 ms after - 71 ns a box down to 21 ns.
   box(x,y,z,w,l,h,color,yaw=0){
-    if(this.count>=5200)return
-    const m=this.matrix
-    m.position.set(x,z,-y)
-    m.scale.set(w,h,l)
-    m.rotation.y=yaw
-    m.updateMatrix()
-    this.mesh.setMatrixAt(this.count,m.matrix)
-    this.mesh.setColorAt(this.count++,this.color.set(color).convertSRGBToLinear())
+    const i=this.count
+    if(i>=SLOTS)return
+    const a=this.mesh.instanceMatrix.array,o=i*16
+    if(yaw){
+      const c2=Math.cos(yaw*.5),s2=Math.sin(yaw*.5),y2=s2+s2,yy=s2*y2,wy=c2*y2,cc=1-yy
+      a[o]=cc*w;a[o+1]=0;a[o+2]=-wy*w;a[o+3]=0
+      a[o+4]=0;a[o+5]=h;a[o+6]=0;a[o+7]=0
+      a[o+8]=wy*l;a[o+9]=0;a[o+10]=cc*l;a[o+11]=0
+    }else{
+      a[o]=w;a[o+1]=0;a[o+2]=0;a[o+3]=0
+      a[o+4]=0;a[o+5]=h;a[o+6]=0;a[o+7]=0
+      a[o+8]=0;a[o+9]=0;a[o+10]=l;a[o+11]=0
+    }
+    a[o+12]=x;a[o+13]=z;a[o+14]=-y;a[o+15]=1
+    let t=this.tints.get(color)
+    if(t===undefined){
+      // the real conversion, once: whatever three.js makes of this value is what gets stored
+      const k=this.color.set(color).convertSRGBToLinear()
+      t=[k.r,k.g,k.b]
+      if(this.tints.size>=4096)this.tints.clear()
+      this.tints.set(color,t)
+    }
+    const c=this.mesh.instanceColor.array,p=i*3
+    c[p]=t[0];c[p+1]=t[1];c[p+2]=t[2]
+    this.count=i+1
   }
-  draw(g,focus,sky){
+  // reach: how far the view being drawn actually sees on the ground, as third.js works it out for
+  // this very focus point and hands to sync(). Street life used to be made to fixed radii - 183 m to
+  // collect the chunks, 125 for the fairs and markets, 132 for the block art, 128 for the shop fronts
+  // - whatever the camera could see. In the default driving view it sees 43 m of ground (reach is
+  // 72 m: the corners of the picture plus six tenths of a chunk), so the markets were being built for
+  // a circle nine times the area that is on screen. The chase camera reaches 264 m and is not touched
+  // by this, which is the point of taking the number from the camera instead of choosing one.
+  //
+  // CHUNK_REACH is why this cannot pop: every test below measures to a chunk's centre, and a chunk
+  // reaches 34 m past its own centre, so a chunk kept at reach+34 still has its far corner outside
+  // the picture. Robert: "i never wanna see cars spawning out of thin air right in front of me".
+  draw(g,focus,sky,reach=1e4){
     this.sky=sky||{};this.focus=focus
     this.count=0
+    this.reach=Math.max(0,reach)+CHUNK_REACH
     prepare(this,g,focus)
     skyScene(this,g,focus)
     drawRocks(this,g,focus,ground)
@@ -287,17 +354,21 @@ export class Streets {
       }
       if(!a.delivery)this.box(a.x+s,a.y+c,z+1.6+t%1,.45,.45,.55,0xb3b6bc)
     }
+    // every radius below, held to what this view can actually see (draw's note on `reach`)
+    const V=this.reach
+    const rNear=Math.min(183,V),rShop=Math.min(128,V),rWalk=Math.min(86,V),rCrowd=Math.min(96,V)
+    const rFair=Math.min(125,V),rCity=Math.min(109,V),rArt=Math.min(132,V),rBlock=Math.min(112,V)
     const nearby=[]
     for(const b of g.world.chunks.values()){
       const d=Math.hypot(b.x+24-focus.x,b.y+24-focus.y)
-      if(d<=183)nearby.push({b,d})
+      if(d<=rNear)nearby.push({b,d})
     }
     nearby.sort((a,b)=>a.d-b.d)
-    for(const {b,d} of nearby)if(d<128)shopLife(this,g,b)
+    for(const {b,d} of nearby)if(d<rShop)shopLife(this,g,b)
     const budget=this.count+1730
-    for(const {b,d} of nearby)if(d<=86&&this.count<budget-630)sidewalks(this,g,b,d)
+    for(const {b,d} of nearby)if(d<=rWalk&&this.count<budget-630)sidewalks(this,g,b,d)
     for(const {b,d} of nearby){
-      if(d>96||this.count>=budget)break
+      if(d>rCrowd||this.count>=budget)break
       crowds(this,g,b,d)
     }
     for(const {b,d} of nearby){
@@ -323,25 +394,25 @@ export class Streets {
       // block and no kerb. Same distance and same box budget the land gets, so it costs a water chunk
       // exactly what it costs a field.
       if(b.hw||b.hw2||b.lake){
-       if(b.lake&&d<125&&this.count<4100)eventArt(this,g,b,mix(seed,b.i,b.j),ground)
+       if(b.lake&&d<rFair&&this.count<4100)eventArt(this,g,b,mix(seed,b.i,b.j),ground)
        continue
       }
       const n=mix(seed,b.i,b.j),time=t+n%100
       if(b.secret&&this.count<3950)signalLights(this,g,b,ground)
       if(b.north){
        northCoast.life(this,g,b,ground,d)
-       if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
+       if(d<rFair&&this.count<4100)eventArt(this,g,b,n,ground)
        continue
       }
-      if(d<109&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}
-      if(d<125&&this.count<4100)eventArt(this,g,b,n,ground)
+      if(d<rCity&&!b.rural&&!b.bw&&!b.coast&&this.count<3950){cityLife(this,g,b,ground,d,n);cityDetails(this,g,b,ground,d,n)}
+      if(d<rFair&&this.count<4100)eventArt(this,g,b,n,ground)
       fieldLife(this,g,b,n,d,ground)
       verge(this,g,b,n,d,ground)
-      if(d<132&&this.count<3900){
+      if(d<rArt&&this.count<3900){
        if(b.rural)wildlife(this,g,b,n,ground,focus)
        else blockArt(this,g,b,ground,focus)
       }
-      if(d<112)blockLife(this,g,b,ground,n,d)
+      if(d<rBlock)blockLife(this,g,b,ground,n,d)
       streetLife(this,g,b,ground,n)
       if(b.falls||b.vines||b.trail||b.mtn?.summit)outdoors(this,g,b,ground)
       if(b.bw){
@@ -416,8 +487,14 @@ export class Streets {
       this.person(g,r.x+r.dx,r.y+r.dy,g.t*.27,id,side*1.35,0,0,0,true)
     }
     this.mesh.count=this.count
-    this.mesh.instanceMatrix.needsUpdate=true
-    if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true
+    // HAND THE GPU THE BOXES THAT ARE IN USE, NOT THE WHOLE BUFFER. three.js uploads an attribute
+    // whole unless updateRange says otherwise, so this batch was sending 332,800 bytes of matrices
+    // and 62,400 bytes of colours every render - 395 KB - however few slots were filled. Downtown
+    // fills about 3,600 of 5,200, and a quiet road a few hundred. The renderer resets updateRange to
+    // -1 after each upload, so it has to be set again every sweep.
+    const im=this.mesh.instanceMatrix,ic=this.mesh.instanceColor
+    im.needsUpdate=true;im.updateRange.offset=0;im.updateRange.count=this.count*16
+    if(ic){ic.needsUpdate=true;ic.updateRange.offset=0;ic.updateRange.count=this.count*3}
   }
   // the zone at a point, remembered per chunk: person() runs for every figure on screen every frame
   wearZone(g,x,y){

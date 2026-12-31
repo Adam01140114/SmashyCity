@@ -8789,3 +8789,81 @@ cover the carriageway, the kerb stone and the footway that `terrain.js` lays on 
 a literal `11.2` and the street section added up to `11.13`; widening the road moved the second and
 would have left the first behind, with the outer 3.3 m of the tarmac riding the hillside while the
 middle of it was level. It is `ROAD_EDGE + 4.6` now.
+
+## Twelve frames a second on a phone, measured and halved
+
+Robert: *"make sure the game can run on a smooth 60fps cause rn im expeirnceing like 12 fps."*
+
+### The twelve were reproducible, and that was the whole first half of the job
+
+PERFORMANCE.md's headline is that the frame rate on this Mac is pinned to the refresh and detects
+nothing, which is true and is a statement about HEADROOM. Put the game at a landscape phone viewport
+(844x390 at device pixel ratio 2, touch emulation on) with the renderer's CPU slowed six times and it
+reads **12.05 frames a second, median of six runs** - the number he reported, on this machine, at one
+player. Everything after that is arithmetic rather than guesswork. The instrument is
+`tools/phonecost.mjs`; the full account, the conditions, and the three ways the harness got it wrong
+first are in PERFORMANCE.md, "Twelve frames a second on a phone".
+
+### What was costing it
+
+A CPU profile at that viewport, read as inclusive shares: `step` in `game.js` **46%**, `drive` in
+`third.js` **24-30%**, `logical` in `alignment.js` 13% with nine tenths of that under `step`. Inside
+`drive`: chunk-mesh building 7.5%, the street-life sweep 6-10%, three.js's own render 4-6%. Not the
+shader count (12 programs in the whole scene), not the draw calls (62-88), and not unaccounted GPU
+time.
+
+And one thing nobody had looked for: **the game renders nearly twice for every frame it shows.**
+`city/main.js` has a `setInterval(...,16)` beside `requestAnimationFrame` that calls `frame()` again
+whenever the last one took 29 ms or more. At 60 fps it never fires and the ratio is exactly 1.00;
+slowed six times it is 1.74 and slowed ten times 1.50. The simulation is not duplicated - `g.step`
+runs off an accumulator and the step rate held at 120 a second throughout - but every bit of the
+drawing half is. That is `main.js`, which was another agent's file this session, so it is written
+down with its number rather than fixed.
+
+### The four changes
+
+All in the drawing files, none of them a trade, and the first one provably cannot change a pixel.
+
+1. `city/streets.js` `box()` writes the instance matrix and the linear colour straight into the
+   buffers instead of posing an `Object3D` and parsing a colour per box: **71 ns a box to 21 ns**,
+   interleaved in one page, nine runs each, ranges disjoint. The half-angle form is kept rather than
+   `Math.cos(yaw)` so the sixteen floats are bit for bit what `updateMatrix` made; `tools/drawbudget.mjs`
+   checks 4,000 real boxes against three.js every run and the answer is 0 different.
+2. Only the slots in use go to the GPU. three.js sends an attribute whole unless `updateRange` names a
+   part - so the street batch sent all 5,200 matrices and colours and the far-lot batch all 6,400,
+   every render, and the coarse-land buffer sent 492 KB whenever one chunk of it changed.
+3. `city/third.js` `sync()` builds chunk meshes to **`min(150, reach + 34)`** instead of a flat 150 m.
+   The view the game starts in sees 43 m of ground - `reach` is 72 m, worked out ten lines above the
+   call from the very frustum being drawn - so the flat floor built, kept, traversed and drew four
+   times the area on screen, and the `graphics: 'low'` setting the governor turns on by itself could
+   not touch it because `Math.max` swallowed it. 34 m is a chunk's half-diagonal, which is why nothing
+   that was ever on screen stops being drawn.
+4. No multisampling on a phone - four samples a pixel across 843,000 pixels of a long fragment
+   shader - with `?aa=1` and `?aa=0` to force it either way. It belongs on a slider in `TUNE`; a
+   context's sample count is fixed when the context is made, and `city/tune.js` was another agent's
+   file. The key to add is `antialias: 'auto' | 'on' | 'off'`, and the menu has to say it needs a reload.
+
+### What it bought
+
+Paired and interleaved between a worktree at `db71e93` and one with the change, one browser at a time,
+same place, car pinned so the world cannot move between the halves, load printed with every row:
+
+| | before | after |
+|---|---|---|
+| frame p50, median of 6 | **84.3 ms (12.05 fps)** | **31.1 ms (32.5 fps)** |
+| paired ratios | 2.55, 2.14, 2.24, 1.98, 1.30, 4.12 - all six the same way | |
+| `city.quality` | 0.6-0.9 | 0.6-1.0 (so not bought with resolution) |
+| bytes a render | 525.6 KB | 383.3 KB |
+| chunk meshes the view keeps | 36-39 | 21-23 |
+
+**Still a long way from 60**, and the rest of the distance is mostly in files this did not own: the
+simulation half, and `main.js`'s duplicate frame.
+
+### What guards it
+
+`tools/drawbudget.mjs`, a check rather than a tool: a ceiling on the bytes one render hands the GPU, a
+ceiling on the chunk meshes the default driving view keeps, and an assertion that the hand-written
+instance matrix is still bit for bit three.js's. Mutation tested all three ways - take `updateRange`
+off and it reads 881 KB; put the flat 150 m floor back and the mesh count doubles; use `Math.cos(yaw)`
+in `box()` and half the writes differ. Counts, not frame rates, for the reason the top of
+PERFORMANCE.md gives: a check pinned to a frame rate on this Mac would pass after a regression.

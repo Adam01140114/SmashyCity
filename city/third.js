@@ -241,7 +241,38 @@ export class Third{
   // because `atmos()` leaves the veil transparent when there is no fog. Measured in tools/lightwall.mjs
   // from the compositing arithmetic, and in the game with tools/abshot.mjs --lift.
   this.canvas.after(this.gradeEl,this.glow,this.veilEl)
-  this.gl=new T.WebGLRenderer({canvas:this.canvas,antialias:true,alpha:true});this.gl.outputEncoding=T.sRGBEncoding
+  // MULTISAMPLING IS A PHONE'S MOST EXPENSIVE SETTING AND IT WAS ON EVERYWHERE. `antialias:true`
+  // gets a 4x multisampled framebuffer (measured: SAMPLES = 4 in this build), so every pixel of the
+  // view carries four depth and colour samples and is resolved down at the end of the frame. On a
+  // desktop that is close to free. On a phone it is not: the canvas there is innerWidth x min(dpr,
+  // 1.6) - on a landscape 844x390 screen that is 1350x624, 843,000 pixels, 3.4 million samples - and
+  // the fragment shader this file compiles is a long one, with two `discard`s in it that stop the
+  // tile hardware from rejecting hidden pixels early.
+  //
+  // So: multisampling where the pixels are cheap, and none where the device is a phone. The test is
+  // the same one city/main.js uses for `isTouch` - a coarse pointer that cannot hover - or a screen
+  // of 2.5 device pixels or more, which is a phone (3) rather than a Retina laptop (2). Robert's Mac
+  // keeps its multisampling; it is pinned to the refresh rate with the main thread 56-68% idle and
+  // has nothing to gain from losing it. `stencil` is asked for and never used - nothing in this game
+  // draws a stencil - and it costs a second buffer the size of the view.
+  //
+  // HONESTLY STATED: this Mac cannot measure what it buys. CPU throttling slows the renderer's main
+  // thread and leaves the GPU alone, so no configuration reachable here is fill-rate bound; see
+  // PERFORMANCE.md. What CAN be said from here is that it is four samples a pixel that a phone is
+  // paying for and nothing in the picture needs, because the pixels are already smaller than the
+  // thing being smoothed.
+  // `?aa=1` forces it back on and `?aa=0` forces it off, on any device, because this is a thing you
+  // have to SEE to judge and Robert judges it on his own phone. It belongs in the dev menu beside the
+  // other sliders - `TUNE` in city/tune.js is where those live - and cannot go there from here,
+  // because a WebGL context's sample count is fixed when the context is made and TUNE is another
+  // agent's file today. The key to add is `antialias: 'auto' | 'on' | 'off'`, read here instead of
+  // the test below; it needs a page reload to take effect and the menu has to say so.
+  const aa=new URLSearchParams(location.search).get('aa')
+  const phone=aa!=null?aa==='0'
+   :(window.devicePixelRatio||1)>=2.5
+   ||(matchMedia('(pointer:coarse) and (hover:none)').matches&&(navigator.maxTouchPoints||0)>0)
+  this.phone=phone
+  this.gl=new T.WebGLRenderer({canvas:this.canvas,antialias:!phone,alpha:true,stencil:false});this.gl.outputEncoding=T.sRGBEncoding
   this.gl.setClearColor(0,0);this.gl.autoClear=false
   this.scene=new T.Scene();this.scene.fog=new T.Fog(0xbfe3f2,FOG_NEAR,FOG_FAR)
   this.scene.add(new T.HemisphereLight(0xfff6e4,0x6a7890,1.05))
@@ -1572,13 +1603,28 @@ void main(){
   this.world=g.world;for(const mt of [this.waterMat,this.lavaMat,this.iceMat])if(mt)mt.uniforms.uT.value=t
   for(const e of this.chunks.values()){for(const s of e.turning||[])s.rotation.z=t*.9+s.userData.sail;for(const s of e.beams||[])s.rotation.y=t*.75}
   this.streets??=new Streets(this.scene)
-  this.streets.draw(g,f,this.st)
+  this.streets.draw(g,f,this.st,reach)
   this.marks(g,t)
   this.rubber??=new Rubber(this.scene)
   this.rubber.draw(g)
   // the chunks: build what's near, drop what's gone (a couple a frame, so it never stutters)
   // Build the nearest 84 metres immediately, then favour the direction of travel.
-  const want=new Set,R=Math.max(150,reach*(this.st?.graphics==='low'?.78:this.st?.graphics==='high'?1.08:1)),pending=[];let built=0
+  // HOW FAR OUT CHUNK MESHES ARE BUILT. The floor used to be a flat 150 m, and that is the wrong
+  // number for the view the game starts in. `reach` is this camera's own sight, worked out ten lines
+  // above the call to sync() from the very frustum being drawn, and in the default driving view it is
+  // 72 m - the corners of the picture plus six tenths of a chunk, so about 43 m of ground is actually
+  // on screen. A flat 150 m therefore built, kept and traversed four times the area the player can
+  // see, in the one view a phone is most likely to be in. (Worse: the 'low' graphics setting, which
+  // the governor turns on by itself at quality 0.6, multiplies `reach` by .78 - and the flat floor
+  // swallowed that whole, so the setting meant to help a struggling device did nothing at all here.)
+  //
+  // The floor is now the view's own reach plus a chunk's half-diagonal, capped at the old 150. A
+  // chunk is 48 m square and `d` below is measured to its CENTRE, so a chunk centred at reach+34
+  // still has its nearest corner on the far edge of the picture: nothing that was ever drawn stops
+  // being drawn. Every other caller of sync() passes 150, 190, 238 or the chase camera's 264 and so
+  // is left exactly as it was - this only moves for a view that sees less than 116 m.
+  const floor=Math.min(150,reach+34)
+  const want=new Set,R=Math.max(floor,reach*(this.st?.graphics==='low'?.78:this.st?.graphics==='high'?1.08:1)),pending=[];let built=0
   if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){for(const F of this.farM)if(F){this.scene.remove(F);F.geometry.dispose();F.material.dispose()}this.farM=null}}
   this.far(g,f.x,f.y,vi)
   for(const b of g.world.chunks.values()){

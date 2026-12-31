@@ -775,3 +775,206 @@ the share and does not judge it; limits 1 and 3 are maxima, and a subset can onl
 | both reverted | green, 520,643 boxes, 8.66%, no limit passed |
 
 It runs in sixteen seconds over the whole world, so it is cheap enough to be a check rather than a tool.
+
+---
+
+## Twelve frames a second on a phone: where they actually go
+
+Robert, 30 December: *"make sure the game can run on a smooth 60fps cause rn im expeirnceing like
+12 fps."* Everything above this line was measured at one player on this Mac and says, correctly, that
+the frame rate here detects nothing. This section is the first measurement taken at something shaped
+like his phone, and the first one in which the twelve frames a second are reproducible.
+
+| | |
+|---|---|
+| The instrument | `tools/phonecost.mjs` (a TOOL) - phone viewport, phone pixel ratio, touch emulation, CPU throttle |
+| The check that holds it | `tools/drawbudget.mjs` (a CHECK) - bytes a render, chunk meshes a view, and the hand-written instance matrix |
+| Conditions for every number below | seed 413, one player, view 0 (the view the game starts in), 844x390 at device pixel ratio 2, touch emulation on, `Emulation.setCPUThrottlingRate` 6, load average 9-16, parked and pinned |
+
+**A throttled number is not a number about this Mac.** Say the rate and the load every time.
+
+### The configuration, and why it is believable
+
+`tools/hotspots.mjs --mobile --throttle 6` at Downtown reads **frame p50 103 ms - 9.7 fps** with
+`city.quality` at 0.6-0.7. That is Robert's twelve, reproduced, on this machine, at one player. The
+same point unthrottled at the same phone viewport reads 16.6 ms at quality 1.0 with 1.1 ms of
+simulation and 2.3 ms of drawing, which is this file's headline all over again: there is more machine
+here than there is game, and the throttle is what takes the headroom away.
+
+Three things the harness had to learn the hard way, each of which produced a wrong number first:
+
+1. **Set the phone viewport BEFORE the page loads.** `city/third.js` decides whether to ask for
+   multisampling when the renderer is constructed, which is during page load. An override applied
+   after the game is up measures a DESKTOP renderer in a phone-shaped window.
+2. **A phone holds its own throttle down.** `autoGas` in `city/main.js` is on for every touch device,
+   so a "parked" sample still carried the car 43 m in eight seconds. Five paired runs of the same
+   coordinate reported zone Downtown, Sunset Strip and Bluewater Bay, with street-life box counts from
+   1,056 to 2,754. That is not a before and an after, it is two different places (trap 3, and
+   MACHINE.md's "worthless if the world moved between the halves"). The tool now puts the car back
+   each frame; the traffic, the clock, the streaming and the camera are untouched.
+3. **`window.SC.perf()`'s sim and draw rings are not cleared when the throttle goes on.** They hold
+   300 samples, so a ten-second run at twelve frames a second is still mostly unthrottled frames.
+   Read the frame deltas the tool takes itself, not those, unless the run is long enough to replace
+   all 300.
+
+### The finding nobody had looked for: the game renders nearly twice per frame it shows
+
+`city/main.js` has, beside `requestAnimationFrame`, a `setInterval(..., 16)` that calls `frame()`
+again whenever the last frame took 29 ms or more. At 60 fps it never fires. On anything slower it
+fires constantly, and `frame()` draws the whole world. Counted by wrapping `WebGLRenderer.render` and
+`game.step` in a running game, one player, phone viewport:
+
+| | renders per animation frame | steps a second |
+|---|---|---|
+| unthrottled, 60 fps | **1.00** | 120 |
+| CPU slowed 6x (8.7 fps) | **1.74** | 120 |
+| CPU slowed 10x (2.2 fps) | **1.50** | 94 |
+
+**The simulation is not duplicated** - `g.step` runs off an accumulator, so its total per second is
+fixed - but everything in the drawing half is: `third.drive`, `sync`, the street-life sweep, the
+chunk-mesh budget, the sky state, the navigation update, the HUD. At twelve frames a second that is
+about 16 ms of drawing done per extra call, roughly eleven extra calls a second: **of the order of a
+sixth of the wall clock spent drawing frames that are never shown.** The browser presents one frame
+per refresh; the rest is thrown away.
+
+It is in `city/main.js` and was not this agent's file to change. The measurement is here so that
+whoever owns it can.
+
+### Where the rest of it goes: a CPU profile at the phone viewport
+
+`Profiler` at 200 us, 12-16 s, Downtown, CPU slowed 6x, read as INCLUSIVE shares (a share is a ratio,
+so the machine's share divides out - see "Measuring anything at all on a machine running sixteen
+agents"). `(idle)` is 0.7%, so the main thread really is saturated, which is the whole point of the
+throttle.
+
+| | share of all CPU | whose file |
+|---|---|---|
+| `frame` main.js | 84.7% | main.js |
+| **`step` game.js** | **46.1%** | game.js, physics.js, traffic.js, alignment.js, terrain.js, world.js |
+| **`drive` third.js** | **24-30%** | third.js |
+| &nbsp;&nbsp;`sync` third.js | 17.6-20.7% | third.js |
+| &nbsp;&nbsp;&nbsp;&nbsp;`chunk` third.js | **7.5%** | third.js |
+| &nbsp;&nbsp;&nbsp;&nbsp;`draw` streets.js | 5.9-10.5% | streets.js |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;`eventArt` happenings.js | 25% of streets.draw | happenings.js |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;`sidewalks` + `crowds` curb.js | 26% of streets.draw | curb.js |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;`person` streets.js | 12% of streets.draw | streets.js |
+| &nbsp;&nbsp;`render` three.min.js | 4.4-6.5% | three.js |
+| `logical` alignment.js | 13.2%, nine tenths of it under `step` | alignment.js |
+
+**The simulation is the bigger half of a phone frame and it is not in the drawing files.** `logical`
+is still the single most expensive function even after being cut by 17%, and three quarters of what it
+is asked is asked by `step`, not by anything that draws.
+
+### What is not the problem
+
+Worth writing down, because all three were on the suspect list and all three were checked:
+
+* **Shader and material count.** 12 programs in the whole scene. A phone GPU hates state changes and
+  there are barely any to hate.
+* **Draw calls.** 62-88 at Downtown. The world is merged per chunk into one buffer geometry with
+  vertex colours and street life is one `InstancedMesh`, so the box count never becomes a call count.
+* **Unaccounted GPU time.** The frame was 103 ms while the game's own two halves came to 44, which
+  looked like 59 ms of GPU wait. It is not: `perf()`'s halves are PER `frame()` CALL and there are
+  1.74 of those per animation frame. 1.74 x 44 is 77 ms, and the navigation update, `controls()`,
+  `net.tick` and the HUD are in neither half. The frame is CPU bound and accounted for.
+
+### The one thing this Mac cannot measure, stated rather than guessed
+
+`Emulation.setCPUThrottlingRate` slows the renderer's main thread. **It does not slow the GPU.** No
+configuration reachable from this machine is fill-rate bound, so nothing here can measure what a
+mobile GPU pays for the fragment shader `city/third.js` compiles - and that shader is a long one, with
+two `discard`s in it (the cutaway and the occluder dither) that stop tile hardware from rejecting
+hidden pixels early, several `sin` and `exp` per fragment unconditionally, and up to ten slab
+intersections wherever a headlight falls. A phone at quality 1.0 draws about 843,000 pixels of it.
+Anything said about that from here is reasoning, not measurement, and should be said as such.
+
+### What was changed, and what it bought, measured the same way twice
+
+Four changes, all of them in the drawing files, none of them a trade:
+
+1. **`city/streets.js` `box()` writes the instance matrix and colour itself.** It used to pose an
+   `Object3D` - `position.set`, `scale.set`, `rotation.y`, `updateMatrix` - which is four trigonometric
+   calls for the Euler-to-quaternion conversion and a full compose, for a box that can only turn about
+   one axis; and `Color.set(value).convertSRGBToLinear()`, which is a string parse for the ones that
+   are strings and three `Math.pow` for all of them. 3,300-3,800 boxes a sweep, 40,000 a second in a
+   phone frame. Interleaved in one page, 62,400 boxes a run, nine runs each: **4.2-8.0 ms before,
+   1.2-1.5 ms after - 71 ns a box down to 21 ns**, ranges disjoint. The sixteen floats are BIT FOR BIT
+   what three.js produced (the half-angle form is kept for exactly that reason), so the picture cannot
+   have changed; `tools/drawbudget.mjs` asserts it over 4,000 real boxes every run.
+2. **Only the slots in use are uploaded.** three.js sends a buffer attribute whole unless
+   `updateRange` names a part, and resets the range after every upload - so the street batch sent all
+   5,200 matrices and colours, and the far-lot batch all 6,400, every single render.
+3. **`city/third.js` `sync()` builds chunk meshes to the view's own reach, not to a flat 150 m.** The
+   view the game starts in sees 43 m of ground; a flat floor built, kept, traversed and drew four
+   times that. The floor is now `min(150, reach + 34)` - a chunk's half-diagonal, because `d` is
+   measured to a chunk's centre - so nothing that was ever on screen stops being drawn, and every
+   other caller of `sync()` (150, 190, 238, 264) is untouched.
+4. **No multisampling on a phone.** `antialias:true` gets four samples a pixel (measured: `SAMPLES`
+   = 4); a phone at quality 1.0 draws ~843,000 pixels of a long fragment shader. Off where the device
+   pixel ratio is 2.5 or more, or the pointer is coarse and cannot hover. `?aa=1` / `?aa=0` overrides
+   it on any device. `stencil` is no longer asked for; nothing draws one.
+
+**The deterministic half, from `tools/drawbudget.mjs` at Downtown, view 0, standing still** - these
+read the same on a loaded Mac, a quiet one and a phone:
+
+| | before (`db71e93`) | after |
+|---|---|---|
+| bytes handed to the GPU per render | **525.6 KB** | **383.3 KB** |
+| &nbsp;&nbsp;of which the street batch | 385.9 KB | 243.3 KB |
+| chunk meshes the driving view keeps | **36-39** | **21-23** |
+| street-life boxes in the batch | 3,727-3,806 | 3,154-3,444 |
+| draw calls / triangles | 78 / 179,812 | 78 / 175,348 |
+| instance writes differing from three.js | 0 of 4,000 | 0 of 4,000 |
+
+**The frame, paired and interleaved.** Six pairs, alternating between one worktree at `db71e93` and
+one with the change, one browser at a time, same place, car pinned, 8 s each, phone viewport, CPU
+slowed 6x, load average 5.7-25.1 and printed with every row:
+
+| pair | before p50 | after p50 | ratio | load before / after |
+|---|---|---|---|---|
+| 1 | 71.7 ms (13.9 fps) | 28.1 ms (35.6 fps) | 2.55x | 7.7 / 5.7 |
+| 2 | 72.9 ms (13.7 fps) | 34.0 ms (29.4 fps) | 2.14x | 10.6 / 25.1 |
+| 3 | 54.1 ms (18.5 fps) | 24.1 ms (41.5 fps) | 2.24x | 20.3 / 9.7 |
+| 4 | 95.7 ms (10.4 fps) | 48.3 ms (20.7 fps) | 1.98x | 11.0 / 7.2 |
+| 5 | 109.7 ms (9.1 fps) | 84.7 ms (11.8 fps) | 1.30x | 8.8 / 7.6 |
+| 6 | 106.0 ms (9.4 fps) | 25.7 ms (38.9 fps) | 4.12x | 8.9 / 7.9 |
+| **median** | **84.3 ms (12.05 fps)** | **31.1 ms (32.5 fps)** | **2.19x paired** | |
+
+**Read the pairs, not the ranges.** The raw ranges overlap, because one "after" run came in at 84.7 ms
+on a machine that was not obviously busier - so by this file's own rule the ranges alone say CANNOT
+TELL. The PAIRED comparison does not: all six pairs moved the same way and the smallest of them is
+1.30x. Six of six in one direction is one chance in sixty-four.
+
+And **`city.quality` did not buy it.** It read 0.6-0.9 before and 0.6-1.0 after, at the same 302,940
+drawn pixels - so the faster frame is not a smaller picture, which is the one way a frame-rate figure
+in this project has lied before.
+
+### How far from 60 it still is
+
+**A median of 12.05 frames a second became a median of 32.5, under conditions that reproduce what
+Robert reported.** That is a little over half way, and the remaining distance is mostly not in the
+drawing files: at the phone viewport `step` in `game.js` is 46% of all CPU against `drive`'s 24-30%,
+and `city/main.js`'s extra `frame()` call is still throwing away of the order of a sixth of the wall
+clock on frames nobody sees. Neither was this agent's file. The next two places to look, with the
+measurements that say so, are those.
+
+### Which of the four changes did it: NOT SEPARABLE, and that is the honest answer
+
+The 2.19x is paired, interleaved and six of six. **Attributing it to one of the four changes failed,
+twice, and by this file's own rule both attempts say CANNOT TELL.**
+
+| isolation, same harness, interleaved pairs in one tree | result |
+|---|---|
+| multisampling forced on against forced off, 4 pairs | 31.4/27.5, 62.5/26.0, 70.0/55.6, 48.5/66.4 - three pairs favour off, **one reverses** |
+| `sync()`'s floor flat at 150 m against `min(150, reach+34)`, 3 pairs | 53.4/57.1, 26.6/27.1, 71.9/41.5 - **two of three favour the FLAT floor** |
+
+The GPU here is real hardware - `ANGLE Metal Renderer: Apple M4`, not SwiftShader - and
+`setCPUThrottlingRate` does not touch it, so four samples across 303,000 pixels costs this machine
+almost nothing and the multisampling split was never going to resolve on it. The chunk-mesh radius is
+justified by a count that does not move with the machine (36-39 meshes down to 21-23, and the same
+again in kept geometry, scene-graph objects and chunk builds a metre travelled) rather than by a
+frame time this Mac can see.
+
+**So: the four together are worth 2.19x at a phone viewport under a 6x CPU throttle, and nothing here
+can say which one.** Anyone picking this up should keep all four, and should not quote any of them
+individually.

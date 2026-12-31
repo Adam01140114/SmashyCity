@@ -5127,3 +5127,44 @@ initialization"* - and only when `tools/roadblock.mjs` happened to be the entry 
 The answer is not to make every reader lazy. It is `city/roadwidth.js`: a leaf module that imports
 nothing, so it is always fully loaded before anything that asks for it, and any file in the game may
 read it at its top. If you add a constant the whole world reads, put it in a leaf.
+## Four thousand of four thousand differ, and nothing is wrong
+
+`city/streets.js` `box()` stopped posing an `Object3D` per box and now writes the sixteen floats of
+the instance matrix itself. The only thing that makes that safe is a check that the sixteen floats are
+what three.js would have made, so `tools/drawbudget.mjs` writes 4,000 real boxes both ways and
+compares them. The first version said **4,000 of 4,000 differ** and printed two rows of numbers that
+look identical:
+
+```
+written   [0.019999999552965164, 0, 0, 0, 0, 0.009999999776482582, ...]
+three.js  [0.02,                 0, 0, 0, 0, 0.01,                 ...]
+```
+
+**It was comparing a float32 against a float64.** `instanceMatrix.array` is a `Float32Array`; the old
+code reached it through `setMatrixAt` -> `Matrix4.toArray`, so it stored 0.019999999552965164 too.
+`Matrix4.elements` is a `Float64Array` and holds 0.02. Both paths write the same float32 and the check
+said every one of four thousand was wrong. Put three.js's answer through a scratch `Float32Array`
+first and the count went to 517.
+
+**Then 517 of 4,000 differed, and nothing was wrong either.** The differing slots were 4 and 9 - two
+of the four that are always zero - and both printed as `0`. They are `-0` from three.js whenever the
+yaw is negative, because the quaternion's x is `0 * negative` = `-0` and `(-0 - 0) * sy` is `-0`.
+`Object.is(-0, 0)` is `false` and **nothing else tells them apart**: they multiply, add and rasterise
+identically. The comparison uses `===`, with an explicit arm for NaN, because `city/reactions.js`
+relies on a NaN matrix rasterising nothing and `NaN === NaN` is false.
+
+With both fixed: 0 of 4,000, and two mutations that really do change the picture - flipping the
+off-diagonal's sign, and taking the depth scale from the height - give 3,000 and 2,975.
+
+**The general rule: compare through the container the value will actually live in.** A check that
+reads one representation and asserts against another reports a difference that does not exist, and the
+first instinct on seeing 4,000 of 4,000 is to revert a correct change.
+
+### And one mutation that correctly stayed green, which is the more useful half
+
+Replacing the half-angle form in `box()` with `Math.cos(yaw)` and `Math.sin(yaw)` changes the double
+and **not** the float32, so it changes no pixel - and the check stayed green. That was a surprise
+(the code's own comment claimed the half-angle form was what made it safe, and that comment is now
+corrected). A check that reddens on a change nobody can see is a check somebody will switch off.
+Mutation testing is for proving a check CAN fail; a mutation that should not redden it is worth
+running too.
