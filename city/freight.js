@@ -1,12 +1,57 @@
 import {ridgeI} from './outdoors.js'
+// straight from terrain.js, the way city/game.js takes it. Called inside expedition(), never at the
+// module body: terrain.js is inside an import cycle and a const read there is in its dead zone.
+import {ground} from './terrain.js'
 import {massif} from './mountain.js'
 
 const surfaceNames={gravel:'Gravel',rock:'Wet rock',dirt:'Loose dirt',mud:'Mud',ford:'Ford'}
 const value=j=>Math.round(j.pay*(.18+.82*(j.health/100)**2))
+// A MARKER THE TRUCK CANNOT REACH IS A MARKER POINTING AT A WALL.
+//
+// The expedition's markers were fixed offsets from the ridge, so the leg between two of them was a
+// straight line across whatever ground happened to be there. On seed 2 the first leg of the peak
+// run, Mica Mine to Timber fork, crossed a bank whose steepest metre is 95%: the pickup stopped dead
+// 18 m short at 0.00 m/s on a 65% slope with full health and nothing touching it, and the job could
+// never be finished. tools/backcountry.mjs states the rule it was written against - past about 60% a
+// pickup at full throttle does not move - and GEOGRAPHY.md puts an exceptional climb at 12-20%.
+//
+// This is not a seed 2 fix. A marker is placed where the leg to it can actually be driven, at every
+// seed: the nominal spot first, so nothing moves on the seeds that were always fine, then a short
+// search around it. It is the same shape as the river's bank clamp and the mill race's search along
+// the bank - ask for the spot you want, take the nearest one that works.
+//
+// WHY 0.45 AND NOT 0.60: 60% is where the truck stops moving at all, which is a cliff edge to sit
+// on, and a leg is measured in 44 steps so a metre steeper than the sample can hide between two of
+// them. The legs that complete today are all under 0.19, so 0.45 leaves the working routes untouched
+// with room to spare and still refuses a wall.
+const DRIVABLE=.45
+// the steepest metre on the straight line between two points - the same measurement
+// tools/backcountry.mjs reports when a truck gives up, so the two cannot disagree about a leg
+function steepestOn(seed,ground,ax,ay,bx,by){
+ const n=44,dL=Math.hypot(bx-ax,by-ay)/n
+ if(!dL)return 0
+ let worst=0,prev=ground(seed,ax,ay)
+ for(let k=1;k<=n;k++){const t=k/n,h=ground(seed,ax+(bx-ax)*t,ay+(by-ay)*t)
+  worst=Math.max(worst,Math.abs(h-prev)/dL);prev=h}
+ return worst
+}
+
 export function expedition(g,peak){
  const i=ridgeI(g.seed),X=48*i
  const stop=(name,x,y)=>({name,x:X+x,y})
- const mine=stop('Mica Mine',24,264),fork=stop('Timber fork',46,264)
+ const mine=stop('Mica Mine',24,264)
+ // Timber fork, put where the climb out of the mine is a climb rather than a wall. The offsets are
+ // tried in order and the first that works wins, so a seed whose nominal spot is already drivable
+ // keeps the marker it has always had and nothing about those routes changes by a metre.
+ let fork=stop('Timber fork',46,264),forkWorst=Infinity
+ for(const [dx,dy] of [[0,0],[0,-8],[0,8],[-6,-8],[-6,8],[6,-8],[6,8],[-10,0],[10,0],[0,-16],[0,16]]){
+  const cand=stop('Timber fork',46+dx,264+dy)
+  // both legs it sits on: the climb up from the mine, and the run on to the spur
+  const worst=Math.max(steepestOn(g.seed,ground,mine.x,mine.y,cand.x,cand.y),
+                       steepestOn(g.seed,ground,cand.x,cand.y,X+68,273))
+  if(worst<forkWorst){fork=cand;forkWorst=worst}
+  if(worst<DRIVABLE)break                  // the nominal spot is tried first, so it wins when it works
+ }
  const points=peak?[mine,fork,stop('East spur',68,273)]:[
   stop('Vineyard',72,168),stop('Fern bend',78,208),stop('Ford',78,225),
   stop('Lower trail',70,244),stop('Mine turn',65,260),fork,mine]

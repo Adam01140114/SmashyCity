@@ -5469,3 +5469,27 @@ At half a metre both errors are under 1.5%, against 11% of headroom under the th
 lesson as "WHEN A MEASUREMENT SAMPLES, THE ORDER IT SAMPLES IN IS PART OF THE ASSERTION", one step
 along: **when a measurement samples, the SPACING is part of it too, and a quantity that is a
 difference of two measurements inherits both quantisations.**
+
+
+## A suspended child is not a slow check, and nothing here can tell them apart
+
+2026-12-30. A batch of nine checks sat at three results for forty minutes. `reap.mjs` said the
+machine was healthy, the load average was 7 on ten cores, and nothing had been running longer than
+its 45-minute threshold - so every instrument said "it is just sharing the machine". It was not
+running at all. `node tools/pageerr.mjs` was in state **T**, suspended, and its parent was the
+batch's own shell.
+
+It was stopped when the harness moved the foreground command into the background. A suspended
+process burns no CPU, ages slowly, and holds its parent open forever, so:
+
+- **`reap.mjs` structurally cannot see it.** Its test is age and duplicates; a wedged run under
+  45 minutes looks exactly like a healthy one, and a wedged run OVER 45 minutes is reported as
+  "may be starved, not hung", which is the opposite of the truth.
+- **Load average argues the wrong way.** A suspended job makes the machine look quiet, which reads
+  as "nothing is wrong" when it is the symptom.
+- It was found by another agent in passing, who correctly left it alone because it belonged to
+  somebody else's shell.
+
+**`ps -o stat` is the only thing that answers it.** `T` is stopped; `R`/`S` is alive. When a batch
+stops producing results and the machine looks fine, check the state before you conclude it is slow -
+and kill your own by PID, never by name pattern while other agents are live.
