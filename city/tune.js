@@ -102,6 +102,12 @@ export const SWITCH={
  // one filter on the door every chunk's items come through (city/world.js), not a flag in each of
  // the dozen files that plant trees.
  bigTrees:true,     // trees tall enough to hide you: off, they are never planted (city/world.js)
+ // Robert asked for a checkbox for the boost. Off, no car has a turbo at all: the bar does not
+ // fill, the button does nothing and the strip that shows it is not drawn - a gauge for something
+ // that cannot happen is worse than no gauge. It is one gate on the command (city/main.js), not a
+ // flag in the physics, so a car that is already boosting when it is switched off coasts down
+ // through its own drain rather than stopping dead.
+ boost:true,        // the turbo: off, no car has one (city/main.js, city/physics.js)
 }
 const SWITCH_DEFAULTS={...SWITCH}
 export const SWITCH_LABEL={
@@ -110,6 +116,7 @@ export const SWITCH_LABEL={
  escape:['Losing the cops','off, a manhunt can never be shaken: they keep hunting until you are busted'],
  skyscrapers:['Skyscrapers','off, Downtown is built without its towers - ordinary blocks stand where they would have been'],
  bigTrees:['Big trees','off, no tree tall enough to hide your car is planted anywhere - the small ones stay'],
+ boost:['Turbo boost','off, no car has a turbo: the bar is gone, the button does nothing, and nothing on screen offers it'],
 }
 export function setSwitch(k,on){
  if(!(k in SWITCH))return SWITCH[k]

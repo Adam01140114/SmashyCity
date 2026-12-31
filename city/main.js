@@ -212,6 +212,9 @@ const audio=new AudioRig(),city=new City($('road')),g=new Getaway(events,{...pre
 // checked by reading the code and hoping, because nothing could reach the world from outside - and a
 // thing that draws correctly and is invisible has cost this project whole sessions. Off unless asked for.
 if(new URLSearchParams(location.search).get('dev')==='1')window.__dev={g,city,prefs,audio,get TC(){return TC},get canAct(){return canAct},get third(){return third},
+ // the developer switches, so a check can flick one and watch what changes rather than reading the
+ // code that reads it - tools/boostoff.mjs does exactly that with the turbo
+ setSwitch,get SWITCH(){return SWITCH},
  // Put the car (and the avatar, if you got out) at x,y and tell me what country that is.
  go(x,y){
   Object.assign(g.p,{x,y,v:0,vx:0,vy:0})
@@ -1493,9 +1496,93 @@ function placeMap(){
  if(!pts||!wrap)return
  const r=pts.getBoundingClientRect()
  if(!r.height)return
- document.documentElement.style.setProperty('--mapTop',(r.bottom+8)+'px')
+ // THE MAP GOES UNDER WHATEVER IS ABOVE IT, AND THE STAR ROW IS ABOVE IT TOO.
+ //
+ // This measured the score block alone, and the wanted stars are a separate element (#heat) that is
+ // CENTRED while the score is left-aligned - so on a phone the row reaches left across the top and
+ // the map was placed under the score and straight through the stars. Robert photographed it: the
+ // minimap sitting over the first star. Measuring one of two things that share that corner answers
+ // a question nobody asked.
+ const heat=$('heat'),hr=heat&&!heat.hidden?heat.getBoundingClientRect():null
+ const below=Math.max(r.bottom,hr&&hr.height?hr.bottom:0)
+ document.documentElement.style.setProperty('--mapTop',(below+8)+'px')
+ layoutHud()
+}
+// WHERE EACH ROW OF THE PHONE HUD STARTS, measured rather than written in em.
+//
+// Robert asked for nothing in the bottom 60% of a phone, so everything that used to hang off the
+// bottom edge now hangs off one of these. They are stacked by measurement for the same reason the
+// map is: the toolbar, the speedometer and the buttons are all different heights at different font
+// sizes and safe-area insets, and a constant that fits a 390x844 iPhone puts a button through a
+// speedometer on a 375x667 one. Each row is the real bottom of the row above it.
+function layoutHud(){
+ if(!document.body.classList.contains('touch'))return
+ const H=innerHeight,W=innerWidth,R=document.documentElement.style
+ // MEASURE HEIGHTS, NEVER POSITIONS. The first version of this stacked each row on the measured
+ // BOTTOM EDGE of the row above - which is circular, because that edge is where this function just
+ // put it. One row measured before its own move had landed carried the error into every row under
+ // it, and In/Out ended up 971 px down an 844 px screen. A box's height does not depend on where
+ // you put it; its bottom does.
+ // AND MEASURE WHAT IS DRAWN, NOT WHAT THE BOX SAYS. #status reports 549 px tall on foot and draws
+ // about a hundred: it holds the fault line, the AUTO GAS flag and the rev counter, which are hidden
+ // or empty most of the time but still shape its box. Stacking on that number put the buttons 488 px
+ // down an 844 px screen. The union of the children you can actually see is the height a player
+ // would point at.
+ const tall=sel=>{const e=document.querySelector(sel);if(!e||e.hidden)return 0
+  // AND ONLY CHILDREN THAT ARE ACTUALLY INSIDE IT. A <strong> drawn at y=12 was being counted into
+  // the height of a strip pinned at y=150, which made it read 163 px tall when it draws about 45 and
+  // pushed the hint under it into the middle of the screen. A child that falls outside its own
+  // parent's box is positioned against something else and is not part of what this element draws.
+  const own=e.getBoundingClientRect()
+  let lo=Infinity,hi=-Infinity,any=false
+  for(const c of e.querySelectorAll('*')){
+   if(c.hidden||c.closest('[hidden]'))continue
+   const st=getComputedStyle(c)
+   if(st.display==='none'||st.visibility==='hidden'||+st.opacity<.05)continue
+   const b=c.getBoundingClientRect()
+   if(b.height<4||b.width<4)continue
+   if(b.bottom<own.top-2||b.top>own.bottom+2)continue
+   any=true;lo=Math.min(lo,b.top);hi=Math.max(hi,b.bottom)
+  }
+  if(any)return hi-lo
+  const b=e.getBoundingClientRect();return b.height||0}
+ const tools=document.querySelector('.tools')
+ const top=(tools?tools.getBoundingClientRect().bottom:56)+10   // the one position read, and it is
+                                                                // not one of the rows being set
+ const hStatus=tall('#status'),hAct=tall('#touch .act'),hPhud=tall('.phud:not([hidden])')
+ const GAP=10
+ let rows=[top,0,0,0]
+ rows[1]=rows[0]+(hStatus||64)+GAP
+ rows[2]=rows[1]+(hAct||38)+GAP+2
+ rows[3]=rows[2]+(hPhud||34)+8
+ // AND THE HINT STANDS BESIDE THE MINIMAP, not above or below it. It is centred and 233 px wide on
+ // a 390 px phone, so it reaches left across the map's corner - measured overlapping it by 20x23.
+ // Clearing it by pushing the hint DOWN worked until the stack had to be squeezed to fit a short
+ // screen, and then the squeeze pulled it straight back into the map. Sideways, the two cannot
+ // collide at all whatever the rows do.
+ const radar=document.querySelector('.radarWrap')
+ const rb=radar?radar.getBoundingClientRect():null
+ R.setProperty('--hintLeft',(rb&&rb.height?Math.round(rb.right+10):Math.round(W*.5))+'px')
+ // AND THE WHOLE STACK STAYS ABOVE THE LINE. Robert asked for nothing in the bottom 60%; if the
+ // rows do not fit in the top 40% of a short screen the gaps give way before the rule does, and
+ // the last row is clamped so a tall element cannot push itself over it either.
+ const floor=H*.40, last=rows[3]+(tall('#tsteerHint')||18)
+ // WHEN THE STACK WILL NOT FIT, SPEND WIDTH INSTEAD OF SQUEEZING. A phone on its side has 844 px
+ // across and 156 px of top two fifths to put five things in, and shaving the gaps just slid the
+ // buttons into the speedometer - measured overlapping it by 40x16. Landscape has room beside the
+ // speedometer that portrait does not, so the buttons move LEFT of it and share its row.
+ const st=document.querySelector('#status'),stw=st?st.getBoundingClientRect().width:0
+ const beside=last>floor&&W>H
+ R.setProperty('--hudActRight',beside?Math.round(stw+14)+'px':'0px')
+ if(beside){rows[1]=rows[0];rows[2]=rows[0]+(hAct||38)+GAP;rows[3]=rows[2]+(hPhud||34)+8}
+ else if(last>floor){
+  const squeeze=Math.max(0,(last-floor)/3)
+  rows[1]-=squeeze;rows[2]-=squeeze*2;rows[3]-=squeeze*3
+ }
+ for(let i=0;i<4;i++)R.setProperty('--hudRow'+(i+1),Math.max(top,Math.round(rows[i]))+'px')
 }
 addEventListener('resize',placeMap)
+addEventListener('orientationchange',placeMap)
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(placeMap)
 // AND WHENEVER THE SCORE BLOCK ITSELF CHANGES HEIGHT, which is the case the list above misses.
 //
@@ -1781,7 +1868,10 @@ function control(i,split,pi=i){
  //
  // Click is the shoot button on foot, so it only means turbo when you are DRIVING; Q still shoots from
  // a car, and so does RB. One button cannot do both at once and driving is what a turbo is for.
- const boost=(i===0&&mouse.fire&&!walking)||btn(1)>.5||(i===0&&TC.push&&!walking)
+ // THE TURBO SWITCH (tune.js). Gated here, on the command, rather than in the physics: a car that
+ // is already boosting when the switch goes off coasts down through its own drain instead of
+ // stopping dead in the middle of the street.
+ const boost=SWITCH.boost&&((i===0&&mouse.fire&&!walking)||btn(1)>.5||(i===0&&TC.push&&!walking))
  return {turn:clamp(steer*prefs.sensitivity,-1,1),gas:autoBrake?0:holding?1:throttle,brake,hand,act,fire,boost,aim:airAim}
 }
 // HOW FAST A THUMB TURNS YOU ON FOOT, radians a second. The look stick turned at 3 (TC.ax*3) but that
@@ -2008,6 +2098,12 @@ function radarFor(i){
 function phud(el,q,v){
  const b=focus(q),walking=!!q.walker,hp=walking?b.hp/b.maxHp*100:b.hp
  el.hidden=false
+ // ON A PHONE IT IS PINNED, not parked over the player. This strip - the name, the damage bar, the
+ // turbo or stamina gauge - is placed at the player's own position on screen, and the camera puts
+ // you most of the way down a phone by design so you can see where you are going. That is how the
+ // turbo bar came to be in the bottom fifth of Robert's screenshot. Pinned, it reads the same
+ // wherever the car is, and the class is what lets the stylesheet beat the inline left/top below.
+ el.classList.toggle('pinned',touching())
  el.style.left=(v.x0+v.w/2)/city.w*100+'%';el.style.top=(v.y0+v.h)/city.h*100+'%'
  const txt=(g.players.length>1?'P'+(q.idx+1)+' · ':'')+(q.out?q.out:q.down?'DOWN · '+Math.ceil(q.down.left)+' s':walking?CHARS[q.ch].name+' on foot':Math.round(b.v*(prefs.metric?3.6:2.23694))+(prefs.metric?' km/h':' mph'))
  const set=(sel,val,prop='textContent')=>{const n=el.querySelector(sel);if(n[prop]!==val)n[prop]=val}
@@ -2020,7 +2116,9 @@ function phud(el,q,v){
  if(!q.out&&!walking&&((g.t>1&&g.t<5&&!q.boarded)||b.hp<20||b.wet>.03))tip=actLead(q.idx)+(b.v>9.5||b.z>=.3?' to jump out':' to get out')
  // The turbo is new and nothing on screen says it is there, so the first time you are driving with a
  // full bar it tells you once. After that the bar itself is the only reminder you need.
- else if(!q.out&&!walking&&b.turbo>.98&&b.v>6&&g.t<40&&!shownBoost[q.idx]){
+ // (and nothing offers a turbo that is switched off - a prompt for a control that does nothing is
+ // the worst of the three places this could have been missed)
+ else if(SWITCH.boost&&!q.out&&!walking&&b.turbo>.98&&b.v>6&&g.t<40&&!shownBoost[q.idx]){
   tip=touching()?'Double-tap and hold the left side for TURBO':'Hold '+boostKey(q.idx)+' to use your TURBO'
   if(g.t>6)shownBoost[q.idx]=true
  }
@@ -2058,7 +2156,9 @@ function phud(el,q,v){
  // out of breath, orange when it's low)
  // One bar, two jobs: STAMINA on foot, TURBO in a car. Same place on the screen either way, so there
  // is nothing new to look for when you get in - and no second element to keep in step with this one.
- const drive=!walking&&!q.out&&b&&b.turbo!=null
+ // ...and with the turbo switched off there is no second job: the bar shows stamina on foot and
+ // nothing at all in a car. A gauge for something that cannot happen is worse than no gauge.
+ const drive=SWITCH.boost&&!walking&&!q.out&&b&&b.turbo!=null
  const bar=el.querySelector('u'),show=!!w||drive;if(bar.hidden===show)bar.hidden=!show
  if(show&&w){const i=bar.firstChild,k=clamp((w.stam??SPRINT)/SPRINT,0,1);i.style.transform='scaleX('+k.toFixed(3)+')';i.style.background=w.tired?'#ff5a45':k<.25?'#ff9a3a':'#ffd23a';bar.classList.toggle('full',k>.999&&!w.sprint)}
  else if(show){
@@ -2157,17 +2257,21 @@ function hud(){
   put('localUse',plan||'Y Use')
   $('localUse').hidden=!plan&&!message.includes(' · Y ')
  }
- const tach=$('tach')
+ // NO REV COUNTER AND NO DAMAGE REPORT. Robert: "we don't need to see the rpm or vehicle status
+ // like 'pulls to the left' you can just get rid of that".
+ //
+ // Both were readouts about the car rather than about the game, and both were in the top corner he
+ // had just asked to be kept clear - the rev strip with its gear letter, and the fault line naming
+ // whichever wheel was flat. What the damage actually does to the handling has not changed; you
+ // feel it in the steering, which is where a flat tyre belongs. The wrench bar underneath still
+ // says how battered the car is, in the one place a glance can take it in.
+ //
+ // The REVERSE marker stays. It is not a readout about the engine, it is the one thing on screen
+ // that tells you which way the car will go when you touch the throttle, and the gear letter used
+ // to carry it - so with the strip gone, the speed's own unit does.
  const cabin=!walking&&!split&&view3d()&&POVS[prefs.view]?.cockpit&&p.p.cls==='car'&&!p.flip&&innerWidth>=700&&innerHeight>=450
  $('pace').style.display=cabin&&!(p.z>1.5)?'none':''
- tach.hidden=cabin||walking||split||!p.driveGear||net.role==='guest'||document.body.classList.contains('quiet')
- if(!tach.hidden){
-  put('driveGear',p.forward<-.3?'R':p.driveGear)
-  tach.style.setProperty('--rev',Math.min(1,p.rev).toFixed(2))
-  tach.classList.toggle('redline',p.rev>.91)
- }
- put('fault',walking?'':damageLabel(p))
- put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3&&tach.hidden?'R ':'')+(prefs.metric?'KM/H':'MPH'))
+ put('speed',walking?'':Math.round(p.v*(prefs.metric?3.6:2.23694)));put('units',walking?'ON FOOT':(p.z>1.5?'▲'+Math.round(p.z)+'M  ':'')+(p.forward<-.3?'R ':'')+(prefs.metric?'KM/H':'MPH'))
  const card=$('circuit')
  // Robert: "get rid of the drift button". One button carries Space, and Space is the handbrake in a vehicle
  // but JUMP on foot - so deleting it would have taken jumping away from every phone player. It is a Jump

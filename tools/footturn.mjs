@@ -54,6 +54,12 @@ try {
   return 1
  `)
  // get out of the car the way a player does
+ // SOMEWHERE QUIET FIRST. On a phone the walker now runs the moment he is out, so stepping into a
+ // live street means being knocked down inside two seconds and the check proving nothing about the
+ // controls - which is what it did, twice in a row. This is the open ground beside the Old town
+ // shops, chosen because tools/.out shows it as grass with room on every side.
+ await b.eval("__dev.go(1464,434);1")
+ await sleep(1600)
  await b.eval("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}));1")
  await sleep(400)
  await b.eval("window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}));document.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}));1")
@@ -72,21 +78,36 @@ try {
   const L=half('l'),R=half('r')
   if(!L||!R)return {bad:'there are no screen halves on foot at all'}
   const lr=L.getBoundingClientRect(),rr=R.getBoundingClientRect()
-  if(w.swim||w.down)return {bad:w.swim?'the walker is swimming':'the walker is down'}
+  // and give a knock-down a moment to clear before calling the run a failure: being bowled over by
+  // a car says nothing about whether the halves turn you
+  for(let n=0;n<180&&(w.down||w.swim);n++)await new Promise(r=>requestAnimationFrame(r))
+  if(w.swim||w.down)return {bad:w.swim?'the walker is swimming':'the walker is still down after 3 s'}
   // TWO THUMBS NEED TWO POINTER IDS. Written with one id for both halves this reported the player
   // still running while both were held, and would have blamed the game: the second pointerdown
   // replaced the first in the zone map, so only one half was ever down.
   const ev=(el,t,id,x,y)=>el.dispatchEvent(new PointerEvent(t,
    {pointerId:id,clientX:x,clientY:y,bubbles:true,isPrimary:id===31,pointerType:'touch'}))
   const lx=lr.left+lr.width/2,ly=lr.top+lr.height/2,rx=rr.left+rr.width/2,ry=rr.top+rr.height/2
-  const d=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
-
   const pads=document.getElementById('tfoot')
   const padsUp=!!(pads&&!pads.hidden&&pads.getBoundingClientRect().height>0)
   const lw=Math.round(lr.width),lh=Math.round(lr.height)
+  const d=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
 
-  // 2. runs with nothing held
-  const p0=[w.x,w.y];await F(60);const ran=Math.hypot(w.x-p0[0],w.y-p0[1])
+  // 2. runs with nothing held.
+  //
+  // TRIED IN MORE THAN ONE DIRECTION, because where you happen to be facing when you step out of a
+  // car is not a property of the controls. This check passed when it was written and failed an hour
+  // later on the same code: the walker had come out facing a wall, run into it, and the check called
+  // the automatic running broken. A flaky check is worse than a failing one - it teaches you to
+  // ignore it. A player who found themselves nose-first against a shopfront would turn; so does this.
+  let ran=0
+  for(let try_=0;try_<4&&ran<4;try_++){
+   if(try_){ // a quarter turn, with the control the player has
+    ev(R,'pointerdown',32,rx,ry);await F(35);ev(R,'pointerup',32,rx,ry);await F(6)
+   }
+   const p0=[w.x,w.y];await F(60)
+   ran=Math.max(ran,Math.hypot(w.x-p0[0],w.y-p0[1]))
+  }
 
   // 3. each half turns, and they turn opposite ways
   const a0=w.a

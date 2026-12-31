@@ -367,6 +367,25 @@ export class Getaway{
   const cops=this.traffic.cops
   updateHunt(this,cops,h,levels)
   const search=this.hunt.phase==='search',free=this.hunt.phase==='free',active=!search&&!free
+  // A MANHUNT WITH NO POLICE IN IT. Robert, at four stars on a frozen lake: "I've seen no cops
+  // spawn and I've just stood here for 5 mins straight." Reproduced exactly: three minutes, four
+  // stars, standing still - ZERO police, the whole time, phase stuck in `search`.
+  //
+  // `active` is false during a SEARCH, and it gated three different things: how fast the heat
+  // climbs, when an event fires, and - this is the fault - whether any police are dispatched at
+  // all. Lose them once with nobody left nearby and it deadlocks: no cops exist, so none can see
+  // you, so the phase never leaves `search`, so none are ever sent. With the "Losing the cops"
+  // switch off it cannot end any other way either, because city/escape.js deliberately never lets
+  // a search complete. Four stars over an empty city, for as long as you care to wait.
+  //
+  // It hides whenever one cop happens to be in sight: that one spots you, the phase flips back to
+  // `chase`, and the force reappears. That is why it survived - and why my own first check passed
+  // on the broken build, because it left the existing cops on the street.
+  //
+  // A search IS the hunt - it is the half where they are looking for you - so they keep coming.
+  // What stays off during a search is the ESCALATION: the heat must not climb while nobody can see
+  // you, or hiding would make things worse, and that is the half `active` should always have meant.
+  const hunting=!free
   if(active&&!this.freeze)this.escalate(this.heat+h*pace[this.mode]*(1+p.v*.008))
   const n=this.level,r=this.random
   let near=0,close=0;this.used=0
@@ -380,7 +399,7 @@ export class Getaway{
    this.emit('dispatch',{text:'Patrol gap · 6 seconds'})
   }
   if(this.pressure>.77&&this.breath<=0)this.breath=4.6
-  if(active&&this.breath<=0&&this.spawn<=0&&near<6&&cops.length<caps[n]){
+  if(hunting&&this.breath<=0&&this.spawn<=0&&near<6&&cops.length<caps[n]){
    // sooner at every level: see the note on caps/budget in traffic.js
    // and how often another one joins. 2.35 s at one star was long enough to be clear of the first
    // before the second existed; the low stars are nearer the high ones now.

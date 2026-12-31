@@ -152,13 +152,36 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
     city/main.js already states this rule for the thumb pads ("in pixels off the screen's shorter
     side rather than a constant, or the same drag means two different things"); vmin is CSS saying
     the same thing, and it is identical to vw in portrait, so nothing upright moves by a pixel. */
- #touch .jump{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vmin,108px);right:5.2em;width:4.5em;height:3em}
- #touch .act,#touch .fire{font:700 12px Mont;position:absolute;bottom:clamp(79px,11.9vmin,108px);width:4.5em;height:3em}
+ /* NOTHING LIVES IN THE BOTTOM 60% OF A PHONE. Robert, with a photograph of his own screen: "there
+    should be no UI elements toward the bottom 60% of the screen, all that speed and vehicle damage
+    sruff should be towards the top".
+    He is right for a reason the layout never accounted for: the whole screen is the control now, so
+    the bottom of it is where his thumbs are, and everything that was down there was either under a
+    hand or about to be. The buttons, the speedometer, the damage bar, the turbo strip and the
+    steering hint all move into the top two fifths; the halves keep the rest, and they draw nothing.
+    tools/lowhud.mjs measures it at four phone sizes and fails on anything below 40% of the height. */
+ /* FIXED, NOT ABSOLUTE, and that is the whole of why the first attempt put In/Out off the bottom of
+    the screen. `#touch` is an absolutely positioned box 0 px tall sitting near the foot of the
+    screen (measured: top 828, height 0 on a 390x844 phone), so a child of it placed by `bottom`
+    lands where you expect and a child placed by `top` lands 828 px further down than you expect.
+    The old rules used `bottom`, so nothing ever noticed. Against the viewport the row means what it
+    says. */
+ #touch .jump{font:700 12px Mont;position:fixed;top:var(--hudRow2,12.4em);right:5.2em;width:4.5em;height:3em}
+ #touch .act,#touch .fire{font:700 12px Mont;position:fixed;top:var(--hudRow2,12.4em);width:4.5em;height:3em}
  /* In/Out owns the corner in BOTH states. It used to sit inboard of Drift, so losing Drift would have left
     it beside an empty corner while driving and moved it every time you got out of the car. A control that
     changes place between states is worse on a phone than one that is always under the same thumb. */
- #touch .act{right:0}#touch .fire{right:10.4em;background:#d8342ac9}
- #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(126px,17vmin,158px))}
+ /* right:0 in portrait; in landscape layoutHud() moves it left of the speedometer, because the
+    rows cannot all fit in 156 px of top two fifths and width is what that orientation has spare */
+ #touch .act{right:var(--hudActRight,0)}#touch .fire{right:10.4em;background:#d8342ac9}
+ #touch .jump{right:calc(var(--hudActRight,0px) + 5.2em)}
+ /* the speedometer and the damage bar, up under the toolbar on the right where they were always
+    legible and are now never under a thumb */
+ #status{bottom:auto;top:var(--hudRow1,5.6em)}
+ /* and the turbo/stamina strip stops following the car. It is a .phud, positioned at the player's
+    own place on screen, which on a phone is most of the way down it by design - the camera puts you
+    low so you can see where you are going. Pinned, it reads the same wherever the car is. */
+ .phud.pinned{position:fixed;left:50%!important;top:var(--hudRow3,16.4em)!important;transform:translateX(-50%)}
  #guide{display:none}
 }
 @media(max-width:550px){
@@ -239,6 +262,11 @@ summary{font-size:.93rem;color:#dfe7f5;margin-top:.88rem;cursor:pointer}
 .phud strong{color:#fff;background:#2f86ff;padding:.25em .75em;border-radius:.55em;font-size:.95em;white-space:nowrap;box-shadow:0 2px 0 #1d5bb3}
 .phud strong:empty{display:none}
 .phud.solo strong{display:block}
+/* ...but not on a phone, where the strip is PINNED near the top and this label sits above it - so
+   it lands under the toolbar and takes the taps meant for Map and Pause. tools/sideways.mjs caught
+   it overlapping .tools by 14x5 px. The direction it carries is already on the minimap, which is
+   two inches to the left of it and bigger. */
+body.touch .phud.pinned strong{display:none}
 .phud.down b{background:#a8262a}
 .rides{display:grid;grid-template-columns:repeat(7,1fr);gap:.3rem;width:100%;margin-top:.35rem}
 .rides button{display:flex;flex-direction:column;align-items:center;padding:.1rem 0 .3rem;border:2px solid transparent;background:#263854;border-radius:10px;font-size:.58rem;font-weight:700}
@@ -508,7 +536,8 @@ body.touch #touch>#tsteer{display:block}
    bottom centre, it is nowhere near the speedometer, and it is well clear of the In/Out button in
    the corner - which is why it is here rather than tucked between the strip and the button row,
    where there are only 11 px to put it in. */
-#tsteerHint{position:absolute;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 3.6em);transform:translateX(-50%);font:700 11px Mont,sans-serif;
+#tsteerHint{position:fixed;left:var(--hintLeft,50%);top:var(--hudRow4,19.6em);bottom:auto;transform:none;
+ max-width:calc(100vw - var(--hintLeft,0px) - 10px);overflow:hidden;text-overflow:ellipsis;font:700 11px Mont,sans-serif;
  color:#fffdf6d8;background:#0e1828b8;border-radius:1em;padding:.42em .9em;white-space:nowrap;transition:opacity .5s;pointer-events:none}
 #touch.learned #tsteerHint{opacity:0}
 #tfoot{position:fixed;inset:0;z-index:4;pointer-events:none}
@@ -593,14 +622,13 @@ body.touch #capture{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 7.9em)}
  #game{--footLift:30px}
  #status,body.touch:not(.driving) #status{font-size:8px}
  .radarWrap{--radar:7em}
- /* the button row sits ON the bottom edge (#touch is already 16 px up, or the safe area), both
-    buttons on the same line, In/Out in the corner and Jump beside it exactly as in portrait */
- #touch .act,#touch .jump,#touch .fire{bottom:0}
- #touch .jump{right:5.2em}
- body.touch:not(.driving) #touch{bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--footLift))}
- /* ...and the speedometer / damage strip sits just above it: 36 px of button plus an 11 px gap */
- #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 47px)}
- body.touch:not(.driving) #status{bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--footLift) + 47px)}
+ /* THIS BLOCK USED TO PIN THE BUTTON ROW AND THE SPEEDOMETER TO THE BOTTOM EDGE in landscape, and
+    it is later in the file than the rules that moved them to the top, so it quietly put them back -
+    the buttons overlapped each other by 10x36 px because only one of the two kept its new offset.
+    Robert asked for nothing in the bottom 60% of a phone, in either orientation. What this block
+    still does is the part that is about a SHORT screen rather than a low one: smaller type, a
+    smaller radar, and the lift that keeps the on-foot row clear. */
+ body.touch:not(.driving) #touch{bottom:auto}
  /* and the MOVE / LOOK captions go ABOVE the button row rather than beside it. Upright they sit on
     the bottom edge with the whole width of the screen to themselves; sideways the button row is on
     that same edge and the right-hand caption runs straight into Jump - measured at 667x375 on foot,

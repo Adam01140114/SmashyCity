@@ -208,11 +208,16 @@ try{
      +'problem.')
    }
   }else{
-   if(r.tfootHidden)fail('at '+w+'x'+h+' on foot, #tfoot is still hidden, so there are no sticks to '
-    +'walk or aim with and the on-foot assertions below measured nothing')
+   // THERE ARE NO STICKS ON FOOT ANY MORE, and that is the point rather than an oversight. This used
+   // to insist #tfoot was showing and held two of them (MOVE and AIM). A phone now runs you and the
+   // two screen halves turn you, exactly as they steer a car, and nothing on that screen fires - so
+   // a stick found here is the old scheme coming back under the new one, where it would lie over a
+   // half and swallow its touches.
+   if(!r.tfootHidden)fail('at '+w+'x'+h+' on foot, #tfoot is showing again. The thumb pads were '
+    +'replaced by the two screen halves; a pad over a half swallows the touches meant for it.')
    const sticks=r.controls.filter(c=>c.kind==='stick')
-   if(sticks.length!==2)fail('at '+w+'x'+h+' on foot there are '+sticks.length+' sticks, not 2 (MOVE '
-    +'and AIM) - the census found '+JSON.stringify(r.controls.map(c=>c.name)))
+   if(sticks.length)fail('at '+w+'x'+h+' on foot the census found '+sticks.length+' thumb stick(s): '
+    +JSON.stringify(sticks.map(c=>c.name))+'. On a phone you run by yourself and the halves turn you.')
    if(!r.controls.some(c=>/data-control=Space/.test(c.name)))
     fail('at '+w+'x'+h+' on foot the Jump button is gone. Robert asked for the DRIFT button to go, '
      +'not for jumping to become impossible on a phone - the same button carries Space in both states')

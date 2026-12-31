@@ -294,9 +294,14 @@ try{
    if(cx<w*.5)fail('at '+where+', the '+nm+' button has drifted out of the right-hand corner: its '
     +'centre is at x '+Math.round(cx)+' on a '+w+' px wide screen. It is the button your right thumb '
     +'rests on, in both orientations.')
-   if(cy<h*.62)fail('at '+where+', the '+nm+' button is '+Math.round((1-cy/h)*100)+'% of the way UP '
-    +'the screen (centre y '+Math.round(cy)+' of '+h+'). It belongs in the bottom corner; floating in '
-    +'the middle of the look pad is the landscape fault Robert reported.')
+   // THE BUTTONS LIVE AT THE TOP NOW. This used to insist on the bottom corner, which was right
+   // when the bottom of the screen was empty space; it is not any more. Robert: "there should be no
+   // UI elements toward the bottom 60% of the screen". So the rule turns over - the top two fifths,
+   // where tools/lowhud.mjs keeps everything else - and the x test above is untouched, because the
+   // reason for it has not changed: it is still the button your right thumb rests on.
+   if(cy>h*.40)fail('at '+where+', the '+nm+' button is '+Math.round(cy/h*100)+'% of the way DOWN '
+    +'the screen (centre y '+Math.round(cy)+' of '+h+'). Nothing belongs in the bottom 60% of a '
+    +'phone - that is where the thumbs are, and the whole screen is the control now.')
   }
   // ...and a thumb aimed at the middle of either one actually arrives there.
   for(const [k,nm] of [['act','In/Out'],['jump','Jump']]){
@@ -329,28 +334,30 @@ try{
    // A QUARTER OF THE WAY UP. Measured: before this work the caption sat 15% up a 390x844 phone and
    // 35% up the same phone turned over - 25% is the line between a caption and a sticker over the
    // car, and the rule that puts it there now reads 6% / 7% / 14% across the three handsets.
-   if(cy<h*.75)fail('at '+where+', the steering caption "Tap a side to steer" is '
-    +Math.round((1-cy/h)*100)+'% of the way up the screen (centre y '+Math.round(cy)+' of '+h
-    +'). It is a caption along the bottom; in the middle it is printed across the car you are driving.')
+   // ...and the caption follows the controls it describes, for the same reason. It was pinned along
+   // the bottom so it would not be printed across the car; the top two fifths keep it off the car
+   // just as well, and keep it out from under the thumbs.
+   if(cy>h*.40)fail('at '+where+', the steering caption is '+Math.round(cy/h*100)+'% of the way '
+    +'DOWN the screen (centre y '+Math.round(cy)+' of '+h+'). It belongs with the rest of the HUD '
+    +'in the top two fifths, clear of the car and clear of the thumbs.')
   }
 
   // 5. A FIX THAT MOVES THINGS MUST NOT SHRINK WHAT YOU STEER WITH. Same guard tools/thumbreach.mjs
   //    puts on the portrait layout, asked of both orientations.
-  if(state==='driving'){
-   if(r.halves.length!==2)fail('at '+where+' there are '+r.halves.length+' steering halves, not 2')
-   for(const hf of r.halves){
-    if(hf.w<w*.4)fail('at '+where+' the '+hf.side+' steering half is only '
-     +Math.round(hf.w/w*100)+'% of the screen wide')
-    if(hf.h<h*.5)fail('at '+where+' the '+hf.side+' steering half is only '
-     +Math.round(hf.h/h*100)+'% of the screen tall ('+Math.round(hf.h)+' px of '+h+')')
-   }
-  }else{
-   if(r.pads.length!==2)fail('at '+where+' there are '+r.pads.length+' thumb pads, not 2 (MOVE and LOOK)')
-   for(const p of r.pads){
-    if(p.w<w*.4)fail('at '+where+' the '+p.id+' pad is only '+Math.round(p.w/w*100)+'% of the screen wide')
-    if(p.h<h*.5)fail('at '+where+' the '+p.id+' pad is only '+Math.round(p.h/h*100)+'% of the screen tall')
-   }
+  // IT IS THE SAME CONTROL IN BOTH STATES NOW, so there is no longer a branch here. This used to ask
+  // for two steering halves while driving and two thumb pads on foot; the pads are gone - a phone
+  // runs you and the halves turn you, and there is no firing at all - so both states want the same
+  // two halves, as wide and as tall as they ever were.
+  if(r.halves.length!==2)fail('at '+where+' there are '+r.halves.length+' steering halves, not 2')
+  for(const hf of r.halves){
+   if(hf.w<w*.4)fail('at '+where+' the '+hf.side+' half is only '
+    +Math.round(hf.w/w*100)+'% of the screen wide')
+   if(hf.h<h*.5)fail('at '+where+' the '+hf.side+' half is only '
+    +Math.round(hf.h/h*100)+'% of the screen tall ('+Math.round(hf.h)+' px of '+h+')')
   }
+  if(r.pads.length)fail('at '+where+' the old thumb pads are back on screen ('+r.pads.length
+   +' of them). A pad laid over a screen half swallows its touches, which is the fault that cost a '
+   +'session the day the In/Out button stopped working in a boat.')
   rows.push('  '+where+': '+r.seen.length+' pieces of HUD, font '+r.font+', none overlapping, none off the edge')
   return r
  }
