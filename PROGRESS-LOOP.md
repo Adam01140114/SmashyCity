@@ -10041,20 +10041,26 @@ gets about six more trees a chunk AND stops crowding its own scatter. The paveme
 
 | seed 413, i and j -20..20, outside the city box | before | after |
 |---|---|---|
-| open country | 23.5% | **28.7%** |
-| pieces / mean size | 36 / 8.9 chunks | **29 / 13.4** |
-| largest piece | 97 chunks | 98 (a coast corridor - unchanged) |
-| straight drive across country, median | 208 m | **260 m** |
-| stopped by a boulder | 147 | **13** |
-| trees a chunk, Pine forest | 5.7 | **12.0** |
+| open country | 23.5% | **28.9%** |
+| pieces / mean size | 36 / 8.9 chunks | **29 / 13.5** |
+| largest piece | 97 chunks | 100 (a coast corridor - all but unchanged) |
+| straight drive across country, median | 208 m | **264 m** |
+| stopped by a boulder | 147 | **62** |
+| trees a chunk, Pine forest | 6.0 | **10.0** (tools/distance.mjs's own census, three seeds, +-60) |
 
 `tools/openland.mjs` holds all of it and is red on the build before this one.
 
 **WHAT IT COSTS TO DRAW, said plainly, because somebody else is fighting for 60 fps on a phone.**
-`tools/boxbudget.mjs`: the world draws **463,029 boxes before and 480,741 after, +3.8%**. The heaviest
-chunk in the world **did not move** - 1,303 boxes in Old town against a limit of 1,700 - because
-nothing was added to a city chunk. A rural chunk went from a mean of 355 boxes to 417 (+17%) and the
-heaviest rural chunk from 928 to 1,141, still below the city's own worst.
+`tools/boxbudget.mjs`: the world draws **463,029 boxes before and 468,307 after, +1.1%**. The
+heaviest chunk in the world **did not move** - 1,303 boxes in Old town against a limit of 1,700 -
+because nothing was added to a city chunk. A rural chunk went from a mean of 355 boxes to 394 (+11%)
+and the heaviest rural chunk from 928 to 1,031, still a quarter below the city's own worst.
+
+The first version of this cost **+3.8%** and took the heaviest rural chunk to 1,141, because the
+denser scatter went into every zone this branch dresses - including 'The Heights', which is rural to
+the generator and 1,566 chunks of the tree census, and which `countryOf` calls city. Reading the
+class rather than the branch gave three quarters of the saving back and cost the open country
+nothing: it is woodland and grazing that grow trees.
 
 ### What is still open
 
@@ -10071,3 +10077,53 @@ heaviest rural chunk from 928 to 1,141, still below the city's own worst.
   scatter's density.
 - **The `steep` stop is the commonest of all** (281 of about 700) and it is the world's own mountains
   and gorges doing their job. It is reported by `tools/openland.mjs` rather than chased.
+
+### Two faults the measurement walked into, both general
+
+- **A roadside set-piece was bounded by the room beside its own road and not along it.**
+  `city/verge.js` sets a log stack, a roadside barn or a silo back from its own carriageway by a
+  distance bounded by `maxBack` - the account there is of a barn whose far wall ended up in the road
+  on the other side of the chunk - but the position ALONG the road was a bare point test. A 5.6 m log
+  stack offered at along = 36 put 0.7 m of itself over the far kerb, and at 14 lay across the cross
+  street's pavement. `tools/footway.mjs` found exactly one, which is how a fault one number wide
+  usually presents. The clearance is now the piece's own setback, `EDGE + 6`, asked in both
+  directions; 24 joins the along list because without it the window is 16.2 m and a roadbarn is
+  13.2 m long, so the biggest set-piece in the countryside could not have stood anywhere.
+- **A shopfront's door was a proportion, not a door.** `city/models.js building()` drew the
+  ground-floor leaf as `(w - 1)/5 - 0.23`: 0.60 m on the 5.17 m shop the city had, 0.48 m on the
+  4.57 m shop the alley now leaves room for - and `tools/doorway.mjs` reads anything under 0.55 m as
+  not a person-sized opening, so the shop's only front door stopped being one while `city/inside.js`
+  went on walking you in at it. The leaf now never goes under the narrowest this model has ever
+  drawn. (The first theory was wrong and is worth recording: sizing the plot's two axes
+  independently makes a shop a RECTANGLE for the first time in this game's life, which looked like
+  the obvious culprit. It was not - the door was already too narrow at every square size under 5 m -
+  but a plot is square again anyway, because every model in the game was built on the quiet
+  assumption that it is.)
+
+### The one check left red, and the measurement that says whose it is
+
+`tools/geography.mjs`: *there is a 410 m stretch of ordinary road you can drive without the ground
+changing height by more than 0.5 m: -3408,-1986 to -3408,-1576, through Downtown / Freight yards*,
+against its 300 m limit.
+
+**The ground there is identical before and after this change.** Walked at 2 m along x = -3408 from
+y = -2200 to -1400 in both builds, the longest window the ground stays inside 0.5 m is **452 m in
+both, over exactly the same stretch** (-1962 to -1510). It is a waterfront quay: the column at
+x = -3456 is Bluewater Bay in both builds, and `city/region.js MACRO.quay` holds the macro landform
+at nothing for 104 m from the water plus a 96 m soften, so a road running ALONG a shore is level for
+as far as the shore runs. PROGRESS-LOOP already records that as open ("the shore mask's one ramp
+length serves two opposite needs": a road running along a shore wants it short, a road running into
+the water wants it long).
+
+What moved is the CHECK'S SAMPLE. `geography.mjs` takes `SITES` examples per district class off a
+scan of the world, so which roads it walks is decided by where the districts are - and the districts
+moved, as they do for any change to the picker. On the stretch it now reports, the district label
+went Freight yards -> Downtown for four chunks and the ground did not move at all. This is the entry
+AUDIT.md already carries as "A sweep that picks its sites off the world cannot tell you the world
+got better", met from the other side: a sweep that picks its sites off the world cannot tell you the
+world got worse either.
+
+It is a real 452 m level quay and it wants fixing - in `city/terrain.js`'s shore mask or in
+`MACRO.quay`, both of which reach every coast in the world and want the full suite behind them. It
+was not touched here because this change was not allowed `terrain.js` and because re-tuning the
+foreshore at the end of a session is how a world gets broken quietly.

@@ -23,11 +23,11 @@
 // MEASURED on its own sweep - seed 413, i and j -20..20, the 1,357 chunks outside the city box:
 //
 //                            before   after
-//   open country              23.5%   28.7%
-//   pieces / mean size      36/8.9  29/13.4
-//   largest piece           97 chunks  98      (a coast corridor; unchanged, and said so)
-//   straight run, median      208 m   260 m
-//   stopped by a boulder        147      13
+//   open country              23.5%   28.9%
+//   pieces / mean size      36/8.9  29/13.5
+//   largest piece           97 chunks  100     (a coast corridor; all but unchanged, and said so)
+//   straight run, median      208 m   264 m
+//   stopped by a boulder        147      62
 //
 // WHAT IT DOES NOT ASSERT, and this is the honest part: the straight run is capped by two things
 // this file's owner does not control. Bluewater Bay runs down every ninth chunk column of the whole
@@ -116,7 +116,7 @@ assert(runs.length>30,'only '+runs.length+' places in open country could be driv
 // worse rather than nagging about the one that is fine.
 const share=100*open.size/chunks
 assert(share>=26,'only '+share.toFixed(1)+'% of the world outside the city is open country you '
- +'could drive across - it was 23.5% before this was built and 28.7% after')
+ +'could drive across - it was 23.5% before this was built and 28.9% after')
 assert(mean>=11.5,'open country comes in '+sizes.length+' pieces averaging '+mean.toFixed(1)+' chunks. '
  +'It was 8.9 when the picker chose one 3 x 3 block at a time, which is what made the countryside '
  +'a set of patches between city blocks rather than somewhere to lose a pursuit')
