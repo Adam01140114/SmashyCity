@@ -37,9 +37,29 @@ import {B,zone,mod} from './world.js'
 export const STILL=new Set(['Open ocean','The Sound','Bluewater Bay','Lake','Frozen lake','Oasis'])
 
 // The watercourses, and what each one's channel is. `band` is the wet width across the corridor, in the
-// chunk's own coordinates, and is read straight off world.js surface() - the one place that decides what
-// is water. `axis` is which way the corridor lies: 'u' for the north-south columns (water across u, flow
-// along y), 'v' for a canal town's ditch (water across v, the street along it).
+// chunk's own coordinates. `axis` is which way the corridor lies: 'u' for the north-south columns (water
+// across u, flow along y), 'v' for a canal town's ditch (water across v, the street along it).
+//
+// THIS COMMENT USED TO SAY THE BAND WAS "read straight off world.js surface() - the one place that
+// decides what is water", AND THAT IS THE FAULT IT DESCRIBES RATHER THAN A SOURCE. Nothing read it off
+// anything: somebody looked at surface(), wrote 15 and 33 down here, and three other files wrote the
+// same two numbers down with the same sentence above them (canal.js WATER, chocolate.js WATER,
+// riverside.js WATER, lavabank.js LAVA, icefishing.js ICE - "measured out of surface()", every one).
+// surface() could not be asked, because the arithmetic was spelled out inside it, per zone, six times
+// over, where nothing could call it. So the widening that moved TERRAIN.platform and every waterline in
+// the world with it would have moved one of seven copies.
+//
+// The arrow is the other way round now. `channelAt` below IS the statement, CH is the one table behind
+// it, and world.js groundSurface() - the thing that decides what a wheel is on - calls it rather than
+// restating it. What surface() needed and this table never said is the last three fields:
+//
+//   fill   what the channel holds where it is open: water, lava off a volcano, ice on a frozen river.
+//   span   whether the carriageway round the chunk's rim crosses it on a BRIDGE. A river has a bridge;
+//          a lava river and a frozen river do not, and a canal town's street runs beside its ditch
+//          rather than over it.
+//   foot   half the width of a footbridge ACROSS the channel at the middle of the chunk, where one
+//          stands. Canal town alone has one (city/world.js adds the `footbridge` model at 24,24), and
+//          until this was a field it was a hand-written `Math.abs(u-24)<1.5` in two places.
 //
 // `weir` is on the medieval river alone, and deliberately: a weir is a step, and a step in open water with
 // nothing standing in it is exactly the unexplained flatness-and-cliff this update is about. riverside.js
@@ -59,12 +79,12 @@ export const STILL=new Set(['Open ocean','The Sound','Bluewater Bay','Lake','Fro
 // watercourse, whatever is flowing down it. A canal town's ditch is the exception and really is separate:
 // it lies across its own chunk rather than along a column, and it holds a level.
 export const CH={
- 'River':            {band:[15,33],axis:'u',g:'flow',grade:.0060,weir:.0078},
- 'Frozen river':     {band:[12,36],axis:'u',g:'flow',grade:.0085},
- 'Chocolate river':  {band:[15,33],axis:'u',g:'flow',grade:.0060},
- 'Lava river':       {band:[15,33],axis:'u',g:'flow',grade:.0110},
- 'Grand canal':      {band:[15,33],axis:'u',g:'flow',grade:0,lock:2.2},
- 'Canal town':       {band:[21,27],axis:'v',g:'town',grade:0,keep:[24,2.6]},
+ 'River':            {band:[15,33],axis:'u',g:'flow',grade:.0060,weir:.0078,fill:'water',span:true},
+ 'Frozen river':     {band:[12,36],axis:'u',g:'flow',grade:.0085,fill:'ice'},
+ 'Chocolate river':  {band:[15,33],axis:'u',g:'flow',grade:.0060,fill:'water',span:true},
+ 'Lava river':       {band:[15,33],axis:'u',g:'flow',grade:.0110,fill:'lava'},
+ 'Grand canal':      {band:[15,33],axis:'u',g:'flow',grade:0,lock:2.2,fill:'water',span:true},
+ 'Canal town':       {band:[21,27],axis:'v',g:'town',grade:0,keep:[24,2.6],fill:'water',foot:1.5},
  // The bamboo forest's channel. Same band and the same 'flow' group as every other column river, so
  // where a bamboo region meets a medieval or a candy one the water runs straight on down the same
  // channel rather than each half hunting for its own mouth - see the note above about the 8 m cliff
@@ -72,7 +92,62 @@ export const CH={
  // river (0.0072 against 0.0060) because this is hill country draining off terraced slopes, and no
  // weir: like the chocolate river it gets a gradient and no steps, because a step in open water with
  // nothing standing in it is the unexplained cliff this file exists to stop.
- 'Stone bridge river':{band:[15,33],axis:'u',g:'flow',grade:.0072},
+ 'Stone bridge river':{band:[15,33],axis:'u',g:'flow',grade:.0072,fill:'water',span:true},
+}
+// WHAT A CHANNEL ZONE HAS UNDER THIS POINT, in the chunk's own coordinates: its `fill` where the channel
+// is open, 'bridge' where something crosses it, or null on the banks and in every zone that has no
+// channel at all. This is the ONE statement of where a river, a canal or a flow is, and everything that
+// needs to know calls it: world.js groundSurface(), which decides what a wheel is on and what the ground
+// is painted; world.js park(), which slides a moored hull until its whole footprint is afloat; and
+// terrain.js, which brings the land down to the water's own edge rather than to the chunk it is in.
+//
+// `edge` is whether the point is on the carriageway that runs round the chunk's rim, and the caller
+// passes it because the caller is the one that knows how wide its road is (TERRAIN.roadEdge). The rim
+// comes first everywhere: a road over a river is a bridge, and a road over a bank is a road.
+//
+// (A FUNCTION DECLARATION, not a const arrow, and the reason is the cycle this file sits in - world.js,
+//  terrain.js and this file import each other, so whichever of the three is entered first runs the other
+//  two's bodies while its own bindings are still in their temporal dead zone. A declaration is hoisted
+//  and can be imported across that; a const cannot. Nothing calls this during a module body, which is
+//  the other half of the same rule - `CH` itself is a const and reading it at module-body time is the
+//  trap world.js's SHORE getters and alignment.js's `var natural` both record.)
+//
+// WHAT IT COSTS, BECAUSE groundSurface() ASKS IT OF EVERY SAMPLE IT TAKES IN SIX OF THE WORLD'S
+// BIOMES AND A REFACTOR THAT COSTS FRAME TIME IS NOT WORTH HAVING. Measured, not assumed:
+//
+//   * the lookup is the whole of it. Asked 4,000,000 times over the zone names these biomes actually
+//     contain: the old inline `z==='River'&&u>15&&u<33` chain 7.2 ns a call, this 14.9 ns, and
+//     `CH[z]` ALONE with no band test at all 13.5 ns. The band arithmetic is 1.4 ns; the dictionary
+//     lookup on a zone name is +6.4. (A Map.get index over the same table reads 11.5 ns and would
+//     halve the difference. It is deliberately not here - see below.)
+//   * end to end that is +11 ns a groundSurface call: 1,327,104 samples over 144 channel chunks of
+//     three seeds, alternating between two worktrees in one process, 177 ns -> 193 ns, the refactored
+//     half slower in 9 of 9 and then 9 of 11 pairs. The same harness's NULL - both halves on the same
+//     tree - read -2.9% with the "after" faster in 5 of 9, so the difference is real.
+//   * AND IT IS 1.7 MICROSECONDS A FRAME. tools/simbudget.mjs in the Grand canal, 55 bodies, 1,200
+//     steps over 10 s: groundSurface is asked 74.4 times a STEP, against lattice's 501 and shiftTo's
+//     804. At 120 steps a second that is 155 calls in a 17.4 ms frame, so +11 ns a call is 1.7 us -
+//     ONE TEN-THOUSANDTH of a frame, and nothing in the city pays any of it, because a city chunk
+//     never reaches the six blocks that ask.
+//
+// So the Map index is not here. It would buy 0.5 us a frame that nobody can feel, at the price of a
+// second thing derived from CH that has to stay in step with it - which is the exact shape of the
+// fault this whole function exists to remove.
+export function channelAt(z,u,v,edge=false){
+ const c=CH[z]
+ if(!c)return null
+ // (The rim road leaves first where it crosses nothing: a lava river and a frozen river have no
+ //  bridge over them, so on their rim there is nothing left to work out. Moving this line ABOVE the
+ //  band test did not show up in the sweep below - 5.9% one way and 9.4% the other on two runs whose
+ //  own "before" medians differ by more than that. It is here because it is the clearer statement,
+ //  not because it was measured to be faster, and saying so is the point: an unmeasured speed claim
+ //  in a comment is the thing the next person believes.)
+ if(edge&&!c.span)return null
+ const across=c.axis==='v'?v:u
+ if(!(across>c.band[0]&&across<c.band[1]))return null
+ if(edge)return 'bridge'
+ const along=c.axis==='v'?u:v
+ return c.foot&&Math.abs(along-B/2)<c.foot?'bridge':c.fill
 }
 export const RISE_MAX=16        // no watercourse stands more than this above the sea it runs to
 // (WATER_BANK and WATER_STEP, not BANK and STEP: canal.js exports a BANK and glasswater.js a STEP, and

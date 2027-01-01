@@ -38,6 +38,7 @@ import {garageIn} from './garage.js'
 import {coastIn} from './coast.js'
 import {airportIn,aptRoad} from './airport.js'
 import {ground as groundAt,under,TERRAIN} from './terrain.js'
+import {channelAt} from './hydrology.js'
 import {clearUnder,OPEN,spanAt,ATGRADE} from './layers.js'
 import {stuntsIn} from './stunts.js'
 // A CAR MUST FIT BETWEEN THE BUILDINGS, AND THAT IS WHAT DECIDES HOW BIG A BUILDING IS.
@@ -1348,10 +1349,11 @@ function make(seed,i,j){
  // missing boat is a smaller fault than a boat in a car park, and it does not happen on any seed tested.
  // A hull that grows, or a road that widens again, now moves every berth in the world with it.
  //
- // THE PREDICATES ARE NOT A SECOND SHORELINE. Lake and Open ocean call lakeSurface and oceanSurface,
- // the very functions surface() answers with. The channel zones get `chanU`/`chanV` below, which is one
- // expression over TERRAIN.roadEdge and the same band this file's own surface() uses - and
- // tools/moorings.mjs is what holds the two together: it asks World.surface() about every hull in the
+ // THE PREDICATES ARE NOT A SECOND SHORELINE, AND THE CHANNEL ONES ARE NO LONGER EVEN A SECOND COPY.
+ // Lake and Open ocean call lakeSurface and oceanSurface, the very functions surface() answers with. The
+ // channel zones get `wetChan` below, which calls hydrology.js channelAt() - the same call surface()
+ // makes, on the same table - so the two cannot drift apart by construction rather than by agreement,
+ // and tools/moorings.mjs holds the rest together: it asks World.surface() about every hull in the
  // world, so if a predicate here ever disagrees with surface() the check names the boat and the place.
  // The rule itself is city/berth.js, shared with city/breakwater.js, which moors the coast town's
  // marina and cove the same way and cannot import this file.
@@ -1366,13 +1368,20 @@ function make(seed,i,j){
   }
   return Object.assign(add('vehicle',u,v),{model,dir})
  }
- // Where a channel zone's water is, in chunk-local coordinates, by the same arithmetic surface() uses
- // further down this file: the medieval river, the bamboo channel, the chocolate river and the Grand
- // canal all run their water across u 15..33, Canal town runs its across v 21..27 with a footbridge
- // over the middle, and in every one of them the carriageway round the chunk edge comes first.
- const chanEdge=(u,v)=>Math.min(u,v,B-u,B-v)>=TERRAIN.roadEdge
- const chanU=(u,v)=>chanEdge(u,v)&&u>15&&u<33
- const chanV=(u,v)=>chanEdge(u,v)&&v>21&&v<27&&Math.abs(u-24)>=1.5
+ // WHERE THIS CHUNK'S CHANNEL WATER IS, in chunk-local coordinates - the same statement groundSurface()
+ // answers with further down this file, because it is now literally the same function.
+ //
+ // This was two predicates and the caller had to pick the right one: `chanU` for the four column rivers
+ // (u 15..33) and `chanV` for a canal town's ditch (v 21..27, and a hand-written `Math.abs(u-24)>=1.5`
+ // to keep a hull out from under the footbridge). Both spelled out a band that surface() also spelled
+ // out, so there were three copies of the medieval river's channel inside one file - and a boat moored
+ // by one of them while the ground was painted by another. There is one predicate now and THE ZONE
+ // PICKS IT, which is the half that was really wrong: a call site that names the axis is a call site
+ // that can name the wrong axis.
+ //
+ // The carriageway round the chunk edge still comes first, and that part stays here because the road's
+ // own width belongs to this file (TERRAIN.roadEdge) rather than to hydrology's table.
+ const wetChan=(u,v)=>Math.min(u,v,B-u,B-v)>=TERRAIN.roadEdge&&channelAt(z,u,v)==='water'
  if(z==='Lake'){
   // which part of the lake this chunk is: its outer sides have the shore (road, beach); the rest is water
   const ci=mod(i,3),cj=mod(j,3),bi=Math.floor(i/3),bj=Math.floor(j/3),isl=island(seed,bi,bj),sides=[]
@@ -1470,7 +1479,7 @@ function make(seed,i,j){
   }else if(z==='Oak wood'){
    for(let k=0;k<9;k++)add(r()<.12?'boulder':'oak',...spot())
   }else{
-   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI,chanU)
+   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI,wetChan)
   }
  }else if(bamb){
   // THE BAMBOO FOREST. What stands in each of the five places, and why it is not the same thing five
@@ -1533,7 +1542,7 @@ function make(seed,i,j){
    // where the road goes over - the same job the staithes do on the medieval river and the quays on
    // the Grand canal: something standing AT the water, so a river chunk is not two roads and a gap.
    for(let k=0;k<4;k++)add(k%2?'bambooStand':'shrub',k%2?9+r()*4:35+r()*4,10+k*9,Math.floor(r()*4))
-   if(r()<.65)park('boat',r()<.5?14:34,14+r()*20,r()<.5?0:Math.PI,chanU)
+   if(r()<.65)park('boat',r()<.5?14:34,14+r()*20,r()<.5?0:Math.PI,wetChan)
    add('stoneLantern',r()<.5?10.4:37.6,7.4)
   }
  }else if(candy){
@@ -1551,7 +1560,7 @@ function make(seed,i,j){
   }else if(z==='Ice cream park'){
    for(let k=0;k<4;k++)add('icecream',...spot(),Math.floor(r()*5));for(let k=0;k<2;k++)add('lollipop',...spot(),Math.floor(r()*5))
   }else{
-   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI,chanU)
+   if(r()<.5)park('boat',24,12+r()*24,r()<.5?0:Math.PI,wetChan)
    for(let k=0;k<2;k++){const [u,v]=spot();if(u>12&&u<36)continue;add('candycane',u,v)}
   }
  }else if(volc){
@@ -1597,7 +1606,7 @@ function make(seed,i,j){
    // a canal across the middle (east-west), a footbridge over it, narrow gabled houses both sides facing the water
    canal=true;add('footbridge',24,24)
    for(let k=0;k<5;k++){if(k===2)continue;const u=10+k*7;add('gable',u,14.5,Math.floor(r()*6)).dir=1;add('gable',u,33.5,Math.floor(r()*6)).dir=0}
-   if(r()<.5)park('boat',13,24,Math.PI/2,chanV)
+   if(r()<.5)park('boat',13,24,Math.PI/2,wetChan)
   }else if(z==='Windmills'){
    add('windmill',18+r()*4,18+r()*4,Math.floor(r()*4));if(r()<.45)add('windmill',34,34,Math.floor(r()*4))
    for(let k=0;k<2;k++)if(r()<.6)add('cow',...spot(),Math.floor(r()*4))
@@ -1610,7 +1619,7 @@ function make(seed,i,j){
    if(r()<.25)add('windmill',36,12,Math.floor(r()*4))
   }else{
    // the grand canal: boats moored along it
-   if(r()<.6)park(r()<.7?'boat':'jetski',24,12+r()*24,r()<.5?0:Math.PI,chanU)
+   if(r()<.6)park(r()<.7?'boat':'jetski',24,12+r()*24,r()<.5?0:Math.PI,wetChan)
   }
   // Mud wallows, where the polder's cattle have stood in the same wet hollow until the grass gave up
   // (city/models-groundcover.js). Only in the two zones that actually keep cattle - a wallow in a
@@ -2201,10 +2210,34 @@ export class World{
   if(ch?.over){const s=overAt(ch.over,u,v);if(s)return s}
   // the military: roads, dry dirt (gravel), the rail line's ballast
   if(MILS.includes(z))return e<E?'road':z==='Rail line'&&u>16&&u<32?'gravel':z==='Solar farm'?'grass':'gravel'
+  // WHERE THE WATER IS IN A CHANNEL ZONE, ASKED OF THE ONE PLACE THAT STATES IT, AND IT USED TO BE
+  // SPELLED OUT SIX TIMES IN THE SIX BLOCKS BELOW. `u>15&&u<33` appeared eleven times in this
+  // function - twice for each of the four column rivers (once to make the rim road a bridge, once to
+  // make the middle water), once for the lava flow, once more for the frozen river at its own width -
+  // and a twelfth and thirteenth time thirty lines into build() above as `chanU` and `chanV`, which is
+  // what tells a moored boat where to float. Seven more copies of the same two numbers sat in
+  // hydrology.js CH, canal.js WATER, chocolate.js WATER, riverside.js WATER, lavabank.js LAVA,
+  // icefishing.js ICE and ground.js, five of them under a comment saying they were "measured out of
+  // surface()" - which nothing could do, because the measurement was inside this function where
+  // nothing could call it.
+  //
+  // That is the shape of fault this repository has already paid for twice over: TERRAIN.roadEdge was
+  // eighteen copies of 6.6 until somebody widened the road and left a strip of new asphalt that still
+  // drove like a lawn, and shoreIn() was a literal 13 until the same widening put the sea inside the
+  // street. Nothing is wrong with these numbers today. The point is that the next person to move a
+  // channel would have moved one of thirteen.
+  //
+  // So hydrology.js channelAt() is the statement now - the file that already owned what a channel IS,
+  // its band, its axis, its fall and which watercourse it belongs to - and this asks it. `e<E` goes in
+  // as `edge`, because this is the function that knows how wide the carriageway is; what comes back is
+  // 'bridge' where the rim road crosses a channel that has a bridge, the channel's own fill where it is
+  // open, and null on the banks and in every zone with no channel. Each block below is then exactly
+  // what it always was: the rim first, the channel, then that family's own dry ground.
   // medieval: roads (the river's bridged), grass, farm fields (mud), the river
   if(MEDS.includes(z)){
-   if(e<E)return z==='River'&&u>15&&u<33?'bridge':'road'
-   if(z==='River'&&u>15&&u<33)return 'water'
+   const chan=channelAt(z,u,v,e<E)
+   if(e<E)return chan||'road'
+   if(chan)return chan
    return z==='Fields'?'mud':'grass'
   }
   // the bamboo forest: roads (the river's bridged), soft ground (grass), the river, and the flooded
@@ -2212,39 +2245,54 @@ export class World{
   // held to the two bands ground.js paints, so what you see and what you drive on are one statement:
   // 15-21 m and 27-33 m across the chunk, leaving dry ground down the middle and at both edges.
   // Karst pillars are stone, because what is underfoot between limestone towers is limestone.
+  //
+  // (THE TERRACES ARE NOT IN CH AND MUST NOT BE PUT THERE. A flooded tread is standing water on a
+  //  hillside, not a watercourse: it has no reach, no mouth and no fall, and terrain.js builds its
+  //  WATERY set out of `Object.keys(CH)`, so an entry here would pull the land down to still-water
+  //  level across every terrace chunk in the world. That is a different piece of work and a visible
+  //  change to the ground, not a refactor. The two bands are still written twice - here and in
+  //  ground.js bambooGround - and that is the one copy this change leaves standing.)
   if(BAMBOOS.includes(z)){
-   if(e<E)return z==='Stone bridge river'&&u>15&&u<33?'bridge':'road'
-   if(z==='Stone bridge river')return u>15&&u<33?'water':'grass'
+   const chan=channelAt(z,u,v,e<E)
+   if(e<E)return chan||'road'
+   if(chan)return chan
    if(z==='Misty terraces'&&(u>15&&u<21||u>27&&u<33))return 'water'
    return z==='Karst pillars'?'stone':'grass'
   }
   // candy land: roads (the chocolate river's bridged), soft candy ground (grass), the chocolate river (water)
   if(CANDIES.includes(z)){
-   if(e<E)return z==='Chocolate river'&&u>15&&u<33?'bridge':'road'
-   if(z==='Chocolate river'&&u>15&&u<33)return 'water'
+   const chan=channelAt(z,u,v,e<E)
+   if(e<E)return chan||'road'
+   if(chan)return chan
    return 'grass'
   }
-  // volcano land: roads (the lava river's bridged), basalt (stone), ash (gravel), lava
+  // volcano land: roads (the lava river is NOT bridged - `span` is off for it), basalt (stone), ash
+  // (gravel), lava
   if(VOLCS.includes(z)){
-   if(e<E)return 'road'
-   if(z==='Lava river'&&u>15&&u<33)return 'lava'
+   const chan=channelAt(z,u,v,e<E)
+   if(e<E)return chan||'road'
+   if(chan)return chan
    if(z==='Lava fields'){const c=this.at(x,y);if((c?c.pond:generate(this.seed,floor(x/B),floor(y/B)).pond)&&Math.hypot(u-24,v-24)<9)return 'lava'}
    return z==='Ash plains'?'gravel':'stone'
   }
-  // windmill country: roads, grass (the tulips grow on it), the canals' water
+  // windmill country: roads, grass (the tulips grow on it), the canals' water - and the footbridge over
+  // a canal town's ditch, which is CH's `foot` rather than a second 24 written down here
   if(WINDS.includes(z)){
-   if(e<E)return z==='Grand canal'&&u>15&&u<33?'bridge':'road'
-   if(z==='Canal town'&&v>21&&v<27&&Math.abs(u-24)<1.5)return 'bridge'
-   if(z==='Grand canal'&&u>15&&u<33)return 'water'
-   if(z==='Canal town'&&v>21&&v<27)return 'water'
+   const chan=channelAt(z,u,v,e<E)
+   if(e<E)return chan||'road'
+   if(chan)return chan
    return 'grass'
   }
   // the snow: roads (ploughed), snow, ice on the frozen lake and river
   if(SNOWS.includes(z)){
    // (a mountain: only the streets round its foot, and the tunnel's - mountain.js)
    if(z==='Mountain'){const i=floor(x/B),j=floor(y/B),M=massif(this.seed,i,j);return M&&mtnRoad(M,i,j,u,v)?'road':'snow'}
-   if(e<E)return 'road'
-   if(z==='Frozen river'&&u>12&&u<36||z==='Frozen lake'&&e>8.6)return 'ice'
+   const chan=channelAt(z,u,v,e<E)
+   if(e<E)return chan||'road'
+   if(chan)return chan
+   // (a frozen LAKE is not a channel: its ice stops 8.6 m from every road, including the ones inside
+   //  it, so it is an inset rather than a band and has no entry in CH)
+   if(z==='Frozen lake'&&e>8.6)return 'ice'
    return 'snow'
   }
   // the desert: roads, sand (and the oasis pond)
