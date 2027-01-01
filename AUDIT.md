@@ -6985,3 +6985,36 @@ of somebody else's wall:
 **The lesson worth keeping: when a check is red, the second question after "is the world wrong" is
 "is this fault MINE to name". A wall within reach of the thing you are checking is not evidence that
 the thing you are checking built it, and the cheapest way to tell is to build the world both ways.**
+
+## A proximity figure that measured the lattice instead of the water
+
+`GEOGRAPHY.md` reported, and I repeated twice, that **82% of every over-steep road sample in the game
+is within 48 m of a bay column**. It became the headline reason to spend a session on the bay.
+
+It counted distance to **`mod(i,9)===0` — the lattice where a channel MAY be** — not to a channel
+that is there. The sound, the ocean, the districts, the preserve and the West End take many of those
+columns first, and the hilly biomes put their channel on every eighteenth. Re-binned against water
+that actually exists, it is **58%**, and the 369 samples in the gap sit beside a dry column. **A
+shore bank with no shore is not a shore bank.**
+
+Then the classification overturned the fault's shape as well. Of three candidate fixes named in the
+brief — reshape the channel, fix the bank, stop roads running along the lip — **the answer was none
+of them.** The bank is a steady **33% and perfectly drivable**; the cliff is where the **road bench**
+meets it, a ten-metre jump in the shore mask handed back over four metres of road, on a bank that
+turns distance into height at about a third. Widening the gate was measured: 87.8% → 80.8%, the step
+moved two metres and stayed.
+
+Three lessons, and the first is the one that nearly cost a session:
+
+- **A proximity measurement is only as good as what it measures proximity TO.** "Near the lattice"
+  and "near water" read identically in a histogram and differ by 24 points. The mistake is invisible
+  in the number and obvious in the definition, which is why the definition belongs beside the number.
+- **The premise of a brief is the one thing the agent cannot check against anything else** — and this
+  is the third brief of mine to carry a wrong premise in a day. The other two: a worked example whose
+  coordinates had no airfield on them, and a commit described as touching four files it never
+  touched. All three were specific, confident, and taken from an earlier report rather than measured.
+  **A number with coordinates attached reads like a measurement even when the sentence around it is a
+  guess.**
+- **Ask what the fault IS before choosing between fixes for it.** The classification cost an hour and
+  eliminated all three candidate shapes. Any of them would have been a session spent making something
+  that was not wrong slightly different.
