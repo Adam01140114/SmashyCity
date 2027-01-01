@@ -7109,3 +7109,27 @@ blend put back under a cess drain and a crossing ramp that have since moved leav
 crossings. A check that goes red on a mutation has still only told you about the property it measures. `tools/railbatter.mjs` goes red at seed 413 -1257.9,-1560 - 0.3 m from where the
 brief said it was - at 87.31% against 46.07% allowed, 1,649 samples over. That is the mutation worth
 paying for: not "does my new check pass", but **"was anything ever standing here".**
+
+### The same check, the same disease, the other half of the file
+
+`tools/getin.mjs` was fixed earlier the same day: it had been asserting a dotted line where the game
+correctly draws none, and was filed as a timing flake for days. **It then failed again, in the half
+nobody had looked at**, and the failure said *"the second walk never started, so the cancel proved
+nothing"* — with the state showing the player **still sitting in the car**.
+
+The exit had not happened. Two fixed waits — twenty frames to let the car stop, sixty after the key —
+are enough on a quiet machine and not on a loaded one, so the Get-out press landed while the car was
+still rolling and the game correctly refused it. **The refusal then surfaced three steps later under
+a message about something else entirely.**
+
+That is the same disease in a new place: **two different outcomes sharing one red.** A check that
+cannot say which of them happened is a check that will be called flaky, and "flaky" ends the
+investigation while leaving the check in place.
+
+Both waits now wait **for the state, not for a frame count**, and each failure names the thing that
+actually did not happen — the car not stopping, the exit not taking, or the cancel not working. Three
+runs green under deliberate load, which is the condition that produced the red.
+
+**A check fixed once is not a check fixed.** The first fix addressed one assertion in a file of
+twenty. Whatever made that one wrong — a fixed wait, a boundary, an assumption about the game's
+rules — is usually written the same way three more times further down.

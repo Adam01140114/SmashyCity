@@ -188,14 +188,31 @@ try {
   // proved - and getting out of a moving car knocks the walker down, and a walker who is down
   // cannot start a walk. The second half of this check then reports the cancel broken when what
   // actually happened is that the player was lying in the road.
+  // STOPPING THE CAR IS NOT INSTANT, AND NEITHER IS GETTING OUT. Both were fixed waits - twenty
+  // frames to settle and sixty after the key - and on a loaded machine neither is enough: the press
+  // lands while the car is still rolling, the game refuses it, and the failure surfaces THREE STEPS
+  // LATER as "the second walk never started". That is two different outcomes sharing one red, which
+  // is the thing that gets a check written off as flaky. Wait for the state, not for a frame count,
+  // and name what actually did not happen.
   if(g.players[0].car)Object.assign(g.players[0].car,{v:0,vx:0,vy:0})
-  await F(20)
-  for(const t of [window,document])t.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}))
-  await new Promise(r=>setTimeout(r,300))
-  for(const t of [window,document])t.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}))
-  await F(60)
+  for(let t=0;t<120&&Math.abs(g.players[0].car?.v||0)>.05;t++){
+   Object.assign(g.players[0].car,{v:0,vx:0,vy:0}); await F(2)
+  }
+  if(Math.abs(g.players[0].car?.v||0)>.05)
+   return {bad:'the car would not come to a stop to be stepped out of (still '
+    +(g.players[0].car.v||0).toFixed(2)+' m/s after two seconds of being pinned)'}
+  let out=false
+  for(let attempt=0;attempt<4&&!out;attempt++){
+   for(const t of [window,document])t.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',bubbles:true}))
+   await new Promise(r=>setTimeout(r,300))
+   for(const t of [window,document])t.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',bubbles:true}))
+   for(let t=0;t<90&&g.players[0].car;t++)await F(1)
+   out=!g.players[0].car
+  }
+  if(!out)return {bad:'four presses of the Get out key over six seconds and the player is still in '
+   +'the car. That is the EXIT failing, not the cancel this section is about.'}
   const w=g.players[0].walker
-  if(!w)return {bad:'could not get out again'}
+  if(!w)return {bad:'out of the car, but there is no walker to walk'}
   for(let n=0;n<180&&(w.down||w.swim);n++)await new Promise(r=>requestAnimationFrame(r))
   if(w.down)return {bad:'the walker is still down after getting out'}
   // CLEAR OF EVERY CAR, not just the one we left. A blind shove of 22 m landed him beside a
