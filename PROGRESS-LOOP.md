@@ -11453,3 +11453,57 @@ stale. So they were re-read, on the merged tree, not assumed:
 **Nothing regressed.** That is the point of writing it down: these are the only requirements in this
 repo that came from the person who plays the game, and every other number here exists to protect
 them. A world change that quietly undid one of them would be a worse outcome than any red check.
+
+## Where the water is, said once instead of thirteen times
+
+`city/world.js groundSurface()` decided where a channel zone's water was with arithmetic nothing else
+could call - `u>15&&u<33`, eleven times in that one function - and everything else that needed to know
+kept a copy. Thirty lines up, `build()` had two more as `chanU` and `chanV`, which is what tells a
+moored boat where to float; `hydrology.js`, `canal.js`, `chocolate.js`, `riverside.js`, `lavabank.js`,
+`icefishing.js` and `ground.js` held seven more. **Five of those carried a comment saying they were
+"measured out of surface()"**, which nothing could do. Nothing is wrong with any of the numbers today.
+The point is that the 30 December widening, which moved every waterline in the world, would have moved
+one of thirteen.
+
+`city/hydrology.js channelAt()` is the one statement now - over `CH`, the table that file already
+owned - and `groundSurface()` and `park()` both call it. `CH` gained the three facts `surface()` needed
+and it never said: what the channel holds (`fill`), whether the rim road crosses it on a bridge
+(`span`), and the footbridge over a canal town's ditch (`foot`, which was a hand-written
+`Math.abs(u-24)<1.5` in two places). `chanU` and `chanV` collapse into one `wetChan`, and **the zone
+picks the axis** rather than the call site - which was the half that was really wrong, because a call
+site that names the axis is a call site that can name the wrong one.
+
+**Behaviour-identical, shown rather than asserted.** 18,800,640 `groundSurface` samples at 0.5 m over
+2,040 chunks of 85 zones on seeds 413, 7 and 99, plus the position of all 428 moored hulls over 7,155
+chunks: **byte for byte the same** before and after. Seven mutations redden that dump, each naming the
+right zone, two of them moving 46 hulls. `moorings` was mutation-tested in the other direction too -
+`wetChan` put back to a stale hand-written band goes **red on 174 of 1,022 hulls**, by zone and chunk.
+
+**What it costs, which is the question that nearly killed it.** `channelAt` is 14.9 ns a call against
+the old inline chain's 7.2, and `CH[z]` alone with no band test is 13.5 - the dictionary lookup is the
+whole of it. End to end, two worktrees alternating in one process over 1.33 M samples of the channel
+zones, `groundSurface` went 177 -> 193 ns and the refactored half was slower in **9 of 9** pairs, on a
+null that read -2.9% and 5 of 9. Real, and "6% slower" would have been reason to drop it. **Then
+`tools/simbudget.mjs` said `groundSurface` is asked 74.4 times a STEP** - against `lattice`'s 501 -
+which at 120 steps a second is 155 calls in a 17.4 ms frame: **1.7 microseconds, one ten-thousandth of
+a frame**, and nothing in the city pays any of it, because a city chunk never reaches the six blocks
+that ask. A `Map` index was built, measured at 0.5 us a frame better, and left out. The paired phone
+run was taken anyway and says **CANNOT TELL**, correctly: `simpairs` at the canal read step 0.954x and
+frame 0.99x, on a **null** - both halves on main, same place, same night - of 0.965x and 1.04x.
+
+**Robert's call, not mine, twice over:**
+
+* **The five remaining copies** (`canal.js WATER` and its four siblings) are *not* folded in, and
+  folding them is not one line. `tools/canal.mjs` asserts that `WATER` equals the water edge it
+  measures out of `surface()` - two independently written numbers - so deriving `WATER` from `CH`
+  turns that into a tautology and **disarms five checks inside a commit about removing duplication**.
+  Each needs rewriting into a test of behaviour first.
+* **`Misty terraces` stays out of `CH`.** Its two flooded treads look like an eighth row, but
+  `terrain.js` builds `WATERY` from `Object.keys(CH)`, so an entry there would pull the land down to
+  still-water level across every terrace chunk in the world. That is a visible change to the ground,
+  not a refactor.
+
+And the brief this came in on said `groundSurface` was in the ground painter's hot path. **It is not** -
+`city/ground.js` never calls it, and its two mentions are comments saying the painted bands match the
+ones `groundSurface` decides. That is the painter holding a copy of the decider, which is this whole
+entry's subject, sitting in the file named as a caller.

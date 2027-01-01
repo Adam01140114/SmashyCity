@@ -7205,3 +7205,122 @@ It found a second one on its first run — `<span id="fpsNow">--</span>` — whi
 element ships `hidden` and the counter writes a number on its first frame. That one is in `KNOWN`
 **with the line that fills it**, because a name in that table is a promise that something replaces
 it, and "Activities · X" is what happens when nobody keeps that promise.
+
+## A constant derived from the thing a check compares it against is a check that cannot fail
+
+The channel zones' water band - `u>15&&u<33` - was written down **thirteen times**: eleven inside
+`city/world.js groundSurface()`, and twice more as `chanU`/`chanV` in `build()`, which is what tells a
+moored boat where to float. Seven more copies of the same two numbers sat in `hydrology.js CH`,
+`canal.js WATER`, `chocolate.js WATER`, `riverside.js WATER`, `lavabank.js LAVA`, `icefishing.js ICE`
+and `ground.js bambooGround`. **Five of them carried a comment saying they were "measured out of
+surface()"** - which nothing could do, because the measurement was spelled out inside `surface()`
+per zone, where nothing could call it. Every one of those sentences described an intention, not a
+source, and the 30 December widening that moved `TERRAIN.platform` and every waterline in the world
+with it would have moved exactly one of the thirteen.
+
+`hydrology.js channelAt()` is the statement now and `groundSurface()` calls it. **But the other five
+constants were deliberately left alone, and the reason is the useful half of this entry.**
+
+`tools/canal.mjs` §1 sweeps `surface()` across a Grand canal chunk, finds where the water starts and
+stops, and asserts those two numbers equal `canal.js WATER[0]` and `WATER[1]`. That is a real
+assertion today: two independently-written numbers, one measured out of the ground, one written in
+the file that draws the quays. **Derive `WATER` from `CH` and both sides of that comparison come from
+the same place, so it can never be anything but true.** It is not one check: the identical pair of
+assertions is at `canal.mjs:63-64`, `chocolate.mjs:65-66`, `riverside.mjs:108-109`,
+`lavabank.mjs:129-130` and `icefishing.mjs:79-80`, each reading *"the ground puts the bank at u=X and
+that file says Y"*. Folding those
+five copies in - which is the obvious next step, and looks like one line each - **would disarm five
+checks in a commit whose whole subject is removing duplication**, and every one of them would stay
+green while it happened.
+
+So: when you remove a copy, ask what was comparing the two copies. If the answer is a check, that
+check's subject is gone and it needs rewriting into a test of BEHAVIOUR before the copy goes - for
+`canal.mjs` that is "a bollard stands between `BANK*0.5` and `BANK*1.5` of ground `surface()` calls
+water", which survives the band moving and still fails if the furniture drifts off the channel.
+
+**The same question was asked of `tools/moorings.mjs`, and there the answer was different.** It held
+`park()`'s predicate against `surface()`, and those now call one function, so a *disagreement* between
+them is no longer a thing that can exist - which is the class of bug being removed rather than a guard
+being lost. What `moorings` still catches was confirmed rather than assumed: with `wetChan` put back
+to a hand-written `u>12&&u<36` over a 6.6 m road edge - the literal shape of the pre-widening fault -
+it goes **red naming 174 of 1,022 hulls**, by zone and by chunk (`Stone bridge river x128, River x17,
+Grand canal x16, Chocolate river x13`, first offender seed 413 chunk 36,-96). A hull that grows, a
+road that widens, a band that moves: all three still reach it.
+
+### And the premise in the brief was wrong, which is worth more than the refactor
+
+The work was handed over as *"`groundSurface` is in the ground painter's hot path"*. **`city/ground.js`
+does not call `surface()` or `groundSurface()` once** - `grep -c` returns 0, and the only two mentions
+are comments saying the painted bands match "exactly the bands world.js groundSurface() calls water".
+That is not the painter reading the decider; it is the painter holding a **copy** of it, which is the
+very fault above, sitting in the file the brief named as a caller.
+
+`groundSurface` is on the SIMULATION's path, not the drawing one: `surface()` is what `fauna-*.js`,
+`curb.js`, `chaos.js`, `buddy.js` and `escape.js` ask. That changes where a cost measurement has to be
+taken and what it means, and it was a one-line grep to find out.
+
+### Turning nanoseconds into a frame, which is the step that gets skipped
+
+A per-call cost is not a result. `tools/simbudget.mjs --verbose` prints **calls per STEP**, and that is
+the conversion nothing else gives you:
+
+|  |  |
+|---|---|
+| the lookup, isolated over 4,000,000 calls | inline chain **7.2 ns**, `channelAt` **14.9 ns**, `CH[z]` alone with no band test **13.5 ns** |
+| so the band arithmetic is 1.4 ns and the **dictionary lookup on a zone name is +6.4** | (`Map.get` over the same table: 11.5 ns) |
+| end to end, two worktrees alternating in one process, 1,327,104 samples of the channel zones | 177 -> 193 ns a call, slower in **9 of 9** then 9 of 11 pairs |
+| the same harness's NULL, both halves on the same tree | **-2.9%**, faster in 5 of 9 - so the difference above is real |
+| `simbudget` in the Grand canal, 55 bodies, 1,200 steps over 10 s | `groundSurface` **74.4 calls a STEP**, against `lattice` 501 and `shiftTo` 804 |
+| 120 steps a second, a 17.4 ms frame | 155 calls a frame x 11 ns = **1.7 us, one ten-thousandth of a frame** |
+| `tools/simpairs.mjs`, phone viewport, 6x throttle, 4 pairs at the Grand canal | **step 0.954x, frame 0.99x** |
+| ...and its NULL, both halves on main, same place, same night | **step 0.965x, frame 1.04x** |
+
+The paired phone run's answer is **CANNOT TELL, and that is the correct answer**: -4.8% off the
+simulation against a null that read -3.7%, and a frame median of 0.99x against the null's 1.04x. This
+instrument's floor at four pairs is about +-15% a pair; the thing being looked for is 0.01%. Running it
+was still right - a prediction of "too small to see" that is never checked is a prediction, not a
+result - but the number that *answers the question* is the arithmetic above it, and the only reason
+that arithmetic exists is `simbudget --verbose`'s calls-per-step line.
+
+One caution out of the same two runs, because it looks like a finding and is not: `drawn pixels` read
+**842,400 then 475,943** across the real pair and 302,940 then 357,953 across the NULL. That is 2.8x,
+on the same tree, from nothing but two page loads.
+
+**The 9-of-9 and the 1.7 us are both true and only one of them is the answer.** "6% slower" was the
+honest measurement of the function and would have killed a change worth keeping; the frame number is
+what the rule is actually about. Take both, and never quote the first without the second.
+
+And a `Map` index over `CH` was built, measured and **left out**: it buys 0.5 us a frame nobody can
+feel, at the price of a second thing derived from `CH` that has to stay in step with it - the exact
+shape of the fault the refactor removes.
+
+### The terraces are not a watercourse and must not be put in `CH`
+
+`Misty terraces` has two flooded treads at `u 15..21` and `27..33` that `groundSurface()` calls water,
+and `ground.js bambooGround` paints at the same two bands. They look exactly like an eighth row for
+`CH`, and adding one would change the world: `city/terrain.js` builds its `WATERY` set from
+`Object.keys(CH)`, so an entry there pulls the land down to still-water level across **every terrace
+chunk in the world**. Standing water on a hillside has no reach, no mouth and no fall. That one copy
+is still standing, on purpose, and it is the only one the change left.
+
+### The proof a refactor of the ground is behaviour-identical
+
+Copying `shoreLay`'s precedent: **18,800,640 `groundSurface` samples** at 0.5 m over 2,040 chunks of
+85 zones on seeds 413, 7 and 99, plus the position of all **428 moored hulls** over 7,155 chunks,
+dumped and compared byte for byte. Identical (`sha256 b305912e...`). Three things made it an
+instrument rather than a ritual:
+
+* **The chunks come from asking `zone()` where each zone is** - `moorings.mjs`'s lattice - so it is not
+  a square window that stops covering its subject when a hash moves a zone.
+* **The surface row is run-length encoded with the WHOLE WORD** (`96xroad,4xsand`), never a one-letter
+  code. A joined string of words can collide across a boundary, and a collision is a difference the
+  dump cannot see.
+* **Seven mutations** of the new table and predicate each turn it red naming the right zone - band
+  narrowed, `span` off, `foot` off, `fill` changed, the `edge` branch gutted - and two of them move
+  **46 hull positions**, so both halves of the dump are live. A dump that has not been reddened on
+  purpose is a ritual.
+
+One of those mutations is worth keeping in mind for its own sake: the first run of the dump reported
+identical numbers after a change to how widely it sampled, because the `sed` that was meant to widen
+it **had silently matched nothing**. The count of samples was the giveaway - it was the same to the
+digit. *A number that did not move is as likely to mean your change is not in the thing you measured.*

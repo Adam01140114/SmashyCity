@@ -138,7 +138,7 @@ export function channelAt(z,u,v,edge=false){
  if(!c)return null
  // (The rim road leaves first where it crosses nothing: a lava river and a frozen river have no
  //  bridge over them, so on their rim there is nothing left to work out. Moving this line ABOVE the
- //  band test did not show up in the sweep below - 5.9% one way and 9.4% the other on two runs whose
+ //  band test did not show up in the sweep above - 5.9% one way and 9.4% the other on two runs whose
  //  own "before" medians differ by more than that. It is here because it is the clearer statement,
  //  not because it was measured to be faster, and saying so is the point: an unmeasured speed claim
  //  in a comment is the thing the next person believes.)
