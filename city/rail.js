@@ -88,7 +88,7 @@ export const CORR={
  //     the next time somebody moves it, which is the rule city/roadwidth.js's own note is about and
  //     the one tools/groundpaint.mjs was red over the same week.
  //  2. SIX METRES IS A FIXED-LENGTH HANDOVER, which GEOGRAPHY.md lists seven earlier sites of. The
- //     fade carries however much fill the crossing needed - up to CORR.dropCap - and a smoothstep's
+ //     fade carries however much fill the crossing needed - measured, up to 5.3 m - and a smoothstep's
  //     steepest point is 1.5x its average, so 1.2 m over 6 m is a 30% wall across the carriageway on
  //     top of whatever the land is doing. It is the step tools/geography.mjs reports at 1296,2074 on
  //     seed 4242 (the railway's western shoulder closing from -1.20 m to nothing over six metres).
@@ -109,9 +109,10 @@ export const CORR={
  taper:72,        // the line comes out of the land over this at each end of a run
  crown:.075,      // the ballast's own cross-fall, so the bed is not a plane either
  ditch:.34,       // the cess drain at the toe
- ditchAt:14,      // how far out it runs, at most
- sideAt:15,       // where the country beside the line is read, to size the batter
- dropCap:5.5,     // and the most of that drop the batter is asked to reach down
+ sideAt:15,       // where the country beside the line is FIRST read, to size the batter...
+ toeIter:3,       // ...and how many times that read is moved out to where the batter really lands
+ round:3,         // the crest and the toe of a bank are rounded over this: a bank meets the ground on
+                  // a curve, and the rounding only ever makes the face gentler than CORR.batter
  ditchW:2.1,
  reach:3,         // chunks either side of the line that its earthworks can touch
  maxRun:64,       // how far a run of Rail line chunks is followed before giving up
@@ -123,6 +124,19 @@ const soft=(d,L)=>L*Math.tanh(d/L)
 // A bump that is flat-topped at the middle and meets zero with zero slope at the edges. Used for the
 // cess drain and for the crossing road's ramp, both of which must not step the ground anywhere.
 const bump=(d,w)=>d>=w?0:.5*(1+Math.cos(Math.PI*d/w))
+// A SOFT HINGE: max(0, v) with its corner rounded over k, which is what turns the crest and the toe of a
+// bank from a kink into a curve. Exactly 0 at and below -k, exactly v at and above +k, and a parabola
+// between, so it meets both straight parts with their own slope: no step and no kink anywhere, and its
+// slope never leaves 0..1 - a face built from it is therefore never steeper than the slope it was given.
+// The three branches are not the branch railGround's note forbids: they agree in value AND in slope at
+// both joins, which is the property that matters, where a boolean on the ground would not.
+//
+// THE OBVIOUS ONE-LINER IS WRONG AND IT COST A MEASUREMENT TO SEE IT. `.5*(v+hypot(v,k))` never reaches
+// zero - it decays as k^2/4|v| - so the bank keeps a tail of fill a hundred metres out, and subtracting
+// k/2 to make it zero at the origin makes it NEGATIVE below that, which digs a trench. Measured: that
+// version put the earthwork out at dx=42 on seed 7 at 498,-1416, on top of a natural 131% cliff, and
+// took the finished ground there to 150.7%. A hinge that is meant to be max(0,v) must BE zero.
+const dip=(v,k)=>v<=-k?0:v>=k?v:(v+k)*(v+k)/(4*k)
 
 // Which line, if any, reaches this chunk - and how far its run of Rail line chunks goes. The run's
 // extent is found by walking the column, so every point in a run agrees about where that run ends
@@ -193,6 +207,40 @@ function natural(seed,L,y,base,off=0){
  if(v===undefined){v=base(seed,L.x+off,y);if(nats.size>60000)nats.clear();nats.set(k,v)}
  return v
 }
+// HOW WIDE THE BATTER IS, ASKED OF THE GROUND INSTEAD OF CLIPPED TO A CONSTANT.
+//
+// The run used to be `CORR.toe + CORR.batter * min(CORR.dropCap, |drop|)`, and BOTH halves of that were
+// numbers that were only ever right for a bank about five metres high. `drop` is read at a fixed
+// CORR.sideAt = 15 m out, and `dropCap` = 5.5 m then clipped it. So a 9.5 m fill was given the run of a
+// 5.5 m one and the face came out at about 1 in 1 where CORR.batter declares 1 in 2.8: measured, the
+// finished ground reaches 76.08% at seed 413 -1257.6,-1560, on ground World.surface() calls road, with
+// the shore mask at exactly 1.000 there so no gate had any part in it. Over three seeds, 770 of the
+// 4,277 built fill faces in the world had the clip biting and between them it removed 4.7 km of batter.
+// That is not a preference about how a railway should look; it is the code building something other
+// than the constant beside it says it builds.
+//
+// A BATTER LANDS WHERE IT MEETS THE COUNTRY, SO THE COUNTRY IS ASKED WHERE THAT IS. The probe starts at
+// CORR.sideAt, exactly where it always did, and is then moved out to the toe the last answer implies.
+// The drop is therefore measured at the foot of the bank rather than at a distance chosen before anyone
+// knew how tall the bank would be - GEOGRAPHY.md's rule about fixed-length handovers, applied to a
+// fixed-length batter.
+//
+// A FIXED NUMBER OF PASSES, NEVER "UNTIL IT CONVERGES". An `if` that stops early returns a different
+// width on either side of its own condition, and a step in the width is a step in the ground - the one
+// thing railGround's note says there is no branch in here allowed to be. It does not always converge and
+// it is not meant to: where the land falls faster than 1 in CORR.batter, no bank at that slope ever
+// reaches it, which is a retaining-wall or a viaduct question and DECISIONS.md item 3 records it as
+// Robert's. The reach is held instead to the corridor's OWN declared width, CORR.halfBed + CORR.ramp -
+// the distance tools/rail.mjs already reads as "further out than this the corridor moves no ground" - so
+// the earthwork never grows past the reach every other part of this file and its checks assume.
+const batterOf=(seed,L,y,base,F,dev,d0,sgn)=>{
+ const wide=d=>Math.min(CORR.ramp,CORR.toe+(d<0?CORR.batterCut:CORR.batter)*Math.max(Math.abs(dev),Math.abs(d)))
+ let w=wide(d0),d=d0              // the first pass is the read railEarth has already paid for
+ for(let i=1;i<CORR.toeIter;i++){d=F-natural(seed,L,y,base,sgn*(CORR.halfBed+w));w=wide(d)}
+ // BOTH numbers, because the face needs them together: the run, and the drop that run has to cover.
+ // One without the other is how the old code got a 1-in-1 bank out of a 1-in-2.8 constant.
+ return [w,d]
+}
 export function railEarth(seed,y,L,base){
  const nat=natural(seed,L,y,base)
  const dev=soft(formationAt(profileOf(seed,L,base),y)+CORR.form-nat,CORR.cap)
@@ -204,8 +252,10 @@ export function railEarth(seed,y,L,base){
  // was built into. Sized off the drop it comes out at about one in three, which is a bank you can look
  // at and, at a push, drive down.
  const F=nat+dev
- return {nat,dev,F,
-  drop:[F-natural(seed,L,y,base,-CORR.sideAt),F-natural(seed,L,y,base,CORR.sideAt)],
+ const drop=[F-natural(seed,L,y,base,-CORR.sideAt),F-natural(seed,L,y,base,CORR.sideAt)]
+ const b0=batterOf(seed,L,y,base,F,dev,drop[0],-1),b1=batterOf(seed,L,y,base,F,dev,drop[1],1)
+ return {nat,dev,F,drop,
+  bat:[b0[0],b1[0]],toeDrop:[b0[1],b1[1]],
   taper:sstep(0,CORR.taper,y-L.y0)*sstep(0,CORR.taper,L.y1-y)}
 }
 
@@ -241,7 +291,7 @@ export function railGround(seed,x,y,h,base,lay=1){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  const L=railLine(seed,ci,cj)
  if(!L)return h
- const {nat,dev,drop,taper}=railEarth(seed,y,L,base)
+ const {nat,dev,drop,bat:bats,toeDrop,taper}=railEarth(seed,y,L,base)
  if(!taper)return h
  const dx=Math.abs(x-L.x)
  // the crossing: the roads run along every chunk edge, so the nearest one is at the nearest multiple
@@ -251,27 +301,107 @@ export function railGround(seed,x,y,h,base,lay=1){
  // the side slope, sized off whichever is larger: the earth moved on the centre line, or the drop to the
  // country beside it. Both sides agree wherever |dx| < halfBed, so a batter that differs left from right
  // puts no step down the middle of the bed.
- const d=drop[x<L.x?0:1]
- const fall=Math.min(CORR.dropCap,Math.abs(d))
- const bat=CORR.toe+(d<0?CORR.batterCut:CORR.batter)*Math.max(Math.abs(dev),fall)
- const onBed=1-sstep(HB,HB+bat,dx)                                  // the formation and its batters
+ // ...and how wide it is comes back from railEarth by name (batterOf above), which asks the ground where
+ // the bank lands instead of clipping the drop it is sized from at a constant.
+ const side=x<L.x?0:1
+ const d=drop[side],bat=bats[side]
+ const slope=1/(d<0?CORR.batterCut:CORR.batter)
  // the fade is as long as the height it hands back (CORR above), off the same drop the batter is
  // sized from. It is a function of the station along the line and of which side of the bed this is,
  // never of dx, so no term in d(run)/dx is carried across the ramp - and the sides can differ only
  // where onBed is already 1 and flat-topped, which is the guarantee the batter's own note makes.
- const run=Math.min(B*CORR.roadCapOfB,Math.max(CORR.roadRun,1.5*Math.max(Math.abs(dev),fall)/LEAN))
+ const run=Math.min(B*CORR.roadCapOfB,Math.max(CORR.roadRun,1.5*Math.max(Math.abs(dev),Math.abs(d))/LEAN))
  const near=1-sstep(CORR.roadHalf,CORR.roadHalf+run,dv)             // 1 across the road, 0 clear of it
- const onRamp=(1-sstep(HB,HB+CORR.ramp,dx))*near
- // the two reaches are unioned rather than maxed: max() has a kink where the two cross, and a kink in
- // the ground is a change of gradient the car feels as a bump
- const f=taper*(1-(1-onBed)*(1-onRamp))
  // the ballast's cross-fall: highest on the centre line, shedding to the shoulders. A formation that
  // is level across is a plane, and nothing in this world is a plane.
  const crown=CORR.crown*(1-Math.min(1,dx/HB)**2)
- // the cess drain at the toe of the batter, culverted away under each crossing
- const toe=Math.min(CORR.ditchAt,HB+bat+1.4)
+ // THE FACE IS A PLANE AT THE DECLARED SLOPE, NOT A BLEND TOWARDS THE GROUND UNDER IT.
+ //
+ // `onBed` fades the formation's own level towards `h`, so the finished face's steepness is the HILL'S
+ // slope PLUS the batter's, and `CORR.batter` is only the batter's share of it. Measured on the brief's
+ // own site, seed 413 -1257.6,-1560: widening the run until the blend's average matched 1 in 2.8 took
+ // the railway's own added slope from 79.6% to 57.5% and left the finished ground at 75.0%, because the
+ // hillside beside it falls at 29-44% on its own and the two add. Worse, it moved the steep part 12 m
+ // further out, onto the lattice road that runs 24 m from every rail line, and road samples the railway
+ // makes unroadworthy went 71 -> 186 over three seeds. That is the cliff moving, not the cliff going.
+ //
+ // A tipped bank is a straight face at the angle of repose that runs until it MEETS the ground, which is
+ // what "loose stone will not stand steeper than about this" says. Written as the remaining fill rather
+ // than as a weight, that is one line and no division: the railway makes up `D` metres here and gives
+ // `slope` of it back for every metre out from the crest, and what is left is the bank.
+ //
+ // `dip` rounds the crest and the toe, because a bank meets the ground on a curve and a kink in the
+ // ground is a ramp (railGround's own note). It is a soft hinge, not a branch: sign(D) may flip, and at
+ // D = 0 both sides hand back 0, so the cut side and the fill side meet without a step.
+ //
+ // AND IT MUST LAND INSIDE THE CORRIDOR. Where the country falls faster than 1 in CORR.batter, a bank at
+ // that slope never meets it - it is still above the ground a hundred metres out, and the line would go
+ // on tipping earth until railLine stopped finding it, which is a cliff at a chunk boundary. So the face
+ // is held to whatever is steeper: the declared slope, or the one that puts the toe at the batter's own
+ // declared reach (batterOf, which is itself capped at the corridor's width). Where the second wins, the
+ // bank is as gentle as the room allows and no gentler, and tools/railbatter.mjs counts those separately
+ // rather than averaging them into the ones that had room - a retaining wall or a viaduct is the real
+ // answer there and DECISIONS.md item 3 records that as Robert's.
+ const D=nat+dev+crown-h
+ // The rounding is taken from OUTSIDE the bed, never out of it: dip() is 0 at and below -k, so offsetting
+ // by CORR.round makes the face start exactly at the edge of the formation instead of a quarter of the
+ // rounding inside it. Measured, eating into the bed put 43 new over-ceiling points at dx 4-7 on stations
+ // where the natural ground is a cliff right at the ballast shoulder.
+ const out=dip(dx-HB-CORR.round,CORR.round)
+ // ONE SLOPE FOR THE WHOLE FACE, worked out at the station and not at the point. Taking it from the
+ // LOCAL drop instead makes the slope grow as the hill falls away, so the bank starts gentle and
+ // steepens as it goes - measured on seed 413 at -1272,-1588 it ran 17% at the crest and 76% at the toe,
+ // which is a 1-in-2.8 constant producing a 1-in-1.3 face all over again, 14 m further out.
+ const span=Math.max(CORR.round,bat-CORR.toe)
+ const faceSlope=Math.max(slope,Math.abs(toeDrop[side])/span)
+ // AND A CROSSING ROAD CLIMBS ON AT A SLOPE TOO, over the longer run the corridor gives it.
+ //
+ // The ramp of fill a level crossing stands on used to be a smoothstep in dx over a FIXED CORR.ramp = 32
+ // m, unioned with the bank. A smoothstep's steepest point is 1.5x its average, so what the road really
+ // climbed was never the lift divided by 32: measured, 9.8 m of fill at seed 413 -1272,-1620 climbed at
+ // 46%, and that is a ROAD - a fixed-length handover, which GEOGRAPHY.md lists eight earlier sites of,
+ // in the one place in this corridor a car is meant to go. CORR.roadRun, the fade ALONG the line, was
+ // taken off a fixed length for exactly this reason in December; the reach ACROSS it was left.
+ //
+ // So the crossing is not a second earthwork unioned with the bank any more. It is the SAME face at a
+ // gentler slope, because it has the corridor's whole width to come down over instead of the bank's own:
+ // faceSlope sheds the drop over `span`, climb sheds the same drop over CORR.ramp. `near` mixes the two,
+ // so the fill is widest and flattest across the road and tightens to the bank's own batter clear of it -
+ // with no union, and therefore nowhere for two reaches to cross and leave a kink.
+ const climb=faceSlope*span/CORR.ramp
+ // THE ROUNDING CANNOT BE BIGGER THAN THE BANK IT IS ROUNDING. dip() hands back MORE than max(0,v) while
+ // |v| is inside its own radius, and on the bed `out` is 0 and v is the whole fill - so a full-radius
+ // hinge lifted the formation itself by up to a quarter of the radius, by an amount that varies with
+ // faceSlope from station to station. That is roughness in the line's own profile, and tools/rail.mjs
+ // caught it at once: the line read 1.74% median against country at 2.33%, where it is meant to be three
+ // and a half times gentler. Capped at the bank's own height the hinge is exact on the bed (v >= k there,
+ // where dip returns v untouched) and full-sized only where there is a toe to round.
+ // ...AND NEITHER FACE MAY RUN OUT OF THE CORRIDOR, whichever of them is acting. `climb` is gentler than
+ // the bank by design, and a gentle face on ground that keeps falling (or keeps rising, in a cutting)
+ // does not land: measured, a 1-in-1.5 cutting at seed 7 493.6,-1392 was still 6.79 m deep at the
+ // corridor's declared edge and 5.78 m deep SIXTY metres out, because the hill went on rising past the
+ // point the toe was surveyed at. So whatever the mixed slope comes to, the face is at least steep enough
+ // to shed the fill that is actually left here within the reach the corridor declares. It is the only
+ // term in the face that is read at the point rather than at the station, and it is a FLOOR - it binds
+ // only where the alternative is an earthwork with no end, and tools/railbatter.mjs holds the edge of the
+ // corridor to 0.5 m so that CORR.ramp goes on meaning what tools/rail.mjs reads it as.
+ // The run in that floor is the reach less TWICE the rounding, because the rounding is taken off both
+ // ends: dip() starts the face CORR.round out from the crest and only reaches zero CORR.round past where
+ // the straight part would have met the ground. Dividing by the bare reach instead left 1.19 m standing
+ // at the edge at seed 413 -1234.4,-1588 - which is exactly those two radii, and is how this was found.
+ const lean=Math.max(faceSlope+(climb-faceSlope)*near,Math.abs(D)/(CORR.ramp-2*CORR.round))
+ const lift=Math.sign(D)*dip(Math.abs(D)-lean*out,Math.min(CORR.round*lean,Math.abs(D)))
+ // THE CESS DRAIN AT THE TOE OF THE BATTER, culverted away under each crossing - and AT THE TOE is the
+ // whole of where it goes. It used to be clamped to a flat CORR.ditchAt = 14 m, which was the same number
+ // as the reach the old batter could have: toe + batter * dropCap + halfBed came to 22.5 m, so 14 m was
+ // always out on the lower part of the face. Now that the bank is sized from the drop it really covers
+ // and can run to thirty metres, a clamp at 14 m puts a 0.34 m ditch with 2.1 m sides - 25% of its own,
+ // by construction - halfway DOWN the bank, where it adds to the face instead of collecting off the foot
+ // of it. That was 286 samples of 68,510 over the declared batter in tools/railbatter.mjs, worst 37.33%
+ // against 35.82% allowed at seed 413 -1256.4,-1560: a small number, and a ditch cut across a bank.
+ const toe=HB+bat+1.4
  const drain=CORR.ditch*bump(Math.abs(dx-toe),CORR.ditchW)*(1-near)*taper*lay
- return h+(nat+dev+crown-h)*f*lay-drain
+ return h+lift*taper*lay-drain
 }
 
 // The track's own name for the fall of the ground along it, sampled where the sleepers sit so a sleeper

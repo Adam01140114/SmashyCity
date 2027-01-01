@@ -75,23 +75,45 @@ assert(CORR.roadHalf>=ROAD_EDGE,'city/rail.js fills a crossing ramp '+CORR.roadH
  +'than the road it carries, so the fill fades out across the tarmac instead of beyond it - which is a '
  +'step in a carriageway, measured at 40.64% on seed 4242 at 1296,2074 the last time these two numbers '
  +'disagreed.')
-// AND THE FADE IS AS LONG AS THE HEIGHT IT HANDS BACK. Six metres was what it always was, and six
-// metres carrying CORR.dropCap of fill is a wall: a smoothstep's steepest point is 1.5x its average.
-// This is the same arithmetic region.js `join` makes, against region.js's own LEAN, and it is asserted
-// here rather than trusted because the run is capped (CORR.roadCapOfB) and a cap can be lowered until
-// it bites. Reported in both directions: a cap that cannot reach the drop it is sized for is the fault
+// AND THE FADE IS AS LONG AS THE HEIGHT IT HANDS BACK. Six metres was what it always was, and six metres
+// carrying a crossing's whole lift is a wall: a smoothstep's steepest point is 1.5x its average. This is
+// the same arithmetic region.js `join` makes, against region.js's own LEAN, and it is asserted here
+// rather than trusted because the run is capped (CORR.roadCapOfB) and a cap can be lowered until it
+// bites. Reported in both directions: a cap that cannot reach the drop it is sized for is the fault
 // coming back.
+//
+// THE HEIGHT IT HANDS BACK IS NOW MEASURED, AND IT USED TO BE A CONSTANT THAT WAS NEVER TRUE OF IT.
+// This block read `CORR.dropCap` (5.5 m) and called it "as much as the ramp is sized to lift". dropCap
+// never bounded the lift: it clipped the drop the BATTER was sized from, three terms away, and what a
+// crossing ramp really hands back is however far the formation stands above the ground beside it. Driven
+// over every crossing in the world on three seeds, that is 6.97 m - a quarter more than the number this
+// file was comparing against, and the assertion passed by 0.08 m, so the wrong premise was also the
+// difference between green and red. dropCap has since gone (city/rail.js batterOf); the lift is asked of
+// the railway here instead, which is what it should always have been.
 {
- const want=1.5*CORR.dropCap/LEAN, cap=B*CORR.roadCapOfB
- const got=Math.min(cap,Math.max(CORR.roadRun,want))
- assert(got*LEAN/1.5>=CORR.dropCap*.4,'city/rail.js fades a crossing ramp out over at most '
-  +got.toFixed(1)+' m, which at '+(LEAN*100).toFixed(0)+'% of handover gradient carries '
-  +(got*LEAN/1.5).toFixed(2)+' m - and the ramp is sized to lift as much as CORR.dropCap = '
-  +CORR.dropCap+' m. A handover is as long as the height it hands back (GEOGRAPHY.md); this one has '
-  +'been capped back to a fixed length.')
+ const {railGround,railLine}=await import('../city/rail.js')
+ const {baseHeight}=await import('../city/terrain.js')
+ const base=(s,a,b)=>baseHeight(s,a,b)
+ let lift=0,at=null
+ for(const seed of [413,7,4242])for(let c=-27;c<=27;c+=9)for(let j=-46;j<=46;j++){
+  if(zone(seed,c,j)!=='Rail line')continue
+  const L=railLine(seed,c,j);if(!L)continue
+  for(const yc of [j*B,(j+1)*B])for(let dx=-CORR.ramp;dx<=CORR.ramp;dx+=2){
+   const x=L.x+dx,h=base(seed,x,yc),v=Math.abs(railGround(seed,x,yc,h,base,1)-h)
+   if(v>lift){lift=v;at={seed,x,y:yc}}
+  }
+ }
+ const cap=B*CORR.roadCapOfB
+ const got=Math.min(cap,Math.max(CORR.roadRun,1.5*lift/LEAN))
  console.log('cutfill: the railway crossing ramp is '+CORR.roadHalf+' m wide against a '+ROAD_EDGE
-  +' m carriageway, and fades over '+CORR.roadRun+' to '+cap.toFixed(1)+' m, following the drop at '
-  +(LEAN*100).toFixed(0)+'%')
+  +' m carriageway, and fades over '+CORR.roadRun+' to '+cap.toFixed(1)+' m; the most fill a crossing '
+  +'really hands back anywhere in the world is '+lift.toFixed(2)+' m'
+  +(at?' (seed '+at.seed+' '+at.x.toFixed(1)+','+at.y+')':''))
+ assert(got*LEAN/1.5>=lift*.4,'city/rail.js fades a crossing ramp out over at most '+got.toFixed(1)
+  +' m, which at '+(LEAN*100).toFixed(0)+'% of handover gradient carries '+(got*LEAN/1.5).toFixed(2)
+  +' m - and the most fill a crossing ramp is MEASURED to hand back is '+lift.toFixed(2)+' m'
+  +(at?' at seed '+at.seed+' '+at.x.toFixed(1)+','+at.y:'')+'. A handover is as long as the height it '
+  +'hands back (GEOGRAPHY.md); this one has been capped back to a fixed length.')
 }
 const SEED=413,w=new World(SEED)
 // the built platform's half width, taken off the module rather than copied: corridor returns the ground

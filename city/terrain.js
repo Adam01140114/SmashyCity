@@ -1073,7 +1073,18 @@ const formed=(seed,x,y,out,nat0,v)=>{
 // (0 for a point with no landform on it, which is most of the world: there the reference in height()
 //  is exactly the natural ground and the hold behaves precisely as it always did.)
 export const formedAt=(seed,x,y)=>(seed===fSeed&&x===fX&&y===fY)?fV:0
-function baseHeight(seed,x,y){
+// THE LAND WITH NO EARTHWORK ON IT, which is the one thing a check of an earthwork has to be able to
+// ask for. The three earthworks - the airfield's platform, the railway's formation, the skyway's piers -
+// are each HANDED this function (town(), below) precisely so they cannot recurse into the height field
+// they are being called from, so it is already the input each of them was built against. Until it was
+// exported, a check could only ask for the FINISHED ground, where a bank and the hillside under it are
+// one number and nothing can tell them apart: tools/railbatter.mjs needs to know how much of a face the
+// railway built, and tools/railshore.mjs had to settle for driving railGround over ground() - the
+// finished surface, railway and all - because there was nothing else to hand it.
+// It is exported READ-ONLY in the sense that matters: it is a pure function of (seed, x, y), and the
+// ordering trap in its own body (naturalAt and formedAt are single slots that the landforms below
+// overwrite) is about calls made INSIDE one height() query, not about a check asking for a point.
+export function baseHeight(seed,x,y){
  const out=under(seed,x,y),ci=Math.floor(x/B),cj=Math.floor(y/B)
  // taken NOW, before any landform below probes under() somewhere else (see formed, above)
  const nat0=naturalAt(seed,x,y)

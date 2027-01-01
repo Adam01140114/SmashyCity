@@ -61,7 +61,11 @@ const SEEDS=[413,7,4242]
 const STEP=2                    // metres between samples, as tools/roadgrade.mjs walks
 // How far across the railway's own earthwork reaches, asked of the railway: the bed's half width plus
 // whichever is longer, the batter at its deepest or the ramp a crossing road climbs on.
-const SPAN=CORR.halfBed+Math.max(CORR.ramp,CORR.toe+CORR.batter*CORR.cap)
+// The corridor's own declared width. CORR.ramp is the reach tools/rail.mjs reads as "further out than
+// this the corridor moves no ground", and tools/railbatter.mjs holds the railway to it: since the batter
+// is sized from the drop it really covers, the bank can reach most of that width on its own, so the
+// max() against the old batter arithmetic is gone and this is simply the corridor.
+const SPAN=CORR.halfBed+CORR.ramp
 // How much of a point's surface the railway must decide before this file holds it responsible for it.
 // Measured per sample by driving railGround (below), never read off its constants.
 const OWNS=.2
@@ -170,14 +174,15 @@ console.log('road samples on ground roadworthy() rejects, all seeds: '+over.toLo
  +' of '+roadSamples.toLocaleString())
 console.log('steepest road ground across any formation: '+(worstAll.g*100).toFixed(2)+'% at seed '
  +worstAll.seed+' '+worstAll.x+','+worstAll.y+(worstAll.wet?' (at the water)':' (inland)'))
-// REPORTED, NOT ASSERTED, AND IT IS A DIFFERENT FAULT. The steepest figure above is usually INLAND: an
-// embankment's batter on a hillside, where the shore mask is 1 and this file's gate has no say at all.
-// Seed 413 at -1257.6,-1560 is 76.1% - the formation 25.5 m up with the land 9.5 m below it, and
-// CORR.dropCap capping the drop the batter is sized from, so a 9.5 m fill gets about a 1-in-1 face
-// instead of the 1-in-2.8 CORR.batter declares. That is the next thing in this family and it is not
-// about water; fixing it reshapes every embankment in the world, so it is its own job.
-if(!worstAll.wet)console.log('  (inland, so NOT this file\'s subject - see the note above: it is the '
- +'batter being sized through CORR.dropCap, and it wants its own piece of work)')
+// REPORTED, NOT ASSERTED, AND IT IS A DIFFERENT FAULT - now with a check of its own. The steepest figure
+// above is usually INLAND: an embankment's batter on a hillside, where the shore mask is 1 and this
+// file's gate has no say at all. It read 76.08% at seed 413 -1257.6,-1560, where the formation stood
+// 25.5 m up with the land 9.5 m below it and CORR.dropCap clipped the drop the batter was sized from, so
+// a 9.5 m fill got about a 1-in-1 face where CORR.batter declares 1 in 2.8. That is fixed (city/rail.js
+// batterOf) and tools/railbatter.mjs is the file that holds it, because this one cannot: it measures the
+// formation against the SEA, and that fault is inland by definition.
+if(!worstAll.wet)console.log('  (inland, so NOT this file\'s subject - see the note above: the batter, '
+ +'which tools/railbatter.mjs holds)')
 if(worstWet.seed)console.log('steepest where the railway owns the surface AND the shore is acting: '
  +(worstWet.g*100).toFixed(2)+'% at seed '+worstWet.seed+' '+worstWet.x+','+worstWet.y
  +' (the railway decides '+(worstWet.own*100).toFixed(0)+'% of it, the shore gate there is '
