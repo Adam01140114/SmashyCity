@@ -7324,3 +7324,45 @@ One of those mutations is worth keeping in mind for its own sake: the first run 
 identical numbers after a change to how widely it sampled, because the `sed` that was meant to widen
 it **had silently matched nothing**. The count of samples was the giveaway - it was the same to the
 digit. *A number that did not move is as likely to mean your change is not in the thing you measured.*
+
+## "Measured out of surface()" — five comments describing an intention as a source
+
+`city/world.js groundSurface()` decided where a channel's water is by spelling the band out **sixteen
+times**: ten as `u>15&&u<33`, three as `v>21&&v<27`, one as `u>12&&u<36`, two as a footbridge's
+`Math.abs(u-24)`. Five more copies sat in `canal.js`, `chocolate.js`, `riverside.js`, `lavabank.js`
+and `icefishing.js`.
+
+Two things in that are worth more than the refactor.
+
+**The shared table already existed and nothing pointed at it.** `city/hydrology.js` exports `CH` with
+the band for all seven channel zones, and `terrain.js` already derives the shoreline from it. The
+duplication was not a missing abstraction; it was an abstraction nobody was using.
+
+**And five of the copies carry a comment saying they were "measured out of `surface()`".** Nothing
+could have done that — the measurement was *inside* `surface()`, where nothing could call it. **Every
+one of those sentences described an intention, not a source.** A comment claiming provenance is the
+most expensive kind of wrong, because the next person reads it and stops looking.
+
+### My own premise was wrong for the fourth time in a day
+
+I briefed this as *"`groundSurface` is in the ground painter's hot path"*. It is not:
+`grep -c "surface(" city/ground.js` returns **0**. The painter's only two mentions of it are comments
+saying its painted bands match "exactly the bands `world.js groundSurface()` calls water" — **the
+painter holding a copy of the decider, inside the file I named as its caller.** The thing I got wrong
+was itself an instance of the thing being fixed.
+
+The other three that day: a worked example at coordinates with no airfield on them, a commit
+described as touching four files it never touched, and a proximity figure that measured a lattice
+instead of water. All four were specific, confident, and taken from an earlier report rather than
+measured. **The brief is the one artefact an agent cannot check against anything else**, so a wrong
+premise there costs more than a wrong premise anywhere.
+
+### And the performance number that would have killed a good change
+
+Isolated, the shared lookup is **6% slower than the inline chain** — 14.9 ns against 7.2, and "after
+slower in 9 of 9 pairs". Both true, and both the wrong question. `groundSurface` runs **74.4 times a
+step**, which at 120 steps a second is 155 calls a frame: **1.7 µs, one ten-thousandth of a frame.**
+`simpairs` correctly returns CANNOT TELL — it is looking for 0.01% inside its own ±15% noise floor.
+
+**A microbenchmark measures the function; only calls-per-frame turns that into a cost.** Quoting the
+first without the second is how a change worth keeping gets rejected on a true number.
