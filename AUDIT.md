@@ -7094,8 +7094,18 @@ world-total figure was never evidence about this fault in either direction.
 ### The old checks against the new fault
 
 Broken on purpose - the clip put back and the face blended again - `tools/railshore.mjs`,
-`tools/cutfill.mjs` and `tools/abutment.mjs` are **green**, and `tools/rail.mjs` reports its usual line.
-They measure the line, the formation against the sea, and the abutments; the face of a bank is at right
-angles to all three. `tools/railbatter.mjs` goes red at seed 413 -1257.9,-1560 - 0.3 m from where the
+`tools/cutfill.mjs` and `tools/abutment.mjs` are **green**. `railshore` even PRINTS the fault on its way
+past: "steepest road ground across any formation: 82.50% at seed 413 -1257.6,-1560 (inland)", and 1,358
+road samples `roadworthy()` rejects - it reports and deliberately does not assert, which is its own note
+working as written. The stronger statement needs no mutation at all: **`tools/rail.mjs` passes, exit 0,
+on the shipped world that carried this fault** - the run against `main` at f38ab74, where the face IS
+76.08%. They measure the line, the formation against the sea, and the abutments; the face of a bank is
+at right angles to all three.
+
+`rail` did go red on the composite mutation, and on a different symptom: **13 cars launched crossing at
+22 m/s**, where the shipped world and the fixed world both have 0. That is worth keeping straight. It
+is not `rail` seeing a steep batter; it is `rail` seeing a DISCONTINUITY, which is what it guards - the
+blend put back under a cess drain and a crossing ramp that have since moved leaves a step at the
+crossings. A check that goes red on a mutation has still only told you about the property it measures. `tools/railbatter.mjs` goes red at seed 413 -1257.9,-1560 - 0.3 m from where the
 brief said it was - at 87.31% against 46.07% allowed, 1,649 samples over. That is the mutation worth
 paying for: not "does my new check pass", but **"was anything ever standing here".**
