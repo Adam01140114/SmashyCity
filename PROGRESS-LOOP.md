@@ -11507,3 +11507,46 @@ And the brief this came in on said `groundSurface` was in the ground painter's h
 `city/ground.js` never calls it, and its two mentions are comments saying the painted bands match the
 ones `groundSurface` decides. That is the painter holding a copy of the decider, which is this whole
 entry's subject, sitting in the file named as a caller.
+
+---
+
+## The five copies folded in, and what it cost to fold them — 2027-01-01
+
+The entry above left five copies of the channel band standing (`canal.js WATER`, `chocolate.js WATER`,
+`riverside.js WATER`, `lavabank.js LAVA`, `icefishing.js ICE`) because five live assertions were
+comparing each against the ground, and deriving them from `CH` would have turned all five into
+numbers agreeing with themselves. Each is rewritten into a question about behaviour and the copies are
+gone. `AUDIT.md`, "Five assertions whose subject stopped existing, and where the coverage went
+instead", has the measurements; the short version is three things.
+
+**What the five ask now is about ROOM and about STANDOFF.** A towpath wide enough to stand a bollard
+on and a channel a 13.2 m barge lies in with water either side; a river that holds a drift of
+marshmallows with its whole scatter clear of both banks; the overhang of every landing measured from
+the waterline underneath it; a night glow laid at the flow's own width and a stone bank that holds a
+plate; ice that holds a hut set back from either bank. Every number on the other side of those
+comparisons is the zone's own furniture or the road's half width - things `CH` cannot produce - so
+they stay comparisons of two independent things. And because `channelAt()` and the five placements are
+two different pieces of code reading one table, "the furniture stands the right distance from the
+water" is still live: breaking `channelAt`'s band test by two metres takes **all five red**, each
+naming its own place.
+
+**The sharp half of the coverage had to leave node, and it went to the paint.** After this there is no
+node-visible system that can disagree with `CH` about the band's value, because `CH` is the value.
+`city/ground.js` is the last independent opinion - every channel stated again as painted rects - and
+nothing had ever compared those literals with the surface. `tools/groundpaint.mjs` now does, for every
+zone in `CH`, asking the painter what colour it lays at the water's edge rather than naming one. On a
+1 m band move the five old assertions were all red and the new ones are not; `groundpaint` is, and on
+the old tree it was green. **0.05 m became 0.3 m and moved one file.** That is the price, and it is
+written down rather than glossed.
+
+**And the fold found a blank page waiting.** `groundpaint` is the first thing in the repo to import
+`hydrology.js` before `world.js`, and that order crashed on `canal.js` reading `CH` while it was still
+in its temporal dead zone - in the browser, every module in the game dead. `CH` and `chanBand` are in
+`city/channels.js` now, a leaf that imports nothing; `channelAt` stays in `hydrology.js`. Eleven
+modules were each imported first in their own process to prove it.
+
+One new tool, `tools/channel.mjs`: the five hand-rolled sweeps were also five copies of one piece of
+arithmetic, four of them accumulating `u+=STEP` (the fault that once made `riverside.mjs` red by seven
+parts in a quadrillion, and which two of the others were still papering over with `+1e-6`). It steps by
+multiplying and bisects, so an edge is exact to a millimetre rather than to a scan step - and cheap
+enough to ask at every item in a three-seed sweep instead of once at one chunk's midline.

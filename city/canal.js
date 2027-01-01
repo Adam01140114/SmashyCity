@@ -18,8 +18,18 @@
 // the canal is level because somebody made it level, and here is the machine that does it.
 import {B} from './world.js'
 import {stepAt} from './hydrology.js'
+import {chanBand} from './channels.js'
 
-export const WATER=[15,33]      // the channel, measured out of surface(): tools/canal.mjs pins this
+// THE CHANNEL, READ FROM THE ONE PLACE THAT STATES IT. This was `[15,33]` under a comment saying it was
+// "measured out of surface()" - which nothing could have done, because the measurement was spelled out
+// inside surface() where nothing could call it. Somebody looked at that function and wrote two numbers
+// down here, and four other files wrote the same two numbers down with the same sentence above them.
+// city/channels.js CH is the statement now and this asks it; tools/canal.mjs no longer compares this
+// line against the ground, because after this change that comparison is 15 === 15. What it measures
+// instead is ROOM - a towpath wide enough for a bollard, a channel wide enough for a barge to lie in
+// and one to pass it - because a rope's reach and a barge's beam are this file's own numbers and
+// cannot be derived from CH, so those stay two independent things being compared.
+export const WATER=chanBand('Grand canal')
 export const BANK=1.6           // how far back from the water a bollard stands
 export const POSTS=[12,24,36]   // along the chunk
 export const BARGE=[13.2,2.3]   // length and beam

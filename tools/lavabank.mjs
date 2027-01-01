@@ -18,8 +18,9 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {LAVA,VERGE,PLATES,EDGE,SPAN,LIFT,HOVER,GLOWBAND,GLOWCORE,POOL} from '../city/lavabank.js'
+import {VERGE,PLATES,EDGE,SPAN,LIFT,HOVER,GLOWBAND,GLOWCORE,POOL} from '../city/lavabank.js'
 import {VOLCS,DESERTS} from '../city/world.js'
+import {fillSpan,edgeFrom,firstChunk} from './channel.mjs'
 
 // No name this file draws may be one the rest of the city already uses: every prop model sits in one
 // dispatch chain, so a shared name means one quietly replaces the other. 'fence' did it to the orchards.
@@ -79,8 +80,10 @@ import {VOLCS,DESERTS} from '../city/world.js'
 // that an eighteen-metre band does not visibly float.
 assert(HOVER>.15,'the glow at '+HOVER+' m will be swallowed by the ground mesh again')
 assert(HOVER<.6,'the glow at '+HOVER+' m hovers over the flow instead of lying on it')
-assert(GLOWBAND[0]<=LAVA[1]-LAVA[0],'the glow band is wider than the flow, so it spills onto the banks')
 assert(GLOWCORE[0]<GLOWBAND[0],'the hot middle is not inside the band')
+// (GLOWBAND's width against the flow's is measured against THE GROUND further down, where the flow has
+//  been swept, rather than against lavabank.js's own copy of the band - which is read from
+//  city/channels.js CH now and would have been the glow's width compared with itself.)
 
 // The lava fields' pools, which ground.js paints as circles at the middle of the chunk: crust at 10.5 m,
 // lava at 9, hotter at 6, white hot at 3.
@@ -113,29 +116,50 @@ assert(GLOWCORE[0]<GLOWBAND[0],'the hot middle is not inside the band')
  assert(desertPonds>0,'no oasis ponds were seen, so the rule that skips them is untested')
 }
 
-// Where the ground actually puts the flow and its banks, measured rather than trusted.
+// WHERE THE GROUND PUTS THE FLOW AND ITS BANKS, measured rather than trusted.
+//
+// THIS USED TO COMPARE THE GROUND'S FLOW EDGE WITH lavabank.js LAVA - two independently written copies
+// of [15,33], which is a real test for exactly as long as they stay independent. LAVA is read from
+// city/channels.js CH now, so that comparison would be a number agreeing with itself, and so would
+// `EDGE+SPAN[1] <= bank`: SPAN is derived from LAVA through BANK = LAVA[0] - ROAD_EDGE, and the bank
+// swept here is the same subtraction measured off the ground, so the two sides cancel to `EDGE >= 0`.
+// An assertion that cannot fail is worse than no assertion, so it is gone rather than kept for looks.
+//
+// What is left here is about the flow and the bank being the SIZE the things laid on them were built
+// for, and every number on the other side of these comparisons is one CH cannot produce: the night
+// glow's own width, the road's half width, how many plates a bank carries.
 let bank=null
 {
  const w=new World(7)
- let b=null
- for(let i=-20;i<=20&&!b;i++)for(let j=-20;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Lava river'){b=c;break}}
+ const b=firstChunk(generate,7,'Lava river',-20,20,-20,430)
  assert(b,'no Lava river chunk found at all')
- const STEP=.05,runs=[];let cur=null
- for(let u=0;u<B;u+=STEP){const s=w.surface(b.x+u,b.y+24)
-  if(!cur||cur.s!==s){if(cur)runs.push(cur);cur={s,a:u,z:u}}else cur.z=u}
- runs.push(cur)
- const flow=runs.find(r=>r.s==='lava')
+ const flow=fillSpan(w,b,'lava')
  assert(flow,'the Lava river has no lava across it')
- assert(Math.abs(flow.a-LAVA[0])<=STEP,'the ground puts the flow edge at u='+flow.a.toFixed(2)+', lavabank.js says '+LAVA[0])
- assert(Math.abs(flow.z+STEP-LAVA[1])<=STEP,'the ground puts the far flow edge at u='+(flow.z+STEP).toFixed(2)+', lavabank.js says '+LAVA[1])
- const stones=runs.filter(r=>r.s==='stone')
- assert.equal(stones.length,2,'the flow no longer has a stone bank on each side')
- bank=Math.min(...stones.map(r=>r.z+STEP-r.a))
- // A plate sits back EDGE from the lava and is at most SPAN[1] wide, so the bank has to hold both.
- assert(EDGE+SPAN[1]<=bank+.01,'a widest plate set back '+EDGE+' m needs '+(EDGE+SPAN[1]).toFixed(1)+' m of bank and there is '+bank.toFixed(2))
- // And along the chunk it must clear the road at both ends, which is the mistake that put 4,170 corners
- // in the tarmac: the roads run across the chunk as well as along it.
+ const stones=flow.runs.filter(r=>r.s==='stone')
+ assert.equal(stones.length,2,'the flow no longer has a stone bank on each side - the cross-section is '
+  +flow.runs.map(r=>r.s+' '+r.a.toFixed(1)+'-'+r.z.toFixed(1)).join(', '))
+ bank=Math.min(...stones.map(r=>r.z-r.a))
+ // THE NIGHT GLOW IS LAID AT THE FULL WIDTH OF THE FLOW - that is what GLOWBAND's own comment says it
+ // is - so it must match the flow THE GROUND DREW in both directions. Too wide and the orange sheet
+ // hangs over the stone banks at night; too narrow and there is a dark strip of lava down each side of
+ // a river that is meant to be glowing. Neither is visible in a daytime screenshot and nothing else
+ // here looks at it.
+ assert(Math.abs(GLOWBAND[0]-flow.width)<.5,'the night glow is laid '+GLOWBAND[0]+' m across and the '
+  +'ground draws the flow '+flow.width.toFixed(2)+' m wide, so it '+(GLOWBAND[0]>flow.width
+  ?'spills '+((GLOWBAND[0]-flow.width)/2).toFixed(2)+' m onto each stone bank'
+  :'leaves '+((flow.width-GLOWBAND[0])/2).toFixed(2)+' m of unlit lava down each side'))
+ // A plate sits back EDGE from the lava and is at most SPAN[1] wide, so the bank has to hold both, and
+ // the four of them have to spread ALONG the chunk between the roads at its ends - which is the mistake
+ // that put 4,170 corners in the tarmac: the roads run across the chunk as well as along it.
+ // THE BANK HAS TO BE WIDER THAN THE TWO CLEARANCES IT CARRIES, or there is nothing left to be a plate:
+ // SPAN[1] is the bank less EDGE at the lava and EDGE at the road, and EDGE is this file's own margin,
+ // so `what is left is positive` is a statement about the ground against a number CH cannot produce.
+ // Move the flow's edge out to u 12 and the bank is 2.1 m, the widest plate -0.7 m, and this is red.
+ assert(SPAN[1]>.5,'a '+bank.toFixed(2)+' m stone bank less '+EDGE+' m at the lava and '+EDGE+' m at the '
+  +'road leaves '+SPAN[1].toFixed(2)+' m for the widest plate, which is not a slab of crust')
  assert(B-2*VERGE>SPAN[1]*PLATES*.8,'the plates cannot be spread between the roads at the chunk ends')
+ console.log('lava channel: the ground draws '+flow.width.toFixed(2)+' m of flow between '+bank.toFixed(2)
+  +' m stone banks, glow band '+GLOWBAND[0]+' m, widest plate '+SPAN[1].toFixed(2)+' m set '+EDGE+' m back')
 }
 
 let chunks=0,plates=0,west=0,east=0,offStone=0,overlap=0
@@ -161,9 +185,27 @@ for(const seed of [7,2,11]){
     const s=w.surface(o.x+dx,o.y+dy)
     if(s!=='stone')offStone++
    }
-   // The plate must be on the bank its face says it is, or its glow points inland.
-   const mid=b.x+(LAVA[0]+LAVA[1])/2
-   assert.equal(o.x>mid?1:0,o.face,'a plate at '+b.id+' faces the wrong way across the flow')
+   // THE PLATE MUST FACE THE FLOW, or its glow points inland - and which way the flow lies is asked of
+   // the GROUND at this plate rather than worked out from a band. `face` 1 is the east bank, so the
+   // lava is toward -x from it; walking that way from the plate must reach lava, and walking the other
+   // way must not. Nothing here needs to know where the channel is, which is the point.
+   const toFlow=o.face?-1:1
+   assert(edgeFrom(w,o.x,o.y,toFlow,'lava',B/2)!==null,'a plate at '+b.id+' faces the wrong way across '
+    +'the flow: there is no lava anywhere in the direction its glow points')
+   assert(edgeFrom(w,o.x,o.y,-toFlow,'lava',B/2)===null,'a plate at '+b.id+' has lava BEHIND it as well, '
+    +'so it is not on a bank at all')
+   // AND IT STANDS BACK EDGE FROM THE LAVA, measured from the ground at the plate's own inner corner.
+   // lavabank.js reads the flow's band out of city/channels.js CH and city/world.js works out where the
+   // lava IS by asking channelAt() - two readers of one table, so this still tests channelAt's
+   // arithmetic even though the band is no longer written down twice. "Every corner on stone" leaves a
+   // plate anywhere on a 5 m bank; EDGE is where it is meant to be.
+   {
+    const inner=o.x+toFlow*o.w/2
+    const gap=edgeFrom(w,inner,o.y,toFlow,'lava',B/2)
+    assert(gap!==null,'a plate at '+b.id+' has no lava across the chunk from it')
+    assert(Math.abs(gap-EDGE)<.05,'a plate at '+b.id+' stands '+gap.toFixed(2)+' m back from the lava '
+     +'and lavabank.js sets them '+EDGE+' m back, so the plates and the flow have come apart')
+   }
   }
   for(let a=0;a<c.length;a++)for(let z=a+1;z<c.length;z++){
    const p=c[a],q=c[z]

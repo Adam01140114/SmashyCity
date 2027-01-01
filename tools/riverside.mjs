@@ -11,9 +11,15 @@
 // timber, not iron bollards and painted narrowboats.
 //
 // Three things this measures that nothing else would:
-//   - the channel, out of `surface()` rather than out of a constant in the source;
-//   - that a landing straddles its bank, water under the far end and grass under the near one, which is
-//     and that REACH of it is over the water, which is the part a sign error quietly swaps;
+//   - how far a landing really overhangs the water, measured out of `surface()` AT THAT LANDING. This
+//     used to be two assertions: "the ground puts the bank at u=15 and riverside.js says 15", and then
+//     an overhang worked out from that same constant. riverside.js WATER is read from
+//     city/channels.js CH now, so the first was about to become one number agreeing with itself and
+//     the second was never measuring the ground at all - it subtracted a constant from a position
+//     derived from the same constant. Both are one measurement now, taken at the real waterline on
+//     every landing's own row;
+//   - that a landing straddles its bank, water under the far end and grass under the near one, and
+//     that REACH of it is over the water, which is the part a sign error quietly swaps;
 //   - that each model is BUILT to the size and on the axis its item DECLARES. A sign once came out 0.3 m
 //     wide and 5.4 m long - correct geometry, turned ninety degrees, lettering on an edge - and nothing
 //     headless could see it. `riversideModel` only ever calls box(), so a stub that records the calls
@@ -21,7 +27,8 @@
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {riversideModel,WATER,DECK,BOAT,BERTH,REACH} from '../city/riverside.js'
+import {riversideModel,DECK,BOAT,BERTH,REACH} from '../city/riverside.js'
+import {fillSpan,edgeFrom,firstChunk} from './channel.mjs'
 
 // No name this file draws may be one the rest of the city already draws: every prop model sits in one
 // dispatch chain. 'jetty' is breakwater.js's and 'skiff' is alder.js's, which is why these are not those.
@@ -70,43 +77,28 @@ function built(o){
  assert(r.x<=BOAT[0]+.6,'the rowboat is built '+r.x.toFixed(1)+' m in the beam and declares '+BOAT[0])
 }
 
-// The channel, out of the ground rather than out of the source.
+// WHAT THE RIVER THE GROUND CUT WILL HOLD, measured rather than trusted.
+//
+// THE SCAN'S OWN ARITHMETIC COST THIS CHECK A SESSION ONCE AND IT IS WRITTEN DOWN IN ONE PLACE NOW.
+// It read `for(let u=0;u<B;u+=STEP)` and failed with "the ground puts the bank at u=15.05 and
+// riverside.js says 15" - a failure entirely of its own arithmetic, with nothing wrong in the world.
+// Adding .05 to itself three hundred times gives 15.000000000000078, the generator's half-open `u>15`
+// is false there, and the scan sees water one step late. Four of the five corridor checks carried that
+// same loop and two of them papered it over with a `+1e-6`; tools/channel.mjs steps by MULTIPLYING
+// (k*STEP, exact at every step that matters) and then bisects, once, for all five.
 {
  const w=new World(7)
- let b=null
- for(let i=-40;i<=40&&!b;i++)for(let j=-40;j<=420;j++){const c=generate(7,i,j);if(c.zone==='River'){b=c;break}}
+ const b=firstChunk(generate,7,'River',-40,40,-40,420)
  assert(b,'no River chunk found at all')
- // STEP THE SCAN BY MULTIPLYING, NEVER BY ACCUMULATING, AND THE TOLERANCE BELOW IS UNTOUCHED.
- //
- // This read `for(let u=0;u<B;u+=STEP)` and failed with "the ground puts the bank at u=15.05 and
- // riverside.js says 15" - a failure entirely of its own arithmetic, with nothing wrong in the
- // world. Adding .05 to itself three hundred times gives 15.000000000000078, not 15. At that u,
- // b.x+u rounds back to exactly -1713, so mod(x,48) is 15.0, the generator's `u>15` water test is
- // false, the scan sees water one step late at 15.05 - and then 15.05-15 evaluates to
- // 0.050000000000000710, which is NOT <= 0.05. The check was red by seven parts in a quadrillion.
- //
- // u = k*STEP is exact at every step that matters: 300*.05 is exactly 15. The bar stays <= STEP,
- // because the bar was never the problem - a check that is wrong about the world must be fixed by
- // correcting it, not by widening what it will accept.
- const STEP=.05;let lo=null,hi=null
- for(let k=0;k*STEP<B;k++){const u=k*STEP;if(w.surface(b.x+u,b.y+24)==='water'){if(lo===null)lo=u;hi=u}}
- assert(lo!==null,'the River has no water across it')
- // MEASURE THE GAP IN WHOLE SCAN STEPS, NOT IN METRES, AND THE BAR IS STILL ONE STEP.
- //
- // These two read `Math.abs(lo-WATER[0])<=STEP` and the first one failed: "the ground puts the
- // bank at u=15.05 and riverside.js says 15". Both halves of that sentence are correct and the
- // world is right. The generator's water test is `u>15`, a half-open edge, so the bank is AT 15
- // and the first water the scan can see is one step past it - exactly the one step this bar
- // allows. But 301*.05 is 15.050000000000001, so lo-WATER[0] is 0.050000000000001, and that is
- // not <= 0.05. The check was red by one part in a quadrillion, against its own intent.
- //
- // Comparing (lo-WATER[0])/STEP rounded to a whole number says what was meant - "within one scan
- // step" - and says it in integers, where there is no noise to be bitten by. The bar is unchanged
- // at one step: this is not a widened tolerance, it is the same tolerance stated in units that can
- // represent it. A check that is wrong about a correct world gets corrected, never relaxed.
- const steps=(v)=>Math.round(v/STEP)
- assert(Math.abs(steps(lo-WATER[0]))<=1,'the ground puts the bank at u='+lo.toFixed(2)+' and riverside.js says '+WATER[0])
- assert(Math.abs(steps(hi+STEP-WATER[1]))<=1,'the ground puts the far bank at u='+(hi+STEP).toFixed(2)+' and riverside.js says '+WATER[1])
+ const ch=fillSpan(w,b,'water')
+ assert(ch,'the River has no water across it')
+ // TWO LANDINGS MUST NOT MEET IN THE MIDDLE. One reaches REACH out from each bank, so a river the
+ // ground cut narrower than twice that has a footbridge across it rather than two landings on it -
+ // and a boat berthed off each bank needs its own water between them.
+ assert(2*REACH<ch.width,'a landing reaches '+REACH+' m out from each bank of a river the ground '
+  +'makes '+ch.width.toFixed(2)+' m wide, so the two of them meet over the middle')
+ assert(ch.width>2*BERTH+BOAT[0],'a river '+ch.width.toFixed(2)+' m wide cannot hold a boat berthed '
+  +BERTH+' m off each bank with its own '+BOAT[0]+' m of beam')
  assert(BERTH-BOAT[0]/2>.3,'a boat moored '+BERTH+' m out overlaps the bank')
  assert(REACH<DECK[1],'the staithe reaches further over the water than it is long, so none of it is on land')
  // An absolute floor as well as the relative one: the overhang check above compares against REACH, so it
@@ -114,6 +106,8 @@ function built(o){
  // not a landing - the boats moor BERTH out, so it has to reach most of that way.
  assert(REACH>BERTH*.8,'the landing reaches '+REACH+' m over water and the boats moor '+BERTH+' m out')
  assert(REACH>2,'a '+REACH+' m overhang is a step, not a landing')
+ console.log('river channel: the ground cut '+ch.width.toFixed(2)+' m of water, for landings reaching '
+  +REACH+' m out from each bank and boats berthed '+BERTH+' m off')
 }
 
 let chunks=0,staithes=0,boats=0,withLanding=0
@@ -127,24 +121,35 @@ for(const seed of [7,2,11]){
    continue
   }
   chunks++
-  const mid=b.x+(WATER[0]+WATER[1])/2
   const land=b.items.filter(o=>o.type==='staithe')
   assert(land.length<=1,b.id+' has '+land.length+' landings')
   if(land.length)withLanding++
   for(const o of land){
    staithes++
-   // The end nearer the middle of the river must be over water and the far end on grass. This is what
-   // was backwards: `out` was up in u on both banks, and the river is BELOW the east bank's edge.
-   const wet=o.x+(mid>o.x?1:-1)*(o.w/2-.4),dry=o.x+(mid>o.x?-1:1)*(o.w/2-.4)
-   assert.equal(w.surface(wet,o.y),'water','a landing at '+b.id+' has its far end on '+w.surface(wet,o.y))
-   assert.equal(w.surface(dry,o.y),'grass','a landing at '+b.id+' has its shore end on '+w.surface(dry,o.y))
-   // And REACH of it over the water, not REACH of it on the grass. Flipping the sign of `out` leaves a
-   // landing that still straddles its bank - the deck is long and the offset small - and silently swaps
-   // 3.1 m of overhang for 2.5 m. A check on 'does it straddle' passes either way; this one does not.
-   const edge=mid>o.x?o.x+o.w/2:o.x-o.w/2  // the far end, in the water
-   const bank=mid>o.x?WATER[0]:WATER[1]
-   const over=Math.abs((b.x+bank)-(o.x-(mid>o.x?-1:1)*o.w/2))
-   assert(Math.abs(over-REACH)<.25,'a landing at '+b.id+' overhangs the water by '+over.toFixed(1)+' m, not '+REACH)
+   // A LANDING STRADDLES ITS BANK: one end over water, the other on grass. WHICH end is which is the
+   // GROUND's answer now and not a bank worked out from a constant - nothing here needs to know which
+   // side of the river this chunk's landing is on, which is what the sign error it was written for got
+   // wrong. A landing with both ends wet is a raft and both ends dry is a platform in a field; exactly
+   // one of each is the only thing a landing can be.
+   const ends=[1,-1].map(s=>({s,x:o.x+s*(o.w/2-.4),surf:w.surface(o.x+s*(o.w/2-.4),o.y)}))
+   const wet=ends.filter(e=>e.surf==='water'),dry=ends.filter(e=>e.surf==='grass')
+   assert.equal(wet.length,1,'a landing at '+b.id+' has its ends on '+ends.map(e=>e.surf).join(' and ')
+    +' - one of them has to be over the water')
+   assert.equal(dry.length,1,'a landing at '+b.id+' has its ends on '+ends.map(e=>e.surf).join(' and ')
+    +' - one of them has to be on the bank')
+   // AND REACH OF IT OVER THE WATER, NOT REACH OF IT ON THE GRASS - measured from the waterline THE
+   // GROUND PUTS UNDER THIS LANDING, bisected to a millimetre along the landing's own row. The old
+   // version took the same number by subtracting riverside.js's own band from a position derived from
+   // that same band, so it could only ever have caught the sign, and once the band came from CH it
+   // could not have caught that either. Flipping the sign of `out` leaves a landing that still
+   // straddles its bank - the deck is long and the offset small - and silently swaps 3.1 m of overhang
+   // for 2.5 m. A check on 'does it straddle' passes either way; this one does not.
+   const tip=o.x+wet[0].s*o.w/2                     // the far end, out over the water
+   const over=edgeFrom(w,tip,o.y,-wet[0].s,'water',B/2)
+   assert(over!==null,'a landing at '+b.id+' stands over water that reaches the far side of the chunk, '
+    +'so there is no bank under its shore end to measure an overhang from')
+   assert(Math.abs(over-REACH)<.25,'a landing at '+b.id+' overhangs the water by '+over.toFixed(2)
+    +' m, not '+REACH)
   }
   for(const o of b.items.filter(o=>o.type==='rowboat')){
    boats++

@@ -7366,3 +7366,142 @@ step**, which at 120 steps a second is 155 calls a frame: **1.7 µs, one ten-tho
 
 **A microbenchmark measures the function; only calls-per-frame turns that into a cost.** Quoting the
 first without the second is how a change worth keeping gets rejected on a true number.
+
+## Five assertions whose subject stopped existing, and where the coverage went instead
+
+**2027-01-01.** The entry above this one - "A constant derived from the thing a check compares it
+against is a check that cannot fail" - named five assertions and said they had to be rewritten into
+tests of BEHAVIOUR before their constants were folded into `CH`. This is that work, and the useful
+part of it is not the rewrite. It is the measurement of what the rewrite cost, which is not nothing.
+
+### What each of the five was, and what it is
+
+`canal.mjs:63-64`, `chocolate.mjs:65-66`, `riverside.mjs:108-109`, `lavabank.mjs:129-130` and
+`icefishing.mjs:79-80` each swept `World.surface()` across the middle of one chunk and asserted the
+first water it found equalled that file's own copy of the band. Each is now a question about room, or
+about where the furniture stands relative to the waterline, measured at every item rather than at one
+chunk's midline:
+
+| | what it asks now | the constant on the other side |
+|---|---|---|
+| canal | a towpath on both banks wide enough to stand a bollard on; a channel a 13.2 m barge lies in with water either side; **every bollard within a rope's reach of the water the ground drew** | `BANK`, `BERTH`, `BARGE`, `TERRAIN.roadEdge` |
+| chocolate | the river the ground left holds a drift with its whole scatter clear of both banks | `EDGE`, `FLOAT_REACH`, `FLOAT_SPREAD` |
+| riverside | **the overhang of every landing, measured from the waterline under it** - one end over water, one on grass, and `REACH` of it out | `REACH`, `DECK`, `BERTH`, `BOAT` |
+| lavabank | the night glow is laid at the flow's own width; the stone bank holds a plate; **every plate stands `EDGE` back from the lava** | `GLOWBAND`, `EDGE`, `SPAN`, `VERGE` |
+| icefishing | the ice holds a hut set `CLEAR` in from either bank, with snow between the ice and the tarmac; **every hut at least `CLEAR` in, and the closest within 0.5 m of it** | `CLEAR`, `HUT`, `HOLE`, `TERRAIN.roadEdge` |
+
+The bolded ones are the interesting ones: the band's VALUE is no longer written twice, but
+`channelAt()` and the five placements are still **two different pieces of code reading one table**, so
+"the furniture stands the right distance from the water" is a live assertion about `channelAt`'s
+arithmetic. Driven: `across>c.band[0]` changed to `across>c.band[0]+2` takes **all five red**, each
+naming its own place - a mooring 3.60 m from the water against a 1.6 m standoff, a landing
+overhanging 1.10 m instead of 3.1, a hut 4.19 m in against a 4.5 m floor, a marshmallow aground on
+grass, a glow 18 m wide over a 16 m flow.
+
+### The downgrade, measured, because there is one
+
+A **1 m narrowing of every band** - the size of change somebody actually makes:
+
+| | canal | chocolate | riverside | lavabank | icefishing | groundpaint |
+|---|---|---|---|---|---|---|
+| the OLD assertion | RED | RED | RED | RED | RED | green |
+| the NEW assertion | green | green | green | RED | green | **RED** |
+
+Four of the five old assertions caught something their replacements do not. The old ones resolved
+**0.05 m**; the new per-check questions only bite when the channel is too narrow for the thing on it,
+which is a 4 to 9 m narrowing. That is a real loss and it is stated here rather than in a footnote.
+
+**The coverage did not vanish; it moved, and it had to move out of node.** After the refactor `CH` IS
+the definition, so every node-visible system derives from it and none of them can disagree with it
+about the band's value. The one independent opinion left is **`city/ground.js`**, which states every
+channel again as painted rects - `rect(15,E,18,SPAN,...)` for the River, the canal, the lava and the
+chocolate, `ice(12,E,24,SPAN,.5)` for the frozen one - and nothing had ever compared those literals
+with the surface. `tools/groundpaint.mjs` §6 does now, for **every zone in `CH`**, so a channel added
+to the table is measured without anybody remembering to come back. It reads ~0.3 m.
+
+### It names no colour, and the first version of it measured the wrong thing
+
+It asks the painter what colour it lays at the water's edge - the commonest colour in the 0.3 to 1.0 m
+strip just inside the surface's waterline - and then asks two things of that one colour: that the
+bank never uses it, and that it is absent from the matching strip just outside. Naming a colour is how
+`aliens.mjs` went red over a palette that had moved file.
+
+The FIRST version counted any colour that appeared in the channel and not on the bank, and went red on
+the Frozen river: **2 of 980 pixels, 0.36 m out onto the snow at 11.64 m across.** That is real and it
+is not the check's subject - `ice()` draws nine crack strokes with `moveTo(a,b)` anywhere inside the
+rect and `lineTo(a+r()*4-2)`, so a 0.12 m crack can end 2 m outside the ice. Narrowing the subject to
+the colour at the EDGE is a sharper definition of what is measured, not a widened bound: with it a
+stray crack carries no evidence and a fill moved by 0.3 m still does. Measured, every side of every
+channel reads 0.99 to 1.00 on the share the floor guards, against a 0.70 floor.
+
+Mutations, both directions: the River's painted rect moved from 15 to 16 takes it **red** naming the
+near bank; a 1 m band move takes it **red**; on the old tree the same band move leaves it **green**,
+which is what "nothing was looking at the paint" means.
+
+### The new check caught something the old one could not
+
+`canal.js`'s bollards set back `BANK*2` instead of `BANK` - posts 3.2 m from the water, out of reach of
+a rope, still standing on a 5.1 m towpath. **The old `canal.mjs` passes, exit 0.** "Not in the water
+and not in the road" is satisfied anywhere on five metres of towpath; the new per-post measurement
+reads 3.20 m against a 1.6 m standoff and names the chunk.
+
+### And the refactor left a blank page waiting, which only the new check found
+
+`tools/groundpaint.mjs` is the first thing in the repo to import `hydrology.js` **before** `world.js`,
+and that order crashes: hydrology's body starts, reaches world.js, reaches canal.js, and canal.js asks
+for its band while `CH` is still in its temporal dead zone -
+*"ReferenceError: Cannot access 'CH' before initialization"*, from `canal.js:31`. In the browser that
+is a blank page and every module in the game dead, the same total failure as two files exporting one
+name. hydrology.js's own comment named the trap in one line and that line was written when nothing
+read `CH` at module-body time; five files do now.
+
+The cure is not a lazy getter in six files. **A table of constants with no dependencies belongs in a
+leaf module**, where there is no cycle to be caught in: `city/channels.js` holds `CH` and `chanBand`,
+imports nothing, and must keep importing nothing. `channelAt` stays in hydrology.js, because it needs
+`B` and because that is the file that owns what a channel IS. Every entry order was then driven -
+eleven modules, each imported first in its own process - and all eleven load.
+
+### A check of mine was wrong about the world, and the world was right
+
+The first draft asserted every ice hut stands exactly `CLEAR` in from the bank. It went red at 7.16 m
+on a correct world: `CLEAR` is a FLOOR and a hut is pinned anywhere from `CLEAR` inside one bank to
+`CLEAR` inside the other. The floor is asserted per hut; the other end of the band is asserted once
+over all 171 of them, as a minimum. The bar needed arithmetic rather than a guess: `min(t, 1-t)` over
+171 uniform draws lands about `1/(2*172)` of the 15 m band in, which is 0.04 m - measured, **4.57 m
+against a 4.5 m floor** - so a 0.5 m bar needs every one of the 171 to miss the outer 3.3% of its band,
+`(1 - 0.0667)^171`, about one run in ninety thousand.
+
+### The sweep itself was five copies of one piece of arithmetic
+
+Four of the five stepped `for(let u=0;u<B;u+=STEP)`, which accumulates: 300 additions of .05 give
+15.000000000000078, the generator's half-open `u>15` is false there, and the scan sees water one step
+late. `riverside.mjs` was red for seven parts in a quadrillion over it and fixed its own copy;
+`canal.mjs`, `chocolate.mjs` and `icefishing.mjs` still carried it, two of them papered over with a
+`+1e-6` on the tolerance. `tools/channel.mjs` steps by MULTIPLYING and then bisects, once, for all
+five - which also makes the measurement exact to a millimetre instead of to a scan step, and about
+sixty times cheaper per edge, which is what makes it affordable to ask at every item in a three-seed
+sweep instead of once per check.
+
+### Moving an export: the grep for its importers missed a spelling, which is this file's own subject
+
+`grep -n "{CH\|CH," ` found two importers of `CH` and there were four. `tools/flowline.mjs` imports it
+as `{CH,STILL,reachAt,stepAt,hydro,RISE_MAX,WATER_STEP}` and no hand-written pattern for "imports CH"
+caught that one. The run said so immediately - *"does not provide an export named 'CH'"*, check red,
+fixed in a minute - so nothing shipped, and the reason nothing shipped is worth naming: **node checks
+this for you the moment anything imports the module, and every file in `tools/` is imported by its own
+run.** The right grep is the one that cannot miss: `grep -rn "from '\.\./city/hydrology.js'" tools/ city/`
+and then read the braces, rather than guessing at how the name is written inside them.
+
+A static check for "imports a name the target does not export" was measured rather than assumed to be
+easy: a regex version over 3,007 named imports reports **154** misses, nearly all of them false - the
+export forms in this codebase are more varied than any one pattern - so it would need a real parser,
+it would land on two dozen other agents' files, and node already fails loudly on the real thing. It is
+not worth building; the grep discipline above is.
+
+### The rule to take from all of it
+
+**When you fold a copy away, the check that compared the two copies loses its subject - and the
+replacement is not automatically as powerful. Measure the replacement against the old one on the same
+fault, and if it is weaker, say by how much and say where the coverage went.** Here: 0.05 m to "wide
+enough for what floats on it" in the five, and 0.05 m to 0.3 m in `groundpaint`, which is the only
+check left that holds two independent statements of where a channel is.

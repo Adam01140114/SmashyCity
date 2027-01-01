@@ -73,7 +73,7 @@ Measure before you write. These exist and work:
   fade. Thinning the bay columns cannot either, in the sense of moving or shortening them: a road
   beside level water is level whatever else is true, and `world.js`'s own warning about moving those
   columns still stands. What works is **measuring the fade from the water's own edge** (`world.js
-  SHORE` and `hydrology.js CH` declare where that is, per kind of water) and shaping it like a bank
+  SHORE` and `channels.js CH` declare where that is, per kind of water) and shaping it like a bank
   rather than a smoothstep (`scenic.js ramp`). With `TERRAIN.shore` then shortened to **1.5 chunks from
   the water's edge** - which is 90 m from the street, against 162 m before - shore roads went to 0.62%
   of median gradient, 28% benched, and a longest level run of 248 m.

@@ -21,7 +21,8 @@
 import assert from 'node:assert/strict'
 import {B,zone} from '../city/world.js'
 import {ground} from '../city/terrain.js'
-import {CH,STILL,reachAt,stepAt,hydro,RISE_MAX,WATER_STEP} from '../city/hydrology.js'
+import {STILL,reachAt,stepAt,hydro,RISE_MAX,WATER_STEP} from '../city/hydrology.js'
+import {CH} from '../city/channels.js'
 
 const SEEDS=[413,7,2]
 const fix=(v,n=3)=>(v>=0?' ':'')+v.toFixed(n)

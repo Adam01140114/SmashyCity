@@ -16,8 +16,16 @@ import {B} from './world.js'
 // is bridged across the river there, so where a hut may stand along the chunk is the road's business
 // rather than this file's - see BANKS below.
 import {ROAD_EDGE} from './roadwidth.js'
+import {chanBand} from './channels.js'
 
-export const ICE=[12,36]         // the frozen channel, measured out of surface()
+// THE CHANNEL, READ FROM THE ONE PLACE THAT STATES IT, never written down a second time. This said
+// "measured out of surface()", and nothing could have measured it there: the arithmetic was spelled out
+// inside surface(), per zone, where nothing could call it. Somebody looked at that function and wrote the
+// two numbers down here, and four other files did the same under the same sentence. city/channels.js CH
+// is the statement and this asks it. Its own check no longer compares this line against the ground -
+// after this change that comparison is two copies of one number agreeing with itself - and measures
+// whether the ice the ground lays is wide enough for a hut and its hole instead, against constants of this file's own that CH cannot produce.
+export const ICE=chanBand('Frozen river')
 export const CLEAR=4.5           // how far from the bank edge a hut will sit
 export const HUT=[2.3,2.8,2.1]   // across, along, tall
 export const HOLE=1.05           // the cut, beside the hut

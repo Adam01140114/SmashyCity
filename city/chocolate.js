@@ -10,8 +10,16 @@
 // the one corridor whose water is dark, so what goes on it has to be pale to be seen at all.
 import {B} from './world.js'
 import {TERRAIN} from './terrain.js'
+import {chanBand} from './channels.js'
 
-export const WATER=[15,33]       // measured out of surface(); tools/chocolate.mjs pins it
+// THE CHANNEL, READ FROM THE ONE PLACE THAT STATES IT, never written down a second time. This said
+// "measured out of surface()", and nothing could have measured it there: the arithmetic was spelled out
+// inside surface(), per zone, where nothing could call it. Somebody looked at that function and wrote the
+// two numbers down here, and four other files did the same under the same sentence. city/channels.js CH
+// is the statement and this asks it. Its own check no longer compares this line against the ground -
+// after this change that comparison is two copies of one number agreeing with itself - and measures
+// how much river a drift of marshmallows has to float in instead, against constants of this file's own that CH cannot produce.
+export const WATER=chanBand('Chocolate river')
 export const DRIFTS=3            // clusters a chunk
 export const PER=4               // marshmallows in a cluster
 export const FLOAT_SPREAD=3.4          // how far a cluster scatters its floats, corner to corner

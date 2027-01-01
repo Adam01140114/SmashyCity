@@ -57,7 +57,7 @@
 //     it one time in six - and the farmyard is the other half of what geese are about, so it stays.
 //     tools/faunasplit.mjs only asks that the CLAIM draws somewhere, which Canal town sees to.
 import {MEDS,WINDS} from './world.js'
-import {CH} from './hydrology.js'
+import {CH} from './channels.js'
 
 // WHERE THE WATER IS, ASKED RATHER THAN ASSUMED. city/hydrology.js already holds the one table that
 // says which strip of a chunk is a watercourse - {band:[a,b],axis:'u'|'v'} - and it is the table the

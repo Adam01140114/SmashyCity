@@ -53,6 +53,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {open,serve,until} from './cdp.mjs'
+import {CH} from '../city/channels.js'
 const ROOT=path.join(path.dirname(new URL(import.meta.url).pathname),'..')
 
 const SHORE_RANGE=1.2     // m, peak to trough of the sand/water line down one chunk edge
@@ -94,6 +95,8 @@ const lab=`<!doctype html><meta charset=utf8><body><script type=module>
 import {ground} from '/city/ground.js'
 import {World,B,zone} from '/city/world.js'
 import {TERRAIN} from '/city/terrain.js'
+import {CH} from '/city/channels.js'
+import {fillSpan} from '/tools/channel.mjs'
 const SEED=413
 const w=new World(SEED)
 const want=null   // every zone the sweep meets; what is measured is decided by its PAINTER
@@ -251,8 +254,76 @@ window.__bay=()=>{
   if(py>=0&&py<N&&scan(py).v!=null)outside.push(+(py/R).toFixed(2))
  return {rows:out,misses,outside,run,scanned:[+(y0/R).toFixed(2),+(y1/R).toFixed(2)]}
 }
-// THE BAY'S CHANNEL, the other water painter in this file: where the sand ends on the way in to the
-// channel, for every row of the tile, in metres across the chunk.
+// 6. THE CORRIDORS: DOES THE PAINT CHANGE COLOUR WHERE THE SURFACE DOES?
+//
+// city/hydrology.js channelAt() is the one statement of where a river, a canal, a flow or a frozen
+// river is - what a wheel is on and what a hull floats in. city/ground.js states it AGAIN, as rects:
+// rect(15,E,18,SPAN,'#3b8fb0') for the River and the Grand canal, 15/18 for the lava and the
+// chocolate, ice(12,E,24,SPAN,.5) for the frozen one. Those literals are the painter's own and
+// nothing has ever compared them with the surface. They are the LAST independent opinion about where
+// a channel is: until this landed, the five corridor checks compared their own copy of the band
+// against the ground, and deriving those copies from CH took all five of those comparisons away.
+//
+// IT NAMES NO COLOUR, which is the whole reason it can survive a repaint. Naming one is how
+// aliens.mjs went red over a palette that had moved file. Instead it ASKS THE PAINTER what colour it
+// lays at the water's edge - the commonest colour in the 0.3 to 1.0 m strip just INSIDE the waterline
+// the surface gives - and then asks two things of that one colour:
+//
+//   in    it must be a colour the painter never uses out on the bank. If the paint stops short of the
+//         surface's edge, the strip inside it is bank-coloured and this fails: dry-looking ground over
+//         water you drive into.
+//   out   it must not appear in the 0.3 to 1.0 m strip just OUTSIDE the waterline. If the paint
+//         overruns, it does: painted water on ground a car drives on.
+//
+// THE SUBJECT IS THE FILL, NOT THE DECORATION, AND THE FIRST VERSION GOT THAT WRONG. It counted ANY
+// colour that appeared in the channel and not on the bank, and went red on the Frozen river: 2 of 980
+// pixels, 0.36 m out onto the snow at 11.64 m across. That is real and it is not this check's subject -
+// ice() draws nine crack strokes with moveTo(a,b) anywhere inside the rect and lineTo(a + r()*4 - 2),
+// so a 0.12 m crack line can end up to 2 m outside the ice. A stray crack is not the channel being in
+// the wrong place. Narrowing the subject to the colour the painter lays AT THE EDGE is a sharper
+// definition of what is being measured, not a widened bound - with it, a crack carries no evidence and
+// a fill that has moved by 0.3 m still does.
+//
+// A COLOUR THE BANK ALSO USES CARRIES NO EVIDENCE EITHER, so the edge colour is checked against the
+// bank's palette first and the check says it asserted nothing rather than passing on a subject it
+// cannot see.
+window.__chan=name=>{
+ const b=lots.get(name);if(!b)return null
+ const c=CH[name];if(!c)return null
+ const w2=new World(SEED)
+ // Along the channel, clear of both ends: the rim road bridges a channel at the chunk boundary and
+ // the paint there is a deck. A canal town's ditch lies the other way and has a footbridge across its
+ // middle, so it is sampled at a quarter along rather than at the half.
+ const along=c.foot?B/4:B/2
+ const sp=fillSpan(w2,b,c.fill,along,c.axis)
+ if(!sp)return {zone:name,nowater:true}
+ const E=TERRAIN.roadEdge
+ const d=paint(b)
+ // (q across the channel, t along it - the same mapping the painters draw through)
+ const at=(q,t)=>{const x=c.axis==='v'?t:q,y=c.axis==='v'?q:t
+  const i=((Math.round(y*R))*N+Math.round(x*R))*4;return (d[i]<<16)|(d[i+1]<<8)|d[i+2]}
+ const rows=[];for(let t=E+2;t<=48-E-2;t+=.5)rows.push(t)
+ const tally=(q0,q1)=>{const m=new Map()
+  for(const t of rows)for(let q=q0;q<=q1;q+=1/R){const k=at(q,t);m.set(k,(m.get(k)||0)+1)}
+  return m}
+ const top=m=>{let k=null,v=-1;for(const [a,n] of m)if(n>v){v=n;k=a};return [k,v]}
+ const bank=tally(E+.6,sp.a-.6)
+ for(const [k,n] of tally(sp.z+.6,48-E-.6))bank.set(k,(bank.get(k)||0)+n)
+ const sides=[]
+ for(const [edge,dir,which] of [[sp.a,1,'near'],[sp.z,-1,'far']]){
+  const ins=tally(Math.min(edge+.3*dir,edge+dir),Math.max(edge+.3*dir,edge+dir))
+  const outs=tally(Math.min(edge-.3*dir,edge-dir),Math.max(edge-.3*dir,edge-dir))
+  const [col,n]=top(ins)
+  let total=0;for(const v of ins.values())total+=v
+  let hits=0,worst=null
+  for(const t of rows)for(let q=Math.min(edge-.3*dir,edge-dir);q<=Math.max(edge-.3*dir,edge-dir);q+=1/R)
+   if(at(q,t)===col){hits++;if(!worst)worst=[+q.toFixed(2),+t.toFixed(2)]}
+  sides.push({which,edge:+edge.toFixed(3),col:'#'+(col>>>0).toString(16).padStart(6,'0'),
+   share:total?n/total:0,onBank:bank.has(col),bankPx:bank.get(col)||0,hits,worst,px:total,
+   outColours:outs.size})
+ }
+ return {zone:name,fill:c.fill,axis:c.axis,edges:[+sp.a.toFixed(3),+sp.z.toFixed(3)],sides}
+}
 window.__ready=1
 </script>`
 fs.mkdirSync(path.join(ROOT,'tools/.out'),{recursive:true})
@@ -354,6 +425,50 @@ assert(Math.abs(bv[0]-18)<.35&&Math.abs(bv[bv.length-1]-18)<.35,'the channel is 
  +'and bayAny() are built from have to be derived from the run and never written out.)')
 
 // ---------------------------------------------------------------------------------------------
+// 6. THE CORRIDORS, paint against surface. See window.__chan above for what it measures and why it
+// names no colour. Every zone in city/channels.js CH, so a channel zone ADDED to the table is
+// measured without anybody remembering to come back here - and one that is in the table and has no
+// lot in the sweep fails rather than being skipped, because a corridor nothing measures is a
+// corridor whose paint can drift.
+//
+// WET_SHARE and DRY_SHARE are not bounds on the fault; they are the proof that the instrument has
+// anything to see. If the channel-only colours covered none of the channel, both counts below would
+// be zero for want of a subject and the check would pass with nothing behind it. Measured on seed
+// 413 the day this landed and cut by about a quarter, the way the floors above are.
+// EDGE_SHARE is not a bound on the fault; it is the proof that the instrument has a subject. If the
+// strip just inside the waterline were a mixture of twenty colours there would be no "the colour the
+// painter lays at the edge" to test, and both counts below would be zero for want of one. Measured on
+// seed 413 the day this landed: every side of every channel reads 0.94 to 1.00.
+const EDGE_SHARE=.70
+const chans=[]
+for(const z of Object.keys(CH)){
+ const r=await b.eval(`window.__chan(${JSON.stringify(z)})`)
+ assert(r,'no '+z+' chunk was found in the sweep, so nothing measures whether its paint and its '
+  +'surface agree. It is in city/channels.js CH, which is what says it exists.')
+ assert(!r.nowater,z+': World.surface() finds no '+(CH[z].fill)+' across the chunk at all, so there is '
+  +'no waterline here to compare the paint against')
+ for(const sd of r.sides){
+  assert(sd.share>=EDGE_SHARE,z+' ('+sd.which+' bank): the 0.3-1.0 m strip inside the waterline at '
+   +sd.edge+' m is only '+(sd.share*100).toFixed(0)+'% its commonest colour ('+sd.col+'), under the '
+   +(EDGE_SHARE*100).toFixed(0)+'% this needs. There is no single colour the painter lays at the '
+   +'water\u2019s edge, so the two counts below would be zero for want of a subject rather than for '
+   +'want of a fault.')
+  assert(!sd.onBank,z+' ('+sd.which+' bank): '+sd.col+' is the colour painted just inside the '
+   +'waterline AND it is painted on the bank as well ('+sd.bankPx+' px out there), so this cannot tell '
+   +'the channel\u2019s paint from the bank\u2019s. Either the painter stops short of where '
+   +'World.surface() starts calling it '+CH[z].fill+' - dry-looking ground over water you drive into - '
+   +'or the two have converged on one colour and nothing here can see the boundary at all.')
+  assert.equal(sd.hits,0,z+' ('+sd.which+' bank): '+sd.hits+' of '+sd.px+' pixels in the 0.3-1.0 m '
+   +'strip OUTSIDE the waterline at '+sd.edge+' m are painted '+sd.col+', the colour the painter lays '
+   +'just inside it'+(sd.worst?' (first at '+sd.worst[0]+' m across, '+sd.worst[1]+' m along)':'')
+   +'. city/ground.js paints '+CH[z].fill+' over ground World.surface() calls bank, so there is painted '
+   +'water on something a car drives on - the waterline in the paint and the waterline in the physics '
+   +'have come apart, and the paint is the half Robert said he liked.')
+ }
+ chans.push(r)
+}
+
+// ---------------------------------------------------------------------------------------------
 // 4. THE SOFT GROUND
 const zones=await b.eval('window.__zones')
 const rows=[],thin=[]
@@ -402,5 +517,8 @@ console.log('  bay channel: run '+bay.run[0]+'-'+bay.run[1]+' m (48 - 2 * TERRAI
  +bv.length+'/'+bay.rows.length+' rows read, nothing painted outside it · wander '
  +brange.toFixed(2)+' m · sd '+bsd.toFixed(2)+' m · closest in '
  +Math.max(...bv).toFixed(2)+' m of '+BAY_IN+' · meets the bridge at '+bv[0].toFixed(2)+'/'+bv[bv.length-1].toFixed(2)+' m')
+console.log('  corridors: '+chans.length+' channel zones in CH, the paint stops at the waterline on '
+ +(chans.length*2)+' banks · '+chans.map(r=>r.zone+' '+r.edges[0].toFixed(1)+'-'+r.edges[1].toFixed(1)
+ +' m '+r.sides.map(x=>x.col+' '+(x.share*100).toFixed(0)+'%').join('/')).join(' · '))
 if(b.errors.length){await b.close();srv.close();assert(false,'the lab page threw: '+b.errors.join(' | '))}
 await b.close();srv.close()

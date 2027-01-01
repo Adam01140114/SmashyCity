@@ -15,8 +15,17 @@ import {ROAD_EDGE} from './roadwidth.js'
 // The slabs do not block. The hazard rail already stands between the road and the bank; a wall of rock
 // along a river you are meant to look at would just stop you looking.
 import {B,VOLCS} from './world.js'
+import {chanBand} from './channels.js'
 
-export const LAVA=[15,33]        // the flow, as surface() draws it (stone banks ROAD_EDGE..15, 33..48-ROAD_EDGE)
+// THE CHANNEL, READ FROM THE ONE PLACE THAT STATES IT, never written down a second time. This said
+// "measured out of surface()", and nothing could have measured it there: the arithmetic was spelled out
+// inside surface(), per zone, where nothing could call it. Somebody looked at that function and wrote the
+// two numbers down here, and four other files did the same under the same sentence. city/channels.js CH
+// is the statement and this asks it. Its own check no longer compares this line against the ground -
+// after this change that comparison is two copies of one number agreeing with itself - and measures
+// the stone bank the ground really leaves between the flow and the road instead, against constants of this file's own that CH cannot produce.
+// (the stone banks are ROAD_EDGE..band[0] and band[1]..48-ROAD_EDGE)
+export const LAVA=chanBand('Lava river')
 // the road, at every edge of the chunk - across the chunk AND along it. Read off the one place a road's
 // width is decided (city/roadwidth.js ROAD_EDGE) rather than spelled again here, so the lava flow and the
 // stone banks keep clear of the tarmac when the carriageway is widened.

@@ -33,7 +33,8 @@ import {passHeight} from './pass.js'
 import {massif,mtnHeight} from './mountain.js'
 import {gorge,gorgeDepth} from './canyon.js'
 import {cliffHeight,cliffs} from './coast.js'
-import {hydro,holdWater,natural,naturalAt,CH,STILL} from './hydrology.js'
+import {hydro,holdWater,natural,naturalAt,STILL} from './hydrology.js'
+import {CH} from './channels.js'
 import {B,REG,OC,biome,zone,SHORE,waterNear} from './world.js'
 // (the railway's earthworks - cut, fill and the cess drain. Imported from a module this one is in a
 //  cycle with, which is safe for the same reason world.js's own imports are: railGround is a function
@@ -451,7 +452,7 @@ const low=(seed,i,j)=>{const k=seed+':'+i+','+j;let v=wet2.get(k);if(v===undefin
 //
 // A Bluewater Bay chunk is 48 m across and the water in it is an 11 m band down the middle (world.js
 // BAY.water), with a beach either side and a street along each chunk edge. A lake and the ocean hold a
-// 13 m beach inside the edge of their block. Every river and canal is a band too - hydrology.js CH
+// 13 m beach inside the edge of their block. Every river and canal is a band too - channels.js CH
 // declares each one's, "read straight off world.js surface(), the one place that decides what is water".
 //
 // The mask took none of that: a chunk with water anywhere in it counted as water all over, so BOTH

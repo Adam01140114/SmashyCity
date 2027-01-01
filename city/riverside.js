@@ -24,8 +24,16 @@ import {ROAD_EDGE} from './roadwidth.js'
 // it - and the landing goes with the boat.
 import {B,lakeSurface,shoreIn} from './world.js'
 import {stepAt,waterZ} from './hydrology.js'
+import {chanBand} from './channels.js'
 
-export const WATER=[15,33]       // measured out of surface(); tools/riverside.mjs pins it
+// THE CHANNEL, READ FROM THE ONE PLACE THAT STATES IT, never written down a second time. This said
+// "measured out of surface()", and nothing could have measured it there: the arithmetic was spelled out
+// inside surface(), per zone, where nothing could call it. Somebody looked at that function and wrote the
+// two numbers down here, and four other files did the same under the same sentence. city/channels.js CH
+// is the statement and this asks it. Its own check no longer compares this line against the ground -
+// after this change that comparison is two copies of one number agreeing with itself - and measures
+// how far a landing really overhangs the water it was built to reach over instead, against constants of this file's own that CH cannot produce.
+export const WATER=chanBand('River')
 export const DECK=[2.2,5.6]      // the landing: across the bank, and out over the water
 export const REACH=3.1           // how far past the bank edge the planks go
 export const BOAT=[1.5,4.2]      // beam and length

@@ -10,13 +10,18 @@
 // metre channel through the middle of it and boats already ran on it.
 //
 // The invariant that matters here is the one the rail check has for the train: the furniture and the
-// ground must agree about where the water is. `surface` is the authority, so this measures the channel
-// out of the ground itself rather than trusting the constants, and fails if WATER has drifted off it.
-// Get that wrong and the boats moor on the grass while nothing in the game complains.
+// ground must agree about where the water is. `surface` is the authority, so everything below measures
+// the channel out of the ground itself. Get that wrong and the boats moor on the grass while nothing in
+// the game complains.
+//
+// WHAT IT NO LONGER DOES IS COMPARE THE GROUND'S EDGE WITH A NUMBER IN canal.js. That number is read
+// from city/channels.js CH now, so the comparison would be a number agreeing with itself. The block
+// below says what is left to say, and tools/channel.mjs's head says why.
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {WATER,BANK,POSTS,BARGE,BERTH} from '../city/canal.js'
+import {BANK,POSTS,BARGE,BERTH} from '../city/canal.js'
+import {fillSpan,edgeFrom,firstChunk} from './channel.mjs'
 
 // No name this file draws may be a name the rest of the city already uses. Taking 'fence' for the field
 // boundary silently replaced every fence in the orchards and the old town; taking 'bollard' here would
@@ -46,29 +51,55 @@ import {WATER,BANK,POSTS,BARGE,BERTH} from '../city/canal.js'
 const seeds=[7,2,11]
 let chunks=0,posts=0,boats=0,probed=0
 
-// What the ground actually draws, measured across the middle of a canal chunk.
+// WHAT ROOM THE GROUND HAS LEFT FOR THE CANAL'S FURNITURE, measured across the middle of a canal chunk.
+//
+// THIS BLOCK USED TO ASSERT THAT TWO NUMBERS AGREED: "the ground puts the water edge at u=15 and
+// canal.js says 15". That was a real test while the two were written independently, and the day
+// city/hydrology.js channelAt() became the one statement of where a channel is - with canal.js WATER
+// derived from it - it would have become `15 === 15`. A live assertion turned into an arithmetic
+// identity, green forever, inside a change whose whole subject was removing duplication. AUDIT.md,
+// "The only evidence that settles whether a check was ever able to see its own subject".
+//
+// What the ground and this file can still disagree about is ROOM, and a canal is two statements about
+// room: a towpath is a strip you stand a bollard on, between the carriageway and the water, and a
+// channel is a width a 13.2 m barge lies in with water either side of it. Neither a rope's reach
+// (BANK) nor a barge's beam (BARGE) nor a berth (BERTH) can be derived from CH, and TERRAIN.roadEdge
+// cannot either - so these compare two independent things in both directions. Widen the road and the
+// towpath is eaten from outside; widen or move the channel and it is eaten from inside.
 {
  const w=new World(seeds[0])
- let b=null
- for(let i=-20;i<=20&&!b;i++)for(let j=-60;j<=200;j++){const c=generate(seeds[0],i,j);if(c.zone==='Grand canal'){b=c;break}}
+ const b=firstChunk(generate,seeds[0],'Grand canal',-20,20,-60,200)
  assert(b,'no Grand canal chunk found at all')
  // Sampled across the middle of the chunk: at the ends the surface is 'bridge', not water, because that
- // is where the roads cross - which is also why nothing is moored there.
- const STEP=.05
- let lo=null,hi=null
- for(let u=0;u<B;u+=STEP){
-  if(w.surface(b.x+u,b.y+24)==='water'){if(lo===null)lo=u;hi=u}
- }
- assert(lo!==null,'the Grand canal has no water across it')
- assert(Math.abs(lo-WATER[0])<=STEP,'the ground puts the water edge at u='+lo.toFixed(2)+' and canal.js says '+WATER[0])
- assert(Math.abs(hi+STEP-WATER[1])<=STEP,'the ground puts the far water edge at u='+(hi+STEP).toFixed(2)+' and canal.js says '+WATER[1])
- // A boat moored BERTH from the bank, half a beam wide, must still be clear of it.
+ // is where the roads cross - which is also why nothing is moored there. The two edges are bisected
+ // against the ground rather than read off a 5 cm sweep, so the width below is the waterline itself.
+ const ch=fillSpan(w,b,'water')
+ assert(ch,'the Grand canal has no water across it')
+ // 1. A TOWPATH ON BOTH BANKS, wide enough to stand a bollard on and clear of the tarmac. The run of
+ //    grass between road and water is what a bollard has to live in, and BANK is how far into it from
+ //    the water the bollard stands - so the path has to hold BANK and leave the post clear of the
+ //    carriageway. Measured: 5.10 m of towpath either side against a 1.60 m standoff.
+ const paths=ch.runs.filter(r=>r.s==='grass')
+ assert.equal(paths.length,2,'the Grand canal has '+paths.length+' strips of towpath, not one each side - '
+  +'the cross-section is '+ch.runs.map(r=>r.s+' '+r.a.toFixed(1)+'-'+r.z.toFixed(1)).join(', '))
+ const path=Math.min(...paths.map(r=>r.z-r.a))
+ assert(path>BANK+.3,'the ground leaves '+path.toFixed(2)+' m of towpath between the carriageway and the '
+  +'water and a bollard stands '+BANK+' m back from the water, so it is in the road')
+ // 2. THE CHANNEL HOLDS A MOORED BARGE AND STILL LETS ONE PAST. Both halves off the ground's own width.
+ assert(BERTH+BARGE[1]/2<ch.width/2,'a boat berthed '+BERTH+' m off the bank with a '+BARGE[1]
+  +' m beam reaches past the middle of a channel the ground makes '+ch.width.toFixed(2)+' m wide')
+ assert(ch.width>2*(BERTH+BARGE[1]/2)+BARGE[1],'a channel '+ch.width.toFixed(2)+' m wide cannot hold a '
+  +'boat moored on each bank and '+BARGE[1]+' m of water between them for one to pass')
+ // A boat moored BERTH from the bank, half a beam wide, must still be clear of it. An absolute floor, and
+ // a statement about this file's numbers alone - the ground-measured ones above are the other half.
  assert(BERTH-BARGE[1]/2>.3,'a moored boat at '+BERTH+' m overlaps the bank')
- assert(BERTH+BARGE[1]/2<(WATER[1]-WATER[0])/2,'a moored boat reaches past the middle of the channel')
  // And a mooring stands back on the towpath, not in the water.
  assert(BANK>0,'the bollards are not set back from the water at all')
  // BANK could be tripled unnoticed: a mooring five metres from the water is out of reach of a rope.
  assert(BANK>.8&&BANK<3,'a mooring '+BANK+' m from the water is out of reach of a rope')
+ console.log('canal channel: the ground leaves '+ch.width.toFixed(2)+' m of water between '
+  +path.toFixed(2)+' m towpaths, for a '+BARGE[0]+' x '+BARGE[1]+' m barge berthed '+BERTH+' m out '
+  +'and bollards '+BANK+' m back')
 }
 
 for(const seed of seeds){
@@ -83,7 +114,7 @@ for(const seed of seeds){
    assert.equal(mine.length,0,'canal furniture in '+b.zone+', which has no canal in it')
    continue
   }
-  // Everything below is the GRAND canal's geometry - a north-south corridor measured by WATER, POSTS
+  // Everything below is the GRAND canal's geometry - a north-south corridor measured by POSTS
   // and BERTH. The canal town's runs east-west with its own numbers and is checked in its own block at
   // the foot of this file, so it is walked past here rather than measured with the wrong ruler.
   if(b.zone==='Canal town')continue
@@ -96,6 +127,15 @@ for(const seed of seeds){
    assert(s!=='water','a mooring in the water at '+b.id)
    assert(s!=='road','a mooring in the road at '+b.id)
    assert.equal(o.block,true,'a mooring you drive through at '+b.id)
+   // AND WITHIN A ROPE'S REACH OF THE WATER, measured from the ground AT THIS POST rather than at the
+   // middle of one chunk. "Not in the water and not in the road" leaves five metres of towpath a post
+   // may stand anywhere in; a bollard you cannot throw a line from is a bollard in the wrong place.
+   // The direction is toward the channel, which is whichever way the chunk's middle lies.
+   const toward=o.x<b.x+B/2?1:-1
+   const reach=edgeFrom(w,o.x,o.y,toward,'water',B/2)
+   assert(reach!==null,'a mooring at '+b.id+' has no water anywhere across the chunk from it')
+   assert(Math.abs(reach-BANK)<.05,'a mooring at '+b.id+' stands '+reach.toFixed(2)+' m from the water '
+    +'and canal.js sets its bollards '+BANK+' m back, so the posts and the channel have come apart')
    posts++
   }
   for(const o of bar){

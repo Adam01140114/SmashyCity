@@ -131,7 +131,7 @@ export const BAY={water:[18.5,29.5],sand:[12,36],bridge:[17,31]}
 // oceanSurface), which is why those are measured 'block' - from whichever sides of the chunk face dry
 // land. city/terrain.js's shore mask reads this because the land has to come down to THE WATER, not to
 // the chunk the water happens to be in. A flowing watercourse declares the same thing as a band in
-// city/hydrology.js CH, and that is where terrain.js gets it from.
+// city/channels.js CH, and that is where terrain.js gets it from.
 // Left at nothing on purpose, so the mask treats them exactly as it did: The Sound (all water, and
 // terrain.js answers 0 for it before any of this), a frozen lake (its ice stops 8.6 m from every road,
 // INCLUDING the ones inside it, so it is not a shrunken block), and an oasis (a pond in the middle of
@@ -2215,11 +2215,13 @@ export class World{
   // function - twice for each of the four column rivers (once to make the rim road a bridge, once to
   // make the middle water), once for the lava flow, once more for the frozen river at its own width -
   // and a twelfth and thirteenth time thirty lines into build() above as `chanU` and `chanV`, which is
-  // what tells a moored boat where to float. Seven more copies of the same two numbers sat in
-  // hydrology.js CH, canal.js WATER, chocolate.js WATER, riverside.js WATER, lavabank.js LAVA,
-  // icefishing.js ICE and ground.js, five of them under a comment saying they were "measured out of
-  // surface()" - which nothing could do, because the measurement was inside this function where
-  // nothing could call it.
+  // what tells a moored boat where to float. Seven more copies of the same two numbers sat in the CH
+  // table, canal.js WATER, chocolate.js WATER, riverside.js WATER, lavabank.js LAVA, icefishing.js ICE
+  // and ground.js, five of them under a comment saying they were "measured out of surface()" - which
+  // nothing could do, because the measurement was inside this function where nothing could call it.
+  // Five of those five are gone too now: they read the band from city/channels.js. The one that is
+  // left standing on purpose is ground.js's, because the PAINTER holding its own statement of where a
+  // channel is is the last independent opinion there is, and tools/groundpaint.mjs compares the two.
   //
   // That is the shape of fault this repository has already paid for twice over: TERRAIN.roadEdge was
   // eighteen copies of 6.6 until somebody widened the road and left a strip of new asphalt that still
@@ -2228,7 +2230,9 @@ export class World{
   // channel would have moved one of thirteen.
   //
   // So hydrology.js channelAt() is the statement now - the file that already owned what a channel IS,
-  // its band, its axis, its fall and which watercourse it belongs to - and this asks it. `e<E` goes in
+  // its band, its axis, its fall and which watercourse it belongs to - and this asks it. (The TABLE
+  // behind it moved to city/channels.js, a leaf module, once five files started reading it at
+  // module-body time; the head of that file says what happened when it was still in this cycle.) `e<E` goes in
   // as `edge`, because this is the function that knows how wide the carriageway is; what comes back is
   // 'bridge' where the rim road crosses a channel that has a bridge, the channel's own fill where it is
   // open, and null on the banks and in every zone with no channel. Each block below is then exactly

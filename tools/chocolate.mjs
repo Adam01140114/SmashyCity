@@ -14,14 +14,21 @@
 // their moorings, their crust and their fishing huts while this one had a candy fence on the bank and
 // nothing between the banks at all. What floats on a river of chocolate is marshmallows, in drifts.
 //
-// The same three measurements the other corridors taught: the channel out of `surface()`, every corner
-// of every float on it rather than the point it is pinned to, and the model built to the size the item
-// declares - measured off the box() calls, because that is the only thing that catches a shape turned.
+// The same three measurements the other corridors taught: how much river the ground has left, out of
+// `surface()`; every corner of every float on it rather than the point it is pinned to; and the model
+// built to the size the item declares - measured off the box() calls, because that is the only thing
+// that catches a shape turned.
+//
+// WHAT IT NO LONGER ASKS IS WHETHER TWO NUMBERS AGREE. It used to say "the ground puts the bank at
+// u=15 and chocolate.js says 15", and chocolate.js's WATER is read from city/channels.js CH now, so
+// that sentence would be one number agreeing with itself. tools/channel.mjs's head says why that
+// matters and what replaced it.
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {World,B,generate} from '../city/world.js'
-import {chocolateModel,WATER,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS,FLOAT_REACH} from '../city/chocolate.js'
+import {chocolateModel,EDGE,DRIFTS,PER,SIZE,RISE,SWEETS,FLOAT_REACH,FLOAT_SPREAD} from '../city/chocolate.js'
 import {TERRAIN} from '../city/terrain.js'
+import {fillSpan,edgeFrom,firstChunk} from './channel.mjs'
 
 {
  const src=await readFile(new URL('../city/chocolate.js',import.meta.url),'utf8')
@@ -53,17 +60,18 @@ import {TERRAIN} from '../city/terrain.js'
  assert(Math.max(...boxes.map(k=>k.z+k.h/2))<.6,'the floats stand too far out of the chocolate')
 }
 
-// The channel, out of the ground.
+// HOW MUCH RIVER THE GROUND HAS LEFT TO FLOAT A DRIFT IN, measured rather than trusted.
+//
+// The two edges are bisected against World.surface() to a millimetre, so `width` below is the distance
+// between the real waterlines and not the nearest multiple of a scan step. What it is compared against
+// is a drift's own geometry - its scatter and its biggest float - which cannot be derived from CH, so
+// this stays a comparison of two independent things however the channel is stated.
 {
  const w=new World(7)
- let b=null
- for(let i=-45;i<=45&&!b;i++)for(let j=-60;j<=430;j++){const c=generate(7,i,j);if(c.zone==='Chocolate river'){b=c;break}}
+ const b=firstChunk(generate,7,'Chocolate river',-45,45,-60,430)
  assert(b,'no Chocolate river chunk found at all')
- const STEP=.05;let lo=null,hi=null
- for(let u=0;u<B;u+=STEP){if(w.surface(b.x+u,b.y+24)==='water'){if(lo===null)lo=u;hi=u}}
- assert(lo!==null,'the Chocolate river has no chocolate in it')
- assert(Math.abs(lo-WATER[0])<=STEP+1e-6,'the ground puts the bank at u='+lo.toFixed(2)+' and chocolate.js says '+WATER[0])
- assert(Math.abs(hi+STEP-WATER[1])<=STEP+1e-6,'the ground puts the far bank at u='+(hi+STEP).toFixed(2)+' and chocolate.js says '+WATER[1])
+ const ch=fillSpan(w,b,'water')
+ assert(ch,'the Chocolate river has no chocolate in it')
  // A CLEARANCE IS ABOUT THE FLOAT, NOT THE PIN, and this assertion used to be about the pin: it asked
  // only that EDGE cleared half the biggest float, which a drift that SCATTERS its floats 3.4 m across
  // its centre overshoots by 1.7 m however wide the float is. Both faults this check has caught were
@@ -72,8 +80,17 @@ import {TERRAIN} from '../city/terrain.js'
  // clearances from.
  assert(EDGE>=FLOAT_REACH,'a drift set '+EDGE+' m off the bank scatters floats '+FLOAT_REACH.toFixed(2)
   +' m from its centre, so its outer corner is '+(FLOAT_REACH-EDGE).toFixed(2)+' m over the bank')
- // and not so far off that every drift huddles down the middle of an eighteen-metre channel.
- assert(EDGE<(WATER[1]-WATER[0])/4,'drifts kept '+EDGE+' m off both banks leave only the middle')
+ // and not so far off that every drift huddles down the middle of the river THE GROUND DREW, which is
+ // the half of this that used to be read off chocolate.js's own copy of the band.
+ assert(EDGE<ch.width/4,'drifts kept '+EDGE+' m off both banks of a river the ground makes '
+  +ch.width.toFixed(2)+' m wide leave only the middle')
+ // AND THERE IS STILL A RIVER BETWEEN THE TWO CLEARANCES, with room for a drift's whole scatter in it.
+ // A channel narrowed to twice the clearance pins every drift on one line down the middle.
+ assert(ch.width-2*EDGE>FLOAT_SPREAD,'the ground leaves '+ch.width.toFixed(2)+' m of chocolate and a '
+  +'drift keeps '+EDGE.toFixed(2)+' m off each bank, so there is '+(ch.width-2*EDGE).toFixed(2)+' m of '
+  +'river to pin one in and a drift scatters '+FLOAT_SPREAD+' m across')
+ console.log('chocolate channel: the ground leaves '+ch.width.toFixed(2)+' m of chocolate, '
+  +(ch.width-2*EDGE).toFixed(2)+' m of it a drift may be pinned in at '+EDGE.toFixed(2)+' m off each bank')
  // The bridges at both ends of the chunk are decked to the carriageway's own half width, so the band
  // a drift may be pinned in has to clear that PLUS the reach, and still leave a river to drift in.
  assert(B-2*(TERRAIN.roadEdge+FLOAT_REACH)>6,'with a '+TERRAIN.roadEdge+' m carriageway decking each chunk '
