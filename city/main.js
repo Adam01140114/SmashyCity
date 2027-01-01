@@ -692,6 +692,15 @@ function dispatch(){
    })
  }
 
+ // AND SAY HOW MANY THERE ARE, because the summary shipped reading "Activities · X" - the literal
+ // letter X, straight out of index.html, on the pause screen where every player sees it. Nothing
+ // had ever replaced it: the only other `dispatch` in this codebase is an unrelated EVENT name, so
+ // grepping for it found six honest matches and none of them this. Counted from the panel that was
+ // just built, so it cannot drift from what is actually in there - a number written down somewhere
+ // else is a number that goes stale, which is half of what this repo fixed today.
+ const head=document.querySelector('#dispatch>summary')
+ if(head){const n=box.querySelectorAll('button').length
+  head.textContent=n?'Activities · '+n:'Activities'}
 }
 // The phone book. One row per contact: what they do, what they charge right now, and - when they
 // will not take the call - the reason in their own words, so you are never left guessing.

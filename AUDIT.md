@@ -7179,3 +7179,29 @@ itself is inside the viewport.
 
 **The lesson is the first one, though: 262 green checks and a night of measurement did not find a
 button that did the wrong thing when you pressed it. Somebody pressing it did.**
+
+## The pause screen said "Activities · X"
+
+The literal letter X, in `index.html` since the panel was written, on a screen every player opens.
+Nothing had ever replaced it and nothing would have: **the only other `dispatch` in this codebase is
+an unrelated event name**, so anybody grepping for the code that fills that panel found six honest
+matches and none of them the one.
+
+Found the same way as the garage bug an hour earlier — by opening the game and **reading the screen.**
+
+**This is a category no check in this repo had an opinion about.** A placeholder is not a crash, not
+a layout fault, not a wrong number, not a missing element, and not a slow frame. It is **correct text
+that means nothing**, and every instrument here was built to measure whether something is *right*,
+never whether it is *finished*. 262 checks, a night of measurement, and a single letter sat on the
+pause screen.
+
+The summary is now counted from the panel that was just built, so it cannot drift from what is
+actually in there — a number written down in a second place is a number that goes stale, which is
+half of what this repo fixed today. And `tools/placeholder.mjs` reads every piece of text the markup
+ships against the shapes a placeholder takes: a bare X or N where a count belongs, TBD, TODO, lorem
+ipsum, a throwaway name, nothing but punctuation, a 0/0 no code could mean.
+
+It found a second one on its first run — `<span id="fpsNow">--</span>` — which is legitimate: the
+element ships `hidden` and the counter writes a number on its first frame. That one is in `KNOWN`
+**with the line that fills it**, because a name in that table is a promise that something replaces
+it, and "Activities · X" is what happens when nobody keeps that promise.
