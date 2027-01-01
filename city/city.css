@@ -487,7 +487,36 @@ body.quiet #points,body.quiet #heat,body.quiet #bonus,body.quiet #circuit,body.q
    does not do it: sticky positions against the scrollport's content edge, so the strip survives.) */
 #crew .actions{position:sticky;bottom:0;background:#172339;padding:.5rem 0 var(--crewPad);margin-top:.45rem;z-index:3}
 #crewGo{width:100%}
-@media(max-width:800px){#startLayout{display:block}#collection{margin-bottom:.8rem}#crew{--crewPad:.8rem;padding:var(--crewPad) var(--crewPad) 0}#catalog{grid-template-columns:repeat(3,minmax(0,1fr))}#crew .rides{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* THE STICKY PLAY BAR OVERLAYS THE ROW ABOVE IT UNTIL YOU SCROLL.
+   `#crew .actions` is `position:sticky;bottom:0;z-index:3`, so on a narrow screen - where
+   #startLayout stacks into one column and runs taller than the dialog - it floats over the bottom of
+   that column instead of sitting under it. Measured on a 375x812 phone: the Solo / 2 players /
+   3 players / 4 players / Online row lands at y 704-743 with the bar starting at 725, and
+   elementFromPoint at the middle of EVERY one of those buttons returns Play. Tapping "Online" starts
+   a solo game. Scrolling down frees it - the row is reachable at the bottom of the scroll - so this
+   is not unreachable UI, it is UI that does the wrong thing where it first appears, which is worse.
+   The bar's own height is the space it needs to be given; it is 69px measured, and 4.6rem covers it
+   with the padding it carries.
+
+   PADDING BELOW THE ROW DOES NOT FIX IT, and measuring said so: with 73.6px of padding added under
+   #startLayout the row still sat at 704-743 with the bar at 725, because the bar floats at the
+   BOTTOM OF THE VIEWPORT and padding underneath the row does not lift the row off it. The row has to
+   ride ABOVE the bar instead, which is also the better thing to look at: the mode you are choosing
+   and the button that acts on it, together, both always visible. The padding stays because two
+   stacked bars need the room to clear the last of the content.
+   Only where the layout is single-column, so the desktop garage - where the row sits nowhere near
+   the bar - is untouched. */
+@media(max-width:800px){#startLayout{display:block;padding-bottom:7.4rem}
+ /* AND THE BAR STOPS FLOATING HERE. Two things were tried first and measured, both failing:
+    padding under the row does not lift it off the bottom of the viewport, and making the ROW sticky
+    above the bar only swaps which one is covered - tools/garagetap.mjs caught that second attempt
+    immediately, reporting Play's own top edge answering to "3 players", because a sticky element is
+    constrained by its parent box and this row's parent ends just after it. In flow nothing can
+    overlap anything. That was tried and rejected too: it put Play below the fold, and Play is the
+    button he presses every time. The row is MOVED INTO the bar instead (city/main.js, crewPaint),
+    so both are in the same sticky unit and neither can cover the other. */
+ #crew .actions{display:flex;flex-direction:column;gap:.45rem}
+ #crew .actions #who{margin-bottom:0}#collection{margin-bottom:.8rem}#crew{--crewPad:.8rem;padding:var(--crewPad) var(--crewPad) 0}#catalog{grid-template-columns:repeat(3,minmax(0,1fr))}#crew .rides{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 #heat[data-phase="search"] .clock,#heat[data-phase="free"] .clock{
  background:#101e34ef;border-radius:.48em;padding:.24em .62em;

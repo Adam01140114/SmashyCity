@@ -902,6 +902,27 @@ function crewPaint(){
   s.spin.show(ch,i)
  })
  $('online').hidden=!prefs.online
+ // THE MODE ROW RIDES WITH THE PLAY BUTTON ON A PHONE, and this is a DOM move because it cannot be
+ // done in CSS: #who sits inside the scrolling column and .actions is a sibling of that column, so
+ // no sticky offset on #who can lift it clear - a sticky element is constrained by its own parent
+ // box, and that parent ends just after the row. Measured three wrong fixes before this one:
+ // padding under the row does not lift it off the bottom of the viewport; making the row sticky
+ // only swapped which of the two covered the other (tools/garagetap.mjs caught that within a run);
+ // and dropping the sticky bar into flow put Play below the fold, which is a worse trade for a
+ // button Robert presses every time he starts.
+ // Below 800px the Play bar is sticky over a single tall column, so whatever sits at the bottom of
+ // the viewport is underneath it - and that was the row choosing Solo / 2 players / 3 players /
+ // 4 players / Online. Tapping "Online" started a solo game. In the bar, both are always visible
+ // and neither can cover the other.
+ {const who=$('who'), bar=document.querySelector('#crew .actions'), go=$('crewGo')
+  const narrow=matchMedia('(max-width:800px)').matches
+  if(bar&&who){
+   if(narrow&&who.parentElement!==bar)bar.insertBefore(who,go)
+   else if(!narrow&&who.parentElement===bar){
+    const home=$('startLayout')&&$('startLayout').querySelector('#whoHome')
+    if(home)home.appendChild(who)
+   }
+  }}
  $('crewGo').querySelector('span').textContent=prefs.online?(net.role==='guest'?'Waiting for the host':'Start online'):'Play'
  $('crewGo').disabled=prefs.online&&(net.role!=='host'||!net.peerHere)
  put('netStatus',net.status)

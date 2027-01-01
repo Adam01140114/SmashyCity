@@ -7133,3 +7133,49 @@ runs green under deliberate load, which is the condition that produced the red.
 **A check fixed once is not a check fixed.** The first fix addressed one assertion in a file of
 twenty. Whatever made that one wrong — a fixed wait, a boundary, an assumption about the game's
 rules — is usually written the same way three more times further down.
+
+## Tapping "Online" started a solo game, and only playing the game found it
+
+Fifteen merges landed in a night on the strength of agents' reports and a suite of 262 checks. Then
+somebody opened the game on a phone-shaped window and looked at the start menu.
+
+On a 375x812 phone the row that chooses **Solo / 2 players / 3 players / 4 players / Online** sat at
+y 704-743. `#crew .actions` — the Play bar, `position:sticky;bottom:0;z-index:3` — started at 725.
+`elementFromPoint` at the middle of **every one of those five buttons returned Play.**
+
+**Scrolling down freed it**, and that is what makes this the nastier kind of fault. The control was
+not missing, not disabled, not off screen and not too small. It was present, lit, correctly labelled,
+correctly sized, and wired to the wrong thing **where it first appears**. Nobody scrolls a menu
+before trusting it.
+
+**Why no check saw it.** `lowhud` holds the phone HUD to the top 40% of the screen; `thumbreach` asks
+whether controls are in reach. Both are about the GAME. **The garage is a menu, and no check owned
+it** — which is exactly where a sticky footer and a tall single column meet. Every check that existed
+would have passed this build for ever.
+
+### Three fixes were wrong before one was right, and each was wrong for a reason worth keeping
+
+1. **Padding under the row does not lift the row.** 73.6 px of `padding-bottom` changed nothing: the
+   bar floats at the bottom of the VIEWPORT, and padding underneath an element does not move that
+   element off it. Measured, not reasoned.
+2. **Making the row sticky only swapped which one was covered.** `tools/garagetap.mjs` caught it
+   within a single run, reporting Play's own top edge answering to "3 players" — a sticky element is
+   constrained by its parent box, and this row's parent ends just after it.
+3. **Dropping the bar into flow fixed the overlap and put Play below the fold.** Nothing was covered
+   any more, and the button Robert presses every single time needed a scroll. A fix that trades the
+   common action for the rare one is not a fix.
+
+The answer was a **DOM move**: on narrow screens the row goes *into* the bar, so both are in the same
+sticky unit and neither can cover the other. It could not be done in CSS, and three CSS attempts is
+how that was established.
+
+### And the check was wrong twice, the same way this repo keeps finding
+
+`garagetap` failed first on a button **below the fold** and then on a row **straddling** it, because
+`elementFromPoint` returns null for "off screen" exactly as it does for "covered". That is **two
+outcomes sharing one red** — the fault catalogued above in "the six ways a check goes blind",
+written here by the same hand on the same day. Each probe point is now judged only if the point
+itself is inside the viewport.
+
+**The lesson is the first one, though: 262 green checks and a night of measurement did not find a
+button that did the wrong thing when you pressed it. Somebody pressing it did.**
