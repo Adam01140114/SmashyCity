@@ -15,6 +15,8 @@ import {habitat} from "./earth.js"
 // realism". He was right and it was not subtle: traffic was spawning at 117 m, half a fog's depth
 // inside where he could see, and being recycled at 198 m, which is further out than it was born.
 export const FOG_NEAR=74,FOG_FAR=165
+// The distant relief's grid: 80 spans of 16 m, so 81x81 samples 1,280 m across, 640 m from its centre.
+const FAR_N=80
 // On foot, in 3D: the camera behind your fighter's shoulder, mouse to look and aim anywhere, WASD the way you face
 // (the feel of Bogo GTA's on-foot camera: 4.4 m back, 1.25 m to the right, pivot 1.9 m up, pitch -1.1..0.85).
 // The city is the same one city/scene.js draws: its buildings, props, cars and ground come from the very same model
@@ -1562,10 +1564,70 @@ void main(){
  // megabyte each and each view's own previous samples are there to be reused, which is what made the
  // "rebuilt round you every 200 m" line above true again. Only the view being drawn has its own
  // visible - two reliefs of two places in one scene would fight each other for the same distance.
+ // THE WHOLE RELIEF, IN ONE CALL. This is the entry point every check and every tool has always
+ // used, and it still does exactly what it always did: begin, run every row, commit - which is what
+ // tools/framebudget.mjs times a cold rebuild and a shifted one with, and what its bit-for-bit
+ // assertion on the height reuse rests on. THE GAME no longer calls it: sync() calls farTick() just
+ // below, which runs the very same rows a few at a time. Keeping both means the check measures the
+ // real work and the player does not pay for it in one frame.
  far(g,cx,cy,vi=0){
   const seed=g.world.seed,M=this.farM||(this.farM=[]),F=M[vi]
   for(let k=0;k<M.length;k++)if(M[k])M[k].visible=k===vi
   if(F&&F.userData.seed===seed&&Math.hypot(cx-F.userData.cx,cy-F.userData.cy)<200)return
+  const j=this.farBegin(g,seed,cx,cy,vi)
+  while(!j.done)this.farSlice(j,FAR_N+1)
+  this.farCommit(j,vi)
+  if(this.farJob)this.farJob[vi]=null
+ }
+ // THE SAME REBUILD, A FEW ROWS A FRAME - and the largest single hitch left in the game before it.
+ //
+ // far() lays an 81x81 relief over the land past the chunks and recentres it every 200 m. Measured
+ // driving on a phone viewport under a 6x CPU throttle, 2,543 frames: the five frames that rebuilt it
+ // averaged 176 ms and held the two worst frames in the whole run, 257 and 251 ms. Nothing else in
+ // the tail came close.
+ //
+ // The relief being prepared sits 440 m beyond anything the fog lets you see - FOG_FAR is 165 m and
+ // the grid reaches 640 m from its centre - so unlike the chunk-mesh budget there is no draw distance
+ // to pay for spreading it: the mesh ON SCREEN stays exactly where it is, centred where it was, until
+ // the new one is complete. At two rows a frame a rebuild takes about 81 frames, which at 18 m/s is
+ // 30 m of travel against 440 m of cover.
+ //
+ // Three things it must get right, all of them measured rather than argued:
+ //  * the OLD mesh is untouched until the last slice, so no frame ever draws a half-built relief;
+ //  * the samples it reuses come out of the old mesh's userData, which is therefore still valid for
+ //    the whole of the build - it is only replaced at commit;
+ //  * it produces the same relief, to the last bit, as the one-call far() above. That is what
+ //    tools/framebudget.mjs section 4 asserts, by running both and hashing all 19,683 positions and
+ //    19,683 colour components.
+ //
+ // A COLD build - no mesh at all, or a new seed - is NOT spread: there would be nothing to draw while
+ // it was being built. It happens once, behind the loading screen, and the warm-up is what it is for.
+ farTick(g,cx,cy,vi=0,rows=2){
+  const seed=g.world.seed,M=this.farM||(this.farM=[]),F=M[vi]
+  for(let k=0;k<M.length;k++)if(M[k])M[k].visible=k===vi
+  const J=this.farJob||(this.farJob=[])
+  if(J[vi]){
+   if(J[vi].seed!==seed){J[vi]=null}
+   else{
+    // AND IF THE CAR OUTRUNS THE REBUILD, FINISH IT NOW. The grid reaches 640 m from its centre and
+    // recentres at 200 m, so a build in flight can fall 440 m behind before a hole opens at the
+    // horizon. Spreading takes 81 frames, which is 1.6 s at 20 ms a frame - 30 m at 18 m/s and 97 m
+    // at 60 - so this never fires in ordinary play. It fires on a device slow enough that 81 frames
+    // is several seconds while the car is doing ninety, and there the right answer is the old one:
+    // pay the whole rebuild in one frame rather than draw flat ground where the mountains are.
+    if(Math.hypot(cx-J[vi].cx,cy-J[vi].cy)>300){while(!J[vi].done)this.farSlice(J[vi],FAR_N+1)}
+    else this.farSlice(J[vi],rows)
+    if(J[vi].done){this.farCommit(J[vi],vi);J[vi]=null}
+    return}
+  }
+  if(!F||F.userData.seed!==seed)return this.far(g,cx,cy,vi)
+  if(Math.hypot(cx-F.userData.cx,cy-F.userData.cy)<200)return
+  J[vi]=this.farBegin(g,seed,cx,cy,vi)
+  this.farSlice(J[vi],rows)
+  if(J[vi].done){this.farCommit(J[vi],vi);J[vi]=null}
+ }
+ farBegin(g,seed,cx,cy,vi){
+  const F=(this.farM||[])[vi]
   // WHAT A REBUILD COSTS, AND WHY IT KEEPS ITS COLOURS NOW.
   //
   // Measured on a phone viewport under a 6x CPU throttle, driving: 155 ms in the one frame that
@@ -1598,7 +1660,7 @@ void main(){
   // bought is that it allocates nothing where it allocated two 19,683-element arrays and three
   // BufferAttributes a rebuild, and that tools/framebudget.mjs can now hold a shifted rebuild to the
   // bit against a cold one - which is what guards the height reuse.
-  const N=80,C=16,A=N*C,W=N+1,S=W*W
+  const N=FAR_N,C=16,A=N*C,W=N+1,S=W*W
   const x0=Math.round((cx-A/2)/C)*C,y0=Math.round((cy-A/2)/C)*C
   // base IS Float64, and that is not carelessness - it is what keeps the picture bit for bit what it
   // was. The original pushed c.r*lit into a plain JS array and let the Float32BufferAttribute round
@@ -1606,47 +1668,87 @@ void main(){
   // and two roundings are not one: measured against a dump of the old code at the same seed and
   // centre, every position agreed exactly and the colours differed in the last bits (0.4156879485
   // against 0.4156879187). cov holds 62, 12, 9 and 1.5, every one of them exact in float32.
-  const hs=new Float32Array(S),base=new Float64Array(S*3),cov=new Float32Array(S),c=new T.Color
   // Reuse overlapping samples when the distant terrain follows the car.
   const old=F?.userData.seed===seed?F.userData:null
   const keepable=old&&old.base?.length===S*3&&old.cov?.length===S?old:null
-  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
-   const x=x0+k*C,y=y0+a*C,n=a*W+k,u=old?(x-old.x0)/C:-1,v=old?(y-old.y0)/C:-1
-   const kept=u>=0&&v>=0&&u<=N&&v<=N,m=kept?v*W+u:-1
-   hs[n]=kept?old.hs[m]:height(seed,x,y)
-   if(kept&&keepable){
-    cov[n]=keepable.cov[m];base[n*3]=keepable.base[m*3];base[n*3+1]=keepable.base[m*3+1];base[n*3+2]=keepable.base[m*3+2]
-    continue
+  // A REBUILD ALLOCATES NOTHING, AND THAT IS WHAT THE FIRST SLICE COST BEFORE IT.
+  //
+  // Each view keeps TWO sets of sample arrays and writes into whichever one the mesh on screen is not
+  // holding - the samples being reused come out of the live mesh's own userData, so a single set
+  // would be read and overwritten in the same breath. `pos` and `col` need only one set each,
+  // because they are copied into the geometry's own arrays at commit and nothing keeps them.
+  //
+  // Measured: with four fresh typed arrays a rebuild (370 KB), the FIRST slice cost 5.0 ms of a
+  // 17.5 ms recentre - 29% of the whole thing in one frame, which is most of the hitch this was
+  // written to remove, moved rather than removed. framebudget.mjs's slice share is the line that
+  // caught it, and it is why that line is a ratio of the worst slice to the whole recentre.
+  const pool=this.farPool||(this.farPool=[])
+  const P=pool[vi]||(pool[vi]={hs:[new Float32Array(S),new Float32Array(S)],
+   base:[new Float64Array(S*3),new Float64Array(S*3)],cov:[new Float32Array(S),new Float32Array(S)],
+   pos:new Float32Array(S*3),col:new Float32Array(S*3),k:1})
+  const w=P.k^1    // the set the live mesh is NOT using
+  return {seed,cx,cy,x0,y0,N,C,W,S,old,keepable,P,w,
+   hs:P.hs[w],base:P.base[w],cov:P.cov[w],pos:P.pos,col:P.col,a:0,b:0,done:false}
+ }
+ // `rows` rows of SAMPLING, then `rows` rows of SHADING. The two cannot be interleaved: the shading
+ // reads the four neighbours of every point, so a row may not be lit until the row beyond it has been
+ // sampled. Sampling runs to the end first and shading follows it.
+ farSlice(j,rows){
+  const {N,C,W,x0,y0,old,keepable,hs,base,cov,pos,col}=j,seed=j.seed
+  const c=this.farC||(this.farC=new T.Color)
+  if(j.a<=N){
+   const a0=j.a,end=Math.min(N,j.a+rows-1)
+   for(let a=j.a;a<=end;a++)for(let k=0;k<=N;k++){
+    const x=x0+k*C,y=y0+a*C,n=a*W+k,u=old?(x-old.x0)/C:-1,v=old?(y-old.y0)/C:-1
+    const kept=u>=0&&v>=0&&u<=N&&v<=N,m=kept?v*W+u:-1
+    hs[n]=kept?old.hs[m]:height(seed,x,y)
+    if(kept&&keepable){
+     cov[n]=keepable.cov[m];base[n*3]=keepable.base[m*3];base[n*3+1]=keepable.base[m*3+1];base[n*3+2]=keepable.base[m*3+2]
+     continue
+    }
+    const i=Math.floor(x/CHUNK),jj=Math.floor(y/CHUNK),z=zone(seed,i,jj),cu=x-i*CHUNK,cv=y-jj*CHUNK,edge=Math.min(cu,cv,CHUNK-cu,CHUNK-cv)<7
+    const range=inRange(i,jj),north=northCoast.north(i,jj),h=hs[n]
+    // A 16 m fallback triangle can bridge two benches and bury the road between them.
+    cov[n]=z==='Mountain'?62:north?12:range?9:1.5
+    c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':h>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':y<2016?'#a7a259':y<2400?'#98ac58':y<2784?'#cc855a':'#c2b3ca'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':h>127?'#dbe8ec':h>78?'#767b79':'#638555'):farColour(seed,z,i,jj,edge)).convertSRGBToLinear()
+    base[n*3]=c.r;base[n*3+1]=c.g;base[n*3+2]=c.b
    }
-   const i=Math.floor(x/CHUNK),j=Math.floor(y/CHUNK),z=zone(seed,i,j),cu=x-i*CHUNK,cv=y-j*CHUNK,edge=Math.min(cu,cv,CHUNK-cu,CHUNK-cv)<7
-   const range=inRange(i,j),north=northCoast.north(i,j),h=hs[n]
-   // A 16 m fallback triangle can bridge two benches and bury the road between them.
-   cov[n]=z==='Mountain'?62:north?12:range?9:1.5
-   c.set(north?(northCoast.surface(seed,x,y)==='water'?'#205e8a':h>102?'#86796e':y<1160?'#41694d':y<1500?'#799254':y<2016?'#a7a259':y<2400?'#98ac58':y<2784?'#cc855a':'#c2b3ca'):range?(rangeSurface(seed,x,y)==='water'?'#218c9f':h>127?'#dbe8ec':h>78?'#767b79':'#638555'):farColour(seed,z,i,j,edge)).convertSRGBToLinear()
-   base[n*3]=c.r;base[n*3+1]=c.g;base[n*3+2]=c.b
+   j.a=end+1
+   if(j.a<=N)return
+   rows=Math.max(0,rows-(end-a0+1))
+   if(!rows)return
   }
   const H=(a,k)=>hs[Math.max(0,Math.min(N,a))*W+Math.max(0,Math.min(N,k))]
-  // Write straight into the buffers this view already owns when they are the right shape - a rebuild
-  // replaces every value in them, so there is nothing to keep and nothing to allocate.
-  const fit=F?.geometry?.getAttribute('position')?.count===S
-  const pos=fit?F.geometry.getAttribute('position').array:new Float32Array(S*3)
-  const col=fit?F.geometry.getAttribute('color').array:new Float32Array(S*3)
-  for(let a=0;a<=N;a++)for(let k=0;k<=N;k++){
+  const end=Math.min(N,j.b+rows-1)
+  for(let a=j.b;a<=end;a++)for(let k=0;k<=N;k++){
    const n=a*W+k,p=n*3
    pos[p]=x0+k*C;pos[p+1]=hs[n]-cov[n];pos[p+2]=-(y0+a*C)
    const sx=(H(a,k+1)-H(a,k-1))/(2*C),sy=(H(a+1,k)-H(a-1,k))/(2*C),lit=Math.min(1.16,Math.max(.68,1+((.53*sx-.25*sy+.81)/Math.hypot(sx,sy,1)-.81)*5.5))
    col[p]=base[p]*lit;col[p+1]=base[p+1]*lit;col[p+2]=base[p+2]*lit
   }
+  j.b=end+1
+  if(j.b>N)j.done=true
+ }
+ farCommit(j,vi){
+  const M=this.farM||(this.farM=[]),F=M[vi],{N,W,S,pos,col,hs,base,cov,seed,cx,cy,x0,y0}=j
+  const fit=F?.geometry?.getAttribute('position')?.count===S
   if(fit){
    const P=F.geometry.getAttribute('position'),K=F.geometry.getAttribute('color')
+   P.array.set(pos);K.array.set(col)
    P.needsUpdate=true;K.needsUpdate=true
    F.geometry.boundingSphere=null;F.geometry.boundingBox=null
   }else{
    const geo=new T.BufferGeometry()
    geo.setIndex(new T.BufferAttribute(farIndex(N,W),1))
-   geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('color',new T.BufferAttribute(col,3))
+   // COPIES, because pos and col are this view's pooled scratch and the next rebuild writes over
+   // them. Only the first build of a view ever comes down here; every one after it is the branch
+   // above, which copies into the geometry's own arrays.
+   geo.setAttribute('position',new T.BufferAttribute(new Float32Array(pos),3));geo.setAttribute('color',new T.BufferAttribute(new Float32Array(col),3))
    if(F){F.geometry.dispose();F.geometry=geo}else{M[vi]=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.scene.add(M[vi])}
   }
+  // The mesh now HOLDS the sample set this job wrote, so the next rebuild must write into the other
+  // one (farBegin picks P.k^1). Nothing else may move this.
+  if(j.P)j.P.k=j.w
   M[vi].userData={seed,cx,cy,x0,y0,hs,base,cov};M[vi].visible=true
  }
  // HOW MUCH OF THE WORLD ROUND YOU IS STILL UNBUILT - the question the warm-up before the first
@@ -1763,8 +1865,8 @@ void main(){
   // asking the same question with the car (which does) names chunks this view will never build, and a
   // warm-up waiting for those would never finish. It cost this agent an afternoon.
   this.reachR=R;this.syncAt={x:f.x,y:f.y,a:f.a}
-  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){for(const F of this.farM)if(F){this.scene.remove(F);F.geometry.dispose();F.material.dispose()}this.farM=null}}
-  this.far(g,f.x,f.y,vi)
+  if(this.seed!==g.world.seed){this.seed=g.world.seed;for(const e of this.chunks.values())this.dropChunk(e);this.chunks.clear();if(this.farM){for(const F of this.farM)if(F){this.scene.remove(F);F.geometry.dispose();F.material.dispose()}this.farM=null}this.farJob=null}
+  this.farTick(g,f.x,f.y,vi,Math.max(1,Math.round(TUNE.reliefRows)))
   for(const b of g.world.chunks.values()){
    const dx=b.x+24-f.x,dy=b.y+24-f.y,d=Math.hypot(dx,dy)
    const front=f.a==null?0:Math.max(0,dx*Math.sin(f.a)+dy*Math.cos(f.a))

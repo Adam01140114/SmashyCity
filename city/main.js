@@ -2710,10 +2710,43 @@ function fpsMeter(diff,now){
  el.classList.toggle('warn',fps<50&&fps>=28)
  el.classList.toggle('bad',fps<28)
 }
+// HOW LONG A FRAME USUALLY TAKES, tracked here rather than read off the frame-rate meter, because
+// `fpsRing` above is only written on a desktop with the HUD showing and Robert plays on a phone.
+//
+// It is a MEDIAN tracker, not an average: it steps 3% of its own value towards each frame it sees, so
+// sixty ordinary frames pull it and one 250 ms frame moves it by three per cent. An average would be
+// dragged by exactly the outliers this is here to measure against. Allocation-free and two
+// comparisons a frame, which matters because it runs on every frame on every device.
+let steady=16.7
+function steadyFrame(diff){
+ // A frame the game paused for - a dialog, a background tab, the warm-up's own zero - is not a frame.
+ if(!(diff>0)||diff>400)return
+ steady+=(diff>steady?1:-1)*Math.max(.25,steady*.03)
+ steady=Math.min(200,Math.max(4,steady))
+}
 function frame(now){
- // (a slow frame - a busy computer - caught up on, up to a quarter of a second: the game keeps to real time; past
- //  that, a tab in the background say, it just carries on)
- const diff=Math.max(0,now-last),elapsed=Math.min(.25,diff*.001);last=now
+ // HOW MUCH WORLD TIME ONE SLOW FRAME MAY REPLAY - and why it is no longer a flat quarter of a second.
+ //
+ // The simulation runs off an accumulator at a fixed 1/120 s, so a frame charges its own whole length
+ // to `acc` and then steps until it is spent. At a flat 0.25 s cap, ONE 257 ms hitch hands the next
+ // frame thirty steps - about 100 ms of them on a phone - which makes that frame slow enough to hand
+ // the one after it a dozen more, and so on. Measured driving on a phone viewport under a 6x CPU
+ // throttle, 2,543 frames: fifty frames over two and a half times the median, each dragging **4.16
+ // frames** of more-than-1.5x-median behind it, and 67 of the 127 frames at or over the 95th
+ // percentile were a frame paying for an EARLIER one rather than doing any work of its own. The tail
+ // this project is trying to remove was more than half its own echo.
+ //
+ // So the cap follows the frame rate instead: `catchUp` frames of whatever this device's steady frame
+ // time actually is. On a device holding 60 fps that is 50 ms, so a one-off hitch replays three frames
+ // of world and the rest of the hitch is simply lost - which is what a hitch already looks like to a
+ // player. On a device whose ORDINARY frame is 83 ms or worse the cap clamps at the old 0.25 s and
+ // nothing changes, so a genuinely slow phone still keeps real time exactly as it did. The trade is
+ // named and it is small: during a hitch the world advances less than the wall clock, by at most the
+ // length of the hitch, once. Nothing about the step SIZE changes, so physics, collision and
+ // tools/determinism.mjs are untouched.
+ const cap=Math.min(.25,Math.max(.05,TUNE.catchUp*steady*.001))
+ const diff=Math.max(0,now-last),elapsed=Math.min(cap,diff*.001);last=now
+ steadyFrame(diff)
  governor(diff)
  fpsMeter(diff,now)
  dtNow=elapsed
@@ -2750,7 +2783,15 @@ function frame(now){
   // time and the wall clock inside that function. It takes REAL seconds, and it is only called from
   // here - which is also why a pause does not burn its ceiling down: this line does not run then.
   acc+=elapsed*(wasted?.3:g.stunt?stuntRate(g,elapsed):slow?.34:1)
+  // AN ALLOWANCE IN CHUNKS FOR THIS FRAME, AND ONLY FOR THIS FRAME. world.stream() is called from
+  // inside g.step, which runs many times in one frame, so the ration has to be shared across the
+  // whole step loop or a catch-up frame with twenty steps would generate twenty chunks. It is put
+  // back to null afterwards so that every caller OUTSIDE the frame loop - a teleport, the start
+  // screen's probes, a world rebuild from the menu - is generated whole and synchronously, which is
+  // what all of them expect.
+  g.world.budget=Math.max(1,Math.round(TUNE.chunkRate))
   while(acc>=step&&(!g.end||wasted)&&live){g.step(input);acc-=step}
+  g.world.budget=null
   if(!live)acc=0
   if(diff>=3){frames.push(diff);times.push(performance.now()-start);if(frames.length>300){frames.shift();times.shift()}}
   try{mix()}catch{}

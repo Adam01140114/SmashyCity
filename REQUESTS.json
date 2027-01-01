@@ -586,6 +586,13 @@
    "status": "in_progress",
    "request": "Make sure the game still works on mobile rotated horizontally - it looks glitchy in landscape.",
    "notes": "Agent running. Told to find out what glitchy IS, with photographs at phone viewports in both orientations, before changing anything."
+  },
+  {
+   "id": 68,
+   "status": "blocked",
+   "request": "\"Also ensure it still runs at a smooth 60fps at all times\" - the TAIL of that, not the median.",
+   "needs_from_robert": "A choice between three trades, or none. Every frame under 16.7 ms is not reachable without one of them, and each costs something you can see or feel. (1) Build a chunk mesh over several frames instead of all at once: it is the named cause of the 95th-percentile band at 3x and above (85 of 179 frames at 3x, averaging 27 ms). A half-built chunk is a half-DRAWN chunk, which is pop-in in front of the car - and you have already ruled on pop-in once (\"i never wanna see cars spawning out of thin air right in front of me\"). (2) Step the physics at 60 Hz instead of 120: worth about 6 ms a frame at a 6x throttle, changes the feel and risks tunnelling at speed. (3) Stop stepping cars far from the player: traffic that stops behaving out of sight. Say which, if any, and it gets built and measured.",
+   "notes": "The tail work that needs no trade is DONE and measured driving (tools/tailcost.mjs, 4 throttle rates, before/after alternating): worst frame down 1.2-2.0x, p99 down in all four, p50 and p95 unmoved. What is left needs one of the three choices above. Arithmetic: PERFORMANCE.md, \"Is the tail under 16.7 ms? No.\""
   }
  ],
  "known_red_checks": [

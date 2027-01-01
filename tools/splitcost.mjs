@@ -123,13 +123,28 @@ try{
  assert(views>=2,'only '+views+' view was drawn, so this is not a split screen and there is nothing '
   +'here to measure - NOTHING WAS ASSERTED about the cost of split screen')
 
- // Count the rebuilds. Wrapping far() rather than reading a counter inside it keeps this check
- // honest about BOTH shapes of the code: it does not need the fix's own data structure to exist.
+ // Count the rebuilds. Wrapping the relief's functions rather than reading a counter inside it keeps
+ // this check honest about BOTH shapes of the code: it does not need the fix's own data structure to
+ // exist.
+ //
+ // WRAP THE WHOLE FAMILY, NOT JUST far(). The relief is recentred a few rows a frame now and the
+ // per-frame entry is farTick(); sync() has not called far() since. A version of this that wrapped
+ // only far() would have read ZERO calls and failed with "measured nothing" on a perfectly healthy
+ // build - and a version that only counted TIME would have read zero and PASSED, which is worse.
+ // The rebuild test is the same either way: a call that takes more than REBUILD_MS is a view
+ // throwing another view's relief away, whether it did it in one piece or in slices.
  await b.eval(`
   const third=__dev.third,M=window.__SPLIT={calls:0,rebuilds:0,ms:0,frames:0}
-  const f=third.far
-  third.far=function(...a){const t0=performance.now();try{return f.apply(this,a)}finally{
-   const dt=performance.now()-t0;M.calls++;M.ms+=dt;if(dt>=${REBUILD_MS})M.rebuilds++}}
+  // A REBUILD IS COUNTED WHERE IT IS STARTED when the code says where that is. farBegin() exists
+  // once the relief is built in slices and is called exactly once per recentre per view, which is
+  // the number this check wants; a time threshold cannot see it any more, because a slice is a
+  // millisecond. Where there is no farBegin - the older shape - the threshold is still the test.
+  const sliced=typeof third.farBegin==='function'
+  if(sliced){const fb=third.farBegin
+   third.farBegin=function(...a){M.rebuilds++;return fb.apply(this,a)}}
+  for(const k of ['far','farTick']){const f=third[k];if(typeof f!=='function')continue
+   third[k]=function(...a){const t0=performance.now();try{return f.apply(this,a)}finally{
+    const dt=performance.now()-t0;M.calls++;M.ms+=dt;if(!sliced&&dt>=${REBUILD_MS})M.rebuilds++}}}
   const d=third.drive
   third.drive=function(...a){M.frames+=.5;return d.apply(this,a)}   // two views, one frame
   return 1`)

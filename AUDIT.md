@@ -6827,3 +6827,89 @@ about 1 and the tool refuses, which is the case it exists for.
 
 **Every ceiling in a performance tool should be asked: would this fire if the thing it guards got
 BETTER?** This one would, and did.
+
+## A parked car has no tail, and five ways of measuring one went wrong first
+
+Robert asked for *"a smooth 60fps at all times"*. By 31 December the median was within half a frame
+of 60 on a phone-class budget and the 95th percentile was at 41 fps, so the job became the TAIL.
+Everything in `PERFORMANCE.md` up to that point had been measured **parked**, on purpose and for a
+good reason - a before and an after taken in two different places is not a comparison. But the spikes
+a player feels are chunks entering the view, meshes being built, the distant relief being recentred
+and the world being generated as you cross a chunk boundary, and **none of those happen to a car
+that is standing still.** `tools/tailcost.mjs` drives. Five things about measuring a tail cost a
+measurement each, and four of them are general.
+
+### 1. The instrument wrapped the function the game had stopped calling
+
+`tailcost` wrapped `third.far` and reported **0 ms of distant relief** on a build whose two worst
+frames were 149 and 142 ms, two hundred metres apart - the recentre spacing exactly. The relief work
+had moved into `farTick`/`farSlice`/`farCommit` in the same change, and the 128 ms landed in the
+tool's residual bucket, "sync, other". An instrument that names its buckets after FUNCTIONS goes
+blind the moment a function is split, and it goes blind SILENTLY: the bucket reads zero, which looks
+like a fix. It now wraps the whole family and says so in a comment. **A residual bucket is the only
+thing that saved this**: without "sync, other" the 128 ms would have been invisible rather than
+merely misfiled.
+
+### 2. The governor gives smoothness back as resolution, so a smoother build measures slower
+
+This is `PERFORMANCE.md` trap 2 running the other way and it is worth its own entry. The governor
+drops `city.quality` when frames average worse than 24 ms and raises it again after five smooth
+seconds. A build with FEWER long frames therefore gets handed a BIGGER picture, and is then measured
+drawing it. Two paired runs came back at `quality 0.6-0.8` for the before half and `0.6-1.0` for the
+after half - up to `(1/.6)^2` = **2.8x the pixels on some frames** - and the smoother build read
+3.5 ms slower at the median. Nothing in either number said so.
+
+`tailcost` now pins `city.quality` every frame (not once: the governor reacts to the frames the run
+itself is producing and climbs out from under the measurement) and prints PINNED beside it. The
+general rule was already in this repository in words - *"any fps figure quoted without the quality it
+was drawn at is two different pictures wearing one number"* - and had only ever been applied to the
+case where the world got heavier. **A control loop that defends a metric will hide an improvement to
+that metric exactly as well as it hides a regression.**
+
+### 3. A ceiling no mutation can reach, found for the third time in this file
+
+The new `framebudget.mjs` section asserts that no one frame rebuilds the whole distant relief. The
+first version measured the worst slice against a COLD rebuild of the grid, with a 40% line. Mutation
+-tested by putting `sync()` back on the one-call `far()`, the whole-rebuild-in-one-frame build read
+**30%** - because a 240 m shift reuses most of the grid and so costs a third of a cold one. The line
+written to catch exactly that build could not have caught it. Measured against the recentre's OWN
+total instead, the same mutation reads 100% and the shipped build 19-27%, so the line has power at
+both ends. **Pick the denominator that the fault moves**, not the one that is easiest to measure.
+
+### 4. The first rebuild measures the compiler, not the rebuild
+
+The first slice of the first sliced recentre cost **4.6 ms against 0.0-0.5 ms for all eighty after
+it** - with `farBegin` at 0.00 ms and the typed-array pool already allocated, so it was not
+allocation. It is V8 compiling `farSlice` for a branch it had never taken: a cold build reuses
+nothing, so the reuse path runs for the first time on the first SHIFTED rebuild. Reading the first
+recentre would have named a compile as a hitch and sent the next agent after it. The check does two
+recentres and reads the second, and says why in a comment.
+
+### 5. Four typed arrays a rebuild is 29% of the recentre, in one frame
+
+Splitting `far()` into slices reintroduced the allocation the one-call version had been careful to
+remove - four fresh typed arrays, 370 KB, per rebuild - and it all landed in the first slice. The
+fix is two sample sets per view, written alternately, because the samples being REUSED come out of
+the live mesh's own `userData`: a single pooled set would be read and overwritten in the same breath.
+**When you spread a piece of work over frames, the thing it was reading may be the thing it is
+writing**, and the frame that used to do both at once was hiding that.
+
+### What the tail actually was, with numbers
+
+`tools/tailcost.mjs`, seed 413, driving 1,080 m north from 648,408 on a rail at 18 m/s, phone
+viewport, 6x CPU throttle, **2,543 frames** - so p95 rests on 127 frames and p99 on 25:
+
+| what dominated the frame | frames at or over p95 (44 ms) | their average |
+|---|---|---|
+| the simulation CATCHING UP after an earlier spike | **67 of 127** | 58-81 ms |
+| a chunk mesh being built | 34 | 55.8 ms |
+| the world being generated (a row of 7 chunks) | 22 | 68.4 ms |
+| the distant relief recentring | 5 | **176.2 ms** |
+
+**More than half the tail was its own echo.** `city/main.js` charged a frame's whole length to the
+1/120 s accumulator, capped at a flat quarter of a second, so one 257 ms hitch handed the next frame
+thirty steps - which made THAT frame slow enough to hand the one after it a dozen more. Fifty frames
+over 2.5x the median, each dragging **4.16 frames** of more-than-1.5x-median behind it. The cap is
+now `TUNE.catchUp` frames of the device's own steady frame time, measured by a median tracker in
+`main.js` that runs on every device (the frame-rate meter's ring is written only on a desktop with
+the HUD up, and Robert plays on a phone).

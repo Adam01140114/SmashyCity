@@ -11269,3 +11269,48 @@ photographed before and after, is a ledge beside the track that becomes a contin
 above The Sound with a crossing road climbing onto it in four metres: `railGround` has no shore gate
 at all, where `aptGround` has `lay`. That is the same water-handover family as the bay above, it wants
 the same answer, and it is a piece of work with its own audit.
+
+## The tail, not the median (31 December)
+
+Robert asked for *"a smooth 60fps at all times"*. By the end of 30 December the median on a
+phone-class budget was within half a frame of 60 and the 95th percentile was at 41 fps, so the job
+stopped being the median and became the TAIL - and every measurement this project had was taken
+PARKED, where there is no tail: a parked car builds no chunk meshes, generates no world and never
+recentres the distant relief.
+
+`tools/tailcost.mjs` drives, on a rail so two runs cross the same chunk boundaries at the same
+metres, and attributes every frame. Over 2,543 frames at a 6x CPU throttle it said that **67 of the
+127 frames at or over the 95th percentile were not doing any work of their own** - they were the
+simulation replaying world time charged to the accumulator by an EARLIER slow frame. Fifty spikes in
+a minute, each dragging 4.16 slow frames behind it. The other three causes, with numbers, were a
+chunk mesh being built (34 frames), a row of seven chunks being generated at a boundary crossing (22)
+and the distant relief recentring (5 frames, averaging 176 ms, and the two worst frames in the run).
+
+Three changes, none of which removes anything from the picture, all three sliders in `city/tune.js`
+with the OLD behaviour at the top of each range:
+
+* `city/main.js` caps how much world time one slow frame may replay at `TUNE.catchUp` (3) frames of
+  the device's own steady frame time, instead of a flat quarter of a second. A device whose ordinary
+  frame is 83 ms or worse is unaffected.
+* `city/third.js` recentres the distant relief `TUNE.reliefRows` (2) rows a frame. It is bit-for-bit
+  the same relief - `framebudget.mjs` hashes all 19,683 positions and colour components - and the
+  mesh on screen is untouched until the last slice. The relief sits 440 m beyond the fog, so unlike
+  the chunk budget there is no draw distance to pay.
+* `city/world.js` generates `TUNE.chunkRate` (2) chunks a frame when the per-frame streaming asks,
+  and leaves the rest pending. Every other caller is unrationed and synchronous, as all of them
+  expect.
+
+Measured driving, before and after, alternating, at four throttle rates: the worst frame of a minute
+fell 1.2x / 1.6x / 2.0x / 2.0x at 1x / 2x / 3x / 4x, p99 fell in all four, frames over 33 ms halved
+at 3x and 4x, and p50 and p95 did not move - which is what a peak-only change should look like. The
+device speed where the median stops holding 60 has moved from between 3x and 4x to past 4x.
+
+**It is not "smooth 60 at all times" and PERFORMANCE.md says so with the arithmetic.** Even
+unthrottled, 1.9% of driving frames miss 60 and the worst is 41 ms, and that band has no JavaScript
+frame in it - it is collection, the compositor and missed vsyncs. At 3x and above the named cause is
+one chunk mesh, and the only ways past it cost pop-in, physics feel, or traffic that stops behaving
+out of sight. Those are in `REQUESTS.json` as blocked, because they are his call.
+
+Five ways of measuring a tail went wrong first and are in `AUDIT.md` - the governor handing a
+smoother build a bigger picture and so measuring it slower is the one most likely to catch the next
+person.

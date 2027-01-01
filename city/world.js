@@ -2023,22 +2023,51 @@ export class World{
   this.chunks.clear();this.grid.clear();this.key=null
   this.stream(x,y,R)
  }
+ // A ROW OF SEVEN CHUNKS IS NOT A FRAME'S WORK, AND IT USED TO BE DONE IN ONE.
+ //
+ // Crossing a chunk boundary brings a whole row into range at once, and every one of them was
+ // generated inside the step that noticed - measured on a phone viewport under a 6x CPU throttle,
+ // driving: 45 to 101 ms in a single frame, every 48 m, which at 18 m/s is every 2.7 seconds. It was
+ // 22 of the 127 frames at or over the 95th percentile, at an average of 68 ms.
+ //
+ // `budget` is an allowance in CHUNKS, set by city/main.js round the frame's step loop and cleared
+ // afterwards, so only the per-frame streaming is rationed: every other caller - the World's own
+ // constructor, a teleport, city/start.js's probes, the developer handles - sets no budget and is
+ // generated whole, synchronously, exactly as before. When the allowance runs out the rest is left
+ // PENDING and the next call picks it up where this one stopped. Nothing is skipped and nothing is
+ // reordered: the loop below runs in the same order either way, so the order items reach the grid in
+ // - which decides what near() hands back first - cannot change.
+ //
+ // THE SLACK IS MEASURED, NOT ASSUMED. The row that arrives is 144-192 m ahead (R=3, a 48 m chunk)
+ // and the furthest any view builds a chunk mesh is 150 m, so a chunk has at least 38 m of travel -
+ // about a hundred frames at 18 m/s - between being generated and being wanted. A whole row at two a
+ // frame is four frames.
  stream(x,y,R=3){
   if(Array.isArray(x)){R=y??3}     // (stream([bodies], R) or stream(x, y, R))
   const pts=Array.isArray(x)?x:[{x,y}],cells=pts.map(p=>[floor(p.x/B),floor(p.y/B)]),key=cells.join(';')+'|'+R
-  if(this.key===key)return
+  if(this.key===key&&!this.pending)return
+  const resuming=this.key===key
   this.key=key;[this.i,this.j]=cells[0]
-  for(let [k,b] of this.chunks)if(cells.every(([i,j])=>Math.abs(b.i-i)>R||Math.abs(b.j-j)>R)){
+  let allow=this.budget==null?Infinity:this.budget
+  this.pending=false
+  // What to DROP depends on the cells and the radius and on nothing else - which is the key - so a
+  // call that is only here to finish a pending row has nothing to drop. Without this, resuming walks
+  // every chunk in the world again, and stream() is called once per simulation STEP, so a frame
+  // catching up eight steps walked it eight times for nothing.
+  if(!resuming)for(let [k,b] of this.chunks)if(cells.every(([i,j])=>Math.abs(b.i-i)>R||Math.abs(b.j-j)>R)){
    for(let o of b.items){if(!o.gone)this.place(o,true);if(o.siteDamage)this.sites.delete(o.id)}
    this.chunks.delete(k)
    if(b.insides)for(const [id,r] of this.insides)if(r.o.owner===b.id)this.insides.delete(id)
   }
   for(const [i,j] of cells)for(let u=i-R;u<=i+R;u++)for(let v=j-R;v<=j+R;v++){
    if(this.chunks.has(u+','+v))continue
+   if(allow<=0){this.pending=true;continue}
+   allow--
    let b=generate(this.seed,u,v);this.generated++
    this.chunks.set(b.id,b)
    for(let o of b.items){Object.assign(o,this.scars.get(o.id)||this.changes.get(o.id));if(o.siteDamage)this.sites.set(o.id,o.siteDamage);if(!o.gone)this.place(o)}
   }
+  if(this.budget!=null)this.budget=Math.max(0,allow===Infinity?0:allow)
   this.parapets()
  }
  // A RAIL WHEREVER A ROAD STANDS ABOVE THE LAND BESIDE IT (parapet.js).

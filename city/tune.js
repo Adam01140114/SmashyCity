@@ -68,6 +68,35 @@ export const TUNE={
  // so a phone that is struggling should be able to turn them down without losing the dust plume or
  // the explosions. 0 is none of the three at all.
  sparks:1,            // how much spark, spray and lingering smoke the cars throw: 0 none, 1 as shipped, 2 twice
+ // ---- THE TWO KNOBS ON SMOOTHNESS. Robert: "a smooth 60fps at all times." The median is the easy
+ // half of that and it is nearly there; what a player feels is the TAIL - one frame in twenty, which
+ // on a phone-class budget was 44 ms while the median was 20. Measured driving, 2,543 frames, these
+ // two cover most of what the long frames were doing. Neither takes anything out of the picture.
+ //
+ // How many frames of world time one slow frame is allowed to replay. The simulation steps at a fixed
+ // 1/120 s off an accumulator, so a 257 ms frame used to hand the next one thirty steps and the next
+ // one a dozen more: fifty spikes in a minute, each dragging 4.16 slow frames behind it. At 3 a
+ // one-off hitch replays three frames of world and the remainder is lost, which is what a hitch
+ // already looks like. At 15 it is the old flat quarter of a second on a 60 fps device - the
+ // behaviour this replaces. A device whose ORDINARY frame is already 83 ms or worse gets 0.25 s
+ // either way, so a genuinely slow phone still keeps real time exactly as before (city/main.js).
+ catchUp:3,           // frames of world time one slow frame may replay: lower is smoother after a hitch
+ // How many chunks of world may be GENERATED in one frame. Crossing a chunk boundary brings a whole
+ // row of seven into range at once and they were all generated inside the step that noticed:
+ // measured 45-100 ms in a single frame, every 48 m, which at 18 m/s is every 2.7 seconds. The row
+ // arrives 144-192 m ahead and no view builds a mesh past 150 m, so there are a hundred frames of
+ // slack to spend it over; at 2 a row costs four frames instead of one. 16 is more than a row, which
+ // is the old behaviour. It changes WHEN a chunk is generated, never what is generated
+ // (city/world.js stream, city/main.js).
+ chunkRate:2,         // chunks of world generated per frame: lower is smoother, higher arrives sooner
+ // How many rows of the distant relief are rebuilt per frame. far() in city/third.js lays an 81x81
+ // grid over the land past the chunks and recentres it every 200 m; the five frames that did that in
+ // a 2,543-frame driving run averaged 176 ms and held the two worst frames in it. The relief being
+ // prepared sits 440 m beyond anything the fog lets you see, so spreading it costs no draw distance
+ // at all - the mesh on screen stays where it is until the new one is finished. At 2 a rebuild takes
+ // about 81 frames, which at 18 m/s is 30 m of travel. 81 is the whole grid in one frame, which is
+ // the old behaviour.
+ reliefRows:2,        // rows of the distant relief rebuilt per frame: lower is smoother
 }
 const DEFAULTS={...TUNE}
 // WHICH KIND OF KNOB EACH ONE IS, because the two kinds obey different laws and tools/tune.mjs
@@ -76,7 +105,11 @@ const DEFAULTS={...TUNE}
 // measurement in metres of how the world is DRAWN: it generates nothing, so the ground must NOT
 // move when it is turned, and what must change is the picture.
 export const TUNE_KIND={relief:'world',roadFlat:'world',traffic:'world',props:'world',
- seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view',speedZoom:'view',sparks:'view'}
+ seeThroughFloor:'view',seeThroughMin:'view',startZoom:'view',blastCubes:'view',speedZoom:'view',sparks:'view',
+ // Neither of these generates anything and neither moves the ground - they say WHEN work the game was
+ // already going to do is allowed to happen, which is a statement about how the world is drawn and
+ // played, not about what is in it. Both are read by city/main.js.
+ catchUp:'view',chunkRate:'view',reliefRows:'view'}
 export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
  // THE BOTTOM OF THIS RANGE IS A RULE, NOT A TASTE. The band's lower edge is
  // max(occluder base + 0.35, your car + this), so at a floor below the height of a parked car the
@@ -85,7 +118,11 @@ export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
  // A parked car is 1.48 m (h:1.48 in city/curb.js), so the floor may not go below 1.5. Raising it is
  // free and is what the slider is for; lowering it past here cannot make the game look better, it can
  // only break a rule Robert made permanent. tools/seesolid.mjs holds this to the car's own height.
- seeThroughFloor:[1.5,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2],speedZoom:[0,.6],sparks:[0,2]}
+ seeThroughFloor:[1.5,6],seeThroughMin:[1.6,24],startZoom:[.45,1.8],blastCubes:[0,2],speedZoom:[0,.6],sparks:[0,2],
+ // The TOP of each of these two is the old behaviour, deliberately: 15 frames of catch-up is the flat
+ // quarter of a second a 60 fps device used to get, and 16 chunks is more than a row, so nothing is
+ // held back. The bottom is one, because nought would be a game whose world never arrives.
+ catchUp:[1,15],chunkRate:[1,16],reliefRows:[1,81]}
 // what to call each one in a menu, and what it does in a sentence a person can act on
 export const TUNE_LABEL={
  relief:['Terrain relief','0 is flat ground, 1 is the world as shipped, 2 is twice the hills'],
@@ -98,6 +135,9 @@ export const TUNE_LABEL={
  speedZoom:['Zoom out with speed','how far the camera pulls back as you approach your car\'s top speed. 0.2 is a fifth further out flat out; 0 holds it still'],
  sparks:['Sparks, spray and smoke','how much a car throws when it grinds along something, drives through standing water, or leaves a drift hanging in the street - 0 is none of it, 1 as shipped, 2 twice as much'],
  blastCubes:['Explosion cubes','how many cubes an explosion is built of - 0 is none at all, 1 as shipped, 2 is twice as many. Turn it down if explosions cost you frames'],
+ catchUp:['Catch-up after a hitch','how many frames of world time the game replays after one slow frame. Lower is smoother afterwards - the hitch stays one frame instead of dragging four behind it; higher keeps the world exactly on real time'],
+ chunkRate:['World built per frame','how many chunks of world may be generated in one frame. Lower spreads the row that arrives every 48 m over more frames; higher brings it in sooner'],
+ reliefRows:['Distant relief per frame','how many rows of the far-off land are rebuilt in one frame when it recentres. Lower spreads the rebuild over more frames; nothing on screen changes either way'],
 }
 // SWITCHES, as against the dials above. A dial is "how much of this"; a switch is "is this here at
 // all", and some of the world is the second kind - a thing is either built or it is not.

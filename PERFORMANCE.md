@@ -1594,3 +1594,169 @@ collection. The costed candidates listed above are all median work; none of them
 **So the honest statement of where this stands is two numbers, not one:** the median is essentially
 at 60 and the 95th percentile is at 41. Anyone quoting a single fps figure for this game is quoting
 the half of it that is already solved.
+
+## The tail, measured DRIVING (31 December, later still)
+
+The section above ends by saying the median is essentially at 60 and the 95th percentile is at 41,
+and that *"the median and the tail are different engineering problems"*. This is the tail, and the
+first thing to say about it is that **nothing above this line could have measured it**, because
+everything above this line was measured parked. A parked car builds no chunk meshes, generates no
+world, recentres no relief and spawns no traffic. `tools/tailcost.mjs` drives.
+
+| | |
+|---|---|
+| The instrument | `tools/tailcost.mjs` (a TOOL) - drives, attributes EVERY frame to `g.step`, `world.stream`, `third.drive/sync/far/chunk`, the street sweep, `render` and the horizon, and reports how many frames each percentile rests on |
+| The check that holds it | `tools/framebudget.mjs` sections 3 and 4 - the relief may not rebuild in one frame, no frame may replay more than 12 physics steps, and no chunk cell inside the build radius may be missing |
+| Conditions | seed 413, one player, view 0, 844x390 at device pixel ratio 2, touch emulation, 6x CPU throttle, **driving 1,080 m north from 648,408 on a rail at 18 m/s**, 60 s a run |
+| Why a rail | two runs of held throttle diverge at the first kerb and then measure two different routes. On the rail both halves cross the same chunk boundaries at the same metres. `--real` holds the throttle instead, for when the point IS the driving |
+
+### What the long frames were doing
+
+2,543 frames, so **p95 rests on 127 frames and p99 on 25** - stated because a p99 over 100 frames is
+one frame and is not a p99.
+
+| what dominated the frame | frames at or over p95 (44 ms) | their average |
+|---|---|---|
+| **the simulation CATCHING UP after an earlier spike** | **67 of 127** | 58-81 ms |
+| a chunk mesh being built (`third.chunk`, one mesh) | 34 | 55.8 ms |
+| the world being generated - a row of 7 chunks (`world.stream`) | 22 | 68.4 ms |
+| the distant relief recentring (`third.far`) | 5 | **176.2 ms**, and the two worst frames in the run |
+| three.js's own `render` | 1 | 56.2 ms |
+
+**More than half of the tail was its own echo**, and that is the finding. `city/main.js` charged a
+frame's whole length to the 1/120 s accumulator, capped at a flat 0.25 s, and then stepped until it
+was spent. One 257 ms hitch therefore handed the NEXT frame thirty steps - about 100 ms of them at
+this throttle - which made that frame slow enough to hand the one after it a dozen more. Counted:
+**50 frames over 2.5x the median, each dragging 4.16 frames of >1.5x median behind it.**
+
+### The three changes, and what each is
+
+None of them removes anything from the picture. Two of the three are peak-only changes and say so -
+`PERFORMANCE.md` trap 11 - which is the right shape for tail work and the wrong shape for a median.
+
+1. **`city/main.js`: a slow frame may replay `TUNE.catchUp` frames of world, not a flat quarter of a
+   second.** The cap is `catchUp` (3) times this device's own steady frame time, tracked by a median
+   estimator that steps 3% of its value towards each frame - so sixty ordinary frames pull it and one
+   250 ms frame moves it three per cent. On a device holding 60 fps the cap is 50 ms; on a device
+   whose ORDINARY frame is 83 ms or worse it clamps at the old 0.25 s and nothing changes, so a
+   genuinely slow phone still keeps real time exactly as before. **The trade, named: during a hitch
+   the world advances less than the wall clock, by at most the length of the hitch, once.** Nothing
+   about the step SIZE changes, so physics, collision and `tools/determinism.mjs` are untouched.
+2. **`city/third.js`: the distant relief recentres two rows a frame.** `far()` is kept as the
+   one-call entry every check uses; `farTick()` runs the same rows a few at a time and leaves the
+   mesh on screen alone until the last. The relief being prepared sits 440 m beyond anything the fog
+   lets you see, so **unlike the chunk budget there is no draw distance to pay**: 81 frames is 1.6 s,
+   which is 30 m at 18 m/s against 640 m of cover. If the car ever outruns a rebuild by 300 m the
+   job is finished in one frame, which is the old behaviour where it is the right one.
+3. **`city/world.js`: a row of chunks is generated `TUNE.chunkRate` (2) a frame, not all at once.**
+   Crossing a boundary brings seven into range and they were all generated inside the step that
+   noticed. The row arrives 144-192 m ahead and no view builds a mesh past 150 m, so a chunk has
+   about a hundred frames between being generated and being wanted. Only the per-frame streaming is
+   rationed - the World's constructor, a teleport, `start.js`'s probes and the developer handles set
+   no budget and are generated whole and synchronously, as all of them expect. Nothing is skipped and
+   the generate loop keeps its order, so the order items reach the grid in cannot change.
+
+All three are sliders in `city/tune.js` (`catchUp`, `reliefRows`, `chunkRate`) and **the TOP of each
+range is the old behaviour**, deliberately, so the change can be turned off from the developer panel.
+
+### What it bought: PAIRED, picture pinned, 6x throttle, driving
+
+Three pairs, alternating, one 60 s run each, `city.quality` **pinned at 0.6 in both halves** - see
+`AUDIT.md`, "The governor gives smoothness back as resolution", for the two runs that were thrown
+away to learn that. Load printed with every row because nothing here is quotable without it.
+
+| pair | load | p50 | p95 | p99 | **worst frame** | most steps in one frame |
+|---|---|---|---|---|---|---|
+| A before | 9.1 | 24.6 | 72.9 | 118.4 | **262.4** | 30 |
+| A after | 9.3 | 29.1 | 77.1 | **101.3** | **150.5** | 18 |
+| B before | 16.5 | 21.5 | 43.9 | 68.2 | **249.5** | 30 |
+| B after | 6.8 | **19.2** | **41.7** | **59.3** | **144.1** | 10 |
+| C before | 5.0 | 20.2 | 43.0 | 67.7 | **295.3** | 30 |
+| C after | 4.7 | 22.8 | 50.2 | 76.5 | **148.1** | 11 |
+
+Read it in this order, and read the PAIRS rather than the ranges.
+
+- **The worst frame: 3 of 3, and not close.** 262/250/295 ms became 150/144/148 - a **1.7x to 2.0x**
+  lower ceiling on the single worst frame of a minute's driving. The 170-180 ms relief rebuilds are
+  gone from the list of worst frames entirely.
+- **p99: 2 of 3 favour the change** (118 -> 101, 68 -> 59, 68 -> 77).
+- **p95 and p50: 1 of 3, which by this file's own rule is CANNOT TELL.** The before halves alone
+  spread 20.2 - 24.6 ms at p50 on an identical build, and the after halves 19.2 - 29.1: the
+  instrument's own spread between runs is bigger than the difference being read at the median. Do not
+  quote a median from this table.
+- **The accumulator is doing what it was changed to do**, and that one is not a frame time at all:
+  the most steps any frame ran went from **30 in every before half** - the 0.25 s cap, exactly - to
+  10, 11 and 18.
+
+**And the honest reading of p95 not moving is that two of the three changes are redistributions.**
+The relief's total cost over a run is unchanged - 755 ms before, 742 ms after - it is the same work
+spread from five frames into four hundred. That necessarily lowers the peak and necessarily raises
+the body, and p90 is where the body shows: it went the wrong way in two pairs of three. A 250 ms
+lurch every ten seconds against three hundred frames that are three milliseconds dearer is a trade
+worth making for "smooth", but it is a trade and not a saving, and anybody quoting this work as
+"faster" is quoting the wrong thing.
+
+### The throttle curve, re-measured DRIVING - which is the question Robert's phone actually asks
+
+The section before this one ends: *"the throttle curve has not been re-measured since this ... it is
+'the device speed where 60 fps stops being reachable', and it wants a fresh run of the curve driving
+rather than parked."* Here it is, driving, 60 s a run, `city.quality` left to the governor so this is
+the picture a player is actually handed, before and after, alternating, load printed.
+
+| slowed | build | p50 | p90 | p95 | p99 | **worst** | frames over 33 ms | spikes | load |
+|---|---|---|---|---|---|---|---|---|---|
+| **1x** | before | 16.7 | 17.9 | 18.6 | 22.2 | 48.6 | 5 of 3,597 | 2 | 4.5 |
+| **1x** | after | 16.7 | 18.3 | 18.8 | **21.1** | **40.8** | **2 of 3,598** | **0** | 4.4 |
+| **2x** | before | 16.6 | 19.0 | 20.3 | 27.1 | 88.0 | 9 of 3,590 | 6 | 6.6 |
+| **2x** | after | 16.6 | 19.1 | 20.2 | **24.3** | **54.1** | **6 of 3,596** | **3** | 5.9 |
+| **3x** | before | 16.6 | 19.8 | 21.7 | 32.0 | 133.3 | 33 of 3,564 | 12 | 5.7 |
+| **3x** | after | 16.6 | 19.6 | 21.3 | **29.0** | **66.8** | **16 of 3,584** | **5** | 5.9 |
+| **4x** | before | 17.0 | 23.3 | 27.8 | 44.8 | 169.0 | 99 of 3,260 | 36 | 10.8 |
+| **4x** | after | **16.6** | **21.0** | **24.9** | **37.0** | **86.0** | **57 of 3,478** | **12** | 8.1 |
+
+"spikes" is frames over 2.5x the median - the things a player feels as the game catching.
+
+**Eight rows, four pairs, and the after half is better on the worst frame and on p99 in all four.**
+The worst frame falls 1.2x, 1.6x, 2.0x and 2.0x; frames over 33 ms halve at 3x and 4x; the spike
+count falls by half or more at every rate. p50 and p95 are flat to within a tenth of a millisecond at
+1x, 2x and 3x, which is what a peak-only change should do to them. The 4x pair is the only one where
+the load was not matched (10.8 before against 8.1 after) - but it is also the only pair where the
+governor intervened, and it intervened on the BEFORE half (`quality 0.8-1.0` against a flat 1.0
+after), so that half was part of the time drawing a smaller picture. Both of those make the 4x row
+conservative in the same direction, which is worth saying plainly.
+
+**The device speed where the median stops holding 60 has moved from between 3x and 4x to past 4x**:
+4x now reads p50 16.6 ms where it read 17.0, with the governor no longer needing to spend resolution.
+
+### Is the tail under 16.7 ms? No. Here is the arithmetic and the trade
+
+**At no throttle, including none at all, does every frame come in under 16.7 ms**, and that is the
+honest answer to *"a smooth 60fps at all times"*:
+
+- At **1x** - this Mac's full speed, which is faster than any phone - 68 of 3,598 driving frames
+  (1.9%) take more than 20 ms and the worst is 40.8 ms. The p95 band there is dominated by
+  **unaccounted** time - no JavaScript frame of the game is in it - which is garbage collection, the
+  compositor and missed vsyncs. Nothing in this repository can take that to zero.
+- At **3x and 4x**, where Robert's phone plausibly sits, the p95 band has one name and it is
+  **building a chunk mesh**: 85 of 179 frames at 3x, 97 of 174 at 4x, averaging 27 and 32 ms. One
+  chunk mesh is about 9 ms of work unthrottled; at 4x it is 36 ms and there is no frame budget into
+  which that fits.
+- At **6x** the median itself is 19-29 ms while driving. Sixty frames a second at 6x would need
+  1,000 ms of wall clock to hold 324 ms of simulation (120 steps at ~2.7 ms), 546 ms of drawing
+  (60 x 9.1 ms measured) and 340 ms of everything else (60 x 5.7 ms measured) - **1,210 ms of work in
+  1,000 ms.** It is 1.21x away, and no arrangement of the same work closes that.
+
+**What it would take, and why each is Robert's call rather than mine:**
+
+| to remove | the work | what it costs |
+|---|---|---|
+| the chunk-mesh frames (the named p95 cause at 3x and up) | build one chunk's mesh over several frames instead of all at once | a chunk that is half-built is half-DRAWN. That is pop-in, in front of the player, and Robert has already ruled on pop-in once: *"i never wanna see cars spawning out of thin air right in front of me"* |
+| the same, without pop-in | make `third.chunk()` several times cheaper | median work, open-ended, and `PERFORMANCE.md`'s first half is the record of what happens when somebody guesses at that |
+| ~6 ms a frame at 6x | step the physics at 60 Hz instead of 120 (`city/physics.js`) | the feel changes and tunnelling at speed; wants a `TUNE` dial and his word. Already on the costed list |
+| some of `g.step` | stop stepping bodies far from the player | traffic that stops behaving out of sight. Already on the costed list |
+
+The three changes in this section were chosen because **not one of them takes anything out of the
+picture**: the relief is bit-for-bit identical (`framebudget.mjs` hashes all 19,683 positions and
+19,683 colour components), the world is generated in the same order and only later, and the
+accumulator change does not touch the step size. The four in the table above all cost something a
+player can see or feel, and so none of them is taken here.
