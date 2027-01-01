@@ -7018,3 +7018,84 @@ Three lessons, and the first is the one that nearly cost a session:
 - **Ask what the fault IS before choosing between fixes for it.** The classification cost an hour and
   eliminated all three candidate shapes. Any of them would have been a session spent making something
   that was not wrong slightly different.
+
+## A blend towards the ground is the HILL's slope plus the batter's, and the constant only ever named one of them
+
+**2026-12-31.** `city/rail.js CORR.batter` is 2.8 and says "the fill side, 1 in this - loose stone will
+not stand steeper than about this". The code built the face as a smoothstep from the formation's level
+down to `h`, the ground at each point. That is the thing to notice: **an interpolation towards the
+ground under it has the ground's own gradient in it.** Its slope is `h'(1-f) + (S-h)f'`, so on a
+hillside falling at 29% a "1 in 2.8" face is 29% + the batter, and the constant is only ever the second
+term. On level ground it is also 1.5x what the constant says, because a smoothstep's steepest point is
+1.5x its average.
+
+So there were two faults stacked, and **fixing only the loud one made the world worse**:
+
+- The loud one: `CORR.dropCap` clipped at 5.5 m the drop the run was sized from, and `CORR.sideAt` read
+  that drop at a fixed 15 m out. A 9.5 m fill got a 5.5 m bank's run. 76.08% at seed 413 -1257.6,-1560.
+- Widening the run until the blend's AVERAGE matched the constant took the railway's own added slope
+  from 79.6% to 57.5% and left the finished ground at **75.0%** - twelve metres further out, on the
+  lattice road that runs 24 m from every rail line, and road samples `roadworthy()` rejects went
+  **71 -> 186**. A fix that moves a cliff reports as a fix; this one also lengthened it.
+
+The face is now a plane at the declared slope - written as the fill that is LEFT (`|D| - slope*out`)
+rather than as a weight, which needs no division and is the same one line for cut and fill. Its slope
+is the constant, whatever the hill does, and the hill's own gradient appears only where the bank has
+already landed.
+
+### Four things that were the same fault in four different terms
+
+Every one of them was a length that was right for a five-metre bank, and none of them moved when the
+bank did. They only became visible one at a time, each after the previous was fixed:
+
+1. `dropCap` clipping the drop - the one in the brief.
+2. `sideAt` reading that drop at a fixed 15 m, while the bank reached thirty.
+3. `ditchAt` clamping the cess drain to 14 m - which was `toe + batter*dropCap + halfBed = 22.5` m's
+   worth of bank, so it used to sit at the foot. On a thirty-metre bank it is a 0.34 m ditch with 2.1 m
+   sides, **25% of its own by construction**, cut halfway DOWN the face.
+4. `CORR.ramp` carrying the crossing road's climb as a smoothstep over a fixed 32 m: 9.8 m of fill at
+   seed 413 -1272,-1620 climbed at **46%**, and that is a ROAD. `CORR.roadRun`, the fade ALONG the line,
+   was taken off a fixed length in December for exactly this reason; the reach ACROSS it was left.
+
+### Three ways I broke it myself, each found by measuring and none by reading
+
+- **A soft hinge that goes negative.** `.5*(v+hypot(v,k)) - k/2` is 0 at v=0 and **negative below it**,
+  so far out from the bank it DUG, and the finished ground at seed 7 498,-1416 went to 150.7% on top of
+  a natural 131% cliff. `.5*(v+hypot(v,k))` never reaches zero instead, and keeps a tail of fill a
+  hundred metres out. A hinge that is meant to be `max(0,v)` must BE zero: the three-branch parabola is.
+- **A rounding bigger than the thing it rounds.** The same hinge hands back MORE than `max(0,v)` inside
+  its own radius, and on the bed `out` is 0 and `v` is the whole fill - so it lifted the FORMATION by a
+  quarter of the radius, varying from station to station. `tools/rail.mjs` caught it at once: the line
+  read 1.74% median against country at 2.33%, where it is built to be three and a half times gentler.
+  **The one check that looks along the line was the one that could see a cross-section bug**, because
+  the bug had leaked into the profile.
+- **A slope read at the point instead of at the station.** Sizing the face from the LOCAL drop makes it
+  steepen as the hill falls away: 17% at the crest and 76% at the toe, which is the original fault again
+  fourteen metres further out. One slope per station, from the drop at the toe.
+
+### And the premise of the brief, checked: the country here is a cliff on its own
+
+Driven with the railway's earthwork switched off entirely (`CORR.reach=-1`, which makes `railLine` find
+no line), the rail corridor on three seeds has **957 cross-slopes over the 58% roadworthy ceiling, worst
+135.0%** at seed 413 -1266,-1560 - six metres from the line the 76% face was measured on. The shipped
+railway had **752**. *The railway was already making that corridor less steep than it found it*, because
+its bed covers the cliffs. Any honest report of this fault has to carry that number too, and the only
+way to get it is to build the world both ways. It is now **619**.
+
+### `roadgrade` cannot see the inland railway, and it says so only if you ask
+
+`roadgrade`'s world total moved by **ten samples out of 1,923** - all ten in Rail line, all ten 0.03
+points lower. Not because nothing changed, but because its `BOXES` reach `i=-14..14` and `i=8..56`, and
+seed 413's rail column is at **i=-27**. It walks the one rail column that falls inside the coast box and
+no other. A sweep box is a pinned place, for the fifth time in this file - and the cure here was not to
+widen it (that moves the bar it has been calibrated against) but to know, and to say, that the
+world-total figure was never evidence about this fault in either direction.
+
+### The old checks against the new fault
+
+Broken on purpose - the clip put back and the face blended again - `tools/railshore.mjs`,
+`tools/cutfill.mjs` and `tools/abutment.mjs` are **green**, and `tools/rail.mjs` reports its usual line.
+They measure the line, the formation against the sea, and the abutments; the face of a bank is at right
+angles to all three. `tools/railbatter.mjs` goes red at seed 413 -1257.9,-1560 - 0.3 m from where the
+brief said it was - at 87.31% against 46.07% allowed, 1,649 samples over. That is the mutation worth
+paying for: not "does my new check pass", but **"was anything ever standing here".**

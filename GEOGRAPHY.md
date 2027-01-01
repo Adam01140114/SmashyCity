@@ -1354,12 +1354,20 @@ fixed 90/75/125 m.
 **An eighth site, 2026-12-31, and it was not a region's edge at all.** `city/rail.js` fills the ground
 beside a level crossing up to the formation so the road can climb on, and fades that fill out ALONG the
 line over a fixed six metres (`CORR.roadHalf` 7 to `roadOut` 13). The fill is whatever the crossing
-needed - up to `CORR.dropCap`, 5.5 m - so the fade carried up to 1.2 m over six metres at the place
+needed - measured over every crossing in the world, up to 5.3 m - so the fade carried up to 1.2 m at the place
 `tools/geography.mjs` reports, which at 1.5x the average is a 30% wall across the carriageway on top of
 whatever the land was doing. The run follows the drop now, at `region.js LEAN`, off the same quantity
 the batter is sized from, capped at three eighths of a chunk so two crossings' ramps cannot meet.
 Measured over every level crossing in the world - 446 Rail line chunks on seeds 413, 7 and 4242,
 107,040 road samples - **road samples steeper than 40% went 1,394 to 618 and p99 went 45.5% to 32.3%**.
+
+**A ninth site was the other half of that same crossing, found the same day and not fixed with it:** the
+reach ACROSS the line was still a fixed `CORR.ramp` = 32 m, and a smoothstep over it, so a tall formation
+gave the crossing ROAD a **46%** climb onto the embankment (9.8 m of fill at seed 413 `-1272,-1620`). The
+fade along the line and the climb across it are the same handover seen from two directions, and only one
+of them was taken off a fixed length. Both follow the height they hand back now; `CORR.dropCap` is gone
+with them, because it never bounded the crossing's fill at all - it clipped the drop the BATTER was sized
+from, three terms away. `tools/cutfill.mjs` measures that fill instead of reading a constant for it.
 
 **And its OTHER number was a width in metres that stopped being true.** `roadHalf` was 7: the 6.6 m
 carriageway of the day plus 0.4 of shoulder. The lanes were widened to 9.9 on Dec 30 and the literal

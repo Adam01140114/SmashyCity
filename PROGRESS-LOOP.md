@@ -11367,3 +11367,68 @@ this. The new check was itself blind twice before it was right (a chunk-zone rin
 hillside embankment "at the water"; a centre-line probe that could not see the cess drain's half of
 the gate). `city/terrain.js` now exports **`shoreLay`** so "is the shore acting here" has one
 definition, read by the world and by the checks. Both in `AUDIT.md`.
+
+---
+
+## The embankment `CORR.batter` already declared
+
+**2026-12-31.** `city/rail.js` says the fill side of a railway embankment is **1 in 2.8** — "loose stone
+will not stand steeper than about this" — and it did not build that. Reproduced before anything was
+changed: **76.08%** at seed 413 `-1257.6,-1560`, on ground `World.surface()` calls road, with the shore
+mask at exactly **1.000** there so the gate closed last week had no part in it.
+
+**It was a population, not a site.** Over seeds 413, 7 and 4242 there are 4,277 fill faces standing more
+than half a metre proud; **770 of them — 18.0% — had `CORR.dropCap` biting**, and between them the clip
+had taken **4.7 km of batter** out of the world. Measured by building the world twice, with the railway's
+earthwork on and off, and joining the two on position: **649 points** of cross-section where the railway's
+own added slope beat its own constant, worst **79.6%** on country running at 4.9%.
+
+**What `dropCap` was protecting, which is nowhere written down.** `toe + batter*dropCap + halfBed` comes
+to **22.5 m**, and the rail column sits at chunk-local 24, so there is a lattice road **24 m from every
+rail line on both sides**, its near edge 14.1 m out. 5.5 m is almost exactly the largest fill whose bank
+stops before the far half of that road. It is a real constraint and the cap was a real answer to it —
+just not the one the constant beside it claimed.
+
+**Why widening alone is not the fix, measured.** Sizing the run from the true drop took the railway's own
+added slope from 79.6% to 57.5% and left the finished ground at **75.0%**, because a batter built as a
+*blend towards the ground* carries the hillside's gradient as well as its own — and it moved the steep
+part twelve metres further out, across that road: road samples `roadworthy()` rejects went **71 → 186**.
+The face is now a **plane at the declared slope**, which is what the sentence in the comment describes.
+
+**And the country here is a cliff without any railway in it.** Switched off entirely, the rail corridor
+has **957** cross-slopes over the 58% ceiling, worst **135.0%** six metres from where the 76% was
+measured. The shipped railway had 752 — it was already covering more cliff than it made.
+
+| seeds 413/7/4242, rail corridor | no railway | shipped | now |
+|---|---|---|---|
+| cross-slopes over the 58% ceiling | 957 | 752 | **619** |
+| road samples `roadworthy()` rejects | — | 71 | **23** |
+| `railshore`'s own figure | — | 476 | **21** |
+| its worst inland face | — | 76.08% | **61.74%** |
+| earth moved | — | 277.9k m³ | **262.0k m³** |
+| boxes drawn, world-wide | — | 473,136 | **473,136** |
+
+At the brief's own station the face runs **34–42% from dx=14 to dx=36** where it ran 61, 73, **84**, 78,
+72%. `rail.mjs` reads the line's own profile unchanged to three figures (1.53% median, 5.14% p90).
+
+**Three more of the same fault came out with it**, each a length that was right for a five-metre bank:
+the cess drain clamped to 14 m, so it cut a 25%-sided ditch halfway down a thirty-metre face; the
+crossing ramp as a smoothstep over a fixed 32 m, giving a crossing ROAD a 46% climb onto a tall
+formation; and `tools/cutfill.mjs` asserting against `CORR.dropCap` as "the fill a crossing hands back",
+which it never was — measured it is 5.32 m, and that assertion had 0.08 m of room.
+
+**`roadgrade`'s world total is unchanged at 1,923 of 1,173,991**, and that is not evidence: its boxes
+reach `i=-14..14` and `i=8..56`, and seed 413's rail column is at **i=-27**. It never walks there. Ten
+samples moved, all in Rail line, all 0.03 points lower.
+
+**`tools/railbatter.mjs`** is new and holds it, driving `railGround` over `city/terrain.js baseHeight` —
+now exported, because until it was, a check could only ask for the finished ground, where a bank and the
+hill under it are one number. `railshore`, `cutfill` and `abutment` are all **green** against the fault
+put back on purpose, and `rail` reports its usual line: this was at right angles to every one of them.
+The whole account, including the three ways I broke it myself first, is in `AUDIT.md`.
+
+**Robert's call, not mine:** 36 of 1,054 banks (3.4%) are on country that falls faster than 1 in 2.8 can
+follow inside the corridor's 37.6 m — worst needs 1 in 2.40 for a 12.7 m drop at seed 413 `-1272,-1588`.
+A bank cannot lie back there; a **retaining wall on the fill side or a viaduct** is the real answer, and
+`DECISIONS.md` item 3 already holds that question. The model draws a retaining wall in a tight cutting
+today and nothing on the fill side.
