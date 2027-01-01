@@ -1760,3 +1760,34 @@ picture**: the relief is bit-for-bit identical (`framebudget.mjs` hashes all 19,
 19,683 colour components), the world is generated in the same order and only later, and the
 accumulator change does not touch the step size. The four in the table above all cost something a
 player can see or feel, and so none of them is taken here.
+
+## The merge did not regress the median — and the proof is why paired measurement exists
+
+After the tail work landed, `tools/phonecost.mjs` read **24.8 fps**, against **57.5 fps** measured on
+the same tree hours earlier. On the face of it that is a catastrophic regression, and the agent had
+flagged honestly that two of its three changes are **redistributions** which lower the peak and raise
+the body — so there was a real reason to believe it.
+
+It was the machine. `tools/simpairs.mjs`, two worktrees, one browser, alternating:
+
+```
+  null   (same tree both halves)   1.07x at the medians, 1 of 3 pairs    <- the noise floor
+  real   707c038 vs current main   1.04x at the medians, 5 of 8 pairs
+```
+
+**1.04× is inside a 1.07× noise floor**: the median is unchanged, which is exactly what a peak-only
+change should do. Both halves read **25–26 fps** on that run — *including the tree that had measured
+57.5* — because this Mac was at load 14 instead of load 3.
+
+**Three things worth keeping from it:**
+
+- **An absolute frame rate on a shared machine is not a measurement, it is a mood.** The same build
+  read 57.5 fps and 24.8 fps four hours apart with no code change between them. Every unpaired fps
+  figure in this file should be read with the load average printed beside it, and that is why
+  `phonecost` prints one.
+- **Run the null first, always.** Without it, "5 of 8 pairs" looks like a result. With it, 1 of 3 on
+  an identical tree tells you 5 of 8 is barely outside the noise, and the median claim collapses into
+  "no change" — which is the true answer.
+- **The scare was worth having.** The agent had already written down that its change could raise the
+  body of the distribution. Believing that warning and measuring it properly is cheaper than
+  discovering it from a player.
