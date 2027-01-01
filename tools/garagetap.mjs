@@ -13,6 +13,21 @@
 // tools/thumbreach.mjs asks whether controls are in reach - both about the GAME. The garage is a
 // menu, nothing owned it, and a menu is exactly where a sticky footer and a tall single column meet.
 //
+// IT COVERS THE START MENU AND NOT YET THE OTHER THREE, AND THAT IS DELIBERATE RATHER THAN DONE.
+// The game has four dialogs - #crew, #menu, #mapDlg, #wantedDlg - and the fault is a property of
+// menus, so widening this is the obvious next step. It was tried and is not in, because two things
+// have to be right first and only one of them is:
+//   - A button in a dialog open BEHIND another is covered, correctly, by the modal in front. The
+//     first attempt reported seventeen of seventy covered, every one a sign-in control behind the
+//     map. Taking only the frontmost open dialog fixes that and is the easy half.
+//   - A button folded inside a CLOSED <details> reports a real box in this headless browser and a
+//     0x0 box in a browser being driven by hand - measured, the same Sign in button, 28px tall
+//     here and zero there. So "has a box" does not mean "a player can see it", and until this check
+//     can tell those apart it would call a shut panel a covered one.
+// A check that is red for the wrong reason teaches whoever reads it to stop believing the reds,
+// which is worse than a narrow check that is right. So this proves the start menu, says so, and
+// leaves the rest named.
+//
 // THE QUESTION THIS ASKS is not "is the button on screen" or "is it big enough". Those were both
 // true. It is: PRESS THE MIDDLE OF THIS CONTROL AND THEN ITS BOTTOM EDGE - what does the browser say
 // you hit? That is the only question whose answer was wrong, and it is the one a human asks by

@@ -63,6 +63,14 @@ const KNOWN = {
  // read it"), so a rename takes the check RED and names what it could not find. A grep that cannot
  // find its subject and says nothing is the dangerous shape; a grep that stops the run is a grep
  // with a bad spelling, which somebody fixes in a minute. There are none of the first kind here.
+ // THE ONE ENTRY HERE THAT IS NOT A COMPROMISE. Every other name in this table is a check that
+ // SHOULD be testing behaviour and is testing text instead, and the file's rule is that the total
+ // may only shrink. placeholder.mjs is the exception the rule needs: its whole subject IS the text
+ // the game ships - a bare X where a count belongs, a TODO, a lorem ipsum - and there is no
+ // behaviour to test instead, because a placeholder behaves perfectly. It reads index.html, which
+ // is markup rather than code, and it will never shrink to nothing. It is here so the ledger stays
+ // honest about what it contains, not as a debt.
+ 'placeholder.mjs': 1,
  'abutment.mjs': 1,
  'copdot.mjs': 1,
  'exports.mjs': 2,
