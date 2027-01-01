@@ -11314,3 +11314,56 @@ out of sight. Those are in `REQUESTS.json` as blocked, because they are his call
 Five ways of measuring a tail went wrong first and are in `AUDIT.md` - the governor handing a
 smoother build a bigger picture and so measuring it slower is the one most likely to catch the next
 person.
+
+---
+
+## The bay: what the 82% actually was, and the one gate that was missing (2026-12-31)
+
+**The brief** was that the bay — the dead-straight, one-chunk-wide, sea-level channel down every ninth
+column — is the largest single source of road cliffs left in the world, at 82% of them within 48 m of
+a bay column, and to choose between three shapes of fix by measurement: meander the channel, fix the
+bank, or keep roads off its lip.
+
+**Measured, it is none of the three.**
+
+**1. The 82% counted the lattice, not the water.** `mod(i,9)===0` is where a channel *may* be. The
+sound, the ocean, the districts, the preserve and the West End take many of those columns first, and
+the hilly biomes put their channel on every eighteenth. Binned both ways over the same 1,989 samples:
+**76.7% within 48 m of a lattice column** (which reproduces the old figure — the world moved 18%
+underneath it overnight) and **58.1% within 48 m of a channel that is actually there.**
+
+**2. A road running ALONG the lip is 5.6% of the world's cliffs.** Classified by asking the world —
+`railLine` for a formation, `aptField` for an airfield, the run's own axis for crossing versus along —
+the 1,156 samples near a channel are 646 crossing it, 255 airfield, 144 rail formation, 111 along it.
+So the third shape of fix is nearly empty.
+
+**3. The bank is 33% and the cliff is the road bench.** With `TUNE.roadFlat` at 0 the bay's west bank
+at seed 4242, y=5104 is a steady 33–35% from the street to the water — under the 40% ceiling. Shipped,
+the same ground is 21%, then **88%**, then a level quay at 4.5 m. Instrumented, `onGrid` goes 0.003 →
+1.000 between x=422 and x=426 and the point the shore mask is read at jumps 422 → 432: **ten metres of
+mask distance handed back over four metres of road.** The cause is that `under()`'s bench knows only
+the 48 m grid, and at x=416 there is an 11 m **diagonal avenue** (`roads.js overlays` for chunk 8,106)
+16 m from the grid street — two 14.5 m benches across a 16 m gap, with no ground left for the bank
+between the terraces. Widening the gate was tried: **87.8% → 80.8%, the step moved 2 m and stayed.**
+That is a fourth shape of fix — the bench's reach against the street spacing — it is the same job as
+the level quay, and it changes the ground under every road in the world. `DECISIONS.md` item 4.
+
+**What was fixed.** Of the two earthworks applied *after* the shore mask, the airfield has been handed
+the mask since its basin was caught holding the land up to a lakeshore; **the railway never had one**.
+Seed 7 at y=-1432: 4.8 m of ballast standing twelve metres from The Sound, **120.0% twice** on ground
+the world calls road. `railGround` now takes `lay` and gates the formation, its batters, its crossing
+ramps and its cess drain with it. That bank is **41.8%** and `roadworthy()` accepts all of it.
+
+**World-wide, not just the subject's:** `roadgrade` **1,989 → 1,923** over the ceiling (0.1694% →
+0.1638%); on position alone, **76 samples gone, 10 new, 68 changed in place**, every one of them in
+Rail line / Army base / Training ground; worst of the family **120.01% → 59.37%**. Composition did not
+move (49.8% cities / 37.0% countryside, the 12.8 lead unchanged). The railway's own line got one more
+chunk over 20% (59 → 60) and a gentler worst chunk (103.8% → 100.2%), because at the shore it now
+follows the land instead of standing on fill — `DECISIONS.md` item 3 already holds that question.
+
+**`tools/railshore.mjs`** is new and holds it. `tools/rail.mjs`, run on purpose against the broken
+world, **passes** — the old-check-new-fault mutation, and what it proves is that nothing was guarding
+this. The new check was itself blind twice before it was right (a chunk-zone ring that called a 25 m
+hillside embankment "at the water"; a centre-line probe that could not see the cess drain's half of
+the gate). `city/terrain.js` now exports **`shoreLay`** so "is the shore acting here" has one
+definition, read by the world and by the checks. Both in `AUDIT.md`.

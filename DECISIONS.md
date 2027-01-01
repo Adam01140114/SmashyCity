@@ -4,7 +4,10 @@ Everything here is **measured and costed**. None of it is a question about what 
 work where the choice is yours, not mine. Each one says what it would buy, what it would cost, and
 what happens if you do nothing.
 
-Nothing here is blocking anything else. The game is in a working state: 260 checks, 259 green.
+Nothing here is blocking anything else. The game is in a working state. Counted by `tools/suite.sh`'s
+own rule on 2026-12-31 there are **263 checks** (`tools/railshore.mjs` added that day, green); the one
+red is item 1. The "260" this line used to carry was stale — it was never re-counted as checks were
+added, so it is now derived by the same rule the suite uses rather than written down again.
 
 ---
 
@@ -48,7 +51,10 @@ the world is a different shape?
 ## 3. The railway runs down a 1-in-1 hillside into the water
 
 **What it is.** For the last 200 m of every run, the line descends a slope no railway could climb.
-**55 of 348 rail chunks are steeper than 20%, 20 steeper than 50%, the worst is 103.8%.**
+**60 of 372 rail chunks are steeper than 20%, the worst is 100.2%.** (It was 59 and 103.8% before the
+shore gate of item 5 went in: bringing the formation down to the water takes the worst chunk down and
+puts one more over 20%, because at the shore the line now follows the land instead of standing on
+fill. Both measured the same day, on the same tree, by `tools/rail.mjs`.)
 
 The track itself now holds together at any gradient, and the check can see all of it — that is fixed.
 What is not fixed is the line being there at all.
@@ -58,16 +64,42 @@ What is not fixed is the line being there at all.
 
 ---
 
-## 4. The bay is now the largest single source of cliffs in the game
+## 4. It is not the bay. It is how wide a road is levelled, against how close the streets are.
 
-**The number.** Of every remaining road sample too steep to drive, **82% are within 48 m of a bay
-column — on 25% of the dry land.** The bay is a dead-straight, one-chunk-wide, sea-level channel down
-every ninth column, and almost every cliff left in the world is on its shore bank.
+**This item used to say the bay was the largest single source of cliffs, at 82%. That was measured
+correctly and it pointed at the wrong thing.** Re-derived on 2026-12-31 against the current world:
 
-**Why it is not started.** It is coupled to hand-placed routes: a trial that changed the spacing took
-one road's gradient from 0.24 to 4.0. It is also the root cause of item 1.
+- **82% was proximity to the LATTICE, not to a channel.** Every ninth column is where a channel *may*
+  be; the sound, the ocean, the districts and the preserve take many of those columns first, and the
+  hilly biomes put their channel on every eighteenth. Counting only columns that really are a
+  channel, it is **58%**, not 82%.
+- **A road running ALONG the bay's lip is 111 of 1,989 samples — 5.6%.** The rest of what is near a
+  channel is a road **crossing** it (646), an airfield (255) or a rail formation (144).
+- **The bank is not what is steep.** With the road-levelling knob at 0 (`TUNE.roadFlat`, the slider
+  you already have) the bay's west bank at seed 4242 is a steady **33–35%** from the street down to
+  the water — under the ceiling. Shipped, the same ground reads 21%, then **88%**, then a level quay.
 
-**This is the biggest remaining piece of world work, and it is sized rather than guessed.**
+**What is actually happening.** A road is levelled across its width by reading the shore mask at the
+road's centre line. That bench reaches **14.5 m** either side. Where a diagonal avenue runs parallel
+to a grid street **16 m** away — which is ordinary in Downtown — two 14.5 m benches meet across a
+16 m gap and leave no ground at all for the bank between the two terraces, so the 5.5 m they differ
+by falls in whatever is left. The 88% is that. **The level quay of item 1 is the same mechanism seen
+from the other side**, which is why they have always moved together.
+
+**Why nothing was changed here.** Three levers were tried and measured, and all three only move the
+step rather than remove it: widening the gate (87.8% → **80.8%**, the step moved 2 m and stayed),
+narrowing it (sharper), and teaching the bench where the diagonal's centre line is (then *both*
+streets are level at their own heights and the step sits on the watershed between them).
+
+**The decision, and it is a real one.** The fix is to make the bench's reach give way to how close
+the next street is — which changes the ground under **every road in the world**, not just at the
+water, and will move `geography`, `heights`, `crossfall`, `cutfill`, `notflat` and the composition
+margin together. That is a session of retuning, not a patch, and it is worth knowing before it starts
+that it is **the same job as item 1**. The arithmetic is in `GEOGRAPHY.md`, "The bank is 33%. The
+cliff is the road bench's gate."
+
+**What did get done:** the rail formation's missing shore gate, item 5's first row — 1,989 → 1,923
+over the ceiling world-wide. See `AUDIT.md`.
 
 ---
 
@@ -75,7 +107,7 @@ one road's gradient from 0.24 to 4.0. It is also the root cause of item 1.
 
 | | what it buys | why it was not just done |
 |---|---|---|
-| **A shore gate for the railway's earthwork** | the single worst road sample in the world, 157% | `railGround` has no shore gate at all where the airfield has one; same family as item 4 |
+| ~~**A shore gate for the railway's earthwork**~~ **— done, 2026-12-31** | it was 120.0% at seed 7 440,-1432, not 157%; now **41.8%**, and **1,989 → 1,923** over the ceiling world-wide | `railGround` had no shore gate where the airfield has one. `tools/railshore.mjs` now holds it, and `tools/rail.mjs` — run against the fault on purpose — came back **green**, so nothing was guarding it |
 | **`roadworthy()` on airfield surfaces** | 59 fewer bad road samples, free | on a graded field it bites **the pavement** — an apron with grass through the middle is not a better airfield than a steep one. Doing it honestly means cutting the runway into drivable stretches, which changes how the place reads |
 | **One shared rule for where the water is** | removes a class of bug rather than an instance | the canal and river decide this with arithmetic nothing else can call. The boats now work around it safely and a check watches for the two disagreeing |
 

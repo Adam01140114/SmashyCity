@@ -6913,3 +6913,75 @@ over 2.5x the median, each dragging **4.16 frames** of more-than-1.5x-median beh
 now `TUNE.catchUp` frames of the device's own steady frame time, measured by a median tracker in
 `main.js` that runs on every device (the frame-rate meter's ring is written only on a desktop with
 the HUD up, and Robert plays on a phone).
+
+## One of two earthworks had a shore gate, and the check named after the other one was green
+
+**2026-12-31.** `city/terrain.js under()` multiplies everything it builds by a mask that brings the
+land down to meet any water near it. The two EARTHWORKS - the airfield's platform and the railway's
+formation - are applied **after** that mask, out in `town()`, so neither is masked unless it is handed
+the mask explicitly. The airfield has been handed it since the day its basin was found holding the
+land at the field's own level up to a lakeshore (`lay`, `city/airport.js aptGround`). **The railway
+was handed nothing**, and had never been.
+
+What that built, seed 7 at y=-1432 where the line is at x=456 and The Sound reaches x=430, walking
+east on ground `World.surface()` calls road the whole way:
+
+```
+  x=432  0.00 m     x=438  0.17 m     x=442  2.68 m     x=446  5.16 m
+  x=434  0.03 m     x=440  0.28 m     x=444  5.08 m     x=448  5.24 m
+```
+
+0.28 -> 2.68 -> 5.08 is **120.0% twice**, against a 40% ceiling: 4.8 m of ballast standing twelve
+metres from the sea with nothing bringing it down. With the gate the same bank is 41.8% and
+`roadworthy()` accepts every sample of it. World-wide, `roadgrade` went **1,989 -> 1,923** over the
+ceiling; a `comm` of two `RG_DUMP` dumps on position alone says **76 samples truly gone, 10 truly
+new, 68 in the same place with a changed value**, all of them in Rail line / Army base / Training
+ground, and the worst of the family **120.01% -> 59.37%**.
+
+### The old-check-new-fault mutation, and it came back green
+
+`tools/rail.mjs` is the railway's own check. Run against the world with the gate removed - 120% walls
+at the waterline, in its own zone - it **passes, exit 0**, and prints its usual line about track
+models and crossings. It was never able to see this, and for a reason that is not a bug in it: it
+measures the line - gradient ALONG the track, earthwork depths, crossing steps, the model. The fault
+is at right angles to every one of those. That is the sixth way a check goes blind, "it tests the
+wiring and nobody tests the premise", and it is why `tools/railshore.mjs` now exists beside it rather
+than inside it.
+
+`tools/roadgrade.mjs` DID see it, as 144 numbers with a zone name attached in a list of 1,989. Seeing
+a fault as a percentile is not the same as being told the railway has no shore gate.
+
+### Two ways the NEW check was blind first, both caught by measurement rather than by review
+
+1. **It asked a ring of chunk zones whether it was "at the water".** That marked a **25 m hillside
+   embankment two chunks from a lake** (seed 413, -1257.6,-1560, 76.1%) as a shore fault and accused
+   the new gate of a batter on a hill. Whether the shore is acting at a point is the MASK's answer,
+   not a zone's: `city/terrain.js` now exports `shoreLay`, the very value the earthworks are handed,
+   and at that point it is exactly **1.000**. One definition, read by the world and by the check.
+2. **It probed the gate on the centre line only.** `bump(|dx-toe|)` is zero there, so there is no cess
+   drain at the probe - and removing the gate from the drain **alone** left the check GREEN. The gate
+   now gets driven across the earthwork's whole declared width at 0.2 m, and that mutation is red at
+   0.079 m, 14.0 m out, which is the toe of the batter where the ditch is.
+
+Both were found the same way: break one half on purpose and look. Neither would have been found by
+reading the file, and §1 looked completely convincing before either.
+
+### And what the scope of §2 had to be, which took an hour to get right
+
+Three scopings were tried and two were wrong, each wrong in the same direction - accusing this gate
+of somebody else's wall:
+
+- **by distance from the line** (±37.6 m, the railway's own declared reach): catches the CHANNEL's
+  banks where the line runs down the military country's own channel column, 95% at seed 7 876,-1160.
+  Measured with the gate and without it: **95.5% and 94.8%** - not this fault.
+- **by `railEarth`'s `dev`**, the earth tipped on the centre line: at that same place `dev` is 2.20 m,
+  which looks like an embankment, but `taper` is **0.034** - the line's very end - so almost none of
+  it is built. `dev` is the railway's INTENTION, not what stands there.
+- **by how much of the surface the railway actually decides**, measured by driving `railGround` twice
+  with the ground a metre apart: it returns `h*(1-w) + (its own level)*w`, so the difference hands
+  back `w` and nothing else. That separates the two cases cleanly - 0.03 at the channel bed, 0.97 at
+  the formation - and names no expression in `city/rail.js`, so it survives improvements to it.
+
+**The lesson worth keeping: when a check is red, the second question after "is the world wrong" is
+"is this fault MINE to name". A wall within reach of the thing you are checking is not evidence that
+the thing you are checking built it, and the cheapest way to tell is to build the world both ways.**

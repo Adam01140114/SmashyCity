@@ -685,6 +685,16 @@ const ends=new Map(),northEnds=new Map()
 // above it it bends over; there is no corner anywhere, and sea level is untouched because
 // tanh(0)=0, so no shoreline moves.
 const MOUNT_CEIL=46
+// THE SHORE GATE THE EARTHWORKS ARE HANDED, and the only definition of it. 1 where the shore mask has
+// no say, falling to 0 at the water's edge, over the SHORTEST run the mask itself ever takes
+// (TERRAIN.shore[0]) - so an earthwork has finished handing over before the land has and there is no
+// second bank in it. Exported because "is the shore acting at this point" is a question a check has to
+// be able to ask: tools/railshore.mjs asked it with a ring of chunk zones instead and marked a 25 m
+// hillside embankment two chunks from a lake as "at the water", which is AUDIT.md's second way a check
+// goes blind - the right quantity, measured somewhere else.
+export const shoreLay=(seed,x,y)=>ramp(maskDist(seed,x,y),0,TERRAIN.shore[0],.2)
+// (TDZ: this sits above height() deliberately - terrain.js, world.js and hydrology.js are a cycle and
+//  height() runs while this module body is still executing, the trap the WATERY note further up records.)
 export function height(seed,x,y){
  const h=heightRaw(seed,x,y)
  if(switchOf('bigMountains')||!(h>0))return h
@@ -800,9 +810,11 @@ function heightRaw(seed,x,y){
  // channel goes 32% -> 99% over four metres (tools/flowline.mjs). Both readings say the same thing - the
  // earthwork needs the mask, not a rescue after the fact. `lay` is the mask's own shape (scenic.js ramp)
  // over its SHORTEST declared run, TERRAIN.shore[0]: never longer than the run the land itself got, so
- // the earthwork has finished handing over before the land has and there is no second bank in it. It
- // gates the BASIN only (city/airport.js) - the pavement has to stay level whatever is beside it.
- const lay=ramp(maskDist(seed,x,y),0,TERRAIN.shore[0],.2)
+ // the earthwork has finished handing over before the land has and there is no second bank in it. Of
+ // the airfield it gates the BASIN only (city/airport.js) - the pavement has to stay level whatever is
+ // beside it. Of the railway it gates the whole formation (city/rail.js), because a railway has no
+ // equivalent of a runway's right to be level at the point where it runs into the sea.
+ const lay=shoreLay(seed,x,y)
  if(coastChunk(ci,cj)){
   const b=town(seed,x,y,h,lay,lift),bowl=aptBasinAt(seed,x,y)
   const pre=bwCoast(seed,x,y,bwHeight(seed,x,y,b))
@@ -849,7 +861,10 @@ function bwCoast(seed,x,y,h){
 // mountainside there (city/airport.js FIELD.firm). It must be read BEFORE town() is entered, because
 // railGround and aptGround both probe baseHeight at other points along their line and each of those
 // overwrites formedAt's one slot - the ordering trap this file records in three other places.
-function town(seed,x,y,h,lay=1,lift=0){return skyGround(seed,x,y,aptGround(seed,x,y,railGround(seed,x,y,h,baseHeight),baseHeight,lay,lift),baseHeight)}
+// (`lay` goes to BOTH earthworks now. It used to reach only the airfield's, so the railway's formation
+//  was the one thing in this world that `under()`'s shore mask did not bring down to the water - see
+//  city/rail.js railGround for the measurement that found it.)
+function town(seed,x,y,h,lay=1,lift=0){return skyGround(seed,x,y,aptGround(seed,x,y,railGround(seed,x,y,h,baseHeight,lay),baseHeight,lay,lift),baseHeight)}
 useBase((seed,x,y)=>{const h=baseHeight(seed,x,y);return town(seed,x,y,h,1,formedAt(seed,x,y))})
 // (and the earthworks - alignment.js - ask for the ground as if no road had ever been built here, which is
 //  `under` sampled past every road fade. e is the only thing that fades, so a huge one is "nowhere near a road")

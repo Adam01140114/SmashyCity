@@ -1478,6 +1478,102 @@ the Snowcap Divide road went from 0.24 to 4.0 of grade when the spacing was trie
 here is only the size of it: it is not several faults in several districts, it is one fault with a
 district name attached wherever you happen to stand on it.
 
+### Re-measured the next day: 82% was the LATTICE, and the fault is the bench, not the channel
+
+**2026-12-31, later.** The paragraph above was re-derived on a tree where `roadgrade` reads **1,989**
+over-ceiling samples rather than 2,424, and two things came out of it that change what the work is.
+
+**First, the 82% counted proximity to the lattice, not to a channel.** `mod(i,9)===0` is where a
+channel *may* be; whether one *is* there is `zone()`'s answer, because the sound, the ocean, a
+district, the preserve and the West End all take that column first, and the hilly biomes put their
+channel on every EIGHTEENTH column, not every ninth. Binned both ways over the same 1,989 samples:
+
+```
+                              nearest LATTICE column      nearest real CHANNEL
+  on the column itself              330                          94
+  within 12 m of one                773                         694
+  12 - 24 m                         161                         149
+  24 - 48 m                         261                         219
+  48 - 96 m                         124                          88
+  further than 96 m                 340                         745
+                              ---------------------      --------------------
+  within 48 m                   1,525  =  76.7%            1,156  =  58.1%
+```
+
+So the lattice figure reproduces (76.7% against 82% - the world moved 18% under it overnight), and
+**the honest figure is 58%.** The 369 samples in the gap are beside a column with no water in it, and
+a shore bank with no shore is not a shore bank. This is AUDIT.md's second way a check goes blind
+arriving in a measurement rather than a check: the right quantity, read somewhere else.
+
+**Second, and this is the one that matters: within 48 m of a real channel, here is what the samples
+ARE.** Classified by asking the world - `railLine` for a formation, `aptField` for an airfield, and
+the run's own axis for whether the road crosses the channel or runs along it:
+
+```
+                                           <=12 m   12-24   24-48   |  all
+  road CROSSING the channel (along x)         427      44     175   |   646
+  on an airfield                              152      90       9   |   255
+  on a rail formation                          82       0       0   |   144
+  road ALONG the channel (along y)             33      15      35   |   111
+```
+
+**A road running along the bay's lip is 111 samples - 5.6% of the world's cliffs.** The thing
+everybody has been calling the bay's fault is a road CROSSING it, on the 12 m immediately outside the
+channel chunk, and on this tree **all 427 of those are Bluewater Bay**: not one is on a river, a
+canal, a wash, a lava river or a chocolate river. So of the three shapes of fix that were on the
+table - meander the channel, fix the bank, keep roads off the lip - **the third is nearly empty and
+the first two are aimed at the wrong thing**, because the bank is not what is steep.
+
+### The bank is 33%. The cliff is the road bench's gate.
+
+Dissected, seed 4242 at y=5104 crossing the bay's west bank (the channel column is 432..480, its
+water 450.5..461.5), walking east on ground `World.surface()` calls road the whole way:
+
+```
+         shipped (TUNE.roadFlat = 1)        no bench (TUNE.roadFlat = 0)
+  x=414   10.01 m   -20.9%                   9.75 m   -33.4%
+  x=418    9.11 m   -23.5%                   8.40 m   -34.1%
+  x=422    6.80 m   -87.8%   <-- cliff       7.02 m   -34.7%
+  x=424    5.09 m   -85.2%   <-- cliff       6.33 m   -34.7%
+  x=428    4.31 m   -20.1%                   4.95 m   -34.5%
+  x=432    4.48 m     4.4%   <-- quay        3.62 m   -33.1%
+  x=440    3.93 m   -15.9%                   0.93 m   -32.3%
+```
+
+**With the bench off the bank is a steady 33-35% all the way down to the water - under the ceiling.**
+The bank was never the fault and neither was the channel's shape. What is steep is the step onto the
+level quay, and the quay and the step are the same mechanism: `under()`'s road bench.
+
+Instrumented at the same points, `onGrid` (the gate that decides whether the shore mask is read at a
+chunk-edge centre line instead of at the point) and `mx` (the point it is read at):
+
+```
+  x=420   e=2.79  ru=12   onGrid 0.000   mx=420.0
+  x=422   e=4.19  ru=10   onGrid 0.003   mx=422.0
+  x=424   e=5.59  ru= 8   onGrid 0.722   mx=429.8
+  x=426   e=6.00  ru= 6   onGrid 1.000   mx=432.0
+```
+
+**Ten metres of mask distance handed back over four metres of road**, on a bank whose mask turns
+distance into height at about a third. That is 83%, and it is the measured 88%.
+
+And the reason the gate is there at all is the reason it cannot simply be widened. `e` is the
+distance to the nearest road as `alignment.js roadDistance` knows it, and at x=416 it is **0.10 m**:
+there is an **11 m diagonal avenue** there (`roads.js overlays` for chunk 8,106 is one line,
+`[[48,0],[0,48]]`, width 11). `under()`'s bench knows only the 48 m grid, so it benches the quay road
+at x=432 and cannot bench the diagonal 16 m behind it - and the step is where the two regimes meet.
+Widening the gate was tried and **measured: 87.8% -> 80.8%, the step moved from x=422 to x=420 and
+did not go away.** Widening moves the watershed outward; narrowing sharpens it; and teaching the
+bench where the diagonal's centre line is does not help either, because then BOTH streets are benched
+level at their own heights and the step simply sits on the watershed between them.
+
+**The real statement: the bench reaches `PLATFORM` = 14.5 m either side of a road, and these two
+parallel streets are 16 m apart.** Two 14.5 m benches across a 16 m gap leave no ground at all for
+the bank between the terraces, so the 5.5 m of height they differ by is crammed into whatever the
+gate leaves over. No gate between "benched" and "not benched" can be anything but a step on such a
+bank. That is a piece of work of its own - the bench's reach against the street spacing - and it is
+a FOURTH shape of fix, not one of the three that were on the table.
+
 ## "How can a road just turn into a hill?" - paint is not a survey
 
 Robert, with a photograph of the southern edge of Cathedral Woods. He was looking at seed 413 around

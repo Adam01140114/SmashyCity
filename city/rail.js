@@ -216,7 +216,28 @@ export function railEarth(seed,y,L,base){
 // Every term is continuous in x and y, and that is not a style note: game.js launches a car when the
 // ground's rate of climb drops by more than a metre a second in a frame, so a boolean anywhere in here
 // is a step in the ground and a step is a ramp. There is no branch below that is not a smoothstep.
-export function railGround(seed,x,y,h,base){
+//
+// `lay` IS THE SHORE GATE, and until it was passed in there was none: the airfield's earthwork has had
+// one since the day its basin was found holding the land at the field's own level up to a lakeshore
+// (city/airport.js aptGround, city/terrain.js `lay`), and the railway's had nothing at all. A landform
+// comes down to the water and so does anything built on it - `under()` multiplies everything it builds
+// by the mask that brings the land down to the sea, and this runs AFTER that mask, so without the gate
+// the formation simply stood at its own height right up to the waterline.
+//
+// MEASURED, seed 7 at y=-1432 crossing the line (x=456) where The Sound reaches x=430: the ground ran
+// 0.00, 0.03, 0.06, 0.17, 0.28 m out of the water and then went 0.28 -> 2.68 -> 5.08 in four metres -
+// 120.0% twice, on ground `World.surface()` calls road, against a 40% ceiling. The formation was 5.3 m
+// of fill standing twelve metres from the sea with nothing bringing it down. That is 144 of the 1,989
+// over-ceiling road samples in the world, every one of them within 48 m of a channel column, and the
+// worst rail figures in the game.
+//
+// It gates `f` - the whole formation, its batters and its crossing ramps - and the cess drain with it,
+// because a ditch cut into a foreshore is the same fault with the sign flipped. There is no exemption
+// for the bed the way the airfield's pavement is exempt: a runway has to be level (city/flats.js
+// 'airfield-pavement') and a railway does not have to be anything at the point where it runs into the
+// sea. Whether the line should be there at all is a viaduct-or-tunnel question and DECISIONS.md item 3
+// records it as Robert's; this is only about the ground not being a wall.
+export function railGround(seed,x,y,h,base,lay=1){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  const L=railLine(seed,ci,cj)
  if(!L)return h
@@ -249,8 +270,8 @@ export function railGround(seed,x,y,h,base){
  const crown=CORR.crown*(1-Math.min(1,dx/HB)**2)
  // the cess drain at the toe of the batter, culverted away under each crossing
  const toe=Math.min(CORR.ditchAt,HB+bat+1.4)
- const drain=CORR.ditch*bump(Math.abs(dx-toe),CORR.ditchW)*(1-near)*taper
- return h+(nat+dev+crown-h)*f-drain
+ const drain=CORR.ditch*bump(Math.abs(dx-toe),CORR.ditchW)*(1-near)*taper*lay
+ return h+(nat+dev+crown-h)*f*lay-drain
 }
 
 // The track's own name for the fall of the ground along it, sampled where the sleepers sit so a sleeper
