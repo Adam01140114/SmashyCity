@@ -11432,3 +11432,24 @@ follow inside the corridor's 37.6 m — worst needs 1 in 2.40 for a 12.7 m drop 
 A bank cannot lie back there; a **retaining wall on the fill side or a viaduct** is the real answer, and
 `DECISIONS.md` item 3 already holds that question. The model draws a retaining wall in a tight cutting
 today and nothing on the fill side.
+
+## Re-read, after the night's merges: every thing Robert asked for still holds
+
+Fifteen changes landed on the world in one night - airfield siting, the bay's shore gate, embankment
+batters, the street-life cull, the catch-up governor. **The measurements behind his own requests were
+taken before all of that**, and tonight's recurring lesson is that a number nobody re-reads goes
+stale. So they were re-read, on the merged tree, not assumed:
+
+| what he asked for | then | now |
+|---|---|---|
+| *"spaces between stores wide enough a car can drive between them"* | narrowest gap 1.60 m, 57 impassable pairs | **narrowest 4.00 m** against a 3.20 m widest car, median 4.92, **0 impassable** |
+| *"large open relatively flat nature areas"* | 23.5% open country, median straight run 208 m | **29.0%**, median **264 m**, 28 pieces, largest 0.23 km² |
+| *"lots of wildlife"* | - | 7 voices over a day, flocks that match them, quiet in tunnels |
+| *"make it harder to get away from the cops"* | 1-star getaway 51 s, 7.7 s to sit unseen | first unit on scene in 0 s, **11 units within 30 s at 4 stars**, a 104 m search circle against 74 m of eyesight, **35.3 s of hiding** to wait one out |
+| *"the timestamp should include the time in cali time"* | - | `v2026-12-31.614 (Dec 31, 2026 · 7:50pm PST)`, read off the running game |
+| *"on mobile have the 10 stars be in 2 rows"* | - | measured in the page: 10 stars, **2 rows, 5 each** |
+| *"a smooth 60fps"* | 12.05 fps on a phone | **57.5 fps** median at a 6× throttle; the tail is the half that is left |
+
+**Nothing regressed.** That is the point of writing it down: these are the only requirements in this
+repo that came from the person who plays the game, and every other number here exists to protect
+them. A world change that quietly undid one of them would be a worse outcome than any red check.
