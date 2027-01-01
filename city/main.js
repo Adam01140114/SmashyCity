@@ -2789,9 +2789,12 @@ function frame(now){
   // back to null afterwards so that every caller OUTSIDE the frame loop - a teleport, the start
   // screen's probes, a world rebuild from the menu - is generated whole and synchronously, which is
   // what all of them expect.
+  // The finally is not decoration: if a step ever throws, a budget left standing would ration the
+  // world rebuild the menu does next, and an empty world on top of a thrown step is two faults where
+  // there was one.
   g.world.budget=Math.max(1,Math.round(TUNE.chunkRate))
-  while(acc>=step&&(!g.end||wasted)&&live){g.step(input);acc-=step}
-  g.world.budget=null
+  try{while(acc>=step&&(!g.end||wasted)&&live){g.step(input);acc-=step}}
+  finally{g.world.budget=null}
   if(!live)acc=0
   if(diff>=3){frames.push(diff);times.push(performance.now()-start);if(frames.length>300){frames.shift();times.shift()}}
   try{mix()}catch{}
