@@ -7505,3 +7505,42 @@ replacement is not automatically as powerful. Measure the replacement against th
 fault, and if it is weaker, say by how much and say where the coverage went.** Here: 0.05 m to "wide
 enough for what floats on it" in the five, and 0.05 m to 0.3 m in `groundpaint`, which is the only
 check left that holds two independent statements of where a channel is.
+
+## A check holding its own copy of a number is not duplication — it is the test
+
+Five zone checks each carried their own literal for where a channel's water is and asserted the
+ground agreed — *"the ground puts the bank at u=15, and this file says 15."* After `CH` became the
+one statement of that band, those five were rewritten into tests of **behaviour** (a barge fits, a
+hut stands clear, a landing overhangs water) and their literals folded into the shared table.
+
+**The rewrite was a measured downgrade and the agent that did it led with that**, which is the right
+way to hand over work like this. Against a deliberate 1 m narrowing of every band: the old
+assertions resolved **0.05 m**; four of the five new ones stayed **green**, because a behaviour
+question only bites when the channel is too narrow for the thing floating on it — 4 to 9 m. The sharp
+coverage moved into `tools/groundpaint.mjs`, which resolves about **0.3 m**.
+
+**The distinction the fold lost:** duplication is a debt when two pieces of PRODUCTION code must
+agree and nothing makes them. It is the entire mechanism when a CHECK says *"the game should produce
+15.0, and I, independently, say 15.0."* Deriving the check's side from the game's side turns the only
+statement under test into a tautology — and a tautology is green for ever.
+
+So `tools/chanband.mjs` puts the independent numbers back, typed by hand, with a rule in the file
+that they must **never** be imported from `city/channels.js`. Measured, the gap is closed: at a
+**0.05 m** band move `chanband` goes RED while `canal` and `groundpaint` both stay GREEN. It also
+refuses to pass when a channel exists that it has not been told about — it caught a seventh zone on
+its first run — because copying the table to silence that would add a row agreeing with itself.
+
+**And the brief was mine.** I asked for the five to be rewritten *and* the constants removed, as one
+task. The rewrite was right and the removal was not, and nobody would have noticed, because every one
+of the five stayed green through it. **When a change disarms a guard, the guard does not complain.**
+
+### Two more things worth keeping
+
+- **I could not reproduce the crash the report led with.** It described `hydrology.js` imported
+  before `world.js` as crashing on the shipped tree; both orders run clean on `main`. It was a crash
+  that refactor would have *introduced* and then avoided — good engineering, and not the latent bug
+  it read as. That is the third agent claim today that changed shape when checked.
+- **One entry in `chanband` is reasoned, not observed, and says so.** A 6,561-chunk sweep found no
+  Stone bridge river to measure, so its band is inferred from its class (a column river, `flow`
+  group, like four others at [15,33]). The file says that in place of pretending otherwise, and names
+  itself as the line to suspect if one is ever found that disagrees.
