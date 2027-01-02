@@ -524,7 +524,21 @@ export class Getaway{
   const key=a.id+'|'+o.id,fresh=(this.hits.get(key)||0)<=this.t&&n.speed>.55
   if(fresh){this.contacts++;this.hits.set(key,this.t+.23)}
   if(!o.p&&fresh&&(o.type==='shop'||o.type==='diner'||o.type==='office'))wreck(this,a,o,n)
-  if(!o.p&&fresh&&o.mat!=='stone'&&n.speed>1.3){
+  // `noBreak`: A COLLISION BOX THAT STANDS FOR SOMETHING STILL BEING DRAWN MUST NOT BE SMASHED AWAY.
+  //
+  // Robert, twice: "I can still drive right through ambulances." The first time the ambulance had no
+  // collision at all. The second time it had one and this line took it off again - at any real speed.
+  // Everything here that is not stone and not a vehicle has an hp read from its material, and a hit
+  // takes `speed * mass * 1.36` off it; at 30 m/s that is past the ceiling for metal, so the box was
+  // broken and removed from the world. The AMBULANCE ITSELF IS NOT REMOVED - it is drawn out of
+  // g.response by rhythm.js emergencyArt and carries on sitting there - so the car took its damage,
+  // the box vanished, and the player drove through the vehicle still on the screen in front of them.
+  // Measured: a car doing 30 m/s took 30.5 damage and ended 40.7 m past the ambulance's centre.
+  //
+  // So the flag is about what the box IS, not about ambulances: a stand-in for something the world
+  // goes on drawing cannot be destroyed on its own, because there is nothing for its destruction to
+  // show. The police roadblock is the other user of that pattern and the one to look at next.
+  if(!o.p&&!o.noBreak&&fresh&&o.mat!=='stone'&&n.speed>1.3){
    const [mass,max,tint]=materials[o.mat],hp=(o.hp??({signal:23,lamp:24,hydrant:22}[o.type]??max))-n.speed*Math.min(3,a.p.mass*1.36)
    if(hp<=0||o.mobile){
     const j=impulse(a,o,n,mass,true)

@@ -170,8 +170,32 @@ function shadedCubeGeo(T){
  g.setAttribute('color',new T.Float32BufferAttribute(C,3))
  return g
 }
+// ONE UNIT PLANE, LYING FLAT, FOR EVERY GLOW AND EVERY CAR SHADOW IN THE GAME.
+//
+// This used to be `new T.PlaneGeometry(1,1)` per call, and it is called five times for every car mesh
+// (the shadow, the soft spot, the two police glows and the brake glow) plus twice more per chunk. Car
+// meshes are rebuilt constantly as traffic changes, so over two minutes of driving the instrument
+// counted 4,848 of these created and NOT ONE disposed - by a distance the largest single source of
+// leaked geometry in the game, and the reason a phone discards the tab and appears to reload at random.
+//
+// They were all identical. Every one is a 1x1 plane laid flat, scaled per instance through the mesh's
+// own `scale`, so there was never anything to vary: one geometry does for all of them. Sharing it is
+// better than disposing them - nothing is allocated, so nothing can be forgotten.
+//
+// It is built on first use rather than at module load because `T` is `window.THREE`, and this module
+// is imported before the page has necessarily finished running the three.js script tag.
+// DO NOT dispose this: it belongs to every glow at once. The car eviction knows, and disposes only
+// what is marked as a mesh's own.
+let GLOW_GEO=null
+const glowGeo=()=>GLOW_GEO||(GLOW_GEO=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2))
 // a flat glow lying on the ground (under a car, a building; police lights; brake lights)
-const flatGlow=(key,opacity)=>{const g=new T.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return new T.Mesh(g,new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))}
+// The MATERIAL is per instance - opacity and map differ, and some of them are faded per frame - so it
+// is marked `ownMat` for the eviction to dispose.
+const flatGlow=(key,opacity)=>{
+ const m=new T.Mesh(glowGeo(),new T.MeshBasicMaterial({map:glowOf(key),transparent:true,opacity,depthWrite:false}))
+ m.userData.ownMat=true
+ return m
+}
 // a see-through material blended over what's there without lowering the canvas's own alpha (the 3D canvas is over the
 // 2D one: an alpha under 1 lets that show through - waterOf)
 const keepAlpha=m=>Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
@@ -1042,8 +1066,32 @@ ${BEAM_SHADOW}
    const el=document.createElement('canvas'),c=el.getContext('2d');c.font='700 60px Mont,Arial';const w=Math.ceil(c.measureText(t.txt).width)+8
    el.width=w;el.height=76;c.font='700 60px Mont,Arial';c.fillStyle=t.col;c.textAlign='center';c.textBaseline='middle';c.fillText(t.txt,w/2,40)
    const tex=new T.CanvasTexture(el);tex.encoding=T.sRGBEncoding;wd={tex,w,mat:new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false})};this.words.set(key,wd)
+   // AND THIS CACHE HAS TO HAVE A CEILING TOO. The key is the text itself plus its colour, and a lot
+   // of the text in this game is per-thing - number plates above all - so the set of keys is not the
+   // small fixed vocabulary it looks like. Measured climbing 82 -> 105 over seven laps of one road,
+   // each entry a canvas, a CanvasTexture and a material.
+   //
+   // AN ENTRY IN USE IS NEVER DROPPED: its material is shared by every mesh showing that word, so
+   // disposing one that is on screen blanks the text. The live set is read from the scene rather than
+   // assumed, and anything still in it is skipped. 192 is roughly twice what a drive was observed to
+   // reach, so this is a ceiling and not a throttle on ordinary play.
+   if(this.words.size>192){
+    const live=new Set();this.scene.traverse(o=>{if(o.material)live.add(o.material)})
+    for(const [k,v] of this.words){
+     if(this.words.size<=192)break
+     if(k===key||live.has(v.mat))continue
+     v.tex.dispose();v.mat.dispose();this.words.delete(k)
+    }
+   }
   }
+  // THE CANVAS AND THE MATERIAL ARE SHARED (this.words, keyed by text and colour); THE PLANE IS NOT.
+  // Its size depends on this instance, so there is a fresh PlaneGeometry per text per mesh - and car
+  // meshes are rebuilt constantly as traffic changes, so these are made by the hundred over a drive.
+  // `ownGeo` marks it as this mesh's own, which is what lets the eviction below dispose it without
+  // having to know whether a geometry is shared. Leaving them undisposed cost a measured +356 live
+  // geometries over seven laps of the same road - see the note on the car eviction.
   const r=t.size/60,W=Math.min(wd.w*r,t.width||1e9),m=new T.Mesh(new T.PlaneGeometry(W,76*r),wd.mat)
+  m.userData.ownGeo=true
   m.position.set(...t.p);if(t.flat)m.rotation.x=-Math.PI/2;else m.rotation.y=(t.back?Math.PI:0)-t.ang
   return m
  }
@@ -1978,7 +2026,10 @@ void main(){
    if(m.userData.rotor)this.spinRotor(m.userData.rotor,a.rotor??((a.z>.2||a.v>.5)?t*32:0))
    if(m.userData.prop)m.userData.prop.rotation.z=a.prop??t*(a.v>.5?40:0)
    if(a.glass>0&&a.p.cls==='car'){
+    // ownGeo/ownMat: both are sized and coloured for this one car, so both belong to this mesh and are
+    // disposed with it. Without the marks they survived every eviction (40 of them in two minutes).
     if(!m.userData.crack){const G=Model.glass(a),d=new T.Mesh(new T.PlaneGeometry(G.w*.96,G.cab*.94),new T.MeshBasicMaterial({map:cracks(),transparent:true,depthWrite:false,side:T.DoubleSide}))
+     d.userData.ownGeo=true;d.userData.ownMat=true
      d.position.set(0,G.top+G.cab/2,-(G.front+.03));m.add(d);m.userData.crack=d}
     m.userData.crack.material.opacity=Math.min(1,.35+a.glass*.75)
    }
@@ -1986,13 +2037,18 @@ void main(){
    if(a.cop&&a.p.cls==='car'){
     if(!m.userData.beacon){const G=Model.glass(a),y=G.top+G.cab+.36,z=-(G.cy+.27),bx=new T.BoxGeometry(a.p.w*.38,.25,.42)
      const red=new T.Mesh(bx,new T.MeshBasicMaterial({color:0xff4a5c})),blue=new T.Mesh(bx,new T.MeshBasicMaterial({color:0x4aa8ff}))
+     // The box is sized from this car's width, so it is this mesh's own - but only ONE of the two may
+     // claim it, or the second dispose() frees a geometry that has already been freed.
+     red.userData.ownGeo=true;red.userData.ownMat=true;blue.userData.ownMat=true
      red.position.set(-a.p.w*.193,y,z);blue.position.set(a.p.w*.193,y,z);m.add(red,blue);m.userData.beacon=[red,blue]}
     const on=siren(a,20),ph=Math.sin(t*16+a.id)>0;m.userData.beacon[0].visible=on&&ph;m.userData.beacon[1].visible=on&&!ph
    }
    // under it, on the ground, as in 2D: its shadow (cast away from the sun, further the higher it is), a soft dark
    // spot when it's low, the police lights' glow, the brake lights' glow
    if(!m.userData.ground){
-    const sh=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),this.carShade||(this.carShade=new T.MeshBasicMaterial({color:new T.Color(0x242039).convertSRGBToLinear(),transparent:true,opacity:.35,depthWrite:false})))
+    // the same shared unit plane as the glows (glowGeo, top of file) - this was a fresh PlaneGeometry
+    // per car mesh, and like them it was never disposed
+    const sh=new T.Mesh(glowGeo(),this.carShade||(this.carShade=new T.MeshBasicMaterial({color:new T.Color(0x242039).convertSRGBToLinear(),transparent:true,opacity:.35,depthWrite:false})))
     m.userData.ground=[sh,flatGlow('black',.72),flatGlow('red',.61),flatGlow('blue',.61),flatGlow('red',.53)];this.scene.add(...m.userData.ground)
     // FIVE OBJECTS A CAR, AND MOST FRAMES ONLY TWO OF THEM ARE PUT ANYWHERE. The soft spot is only
     // there while the car is low, the red and blue glows only while a siren is on, the brake glow
@@ -2025,7 +2081,59 @@ void main(){
    }
    m.visible=true
   }
-  for(const [k,m] of this.cars)if(!seen.has(k)){m.userData.privateGeo?.dispose();if(m.userData.stock&&m.geometry!==m.userData.stock)m.geometry.dispose();this.scene.remove(m);for(const s of m.userData.ground||[])this.scene.remove(s);this.cars.delete(k)}
+  // EVICTING A CAR MESH HAS TO GIVE THE GPU BACK WHAT THE MESH OWNED, and it did not.
+  //
+  // Robert, on the published site: "it keeps reloading the page randomly". Nothing here reloads the
+  // page - there is no location.reload, no meta refresh, no service worker. A phone DISCARDS a tab
+  // that costs too much and re-runs it when you look again, which from the player's side is exactly
+  // a random reload. So the question was whether this page grows, and tools/soak.mjs measured it:
+  // driving the same road out and back, ten laps, live GPU geometries went 59 -> 922 and were still
+  // climbing, while chunks held at 49, textures plateaued at 176, and the number of geometries
+  // ACTUALLY IN THE SCENE never moved (chunk 125, car 34, everything else 252). Nothing was being
+  // added to the world. Things were being taken OUT of it and never handed back.
+  //
+  // This line was half of it. It disposed `privateGeo` and, on the player's own car, a replaced
+  // `stock` geometry - and then called scene.remove() on a mesh with CHILDREN. Every text on a car
+  // (number plates, signs, liveries) is a child with a PlaneGeometry of its own, made fresh per mesh
+  // by textMesh() above; `userData.ground` holds more meshes, removed from the scene and otherwise
+  // forgotten. Traffic churns this map constantly - 45 to 60 entries, rebuilt whenever a car's key
+  // changes - so those leaked by the hundred over a few minutes.
+  //
+  // Now it traverses. `ownGeo` is the marker a mesh sets when its geometry belongs to it alone; the
+  // wheel boxes, the rotor, the propeller and the cached body geometries are shared and must NOT be
+  // disposed here - disposing a shared geometry empties every other car using it, which is a far
+  // worse bug than the leak. That is why this asks the mesh rather than guessing from the type.
+  const freeOwn=o=>{
+   if(o.userData?.ownGeo&&o.geometry)o.geometry.dispose()
+   // ...and a material the mesh made for itself. The glows under a car each carry their own
+   // MeshBasicMaterial (their map and opacity differ); the shadow shares this.carShade and must not be
+   // touched, which is why this asks the mesh instead of disposing whatever it finds.
+   if(o.userData?.ownMat&&o.material)o.material.dispose()
+  }
+  for(const [k,m] of this.cars)if(!seen.has(k)){
+   m.userData.privateGeo?.dispose()
+   if(m.userData.stock&&m.geometry!==m.userData.stock)m.geometry.dispose()
+   m.traverse(freeOwn)
+   this.scene.remove(m)
+   for(const s of m.userData.ground||[]){s.traverse?.(freeOwn);this.scene.remove(s)}
+   this.cars.delete(k)
+  }
+  // AND THE BODY CACHE ITSELF HAD NO CEILING. `carGeo` is keyed by model, paint, who, cop and wreck
+  // tag, and nothing has ever deleted from it: 128 entries after one lap, 227 after seven, still
+  // going. Every entry is a whole merged car body. It is a cache, so it must behave like one.
+  //
+  // A GEOMETRY IN USE IS NEVER DROPPED. The live set is read from the meshes that survived the
+  // eviction above, not assumed - dropping one that a visible car is drawn from would blank that car.
+  // The cap is set against what is actually on screen: this map holds 45-60 car meshes at a time, so
+  // 96 bodies is well over a screenful of distinct ones and still a ceiling.
+  if(this.carGeo.size>96){
+   const live=new Set();for(const m of this.cars.values()){live.add(m.geometry);if(m.userData.stock)live.add(m.userData.stock)}
+   for(const [k,g] of this.carGeo){
+    if(this.carGeo.size<=96)break
+    if(live.has(g))continue
+    g.dispose();this.carGeo.delete(k)
+   }
+  }
   // the crew: their fighters, walking and aiming (and riding their motorcycles)
   this.foamReset()
   // (`f` is sync's focus body HERE; inside the loop below `f` is the fighter's model and shadows

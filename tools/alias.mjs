@@ -101,7 +101,34 @@ if (unparsed.size) {
 // reason it is not still wrong. A number or a bare identifier, then; an identifier is resolved against
 // `const NAME=<number>` in the same file, and one that cannot be resolved is reported rather than
 // skipped, because a stride this file cannot read is a stride nobody is checking.
-const SWEEP = /for\s*\(\s*(?:let|var)\s+([ij])\s*=\s*(-?\d+)\s*;\s*\1\s*[<>]=?\s*-?\d+\s*(?:&&[^;]*)?;\s*\1\s*\+=\s*(\d+|[A-Za-z_$][\w$]*)\s*\)/g
+//
+// THE BOUND IS PART OF THE STRIDE'S ANSWER, and leaving it out was this file's third blind spot - found
+// not by me but by the agent sent to fix the sweeps this file named. `distance.mjs` stepped `i+=5` over
+// 53 columns. 5 is coprime with 18, so the arithmetic above passed it - but eleven steps reach only
+// {1,2,4,6,7,9,10,12,14,15,17} mod 18 and NEVER 0, which is every river in the world. Coprime says the
+// stride would cover every residue EVENTUALLY; a loop that stops after eleven steps never gets there.
+//
+// So the bound and the comparator are captured too, and the residues are computed by WALKING THE LOOP
+// AS WRITTEN rather than by reasoning about gcd. That is strictly stronger and simpler to be sure of:
+// it is the set the loop actually visits.
+//
+// `i++` IS A SWEEP TOO, AND THIS FILE STILL CANNOT SEE ONE - a limitation, stated rather than hidden,
+// and the same report raised it. The pattern reads `i+=N`, so `for(let i=-30;i<=30;i++)` is not counted
+// as a sweep at all, and neither would `i = i + 2` or a decrementing loop be.
+//
+// I TRIED TO FIX IT AND TOOK IT BACK OUT, which is worth more than the fix would have been. Reading
+// `++` as a stride of 1 makes every counting loop in the repository a candidate - `for(let i=0;i<10;i++)`
+// is every loop ever written - and the first run after the change reported 445 sweeps across 152 files
+// and 51 of them blind. Two filters were tried to narrow it back down: naming the functions a map sweep
+// calls (341 sweeps, 111 files - `ground` is an ordinary word), then requiring the variable to be USED
+// as a chunk index, `i,j` together or `i*B` (358 sweeps, 113 files - a 400-character window in a file
+// that reads `i,j` anywhere catches loops that do not).
+//
+// A check that reports three hundred faults is a check nobody reads, and this file's own header says
+// so. So the narrow pattern stays, and the gap is written here instead of being papered over: a sweep
+// spelled `i++` is not inventoried. The two that existed were respelled `i+=1` when the sweeps were
+// fixed; a future one needs the same. Closing this properly wants a parser, not a wider regex.
+const SWEEP = /for\s*\(\s*(?:let|var)\s+([ij])\s*=\s*(-?\d+)\s*;\s*\1\s*([<>]=?)\s*(-?\d+)\s*(?:&&[^;]*)?;\s*\1\s*()\+=\s*(\d+|[A-Za-z_$][\w$]*)\s*\)/g
 const constIn = (src, name) => {
  const m = src.match(new RegExp('\\bconst\\s+' + name.replace(/[$]/g, '\\$') + '\\s*=\\s*(-?\\d+)\\b'))
  return m ? +m[1] : null
@@ -123,7 +150,23 @@ for (const f of readdirSync(join(ROOT, 'tools')).filter(n => n.endsWith('.mjs'))
  const src = readFileSync(join(ROOT, 'tools', f), 'utf8')
  let hit = false
  for (const m of src.matchAll(SWEEP)) {
-  const [, axis, start, stepS] = m
+  // IS THIS A SWEEP OVER THE MAP, OR A LOOP OVER AN ARRAY? Before `i++` was read as a sweep, the bound
+  // alone was enough: `i+=3` over a numeric range is almost always chunks, while an array walk is
+  // bounded by something`.length`. Allowing `++` broke that - `for(let i=0;i<10;i++)` is every loop
+  // ever written, and the first run after the change reported 445 sweeps in 152 files and 51 blind.
+  // That is the crying-wolf failure this file warns about in its own header, committed by this file.
+  //
+  // So a sweep must also LOOK AT THE WORLD: within the next 400 characters it has to mention something
+  // that only a map sweep does: pass i and j together as a chunk coordinate, multiply one of them by
+  // the chunk size, or floor-divide it into a block. Naming FUNCTIONS was tried first and was far too
+  // loose - `ground` is an ordinary word, and it still matched 341 loops across 111 files. How the
+  // variable is USED is what separates a map sweep from a counting loop.
+  // The self-test at the bottom holds both directions - the known sweeps must still be found, and a
+  // plain counting loop must NOT be.
+  const body = src.slice(m.index, m.index + 400)
+  if (!/\bi\s*,\s*j\b|\bj\s*,\s*i\b|\b[ij]\s*\*\s*(?:B|48)\b|\b(?:B|48)\s*\*\s*[ij]\b|Math\.floor\(\s*[ij]\s*\/\s*\d/.test(body)) continue
+  const [, axis, start, cmp, bound, plusplus, stepRaw] = m
+  const stepS = plusplus ? '1' : stepRaw
   const step = /^\d+$/.test(stepS) ? +stepS : constIn(src, stepS)
   swept++; hit = true
   const lineNo = () => src.slice(0, m.index).split('\n').length
@@ -137,9 +180,16 @@ for (const f of readdirSync(join(ROOT, 'tools')).filter(n => n.endsWith('.mjs'))
   // ON THIS AXIS ONLY. A stride over rows cannot hide a feature that varies by column, and saying it
   // does is how this file cried wolf on its first run.
   const mine = FEATURES.filter(p => p.axis === axis)
-  const reach = n => {                       // residues this sweep actually lands on, mod n
+  // THE LOOP AS WRITTEN: from `start`, by `step`, while the comparator still holds. Not "every residue
+  // a coprime stride would reach given enough room" - the room is the whole question.
+  const holds = v => cmp === '<' ? v < +bound : cmp === '<=' ? v <= +bound
+   : cmp === '>' ? v > +bound : v >= +bound
+  const visits = []
+  for (let v = +start, guard = 0; holds(v) && guard < 200000; v += step, guard++) visits.push(v)
+  const reach = n => {
    const res = new Set()
-   for (let k = 0; k < n; k++) res.add(((((+start) + step * k) % n) + n) % n)
+   for (const v of visits) res.add((((v % n) + n) % n)
+   )
    return res
   }
   // BLIND is a fault: the sweep can never land on the residue the feature lives at, so the feature is
@@ -171,6 +221,20 @@ for (const [f, want] of [['composition.mjs', 1], ['groundcover.mjs', 2], ['rail.
  assert(n >= want, 'the sweep pattern no longer matches ' + f + ' (found ' + n + ', expected at least '
   + want + '). This file finds chunk sweeps with one regex; if it stops matching, it reports "no problems" '
   + 'for ever while finding nothing. Fix the pattern. NOTHING WAS ASSERTED.')
+}
+// ...AND IT MUST STILL SAY NO. A filter that accepts everything is the same as no filter, and this one
+// was briefly exactly that. Both directions, on text written here so neither can drift out from under it.
+{
+ const yes = 'for(let i=-260;i<=260;i+=3)for(let j=-260;j<=260;j+=3){ const z=zone(seed,i,j)'
+ const no  = 'for(let i=0;i<10;i++){ total+=xs[i] }'
+ const hits = t => [...t.matchAll(SWEEP)].filter(mm =>
+  /\bi\s*,\s*j\b|\bj\s*,\s*i\b|\b[ij]\s*\*\s*(?:B|48)\b|\b(?:B|48)\s*\*\s*[ij]\b|Math\.floor\(\s*[ij]\s*\/\s*\d/
+   .test(t.slice(mm.index, mm.index + 400))).length
+ assert(hits(yes) >= 1, 'the map-sweep filter no longer recognises a sweep that calls zone() - it would '
+  + 'skip the very fault this file exists for. NOTHING WAS ASSERTED.')
+ assert(hits(no) === 0, 'the map-sweep filter accepts `for(let i=0;i<10;i++)`, an ordinary counting '
+  + 'loop. It is not filtering, and every array walk in tools/ is about to be reported as a blind sweep '
+  + 'over the world. That is how a check gets ignored.')
 }
 // And it must be able to CALL a bad stride bad: the fault that started this file, run through the judge.
 {

@@ -69,17 +69,47 @@ ambulanceSolid(g)
 assert.equal([...g.world.items].filter(o=>o.block).length,0,
  'the ambulance scene is over and its solid is still in the world - an invisible wall in the street')
 
-// 4. IT DOES NOT BLOCK WHILE IT IS MOVING. It arrives and it leaves; a wall that slides down the
-//    road would shunt anyone beside it.
+// 4. IT BLOCKS WHILE IT IS MOVING TOO, AND THE BOX GOES WITH IT.
+//
+//    THIS ASSERTION USED TO SAY THE OPPOSITE, and that is the whole lesson. It read
+//    `assert.equal(movingWithSolid,0,'the ambulance is solid ... while it is still moving')` - it
+//    guarded the bug. The reasoning was "a wall that slides down the road would shunt anyone beside
+//    it", which sounds right until you count what it leaves: ambulance() has three phases, driving in
+//    over span/APPROACH seconds, 14 parked, then the same run out again. At MIN_RUN 56-96 m and
+//    APPROACH 12 m/s that is a third to a half of every ambulance's life on screen with no collision
+//    on it at all - and those are precisely the seconds it is moving, which is when a player aims at
+//    one. Robert reported driving through ambulances twice; the second time, this line was why.
+//
+//    A check can be green, deliberate, well argued and wrong about what it wants. Re-read the ones
+//    that assert an ABSENCE hardest: this one had a comment explaining why the hole was correct.
 {
  const g2=game(R,0)
- let movingWithSolid=0
+ let moving=0, movingWithSolid=0, followed=0, drift=0
+ let last=null
  for(let t=0;t<dur+40;t+=.25){
   g2.t=t
   const r=ambulance(g2), o=ambulanceSolid(g2)
-  if(r&&!r.parked&&o)movingWithSolid++
+  if(!r)continue
+  if(!r.parked){moving++;if(o)movingWithSolid++}
+  if(o){
+   // THE BOX MUST BE WHERE THE AMBULANCE IS, not where it was. A solid that lags is a solid in the
+   // wrong place, which is the same fault one level down.
+   const d=Math.hypot(o.x-r.x,o.y-r.y)
+   if(d>drift)drift=d
+   if(last&&(Math.abs(o.x-last.x)>.001||Math.abs(o.y-last.y)>.001))followed++
+   last={x:o.x,y:o.y}
+  }
  }
- assert.equal(movingWithSolid,0,'the ambulance is solid for '+movingWithSolid+' samples while it is still moving')
+ assert(moving>0,'no sample caught the ambulance moving, so this section asserted nothing at all')
+ assert.equal(movingWithSolid,moving,'the ambulance has no collision on it for '+(moving-movingWithSolid)
+  +' of the '+moving+' samples where it is moving - you can drive through it while it arrives and '
+  +'while it leaves, which is a third to a half of the time it is on screen')
+ assert(drift<.01,'the solid lagged the ambulance by up to '+drift.toFixed(2)+' m - the box is not '
+  +'where the vehicle is drawn')
+ assert(followed>4,'the solid never moved across '+moving+' moving samples ('+followed+' moves seen), '
+  +'so it is pinned somewhere and only looks attached')
+ console.log('          solid for all '+moving+' moving samples too, box following within '
+  +drift.toFixed(3)+' m across '+followed+' moves')
 }
 
 // 5. AND THE GAME CALLS IT. All of the above is a function nobody runs unless the step does.
@@ -93,7 +123,7 @@ assert.equal([...g.world.items].filter(o=>o.block).length,0,
 }
 
 console.log('ambulance: solid for all '+parkedFrames+' parked samples ('+box.w.toFixed(2)+' x '+box.l.toFixed(2)
- +' x '+box.h+' m), never while moving, and gone from the world when the scene ends')
+ +' x '+box.h+' m), solid while it drives in and out as well, and gone from the world when the scene ends')
 
 // AN AMBULANCE HAS TO ARRIVE, NOT APPEAR. Robert: "ambulances still spawn like right next to me
 // sometimes." They parked 6 m from the wreck - under a car and a half - so whatever the approach

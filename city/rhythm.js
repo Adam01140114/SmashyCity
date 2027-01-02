@@ -108,9 +108,28 @@ export const AMBULANCE_BOX={w:2.28,l:5.4,h:2.4}
 export function ambulanceSolid(g){
  const r=ambulance(g)
  const held=g.ambuSolid
- // gone, or driving away: take it out. A moving ambulance is not something to park a wall in front
- // of - it is leaving, and a solid that slides is a solid that shunts you off the road.
- if(!r||!r.parked){
+ // SOLID THE WHOLE TIME IT IS THERE, NOT ONLY WHILE PARKED.
+ //
+ // Robert, a second time, after the first fix: "I can still drive right through ambulances."
+ //
+ // He was right again, and the first fix is why. It made the ambulance solid only while `parked`,
+ // on the argument that "a solid that slides is a solid that shunts you off the road". Look at what
+ // that leaves. ambulance() above gives three phases: it drives in over `span/APPROACH` seconds, it
+ // sits for 14, and it drives away over the same run again. With the 56-96 m run MIN_RUN allows and
+ // APPROACH at 12 m/s that is 4.7-8.0 s of approach and the same again leaving, against 14 s parked -
+ // so between a THIRD AND A HALF of every ambulance's life on screen was a car-shaped hole, and those
+ // are the seconds it is moving, which is exactly when a player aims at it.
+ //
+ // And the worry it was avoiding does not survive the arithmetic either. This is not a wall that
+ // teleports: at 12 m/s the box advances 20 cm in a frame, which the same push-out that handles a
+ // parked one absorbs without drama. Being shunted by an ambulance that drove into you is not a bug;
+ // it is an ambulance that drove into you. Driving through one is a bug.
+ //
+ // (The old behaviour was not just shipped, it was ASSERTED: tools/ambulance.mjs read "never while
+ // moving" as the thing to protect. It also ran against a stub world, so it could say the item was
+ // placed and could never say the game collides with it. tools/ambuhit.mjs now drives a real car at
+ // a real ambulance in a real page, in every phase, which is the check this needed all along.)
+ if(!r){
   if(held){g.world.place(held,true);g.ambuSolid=null}
   return null
  }
@@ -118,8 +137,27 @@ export function ambulanceSolid(g){
  const across=Math.abs(r.dx)>Math.abs(r.dy)
  const bw=across?l:w, bl=across?w:l
  if(held&&Math.abs(held.x-r.x)<.01&&Math.abs(held.y-r.y)<.01)return held
- if(held)g.world.place(held,true)
- const o={type:'ambulance',id:'response/ambulance',x:r.x,y:r.y,w:bw,l:bl,h,block:true,mat:'metal'}
+ // MOVING, SO THE SAME OBJECT MOVES - it is not rebuilt. While it was solid only when parked this ran
+ // at most twice per scene and allocating a fresh item each time cost nothing. Solid while it drives,
+ // it runs EVERY FRAME for up to sixteen seconds, and a new object a frame is garbage in the middle of
+ // the 60 fps budget the rest of this work is spent defending.
+ //
+ // `gz` HAS TO GO WITH IT. world.js base() memoises the ground under an item on the item itself
+ // (`o.gz??=groundAt(...)`) because items do not move. This one does, so a kept gz is the ground where
+ // the ambulance USED to be - and on a street that falls away, a box held at the height of somewhere
+ // else is either a kerb you cannot see or a gap you drive through, which is the whole fault again one
+ // level down. The old code never met this because it made a new object every time.
+ if(held){
+  g.world.place(held,true)
+  held.x=r.x;held.y=r.y;held.w=bw;held.l=bl;held.gz=undefined
+  g.world.place(held)
+  return held
+ }
+ // noBreak: city/game.js collide() destroys any non-stone item a fast enough hit outscores, and this
+ // box stands for a vehicle the world goes on drawing whatever happens to it. Without the flag, one
+ // impact at 30 m/s removed the collision and left the ambulance on screen to be driven through -
+ // which is the second time Robert reported exactly that.
+ const o={type:'ambulance',id:'response/ambulance',x:r.x,y:r.y,w:bw,l:bl,h,block:true,mat:'metal',noBreak:true}
  g.world.place(o)
  g.ambuSolid=o
  return o
