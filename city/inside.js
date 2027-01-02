@@ -95,7 +95,11 @@ export function footRim(G,o,out=0){
 // stands is a door floating off its own step. tools/doorway.mjs fails when they drift apart.
 // The things whose top IS their ground - a ramp, a deck, a jetty, the ballast: they follow the land and
 // are never stood level on a foundation. One list, read by city/third.js too.
-export const FLATTOP=['ramp','dock','helipad','strip','deck','footbridge','railtrack']
+// `landing` is Alder Lake's jetty and the line above always described it - it was simply never on the
+// list, because while it claimed a 4 x 6 m block that sat wholly on the bank nobody noticed. Now that
+// the block covers the deck it draws, it straddles bank and lake bed, and standing it level on a
+// foundation means a grey slab 11.8 m long standing in the water under a thing held up by its piles.
+export const FLATTOP=['ramp','dock','helipad','strip','deck','footbridge','railtrack','landing']
 // EXACTLY the predicate city/third.js used, every term of it, now in one place. padTop's own copy was
 // missing `o.block` and the flat-topped types; it agreed on the enterable buildings it is asked about
 // and would not have agreed on anything else, which is how a shared rule starts coming apart.
