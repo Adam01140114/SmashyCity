@@ -1864,6 +1864,21 @@ void main(){
  // built, which is the sight plus prefetch (drive() has the whole account). A caller that has a
  // frustum to ask passes both; one that only knows a radius passes it once and nothing changes.
  sync(g,t,f=g.p,reach=150,vi=0,sight=reach){
+  // HOW FAR AWAY A BODY HAS TO BE BEFORE NOBODY CAN SEE IT - published for the simulation, because
+  // this file is the only one that knows how far it draws.
+  //
+  // `viewReach` is the distance to the furthest corner of the picture plus six tenths of a chunk of
+  // prefetch, maximised over every live view (drive, chase, on foot, each half of a split screen);
+  // every caller of sync() has just written its own into it. A body past it is past the far corner
+  // of every picture being drawn, by at least a chunk's half-diagonal. city/traffic.js drops traffic
+  // beyond this to a cheap kinematic update instead of a full physics body step - it keeps driving
+  // its route, it just stops paying for suspension, ground and collision that nobody can see.
+  //
+  // TUNE.farCoast is the developer's dial on it, in multiples of that reach. At 8 the radius is
+  // further than traffic is ever kept (traffic.js KEEP is 222 m), so nothing is ever cheap and the
+  // game steps every body exactly as it did before - the top of the range is the old behaviour, as
+  // it is for catchUp, chunkRate and reliefRows.
+  g.coastFrom=Math.max(g.viewReach||0,reach)*TUNE.farCoast
   const car=f.driveCar||f
   this.env.refresh(g,f,this.st)
   this.shadowKey=Math.round((this.st?.hour??13)*6)

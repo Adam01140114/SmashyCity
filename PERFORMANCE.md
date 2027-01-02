@@ -1791,3 +1791,122 @@ change should do. Both halves read **25–26 fps** on that run — *including th
 - **The scare was worth having.** The agent had already written down that its change could raise the
   body of the distribution. Believing that warning and measuring it properly is cheaper than
   discovering it from a player.
+
+## Traffic nobody can see: the cheap update, and why it is not a freeze (2027-01-01)
+
+The section above leaves four ways to shorten the tail with a price on each, and one of them is
+*"stop stepping bodies far from the player — traffic that stops behaving out of sight"*. Robert
+chose it, with a condition that changes what it is: **do not freeze them.** A car the player cannot
+see keeps advancing along its route on a cheap kinematic update; it just stops paying for the
+suspension, the ground and the collision sweeps. A player driving a loop must not be able to tell.
+
+| | |
+|---|---|
+| The change | `city/traffic.js` `coastStep()` and `unseen()`, the skip in `city/game.js step()`, the radius published by `city/third.js sync()` |
+| The dial | `TUNE.farCoast` in `city/tune.js`, the radius as a multiple of how far the live views draw. At 8 nothing is ever cheap - the old behaviour, as for `catchUp`, `chunkRate` and `reliefRows` |
+| The check | `tools/farcars.mjs` - counts, and a behaviour test that drives away and comes back |
+| Conditions | seed 413, one player, view 0, 844x390 at device pixel ratio 2, touch emulation, `Emulation.setCPUThrottlingRate` 6. Load printed with every figure |
+
+### The three figures this work was started on, re-measured first
+
+The brief carried three numbers from an earlier session. Re-taken with `tools/tailcost.mjs` on
+`99cb32c`, driving the 1,080 m rail north from 648,408 at 18 m/s, 2,871 frames, quality pinned at
+0.6, load 3.3:
+
+| claimed | measured | |
+|---|---|---|
+| 1,210 ms of work asked for per 1,000 ms at a 6x throttle | **1,172 ms** | holds. 327 ms/s of simulation (7,155 steps x 2.74 ms), 60 x 8.35 ms of drawing, 60 x 5.72 ms of everything else |
+| worst driving frame 148 ms | **128.2 ms** | same ballpark; a worst frame is ONE frame and this file's own rule is that an absolute is a mood |
+| more than half the remaining hitches are "the game's own echo" | **NO - 41 of 144** (28.5%) | that figure was taken BEFORE the `catchUp` fix, which is what removed it. The biggest single cause of the tail now is **building a chunk mesh, 59 of 144** |
+
+The third is the one worth carrying forward: **the accumulator fix worked, and the tail's leading
+cause has moved on.** Nothing had re-measured it, which is this file's own standing complaint about
+itself ("every impossible in this file should carry the date of the number that makes it so").
+
+### Where the radius comes from
+
+Not from a number anybody picked. Two tests, and both have to say nobody can see the car:
+
+1. **`g.inView(x,y,z)`** - `city/main.js` builds it every frame out of the cameras actually being
+   drawn. `traffic.js` already trusts it for recycling and stranding.
+2. **`g.coastFrom`** - `city/third.js sync()` publishes it out of `viewReach`, the distance to the
+   furthest corner of the picture plus six tenths of a chunk of prefetch, maximised over every live
+   view. Measured in the running game, view 0's is **60-82 m** and the chase camera's is 264.
+
+(1) alone is not enough and that is measured rather than assumed: over 1,717 frames a car read as in
+view at **100 m** while `viewReach` was 82, because `inView` measures from the camera's own smoothed
+centre, which lags the car. So the ring is the margin on top - `(the car's speed + the player's) *
+COAST_MAX`, plus the car's own length. `COAST_MAX` is not new either: it is the longest a far car
+already goes between decisions (`a.react` x 1.65).
+
+**The ring is asked FIRST and `inView` second, and that is a cost and not a preference.** In the
+behind-the-car views `inView` runs a full projection per live camera, and this question is asked of
+every street car on every one of the 120 steps a second.
+
+### What it bought: paired, with the null first
+
+`tools/simpairs.mjs`, 844x390 dpr 2, 6x throttle, car pinned at Old town, 8 s a sample after 10 s of
+warm-up thrown away.
+
+| | `step` us/body | pairs, and its spread | frame p50 | pairs |
+|---|---|---|---|---|
+| **NULL** (`99cb32c` against itself), 6 pairs, load **6.3-16.0** | 59.06 -> 52.89, **1.117x** | 3 of 6, 0.877-1.171x | 26.6 -> 20.6 ms, 1.29x | 3 of 6 |
+| **NULL again**, 8 pairs, load **3.1-4.9** - the load the real run was taken at | 54.21 -> 52.97, **1.023x** | **6 of 8, 0.883-1.109x** | 25.8 -> 25.8 ms, **1.00x** | 6 of 8 |
+| **REAL** (`99cb32c` against this change), 8 pairs, load **3.2-4.7** | 59.70 -> 47.70, **1.252x** | **8 of 8, 1.121-1.323x** | 28.9 -> 22.5 ms, **1.28x** | **8 of 8** |
+
+**Read the pairs, and read them against the null taken at the same load.** The first null was taken
+on a Mac at load 6-16 and its spread is the machine's, not the instrument's; the second is the one to
+compare against, and against it the result is as clean as this file's own criterion asks for:
+**the real run's SMALLEST pair (1.121x) is above the null's LARGEST (1.109x)** - disjoint ranges -
+and eight of eight in one direction is one chance in 256 against the null's six of eight, which is
+one in seven. The frame median says 1.28x against a null of 1.00x. And it was not bought with a
+smaller picture or a thinner city: **302,940 drawn pixels in both halves, 120 steps a second in both,
+52.5 cars against 52.**
+
+### And a tighter instrument, because the dial makes one possible
+
+`simpairs` compares two page loads, and two page loads are two different worlds (trap 13). `farCoast`
+is an off switch by construction, so the two halves can be the SAME page, the SAME fleet and the SAME
+second: flick it 8 / 1 / 8 / 1 and time `g.step` per body-step in each four-second window.
+
+| 10 reps, one page, 6x throttle, load 3.0-4.3 | median | reps the cull won | spread |
+|---|---|---|---|
+| **NULL** (1 against 1) | 0.980x | **2 of 10** | 0.907 - 1.019x |
+| **REAL** (8 against 1) | 1.085x | **8 of 10** | 0.907 - 1.305x |
+
+Its null is three times tighter than `simpairs`'s, which is the point of it. Its median is lower, and
+the reason is in its own output: **a parked car is a full physics body and they accumulate.** The
+fleet grows from 47 bodies a step to 73 over the two minutes the run takes, as `parkTick` fills in
+every `vehicle` item within 211 m, and not one of them is ever coastable. Over the first five reps
+(47-61 bodies) the ratios are 1.248, 1.305, 1.228, 1.014, 1.230 - a median of 1.23, which is
+`simpairs`'s figure. Over the last five (64-73 bodies) they are 1.147, 0.907, 1.118, 1.071, 0.911.
+**The same change is worth a quarter or a fourteenth of the simulation depending on how much of the
+fleet is standing still**, and anybody quoting one number for it should say which.
+
+### The count, which no machine can flatter or slander
+
+`tools/farcars.mjs` counts **full body steps per body per simulation step** - `game.js step()` calls
+`this.terrain(a,h)` once for every ground body it runs a full step on, so wrapping that one method
+counts exactly the bodies that paid. It is a ratio of two counts, so it reads the same on a loaded
+Mac, a quiet one and Robert's phone:
+
+| driving out 170 m and back, 1,380 frames | |
+|---|---|
+| as shipped | **0.726 - 0.737 full body steps per body per step** |
+| `farCoast` at the top of its range | **0.9998 - 1.0002** |
+| frames in which a car on the cheap update was on screen | **0 of 1,380** |
+| cars left out of sight for 4 s or more | drove **92-118 m median at 8.7-10.2 m/s**, all of them on road |
+
+**27% of the per-body sweep is gone and 20% of the simulation's time with it** - the gap between the
+two being the part of `g.step` that is not the per-body sweep, and the cheap update's own cost.
+
+### The parked cars are the next thing in this number, and nobody has looked at them
+
+Counted in the running game while driving: of **53-55 bodies** the simulation steps, **23-26 are
+parked cars** - vehicles spawned from the world's own `vehicle` items, standing still, each paying
+for its ground, its four wheel samples, its suspension pose, its deck search, its weather contact and
+two collision sweeps, 120 times a second, for ever. They are not in this change's scope because
+`keep()` holds them to 134 m, which is inside anything the player can see, and a parked car you can
+see is one you can crash into. **But a motionless body whose wheels are on ground that cannot move
+does not need a suspension solve at all**, and that is a bigger population than the far traffic this
+section is about.

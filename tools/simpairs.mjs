@@ -251,8 +251,18 @@ try{
  console.log('pairs the after won: '+wins+' of '+rows.length
   +'   smallest ratio '+Math.min(...rows.map(r=>r.ratio)).toFixed(2)+'x'
   +'   largest '+Math.max(...rows.map(r=>r.ratio)).toFixed(2)+'x')
- console.log('READ THE PAIRS, NOT THE RANGES. '+wins+' of '+rows.length+' in one direction is one chance in '
-  +Math.pow(2,rows.length)+' if the change does nothing.')
+ // THE ODDS ARE OF WHAT WAS SEEN, NOT OF A CLEAN SWEEP. This line used to print 2^n whatever `wins`
+ // was, so a null that came back 6 of 8 - a perfectly ordinary coin toss - was reported as "one
+ // chance in 256", which is the probability of EIGHT of eight. It is the sign test's one-sided tail:
+ // the chance of `wins` or more out of n, each a coin toss. 8 of 8 is 1 in 256; 6 of 8 is 1 in 6.9.
+ // A measurement tool that overstates its own significance is the one kind of bug that cannot be
+ // caught by reading the number it produces.
+ {const n=rows.length
+  let tail=0,c=1
+  for(let k=0;k<=n;k++){if(k>=wins)tail+=c;c=c*(n-k)/(k+1)}
+  const odds=Math.pow(2,n)/tail
+  console.log('READ THE PAIRS, NOT THE RANGES. '+wins+' of '+n+' or better in one direction is one '
+   +'chance in '+(odds>=10?Math.round(odds):odds.toFixed(1))+' if the change does nothing.')}
  console.log('steps a second   before '+med(rows.map(r=>r.before.stepsPerSec))+'   after '+med(rows.map(r=>r.after.stepsPerSec))
   +'      renders per animation frame   before '+med(rows.map(r=>r.before.rendersPerFrame))+'   after '+med(rows.map(r=>r.after.rendersPerFrame)))
  console.log('drawn pixels     before '+med(rows.map(r=>r.before.pixels))+'   after '+med(rows.map(r=>r.after.pixels))

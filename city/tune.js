@@ -97,6 +97,19 @@ export const TUNE={
  // about 81 frames, which at 18 m/s is 30 m of travel. 81 is the whole grid in one frame, which is
  // the old behaviour.
  reliefRows:2,        // rows of the distant relief rebuilt per frame: lower is smoother
+ // How far past the far corner of the picture a car has to be before it drops off the full physics
+ // step, as a MULTIPLE of how far the live views actually draw (city/third.js sync() works the radius
+ // out of `viewReach` and hands it to the simulation as `g.coastFrom`). It is a multiple rather than
+ // a distance on purpose: the drive view sees about 80 m of ground and the chase camera 264, so any
+ // fixed number of metres would be generous in one and wrong in the other.
+ //
+ // A car past it is NOT frozen - it keeps reading its own route and driving along it on a cheap
+ // kinematic update at its own acceleration and yaw rate (city/traffic.js coast()). What it stops
+ // paying for is the ground under its wheels, the suspension, the deck search and the collision
+ // sweeps, none of which decides where a car you cannot see ends up. At 8 the radius is further than
+ // traffic is ever kept at all (KEEP is 222 m), so every body gets the full step and the game is
+ // exactly what it was - the top of the range is the old behaviour.
+ farCoast:1,          // multiples of the view's own draw distance before a car coasts: higher steps more bodies
 }
 const DEFAULTS={...TUNE}
 // WHICH KIND OF KNOB EACH ONE IS, because the two kinds obey different laws and tools/tune.mjs
@@ -109,7 +122,10 @@ export const TUNE_KIND={relief:'world',roadFlat:'world',traffic:'world',props:'w
  // Neither of these generates anything and neither moves the ground - they say WHEN work the game was
  // already going to do is allowed to happen, which is a statement about how the world is drawn and
  // played, not about what is in it. Both are read by city/main.js.
- catchUp:'view',chunkRate:'view',reliefRows:'view'}
+ catchUp:'view',chunkRate:'view',reliefRows:'view',
+ // Generates nothing and moves no ground: it says which BODIES the simulation pays full price for,
+ // and the radius it is a multiple of is worked out by city/third.js out of how far that view draws.
+ farCoast:'view'}
 export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
  // THE BOTTOM OF THIS RANGE IS A RULE, NOT A TASTE. The band's lower edge is
  // max(occluder base + 0.35, your car + this), so at a floor below the height of a parked car the
@@ -122,7 +138,17 @@ export const TUNE_RANGE={relief:[0,2],roadFlat:[0,2],traffic:[0,2],props:[0,2],
  // The TOP of each of these two is the old behaviour, deliberately: 15 frames of catch-up is the flat
  // quarter of a second a 60 fps device used to get, and 16 chunks is more than a row, so nothing is
  // held back. The bottom is one, because nought would be a game whose world never arrives.
- catchUp:[1,15],chunkRate:[1,16],reliefRows:[1,81]}
+ catchUp:[1,15],chunkRate:[1,16],reliefRows:[1,81],
+ // 8 x the drive view's ~80 m reach is 640 m, and traffic is never kept past 222 (traffic.js KEEP),
+ // so the top of this range steps every body exactly as the game did before it existed.
+ //
+ // AND THE BOTTOM IS BELOW THE DEFAULT, WHICH IS SAFE BECAUSE THE RADIUS IS ONLY THE MARGIN. The
+ // hard guarantee that a car on screen keeps its full physics is not this number at all - it is
+ // g.inView, the renderer's own on-screen test, which traffic.js unseen() asks FIRST and which no
+ // setting of this dial can talk round. So turning it below 1 narrows the margin and cannot put a
+ // visible car on the cheap update. (A view knob's range has to contain its own default strictly -
+ // tools/tune.mjs - and that is how a slider with a dead end gets noticed.)
+ farCoast:[.75,8]}
 // what to call each one in a menu, and what it does in a sentence a person can act on
 export const TUNE_LABEL={
  relief:['Terrain relief','0 is flat ground, 1 is the world as shipped, 2 is twice the hills'],
@@ -138,6 +164,7 @@ export const TUNE_LABEL={
  catchUp:['Catch-up after a hitch','how many frames of world time the game replays after one slow frame. Lower is smoother afterwards - the hitch stays one frame instead of dragging four behind it; higher keeps the world exactly on real time'],
  chunkRate:['World built per frame','how many chunks of world may be generated in one frame. Lower spreads the row that arrives every 48 m over more frames; higher brings it in sooner'],
  reliefRows:['Distant relief per frame','how many rows of the far-off land are rebuilt in one frame when it recentres. Lower spreads the rebuild over more frames; nothing on screen changes either way'],
+ farCoast:['Full physics out to','how far past the edge of the picture a car keeps its full physics, as a multiple of how far this view draws. Cars beyond it still drive their routes, they just stop paying for suspension and collision nobody can see. Turn it up to step every car in the world exactly as before'],
 }
 // SWITCHES, as against the dials above. A dial is "how much of this"; a switch is "is this here at
 // all", and some of the world is the second kind - a thing is either built or it is not.

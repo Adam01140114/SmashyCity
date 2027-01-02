@@ -8029,3 +8029,76 @@ rather than at the station, which therefore carries the hill's own gradient divi
 `tools/railwall.mjs` counts and prints those rather than dropping them, because a check that quietly
 narrows to the part its own fix reaches has stopped measuring its subject. `tools/railbatter.mjs` is
 green on them through its `need` exemption, and that remains the right bound for the question it asks.
+## A method called `coast` on an object that already had a property called `coast`
+
+**2027-01-01.** The far-traffic cull went in as a method on `Traffic` called `coast(a,dt)`. Eleven
+traffic checks passed. `tools/chop.mjs` - a test about a chop shop - died on its seed-1 world:
+
+```
+  const k=4+Math.floor(r()*(pts.length-8)),[x0,y0]=pts[k]
+  TypeError: undefined is not iterable
+```
+
+`onCoast()`, forty lines up the same file, caches the Breakwater coast road's point list as
+`this.coast??=bwRoad(g.seed)`. A method on the prototype is a truthy value, so `??=` never assigned,
+`pts` was the new function, `pts.length` was its arity (2), and `pts[k]` was undefined. **Every
+coast-road spawn in the game died**, on every seed whose start is in that band, in a file the change
+never touched.
+
+Three things worth keeping:
+
+- **It was caught by a check about something else entirely.** Nothing in the eleven traffic checks
+  run first goes near the Breakwater coast road; `chop.mjs` does, because it builds thirty worlds to
+  find a parkade. Run the checks that bear on your change AND something that builds a lot of worlds.
+- **`this.<name>` on a long-lived game object is the same namespace as the class's methods**, and
+  `city/traffic.js` is 1,300 lines with a dozen caches hung on `this`. `tools/exports.mjs` and
+  `tools/typenames.mjs` both exist for collisions, and neither can see this one: it is not an export
+  and it is not a model type. The only defence is to grep the file for the name first.
+- **The flag went the same way, pre-emptively.** The cheap update marks a body `a.coasting`, not
+  `a.far`: `p.far` is already a pedestrian's crossing direction in `city/curb.js` and `walk.far` is
+  the auto-walk's distance in `city/main.js`. Neither is a car, so `a.far` would have worked - and
+  "would have worked" is how the first one looked too.
+
+## A null run taken on a busier machine is not the null for a quiet one
+
+**2027-01-01.** `tools/simpairs.mjs`'s null - the same tree against itself - came back **1.117x on
+`step us/body`, 3 of 6 pairs, spread 0.877-1.171x**, at load 6.3-16.0. The real run half an hour
+later read 1.252x, 8 of 8, at load 3.2-4.7. Both halves of each pair are matched, so the real result
+stands on its own; but quoting the two side by side compares a noise floor measured on a busy Mac
+with an effect measured on a quiet one, and the noise floor is the thing the load moves.
+
+Re-run at load 3.1-4.9 - the load the real run was taken at - the same null reads **1.023x, 6 of 8,
+spread 0.883-1.109x**, and the frame median 1.00x. That is a different instrument: against the busy
+null the real run's smallest pair (1.121x) sits inside the noise, and against the quiet one it sits
+ABOVE the noise's largest pair, which is this repository's own criterion for a real difference.
+**A noise floor is a property of the machine at a moment, not of the instrument**, so it is taken at
+the same moment as the thing it is the floor under.
+
+### And `simpairs` was overstating its own odds
+
+The line it prints under the frame table - *"N of M in one direction is one chance in 2^M"* - printed
+2^M whatever N was. The quiet null came back 6 of 8, an ordinary coin toss, and was reported as "one
+chance in 256", which is the probability of EIGHT of eight. It is the sign test's one-sided tail and
+it now computes it: 8 of 8 is 1 in 256, 6 of 8 is 1 in 6.9, 3 of 6 is 1 in 1.5. **A measurement tool
+that overstates its own significance is the one kind of bug that cannot be caught by reading the
+number it produces** - every figure it gave was correct, and the sentence under them was not.
+
+### And the dial is a better instrument than two worktrees
+
+Every smoothness change in `city/tune.js` has a dial whose top is the old behaviour. That makes a
+measurement possible that `simpairs` cannot take: flick the dial inside ONE page and time the two
+settings in alternating four-second windows. One page load, one fleet, one machine state - so
+PERFORMANCE.md's trap 13 (two page loads are two different worlds) does not apply at all. Measured
+the same night, ten reps each:
+
+| | null | real |
+|---|---|---|
+| `tools/simpairs.mjs`, two worktrees | 1.117x, 3 of 6, spread 0.877-1.171 | 1.252x, 8 of 8 |
+| the dial flicked in one page | **0.980x, 2 of 10, spread 0.907-1.019** | 1.085x, 8 of 10 |
+
+**The dial's null is three times tighter.** Its median is lower, and its own output says why: parked
+cars accumulate while the car stands still (47 bodies a step at the start of a two-minute run, 73 at
+the end) and none of them is ever far, so the share of the fleet the change can reach falls as the
+run goes on. Over the first five reps it reads 1.23; over the last five, 1.07. **An instrument that
+runs long enough for the population to change is measuring two populations**, and the fix is to say
+so rather than to average them.

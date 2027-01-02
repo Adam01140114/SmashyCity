@@ -203,6 +203,86 @@ const bendSpeed=(path,fast)=>{if(path.length<8)return 10;const a=path[0],b=path[
 // how far off a two-lane corridor road's centre line its traffic drives, as a fraction of the road's
 // half width: 0.409 is the 2.7 m it has always been on a 6.6 m half width.
 const CORRIDOR=.409
+
+// ================ TRAFFIC NOBODY CAN SEE: THE CHEAP UPDATE, NOT A FREEZE ======================
+//
+// Robert: "a smooth 60fps at all times". The median is within half a frame of 60 on a phone-class
+// budget; what is left is the TAIL, and one of the costed ways to shorten it has always been "stop
+// stepping bodies far from the player" (PERFORMANCE.md, "Is the tail under 16.7 ms?"). The reason
+// nobody took it is written next to it: *traffic that stops behaving out of sight*. A row of cars
+// parked where you left them, that all start moving again as you come back round the block, is
+// worse than a dropped frame - and a player driving a loop would see it every lap.
+//
+// SO NOTHING HERE FREEZES. A car the player cannot see keeps driving its route: it still reads
+// civil() - its lane, its junction, its turn, its red light, its roundabout - and still advances
+// along it, at its own acceleration and its own yaw rate. What it stops paying for is the FULL BODY
+// STEP in city/game.js: the ground under its middle, the four ground samples under its wheels, the
+// suspension pose, the deck search, the weather contact, the scene collision sweep, the world-item
+// sweep and the rock list. None of those decides where a car you cannot see ends up; all of them
+// cost the same whether anybody is looking or not.
+//
+// WHERE THE RADIUS COMES FROM, AND IT IS NOT A NUMBER ANYBODY PICKED. Two tests, and both have to
+// say "nobody can see this":
+//
+//  1. `g.inView(x,y,z)` - main.js builds it every frame out of the cameras that are ACTUALLY being
+//     drawn, through third.js's own projection for the 3D views and the drawn frustum for the flat
+//     ones. It is the game's own answer to "is this on screen", and traffic.js already trusts it
+//     for recycling and stranding. It is exact, and it is checked first.
+//  2. `g.coastFrom` - third.js publishes it in sync(), out of `viewReach`, which is the distance to
+//     the furthest corner of the picture PLUS six tenths of a chunk of prefetch, maximised over
+//     every live view (the drive view, the chase camera, on foot, split screen). A car beyond it is
+//     beyond the far corner of every picture being drawn, by at least 28.8 m.
+//
+// (1) is this frame's answer and (2) is a ring, because a camera lags and swings: measured in the
+// running game, a car read as on screen at 100 m while `viewReach` was 82, because `inView` measures
+// from the camera's own smoothed centre and not from the car. The ring is the margin on top - the
+// distance the gap between the two can close while the car sits on the cheap update:
+// `(its speed + the player's) * COAST_MAX`, plus its own length. Nothing is guessed: every term is a
+// number the game already keeps.
+//
+// MEASURED: over 1,381 frames of driving out 170 m and back at a phone viewport, NOT ONE car that
+// this called far was in view in the same frame - and the simulation ran a full body step for 0.73 of
+// the bodies in the world instead of 1.00. tools/farcars.mjs asserts both, every run.
+//
+// NO RENDERER, NO OPTIMISATION. `g.coastFrom` is written by the thing that draws; with nothing
+// drawing (a node check, the 2D view on its own) it is undefined and every car keeps the full step,
+// which is exactly the old behaviour.
+//
+// COAST_MAX is the longest a far car may go between cheap updates, and it is this file's own number:
+// a driver's reaction interval is `a.react` (0.066-0.144 s) and a far car already gets COAST_SLOW of
+// them between decisions - the rate the game ALREADY judges to be enough for a car this far away.
+// 0.144 * 1.65 = 0.238 s is the worst case of that, rounded up.
+export const COAST_SLOW=1.65,COAST_MAX=.24
+// WHICH CARS MAY. Ordinary street traffic on the ground, in one piece, under its own steering.
+// Everything else keeps the full step: a deck or a highway lane because what holds the car up is the
+// deck's own geometry and not the ground; anything airborne, rolled, sinking, reversing out of a
+// kerb or parked across a road for a roadblock because each of those is a state the full physics is
+// in the middle of resolving; police because they are chasing somebody, which is to say they are
+// near them; and anything the game has a plan for (a mission, a legend, a vehicle that belongs to a
+// parking spot) because a plan is not a route.
+export const coastable=a=>a.who==='traffic'&&a.hp>0&&!a.parked&&!a.home&&!a.mission&&!a.shot
+ &&!a.deck&&!a.hw&&!(a.z>.05)&&!(a.flip>0)&&!(a.wet>0)&&!(a.reverse>0)&&a.blocking===undefined
+// ...AND WHETHER ANYBODY CAN SEE IT. `d` is the distance to the nearest player, which the caller
+// usually has in hand already.
+//
+// THE RING IS ASKED FIRST AND `inView` SECOND, AND THAT ORDER IS A COST AND NOT A PREFERENCE.
+// `g.inView` is the authority, but in the behind-the-car views it answers by running a full
+// projection through third.js for every live camera, and this is asked for every street car on every
+// one of the 120 steps a second. Asked first it would add thousands of projections a second to pay
+// for a question two multiplies can usually settle - and in those same views the ring is wider than
+// traffic is ever kept, so it correctly returns "somebody could see this" before `inView` is reached
+// at all. The ring can only ever be generous: it is the picture's own far corner PLUS prefetch plus a
+// closing margin, so nothing it lets through was in shot, and `inView` still has the last word on
+// everything it does let through.
+export function unseen(g,a,d){
+ const from=g.coastFrom
+ if(!(from>0))return false
+ const p=g.nearest(a)
+ if(d===undefined)d=distance(a,p)
+ if(!(d>from+(a.v+p.v)*COAST_MAX+(a.p.l||4)))return false
+ return !g.inView?.(a.x,a.y,a.z||0)
+}
+
 export class Traffic{
  constructor(g){
   this.nextStop=10;this.delivery=true
@@ -1007,6 +1087,86 @@ export class Traffic{
   if(speed<.25&&a.forward<2.2){a.ctrl={turn,gas:0,brake:1,lock:true};return}
   a.ctrl={turn,gas:clamp((speed-a.forward)*.47,0,1),brake:clamp((a.forward-speed)*.24,0,1),lock:true,hand:false}
  }
+ // THE GAP TO THE CAR IN FRONT, and the only rule out of decide() that the cheap update keeps.
+ //
+ // Everything else decide() does - the bypass, the room it makes for an ambulance, the yielding at a
+ // junction, the detour round a site, the comfortable speed for the gradient - is a refinement
+ // nobody off screen can appreciate. This one is different in kind: two cars in one lane with
+ // nothing between them DRIFT TOGETHER. Their preferred speeds differ by several metres a second, so
+ // a minute of coasting closes any gap there was, and then the view comes round on two cars standing
+ // inside each other. So the forward gap is kept, as a speed cap, in one O(n) pass of arithmetic -
+ // no ground, no surface, no solve.
+ gapAhead(a,ux,uy){
+  const cars=this.g.cars
+  // how far ahead to look is decide()'s own window, to the metre - `x>Math.max(21,10+a.v*1.5)` in the
+  // following loop below - so this is the same question over the same distance, not a second opinion
+  const look=Math.max(21,10+a.v*1.5)
+  let cap=Infinity
+  for(let i=0;i<cars.length;i++){
+   const b=cars[i]
+   if(b===a||b.hp<=0)continue
+   const dx=b.x-a.x,dy=b.y-a.y
+   if(dx*dx+dy*dy>look*look)continue
+   if(Math.abs((b.z||0)-(a.z||0))>2.8)continue
+   const along=dx*ux+dy*uy
+   if(along<=0)continue                                   // behind: not this car's problem
+   if(Math.abs(dx*uy-dy*ux)>a.r+b.r+.4)continue           // in another lane
+   // the room there is, once both cars' bodies are out of it, closed at the rate the car in front is
+   // going: the same shape as decide()'s own following law, with its comfort terms taken out
+   const room=along-(a.p.l+(b.p?.l||1))*.5-1.5
+   const ahead=Math.max(0,b.vx*ux+b.vy*uy)
+   cap=Math.min(cap,Math.max(0,ahead+room*1.25))
+  }
+  return cap
+ }
+ // A CAR NOBODY CAN SEE STILL HAS SOMEWHERE TO BE. `dt` is the wall of world time since this car was
+ // last touched, which is at most COAST_MAX.
+ //
+ // IT FOLLOWS THE ROAD THE WAY A DRIVER DOES: it turns its nose towards the next point on its own
+ // route, at its own yaw rate, and drives forward. civil() puts that point in the car's own lane,
+ // eight to twenty metres ahead, and hands back a fresh one every time this runs - so tracking it is
+ // tracking the carriageway, and the heading can lag it by at most one yaw-rate-limited swing. What
+ // that is NOT is a guarantee, which is why tools/farcars.mjs reads the surface under every car that
+ // comes back into sight rather than taking this paragraph's word for it.
+ coastStep(a,dt){
+  const goal=a.goal=this.civil(a)
+  let dx=goal.x-a.x,dy=goal.y-a.y
+  const d=Math.hypot(dx,dy)
+  if(!(d>.001)){a.state='Waiting';return}
+  dx/=d;dy/=d
+  // THE HEADING FIRST, AT THE CAR'S OWN YAW RATE. p.yaw is the peak the full physics can reach
+  // (physics.js move(): `aim = steer*p.yaw*...`), so using it as the cap lets the car turn as fast
+  // as it really can and never faster - a bus takes a corner at 1.6 rad/s and a Pip at 3.35.
+  const aim=Math.atan2(dx,dy),swing=Math.atan2(Math.sin(aim-a.a),Math.cos(aim-a.a))
+  a.a+=clamp(swing,-a.p.yaw*dt,a.p.yaw*dt)
+  // ...then the speed, at the car's own acceleration and brake (m/s^2, the same two numbers move()
+  // works from), capped by the gap to whatever is in front of it
+  const want=Math.max(0,Math.min(goal.speed,a.p.speed,this.gapAhead(a,dx,dy)))
+  const dv=want-a.v
+  a.v=Math.max(0,a.v+(dv>0?Math.min(dv,a.p.accel*dt):Math.max(dv,-a.p.brake*dt)))
+  // ...and it goes where its nose is now pointing
+  const s=Math.sin(a.a),c=Math.cos(a.a)
+  a.x+=s*a.v*dt;a.y+=c*a.v*dt
+  a.vx=s*a.v;a.vy=c*a.v;a.forward=a.v
+  a.age+=dt
+  // THE STATE THE FULL STEP WILL FIND WHEN THE PLAYER COMES BACK. Everything here is either what the
+  // physics would have produced on level road or what says "this body was placed, not driven".
+  a.z=0;a.vz=0;a.air=0;a.floor=0;a.deck=null;a.surface='road'
+  a.drift=0;a.slip=0;a.omega=0;a.spin=0;a.steer=0;a.lean=0;a.pitch=0
+  a.tpitch=0;a.troll=0;a.axleLift=0;a.tgrade=0;a.ramped=null
+  a.gas=a.v<want?1:0;a.brake=a.v>want?1:0
+  a.ctrl={turn:clamp(swing*1.8,-1,1),gas:a.gas,brake:a.brake,lock:true}
+  // THE DOOR game.js ALREADY HAS for a body that was moved rather than driven. terrain() clears its
+  // slope memory when `a.gx` is undefined ("moved there in one go - a test, a respawn, a door - not
+  // driven: no slope speed to carry, no launch"), and that is exactly what a coast is. Without it
+  // the first full step after coasting reads the height difference over a three-metre jump as one
+  // step's worth of gradient, hands the car `dG/h` of vertical speed, and crestLift can launch it.
+  a.gx=undefined
+  // the stuck/standing bookkeeping step() does for a near car, kept honest so that a car which sits
+  // at a red light out of sight for STRAND seconds is still recycled exactly as it is today
+  if(a.v<1.2)a.standing=(a.standing||0)+dt;else a.standing=0
+  a.stuck=Math.max(0,a.stuck-dt*2)
+ }
  step(h){
   const g=this.g
   if(g.t>this.nextStop){
@@ -1053,7 +1213,27 @@ export class Traffic{
   }
   for(let i=0;i<g.cars.length;i++){
    let a=g.cars[i]
+   // `coasting` is set and cleared HERE, once per car per step, and nowhere else - so a car that
+   // anybody can see cannot be carrying a stale one when city/game.js reads it a few lines of the
+   // same step later. Clearing first and setting it below is the whole of that guarantee.
+   //
+   // AND IT IS NOT CALLED `far`. A generic name on a shared object is how this change cost a check:
+   // the cheap update was first written as a METHOD called coast(), and `this.coast` is already the
+   // Breakwater road's cached point list in onCoast() above - `this.coast??=bwRoad(seed)` found a
+   // function there, never assigned, and every coast-road spawn in the game died on pts[k] being
+   // undefined. tools/chop.mjs caught it, in a test about a chop shop. Grep the whole file for a name
+   // before you add one to an object this many things write to.
+   a.coasting=false
    if(a.who==='legend'||a.who==='player'||a.parked||a.who==='air'||a.who==='sea'||a.who==='ufo')continue     // (police helicopters: city/air.js; boats: sea.js)
+   // OFF EVERY SCREEN: the cheap update instead of the full body step (coastStep() above).
+   if(coastable(a)&&unseen(g,a)){
+    a.coastDt=(a.coastDt||0)+h
+    a.think-=h
+    if(a.think<=0){this.coastStep(a,a.coastDt);a.coastDt=0;a.think=a.react*COAST_SLOW}
+    a.coasting=true
+    continue
+   }
+   a.coastDt=0
    if(a.nextFare<g.t&&a.hp>0&&a.v>4&&!a.pass&&!a.deck&&!a.curve&&!a.rb&&a.state==='Cruising'){
     const mid=Math.max(Math.abs(a.x-nearest(a.x)),Math.abs(a.y-nearest(a.y)))
     if(mid>17){
@@ -1069,7 +1249,7 @@ export class Traffic{
    if(a.think<=0){
     this.decide(a)
     const p=g.nearest(a)
-    a.think=a.react*(a.who==='traffic'&&!a.deck&&!a.pass&&a.v<17&&(p.x-a.x)**2+(p.y-a.y)**2>115**2?1.65:1)
+    a.think=a.react*(a.who==='traffic'&&!a.deck&&!a.pass&&a.v<17&&(p.x-a.x)**2+(p.y-a.y)**2>115**2?COAST_SLOW:1)
    }
   }
  }

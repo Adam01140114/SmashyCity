@@ -11664,3 +11664,60 @@ naming the right place. `tools/rail.mjs`, `tools/railbatter.mjs` and `tools/rail
 still over the declared batter, worst 54.11% at seed 413 -1243.9,-1488 on land falling 30%. No wall may
 stand in a carriageway, and the term that makes it steep is the landing floor, the one term in the face
 read at the point rather than at the station. `railwall` prints those every run.
+## Traffic you cannot see drives itself cheaply — 2027-01-01
+
+Robert wants a smooth 60 fps at all times. The median is already there on a phone-class budget; what
+is left is the tail, and `PERFORMANCE.md` has carried a costed list of four ways to shorten it for a
+week. He picked the third — **stop stepping cars far from the player** — and ruled out the other
+three by name, including spreading a chunk mesh over frames, because that is pop-in in front of the
+car. He added the condition that makes this different from what was costed: **do not freeze them.**
+
+So nothing here freezes. A car the player cannot see still reads its own route every sixth of a
+second — its lane, its junction, its turn, its red light, its roundabout, the gap to the car in front
+— and drives along it at its own acceleration and its own yaw rate. What it stops paying for is the
+rest of a full physics body step: the ground under its middle, the four ground samples under its
+wheels, the suspension pose, the deck search, the weather contact and the two collision sweeps. Drive
+a loop and the traffic is where traffic would be, not parked in a row where you left it.
+
+**The radius is not a number anybody picked.** `city/third.js` is the only thing that knows how far
+it draws, so it publishes it: `viewReach` is the distance to the furthest corner of the picture plus
+six tenths of a chunk of prefetch, taken over every live view. The flat drive view's is 60–82 m; the
+chase camera's is 264, and at 264 nothing is ever far, so in that camera the change switches itself
+off. On top of that the renderer's own on-screen test, `g.inView`, has the last word — and it is
+needed, because a camera lags: measured in the running game, a car read as on screen at **100 m**
+while `viewReach` was 82. With nothing drawing at all the radius is undefined and every body keeps
+the full step, which is exactly the old behaviour.
+
+**What it bought, paired, with the null run first.** `tools/simpairs.mjs`, phone viewport, 6× CPU
+throttle, car pinned at Old town:
+
+| | microseconds of CPU in `g.step` per body | pairs won, and the spread |
+|---|---|---|
+| null — the old tree against itself, at the real run's own load | 1.023× | 6 of 8, **0.883–1.109×** |
+| real — the old tree against this | **1.252× (20.1% off the simulation)** | **8 of 8, 1.121–1.323×** |
+
+**The real run's worst pair is better than the null's best one**, which is this project's own test for
+a difference that is really there, and eight of eight in one direction is one chance in 256. The
+frame median moved the same way in all eight, 28.9 ms → 22.5 ms against a null of 1.00×, **at
+identical drawn pixels and an identical number of cars** — so it was not bought with a smaller
+picture or a thinner city. (The first null was taken at load 6–16 and read 1.117×; a noise floor is a
+property of the machine at a moment, so it was re-taken at the load the real run ran at.) And because `TUNE.farCoast`'s top is the old
+behaviour by construction, the same thing can be measured inside ONE page by flicking the dial, where
+the noise floor is three times tighter: 0.980× null, 1.085× real, 8 of 10.
+
+**The count behind it, which no machine can flatter.** `tools/farcars.mjs` counts full body steps per
+body per simulation step — 1.00 before, **0.73** after, 0 frames in 1,380 where a car on the cheap
+update was on screen, and the cars left out of sight for four seconds or more drove a median of 92–118
+m at 8.7–10.2 m/s and all came back standing on a road. It is red on the old build and was watched
+going red three ways: the old tree, a build that sets the flag and does the work anyway, and a build
+whose far cars freeze.
+
+`TUNE.farCoast` in the developer menu is the dial — the radius as a multiple of how far the view
+draws. Turn it up and every car in the world is stepped exactly as it was before.
+
+**Two things cost a run each and are in `AUDIT.md`.** The cheap update was first a method called
+`coast()`, and `this.coast` was already the Breakwater road's cached point list forty lines up the
+same file — every coast-road spawn in the game died, and a check about a chop shop found it. And the
+re-measured baseline overturned one of the three figures this work was started on: "more than half
+the remaining hitches are the game's own echo" was true before the `catchUp` fix and is not true now
+(41 of 144). The tail's leading cause today is **building a chunk mesh**.

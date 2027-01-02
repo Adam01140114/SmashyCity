@@ -665,6 +665,17 @@ export class Getaway{
   flying(this,h)   // shells and the player's missiles fly in every mode (chaos.js)
   for(let a of this.cars){
    if(a.who==='air'||a.who==='ufo')continue     // (police helicopters and the UFO fly themselves: air.js, chaos.js)
+   // TRAFFIC NOBODY CAN SEE. `this.traffic.step(h)` ran twenty lines above, in this same step, and it
+   // has already advanced this car along its own route on the cheap kinematic update - its lane, its
+   // junction, its red light, its acceleration, the gap to the car in front (traffic.js coastStep()).
+   // What is skipped here is the rest of a full body step: the ground under its middle, the four
+   // ground samples under its wheels, the suspension pose, the deck search, the weather contact and
+   // the two collision sweeps. None of those decides where a car off every screen ends up.
+   //
+   // `coasting` is written and cleared in exactly one place - Traffic.step, once per car per step -
+   // so it cannot be stale here, and it is only ever true while the car is beyond every live view's
+   // own reach (city/third.js publishes the radius as g.coastFrom; TUNE.farCoast turns it off).
+   if(a.coasting)continue
    if(a.parked&&a.coast>0){a.coast-=h;a.ctrl={turn:a.coastTurn||0,gas:a.coast>1.6?a.coastGas||0:0,brake:0}}
    else if(a.parked||a.hp<=0&&a.who!=='player')a.ctrl={turn:0,gas:0,brake:1,lock:true}
    if(a.who==='traffic'&&a.stagger>this.t)a.ctrl={turn:0,gas:0,brake:0,lock:true}
