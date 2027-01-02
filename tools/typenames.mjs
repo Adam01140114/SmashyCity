@@ -104,7 +104,13 @@ const stub=()=>{const m={ox:0,oy:0,oz:0,box(){},line(){},poly(){},text(){},pose(
 // every type the world actually makes
 const B=48,w=new World(413)
 const types=new Set()
-for(let i=-26;i<=26;i+=2)for(let j=-26;j<=26;j+=2){
+// STRIDE 1 ON BOTH AXES (was i+=2, j+=2, both from -26). The list this builds is meant to be EVERY item
+// type the world makes, and an even stride from an even start never visited a road row - side street
+// mod(j,4)===1, intersection mod(j,6)===3, level crossing mod(j,18)===13 (city/roads.js) - so anything
+// placed only at a crossing could not appear in it, and would never be checked for a name or a model.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let i=-26;i<=26;i+=1)for(let j=-26;j<=26;j+=1){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  for(const o of c?.items||[])if(o.type)types.add(o.type)
 }

@@ -34,7 +34,14 @@ const marksIn=b=>{
  return n
 }
 const acc=new Map()
-for(let i=-26;i<=26;i+=2)for(let j=-26;j<=26;j+=2){
+// STRIDE 1 ON BOTH AXES (was i+=2, j+=2, both from -26). This file is a census - it reports marks and
+// items per zone - and a census taken on an even stride from an even start had never counted a single
+// road row: a side street is mod(j,4)===1, an intersection mod(j,6)===3, a level crossing
+// mod(j,18)===13 (city/roads.js), all odd. The i stride met the rivers and expressways (0 and 4 mod 18)
+// at a ninth of their rate, which is exactly the kind of error a proportion cannot survive.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let i=-26;i<=26;i+=1)for(let j=-26;j<=26;j+=1){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(!c||!c.zone)continue
  const e=acc.get(c.zone)||{n:0,marks:0,items:0,wet:0,pts:0}

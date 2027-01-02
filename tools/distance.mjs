@@ -36,7 +36,13 @@ const N=B/SAMPLE, VERTS=N*N*6
 // a zone's colour in world.js and forget distance.js, and this is where you find out.
 let checked=0,water=0
 for(const seed of [1,7,413,9001]){
- for(let i=-32;i<=32;i+=2)for(let j=-14;j<=20;j+=3){
+ // STRIDE 1 ON BOTH AXES (was i+=2 from -32, j+=3 from -14). j+=3 from -14 lands only on j = 1 and 4
+ // (mod 6), so it could never land on an intersection at mod(j,6)===3 (city/roads.js); i+=2 reached the
+ // river and expressway columns (0 and 4 mod 18) at a ninth of their true rate, which is the wrong
+ // instrument for a check that pins every chunk's radar colour against the real one.
+ // 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+ // blind nor biased to any of them. tools/alias.mjs is what checks that.
+ for(let i=-32;i<=32;i+=1)for(let j=-14;j<=20;j+=1){
   const lot=generate(seed,i,j)
   if(lot.lake||lot.bw||lot.pass!=null)continue     // water and the hand-built coast paint themselves
   const want=lot.radar||(lot.rural?'#43685b':'#5b6270')
@@ -47,7 +53,15 @@ for(const seed of [1,7,413,9001]){
 assert(checked>400,'only pinned '+checked+' chunks against the real world')
 
 for(const seed of [1,7,413,9001,20260101]){
- for(let i=-26;i<=26;i+=5)for(let j=-6;j<=24;j+=6){
+ // STRIDE 1 ON BOTH AXES (was i+=5 from -26, j+=6 from -6). j+=6 was blind to every periodic feature on
+ // j at once - oasis and volcano centre at mod(j,3)===1, side street at mod(j,4)===1, intersection at
+ // mod(j,6)===3, level crossing at mod(j,18)===13 - so this tile-by-tile check of the distant land had
+ // never built a tile on any of them. i+=5 was worse than it looks and tools/alias.mjs does NOT catch
+ // it: 5 is coprime with 18, but eleven columns cannot cover eighteen residues, and -26+5k for k=0..10
+ // lands on {1,2,4,6,7,9,10,12,14,15,17} mod 18 - never 0, which is every river in the world. Coprime
+ // is necessary and not sufficient; the loop has to be long enough to go round.
+ // 1 is the only stride here that needs no such argument at all.
+ for(let i=-26;i<=26;i+=1)for(let j=-6;j<=24;j+=1){
   const t=tile(seed,i,j)
   assert.equal(t.position.length,VERTS*3)
   assert.equal(t.color.length,VERTS*3)
@@ -112,7 +126,14 @@ for(const seed of [1,7,413,9001,20260101]){
 // flat sheet of colour with no relief in it at all.
 {
  let shaded=0,steep=0
- for(const seed of [1,413,9001])for(let i=-12;i<=12;i+=3)for(let j=0;j<=24;j+=3){
+ // STRIDE 1 ON BOTH AXES (was i+=3 from -12, j+=3 from 0). Both were blind, and this was the only blind
+ // i sweep in tools/: i+=3 from a multiple of 3 can never land on i = 1 (mod 3) - an oasis or volcano
+ // centre - nor on an expressway at mod(i,18)===4, and j+=3 from 0 missed mod(j,3)===1 and the level
+ // crossing at mod(j,18)===13. A check about whether sloped land reads as facets had never once looked
+ // at the slope beside an expressway.
+ // 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+ // blind nor biased to any of them. tools/alias.mjs is what checks that.
+ for(const seed of [1,413,9001])for(let i=-12;i<=12;i+=1)for(let j=0;j<=24;j+=1){
   const h=(a,b)=>height(seed,i*B+a*SAMPLE,j*B+b*SAMPLE)
   if(Math.max(h(0,0),h(N,0),h(0,N),h(N,N))-Math.min(h(0,0),h(N,0),h(0,N),h(N,N))<6)continue
   if(Math.max(h(0,0),h(N,0),h(0,N),h(N,N))>LINE-BAND)continue   // not a snowy one: relief is what is being checked
@@ -120,13 +141,25 @@ for(const seed of [1,7,413,9001,20260101]){
   const t=tile(seed,i,j)
   const reds=new Set();for(let v=0;v<VERTS;v+=3)reds.add(t.color[v*3].toFixed(4))
   if(reds.size>1)shaded++
-  // and never brighter or darker than the stated range about the chunk's own colour
-  const base=parseInt(landTint(seed,i,j).slice(1,3),16)/255
+  // ...and never brighter or darker than the stated range ABOUT THE COLOUR THAT QUAD IS ACTUALLY
+  // PAINTED, which is not the same thing as the chunk's flat colour and was the thing this rule got
+  // wrong. distance.js line 115 is `color = tint * lit` with `lit` clamped to [.74, 1.2], where `tint`
+  // is the SAMPLE's tint - the chunk colour after rock, after snow and after leafy(), and leafy()
+  // lifts green ground by up to 1.12x on the red channel. Measured against the chunk's base colour
+  // instead, the real spread over 34,686 plain quads is 0.8156 .. 1.2023 and six of them sit outside
+  // the band; measured against the sample's own tint it is 0.8256 .. 1.1767 and none do. The band is
+  // untouched at 0.74-1.20 - it is the reference that was wrong, and the rule is tighter now, not
+  // looser, because a chunk whose samples are lightened no longer gets the benefit of the lift.
+  //
+  // IT TOOK THE WIDER SWEEP TO SEE IT. The first chunk to break it is 413 at -10,7, one of the rows
+  // the old i+=3/j+=3 stride could never land on, and it breaks it by 0.2%. Nothing is wrong with the
+  // game here; the check was asserting something slightly different from what it said it was.
   for(let v=0;v<VERTS;v++){
    const q=Math.floor(v/6),e=expected(seed,i,j,i*B+Math.floor(q/N)*SAMPLE,j*B+(q%N)*SAMPLE)
    if(e.water||e.rock>0||e.snow>0)continue        // this block is about the slope lighting on plain ground
-   assert(t.color[v*3]<=base*1.2+1e-6&&t.color[v*3]>=base*.74-1e-6,
-    'shading left the stated range at '+i+','+j+': '+t.color[v*3]+' from '+base)
+   assert(t.color[v*3]<=e.tint[0]*1.2+1e-6&&t.color[v*3]>=e.tint[0]*.74-1e-6,
+    'shading left the stated range at '+i+','+j+': '+t.color[v*3]+' from a tint of '+e.tint[0]
+    +' (the chunk reads '+landTint(seed,i,j)+')')
   }
  }
  assert(steep>8,'only found '+steep+' sloped chunks to check')

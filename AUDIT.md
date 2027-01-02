@@ -703,6 +703,107 @@ files this was found in cost under 20 seconds to read every chunk. If a stride i
 **is** every ninth column — it goes in `DELIBERATE` in `alias.mjs` with its reasoning, and covers only
 the one file and stride named.
 
+### Then all twenty were widened, and three of them went red
+
+The twenty blind sweeps above were fixed on 1 January: every one of them now reads a stride that shares
+no factor with any period the world declares, each with a comment saying what it could not see and why
+the new value is safe. The point of this entry is what happened next, because it is the whole argument
+for doing it at all.
+
+**What the wider sweeps could suddenly see.** Not a rounding difference - whole populations:
+
+| check | before | after |
+|---|---|---|
+| `emptiness.mjs` | 26 zones in its census | **51 zones** |
+| `throughrock.mjs` | 206 rocks in the hill country, 57 standing over something | **449 rocks, 120 standing over something** |
+| `buried.mjs` | 322 models built, 27 with a box sealed inside another | **346 models, 39 with one** |
+| `buriedrock.mjs` | 56 buried boxes of 11,300 | **96 of 12,618** |
+| `distance.mjs` | 1,174 chunk tints pinned against the real world | **6,761** |
+| `sizes.mjs` | 233 solid models measured against their boxes | **251** |
+| `canopy.mjs` | the tallest tree it could find was 49 m | **50 m** |
+
+A census that had been reporting on **26 of the world's zones while believing it covered the world** is
+the same fault as `composition.mjs` above, one file over, and nobody noticed for the same reason: the
+number looked like an answer.
+
+**And one of them was answering questions wrongly.** `tools/elevation.mjs <type>` draws a placed item
+so you can look at its shape; on the old `i+=2, j+=2` sweep `node tools/elevation.mjs bench` answered
+*no "bench" placed anywhere in the swept world - it may be built inside a building, or drawn by
+something other than prop()*. There are benches. It now draws one, in 2.2 s against 1.9 s. An
+instrument that says a thing does not exist is worse than one that is merely imprecise, because
+somebody acts on it.
+
+**Three went red, and two of the three are faults in the game.**
+
+1. **`basins.mjs`: four zones hold water the landform does not know about.** Water in the middle of 11
+   of 2,401 chunks of seed 413 whose zone is not in `WET` in `city/world.js` - Copper Gorge (7 of its 18
+   chunks in the window), Pelican Bluffs (2 of 18), Moss Landing (1 of 24), Glasswater Falls (1 of 12).
+   This is exactly the fault `Breakwater` was added to that list for: `region.js`'s macro landform uses
+   `wet()` to bring its hills down to the water, so a zone missing from the list gets a hill raised out
+   of the water with a cliff on the end of it. **Every one of the 11 chunks has at least one odd
+   coordinate**, so the old `i+=2, j+=2` from `-24,-24` could not reach a single one of them - and two
+   of them, Moss Landing and Glasswater Falls, sit at an even `j` and an odd `i`, which means fixing the
+   `j` stride alone would still have missed them. Not fixed here: these zones declare their water as a
+   shape rather than filling their chunks, so the fix is a per-chunk predicate like `bwWet`, and
+   changing `wet()` moves the macro landform - which needs the geography audit, not a stride change.
+   **`basins.mjs` is RED until somebody does it**, and its threshold was not touched to make it green.
+2. **`sizes.mjs`: `landing` is drawn 5.6x the box it claims.** The Alder Lake jetty
+   (`city/alder.js`, `add('landing',bank(seed,Y)+2,Y,4,6,2,'wood',0)`) declares a 4 x 6 m block and
+   draws fifteen deck planks stepping 0.77 m out over the water - 11.5 m of deck - on four pairs of
+   piles at `x = 0, -3.6, -7.2, -10.8`. The piles are 5 m tall and stand clean outside the collision
+   box, so you drive through them at car height. The file's own threshold of 3.6x is set at the
+   foliage floor and catches only gross errors; this is one, and the only one: of the 251 models the
+   widened sweep reaches, the next worst is `icehut` at 3.0x, which that file's comments explain and
+   accept, and it was the worst in the world before `landing` came into view. Fixing it means moving
+   the jetty's block and its drawing together in `city/alder.js` and then looking at it, so
+   **`sizes.mjs` is RED until somebody does**; `LIMIT` was not raised to make it green.
+3. **`distance.mjs`: the check was asserting the wrong thing, and was right about the game.** Its slope
+   lighting rule compared each quad against the CHUNK's flat colour, when `city/distance.js` multiplies
+   `lit` (clamped to 0.74-1.20) by the SAMPLE's own tint - the chunk colour after rock, after snow and
+   after `leafy()`, which lifts green ground up to 1.12x on the red channel. Measured over 34,686 plain
+   quads: against the chunk colour the spread is 0.8156-1.2023 and six quads sit outside the band;
+   against the sample's own tint it is 0.8256-1.1767 and none do. The band was not touched - the
+   reference was wrong, and pinning each quad to its own tint is the tighter rule. The first chunk to
+   break it is seed 413 at `-10,7`, a row the old `i+=3, j+=3` could never land on, and it breaks it
+   by 0.2%.
+
+### Two more blind spots, this time in alias.mjs
+
+Both were found by using it, and neither is fixed - they are written here because a check people trust
+is more dangerous than one they do not.
+
+1. **Coprime is necessary and not sufficient: the loop also has to be long enough to go round.**
+   `alias.mjs` judges the stride alone, as though every loop ran for ever. A loop that takes fewer
+   steps than the period cannot cover the period whatever its stride. `distance.mjs` stepped `i+=5`
+   across 53 columns - 5 is coprime with 18, and `alias.mjs` passed it - but eleven columns land on
+   `{1,2,4,6,7,9,10,12,14,15,17}` mod 18 and **never on 0, which is every river in the world**. Eleven
+   of the eighteen residues, reported as clean. The same arithmetic is why `verge.mjs` can honestly use
+   `i+=7`: 121 columns at 7 is exactly 18 steps, which is one full period of 18, so it lands on all
+   eighteen residues. **If that window is ever narrowed, the stride becomes blind and nothing will say
+   so.** A coverage check - does this loop, as written, reach every residue? - would catch both cases
+   and is a dozen lines.
+2. **A sweep spelled `i++` is invisible to it.** The pattern reads `i+=N`, so `for(let i=-30;i<=30;i++)`
+   is not counted as a sweep at all. Every such loop is a stride of 1 and therefore safe today, but it
+   means the inventory is incomplete: `sizes.mjs` and `verge.mjs` each had one, and they are now
+   spelled `i+=1` so that the check can see them. Any other spelling - `i = i + 2`, a decrementing
+   loop - is equally invisible.
+
+### What a stride of 1 costs, measured
+
+Every one of these was timed before and after on the same machine, sequentially, one at a time, while
+other agents were working on it - so the absolute numbers are noisy and the pair is not. The sixteen
+files together went from 5m16s to 8m38s, and two of those afters are short runs that stop at the red
+they found. The two that moved most: `distance.mjs` 52.6s -> 119.1s (it reads
+5.7x, 25x and 7.7x more chunks in its three sweeps), `buriedrock.mjs` 33.3s -> 66.5s on a cold cache.
+`verge.mjs` is the one case where 1 was not taken on both axes: 121 columns x 491 rows x 3 seeds at
+`i+=1, j+=1` is 178,233 chunks, and `i+=7, j+=1` covers every residue on both axes in 26,514 - the
+reasoning is in the file.
+
+**And a cache is keyed by the sweep that filled it.** `buriedrock.mjs` caches its placed examples in
+the OS temp directory, so on any machine that already had one, widening the sweep would have changed
+nothing at all and the check would have gone on reporting the old answer. The cache file is named
+`buried-examples-413-stride1.json` now: change the sweep, change the name.
+
 ## The suite was running the instruments as if they were checks
 
 `tools/suite.sh` did `ls tools/*.mjs`. Not everything in `tools/` is a check: `look.mjs` takes

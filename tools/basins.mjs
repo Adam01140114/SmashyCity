@@ -59,7 +59,14 @@ const w=new World(SEED)
 
 // --- 1: `wet` is the water the game really draws ---------------------------------------------------
 let wetChecked=0,wrong=[],spare=0
-for(let i=-24;i<=24;i+=2)for(let j=-24;j<=24;j+=2){
+// STRIDE 1 ON BOTH AXES (was i+=2, j+=2, both from -24). Every road row sits at an ODD j - side street
+// mod(j,4)===1, intersection mod(j,6)===3, level crossing mod(j,18)===13 (city/roads.js) - so stepping
+// 2 from an even j never landed on one, and this census of what `wet` means had never seen a chunk with
+// a crossing in it. The i stride reached the rivers and expressways (0 and 4 mod 18) at a ninth of
+// their rate, which is the wrong instrument for a proportion.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let i=-24;i<=24;i+=1)for(let j=-24;j<=24;j+=1){
  let z,s
  try{ z=zone(SEED,i,j); w.stream(i*B+24,j*B+24,0); s=w.surface(i*B+24,j*B+24) }catch(e){ continue }
  if(!z)continue

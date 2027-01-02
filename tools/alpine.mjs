@@ -131,7 +131,14 @@ for(const [x,y] of [[0,0],[-1240,880],[612,3100],[2400,-700]]){
  let above=0,stunted=0,full=0,high=0
  for(const seed of [1,413]){
   const w=new World(seed)
-  for(let i=-26;i<=26;i+=2)for(let j=-6;j<=30;j+=2){
+  // STRIDE 1 ON BOTH AXES (was i+=2 from -26, j+=2 from -6). Every road row in this world sits at an
+  // ODD j - a side street is mod(j,4)===1, an intersection mod(j,6)===3, a level crossing
+  // mod(j,18)===13 (city/roads.js) - so a sweep stepping 2 from an even j had never once looked at a
+  // chunk with a crossing in it, on any seed, since the day it was written. The i stride was not blind
+  // but it met the river and expressway columns (0 and 4 mod 18) at a ninth of their true rate.
+  // 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+  // blind nor biased to any of them. tools/alias.mjs is what checks that.
+  for(let i=-26;i<=26;i+=1)for(let j=-6;j<=30;j+=1){
    w.stream(i*B,j*B,0)
    const b=w.at(i*B,j*B)
    if(!b)continue

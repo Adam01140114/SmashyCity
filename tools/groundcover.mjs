@@ -37,7 +37,13 @@ const run=(b,surface,reduce=false)=>{
 // ground that grows things, not only for a name with "pine" in it. (AUDIT.md: a sampling check is
 // only as true as its sample, and a check pinned to a spelling has a silent off switch.)
 let grassy=null
-for(let j=-60;j<=60&&!grassy;j+=3)for(let i=-30;i<=30;i+=2){
+// STRIDE 1 ON BOTH AXES (was j+=3 from -60, i+=2 from -30; the i stride was 3 until Dec 31 and that is
+// what hid `ford` having no ground cover at all). j+=3 from a multiple of 3 could never land on
+// j = 1 (mod 3) - an oasis or a volcano centre - nor on a level crossing at mod(j,18)===13
+// (city/roads.js). This sweep stops at the first wooded chunk on soil, so reading every row is cheap.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let j=-60;j<=60&&!grassy;j+=1)for(let i=-30;i<=30;i+=1){
  w.stream(i*B,j*B,0);const c=w.at(i*B,j*B)
  if(!c||!/forest|wood|pine/i.test(c.zone||''))continue
  let soil=0

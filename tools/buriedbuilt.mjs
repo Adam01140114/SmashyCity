@@ -71,7 +71,15 @@ for(const f of readdirSync(dir).filter(f=>/^models-.*\.js$/.test(f)&&!/^models-v
   .replace(/\/\*[\s\S]*?\*\//g,'').split('\n').map(l=>{const i=l.indexOf('//');return i<0?l:l.slice(0,i)}).join('\n')
   .matchAll(/t===['"]([a-zA-Z]+)['"]/g))if(!owner.has(m[1]))owner.set(m[1],f)
 const w=new World(413),eg=new Map(),census=new Map()
-for(let i=-56;i<=56;i+=2)for(let j=-56;j<=56;j+=2){
+// STRIDE 1 ON BOTH AXES (was i+=2, j+=2, both from -56 - the same mistake copied by hand into
+// buried.mjs, buriedbuilt.mjs, buriedfarm.mjs and buriedrock.mjs, which share no helper). This sweep
+// exists to hold ONE REAL PLACED EXAMPLE OF EVERY TYPE, and an even stride from an even start never
+// visited a road row: a side street is mod(j,4)===1, an intersection mod(j,6)===3, a level crossing
+// mod(j,18)===13 (city/roads.js), all odd. Anything placed only at a crossing was therefore missing
+// from the list of types this file checks, and a model that is never built is never found broken.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let i=-56;i<=56;i+=1)for(let j=-56;j<=56;j+=1){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(c)for(const o of c.items||[])if(o.type){
   if(!eg.has(o.type))eg.set(o.type,{...o})

@@ -59,7 +59,13 @@ function build(b){
 // three times over). So this one is a fixed window, every chunk in it, and what it did not find is
 // named in the failure rather than quietly satisfying a quota.
 const chunks=[]
-for(let i=-24;i<=24;i+=2)for(let j=-24;j<=24;j+=2){
+// STRIDE 1 ON BOTH AXES (was i+=2, j+=2, both from -24). The comment above is about not stopping early;
+// this is the same disease one step further out. Every road row sits at an ODD j - side street
+// mod(j,4)===1, intersection mod(j,6)===3, level crossing mod(j,18)===13 (city/roads.js) - so stepping
+// 2 from an even j meant a fixed window that still left out every crossing in it.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let i=-24;i<=24;i+=1)for(let j=-24;j<=24;j+=1){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(c&&c.zone)chunks.push(c)
 }
