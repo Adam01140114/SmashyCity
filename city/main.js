@@ -1623,7 +1623,14 @@ function layoutHud(){
  // speedometer that portrait does not, so the buttons move LEFT of it and share its row.
  const st=document.querySelector('#status'),stw=st?st.getBoundingClientRect().width:0
  const beside=last>floor&&W>H
- R.setProperty('--hudActRight',beside?Math.round(stw+14)+'px':'0px')
+ // --hudActRight IS NOW ONLY ABOUT JUMP. In/Out has left this stack: Robert asked for it in the
+ // bottom-right corner, so city/city.css pins it to the viewport's bottom right and it no longer
+ // shares a row with the speedometer or needs to dodge it. Shifting it left by the speedometer's
+ // width in landscape left it 105 px in from the edge - measured, and the corner is the whole point
+ // of the instruction. Jump still sits inboard of where In/Out used to be and still uses this, so
+ // the variable stays rather than being deleted out from under it.
+ R.setProperty('--hudActRight','0px')
+ R.setProperty('--hudJumpRight',beside?Math.round(stw+14)+'px':'0px')
  if(beside){rows[1]=rows[0];rows[2]=rows[0]+(hAct||38)+GAP;rows[3]=rows[2]+(hPhud||34)+8}
  else if(last>floor){
   const squeeze=Math.max(0,(last-floor)/3)
@@ -1964,10 +1971,35 @@ function control(i,split,pi=i){
   // screenDir is that rotation applied ONCE, and it is what the 2D view has always used for a stick
   // (walker.js passes the phone's left thumbstick through it). The behind-the-shoulder views are
   // left alone: they aim with the mouse, and measured there D is already 1.00 screen-right.
-  const flat=!lookCam()?walkWorld(f,r):null
+  // IN A FLAT VIEW YOU GO WHERE YOU ARE FACING. Robert: "the charter is supposed to run in the
+  // direction they are facing, right now they always go the same direction."
+  //
+  // This was `walkWorld(f, r)`, which maps a SCREEN direction into the world and never looks at the
+  // heading at all. With keys that is right, because the keys are a screen direction. On a phone
+  // there are no keys: `touchRun` pins f to 1 and r to 0 every frame and the halves turn `LK.yaw`
+  // instead - so walkWorld was handed (1, 0) for ever and returned the same world vector for ever.
+  // Turning swung the character round on the spot and changed nothing about where he went.
+  //
+  // The AUTO-WALK to a car had the identical fault and nobody had noticed: it sets the yaw at the car
+  // and f=1, r=0 expecting the movement to follow the heading, so it too walked off in the one fixed
+  // direction. On a phone that is the "get in" button taking you somewhere else entirely.
+  //
+  // THE TWO ARE THE SAME EXPRESSION, which is why this is a deletion rather than a special case.
+  // Writing a = walkHeading(f,r) = atan2(r,f) - ISO and h = hypot(f,r):
+  //     sin a = sin(atan2(r,f))cos ISO - cos(atan2(r,f))sin ISO = (U*r - V*f)/h
+  //     cos a = cos(atan2(r,f))cos ISO + sin(atan2(r,f))sin ISO = (U*f + V*r)/h
+  // and walkWorld(f,r) = (U*r - V*f, V*r + U*f), so walkWorld/h IS (sin a, cos a) exactly, given
+  // that U,V is a unit basis (models.js: cos .575, sin .575). For keys this changes nothing at all -
+  // provably, not approximately. For everything that drives the HEADING rather than the keys, it is
+  // the difference between working and not.
+  //
+  // (What it must NOT become again is `sin(a)*f + cos(a)*r` with `a` derived from f and r: that is
+  // the double rotation the comment above describes, where D and A both went straight down the
+  // screen. The heading is used ON ITS OWN here, with (f,r) contributing only the speed `k`.)
+  const flat=!lookCam()?{x:Math.sin(a),y:Math.cos(a)}:null
   return {turn:0,gas:0,brake:0,hand,act,fire,sprint,aim:a,lift:LK.pitch,face:true,
-   mx:(flat?flat.x:Math.sin(a)*f+Math.cos(a)*r)/n*k,
-   my:(flat?flat.y:Math.cos(a)*f-Math.sin(a)*r)/n*k}
+   mx:flat?flat.x*k:(Math.sin(a)*f+Math.cos(a)*r)/n*k,
+   my:flat?flat.y*k:(Math.cos(a)*f-Math.sin(a)*r)/n*k}
  }
  if(i===0){runKey=false;lastForward=-Infinity;jumpUntil=0}
  sprintOn[pi]=false
@@ -2475,7 +2507,14 @@ function hud(){
    if(act.dataset.near!==near1)act.dataset.near=near1
    if(act.dataset.hasW!==hasW)act.dataset.hasW=hasW
    const label=q0&&q0.car?'Get out':far?'Get in':'In/Out'
-   if(act.textContent!==label)act.textContent=label
+   // THE LABEL GOES IN THE SPAN, NOT OVER THE BUTTON. The button is an icon now (city/city.css draws
+   // the glyph with an ::after), and `act.textContent=label` would delete every child including that
+   // span - leaving a word in a round button that is also trying to draw a car, and taking the
+   // accessible name with it. The span is visually hidden and is what a screen reader, and every
+   // check that reads this button, sees.
+   const lbl=act.querySelector('.lbl')||act
+   if(lbl.textContent!==label)lbl.textContent=label
+   if(act.getAttribute('aria-label')!==label)act.setAttribute('aria-label',label)
    // what it decided, readable from a check and from the console without reaching into the module
    const mode=q0&&q0.car?'out':far?'walk':'near'
    if(act.dataset.mode!==mode)act.dataset.mode=mode
@@ -2908,8 +2947,21 @@ function frame(now){
    if(tgt){
     const look=solid.includes(v0)
     const proj=(x,y,z)=>look?third.project(0,x,y,z):city.map(x,y,z)
-    a=proj(q0.walker.x,q0.walker.y,(q0.walker.z||0)+1.1)
-    b2=proj(tgt.x,tgt.y,(tgt.z||0)+(tgt.p?.cls==='heli'?3.2:1.3))
+    // ALONG THE GROUND, NOT THROUGH THE AIR. Robert, with a screenshot of the game this is copied
+    // from: "the green line isn't positioned right at all, it's supposed to come out of the charter
+    // and connect to the nearest car."
+    //
+    // Its ends were geometrically exact - measured at four phone sizes with tools/carline.mjs, 0.0 px
+    // from the walker and 0.0 px from the car every time - so this is not a projection fault and
+    // chasing one would have found nothing. It was the HEIGHTS. The line ran from the walker's chest
+    // (+1.1 m) to the car's roof (+1.3 m, +3.2 on a helicopter), which draws a wire strung through
+    // the air above the street. In the picture he sent, the line lies on the ground between the two,
+    // and that is what makes it read as a path you could walk rather than as a laser.
+    //
+    // Just above the surface rather than on it, at both ends, so it is not swallowed by the road it
+    // is drawn over. A helicopter no longer gets a special height: the point is its landing skids.
+    a=proj(q0.walker.x,q0.walker.y,(q0.walker.z||0)+.25)
+    b2=proj(tgt.x,tgt.y,(tgt.z||0)+.35)
    }
   }
   // AN SVG ELEMENT HAS NO `hidden` PROPERTY. `line.hidden` is undefined on an SVGElement, so

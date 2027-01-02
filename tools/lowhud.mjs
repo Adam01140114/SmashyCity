@@ -90,11 +90,46 @@ try {
     + 'altogether: ' + JSON.stringify(gone.slice(0, 4)) + '. Moving a control out of the bottom of '
     + 'the screen is not the same as moving it off the screen.')
 
-   // 2. NOTHING BELOW THE LINE
-   const low = r.out.filter(o => o.y > limit)
+   // 2. NOTHING BELOW THE LINE - except the one control Robert asked to be put there.
+   //
+   // "the get in and get out button should be in the bottom right corner and it should be an icon
+   // like my screenshot". That is a direct instruction about one named control, and it beats the
+   // rule in this file, which is itself his earlier instruction about everything else.
+   //
+   // THE EXEMPTION IS NAMED, NOT A WEAKENED LINE. Lowering LINE, or dropping the rule for the
+   // bottom-right corner generally, would quietly let the speedometer and the damage bar drift back
+   // down there, which is the thing the file was written to stop. So exactly one selector is
+   // excused, and the next two assertions below still hold it to being on screen and touchable -
+   // moving a control out of the way is easy, moving it somewhere it cannot be found is the failure.
+   //
+   // AND IT MUST ACTUALLY BE IN THE CORNER. An exemption that only says "you may be low" would pass
+   // a button that had escaped to the bottom LEFT, or drifted up into the middle. The whole point of
+   // the instruction is the corner, so the corner is checked.
+   // The sweep names an element by its data-control where it has one, so the In/Out button is
+   // `[data-control=KeyE]` in `out` - NOT the CSS selector. Getting that wrong would have excused
+   // nothing and failed on the button it was written to allow, which is why the next block insists
+   // the exemption actually matched something.
+   const EXEMPT = '[data-control=KeyE]'
+   const low = r.out.filter(o => o.y > limit && o.n !== EXEMPT)
    if (low.length) fail('at ' + where + ', ' + low.length + ' piece(s) of HUD start below '
     + Math.round(LINE * 100) + '% of the height (y > ' + limit + ' of ' + r.H + '): '
-    + JSON.stringify(low.slice(0, 5)) + '. The bottom of a phone is where the thumbs are.')
+    + JSON.stringify(low.slice(0, 5)) + '. The bottom of a phone is where the thumbs are. (The one '
+    + 'control allowed down there is ' + EXEMPT + ', the In/Out button, which Robert asked to be put '
+    + 'in the bottom-right corner.)')
+   {
+    const act = r.out.find(o => o.n === EXEMPT) || r.actBox
+    if (!act) fail('at ' + where + ' the sweep did not find ' + EXEMPT + ' at all, so the exemption '
+     + 'above excused something that is not there and nothing checked where the In/Out button is. '
+     + 'NOTHING WAS ASSERTED about it.')
+    // bottom-right: its right edge within a thumb's width of the screen's, and low.
+    const rightGap = r.W - (act.x + act.w), bottomGap = r.H - (act.y + act.h)
+    if (rightGap > r.W * .10 || bottomGap > r.H * .14 || act.y < limit)
+     fail('at ' + where + ' the In/Out button is not in the bottom-right corner: it sits ' 
+      + Math.round(rightGap) + ' px from the right edge and ' + Math.round(bottomGap) + ' px from the '
+      + 'bottom of a ' + r.W + 'x' + r.H + ' screen, top at ' + Math.round(act.y) + '. Robert asked '
+      + 'for that corner by name; this is the only reason it is allowed below the ' 
+      + Math.round(LINE * 100) + '% line at all.')
+   }
 
    // 3. AND THE CONTROLS ARE STILL THERE AND STILL TOUCHABLE
    if (!r.actBox || r.actBox.w < 30 || r.actBox.h < 20)

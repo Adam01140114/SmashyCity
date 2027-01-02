@@ -81,7 +81,7 @@
     <!-- Space is the handbrake in a vehicle and JUMP on foot. Robert asked for the Drift button to go, so it
          is only ever a Jump button now: hidden while driving (city/main.js drives `hidden` off `walking`), and
          there when you are on your feet, because jumping on a phone is not optional. -->
-    <div><button data-control="KeyE" class="act">In/Out</button><button data-control="Space" class="jump" hidden>Jump</button></div>
+    <div><button data-control="KeyE" class="act" aria-label="In/Out"><i class="ico" aria-hidden="true"></i><span class="lbl">In/Out</span></button><button data-control="Space" class="jump" hidden>Jump</button></div>
   </div>
   <div class="cross" id="cross0" hidden><i></i><b></b><s></s><s></s></div><div class="cross" id="cross1" hidden><i></i><b></b><s></s><s></s></div><div class="cross" id="cross2" hidden><i></i><b></b><s></s><s></s></div><div class="cross" id="cross3" hidden><i></i><b></b><s></s><s></s></div>
   <!-- THE LINE TO THE CAR. Robert: "a dotted line will be drawn to the nearest car". Drawn as one

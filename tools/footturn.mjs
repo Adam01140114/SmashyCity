@@ -138,6 +138,33 @@ try {
   ev(R,'pointerdown',32,rx,ry);await F(45);ev(R,'pointerup',32,rx,ry)
   const a2=w.a;await F(8)
 
+  // 3b. AND HE RUNS THE WAY HE IS FACING. Robert: "the charter is supposed to run in the direction
+  //     they are facing, right now they always go the same direction."
+  //
+  //     THIS FILE WAS GREEN THROUGH THE WHOLE OF THAT. Section 2 proved he runs, section 3 proved the
+  //     halves turn him, and NOTHING asked whether the one had anything to do with the other - so the
+  //     two passed happily while the flat view sent him down a single fixed world vector for ever,
+  //     whichever way he was pointed (city/main.js took the direction from walkWorld(f,r), and on a
+  //     phone f and r are pinned at 1 and 0 every frame). A check can measure both halves of a
+  //     mechanism and never measure that they are connected; that is this file's own entry in the
+  //     list AUDIT.md keeps of how a check goes blind.
+  //
+  //     So: turn a known amount, measure the direction he ACTUALLY travels, and require it to have
+  //     turned with him. Travel is taken over a long enough run that a step of the walker's own
+  //     wobble cannot dominate it, and the comparison is circular (d()), because headings wrap.
+  const travel=async()=>{
+   const p0=[w.x,w.y];await F(45)
+   const dx=w.x-p0[0],dy=w.y-p0[1]
+   return {dir:Math.atan2(dx,dy),far:Math.hypot(dx,dy)}
+  }
+  const tA=await travel(), faceA=w.a
+  // a quarter turn or so, with the control a player has
+  ev(R,'pointerdown',33,rx,ry);await F(40);ev(R,'pointerup',33,rx,ry);await F(10)
+  const tB=await travel(), faceB=w.a
+  const turnedFace=d(faceA,faceB), turnedPath=d(tA.dir,tB.dir)
+  // he has to have actually gone somewhere in both runs, or the angles are noise
+  const moved=Math.min(tA.far,tB.far)
+
   // 4. both halves stand you still
   ev(L,'pointerdown',31,lx,ly);ev(R,'pointerdown',32,rx,ry)
   const s0=[w.x,w.y];await F(50)
@@ -158,6 +185,8 @@ try {
   const fired=(g.fx||[]).filter(f=>f.tracer).length-before
   return {padsUp,lw,lh,ran:+ran.toFixed(2),left:+d(a0,a1).toFixed(3),right:+d(a1,a2).toFixed(3),
    held:+held.toFixed(2),bothSeen,fired,asked,
+   turnedFace:+turnedFace.toFixed(3),turnedPath:+turnedPath.toFixed(3),moved:+moved.toFixed(2),
+   faceA:+faceA.toFixed(3),faceB:+faceB.toFixed(3),
    hint:((document.getElementById('tsteerHint')||{}).textContent||'')}
  `, {timeoutMs: 180000})
 
@@ -200,7 +229,27 @@ try {
  assert(/turn/.test(r.hint), 'the hint under the halves says "' + r.hint + '" on foot. It tells a '
   + 'walking player to steer, and a player told to steer looks for a vehicle.')
 
- console.log('on foot, on a phone: runs ' + r.ran + ' m unaided, the left half turns '
+ // the travel direction must follow the facing
+{
+ const {turnedFace, turnedPath, moved, faceA, faceB} = r
+ assert(moved > 2, 'the walker covered only ' + moved.toFixed(2) + ' m in one of the two runs '
+  + 'used to measure WHICH WAY he goes, so the direction of travel is noise and nothing was asserted '
+  + 'about it. NOTHING WAS ASSERTED.')
+ assert(Math.abs(turnedFace) >= .5, 'holding a half turned the walker by only '
+  + turnedFace.toFixed(2) + ' rad, which is too little to tell whether his path turned with him. '
+  + 'NOTHING WAS ASSERTED about running in the direction you face.')
+ const slip = Math.atan2(Math.sin(turnedPath - turnedFace), Math.cos(turnedPath - turnedFace))
+ assert(Math.abs(slip) <= .5, 'the walker does not run in the direction he is facing. Turning him '
+  + turnedFace.toFixed(2) + ' rad (from ' + faceA.toFixed(2) + ' to ' + faceB.toFixed(2) + ') swung '
+  + 'his actual path by ' + turnedPath.toFixed(2) + ' rad - a mismatch of ' + slip.toFixed(2) + ' rad. '
+  + 'At 0 the path did not move at all, which is a phone running down one fixed world direction '
+  + 'however the player steers. city/main.js takes the flat-view direction from the HEADING; if it is '
+  + 'back to walkWorld(f,r), f and r are pinned at 1 and 0 on touch and the heading is ignored.')
+ console.log('on foot, on a phone: turning ' + turnedFace.toFixed(2) + ' rad swung the path '
+  + turnedPath.toFixed(2) + ' rad (' + slip.toFixed(2) + ' rad apart, limit 0.5) over '
+  + moved.toFixed(1) + ' m of running')
+}
+console.log('on foot, on a phone: runs ' + r.ran + ' m unaided, the left half turns '
   + r.left.toFixed(2) + ' rad and the right ' + r.right.toFixed(2) + ', both together stop at '
   + r.held + ' m, no pads, and nothing fires or asks to')
  await done(0)
