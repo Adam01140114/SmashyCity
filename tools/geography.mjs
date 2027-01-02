@@ -55,6 +55,7 @@ import {ground,grid,ROAD,TERRAIN} from '../city/terrain.js'
 import {B,World,zone,generate as genChunk} from '../city/world.js'
 import {project} from '../city/alignment.js'
 import {deckAt} from '../city/roads.js'
+import {waterZ} from '../city/hydrology.js'
 
 // WHAT THE PLAYER DRIVES ON IS NOT ALWAYS THE GROUND. Where a street crosses a canyon it goes over on
 // a deck (canyon.js crossings, models-spans.js), and the ground beneath that deck is the gorge floor,
@@ -133,6 +134,14 @@ const LEVEL_MAX=300
 // A shorter window, for the flatness the long test misses: a network of many 150 m benches never
 // trips LEVEL_MAX and is still a tabletop with steps cut in it.
 const BENCH=150, BENCH_SHARE=.3
+// THE SMALLEST WAVE THE STANDARD ASKS FOR, straight off GEOGRAPHY.md's own table ("Intermediate,
+// 80-300 m, 4-18 m"). Change the table and change this with it.
+const AMP_MIN=4
+// HOW FAR EITHER SIDE COUNTS AS "THE LAND AROUND THEM" (third FLAT_BY_DESIGN entry). Half of the
+// Intermediate band's longest wavelength: a hillside whose own wave is 240 m across shows AMP_MIN of
+// itself within 120 m of its flank. Narrower and a genuine contour road on a broad hill is missed;
+// wider and a flat district with a mountain somewhere on the horizon starts excusing itself.
+const CROSS=120
 
 // WHAT KIND OF PLACE EACH DISTRICT IS. Every zone name world.js can produce is here - 86 of them, from
 // zone() over seven seeds at 301 x 301 chunks each, the hand-authored coast, pass, divide, valley,
@@ -219,6 +228,43 @@ const FLAT_BY_DESIGN=[
   why:'the sea, a lake, a canal, a frozen river and a lava flow are level because a liquid is level. '
      +'Their SHORES are measured, and the shore class is held to a gradient floor like every other.',
   surface:s=>s==='water'||s==='ice'||s==='lava', cap:1},
+ // A ROAD ALONG A CONTOUR. Not a surface: a SHAPE, measured across the road rather than along it. This
+ // entry carries `window` instead of `surface` and is read by the level-run test alone.
+ //
+ // GEOGRAPHY.md licenses this in the paragraph under its own scale table, in so many words: "some
+ // streets climb their whole length, some fall into a valley, SOME STAY LEVEL WHILE THE LAND AROUND
+ // THEM DOES THE WORK." A road cut along the contour of a hillside is level for the same reason a
+ // railway is: that is what following a contour means. Failing it is failing the one case the
+ // standard wrote down as legitimate.
+ //
+ // WHAT WAS MEASURED, and two wrong answers before it. Seed 413 at -3408, y -1986 to -1576.
+ //   * DECISIONS.md called it a waterfront quay, then a road bench meeting a channel bank. Neither:
+ //     hydro() there returns {z:0,wet:0,bank:0} - no watercourse at all, just the sea datum.
+ //   * I then wrote an entry excusing land "too low to hold a wave" (under 4 m above the water). That
+ //     was WRONG AND IT WAS MY OWN REASONING, not an inherited claim: land near water can always rise.
+ //     Closeness to the sea prevents relief downward and nothing else, so nothing physical stops a 4 m
+ //     dune on a shore flat. The cap caught it too - the predicate covered 18.4% of the network
+ //     against a 6% cap - but the cap caught a bad argument, not a bad number, and raising it would
+ //     have shipped the bad argument.
+ //   * What it actually is: baseHeight() along that line varies 0.61 m and ground() varies 0.61 m, so
+ //     the ROAD flattens nothing - the height field is already level along y there. A transect ACROSS
+ //     it at y=-1800 reads 15.0 m at x=-3600, 0.04 m at x=-3425 and 12.6 m at x=-3300. The land falls
+ //     15 m to the sea on one side and climbs 12 m on the other, inside 300 m. The road is on its
+ //     bench, running along the contour.
+ //
+ // SO THE TEST ASKS THE LAND, NOT THE ROAD. A level stretch is withdrawn only where the ground beside
+ // it, measured perpendicular out to CROSS metres and ignoring anything under water, moves by at least
+ // the smallest amplitude the standard asks for. A level road through level country is untouched by
+ // this - that is the tabletop, and it still fails. This does not remove a measurement; it adds one.
+ //
+ // WHAT IT DOES NOT EXCUSE. The gradient budget INCLUDING ITS FLOOR, the 150 m bench share, the
+ // roadside roughness comparison, the step-grade cliff test, the neighbourhood relief and the seams all
+ // still measure every metre of this road. Only "how far can you drive before the height changes" is
+ // withdrawn, and only where the answer is "the hillside it is cut into".
+ {id:'a road along a contour is level because the contour is',
+  why:'GEOGRAPHY.md: "some stay level while the land around them does the work". Withdrawn only where '
+     +'the land within '+CROSS+' m either side moves at least '+AMP_MIN+' m. Level-run test only, metered.',
+  surface:()=>false, window:relief=>relief>=AMP_MIN, cap:.06},
 ]
 // Considered and deliberately NOT given an entry, with the arithmetic, so nobody has to redo it:
 //  - the airport runway, taxiway and apron (city/airport.js). An aircraft needs a level strip and gets
@@ -347,6 +393,56 @@ function walk(w,seed,vertical,line,from,to){
  return out
 }
 
+// HOW MUCH DOES THE LAND BESIDE THIS STRETCH MOVE? Perpendicular to the stretch's own direction, at
+// STATIONS points along it and OFFS offsets either side, ignoring anything at or under water - the sea
+// is level and counting it would hand every coast road a free 15 m of "relief". Returns the spread of
+// the land, and how many of the probes found land at all.
+//
+// THE NUMBER IS THE MINIMUM ACROSS THE STATIONS, not the maximum and not the mean. A 400 m level run
+// that passes ONE hillock at one end is not a contour road; a contour road has the hillside beside it
+// the whole way. Taking the maximum would let a single station excuse the other nine.
+const STATIONS=8, OFFS=6
+function crossRelief(seed,x,y,a,b){
+ const dx=x[b]-x[a],dy=y[b]-y[a],L=Math.hypot(dx,dy)
+ if(!(L>1))return {relief:0,land:0,probes:0}
+ const nx=-dy/L,ny=dx/L
+ let worst=1/0,land=0,probes=0
+ for(let i=0;i<=STATIONS;i++){
+  const k=a+Math.round((b-a)*i/STATIONS)
+  let lo=1/0,hi=-1/0,here=0
+  for(let o=-OFFS;o<=OFFS;o++){
+   const d=o*(CROSS/OFFS)
+   const px=x[k]+nx*d,py=y[k]+ny*d
+   const g=ground(seed,px,py);probes++
+   if(g<=waterZ(seed,px,py)+.05)continue      // under water: level because it is liquid
+   here++;land++
+   if(g<lo)lo=g;if(g>hi)hi=g
+  }
+  const sp=here>=2?hi-lo:0                    // a station with one land probe has measured nothing
+  if(sp<worst)worst=sp
+ }
+ return {relief:worst===1/0?0:worst,land,probes}
+}
+// Which entry, if any, withdraws this stretch from the level-run test.
+const withdrawn=(seed,x,y,a,b)=>{
+ let r=null
+ for(const e of FLAT_BY_DESIGN){
+  if(!e.window)continue
+  if(!r)r=crossRelief(seed,x,y,a,b)
+  // HALF THE PROBES MUST HAVE FOUND LAND. Otherwise a causeway across a bay, with land at two probes
+  // and water at the rest, qualifies as a road on a hillside.
+  if(r.land>=r.probes/2&&e.window(r.relief))return {id:e.id,relief:r.relief}
+ }
+ return null
+}
+let levelExcused={len:0,at:null,id:null,seed:null,relief:0}   // the longest withdrawal, reported
+// HOW CLOSE IS THE LIMIT TO BEING HIT, and how much is the exemption carrying? Reported, not asserted.
+// The headline number alone cannot tell "the world has one 300 m run and a lot of 140 m ones" from
+// "half the network sits at 298 m and the next commit fails this check", and those want different
+// reactions from whoever reads a green run.
+const overLimit={seen:0,withdrawn:0,reliefs:[]}
+const levelTop=[]   // every distinct over-290 m window length kept, to show the shoulder of the limit
+
 function profile(seed,run){
  const {x,y,z,s,zone:zs}=run
  const L=s[s.length-1]
@@ -361,15 +457,33 @@ function profile(seed,run){
  // 1. level runs, and the share of road sitting inside a BENCH-long level window
  const end=levelSpans(S,sm,i0,i1)
  const inBench=new Uint8Array(i1+1);let marked=i0-1
+ const excusedAt=new Uint8Array(i1+1)
  for(let a=i0;a<=i1;a++){
   const b=end[a],len=S[b]-S[a]
-  if(len>levelWorst.len){
+  // THE WITHDRAWAL IS ASKED ONLY OF A STRETCH THAT WOULD ACTUALLY FAIL - longer than LEVEL_MAX - and
+  // that is a decision about what the METER MEANS, not a shortcut. An earlier version asked it of any
+  // window that broke the running record, which on a long run is most of the early ones, and reported
+  // 12.4% of the network "excused" when almost none of that road was in danger of failing anything.
+  // A cap over a number like that governs nothing. What an exemption costs is the road it SAVES FROM
+  // FAILING, so that is what is counted here, and the cap is set against it. It is also cheaper: the
+  // perpendicular probes are paid on the handful of windows that are over the limit.
+  const excused=len>LEVEL_MAX?withdrawn(seed,x,y,a,b):null
+  if(len>LEVEL_MAX){overLimit.seen++;if(excused){overLimit.withdrawn++;overLimit.reliefs.push(excused.relief)}}
+  if(len>LEVEL_MAX-10&&!excused)levelTop.push(len)
+  if(excused){
+   if(len>levelExcused.len)levelExcused={len,at:[x[a],y[a],x[b],y[b]],id:excused.id,seed,relief:excused.relief}
+   // METERED ON THE UNION, NOT PER WINDOW. These windows overlap heavily - every sample starts one -
+   // so adding each one's length would report several times the road that exists and make the cap
+   // meaningless in the lenient direction as often as the strict one. Mark the samples; count them once.
+   for(let k=a;k<=b;k++)if(!excusedAt[k]){excusedAt[k]=1;meter.set(excused.id,(meter.get(excused.id)||0)+STEP)}
+  }
+  if(len>levelWorst.len&&!excused){
    const zz=[...new Set(zs.slice(a,b+1))]
    levelWorst={len,at:[x[a],y[a],x[b],y[b]],
     cls:[...new Set(zz.map(q=>classOf.get(q)||'?'))].join('/'),zones:zz.join(' / '),seed}
   }
   const c=classOf.get(zs[(a+b)>>1])
-  if(c){const e=bucket(c);if(len>e.level){e.level=len;e.levelAt=[x[a],y[a],x[b],y[b],zs[(a+b)>>1],seed]}}
+  if(c&&!excused){const e=bucket(c);if(len>e.level){e.level=len;e.levelAt=[x[a],y[a],x[b],y[b],zs[(a+b)>>1],seed]}}
   if(len>=BENCH&&b>marked){for(let k=Math.max(a,marked+1);k<=b;k++)inBench[k]=1;marked=b}
  }
  // 2. gradient and texture, charged to the district the sample is actually standing in
@@ -626,6 +740,17 @@ for(const c of MUST){
    +e.levelAt[3].toFixed(0)+' ('+e.levelAt[4]+', seed '+e.levelAt[5]+')':''))
 }
 console.log('')
+if(levelExcused.len)console.log('longest level run WITHDRAWN as a contour road: '
+ +levelExcused.len.toFixed(0)+' m at '+levelExcused.at[0].toFixed(0)+','+levelExcused.at[1].toFixed(0)
+ +' to '+levelExcused.at[2].toFixed(0)+','+levelExcused.at[3].toFixed(0)+' seed '+levelExcused.seed
+ +' - the land beside it moves '+levelExcused.relief.toFixed(1)+' m (needs '+AMP_MIN+') at its THINNEST '
+ +'station within '+CROSS+' m. Every metre of it is still measured by the gradient budget, the bench '
+ +'share, the roadside test and the relief test')
+console.log('how close the limit is: '+overLimit.seen+' level window(s) over '+LEVEL_MAX+' m were found, '
+ +overLimit.withdrawn+' of them withdrawn as contour road'
+ +(overLimit.reliefs.length?' (land beside them moves '+Math.min(...overLimit.reliefs).toFixed(1)+'-'
+  +Math.max(...overLimit.reliefs).toFixed(1)+' m)':'')
+ +'; '+levelTop.length+' unexcused window(s) within 10 m of the limit')
 console.log('worst level run anywhere: '+levelWorst.len.toFixed(0)+' m, limit '+LEVEL_MAX+' m'
  +(levelWorst.at?'\n  from '+levelWorst.at[0].toFixed(0)+','+levelWorst.at[1].toFixed(0)+' to '
   +levelWorst.at[2].toFixed(0)+','+levelWorst.at[3].toFixed(0)+'  seed '+levelWorst.seed

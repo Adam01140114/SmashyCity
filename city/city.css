@@ -568,7 +568,14 @@ body.touch #touch>#tsteer{display:block}
  -webkit-tap-highlight-color:transparent}
 #tsteer .half[data-side=l]{left:0}
 #tsteer .half[data-side=r]{right:0}
-#tsteer .half.on{background:radial-gradient(circle at var(--px,50%) 50%,#ffffff22,#ffffff00 62%)}
+/* NO PAINT ON A PRESSED HALF. What was here drew a radial white wash (#ffffff22, fading out at 62%)
+   centred on the thumb, as a "you are pressing this side" indicator. Robert asked for it gone, and he
+   is right: the half IS the wheel, so a car that turns is already the indicator, and the wash covers a
+   quarter of the screen with haze at exactly the moment you are trying to see where you are going. It
+   also fires on every tap, including the taps that are not steering at all.
+   `.on` STAYS - it is the record of which half is held, set and cleared by the pointer handlers in
+   city/main.js - and this file simply no longer draws it. The `--px` write that fed the gradient's
+   centre went with the gradient; nothing else ever read it. tools/steerpaint.mjs holds the line. */
 /* LOW, ALONG THE BOTTOM, IN BOTH ORIENTATIONS - one rule, no override anywhere.
    (The comment here used to say "clear of the region name under the radar, which sits at the bottom
    centre on a phone"; the radar moved to the top left and took the region name with it, so that was

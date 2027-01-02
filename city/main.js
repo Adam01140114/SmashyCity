@@ -1497,7 +1497,9 @@ if(isTouch){
    h._was=false
    if(performance.now()-lastHalf<320){TC.push=true;h._was=true;h.classList.add('push')}
    h._t0=performance.now()
-   h.classList.add('on');h.style.setProperty('--px',(e.offsetX/h.clientWidth*100)+'%');sync();steered();init();launch()}
+   // `.on` is state, not paint: city/city.css draws nothing for it any more (see the comment there).
+   // The `--px` write that used to centre a white wash on the thumb went with the wash.
+   h.classList.add('on');sync();steered();init();launch()}
   const off=e=>{zones.delete(e.pointerId);if(![...zones.values()].includes(h.dataset.side))h.classList.remove('on');sync()
    if(TC.push&&!zones.size){TC.push=false;document.querySelectorAll('#tsteer .half').forEach(x=>x.classList.remove('push'))}
    // A PUSH DOES NOT ARM THE NEXT ONE. Letting go of a boost used to count as the first tap of a new

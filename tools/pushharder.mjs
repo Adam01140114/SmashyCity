@@ -184,5 +184,6 @@ try {
  process.exit(1)
 } finally {
  try { await b.close() } catch (_) {}
- try { s.close() } catch (_) {}
+ try { s.srv.close() } catch (_) {}   // serve() returns {srv,port,url}: s.close is not a function, so this
+                                      // swallowed a TypeError every run and left the http server open.
 }
