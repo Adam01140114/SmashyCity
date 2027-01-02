@@ -71,6 +71,14 @@ const KNOWN = {
  // is markup rather than code, and it will never shrink to nothing. It is here so the ledger stays
  // honest about what it contains, not as a debt.
  'placeholder.mjs': 1,
+ // alias.mjs is the second such exception, and the same argument: its subject IS source text. It
+ // hunts for chunk sweeps whose STRIDE can hide part of the world - and a stride is a number written
+ // in a `for` loop, not a behaviour. There is nothing to run: 3 either shares a factor with 9 or it
+ // does not. It reads city/ for the periods the world declares and tools/ for the loops that step
+ // over them, which is five sites, and its own header argues the point at length. It also holds
+ // three self-tests that fail if the patterns stop matching, so it cannot rot into reading nothing.
+ // Here to keep the ledger honest, not as a debt.
+ 'alias.mjs': 5,
  'abutment.mjs': 1,
  'copdot.mjs': 1,
  'exports.mjs': 2,
