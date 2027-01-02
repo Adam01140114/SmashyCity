@@ -11603,3 +11603,64 @@ The three cheaper things that do not work are written up in `city/airport.js` an
 their numbers, including the one this file and `airport.js` had both been asking for: siting the
 field only where it can be built takes two thirds of the world's airfields and puts
 `tools/composition.mjs` red.
+---
+
+## The railway's fill-side retaining wall (2027-01-01)
+
+`city/rail.js` has carried a note about this since the corridor was built. `batterOf`: *"where the land
+falls faster than 1 in CORR.batter, no bank at that slope ever reaches it, which is a retaining-wall or
+a viaduct question"*. What the code did there was simply make the face steeper - `faceSlope` is the
+larger of the declared batter and the slope the room forces - so on the hillsides where it matters the
+constant reading "loose stone will not stand steeper than about this" was quietly building 1 in 2.40.
+Robert's decision, which was his and not this repo's to take, is a **retaining wall on the fill side**,
+not a viaduct: the wall reuses the model vocabulary the file already has, a viaduct is new scenery.
+
+**Both halves had to land or neither means anything.** A wall in the model over the old ground is a row
+of slabs in the air, which is exactly what `railModel`'s cutting wall did before somebody moved it to
+the toe of the slope it holds up; ground shaped for a wall with nothing drawn is a bare cliff.
+
+**The ground.** `wallOf` is the fill the declared batter cannot shed inside the run the face really
+has - `CORR.ramp - 2*CORR.round`, because `out` is hinged in `CORR.round` at the crest and `dip` only
+reaches zero `CORR.round` past where the straight part would have met the ground. It is sized from the
+drop at the corridor's DECLARED EDGE, not at the surveyed toe, and it is exactly zero wherever the
+batter reaches - 49 of 8,898 station-sides on four seeds, which is the whole of the rule "a wall
+appears only where the batter genuinely cannot reach". `railEarth` hands the height out as `wall`, per
+side, per station, and `railGround` takes it off the drop BEFORE the face is sized from it: `faceSlope`
+and the landing floor both get the fill that is LEFT, so both fall back to the slope the constant
+declares. The face is then the upper of two straights - the wall's own near-vertical plane at
+`1 in CORR.wallFace`, and the batter starting `wall` metres lower. With `wall` at nought the second
+plane is below the first at every `out` and it is the single plane it has always been, to the bit.
+
+No wall crosses a level crossing: the formation IS the road surface there. It is gated off the
+CARRIAGEWAY over `CORR.roadRun` - a wing wall returning into the bank - and **not** off `near`, whose
+run is the crossing's ramp of fill and reaches 28 m where the crossings are 48 m apart. Gated on
+`near`, the world contained nought walls.
+
+**The model.** `wallAlong` asks `railEarth` for the same number at the item's nine stations and
+multiplies it by the taper and the shore gate, so the model draws the wall railGround BUILT and not
+the one railEarth wants - `railIn` is handed `baseHeight` and `shoreLay` for it. `railModel` lays
+courses of `CORR.course` down from the formation edge onto a footing, stepping outward as a gravity
+wall does, in the same place and with the same concrete as the cutting wall. Its courses' TOPS span
+exactly the height the ground holds, which is what lets `tools/railwall.mjs` compare the two with no
+tolerance at all.
+
+**Measured, seed 413, the line at x=-1272, y=-1560, where the land beside the formation is almost
+level.** The railway's own contribution to the ground used to fall at 31-41.5% from the edge of the
+bed to the far side of the corridor. It now runs **27.8-35.4%** with **2.18 m** of wall at dx 6-8.5.
+
+| | before | after |
+|---|---|---|
+| steepest facet the railway adds to the land (`railbatter`) | 40.58% | **35.87%**, against 35.71% declared |
+| cross-slopes over the declared batter (`railbatter`, of 68,510) | 3,040 | **2,037** |
+| steepest bank face clear of the crossings (`railwall`, of ~10,700 facets) | 45.77% | **36.87%**, bar 39.96% |
+| retaining walls built | 0 | **49 station-sides**, median 0.67 m, tallest 2.18 m |
+| lengths of formation with a wall in the ground / drawn by the model | 0 / 0 | **66 / 66**, to 1e-6 |
+
+`tools/railwall.mjs` is the new check and it was watched failing: on the tree before this change it
+exits 1 naming the fault, and three mutations of the model half and one of the ground half each go red
+naming the right place. `tools/rail.mjs`, `tools/railbatter.mjs` and `tools/railshore.mjs` are green.
+
+**What is not fixed, and is named rather than glossed:** across the level crossings, 295 facets are
+still over the declared batter, worst 54.11% at seed 413 -1243.9,-1488 on land falling 30%. No wall may
+stand in a carriageway, and the term that makes it steep is the landing floor, the one term in the face
+read at the point rather than at the station. `railwall` prints those every run.

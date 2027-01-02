@@ -369,7 +369,7 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
  // hillside (section 3 above skips those 200 m for its gradient statement, and says so). A sweep that
  // steps three chunks at a time steps over run ends, which are one or two chunks long: it reported
  // "worst 2 piece(s)" while a sweep of every chunk found a chunk in SIX. Nothing is skipped now - 372
- // chunks over four seeds, 59 of them steeper than 20% - and the whole section costs 9 s.
+ // chunks over four seeds, 60 of them steeper than 20% - and the whole section costs 9 s.
  for(const seed of [413,7,4242,32]){
   const w=new World(seed)
   // and the j range reaches the whole of the line rather than its first third: -60..20 held 198 of the
@@ -426,7 +426,7 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
   +'a fault that lives at the ends of runs, which are one chunk long, so a sweep that misses chunks '
   +'misses the thing it is for')
  assert(steepSeen>=30,'only '+steepSeen+' of the '+built+' chunks swept are steeper than 20% along their '
-  +'length, and 59 of the 372 are. The steep ones ARE the test: on a surveyed 1.5% nothing in this model '
+  +'length, and 60 of the 372 are. The steep ones ARE the test: on a surveyed 1.5% nothing in this model '
   +'can come apart whatever its skirt is, so a sweep that holds no steep chunk asserts nothing at all')
  console.log('track model: '+built+' built, '+minBox+' boxes at the fewest, '+minCol+'-'+maxCol
   +' colours ('+seen.size+' across all of them), '+maxBox+' at the most, worst '+worstPieces+' piece(s)'
@@ -441,7 +441,7 @@ console.log('rail: '+chunks+' rail line chunks, a '+B+' m track in each on the l
   +'own thickness at any gradient. A fixed .75 held the model only to about one in five, which is right '
   +'for the line\u2019s surveyed gradient (median 1.47%) and wrong for the line - the last 200 m of every '
   +'run is the track following the land down to the water, where 20 chunks of three seeds are steeper '
-  +'than one in two and the worst is 103.8%. If this is red again, print the chunk above and ask whether '
+  +'than one in two and the worst is 100.2%. If this is red again, print the chunk above and ask whether '
   +'DEEP still comes off the fall; cutting the lengths SHORTER does not help and makes it worse, because '
   +'a length of rail is held by the sleeper at its middle and the sleepers are 2.4 m apart.')
  assert(minCol>=5&&maxCol<=10,'the track draws '+minCol+'-'+maxCol+' colours, and RENOVATION.md asks for '

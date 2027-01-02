@@ -1751,3 +1751,28 @@ carried a dome and 33 still do; the worst street across one went **87.52% -> 47.
 class's own 144 m relief barely moved (median 27.8 -> 26.4 m) because that relief was never the dome's.
 `tools/heights.mjs` holds both halves and says out loud which of its two numbers is a bound and which
 is a target.
+
+## The railway holds its fill behind a wall where the batter cannot reach - BUILT, do not rebuild it
+
+**2027-01-01.** 55 of the 1,054 fill faces the railway builds standing proud of the ground - 5.2%, and
+the worst needing 1 in 2.40 for a 12.7 m drop - are on country that falls faster than
+`city/rail.js CORR.batter` can follow inside the corridor. A bank at the angle of repose cannot land
+there at any width, and what the code did was tip the face steeper than the constant beside it.
+
+It now holds the difference as a **fill-side retaining wall**: `wallOf` in `city/rail.js` is the fill
+the declared batter cannot shed within `CORR.ramp - 2*CORR.round`, measured from the drop at the
+corridor's declared edge, gated off the carriageway so none stands in a level crossing, and exactly
+zero wherever the batter reaches. `railGround` takes it off the drop before the face is sized, so the
+face is at the declared slope and the excess is a near-vertical plane at `1 in CORR.wallFace` inside
+the crest's own rounding; `railModel` draws courses of it in the same place as the cutting wall, from
+the same number. **Nothing here is a coordinate, a seed or a district.**
+
+Measured over four seeds: the steepest facet the railway adds to the land it is handed went
+**40.58% to 35.87%** against 35.71% declared, and the cross-slopes over the declared batter went
+**3,040 to 2,037** of 68,510. `tools/railwall.mjs` holds it, in both halves - the ground's face and the
+model's courses - and `tools/railbatter.mjs` and `tools/railshore.mjs` are unchanged and green.
+
+**Still open here, measured:** across the level crossings, 295 facets are over the declared batter,
+worst 54.11% at seed 413 -1243.9,-1488. A wall cannot stand in a carriageway; what makes those steep is
+the face's landing floor, which is read at the point rather than at the station and therefore carries
+the hill's own gradient divided by the room. `tools/railwall.mjs` counts and prints them every run.

@@ -37,7 +37,7 @@ import {canyonIn} from './canyon.js'
 import {garageIn} from './garage.js'
 import {coastIn} from './coast.js'
 import {airportIn,aptRoad} from './airport.js'
-import {ground as groundAt,under,TERRAIN} from './terrain.js'
+import {ground as groundAt,under,TERRAIN,baseHeight,shoreLay} from './terrain.js'
 import {channelAt} from './hydrology.js'
 import {clearUnder,OPEN,spanAt,ATGRADE} from './layers.js'
 import {stuntsIn} from './stunts.js'
@@ -1186,7 +1186,7 @@ function withoutBigTrees(b){
  b.items=b.items.filter(o=>!bigTree(o))
  return b
 }
-export function generate(seed,i,j){return withoutBigTrees(stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,gardensIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,overAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y))))}
+export function generate(seed,i,j){return withoutBigTrees(stoopsIn(seed,clearUnder(clearRamps(stuntsIn(seed,volcanicIn(seed,obsidianIn(seed,chocolateIn(seed,iceFishingIn(seed,riversideIn(seed,lavaBankIn(seed,tulipsIn(seed,canalIn(seed,railIn(seed,gardensIn(seed,vergeIn(seed,alpineIn(seed,build(seed,i,j),groundAt),groundAt,zone),groundAt),groundAt,baseHeight,shoreLay),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt),groundAt,overAt),groundAt,stuntItem)),(x,y)=>groundAt(seed,x,y))))}
 function build(seed,i,j){if(heights.inside(i,j))return heights.block(seed,i,j,groundAt);if(northCoast.north(i,j))return northCoast.block(seed,i,j);if(valley(i,j))return valleyBlock(seed,i,j);if(inPass(i,j))return passBlock(seed,i,j,groundAt);if(coastChunk(i,j)||soundChunk(i,j))return make(seed,i,j);const b=make(seed,i,j);mountainIn(seed,i,j,b,groundAt);canyonIn(seed,i,j,b,groundAt);garageIn(seed,i,j,b,groundAt);coastIn(seed,i,j,b);if(!west(i,j)&&!preserve(seed,i,j))roadsIn(seed,i,j,b);civicPlan(seed,b);alignBlock(seed,b);curbside(seed,b);tenants(seed,b,zone);return b}
 // A THING THAT STANDS AT THE KERB STANDS AT THE KERB, NOT AT A NUMBER. Every hand-placed piece of
 // street furniture below was written as a chunk coordinate just outside the old 6.85 m kerb line - a
