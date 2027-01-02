@@ -134,6 +134,37 @@ try {
  for (const k of Object.keys(rest.r)) if (rest.r[k] !== held.r[k])
   diffs.push('right (not even touched) ' + k + ': "' + rest.r[k] + '" -> "' + held.r[k] + '"')
 
+ // AND THE SAME RULE ANYWHERE ELSE ON THE SCREEN, because the complaint was not really about one CSS
+ // selector. It was "touching the screen should not put a haze over the game". Spelling that as a rule
+ // about `#tsteer .half` guards the one place it happened and nowhere else - a future overlay on
+ // #touch, on #game, on a new wrapper, would be the identical complaint and this file would pass.
+ //
+ // So: NOTHING THAT COVERS A LARGE PART OF THE VIEW MAY CHANGE HOW IT IS PAINTED WHEN THE SCREEN IS
+ // TOUCHED. Large is BIG_SHARE of the viewport - a button highlighting under a thumb is feedback and
+ // is none of this file's business; a quarter of the screen changing tone is. The threshold is stated
+ // rather than tuned: a steering half is 25% of the screen (195x744 of 375x812), and that is the size
+ // of thing this is about.
+ const BIG_SHARE = .15
+ const wide = await b.eval(`const read=${READ}
+  const V=innerWidth*innerHeight
+  const big=[...document.querySelectorAll('body *')].filter(e=>{
+   const r=e.getBoundingClientRect()
+   if(!(r.width>0&&r.height>0))return false
+   const cs=getComputedStyle(e)
+   if(cs.display==='none'||cs.visibility==='hidden')return false
+   return (r.width*r.height)/V >= ${BIG_SHARE}
+  })
+  return big.map(e=>({id:e.id||'',cls:e.className&&e.className.toString?e.className.toString():'',
+   tag:e.tagName, share:+((e.getBoundingClientRect().width*e.getBoundingClientRect().height)/V).toFixed(2),
+   style:read(e)}))`)
+ console.log('watching ' + wide.length + ' element(s) covering at least ' + (BIG_SHARE * 100)
+  + '% of the view: ' + wide.map(e => (e.id ? '#' + e.id : e.tag.toLowerCase() + (e.cls ? '.' + e.cls.trim().split(/\s+/)[0] : ''))
+   + ' (' + Math.round(e.share * 100) + '%)').join(', '))
+ if (wide.length < 2)
+  fail('only ' + wide.length + ' element(s) on this page cover ' + (BIG_SHARE * 100) + '% of the view, '
+   + 'which cannot be right for a game that fills the screen - the selector found nothing and the '
+   + 'comparison below would be about nothing. NOTHING WAS ASSERTED.')
+
  // 4. PROVE THE INSTRUMENT BEFORE TRUSTING ITS SILENCE. Put the old wash back, by hand, and require
  //    the same comparison to see it. This is the part that would have caught a test that compares two
  //    empty readings and calls it a pass.
@@ -152,7 +183,29 @@ try {
  console.log('instrument proved: the injected wash was seen as '
   + Object.keys(rest.l).filter(k => rest.l[k] !== proof[k]).join(', '))
 
+ // ONLY NOW IS THE TOUCH LET GO. Everything above had to happen with the screen still held: the proof
+ // injects a rule on `.half.on`, and `on` is gone the instant the finger is. Releasing before the
+ // proof made it read an unpressed element and fail honestly - which is the guard working, and the
+ // reason the order here is not cosmetic.
  await b.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+ const calm = await b.eval(`const read=${READ}
+  const V=innerWidth*innerHeight
+  const big=[...document.querySelectorAll('body *')].filter(e=>{
+   const r=e.getBoundingClientRect()
+   if(!(r.width>0&&r.height>0))return false
+   const cs=getComputedStyle(e)
+   if(cs.display==='none'||cs.visibility==='hidden')return false
+   return (r.width*r.height)/V >= ${BIG_SHARE}
+  })
+  return big.map(e=>read(e))`)
+ for (let n = 0; n < Math.min(wide.length, calm.length); n++) {
+  const name = wide[n].id ? '#' + wide[n].id : wide[n].tag.toLowerCase()
+   + (wide[n].cls ? '.' + wide[n].cls.trim().split(/\s+/)[0] : '')
+  for (const k of Object.keys(calm[n])) if (calm[n][k] !== wide[n].style[k])
+   diffs.push(name + ' (' + Math.round(wide[n].share * 100) + '% of the screen) ' + k
+    + ': untouched "' + calm[n][k] + '" -> pressed "' + wide[n].style[k] + '"')
+ }
+
 
  if (diffs.length) fail('pressing a side of the screen changes how that side is PAINTED, which Robert '
   + 'asked to be rid of: a pressed half must look exactly like an unpressed one. ' + diffs.length
@@ -160,9 +213,10 @@ try {
   + '\nThe half is the steering wheel; the car turning is the indicator. Remove the paint, not the '
   + '`on` class - city/main.js uses that class to record which half is held.')
 
- console.log('\nOK - a pressed steering half paints exactly nothing: '
-  + Object.keys(rest.l).length + ' properties compared on the element and both its pseudo-elements, '
-  + 'on the pressed half and on the untouched one, before and during a real touch.')
+ console.log('\nOK - touching the screen changes nothing about how it is painted. '
+  + Object.keys(rest.l).length + ' properties (element, ::before and ::after) compared on the pressed '
+  + 'half, on the untouched half, and on all ' + wide.length + ' element(s) covering ' + (BIG_SHARE * 100)
+  + '% or more of the view - each read held and released, in a real phone page, under a real touch.')
 } finally {
  clearTimeout(watchdog)
  await b.close().catch(() => {})
