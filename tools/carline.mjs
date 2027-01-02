@@ -72,6 +72,18 @@ try {
  // ON FOOT, ON A STREET, WITH TRAFFIC. Out in the country there may be no car in sight at all, and a
  // run with nothing to point at measures nothing - so this tries several streets and fails if none of
  // them ever produced a line.
+ // AT THE QUALITY A PHONE ACTUALLY RUNS AT. city/main.js's frame-rate governor drops city.quality to
+ // as low as 0.6 when frames are slow, which re-sizes the drawing buffer under the same CSS box - so
+ // "percentage of the buffer" and "percentage of the screen" stop being the same arithmetic unless
+ // the conversion is right. A headless Chrome on a fast Mac never gets there, so this file would only
+ // ever have tested the easy case. CL_Q pins it; the default sweeps both ends.
+ phase = 'pinning the render quality'
+ const Q = Number(process.env.CL_Q || 0)
+ if (Q) {
+  const got = await b.eval(`const c=window.__dev.city; c.quality=${Q}; c.resize(); return {q:c.quality,w:c.w,h:c.h}`)
+  console.log('render quality pinned to ' + got.q + ' - buffer now ' + got.w + 'x' + got.h)
+ }
+
  phase = 'getting out of the car on a street with traffic'
  const got = await b.eval(`const d=window.__dev, g=d.g, q=g.players[0]
   const {carToward}=await import('./city/walker.js')
@@ -87,6 +99,56 @@ try {
  if (!got) fail('after 24 places on foot, the game never had a car to point at, so the line was never '
   + 'drawn and nothing below would be measuring it. NOTHING WAS ASSERTED.')
  await sleep(700)
+
+ // MANY FRAMES, MANY PLACES - because one frame in one street is how a check misses the fault it was
+ // written for. The first version of this file read a single frame, reported both ends 0.0 px out, and
+ // I told Robert the line was exact; he sent five photographs from his phone showing it adrift. A
+ // sample of one cannot tell "it is right" from "it is right here, now".
+ //
+ // So this walks the player through a busy district, reads EVERY frame it can, and judges the WORST.
+ // A line that is right nine times in ten is a line the player sees wrong every few seconds.
+ phase = 'sampling the line over many frames while the player moves'
+ {
+  const worst = await b.eval(`const d=window.__dev, g=d.g, q=g.players[0], c=d.city
+   const {carToward}=await import('./city/walker.js')
+   const svg=document.getElementById('carLine'), ink=document.getElementById('carLineInk')
+   let w1=0,w2=0,seen=0,shown=0,at1=null,at2=null
+   for(let k=0;k<70;k++){
+    if(k%10===0){const x=(k/10)%5*48+24, y=Math.floor(k/50)*48; d.go(x,y); if(q.car)g.act(q)}
+    await new Promise(r=>requestAnimationFrame(r))
+    await new Promise(r=>requestAnimationFrame(r))
+    if(!q.walker)continue
+    const tgt=carToward(g,q.walker); if(!tgt)continue
+    seen++
+    if(svg.hasAttribute('hidden'))continue
+    shown++
+    const box=svg.getBoundingClientRect(), road=document.querySelector('#road').getBoundingClientRect()
+    const pw=c.map(q.walker.x,q.walker.y,(q.walker.z||0))
+    const pc=c.map(tgt.x,tgt.y,(tgt.z||0))
+    const up=c.map(q.walker.x,q.walker.y,(q.walker.z||0)+1)
+    const metre=Math.hypot(up[0]-pw[0],up[1]-pw[1])/c.h*road.height
+    const toPx=p=>[road.x+p[0]/c.w*road.width, road.y+p[1]/c.h*road.height]
+    const s1=[box.x+(+ink.getAttribute('x1'))/100*box.width, box.y+(+ink.getAttribute('y1'))/100*box.height]
+    const s2=[box.x+(+ink.getAttribute('x2'))/100*box.width, box.y+(+ink.getAttribute('y2'))/100*box.height]
+    const a1=toPx(pw), a2=toPx(pc)
+    const d1=Math.hypot(s1[0]-a1[0],s1[1]-a1[1])/metre, d2=Math.hypot(s2[0]-a2[0],s2[1]-a2[1])/metre
+    if(d1>w1){w1=d1;at1={x:Math.round(q.walker.x),y:Math.round(q.walker.y),dist:+Math.hypot(tgt.x-q.walker.x,tgt.y-q.walker.y).toFixed(1)}}
+    if(d2>w2){w2=d2;at2={x:Math.round(tgt.x),y:Math.round(tgt.y),who:tgt.who||'?'}}
+   }
+   return {w1:+w1.toFixed(2),w2:+w2.toFixed(2),seen,shown,at1,at2}`)
+  console.log('across ' + worst.shown + ' frames with the line up (of ' + worst.seen + ' with a car in '
+   + 'range), the worst miss was ' + worst.w1.toFixed(2) + ' m at the player end and '
+   + worst.w2.toFixed(2) + ' m at the car end')
+  if (worst.shown < 12) fail('the line was only up on ' + worst.shown + ' of ' + worst.seen
+   + ' sampled frames - too few to say anything about how it behaves over time. NOTHING WAS ASSERTED.')
+  const over = []
+  if (worst.w1 > SLACK_M) over.push('at the player end it was ' + worst.w1.toFixed(2) + ' m out (at '
+   + JSON.stringify(worst.at1) + ')')
+  if (worst.w2 > SLACK_M) over.push('at the car end it was ' + worst.w2.toFixed(2) + ' m out (at '
+   + JSON.stringify(worst.at2) + ')')
+  if (over.length) fail('over ' + worst.shown + ' frames the line came adrift: ' + over.join('; ')
+   + '. One good frame is not a line that is attached.')
+ }
 
  phase = 'reading the line, the walker and the car in one frame'
  // ONE FRAME. Everything here moves - the walker runs, traffic drives, the camera follows - so reading
