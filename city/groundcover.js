@@ -233,6 +233,22 @@ function palette(ground,zone){
   const yard=land==='yard'&&!laid
   return {hard:true,yard,n:yard?.14:laid?.12:.07}
  }
+ // A FORD IS A STREAMBED, and it was the one surface in the game with nothing on it at all. It fell
+ // through every branch here to the `return null` below, so a creek crossing was a bare band of paint
+ // between two banks covered in grass, stones and logs - on a surface the car visibly wades through
+ // (city/physics.js gives it a flood level, a sink depth and its own grip, and city/freight.js prints
+ // "High water" over it when the runoff is up).
+ //
+ // IT WAS INVISIBLE TO THE CHECK FOR A MEASURABLE REASON, not by oversight alone. A ford only happens
+ // where a road crosses a watercourse, every watercourse in this world runs on the nine-column lattice,
+ // and tools/groundcover.mjs swept `i+=3` from -34 - so every column it ever looked at was 2 mod 3 and
+ // it never once landed on a channel. Same aliasing as tools/composition.mjs. Both sweeps now read
+ // every chunk.
+ //
+ // Stones, not grass: `rock` at 1.2 is more than double the open-country rate, because what is in a
+ // creek bed is rounded stones. A little fern and weed at the edges, almost no flowers (they do not
+ // grow in moving water) and few logs.
+ if(ground==='ford')return {blade:DRY,n:.5,flower:.02,fern:.18,log:.2,rock:1.2}
  if(ground==='sand')return {blade:SAND_SCRUB,n:.5,flower:.04,fern:0,log:.1,rock:.5}
  if(ground==='snow')return {blade:SNOW_SCRUB,n:.55,flower:.02,fern:.1,log:.3,rock:.4}
  if(ground==='dirt'||ground==='mud')return {blade:DRY,n:.7,flower:.06,fern:.1,log:.4,rock:.5}

@@ -111,7 +111,14 @@ console.log('ground cover: '+grown.length+' pieces in a forest chunk, '+blades.s
 // later arrives here on its own.
 {
  const found=new Map()
- for(let i=-34;i<=34;i+=3)for(let j=-34;j<=34;j+=3){
+ // EVERY CHUNK, NOT EVERY THIRD. This swept `i+=3` from -34, so every column it looked at was 2 mod 3
+ // and a multiple of 9 is 0 mod 3: it NEVER ONCE landed on a channel column. Every watercourse in this
+ // world - River, Frozen river, Lava river, Chocolate river, Stone bridge river, Grand canal, Dry wash -
+ // runs on that nine-column lattice, and so does the railway and the bay. This sweep exists to find a
+ // ground type with nothing on it, and it could not see the ones that only happen at water.
+ // What it was hiding: `ford`, the creek bed a car wades through, had NO ground cover at all.
+ // tools/composition.mjs had the identical fault and the same fix; its header has the full account.
+ for(let i=-34;i<=34;i+=1)for(let j=-34;j<=34;j+=1){
   for(const [dx,dy] of [[4,4],[24,24],[8,30],[40,12]]){
    const x=i*B+dx,y=j*B+dy
    let g2,z;try{w.stream(x,y,0);g2=w.surface(x,y);z=w.at(x,y)?.zone}catch(e){continue}
