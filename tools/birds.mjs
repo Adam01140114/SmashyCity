@@ -34,7 +34,13 @@ const top=o=>o.length?Math.max(...o.filter(q=>q.c===BODY).map(q=>q.z)):null
 
 // --- find a chunk with trees ------------------------------------------------------------------------
 let b=null,tree=null
-for(let j=-60;j<=60&&!b;j+=3)for(let i=-30;i<=30;i+=2){
+// STRIDE 1 ON BOTH AXES (was j+=3 from -60, i+=2 from -30). j+=3 from a multiple of 3 could never land
+// on j = 1 (mod 3), which is where an oasis and a volcano centre sit (city/world.js, city/horizon.js),
+// nor on a level crossing at mod(j,18)===13 (city/roads.js). This sweep only wants the first wooded
+// chunk, and it stops as soon as it has one, so reading every row costs it nothing.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let j=-60;j<=60&&!b;j+=1)for(let i=-30;i<=30;i+=1){
  w.stream(i*B,j*B,0);const c=w.at(i*B,j*B);if(!c)continue
  const t=c.items.find(o=>/tree|pine|palm|cypress|redwood|oak/i.test(o.type||''))
  if(t&&c.items.filter(o=>/tree|pine/i.test(o.type||'')).length>5){b=c;tree=t;break}

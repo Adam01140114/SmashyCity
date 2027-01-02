@@ -45,7 +45,16 @@ const ROCK=['boulder','crag','basalt','mesa','butte','spike','mesaRock','seaStac
 // Every rock in a sweep of the hill country, with the ground under it and the ground 24 m downhill of it.
 const rocks=[]
 {const seen=new Set()
- for(let i=-8;i<=24;i+=4)for(let j=-8;j<=28;j+=4){
+ // STRIDE 1 ON BOTH AXES (was i+=4, j+=4, both from -8). A stride of 4 from an even start lands only on
+ // even rows, and every road row in this world is odd: a side street is mod(j,4)===1, an intersection
+ // mod(j,6)===3, a level crossing mod(j,18)===13 (city/roads.js). A rock standing in the road is
+ // exactly the fault this file exists to find, and a crossing is exactly where it would stand, so the
+ // rows it skipped were the rows that mattered most. (It streams with radius 1 and collects from every
+ // loaded chunk, so neighbouring rows were drawn in - but only ever as a neighbour, never as the centre
+ // of the window, and what it measures is the centre.)
+ // 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+ // blind nor biased to any of them. tools/alias.mjs is what checks that.
+ for(let i=-8;i<=24;i+=1)for(let j=-8;j<=28;j+=1){
   w.key=null
   try{w.stream(i*48,j*48,1)}catch(e){continue}
   for(const b of w.chunks.values())for(const o of b.items){

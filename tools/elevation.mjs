@@ -33,7 +33,13 @@ const axis=opt('from','x'),cols=+opt('wide',58),rows=+opt('tall',28)
 
 // a real placed one, so the size and style are the ones the world actually gives it
 const B=48,w=new World(413);let item=null
-for(let i=-24;i<=24&&!item;i+=2)for(let j=-24;j<=24;j+=2){
+// STRIDE 1 ON BOTH AXES (was i+=2, j+=2, both from -24). This looks for one real placed example of the
+// type named on the command line, and on an even stride from an even start it could never find one that
+// only exists at a road row - a side street is mod(j,4)===1, an intersection mod(j,6)===3, a level
+// crossing mod(j,18)===13 (city/roads.js), all odd - so it would report the type as unplaced instead.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let i=-24;i<=24&&!item;i+=1)for(let j=-24;j<=24;j+=1){
  let c;try{w.stream(i*B,j*B,0);c=w.at(i*B,j*B)}catch(e){continue}
  if(c)for(const o of c.items||[])if(o.type===type){item={...o};break}
 }

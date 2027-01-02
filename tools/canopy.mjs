@@ -25,7 +25,13 @@ const third=readFileSync('city/third.js','utf8')
 // --- the real shape of a tree -------------------------------------------------------------------------
 const w=new World(413)
 let tree=null
-for(let j=-60;j<=60;j+=3)for(let i=-30;i<=30;i+=2){
+// STRIDE 1 ON BOTH AXES (was j+=3 from -60, i+=2 from -30). j+=3 from a multiple of 3 could never land
+// on j = 1 (mod 3) - an oasis or a volcano centre (city/world.js, city/horizon.js) - nor on a level
+// crossing at mod(j,18)===13 (city/roads.js), so the tallest tree in the world was picked from a sample
+// that left out whole rows of it.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them. tools/alias.mjs is what checks that.
+for(let j=-60;j<=60;j+=1)for(let i=-30;i<=30;i+=1){
  w.stream(i*B,j*B,0);const c=w.at(i*B,j*B);if(!c)continue
  for(const o of c.items)
   if(/^(tree|pine)$/.test(o.type||'')&&(!tree||o.h>tree.h))tree=o

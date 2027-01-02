@@ -354,7 +354,23 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
  // reason it looked like. Built from WANT now, so a kind cannot be added to one and missed in the
  // other.
  const seen=Object.fromEntries([...Object.keys(WANT),'green'].map(k=>[k,0]))
- for(const seed of [7,413,9001])for(let i=-60;i<=60;i+=2)for(let j=-60;j<=430;j+=2){
+ // STRIDE 7 ON i AND 1 ON j (was i+=2, j+=2, both from -60). j+=2 from an even j never landed on a road
+ // row - side street mod(j,4)===1, intersection mod(j,6)===3, level crossing mod(j,18)===13
+ // (city/roads.js), all odd - which for a check about what stands on the verge is the worst possible
+ // row to miss: a crossing is exactly where the verge stops and starts again. j is every row now.
+ // i IS 7 AND NOT 1 ON MEASURED COST. This band is 121 columns by 491 rows on three seeds; at i+=1,
+ // j+=1 it is 178,233 chunks and this file took 8m52s, against 2m11s as it stands and 2m05s for the
+ // old blind version. THAT RUN WAS MADE AND IT PASSED, so 7 is not hiding a red that 1 would find.
+ // 7 is coprime with 2, 3, 9 and 18, AND - which matters more than coprimality and is NOT what
+ // tools/alias.mjs checks - 121/7 = 18 columns is a full period of 18, so -60+7k for k=0..17 lands on
+ // all eighteen residues mod 18, hence on every residue mod 9, 6, 4, 3 and 2 as well. Every river
+ // column (0 mod 18), expressway (4 mod 18), bay, wash, canal and rail column (0 mod 9) is in the
+ // sample, each exactly once per period, where the old i+=2 took every other one of them and none of
+ // the odd columns at all. 26,514 chunks against the old 45,018, for six seconds more on the file.
+ // A SHORTER i RANGE WOULD MAKE 7 UNSAFE. Fewer than 18 columns cannot cover 18 residues whatever the
+ // stride, and alias.mjs judges the stride alone, not the length of the loop: if this window is ever
+ // narrowed, this becomes 1.
+ for(const seed of [7,413,9001])for(let i=-60;i<=60;i+=7)for(let j=-60;j<=430;j+=1){
   const b=generate(seed,i,j)
   const kind=VOLCS.includes(b.zone)?'volc':DESERTS.includes(b.zone)?'desert'
    :CANDIES.includes(b.zone)?'candy':MILS.includes(b.zone)?'mil'
@@ -391,7 +407,9 @@ assert(smallholdings>6,'only '+smallholdings+' gates across three worlds')
 // it over-applied.
 {
  let desStops=0,desBoxes=0,sawDes=0
- for(const seed of [1,413,9001])for(let i=-30;i<=30;i++)for(let j=-6;j<=120;j++){
+ // Every chunk in the window, spelled i+=1/j+=1 rather than i++/j++ so that tools/alias.mjs can see it:
+ // its regex reads `i+=N`, and an i++ sweep is invisible to the check that judges strides.
+ for(const seed of [1,413,9001])for(let i=-30;i<=30;i+=1)for(let j=-6;j<=120;j+=1){
   const b=generate(seed,i,j)
   if(!DESERTS.includes(b.zone))continue
   sawDes++

@@ -44,7 +44,14 @@ const seen=new Map()
 // new shore models went in under it without their drawn-against-claimed ratio ever being looked at,
 // and the agent that wrote them had to measure that by hand and say so. A check that cannot see
 // half the world is half a check.
-for(let j=-60;j<=430;j+=3)for(let i=-30;i<=30;i++){
+// STRIDE 1 ON j (was j+=3 from -60). j+=3 from a multiple of 3 could never land on j = 1 (mod 3), where
+// an oasis and a volcano centre sit (city/world.js, city/horizon.js), nor on a level crossing at
+// mod(j,18)===13 (city/roads.js) - so two rows in three of this survey of every model's size were
+// never read, on any seed. The i loop was already every column; it is spelled i+=1 rather than i++ so
+// that tools/alias.mjs can see it at all - its regex reads `i+=N`, and an i++ sweep is invisible to it.
+// 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
+// blind nor biased to any of them.
+for(let j=-60;j<=430;j+=1)for(let i=-30;i<=30;i+=1){
  w.stream(i*B,j*B,0); const b=w.at(i*B,j*B); if(!b)continue
  for(const o of b.items){
   if(seen.has(o.type)||!o.block)continue
