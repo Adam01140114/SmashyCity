@@ -46,10 +46,17 @@ export function passHeight(seed,x,y,base,entry=0){
  const blend=smooth(d/Math.max(36,give/HANDOVER))
  return base+(h-base)*blend
 }
+// WHERE THE WATER IS IN THIS PASS, as one expression in one place: the river down the gorge and the
+// sea inlet at the foot of the bluffs. passSurface() below paints from it, and city/world.js `wet`
+// brings the macro landform down to it, so the gorge cannot have two different shorelines - the same
+// rule city/breakwater.js bwShore already follows for the coast town. PURE GEOMETRY, deliberately:
+// `wet` is asked from inside the question "how high is the ground here", so anything this touches
+// that reads a height would be a loop (city/region.js `probing` is the note on that circle).
+export const passWater=(seed,x,y)=>river(x,y)<7||cliff(seed,x,y)>12&&y>684&&y<795&&x<108
 export function passSurface(seed,x,y){
  if(edge(x,y)<=ROAD_EDGE)return 'road'
  const dx=x-line(seed,y)
- if(river(x,y)<7||cliff(seed,x,y)>12&&y>684&&y<795&&x<108)return 'water'
+ if(passWater(seed,x,y))return 'water'
  if(Math.abs(dx)<6.2&&Math.abs(y-648)>=48)return 'road'
  if(x<=0&&x>=line(seed,560)&&Math.abs(y-560)<5.6)return 'road'
  if(Math.abs(x)<=101&&Math.abs(y-ramp(x))<5.6)return 'road'

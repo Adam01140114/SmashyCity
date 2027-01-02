@@ -66,19 +66,38 @@ let wetChecked=0,wrong=[],spare=0
 // their rate, which is the wrong instrument for a proportion.
 // 1 shares no factor with any period this world declares (2,3,4,6,9,13,18,40), so it can be neither
 // blind nor biased to any of them. tools/alias.mjs is what checks that.
+// ...AND THE WHOLE CHUNK, NOT ITS MIDDLE. This used to read surface() once, at (24, 24), because
+// "water zones have water there, land zones do not" - and that is true of a zone whose water is a
+// BAND. It is not true of one whose water is a SHAPE, which is the only kind that was ever missing
+// from the list: the river down Copper Gorge is 14 m wide in a 48 m chunk and runs where it runs.
+// Measured on the build this paragraph was written against, the middle test found 11 wrong chunks
+// and this one finds 19 - the eight it could not see are the ones whose water is simply not at
+// (24, 24), among them the single stream chunk in Cathedral Woods, a district that is otherwise
+// 48 chunks of redwood. A check that samples one point in 2,304 square metres is not a census.
+//
+// 3 m, AND NOT THE 4 m THE FIX ITSELF WALKS (city/world.js shapedWet, city/breakwater.js bwWet). An
+// instrument that steps on the same lattice as the thing it measures shares its blind spots and
+// cannot report them: 48 divides by both, so were this 4 m, a water shape that fell between the
+// fix's samples would fall between these too and the two would agree about a river neither had
+// found. 17 x 17 points a chunk, and the window costs 12 s instead of 3.
+//
+// ONLY ONE DIRECTION IS A FAULT, and saying which is the whole value of this check. A zone that is
+// on the list and holds no water at all only costs the land a little height it could have had. A
+// zone that is NOT on the list and does hold water is a hill raised out of the sea with a cliff on
+// the end of it - which is how `Breakwater` was found, and the four corridors after it.
 for(let i=-24;i<=24;i+=1)for(let j=-24;j<=24;j+=1){
- let z,s
- try{ z=zone(SEED,i,j); w.stream(i*B+24,j*B+24,0); s=w.surface(i*B+24,j*B+24) }catch(e){ continue }
+ let z
+ try{ z=zone(SEED,i,j) }catch(e){ continue }
  if(!z)continue
  wetChecked++
- // the middle of a chunk: water zones have water there, land zones do not. (An edge is a road or a
- // quay in both, which is why this asks about the middle.)
- // ONLY ONE DIRECTION IS A FAULT, and saying which is the whole value of this check. A zone that is
- // on the list but dry (Canal town's chunk middles are a bridge over the cut) only costs the land a
- // little height it could have had. A zone that is NOT on the list but is water is a hill raised out
- // of the sea with a cliff on the end of it - which is how `Breakwater` was found.
- if(s==='water'&&!wet(SEED,i,j))wrong.push(i+','+j+' '+z+' is water and not on the list')
- else if(s!=='water'&&wet(SEED,i,j))spare++
+ let at=null
+ for(let a=0;a<=16&&!at;a++)for(let b=0;b<=16;b++){
+  const x=i*B+b*3, y=j*B+a*3
+  let s;try{ w.stream(x,y,0); s=w.surface(x,y) }catch(e){ continue }
+  if(s==='water'){at=x+','+y;break}
+ }
+ if(at&&!wet(SEED,i,j))wrong.push(i+','+j+' '+z+' holds water (at '+at+') and is not on the list')
+ else if(!at&&wet(SEED,i,j))spare++
 }
 assert(wetChecked>500,'only looked at '+wetChecked+' chunks - that says nothing about the water list')
 assert(!wrong.length,'world.js `wet` misses water the game really draws, in '+wrong.length+' of '

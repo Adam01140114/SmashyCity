@@ -36,12 +36,17 @@ export function relief(seed,x,y,h){
  const bed=land+(water-land)*cut*smooth((-v-12)/13)
  return basin(seed,spine,x,y,h+(bed-h)*smooth(edge/90),86*gate(1390,864,2580,790)+8*Math.sin(1390/108+p)+10)
 }
+// THE DIVIDE'S OWN WATER, in one expression: the estuary shore and the headwaters cut. surface() below
+// paints from it and city/world.js `wet` brings the landform down to it (city/pass.js has the note).
+export const divideWater=(seed,x,y)=>{
+ const v=y-spine(seed,x)
+ return shore(seed,spine,x,y)<0||hydro(x,v)<0&&y> -202
+}
 export function surface(seed,x,y){
  const v=y-spine(seed,x)
  if(boundary(x,y)<ROAD_EDGE||Math.abs(v)<ROAD_EDGE)return 'road'
  if(Math.abs(v-offset(seed,x))<4.3)return 'gravel'
- if(shore(seed,spine,x,y)<0)return 'water'
- if(hydro(x,v)<0&&y> -202)return 'water'
+ if(divideWater(seed,x,y))return 'water'
  if(x>1140&&x<1440&&Math.abs(v)>26)return 'snow'
  return 'grass'
 }

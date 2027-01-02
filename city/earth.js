@@ -47,6 +47,9 @@ export function valleyHeight(seed,x,y,base){
  const run=Math.max(SIDE,1.5*Math.abs(bed-base)/LEAN)
  return base+(bed-base)*ease(Math.min((x-432)/run,(864-x)/SIDE,(144-Math.abs(y))/SIDE))
 }
+// The valley itself has no water; everything east of x = 864 is the divide's, and it answers for its
+// own (city/divide.js water). Same dispatch valleySurface() below uses, so the two cannot disagree.
+export const valleyWater=(seed,x,y)=>x>=864&&range.divideWater(seed,x,y)
 export function valleySurface(seed,x,y){
  if(x>=864)return range.surface(seed,x,y)
  return edge(x,y)<ROAD_EDGE||Math.abs(y-bend(seed,x))<ROAD_EDGE?'road':'grass'

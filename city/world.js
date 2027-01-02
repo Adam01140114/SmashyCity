@@ -21,8 +21,8 @@ import {closed} from './network.js'
 import {alignBlock,logical,project} from './alignment.js'
 import * as northCoast from './scenic.js'
 import {civicPlan} from './civic.js'
-import {valley,valleyName,valleyBlock,valleySurface} from './earth.js'
-import {inPass,passBlock,passName,passSurface} from './pass.js'
+import {valley,valleyName,valleyBlock,valleySurface,valleyWater} from './earth.js'
+import {inPass,passBlock,passName,passSurface,passWater} from './pass.js'
 import {soundRoad} from './roadtrip.js'
 import {west,districtLot,viaduct} from './living.js'
 import {preserve,ridgeI,foothills,trailSurface} from './outdoors.js'
@@ -153,7 +153,8 @@ export const BAY={water:[18.5,29.5],sand:[12,36],bridge:[17,31]}
 // inset below it and the same remedy - ask the water where it is, rather than taking a district's name
 // for it.
 //
-// READ BY THE SHORE MASK, AND DELIBERATELY NOT (YET) BY `wet` BELOW. `wet` is city/region.js's macro
+// READ BY THE SHORE MASK, AND DELIBERATELY NOT (YET) BY `wet` BELOW - which now has a table of its own
+// for exactly this (`PART`), and the oasis is not in it. `wet` is city/region.js's macro
 // landform asking where the water is, and it still takes the oasis district as a whole. Making it ask
 // `has` too was built and measured: the land round every oasis comes up another 3.8 m on top of the
 // 7.3 m the mask alone gives back, and with it tools/roadgrade.mjs's share of over-ceiling road samples
@@ -440,16 +441,70 @@ const WET=new Set(['The Sound','Bluewater Bay','Lake','Open ocean','Grand canal'
  // shapes that town itself, but there really is harbour water in the middle of those chunks and a
  // landform that does not know it raises a hill out of the sea. tools/basins.mjs found it.
  'Breakwater'])
+// ...and a zone that declares its water as a SHAPE is asked WHICH OF ITS CHUNKS HOLD ANY. Saying "all
+// of them" is the same quantisation fault the inset was added to fix, one scale up: the coast town is
+// 17 x 12 chunks of harbour, quay, beach, town and headland, and calling the whole of it water put
+// city/region.js's cone at zero - a dead level foreshore - across every street for a block inland of
+// it, however far from the water those streets really were. A TABLE AND NOT AN `if`: this was
+// `if(z==='Breakwater')` in the line below, which is a rule for one place, and the four corridors
+// below needed the same thing at once.
+// (The oasis is NOT here, and that is the deferral recorded at SHORE above, with its measurement: its
+//  `has` is the right answer to the same question, and handing it to the landform raises the land round
+//  every oasis 3.8 m, takes tools/roadgrade.mjs's over-ceiling share 0.1308% -> 0.2258% and stands one
+//  of tools/abutment.mjs's deck ends 0.79 m proud. The shore mask is where that fault really lives.)
+// (a Map and not an object literal: `PART[z]` on a plain object answers for every name on
+//  Object.prototype, so a district called "constructor" would be handed a function and called.)
+const PART=new Map([['Breakwater',bwWet]])
+// ...AND THE WATER NO NAME CAN ANSWER FOR. The four hand-authored regions - the pass, the north coast
+// corridor, the valley and the divide - draw their water as a shape that runs straight across district
+// boundaries: the river down Copper Gorge is 14 m wide and crosses seven districts' worth of chunks, so
+// a district there is neither water nor dry land, it is a gorge with a river in the bottom of it. Put a
+// name like that in WET and the landform is told the whole 48 m chunk is water; leave it out and the
+// macro term stands tens of metres proud of the water all across those districts - measured against the
+// build before this one, the ground over the pass came down by 2.34 m on average and 16.0 m at its
+// worst, and over the divide by 33.5 m (AUDIT.md, "The water the names could not describe"). NOT at the
+// water's own edge in the pass, which pass.js already carves to nothing itself; the cliff is up on the
+// hillsides, which is a different place from where this fault was first described.
+//
+// So the REGION answers, not the district: each is asked by the SAME `in` test groundSurface() below
+// dispatches on, and answers out of the same expression it paints its water from (city/pass.js
+// `passWater` carries the note). Nothing here names a zone, a seed or a coordinate, and a district added
+// inside one of these corridors is covered the day it is added. (city/hills.js draws no water, so the
+// heights are not in this list - if they ever grow a tarn, they join it by exporting a water predicate
+// of their own and adding one entry here.)
+const SHAPED=[[inPass,passWater],[northCoast.north,northCoast.coastWater],[valley,valleyWater]]
+// DOES THIS CHUNK HOLD ANY WATER AT ALL - the same question city/region.js `wetBlock` asks one scale
+// up, and answered the same way on purpose: "one chunk of water makes its block count as water ...
+// erring that way is free; erring the other way is a cliff". Walked 4 m apart, the step
+// city/breakwater.js bwWet walks its own chunks at, and cached the same way for the same reason - the
+// ground is sampled a few hundred thousand times while the world streams and region.js's own cache
+// sits in front of this one.
+const shapedChunks=new Map()
+function shapedWet(seed,i,j){
+ let at=null
+ for(const [inside,water] of SHAPED)if(inside(i,j)){at=water;break}
+ if(!at)return false
+ const k=seed+':'+i+','+j;let v=shapedChunks.get(k)
+ if(v===undefined){
+  v=false
+  for(let a=0;a<=12&&!v;a++)for(let b=0;b<=12;b++)if(at(seed,i*B+b*4,j*B+a*4)){v=true;break}
+  if(shapedChunks.size>8000)shapedChunks.clear()
+  shapedChunks.set(k,v)
+ }
+ return v
+}
+// IT ONLY EVER ADDS, and that is measured rather than tidy. Over the 1,692 chunks of the three
+// corridors that hold any water on seed 413, the shape finds water in 184 that no name covers - 14
+// districts, not the 4 a 48 x 48 window showed - and it finds LESS than the name does in exactly one
+// place: 52 of Whale Sound's 144 chunks are headland and open hillside with no water in them. Letting
+// the shape overrule the name there would take water away from the landform, which is the one
+// direction that costs: it is what the oasis note above measured at 3.8 m of extra height and a red
+// tools/abutment.mjs. A name says a district is water; a shape can only say that a chunk ALSO is.
 export const wet=(seed,i,j)=>{
  const z=zone(seed,i,j)
- if(!WET.has(z))return false
- // ...and a zone that declares its water as a SHAPE is asked which of its chunks hold any (SHORE
- // above). Saying "all of them" is the same quantisation fault the inset was added to fix, one scale
- // up: the coast town is 17 x 12 chunks of harbour, quay, beach, town and headland, and calling the
- // whole of it water put city/region.js's cone at zero - a dead level foreshore - across every street
- // for a block inland of it, however far from the water those streets really were.
- if(z==='Breakwater')return bwWet(seed,i,j)
- return true
+ const part=PART.get(z)
+ if(WET.has(z)&&(!part||part(seed,i,j)))return true
+ return shapedWet(seed,i,j)
 }
 useWater(wet)
 useEdge(waterNear)

@@ -735,18 +735,15 @@ somebody acts on it.
 
 **Three went red, and two of the three are faults in the game.**
 
-1. **`basins.mjs`: four zones hold water the landform does not know about.** Water in the middle of 11
-   of 2,401 chunks of seed 413 whose zone is not in `WET` in `city/world.js` - Copper Gorge (7 of its 18
-   chunks in the window), Pelican Bluffs (2 of 18), Moss Landing (1 of 24), Glasswater Falls (1 of 12).
-   This is exactly the fault `Breakwater` was added to that list for: `region.js`'s macro landform uses
-   `wet()` to bring its hills down to the water, so a zone missing from the list gets a hill raised out
-   of the water with a cliff on the end of it. **Every one of the 11 chunks has at least one odd
+1. **`basins.mjs`: the water the names could not describe. FIXED - see below.** Water in the middle of
+   11 of 2,401 chunks of seed 413 whose zone is not in `WET` in `city/world.js` - Copper Gorge (7 of its
+   18 chunks in the window), Pelican Bluffs (2 of 18), Moss Landing (1 of 24), Glasswater Falls (1 of
+   12). This is exactly the fault `Breakwater` was added to that list for: `region.js`'s macro landform
+   uses `wet()` to bring its hills down to the water, so a zone missing from the list gets a hill raised
+   out of the water with a cliff on the end of it. **Every one of the 11 chunks has at least one odd
    coordinate**, so the old `i+=2, j+=2` from `-24,-24` could not reach a single one of them - and two
    of them, Moss Landing and Glasswater Falls, sit at an even `j` and an odd `i`, which means fixing the
-   `j` stride alone would still have missed them. Not fixed here: these zones declare their water as a
-   shape rather than filling their chunks, so the fix is a per-chunk predicate like `bwWet`, and
-   changing `wet()` moves the macro landform - which needs the geography audit, not a stride change.
-   **`basins.mjs` is RED until somebody does it**, and its threshold was not touched to make it green.
+   `j` stride alone would still have missed them.
 2. **`sizes.mjs`: `landing` is drawn 5.6x the box it claims.** The Alder Lake jetty
    (`city/alder.js`, `add('landing',bank(seed,Y)+2,Y,4,6,2,'wood',0)`) declares a 4 x 6 m block and
    draws fifteen deck planks stepping 0.77 m out over the water - 11.5 m of deck - on four pairs of
@@ -766,6 +763,110 @@ somebody acts on it.
    reference was wrong, and pinning each quad to its own tint is the tighter rule. The first chunk to
    break it is seed 413 at `-10,7`, a row the old `i+=3, j+=3` could never land on, and it breaks it
    by 0.2%.
+
+
+### The water the names could not describe
+
+`basins.mjs` above, fixed. Read it first: it is the red, and this is what was behind it.
+
+**The four zones were fourteen, and the eleven chunks were a hundred and eighty-four.** The `48 x 48`
+window the check sweeps is the middle of the city, and the water it found sticking out of it was the
+bottom of a list. Asked over the whole of the three hand-authored corridors instead - 1,692 chunks -
+the macro landform is raising hills out of water in **184 of them on seed 413** (181 on seed 7, 179 on
+seed 4242), across fourteen districts and not four:
+
+| | |
+|---|---|
+| the north coast | Cypress Cliffs 38, Driftwood Cove 25, Port Luma 14, Heron Summit 6, Moss Landing 2, Glasswater Falls 2, Cathedral Woods 1 |
+| the valley and the divide | Kestrel Coast 34, Twin Forks 16, Snowcap Divide 13, Copper Hollow 10, Juniper Point 8 |
+| the pass | Copper Gorge 9, Pelican Bluffs 6 |
+
+**Adding the names to `WET` would have been the wrong fix, and it is worth saying why in numbers.**
+Measured over the same window: of Copper Gorge's 18 chunks only 9 hold any water at all, and the water
+covers 32% of those nine. Pelican Bluffs 5 of 18, Moss Landing 2 of 24, Glasswater Falls 1 of 12.
+A name in `WET` tells the landform that all 48 m of every one of those chunks is water; the four names
+together would have declared 72 chunks water to cover 17. That is the oasis's quantisation fault again
+(see `SHORE` in `city/world.js`) and the cone it produces is a dead level foreshore.
+
+**The river does not know where the district boundary is, and that is the whole shape of the fault.**
+The river down Copper Gorge is 14 m wide and runs the length of the pass; the creek, the falls pool and
+the sea on the north coast run the length of that corridor. A district there is neither water nor dry
+land - it is a gorge with a river in the bottom of it. No name can answer for water like that, in
+either direction, which is why one more name was never going to be the fix and why `Breakwater` being
+on the list was always a coincidence of that town being exactly one district wide.
+
+So the **region** answers, not the district. The four hand-authored regions that draw their own surface
+(`pass.js`, `scenic.js` with the mesa and the frontier behind it, `earth.js` with the divide behind it,
+and `hills.js`, which draws no water) each export the water expression their own `surface()` paints
+from - `passWater`, `coastWater`, `divideWater`, `frontierWater`, `valleyWater` - and `world.js` asks
+them through the SAME `in` test `groundSurface()` already dispatches on. **Nothing in it names a zone,
+a seed or a coordinate**, and a district added inside one of those corridors is covered the day it is
+added. `if(z==='Breakwater')` in `wet()` became a one-entry table (`PART`) at the same time, because it
+was a rule for one place standing where the general one had to go.
+
+**It only ever adds, and that is measured, not tidy.** Over 101,347 chunks on three seeds, `wet()`
+gained 544 chunks and **lost none**. The one place where the shape disagrees downwards is Whale Sound:
+52 of its 144 chunks are headland and open hillside with no water in them. Letting a shape overrule a
+name there would take water away from the landform, and that is the one direction that costs - it is
+what the oasis note measured at 3.8 m of extra height and a red `abutment.mjs`. **A name says a
+district is water; a shape may only say that a chunk also is.**
+
+**The ground moved, and here is how far.** `wet()` feeds the cone, the cone feeds `land()`, and `land()`
+is what the district picker scores a block on - so 566 of those 101,347 chunks (0.56%) came out as a
+different district. Every geography check was re-run on both builds:
+
+| check | before | after |
+|---|---|---|
+| `basins.mjs` | **RED**, 11 of 2,401 chunks | green, 2,401 of 2,401; spread 12.9 m and lift 7.0 m unchanged |
+| `geography.mjs` | 89.7 km of road, gradient med 2.33% p90 10.90% p99 17.70%, 90 level windows over 300 m | **92.4 km**, med 2.34% p90 **10.77%** p99 **17.63%**, **72** level windows |
+| `roadgrade.mjs` | over the ceiling 0.1647% (1,933 of 1,173,991), med 2.94%, p90 13.86% | **0.1594%** (1,870 of 1,172,926), med **2.85%**, p90 **13.63%** |
+| `crossfall.mjs` | all roads med 2.51%, p90 11.56%, 27.6% over 6% | med **2.47%**, p90 **11.25%**, **26.5%** |
+| `cutfill.mjs` | 20.4% in cut, 57.4% following the ground, fill in the water 0.49 m | 19.9%, **58.0%**, **0.36 m** |
+| `notflat.mjs` | median 1.52 m off a plane, 0.00 take-offs per km | 1.53 m, 0.00 |
+| `heights.mjs` | 98 Heights blocks, 30 domes | 104 blocks, 32 domes |
+| `composition.mjs` | thinnest seed 555: 49.5 / 35.7 / 14.8, margin 13.8, 86 zones every seed | identical; no seed's water share moved, every zone still present |
+
+The 89.7 -> 92.4 km of road is the fix arriving where you would want it to: `drivableRuns` refuses to
+lay carriageway on ground steeper than `TERRAIN.scarp`, so **2.7 km of the corridors' roads were being
+withheld because the land they crossed was a face that should have been a riverbank**. Every gradient
+figure in the table moves the same way, because bringing a hill down to the water it stands in is what
+the cone was written to do.
+
+Five more checks outside the geography set were run on both builds because this is the term the oasis
+note says they are sensitive to - `roadgrade` (above), `abutment`, `shoreline`, `moorings` and
+`drowning`. All five are green on both. **`abutment` in particular stays at 0 deck ends standing proud
+of what they join**, where the oasis change measured one at 0.79 m: the difference is the direction.
+Taking water away from the landform raises ground under decks that were built to meet it; giving water
+back only ever lowers it.
+
+**And the ground really does come down, never up.** Sampled over the three corridors on seed 413 -
+29,069 points of `terrain.js` `ground()` on both builds:
+
+| | mean movement | largest | came down | went up |
+|---|---|---|---|---|
+| the pass | 2.34 m | **16.0 m** at -90,736 (30.4 -> 14.4) | 52.3% of points | 0.0% |
+| the north coast | 0.37 m | **11.5 m** at 290,1595 (32.6 -> 21.1) | 9.7% | 0.0% |
+| the valley and the divide | 1.03 m | **33.5 m** at 2230,-310 (51.4 -> 17.9) | 15.0% | 0.1% |
+
+The mean slope over the pass falls 0.273 -> 0.256 and its steepest sample 4.12 -> 3.76.
+
+**One correction to the diagnosis that opened this, because it was half right.** "A hill raised out of
+the water with a cliff where the two meet" is true of the regions' HILLSIDES - the 16 to 33 m above -
+and it is not true at the water's own edge in the pass. `pass.js` `passHeight` already multiplies its
+own height to nothing at the river (`gorge = 1 - smooth((river - 9) / 25)`), so a transect across the
+river at x = 0 reads 0.0 m in the channel and a 202% wall up the gorge side on BOTH builds: the wall is
+the gorge's own carved face and `wet()` never controlled it. What `wet()` controlled was the macro term
+standing tens of metres proud across the rest of those districts, which is where every metre in the
+table above came from. Worth stating plainly: a fault can be real, matter, and still not be in the
+place the first description put it.
+
+**And the check that found it was still sampling one point in 2,304 square metres.** `basins.mjs` read
+`surface()` once per chunk, at (24, 24) - true enough of water that is a BAND, useless for water that
+is a SHAPE, which is the only kind that was ever missing. It now asks whether the chunk holds water
+ANYWHERE, at a 3 m step deliberately coprime-in-spirit with the 4 m step the fix itself walks, so the
+instrument cannot share the fix's blind spots. **On the old build that finds 19 wrong chunks instead of
+11** - among the eight it could not see before is the single stream chunk in Cathedral Woods, a district
+that is otherwise 48 chunks of redwood. The window costs 12 s instead of 3. No threshold was touched.
 
 ### Two more blind spots, this time in alias.mjs
 

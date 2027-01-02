@@ -67,12 +67,19 @@ export function relief(seed,x,y,base){
  const h=blend(cliff*(1-tide),0,bay*smooth((Math.abs(u)-8)/8))
  return blend(base,h,smooth((288-Math.abs(x))/68)*band(y,start,end,85))
 }
+// THE FRONTIER COAST'S WATER, in one expression: the inlets and the sea off the bluffs. surface()
+// below paints from it and city/world.js `wet` brings the landform down to it (city/pass.js has the
+// note on why this is pure geometry).
+export const frontierWater=(seed,x,y)=>{
+ const u=x-line(seed,y)
+ return inlet(y)>.85&&Math.abs(u)>14||coast(y)>.85&&shore(u,y)>17+70*band(y,4990,5420,208)&&Math.abs(x)<223
+}
 export function surface(seed,x,y){
  const u=x-line(seed,y)
  // A ROAD IS ONLY A ROAD ON GROUND A ROAD COULD BE ON - the main line and the perimeter ring alike.
  if((Math.abs(u)<ROAD_EDGE||Math.abs(x)>288-ROAD_EDGE||Math.min(end-y,y-start)<ROAD_EDGE)&&canRoad(seed,x,y))return 'road'
  if(Math.abs(x-branch(seed,y))<4.4)return y<4000?'dirt':'sand'
- if(inlet(y)>.85&&Math.abs(u)>14||coast(y)>.85&&shore(u,y)>17+70*band(y,4990,5420,208)&&Math.abs(x)<223)return 'water'
+ if(frontierWater(seed,x,y))return 'water'
  if(y>4990&&u>12)return 'sand'
  return y<3744?'gravel':'grass'
 }

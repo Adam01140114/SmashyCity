@@ -115,6 +115,18 @@ export function relief(seed,x,y,base,entry,exit){
  const blend=ease((288-Math.abs(x))/54)*ease(border/28+ease((60-Math.abs(x))/40))
  return base+(h-base)*blend
 }
+// THE NORTH COAST'S WATER, in one expression, over the whole corridor this file fronts: the lake, the
+// creek, the falls pool and the sea, then the mesa (which has none) and the frontier coast (which
+// answers for its own). The SAME DISPATCH surface() below uses, so there cannot be one shoreline for
+// what is drawn and another for what the land comes down to - city/pass.js has the note on why this
+// is pure geometry and may not read a height.
+export const coastWater=(seed,x,y)=>{
+ if(y>=3168)return frontier.frontierWater(seed,x,y)
+ if(y>=2016)return false
+ const d=x-line(seed,y)
+ if(y>alder.start&&y<alder.end&&alder.shore(seed,x,y)<0)return true
+ return creek(x,y)<3.1||pool(d,y)<6||shore(d,y)>12&&y>1505&&y<1884&&x<235
+}
 export function surface(seed,x,y){
  if(y>=3168)return frontier.surface(seed,x,y)
  if(y>=2016)return mesa.surface(seed,x,y)
@@ -124,11 +136,8 @@ export function surface(seed,x,y){
  // is a face, the point falls through to what it would have been anyway - the stone, the water or the
  // forest floor below - so nothing here invents a surface, it just stops claiming a carriageway.
  if((edge(x,y)<ROAD_EDGE||Math.abs(d)<ROAD_EDGE)&&canRoad(seed,x,y))return 'road'
- if(y>alder.start&&y<alder.end){
-  if(Math.abs(x-alder.lane(seed,y,x-d))<4.5)return 'road'
-  if(alder.shore(seed,x,y)<0)return 'water'
- }
- if(creek(x,y)<3.1||pool(d,y)<6||shore(d,y)>12&&y>1505&&y<1884&&x<235)return 'water'
+ if(y>alder.start&&y<alder.end&&Math.abs(x-alder.lane(seed,y,x-d))<4.5)return 'road'
+ if(coastWater(seed,x,y))return 'water'
  if((Math.abs(y-1082)<34||Math.abs(y-1836)<42)&&Math.abs(d)<26||
    Math.abs(d-12)<7&&[1196,1536,1688].some(v=>Math.abs(y-v)<11))return 'stone'
  return 'grass'
