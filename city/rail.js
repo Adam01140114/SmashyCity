@@ -114,6 +114,38 @@ export const CORR={
  round:3,         // the crest and the toe of a bank are rounded over this: a bank meets the ground on
                   // a curve, and the rounding only ever makes the face gentler than CORR.batter
  ditchW:2.1,
+ // THE FILL-SIDE RETAINING WALL, and the two numbers it needs.
+ //
+ // `batterOf`'s own note already named this situation: "where the land falls faster than 1 in
+ // CORR.batter, no bank at that slope ever reaches it, which is a retaining-wall or a viaduct
+ // question". Measured, it is not a curiosity - 55 of the 1,054 fill faces tools/railbatter.mjs finds
+ // standing proud of the ground have no room for the declared batter inside the corridor, and the
+ // worst of them needs 1 in 2.40 for a 12.7 m drop. What the code did there was simply tip the whole
+ // face steeper, so the declared "loose stone will not stand steeper than about this" quietly became
+ // 1 in 2.40 at exactly the places where it matters most.
+ //
+ // A wall is the answer Robert chose. It holds the fill the batter cannot shed, and the face below it
+ // then stands at the slope the constant declares instead of the slope the room forces.
+ //
+ // THE RUN THE FACE REALLY HAS IS NOT CORR.ramp AND IS NOT bat - CORR.toe. It is
+ // CORR.ramp - 2*CORR.round: `out` is hinged in CORR.round from the crest and dip() only reaches zero
+ // CORR.round past where the straight part would have met the ground, so the rounding is taken off
+ // both ends. That is the very run the face's own landing floor below divides by, and sizing the wall
+ // from anything else leaves the floor tipping the face steeper than the batter again - which is how
+ // the first version of this measured 377 wall sites where there are 66, 311 of them floating-point
+ // noise on faces whose batter reaches exactly.
+ wallFace:.12,    // the wall's own face, 1 in this: masonry stands near-vertical, with a little batter
+ course:.6,       // and it is built in courses about this deep, which is what railModel draws
+ wallMin:.3,      // and the drop over which a wall fades in as a side becomes a bank at all. The
+                  // height itself needs no minimum: it is the fill the batter cannot shed, which
+                  // passes smoothly through zero on its own, and railModel draws whatever it comes to
+                  // - a ten-centimetre one is a concrete edging, which is what a wall that size IS.
+                  // A FLOOR UNDER IT WAS TRIED AND IS WRONG: held off until 0.3 m, the wall delivers
+                  // none of the first 0.6 m of fill and the face's landing floor takes it up instead,
+                  // which read 39.07% against 35.71% declared at seed 413 -1244.9,-1364. A threshold
+                  // on the thing that makes the face honest is a threshold on the face.
+                  // This gate is different: `ed` need not be zero where a side stops being a bank, so
+                  // without a ramp in `d` a wall would step as the cut side took over.
  reach:3,         // chunks either side of the line that its earthworks can touch
  maxRun:64,       // how far a run of Rail line chunks is followed before giving up
 }
@@ -137,6 +169,24 @@ const bump=(d,w)=>d>=w?0:.5*(1+Math.cos(Math.PI*d/w))
 // version put the earthwork out at dx=42 on seed 7 at 498,-1416, on top of a natural 131% cliff, and
 // took the finished ground there to 150.7%. A hinge that is meant to be max(0,v) must BE zero.
 const dip=(v,k)=>v<=-k?0:v>=k?v:(v+k)*(v+k)/(4*k)
+// HOW TALL THE RETAINING WALL AT THIS STATION IS: the fill the declared batter cannot shed inside the
+// room the corridor leaves it, and nothing anywhere else.
+//
+// `ed` IS THE DROP AT THE CORRIDOR'S DECLARED EDGE, and it has to be that and not the drop at the toe
+// the batter was surveyed to. The face's landing floor reaches every point out to CORR.ramp, so the
+// fill it has to shed is the fill at the OUTSIDE of the reach; the surveyed toe can be well inside
+// that, and the land goes on falling past it. Sized from the toe instead - which is what the first
+// version did, because that is the number the face is sized from - the wall came out 0.13 m short of
+// what a bank at seed 413 -1272,-1364 needed, the floor took up the difference, and the finished face
+// read 40.2% against 35.7% declared: the same fault, four points of it, at two samples in ten thousand.
+// `d` is the drop a short way out, which is what decides whether this side is a bank at all: on the cut
+// side the model already draws a wall of its own and this one must never appear, so it is faded out
+// over CORR.wallMin of drop rather than switched off at zero, because a switch is a step in the ground
+// and a step is a ramp (railGround's own note).
+// It is ZERO wherever the batter reaches, which is 99.3% of the world's station-sides, and that is the
+// whole of the rule: a wall appears only where the batter genuinely cannot reach. The cutting wall in
+// railModel was once "in the air on every slope in the world" and this is the same mistake's other half.
+const wallOf=(d,ed)=>Math.max(0,ed-(CORR.ramp-2*CORR.round)/CORR.batter)*sstep(0,CORR.wallMin,d)
 
 // Which line, if any, reaches this chunk - and how far its run of Rail line chunks goes. The run's
 // extent is found by walking the column, so every point in a run agrees about where that run ends
@@ -254,8 +304,35 @@ export function railEarth(seed,y,L,base){
  const F=nat+dev
  const drop=[F-natural(seed,L,y,base,-CORR.sideAt),F-natural(seed,L,y,base,CORR.sideAt)]
  const b0=batterOf(seed,L,y,base,F,dev,drop[0],-1),b1=batterOf(seed,L,y,base,F,dev,drop[1],1)
- return {nat,dev,F,drop,
+ // ...and the drop at the OUTSIDE of the reach the corridor declares, which is the one the retaining
+ // wall is sized from (wallOf's note). It is at a fixed offset, so the two extra ground queries a
+ // station are shared by every point in the chunk row through `natural`'s cache.
+ const R=CORR.halfBed+CORR.ramp
+ const edge=[F-natural(seed,L,y,base,-R),F-natural(seed,L,y,base,R)]
+ // the crossing: the roads run along every chunk edge, so the nearest one is at the nearest multiple
+ // of B. |dv| has a kink at nought, which is harmless only because the ramp is flat-topped there.
+ const dv=Math.abs(y-B*Math.round(y/B))
+ // HOW NEAR THE LEVEL CROSSING IS, one number a side. The crossing's ramp of fill fades ALONG the line
+ // over a run as long as the height it hands back, so it differs left from right wherever the drops do.
+ // It is worked out here, not in railGround, because the cess drain, the face and the retaining wall all
+ // read the same fade and three copies of one definition is how two of them come to disagree - and
+ // because railIn has to hand the model the wall the ground really built, crossings and all, or the
+ // model draws a wall across a level crossing where the ground has none.
+ const near=drop.map(d=>1-sstep(CORR.roadHalf,CORR.roadHalf+Math.min(B*CORR.roadCapOfB,
+  Math.max(CORR.roadRun,1.5*Math.max(Math.abs(dev),Math.abs(d))/LEAN)),dv))
+ // AND NO WALL ACROSS A LEVEL CROSSING, because the formation IS the road surface there and a wall six
+ // metres from the centre line would be a three-metre step in a carriageway. It is gated off the
+ // CARRIAGEWAY, not off `near`: `near`'s run is the crossing's ramp of FILL, which reaches
+ // CORR.roadHalf + 18 m along the line wherever the drop is over 2.3 m - and since the crossings are
+ // only B apart, gating the wall on `near` left it at zero in the entire world - measured, not one wall
+ // on four seeds, against 49 station-sides with this gate. The road is ROAD_EDGE wide and no wider, so
+ // the wall stands clear of it over
+ // CORR.roadRun, the shortest fade this file declares - a wing wall returning into the bank, which is
+ // what a retaining wall does where it meets a crossing.
+ const onRoad=1-sstep(CORR.roadHalf,CORR.roadHalf+CORR.roadRun,dv)
+ return {nat,dev,F,drop,near,
   bat:[b0[0],b1[0]],toeDrop:[b0[1],b1[1]],
+  edge,wall:[0,1].map(s=>wallOf(drop[s],edge[s])*(1-onRoad)),
   taper:sstep(0,CORR.taper,y-L.y0)*sstep(0,CORR.taper,L.y1-y)}
 }
 
@@ -291,12 +368,9 @@ export function railGround(seed,x,y,h,base,lay=1){
  const ci=Math.floor(x/B),cj=Math.floor(y/B)
  const L=railLine(seed,ci,cj)
  if(!L)return h
- const {nat,dev,drop,bat:bats,toeDrop,taper}=railEarth(seed,y,L,base)
+ const {nat,dev,drop,bat:bats,toeDrop,near:nears,wall:walls,taper}=railEarth(seed,y,L,base)
  if(!taper)return h
  const dx=Math.abs(x-L.x)
- // the crossing: the roads run along every chunk edge, so the nearest one is at the nearest multiple
- // of B. |dv| has a kink at nought, which is harmless only because the ramp is flat-topped there.
- const dv=Math.abs(y-B*Math.round(y/B))
  const HB=CORR.halfBed
  // the side slope, sized off whichever is larger: the earth moved on the centre line, or the drop to the
  // country beside it. Both sides agree wherever |dx| < halfBed, so a batter that differs left from right
@@ -306,12 +380,13 @@ export function railGround(seed,x,y,h,base,lay=1){
  const side=x<L.x?0:1
  const d=drop[side],bat=bats[side]
  const slope=1/(d<0?CORR.batterCut:CORR.batter)
+ // how near the level crossing is, and how much fill a retaining wall holds up here: both worked out
+ // once per station in railEarth, where the model reads them from too (see its note)
+ const near=nears[side],wall=walls[side]
  // the fade is as long as the height it hands back (CORR above), off the same drop the batter is
  // sized from. It is a function of the station along the line and of which side of the bed this is,
  // never of dx, so no term in d(run)/dx is carried across the ramp - and the sides can differ only
  // where onBed is already 1 and flat-topped, which is the guarantee the batter's own note makes.
- const run=Math.min(B*CORR.roadCapOfB,Math.max(CORR.roadRun,1.5*Math.max(Math.abs(dev),Math.abs(d))/LEAN))
- const near=1-sstep(CORR.roadHalf,CORR.roadHalf+run,dv)             // 1 across the road, 0 clear of it
  // the ballast's cross-fall: highest on the centre line, shedding to the shoulders. A formation that
  // is level across is a plane, and nothing in this world is a plane.
  const crown=CORR.crown*(1-Math.min(1,dx/HB)**2)
@@ -353,7 +428,12 @@ export function railGround(seed,x,y,h,base,lay=1){
  // steepens as it goes - measured on seed 413 at -1272,-1588 it ran 17% at the crest and 76% at the toe,
  // which is a 1-in-2.8 constant producing a 1-in-1.3 face all over again, 14 m further out.
  const span=Math.max(CORR.round,bat-CORR.toe)
- const faceSlope=Math.max(slope,Math.abs(toeDrop[side])/span)
+ // AND THE WALL COMES OFF THE DROP BEFORE THE FACE IS SIZED FROM IT. This is the half of a retaining
+ // wall that is not a model: where one stands, the batter is left only the fill the wall does not
+ // hold, and `faceSlope` falls back to exactly the slope CORR.batter declares. Where no wall stands
+ // `wall` is 0 and this is the line it has always been. Without it the face would be tipped to the
+ // slope the room forces AND a wall drawn on top of it, which is a wall standing on a cliff.
+ const faceSlope=Math.max(slope,(Math.abs(toeDrop[side])-wall)/span)
  // AND A CROSSING ROAD CLIMBS ON AT A SLOPE TOO, over the longer run the corridor gives it.
  //
  // The ramp of fill a level crossing stands on used to be a smoothstep in dx over a FIXED CORR.ramp = 32
@@ -389,8 +469,25 @@ export function railGround(seed,x,y,h,base,lay=1){
  // ends: dip() starts the face CORR.round out from the crest and only reaches zero CORR.round past where
  // the straight part would have met the ground. Dividing by the bare reach instead left 1.19 m standing
  // at the edge at seed 413 -1234.4,-1588 - which is exactly those two radii, and is how this was found.
- const lean=Math.max(faceSlope+(climb-faceSlope)*near,Math.abs(D)/(CORR.ramp-2*CORR.round))
- const lift=Math.sign(D)*dip(Math.abs(D)-lean*out,Math.min(CORR.round*lean,Math.abs(D)))
+ // ...and the landing floor is what is LEFT to land, for the same reason: a wall that took 3 m off the
+ // top and a floor still dividing the whole fill by the room would put the face back over the batter.
+ const lean=Math.max(faceSlope+(climb-faceSlope)*near,(Math.abs(D)-wall)/(CORR.ramp-2*CORR.round))
+ // THE FACE IS NOW TWO PLANES AND THE GROUND IS THE UPPER OF THEM: the wall's own near-vertical face,
+ // and the batter starting `wall` metres lower. Written as the fill that is LEFT, exactly as the single
+ // plane was, so there is no weight, no division and nothing in it that can carry the hill's own
+ // gradient: the finished ground is the formation less whatever has been shed, and `h` cancels.
+ //
+ // A max of two straights is continuous everywhere and kinks only where they cross, which is the foot
+ // of the wall - the one place a retaining wall really does have a kink in it. With `wall` at 0 the
+ // second plane is below the first at every `out` (CORR.wallFace is far steeper than any batter) and
+ // this is the single plane it has always been, to the bit.
+ //
+ // WHERE THE WALL STANDS, measured rather than chosen: `out` is hinged over CORR.round, so the 3.09 m
+ // wall at seed 413 -1272,-1584 comes down between dx 5.6 and dx 7.7 - inside the crest's own rounding
+ // and exactly where railModel has drawn the cutting wall since the day it was moved there, 5.93 m out.
+ // The two halves of this feature are at the same place because they are sized from the same number.
+ const lift=Math.sign(D)*dip(Math.max(Math.abs(D)-wall-lean*out,Math.abs(D)-out/CORR.wallFace),
+  Math.min(CORR.round*lean,Math.abs(D)))
  // THE CESS DRAIN AT THE TOE OF THE BATTER, culverted away under each crossing - and AT THE TOE is the
  // whole of where it goes. It used to be clamped to a flat CORR.ditchAt = 14 m, which was the same number
  // as the reach the old batter could have: toe + batter * dropCap + halfBed came to 22.5 m, so 14 m was
@@ -423,6 +520,16 @@ export function fallAlong(seed,x,y0,groundAt,n=TIES){
 // put a wall in the air on every slope in the world.
 export const SIDES=9
 export const SIDEAT=15          // where the country is read: clear of the batter, clear of the roads
+// READING ONE OF THOSE ARRAYS AT ANY POINT DOWN THE CHUNK, not just at a station. `fall`, `side` and
+// `wall` are all n values spread evenly across B, measured from the middle of the chunk, and all three
+// were being interpolated by hand - twice in railModel with the same four lines, which is two places
+// for the stations to be counted wrong. It is exported because tools/railwall.mjs reads the same
+// arrays: a check that interpolates them its own way is a second definition of where a station is.
+export const atStation=(a,v)=>{
+ if(!a||!a.length)return 0
+ const t=Math.min(a.length-1.0001,Math.max(0,(v+B/2)/B*(a.length-1))),i=Math.floor(t)
+ return a[i]+(a[i+1]-a[i])*(t-i)
+}
 // (each number is the country's height MINUS the formation's at the same station, so it needs no datum
 //  of its own: positive is a cutting, negative is an embankment, whatever the chunk's own base is)
 export function sideAlong(seed,x,y0,groundAt,n=SIDES){
@@ -434,16 +541,55 @@ export function sideAlong(seed,x,y0,groundAt,n=SIDES){
  return out
 }
 
-export function railIn(seed,b,groundAt){
+// AND HOW MUCH FILL A RETAINING WALL HOLDS UP at each of those stations - the second thing a model
+// cannot work out for itself, and the one that decides whether a wall is drawn at all.
+//
+// IT IS THE WALL THE GROUND REALLY BUILT, not the one railEarth wants. `side` above is read through the
+// FINISHED ground, so it carries the taper at the ends of a run and the shore gate at the water without
+// asking; railEarth carries neither, because railGround applies both to the whole earthwork afterwards
+// (`lift*taper*lay`). So both are applied here. Without them a wall would stand at the waterline and at
+// the last station of every run on ground that has been brought back down to the country - which is
+// precisely the "wall in the air" this file's other wall was once guilty of, in a new place.
+export function wallAlong(seed,x,y0,base,lay,n=SIDES){
+ const L=railLine(seed,Math.floor(x/B),Math.floor(y0/B)),out=[[],[]]
+ for(let k=0;k<n;k++){
+  const v=y0+k*(B/(n-1)),E=L?railEarth(seed,v,L,base):null
+  // the shore gate read AT THE WALL, which stands at the edge of the formation - CORR.halfBed out, the
+  // same place railGround was asked for the ground the wall's own courses are drawn against. Read on
+  // the centre line instead it would differ from what the ground did by the width of the bed.
+  for(const i of [0,1])out[i].push(+((E?E.wall[i]*E.taper
+   *lay(seed,x+(i?1:-1)*CORR.halfBed,v):0)).toFixed(3))
+ }
+ return out
+}
+
+// WHERE EACH LENGTH OF THE FORMATION IS DRAWN. The formation's parts - cess, cable route, drainage,
+// kerb and both retaining walls - are drawn in SPANS lengths, each cut at a sleeper station so that a
+// sleeper falls at its middle (the long note above DEEP says why that is structural). This is the
+// middle of each length.
+//
+// It is exported because tools/railwall.mjs has to know where a length of wall WOULD be drawn in order
+// to notice one that is NOT there. That check first walked the boxes the model had drawn, and when the
+// wall was switched off on purpose it found nothing to compare and said nothing about it - "finding
+// nothing must never look like finding nothing wrong" (AUDIT.md), caught by mutation and not by
+// reading. railModel reads vm from here too, so there is one definition of where a length is.
+export const spanMids=()=>{
+ const per=(TIES-1)/SPANS,step=B/(TIES-1),out=[]
+ for(let p=0;p<SPANS;p++)out.push(-B/2+(Math.round(p*per)+Math.round((p+1)*per))*step/2)
+ return out
+}
+
+export function railIn(seed,b,groundAt,base,lay){
  if(b.zone!=='Rail line')return b
  const x=b.x+CENTRE,y=b.y+CENTRE
  const side=sideAlong(seed,x,b.y,groundAt)
+ const wall=wallAlong(seed,x,b.y,base,lay)
  // w is what the model really draws at car height, which is the whole formation width, not the gauge:
  // tools/sizes.mjs compares the two and a 3.6 m box round an 11 m thing is a lie about where the
  // railway is.
  b.items.push({type:'railtrack',owner:b.id,id:b.id+'/rail',x,y,w:11.2,l:B,h:RAILTOP,
   g:groundAt(seed,x,y),block:false,mat:'metal',
-  fall:fallAlong(seed,x,b.y,groundAt),side})
+  fall:fallAlong(seed,x,b.y,groundAt),side,wall})
  return b
 }
 
@@ -471,10 +617,7 @@ export function railModel(m,o){
  // the chunk end and the lineside furniture lands wherever its hash puts it; reading the end station's
  // height for either put them 3.3 m of gradient out of place - which at a crossing is the one thing
  // this whole file exists to prevent, a lip at the rails.
- const fz=v=>{
-  const t=Math.min(TIES-1.0001,Math.max(0,(v+half)/step)),k=Math.floor(t)
-  return at(k)+(at(k+1)-at(k))*(t-k)
- }
+ const fz=v=>atStation(f,v)
  // the position hash, through mix() - world coordinates in metres multiplied by large constants leave
  // their low bits unmixed, and every field below is read out with >>> because mix returns unsigned
  const n=mix(0x5a11,Math.round((o.x||0)*4),Math.round((o.y||0)*4))
@@ -483,14 +626,11 @@ export function railModel(m,o){
  const cable=(n>>>3&1)?1:-1
  // the country beside the formation, station by station: positive is a cutting wall, negative is the
  // drop off an embankment. Read at the item's own stations and interpolated, never guessed.
- const sd=o.side||[[],[]]
- const sideAt=(s,v)=>{
-  const a=sd[s>0?1:0]
-  if(!a.length)return 0
-  const t=Math.min(a.length-1.0001,Math.max(0,(v+half)/B*(a.length-1)))
-  const i=Math.floor(t)
-  return a[i]+(a[i+1]-a[i])*(t-i)
- }
+ // ...and how much fill a retaining wall holds up at the same stations, read the same way: atStation
+ // above, which fz uses too - one definition of where a station is, for all three arrays.
+ const sd=o.side||[[],[]],wl=o.wall||[[],[]]
+ const sideAt=(s,v)=>atStation(sd[s>0?1:0],v)
+ const wallAt=(s,v)=>atStation(wl[s>0?1:0],v)
  // how near this point is to the level crossing at each end of the chunk, 0 to 1
  const cross=v=>Math.max(0,Math.min(1,(6.9-(half-Math.abs(v)))/2.2))
  // EVERYTHING BURIED IS BURIED DEEP, and that is a connectivity fix, not a drawing one. Each of these
@@ -507,7 +647,7 @@ export function railModel(m,o){
  // cannot lift the land: it says so in its own comment, and that carve-out is right. Section 5 does not
  // skip it - it builds the model at positions all down the line, including those ends - and the ends are
  // where the ground really is one in one. Measured over three seeds: 348 rail chunks, median worst
- // gradient 3.83%, but 55 of them steeper than 20%, 20 steeper than 50%, the worst 103.8%, and 90% of
+ // gradient 3.83%, but 56 of them steeper than 20%, 20 steeper than 50%, the worst 100.2%, and 90% of
  // the steep ones within one chunk of a run end. At 104% a 4.8 m length of rail sits 2.49 m above or
  // below the sleeper at its end and nothing reaches anything: six pieces on seed 7 chunk 18,-25.
  //
@@ -572,9 +712,10 @@ export function railModel(m,o){
 
  // ---- THE FORMATION: cess, cable route, drainage, retaining wall --------------------------------
  // Drawn in SPANS lengths like the rails, so every one of them follows the fall of the line.
+ const mids=spanMids()
  for(let p=0;p<SPANS;p++){
   const k0=Math.round(p*per),k1=Math.round((p+1)*per)
-  const v0=-half+k0*step,v1=-half+k1*step,vm=(v0+v1)/2,len=v1-v0
+  const v0=-half+k0*step,v1=-half+k1*step,vm=mids[p],len=v1-v0
   const z=(at(k0)+at(k1))/2
   const open=1-cross(vm)                                        // nothing stands up across a crossing
   for(const t of [-1,1]){
@@ -605,6 +746,35 @@ export function railModel(m,o){
      const cw=.66+((mix(0x31,p,c)>>>6)%5)*.012
      if(c)m.box(t*(5.93-c*.06),vm,z+.02+c*ch,cw,len*.98,ch*.94,concrete)
      else sunk(t*5.93,vm,z+.02+ch,cw,len*.98,ch,concrete)
+    }
+   }
+   // AND A RETAINING WALL ON THE FILL SIDE, where the batter has no room to reach the country inside
+   // the corridor. The same vocabulary in the same place, with the courses going the other way: this
+   // one holds an embankment up instead of holding a cutting back, so it is built DOWN from the edge of
+   // the formation and each course steps a little further out, as a gravity wall does.
+   //
+   // ITS HEIGHT IS THE ONE THE GROUND BUILT - city/rail.js wallOf, handed in by wallAlong - and never a
+   // guess taken off `side`. The two halves of this feature have to agree: a wall drawn where the
+   // ground still runs out to a toe is a row of slabs standing in the air, and ground shaped for a wall
+   // with nothing drawn on it is a bare cliff. Both are the same bug and only the number decides.
+   //
+   // AND IT IS DRAWN SO THAT IT CAN BE MEASURED. The top course's top is the formation edge itself and
+   // the courses run down from it on a footing, so the TOPS of the concrete span exactly the height
+   // `held` - which is how tools/railwall.mjs compares the wall the model draws with the wall the
+   // ground built and needs no tolerance to do it. Drawing them from `z+.02` like the cutting wall
+   // would have left the two numbers two centimetres apart and the check carrying a budget for it.
+   // The datum is fz(vm) and NOT the span's own `z`: `z` is the mean of the span's two end stations,
+   // fz(vm) is the station at its middle, and those are the same number only where the fall is straight
+   // across the span. The check reads the same `fall` array through the same atStation, so taking the
+   // mean here would put the two a curvature apart - millimetres at the line's surveyed gradient and
+   // centimetres on the one-in-one chunks at the ends of a run, which is where every other fault in
+   // this model has lived.
+   const held=wallAt(t,vm)
+   if(held>0){
+    const courses=Math.max(1,Math.round(held/CORR.course)),ch=held/courses,top=fz(vm)
+    for(let c=0;c<=courses;c++){
+     const cw=.66+((mix(0x32,p,c)>>>6)%5)*.012
+     sunk(t*(5.93+c*.05),vm,top-c*ch,cw,len*.98,ch,concrete)
     }
    }
   }

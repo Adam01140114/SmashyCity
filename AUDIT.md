@@ -7624,3 +7624,125 @@ of the five stayed green through it. **When a change disarms a guard, the guard 
   Stone bridge river to measure, so its band is inferred from its class (a column river, `flow`
   group, like four others at [15,33]). The file says that in place of pretending otherwise, and names
   itself as the line to suspect if one is ever found that disagrees.
+
+## The railway's fill-side retaining wall, and five ways the measurement was wrong before the feature was right
+
+**2027-01-01.** `batterOf`'s own comment had named this since the day it was written: "where the land
+falls faster than 1 in CORR.batter, no bank at that slope ever reaches it, which is a retaining-wall
+or a viaduct question". What the code DID there was tip the whole face steeper and say nothing, so the
+constant that reads "loose stone will not stand steeper than about this" was building 1 in 2.40 on
+exactly the hillsides where it matters. Robert chose the wall. The ground now holds the fill the
+batter cannot shed as a near-vertical face at the edge of the formation (`wallOf`, `CORR.wallFace`)
+and `railModel` draws courses of it, and the two read one number.
+
+Every one of the five faults below was found by measuring, none by reading, and the first two were
+completely convincing beforehand.
+
+### 1. The land cancels from the FINISHED ground, not from the difference - and the wrong one reads backwards
+
+The first version of `tools/railwall.mjs` measured the railway's own contribution,
+`railGround(...) - base(...)`, arguing that the hill cancels out of it so a facet gradient of the
+difference is the face and nothing else. **It is exactly the other way round, and the arithmetic says
+so in one line.** The bank is written as the fill that is LEFT, so railGround hands back
+`h + (|D| - lean*out)` with `D = formation - h`: the `h` cancels from the SURFACE, which is therefore
+a plane at the declared slope whatever the hill does, and it is the DIFFERENCE that still carries
+`-h`. So the difference's gradient is the face's plus the hill's.
+
+That check read **48.66%** off a bank at seed 413 -1263.4,-1364 whose finished face is exactly 1 in
+2.8 and whose batter reaches the country with four metres to spare - and its failure message
+confidently explained a fault that was not there. Two ways of going blind at once, the first and the
+second.
+
+**What to measure instead, and where.** The finished cross-slope, sampled only where BOTH ENDS of the
+facet window stand on the straight part of the bank - asked of the world, by requiring the fill at
+each end to be deeper than the rounding at the crest and the toe can account for (`CORR.round` at the
+declared slope, 1.07 m). A facet straddling the crest has flat formation in one half and one
+straddling the toe has open country in the other; where both ends are on the plane there is no
+mixture, so the facet average IS the face's slope and the check needs **no allowance for mixing at
+all** - which is the allowance `tools/railbatter.mjs` has to carry, and the one that hid this fault.
+
+### 2. A gate taken off the wrong fade built the feature in NOUGHT places in the whole world
+
+A wall must not cross a level crossing: the formation IS the road surface there, so a wall six metres
+from the centre line is a three-metre step in a carriageway. The obvious gate was `1 - near`, the fade
+railGround already has for the crossing - and with it the world contained **zero** walls.
+
+`near`'s run is the crossing's ramp of FILL: `1.5*max(|dev|,|d|)/LEAN`, which saturates at
+`B*roadCapOfB` = 18 m for any drop over 2.3 m, so it reaches `roadHalf + 18` = 28.3 m along the line.
+**The crossings are B = 48 m apart, so dv never exceeds 24** and `near` is positive at every station
+with a bank worth holding. The right gate is the CARRIAGEWAY - `roadHalf`, faded over `CORR.roadRun`,
+the shortest fade this file declares - which is a wing wall returning into the bank. A feature can be
+complete, correct and switched off by a number that was written for something else.
+
+### 3. A wall sized from the surveyed toe is short by the land beyond the toe
+
+The wall's height is "the fill the declared batter cannot shed inside the room it has", and the
+obvious drop to size it from is `toeDrop`, the one the face is already sized from. But the face's
+landing floor reaches **every** point out to `CORR.ramp`, and `batterOf`'s iterated toe can be well
+inside that with the land still falling past it. At seed 413 -1272,-1364 the wall came out 0.13 m
+short, the floor took up the difference, and the finished face read **40.2%** against 35.71%
+declared - the same fault, four points of it, at two samples in ten thousand. Sized from the drop at
+the corridor's DECLARED EDGE it is nothing. Two extra ground queries a station, at a fixed offset, so
+`natural`'s cache shares them down the whole chunk row.
+
+### 4. A floor under the wall's height is a floor on the face's honesty
+
+A minimum height looked obviously right - there is nothing to retain in 5 cm of fill, and a course of
+concrete that size is not a wall. Held off until 0.3 m and faded in to 0.6, the wall delivers none of
+the first 0.6 m of fill and the face's landing floor takes it up instead: **39.07%** against 35.71%.
+The height needs no minimum at all - it is the fill the batter cannot shed, it passes through zero on
+its own, and `railModel` draws whatever it comes to, which at ten centimetres is a concrete edging,
+which is what a wall that size IS.
+
+### 5. A check that walks the boxes a model DREW can never see a box it did not draw
+
+`tools/railwall.mjs` compared the drawn wall with the built wall by grouping the model's concrete
+courses by span and side. Switch railModel's wall off on purpose and there are no groups, nothing to
+compare, and **the comparison says nothing about any of them** - "finding nothing must never look like
+finding nothing wrong", in a new place, and found by mutation rather than by reading. The lengths are
+now walked from `spanMids()`, exported from `city/rail.js` so the model and the check agree about
+where a length is, and a span that drew nothing reports 0.000 m against what the ground holds.
+
+### ...and 377 wall sites that were 311 floating-point zeros
+
+The first survey found 377 station-sides where the batter could not reach, with a median height of
+0.00 m. `batterOf` gives the bank a run of `CORR.toe + CORR.batter*drop`, so `drop - (1/batter)*span`
+is **identically zero** wherever the cap does not bite - and a third of a world's worth of `1e-16`
+reads as a population. The real count is 55 of 1,054 built fill faces, exactly as `railbatter`'s own
+`noRoom` line reports it. **When a survey's median is zero, the thing it is counting is its own
+rounding.**
+
+### The comparison that needs no tolerance, and why the datum is not the obvious one
+
+`railModel` lays the top course's top exactly at the formation edge and builds down onto a footing, so
+the TOPS of the concrete span exactly the height the ground holds: the check compares the two to 1e-6
+and carries no budget for being wrong. The datum is `fz(vm)`, the station at the middle of a length -
+**not** the span's own `z`, which is the mean of its two END stations. Those agree only where the fall
+is straight across the span, and the chunks this feature appears on are the ones at the ends of runs
+where the line is on a one-in-one hillside. A fill wall is told from the cutting wall by that datum
+and by nothing else: the fill wall's top course stands AT it, a cutting wall's lowest course above it.
+Asking instead for "any course below the datum" looked equivalent and is not, for the same reason.
+
+### The premise of the brief, checked: two of four numbers had moved
+
+| claimed | measured | |
+|---|---|---|
+| 55 of 1,054 embankments (5.2%) with no room | **55 of 1,054 (5.2%)** | right, to the chunk |
+| worst needs 1-in-2.40 for a 12.7 m drop | **1 in 2.40, 12.7 m, seed 413 -1272,-1588** | right |
+| 55 of 348 rail chunks steeper than 20% | **56 of 348** (4 seeds: 60 of 372) | one out |
+| 20 steeper than 50%, worst 103.8% | **20 of 348**, worst **100.2%** | worst is 3.6 points stale |
+
+The two that had moved are both in `DECISIONS.md` item 3 and in `city/rail.js`'s own note above
+`DEEP`, and both were correct on the day they were written. *A number copied into a comment is still a
+number you have to change* - for the third time in this file.
+
+### What this did NOT fix, measured and named
+
+**Across the level crossings nothing changed and nothing could.** 295 facets over the declared batter
+remain there, worst **54.11%** at seed 413 -1243.9,-1488 on land falling 30% under it. No wall may
+stand in a carriageway, so the corridor goes on spreading the crossing's fill over its whole width,
+and the term that makes it steep is the landing floor - the one term in the face read at the POINT
+rather than at the station, which therefore carries the hill's own gradient divided by the room.
+`tools/railwall.mjs` counts and prints those rather than dropping them, because a check that quietly
+narrows to the part its own fix reaches has stopped measuring its subject. `tools/railbatter.mjs` is
+green on them through its `need` exemption, and that remains the right bound for the question it asks.
