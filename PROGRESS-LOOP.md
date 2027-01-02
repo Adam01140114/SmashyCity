@@ -11550,3 +11550,56 @@ arithmetic, four of them accumulating `u+=STEP` (the fault that once made `river
 parts in a quadrillion, and which two of the others were still papering over with `+1e-6`). It steps by
 multiplying and bisects, so an edge is exact to a millimetre rather than to a scan step - and cheap
 enough to ask at every item in a three-seed sweep instead of once at one chunk's midline.
+
+## The runway had a cliff at the end of it, and the airfield's own check trimmed that bit off
+
+`DECISIONS.md` item 5 was the last costed piece: put `roadworthy()` on airfield surfaces, buy "59
+fewer undrivable road samples", and accept that doing it honestly "means cutting the runway into
+drivable stretches". Robert's answer was that it does not: *"an airfield surface is not a street, and
+the answer is NOT to cut the runway into drivable stretches. Pavement should be judged as
+pavement."* The runway, taxiway and apron stay fully drivable; they stop being counted in the
+population that measures whether ORDINARY ROAD is drivable; the ground around the field is held to
+`roadworthy()` like everywhere else.
+
+**Measuring the claim first changed the job.** The biting places really are the pavement - 78 of the
+86 Airport rejections, 68 of them on the runway, none on the perimeter streets. But the field was not
+"now graded": over 44 airfields on three seeds, the worst step along a runway was a **median 38.2%**,
+**19 of 44** were over 40%, **8 of 44** over the 58% ceiling, the worst **72.5%**, and a car driven
+down one at 34 m/s **left the ground by 9.27 m**. The runway was a cliff you could launch off, on
+half the airfields in the game.
+
+`city/airport.js` wrote the strip's ends out as `x0+10` and `x0+134` back when a road's half width
+was 6.6 m, which left 3.4 m for the earthwork to land in. `ROAD_EDGE` became 9.9 m when Robert asked
+for wider lanes, and `144 - 2 x 9.9 = 124.2` against a 124 m runway: threshold and carriageway
+touching. `room` then allowed the platform **0.93 m** at the threshold and the formation was dragged
+to the lakebed over the runway's last 16 m. The strip's ends are derived now - `APT_CLEAR` = the
+perimeter street's reach, plus half the strip's width (the paint is a capsule and overruns its own
+centre line), plus the ground a 2.5 m earthwork needs. 26 m, so a 92 m strip.
+
+**The before and after,** `tools/roadgrade.mjs` over its six boxes on seeds 413, 7 and 4242:
+
+| | road samples `roadworthy()` rejects | of which Airport | over the 40% ceiling | of which Airport |
+|---|---|---|---|---|
+| before | 10,472 of 2,204,015 | **86** | 1,933 of 1,173,991 | **223** |
+| the fix alone | 10,392 of 2,201,951 | **0** | 1,749 of 1,171,751 | **37** |
+| fix + the exclusion | 10,392 of 2,184,738 | 0 | 1,749 of 1,163,449 | 37 |
+
+Read the middle row before the last one: **the fix removes every one of them, and the exclusion then
+removes nothing at all** - it only takes 17,213 road samples and 8,302 gradients out of the
+denominators. The 37 Airport samples still over the ceiling are identical in both rows, so not one of
+them is on pavement: they are the field's perimeter streets and its access road, which stay in and
+are measured as the streets they are.
+
+`tools/runway.mjs` is new and is the other half of the trade - an exclusion that hands ground to
+nobody is a hole. It holds the pavement to zero `roadworthy()` refusals (an absolute zero, not a
+share), no step over 20% along any strip, and drives the whole length of every runway with
+`city/physics.js`, both ways, at 18 and 34 m/s. 113 airfields, 16,046 samples, 452 drives; the car
+never leaves the ground. It is **red on the old build, exit 1, on all four counts**, and so is
+`tools/flatbydecision.mjs` now that part 1 measures the whole strip instead of the "usable" middle of
+it - *"the runway falls 10.57 m over 124 m, a 8.5% gradient, against the 5.0% an airfield is
+allowed"*.
+
+The three cheaper things that do not work are written up in `city/airport.js` and `AUDIT.md` with
+their numbers, including the one this file and `airport.js` had both been asking for: siting the
+field only where it can be built takes two thirds of the world's airfields and puts
+`tools/composition.mjs` red.

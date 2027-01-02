@@ -121,19 +121,31 @@ for(const seed of SEEDS){
    for(let k=1;k<L.pts.length;k++){
     const a=L.pts[k-1],b=L.pts[k],len=Math.hypot(b[0]-a[0],b[1]-a[1])
     if(len<24)continue       // a stub too short to say anything about
-    // THE USABLE STRIP, not the kerb-to-kerb one. The last 10 m at each end of the runway is the
-    // ramp down to the perimeter road that runs 3.4 m beyond the threshold - the city's road, which
-    // the airfield is not allowed to put a step in. Trimming it is not hiding the number: the whole
-    // 124 m is measured too and printed, and the ramp is named in the report as a limitation.
-    // ...and the same at the ends of the long taxiway, which also runs out to within 16 m of the
-    // area's edge and is ramped down to the same road for the same reason.
-    const t=len>60?10/len:0
+    // THE WHOLE STRIP, KERB TO KERB - AND THE TRIM THAT USED TO BE HERE IS WHY THIS CHECK WAS GREEN
+    // ON A RUNWAY YOU COULD LAUNCH A CAR OFF.
+    //
+    // It used to take `t = 10/len` off each end of any strip over 60 m, as "the usable strip, not the
+    // kerb-to-kerb one", on the argument that the last 10 m is a threshold ramp down to a perimeter
+    // road running 3.4 m past it. The comment said trimming was not hiding the number because the
+    // kerb-to-kerb fall was printed as a limitation. It was hiding it: the trimmed 10 m was exactly
+    // the ground the fault was on, the printed figure was never asserted, and the fault grew under it
+    // for weeks. Measured on 44 fields over three seeds before this work: worst step along a runway a
+    // median 38.2%, 19 of 44 over 40% and 8 of 44 over the 58% roadworthy ceiling, worst 72.5%, and a
+    // car driven down one at 34 m/s left the ground by 9.27 m (tools/runway.mjs). This check reported
+    // "median pavement 1.25%".
+    //
+    // The 3.4 m was stale too: city/roadwidth.js went from a 6.6 m half width to 9.9 on 2026-12-30 and
+    // the strip's ends stayed where they were, so the threshold and the carriageway were touching to a
+    // tenth of a metre. city/airport.js APT_CLEAR now works the strip's ends out from the street that is
+    // actually there, which is why there is no ramp left to trim. AUDIT.md, third way a check goes
+    // blind: it samples where the fault is not.
+    const t=0
     const p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],q=[b[0]-(b[0]-a[0])*t,b[1]-(b[1]-a[1])*t]
     const r=fall(seed,p,q),g=r/(len*(1-2*t))
     const what=L.runway?'the runway':L.apron?'the apron':'a taxiway'
     grades.push(g)
     if(!steepest||g>steepest.g)steepest={g,r,len:len*(1-2*t),key,seed,what}
-    if(L.runway){const full=fall(seed,a,b);if(!ends||full>ends.r)ends={r:full,key,seed}}
+    if(L.runway){const full=fall(seed,a,b);if(!ends||full>ends.r)ends={r:full,key,seed,len}}
    }
   }
   // 4. ...AND IT IS NOT A PLANE. A 40 m patch across the middle of the runway spans the crown.
@@ -233,8 +245,8 @@ assert(longest.r>=.03,'the ground 10 m beyond the airfield earthworks at '+longe
 console.log('airfield: '+fields+' airfields over '+SEEDS.length+' seeds, '+graded+' of them on a whole '
  +'3x3 site and graded ('+part+' part-taken, left on natural ground) · median pavement '
  +(mid*100).toFixed(2)+'%, steepest '+(steepest.g*100).toFixed(2)+'% ('+steepest.what+' at '
- +steepest.key+') · kerb-to-kerb the worst runway still falls '+ends.r.toFixed(1)+' m over 124 m, '
- +'which is the threshold ramp down to the perimeter road · the earthworks '
+ +steepest.key+') · the worst runway falls '+ends.r.toFixed(1)+' m over the whole '+ends.len.toFixed(0)+' m of it, '
+ +'thresholds included · the earthworks '
  +'reach at most '+cap.toFixed(0)+' m past the pavement, and 10 m beyond that the flattest 40 m of '
  +'ground still wanders '+longest.r.toFixed(3)+' m off a plane · the flattest 40 m of runway still '
  +'has '+flattest.p.toFixed(3)+' m of crown on it')

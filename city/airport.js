@@ -1,6 +1,7 @@
 import {ROAD_EDGE} from './roadwidth.js'
 // Airports (PLAN-WORLD.md: "airports" off the Smashy Road list): half the city's dry-lake areas (3 x 3 chunks) are an
-// airfield - a runway 124 m long down the middle (long enough to take off in the planes parked there), a taxiway to an
+// airfield - a runway down the middle of it (long enough to take off in the planes parked there - APT_CLEAR below says how
+// long, and why that is worked out from the width of the street beside it), a taxiway to an
 // apron with the terminal and the control tower, hangars, a windsock, an access road in off the south street. Only
 // the streets round its edge stay; the ones that would cross the runway are gone.
 //
@@ -8,12 +9,87 @@ import {ROAD_EDGE} from './roadwidth.js'
 // (aptRoad) and which edges are streets; roads.js paints the runway (paintOver: L.runway);
 // terrain.js asks aptGround() for the earthworks the whole field is cut and filled into.
 import {B,mod,zone} from './world.js'
+// =================================================================================================
+// WHERE THE PAVEMENT STOPS, AND WHY THAT IS DERIVED RATHER THAN TYPED.
+//
+// The runway's two ends used to be written out as x0+10 and x0+134 - 10 m in from a 144 m area. When
+// those numbers were chosen a road's half width was 6.6 m, so the perimeter street's carriageway
+// reached 6.6 m in and the threshold had 3.4 m of ground in front of it. tools/flatbydecision.mjs
+// still says so in as many words ("the perimeter road that runs 3.4 m beyond the threshold").
+//
+// ROAD_EDGE WENT TO 9.9 ON 2026-12-30 (city/roadwidth.js, Robert: "make the lanes wider") AND THESE
+// TWO NUMBERS DID NOT COME WITH IT. 144 - 2 x 9.9 is 124.2 and the runway is 124: the threshold and
+// the carriageway now touch, to a tenth of a metre. That is not a cosmetic overlap - it is what
+// broke the runway:
+//
+//   `room` below caps the platform's deviation by the ground between the point and the perimeter
+//   street, so that the cut face has somewhere to land. With the threshold ON the street there is
+//   nothing to land in, room falls to 0.93 m, and the formation the rest of the strip is graded to
+//   is dragged down to the lakebed over the runway's own last 16 m. Measured over 44 airfields on
+//   seeds 413, 7 and 4242: the worst step along a runway was a median 38.2%, 19 of 44 over 40% and
+//   8 of 44 over the 58% `roadworthy()` ceiling, the worst 72.5%. A car driving the length of a
+//   runway left the ground at the far end.
+//
+// So the pavement's ends are worked out from the street that is actually there, plus the earthwork
+// that has to land in front of them. Nothing else in this file moves; the field keeps its shape and
+// its layout, and the strip is as long as the area can carry a LEVEL strip.
+//
+// THE COST, AND THE THREE CHEAPER THINGS THAT WERE MEASURED AND DO NOT WORK (all on the same 44
+// fields; "collateral" is road samples that `roadworthy()` rejects on or within 6 m of the pavement):
+//
+//   threshold clearance      runway     worst step along a runway        collateral
+//   10 m (as it shipped)      124 m     median 38.2%, max 72.5%         78 on / 8 near
+//   22 m                      100 m     median  2.3%, max 16.9%         46 on /  0 near  (the painted cap)
+//   25 m                       94 m     median  1.4%, max  8.2%          0 on /  0 near
+//   26 m (this)                92 m     median  1.4%, max  8.0%          0 on /  0 near
+//   27 m                       90 m     median  1.4%, max  6.3%          0 on /  0 near
+//   30 m                       84 m     median  1.4%, max  4.7%          0 on /  0 near
+//
+// (The first row is the tree as it shipped, so it also carries the stale FIELD.road below; every row
+//  under it has both. The two were one fault and they are fixed as one.)
+//
+//   * exempting the pavement from `room` altogether: the strip comes out perfect (max 7.2%) and the
+//     earthwork then has nowhere to land, so the wall moves to the pavement's EDGE and onto the
+//     perimeter street - 358 rejected samples on the pavement (was 78) and 583 beside it (was 8),
+//     worst 152%. A runway with a cliff down its side is not a better runway.
+//   * relaxing `room` smoothly near the pavement (an extra 4-8 m of deviation fading over 34-48 m):
+//     the strip comes good (max 17-38%) and the same wall appears, smaller - 77-92 on the pavement,
+//     50-228 beside it, worst 114-143%, and 65-175 on the perimeter streets, which had none.
+//   * siting the field only where it can be built - the fix city/world.js `airfieldSite` already is,
+//     and which this file's own note above asks for. Refusing every area whose pavement is inside
+//     the shore mask's reach of a channel takes 676 of seed 413's 1,018 airfields and puts
+//     tools/composition.mjs RED: 49.8% cities -> 47.5% against its 48% floor, and the margin over
+//     countryside 12.8 -> 8.3 against a bar of 12. Refusing fields adjacent to another airfield
+//     takes 1,005 of 1,018. Neither is affordable, which is the same answer world.js already
+//     measured for the relief test.
+//
+// (The trade is 24 m of strip. A plane lifts off at 26 m/s - city/physics.js plane() - which it
+//  reaches in about 38 m of ground roll from a standing start, so 100 m is still a runway with more
+//  than twice the room it needs, and tools/runway.mjs measures the roll rather than believing this.)
+const BATTER=2.8                      // the cut face and the embankment, 1 in this
+const SHOULDER=.8                     // ...and the perimeter street's shoulder outside its carriageway
+const PERIM=ROAD_EDGE+SHOULDER        // how far the perimeter street reaches in from the area's edge
+const STRIP=16                        // the runway's width
+const HOLD=2.5                        // metres of formation the pavement's OUTERMOST point must still hold
+// ...so the pavement's centre line stops this far in from the area's edge. Three terms, and the
+// middle one is the one the first version of this got wrong: the painted surface is a capsule, so it
+// reaches STRIP/2 PAST the end of its own centre line (city/roads.js overAt strokes every overlay
+// line with round ends), and it is the tip of that cap the wheel meets, not the threshold. Set for
+// the threshold alone, at 22 m, the strip came good along its length and 46 samples of painted
+// runway were left hanging on the batter 6 m past it, the worst a 69% facet. Measured over the same
+// 44 fields: at 25 m and beyond, nothing on or beside the pavement is refused at all.
+// Rounded to the metre, because a layout written in tenths reads as a measurement of something it is not.
+// (APT_CLEAR rather than a plain CLEAR: city/icefishing.js already exports that name, and
+//  tools/exports.mjs's rule is that no name may JOIN the list of two files exporting one thing -
+//  import both into one module and every module dies on "Identifier has already been declared".)
+export const APT_CLEAR=Math.round(PERIM+STRIP/2+BATTER*HOLD)
 // the airport's area holding chunk (i, j) (zone 'Airport' is decided in world.js): its corner and its pavements
 export function airport(i,j){
  const ai=Math.floor(i/3),aj=Math.floor(j/3),x0=ai*3*B,y0=aj*3*B
+ const a=x0+APT_CLEAR,b=x0+3*B-APT_CLEAR,t=a+6,u=b-6     // the runway's thresholds, and the taxiway 6 m inside them
  return {x0,y0,ai,aj,
   // (world coordinates) runway, taxiway, the apron, the access road
-  lines:[{pts:[[x0+10,y0+80],[x0+134,y0+80]],w:16,runway:true},{pts:[[x0+16,y0+62],[x0+128,y0+62]],w:7},{pts:[[x0+16,y0+62],[x0+16,y0+80]],w:7},{pts:[[x0+128,y0+62],[x0+128,y0+80]],w:7},
+  lines:[{pts:[[a,y0+80],[b,y0+80]],w:STRIP,runway:true},{pts:[[t,y0+62],[u,y0+62]],w:7},{pts:[[t,y0+62],[t,y0+80]],w:7},{pts:[[u,y0+62],[u,y0+80]],w:7},
    {pts:[[x0+26,y0+30],[x0+70,y0+30]],w:24,apron:true},{pts:[[x0+48,y0+42],[x0+48,y0+62]],w:7},{pts:[[x0+96,y0+3],[x0+96,y0+24],[x0+70,y0+30]],w:7,road:true}]}
   // (`road` marks the access road rather than a movement surface: it joins the public street at
   //  whatever height the street is, so it is allowed a road's gradient and not a runway's. The
@@ -74,7 +150,7 @@ export const FIELD={
  grade:.0125,     // the most the formation may fall along the runway, ICAO's average limit
  cross:.015,      // ...and across it
  cap:14,          // the most earth the field will move, up or down, in metres (soft)
- batter:2.8,      // the cut face and the embankment, 1 in this
+ batter:BATTER,   // the cut face and the embankment, 1 in this
  toe:2.2,         // the shoulder outside the pavement even where there is no earth to hold up
  crown:.075,      // the pavement's cross-fall at the centreline, metres
  fit:9,           // the plane is fitted on a fit x fit grid over the field
@@ -84,9 +160,9 @@ export const FIELD={
  // and the basin is a landform rather than a construction flat. The rim is a SLOPE and it carries
  // most of the height difference; the platform inside it then has very little earth left to move.
  //
- // IT DOES REACH PAST THE AREA, and that is not a loophole - it is the arithmetic. A 124 m runway in
- // a 144 m area leaves 10 m at each end and the city's own road is in that 10 m, so there is no bowl
- // contained in the area that has anywhere to put its rim. The bowl is 272 m across: full over the
+ // IT DOES REACH PAST THE AREA, and that is not a loophole - it is the arithmetic. The strip fills its
+ // 144 m area bar the APT_CLEAR metres at each end, and the city's own perimeter street is inside those, so
+ // there is no bowl contained in the area that has anywhere to put its rim. The bowl is 272 m across: full over the
  // field, nothing 60 m past the area's edge, drawn to zero weight AND zero slope there (a smoothstep
  // ends flat) so it cannot step into the district next door.
  //
@@ -141,7 +217,12 @@ export const FIELD={
  // room between that point and the nearest perimeter road, at the same batter - so the cut face
  // always has somewhere to land. This is a hard geometric guarantee rather than a tuned number, and
  // tools/flatbydecision.mjs measures the result on the roads themselves.
- road:7.4,        // the perimeter road's half width plus its shoulder
+ road:PERIM,      // the perimeter road's half width plus its shoulder - READ OFF city/roadwidth.js, because
+                  // this was typed as 7.4 when a road's half width was 6.6 and stayed 7.4 when it became 9.9.
+                  // A guarantee about where a cut face may land, measured against a street 2.5 m narrower
+                  // than the street that is there, is not a guarantee.
+ hold:HOLD,       // ...and the deviation the pavement's ends must still be able to hold, which with `road`
+                  // and `batter` is what fixes APT_CLEAR above. These three are one statement, not three.
 }
 const BEDW=[37,41,23]   // the playa's wavelengths, metres
 const sstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
@@ -308,6 +389,47 @@ export function aptPad(seed,x,y){
  }
  return best
 }
+// =================================================================================================
+// IS THIS POINT AN AIRFIELD MOVEMENT SURFACE? - the one place that answers it, for the checks.
+//
+// `World.surface()` calls the runway, the taxiway and the apron 'road', because city/roads.js
+// overAt() returns `L.surface||'road'` for every overlay line and these carry no surface of their
+// own. THAT IS RIGHT AND IT MUST STAY RIGHT: 'road' is what city/physics.js move() reads for full
+// grip, and a runway a car slides off is worse than a runway it cannot reach. The pavement is not
+// reclassified in the WORLD; what changes is what the street checks count.
+//
+// Robert: "an airfield surface is not a street... pavement should be judged as pavement". So the
+// checks that ask whether ORDINARY ROAD is drivable take their population from here - the street
+// budget in tools/geography.mjs and the cliff bar in tools/roadgrade.mjs were written for a
+// carriageway laid along a 48 m lattice through a landscape, and a runway is none of those things.
+// In exchange the pavement is held to a STRICTER standard of its own, by tools/runway.mjs: every
+// sample of it drivable by terrain.js roadworthy(), and the whole length of the strip driven with
+// the game's own physics. An exclusion that hands the ground to nobody is a hole; this one names
+// its new owner.
+//
+// THE ACCESS ROAD IS NOT IN IT. city/airport.js has always marked that line `road:true` - "it joins
+// the public street at whatever height the street is, so it is allowed a road's gradient and not a
+// runway's" - and tools/flatbydecision.mjs already honours it. It is a street, it is measured as
+// one, and so are all four perimeter streets, which `overAt` never claims in the first place.
+//
+// WIDTH, NOT FOOTPRINT. This is the PAINTED surface - inside `L.w/2`, the same capsule overAt
+// strokes - and not the graded pad `aptPad` answers for, which is 4 to 6 m wider and is grass. The
+// grass beside a runway is ground, it is held to roadworthy() like all other ground, and the only
+// reason it is not in this population is that the world never calls it road.
+const seg2=(px,py,a,b)=>{
+ const ux=b[0]-a[0],uy=b[1]-a[1],L2=ux*ux+uy*uy
+ const t=L2?Math.min(1,Math.max(0,((px-a[0])*ux+(py-a[1])*uy)/L2)):0
+ return Math.hypot(px-a[0]-t*ux,py-a[1]-t*uy)
+}
+export function aptPave(seed,x,y){
+ const list=aptField(seed,Math.floor(x/B),Math.floor(y/B))
+ if(!list)return false
+ for(const F of list)for(const L of F.lines){
+  if(L.road)continue
+  for(let k=1;k<L.pts.length;k++)if(seg2(x,y,L.pts[k-1],L.pts[k])<=L.w/2)return true
+ }
+ return false
+}
 // THE GROUND, with the airfield cut into it. `h` is what the terrain would otherwise have returned and
 // `base` is its own natural height, handed in so nothing here recurses into the field it is called
 // from. Every term is a smoothstep or a tanh and none of them is a branch on position: game.js
@@ -405,12 +527,16 @@ export function airportIn(i,j,b,add){
  // the terminal and its car park, the control tower, the hangars
  put('terminal',A.x0+48,A.y0+12.5,{dir:0});put('atctower',A.x0+82,A.y0+40)
  put('hangar',A.x0+112,A.y0+34);put('hangar',A.x0+112,A.y0+16)
- put('windsock',A.x0+136,A.y0+92)
+ // (both windsocks stand off the END OF THE STRIP, wherever APT_CLEAR has put it - at x0+136 the far one
+ //  was already standing in the perimeter carriageway.)
+ put('windsock',A.lines[0].pts[1][0]+2,A.y0+92)
  // planes on the apron (take one: the runway's right there), a fuel truck
  for(const [px,py,dir] of [[A.x0+34,A.y0+31,Math.PI/2],[A.x0+58,A.y0+31,Math.PI/2]])if(at(px,py)){const o=add('vehicle',px-x,py-y);Object.assign(o,{model:'plane',dir})}
  if(at(A.x0+46,A.y0+34)){const o=add('vehicle',A.x0+46-x,A.y0+34-y);Object.assign(o,{model:'van',dir:0})}
- // runway edge lights
- for(let k=0;k<=12;k++)for(const s of [-1,1])put('rlight',A.x0+10+k*124/12,A.y0+80+s*8.6)
+ // runway edge lights, spaced along the strip THE LINE SAYS IS THERE. Written out as
+ // `A.x0+10+k*124/12` they were 166 lamps standing on the perimeter street the moment APT_CLEAR moved.
+ {const [[lx],[rx]]=A.lines[0].pts
+  for(let k=0;k<=12;k++)for(const s of [-1,1])put('rlight',lx+k*(rx-lx)/12,A.y0+80+s*8.6)}
  // grass on the rest, a few cones by the apron
  for(let k=0;k<3;k++)put('cone',A.x0+74+k*1.6,A.y0+20)
 
@@ -464,7 +590,7 @@ export function airportIn(i,j,b,add){
  // drawn wrong; fixing the duplicate name is its own job, not a line in the airport.
  // A second windsock at the far end - a pilot needs one visible from either approach, and it tells
  // a driver which way the wind is blowing too.
- put('windsock',A.x0+14,A.y0+92)
+ put('windsock',A.lines[0].pts[0][0]-2,A.y0+92)
  // The perimeter: a fence along the field's outer edge, well clear of the runway and the roads.
  for(let k=0;k<9;k++)put('fence',A.x0+12+k*15,A.y0+104,{dir:0})
  // Ground vehicles that belong to an airfield: a baggage tug and a second bowser, parked nose-in

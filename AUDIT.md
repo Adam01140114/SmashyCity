@@ -7624,3 +7624,85 @@ of the five stayed green through it. **When a change disarms a guard, the guard 
   Stone bridge river to measure, so its band is inferred from its class (a column river, `flow`
   group, like four others at [15,33]). The file says that in place of pretending otherwise, and names
   itself as the line to suspect if one is ever found that disagrees.
+
+## A check that trims the ends off the thing it measures, and a layout number that did not read the width it depends on
+
+**2027-01-01.** `DECISIONS.md` item 5 offered a choice: apply `roadworthy()` to airfield surfaces,
+buy "59 fewer undrivable road samples", and accept that "the places it bites are THE PAVEMENT
+ITSELF - an apron with grass through the middle is not a better airfield than a steep one", on a
+field "that is now graded".
+
+**Half of that was true and the half that mattered was not.** The places it bites ARE the pavement:
+78 of the 86 Airport rejections `tools/roadgrade.mjs` reports were on airfield pavement, 68 of them
+on the runway, and **none at all** on the perimeter streets. The field was not graded. Measured over
+44 airfields on seeds 413, 7 and 4242:
+
+| | |
+|---|---|
+| worst step along a runway, median field | **38.2%** |
+| runways with a step over 40% | **19 of 44** |
+| runways over the 58% `roadworthy()` ceiling | **8 of 44** |
+| worst step anywhere | **72.5%** |
+| worst runway, end to end | **10.57 m over 124 m** |
+| a car driven down one at 34 m/s | **left the ground by 9.27 m** |
+
+### Why nothing said so
+
+`tools/flatbydecision.mjs` is the airfield's own check, and part 1 measured the **"usable strip"** -
+`t = 10/len` trimmed off each end of any strip over 60 m, "the ramp down to the perimeter road that
+runs 3.4 m beyond the threshold". **The trimmed 10 m was exactly the ground the fault was on.** Its
+own comment argued that trimming was not hiding the number because the kerb-to-kerb fall was printed
+as a limitation - and a printed figure that is never asserted is a figure that can grow for weeks.
+It reported *"median pavement 1.25%"* about a world where half the runways launched a car. That is
+the third way a check goes blind, **it samples where the fault is not**, and this is the sharpest
+case of it in this repository: the exemption was a *geometric* one inside the measurement, not an
+allowlist entry anybody would review.
+
+`tools/roadgrade.mjs` DID see it - 223 over-ceiling samples with `Airport` beside them in a list of
+1,933 - which is the same lesson as the railway's missing shore gate: **seeing a fault as a
+percentile is not the same as being told the runway has a cliff at the end of it.**
+
+### The cause: a number that did not read the width it depends on
+
+`city/airport.js` wrote the runway's ends out as `x0+10` and `x0+134`. Those were chosen when
+`ROAD_EDGE` was 6.6 m, leaving 3.4 m between the threshold and the perimeter carriageway for the
+earthwork to land in. **`ROAD_EDGE` went to 9.9 m on 2026-12-30** - Robert asked for wider lanes -
+and `144 - 2 x 9.9` is 124.2 against a 124 m runway: the threshold and the carriageway ended up
+touching to a tenth of a metre. `FIELD.road`, the same file's statement of how far the street
+reaches, stayed **7.4** (6.6 + 0.8) and was simply wrong by 2.5 m.
+
+`aptGround`'s `room` then capped the platform's deviation at **0.93 m** at the threshold, so on any
+field where the basin could not level the site - the shore mask gates it within reach of a channel,
+and the bay runs down the column next to every third airfield area - the formation was dragged down
+to the lakebed over the runway's **own last 16 m**.
+
+The strip's ends are worked out now, from the street that is there plus the ground the earthwork
+needs: `city/airport.js APT_CLEAR`. **A layout number that does not read the width it depends on is a
+fault waiting for somebody to change that width** - and this repository had already paid for that
+shape twice, in `TERRAIN.roadEdge`'s eighteen copies of 6.6 and in `shoreIn()`'s literal 13.
+
+### What was tried and does not work, so nobody redoes it
+
+- **Exempting the pavement from `room`.** The strip comes out perfect (max 7.2%) and the earthwork
+  then has nowhere to land: the wall moves to the pavement's edge and onto the perimeter street -
+  **358** rejected samples on the pavement against 78, **583** beside it against 8, worst **152%**.
+- **Relaxing `room` smoothly near the pavement** (4-8 m of extra deviation fading over 34-48 m): the
+  same wall, smaller - 77-92 on the pavement, 50-228 beside it, and 65-175 on the perimeter streets,
+  which had none at all.
+- **Siting the field only where it can be built**, which `city/airport.js`'s own note asks for.
+  Refusing every area whose pavement is inside the shore mask's reach of a channel takes **676 of
+  seed 413's 1,018 airfields** and puts `tools/composition.mjs` RED: 49.8% cities -> 47.5% against
+  its 48% floor, margin over countryside 12.8 -> 8.3 against a bar of 12. Refusing fields adjacent to
+  another airfield takes 1,005 of 1,018. The same answer `city/world.js` already measured for the
+  relief test: **a district refused is not a fault removed.**
+
+### And the exclusion that came out of it is metered
+
+An airfield surface is not a street, so `tools/roadgrade.mjs` now withdraws airfield movement
+pavement from the network it measures (`PAVEMENT_NOT_STREET`, one entry, with a reason, a named new
+owner and a cap on the share of every metre walked - 0.240% against a 1% cap, and red if it ever
+matches nothing at all). **The owner is the half that matters**: `tools/runway.mjs` holds that
+pavement to *more* than the street ever was - zero samples refused by `roadworthy()`, an absolute
+zero rather than a share, no step over 20% along any strip, and the whole length of every runway
+driven with `city/physics.js`. An exclusion that hands the ground to nobody is a hole; this one names
+who has it.

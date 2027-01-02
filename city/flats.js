@@ -34,8 +34,12 @@ export const FLAT_BY_DECISION=[
   // tilted up to 1.25% along and 1.5% across, and it carries its own crown, so it is not flat in the
   // sense notflat.mjs measures either
   beyond:()=>FIELD.toe+FIELD.batter*FIELD.cap,
-  heldBy:'tools/flatbydecision.mjs, both halves: that the strips are level, AND that 40 m patches of '
-     +'ground 10 m past the earthworks still wander off a plane like ordinary terrain.'},
+  heldBy:'tools/flatbydecision.mjs, both halves: that the strips are level over their WHOLE length, '
+     +'AND that 40 m patches of ground 10 m past the earthworks still wander off a plane like ordinary '
+     +'terrain. And tools/runway.mjs, which owns the other side of it: this pavement is withdrawn from '
+     +'the street network tools/roadgrade.mjs measures - an airfield surface is not a street - so it is '
+     +'held there to zero samples refused by terrain.js roadworthy(), no step over 20% along any strip, '
+     +'and every runway driven end to end with the game\'s own physics.'},
 
  {id:'airfield-strip',
   what:'The graded grass strip either side of a runway, out to the edge of the airfield earthworks.',
