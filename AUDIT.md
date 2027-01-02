@@ -623,6 +623,86 @@ around, so **nobody renovated them**. A gap in a sampling check turned into a ga
 
 The same sweep, widened, is also what proved `parkade` is drawn but never placed anywhere.
 
+## A stride is not a free parameter in a world made of periods
+
+The section above is the mild version of this. `catalogue.mjs` stepping two chunks at a time saw half
+the world. What follows is what happens when the stride shares a factor with a period the world is
+actually built on: the sweep sees **none** of that feature, for ever, and nothing says so.
+
+`city/world.js` puts a Bluewater Bay column on `mod(i,9)===0`. So does a Dry wash, a Grand canal and
+the railway; the rivers are on `mod(i,18)===0`. `tools/composition.mjs` swept `i+=3` from `-260`, so
+every column it ever looked at was **1 mod 3** — and every one of those features sits at **0 mod 3**.
+
+It never sampled one. Not on any seed, not in any run, not once since the day it was written.
+
+| | cities | countryside | water | margin | bay |
+|---|---|---|---|---|---|
+| step 3, as it shipped | 49.8% | 37.0% | 13.2% | 12.8 | **0.00%** |
+| step 1, the truth | 45.2% | 35.2% | 19.6% | **9.9** | 5.97% |
+
+Two of that file's own three rules were broken while it reported green: cities 45.2% against a bar of
+48, margin 9.9 against a bar of 12. And the figure it did report fed a "the margin has drifted from 21
+to 12.8" story into three separate reports and an open decision put to Robert. **A wrong number is
+bad; a wrong number that is reassuring costs more**, because it ends the investigation.
+
+**It was not only the bay.** Every watercourse in this game runs on that same nine-column lattice, so
+one stride took all of them together — ten of the world's 86 zones: Bluewater Bay 5.971%, Grand canal
+0.512%, Dry wash 0.498%, Stone bridge river 0.490%, Rail line 0.475%, Frozen river 0.232%, Lava river
+0.232%, River 0.211%, Chocolate river 0.144%, Pacific Steps 0.006%. **The check that exists to say what
+the world is made of had never seen a river, or the railway.**
+
+Its "nothing has been lost" rule was satisfied by 76 zones against a floor of 70 while ten were
+missing. **A floor cannot notice an absence** — only a name can, which is why that rule now lists
+zones by name.
+
+`tools/groundcover.mjs` had the identical fault one file over, and was hiding a real defect with it:
+`ford`, the creek bed a car wades through — which `physics.js` gives a flood level, a sink depth and
+its own grip, and which `freight.js` prints "High water" over — had **no ground cover drawn on it at
+all**. It fell through every branch of `palette()` to `return null`. A ford only happens where a road
+crosses a watercourse, and the sweep could not see a watercourse.
+
+### How it was found, which is the part worth not repeating
+
+By hand. By reading a water tally and noticing it did not mention the bay. Nothing in the repository
+would ever have caught it, and nothing would have caught the next one either — so `tools/alias.mjs`
+now finds this class mechanically: it reads the periods out of `city/` **with axis and residue**, finds
+every chunk sweep in `tools/`, and fails on any that can never land on a feature's residue.
+
+It separates **blind** from **biased** and fails only on blind. A sweep reaching a feature's residue at
+half its true rate is fine for "does one of these exist" and wrong for "how much of the world is this";
+those are printed, not failed. *A check that fails on everything it can measure is a check people turn
+off.*
+
+It found **20 blind sweeps across 18 files** already in the repository. Almost all are blind on the `j`
+axis to road-layout rows — `j=1 (mod 4)` a side street, `j=3 (mod 6)` an intersection, `j=13 (mod 18)`
+a level crossing. Which means `verge.mjs`, the four `buried*.mjs` and `throughrock.mjs` had never once
+examined a chunk with a crossing in it, and a crossing is precisely where a verge, a buried item or a
+rock through the carriageway goes wrong.
+
+### And it caught three blind spots in itself
+
+This is the only reason it is worth anything, and all three are the same shape as the fault it hunts.
+
+1. **Its own self-check fired on the first run.** `composition.mjs` had just been changed to `i+=STEP`,
+   a named constant, which the pattern did not match — so it reported *zero sweeps* in the very file
+   that started all this. It now resolves `const NAME=<number>`, and a stride it cannot resolve is
+   **reported, never skipped**: a stride nobody can read is a stride nobody is checking.
+2. **It assumed every feature sat at residue 0, on both axes.** Neither holds — the expressway is
+   `mod(i,18)===4`, a level crossing `mod(j,18)===13`, an oasis `mod(i,3)===1 && mod(j,3)===1`. It
+   called `distance.mjs` blind to "period 3" for a sweep over `j` when the thing on period 3 is on `i`.
+   **A check that names the wrong file is worse than no check**: it teaches people to scroll past it.
+3. **Its "could not parse" list reported `mod(n,16)` counting fish and `mod(h,13)` counting hours** as
+   unchecked world periods. A report that is not true is how the one real line in it gets missed.
+
+### The rule
+
+A stride over chunk indices is safe only when it is coprime with every period the world declares. Here
+those are 2, 3, 4, 6, 9, 13, 18 and 40, so the safe values are 1, 7, 11, 17, 19, 23, … **Use 1.** Both
+files this was found in cost under 20 seconds to read every chunk. If a stride is genuinely meant to
+*enumerate* a feature rather than sample the world — `tools/rail.mjs` steps `i+=9` because the railway
+**is** every ninth column — it goes in `DELIBERATE` in `alias.mjs` with its reasoning, and covers only
+the one file and stride named.
+
 ## The suite was running the instruments as if they were checks
 
 `tools/suite.sh` did `ls tools/*.mjs`. Not everything in `tools/` is a check: `look.mjs` takes
