@@ -381,7 +381,11 @@ export const ROCK_TYPES=new Set(['boulder','mesaRock','mesa','butte','crystal','
 // 5.72 m kerb ring, standing proud of the tarmac, with no collision on any of it.
 // tools/groundworks.mjs section 5 now holds the rule itself rather than this list: any type whose
 // prop() draws nothing of its own must come back with no groundworks.
-const NOWORKS=new Set(['ramp','dock','helipad','strip','deck','footbridge','railtrack','rail','vista',
+// `landing` (Alder Lake's jetty) is here for the reason the first line gives: it is a deck on piles,
+// not a building. It stayed off this list while its block was a 4 x 6 m patch of bank, and a masonry
+// apron there passed for a slipway; now the block covers the 11.5 m of deck it actually draws, half of
+// it over open water, and a ring of masonry courses round that is a wall built in a lake.
+const NOWORKS=new Set(['ramp','dock','helipad','strip','deck','footbridge','railtrack','rail','vista','landing',
  'vehicle','curbCar','coin','repair','tank','barge','boat','guard','pier','gantry','pylon','roofdoor',
  'troof','tportal','arch','crail','terrace','villa','ifurn','iwall','idoor','iglow','span','mooring',
  'col'])

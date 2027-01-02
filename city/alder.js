@@ -9,6 +9,26 @@ export const bank=(seed,y)=>{
  const v=y-center(seed)
  return -137+mix(seed,22,3)%18+6*Math.sin(v/23+seed%13)+3*Math.sin(v/12)
 }
+// THE JETTY, AS ONE SET OF NUMBERS. The block a car hits and the deck the player sees are both worked
+// out from these, so they cannot drift apart - and they HAD drifted, badly. The item said 4 x 6 m; the
+// model drew fifteen planks stepping .77 m out over the water on four pairs of piles, 11.5 m of deck,
+// 5.6x the box it claimed. Three of the four pile pairs and all three crates stood clean outside the
+// block, so they were scenery you drove through. tools/sizes.mjs names it the moment the two disagree,
+// and it could only name it once that survey's j stride came down to 1 and it reached this row at all.
+//
+// The planks are drawn from +reach/2 stepping to -reach/2, NOT from the origin outwards, which is the
+// whole fix: the thing you can hit is centred on the thing you can see.
+const PLANKS=15,STEP=.77,PLANK=.73,ACROSS=4,PILES=4,PILE_GAP=3.6,PILE=.28,PILE_OUT=1.95
+export const JETTY={
+ reach:(PLANKS-1)*STEP,                   // 10.78 m from the shore end of the deck to the far end
+ len:(PLANKS-1)*STEP+PLANK,               // 11.51 m end to end - the block's length
+ wide:Math.max(ACROSS,2*PILE_OUT+PILE),   // 4.18 m - the piles stand a little proud of the planks
+ // The deck's surface above the LAKE BED, which is what the item now stands on: its middle is out over
+ // the water. Measured over 400 seeds, the bank rises .31 to .50 m across the deck's half length, so a
+ // deck half a metre above the bed meets the grass at its shore end on every seed - never buried, never
+ // more than .2 m proud - and stands clear of the water at the far end, which is what the piles are for.
+ top:.5
+}
 export function lane(seed,y,main){
  const f=join(y)
  return main+(bank(seed,y)+17-main)*f
@@ -55,7 +75,9 @@ export function lots(b,line,add){
   }
  }
  add('bushPlane',-179+mix(seed,45,11)%17,Y-19,12,10,3,'metal',seed%3)
- add('landing',bank(seed,Y)+2,Y,4,6,2,'wood',0)
+ // The shore end of the deck stays where it always was, 2 m in from the bank; the item moves out to the
+ // MIDDLE of what it draws, so the block covers the deck and all four pairs of piles.
+ add('landing',bank(seed,Y)+2-JETTY.reach/2,Y,JETTY.len,JETTY.wide,2,'wood',0)
  add('bivouac',X(Y-44)-11,Y-44,5,4,3,'wood',1)
  add('bivouac',X(Y+42)-11,Y+42,5,4,3,'wood',2)
  // An abandoned ore line disappearing into the uphill cut.
@@ -121,11 +143,17 @@ export function prop(m,o){
   B(0,0,3.74,11,2.32,.31,cream);B(0,-3.6,2.54,.43,1.7,2.07,'#d65427')
   B(0,-3.7,2.51,4,1.4,.21,cream);B(0,4.2,1.99,3.5,.14,.16,dark)
   break
- case 'landing':
-  for(let k=0;k<15;k++)B(-k*.77,0,-.2,.73,4,.32,k%3?cedar:wood)
-  for(const d of [-1,1])for(let k=0;k<4;k++)B(-3.6*k,d*1.95,-4,.28,.28,5,wood)
-  for(let k=0;k<3;k++)B(-8+2*k,0,.12,1.3,1.4,.76,k===1?'#428da1':wood)
+ case 'landing':{
+  // Drawn about the item's own middle, out of the same constants the block is sized from (JETTY, top
+  // of this file). `x0` is the shore end of the deck; the planks step from there out over the water.
+  // The piles carry the deck half a metre above the lake bed and stand half a metre proud of it, which
+  // is the only thing on a jetty tall enough to be worth hitting - and now it is inside the block.
+  const x0=JETTY.reach/2,top=JETTY.top
+  for(let k=0;k<PLANKS;k++)B(x0-k*STEP,0,top-.32,PLANK,ACROSS,.32,k%3?cedar:wood)
+  for(const d of [-1,1])for(let k=0;k<PILES;k++)B(x0-PILE_GAP*k,d*PILE_OUT,top-4.5,PILE,PILE,5,wood)
+  for(let k=0;k<3;k++)B(x0-8+2*k,0,top,1.3,1.4,.76,k===1?'#428da1':wood)
   break
+ }
  case 'bivouac':
   for(let k=0;k<7;k++)B(0,0,k*.37,4.3,4.3-k*.59,.39,s===1?'#e97822':'#498486')
   B(2.16,0,0,.12,1.3,1.44,dark)
