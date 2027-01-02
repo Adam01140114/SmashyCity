@@ -319,10 +319,20 @@ holds both halves: that the declared flats ARE flat, and that ordinary terrain j
 still ordinary terrain. **Add an entry with its reason rather than loosening a check.**
 
 The airfield is the worked example, and the one that proves the "each one local" clause is not
-decoration: a 124 m runway fills its 3 x 3 chunk area, and no batter fits in the 3.4 m left between
-the threshold and the city's own road. A level platform there puts a 230% step on that road. What
-works is that the airfield sits in a dry lakebed - a basin, which is a LANDFORM and not a construction
+decoration: the strip fills its 3 x 3 chunk area, and a batter has to fit between the threshold and
+the city's own road. A level platform with no room for one puts a 230% step on that road. What works
+is that the airfield sits in a dry lakebed - a basin, which is a LANDFORM and not a construction
 flat - and only the pavement itself is engineered level.
+
+**And the strip's length is worked out from the street beside it, never typed** (`city/airport.js`
+`APT_CLEAR`). It was written out as 10 m in from each edge when a road's half width was 6.6 m, leaving
+3.4 m for the batter; `ROAD_EDGE` went to 9.9 m on 2026-12-30 and those two numbers stayed, so the
+threshold and the carriageway ended up touching to a tenth of a metre. `room` then refused the
+platform any deviation in the strip's last 10 m and the formation was dragged down to the lakebed
+over the runway's own last 16 m: 19 of 44 runways with a step over 40%, the worst 72.5%, and a car
+driven down one at 34 m/s left the ground by 9.27 m. **A layout number that does not read the width
+it depends on is a fault waiting for somebody to change that width.** `tools/runway.mjs` is what
+watches it now.
 
 ## What "done" looks like for a piece of this work
 

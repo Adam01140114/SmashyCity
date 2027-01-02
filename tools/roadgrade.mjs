@@ -98,6 +98,7 @@ import {roadworthy,scarp} from '../city/terrain.js'
 import {RAMP_CHEEK} from '../city/physics.js'
 import {deckAt} from '../city/roads.js'
 import * as northCoast from '../city/scenic.js'
+import {aptPave} from '../city/airport.js'
 
 // ---------------------------------------------------------------------------------------------
 // THE NUMBERS, AND WHERE EACH COMES FROM
@@ -219,8 +220,80 @@ assert(TERRAIN.scarp===RAMP_CHEEK,'terrain.js TERRAIN.scarp is '+TERRAIN.scarp+'
 // sweep over the same three seeds measures 2,389 of 1,174,735, which is 0.2034% against the 0.2323%
 // this bar stood at. Taken from the tree being committed, not nudged: the work was finished and then
 // the sweep was run once.
+// =============================================================================================
+// A SURFACE THE WORLD CALLS ROAD THAT IS NOT A STREET - and the meter on saying so.
+//
+// Robert: "an airfield surface is not a street, and the answer is NOT to cut the runway into drivable
+// stretches. Pavement should be judged as pavement... Those pavements stop being counted in the
+// population that measures whether ORDINARY ROAD is drivable, because they are not ordinary road and
+// the street budget was never written for them."
+//
+// He is right about this sweep in particular. Everything above is written for a CARRIAGEWAY: the
+// lattice it walks is the 48 m street grid, DRIVEN comes out of city/alignment.js REACH, the cliff
+// bar is a share of that network, and the whole argument for the bar is about benches, corridors and
+// streets "crossing ground they cannot climb". A runway is not routed through a landscape, it is
+// built on one - it has no alignment, no junctions and no verge, and city/airport.js moves up to 14 m
+// of earth to put it where it is.
+//
+// WHAT IT TAKES OUT, MEASURED. Before the airfield fix that went in beside this, 25,259 of the
+// 2,204,015 road samples this sweep walked were airfield movement surface - 1.15% of its road and
+// 0.352% of every metre it walked. 78 of the 86 Airport rejections were on that pavement, 68 of them
+// on the runway; NONE were on the perimeter streets, which stay in and are measured here. With the
+// strip's ends now worked out from the street beside it (city/airport.js APT_CLEAR) the pavement is
+// shorter, and this sweep withdraws 34.43 km - 0.240% of every metre it walks.
+//
+// AND IT IS NOT A HOLE, WHICH IS THE HALF THAT MATTERS. tools/runway.mjs now owns this pavement and
+// holds it to MORE than the street ever was: zero samples refused by roadworthy() - an absolute zero,
+// not a share - no step over 20% along any strip, and the whole length of every runway driven with
+// city/physics.js. The entry below names that file, and tools/runway.mjs asserts that `aptPave` still
+// matches the lines city/airport.js lays, so the exclusion and its new owner cannot come apart.
+//
+// THE CAP, AND WHAT IT MEASURES. AUDIT.md, "An allowlist needs a meter on it": an exemption written
+// for something local becomes general one commit at a time, and only a number stops it. So this
+// carries a cap on the SHARE OF EVERY METRE WALKED, the same quantity tools/geography.mjs caps
+// FLAT_BY_DESIGN on, and the run fails if it is passed.
+//
+// 1% against a measured 0.240%, so it is passed if the airfield pavement in this sweep a little more
+// than quadruples. Where that figure comes from rather than a round number: an airfield is a whole
+// 3 x 3 chunk area and every dry lake that can hold one is one, so the honest question is not "could
+// this creep" but "could airfields become a big part of the world". Four times today's pavement needs
+// four times the airfields or four times the pavement on each field, and either is a change to the
+// world somebody should have to come back to this file and argue for - which is the entire point of
+// putting a number on it. It is deliberately NOT set to "whatever the world does today": a cap with no
+// daylight fails on somebody else's tuning and gets deleted, and a cap raised to fit is not a cap.
+// The other half of the meter is below and matters as much: if the entry ever matches NOTHING, that is
+// red too. An exclusion nobody can see firing is an exclusion nobody can see growing.
+const PAVEMENT_NOT_STREET=[
+ {id:'a runway is pavement, not a street',
+  why:'The runway, taxiway and apron of an airfield (city/airport.js). They are built rather than '
+     +'routed - graded to an aircraft\'s gradients on up to 14 m of moved earth - so the street budget '
+     +'this file holds, which is about alignment and benches, was never written for them. The airfield\'s '
+     +'ACCESS ROAD is not in this: city/airport.js marks that line `road:true` because it joins the '
+     +'public street at the street\'s own height, and all four perimeter streets are measured here too. '
+     +'So is every metre of grass around the field.',
+  heldBy:'tools/runway.mjs - zero samples refused by roadworthy(), no step over 20% along any strip, '
+     +'and every runway driven end to end with city/physics.js.',
+  at:(seed,x,y)=>aptPave(seed,x,y), cap:.01},
+]
+// BOTH HALVES OF THE METER ARE MUTATION TESTED, because a cap nobody has watched fail is a comment.
+// Cap dropped to 0.01%: red, "now covers 8.320% of every metre this sweep walks, past its 0.01% cap"
+// (on a five-chunk box round one airfield, where the share is naturally high). Predicate replaced by
+// `()=>false`: red, "matched no sample at all". Both name the entry and what to suspect.
+// ...AND RE-TAKEN DOWNWARDS AGAIN ON 2027-01-01, by the airfield work. Two things moved it and the
+// order matters, because only one of them is an improvement to the world:
+//
+//   before                       1,933 of 1,173,991   0.1647%
+//   the airfield fix alone       1,749 of 1,171,751   0.1493%     <- 184 samples really gone
+//   ...and the withdrawal        1,749 of 1,163,449   0.1503%     <- 8,302 gradients out of the total
+//
+// The fix is city/airport.js APT_CLEAR: the runway's thresholds were laid out against a 6.6 m road
+// half width and the road became 9.9 m, so the formation had nowhere to land and was dragged down to
+// the lakebed over the strip's last 16 m. Airport went from 223 over-ceiling samples to 37. The
+// withdrawal is PAVEMENT_NOT_STREET above, and it takes nothing else with it: the 37 are IDENTICAL
+// in the middle row and the bottom one, so not one of them is on pavement. The bar is taken from the
+// bottom row, which is the tree being committed.
 const ALLOWED_WAS=[1318,725211]                       // the measurement the bar was first taken at
-const ALLOWED_AT=[2389,1174735]                       // ...and the one it stands at now, at 9.9 m
+const ALLOWED_AT=[1749,1163449]                       // ...and the one it stands at now
 
 // WHERE THE SWEEP GOES, and why each box is in it. Chunk indices, inclusive.
 //
@@ -320,6 +393,7 @@ let drivenM=0,crossM=0,runsDriven=0,runsCrossed=0,samples=0
 // could be here", which is the gap Robert photographed. The three regions this work fixed now ask the
 // question themselves, so what is left in this number is every generator that does not yet.
 let roadSamples=0,unworthy=0,worstScarp={g:0,at:null,zone:null,seed:null}
+const unworthyBy=new Map(),roadBy=new Map()
 
 // One maximal run of 'road' along one axis, already collected. Measure it only if it is a road's
 // length; otherwise count it as the crossing it is.
@@ -366,11 +440,25 @@ function walkLine(w,seed,axis,line,from,to){
    if(cur)measure(seed,cur)
    cur=null;continue
   }
+  // ...and the same for a surface the world calls road that is not a STREET. One entry today, metered
+  // and capped: see PAVEMENT_NOT_STREET above. It ends the run exactly as 'bridge' does, so the
+  // samples leave both this sweep's populations - the gradient distribution and the roadworthy count -
+  // rather than only the one somebody remembered.
+  {let excused=null
+   for(const e of PAVEMENT_NOT_STREET)if(e.at(seed,x,y)){excused=e;break}
+   if(excused){
+    add(excused.id,STEP)
+    if(cur)measure(seed,cur)
+    cur=null;continue
+   }}
   roadSamples++
   const sc=scarp(seed,x,y)
+  const zhere=zone(seed,Math.floor(x/B),Math.floor(y/B))
+  roadBy.set(zhere,(roadBy.get(zhere)||0)+1)
   if(!roadworthy(seed,x,y)){
    unworthy++
-   if(sc>worstScarp.g)worstScarp={g:sc,at:[x,y],zone:zone(seed,Math.floor(x/B),Math.floor(y/B)),seed}
+   unworthyBy.set(zhere,(unworthyBy.get(zhere)||0)+1)
+   if(sc>worstScarp.g)worstScarp={g:sc,at:[x,y],zone:zhere,seed}
   }
   if(!cur)cur={x:[],y:[],z:[],t:[],zone:[],axis}
   const prev=cur.z.length?cur.z[cur.z.length-1]:null
@@ -420,6 +508,14 @@ console.log('  road samples on ground terrain.js roadworthy() rejects: '+unworth
  +' of '+roadSamples.toLocaleString()+' ('+(100*unworthy/Math.max(1,roadSamples)).toFixed(3)+'%)'
  +(worstScarp.at?', steepest '+fx(worstScarp.g*100,0)+'% at seed '+worstScarp.seed+' '
   +worstScarp.at[0]+','+worstScarp.at[1]+' ('+worstScarp.zone+')':'')+'  [reported, not asserted]')
+console.log('  ...roadworthy() rejections by district, worst first:')
+for(const [z,n] of [...unworthyBy].sort((a,b)=>b[1]-a[1]).slice(0,20))
+ console.log('    '+String(n).padStart(5)+' of '+String(roadBy.get(z)||0).padStart(7)+' road samples  '+z)
+console.log('  surfaces withdrawn as not-a-street (share of every metre walked):')
+for(const e of PAVEMENT_NOT_STREET)
+ console.log('    '+((meter.get(e.id)||0)/1000).toFixed(2)+' km  '
+  +(100*(meter.get(e.id)||0)/Math.max(1,meter.get('*walked*')||1)).toFixed(3)+'% (cap '+(e.cap*100)+'%)  '
+  +e.id+'  -> held by '+e.heldBy)
 console.log('  metres by kind of sample:')
 for(const [k,m] of [...meter].sort((a,b)=>b[1]-a[1]))
  console.log('    '+(m/1000).toFixed(2).padStart(9)+' km  '+(100*m/(meter.get('*walked*')||1)).toFixed(1).padStart(5)+'%  '+k)
@@ -475,6 +571,18 @@ for(const m of mustFind){
 }
 
 const problems=[]
+// THE EXEMPTION HAS NOT EATEN THE SWEEP. AUDIT.md: "An allowlist needs a meter on it."
+for(const e of PAVEMENT_NOT_STREET){
+ const used=(meter.get(e.id)||0)/Math.max(1,meter.get('*walked*')||1)
+ if(used>e.cap)problems.push('the exemption "'+e.id+'" now covers '+(100*used).toFixed(3)+'% of every metre '
+  +'this sweep walks, past its '+(100*e.cap)+'% cap (0.240% when it was written, and 0.352% before the strip was shortened). It was taken out of '
+  +'the street network on the grounds that it is a small, built thing held to a stricter standard of its own ('
+  +e.why+'), and it has become general. Either the world has grown a great deal of it or the predicate is '
+  +'wrong; do not simply raise the cap.')
+ if(used<=0)problems.push('the exemption "'+e.id+'" matched no sample at all, so either this sweep no longer '
+  +'walks an airfield or city/airport.js aptPave() has stopped recognising its own pavement. An exclusion '
+  +'nobody can see firing is an exclusion nobody can see growing.')
+}
 if(notFound.length)problems.push('the sweep never walked '+MUST_KM+' km of road in: '+notFound.join('; ')
  +'. It has not passed, it has not looked.')
 const ALLOWED=Math.floor(ALLOWED_AT[0]*grades.length/ALLOWED_AT[1])

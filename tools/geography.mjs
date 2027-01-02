@@ -129,7 +129,8 @@ const BAND=.5
 // is six chunks of city, and every legitimate flat in GEOGRAPHY.md's own list - foundation, interior
 // floor, loading dock, junction surface, bridge deck, parking structure - is local by definition. The
 // widest of them in this game is a junction (ROAD.cross, 17 m) and the longest flat thing a street can
-// run along is the airport's runway at 124 m (city/airport.js).
+// run along is the airport's runway - 92 m, and derived rather than typed: city/airport.js APT_CLEAR works
+// the strip's ends out from the perimeter street's own width, so read 3*B-2*APT_CLEAR rather than a number.
 const LEVEL_MAX=300
 // A shorter window, for the flatness the long test misses: a network of many 150 m benches never
 // trips LEVEL_MAX and is still a tabletop with steps cut in it.
@@ -268,9 +269,13 @@ const FLAT_BY_DESIGN=[
 ]
 // Considered and deliberately NOT given an entry, with the arithmetic, so nobody has to redo it:
 //  - the airport runway, taxiway and apron (city/airport.js). An aircraft needs a level strip and gets
-//    one, and surface() calls all of it 'road'. The runway is 124 m, the taxiway 112 m, the apron 44 m:
+//    one, and surface() calls all of it 'road'. The runway is 92 m, the taxiway 80 m, the apron 44 m:
 //    every one is inside LEVEL_MAX with room to spare, so the exemption would never fire. If somebody
 //    builds a longer airfield this is the entry to add, capped at the length of the strip.
+//    (The pavement IS withdrawn from tools/roadgrade.mjs - see PAVEMENT_NOT_STREET there - because that
+//    file asks whether a street is drivable and a runway is not a street. This file asks a different
+//    question, how a street is GRADED, and the arithmetic above is why it does not need the same entry.
+//    Both withdrawals, here and there, are metered and capped; neither is a blanket one.)
 //  - a junction surface. ROAD.cross is 17 m across. Same arithmetic.
 //  - a building foundation or a loading dock. Neither is on a road, and the neighbourhood-relief test
 //    samples 1,369 points across 144 m, where one graded pad is a handful of them.
