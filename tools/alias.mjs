@@ -138,6 +138,11 @@ const constIn = (src, name) => {
 // and it only covers the file and stride named. An entry is not a way to make a complaint go away; it is
 // a claim that the sweep wants exactly the residues the stride selects.
 const DELIBERATE = [
+ {file: 'railwall.mjs', axis: 'i', step: 9, why:
+  'Same reason as rail.mjs below, and checked the same way: line 227 is `if(zone(seed,i,j)!==\'Rail line\')'
+  + 'continue`, and a Rail line IS mod(i,9)===0 (city/world.js milZone). Stepping 9 from -36 lands on every '
+  + 'rail column and nothing else. It is named here rather than inherited from rail.mjs because an entry '
+  + 'covers one file and one stride: a second file doing the same thing has to say so itself.'},
  {file: 'rail.mjs', axis: 'i', step: 9, why:
   'The railway IS mod(i,9)===0 (city/world.js milZone). Stepping 9 from -36 selects exactly the multiples '
   + 'of 9, which is every rail column and nothing else. Here the stride is not sampling the world, it is '
