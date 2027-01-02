@@ -8093,12 +8093,23 @@ the same night, ten reps each:
 
 | | null | real |
 |---|---|---|
-| `tools/simpairs.mjs`, two worktrees | 1.117x, 3 of 6, spread 0.877-1.171 | 1.252x, 8 of 8 |
-| the dial flicked in one page | **0.980x, 2 of 10, spread 0.907-1.019** | 1.085x, 8 of 10 |
+| `tools/simpairs.mjs`, two worktrees, 8 pairs | 1.023x, 6 of 8, spread 0.883-1.109 | 1.252x, 8 of 8, 1.121-1.323 |
+| `tools/dialpairs.mjs`, the dial flicked in one page, 10 reps | **1.010x, 4 of 10, spread 0.879-1.105** | 1.126x, 8 of 10, 0.985-1.338 |
 
-**The dial's null is three times tighter.** Its median is lower, and its own output says why: parked
-cars accumulate while the car stands still (47 bodies a step at the start of a two-minute run, 73 at
-the end) and none of them is ever far, so the share of the fleet the change can reach falls as the
-run goes on. Over the first five reps it reads 1.23; over the last five, 1.07. **An instrument that
-runs long enough for the population to change is measuring two populations**, and the fix is to say
-so rather than to average them.
+**Two faults had to come out of the new one before its null was honest, and its own null found both.**
+
+1. **The first windows of a run are dearer, and with no warm-up they are most of a short run.**
+   `g.step` has just been wrapped and V8 has not optimised the wrapper; the parked fleet is also
+   still filling in. Three reps of three seconds read **1.146x, 3 OF 3, with both halves set to the
+   same value.** One pair is thrown away before any is counted now.
+2. **A fixed A-then-B order turns a trend into an effect.** Whatever is still drifting - the fleet,
+   the JIT, the machine - falls on whichever half goes first, in the same direction, every rep. The
+   order alternates now. It is the same argument `simpairs` makes for interleaving two worktrees
+   rather than running them in turn, and it had to be made again one level down.
+
+**And the population changes underneath it.** Parked cars accumulate while the car stands still (48
+bodies a step at the start of a two-minute run, 68 at the end) and none of them is ever far, so the
+share of the fleet the change can reach falls as the run goes on: every one of the first eight reps
+reads 1.06x or better and the last two read 0.985 and 0.987. **An instrument that runs long enough
+for the population to change is measuring two populations**, and the fix is to say so rather than to
+average them.

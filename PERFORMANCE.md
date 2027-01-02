@@ -1865,23 +1865,30 @@ smaller picture or a thinner city: **302,940 drawn pixels in both halves, 120 st
 
 ### And a tighter instrument, because the dial makes one possible
 
-`simpairs` compares two page loads, and two page loads are two different worlds (trap 13). `farCoast`
-is an off switch by construction, so the two halves can be the SAME page, the SAME fleet and the SAME
-second: flick it 8 / 1 / 8 / 1 and time `g.step` per body-step in each four-second window.
+`simpairs` compares two page loads, and two page loads are two different worlds (trap 13). A TUNE
+dial is an off switch by construction, so the two halves can be the SAME page, the SAME fleet and the
+SAME second: flick it and time `g.step` per body-step in each four-second window. That is
+`tools/dialpairs.mjs` (a TOOL), and it works for any dial whose top is the old behaviour.
 
-| 10 reps, one page, 6x throttle, load 3.0-4.3 | median | reps the cull won | spread |
+| 10 reps, one page, 6x throttle, load 3.9-6.0 | median | reps the cull won | spread |
 |---|---|---|---|
-| **NULL** (1 against 1) | 0.980x | **2 of 10** | 0.907 - 1.019x |
-| **REAL** (8 against 1) | 1.085x | **8 of 10** | 0.907 - 1.305x |
+| **NULL** (1 against 1) | **1.010x** | **4 of 10** | 0.879 - 1.105x |
+| **REAL** (8 against 1) | **1.126x** | **8 of 10** | 0.985 - 1.338x |
 
-Its null is three times tighter than `simpairs`'s, which is the point of it. Its median is lower, and
-the reason is in its own output: **a parked car is a full physics body and they accumulate.** The
-fleet grows from 47 bodies a step to 73 over the two minutes the run takes, as `parkTick` fills in
-every `vehicle` item within 211 m, and not one of them is ever coastable. Over the first five reps
-(47-61 bodies) the ratios are 1.248, 1.305, 1.228, 1.014, 1.230 - a median of 1.23, which is
-`simpairs`'s figure. Over the last five (64-73 bodies) they are 1.147, 0.907, 1.118, 1.071, 0.911.
-**The same change is worth a quarter or a fourteenth of the simulation depending on how much of the
-fleet is standing still**, and anybody quoting one number for it should say which.
+**Two things had to be built into it before its null was honest, and its own null found both.** A
+first version with a fixed A-then-B order and no warm-up read **1.146x, 3 of 3, on a null where both
+halves were the same setting** - because `g.step` has just been wrapped and V8 has not optimised the
+wrapper, and because the parked fleet is still filling in. Whatever is drifting always lands on
+whichever half goes first. It now throws one pair away and alternates the order, which is the same
+argument `simpairs` makes for interleaving two worktrees instead of running them in turn.
+
+Its median is lower than `simpairs`'s 1.252x, and the reason is in its own output: **a parked car is
+a full physics body and they accumulate.** The fleet grows from 48 bodies a step to 68 over the two
+minutes the run takes, as `parkTick` fills in every `vehicle` item within 211 m, and not one of them
+is ever coastable. Over the first eight reps (48-66 bodies) every ratio is 1.06x or better, median
+1.16; over the last two (67-68 bodies) they are 0.985 and 0.987. **How much this change is worth
+depends on how much of the fleet is standing still**, and anybody quoting one number for it should
+say which.
 
 ### The count, which no machine can flatter or slander
 

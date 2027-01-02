@@ -11703,7 +11703,8 @@ identical drawn pixels and an identical number of cars** — so it was not bough
 picture or a thinner city. (The first null was taken at load 6–16 and read 1.117×; a noise floor is a
 property of the machine at a moment, so it was re-taken at the load the real run ran at.) And because `TUNE.farCoast`'s top is the old
 behaviour by construction, the same thing can be measured inside ONE page by flicking the dial, where
-the noise floor is three times tighter: 0.980× null, 1.085× real, 8 of 10.
+the noise floor is its own: **1.010× null (4 of 10) against 1.126× real (8 of 10)**. That is
+`tools/dialpairs.mjs`, and it works for any dial whose top is the old behaviour.
 
 **The count behind it, which no machine can flatter.** `tools/farcars.mjs` counts full body steps per
 body per simulation step — 1.00 before, **0.73** after, 0 frames in 1,380 where a car on the cheap
